@@ -24,6 +24,8 @@ const GLYPH_DISC: u32 = 201;
 /// Under this radius, pixels, the focused body is a ball, not the globe's picture; its marks show from `MARKS_PX`.
 const GLOBE_PX: f64 = 24.0;
 const MARKS_PX: f64 = 40.0;
+/// The most satellites whose next round is drawn on the map, the newest.
+const TRACKS: usize = 24;
 /// Columns worked out again a frame after edits (`globe::State::refresh`).
 const TOPS_A_FRAME: usize = 64;
 /// The station's number among the places (`Server::places`).
@@ -63,12 +65,12 @@ impl App {
         if self.globe.passed != sec {
             self.globe.passed = sec;
             let map = engine::orbit::of(engine::orbit::Does::Map);
-            for s in self.globe.sats.iter().filter(|s| s.kind == map.kind) {
+            for s in self.globe.sats.iter().filter(|s| s.kind == map.kind && s.id != engine::orbit::PLANNED) {
                 let i = s.orbit.body as usize;
                 let b = &self.world.bodies[i];
                 let rel = s.orbit.at(&self.world, self.world.time) - b.centre;
                 if let Some(Some(seen)) = self.globe.seen.get_mut(i) {
-                    if seen.mark(rel, self.globe.zeros[i], map.swath / b.radius) {
+                    if seen.mark(rel, self.globe.zeros[i], map.sees(rel.length() - b.radius, b.radius)) {
                         self.globe.dirty = (true, true);
                     }
                 }
@@ -985,12 +987,29 @@ impl App {
                 p.text_px(x + 6.0, y - 6.0, &o.name, [1.0, 1.0, 1.0, 0.85], hud::SMALL);
             }
         }
+        // the ground each satellite passes over in its next round (ADR 0611): dots a second or more apart, so far apart where it is fast, fading ahead
+        // of it; the one planned at mission control in orange, three rounds of it
+        for s in g.sats.iter().rev().filter(|s| s.orbit.body as usize == b && marks && (g.page == View::Travel || s.id == engine::orbit::PLANNED)).take(TRACKS) {
+            let planned = s.id == engine::orbit::PLANNED;
+            let (n, rounds) = if planned { (360, 3.0) } else { (120, 1.0) };
+            let c = if planned { [1.0, 0.62, 0.2] } else { [0.55, 0.78, 1.0] };
+            // (the planned one as from its launch: over the ground that is the same whenever it is)
+            let from = if planned { s.up } else { w.time };
+            for k in 1..n {
+                let u = k as f64 / n as f64;
+                if let Some((x, y)) = at((s.orbit.at(w, from + u * rounds * s.orbit.period) - body.centre).normalize() * body.radius) {
+                    p.rect(x.round() - 1.0, y.round() - 1.0, 3.0, 3.0, [c[0], c[1], c[2], 0.95 - 0.6 * u as f32], 0);
+                }
+            }
+        }
         // the satellites over this side of the body ([draft]): a small blue square with its two wings, and its name
-        for s in g.sats.iter().filter(|s| s.orbit.body as usize == b && marks && g.page == View::Travel) {
-            if let Some((x, y)) = at(s.orbit.at(w, w.time) - body.centre) {
+        for s in g.sats.iter().filter(|s| s.orbit.body as usize == b && marks && (g.page == View::Travel || s.id == engine::orbit::PLANNED)) {
+            if let Some((x, y)) = at(s.orbit.at(w, if s.id == engine::orbit::PLANNED { s.up } else { w.time }) - body.centre) {
                 p.rect(x - 7.0, y - 2.0, 14.0, 4.0, [0.20, 0.38, 0.72, 1.0], 0);
                 p.rect(x - 2.0, y - 3.0, 4.0, 6.0, [0.95, 0.78, 0.25, 1.0], 0);
-                p.text_px(x + 10.0, y - 6.0, &engine::orbit::of(s.kind).name, [0.75, 0.87, 1.0, 0.9], hud::SMALL);
+                let name = &engine::orbit::of(s.kind).name;
+                let name = if s.id == engine::orbit::PLANNED { format!("planned: {name}") } else { name.clone() };
+                p.text_px(x + 10.0, y - 6.0, &name, [0.75, 0.87, 1.0, 0.9], hud::SMALL);
             }
         }
         // home, the ships and the station as the list has them (ADR 0608)

@@ -132,6 +132,22 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         let col = |n: usize| (0..n).map(|k| Section { graph: (k == 1).then(|| (vec![0.5; 120], 0.8)), ..f3() }).collect::<Vec<_>>();
         hud::panels(&mut p, &col(6), &col(4));
         check(&p, "F3");
+        // mission control (ADR 0611): its sheets at their longest beside its buttons, at every place the wheel gives
+        let sheet = |n: usize| Section { title: "Orbit for the next satellite", rows: vec![("", "Makes out ore bodies of 1200 blocks and up at the low point, 3400 at the high one".into(), 0); n], graph: None };
+        let sheets = [sheet(12), sheet(9), sheet(14), sheet(30), sheet(2)];
+        let items: Vec<String> = crate::menu::CONTROL.iter().map(|r| r.0.to_string()).chain(["Back".into()]).collect();
+        let left = hud::menu_boxes(lw, lh, &items, &[]).iter().map(|b| b[0] + b[2]).fold(0.0, f32::max);
+        let mut first = 0;
+        loop {
+            let mut p = Paint::new(lw, lh);
+            let most = hud::screen(&mut p, &sheets, left + 24.0, first);
+            check(&p, "mission control");
+            let edge = p.out.iter().filter(|r| r.glyph != 0).map(|r| (r.xy[0].min(r.xy[2]) + 1.0) / 2.0 * lw).fold(lw, f32::min);
+            if edge < left { bad.borrow_mut().push(format!("{at}: mission control's text at {edge} runs over its buttons, to {left}")) }
+            if p.out.iter().filter(|r| r.glyph != 0).count() < 20 { bad.borrow_mut().push(format!("{at}: nothing on mission control from {first}")) }
+            first += 1;
+            if first > most { break }
+        }
         let mut p = Paint::new(lw, lh);
         assert!(on(hud::loading(&mut p, "Baking the planet", "rivers", 0.5), lw, lh), "{at}: the loading screen's Quit");
         check(&p, "the loading screen");

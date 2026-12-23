@@ -663,6 +663,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   at the tunnel and fills up by itself; the map key then shows where to go next, jump casts off. A trip the tanks do not reach stops at the station by itself when that
   is enough. Docked, `Step inside` on the station's card takes you inside, and the yellow hatch leads back to the ship. Mission control shows the station's fuel. `/give fuel_tanker`. In
   creative a docked ship fills up for nothing. Check: `cargo test -p server station`, `cargo test -p server tanker`.
+- **Orbits:** each satellite has its own path (survey and mapping low over the poles, the others over one place on the equator), and mission control can
+  set another for its gantry. **Satellite path** goes through the ready-made ones: over the poles, tilted, round the equator, stretched with its lowest or
+  its longest part over here, and back to the satellite's own. **Low point**, **High point** and **Tilt** change one thing a step at a time, **Turn it
+  round** swaps the low and the high end. The window says how much of the ground it can see, its speed, how long a round takes and the
+  canisters it burns (higher takes more). The map (M) shows the ground it will pass over in orange, and where every satellite goes next in blue. Low sees small ore bodies
+  in a narrow strip; high sees a wide strip but only the large ones. Check: `cargo test -p server tests::space`, `cargo test -p engine orbit::`.
 - A **lab capsule** is back after 10 minutes with 8 crystals for each module of the station; they make crystal solar panels (45 %, a plain one is 20 %).
 - **Cargo routes:** a **landing pad** (a chest) on the other body takes the supply pod with its rocket whole, so both can fly again: the way back costs
   propellant alone. A gantry and a pad on Terra and on Luna, belts from pad to gantry, and goods go round by themselves. A

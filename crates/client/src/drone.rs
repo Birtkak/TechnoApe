@@ -44,7 +44,7 @@ impl Near {
 
 /// Whether a relay satellite works over `body` (the server's `relayed`, from the satellites it told).
 fn relayed(app: &App, body: u16) -> bool {
-    app.globe.sats.iter().any(|s| s.kind == engine::orbit::Does::Relay && s.orbit.body == body)
+    app.globe.sats.iter().any(|s| s.id != engine::orbit::PLANNED && s.kind == engine::orbit::Does::Relay && s.orbit.body == body)
 }
 
 fn key(b: Block) -> (u16, u8, i32, i32, i32) {

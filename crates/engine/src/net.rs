@@ -126,7 +126,8 @@ pub enum ToServer {
     Close,
     /// The grid recipe the assembler at `at` makes (`Recipes::assembly`'s name), or none ([draft]; it was a furnace's cast, ADR 0141):
     /// alive, within `items::BENCH_REACH`, an assembler there. Answered by its `Furnace`, and the slots of what it gave back.
-    /// None on mission control ([draft], the satellites): its gantry's next destination. Answered by its `Screen`.
+    /// None on mission control (ADR 0611, the satellites): its gantry's next destination; one of `orbit::KNOBS`: its satellites' orbit, one step on.
+    /// Answered by its `Screen`, an orbit by `Satellites` too, with the one planned (`orbit::PLANNED`).
     Choose { at: Block, cast: Option<String> },
     /// Eat food in hand (ADR 0210): alive, survival, a `feeds` item, not full. Answered by `Vitals`, `Inventory`.
     Eat,

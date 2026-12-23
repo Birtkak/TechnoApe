@@ -109,6 +109,8 @@ pub(crate) const NW_MODE: usize = 6;
 /// Land: as baked, or the flat world (`world::FLAT`) for tests and views.
 pub(crate) const NW_LAND: usize = 7;
 pub(crate) const NW_CREATE: usize = 8;
+/// Mission control's buttons (ADR 0611), each with what it asks for (`ToServer::Choose`; none: the next destination).
+pub(crate) const CONTROL: [(&str, Option<&str>); 6] = [("Next destination", None), ("Satellite path", Some("path")), ("Low point", Some("low")), ("High point", Some("high")), ("Tilt", Some("tilt")), ("Turn it round", Some("linger"))];
 const NW_HEADS: [usize; 3] = [0, 3, 5];
 /// What a size is called, and its colour (`hud::TINTS`): the larger, the warmer.
 const SIZE_WORDS: [(&str, u8); 2] = [("Terra", 6), ("giant Terra", 7)];
@@ -679,7 +681,7 @@ impl App {
             Some(Menu::Sleep) => vec![s.row_text(S::SleepHours), "Sleep".into(), "Back".into()],
             Some(Menu::Lost) => vec!["To the title".into()],
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
-            Some(Menu::Screen) => if self.at_control().is_some() { vec!["Next destination".into(), "Back".into()] } else { vec!["Back".into()] },
+            Some(Menu::Screen) => if self.at_control().is_some() { CONTROL.iter().map(|r| r.0.to_string()).chain(["Back".into()]).collect() } else { vec!["Back".into()] },
             Some(Menu::Globe) => self.globe_items(),
             Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Credits".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoints) => {
@@ -939,6 +941,11 @@ impl App {
         if self.menu == Some(Menu::Guide) {
             return self.guide_wheel(d);
         }
+        // a screen's panel, by the pointer off the buttons; how far it goes is held as it is drawn (`hud::screen`)
+        if self.menu == Some(Menu::Screen) && self.pointer.0 > self.menu_boxes.iter().map(|b| b[0] + b[2]).fold(0.0, f32::max) {
+            self.dock_scroll = (self.dock_scroll as i32 + d).max(0) as usize;
+            return;
+        }
         let most = self.menu_items().len().saturating_sub(self.menu_fit());
         self.scroll = (self.scroll as i32 + d).clamp(0, most as i32) as usize;
     }
@@ -1051,9 +1058,9 @@ impl App {
             }
             (Some(Menu::Playtest), _) => self.set_menu(None),
             (Some(Menu::Drill), k) if k + 1 == self.drill_rows().len() => self.set_menu(None),
-            (Some(Menu::Screen), 0) if self.at_control().is_some() => {
+            (Some(Menu::Screen), k) if k < CONTROL.len() && self.at_control().is_some() => {
                 let at = self.at_control().expect("just seen");
-                self.link.send(ToServer::Choose { at, cast: None });
+                self.link.send(ToServer::Choose { at, cast: CONTROL[k].1.map(String::from) });
             }
             (Some(Menu::Screen), _) => self.set_menu(None),
             (Some(Menu::Drill), 0) => {

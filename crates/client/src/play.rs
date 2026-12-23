@@ -3746,7 +3746,7 @@ impl App {
             }
             // the satellites and the space station crossing the sky ([draft]): points of light, a name by the one looked at
             let station = engine::blocks::BLOCKS.id("docking hatch");
-            let up_there = self.globe.sats.iter().filter(|s| s.orbit.body as usize == on).map(|s| (s.orbit.at(&self.world, self.world.time), engine::orbit::of(s.kind).name.as_str(), 2.0f32));
+            let up_there = self.globe.sats.iter().filter(|s| s.orbit.body as usize == on && s.id != engine::orbit::PLANNED).map(|s| (s.orbit.at(&self.world, self.world.time), engine::orbit::of(s.kind).name.as_str(), 2.0f32));
             let builds = self.rigid.values().filter(|s| s.body.cells.contains(&station)).map(|s| (s.pose(now).0, "space station", 4.0));
             for (at, name, px) in up_there.chain(builds) {
                 let to = at - eye;
@@ -4052,7 +4052,8 @@ impl App {
                 hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll, ease);
             }
             if let (Menu::Screen, Some((_, Ok(r)))) = (m, &self.screen) {
-                hud::screen(&mut paint, &hud::screen_sections(r));
+                let left = boxes.iter().map(|b| b[0] + b[2]).fold(0.0, f32::max) + 24.0;
+                self.dock_scroll = self.dock_scroll.min(hud::screen(&mut paint, &hud::screen_sections(r), left, self.dock_scroll));
             }
             self.waypoint_buttons(&mut paint, &boxes, hover);
             self.menu_boxes = boxes;

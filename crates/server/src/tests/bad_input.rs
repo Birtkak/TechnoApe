@@ -20,12 +20,12 @@ fn a_satellites_file_of_another_world_is_taken_as_far_as_it_fits() {
     let (_, g) = on_land(&s);
     let path = folder("space-bad").join("w.sav");
     let off = Block { body: 99, ..g };
-    let orbit = Orbit { body: 0, r: 400.0, period: 600.0, from: DVec3::X, toward: DVec3::Y, t0: 0.0 };
+    let orbit = Orbit { body: 0, r: 400.0, period: 600.0, from: DVec3::X, toward: DVec3::Y, t0: 0.0, ecc: 0.0 };
     let sat = |id: u32, orbit: Orbit| Sat { id, kind: Does::Survey, orbit, up: 0.0, until: f64::INFINITY };
     let iron = Stack::new(ITEMS.named("iron ingot").unwrap(), 3);
     let trip = |gantry: Block, to: u16, lands: f64| crate::space::Flight { kind: Does::Supply, gantry, to, lands, cargo: vec![iron] };
     let k = &mut s.space.kept;
-    k.sats = vec![sat(1, orbit), sat(2, Orbit { body: 77, ..orbit }), sat(3, Orbit { r: f64::NAN, ..orbit }), sat(4, Orbit { period: 0.0, ..orbit })];
+    k.sats = vec![sat(1, orbit), sat(2, Orbit { body: 77, ..orbit }), sat(3, Orbit { r: f64::NAN, ..orbit }), sat(4, Orbit { period: 0.0, ..orbit }), sat(5, Orbit { ecc: 1.0, ..orbit })];
     k.flights = vec![trip(g, 1, 1e6), trip(g, 88, f64::NAN), trip(off, 1, 0.0)];
     (k.probe, k.station) = (Some(off), Some(crate::station::Station { id: 5, modules: 200, gantry: off }));
     k.probes.insert(99, off);

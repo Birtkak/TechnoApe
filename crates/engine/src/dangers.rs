@@ -1,6 +1,7 @@
 //! The dangers of a ship's crossing (ADR 0610, `data/dangers.toml`; the server's part is crates/server/src/dangers.rs): the meteoroids it
 //! meets, a schedule of the seed and the crossing alone; which cell of the hull one strikes; and what the ship's own mass leaves of the
 //! radiation of space for who is aboard.
+use crate::same::Same;
 use crate::radiation::RAD;
 use crate::rigid::Rigid;
 use crate::ship::{self, Crossing, SHIPS};
@@ -107,7 +108,7 @@ impl Meteoroid {
     pub fn from(&self) -> DVec3 {
         let (z, a) = (unit(mix(self.seed ^ 3)) * 2.0 - 1.0, unit(mix(self.seed ^ 4)) * std::f64::consts::TAU);
         let r = (1.0 - z * z).sqrt();
-        DVec3::new(r * a.cos(), r * a.sin(), z)
+        DVec3::new(r * a.cos_same(), r * a.sin_same(), z)
     }
 
     /// The place it is aimed at: one of `shell` (`ship::shell`). Kept from its warning on, as a door swung changes the list.
@@ -153,7 +154,7 @@ pub fn shade(b: &Rigid, p: DVec3, full: f64) -> [f64; 2] {
     for k in 0..RAYS {
         let z = 1.0 - (2 * k + 1) as f64 / RAYS as f64;
         let (r, a) = ((1.0 - z * z).sqrt(), k as f64 * 2.399_963);
-        let dir = DVec3::new(r * a.cos(), r * a.sin(), z);
+        let dir = DVec3::new(r * a.cos_same(), r * a.sin_same(), z);
         let (mut gcm2, mut s) = (0.0, STEP * 0.5);
         loop {
             let q = p + dir * s;
@@ -168,8 +169,8 @@ pub fn shade(b: &Rigid, p: DVec3, full: f64) -> [f64; 2] {
             }
             s += STEP;
         }
-        out[0] += (-gcm2 / RAD.gcr_gcm2).exp() / RAYS as f64;
-        out[1] += (-gcm2 / RAD.storm_gcm2).exp() / RAYS as f64;
+        out[0] += (-gcm2 / RAD.gcr_gcm2).exp_same() / RAYS as f64;
+        out[1] += (-gcm2 / RAD.storm_gcm2).exp_same() / RAYS as f64;
     }
     out
 }

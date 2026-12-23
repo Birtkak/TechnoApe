@@ -258,6 +258,8 @@ pub struct Around {
     pub ground: f64,
     pub rho: f64,
     pub wind: DVec3,
+    /// It goes round: left alone it never comes down into the computer's reach (`Path::stays`).
+    pub round: bool,
 }
 
 /// The change of speed `fuel` kg gives a ship of `c`, m/s (the rocket equation).
@@ -446,7 +448,7 @@ impl Flight {
         let (down, pull) = (-self.v.dot(a.up), a.g.length());
         // (the landing computer: at what the engines have to spare, it would not stop before the ground any more)
         let spare = (most.min(HARD) - pull).max(0.0) * SURE;
-        let late = down > cruise(a.ground) && down * down > 2.0 * spare * (a.ground - 20.0).max(1.0);
+        let late = !a.round && down > cruise(a.ground) && down * down > 2.0 * spare * (a.ground - 20.0).max(1.0);
         let want = if a.high < LOW || late {
             let s = stick.unwrap_or(Stick { rise: -1.0, ..Default::default() });
             let level = |d: DVec3| (d - a.up * d.dot(a.up)).normalize_or_zero();
@@ -487,6 +489,46 @@ pub fn shell(b: &Rigid) -> Vec<DVec3> {
     let d = b.dims;
     let cells = (0..d.z).flat_map(move |z| (0..d.y).flat_map(move |y| (0..d.x).map(move |x| IVec3::new(x, y, z))));
     cells.filter(|&c| b.solid(c) && [IVec3::X, IVec3::Y, IVec3::Z].iter().any(|&a| !b.solid(c + a) || !b.solid(c - a))).map(|c| c.as_dvec3() + 0.5).collect()
+}
+
+/// Where a ship over `LOW` goes with its engines off: its low and its high point over the datum, m (the high one infinite when it is too fast
+/// to come round again), the seconds of one time round, and the sideways speed it lacks to stay up, m/s (0 or less: it stays).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Path {
+    pub low: f32,
+    pub high: f32,
+    pub round: f32,
+    pub lacks: f32,
+}
+
+impl Path {
+    /// Of a ship at `x` from the middle of body `i`, going at `v` there, both in axes that do not turn.
+    pub fn of(w: &crate::world::World, i: usize, x: DVec3, v: DVec3) -> Path {
+        let (r, d) = (w.bodies[i].radius, x.length());
+        let least = r + LOW;
+        let across = v.reject_from(x / d).length();
+        let mu = crate::orbit::mu(w, i);
+        // (as much, with the climb it has, as brings the low point up to `LOW`; close over that, at most what takes it away for good)
+        let climb = v.dot(x / d);
+        let need = (climb * climb + 2.0 * mu * (1.0 / least - 1.0 / d)) / (d * d / (least * least) - 1.0).max(1e-9);
+        let lacks = need.min(2.0 * mu / d).sqrt() - across;
+        match crate::orbit::Orbit::through(w, i, x, v, 0.0) {
+            // (out of the body's reach at its far end, it does not come back)
+            Some(o) if climb >= 0.0 && o.r * (1.0 + o.ecc) > w.soi(i) => Path { low: (d - r) as f32, high: f32::INFINITY, round: 0.0, lacks: 0.0 },
+            Some(o) => {
+                let (low, high) = o.ends(w);
+                Path { low: low as f32, high: high as f32, round: o.period as f32, lacks: if low >= LOW { 0.0 } else { lacks.max(1.0) as f32 } }
+            }
+            None if v.length_squared() * d < 2.0 * mu => Path { low: -r as f32, high: d as f32 - r as f32, round: 0.0, lacks: lacks.max(1.0) as f32 },
+            // (away for good: only on the way in can it still strike)
+            None => Path { low: if x.dot(v) < 0.0 { -r as f32 } else { (d - r) as f32 }, high: f32::INFINITY, round: 0.0, lacks: 0.0 },
+        }
+    }
+
+    /// Whether it never comes under `LOW` as it goes.
+    pub fn stays(&self) -> bool {
+        self.lacks <= 0.0 && self.low >= LOW as f32
+    }
 }
 
 /// What a `Place` is.
@@ -564,6 +606,8 @@ pub struct Helm {
     pub dock: Dock,
     /// The propellant for its engines in the space station's tanks, kg; None: there is no station.
     pub station: Option<f32>,
+    /// Where it goes with its engines off, over `LOW` alone.
+    pub path: Option<Path>,
 }
 
 #[cfg(test)]
@@ -571,7 +615,7 @@ mod tests {
     use super::*;
 
     fn low(h: f64) -> Around {
-        Around { g: DVec3::Z * -9.8, up: DVec3::Z, high: h, ground: h, rho: 1.2, wind: DVec3::ZERO }
+        Around { g: DVec3::Z * -9.8, up: DVec3::Z, high: h, ground: h, rho: 1.2, wind: DVec3::ZERO, round: false }
     }
 
     #[test]
@@ -644,6 +688,34 @@ mod tests {
         let (v, h) = fall(20e3);
         assert!(v < 25.0, "{v} m/s at {h} m");
         assert!(fall(0.0).0 > 300.0);
+    }
+
+    /// The sideways speed the helm asks for is what keeps it up, and a little less is not, level, climbing or sinking.
+    #[test]
+    fn the_helm_asks_for_the_speed_an_orbit_takes() {
+        let w = crate::world::World::with_grid(6144, crate::bodies::moon_columns(6144), 1, None, None, 0.0, crate::world::GENERATION);
+        let r = w.bodies[0].radius;
+        for (high, climb) in [(2000.0, 0.0), (3000.0, 60.0), (3000.0, -60.0), (9000.0, 40.0)] {
+            let x = DVec3::X * (r + high);
+            let at = |side: f64| Path::of(&w, 0, x, DVec3::X * climb + DVec3::Y * side);
+            let p = at(100.0);
+            assert!(!p.stays() && p.lacks > 5.0, "{p:?}");
+            assert!(at(100.5 + p.lacks as f64).stays() && !at(99.0 + p.lacks as f64).stays(), "{high} {climb}: {p:?}");
+        }
+        let gone = Path::of(&w, 0, DVec3::X * (r + 5000.0), DVec3::X * 5000.0);
+        assert!(gone.high.is_infinite() && gone.stays());
+    }
+
+    /// Coming down fast on a stretched orbit that clears the ground, it is left alone; on a fall that does not, it brakes.
+    #[test]
+    fn the_landing_computer_leaves_an_orbit_alone() {
+        let c = craft();
+        let burn = |round: bool| {
+            let mut f = Flight { fuel: 20e3, v: DVec3::Z * -300.0 + DVec3::X * 300.0, burn: 0.0 };
+            f.step(&c, &Around { rho: 0.0, round, ..low(5000.0) }, Some(Stick::default()), 0.05);
+            f.burn
+        };
+        assert!(burn(false) > 0.5 && burn(true) == 0.0);
     }
 
     /// Out of the computer's reach a burn adds up to what the rocket equation gives, and nothing held keeps the speed.

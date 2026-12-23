@@ -350,6 +350,75 @@ fn rockets_fly_a_route_between_landing_pads() {
     assert!(holds(&s, home).contains(&("carrier rocket".into(), 1)), "{:?}", holds(&s, home));
 }
 
+/// Mission control's orbit buttons: the paths by name and back to the satellite's own, then its heights and tilt step by step; the panel says
+/// what each gives, the one who sets it is told the path planned, and what is launched flies it. It is in the save; an older file's circles too.
+#[test]
+fn an_orbit_is_picked_at_mission_control_and_flown() {
+    let (mut s, l, b) = pad(&[]);
+    let c = Block { pos: b.pos + glam::IVec3::new(4, 0, 0), ..b };
+    put(&mut s, c, "mission control");
+    let f = Block { pos: c.pos + glam::IVec3::X, ..c };
+    put(&mut s, f, "electric flywheel");
+    s.restore_charges(&[(f, 9.0e6)]);
+    secs(&mut s, 2);
+    s.clients[0].phys.pos = s.world.block_centre(c) + phys::up(&s.world, s.world.block_centre(c)) * 1.5;
+    let k = key(b);
+    assert!(rows(&s, c).contains("the satellite's own"), "{}", rows(&s, c));
+    for (name, shape) in orbit::SHAPES {
+        s.turn_knob(0, c, "path");
+        assert_eq!(s.space.kept.shapes[&k], shape.fit(&s.world, 0));
+        assert!(rows(&s, c).contains(&format!("Path: {name}")), "{}", rows(&s, c));
+    }
+    s.turn_knob(0, c, "path");
+    assert!(s.space.kept.shapes.is_empty());
+    for _ in 0..2 {
+        s.turn_knob(0, c, "high");
+    }
+    s.turn_knob(0, c, "tilt");
+    s.turn_knob(0, c, "tilt");
+    s.turn_knob(0, c, "nonsense");
+    let set = s.space.kept.shapes[&k];
+    assert!(set.high > set.low && set.tilt == 15.0, "{set:?}");
+    let plan = drain(&l[0]).into_iter().filter_map(|m| if let ToClient::Satellites(v) = m { v.last().copied() } else { None }).last().expect("told");
+    assert!(plan.id == orbit::PLANNED && (plan.orbit.ends(&s.world).1 - set.high).abs() < 1.0);
+    // out of reach it does nothing
+    let here = std::mem::replace(&mut s.clients[0].phys.pos, DVec3::ZERO);
+    s.turn_knob(0, c, "tilt");
+    assert_eq!(s.space.kept.shapes[&k], set);
+    s.clients[0].phys.pos = here;
+    // dug up, it is forgotten with its gantry
+    let again = s.space.kept.shapes.clone();
+    s.note_space(&[(b, AIR)]);
+    assert!(s.space.kept.shapes.is_empty() && drain(&l[0]).iter().any(|m| matches!(m, ToClient::Satellites(v) if v.is_empty())));
+    s.note_space(&[(b, BLOCKS.id("launch gantry"))]);
+    s.space.kept.shapes = again;
+    // more fuel than its own low circle, said and burnt
+    let p = orbit::of(Does::Survey);
+    fill(&mut s, b, &[("survey satellite", 1), ("carrier rocket", 1), ("propellant canister", 8), ("propellant canister", 8)]);
+    let need = s.course(b, p).2;
+    assert!(need > p.fuel && need < p.fuel * 2, "{need}");
+    println!("{}", rows(&s, c));
+    assert!(rows(&s, c).contains("Makes out ore bodies"));
+    secs(&mut s, 13);
+    let up = s.space.kept.sats[0];
+    let (low, high) = up.orbit.ends(&s.world);
+    assert!(up.id != orbit::PLANNED && (low - set.low).abs() < 1.0 && (high - set.high).abs() < 1.0, "{low} {high}");
+    let left: u16 = s.chests[&k].iter().flatten().filter(|x| ITEMS.name(x.item) == "propellant canister").map(|x| x.n).sum();
+    assert_eq!(left, 16 - need);
+    assert_eq!(Kept::from_bytes(&s.space.kept.to_bytes()).unwrap(), s.space.kept);
+    // a file of before: a circle in the air is lifted over it
+    let at = s.world.block_centre(b);
+    let o = orbit::Orbit::polar(&s.world, 0, at, 900.0, 0.0);
+    let mut old = vec![3u8];
+    let sat = (1u32, Does::Survey, (o.body, o.r, o.period, o.from, o.toward, o.t0), 0.0f64, 1e9f64);
+    let file = (vec![sat], 3u32, Vec::<(Does, Block, u16, f64, Vec<(String, u16, u64)>)>::new(), None::<Block>, Vec::<(u16, u32)>::new(), 7u32);
+    old.extend(postcard::to_allocvec(&(file, None::<crate::station::Station>, (Vec::<Block>::new(), vec![(b, 1u16)]))).unwrap());
+    let mut k = Kept::from_bytes(&old).unwrap();
+    assert!(k.sats[0].orbit == o && k.bound.len() == 1);
+    k.check(&s.world);
+    assert!((k.sats[0].orbit.ends(&s.world).0 - p.height).abs() < 1.0 && k.sats[0].orbit.from == o.from);
+}
+
 /// Mission control's button sets where its gantry flies: from Terra to Luna, on to each planet in reach and round again, never to a gas body or home. A probe
 /// for Mars takes the longer trip and the larger load, lands there, and pods follow it; the setting and both probes are in the save.
 #[test]

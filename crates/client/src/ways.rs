@@ -114,6 +114,14 @@ fn advice(h: &Helm, map: &str, jump: &str) -> (String, [f32; 4]) {
         // (between two bodies nothing can be asked of it)
         return (String::new(), GREY);
     }
+    // (over the air, what its engines off would do: the one thing a pilot in space must know)
+    if let Some(o) = h.path.filter(|_| by_hand(h)) {
+        return match o.stays() {
+            true if o.high.is_infinite() => ("Fast enough to leave for good".into(), CYAN),
+            true => ("In orbit: it stays, engines off".into(), GREEN),
+            false => (format!("{:.0} m/s more sideways to stay up", o.lacks), GREY),
+        };
+    }
     (format!("{map}: {}", if h.dock == Dock::Away { "pick a world" } else { "fly on, or step inside" }), GREY)
 }
 
@@ -173,7 +181,7 @@ mod tests {
     use engine::ship::STATION;
 
     fn helm() -> Helm {
-        Helm { body: 1, seat: [0.0; 3], fuel: 500.0, tank: 1000.0, high: 1200.0, climb: 0.0, speed: 0.0, lift: 2.0, burn: 0, to: None, landing: false, pad: Pad::Off, eta: 0.0, dock: Dock::Away, station: Some(0.0) }
+        Helm { body: 1, seat: [0.0; 3], fuel: 500.0, tank: 1000.0, high: 1200.0, climb: 0.0, speed: 0.0, lift: 2.0, burn: 0, path: None, to: None, landing: false, pad: Pad::Off, eta: 0.0, dock: Dock::Away, station: Some(0.0) }
     }
     fn name(b: u16) -> String {
         ["Terra", "Luna", "Mars"][b as usize].into()
@@ -204,6 +212,9 @@ mod tests {
         assert_eq!(say(Helm { fuel: 10.0, pad: Pad::Stands, ..helm() }), "Low fuel: fill up");
         assert_eq!(say(Helm { to: Some(1), eta: 90.0, ..helm() }), "");
         assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: fly on, or step inside");
+        let path = |lacks: f32, high: f32| Some(engine::ship::Path { low: 2000.0, high, round: 300.0, lacks });
+        assert_eq!(say(Helm { path: path(40.0, 9000.0), ..helm() }), "40 m/s more sideways to stay up");
+        assert_eq!(say(Helm { path: path(0.0, 9000.0), ..helm() }), "In orbit: it stays, engines off");
     }
 
     /// Every world has its picture, and the strip stays over the lift-off's count at every size of the screen.

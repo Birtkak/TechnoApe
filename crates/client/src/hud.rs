@@ -492,14 +492,66 @@ fn section(p: &mut Paint, x: f32, y: f32, w: f32, s: &Section, px: f32) {
     }
 }
 
-/// A screen's panel ([draft]): its sections in one column at the right edge, clear of the menu's title and Back.
-pub fn screen(p: &mut Paint, list: &[Section]) {
-    let w = panels_size(list, PX).0;
-    let (x, mut y) = ((p.w - w - 24.0).max(6.0), (p.h * 0.1).floor());
-    for s in list {
-        section(p, x, y, w, s, PX);
-        y += section_size(s, PX).1 + 8.0;
+/// The room a screen's panel keeps free under it, clear of the hotbar, with the line that says there is more.
+const SCREEN_FOOT: f32 = 76.0;
+
+/// A screen's panel (ADR 0611): its sections in one column at the right edge, from section `first` on, none left of
+/// `left` (where the menu's buttons end): a row too long for that goes on in the next line, a section too tall
+/// says how many of its rows are left out. Where not all of them fit it says so under them; gives the furthest `first` worth
+/// scrolling to, the one that still shows the last section.
+pub fn screen(p: &mut Paint, list: &[Section], left: f32, first: usize) -> usize {
+    let glyph = ADV * PX;
+    let line = 10.0 * PX + 2.0;
+    let top = (p.h * 0.1).floor();
+    let room = p.h - SCREEN_FOOT - top;
+    let list: Vec<Section> = list
+        .iter()
+        .map(|s| {
+            let label_w = s.rows.iter().map(|r| r.0.len()).max().unwrap_or(0) + 2;
+            let cols = (((p.w - 24.0 - left - 20.0) / glyph) as usize).saturating_sub(label_w).max(16);
+            let mut rows: Vec<(&'static str, String, u8)> = Vec::new();
+            for (label, value, tone) in &s.rows {
+                if value.chars().count() <= cols {
+                    rows.push((*label, value.clone(), *tone));
+                    continue;
+                }
+                rows.extend(crate::book::wrap(value, cols).into_iter().enumerate().map(|(k, l)| if k == 0 { (*label, l, *tone) } else { ("", format!("  {l}"), *tone) }));
+            }
+            let graph = if s.graph.is_some() { GRAPH_H + 10.0 } else { 0.0 };
+            let most = (((room - 10.0 - graph) / line) as usize).saturating_sub(1).max(1);
+            if rows.len() > most {
+                let over = rows.len() - most + 1;
+                rows.truncate(most - 1);
+                rows.push(("", format!("and {over} more"), 0));
+            }
+            Section { title: s.title, rows, graph: s.graph.clone() }
+        })
+        .collect();
+    let high = |s: &Section| section_size(s, PX).1 + 8.0;
+    let mut most = list.len();
+    let mut sum = 0.0;
+    while most > 0 && sum + high(&list[most - 1]) <= room + 8.0 {
+        most -= 1;
+        sum += high(&list[most]);
     }
+    let first = first.min(most);
+    let w = panels_size(&list, PX).0;
+    let x = (p.w - w - 24.0).max(6.0);
+    let (mut y, mut shown) = (top, first);
+    for s in &list[first..] {
+        if y + high(s) > top + room + 8.0 {
+            break;
+        }
+        section(p, x, y, w, s, PX);
+        y += high(s);
+        shown += 1;
+    }
+    if most > 0 {
+        let after = list.len() - shown;
+        let t = if after > 0 { format!("The wheel shows {after} more") } else { "The wheel goes back up".into() };
+        p.text_px(p.w - 24.0 - text_width(&t), y + 2.0, &t, [0.62, 0.72, 0.82, 1.0], PX);
+    }
+    most
 }
 
 /// W as a screen shows it: watts under 10 kW, kilowatts over.
