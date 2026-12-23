@@ -6,11 +6,11 @@ size = [8, 3, 10]
 floor = "grass"
 
 [[step]]
-text = "Build the machine works: its interface in the middle of 17 bus casings, 3 by 3 and 2 high, with 20 kW by wire into any wall."
+text = "Build the machine works: its interface in the middle of 17 bus casings, 3 by 3 and 2 high, with 20 kW by bus bar into any wall."
 place = [
     { at = [1, 0, 1], to = [3, 1, 3], block = "bus casing" },
     { at = [2, 0, 3], block = "machine works interface 2" },
-    { at = [2, 0, 4], block = "copper cable" },
+    { at = [2, 0, 4], block = "bus bar" },
 ]
 callout = [{ at = [2, 0, 3], text = "interface" }, { at = [2, 0, 4], text = "20 kW" }]
 
