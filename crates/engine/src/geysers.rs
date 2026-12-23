@@ -1,7 +1,7 @@
 //! Geysers ([draft]): jets of gas out of a world's ground, each with a rhythm of its own. One stands where its world's bake dug
 //! its mouth (`of_map`, a line a world), known from the map alone, so the server, the client and the drawn jet agree without a
 //! word on the wire. The gas carries an ape up (`phys`), and a geyser turbine on the mouth turns by it (`server::power`).
-use crate::bake::{triton, Map};
+use crate::bake::{saturn, triton, Map};
 use glam::DVec3;
 
 /// How hard the gas drags an ape along, a second: the share of the difference between its speed and theirs.
@@ -68,6 +68,7 @@ impl Jet {
 pub fn of_map(map: &Map) -> Vec<Jet> {
     match map.version {
         v if v == triton::CRUST.version => triton::jets(map.seed),
+        v if v == saturn::ENCELADUS.version => saturn::jets(map.seed),
         _ => Vec::new(),
     }
 }

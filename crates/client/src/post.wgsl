@@ -404,7 +404,9 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
             // inside lava (a negative fog, frame.rs): its own glow close around the eye, nothing through it
             c = mix(c, vec3f(2.2, 0.72, 0.06), 1.0 - exp(d * u.amb.y));
         } else {
-            c = mix(c * vec3f(0.55, 0.8, 0.9), WATER_FOG * u.amb.z, 1.0 - exp(-d * u.amb.y));
+            // (over 0.2: in methane, frame.rs `METHANE_FOG`)
+            let oil = u.amb.y > 0.2;
+            c = mix(c * select(vec3f(0.55, 0.8, 0.9), vec3f(0.95, 0.7, 0.42), oil), select(WATER_FOG, vec3f(0.10, 0.055, 0.02), oil) * u.amb.z, 1.0 - exp(-d * u.amb.y));
         }
     }
     c = shoulder(c);

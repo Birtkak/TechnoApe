@@ -219,6 +219,13 @@ impl Body {
         }
         vec![(zs, top, 0, lava().0)]
     }
+    /// The lake over column (face, i, j) (`Body::lakes`), as `lava_col` gives a crater's: its fluid from the column's ground up to the level,
+    /// wherever the ground lies under it.
+    pub fn lake_col(&self, face: u8, i: i32, j: i32) -> Vec<(i64, i64, i64, u8)> {
+        let Some((level, kind)) = self.lakes else { return Vec::new() };
+        let (zs, top) = (self.first_air(self.col_height(face, i, j)) as i64 * U, (level * U as f64) as i64);
+        if top <= zs { Vec::new() } else { vec![(zs, top, 0, kind)] }
+    }
     /// The lava generation keeps in column (face, i, j), as `liquid::Ground::generated_other` gives it: in a live
     /// volcano's chamber and conduit and its crater's lake, where the heat there is over lava's freeze point. A closed
     /// hollow is full and holds the lake's head under pressure (`liquid::K`); an open one holds lava up to the lake's

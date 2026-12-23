@@ -9532,3 +9532,73 @@ colour3 = [0.86, 0.96, 0.92]
 size = 2
 amount = 0.35
 contrast = 0.6
+
+# The ground of Saturn's moons ([draft], ids 3700 to 3799; bake/titan.rs, saturn.rs). Soot sand: grains of the tar that sunlight makes
+# of the methane high in Titan's air; they fall, stick together, and the wind heaps them into dunes.
+[[block]]
+id = 3700
+name = "soot sand"
+tip = ["Tar grains from Titan's haze", "Cracks into plastic"]
+density = 1000
+hardness = 0.6
+tool = "shovel"
+loose = true
+falls = true
+sound = "dust"
+colour = [0.30, 0.19, 0.11]
+pattern = "speckle"
+colour2 = [0.21, 0.13, 0.08]
+colour3 = [0.42, 0.27, 0.14]
+size = 1
+amount = 0.3
+
+# Soot crust: the same tar as it fell, damp with methane and set, Titan's orange ground.
+[[block]]
+id = 3701
+name = "soot crust"
+density = 1000
+hardness = 0.9
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.62, 0.41, 0.19]
+pattern = "speckle"
+colour2 = [0.50, 0.32, 0.15]
+colour3 = [0.74, 0.53, 0.28]
+size = 2
+amount = 0.35
+contrast = 0.7
+
+# Stained ice: water ice at -179 C, as hard as rock, yellowed by the haze: Titan's bedrock and her pebbles.
+[[block]]
+id = 3702
+name = "stained ice"
+density = 940
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.74, 0.62, 0.45]
+pattern = "speckle"
+colour2 = [0.60, 0.48, 0.33]
+colour3 = [0.88, 0.80, 0.66]
+size = 3
+amount = 0.35
+contrast = 0.6
+
+# Lake crust: what a drying methane lake leaves round its shore, a pale rim as salt round a salt lake.
+[[block]]
+id = 3703
+name = "lake crust"
+density = 1100
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "dust"
+colour = [0.84, 0.74, 0.56]
+pattern = "speckle"
+colour2 = [0.72, 0.60, 0.42]
+colour3 = [0.94, 0.88, 0.74]
+size = 2
+amount = 0.3
+contrast = 0.5

@@ -982,8 +982,10 @@ fn cs_puff(@builtin(global_invocation_id) id: vec3u) {
     if (g.water.y > 0.0) {
         // the eye under water
         let f = exp(-d * g.water.y);
-        air = air * vec3f(0.55, 0.8, 0.9) * f + WATER_FOG * g.water.z * (1.0 - f);
-        thru *= vec3f(0.55, 0.8, 0.9) * f;
+        let oil = g.water.y > 0.2; // (methane, frame.rs `METHANE_FOG`)
+        let dims = select(vec3f(0.55, 0.8, 0.9), vec3f(0.95, 0.7, 0.42), oil);
+        air = air * dims * f + select(WATER_FOG, vec3f(0.10, 0.055, 0.02), oil) * g.water.z * (1.0 - f);
+        thru *= dims * f;
     }
     puff_w[ii].air = air;
     puff_w[ii].thru = thru;

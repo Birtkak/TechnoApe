@@ -695,7 +695,8 @@ fn look(k: u8) -> u32 {
     let row = engine::fluids::FLUIDS.get(k);
     let q = |v: f32| ((v / 4.0 * 127.0).round() as u32).min(127);
     let bits = |l: [f32; 3]| (q(l[0]) | q(l[1]) << 7 | q(l[2]) << 14) << 10;
-    if row.glows() { bits(row.light) } else { bits(row.colour.map(|v| v * 4.0)) | 1 << 31 }
+    // (the last bit of a tinted one's blue: whether a rainbow film spreads on it, as on crude oil; not on methane)
+    if row.glows() { bits(row.light) } else { bits(row.colour.map(|v| v * 4.0)) & !(1 << 24) | ((row.name != "methane") as u32) << 24 | 1 << 31 }
 }
 
 /// The floor of a stored dry column's gap at layer `level` (a neighbour's water surface): what that water falls down

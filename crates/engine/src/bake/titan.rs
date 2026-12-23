@@ -13,7 +13,7 @@
 //! so the bake keeps all other ground over it.
 use crate::same::Same;
 use super::climate::Climate;
-use super::crusts::{first, Order};
+use super::crusts::{first, Crust, Order};
 use super::grid::Grid;
 use super::land::Rng;
 use super::luna::{self, Crater, Land};
@@ -24,8 +24,10 @@ use glam::DVec3;
 use rayon::prelude::*;
 use std::f64::consts::{PI, TAU};
 
+pub const CRUST: Crust = Crust { name: "titan", body: "Titan", version: VERSION, kinds: &KINDS, provinces: &PROVINCES, province, bake };
+
 /// Changes whenever this bake makes other ground or bytes.
-pub const VERSION: u32 = 700;
+pub const VERSION: u32 = 701;
 pub fn is(version: u32) -> bool {
     version == VERSION
 }
