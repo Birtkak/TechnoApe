@@ -463,6 +463,10 @@ impl Server {
                         // the slots go back either way: they put right a prediction the server refused
                         self.clients[i].done.push((seq, ok));
                         self.clients[i].inv_dirty = true;
+                        // (and the open chest's or furnace's)
+                        if !ok {
+                            (self.clients[i].sent_chest, self.clients[i].sent_furnace) = (None, None);
+                        }
                     }
                     Recv::Msg(ToServer::Take { seq, at }) => {
                         let ok = self.take(i, at);
@@ -1597,6 +1601,15 @@ impl Server {
         for &(i, id, feet, look) in near {
             let Some(b) = rigid.get(id).filter(|_| !moved.contains(&i)) else { continue };
             let c = &mut self.clients[i];
+            // a thing thrown at a player gives a small push on, no more (bugs/2026-12-23_13-59-54)
+            if b.loose.is_some() {
+                let u = phys::up(&self.world, c.phys.pos);
+                let v = b.v.reject_from(u);
+                if c.phys.push == DVec3::ZERO && v.length() > NUDGE_FROM && v.dot(c.phys.pos - b.pos) > 0.0 && phys::box_in(b, c.phys.pos, u) {
+                    c.phys.push = v.normalize() * NUDGE;
+                }
+                continue;
+            }
             let Some((to, fwd)) = phys::carried(&self.world, b, c.phys.pos, feet, look, c.phys.fwd) else { continue };
             (c.phys.pos, c.phys.fwd) = (to, fwd);
             c.player.pos = to.to_array();
@@ -1618,6 +1631,10 @@ impl Server {
         }
     }
 }
+
+/// A loose stack faster than this along the ground, m/s, pushes the player it meets on at `NUDGE` m/s: some 8 cm in all.
+const NUDGE_FROM: f64 = 2.0;
+const NUDGE: f64 = 0.4;
 
 thread_local! {
     /// The walking players' `phys` steps and `live`, ms, this tick (`steps`'s two parts in the laps).

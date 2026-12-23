@@ -169,11 +169,11 @@ pub(crate) struct App {
     pub(crate) slump_quiet: f64,
     /// What the tick's events said of the cells of the server's edits that follow them (ADR 0149).
     pub(crate) pending: fx::Pending,
-    /// Survival dig (ADR 0034): what is held and kept (`start`, as the server keeps it), last hit, and whether to go on
-    /// to the next block; other players' digs by id: shape, share done, gained, when told, last hit.
+    /// Survival dig (ADR 0034): what is held and kept (`start`, as the server keeps it), last hit, and with the
+    /// button held down when it last took a plant or broke a block at once, so it goes on (`play::dig_next`); other players' digs by id: shape, share done, gained, when told, last hit.
     pub(crate) hold: edit::Hold,
     pub(crate) dig_hit: f64,
-    pub(crate) dig_again: bool,
+    pub(crate) dig_on: Option<f64>,
     /// Creative's button held: dig (or place), and when it goes again.
     pub(crate) repeat: Option<(bool, f64)>,
     /// The place button held with a bucket: when it scoops again (`scoop_repeat`).
@@ -454,7 +454,9 @@ pub(crate) struct App {
     /// The places the player marked and the file they are kept in (beside the save; none without one).
     pub(crate) waypoints: Vec<nav::Waypoint>,
     pub(crate) waypoint_file: Option<String>,
-    /// The game's marks for this player (Death, Home), as the server last sent them (`nav::game_marks`).
+    /// Where the server last said home is: its waypoint, once made, is the player's to hide or delete (`nav::home_moved`).
+    pub(crate) home: Option<(usize, glam::DVec3)>,
+    /// The game's own mark for this player (Death), as the server last sent it (`nav::game_marks`).
     pub(crate) marks: Vec<nav::Waypoint>,
     /// The book's own state (book.rs): every entry, whatever the server says (draft ADR journal-open).
     pub(crate) book: crate::book::Book,

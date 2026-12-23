@@ -353,7 +353,7 @@ impl ApplicationHandler for App {
                     // nor a button: creative's held dig or place would go on every quarter second
                     self.repeat = None;
                     (self.scoop, self.eating) = (None, false);
-                    self.dig_again = false;
+                    self.dig_on = None;
                     self.held = None;
                     self.looking = false;
                     self.let_go();
@@ -1132,7 +1132,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pending: Default::default(),
         hold: edit::Hold::default(),
         dig_hit: 0.0,
-        dig_again: false,
+        dig_on: None,
         repeat: None,
         scoop: None,
         eating: false,
@@ -1255,6 +1255,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         f3: false,
         f3_all: false,
         recent: VecDeque::new(),
+        home: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| nav::parse_home(&t)),
         waypoints: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).map_or(Vec::new(), |t| nav::parse(&t)),
         marks: Vec::new(),
         book: Default::default(),

@@ -642,8 +642,9 @@ fn a_prospecting_strike_hears_the_ore_below_and_costs_a_use() {
     assert_eq!(strike(&mut s), vec![vec![]], "dug out: the rock rings empty");
     l.send(ToServer::Creative(true));
     wait(&mut s, 1.1);
-    assert!(strike(&mut s).is_empty(), "creative does not prospect");
-    assert_eq!(left(&s), Some(uses - 4));
+    // (bugs/2026-12-23_14-36-46)
+    assert_eq!(strike(&mut s), vec![vec![]], "creative prospects too");
+    assert_eq!(left(&s), Some(uses - 4), "at no use of the pick's");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
