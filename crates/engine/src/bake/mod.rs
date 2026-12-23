@@ -868,6 +868,15 @@ pub fn keep(map: Map) -> Arc<Map> {
     m
 }
 
+/// `keep` for a map a server sent of world body `body`: under that row's name, since worlds that share a bake tell theirs
+/// apart by nothing else.
+pub fn keep_for(map: Map, body: usize) -> Arc<Map> {
+    match crate::bodies::BODIES.get(body).and_then(|r| r.bake.as_ref()) {
+        Some(b) if b.makes(map.version) => mars::keep(&b.0, map.seed, map.n, b.2.as_ref().expect("it makes the version"), map),
+        _ => keep(map),
+    }
+}
+
 /// Writes a map's bytes to `path` through a temporary file (a failed write only costs the next start a bake).
 fn write(path: &std::path::Path, map: &Map) {
     // one temporary file a process: two baking the same map never rename each other's half-written file

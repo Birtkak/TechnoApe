@@ -768,11 +768,11 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                                 Some(h) if engine::world::lazy_row(rows, i) => {
                                     // (a remote server's map not kept here comes now, is kept under its name and let go)
                                     if k.is_none() && !local {
-                                        engine::net::fetch_map(&mut link, seed, n, h)?;
+                                        engine::net::fetch_map(&mut link, i, seed, n, h)?;
                                     }
                                     (n, engine::world::Source::Later(h))
                                 }
-                                h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, seed, n, h), Ok)).transpose()?)),
+                                h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, i, seed, n, h), Ok)).transpose()?)),
                             }))
                             .collect::<Result<_, String>>();
                         let list = match list {

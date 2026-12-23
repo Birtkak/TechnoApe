@@ -2,6 +2,9 @@
 use crate::same::Same;
 use super::*;
 
+/// What a moon's sphere of influence holds over four of its radii, metres (`World::soi`).
+const SHIP_ROOM: f64 = 4000.0;
+
 impl World {
     /// The bodies of `data/bodies.toml` in a world of the newest generation (`GENERATION`, the developer 2026-12-05),
     /// on the noise land, with `planet_n` and `moon_n` columns per face edge.
@@ -115,7 +118,7 @@ impl World {
             crate::bake::window(0.05 + step * i as f32, 0.05 + step * (i + 1) as f32);
             crate::bake::part("building the world", 0.0);
             let t = std::time::Instant::now();
-            let (b, l) = make_body(rows, i, n, map, if rows[i].gas() { GAS_AT } else { MOON_AT } * i as f64, &bodies, &sky, seed, warp, gen);
+            let (b, l) = make_body(rows, i, n, map, grid_at(&rows[i], i), &bodies, &sky, seed, warp, gen);
             if laps {
                 eprintln!("[world] {} ({} columns): {:.2} s", rows[i].name, n, t.elapsed().as_secs_f64());
             }
@@ -359,7 +362,11 @@ impl World {
             return b.orbit * 0.25;
         }
         if b.parent != INERTIAL {
-            return (b.orbit * (b.interior.mass / self.bodies[b.parent].interior.mass).powf_same(0.4)).min(b.orbit * 0.25);
+            let own = b.orbit * (b.interior.mass / self.bodies[b.parent].interior.mass).powf_same(0.4);
+            // (the small moons' own spheres end at their ground or under it: from `PLANETS` one holds the room a ship
+            // flies, waits and lands in round it)
+            let room = if b.gen >= PLANETS { 4.0 * b.radius + SHIP_ROOM } else { 0.0 };
+            return own.max(room).min(b.orbit * 0.25);
         }
         let home = self.sky.moon_orbit * 0.6;
         if i == 0 {
@@ -375,8 +382,8 @@ impl World {
         let Some(b) = self.bodies.get(f) else { return Pose { centre: DVec3::ZERO, rot: DQuat::IDENTITY } };
         match (f, b.parent) {
             (0, _) => self.sky.planet(t),
-            (_, INERTIAL) => self.sky.round_sun(b.orbit, b.period, b.day, t),
-            (_, p) => self.sky.circle(self.pose(p, t).centre, b.orbit, b.period, t),
+            (_, INERTIAL) => self.sky.round_sun(b.orbit, b.period, b.day, b.lean, t),
+            (_, p) => self.sky.circle(self.pose(p, t).centre, b.orbit, b.period, b.lean, t),
         }
     }
     /// The local sun time on body `f` at body-frame direction `up` at time t, hours 0 to 24: 12 when Sol stands due
@@ -577,6 +584,16 @@ impl World {
     }
 }
 
+/// Where the grid of body `i` of `rows` lies (ADR 0022): a gas body's `GAS_AT` apart, the others' `MOON_AT`; those of `PLANETS` on
+/// in a row of their own, since thirty of them in the first would reach the giants' spheres.
+fn grid_at(row: &Row, i: usize) -> DVec3 {
+    match row.gas() {
+        true => GAS_AT * i as f64,
+        false if row.since >= PLANETS => ROW2_AT + MOON_AT * i as f64,
+        false => MOON_AT * i as f64,
+    }
+}
+
 /// Body `i` of `rows` (`World::of_sources`): of `n` columns on `map`, its grid at
 /// `at`, its orbit, month and spin reckoned against `bodies`, those before it; with its `Lazy` when it comes later.
 #[allow(clippy::too_many_arguments)]
@@ -599,6 +616,7 @@ fn make_body_now(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies:
     let mut b = Body::new(at, n, seed + i as i32);
     (b.name, b.air, b.ground, b.warp, b.gas, b.icy) = (row.name.clone(), row.air, row.ground, warp, row.gas(), row.makeup.kind == crate::bodies::Kind::Icy);
     b.parent = row.parent.unwrap_or(INERTIAL);
+    b.lean = crate::bodies::lean(rows, i);
     let own = Interior::new(row.makeup_at(gen), b.radius, 0.0, first).mass;
     // a moon `orbit` radii of its parent out (Luna 60, the Moon's), never nearer than orbit_min, once
     // a month by Kepler's law against the home's first moon's, by the root of the home's mean density over
