@@ -97,31 +97,53 @@ pub fn seen(sky: &Sky, k: usize, eye: DVec3, t: f64) -> Seen {
     Seen { row: k, head: to(p), gas: to(p + off * long), dust: to(p + (off * 0.8 - way * 0.45) * long * 0.8), bright }
 }
 
-/// The brightest comet in the sky from `eye` at `t`, if the eye finds any.
-pub fn brightest(sky: &Sky, eye: DVec3, t: f64) -> Option<Seen> {
-    (0..COMETS.len()).map(|k| seen(sky, k, eye, t)).max_by(|a, b| a.bright.total_cmp(&b.bright)).filter(|s| s.bright > FAINT)
+/// The comet that shows best from `eye` at `t`, if the eye finds any: bright, off the sun, and over the horizon of one who stands
+/// with `up` overhead (ZERO: no ground in the way). Only one is drawn; as another comes to outshine it, it fades and the other
+/// grows, so neither jumps.
+pub fn brightest(sky: &Sky, eye: DVec3, up: DVec3, t: f64) -> Option<Seen> {
+    let to_sun = (sky.sun(t) - eye).normalize();
+    let mut best: Option<(f64, Seen)> = None;
+    let mut second = 0.0f64;
+    for k in 0..COMETS.len() {
+        let s = seen(sky, k, eye, t);
+        let over = if up == DVec3::ZERO { 1.0 } else { (s.head.dot(up) / 0.05 + 1.0).clamp(0.0, 1.0) };
+        let shows = s.bright * (0.05 + 0.95 * off_sun(&s, to_sun)) * over;
+        if best.as_ref().is_none_or(|b| shows > b.0) {
+            second = best.map_or(0.0, |b| b.0);
+            best = Some((shows, s));
+        } else {
+            second = second.max(shows);
+        }
+    }
+    let (first, s) = best?;
+    let lead = if first > 0.0 { ((first - second) / (0.2 * first)).min(1.0) } else { 0.0 };
+    Some(Seen { bright: s.bright * lead, ..s }).filter(|s| s.bright > FAINT)
+}
+
+/// How clear of the sun's glare it stands, 0 to 1.
+fn off_sun(s: &Seen, to_sun: DVec3) -> f64 {
+    let off = s.head.dot(to_sun).clamp(-1.0, 1.0).acos().to_degrees();
+    ((off - 25.0) / 20.0).clamp(0.0, 1.0)
 }
 
 /// The next world time from `from` on when a comet is at its best from the home: bright, and well off the sun. Looked
-/// for a day at a time over `years`.
+/// for a day at a time over `years`. One already past its best is passed over, so asking again from there finds the next.
 pub fn next(sky: &Sky, from: f64, years: f64) -> Option<(f64, Seen)> {
     let show = |t: f64| {
         let c = sky.planet(t).centre;
-        brightest(sky, c, t).map_or((0.0, None), |s| {
-            let off = s.head.dot(-c.normalize()).clamp(-1.0, 1.0).acos().to_degrees();
-            (s.bright * ((off - 25.0) / 20.0).clamp(0.0, 1.0), Some(s))
-        })
+        brightest(sky, c, DVec3::ZERO, t).map_or((0.0, None), |s| (s.bright * off_sun(&s, -c.normalize()), Some(s)))
     };
     let day = crate::sky::DAY;
     let mut t = from;
     let mut was = show(t).0;
+    let mut rose = false;
     while t < from + years * sky.year {
-        let (now, s) = show(t + day);
+        let now = show(t + day).0;
         // (the first top over a fair brightness: the day before it began to fade)
-        if was > 0.6 && now < was {
+        if rose && was > 0.6 && now < was {
             return show(t).1.map(|s| (t, s));
         }
-        let _ = s;
+        rose = now > was || rose && now == was;
         (t, was) = (t + day, now);
     }
     None
@@ -249,7 +271,7 @@ mod tests {
         for d in 0..800 {
             let t = d as f64 * DAY;
             let c = sky.planet(t).centre;
-            let s = brightest(&sky, c, t);
+            let s = brightest(&sky, c, DVec3::ZERO, t);
             let off = s.map_or(0.0, |s| s.head.dot(-c.normalize()).acos().to_degrees());
             let good = s.is_some_and(|s| s.bright > 0.45) && off > 28.0;
             nights += good as u32;
@@ -266,7 +288,38 @@ mod tests {
         assert!((80..480).contains(&nights), "{nights} nights");
         assert!(shows[0] < 30, "a new world sees one in its first weeks");
         let (t, s) = next(&sky, 0.0, 3.0).expect("one within three years");
-        assert!(s.bright > 0.6 && t < 60.0 * DAY);
+        assert!(s.bright > 0.6 && t < 90.0 * DAY, "day {}", t / DAY);
+        // asked again from there, the next show and not the same one, and on to the great one
+        let (t2, _) = next(&sky, t, 3.0).unwrap();
+        assert!(t2 > t + 2.0 * DAY, "day {} after {}", t2 / DAY, t / DAY);
+        let mut at = 0.0;
+        let names: Vec<_> = (0..8).map_while(|_| next(&sky, at, 3.0).map(|(t, s)| { at = t; s.row })).collect();
+        assert!((0..COMETS.len()).all(|k| names.contains(&k)), "{names:?}: each comes up");
+    }
+
+    /// The one drawn does not jump from one comet to another: its light goes to nothing between.
+    #[test]
+    fn one_comet_fades_as_another_outshines_it() {
+        let sky = sky();
+        let mut was: Option<Seen> = None;
+        let mut changes = 0;
+        for k in 0..(1500 * 24) {
+            let t = k as f64 * DAY / 24.0;
+            let now = brightest(&sky, sky.planet(t).centre, DVec3::ZERO, t);
+            if let (Some(a), Some(b)) = (was, now) {
+                if a.row != b.row {
+                    changes += 1;
+                    assert!(a.bright < 0.3 && b.bright < 0.3, "day {}: {} to {}", t / DAY, a.bright, b.bright);
+                }
+            }
+            was = now;
+        }
+        assert!(changes < 40, "{changes}");
+        // under the horizon it leaves the sky to the others
+        let t = 150.0 * DAY;
+        let c = sky.planet(t).centre;
+        let s = brightest(&sky, c, DVec3::ZERO, t).unwrap();
+        assert!(brightest(&sky, c, -s.head, t).is_none_or(|o| o.row != s.row));
     }
 
     /// Shooting stars: one now and then on a plain night, many at a shower's height, each under two seconds, moving on

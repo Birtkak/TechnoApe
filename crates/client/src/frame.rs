@@ -746,7 +746,12 @@ impl App {
             let (dens, high) = (veil[1][3], veil[2][0]);
             let on = veil[0][3] - b0.layer_r(b0.sea.unwrap_or(0.0)) as f32;
             let gas = [[dens, high, 0.0, 600.0], [1.0, 2500.0, 0.45, 1.0], [on.max(0.0), 1.0, 0.0, flash]];
-            (vfog.map(|[a, b, c]| [[a[0] + 0.6 * dens, high, a[2], a[3]], b, [on.max(0.0), c[1], c[2], c[3]]]), Some(gas))
+            // (its height and foot go over to the fog's by the fog's share of it, so a thin fog moves the mist little)
+            let both = |[a, b, c]: [[f32; 4]; 3]| {
+                let k = 0.6 * dens / (a[0] + 0.6 * dens);
+                [[a[0] + 0.6 * dens, a[1] + (high - a[1]) * k, a[2], a[3]], b, [c[0] + (on.max(0.0) - c[0]) * k, c[1], c[2], c[3]]]
+            };
+            (vfog.map(both), Some(gas))
         } else {
             (vfog, vfog)
         };

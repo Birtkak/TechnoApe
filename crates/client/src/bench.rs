@@ -134,7 +134,7 @@ pub(crate) fn pose(run: &str, t: f64, w: &World, speed: f64, alt: f64, warm: f64
                         "sun" => sun,
                         "bow" => -sun,
                         "streak" => engine::comets::streak(&w.sky, w.time).map_or(-sun, |s| s.head),
-                        _ => engine::comets::brightest(&w.sky, at, w.time).map_or(sun, |s| s.head),
+                        _ => engine::comets::brightest(&w.sky, at, DVec3::ZERO, w.time).map_or(sun, |s| s.head),
                     };
                     (me.rot.inverse() * to).normalize()
                 }

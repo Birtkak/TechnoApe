@@ -40,7 +40,9 @@ impl App {
         let (sky, t) = (&self.world.sky, self.world.time);
         let turn = self.world.pose(cf, t).rot.inverse();
         let to = |d: DVec3, w: f64| (turn * d).as_vec3().extend(w as f32).to_array();
-        if let Some(s) = engine::comets::brightest(sky, self.world.to_inertial(pos), t) {
+        // (the ground hides those under the horizon; from space none)
+        let up = if air > 0.05 { (self.world.pose(cf, t).rot * (pos - self.world.bodies[cf].centre)).normalize_or_zero() } else { DVec3::ZERO };
+        if let Some(s) = engine::comets::brightest(sky, self.world.to_inertial(pos), up, t) {
             out[..3].copy_from_slice(&[to(s.head, s.bright), to(s.gas, 0.0), to(s.dust, 0.0)]);
         }
         // (a shooting star burns in the air: none over a world without, nor by day)
@@ -67,6 +69,8 @@ impl App {
         let ground = b.top(d);
         // none down a cave: gone 8 m under the ground
         let thick = thick * (1.0 - (ground - 2.0 - r) as f32 / 8.0).clamp(0.0, 1.0);
+        // (nor from far over it: it is this place's morning, not the whole planet's; gone 300 m up)
+        let thick = thick * (1.0 - (r - foot - 100.0) as f32 / 200.0).clamp(0.0, 1.0);
         let open = self.fall.over_head(&self.world, p.pos, dt);
         let open = if self.shot.is_some() { 1.0 } else { open };
         let eye = thick * (-((r - foot).max(0.0) as f32) / FOG_H).exp();

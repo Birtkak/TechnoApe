@@ -382,17 +382,20 @@ impl Fall {
         let names = if red { ["whirl dust.red", "whirl grit"] } else { ["whirl dust", "whirl grit"] };
         let mut near = 0.0f32;
         for w in list {
-            // (not where the ground is water, a floor or a machine: on the land's own top)
             let foot = w.dir * b.height(w.dir);
+            // the block it stands on, whose grains it lifts; none over water, a hole dug there or a building on it
+            let ground = world.block(world.block_at(b.centre + foot - w.dir * 0.4));
+            let above = world.block(world.block_at(b.centre + foot + w.dir * 0.6));
+            let solid = |id| engine::blocks::BLOCKS.solid(id);
+            if b.top(w.dir) > foot.length() + 0.1 || !solid(ground) || solid(above) {
+                continue;
+            }
             let far = foot.distance(rel) as f32;
             near = near.max(w.strength * (1.0 - far / 60.0).max(0.0));
             // billows a second: fewer far off, where each covers less of the screen
             let rate = 55.0 * scale * w.strength * (1.0 - (far - 60.0) / 500.0).clamp(0.25, 1.0);
             self.owed = (self.owed + rate * dt).min(40.0);
             let (s, t) = (w.dir.any_orthonormal_vector(), w.dir.cross(w.dir.any_orthonormal_vector()));
-            // the block it stands on, whose grains it lifts
-            let top = world.block_at(b.centre + foot - w.dir * 0.4);
-            let ground = world.block(top);
             while self.owed >= 1.0 {
                 self.owed -= 1.0;
                 if fx.live() * 3 >= cap * 2 {

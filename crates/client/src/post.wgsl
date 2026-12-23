@@ -494,7 +494,8 @@ fn bow_colour(x: f32) -> vec3f {
     // red (0) to violet (1), each colour's light a soft bump
     let b = (vec3f(x) - vec3f(0.18, 0.47, 0.78)) / vec3f(0.23, 0.21, 0.20);
     let c = exp(-b * b);
-    return c + vec3f(0.35, 0.0, 0.0) * exp(-pow((x - 0.98) / 0.10, 2.0));
+    let v = (x - 0.98) / 0.10;
+    return c + vec3f(0.35, 0.0, 0.0) * exp(-v * v);
 }
 @fragment
 fn fs_veil(@builtin(position) pos: vec4f) -> @location(0) vec4f {

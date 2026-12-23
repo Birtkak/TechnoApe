@@ -32,7 +32,8 @@ impl App {
         let Some(b) = self.world.bodies.get(i) else { return self.fall.whirls(&mut self.fx, &self.world, 0, p.pos, &[], dt) };
         let at = (p.pos - b.centre).normalize_or(DVec3::Y);
         let t = self.world.time;
-        let sun = at.dot((self.world.from_inertial(i, self.world.sky.sun(t)) - b.centre).normalize()) as f32;
+        let to_sun = (self.world.from_inertial(i, self.world.sky.sun(t)) - b.centre).normalize();
+        let sun = at.dot(to_sun) as f32;
         let seed = self.world.bodies[0].baked_seed().unwrap_or(0) ^ i as u64;
         let all = self.args.get("whirls", 0) == 1;
         let mars = engine::duststorm::row(&self.world, i).is_some();
@@ -43,10 +44,15 @@ impl App {
         } else if mars {
             let calm = 1.0 - engine::duststorm::thick(&self.world, i, t) as f32;
             engine::whirl::round(b, seed, at, t, |_, _, _| calm * ((sun - 0.3) / 0.2).min(1.0))
-        } else if let Some(a) = self.air.filter(|_| i == 0) {
+        } else if i == 0 {
+            // (by the air over its own foot, which every player is sent alike, not by the air round this one)
             engine::whirl::round(b, seed, at, t, |f, x, y| {
-                let [heat, wet] = engine::clutter::climate(b, f, x, y).unwrap_or([0.0, 1.0]);
-                engine::whirl::fit(sun, a.temp, heat, wet, a.cover, a.rain, a.wind[0].hypot(a.wind[1]))
+                let d = b.dir(f as usize, x as f64 + 0.5, y as f64 + 0.5);
+                let (Some([heat, wet]), Some(c)) = (engine::clutter::climate(b, f, x, y), crate::globe::sky_at(&self.sky.cur, d)) else { return 0.0 };
+                let (cover, rain, wind, _, temp) = engine::weather::decode(c);
+                let over_sea = (b.height(d) - b.sea.map_or(b.radius, |s| b.layer_r(s))).max(0.0) as f32;
+                let temp = temp - engine::bake::air::Params::default().cool(over_sea);
+                engine::whirl::fit(d.dot(to_sun) as f32, temp, heat, wet, cover, rain, wind[0].hypot(wind[1]))
             })
         } else {
             Vec::new()

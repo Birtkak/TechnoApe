@@ -41,8 +41,22 @@ pub fn round(b: &Body, seed: u64, at: DVec3, t: f64, fit: impl Fn(u8, i32, i32) 
     let (face, i, j) = b.locate(at);
     let slot = (t / SLOT).floor();
     let mut out = Vec::new();
-    for (di, dj) in (-AROUND..=AROUND).flat_map(|x| (-AROUND..=AROUND).map(move |y| (x, y))) {
-        let (ci, cj) = ((i as i32).div_euclid(CELL) + di, (j as i32).div_euclid(CELL) + dj);
+    let square = |i: f64, j: f64| ((i as i32).div_euclid(CELL), (j as i32).div_euclid(CELL));
+    let (mi, mj) = square(i as f64, j as f64);
+    let last = (b.n - 1).div_euclid(CELL);
+    let mut squares: Vec<(usize, i32, i32)> = (-AROUND..=AROUND).flat_map(|x| (-AROUND..=AROUND).map(move |y| (x, y))).map(|(x, y)| (face, mi + x, mj + y)).filter(|&(_, x, y)| (0..=last).contains(&x) && (0..=last).contains(&y)).collect();
+    if squares.len() < ((2 * AROUND + 1) * (2 * AROUND + 1)) as usize {
+        // near the face's edge: the squares over it too, found by where points about the eye fall
+        let (s, u) = (at.any_orthonormal_vector(), at.cross(at.any_orthonormal_vector()));
+        for (x, y) in (-4..=4).flat_map(|x| (-4..=4).map(move |y| (x as f64, y as f64))) {
+            let (f, i, j) = b.locate((at + (s * x + u * y) * (90.0 / b.radius)).normalize());
+            let (ci, cj) = square(i as f64, j as f64);
+            if !squares.contains(&(f, ci, cj)) {
+                squares.push((f, ci, cj));
+            }
+        }
+    }
+    for (face, ci, cj) in squares {
         let mut h = seed ^ 0x5748_4952_4c00_0000 ^ (slot as i64 as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ ((face as u64) << 48 | (ci as u32 as u64 & 0xffff) << 16 | cj as u32 as u64 & 0xffff).wrapping_mul(0xd6e8_feb8_6659_fd93);
         let mut rnd = || {
             h = h.wrapping_add(0x9e37_79b9_7f4a_7c15);
@@ -71,8 +85,9 @@ pub fn round(b: &Body, seed: u64, at: DVec3, t: f64, fit: impl Fn(u8, i32, i32) 
         if col.iter().any(|&k| k < 0 || k >= b.n) {
             continue;
         }
-        let good = fit(face as u8, col[0], col[1]) as f64;
-        if roll >= CHANCE * good {
+        // (as the place grows less fit it weakens, so a cloud or the evening ends none at a stroke)
+        let good = ((CHANCE * fit(face as u8, col[0], col[1]) as f64 - roll) / (0.2 * CHANCE)).min(1.0);
+        if good <= 0.0 {
             continue;
         }
         let big = rnd();
@@ -83,7 +98,7 @@ pub fn round(b: &Body, seed: u64, at: DVec3, t: f64, fit: impl Fn(u8, i32, i32) 
             dir: b.dir(face, (ci * CELL) as f64 + pi, (cj * CELL) as f64 + pj),
             wide: (0.8 + 2.2 * big * big) as f32,
             tall: (12.0 + 45.0 * big) as f32,
-            strength: strength as f32,
+            strength: (strength * good) as f32,
             turn: if rnd() < 0.5 { -1.0 } else { 1.0 },
         });
     }
@@ -117,6 +132,27 @@ mod tests {
                 }
             }
             last = now;
+        }
+        // as the ground cools under it one weakens and goes, and starts so
+        let mut strong = std::collections::BTreeMap::new();
+        for k in 0..=1000 {
+            let now = round(b, 7, at, 400.0, |_, _, _| k as f32 / 1000.0);
+            for x in &now {
+                let was = strong.insert(x.col, x.strength).unwrap_or(0.0);
+                assert!(x.strength >= was && x.strength - was < 0.02, "{was} to {}", x.strength);
+            }
+        }
+        // the same ones from both sides of a face's edge
+        let (p, q) = (b.dir(2, 1530.0, 768.0), b.dir(2, 1535.9, 768.0));
+        let over = (q * 2.0 - p).normalize();
+        assert_ne!(b.locate(p).0, b.locate(over).0);
+        for k in 0..600 {
+            let near = |eye: DVec3| {
+                let mut v: Vec<_> = round(b, 7, eye, k as f64 * 5.0, |_, _, _| 1.0).into_iter().filter(|w| w.dir.distance(q) * b.radius < 200.0).map(|w| (w.face, w.col)).collect();
+                v.sort();
+                v
+            };
+            assert_eq!(near(p), near(over));
         }
         let share = seen as f64 / all as f64;
         assert!((0.3..1.0).contains(&share), "one about {share:.2} of the time");

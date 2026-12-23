@@ -39,13 +39,16 @@ pub fn cooled(sky: &Sky, t: f64, up: DVec3) -> f32 {
     let night = TAU - 2.0 * half;
     let whole = (night / (TAU * 10.0 / 24.0)).min(1.0);
     let hour = sky.hour_angle(t, up);
+    // what the morning has burnt off with the sun so high (sine)
+    let burnt = |high: f64| 1.0 - step(0.0, BURNT as f32, high as f32) as f64;
     let left = if hour.abs() >= half {
         // (a night without end is as cold as its middle)
         if half <= 1e-6 { 0.7 } else { ((hour - half).rem_euclid(TAU) / night).min(1.0) }
     } else if hour < 0.0 {
-        1.0 - step(0.0, BURNT as f32, s.dot(up) as f32) as f64
+        burnt(s.dot(up))
     } else {
-        0.0
+        // (under a low winter noon some is left: it thins over the afternoon)
+        burnt((lat - decl).cos()) * (1.0 - step(0.0, 1.0, (hour / half) as f32) as f64)
     };
     (left * whole) as f32
 }
@@ -73,6 +76,13 @@ mod tests {
         assert!(day.iter().all(|&(s, c)| s < BURNT || c == 0.0), "none with the sun high");
         for w in day.windows(2) {
             assert!((w[1].1 - w[0].1).abs() < 0.05, "it does not jump: {w:?}");
+        }
+        // in a far northern winter the noon sun stands low: it still goes slowly, never at a stroke
+        for lat in [50f64, 55.0, 60.0, 64.0] {
+            let up = DVec3::new(0.0, lat.to_radians().cos(), lat.to_radians().sin());
+            let all: Vec<f32> = (0..1920).map(|k| cooled(&sky, 0.75 * YEAR + k as f64 / 960.0 * DAY, up)).collect();
+            let jump = all.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+            assert!(jump < 0.05, "{lat} north: {jump} in a step");
         }
         // some fog of the damp still air there, none in the dry, the windy, or by day
         let still = |h: f32, wet: f32, c: f32| fog(h, wet, c, 0.0, 0.0, 1.0);
