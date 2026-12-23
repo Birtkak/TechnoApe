@@ -310,7 +310,7 @@ tip = ["blue: Worn: 2 C warmer against the cold"]
 [[item]]
 name = "copper nugget"
 tip = ["A small copper sample; 9 make 1 copper ingot"]
-stack = 16
+stack = 64
 look = "copper"
 
 [[item]]
@@ -346,7 +346,7 @@ name = "gold nugget"
 tip = ["A small piece of native gold"]
 density = 19300
 mass = 0.05
-stack = 16
+stack = 64
 look = "gold quartz"
 
 [[item]]

@@ -78,6 +78,7 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
 - Nothing reads the field yet except the mineral windows (air, liquids, collapse, suits are the next steps). [0158]
 
 ### The geotherm: a sphere's steady conduction from the province's gradient [0197, 2026-11-24]
+(Since 2026-12-23 a molten core's own heat comes on top near the core, and the values at the core's top below are conduction's alone: deep-world.md, "Rock at a molten core is as hot as the core".)
 From generation 11 (`world::GEOTHERM`) the rock's heat is the year's mean air at the top plus `Body::geotherm`:
 g R d / (R - d) = g R (R - r) / r, the steady conduction of a sphere (T = a + b / r) whose gradient at the top is the
 province's `heat` g (its heat flow over the rock's conductivity), R the top's radius (the ground in `Body::heat`, the

@@ -548,6 +548,8 @@ pub(crate) struct App {
     /// Sound (docs/design/sound.md), and the metres walked since the last footstep.
     pub(crate) audio: audio::Audio,
     pub(crate) walked: f64,
+    /// When a footstep last sounded, seconds of the run (`ambience::STEP_GAP_S`).
+    pub(crate) stepped: f64,
     /// The metres fallen since the ground was left, for the landing's thump.
     pub(crate) fell: f64,
     pub(crate) next_frame: Instant,

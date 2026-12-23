@@ -1074,7 +1074,7 @@ fn a_mantle_boundary_moves_with_the_provinces_heat_by_its_slope() {
     let b = Body::new(DVec3::ZERO, 6144, 1).with_mantle();
     let sea = b.radius - SEA_DEPTH;
     let column = |p: u8| Rock { province: p, top: 0.0, air: 15.0, wobble: 0.0, flow: 0.0 };
-    let heat = |p: u8, r: f64| 15.0 + b.geotherm(ROCKS.provinces[p as usize].heat, sea, r) as f64;
+    let heat = |p: u8, r: f64| 15.0 + b.conduction(ROCKS.provinces[p as usize].heat, sea, r) as f64;
     for (k, deep) in ROCKS.mantle.iter().enumerate() {
         // the first layer, going down, of this rock or a deeper one
         let foot = |p: u8| {
@@ -1955,7 +1955,7 @@ fn air_down_a_shaft_is_the_rocks_and_at_the_ground_the_open_airs() {
     let (t, p) = Ground::air(&g, c, z);
     let want = open.0 + (rock - open.0) * (1.0 - (-(ground - b.layer_r(z)) / 30.0).exp());
     eprintln!("600 m down: the air {t:.2} C, the rock {rock:.2} C, the open air {:.2} C", open.0);
-    assert!((t - want).abs() < 1e-9 && (t - rock).abs() < 1e-6 && p == open.1, "600 m down the air is {t} C, the blend {want}, the rock {rock} C");
+    assert!((t - want).abs() < 1e-9 && (t - rock).abs() < 1e-4 && p == open.1, "600 m down the air is {t} C, the blend {want}, the rock {rock} C");
 }
 
 /// Air in a shallow pit is the open air's, near enough (the blend's 30 m): a pond of two blocks whose top is 2 m down a
@@ -1993,7 +1993,7 @@ fn a_pond_two_metres_down_a_pit_freezes_as_one_at_the_surface_does() {
 /// heat died as 1 / sqrt(t): it never boiled.
 #[test]
 fn open_water_down_a_shaft_on_rock_over_its_boiling_point_boils_dry_at_the_hand_rate() {
-    // (the small planet's rock passes 200 C over the core's top only under its hot provinces; 300 C it does not reach)
+    // (the small planet's rock passes 200 C a little over its core's top)
     let (mut w, c, z0) = rock_at_least(200.0);
     let units = U + U / 3;
     shaft(&mut w, c, z0, units);

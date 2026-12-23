@@ -961,25 +961,29 @@ fn gradient(name: &str) -> f32 {
 
 /// The geotherm (`Body::geotherm`): a sphere's steady conduction from the province's gradient at the
 /// top, g R d / (R - d), worked by hand for the 4 km Terra (R 4245.43 m, her core's top 1243.46 m down at R / sqrt 2)
-/// under a shield (0.12 C/m) and an arc (0.35); held at the core top's value under it.
+/// under a shield (0.12 C/m) and an arc (0.35); held at the core top's value under it. Over the molten core the last tens of
+/// metres warm to its some 3000 C (4600 by the 0.65 of its radius that is molten).
 #[test]
 fn the_geotherm_is_a_spheres_steady_conduction_from_the_provinces_gradient() {
     let b = Body::new(DVec3::ZERO, 6144, 1);
     let (r, core) = (b.radius, b.interior.zones[crate::interior::OUTER_CORE].outer);
     assert!((r - 4245.43).abs() < 0.01 && (r - core - 1243.46).abs() < 0.01, "R {r}, core top {core}");
-    for (p, want) in [("shield", [6.072, 25.187, 156.975, 211.022]), ("volcanic arc", [17.709, 73.461, 457.844, 615.480])] {
+    for (p, want) in [("shield", [6.072, 25.187, 166.2, 2990.0]), ("volcanic arc", [17.709, 73.461, 466.1, 2990.0])] {
         let g = gradient(p);
         for (d, t) in [50.0, 200.0, 1000.0, r - core].into_iter().zip(want) {
             let got = b.geotherm(g, r, r - d);
-            assert!((got - t).abs() < 0.01, "{p}, {d} m down: {got} C over the ground, by hand {t}");
+            assert!((got - t).abs() < if d < 500.0 { 0.01 } else { 1.0 }, "{p}, {d} m down: {got} C over the ground, by hand {t}");
         }
         assert_eq!(b.geotherm(g, r, core - 100.0), b.geotherm(g, r, core), "held at the core's top under it");
         assert_eq!(b.geotherm(g, r, r + 5.0), 0.0, "nothing over the top");
+        // what formed the rock is the province's heat alone
+        assert!((b.conduction(g, r, core) - if p == "shield" { 211.022 } else { 615.480 }).abs() < 0.01, "{p}, at the core's top");
     }
 }
 
 /// Luna by the same rule from her own rows (her mare's 0.02 C/m, her radius, her small core a fifth of it): a far
-/// shallower curve than Terra's shield at every depth; by hand 4.842 C at 200 m and 91.98 at her core's top 919.84 m down.
+/// shallower curve than Terra's shield at every depth; by hand 4.842 C at 200 m, and at her core's top
+/// 919.84 m down the 230 of a core a twentieth molten (91.98 by conduction alone).
 #[test]
 fn lunas_geotherm_is_shallower_than_terras_by_the_same_rule() {
     let w = World::with_grid(6144, crate::bodies::moon_columns(6144), 1, None, None, 0.0, GENERATION);
@@ -988,7 +992,7 @@ fn lunas_geotherm_is_shallower_than_terras_by_the_same_rule() {
     let (rl, cl) = (luna.radius, luna.interior.zones[crate::interior::OUTER_CORE].outer);
     assert!((rl - 1149.80).abs() < 0.01 && (rl - cl - 919.84).abs() < 0.01, "Luna's R {rl}, core top {cl}");
     let (at200, core) = (luna.geotherm(gl, rl, rl - 200.0), luna.geotherm(gl, rl, cl));
-    assert!((at200 - 4.842).abs() < 0.01 && (core - 91.98).abs() < 0.01, "{at200} C at 200 m, {core} C at her core's top");
+    assert!((at200 - 4.842).abs() < 0.01 && (core - 230.0).abs() < 0.01, "{at200} C at 200 m, {core} C at her core's top");
     for d in [10.0, 50.0, 200.0, 900.0] {
         assert!(luna.geotherm(gl, rl, rl - d) < terra.geotherm(gt, terra.radius, terra.radius - d), "{d} m down");
     }

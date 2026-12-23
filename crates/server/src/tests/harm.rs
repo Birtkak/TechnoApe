@@ -338,7 +338,7 @@ fn under_water_the_breath_goes_then_health_and_air_brings_it_back() {
 }
 
 /// The metal sea burns (draft the metal sea): a survival player whose feet are in a layer-0 cell opened down to it
-/// loses a point every `vitals::BURN` steps and dies of it; on the floor where it is whole, and in creative, nothing.
+/// loses a point every `vitals::BURN` steps and dies of it; on the floor where it is whole only the rock's heat hurts, and in creative nothing.
 #[test]
 fn the_metal_sea_burns_a_player_who_steps_into_it() {
     let (tx, rx) = channel();
@@ -365,7 +365,9 @@ fn the_metal_sea_burns_a_player_who_steps_into_it() {
         }
     };
     hold(&mut s, floor, 2.0);
-    assert_eq!(s.clients[0].vitals.health, vitals::MAX, "the whole floor does not burn");
+    // (its rock is as hot as the core, some 3000 C: a point of heat stroke, where the sea would have taken all twenty)
+    assert!(s.clients[0].vitals.health >= vitals::MAX - 1, "the whole floor does not burn: {}", s.clients[0].vitals.health);
+    s.clients[0].vitals = Default::default();
     l.send(ToServer::Creative(true));
     hold(&mut s, hole, 2.0);
     assert_eq!(s.clients[0].vitals.health, vitals::MAX, "creative is unhurt");

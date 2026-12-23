@@ -26,6 +26,8 @@ const POT_SCALE: f32 = 0.6;
 const POT_LIFT: f32 = 1.0 / 32.0;
 /// Cells with a model block are drawn this near the camera, metres.
 const NEAR_M: f64 = 128.0;
+/// How long a chest's `shut` clip and its sound are given before it is at rest again, seconds (`Models::lid`).
+const LID_S: f64 = 0.5;
 
 /// A part drawn: its transform from its voxels to the camera's frame (3 rows), its first quad, its body's GPU slot
 /// (fx.rs `slot_word`, as a particle's; ADR 0359).
@@ -1867,6 +1869,8 @@ pub struct Models {
     spec_heat: f32,
     /// Furnaces with a crucible in them (`set_pot`, ADR 0325): the crucible's model drawn in the fire.
     pots: std::collections::HashSet<Block>,
+    /// The chest whose lid is up (none: since when it is shutting) (`lid`).
+    lid: Option<(Block, Option<f64>)>,
     cells: Vec<Block>,
     /// The model blocks being dug and how far, 0 to 1 (`play::cracks`): cracked on the model itself.
     pub cracks: std::collections::HashMap<Block, f32>,
@@ -1981,6 +1985,7 @@ impl Models {
             gauges: Default::default(),
             spec_heat: 0.0,
             pots: Default::default(),
+            lid: None,
             cells: Vec::new(),
             cracks: Default::default(),
             pieces: Vec::new(),
@@ -2025,6 +2030,36 @@ impl Models {
             Some(s) => self.states.insert(b, s.to_string()),
             None => self.states.remove(&b),
         };
+    }
+
+    /// The lid of the chest whose window is open (`at`, none: no window): up while it is, then shut, at `now` seconds
+    /// (bugs/2026-12-23_14-01-32). Only a model with a state `open` has one. This player's own window alone: what others
+    /// open is not told.
+    pub fn lid(&mut self, world: &World, at: Option<Block>, now: f64) {
+        let at = at.filter(|b| {
+            let name = world.models.get(b).and_then(|id| BLOCKS.get(*id)).and_then(|d| d.model.as_deref());
+            name.is_some_and(|n| self.list.iter().any(|(l, _)| l.name == n && l.life.states.iter().any(|s| s.name == "open")))
+        });
+        match self.lid {
+            Some((b, None)) if at == Some(b) => return,
+            Some((b, None)) => {
+                self.set_state(b, Some("shut"));
+                self.lid = Some((b, Some(now)));
+            }
+            // (shut, and its clip over: at rest)
+            Some((b, Some(since))) if now - since > LID_S || at.is_some() => {
+                self.set_state(b, None);
+                self.lid = None;
+            }
+            _ => {}
+        }
+        if let Some(b) = at {
+            // (another one opened at once: the first is at rest)
+            if let Some((old, _)) = self.lid.replace((b, None)).filter(|o| o.0 != b) {
+                self.set_state(old, None);
+            }
+            self.set_state(b, Some("open"));
+        }
     }
 
     /// The machine at `b` as its fire and its shaft are: `working` with both, `lit` or `turning` with one (a model
@@ -3531,6 +3566,40 @@ mod tests {
             m.frame(&w, &cams, 0, (cams[0].0, DVec3::X, b.spawn), 0.0, None, &[], &mut crate::fx::Fx::new(true, 4096, 1.0, 1), &mut crate::audio::Audio::new());
             let lit = m.pieces.iter().filter(|p| p._p[1] & BURNS != 0).count();
             assert!(lit > 0 && lit < m.pieces.len(), "{name}: {lit} of {} glow", m.pieces.len());
+        }
+    }
+
+    /// A chest's lid is up while its window is open and at rest again after; another block's window moves none.
+    #[test]
+    fn a_chests_lid_is_up_while_its_window_is_open() {
+        let mut w = World::new(768, 256, 1);
+        let b = &w.bodies[0];
+        let (cell, d) = (w.block_at(b.spawn * (b.height(b.spawn) + 0.1)), b.spawn);
+        let other = w.block_at(d * (w.bodies[0].height(d) + 3.1));
+        w.set_block(cell, BLOCKS.id("chest"));
+        w.set_block(other, BLOCKS.id("fridge"));
+        let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
+        m.list = ["chest", "fridge"].map(|n| (shipped(n), Vec::new())).into();
+        let of = |m: &Models, b: Block| m.states.get(&b).cloned();
+        m.lid(&w, Some(cell), 0.0);
+        m.lid(&w, Some(cell), 5.0);
+        assert_eq!(of(&m, cell).as_deref(), Some("open"));
+        m.lid(&w, None, 6.0);
+        assert_eq!(of(&m, cell).as_deref(), Some("shut"));
+        m.lid(&w, None, 6.0 + LID_S * 2.0);
+        assert_eq!(of(&m, cell), None, "at rest");
+        // opened again while it shuts, then another block's window
+        m.lid(&w, Some(cell), 8.0);
+        m.lid(&w, None, 8.1);
+        m.lid(&w, Some(cell), 8.2);
+        assert_eq!(of(&m, cell).as_deref(), Some("open"));
+        m.lid(&w, Some(other), 9.0);
+        assert_eq!((of(&m, cell).as_deref(), of(&m, other)), (Some("shut"), None), "a fridge has no lid");
+        for n in ["chest", "storage chest", "supply chest", "request chest"] {
+            let l = shipped(n);
+            let tip = |clip: &str, t: f32| l.model.pose(Some(clip), t)[1].transform_point3(Vec3::new(4.0, 5.0, 1.0));
+            assert!(tip("open", 9.0).y > tip("open", 0.0).y + 0.3, "{n}: its front goes up");
+            assert!((tip("shut", 9.0) - tip("open", 0.0)).length() < 1e-5, "{n}: and comes down where it was");
         }
     }
 

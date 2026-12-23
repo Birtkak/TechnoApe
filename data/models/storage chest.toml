@@ -23,21 +23,6 @@ size = [27, 4, 25]
 uv = [0, 41]
 
 [[part.boxes]]
-at = [2.0, 19.0, 3.0]
-size = [28, 4, 26]
-uv = [100, 0]
-
-[[part.boxes]]
-at = [8.0, 23.0, 8.0]
-size = [16, 1, 16]
-uv = [0, 70]
-
-[[part.boxes]]
-at = [14.0, 23.5, 14.0]
-size = [4, 1, 4]
-uv = [78, 70]
-
-[[part.boxes]]
 at = [2.02, 1.0, 3.02]
 size = [2, 19, 2]
 uv = [212, 41]
@@ -58,6 +43,61 @@ size = [2, 19, 2]
 uv = [212, 41]
 
 [[part.boxes]]
+at = [5, 18.1, 6]
+size = [22, 1, 20]
+uv = [0, 87]
+
+# the lid, hinged at its back edge
+[[part]]
+name = "lid"
+parent = "body"
+pivot = [4.0, 4.75, 7.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 19.0, 3.0]
+size = [28, 4, 26]
+uv = [100, 0]
+
+[[part.boxes]]
+at = [8.0, 23.0, 8.0]
+size = [16, 1, 16]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [14.0, 23.5, 14.0]
+size = [4, 1, 4]
+uv = [78, 70]
+
+[[part.boxes]]
 at = [13.5, 14.0, 2.6]
 size = [5, 6, 2]
 uv = [64, 70]
+
+# its window open and shut again (crates/client/src/models.rs `lid`)
+[[clip]]
+name = "open"
+length = 0.4
+key = [
+  { part = "lid", t = 0.0, turn = [0, 0, 0], ease = "smooth" },
+  { part = "lid", t = 0.4, turn = [70, 0, 0] },
+]
+event = [{ t = 0.0, sound = "open.steelchest" }]
+
+[[clip]]
+name = "shut"
+length = 0.3
+key = [
+  { part = "lid", t = 0.0, turn = [70, 0, 0], ease = "smooth" },
+  { part = "lid", t = 0.3, turn = [0, 0, 0] },
+]
+event = [{ t = 0.2, sound = "close.steelchest" }]
+
+[[state]]
+name = "open"
+clip = "open"
+
+[[state]]
+name = "shut"
+clip = "shut"
