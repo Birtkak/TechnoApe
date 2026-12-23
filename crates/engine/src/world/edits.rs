@@ -211,6 +211,33 @@ impl World {
         let l = self.water.surface_at(&self.ground(), World::col(b), g.z)?;
         Some(self.bodies[bi].layer_r(l))
     }
+    /// Whether a flame (`blocks::Def::flame`: a torch, a candle, a fireplace) in cell b is out: under water, or with less oxygen than a fire burns
+    /// in (`fire::MIN_O2`), over the air or on a body without any. A room a habitat air unit keeps has it (`in_room`).
+    /// Asked anew each time and never stored: such a light stays where it is and burns again as air comes.
+    // shortcut: a shut room whose oxygen a fire used up puts out the fire, not its torches; when a client is told the near gas's oxygen
+    pub fn flame_out(&self, b: Block) -> bool {
+        if self.water_surface(self.block_centre(b)).is_some() {
+            return true;
+        }
+        let body = &self.bodies[b.body as usize];
+        // (full air first: nearly every torch there is)
+        let o2 = self.gases.get(b.body as usize).copied().flatten().map_or(0.0, |g| g.mix[crate::gas::O2]);
+        if o2 >= crate::fire::MIN_O2 && body.layer_r(b.pos.z as f64 + 0.5) - body.radius <= AIR_WHOLE_M {
+            return false;
+        }
+        crate::gas::amb(&self.ground(), World::col(b), b.pos.z).map_or(0.0, |a| a.o2()) < crate::fire::MIN_O2
+            && !self.in_room(b)
+    }
+    /// Whether cell b is in or beside a room a habitat air unit keeps (`rooms`): what burns there has oxygen, on Luna and over the air too.
+    pub fn in_room(&self, b: Block) -> bool {
+        !self.rooms.is_empty() && (self.rooms.contains(&b) || crate::fire::beside(self, b).any(|c| self.rooms.contains(&c)))
+    }
+    /// `flame_out` for a flame held at world point p: aboard a ship or the station (within its box, not under water) it burns.
+    // shortcut: on a ship's open deck in space too, until a client is told which cabins hold air
+    pub fn held_flame_out(&self, p: DVec3) -> bool {
+        self.flame_out(self.block_at(p))
+            && (self.water_surface(p).is_some() || !self.rigid.list.iter().filter(|r| r.loose.is_none()).any(|r| r.pos.distance(p) < 200.0 && { let c = r.to_local(p); c.cmpge(DVec3::ZERO).all() && c.cmplt(r.dims.as_dvec3()).all() }))
+    }
     /// Whether world point p is in a fluid that burns (lava, a molten metal: a row poured over `BURNS_C`): stored, or as
     /// generation gives it (a volcano's).
     pub fn lava_at(&self, p: DVec3) -> bool {

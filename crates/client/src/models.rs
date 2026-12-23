@@ -2161,12 +2161,12 @@ impl Models {
             }
         }
         // a placed model with a state `placed` plays it while near and asked into no other (a torch's flame, ADR
-        // 0117); a flame under water is out
+        // 0117); a flame under water or without oxygen is out (`World::flame_out`)
         for (b, id) in &world.models {
             let Some(d) = BLOCKS.get(*id).filter(|_| !self.states.contains_key(b)) else { continue };
             let Some(m) = d.model.as_deref().and_then(by_name).filter(|m| self.list[*m].0.life.states.iter().any(|s| s.name == PLACED)) else { continue };
             let c = world.block_centre(*b);
-            if (c - cams[b.body as usize].0).length() < NEAR_M && !(d.flame && world.water_surface(c).is_some()) {
+            if (c - cams[b.body as usize].0).length() < NEAR_M && !(d.flame && world.flame_out(*b)) {
                 asked.push((*b, m, PLACED, t));
             }
         }
@@ -2679,14 +2679,14 @@ impl Models {
             flames.push((1, m, place, cf));
         }
         // a torch held still burns (the developer, 2026-12-01): its `placed` state's effects at their points, moved
-        // with the hand each frame (unlit: the torch held is its own lamp); out under water
+        // with the hand each frame (unlit: the torch held is its own lamp); out under water and without oxygen
         let mut burning = std::collections::HashSet::new();
         for (key, m, x, body) in flames {
             let l = &self.list[m].0;
             let (Some(s), Some(&(cam, turn)), Some(b)) = (l.life.states.iter().find(|s| s.name == PLACED && !s.effects.is_empty()), cams.get(body), world.bodies.get(body)) else { continue };
             let poses = l.model.pose(None, 0.0);
             let at: Vec<DVec3> = s.effects.iter().map(|e| cam + turn.transpose() * x.transform_point3(l.model.point_at(&poses, &e.point).unwrap_or(FLOOR)).as_dvec3()).collect();
-            if at.iter().any(|p| world.water_surface(*p).is_some()) {
+            if at.iter().any(|p| world.held_flame_out(*p)) {
                 continue;
             }
             let here = |p: DVec3| crate::fx::At::point(body as u16, p - b.centre, DVec3::ZERO, b.layer_r(world.block_at(p).pos.z as f64));
@@ -2970,12 +2970,12 @@ pub fn by_wind(world: &World, b: Block, cloth: bool, vane: bool, wind: [f32; 2],
 }
 
 /// Whether something burns or works under cell `b` (for a chimney cap's smoke): down through at most six air cells and
-/// models, to the first flame not under water or a `works` cell; a solid block ends the flue.
+/// models, to the first flame that is not out or a `works` cell; a solid block ends the flue.
 pub fn over_fire(world: &World, b: Block, works: &dyn Fn(Block) -> bool) -> bool {
     for k in 1..=6 {
         let c = Block { pos: b.pos - glam::IVec3::Z * k, ..b };
         let Some(d) = BLOCKS.get(world.block(c)) else { continue };
-        if works(c) || d.flame && world.water_surface(world.block_centre(c)).is_none() {
+        if works(c) || d.flame && !world.flame_out(c) {
             return true;
         }
         if d.solid && d.model.is_none() {

@@ -148,6 +148,21 @@ pub fn temp(m: &[i64; NS], e: i64) -> f64 {
     e as f64 / 1000.0 / heat_cap(m)
 }
 
+/// The oxygen in a block of gas `m` at `t` K by its own pressure, in atmospheres: at one atmosphere its share by moles (0.21), and less in a
+/// thinner air, however large its share of it.
+fn o2_of(m: &[i64; NS], t: f64) -> f64 {
+    // (an emptied cell has no temperature)
+    if m[O2] == 0 {
+        return 0.0;
+    }
+    m[O2] as f64 / MU_PER_KG as f64 / SPECIES[O2].molar * R * t / crate::liquid::phases::ATM
+}
+impl Amb {
+    pub fn o2(&self) -> f64 {
+        o2_of(&self.m, self.t)
+    }
+}
+
 /// The air at rest in layer `z` of column `c`: the body's mix at the world's air there; None where there is none.
 /// shortcut: dry (no vapour at rest: the weather's humidity not read), so steam lingers till it is under `tol`.
 pub fn amb(g: &dyn Ground, c: Col, z: i32) -> Option<Amb> {
@@ -359,20 +374,18 @@ impl Gas {
         let mix = std::array::from_fn(|s| if n > 0.0 { cell.m[s] as f64 / MU_PER_KG as f64 / SPECIES[s].molar / n } else { 0.0 });
         Some((n * R * temp(&cell.m, cell.e), mix, cell.m[SMOKE] as f64 / MU_PER_KG as f64))
     }
-    /// Oxygen's share by moles of the air in layer z of column c: the cell's where there is one, else the air at rest's;
-    /// None where there is no air (solid, or a body without air). `porous`: the place holds a block the air goes through
+    /// The oxygen in the air in layer z of column c (`Amb::o2`): the cell's where there is one, else the air at rest's;
+    /// None where there is no air (solid, a body without air, or over it). `porous`: the place holds a block the air goes through
     /// (leaves, plants), read as the air at rest's.
     pub fn o2_share(&self, g: &dyn Ground, c: Col, z: i32, porous: bool) -> Option<f64> {
         if let Some(&i) = self.at.get(&(c, z)) {
-            let m = &self.cells[i as usize].m;
-            let all = moles(m);
-            return Some(if all > 0.0 { m[O2] as f64 / MU_PER_KG as f64 / SPECIES[O2].molar / all } else { 0.0 });
+            let c = &self.cells[i as usize];
+            return Some(o2_of(&c.m, temp(&c.m, c.e)));
         }
         if !porous && !open(&g.gaps(c), z) {
             return None;
         }
-        let a = amb(g, c, z)?;
-        Some(a.m[O2] as f64 / MU_PER_KG as f64 / SPECIES[O2].molar / moles(&a.m))
+        amb(g, c, z).map(|a| a.o2())
     }
     /// Takes up to `kg` of oxygen out of layer z of column c (made a cell if it is not; a fire breathing), its heat with
     /// it so the cell's temperature stays, booked as made (less); the kg taken, 0 where there is no air.

@@ -429,6 +429,7 @@ impl App {
                 }
                 // (the air over lava the near gas warmed, ADR 0257)
                 Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
+                Recv::Msg(ToClient::Rooms(v)) => self.world.rooms = v.into_iter().collect(),
                 Recv::Msg(ToClient::DevHot(v)) => self.world.dev_hot = v.into_iter().collect(),
                 // shafts and what they drive set turning or standing (the first machines): drawn working while they turn
                 Recv::Msg(ToClient::Carts { seen, gone }) => self.told_carts(seen, gone),

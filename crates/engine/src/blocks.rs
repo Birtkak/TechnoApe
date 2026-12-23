@@ -329,7 +329,7 @@ pub struct Def {
     /// It hangs on a chain from the solid block over it (a hanging lantern, a chandelier): placed only under one, dropped
     /// as itself when that goes (`fall::held_from`).
     pub hung: bool,
-    /// A fire (a torch, ADR 0117): out under water, held or placed; its light and flame then are none.
+    /// A fire (a torch, ADR 0117): out under water and where there is no oxygen (`World::flame_out`), held or placed; its light and flame then are none.
     pub flame: bool,
     /// Sound passes it without an echo (leaves, a shrub): no wall to the cave reverb (ADR 0054).
     pub soft: bool,

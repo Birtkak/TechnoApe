@@ -5,6 +5,9 @@ use glam::IVec3;
 
 /// Lava within this of a player heats the air over it, and the warm air within it is sent to that player, m.
 const REACH: f64 = 24.0;
+/// How near a player a cell of a room a habitat air unit keeps is told it, m: past the client's lamps' reach (48 m), as its torches burn by it
+/// (`World::flame_out`).
+const ROOM_REACH: f64 = 64.0;
 /// Cells farther than this from every player are given back to the air at rest once a second, m.
 /// shortcut: the store follows players, not the whole world: a plume off unwatched lava is not followed.
 pub(crate) const KEEP: f64 = 40.0;
@@ -108,6 +111,7 @@ impl Server {
         for c in clients.iter() {
             let near: Vec<(Block, f32)> = warm.iter().filter(|w| (w.2 - c.phys.pos).length() < REACH).map(|w| (w.0, w.1)).collect();
             c.link.send(ToClient::WarmAir(near));
+            c.link.send(ToClient::Rooms(world.rooms.iter().filter(|b| (world.block_centre(**b) - c.phys.pos).length() < ROOM_REACH).copied().collect()));
         }
         // every cell near each player the 3D gas overlay shows, as it is off its rest (ADR 0337; not one off only in
         // pressure: a release's wave wakes thousands)

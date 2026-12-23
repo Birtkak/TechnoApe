@@ -767,15 +767,25 @@ of it again, and the autopilot says so before the trip, but flies.
 - The look (2026-12-23, the developer: "the shape and look of the ships is not really realistic and the plume for the engines is not impactfull"):
   hulls are octagons under a one-model nose cone, with dark heat shields, legs or fins, and a ladder to the hatch, instead of boxes. An engine's fire is
   a stream of glowing cubes 20 bell radii long, laid by the client each frame (it is not particles, so it has no gap at any speed), one lamp a ship, smoke
-  behind it and a bank of it over the ground. In Venus's air and in space it looks as on Terra (a real plume spreads in vacuum): Claude's pick, open.
+  behind it and a bank of it over the ground. In Venus's air it looks as on Terra: Claude's pick, open.
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
 
 ### The air ends 1,500 m up for ships too [0585, 2026-12-23]
 
 The developer: things in orbit stay up by their sideways speed, and nothing drags them down out there. On every body with air its density and
-pressure go from their real value at 1,200 m to none at `AIR_TOP_M`, 1,500 m (`world::air_left`), the height where breath ends, the sky is
-black and the flight computer lets go. The real air thins over 8 km, a whole planet's radius here, so it had pulled a ship at 15 km down in
+pressure go from their real value to none at `AIR_TOP_M`, 1,500 m (`world::air_left`), the height where breath ends and the flight computer
+lets go. The real air thins over 8 km, a whole planet's radius here, so it had pulled a ship at 15 km down in
 4 minutes. A balloon's usual ceiling on Terra lies below that; one in very cold air, or on Venus, now stops just under 1,500 m.
+One curve for all that needs air (2026-12-23, the developer: "have atmospheres be an gradient"): `air_left` is whole up to `AIR_WHOLE_M`,
+800 m, over every mountain, and falls smoothly to none at 1,500 m. By it go the drag and lift of ships and balloons, the pressure water boils
+at (so open water over 1,500 m boils off, as on Luna), the oxygen, sound, smoke and dust. Breathing goes by the oxygen's own pressure
+(`vitals::gas_level`): hard from about 900 m, deadly from about 1,100 m. The sky's picture has its own, longer fade (rendering-and-lighting.md).
+A fire, a burning machine and a light with a flame need 0.14 atmospheres of oxygen (`fire::MIN_O2`), so they go out about 1,000 m up, on Luna
+and on Mars; in a room a habitat air unit keeps they burn anywhere. A torch, candle, sconce, chandelier or fireplace without oxygen stays where
+it is, dark, and burns again as air comes (`World::flame_out`, asked by the client, which is told the kept rooms
+near it, `ToClient::Rooms`, and stored nowhere; as under water). PROTOCOL 0x7A_0032.
+Shortcuts: a fire takes no oxygen from the unit's tanks; a shut room whose oxygen a fire used up puts out the fire, not its torches; a torch
+held on a ship's open deck in space burns.
 Open: a stretched orbit that comes down fast makes the landing computer brake though it would miss the ground.
 Free flight turns the velocity by the frame's spin (half before a step, half after) instead of adding it as a push, which had lowered a
 2 km orbit by some 190 m in half an hour; now it keeps its height within 20 m.

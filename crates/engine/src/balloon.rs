@@ -11,7 +11,7 @@ use crate::bodies::Gases;
 use glam::DVec3;
 
 /// The envelope's volume full, m3 (a sphere about 7.7 m across): sized so a full one levels off under where the ape can
-/// breathe (`world::AIR_TOP_M`), its ballast let go too.
+/// breathe (hard from some 900 m, deadly from some 1,100), its ballast let go too.
 pub const ENVELOPE: f64 = 240.0;
 /// The envelope, its net and the basket, kg.
 pub const DRY: f64 = 150.0;

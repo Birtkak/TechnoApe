@@ -96,7 +96,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `|` between lines; `/sign` alone wipes it. `wooden sign` (`PPP / _S_` planks over a stick, 2; on a post, both
   faces), `wall sign` (`PPP`, 2; against the wall you face), `hanging sign` (`F F / PPP` plant fibre over planks,
   2; both faces). The text is read up to 16 m away.
-  Light: `candle` (`F / C` plant fibre over clay, 2; weak), `lantern` (`I / T / I` iron ingots round a torch),
+  Light (one with a flame, a torch too, stands dark without oxygen: about 1,000 m up, on Luna or Mars, under water; in a sealed room with air it burns): `candle` (`F / C` plant fibre over clay, 2; weak), `lantern` (`I / T / I` iron ingots round a torch),
   `hanging lantern` (`F / I / T`; under the block above), `wall sconce` (`IT`, 2; on the wall you face),
   `chandelier` (`TIT / _I_ / TIT`; under the block above, the brightest),
   `lamp post` (`T / S / S`; nearly two blocks tall), `fireplace` (`RRR / RTR / RRR` loose stones round a torch; its

@@ -29,7 +29,7 @@ pub const ROOF: i32 = 32;
 pub const LOADED_S: f64 = 30.0;
 /// Ticks a cell put out by water or rain cannot catch again (ten seconds).
 pub const DAMP: u64 = 10 * STEP;
-/// The least share of oxygen in the air, by moles, a fire burns in: wood's limiting oxygen, about 14 % (Terra's air holds
+/// The least oxygen in the air a fire burns in, atmospheres (`Gas::o2_share`: at the ground its share by moles): wood's limiting oxygen, about 14 % (Terra's air holds
 /// 21 %, Mars's 0.2 %, Luna none). bugs/2026-11-29_15-25-59.
 pub const MIN_O2: f64 = 0.14;
 /// A burning cell's heat release, W: its flaming faces' (about 3 m2 of wood at 150 to 200 kW/m2), not its whole mass over

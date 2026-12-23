@@ -826,7 +826,7 @@ moves by `engine::balloon`: a zero-pressure envelope of 240 m3, 150 kg dry, 80 k
 the air's density from the world's isothermal column (`phases::pressure`, its datum's temperature) at the weather's temperature at that
 height; the hydrogen swells until the envelope is full and the overflow leaves by the neck, so it climbs to where a full envelope weighs
 what it carries and levels off: 609 m on a standard air (88 kPa, 1.08 kg/m3), reached at 625 m in the test, some 5 m/s up off
-the ground; in the world's own colder air (its lapse, `bake::air::Params::cool`) higher: 964 m in a filmed run on the 4 km Terra (81 kPa, -11 C), then sinking at 1 m/s. The envelope is sized for that: the ape's breath ends at 1,500 m (`AIR_TOP_M`, needs.md), so the ceiling, its ballast let
+the ground; in the world's own colder air (its lapse, `bake::air::Params::cool`) higher: 964 m in a filmed run on the 4 km Terra (81 kPa, -11 C), then sinking at 1 m/s (before the air thinned from 800 m up, which lowers it somewhat). The envelope is sized for that: the air is deadly from about 1,100 m (needs.md), so the ceiling, its ballast let
 go too, stays under it (a 500 m3 one levelled at 3.5 km and its rider choked at 1.5). What it let go past the ceiling is lift lost: it then
 sinks slowly (1 m/s) until ballast is let go (forward key, 1 kg/s), as a real one does. Back vents hydrogen at the crown (0.4 kg/s); emptied, it comes down under its cloth at under 8 m/s. It is dragged by
 the air (a sphere's drag) towards the weather's wind there. Its box tells the rider every 5 s: height, pressure, temperature, air
@@ -1589,7 +1589,7 @@ Family 6, things the world moves, and factory dressing (2026-12-09, ids 774 to 7
 own, read by the client alone (nothing on the wire, nothing saved): a state `vane` is held at the clip time that
 turns the part into the wind's bearing at its cell (`models::bearing`), with a gust's wobble; `wind` (family 4's)
 also swings the chimes, whose clip's events ring them, so they ring with the wind's pace; `over fire` plays (a
-chimney cap's smoke) while a flame not under water or a cell in a working state is under it, down through at
+chimney cap's smoke) while a flame that is not out or a cell in a working state is under it, down through at
 most six cells of air and models, a plain solid block ending the flue (`models::over_fire`); `placed` turns the
 fan, trembles the gauge's needle and swings the clock, which ticks. (The sundial was taken out, 0422.) The clock shows no time and the gauge no pressure: looks only.
 
