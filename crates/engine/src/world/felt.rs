@@ -195,6 +195,9 @@ impl World {
     pub fn felt_of(&self, p: DVec3, live: Option<f64>, r: &Rays) -> Felt {
         let (bi, _, g) = self.grid_at(p);
         let b = &self.bodies[bi];
+        if let Some(air) = self.deep_at(p) {
+            return Felt { air: air.t, mrt: air.t, temp: air.t };
+        }
         if b.gas || !self.loaded(bi) {
             let air = live.unwrap_or(crate::liquid::AMBIENT as f64);
             return Felt { air, mrt: air, temp: air };

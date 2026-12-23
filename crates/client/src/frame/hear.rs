@@ -51,6 +51,8 @@ impl App {
             self.audio.open();
         }
         self.audio.ear = [p.pos, p.fwd.cross(p.up).normalize_or_zero(), p.up, p.fwd];
+        // (a gas planet's air carries sound as Terra's does)
+        let air = self.world.deep_at(p.pos).map_or(air, |a| air.max(a.share as f32));
         self.audio.carry = [air, air.max(0.4), 1.0][self.settings.at(S::SpaceSound).min(2)];
         self.audio.dull = if self.world.water_surface(p.pos).is_some() { 0.8 } else { 0.0 };
         self.audio.listen(&|q| BLOCKS.get(self.world.block(self.world.block_at(q))).is_some_and(|d| d.solid && !d.soft), &|q| {
@@ -100,6 +102,14 @@ impl App {
             self.ambience.near_us = self.ambience.near_us.max(t0.elapsed().as_micros() as u32);
         }
         let wind = if title { 0.0 } else { audio::wind(over_air, self.me.vel.length(), blow) * air * crate::ambience::gust(t, blow as f32) * crate::ambience::shelter(room) };
+        // (in a gas planet's air by how fast it goes by; its thunder comes from below)
+        let deep = self.world.deep_at(p.pos).filter(|_| !title);
+        let wind = deep.map_or(wind, |a| crate::deep::wind(&a, self.me.vel));
+        if let Some((a, d)) = deep.and_then(|a| Some((a, self.world.rows[a.body].deep.as_ref()?))) {
+            for far in self.deep.thunder(wt, d, a.over) {
+                self.audio.play("thunder", None, (1.5 - far / 1500.0).clamp(0.2, 1.3) as f32, 1.0, false);
+            }
+        }
         // a breeze most of the time, the recorded wind only when it blows hard (the developer, 2026-12-09)
         // the Weather sound setting: soft (the default, 2026-12-09) or strong, the wind and the rain half as loud again
         let loud = [1.0, 1.5][self.settings.at(S::WeatherSound).min(1)];

@@ -54,6 +54,12 @@ struct Post {
     // the monolith's light in the air round it (frame.rs `aura`): the middle of its foot and of its top from the camera; how
     // bright (0: there is none in view) and how far from its middle its sides are, m
     aura: array<vec4f, 4>,
+    // the air of a gas planet near the camera (deep.wgsl, deep.rs `Look::gpu`): its middle from the camera and its radius (0: none
+    // near); the turn from the camera's axes to the gas's; the camera's place in the drifting clouds and how many decks there are;
+    // the heat at the cloud tops, C, and its rise a metre, the camera's height over them, m, and how far this look is faded in;
+    // each deck's top and foot, m under the cloud tops, what it takes of the light a metre, its share of cloud; and its colour;
+    // the stroke of lightning, from the camera, and its light
+    deep: array<vec4f, 12>,
 };
 
 @group(0) @binding(0) var<uniform> u: Post;
@@ -396,6 +402,7 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
         let m = murk_look(normalize(point_at(px, 1.0)), gb.w);
         c = c * m.a + m.rgb;
     }
+    if (u.deep[0].w > 0.0) { c = deep_look(normalize(point_at(px, 1.0)), gb.w, c, vec2f(px)); }
     if (u.aura[0].w > 0.0) { c += aura(normalize(point_at(px, 1.0)), gb.w); }
     if (u.amb.y != 0.0) {
         // under water (ADR 0071): the light dims and turns blue with distance; past what is drawn, the fog

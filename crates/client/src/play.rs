@@ -2501,7 +2501,7 @@ impl App {
                         ("XYZ", format!("{:.2} / {:.2} / {:.2} from the centre", rel.x, rel.y, rel.z), 0)
                     },
                     ("Height", if space { "no ground under you".into() } else { format!("{:.1} m over the ground{sea}", r - b.top(up)) }, 0),
-                    ("Feet in", if space { "no block".into() } else if b.gas { "gas: no blocks, the cloud tops hold you".into() } else { format!("face {} at {} {}, layer {}", blk.face, blk.pos.x, blk.pos.y, blk.pos.z) }, 0),
+                    ("Feet in", if space { "no block".into() } else if b.gas { self.world.deep_at(feet).map_or("gas: no blocks".into(), |a| format!("gas: {:.1} bar, {:.0} \u{b0}C, wind {:.0} m/s", a.pa / 1e5, a.t, (a.vel - DVec3::Z.cross(feet - b.centre) * w.gas_turn(bi).0).length())) } else { format!("face {} at {} {}, layer {}", blk.face, blk.pos.x, blk.pos.y, blk.pos.z) }, 0),
                     ("Facing", format!("yaw {yaw:.1}, pitch {pitch:.1}"), 0),
                     ("Looking at", look, 0),
                     ("Where", if space { "no latitude out here".into() } else { format!("{}, {:.0} m up", nav::geo_text(nav::geo(rel, self.meridian(bi))), r - b.radius) }, 0),
