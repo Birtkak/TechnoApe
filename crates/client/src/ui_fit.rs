@@ -66,7 +66,7 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
     }, "Settings".into(), "Credits".into(), "Quit game".into()].map(|t| (t, None)).to_vec()));
     pages.push(("Credits", crate::menu::credits(true).into_iter().map(|r| (r.0.to_string(), None)).collect()));
     let rows = crate::play::PLAYTEST.iter().map(|r| r.0).chain([crate::play::BIG_METEOR_ROW, crate::play::DESTROYER_ROW]).chain(crate::play::COMMAND_ROWS.iter().map(|r| r.0));
-    pages.push(("Playtest", rows.map(|t| (t.to_string(), None)).collect()));
+    pages.push(("Playtest", crate::play::start_rows().chain(rows.map(String::from)).map(|t| (t, None)).collect()));
     pages.push(("Display", vec![("Keep these display settings".into(), None), ("Go back (15 s)".into(), None)]));
     let long = "a line of the chat as long as a line gets, said by someone with a lot to say about it all";
     let chat: Vec<(f32, &str)> = (0..30).map(|_| (0.0, long)).collect();

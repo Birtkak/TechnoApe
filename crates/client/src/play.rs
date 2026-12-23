@@ -87,6 +87,11 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Go home to the spawn", "/goto home"),
 ];
 
+/// The playtest menu's first rows ([draft]): a start of `data/starts.toml` each, `/start` run by a click.
+pub(crate) fn start_rows() -> impl Iterator<Item = String> {
+    engine::starts::STARTS.iter().map(|s| format!("Start: {}", s.title))
+}
+
 /// Stands for the first gas body in `PLAYTEST` (the rows are made before the world is): `playtest` looks it up.
 pub(crate) const GIANT: usize = usize::MAX;
 /// Seconds a prospecting answer's way stays on the compass (ADR 0242).

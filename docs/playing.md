@@ -657,6 +657,20 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Repair: what a fire, an impact or a melt takes within a station's reach is laid out to be built again by itself.
 - `/robots` says how the networks stand; `/robots cancel` drops all work laid out.
 
+## Starting a playtest at any age ([draft])
+
+- F10, the first rows, or `/start <name>` in the chat: `steam` (bare hands), `iron`, `electric`, `compute`, `space` (the first launch), `ship`
+  (build your own spaceship) and `liftoff` (a ship stands ready, fill its tank and go). `/start` alone lists them.
+- It finds level, dry ground that nobody has built on within 160 m, clears it, and sets a camp there: chests with a sign each at the front, the
+  machines of the ages before it behind them on one power network, whole multiblocks too. You stand before the chests in survival, dressed, with tools in
+  the hotbar, at full health, in the morning. The journal is ticked up to that point, so its goal is the next step.
+- What you had goes into the last chests. Earlier camps stay. An operator's command, like `/give`.
+- The camps from Electric on make their power from diesel generators that light themselves; the Electric camp's steel boiler stands beside its own, for the bow drill
+  and a pump.
+  The ship starts send a probe that lands on Luna after 20 s, so the ship's computer has a map.
+- The contents are rows of `data/starts.toml`. A machine that a new main journal page is about is stood in later camps by itself.
+  Check: `cargo test -p engine starts::`, `cargo test -p server starts::`. Off-screen: `acts="1:say:/start compute"`.
+
 ## Watching the bot play the Steam Age
 
 `crates/bot/examples/playthrough.rs` plays from bare hands by the survival rules and prints each milestone's game time. From the repository's folder, once the
