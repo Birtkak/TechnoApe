@@ -7,6 +7,7 @@ mod bad_input;
 mod ships;
 mod liftoff;
 mod spectator;
+mod starts;
 mod bodies;
 mod melts;
 mod fire;

@@ -1,0 +1,157 @@
+# drive unit (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# the actuator's housing in green
+colours = ["hematite"]
+item = 0.55
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 4.0, 14.0]
+size = [16, 10, 4]
+uv = [14, 0]
+
+[[part.boxes]]
+at = [3.015, 4.0, 14.0]
+size = [16, 10, 4]
+turn = [45.0, 0.0, 0.0]
+uv = [14, 0]
+
+[[part.boxes]]
+at = [3.03, 4.0, 14.0]
+size = [16, 10, 4]
+turn = [90.0, 0.0, 0.0]
+uv = [14, 0]
+
+[[part.boxes]]
+at = [3.045, 4.0, 14.0]
+size = [16, 10, 4]
+turn = [135.0, 0.0, 0.0]
+uv = [14, 0]
+
+[[part.boxes]]
+at = [17.0, 7.0, 15.0]
+size = [12, 4, 2]
+uv = [22, 28]
+
+[[part.boxes]]
+at = [17.015, 7.0, 15.0]
+size = [12, 4, 2]
+turn = [45.0, 0.0, 0.0]
+uv = [22, 28]
+
+[[part.boxes]]
+at = [17.03, 7.0, 15.0]
+size = [12, 4, 2]
+turn = [90.0, 0.0, 0.0]
+uv = [22, 28]
+
+[[part.boxes]]
+at = [17.045, 7.0, 15.0]
+size = [12, 4, 2]
+turn = [135.0, 0.0, 0.0]
+uv = [22, 28]
+
+[[part.boxes]]
+at = [17.6, 3.5, 13.5]
+size = [2, 11, 5]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [17.615, 3.5, 13.5]
+size = [2, 11, 5]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [17.63, 3.5, 13.5]
+size = [2, 11, 5]
+turn = [90.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [17.645, 3.5, 13.5]
+size = [2, 11, 5]
+turn = [135.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 3.5, 13.5]
+size = [2, 11, 5]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.015, 3.5, 13.5]
+size = [2, 11, 5]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.03, 3.5, 13.5]
+size = [2, 11, 5]
+turn = [90.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.045, 3.5, 13.5]
+size = [2, 11, 5]
+turn = [135.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [25.6, 7.06, 14.5]
+size = [8, 4, 3]
+uv = [30, 16]
+
+[[part.boxes]]
+at = [25.6, 7.0, 14.515]
+size = [8, 4, 3]
+turn = [0.0, 0.0, 45.0]
+uv = [30, 16]
+
+[[part.boxes]]
+at = [25.6, 7.0, 14.53]
+size = [8, 4, 3]
+turn = [0.0, 0.0, 90.0]
+uv = [30, 16]
+
+[[part.boxes]]
+at = [25.6, 7.0, 14.545]
+size = [8, 4, 3]
+turn = [0.0, 0.0, 135.0]
+uv = [30, 16]
+
+[[part.boxes]]
+at = [28.1, 8.5, 14.0]
+size = [3, 1, 4]
+uv = [50, 28]
+
+[[part.boxes]]
+at = [28.1, 8.5, 14.015]
+size = [3, 1, 4]
+turn = [0.0, 0.0, 45.0]
+uv = [50, 28]
+
+[[part.boxes]]
+at = [28.1, 8.5, 14.03]
+size = [3, 1, 4]
+turn = [0.0, 0.0, 90.0]
+uv = [50, 28]
+
+[[part.boxes]]
+at = [28.1, 8.5, 14.045]
+size = [3, 1, 4]
+turn = [0.0, 0.0, 135.0]
+uv = [50, 28]
+
+[[part.boxes]]
+at = [6.0, 14.0, 12.5]
+size = [8, 5, 7]
+uv = [0, 16]
+
+[[part.boxes]]
+at = [7.0, 19.0, 13.5]
+size = [6, 1, 5]
+uv = [0, 28]

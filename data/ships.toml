@@ -99,11 +99,6 @@ fuel = 1000
 kg = 25
 
 # What fills a tank from the hand: the item, the kg of propellant in it, and what it leaves.
-[[fuel]]
-item = "rocket propellant"
-kg = 900.75
-leaves = ["empty tank", 2]
-
 # (a canister's 3 kg stand for the 250 kg of kerosene and oxygen behind it: amounts for play, so eight fill two tanks)
 [[fuel]]
 item = "propellant canister"

@@ -176,9 +176,10 @@ impl Server {
         let moon = self.moon(here);
         if here == 0 && moon != 0 {
             let luna = &world.rows[moon].name;
-            list.push(match self.beacon(moon as u16) {
-                Some(_) => Check::new(&format!("Map of {luna}"), Go::Go, "sent home by the probe there"),
-                None => Check::new(&format!("Map of {luna}"), Go::Care, "none yet: land a probe there first"),
+            list.push(if self.mapped(moon) {
+                Check::new(&format!("Map of {luna}"), Go::Go, "sent home by the probe there")
+            } else {
+                Check::new(&format!("Map of {luna}"), Go::Care, "none yet: the autopilot needs a probe there first")
             });
         }
         list

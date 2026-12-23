@@ -208,3 +208,47 @@ fn an_empty_helm_stops_the_autopilot_too_and_a_held_ship_is_no_go() {
     let said = told(&l[1]).1;
     assert!(said.iter().any(|c| c.contains("s to lift-off")) && said.iter().any(|c| c.contains("countdown is stopped")), "{said:?}");
 }
+
+/// `/start liftoff`, played by its sign: the ship filled from the hotbar, the checklist read, Luna picked, and it counts down and leaves
+/// with its pilot unharmed once the probe is there.
+#[test]
+fn the_lift_off_camp_leads_to_a_lift_off() {
+    let (mut s, l) = server_with(1);
+    let (pole, _) = on_land(&s);
+    s.put(0, pole, DVec3::X);
+    l[0].send(ToServer::Chat("/start liftoff".into()));
+    // (its probe lands 20 s on)
+    run(&mut s, 30.0);
+    let edits = s.snapshot().edits;
+    let all = |n: &str| edits.iter().filter(|e| e.1 == BLOCKS.id(n)).map(|e| e.0).collect::<Vec<_>>();
+    let up = phys::up(&s.world, s.clients[0].phys.pos);
+    let tank = all("fuel tank")[0];
+    let can = ITEMS.named("propellant canister").unwrap();
+    s.clients[0].phys.pos = s.world.block_centre(tank) + up * 2.0;
+    // (the four stacks in hand, then those of the chest)
+    for k in 0..8 {
+        s.clients[0].hand = k % 4;
+        if k >= 4 {
+            s.clients[0].slots[k as usize % 4] = Some(Stack::new(can, 64));
+        }
+        s.clients[0].helm_used = 0;
+        s.fill_tank(0, tank);
+    }
+    let helm = edits.iter().find(|e| engine::ship::is_helm(e.1)).unwrap().0;
+    s.clients[0].phys.pos = s.world.block_centre(Block { pos: helm.pos - IVec3::X, ..helm }) - up * 0.49;
+    run(&mut s, 1.0);
+    let filled = told(&l[0]).1;
+    l[0].send(ToServer::Use(helm));
+    run(&mut s, 3.0);
+    let (t, chat) = told(&l[0]);
+    let list = last_list(&t);
+    println!("{filled:?}\n{list:#?}");
+    assert!(list.iter().all(|c| c.go != Go::No) && line(&list, "Map of Luna").go == Go::Go, "{list:?} {chat:?}");
+    let luna = s.world.rows.iter().position(|r| r.name == "Luna").unwrap();
+    l[0].send(ToServer::Bound(Some(luna as u16)));
+    run(&mut s, FIRST_S as f64 + 20.0);
+    let (t, chat) = told(&l[0]);
+    assert_eq!(counts(&t), (1..=FIRST_S).rev().collect::<Vec<_>>(), "{chat:?}");
+    assert!(t.iter().any(|t| matches!(t, Told::Off { .. })) && s.ships[0].to == Some(luna as u16), "{chat:?}");
+    assert!(s.world.altitude(s.clients[0].phys.pos) > 100.0 && s.clients[0].vitals.health == engine::vitals::MAX, "{chat:?}");
+}
