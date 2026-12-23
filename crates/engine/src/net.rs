@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_002E;
+pub const PROTOCOL: u32 = 0x7A_0030;
 
 impl ToServer {
     /// This build's first message.
@@ -126,7 +126,8 @@ pub enum ToServer {
     Close,
     /// The grid recipe the assembler at `at` makes (`Recipes::assembly`'s name), or none ([draft]; it was a furnace's cast, ADR 0141):
     /// alive, within `items::BENCH_REACH`, an assembler there. Answered by its `Furnace`, and the slots of what it gave back.
-    /// None on mission control ([draft], the satellites): its gantry's next destination. Answered by its `Screen`.
+    /// None on mission control ([draft], the satellites): its gantry's next destination; one of `orbit::KNOBS`: its satellites' orbit, one step on.
+    /// Answered by its `Screen`, an orbit by `Satellites` too, with the one planned (`orbit::PLANNED`).
     Choose { at: Block, cast: Option<String> },
     /// Eat food in hand (ADR 0210): alive, survival, a `feeds` item, not full. Answered by `Vitals`, `Inventory`.
     Eat,

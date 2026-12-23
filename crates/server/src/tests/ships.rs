@@ -213,7 +213,21 @@ fn a_ship_over_the_air_stays_in_orbit() {
     }
     assert_eq!(s.ships[0].flight.fuel, fuel);
     assert!(far > 7.0, "{far:.1} times round");
+    // stretched, up to 9 km and down again at over 100 m/s: the landing computer leaves it alone, and the helm says so
+    start(&mut s, 1.17);
+    let mut most = 0.0f64;
+    for k in 1..=150 {
+        run(&mut s, 5.0);
+        let h = s.world.altitude(s.clients[0].phys.pos);
+        most = most.max(h);
+        assert!(h > 1950.0, "{k}: {h:.0} m");
+    }
+    let told = drain(&l).into_iter().filter_map(|m| if let ToClient::Helm(Some(h)) = m { h.path } else { None }).last().expect("over the air it says where it goes");
+    assert!(most > 7000.0 && told.stays() && (told.low - 2000.0).abs() < 60.0 && (told.high - most as f32).abs() < 150.0, "{most:.0} {told:?}");
+    assert_eq!(s.ships[0].flight.fuel, fuel);
     start(&mut s, 0.5);
+    let lacks = s.path(s.world.rigid.get(s.ships[0].body).unwrap().pos, s.ships[0].flight.v).unwrap();
+    assert!(!lacks.stays() && (150.0..200.0).contains(&lacks.lacks), "{lacks:?}");
     run(&mut s, 10.0);
     let h = s.world.altitude(s.clients[0].phys.pos);
     assert!(h < 1700.0, "half the speed does not hold it up: {h:.0} m");

@@ -22,7 +22,7 @@ pub struct Sheet {
     pub title: u8,
     pub rows: Vec<(String, u8)>,
 }
-pub const SHEETS: [&str; 5] = ["Launch gantry", "In orbit", "Trips", "Space weather", "What a rocket can carry"];
+pub const SHEETS: [&str; 6] = ["Launch gantry", "In orbit", "Trips", "Space weather", "What a rocket can carry", "Orbit for the next satellite"];
 
 impl Panel {
     /// Whether a panel off the wire is one a server makes: every number finite.

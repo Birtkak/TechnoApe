@@ -2082,7 +2082,14 @@ pub fn helm(p: &mut Paint, h: &engine::ship::Helm, here: usize, names: &[&str]) 
         Some(n) if h.eta > 0.0 => format!("To {n}: there in {}:{:02}", h.eta as u32 / 60, h.eta as u32 % 60),
         Some(n) => format!("To {n}: climbing"),
         None if h.landing => format!("Landing on {}", names.get(here).unwrap_or(&"?")),
-        None => "You fly".into(),
+        None => match h.path {
+            // (what its engines off would do: the one thing a pilot in space must know)
+            Some(o) if o.high.is_infinite() => "You fly: fast enough to leave this body for good".into(),
+            Some(o) if o.stays() && o.high - o.low < 200.0 => format!("In orbit, {} up: it stays with the engines off, once round in {}:{:02}", far(o.low), o.round as u32 / 60, o.round as u32 % 60),
+            Some(o) if o.stays() => format!("In orbit, {} to {} up: it stays with the engines off, once round in {}:{:02}", far(o.low), far(o.high), o.round as u32 / 60, o.round as u32 % 60),
+            Some(o) => format!("Falling back: {:.0} m/s more sideways and it stays in orbit", o.lacks),
+            None => "You fly".into(),
+        },
     };
     let share = if h.tank > 0.0 { (h.fuel / h.tank).clamp(0.0, 1.0) } else { 0.0 };
     let low = share < 0.15;

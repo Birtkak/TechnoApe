@@ -787,7 +787,7 @@ impl Server {
         // (the turning's push across its way as a turn of its velocity, half before the step and half after: added as a push it wound every
         // orbit up or down by 100 m in a quarter of an hour)
         let veer = if free { DQuat::from_scaled_axis(-w * dt) } else { DQuat::IDENTITY };
-        let a = Around { g: pull + spin, up, high: if s.to.is_some() || s.landing { 0.0 } else { high }, ground, rho: air.as_ref().map_or(0.0, |a| a.rho), wind: air.map_or(DVec3::ZERO, |a| a.wind) };
+        let a = Around { g: pull + spin, up, high: if s.to.is_some() || s.landing { 0.0 } else { high }, ground, rho: air.as_ref().map_or(0.0, |a| a.rho), wind: air.map_or(DVec3::ZERO, |a| a.wind), round: self.path(p, s.flight.v).is_some_and(|p| p.stays()) };
         // clear of the ground, the autopilot's crossing begins
         if let Some(t) = s.to.filter(|_| high >= ship::CLEAR) {
             let off = world.to_inertial(p) - world.pose(near, world.time).centre;
@@ -1027,7 +1027,17 @@ impl Server {
             to: s.to,
             landing: s.landing,
             eta,
+            path: self.path(b.pos, s.flight.v).filter(|_| s.cross.is_none()),
         })));
+    }
+
+    /// Where a ship at `p` going at `v` goes with its engines off; None under `ship::LOW`, or far from every body.
+    pub(super) fn path(&self, p: DVec3, v: DVec3) -> Option<ship::Path> {
+        let (w, f) = (&self.world, self.world.frame_at(p));
+        let b = w.bodies.get(f)?;
+        let x = p - b.centre;
+        // (what the body's turning adds to its speed over the ground)
+        (x.length() - b.radius > ship::LOW).then(|| ship::Path::of(w, f, x, v + turning(w, f).cross(x)))
     }
 
     /// The ships as saved and hashed.
