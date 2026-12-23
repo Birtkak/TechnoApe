@@ -226,6 +226,11 @@ pub(crate) struct App {
     /// How loud the airships' burners are where this player is, 0 to 1.
     pub(crate) blaze: f32,
     pub(crate) blades_at: std::time::Instant,
+    pub(crate) shipcheck: crate::shipcheck::Drawn,
+    pub(crate) landing: crate::landing::Landing,
+    /// The plane this player builds on both sides of (ADR 0614), and the one whose lines are drawn.
+    pub(crate) mirror: Option<engine::mirror::Mirror>,
+    pub(crate) ghost_mirror: Option<engine::mirror::Mirror>,
     pub(crate) aboard: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).
     pub(crate) exhaust_at: Instant,
@@ -314,6 +319,8 @@ pub(crate) struct App {
     pub(crate) furnace: Option<(Block, engine::furnace::Furnace)>,
     /// The chest used (lane C), while its window is open: its slots as the server last sent them.
     pub(crate) chest: Option<(Block, Vec<engine::items::Slot>)>,
+    /// `chest` is a yard's store, opened by the block standing here (`ToClient::Opened`): none stands in its own cell.
+    pub(crate) store: Option<glam::DVec3>,
     /// The prospecting drill last used (ADR 0475): its cell, how it stands, what its hole found, and whether that is on the map.
     pub(crate) drill: Option<(Block, String, Option<engine::survey::Finding>, bool)>,
     /// The screen whose panel is open and its last reading ([draft], `ToClient::Screen`).

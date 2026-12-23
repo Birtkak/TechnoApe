@@ -357,6 +357,17 @@ pub fn other_half(world: &World, b: Block, m: u16) -> Option<(Block, u16)> {
     ((0..n).contains(&p.pos.x) && (0..n).contains(&p.pos.y) && p.pos.z >= 0).then_some((p, want))
 }
 
+/// What a place of `m` puts in a cell of a rigid body for a player looking along `fwd` in its cells: the twin of `m` turned the way nearest
+/// the look, as `facing`'s for a block with twins of its own, a bed or a ladder; anything else itself.
+pub fn facing_aboard(m: u16, fwd: glam::DVec3) -> u16 {
+    let k = (0..4).max_by(|a, b| { let d = |t: usize| TURNS[t][0] as f64 * fwd.x + TURNS[t][1] as f64 * fwd.y; d(*a).total_cmp(&d(*b)) }).unwrap_or(0);
+    let twin = |t: usize| BLOCKS.placeable().find(|d| d.faces == Some(m) && d.turn as usize == t);
+    if BLOCKS.get(m).is_some_and(|d| d.faces == Some(m)) {
+        return twin(k).or_else(|| twin(k % 2)).map_or(m, |d| d.id);
+    }
+    BLOCKS.placeable().find(|d| d.drops == Some(m) && (d.lie && d.above.is_some() || d.climb) && d.turn as usize == k).map_or(m, |d| d.id)
+}
+
 /// What a place of `m` puts in cell `b` for a player looking along `fwd` (level) who clicked the side `side` of the block
 /// next to it (a grid step out of that block, None for a place on no block): the bed item a bed's foot turned the
 /// grid's way nearest the look, its head to go one cell on (Minecraft's); a ladder its row turned that way, facing the

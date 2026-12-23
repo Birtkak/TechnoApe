@@ -3097,7 +3097,7 @@ is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` 
   hangs where the cabin stops. Whole pieces are drawn within 144 m of the eye, plain ones past that. Looks only: the arms and the tower are not solid.
   Lamps along the arms, the tower and the rings show it at night (2026-12-23, [draft]): they glow by themselves and light nothing round them, so they
   cost no lamp and leave no hard line on the ground.
-Open: things in orbit do not use it yet; pods falling to a pad are not drawn.
+Open: pods falling to a pad are not drawn. What it is for: the shipyard entry below.
 
 ### Airships built of blocks (ADR 0612, 2026-12-23)
 The developer likes how the Minecraft mod Create: Aeronautics does its balloon, and asked for one of our own after it. An airship is a
@@ -3119,3 +3119,24 @@ ship (0572): blocks joined to an `airship wheel`, one body in the air, blocks ag
 - **When:** the first one just before the steam engine (plant fibre, copper, a campfire), propellers at the portable boiler. The 0510 balloon stays as it is.
 - What it touches when it lands is remembered and stays behind when it leaves. Saved after the elevators' tail, flag bit 8.
 Open: machines and fires aboard stand still in flight, as in every ship; a first airship built on a floor of a player's own takes that floor along.
+
+### The space elevator is a shipyard in orbit (ADR 0616, 2026-12-23)
+The developer: goods for the same planet hardly need it; it is "what u need to get started making huge spaceships or stations", and, asked, "yes, huge
+ships stay in orbit". Pods between pads (0577) stay possible. `server::yard` holds the rules, `yard` in `data/elevator.toml` the lengths.
+- **The yard** hangs at the balance height, 12 m from the ribbon: a rigid body that never moves, with a porch (desk, cabin door, store) and a berth 40 m wide,
+  32 high and 64, 96, 128, 160 or 200 long by the stage. Its own blocks cannot be dug. It replaces the bare ring drawn there.
+- **Its look** (the developer: "make the shipyard look pretty"): in the elevator's style, jointed orange arms along both sides of the berth with cranes going
+  over it, a control tower, a hub on the elevator's tower with solar wings. Models the client places from the yard's frame (`client::yards`): nothing on
+  the wire or in the save, nothing solid, clear of the berth and but for struts of the 7 m that are built on. The floor is titanium plates with striped lines.
+- **The store** is a pod pad's chest: it keeps one of each thing and asks its elevator for more. Building in the yard takes from it before the pack.
+  A thing too heavy for one trip goes up in parts, over as many trips' time.
+- **Blocks are built on a body one cell at a time** (`ToClient::Cells`), as sending the whole of it took 344 kB at 90,000 blocks. Multiblocks form there.
+- **A cockpit makes a ship** of all that touches it, however big: it is cut out of the yard and docks where it was built. Without one it stays, a station.
+- **Too big to land** (over 4,096 blocks or 63 m): it circles, in air no lower than 10 km, and no autopilot brings it down. It goes back to its own yard,
+  fills up from the store, and is set down as blocks to be changed. What its chests held is kept.
+- Yards, and ships over 4,096 blocks or 64 m, have no contact points: they hold who walks on them and touch nothing else.
+- A station is built up to 7 m round the frame, so that the yard's box always has room for the longest berth. Anchors stand 64 m apart, as their yards do not
+  overlap then. Docked, a ship's life support takes a full oxygen tank out of the store; what a chest of a ship set down held goes there when it is used.
+- Saved behind flag bit 6, a new tail; older saves load, and an elevator in one gets its yard at the first tick.
+Rejected: ships built on the ground and lifted whole (the solver, and 0563's limits); a yard on the moving end past the balance height (it is flung outward).
+Open: a small ship carried by a huge one, which is the way down to a world; a second frame; robots that build from a plan there; two huge ships meeting.

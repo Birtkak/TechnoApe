@@ -14,6 +14,7 @@ mod book;
 mod clip;
 mod console;
 mod devtools;
+mod dials;
 mod boot;
 pub mod frame;
 mod factory;
@@ -58,7 +59,10 @@ mod report;
 mod telescope;
 mod drone;
 mod tethers;
+mod landing;
 mod liftoff;
+mod shipcheck;
+mod yards;
 mod tips;
 mod textedit;
 mod update;
@@ -1104,6 +1108,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         airships: Default::default(),
         blaze: 0.0,
         blades_at: std::time::Instant::now(),
+        shipcheck: Default::default(),
+        landing: Default::default(),
+        mirror: None,
+        ghost_mirror: None,
         aboard: None,
         exhaust_at: Instant::now(),
         liftoff: Default::default(),
@@ -1181,6 +1189,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         bench: None,
         furnace: None,
         chest: None,
+        store: None,
         drill: None,
         screen: None,
         cutter: None,

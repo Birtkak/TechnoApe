@@ -243,6 +243,13 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             if let Some(g) = gauge {
                 note += &gauge_note(&g);
             }
+            // a dial (ADR 0614): its number in words
+            if let Some((k, v)) = engine::dials::of(m).zip(w.told_dials.walls.get(&b)) {
+                note += &engine::dials::words(k, v.0);
+                if let Some(r) = engine::dials::rule(k, v.1) {
+                    note += &format!(", {}", r.words(k));
+                }
+            }
             // a crop (ADR 0285): how far it has grown, the air it grows in and its best seasons
             if let Some((_, stage, c)) = engine::farm::crop_of(m) {
                 note += &if stage + 1 == c.stages.len() { "Ripe, ".to_string() } else { format!("Stage {}/{}, ", stage + 1, c.stages.len()) };
@@ -1333,8 +1340,10 @@ impl App {
                     self.link.send(ToServer::Bound((!again).then_some(to)));
                 }
             }
+            // (a nav table aboard, ADR 0614)
+            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| d.window.as_deref() == Some("map"))) => self.act("map"),
             // (and a hole a meteoroid made in its hull, `dangers`)
-            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.holed(id, hit) || self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::airship::is_fed(d.id))) => {
+            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.holed(id, hit) || self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::airship::is_fed(d.id) || engine::ship::is_yards(d.id) || !self.shift && self.rigid.get(&id).is_some_and(|s| s.yard) && (d.window.as_deref() == Some("chest") || engine::recipes::RECIPES.furnace(d.id).is_some()) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()))) => {
                 let (id, _, hit, _) = self.aim_body.unwrap();
                 self.link.send(ToServer::Touch { id, at: hit.to_array() });
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
@@ -1559,6 +1568,28 @@ impl App {
                 (self.gas_view, self.gas_dirty) = (!self.gas_view, true);
                 self.note(if self.gas_view { "gas overlay on: oxygen green, CO2 dark red, nitrogen light red, argon purple, steam blue, smoke brown, vacuum grey".into() } else { "gas overlay off".into() });
             }
+            // mirror building: through the aimed block, then between it and the next, then off
+            "mirror" if self.menu.is_none() && !self.texting() && self.helm.is_none() => {
+                let say = match (self.mirror, self.aim) {
+                    (None, None) => "Mirror: look at the block in the middle of what you build",
+                    (None, Some((hit, _))) => {
+                        self.mirror = Some(engine::mirror::Mirror::along(hit, edit::look_turn(&self.world, hit, self.me.fwd)));
+                        "Mirror on: its middle is that block. Again: between two blocks"
+                    }
+                    (Some(m), _) if !m.between => {
+                        self.mirror = Some(engine::mirror::Mirror { between: true, ..m });
+                        "Mirror on: its middle is between two blocks. Again: off"
+                    }
+                    _ => {
+                        self.mirror = None;
+                        "Mirror off"
+                    }
+                };
+                self.note(say.into());
+                self.link.send(ToServer::Mirror(self.mirror));
+            }
+            // at a ship's helm: stand still beside what is looked at (the server finds what)
+            "match" if self.helm.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
             "waypoints" => {
                 let on = !self.settings.on(S::Marks);
                 self.settings.set(S::Marks, on as u8 as f64);
@@ -3118,7 +3149,8 @@ impl App {
         // is told which (a bed's head comes in its answer).
         let item = m;
         let side = self.aim.filter(|(hit, before)| before.pos == s.min && hit.face == before.face && hit != before).map(|(hit, before)| before.pos - hit.pos);
-        let m = if let Some(t) = turned { t } else if !dig && s.min == s.max { edit::facing(&self.world, Block { body: s.body, face: s.face, pos: s.min }, m, self.me.fwd, side) } else { m };
+        let laid = if dig || s.min != s.max { None } else { self.plan_at(Block { body: s.body, face: s.face, pos: s.min }, m) };
+        let m = if let Some(t) = turned.or(laid) { t } else if !dig && s.min == s.max { edit::facing(&self.world, Block { body: s.body, face: s.face, pos: s.min }, m, self.me.fwd, side) } else { m };
         let me = &self.me;
         let olds = edit::changes(&self.world, s, m, |c| phys::holds(&self.world, me, c));
         let (seq, cells) = self.pred.edit(&mut self.world, s, m, !self.creative, |w, c| phys::holds(w, me, c));
@@ -3503,7 +3535,13 @@ impl App {
         // a pick-up a click would take, nothing held: the white outline is on the thing (ADR 0144)
         let thing = self.aim_thing.filter(|_| self.held.is_none() || still);
         let ghost = ghost.filter(|_| thing.is_none());
-        let plan = self.build_plan();
+        let mut plan = self.build_plan();
+        // the mirror's other half of what a place would put down
+        if let (Some(m), Some((hit, before)), Some(item)) = (self.mirror, self.aim, self.slot_block(self.slot).filter(|_| !self.hammer)) {
+            let side = (hit != before && hit.face == before.face).then(|| before.pos - hit.pos);
+            let other = m.shape(&Shape::one(before)).map(|s| Block { pos: s.min, ..before }).filter(|b| self.world.block(*b) == AIR);
+            plan.extend(other.map(|b| (b, m.block(self.plan_at(before, item).unwrap_or_else(|| edit::facing(&self.world, before, item, self.me.fwd, side))), engine::multiblocks::Holds::Nothing)));
+        }
         let gpu = self.gpu.as_ref().unwrap();
         // a rigid body's aimed block (bugs/2026-11-26_14-51-04): drawn each frame, the body may move
         let body = self.aim_body.and_then(|(id, _, hit, _)| self.world.rigid.get(id).map(|b| (b, hit)));
@@ -3515,7 +3553,8 @@ impl App {
             _ => None,
         });
         let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
-        if body.is_some() || line.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan {
+        if body.is_some() || line.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan || self.mirror != self.ghost_mirror {
+            self.ghost_mirror = self.mirror;
             (self.ghost_pile, self.ghost_slots) = (pile, slots);
             let colour = crate::settings::outline_colour(&self.settings);
             let mut verts = match (body, thing) {
@@ -3540,6 +3579,7 @@ impl App {
                     .unwrap_or_default(),
             };
             verts.extend(plan.iter().flat_map(|(b, _, holds)| hud::ghost(&self.world, &Shape::one(*b), plan_colour(*holds))));
+            verts.extend(self.mirror.iter().flat_map(|m| hud::mirror_ghost(&self.world, m)));
             verts.truncate(hud::GHOST_MAX);
             gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));
             (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body, self.ghost_plan) = (verts.len() as u32, ghost, thing, body.is_some() || line.is_some(), plan);
@@ -3587,6 +3627,8 @@ impl App {
         if !title {
             let mut p = hud::Paint::new(lw, lh);
             self.liftoff_draw(&mut p);
+            self.shipcheck_draw(&mut p);
+            self.landing_draw(&mut p);
             rects.extend(p.out);
         }
         if let Some((d, at)) = self.danger.as_ref().filter(|_| !title) {

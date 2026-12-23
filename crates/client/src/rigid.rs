@@ -19,8 +19,7 @@ const ROCKET_DRAWN: f64 = 2500.0;
 
 /// How far off body `s` is drawn, m.
 fn drawn(s: &Seen) -> f64 {
-    let nose = engine::blocks::BLOCKS.id("rocket nose");
-    if s.body.cells.iter().any(|m| *m == nose || engine::ship::is_helm(*m)) { ROCKET_DRAWN } else { DRAWN + s.body.dims.max_element() as f64 }
+    if s.far { ROCKET_DRAWN } else { DRAWN + s.body.dims.max_element() as f64 }
 }
 /// A block of a body drawn turned by the body (shader_sky_fx.wgsl `vs_fx`, `fx_colour`).
 pub(crate) const BODY_BIT: u32 = 1 << 14;
@@ -39,6 +38,45 @@ pub(crate) struct Seen {
     /// An airship (ADR 0612), and how far round its propellers are, radians.
     floats: bool,
     spin: f32,
+    /// Looked for once, as its cells come or change (a yard has 290,000): whether it is a rocket or a ship, whether it is a yard in orbit, and
+    /// its trail (`lay_rigid`).
+    far: bool,
+    pub yard: bool,
+    trail: Option<&'static str>,
+}
+
+type Model = (IVec3, &'static str, [DVec3; 3], f32, u8);
+const SIDES: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
+
+/// Cell `c` of `body` as drawn: its block, and the model it is drawn as; None: nothing, or closed in all round.
+fn look(body: &Rigid, c: IVec3) -> Option<(u16, Option<Model>)> {
+    let m = body.cell(c);
+    if m == engine::blocks::AIR || !SIDES.iter().any(|&d| !engine::blocks::BLOCKS.opaque(body.cell(c + d))) {
+        return None;
+    }
+    let model = engine::blocks::BLOCKS.get(m).and_then(|d| Some((d, d.model.as_deref()?))).map(|(d, name)| {
+        // (the body's own cells are the grid's where it was built: x along i, z up; a blade in a row its piece of one blade)
+        match engine::links::blade(m, |o| body.cell(c + o)) {
+            Some((piece, along)) => {
+                let (l, thin) = (along.as_dvec3(), if d.turn % 2 == 0 { DVec3::X } else { DVec3::Y });
+                (c, piece.model(), [l, l.cross(thin), thin], 0.0, 0)
+            }
+            None => (c, if engine::airship::AIRSHIPS.of(m).is_some_and(|p| p.pushes > 0.0) { MOUNT } else { name }, [DVec3::Z, DVec3::X, DVec3::Y], (engine::links::turn(m, |o| body.cell(c + o)) as f32 + 1.0) * std::f32::consts::FRAC_PI_2, crate::models::joined_sides(m, |o| body.cell(c + o))),
+        }
+    });
+    Some((m, model))
+}
+
+/// `v` added to the `models` of a body, a propeller's blades behind it, about its axle, the way it looks (ADR 0612); its place among them.
+fn lay(models: &mut Vec<Model>, m: u16, v: Model) -> usize {
+    let (c, mount) = (v.0, v.1 == MOUNT);
+    models.push(v);
+    if let Some(d) = engine::blocks::BLOCKS.get(m).filter(|_| mount) {
+        let l = if d.turn % 2 == 0 { DVec3::X } else { DVec3::Y };
+        models.push((c, BLADES, [l, DVec3::Z, l.cross(DVec3::Z)], 0.0, 0));
+        return models.len() - 2;
+    }
+    models.len() - 1
 }
 
 /// The blades of an airship's propeller, drawn on their own while its body flies, and what stays of the propeller's model without them.
@@ -74,37 +112,55 @@ impl Seen {
             for y in 0..body.dims.y {
                 for x in 0..body.dims.x {
                     let c = IVec3::new(x, y, z);
-                    let m = body.cell(c);
-                    let open = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z].iter().any(|&d| !engine::blocks::BLOCKS.opaque(body.cell(c + d)));
-                    if m == engine::blocks::AIR || !open {
-                        continue;
-                    }
-                    let look = engine::blocks::BLOCKS.get(m).and_then(|d| Some((d, d.model.as_deref()?)));
-                    let slot = look.map(|(d, name)| {
-                        // (the body's own cells are the grid's where it was built: x along i, z up; a blade in a row its piece of one blade)
-                        models.push(match engine::links::blade(m, |o| body.cell(c + o)) {
-                            Some((piece, along)) => {
-                                let (l, thin) = (along.as_dvec3(), if d.turn % 2 == 0 { DVec3::X } else { DVec3::Y });
-                                (c, piece.model(), [l, l.cross(thin), thin], 0.0, 0)
-                            }
-                            None => {
-                                let name = if engine::airship::AIRSHIPS.of(m).is_some_and(|p| p.pushes > 0.0) { MOUNT } else { name };
-                                (c, name, [DVec3::Z, DVec3::X, DVec3::Y], (engine::links::turn(m, |o| body.cell(c + o)) as f32 + 1.0) * std::f32::consts::FRAC_PI_2, crate::models::joined_sides(m, |o| body.cell(c + o)))
-                            }
-                        });
-                        models.len() - 1
-                    });
-                    // (a propeller's blades besides, about its axle, the way it looks)
-                    if let Some((d, _)) = look.filter(|_| slot.is_some_and(|k| models[k].1 == MOUNT)) {
-                        let l = if d.turn % 2 == 0 { DVec3::X } else { DVec3::Y };
-                        models.push((c, BLADES, [l, DVec3::Z, l.cross(DVec3::Z)], 0.0, 0));
-                    }
+                    let Some((m, model)) = look(&body, c) else { continue };
+                    let slot = model.map(|v| lay(&mut models, m, v));
                     shell.push((c, m, slot));
                 }
             }
         }
-        let floats = body.cells.iter().any(|m| engine::airship::is_wheel(*m));
-        Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now, floats, spin: 0.0 }
+        let mut s = Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now, far: false, yard: false, trail: None, floats: false, spin: 0.0 };
+        s.note();
+        s
+    }
+
+    /// What its blocks as a whole say of it.
+    fn note(&mut self) {
+        let [nose, hot, lit, desk] = ["rocket nose", "lava bomb", "rocket engine lit", "elevator control desk"].map(|n| engine::blocks::BLOCKS.id(n));
+        let cells = &self.body.cells;
+        self.far = cells.iter().any(|m| *m == nose || engine::ship::is_helm(*m));
+        self.floats = cells.iter().any(|m| engine::airship::is_wheel(*m));
+        self.yard = cells.contains(&desk);
+        self.trail = if cells.contains(&hot) { Some("lava bomb") } else if cells.contains(&lit) { Some("rocket exhaust") } else { None };
+    }
+
+    /// Cells `set`, as `body` has them set already: only the cells round them are looked at again, unless the box grew. (What a cell is drawn as
+    /// asks its neighbours and no further: `look`.)
+    fn set(&mut self, body: &Rigid, set: &[IVec3], now: Instant) {
+        if body.dims != self.body.dims {
+            *self = Seen::new(body.clone(), now);
+            return;
+        }
+        let near: std::collections::HashSet<IVec3> = set.iter().flat_map(|c| SIDES.iter().map(move |d| *c + *d).chain([*c])).collect();
+        self.body = body.clone();
+        self.was = (body.pos, body.rot);
+        self.shell.retain(|s| !near.contains(&s.0));
+        let had = self.models.len();
+        self.models.retain(|m| !near.contains(&m.0));
+        let gone = self.models.len() < had;
+        for c in near {
+            let Some((m, model)) = look(body, c) else { continue };
+            let slot = model.map(|v| lay(&mut self.models, m, v));
+            self.shell.push((c, m, slot));
+        }
+        if gone {
+            // (the places in the list of those that stayed moved up)
+            let place: std::collections::HashMap<IVec3, usize> = self.models.iter().enumerate().filter(|m| m.1.1 != BLADES).map(|(k, m)| (m.0, k)).collect();
+            self.shell.iter_mut().filter(|s| s.2.is_some()).for_each(|s| s.2 = place.get(&s.0).copied());
+        }
+        if gone || self.models.len() > had {
+            self.scales = Default::default();
+        }
+        self.note();
     }
 
     /// Each of its models' scale (`scale`, the renderer's by name), looked up once; again while it finds none, for the models load after one joins.
@@ -145,6 +201,31 @@ pub(crate) fn take(world: &World, seen: &mut BTreeMap<u32, Seen>, m: ToClient, n
     }
     for id in gone {
         seen.remove(&id);
+    }
+}
+
+/// `ToClient::Cells` taken in, in the physics' copies and as drawn: the cells of one body that keep its box with one look at its shape.
+pub(crate) fn set(world: &mut World, seen: &mut BTreeMap<u32, Seen>, told: &[(u32, [i32; 3], u16)], now: Instant) {
+    for of in told.chunk_by(|a, b| a.0 == b.0) {
+        let Some(b) = world.rigid.get_mut(of[0].0) else { continue };
+        let inside = |b: &Rigid, c: IVec3| c.cmpge(IVec3::ZERO).all() && c.cmplt(b.dims).all();
+        let mut rest = of;
+        while !rest.is_empty() {
+            let n = rest.iter().take_while(|c| inside(b, c.1.into())).count();
+            let mut set: Vec<IVec3> = rest[..n].iter().map(|c| c.1.into()).collect();
+            if n > 0 {
+                b.set_cells(rest[..n].iter().map(|c| (c.1.into(), c.2)));
+            } else {
+                let c = IVec3::from_array(rest[0].1);
+                if b.set_cell(c, rest[0].2) {
+                    set.push(c - c.min(IVec3::ZERO));
+                }
+            }
+            if let Some(s) = seen.get_mut(&b.id).filter(|_| !set.is_empty()) {
+                s.set(b, &set, now);
+            }
+            rest = &rest[n.max(1)..];
+        }
     }
 }
 
@@ -275,7 +356,10 @@ pub(crate) fn modelled(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now
             let turn = if name == BLADES { s.spin } else { turn };
             let axes = axes.map(|a| rot * a);
             let p = pos + rot * (c.as_dvec3() + 0.5 - com) - axes[0] * 0.5 - centre;
-            out.push(crate::piles::Lying { name: name.into(), item: false, tool: false, body: bi as u16, p, axes: axes.map(|a| a.as_vec3()), turn, fit: 1.0 / sc, joined: Some(on) });
+            // (the model's x and z there: its cell's, turned about its up)
+            let across = |a: f32| { let (s, k) = (turn as f64 + a as f64).sin_cos(); axes[1] * k - axes[1].cross(axes[0]) * s };
+            let shows = crate::dials::aboard(world, s.body.id, c, s.body.cell(c), world.up_at(pos), [across(0.0), axes[0], across(-std::f32::consts::FRAC_PI_2)]);
+            out.push(crate::piles::Lying { name: name.into(), item: false, tool: false, body: bi as u16, p, axes: axes.map(|a| a.as_vec3()), turn, fit: 1.0 / sc, joined: Some(on), shows });
         }
     }
     out
@@ -308,7 +392,7 @@ pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
             let up = rot * DVec3::Z;
             let floor = pos - up * (l.size.z * 0.5);
             let fit = (if tool { TOOL_LIES_M } else { LIES_M } * 0.5 / half).min(LARGER);
-            models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: bi as u16, p: floor - centre, axes: [up.as_vec3(), (rot * DVec3::X).as_vec3(), (rot * DVec3::Y).as_vec3()], turn: 0.0, fit, joined: None });
+            models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: bi as u16, p: floor - centre, axes: [up.as_vec3(), (rot * DVec3::X).as_vec3(), (rot * DVec3::Y).as_vec3()], turn: 0.0, fit, joined: None, shows: None });
             continue;
         }
         let (axis, angle) = rot.to_axis_angle();
@@ -343,7 +427,7 @@ pub(crate) fn belted(world: &World, me: DVec3, footprint: &dyn Fn(&str, bool, bo
             let (is_item, tool) = (item >= engine::items::ITEM_BASE, engine::items::tool(Some(i.stack)).is_some());
             if let Some(half) = footprint(&name, is_item, tool) {
                 let fit = (BELTED_M * 0.5 / half).min(LARGER);
-                models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: b.body, p, axes: [up.as_vec3(), fwd.as_vec3(), left.as_vec3()], turn: 0.0, fit, joined: None });
+                models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: b.body, p, axes: [up.as_vec3(), fwd.as_vec3(), left.as_vec3()], turn: 0.0, fit, joined: None, shows: None });
                 continue;
             }
             let size = BELTED_M * 0.75;
@@ -370,18 +454,16 @@ impl App {
         }
         // a hot lava bomb glows and trails smoke (data/effects.toml `lava bomb`) until it cools or is gone, and a climbing rocket has its
         // flame and trail (`rocket exhaust`, [draft]) from its lit engine, a cell under its middle at its foot
-        let (hot, lit) = (engine::blocks::BLOCKS.id("lava bomb"), engine::blocks::BLOCKS.id("rocket engine lit"));
-        let trails = |s: &Seen| if s.body.cells.contains(&hot) { Some("lava bomb") } else if s.body.cells.contains(&lit) { Some("rocket exhaust") } else { None };
         let (rigid, fx) = (&self.rigid, &mut self.fx);
         self.bomb_fx.retain(|id, h| {
-            let keep = rigid.get(id).is_some_and(|s| trails(s).is_some());
+            let keep = rigid.get(id).is_some_and(|s| s.trail.is_some());
             if !keep {
                 fx.stop(*h);
             }
             keep
         });
         for s in self.rigid.values() {
-            let Some(name) = trails(s) else { continue };
+            let Some(name) = s.trail else { continue };
             let (pos, rot) = s.pose(now);
             let rocket = name == "rocket exhaust";
             let pos = if rocket { pos - rot * DVec3::Z * (s.body.dims.z as f64 / 2.0 + 0.8) } else { pos };
@@ -722,6 +804,30 @@ mod tests {
         assert!((step - 0.01).abs() < 1e-4, "{step}");
         assert!(far_out(&w, w.bodies[0].centre + DVec3::Z * (w.bodies[0].radius + 100.0)).is_none(), "on the ground as ever");
         assert!(w.from_inertial(bi, x).distance(p) < 1e-3, "frame {f}, drawn on {bi}");
+    }
+
+    /// A cell set in a big build is drawn as a build made with it: the cells it hides or opens too.
+    #[test]
+    fn a_cell_set_is_drawn_as_a_body_made_with_it() {
+        let hull = engine::blocks::BLOCKS.id("ship hull");
+        let mut w = World::new(256, 32, 1);
+        let id = w.rigid.spawn(IVec3::splat(4), vec![hull; 64], DVec3::Z * 9.0, DQuat::IDENTITY, false);
+        let cock = engine::blocks::BLOCKS.id("cockpit");
+        w.rigid.get_mut(id).unwrap().shape();
+        let now = Instant::now();
+        let mut seen = BTreeMap::from([(id, Seen::new(w.rigid.get(id).unwrap().clone(), now))]);
+        let (tank, chest) = (engine::blocks::BLOCKS.id("fuel tank"), engine::blocks::BLOCKS.id("chest"));
+        let told: [&[([i32; 3], u16)]; 8] = [&[([3, 0, 3], tank), ([3, 1, 3], tank), ([0, 3, 3], chest)], &[([3, 2, 3], tank), ([0, 3, 3], 0)], &[([3, 1, 3], 0)], &[([1, 1, 3], 0), ([1, 1, 2], 0)], &[([1, 1, 3], hull), ([-1, 0, 0], hull), ([0, 0, 0], 0)], &[([2, 2, 2], 0)], &[([2, 2, 2], cock)], &[([3, 3, 3], 0), ([2, 2, 2], 0)]];
+        for set_ in told {
+            let v: Vec<_> = set_.iter().map(|(c, m)| (id, *c, *m)).collect();
+            set(&mut w, &mut seen, &v, now);
+            let sorted = |s: &Seen| {
+                let mut v: Vec<_> = s.shell.iter().map(|c| (c.0.to_array(), c.1, c.2.map(|k| format!("{:?}", s.models[k])))).collect();
+                v.sort();
+                (v, s.models.len(), s.far)
+            };
+            assert_eq!(sorted(&seen[&id]), sorted(&Seen::new(w.rigid.get(id).unwrap().clone(), now)), "{set_:?}");
+        }
     }
 
     #[test]

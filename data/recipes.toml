@@ -4077,6 +4077,43 @@ grid = ["S S", "SMS", "PPP"]
 key = { S = "steel", M = "electric motor", P = "steel plate" }
 out = ["launch gantry", 1]
 
+# The dials (ADR 0615): copper, glass and what each feels with.
+[[recipe]]
+name = "gauge"
+grid = [" G ", "CPC", " C "]
+key = { G = "glass pane", C = "copper ingot", P = "copper pipe" }
+out = ["gauge", 2]
+
+[[recipe]]
+name = "height dial"
+grid = [" G ", "CSC", " C "]
+key = { G = "glass pane", C = "copper ingot", S = "steel plate" }
+out = ["height dial", 2]
+
+[[recipe]]
+name = "speed dial"
+grid = [" G ", "CWC", " C "]
+key = { G = "glass pane", C = "copper ingot", W = "copper wire" }
+out = ["speed dial", 2]
+
+[[recipe]]
+name = "air dial"
+grid = [" G ", "CTC", " C "]
+key = { G = "glass pane", C = "copper ingot", T = "glass" }
+out = ["air dial", 2]
+
+[[recipe]]
+name = "horizon ball"
+grid = [" C ", "CYC", " S "]
+key = { C = "copper ingot", Y = "gyroscope", S = "steel plate" }
+out = ["horizon ball", 1]
+
+[[recipe]]
+name = "nav table"
+grid = ["GXG", "SBS", "S S"]
+key = { G = "glass pane", X = "screen", S = "steel plate", B = "circuit board" }
+out = ["nav table", 1]
+
 [[recipe]]
 name = "mission control"
 grid = ["AXA", "WCW"]
@@ -5006,6 +5043,15 @@ with = [["propellant valve", 2], ["wiring harness", 2]]
 out = ["ship engine", 1]
 heat = 20
 seconds = 60
+
+[[melt]]
+name = "build side thruster"
+machine = "rocket works"
+in = ["combustion chamber", 1]
+with = [["propellant valve", 1], ["wiring harness", 1]]
+out = ["side thruster", 2]
+heat = 20
+seconds = 30
 
 [[melt]]
 name = "build cockpit"

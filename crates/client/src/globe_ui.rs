@@ -461,7 +461,7 @@ impl App {
             out.extend(self.marks.iter().filter(|m| m.body == b).map(|m| row(Pick::Mark(m.colour), m.name.clone(), far(m.rel), (nav::colour(m.colour), m.icon), m.rel)));
         }
         if matches!(g.page, View::Land | View::Travel) {
-            out.extend(g.places.iter().filter(|p| p.body as usize == b && (travel || p.what != What::Station)).map(|p| self.globe_place(p)));
+            out.extend(g.places.iter().filter(|p| p.body as usize == b && (travel && !self.yarded() || p.what != What::Station)).map(|p| self.globe_place(p)));
         }
         if travel {
             for pay in engine::orbit::PAYLOADS.iter() {
@@ -540,6 +540,14 @@ impl App {
         Some((v, bound))
     }
 
+    /// Whether the ship flown is of a shipyard, its station (ADR 0616), and what the map calls that.
+    fn yarded(&self) -> bool {
+        self.helm.is_some_and(|h| h.yard)
+    }
+    fn port_name(&self) -> &'static str {
+        if self.yarded() { "Shipyard" } else { STATION_NAME }
+    }
+
     /// The word beside a world or the station at a ship's helm: how long it takes, or what is missing.
     fn globe_note(&self, to: u16) -> Option<(String, [f32; 4])> {
         let (v, bound) = self.globe_way(to)?;
@@ -563,15 +571,15 @@ impl App {
             };
             rows.push(Row { pick: Pick::World(b), name, note, icon: None, depth, at: None });
             // (the station is always listed: a ship may go there from any world)
-            let things = if b == g.body { self.globe_things(b) } else { g.places.iter().filter(|p| p.id == STATION_ID && p.body as usize == b && g.page == View::Travel).map(|p| self.globe_place(p)).collect() };
+            let things = if b == g.body { self.globe_things(b) } else { g.places.iter().filter(|p| p.id == STATION_ID && !self.yarded() && p.body as usize == b && g.page == View::Travel).map(|p| self.globe_place(p)).collect() };
             rows.extend(things.into_iter().map(|r| {
                 let note = Some(r.pick).filter(|p| *p == Pick::Place(STATION_ID)).and_then(|_| self.globe_note(STATION)).unwrap_or(r.note);
                 Row { depth: depth + 1, note, ..r }
             }));
         }
         // (a pilot is told what a station takes while there is none)
-        if let Some(note) = self.globe_note(STATION).filter(|_| g.page == View::Travel && !g.places.iter().any(|p| p.id == STATION_ID)) {
-            rows.push(Row { pick: Pick::Place(STATION_ID), name: STATION_NAME.into(), note, icon: Some((SHIP, 1)), depth: 0, at: None });
+        if let Some(note) = self.globe_note(STATION).filter(|_| g.page == View::Travel && (self.yarded() || !g.places.iter().any(|p| p.id == STATION_ID))) {
+            rows.push(Row { pick: Pick::Place(STATION_ID), name: self.port_name().into(), note, icon: Some((SHIP, 1)), depth: 0, at: None });
         }
         let ores = if g.page == View::Ore { g.ores(g.body).into_iter().map(|o| o.0).collect() } else { Vec::new() };
         // (the legend is at most this high: three rows of provinces)
@@ -602,14 +610,14 @@ impl App {
             }
             Some(Pick::Place(STATION_ID)) => {
                 let (lines, acts) = self.globe_trip(STATION, "Needs a ship or a crew capsule");
-                Some(Card { title: STATION_NAME.into(), lines, acts, pic: Some(0) })
+                Some(Card { title: self.port_name().into(), lines, acts, pic: Some(0) })
             }
             Some(Pick::Place(id)) => {
                 let p = g.places.iter().find(|p| p.id == id)?;
                 let there = far(p.body as usize, glam::IVec3::from_array(p.at).as_dvec3());
                 let on = w.bodies.get(p.body as usize).map_or("", |b| b.name.as_str());
                 let does = match p.what {
-                    What::Docked => "Docked at the station".to_string(),
+                    What::Docked => "Docked".to_string(),
                     What::Flies => format!("Flying near {on}"),
                     _ => format!("On {on}"),
                 };

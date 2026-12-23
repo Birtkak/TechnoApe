@@ -524,7 +524,7 @@ impl Bot {
                 // radiation's dose and the storms (Luna features 5, 6): nothing a bot reports yet
                 Recv::Msg(ToClient::Radiation { .. } | ToClient::DevHot(_)) => {}
                 // shafts turning (the first machines): nothing a bot sees
-                Recv::Msg(ToClient::Turning(_) | ToClient::Drone(_) | ToClient::Drones(_) | ToClient::Belts { .. } | ToClient::Robots { .. } | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_) | ToClient::Drill { .. } | ToClient::Findings(_) | ToClient::Screen { .. } | ToClient::Gauge { .. }) => {}
+                Recv::Msg(ToClient::Turning(_) | ToClient::Drone(_) | ToClient::Drones(_) | ToClient::Belts { .. } | ToClient::Robots { .. } | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_) | ToClient::Drill { .. } | ToClient::Findings(_) | ToClient::Screen { .. } | ToClient::Gauge { .. } | ToClient::Dials { .. } | ToClient::Alarm(_)) => {}
                 // the looked-at cable's reading (ADR 0443), for the next report
                 Recv::Msg(ToClient::Cable { flow, limit, loss, heat, .. }) => self.cable = Some((flow, limit, loss, heat)),
                 Recv::Msg(ToClient::Prospect { reach, finds, .. }) => {
@@ -545,7 +545,7 @@ impl Bot {
                 // (a bot draws no sea: ADR 0255)
                 Recv::Msg(ToClient::Waves { .. }) => {}
                 // (nor a map: what it charted is the game's)
-                Recv::Msg(ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
+                Recv::Msg(ToClient::Cells(_) | ToClient::Opened(..) | ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
                 // a far tile's coarse copy takes the whole one back (ADR 0250)
                 Recv::Msg(ToClient::FarWater(v)) => {
                     if let Some(w) = self.world.as_mut() {

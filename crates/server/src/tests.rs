@@ -4,6 +4,7 @@ use std::sync::mpsc::channel;
 
 mod looks;
 mod bad_input;
+mod dials;
 mod ships;
 mod airships;
 mod liftoff;
@@ -21,6 +22,7 @@ mod dangers;
 mod radiation;
 mod machines;
 mod elevator;
+mod yard;
 mod instruments;
 mod bigpower;
 mod diggers;

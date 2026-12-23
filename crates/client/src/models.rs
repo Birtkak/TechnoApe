@@ -1976,6 +1976,8 @@ pub struct Models {
     heat: std::collections::HashMap<Block, f32>,
     /// What the gauges of the near boilers show, bar: it eases to their heat's pressure.
     gauges: std::collections::HashMap<Block, f32>,
+    /// Where the needles of the dials in view stand (ADR 0615).
+    needles: crate::dials::Needles,
     /// The Studio's view: the shown model's heat, C (`show_heat`).
     spec_heat: f32,
     /// Furnaces with a crucible in them (`set_pot`, ADR 0325): the crucible's model drawn in the fire.
@@ -2095,6 +2097,7 @@ impl Models {
             lamps: Vec::new(),
             heat: std::collections::HashMap::new(),
             gauges: Default::default(),
+            needles: Default::default(),
             spec_heat: 0.0,
             pots: Default::default(),
             lid: None,
@@ -2672,6 +2675,9 @@ impl Models {
         // (by model and place in its instances: what a clear pipe's window shows)
         let mut bores: std::collections::HashMap<(usize, usize), Seen> = Default::default();
         self.gauges.retain(|b, _| world.models.contains_key(b));
+        // (by model and place in its instances: what a dial shows)
+        let mut shown_by: std::collections::HashMap<(usize, usize), crate::dials::Shows> = Default::default();
+        self.needles.tidy();
         self.bores.retain(|b, _| world.models.get(b).is_some_and(|id| engine::pipes::is_clear(*id)));
         for (b, id) in world.models.iter().filter(|(b, _)| self.hidden != Some(**b)) {
             let crack = self.cracks.get(b).map(|k| (k * 255.0) as u32 & 255).filter(|k| *k > 0);
@@ -2718,6 +2724,9 @@ impl Models {
                     alight.insert((m, inst[m].len()), (fire, *g));
                 }
                 crack.map(|k| cracked.insert((m, inst[m].len()), k));
+                if let Some(s) = crate::dials::wall(world, *b, *id) {
+                    shown_by.insert((m, inst[m].len()), self.needles.ease(s, dt as f32));
+                }
                 inst[m].push((c, t, x, b.body as u32, 1.0));
                 // a crucible in the fire (ADR 0325): its model, smaller, standing on the embers
                 if let Some(p) = pot.filter(|_| self.pots.contains(b)) {
@@ -3094,6 +3103,9 @@ impl Models {
             if let Some(on) = p.joined {
                 joined.insert((m, inst[m].len()), on);
             }
+            if let Some(s) = &p.shows {
+                shown_by.insert((m, inst[m].len()), self.needles.ease(s.clone(), dt as f32));
+            }
             inst[m].push((idle, t, laid(p, how), p.body as u32, 1.0));
         }
         for (m, list) in inst.iter().enumerate() {
@@ -3153,7 +3165,7 @@ impl Models {
                 .map(|(k, (c, t, _, _, _))| {
                     let posed = || l.model.pose(c.map(|c| l.model.clips[c].name.as_str()), *t as f32);
                     let rag = rag_poses.remove(&(m, k));
-                    let own = rag.is_some() || tweaks.contains_key(&(m, k)) || alight.contains_key(&(m, k)) || bores.contains_key(&(m, k)) || [held, held_off].contains(&Some((m, k)));
+                    let own = rag.is_some() || shown_by.contains_key(&(m, k)) || tweaks.contains_key(&(m, k)) || alight.contains_key(&(m, k)) || bores.contains_key(&(m, k)) || [held, held_off].contains(&Some((m, k)));
                     if !own {
                         if let Some((_, _, _, p)) = plain.as_ref().filter(|p| (p.0, p.1, p.2) == (*c, *t, sides[k])) {
                             return p.clone();
@@ -3169,6 +3181,9 @@ impl Models {
                     if let (Some((_, bar)), Some(i)) = (alight.get(&(m, k)), needle) {
                         let c = Vec3::from(l.model.parts[i].pivot);
                         p[i] = p[i] * Mat4::from_translation(c) * Mat4::from_rotation_z(needle_turn(*bar)) * Mat4::from_translation(-c);
+                    }
+                    if let Some(s) = shown_by.get(&(m, k)) {
+                        crate::dials::pose(&l.model, &mut p, s);
                     }
                     let mut p = boxed(p, k);
                     // the tool in hand worn back as it is used (first person)
@@ -3201,7 +3216,7 @@ impl Models {
                 let fire = l.model.parts.get(owner(pi)).is_some_and(|p| p.name == FIRE);
                 let lit = fire || l.model.parts.get(owner(pi)).is_some_and(|p| p.name == GLOW);
                 for (k, (_, _, x, body, s)) in list.iter().enumerate() {
-                    if !shown(pi, k) || fire && !alight.get(&(m, k)).is_some_and(|a| a.0) {
+                    if !shown(pi, k) || shown_by.contains_key(&(m, k)) && poses[k][pi] == Mat4::ZERO || fire && !alight.get(&(m, k)).is_some_and(|a| a.0) {
                         continue;
                     }
                     let r = (*x * sc(*s) * poses[k][pi]).transpose();
@@ -3915,7 +3930,7 @@ pub(crate) mod tests {
         m.list = vec![(l, parts)];
         if pile {
             let at = crate::fx::At::floor_of(&w, w.air_over_ground(0, b.spawn));
-            m.piles = vec![crate::piles::Lying { name: "boar".into(), item: true, tool: false, body: 0, p: at.p.as_dvec3(), axes: at.axes, turn: 0.3, fit: 1.0, joined: None }];
+            m.piles = vec![crate::piles::Lying { name: "boar".into(), item: true, tool: false, body: 0, p: at.p.as_dvec3(), axes: at.axes, turn: 0.3, fit: 1.0, joined: None, shows: None }];
         }
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
@@ -4321,7 +4336,7 @@ voxels = \"a\"
         let quads: Vec<[u32; 4]> = l.quads.concat();
         m.list = vec![(l, parts.clone())];
         let floor = crate::fx::At::floor_of(&w, w.air_over_ground(0, b.spawn));
-        m.piles = vec![crate::piles::Lying { name: "flint axe".into(), item: true, tool, body: 0, p: floor.p.as_dvec3(), axes: floor.axes, turn: 0.7, fit, joined: None }];
+        m.piles = vec![crate::piles::Lying { name: "flint axe".into(), item: true, tool, body: 0, p: floor.p.as_dvec3(), axes: floor.axes, turn: 0.7, fit, joined: None, shows: None }];
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
         m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, None, &[], &mut fx, &mut audio);

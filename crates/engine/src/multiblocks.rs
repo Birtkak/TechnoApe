@@ -239,11 +239,17 @@ pub fn reach() -> &'static [IVec3] {
 /// The blocks to set for the pattern whose heart is, or was, at `b` to be as it stands: formed when an unformed heart has a piece
 /// it takes in every cell, every formed piece left turned back when one is gone; none when nothing changes.
 pub fn settle(w: &World, b: Block) -> Vec<(Block, u16)> {
-    let at = |d: IVec3| Block { pos: b.pos + d, ..b };
-    let is = |d: IVec3| w.edit(at(d)).unwrap_or(AIR);
+    let at = |c: IVec3| Block { pos: c, ..b };
+    settle_in(&|c| w.edit(at(c)).unwrap_or(AIR), b.pos).into_iter().map(|(c, m)| (at(c), m)).collect()
+}
+
+/// The same in any grid of cells: `cells` tells the block in each, AIR where there is none.
+pub fn settle_in(cells: &dyn Fn(IVec3) -> u16, b: IVec3) -> Vec<(IVec3, u16)> {
+    let at = |d: IVec3| b + d;
+    let is = |d: IVec3| cells(b + d);
     if let Some((p, t, formed)) = heart(is(IVec3::ZERO)) {
         if !formed {
-            let made: Option<Vec<(Block, u16)>> = p.cells(t).zip(&p.cells).map(|((d, ps), c)| takes(ps, t, is(d), || p.outer(c.0)).map(|m| (at(d), m))).collect();
+            let made: Option<Vec<(IVec3, u16)>> = p.cells(t).zip(&p.cells).map(|((d, ps), c)| takes(ps, t, is(d), || p.outer(c.0)).map(|m| (at(d), m))).collect();
             if let Some(made) = made {
                 return made;
             }
@@ -252,7 +258,7 @@ pub fn settle(w: &World, b: Block) -> Vec<(Block, u16)> {
         }
     }
     // (another formed machine's pieces stay: a heart put against one or under it, or a wall the two share)
-    reach().iter().filter_map(|&d| MULTIBLOCKS.formed.get(&is(d)).map(|f| (at(d), f.1))).filter(|(c, _)| owners(w, *c).all(|h| h == b)).collect()
+    reach().iter().filter_map(|&d| MULTIBLOCKS.formed.get(&is(d)).map(|f| (at(d), f.1))).filter(|(c, _)| owners_in(cells, *c).all(|h| h == b)).collect()
 }
 
 /// What `m` in a cell that takes `pieces` is formed into, in a pattern turned `t`: a placed piece its formed one; in an `outer` cell a piece
@@ -268,14 +274,20 @@ pub fn of(w: &World, b: Block) -> Option<Block> {
 
 /// Every formed heart the block in `b` is a piece of.
 pub fn owners(w: &World, b: Block) -> impl Iterator<Item = Block> + '_ {
-    let m = w.edit(b).filter(|m| MULTIBLOCKS.formed.contains_key(m));
+    let cells = move |c: IVec3| w.edit(Block { pos: c, ..b }).unwrap_or(AIR);
+    owners_in(&cells, b.pos).collect::<Vec<_>>().into_iter().map(move |c| Block { pos: c, ..b })
+}
+
+/// The same in any grid of cells.
+pub fn owners_in<'a>(cells: &'a dyn Fn(IVec3) -> u16, b: IVec3) -> impl Iterator<Item = IVec3> + 'a {
+    let m = Some(cells(b)).filter(|m| MULTIBLOCKS.formed.contains_key(m));
     let own = m.filter(|m| MULTIBLOCKS.hearts.contains_key(m)).map(|_| b);
     // (the cells that take `m` in each turn, their heart that far back formed and turned so)
     let near = m.filter(|_| own.is_none()).into_iter().flat_map(move |m| {
         MULTIBLOCKS.rows.iter().enumerate().flat_map(move |(k, p)| {
             (0..p.turns())
-                .flat_map(move |t| p.cells(t).filter(move |(_, ps)| ps.iter().any(|q| q.formed.contains(&m))).map(move |(d, _)| (t, Block { pos: b.pos - d, ..b })))
-                .filter(move |&(t, c)| w.edit(c).and_then(|h| MULTIBLOCKS.hearts.get(&h)) == Some(&(k, t, true)))
+                .flat_map(move |t| p.cells(t).filter(move |(_, ps)| ps.iter().any(|q| q.formed.contains(&m))).map(move |(d, _)| (t, b - d)))
+                .filter(move |&(t, c)| MULTIBLOCKS.hearts.get(&cells(c)) == Some(&(k, t, true)))
                 .map(|(_, c)| c)
         })
     });

@@ -296,7 +296,7 @@ impl Server {
     pub(super) fn space(&mut self, changed: &mut Vec<(Block, u16)>) {
         if !std::mem::replace(&mut self.space.fresh, true) {
             let engines = [BLOCKS.id("rocket engine"), BLOCKS.id("rocket engine lit")];
-            for id in self.world.rigid.list.iter().filter(|b| b.cells.iter().any(|c| engines.contains(c))).map(|b| b.id).collect::<Vec<_>>() {
+            for id in self.world.rigid.list.iter().filter(|b| b.cells.iter().any(|c| engines.contains(c)) && !self.is_yard(b.id) && !self.ships.iter().any(|s| s.body == b.id)).map(|b| b.id).collect::<Vec<_>>() {
                 self.world.rigid.remove(id);
             }
         }

@@ -415,6 +415,19 @@ impl App {
                 }
                 Recv::Msg(ToClient::Satellites(v)) => self.globe.sats = v,
                 Recv::Msg(ToClient::Places(v)) => self.globe.places = v,
+                // single blocks of a big build set (ADR 0616, a yard in orbit): in the physics' copy, then as drawn
+                Recv::Msg(ToClient::Cells(v)) => {
+                    crate::rigid::set(&mut self.world, &mut self.rigid, &v, self.posed_at);
+                }
+                // a yard's store (ADR 0616): its chest's window, which stands in no cell here
+                Recv::Msg(ToClient::Opened(at, by)) => {
+                    if self.menu.is_none() {
+                        self.chest = Some((at, vec![None; engine::items::CHEST_SLOTS]));
+                        self.store = Some(by.into());
+                        self.lifted = None;
+                        self.set_menu(Some(crate::menu::Menu::Inventory));
+                    }
+                }
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
                 Recv::Msg(ToClient::Tethers(v)) => self.models.tethers.told(v, std::time::Instant::now()),
                 Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),
@@ -467,6 +480,20 @@ impl App {
                 }
                 // the near gas's cells for the 3D gas overlay (ADR 0337)
                 Recv::Msg(ToClient::Gas(v)) => (self.gas_cells, self.gas_dirty) = (v, true),
+                // a dial's alarm (ADR 0614)
+                Recv::Msg(ToClient::Alarm(p)) => {
+                    self.audio.play("dial.alarm", Some(DVec3::from_array(p)), 1.0, 1.0, false);
+                }
+                // the dials' numbers (ADR 0615)
+                Recv::Msg(ToClient::Dials { ships, walls }) => {
+                    let told = &mut self.world.told_dials;
+                    for (b, r) in ships {
+                        match r { Some(r) => told.ships.insert(b, r), None => told.ships.remove(&b) };
+                    }
+                    for (b, v) in walls {
+                        match v { Some(v) => told.walls.insert(b, v), None => told.walls.remove(&b) };
+                    }
+                }
                 // the pipes' water (ADR 0418): what the look-at panel reads for a pipe
                 Recv::Msg(ToClient::Pipes(v)) => {
                     let valve = engine::blocks::BLOCKS.id("safety valve");

@@ -209,7 +209,7 @@ pub fn planned(m: u16) -> u16 {
 }
 
 /// The twin of `like` that lies turned `turn` (of two turns, that or its opposite), else `like`.
-fn twin(base: u16, like: u16, turn: u8) -> u16 {
+pub fn twin(base: u16, like: u16, turn: u8) -> u16 {
     let Some(l) = BLOCKS.get(like) else { return like };
     let find = |t: u8| BLOCKS.placeable().find(|d| d.turn == t && d.lays == l.lays && d.model == l.model && turned_of(d.id) == base).map(|d| d.id);
     find(turn).or_else(|| find(turn % 2)).unwrap_or(like)
@@ -218,12 +218,13 @@ fn twin(base: u16, like: u16, turn: u8) -> u16 {
 /// Block `m` turned `k` quarters with the plan it is on.
 pub fn turned(m: u16, k: u8) -> u16 {
     let Some(d) = BLOCKS.get(m).filter(|_| !k.is_multiple_of(4)) else { return m };
+    if has_turns(m) { twin(turned_of(m), m, (d.turn + k) % 4) } else { m }
+}
+
+/// Whether block `m` has turned twins (a block with none, and an upright log or shaft among its lying twins, has not).
+pub fn has_turns(m: u16) -> bool {
     let base = turned_of(m);
-    // (a block with no turns, and an upright log or shaft among its lying twins, stays)
-    if !BLOCKS.placeable().any(|o| o.id != m && o.lays == d.lays && o.model == d.model && turned_of(o.id) == base) {
-        return m;
-    }
-    twin(base, m, (d.turn + k) % 4)
+    BLOCKS.get(m).is_some_and(|d| BLOCKS.placeable().any(|o| o.id != m && o.lays == d.lays && o.model == d.model && turned_of(o.id) == base))
 }
 
 /// A place in a plan turned `k` quarters about its first corner.

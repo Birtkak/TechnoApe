@@ -32,7 +32,8 @@ dig into it, build factories on it, and fly up to orbit and on to its moon and t
   and the like are models of several sizes that plug into it.
 - **Travel is a big part of the game, and fun:** minutes, not hours; no launch windows and no sums for the player; flown by hand or by itself, with clear words
   about what a trip needs. Cargo flies unmanned (ADR 0563, 0572).
-- **Past the ships:** the space elevator as a sink for a big factory, then a Dyson swarm. Nothing goes faster than light before the way to the third
+- **Past the ships:** the space elevator, which is what you need to start making huge spaceships and stations (the developer, 2026-12-23): they are
+  built in its yard in orbit and never land. Then a Dyson swarm. Nothing goes faster than light before the way to the third
   star system, the full endgame.
 
 ## Pillars
