@@ -416,8 +416,9 @@ impl Server {
             let n = if looped { 1.0 } else { cells.len() as f64 };
             let seen = if looped { t - LOOP_AIR * (t - air) } else { air };
             let outer: Vec<Block> = cells.iter().flat_map(|c| pipes::FACES.map(|d| Block { pos: c.pos + d, ..*c })).filter(|c| !cells.contains(c)).collect();
-            // (ammonia radiators: each a face held at the air's own heat; no more than keep the step steady)
-            let dry = outer.iter().filter(|c| is_ammonia(self.world.block(**c))).count().min(co::AMMONIA_MAX);
+            // (ammonia radiators: each a face held at the air's own heat, and like any heat pipe no way in for it; no more
+            // than keep the step steady)
+            let dry = if t <= air { 0 } else { outer.iter().filter(|c| is_ammonia(self.world.block(**c))).count().min(co::AMMONIA_MAX) };
             let ok = |c: &Block| !looped || looped_water.get_or_insert_with(|| self.pipes.net.joined(&sinks.iter().map(|s| s.0).collect::<Vec<_>>())).contains(c);
             let water: Vec<(Block, f64)> = outer.into_iter().filter(ok).filter_map(|c| Some((c, self.pipes.net.temp(c)? as f64))).collect();
             let (t, took) = co::casing(t, seen, waste / n, &water.iter().map(|w| w.1).chain(std::iter::repeat_n(air, dry)).collect::<Vec<_>>(), dt);

@@ -66,7 +66,7 @@ pub fn geysers(seed: i32) -> [Geyser; GEYSERS] {
 /// plumes stand 8 km high; a world a five-hundredth as wide has them this much lower.
 pub fn jets(seed: i32) -> Vec<Jet> {
     let mut rng = Rng::new(seed as u32 as u64 ^ 0x6a65_7473);
-    geysers(seed).map(|g| Jet { mouth: g.at, foot: 0.0, wind: g.wind, lean: 0.12, wide: 5.0, flare: 0.09, high: rng.range(130.0, 190.0), speed: rng.range(24.0, 30.0), period: 75.0, blow: 30.0, phase: rng.range(0.0, 75.0) }).to_vec()
+    geysers(seed).map(|g| Jet { mouth: g.at, foot: 0.0, wind: g.wind, lean: 0.06, wide: 6.5, flare: 0.12, high: rng.range(130.0, 190.0), speed: rng.range(24.0, 30.0), period: 75.0, blow: 30.0, phase: rng.range(0.0, 75.0) }).to_vec()
 }
 
 fn bake(o: &Order) -> Map {
