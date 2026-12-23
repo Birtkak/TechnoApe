@@ -63,6 +63,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   told "a meteorite fell 1.2 km south-west of you". Its crater holds meteoric iron (an iron pick; the bloomery: 2 iron ingots a
   block), one in three a lump of taenite too (the blast furnace: 2 nickel ingots and an iron ingot); nickel makes the
   nickel-iron battery (5 kWh, 4000 W). `/meteor` leaves meteoric iron now too. `/fall` (creative or spectator) sets the clock a second before the next fall and tells you where it will land (`/goto` takes the place); filmed from 1.5 km: `planet=6144 seed=1 acts="1:say:/playmode creative,2:say:/goto 3567,-2340,778,4:pitch:12,4.1:yaw:57,5:say:/fall" seconds=74 gif=out/x.gif`.
+- The map's Factory view (ADR 0592): P opens the map on it (P, M or Esc closes; its tab beside Rock and Tab reach it too). At the right: how many machines
+  of the planet work, which stand still and why, and what is made and used a minute; on the globe a red square on each that stands still.
+  Click a row to see its nearest machine on the map and have it marked in the world until you are there. Another planet's factory:
+  its button at the left. Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:0` clicks the first row.
 - The camera drone ([draft], Electric Age): a `drone dock` at a base on any planet or moon keeps one drone; right click on a `drone
   console` with power (150 W by wire) and you fly it, its camera your whole view, from any other planet too: the walk keys fly, jump
   and crouch climb and sink, sprint is fast (9 and 26 m/s), the mouse looks, left click is its lamp, the wheel takes the next
@@ -593,13 +597,15 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   needs a `ship engine` (845 kN, lifts about 60 t) under it with nothing right below it but the pad, and a `fuel tank` (1000 kg); `ship hull` and `ship window`
   are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
   and the ship says which keys do what. Before it leaves the ground a checklist stands at the left (destination, engines, fuel, life support, way up, crew,
-  the map of Luna): GO, CHECK (your own risk) or NO GO. With no NO GO, a tap of jump or a world's number starts the count: 10 s on a ship's first flight, 5 later.
-  The engines light at 3 and it climbs to 30 m by itself; the down key, or the number again, stops the count. Everyone on the server is told of a first flight and of a trip to another
+  the map of Luna): GO, CHECK (your own risk) or NO GO. With no NO GO, a tap of jump, or a world picked with the map key, starts the count: 10 s on a ship's first flight, 5 later.
+  The engines light at 3 and it climbs to 30 m by itself; the down key, or the same world picked again, stops the count. Everyone on the server is told of a first flight and of a trip to another
   world. A ship that cannot fly shows all that is wrong with it on the same list. Check: `cargo test -p server tests::liftoff`.
   In flight jump climbs, the down key sinks and lands, forward, back and the sides fly it
   the way you look; let go and it hovers. Over 1,500 m the air has ended and it flies free: a push goes on until you brake (back), and with enough
-  speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. 1 to 9 pick a body, and it flies there and lands by itself (Luna 5 minutes, Venus 15, Mars 20) and says how many canisters to take along for the way back; the number again
-  takes the helm back, the number of the body you are over lands it. Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). The place button on the cockpit gets you up: walk about in
+  speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. **The map key (M) opens "Where to?"**: the station and every world as a picture,
+  with how long it takes or what is missing; a button leads to the globe and one back; click one and the ship flies there and lands by itself (Luna 5 minutes, Venus 15,
+  Mars 20). It says how many canisters to take along for the way back. The same world again gives you the helm back, the world you are over lands it. The strip at the top
+  says what the ship is doing, the time left and the fuel, and warns when something is wrong. (1 to 9 pick a world without the screen, Terra first.) Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). The place button on the cockpit gets you up: walk about in
   flight; with nobody at the helm it lands itself. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks
   ahead of you, filled when you sit down. Off-screen: `acts="1:say:/playmode creative,2:say:/structure ship"`. Check: `cargo test -p server tests::ships`,
   `cargo test -p engine ship::`.
@@ -639,6 +645,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The space station: launch a **station module** and the station stands over the gantry's side of the planet; each one after it makes it
   longer (8 at the most). Launch a **crew capsule** and stand beside the gantry: it takes you up. There is air inside, none outside. Stand on
   the yellow **docking hatch** in the floor for five seconds to go home. The station is dug and built on as any block build.
+- **Refuel at the station** (ADR 0588): launch a **fuel tanker** with more propellant canisters in the gantry than the launch burns (8), up to four
+  stacks, or with fusion cells: they fill the station's tanks (80 t of propellant and 648 kg of fusion cells for each module), the empties stay in the
+  gantry. With a landing pad on the ground its rocket and the tanker come back. At a ship's helm the map key and a click on the station flies there (2 minutes, fusion 1); it docks
+  at the tunnel and fills up by itself; the map key then shows where to go next, jump casts off. A trip the tanks do not reach stops at the station by itself when that
+  is enough. Docked, a click on the station takes you inside, and the yellow hatch leads back to the ship. Mission control shows the station's fuel. `/give fuel_tanker`. In
+  creative a docked ship fills up for nothing. Check: `cargo test -p server station`, `cargo test -p server tanker`.
 - A **lab capsule** is back after 10 minutes with 8 crystals for each module of the station; they make crystal solar panels (45 %, a plain one is 20 %).
 - **Cargo routes:** a **landing pad** (a chest) on the other body takes the supply pod with its rocket whole, so both can fly again: the way back costs
   propellant alone. A gantry and a pad on Terra and on Luna, belts from pad to gantry, and goods go round by themselves. A
@@ -738,3 +750,5 @@ ordinary and `play` builds have no hooks at all.
 - `pod pad`: put one of each thing you want in it. An anchor with a tether, power, `cargo pod`s and those things in its hold sends them; from
   the second stage to pads on other bodies too. A belt from the pad always leaves one of each behind.
 - Right click on the cabin door: up to the balance height, two minutes there, and down again.
+- The monolith (ADR 0591, generation 36, new worlds only): a dark tower a kilometre tall with lit seams, 2 to 3 km from the start.
+  Nothing digs, melts or breaks it. `/goto monolith` (creative) goes to its foot.

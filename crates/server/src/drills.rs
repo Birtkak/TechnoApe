@@ -67,6 +67,12 @@ impl Server {
     /// built, rock past its grade, over a face's edge or the world's floor ends it (water let into the tunnel too); one beside it that is, stays. None when there is none
     /// left, no room for what the next gives, or `b` is no mining drill.
     pub(super) fn mine_next(&self, b: Block) -> Option<(Block, u16)> {
+        // (and only with room for what it gives in the holder behind it: full, it stops, ADR 0488)
+        self.mine_ahead(b).filter(|c| self.room_for(self.down_chutes(self.mine_out(b)), mined(c.1)))
+    }
+
+    /// `mine_next` whether or not there is room for it.
+    pub(super) fn mine_ahead(&self, b: Block) -> Option<(Block, u16)> {
         let ahead = mine_way(self.world.block(b))?;
         let side = IVec3::new(ahead.y, ahead.x, 0);
         let n = self.world.bodies[b.body as usize].n;
@@ -89,8 +95,7 @@ impl Server {
                     }
                     continue;
                 }
-                // (and only with room for what it gives in the holder behind it: full, it stops, ADR 0488)
-                return self.room_for(self.down_chutes(self.mine_out(b)), mined(m)).then_some((c, m));
+                return Some((c, m));
             }
         }
         None
@@ -119,6 +124,7 @@ impl Server {
             let (item, n) = mined(m);
             // (booked as a hand's dig books what it takes: made, the cell's block no item of the ledger)
             *self.item_made.entry(item).or_default() += n as i64;
+            self.factory.note(self.tick, k, &[(item, n as i64)]);
             let behind = self.mine_out(b);
             let left = self.fill(self.down_chutes(behind), Stack::new(item, n));
             if left > 0 {

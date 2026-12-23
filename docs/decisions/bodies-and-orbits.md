@@ -157,7 +157,7 @@ of `data/bodies.toml`; worlds made before load without her, unchanged. No save o
   its battery, about 20 minutes. Claude's choice, the developer may change it.
 - **Her sky** (`murk.wgsl`, `frame.rs` `murky`, `murk_colour`; amended 2026-12-23): the developer, on the first picture: "shouldn't
   it be super foggy". The haze took 450 m to a third where the horizon is 115 m off, so it was not seen. Now, under an air over
-  10 bar: an orange haze, a third left at 65 m, thinning upwards by a third every 75 m (under a roof a quarter of it); a dim
+  10 bar: an orange haze, a third left at 65 m, thinning upwards to a third every 75 m from the country round the camera (`murk_foot`: high ground is as foggy as low; under a roof a quarter of it); a dim
   mottled overcast with only a broad glow for the sun; a closed cloud deck from 420 to 700 m over the datum, a whiteout inside,
   cream from above and from orbit, black sky and stars over it. The real deck hangs at 48 to 70 km and the real air near the ground is
   clearer than this: the look won. Night keeps a dim ember glow (460 C ground), since it lasts more than a day of play. `murk=0`: off.
@@ -694,7 +694,7 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
 - **The space station** (`server::station`) is one rigid build, held by the solver's leave at the height where an orbit takes as long as a turn of
   the planet, so it does not move in the world's own frame and can be walked in, dug and built on with what rigid bodies had already. Modules
   come as payloads and are joined to its end. Inside its first hull there is air, whatever is dug open. Its use on the ground: crystals that grow
-  only there (a lab capsule, 8 a module), for solar panels of 45 %. Not done: machines that work aboard, a way for ships to dock.
+  only there (a lab capsule, 8 a module), for solar panels of 45 %. Ships dock there to fill up (below). Not done: machines that work aboard.
 - **A cargo route is two gantries and two landing pads.** Nothing is set up: a loaded gantry flies when the pad over there has room for a whole
   load, full or after five minutes; one that stops says why. The destination is a planet's moon and back until mission control sets the gantry's to another planet ([0578, 2026-12-22]): `[[planet]]` rows in
   `data/satellites.toml` say how long the trip is and what it burns (Mars 20 min, the developer's figure for chemical engines; twice the canisters). One without a
@@ -735,6 +735,26 @@ of it again, and the autopilot says so before the trip, but flies.
   numbers (7.77 MN at 2580 m/s) and a tank of 27 t in a lighter shell than 27 small ones. Tanks that touch are filled as one.
 - `ship life support` runs on its own fuel cell, no wire: with an oxygen tank in it, it keeps the closed cabin it stands in fit to breathe, in
   flight and landed, at the habitat air unit's figures. An open hatch or a hole loses the air. A small ship may fly without it, in suits.
+- **Ships fill up at the space station** ([0588, 2026-12-23]; the developer: refuel ships at the station, so longer trips are possible). The climb to 3 km is
+  the dear part of a trip and leaving from the station's height costs less, so full tanks up there reach farther. The autopilot flies up, docks at the
+  station (held there, nothing to build or aim at), fills the tanks in 15 s and goes on; a trip the tanks do not reach takes the stop by itself.
+  Mine, open to change: the station has tanks of its own, 80 t of propellant (the ready-made ship holds 74) and 648 kg of fusion cells a module (`[[depot]]` in `data/ships.toml`), filled by
+  fuel tankers from a launch gantry; the way between ground and station takes 2 minutes, on fusion 1, and is a smooth path as a crossing is, paid as a coast to that
+  height; the way down ends over level ground 150 m or more from the gantry. One berth. In creative a ship fills up for nothing.
+  A goal is a `u16` in save and wire (`ship::Goal`): a body's number, 0xFFFF the station, a body's plus 0x8000 by way of the station. PROTOCOL
+  (`Helm` tells the dock and the station's fuel), `<save>.space` version 4 (the station's fuel last; 1 to 3 still read).
+- **The station looks like one, and a ship is seen to be docked** ([0589, 2026-12-23]; the developer: "it also says docked at the space station but i only
+  see a ship hanging in space"). It was one box 13 m wide with a ship 3 m off it. A module now has solar wings 37 m from tip to tip on a mast, a white hull with
+  its edges cut off, an antenna, and at the first one's end a tunnel with a dark, lit collar. A ship turns its nose to the station 14 m off and goes in slower
+  the nearer it is, until its foremost cell touches the collar (`Server::port`, `Server::berth`): whatever shape it was built in, they touch and do not overlap.
+  A station from before keeps its shape; ships dock at its end wall, and modules added to it have the wings.
+- **A pilot sees what matters now, and picks a world by its picture** ([0590, 2026-12-23]; the developer: the cockpit was "a bit clunky with all the numbers and
+  planets listed there"). In flight one strip: what the ship does, the time left, the fuel as a bar, and one line that warns or names the map key; height and
+  speed only when flown by hand. The map key opens "Where to?": the station and every body as a picture, under it the minutes or what is missing, the
+  whole story for the one pointed at. One click goes (`crates/client/src/ways.rs`). It is a page of the map, not a screen beside it (the developer the same day: "our map
+  will be a screen with lots of usecases"): the same key, a button to the globe and one back. The server answers `ToServer::Ways` with a `ship::Way` for each, from the same
+  reckoning the autopilot flies by, so the screen cannot promise what the ship refuses. Its words are few (the developer: "too much text keep it concise"):
+  `short` is the minutes or the reason, `say` at most 40 letters of what else matters, often nothing. PROTOCOL 0x7A_0030. The pictures are drawn by `tools/world-pictures.py`.
 - **A pad can fuel the ship by itself** (0584; the developer's yes, 2026-12-23; the details are Claude's): the `fuel loader` is a chest that touches the edge
   of a launch pad and pours one canister or fusion cell every quarter second into the tanks standing over that pad, by the same rule as a
   hand (`Server::pour`). Belts and chutes put only fuel into 12 of its 18 slots and draw only empties, so one belt loop refills them. It needs no power.
@@ -750,6 +770,16 @@ of it again, and the autopilot says so before the trip, but flies.
   behind it and a bank of it over the ground. In Venus's air and in space it looks as on Terra (a real plume spreads in vacuum): Claude's pick, open.
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
 
+### The air ends 1,500 m up for ships too [0585, 2026-12-23]
+
+The developer: things in orbit stay up by their sideways speed, and nothing drags them down out there. On every body with air its density and
+pressure go from their real value at 1,200 m to none at `AIR_TOP_M`, 1,500 m (`world::air_left`), the height where breath ends, the sky is
+black and the flight computer lets go. The real air thins over 8 km, a whole planet's radius here, so it had pulled a ship at 15 km down in
+4 minutes. A balloon's usual ceiling on Terra lies below that; one in very cold air, or on Venus, now stops just under 1,500 m.
+Open: a stretched orbit that comes down fast makes the landing computer brake though it would miss the ground.
+Free flight turns the velocity by the frame's spin (half before a step, half after) instead of adding it as a push, which had lowered a
+2 km orbit by some 190 m in half an hour; now it keeps its height within 20 m.
+
 ### Lift-off is a moment: a checklist, a count and a word to everyone [0586, 2026-12-23]
 The developer's call (2026-12-23): lift-off with a mission control checklist, a countdown and a message to everyone on the server.
 - A ship gathered on the ground is held there (`server::liftoff`). Its pilot is told a checklist once a second; each line is go, check (flown at the pilot's own risk) or no go.
@@ -762,16 +792,6 @@ The developer's call (2026-12-23): lift-off with a mission control checklist, a 
   its first flight.
 - Formats: `ToClient::LiftOff`, last variant, PROTOCOL 0x7A_002F. No save change.
 Claude's defaults, for the developer to judge: the lengths of the count, the 30 m, the block over the ship and the missing air as no go.
-
-### The air ends 1,500 m up for ships too [0585, 2026-12-23]
-
-The developer: things in orbit stay up by their sideways speed, and nothing drags them down out there. On every body with air its density and
-pressure go from their real value at 1,200 m to none at `AIR_TOP_M`, 1,500 m (`world::air_left`), the height where breath ends, the sky is
-black and the flight computer lets go. The real air thins over 8 km, a whole planet's radius here, so it had pulled a ship at 15 km down in
-4 minutes. A balloon's usual ceiling on Terra lies below that; one in very cold air, or on Venus, now stops just under 1,500 m.
-Open: a stretched orbit that comes down fast makes the landing computer brake though it would miss the ground.
-Free flight turns the velocity by the frame's spin (half before a step, half after) instead of adding it as a push, which had lowered a
-2 km orbit by some 190 m in half an hour; now it keeps its height within 20 m.
 
 ## No longer holds
 

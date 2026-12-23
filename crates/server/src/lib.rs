@@ -39,6 +39,7 @@ mod commands;
 mod piles;
 mod chests;
 mod cutter;
+mod factory;
 mod farm;
 mod roles;
 mod furnaces;
@@ -359,6 +360,9 @@ struct Client {
     told_gauge: Option<engine::cooling::Gauge>,
     /// The screen whose panel it has open ([draft], `ToClient::Screen`).
     screen: Option<Block>,
+    /// The factory overview it has open (ADR 0592, `ToServer::Factory`): on which body, None the nearest; and the tick it was last told.
+    factory: Option<Option<u16>>,
+    factory_told: u64,
     /// Its slots (`items::SLOTS`): the hotbar, the worn pack, the rows the pack opens, the crafting grid's cells.
     slots: Vec<Slot>,
     /// The piles it put down (`Server::put_down`) and still stands at: not taken back until it has stepped away.
@@ -658,6 +662,8 @@ pub struct Server {
     item_made: BTreeMap<u16, i64>,
     /// What the machines made since it was set, counted only then (`factory_run`).
     worked: Option<BTreeMap<u16, u64>>,
+    /// What the machines make and use a minute (ADR 0592, `factory`).
+    factory: factory::Factory,
     /// The kg that left the items since the start (or the load), by what took it (lane C's matter, `matter`):
     /// "fire" a furnace's burnt fuel and its melts' slag, "worn" a tool's wear, "chips" knapping, "eaten" food.
     matter_out: BTreeMap<&'static str, f64>,

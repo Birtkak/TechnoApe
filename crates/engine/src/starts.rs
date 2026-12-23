@@ -352,6 +352,11 @@ impl Start {
         if !self.yard.is_empty() {
             let at = IVec3::new(end + 1, 1, 0);
             c.cells.extend(self.yard.iter().map(|(d, b)| (at + *d, *b)));
+            // (a ship that stands ready has oxygen in its life support: a suit's battery does not last the way to Luna)
+            let (unit, tank) = (BLOCKS.id("ship life support"), Stack::new(ITEMS.named("oxygen tank").expect("in items.toml"), 1));
+            for (d, _) in self.yard.iter().filter(|b| b.1 == unit) {
+                c.chests.push((at + *d, std::iter::once(Some(tank)).chain(std::iter::repeat(None)).take(CHEST_SLOTS).collect()));
+            }
             // (fuel loaders on the ground from the middle of the pads' front edge on, each with room left for its empties)
             let wide = self.yard.iter().map(|c| c.0.y).max().unwrap_or(0);
             for (k, v) in self.loader.chunks(LOADED).enumerate() {
@@ -400,7 +405,7 @@ mod tests {
             let at: HashMap<IVec3, u16> = c.cells.iter().copied().collect();
             assert_eq!(at.len(), c.cells.len(), "{}: two things in a cell", s.name);
             assert!(at.keys().all(|d| (0..c.size[0]).contains(&d.x) && (0..c.size[1]).contains(&d.y) && d.z >= -1), "{}: off its floor", s.name);
-            assert!(c.chests.iter().all(|(d, _)| [BLOCKS.id("chest"), BLOCKS.id("fuel loader")].contains(&at[d])) && c.loads.iter().all(|(d, _)| machine(at[d])));
+            assert!(c.chests.iter().all(|(d, _)| [BLOCKS.id("chest"), BLOCKS.id("fuel loader"), BLOCKS.id("ship life support")].contains(&at[d])) && c.loads.iter().all(|(d, _)| machine(at[d])));
             assert_eq!(c.loads.len(), s.machines.iter().filter(|m| s.loads.contains_key(m)).count(), "{}: a load found its machine", s.name);
             assert!((0..2).all(|z| !at.contains_key(&(c.stand + IVec3::Z * z))));
             assert!(c.chests.iter().flat_map(|c| c.1.iter().flatten()).filter(|s| s.item == BLOCKS.id("dirt")).count() == 40, "{}: all the player had is kept", s.name);

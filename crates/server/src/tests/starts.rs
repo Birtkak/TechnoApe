@@ -214,6 +214,8 @@ fn the_liftoff_camps_loader_fills_its_ship() {
     assert_eq!(s.item_ledger(), was, "all it hands out is booked");
     wait(&mut s, 60.0);
     assert_eq!(s.item_ledger(), was, "and what the loader pours");
+    let unit = cells(&s, "ship life support")[0];
+    assert!(crate::luna::has_oxygen(&s.chests[&key(unit)]), "and its cabin has air on the way");
     let loaders = cells(&s, "fuel loader");
     let line = s.loader_line(loaders[0]);
     assert!(line.contains("full"), "{line}");

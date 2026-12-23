@@ -185,6 +185,7 @@ impl Server {
             let moved = f.step(def, &RECIPES, dt, drive);
             let lit = fuel_burnt(&moved);
             self.removed += before - water(f);
+            self.factory.note(self.tick, k, &moved);
             for (item, d) in moved {
                 *self.item_made.entry(item).or_default() += d;
                 if let Some(w) = self.worked.as_mut().filter(|_| d > 0) {

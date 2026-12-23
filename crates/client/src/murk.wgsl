@@ -40,8 +40,9 @@ fn murk_ball(b: f32, h2: f32, r: f32) -> vec2f {
 fn murk_depth(d: vec3f, a: f32, b: f32) -> f32 {
     if (b <= a) { return 0.0; }
     let sh = u.murk[3].z;
-    let ha = max(length(d * a - u.murk[0].xyz) - u.murk[0].w, 0.0) / sh;
-    let hb = max(length(d * b - u.murk[0].xyz) - u.murk[0].w, 0.0) / sh;
+    let foot = u.murk[0].w + u.murk[4].x;
+    let ha = max(length(d * a - u.murk[0].xyz) - foot, 0.0) / sh;
+    let hb = max(length(d * b - u.murk[0].xyz) - foot, 0.0) / sh;
     // (its density at the middle of a level stretch, the mean between the two heights on a slope)
     let mean = select((exp(-ha) - exp(-hb)) / (hb - ha), exp(-0.5 * (ha + hb)), abs(hb - ha) < 0.02);
     return u.murk[2].w * mean * (b - a);

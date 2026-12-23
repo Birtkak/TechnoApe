@@ -208,6 +208,8 @@ impl Server {
                 told_cable: None,
                 told_gauge: None,
                 screen: None,
+                factory: None,
+                factory_told: 0,
                 slots: items::ape(),
                 water: 0,
                 tiles: FxMap::default(),
@@ -557,10 +559,12 @@ impl Server {
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
                     Recv::Msg(ToServer::Touch { id, at }) => self.touch(i, id, glam::IVec3::from_array(at)),
                     Recv::Msg(ToServer::Bound(to)) => self.bound(i, to),
+                    Recv::Msg(ToServer::Ways) => self.ways(i),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
+                    Recv::Msg(ToServer::Factory { open, body }) => self.see_factory(i, open, body),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
                     Recv::Msg(ToServer::Look(at)) => self.look_at_cable(i, at),
@@ -833,6 +837,7 @@ impl Server {
         self.drivers();
         self.tell_cables();
         self.tell_screens();
+        self.factory();
         lap.mark("power");
         self.note_pipes(&changed);
         self.note_instruments(&changed);

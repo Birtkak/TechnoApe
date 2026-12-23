@@ -57,7 +57,7 @@ pub(super) fn is_filter(m: u16) -> bool {
     named(m) == "air filter"
 }
 
-fn is_pump(m: u16) -> bool {
+pub(super) fn is_pump(m: u16) -> bool {
     named(m) == "vacuum pump"
 }
 
