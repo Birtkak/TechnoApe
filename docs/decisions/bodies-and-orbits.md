@@ -753,7 +753,8 @@ of it again, and the autopilot says so before the trip, but flies.
   speed only when flown by hand. The map key opens "Where to?": the station and every body as a picture, under it the minutes or what is missing, the
   whole story for the one pointed at. One click goes (`crates/client/src/ways.rs`). It is a page of the map, not a screen beside it (the developer the same day: "our map
   will be a screen with lots of usecases"): the same key, a button to the globe and one back. The server answers `ToServer::Ways` with a `ship::Way` for each, from the same
-  reckoning the autopilot flies by, so the screen cannot promise what the ship refuses. PROTOCOL 0x7A_0030. The pictures are drawn by `tools/world-pictures.py`.
+  reckoning the autopilot flies by, so the screen cannot promise what the ship refuses. Its words are few (the developer: "too much text keep it concise"):
+  `short` is the minutes or the reason, `say` at most 40 letters of what else matters, often nothing. PROTOCOL 0x7A_0030. The pictures are drawn by `tools/world-pictures.py`.
 - **A pad can fuel the ship by itself** (0584; the developer's yes, 2026-12-23; the details are Claude's): the `fuel loader` is a chest that touches the edge
   of a launch pad and pours one canister or fusion cell every quarter second into the tanks standing over that pad, by the same rule as a
   hand (`Server::pour`). Belts and chutes put only fuel into 12 of its 18 slots and draw only empties, so one belt loop refills them. It needs no power.
