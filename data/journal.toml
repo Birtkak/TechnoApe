@@ -74,18 +74,6 @@ main = true
 at = [0, 0]
 
 [[entry]]
-name = "plant-fibre"
-age = "steam"
-title = "Plant fibre"
-question = "The reeds bend and do not break."
-text = "Cut tall grass or reeds for fibre: it ties tools and makes tinder. 6 fibre at a workbench make a bedroll; lie on it and you wake there after a death."
-known_by = ["have:plant fibre"]
-points_at = ["flint-tools", "torch", "fibre-clothes"]
-group = "wood"
-main = true
-at = [1, 1]
-
-[[entry]]
 name = "workbench"
 age = "steam"
 title = "Workbench"
@@ -96,6 +84,18 @@ points_at = ["flint-tools"]
 group = "wood"
 main = true
 at = [1, 0]
+
+[[entry]]
+name = "plant-fibre"
+age = "steam"
+title = "Plant fibre"
+question = "The reeds bend and do not break."
+text = "Cut tall grass or reeds for fibre: it ties tools and makes tinder. 6 fibre at a workbench make a bedroll; lie on it and you wake there after a death."
+known_by = ["have:plant fibre"]
+points_at = ["flint-tools", "torch", "fibre-clothes"]
+group = "wood"
+main = true
+at = [1, 1]
 
 [[entry]]
 name = "flint-tools"
