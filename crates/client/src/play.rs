@@ -329,11 +329,11 @@ pub fn boiler_holds(w: &World, b: Block, short: bool) -> String {
         (None, true) => "Full".to_string(),
         (None, false) => "at full power".to_string(),
         (Some((0, _)), true) => "Limit fire".into(),
-        (Some((0, _)), false) => format!("held back by its fire: {}", if lit { "under 100 °C" } else { "it is out" }),
+        (Some((0, _)), false) => (if lit { "the fire is still heating up" } else { "the fire is out" }).into(),
         (Some((1, _)), true) => format!("Limit water {water}%"),
-        (Some((1, _)), false) => format!("held back by its water: it boils {water} % of what its fire could"),
+        (Some((1, _)), false) => format!("too little water: {water} % power"),
         (Some(_), true) => format!("Limit demand {used}%"),
-        (Some(_), false) => format!("held back by demand: its shaft takes {used} % of its steam"),
+        (Some(_), false) => format!("only {used} % of its power is used"),
     };
     if short { says } else { capital(&says) }
 }
@@ -3883,7 +3883,7 @@ impl App {
                 Menu::Pick(_, row) => (["Colour", "Icon", "Shown"][row.clamp(nav::COLOUR_ROW, nav::VIEW_ROW) - 1], "Click to select. Esc or Back cancels."),
                 Menu::Globe | Menu::Ways => ("", ""),
                 Menu::Playtest => ("Playtest", "Set-ups to look at: the clock and you move there. F10 or Esc closes it."),
-                Menu::Pause => ("Paused", "The world runs on. Esc goes back to the game."),
+                Menu::Pause => ("Menu", "The game goes on while this is open. Esc goes back."),
                 Menu::Page(_) => unreachable!(),
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
                 Menu::Lost => ("Connection lost", lost.as_str()),
@@ -3944,7 +3944,7 @@ impl App {
         if let Some((k, at)) = self.tip.filter(|_| self.home() != Menu::Title) {
             let e = at.elapsed().as_secs_f32();
             if e < crate::tips::SHOW_S {
-                hud::tip(&mut paint, &crate::tips::lines()[k], ((crate::tips::SHOW_S - e) / 0.5).min(e / 0.2).min(1.0));
+                hud::tip(&mut paint, &crate::tips::lines()[k], ((crate::tips::SHOW_S - e) / 0.5).min(e / 0.2).min(1.0), self.menu.is_some() && self.dead.is_none());
             }
         }
         // the guide's key held over a thing with a guide (ADR 0239): its bar fills, then the guide opens
@@ -4370,18 +4370,18 @@ mod looked_tests {
             w.set_block(c, m);
         }
         let says = |w: &World| (boiler_holds(w, b, false), boiler_holds(w, b, true));
-        assert_eq!(says(&w), ("Held back by its fire: it is out".to_string(), "Limit fire".to_string()));
+        assert_eq!(says(&w), ("The fire is out".to_string(), "Limit fire".to_string()));
         (w.fires.insert(b), w.told_heat.insert(b, 75));
-        assert_eq!(says(&w).0, "Held back by its fire: under 100 °C");
+        assert_eq!(says(&w).0, "The fire is still heating up");
         w.told_boilers.insert(b, (0, 0));
-        assert_eq!(says(&w).0, "Held back by its fire: under 100 °C", "the fire first on a tie");
+        assert_eq!(says(&w).0, "The fire is still heating up", "the fire first on a tie");
         w.told_heat.insert(b, 175);
         w.told_boilers.insert(b, (40, 70));
-        assert_eq!(says(&w), ("Held back by its water: it boils 40 % of what its fire could".to_string(), "Limit water 40%".to_string()));
+        assert_eq!(says(&w), ("Too little water: 40 % power".to_string(), "Limit water 40%".to_string()));
         w.told_boilers.insert(b, (100, 20));
-        assert_eq!(says(&w), ("Held back by demand: its shaft takes 20 % of its steam".to_string(), "Limit demand 20%".to_string()));
+        assert_eq!(says(&w), ("Only 20 % of its power is used".to_string(), "Limit demand 20%".to_string()));
         w.told_boilers.insert(b, (50, 50));
-        assert!(says(&w).0.contains("its water"), "water before demand on a tie");
+        assert!(says(&w).0.contains("little water"), "water before demand on a tie");
         w.told_boilers.remove(&b);
         assert_eq!(says(&w), ("At full power".to_string(), "Full".to_string()));
         let inlets = engine::boiler::inlets(&w, b);
