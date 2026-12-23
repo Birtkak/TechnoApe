@@ -912,6 +912,19 @@ as Luna's are. Claude's choices, each a landform the real planet has, relief exa
   only the sun's own disc lights them).
 - Pictures: `technoape-server bakemap=data/bodies.toml body=Mercury seed=1`.
 
+### Io, Europa and Ganymede, each its own crust [draft, jupiters-moons, 2026-12-23]
+Three entries of `bake/crusts.rs` (maps 601, 611, 621; worlds of generation 38 on), on shared tools in `bake/jovian.rs`:
+- **Io** (`bake/io.rs`): plains of sulfur in low steps, single tipped slabs of mountain, 14 pits (paterae) with lakes of lava in the live ones, dark flows
+  out of them, red and white rings of what the plumes throw. No crater anywhere, as on the real one: `crust` may stand without `impacts` in a row that names
+  a crust of the table.
+- **Europa** (`bake/europa.rs`): ridged ice cut by double red ridges and grey bands, one young rayed crater, a ringed scar, and fields of **chaos**:
+  slabs of the old ice tipped and frozen into low rubble. Under the chaos alone the ice is thin (some 10 m) over halls of a sea (cave shape `under`,
+  `crusts::sea_under`): full of water at 1 C, its head 6 m under the plain's ground, so a shaft fills and freezes over by the rules of vacuum and
+  cold there already were.
+- **Ganymede** (`bake/ganymede.rs`): old dark ground broken up by lanes of bright ice in parallel grooves, one great smooth basin, rayed craters.
+- Callisto keeps her map. From generation 38 her ice has provinces (`rock::CALLISTO_*`), for ore under her ringed basins.
+Alternatives rejected: the sea all under the shell (10 km down on the real one; no player would see it).
+
 ## The huge planet's coarser bake
 
 ### 12 m cells and 24 fine erosion steps from 8 km up [0292, 2026-11-29]

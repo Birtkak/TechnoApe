@@ -1208,6 +1208,17 @@ beside it (packed among others, in a wall) draws the air at rest of its place, i
 name check): it is electric in reality, its fuel only a stand-in for the electrical energy booked, so it runs on Luna
 until it is wired.
 
+### Jupiter's moons: iridium, deuterium, europium, sulfur and power from her field [draft, jupiters-moons, 2026-12-23]
+Claude's choices of the night, all `[draft]`; block ids 3600 to 3699. No new multiblock (the developer, 2026-12-23).
+- **Callisto**: `shocked iron`, 8 to 26 m under the ringed basins' pale floors; acid leaves 1 iridium of 4 rubble.
+- **Ganymede**: `heavy ice` in pockets under the dark ground; the `isotope column` (40 kW, takes iridium to build) gives 8 deuterium a block, and
+  32 fill a fusion cell, half of helium-3's 64.
+- **Europa**: the `ice borer` (30 kW, a digger that takes ice alone, 3 by 3 and 64 down) opens the sea; `vent sulfide` on its floor gives europium.
+- The `belt suit` (space suit, lead, plastic, 2 europium): `shield` 40 g/cm2, 93 % of the belts, air for 30 minutes.
+- **Io**: sulfur from the ground, acid with no galena; the `flux mast` (iridium and superconducting tape), a dynamo of the giant's field by the cube of the
+  distance: 60 kW on Io, 19 on Europa, 6 on Ganymede, 2 on Callisto, nothing anywhere else. Open sky, no fuel, no night.
+Open: every number, once played; whether deuterium should have uses besides the fusion cell.
+
 ### Mercury's industry: sunlight as a furnace, and the magnet robots move by [0570, 2026-12-22]
 The developer's calls: Mercury as a world to land on, and robots made with what is found there. The rest was chosen overnight in the
 developer's absence, all `[draft]`:

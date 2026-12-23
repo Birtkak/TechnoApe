@@ -535,6 +535,21 @@ mercury". Everything below is Claude's choice in the night session, open to tast
 - **`/goto mercury` lands at dawn**, the sun 3 degrees up: under a high sun a suited player dies in a minute.
 - Trip times proposed for data/ships.toml (the approved table's rule, Mars 20/8/3): chemical 20 min, fusion 8, antimatter 3.
 
+### Jupiter's great moons are worlds after her outermost, and her belts are the ladder in [draft, jupiters-moons, 2026-12-23]
+
+The developer, 2026-12-23: "For sure i want all the planets and moons from the solar system added". What each moon holds is Claude's
+choice of the night, open to taste.
+
+- **Radiation belts** (`data/radiation.toml` `belt_*`, `radiation::belts`): any gas body with a field of its own has them, by the square of its
+  field, falling with distance in its radii. Round Jupiter 7,000 mSv a day in the open on Io, 1,300 on Europa, 130 on Ganymede, 4 on Callisto (the
+  real 36,000, 5,400, 80 and 0.1, squeezed so that Io is hard and not hopeless). Air, rock, ice, a ship's hull and a suit's `shield` (g/cm2) stop
+  them as they stop a solar storm. A player is told once on the way in.
+- **So the moons are a ladder**, from the outermost in: Callisto in a space suit; Ganymede for some days of play; Europa dug in, or in the `belt suit`;
+  Io in the belt suit alone. Each holds what the next one asks for (items-and-crafting, "Jupiter's moons").
+- **Ganymede alone has a field** of its own, a tenth of Terra's, from her part molten core; it turns a tenth of the belts away.
+- Nothing here names a body in code but the ore of Callisto, whose older worlds must keep their ground.
+Open: every number, once played.
+
 ## The sky's clock
 
 - **World time** is `tick / 20 Hz` seconds since the world was made; the sky is kinematic, circular orbits on rails,

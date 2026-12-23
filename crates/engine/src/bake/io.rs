@@ -9,7 +9,7 @@
 //!
 //! The lava lakes are the map's `volcanoes`, which `world::volcano` fills, heats and lights as it does Terra's.
 use crate::same::Same;
-use super::jovian::{bend, line, noise, round, smooth, way, Stats, Work};
+use super::jovian::{by_area, bend, line, noise, round, smooth, way, Stats, Work};
 use super::luna;
 use super::mars::toward;
 use super::volcano::Volcano;
@@ -49,6 +49,8 @@ pub fn province(kind: usize) -> usize {
 }
 /// The ground's mean, C (the real one's 110 K, over the whole moon alike).
 pub const GROUND_C: f32 = -163.0;
+/// The columns of the size these numbers are for (its row's at a 4 km Terra): a larger one has as many to the square metre.
+const BASE: i32 = 1760;
 
 /// The plains' mean height over the datum, m, and the steps they lie in.
 const PLAINS: f64 = 26.0;
@@ -85,10 +87,11 @@ fn crust(seed: i32, n: i32) -> Work {
     let ragged = luna::noise(seed, 0xa4, 1.0 / 130.0, 4);
     let mut put: Vec<DVec3> = Vec::new();
     let mut tries = 0;
-    while put.len() < MOUNTAINS && tries < 4000 {
+    let mountains = by_area(MOUNTAINS, n, BASE);
+    while put.len() < mountains && tries < 400 * mountains {
         tries += 1;
         let c = w.rng.dir();
-        if put.iter().any(|o| o.dot(c) > 0.93) {
+        if put.iter().any(|o| (*o - c).length() * w.r < 455.0) {
             continue;
         }
         let first = put.is_empty();
@@ -127,9 +130,11 @@ fn volcanism(w: &mut Work) -> Vec<Volcano> {
     // where the pits lie: clear of the mountains and of each other, the greatest away from the poles
     let mut pits: Vec<(DVec3, f64)> = Vec::new();
     // (as many as find room in `TRIES` throws: a test's small world holds few)
+    let more = |count: usize| by_area(count, w.n, BASE);
+    let (paterae, live_ones, ringed, red_ones, flowing) = (more(PATERAE), more(LIVE), more(9), more(4), more(LIVE + 4));
     let mut gap = 330.0;
     for _ in 0..super::jovian::TRIES {
-        if pits.len() == PATERAE {
+        if pits.len() == paterae {
             break;
         }
         let c = w.rng.dir();
@@ -142,8 +147,8 @@ fn volcanism(w: &mut Work) -> Vec<Volcano> {
         pits.push((c, rad));
     }
     // the rings first, so the flows and floors lie on them: red round the great plumes, frost round some lesser ones
-    for (k, &(c, rad)) in pits.iter().enumerate().take(9) {
-        let red = k < 4;
+    for (k, &(c, rad)) in pits.iter().enumerate().take(ringed) {
+        let red = k < red_ones;
         let (at, thick) = if red { (rad + w.rng.range(170.0, 260.0), 55.0) } else { (rad + w.rng.range(60.0, 110.0), 45.0) };
         w.dab(c, at + 2.0 * thick, |p, dist, _, kind| {
             let off = (dist + 45.0 * noise(&ragged, p) - at).abs() / thick;
@@ -154,7 +159,7 @@ fn volcanism(w: &mut Work) -> Vec<Volcano> {
         w.mark(if red { RED } else { FROST }, c, at);
     }
     // the flows: long, winding, a little over the ground, breaking up into fingers
-    for &(c, rad) in pits.iter().take(LIVE + 4) {
+    for &(c, rad) in pits.iter().take(flowing) {
         for a in round(2, &mut w.rng) {
             let len = w.rng.range(180.0, 620.0);
             let half = w.rng.range(13.0, 30.0);
@@ -178,7 +183,7 @@ fn volcanism(w: &mut Work) -> Vec<Volcano> {
         let deep = if k == 0 { 24.0 } else { w.rng.range(12.0, 21.0) };
         let level = w.height(c) - deep;
         let level = level.max(-20.0);
-        let live = k < LIVE;
+        let live = k < live_ones;
         let lake = (0.62 * rad).max(14.0);
         let bowl = 9.0;
         let isle = if k == 0 { 0.30 * rad } else { 0.0 };

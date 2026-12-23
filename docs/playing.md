@@ -254,8 +254,13 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   Luna's: high jumps); it keeps one face to the giant, which hangs 14.4 degrees wide and never rises or sets there;
   from the far side it is never seen. Its day is its orbit, 49 minutes of play. The ground: dark lag over dusty ice
   over clean ice on the old plains, bright ice in young craters and their rays, paler dusty ice on the flat middles
-  of its two ringed basins, frost at the poles; nothing grows, no ore or caves yet. `run=stand body=4 at=-1,0,0
+  of its two ringed basins, frost at the poles; nothing grows. In worlds of generation 38 on, shocked iron (iridium) lies 8 to
+  26 m under those pale floors. `run=stand body=4 at=-1,0,0
   look=jupiter` stands under the giant (`at=1,0,0` the far side); `report=1` prints a `callisto` section.
+- Jupiter's other great moons ([draft], block ids 3600 up; worlds of generation 38 on): `/goto io`, `/goto europa`, `/goto ganymede`. Her radiation
+  belts give 7,000 mSv a day in the open on Io (sick in 5 minutes, dead in 20), 1,300 on Europa, 130 on Ganymede: two metres of ice or rock, or the belt
+  suit, stop them. An ice borer on Europa's broken ground (30 kW, a chest behind it) reaches the sea some 10 m down; the shaft fills and freezes over.
+  A flux mast makes 60 kW on Io from Jupiter's field, a third on Europa, a tenth on Ganymede. An isotope column (40 kW) makes 8 deuterium of a heavy ice.
 - Luna's lit rims and solar power (research features 7 and 8): polar ground lit 80 % of the year or more is
   speckled regolith (the `lit rim` kind); `report=1`'s `luna.lit_rims` counts them and gives `nearest_ice_at`, a
   stand line on the rim nearest the polar ice (`run=stand body=1 at=...`). Electric machines (`data/power.toml`):

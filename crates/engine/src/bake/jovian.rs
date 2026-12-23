@@ -180,10 +180,24 @@ pub(super) fn line(c: DVec3, head: DVec3, len: f64, step: f64, r: f64, mut turn:
 /// Places tried for what must keep clear of what lies there already, at most: on a real moon a few hundred do.
 pub(super) const TRIES: usize = 20_000;
 
+/// `count` things of a moon `base` columns wide, on one of `n`: as many to the square metre (at least one).
+pub(super) fn by_area(count: usize, n: i32, base: i32) -> usize {
+    ((count as f64 * (n as f64 / base as f64).powi(2)).round() as usize).max(1)
+}
+/// The same of things as long as the moon is round, which cover it as before when there are as many more as it is wider.
+pub(super) fn by_width(count: usize, n: i32, base: i32) -> usize {
+    ((count as f64 * n as f64 / base as f64).round() as usize).max(1)
+}
+
 /// The ground cut into patches: each point belongs to its nearest of some middles strewn over the sphere.
 pub(super) struct Patches {
     pub c: Vec<DVec3>,
+    /// The middles that can be nearest or next to it in each cell of a coarse grid (`index`); empty: all are asked.
+    near: Vec<Vec<u16>>,
 }
+
+/// The coarse grid's cells along a face.
+const COARSE: usize = 16;
 
 impl Patches {
     /// `count` middles, none much nearer another than its share of the sphere.
@@ -200,23 +214,51 @@ impl Patches {
                 near = (near + 1e-5).min(1.0);
             }
         }
-        Patches { c }
+        Patches { near: index(&c), c }
+    }
+    /// Middles already laid, few enough to ask them all.
+    pub fn of(c: Vec<DVec3>) -> Patches {
+        Patches { c, near: Vec::new() }
     }
     /// The patch unit direction `d` is in, and how far it lies inside its edge, rad.
     pub fn at(&self, d: DVec3) -> (usize, f64) {
         let (mut a, mut b) = ((0, f64::MIN), (0, f64::MIN));
-        for (k, c) in self.c.iter().enumerate() {
-            let v = c.dot(d);
+        let mut ask = |k: usize| {
+            let v = self.c[k].dot(d);
             if v > a.1 {
                 (a, b) = ((k, v), a);
             } else if v > b.1 {
                 b = (k, v);
             }
+        };
+        if self.near.is_empty() {
+            (0..self.c.len()).for_each(&mut ask);
+        } else {
+            self.near[Grid::bare(COARSE, 1.0).locate(d) as usize].iter().for_each(|&k| ask(k as usize));
         }
         // the edge is the plane between the two middles
         let across = self.c[a.0] - self.c[b.0];
         (a.0, (across.dot(d) / across.length()).clamp(-1.0, 1.0).asin_same())
     }
+}
+
+/// For each cell of the coarse grid the middles that may be nearest or second to some point of it, in order: those no farther from its middle
+/// than the second there and twice the cell's half diagonal.
+fn index(c: &[DVec3]) -> Vec<Vec<u16>> {
+    let g = Grid::new(COARSE, 1.0);
+    // (a cell's corner lies at most this far from its middle: a face's middle cells are the widest)
+    let half = 2f64.sqrt() * 1.05 / COARSE as f64;
+    (0..6 * COARSE * COARSE)
+        .into_par_iter()
+        .map(|k| {
+            let d = g.d(k as u32);
+            let away: Vec<f64> = c.iter().map(|o| (*o - d).length()).collect();
+            let mut by = away.clone();
+            by.sort_by(f64::total_cmp);
+            let reach = by[1.min(by.len() - 1)] + 2.0 * half;
+            (0..c.len()).filter(|&o| away[o] <= reach).map(|o| o as u16).collect()
+        })
+        .collect()
 }
 
 /// `count` even directions round a circle, starting anywhere, each a little off its place.
@@ -231,11 +273,15 @@ mod tests {
     use glam::DVec3;
 
     /// The newest world with the maps of Jupiter's four great moons, each at its row's size, and where they stand in its bodies.
-    pub(crate) fn moons() -> (World, [usize; 4]) {
+    fn moons() -> (World, [usize; 4]) {
+        moons_of(crate::bodies::BODIES[0].n)
+    }
+    /// The same in a world whose Terra has `first` columns.
+    fn moons_of(first: i32) -> (World, [usize; 4]) {
         let rows = crate::bodies::of(GENERATION);
         let at = ["Io", "Europa", "Ganymede", "Callisto"].map(|n| rows.iter().position(|r| r.name == n).unwrap());
         // (the others without their maps, at their size: it sets the distances, the pull and the fields)
-        let list = rows.iter().enumerate().map(|(i, r)| if at.contains(&i) { (r.n, r.bake.as_ref().map(|b| b.get(1, r.n))) } else { (r.n, None) }).collect();
+        let list = rows.iter().enumerate().map(|(i, r)| { let n = crate::bodies::columns(i, first); (n, r.bake.as_ref().filter(|_| at.contains(&i)).map(|b| b.get(1, n))) }).collect();
         (World::of(rows, list, 1, 0.0, GENERATION), at)
     }
 
@@ -285,6 +331,42 @@ mod tests {
         let cold = eu.heat(eu.caves[0].face, eu.caves[0].at.x as i32, eu.caves[0].at.y as i32, eu.layer_of(eu.ground_r(eu.caves[0].face as usize, eu.caves[0].at.x, eu.caves[0].at.y) - 1.0)).unwrap();
         eprintln!("Europa: the ice over its halls {:.1} / {:.1} / {:.1} m, the ground {cold:.0} C", roofs[0], roofs[roofs.len() / 2], roofs[roofs.len() - 1]);
         assert!(roofs[0] > 5.0 && roofs[roofs.len() / 2] < 25.0 && cold < -80.0, "{roofs:?} {cold}");
+    }
+
+    /// Where to stand for a picture (`run=stand at=`): the direction of the first few patches of every kind of ground, by the map.
+    #[test]
+    #[ignore]
+    fn where_to_stand() {
+        let (w, at) = moons_of(crate::bodies::NEW_TERRA);
+        for i in at {
+            let (b, m) = (&w.bodies[i], w.bodies[i].map().unwrap());
+            let dir = |c: usize| { let at = |x: usize| (x as f64 + 0.5) * b.n as f64 / m.m as f64; let (x, y) = b.unwarp_col(at(c % m.m as usize), at(c / m.m as usize % m.m as usize)); b.dir(c / (m.m * m.m) as usize, x, y) };
+            for v in m.volcanoes.iter().take(3) {
+                eprintln!("{} pit {:.3} lake {:?}", b.name, dir(v.cell as usize), (v.radius, v.summit, v.crater, v.depth));
+            }
+            let mut kinds: Vec<u8> = m.biome.clone();
+            kinds.sort_unstable();
+            kinds.dedup();
+            for k in kinds {
+                // (the middle of the widest patch: a cell whose neighbourhood is all of the kind)
+                let side = m.m as usize;
+                let all = |c: usize, r: usize| { let (x, y) = (c % side, c / side % side); x >= r && y >= r && x + r < side && y + r < side && (0..9).all(|n| m.biome[c + (n % 3) * r - r + (n / 3) * r * side - r * side] == k) };
+                let spots: Vec<_> = [12, 8, 4, 2, 0].iter().filter_map(|&r| (0..m.biome.len()).step_by(7).find(|&c| all(c, r)).map(|c| (r, format!("{:.3}", dir(c))))).take(1).collect();
+                eprintln!("{} {}: {spots:?}", b.name, crate::biomes::ROWS.biomes[k as usize].name);
+            }
+        }
+    }
+
+    /// The patches' coarse index answers as asking every middle does.
+    #[test]
+    fn the_coarse_index_finds_the_nearest_patches() {
+        let mut rng = crate::bake::land::Rng::new(5);
+        let quick = super::Patches::new(300, &mut rng);
+        let slow = super::Patches::of(quick.c.clone());
+        for _ in 0..20_000 {
+            let d = rng.dir();
+            assert_eq!(quick.at(d), slow.at(d));
+        }
     }
 
     /// Callisto's ice holds ore in the newest worlds alone, and none of the other moons her bake makes has it: older worlds keep their ground.

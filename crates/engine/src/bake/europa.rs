@@ -10,7 +10,7 @@
 //!
 //! Under the chaos the sea is within reach (`data/caves.toml` "ice sea", `SEA`).
 use crate::same::Same;
-use super::jovian::{line, noise, round, smooth, way, Patches, Stats, Work, TRIES};
+use super::jovian::{by_area, by_width, line, noise, round, smooth, way, Patches, Stats, Work, TRIES};
 use super::luna;
 use super::{Map, Stage};
 use glam::DVec3;
@@ -42,6 +42,8 @@ pub fn province(kind: usize) -> usize {
 }
 /// The ground's mean, C (the real one's 100 K at its equator).
 pub const GROUND_C: f32 = -165.0;
+/// The columns of the size these numbers are for (its row's at a 4 km Terra): a larger one has as many to the square metre.
+const BASE: i32 = 1504;
 /// The sea's level, m over the datum: what the ice floats at, and how high its water comes up a shaft.
 pub const SEA: f64 = 21.0;
 
@@ -84,7 +86,7 @@ fn crust(seed: i32, n: i32) -> Work {
         w.draw(&path, half, |_, x, s, h, _| *h += (high * double(x) * smooth(0.0, 0.08, s) * smooth(1.0, 0.92, s)) as f32);
     }
     // bands: the shell pulled apart, smooth grey ice between, faint ribs along it
-    for _ in 0..7 {
+    for _ in 0..by_width(7, n, BASE) {
         let c = w.rng.dir();
         let (a, len, half) = (w.rng.range(0.0, TAU), r * w.rng.range(0.5, 1.1), w.rng.range(22.0, 42.0));
         let turn = w.rng.range(-0.006, 0.006);
@@ -100,7 +102,7 @@ fn crust(seed: i32, n: i32) -> Work {
         w.mark(BAND, c, len);
     }
     // the cycloids: arcs end to end, a cusp between each two
-    for _ in 0..9 {
+    for _ in 0..by_area(9, n, BASE) {
         let c = w.rng.dir();
         let (a, arc) = (w.rng.range(0.0, TAU), w.rng.range(110.0, 190.0));
         let per = 4.0;
@@ -119,10 +121,11 @@ fn crust(seed: i32, n: i32) -> Work {
         w.mark(LINE, c, len);
     }
     // the great lines, over all of it
-    for k in 0..26 {
+    let wide = by_width(6, n, BASE);
+    for k in 0..by_width(26, n, BASE) {
         let c = w.rng.dir();
         let (a, len) = (w.rng.range(0.0, TAU), r * w.rng.range(0.9, 2.2));
-        let (half, high) = if k < 6 { (w.rng.range(24.0, 30.0), w.rng.range(9.0, 13.0)) } else { (w.rng.range(13.0, 20.0), w.rng.range(4.5, 8.0)) };
+        let (half, high) = if k < wide { (w.rng.range(24.0, 30.0), w.rng.range(9.0, 13.0)) } else { (w.rng.range(13.0, 20.0), w.rng.range(4.5, 8.0)) };
         let turn = w.rng.range(-0.002, 0.002);
         let path = line(c, way(c, a), len, 5.0, r, |_| turn);
         w.draw(&path, 1.5 * half, |p, x, s, h, kind| {
@@ -150,7 +153,7 @@ fn chaos(w: &mut Work) {
     let mut fields: Vec<(DVec3, f64)> = Vec::new();
     // (as many as find room: a test's small world holds few)
     for _ in 0..TRIES {
-        if fields.len() == FIELDS {
+        if fields.len() == by_area(FIELDS, w.n, BASE) {
             break;
         }
         let c = w.rng.dir();
@@ -163,7 +166,7 @@ fn chaos(w: &mut Work) {
         // the patches of this field alone, on a sphere's worth of them near it
         let near = (size * 1.4 / r).min(1.0);
         let here = (count as f64 * near * near / 4.0).max(12.0) as usize;
-        let mut rafts = Patches { c: Vec::new() };
+        let mut rafts = Patches::of(Vec::new());
         let mut gap = 36.0;
         while rafts.c.len() < here {
             let (a, out) = (w.rng.range(0.0, TAU), size * 1.4 * w.rng.f().sqrt());
@@ -197,7 +200,7 @@ fn chaos(w: &mut Work) {
         w.mark(CHAOS, c, size);
     }
     // spots and domes: warm ice risen under the shell
-    for k in 0..46 {
+    for k in 0..by_area(46, w.n, BASE) {
         let c = w.rng.dir();
         if w.kind(c) != PLAIN {
             continue;

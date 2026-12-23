@@ -1668,7 +1668,7 @@ title = "The fusion engine"
 question = "The same flame, with one end open?"
 known_by = ["have:fusion engine core"]
 noticed_by = ["have:plasma injector"]
-points_at = ["mars-landing", "hard-suit"]
+points_at = ["mars-landing", "hard-suit", "callisto-landing"]
 text = "In the rocket works join two fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core, and build your ship's fusion engine on it. It burns fusion cells: Luna in 2 minutes instead of 5, Mars in 8 instead of 20, and it is the only engine that reaches Mercury."
 
 [[entry]]
@@ -2068,3 +2068,141 @@ question = "Filling a ship takes stack after stack by hand. Could the factory do
 text = "Stand a fuel loader against the edge of the launch pad. Belts and chutes bring it propellant canisters, or fusion cells for a fusion engine, and it fills every tank over the pad by itself. A belt that starts at it carries the empty canisters back to be filled again. Open it to see how full the ship is."
 known_by = ["have:fuel loader"]
 group = "space"
+
+# Jupiter's moons ([draft]), from the outermost in: each hands over what the next one asks for.
+[[entry]]
+name = "callisto-landing"
+age = "Callisto"
+title = "Land on Callisto"
+question = "Four worlds circle Jupiter. Which one lets you land in peace?"
+text = "Callisto is the outermost of Jupiter's great moons: 15 minutes with a fusion engine. Jupiter's radiation does not reach this far, so a space suit is enough. Look for a pale floor inside rings of troughs: something huge fell there."
+known_by = ["at:Callisto"]
+icon = "dusty ice"
+bring = [["space suit", 1], ["oxygen tank", 4]]
+points_at = ["shocked-iron", "ganymede-landing"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "shocked-iron"
+age = "Callisto"
+title = "Shocked iron"
+question = "What fell here did not all turn to vapour. What is left of it?"
+text = "Lumps of shocked iron lie 8 to 26 m under the pale floors of the ringed basins. Set a prospecting tool to iridium to find them. Break the rubble down with sulfuric acid in a chemical reactor: 4 rubble give 1 iridium."
+known_by = ["have:iridium"]
+points_at = ["isotope-column", "flux-mast"]
+group = "metal"
+at = [1, 0]
+
+[[entry]]
+name = "ganymede-landing"
+age = "Ganymede"
+title = "Land on Ganymede"
+question = "The largest moon there is has a magnet inside. What does it keep out?"
+text = "Ganymede has a magnetic field of its own, but Jupiter's radiation still comes through: a few days in a space suit, then rest under a roof. Old dark ice lies between bright bands of grooves. The dark ground is the older one, and it holds more."
+known_by = ["at:Ganymede"]
+icon = "grey ice"
+bring = [["space suit", 1], ["oxygen tank", 4]]
+points_at = ["heavy-ice", "europa-landing"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "heavy-ice"
+age = "Ganymede"
+title = "Heavy ice"
+question = "Some of the ice sinks in water. Why?"
+text = "Violet heavy ice lies in pockets 5 to 14 m under Ganymede's dark ground. Its hydrogen is deuterium, twice as heavy as the common kind. A pick takes it."
+known_by = ["have:heavy ice"]
+points_at = ["isotope-column"]
+group = "metal"
+at = [1, 0]
+
+[[entry]]
+name = "isotope-column"
+age = "Ganymede"
+title = "Isotope column"
+question = "Luna's dust fills a fusion cell with 64 helium-3. Could half as much do?"
+text = "An isotope column (40,000 W) turns 1 heavy ice into 8 deuterium in 10 seconds, over a plate of iridium. In a chemical reactor 32 deuterium fill an empty fusion cell."
+known_by = ["have:isotope column"]
+group = "machines"
+at = [2, 0]
+
+[[entry]]
+name = "europa-landing"
+age = "Europa"
+title = "Land on Europa"
+question = "The ice is cracked like an old plate. What moves under it?"
+text = "Jupiter's radiation is hard here: a space suit alone is good for less than a day. Dig in as soon as you land, 2 m of ice over you stop it. Then look for the broken ground, where slabs of ice stand tipped in rubble: the ice is thinnest there."
+known_by = ["at:Europa"]
+icon = "hard ice"
+bring = [["space suit", 1], ["oxygen tank", 4], ["ice borer", 1]]
+points_at = ["ice-borer"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "ice-borer"
+age = "Europa"
+title = "Ice borer"
+question = "There is a sea under your feet. How do you get to it?"
+text = "Set an ice borer (30,000 W) on the broken ground, a chest behind it. It melts a shaft of 3 by 3 straight down, up to 64 m, through ice only. When it breaks into the sea the water rises in the shaft and freezes over at the top: step in quickly, or melt your way back."
+known_by = ["have:ice borer"]
+points_at = ["vent-sulfide"]
+group = "machines"
+at = [1, 0]
+
+[[entry]]
+name = "vent-sulfide"
+age = "Europa"
+title = "Vent sulfide"
+question = "No light has ever been down here. Where does the warmth come from?"
+text = "On the floor of the sea stand dark chimneys that hot springs built. Their vent sulfide holds europium: 4 rubble and sulfuric acid give 2 europium and copper in a chemical reactor."
+known_by = ["have:europium"]
+points_at = ["belt-suit"]
+group = "metal"
+at = [2, 0]
+
+[[entry]]
+name = "belt-suit"
+age = "Europa"
+title = "Belt suit"
+question = "Lead stops the rays, and lead alone is too heavy. What helps it?"
+text = "Sew lead plate, plastic and 2 europium round a space suit. The belt suit stops more than nine tenths of Jupiter's radiation and has air for 30 minutes. With it on you can walk on Europa for days, and stand on Io."
+known_by = ["have:belt suit"]
+points_at = ["io-landing"]
+group = "gear"
+at = [3, 0]
+
+[[entry]]
+name = "io-landing"
+age = "Io"
+title = "Land on Io"
+question = "The closest moon is yellow, and it glows in the dark. Who dares?"
+text = "Io lies deep in Jupiter's radiation: in a space suit you are sick in five minutes and dead in twenty. Wear the belt suit. Lakes of lava lie in great pits, red and white rings of sulfur round them. Stay off the dark flows, and out of the pits."
+known_by = ["at:Io"]
+icon = "sulfur ground"
+bring = [["belt suit", 1], ["oxygen tank", 4]]
+points_at = ["sulfur", "flux-mast"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "sulfur"
+age = "Io"
+title = "Sulfur"
+question = "The whole world is yellow. What is it good for?"
+text = "Dig up the yellow ground and heat it to 120 C in any furnace: 4 blocks give 3 sulfur. A chemical reactor turns 8 sulfur and a water bucket into 2 sulfuric acid, with no galena."
+known_by = ["have:sulfur"]
+group = "metal"
+at = [1, 1]
+
+[[entry]]
+name = "flux-mast"
+age = "Io"
+title = "Flux mast"
+question = "Jupiter's magnetic field sweeps past Io without a rest. Can you catch it?"
+text = "Stand a flux mast on open ground and wire it: 60,000 W on Io, day and night, with no fuel. It gives a third of that on Europa and a tenth on Ganymede. It wants nothing over it but sky."
+known_by = ["have:flux mast"]
+group = "power"
+at = [1, 0]

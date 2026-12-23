@@ -7,7 +7,7 @@
 //!   oldest, whose walls the ice let sink; one great basin;
 //! - `ice`: frost caps that reach far down, where the moon's own magnetic field lets the giant's rays through to the ice.
 use crate::same::Same;
-use super::jovian::{noise, smooth, way, Patches, Stats, Work};
+use super::jovian::{by_area, noise, smooth, way, Patches, Stats, Work};
 use super::luna;
 use super::land::Rng;
 use super::{Map, Stage};
@@ -40,6 +40,8 @@ pub fn province(kind: usize) -> usize {
 }
 /// The ground's mean, C (the real one's 110 K).
 pub const GROUND_C: f32 = -163.0;
+/// The columns of the size these numbers are for (its row's at a 4 km Terra): a larger one has as many to the square metre.
+const BASE: i32 = 2560;
 
 /// The lanes' mean height over the datum, m, and how much higher the dark blocks stand.
 const LANES: f64 = 28.0;
@@ -75,13 +77,14 @@ struct Patch {
 
 fn crust(seed: i32, n: i32) -> Work {
     let mut rng = Rng::new(seed as u32 as u64 ^ 0x6761_6e79);
-    let cut = Patches::new(PATCHES, &mut rng);
+    let count = by_area(PATCHES, n, BASE);
+    let cut = Patches::new(count, &mut rng);
     // the dark blocks lie together in a few regions, as the real ones do
     let region = luna::noise(seed, 0xc1, 1.6, 2);
     let mut by: Vec<(f64, usize)> = cut.c.iter().enumerate().map(|(k, &c)| (noise(&region, c), k)).collect();
     by.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let dark: std::collections::BTreeSet<usize> = by[..(PATCHES as f64 * DARK_SHARE) as usize].iter().map(|b| b.1).collect();
-    let patches: Vec<Patch> = (0..PATCHES)
+    let dark: std::collections::BTreeSet<usize> = by[..(count as f64 * DARK_SHARE) as usize].iter().map(|b| b.1).collect();
+    let patches: Vec<Patch> = (0..count)
         .map(|k| {
             let c = cut.c[k];
             let (a, wave, deep, phase, luck) = (rng.range(0.0, TAU), rng.range(17.0, 34.0), rng.range(2.8, 6.0), rng.range(0.0, TAU), rng.f());
@@ -113,7 +116,7 @@ fn crust(seed: i32, n: i32) -> Work {
         }
     });
     for (k, q) in patches.iter().enumerate() {
-        w.mark(if q.dark { DARK } else if q.deep > 0.0 { GROOVED } else { SMOOTH }, cut.c[k], 0.5 * (4.0 * std::f64::consts::PI / PATCHES as f64).sqrt() * r);
+        w.mark(if q.dark { DARK } else if q.deep > 0.0 { GROOVED } else { SMOOTH }, cut.c[k], 0.5 * (4.0 * std::f64::consts::PI / count as f64).sqrt() * r);
     }
     w
 }
@@ -122,7 +125,7 @@ fn impacts(w: &mut Work, age: f64) {
     let r = w.r;
     let ragged = luna::noise(w.seed, 0xc5, 1.0 / 80.0, 3);
     // the scars: where craters stood that the ice has let go flat, pale discs with a faint ring
-    for _ in 0..16 {
+    for _ in 0..by_area(16, w.n, BASE) {
         let c = w.rng.dir();
         let size = w.rng.range(70.0, 150.0);
         let level = w.height(c);
