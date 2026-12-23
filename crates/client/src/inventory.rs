@@ -3480,8 +3480,7 @@ impl App {
         let Some(fig) = self.models.picture(&self.models.look, 1).or_else(|| self.models.picture(crate::models::FIGURE, 1)) else { return };
         let size = crate::models::FIGURE_PX as f32;
         let (x, y) = (cx - size / 2.0, floor - size + 4.0);
-        // shortcut: the pack is a block of its look's colour behind the shoulders, placed by the ape's proportions;
-        // a model of each pack, worn, when packs get their own
+        // the pack is a block of its look's colour behind the shoulders, placed by the ape's proportions; its straps are the look's own
         let pack = self.inv.get(items::WORN).copied().flatten().and_then(|s| Some((BLOCKS.get(ITEMS.look(s.item))?, ITEMS.get(s.item)?.pack))).filter(|p| p.1 > 0);
         let pack = pack.map(|(d, n)| (crate::gpu::shown(d, season).0, n as f32 / COLS as f32));
         if let Some((c, rows)) = pack {
@@ -3492,12 +3491,6 @@ impl App {
             p.rect(cx - pw / 2.0, top, pw, 4.0, [c[0], c[1], c[2], 1.0], 0);
         }
         fig.draw(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), x, y, size);
-        if let Some((c, _)) = pack {
-            // its two straps over the chest
-            for sx in [0.4, 0.57] {
-                p.rect(x + size * sx, y + size * 0.31, 6.0, size * 0.22, [c[0] * 0.55, c[1] * 0.55, c[2] * 0.55, 1.0], 0);
-            }
-        }
         if let Some(s) = self.inv.get(self.slot).copied().flatten() {
             self.icon(p, Stack { n: 1, ..s }, x + size * 0.12, y + size * 0.55, 34.0, season, false);
         }

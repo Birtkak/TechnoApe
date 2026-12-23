@@ -610,7 +610,7 @@ impl Page for Fauna {
                 Self::part_pick(ui, "head", "head", &parts, &mut n.head);
                 Self::part_pick(ui, "tail", "tail", &parts, &mut n.tail);
             }
-            for (group, title) in [("Body", "Size and speed"), ("Gait", "Gait")] {
+            for (group, title) in [("Body", "Size and speed"), ("Gait", "Gait"), ("Arms", "Arms")] {
                 if let Some(mut sec) = look::section(ui, title) {
                     let ui = &mut *sec;
                     for (k, lo, hi, unit, g) in RANGES {

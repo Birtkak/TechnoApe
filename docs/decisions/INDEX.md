@@ -606,3 +606,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0596 | Low blocks are walked onto, a held dig goes on from block to block, and Home is the player's own waypoint | [player-and-feel.md](player-and-feel.md) - Low blocks are walked onto | in force |
 | 0597 | Edits are mixed into the map's terrain picture, a texel by the share of it edited; single blocks are not drawn | [sky-weather-and-water.md](sky-weather-and-water.md) - Edits are part of the map's picture | in force |
 | 0598 | The minimap: a window on the map's own terrain picture at the top left, north up, with a setting to turn it off | [sky-weather-and-water.md](sky-weather-and-water.md) - The minimap | in force |
+| 0599 | A figure carries: the worn pack is drawn on its back, its arms hang bent and swing less, what it holds is held out before it | [player-and-feel.md](player-and-feel.md) - A figure carries | in force |
