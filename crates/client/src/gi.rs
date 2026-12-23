@@ -326,7 +326,7 @@ impl Gi {
 
         let post = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("post"),
-            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("post.wgsl"), include_str!("murk.wgsl"), include_str!("deep.wgsl"), include_str!("clouds.wgsl"), include_str!("atmo.wgsl")).into()),
+            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("post.wgsl"), include_str!("murk.wgsl"), include_str!("deep.wgsl"), include_str!("smog.wgsl"), include_str!("clouds.wgsl"), include_str!("atmo.wgsl")).into()),
         });
         let texture = |binding, visibility| wgpu::BindGroupLayoutEntry {
             binding,
@@ -435,7 +435,7 @@ impl Gi {
                 texture(8, fcs),
                 wgpu::BindGroupLayoutEntry {
                     binding: 9,
-                    visibility: fs,
+                    visibility: fcs,
                     ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false },
                     count: None,
                 },

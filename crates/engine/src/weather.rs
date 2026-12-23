@@ -290,6 +290,8 @@ pub struct Weather {
     low: Vec<f32>,
     /// Dust and vapour to loft (`loft_dust`, `loft_vapour`): laid into the grid when it is next handed to its worker.
     lofts: Vec<(Loft, DVec3, f64, f64)>,
+    /// Smoke given off since the grid was last handed over (`smoke`), kg by column; what is left of a unit stays for the next.
+    smoke: std::collections::BTreeMap<u32, f64>,
     /// What the lofts' whole units left over, dust's and vapour's, in units: carried into the next (ADR 0346: a plume
     /// lofted in 6 parts lost or gained up to 3 units a kind, all of a small one).
     carry: [f64; 2],
@@ -335,7 +337,7 @@ impl Weather {
         let view = View::of(&a, vec![0; a.n], &vec![0; a.n], 0);
         let ledger = view.ledger;
         let (snow, has, humid, tau, low) = (snow_mm(&a), has(&a), humid(&a), tau(&a), a.surface_lows());
-        Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, ledger, snow, has, humid, heat: 0.0, greenhouse: 0.0, ash: 0.0, tau, low, lofts: Vec::new(), carry: [0.0; 2], lofted: 0 })
+        Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, ledger, snow, has, humid, heat: 0.0, greenhouse: 0.0, ash: 0.0, tau, low, lofts: Vec::new(), smoke: Default::default(), carry: [0.0; 2], lofted: 0 })
     }
 
     /// The live air of a planet that is not the home, from its map's climate at world time `time`: its sun by its own `year`
@@ -441,6 +443,15 @@ impl Weather {
     pub fn loft_dust(&mut self, at: DVec3, kg: f64, reach_m: f64) {
         if kg > 0.0 {
             self.lofts.push((Loft::Dust, at, kg, reach_m));
+        }
+    }
+
+    /// `kg` of smoke let out near the ground at unit direction `at`: into the surface air of its column when the grid is next
+    /// handed to its worker, and from there with the wind, thinning as it settles (`Air::settle_smoke`) or rain washes it down.
+    /// Cheap enough to call for every fire a tick.
+    pub fn smoke(&mut self, at: DVec3, kg: f64) {
+        if kg > 0.0 && kg.is_finite() {
+            *self.smoke.entry(self.grid.locate(at)).or_default() += kg;
         }
     }
 
@@ -578,6 +589,14 @@ impl Weather {
                 }
             }
         }
+        self.smoke.retain(|&c, kg| {
+            let units = (*kg / crate::bake::air::KG_PER_DIRT).floor();
+            if units >= 1.0 {
+                air.lay_smoke(c as usize, units as u32);
+                *kg -= units * crate::bake::air::KG_PER_DIRT;
+            }
+            *kg > 0.0
+        });
         // a clock set back (/time set): the weather keeps its state and follows the clock from there
         if time < air.t {
             air.t = time;
@@ -605,6 +624,7 @@ impl Weather {
                         let Sim { air, land } = &mut *sim;
                         let sea = air.sea;
                         air.step(DT);
+                        air.settle_smoke(DT);
                         for c in 0..n {
                             runoff[c] = runoff[c].saturating_add(air.runoff[c]);
                             rain[c] += air.fell[c] as u64;
@@ -825,6 +845,33 @@ mod tests {
             w.tick(tick, tick as f64);
         }
         assert_eq!(w.lofted, 2, "2.4 units lofted in six parts");
+    }
+
+    /// Smoke given in parts far smaller than the grid's unit is all laid, in its own column's surface air, and smog where a client
+    /// draws it; a fire's last part of a unit waits for the next.
+    #[test]
+    fn a_factorys_smoke_is_smog_over_it() {
+        let c = climate();
+        let mut w = Weather::new(&c, None, crate::sky::YEAR).unwrap();
+        let k = w.column(DVec3::X);
+        let part = 0.01 * crate::bake::air::KG_PER_DIRT;
+        for tick in 0..200u64 {
+            assert_eq!(w.tau(k), 0.0, "clear at tick {tick}");
+            w.smoke(DVec3::X, part);
+            w.tick(tick, tick as f64 / 20.0);
+        }
+        w.smoke(DVec3::X, 0.5 * part);
+        for tick in 200..=220u64 {
+            w.tick(tick, tick as f64 / 20.0);
+        }
+        let s = w.state();
+        assert_eq!(s.dirt.iter().chain(&s.dirt_down).sum::<u32>(), 2, "200 parts of a hundredth are two units");
+        for tick in 221..4000u64 {
+            w.smoke(DVec3::X, 0.2);
+            w.tick(tick, tick as f64);
+        }
+        assert!(w.tau(k) > 0.5 && w.cells(None)[k][6] > 10, "smog over it: {}", w.tau(k));
+        assert!(w.tau(w.column(-DVec3::X)) < 0.2 * w.tau(k), "less of it on the far side");
     }
 
     /// Weather steps with the clock, shows a job only when due, and matches for the same ticks, saved between or not.

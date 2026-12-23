@@ -15,6 +15,14 @@ const SMOOTH: usize = 40;
 /// The blend between the two steps is uploaded in this many steps a grid step (about 6 a second).
 const BLEND_STEPS: f64 = 64.0;
 
+/// The least dust byte of a column whose smog is drawn: an optical depth of about 0.06, a boiler or two's.
+const SMOG_SEEN: u8 = 2;
+
+/// `Post::atmo`'s w: the smog's height over the sea in whole metres and, as its fraction, how much of it is drawn; 0 for none.
+pub fn smog_word(height: f64, strength: f64) -> f32 {
+    if strength > 0.0 { height.max(1.0).floor() as f32 + 0.95 * strength.min(1.0) as f32 } else { 0.0 }
+}
+
 #[derive(Default)]
 pub struct Sky {
     pub cur: Vec<Cell>,
@@ -29,6 +37,9 @@ pub struct Sky {
     grid: Option<Arc<Grid>>,
     /// the smoothing under way
     smoothing: Option<mpsc::Receiver<(Vec<[f32; 2]>, Arc<Grid>)>>,
+    /// where there is smog enough to see, and the optical depth over the eye as last asked (`smog_near`, `over`)
+    smog: Vec<glam::Vec3>,
+    eye: f32,
     /// the blend steps last uploaded, the map's and the wind's (None: upload again)
     shown: Option<[u32; 2]>,
 }
@@ -45,7 +56,7 @@ impl Sky {
             let b = self.blend(t);
             let lerp = |a: u8, c: u8| (a as f64 + (c as f64 - a as f64) * b).round() as u8;
             for (p, c) in self.prev.iter_mut().zip(&self.cur) {
-                *p = [lerp(p[0], c[0]), lerp(p[1], c[1]), (lerp(p[2] ^ 0x80, c[2] ^ 0x80)) ^ 0x80, (lerp(p[3] ^ 0x80, c[3] ^ 0x80)) ^ 0x80, c[4], c[5], c[6]];
+                *p = [lerp(p[0], c[0]), lerp(p[1], c[1]), (lerp(p[2] ^ 0x80, c[2] ^ 0x80)) ^ 0x80, (lerp(p[3] ^ 0x80, c[3] ^ 0x80)) ^ 0x80, c[4], c[5], lerp(p[6], c[6])];
             }
         }
         for (k, c) in changed {
@@ -56,6 +67,12 @@ impl Sky {
         self.t = t;
         self.shown = None;
         let m = self.m();
+        self.smog.clear();
+        if m > 0 && 6 * m * m == self.cur.len() && self.cur.iter().any(|c| c[6] >= SMOG_SEEN) {
+            let g = Grid::bare(m, 1.0);
+            let at = |k: usize| g.dir_at(k / (m * m), (k % m) as f64 + 0.5, (k / m % m) as f64 + 0.5).as_vec3();
+            self.smog.extend(self.cur.iter().enumerate().filter(|(_, c)| c[6] >= SMOG_SEEN).map(|(k, _)| at(k)));
+        }
         if m > 0 && 6 * m * m == self.cur.len() {
             // (never on the frame thread, nor in the meshing's pool, whose queue it would wait behind; a newer message's
             // takes the place of one still under way)
@@ -104,7 +121,7 @@ impl Sky {
 
     /// The map as the GPU holds it at world time `now` (clouds.wgsl's layout): faces 0 to 5 (cover, rain,
     /// the clouds' wind east and north, quarter metres a second from 128) blended from the last step, then (snow,
-    /// temperature, those winds' 256ths: a cloud rides its wind for minutes, so a quarter's step would tear it).
+    /// the smoke's optical depth as sent, those winds' 256ths: a cloud rides its wind for minutes, so a quarter's step would tear it).
     pub fn texels(&self, now: f64) -> Vec<u8> {
         let b = (self.blend(now) * BLEND_STEPS).round() / BLEND_STEPS;
         let lerp = |a: u8, c: u8| (a as f64 + (c as f64 - a as f64) * b).round() as u8;
@@ -118,11 +135,29 @@ impl Sky {
             let w = wind(k);
             out.extend_from_slice(&[lerp(p[0], c[0]), lerp(p[1], c[1]), (w[0] >> 8) as u8, (w[1] >> 8) as u8]);
         }
-        for (k, c) in self.cur.iter().enumerate() {
+        for (k, (p, c)) in self.prev.iter().zip(&self.cur).enumerate() {
             let w = wind(k);
-            out.extend_from_slice(&[c[4], c[5], w[0] as u8, w[1] as u8]);
+            out.extend_from_slice(&[c[4], lerp(p[6], c[6]), w[0] as u8, w[1] as u8]);
         }
         out
+    }
+
+    /// Whether smog can be seen from unit direction `d`: a smoky column within `reach` metres on a planet `r` in radius.
+    pub fn smog_near(&self, d: DVec3, reach: f64, r: f64) -> bool {
+        let (d, least) = (d.as_vec3(), (reach / r).min(std::f64::consts::PI).cos() as f32);
+        self.smog.iter().any(|s| s.dot(d) >= least)
+    }
+
+    /// The smoke's optical depth over the eye at unit direction `d`: eased over a few seconds of `dt` a frame (all of it at `dt`
+    /// None, a shot's), as it changes a column's width or a grid step at a time and the daylight goes by it.
+    pub fn over(&mut self, d: DVec3, dt: Option<f64>) -> f32 {
+        let now = crate::globe::sky_at(&self.cur, d).map_or(0.0, |c| engine::weather::dust_tau(c[6]));
+        self.eye += (now - self.eye) * dt.map_or(1.0, |dt| 1.0 - (-dt / 2.5).exp()) as f32;
+        // (so a clear sky is wholly clear again)
+        if now == 0.0 && self.eye < 1e-3 {
+            self.eye = 0.0;
+        }
+        self.eye
     }
 
     /// Writes the map when it changed or the blend moved a step; true when it wrote.
@@ -539,7 +574,7 @@ pub(crate) mod tests {
         assert_eq!(&half[0..2], &[0, 0]);
         let done = s.texels(100.0 + DT as f64 * 2.0);
         assert_eq!(&done[5 * 4..5 * 4 + 2], &[200, 100]);
-        assert_eq!(&done[n * 4..n * 4 + 2], &[9, 128], "the snow layers follow the faces'");
+        assert_eq!(&done[n * 4..n * 4 + 2], &[9, 0], "the snow layers follow the faces'");
         // a step landing halfway goes on from what showed then, not from the last step's end
         s.take(100.0 + DT as f64 / 2.0, Vec::new(), vec![(5, [0, 0, 4, (-4i8) as u8, 9, 128, 0])]);
         assert_eq!(&s.texels(100.0 + DT as f64 / 2.0)[5 * 4..5 * 4 + 2], &[100, 50]);
@@ -560,6 +595,30 @@ pub(crate) mod tests {
         }
         assert_eq!(s.cloud(0.0, 1000.0)[3], 4.0);
         assert_eq!(Sky::default().cloud(0.0, 1000.0), [0.0; 4]);
+    }
+
+    /// Smog is drawn from a message on and only near where it hangs, blends in over the grid's step, and dims the day over the eye
+    /// little by little.
+    #[test]
+    fn smog_shows_near_its_columns_and_blends_in() {
+        let (m, clear) = (8, [0u8, 0, 0, 0, 0, 128, 0]);
+        let n = 6 * m * m;
+        let mut s = Sky::default();
+        s.take(0.0, vec![clear; n], Vec::new());
+        let at = Grid::bare(m, 1.0).dir_at(0, 3.5, 4.5);
+        assert!(!s.smog_near(at, 3000.0, 4000.0) && s.over(at, Some(1.0)) == 0.0);
+        let k = 4 * m + 3;
+        s.take(100.0, Vec::new(), vec![(k as u32, [0, 0, 0, 0, 0, 128, 40])]);
+        assert!(s.smog_near(at, 3000.0, 4000.0) && !s.smog_near(-at, 3000.0, 4000.0), "seen near it alone");
+        let byte = |s: &Sky, share: f64| s.texels(100.0 + DT as f64 * share)[(n + k) * 4 + 1];
+        assert_eq!([byte(&s, 0.0), byte(&s, 0.5), byte(&s, 1.0)], [0, 20, 40]);
+        let want = engine::weather::dust_tau(40);
+        let first = s.over(at, Some(0.016));
+        assert!(first > 0.0 && first < 0.02 * want, "{first} of {want} in one frame");
+        assert!((0..2000).map(|_| s.over(at, Some(0.016))).last().unwrap() > 0.99 * want);
+        assert_eq!(s.over(at, None), want);
+        assert_eq!([smog_word(83.7, 0.0), smog_word(-5.0, 1.0)], [0.0, 1.95]);
+        assert!((smog_word(83.7, 0.5) - 83.475).abs() < 1e-4 && smog_word(2000.0, 1.0).floor() == 2000.0);
     }
 
     /// The smoothing spans a few columns, not a small planet's whole face: winds that turn about from one side of a

@@ -450,7 +450,7 @@ impl App {
         };
         let sky_c = Vec3::new(0.45, 0.65, 0.95).lerp(Vec3::new(0.52, 0.56, 0.62) * (1.0 - 0.45 * wet), grey) * day * air + Vec3::new(0.01, 0.012, 0.025);
         // the dust overhead (ADR 0339): the server's column over the eye, in the air only
-        let tau = if title || cf != 0 { 0.0 } else { crate::globe::sky_at(&self.sky.cur, (p.pos - b0.centre).normalize()).map_or(0.0, |c| engine::weather::dust_tau(c[6])) * air };
+        let tau = if title || cf != 0 { 0.0 } else { self.sky.over((p.pos - b0.centre).normalize(), self.shot.is_none().then_some(dt)) * air };
         // a planet molten from a strike lights its ash from below, day and night, and the ash closes the sky as an overcast does
         let ember = if title || cf != 0 { 0.0 } else { b0.blaze() as f32 };
         let grey = grey.max(ember.sqrt() * air);
@@ -626,6 +626,17 @@ impl App {
                 [s.x, s.y, s.z, 0.5 * ember]
             },
         ];
+        // the smog near the camera (smog.wgsl): how high over the sea it lies, on the ground round the camera; `smog=0`: none, to compare
+        if fog == 0.0 && murk == 0.0 && desert.is_none() && !title && b0.sea.is_some() && self.args.get("smog", 1) != 0 {
+            let d = (p.pos - b0.centre).normalize();
+            if body_dist[0] < 3000.0 && self.sky.smog_near(d, 3500.0, b0.radius) {
+                let ground = if self.world.loaded(0) { b0.top(d) - b0.layer_r(b0.sea.unwrap()) } else { 0.0 };
+                // (it goes with the climb out of the air, and with the way down a mine, where no daylight lights it)
+                let deep = if self.world.loaded(0) { b0.top(d) - (p.pos - b0.centre).length() } else { 0.0 };
+                let strength = (1.0 - (body_dist[0] - 2000.0) / 1000.0).min(1.0 - (deep - 4.0) / 12.0).clamp(0.0, 1.0);
+                atmo[0][3] = crate::weather::smog_word(ground + 25.0, strength);
+            }
+        }
         let (far_points, giants);
         (g.far, giants, g.gas2, far_points) = far_lights(&self.world, self.world.to_inertial(p.pos), sky_c, px, &ctrs, &frustum_planes(vp), field_scale(&self.args), &held);
         g.gas[0] = giants.len() as f32;
