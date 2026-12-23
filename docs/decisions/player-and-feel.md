@@ -962,7 +962,7 @@ server's map is a plain loading screen (the logo, what, the stage, a bar), no me
 - Alternatives rejected: a click on the place's own characters only (a row is wide and a place is short; the line is
   the target); repeat in survival (its dig keeps its dig time).
 
-### One report form for everything, and a list of them [draft, 2026-12-23]
+### One report form for everything, and a list of them [0582, 2026-12-23]
 The developer: "lets combine bug report/gameplay feel/ etc.. all the same UI where u choose what this report is
 about". F9's form (0023) has a row of what the report is about, `report::ABOUT`: Bug (chosen as it opens), Gameplay,
 Looks, Sound, Balance, Lag, Idea; Tab, Shift+Tab or a click chooses, the pointer is free while the form is open, and
