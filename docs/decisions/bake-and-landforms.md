@@ -1111,6 +1111,26 @@ ADR 0591, 2026-12-23. The developer: "let's also add THE MONOLITH as described i
 - **Open:** the journal does not speak of it yet, the globe map does not mark it, and its light does not pulse as the trailer's
   does. `/goto monolith` (creative) goes to its foot.
 
+## Vents: marked places that erupt and fall in
+
+### Real damage, only inside marked areas [draft, 2026-12-23]
+The developer asked for frequent lava eruptions and vent collapses on Venus, and chose "real damage, only at marked vents": what stands in a
+vent's area may burn or fall in, building anywhere else is always safe, and the map shows the areas from the start. `engine::vents` holds it
+for any body but the home (Terra's volcanoes keep their chambers and flowing lava):
+- **Where:** `vents::of(map)`. The live volcanoes a map keeps (`Map::volcanoes`: Io's), else over Venus's shields and coronae, read off the
+  kinds of her map: so worlds made before have them too, no map changes and nothing new is saved.
+- **When:** a schedule of the map's seed and the clock, as the dust storms: each vent once an hour, some fifteen vents a world, so an
+  eruption every four or five minutes somewhere. The ground shakes 300 s ahead; lava comes for 100 s.
+- **What it does:** a glowing sheet (`world::Melt`, as an impact's) grown in five steps to 45 to 90 % of the area, crusted after 15 minutes
+  and cold after 90; what is built in it burns (`burn_ring`). After one eruption in three the ground falls in 20 s later: a pit
+  (`world::Scar`) of 0.3 of the area's radius, at most two a vent, as a pit stays for good. A cold sheet a younger one covers is dropped.
+- **No fluid is simulated**, as stored lava was dear (docs/perf-debt.md); its blobs come down inside the area by the body's gravity and sink.
+- **Without air** the client leaves out the ash and most of the sound; the lava still flies, higher the weaker the pull.
+- Client and server each work the schedule out: no message was added.
+Claude's defaults, open to taste: the hour, the 300 s, the areas' sizes (24 to 170 m), the two pits.
+Not chosen: eruptions that could strike anywhere (the developer), lava as a fluid (cost), sites kept in the save (the map gives them).
+Shortcut: only a loaded body erupts, so a world nobody is near does not change.
+
 ## No longer holds
 
 - Replaced by 0470 (generations before 27 and Terra's maps 1 to 17 dropped), the "Versions on disk" lines that read:

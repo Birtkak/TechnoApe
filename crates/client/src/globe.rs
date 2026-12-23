@@ -680,6 +680,7 @@ struct Made {
     stamp: f64,
     pic: (Vec<u32>, f64),
     range: (f32, f32),
+    vents: Vec<engine::vents::Vent>,
     map: std::sync::Arc<Map>,
 }
 
@@ -709,6 +710,8 @@ pub struct State {
     /// Each body's map as its last picture was made from, so a body not loaded (its bake on the worker) is drawn
     /// again in another mode.
     pub maps: Vec<Option<std::sync::Arc<Map>>>,
+    /// Each body's vents (`engine::vents`), from that map: their areas are marked from the start, whatever was charted.
+    pub vents: Vec<Vec<engine::vents::Vent>>,
     /// Each body's whole air and liquids as the server last told them (`ToClient::Totals`, ADR 0333).
     pub totals: Vec<engine::atmos::Totals>,
     /// Each body's picture as its worker made it, without the edits (`stain`), and its relief: its heights (the top
@@ -809,6 +812,7 @@ impl State {
             busy: vec![false; n],
             range: vec![(0.0, 0.0); n],
             maps: vec![None; n],
+            vents: vec![Vec::new(); n],
             totals: Vec::new(),
             bare: vec![Vec::new(); n],
             relief: vec![0.0; n],
@@ -924,7 +928,7 @@ impl State {
                     Ok(pool) => pool.install(|| picture(&map, zero, size, cap, mode, sky.as_ref(), dust.as_ref(), &scars)),
                     Err(_) => picture(&map, zero, size, cap, mode, sky.as_ref(), dust.as_ref(), &scars),
                 };
-                let _ = tx.send(Made { b, mode, stamp, pic, range: height_range(&map), map });
+                let _ = tx.send(Made { b, mode, stamp, pic, range: height_range(&map), vents: if b > 0 { engine::vents::of(&map) } else { Vec::new() }, map });
             }
         });
     }
@@ -967,8 +971,8 @@ impl State {
     }
     /// A finished picture, if one came: its body (its texels: `shown`).
     pub fn take(&mut self) -> Option<usize> {
-        let Made { b, mode, stamp, pic: (p, relief), range, map } = self.pictures.1.try_recv().ok()?;
-        self.maps[b] = Some(map);
+        let Made { b, mode, stamp, pic: (p, relief), range, vents, map } = self.pictures.1.try_recv().ok()?;
+        (self.maps[b], self.vents[b]) = (Some(map), vents);
         // (over one of its own mode it goes unseen: the ground is where it was)
         self.uploads.insert(b, (0, self.ready(b, mode)));
         (self.got[b], self.relief[b], self.bare[b]) = (true, relief, p);
@@ -1882,7 +1886,7 @@ mod tests {
         assert!(!g.stale(b, 0.0), "not asked again while one is on a worker");
         // the picture begun before the scar comes in
         let map = std::sync::Arc::new(Map::empty());
-        g.pictures.0.send(Made { b, mode: Mode::Terrain, stamp: 0.0, pic: (g.bare[b].clone(), 0.1), range: (0.0, 1.0), map }).unwrap();
+        g.pictures.0.send(Made { b, mode: Mode::Terrain, stamp: 0.0, pic: (g.bare[b].clone(), 0.1), range: (0.0, 1.0), vents: Vec::new(), map }).unwrap();
         assert!(g.take().is_some());
         assert!(g.stale(b, 0.0), "made again, with the scar");
     }
@@ -1971,7 +1975,7 @@ mod tests {
         let green = pack([60.0, 140.0, 50.0], 77);
         // a world whose texels at the equator are 10 m wide: 100 columns
         let map = std::sync::Arc::new(Map { n: (size.0 * 10 / 4) as i32, ..Map::empty() });
-        g.pictures.0.send(Made { b: 0, mode: Mode::Terrain, stamp: 0.0, pic: (vec![green; size.0 * size.1], 0.0), range: (0.0, 1.0), map }).unwrap();
+        g.pictures.0.send(Made { b: 0, mode: Mode::Terrain, stamp: 0.0, pic: (vec![green; size.0 * size.1], 0.0), range: (0.0, 1.0), vents: Vec::new(), map }).unwrap();
         assert_eq!(g.take(), Some(0));
         let k = size.1 / 2 * size.0 + 5;
         let (lat, lon) = texel_geo(5, size.1 / 2, size);

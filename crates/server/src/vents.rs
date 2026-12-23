@@ -1,0 +1,79 @@
+//! Server: the vents (`engine::vents`): their eruptions' lava laid, what stands in it burnt, the ground fallen in, those near warned.
+//! Nothing outside a vent's marked area is touched.
+use super::*;
+use engine::vents::{Phase, PITS, WARN_S};
+
+/// How far from a vent a player on its world is told that it stirs, m.
+const TOLD_M: f64 = 1500.0;
+
+impl Server {
+    /// Once a second (each tick while time runs fast), on every body that is loaded.
+    /// shortcut: an eruption nobody has loaded the ground for leaves nothing behind, and one cut short by a restart goes on with its next
+    /// step, until a world far away is to change by itself.
+    pub(super) fn run_vents(&mut self) {
+        if self.warp <= 1 && !self.tick.is_multiple_of(TICK_HZ as u64) {
+            return;
+        }
+        for b in 1..self.world.bodies.len() {
+            for k in 0..if self.world.loaded(b) { self.world.vents(b).len() } else { 0 } {
+                let (Some((e, now)), v) = (self.world.vent_now(b, k), self.world.vents(b)[k]) else { continue };
+                // (seen for the first time in this eruption: what came before is not made up for)
+                let was = self.vent_phase.insert((b, k), (e.window, now)).filter(|w| w.0 == e.window).map_or(Phase::Quiet, |w| w.1);
+                match now {
+                    Phase::Stirs if was != now => {
+                        let r = self.world.bodies[b].radius;
+                        let secs = (e.start - self.world.time).min(WARN_S).max(0.0);
+                        for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == b) {
+                            let far = v.far((c.phys.pos - self.world.bodies[b].centre).normalize_or_zero(), r);
+                            if far < v.reach {
+                                c.link.send(ToClient::Chat(format!("The ground shakes: this vent erupts in {secs:.0} s. Leave its marked area")));
+                            } else if far < TOLD_M {
+                                c.link.send(ToClient::Chat(format!("The ground shakes: a vent {far:.0} m from here erupts in {secs:.0} s. You are safe outside its marked area")));
+                            }
+                        }
+                    }
+                    Phase::Erupts(n) => {
+                        if was != now {
+                            let m = e.sheet(&v, n);
+                            let had = self.world.bodies[b].melts().iter().find(|o| o.dir == m.dir && o.born == m.born).map_or(0.0, |o| o.reach);
+                            self.lay_melt_sheet(b, m);
+                            self.burn_ring(b, m.dir, had, m.reach);
+                        }
+                        let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick0.wrapping_add(self.tick);
+                        for t in self.world.vent_bombs(b, k, seed).into_iter().take(commands::MAX_BOMBS.saturating_sub(self.bombs)) {
+                            self.throw_body(&t);
+                            self.bombs += 1;
+                        }
+                    }
+                    Phase::Fallen if e.collapse && matches!(was, Phase::Erupts(_) | Phase::Spent) => self.fall_in(b, k),
+                    _ => {}
+                }
+            }
+        }
+        // whoever comes into an area hears what it is
+        for c in &mut self.clients {
+            let at = self.world.vent_at(c.phys.pos).map(|(b, k, _)| (b, k));
+            if at.is_some() && at != c.vent && !c.spectator {
+                c.link.send(ToClient::Chat("Vent area: lava comes up here about once an hour and burns what is built. Outside its ring on the map every building is safe".into()));
+            }
+            c.vent = at;
+        }
+    }
+
+    /// The emptied ground of vent `k` of body `b` falls in: a pit in the land (`World::add_scar`), and what stood there gone. Nothing once
+    /// it has all its pits.
+    pub(super) fn fall_in(&mut self, b: usize, k: usize) {
+        let (body, v) = (self.world.bodies[b].clone(), self.world.vents(b)[k]);
+        let seed = body.map().map_or(0, |m| m.seed as u64);
+        let has = body.scars();
+        let Some(s) = (0..PITS).map(|n| v.pit(seed, k, n, body.radius)).find(|s| !has.contains(s)) else { return };
+        self.world.add_scar(b, s);
+        self.burn_builds(self.world.air_over_ground(b, s.dir), s.dir, 0.0, s.radius);
+        for c in &mut self.clients {
+            c.link.send(ToClient::Scars(vec![(b as u16, s)]));
+            if self.world.frame_at(c.phys.pos) == b && v.far((c.phys.pos - body.centre).normalize_or_zero(), body.radius) < TOLD_M {
+                c.link.send(ToClient::Chat("The emptied vent falls in".into()));
+            }
+        }
+    }
+}

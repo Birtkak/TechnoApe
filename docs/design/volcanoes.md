@@ -72,6 +72,8 @@ So a cone grows by its own flows, a flow can bury a base, and what erupted is in
 ## Open
 
 - Quakes: still out (`worldgen.md`, the developer's earlier call; only eruptions were taken back).
+- Eruptions off the home are vents (`engine::vents`; decision draft "Real damage, only inside marked areas"): a schedule and a glowing sheet,
+  no chamber and no flowing lava.
 - Mars's shields are extinct (their chambers cold): landforms only, as today. Io-like moons later.
 - The geotherm (draft "The geotherm: a sphere's steady conduction from the province's gradient", generation 11):
   built as the real curve over today's gradients (the developer's choice, 2026-11-24); a gradient from the body's

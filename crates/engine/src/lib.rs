@@ -100,6 +100,7 @@ pub mod tether;
 pub mod textures;
 pub mod thermal;
 pub mod trim;
+pub mod vents;
 pub mod vitals;
 pub mod warp;
 pub mod waves;

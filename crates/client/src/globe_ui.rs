@@ -1013,6 +1013,9 @@ impl App {
         if !sys {
             self.globe_streaks(p, lw, lh);
         }
+        if marks {
+            self.vents_draw(p, &at);
+        }
         // the other players on this body, small and white with their names
         for o in &g.others {
             let pos = DVec3::from_array(o.pos);

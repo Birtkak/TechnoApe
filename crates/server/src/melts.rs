@@ -42,7 +42,7 @@ impl Server {
 
     /// Ground from `from` to `to` m round unit direction `up` melts: animals and builds on it burn (`burn_builds`),
     /// stored water boils (booked as steam), except what lies under a roof `SAFE_M` deep.
-    fn burn_ring(&mut self, body: usize, up: DVec3, from: f64, to: f64) {
+    pub(super) fn burn_ring(&mut self, body: usize, up: DVec3, from: f64, to: f64) {
         let b = self.world.bodies[body].clone();
         let far = |d: DVec3| d.dot(up).clamp(-1.0, 1.0).acos() * b.radius;
         let units = self.world.water.drain(engine::fluids::WATER, |c| c.body() as usize == body && (from..to).contains(&far(b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5))), |c, z| z >= b.first_air(b.col_height(c.face(), c.i(), c.j())) - SAFE_M);

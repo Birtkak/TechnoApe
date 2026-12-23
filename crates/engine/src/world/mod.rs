@@ -504,6 +504,8 @@ struct Baked {
     flow_cut: Vec<f32>,
     /// Its map's volcanoes in the grid (`Body::craters`; a map of version 9 on).
     craters: Vec<Crater>,
+    /// The marked places where its crust erupts (`vents`).
+    vents: Vec<crate::vents::Vent>,
     seed: u64,
 }
 

@@ -485,6 +485,7 @@ impl App {
             }
         }
         self.exhaust(now);
+        self.vents_play();
         self.leaks(now);
     }
 

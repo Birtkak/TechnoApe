@@ -246,6 +246,7 @@ impl Server {
                 rad_rate: 0.0,
                 glow: 0.0,
                 crust: None,
+                vent: None,
                 sent_rad: None,
                 burn: 0,
                 marks: save::Marks::default(),
@@ -751,6 +752,7 @@ impl Server {
         // (neighbours took 0.45 s a tick of 60,000), until a fall is checked once a column is done. A melt pours from
         // the tick after its crater is open.
         self.run_melts();
+        self.run_vents();
         self.thin_crust(&mut changed);
         self.pour_scars();
         lap.mark("b_pour");

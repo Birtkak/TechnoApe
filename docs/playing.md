@@ -243,6 +243,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   holds 120 bar and cools you about 20 minutes, until its battery is flat. `metal frost` on her highest peaks washes to lead
   concentrate or roasts at 700 C to `bismuth ingot`, 2 of which and a copper ingot bake to 4 superconducting tape. `/give hard suit`.
   Check: `cargo test -p server venus -- --nocapture`; `cargo test -p engine venus_air_cost -- --ignored --nocapture` prices her gas.
+- Vents (Venus): red rings on the map, in worlds made before too. Each erupts about once an hour: the ground shakes five minutes ahead, then lava
+  covers part of the area for 100 s and burns what is built there; sometimes the ground falls in after. Outside the ring every building is safe.
+  The tag beside the compass says when you stand in one. `/erupt` on Venus says where the next one is due and when.
 - Jupiter, the gas giant (generation 6; the name is a working one): `/goto jupiter` stands you on its cloud tops on
   the day side, 2.5 times Terra's pull. Gas has no blocks: nothing digs or places there, and the cloud tops hold
   you as a floor (the dive under them is not built). Fly up and round it as anywhere; its pull reaches 7.5 Mm.

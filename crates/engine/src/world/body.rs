@@ -130,7 +130,7 @@ impl Body {
                 v[((1.0 - f.share as f64) * 4095.0).round() as usize]
             })
             .collect();
-        self.baked = Some(Box::new(Baked { seed: map.seed as u32 as u64, map: map.clone(), detail, jitter, fold, flow_cut, craters: Vec::new(), spots: Default::default(), levels: Default::default() }));
+        self.baked = Some(Box::new(Baked { seed: map.seed as u32 as u64, map: map.clone(), detail, jitter, fold, flow_cut, craters: Vec::new(), vents: crate::vents::of(&map), spots: Default::default(), levels: Default::default() }));
         // WORLD_LAPS=1: the parts of a body's build, as the bake's BAKE_LAPS does for a map
         let laps = std::env::var_os("WORLD_LAPS").is_some();
         let mut t = std::time::Instant::now();
@@ -495,6 +495,10 @@ impl Body {
         let p = self.dir(face, i as f64 + 0.5, j as f64 + 0.5) * self.radius;
         b.jitter.get_noise_3d((p.x * 24.0 / w) as f32 + k, (p.y * 24.0 / w) as f32 - k, (p.z * 24.0 / w) as f32 + 2.0 * k) as f64
     }
+    /// The marked places where its crust erupts (`World::vents` leaves out the home's).
+    pub(crate) fn vents(&self) -> &[crate::vents::Vent] {
+        self.baked.as_ref().map_or(&[], |b| &b.vents)
+    }
     /// The scars on it (ADR 0351).
     pub fn scars(&self) -> Vec<Scar> {
         self.scars.read().unwrap_or_else(|e| e.into_inner()).iter().map(|s| s.0).collect()
@@ -543,6 +547,9 @@ impl Body {
             None if taken => return,
             None => v.push(m),
         }
+        // (vents erupt for as long as the world runs: what a younger sheet lies wholly over is gone, once cold)
+        let off = |o: &Melt| o.dir.dot(m.dir).clamp(-1.0, 1.0).acos_same() * self.radius;
+        v.retain(|o| o.born >= m.born || !o.done(self.radius) || o.is_whole(self.radius) || off(o) + o.reach > m.reach);
         if whole {
             // (those before it in the list: a younger one lies on it)
             let k = v.iter().position(|o| *o == m).unwrap_or(0);

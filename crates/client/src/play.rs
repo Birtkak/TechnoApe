@@ -3756,7 +3756,9 @@ impl App {
                     }
                     (self.ground_label.0, self.ground_label.1) = (col, name);
                 }
-                if let Some(n) = self.ground_label.1 {
+                if let Some(n) = self.vent_ground() {
+                    hud::ground_tag(&mut paint, n, 1.0);
+                } else if let Some(n) = self.ground_label.1 {
                     hud::ground_tag(&mut paint, n, self.ground_label.2.elapsed().as_secs_f32() / 0.4);
                 }
             }

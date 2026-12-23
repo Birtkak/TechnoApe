@@ -85,6 +85,7 @@ mod station;
 mod yard;
 mod starts;
 mod lightning;
+mod vents;
 pub use replay::*;
 
 /// Hash checkpoints in a recording: one a second.
@@ -438,6 +439,8 @@ struct Client {
     rad_rate: f64,
     /// The block of a lava sea's fresh crust it stands on and the ticks since it came to it (`thin_crust`).
     crust: Option<(Block, u32)>,
+    /// The vent whose area it is in, by body and vent (`run_vents`): told as it comes in.
+    vent: Option<(usize, usize)>,
     sent_rad: Option<(u32, u32, Option<(bool, u32)>)>,
     /// Steps the feet have been in the liquid metal sea since it last took a point (not saved).
     burn: u32,
@@ -542,6 +545,8 @@ pub struct Server {
     storm_phase: Option<u8>,
     /// Each body's dust storm's phase at the last tick (`duststorm::at`: 0 calm, 1 on, 2 warned): a change is said.
     dust_phase: HashMap<usize, u32>,
+    /// Each vent's eruption and its phase when last looked at, by body and vent (`run_vents`).
+    vent_phase: HashMap<(usize, usize), (u64, engine::vents::Phase)>,
     /// A sleep asked for on a bed (`/sleep`): its hours, the asker's id and the ids of the players who said yes.
     /// It ends when the asker leaves the bed; a new /sleep replaces it.
     sleep_vote: Option<(u32, u32, Vec<u32>)>,
