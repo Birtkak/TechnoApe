@@ -142,9 +142,12 @@ bit curved in front of them [...] now u cannot see anything they are holding and
   `net::Player::wear`'s fifth place is now the pack or the steam gear (`items::seen_worn`), no new `PROTOCOL`; a client of before
   draws a steam tank for it. Not drawn on one lying in bed.
 - **The arms hang bent**: four more numbers of a `data/creatures.toml` row, `arm_ahead`, `arm_out`, `elbow_bend` (degrees) and
-  `arm_swing` (of the legs' swing; 0.8 when left out). The ape's: 4, 9, 44 and 0.3.
-- **A hand that holds something** is carried before the body and out to its side, so it is seen past the shoulder from behind, and
-  keeps a fifth of the walk's swing (`carry`). A tool is held by its handle, upright, its head ahead; a gun or a drill points along
+  `arm_swing` (of the legs' swing; 0.8 when left out). The ape's: 3, 3, 34 and 0.3 (first 4, 9, 44: "the arm placement on the
+  models look weird", the developer the same day). The shoulder sits half a pixel inside the body's side in all 21 looks, and the
+  elbow turns near the arm's back edge, so it opens no gap there.
+- **A hand that holds something** is carried before the body, its arm along the side as an empty one's, and keeps a fifth of the
+  walk's swing (`carry`). A tool or a torch is held by its handle, its head ahead, and itself leans 34 degrees out (`LEAN_OUT`; straight in a
+  strike), so it is seen past the shoulder from behind; a gun or a drill points along
   the arm; a bucket hangs; a lump or a block lies on the palm (`in_fist`). A strike brings arm and tool ahead and down.
 - **Blocks without a model** are now seen in others' hands and one's own from outside, as their cube: the nearest 16 kinds within 48 m.
 Open: a corpse has no pack; the shadow is still of an ape with straight arms and no pack.

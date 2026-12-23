@@ -178,7 +178,7 @@ uv = [88, 40]
 name = "fore_l"
 parent = "arm_l"
 at = [0, 0, 0]
-pivot = [0.5, 3.5, 1]
+pivot = [0.5, 3.5, 0.75]
 box = [1, 5, 2]
 voxels = """
 .
@@ -236,7 +236,7 @@ uv = [80, 69]
 name = "fore_r"
 parent = "arm_r"
 at = [0, 0, 0]
-pivot = [0.5, 3.5, 1]
+pivot = [0.5, 3.5, 0.75]
 box = [1, 5, 2]
 voxels = """
 .
