@@ -1,5 +1,6 @@
 //! [draft] The machines of Neptune's and Uranus's moons: the geyser turbine (`server::geysers`) and the ammonia radiator (`cooling`).
 use super::power::machines_at;
+use engine::furnace::{Furnace, IN, OUT};
 use super::*;
 
 /// A geyser turbine gives its 200 kW in a geyser's mouth, through its rests too; a second one on it takes half; one beside it nothing.
@@ -31,4 +32,59 @@ fn turbines_share_the_geyser_they_stand_on() {
         wait(&mut s, 20.0);
         assert_eq!(s.elec.share(key(h)), 1.0, "at {} s", s.world.time);
     }
+}
+
+/// A plume catcher fills tanks with water by a jet's blow alone, with no wire; one beside the jet does nothing, and says why.
+#[test]
+fn a_plume_catcher_fills_tanks_on_a_jet_alone() {
+    let put = [(0, 0, 0, "plume catcher"), (9, 0, 0, "plume catcher")];
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &put);
+    let r = s.world.block_centre(b[0]) - s.world.bodies[0].centre;
+    let mouth = r.normalize();
+    let jet = engine::geysers::Jet { mouth, foot: r.length() - 0.5, wind: mouth.any_orthonormal_vector(), lean: 0.1, wide: 5.0, flare: 0.09, high: 300.0, speed: 33.0, period: 90.0, blow: 62.0, phase: 0.0 };
+    s.world.body_mut(0).jets = [jet].into();
+    let filled = |s: &mut Server| {
+        for b in &b {
+            s.furnaces.insert(key(*b), tanks(4));
+        }
+        wait(s, 60.0);
+        b.iter().map(|b| s.furnaces[&key(*b)].slots[OUT].map_or(0, |o| o.n)).collect::<Vec<_>>()
+    };
+    let n = filled(&mut s);
+    assert!(n[0] >= 2 && n[1] == 0, "{n:?}");
+}
+
+/// A methane pump with power fills tanks where liquid methane touches it, and stands idle on dry ground.
+#[test]
+fn a_methane_pump_drinks_from_a_lake_beside_it() {
+    let run = |lake: bool| {
+        let (mut s, l) = server_with(1);
+        let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "methane pump"), (1, 0, 0, "electric flywheel"), (2, 0, 0, "electric flywheel")]);
+        s.furnaces.insert(key(b[0]), tanks(4));
+        let full: Vec<(Block, f64)> = b[1..].iter().map(|c| (*c, 9.0e6)).collect();
+        s.restore_charges(&full);
+        let methane = engine::fluids::FLUIDS.now().kind("methane").unwrap();
+        let over = Block { pos: b[0].pos + glam::IVec3::Z, ..b[0] };
+        for _ in 0..80 {
+            if lake {
+                // (it boils off at home: poured again and again)
+                let World { bodies, edits, water, time, .. } = &mut s.world;
+                let g = engine::world::Solid::at(bodies, edits, *time);
+                water.regap(&g, World::col(over));
+                water.pour_kind(&g, World::col(over), over.pos.z, engine::liquid::U / 2, methane);
+            }
+            wait(&mut s, 0.5);
+        }
+        s.furnaces[&key(b[0])].slots[OUT].map_or(0, |o| o.n)
+    };
+    assert_eq!(run(false), 0);
+    assert!(run(true) >= 2);
+}
+
+/// A machine with `n` empty tanks to fill.
+fn tanks(n: u16) -> Furnace {
+    let mut f = Furnace::default();
+    f.slots[IN] = Some(Stack::new(ITEMS.named("empty tank").unwrap(), n));
+    f
 }

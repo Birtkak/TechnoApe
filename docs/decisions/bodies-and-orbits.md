@@ -162,6 +162,32 @@ The developer's call: "also make jupiter a real atmosphere now too". Every numbe
   lightning and thunder; daylight that goes blue first; from some 350 C the gas glows itself. The top deck wears the band's colour it is in.
 - **Not built:** anything to harvest or to stand on in the clouds, the core, and radiation belts.
 
+### Saturn, her rings and her seven round moons [draft, 2026-12-23]
+The developer's call: "for sure i want all the planets and moons from the solar system added". What each moon is and holds is Claude's
+choice, to be judged in play. No save or protocol change; the moons' maps are new with generation 38.
+- **Saturn** has Cassini's pale bands and rings (C, B, the Cassini gap, A with Encke's), their shadow on her and hers on them. She has
+  no ground; her air is `[body.deep]` with her own numbers, winds to 380 m/s at the equator.
+- **Each moon is told by one thing** (`bake/saturn.rs`, `bake/titan.rs`): Mimas by the crater Herschel, Tethys by Ithaca's canyon, Dione
+  by her white cliffs, Rhea by craters on craters, Iapetus by one black and one white half and the wall round his equator. Those five are
+  places to see and to dig ice; only Titan and Enceladus have something that is nowhere else.
+- **Enceladus** has four cracks at the south pole and twelve jets in them, which blow 62 s in every 90. Every side knows them from the
+  map (`geysers::of_map`). They are drawn, as Triton's geysers now are (`plume.wgsl`, `jets=0` compares), from the ground and from space.
+  **The plume catcher** on a jet's mouth fills tanks with water by the jet's own blow; it needs no wire.
+- **Titan** has air one and a half times Terra's, without oxygen, at -180 C: so nothing burns there and there is no fuel in the air, though
+  the seas are fuel. Dunes of soot at the equator, seas and canyons of liquid methane at the north pole, labyrinths, a cold volcano. One
+  lands on the beach of the greatest sea.
+  - **Her sky** is `murk` as Venus's, tuned (`TITAN`): an even orange haze one sees 520 m through, a closed deck at 560 to 980 m.
+  - **Methane rain** (`methane.rs`): showers that drift with the wind, worked out from the clock alone, falling at 1.8 m/s in big
+    drops. They wet nothing and harm nobody.
+  - **The methane pump** stands beside a lake or a sea, takes 1.5 kW and fills tanks. The sea is not used up.
+  - **Plastic from soot:** a block of soot sand gives 8 plastic in the chemical reactor, with no oil.
+  - **Wings** (`phys::soar`): lift and drag of 6 m2 in the air where one is. On Titan an ape climbs by flapping; on Terra they only
+    glide; with no air they do nothing.
+- **A machine may name the one kind of place it works in** (`stands` in `[[furnace]]`: `methane`, `geyser`); elsewhere it stands idle and
+  its window says why.
+- **Not built:** ruins or crashed probes (the developer: "not yet since its all kinda lore depedent"), life, the sea under
+  Enceladus's ice, the small moons.
+
 ### Venus, a hot planet with live air [0567, 2026-12-22]
 The developer's call: Venus as a world to stand on, her air real (Jupiter's stayed faked until 2026-12-23). Generation 34 adds her as the last row
 of `data/bodies.toml`; worlds made before load without her, unchanged. No save or protocol change.

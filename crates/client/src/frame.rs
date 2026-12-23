@@ -777,7 +777,7 @@ impl App {
         lists.upload(gpu);
 
         let mut sky = wgpu::Color { r: sky_c.x as f64, g: sky_c.y as f64, b: sky_c.z as f64, a: 1.0 };
-        if self.shot.is_some() {
+        if self.shot.is_some() && !self.args.0.contains_key("stops") {
             // the crack detector's colour: no block or sky has it, so every such pixel is a hole or sky
             sky = wgpu::Color { r: 1.0, g: 0.0, b: 1.0, a: 1.0 };
         }

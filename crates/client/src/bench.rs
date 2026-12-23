@@ -283,6 +283,19 @@ pub(crate) fn sun_time(w: &World, a: &Args, deg: f64) -> f64 {
     best.1
 }
 
+/// `over=saturn,12,90`: moves a stop's place to where that world stands 12 degrees over the ground, on the side 90 degrees round.
+fn over(w: &World, a: &mut Args, t: f64) {
+    let spec = a.s("over", "");
+    let v: Vec<&str> = spec.split(',').collect();
+    let Some(it) = engine::bodies::find(v[0]).filter(|&j| j < w.bodies.len()) else { return };
+    let deg = |k: usize| v.get(k).and_then(|d| d.parse::<f64>().ok()).unwrap_or(0.0).to_radians();
+    let me = w.pose(a.get("body", 0usize).min(w.bodies.len() - 1), t);
+    let to = (me.rot.inverse() * (w.pose(it, t).centre - me.centre)).normalize();
+    let side = to.any_orthonormal_vector();
+    let up = to * deg(1).sin() + (side * deg(2).cos() + to.cross(side) * deg(2).sin()) * deg(1).cos();
+    a.0.insert("at".into(), format!("{},{},{}", up.x, up.y, up.z));
+}
+
 /// One line of a `stops=` file: the picture's name and the stand's arguments there (`shore body=17 yaw=40 sun=30`); what a
 /// line leaves out stays as the lines before it had it. Each picture is written whole beside `shot=`.
 pub(crate) struct Stop {
@@ -320,10 +333,12 @@ impl App {
         }
         let Some(next) = self.stops.front() else { return true };
         next.put(&mut self.args);
+        over(&self.world, &mut self.args, self.time0);
         self.time0 = match self.args.0.get("sun").and_then(|d| d.parse().ok()) {
             Some(d) => sun_time(&self.world, &self.args, d),
             None => self.args.get("time", self.time0),
         };
+        over(&self.world, &mut self.args, self.time0);
         (self.loaded_at, self.settled_at, self.start) = (None, None, Instant::now());
         false
     }

@@ -919,7 +919,7 @@ name = "methane shore"
 top = "soot crust"
 band = "soot crust"
 rock = "stained ice"
-patches = [["lake crust", 0.4], ["soot sand", 0.1]]
+patches = [["lake crust", 0.3]]
 
 [[biome]]
 name = "cold volcano"

@@ -730,6 +730,19 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Repair: what a fire, an impact or a melt takes within a station's reach is laid out to be built again by itself.
 - `/robots` says how the networks stand; `/robots cancel` drops all work laid out.
 
+## Saturn's moons ([draft])
+
+- `/goto titan`, `/goto enceladus` and the rest land there. Titan's air is thick but has no oxygen: wear a suit.
+- **Wings** (`/give wings`), worn on the back: jump, then hold jump in the air to glide where you look; forward flaps and climbs. On Titan
+  you fly by your own strength; at home you only glide.
+- A **methane pump** beside a methane lake or sea, with power, fills empty tanks. A **plume catcher** in the mouth of one of
+  Enceladus's jets (south pole) fills empty tanks with water and needs no wire.
+- **Soot sand** from Titan's dunes gives plastic in the chemical reactor.
+- `murk=0` leaves Titan's and Venus's haze out, `jets=0` the drawn jets and geysers.
+- Many pictures of one load: `run=stand stops=<file> shot=out/x.png`, a line a picture: `name body=17 at=x,y,z eye=4 pitch=-4 yaw=90 sun=30
+  settle=6`; what a line leaves out stays as before. `sun=` picks the time by the sun's height; `over=saturn,14,90` picks the place, where that
+  world stands 14 degrees up.
+
 ## Starting a playtest at any age ([draft])
 
 - F10, the first rows, or `/start <name>` in the chat: `steam` (bare hands), `iron`, `electric`, `compute`, `space` (the first launch), `ship`

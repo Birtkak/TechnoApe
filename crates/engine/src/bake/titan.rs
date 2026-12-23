@@ -300,20 +300,29 @@ fn erosion(land: &mut Land, seed: i32, turn: f64, rng: &mut Rng) -> [f64; 3] {
         }
     }
 
-    // where one lands: flat dry ground close to the greatest sea, on its sunny side
+    // where one lands: flat dry ground on the beach of the greatest sea, where the most of it lies in sight
     let l = &lakes[0];
     let m = land.g.m;
     let best = (0..land.g.n() as u32)
-        .filter(|&c| {
+        .filter_map(|c| {
             let (f, i, j) = land.g.fij(c);
             let h = |i: usize, j: usize| land.h[(f * m + j) * m + i] as f64;
-            i > 1 && j > 1 && i + 2 < m && j + 2 < m && l.out(land.g.d(c)) < 2.2 && (LEVEL + 3.0..LEVEL + 14.0).contains(&h(i, j)) && {
-                (h(i + 2, j) - h(i - 2, j)).hypot_same(h(i, j + 2) - h(i, j - 2)) / (4.0 * CELL as f64) < 0.09
+            let inside = (SIGHT..m.saturating_sub(SIGHT)).contains(&i) && (SIGHT..m.saturating_sub(SIGHT)).contains(&j);
+            if !inside || l.out(land.g.d(c)) > 1.5 || !(LEVEL + 3.0..LEVEL + 9.0).contains(&h(i, j)) || (h(i + 2, j) - h(i - 2, j)).hypot_same(h(i, j + 2) - h(i, j - 2)) / (4.0 * CELL as f64) > 0.12 {
+                return None;
             }
+            // (the ground round it, a cell in four: how much is methane, and none of it a wall)
+            let round = (0..=SIGHT / 2).flat_map(|y| (0..=SIGHT / 2).map(move |x| (4 * x, 4 * y))).map(|(x, y)| h(i + x - SIGHT, j + y - SIGHT));
+            let wet = round.fold(0i32, |n, h| n + if h < LEVEL - 1.0 { 1 } else if h > LEVEL + 20.0 { -2 } else { 0 });
+            Some((wet, c))
         })
-        .min_by(|&a, &b| land.g.d(a).z.total_cmp(&land.g.d(b).z));
+        .max_by_key(|&(wet, c)| (wet, std::cmp::Reverse(c)))
+        .map(|b| b.1);
     best.map_or(place(40.0, turn + 50.0), |c| land.g.d(c)).to_array()
 }
+
+/// How far round a landing place the sea is looked for, cells.
+const SIGHT: usize = 32;
 
 /// A canyon's half width, m, by its place in the row.
 fn rng_half(k: usize, i: usize) -> f64 {

@@ -123,7 +123,8 @@ fn dione(o: &Order) -> Map {
             // metres to the low side of the cliff's foot; behind its edge the ground comes back up slowly
             let u = side * r + 30.0 * at(&bend, d * r);
             let fall = smooth(-11.0, 5.0, u) * (1.0 - smooth(0.15 * back_m, back_m, u));
-            *h -= (drop * ends * fall) as f32;
+            // (where cliffs cross, the lower ground gives less: never as deep as the clamp)
+            *h -= (drop * ends * fall * smooth(-50.0, 0.0, *h as f64)) as f32;
             if ends > 0.2 && (-12.0..9.0).contains(&u) {
                 *k = 2;
             }

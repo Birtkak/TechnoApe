@@ -307,7 +307,7 @@ impl App {
             each(&mut rp, &gpu.pipeline, IND_LAND + lit as u64 * 20, &args[lit..]);
             // The sky, only where nothing drawn so far is nearer (depth 0, the pass's clear; cutouts' depth is
             // there already). Crack shots and the Studio's view with no background keep the plain clear colour.
-            if self.shot.is_none() {
+            if self.shot.is_none() || self.args.0.contains_key("stops") {
                 rp.set_pipeline(&gpu.sky_pipeline);
                 rp.draw(0..3, 0..1);
             }

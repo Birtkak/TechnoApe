@@ -1668,7 +1668,7 @@ title = "The fusion engine"
 question = "The same flame, with one end open?"
 known_by = ["have:fusion engine core"]
 noticed_by = ["have:plasma injector"]
-points_at = ["mars-landing", "hard-suit", "triton-landing", "miranda-landing"]
+points_at = ["mars-landing", "hard-suit", "triton-landing", "miranda-landing", "titan-landing", "enceladus-landing"]
 text = "In the rocket works join two fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core, and build your ship's fusion engine on it. It burns fusion cells: Luna in 2 minutes instead of 5, Mars in 8 instead of 20, and it is the only engine that reaches Mercury."
 
 [[entry]]
@@ -2137,3 +2137,71 @@ text = "Build a steam turbine into titanium plate, with samarium-cobalt magnets,
 known_by = ["have:geyser turbine"]
 group = "power"
 at = [2, 0]
+
+# The worlds of Saturn ([draft]).
+[[entry]]
+name = "enceladus-landing"
+age = "Enceladus"
+title = "Land on Enceladus"
+question = "A small white moon shines brighter than all the others. What keeps it so clean?"
+text = "Enceladus circles just outside Saturn's rings, which stand over its ground like a bridge. Its north is old and full of craters, its middle young and creased. At the south pole four blue cracks lie side by side, and out of them the sea under the ice blows straight into space. You can see the jets from far off, best with the sun behind them."
+known_by = ["at:Enceladus"]
+icon = "ice"
+bring = [["space suit", 1], ["oxygen tank", 4]]
+points_at = ["plume-catcher"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "plume-catcher"
+age = "Enceladus"
+title = "Water from a jet"
+question = "The jets throw a sea away, night and day. Could you catch some?"
+text = "Set a plume catcher on the floor of a jet's mouth, down in a crack. It needs a little power and fills an empty tank with clean water every 12 seconds. The jets blow for a minute, then rest for half of one. Step into a mouth yourself and you go up, and up."
+known_by = ["have:plume catcher"]
+group = "machines"
+at = [1, 0]
+
+[[entry]]
+name = "titan-landing"
+age = "Titan"
+title = "Land on Titan"
+question = "One moon hides under orange haze. What lies beneath it?"
+text = "Titan's air is thicker than at home, but it holds no oxygen and it is -180 C. Its rain, its rivers and its seas are liquid methane. You land on the beach of the greatest sea, in the north. Round the equator lies a belt of dark dunes, all soot that fell out of the sky. Nothing burns here: there is no oxygen for the fire."
+known_by = ["at:Titan"]
+icon = "soot sand"
+bring = [["space suit", 1], ["oxygen tank", 4]]
+points_at = ["methane-pump", "soot-plastic"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "methane-pump"
+age = "Titan"
+title = "A sea of fuel"
+question = "A whole sea of methane lies here, for nothing. How do you get it into a tank?"
+text = "Stand a methane pump beside a lake or a sea and give it power. It fills an empty tank with liquid methane every 10 seconds, enough to fuel any ship that burns it. The sea never runs dry."
+known_by = ["have:methane pump"]
+group = "machines"
+at = [1, 0]
+
+[[entry]]
+name = "soot-plastic"
+age = "Titan"
+title = "Plastic from soot"
+question = "The dunes are made of something like tar. What is tar good for?"
+text = "Dig soot sand from the dunes and heat it in a chemical reactor. One block gives 8 plastic, with no oil and no refinery."
+known_by = ["have:soot sand"]
+points_at = ["wings"]
+group = "metal"
+at = [1, 1]
+
+[[entry]]
+name = "wings"
+age = "Titan"
+title = "Wings"
+question = "The air is thick and you weigh almost nothing. So why walk?"
+text = "Stretch plastic over aluminium ribs. Wear the wings on your back, jump and hold jump: you glide where you look. Hold forward to flap and climb. On Titan you fly by your own strength. At home they only glide you down."
+known_by = ["have:wings"]
+group = "gear"
+at = [2, 1]

@@ -56,7 +56,7 @@ fn plume_look(d: vec3f, dist: f32, spread: f32) -> vec4f {
             let n = 0.65 * murk_noise(at) + 0.35 * murk_noise(at * 2.7);
             let k = y / high;
             let body = exp(-1.7 * x * x) * (wide / w) * (1.0 - k) * smoothstep(0.0, 0.03, blows - k * 0.9);
-            let rho = 0.11 * body * smoothstep(0.12, 0.85, n + 0.35 * (1.0 - x)) * dt;
+            let rho = 0.26 * body * smoothstep(0.12, 0.85, n + 0.35 * (1.0 - x)) * dt;
             od += rho;
             // (out of the world's shadow)
             let c = p + foot - (foot - up * u.jets[0].w);
@@ -66,7 +66,7 @@ fn plume_look(d: vec3f, dist: f32, spread: f32) -> vec4f {
         if (od <= 0.0) { continue; }
         // (fine grains throw the light on past them: a jet with the sun behind it shines)
         let ahead = max(dot(d, sun), 0.0);
-        let glow = u.sun_col.rgb * (0.30 + 1.3 * pow(ahead, 6.0)) * (lit / od);
+        let glow = u.sun_col.rgb * (0.75 + 2.2 * pow(ahead, 6.0)) * (lit / od);
         let t = exp(-od);
         l += tr * u.jets[j + 3].rgb * (glow + vec3f(0.012)) * (1.0 - t);
         tr *= t;
