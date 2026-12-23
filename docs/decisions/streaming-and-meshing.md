@@ -254,8 +254,10 @@ The structure [0109]:
   is `id_bits(id) | ao8 << 8 | join4 << 24` (the id at 0-7 and 16-19, the sides at 24-27 since "Block ids past 255",
   multiplayer-saves-and-data.md); `join_sides` sets bits 0..3 (u-, u+, v-, v+) where the in-plane neighbour
   is the same block and the cell in front of it does not hide its face by the mesher's own culling rule (air, glass,
-  fancy cutout blocks). A joining block's faces never merge (also on coarse levels). Quad bits 20..31 stay free for
-  other uses (0090 took 20..25 for cutout quads' wood bits).
+  fancy cutout blocks). `join_bits` also sets bits 20-23, the corners (u, v at u + 2v) whose two sides are joined and
+  whose diagonal is open. Faces of the same bits merge; coarse levels carry none (their bits 20-31 are the canopy's, and a
+  roof of lamps there took a patch's colour) and merge as any block [draft, 2026-12-23, "Casings join" in
+  rendering-and-lighting.md].
 - **Ambient occlusion** is per corner in the mesher: two sides and the diagonal, 2 bits a corner in the quad's spare
   high bits; greedy merging joins only open faces [0022].
 - Clutter default: 1 per 4 columns of its ground, on level-0 chunks (the range follows Detail); every column as the

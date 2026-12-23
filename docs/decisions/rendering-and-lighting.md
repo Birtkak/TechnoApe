@@ -142,13 +142,26 @@ Circular orbits on rails, pure functions of the world's time, the same on every 
   walls) [0072].
 - Blocks that give light show their own colour, unlit. New rows: copper (metal 0.6), a warm lamp and a blue lamp
   [0022].
-- **Joined lamps** [0085]: `joins = true` rows (lamp, blue lamp) glow as one surface. In `shader.wgsl` `texel_a`, with a
-  join mask the texel index is clamped `JOIN_FRAME` (2) texels in from each joined side before anything else, so the
-  frame there reads as the glow next to it; it works in the face's u, v before the per-face turning. The `lamp`
-  painting in `tools/paint_textures.py`: a two-texel frame (dark outside, shade inside) round an even glow of lit and
-  light patches with no core, four variants. An inner corner (two sides joined, the diagonal not) loses its frame
-  corner texel (`shortcut:` in the shader). Any block can join by data; the clamp suits a frame of `JOIN_FRAME`
-  texels. Mesher side: streaming-and-meshing.md.
+- **Joined lamps** [0085]: `joins = true` rows (lamp, blue lamp) glow as one surface, the frame on the outer edge only. In
+  `shader.wgsl` `texel_a`, before anything else and in the face's u, v before the per-face turning; how since
+  2026-12-23: the next entry. The `lamp` painting: a two-texel frame (dark outside, shade inside; at 32 px a metre four) round
+  an even glow of lit and light patches with no core, four variants. Mesher side: streaming-and-meshing.md.
+
+### Casings join into one surface [draft, 2026-12-23]
+The developer: "give all casings connected textures". The casings multiblock machines are built from, the walls they form, and
+the ship's plates (28 rows) have `joins = true`: a wall of one kind reads as one plate, its riveted frame round the outside only.
+A kind joins its own id alone, so two machines side by side, or a machine and loose casings, keep an edge between them; so does a
+part with a model of its own (an interface, a valve) in a wall.
+- `rim` (1/32 m, 1..8, 4 when left out): how wide the painted frame is. Over a joined side's frame `join_texel` draws out the texel
+  just inside it; with `grain = true` it mirrors what is inside, for a painting of grain and rivets, which would smear.
+- An inner corner (two sides joined, the diagonal open) has the two frames mitred, lamps too: four bits more in the quad.
+- A coarse level's quads carry no sides; the shader draws a joining block there with no frame at all.
+- A flying body's cubes know their joined sides (`rigid::met`), so a ship's walls look in flight as on its pad; a notch or a
+  step in the hull loses its inner corner's frame there (six bits a block, where the mesher has eight a face).
+- The tower slat's painting is moved down four texels, so a slat, not a gap, crosses the block's edge.
+Alternatives rejected: 47 painted tiles a kind (28 paintings by hand each); a joined model a block, as the fuel tanks (a pose a
+block a frame, where casings stand by the hundred).
+Not joined: blocks drawn by a model (column section, driver coil), the air intake (a round grille a block), plain metal blocks.
 
 ## Held light and the torch [0117, 0098]
 

@@ -108,6 +108,9 @@ struct Raw {
     stagger: f32,
     #[serde(default)]
     joins: bool,
+    rim: Option<u8>,
+    #[serde(default)]
+    grain: bool,
     #[serde(default)]
     wood: bool,
     fluff: Option<Fluff>,
@@ -355,6 +358,11 @@ pub struct Def {
     /// Neighbours of it in a wall join into one surface (lamps, ADR 0085): the mesher tells each face which of its
     /// four sides meet the same block, and the shader reads that side's frame texels from inside instead.
     pub joins: bool,
+    /// How wide a joining block's painted frame is, 1/32 m (`RIM` when its row names none): what goes from a joined side.
+    pub rim: u8,
+    /// Its painting is grain and rivets up to that frame, so what is inside is mirrored over a joined side's frame; else its edge is drawn out
+    /// over it, as even glow, plain plate and bands along it want.
+    pub grain: bool,
     /// Wood a tree grows from (log, branches): a bare crown's twigs start at it (ADR 0090).
     pub wood: bool,
     /// A cutout block's fluff (ADR 0090); None for any other.
@@ -513,6 +521,9 @@ impl Def {
     }
 }
 
+/// A joining block's frame when its row names no `rim`, 1/32 m: the lamps'.
+pub const RIM: u8 = 4;
+
 /// The seasons in the year's order (`<block>@<season>.png`, the Studio's tabs); `ROW[k]` is season k's look in
 /// `Def::tone` and the renderer's look table.
 pub const SEASONS: [&str; 4] = ["spring", "summer", "autumn", "winter"];
@@ -664,9 +675,15 @@ impl Registry {
                     return Err(format!("block '{}': melts names a fluid of data/fluids.toml and a share over 0 to 1, on a solid block", r.name));
                 }
             }
-            // a joining face's sides ride on the quad's bits 24-27, a cutout's twigs' and a bedding line's place
-            if r.joins && (r.see == See::Cutout || r.bedding > 0.0 || r.joints > 0) {
-                return Err(format!("block '{}': joins is for a block that is not cutout and has no bedding or joints", r.name));
+            // a joining face's sides and corners ride on the quad's bits 20-27, a cutout's twigs', a crack's and a slope's place
+            if r.joins && (r.see == See::Cutout || r.falls || r.bedding > 0.0 || r.joints > 0) {
+                return Err(format!("block '{}': joins is for a block that is not cutout, does not fall and has no bedding or joints", r.name));
+            }
+            if r.grain && !r.joins {
+                return Err(format!("block '{}': grain is for a block that joins", r.name));
+            }
+            if r.rim.is_some_and(|w| !r.joins || !(1..=8).contains(&w)) {
+                return Err(format!("block '{}': rim 1..8 (1/32 m), only on a block that joins", r.name));
             }
             if r.span > 16 || r.span > 0 && r.bedding == 0.0 {
                 return Err(format!("block '{}': span 1..16 columns, only on bedded rock", r.name));
@@ -693,7 +710,7 @@ impl Registry {
                 // shortcut: a cell loosened along a crack takes the dug block's rubble, so a block that yields does not crack
                 return Err(format!("block '{}': yields 1..64 of an item, on a block without bedding, joints or span", r.name));
             }
-            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, glow: r.glow, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, hung: r.hung, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, alike: None, above: None, below: None, seat: r.seat, lie: r.lie, seat_h: r.seat_h, low: r.low, diagonal: r.diagonal, dial: r.dial, lays: r.lays, climb: r.climb, faces: r.faces, fence: r.fence, carpet: r.carpet, decor: r.decor, swing: r.swing.clone(), shows: r.shows.clone(), sign: r.sign, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates, cools: None, density: r.density };
+            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, glow: r.glow, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, hung: r.hung, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rim: r.rim.unwrap_or(RIM), grain: r.grain, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, alike: None, above: None, below: None, seat: r.seat, lie: r.lie, seat_h: r.seat_h, low: r.low, diagonal: r.diagonal, dial: r.dial, lays: r.lays, climb: r.climb, faces: r.faces, fence: r.fence, carpet: r.carpet, decor: r.decor, swing: r.swing.clone(), shows: r.shows.clone(), sign: r.sign, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates, cools: None, density: r.density };
             if r.seat_h.is_some_and(|h| !(0.0..=1.0).contains(&h)) || r.seat_h.is_some() && !r.seat {
                 return Err(format!("block '{}': seat_h is 0..1 m in its cell, on a seat", r.name));
             }
@@ -1277,6 +1294,8 @@ opens = \"a\"", 1)).is_err(), "twins dig alike");
         let e = Registry::parse(&format!("{air}[[block]]\nid = 1\nname = \"x\"\nhardness = 1\nrubble = 4096\n")).err().unwrap();
         assert!(e.contains("'x'") && e.contains("over 4095"), "{e}");
         let joins = |extra: &str| Registry::parse(&format!("{air}[[block]]\nid = 1\nname = \"x\"\nhardness = 1\njoins = true\n{extra}"));
-        assert!(joins("").is_ok() && joins("see = \"cutout\"\n").is_err() && joins("rubble = 2\nbedding = 2\n").is_err());
+        assert!(joins("rim = 6\n").is_ok() && joins("rim = 0\n").is_err() && joins("rim = 9\n").is_err());
+        assert!(Registry::parse(&format!("{air}[[block]]\nid = 1\nname = \"x\"\nhardness = 1\nrim = 6\n")).is_err(), "a rim on a block that does not join");
+        assert!(joins("").is_ok() && joins("see = \"cutout\"\n").is_err() && joins("falls = true\n").is_err() && joins("rubble = 2\nbedding = 2\n").is_err());
     }
 }

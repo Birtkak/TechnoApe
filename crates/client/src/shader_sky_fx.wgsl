@@ -603,7 +603,13 @@ fn fx_colour(i: FxOut) -> vec3f {
     if (((i.info >> 14u) & 1u) == 1u) {
         // a rigid body's block (ADR 0226): its block's whole texture, its seed the cell its variation is picked by
         let cell = vec3i(i32(i.b & 0x3ffu), i32((i.b >> 10u) & 0x3ffu), i32(i.b >> 20u));
-        return texel(mat, dir, cell, select(uv, vec2f(0.5), flat_t), i.uvw.z, sn);
+        // (bit 15: a joining block's, whose seed's top six bits are the sides it meets its own kind on, +x, -x, +y, -y, +z,
+        // -z: here as a quad's u-, u+, v-, v+)
+        let met = select(0u, i.b >> 26u, ((i.info >> 15u) & 1u) == 1u);
+        let mu = (met >> (2u * ((a + 1u) % 3u))) & 3u;
+        let mv = (met >> (2u * ((a + 2u) % 3u))) & 3u;
+        let sides = (mu >> 1u) | ((mu & 1u) << 1u) | ((mv >> 1u) << 2u) | ((mv & 1u) << 3u);
+        return texel(mat | (sides << 24u), dir, cell, select(uv, vec2f(0.5), flat_t), i.uvw.z, sn);
     }
     let h = fx_hash(i.a);
     let base = vec2f(f32(h % 14u), f32((h >> 4u) % 14u));

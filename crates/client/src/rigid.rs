@@ -23,6 +23,15 @@ fn drawn(s: &Seen) -> f64 {
 }
 /// A block of a body drawn turned by the body (shader_sky_fx.wgsl `vs_fx`, `fx_colour`).
 pub(crate) const BODY_BIT: u32 = 1 << 14;
+/// And one of a kind that joins (`blocks::Def::joins`): its seed's top six bits are the sides (`SIDES`) it meets its own kind on.
+const JOINED_BIT: u32 = 1 << 15;
+
+/// Those bits of cell `c` of `body`, block `m`, as a flying ship's hull has them; None for a block that does not join.
+/// shortcut: a neighbour covered from the front counts, and an inner corner has no frame (the mesher tells both, 48 bits a block): at a
+/// notch or a step in a hull that much of the frame goes at lift-off.
+fn met(body: &Rigid, c: IVec3, m: u16) -> Option<u32> {
+    engine::blocks::BLOCKS.joins(m).then(|| (0..6).map(|k| ((body.cell(c + SIDES[k]) == m) as u32) << (26 + k)).sum())
+}
 
 pub(crate) struct Seen {
     pub body: Rigid,
@@ -274,8 +283,12 @@ pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
                 continue;
             }
             let wp = pos + rot * (c.as_dvec3() + 0.5 - com);
-            let info = fx::block_bits(m) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
-            let seed = (s.body.id.wrapping_mul(0x9e37_79b9)) ^ (c.x as u32) ^ (c.y as u32).rotate_left(10) ^ (c.z as u32).rotate_left(20);
+            let mut info = fx::block_bits(m) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
+            let mut seed = (s.body.id.wrapping_mul(0x9e37_79b9)) ^ (c.x as u32) ^ (c.y as u32).rotate_left(10) ^ (c.z as u32).rotate_left(20);
+            if let Some(sides) = met(&s.body, c, m) {
+                info |= JOINED_BIT;
+                seed = seed & 0x03ff_ffff | sides;
+            }
             out.push(FxGpu { p: (wp - centre).as_vec3().to_array(), size: 1.0, info, angle: angle as f32, a, b: seed, body: eye_or_slot });
         }
     }
@@ -828,6 +841,21 @@ mod tests {
             };
             assert_eq!(sorted(&seen[&id]), sorted(&Seen::new(w.rigid.get(id).unwrap().clone(), now)), "{set_:?}");
         }
+    }
+
+    /// A hull's blocks in flight know the sides they join on, so its walls look as they did on its pad.
+    #[test]
+    fn a_flying_hulls_blocks_know_the_sides_they_join_on() {
+        let w = World::new(256, 32, 1);
+        let mut bodies = engine::rigid::Bodies::default();
+        let p = w.bodies[0].centre + w.bodies[0].spawn * 300.0;
+        let [hull, stone] = ["ship hull", "stone"].map(|n| engine::blocks::BLOCKS.id(n));
+        bodies.spawn(IVec3::new(4, 1, 1), vec![hull, hull, hull, stone], p, DQuat::IDENTITY, false);
+        let t0 = Instant::now();
+        let mut seen = BTreeMap::new();
+        take(&w, &mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![], loose: vec![] }, t0);
+        let got: Vec<_> = cubes(&w, &seen, p, t0, &|_| None).iter().map(|q| (q.info & JOINED_BIT != 0).then_some(q.b >> 26)).collect();
+        assert_eq!(got, [Some(1), Some(3), Some(2), None], "+x, both, -x, and stone joins nothing");
     }
 
     #[test]

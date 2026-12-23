@@ -96,7 +96,7 @@ struct Chunk { base: vec3i, info: u32, off: u32, opq: u32, clim: u32, sto: u32 }
 @group(0) @binding(27) var cl_n: texture_3d<f32>;
 @group(0) @binding(1) var<storage, read> quads: array<vec2u>;
 @group(0) @binding(2) var<storage, read> chunks: array<Chunk>;
-// a block's look from data/blocks.toml (ADR 0013): info = pattern | metal (0..255) << 16 | gives light
+// a block's look from data/blocks.toml (ADR 0013): info = pattern | a joining block's rim (1/32 m) << 8 and grain << 12 | metal (0..255) << 16 | gives light
 // << 24 | cutout << 25 (ADR 0069) | glass << 26 | joins << 27 | laid << 28 | glow - 1 << 30; patterns 0 plain, 1 grass, 2 stone, 11 leaves (holes)
 // (ADR 0039) and a pattern's second and third colours, its size in texels, amount and grain contrast; the
 // painted faces (ADR 0045, gpu.rs `looks_of`: 16 bits a face, layer | variants - 1 << 12 | painted << 15; top
