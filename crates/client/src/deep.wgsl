@@ -6,19 +6,6 @@
 const DP_STEPS: i32 = 84;
 const DP_WRAP: f32 = 16384.0;
 
-fn dp_noise(p: vec3f, cells: i32) -> f32 {
-    let i = vec3i(floor(p));
-    let f = fract(p);
-    let s = f * f * (3.0 - 2.0 * f);
-    let m = cells - 1;
-    let e = vec2i(0, 1);
-    let a = mix(murk_hash(i & vec3i(m)), murk_hash((i + e.yxx) & vec3i(m)), s.x);
-    let b = mix(murk_hash((i + e.xyx) & vec3i(m)), murk_hash((i + e.yyx) & vec3i(m)), s.x);
-    let c = mix(murk_hash((i + e.xxy) & vec3i(m)), murk_hash((i + e.yxy) & vec3i(m)), s.x);
-    let d = mix(murk_hash((i + e.xyy) & vec3i(m)), murk_hash((i + e.yyy) & vec3i(m)), s.x);
-    return mix(mix(a, b, s.y), mix(c, d, s.y), s.z);
-}
-
 // how much of the sun's light is left `z` m under the cloud tops, by colour: blue goes first (deep.rs `light` is the same)
 fn dp_light(z: f32) -> vec3f {
     return exp(-max(z, 0.0) * vec3f(0.00055, 0.00080, 0.00135));
@@ -39,18 +26,20 @@ fn dp_air(z: f32) -> vec3f {
     return mix(brown, vec3f(0.80, 0.56, 0.36), smoothstep(500.0, 1600.0, z));
 }
 
-// deck k's cloud `z` m down at `at` (the gas's own drifting axes): 0 none, 1 thickest. A slow noise says how high its heaps stand
-// there, of the deck's height, and where it is open to what is under it; finer ones tear them
-fn dp_cloud(k: i32, z: f32, at: vec3f, fine: bool) -> f32 {
-    let deck = u.deep[4 + 2 * k];
-    let h = clamp((deck.y - z) / (deck.y - deck.x), 0.0, 1.0); // 0 at its foot, 1 at its top
-    let slow = dp_noise(at / 512.0, 32) * 0.66 + dp_noise(at / 128.0 + 7.0, 128) * 0.34;
-    let heap = (slow - 0.5 + (deck.w - 0.5) * 0.55) * 3.0 + 0.42 - h;
-    // (what is far from a heap's edge needs no finer noise)
-    if (heap < -0.3) { return 0.0; }
-    var torn = 0.0;
-    if (fine) { torn = (dp_noise(at / 32.0 + 3.0, 512) - 0.5) * 0.55 + (dp_noise(at / 8.0, 2048) - 0.5) * 0.22; }
-    return smoothstep(0.0, 0.3, heap + torn) * smoothstep(0.0, 0.1, h) * (0.75 + 0.9 * torn);
+// how high deck k's cloud stands over the height `h` (0 at its foot, 1 at its top) at `at` (the gas's own drifting axes), of the
+// deck's height: under 0 there is none. (clouds.wgsl `cl_puff`: x where heaps stand, y their billows)
+fn dp_heap(k: i32, h: f32, at: vec3f) -> f32 {
+    let cover = u.deep[4 + 2 * k].w;
+    return (cl_puff(at / 2048.0).x - 1.0 + cover) / cover * 1.25 + 0.05 - h;
+}
+
+// deck k's cloud there: 0 none, 1 thickest; torn by its billows, `t` m off, near by finer ones too
+fn dp_cloud(heap: f32, h: f32, at: vec3f, t: f32) -> f32 {
+    // (what is far from a heap's edge needs no more noise)
+    if (heap < -0.35) { return 0.0; }
+    var torn = (cl_puff(at / 256.0).y - 0.5) * 0.7 * (1.0 - smoothstep(2500.0, 7000.0, t));
+    if (t < 400.0) { torn += (cl_puff(at / 64.0).y - 0.5) * 0.35; }
+    return smoothstep(0.0, 0.3, heap + torn) * smoothstep(0.0, 0.1, h) * (0.75 + 0.5 * torn);
 }
 
 // where the ray (its nearest point to the centre `b` m on, `h2` off it squared) next crosses a deck's edge after `t`
@@ -99,7 +88,7 @@ fn deep_look(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
             if (z0 >= u.deep[4 + 2 * j].x && z0 < u.deep[4 + 2 * j].y) { k = j; }
         }
         let next = min(dp_next(b, h2, t), end);
-        var dt = 4.5 + 0.034 * t;
+        var dt = min(5.0 + 0.034 * t, 50.0);
         if (k < 0) { dt = select(150.0 + 0.35 * t, 14.0 + 0.05 * t, z0 > 2400.0); }
         if (k != was) { dt *= 0.25 + 0.75 * dither; }
         was = k;
@@ -116,7 +105,7 @@ fn deep_look(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
         // (deep down hot gas wells up through cooler: all there is to see there)
         if (z > 2400.0 && t < 1200.0) {
             let q = u.deep[2].xyz + murk_turn(u.deep[1], d * (t + 0.5 * dt));
-            glow *= 0.25 + 1.5 * smoothstep(0.25, 0.8, dp_noise(q / 128.0, 128) * 0.65 + dp_noise(q / 32.0 + 3.0, 512) * 0.35);
+            glow *= 0.25 + 1.5 * smoothstep(0.25, 0.8, cl_puff(q / 512.0).x * 0.7 + cl_puff(q / 128.0).y * 0.3);
         }
         // the gas between: its light, brighter towards the sun near the top
         let halo = pow(max(dot(d, sun), 0.0), 6.0) * exp(-max(z, 0.0) / 500.0);
@@ -126,14 +115,15 @@ fn deep_look(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
         var sigma = hz;
         if (k >= 0) {
             let q = u.deep[2].xyz + murk_turn(u.deep[1], d * (t + 0.5 * dt));
-            let cl = dp_cloud(k, z, q, t < 1500.0);
+            let deck = u.deep[4 + 2 * k];
+            let h = clamp((deck.y - z) / (deck.y - deck.x), 0.0, 1.0);
+            let heap = dp_heap(k, h, q);
+            let cl = dp_cloud(heap, h, q, t);
             if (cl > 0.002) {
-                let deck = u.deep[4 + 2 * k];
                 let own = u.deep[5 + 2 * k].rgb;
-                let h = clamp((deck.y - z) / (deck.y - deck.x), 0.0, 1.0);
-                // its sunny side: thinner towards the sun, or it stands in its own shade
-                let shade = dp_cloud(k, z - 45.0 * mu, q + sun_at * 45.0, false);
-                let side = mix(clamp(0.70 + 0.75 * (cl - shade), 0.28, 1.35), 0.85, smoothstep(1200.0, 4500.0, t));
+                // its sunny side: the heap is lower towards the sun, or it stands in its own shade
+                let shade = dp_heap(k, h + 60.0 * mu / (deck.y - deck.x), q + sun_at * 60.0);
+                let side = mix(clamp(0.72 + 0.9 * (heap - shade) + 0.35 * (cl - 0.6), 0.28, 1.35), 0.85, smoothstep(1500.0, 5000.0, t));
                 let body = side * (0.45 + 0.55 * h);
                 var col = own * light * body * 1.25;
                 if (k == 0) { col = mix(col, c * (0.35 + 1.05 * body), disc); }
