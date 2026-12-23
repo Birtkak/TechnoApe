@@ -465,7 +465,7 @@ mod tests {
             for b in &bits {
                 assert_eq!(b.body, EYE_SLOT as u32);
                 // (from the ship's middle, 2 m in from the hole's)
-                let p = Vec3::from(b.p);
+                let p = glam::Vec3::from(b.p);
                 assert!((-1.6..0.7).contains(&p.x) && p.y.abs() < 1.5 && p.z.abs() < 1.5, "{p} at {ms} ms");
             }
         }

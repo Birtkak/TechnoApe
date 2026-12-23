@@ -2190,6 +2190,12 @@ look = "white steel"
 tip = ["blue: A payload for a launch gantry", "Stand beside the gantry and it takes you to the space station"]
 
 [[item]]
+name = "fuel tanker"
+stack = 1
+look = "white steel"
+tip = ["blue: A payload for a launch gantry", "Put propellant canisters or fusion cells in with it: it fills the space station's tanks for your ships"]
+
+[[item]]
 name = "lab capsule"
 stack = 1
 look = "white steel"

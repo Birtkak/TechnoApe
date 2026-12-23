@@ -23,6 +23,8 @@ const WAIT_S: u32 = 300;
 const STOPPED_S: u32 = 900;
 /// The most stacks a supply pod takes.
 const POD: usize = 9;
+/// The most stacks of ships' fuel a tanker takes.
+const TANKER: usize = 4;
 /// A satellite must stand this high over a rectenna's horizon, as a sine (some 10 degrees).
 const LOW: f64 = 0.17;
 /// How far round a probe it surveys, m, and the most ore bodies it tells of.
@@ -59,14 +61,16 @@ pub(super) struct Kept {
     pub(super) probes: BTreeMap<u16, Block>,
     /// Where mission control set a gantry to fly to, by its cell; one without flies to `moon`.
     pub(super) bound: BTreeMap<PileKey, u16>,
+    /// What the station's tanks hold for ships, kg, by the kind of engine that burns it.
+    pub(super) fuel: BTreeMap<String, f64>,
 }
 
 /// A stack in the file by its item's name: item ids move when rows are added.
 type Named = (String, u16, u64);
 /// `Kept` as the file holds it, after a byte that is its version.
 type KeptFile = (Vec<Sat>, u32, Vec<(Does, Block, u16, f64, Vec<Named>)>, Option<Block>, Vec<(u16, u32)>, u32);
-/// 1: without the station; 2: it after the rest; 3: the other bodies' probes and the gantries' destinations after that.
-const VERSION: u8 = 3;
+/// 1: without the station; 2: it after the rest; 3: the other bodies' probes and the gantries' destinations after that; 4: the station's fuel last.
+const VERSION: u8 = 4;
 /// What version 3 adds: (`probes`, `bound`).
 type Far = (Vec<Block>, Vec<(Block, u16)>);
 
@@ -77,20 +81,21 @@ impl Kept {
         let file: KeptFile = (self.sats.clone(), self.next, flights, self.probe, self.told.iter().copied().collect(), self.launched);
         let mut b = vec![VERSION];
         let far: Far = (self.probes.values().copied().collect(), self.bound.iter().map(|(k, i)| (unkey(*k), *i)).collect());
-        b.extend(postcard::to_allocvec(&(file, &self.station, far)).expect("the satellites serialise"));
+        b.extend(postcard::to_allocvec(&(file, &self.station, far, &self.fuel)).expect("the satellites serialise"));
         b
     }
     pub(super) fn from_bytes(b: &[u8]) -> Result<Kept, String> {
-        let (f, station, (probes, bound)): (KeptFile, _, Far) = match b.split_first() {
-            Some((1, b)) => (postcard::from_bytes(b).map_err(|e| e.to_string())?, None, Far::default()),
-            Some((2, b)) => postcard::from_bytes(b).map(|(f, s)| (f, s, Far::default())).map_err(|e| e.to_string())?,
+        let (f, station, (probes, bound), fuel): (KeptFile, _, Far, _) = match b.split_first() {
+            Some((1, b)) => (postcard::from_bytes(b).map_err(|e| e.to_string())?, None, Far::default(), BTreeMap::new()),
+            Some((2, b)) => postcard::from_bytes(b).map(|(f, s)| (f, s, Far::default(), BTreeMap::new())).map_err(|e| e.to_string())?,
+            Some((3, b)) => postcard::from_bytes(b).map(|(f, s, far)| (f, s, far, BTreeMap::new())).map_err(|e| e.to_string())?,
             Some((&VERSION, b)) => postcard::from_bytes(b).map_err(|e| e.to_string())?,
             _ => return Err("the satellites' file is of another version".into()),
         };
         // (an item this build has no more is left out)
         let stack = |(name, n, payload): Named| ITEMS.named(&name).map(|item| Stack { payload, ..Stack::new(item, n) });
         let flights = f.2.into_iter().map(|(kind, gantry, to, lands, c)| Flight { kind, gantry, to, lands, cargo: c.into_iter().filter_map(stack).collect() }).collect();
-        Ok(Kept { sats: f.0, next: f.1, flights, probe: f.3, told: f.4.into_iter().collect(), launched: f.5, station, probes: probes.into_iter().map(|b| (b.body, b)).collect(), bound: bound.into_iter().map(|(b, i)| (key(b), i)).collect() })
+        Ok(Kept { sats: f.0, next: f.1, flights, probe: f.3, told: f.4.into_iter().collect(), launched: f.5, station, probes: probes.into_iter().map(|b| (b.body, b)).collect(), bound: bound.into_iter().map(|(b, i)| (key(b), i)).collect(), fuel })
     }
 }
 
@@ -124,6 +129,9 @@ impl Kept {
         if let Some(s) = &mut self.station {
             s.modules = s.modules.clamp(1, crate::station::MODULES);
         }
+        let n = self.station.as_ref().map_or(0, |s| s.modules);
+        self.fuel.retain(|k, kg| kg.is_finite() && *kg > 0.0 && crate::station::depot(k, n) > 0.0);
+        self.fuel.iter_mut().for_each(|(k, kg)| *kg = kg.min(crate::station::depot(k, n)));
     }
 }
 
@@ -153,6 +161,8 @@ pub(super) struct Space {
     /// The riders of crew capsules under way: player, rocket, and where they stood; and who stands on the station's hatch, for how many seconds.
     pub(super) riding: Vec<(u32, u32, DVec3)>,
     pub(super) hatch: HashMap<u32, u32>,
+    /// Who stepped into the station from the ship docked there, by name: its hatch leads them back to it.
+    pub(super) visiting: BTreeSet<String>,
     /// The share of a satellite's beam each rectenna gets.
     beams: HashMap<PileKey, f64>,
     /// Whether the bodies a save kept of rockets were cleared away.
@@ -272,7 +282,7 @@ impl Server {
         let load = slots.iter().flatten().find_map(|s| orbit::payload(s.item));
         let mut lacks = Vec::new();
         match load {
-            None => lacks.push("A payload: a satellite, a probe or a supply pod".to_string()),
+            None => lacks.push("A payload: a satellite, a probe, a supply pod or something for the space station".to_string()),
             Some(p) => {
                 let (to, _, fuel) = self.course(b, p);
                 let name = &self.world.bodies[to as usize].name;
@@ -292,6 +302,11 @@ impl Server {
                 match p.kind {
                     Does::Station => lacks.extend(self.module_lacks(b)),
                     Does::Lab | Does::Crew if self.outpost(b.body).is_none() => lacks.push("A space station to fly to: launch a station module".into()),
+                    Does::Fuel if self.outpost(b.body).is_none() => lacks.push("A space station to fly to: launch a station module".into()),
+                    Does::Fuel if self.tanker_load(slots, fuel).is_empty() => {
+                        let full = engine::ship::SHIPS.depot.iter().all(|d| self.depot_room(&d.engine) < 1.0);
+                        lacks.push(if full { "Nothing: the space station's tanks are full".into() } else { format!("Fuel to bring: more {}s than the launch burns, or fusion cells, that the station has room for", orbit::FUEL) });
+                    }
                     Does::Crew if self.boarder(b).is_none() => lacks.push("Someone beside the gantry to ride along".into()),
                     _ => {}
                 }
@@ -330,6 +345,30 @@ impl Server {
         }
         let ours = [ITEMS.named(orbit::ROCKET), ITEMS.named(orbit::FUEL), ITEMS.named(orbit::BOOSTER)];
         (0..slots.len()).filter(|&k| slots[k].is_some_and(|s| !ours.contains(&Some(s.item)) && orbit::payload(s.item).is_none())).take(POD).collect()
+    }
+
+    /// The ships' fuel a tanker takes from a gantry's `slots`: what the launch, of `fuel` canisters, leaves, `TANKER` stacks at most, and no
+    /// more than the station has room for.
+    fn tanker_load(&self, slots: &[Slot], fuel: u16) -> Vec<Stack> {
+        let count = |item: Option<u16>| slots.iter().flatten().filter(|s| Some(s.item) == item && s.payload == 0).map(|s| s.n as u32).sum::<u32>();
+        let burnt = orbit::burns(fuel, count(ITEMS.named(orbit::BOOSTER))).0 as u32;
+        let mut left = TANKER;
+        let mut load = Vec::new();
+        for d in &engine::ship::SHIPS.depot {
+            let mut room = self.depot_room(&d.engine);
+            for f in engine::ship::SHIPS.fuel.iter().filter(|f| f.engine == d.engine) {
+                let Some(item) = ITEMS.named(&f.item) else { continue };
+                let has = count(Some(item)).saturating_sub(if f.item == orbit::FUEL { burnt } else { 0 });
+                let mut n = has.min((room / f.kg).max(0.0) as u32);
+                room -= n.min(left as u32 * ITEMS.stack(item) as u32) as f64 * f.kg;
+                while n > 0 && left > 0 {
+                    let s = n.min(ITEMS.stack(item) as u32);
+                    load.push(Stack::new(item, s as u16));
+                    (n, left) = (n - s, left - 1);
+                }
+            }
+        }
+        load
     }
 
     /// Whether nothing at all is over `b`, up to where blocks end.
@@ -396,11 +435,11 @@ impl Server {
     fn waits_for_load(&mut self, b: Block, r: &Ready) -> bool {
         let k = key(b);
         let Ready::Go(p) = r else { return false };
-        if p.kind != Does::Supply || self.space.hand.contains(&k) || self.pad_on(self.bound_for(b)).is_none() {
+        if self.space.hand.contains(&k) || !(p.kind == Does::Fuel || p.kind == Does::Supply && self.pad_on(self.bound_for(b)).is_some()) {
             return false;
         }
         let slots = &self.chests[&k];
-        let full = self.cargo(slots, p).iter().filter(|i| slots[**i].is_some_and(|s| s.n >= ITEMS.stack(s.item))).count() >= POD;
+        let full = if p.kind == Does::Fuel { self.tanker_load(slots, p.fuel).iter().filter(|s| s.n >= ITEMS.stack(s.item)).count() >= TANKER } else { self.cargo(slots, p).iter().filter(|i| slots[**i].is_some_and(|s| s.n >= ITEMS.stack(s.item))).count() >= POD };
         let n = self.space.waited.entry(k).or_insert(0);
         *n += 1;
         !full && *n <= WAIT_S
@@ -448,11 +487,16 @@ impl Server {
     fn launch(&mut self, b: Block, p: &'static Payload) {
         let k = key(b);
         let Some(mut slots) = self.chests.remove(&k) else { return };
-        let cargo: Vec<Stack> = self.cargo(&slots, p).into_iter().filter_map(|i| slots[i].take()).collect();
+        let mut cargo: Vec<Stack> = self.cargo(&slots, p).into_iter().filter_map(|i| slots[i].take()).collect();
         let booster = ITEMS.named(orbit::BOOSTER);
         let held = slots.iter().flatten().filter(|s| Some(s.item) == booster && s.payload == 0).map(|s| s.n as u32).sum();
         let (fuel, charges) = orbit::burns(self.course(b, p).2, held);
-        for (item, n) in [(ITEMS.named(orbit::ROCKET), 1), (ITEMS.named(orbit::FUEL), fuel), (booster, charges), (Some(p.item), 1)] {
+        // (a tanker is filled from the canisters and cells, which stay here empty)
+        if p.kind == Does::Fuel {
+            cargo = self.tanker_load(&slots, p.fuel);
+        }
+        let poured: Vec<(Option<u16>, u16)> = cargo.iter().filter(|_| p.kind == Does::Fuel).map(|s| (Some(s.item), s.n)).collect();
+        for (item, n) in [(ITEMS.named(orbit::ROCKET), 1), (ITEMS.named(orbit::FUEL), fuel), (booster, charges), (Some(p.item), 1)].into_iter().chain(poured.iter().copied()) {
             let Some(item) = item.filter(|_| n > 0) else { continue };
             let mut left = n;
             for s in slots.iter_mut() {
@@ -465,11 +509,19 @@ impl Server {
             }
             self.book(item, -(n as i64));
         }
-        for s in &cargo {
+        for s in cargo.iter().filter(|_| p.kind != Does::Fuel) {
             self.book(s.item, -(s.n as i64));
         }
         if slots.iter().any(Option::is_some) {
             self.chests.insert(k, slots);
+        }
+        for s in cargo.iter().filter(|_| p.kind == Does::Fuel) {
+            let Some((e, n)) = crate::station::fuel_of(s.item).and_then(|f| f.leaves.as_ref()).and_then(|(e, n)| Some((ITEMS.named(e)?, *n as u16 * s.n))) else { continue };
+            self.book(e, n as i64);
+            let over_n = self.fill(b, Stack::new(e, n));
+            if over_n > 0 {
+                self.lay(over(b, 1), vec![Stack::new(e, over_n)], (0, 0));
+            }
         }
         // the rocket seen, its engine lit
         if let Some(id) = self.space.standing.remove(&k) {
@@ -503,7 +555,7 @@ impl Server {
             Way::Station => {
                 // (a lab capsule grows as many as the station has room for as it comes)
                 let n = self.outpost(b.body).map_or(0, |s| s.0.modules as u16);
-                let cargo = if p.kind == Does::Lab { ITEMS.named("space-grown crystal").map(|i| Stack::new(i, crate::station::LAB * n)).into_iter().collect() } else { Vec::new() };
+                let cargo = if p.kind == Does::Fuel { cargo } else if p.kind == Does::Lab { ITEMS.named("space-grown crystal").map(|i| Stack::new(i, crate::station::LAB * n)).into_iter().collect() } else { Vec::new() };
                 self.space.kept.flights.push(Flight { kind: p.kind, gantry: b, to: b.body, lands: now + p.trip, cargo });
                 if p.kind == Does::Lab { format!("Lift-off: the {} is home again in {}", p.name, span(p.trip)) } else { format!("Lift-off: the {} docks in {}", p.name, span(p.trip)) }
             }
@@ -639,6 +691,21 @@ impl Server {
             if f.kind == Does::Station {
                 let line = self.dock(f.gantry);
                 self.say(line);
+                continue;
+            }
+            if f.kind == Does::Fuel {
+                let line = self.dock_tanker(f.gantry.body, &f.cargo);
+                self.say(line);
+                // (with a landing pad on the ground the rocket and the tanker come home to fly again)
+                if let Some(pad) = self.pad_on(f.to) {
+                    for i in [Some(orbit::of(Does::Fuel).item), ITEMS.named(orbit::ROCKET)].into_iter().flatten() {
+                        self.book(i, 1);
+                        if self.fill(pad, Stack::new(i, 1)) > 0 {
+                            self.lay(over(pad, 1), vec![Stack::new(i, 1)], (0, 0));
+                        }
+                    }
+                    self.near(pad, "The fuel tanker and its rocket are back on the landing pad");
+                }
                 continue;
             }
             // a pod bound for a landing pad comes down on it whole: the rocket and the pod are there to fly again
@@ -904,12 +971,16 @@ impl Server {
         if kept.sats.len() > 12 {
             rows.push((format!("and {} more", kept.sats.len() - 12), 0));
         }
-        rows.splice(0..0, station);
+        let fuel = self.outpost(b.body).into_iter().flat_map(|s| engine::ship::SHIPS.depot.iter().map(move |d| (&d.engine, s.0.modules))).map(|(e, n)| {
+            let kg = kept.fuel.get(e).copied().unwrap_or(0.0);
+            (format!("  {}", crate::station::tanks(e, kg, n)), if kg > 0.0 { 1 } else { 0 })
+        });
+        rows.splice(0..0, station.into_iter().chain(fuel));
         if rows.is_empty() {
             rows.push(("Nothing yet".into(), 0));
         }
         sheets.push(Sheet { title: 1, rows });
-        let mut rows: Vec<(String, u8)> = kept.flights.iter().map(|f| (format!("{} to {}, lands in {}", if f.to == f.gantry.body && f.kind == Does::Probe { "capsule".into() } else { self.called(orbit::of(f.kind), f.to) }, self.world.bodies[f.to as usize].name, span(f.lands - now)), 1)).collect();
+        let mut rows: Vec<(String, u8)> = kept.flights.iter().map(|f| (if matches!(f.kind, Does::Fuel | Does::Station) { format!("{} to the space station, docks in {}", orbit::of(f.kind).name, span(f.lands - now)) } else { format!("{} to {}, lands in {}", if f.to == f.gantry.body && f.kind == Does::Probe { "capsule".into() } else { self.called(orbit::of(f.kind), f.to) }, self.world.bodies[f.to as usize].name, span(f.lands - now)) }, 1)).collect();
         rows.truncate(8);
         let pads = |i: usize| self.space.pads.iter().filter(|k| unkey(**k).body as usize == i).count();
         for (i, x) in self.world.bodies.iter().enumerate().filter(|x| pads(x.0) > 0) {

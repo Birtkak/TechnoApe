@@ -276,7 +276,7 @@ impl Server {
             },
             Storm::Calm => return String::new(),
         };
-        format!(" Careful: a solar storm {when}. Wait it out down here, or have a place aboard with full tanks or thick walls all round.")
+        format!(" Careful: a solar storm {when}. Wait it out on the ground, or have a place aboard with full tanks or thick walls all round.")
     }
 
     /// The holes of the ships in flight as saved and hashed.

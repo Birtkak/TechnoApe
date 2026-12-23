@@ -1815,3 +1815,5 @@ data/textures/machine works wall.png
 data/textures/meteor shield.png
 data/models/hull patch.toml
 data/models/hull patch.png
+data/models/fuel tanker.toml
+data/models/fuel tanker.png

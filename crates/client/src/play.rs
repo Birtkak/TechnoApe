@@ -1268,8 +1268,8 @@ impl App {
             // a rigid body aimed at (bugs/2026-11-26_14-51-04): the dig button breaks its block, the place button
             // puts the block in hand on it; the server judges both and sends the body again
             // (survival's break is held for the block's dig time: `body_dig_step`)
-            // at a ship's helm ([draft]): the place button lets go of it, a number picks where the autopilot flies, 0 or the number again
-            // flies by hand
+            // at a ship's helm ([draft]): the place button lets go of it, a number picks where the autopilot flies, 0 the space station, or
+            // docked there steps into it; the number again flies by hand
             "R" if self.helm.is_some() => {
                 let h = self.helm.unwrap();
                 self.link.send(ToServer::Touch { id: h.body, at: DVec3::from_array(h.seat).floor().as_ivec3().to_array() });
@@ -1278,7 +1278,14 @@ impl App {
             "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.helm.is_some() => {
                 let to = a.parse::<u16>().unwrap() - 1;
                 if (to as usize) < self.world.bodies.len() {
-                    self.link.send(ToServer::Bound((self.helm.unwrap().to != Some(to)).then_some(to)));
+                    let again = self.helm.unwrap().to.is_some_and(|t| engine::ship::Goal::of(t).body() == Some(to));
+                    self.link.send(ToServer::Bound((!again).then_some(to)));
+                }
+            }
+            "0" => {
+                if let Some(h) = &self.helm {
+                    let again = h.dock == engine::ship::Dock::Away && h.to == Some(engine::ship::STATION);
+                    self.link.send(ToServer::Bound((!again).then_some(engine::ship::STATION)));
                 }
             }
             // (and a hole a meteoroid made in its hull, `dangers`)

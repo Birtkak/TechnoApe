@@ -694,7 +694,7 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
 - **The space station** (`server::station`) is one rigid build, held by the solver's leave at the height where an orbit takes as long as a turn of
   the planet, so it does not move in the world's own frame and can be walked in, dug and built on with what rigid bodies had already. Modules
   come as payloads and are joined to its end. Inside its first hull there is air, whatever is dug open. Its use on the ground: crystals that grow
-  only there (a lab capsule, 8 a module), for solar panels of 45 %. Not done: machines that work aboard, a way for ships to dock.
+  only there (a lab capsule, 8 a module), for solar panels of 45 %. Ships dock there to fill up (below). Not done: machines that work aboard.
 - **A cargo route is two gantries and two landing pads.** Nothing is set up: a loaded gantry flies when the pad over there has room for a whole
   load, full or after five minutes; one that stops says why. The destination is a planet's moon and back until mission control sets the gantry's to another planet ([0578, 2026-12-22]): `[[planet]]` rows in
   `data/satellites.toml` say how long the trip is and what it burns (Mars 20 min, the developer's figure for chemical engines; twice the canisters). One without a
@@ -735,6 +735,14 @@ of it again, and the autopilot says so before the trip, but flies.
   numbers (7.77 MN at 2580 m/s) and a tank of 27 t in a lighter shell than 27 small ones. Tanks that touch are filled as one.
 - `ship life support` runs on its own fuel cell, no wire: with an oxygen tank in it, it keeps the closed cabin it stands in fit to breathe, in
   flight and landed, at the habitat air unit's figures. An open hatch or a hole loses the air. A small ship may fly without it, in suits.
+- **Ships fill up at the space station** ([number at merge, 2026-12-23]; the developer: refuel ships at the station, so longer trips are possible). The climb to 3 km is
+  the dear part of a trip and leaving from the station's height costs less, so full tanks up there reach farther. The autopilot flies up, docks beside the
+  station (held there, no docking port to build or aim at), fills the tanks in 15 s and goes on; a trip the tanks do not reach takes the stop by itself.
+  Mine, open to change: the station has tanks of its own, 32 t of propellant and 648 kg of fusion cells a module (`[[depot]]` in `data/ships.toml`), filled by
+  fuel tankers from a launch gantry; the way between ground and station takes 2 minutes, on fusion 1, and is a smooth path as a crossing is, paid as a coast to that
+  height; the way down ends over level ground 150 m or more from the gantry. One berth. In creative a ship fills up for nothing.
+  A goal is a `u16` in save and wire (`ship::Goal`): a body's number, 0xFFFF the station, a body's plus 0x8000 by way of the station. PROTOCOL 0x7A_002F
+  (`Helm` tells the dock and the station's fuel), `<save>.space` version 4 (the station's fuel last; 1 to 3 still read).
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
 
 ### Dangers on a ship's crossing [draft, 2026-12-23]

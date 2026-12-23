@@ -635,6 +635,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The space station: launch a **station module** and the station stands over the gantry's side of the planet; each one after it makes it
   longer (8 at the most). Launch a **crew capsule** and stand beside the gantry: it takes you up. There is air inside, none outside. Stand on
   the yellow **docking hatch** in the floor for five seconds to go home. The station is dug and built on as any block build.
+- **Refuel at the station** ([draft]): launch a **fuel tanker** with more propellant canisters in the gantry than the launch burns (8), up to four
+  stacks, or with fusion cells: they fill the station's tanks (32 t of propellant and 648 kg of fusion cells for each module), the empties stay in the
+  gantry. With a landing pad on the ground its rocket and the tanker come back. At a ship's helm 0 flies to the station (2 minutes, fusion 1), where it docks
+  and fills up by itself; 1 to 9 then pick where to go, jump casts off. A trip the tanks do not reach stops at the station by itself when that
+  is enough. Docked, 0 steps into the station and the yellow hatch leads back to the ship. Mission control shows the station's fuel. `/give fuel_tanker`. In
+  creative a docked ship fills up for nothing. Check: `cargo test -p server station`, `cargo test -p server tanker`.
 - A **lab capsule** is back after 10 minutes with 8 crystals for each module of the station; they make crystal solar panels (45 %, a plain one is 20 %).
 - **Cargo routes:** a **landing pad** (a chest) on the other body takes the supply pod with its rocket whole, so both can fly again: the way back costs
   propellant alone. A gantry and a pad on Terra and on Luna, belts from pad to gantry, and goods go round by themselves. A

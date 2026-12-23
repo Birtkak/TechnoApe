@@ -263,6 +263,7 @@ fn a_storm_comes_through_the_hull() {
     let start = engine::radiation::storm_start(s.seed, 0);
     let warn = engine::radiation::RAD.warn_s;
     let clock = |s: &mut Server, t: f64| s.tick0 = ((t * TICK_HZ).round() as u64).wrapping_sub(s.tick);
+    assert_eq!(s.storm_ahead(300.0), "", "the autopilot has nothing to add in the calm");
     clock(&mut s, start - warn - 1.0);
     run(&mut s, 3.0);
     let said = chat(&l[0]);
@@ -270,6 +271,7 @@ fn a_storm_comes_through_the_hull() {
     clock(&mut s, start - 0.5);
     run(&mut s, 3.0);
     assert!(chat(&l[0]).iter().any(|t| t.contains("The solar storm is here")));
+    assert!(s.storm_ahead(300.0).contains("a solar storm is on now"), "{}", s.storm_ahead(300.0));
     let on = s.clients[0].rad_rate;
     let secs = engine::radiation::RAD.hours * engine::sky::DAY / 24.0;
     let b = s.world.rigid.get(s.ships[0].body).unwrap();
