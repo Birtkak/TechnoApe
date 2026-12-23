@@ -216,8 +216,10 @@ impl Server {
             // water a work takes out of a container leaves the world's water as steam: booked as removed
             let water = |f: &engine::furnace::Furnace| f.slots.iter().flatten().filter(|s| ITEMS.get(s.item).and_then(|d| d.full.as_ref()).is_some_and(|w| w.0 == "water")).map(|s| s.payload as i64).sum::<i64>();
             let before = water(f);
+            let fuel = f.slots[engine::furnace::FUEL];
             let moved = f.step(def, &RECIPES, dt, drive);
-            let (lit, smoke) = (fuel_burnt(&moved), smoke_of(&moved));
+            let burnt = burnt(fuel, f.slots[engine::furnace::FUEL]);
+            let (lit, smoke) = (fuel_burnt(&burnt), smoke_of(&burnt));
             self.removed += before - water(f);
             self.factory.note(self.tick, k, &moved);
             for (item, d) in moved {
@@ -319,6 +321,14 @@ impl Server {
     pub(super) fn furnace_slots(&self, at: Block) -> Vec<Slot> {
         self.furnaces.get(&key(at)).map_or_else(|| Furnace::default().slots, |f| f.slots.clone())
     }
+}
+
+/// What a step took from a furnace's fuel slot (`was`, `now` after it), as `moved` has it: what burned. `moved` alone does not say: a
+/// sawmill's log and a coke oven's coal are its work's input, not its fire's.
+fn burnt(was: Slot, now: Slot) -> Vec<(u16, i64)> {
+    let Some(s) = was else { return Vec::new() };
+    let left = now.filter(|n| n.item == s.item).map_or(0, |n| n.n);
+    if left < s.n { vec![(s.item, left as i64 - s.n as i64)] } else { Vec::new() }
 }
 
 /// kg of smoke the fuel a furnace's step or kindling used gives off (`Fuel::smoke`), at the day clock's pace: a works smokes all day.

@@ -1,7 +1,7 @@
 // The smog over what burns (`engine::weather::Weather::smoke`), part of post.wgsl: a brown haze lying in the lowest air, as thick
 // over each place as the smoke over that air column (clouds.wgsl's map, layers 6 to 11, green), seen from in it and from afar.
-// `u.atmo.w` is the height over the sea its thickest part lies up to, m (the ground's round the camera; 0: there is none near,
-// and nothing here is asked).
+// `u.atmo.w` (weather.rs `smog_word`) holds the height over the sea its thickest part lies up to, whole metres (the ground's round
+// the camera), and as its fraction how much of it is drawn; 0: there is none near, and nothing here is asked.
 
 // how fast it thins above that, m, and how far off it is followed
 const SMOG_H: f32 = 85.0;
@@ -22,7 +22,8 @@ fn smog_look(d: vec3f, dist: f32) -> vec4f {
     let o = (-u.ctr.xyz) * m;
     let e = d * m;
     let sd = normalize(u.sun.xyz * m);
-    let foot = u.cloud.z + u.atmo.w;
+    let foot = u.cloud.z + floor(u.atmo.w);
+    let seen = SMOG_SEEN * fract(u.atmo.w) / 0.95;
     // up to where the ray leaves the haze for good (an eye far over it looks down through it: from where it comes in)
     let top = foot + 4.0 * SMOG_H;
     let b = -dot(o, e);
@@ -49,7 +50,7 @@ fn smog_look(d: vec3f, dist: f32) -> vec4f {
         let tau = smog_tau(up);
         if (tau < 0.004) { continue; }
         // (a thick one no thicker to look through: it closes the view, not the screen; an impact's dust is hundreds deep)
-        let s = SMOG_SEEN * 1.6 * (1.0 - exp(-tau / 1.6)) / SMOG_H * exp(-max(r - foot, 0.0) / SMOG_H);
+        let s = seen * 1.6 * (1.0 - exp(-tau / 1.6)) / SMOG_H * exp(-max(r - foot, 0.0) / SMOG_H);
         let st = exp(-s * dt);
         let day = smoothstep(-0.08, 0.3, dot(up, sd));
         // the sun reddened by the smoke over it, and the sky's light: the day's own, not `sun_col`, which the smoke over the eye

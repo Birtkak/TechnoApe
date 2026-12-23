@@ -26,11 +26,12 @@ pub const DAY: f64 = crate::sky::DAY;
 /// kg of fine dust in one unit of `dirt` (ADR 0339): a cell holds at most `CELL_MAX` units, 1.7e7 kg, so 1e10 kg
 /// spread over a 4 km planet's 27,648 upper cells is some 3.6e5 a cell, a fiftieth of what one can hold; a kilogram
 /// over one of its columns (128 m a side) is already an optical depth of 0.2, so a unit is a sixteenth: smoke is carried on
-/// by the wind in whole units, and in kilograms a chimney's stood still over it (`lay_smoke`). (Until 2026-12-24 a unit was
+/// by the wind in whole units, and in kilograms a chimney's stood still over it (`lay_smoke`). (Until 2026-12-23 a unit was
 /// 1 kg: a save's dust from before that is a sixteenth of what it was.)
 pub const KG_PER_DIRT: f64 = 1.0 / 16.0;
 /// Seconds in which the smoke near the ground (the two lower layers) settles to 1/e where no rain washes it down: half a day of
-/// a fine smoke's week on the day clock. Dust thrown higher stays up until it rains.
+/// a fine smoke's week on the day clock. Dust thrown higher stays up until it rains: what sinks from there into the lower layers settles
+/// (and clots) only by the share of the column's dust that lies low, else an impact's winter drained away through them.
 pub const SETTLE_S: f64 = 3600.0;
 /// Thick smoke clots, its grains meeting as often as there are more of them, and falls out faster: at an optical depth of `CLOT_TAU`
 /// near the ground 1/e of it in `CLOT_S` seconds, by the square of its depth. So the worst works darkens its day, never to night.
@@ -728,16 +729,17 @@ impl Air {
         if !s.t.is_finite() || !s.theta.iter().chain(&s.wind).chain(&s.tg).all(|v| v.is_finite()) {
             return Err("an air state with a value that is not a number".into());
         }
-        // water and dirt a cell holds, units: what a step's sums of a column and its neighbours keep in a u32
+        // water a cell holds, units: what a step's sums of a column and its neighbours keep in a u32
         // (a column of Terra's soil holds some 13 million)
-        if s.vap.iter().chain(&s.cloud).chain(&s.dirt).chain(&s.soil).chain(&s.snow).chain(&s.dirt_down).any(|&x| x > CELL_MAX) {
-            return Err("an air state holding more water or dirt than a cell can".into());
+        if s.vap.iter().chain(&s.cloud).chain(&s.soil).chain(&s.snow).any(|&x| x > CELL_MAX) {
+            return Err("an air state holding more water than a cell can".into());
         }
         self.t = s.t;
         self.theta.clone_from(&s.theta);
         self.vap.clone_from(&s.vap);
         self.cloud.clone_from(&s.cloud);
-        self.dirt.clone_from(&s.dirt);
+        // (dust past that is cut off: no reason to lose the weather)
+        self.dirt = s.dirt.iter().map(|&x| x.min(CELL_MAX)).collect();
         if self.p.momentum {
             self.vel.clone_from(&s.wind);
             self.draw();
@@ -747,7 +749,7 @@ impl Air {
         self.tg.clone_from(&s.tg);
         self.soil.clone_from(&s.soil);
         self.snow.clone_from(&s.snow);
-        self.dirt_down.clone_from(&s.dirt_down);
+        self.dirt_down = s.dirt_down.iter().map(|&x| x.min(CELL_MAX)).collect();
         self.sea = s.sea;
         Ok(())
     }
@@ -883,8 +885,9 @@ impl Air {
             if low == 0 {
                 continue;
             }
-            let tau = low as f64 * KG_PER_DIRT / self.area[c] as f64 * DUST_EXT;
-            let rate = (dt as f64 * (1.0 / SETTLE_S + (tau / CLOT_TAU).powi(2) / CLOT_S)).min(0.5);
+            let share = low as f64 / (low + d[2] as u64 + d[3] as u64) as f64;
+            let tau = share * low as f64 * KG_PER_DIRT / self.area[c] as f64 * DUST_EXT;
+            let rate = (dt as f64 * (share / SETTLE_S + (tau / CLOT_TAU).powi(2) / CLOT_S)).min(0.5);
             for (k, x) in d[..2].iter_mut().enumerate().filter(|(_, x)| **x > 0) {
                 let gone = *x as f64 * rate;
                 let mut h = (turn.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ ((c * LAYERS + k) as u64)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -1934,7 +1937,7 @@ impl Air {
                 rain += r;
                 let wash = (di[k] as f64 * (p.washout * dt).min(1.0) as f64) as u32;
                 di[k] -= wash;
-                *down += wash;
+                *down = down.saturating_add(wash);
             }
             v[k] = vv as u32;
             cl[k] = cc as u32;
@@ -2550,6 +2553,16 @@ mod tests {
         let land: Vec<usize> = (0..clear.n).filter(|&c| clear.water[c] == 0.0).collect();
         let mean = |a: &Air| land.iter().map(|&c| a.tg[c] as f64).sum::<f64>() / land.len() as f64;
         assert!(mean(&dusty) < mean(&clear) - 2.0, "the land under dust {:.2} C, under a clear sky {:.2} C", mean(&dusty), mean(&clear));
+        // the live grid's settling takes little of what was thrown high (an impact's winter lasts)
+        let mut settled = small();
+        settled.loft_dirt(DVec3::X, 2.5e5, 1e5);
+        for _ in 0..(DAY / 10.0) as usize {
+            settled.step(10.0);
+            settled.settle_smoke(10.0);
+        }
+        let aloft = |a: &Air| a.dirt.iter().map(|&x| x as f64).sum::<f64>();
+        println!("aloft after a day: {:.0} without settling, {:.0} with it, of {laid}", aloft(&dusty), aloft(&settled));
+        assert!(aloft(&settled) > 0.8 * aloft(&dusty));
         // a thin dust stays thin: 100 units over the planet is a unit here and there, not 100 on one column
         let mut thin = small();
         assert_eq!(thin.loft_dirt(DVec3::X, 100.0 * KG_PER_DIRT, 1e5), 100);

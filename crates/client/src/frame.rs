@@ -621,7 +621,10 @@ impl App {
             let d = (p.pos - b0.centre).normalize();
             if body_dist[0] < 3000.0 && self.sky.smog_near(d, 3500.0, b0.radius) {
                 let ground = if self.world.loaded(0) { b0.top(d) - b0.layer_r(b0.sea.unwrap()) } else { 0.0 };
-                atmo[0][3] = ground.max(0.0) as f32 + 25.0;
+                // (it goes with the climb out of the air, and with the way down a mine, where no daylight lights it)
+                let deep = if self.world.loaded(0) { b0.top(d) - (p.pos - b0.centre).length() } else { 0.0 };
+                let strength = (1.0 - (body_dist[0] - 2000.0) / 1000.0).min(1.0 - (deep - 4.0) / 12.0).clamp(0.0, 1.0);
+                atmo[0][3] = crate::weather::smog_word(ground + 25.0, strength);
             }
         }
         let far_points;

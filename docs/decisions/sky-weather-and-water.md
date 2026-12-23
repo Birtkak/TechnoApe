@@ -1603,13 +1603,13 @@ readout (docs/perf-debt.md).
 Open: a cell off only in heat or pressure is not sent, so it reads the air at rest's pressure.
 
 ### Dust aloft dims the sunlight: an impact winter [0339, 2026-12-01]
-- **The air grid's `dirt` is fine dust, 1 kg a unit** (`air::KG_PER_DIRT`): a cell holds `CELL_MAX` (2^28) units,
-  2.7e8 kg, so 1e10 kg spread over the 4 km planet's upper cells is a thousandth of what they hold; a loft into a full
+- **The air grid's `dirt` is fine dust, 1/16 kg a unit** (`air::KG_PER_DIRT`; 1 kg until smoke came, 2026-12-23): a cell holds `CELL_MAX` (2^28) units,
+  1.7e7 kg, so 1e10 kg spread over the 4 km planet's upper cells is a fiftieth of what they hold; a loft into a full
   cell lays no more there (`Air::loft_dirt` returns what it laid; `dirt_total` grows by exactly that).
 - **Optical depth from the column's dust**: tau = kg/m^2 x 3000 m^2/kg (`air::DUST_EXT`, 3 m^2/g: accumulation-mode
   dust and soot, Seinfeld and Pandis ch. 15). The ground's sunlight is times exp(-tau) in `sun_ground` and `skip`, so the
   ground cools under it (a test planet's land 2 K and more colder after a day at tau 60). Shortcuts: what the dust takes
-  in is not given to the upper air; the slant path at a low sun is not longer; no settling by weight, only rain's washout
+  in is not given to the upper air; the slant path at a low sun is not longer; no settling by weight up high, only rain's washout
   (a micron grain falls some 100 m a day; the rain is what clears the low air).
 - **Lofting** (`Weather::loft_dust(at, kg, reach_m)`, `Weather::loft_vapour(at, kg, reach_m)`): into the upper two layers
   of the columns within reach of `at`, weighted 1 - distance / reach, whole units by largest remainders (a thin dust a unit here and there, not piled on the nearest column: 100 kg on one 96 m column is already tau 33); queued and laid when the grid is next
@@ -1760,16 +1760,19 @@ the air and what is seen, never a block.
   (`KG_PER_DIRT`, now 1/16 kg) go into the column's lowest layer of the `dirt` that volcanoes and impacts already loft: the wind
   carries it, rain washes it down, it dims and cools the ground under it. Terra's only: no other weather is stepped.
 - **It thins:** the two lower layers lose it over `SETTLE_S` (3,600 s), and over `CLOT_S` (200 s) the more its depth passes
-  `CLOT_TAU` (1.6), as thick smoke clots and falls. Over a 4 km planet's works, optical depth: 0.08 MW of coal 0.08, 0.5 MW 0.15,
+  `CLOT_TAU` (1.6), as thick smoke clots and falls; both only by the share of the column's dust that lies low, so an impact's winter
+  lasts. Over a 4 km planet's works, optical depth: 0.08 MW of coal 0.08, 0.5 MW 0.15,
   4 MW 0.7, 40 MW 2.6 (6.3 without the clotting).
 - **What it does already:** the sun dims, the weather station reads hazy from 0.1 and thick from 0.5, and a chip fab's air is dirtier.
 - **Its look** (`smog.wgsl`, client): a brown haze within 85 m or so of the ground, marched in 12 steps up to 3 km through the smoke
-  the clients get anyway, and a brown dome from outside. Not marched where none is near. `smog=0` turns it off to compare.
+  the clients get anyway, and a brown dome from outside. Not marched where none is near; it fades from 2 to 3 km up and from 4 to 16 m under the ground. `smog=0` turns it off to compare.
 - A save from before reads its volcanic dust as a sixteenth of what it was.
+- Only what the fuel slot loses counts as burnt, for the smoke and now for the air's oxygen too: a sawmill's logs and a coke oven's
+  coal were counted as fires before.
 - No save, protocol or generation change.
 Alternatives rejected: smoke cells near the ground carried into the grid (they are followed only near players, and a factory is
 mostly far from them); no pace (a large works would need 40 days to show).
-Open: smoke harms no one's breath or crops; no filter or scrubber; water and glass are not hazed; rockets and ships leave none; the
+Open: a save loses the last seconds' smoke (under a unit a column and what waited for the grid's worker); a closed room by a works is as hazy as the open; smoke harms no one's breath or crops; no filter or scrubber; water and glass are not hazed; rockets and ships leave none; the
 look is judged on a flat test world only.
 
 ## No longer holds

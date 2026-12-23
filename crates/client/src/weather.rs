@@ -18,6 +18,11 @@ const BLEND_STEPS: f64 = 64.0;
 /// The least dust byte of a column whose smog is drawn: an optical depth of about 0.06, a boiler or two's.
 const SMOG_SEEN: u8 = 2;
 
+/// `Post::atmo`'s w: the smog's height over the sea in whole metres and, as its fraction, how much of it is drawn; 0 for none.
+pub fn smog_word(height: f64, strength: f64) -> f32 {
+    if strength > 0.0 { height.max(1.0).floor() as f32 + 0.95 * strength.min(1.0) as f32 } else { 0.0 }
+}
+
 #[derive(Default)]
 pub struct Sky {
     pub cur: Vec<Cell>,
@@ -612,6 +617,8 @@ pub(crate) mod tests {
         assert!(first > 0.0 && first < 0.02 * want, "{first} of {want} in one frame");
         assert!((0..2000).map(|_| s.over(at, Some(0.016))).last().unwrap() > 0.99 * want);
         assert_eq!(s.over(at, None), want);
+        assert_eq!([smog_word(83.7, 0.0), smog_word(-5.0, 1.0)], [0.0, 1.95]);
+        assert!((smog_word(83.7, 0.5) - 83.475).abs() < 1e-4 && smog_word(2000.0, 1.0).floor() == 2000.0);
     }
 
     /// The smoothing spans a few columns, not a small planet's whole face: winds that turn about from one side of a

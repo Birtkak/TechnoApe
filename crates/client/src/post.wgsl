@@ -33,7 +33,7 @@ struct Post {
     aurora: vec4f,
     // the scattered air (ADR 0342, atmo.wgsl): x the planet's sea radius (0: the flat fade of ADR 0030 instead),
     // y the overcast's share (that flat fade's under cloud), z how much of the debris ring is drawn (`ring`), w how high
-    // the smog lies (0: none near, smog.wgsl); atmo_sun the sun's light above the air,
+    // the smog lies and how much of it is drawn (0: none near, smog.wgsl); atmo_sun the sun's light above the air,
     // its w how much a molten world glows up at the clouds (frame.rs `ember`)
     atmo: vec4f,
     atmo_sun: vec4f,
