@@ -1749,6 +1749,29 @@ Open: a struck network without a breaker takes no harm yet (machines are not dam
 searched; strikes fall only round players; a struck network
   with no breaker and machines take no harm.
 
+### What burns smokes, and much of it is smog [draft, 2026-12-23]
+The developer's call (2026-11-30, `docs/design/reactive-world.md` stage 3). It holds in every world, older ones too: it changes
+the air and what is seen, never a block.
+- **Smoke by fuel:** `smoke` in `data/recipes.toml`'s fuels, grams of fine smoke a MJ burned: wood 0.5, tinder and fibre 0.6, coal
+  0.4, charcoal and coke 0.06, naphtha 0.08, diesel and kerosene 0.05, a uranium rod none. A furnace's fuel is counted times
+  `atmos::DAY_PACE` (48): a works runs at real rates and its days are 48 times shorter, so it smokes a day's smoke in a game day.
+  A block on fire smokes at real pace (`fire::HRR`, once a second).
+- **Where it goes:** `Weather::smoke` keeps kilograms by column until the grid is handed to its worker, then whole units
+  (`KG_PER_DIRT`, now 1/16 kg) go into the column's lowest layer of the `dirt` that volcanoes and impacts already loft: the wind
+  carries it, rain washes it down, it dims and cools the ground under it. Terra's only: no other weather is stepped.
+- **It thins:** the two lower layers lose it over `SETTLE_S` (3,600 s), and over `CLOT_S` (200 s) the more its depth passes
+  `CLOT_TAU` (1.6), as thick smoke clots and falls. Over a 4 km planet's works, optical depth: 0.08 MW of coal 0.08, 0.5 MW 0.15,
+  4 MW 0.7, 40 MW 2.6 (6.3 without the clotting).
+- **What it does already:** the sun dims, the weather station reads hazy from 0.1 and thick from 0.5, and a chip fab's air is dirtier.
+- **Its look** (`smog.wgsl`, client): a brown haze within 85 m or so of the ground, marched in 12 steps up to 3 km through the smoke
+  the clients get anyway, and a brown dome from outside. Not marched where none is near. `smog=0` turns it off to compare.
+- A save from before reads its volcanic dust as a sixteenth of what it was.
+- No save, protocol or generation change.
+Alternatives rejected: smoke cells near the ground carried into the grid (they are followed only near players, and a factory is
+mostly far from them); no pace (a large works would need 40 days to show).
+Open: smoke harms no one's breath or crops; no filter or scrubber; water and glass are not hazed; rockets and ships leave none; the
+look is judged on a flat test world only.
+
 ## No longer holds
 
 - 0462's "the remnant of a fire's CO2 lies for minutes at 56 ppm over the rest" (open) and its rejected "left as the

@@ -32,7 +32,8 @@ struct Post {
     // y its brightness (0: none), z the planet's sea radius, w the sky's clock in its hour, s
     aurora: vec4f,
     // the scattered air (ADR 0342, atmo.wgsl): x the planet's sea radius (0: the flat fade of ADR 0030 instead),
-    // y the overcast's share (that flat fade's under cloud), z how much of the debris ring is drawn (`ring`); atmo_sun the sun's light above the air,
+    // y the overcast's share (that flat fade's under cloud), z how much of the debris ring is drawn (`ring`), w how high
+    // the smog lies (0: none near, smog.wgsl); atmo_sun the sun's light above the air,
     // its w how much a molten world glows up at the clouds (frame.rs `ember`)
     atmo: vec4f,
     atmo_sun: vec4f,
@@ -265,6 +266,10 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
             col = flat;
         }
     }
+    if (c.first > 0.0 && u.atmo.w > 0.0) {
+        let m = smog_look(dir, c.first);
+        col = col * m.a + m.rgb * (1.0 - c.tr);
+    }
     *a_near = c.near;
     return vec4f(col, 1.0 - c.tr);
 }
@@ -394,6 +399,11 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
     }
     if (u.murk[2].w > 0.0) {
         let m = murk_look(normalize(point_at(px, 1.0)), gb.w);
+        c = c * m.a + m.rgb;
+    }
+    if (u.atmo.w > 0.0) {
+        // (shortcut: the water and glass are laid over this and are as clear as ever behind smog)
+        let m = smog_look(normalize(point_at(px, 1.0)), gb.w);
         c = c * m.a + m.rgb;
     }
     if (u.aura[0].w > 0.0) { c += aura(normalize(point_at(px, 1.0)), gb.w); }

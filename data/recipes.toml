@@ -534,71 +534,86 @@ powered = true
 # A furnace lights the next one only while it has something to work (an open fire always), and only once lit: a cold
 # one waits for a spark, the bow drill's (ADR 0283).
 # (plant fibre: tinder is two of them, bugs/2026-12-23_13-48-04)
+# `smoke`: grams of fine smoke a MJ gives, what hangs over a works as smog (`Weather::smoke`): an open wood fire's 0.5, an old boiler's
+# coal 0.4, charcoal's and coke's little, an engine's oils less still. Left out (a uranium rod), none.
 [[fuel]]
 item = "plant fibre"
 energy = 1.4e6
 heat = 400
+smoke = 0.6
 
 [[fuel]]
 item = "tinder"
 energy = 2.8e6
 heat = 400
+smoke = 0.6
 
 [[fuel]]
 item = "twig"
 energy = 7.4e6
 heat = 700
+smoke = 0.5
 
 [[fuel]]
 item = "stick"
 energy = 2.3e6
 heat = 700
+smoke = 0.5
 
 [[fuel]]
 item = "log"
 energy = 37.0e6
 heat = 1150
+smoke = 0.5
 
 [[fuel]]
 item = "birch log"
 energy = 37.0e6
 heat = 1150
+smoke = 0.5
 
 [[fuel]]
 item = "oak log"
 energy = 37.0e6
 heat = 1150
+smoke = 0.5
 
 [[fuel]]
 item = "pine log"
 energy = 37.0e6
 heat = 1150
+smoke = 0.5
 
 [[fuel]]
 item = "willow log"
 energy = 37.0e6
 heat = 1150
+smoke = 0.5
 
 [[fuel]]
 item = "palm log"
 energy = 37.0e6
 heat = 1150
+smoke = 0.5
 
 [[fuel]]
 item = "rubber log"
 energy = 37.0e6
 heat = 1150
+smoke = 0.5
 
 [[fuel]]
 item = "coal lump"
 energy = 60.0e6
 heat = 1300
+smoke = 0.4
 
 # Charcoal (ADR 0284): the one fuel past the bloomery's 1400 C.
 [[fuel]]
 item = "charcoal"
 energy = 17.5e6
 heat = 1450
+smoke = 0.06
 
 # Coke (ADR 0475): a coal lump's 675 kg leaves about 70 % of it in the oven, 470 kg at 29 MJ/kg, 13.6 GJ: 45 MJ, so no coke gives
 # more heat than its coal. The one fuel a blown blast furnace makes steel on.
@@ -606,6 +621,7 @@ heat = 1450
 item = "coke"
 energy = 45.0e6
 heat = 1515
+smoke = 0.06
 
 # Melts: `in` = [item, n] in the input slot becomes `out` after `seconds` at `heat` (C) or more; no two melts
 # of one input. `crucible = true`: only in a crucible in a fire (ADR 0324: the metals), as every cast. Copper melts at 1085. shortcut: one ore rubble makes one ingot; a crusher later gives more.
@@ -3192,11 +3208,13 @@ out = ["asphalt", 3]
 item = "naphtha"
 energy = 200.0e6
 heat = 1300
+smoke = 0.08
 
 [[fuel]]
 item = "diesel"
 energy = 225.0e6
 heat = 1300
+smoke = 0.05
 
 # The lightning rod ([draft], `engine::lightning`): three copper ingots drawn into two rods, stacked into a mast.
 [[recipe]]
@@ -4643,6 +4661,7 @@ burns = ["uranium rod"]
 item = "kerosene"
 energy = 210.0e6
 heat = 1300
+smoke = 0.05
 
 [[fuel]]
 item = "uranium rod"

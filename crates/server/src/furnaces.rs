@@ -108,6 +108,7 @@ impl Server {
         if let Some(a) = self.atmos_mut(at.body as usize) {
             a.burn_fuel(lit);
         }
+        self.smokes(at, smoke_of(&moved) + if in_fire { 0.0 } else { smoke_of(&[(tinder, -1)]) });
         let c = &mut self.clients[i];
         if !in_fire {
             items::take(&mut c.slots, tinder, 1);
@@ -216,7 +217,7 @@ impl Server {
             let water = |f: &engine::furnace::Furnace| f.slots.iter().flatten().filter(|s| ITEMS.get(s.item).and_then(|d| d.full.as_ref()).is_some_and(|w| w.0 == "water")).map(|s| s.payload as i64).sum::<i64>();
             let before = water(f);
             let moved = f.step(def, &RECIPES, dt, drive);
-            let lit = fuel_burnt(&moved);
+            let (lit, smoke) = (fuel_burnt(&moved), smoke_of(&moved));
             self.removed += before - water(f);
             self.factory.note(self.tick, k, &moved);
             for (item, d) in moved {
@@ -242,6 +243,7 @@ impl Server {
                 if let Some(a) = self.atmos_mut(b.body as usize) {
                     a.burn_fuel(lit);
                 }
+                self.smokes(b, smoke);
             }
         }
         for i in 0..self.clients.len() {
@@ -317,6 +319,12 @@ impl Server {
     pub(super) fn furnace_slots(&self, at: Block) -> Vec<Slot> {
         self.furnaces.get(&key(at)).map_or_else(|| Furnace::default().slots, |f| f.slots.clone())
     }
+}
+
+/// kg of smoke the fuel a furnace's step or kindling used gives off (`Fuel::smoke`), at the day clock's pace: a works smokes all day.
+fn smoke_of(moved: &[(u16, i64)]) -> f64 {
+    let kg = |&(item, d): &(u16, i64)| if d < 0 { RECIPES.fuel(item).map_or(0.0, |x| engine::atmos::smoke_kg(-d as f64 * x.energy, x.smoke)) } else { 0.0 };
+    moved.iter().map(kg).sum::<f64>() * engine::atmos::DAY_PACE
 }
 
 /// The kilograms of fuel a furnace's step or kindling used (`moved`'s fuels taken): what takes its carbon's oxygen out
