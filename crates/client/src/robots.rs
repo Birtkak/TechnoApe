@@ -14,7 +14,9 @@ use std::time::Instant;
 /// The most laid-out cells drawn, the nearest first come: a big plan's rest shows as it is come near to.
 const GHOSTS: usize = 1500;
 /// How large what a robot carries is, and a mark over a block to be taken away, m.
-const CARRIED_M: f32 = 0.25;
+const CARRIED_M: f32 = 0.35;
+/// How much larger a robot flies than its item lies (the developer, 2026-12-23: "a bit bigger and blockier"): a cube of about 0.75 m, 1.2 m over its rotors.
+const FLOWN: f32 = 1.8;
 const MARK_M: f32 = 0.2;
 
 /// What the server told of the robots.
@@ -40,7 +42,7 @@ impl Robots {
 }
 
 impl App {
-    /// The robots near, the ghosts of what is laid out and the marks on what is to go.
+    /// The robots near and the marks on what is to go.
     pub(crate) fn robots_shown(&self) -> (Vec<Lying>, Vec<FxGpu>) {
         let (w, me, models) = (&self.world, self.me.pos, &self.models);
         let (mut lying, mut cubes) = (Vec::new(), Vec::new());
@@ -56,7 +58,8 @@ impl App {
             let axes = [up.as_vec3(), fwd.as_vec3(), up.cross(fwd).as_vec3()];
             let name = engine::items::ITEMS.name(robots::item_of(s.kind)).to_string();
             if models.lying_half(&name, true, false).is_some() {
-                lying.push(Lying { name: name.into(), item: true, tool: false, body: s.from.body, p: p - centre, axes, turn: 0.0, fit: 1.0 });
+                // (its face, the model's -z, along the flight, which is the x axis)
+                lying.push(Lying { name: name.into(), item: true, tool: false, body: s.from.body, p: p - centre, axes, turn: -std::f32::consts::FRAC_PI_2, fit: FLOWN });
             }
             if s.holds == 0 {
                 continue;
@@ -71,15 +74,10 @@ impl App {
                 }
             }
         }
-        let near = self.robots.plans.iter().filter(|(b, _)| w.block_centre(**b).distance(me) <= PILE_DRAWN);
-        let (go, set): (Vec<_>, Vec<_>) = near.take(GHOSTS).map(|(b, m)| (*b, *m)).partition(|c| c.1 == AIR);
-        let set: Vec<(Block, u16, Holds)> = set.into_iter().filter(|c| w.block(c.0) == AIR).map(|(b, m)| (b, m, Holds::Nothing)).collect();
-        let (ghosts, more) = crate::piles::planned(w, &set, &|n| models.lying_scale(n));
-        lying.extend(ghosts);
-        cubes.extend(more);
+        let go = self.robots.plans.iter().filter(|(b, m)| **m == AIR && w.block_centre(**b).distance(me) <= PILE_DRAWN);
         // shortcut: a block to go under another shows no mark of its own: the top one's stands for it
         let red = BLOCKS.id("red dust");
-        for (b, _) in go {
+        for b in go.map(|p| *p.0).take(GHOSTS) {
             let over = Block { pos: b.pos + glam::IVec3::Z, ..b };
             if w.block(over) != AIR {
                 continue;
@@ -89,6 +87,14 @@ impl App {
             cubes.push(FxGpu { p: [0.0, 0.0, MARK_M - 0.5], size: MARK_M, info, angle: 0.0, a, b: code, body: fx::slot_word(b.body) });
         }
         (lying, cubes)
+    }
+
+    /// The ghosts of the blocks laid out near.
+    pub(crate) fn robot_plans(&self) -> (Vec<Lying>, Vec<FxGpu>) {
+        let (w, me, models) = (&self.world, self.me.pos, &self.models);
+        let near = self.robots.plans.iter().filter(|(b, m)| **m != AIR && w.block_centre(**b).distance(me) <= PILE_DRAWN && w.block(**b) == AIR);
+        let set: Vec<(Block, u16, Holds)> = near.take(GHOSTS).map(|(b, m)| (*b, *m, Holds::Nothing)).collect();
+        crate::piles::planned(w, &set, &|n| models.lying_scale(n))
     }
 
     /// The block the plan in hand would be used on.

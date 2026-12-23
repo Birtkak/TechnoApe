@@ -152,6 +152,8 @@ pub(crate) struct App {
     pub(crate) fx_n: u32,
     /// How many of the last `fx_n` are contact shadows (`vs_shade`, ADR 0114).
     pub(crate) shade_n: u32,
+    /// How many before those are ghosts of blocks still to place, drawn over the finished frame (`plan_pipelines`).
+    pub(crate) plan_n: u32,
     /// How many billows of gas lie after those `fx_n`, far to near (`Fx::gas_last`).
     pub(crate) gas_fx_n: u32,
     pub(crate) dip: fx::Track<[f32; 2]>,
@@ -482,6 +484,8 @@ pub(crate) struct App {
     /// F9 grabs the frame first; Enter writes the form to bugs/ on a thread, reporting how.
     pub(crate) bug_grab: bool,
     pub(crate) bug: Option<String>,
+    /// What the open report is about: a row of `report::ABOUT`.
+    pub(crate) bug_about: usize,
     pub(crate) bug_shot: Option<image::RgbaImage>,
     pub(crate) bug_said: (std::sync::mpsc::Sender<String>, std::sync::mpsc::Receiver<String>),
     /// When the state was last noted for a crash's report (`engine::crash::note`), seconds since `start`.

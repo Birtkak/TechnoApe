@@ -417,6 +417,13 @@ impl Server {
         }
     }
 
+    /// Whether a ship's computer has a map to land on body `t` by ([draft]; the developer, 2026-12-23): of Luna, the first world flown to, only
+    /// once a probe stands there, so nobody skips the rockets; the worlds after her are seen from the ship.
+    fn mapped(&self, t: usize) -> bool {
+        let k = &self.space.kept;
+        self.world.rows[t].name != "Luna" || k.probe.iter().chain(k.probes.values()).any(|p| p.body as usize == t)
+    }
+
     /// The pilot, client i, picks where the autopilot flies (`ToServer::Bound`): a body, the one it is at to land here, or none, by hand.
     pub(super) fn bound(&mut self, i: usize, to: Option<u16>) {
         let id = self.clients[i].player.id;
@@ -455,7 +462,9 @@ impl Server {
                 let need = (end(here, mass, rho, false) + end(t, mass, 0.0, true)) * 1.3;
                 let have = ship::reach(&s.craft, s.flight.fuel);
                 let time = self.world.rigid.get(s.body).and_then(|b| trip(&self.world, &b.cells, here, t));
-                if time.is_none() {
+                if !self.clients[i].creative && !self.mapped(t) {
+                    format!("The ship's computer has no map of {name} to land by. Send a Luna probe there from a launch gantry first, or fly by hand.")
+                } else if time.is_none() {
                     format!("{name} is out of reach of these engines. It takes a better kind.")
                 } else if have < need {
                     let full = ship::reach(&s.craft, s.craft.tank);

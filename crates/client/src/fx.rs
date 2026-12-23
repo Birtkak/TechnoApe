@@ -916,6 +916,8 @@ pub struct Fx {
     gas_far: f32,
     /// How many of `out`'s last are contact shadows (`piles::shade`, drawn by `vs_shade`).
     pub shades: usize,
+    /// How many before those are ghosts of blocks still to place (`piles::planned`).
+    pub ghosts: usize,
     /// Plays `then` rows ask for, where a particle died; kept to reuse its room.
     later: Vec<(u16, At)>,
     cap: usize,
@@ -1047,6 +1049,7 @@ impl Fx {
             gas: Vec::with_capacity(cap),
             gas_far: 0.0,
             shades: 0,
+            ghosts: 0,
             later: Vec::with_capacity(256),
             cap,
             scale,
@@ -1525,7 +1528,7 @@ impl Fx {
         }
         self.events = 0;
         self.out.clear();
-        self.shades = 0;
+        (self.shades, self.ghosts) = (0, 0);
         self.mout.clear();
         self.cracks = 0;
         self.clock += dt;

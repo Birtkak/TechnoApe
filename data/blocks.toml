@@ -8024,6 +8024,7 @@ pattern = "tiles"
 [[block]]
 id = 2301
 name = "cockpit"
+density = 600
 turns = [2302, 2303, 2304]
 model = "cockpit"
 hardness = 4.0
@@ -8039,6 +8040,7 @@ metal = 0.3
 [[block]]
 id = 2305
 name = "ship engine"
+density = 250
 model = "ship engine"
 hardness = 4.0
 tool = "pick"
@@ -8053,6 +8055,7 @@ metal = 0.5
 [[block]]
 id = 2306
 name = "fuel tank"
+density = 26
 model = "fuel tank"
 hardness = 4.0
 tool = "pick"
@@ -8758,6 +8761,7 @@ pattern = "frame"
 [[block]]
 id = 2309
 name = "large ship engine interface"
+density = 1010
 model = "ship engine"
 hardness = 4.0
 tool = "pick"
@@ -8813,6 +8817,7 @@ metal = 0.4
 [[block]]
 id = 2313
 name = "large fuel tank interface"
+density = 47
 model = "fuel tank"
 hardness = 4.0
 tool = "pick"
@@ -8999,3 +9004,47 @@ colour2 = [0.70, 0.44, 0.26]
 pattern = "frame"
 metal = 0.4
 
+# The machine works ([draft]; ids 3400 to 3408): its interface in the middle of the front of 17 bus casings, 3 by 3 by 2, and that formed.
+[[block]]
+id = 3400
+name = "machine works interface"
+model = "machine works interface"
+turns = [3401, 3402, 3403]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.24, 0.33, 0.27]
+colour2 = [0.85, 0.66, 0.2]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 3404
+name = "machine works"
+window = "crucible"
+model = "machine works"
+drops = "machine works interface"
+alike = "machine works"
+turns = [3405, 3406, 3407]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.24, 0.33, 0.27]
+colour2 = [0.85, 0.66, 0.2]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 3408
+name = "machine works wall"
+drops = "bus casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.24, 0.33, 0.27]
+colour2 = [0.85, 0.66, 0.2]
+pattern = "plain"
+metal = 0.4

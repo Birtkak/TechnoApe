@@ -24,6 +24,9 @@ struct Row {
     /// Letters whose item stays in its cell, a tool worn a use a make (the saw, ADR 0213).
     #[serde(default)]
     keep: String,
+    /// No hand makes it, an assembler alone (`Recipe::assembler`).
+    #[serde(default)]
+    assembler: bool,
     out: (String, u16),
 }
 
@@ -286,6 +289,8 @@ pub struct Recipe {
     pub cells: Vec<Option<Vec<u16>>>,
     /// Per cell, as `cells`: its item stays, a tool worn a use (`keep`).
     pub kept: Vec<bool>,
+    /// An assembler alone makes it ([draft]; the developer, 2026-12-23: connected machines are needed early): no grid of a hand's matches it.
+    pub assembler: bool,
     pub out: (u16, u16),
 }
 
@@ -563,7 +568,10 @@ impl Recipes {
                 return bad("keep names a letter of its key whose items are all tools");
             }
             let kept = letters.iter().map(|c| r.keep.contains(*c)).collect();
-            let me = Recipe { name: r.name.clone(), w, h, cells, kept, out };
+            if r.assembler && !r.keep.is_empty() {
+                return bad("an assembler holds no tool (keep)");
+            }
+            let me = Recipe { name: r.name.clone(), w, h, cells, kept, assembler: r.assembler, out };
             if let Some(o) = rows.iter().find(|o| o.overlaps(&me)) {
                 return bad(&format!("one grid could match it and '{}'", o.name));
             }
@@ -828,7 +836,7 @@ impl Recipes {
         if slots.iter().skip(CRAFT_AT).take(CRAFT).flatten().any(|st| ITEMS.get(st.item).is_some_and(|d| d.melts.is_some()) && ITEMS.held_fluid(*st).is_some()) {
             return None;
         }
-        self.rows.iter().find(|r| (three || !r.bench()) && r.fits(&g))
+        self.rows.iter().find(|r| !r.assembler && (three || !r.bench()) && r.fits(&g))
     }
 }
 
@@ -1491,6 +1499,29 @@ seconds=8
         assert!(RECIPES.fuel(log).is_some() && RECIPES.works.iter().any(|w| w.input.0 == log && w.out.0 == id("charcoal")), "burns and chars");
     }
 
+    /// [draft] The machine works (the developer, 2026-12-23): its gears and boards no hand can make, only an assembler, its units come out of
+    /// it alone, and every bigger machine up to the rocket works needs one, so an early factory is several machines joined.
+    #[test]
+    fn bigger_machines_need_units_no_hand_makes() {
+        for n in ["reduction gear", "control board"] {
+            let r = RECIPES.named(n).unwrap();
+            let mut slots = items::ape();
+            for (k, c) in r.cells.iter().enumerate() {
+                slots[CRAFT_AT + k] = c.as_ref().map(|any| Stack::new(any[0], 1));
+            }
+            assert!(r.fits(&grid(&slots)) && RECIPES.matched(&slots, true).is_none(), "{n}: laid right, and no hand makes it");
+            assert!(RECIPES.assembly.contains_key(n), "{n}: an assembler does");
+        }
+        let works = Some(crate::blocks::BLOCKS.id("machine works"));
+        for n in ["drive unit", "control unit"] {
+            assert!(RECIPES.works.iter().filter(|w| w.outputs().any(|o| o.0 == id(n))).all(|w| w.machine == works) && RECIPES.making(id(n)).is_none(), "{n}: in the machine works alone");
+        }
+        let takes = |r: &str, n: &str| RECIPES.named(r).unwrap().cells.iter().flatten().any(|c| c.contains(&id(n)));
+        for (r, n) in [("crystal puller", "drive unit"), ("chip fab", "control unit"), ("hydraulic press", "drive unit"), ("extruder", "drive unit"), ("machining centre", "drive unit"), ("industrial assembler", "drive unit"), ("cryocooler", "drive unit"), ("ball mill", "drive unit"), ("quarry", "drive unit"), ("autoclave", "control unit"), ("induction furnace interface", "control unit")] {
+            assert!(takes(r, n), "the {r} needs a {n}");
+        }
+    }
+
     /// [draft] Steps 4 and 7 of the Electric age: the arc welder, the lathe and the mill make welded plate and the precision parts, the
     /// crystal puller and the steel shaft are built of them, and aluminium is split only in the aluminium smelter (a multiblock, ADR 0506),
     /// which draws more than one bus bar carries, never in the electrolyser.
@@ -1504,7 +1535,7 @@ seconds=8
         }
         assert!(!RECIPES.works.iter().any(|w| w.machine == Some(block("electrolyser")) && w.out.0 == id("aluminium ingot")), "the electrolyser splits no alumina");
         let takes = |r: &str, n: &str| RECIPES.named(r).unwrap().cells.iter().flatten().any(|c| c.contains(&id(n)));
-        for n in ["ball bearing", "true shaft", "cut gear"] {
+        for n in ["ball bearing", "drive unit", "cut gear"] {
             assert!(takes("crystal puller", n), "the crystal puller needs {n}");
         }
         assert!(takes("steel shaft", "ball bearing") && takes("steel shaft", "true shaft"));
@@ -1589,7 +1620,7 @@ seconds=8
     }
 
     /// The rocket's parts ([draft]): every item of the chain can be made from what the ground gives, step by step, so no part waits on
-    /// one that nothing makes; and an engine core stands on hundreds of parts, where the first machines take tens.
+    /// one that nothing makes; and an engine core stands on more than a thousand parts, more than any first machine.
     #[test]
     fn a_rocket_engine_stands_on_hundreds_of_parts() {
         // what one of `i` takes, everything made on the way counted (each by the first way there is of making it; `seen` stops a ring)
@@ -1609,7 +1640,8 @@ seconds=8
             assert!(RECIPES.making(id(n)).is_some() || RECIPES.work_making(id(n)).is_some(), "{n}: nothing makes it");
         }
         let (engine, press) = (of("engine core"), of("hydraulic press"));
-        assert!(engine > 1000.0 && press < engine / 4.0, "an engine core {engine}, a first press {press}");
+        // (a first press took under a quarter until 2026-12-23: its drive unit is to want a mining drill on a belt, the developer's call)
+        assert!(engine > 1000.0 && press < engine, "an engine core {engine}, a first press {press}");
     }
 
     /// A machine that starts a work on part of another's inputs would eat what a belt brings for the other: of the rocket parts' machines no
