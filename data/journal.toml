@@ -821,7 +821,7 @@ title = "Arc furnace"
 question = "Quartz holds silicon tighter than any fuel's fire can pull it out."
 text = "Build an arc furnace of 17 bus casings round its interface and wire any wall: it draws 20,000 W and slows on less. 25 quartz on 16 coke make 1 silicon. Batteries help a small grid."
 known_by = ["have:arc furnace interface", "have:silicon"]
-points_at = ["crystal-puller"]
+points_at = ["machine-works"]
 group = "machines"
 main = true
 at = [5, 3]
@@ -833,7 +833,7 @@ title = "Welder, lathe and mill"
 question = "A crystal puller spins true. Can a hammered shaft?"
 text = "Wire a lathe (3 kW): 2 steel ingots turn a true shaft, 1 steel ingot and a charcoal 4 ball bearings. A milling machine (3 kW) cuts 2 gears from a steel plate. The arc welder (5 kW) joins 2 steel plates into a welded plate: welded boilers burst at 40 bar, welded tanks at 60."
 known_by = ["have:lathe", "have:milling machine", "have:arc welder", "have:true shaft", "have:ball bearing", "have:cut gear", "have:welded plate"]
-points_at = ["crystal-puller"]
+points_at = ["machine-works"]
 group = "machines"
 main = true
 at = [6, 2]
@@ -847,7 +847,21 @@ text = "Wire an assembler (2 kW). In its window click an item in the list, then 
 known_by = ["have:assembler"]
 group = "machines"
 main = true
-at = [6, 3]
+at = [6, 4]
+points_at = ["machine-works"]
+
+[[entry]]
+name = "machine-works"
+age = "electric"
+title = "The machine works"
+question = "One machine makes parts. What makes machines?"
+text = "Set 17 bus casings round a machine works interface and wire 20 kW into any wall. It joins 4 reduction gears, 8 motors and 8 steel plates into 4 drive units, and 4 control boards, 16 copper cable and 4 plates into 4 control units. Gears and boards come out of assemblers alone: lead their belts to its walls. Every bigger machine from here on is built round these units."
+known_by = ["have:machine works interface", "have:reduction gear", "have:control board", "have:drive unit", "have:control unit"]
+points_at = ["crystal-puller"]
+icon = "machine works interface"
+group = "machines"
+main = true
+at = [7, 3]
 
 [[entry]]
 name = "crystal-puller"
@@ -859,7 +873,7 @@ known_by = ["have:crystal puller", "have:silicon boule", "have:silicon wafer"]
 points_at = ["chip-fab"]
 group = "machines"
 main = true
-at = [6, 1]
+at = [8, 1]
 
 [[entry]]
 name = "chip-fab"
@@ -871,7 +885,7 @@ known_by = ["have:chip fab", "have:chip"]
 points_at = ["compute-parts"]
 group = "machines"
 main = true
-at = [7, 1]
+at = [9, 1]
 
 [[entry]]
 name = "compute-parts"
@@ -883,7 +897,7 @@ known_by = ["have:circuit board", "have:memory", "have:aluminium case"]
 points_at = ["compute-box"]
 group = "machines"
 main = true
-at = [8, 1]
+at = [10, 1]
 
 [[entry]]
 name = "compute-box"
@@ -896,7 +910,7 @@ ends = "Electric Age"
 begins = "Compute Age"
 group = "machines"
 main = true
-at = [9, 1]
+at = [11, 1]
 
 [[entry]]
 name = "floodlight"
@@ -1056,7 +1070,7 @@ text = "Wall the chip fab into a sealed room with air filters (64 m3 each, 300 W
 known_by = ["have:air filter"]
 points_at = ["chip-fab"]
 group = "machines"
-at = [7, 2]
+at = [9, 2]
 
 [[entry]]
 name = "battery-tools"

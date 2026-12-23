@@ -1687,6 +1687,8 @@ fn the_rocket_parts_machines_make_their_batches() {
     };
     let got = |n: &str, k: u16| Some((n.to_string(), k));
     assert_eq!(run("induction furnace", Some("bus casing"), &[("iron ingot", 32), ("coke", 8)], 90.0), got("steel ingot", 32));
+    assert_eq!(run("machine works", Some("bus casing"), &[("reduction gear", 4), ("electric motor", 8), ("steel plate", 8)], 60.0), got("drive unit", 4));
+    assert_eq!(run("machine works", Some("bus casing"), &[("control board", 4), ("copper cable", 16), ("steel plate", 4)], 60.0), got("control unit", 4));
     assert_eq!(run("rocket works", Some("works casing"), &[("combustion chamber", 1), ("engine nozzle", 1), ("turbopump", 4)], 100.0), got("engine core", 1));
     // (a third more than its seconds: in the open air with no water beside it a machine runs a little warm)
     assert_eq!(run("hydraulic press", None, &[("duralumin billet", 32)], 22.0), got("duralumin plate", 32));
@@ -1736,6 +1738,7 @@ fn one_belt_of_mixed_inputs_feeds_a_batch_machine() {
         n
     };
     assert_eq!(run("induction furnace", "bus casing", &[("iron ingot", 64), ("iron ingot", 64), ("iron ingot", 64), ("coke", 16)], "steel ingot", 150), 64);
+    assert_eq!(run("machine works", "bus casing", &[("reduction gear", 16), ("electric motor", 16), ("steel plate", 16)], "drive unit", 150), 8);
     assert_eq!(run("rocket works", "works casing", &[("combustion chamber", 8), ("turbopump", 8), ("engine nozzle", 2)], "engine core", 220), 2);
 }
 

@@ -2950,6 +2950,16 @@ taste defaults, chosen overnight; raw cost is what is dug, by the cheapest way (
 - A `fusion casing` recipe gives 1, not 4: the fusion reactor costs 356 raw, not 96.
 - The `multimeter` takes a steel ingot in place of the rare earth magnet: an Electric age tool needed Luna's ore.
 
+### The machine works: bigger machines need a factory joined up [NNNN, 2026-12-23]
+The developer: "the player to be needed to build multiple multiblocks and assemblers all connected so we have some early game automation"; of three
+ways offered, the one where only the machine works makes the units, in the Electric age, the first hours left alone.
+- `machine works`: 3 x 3 x 2 of bus casings round its interface, 20 kW, blocks 3400 to 3408. It joins 4 reduction gears, 8 motors and 8 steel plates into
+  4 `drive unit`s, and 4 control boards, 16 cable and 4 plates into 4 `control unit`s.
+- `[[recipe]] assembler = true`: no hand's grid matches it, an assembler alone makes it. The `reduction gear` and the `control board` are such.
+- The crystal puller, press, extruder, ball mill, cryocooler, machining centre, industrial assembler and quarry each take a drive unit; the chip
+  fab, autoclave and induction furnace a control unit. Machines already standing are not touched.
+- Not chosen: a shaft-driven one in the Steam age, or only larger amounts.
+
 ### The rocket parts: batch machines, and parts by the hundred [0562, 2026-12-22]
 The developer asked for a chain between the Electric age and the first rocket that a bigger factory pays off in, with cheap first
 machines. Ten machines (blocks 2400-2437) and thirty items; the list, the costs and the open choices are in

@@ -1858,7 +1858,7 @@ impl App {
         if self.furnace_def().is_some_and(|d| d.assembles) {
             return Some(RECIPES.assembly.contains_key(&RECIPES.rows[k].name));
         }
-        matches!(self.screen(), Screen::Inventory | Screen::Bench).then(|| !RECIPES.rows[k].bench() || self.bench.is_some())
+        matches!(self.screen(), Screen::Inventory | Screen::Bench).then(|| !RECIPES.rows[k].assembler && (!RECIPES.rows[k].bench() || self.bench.is_some()))
     }
 
     /// Every item the window shows, with its square and count, whether the slots lack it (red on a crafting screen),
@@ -2900,6 +2900,7 @@ impl App {
             }
             let mut lines: Vec<(String, [f32; 4])> = Vec::new();
             match card {
+                Card::Craft(i) if RECIPES.rows[i].assembler => lines.push(("Only in an assembler".into(), [1.0, 0.55, 0.45, 0.95])),
                 Card::Craft(i) if RECIPES.rows[i].bench() && self.screen() == Screen::Inventory => lines.push(("Needs a workbench".into(), [1.0, 0.55, 0.45, 0.95])),
                 Card::Craft(_) => {}
                 Card::Work(i) => {

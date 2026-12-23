@@ -546,6 +546,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   recipe. Its empty slots show faintly what it waits for. Chutes and belts put parts in and take what it made; it takes only its recipe's
   items. Choosing another recipe hands you what no longer belongs. A recipe that keeps a tool (planks with a saw, plates with a hammer) stays
   handwork. `/give assembler`. Check: `cargo test -p engine assembler`, `cargo test -p server assembler`.
+- The `machine works` ([draft]) is a multiblock: its `machine works interface` (`["SMS", "GAG", "SSS"]`: steel plates, a motor, 2 cut gears, an assembler)
+  with 17 `bus casing`, 3 x 3 x 2, 20 kW. 4 `reduction gear`, 8 motors and 8 steel plates give 4 `drive unit`; 4 `control board`, 16 copper cable and 4 steel
+  plates give 4 `control unit`, 40 s each. Gears and boards are made only in an assembler. `/give machine_works_interface`, `/give drive_unit 4`.
+  Check: `cargo test -p engine bigger_machines`, `cargo test -p server rocket_parts mixed_inputs`.
 - Battery tools ([draft], after the machine shop): a `battery pack` (`["PWP", "PBP"]`: steel plates, copper wire, a lead-acid
   battery) holds 300 kJ; carry it anywhere in the hotbar, the rows or the offhand and the tool in hand draws on the first with charge left.
   The `electric drill` (`["DGM", " RP"]`: steel drill bit, cut gear, electric motor, ball bearing, steel plate) mines stone, ore and the rubble rock leaves, the
