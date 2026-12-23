@@ -93,7 +93,7 @@ From step 7 on the important machines are multiblocks, and nearly all of them in
 
 **Built: all twelve steps but step 5's core drill and survey** (`docs/plans/electric-age.md`), and of the side branches oil and a powered fridge. On 2026-12-22 came the assembler, belts
 on two lanes, and what fills the stretch to the rocket (`docs/plans/electric-to-space.md`): diesel generators, a steam plant, quarries, bucket
-elevators, silos, a switch that decides, and rails by wire. Also not built: water pumped uphill as a store, the cold room, the locomotive,
+elevators, silos, a switch that decides, and rails by wire; on 2026-12-23 the machine works, whose drive and control units the bigger machines are built round (ADR 0580). Also not built: water pumped uphill as a store, the cold room, the locomotive,
 smoke filters and scrubbers (a chimney is decoration today).
 
 | # | Milestone | What it is | What it gives |
@@ -139,8 +139,8 @@ automatic switch is the first logic (0574). Open: more logic (sensors, arms), an
 
 ### The Space age (begins with the rocket)
 
-**Built, in the journal's order** (ADR 0564): the launch gantry and its satellites, the space station, the space suit, the Luna probe, a ship of one's own, Luna and her
-helium-3, titanium, superconductors, the fusion reactor and the fusion engine, Mars, Mercury and her magnets, flying robots, the space elevator. Venus,
+**Built, in the journal's order** (ADR 0564): the launch gantry and its satellites, the space station (ships dock and refuel there, ADR 0588), the space suit, the Luna probe, a ship of one's own, Luna and her
+helium-3 (a probe has to stand there first, ADR 0581), titanium, superconductors, the fusion reactor and the fusion engine, Mars, Mercury and her magnets, flying robots, the space elevator. Venus,
 the Lunar Armour, rooms with air on Luna, the mass driver and the camera drone lie beside that path. Of the table below only the life support loop is not built:
 a room or a ship breathes from oxygen tanks, and nothing recycles water.
 
