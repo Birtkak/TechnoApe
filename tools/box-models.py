@@ -349,6 +349,16 @@ def silo(k):
         k.box((16 + 15 * math.cos(a) - 1.5, 9, 16 - 15 * math.sin(a) - 1.5), (3, 17, 3), "indigo rich", 3, turn=[0.0, 90.0 * q, 0.0] if q else None, side=lambda f: [f.rect(0, y, 1, 1, "glint rich", 6) for y in range(1, f.h, 4)])
 
 
+def tanker(k):
+    """A white tank with an orange band between a grey engine end and a docking collar, as a spacecraft's service module."""
+    k.item = 0.5
+    k.drum((16, 6, 16), (17, 16), "y", "glint rich", 5, 6, side=lambda f: [f.rect(0, y, f.w, h, r, i) for y, h, r, i in ((2, 1, STEEL, 3), (7, 3, "ember rich", 4), (14, 1, STEEL, 3))])
+    k.drum((16, 3, 16), (3, 12), "y", IRON, 3, 6)
+    k.drum((16, 0, 16), (3, 7), "y", DARK, 2, 4)
+    k.drum((16, 23, 16), (2, 12), "y", STEEL, 5, 6)
+    k.drum((16, 25, 16), (3, 8), "y", IRON, 4, 6, side=lambda f: f.rect(0, 0, f.w, 1, "acid rich", 5))
+
+
 def auto(on):
     def draw(k):
         k.box((4, 4, 30.4), (24, 24, 1), DARK, 1)
@@ -606,6 +616,7 @@ MODELS = {
     "tunnel borer": ("a round shield with a toothed cutter head wider than itself, a panel at its back", borer),
     "bucket elevator": ("a frame with a chain of steel buckets, up one side and down the other", elevator),
     "silo": ("a banded steel drum on four feet, a slit of glass on each side", silo),
+    "fuel tanker": ("a white tank with an orange band, an engine under it and a docking collar on top", tanker),
     "automatic switch": ("a pale box with a lamp of each colour and a dark tray for what it counts, its green lit", auto(True)),
     "automatic switch off": ("the same with its red lit", auto(False)),
     "funnel": ("a copper throat on plank sides, wide at the chest and narrow over the belt, yellow arrows from the chest", funnel(False)),

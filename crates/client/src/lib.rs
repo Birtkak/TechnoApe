@@ -67,6 +67,7 @@ mod view;
 mod water;
 #[cfg(test)]
 mod ui_fit;
+mod ways;
 mod weather;
 
 /// The quad buffer in millions of quads (8 bytes each; `quad_cap_m=` on a run): 32 since ADR 0120. At 16 a forest
@@ -280,7 +281,7 @@ impl ApplicationHandler for App {
                             // Tab switches what the globe shows (ADR 0241)
                             KeyCode::Tab if !repeat && self.menu == Some(Menu::Globe) => self.act("globe:mode"),
                             // the globe's own key closes it as it opened it
-                            c if !repeat && self.menu == Some(Menu::Globe) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Map) => self.act("map"),
+                            c if !repeat && matches!(self.menu, Some(Menu::Globe | Menu::Ways)) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Map) => self.act("map"),
                             KeyCode::Space if self.menu == Some(Menu::Guide) => self.guide_act("pause"),
                             KeyCode::KeyR if self.menu == Some(Menu::Guide) => self.guide_act("again"),
                             c if !repeat && self.menu == Some(Menu::Book) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Journal) => self.act("journal"),
@@ -1087,6 +1088,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         seat: None,
         seat_told: None,
         helm: None,
+        ways: Default::default(),
         aboard: None,
         exhaust_at: Instant::now(),
         liftoff: Default::default(),

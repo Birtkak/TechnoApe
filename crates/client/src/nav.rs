@@ -292,6 +292,20 @@ pub fn phase_name(elong: f64) -> &'static str {
 
 
 
+/// Where an eye at `p` is once it is in space, over every body's `AIR_TOP_M`, in words; None: lower. Up there the bar at the top of the screen
+/// says this alone: a season, a climate, the ground's name and a compass are of the ground (the developer, 2026-12-23: "if u are in space it
+/// should not say spring anymore").
+pub fn space_line(w: &engine::world::World, p: DVec3) -> Option<String> {
+    let far = w.altitude(p);
+    let name = &w.bodies[w.nearest(p)].name;
+    match far {
+        h if h <= engine::world::AIR_TOP_M => None,
+        // (farther off than some ten bodies' widths it is over none)
+        h if h > 200_000.0 => Some("In space".into()),
+        _ => Some(format!("In space, over {name}")),
+    }
+}
+
 /// The compass's season (2026-11-28): early, mid or late in its third of the quarter, in the season's colour (spring
 /// green, summer gold, autumn orange, winter ice); near the equator, where `season_at` gives none, "Tropics".
 pub fn season_tag(up: DVec3, t: f64, year: f64) -> (String, [f32; 3]) {
@@ -577,5 +591,17 @@ mod tests {
         // hidden it shows nowhere, whatever its view
         assert!(!Waypoint { hidden: true, ..w(View::Always) }.shown(1, 1.0));
         assert_eq!((View::Near(25.0).text(), View::Body.text()), ("within 25 km".to_string(), "on its own body".to_string()));
+    }
+
+    /// The bar says "in space" from the end of the air on, over a body with air and one without, and nothing of the kind on the ground.
+    #[test]
+    fn in_space_the_ground_is_not_told_of() {
+        let w = engine::world::World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION);
+        for b in 0..w.bodies.len() {
+            let at = |h: f64| w.bodies[b].centre + DVec3::Z * (w.bodies[b].radius + h);
+            let near = w.nearest(at(1600.0));
+            assert_eq!(space_line(&w, at(2.0)), None, "{}", w.bodies[b].name);
+            assert_eq!(space_line(&w, at(engine::world::AIR_TOP_M + 50.0)), Some(format!("In space, over {}", w.bodies[near].name)));
+        }
     }
 }
