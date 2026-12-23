@@ -135,7 +135,7 @@ impl ShipsFile {
 }
 
 /// The cell `o` grid steps from `at` on the same face; none past its edge (shortcut: a ship over a face's seam is not gathered whole).
-fn step(world: &World, at: Block, o: IVec3) -> Option<Block> {
+pub(super) fn step(world: &World, at: Block, o: IVec3) -> Option<Block> {
     let (p, n) = (at.pos + o, world.bodies[at.body as usize].n);
     (p.x >= 0 && p.y >= 0 && p.x < n && p.y < n && p.z >= 0).then_some(Block { pos: p, ..at })
 }
@@ -146,7 +146,7 @@ fn breathes(body: &Rigid, cells: &HashSet<IVec3>, p: DVec3) -> bool {
     cells.contains(&c) || body.solid(c) && SIDES.iter().any(|d| cells.contains(&(c + *d)))
 }
 
-const SIDES: [IVec3; 6] = [IVec3::X, IVec3::Y, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Y, IVec3::NEG_Z];
+pub(super) const SIDES: [IVec3; 6] = [IVec3::X, IVec3::Y, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Y, IVec3::NEG_Z];
 
 /// How long a ship of the blocks `cells` crosses from body `a` to `b`, s: its slowest engine's. None: one of them does not reach it.
 fn trip(world: &World, cells: &[u16], a: usize, b: usize) -> Option<f64> {
@@ -156,7 +156,7 @@ fn trip(world: &World, cells: &[u16], a: usize, b: usize) -> Option<f64> {
 }
 
 /// How fast the frame of body `f` turns against the stars, rad/s about its axis, in the frame.
-fn turning(world: &World, f: usize) -> DVec3 {
+pub(super) fn turning(world: &World, f: usize) -> DVec3 {
     let q = |h: f64| world.pose(f, world.time + h).rot;
     (q(-0.5).inverse() * q(0.5)).to_scaled_axis()
 }
@@ -174,20 +174,31 @@ fn turned(m: u16, want: usize) -> u16 {
     twin(want).or_else(|| twin(want % 2)).unwrap_or(m)
 }
 
+/// What the standing `of`, each with what it holds at most, hold now by `tanks`, and at most, kg.
+pub(super) fn level(tanks: &BTreeMap<PileKey, f64>, of: &[(PileKey, f64)]) -> (f64, f64) {
+    (of.iter().filter_map(|r| tanks.get(&r.0)).sum(), of.iter().map(|r| r.1).sum())
+}
+
 impl Server {
+    /// The columns of the launch pad `p` is a cell of: all of it that joins.
+    pub(super) fn pad_from(&self, p: Block) -> BTreeSet<(i32, i32)> {
+        let (mut over, mut todo) = (BTreeSet::new(), vec![p]);
+        while let Some(b) = todo.pop() {
+            if self.world.block(b) != *ship::PAD_ID || over.len() > 4096 || !over.insert((b.pos.x, b.pos.y)) {
+                continue;
+            }
+            todo.extend(SIDES.iter().filter(|s| s.z == 0).filter_map(|s| step(&self.world, b, *s)));
+        }
+        over
+    }
+
     /// What a ship's chests, furnaces and tanks hold, with the cells it is made of (steps from its cockpit), or why it cannot be one.
     pub(super) fn hull(&self, at: Block) -> Result<Vec<IVec3>, String> {
         // the pad under it: all of it that joins, by column
         let pad = (1..=ship::LONGEST).filter_map(|z| step(&self.world, at, -IVec3::Z * z)).find(|b| self.world.block(*b) == *ship::PAD_ID);
-        let mut over = std::collections::BTreeSet::new();
+        let mut over = BTreeSet::new();
         if let Some(p) = pad {
-            let mut todo = vec![p];
-            while let Some(b) = todo.pop() {
-                if self.world.block(b) != *ship::PAD_ID || over.len() > 4096 || !over.insert((b.pos.x, b.pos.y)) {
-                    continue;
-                }
-                todo.extend(SIDES.iter().filter(|s| s.z == 0).filter_map(|s| step(&self.world, b, *s)));
-            }
+            over = self.pad_from(p);
         } else if !self.flown.contains(&key(at)) {
             return Err("build the ship on a launch pad: lay launch pad blocks under it, so it knows what is ship and what is base".into());
         }
@@ -541,40 +552,47 @@ impl Server {
             k += 1;
         }
         let room: Vec<(PileKey, f64)> = all.iter().map(|b| (key(*b), holds(*b))).collect();
-        let whole: f64 = room.iter().map(|r| r.1).sum();
-        let has: f64 = room.iter().filter_map(|r| self.tanks.get(&r.0)).sum();
+        let (has, whole) = level(&self.tanks, &room);
         let k = c.hand as usize;
         let held = c.slots.get(k).copied().flatten();
-        let fuel = held.and_then(|s| SHIPS.fuel.iter().find(|f| f.engine == kind && ITEMS.named(&f.item) == Some(s.item)));
+        let fuel = held.and_then(|s| SHIPS.fuel_of(s.item)).filter(|f| f.engine == kind);
         let line = match (fuel, held) {
             (Some(f), Some(s)) if has < whole - 1.0 => {
                 let used = (((whole - has) / f.kg).ceil() as u16).clamp(1, s.n);
                 c.slots[k] = (s.n > used).then_some(Stack { n: s.n - used, ..s });
-                *self.item_made.entry(s.item).or_default() -= used as i64;
-                let left = f.leaves.as_ref().and_then(|(n, q)| Some((ITEMS.named(n)?, *q as u16 * used)));
-                *self.matter_out.entry("ships").or_default() += engine::recipes::mass(s.item) * used as f64 - left.map_or(0.0, |(e, n)| engine::recipes::mass(e) * n as f64);
                 let feet = c.phys.pos;
-                if let Some((e, n)) = left {
-                    *self.item_made.entry(e).or_default() += n as i64;
-                    let over = items::give(&mut c.slots, Stack::new(e, n));
+                if let Some(left) = self.pour(&room, f, s.item, used) {
+                    let over = items::give(&mut self.clients[i].slots, left);
                     if over > 0 {
-                        self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.3), vec![Stack::new(e, over)], (0, 0));
+                        self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.3), vec![Stack { n: over, ..left }], (0, 0));
                     }
                 }
                 self.clients[i].inv_dirty = true;
-                let now = (has + f.kg * used as f64).min(whole);
-                let mut more = now - has;
-                for (t, most) in room {
-                    let v = self.tanks.entry(t).or_default();
-                    let d = (most - *v).clamp(0.0, more);
-                    *v += d;
-                    more -= d;
-                }
+                let now = level(&self.tanks, &room).0;
                 format!("Fuel: {now:.0} of {whole:.0} kg")
             }
             _ => format!("Fuel: {has:.0} of {whole:.0} kg{}", if has < whole - 1.0 { if kind == ship::CHEMICAL { ". Use a stack of propellant canisters on it to fill it" } else { ". Use fusion cells on it to fill it" } } else { ", full" }),
         };
         self.clients[i].link.send(ToClient::Chat(line));
+    }
+
+    /// `n` of `item`, the fuel `f`, already taken from who held it, poured into the standing `tanks` (each with what it holds at most), in their
+    /// order; what is over is lost, as with the last canister into a tank near full. The empties it leaves.
+    pub(super) fn pour(&mut self, tanks: &[(PileKey, f64)], f: &ship::Fuel, item: u16, n: u16) -> Option<Stack> {
+        let mut more = f.kg * n as f64;
+        for &(t, most) in tanks {
+            let v = self.tanks.entry(t).or_default();
+            let d = (most - *v).clamp(0.0, more);
+            *v += d;
+            more -= d;
+        }
+        let left = f.empties(n);
+        *self.item_made.entry(item).or_default() -= n as i64;
+        *self.matter_out.entry("ships").or_default() += engine::recipes::mass(item) * n as f64 - left.map_or(0.0, |e| engine::recipes::mass(e.item) * e.n as f64);
+        if let Some(e) = left {
+            *self.item_made.entry(e.item).or_default() += e.n as i64;
+        }
+        left
     }
 
     /// Whether ship `s`'s body moved by `shift` has a cell in a solid block.
@@ -803,7 +821,11 @@ impl Server {
         let f = world.frame_at(p);
         let w = turning(world, f);
         let from = p - world.nominal(f);
-        let spin = if high > ship::LOW { -w.cross(s.flight.v) * 2.0 - w.cross(w.cross(from)) } else { DVec3::ZERO };
+        let free = high > ship::LOW;
+        let spin = if free { -w.cross(w.cross(from)) } else { DVec3::ZERO };
+        // (the turning's push across its way as a turn of its velocity, half before the step and half after: added as a push it wound every
+        // orbit up or down by 100 m in a quarter of an hour)
+        let veer = if free { DQuat::from_scaled_axis(-w * dt) } else { DQuat::IDENTITY };
         let a = Around { g: pull + spin, up, high: if s.to.is_some() || s.landing { 0.0 } else { high }, ground, rho: air.as_ref().map_or(0.0, |a| a.rho), wind: air.map_or(DVec3::ZERO, |a| a.wind) };
         // clear of the ground, the autopilot's crossing begins
         if let Some(t) = s.to.filter(|_| high >= ship::CLEAR) {
@@ -820,7 +842,9 @@ impl Server {
             s.still += if gas { 0.0 } else { dt };
             return 0.0;
         }
+        s.flight.v = veer * s.flight.v;
         s.flight.step(&s.craft, &a, flown, dt);
+        s.flight.v = veer * s.flight.v;
         // the nose after the look, when it is flown, and upright under the pull
         let mut rot = (DQuat::from_rotation_arc(body.rot * DVec3::Z, up).to_scaled_axis().clamp_length_max(TURN * dt), 0.0f64);
         if let Some(k) = flown.filter(|k| s.to.is_none() && (k.fwd != 0.0 || k.right != 0.0)) {

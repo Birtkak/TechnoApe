@@ -60,6 +60,7 @@ mod elevator;
 mod balloons;
 mod ships;
 mod liftoff;
+mod loader;
 mod chutes;
 mod robots;
 mod gas;
@@ -745,6 +746,8 @@ pub struct Server {
     ships: Vec<ships::Ship>,
     tanks: BTreeMap<PileKey, f64>,
     flown: BTreeSet<PileKey>,
+    /// The fuel loaders and the tanks that stand ([draft], `loader`).
+    fuelling: loader::Fuelling,
     /// The gravimeters' kept columns, and the reads asked and not yet answered (player, instrument), the first
     /// filled a tick's share at a time ([draft], `engine::gravimeter`).
     grav: engine::gravimeter::Cache,
