@@ -1218,6 +1218,18 @@ colour of its edited columns by the share of it they fill, none under 6 % (a fel
 same test as the rest. Only the texels of the columns worked out this frame are written again (64 at most).
 Given up: single blocks and a building's outline at the deepest zoom; a finer picture round the player would bring them back.
 
+### The minimap (ADR 0598, 2026-12-23)
+The developer: "Add a minimap". In play a 176 px square at the screen's top left shows the ground within some 130 m, north
+up, the player in the middle with a tail the way they look, waypoints and other players on it; uncharted land is as bare on it as on
+the map. The setting `Minimap` (on) turns it off. It is a window on the globe map's own terrain picture, edits included: one
+rectangle of the same shader, seen from straight above (`globe::FLAT`: no march into the relief), lit from above so it
+reads at night. It hides behind any page, an open chat and F3, in space, at a ship's helm, with a telescope or drone or through
+another's eyes, and on a screen too small to leave the compass and the gas legend clear. A map left in another mode has its terrain
+made again on the worker when it closes, and so has ground with new scars, every 10 s at most; any new
+picture in play goes to the GPU 4 MB a frame (`TEXELS_A_FRAME`), not a planet's 32 MB at once.
+Alternatives rejected: a picture of its own from the loaded blocks (sharper, but a second map to keep and pay for); one
+that turns with the player (the map and the compass's words are north up).
+
 ### The map's view modes [0241, 2026-11-26]
 The developer: "add more view modes to the map, like heat, wind, height etc." The globe shows one of six modes
 (`globe::Mode`), switched by Tab on the map's page, a row of tabs along its top, or `acts=` `globe:mode` (the next) and
