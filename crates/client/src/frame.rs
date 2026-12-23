@@ -913,12 +913,29 @@ impl App {
                 wgpu::Extent3d { width: w(), height: h(), depth_or_array_layers: 1 },
             );
         }
+        // a picture for the player (ADR 0625, `photo`): a buffer of its own, read and written on a thread of its own
+        let photo = (self.photo_grab && self.loaded_at.is_some()).then(|| crate::photo::Shot::new(&gpu.device));
+        if let Some(p) = &photo {
+            enc.copy_texture_to_buffer(
+                frame.texture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &p.buf,
+                    layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row_bytes()), rows_per_image: Some(h()) },
+                },
+                wgpu::Extent3d { width: w(), height: h(), depth_or_array_layers: 1 },
+            );
+        }
         lap!("encode");
         let tsub = Instant::now();
         let before = self.gi.as_mut().map(|g| std::mem::take(&mut g.before)).unwrap_or_default();
         gpu.queue.submit(before.into_iter().chain([enc.finish()]));
         let sub = tsub.elapsed().as_secs_f64();
         lap!("submit");
+        if let Some(p) = photo {
+            p.save("screenshots", matches!(gpu.config.format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb), self.photo_said.0.clone());
+            self.photo_taken();
+        }
+        let gpu = self.gpu.as_ref().unwrap();
         if let (Some(i), Some(f)) = (film_slot, &self.film) {
             f.sent(i, self.film_tick);
         }

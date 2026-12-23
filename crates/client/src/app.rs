@@ -263,6 +263,12 @@ pub(crate) struct App {
     pub(crate) hook: Option<Block>,
     /// The view (F5, ADR 0208): 0 first person, 1 third person from behind, 2 from the front.
     pub(crate) person: u8,
+    /// Photo mode (ADR 0625, `photo`); the next frame is saved as a picture; what came of the ones before.
+    pub(crate) photo: Option<crate::photo::Photo>,
+    pub(crate) photo_grab: bool,
+    pub(crate) photo_said: (std::sync::mpsc::Sender<String>, std::sync::mpsc::Receiver<String>),
+    /// What this player's body does for others to see (ADR 0625).
+    pub(crate) gestures: crate::gestures::Gestures,
     /// Other players as rosters tell them, by id (ADR 0209); and this player's total metres walked on ground.
     pub(crate) seen: std::collections::BTreeMap<u32, crate::looks::Seen>,
     pub(crate) strode: f64,

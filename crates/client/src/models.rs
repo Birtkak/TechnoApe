@@ -1421,6 +1421,23 @@ pub struct Figure {
     pub crouch: f32,
     /// Its head turned to its right, where it looks ahead of its body (radians; `watch::turn_to`).
     pub look_side: f32,
+    /// What its arm does (`net::gesture`'s wave or point), and what it sits on.
+    pub arm: u8,
+    pub sits: Option<Sits>,
+}
+
+/// What a figure sits on: its legs lie before it, or hang from a chair's edge. Its feet point is where it sits.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sits {
+    Ground,
+    Chair,
+}
+
+impl Sits {
+    /// On a chair or not, and its gesture.
+    pub fn of(chair: bool, gesture: u8) -> Option<Sits> {
+        if chair { Some(Sits::Chair) } else { (gesture & engine::net::gesture::SIT != 0).then_some(Sits::Ground) }
+    }
 }
 
 /// A crouching figure's lean forward over its hips, its legs kept upright (radians).
@@ -1673,6 +1690,37 @@ struct Act {
     hold: [bool; 2],
     /// The pose it comes from, of its model's clips by their places: `Gait`.
     from: Option<Fade<usize>>,
+    /// What it does for others to see, and how far it has come to it.
+    pose: Pose,
+}
+
+/// A figure's gesture and seat, each eased in and out over `POSE_S`: what its arm does and what it sits on, their shares (0 to 1),
+/// and the seconds of the frame clock.
+#[derive(Clone, Copy, Debug, Default)]
+struct Pose {
+    arm: u8,
+    arm_k: f32,
+    sits: Option<Sits>,
+    sit_k: f32,
+    t: f64,
+}
+const POSE_S: f64 = 0.3;
+
+impl Pose {
+    /// The frame at `t` finds the figure doing `arm` on `sits`: another thing starts once the one before has eased out.
+    fn step(&mut self, arm: u8, sits: Option<Sits>, t: f64) {
+        let by = ((t - self.t).clamp(0.0, 0.1) / POSE_S) as f32;
+        self.t = t;
+        let ease = |k: f32, on: bool| (k + if on { by } else { -by }).clamp(0.0, 1.0);
+        if self.arm_k == 0.0 {
+            self.arm = arm;
+        }
+        if self.sit_k == 0.0 {
+            self.sits = sits;
+        }
+        self.arm_k = ease(self.arm_k, arm != 0 && self.arm == arm);
+        self.sit_k = ease(self.sit_k, sits.is_some() && self.sits == sits);
+    }
 }
 
 /// What a figure still shows of the clips it played before, oldest first: each its clip, time, and share over the ones before it;
@@ -1761,6 +1809,98 @@ fn carry(m: &Model, poses: &mut [Mat4], a: &Act) {
     }
 }
 
+/// The way from the shoulder of a waving arm, and from its elbow, x out from the body, y up, z ahead; how far the forearm goes to and
+/// fro, and how often a second.
+const WAVE_ARM: Vec3 = Vec3::new(0.8, 0.35, 0.3);
+const WAVE_FORE: Vec3 = Vec3::new(0.12, 1.0, 0.12);
+const WAVE_FAR: f32 = 0.5;
+const WAVE_HZ: f64 = 1.7;
+/// One that sits on the ground: its hips this high over it (a figure's voxels), its thighs up from level (degrees), its knees apart.
+const SIT_HIPS: f32 = 0.55;
+const SIT_THIGH: f32 = 32.0;
+const SIT_APART: f32 = 14.0;
+/// On a chair the shins hang, a little ahead of straight down (degrees).
+const CHAIR_SHIN: f32 = 8.0;
+
+/// A limb's turn that lays it (it hangs along its own -y at rest) along `d`, its sides kept level.
+fn along(d: Vec3) -> glam::Quat {
+    let y = -d.normalize_or(Vec3::NEG_Y);
+    let x = (Vec3::X - y * y.x).normalize_or(Vec3::X);
+    glam::Quat::from_mat3(&glam::Mat3::from_cols(x, y, x.cross(y)))
+}
+
+/// Where the elbow of a two-boned arm `a` and `b` long from `s` to `to` is, bent towards `pole`; the arm stretched out when `to` is too far.
+fn elbow(s: Vec3, to: Vec3, [a, b]: [f32; 2], pole: Vec3) -> Vec3 {
+    let d = (to - s).normalize_or(Vec3::NEG_Y);
+    let l = (to - s).length().clamp((a - b).abs() * 1.02, (a + b) * 0.98).max(1e-3);
+    let along = (a * a + l * l - b * b) / (2.0 * l);
+    s + d * along + (pole - d * pole.dot(d)).normalize_or(Vec3::NEG_Z) * (a * a - along * along).max(0.0).sqrt()
+}
+
+/// A figure that sits, and what its arm does (`Pose`), over the pose it has: each part of it eased.
+fn posed(m: &Model, poses: &mut [Mat4], a: &Act) {
+    use engine::net::gesture::{POINT, WAVE};
+    let Pose { arm, arm_k, sits, sit_k, t } = a.pose;
+    let smooth = |k: f32| k * k * (3.0 - 2.0 * k);
+    let part = |n: &str| m.parts.iter().position(|p| p.name == n);
+    let pivot = |i: usize| Vec3::from(m.parts[i].pivot);
+    let voxel = engine::models::VOXEL;
+    let put = |i: usize, at: Vec3, q: glam::Quat| Mat4::from_scale_rotation_translation(Vec3::splat(voxel), q, at) * Mat4::from_translation(-pivot(i));
+    let limbs = |arm: &str, fore: &str| Some((part(arm)?, part(fore)?));
+    // (an arm's two lengths, shoulder to elbow and elbow to the end of the hand)
+    let lengths = |i: usize, j: usize| {
+        let foot = m.parts[j].boxes.iter().map(|b| b.at[1]).fold(f32::MAX, f32::min).min(pivot(j).y * BOX_PX) / BOX_PX;
+        [(pivot(i) - pivot(j) - Vec3::from(m.parts[j].at.map(|v| v as f32))).length() * voxel, (pivot(j).y - foot) * voxel]
+    };
+    if let Some(on) = sits.filter(|_| sit_k > 0.0) {
+        let mut own = poses.to_vec();
+        let floor = m.pose(None, 0.0);
+        let (Some(l), Some(r)) = (limbs("leg_l", "shin_l"), limbs("leg_r", "shin_r")) else { return };
+        let foot = |j: usize| m.parts[j].boxes.iter().map(|b| b.at[1]).fold(f32::MAX, f32::min) / BOX_PX;
+        let ground = floor[l.1].transform_point3(Vec3::Y * foot(l.1)).y;
+        let hip = (own[l.0].transform_point3(pivot(l.0)).y + own[r.0].transform_point3(pivot(r.0)).y) * 0.5;
+        let down = Mat4::from_translation(Vec3::Y * (ground + SIT_HIPS * voxel - hip));
+        own.iter_mut().for_each(|p| *p = down * *p);
+        for ((i, j), side, names) in [(l, 1.0, ("arm_l", "fore_l")), (r, -1.0, (ARM, FORE))] {
+            let [thigh, shin] = lengths(i, j);
+            let at = own[i].transform_point3(pivot(i));
+            let turn = |down: f32| glam::Quat::from_rotation_y(side * SIT_APART.to_radians()) * glam::Quat::from_rotation_x(down - std::f32::consts::FRAC_PI_2);
+            let up = if on == Sits::Ground { SIT_THIGH } else { 0.0 }.to_radians();
+            let q = turn(-up);
+            let knee = at + q * Vec3::NEG_Y * thigh;
+            // (the heel on the ground, wherever the knee came to)
+            let q2 = turn(if on == Sits::Ground { ((knee.y - ground) / shin).clamp(0.0, 1.0).asin() } else { (90.0 - CHAIR_SHIN).to_radians() });
+            (own[i], own[j]) = (put(i, at, q), put(j, knee, q2));
+            // the arms round the knees, the hands before the shins (they are long: on the knees the elbows would stand out like wings), but for one
+            // that carries something
+            let Some((i, j)) = limbs(names.0, names.1).filter(|_| !a.hold[(side > 0.0) as usize]) else { continue };
+            let (s, long) = (own[i].transform_point3(pivot(i)), lengths(i, j));
+            let to = knee + (q2 * Vec3::new(-side * 0.3, -1.3, 1.3)) * voxel;
+            let e = elbow(s, to, long, Vec3::new(side, 0.0, -0.35));
+            (own[i], own[j]) = (put(i, s, along(e - s)), put(j, e, along(to - e)));
+        }
+        between(m, poses, &own, smooth(sit_k));
+    }
+    if arm != 0 && arm_k > 0.0 {
+        // (the right arm, unless that one alone has something in it)
+        let left = a.hold[0] && !a.hold[1];
+        let Some((i, j)) = (if left { limbs("arm_l", "fore_l") } else { limbs(ARM, FORE) }) else { return };
+        let side = Vec3::new(if left { 1.0 } else { -1.0 }, 1.0, 1.0);
+        let mut own = poses.to_vec();
+        let (s, long) = (own[i].transform_point3(pivot(i)), lengths(i, j));
+        let [d, d2] = if arm & WAVE != 0 {
+            let to = (t * WAVE_HZ * std::f64::consts::TAU).sin() as f32 * WAVE_FAR;
+            [WAVE_ARM * side, (WAVE_FORE + Vec3::X * to) * side]
+        } else {
+            debug_assert!(arm & POINT != 0);
+            [glam::Quat::from_rotation_y(a.look) * glam::Quat::from_rotation_x(-a.pitch) * Vec3::Z; 2]
+        };
+        own[i] = put(i, s, along(d));
+        own[j] = put(j, s + d.normalize() * long[0], along(d2));
+        between(m, poses, &own, smooth(arm_k));
+    }
+}
+
 /// The end of a figure's right hand in its arm's voxels at rest: under the middle of its forearm's first box.
 fn hand_foot(m: &Model) -> Vec3 {
     let find = |n: &str| m.parts.iter().position(|p| p.name == n);
@@ -1840,6 +1980,7 @@ fn tweak(m: &Model, poses: &mut [Mat4], a: &Act) {
             poses[i] = lean * poses[i];
         }
     }
+    posed(m, poses, a);
 }
 
 /// The clip each `herds::Mind` plays, by its number: stand, graze, wander, flee, sleep.
@@ -1939,6 +2080,8 @@ pub struct Models {
     pub figures: Vec<Figure>,
     /// What each figure played last, by its player (`Gait`).
     gaits: std::collections::BTreeMap<u32, Gait>,
+    /// What each figure does for others to see and sits on, eased.
+    poses: std::collections::BTreeMap<u32, Pose>,
     /// The grapple guns' ropes this frame (ADR 0402): the body, and from where to where, in its frame.
     pub ropes: Vec<(usize, DVec3, DVec3)>,
     /// The power poles' lines this frame ([draft]): the body, and each straight piece of a sagging span from where to where, in its frame.
@@ -2012,7 +2155,18 @@ pub struct Models {
     held_gen: u64,
 }
 
+/// How much of a player's height is left, `k` of the way to sitting.
+pub(crate) fn seated(k: f32) -> f32 {
+    1.0 - 0.3 * k
+}
+
 impl Models {
+    /// How much of a player's height its figure has, 1 but for one that sits: its shadow's body is the standing one's, pressed (proxy.rs).
+    // shortcut: its legs cast no shadow before it; a body of its own when that is missed
+    pub fn stature(&self, id: u32) -> f32 {
+        seated(self.poses.get(&id).map_or(0.0, |p| p.sit_k))
+    }
+
     pub fn new(a: &crate::Args) -> Models {
         let dir = std::path::PathBuf::from(a.s("models", "data/models"));
         // `creature=name[:speed]` (ADR 0053): that creature's model takes the walk its row makes, as clip `walk`
@@ -2072,6 +2226,7 @@ impl Models {
             bores: Default::default(),
             figures: Vec::new(),
             gaits: Default::default(),
+            poses: Default::default(),
             ropes: Vec::new(),
             tethers: Default::default(),
             lines: Vec::new(),
@@ -2778,6 +2933,7 @@ impl Models {
         // the things held this frame, for their flames: key (`hand_fx`), model, frame in the camera's, body
         let mut flames: Vec<(u64, usize, Mat4, usize)> = Vec::new();
         self.gaits.retain(|id, _| self.figures.iter().any(|g| g.id == *id));
+        self.poses.retain(|id, _| self.figures.iter().any(|g| g.id == *id));
         for g in &self.figures {
             let Some(m) = by_name(&g.look).or_else(|| by_name(FIGURE)) else { continue };
             let l = &self.list[m].0;
@@ -2796,10 +2952,13 @@ impl Models {
             // from one clip into the next, no jump between them
             let gait = self.gaits.entry(g.id).or_insert(Gait { clip: name, t: gt as f32, at: t, past: [None; 3] });
             let from = gait.step(name, gt as f32, t).map(|(past, left)| (past.map(|p| p.and_then(|(n, t, k)| Some((find(n)?, t, k)))), left));
+            let pose = self.poses.entry(g.id).or_default();
+            pose.step(g.arm, g.sits, t);
+            let pose = *pose;
             // what it holds, when a model has its name or it is a block's cube: in its right hand, the offhand's in its left (ADR 0321)
             let in_hand = |n: &Option<String>| n.as_deref().and_then(|n| drawn(&self.list, n).or_else(|| drawn(&self.list, &format!("{HELD}{n}"))));
             let holds = [in_hand(&g.item), in_hand(&g.off)];
-            let act = Act { pass: g.pass, pitch: g.pitch, swing: g.swing, look: g.look_side, crouch: g.crouch, hold: holds.map(|h| h.is_some()), from };
+            let act = Act { pass: g.pass, pitch: g.pitch, swing: g.swing, look: g.look_side, crouch: g.crouch, hold: holds.map(|h| h.is_some()), from, pose };
             tweaks.insert((m, inst[m].len()), act);
             flashes.insert((m, inst[m].len()), flash(g.since));
             inst[m].push((clip, gt, whole, g.body as u32, 1.0));
@@ -5249,6 +5408,73 @@ want {want:?}");
         assert!((p[fore] * rest[fore].inverse()).abs_diff_eq(p[arm] * rest[arm].inverse(), 1e-4), "the forearm with the arm");
     }
 
+    /// Every kind of ape waves over its shoulder, points where it looks and sits down on the ground with its feet on it, eased from how
+    /// it stands; the arm that carries something stays as it is.
+    #[test]
+    fn an_ape_waves_points_and_sits() {
+        use engine::net::gesture::{POINT, WAVE};
+        for look in ["ape chimp brown", "ape gorilla black", "ape orangutan ginger", "ape mandrill blue"] {
+            let l = shipped(look);
+            let part = |n: &str| l.model.parts.iter().position(|p| p.name == n).unwrap();
+            let rest = l.model.pose(None, 0.0);
+            let at = |a: Act| {
+                let mut p = rest.clone();
+                tweak(&l.model, &mut p, &a);
+                p
+            };
+            let pivot = |p: &[Mat4], n: &str| p[part(n)].transform_point3(Vec3::from(l.model.parts[part(n)].pivot));
+            let end = |p: &[Mat4], n: &str| {
+                let m = &l.model.parts[part(n)];
+                p[part(n)].transform_point3(Vec3::new(m.pivot[0], m.boxes.iter().map(|b| b.at[1]).fold(f32::MAX, f32::min) / BOX_PX, m.pivot[2]))
+            };
+            let arm = |arm: u8, arm_k: f32| Pose { arm, arm_k, ..Pose::default() };
+            let wave = at(Act { pose: arm(WAVE, 1.0), ..Act::default() });
+            assert!(end(&wave, "fore_r").y > pivot(&rest, "arm_r").y + 0.3, "{look}: the hand over the shoulder");
+            assert!(wave[part("fore_l")].abs_diff_eq(rest[part("fore_l")], 1e-4) && wave[part("shin_l")].abs_diff_eq(rest[part("shin_l")], 1e-4), "{look}: nothing else moves");
+            // with a tool in the right hand the left one waves
+            let tool = Act { hold: [true, false], ..Act::default() };
+            let (still, wave) = (at(tool), at(Act { pose: arm(WAVE, 1.0), ..tool }));
+            assert!(end(&wave, "fore_l").y > pivot(&rest, "arm_l").y + 0.3 && wave[part("fore_r")].abs_diff_eq(still[part("fore_r")], 1e-4), "{look}");
+            // pointing up and to its right
+            let point = at(Act { pose: arm(POINT, 1.0), pitch: 0.5, look: -0.6, ..Act::default() });
+            let way = (end(&point, "fore_r") - pivot(&point, "arm_r")).normalize();
+            let want = Vec3::new(-0.6f32.sin() * 0.5f32.cos(), 0.5f32.sin(), 0.6f32.cos() * 0.5f32.cos());
+            assert!(way.dot(want) > 0.99, "{look}: points {way}, looks {want}");
+            let sat = |sits, sit_k| at(Act { pose: Pose { sits: Some(sits), sit_k, ..Pose::default() }, ..Act::default() });
+            let (ground, chair) = (sat(Sits::Ground, 1.0), sat(Sits::Chair, 1.0));
+            let (hip, floor) = (pivot(&rest, "leg_l").y, end(&rest, "shin_l").y);
+            for foot in ["shin_l", "shin_r"] {
+                assert!((end(&ground, foot).y - floor).abs() < 0.03, "{look}: {} m off the ground", end(&ground, foot).y - floor);
+                assert!(end(&ground, foot).z > end(&rest, foot).z + 0.15, "{look}: its legs before it");
+                assert!(end(&chair, foot).y < floor - 0.1, "{look}: they hang from a chair");
+            }
+            assert!(pivot(&ground, "leg_l").y - floor < 0.1 && pivot(&ground, "arm_r").y < pivot(&rest, "arm_r").y - 0.1, "{look}: down");
+            let half = pivot(&sat(Sits::Ground, 0.5), "leg_l").y;
+            assert!(half < hip - 0.02 && half > pivot(&ground, "leg_l").y + 0.02, "{look}: half way down");
+        }
+    }
+
+    /// A gesture eases in and out, and the next one waits till the last is out.
+    #[test]
+    fn a_gesture_eases_into_the_next() {
+        let mut p = Pose::default();
+        let mut t = 0.0;
+        let mut go = |p: &mut Pose, arm: u8, sits, s: f64| {
+            for _ in 0..(s * 100.0) as usize {
+                t += 0.01;
+                p.step(arm, sits, t);
+            }
+        };
+        go(&mut p, 1, Some(Sits::Ground), POSE_S / 2.0);
+        assert!((0.3..0.7).contains(&p.arm_k) && (0.3..0.7).contains(&p.sit_k), "{p:?}");
+        go(&mut p, 1, Some(Sits::Ground), 1.0);
+        assert_eq!((p.arm_k, p.sit_k), (1.0, 1.0));
+        go(&mut p, 2, None, POSE_S / 2.0);
+        assert!(p.arm == 1 && p.arm_k < 1.0 && p.sits == Some(Sits::Ground), "the wave still sinks: {p:?}");
+        go(&mut p, 2, None, 1.0);
+        assert_eq!((p.arm, p.arm_k, p.sit_k), (2, 1.0, 0.0));
+    }
+
     /// ADR 0116: every model of `data/models` together stays under `MAX_MQUADS` with 30 % to spare.
     #[test]
     fn every_shipped_model_fits_the_quads_with_room_to_spare() {
@@ -5313,7 +5539,7 @@ mod figure_tests {
     /// One standing at x, its feet at 0, looking along +z.
     pub(super) fn one(look: &str, x: f64, wear: [u16; 5], item: Option<&str>) -> Figure {
         let pack = pack_seen(wear);
-        Figure { id: 1, look: dressed_name(look, wear), body: 0, at: DVec3::X * x, fwd: DVec3::Z, up: DVec3::Y, clip: crate::looks::IDLE, t: 0.0, pass: 0, pitch: 0.0, swing: 0.0, lean: 0.0, item: item.map(str::to_string), off: None, pack, hurt: 0, since: f32::MAX, crouch: 0.0, look_side: 0.0 }
+        Figure { id: 1, look: dressed_name(look, wear), body: 0, at: DVec3::X * x, fwd: DVec3::Z, up: DVec3::Y, clip: crate::looks::IDLE, t: 0.0, pass: 0, pitch: 0.0, swing: 0.0, lean: 0.0, item: item.map(str::to_string), off: None, pack, hurt: 0, since: f32::MAX, crouch: 0.0, look_side: 0.0, arm: 0, sits: None }
     }
 
     /// The least and most corner of model `k`'s pieces drawn, m.

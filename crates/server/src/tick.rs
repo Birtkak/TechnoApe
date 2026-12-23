@@ -294,6 +294,7 @@ impl Server {
                 maps: Vec::new(),
                 fluid: engine::fluids::WATER,
                 swing: 0,
+                gesture: 0,
                 last: Input::default(),
             });
         }
@@ -593,6 +594,7 @@ impl Server {
                     Recv::Msg(ToServer::Touch { id, at }) => self.touch(i, id, glam::IVec3::from_array(at)),
                     Recv::Msg(ToServer::Bound(to)) => self.bound(i, to),
                     Recv::Msg(ToServer::Ways) => self.ways(i),
+                    Recv::Msg(ToServer::Gesture(g)) => self.clients[i].gesture = g & engine::net::gesture::ALL,
                     Recv::Msg(ToServer::Mirror(m)) => self.clients[i].mirror = m.filter(|m| self.exists(m.at)),
                     Recv::Msg(ToServer::Match) => self.match_speed(i),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
@@ -1572,7 +1574,7 @@ impl Server {
             .iter()
             .filter(|c| !c.spectator)
             .map(|c| {
-                use engine::net::Mover;
+                use engine::net::{gesture, Mover};
                 let p = &c.phys;
                 let up = phys::up(world, p.pos);
                 let bit = |on: bool, b: u8| if on { b } else { 0 };
@@ -1583,7 +1585,10 @@ impl Server {
                     | bit(c.last.sprint, Mover::SPRINT)
                     | bit(c.hold.shape().is_some(), Mover::DIGGING)
                     | bit(p.on_ground && !wet && phys::crouches(&c.last, 0.0), Mover::CROUCH);
-                (p.pos, Mover { id: c.player.id, pos: p.pos.to_array(), fwd: p.fwd.as_vec3().to_array(), pitch: c.player.pitch, state, swing: c.swing, hurt: engine::net::hurt_share(engine::vitals::MAX - c.vitals.health.min(engine::vitals::MAX), engine::vitals::MAX) })
+                // (one that walks, jumps, swims, falls or has a seat does not sit on the ground, whatever its client says; the dead do nothing)
+                let still = p.on_ground && !wet && c.seat.is_none() && c.last.mv == [0.0; 2] && !c.last.jump && !c.last.down && c.last.fly == 0.0;
+                let gesture = if c.vitals.dead.is_some() { 0 } else { c.gesture & if still { gesture::ALL } else { !gesture::SIT } };
+                (p.pos, Mover { gesture, id: c.player.id, pos: p.pos.to_array(), fwd: p.fwd.as_vec3().to_array(), pitch: c.player.pitch, state, swing: c.swing, hurt: engine::net::hurt_share(engine::vitals::MAX - c.vitals.health.min(engine::vitals::MAX), engine::vitals::MAX) })
             })
             .collect();
         for c in &self.clients {

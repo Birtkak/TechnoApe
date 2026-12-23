@@ -191,8 +191,25 @@ pub enum ToServer {
     Match,
     /// The plane this player builds on both sides of (ADR 0614), or none any more.
     Mirror(Option<crate::mirror::Mirror>),
-    /// The map shows the air of this body, not the home, or of none any more: answered by `ToClient::FarSky`. Last variant.
+    /// The map shows the air of this body, not the home, or of none any more: answered by `ToClient::FarSky`.
     FarSky(Option<u16>),
+    /// What this player's body does for others to see (ADR 0625, `gesture`'s bits), or 0 no more: sent on a change, passed on in `Mover::gesture`.
+    /// Last variant.
+    Gesture(u8),
+}
+
+/// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
+/// client says when one starts and ends, the server passes it on while it can be so (`Server::send_near`).
+pub mod gesture {
+    /// The arm up, waving.
+    pub const WAVE: u8 = 1;
+    /// The arm out along the look.
+    pub const POINT: u8 = 2;
+    /// Sitting on the ground.
+    pub const SIT: u8 = 4;
+    pub const ALL: u8 = WAVE | POINT | SIT;
+    /// Each by the name a script and the wheel give it.
+    pub const NAMES: [(&str, u8); 3] = [("wave", WAVE), ("point", POINT), ("sit", SIT)];
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -475,6 +492,8 @@ pub struct Mover {
     pub swing: u8,
     /// How hurt it is (ADR 0229): its health taken as `hurt_share` of `vitals::MAX`.
     pub hurt: u8,
+    /// What its body does for others to see: `gesture`'s bits.
+    pub gesture: u8,
 }
 
 impl Mover {

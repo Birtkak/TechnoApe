@@ -475,6 +475,8 @@ struct Client {
     swing: u8,
     /// The input of its last physics step, as taken (flight and sprint gated): its `Mover::state`.
     last: Input,
+    /// What its body does for others to see (`ToServer::Gesture`). Not saved.
+    gesture: u8,
     /// Seated on a chair (ADR 0216): its feet on the seat and where it stands up (`phys::sit`);
     /// what its client was last told. Not saved: a load stands.
     seat: Option<(DVec3, DVec3)>,

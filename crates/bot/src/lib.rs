@@ -35,6 +35,7 @@
 //! its target, so in water a sprint swims to it, down or up as well (a dive, a lake's crossing at the surface).
 //! Crouch (ADR 0307): `crouch on` makes every walk after it a crouch (slower; an edge over half a
 //! block high holds it, and it does not jump at what stops it), `crouch off` a walk again.
+//! Gestures (ADR 0625): `gesture wave`, `point` or `sit` (several at once: `gesture sit wave`) for the others to see, `gesture off` ends them.
 //! Needs (docs/design/needs.md): `report` gives `vitals` as [health, hunger, breath] (breath:
 //! draft breath, full in air). Death's cost (draft): `report` gives `death` and `home`, the centres of its death
 //! pile's cell and its sleeping place (null without); `use dx dy dz` on a bed of leaves beside a torch claims it.
@@ -97,6 +98,8 @@ pub enum Cmd {
     Sprint(bool),
     /// Walks from now on crouch, or not (ADR 0307): slower, and an edge holds them.
     Crouch(bool),
+    /// Waves, points or sits for the others to see (`net::gesture`'s bits), 0 no more.
+    Gesture(u8),
     /// Eat one of the food in hand (ADR 0210).
     Eat,
     /// Hit the nearest animal (ADR 0211), wherever it is: the server judges the reach.
@@ -171,6 +174,11 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
             Some("off") => Cmd::Crouch(false),
             _ => return Err(format!("crouch on or off in '{line}'")),
         },
+        "gesture" if w.len() > 1 => Cmd::Gesture(if w[1..] == ["off"] {
+            0
+        } else {
+            w[1..].iter().try_fold(0, |g, n| engine::net::gesture::NAMES.iter().find(|k| k.0 == *n).map(|k| g | k.1)).ok_or(format!("gesture wave, point, sit or off in '{line}'"))?
+        }),
         "design" if w.len() >= 3 => Cmd::Design(w[1].into(), w[2..].iter().map(|s| s.to_string()).collect()),
         "cut" if w.len() >= 2 => Cmd::Cut(w[1..].iter().map(|s| s.to_string()).collect()),
         "placecut" => Cmd::PlaceCut(v()?),
@@ -701,6 +709,7 @@ impl Bot {
                     self.link.send(ToServer::Input(Input { fwd, pitch, down: self.crouch, ..Default::default() }));
                 }
             }
+            Cmd::Gesture(g) => self.link.send(ToServer::Gesture(*g)),
             Cmd::Eat => self.link.send(ToServer::Eat),
             Cmd::Beam(p, at) => {
                 let eye = self.pos + phys::up(w, self.pos) * phys::EYE;
@@ -1035,6 +1044,8 @@ mod tests {
         assert_eq!((parse("sprint on"), parse("sprint off")), (Ok(Some(Cmd::Sprint(true))), Ok(Some(Cmd::Sprint(false)))));
         assert_eq!((parse("crouch on"), parse("crouch off")), (Ok(Some(Cmd::Crouch(true))), Ok(Some(Cmd::Crouch(false)))));
         assert!(parse("crouch").is_err());
+        assert_eq!((parse("gesture sit wave"), parse("gesture off")), (Ok(Some(Cmd::Gesture(5))), Ok(Some(Cmd::Gesture(0)))));
+        assert!(parse("gesture dance").is_err());
         assert!(parse("sprint").is_err());
         assert!(parse("walk 1 x 3").is_err());
     }
