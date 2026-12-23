@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0031;
+pub const PROTOCOL: u32 = 0x7A_0032;
 
 impl ToServer {
     /// This build's first message.
@@ -408,8 +408,11 @@ pub enum ToClient {
     /// A ship's lift-off ([0586], `liftoff`): the checklist to its pilot, the count to those near, the news of it to everyone.
     LiftOff(crate::liftoff::Told),
     /// Where the ship this player flies can go ([0590], `ship::Way`), the space station first; none of it while it is on its way between two
-    /// bodies. Last variant.
+    /// bodies.
     Ways(Vec<crate::ship::Way>),
+    /// What the dials show ([draft], `dials`), as it changes: of each thing that flies by its rigid body, and of each dial on a wall; none: gone. Last
+    /// variant.
+    Dials { ships: Vec<(u32, Option<crate::dials::Reading>)>, walls: Vec<(Block, Option<f32>)> },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -640,6 +643,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Cable { at, flow, limit, loss, heat, leak } => ok(at) && [flow, limit, loss, leak].iter().all(|x| x.is_finite() && **x >= 0.0) && *heat <= 100,
         ToClient::Unedit(v) => v.iter().all(ok),
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
+        ToClient::Dials { ships, walls } => ships.iter().all(|s| s.1.is_none_or(|r| r.fits())) && walls.iter().all(|(b, v)| ok(b) && v.is_none_or(f32::is_finite)),
         ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),

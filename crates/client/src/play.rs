@@ -243,6 +243,10 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             if let Some(g) = gauge {
                 note += &gauge_note(&g);
             }
+            // a dial ([draft]): its number in words
+            if let Some((k, v)) = engine::dials::of(m).zip(w.told_dials.walls.get(&b)) {
+                note += &engine::dials::words(k, *v);
+            }
             // a crop (ADR 0285): how far it has grown, the air it grows in and its best seasons
             if let Some((_, stage, c)) = engine::farm::crop_of(m) {
                 note += &if stage + 1 == c.stages.len() { "Ripe, ".to_string() } else { format!("Stage {}/{}, ", stage + 1, c.stages.len()) };

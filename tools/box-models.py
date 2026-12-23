@@ -83,6 +83,8 @@ class Kit:
         self.rnd = random.Random(zlib.crc32(name.encode()))
         # the part the boxes drawn from here on are of: "body", or "when ..." (crates/client/src/models.rs `WHEN`)
         self.part, self.parts = "body", []
+        # the point a moving part turns about, in pixels (32 a metre)
+        self.hinge = {}
 
     def box(self, at, size, ramp, i, rust=0.0, turn=None, **marks):
         """`marks`: a side's painter by name (front -z, back +z, left -x, right +x, top, foot), `side` the four round it, `every` all six."""
@@ -136,7 +138,8 @@ class Kit:
         last = None
         for (at, size, turn, net), part in sorted(zip(self.boxes, self.parts), key=lambda b: self.parts.index(b[1])):
             if part != last:
-                out += ["", "[[part]]", f'name = "{part}"', "box = [1, 1, 1]", 'voxels = "."', *(["pivot = [4.0, 4.0, 4.0]", "turn = [0.0, 180.0, 0.0]"] if self.away else [])]
+                pivot = [f"pivot = {[round(v / 4, 4) for v in self.hinge[part]]}"] if part in self.hinge else []
+                out += ["", "[[part]]", f'name = "{part}"', *pivot, "box = [1, 1, 1]", 'voxels = "."', *(["pivot = [4.0, 4.0, 4.0]", "turn = [0.0, 180.0, 0.0]"] if self.away else [])]
                 last = part
             sheet.paste(net, uv[alike(net)])
             out += ["", "[[part.boxes]]", f"at = [{', '.join(str(round(float(v), 3)) for v in at)}]", f"size = {list(size)}"]
@@ -553,7 +556,90 @@ def thruster(k):
     dial(k, 12, 24, 20)
 
 
+def disc(sign, red=0, arc="red petal rich"):
+    """A round pale face with a dark rim, ten ticks from lower left round to lower right, the first `red` of them in `arc`, and a sign under its middle."""
+    def paint(f):
+        c = f.w / 2
+        for y in range(f.h):
+            for x in range(f.w):
+                r = math.hypot(x + 0.5 - c, y + 0.5 - c)
+                f.px[y][x] = None
+                if r < c:
+                    f.set(x, y, "coal lump rich" if r > c - 1.1 else "glint rich", 1 if r > c - 1.1 else 5)
+        for k in range(61):
+            a = math.radians(-135 + 4.5 * k)
+            for r in (c - 2.2, c - 3.1) if k < 6 * red else (c - 2.2, c - 3.2, c - 4.0) if k % 6 == 0 else ():
+                f.set(int(c + math.sin(a) * r), int(c - math.cos(a) * r), arc if k < 6 * red else "coal lump rich", 3 if k < 6 * red else 1)
+        for y, row in enumerate(sign):
+            for x, p in enumerate(row):
+                if p != ".":
+                    f.set(f.w // 2 - len(row) // 2 + x, f.h - 7 + y, {"#": "coal lump rich", "b": "blue lamp", "g": "grass"}[p], 2)
+    return paint
+
+
+BLANK = dict.fromkeys(("back", "left", "right", "top", "foot"), lambda f: setattr(f, "px", [[None] * f.w for _ in range(f.h)]))
+
+
+def wall_dial(sign, red, ring):
+    """A round dial in a steel case, its back to the wall; the needle is the game's to turn (crates/client/src/models.rs `Hand`)."""
+    def draw(k):
+        k.drum((16, 16, 27), (5, 28), "z", ring, 3, 4)
+        k.drum((16, 16, 26), (4, 25), "z", DARK, 2, 4)
+        k.box((4, 4, 25.4), (24, 24, 1), "glint rich", 5, front=disc(sign, red), **BLANK)
+        k.part = "needle"
+        k.hinge["needle"] = (16, 16, 25)
+        k.box((15.5, 14, 24.6), (1, 11, 1), "red petal rich", 3)
+        k.box((14.5, 14.5, 24.2), (3, 3, 1), DARK, 2)
+    return draw
+
+
+def ball(k, at, r, of):
+    """A round thing of drums laid on each other, `of(h)` the ramp and shade at the height `h`, -1 to 1."""
+    n = 2 * round(r / 2)
+    step = 2 * r / n
+    for q in range(n):
+        h = -1 + (2 * q + 1) / n
+        wide = max(3, round(2 * r * math.sqrt(1 - h * h)))
+        k.drum((at[0], at[1] + h * r - step / 2, at[2]), (round(step), wide), "y", *of(h), 3)
+
+
+def horizon(k):
+    k.drum((16, 0, 16), (2, 18), "y", STEEL, 2, 4)
+    for x in (3.5, 26.5):
+        k.box((x, 1, 14.5), (2, 14, 3), STEEL, 3)
+    k.box((5.5, 1.5, 15), (21, 2, 2), STEEL, 2)
+    for q in range(8):
+        a = math.radians(45 * q)
+        k.box((16 + math.sin(a) * 12 - 5, 14, 16 + math.cos(a) * 12 - 1), (10, 2, 2), "bronze rich", 3, turn=(0, 45 * q, 0))
+    k.part = "ball"
+    k.hinge["ball"] = (16, 15, 16)
+    ball(k, (16, 15, 16), 9, lambda h: ("mandrill blue rich", 4) if h > 0 else ("dirt", 2))
+
+
+WORLDS = {"terra": lambda h: ("limestone", 4) if abs(h) > 0.8 else ("grass", 1) if -0.2 < h < 0.5 else ("mandrill blue rich", 3), "luna": lambda h: ("regolith", 3), "mars": lambda h: ("terracotta rich", 3),
+          "jupiter": lambda h: ("sandstone", 3) if int(h * 6 + 9) % 2 else ("terracotta rich", 4), "callisto": lambda h: ("shale", 1), "venus": lambda h: ("yellow petal rich", 4), "mercury": lambda h: ("granite", 1), "station": lambda h: (STEEL, 4)}
+
+
+def nav_table(k):
+    for x in (3, 25):
+        for z in (3, 25):
+            k.box((x, 0, z), (4, 12, 4), DARK, 2)
+    k.box((1, 12, 1), (30, 4, 30), STEEL, 2, 0.03, side=frame(STEEL, 2, 1))
+    grid = lambda f: [f.rect(x, y, 1, 1, "blue lamp", 3 if x % 5 == 0 or y % 5 == 0 else 0) for x in range(f.w) for y in range(f.h)]
+    k.box((3, 15.4, 3), (26, 1, 26), "blue lamp", 0, top=grid)
+    for name, of in WORLDS.items():
+        k.part = f"globe {name}"
+        k.hinge[k.part] = (16, 24, 16)
+        ball(k, (16, 24, 16), 6, of)
+
+
 MODELS = {
+    "gauge": ("a round dial in a copper case, a drop on its face, its low end red", wall_dial(["..#..", ".###.", ".###."], 2, COPPER)),
+    "height dial": ("a round dial in a steel case, a hill on its face", wall_dial(["..#..", ".###.", "#####"], 1, STEEL)),
+    "speed dial": ("a round dial in a bronze case, two arrowheads on its face", wall_dial(["#.#..", ".#.#.", "#.#.."], 0, "bronze rich")),
+    "air dial": ("a round dial in a green case, three bubbles on its face, its low end red", wall_dial(["bb...", "bb.b.", "..b.b"], 2, "verdigris rich")),
+    "horizon ball": ("a ball half blue, half brown in a bronze ring on a stand", horizon),
+    "nav table": ("a steel table with a lit chart, a globe over it: one for each world, the game shows the one it goes to", nav_table),
     "side thruster": ("a small bell lying on its side on a steel plate, four copper feed pipes", thruster),
     "fuel tank": ("a white drum in steel rims with a level glass and a valve; tanks side by side draw as one, rounded at its corners", tank),
     "fuel loader": ("a steel cabinet on a hazard plinth, a hose on its reel, two canisters in their cradle", loader),

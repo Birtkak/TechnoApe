@@ -47,6 +47,7 @@ mod shafts;
 mod boilers;
 mod pipes;
 mod carts;
+mod dials;
 mod diggers;
 mod drills;
 mod drones;
@@ -727,6 +728,7 @@ pub struct Server {
     /// The weather stations, drill heads, well heads and air liquefiers ([draft], `instruments`): the rock's heat the wells took and the
     /// liquefiers' tanks kept beside the save as `<save>.works`.
     ins: instruments::Instruments,
+    dials: dials::Dials,
     /// The oil derricks' fields ([draft], `oil`): found again from the blocks, not saved.
     oil: oil::Derricks,
     /// The machines' casings' heat, the vacuum pumps' pressure, the cooling towers and the chip fabs' air ([draft], `cooling`).

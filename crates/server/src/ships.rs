@@ -162,6 +162,10 @@ impl Ship {
     pub(super) fn beside(&self) -> Option<Beside> {
         self.beside.map(|h| h.0)
     }
+    /// The slots of its chests in the cells `of` picks.
+    pub(super) fn cargo_of(&self, of: impl Fn(IVec3) -> bool) -> impl Iterator<Item = &Vec<Slot>> {
+        self.chests.iter().filter(move |c| of(c.0)).map(|c| &c.1)
+    }
     /// The slots of its chests and furnaces (the ledgers count them).
     pub(super) fn cargo(&self) -> impl Iterator<Item = &Vec<Slot>> {
         self.chests.iter().map(|c| &c.1).chain(self.furnaces.iter().map(|f| &f.1.slots))
@@ -1016,6 +1020,12 @@ impl Server {
             all.iter().find(|x| !built(x.2 .0, x.2 .1)).or(all.first()).map_or(up, |x| x.0)
         });
         body.centre + d.normalize_or(DVec3::Z) * (body.radius + ship::CLEAR)
+    }
+
+    /// What the tank that the one at `at` is part of holds and could hold, kg; None: there is none.
+    pub(super) fn tank_level(&self, at: Block) -> Option<(f64, f64)> {
+        let kind = self.world.edit(at).and_then(|m| SHIPS.of(m))?.feeds()?;
+        Some(level(&self.tanks, &self.joined_tank(at, kind, &BTreeMap::new())))
     }
 
     /// The one tank that the tanks touching the one at `at` make with it, those that feed engines of `kind`: each with what it holds at most,

@@ -182,7 +182,10 @@ pub(crate) fn modelled(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now
             let Some(sc) = sc else { continue };
             let axes = axes.map(|a| rot * a);
             let p = pos + rot * (c.as_dvec3() + 0.5 - com) - axes[0] * 0.5 - centre;
-            out.push(crate::piles::Lying { name: name.into(), item: false, tool: false, body: bi as u16, p, axes: axes.map(|a| a.as_vec3()), turn, fit: 1.0 / sc, joined: Some(on) });
+            // (the model's x and z there: its cell's, turned about its up)
+            let across = |a: f32| { let (s, k) = (turn as f64 + a as f64).sin_cos(); axes[1] * k - axes[1].cross(axes[0]) * s };
+            let shows = crate::dials::aboard(world, s.body.id, c, s.body.cell(c), world.up_at(pos), [across(0.0), axes[0], across(-std::f32::consts::FRAC_PI_2)]);
+            out.push(crate::piles::Lying { name: name.into(), item: false, tool: false, body: bi as u16, p, axes: axes.map(|a| a.as_vec3()), turn, fit: 1.0 / sc, joined: Some(on), shows });
         }
     }
     out
@@ -215,7 +218,7 @@ pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
             let up = rot * DVec3::Z;
             let floor = pos - up * (l.size.z * 0.5);
             let fit = (if tool { TOOL_LIES_M } else { LIES_M } * 0.5 / half).min(LARGER);
-            models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: bi as u16, p: floor - centre, axes: [up.as_vec3(), (rot * DVec3::X).as_vec3(), (rot * DVec3::Y).as_vec3()], turn: 0.0, fit, joined: None });
+            models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: bi as u16, p: floor - centre, axes: [up.as_vec3(), (rot * DVec3::X).as_vec3(), (rot * DVec3::Y).as_vec3()], turn: 0.0, fit, joined: None, shows: None });
             continue;
         }
         let (axis, angle) = rot.to_axis_angle();
@@ -250,7 +253,7 @@ pub(crate) fn belted(world: &World, me: DVec3, footprint: &dyn Fn(&str, bool, bo
             let (is_item, tool) = (item >= engine::items::ITEM_BASE, engine::items::tool(Some(i.stack)).is_some());
             if let Some(half) = footprint(&name, is_item, tool) {
                 let fit = (BELTED_M * 0.5 / half).min(LARGER);
-                models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: b.body, p, axes: [up.as_vec3(), fwd.as_vec3(), left.as_vec3()], turn: 0.0, fit, joined: None });
+                models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: b.body, p, axes: [up.as_vec3(), fwd.as_vec3(), left.as_vec3()], turn: 0.0, fit, joined: None, shows: None });
                 continue;
             }
             let size = BELTED_M * 0.75;

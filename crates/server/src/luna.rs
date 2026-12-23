@@ -95,6 +95,19 @@ pub(super) fn draw_oxygen(slots: &mut [Slot], kg: f64) -> Option<Vec<(u16, i64)>
     Some(moved)
 }
 
+/// The share of their oxygen the tanks in `chests` still hold, an empty one counted.
+pub(super) fn oxygen<'a>(chests: impl Iterator<Item = &'a Vec<Slot>>) -> f32 {
+    let (mut has, mut most) = (0.0, 0.0);
+    for t in chests.flatten().flatten() {
+        if let Some((_, kg)) = ITEMS.get(t.item).and_then(|d| d.breathes) {
+            (has, most) = (has + (kg - t.payload as f64 / 1000.0).max(0.0), most + kg);
+        } else if let Some(kg) = ITEMS.all().filter_map(|i| ITEMS.get(i)?.breathes).find(|b| b.0 == t.item).map(|b| b.1) {
+            most += kg;
+        }
+    }
+    if most > 0.0 { ((has / most * 100.0).round() / 100.0) as f32 } else { 0.0 }
+}
+
 /// Whether any tank in `slots` holds oxygen.
 pub(super) fn has_oxygen(slots: &[Slot]) -> bool {
     slots.iter().flatten().any(|t| ITEMS.get(t.item).and_then(|d| d.breathes).is_some_and(|b| b.1 * 1000.0 > t.payload as f64))

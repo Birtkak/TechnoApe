@@ -4,6 +4,7 @@ use std::sync::mpsc::channel;
 
 mod looks;
 mod bad_input;
+mod dials;
 mod ships;
 mod liftoff;
 mod spectator;

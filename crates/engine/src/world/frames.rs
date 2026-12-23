@@ -152,6 +152,7 @@ impl World {
             dev_hot: Default::default(),
             told_heat: Default::default(),
             told_pipes: Default::default(),
+            told_dials: Default::default(),
             told_boilers: Default::default(),
             told_cable: None,
             told_gauge: None,

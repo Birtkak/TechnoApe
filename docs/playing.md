@@ -626,6 +626,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   To shape a hull: `ship hull slope` and `ship hull overhang` lean in and out, `ship hull edge` rounds an upright corner, `ship hull corner` a slope's; they turn as
   you face. `dark ship hull` and `dark ship hull edge` are the heat shield's colour. `landing leg`s on a `landing foot`; a `ship nose` caps a hull 7 wide, a `large ship nose`
   one 9 wide (one block, set on the middle of the roof). The ready-made large and fusion ship are boarded by the `iron ladder` up their side to the hatch.
+- Dials you place ([draft]): `gauge` (how full), `height dial`, `speed dial`, `air dial`, `horizon ball` and `nav table`, for a ship, an airship or a wall at home. A dial faces you as you
+  place it. On a wall the gauge reads what it hangs on (a ship's tanks, a pipe or tank of a liquid, a battery, a chest), the speed dial the wind, the air dial the room of a habitat air unit or
+  the open air; look at one for its number. Aboard they show the ship's own fuel, height, speed and the oxygen left, the same for everyone, and red is low. The height dial ends at
+  1,500 m, where the air does, with more room for the last 100 m; each quarter of the speed dial is ten times as fast as the one before. The ball's blue half stays up. The nav table shows a globe of
+  the world you fly to, and the place button on it opens the map. Check: `cargo test -p server tests::dials`.
 - Rocket parts ([draft]; the whole chain and its costs are in `docs/plans/rocket-parts.md`): ten machines run by wire. The `hydraulic press`
   and `extruder` make plates, tubes and wire 8 at a time, the `ball mill` and `flotation cell` do ore in batches, the `machining centre`,
   `autoclave` and `cryocooler` make blades, composites and liquid oxygen, and the `industrial assembler` is an assembler at four times

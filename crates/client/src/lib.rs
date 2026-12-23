@@ -14,6 +14,7 @@ mod book;
 mod clip;
 mod console;
 mod devtools;
+mod dials;
 mod boot;
 pub mod frame;
 pub mod fx;

@@ -1837,3 +1837,13 @@ data/models/fuel loader.toml
 data/models/fuel loader.png
 data/models/side thruster.toml
 data/models/side thruster.png
+data/models/height dial.toml
+data/models/height dial.png
+data/models/speed dial.toml
+data/models/speed dial.png
+data/models/air dial.toml
+data/models/air dial.png
+data/models/horizon ball.toml
+data/models/horizon ball.png
+data/models/nav table.toml
+data/models/nav table.png

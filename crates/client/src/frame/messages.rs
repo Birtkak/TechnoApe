@@ -454,6 +454,16 @@ impl App {
                 }
                 // the near gas's cells for the 3D gas overlay (ADR 0337)
                 Recv::Msg(ToClient::Gas(v)) => (self.gas_cells, self.gas_dirty) = (v, true),
+                // the dials' numbers ([draft])
+                Recv::Msg(ToClient::Dials { ships, walls }) => {
+                    let told = &mut self.world.told_dials;
+                    for (b, r) in ships {
+                        match r { Some(r) => told.ships.insert(b, r), None => told.ships.remove(&b) };
+                    }
+                    for (b, v) in walls {
+                        match v { Some(v) => told.walls.insert(b, v), None => told.walls.remove(&b) };
+                    }
+                }
                 // the pipes' water (ADR 0418): what the look-at panel reads for a pipe
                 Recv::Msg(ToClient::Pipes(v)) => {
                     let valve = engine::blocks::BLOCKS.id("safety valve");

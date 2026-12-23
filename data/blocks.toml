@@ -5156,7 +5156,8 @@ pattern = "plain"
 [[block]]
 id = 783
 name = "gauge"
-decor = true
+dial = "fuel"
+tip = ["How full the thing it hangs on is: a tank, a pipe, a battery, a chest", "Aboard it shows the fuel left"]
 model = "gauge"
 see = "cutout"
 solid = false
@@ -8083,6 +8084,83 @@ colour = [0.35, 0.33, 0.32]
 colour2 = [0.70, 0.44, 0.26]
 pattern = "frame"
 metal = 0.5
+
+# The dials ([draft], crates/engine/src/dials.rs): each with a needle that moves, on a wall or aboard. The fuel dial is the gauge (783).
+[[block]]
+id = 3454
+name = "height dial"
+model = "height dial"
+see = "cutout"
+solid = false
+turns = [3455, 3456, 3457]
+hardness = 0.6
+loose = true
+sound = "metal"
+dial = "height"
+tip = ["How high it hangs over the sea; aboard, how high you fly"]
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 3458
+name = "speed dial"
+model = "speed dial"
+see = "cutout"
+solid = false
+turns = [3459, 3460, 3461]
+hardness = 0.6
+loose = true
+sound = "metal"
+dial = "speed"
+tip = ["How fast you fly; on a wall it shows the wind"]
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 3462
+name = "air dial"
+model = "air dial"
+see = "cutout"
+solid = false
+turns = [3463, 3464, 3465]
+hardness = 0.6
+loose = true
+sound = "metal"
+dial = "air"
+tip = ["The air left to breathe: of the room it hangs in, or of your ship"]
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+# A ball in a ring: the ball stays level, so aboard it shows how far the ship leans.
+[[block]]
+id = 3466
+name = "horizon ball"
+model = "horizon ball"
+see = "cutout"
+solid = false
+hardness = 0.6
+loose = true
+sound = "metal"
+dial = "level"
+tip = ["Blue is up: the ball stays level while your ship leans"]
+colour = [0.24, 0.42, 0.62]
+pattern = "plain"
+
+# A table with a globe of the world the ship is bound for; standing on the ground, of the one it stands on. It opens the map.
+[[block]]
+id = 3467
+name = "nav table"
+model = "nav table"
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+dial = "globe"
+window = "map"
+tip = ["Shows a globe of the world you are flying to", "yellow: Place button opens the map"]
+colour = [0.35, 0.36, 0.40]
+pattern = "plain"
 
 # A hull's own block: two thin sheets on a honeycomb, light as real spacecraft walls are for their size. Any other block flies too, only heavier.
 [[block]]

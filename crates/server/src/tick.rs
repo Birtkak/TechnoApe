@@ -176,6 +176,9 @@ impl Server {
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
+            if let Some(dials) = self.dials_told() {
+                link.send(dials);
+            }
             if !self.pipes.told.is_empty() {
                 link.send(ToClient::Pipes(self.pipes.told.iter().map(|(k, s)| (unkey(*k), s.0, s.1, s.2, s.3, s.4, s.5)).collect()));
             }
@@ -845,6 +848,8 @@ impl Server {
         lap.mark("power");
         self.note_pipes(&changed);
         self.note_instruments(&changed);
+        self.note_dials(&changed);
+        self.read_dials();
         self.note_shafts(&changed);
         self.note_chutes(&changed);
         self.note_space(&changed);

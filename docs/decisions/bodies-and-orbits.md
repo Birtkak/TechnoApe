@@ -810,6 +810,16 @@ The developer's call (2026-12-23), of the proposals for flight: the ship check, 
 - Formats: `Helm::trim`, `Helm::beside`, `ToServer::Match`, `ToServer::Mirror`, PROTOCOL 0x7A_0031. No save change.
 Claude's defaults, for the developer to judge: every number here.
 
+### Dials you place read the same on a wall and aboard [draft, 2026-12-23]
+
+The developer said yes to dials with real needles as blocks, for a ship, an airship and a factory wall. A block's `dial` (data/blocks.toml) says what it shows (`engine::dials::Kind`). The server
+reads the numbers (`server::dials`) and tells everyone as they change (`ToClient::Dials`): of a thing in flight one `Reading` that knows nothing of ships, four times a second and only with a dial aboard; of a
+dial on a wall its one number, once a second. Nothing is saved: it is read anew. The client turns the needle, and keeps the horizon ball level from the pose it draws.
+
+- The gauge (783), decoration till now, is the first of them: it has a recipe and a page in the journal, and reads whatever it hangs on, so one block does for a tank, a pipe, a battery and a chest.
+- Height goes by its square root to 1,500 m, speed by tens to 10 km/s: one dial has to do for a landing and for a trip to Mars.
+- The air dial aboard shows the oxygen left in the life support while the cabin holds its air, and else whether the air outside can be breathed.
+
 ## No longer holds
 
 - (0540, 2026-12-21) Tides: 0067's sea that follows Luna, 0181's derived sizes (0.55 mm at springs), 0236 stage 2's
