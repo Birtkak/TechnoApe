@@ -1085,6 +1085,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         helm: None,
         aboard: None,
         exhaust_at: Instant::now(),
+        smoking: 0,
         posed_at: Instant::now(),
         jetted: Vec::new(),
         robots: Default::default(),
