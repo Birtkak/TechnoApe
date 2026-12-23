@@ -1523,10 +1523,10 @@ impl App {
         self.sync_cursor();
     }
 
-    /// The pointer free and shown over a menu and while the chat is open (bugs/2026-11-25_19-51-24: to scroll
-    /// and click its lines), else held in the window and hidden; asked every frame, it acts on a change only.
+    /// The pointer free and shown over a menu, over the report's form and while the chat is open
+    /// (bugs/2026-11-25_19-51-24: to scroll and click its lines), else held in the window and hidden; asked every frame, it acts on a change only.
     pub(crate) fn sync_cursor(&mut self) {
-        let free = self.menu.is_some() || self.typing.is_some() || self.watched_id().is_some();
+        let free = self.menu.is_some() || self.typing.is_some() || self.bug.is_some() || self.watched_id().is_some();
         if !self.onscreen || self.cursor_free == Some(free) {
             return;
         }

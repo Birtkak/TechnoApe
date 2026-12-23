@@ -124,8 +124,9 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         hud::chat(&mut p, &chat, Some(&"typed ".repeat(80)), Some(hud::Marks { caret: 480, blink: true, sel: None }), 0, &["/goto".into(), "/give".into()], Some(0), 0);
         check(&p, "the chat");
         let mut p = Paint::new(lw, lh);
-        hud::bug_form(&mut p, &"what went wrong ".repeat(60), hud::Marks { caret: 960, blink: true, sel: None });
-        check(&p, "the bug form");
+        hud::bug_form(&mut p, 0, &"what went wrong ".repeat(60), hud::Marks { caret: 960, blink: true, sel: None });
+        check(&p, "the report's form");
+        assert!(hud::about_boxes(lw, lh).iter().all(|&b| on(b, lw, lh)), "{at}: what a report is about");
         let mut p = Paint::new(lw, lh);
         // as long as the real one: six sections down the left (one with its graph), four down the right
         let col = |n: usize| (0..n).map(|k| Section { graph: (k == 1).then(|| (vec![0.5; 120], 0.8)), ..f3() }).collect::<Vec<_>>();

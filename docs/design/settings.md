@@ -152,7 +152,7 @@ sound in space. The other rows arrive with their sounds.
 | Blueprint paste asks first | on / off | on | with blueprints |
 | Pause when the menu opens | singleplayer only: on / off | off (the world runs on, ADR 0023) | *now* |
 | Autosave notice | off / on | off | *now* |
-| F9 bug reports include the save | on / off | on | *now* |
+| F9 reports (of a bug, looks or lag) include the save | on / off | on | *now* |
 
 ### Accessibility (a page of its own, so nobody has to hunt)
 | Setting | Values | Default |

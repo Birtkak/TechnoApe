@@ -51,6 +51,7 @@ mod sunkeep;
 mod sim;
 mod sys;
 mod reconnect;
+mod report;
 mod telescope;
 mod drone;
 mod tethers;
@@ -197,7 +198,7 @@ impl ApplicationHandler for App {
                 };
                 let field_key = textedit::key_act(code, letter, self.ctrl, self.shift);
                 if self.texting() {
-                    // the chat's bar or the bug report's form takes the keys; Esc closes it
+                    // the chat's bar or the report's form takes the keys; Esc closes it
                     if state == ElementState::Pressed {
                         match code {
                             KeyCode::Escape => self.act("cancel"),
@@ -363,6 +364,8 @@ impl ApplicationHandler for App {
                     self.cursor_free = None;
                 }
             }
+            // the report's form over everything: a click on what it is about chooses that
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } if self.bug.is_some() => self.act("bugclick"),
             WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.menu_takes_press() => {
                 if self.rebind.is_some() {
                     if let Some(b) = mouse_bind(button) {
@@ -1269,6 +1272,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         drawn: Drawn::default(),
         bug_grab: false,
         bug: None,
+        bug_about: 0,
         bug_shot: None,
         bug_said: std::sync::mpsc::channel(),
         crash_noted: f64::NEG_INFINITY,
