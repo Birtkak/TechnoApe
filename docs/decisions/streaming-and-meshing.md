@@ -179,10 +179,11 @@ ground where the 16 m cell holding it is half under crowns (built with its test,
 Replaces: 0100's raised canopy at levels 1 and 2; 0305's leaves in the ground's place from level 3 (its flat canopy
 stays).
 Amended 2026-12-23 (bug 2026-12-23_14-26-43, "tree also ugly lod"): a spruce's tiers are one or two blocks thick, so
-half a cell was seldom full: at 2 m it was a bare pole banded with wood, at 4 m cubes in the air. Now leaves also count
-from a quarter of a 2 m cell, and a cell with a trunk in it from a sixteenth, always as leaves; at 2 m a trunk's foot
-is also put under leaves. The trees are 1.59 and 1.65 of their volume. A far cell's leaves take their one colour in
-patches of a quarter cell, 0.55 to 1.2 of it (`terrain_texel`), as mottled as the painting is from there. Cost:
+half a cell was seldom full: at 2 m it was a bare pole banded with wood, at 4 m cubes in the air. Now a 2 m cell also
+counts with leaves in two of its four columns (a willow's strand hangs in one), and a cell with a trunk in it from a sixteenth, always as leaves; at 2 m a trunk's foot
+(three blocks of wood in its column) is also put under leaves. The trees are 1.59 and 1.65 of their volume. A far cell's leaves take their one colour in
+patches of a quarter cell, 0.65 to 1.35 of it (`texels_under`), as mottled as the painting is from there, and
+even where a patch is smaller than a pixel. A spruce of the 4 m level is still a square column, with little taper. Cost:
 docs/perf-debt.md.
 Open: the tile cache has no key for the argument, so a setting must drop the tiles; one patch a cell and
 none under a canopy; a plant topped by something else than leaves (a cactus) has no far colour; a far leaf cell has

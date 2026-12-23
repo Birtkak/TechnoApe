@@ -2384,7 +2384,7 @@ fn joint_caves_are_common_and_walked_into_from_open_ground() {
 /// colour's spike; "those tree LODs are still quite ugly", 2026-12-02: from 150 to 400 m every tree was a flat-topped
 /// prism of leaves from the ground to its crown's top, a 4 m one as wide as the widest of four points found). At
 /// levels 1 and 2 the ground keeps its height and its block, and the tile lists the cells half full or more of
-/// the level-0 trees' wood and leaves, a quarter full of wood, a quarter full of leaves at 2 m, or with a trunk and a
+/// the level-0 trees' wood and leaves, a quarter full of wood, with leaves in two of its four columns at 2 m, or with a trunk and a
 /// sixteenth of leaves (these are leaves: a spruce was a bare pole, or cubes in the air, bug 2026-12-23_14-26-43): a crown hangs over air, the trees keep their
 /// volume (1.59 and 1.65 of it on this planet: the trunks and the thin tiers are fattened), a trunk alone is a cell at 2 m,
 /// and two tiles agree on the columns they share.
@@ -2430,29 +2430,39 @@ fn a_far_tree_is_its_blocks_counted_into_larger_cells() {
                 let (ci, cj) = (x * CS - 1 + u as i32, y * CS - 1 + v as i32);
                 // counted here cell by cell: [leaves, wood] by the larger cell's layer
                 let mut n: std::collections::BTreeMap<i32, [i32; 2]> = Default::default();
+                let mut spread: std::collections::BTreeMap<i32, std::collections::BTreeSet<i32>> = Default::default();
                 for k in 0..q * q {
                     for c in b.plants_with(face, (ci << level) + k % q, (cj << level) + k / q, &mut |g, cx, cy| b.tree_candidate(g, cx, cy)).iter().filter(|c| tree(c.1)) {
                         n.entry(c.0.div_euclid(q)).or_default()[trunk(c.1) as usize] += 1;
+                        if !trunk(c.1) {
+                            spread.entry(c.0.div_euclid(q)).or_default().insert(k);
+                        }
                         fine += 1;
                     }
                 }
                 // a listed cell is where its blocks are (`full`); else a trunk's foot under its trunk (at 2 m its leaves), or the fullest of leaves of a column with a trunk and no full cell
                 let crown = |c: &[i32; 2]| c[1] >= q / 2 && c[0] * 16 >= q * q * q;
-                let full = |c: &[i32; 2]| crown(c) || q == 2 && c[0] >= 2 || (c[0] + c[1]) * 2 >= q * q * q || c[1] * 4 >= q * q * q;
+                let wide = |z: &i32| q == 2 && spread.get(z).is_some_and(|s| s.len() >= 2);
+                let full = |(z, c): (&i32, &[i32; 2])| crown(c) || wide(z) || (c[0] + c[1]) * 2 >= q * q * q || c[1] * 4 >= q * q * q;
                 let col = (u + v * P) as u16;
                 let listed: Vec<(i32, u16)> = t.plants.iter().filter(|p| p.0 == col).map(|p| (p.1, p.2)).collect();
                 assert!(listed.windows(2).all(|w| w[0].0 < w[1].0), "by layer");
+                // at 2 m a trunk stands on its ground under leaves too; a limb's end is none
+                let low = n.iter().find(|c| c.1[1] > 0 && q == 2 && n.values().map(|c| c[1]).sum::<i32>() >= 3).map(|c| *c.0);
+                if let Some(z) = low.filter(|z| listed.iter().any(|l| l.0 == z + 1)) {
+                    assert!(listed.iter().any(|l| l.0 == z), "level {level} column {u} {v}: a tree over the air at layer {z}");
+                }
                 for (z, c) in &n {
-                    assert!(!full(c) || listed.iter().any(|l| l.0 == *z), "a full cell at layer {z} of column {u} {v} is not listed");
+                    assert!(!full((z, c)) || listed.iter().any(|l| l.0 == *z), "a full cell at layer {z} of column {u} {v} is not listed");
                 }
                 for &(z, m) in &listed {
                     let c = n.get(&z).copied().unwrap_or([0; 2]);
-                    let foot = c[1] > 0 && trunk(m) && listed.iter().any(|l| l.0 == z + 1 && (q == 2 || l.1 == m));
-                    let alone = !n.values().any(full) && c[0] > 0 && n.values().all(|o| o[0] <= c[0]) && listed.iter().filter(|l| !trunk(l.1)).count() == 1;
+                    let foot = c[1] > 0 && trunk(m) && (listed.contains(&(z + 1, m)) || low == Some(z) && listed.iter().any(|l| l.0 == z + 1));
+                    let alone = !n.iter().any(full) && c[0] > 0 && n.values().all(|o| o[0] <= c[0]) && listed.iter().filter(|l| !trunk(l.1)).count() == 1;
                     assert!(!crown(&c) || !trunk(m), "level {level} column {u} {v} layer {z}: {c:?} is a pole through a crown");
-                    assert!(full(&c) || foot || alone, "level {level} column {u} {v} layer {z}: {c:?} of {} is no cell", q * q * q);
-                    feet += (!full(&c) && foot) as u32;
-                    lone += (!full(&c) && !foot) as u32;
+                    assert!(full((&z, &c)) || foot || alone, "level {level} column {u} {v} layer {z}: {c:?} of {} is no cell", q * q * q);
+                    feet += (!full((&z, &c)) && foot) as u32;
+                    lone += (!full((&z, &c)) && !foot) as u32;
                 }
             }
             // the tile beside it lists the same cells on the two columns they share

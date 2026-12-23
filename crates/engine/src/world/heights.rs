@@ -656,11 +656,12 @@ impl Body {
                         if counted {
                             // Far colour's spike: a tree in a 2 m or 4 m cell is its own blocks, counted: the level-0
                             // trees' wood and leaves over the cell's columns, by layer of the larger cells. A cell half
-                            // full or more is a cell of what it holds most of, so a crown hangs over air and keeps its
+                            // full or more (`full`) is a cell of what it holds most of, so a crown hangs over air and keeps its
                             // volume. A trunk alone is a cell at 2 m and none at 4 m. A column a trunk stands in whose
                             // cells are all thinner keeps its fullest of leaves. The ground keeps its height;
                             // `generate` stamps `plants` into the chunks.
-                            let mut cells: Vec<(i32, [u16; 2], [u16; 2])> = Vec::new();
+                            // (layer, how many leaves and wood, the last of each, the columns that hold leaves)
+                            let mut cells: Vec<(i32, [u16; 2], [u16; 2], u16)> = Vec::new();
                             for k in 0..q * q {
                                 match trees {
                                     Some((laid, x, y)) => laid.over(x + k % q, y + k / q, &mut over),
@@ -675,24 +676,32 @@ impl Body {
                                     }
                                     let zc = z.div_euclid(q);
                                     let at = cells.iter().position(|c| c.0 == zc).unwrap_or_else(|| {
-                                        cells.push((zc, [0; 2], [0; 2]));
+                                        cells.push((zc, [0; 2], [0; 2], 0));
                                         cells.len() - 1
                                     });
                                     cells[at].1[wood as usize] += 1;
                                     cells[at].2[wood as usize] = m;
+                                    cells[at].3 |= (leaf as u16) << k;
                                 }
                             }
                             // (half full of anything, or a quarter of wood: a trunk of one block through a 2 m cell)
-                            // or leaves round a trunk, a sixteenth of it, and at 2 m a quarter of leaves alone: a spruce's tiers are thin, and it was a bare pole
+                            // or leaves round a trunk, a sixteenth of it, and at 2 m leaves in two of its four columns (a
+                            // willow's strand hangs in one, and is none): a spruce's tiers are thin, and it was a bare pole
                             // at 2 m and cubes in the air at 4 m
                             let crown = |n: [u16; 2]| n[1] as i32 >= q / 2 && n[0] as i32 * 16 >= q * q * q;
-                            let full = |n: [u16; 2]| crown(n) || q == 2 && n[0] >= 2 || (n[0] + n[1]) as i32 >= q * q * q / 2 || n[1] as i32 >= q * q * q / 4;
-                            let thin = !cells.iter().any(|c| full(c.1)) && cells.iter().map(|c| c.1[1]).sum::<u16>() >= 2;
+                            let full = |c: &(i32, [u16; 2], [u16; 2], u16)| {
+                                let n = c.1;
+                                crown(n) || q == 2 && c.3.count_ones() >= 2 || (n[0] + n[1]) as i32 >= q * q * q / 2 || n[1] as i32 >= q * q * q / 4
+                            };
+                            let woods: u16 = cells.iter().map(|c| c.1[1]).sum();
+                            let thin = !cells.iter().any(full) && woods >= 2;
                             let fullest = cells.iter().filter(|c| thin && c.1[0] > 0).max_by_key(|c| (c.1[0], c.0)).map(|c| c.0);
                             cells.sort_unstable_by_key(|c| c.0);
-                            let mut put: Vec<(i32, u16)> = cells.iter().filter(|c| full(c.1) || fullest == Some(c.0)).map(|c| (c.0, c.2[(full(c.1) && !crown(c.1) && c.1[1] > c.1[0]) as usize])).collect();
-                            // a trunk's foot: its lowest block in a cell it does not fill, or the trunk stands over the ground
-                            let feet: Vec<(i32, u16)> = cells.iter().filter(|c| c.1[1] > 0 && !put.iter().any(|p| p.0 == c.0) && put.iter().any(|p| p.0 == c.0 + 1 && (q == 2 || p.1 == c.2[1]))).map(|c| (c.0, c.2[1])).collect();
+                            let mut put: Vec<(i32, u16)> = cells.iter().filter(|c| full(c) || fullest == Some(c.0)).map(|c| (c.0, c.2[(full(c) && !crown(c.1) && c.1[1] > c.1[0]) as usize])).collect();
+                            // a trunk's foot: its lowest block in a cell it does not fill, or the trunk stands over the ground (at
+                            // 2 m under leaves too: a trunk by its three blocks or more in the column, not a limb's end)
+                            let low = cells.iter().find(|c| c.1[1] > 0 && q == 2 && woods >= 3).map(|c| c.0);
+                            let feet: Vec<(i32, u16)> = cells.iter().filter(|c| c.1[1] > 0 && !put.iter().any(|p| p.0 == c.0) && put.iter().any(|p| p.0 == c.0 + 1 && (low == Some(c.0) || p.1 == c.2[1]))).map(|c| (c.0, c.2[1])).collect();
                             put.extend(feet);
                             put.sort_unstable();
                             for (zc, m) in put {
