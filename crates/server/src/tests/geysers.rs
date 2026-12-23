@@ -34,44 +34,41 @@ fn turbines_share_the_geyser_they_stand_on() {
     }
 }
 
-/// A plume catcher fills tanks with water by a jet's blow alone, with no wire; one beside the jet does nothing, and says why.
+/// A plume catcher fills a tank with water by a jet's blow alone, with no wire; two on one jet take twice as long, one beside it does nothing.
 #[test]
 fn a_plume_catcher_fills_tanks_on_a_jet_alone() {
-    let put = [(0, 0, 0, "plume catcher"), (9, 0, 0, "plume catcher"), (1, 0, 0, "plume catcher")];
-    let (mut s, l) = server_with(1);
-    let b = machines_at(&mut s, &l[0], &put);
-    let r = s.world.block_centre(b[0]) - s.world.bodies[0].centre;
-    let mouth = r.normalize();
-    let jet = engine::geysers::Jet { mouth, foot: r.length() - 0.5, wind: mouth.any_orthonormal_vector(), lean: 0.1, wide: 5.0, flare: 0.09, high: 300.0, speed: 33.0, period: 90.0, blow: 62.0, phase: 0.0 };
-    // the same place in a world with a jet under it
-    let mut world = World::new(256, 32, 1);
-    world.body_mut(0).jets = [jet].into();
-    let (tx, rx) = channel();
-    let mut s = Server::with_world(world, 1, rx);
-    let (l, sv) = local();
-    tx.send(sv).unwrap();
-    l.send(ToServer::hello("ape".into()));
-    s.tick();
-    assert_eq!(machines_at(&mut s, &l, &put), b);
-    let filled = |s: &mut Server| {
+    let run = |put: &[(i32, i32, i32, &str)], secs: f32| {
+        let (mut s, l) = server_with(1);
+        let b = machines_at(&mut s, &l[0], put);
+        let r = s.world.block_centre(b[0]) - s.world.bodies[0].centre;
+        let mouth = r.normalize();
+        let jet = engine::geysers::Jet { mouth, foot: r.length() - 0.5, wind: mouth.any_orthonormal_vector(), lean: 0.1, wide: 5.0, flare: 0.09, high: 300.0, speed: 33.0, period: 90.0, blow: 62.0, phase: 0.0 };
+        // the same place in a world with a jet under it
+        let mut world = World::new(256, 32, 1);
+        world.body_mut(0).jets = [jet].into();
+        let (tx, rx) = channel();
+        let mut s = Server::with_world(world, 1, rx);
+        let (l, sv) = local();
+        tx.send(sv).unwrap();
+        l.send(ToServer::hello("ape".into()));
+        s.tick();
+        assert_eq!(machines_at(&mut s, &l, put), b);
         for b in &b {
             s.furnaces.insert(key(*b), tanks(4));
         }
-        wait(s, 60.0);
+        wait(&mut s, secs);
         b.iter().map(|b| s.furnaces[&key(*b)].slots[OUT].map_or(0, |o| o.n)).collect::<Vec<_>>()
     };
-    let n = filled(&mut s);
-    assert!(n[0] >= 1 && n[1] == 0 && n[2] == n[0], "{n:?}");
-    // alone on it, one gets all of it
-    s.world.set_block(b[2], AIR);
-    let alone = filled(&mut s)[0];
-    assert!(alone >= 2 * n[0] - 1 && alone > n[0], "{alone} {n:?}");
+    let (one, by, two) = ((0, 0, 0, "plume catcher"), (9, 0, 0, "plume catcher"), (1, 0, 0, "plume catcher"));
+    assert_eq!(run(&[one, by], 18.0), [1, 0]);
+    assert_eq!(run(&[one, two], 18.0), [0, 0]);
+    assert_eq!(run(&[one, two], 34.0), [1, 1]);
 }
 
 /// A methane pump with power fills tanks where liquid methane touches it, and stands idle on dry ground.
 #[test]
 fn a_methane_pump_drinks_from_a_lake() {
-    let put = [(0, 0, 0, "methane pump"), (1, 0, 0, "electric flywheel"), (2, 0, 0, "electric flywheel")];
+    let put = [(0, 0, 0, "methane pump"), (1, 0, 0, "copper cable"), (2, 0, 0, "electric flywheel")];
     let run = |lake: bool| {
         let (mut s, mut l) = server_with(1);
         let b = machines_at(&mut s, &l[0], &put);
@@ -90,7 +87,7 @@ fn a_methane_pump_drinks_from_a_lake() {
             assert_eq!(machines_at(&mut s, &l[0], &put), b);
         }
         s.furnaces.insert(key(b[0]), tanks(4));
-        let full: Vec<(Block, f64)> = b[1..].iter().map(|c| (*c, 9.0e6)).collect();
+        let full: Vec<(Block, f64)> = b[2..].iter().map(|c| (*c, 9.0e6)).collect();
         s.restore_charges(&full);
         let over = Block { pos: b[0].pos + glam::IVec3::Z, ..b[0] };
         for _ in 0..80 {
@@ -103,10 +100,11 @@ fn a_methane_pump_drinks_from_a_lake() {
             }
             wait(&mut s, 0.5);
         }
-        s.furnaces[&key(b[0])].slots[OUT].map_or(0, |o| o.n)
+        let f = &s.furnaces[&key(b[0])];
+        f.slots[OUT].map_or(0, |o| o.n)
     };
     assert_eq!(run(false), 0);
-    assert!(run(true) >= 2);
+    assert_eq!(run(true), 1, "a full tank fills its slot");
 }
 
 /// A machine with `n` empty tanks to fill.
