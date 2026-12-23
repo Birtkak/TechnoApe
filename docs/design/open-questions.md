@@ -109,5 +109,5 @@ The space age was built in one night from the developer's asks; these choices in
 - **The order:** robots only after the fusion engine and Mercury; fusion is the dearest part of the space path (ADR 0564).
 - **What makes antimatter:** the developer is working it out (2026-12-23); not the Dyson swarm by default.
 
-Decided 2026-12-23: ships refuel at the space station, and space gets its dangers (solar storms, meteor hits, hull leaks); both are in
-`docs/plans/roadmap.md`, "Next".
+Decided 2026-12-23: ships refuel at the space station (built, ADR 0588), and space gets its dangers (solar storms, meteor hits, hull
+leaks; `docs/plans/roadmap.md`, "In work").
