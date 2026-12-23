@@ -40,6 +40,35 @@
 - **Caves and rooms** (*second cut*): a few rays from the listener measure how closed in the place is and
   how big; that sets one shared reverb. Behind a wall a sound is duller and quieter (one ray per voice).
 
+## Music (2026-12-23)
+- **Every world has its own calm track**, and open space has one. A piece takes two to three minutes, then 4 to 9
+  minutes of quiet. The first comes a minute or two into the world, and the first landing on another world calls its
+  track within a minute (never over a piece that plays). The title keeps its own `music.menu`.
+- **A track is a short score in `data/music.toml`**, written by us, so there is no licence to keep: a key, chords, two
+  tunes, who plays them, how big the room is. The file's header says how to write one. `crates/client/src/audio/music.rs`
+  plays it on a worker thread, a little different every time, so nothing is stored but the score and no compressed
+  format is needed.
+- **Give a world its track:** add its name to a track's `worlds`, or write a new track. With nothing done a moon plays
+  its planet's track in a key of its own and with fewer voices, and any other world plays `far`.
+- **It stays behind the game:** its mean loudness is set (`LOUD`) some 4 dB under the pieces before it, it has little over 1 kHz, where steps,
+  tools and warnings are, and it follows the Music slider (60 %).
+- `/music <track>` plays one now, `/music` alone this world's. Tests check what can be checked without ears: length,
+  loudness, silence at both ends, no gaps or clicks, no note that grinds against its chord.
+
+| Track | Where | In a line |
+|---|---|---|
+| terra | Terra | a felt piano over strings, warm |
+| luna | Luna | a few bells, far apart |
+| mars | Mars | a plucked string and a low flute over a wide plain |
+| venus | Venus | low strings, a singing bowl, voices |
+| mercury | Mercury | small bright notes of glass and metal |
+| jupiter | Jupiter and its moons | an organ and voices, very slow |
+| saturn | Saturn and its moons | a waltz of glass |
+| uranus | Uranus and its moons | five beats, a flute that leans out of the key |
+| neptune | Neptune and its moons | a rolling low string, a piano |
+| far | Pluto, and any world without one | a music box |
+| space | over a quarter of a world's radius up | slow chords, now and then a note |
+
 ## Weather (2026-12-06, ADR 0380)
 - **Wind** (the held row `wind`, 24 s round, two decorrelated sides at `width = 0.85`, their gust in common so
   both ears swell together): three `air` layers at
@@ -81,7 +110,7 @@
 
 ## Later, on the same system
 Cave reverb and walls (second cut); water (shore, pouring, swimming); machines' hums as loops that follow
-their state; creatures; music (needs a compressed format: its own choice then); voice chat with
+their state; creatures; voice chat with
 the dedicated server; subtitles for sounds with their direction.
 
 ## Open

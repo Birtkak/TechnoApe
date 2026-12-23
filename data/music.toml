@@ -1,0 +1,216 @@
+# The worlds' music (docs/design/sound.md, "Music"; the player that reads this: crates/client/src/audio/music.rs).
+# A track is a short score written here by hand; the game plays it itself, a little different every time (tempo,
+# weight, what comes in where), so nothing is a recording and nothing needs a licence.
+# TO GIVE A WORLD ITS OWN TRACK: add its name (data/bodies.toml) to a track's `worlds`, or copy a track, name it and
+# change it. A moon in no list plays its planet's track in a key of its own and with fewer voices; any other world in
+# no list plays the track that says `other = true`, and open space the one that says `space = true`.
+# Hear one in the game with /music <track or world>, /music alone for where you are; the file is read again each time.
+#
+# `root`: the key's lowest note as a MIDI number (36 is a low C). Every note below is semitones over it (12: an octave).
+# `beat`: beats a minute. `chord`: beats each chord lasts. `chords`: "bass | the notes held over it", one a chord.
+# `theme` and `answer`: the two tunes, "semitones:beats" with "." for a rest, a "/" between chords (each part as long as
+# a chord). A piece is: the chords alone, the theme, the answer, the theme again, a last chord.
+# `lead`, `second`: who plays the theme and the answer. `pad`: who holds the chords. Of: felt (a soft piano), bell, glass,
+# bowl (a singing bowl), pluck, flute, bowed, strings, choir, organ.
+# `arp`: who breaks the chord into single notes under the answer, `arp_step`: every so many beats (left out: nobody).
+# `bright`: the top of it in Hz, lower is darker. `hall`: seconds the room rings, `wet`: how much of it is heard.
+# `level`: its loudness by the others (1 if left out).
+
+[[track]]
+name = "terra"
+worlds = ["Terra"]
+# a warm evening at home: a felt piano over strings
+root = 43
+beat = 58
+chord = 4
+chords = ["0 | 14 16 19 23", "-3 | 12 16 19 21", "-7 | 12 16 21 24", "-5 | 12 14 19", "4 | 14 16 19 23", "-7 | 12 17 21", "2 | 12 14 17 21", "-5 | 14 19 23"]
+theme = "31:3 28:1 / 28:2 24:1 26:1 / 28:3 24:1 / 26:4 / 31:3 33:1 / 36:2 33:1 31:1 / 29:1 28:1 26:2 / 26:2 .:2"
+answer = ".:2 35:2 / 33:3 31:1 / 28:4 / .:2 31:2 / 35:3 33:1 / 33:2 28:2 / 29:3 26:1 / 26:4"
+lead = "felt"
+second = "flute"
+pad = "strings"
+arp = "felt"
+arp_step = 1
+bright = 4200
+hall = 3.0
+wet = 0.30
+
+[[track]]
+name = "luna"
+worlds = ["Luna"]
+# nothing moves: a few bells, far apart, and a long room
+root = 45
+beat = 48
+chord = 8
+chords = ["0 | 12 15 19 26", "-4 | 12 15 19", "-2 | 14 17 22", "-5 | 10 14 19"]
+theme = "31:4 .:2 26:2 / 27:5 .:3 / 29:2 31:1 26:5 / 22:3 26:4 .:1"
+answer = ".:4 36:1 38:3 / 36:4 .:4 / .:2 34:2 31:4 / 31:5 .:3"
+lead = "bell"
+second = "glass"
+pad = "glass"
+bright = 3600
+hall = 6.5
+wet = 0.50
+
+[[track]]
+name = "mars"
+worlds = ["Mars"]
+# a wide dry plain: a plucked string, answered by a low flute
+root = 38
+beat = 60
+chord = 8
+chords = ["0 | 12 15 19", "0 | 12 17 21", "-4 | 12 15 20", "-2 | 14 17 22"]
+theme = "31:3 29:1 27:3 24:1 / 26:2 29:4 .:2 / 27:2 29:1 31:3 36:2 / 34:3 29:1 31:4"
+answer = ".:2 36:4 34:2 / 33:6 .:2 / .:1 34:3 32:4 / 29:6 .:2"
+lead = "pluck"
+second = "flute"
+pad = "bowed"
+arp = "pluck"
+arp_step = 2
+bright = 3800
+hall = 3.5
+wet = 0.32
+
+[[track]]
+name = "venus"
+worlds = ["Venus"]
+# heat and weight under a closed sky: low strings, a singing bowl, voices
+root = 37
+beat = 50
+chord = 8
+chords = ["0 | 12 15 19", "1 | 12 17 20", "-7 | 12 17 20", "-2 | 14 17 22"]
+theme = "31:4 27:2 24:2 / 29:5 24:3 / 24:2 27:2 29:4 / 26:5 .:3"
+answer = "24:8 / .:4 29:4 / 27:4 24:4 / 26:6 .:2"
+lead = "bowed"
+second = "bowl"
+pad = "choir"
+bright = 2400
+hall = 5.0
+wet = 0.42
+
+[[track]]
+name = "mercury"
+worlds = ["Mercury"]
+# hard light on metal: small bright notes that never quite settle
+root = 40
+beat = 70
+chord = 8
+chords = ["0 | 11 16 19", "0 | 14 18 21", "-3 | 12 16 19", "-5 | 11 14 19"]
+theme = "35:2 33:1 35:1 31:4 / 30:3 28:1 30:4 / 31:2 28:2 26:1 28:3 / 26:6 .:2"
+answer = ".:4 40:2 38:2 / 33:6 .:2 / .:2 35:2 33:4 / 31:8"
+lead = "glass"
+second = "bell"
+pad = "strings"
+arp = "bell"
+arp_step = 1
+bright = 5000
+hall = 4.0
+wet = 0.36
+
+[[track]]
+name = "jupiter"
+worlds = ["Jupiter"]
+# very large and very slow: an organ and voices, a horn's line over them
+root = 34
+beat = 52
+chord = 8
+chords = ["0 | 12 16 19", "-2 | 14 17 22", "-4 | 12 15 20", "-5 | 12 14 19"]
+theme = "31:4 28:2 24:2 / 29:5 26:3 / 27:3 32:3 31:2 / 31:6 .:2"
+answer = "36:6 .:2 / 34:4 38:4 / 39:4 36:4 / 36:4 31:4"
+lead = "bowed"
+second = "choir"
+pad = "organ"
+bright = 3000
+hall = 6.0
+wet = 0.42
+
+[[track]]
+name = "saturn"
+worlds = ["Saturn"]
+# the rings go round: a slow waltz of glass
+root = 41
+beat = 66
+chord = 6
+chords = ["0 | 12 16 19", "-8 | 11 16 19", "-3 | 12 16 21", "-7 | 12 17 19", "-8 | 12 16 19", "2 | 12 14 17", "-5 | 12 14 19", "-5 | 11 14 19"]
+theme = "28:3 31:3 / 35:4 31:2 / 33:3 28:3 / 29:6 / 31:3 28:3 / 26:2 29:2 33:2 / 31:6 / .:6"
+answer = "36:6 / 35:6 / 33:6 / 31:4 29:2 / 28:6 / 26:6 / 24:3 26:3 / 23:6"
+lead = "glass"
+second = "flute"
+pad = "strings"
+arp = "glass"
+arp_step = 1
+bright = 4500
+hall = 4.5
+wet = 0.38
+
+[[track]]
+name = "uranus"
+worlds = ["Uranus"]
+# a world on its side: five beats, and a note that leans out of the key
+root = 44
+beat = 56
+chord = 10
+chords = ["0 | 11 16 18", "0 | 14 18 21", "-8 | 11 14 19", "-3 | 12 16 19"]
+theme = "30:3 35:2 28:5 / 30:5 26:5 / 23:2 26:3 31:5 / 28:7 .:3"
+answer = ".:5 35:5 / 33:7 .:3 / .:5 38:3 35:2 / 36:10"
+lead = "flute"
+second = "bell"
+pad = "glass"
+bright = 3400
+hall = 5.5
+wet = 0.45
+
+[[track]]
+name = "neptune"
+worlds = ["Neptune"]
+# deep blue and always moving: a rolling low string under a horn far off
+root = 35
+beat = 54
+chord = 8
+chords = ["0 | 12 15 22", "-4 | 12 15 19", "-9 | 10 15 19", "-7 | 12 17 20"]
+theme = "34:3 31:1 27:4 / 26:2 27:2 31:4 / 31:2 29:2 27:4 / 29:4 24:4"
+answer = ".:4 36:4 / 38:3 36:5 / 34:8 / 32:4 31:4"
+lead = "felt"
+second = "bowed"
+pad = "choir"
+arp = "pluck"
+arp_step = 1
+bright = 2800
+hall = 5.0
+wet = 0.42
+
+[[track]]
+name = "far"
+worlds = ["Pluto"]
+other = true
+# small and a long way from home: a music box
+root = 42
+beat = 46
+chord = 8
+chords = ["0 | 12 16 23", "-3 | 12 16 19", "-7 | 12 17 21", "-7 | 12 17 20"]
+theme = "28:4 .:4 / 31:2 28:2 24:4 / 29:3 33:1 31:4 / 32:3 29:1 24:4"
+answer = "35:3 31:5 / .:4 33:4 / 29:8 / .:2 29:2 31:4"
+lead = "bell"
+second = "felt"
+pad = "strings"
+bright = 3200
+hall = 5.5
+wet = 0.45
+
+[[track]]
+name = "space"
+space = true
+# nothing near: slow chords and, now and then, one note
+root = 38
+beat = 60
+chord = 12
+chords = ["0 | 12 19 26", "-4 | 12 19 24", "-7 | 12 19 21", "-5 | 12 14 19"]
+theme = ".:6 31:6 / .:4 36:8 / 33:5 .:7 / .:3 26:3 31:6"
+answer = ".:12 / 31:4 .:8 / .:6 28:6 / 26:12"
+lead = "glass"
+second = "choir"
+pad = "strings"
+bright = 2600
+hall = 7.0
+wet = 0.50
+level = 0.8

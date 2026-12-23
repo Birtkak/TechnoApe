@@ -223,6 +223,19 @@ footstep's gain follows the body's speed (`0.55 + 0.45 speed / 4.3`, 0.5 to 1.35
 `step.snow`. No new wire, no server: all from what the client already has (the sky's cell, the cave reverb).
 Open: birds by biome and species (one song everywhere for now); insects by day; rain on leaves or a roof.
 
+## The worlds' music (`crates/client/src/audio/music.rs`, `data/music.toml`)
+
+### Every world has its own track, a score the game plays itself [draft, 2026-12-23]
+The developer asked for "a calm track per planet". A track is a row of `data/music.toml` (key, chords, two tunes, voices,
+room); the game makes a piece of it on a worker thread from a seed: stereo, 24 kHz, 100 to 180 s, 4 to 9 minutes of
+quiet between, `LOUD` 0.06 weighed over 150 Hz, `GAIN` 0.6 on the Music bus. The file is read again for every piece.
+A world finds its track by name in `worlds`; a moon without one borrows its planet's in its own key; the rest play the
+row with `other`; over a quarter of a radius up plays the row with `space`. The first arrival at a place in a session
+calls its track in 20 to 45 s.
+Alternatives rejected: recordings under a free licence (eleven of them would need a compressed format and a decoder, a
+credits line each, and would be the same every time); the one random tune for every world of before (2026-11-28).
+Open: nobody has heard it yet but by numbers; the tunes and how loud are for the developer's ears.
+
 ## Weather sounds (`crates/client/src/audio.rs`, `data/sounds.toml`)
 
 ### Weather textures: moving air, scattered drops, and a wide held loop [0380, 2026-12-06]
