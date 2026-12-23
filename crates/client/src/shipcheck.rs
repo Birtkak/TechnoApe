@@ -31,9 +31,11 @@ const SHAFT: f32 = 4.0;
 #[derive(Default)]
 pub(crate) struct Drawn(RefCell<Option<((u32, Shown, f32, f32), Vec<hud::Rect>)>>);
 
-/// A cell's colour, and which shows when several lie behind each other: what flies the ship before its walls.
+/// A cell's colour, and which shows when several lie behind each other: what flies the ship before its walls. A piece of a large engine or tank
+/// looks as its heart does.
 fn look(m: u16) -> (u8, [f32; 4]) {
-    match SHIPS.of(m) {
+    let heart = engine::multiblocks::formed(m).map_or(m, |p| p.cells[0].1[0].formed(0));
+    match SHIPS.of(heart) {
         Some(p) if p.thrust > 0.0 || p.side > 0.0 => (4, ENGINE),
         Some(p) if p.helm => (3, SEAT),
         Some(p) if p.fuel > 0.0 => (if p.engine.is_empty() { 2 } else { 4 }, if p.engine.is_empty() { TANK } else { ENGINE }),
