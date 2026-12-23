@@ -429,6 +429,10 @@ impl Book {
 
     /// Applies `ToClient::Journal`: ticks known entries, returns newly done ones; done tracked ones are untracked.
     pub fn take(&mut self, v: &[(String, engine::journal::State)]) -> Vec<usize> {
+        // (an entry open again: a playtest's /start of an earlier age)
+        for k in v.iter().filter(|(_, s)| *s != engine::journal::State::Known).filter_map(|(n, _)| JOURNAL.index(n)) {
+            self.done.remove(&k);
+        }
         let known = v.iter().filter(|(_, s)| *s == engine::journal::State::Known).filter_map(|(n, _)| JOURNAL.index(n));
         let new: Vec<usize> = known.filter(|k| self.done.insert(*k)).collect();
         if self.pin.is_some_and(|k| self.done.contains(&k)) {
@@ -443,7 +447,8 @@ impl Book {
         if !std::mem::replace(&mut self.joined, true) {
             return Vec::new();
         }
-        if let Some(&k) = new.iter().find(|&&k| JOURNAL.entries[k].age_over.is_some()) {
+        // (the last of them: a /start past several ages says the one that begins)
+        if let Some(&k) = new.iter().rfind(|&&k| JOURNAL.entries[k].age_over.is_some()) {
             self.over = Some((k, std::time::Instant::now()));
         }
         new

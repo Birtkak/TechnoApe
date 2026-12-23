@@ -222,6 +222,15 @@ Alternatives rejected: keeping the tests' bakes on disk (a bake changed without 
   out again [0096].
 - Speed numbers taken while a `job` runs are worthless: only `measure` and `quiet` runs are kept [0096].
 
+### A playtest starts at any age: `/start` and F10 [draft, 2026-12-23]
+Bare hands to the ship takes some 20 hours, so the developer asked for a command that starts at any age with the right gear and machines.
+`data/starts.toml` has a row a start; `/start <name>` puts the player in a camp on level, unbuilt ground within 160 m, in survival, the journal
+ticked up to there. Machines stand placed, multiblocks whole, all on one cable with loaded generators; materials lie in signed chests.
+What a player had is never deleted: it lies in the camp's last chests. Nothing anyone changed in the world is built over.
+A machine that a ticked main journal page is about is stood even if no row names it, so new content reaches the camps by itself.
+Alternatives rejected: ready-made saves (stale with every change to blocks or recipes); creative mode (skips the play that is to be tested).
+Open: the amounts in the chests are guesses, to be judged in play.
+
 ## Speed rules that hold
 
 - **mimalloc is the global allocator** (client, server, bot); a C dependency built by `cc` [0012]. In the client
