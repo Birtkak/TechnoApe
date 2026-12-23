@@ -40,6 +40,22 @@ block = "ship life support"
 air = true
 kg = 300
 
+[[part]]
+block = "ship nose"
+kg = 1000
+
+[[part]]
+block = "large ship nose"
+kg = 2000
+
+[[part]]
+block = "landing leg"
+kg = 60
+
+[[part]]
+block = "landing foot"
+kg = 80
+
 # 3 m: the Saturn V's F-1 (7.77 MN, 263 s at sea level, 8400 kg with its 26 frames).
 [[part]]
 block = "large ship engine"
@@ -98,11 +114,11 @@ engine = "fusion"
 kg = 12
 leaves = ["empty fusion cell", 1]
 
-# What the space station's tanks hold for the ships that dock there, kg for each of its modules: a little over one large fuel tank, and
-# two fusion engines' cells. Fuel tankers fill them from a launch gantry (data/satellites.toml).
+# What the space station's tanks hold for the ships that dock there, kg for each of its modules: a little over the tanks of the
+# ready-made ship, and two fusion engines' cells. Fuel tankers fill them from a launch gantry (data/satellites.toml).
 [[depot]]
 engine = "chemical"
-kg = 32000
+kg = 80000
 
 [[depot]]
 engine = "fusion"

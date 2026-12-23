@@ -591,3 +591,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0581 | Rocket fuel comes from oil alone, and the autopilot flies to Luna only once a probe stands there | [items-and-crafting.md](items-and-crafting.md) - Oil and a probe come before a flight | in force |
 | 0582 | F9 is one report form: bug, gameplay, looks, sound, balance, lag or idea; `bugs/reports.md` lists them all | [player-and-feel.md](player-and-feel.md) - One report form for everything | in force |
 | 0583 | `/start <name>` and F10 start a playtest at any age, in a camp of `data/starts.toml` | [process-gate-and-performance.md](process-gate-and-performance.md) - A playtest starts at any age | in force |
+| [draft] | Lift-off: a ship on the ground shows a checklist, counts 10 s (5 after its first flight) and everyone is told of a first flight or a trip | [bodies-and-orbits.md](bodies-and-orbits.md) - Lift-off is a moment | in force |

@@ -2,6 +2,7 @@
 //! back into blocks with what they held.
 use super::*;
 use crate::space::Kept;
+use engine::liftoff::FIRST_S;
 use engine::ship::{self, Dock};
 use glam::IVec3;
 
@@ -81,7 +82,8 @@ fn a_ship_lifts_off_with_all_aboard_and_lands_as_blocks() {
     assert_eq!(s.ships.len(), 1, "it waits for its pilot");
     let h0 = s.world.altitude(s.clients[0].phys.pos);
     l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
-    run(&mut s, 10.0);
+    // (the count, then the climb)
+    run(&mut s, FIRST_S as f64 + 10.0);
     let rose = s.world.altitude(s.clients[0].phys.pos) - h0;
     let apart = s.clients[0].phys.pos.distance(s.clients[1].phys.pos);
     println!("rose {rose:.1} m, {apart:.2} m apart, fuel {:.0}", s.ships[0].flight.fuel);
@@ -302,7 +304,7 @@ fn large_parts_form_fill_and_fly() {
     assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
     assert!((s.ships[0].craft.thrust, s.ships[0].craft.tank) == (7770e3, 27000.0));
     l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
-    run(&mut s, 3.0);
+    run(&mut s, FIRST_S as f64 + 3.0);
     // a quarter turn of the body on its own up
     let id_of = s.ships[0].body;
     let body = s.world.rigid.get_mut(id_of).unwrap();
@@ -591,7 +593,7 @@ fn a_fusion_ship_comes_back_from_venus() {
     }
 }
 
-/// A ship with a block over it stays where it is, and its pilot is told why; the block gone, it rises.
+/// A ship with a block over it gets no count, and its pilot is told why; the block gone, it rises. Shut in once it has left, it says so.
 #[test]
 fn a_ship_held_down_says_so() {
     let (mut s, l) = server_with(1);
@@ -604,14 +606,24 @@ fn a_ship_held_down_says_so() {
     l[0].send(ToServer::Use(helm));
     s.tick();
     assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
-    l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
-    run(&mut s, 2.0);
-    if s.world.block(over) == AIR {
-        panic!("the granite went along: it is joined to the hull");
-    }
+    let jump = |j| ToServer::Input(Input { jump: j, ..Default::default() });
+    l[0].send(jump(true));
+    run(&mut s, FIRST_S as f64 + 2.0);
     let up = s.world.altitude(s.clients[0].phys.pos) - from;
     let lines = chat(&l[0]);
-    assert!(up < 2.5 && lines.iter().filter(|t| t.contains("holds the ship down")).count() == 1, "{up} {lines:?}");
+    assert!(up < 0.5 && lines.iter().filter(|t| t.contains("No go") && t.contains("over the ship")).count() == 1, "{up} {lines:?}");
+    s.world.set_block(over, AIR);
+    l[0].send(jump(false));
+    run(&mut s, 0.5);
+    l[0].send(jump(true));
+    run(&mut s, FIRST_S as f64 - 0.5);
+    // (put there after the last look at the sky)
+    s.world.set_block(over, BLOCKS.id("granite"));
+    run(&mut s, 0.45);
+    s.ships[0].launch = Default::default();
+    run(&mut s, 2.0);
+    let lines = chat(&l[0]);
+    assert!(s.world.altitude(s.clients[0].phys.pos) - from < 2.5 && lines.iter().filter(|t| t.contains("holds the ship down")).count() == 1, "{lines:?}");
     s.world.set_block(over, AIR);
     run(&mut s, 3.0);
     assert!(s.world.altitude(s.clients[0].phys.pos) - from > 5.0);
@@ -655,6 +667,8 @@ fn cost_of_ships() {
         l[0].send(ToServer::Use(helm));
         took(&mut s, "the lift-off tick", 1);
         println!("{:?}", chat(&l[0]));
+        took(&mut s, "standing with its list", 60);
+        s.ships[0].launch = Default::default();
         l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
         took(&mut s, "climbing", 400);
         l[0].send(ToServer::Input(Input::default()));
@@ -740,6 +754,7 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
     assert!(burnt > 0.15 * ship.craft.tank && burnt < ship.craft.tank, "what it was short of and what the climb burnt: {burnt}");
     let lines = chat(&l);
     assert!(lines.iter().any(|t| t.contains("tanks are full")), "{lines:?}");
+    assert!(lines.iter().any(|t| t.starts_with("Lift-off!") && t.contains("left Terra for the space station")), "{lines:?}");
     // a foot on the stick does not cast it off
     l.send(ToServer::Input(Input { mv: [1.0, 0.0], ..Default::default() }));
     run(&mut s, 1.0);
@@ -842,7 +857,7 @@ fn a_station_that_is_gone_or_empty_leaves_no_ship_stranded() {
     s.tick();
     let lines = chat(&l);
     assert!(s.ships[0].to.is_some(), "{lines:?}");
-    run(&mut s, 40.0);
+    run(&mut s, 50.0);
     assert!(s.ships[0].cross.is_some());
     run(&mut s, 20.0);
     let body = s.ships[0].body;

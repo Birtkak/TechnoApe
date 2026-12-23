@@ -213,9 +213,12 @@ pub(crate) struct App {
     /// The ship this player flies ([draft]): its instruments as last told; and the body it stands or sits in, moving, with when it last
     /// moved it: the view goes along with that body as it is drawn (`frame/eye.rs`).
     pub(crate) helm: Option<engine::ship::Helm>,
+    pub(crate) ways: crate::ways::Ways,
     pub(crate) aboard: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).
     pub(crate) exhaust_at: Instant,
+    /// The lift-offs told of ([draft], `liftoff`).
+    pub(crate) liftoff: crate::liftoff::LiftOff,
     /// The one moment all of a frame draws the rigid bodies at, the eye aboard one with them: at a crossing's speed a millisecond is metres.
     pub(crate) posed_at: Instant,
     /// The steps this player's jetpack pushed in (ADR 0402), as predicted, that the server has not answered.

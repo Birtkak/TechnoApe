@@ -149,19 +149,23 @@ impl App {
         globe::least(self.world.bodies[b].radius, globe::extent(&self.world, b))
     }
 
-    /// The globe's inputs (`act`): map opens or closes; globe:spin:dx:dy turns it as a drag of that many px;
+    /// The globe of the body the player is at.
+    pub(crate) fn globe_open(&mut self) {
+        (self.globe.picked, self.globe.finding) = (None, None);
+        let on = self.world.frame_at(self.me.pos);
+        self.globe_focus(if on < self.world.bodies.len() { on } else { 0 }, true);
+        self.set_menu(Some(Menu::Globe));
+    }
+
+    /// The globe's inputs (`act`): map opens or closes (at a ship's helm the worlds it can fly to, `ways`); globe:spin:dx:dy turns it as a drag of that many px;
     /// globe:zoom:f zooms by f; globe:zoomto:z sets zoom (1 whole globe, under 1 the system, 0 the whole system);
     /// globe:focus:<body> goes to that body's globe; globe:click clicks at the pointer (acts=).
     pub(crate) fn globe_act(&mut self, a: &str) {
         let num = |k: usize| a.split(':').nth(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
         match a {
             "map" if self.menu == Some(Menu::Globe) => self.set_menu(None),
-            "map" if self.menu.is_none() && !self.texting() => {
-                (self.globe.picked, self.globe.finding) = (None, None);
-                let on = self.world.frame_at(self.me.pos);
-                self.globe_focus(if on < self.world.bodies.len() { on } else { 0 }, true);
-                self.set_menu(Some(Menu::Globe));
-            }
+            "map" if self.menu == Some(Menu::Ways) || self.menu.is_none() && !self.texting() && self.helm.is_some() => self.ways_open(),
+            "map" if self.menu.is_none() && !self.texting() => self.globe_open(),
             _ if self.menu != Some(Menu::Globe) => {}
             a if a.starts_with("globe:spin:") => self.globe.view.drag(num(2), num(3)),
             a if a.starts_with("globe:zoom:") => self.globe.zoom = (self.globe.zoom * num(2)).clamp(self.globe_least(), globe::ZOOM_MAX),

@@ -735,6 +735,10 @@ of it again, and the autopilot says so before the trip, but flies.
   numbers (7.77 MN at 2580 m/s) and a tank of 27 t in a lighter shell than 27 small ones. Tanks that touch are filled as one.
 - `ship life support` runs on its own fuel cell, no wire: with an oxygen tank in it, it keeps the closed cabin it stands in fit to breathe, in
   flight and landed, at the habitat air unit's figures. An open hatch or a hole loses the air. A small ship may fly without it, in suits.
+- The look (2026-12-23, the developer: "the shape and look of the ships is not really realistic and the plume for the engines is not impactfull"):
+  hulls are octagons under a one-model nose cone, with dark heat shields, legs or fins, and a ladder to the hatch, instead of boxes. An engine's fire is
+  a stream of glowing cubes 20 bell radii long, laid by the client each frame (it is not particles, so it has no gap at any speed), one lamp a ship, smoke
+  behind it and a bank of it over the ground. In Venus's air and in space it looks as on Terra (a real plume spreads in vacuum): Claude's pick, open.
 - **Ships fill up at the space station** ([number at merge, 2026-12-23]; the developer: refuel ships at the station, so longer trips are possible). The climb to 3 km is
   the dear part of a trip and leaving from the station's height costs less, so full tanks up there reach farther. The autopilot flies up, docks beside the
   station (held there, no docking port to build or aim at), fills the tanks in 15 s and goes on; a trip the tanks do not reach takes the stop by itself.
@@ -744,6 +748,19 @@ of it again, and the autopilot says so before the trip, but flies.
   A goal is a `u16` in save and wire (`ship::Goal`): a body's number, 0xFFFF the station, a body's plus 0x8000 by way of the station. PROTOCOL 0x7A_002F
   (`Helm` tells the dock and the station's fuel), `<save>.space` version 4 (the station's fuel last; 1 to 3 still read).
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
+
+### Lift-off is a moment: a checklist, a count and a word to everyone [draft, 2026-12-23]
+The developer's call (2026-12-23): lift-off with a mission control checklist, a countdown and a message to everyone on the server.
+- A ship gathered on the ground is held there (`server::liftoff`). Its pilot is told a checklist once a second; each line is go, check (flown at the pilot's own risk) or no go.
+  No go: engines too weak, no fuel, a solid block within 64 m over the ship or earth inside its hull, and a trip to another body with someone aboard who has neither a cabin fit to
+  breathe nor a suit with air. A ship that cannot be gathered shows all its faults on the same list.
+- Jump or a world's number starts the count: 10 s for a cockpit that has never flown, 5 s after that. The down key, the number again, an empty helm or a line gone to no go stops it.
+  The engines light at 3; the propellant of those seconds is not counted. It climbs to 30 m by itself, then its pilot flies.
+- Those within 400 m see the count. A first flight and a trip to another body are told to everyone, their count once each time a ship is boarded; a hop is told only to those near.
+- Not saved: a ship saved on its pad stands there as blocks after the load, its trip called off, and its next count is the short one. Otherwise a cockpit that never left its pad keeps
+  its first flight.
+- Formats: `ToClient::LiftOff`, last variant, PROTOCOL 0x7A_002F. No save change.
+Claude's defaults, for the developer to judge: the lengths of the count, the 30 m, the block over the ship and the missing air as no go.
 
 ## No longer holds
 
