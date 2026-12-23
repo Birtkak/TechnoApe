@@ -157,7 +157,11 @@ struct Raw {
     iron: f64,
     heat: f64,
     density: [f64; 3],
+    #[serde(default)]
+    pull: f64,
     old: Option<Old>,
+    tilt: Option<f64>,
+    incline: Option<f64>,
     sun_density: Option<f64>,
     age: Option<f64>,
     #[serde(default)]
@@ -257,6 +261,9 @@ pub struct Makeup {
     pub density: [f64; 3],
     /// Pull its rock's weight is reckoned with, m/s^2, where not its own (Luna: Terra's until her deep is hers).
     pub weight_g: Option<f64>,
+    /// The least it pulls at its ground, m/s^2 (0: what its rock gives it): on a world of a few hundred metres its own pull is a
+    /// thousandth of the home's, and one step would be a flight. Its mass is what this takes (`Interior::heavy`).
+    pub pull: f64,
 }
 
 #[derive(Deserialize)]
@@ -304,6 +311,11 @@ pub struct Row {
     /// How often it turns in one of its years, in place of `day`: a planet the sun's tide has locked into step (Mercury's
     /// 1.5: three turns in two years, so one noon to the next is two years). A whole or half number.
     pub turns: Option<f64>,
+    /// How far its axis leans, degrees (a body that circles the sun and is not home): the axis is the ecliptic's north turned toward
+    /// +y, as the home's is (`sky::Sky::planet`), and its moons circle in its equator's plane. Over 90: it turns the other way.
+    pub tilt: f64,
+    /// How far a moon's circle leans off its parent's equator, degrees; None: `sky::INCLINATION`. Over 90: it goes round the other way.
+    pub incline: Option<f64>,
     /// The colour its point of light shines in when its disc is under a pixel (`sky::point_light`).
     pub colour: [f32; 3],
     /// Its air (`[body.gases]`); None: airless. `air` is its sky's colour, which a thin air may not have yet (Mars).
@@ -404,8 +416,21 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
                 return Err(format!("body '{}': its ground would be inside its parent '{}' at an orbit of {o} of its radii", r.name, rows[p].name));
             }
         }
-        let makeup = Makeup { kind: r.kind, iron: r.iron, heat: r.heat, density: r.density, weight_g: None };
+        let makeup = Makeup { kind: r.kind, iron: r.iron, heat: r.heat, density: r.density, weight_g: None, pull: r.pull };
         check(&makeup).map_err(|e| format!("body '{}': {e}", r.name))?;
+        if !(0.0..=5.0).contains(&r.pull) || r.home && r.pull > 0.0 {
+            return Err(format!("body '{}': pull {} is the least it pulls, 0 to 5 m/s^2, and not the home's", r.name, r.pull));
+        }
+        match r.tilt {
+            Some(t) if !(0.0..=180.0).contains(&t) => return Err(format!("body '{}': tilt {t} is its axis's lean, 0 to 180 degrees", r.name)),
+            Some(_) if r.home || parent.is_some() => return Err(format!("body '{}': only a body that circles the sun and is not home has a tilt", r.name)),
+            _ => {}
+        }
+        match r.incline {
+            Some(t) if !(0.0..=180.0).contains(&t) => return Err(format!("body '{}': incline {t} is its orbit's lean off its parent's equator, 0 to 180 degrees", r.name)),
+            Some(_) if parent.is_none() => return Err(format!("body '{}': only a moon has an incline", r.name)),
+            _ => {}
+        }
         let old = r.old.as_ref().map(|o| Makeup { iron: o.iron, density: o.density, weight_g: o.weight_g, ..makeup });
         if let Some(o) = &old {
             check(o).map_err(|e| format!("body '{}': its old make-up: {e}", r.name))?;
@@ -470,12 +495,25 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         let high = || match parent.filter(|&t| t != 0) {
             Some(t) => {
                 let far = rows[0].sun.unwrap_or(1.0) / (rows[t].sun.unwrap_or(1.0) / rows[t].size.unwrap_or(1.0));
-                crate::sky::INCLINATION + (crate::bake::luna::sun_high(None, None) - crate::sky::INCLINATION) * far
+                // (over its equator the sun climbs as far as its circle leans off the ecliptic, either way up)
+                let lean = match (r.incline, rows[t].tilt) {
+                    (None, 0.0) => crate::sky::INCLINATION,
+                    (own, tilt) => {
+                        let a = (own.map_or(crate::sky::INCLINATION, f64::to_radians) - tilt.to_radians()).abs();
+                        a.min(std::f64::consts::PI - a)
+                    }
+                };
+                lean + (crate::bake::luna::sun_high(None, None) - crate::sky::INCLINATION) * far
             }
             // an airless planet turns with its pole square to its orbit: the sun's disc alone, as wide as its distance makes it
             None if planet.as_ref().is_some_and(|p| p.airless.is_some()) => {
                 let far = rows[0].sun.unwrap_or(1.0) / (r.sun.unwrap_or(1.0) / r.size.unwrap_or(1.0));
                 (crate::bake::luna::sun_high(None, None) - crate::sky::INCLINATION) * far
+            }
+            // a leaning world that circles the sun: over its equator the sun climbs as far as its axis leans
+            None if r.tilt.is_some_and(|t| t > 0.0) => {
+                let (a, far) = (r.tilt.unwrap().to_radians(), rows[0].sun.unwrap_or(1.0) / (r.sun.unwrap_or(1.0) / r.size.unwrap_or(1.0)));
+                a.min(std::f64::consts::PI - a) + (crate::bake::luna::sun_high(None, None) - crate::sky::INCLINATION) * far
             }
             None => crate::bake::luna::sun_high(r.size, orbit),
         };
@@ -486,7 +524,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             None if r.air => return Err(format!("body '{}': air = true needs its gases ([body.gases])", r.name)),
             None => None,
         };
-        rows.push(Row { gases, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls });
+        rows.push(Row { gases, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls });
     }
     if moon(&rows).is_none() {
         return Err(format!("body '{}': the home body needs a moon (its first sizes the sun)", rows[0].name));
@@ -513,6 +551,16 @@ pub fn of(gen: u8) -> &'static [Row] {
 /// The home body's first moon: the one the sky's eclipses and moonlight are of (`sky::Sky`).
 pub fn moon(rows: &[Row]) -> Option<usize> {
     rows.iter().position(|r| r.parent == Some(0))
+}
+
+/// The lean `Body::lean` holds, radians: a sun-circler's axis's, a moon's orbit's off the ecliptic (its own off its parent's
+/// leaning equator; all of them lean about one line, so the two just add).
+pub fn lean(rows: &[Row], i: usize) -> f64 {
+    let r = &rows[i];
+    match r.parent {
+        None => r.tilt.to_radians(),
+        Some(p) => r.incline.map_or(crate::sky::INCLINATION, f64::to_radians) - rows[p].tilt.to_radians(),
+    }
 }
 
 /// Columns per face edge of every row, in row order, in a world whose home body has `planet_n` and its first
@@ -934,7 +982,7 @@ mix = { xe = 1.0 }
         let moon = format!("[[body]]\nname = \"B\"\nparent = \"A\"\norbit = 3.0\nsize = 4.0\ngenerator = \"hills\"\nground = [\"stone\", \"stone\", \"stone\"]\nair = false\n{MAKEUP}");
         let row = |makeup: &str| format!("[[body]]\nname = \"A\"\nparent = \"sun\"\nhome = true\nn = 512\ngenerator = \"hills\"\nground = [\"stone\", \"stone\", \"stone\"]\nair = false\nsun = 100.0\n{makeup}{moon}");
         let ok = parse(&row(MAKEUP)).unwrap();
-        assert_eq!(ok[0].makeup, Makeup { kind: Kind::Rocky, iron: 0.5, heat: 0.5, density: [2700.0, 3300.0, 7900.0], weight_g: None });
+        assert_eq!(ok[0].makeup, Makeup { kind: Kind::Rocky, iron: 0.5, heat: 0.5, density: [2700.0, 3300.0, 7900.0], weight_g: None, pull: 0.0 });
         let with = |from: &str, to: &str| row(&MAKEUP.replace(from, to));
         for (bad, why, says) in [
             (with("iron = 0.5\n", ""), "no iron", "iron"),

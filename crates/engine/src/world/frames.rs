@@ -2,6 +2,9 @@
 use crate::same::Same;
 use super::*;
 
+/// What a moon's sphere of influence holds over four of its radii, metres (`World::soi`).
+const SHIP_ROOM: f64 = 4000.0;
+
 impl World {
     /// The bodies of `data/bodies.toml` in a world of the newest generation (`GENERATION`, the developer 2026-12-05),
     /// on the noise land, with `planet_n` and `moon_n` columns per face edge.
@@ -359,7 +362,11 @@ impl World {
             return b.orbit * 0.25;
         }
         if b.parent != INERTIAL {
-            return (b.orbit * (b.interior.mass / self.bodies[b.parent].interior.mass).powf_same(0.4)).min(b.orbit * 0.25);
+            let own = b.orbit * (b.interior.mass / self.bodies[b.parent].interior.mass).powf_same(0.4);
+            // (the small moons' own spheres end at their ground or under it: from `PLANETS` one holds the room a ship
+            // flies, waits and lands in round it)
+            let room = if b.gen >= PLANETS { 4.0 * b.radius + SHIP_ROOM } else { 0.0 };
+            return own.max(room).min(b.orbit * 0.25);
         }
         let home = self.sky.moon_orbit * 0.6;
         if i == 0 {
@@ -375,8 +382,8 @@ impl World {
         let Some(b) = self.bodies.get(f) else { return Pose { centre: DVec3::ZERO, rot: DQuat::IDENTITY } };
         match (f, b.parent) {
             (0, _) => self.sky.planet(t),
-            (_, INERTIAL) => self.sky.round_sun(b.orbit, b.period, b.day, t),
-            (_, p) => self.sky.circle(self.pose(p, t).centre, b.orbit, b.period, t),
+            (_, INERTIAL) => self.sky.round_sun(b.orbit, b.period, b.day, b.lean, t),
+            (_, p) => self.sky.circle(self.pose(p, t).centre, b.orbit, b.period, b.lean, t),
         }
     }
     /// The local sun time on body `f` at body-frame direction `up` at time t, hours 0 to 24: 12 when Sol stands due
@@ -599,6 +606,7 @@ fn make_body_now(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies:
     let mut b = Body::new(at, n, seed + i as i32);
     (b.name, b.air, b.ground, b.warp, b.gas, b.icy) = (row.name.clone(), row.air, row.ground, warp, row.gas(), row.makeup.kind == crate::bodies::Kind::Icy);
     b.parent = row.parent.unwrap_or(INERTIAL);
+    b.lean = crate::bodies::lean(rows, i);
     let own = Interior::new(row.makeup_at(gen), b.radius, 0.0, first).mass;
     // a moon `orbit` radii of its parent out (Luna 60, the Moon's), never nearer than orbit_min, once
     // a month by Kepler's law against the home's first moon's, by the root of the home's mean density over
