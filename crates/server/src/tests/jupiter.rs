@@ -77,7 +77,33 @@ fn a_flux_mast_gives_power_by_its_giant_and_open_sky() {
         }
         let got = s.mast(b);
         assert!(share.contains(&got), "{moon:?} roofed {roofed}: {got}");
+        // a roof put over it later counts from its next look on
+        if moon.is_some() && !roofed {
+            s.world.set_block(Block { pos: b.pos + glam::IVec3::Z * 3, ..b }, BLOCKS.id("stone"));
+            assert_eq!(s.mast(b), got, "held between two looks");
+            s.tick += 11 * TICK_HZ as u64;
+            assert_eq!(s.mast(b), 0.0, "and looked at again");
+        }
     }
+}
+
+/// What a mast's look costs, and what a tick reads of it between two looks.
+#[test]
+#[ignore]
+fn cost_of_the_masts() {
+    let (mut s, _c) = on_moon("io");
+    let b = open_ground(&s);
+    let mut time = |held: bool| {
+        let t0 = std::time::Instant::now();
+        for _ in 0..1000 {
+            if !held {
+                s.elec.masts.clear();
+            }
+            std::hint::black_box(s.mast(b));
+        }
+        t0.elapsed().as_secs_f64() * 1e3
+    };
+    println!("a flux mast: {:.1} us a look, {:.3} us held", time(false), time(true));
 }
 
 /// The borer goes down through ice alone, into the chest behind it, and leaves rock and what was built standing.

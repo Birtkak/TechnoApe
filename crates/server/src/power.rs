@@ -93,6 +93,8 @@ pub(super) struct Power {
     pub(super) machines: BTreeMap<PileKey, u16>,
     pub(super) stored: BTreeMap<PileKey, f64>,
     sun: HashMap<PileKey, f64>,
+    /// Each flux mast's share of its watts and the tick it is looked at again (`jupiter`).
+    pub(super) masts: HashMap<PileKey, (f64, u64)>,
     /// Each panel's shade at its last look while the sun was over its horizon: whether it saw the sun (a warped step
     /// takes it for the whole step rather than march every panel's ray at every sub-step).
     clear: HashMap<PileKey, bool>,
@@ -132,7 +134,7 @@ pub(super) struct Power {
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new(), charge_rest: BTreeMap::new() }
+        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), masts: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new(), charge_rest: BTreeMap::new() }
     }
 }
 
@@ -146,6 +148,7 @@ impl Power {
             self.ledger.spilled += j;
         }
         self.sun.remove(&k);
+        self.masts.remove(&k);
         self.clear.remove(&k);
         self.asked.remove(&k);
         self.shares.remove(&k);

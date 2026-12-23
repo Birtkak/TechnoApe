@@ -77,7 +77,8 @@ struct Patch {
 
 fn crust(seed: i32, n: i32) -> Work {
     let mut rng = Rng::new(seed as u32 as u64 ^ 0x6761_6e79);
-    let count = by_area(PATCHES, n, BASE);
+    // (two at least: a patch ends where another begins)
+    let count = by_area(PATCHES, n, BASE).max(2);
     let cut = Patches::new(count, &mut rng);
     // the dark blocks lie together in a few regions, as the real ones do
     let region = luna::noise(seed, 0xc1, 1.6, 2);

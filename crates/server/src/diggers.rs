@@ -27,7 +27,7 @@ const QUARRY: Shape = Shape { cells: 81 * 48, cell: |i| (1 + i % 9, i / 9 % 9 - 
 /// 3 by 3, 64 ahead, the machine at the middle of its mouth.
 const BORER: Shape = Shape { cells: 9 * 64, cell: |i| (1 + i / 9, i % 3 - 1, 1 - i / 3 % 3), grade: 3, speed: 30.0, ice: false };
 /// 3 by 3, 64 down beside it, through ice alone: two blocks a second of the hard ice of Jupiter's moons. What freezes over in its shaft it bores again.
-const ICE_BORER: Shape = Shape { cells: 9 * 64, cell: |i| (1 + i % 3, i / 3 % 3 - 1, -(i / 9)), grade: 3, speed: 8.0, ice: true };
+const ICE_BORER: Shape = Shape { cells: 9 * 64, cell: |i| (1 + i % 3, i / 3 % 3 - 1, -(i / 9)), grade: 3, speed: 4.4, ice: true };
 
 /// Whether block `m` is ice or frost, of any of the icy worlds.
 fn ice(m: u16) -> bool {

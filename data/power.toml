@@ -786,7 +786,7 @@ copper = 600.0
 carries = 300000.0
 
 # Jupiter's moons ([draft]). The flux mast: a dynamo with no shaft, its watts by the giant's field that sweeps over it (`server::jupiter`): all of them on
-# Io, some 19 kW on Europa, 6 on Ganymede, 2 on Callisto, none round a body with no belts.
+# Io, some 19 kW on Europa, 6 on Ganymede, 2 on Callisto, and less or more by the giant's own field; none with no giant near.
 [[machine]]
 block = "flux mast"
 kind = "dynamo"

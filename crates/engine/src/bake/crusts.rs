@@ -186,9 +186,10 @@ mod tests {
     /// own refused, its heights in the world's columns.
     #[test]
     fn every_entrys_map_is_its_own_and_reads_back() {
-        for c in CRUSTS {
+        // (96: a moon of the server tests' and the soak's small worlds)
+        for (c, n) in CRUSTS.iter().flat_map(|c| [(c, 384), (c, 96)]) {
             let stages = crate::bodies::BODIES.iter().find(|r| r.name == c.body).and_then(|r| r.bake.as_ref()).map_or(vec![Stage::Crust, Stage::Impacts, Stage::Ice], |b| b.0.clone());
-            let order = Order { stages: &stages, seed: 7, n: 384, age: 1.0, high: 0.03 };
+            let order = Order { stages: &stages, seed: 7, n, age: 1.0, high: 0.03 };
             let (a, b) = ((c.bake)(&order), (c.bake)(&order));
             assert_eq!((a.version, a.hash), (c.version, b.hash), "{}: the same twice", c.name);
             assert!(a.biome.iter().all(|&k| c.has(k)), "{}: a kind that is not its own", c.name);

@@ -182,7 +182,7 @@ pub(super) const TRIES: usize = 20_000;
 
 /// `count` things of a moon `base` columns wide, on one of `n`: as many to the square metre (at least one).
 pub(super) fn by_area(count: usize, n: i32, base: i32) -> usize {
-    ((count as f64 * (n as f64 / base as f64).powi(2)).round() as usize).max(1)
+    ((count as f64 * (n as f64 / base as f64).powi_same(2)).round() as usize).max(1)
 }
 /// The same of things as long as the moon is round, which cover it as before when there are as many more as it is wider.
 pub(super) fn by_width(count: usize, n: i32, base: i32) -> usize {
@@ -291,6 +291,9 @@ mod tests {
     #[test]
     fn jupiters_moons_hold_what_they_are_flown_to_for() {
         let (w, at) = moons();
+        for (moon, engine) in ["Io", "Europa", "Ganymede", "Callisto"].into_iter().flat_map(|m| [(m, "fusion"), (m, "antimatter")]) {
+            assert!(crate::ship::crossing(engine, "Terra", moon, "Terra").is_some(), "no ship on {engine} engines reaches {moon} (data/ships.toml)");
+        }
         let kind = |o: &crate::ore::OreBody| crate::ore::MINERALS.kinds[o.kind as usize].gives.as_str();
         let (mut belts, mut flux) = (Vec::new(), Vec::new());
         for (&i, gives) in at.iter().zip([None, Some("europium"), Some("deuterium"), Some("iridium")]) {
@@ -313,7 +316,7 @@ mod tests {
             !io.lava_col((c / m / m) as u8, i as i32, j as i32).is_empty()
         }).count();
         eprintln!("Io: {lakes} lakes");
-        assert!(lakes >= 4, "{lakes} lakes");
+        assert_eq!(lakes, io.map().unwrap().volcanoes.len(), "every live pit has its lake, the greatest too");
         assert_eq!(crate::vents::of(io.map().unwrap()).len(), io.map().unwrap().volcanoes.len(), "and each of them erupts");
         // Europa's halls: under thin ice, full of water that is no ice though the ground is at -160 C, warm on their floors
         let eu = &w.bodies[at[1]];
@@ -328,6 +331,10 @@ mod tests {
             let t = eu.heat(f, i, j, c.at.z).unwrap();
             assert!((0.0..8.0).contains(&t), "its water at {t} C");
         }
+        // a good share of the chimneys' lumps show in a hall
+        let shown = eu.ores.iter().filter(|o| eu.caves.iter().any(|c| c.face == o.face && ((c.at - o.at) * DVec3::new(1.0, 1.0, 0.0)).length() < c.r + 0.7 * o.a && o.at.z + 2.0 > c.at.z - c.floor && o.at.z - 2.0 < c.at.z + c.h)).count();
+        eprintln!("Europa: {shown} of {} lumps show in a hall", eu.ores.len());
+        assert!(4 * shown >= eu.ores.len(), "{shown} of {} lumps show", eu.ores.len());
         roofs.sort_by(f64::total_cmp);
         let cold = eu.heat(eu.caves[0].face, eu.caves[0].at.x as i32, eu.caves[0].at.y as i32, eu.layer_of(eu.ground_r(eu.caves[0].face as usize, eu.caves[0].at.x, eu.caves[0].at.y) - 1.0)).unwrap();
         eprintln!("Europa: the ice over its halls {:.1} / {:.1} / {:.1} m, the ground {cold:.0} C", roofs[0], roofs[roofs.len() / 2], roofs[roofs.len() - 1]);

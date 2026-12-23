@@ -543,7 +543,8 @@ choice of the night, open to taste.
 - **Radiation belts** (`data/radiation.toml` `belt_*`, `radiation::belts`): any gas body with a field of its own has them, by the square of its
   field, falling with distance in its radii. Round Jupiter 7,000 mSv a day in the open on Io, 1,300 on Europa, 130 on Ganymede, 4 on Callisto (the
   real 36,000, 5,400, 80 and 0.1, squeezed so that Io is hard and not hopeless). Air, rock, ice, a ship's hull and a suit's `shield` (g/cm2) stop
-  them as they stop a solar storm. A player is told once on the way in.
+  them as they stop a solar storm. A player is told once on the way in. Saturn, Uranus and Neptune have
+  theirs by the same rule: weak but on their innermost moons (some 700 mSv a day on Puck).
 - **So the moons are a ladder**, from the outermost in: Callisto in a space suit; Ganymede for some days of play; Europa dug in, or in the `belt suit`;
   Io in the belt suit alone. Each holds what the next one asks for (items-and-crafting, "Jupiter's moons").
 - **Ganymede alone has a field** of its own, a tenth of Terra's, from her part molten core; it turns a tenth of the belts away.

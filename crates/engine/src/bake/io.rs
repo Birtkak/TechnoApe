@@ -186,13 +186,11 @@ fn volcanism(w: &mut Work) -> Vec<Volcano> {
         let live = k < live_ones;
         let lake = (0.62 * rad).max(14.0);
         let bowl = 9.0;
-        let isle = if k == 0 { 0.30 * rad } else { 0.0 };
         let mut rim = f64::MAX;
         w.dab(c, 1.35 * rad, |p, dist, h, kind| {
             // (a pit's wall wanders, its lake's shore does not: the lake is a circle in the world)
             let x = dist / (rad * (1.0 + 0.22 * noise(&ragged, p)));
             let floor = if live { level - bowl * (1.0 - smooth(0.85 * lake, lake, dist)) } else { level };
-            let floor = if isle > 0.0 { floor + 1.7 * bowl * (1.0 - smooth(0.55 * isle, isle, dist)) } else { floor };
             let t = smooth(0.90, 1.02, x);
             *h = (*h as f64 * t + (floor + 0.4 * noise(&ragged, p * 4.0)) * (1.0 - t)) as f32;
             if x < 1.0 {
