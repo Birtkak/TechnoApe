@@ -256,3 +256,125 @@ fn a_command_builds_an_elevator_and_its_yard() {
         assert!(s.yard_stand(y.at).unwrap().0.distance(s.clients[0].phys.pos) < 1.0);
     }
 }
+
+/// A ship set down keeps its fuel with its cockpit moved, its unit's oxygen comes out of the yard's store, what a chest of it holds goes there,
+/// and who logged out aboard stands in the yard again.
+#[test]
+fn what_a_ship_held_is_kept_when_it_is_set_down() {
+    let (mut s, l, at, id) = in_orbit();
+    s.clients[0].aired = true;
+    let helm = build(&mut s, id, 24, 8, 6);
+    let unit = helm + IVec3::new(2, 0, 0);
+    s.world.rigid.set_cells(id, &[(unit, BLOCKS.id("ship life support"))]);
+    let store = s.world.block_at(s.world.block_centre(Block { pos: IVec3::new(at.pos.x, at.pos.y, s.world.bodies[0].layers - 1), ..at }));
+    assert!(s.is_store(store));
+    s.fill(store, stack("oxygen tank", 1));
+    s.fill(store, stack("oxygen tank", 1));
+    s.fill(store, stack("fusion cell", 9));
+    s.clients[0].creative = false;
+    let seat = |s: &mut Server, helm: IVec3| {
+        let p = s.world.rigid.get(id).unwrap().to_world(helm.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02));
+        s.put(0, p, DVec3::X);
+        s.touch(0, id, helm);
+    };
+    seat(&mut s, helm);
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
+    run(&mut s, 4.0);
+    let tank = ITEMS.named("oxygen tank").unwrap();
+    let tanks = |v: &[Slot]| v.iter().flatten().filter(|t| t.item == tank).map(|t| t.n as u32).sum::<u32>();
+    assert_eq!((s.ships[0].chests.iter().map(|c| tanks(&c.1)).sum::<u32>(), tanks(&s.chests[&key(store)])), (1, 1), "{:?}", chat(&l));
+    let fuel = s.ships[0].flight.fuel;
+    assert!(fuel > 0.0);
+    // (one who left the server two blocks from the cockpit)
+    let aboard = s.ships[0].helm.as_dvec3() + DVec3::new(2.5, 0.5, 0.0);
+    s.ships[0].riders.insert("bo".into(), aboard);
+    s.clients[0].player.name = "ape".into();
+    let mut bo = s.snapshot().players.first().cloned().expect("the one here");
+    (bo.name, bo.pos) = ("bo".into(), [0.0; 3]);
+    s.absent.insert("bo".into(), bo);
+    l.send(ToServer::Bound(Some(ship::STATION)));
+    run(&mut s, 0.2);
+    assert!(s.ships.is_empty(), "{:?}", chat(&l));
+    let r = s.world.rigid.get(id).unwrap();
+    assert!(DVec3::from_array(s.absent["bo"].pos).distance(r.to_world(helm.as_dvec3() + DVec3::new(2.5, 0.5, 0.0))) < 0.1);
+    // the unit still holds a tank: not to be dug before that is out
+    s.clients[0].creative = true;
+    s.clients[0].phys.pos = r.to_world(unit.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02));
+    assert!(!s.body_edit(0, id, unit, engine::blocks::AIR));
+    s.touch(0, id, unit);
+    assert_eq!(tanks(&s.chests[&key(store)]), 2, "{:?}", chat(&l));
+    assert!(s.body_edit(0, id, unit, engine::blocks::AIR), "{:?}", chat(&l));
+    s.clients[0].creative = false;
+    // the cockpit one block on: the same fuel
+    let to = helm + IVec3::X;
+    s.world.rigid.set_cells(id, &[(helm, engine::blocks::AIR), (to, BLOCKS.id("cockpit"))]);
+    seat(&mut s, to);
+    assert_eq!((s.ships.len(), s.ships[0].flight.fuel), (1, fuel), "{:?}", chat(&l));
+    assert!(s.lifters.yards.values().all(|y| y.laid.is_empty()));
+}
+
+/// Half an engine over the berth's edge is no ship's; and nothing is built so far out that the yard could not grow to its longest any more.
+#[test]
+fn a_yard_refuses_what_would_break_it() {
+    let (mut s, l, at, id) = in_orbit();
+    let helm = build(&mut s, id, 24, 8, 6);
+    let p = engine::multiblocks::MULTIBLOCKS.named("large ship engine").unwrap();
+    // (its middle on the berth's last row, one row of it over the rail; joined to the hull by a wall)
+    let mid = IVec3::new(12, 1, 2);
+    let mut set: Vec<(IVec3, u16)> = p.cells(0).map(|(d, _)| (mid + d, BLOCKS.id(if d == IVec3::ZERO { "large ship engine" } else { "large ship engine frame" }))).collect();
+    set.push((mid + IVec3::new(0, 1, 2), BLOCKS.id("ship hull")));
+    set.retain(|c| c.0.z > 0);
+    s.world.rigid.set_cells(id, &set);
+    let r = s.world.rigid.get(id).unwrap();
+    s.put(0, r.to_world(helm.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02)), DVec3::X);
+    chat(&l);
+    s.touch(0, id, helm);
+    assert!(s.ships.is_empty() && chat(&l).iter().any(|t| t.contains("not all over the launch pads")));
+    let hull = BLOCKS.id("ship hull");
+    assert!(s.yard_forbids(id, IVec3::new(20, 60, 0), hull).is_some() && s.yard_forbids(id, IVec3::new(20, 48, 0), hull).is_none());
+    assert!(s.yard_forbids(id, IVec3::new(20, 44, 0), BLOCKS.id("elevator control desk")).is_some());
+    // built to every corner that is let, it still grows
+    for c in [IVec3::new(-7, -7, -7), IVec3::new(213, 48, 32)] {
+        assert!(s.yard_forbids(id, c, hull).is_none(), "{c}");
+        let low = -s.world.rigid.get(id).unwrap().dims.min(IVec3::ZERO);
+        let c = if c.x > 0 { c + 7 } else { c } + low;
+        assert!(s.world.rigid.set_cell(id, c, hull), "{c}");
+    }
+    s.lifters.list.get_mut(&key(at)).unwrap().stage = 5;
+    run(&mut s, 1.1);
+    let r = s.world.rigid.get(id).unwrap();
+    assert_eq!((count(r, "launch pad"), r.dims), (200 * 40, IVec3::new(221, 56, 40)));
+}
+
+/// What the largest yard costs with a hull of its whole berth in it: `docs/perf-debt.md` has the numbers.
+#[test]
+#[ignore = "a measurement"]
+fn cost_of_a_yard() {
+    let (mut s, l, at, id) = in_orbit();
+    s.lifters.list.get_mut(&key(at)).unwrap().stage = 5;
+    run(&mut s, 1.1);
+    let helm = build(&mut s, id, 192, 36, 28);
+    let hull = BLOCKS.id("ship hull");
+    let r = s.world.rigid.get(id).unwrap();
+    println!("{} blocks in {} cells", r.cells.iter().filter(|m| **m != engine::blocks::AIR).count(), r.cells.len());
+    s.put(0, r.to_world(helm.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02)), DVec3::X);
+    let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+    let t = std::time::Instant::now();
+    assert!(s.body_edit(0, id, helm + IVec3::new(0, 0, 1), hull), "{:?}", chat(&l));
+    println!("a block placed: {:.1} ms", ms(t));
+    let t = std::time::Instant::now();
+    (0..100).for_each(|_| s.tick());
+    println!("a tick with it standing: {:.2} ms", ms(t) / 100.0);
+    let t = std::time::Instant::now();
+    s.touch(0, id, helm);
+    println!("taken out: {:.1} ms", ms(t));
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
+    let t = std::time::Instant::now();
+    s.tick();
+    println!("the tick that tells it whole: {:.1} ms", ms(t));
+    let luna = s.world.rows.iter().position(|r| r.name == "Luna").unwrap();
+    l.send(ToServer::Bound(Some(luna as u16)));
+    let t = std::time::Instant::now();
+    (0..400).for_each(|_| s.tick());
+    println!("a tick with it under way: {:.2} ms", ms(t) / 400.0);
+}

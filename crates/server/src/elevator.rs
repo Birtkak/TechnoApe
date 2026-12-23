@@ -114,6 +114,9 @@ fn asks(slots: &[Slot]) -> Vec<(Stack, u32)> {
     kinds.into_iter().map(|(s, n)| (s, (each * ITEMS.stack(s.item) as u32).saturating_sub(n))).collect()
 }
 
+/// How far apart two anchors stand on one body, m: the longest yard and the porch, brought down to the ground, with room between.
+const APART: f64 = 64.0;
+
 impl Server {
     /// What the edits did to the anchors and the pads. An anchor gone is kept: its tether waits for it.
     pub(super) fn note_elevators(&mut self, changed: &[(Block, u16)]) {
@@ -152,6 +155,12 @@ impl Server {
         let up = (self.world.block_centre(b) - self.world.bodies[b.body as usize].centre).normalize();
         let (deg, way) = tether::off(&self.world, b.body as usize, up);
         if deg <= RULES.latitude {
+            // (the yards of two hang side by side only when their anchors stand apart; one that has its tether keeps it)
+            let mid = self.world.block_centre(b);
+            let risen = |k: &PileKey| self.lifters.list.get(k).is_some_and(|e| e.stage > 0);
+            if !risen(&key(b)) && self.lifters.list.keys().any(|k| *k != key(b) && risen(k) && unkey(*k).body == b.body && self.world.block_centre(unkey(*k)).distance(mid) < APART) {
+                return Err(format!("another elevator's yard hangs there: build at least {APART:.0} m from its anchor"));
+            }
             return Ok(t);
         }
         // (which way that is by the sky: +z is north, east the way it turns)

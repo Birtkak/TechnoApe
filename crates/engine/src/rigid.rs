@@ -61,7 +61,7 @@ const WORLD_POINTS_FROM: usize = 27;
 /// shortcut: the planet's corners are probed only when a body's box spans fewer lattice points than this; a larger
 /// awake body relies on its own points, until a coarse tree of the ground's surface replaces the box scan.
 const WORLD_POINTS_MAX: i64 = 20_000;
-/// A body's box holds at most this many cells (ADR 0226: about 100k blocks, a large ship).
+/// A body's box holds at most this many cells (ADR 0226): a yard in orbit at its longest, with room round it.
 pub const MAX_CELLS: usize = 1 << 19;
 const DIRS: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
 /// A body in a liquid loses this share of its speed and spin a second, all of it under. shortcut: a stand-in for
@@ -217,8 +217,10 @@ impl Rigid {
             }
         }
         let com = if n > 0 { sum / n as f64 } else { d.as_dvec3() / 2.0 };
-        // (a ship and a yard are moved by their own rules, never by the solver: no contact points, which are most of the work of a big one)
-        if self.loose.is_none() && self.cells.iter().any(|m| crate::ship::has_floor(*m)) {
+        let ship = self.loose.is_none() && self.cells.iter().any(|m| crate::ship::has_floor(*m));
+        // (a yard and a ship too big for the ground are moved by their own rules, never by the solver: no contact points, which are most of
+        // their work; a boulder somebody put a cockpit on keeps them)
+        if ship && (n > crate::ship::MOST || d.max_element() > crate::ship::LONGEST) {
             let corners = (0..8).map(|k| (IVec3::new(k & 1, k >> 1 & 1, k >> 2 & 1) * d).as_dvec3());
             let radius = corners.map(|c| c.distance(com)).fold(0.0, f64::max);
             let inv_mass = 1.0 / (n.max(1) as f64 * BLOCK_KG);
@@ -268,7 +270,7 @@ impl Rigid {
         }
         let mass = n.max(1) as f64 * BLOCK_KG;
         let inv_ib = if n > 0 { ib.inverse() } else { DMat3::IDENTITY / mass };
-        Shape { com, inv_mass: 1.0 / mass, inv_ib, radius, points, count: n, volume: n as f64, ship: false }
+        Shape { com, inv_mass: 1.0 / mass, inv_ib, radius, points, count: n, volume: n as f64, ship }
     }
 
     /// A point of the body's cell coordinates in shared coordinates.
@@ -315,6 +317,19 @@ impl Rigid {
         self.pos += self.rot * (lo.as_dvec3() + com - old_com);
         (self.asleep, self.idle) = (false, 0.0);
         true
+    }
+
+    /// Many cells set at once, those outside its box left out, every block staying where it is: one look at its shape for all of them.
+    pub fn set_cells(&mut self, set: impl IntoIterator<Item = (IVec3, u16)>) {
+        let com = self.shape().com;
+        for (c, m) in set {
+            if c.cmpge(IVec3::ZERO).all() && c.cmplt(self.dims).all() {
+                self.cells[((c.z * self.dims.y + c.y) * self.dims.x + c.x) as usize] = m;
+            }
+        }
+        self.shape = None;
+        let now = self.shape().com;
+        self.pos += self.rot * (now - com);
     }
 
     /// Where a ray from `eye` along unit `dir` first meets a solid block of the body within `reach` metres: the
@@ -1622,13 +1637,34 @@ impl Bodies {
     /// Cell `c` of body `id` set to `m`, told as that one cell (`ToClient::Cells`); false where `Rigid::set_cell` is.
     pub fn set_cell(&mut self, id: u32, c: IVec3, m: u16) -> bool {
         let Some(b) = self.get_mut(id) else { return false };
-        let still = (b.asleep, b.idle);
         if !b.set_cell(c, m) {
             return false;
         }
-        (b.asleep, b.idle) = still;
         self.set.push((id, c, m));
+        self.stirred(id, m == AIR);
         true
+    }
+
+    /// Many cells of body `id` set at once and told as cells, those outside its box left out.
+    pub fn set_cells(&mut self, id: u32, set: &[(IVec3, u16)]) {
+        let Some(b) = self.get_mut(id).filter(|_| !set.is_empty()) else { return };
+        let dims = b.dims;
+        b.set_cells(set.iter().copied());
+        self.set.extend(set.iter().filter(|c| c.0.cmpge(IVec3::ZERO).all() && c.0.cmplt(dims).all()).map(|c| (id, c.0, c.1)));
+        self.stirred(id, set.iter().any(|c| c.1 == AIR));
+    }
+
+    /// Body `id` changed: awake, and with it what lay on a block it `lost`. (What has a floor of its own, a ship or a yard, moves by its own rules.)
+    fn stirred(&mut self, id: u32, lost: bool) {
+        if self.decks.contains(&id) {
+            return;
+        }
+        let Some(k) = self.index(id) else { return };
+        (self.list[k].asleep, self.list[k].idle, self.settled) = (false, 0.0, false);
+        if lost {
+            let b = self.list[k].clone();
+            self.let_down(&b);
+        }
     }
 
     /// The cells set since the last call, but those of bodies told whole.

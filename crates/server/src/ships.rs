@@ -789,6 +789,9 @@ impl Server {
         }
         let kind = kind_of(&body.cells);
         let creative = s.pilot.is_some_and(|p| self.clients.iter().any(|c| c.player.id == p && c.creative));
+        if let Some(y) = s.yard {
+            self.yard_oxygen(s, body, y.at, creative);
+        }
         let room = s.craft.tank - s.flight.fuel;
         let store = if creative { room } else { self.stored(s.yard, kind) };
         let mut kg = room.min(store).min(s.craft.tank / FILL_S).max(0.0);
@@ -1054,6 +1057,7 @@ impl Server {
             let line = match airs {
                 Airs::Good => format!("Life support: the cabin's {} m3 are fit to breathe.", s.cabin.len()),
                 Airs::Leaks => "Life support: no air! The cabin is open: shut its hatches, or a wall is missing. Wear a space suit.".into(),
+                Airs::Dry if s.craft.orbit => "Life support: no oxygen in it! Put two oxygen tanks in the yard's store: it is filled there when docked. Wear a space suit.".into(),
                 Airs::Dry => "Life support: no oxygen in it! Land and put an oxygen tank in. Wear a space suit.".into(),
             };
             for c in self.clients.iter().filter(|c| s.riders.contains_key(&c.player.name)) {

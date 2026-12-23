@@ -70,10 +70,11 @@ impl Seen {
         Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now }
     }
 
-    /// Cell `c` set to `m`, as `body` has it set already: only the cells round it are looked at again, unless the box grew or a model came or went.
-    fn set(&mut self, body: &Rigid, c: IVec3, now: Instant) {
+    /// Cells `set`, as `body` has them set already: only the cells round them are looked at again, unless the box grew or a model came or went.
+    fn set(&mut self, body: &Rigid, set: &[IVec3], now: Instant) {
+        const SIDES: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
         let modelled = |m: u16| engine::blocks::BLOCKS.get(m).is_some_and(|d| d.model.is_some());
-        let near = [IVec3::ZERO, IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z].map(|d| c + d);
+        let near: std::collections::HashSet<IVec3> = set.iter().flat_map(|c| SIDES.iter().map(move |d| *c + *d).chain([*c])).collect();
         if body.dims != self.body.dims || near.iter().any(|c| modelled(body.cell(*c)) || modelled(self.body.cell(*c))) {
             *self = Seen::new(body.clone(), now);
             return;
@@ -83,7 +84,7 @@ impl Seen {
         self.shell.retain(|s| !near.contains(&s.0));
         for c in near {
             let m = body.cell(c);
-            if m != engine::blocks::AIR && near[1..].iter().any(|d| !engine::blocks::BLOCKS.opaque(body.cell(c + (*d - near[0])))) {
+            if m != engine::blocks::AIR && SIDES.iter().any(|d| !engine::blocks::BLOCKS.opaque(body.cell(c + *d))) {
                 self.shell.push((c, m, None));
             }
         }
@@ -123,10 +124,28 @@ pub(crate) fn take(world: &World, seen: &mut BTreeMap<u32, Seen>, m: ToClient, n
     }
 }
 
-/// A `ToClient::Cells`' cell taken in: `body` has it set.
-pub(crate) fn set(seen: &mut BTreeMap<u32, Seen>, body: &Rigid, c: IVec3, now: Instant) {
-    if let Some(s) = seen.get_mut(&body.id) {
-        s.set(body, c, now);
+/// `ToClient::Cells` taken in, in the physics' copies and as drawn: the cells of one body that keep its box with one look at its shape.
+pub(crate) fn set(world: &mut World, seen: &mut BTreeMap<u32, Seen>, told: &[(u32, [i32; 3], u16)], now: Instant) {
+    for of in told.chunk_by(|a, b| a.0 == b.0) {
+        let Some(b) = world.rigid.get_mut(of[0].0) else { continue };
+        let inside = |b: &Rigid, c: IVec3| c.cmpge(IVec3::ZERO).all() && c.cmplt(b.dims).all();
+        let mut rest = of;
+        while !rest.is_empty() {
+            let n = rest.iter().take_while(|c| inside(b, c.1.into())).count();
+            let mut set: Vec<IVec3> = rest[..n].iter().map(|c| c.1.into()).collect();
+            if n > 0 {
+                b.set_cells(rest[..n].iter().map(|c| (c.1.into(), c.2)));
+            } else {
+                let c = IVec3::from_array(rest[0].1);
+                if b.set_cell(c, rest[0].2) {
+                    set.push(c - c.min(IVec3::ZERO));
+                }
+            }
+            if let Some(s) = seen.get_mut(&b.id).filter(|_| !set.is_empty()) {
+                s.set(b, &set, now);
+            }
+            rest = &rest[n.max(1)..];
+        }
     }
 }
 
@@ -386,21 +405,22 @@ mod tests {
     #[test]
     fn a_cell_set_is_drawn_as_a_body_made_with_it() {
         let hull = engine::blocks::BLOCKS.id("ship hull");
-        let mut b = engine::rigid::Bodies::default();
-        let id = b.spawn(IVec3::splat(4), vec![hull; 64], DVec3::Z * 9.0, DQuat::IDENTITY, false);
-        b.get_mut(id).unwrap().shape();
+        let mut w = World::new(256, 32, 1);
+        let id = w.rigid.spawn(IVec3::splat(4), vec![hull; 64], DVec3::Z * 9.0, DQuat::IDENTITY, false);
+        let cock = engine::blocks::BLOCKS.id("cockpit");
+        w.rigid.get_mut(id).unwrap().shape();
         let now = Instant::now();
-        let mut seen = BTreeMap::from([(id, Seen::new(b.get(id).unwrap().clone(), now))]);
-        for (c, m) in [(IVec3::new(1, 1, 3), 0), (IVec3::new(1, 1, 2), 0), (IVec3::new(1, 1, 3), hull), (IVec3::new(-1, 0, 0), hull), (IVec3::new(0, 0, 0), 0)] {
-            assert!(b.get_mut(id).unwrap().set_cell(c, m));
-            let at = c - c.min(IVec3::ZERO);
-            set(&mut seen, b.get(id).unwrap(), at, now);
+        let mut seen = BTreeMap::from([(id, Seen::new(w.rigid.get(id).unwrap().clone(), now))]);
+        let told: [&[([i32; 3], u16)]; 5] = [&[([1, 1, 3], 0), ([1, 1, 2], 0)], &[([1, 1, 3], hull), ([-1, 0, 0], hull), ([0, 0, 0], 0)], &[([2, 2, 2], 0)], &[([2, 2, 2], cock)], &[([3, 3, 3], 0), ([2, 2, 2], 0)]];
+        for set_ in told {
+            let v: Vec<_> = set_.iter().map(|(c, m)| (id, *c, *m)).collect();
+            set(&mut w, &mut seen, &v, now);
             let sorted = |s: &Seen| {
                 let mut v: Vec<_> = s.shell.iter().map(|c| (c.0.to_array(), c.1)).collect();
                 v.sort();
                 v
             };
-            assert_eq!(sorted(&seen[&id]), sorted(&Seen::new(b.get(id).unwrap().clone(), now)), "{c}");
+            assert_eq!(sorted(&seen[&id]), sorted(&Seen::new(w.rigid.get(id).unwrap().clone(), now)), "{set_:?}");
         }
     }
 

@@ -728,5 +728,7 @@ ordinary and `play` builds have no hooks at all.
 - Use a cockpit in the yard and all that holds on to it is a ship, docked where it was built. Jump casts off. What has no cockpit stays: a
   station. A ship too big for the ground (over 4,096 blocks, or over 63 m) never lands: `1` to `9` takes it into orbit round another body, `0` back to its yard.
 - Docked at its yard a ship fills its tanks from the store (canisters or fusion cells). `0` there sets it down as blocks, to repair it or build it bigger.
+- Beside the berth you can build a station up to 7 m out from the frame. A ship's life support takes full oxygen tanks out of the store when docked. Once
+  a ship is set down, use its chests to empty them into the store.
 - Heavy things (a machine of several tonnes) go up in parts: the climber takes longer over them.
 - `/elevator [1-5]` in creative: an elevator of that stage, and you in its yard.

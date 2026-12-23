@@ -363,3 +363,23 @@ fn a_scars_boiled_water_leaves_only_its_own_bodys_sea() {
     s.book_boiled(0, 100);
     assert_eq!((s.world.water.sea_extra, s.water_ledger()), (sea0 - 100, ledger0), "Terra's is");
 }
+
+/// A boulder somebody puts a cockpit on is still held by the ground; dug at, it wakes.
+#[test]
+fn a_cockpit_on_a_loose_body_keeps_it_on_the_ground() {
+    let (mut s, _links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let (id, ground) = build(&mut s, pole);
+    let up = phys::up(&s.world, pole);
+    let b = s.world.rigid.get(id).unwrap();
+    let (low, top) = (b.to_world(DVec3::splat(1.5)), b.dims.z);
+    assert!(s.world.rigid.set_cell(id, glam::IVec3::new(1, 1, top), BLOCKS.id("cockpit")));
+    for _ in 0..60 {
+        s.tick();
+    }
+    let b = s.world.rigid.get(id).unwrap();
+    assert!((b.pos - ground).dot(up) > 0.5 && b.pos.distance(low) < 3.0, "{} m over the ground", (b.pos - ground).dot(up));
+    s.world.rigid.get_mut(id).unwrap().asleep = true;
+    s.world.rigid.set_cell(id, glam::IVec3::ZERO, AIR);
+    assert!(!s.world.rigid.get(id).unwrap().asleep);
+}

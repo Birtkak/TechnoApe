@@ -28,11 +28,18 @@ const OFF: f64 = 12.0;
 const UNDER: f64 = 12.0;
 const ASIDE: f64 = 60.0;
 const LOST: f64 = 400.0;
+/// How far beside, under and past the yard at its longest a station is built, blocks: with it the yard's box stays under `rigid::MAX_CELLS` at
+/// every stage, however it is built on.
+const ROUND: i32 = 7;
+/// No cell of a save's yard is further from its corner than this.
+const FAR: i32 = 1024;
 
 /// What the ship set down in a yard held, by cell from the yard's corner: only blocks stand there.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Laid {
-    pub helm: IVec3,
+    /// The box it stood in, from its first cell to its last.
+    pub lo: IVec3,
+    pub hi: IVec3,
     pub fuel: f64,
     pub chests: Vec<(IVec3, Vec<Slot>)>,
     pub furnaces: Vec<(IVec3, engine::furnace::Furnace)>,
@@ -69,33 +76,23 @@ fn own(c: IVec3, long: i32) -> Option<u16> {
     }
 }
 
+/// Whether `c` is near enough to a yard to be built on, whatever its stage.
+fn near(c: IVec3) -> bool {
+    let long = RULES.stages.iter().map(|s| s.yard).max().unwrap_or(0);
+    c.cmpge(IVec3::splat(-ROUND)).all() && c.cmplt(IVec3::new(PORCH + long + ROUND, WIDE + ROUND, YARD_HIGH + 1)).all()
+}
+
 /// Whether `c` is in the berth, over its pads.
 fn berths(c: IVec3, long: i32) -> bool {
     (PORCH..PORCH + long).contains(&c.x) && (1..=YARD_WIDE).contains(&c.y) && c.z >= 1
 }
 
 /// The yard's corner in its body's cells: the desk's cell less its place (what is built on may have moved it).
+static DESK_ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("elevator control desk"));
+
 fn corner(b: &Rigid) -> Option<IVec3> {
-    static DESK_ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("elevator control desk"));
     let k = b.cells.iter().position(|m| *m == *DESK_ID)? as i32;
     Some(IVec3::new(k % b.dims.x, k / b.dims.x % b.dims.y, k / (b.dims.x * b.dims.y)) - DESK)
-}
-
-fn index(b: &Rigid, c: IVec3) -> Option<usize> {
-    (c.cmpge(IVec3::ZERO).all() && c.cmplt(b.dims).all()).then(|| ((c.z * b.dims.y + c.y) * b.dims.x + c.x) as usize)
-}
-
-/// Many cells of `b` set at once, all inside its box, every block staying where it is.
-fn set_all(b: &mut Rigid, cells: impl Iterator<Item = (IVec3, u16)>) {
-    let com = b.shape().com;
-    for (c, m) in cells {
-        if let Some(k) = index(b, c) {
-            b.cells[k] = m;
-        }
-    }
-    b.shape = None;
-    let now = b.shape().com;
-    b.pos += b.rot * (now - com);
 }
 
 /// The cell a yard's store is kept under: the top of the column its elevator's anchor stands in, where nothing is ever built.
@@ -135,7 +132,7 @@ impl Server {
                     return;
                 }
                 let new: Vec<_> = all(long).map(|(c, m)| (c + o, m)).filter(|(c, _)| r.cell(*c) == AIR).collect();
-                set_all(r, new.into_iter());
+                r.set_cells(new);
                 r.asleep = true;
                 y.long = long;
                 let id = y.body;
@@ -257,11 +254,18 @@ impl Server {
         if m != AIR && berths(c, y.long) && c.z > YARD_HIGH {
             return Some("the berth is 32 m high: no ship in it is higher");
         }
+        if m != AIR && !near(c) {
+            return Some("the yard's frame holds nothing further out: build within 7 m of it, and no higher than the berth");
+        }
+        // (its own desk is what the yard is found by)
+        if m != AIR && m == *DESK_ID {
+            return Some("the yard has its desk already");
+        }
         if m != AIR && m == *ship::PAD_ID {
             return Some("the berth grows with the elevator's stages: launch pads are for the ground");
         }
         if m == AIR && y.laid.iter().any(|l| l.chests.iter().any(|x| x.0 == c && x.1.iter().any(Option::is_some)) || l.furnaces.iter().any(|x| x.0 == c && x.1.slots.iter().any(Option::is_some))) {
-            return Some("it still holds something: take the ship out and empty it in flight, or leave it");
+            return Some("it still holds something: use it, and what it holds goes into the yard's store");
         }
         None
     }
@@ -290,6 +294,7 @@ impl Server {
                 Ok(line) => Some(line),
                 Err(e) => Some(format!("Cockpit: {e}")),
             },
+            c if self.lifters.yards[&k].laid.iter().any(|l| l.chests.iter().any(|x| x.0 == c) || l.furnaces.iter().any(|x| x.0 == c)) => Some(self.unload_laid(k, c)),
             _ => {
                 if let Some(to) = BLOCKS.get(m).and_then(|d| d.opens).filter(|_| !self.clients[i].busy(self.tick, 4)) {
                     let halves: Vec<(IVec3, u16)> = [IVec3::Z, -IVec3::Z].into_iter().filter_map(|s| half(r, at, s)).collect();
@@ -304,6 +309,56 @@ impl Server {
             self.clients[i].link.send(ToClient::Chat(line));
         }
         true
+    }
+
+    /// What the chest or furnace in cell `c` of yard `k`, set down there with its ship, held goes into the yard's store, as far as it has room.
+    fn unload_laid(&mut self, k: PileKey, c: IVec3) -> String {
+        let to = store(&self.world, unkey(k));
+        let mut laid = std::mem::take(&mut self.lifters.yards.get_mut(&k).expect("a yard").laid);
+        let (mut had, mut left) = (0, 0);
+        let slots = laid.iter_mut().flat_map(|l| l.chests.iter_mut().filter(|x| x.0 == c).map(|x| &mut x.1).chain(l.furnaces.iter_mut().filter(|x| x.0 == c).map(|x| &mut x.1.slots)));
+        for s in slots.flat_map(|v| v.iter_mut()) {
+            if let Some(st) = *s {
+                let n = self.fill(to, st);
+                (had, left) = (had + st.n as u32, left + n as u32);
+                *s = (n > 0).then_some(Stack { n, ..st });
+            }
+        }
+        self.lifters.yards.get_mut(&k).expect("a yard").laid = laid;
+        match (had, left) {
+            (0, _) => "It is empty.".into(),
+            (_, 0) => format!("The {had} things in it are in the yard's store now."),
+            _ => format!("The yard's store is full: {left} of the {had} things stay in here."),
+        }
+    }
+
+    /// The life support units of ship `s`, `body` its blocks, docked at the yard at `at`: each without oxygen gets a full tank out of the store,
+    /// its empty one going back.
+    pub(super) fn yard_oxygen(&mut self, s: &mut Ship, body: &Rigid, at: Block, creative: bool) {
+        let to = store(&self.world, at);
+        for (_, slots) in s.chests.iter_mut().filter(|c| ship::is_air(body.cell(c.0)) && !luna::has_oxygen(&c.1)) {
+            let tank = |s: &Slot| luna::has_oxygen(std::slice::from_ref(s));
+            let full = if creative {
+                ITEMS.named("oxygen tank").map(|t| Stack::new(t, 1)).inspect(|t| *self.item_made.entry(t.item).or_default() += 1)
+            } else {
+                // (the last one stays, asking for more)
+                let Some(v) = self.chests.get_mut(&key(to)).filter(|v| v.iter().filter(|s| tank(s)).flatten().map(|s| s.n as u32).sum::<u32>() > 1) else { continue };
+                let k = v.iter().position(tank).expect("counted above");
+                let st = v[k].expect("a tank");
+                v[k] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
+                Some(Stack { n: 1, ..st })
+            };
+            // (what is in there is an empty tank or nothing)
+            let free = slots.iter().position(Option::is_none).or(slots.iter().position(Option::is_some));
+            if let (Some(k), Some(full)) = (free, full) {
+                if let Some(old) = std::mem::replace(&mut slots[k], Some(full)) {
+                    let n = self.fill(to, old);
+                    if n > 0 {
+                        *self.item_made.entry(old.item).or_default() -= n as i64;
+                    }
+                }
+            }
+        }
     }
 
     /// What the yard's desk tells.
@@ -336,6 +391,16 @@ impl Server {
         if blocks.iter().filter(|m| ship::is_helm(**m)).count() > 1 {
             return Err("this ship has more than one cockpit: take one out".into());
         }
+        // (a machine of many blocks goes whole or not at all)
+        let grid = |c: IVec3| r.cell(c);
+        for c in &ours {
+            let Some(p) = engine::multiblocks::formed(r.cell(*c)) else { continue };
+            let mut hearts = engine::multiblocks::owners_in(&grid, *c).peekable();
+            let whole = |h: IVec3| engine::multiblocks::heart(r.cell(h)).is_some_and(|(p, t, _)| p.cells(t).all(|(d, _)| ours.contains(&(h + d))));
+            if hearts.peek().is_none() || !hearts.all(whole) {
+                return Err(format!("the {} is not all over the launch pads: build it further in", p.name));
+            }
+        }
         let (lo, hi) = ours.iter().fold((at, at), |(lo, hi), c| (lo.min(*c), hi.max(*c)));
         let dims = hi - lo + 1;
         let (mut craft, kind) = fitted(&blocks, dims)?;
@@ -343,9 +408,10 @@ impl Server {
         // (the home's pull is the hardest a ship lands on and leaves again)
         craft.orbit = blocks.len() > ship::MOST || dims.max_element() > ship::LONGEST || craft.thrust < 1.1 * (craft.dry + craft.tank) * self.world.surface_g(0);
         let place = lo - o;
-        let aboard = |l: &Laid| std::iter::once(&l.helm).chain(l.chests.iter().map(|x| &x.0)).chain(l.furnaces.iter().map(|x| &x.0)).any(|c| ours.contains(&(*c + o)));
-        let laid: Vec<Laid> = y.laid.iter().filter(|l| aboard(l)).cloned().collect();
-        let had: f64 = laid.iter().map(|l| l.fuel).sum();
+        // (what was set down there: the fuel of whatever stood where this ship has a block, as much as it holds, and what its own cells held)
+        let mine = |c: &IVec3| ours.contains(&(*c + o));
+        let here = |l: &Laid| ours.iter().any(|c| (*c - o).cmpge(l.lo).all() && (*c - o).cmple(l.hi).all());
+        let had: f64 = y.laid.iter().filter(|l| here(l)).map(|l| l.fuel).sum();
         let creative = self.clients[i].creative;
         if !creative && had <= 0.0 && self.yard_fuel(y.at, kind) <= 0.0 {
             return Err(format!("the tanks are empty: {}", self.bring(Some(Moored { at: y.at, place }), kind)));
@@ -358,6 +424,7 @@ impl Server {
         let (rot, helm) = (r.rot, at - lo);
         let turn = engine::edit::TURNS[BLOCKS.get(r.cell(at)).map_or(0, |d| d.turn as usize)];
         let corner_at = r.to_world(lo.as_dvec3());
+        let units: Vec<IVec3> = ours.iter().filter(|c| ship::is_air(r.cell(**c))).map(|c| *c - lo).collect();
         let id = self.world.rigid.spawn(dims, cells, DVec3::ZERO, rot, false);
         let b = self.world.rigid.get_mut(id).expect("just spawned");
         b.shape();
@@ -365,14 +432,29 @@ impl Server {
         let fuel = if creative { craft.tank } else { had.min(craft.tank) };
         let mut s = Ship::new(b, craft, fuel, helm, DVec3::new(turn[0] as f64, turn[1] as f64, 0.0), false);
         let by = |c: &IVec3| *c - place;
-        s.chests = laid.iter().flat_map(|l| l.chests.iter().map(|x| (by(&x.0), x.1.clone()))).collect();
-        s.furnaces = laid.iter().flat_map(|l| l.furnaces.iter().map(|x| (by(&x.0), x.1.clone()))).collect();
-        s.charge = laid.iter().flat_map(|l| l.charge.iter().map(|x| (by(&x.0), x.1))).collect();
+        s.chests = y.laid.iter().flat_map(|l| l.chests.iter().filter(|x| mine(&x.0)).map(|x| (by(&x.0), x.1.clone()))).collect();
+        s.furnaces = y.laid.iter().flat_map(|l| l.furnaces.iter().filter(|x| mine(&x.0)).map(|x| (by(&x.0), x.1.clone()))).collect();
+        s.charge = y.laid.iter().flat_map(|l| l.charge.iter().filter(|x| mine(&x.0)).map(|x| (by(&x.0), x.1))).collect();
+        // (a unit built here has held nothing yet)
+        let units: Vec<IVec3> = units.into_iter().filter(|c| !s.chests.iter().any(|x| x.0 == *c)).collect();
+        s.chests.extend(units.into_iter().map(|c| (c, vec![None; items::CHEST_SLOTS])));
+        s.chests.sort_by_key(|x| x.0.to_array());
         (s.yard, s.to, s.flew) = (Some(Moored { at: y.at, place }), Some(ship::STATION), true);
         let r = self.world.rigid.get_mut(y.body).expect("found above");
-        set_all(r, ours.iter().map(|c| (*c, AIR)));
+        r.set_cells(ours.iter().map(|c| (*c, AIR)));
         self.world.rigid.changed(y.body);
-        self.lifters.yards.get_mut(&k).expect("found above").laid.retain(|l| !aboard(l));
+        let mut used = if creative { had } else { had.min(craft.tank) };
+        let kept = &mut self.lifters.yards.get_mut(&k).expect("found above").laid;
+        for l in kept.iter_mut() {
+            if here(l) {
+                let f = l.fuel.min(used);
+                (l.fuel, used) = (l.fuel - f, used - f);
+            }
+            l.chests.retain(|x| !mine(&x.0) && x.1.iter().any(Option::is_some));
+            l.furnaces.retain(|x| !mine(&x.0) && x.1.slots.iter().any(Option::is_some));
+            l.charge.retain(|x| !mine(&x.0));
+        }
+        kept.retain(|l| l.fuel > 0.0 || !l.chests.is_empty() || !l.furnaces.is_empty() || !l.charge.is_empty());
         self.ships.push(s);
         self.sit_helm(i, self.ships.len() - 1);
         let more = if craft.orbit { "It is too big to land: it stays in orbit, and a small ship takes you down." } else { "It is light enough to land." };
@@ -410,12 +492,13 @@ impl Server {
         if !r.set_cell(far, BLOCKS.id("steel")) {
             return Err("The yard has no more room.");
         }
-        set_all(r, std::iter::once((far, was)).chain(cells));
+        r.set_cells(std::iter::once((far, was)).chain(cells));
         r.asleep = true;
         self.world.rigid.changed(y);
         let on = |c: IVec3| c + m.place;
         let laid = Laid {
-            helm: on(s.helm),
+            lo: m.place,
+            hi: m.place + b.dims - 1,
             fuel: s.flight.fuel,
             chests: s.chests.iter().map(|x| (on(x.0), x.1.clone())).collect(),
             furnaces: s.furnaces.iter().map(|x| (on(x.0), x.1.clone())).collect(),
@@ -423,6 +506,12 @@ impl Server {
         };
         self.lifters.yards.get_mut(&key(m.at)).expect("found above").laid.push(laid);
         let seat = b.to_world(s.helm.as_dvec3() + 0.5);
+        // (who left the server aboard comes back to it here)
+        for (name, l) in &s.riders {
+            if let Some(a) = self.absent.get_mut(name) {
+                a.pos = b.to_world(*l).to_array();
+            }
+        }
         self.world.rigid.remove(s.body);
         self.world.rigid.decks.retain(|d| *d != s.body);
         self.ships.remove(k);
@@ -442,17 +531,26 @@ impl Server {
                 continue;
             }
             let mut y = y.clone();
+            let held = |c: &IVec3| c.abs().max_element() <= FAR;
+            y.laid.retain(|l| held(&l.lo) && held(&l.hi));
             y.long = y.long.clamp(1, RULES.stages.iter().map(|s| s.yard).max().unwrap_or(1));
             for l in &mut y.laid {
+                l.chests.retain(|c| held(&c.0));
+                l.furnaces.retain(|c| held(&c.0));
                 l.chests.iter_mut().for_each(|c| c.1.resize(items::CHEST_SLOTS, None));
                 l.furnaces.iter_mut().for_each(|f| f.1 = std::mem::take(&mut f.1).whole());
-                l.charge.retain(|c| c.1.is_finite() && c.1 >= 0.0);
+                l.charge.retain(|c| held(&c.0) && c.1.is_finite() && c.1 >= 0.0);
                 l.fuel = if l.fuel.is_finite() { l.fuel.max(0.0) } else { 0.0 };
             }
             self.lifters.pads.insert(key(store(&self.world, y.at)));
             self.lifters.yards.insert(key(y.at), y);
         }
-        for (id, m, orbit) in &f.1 {
+        // (one the save has the body of but not the rest is built anew: not in the same place twice)
+        let lost: Vec<u32> = self.world.rigid.list.iter().filter(|b| corner(b).is_some() && !self.is_yard(b.id)).map(|b| b.id).collect();
+        for id in lost {
+            self.world.rigid.remove(id);
+        }
+        for (id, m, orbit) in f.1.iter().filter(|s| s.1.place.abs().max_element() <= FAR) {
             if let Some(s) = self.ships.iter_mut().find(|s| s.body == *id) {
                 (s.yard, s.craft.orbit) = (Some(*m), *orbit);
             }

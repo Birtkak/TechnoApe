@@ -402,13 +402,7 @@ impl App {
                 Recv::Msg(ToClient::Satellites(v)) => self.globe.sats = v,
                 // single blocks of a big build set ([draft], a yard in orbit): in the physics' copy, then as drawn
                 Recv::Msg(ToClient::Cells(v)) => {
-                    for (id, c, m) in v {
-                        let c = glam::IVec3::from_array(c);
-                        let Some(b) = self.world.rigid.get_mut(id) else { continue };
-                        if b.set_cell(c, m) {
-                            crate::rigid::set(&mut self.rigid, b, c - c.min(glam::IVec3::ZERO), self.posed_at);
-                        }
-                    }
+                    crate::rigid::set(&mut self.world, &mut self.rigid, &v, self.posed_at);
                 }
                 // a yard's store ([draft]): its chest's window, which stands in no cell here
                 Recv::Msg(ToClient::Opened(at)) => {

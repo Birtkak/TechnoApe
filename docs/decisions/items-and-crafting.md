@@ -3067,7 +3067,9 @@ ships stay in orbit". Pods between pads (0577) stay possible. `server::yard` hol
 - **A cockpit makes a ship** of all that touches it, however big: it is cut out of the yard and docks where it was built. Without one it stays, a station.
 - **Too big to land** (over 4,096 blocks or 63 m): it circles, in air no lower than 10 km, and no autopilot brings it down. It goes back to its own yard,
   fills up from the store, and is set down as blocks to be changed. What its chests held is kept.
-- Ships and yards have no contact points: they hold who walks on them and touch nothing else.
+- Yards, and ships over 4,096 blocks or 64 m, have no contact points: they hold who walks on them and touch nothing else.
+- A station is built up to 7 m round the frame, so that the yard's box always has room for the longest berth. Anchors stand 64 m apart, as their yards do not
+  overlap then. Docked, a ship's life support takes a full oxygen tank out of the store; what a chest of a ship set down held goes there when it is used.
 - Saved behind flag bit 9, a new tail; older saves load, and an elevator in one gets its yard at the first tick.
 Rejected: ships built on the ground and lifted whole (the solver, and 0563's limits); a yard on the moving end past the balance height (it is flung outward).
 Open: a small ship carried by a huge one, which is the way down to a world; a second frame; robots that build from a plan there; two huge ships meeting.

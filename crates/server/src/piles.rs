@@ -1138,14 +1138,17 @@ impl Server {
             }
         }
         // the machines of many blocks it completes or breaks (a large engine, a large tank)
-        for at in touched {
-            let hearts: BTreeSet<[i32; 3]> = engine::multiblocks::reach().iter().map(|d| (at - *d).to_array()).chain([at.to_array()]).collect();
+        for (n, at) in touched.into_iter().enumerate() {
+            let Some(b) = self.world.rigid.get(id) else { break };
+            let cells = |c: glam::IVec3| b.cell(c);
+            // (a heart just dug leaves its pieces to be parted)
+            let dug = n == 0 && engine::multiblocks::heart(old).is_some();
+            let hearts: BTreeSet<[i32; 3]> = engine::multiblocks::reach().iter().map(|d| at - *d).filter(|h| engine::multiblocks::heart(cells(*h)).is_some()).chain(dug.then_some(at)).map(|h| h.to_array()).collect();
             for h in hearts {
                 let set = self.world.rigid.get(id).map_or(Vec::new(), |b| engine::multiblocks::settle_in(&|c| b.cell(c), h.into()));
                 // (a yard's own desk and door are pieces of no whole machine)
-                for (c, m) in set.into_iter().filter(|c| self.yard_forbids(id, c.0, c.1).is_none()).collect::<Vec<_>>() {
-                    self.world.rigid.set_cell(id, c, m);
-                }
+                let set: Vec<_> = set.into_iter().filter(|c| self.yard_forbids(id, c.0, c.1).is_none()).collect();
+                self.world.rigid.set_cells(id, &set);
             }
         }
         let rigid = &mut self.world.rigid;
