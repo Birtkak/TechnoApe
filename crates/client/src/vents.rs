@@ -99,7 +99,7 @@ impl App {
         let g = &self.globe;
         let (b, r) = (g.body, self.world.bodies[g.body].radius);
         let seed = g.maps[b].as_ref().map_or(0, |m| m.seed as u64);
-        for (k, v) in g.vents[b].iter().enumerate() {
+        for (k, v) in g.vents[b].iter().enumerate().filter(|(_, v)| !self.world.vent_quiet(b, v)) {
             let Some((x, y)) = at(v.dir * r) else { continue };
             let e = v.eruption(seed, k, self.world.time);
             let now = e.phase(self.world.time);

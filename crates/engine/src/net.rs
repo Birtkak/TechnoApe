@@ -440,8 +440,10 @@ pub enum ToClient {
     /// A dial's alarm rings at this place (ADR 0615, `dials::Rule`), told each second it does to those who hear it.
     Alarm([f64; 3]),
     /// The air of the body this player's map shows (`ToServer::FarSky`), every column at world time `t`: once it is worked out,
-    /// and at every step of its grid. Last variant.
+    /// and at every step of its grid.
     FarSky { body: u16, t: f64, air: Vec<crate::weather::Column> },
+    /// The vents that never erupt (`World::quiet`): all on join, and all again when a body's are judged. Last variant.
+    QuietVents(Vec<(u16, Vec<[f64; 3]>)>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -681,6 +683,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Alarm(p) => p.iter().all(|x| x.is_finite()),
+        ToClient::QuietVents(v) => v.iter().all(|(b, q)| (*b as usize) < world.bodies.len() && q.iter().flatten().all(|x| x.is_finite())),
         ToClient::FarSky { body, t, air } => (*body as usize) < world.bodies.len() && t.is_finite() && crate::weather::is_grid(air.len()),
         ToClient::Danger(d) => d.as_ref().is_none_or(|d| d.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } => true,

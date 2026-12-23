@@ -1100,13 +1100,24 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     let next = if ends > self.world.time { e.start } else { self.world.vents(b)[k].eruption(self.world.bodies[b].map().map_or(0, |m| m.seed as u64), k, self.world.time + self.world.vents(b)[k].every()).start };
                     (k, next - self.world.time)
                 });
-                match due.min_by(|a, b| a.1.total_cmp(&b.1)) {
-                    Some((k, s)) => {
-                        let d = self.world.vents(b)[k].dir;
-                        format!("of {} vents the next to erupt is at {:.3},{:.3},{:.3}, {}", self.world.vents(b).len(), d.x, d.y, d.z, if s > 0.0 { format!("in {s:.0} s") } else { "now".into() })
+                let Some((k, s)) = due.min_by(|a, b| a.1.total_cmp(&b.1)) else { return format!("{} has no vents", self.world.bodies[b].name) };
+                let (v, n, when) = (self.world.vents(b)[k], self.world.vents(b).len(), if s > 0.0 { format!("in {s:.0} s") } else { "now".into() });
+                if w.get(1) == Some(&"go") {
+                    if !self.clients[i].creative {
+                        return "going to a vent is creative's: /playmode creative first".into();
                     }
-                    None => format!("{} has no vents", self.world.bodies[b].name),
+                    // (a few steps outside its ring, looking in from its highest side: no ridge hides the vent)
+                    let body = &self.world.bodies[b];
+                    let (x, t) = (v.dir.any_orthonormal_vector(), ((v.reach + 6.0) / body.radius).tan());
+                    let round = (0..16).map(|k| (v.dir + glam::DQuat::from_axis_angle(v.dir, k as f64 * std::f64::consts::TAU / 16.0) * x * t).normalize());
+                    let off = round.max_by(|p, q| body.height(*p).total_cmp(&body.height(*q))).unwrap();
+                    let at = body.stand_point(off);
+                    let at = phys::open_ground(&self.world, at).unwrap_or(at);
+                    let look = v.dir - off;
+                    self.put(i, at, look);
+                    return format!("at the ring of the next of {n} vents to erupt, {when}");
                 }
+                format!("of {n} vents the next to erupt is at {:.3},{:.3},{:.3}, {when}: `/erupt go` takes you to its ring", v.dir.x, v.dir.y, v.dir.z)
             }
             Some("erupt") => match self.world.force_eruption(self.clients[i].phys.pos) {
                 Some(k) => {

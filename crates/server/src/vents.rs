@@ -17,6 +17,9 @@ impl Server {
             return;
         }
         for b in 1..self.world.bodies.len() {
+            if self.world.loaded(b) && !self.world.vents(b).is_empty() && !self.world.quiet.contains_key(&(b as u16)) {
+                self.judge_vents(b);
+            }
             for k in 0..if self.world.loaded(b) { self.world.vents(b).len() } else { 0 } {
                 let (Some((e, now)), v) = (self.world.vent_now(b, k), self.world.vents(b)[k]) else { continue };
                 // (seen for the first time in this eruption: what came before is not made up for)
@@ -66,6 +69,29 @@ impl Server {
                 c.link.send(ToClient::Chat(format!("{what}. Outside its ring on the map every building is safe")));
             }
             c.vent = at;
+        }
+    }
+
+    /// Which vents of body `b` never erupt: those with anything built, dug or parked in their area when the body first comes in with
+    /// vents. In a world from before them people built where no mark warned them (the developer's rule: damage only where it was marked
+    /// from the start); on a new world nobody has been yet. Kept in the save, so what is built there later is at its builder's risk.
+    fn judge_vents(&mut self, b: usize) {
+        let body = &self.world.bodies[b];
+        let cells = self.world.edits.iter().filter(|(k, _)| k.body as usize == b).flat_map(|(k, cells)| cells.keys().map(|pos| self.world.block_centre(Block { body: k.body, face: k.face, pos: *pos })));
+        let parked = self.world.rigid.list.iter().filter(|r| r.loose.is_none() && !r.debris && self.world.frame_at(r.pos) == b).map(|r| r.pos);
+        let vents = self.world.vents(b);
+        let mut quiet = vec![false; vents.len()];
+        // (a few metres more: a wall on the ring's very edge)
+        for d in cells.chain(parked).map(|p| (p - body.centre).normalize_or_zero()) {
+            vents.iter().zip(&mut quiet).for_each(|(v, q)| *q |= v.far(d, body.radius) < v.reach + 8.0);
+        }
+        let quiet: Vec<[f64; 3]> = vents.iter().zip(quiet).filter(|q| q.1).map(|q| q.0.dir.to_array()).collect();
+        let told = !quiet.is_empty();
+        self.world.quiet.insert(b as u16, quiet);
+        if told {
+            for c in &self.clients {
+                c.link.send(ToClient::QuietVents(self.world.quiet.clone().into_iter().collect()));
+            }
         }
     }
 

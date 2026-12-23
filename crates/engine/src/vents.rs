@@ -254,8 +254,15 @@ impl crate::world::World {
     pub fn vents(&self, b: usize) -> &[Vent] {
         self.bodies.get(b).filter(|_| b > 0).map_or(&[], |b| b.vents())
     }
-    /// What vent `k` of body `b` does now: its eruption and where that stands.
+    /// Whether vent `v` of body `b` never erupts (`World::quiet`): its area is neither marked nor harmed.
+    pub fn vent_quiet(&self, b: usize, v: &Vent) -> bool {
+        self.quiet.get(&(b as u16)).is_some_and(|q| q.iter().any(|d| v.far(DVec3::from_array(*d), self.bodies[b].radius) < v.reach))
+    }
+    /// What vent `k` of body `b` does now: its eruption and where that stands; None for one that never erupts.
     pub fn vent_now(&self, b: usize, k: usize) -> Option<(Eruption, Phase)> {
+        if self.vent_quiet(b, self.vents(b).get(k)?) {
+            return None;
+        }
         let e = self.vents(b).get(k)?.eruption(self.bodies[b].map()?.seed as u64, k, self.time);
         Some((e, e.phase(self.time)))
     }
@@ -265,7 +272,7 @@ impl crate::world::World {
         let body = self.bodies.get(b)?;
         let rel = p - body.centre;
         let d = rel.normalize_or_zero();
-        let (k, inside) = self.vents(b).iter().enumerate().map(|(k, v)| (k, v.reach - v.far(d, body.radius))).max_by(|a, b| a.1.total_cmp(&b.1))?;
+        let (k, inside) = self.vents(b).iter().enumerate().filter(|(_, v)| !self.vent_quiet(b, v)).map(|(k, v)| (k, v.reach - v.far(d, body.radius))).max_by(|a, b| a.1.total_cmp(&b.1))?;
         (inside > 0.0 && rel.length() - body.height(d) < 200.0).then_some((b, k, inside))
     }
     /// The blobs vent `k` of body `b` throws this second (`seed` the server's and the tick's). No higher than leaves them inside its

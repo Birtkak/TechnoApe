@@ -139,6 +139,9 @@ impl Server {
             if !melts.is_empty() {
                 link.send(ToClient::Melts(melts));
             }
+            if self.world.quiet.values().any(|q| !q.is_empty()) {
+                link.send(ToClient::QuietVents(self.world.quiet.clone().into_iter().collect()));
+            }
             // the pieces' entries before the edits that name them (ADR 0420)
             let cuts: Vec<(u16, engine::cut::Cut)> = self.world.cuts.all().filter(|c| c.1.shape.count() > 0).collect();
             // (in parts well under the wire's 16 MB a message: an entry is up to about 650 bytes)
