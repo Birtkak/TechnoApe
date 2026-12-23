@@ -269,7 +269,7 @@ impl Server {
                 return Err(format!("the {} is not all aboard: lay launch pads under the whole of it", p.name));
             }
         }
-        let mut craft = Craft::of(&blocks, dims);
+        let mut craft = Craft::of(&blocks);
         if craft.engines == 0 {
             return Err("this ship has no engine: put a ship engine under it, joined to the hull".into());
         }
@@ -293,7 +293,6 @@ impl Server {
             let need = ((craft.dry + fuel) * g * 1.3 / (craft.thrust / craft.engines as f64)).ceil();
             return Err(format!("too heavy to lift off: {:.0} t on {:.0} t of thrust. It needs {need:.0} engines like these, or a lighter hull", (craft.dry + fuel) / 1000.0, craft.thrust / g / 1000.0));
         }
-        craft.area = craft.area.max(1.0);
         let (rot, flip) = cell_turn(&self.world, at);
         let local = |o: IVec3| IVec3::new(o.x - lo.x, if flip { hi.y - o.y } else { o.y - lo.y }, o.z - lo.z);
         let mut cells = vec![AIR; (dims.x * dims.y * dims.z) as usize];
@@ -333,6 +332,7 @@ impl Server {
         let centre = self.world.block_centre(at);
         let body = self.world.rigid.get_mut(id).expect("just spawned");
         body.pos = centre - (body.to_world(helm.as_dvec3() + 0.5) - body.pos);
+        craft.area = ship::area(body);
         let shell = ship::shell(body);
         self.ships.push(Ship { body: id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, helm, nose, flip, chests, furnaces, charge, riders: BTreeMap::new(), to: None, landing: false, cross: None, flew: false, still: 0.0, told: false, held: false, cabin, airs: None });
         Ok(self.ships.len() - 1)
@@ -1074,7 +1074,7 @@ impl Server {
             b.shape();
             // (a cockpit's cell that is none, in a damaged save: the one there is, or the first cell)
             let helm = if ship::is_helm(b.cell(s.helm)) { s.helm } else { b.cells.iter().position(|m| ship::is_helm(*m)).map_or(IVec3::ZERO, |k| IVec3::new(k as i32 % b.dims.x, k as i32 / b.dims.x % b.dims.y, k as i32 / (b.dims.x * b.dims.y))) };
-            let craft = Craft::of(&b.cells, b.dims);
+            let craft = Craft { area: ship::area(b), ..Craft::of(&b.cells) };
             let flight = Flight { fuel: s.flight.fuel.clamp(0.0, craft.tank), ..s.flight };
             self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell: ship::shell(b), helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none(), cross: s.cross, flew: true, still: 0.0, told: false, held: false, cabin: HashSet::new(), airs: Some(Airs::Good) });
         }

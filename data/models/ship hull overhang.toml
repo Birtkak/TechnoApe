@@ -1,0 +1,49 @@
+# ship hull overhang (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a hull block cut slantwise from under: full behind and above
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 4.0, 0.0]
+size = [32, 4, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.0, 8.0, 0.0]
+size = [32, 4, 8]
+uv = [0, 8]
+
+[[part.boxes]]
+at = [0.0, 12.0, 0.0]
+size = [32, 4, 12]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [0.0, 16.0, 0.0]
+size = [32, 4, 16]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [0.0, 20.0, 0.0]
+size = [32, 4, 20]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [0.0, 24.0, 0.0]
+size = [32, 4, 24]
+uv = [0, 80]
+
+[[part.boxes]]
+at = [0.0, 28.0, 0.0]
+size = [32, 4, 28]
+uv = [0, 108]
+
+[[part.boxes]]
+at = [0.0, 15.561, -7.561]
+size = [32, 3, 45]
+turn = [-45.0, 0.0, 0.0]
+uv = [0, 140]

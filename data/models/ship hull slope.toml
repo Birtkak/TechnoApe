@@ -1,0 +1,49 @@
+# ship hull slope (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a hull block cut slantwise: full behind, down to nothing before
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 4, 28]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.0, 4.0, 0.0]
+size = [32, 4, 24]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [0.0, 8.0, 0.0]
+size = [32, 4, 20]
+uv = [0, 32]
+
+[[part.boxes]]
+at = [0.0, 12.0, 0.0]
+size = [32, 4, 16]
+uv = [104, 32]
+
+[[part.boxes]]
+at = [0.0, 16.0, 0.0]
+size = [32, 4, 12]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [0.0, 20.0, 0.0]
+size = [32, 4, 8]
+uv = [88, 56]
+
+[[part.boxes]]
+at = [0.0, 24.0, 0.0]
+size = [32, 4, 4]
+uv = [0, 72]
+
+[[part.boxes]]
+at = [0.0, 13.439, -7.561]
+size = [32, 3, 45]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 80]

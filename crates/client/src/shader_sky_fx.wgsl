@@ -507,7 +507,7 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
         return o;
     } else {
         // debris: a cube turned by `angle` about an axis of its own; a tumbling square (face 2) the same, a
-        // tenth as thick
+        // tenth as thick (a rigid body's a whole cube: a flame's, rigid.rs `plume`)
         let h = fx_hash(q.a);
         var ax = normalize(vec3f(f32(h & 255u), f32((h >> 8u) & 255u), f32((h >> 16u) & 255u)) - 127.25);
         if (((q.info >> 14u) & 1u) == 1u) {
@@ -516,7 +516,7 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
         }
         let c = cube_corner(dir, k);
         let turn = turn_about(ax, cos(q.angle), sin(q.angle));
-        pb = qp + turn * ((c - 0.5) * q.size * vec3f(1.0, 1.0, select(1.0, 0.1, look == 1u)));
+        pb = qp + turn * ((c - 0.5) * q.size * vec3f(1.0, 1.0, select(1.0, 0.1, look == 1u && ((q.info >> 14u) & 1u) == 0u)));
         nb = turn * (axis(dir / 2u) * select(1.0, -1.0, (dir & 1u) == 1u));
         o.uvw = c;
     }
@@ -708,14 +708,14 @@ fn puff_half(o: PuffAt) -> f32 {
 }
 
 // the light on billow `o` of body `body` round corner k: the mean of four places in the ball, of a far small one its
-// middle's
-fn puff_light(o: PuffAt, body: u32, k: u32) -> array<vec3f, 2> {
+// middle's, and of a large one (a ship's exhaust, an impact's: 40 of them cost 1.3 ms at four)
+fn puff_light(o: PuffAt, body: u32, k: u32, size: f32) -> array<vec3f, 2> {
     var out = array<vec3f, 2>(vec3f(0.0), vec3f(0.0));
     let d = length(o.c);
     let fore = cross(o.side, o.up);
     let way = puff_corner(o, k);
     let n = normalize(way - o.c / d);
-    let places = select(1u, 4u, o.r > 0.006 * d);
+    let places = select(1u, 4u, o.r > 0.006 * d && size < 5.0);
     // (gas on the ground: the places are seen from over its middle, and one the ground hides is taken there)
     let top = o.c + o.up * (0.3 * o.r);
     one_ray = true;
@@ -778,7 +778,7 @@ fn cs_puff(@builtin(global_invocation_id) id: vec3u) {
     }
     if (part < 4u) {
         if (!seen) { return; }
-        let c = puff_light(o, q.body, part);
+        let c = puff_light(o, q.body, part, q.size);
         puff_w[ii].sun[part] = vec4f(c[0], 0.0);
         puff_w[ii].around[part] = vec4f(c[1], 0.0);
         return;
