@@ -1799,6 +1799,30 @@ fn only_copper_is_placed_near_the_spawn() {
     assert_ne!(kinds(&["copper"], &a), kinds(&["copper"], &b), "copper moves with the spawn");
 }
 
+/// A strike's far ring points at iron on dry land though a body under a lake lies nearer, and at that one when there is no other
+/// (the developer's playtest, 2026-12-23).
+#[test]
+fn a_strike_points_past_ore_in_a_lake_bed() {
+    use crate::ore::{bearing, prospect_far, OreBody, MINERALS};
+    let mut w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, GENERATION);
+    let b = &w.bodies[0];
+    let deep = |f: u8, i: i32, j: i32| b.water_at(f, i, j).is_some_and(|w| b.layer_r(w.0) > b.col_height(f, i, j));
+    // a dry column with water 40 columns to one side of it and dry land 80 to the other
+    let (f, i, j) = (0..6u8).flat_map(|f| (100..b.n - 100).step_by(8).flat_map(move |i| (100..b.n - 100).step_by(8).map(move |j| (f, i, j)))).find(|&(f, i, j)| !deep(f, i, j) && deep(f, i + 40, j) && !deep(f, i - 80, j)).expect("a shore");
+    let kind = MINERALS.kinds.iter().position(|k| k.name == "bog iron").unwrap() as u16;
+    let bog = |i: i32| OreBody { kind, face: f, at: DVec3::new(i as f64 + 0.5, j as f64 + 0.5, 0.75), a: 5.0, b: 5.0, h: 0.75, angle: 0.0 };
+    let at = Block { body: 0, face: f, pos: IVec3::new(i, j, b.first_air(b.col_height(f, i, j)) - 1) };
+    let p = b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5) * b.layer_r(at.pos.z as f64 + 0.5);
+    let (wet, dry) = (bog(i + 40), bog(i - 80));
+    let way = |o: &OreBody| bearing(p, o.middle(b), 2).unwrap().sector;
+    let (to_wet, to_dry) = (way(&wet), way(&dry));
+    assert_ne!(to_wet, to_dry);
+    w.body_mut(0).set_ores(vec![wet, dry]);
+    assert_eq!(prospect_far(&w, at, 16.0, &[]).iter().map(|f| f.1.sector).collect::<Vec<_>>(), [to_dry]);
+    w.body_mut(0).set_ores(vec![wet]);
+    assert_eq!(prospect_far(&w, at, 16.0, &[]).iter().map(|f| f.1.sector).collect::<Vec<_>>(), [to_wet]);
+}
+
 /// Water on rock by the geotherm (generation 11), 4 km planet: an eighth of a block poured at a shaft's foot under a
 /// hot province boils at the first depth where the rock is 300 C, open to the sky; a pit 2 blocks deep beside it does
 /// not. The rock is the year's air plus `geotherm` and the live volcanoes' R / r.

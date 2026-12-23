@@ -641,7 +641,7 @@ pub fn prospect(w: &crate::world::World, at: crate::world::Block, range: f64, op
 
 /// Times a tool's range within which a strike still hears which way a body lies, though not how near (the
 /// developer, 2026-12-18: early prospecting gave no heading to go and find iron by).
-/// 80, for the flint pick's 1,280 m: six worlds had their nearest dry iron 156 to 1,007 m from the start (2026-12-23).
+/// 80, for the flint pick's 1,280 m: seven worlds had their nearest dry iron 156 to 1,007 m from the start (2026-12-23).
 pub const FAR: f64 = 80.0;
 /// The elements a far answer names whenever they are in reach, besides the nearest ones: the metals that hold up the next
 /// tools. At the start of five worlds of seven iron came fourth or further, and the developer's playtest ended after eight
@@ -662,7 +662,9 @@ pub fn prospect_far(w: &crate::world::World, at: crate::world::Block, range: f64
         let m = o.middle(b);
         let d = (m - p).length();
         // (a body in reach that `prospect` did not name, faded or past its three, is not further off: the review)
-        if gives.is_empty() || out || d > FAR * range || heard.iter().any(|h| h.0 == *gives) || o.distance_from(b, p) < range {
+        // (one sought is, unless the line's own way is to it: "iron: far off" alone gives no heading)
+        let sought = SOUGHT.contains(&gives.as_str()) && heard.first().is_none_or(|h| h.0 != *gives || h.1 == 0);
+        if gives.is_empty() || out || d > FAR * range || !sought && (heard.iter().any(|h| h.0 == *gives) || o.distance_from(b, p) < range) {
             continue;
         }
         let (i, j) = (o.at.x as i32, o.at.y as i32);
@@ -1069,6 +1071,10 @@ mod tests {
         w.body_mut(0).set_ores(five);
         let far = prospect_far(&w, strike, 4.0, &[]);
         assert_eq!(far.iter().map(|f| (f.0.as_str(), f.1.text())).collect::<Vec<_>>(), [("tin", "N".to_string()), ("coal", "E".to_string()), ("lead", "S".to_string()), ("iron", "W".to_string())]);
+        // iron in reach, but not the one the line points at: its way is still told, once; the strongest's is not told twice
+        let named = |heard: &[(String, u8)]| prospect_far(&w, strike, 100.0, heard).into_iter().map(|f| f.0).collect::<Vec<_>>();
+        assert_eq!(named(&[("coal".to_string(), 2), ("iron".to_string(), 0)]), ["tin", "iron"]);
+        assert_eq!(named(&[("iron".to_string(), 1), ("tin".to_string(), 1)]), ["tin"]);
     }
 
     /// Across a face's seam (ADR 0242): a lump just over the edge of the struck face is heard and pointed at,
