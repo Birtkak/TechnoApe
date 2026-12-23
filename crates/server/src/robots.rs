@@ -163,6 +163,9 @@ impl Robots {
     pub fn drawn_as(&mut self, id: u64, p: Plan) {
         self.drawn.insert(id, p);
     }
+    pub fn flying(&self) -> usize {
+        self.air.len()
+    }
     pub fn fill_store(&mut self, k: PileKey) {
         self.stations.insert(k, STORE);
     }

@@ -424,7 +424,7 @@ impl App {
                 Recv::Msg(ToClient::Drone(t)) => self.told_drone(t),
                 Recv::Msg(ToClient::Drones(v)) => self.told_drones(v),
                 // the flying robots ([draft])
-                Recv::Msg(ToClient::Robots { seen, gone, plans }) => self.robots.told(seen, gone, plans),
+                Recv::Msg(ToClient::Robots { seen, gone, plans }) => self.robots.told(&self.world, seen, gone, plans),
                 Recv::Msg(ToClient::Turning(v)) => {
                     for (b, pace) in v {
                         if pace > 0 {

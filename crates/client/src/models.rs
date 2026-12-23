@@ -11,6 +11,8 @@ use engine::blocks::BLOCKS;
 use engine::models::{events_between, mesh, parse_life, Bx, Life, Model, Painting, Part, Quad, State, VOXEL};
 use engine::world::{Block, World};
 use glam::{DMat3, DMat4, DVec3, Mat4, Vec3};
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 
 /// The quads of every model at once, 16 bytes each (16 MB: 2 MB until the players' looks, ADR 0209, twenty painted
@@ -1653,7 +1655,7 @@ pub struct Models {
     cells: Vec<Block>,
     /// The model blocks being dug and how far, 0 to 1 (`play::cracks`): cracked on the model itself.
     pub cracks: std::collections::HashMap<Block, f32>,
-    pieces: Vec<Piece>,
+    pub(crate) pieces: Vec<Piece>,
     pub draws: Vec<Draw>,
     /// This frame's stacks lying in piles as models (`piles::lay`, ADR 0114).
     pub piles: Vec<crate::piles::Lying>,
@@ -2697,19 +2699,26 @@ impl Models {
         // the stacks lying in piles (ADR 0114): at the item's size (a model of painted boxes at its real size unless
         // its file says), an item standing taller than it is wide laid down on its face (+z up), turned about the
         // cell's up, its rest bounds centred on its place and resting on the floor
-        let laid = |list: &[(Loaded, Vec<(u32, u32)>)], p: &crate::piles::Lying| {
-            let m = drawn(list, &p.name)?;
-            let (s, lay, [a, b]) = list[m].0.lying(p.item, p.tool);
+        // (a name is looked for once a frame among the hundreds of models, however many things lie or fly by it)
+        type Found = Option<(usize, Option<usize>, (f32, Mat4, [Vec3; 2]))>;
+        fn find<'a>(found: &mut HashMap<(&'a str, bool, bool), Found>, list: &[(Loaded, Vec<(u32, u32)>)], p: &'a crate::piles::Lying) -> Found {
+            *found.entry((&p.name, p.item, p.tool)).or_insert_with(|| {
+                let m = drawn(list, &p.name)?;
+                Some((m, list[m].0.model.clips.iter().position(|c| c.name == "idle"), list[m].0.lying(p.item, p.tool)))
+            })
+        }
+        let laid = |p: &crate::piles::Lying, (s, lay, [a, b]): (f32, Mat4, [Vec3; 2])| {
             let off = Vec3::new(-(a.x + b.x) * 0.5, -a.y, -(a.z + b.z) * 0.5);
             let (cam, turn) = cams[p.body as usize];
             let (up, x) = (p.axes[0].as_dvec3(), p.axes[1].as_dvec3());
             let o = world.bodies[p.body as usize].centre + p.p - cam;
             let cell = (DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), up.extend(0.0), x.cross(up).extend(0.0), o.extend(1.0))).as_mat4();
-            Some((m, cell * Mat4::from_rotation_y(p.turn) * Mat4::from_scale(Vec3::splat(s * p.fit)) * Mat4::from_translation(off) * lay))
+            cell * Mat4::from_rotation_y(p.turn) * Mat4::from_scale(Vec3::splat(s * p.fit)) * Mat4::from_translation(off) * lay
         };
+        let mut found = HashMap::new();
         for p in &self.piles {
-            let Some((m, x)) = laid(&self.list, p) else { continue };
-            inst[m].push((idle(m), t, x, p.body as u32, 1.0));
+            let Some((m, idle, how)) = find(&mut found, &self.list, p) else { continue };
+            inst[m].push((idle, t, laid(p, how), p.body as u32, 1.0));
         }
         for (m, list) in inst.iter().enumerate() {
             let bare = bare.filter(|b| b.0 == m);
@@ -2746,14 +2755,30 @@ impl Models {
             let sc = about_floor;
             // (then each painted box's: its part's, then the box's own frame)
             let needle = l.model.parts.iter().position(|p| p.name == NEEDLE);
-            let poses: Vec<Vec<Mat4>> = list
+            // (those in the same moment of the same clip with nothing of their own, a pile's and the robots', share one pose)
+            let boxed = |mut p: Vec<Mat4>| {
+                let n = p.len();
+                // (a box drawn with another's piece, `lay`, needs none)
+                p.extend(l.boxes.iter().enumerate().map(|(b, (part, f))| if parts.get(n + b).is_some_and(|at| at.1 > 0) { p[*part] * *f } else { Mat4::ZERO }).collect::<Vec<_>>());
+                p
+            };
+            let mut plain: Option<(Option<usize>, f64, Rc<Vec<Mat4>>)> = None;
+            let poses: Vec<Rc<Vec<Mat4>>> = list
                 .iter()
                 .enumerate()
                 .map(|(k, (c, t, _, _, _))| {
-                    let mut p = match rag_poses.remove(&(m, k)) {
-                        Some(p) => p,
-                        None => l.model.pose(c.map(|c| l.model.clips[c].name.as_str()), *t as f32),
-                    };
+                    let posed = || l.model.pose(c.map(|c| l.model.clips[c].name.as_str()), *t as f32);
+                    let rag = rag_poses.remove(&(m, k));
+                    let own = rag.is_some() || tweaks.contains_key(&(m, k)) || alight.contains_key(&(m, k)) || bores.contains_key(&(m, k)) || [held, held_off].contains(&Some((m, k)));
+                    if !own {
+                        if let Some((_, _, p)) = plain.as_ref().filter(|p| (p.0, p.1) == (*c, *t)) {
+                            return p.clone();
+                        }
+                        let p = Rc::new(boxed(posed()));
+                        plain = Some((*c, *t, p.clone()));
+                        return p;
+                    }
+                    let mut p = rag.unwrap_or_else(posed);
                     if let Some(w) = tweaks.get(&(m, k)) {
                         tweak(&l.model, &mut p, w.1, w.2, w.3, w.4);
                     }
@@ -2761,9 +2786,7 @@ impl Models {
                         let c = Vec3::from(l.model.parts[i].pivot);
                         p[i] = p[i] * Mat4::from_translation(c) * Mat4::from_rotation_z(needle_turn(*bar)) * Mat4::from_translation(-c);
                     }
-                    // (a box drawn with another's piece, `lay`, needs none)
-                    let n = p.len();
-                    p.extend(l.boxes.iter().enumerate().map(|(b, (part, f))| if parts.get(n + b).is_some_and(|at| at.1 > 0) { p[*part] * *f } else { Mat4::ZERO }).collect::<Vec<_>>());
+                    let mut p = boxed(p);
                     // the tool in hand worn back as it is used (first person)
                     if held == Some((m, k)) {
                         let n = p.len() - l.boxes.len();
@@ -2783,7 +2806,7 @@ impl Models {
                             p[n + b] *= w;
                         }
                     }
-                    p
+                    Rc::new(p)
                 })
                 .collect();
             for (pi, (q0, nq)) in parts.iter().enumerate() {
@@ -2821,8 +2844,8 @@ impl Models {
         // the ghosts of what is still to place: at rest, nothing burning in them, a draw for each model's part
         let mut ghosts: std::collections::BTreeMap<usize, Vec<(Mat4, u16)>> = Default::default();
         for p in &self.planned {
-            if let Some((m, x)) = laid(&self.list, p) {
-                ghosts.entry(m).or_default().push((x, p.body));
+            if let Some((m, _, how)) = find(&mut found, &self.list, p) {
+                ghosts.entry(m).or_default().push((laid(p, how), p.body));
             }
         }
         for (m, list) in ghosts {
@@ -3055,7 +3078,7 @@ fn frame_of([o, x, y, z]: [DVec3; 4], cams: &[(DVec3, DMat3)], b: Block) -> Mat4
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// A joined blade's piece is drawn with its length (the model's y) along the way away from the hub and its thin z kept along the
@@ -4549,6 +4572,16 @@ want {want:?}");
                 }
             }
         }
+    }
+
+    /// Every model in `data/models`, laid out as the graphics card has them.
+    pub(crate) fn all_shipped() -> Models {
+        let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
+        let mut names: Vec<String> = std::fs::read_dir(dir).unwrap().filter_map(|f| f.unwrap().file_name().to_str()?.strip_suffix(".toml").map(String::from)).collect();
+        names.sort();
+        m.list = names.iter().map(|n| shipped(n)).map(|l| (lay(&l, 0).0, l)).map(|(parts, l)| (l, parts)).collect();
+        m
     }
 
     /// A model of `data/models` loaded as `load` loads it: its painting, its boxes, its pictures.
