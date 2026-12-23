@@ -399,7 +399,7 @@ pub fn help(row: Row) -> &'static str {
         S::Display => "Windowed is a window you can move and size. Windowed fullscreen fills the screen and is quick to switch away from. Fullscreen takes the screen over alone.",
         S::FrameCap => "The most frames drawn a second. A cap keeps the graphics card cooler and quieter; none draws as many as it can.",
         S::BackCap => "The frame cap while another window is in front. 30 saves power while you do something else; same keeps the cap above.",
-        S::Vsync => "On stops the picture tearing but adds a little mouse delay. Fast adds less of it.",
+        S::Vsync => "On stops tearing, with a little mouse delay. Fast delays less. Adaptive tears when slow.",
         S::LowLatency => "Lets one finished frame wait for the screen instead of two, so the mouse feels quicker. It can lower the frame rate when the graphics card is the limit.",
         S::ShowFps => "Shows the frame rate at the top right of the screen while you play.",
         S::Fov => "How wide you see, in degrees. Wider shows more around you but makes things look smaller and further away.",

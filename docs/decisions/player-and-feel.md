@@ -1011,7 +1011,7 @@ out in space there is none.
   file that had it off gets it on once, 2026-12-23) [0036].
 - Wheel: a cylinder's or cone's height while the hammer holds one, else the flight speed while flying, else the hotbar,
   round its ends [0036].
-- shortcuts: no render scale (the composite reads the G-buffer pixel for pixel); the frame cap, wait-for-display,
+- shortcuts: no render scale (the composite reads the G-buffer pixel for pixel); the frame cap, VSync,
   monitor row and exclusive fullscreen are on-screen only and not scripted; the bounce light's "off" fill is one flat
   colour from the sky; the presets hold five rows. Not built with their systems: crouch, auto-step, the space mouse's
   other mode, sound rows, interface rows beyond the scale, the world's and server's pages (`docs/design/settings.md`)
