@@ -616,10 +616,10 @@ block = "drone dock"
 kind = "use"
 watts = 200.0
 
-# The sun engine ([draft]): a dish of 4 m2 that turns to the sun, a quarter of its light made current by the heat across a sulfide ceramic.
+# The solar dish ([draft]): a dish of 4 m2 that turns to the sun, a quarter of its light made current by the heat across a sulfide ceramic.
 # It is made to run hot, so nothing is lost near the sun, where silicon cooks (`power::heat_share`): 9 kW at Mercury, 1.4 kW at home.
 [[machine]]
-block = "sun engine"
+block = "solar dish"
 kind = "panel"
 area = 4.0
 efficiency = 0.25

@@ -97,6 +97,7 @@ pub fn places(w: &World, p: glam::DVec3) -> Option<Place> {
 #[derive(Clone, Debug)]
 pub struct Entry {
     pub name: String,
+    pub was: Option<String>,
     pub age: String,
     pub title: String,
     pub question: String,
@@ -161,6 +162,8 @@ fn shelve(entries: &mut [Entry]) {
 #[serde(deny_unknown_fields)]
 struct Row {
     name: String,
+    /// Its name before a rename: a save's tick under it still counts (`Journal::load`).
+    was: Option<String>,
     age: String,
     title: String,
     question: String,
@@ -286,7 +289,7 @@ impl Journal {
                     return Err(at(format!("at {p:?}: '{}' stands there", o.name)));
                 }
             }
-            entries.push(Entry { name: r.name.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]), main: r.main, age_over, bring });
+            entries.push(Entry { name: r.name.clone(), was: r.was.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]), main: r.main, age_over, bring });
         }
         shelve(&mut entries);
         Ok(Journal { have: ticked_by(&entries), at: ticked_at(&entries), entries, groups: f.group })
@@ -346,6 +349,7 @@ impl Journal {
             let name = n(out);
             self.entries.push(Entry {
                 name: format!("recipe:{name}"),
+                was: crate::blocks::BLOCKS.get(out).and_then(|d| d.was.first()).map(|w| format!("recipe:{w}")),
                 age: "recipes".into(),
                 title: format!("How to make {name}"),
                 question: format!("How is {name} made?"),
@@ -398,7 +402,7 @@ impl Journal {
     pub fn load(&self, v: &[(String, State)]) -> Vec<State> {
         let mut s = self.fresh();
         for (name, _) in v.iter().filter(|(_, t)| *t == State::Known) {
-            if let Some(k) = self.index(name) {
+            if let Some(k) = self.index(name).or_else(|| self.entries.iter().position(|e| e.was.as_ref() == Some(name))) {
                 s[k] = State::Known;
             }
         }
@@ -623,6 +627,13 @@ mod tests {
                 been.insert(b);
             }
         }
+    }
+
+    /// An entry renamed since the save (`was`) is still ticked.
+    #[test]
+    fn a_renamed_entry_stays_done() {
+        let s = JOURNAL.load(&[("sun-engine".into(), State::Known), ("recipe:sun engine".into(), State::Known)]);
+        assert_eq!(JOURNAL.saved(&s), [("solar-dish".to_string(), State::Known), ("recipe:solar dish".to_string(), State::Known)]);
     }
 
     /// The state's bytes on the wire and on disk (draft ADR journal-data): a change here breaks old saves.
