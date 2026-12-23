@@ -389,6 +389,7 @@ count = 70
 blocks = 260
 depth = [8.0, 26.0]
 provinces = ["ringed basin"]
+appended = true
 
 # Ammonia ice: what kept Miranda's ice soft enough to well up (bake/miranda.rs): lenses a few metres under its coronae's bands.
 [[kind]]

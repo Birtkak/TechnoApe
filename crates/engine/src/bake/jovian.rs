@@ -314,6 +314,7 @@ mod tests {
         }).count();
         eprintln!("Io: {lakes} lakes");
         assert!(lakes >= 4, "{lakes} lakes");
+        assert_eq!(crate::vents::of(io.map().unwrap()).len(), io.map().unwrap().volcanoes.len(), "and each of them erupts");
         // Europa's halls: under thin ice, full of water that is no ice though the ground is at -160 C, warm on their floors
         let eu = &w.bodies[at[1]];
         assert!(eu.caves.len() >= 40, "{} halls", eu.caves.len());

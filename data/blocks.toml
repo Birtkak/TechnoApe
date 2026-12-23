@@ -8133,21 +8133,6 @@ colour3 = [0.2, 0.17, 0.15]
 size = 2
 amount = 0.4
 
-# The ice of Ganymede's bright lanes.
-[[block]]
-id = 3621
-name = "grey ice"
-hardness = 2.2
-tool = "pick"
-loose = true
-sound = "glass"
-colour = [0.62, 0.63, 0.64]
-pattern = "speckle"
-colour2 = [0.74, 0.76, 0.78]
-colour3 = [0.5, 0.5, 0.51]
-size = 2
-amount = 0.35
-
 # Ice with deuterium for hydrogen. It looks like ice; here it is drawn violet, to be told from it.
 [[block]]
 id = 3622
