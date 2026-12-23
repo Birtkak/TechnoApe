@@ -454,6 +454,10 @@ impl App {
                 }
                 // the near gas's cells for the 3D gas overlay (ADR 0337)
                 Recv::Msg(ToClient::Gas(v)) => (self.gas_cells, self.gas_dirty) = (v, true),
+                // a dial's alarm ([draft])
+                Recv::Msg(ToClient::Alarm(p)) => {
+                    self.audio.play("dial.alarm", Some(DVec3::from_array(p)), 1.0, 1.0, false);
+                }
                 // the dials' numbers ([draft])
                 Recv::Msg(ToClient::Dials { ships, walls }) => {
                     let told = &mut self.world.told_dials;

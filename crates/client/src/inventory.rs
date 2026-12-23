@@ -1575,7 +1575,7 @@ impl App {
         // (a power pole with the line coil or a pick in hand: strung or taken down, [draft])
         let held = self.inv.get(self.slot).copied().flatten();
         let stringing = held.is_some_and(|s| engine::items::ITEMS.named(engine::power::COIL) == Some(s.item) || engine::items::tool(Some(s)).is_some_and(|t| t.kind.as_deref() == Some("pick")));
-        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| stringing && engine::power::is_pole(d.id) || d.window.is_some() || plan(d.id) || door(d) || !d.shows.is_empty() || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) && !block_in_hand || d.seat && !(on_top && block_in_hand))).then_some(hit).or(shaft)
+        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| stringing && engine::power::is_pole(d.id) || d.window.is_some() || plan(d.id) || door(d) || !d.shows.is_empty() || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) && !block_in_hand || d.seat && !(on_top && block_in_hand) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()) && !block_in_hand)).then_some(hit).or(shaft)
     }
 
     /// The bed aimed at that the place button would claim with the hand empty (draft death's cost; the server
@@ -1603,7 +1603,7 @@ impl App {
         self.link.send(ToServer::Use(b));
         // a door swings (ADR 0213): the server's edit shows it, no window opens; a chair is sat on, the server's
         // `Seat` says so (ADR 0216; on a bed it opens the sleep panel too); a drill's page opens on its answer (ADR 0475)
-        if self.world.block(b) == engine::blocks::AIR || BLOCKS.get(self.world.block(b)).is_some_and(|d| engine::power::is_pole(d.id) || d.opens.is_some() || d.seat || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) || !d.shows.is_empty() || matches!(d.window.as_deref(), Some("drill" | "screen" | "drone"))) {
+        if self.world.block(b) == engine::blocks::AIR || BLOCKS.get(self.world.block(b)).is_some_and(|d| engine::power::is_pole(d.id) || d.opens.is_some() || d.seat || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) || !d.shows.is_empty() || d.dial.is_some() || matches!(d.window.as_deref(), Some("drill" | "screen" | "drone"))) {
             return;
         }
         if RECIPES.furnace(self.world.block(b)).is_some() {

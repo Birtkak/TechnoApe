@@ -5,7 +5,7 @@ use engine::dials::Reading;
 use glam::IVec3;
 
 /// What each client was told of the dials since it was last read.
-fn told(l: &Link<ToServer, ToClient>) -> (Vec<(u32, Option<Reading>)>, Vec<(Block, Option<f32>)>) {
+fn told(l: &Link<ToServer, ToClient>) -> (Vec<(u32, Option<Reading>)>, Vec<(Block, Option<(f32, u8)>)>) {
     let (mut a, mut b) = (Vec::new(), Vec::new());
     for m in drain(l) {
         if let ToClient::Dials { ships, walls } = m {
@@ -34,7 +34,7 @@ fn a_dial_on_a_wall_reads_what_is_there() {
     let (mut s, l) = server_with(1);
     let (_, air) = on_land(&mut s);
     let at = |x: i32, y: i32| Block { pos: air.pos + IVec3::new(x, y, 3), ..air };
-    let last = |l: &Link<ToServer, ToClient>, b: Block| told(l).1.into_iter().rfind(|w| w.0 == b).and_then(|w| w.1);
+    let last = |l: &Link<ToServer, ToClient>, b: Block| told(l).1.into_iter().rfind(|w| w.0 == b).and_then(|w| w.1).map(|v| v.0);
     // (turned to +x, it hangs on the block there)
     s.world.set_block(at(1, 0), BLOCKS.id("chest"));
     let mut slots = vec![None; items::CHEST_SLOTS];
@@ -54,7 +54,7 @@ fn a_dial_on_a_wall_reads_what_is_there() {
     set(&mut s, at(0, 6), "air dial");
     run(&mut s, 1.1);
     let (_, w) = told(&l[0]);
-    let of = |b: Block| w.iter().rfind(|w| w.0 == b).and_then(|w| w.1);
+    let of = |b: Block| w.iter().rfind(|w| w.0 == b).and_then(|w| w.1).map(|v| v.0);
     assert_eq!(of(at(0, 2)), Some(0.25));
     assert!((of(at(0, 4)).unwrap() as f64 - s.world.altitude(s.world.block_centre(at(0, 4)))).abs() < 1.0);
     assert_eq!(of(at(0, 6)), Some(1.0), "fit to breathe");
@@ -99,6 +99,79 @@ fn a_ship_without_dials_tells_nothing() {
     assert_eq!(told(&l[0]), (vec![], vec![]));
 }
 
+/// The place button gives a gauge its rules one after another. Its alarm rings once as the tank runs low, for those near, not again while it stays
+/// low; a switch on it closes meanwhile, and dug, no rule lies on the ground.
+#[test]
+fn a_gauge_rings_as_the_tank_runs_low() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&mut s);
+    let at = |x: i32| Block { pos: air.pos + IVec3::new(x, 1, 1), ..air };
+    let kg = engine::ship::SHIPS.of(BLOCKS.id("fuel tank")).unwrap().fuel;
+    s.world.set_block(at(1), BLOCKS.id("fuel tank"));
+    s.tanks.insert(key(at(1)), kg);
+    set(&mut s, at(0), "gauge");
+    s.world.set_block(at(-1), BLOCKS.id("automatic switch off"));
+    s.autos.insert(key(at(-1)));
+    let p = s.world.block_centre(at(0));
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (p, p.to_array());
+    let heard = |l: &Link<ToServer, ToClient>| {
+        let all = drain(l);
+        (all.iter().filter(|m| matches!(m, ToClient::Alarm(_))).count(), all.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t.clone()) } else { None }).collect::<Vec<_>>())
+    };
+    heard(&l[0]);
+    l[0].send(ToServer::Use(at(0)));
+    run(&mut s, 2.1);
+    let (rings, lines) = heard(&l[0]);
+    assert!(rings == 0 && lines.iter().any(|t| t.contains("Alarm under 20%")), "{rings} {lines:?}");
+    s.tanks.insert(key(at(1)), kg * 0.1);
+    run(&mut s, 12.0);
+    let (rings, lines) = heard(&l[0]);
+    assert_eq!((rings, lines), (engine::dials::RINGS as usize, vec!["Alarm: level under 20%".to_string()]));
+    assert_eq!(crate::goods::auto(s.world.block(at(-1))), Some(true), "the switch on it closed");
+    s.tanks.insert(key(at(1)), kg);
+    run(&mut s, 2.1);
+    assert_eq!(crate::goods::auto(s.world.block(at(-1))), Some(false));
+    // the rule is saved with the world, as a sign's text is
+    assert!(s.chests.contains_key(&key(at(0))));
+    set(&mut s, at(0), "air");
+    run(&mut s, 0.2);
+    assert!(!s.chests.contains_key(&key(at(0))) && s.piles.is_empty(), "gone with it, nothing laid down");
+}
+
+/// Aboard, in flight: an air dial set to it shuts the hatch beside it as the air runs out, and the rule goes with the ship as it lands.
+#[test]
+fn a_dial_aboard_shuts_the_hatch_beside_it() {
+    let (mut s, l) = server_with(2);
+    let helm = built(&mut s);
+    // (in the wall's doorway a hatch, and a dial on the wall by it)
+    let (hatch, dial) = (Block { pos: helm.pos + IVec3::new(-1, 2, 0), ..helm }, Block { pos: helm.pos + IVec3::new(-2, 1, 1), ..helm });
+    let door = BLOCKS.id("airlock hatch");
+    let open = BLOCKS.get(door).unwrap().opens.unwrap();
+    s.world.set_block(hatch, open);
+    s.world.set_block(dial, BLOCKS.id("height dial"));
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1);
+    let id = s.ships[0].body;
+    let find = |s: &Server, m: u16| s.world.rigid.get(id).unwrap().cells.iter().position(|c| *c == m);
+    let (d, dims) = (find(&s, BLOCKS.id("height dial")).unwrap() as i32, s.world.rigid.get(id).unwrap().dims);
+    let c = IVec3::new(d % dims.x, d / dims.x % dims.y, d / dims.x / dims.y);
+    // the one who stands aboard sets it: at the second use it shuts the doors over 1,400 m
+    let p = s.world.rigid.get(id).unwrap().to_world(c.as_dvec3() + 0.5);
+    assert!(s.clients[1].phys.pos.distance(p) < items::BENCH_REACH);
+    for _ in 0..2 {
+        l[1].send(ToServer::Touch { id, at: c.to_array() });
+        run(&mut s, 1.1);
+    }
+    assert!(drain(&l[1]).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("Shuts the doors"))));
+    assert!(find(&s, open).is_some(), "low down it stays open");
+    let up = phys::up(&s.world, p);
+    s.world.rigid.get_mut(id).unwrap().pos += up * 1450.0;
+    run(&mut s, 2.1);
+    assert!(find(&s, open).is_none() && find(&s, door).is_some(), "shut");
+    assert_eq!(s.ships[0].chests.iter().filter(|c| c.1.iter().flatten().any(engine::signs::is_text)).count(), 1);
+}
+
 /// What a factory full of dials costs the tick.
 #[test]
 #[ignore]
@@ -114,7 +187,7 @@ fn cost_of_dials() {
     for _ in 0..200 {
         let t = std::time::Instant::now();
         s.tick += 1;
-        s.read_dials();
+        s.read_dials(&mut Vec::new());
         all.push(t.elapsed().as_secs_f64() * 1e3);
     }
     all.sort_by(f64::total_cmp);

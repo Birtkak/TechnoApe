@@ -1659,6 +1659,18 @@ layer = [
 ]
 chain = [{ highpass = 120 }]
 
+# a dial's alarm ([draft], `dials::Rule`), once a second while it rings: two notes, high and low
+[[sound]]
+name = "dial.alarm"
+bus = "world"
+gain = 0.4
+reach = 48
+layer = [
+  { wave = "triangle", freq = [988, 988], attack = 0.004, decay = 0.28 },
+  { wave = "triangle", freq = [740, 740], attack = 0.004, decay = 0.34, delay = 0.3 },
+]
+chain = [{ lowpass = 5000 }]
+
 # a ship's lift-off ([0586], 2026-12-23): the count's tick (higher once the engines are lit), the long note as it leaves, the low
 # double note of a stopped count or a red line on the checklist, and its engines' roar, held by how near they are (`liftoff::roar`)
 [[sound]]

@@ -245,7 +245,10 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             }
             // a dial ([draft]): its number in words
             if let Some((k, v)) = engine::dials::of(m).zip(w.told_dials.walls.get(&b)) {
-                note += &engine::dials::words(k, *v);
+                note += &engine::dials::words(k, v.0);
+                if let Some(r) = engine::dials::rule(k, v.1) {
+                    note += &format!(", {}", r.words(k));
+                }
             }
             // a crop (ADR 0285): how far it has grown, the air it grows in and its best seasons
             if let Some((_, stage, c)) = engine::farm::crop_of(m) {
@@ -1291,7 +1294,7 @@ impl App {
                     self.link.send(ToServer::Bound((!again).then_some(to)));
                 }
             }
-            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some())) => {
+            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()))) => {
                 let (id, _, hit, _) = self.aim_body.unwrap();
                 self.link.send(ToServer::Touch { id, at: hit.to_array() });
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);

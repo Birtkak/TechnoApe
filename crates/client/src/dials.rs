@@ -59,7 +59,7 @@ fn key(of: impl Hash) -> u64 {
 /// What block `m`, a dial standing in cell `b`, shows; None: it is no dial.
 pub(crate) fn wall(w: &World, b: Block, m: u16) -> Option<Shows> {
     let k = dials::of(m)?;
-    let v = w.told_dials.walls.get(&b).copied();
+    let v = w.told_dials.walls.get(&b).map(|v| v.0);
     Some(match k {
         Kind::Level => Shows::Ball(Quat::IDENTITY),
         Kind::Globe => Shows::Globe(globe(w, v.unwrap_or(b.body as f32))),

@@ -595,6 +595,10 @@ impl Server {
             self.use_lift(i, car, at);
             return;
         }
+        // a dial ([draft]): the next rule it keeps
+        if self.use_dial(i, at) {
+            return;
+        }
         // the gravimeter ([draft]): its reading where it stands, to who used it
         let name = BLOCKS.get(self.world.block(at)).map(|d| d.name.as_str());
         if name == Some(engine::gravimeter::NAME) {
@@ -678,7 +682,7 @@ impl Server {
         if let Some(to) = BLOCKS.get(self.world.block(at)).and_then(|d| d.opens) {
             let c = &self.clients[i];
             if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
-                self.swing(i, at, to, changed);
+                self.swing(Some(i), at, to, changed);
             }
             return;
         }
@@ -726,9 +730,9 @@ impl Server {
         }
     }
 
-    /// Client i swings the door at `at` (ADR 0213): it becomes `to`, its twin, and its other half its own; a door
+    /// Client i (or a dial's rule, none) swings the door at `at` (ADR 0213): it becomes `to`, its twin, and its other half its own; a door
     /// that would close on a player stays open.
-    fn swing(&mut self, i: usize, at: Block, to: u16, changed: &mut Vec<(Block, u16)>) {
+    pub(super) fn swing(&mut self, i: Option<usize>, at: Block, to: u16, changed: &mut Vec<(Block, u16)>) {
         // it and its other half (a wooden door's top or bottom, ADR 0215), each into its own twin
         let from = self.world.block(at);
         let mut cells = vec![(at, from, to)];
@@ -742,11 +746,11 @@ impl Server {
         if cells.iter().any(|&(b, _, to)| BLOCKS.solid(to) && clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, b))) {
             return;
         }
-        let id = self.clients[i].player.id;
+        let by = i.map(|i| self.clients[i].player.id);
         for (b, from, to) in cells {
             self.world.set_block(b, to);
             changed.push((b, to));
-            self.events.push(Event::Edit { at: b, was: from, now: to, by: Some(id) });
+            self.events.push(Event::Edit { at: b, was: from, now: to, by });
         }
     }
 

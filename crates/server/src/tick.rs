@@ -849,7 +849,7 @@ impl Server {
         self.note_pipes(&changed);
         self.note_instruments(&changed);
         self.note_dials(&changed);
-        self.read_dials();
+        self.read_dials(&mut changed);
         self.note_shafts(&changed);
         self.note_chutes(&changed);
         self.note_space(&changed);

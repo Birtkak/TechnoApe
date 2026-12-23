@@ -496,6 +496,27 @@ impl Server {
         c.link.send(ToClient::Helm(None));
     }
 
+    /// The door or hatch in cell `at` of ship k becomes `to`, its twin, and its other half with it.
+    pub(super) fn swing_aboard(&mut self, k: usize, at: IVec3, to: u16) {
+        let id = self.ships[k].body;
+        let Some(body) = self.world.rigid.get_mut(id) else { return };
+        let top = |m: u16| BLOCKS.get(m).is_some_and(|d| d.name.contains(" top"));
+        let m = body.cell(at);
+        let mut cells = vec![(at, to)];
+        for o in [at + IVec3::Z, at - IVec3::Z] {
+            let half = body.cell(o);
+            if let Some(t) = BLOCKS.get(half).and_then(|d| d.opens).filter(|_| top(half) != top(m)) {
+                cells.push((o, t));
+            }
+        }
+        for (c, to) in cells {
+            body.set_cell(c, to);
+        }
+        self.ships[k].shell = ship::shell(body);
+        self.ships[k].bow = bow(&self.ships[k].shell, self.ships[k].nose);
+        self.world.rigid.changed(id);
+    }
+
     /// Client i's place button on cell `at` of body `id` (`ToServer::Touch`): a flying ship's cockpit taken or let go, its door swung.
     pub(super) fn touch(&mut self, i: usize, id: u32, at: IVec3) {
         let Some(k) = self.ships.iter().position(|s| s.body == id) else { return };
@@ -527,21 +548,8 @@ impl Server {
             if self.clients[i].busy(self.tick, 4) {
                 return;
             }
-            // (a door's other half with it)
-            let mut cells = vec![(at, to)];
-            for o in [at + IVec3::Z, at - IVec3::Z] {
-                let half = body.cell(o);
-                if BLOCKS.get(half).is_some_and(|d| d.opens.is_some() && (d.name.contains(" top") != BLOCKS.get(m).is_some_and(|d| d.name.contains(" top")))) {
-                    cells.push((o, BLOCKS.get(half).unwrap().opens.unwrap()));
-                }
-            }
-            let body = self.world.rigid.get_mut(id).expect("found above");
-            for (c, to) in cells {
-                body.set_cell(c, to);
-            }
-            self.ships[k].shell = ship::shell(body);
-            self.ships[k].bow = bow(&self.ships[k].shell, self.ships[k].nose);
-            self.world.rigid.changed(id);
+            self.swing_aboard(k, at, to);
+        } else if self.touch_dial(i, k, at, m) {
         } else {
             self.clients[i].link.send(ToClient::Chat("it works again when the ship has landed".into()));
         }

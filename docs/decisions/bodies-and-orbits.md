@@ -819,6 +819,8 @@ dial on a wall its one number, once a second. Nothing is saved: it is read anew.
 - The gauge (783), decoration till now, is the first of them: it has a recipe and a page in the journal, and reads whatever it hangs on, so one block does for a tank, a pipe, a battery and a chest.
 - Height goes by its square root to 1,500 m, speed by tens to 10 km/s: one dial has to do for a landing and for a trip to Mars.
 - The air dial aboard shows the oxygen left in the life support while the cabin holds its air, and else whether the air outside can be breathed.
+- A dial can keep one rule out of a few of its kind (`dials::rules`): ring, or open or shut the doors that touch it. No wires and no numbers to type; what wants a wire hangs an automatic switch on the dial. The
+  rule is kept as a sign's text is, so the save has no new format and it flies along with a ship. It acts as its number passes the mark, never on what already held at a load or a landing.
 
 ## No longer holds
 

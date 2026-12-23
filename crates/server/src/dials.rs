@@ -10,8 +10,33 @@ use engine::vitals::{self, Level};
 #[derive(Default)]
 pub(super) struct Dials {
     at: BTreeMap<PileKey, Dial>,
-    walls: BTreeMap<PileKey, f32>,
+    walls: BTreeMap<PileKey, (f32, u8)>,
     ships: BTreeMap<u32, Reading>,
+    /// The dials that keep a rule: whether it holds, and the seconds its alarm rings on.
+    kept: BTreeMap<Place, (bool, u8)>,
+}
+
+/// Where a dial is: standing in a cell, or in a cell of a rigid body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Place {
+    Wall(PileKey),
+    Aboard(u32, [i32; 3]),
+}
+
+/// Which rule is kept in `slots`, a dial's (as a sign's text, `signs::is_text`); 0: none.
+fn kept(slots: Option<&Vec<Slot>>) -> u8 {
+    slots.and_then(|s| s.first().copied().flatten()).map_or(0, |s| s.payload as u8)
+}
+
+/// The rule after `n` of dial `m`, as its slots, and in words.
+fn next(m: u16, d: Dial, n: u8) -> (Option<Vec<Slot>>, String) {
+    let n = if dials::rule(d, n + 1).is_some() { n + 1 } else { 0 };
+    let slots = (n > 0).then(|| vec![Some(Stack { item: engine::edit::turned_of(m), n: 1, payload: n as u64 })]);
+    let name = ITEMS.name(engine::edit::turned_of(m));
+    (slots, match dials::rule(d, n) {
+        Some(r) => format!("{name}: {}. Use it again for another rule.", r.words(d)),
+        None => format!("{name}: it only shows. Use it again for a rule."),
+    })
 }
 
 /// `v` to two figures: a needle does not show more, and a reading is sent only as it changes.
@@ -39,7 +64,7 @@ impl Server {
     }
 
     /// The dials read, and what changed told to everyone.
-    pub(super) fn read_dials(&mut self) {
+    pub(super) fn read_dials(&mut self, changed: &mut Vec<(Block, u16)>) {
         if !self.tick.is_multiple_of(TICK_HZ as u64 / 4) {
             return;
         }
@@ -49,7 +74,7 @@ impl Server {
         self.dials.ships = now;
         let mut walls = Vec::new();
         if self.tick.is_multiple_of(TICK_HZ as u64) {
-            let now: BTreeMap<PileKey, f32> = self.dials.at.iter().filter(|(k, _)| self.world.loaded(k.0 as usize)).map(|(k, d)| (*k, self.wall_dial(unkey(*k), *d))).collect();
+            let now: BTreeMap<PileKey, (f32, u8)> = self.dials.at.iter().filter(|(k, _)| self.world.loaded(k.0 as usize)).map(|(k, d)| (*k, (self.wall_dial(unkey(*k), *d), kept(self.chests.get(k))))).collect();
             walls.extend(now.iter().filter(|(k, v)| self.dials.walls.get(k) != Some(v)).map(|(k, v)| (unkey(*k), Some(*v))));
             walls.extend(self.dials.walls.keys().filter(|k| !now.contains_key(k)).map(|k| (unkey(*k), None)));
             self.dials.walls = now;
@@ -59,6 +84,119 @@ impl Server {
                 c.link.send(ToClient::Dials { ships: ships.clone(), walls: walls.clone() });
             }
         }
+        if self.tick.is_multiple_of(TICK_HZ as u64) {
+            self.keep_rules(changed);
+        }
+    }
+
+    /// Client i's place button on the dial standing at `at`: the next rule for it. False: it is no dial that keeps one.
+    pub(super) fn use_dial(&mut self, i: usize, at: Block) -> bool {
+        let m = self.world.block(at);
+        let Some(d) = dials::of(m).filter(|d| !dials::rules(*d).is_empty()) else { return false };
+        let c = &self.clients[i];
+        if c.vitals.dead.is_some() || c.spectator || self.world.block_centre(at).distance(c.phys.pos) > items::BENCH_REACH || self.clients[i].busy(self.tick, 4) {
+            return true;
+        }
+        let (slots, line) = next(m, d, kept(self.chests.get(&key(at))));
+        // (a rule just set acts at once if it holds already)
+        self.dials.kept.insert(Place::Wall(key(at)), (false, 0));
+        match slots { Some(s) => self.chests.insert(key(at), s), None => self.chests.remove(&key(at)) };
+        self.clients[i].link.send(ToClient::Chat(line));
+        true
+    }
+
+    /// The same on the dial in cell `at` of ship k, in flight; its player is known to reach it.
+    pub(super) fn touch_dial(&mut self, i: usize, k: usize, at: glam::IVec3, m: u16) -> bool {
+        let Some(d) = dials::of(m).filter(|d| !dials::rules(*d).is_empty()) else { return false };
+        if self.clients[i].busy(self.tick, 4) {
+            return true;
+        }
+        let s = &mut self.ships[k];
+        let has = s.chests.iter().position(|c| c.0 == at);
+        let (slots, line) = next(m, d, kept(has.map(|h| &s.chests[h].1)));
+        has.map(|h| s.chests.remove(h));
+        s.chests.extend(slots.map(|v| (at, v)));
+        self.dials.kept.insert(Place::Aboard(s.body, at.to_array()), (false, 0));
+        self.clients[i].link.send(ToClient::Chat(line));
+        true
+    }
+
+    /// Once a second: each dial with a rule does what it says as its number passes the mark.
+    fn keep_rules(&mut self, changed: &mut Vec<(Block, u16)>) {
+        let mut all: Vec<(Place, Dial, &'static dials::Rule, f32)> = Vec::new();
+        for (k, (v, n)) in &self.dials.walls {
+            all.extend(self.dials.at.get(k).and_then(|d| Some((Place::Wall(*k), *d, dials::rule(*d, *n)?, *v))));
+        }
+        for s in &self.ships {
+            let (Some(b), Some(r)) = (self.world.rigid.get(s.body), self.dials.ships.get(&s.body)) else { continue };
+            for (c, slots) in &s.chests {
+                let Some(d) = dials::of(b.cell(*c)) else { continue };
+                all.extend(dials::rule(d, kept(Some(slots))).zip(r.number(d)).map(|(rule, v)| (Place::Aboard(s.body, c.to_array()), d, rule, v)));
+            }
+        }
+        // (one first seen, after a load, a lift-off or a landing, is as it was: what holds already is no news)
+        let was = std::mem::take(&mut self.dials.kept);
+        for (at, d, rule, v) in all {
+            let old = was.get(&at).copied();
+            let (on, mut rings) = old.unwrap_or((rule.holds(v, false), 0));
+            let now = rule.holds(v, on);
+            let begins = now && !on;
+            let Some(p) = self.place_of(at) else { continue };
+            if begins && rule.act == dials::Act::Alarm {
+                rings = dials::RINGS;
+                let line = format!("Alarm: {} {}", dials::name(d).to_lowercase(), rule.mark(d));
+                self.to_near(p, ToClient::Chat(line));
+            } else if begins {
+                self.swing_beside(at, rule.act == dials::Act::Open, changed);
+            }
+            if now && rings > 0 {
+                self.to_near(p, ToClient::Alarm(p.to_array()));
+            }
+            self.dials.kept.insert(at, (now, if now { rings.saturating_sub(1) } else { 0 }));
+        }
+    }
+
+    fn place_of(&self, at: Place) -> Option<DVec3> {
+        match at {
+            Place::Wall(k) => Some(self.world.block_centre(unkey(k))),
+            Place::Aboard(id, c) => self.world.rigid.get(id).map(|b| b.to_world(glam::IVec3::from_array(c).as_dvec3() + 0.5)),
+        }
+    }
+
+    /// `m` to every player who hears an alarm at `p`.
+    fn to_near(&self, p: DVec3, m: ToClient) {
+        for c in self.clients.iter().filter(|c| c.phys.pos.distance(p) < dials::HEARD) {
+            c.link.send(m.clone());
+        }
+    }
+
+    /// The doors and hatches that touch the dial at `at`, a corner too, opened or shut.
+    fn swing_beside(&mut self, at: Place, open: bool, changed: &mut Vec<(Block, u16)>) {
+        // (a door that is open is its twin's by its name)
+        let turns = |m: u16| BLOCKS.get(m).filter(|d| d.name.starts_with("open ") != open).and_then(|d| d.opens);
+        for k in 0..27 {
+            let o = glam::IVec3::new(k % 3, k / 3 % 3, k / 9) - 1;
+            match at {
+                Place::Wall(w) => {
+                    let Some(b) = ships::step(&self.world, unkey(w), o) else { continue };
+                    if let Some(to) = turns(self.world.edit(b).unwrap_or(AIR)) {
+                        self.swing(None, b, to, changed);
+                    }
+                }
+                Place::Aboard(id, c) => {
+                    let c = glam::IVec3::from_array(c) + o;
+                    let Some(to) = self.world.rigid.get(id).and_then(|b| turns(b.cell(c))) else { continue };
+                    if let Some(k) = self.ships.iter().position(|s| s.body == id) {
+                        self.swing_aboard(k, c, to);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether the rule of the dial at `b` holds, for a switch that hangs on it; None: it is no dial with a rule.
+    pub(super) fn dial_holds(&self, b: Block) -> Option<bool> {
+        self.dials.kept.get(&Place::Wall(key(b))).map(|k| k.0)
     }
 
     /// What the dials aboard `s` read; None: it has none.

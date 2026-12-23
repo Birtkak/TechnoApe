@@ -36,7 +36,8 @@ pub struct Reading {
 #[derive(Clone, Debug, Default)]
 pub struct Told {
     pub ships: FxMap<u32, Reading>,
-    pub walls: FxMap<Block, f32>,
+    /// (and which of its rules it keeps, 0 for none)
+    pub walls: FxMap<Block, (f32, u8)>,
 }
 
 /// The height at the end of the dial, m: where the air ends (`world::AIR_TOP_M`).
@@ -45,6 +46,95 @@ pub const HIGH: f32 = crate::world::AIR_TOP_M as f32;
 pub const FAST: f32 = 10_000.0;
 /// Under this share of fuel or air a dial's needle is in the red.
 pub const LOW: f32 = 0.2;
+
+/// What a dial does as its needle passes a mark.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    /// It rings, and says why to all who hear it.
+    Alarm,
+    /// It opens or shuts the doors and hatches that touch it, a corner too.
+    Open,
+    Shut,
+}
+
+/// The one simple rule a dial keeps: what it does once its number is over `at`, or under it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rule {
+    pub over: bool,
+    pub at: f32,
+    pub act: Act,
+}
+
+/// How long an alarm rings, s, and how far off it is heard, m.
+pub const RINGS: u8 = 6;
+pub const HEARD: f64 = 48.0;
+
+/// The rules a dial can keep: the place button goes through them, and after the last it keeps none.
+pub fn rules(k: Kind) -> &'static [Rule] {
+    const fn r(over: bool, at: f32, act: Act) -> Rule {
+        Rule { over, at, act }
+    }
+    const FUEL: &[Rule] = &[r(false, LOW, Act::Alarm), r(false, 0.5, Act::Alarm), r(true, 0.99, Act::Alarm)];
+    const AIR: &[Rule] = &[r(false, LOW, Act::Alarm), r(false, LOW, Act::Shut)];
+    const HEIGHT: &[Rule] = &[r(false, 100.0, Act::Alarm), r(true, 1400.0, Act::Shut), r(false, 1400.0, Act::Open)];
+    const SPEED: &[Rule] = &[r(true, 20.0, Act::Alarm), r(true, 100.0, Act::Alarm)];
+    match k {
+        Kind::Fuel => FUEL,
+        Kind::Air => AIR,
+        Kind::Height => HEIGHT,
+        Kind::Speed => SPEED,
+        Kind::Level | Kind::Globe => &[],
+    }
+}
+
+/// Rule `n` of a dial `k`, counted from 1; None: 0, or no such rule.
+pub fn rule(k: Kind, n: u8) -> Option<&'static Rule> {
+    rules(k).get((n as usize).checked_sub(1)?)
+}
+
+impl Rule {
+    /// Whether it holds at `v`: once it does (`was`) it goes on until the number is well past the mark again, so a needle on it does not ring twice.
+    pub fn holds(&self, v: f32, was: bool) -> bool {
+        match (self.over, was) {
+            (true, false) => v > self.at,
+            (true, true) => v > self.at * 0.9,
+            (false, false) => v < self.at,
+            (false, true) => v < self.at * 1.1,
+        }
+    }
+
+    /// Its mark in words: "under 20%".
+    pub fn mark(&self, k: Kind) -> String {
+        let at = match k {
+            Kind::Height => format!("{:.0} m", self.at),
+            Kind::Speed => format!("{:.0} m/s", self.at),
+            _ => format!("{:.0}%", self.at * 100.0),
+        };
+        format!("{} {at}", if self.over { "over" } else { "under" })
+    }
+
+    /// The rule in words: "Alarm under 20%".
+    pub fn words(&self, k: Kind) -> String {
+        let act = match self.act {
+            Act::Alarm => "Alarm",
+            Act::Open => "Opens the doors beside it",
+            Act::Shut => "Shuts the doors beside it",
+        };
+        format!("{act} {}", self.mark(k))
+    }
+}
+
+/// The name of what it shows, for an alarm's words.
+pub fn name(k: Kind) -> &'static str {
+    match k {
+        Kind::Height => "Height",
+        Kind::Speed => "Speed",
+        Kind::Fuel => "Level",
+        Kind::Air => "Air",
+        Kind::Level => "Lean",
+        Kind::Globe => "Bound for",
+    }
+}
 
 /// What block `m` shows as a dial; None: it is none.
 pub fn of(m: u16) -> Option<Kind> {
@@ -107,6 +197,20 @@ mod tests {
         }
         assert!(share(Kind::Height, 100.0) > 0.2, "the last 100 m down are told apart");
         assert!(share(Kind::Speed, 9.0) > 0.2 && share(Kind::Speed, 9.0) < 0.3, "a walk and a fall are told apart");
+    }
+
+    #[test]
+    fn a_rule_holds_past_its_mark_and_does_not_flicker_on_it() {
+        let low = rule(Kind::Air, 1).unwrap();
+        assert!(!low.holds(0.2, false) && low.holds(0.19, false) && low.holds(0.21, true) && !low.holds(0.23, true));
+        let high = rule(Kind::Height, 2).unwrap();
+        assert!(!high.holds(1400.0, false) && high.holds(1401.0, false) && high.holds(1300.0, true) && !high.holds(1200.0, true));
+        assert_eq!((low.words(Kind::Air), high.words(Kind::Height)), ("Alarm under 20%".into(), "Shuts the doors beside it over 1400 m".into()));
+        assert!(rule(Kind::Air, 0).is_none() && rule(Kind::Air, 3).is_none() && rule(Kind::Level, 1).is_none());
+        // (every rule comes to an end again, and none holds a resting needle's 0 for good but where low is the point)
+        for k in [Kind::Height, Kind::Speed, Kind::Fuel, Kind::Air] {
+            assert!(!rules(k).is_empty() && rules(k).iter().all(|r| r.holds(if r.over { f32::MAX } else { 0.0 }, false) && !r.holds(if r.over { 0.0 } else { 1.0e4 }, true)), "{k:?}");
+        }
     }
 
     /// Every kind has its block, all four turns of it, and what a dial shows is its twins' too.
