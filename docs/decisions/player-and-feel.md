@@ -1086,7 +1086,29 @@ click on the map it will make one with the new create settings ... if its a exis
 Replaces 0458's list and Hide/Show rows, 0030's N, 0077's click and right click, 0402's two-block pump and 0421's steel drum.
 
 Amended by 0533: the list is back as the waypoint menu, opened from the map and the pause menu; the map still makes
-one and edits them, and the list adds New waypoint here (at your feet).
+one and edits them, and the list adds New waypoint here (at your feet). And by One map (below): Edit and Delete stand on the
+waypoint's card, and the map's own list has the waypoints in place of the key to the menu.
+
+### One map for all that is far away [number at merge, 2026-12-23]
+
+The developer: "our map will be a screen with lots of usecases so the players doesn't need 10 million interfaces", and yes to "all of them" of the
+proposals made from it. The rule: what is far away is on the map, what stands before you is clicked in the world. New overviews and pickers are a
+view of the map or a card on it, not a screen of their own.
+
+- **Three parts, always in the same place** (`crates/client/src/places.rs`): the views along the top, the list of worlds and places at the left, and
+  at the right the card of the one thing picked. The globe is between them; a click on a mark there and on its row in the list do the same.
+- **A view is what you look for**, not a kind of picture: Land, Travel, Ore, Weather. The six pictures of ADR 0241 are under the view they belong to.
+  Each view lists and draws only its own things. A new player has no Travel view until there is something to travel with or to.
+- **A card says what a thing is and has only the keys that do something to it.** Waypoints get Edit, Hide and Delete there (Edit and Delete stood on the
+  globe under the mark, the Waypoints key at the left; the waypoint menu is still in the pause menu).
+- **Travel replaces the "Where to?" page** a ship's map key opened for some hours: each world has its minutes or what is missing in the list, its card the
+  picture, the whole story and Fly here.
+- **Everyone's map knows every ship and the station** (`ToClient::Places`, once a second when one moved; PROTOCOL): the ground they stand on may not be
+  loaded for a client. A ship is on it once it has flown or somebody sat down in it; until then it is only blocks.
+- From the map things are looked at, not worked, for now; a relay satellite may open that later.
+- Words, boxes, drawing and clicks still have one order (0476): `places::sheet` makes the keys, and the rest goes by them.
+
+Still to come: the factory's overview as a view, mission control, cargo routes and a landing spot picked on the globe.
 
 ## Interface scale Auto, clearer words and UI sounds [0274, 2026-11-28]
 The developer: "text can be a small bit bigger", "add GUI scale setting like in minecraft", "make gui scale auto by

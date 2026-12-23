@@ -488,6 +488,30 @@ pub fn shell(b: &Rigid) -> Vec<DVec3> {
     cells.filter(|&c| b.solid(c) && [IVec3::X, IVec3::Y, IVec3::Z].iter().any(|&a| !b.solid(c + a) || !b.solid(c - a))).map(|c| c.as_dvec3() + 0.5).collect()
 }
 
+/// What a `Place` is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum What {
+    /// A ship that stands where it landed, or on its pad.
+    Stands,
+    /// One in flight, and one docked at the station.
+    Flies,
+    Docked,
+    Station,
+}
+
+/// One thing the map shows wherever it is, loaded for the client or not (`net::ToClient::Places`).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Place {
+    /// Its own number while it stays what it is: a ship gets another as it takes off and as it settles.
+    pub id: u64,
+    pub what: What,
+    /// The body it is at and where from that body's centre, in its frame, whole metres.
+    pub body: u16,
+    pub at: [i32; 3],
+    /// Who flies it; empty for nobody.
+    pub pilot: String,
+}
+
 /// One place a ship's pilot could fly to, as its helm's screen of worlds shows it (`net::ToClient::Ways`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Way {

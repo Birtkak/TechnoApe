@@ -404,8 +404,11 @@ pub enum ToClient {
     /// A ship's lift-off ([draft], `liftoff`): the checklist to its pilot, the count to those near, the news of it to everyone.
     LiftOff(crate::liftoff::Told),
     /// Where the ship this player flies can go ([draft], `ship::Way`), the space station first; none of it while it is on its way between two
-    /// bodies. Last variant.
+    /// bodies.
     Ways(Vec<crate::ship::Way>),
+    /// The ships and the space station, for the map ([draft], `ship::Place`): once it has its name, and whenever one of them moved, looked at
+    /// once a second. Last variant.
+    Places(Vec<crate::ship::Place>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -640,6 +643,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) => true,
+        ToClient::Places(v) => v.iter().all(|p| (p.body as usize) < world.bodies.len()),
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
         ToClient::Rigid { full, loose, .. } => {
             full.iter().all(|b| {

@@ -59,6 +59,7 @@ mod luna;
 mod elevator;
 mod balloons;
 mod ships;
+mod places;
 mod liftoff;
 mod loader;
 mod chutes;
@@ -746,6 +747,8 @@ pub struct Server {
     ships: Vec<ships::Ship>,
     tanks: BTreeMap<PileKey, f64>,
     flown: BTreeSet<PileKey>,
+    /// The ships and the station as every client was last told them (`places`).
+    places_sent: Vec<engine::ship::Place>,
     /// The fuel loaders and the tanks that stand ([draft], `loader`).
     fuelling: loader::Fuelling,
     /// The gravimeters' kept columns, and the reads asked and not yet answered (player, instrument), the first

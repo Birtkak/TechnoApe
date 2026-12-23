@@ -7,8 +7,11 @@
 //! pictures as they are made and the seen-masks when they changed.
 use crate::app::App;
 use crate::menu::Menu;
-use crate::{globe, hud, nav};
+use crate::places::{self, Act, Button, Card, Pick, Row, Shown, View, AMBER, GREEN, GREY, RED, WHITE};
+use crate::{globe, hud, nav, ways};
 use engine::blocks::BLOCKS;
+use engine::net::ToServer;
+use engine::ship::{Can, Dock, Goal, What, STATION};
 use engine::survey::Finding;
 use engine::world::INERTIAL;
 use glam::DVec3;
@@ -27,6 +30,18 @@ const TOPS_A_FRAME: usize = 64;
 /// big meteorite's crater and blanket is some 25,000 columns: 8,000 cut it off along tile edges
 /// (bugs/2026-11-30_19-42-26, 20-21-00); a whole screen of edits at the deepest zoom fits in this.
 pub(crate) const EDITS_MAX: usize = 200_000;
+/// The station's number among the places (`Server::places`).
+const STATION_ID: u64 = 0;
+/// The colours of ships, the station and satellites on the map.
+const SHIP: [f32; 3] = [0.44, 0.83, 1.0];
+const ORBITS: [f32; 3] = [0.75, 0.87, 1.0];
+const TOP_DOWN: &str = "Rock, from the top down";
+
+/// Who found it, and whether it is still there.
+fn found_by(f: &Finding) -> String {
+    format!("Found by {}{}", f.by, if f.mined { ", mined out" } else { "" })
+}
+
 /// The sun's colour on the map.
 const SUN: [f32; 3] = [1.0, 0.86, 0.45];
 
@@ -149,22 +164,44 @@ impl App {
         globe::least(self.world.bodies[b].radius, globe::extent(&self.world, b))
     }
 
-    /// The globe of the body the player is at.
+    /// The map opened on the body the player is at; at a ship's helm in the Travel view, on where the ship is bound.
     pub(crate) fn globe_open(&mut self) {
-        (self.globe.picked, self.globe.finding) = (None, None);
         let on = self.world.frame_at(self.me.pos);
-        self.globe_focus(if on < self.world.bodies.len() { on } else { 0 }, true);
+        let on = if on < self.world.bodies.len() { on } else { self.world.nearest(self.me.pos) };
+        self.globe_focus(on, true);
+        (self.globe.picked, self.globe.list) = (None, 0);
+        if let Some(h) = self.helm {
+            self.ways_pics();
+            self.globe_view(View::Travel);
+            self.globe.picked = h.to.map(Goal::of).map(|g| g.body().map_or(Pick::Place(STATION_ID), |b| Pick::World(b as usize)));
+        } else if !self.globe_views().contains(&self.globe.page) {
+            self.globe_view(View::Land);
+        }
         self.set_menu(Some(Menu::Globe));
     }
 
-    /// The globe's inputs (`act`): map opens or closes (at a ship's helm the worlds it can fly to, `ways`); globe:spin:dx:dy turns it as a drag of that many px;
+    /// The views there are now: Travel only once there is something to travel with or to ([draft]).
+    fn globe_views(&self) -> Vec<View> {
+        let g = &self.globe;
+        let travels = self.creative || self.helm.is_some() || !g.sats.is_empty() || !g.places.is_empty() || (1..self.world.bodies.len()).contains(&self.world.frame_at(self.me.pos));
+        View::ALL.into_iter().filter(|v| travels || *v != View::Travel).collect()
+    }
+
+    /// The map in view `v`: its first picture, no ore alone, and no card of a thing it does not list.
+    fn globe_view(&mut self, v: View) {
+        if self.globe.page != v {
+            (self.globe.page, self.globe.mode, self.globe.ore, self.globe.picked, self.globe.list) = (v, v.modes()[0], None, None, 0);
+        }
+    }
+
+    /// The globe's inputs (`act`): map opens or closes (at a ship's helm in its Travel view); globe:spin:dx:dy turns it as a drag of that many px;
     /// globe:zoom:f zooms by f; globe:zoomto:z sets zoom (1 whole globe, under 1 the system, 0 the whole system);
-    /// globe:focus:<body> goes to that body's globe; globe:click clicks at the pointer (acts=).
+    /// globe:focus:<body> goes to that body's globe; globe:click clicks at the pointer (acts=);
+    /// globe:mode:<view or picture> switches the view, globe:pick:<name> clicks that row of the list, globe:list:<n> scrolls it.
     pub(crate) fn globe_act(&mut self, a: &str) {
         let num = |k: usize| a.split(':').nth(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
         match a {
             "map" if self.menu == Some(Menu::Globe) => self.set_menu(None),
-            "map" if self.menu == Some(Menu::Ways) || self.menu.is_none() && !self.texting() && self.helm.is_some() => self.ways_open(),
             "map" if self.menu.is_none() && !self.texting() => self.globe_open(),
             _ if self.menu != Some(Menu::Globe) => {}
             a if a.starts_with("globe:spin:") => self.globe.view.drag(num(2), num(3)),
@@ -178,11 +215,38 @@ impl App {
                 }
             }
             "globe:click" => self.globe_click(),
-            "globe:mode" => self.globe.mode = self.globe.mode.next(),
-            a if a.starts_with("globe:mode:") => match globe::Mode::ALL.iter().find(|m| m.name().eq_ignore_ascii_case(&a["globe:mode:".len()..])) {
-                Some(&m) => self.globe.mode = m,
-                None => self.note(format!("no map mode '{}'", &a["globe:mode:".len()..])),
-            },
+            // the next view; or one by its name, or by a picture it has
+            "globe:mode" => {
+                let v = self.globe_views();
+                let k = v.iter().position(|v| *v == self.globe.page).map_or(0, |k| (k + 1) % v.len());
+                self.globe_view(v[k]);
+            }
+            a if a.starts_with("globe:mode:") => {
+                let name = &a["globe:mode:".len()..];
+                if let Some(&v) = View::ALL.iter().find(|v| v.name().eq_ignore_ascii_case(name)) {
+                    self.globe_view(v);
+                } else if let Some(&m) = globe::Mode::ALL.iter().find(|m| m.name().eq_ignore_ascii_case(name)) {
+                    if !self.globe.page.modes().contains(&m) {
+                        self.globe_view(View::of(m));
+                    }
+                    self.globe.mode = m;
+                } else {
+                    self.note(format!("no map view '{name}'"));
+                }
+            }
+            a if a.starts_with("globe:list:") => {
+                let sh = self.globe_shown();
+                let (lw, lh) = self.ui_size();
+                let first = places::sheet(&sh, lw, lh).rows.start;
+                self.globe.list = (first as f64 + num(2)).max(0.0) as usize;
+            }
+            a if a.starts_with("globe:pick:") => {
+                let name = &a["globe:pick:".len()..];
+                match self.globe_shown().rows.into_iter().find(|r| r.name.eq_ignore_ascii_case(name)) {
+                    Some(r) => self.globe_go(r.pick),
+                    None => self.note(format!("no '{name}' in the map's list")),
+                }
+            }
             _ => {}
         }
     }
@@ -201,7 +265,20 @@ impl App {
     /// A press on the globe (not on a button): a drag begins; it is a click if the pointer has not moved
     /// when it is let go (`globe_release`).
     pub(crate) fn globe_press(&mut self) {
+        let (lw, lh) = self.ui_size();
+        if places::sheet(&self.globe_shown(), lw, lh).covers(self.pointer) {
+            return;
+        }
         self.globe.drag = Some((self.pointer, false));
+    }
+
+    /// The wheel `y` notches up: the list scrolls under the pointer, else the globe comes nearer.
+    pub(crate) fn globe_wheel(&mut self, y: f64) {
+        let (lw, lh) = self.ui_size();
+        if places::sheet(&self.globe_shown(), lw, lh).on_list(self.pointer) {
+            return self.act(&format!("globe:list:{}", -y.signum() * y.abs().ceil() * 2.0));
+        }
+        self.act(&format!("globe:zoom:{}", 1.25f64.powf(y)));
     }
 
     /// The pointer moved to `to` (UI pixels): a drag turns the globe with it.
@@ -222,18 +299,15 @@ impl App {
         }
     }
 
-    /// The waypoint drawn nearest the pointer on the shown body, within 12 pixels.
-    fn globe_mark_under(&self) -> Option<usize> {
+    /// The thing of the list drawn nearest the pointer on the shown body, within 12 pixels.
+    fn globe_mark_under(&self) -> Option<Pick> {
         let (b, g) = (self.globe.body, &self.globe);
         let (x, y) = (self.pointer.0 as f64, self.pointer.1 as f64);
-        self.waypoints
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| p.body == b)
-            .filter_map(|(k, p)| g.at(b, &g.view, p.rel).map(|(px, py)| (k, (px - x).hypot(py - y))))
-            .filter(|(_, d)| *d < 12.0)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(k, _)| k)
+        let far = |rel: DVec3| g.at(b, &g.view, rel).map(|(px, py)| (px - x).hypot(py - y)).filter(|d| *d < 12.0);
+        // (every satellite is drawn, and those of a kind share a row)
+        let sats = g.sats.iter().filter(|s| g.page == View::Travel && s.orbit.body as usize == b).map(|s| (Pick::Sats(s.kind), s.orbit.at(&self.world, self.world.time) - self.world.bodies[b].centre));
+        let rows = self.globe_things(b).into_iter().filter(|r| !matches!(r.pick, Pick::Finding(_) | Pick::Sats(_) | Pick::You)).filter_map(|r| Some((r.pick, r.at?)));
+        rows.chain(sats).filter_map(|(p, rel)| Some((p, far(rel)?))).min_by(|a, b| a.1.total_cmp(&b.1)).map(|p| p.0)
     }
 
     /// Where a finding is drawn (ADR 0475) and half its blotch's width: the hole's reach, or enough to see; none in the system.
@@ -254,13 +328,6 @@ impl App {
         near.min_by(|a, b| a.1.total_cmp(&b.1)).map(|f| f.0)
     }
 
-    /// The picked finding while the map shows it, and its blotch.
-    fn globe_found(&self) -> Option<(&Finding, (f32, f32, f32))> {
-        let at = self.globe.finding?;
-        let f = self.globe.blotches(self.globe.body).into_iter().find(|f| f.0.at == at)?.0;
-        self.globe_blotch(f).map(|b| (f, b))
-    }
-
     /// The system view's dots now (`globe::dots`): every body, then the sun.
     fn globe_dots(&self) -> Vec<globe::Dot> {
         let (g, w) = (&self.globe, &self.world);
@@ -268,8 +335,8 @@ impl App {
     }
 
     /// A click at the pointer. System view: focuses a body (as near as it was, same px a metre); on the focused body's
-    /// disc once its marks show, the globe. On the globe: a click picks the waypoint there (or none); a double click
-    /// opens its settings, or makes one on bare ground (survival: charted land only, ADR 0077) and opens it.
+    /// disc once its marks show, the globe. On the globe: a click picks the thing there (or none); a double click
+    /// opens a waypoint's settings, or makes one on bare ground (survival: charted land only, ADR 0077) and opens it.
     fn globe_click(&mut self) {
         let (at, now) = (self.pointer, Instant::now());
         let last = self.globe.clicked.replace((at, now));
@@ -282,20 +349,20 @@ impl App {
                     let (was, zoom) = (self.world.bodies[self.globe.body].radius, self.globe.zoom);
                     self.globe_focus(k, false);
                     self.globe.zoom = (zoom * self.world.bodies[k].radius / was).clamp(self.globe_least(), globe::ZOOM_MAX);
+                    self.globe.picked = (self.globe.page == View::Travel).then_some(Pick::World(k));
                     return;
                 }
                 _ => return,
             }
         }
-        self.globe.picked = self.globe_mark_under();
-        self.globe.finding = self.globe_finding_under().map(|f| f.at).filter(|_| self.globe.picked.is_none());
-        // (a double click on a finding makes no waypoint over it)
-        if !double || self.globe.finding.is_some() {
+        self.globe.picked = self.globe_mark_under().or_else(|| self.globe_finding_under().map(|f| Pick::Finding(f.at)));
+        // (a double click on anything but a waypoint makes none over it)
+        if !double || self.globe.picked.is_some_and(|p| !matches!(p, Pick::Waypoint(_))) {
             return;
         }
         // (the next click begins anew)
         self.globe.clicked = None;
-        if let Some(k) = self.globe.picked {
+        if let Some(Pick::Waypoint(k)) = self.globe.picked {
             self.waypoint_from_list = false;
             return self.set_menu(Some(Menu::Waypoint(k)));
         }
@@ -315,17 +382,9 @@ impl App {
     /// The settings of the waypoint just made, picked on the map behind them.
     fn open_new_waypoint(&mut self) {
         let k = self.waypoints.len() - 1;
-        (self.globe.picked, self.globe.finding) = (Some(k), None);
+        self.globe.picked = Some(Pick::Waypoint(k));
         self.waypoint_from_list = false;
         self.set_menu(Some(Menu::Waypoint(k)));
-    }
-
-    /// The picked waypoint where the map shows it now: which, and its place on the page.
-    fn globe_picked(&self) -> Option<(usize, (f32, f32))> {
-        let (b, g) = (self.globe.body, &self.globe);
-        let k = g.picked?;
-        let p = self.waypoints.get(k).filter(|p| p.body == b && g.view.r >= MARKS_PX)?;
-        g.at(b, &g.view, p.rel).map(|(x, y)| (k, (x as f32, y as f32)))
     }
 
     /// The bodies in the buttons' order, each with how deep a moon it is: every body that circles the sun in row
@@ -334,39 +393,250 @@ impl App {
         globe::order(&self.world.bodies.iter().map(|b| b.parent).collect::<Vec<_>>())
     }
 
-    /// Button k of the globe's page (`globe::button`).
+    /// What the list has of world `b` in this view, nearest first within a kind: you, home, the station and the ships, the satellites, the
+    /// finds, the waypoints.
+    fn globe_things(&self, b: usize) -> Vec<Row> {
+        let (g, w) = (&self.globe, &self.world);
+        let travel = g.page == View::Travel;
+        let row = |pick: Pick, name: String, note: String, icon: ([f32; 3], usize), at: DVec3| Row { pick, name, note: (note, GREY), icon: Some(icon), depth: 1, at: Some(at) };
+        let far = |rel: DVec3| self.far_from(b, rel).map_or(String::new(), nav::far_text);
+        let mut out = Vec::new();
+        if w.frame_at(self.me.pos) == b {
+            out.push(row(Pick::You, "You".into(), String::new(), ([1.0, 0.85, 0.2], 3), self.me.pos - w.bodies[b].centre));
+        }
+        if g.page != View::Ore {
+            out.extend(self.marks.iter().enumerate().filter(|(_, m)| m.body == b).map(|(k, m)| row(Pick::Mark(k), m.name.clone(), far(m.rel), (nav::colour(m.colour), m.icon), m.rel)));
+        }
+        if matches!(g.page, View::Land | View::Travel) {
+            for p in g.places.iter().filter(|p| p.body as usize == b && (travel || p.what != What::Station)) {
+                let rel = glam::IVec3::from_array(p.at).as_dvec3();
+                let (name, icon) = if p.what == What::Station { ("Space station".to_string(), 1) } else { (if p.pilot.is_empty() { "Ship".into() } else { format!("Ship, {}", p.pilot) }, 0) };
+                let note = match p.what {
+                    What::Flies => "flying".into(),
+                    What::Docked => "docked".into(),
+                    _ => far(rel),
+                };
+                out.push(row(Pick::Place(p.id), name, note, (SHIP, icon), rel));
+            }
+        }
+        if travel {
+            for pay in engine::orbit::PAYLOADS.iter() {
+                let mut up = g.sats.iter().filter(|s| s.kind == pay.kind && s.orbit.body as usize == b);
+                if let Some(s) = up.next() {
+                    let n = 1 + up.count();
+                    out.push(row(Pick::Sats(pay.kind), pay.name.clone(), if n > 1 { format!("x{n}") } else { String::new() }, (ORBITS, 2), s.orbit.at(w, w.time) - w.bodies[b].centre));
+                }
+            }
+        }
+        // (the ones a distance apart sorted by it)
+        let near = |mut v: Vec<(f64, Row)>| {
+            v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            v.into_iter().map(|r| r.1)
+        };
+        if g.page == View::Ore {
+            out.extend(near(g.blotches(b).into_iter().map(|(f, _)| {
+                let rel = w.block_centre(f.at) - w.bodies[b].centre;
+                let name = if f.ores.is_empty() { "nothing".to_string() } else { f.ores.iter().map(|o| o.gives.as_str()).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(", ") };
+                let c = f.ores.first().and_then(|o| BLOCKS.get(o.block)).map_or([0.5; 3], |d| d.colour);
+                (self.far_from(b, rel).unwrap_or(f64::INFINITY), row(Pick::Finding(f.at), name, far(rel), (if f.mined { c.map(|v| v * 0.5) } else { c }, 1), rel))
+            }).collect()));
+        }
+        out.extend(near(self.waypoints.iter().enumerate().filter(|(_, p)| p.body == b).map(|(k, p)| {
+            let c = nav::colour(p.colour).map(|v| if p.hidden { v * 0.45 } else { v });
+            (self.waypoint_far(p).unwrap_or(f64::INFINITY), row(Pick::Waypoint(k), p.name.clone(), far(p.rel), (c, p.icon), p.rel))
+        }).collect()));
+        out
+    }
+
+    /// Where the ship flown can go, as the server last said it, and whether it is set to go there.
+    fn globe_way(&self, to: u16) -> Option<(&engine::ship::Way, bool)> {
+        let h = self.helm?;
+        let v = self.ways.list.iter().find(|v| v.to == to)?;
+        let bound = h.to.map(Goal::of).is_some_and(|g| g == Goal::of(to) || g.body() == Some(to)) && (h.dock == Dock::Away || to != STATION);
+        Some((v, bound))
+    }
+
+    /// The word beside a world or the station at a ship's helm: how long it takes, or what is missing.
+    fn globe_note(&self, to: u16) -> Option<(String, [f32; 4])> {
+        let (v, bound) = self.globe_way(to)?;
+        Some(if bound { ("On the way".into(), hud::CYAN) } else { (v.short.clone(), match v.can { Can::Go => GREEN, Can::Here => GREY, Can::No => AMBER }) })
+    }
+
+    /// All the map's page shows now.
+    pub(crate) fn globe_shown(&self) -> Shown {
+        let (g, w) = (&self.globe, &self.world);
+        // each world's name, and how many players are on it when any are
+        let on = globe::players_on(w, &g.others, g.id);
+        let mut rows = Vec::new();
+        for (b, depth) in self.globe_order() {
+            let name = if on[b].is_empty() { w.bodies[b].name.clone() } else { format!("{} ({})", w.bodies[b].name, on[b].len()) };
+            let ships = g.places.iter().filter(|p| p.body as usize == b && p.what != What::Station).count();
+            let note = match (g.page, ships) {
+                (View::Travel, _) if self.helm.is_some() => self.globe_note(b as u16).unwrap_or_default(),
+                (View::Travel, 1) => ("1 ship".into(), GREY),
+                (View::Travel, n) if n > 1 => (format!("{n} ships"), GREY),
+                _ => Default::default(),
+            };
+            rows.push(Row { pick: Pick::World(b), name, note, icon: None, depth, at: None });
+            // (the station is always listed: a ship may go there from any world)
+            let things = self.globe_things(b).into_iter().filter(|r| b == g.body || r.pick == Pick::Place(STATION_ID));
+            rows.extend(things.map(|r| {
+                let note = Some(r.pick).filter(|p| *p == Pick::Place(STATION_ID)).and_then(|_| self.globe_note(STATION)).unwrap_or(r.note);
+                Row { depth: depth + 1, note, ..r }
+            }));
+        }
+        let ores = if g.page == View::Ore { g.ores(g.body).into_iter().map(|o| o.0).collect() } else { Vec::new() };
+        // (the legend is at most this high: three rows of provinces)
+        let foot = if g.mode == globe::Mode::Terrain { 0.0 } else { 210.0 };
+        Shown { views: self.globe_views(), view: g.page, ores, rows, scroll: g.list, card: self.globe_card(), foot }
+    }
+
+    /// The card of what is picked; at a helm with nothing picked, what to do.
+    fn globe_card(&self) -> Option<Card> {
+        let (g, w) = (&self.globe, &self.world);
+        let far = |body: usize, rel: DVec3| self.far_from(body, rel).map_or(String::new(), |m| format!("{} from you", nav::far_text(m)));
+        let act = |a: Act, s: &str| (a, s.to_string());
+        match g.picked {
+            None if self.helm.is_some() && g.page == View::Travel => Some(Card { title: "Where to?".into(), lines: vec![(self.globe_busy().unwrap_or("Pick a world or the station in the list, or on the map.".into()), WHITE)], ..Default::default() }),
+            None | Some(Pick::You) => None,
+            Some(Pick::World(b)) => {
+                let (mut lines, acts) = self.globe_trip(b as u16, "Sit down in a ship's cockpit to fly here.");
+                let body = w.bodies.get(b)?;
+                if w.frame_at(self.me.pos) == b && self.helm.is_none() {
+                    lines = vec![("You are here.".into(), WHITE)];
+                }
+                if body.gas {
+                    lines.push(("There is no ground to land on.".into(), AMBER));
+                }
+                lines.push(self.globe_air(b));
+                Some(Card { title: body.name.clone(), lines, acts, pic: Some(b + 1) })
+            }
+            Some(Pick::Place(id)) => {
+                let p = g.places.iter().find(|p| p.id == id)?;
+                let there = far(p.body as usize, glam::IVec3::from_array(p.at).as_dvec3());
+                Some(match p.what {
+                    What::Station => {
+                        let (lines, acts) = self.globe_trip(STATION, "Fly a ship here, or go up in a crew capsule from a launch gantry.");
+                        Card { title: "Space station".into(), lines, acts, pic: Some(0) }
+                    }
+                    what => {
+                        let on = w.bodies.get(p.body as usize).map_or("", |b| b.name.as_str());
+                        let does = match what {
+                            What::Docked => "Docked at the space station.".to_string(),
+                            What::Flies => format!("Flying, nearest to {on}."),
+                            _ => format!("Standing on {on}."),
+                        };
+                        let who = if p.pilot.is_empty() { "Nobody is flying it.".into() } else { format!("{} is at the helm.", p.pilot) };
+                        let acts = if what == What::Stands { vec![act(Act::Mark, "Make a waypoint")] } else { Vec::new() };
+                        Card { title: "Ship".into(), lines: vec![(does, WHITE), (who, WHITE), (there, GREY)], acts, pic: None }
+                    }
+                })
+            }
+            Some(Pick::Mark(k)) => {
+                let m = self.marks.get(k)?;
+                let what = if m.colour == nav::DEATH_K { "You died here. What you dropped lies here until you take it." } else { "You wake up here when you die." };
+                Some(Card { title: m.name.clone(), lines: vec![(what.into(), WHITE), (far(m.body, m.rel), GREY)], ..Default::default() })
+            }
+            Some(Pick::Waypoint(k)) => {
+                let p = self.waypoints.get(k)?;
+                let mut lines = vec![(far(p.body, p.rel), WHITE)];
+                if p.hidden {
+                    lines.push(("Hidden: only the map shows it.".into(), GREY));
+                }
+                Some(Card { title: p.name.clone(), lines, acts: vec![act(Act::Edit, "Edit"), act(Act::Hide, if p.hidden { "Show it" } else { "Hide it" }), act(Act::Delete, "Delete")], pic: None })
+            }
+            Some(Pick::Finding(at)) => {
+                let f = g.findings.iter().find(|f| f.at == at)?;
+                let body = at.body as usize;
+                let mut lines = vec![(far(body, w.block_centre(at) - w.bodies.get(body)?.centre), GREY)];
+                lines.extend(f.ore_lines().into_iter().map(|l| (l, WHITE)));
+                lines.push((TOP_DOWN.into(), hud::CYAN));
+                lines.extend(f.layer_lines().into_iter().map(|l| (l, GREY)));
+                Some(Card { title: found_by(f), lines, acts: vec![act(Act::Mined, if f.mined { "Not mined out" } else { "Mined out" }), act(Act::Mark, "Make a waypoint")], pic: None })
+            }
+            Some(Pick::Sats(kind)) => {
+                let pay = engine::orbit::of(kind);
+                let n = g.sats.iter().filter(|s| s.kind == kind && s.orbit.body as usize == g.body).count();
+                (n > 0).then(|| Card { title: pay.name.clone(), lines: vec![(format!("{}.", pay.does.trim_end_matches('.')), WHITE)], ..Default::default() })
+            }
+        }
+    }
+
+    /// What a ship between two worlds says, which nothing can be asked of.
+    fn globe_busy(&self) -> Option<String> {
+        let h = self.helm.filter(|h| h.eta > 0.0)?;
+        let name = |b: usize| self.world.rows.get(b).map_or(String::new(), |r| r.name.clone());
+        Some(format!("{}, there in {}. The ship cannot turn round on the way.", ways::doing(&h, &name(self.world.nearest(self.me.pos)), |b| name(b as usize)), ways::clock(h.eta)))
+    }
+
+    /// The card's words and key about a trip to `to` with the ship flown; `without`: what is said with none.
+    fn globe_trip(&self, to: u16, without: &str) -> (Vec<(String, [f32; 4])>, Vec<(Act, String)>) {
+        if self.helm.is_none() {
+            return (vec![(without.into(), WHITE)], Vec::new());
+        }
+        if let Some(s) = self.globe_busy() {
+            return (vec![(s, WHITE)], Vec::new());
+        }
+        let docked = self.helm.is_some_and(|h| h.dock != Dock::Away) && to == STATION;
+        match self.globe_way(to) {
+            None => (vec![("Asking the ship's computer...".into(), GREY)], Vec::new()),
+            Some((_, true)) => (vec![("The ship is set to go here.".into(), hud::CYAN)], vec![(Act::Stop, "Call it off".into())]),
+            Some((v, _)) if v.can == Can::Go => (vec![(v.say.clone(), WHITE)], vec![(Act::Fly(to), if docked { "Step inside" } else { "Fly here" }.into())]),
+            Some((v, _)) => (vec![(v.say.clone(), if v.can == Can::No { AMBER } else { WHITE })], Vec::new()),
+        }
+    }
+
+    /// Whether an ape breathes on world `b`, in words (the air's lines, `globe::air_lines`).
+    fn globe_air(&self, b: usize) -> (String, [f32; 4]) {
+        let gases = match self.globe.totals.iter().find(|t| t.body as usize == b) {
+            Some(t) => t.air.map(|a| a.gases()),
+            None => self.world.rows.get(b).and_then(|r| r.gases),
+        };
+        match globe::air_lines(gases.as_ref(), 0.0).into_iter().map(|l| l.1).max() {
+            _ if gases.is_none() => ("There is no air: wear a suit.".into(), RED),
+            Some(globe::Safe::Deadly) => ("The air there kills: wear a suit.".into(), RED),
+            Some(globe::Safe::Hard) => ("The air there is hard to breathe.".into(), AMBER),
+            _ => ("You can breathe there.".into(), GREEN),
+        }
+    }
+
+    /// A row of the list clicked: a world's globe, or the globe turned to a thing on it and its card.
+    fn globe_go(&mut self, pick: Pick) {
+        if let Pick::World(b) = pick {
+            self.ways_pics();
+            self.globe_focus(b, false);
+            self.globe.picked = (self.globe.page == View::Travel).then_some(pick);
+            // (the last world's things leave the list: what is clicked stays on it)
+            let k = self.globe_shown().rows.iter().position(|r| r.pick == pick).unwrap_or(0);
+            self.globe.list = self.globe.list.min(k);
+            return;
+        }
+        let found = self.globe_order().into_iter().find_map(|(b, _)| self.globe_things(b).into_iter().find(|r| r.pick == pick).and_then(|r| Some((b, r.at?))));
+        let Some((b, rel)) = found else { return };
+        self.ways_pics();
+        // (as near as it was, when it was a globe)
+        let zoom = if b == self.globe.body { self.globe.zoom.max(1.0) } else { 1.0 };
+        self.globe_focus(b, false);
+        let (lat, lon) = nav::geo(rel, self.globe.zeros[b]);
+        (self.globe.view.lat, self.globe.view.lon, self.globe.zoom) = (lat.clamp(-89.0, 89.0), lon, zoom);
+        self.globe.picked = Some(pick);
+    }
+
+    /// Key k of the map's page (`places::sheet`).
     pub(crate) fn globe_button(&mut self, k: usize) {
-        use globe::Button;
-        let order = self.globe_order();
-        let ores = self.globe.ores(self.globe.body);
-        let found = self.globe_found().map(|(f, _)| (f.at, f.mined));
-        match globe::button(k, order.len(), ores.len(), found.is_some()) {
+        let (lw, lh) = self.ui_size();
+        let Some(what) = places::sheet(&self.globe_shown(), lw, lh).keys.get(k).map(|k| k.what) else { return };
+        match what {
+            Button::View(v) => self.globe_view(v),
+            Button::Mode(m) => self.globe.mode = m,
             // (the ore shown alone, pressed again: all of them)
-            Some(Button::Ore(k)) => self.globe.ore = Some(ores[k].0.clone()).filter(|o| self.globe.ore.as_ref() != Some(o)),
-            Some(Button::Mined) => {
-                if let Some((at, mined)) = found {
-                    self.link.send(engine::net::ToServer::Mined(at, !mined));
-                }
+            Button::Ore(k) => {
+                let ore = self.globe.ores(self.globe.body).into_iter().nth(k).map(|o| o.0);
+                self.globe.ore = ore.filter(|o| self.globe.ore.as_ref() != Some(o));
             }
-            Some(Button::Body(k)) => self.globe_focus(order[k].0, false),
-            // (at a ship's helm the map's other page: the worlds to fly to, `ways`)
-            Some(Button::Back) => if self.helm.is_some() { self.ways_open() } else { self.set_menu(None) },
-            Some(Button::Waypoints) => {
-                self.waypoints_back = Menu::Globe;
-                self.set_menu(Some(Menu::Waypoints));
-            }
-            Some(Button::Edit) => {
-                if let Some(k) = self.globe.picked {
-                    self.waypoint_from_list = false;
-                    self.set_menu(Some(Menu::Waypoint(k)));
-                }
-            }
-            Some(Button::Delete) => {
-                if let Some(k) = self.globe.picked.take() {
-                    self.remove_waypoint(k);
-                }
-            }
-            Some(Button::Here) => {
+            Button::Go(pick) => self.globe_go(pick),
+            Button::Close => self.set_menu(None),
+            Button::Here => {
                 let at = self.me.pos;
                 let body = self.world.frame_at(at);
                 if body == INERTIAL {
@@ -376,66 +646,43 @@ impl App {
                     self.open_new_waypoint();
                 }
             }
-            Some(Button::Tab(m)) => self.globe.mode = m,
-            None => {}
+            Button::Act(a) => self.globe_do(a),
+        }
+    }
+
+    /// The card's key `a` pressed.
+    fn globe_do(&mut self, a: Act) {
+        let picked = self.globe.picked;
+        match (a, picked) {
+            (Act::Fly(_) | Act::Stop, _) => {
+                self.link.send(ToServer::Bound(if let Act::Fly(to) = a { Some(to) } else { None }));
+                self.set_menu(None);
+            }
+            (Act::Edit, Some(Pick::Waypoint(k))) => {
+                self.waypoint_from_list = false;
+                self.set_menu(Some(Menu::Waypoint(k)));
+            }
+            (Act::Hide, Some(Pick::Waypoint(k))) => self.hide_waypoint(k),
+            (Act::Delete, Some(Pick::Waypoint(k))) => self.remove_waypoint(k),
+            (Act::Mined, Some(Pick::Finding(at))) => {
+                if let Some(f) = self.globe.findings.iter().find(|f| f.at == at) {
+                    self.link.send(ToServer::Mined(at, !f.mined));
+                }
+            }
+            (Act::Mark, Some(pick)) => {
+                let b = self.globe.body;
+                if let Some(rel) = self.globe_things(b).into_iter().find(|r| r.pick == pick).and_then(|r| r.at) {
+                    self.drop_waypoint(b, rel);
+                    self.open_new_waypoint();
+                }
+            }
+            _ => {}
         }
     }
 
     pub(crate) fn globe_items(&self) -> Vec<String> {
-        // each body's name, and how many players are on it when any are
-        let on = globe::players_on(&self.world, &self.globe.others, self.globe.id);
-        let named = |b: usize| match on[b].len() {
-            0 => self.world.bodies[b].name.clone(),
-            n => format!("{} ({n})", self.world.bodies[b].name),
-        };
-        let modes = globe::Mode::ALL.iter().map(|m| m.name().to_string());
-        let mut words = globe::WORDS.map(String::from);
-        if self.helm.is_some() {
-            words[0] = "Where to fly".into();
-        }
-        self.globe_order().iter().map(|&(b, _)| named(b)).chain(words).chain(modes).chain(self.globe.ores(self.globe.body).into_iter().map(|o| o.0)).chain(self.globe_picks()).collect()
-    }
-
-    /// The words of the buttons under what is picked: a finding's one, or a waypoint's two.
-    fn globe_picks(&self) -> Vec<String> {
-        match (self.globe_found(), self.globe_picked()) {
-            (Some((f, _)), _) => vec![if f.mined { "Not mined out" } else { "Mined out" }.into()],
-            (_, Some(_)) => globe::PICKED.map(String::from).into(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// The buttons' boxes: a body's a row, a moon's indented under its planet, then `globe::WORDS`; then the modes' tabs in a row
-    /// along the top, in the middle of a page `lw` wide; the ores' in rows under them; then those under what is picked.
-    fn globe_boxes(&self, lw: f32, lh: f32) -> Vec<[f32; 4]> {
-        let order = self.globe_order();
-        let mut boxes: Vec<[f32; 4]> = order.iter().enumerate().map(|(k, &(_, d))| [24.0 + 18.0 * d as f32, 70.0 + 36.0 * k as f32, 200.0 - 18.0 * d as f32, 30.0]).collect();
-        boxes.extend((0..globe::WORDS.len()).map(|k| [24.0, 78.0 + 36.0 * (order.len() + k) as f32, 248.0, 30.0]));
-        let widths: Vec<f32> = globe::Mode::ALL.iter().map(|m| hud::text_width(m.name()) + 28.0).collect();
-        let mut x = (lw - widths.iter().sum::<f32>() - 6.0 * (widths.len() - 1) as f32) / 2.0;
-        for w in widths {
-            boxes.push([x, 16.0, w, 30.0]);
-            x += w + 6.0;
-        }
-        // (between the bodies' column and the air's)
-        let (mut x, mut y) = (288.0, 52.0);
-        for (o, _) in self.globe.ores(self.globe.body) {
-            let w = hud::text_width(&o) + 48.0;
-            if x + w > lw - 280.0 && x > 288.0 {
-                (x, y) = (288.0, y + 36.0);
-            }
-            boxes.push([x, y, w, 30.0]);
-            x += w + 6.0;
-        }
-        if let Some((_, (x, y, r))) = self.globe_found() {
-            let w = hud::text_width("Not mined out") + 24.0;
-            boxes.push([(x - w / 2.0).clamp(4.0, lw - w - 4.0), (y + r + 8.0).min(lh - 140.0), w, 30.0]);
-        } else if let Some((_, (x, y))) = self.globe_picked() {
-            // (whole on the page wherever the waypoint is, over the hint at its foot)
-            let (x, y) = (x.clamp(112.0, lw - 126.0), (y + 18.0).min(lh - 140.0));
-            boxes.extend([[x - 108.0, y, 100.0, 30.0], [x - 2.0, y, 124.0, 30.0]]);
-        }
-        boxes
+        let (lw, lh) = self.ui_size();
+        places::sheet(&self.globe_shown(), lw, lh).keys.into_iter().map(|k| k.words).collect()
     }
 
     /// The mode's legend in the page's lower right: its ramp with its units, or its swatches.
@@ -661,11 +908,20 @@ impl App {
             }
         }
         // the satellites over this side of the body ([draft]): a small blue square with its two wings, and its name
-        for s in g.sats.iter().filter(|s| s.orbit.body as usize == b && marks) {
+        for s in g.sats.iter().filter(|s| s.orbit.body as usize == b && marks && g.page == View::Travel) {
             if let Some((x, y)) = at(s.orbit.at(w, w.time) - body.centre) {
                 p.rect(x - 7.0, y - 2.0, 14.0, 4.0, [0.20, 0.38, 0.72, 1.0], 0);
                 p.rect(x - 2.0, y - 3.0, 4.0, 6.0, [0.95, 0.78, 0.25, 1.0], 0);
                 p.text_px(x + 10.0, y - 6.0, &engine::orbit::of(s.kind).name, [0.75, 0.87, 1.0, 0.9], hud::SMALL);
+            }
+        }
+        // home, the ships and the station as the list has them ([draft])
+        for r in self.globe_things(b).iter().filter(|r| marks && matches!(r.pick, Pick::Mark(_) | Pick::Place(_))) {
+            if let (Some((x, y)), Some((c, kind))) = (r.at.and_then(at), r.icon) {
+                hud::icon(p, x + 1.5, y + 1.5, 8.0, kind, [0.0, 0.0, 0.0, 0.8]);
+                hud::icon(p, x, y, 8.0, kind, [c[0], c[1], c[2], 1.0]);
+                p.rect(x + 10.0, y - 8.0, hud::text_width(&r.name) + 4.0, 16.0, [0.0, 0.0, 0.0, 0.55], 0);
+                p.text_px(x + 12.0, y - 6.0, &r.name, [c[0], c[1], c[2], 1.0], hud::SMALL);
             }
         }
         // what the prospecting drills found (ADR 0475): a blotch in its ores' colours on a dark edge, faint once mined out; a hole that
@@ -762,48 +1018,28 @@ impl App {
                 p.text_px(x - 8.0, y + 10.0, "you", [1.0, 0.85, 0.2, 0.95], hud::SMALL);
             }
         }
-        // The buttons (focused body's lit), the body's name, and the place under the pointer in compass notation.
-        let boxes = self.globe_boxes(lw, lh);
-        let items = self.globe_items();
-        let order = self.globe_order();
+        // the page's keys, its list and its card (`places`), the body's name, and the place under the pointer in compass notation
+        let shown = self.globe_shown();
+        let sheet = places::sheet(&shown, lw, lh);
         let ores = g.ores(b);
-        for (k, bx) in boxes.iter().enumerate() {
-            let what = globe::button(k, order.len(), ores.len(), self.globe_found().is_some());
-            // (the waypoints' three: your own gold marks where you are, green edits, red deletes)
-            let tint = match what {
-                Some(globe::Button::Here) => Some(([1.0, 0.85, 0.2], 3)),
-                Some(globe::Button::Edit) => Some(([0.35, 0.9, 0.4], 1)),
-                Some(globe::Button::Delete) => Some(([1.0, 0.35, 0.3], usize::MAX)),
-                _ => None,
-            };
-            let on = match what {
-                Some(globe::Button::Body(k)) => order[k].0 == b,
-                Some(globe::Button::Tab(m)) => m == g.mode,
-                Some(globe::Button::Ore(k)) => g.ore.as_ref() == Some(&ores[k].0),
-                _ => false,
-            };
-            let lit = on || self.pointer.0 >= bx[0] && self.pointer.0 < bx[0] + bx[2] && self.pointer.1 >= bx[1] && self.pointer.1 < bx[1] + bx[3];
-            let [r, gr, bl] = tint.map_or([0.95, 0.85, 0.45], |t| t.0);
-            p.rect(bx[0], bx[1], bx[2], bx[3], if lit { [r, gr, bl, 0.9] } else if tint.is_some() { [r * 0.25, gr * 0.25, bl * 0.25, 0.9] } else { [0.15, 0.15, 0.2, 0.85] }, 0);
-            let ink = if lit { [0.05, 0.05, 0.08, 1.0] } else { [1.0, 1.0, 1.0, 0.95] };
-            let mut x = bx[0] + 12.0;
-            if let Some(([r, gr, bl], kind)) = tint {
-                let (c, y) = (if lit { ink } else { [r, gr, bl, 1.0] }, bx[1] + bx[3] / 2.0);
-                // (a minus for Delete, beside `hud::icon`'s plus)
-                if kind == usize::MAX { p.rect(x, y - 3.0, 18.0, 6.0, c, 0) } else { hud::icon(p, x + 9.0, y, 9.0, kind, c) }
-                x += 28.0;
+        let on = |k: Button| match k {
+            Button::View(v) => v == g.page,
+            Button::Mode(m) => m == g.mode,
+            Button::Ore(k) => g.ore.as_ref() == ores.get(k).map(|o| &o.0),
+            Button::Go(pick) => g.picked.map_or(pick == Pick::World(b), |p| p == pick),
+            _ => false,
+        };
+        let ore = |k: usize| ores.get(k).and_then(|o| BLOCKS.get(o.1)).map_or([0.5; 3], |d| d.colour);
+        places::draw(p, &shown, &sheet, self.pointer, on, ore, |p, k, x, y, px| {
+            if let Some(Some(pic)) = self.ways.pics.get(k) {
+                pic.draw(p, x, y, px);
             }
-            // (an ore's button has its colour)
-            if let Some([r, gr, bl]) = ores.get(if let Some(globe::Button::Ore(k)) = what { k } else { usize::MAX }).and_then(|o| BLOCKS.get(o.1)).map(|d| d.colour) {
-                p.rect(x - 1.0, bx[1] + 8.0, 14.0, 14.0, [0.0, 0.0, 0.0, 1.0], 0);
-                p.rect(x, bx[1] + 9.0, 12.0, 12.0, [r, gr, bl, 1.0], 0);
-                x += 20.0;
-            }
-            p.text_flat(x, bx[1] + 8.0, &items[k], ink, hud::PX);
-        }
+        });
         p.text_px(24.0, 20.0, &body.name, [1.0, 1.0, 1.0, 0.95], hud::PX * 1.5);
         if !sys {
             self.globe_legend(p, lw, lh);
+        }
+        if !sys && g.page == View::Weather && shown.card.is_none() {
             // the body's air by volume and its liquids by kind, in the upper right under the tabs: the server's totals
             // (ADR 0333), the row's air until they come
             let told = g.totals.iter().find(|t| t.body as usize == b);
@@ -828,16 +1064,17 @@ impl App {
         // the coordinates under the pointer are creative's, like the compass's read-out (ADR 0077)
         let under = g.pick(b, &v, self.pointer.0 as f64, self.pointer.1 as f64).filter(|_| self.creative && !sys).map(|d| format!("{} {}", body.name, nav::geo_text(nav::geo(d, zero))));
         let hint = if sys {
-            "The system: a click on a body focuses it, the wheel zooms in to its globe. A button goes to a body's globe. M or Esc closes."
+            "Click a world to go to it, wheel to come nearer."
         } else {
-            "Drag turns the globe, the wheel zooms. M or Esc closes."
+            "Drag to turn, wheel to come nearer."
         };
         p.text(24.0, lh - 34.0, hint, [0.8, 0.8, 0.85, 0.85]);
         if let Some(s) = under {
-            p.text_px(24.0, lh - 34.0 - hud::LINE * 1.6, &s, [1.0, 1.0, 1.0, 0.95], hud::PX * 1.25);
+            p.text(lw - 24.0 - hud::text_width(&s), lh - 34.0, &s, [1.0, 1.0, 1.0, 0.95]);
         }
         // how waypoints are made and changed, beside a mouse with its left button lit
-        if marks {
+        // (where there is room for it between the list and the legend)
+        if marks && g.page == View::Land && lw >= 1200.0 {
             let (w, h) = (380.0, 56.0);
             // (left of the legend on a narrow page)
             let (x, y) = (((lw - w) / 2.0).min(lw - 336.0 - w), lh - h - 44.0);
@@ -848,12 +1085,11 @@ impl App {
             p.rect(x + 16.0, y + 25.0, 20.0, 2.0, [0.85, 0.85, 0.9, 1.0], 0);
             p.rect(x + 25.0, y + 12.0, 2.0, 13.0, [0.85, 0.85, 0.9, 1.0], 0);
             p.text_px(x + 52.0, y + 12.0, "Double click: new waypoint", [0.35, 0.9, 0.4, 1.0], hud::PX * 0.8);
-            p.text_px(x + 52.0, y + 33.0, "Click a waypoint: edit or delete", [0.9, 0.9, 0.95, 1.0], hud::PX * 0.8);
+            p.text_px(x + 52.0, y + 33.0, "Click a thing: what it is", [0.9, 0.9, 0.95, 1.0], hud::PX * 0.8);
         }
         // the finding under the pointer: who found it, its ores and its rock
-        if let Some(f) = self.globe_finding_under().filter(|_| self.globe.drag.is_none()) {
-            let head = format!("Found by {}{}", f.by, if f.mined { ", mined out" } else { "" });
-            let lines = [vec![head], f.ore_lines(), vec!["Rock, from the top down".into()], f.layer_lines()].concat();
+        if let Some(f) = self.globe_finding_under().filter(|f| self.globe.drag.is_none() && g.picked != Some(Pick::Finding(f.at)) && !sheet.covers(self.pointer)) {
+            let lines = [vec![found_by(f)], f.ore_lines(), vec![TOP_DOWN.into()], f.layer_lines()].concat();
             let step = 8.0 * hud::SMALL + 6.0;
             let pw = lines.iter().map(|l| hud::text_width(l)).fold(0.0, f32::max) * hud::SMALL / hud::PX + 24.0;
             let ph = step * lines.len() as f32 + 14.0;
@@ -864,6 +1100,9 @@ impl App {
                 p.text_px(x + 12.0, y + 10.0 + step * k as f32, l, ink, hud::SMALL);
             }
         }
-        boxes
+        if g.page == View::Travel {
+            self.ways_ask();
+        }
+        sheet.keys.iter().map(|k| k.at).collect()
     }
 }

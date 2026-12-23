@@ -265,45 +265,8 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
     (out, relief)
 }
 
-/// A map-page button: bodies (by `order`), `WORDS`, the modes' tabs, the body's found ores (`State::ores`, ADR 0475),
-/// then those under what's picked: a waypoint's two (`PICKED`, ADR 0476) or a finding's one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Button {
-    Body(usize),
-    Back,
-    Here,
-    Waypoints,
-    Tab(Mode),
-    Ore(usize),
-    Edit,
-    Delete,
-    Mined,
-}
-/// The buttons under the bodies', and the picked waypoint's, in `button`'s order.
-pub const WORDS: [&str; 3] = ["Back to game", "Mark my position", "Waypoints"];
-pub const PICKED: [&str; 2] = ["Edit", "Delete"];
-
-/// Button `k` of a page of `bodies` bodies and `ores` ores, `found` when a finding is picked: the one order its words, its
-/// boxes, its drawing and its click go by.
-pub fn button(k: usize, bodies: usize, ores: usize, found: bool) -> Option<Button> {
-    Some(match k.checked_sub(bodies) {
-        None => Button::Body(k),
-        Some(0) => Button::Back,
-        Some(1) => Button::Here,
-        Some(2) => Button::Waypoints,
-        Some(t) => match t - WORDS.len() {
-            t if t < Mode::ALL.len() => Button::Tab(Mode::ALL[t]),
-            t => match t - Mode::ALL.len() {
-                t if t < ores => Button::Ore(t),
-                t if found => *[Button::Mined].get(t - ores)?,
-                t => *[Button::Edit, Button::Delete].get(t - ores)?,
-            },
-        },
-    })
-}
-
 /// What the globe's picture shows (ADR 0241, "The map's view modes"): the ground as it looks, or one field of the
-/// bake or the air painted over the same relief. Tab or the tabs on the map's page switch it.
+/// bake or the air painted over the same relief. The keys under a view of the map (`places::View`) switch it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Mode {
     #[default]
@@ -316,9 +279,6 @@ pub enum Mode {
 }
 impl Mode {
     pub const ALL: [Mode; 6] = [Mode::Terrain, Mode::Height, Mode::Heat, Mode::Wind, Mode::Rain, Mode::Rock];
-    pub fn next(self) -> Mode {
-        Mode::ALL[(self as usize + 1) % Mode::ALL.len()]
-    }
     pub fn name(self) -> &'static str {
         ["Terrain", "Height", "Heat", "Wind", "Rain", "Rock"][self as usize]
     }
@@ -670,13 +630,16 @@ pub struct State {
     pub body: usize,
     /// Where a press on the globe began, and whether it has moved since (a drag, not a click).
     pub drag: Option<((f32, f32), bool)>,
-    /// The waypoint picked by a click, and where (UI pixels) and when the last click was (a second there soon after is
-    /// a double click).
-    pub picked: Option<usize>,
+    /// What the map is looked at for, the first row of its list shown, the thing picked by a click, and where (UI pixels) and when the last
+    /// click was (a second there soon after is a double click).
+    pub page: crate::places::View,
+    pub list: usize,
+    pub picked: Option<crate::places::Pick>,
     pub clicked: Option<((f32, f32), std::time::Instant)>,
-    /// What the server's prospecting drills found (ADR 0475), the one picked by a click, and the only ore shown (None: all).
+    /// What the server's prospecting drills found (ADR 0475), and the only ore shown (`ore`; None: all).
     pub findings: Vec<Finding>,
-    pub finding: Option<Block>,
+    /// The ships and the station as the server last told them ([draft], `ToClient::Places`).
+    pub places: Vec<engine::ship::Place>,
     /// The satellites up as the server last told them ([draft], `ToClient::Satellites`); where each is follows from the clock.
     pub sats: Vec<engine::orbit::Sat>,
     /// The second the mapping satellites last marked the map.
@@ -740,12 +703,14 @@ impl State {
             zoom: 1.0,
             body: 0,
             drag: None,
+            page: Default::default(),
+            list: 0,
             picked: None,
             clicked: None,
+            places: Vec::new(),
             findings: Vec::new(),
             sats: Vec::new(),
             passed: 0.0,
-            finding: None,
             ore: None,
             file,
             zeros,
@@ -2006,15 +1971,6 @@ mod tests {
         assert_eq!(ramp(&r, 5.0), [50.0, 100.0, 25.0]);
         assert_eq!(ramp(&r, -3.0), [0.0; 3]);
         assert_eq!(ramp(&r, 99.0), [100.0, 200.0, 50.0]);
-        // bugs/2026-12-16_18-30-58-crash: every button there is has its meaning, the last tab the last mode
-        let n = 5 + WORDS.len() + Mode::ALL.len();
-        assert_eq!((button(4, 5, 0, false), button(5, 5, 0, false), button(6, 5, 0, false), button(7, 5, 0, false)), (Some(Button::Body(4)), Some(Button::Back), Some(Button::Here), Some(Button::Waypoints)));
-        assert_eq!((button(8, 5, 0, false), button(n - 1, 5, 0, false)), (Some(Button::Tab(Mode::Terrain)), Some(Button::Tab(Mode::Rock))));
-        assert_eq!((button(n, 5, 0, false), button(n + 1, 5, 0, false), button(n + 2, 5, 0, false)), (Some(Button::Edit), Some(Button::Delete), None));
-        // two ores found on the body, and a finding picked in place of a waypoint (ADR 0475)
-        assert_eq!((button(n + 1, 5, 2, false), button(n + 2, 5, 2, false), button(n + 4, 5, 2, false)), (Some(Button::Ore(1)), Some(Button::Edit), None));
-        assert_eq!((button(n + 2, 5, 2, true), button(n + 3, 5, 2, true)), (Some(Button::Mined), None));
-        assert_eq!(Mode::ALL.iter().map(|m| m.next()).collect::<Vec<_>>()[5], Mode::Terrain, "Tab comes round");
     }
 
     /// ADR 0475: a finding told again replaces its own; the map kept to one ore shows only the holes that met it, in its colour, and a body

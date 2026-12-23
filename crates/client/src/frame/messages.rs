@@ -182,9 +182,7 @@ impl App {
                 Recv::Msg(ToClient::Helm(h)) => {
                     if h.is_none() && self.helm.is_some() {
                         self.liftoff.left_helm();
-                        if self.menu == Some(crate::menu::Menu::Ways) {
-                            self.set_menu(None);
-                        }
+                        self.ways.list.clear();
                     }
                     self.helm = h;
                 }
@@ -410,6 +408,7 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Satellites(v)) => self.globe.sats = v,
+                Recv::Msg(ToClient::Places(v)) => self.globe.places = v,
                 Recv::Msg(ToClient::Tethers(v)) => self.models.tethers.told(v, std::time::Instant::now()),
                 Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),
                 // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)

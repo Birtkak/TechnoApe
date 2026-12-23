@@ -386,6 +386,7 @@ impl Server {
                         // the pole lines strung ([draft])
                         self.clients[i].link.send(ToClient::Spans(self.span_list()));
                         self.tell_satellites(Some(i));
+                        self.clients[i].link.send(ToClient::Places(self.places_sent.clone()));
                         self.tell_tethers(i);
                         // no admin plays survival (lane C, roles)
                         self.demote(i);
@@ -841,6 +842,7 @@ impl Server {
         self.note_chutes(&changed);
         self.note_space(&changed);
         self.note_ships(&changed);
+        self.places_step();
         self.note_loaders(&changed);
         self.note_drones(&changed);
         self.drones();
