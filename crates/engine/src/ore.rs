@@ -656,14 +656,8 @@ pub fn line_colour(line: &str) -> Option<[f32; 3]> {
 /// surface with water over it counts only where there is no dry one in reach: no one digs a lake bed.
 pub fn prospect(w: &crate::world::World, body: u16, feet: DVec3, reach: f64, want: &str, open: &[i64]) -> Vec<Find> {
     let Some(b) = w.bodies.get(body as usize) else { return Vec::new() };
-    struct Near<'a> {
-        wet: bool,
-        d: f64,
-        shallow: bool,
-        o: &'a OreBody,
-    }
-    let gives = |o: &OreBody| &MINERALS.kinds[o.kind as usize].gives;
-    let mut near: Vec<Near> = Vec::new();
+    // every body in reach, the wanted one's kinds alone: (whether under water, how far, whether it follows the ground, the body)
+    let mut near: Vec<(bool, f64, bool, &OreBody)> = Vec::new();
     for (k, o) in b.ores.iter().enumerate() {
         let kind = &MINERALS.kinds[o.kind as usize];
         let at = w.ore_base(body as usize) + k;
@@ -671,54 +665,79 @@ pub fn prospect(w: &crate::world::World, body: u16, feet: DVec3, reach: f64, wan
         if kind.gives.is_empty() || !want.is_empty() && kind.gives != want || spent {
             continue;
         }
-        let shallow = kind.shape.follows_ground();
-        let same = near.iter().position(|n| gives(n.o) == &kind.gives && (want.is_empty() || n.shallow == shallow));
-        // (its surface is no nearer than its middle less its longest half axis: most are passed over by that)
+        // (`distance_from` measures along the body's own level: past a quarter of the way round a small moon it shrinks again, so
+        // never under the straight line to its middle less its longest half axis)
         let least = (o.middle(b) - feet).length() - o.a.max(o.b).max(o.h);
-        if least > reach || same.is_some_and(|s| !near[s].wet && near[s].d < least) {
+        if least > reach {
             continue;
         }
-        let d = o.distance_from(b, feet);
+        let d = o.distance_from(b, feet).max(least);
+        let shallow = kind.shape.follows_ground();
         let (i, j) = (o.at.x as i32, o.at.y as i32);
         let wet = shallow && b.water_at(o.face, i, j).is_some_and(|w| b.layer_r(w.0) > b.col_height(o.face, i, j));
-        let new = Near { wet, d, shallow, o };
-        match same {
-            _ if d > reach => {}
-            Some(s) if (wet, d) < (near[s].wet, near[s].d) => near[s] = new,
-            Some(_) => {}
-            None => near.push(new),
+        if d <= reach {
+            near.push((wet, d, shallow, o));
         }
     }
-    near.sort_by(|x, y| x.d.total_cmp(&y.d));
-    let named = near.iter().enumerate().filter(|(k, n)| !want.is_empty() || *k < NEAREST || ALWAYS.contains(&gives(n.o).as_str()));
-    named.map(|(_, n)| find(w, body, feet, n.o, n.wet)).collect()
+    near.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)));
+    // the first of each ore (set to one: of each depth) with ore still standing where a player is sent
+    let mut told: Vec<(bool, Find)> = Vec::new();
+    for (wet, _, shallow, o) in near {
+        let gives = &MINERALS.kinds[o.kind as usize].gives;
+        if !told.iter().any(|(s, f)| f.ore == *gives && (want.is_empty() || *s == shallow)) {
+            told.extend(find(w, body, feet, o, wet).map(|f| (shallow, f)));
+        }
+    }
+    let off = |f: &Find| f.way.map_or(0.0, |w| w.1 as f64).hypot(f.down as f64);
+    told.sort_by(|x, y| off(&x.1).total_cmp(&off(&y.1)));
+    let named = told.into_iter().enumerate().filter(|(k, (_, f))| !want.is_empty() || *k < NEAREST || ALWAYS.contains(&f.ore.as_str()));
+    named.map(|(_, (_, f))| f).collect()
 }
 
-/// Columns round a body's middle searched for ore still standing: past them (its heart mined out) its shape's own middle is told.
-const HEART: i32 = 6;
+/// Columns round the feet searched for the nearest ore still standing, once this near a body or in the mine dug into it.
+const ROUND: i32 = 24;
 
-/// Where ore body `o` lies from `feet`: in the feet's own column if its ore stands there, else its column with ore nearest its middle.
-fn find(w: &crate::world::World, body: u16, feet: DVec3, o: &OreBody, wet: bool) -> Find {
+/// Where ore of body `o` still stands, from `feet`: in the feet's own column; else, near it, in the nearest column; else in the first
+/// column on the way to its middle and out the other side, a step or two in from the rim. None: none stands there.
+fn find(w: &crate::world::World, body: u16, feet: DVec3, o: &OreBody, wet: bool) -> Option<Find> {
     let b = &w.bodies[body as usize];
     let block = MINERALS.kinds[o.kind as usize].block;
     // the lowest and highest cell of its ore standing in a column
     let stands = |i: i32, j: i32| {
         let (lo, hi) = o.span(b, i, j, b.col_height(o.face, i, j))?;
         let ore = |z: &i32| w.block(crate::world::Block { body, face: o.face, pos: glam::IVec3::new(i, j, *z) }) == block;
-        Some(((lo..hi).find(ore)?, (lo..hi).rev().find(ore)?))
+        Some((i, j, ((lo..hi).find(ore)?, (lo..hi).rev().find(ore)?)))
     };
     let (f, fi, fj) = b.locate(feet);
     let under = (f as u8 == o.face).then(|| stands(fi as i32, fj as i32)).flatten();
-    let (mi, mj) = (o.at.x.floor() as i32, o.at.y.floor() as i32);
-    let mut round: Vec<(i32, i32)> = (-HEART..=HEART).flat_map(|x| (-HEART..=HEART).map(move |y| (x, y))).collect();
-    round.sort_by_key(|(x, y)| x * x + y * y);
-    let (i, j, (lo, hi)) = under
-        .map(|s| (fi as i32, fj as i32, s))
-        .or_else(|| round.iter().find_map(|(x, y)| Some((mi + x, mj + y, stands(mi + x, mj + y)?))))
-        .unwrap_or_else(|| {
-            let z = b.layer_of(o.middle(b).length()).floor() as i32;
-            (mi, mj, (z, z))
-        });
+    // the feet in columns of the body's face from its middle, laid out over a seam as `distance_from` does
+    let (c, x, y) = (o.middle(b), o.at.x, o.at.y);
+    let col = |di: f64, dj: f64| (b.dir(o.face as usize, x + di, y + dj) - b.dir(o.face as usize, x - di, y - dj)) * c.length();
+    let (ti, tj, d) = (col(0.5, 0.0), col(0.0, 0.5), feet - c);
+    let (dx, dy) = if f as u8 == o.face { (fi - x, fj - y) } else { (d.dot(ti) / ti.length_squared(), d.dot(tj) / tj.length_squared()) };
+    let (away, rim) = (dx.hypot(dy), o.a.max(o.b) + 1.0);
+    let round = || {
+        if away > rim + ROUND as f64 {
+            return None;
+        }
+        let (ci, cj) = ((x + dx).floor() as i32, (y + dy).floor() as i32);
+        let mut near: Vec<(i32, i32)> = (-ROUND..=ROUND).flat_map(|p| (-ROUND..=ROUND).map(move |q| (p, q))).filter(|(p, q)| p * p + q * q <= ROUND * ROUND).collect();
+        near.sort_by_key(|(p, q)| p * p + q * q);
+        near.into_iter().find_map(|(p, q)| stands(ci + p, cj + q))
+    };
+    let across = || {
+        let (ux, uy) = if away > 1e-6 { (dx / away, dy / away) } else { (1.0, 0.0) };
+        let on = |t: f64| stands((x + ux * t).floor() as i32, (y + uy * t).floor() as i32);
+        let mut t = away.min(rim);
+        while t >= -rim {
+            if let Some(s) = on(t) {
+                return on(t - 2.0).or(on(t - 1.0)).or(Some(s));
+            }
+            t -= 1.0;
+        }
+        None
+    };
+    let (i, j, (lo, hi)) = under.or_else(round).or_else(across)?;
     let up = feet.normalize();
     let to = b.dir(o.face as usize, i as f64 + 0.5, j as f64 + 0.5);
     // north and east as the compass has them (client `nav::north_east`); at a pole the body's +x is north
@@ -730,7 +749,7 @@ fn find(w: &crate::world::World, body: u16, feet: DVec3, o: &OreBody, wet: bool)
     let z = (b.layer_of(feet.length()) + 0.01).floor() as i32;
     let metres = |a: i32, c: i32| (b.layer_r(a as f64) - b.layer_r(c as f64)).round() as i32;
     let down = if hi < z { metres(z, hi).max(1) } else if lo > z { -metres(lo, z).max(1) } else { 0 };
-    Find { ore: MINERALS.kinds[o.kind as usize].gives.clone(), way: under.is_none().then_some((deg, off)), down, wet }
+    Some(Find { ore: MINERALS.kinds[o.kind as usize].gives.clone(), way: under.is_none().then_some((deg, off)), down, wet })
 }
 
 /// Way from `p` to `to` (body frame), as coarse as `band` allows (ADR 0242): traces none; some the nearest of 4; strong
@@ -1052,15 +1071,41 @@ mod tests {
             let (w, feet) = struck(bodies);
             prospect(&w, 0, feet, 1280.0, "", &[]).iter().map(Find::text).collect::<Vec<_>>()
         };
-        assert_eq!(say(&[("banded iron", 0.0, 60.0, 24.0, 4.0)]), ["Iron 60m EAST, 21m DOWN"]);
-        assert_eq!(say(&[("lead pocket", -40.0, -40.0, -14.0, 4.0)]), ["Lead 57m SOUTH-WEST, 10m UP"]);
-        assert_eq!(say(&[("coal seam", 50.0, 0.0, 0.0, 4.0)]), ["Coal 50m NORTH, LEVEL with you"]);
+        assert_eq!(say(&[("banded iron", 0.0, 60.0, 24.0, 4.0)]), ["Iron 59m EAST, 21m DOWN"]);
+        assert_eq!(say(&[("lead pocket", -40.0, -40.0, -14.0, 4.0)]), ["Lead 54m SOUTH-WEST, 11m UP"]);
+        assert_eq!(say(&[("coal seam", 50.0, 0.0, 0.0, 4.0)]), ["Coal 48m NORTH, LEVEL with you"]);
         // over the ore there is no way to walk, only down
         assert_eq!(say(&[("banded iron", 0.0, 2.0, 24.0, 6.0)]), ["Iron 20m DOWN"]);
         // each line in its ore's colour, no other line in one
         for (line, ore) in [("Iron 200m EAST, 21m DOWN", Some("iron")), ("Lead 10m UP", Some("lead")), ("Tin 12m WEST, 1m DOWN (under water)", Some("tin")), ("Iron is found here", None), ("Tina 3m DOWN", None), ("No iron within 1280m", None)] {
             assert_eq!(line_colour(line), ore.map(|o| SOUGHT.iter().find(|s| s.gives == o).unwrap().colour), "{line}");
         }
+    }
+
+    /// A mine dug into the middle of a big body: a strike in it points at the ore still standing round it, not at the air.
+    #[test]
+    fn a_strike_in_a_mine_points_at_the_ore_still_there() {
+        let (mut w, feet) = struck(&[("banded iron", 0.0, 0.0, 20.0, 14.0)]);
+        let (f, i, j) = w.bodies[0].locate(feet);
+        let (f, i, j) = (f as u8, i as i32, j as i32);
+        let b = &w.bodies[0];
+        let pit: Vec<_> = (-8..=8).flat_map(|p| (-8..=8).map(move |q| (i + p, j + q))).filter_map(|(i, j)| Some((i, j, b.ores[0].span(b, i, j, 0.0)?))).collect();
+        for (i, j, (lo, hi)) in pit {
+            for z in lo..hi {
+                w.set_block(crate::world::Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) }, crate::blocks::AIR);
+            }
+        }
+        let found = prospect(&w, 0, feet, 1280.0, "iron", &[]);
+        assert!(matches!(found[..], [Find { way: Some((_, 9..=10)), .. }]), "{found:?}");
+    }
+
+    /// On a small moon a body on its far side is as far as it is, not near.
+    #[test]
+    fn a_body_on_the_far_side_is_not_near() {
+        let r = struck(&[]).1.length();
+        let (w, feet) = struck(&[("lead pocket", r * 3.0, 0.0, 5.0, 3.0), ("lead pocket", 0.0, 120.0, 5.0, 3.0)]);
+        let found = prospect(&w, 0, feet, 1e5, "lead", &[]);
+        assert!(matches!(found[..], [Find { way: Some((80..=100, 110..=125)), .. }]), "{found:?}");
     }
 
     /// The depth told is what is dug: from the feet, the last of `down` blocks is the ore's first.
@@ -1080,7 +1125,7 @@ mod tests {
     /// the nearest deep body, so a patch close by does not hide the vein.
     #[test]
     fn a_strike_set_to_an_ore_names_it_alone_and_its_deep_vein_too() {
-        let (mut w, feet) = struck(&[("coal seam", 0.0, 70.0, 5.0, 3.0), ("lead pocket", -80.0, 0.0, 5.0, 3.0), ("gold vein", 60.0, 60.0, 5.0, 3.0), ("banded iron", 0.0, -150.0, 60.0, 5.0), ("banded iron", 0.0, 190.0, 60.0, 5.0), ("tin vein", 60.0, 0.0, 5.0, 3.0), ("bog iron", 100.0, 0.0, 0.0, 5.0)]);
+        let (mut w, feet) = struck(&[("coal seam", 0.0, 70.0, 5.0, 3.0), ("lead pocket", -80.0, 0.0, 5.0, 3.0), ("gold vein", 60.0, 60.0, 5.0, 3.0), ("banded iron", 0.0, -150.0, 24.0, 5.0), ("banded iron", 0.0, 190.0, 24.0, 5.0), ("tin vein", 60.0, 0.0, 5.0, 3.0), ("bog iron", 100.0, 0.0, 0.0, 5.0)]);
         let ores = |w: &crate::world::World, reach: f64, want: &str| prospect(w, 0, feet, reach, want, &[]).into_iter().map(|f| f.ore).collect::<Vec<_>>();
         assert_eq!(ores(&w, 1280.0, ""), ["tin", "coal", "lead", "iron"]);
         assert_eq!(ores(&w, 75.0, ""), ["tin", "coal"], "only within reach");

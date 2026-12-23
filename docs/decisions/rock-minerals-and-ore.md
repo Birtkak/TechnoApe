@@ -266,8 +266,8 @@ The developer's calls: "let's make it so u can select what u are prospecting for
 answer's form "Iron 200m EAST, 21m DOWN". A prospecting tool is set to any ore or to one (`data/prospecting.toml`: name, colour, the
 least range a tool needs to be offered it), with Shift and the wheel; the client keeps the choice (`prospect_for`) and sends it with the
 strike (`ToServer::Seek(block, element)`; `Strike` is any ore), so the server keeps no state for it.
-- `ore::prospect` measures from the player's feet: metres along the ground and one of 8 ways to the ore block standing nearest the body's middle,
-  and metres down to its top (UP: to its underside). With ore in the player's own column there is no way, only the depth, and it is the
+- `ore::prospect` measures from the player's feet: metres along the ground and one of 8 ways to ore of the body that still stands (within 24 columns the nearest,
+  further off the first on the way to its middle, so a mine dug into it is not pointed at), and metres down to its top (UP: to its underside). With ore in the player's own column there is no way, only the depth, and it is the
   number of blocks to dig. Reach is `ore::FAR` (80) times the tool's range, near and far alike.
 - Any: the nearest body of each ore, the three nearest ores and always iron and tin. One ore: its nearest body at the ground and its nearest
   deep one, so a patch never hides the vein. A body with under 1/32 of its ore left is silent (`ore::SPENT`);
@@ -469,6 +469,8 @@ Locked hashes (`technoape-server report=1 seed=1 planet=6144` `made_hash`):
 - 0063's and 0158's counts, hosts and windows of tin, bog iron, coal, bauxite, lead, gold and uranium: [draft] Nothing keeps
   off the spawn.
 - Fluorite only in limestone, inserted before diamond (the first [draft] of 2026-12-18): appended, any rock (Fluorite veins).
+- A strike answers in bands (traces, some, strong, rich, a mined body's fading) [0138], with a way as coarse as its band [0242], and past
+  its range as a faint ring without a depth [0528]: replaced by [draft, 2026-12-23] Choose the ore you prospect for.
 - A strike hears only the struck face's bodies; a body across the seam is not heard [0138]: replaced by 0242.
 - 0063's `made_hash` 8ecb5dadddbbf9b5 as a lock: replaced by the table above.
 - 0063's "Luna has no minerals until her own budget" and "the ledger counts the planet only": replaced by 0166.

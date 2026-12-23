@@ -1264,7 +1264,7 @@ impl App {
             // power, `devpower:<p>` too (off-screen films)
             "L" | "R" if self.dev_tool().is_some() => self.dev.firing = true,
             // Shift and the wheel with a prospecting tool in hand: the ore it looks for, `seek:up` and `seek:down` too (films)
-            "up" | "down" if self.shift && self.seeker().is_some() => self.seek_step(a == "up"),
+            "up" | "down" if self.shift && !self.flying && self.scope.is_none() && !self.looking && self.seeker().is_some() => self.seek_step(a == "up"),
             "seek:up" | "seek:down" => self.seek_step(a == "seek:up"),
             "up" | "down" if self.dev.wheel(self.dev_tool(), a == "up") => {}
             a if a.starts_with("devpower:") => {

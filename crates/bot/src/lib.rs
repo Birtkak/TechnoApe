@@ -1320,7 +1320,7 @@ mod tests {
         assert!(out.last().unwrap().contains(&format!("[0,\"flint pick\",1,{}]", uses - 2)), "{out:?}");
     }
 
-    /// Bearing (ADR 0242): lead lies 20 m east of spawn, 5 m down; a copper hammer (36 m) bot strikes granite, walks 6
+    /// Bearing (ADR 0242): lead lies 20 m east of spawn, 5 m down; a copper hammer (36 m) bot strikes granite, walks 7
     /// m toward each answer, and ends over it.
     #[test]
     fn a_bot_follows_the_bearing_to_a_body() {
@@ -1347,7 +1347,7 @@ mod tests {
         let (c, s) = local();
         tx.send(s).unwrap();
         let mut bot = Bot::new("prospector", c);
-        let step = "prospect 0 -0.5 0; follow 6; wait 1.2"; // a strike within a second of the last is not answered: the wait spans it even when follow does not walk and the server runs slow under load
+        let step = "prospect 0 -0.5 0; follow 7; wait 1.2"; // a strike within a second of the last is not answered: the wait spans it even when follow does not walk and the server runs slow under load
         let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {} 0.25; wait 0.5; say /give copper_hammer 1; hold 0; walk 0 0 0.5; wait 1; {step}; {step}; {step}; prospect 0 -0.5 0; report", h + 1.0);
         let mut out = Vec::new();
         bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
