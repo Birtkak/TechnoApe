@@ -51,8 +51,8 @@ pub(super) struct Taker {
     /// On a sorter: only what its gate let past.
     gate: bool,
     to: [Option<Block>; 2],
-    /// None of what came fitted: waits for the next look.
-    idle: bool,
+    /// What did not fit: not tried again until the next look, while all else is.
+    full: Vec<Stack>,
 }
 
 /// What a funnel stands between.
@@ -240,7 +240,9 @@ impl Server {
             let over = takes(Block { pos: c.pos + glam::IVec3::Z, ..c }, true);
             let next = Block { pos: c.pos + d, ..c };
             let Some(n) = self.world.turning.get(&next).and_then(|_| runs(self.world.block(next))) else {
-                return over.or_else(|| takes(next, false)).or_else(|| self.ahead(c, d).find(|h| self.holds(*h).is_some()));
+                let ahead = takes(next, false).or_else(|| self.ahead(c, d).find(|h| self.holds(*h).is_some()));
+                // (a funnel over it and something before it: either may take)
+                return if over.is_some() && ahead.is_some() && over != ahead { None } else { over.or(ahead) };
             };
             if over.is_some() {
                 return None;
@@ -299,7 +301,7 @@ impl Server {
                 }
             }
             let mut takers = std::mem::take(&mut self.takers);
-            for t in takers.iter_mut().filter(|t| !t.idle) {
+            for t in takers.iter_mut() {
                 self.take_off(&mut belts, &mut did, t);
             }
             self.takers = takers;
@@ -431,7 +433,7 @@ impl Server {
             if f.fills {
                 // (off the end of the belt that runs into it; else as it comes by)
                 let s = if gate || on || d != f.back { GATE } else { END };
-                takers.push(Taker { at, s, gate, to: f.holders, idle: false });
+                takers.push(Taker { at, s, gate, to: f.holders, full: Vec::new() });
                 continue;
             }
             // (at the start of the belt under it, where it runs away from the holder; beside it, onto the lane on its side. Before it, as a belt that
@@ -446,23 +448,21 @@ impl Server {
         (self.loaders, self.takers) = (loaders, takers);
     }
 
-    /// What has come to a funnel that fills, into its holders; one that takes none of it waits for the next look.
+    /// What has come to a funnel that fills, into its holders; what does not fit is let by.
     fn take_off(&mut self, belts: &mut Belts, did: &mut Did, t: &mut Taker) {
-        let (mut came, mut went) = (false, false);
         for lane in 0..2 {
             for k in (0..belts.cells.get(&t.at).map_or(0, |c| c[lane].len())).rev() {
                 let i = belts.cells[&t.at][lane][k];
-                if i.s < t.s || t.gate && !i.past {
+                if i.s < t.s || t.gate && !i.past || t.full.contains(&i.stack) {
                     continue;
                 }
-                came = true;
                 if t.to.into_iter().flatten().any(|h| self.fill(h, i.stack) == 0) {
                     did.take(belts, t.at, lane, k);
-                    went = true;
+                } else {
+                    t.full.push(i.stack);
                 }
             }
         }
-        t.idle = came && !went;
     }
 
     /// The belts of a save of before funnels ([draft]): every start and end of one that may have stood at a chest.
@@ -491,7 +491,7 @@ impl Server {
             }
             let back = runs(self.world.block(b)).map(|d| if start { -d } else { d });
             let at = |c: glam::IVec3| self.world.block(Block { pos: b.pos + c, ..b });
-            let Some(back) = back.filter(|k| (stores(at(*k)) || stores(at(*k + glam::IVec3::Z))) && runs(at(*k)).is_none()) else {
+            let Some(back) = back.filter(|k| (stores(at(*k)) || stores(at(*k + glam::IVec3::Z))) && (start || runs(at(*k)).is_none())) else {
                 self.old_ends.remove(&(k, start));
                 continue;
             };
@@ -550,10 +550,17 @@ impl Server {
             return;
         }
         // (a funnel with no belt but a holder before it passes as a chute does)
-        let between: Vec<Served> = self.funnels.iter().filter(|k| self.world.loaded(unkey(**k).body as usize)).filter_map(|k| self.served(unkey(*k)).filter(|f| f.belt.is_none())).collect();
+        // (most stand on a belt: those are passed over at the first look)
+        let on_belt = |b: Block| runs(self.world.block(Block { pos: b.pos - glam::IVec3::Z, ..b })).is_some();
+        let alone = self.funnels.iter().map(|k| unkey(*k)).filter(|b| self.world.loaded(b.body as usize) && !on_belt(*b));
+        let between: Vec<Served> = alone.filter_map(|b| self.served(b).filter(|f| f.belt.is_none())).collect();
         for f in between {
             let Some(back) = f.holders[0] else { continue };
-            if f.fills { self.pass(f.front, back) } else { self.pass(back, self.down_chutes(f.front)) };
+            let (from, to) = if f.fills { (engine::multiblocks::of(&self.world, f.front).unwrap_or(f.front), back) } else { (back, self.down_chutes(f.front)) };
+            // (as the start of a belt draws: a pod pad keeps its last, an elevator's hold all)
+            if let Some(one) = self.draw_of(from, 1, Some(to), None) {
+                self.fill(to, one);
+            }
         }
         let chute = BLOCKS.id("chute");
         for k in self.chutes.clone() {
