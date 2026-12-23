@@ -154,6 +154,10 @@ fn globe_px(frag: vec2f) -> vec4f {
     var below = t0;
     var hit = false;
     // two steps a texel of the picture, so a one-texel ridge at the limb is never stepped over (globe.rs `march_steps`)
+    // (the minimap, globe.rs `FLAT`, is looked at from straight above: no march, the picture's texels as they lie)
+    let flat = gf(29u) > 0.5;
+    if (flat) { hit = true; }
+    if (!flat) {
     let steps = i32(clamp(ceil((t0 - t1) * f32(globe[25u]) / 3.14159265), 8.0, 768.0));
     for (var i = 0; i <= steps; i++) {
         let t = t0 + (t1 - t0) * f32(i) / f32(steps);
@@ -165,10 +169,11 @@ fn globe_px(frag: vec2f) -> vec4f {
         }
         above = t;
     }
+    }
     // (a ray that reaches the lowest ground's sphere meets it there: the sea's level, which rounding can miss)
     if (!hit && s >= inner) { discard; }
     if (!hit) { below = t1; above = t1; }
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; i < 6 && !flat; i++) {
         let t = 0.5 * (above + below);
         let x = e * p.x + n * p.y + d * t;
         if (length(x) <= globe_lift(normalize(x))) { below = t; } else { above = t; }
@@ -205,7 +210,7 @@ fn globe_px(frag: vec2f) -> vec4f {
     // the lines a pixel block wide wherever the globe is turned
     let wide = degrees(px / r) * 0.6;
     let near = abs(fract(vec2f(lat, lon) / 30.0 + 0.5) - 0.5) * 30.0;
-    if (near.x < wide || (near.y < wide / max(cos(radians(lat)), 0.05) && abs(lat) < 80.0)) {
+    if (!flat && (near.x < wide || (near.y < wide / max(cos(radians(lat)), 0.05) && abs(lat) < 80.0))) {
         rgb = rgb * 0.75 + vec3f(0.2);
     }
     return vec4f(rgb, 1.0);

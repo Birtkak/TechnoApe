@@ -179,7 +179,17 @@ impl App {
                         self.set_menu(None);
                     }
                 }
-                Recv::Msg(ToClient::Helm(h)) => self.helm = h,
+                Recv::Msg(ToClient::Helm(h)) => {
+                    if h.is_none() && self.helm.is_some() {
+                        self.liftoff.left_helm();
+                        if self.menu == Some(crate::menu::Menu::Ways) {
+                            self.set_menu(None);
+                        }
+                    }
+                    self.helm = h;
+                }
+                Recv::Msg(ToClient::Ways(v)) => self.ways.list = v,
+                Recv::Msg(ToClient::LiftOff(t)) => self.told_liftoff(t),
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
                 Recv::Msg(ToClient::Inventory { creative, mut slots, water }) => {
                     (self.creative, self.bucket_water) = (creative, water);
@@ -347,16 +357,17 @@ impl App {
                 Recv::Msg(ToClient::Waves { body, m, cells }) => self.sea.take(body as usize, m as usize, &cells),
                 Recv::Msg(ToClient::Air(h)) => self.air = h,
                 Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
-                // a prospecting strike's answer (ADR 0138): a line to read, and the knock
-                // rings higher the stronger the best band; the way to the strongest body ends the line and shows
-                // on the compass for `PROSPECT_WAY_S` (ADR 0242)
-                Recv::Msg(ToClient::Prospect(v, way, far)) => {
-                    let line = prospect_line(&v, way, &far);
-                    // (nothing near: the compass shows the way to the nearest far off)
-                    self.prospect_way = way.or(far.first().map(|f| f.1)).and_then(|b| b.deg()).map(|d| (d, self.start.elapsed().as_secs_f64() + crate::play::PROSPECT_WAY_S));
-                    let pitch = v.first().map_or(0.85, |(_, b)| 1.0 + 0.12 * (*b as f32 + 1.0));
-                    self.audio.play("knap", Some(self.struck_at), 1.0, pitch, false);
-                    self.chat_line(line);
+                // a prospecting strike's answer (ADR 0138): a line an ore, and the knock rings higher the nearer the nearest; its
+                // way shows on the compass in the ore's colour for `PROSPECT_WAY_S` (ADR 0242)
+                Recv::Msg(ToClient::Prospect { ore, reach, finds }) => {
+                    let until = self.start.elapsed().as_secs_f64() + crate::play::PROSPECT_WAY_S;
+                    let colour = |e: &str| engine::ore::SOUGHT.iter().find(|s| s.gives == e).map_or([1.0, 0.72, 0.25], |s| s.colour);
+                    self.prospect_way = finds.first().and_then(|f| Some((f.way?.0 as f64, until, colour(&f.ore))));
+                    let off = finds.first().map(|f| f.way.map_or(0.0, |w| w.1 as f32).hypot(f.down as f32) / reach.max(1) as f32);
+                    self.audio.play("knap", Some(self.struck_at), 1.0, off.map_or(0.85, |d| 1.5 - 0.4 * d.min(1.0)), false);
+                    for line in prospect_lines(&ore, reach, &finds) {
+                        self.chat_line(line);
+                    }
                 }
                 // Furnace window and fires (ADR 0141): the model's `working` state plays while burning.
                 Recv::Msg(ToClient::Furnace { at, f }) => {
@@ -412,20 +423,27 @@ impl App {
                         self.set_menu(Some(crate::menu::Menu::Inventory));
                     }
                 }
+                Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
                 Recv::Msg(ToClient::Tethers(v)) => self.models.tethers.told(v, std::time::Instant::now()),
                 Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),
                 // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
                 Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
-                Recv::Msg(ToClient::Marks { death, home }) => self.marks = crate::nav::game_marks(&self.world, death, home),
+                Recv::Msg(ToClient::Marks { death, home }) => {
+                    self.marks = crate::nav::game_marks(&self.world, death);
+                    let home = home.map(|b| (b.body as usize, self.world.block_centre(b) - self.world.bodies[b.body as usize].centre));
+                    if crate::nav::home_moved(&mut self.waypoints, &mut self.home, home) {
+                        self.save_waypoints();
+                    }
+                }
                 // the entries this ape has done (the ticks, ADR 0405); every entry is readable whatever this says
                 Recv::Msg(ToClient::Journal(v)) => {
                     // an entry done in play shows on the goal's card with a sound (ADR 0410); a save's ticks come
                     // as the server's first message since the join (sent even empty) and are no news (`news`; one that ends an age
                     // shows the age-over pop-up)
                     let new = self.book.news(&v);
-                    if let Some(&k) = new.iter().find(|k| engine::journal::JOURNAL.entries[**k].age != "recipes") {
+                    if let Some(k) = self.book.latest(&new) {
                         self.book.fresh = Some((k, Instant::now()));
-                        self.audio.play("ui.pick", None, 1.0, 1.0, false);
+                        self.audio.play("ui.done", None, 1.0, 1.0, false);
                     }
                 }
                 // (the air over lava the near gas warmed, ADR 0257)

@@ -58,8 +58,8 @@ Steam Age's first half hour, so the time goes to steam, cogs and logistics.
 
 | Milestone | What it is | What it gives |
 |---|---|---|
-| **Flint tools** | sticks, loose stones and flint picked up; a hand axe and a knife made in the grid (ADR 0288: no knapping) | wood, reeds and hides; bare hands only take loose things |
-| **Fire** | sticks, tinder and a spark | warmth, light, cooked food, fired clay; the night stops being deadly |
+| **Flint tools** | twigs, loose stones and flint picked up; a hand axe and a knife made in the grid (ADR 0288: no knapping) | wood, reeds and hides; bare hands only take loose things |
+| **Fire** | twigs, tinder and a spark | warmth, light, cooked food, fired clay; the night stops being deadly |
 | **Crucible and copper** | a clay crucible furnace (below); nuggets washed out of a stream bed, melted and cast in a clay mould | a pick, an axe, a pot: real mining starts. About half an hour in. |
 | **Tin and bronze** | tin is a walk away, not at your door; charcoal for the heat; melted with copper in the crucible | the first journey; bronze for boilers, pipes and gears |
 | **Hand crank and pump** | your muscle turns a shaft; the shaft lifts water | water uphill into a tank; the same crank turns a millstone (flour, and crushed ore that gives more metal) |
@@ -93,7 +93,7 @@ From step 7 on the important machines are multiblocks, and nearly all of them in
 
 **Built: all twelve steps but step 5's core drill and survey** (`docs/plans/electric-age.md`), and of the side branches oil and a powered fridge. On 2026-12-22 came the assembler, belts
 on two lanes, and what fills the stretch to the rocket (`docs/plans/electric-to-space.md`): diesel generators, a steam plant, quarries, bucket
-elevators, silos, a switch that decides, and rails by wire. Also not built: water pumped uphill as a store, the cold room, the locomotive,
+elevators, silos, a switch that decides, and rails by wire; on 2026-12-23 the machine works, whose drive and control units the bigger machines are built round (ADR 0580). Also not built: water pumped uphill as a store, the cold room, the locomotive,
 smoke filters and scrubbers (a chimney is decoration today).
 
 | # | Milestone | What it is | What it gives |
@@ -139,8 +139,8 @@ automatic switch is the first logic (0574). Open: more logic (sensors, arms), an
 
 ### The Space age (begins with the rocket)
 
-**Built, in the journal's order** (ADR 0564): the launch gantry and its satellites, the space station, the space suit, the Luna probe, a ship of one's own, Luna and her
-helium-3, titanium, superconductors, the fusion reactor and the fusion engine, Mars, Mercury and her magnets, flying robots, the space elevator. Venus,
+**Built, in the journal's order** (ADR 0564): the launch gantry and its satellites, the space station (ships dock and refuel there, ADR 0588), the space suit, the Luna probe, a ship of one's own, Luna and her
+helium-3 (a probe has to stand there first, ADR 0581), titanium, superconductors, the fusion reactor and the fusion engine, Mars, Mercury and her magnets, flying robots, the space elevator. Venus,
 the Lunar Armour, rooms with air on Luna, the mass driver and the camera drone lie beside that path. Of the table below only the life support loop is not built:
 a room or a ship breathes from oxygen tanks, and nothing recycles water.
 

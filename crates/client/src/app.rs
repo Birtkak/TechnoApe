@@ -143,8 +143,8 @@ pub(crate) struct App {
     pub(crate) struck: f64,
     /// Where the last prospecting strike fell: its answer's knock plays there (ADR 0138).
     pub(crate) struck_at: glam::DVec3,
-    /// The last prospecting answer's way (degrees east of north) and until when the compass shows it (ADR 0242).
-    pub(crate) prospect_way: Option<(f64, f64)>,
+    /// The last prospecting answer's way (degrees east of north), until when the compass shows it (ADR 0242), and its ore's colour.
+    pub(crate) prospect_way: Option<(f64, f64, [f32; 3])>,
     /// Effects (ADR 0031): particle pool and those drawn; held block's dip (from `start`; HUD fallback cube).
     pub(crate) fx: fx::Fx,
     /// The voxel models and this frame's draws of them (ADR 0047).
@@ -169,11 +169,11 @@ pub(crate) struct App {
     pub(crate) slump_quiet: f64,
     /// What the tick's events said of the cells of the server's edits that follow them (ADR 0149).
     pub(crate) pending: fx::Pending,
-    /// Survival dig (ADR 0034): what is held and kept (`start`, as the server keeps it), last hit, and whether to go on
-    /// to the next block; other players' digs by id: shape, share done, gained, when told, last hit.
+    /// Survival dig (ADR 0034): what is held and kept (`start`, as the server keeps it), last hit, and with the
+    /// button held down when it last took a plant or broke a block at once, so it goes on (`play::dig_next`); other players' digs by id: shape, share done, gained, when told, last hit.
     pub(crate) hold: edit::Hold,
     pub(crate) dig_hit: f64,
-    pub(crate) dig_again: bool,
+    pub(crate) dig_on: Option<f64>,
     /// Creative's button held: dig (or place), and when it goes again.
     pub(crate) repeat: Option<(bool, f64)>,
     /// The place button held with a bucket: when it scoops again (`scoop_repeat`).
@@ -213,9 +213,14 @@ pub(crate) struct App {
     /// The ship this player flies ([draft]): its instruments as last told; and the body it stands or sits in, moving, with when it last
     /// moved it: the view goes along with that body as it is drawn (`frame/eye.rs`).
     pub(crate) helm: Option<engine::ship::Helm>,
+    pub(crate) ways: crate::ways::Ways,
     pub(crate) aboard: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).
     pub(crate) exhaust_at: Instant,
+    /// The lift-offs told of ([0586], `liftoff`).
+    pub(crate) liftoff: crate::liftoff::LiftOff,
+    /// How many ships burnt their engines in view the last frame.
+    pub(crate) smoking: usize,
     /// The one moment all of a frame draws the rigid bodies at, the eye aboard one with them: at a crossing's speed a millisecond is metres.
     pub(crate) posed_at: Instant,
     /// The steps this player's jetpack pushed in (ADR 0402), as predicted, that the server has not answered.
@@ -449,7 +454,9 @@ pub(crate) struct App {
     /// The places the player marked and the file they are kept in (beside the save; none without one).
     pub(crate) waypoints: Vec<nav::Waypoint>,
     pub(crate) waypoint_file: Option<String>,
-    /// The game's marks for this player (Death, Home), as the server last sent them (`nav::game_marks`).
+    /// Where the server last said home is: its waypoint, once made, is the player's to hide or delete (`nav::home_moved`).
+    pub(crate) home: Option<(usize, glam::DVec3)>,
+    /// The game's own mark for this player (Death), as the server last sent it (`nav::game_marks`).
     pub(crate) marks: Vec<nav::Waypoint>,
     /// The book's own state (book.rs): every entry, whatever the server says (draft ADR journal-open).
     pub(crate) book: crate::book::Book,
@@ -457,6 +464,8 @@ pub(crate) struct App {
     pub(crate) guide: crate::guide::State,
     /// The globe map (M, ADR 0077).
     pub(crate) globe: crate::globe::State,
+    /// The map's Factory view (ADR 0592, factory.rs).
+    pub(crate) factory: crate::factory::State,
     /// What the keys page's search holds (bugs/2026-11-11_13-13-42); a new page starts it empty.
     pub(crate) key_query: String,
     /// When the open menu page came up, and the row lit and since when: the menu's short motion.
@@ -539,6 +548,8 @@ pub(crate) struct App {
     /// Sound (docs/design/sound.md), and the metres walked since the last footstep.
     pub(crate) audio: audio::Audio,
     pub(crate) walked: f64,
+    /// When a footstep last sounded, seconds of the run (`ambience::STEP_GAP_S`).
+    pub(crate) stepped: f64,
     /// The metres fallen since the ground was left, for the landing's thump.
     pub(crate) fell: f64,
     pub(crate) next_frame: Instant,

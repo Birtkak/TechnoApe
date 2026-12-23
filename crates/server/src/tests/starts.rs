@@ -176,3 +176,22 @@ fn a_camps_water_is_counted() {
     assert!(s.in_buckets("water") >= 8 * U, "{} units in buckets", s.in_buckets("water"));
     assert_eq!(s.water_ledger(), was);
 }
+
+/// Before lift-off the pad's loader fills the standing ship to the brim, with canisters of its own.
+#[test]
+fn the_liftoff_camps_loader_fills_its_ship() {
+    let (mut s, l) = server_with(1);
+    s.tick();
+    let was = s.item_ledger();
+    say(&mut s, &l[0], "/start liftoff");
+    assert_eq!(s.item_ledger(), was, "all it hands out is booked");
+    wait(&mut s, 60.0);
+    assert_eq!(s.item_ledger(), was, "and what the loader pours");
+    let unit = cells(&s, "ship life support")[0];
+    assert!(crate::luna::has_oxygen(&s.chests[&key(unit)]), "and its cabin has air on the way");
+    let loaders = cells(&s, "fuel loader");
+    let line = s.loader_line(loaders[0]);
+    assert!(line.contains("full"), "{line}");
+    let left: u32 = loaders.iter().flat_map(|b| s.chests[&key(*b)].iter().flatten()).filter(|x| ITEMS.name(x.item) == "propellant canister").map(|x| x.n as u32).sum();
+    assert!(left > 0, "with some to spare: {line}");
+}

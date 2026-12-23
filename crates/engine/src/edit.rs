@@ -57,7 +57,7 @@ impl Shape {
     /// True for a sane box whose every cell exists in `world`; reach is the server's to check.
     pub fn fits(&self, world: &World) -> bool {
         let Some(body) = world.bodies.get(self.body as usize) else { return false };
-        let inside = |v: IVec3| (0..body.n).contains(&v.x) && (0..body.n).contains(&v.y) && (0..body.layers).contains(&v.z);
+        let inside = |v: IVec3| (0..body.n).contains(&v.x) && (0..body.n).contains(&v.y) && (0..body.built_to(self.face, v.x, v.y)).contains(&v.z);
         self.face < 6 && self.sane() && inside(self.min) && inside(self.max)
     }
 

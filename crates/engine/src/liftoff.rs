@@ -1,0 +1,44 @@
+//! A ship's lift-off ([0586]): the pre-flight checklist its pilot reads, the count, and what everyone is told of it
+//! (crates/server/src/liftoff.rs runs it, crates/client/src/liftoff.rs shows it).
+use serde::{Deserialize, Serialize};
+
+/// The count of a ship's first flight, s, and of every later one.
+pub const FIRST_S: u8 = 10;
+pub const AGAIN_S: u8 = 5;
+/// The engines light this long before it leaves, s.
+pub const LIT_S: u8 = 3;
+
+/// How a line of the checklist stands: fine, flown at the pilot's own risk, or in the way of the flight.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Go {
+    Go,
+    Care,
+    No,
+}
+
+/// A line of the checklist: what was looked at, and what was found.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Check {
+    pub name: String,
+    pub say: String,
+    pub go: Go,
+}
+
+impl Check {
+    pub fn new(name: &str, go: Go, say: impl Into<String>) -> Check {
+        Check { name: name.into(), say: say.into(), go }
+    }
+}
+
+/// What a lift-off tells (`net::ToClient::LiftOff`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Told {
+    /// The checklist of the ship this player sits in or tried to, once a second; empty: put it away.
+    List(Vec<Check>),
+    /// The seconds left before the ship that is rigid body `body` leaves, to everyone near, each second.
+    Count { body: u32, left: u8 },
+    /// Its count was stopped, and why.
+    Stopped { body: u32, why: String },
+    /// It has left: the line for everyone.
+    Off { body: u32, line: String },
+}

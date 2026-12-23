@@ -19,6 +19,14 @@ pub fn crickets(day: f32, temp: f32, rain: f32, life: f32, air: f32, room: f32) 
     0.5 * (1.0 - ramp(day, 0.1, 0.5)) * ramp(temp, 10.0, 18.0) * dry(rain) * life * air * (1.0 - room.clamp(0.0, 1.0))
 }
 
+/// The monolith's hum (the held row `monolith.hum`), `off` m from its nearest side: whole at its foot, gone 400 m off by day and
+/// 700 m off by night, when little else is heard.
+pub fn monolith(off: f64, day: f32, air: f32) -> f32 {
+    let far = 700.0 - 300.0 * day.clamp(0.0, 1.0);
+    let k = 1.0 - (off as f32 / far).clamp(0.0, 1.0);
+    k * k * air
+}
+
 /// Gusts: 1 when calm, swinging round 1 as `blow` (m/s) rises; never under half or over half again. `t` seconds.
 pub fn gust(t: f64, blow: f32) -> f32 {
     let depth = (blow / 12.0).min(0.5);
@@ -34,6 +42,23 @@ pub fn shelter(room: f32) -> f32 {
 /// A footstep's gain by the body's speed, m/s: a walk's 1, a creep's quieter, a sprint's louder.
 pub fn step_gain(speed: f64) -> f32 {
     (0.55 + speed / WALK * 0.45).clamp(0.5, 1.35) as f32
+}
+
+/// How much longer a stride is than a walk's at `speed` m/s: running steps lengthen (stride ~ speed^0.6, as `body`), so a sprint's
+/// footsteps don't crowd each other (bugs/2026-12-23_14-08-15).
+pub fn stretch(speed: f64) -> f64 {
+    (speed / WALK).max(1.0).powf(0.6)
+}
+
+/// No step sounds within this many seconds of the last: a small landing just after one (`frame/eye.rs`).
+pub const STEP_GAP_S: f64 = 0.25;
+
+#[test]
+fn a_sprints_footsteps_come_little_quicker_than_a_walks() {
+    let every = |v: f64| crate::app::STEP_M * stretch(v) / v;
+    let sprint = WALK * engine::phys::SPRINT;
+    assert!((every(WALK) - 0.42).abs() < 0.01 && every(sprint) > 0.34 && every(sprint) < every(WALK), "{} s, {} s", every(WALK), every(sprint));
+    assert_eq!(stretch(1.0), 1.0);
 }
 
 /// 0 below `a`, 1 above `b`, smooth between.
@@ -306,6 +331,15 @@ impl Ambience {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_monolith_hums_louder_near_and_farther_by_night() {
+        assert_eq!(monolith(0.0, 1.0, 1.0), 1.0);
+        assert!(monolith(50.0, 1.0, 1.0) > monolith(200.0, 1.0, 1.0));
+        assert_eq!(monolith(500.0, 1.0, 1.0), 0.0);
+        assert!(monolith(500.0, 0.0, 1.0) > 0.0);
+        assert_eq!((monolith(900.0, 0.0, 1.0), monolith(0.0, 1.0, 0.0), monolith(f64::INFINITY, 0.0, 1.0)), (0.0, 0.0, 0.0));
+    }
 
     #[test]
     fn birds_by_day_crickets_by_night() {

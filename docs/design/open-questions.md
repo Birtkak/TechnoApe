@@ -31,8 +31,8 @@ away, as every need is, not a second game).
 
 ### Where the swarm's work stands
 Answered 2026-11-16 (`lore.md`): one **crater from the surface to the real core** and one **huge monolith**,
-both visible from orbit, and the empty swarm ship in orbit. Still open: where they stand relative to the
-spawn, whether the monolith can be dug or entered, and the crater's shape. The crater to the core needs deeper
+both visible from orbit, and the empty swarm ship in orbit. The monolith is built (2026-12-23): some
+2 to 3 km from the spawn, and nothing digs or enters it. The crater is not built. The crater to the core needs deeper
 shells than the grid has today (`lore.md`, "What it needs from the engine").
 
 ### Luna at 1 km
@@ -109,5 +109,5 @@ The space age was built in one night from the developer's asks; these choices in
 - **The order:** robots only after the fusion engine and Mercury; fusion is the dearest part of the space path (ADR 0564).
 - **What makes antimatter:** the developer is working it out (2026-12-23); not the Dyson swarm by default.
 
-Decided 2026-12-23: ships refuel at the space station, and space gets its dangers (solar storms, meteor hits, hull leaks); both are in
-`docs/plans/roadmap.md`, "Next".
+Decided 2026-12-23: ships refuel at the space station (built, ADR 0588), and space gets its dangers (solar storms, meteor hits, hull
+leaks; `docs/plans/roadmap.md`, "In work").

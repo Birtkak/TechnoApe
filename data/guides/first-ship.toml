@@ -1,0 +1,68 @@
+# A small first ship ([draft]; flown to Luna and back by the server's test `the_guide_s_first_ship_flies_to_luna_and_back`, which reads it from here).
+title = "Your first ship"
+group = "Space"
+of = ["cockpit", "ship engine", "fuel tank", "ship hull", "ship window", "ship life support", "airlock hatch", "launch pad"]
+size = [5, 7, 6]
+floor = "grass"
+
+[[step]]
+text = "Lay 30 launch pads as a floor under open sky. What stands on them, joined to the cockpit, is the ship."
+place = [{ at = [0, 0, 0], to = [4, 0, 5], block = "launch pad" }]
+callout = [{ at = [0, 0, 5], text = "launch pad" }]
+
+[[step]]
+text = "Set one ship engine in the middle, with nothing under it but the pad, and 11 fuel tanks round it. The rocket works makes both."
+place = [
+    { at = [1, 1, 1], to = [3, 1, 4], block = "fuel tank" },
+    { at = [2, 1, 3], block = "ship engine" },
+]
+callout = [{ at = [2, 1, 4], text = "fuel tank" }]
+
+[[step]]
+text = "Stack 12 more tanks on top. Tanks that touch grow together into one, and Luna takes most of what 23 hold."
+place = [{ at = [1, 2, 1], to = [3, 2, 4], block = "fuel tank" }]
+callout = [{ at = [3, 2, 4], text = "1000 kg each" }]
+
+[[step]]
+text = "Cover them with ship hull, the cabin's floor. Set the cockpit at the front and a ship life support in a wall."
+place = [
+    { at = [1, 3, 1], to = [3, 3, 4], block = "ship hull" },
+    { at = [2, 4, 2], block = "cockpit 2" },
+    { at = [1, 4, 3], block = "ship life support" },
+]
+callout = [{ at = [2, 4, 2], text = "cockpit" }, { at = [1, 4, 3], from = ["oxygen tank"], text = "life support" }]
+
+[[step]]
+text = "Close the walls with hull and windows, and an airlock hatch to get in by. One hole and the air is gone in space."
+place = [
+    { at = [1, 4, 1], to = [3, 4, 1], block = "ship hull" },
+    { at = [1, 4, 2], block = "ship hull" },
+    { at = [3, 4, 2], to = [3, 4, 4], block = "ship hull" },
+    { at = [1, 4, 4], block = "ship hull" },
+    { at = [2, 4, 4], block = "airlock hatch" },
+    { at = [2, 5, 4], block = "airlock hatch top" },
+    { at = [1, 5, 3], to = [1, 5, 4], block = "ship hull" },
+    { at = [3, 5, 3], to = [3, 5, 4], block = "ship hull" },
+    { at = [1, 5, 1], block = "ship hull" },
+    { at = [3, 5, 1], block = "ship hull" },
+    { at = [1, 5, 2], block = "ship window" },
+    { at = [3, 5, 2], block = "ship window" },
+    { at = [2, 5, 1], block = "ship window" },
+]
+callout = [{ at = [2, 4, 4], text = "airlock hatch" }]
+
+[[step]]
+text = "Roof it with hull. Use propellant canisters on a tank: it takes 92, and the empties come back. A fuel loader at the pad's edge does it from a belt."
+place = [{ at = [1, 6, 1], to = [3, 6, 4], block = "ship hull" }]
+callout = [{ at = [3, 1, 4], from = ["92 propellant canister"], to = ["92 empty canister"] }]
+
+[[step]]
+text = "Close the hatch and sit down in the cockpit. A checklist shows what is ready: nothing may say NO GO. For Luna it wants a luna probe landed there first."
+callout = [{ at = [2, 4, 2], text = "sit down" }]
+
+[[step]]
+text = "Press {map} and click a world, or {jump} to fly by hand. It counts from 10, the engines light at 3, and up you go. {down} stops the count."
+callout = [{ at = [2, 1, 3], text = "lift-off" }]
+
+[[step]]
+text = "For the way home the autopilot says how many canisters to take along. Keep them on you and fill the tanks again on Luna."

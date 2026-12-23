@@ -1042,6 +1042,58 @@ version 24, the worlds of generation 33 (`world::NESTED_WATER`); generation 32 k
 Alternatives rejected: the nested solve to 1e-3 (6.7 cm off), to 1e-4 (the planets' seeping edges swing about
 it: 20,000 sweeps). Open: full multigrid V-cycles would reach millimetres as fast.
 
+## The monolith
+ADR 0591, 2026-12-23. The developer: "let's also add THE MONOLITH as described in lore and our game cinematics".
+
+- **Look** (the developer's trailer): a square tower of dark metal, a lit cyan seam down the middle of each side, lit bands round
+  it (every third one thick) and a lit rim. 1,000 m tall (`lore.md`) and 72 m wide, the trailer's 16 by 220. The seams and bands
+  light what is near them, and it hums: two high notes a hair apart over a drone, louder near and heard farther by night.
+- **Where:** on the flattest dry ground 1.9 to 3.1 km from the start, best 2.5, off volcanoes and off a face's edge. Found from
+  the map and the seed when a world is made, and stored nowhere.
+- **Generation 36.** Worlds made before have none, and neither has a home under 6,144 columns or the flat world.
+- **It is ground, not a building.** A column's height there is the monolith's top (`Body::height_at`), so physics, water,
+  weather, far chunks and rays take it as they take a cliff. Its blocks go down to the grid's floor. It keeps its width by
+  taking fewer columns the higher, as columns widen with the radius. The heat under it is that of the ground it stands on
+  (`Body::rock_top`). Not chosen: a `structure` of edits (some five million blocks in every save, and far chunks point-sample
+  edits), or a model (nothing to stand on, and no far view).
+- **Nothing takes it:** `World::closed_floor` holds for its cells, as for the grid's floor, so no tool, blast, melt or edit
+  changes one, and it can't be entered.
+- **From far off** a cell is wider than a seam: the coarse levels keep one cell of seam and the thick bands, and from 32 m cells on
+  one faintly lit block (`monolith afar`) stands for all of it.
+- **Carved sides** (ADR 0593, 2026-12-23, `world/monolith/face.rs`). The developer: "Make the obelisk more detailed and 3d /
+  inscribe symbols in it and the glow brighter". Each side is cut up to 3 columns deep: storeys of 80 layers with a ledge and a
+  lit band between them, ribs beside the seam, stepped corners, and plates at their own depths with gaps, slats and slits of
+  light. Every third storey is one great sign 48 columns wide, five of them, so no two sides match at the same height; the
+  others have signs of 20 columns here and there, the first storey and the plinth lines of small ones.
+  The signs were drawn for this and are nobody's script; they stand for what the lore tells (what fell, what watches, the
+  tower, the waking, the wait), and no text of the game says so.
+  - It is cut **into** the tower and never stands out: outline, top, site and `Body::height_at` are as before, so a world of
+    generation 36 made before this gets it, and nothing built beside the tower is in its way. A cut cell is generated AIR
+    (`Body::monolith_at`), as a cave's, and `closed_floor` keeps it closed to building.
+  - Cells of 1 and 2 m are cut; from 4 m on the sides are flat and only what is lit shows. The great signs keep every square
+    down to cells of 8 m (1.6 km off on the 8 km planet), and a rough shape at 16 m (the start).
+  - The chunks near its sides draw their own ends (`Body::monolith_ends`), as a wall has no air over it for a skirt and the next
+    level is cut otherwise.
+- **After the first play** (ADR 0601, 2026-12-23; F9 reports of the developer: "make monolith a bit less reflective. and show the own
+  player in the reflection", "monolith should also have runes underground", "obelisk lod not pretty"):
+  - Its metal mirrors 0.04 of what is before it, not 0.1. The players' bodies (`proxy.rs`) are in the land's lane of the traced scene
+    too, and a metal's mirror ray, which is traced anyway, takes them; a bounce ray passes through. So they show in every metal,
+    as boxes at rest in the ape's fur, and at 0.3 at least, as nobody would find themself in 0.04.
+  - Under the ground its sides are written over from pier to pier down to the grid's floor, flat: a cut there would be a hollow in
+    the rock. As many signs as fit the panel, whose columns differ with where on the planet it stands. Its lamps
+    stand there only in cells dug free.
+  - Its chunks count four times nearer for their detail from level 3 on (`Body::monolith_near`), so it keeps cells of 4 m to about 4 km
+    on the 8 km planet, where the land has 16 m (the land beside it half as far, a step between); and the haze before its metal is thinned by up to 0.7 from 300 m to 2 km
+    off (post.wgsl `monolith_hold`), so it is a dark tower and not an outline. Not chosen: a painted far model, a second
+    picture of the same signs to keep in step.
+- **Its glow** (ADR 0593): a block's `glow` in `blocks.toml` (1 to 4) is how many times brighter than its colour it shows, so it holds
+  against daylight and haze; the seam has 3. Round the tower the composite adds its light in the air (post.wgsl `aura`), by
+  how near a view ray passes its middle line: no samples, no pass, stronger by night. `aura=0` leaves it out. Not chosen: a
+  bloom over the whole picture, which every lamp and the sun would take part in.
+- **Cost** (`docs/perf-debt.md`): 0.3 s when a world is made, and next to nothing in the far view.
+- **Open:** the journal does not speak of it yet, the globe map does not mark it, and its light does not pulse as the trailer's
+  does. `/goto monolith` (creative) goes to its foot.
+
 ## No longer holds
 
 - Replaced by 0470 (generations before 27 and Terra's maps 1 to 17 dropped), the "Versions on disk" lines that read:

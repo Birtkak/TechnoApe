@@ -67,6 +67,14 @@ pub struct Depot {
     pub kg: f64,
 }
 
+impl Fuel {
+    /// The empties `n` of it leave.
+    pub fn empties(&self, n: u16) -> Option<crate::items::Stack> {
+        let (name, each) = self.leaves.as_ref()?;
+        Some(crate::items::Stack::new(crate::items::ITEMS.named(name)?, *each as u16 * n))
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ships {
@@ -117,6 +125,11 @@ impl Ships {
     pub fn of(&self, m: u16) -> Option<&Part> {
         BY_ID.get(m as usize).copied().flatten().map(|k| &self.part[k as usize])
     }
+
+    /// What `item` fills a tank with; None: it is no fuel.
+    pub fn fuel_of(&self, item: u16) -> Option<&Fuel> {
+        self.fuel.iter().find(|f| crate::items::ITEMS.named(&f.item) == Some(item))
+    }
 }
 
 pub static SHIPS: LazyLock<Ships> = LazyLock::new(|| Ships::parse(include_str!("../../../data/ships.toml")).unwrap_or_else(|e| panic!("data/ships.toml: {e}")));
@@ -127,6 +140,12 @@ static BY_ID: LazyLock<Vec<Option<u16>>> = LazyLock::new(|| (0..=u16::MAX).map(|
 /// The pad a ship is built on: what stands over its cells is the ship, and nothing beside it.
 pub const PAD: &str = "launch pad";
 pub static PAD_ID: LazyLock<u16> = LazyLock::new(|| BLOCKS.id(PAD));
+
+/// The chest that fills the tanks over the pad it stands beside with the fuel put into it.
+pub fn is_loader(m: u16) -> bool {
+    static ID: LazyLock<u16> = LazyLock::new(|| BLOCKS.id("fuel loader"));
+    m == *ID
+}
 
 pub fn is_helm(m: u16) -> bool {
     SHIPS.of(m).is_some_and(|p| p.helm)
@@ -199,7 +218,7 @@ pub struct Craft {
     pub tank: f64,
     pub engines: u32,
     pub air: bool,
-    /// Its broadest side, m², for the air's drag.
+    /// What it covers seen from above, m², for the air's drag (`area`): it climbs and sinks upright.
     pub area: f64,
     /// Built in orbit and too big or too heavy for the ground: it never lands, it circles.
     pub orbit: bool,
@@ -215,8 +234,8 @@ pub fn weighs(m: u16) -> f64 {
 }
 
 impl Craft {
-    pub fn of(cells: &[u16], dims: IVec3) -> Craft {
-        let mut c = Craft { area: (dims.x * dims.y).max(dims.x * dims.z).max(dims.y * dims.z) as f64, ..Default::default() };
+    pub fn of(cells: &[u16]) -> Craft {
+        let mut c = Craft::default();
         for &m in cells.iter().filter(|m| **m != AIR) {
             c.dry += weighs(m);
             if let Some(p) = SHIPS.of(m) {
@@ -470,11 +489,45 @@ impl Flight {
     }
 }
 
+/// How many of `b`'s columns hold a block, m²: what the air meets as it climbs.
+pub fn area(b: &Rigid) -> f64 {
+    let d = b.dims;
+    (0..d.x * d.y).filter(|i| (0..d.z).any(|z| b.solid(IVec3::new(i % d.x, i / d.x, z)))).count().max(1) as f64
+}
+
 /// The cells of `b` with an open side, in its own coordinates, their middles: what of it can meet the land.
 pub fn shell(b: &Rigid) -> Vec<DVec3> {
     let d = b.dims;
     let cells = (0..d.z).flat_map(move |z| (0..d.y).flat_map(move |y| (0..d.x).map(move |x| IVec3::new(x, y, z))));
     cells.filter(|&c| b.solid(c) && [IVec3::X, IVec3::Y, IVec3::Z].iter().any(|&a| !b.solid(c + a) || !b.solid(c - a))).map(|c| c.as_dvec3() + 0.5).collect()
+}
+
+/// One place a ship's pilot could fly to, as its helm's screen of worlds shows it (`net::ToClient::Ways`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Way {
+    /// Its `Goal`'s code.
+    pub to: u16,
+    pub can: Can,
+    /// The minutes there, or why not, in a word or two; and what else matters, a few words, often none.
+    pub short: String,
+    pub say: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Can {
+    Go,
+    /// The ship is there.
+    Here,
+    No,
+}
+
+/// Where a ship is in its lift-off, as its pilot's instruments show it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Pad {
+    #[default]
+    Off,
+    Stands,
+    Count,
 }
 
 /// What the helm's instruments tell its pilot (`net::ToClient::Helm`): the ship's body and the seat in its cells, its propellant and tanks, kg,
@@ -493,6 +546,8 @@ pub struct Helm {
     /// Where the autopilot flies to (`Some` of its `Goal`'s code), and whether it is landing.
     pub to: Option<u16>,
     pub landing: bool,
+    /// Whether it still stands where it was gathered, its lift-off to come.
+    pub pad: Pad,
     /// Seconds to there at this speed.
     pub eta: f32,
     pub dock: Dock,

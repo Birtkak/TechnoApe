@@ -45,6 +45,8 @@
 # `hangs` (not solid, does not fall; ADR 0117): placed only on a solid block under it or beside it, never in water;
 # when the last one goes it drops as itself. `hung` (not solid, does not fall, not with `hangs`): on a chain from the
 # solid block over it alone (a hanging lantern), placed only under one, dropped as itself when it goes. `flame`: a fire, out under water held or placed (no light, no flame).
+# `low` (metres, over 0 to 0.47; a solid block with a model, no fence): how high it stands for a player, who collides with that much of its cell
+# and walks onto it without a jump (a bedroll, a bench); the whole cell without it.
 # `burns` (0..600 s) and `catches` (0..1), together: it burns (fire that spreads, ADR 0286): a cell alight burns that
 # long, and a burning neighbour sets it alight by that chance a second, more upwards and downwind; `ash`: the block a
 # burnt-out cell leaves (air when none). `radiates`: the C its flame shows the felt temperature's rays (the fire).
@@ -3820,6 +3822,7 @@ cools_at = 400.0
 id = 419
 name = "fibre bedroll"
 model = "fibre bedroll"
+low = 0.25
 seat = true
 lie = true
 burns = 30.0
@@ -4617,6 +4620,7 @@ id = 702
 name = "flower pot"
 decor = true
 model = "flower pot"
+low = 0.43
 see = "cutout"
 shows = [[0.5, 0.375, 0.5, 0.7]]
 hardness = 0.8
@@ -4631,6 +4635,7 @@ id = 703
 name = "planter"
 decor = true
 model = "planter"
+low = 0.4
 see = "cutout"
 shows = [[0.22, 0.33, 0.5, 0.6], [0.5, 0.33, 0.5, 0.6], [0.78, 0.33, 0.5, 0.6]]
 turns = [704]
@@ -4987,6 +4992,7 @@ id = 761
 name = "stool"
 decor = true
 model = "stool"
+low = 0.46
 see = "cutout"
 seat = true
 burns = 50.0
@@ -5004,6 +5010,7 @@ id = 762
 name = "bench"
 decor = true
 model = "bench"
+low = 0.47
 see = "cutout"
 seat = true
 turns = [763]
@@ -5074,6 +5081,7 @@ id = 773
 name = "side table"
 decor = true
 model = "side table"
+low = 0.46
 see = "cutout"
 burns = 50.0
 catches = 0.08
@@ -5233,6 +5241,7 @@ pattern = "planks"
 id = 820
 name = "bedroll foot"
 model = "bedroll foot"
+low = 0.13
 turn = 0
 head = "bedroll head"
 drops = "fibre bedroll"
@@ -5253,6 +5262,7 @@ pattern = "planks"
 id = 821
 name = "bedroll head"
 model = "bedroll head"
+low = 0.27
 turn = 0
 drops = "fibre bedroll"
 seat = true
@@ -5272,6 +5282,7 @@ pattern = "planks"
 id = 822
 name = "bedroll foot 1"
 model = "bedroll foot"
+low = 0.13
 turn = 1
 head = "bedroll head 1"
 drops = "fibre bedroll"
@@ -5292,6 +5303,7 @@ pattern = "planks"
 id = 823
 name = "bedroll head 1"
 model = "bedroll head"
+low = 0.27
 turn = 1
 drops = "fibre bedroll"
 seat = true
@@ -5311,6 +5323,7 @@ pattern = "planks"
 id = 824
 name = "bedroll foot 2"
 model = "bedroll foot"
+low = 0.13
 turn = 2
 head = "bedroll head 2"
 drops = "fibre bedroll"
@@ -5331,6 +5344,7 @@ pattern = "planks"
 id = 825
 name = "bedroll head 2"
 model = "bedroll head"
+low = 0.27
 turn = 2
 drops = "fibre bedroll"
 seat = true
@@ -5350,6 +5364,7 @@ pattern = "planks"
 id = 826
 name = "bedroll foot 3"
 model = "bedroll foot"
+low = 0.13
 turn = 3
 head = "bedroll head 3"
 drops = "fibre bedroll"
@@ -5370,6 +5385,7 @@ pattern = "planks"
 id = 827
 name = "bedroll head 3"
 model = "bedroll head"
+low = 0.27
 turn = 3
 drops = "fibre bedroll"
 seat = true
@@ -7412,6 +7428,7 @@ pattern = "plain"
 id = 2702
 name = "rectenna"
 model = "rectenna"
+low = 0.47
 tip = ["Turns a power satellite's beam into electricity, day and night", "One satellite feeds one rectenna in full"]
 hardness = 3.0
 tool = "pick"
@@ -7915,6 +7932,7 @@ id = 2920
 name = "solar furnace"
 window = "crucible"
 model = "solar furnace"
+low = 0.47
 hardness = 3.0
 tool = "pick"
 loose = true
@@ -8061,7 +8079,7 @@ hardness = 4.0
 tool = "pick"
 loose = true
 sound = "metal"
-tip = ["Holds 1000 kg of propellant", "Use propellant canisters on it to fill it"]
+tip = ["Holds 1000 kg of propellant", "Tanks side by side join into one bigger tank", "Use propellant canisters on it to fill it"]
 colour = [0.88, 0.89, 0.90]
 colour2 = [0.60, 0.62, 0.65]
 pattern = "frame"
@@ -8096,6 +8114,161 @@ tip = ["A light window for a ship's hull"]
 colour = [0.70, 0.80, 0.88]
 colour2 = [0.60, 0.63, 0.67]
 pattern = "plain"
+
+# A hull that is no box ([draft]): its block cut slantwise, from under, upright and at a tip, a heat shield's dark one, and legs to stand on.
+[[block]]
+id = 2329
+name = "ship hull slope"
+model = "ship hull slope"
+turns = [2330, 2331, 2332]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["A ship's hull that slants up"]
+colour = [0.86, 0.87, 0.88]
+colour2 = [0.66, 0.68, 0.71]
+pattern = "tiles"
+metal = 0.0
+
+[[block]]
+id = 2333
+name = "ship hull overhang"
+model = "ship hull overhang"
+turns = [2334, 2335, 2336]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["A hull that slants outward from under"]
+colour = [0.86, 0.87, 0.88]
+colour2 = [0.66, 0.68, 0.71]
+pattern = "tiles"
+metal = 0.0
+
+[[block]]
+id = 2337
+name = "ship hull edge"
+model = "ship hull edge"
+turns = [2338, 2339, 2340]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["Rounds an upright corner of a hull"]
+colour = [0.86, 0.87, 0.88]
+colour2 = [0.66, 0.68, 0.71]
+pattern = "tiles"
+metal = 0.0
+
+[[block]]
+id = 2341
+name = "ship hull corner"
+model = "ship hull corner"
+turns = [2342, 2343, 2344]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["Where two hull slopes meet"]
+colour = [0.86, 0.87, 0.88]
+colour2 = [0.66, 0.68, 0.71]
+pattern = "tiles"
+metal = 0.0
+
+[[block]]
+id = 2345
+name = "dark ship hull"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["A hull block under heat shield tiles"]
+colour = [0.24, 0.25, 0.29]
+colour2 = [0.15, 0.15, 0.17]
+pattern = "tiles"
+metal = 0.0
+
+[[block]]
+id = 2346
+name = "dark ship hull edge"
+model = "dark ship hull edge"
+turns = [2347, 2348, 2349]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["Rounds an upright corner of a heat shield"]
+colour = [0.24, 0.25, 0.29]
+colour2 = [0.15, 0.15, 0.17]
+pattern = "tiles"
+metal = 0.0
+
+[[block]]
+id = 2350
+name = "landing leg"
+model = "landing leg"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["Holds a ship up off the ground, over a landing foot"]
+colour = [0.62, 0.64, 0.67]
+colour2 = [0.30, 0.31, 0.33]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 2351
+name = "landing foot"
+model = "landing foot"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["The lowest block of a landing leg"]
+colour = [0.62, 0.64, 0.67]
+colour2 = [0.30, 0.31, 0.33]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 2352
+name = "ship nose"
+model = "ship nose"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["The round tip of a ship 7 blocks wide", "Goes on the middle of its roof"]
+colour = [0.86, 0.87, 0.88]
+colour2 = [0.66, 0.68, 0.71]
+pattern = "tiles"
+metal = 0.0
+
+[[block]]
+id = 2353
+name = "large ship nose"
+model = "large ship nose"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["The round tip of a ship 9 blocks wide", "Goes on the middle of its roof"]
+colour = [0.86, 0.87, 0.88]
+colour2 = [0.66, 0.68, 0.71]
+pattern = "tiles"
+metal = 0.0
 
 # Big power ([draft], docs/plans/electric-to-space.md; ids 3000 to 3099): generators that burn their own fuel at the share their network asks
 # (data/recipes.toml `generates`), and what carries and keeps so much.
@@ -8893,3 +9066,73 @@ colour = [0.24, 0.33, 0.27]
 colour2 = [0.85, 0.66, 0.2]
 pattern = "plain"
 metal = 0.4
+
+# The fuel loader ([draft], `server::loader`): a chest beside a launch pad that fills the ship on it; belts bring fuel and take the empties.
+[[block]]
+id = 3410
+name = "fuel loader"
+model = "fuel loader"
+tip = ["Stands beside a launch pad and fills the tanks of the ship on it", "Belts and chutes bring it propellant canisters or fusion cells", "They take away only the empties"]
+window = "chest"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.29, 0.32, 0.37]
+colour2 = [0.85, 0.66, 0.16]
+pattern = "plain"
+
+# The monolith (docs/design/lore.md, `world::monolith`): generated on the home alone, and nothing digs it (`World::closed_floor`).
+# Its seams and signs give the cinematic's light; `inlay` is the dark ground of its cut panels. `afar`: metal and light in one, for the far chunks' cells as wide as itself.
+[[block]]
+id = 3420
+name = "monolith"
+hardness = 60.0
+tool = "pick"
+grade = 4
+later = true
+sound = "metal"
+colour = [0.18, 0.2, 0.245]
+colour2 = [0.13, 0.155, 0.2]
+colour3 = [0.24, 0.255, 0.29]
+pattern = "tiles"
+size = 8
+amount = 0.3
+metal = 0.04
+
+[[block]]
+id = 3421
+name = "monolith seam"
+hardness = 60.0
+tool = "pick"
+grade = 4
+later = true
+sound = "metal"
+colour = [0.1, 0.66, 0.84]
+light = [0.8, 3.0, 3.9]
+glow = 3
+joins = true
+
+[[block]]
+id = 3422
+name = "monolith afar"
+hardness = 60.0
+tool = "pick"
+grade = 4
+later = true
+sound = "metal"
+colour = [0.13, 0.17, 0.2]
+light = [0.06, 0.2, 0.26]
+glow = 2
+
+[[block]]
+id = 3423
+name = "monolith inlay"
+hardness = 60.0
+tool = "pick"
+grade = 4
+later = true
+sound = "metal"
+colour = [0.045, 0.05, 0.065]
+metal = 0.04

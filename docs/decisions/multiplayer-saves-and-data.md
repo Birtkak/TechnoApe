@@ -460,6 +460,9 @@ From the audit of 2026-11-19 (a sleeping laptop stayed online for ever; one clie
   cron, the newest 24 and one a day for 30 days, about 2 MB each, in `/mnt/disk2/technoape-backups`. A copy counts
   only if the save's header did not change while it was made; a failed run sends an Unraid notification. It does not
   cover losing the whole box. `tools/deploy.sh backup` installs it.
+- The backup also holds the planets' maps (2026-12-23, the developer's call): a map bakes slightly differently on
+  another machine, so a world opens only with its own. Each file of `saves/bakes` is kept once, by its hash, in
+  `maps/` beside the backups; a backup lists the ones it needs and `backup.sh maps` puts them back.
 - The page shows performance (2026-12-22, the developer's ask): ticks a second, a tick's average time (`tick_ms` on
   the stats line, over the 5 s since the last) and CPU over the last minute, memory,
   slow ticks over the last hour. The page's wrapper works them out from the stats line, the `slow tick` lines and

@@ -94,6 +94,10 @@ const STILL_INST: u32 = 8388608u;
 // rays only; `skip_proxy` the one they pass through (a lamp's holder, the camera's own for its hand), else NONE
 const PROXY_INST: u32 = 4194304u;
 var<private> skip_proxy: u32 = 0xffffffffu;
+// set while a metal's mirror looks (`seen`): it alone sees the players' bodies
+var<private> mirror: bool = false;
+// whether what it saw last is one
+var<private> met_player: bool = false;
 fn trace(o: vec3f, db: vec3f, body: u32, tmax: f32, flags: u32) -> RayIntersection {
     var rq: ray_query;
     ray_tint = vec3f(1.0);
@@ -110,7 +114,8 @@ fn trace(o: vec3f, db: vec3f, body: u32, tmax: f32, flags: u32) -> RayIntersecti
     while (rayQueryProceed(&rq)) {
         let c = rayQueryGetCandidateIntersection(&rq);
         if (c.instance_custom_data >= PROXY_INST && c.instance_custom_data < STILL_INST) {
-            if (c.instance_custom_data != skip_proxy) { rayQueryConfirmIntersection(&rq); }
+            // (they are in the land's lane too, for a mirror: a bounce ray passes through them)
+            if (c.instance_custom_data != skip_proxy && ((flags & RAY_FLAG_TERMINATE_ON_FIRST_HIT) != 0u || mirror)) { rayQueryConfirmIntersection(&rq); }
             continue;
         }
         let q = hit_quad(c.instance_custom_data, c.geometry_index, c.primitive_index);
@@ -231,6 +236,7 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
 // a frame. Whole blocks: the GPU shades 32 pixels together, and one that traces holds up the 31 that do not (2 % of the
 // pixels missed one by one among swaying leaves cost all that was gained).
 // What moves or was just built (a player, an edited chunk: `g.sk_balls`) has its shade traced every frame.
+// A plant's pixel asks by its plane (`still_tag`), loose at any distance, as it sways.
 // sk_buf: two halves, last frame's and this one's, a pixel each: the tag (`sk_hash`); then the tint (24 bits), the sun's
 // share in eighths (4) and the frame's stamp (4). The half a frame writes is cleared first (frame.rs), so what it does
 // not draw (the sky, models, water) holds no answer of an older frame
@@ -274,8 +280,11 @@ fn sk_find(p: vec3f, sd: vec3f) -> u32 {
 // pixels it is shaded with; `loose`: a pixel over 1 cm wide, some 10 m off, where a neighbour's will do. (The order moves on after each round, or a block could keep
 // pace with something crossing the screen.)
 fn sk_ask(gs: vec3f, f: u32, at: vec3f, block: u32, loose: bool) {
+    sk_ask_tag(sk_hash(gs, f), at, block, loose);
+}
+fn sk_ask_tag(tag: u32, at: vec3f, block: u32, loose: bool) {
     if (g.sk.x == 0u) { return; }
-    sk_tag = sk_hash(gs, f);
+    sk_tag = tag;
     sk_at = at;
     sk_loose = loose;
     let round = g.sk.w / g.sk.x;
@@ -810,18 +819,37 @@ fn light_by(p: vec3f, n: vec3f, sn: vec3f, body: u32) -> Light {
     return o;
 }
 
+// a player's body in a metal's mirror: which way the side that was met looks, in its body's frame, of its boxes (proxy.rs
+// `triangles`: 12 triangles a part, two a side, the sides across x, y and z); and the ape's fur there, the head and
+// every other limb a shade lighter
+fn player_side(h: RayIntersection) -> vec3f {
+    let side = (h.primitive_index / 2u) % 6u;
+    var axes = h.object_to_world;
+    return normalize(select(axes[side / 2u], -axes[side / 2u], (side & 1u) == 0u));
+}
+fn player_fur(h: RayIntersection) -> vec3f {
+    return select(vec3f(0.47, 0.29, 0.18), vec3f(0.72, 0.45, 0.28), ((h.primitive_index / 12u) & 1u) == 1u);
+}
+
 // what a ray from p sees: the terrain it hits, lit, or the sky. A metal's reflection (bounce false) sees the
 // sun's disc and lamps' faces; a bounce ray sees the sky's light only, and lamps' faces as nothing, since a
 // lamp's light is already direct light
 fn seen(p: vec3f, d: vec3f, body: u32, px: vec2u, bounce: bool, tmax: f32) -> vec3f {
     let bb = g.bodies[body];
     let db = d * mat3x3f(bb.rot0.xyz, bb.rot1.xyz, bb.rot2.xyz);
+    mirror = !bounce;
+    met_player = false;
     let h = trace(to_body(bb, p), db, body, tmax, 0u);
+    mirror = false;
     // what the glass on the way lets through, before `light` traces again
     let tint = ray_tint;
     if (h.kind == RAY_QUERY_INTERSECTION_NONE) { return select(sky_colour(d), sky_light(p, body), bounce) * tint; }
-    let c = chunks[h.instance_custom_data];
-    let q = hit_quad(h.instance_custom_data, h.geometry_index, h.primitive_index);
+    met_player = h.instance_custom_data >= PROXY_INST;
+    // (a player's body reads the first chunk's row, and leaves with its own colour below: `light` is called once, as every
+    // call of it is a copy that the driver compiles, a minute and a half of a first start)
+    let id = select(h.instance_custom_data, 0u, met_player);
+    let c = chunks[id];
+    let q = hit_quad(id, h.geometry_index, select(h.primitive_index, 0u, met_player));
     let dir = (q.x >> 28u) & 7u;
     let a = dir / 2u;
     let b = g.bodies[(c.info >> 8u) & 255u];
@@ -833,11 +861,14 @@ fn seen(p: vec3f, d: vec3f, body: u32, px: vec2u, bounce: bool, tmax: f32) -> ve
     if ((dir & 1u) == 1u) { hn = -hn; }
     if ((q.x >> 31u) == 1u && dir == 4u) { hn = slope_normal(c, b, q, h.primitive_index & 1u); }
     let m = quad_id(q.y);
-    if (((looks[m].info >> 24u) & 1u) == 1u) { return select(seen_colour(m, vec3f(0.0)), vec3f(0.0), bounce) * tint; }
+    if (!met_player && ((looks[m].info >> 24u) & 1u) == 1u) { return select(seen_colour(m, vec3f(0.0)) * f32((looks[m].info >> 30u) + 1u), vec3f(0.0), bounce) * tint; }
     one_ray = true;
     // (lit as the hit chunk's body, whose eclipse row holds what shades it: not the ray's start body's)
-    let l = light(p + d * h.t, brot(b, hn), (c.info >> 8u) & 255u);
+    if (met_player) { hn = player_side(h); }
+    let owner = select((c.info >> 8u) & 255u, body, met_player);
+    let l = light(p + d * h.t, brot(g.bodies[owner], hn), owner);
     one_ray = false;
+    if (met_player) { return player_fur(h) * (l.l + ambient(l.day)) * tint; }
     // the light from around at the hit: a flat share, the second bounce
     let sn = season(b, p + d * h.t);
     var hit = seen_colour(m, sn);

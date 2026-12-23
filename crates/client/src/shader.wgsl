@@ -967,7 +967,7 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
     o.gbuf = gb_pack(n, length(i.rel));
     if (((look.info >> 24u) & 1u) == 1u) {
         // it gives light: it shows its own, and takes none from around
-        o.direct = vec4f(col * 1.15, 1.0);
+        o.direct = vec4f(col * 1.15 * f32((look.info >> 30u) + 1u), 1.0);
         o.albedo = vec4f(0.0, 0.0, 0.0, gb_alpha(body));
         return o;
     }
@@ -985,6 +985,9 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
         if (lp.keep) {
             let q = vec2u(i.clip.xy) >> vec2u(3u);
             sk_ask(lp.sg, lp.sf, i.rel, q.x + q.y * 5u, fpx > 0.01);
+        } else if (still_tag != 0u) {
+            let q = vec2u(i.clip.xy) >> vec2u(3u);
+            sk_ask_tag(still_tag, i.rel, q.x + q.y * 5u, true);
         }
         l = light(lp.at, lp.ln, body);
         sk_tag = 0u;
@@ -1009,7 +1012,10 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
             // (low: what is within 48 m of a metal within 96 m, else the sky)
             let low = (g.opt.x & 32768u) != 0u;
             if (low && dot(i.rel, i.rel) > 96.0 * 96.0) { r = sky_colour(reflect(-v, n)); }
-            else { r = seen(i.rel + n * (0.02 + length(i.rel) * 2e-5), reflect(-v, n), body, px, false, select(4000.0, 48.0, low)); }
+            else { r = seen(i.rel + n * (0.02 + length(i.rel) * 2e-5), reflect(-v, n), body, px, false, select(4000.0, 48.0, low));
+                // (who stands before a dark metal finds themself in it: not physical, at 0.04 of their light nobody would)
+                if (met_player) { r *= max(1.0, 0.3 / fres); }
+            }
         }
         if (share != 0u) {
             r = select(r, quadSwapX(r), qp.x == 1u);

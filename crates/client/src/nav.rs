@@ -171,9 +171,9 @@ pub fn colour(k: usize) -> [f32; 3] {
 
 /// The game's marks for this player as the server sent them (needs.md "What death costs"): Death at its last
 /// death's pile, Home at its sleeping place; seen from anywhere, as the pile may lie on another body.
-pub fn game_marks(w: &engine::world::World, death: Option<engine::world::Block>, home: Option<engine::world::Block>) -> Vec<Waypoint> {
-    // (the death a plus, Home a square, in ICONS)
-    [(death, "Death", DEATH_K, 2), (home, "Home", 2, 1)]
+pub fn game_marks(w: &engine::world::World, death: Option<engine::world::Block>) -> Vec<Waypoint> {
+    // (a plus, in ICONS)
+    [(death, "Death", DEATH_K, 2)]
         .into_iter()
         .filter_map(|(b, name, colour, icon)| {
             let b = b?;
@@ -181,6 +181,38 @@ pub fn game_marks(w: &engine::world::World, death: Option<engine::world::Block>,
             Some(Waypoint { name: name.into(), body, rel: w.block_centre(b) - w.bodies[body].centre, colour, icon, view: View::Always, hidden: false })
         })
         .collect()
+}
+
+/// Home (the bed slept in last) as a waypoint of the player's own, to rename, hide or delete as any (bugs/2026-12-23_14-04-52).
+/// `seen` is the home told before, `now` the one told: a new one makes the waypoint or moves the one still at the old
+/// place, none takes that one away, and the same again (every join tells it) changes nothing, so a hidden or deleted one stays so.
+/// (Within 1.5 m is the same: a bed is claimed by either of its two cells.) True: something changed.
+pub fn home_moved(list: &mut Vec<Waypoint>, seen: &mut Option<(usize, DVec3)>, now: Option<(usize, DVec3)>) -> bool {
+    let same = |a: (usize, DVec3), b: (usize, DVec3)| a.0 == b.0 && a.1.distance(b.1) < 1.5;
+    if seen.is_none() && now.is_none() || seen.zip(now).is_some_and(|(a, b)| same(a, b)) {
+        return false;
+    }
+    let old = seen.and_then(|s| list.iter().position(|w| same((w.body, w.rel), s)));
+    match (old, now) {
+        (Some(k), Some((body, rel))) => (list[k].body, list[k].rel) = (body, rel),
+        (Some(k), None) => _ = list.remove(k),
+        // (a square, in ICONS)
+        (None, Some((body, rel))) => list.push(Waypoint { icon: 1, view: View::Always, ..Waypoint::new("Home".into(), body, rel, 2) }),
+        (None, None) => {}
+    }
+    *seen = now;
+    true
+}
+
+/// The home told last as the waypoints' file keeps it, after their lines: one `parse` passes over.
+pub fn home_text(home: Option<(usize, DVec3)>) -> String {
+    home.map_or(String::new(), |(b, r)| format!("home|{b}|{}|{}|{}\n", r.x, r.y, r.z))
+}
+
+pub fn parse_home(text: &str) -> Option<(usize, DVec3)> {
+    let f: Vec<&str> = text.lines().find_map(|l| l.strip_prefix("home|"))?.split('|').collect();
+    let num = |k: usize| f.get(k)?.parse::<f64>().ok().filter(|v| v.is_finite());
+    Some((f[0].parse().ok()?, DVec3::new(num(1)?, num(2)?, num(3)?)))
 }
 
 /// The first "Waypoint N" not taken.
@@ -291,6 +323,20 @@ pub fn phase_name(elong: f64) -> &'static str {
 }
 
 
+
+/// Where an eye at `p` is once it is in space, over every body's `AIR_TOP_M`, in words; None: lower. Up there the bar at the top of the screen
+/// says this alone: a season, a climate, the ground's name and a compass are of the ground (the developer, 2026-12-23: "if u are in space it
+/// should not say spring anymore").
+pub fn space_line(w: &engine::world::World, p: DVec3) -> Option<String> {
+    let far = w.altitude(p);
+    let name = &w.bodies[w.nearest(p)].name;
+    match far {
+        h if h <= engine::world::AIR_TOP_M => None,
+        // (farther off than some ten bodies' widths it is over none)
+        h if h > 200_000.0 => Some("In space".into()),
+        _ => Some(format!("In space, over {name}")),
+    }
+}
 
 /// The compass's season (2026-11-28): early, mid or late in its third of the quarter, in the season's colour (spring
 /// green, summer gold, autumn orange, winter ice); near the equator, where `season_at` gives none, "Tropics".
@@ -481,16 +527,42 @@ mod tests {
     }
 
     #[test]
-    fn the_games_marks_are_death_in_its_own_colour_and_home_where_the_server_puts_them() {
+    fn the_games_mark_is_death_in_its_own_colour() {
         let w = engine::world::World::new(256, 32, 1);
-        let (pile, bed) = (w.air_over_ground(0, DVec3::Y), w.air_over_ground(1, DVec3::X));
-        let m = game_marks(&w, Some(pile), Some(bed));
-        assert_eq!(m.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Death", "Home"]);
-        assert_eq!((m[0].body, m[1].body), (0, 1));
+        let pile = w.air_over_ground(0, DVec3::Y);
+        let m = game_marks(&w, Some(pile));
+        assert_eq!(m.iter().map(|p| (p.name.as_str(), p.body)).collect::<Vec<_>>(), [("Death", 0)]);
         assert!((m[0].rel + w.bodies[0].centre).distance(w.block_centre(pile)) < 1e-9);
         assert_eq!((colour(m[0].colour), m[0].view), (DEATH, View::Always));
         assert!(COLOURS.iter().all(|c| *c != DEATH), "death has its own colour");
-        assert!(game_marks(&w, None, None).is_empty());
+        assert!(game_marks(&w, None).is_empty());
+    }
+
+    /// bugs/2026-12-23_14-04-52: Home is the player's own waypoint, and one hidden or deleted stays so when told again.
+    #[test]
+    fn home_is_a_waypoint_the_player_may_hide_and_delete() {
+        let (bed, other) = ((0, DVec3::new(1.5, 4000.0, 0.1)), (1, DVec3::new(0.0, 1061.0, 0.0)));
+        let (mut list, mut seen) = (vec![Waypoint::new("Mine".into(), 0, DVec3::X, 0)], None);
+        assert!(!home_moved(&mut list, &mut seen, None), "no home yet");
+        assert!(home_moved(&mut list, &mut seen, Some(bed)));
+        assert_eq!((list.len(), list[1].name.as_str(), list[1].view), (2, "Home", View::Always));
+        // hidden, kept in the file and told again at the next join: as it was
+        list[1].hidden = true;
+        let file = text(&list) + &home_text(seen);
+        assert_eq!(parse(&file), list, "the home line is no waypoint");
+        seen = parse_home(&file);
+        assert!(!home_moved(&mut list, &mut seen, Some(bed)) && list[1].hidden);
+        assert!(!home_moved(&mut list, &mut seen, Some((0, bed.1 + DVec3::X))), "the bed's other half");
+        // another bed: the same waypoint moves
+        assert!(home_moved(&mut list, &mut seen, Some(other)));
+        assert_eq!((list.len(), list[1].body), (2, 1));
+        // deleted: not back until home is somewhere else
+        list.pop();
+        assert!(!home_moved(&mut list, &mut seen, Some(other)) && list.len() == 1);
+        assert!(home_moved(&mut list, &mut seen, Some(bed)) && list.len() == 2);
+        // the bed is gone: so is its waypoint, and no other
+        assert!(home_moved(&mut list, &mut seen, None));
+        assert_eq!(list.iter().map(|w| w.name.as_str()).collect::<Vec<_>>(), ["Mine"]);
     }
 
     #[test]
@@ -577,5 +649,17 @@ mod tests {
         // hidden it shows nowhere, whatever its view
         assert!(!Waypoint { hidden: true, ..w(View::Always) }.shown(1, 1.0));
         assert_eq!((View::Near(25.0).text(), View::Body.text()), ("within 25 km".to_string(), "on its own body".to_string()));
+    }
+
+    /// The bar says "in space" from the end of the air on, over a body with air and one without, and nothing of the kind on the ground.
+    #[test]
+    fn in_space_the_ground_is_not_told_of() {
+        let w = engine::world::World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION);
+        for b in 0..w.bodies.len() {
+            let at = |h: f64| w.bodies[b].centre + DVec3::Z * (w.bodies[b].radius + h);
+            let near = w.nearest(at(1600.0));
+            assert_eq!(space_line(&w, at(2.0)), None, "{}", w.bodies[b].name);
+            assert_eq!(space_line(&w, at(engine::world::AIR_TOP_M + 50.0)), Some(format!("In space, over {}", w.bodies[near].name)));
+        }
     }
 }

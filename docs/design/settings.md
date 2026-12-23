@@ -37,9 +37,9 @@ Keys, Sound, Interface, Game, Accessibility, World, Server, then Debug when it i
 | Monitor | the connected screens | the one the window is on | reverts unless confirmed |
 | Display mode | windowed / windowed fullscreen / fullscreen | windowed fullscreen | exists |
 | Resolution | those the mode allows | the screen's own | exists |
-| Frame cap | the screen's refresh rate / half of it / 30 / 60 / 120 / 144 / 240 / none | refresh rate | the developer's call, 2026-11-11: an uncapped loop holds a core the simulation needs |
-| Cap in the background | 30 / same as above | 30 | when the window has no focus; a server on the same PC keeps its cores |
-| Wait for the display (vsync) | off / on / fast / adaptive | off | fast shows the newest frame without tearing (on, where the driver has no such mode); adaptive tears only when a frame is late |
+| Max FPS | the screen's refresh rate / half of it / 30 / 60 / 120 / 144 / 240 / none | refresh rate | the developer's call, 2026-11-11: an uncapped loop holds a core the simulation needs |
+| Background max FPS | 30 / same as above | 30 | when the window has no focus; a server on the same PC keeps its cores |
+| VSync | off / on / fast / adaptive | off | fast shows the newest frame without tearing (on, where the driver has no such mode); adaptive tears only when a frame is late |
 | Low latency | off / on | off | one frame waits for the screen, not two |
 | Render scale | 50 Performance / 59 Balanced / 67 Quality / 77 / 85 / 100 % Native | Native | the 3D picture drawn smaller and scaled up; the interface stays sharp. The first lever for a weaker GPU; its row is on Graphics |
 | Dynamic resolution | off / on | off | steps the scale down while the graphics card misses the frame cap, and up again, never over Render scale |
@@ -56,9 +56,9 @@ the reference; a GPU without ray queries gets the page's fallback (see "Without 
 
 | Setting | Values | Default | When |
 |---|---|---|---|
-| Detail distance | `Opts::k` 3 to 8 | 4 | exists; the biggest single cost |
+| Render distance | `Opts::k` 3 to 8 | 4 | exists; the biggest single cost |
 | Sun shadows | sharp / soft / fine | soft | exists; soft is the penumbra from the sun's real size in 2 to 4 rays, fine in up to 8 |
-| Bounce light | off / half / full | half | exists (ADR 0025, C); off leaves a flat sky fill; half a ray for every 4 pixels, full 4 rays there (less grain, no finer) |
+| Global illumination | off / half / full | half | exists (ADR 0025, C); off leaves a flat sky fill; half a ray for every 4 pixels, full 4 rays there (less grain, no finer) |
 | Ambient occlusion | off / low / high | low | exists; how dark the mesher's corner shade is. No screen-space pass: the bounce light is traced and shades what is shut in already |
 | Reflections | off / low / high | high | exists; metals and water. Low shows only what is near, in what is near |
 | Lamp light | nearest 16 / 64 / all in range | all in range | *now* (ADR 0025, H) |
@@ -83,7 +83,7 @@ why it cannot start, and names the GPU it found. Not a settings row.
 |---|---|---|
 | Mouse sensitivity | 0.25 to 3x | 1x (exists) |
 | Sensitivity while zoomed | follows the zoom / own value | follows |
-| Invert look up and down | off / on | off |
+| Invert Y axis | off / on | off |
 | Raw mouse input | on / off | on |
 | Sprint | hold / press once | hold |
 | Crouch | hold / press once | hold |
@@ -130,7 +130,7 @@ sound in space. The other rows arrive with their sounds.
 ### Interface
 | Setting | Values | Default | When |
 |---|---|---|---|
-| Interface scale | 75 to 200 % | by the screen's height | *now*; ADR 0023 lists it as a shortcut to pay |
+| UI scale | 75 to 200 % | by the screen's height | *now*; ADR 0023 lists it as a shortcut to pay |
 | Hide the interface | a key | – | *now*, for screenshots |
 | Crosshair | shape, size, colour | small cyan cross | *now* |
 | Hotbar | always / fades when idle | always | *now* |

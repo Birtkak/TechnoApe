@@ -158,6 +158,7 @@ impl Server {
             piles: BTreeMap::new(),
             piles_changed: Vec::new(),
             item_made: BTreeMap::new(),
+            factory: Default::default(),
             matter_out: BTreeMap::new(),
             taken: BTreeMap::new(),
             taken_changed: Vec::new(),
@@ -204,6 +205,7 @@ impl Server {
             ships: Vec::new(),
             tanks: BTreeMap::new(),
             flown: BTreeSet::new(),
+            fuelling: Default::default(),
             grav: Default::default(),
             grav_wait: Default::default(),
             fires_changed: Vec::new(),
@@ -312,6 +314,7 @@ impl Server {
         s.note_shafts(&save.edits);
         s.note_chutes(&save.edits);
         s.note_space(&save.edits);
+        s.note_loaders(&save.edits);
         s.note_drones(&save.edits);
         s.note_bases(&save.edits);
         s.note_robots(&save.edits);
@@ -322,6 +325,7 @@ impl Server {
         s.boilers(&mut formed);
         s.note_crops(&formed);
         s.note_shafts(&formed);
+        s.note_loaders(&formed);
         s.note_elevators(&formed);
         s.note_pipes(&formed);
         // the stores' charge (ADR 0438), into the stores the edits made

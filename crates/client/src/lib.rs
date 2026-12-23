@@ -16,6 +16,7 @@ mod console;
 mod devtools;
 mod boot;
 pub mod frame;
+mod factory;
 pub mod fx;
 mod gi;
 mod ground;
@@ -33,6 +34,7 @@ mod inventory;
 pub use hud::font_cells;
 mod maker;
 mod menu;
+mod minimap;
 pub mod models;
 mod piles;
 mod ragdoll;
@@ -55,6 +57,7 @@ mod report;
 mod telescope;
 mod drone;
 mod tethers;
+mod liftoff;
 mod yards;
 mod tips;
 mod textedit;
@@ -67,6 +70,7 @@ mod view;
 mod water;
 #[cfg(test)]
 mod ui_fit;
+mod ways;
 mod weather;
 
 /// The quad buffer in millions of quads (8 bytes each; `quad_cap_m=` on a run): 32 since ADR 0120. At 16 a forest
@@ -280,7 +284,8 @@ impl ApplicationHandler for App {
                             // Tab switches what the globe shows (ADR 0241)
                             KeyCode::Tab if !repeat && self.menu == Some(Menu::Globe) => self.act("globe:mode"),
                             // the globe's own key closes it as it opened it
-                            c if !repeat && self.menu == Some(Menu::Globe) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Map) => self.act("map"),
+                            c if !repeat && self.menu == Some(Menu::Globe) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Factory) => self.act("factory"),
+                            c if !repeat && matches!(self.menu, Some(Menu::Globe | Menu::Ways)) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Map) => self.act("map"),
                             KeyCode::Space if self.menu == Some(Menu::Guide) => self.guide_act("pause"),
                             KeyCode::KeyR if self.menu == Some(Menu::Guide) => self.guide_act("again"),
                             c if !repeat && self.menu == Some(Menu::Book) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Journal) => self.act("journal"),
@@ -350,7 +355,7 @@ impl ApplicationHandler for App {
                     // nor a button: creative's held dig or place would go on every quarter second
                     self.repeat = None;
                     (self.scoop, self.eating) = (None, false);
-                    self.dig_again = false;
+                    self.dig_on = None;
                     self.held = None;
                     self.looking = false;
                     self.let_go();
@@ -1087,8 +1092,11 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         seat: None,
         seat_told: None,
         helm: None,
+        ways: Default::default(),
         aboard: None,
         exhaust_at: Instant::now(),
+        liftoff: Default::default(),
+        smoking: 0,
         posed_at: Instant::now(),
         jetted: Vec::new(),
         robots: Default::default(),
@@ -1126,7 +1134,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pending: Default::default(),
         hold: edit::Hold::default(),
         dig_hit: 0.0,
-        dig_again: false,
+        dig_on: None,
         repeat: None,
         scoop: None,
         eating: false,
@@ -1249,11 +1257,13 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         f3: false,
         f3_all: false,
         recent: VecDeque::new(),
+        home: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| nav::parse_home(&t)),
         waypoints: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).map_or(Vec::new(), |t| nav::parse(&t)),
         marks: Vec::new(),
         book: Default::default(),
         guide: Default::default(),
         globe,
+        factory: Default::default(),
         waypoint_file,
         waypoints_back: Menu::Pause,
         waypoint_from_list: false,
@@ -1321,6 +1331,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         focused: true,
         audio: audio::Audio::new(),
         walked: 0.0,
+        stepped: 0.0,
         fell: 0.0,
         next_frame: Instant::now(),
         onscreen: false,

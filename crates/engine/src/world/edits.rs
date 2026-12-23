@@ -74,6 +74,9 @@ impl World {
     /// The generated material of block b under a surface at radius `height` (its `column_height`).
     pub fn generated_under(&self, b: Block, height: f64) -> u16 {
         let body = &self.bodies[b.body as usize];
+        if let Some(m) = body.monolith_at(b.face, b.pos) {
+            return m;
+        }
         let r = body.layer_r(b.pos.z as f64 + 0.5);
         let depth = height - r;
         if depth < 0.0 || body.gas {
@@ -114,6 +117,9 @@ impl World {
         let body = &self.bodies[b.body as usize];
         let solid = if body.gas {
             false
+        } else if let Some(m) = body.monolith_at(b.face, b.pos) {
+            // (its sides are carved: air deep under its columns' heights)
+            BLOCKS.solid(m)
         } else if height - body.layer_r(b.pos.z as f64 + 0.5) < 4.0 {
             BLOCKS.solid(self.generated_under(b, height))
         } else {
@@ -365,6 +371,7 @@ impl World {
                 out.extend(lakes.iter().flat_map(|c| &c.lamps).map(|&(x, n)| (bi as u16, body.centre + x, light.map(|l| l * n))));
             }
         }
+        self.monolith_lamps(cams, reach, &mut out);
         out.retain(|(bi, x, _)| (*x - cams[*bi as usize]).length() < reach);
         out
     }
@@ -397,9 +404,11 @@ impl World {
     }
     /// Whether cell b is a closed floor (ADR 0179): layer 0 of a body with no metal sea under it, which nothing digs or
     /// edits. From generation 9 (`DEEP_BODIES`) on a deep-grid body it is the top of its solid core (iron-nickel,
-    /// `Body::rock`); on a smaller body, or in an older world, the old rock floor.
+    /// `Body::rock`); on a smaller body, or in an older world, the old rock floor. And any of the monolith's cells, and the
+    /// sky over where blocks end (`Body::built_to`).
     pub fn closed_floor(&self, b: Block) -> bool {
-        b.pos.z == 0 && self.bodies[b.body as usize].core.is_none()
+        let body = &self.bodies[b.body as usize];
+        b.pos.z == 0 && body.core.is_none() || body.monolith.is_some() && (body.monolith_at(b.face, b.pos).is_some() || b.pos.z >= body.built_to(b.face, b.pos.x, b.pos.y))
     }
     pub fn set_block(&mut self, b: Block, m: u16) {
         // gas has no blocks (step 6a): nothing is placed or dug there; nor on a closed floor (a save's edit from before

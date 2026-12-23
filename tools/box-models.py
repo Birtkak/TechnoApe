@@ -81,6 +81,8 @@ class Kit:
     def __init__(self, name, what):
         self.name, self.what, self.boxes, self.item, self.away = name, what, [], None, False
         self.rnd = random.Random(zlib.crc32(name.encode()))
+        # the part the boxes drawn from here on are of: "body", or "when ..." (crates/client/src/models.rs `WHEN`)
+        self.part, self.parts = "body", []
 
     def box(self, at, size, ramp, i, rust=0.0, turn=None, **marks):
         """`marks`: a side's painter by name (front -z, back +z, left -x, right +x, top, foot), `side` the four round it, `every` all six."""
@@ -97,8 +99,9 @@ class Kit:
                     marks[k](f)
             for y in range(h):
                 for x in range(w):
-                    net.putpixel((u + x, v + y), f.px[y][x] + (255,))
+                    net.putpixel((u + x, v + y), f.px[y][x] + (255,) if f.px[y][x] else (0, 0, 0, 0))
         self.boxes.append((at, size, turn, net))
+        self.parts.append(self.part)
 
     def drum(self, at, size, axis, ramp, i, n=4, rust=0.0, **marks):
         """A round thing: `n` slabs turned about `axis` (x, y or z) through one middle. `size`: its length on the axis, its width across."""
@@ -118,21 +121,28 @@ class Kit:
     def write(self):
         x = y = row = 0
         place = []
-        for (_, _, _, net) in sorted(self.boxes, key=lambda b: -b[3].height):
+        # (boxes painted alike share their place)
+        alike = lambda net: (net.size, net.tobytes())
+        nets = {alike(b[3]): b[3] for b in self.boxes}
+        for net in sorted(nets.values(), key=lambda n: -n.height):
             if x + net.width > 256:
                 x, y, row = 0, y + row, 0
-            place.append((id(net), x, y))
+            place.append((alike(net), x, y))
             x, row = x + net.width, max(row, net.height)
         uv = {k: (a, b) for k, a, b in place}
         sheet = Image.new("RGBA", (256, y + row), (0, 0, 0, 0))
         out = [f"# {self.name} (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:", f"# {self.what}",
-               "colours = []", *([f"item = {self.item}"] if self.item else []), "", "[[part]]", 'name = "body"', "box = [1, 1, 1]", 'voxels = "."', *(["pivot = [4.0, 4.0, 4.0]", "turn = [0.0, 180.0, 0.0]"] if self.away else [])]
-        for at, size, turn, net in self.boxes:
-            sheet.paste(net, uv[id(net)])
+               "colours = []", *([f"item = {self.item}"] if self.item else [])]
+        last = None
+        for (at, size, turn, net), part in sorted(zip(self.boxes, self.parts), key=lambda b: self.parts.index(b[1])):
+            if part != last:
+                out += ["", "[[part]]", f'name = "{part}"', "box = [1, 1, 1]", 'voxels = "."', *(["pivot = [4.0, 4.0, 4.0]", "turn = [0.0, 180.0, 0.0]"] if self.away else [])]
+                last = part
+            sheet.paste(net, uv[alike(net)])
             out += ["", "[[part.boxes]]", f"at = [{', '.join(str(round(float(v), 3)) for v in at)}]", f"size = {list(size)}"]
             if turn:
                 out.append(f"turn = [{', '.join(str(round(v, 3)) for v in turn)}]")
-            out.append(f"uv = {list(uv[id(net)])}")
+            out.append(f"uv = {list(uv[alike(net)])}")
         base = ROOT / "data/models" / self.name
         base.with_suffix(".toml").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
         sheet.save(base.with_suffix(".png"))
@@ -142,6 +152,137 @@ class Kit:
             if f"data/models/{self.name}.{e}\n" not in have:
                 have += f"data/models/{self.name}.{e}\n"
         drafts.write_text(have, encoding="utf-8", newline="\n")
+
+
+# The clay moulds' hollows, seen from above, a letter a pixel ("make the moulds look nicer", the developer 2026-12-23): the head cast in each.
+HOLLOWS = {
+    "pick head": """
+......########......
+...##############...
+..################..
+.######.####.######.
+#####...####...#####
+###.....####.....###
+#.......####.......#
+........####........""",
+    "axe head": """
+..............##....
+...........######...
+..###....########...
+..################..
+..################..
+..################..
+..################..
+..###....########...
+...........######...
+..............##....""",
+    "shovel head": """
+......########......
+......###########...
+......#############.
+.###################
+.###################
+.###################
+.###################
+......#############.
+......###########...
+......########......""",
+    "knife blade": """
+......########......
+......###########...
+.##################.
+.###################
+.###################
+......#############.""",
+    "hammer head": """
+..################..
+..################..
+..######....######..
+..######....######..
+..######....######..
+..######....######..
+..################..
+..################..""",
+    "saw blade": """
+.###################
+.###################
+.###################
+.###################
+.###################
+.##..##..##..##..##.
+.#...#...#...#...#..""",
+    "hoe head": """
+.##############.....
+.#################..
+.#################..
+.#################..
+...........########.
+...........########.
+............########
+............########""",
+}
+
+
+def mould(name, raw):
+    """A clay slab, its corners off, hollowed to the shape: the floor of the hollow is a lower slab, the land round it upright pieces."""
+    W, D, FLOOR, TOP = 24, 16, 3, 6
+    clay, k0 = ("clay", 2) if raw else ("terracotta rich", 4)
+
+    def draw(k):
+        rnd, rows = k.rnd, HOLLOWS[name].strip("\n").split("\n")
+        z0 = (D - len(rows)) // 2
+        hollow = {(x + 2, z + z0) for z, r in enumerate(rows) for x, c in enumerate(r) if c == "#"}
+        slab = {(x, z) for x in range(W) for z in range(D) if (x in (0, W - 1)) + (z in (0, D - 1)) < 2}
+        speck = {(x, y, z): (rnd.random() < 0.12) - (rnd.random() < 0.12) for x in range(W) for y in range(TOP) for z in range(D)}
+
+        def shade(side, x, y, z):
+            if side == "-y":
+                return clay, 0
+            i = k0 + speck[x, y, z]
+            if side != "+y":
+                return clay, i - 1 - (y < FLOOR) + (y == TOP - 1)
+            if y < FLOOR:
+                # the hollow: dark, soot in a fired one; its far edges lie in the wall's shade
+                return clay, max(0, k0 - 2 + min(0, speck[x, y, z]) - ((x, z - 1) not in hollow))
+            by = lambda a, b: (x + a, z + b) in hollow
+            rim = (x, z + 1) not in slab or (x + 1, z) not in slab
+            return clay, i + (by(0, -1) or by(-1, 0)) - (by(0, 1) or by(1, 0)) - rim
+
+        def pieces(cells):
+            left = set(cells)
+            while left:
+                x, z = min(left, key=lambda c: (c[1], c[0]))
+                w = d = 1
+                while (x + w, z) in left:
+                    w += 1
+                while all((x + a, z + d) in left for a in range(w)):
+                    d += 1
+                left -= {(x + a, z + b) for a in range(w) for b in range(d)}
+                yield x, z, w, d
+
+        for cells, y0, sy in ((slab, 0, FLOOR), (slab - hollow, FLOOR, TOP - FLOOR)):
+            for x, z, sx, sz in pieces(cells):
+                net = Image.new("RGBA", (2 * (sz + sx), sz + sy), (0, 0, 0, 0))
+                # (each face's pixel by where it lies, as `engine::models::Bx::rects` lays the net)
+                for (u, v, w, h), side, at in (
+                    ((sz + sx, sz, sz, sy), "+x", lambda a, b: (sx - 1, sy - 1 - b, sz - 1 - a)),
+                    ((0, sz, sz, sy), "-x", lambda a, b: (0, sy - 1 - b, a)),
+                    ((sz, 0, sx, sz), "+y", lambda a, b: (a, sy - 1, b)),
+                    ((sz + sx, 0, sx, sz), "-y", lambda a, b: (a, 0, b)),
+                    ((sz, sz, sx, sy), "+z", lambda a, b: (a, sy - 1 - b, sz - 1)),
+                    ((2 * sz + sx, sz, sx, sy), "-z", lambda a, b: (sx - 1 - a, sy - 1 - b, 0)),
+                ):
+                    for b in range(h):
+                        for a in range(w):
+                            p = at(a, b)
+                            ramp, i = shade(side, x + p[0], y0 + p[1], z + p[2])
+                            r = RAMPS[ramp]
+                            net.putpixel((u + a, v + b), r[max(0, min(len(r) - 1, i))] + (255,))
+                k.boxes.append(((4 + x, y0, 8 + z), (sx, sy, sz), None, net))
+                k.parts.append(k.part)
+        k.item = 0.36
+
+    return draw
 
 
 IRON, STEEL, LEAD, DARK, COPPER = "wrought iron rich", "steel rich", "lead", "coal lump rich", "copper"
@@ -457,7 +598,84 @@ def plutonium(k):
     k.drum((16, 8.8, 16), (1, 6), "y", "ember rich", 6, 3)
 
 
+def tank(k):
+    """One block of a fuel tank of any size and shape: each quarter of it is a quarter of a drum where both its sides are open, a flat wall where one
+    is, and what shows of its rims, glass and valve only where the whole tank ends. Drawn inside its cell, its faces inside the tank left out."""
+    white, rim = "glint rich", "boiler casing"
+    sides = {0: "+x", 4: "-z", 8: "-x", 12: "+z"}
+
+    def plain(ramp, i, seen, seam=False, lit=False, lid=None):
+        # one colour, so its pixels are drawn as one rectangle; `seen` its painted sides, the rest left out
+        def of(side):
+            def paint(f):
+                if side not in seen:
+                    f.px = [[None] * f.w for _ in range(f.h)]
+                    return
+                f.rect(0, 0, f.w, f.h, *(lid if lid and side == "top" else (ramp, i)))
+                if side not in ("top", "foot"):
+                    f.rect(0, f.h - 1, f.w, 1, ramp, i - (lit or seam))
+                    f.rect(0, 0, f.w, 1, ramp, i + lit)
+            return paint
+        return {s: of(s) for s in ("front", "back", "left", "right", "top", "foot")}
+
+    def ring(y, h, r, ramp, i, seen, when, **how):
+        """A slice of the tank `h` high from `y`, its wall `r` from the middle."""
+        ends = [s for s in ("top", "foot") if s in seen]
+        for q in range(16):
+            a = math.radians(22.5 * q)
+            # (a flat side's facet lies a hair inside the wall it is part of)
+            m = r - 7.5 - (0.03 if q % 4 == 0 else 0.0)
+            k.part = f"when !{sides[q]}" if q % 4 == 0 else f"when !{sides[q // 4 * 4]} !{sides[(q // 4 * 4 + 4) % 16]}"
+            k.part += when
+            k.box((16 + m * math.cos(a) - 7.5, y + (q % 8) * 0.004, 16 - m * math.sin(a) - 3), (15, h, 6), ramp, i, turn=[0.0, 22.5 * q, 0.0] if q else None, **plain(ramp, i, ["right", *ends], **how))
+        for x in (0, 1):
+            for z in (0, 1):
+                sx, sz = "-+"[x] + "x", "-+"[z] + "z"
+                out = [("left", "right")[x], ("front", "back")[z]]
+                for ox, oz in ((1, 0), (0, 1), (0, 0)):
+                    # (its corner: at the wall on an open side, at the cell's edge on a joined one)
+                    at = lambda s, o: (16 - r if o else 0) if s == 0 else (r if o else 16)
+                    k.part = f"when {'!' * ox}{sx} {'!' * oz}{sz}{when}"
+                    seen_here = [s for s, o in zip(out, (ox, oz)) if o or not (ox or oz)]
+                    k.box((at(x, ox), y + 0.036, at(z, oz)), (16, h, 16), ramp, i, **plain(ramp, i, seen_here + ["top", "foot"], **how))
+
+    ring(0, 32, 14.6, white, 5, [], "", seam=True)
+    ring(-0.06, 3, 15.6, rim, 3, ["top", "foot"], " !-y", lit=True)
+    ring(29.06, 3, 15.6, rim, 3, ["top", "foot"], " !+y", lit=True, lid=(white, 5))
+    # its level glass and valve, once on each long side: at the end of the wall, its foot at the tank's foot
+    for near, a, b, side in ((0, "-z", "+x", "front"), (1, "+z", "-x", "back")):
+        z = lambda d, deep: d if not near else 32 - d - deep
+        x = lambda v, w: v if not near else 32 - v - w
+        for y, h, when, glass in ((10, 11, "", True), (21, 11, " +y", True), (0, 10, " -y", True), (21, 2, " !+y", False), (8, 2, " !-y", False)):
+            k.part = f"when !{a} !{b}{when}"
+            k.box((x(13.5, 5), y, z(0.7, 1)), (5, h, 1), rim, 3, **plain(rim, 3, [side, "left", "right", *(() if glass else ("top", "foot"))]))
+            if glass:
+                k.box((x(15, 2), y + 0.01, z(0.2, 1)), (2, h, 1), "ember rich", 5, **plain("ember rich", 5, [side, "left", "right", "top"]))
+        k.part = f"when !{a} !{b} !-y"
+        k.box((x(21.2, 3), 4.6, z(0.9, 1)), (3, 3, 1), "red petal rich", 4)
+    k.part = "body"
+
+
+def loader(k):
+    k.box((1, 0, 1), (30, 4, 30), DARK, 2, side=lambda f: f.stripes(0, 0, f.w, f.h))
+    k.box((3, 4, 9), (26, 15, 20), STEEL, 2, 0.03, every=frame(STEEL, 3), back=lambda f: f.louvres(5, 4, 16, 7, DARK, 2))
+    k.box((6, 19, 12), (20, 1, 14), DARK, 2, top=lambda f: (f.rect(2, 2, f.w - 4, f.h - 4, DARK, 0), f.stripes(0, 0, f.w, 1), f.stripes(0, f.h - 1, f.w, 1)))
+    # two canisters in their cradle, the hose reel's post and its nozzle
+    for x in (9, 17):
+        k.drum((x + 3, 19.5, 19), (9, 6), "y", "alumina rich", 4, 3, side=lambda f: f.rect(0, 2, f.w, 1, "red petal rich", 3))
+        k.box((x + 2, 28.4, 18), (2, 2, 2), "bronze rich", 4)
+    k.box((25.6, 18, 23), (4, 13, 4), "yellow petal rich", 3, 0.05)
+    k.drum((14, 11.5, 6.5), (6, 13), "z", DARK, 2, 4, front=lambda f: f.rect(1, 1, f.w - 2, f.h - 2, DARK, 3))
+    k.box((12, 9.5, 2.8), (4, 4, 1), "bronze rich", 4)
+    k.box((22, 6, 5), (5, 3, 5), COPPER, 3)
+    k.box((23.5, 6.6, 1), (2, 2, 5), "bronze rich", 3)
+    dial(k, 22, 11, 7.6)
+    lamp(k, 5, 15, 8.4, "glaze green rich", 4)
+
+
 MODELS = {
+    "fuel tank": ("a white drum in steel rims with a level glass and a valve; tanks side by side draw as one, rounded at its corners", tank),
+    "fuel loader": ("a steel cabinet on a hazard plinth, a hose on its reel, two canisters in their cradle", loader),
     "crushed pitchblende": ("a heap of black sand, green flecks in it", heap("pitchblende pebble rich", 2, ("glaze green rich", 5))),
     "yellowcake": ("a heap of yellow powder", heap("yellow petal rich", 4)),
     "enriched uranium": ("a dark button, green on top", button),
@@ -590,6 +808,11 @@ def texture(name):
     have, line = drafts.read_text(encoding="utf-8"), f"data/textures/{name}.png\n"
     if line not in have:
         drafts.write_text(have + line, encoding="utf-8", newline="\n")
+
+
+for n in HOLLOWS:
+    MODELS[f"raw {n} mould"] = (f"soft clay hollowed to a {n}", mould(n, True))
+    MODELS[f"{n} mould"] = (f"a fired clay slab hollowed to a {n}", mould(n, False))
 
 
 if __name__ == "__main__":

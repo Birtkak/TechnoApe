@@ -219,12 +219,12 @@ pub fn steam_worn(slots: &[Slot]) -> Option<(Steam, f64)> {
 }
 
 /// What a player is seen wearing (`net::Player::wear`): the item on its head, chest, legs and feet (armour over the clothes under it),
-/// then steam gear on its back; 0 none.
+/// then the pack or steam gear on its back; 0 none.
 pub fn seen_worn(slots: &[Slot]) -> [u16; 5] {
     let at = |k: usize| slots.get(k).copied().flatten().map_or(0, |s| s.item);
     // (part k's armour: the head's, chest's, legs' and feet's in `WEAR`)
     let over = |k: usize| Some(at(wear_slot([6, 4, 5, 7][k]))).filter(|i| *i != 0).unwrap_or(at(wear_slot(k)));
-    std::array::from_fn(|k| if k < 4 { over(k) } else if steam_worn(slots).is_some() { at(WORN) } else { 0 })
+    std::array::from_fn(|k| if k < 4 { over(k) } else { at(WORN) })
 }
 
 /// The slot `item` is worn in: a piece of clothing's, or the back's for a pack and steam gear.
@@ -1298,9 +1298,9 @@ mod tests {
         tabbed.sort_unstable();
         assert_eq!(tabbed, ITEMS.shown);
         // what is left out is a state of something that is in: it drops that, or is a crop growing from what is planted
-        // (and the cells of a balloon in flight, the [draft] hydrogen balloon: it packs whole into its block)
+        // (and the cells of a balloon in flight, the [draft] hydrogen balloon: it packs whole into its block; and the monolith, which nobody can take)
         let out: Vec<&str> = all.iter().filter(|i| !tabbed.contains(i)).filter(|&&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none())).map(|&i| ITEMS.name(i)).collect();
-        assert_eq!(out, ["potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "cut block", "gauge", "balloon envelope", "balloon basket", "wheat sprout", "young wheat", "grown wheat", "ripe wheat", "corn sprout", "young corn", "grown corn", "ripe corn", "turnip sprout", "young turnip", "grown turnip", "ripe turnip", "pumpkin sprout", "young pumpkin", "grown pumpkin", "ripe pumpkin", "rocket engine", "rocket stage", "rocket nose"]);
+        assert_eq!(out, ["potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "cut block", "gauge", "balloon envelope", "balloon basket", "wheat sprout", "young wheat", "grown wheat", "ripe wheat", "corn sprout", "young corn", "grown corn", "ripe corn", "turnip sprout", "young turnip", "grown turnip", "ripe turnip", "pumpkin sprout", "young pumpkin", "grown pumpkin", "ripe pumpkin", "rocket engine", "rocket stage", "rocket nose", "monolith", "monolith seam", "monolith afar", "monolith inlay"]);
         assert!(tabbed.iter().all(|&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none())), "a state of a block listed beside it");
         // one wooden door in the lists (bug 2026-11-25_20-00-42): its open twin and its top half are not
         let door: Vec<&str> = tabbed.iter().map(|&i| ITEMS.name(i)).filter(|n| n.ends_with(" door")).collect();
@@ -1632,7 +1632,7 @@ mod tests {
         assert_eq!(refuel(&mut s, 1), None, "a stick is no fuel");
     }
 
-    /// A tool's payload counts its digs (ADR 0110): it wears one a dig and is gone at its last, leaving its stick.
+    /// A tool's payload counts its digs (ADR 0110): it wears one a dig and is gone at its last, leaving its twig.
     #[test]
     fn a_tool_wears_one_use_a_dig_and_is_gone_at_its_last() {
         let axe = ITEMS.named("flint pick").unwrap();
@@ -1643,7 +1643,7 @@ mod tests {
             assert!(!wear(&mut slot), "gone after {k}");
             assert_eq!(left(slot), Some(uses - k));
         }
-        assert!(wear(&mut slot) && slot == Some(Stack::new(ITEMS.named("stick").unwrap(), 1)));
+        assert!(wear(&mut slot) && slot == Some(Stack::new(ITEMS.named("twig").unwrap(), 1)));
         // a stack that is no tool wears nothing
         let mut stone = Some(Stack::new(BLOCKS.id("stone"), 3));
         assert!(!wear(&mut stone) && stone == Some(Stack::new(BLOCKS.id("stone"), 3)) && left(stone).is_none());
@@ -1697,6 +1697,12 @@ mod tests {
         assert_eq!(seen_worn(&s)[..4], [it("copper helmet"), it("copper chestplate"), it("copper leggings"), it("copper boots")]);
         (s[ARMOUR_AT], s[ARMOUR_AT + 2]) = (None, None);
         assert_eq!(seen_worn(&s)[..2], [it("leather cap"), it("leather chestpiece")]);
+        // the back's: a pack is seen as steam gear is (F9, 2026-12-23: "I cannot see the pack on my back")
+        assert_eq!(seen_worn(&s)[4], 0);
+        for n in ["basket", "hide pack", "frame pack", "steam jetpack"] {
+            s[WORN] = one(n);
+            assert_eq!(seen_worn(&s)[4], it(n), "{n}");
+        }
     }
 
     #[test]

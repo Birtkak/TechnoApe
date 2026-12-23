@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_002F;
+pub const PROTOCOL: u32 = 0x7A_0033;
 
 impl ToServer {
     /// This build's first message.
@@ -179,6 +179,13 @@ pub enum ToServer {
     Touch { id: u32, at: [i32; 3] },
     /// The pilot picks where the autopilot flies ([draft]): a body by its row (the one it is at: land here), or none, flown by hand.
     Bound(Option<u16>),
+    /// The pilot looks at where the ship can go ([0590]): answered by `ToClient::Ways`.
+    Ways,
+    /// The factory overview opened (ADR 0592, `factory`) on a body, or the nearest (None); closed: `open` false. Answered by `Factory` at
+    /// once and once a second while open.
+    Factory { open: bool, body: Option<u16> },
+    /// `Strike` with a prospecting tool set to one element (`ore::SOUGHT`): the answer is about that ore alone.
+    Seek(Block, String),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -272,10 +279,9 @@ pub enum ToClient {
     /// The planet's air as the client draws it (ADR 0076): every column (`all`, on join) or the columns that
     /// changed (by index), when the grid lands a step at world time `t` or a forced weather changes.
     Sky { t: f64, all: Vec<crate::weather::Cell>, changed: Vec<(u32, crate::weather::Cell)> },
-    /// The answer to this player's prospecting `Strike` (ADR 0138): each element
-    /// heard and its band (`ore::BANDS`), strongest first (`ore::prospect`); empty: the rock rings empty. With it
-    /// the way to the strongest body, as coarse as its band (`ore::Bearing`, ADR 0242); none at traces.
-    Prospect(Vec<(String, u8)>, Option<crate::ore::Bearing>, Vec<(String, crate::ore::Bearing)>),
+    /// The answer to this player's prospecting `Strike` or `Seek` (ADR 0138): the element sought ("": any), how far the tool hears, m,
+    /// and what lies within it, nearest first (`ore::prospect`).
+    Prospect { ore: String, reach: u32, finds: Vec<crate::ore::Find> },
     /// The furnace this player has open (`Use`, ADR 0141) as it is now: its slots, heat, fire, work and
     /// choice; sent on opening and on every tick it changes while open.
     Furnace { at: Block, f: crate::furnace::Furnace },
@@ -397,12 +403,19 @@ pub enum ToClient {
     /// The robots in the air ([draft], `robots`), to everyone: each as it starts a flight, and those that landed; and the cells laid out for
     /// them that changed: the block to go there, `AIR` where what stands there is to go, None for no longer. All of both to a joining client.
     Robots { seen: Vec<crate::robots::Seen>, gone: Vec<u32>, plans: Vec<(Block, Option<u16>)> },
-    /// Every tether that hangs ([draft], `tether::Hung`): on join, and once a second while anything on one changed. Last variant.
+    /// Every tether that hangs ([draft], `tether::Hung`): on join, and once a second while anything on one changed.
     Tethers(Vec<crate::tether::Hung>),
     /// Single cells of rigid bodies set, in order ([draft], a yard in orbit): the body, the cell in the box it had then, the block.
     Cells(Vec<(u32, [i32; 3], u16)>),
     /// The chest kept under this cell opened for this player ([draft], a yard's store): its window opens.
     Opened(Block),
+    /// A ship's lift-off ([0586], `liftoff`): the checklist to its pilot, the count to those near, the news of it to everyone.
+    LiftOff(crate::liftoff::Told),
+    /// Where the ship this player flies can go ([0590], `ship::Way`), the space station first; none of it while it is on its way between two
+    /// bodies.
+    Ways(Vec<crate::ship::Way>),
+    /// The factory overview this player has open (ADR 0592, `ToServer::Factory`). Last variant.
+    Factory(crate::factory::Overview),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -638,8 +651,9 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         // (a box that would grow past its bound is refused as it is set: `Rigid::set_cell`)
         ToClient::Cells(v) => v.iter().all(|(_, c, m)| c.iter().all(|x| x.abs() < 1 << 12) && crate::blocks::BLOCKS.get(*m).is_some()),
         ToClient::Opened(at) => ok(at),
+        ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
-        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) => true,
+        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
         ToClient::Rigid { full, loose, .. } => {
             full.iter().all(|b| {

@@ -128,9 +128,16 @@ fn fit(s: &str, cols: usize) -> String {
     if s.chars().count() <= cols {
         return s.to_string();
     }
-    let mut t: String = s.chars().take(cols.saturating_sub(2)).collect();
-    t.push_str("..");
-    t
+    let t: String = s.chars().take(cols.saturating_sub(2)).collect();
+    // ("Clay,.." read as a slip)
+    format!("{}..", t.trim_end_matches([' ', ',', '.', ':', ';']))
+}
+
+#[test]
+fn a_cut_line_ends_clean() {
+    assert_eq!(fit("Clay, a pick and more", 7), "Clay..");
+    assert_eq!(fit("Clay, a pick", 8), "Clay..");
+    assert_eq!(fit("Clay", 4), "Clay");
 }
 
 /// Wraps text to `cols` by word, splitting long words, keeping blank lines; inventory `wrap` unchanged.
@@ -434,6 +441,14 @@ impl Book {
             self.pin = None;
         }
         new
+    }
+
+    /// Of entries done at once, the one the card shows: the one that leads to the goal, else the last of the main path, else the last (a
+    /// playtest's /start ticks whole ages); recipes are none.
+    pub fn latest(&self, new: &[usize]) -> Option<usize> {
+        let (es, goal) = (&JOURNAL.entries, self.goal());
+        let told = || new.iter().copied().filter(|&k| es[k].age != "recipes");
+        told().filter(|&k| goal.is_some_and(|g| es[k].points_at.contains(&g))).last().or_else(|| told().filter(|&k| es[k].main).last()).or_else(|| told().last())
     }
 
     /// `take` (play): join's first message is no news; else new done entries; an age ender starts the [draft] pop-up.
@@ -1277,11 +1292,11 @@ mod tests {
         assert!(items.contains(&item("malachite")) && items.contains(&item("copper nugget")), "what to look for: {items:?}");
         assert_eq!(items.len(), 5, "what it makes, its recipe's nugget, and three things to look for, each once: {items:?}");
         let leads: Vec<&Vec<usize>> = parts.iter().filter_map(|x| if let Part::Leads(v) = x { Some(v) } else { None }).collect();
-        assert_eq!(leads, [&JOURNAL.entries[k("copper")].points_at], "every lead, and nothing leads to copper");
+        assert_eq!(leads, [&JOURNAL.entries[k("copper")].points_at, &vec![k("crucible")]], "every lead on, and what leads to copper");
         b.select(k("crucible"));
         let parts = b.parts(&l, &gs);
         assert!(parts.contains(&Part::Ponder { guide: "crucible".into(), title: gs.named("crucible").unwrap().title.clone() }), "{parts:?}");
-        assert!(parts.contains(&Part::Label("COMES FROM")) && parts.contains(&Part::Leads(vec![k("clay"), k("copper")])), "{parts:?}");
+        assert!(parts.contains(&Part::Label("COMES FROM")) && parts.contains(&Part::Leads(vec![k("clay")])), "{parts:?}");
         // a recipe's page: the item it makes, as a slot
         b.select(k("recipe:workbench"));
         assert_eq!(b.tab, ages().iter().position(|a| *a == "recipes").unwrap(), "on the recipes' tab");
@@ -1313,7 +1328,7 @@ mod tests {
         };
         assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Items(_)), SLOT)), Some(Target::Item(item("crucible"))));
         assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Ponder { .. }), 0.0)), Some(Target::Ponder("crucible".into())));
-        assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Leads(_)), NODE)), Some(Target::Entry(k("clay-mould"))));
+        assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Leads(_)), NODE)), Some(Target::Entry(k("copper"))), "the first it leads to");
     }
 
     /// Journal key on an item: its entry (by what makes, shows or seeks it), else its recipe page.
@@ -1374,11 +1389,12 @@ mod tests {
         let s = layout(640.0, 360.0);
         b.go(&s, k("chest"));
         assert!(b.pans(&s).0 > 0.0 && b.nodes(&s).iter().any(|n| n.1 == k("chest") && within(n.0, s.field)));
-        // the page: copper's fits at 1280 x 720 and stays; on the small screen it scrolls to its end
-        b.select(k("copper"));
+        // the page: tin's fits at 1280 x 720 and stays; on the small screen copper's scrolls to its end
+        b.select(k("tin"));
         let on_page = (l.body[0] + 5.0, l.body[1] + 5.0);
         b.scroll(&l, &gs, on_page, 5);
         assert_eq!(b.placed(&l, &gs).2, 0.0, "a page that fits stays");
+        b.select(k("copper"));
         let on_page = (s.body[0] + 5.0, s.body[1] + 5.0);
         b.scroll(&s, &gs, on_page, 10_000);
         let (placed, total, scroll) = b.placed(&s, &gs);
@@ -1527,6 +1543,21 @@ mod tests {
         assert!(loaded.news(&circuit).is_empty() && loaded.over.is_none(), "a load's ticks are no news");
         assert!(loaded.done.contains(&k("circuit")));
         assert!(loaded.news(&[("compute-box".to_string(), State::Known)]) == [k("compute-box")] && loaded.over.map(|o| o.0) == Some(k("compute-box")));
+    }
+
+    /// After each start of `data/starts.toml` the card shows a page that leads to the goal, not the first it ticked.
+    #[test]
+    fn a_start_past_several_pages_tells_the_last() {
+        for s in engine::starts::STARTS.iter().filter(|s| !s.done.is_empty()) {
+            let mut b = Book::default();
+            b.done.extend(&s.done);
+            let (k, g) = (b.latest(&s.done).unwrap(), b.goal().unwrap());
+            println!("{}: {} -> {}", s.name, JOURNAL.entries[k].name, JOURNAL.entries[g].name);
+            assert!(k != JOURNAL.index("flint").unwrap() && JOURNAL.entries[k].main, "{}", s.name);
+        }
+        let b = Book::default();
+        assert_eq!(b.latest(&[k("chest")]), Some(k("chest")), "one done in play is the one");
+        assert_eq!(b.latest(&[k("recipe:workbench")]), None);
     }
 
     /// Map marks done, next, later entries; no-lead recipes tab: neither next nor later. Later ones get a veil.

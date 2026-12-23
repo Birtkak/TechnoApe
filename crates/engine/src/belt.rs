@@ -147,7 +147,7 @@ impl Item {
     }
 }
 
-/// An item that waits for the server: at a sorter's middle (`gate`), or at the end of the last belt.
+/// An item that waits for the server: at a sorter's middle or as near it as a full line past it lets it (`gate`), or at the end of the last belt.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Stop {
     pub at: Block,
@@ -284,15 +284,20 @@ impl Belts {
                     None => END,
                 };
                 let Some(items) = self.cells.get_mut(&b).map(|c| &mut c[lane]) else { continue };
+                // (the one ahead has been let past the sorter and stands: one behind it, short of the middle, may still go aside)
+                let mut full = false;
                 for (k, i) in items.iter_mut().enumerate() {
+                    let was = i.s;
                     let held = gate && !i.past && i.s <= GATE;
                     let lim = if held { most.min(GATE) } else { most };
                     i.s = i.s.max((i.s + v).min(lim));
-                    if held && i.s >= GATE {
+                    let stands = i.s - was < v * 0.5;
+                    if held && (i.s >= GATE || full && stands && i.s > GATE - GAP) {
                         stops.push(Stop { at: b, lane, k, gate: true });
                     } else if k == 0 && to.is_none() && i.s >= END {
                         stops.push(Stop { at: b, lane, k, gate: false });
                     }
+                    full = gate && i.past && stands;
                     most = i.s - GAP;
                 }
                 // (one at a time: `GAP` is more than any belt moves in a step)

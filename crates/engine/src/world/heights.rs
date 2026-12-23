@@ -629,6 +629,11 @@ impl Body {
                     let at = self.map_point(b, pi, pj, d);
                     (t.g[u + v * P], t.biome[u + v * P]) = self.ground_biome_from(b, f, pi, pj, d, hv, at, level == 0, avg && level >= FLAT_CANOPY);
                     t.rock[u + v * P] = self.rock_from(b, f, pi, pj, d, at);
+                    if self.monolith_height(f, pi, pj, level).is_some() {
+                        // (no plant, canopy or ice on it: a far cell's trees stand beside it)
+                        t.g[u + v * P] = [super::monolith::hull(); 3];
+                        continue;
+                    }
                     if level == 0 {
                         match trees {
                             Some((laid, x, y)) => {
@@ -852,7 +857,7 @@ impl Body {
         for d in [self.dir(f, i0, j0), self.dir(f, i1, j0), self.dir(f, i0, j1), self.dir(f, i1, j1)] {
             rad2 = rad2.max((d * r_in - c).length_squared()).max((d * r_out - c).length_squared());
         }
-        Bounds { c: self.centre + c, rad: rad2.sqrt() }
+        Bounds { c: self.centre + c, rad: rad2.sqrt(), near: self.monolith_near(k) }
     }
 
     /// The chunk's faces' directions, for leaving out those that look away from the camera (`Facing::sees`).

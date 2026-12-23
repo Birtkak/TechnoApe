@@ -967,6 +967,19 @@ impl Server {
                     self.loads.gotos.push((self.clients[i].player.id, to.clone()));
                     return format!("going to {}: its ground is loading", self.world.bodies[self.world.find(&to).unwrap()].name);
                 }
+                // (creative's: at its foot, looking up its side)
+                if to == "monolith" {
+                    if !self.clients[i].creative {
+                        return "going to the monolith is creative's: it is a walk".into();
+                    }
+                    let b = &self.world.bodies[0];
+                    let Some(m) = b.monolith else { return "this world has no monolith: it was made before there was one, or is too small".into() };
+                    let mid = b.dir(m.face as usize, m.i as f64, m.j as f64);
+                    let d = b.dir(m.face as usize, m.i as f64 + 90.0, m.j as f64 + 30.0);
+                    let at = b.stand_point(d);
+                    self.put(i, at, phys::tangent(mid - d, d, mid));
+                    return "gone to the monolith".into();
+                }
                 match self.goto(&to) {
                     Some((p, look)) => {
                         self.put(i, p, look);

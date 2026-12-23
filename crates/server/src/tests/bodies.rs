@@ -272,7 +272,7 @@ fn coal_from_a_body_with_no_room_for_all_of_it_gives_nothing() {
 }
 
 /// Lane C: a tool wears a use on a body's block as on the ground's (ADR 0047): a flint shovel that breaks a
-/// dirt cell has one use less; its last use leaves the stick and the ledger books the shovel worn away.
+/// dirt cell has one use less; its last use leaves the twig and the ledger books the shovel worn away.
 #[test]
 fn a_tool_wears_breaking_a_body() {
     let (mut s, links) = server_with(1);
@@ -302,7 +302,7 @@ fn a_tool_wears_breaking_a_body() {
     s.clients[0].slots[hand].as_mut().unwrap().payload = all as u64 - 1; // (every use but the last had)
     assert_eq!(items::left(s.clients[0].slots[hand]), Some(1));
     assert!(brk(&mut s));
-    assert_eq!(s.clients[0].slots[hand].map(|st| st.item), ITEMS.named("stick"), "worn away, the stick left");
+    assert_eq!(s.clients[0].slots[hand].map(|st| st.item), ITEMS.named("twig"), "worn away, the twig left");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
@@ -350,6 +350,30 @@ fn a_moving_body_carries_its_rider() {
     wait(&mut s, 1.5);
     assert!(s.world.rigid.get(id).unwrap().asleep, "the body rests");
     assert!((on(&s) - start).length() < 0.5 && !phys::in_a_body(&s.world, s.clients[0].phys.pos), "{} m off", (on(&s) - start).length());
+}
+
+/// bugs/2026-12-23_13-59-54: things thrown at a player or falling on one do not carry them about: a small push on at the most.
+#[test]
+fn a_thrown_stack_hardly_moves_the_player_it_hits() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let up = phys::up(&s.world, pole);
+    let t = phys::tangent(DVec3::X, up, DVec3::Z);
+    links[0].send(ToServer::Move { pos: (pole + up * 0.5).to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
+    links[0].send(ToServer::Input(Input { fwd: t.as_vec3().to_array(), ..Default::default() }));
+    wait(&mut s, 1.0);
+    let was = s.clients[0].phys.pos;
+    for k in 0..6 {
+        let l = engine::rigid::Loose { stack: Stack::new(BLOCKS.id("stone"), 1), size: DVec3::splat(0.3), kg: 5.0, wait: (0, u64::MAX), mark: 0 };
+        s.world.rigid.spawn_loose(l, was + up * (0.4 + 0.2 * k as f64) - t * 0.8, glam::DQuat::IDENTITY, t * 6.0, DVec3::ZERO);
+    }
+    let mut pushed = false;
+    for _ in 0..20 {
+        wait(&mut s, 0.05);
+        pushed |= s.clients[0].phys.push != DVec3::ZERO;
+    }
+    let off = s.clients[0].phys.pos.distance(was);
+    assert!(pushed && off < 0.3, "{off} m off, pushed: {pushed}");
 }
 
 /// Bug hunt S14: water a scar boils on Terra comes off her open sea's account; on any other body it does not (the

@@ -25,14 +25,15 @@ fn fs_sky(i: SkyOut) -> GOut {
     let px = max(length(fwidth(d)), 1e-5);
     var o: GOut;
     var st = vec3f(0.0);
-    if ((g.opt.x & 8u) == 0u) { st = stars(d, px); }
+    let sky = sky_colour(d);
+    if ((g.opt.x & 8u) == 0u) { st = stars(d, px, sky); }
     // the gas giant's disc (step 6a), and every far body's point of light, hidden by the giant where it is nearer
     var gi = giant(d, px);
     // the sun's disc hides what is farther than it (a point or the disc behind it at conjunction)
     let sd = length(g.sun_pos.xyz);
     let in_sun = dot(d, g.sun_pos.xyz / sd) > cos(g.sun_pos.w / sd);
     if (in_sun && gi_dist(d) > sd) { gi.a = 0.0; }
-    var c = sky_colour(d) + st;
+    var c = sky + st;
     // every lit point in the view, slotted or past the slots (frame.rs `far_lights`; ADR 0359): a giant's own (w 1)
     // never hidden by its disc
     for (var i = 0u; i < g.n_lamps.z; i++) {
@@ -223,22 +224,60 @@ fn vnoise(p: vec3f) -> f32 {
     return v;
 }
 
+// three fields of noise for the price of one hash a corner
+fn noise3(p: vec3f) -> vec3f {
+    let i = vec3i(floor(p));
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    var v = vec3f(0.0);
+    for (var k = 0u; k < 8u; k++) {
+        let o = vec3i(i32(k & 1u), i32((k >> 1u) & 1u), i32(k >> 2u));
+        let w = mix(1.0 - u, u, vec3f(o));
+        v += vec3f(pcg3d(vec3u(i + o)) >> vec3u(8u)) / 16777215.0 * (w.x * w.y * w.z);
+    }
+    return v;
+}
+
 // the stars and the galaxy's band, fixed in the inertial frame, where the sky is dark enough to show them
-fn stars(dc: vec3f, px: f32) -> vec3f {
+// (`sky`: the sky's own colour that way, so they come out overhead first on a climb and never shine through the planet's lit rim)
+fn stars(dc: vec3f, px: f32, sky: vec3f) -> vec3f {
     // (stars[2].w: the share of starlight the dust overhead takes, frame.rs `dusty`)
-    let dark = (1.0 - smoothstep(0.004, 0.08, dot(g.sky.rgb, vec3f(0.3, 0.5, 0.2)))) * (1.0 - g.stars[2].w);
+    let dark = (1.0 - smoothstep(0.07, 0.14, dot(sky, vec3f(0.3, 0.5, 0.2)))) * (1.0 - g.stars[2].w);
     // none in front of the sun's disc
     let to_sun = normalize(g.sun_pos.xyz);
     let behind = dot(dc, to_sun) > cos(g.sun_pos.w / length(g.sun_pos.xyz));
     if (dark <= 0.0 || behind) { return vec3f(0.0); }
     let d = normalize(mat3x3f(g.stars[0].xyz, g.stars[1].xyz, g.stars[2].xyz) * dc);
-    let gal = normalize(vec3f(0.31, -0.46, 0.83));
+    var c = vec3f(0.0);
+    // the galaxy's band: `lat` is how far off it, radians near it. Its light is its stars', so it is drawn as
+    // them: fine points crowding toward its middle over a soft glow without grain of its own, split by lanes of dust
+    // (it was three sizes of soft noise, which read as grey smoke: the developer, 2026-12-23)
+    let gal = vec3f(0.31, -0.46, 0.83) / 0.99825;
     let lat = dot(d, gal);
-    let band = exp(-lat * lat / 0.02) * (0.4 + vnoise(d * 7.0) * 0.8 + vnoise(d * 23.0) * 0.4);
-    // a moonless night is rich, not empty (bug 2026-11-11_17-47-11, ADR 0072): the band twice as bright and a
-    // little blue, the faint stars brighter, and a few dozen bright ones a third of the sky's cells apart, the
-    // size of a named star, with a wider glow
-    var c = vec3f(0.08, 0.085, 0.11) * band * (0.5 + vnoise(d * 60.0));
+    var band = 0.0;
+    if (abs(lat) < 0.42) {
+        let heart = normalize(cross(gal, vec3f(0.0, 0.8, 0.6)));
+        let q = vec3f(dot(d, heart), dot(d, cross(gal, heart)), lat);
+        let core = smoothstep(-0.3, 1.0, q.x); // how near its heart
+        // noise drawn out along the band, each size bent by the one before it, so the dust branches
+        let s = q * vec3f(5.0, 5.0, 12.0);
+        let w = noise3(s);
+        let n1 = noise3(s * 2.3 + 5.0 + w * 1.2);
+        let n2 = noise3(s * 6.1 + 11.0 + n1 * 1.5);
+        let n3 = noise3(s * 17.0 + 17.0);
+        // the dust: thickest on the band's middle line, which wanders
+        let off = (lat - 0.07 * (w.x - 0.5)) / (0.03 + 0.06 * w.y);
+        let l2 = lat * lat;
+        let dust = smoothstep(0.40, 0.78, n1.x * 0.5 + n2.x * 0.32 + n3.x * 0.18 + 0.24 * exp(-off * off)) * exp(-l2 / 0.022);
+        band = exp(-l2 / mix(0.009, 0.03, core)) * mix(0.42, 1.0, core) * (0.7 + 0.6 * w.z) * (1.0 - 0.85 * dust);
+        let warm = core * exp(-l2 / 0.012) * (1.0 - 0.3 * dust);
+        c = mix(vec3f(0.080, 0.096, 0.140), vec3f(0.200, 0.168, 0.140), warm) * band * (0.65 + 0.42 * n2.y + 0.28 * n3.y);
+        // its own stars, finer than the sky's; only where their cells are wide enough in pixels to hold a whole star (cut ones would flicker)
+        c += star_layer(d, 330.0, 0.55 * band, px, 0.5, 0.05, 0.8) * smoothstep(0.0018, 0.0012, px);
+        c += star_layer(d, 190.0, 0.4 * band, px, 0.8, 0.05, 0.9) * smoothstep(0.0030, 0.0018, px);
+    }
+    // a moonless night is rich, not empty (bug 2026-11-11_17-47-11, ADR 0072): a few dozen bright ones a third of the
+    // sky's cells apart, the size of a named star, with a wider glow
     c += star_layer(d, 110.0, 0.09 * (1.0 + 2.0 * band), px, 0.9, 0.03, 1.0);
     c += star_layer(d, 45.0, 0.05, px, 2.5, 0.03, 1.0);
     c += star_layer(d, 9.0, 0.07, px, 3.0, 1.2, 1.6);
@@ -507,7 +546,7 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
         return o;
     } else {
         // debris: a cube turned by `angle` about an axis of its own; a tumbling square (face 2) the same, a
-        // tenth as thick
+        // tenth as thick (a rigid body's a whole cube: a flame's, rigid.rs `plume`)
         let h = fx_hash(q.a);
         var ax = normalize(vec3f(f32(h & 255u), f32((h >> 8u) & 255u), f32((h >> 16u) & 255u)) - 127.25);
         if (((q.info >> 14u) & 1u) == 1u) {
@@ -516,7 +555,7 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
         }
         let c = cube_corner(dir, k);
         let turn = turn_about(ax, cos(q.angle), sin(q.angle));
-        pb = qp + turn * ((c - 0.5) * q.size * vec3f(1.0, 1.0, select(1.0, 0.1, look == 1u)));
+        pb = qp + turn * ((c - 0.5) * q.size * vec3f(1.0, 1.0, select(1.0, 0.1, look == 1u && ((q.info >> 14u) & 1u) == 0u)));
         nb = turn * (axis(dir / 2u) * select(1.0, -1.0, (dir & 1u) == 1u));
         o.uvw = c;
     }
@@ -708,14 +747,14 @@ fn puff_half(o: PuffAt) -> f32 {
 }
 
 // the light on billow `o` of body `body` round corner k: the mean of four places in the ball, of a far small one its
-// middle's
-fn puff_light(o: PuffAt, body: u32, k: u32) -> array<vec3f, 2> {
+// middle's, and of a large one (a ship's exhaust, an impact's: 40 of them cost 1.3 ms at four)
+fn puff_light(o: PuffAt, body: u32, k: u32, size: f32) -> array<vec3f, 2> {
     var out = array<vec3f, 2>(vec3f(0.0), vec3f(0.0));
     let d = length(o.c);
     let fore = cross(o.side, o.up);
     let way = puff_corner(o, k);
     let n = normalize(way - o.c / d);
-    let places = select(1u, 4u, o.r > 0.006 * d);
+    let places = select(1u, 4u, o.r > 0.006 * d && size < 5.0);
     // (gas on the ground: the places are seen from over its middle, and one the ground hides is taken there)
     let top = o.c + o.up * (0.3 * o.r);
     one_ray = true;
@@ -778,7 +817,7 @@ fn cs_puff(@builtin(global_invocation_id) id: vec3u) {
     }
     if (part < 4u) {
         if (!seen) { return; }
-        let c = puff_light(o, q.body, part);
+        let c = puff_light(o, q.body, part, q.size);
         puff_w[ii].sun[part] = vec4f(c[0], 0.0);
         puff_w[ii].around[part] = vec4f(c[1], 0.0);
         return;

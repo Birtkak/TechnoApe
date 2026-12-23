@@ -52,7 +52,7 @@ impl<'a> Solid<'a> {
     pub(super) fn air_at(&self, a: &Air, c: Col, z: f64) -> (f64, f64) {
         let (t, p) = self.open_air(a, c, z);
         let b = &self.bodies[c.body() as usize];
-        let under = b.col_height(c.face(), c.i(), c.j()) - b.layer_r(z);
+        let under = b.rock_top(c.face(), c.i(), c.j(), b.col_height(c.face(), c.i(), c.j())) - b.layer_r(z);
         if !b.air || under <= 0.0 {
             return (t, p);
         }
@@ -127,7 +127,7 @@ impl Solid<'_> {
         let b = &self.bodies[c.body() as usize];
         let (i, j) = (c.i(), c.j());
         let mut edits: Vec<(i32, bool)> = Vec::new();
-        for zc in 0..=(b.layers + CS) / CS {
+        for zc in 0..=(b.built_to(c.face(), i, j) + CS) / CS {
             let k = Key { body: c.body(), face: c.face(), level: 0, pos: IVec3::new(i.div_euclid(CS), j.div_euclid(CS), zc) };
             if let Some(cells) = self.edits.get(&k) {
                 for z in zc * CS..(zc + 1) * CS {

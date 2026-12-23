@@ -23,10 +23,6 @@ const GLOBE_PX: f64 = 24.0;
 const MARKS_PX: f64 = 40.0;
 /// Columns worked out again a frame after edits (`globe::State::refresh`).
 const TOPS_A_FRAME: usize = 64;
-/// The most edited columns drawn a frame (`globe::State::visible`): the UI's rectangles are `hud::RECTS_MAX`. A
-/// big meteorite's crater and blanket is some 25,000 columns: 8,000 cut it off along tile edges
-/// (bugs/2026-11-30_19-42-26, 20-21-00); a whole screen of edits at the deepest zoom fits in this.
-pub(crate) const EDITS_MAX: usize = 200_000;
 /// The sun's colour on the map.
 const SUN: [f32; 3] = [1.0, 0.86, 0.45];
 
@@ -97,36 +93,60 @@ impl App {
         }
         self.globe.refresh(&self.world, TOPS_A_FRAME);
         let (lw, lh) = self.ui_size();
+        let mini = self.minimap();
+        if let Some((b, _)) = mini {
+            self.globe.back_to_terrain(b);
+        }
         let w = &self.world;
         let Some(gpu) = self.gpu.as_mut() else { return };
         // (the body looked at has room before its picture is in: it reads as empty till then)
         if let (Some(s), true) = (self.globe.slots.get(b).copied().flatten(), self.menu == Some(Menu::Globe)) {
             gpu.globe_room(s.end());
         }
-        while let Some((b, p)) = self.globe.take() {
+        while let Some(b) = self.globe.take() {
             let slot = self.globe.slots[b].expect("a picture is asked only of a body with a slot");
-            let at = slot.pic;
             gpu.globe_room(slot.end());
-            gpu.queue.write_buffer(&gpu.globe_buf, (at * 4) as u64, bytemuck::cast_slice(&p));
         }
-        if self.menu != Some(Menu::Globe) {
-            return;
+        // (in play a part of it a frame, so a picture that comes then is no late frame)
+        let part = if self.menu == Some(Menu::Globe) { usize::MAX } else { globe::TEXELS_A_FRAME };
+        let slots = self.globe.slots.clone();
+        self.globe.shown(part, |b, from, p| {
+            let slot = slots[b].expect("a picture has a slot");
+            gpu.queue.write_buffer(&gpu.globe_buf, ((slot.pic + from) * 4) as u64, bytemuck::cast_slice(p));
+        });
+        // what building and digging made of the columns the client was told of, in the picture itself (the shader
+        // shows it on charted land only, as all of it); at most the texels of `TOPS_A_FRAME` columns
+        for (b, k, texel) in self.globe.stained() {
+            let slot = self.globe.slots[b].expect("a picture has a slot");
+            gpu.queue.write_buffer(&gpu.globe_buf, ((slot.pic + k) * 4) as u64, bytemuck::bytes_of(&texel));
         }
         let g = &mut self.globe;
-        // by the shorter side: a tall window (ADR 0279) holds the whole globe too
-        (g.view.cx, g.view.cy, g.view.r) = (lw as f64 * 0.5, lh as f64 * 0.5, globe::fit(lw.min(lh) as f64) * g.zoom);
-        let b = g.body;
-        if let Some(slot) = g.slots.get(b).copied().flatten() {
-            // a data mode lit from the viewer, so its colours read on the night side too
-            let sun = if g.mode == globe::Mode::Terrain { w.from_inertial(b, w.sky.sun(w.time)) - w.bodies[b].centre } else { g.view.axes(g.zeros[b])[2] };
-            let head = g.view.head(g.zeros[b], PX, sun, slot, self.creative, lw as f64, w.bodies[b].air, g.relief[b]);
-            gpu.queue.write_buffer(&gpu.globe_buf, 0, bytemuck::cast_slice(&head));
-        }
-        if g.dirty.0 {
+        // the masks, the first time and as the player uncovers more
+        if g.dirty.0 && (self.menu == Some(Menu::Globe) || mini.is_some()) {
             if let Some(first) = g.slots.iter().flatten().next() {
                 gpu.queue.write_buffer(&gpu.globe_buf, (first.mask * 4) as u64, bytemuck::cast_slice(&g.masks()));
             }
             g.dirty.0 = false;
+        }
+        if self.menu != Some(Menu::Globe) {
+            // the minimap's view (minimap.rs): the same picture from straight above, always lit
+            if let Some((b, slot, v)) = mini.and_then(|(b, v)| Some((b, g.slots[b]?, v))) {
+                let mut head = v.head(g.zeros[b], 1.0, v.axes(g.zeros[b])[2], slot, self.creative, lw as f64, false, g.relief[b]);
+                head[globe::FLAT] = 1f32.to_bits();
+                gpu.queue.write_buffer(&gpu.globe_buf, 0, bytemuck::cast_slice(&head));
+            }
+            return;
+        }
+        // by the shorter side: a tall window (ADR 0279) holds the whole globe too
+        // (the Factory view's panel stands at the right: the globe in the middle of what it leaves)
+        let mid = if g.mode == globe::Mode::Factory && !globe::system(g.zoom) { (lw - crate::factory::W + 200.0) * 0.5 } else { lw * 0.5 };
+        (g.view.cx, g.view.cy, g.view.r) = (mid as f64, lh as f64 * 0.5, globe::fit(lw.min(lh) as f64) * g.zoom);
+        let b = g.body;
+        if let Some(slot) = g.slots.get(b).copied().flatten() {
+            // a data mode lit from the viewer, so its colours read on the night side too
+            let sun = if g.mode.picture() == globe::Mode::Terrain { w.from_inertial(b, w.sky.sun(w.time)) - w.bodies[b].centre } else { g.view.axes(g.zeros[b])[2] };
+            let head = g.view.head(g.zeros[b], PX, sun, slot, self.creative, lw as f64, w.bodies[b].air, g.relief[b]);
+            gpu.queue.write_buffer(&gpu.globe_buf, 0, bytemuck::cast_slice(&head));
         }
     }
 
@@ -149,19 +169,23 @@ impl App {
         globe::least(self.world.bodies[b].radius, globe::extent(&self.world, b))
     }
 
-    /// The globe's inputs (`act`): map opens or closes; globe:spin:dx:dy turns it as a drag of that many px;
+    /// The globe of the body the player is at.
+    pub(crate) fn globe_open(&mut self) {
+        (self.globe.picked, self.globe.finding) = (None, None);
+        let on = self.world.frame_at(self.me.pos);
+        self.globe_focus(if on < self.world.bodies.len() { on } else { 0 }, true);
+        self.set_menu(Some(Menu::Globe));
+    }
+
+    /// The globe's inputs (`act`): map opens or closes (at a ship's helm the worlds it can fly to, `ways`); globe:spin:dx:dy turns it as a drag of that many px;
     /// globe:zoom:f zooms by f; globe:zoomto:z sets zoom (1 whole globe, under 1 the system, 0 the whole system);
     /// globe:focus:<body> goes to that body's globe; globe:click clicks at the pointer (acts=).
     pub(crate) fn globe_act(&mut self, a: &str) {
         let num = |k: usize| a.split(':').nth(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
         match a {
             "map" if self.menu == Some(Menu::Globe) => self.set_menu(None),
-            "map" if self.menu.is_none() && !self.texting() => {
-                (self.globe.picked, self.globe.finding) = (None, None);
-                let on = self.world.frame_at(self.me.pos);
-                self.globe_focus(if on < self.world.bodies.len() { on } else { 0 }, true);
-                self.set_menu(Some(Menu::Globe));
-            }
+            "map" if self.menu == Some(Menu::Ways) || self.menu.is_none() && !self.texting() && self.helm.is_some() => self.ways_open(),
+            "map" if self.menu.is_none() && !self.texting() => self.globe_open(),
             _ if self.menu != Some(Menu::Globe) => {}
             a if a.starts_with("globe:spin:") => self.globe.view.drag(num(2), num(3)),
             a if a.starts_with("globe:zoom:") => self.globe.zoom = (self.globe.zoom * num(2)).clamp(self.globe_least(), globe::ZOOM_MAX),
@@ -252,6 +276,9 @@ impl App {
 
     /// The picked finding while the map shows it, and its blotch.
     fn globe_found(&self) -> Option<(&Finding, (f32, f32, f32))> {
+        if self.factory_on() {
+            return None;
+        }
         let at = self.globe.finding?;
         let f = self.globe.blotches(self.globe.body).into_iter().find(|f| f.0.at == at)?.0;
         self.globe_blotch(f).map(|b| (f, b))
@@ -283,6 +310,9 @@ impl App {
                 _ => return,
             }
         }
+        if self.factory_on() {
+            return;
+        }
         self.globe.picked = self.globe_mark_under();
         self.globe.finding = self.globe_finding_under().map(|f| f.at).filter(|_| self.globe.picked.is_none());
         // (a double click on a finding makes no waypoint over it)
@@ -300,7 +330,7 @@ impl App {
         let Some(d) = self.globe.pick(b, &self.globe.view, at.0 as f64, at.1 as f64) else { return };
         let (lat, lon) = nav::geo(d, self.globe.zeros[b]);
         if !self.creative && !seen.get(globe::texel(lat, lon, seen.size)) {
-            self.note("that land is not charted yet: go and see it first".into());
+            self.note("That land is not charted yet: go and see it first".into());
             return;
         }
         let body = &self.world.bodies[b];
@@ -319,7 +349,8 @@ impl App {
     /// The picked waypoint where the map shows it now: which, and its place on the page.
     fn globe_picked(&self) -> Option<(usize, (f32, f32))> {
         let (b, g) = (self.globe.body, &self.globe);
-        let k = g.picked?;
+        // (the Factory view picks machines alone: no waypoint's buttons under its panel)
+        let k = g.picked.filter(|_| !self.factory_on())?;
         let p = self.waypoints.get(k).filter(|p| p.body == b && g.view.r >= MARKS_PX)?;
         g.at(b, &g.view, p.rel).map(|(x, y)| (k, (x as f32, y as f32)))
     }
@@ -330,13 +361,31 @@ impl App {
         globe::order(&self.world.bodies.iter().map(|b| b.parent).collect::<Vec<_>>())
     }
 
+    /// The ores' buttons, their words and blocks; in the Factory view the rows of machines that stand still in their place.
+    fn globe_ores(&self) -> Vec<(String, u16)> {
+        if self.factory_on() {
+            let n = self.factory_layout(self.ui_size().0, self.ui_size().1).stuck.len();
+            return vec![(String::new(), 0); n];
+        }
+        self.globe.ores(self.globe.body)
+    }
+
+    /// What button `k` is, of a page of `bodies` bodies and `rows` of `globe_ores`.
+    fn globe_what(&self, k: usize, bodies: usize, rows: usize) -> Option<globe::Button> {
+        match globe::button(k, bodies, rows, self.globe_found().is_some()) {
+            Some(globe::Button::Ore(k)) if self.factory_on() => Some(globe::Button::Stuck(k)),
+            b => b,
+        }
+    }
+
     /// Button k of the globe's page (`globe::button`).
     pub(crate) fn globe_button(&mut self, k: usize) {
         use globe::Button;
         let order = self.globe_order();
-        let ores = self.globe.ores(self.globe.body);
+        let ores = self.globe_ores();
         let found = self.globe_found().map(|(f, _)| (f.at, f.mined));
-        match globe::button(k, order.len(), ores.len(), found.is_some()) {
+        match self.globe_what(k, order.len(), ores.len()) {
+            Some(Button::Stuck(k)) => self.factory_click(k),
             // (the ore shown alone, pressed again: all of them)
             Some(Button::Ore(k)) => self.globe.ore = Some(ores[k].0.clone()).filter(|o| self.globe.ore.as_ref() != Some(o)),
             Some(Button::Mined) => {
@@ -345,7 +394,8 @@ impl App {
                 }
             }
             Some(Button::Body(k)) => self.globe_focus(order[k].0, false),
-            Some(Button::Back) => self.set_menu(None),
+            // (at a ship's helm the map's other page: the worlds to fly to, `ways`)
+            Some(Button::Back) => if self.helm.is_some() { self.ways_open() } else { self.set_menu(None) },
             Some(Button::Waypoints) => {
                 self.waypoints_back = Menu::Globe;
                 self.set_menu(Some(Menu::Waypoints));
@@ -365,7 +415,7 @@ impl App {
                 let at = self.me.pos;
                 let body = self.world.frame_at(at);
                 if body == INERTIAL {
-                    self.note("no waypoints out in space yet: stand on a body".into());
+                    self.note("No waypoints out in space yet: land somewhere first".into());
                 } else {
                     self.drop_waypoint(body, at - self.world.bodies[body].centre);
                     self.open_new_waypoint();
@@ -384,7 +434,11 @@ impl App {
             n => format!("{} ({n})", self.world.bodies[b].name),
         };
         let modes = globe::Mode::ALL.iter().map(|m| m.name().to_string());
-        self.globe_order().iter().map(|&(b, _)| named(b)).chain(globe::WORDS.map(String::from)).chain(modes).chain(self.globe.ores(self.globe.body).into_iter().map(|o| o.0)).chain(self.globe_picks()).collect()
+        let mut words = globe::WORDS.map(String::from);
+        if self.helm.is_some() {
+            words[0] = "Where to fly".into();
+        }
+        self.globe_order().iter().map(|&(b, _)| named(b)).chain(words).chain(modes).chain(self.globe_ores().into_iter().map(|o| o.0)).chain(self.globe_picks()).collect()
     }
 
     /// The words of the buttons under what is picked: a finding's one, or a waypoint's two.
@@ -410,7 +464,10 @@ impl App {
         }
         // (between the bodies' column and the air's)
         let (mut x, mut y) = (288.0, 52.0);
-        for (o, _) in self.globe.ores(self.globe.body) {
+        if self.factory_on() {
+            boxes.extend(self.factory_layout(lw, lh).stuck);
+        }
+        for (o, _) in self.globe_ores().into_iter().filter(|_| !self.factory_on()) {
             let w = hud::text_width(&o) + 48.0;
             if x + w > lw - 280.0 && x > 288.0 {
                 (x, y) = (288.0, y + 36.0);
@@ -439,7 +496,7 @@ impl App {
         // the rock provinces the legend lists, by id (Rock mode's)
         let mut ids = 0..0;
         let (title, bar, unit, swatches): (&str, Vec<(f32, [f32; 3])>, &str, Vec<(String, [f32; 3])>) = match g.mode {
-            Mode::Terrain => return,
+            Mode::Terrain | Mode::Factory => return,
             Mode::Height => ("Height over the sea", globe::height_stops(lo, hi, w.bodies[b].air), "m", Vec::new()),
             Mode::Heat if !w.bodies[b].air => ("The ground's surface, now", globe::DUST_HEAT.to_vec(), "C", globe::MELT_HEAT.iter().filter(|_| w.bodies[b].melts().iter().any(|m| !m.done(w.bodies[b].radius))).map(|m| (m.0.to_string(), m.1)).collect()),
             Mode::Heat => (if live { "Air at the ground, now" } else { "Air at the ground, the year's mean" }, globe::HEAT.to_vec(), "C", Vec::new()),
@@ -563,7 +620,7 @@ impl App {
 
     /// The globe's page (`build`): the system when zoomed out past the globe, the focused globe, the marks on
     /// it, the buttons and what is under the pointer. Returns the buttons' boxes. `fwd` is where the player looks.
-    pub(crate) fn globe_draw(&self, p: &mut hud::Paint, lw: f32, lh: f32, fwd: DVec3) -> Vec<[f32; 4]> {
+    pub(crate) fn globe_draw(&self, p: &mut hud::Paint, lw: f32, lh: f32, fwd: DVec3, season: (f64, f64)) -> Vec<[f32; 4]> {
         let (g, w) = (&self.globe, &self.world);
         let (b, zero, v) = (g.body, g.zeros[g.body], g.view);
         let body = &w.bodies[b];
@@ -619,22 +676,6 @@ impl App {
         }
         // a mark sits on the ground the shader draws, its relief included
         let at = |rel: DVec3| g.at(b, &v, rel).map(|(x, y)| (x as f32, y as f32));
-        // what building and digging made of the columns the client was told of, once a block is a pixel (a block at
-        // the least `PX` wide, so one shows); survival's only on land it has seen
-        if !sys && s >= globe::EDITS_FROM && g.mode == globe::Mode::Terrain {
-            let seen = g.seen.get(b).and_then(Option::as_ref);
-            let k = (s.max(PX) as f32).ceil();
-            for t in g.visible(b, body, &v, (lw as f64, lh as f64), EDITS_MAX) {
-                let (lat, lon) = nav::geo(t.dir, zero);
-                if !self.creative && seen.is_none_or(|m| !m.get(globe::texel(lat, lon, m.size))) {
-                    continue;
-                }
-                if let Some((x, y)) = at(t.dir * body.radius).filter(|&(x, y)| on_screen(x as f64, y as f64, k as f64)) {
-                    let c = globe::top_colour(&t);
-                    p.rect(x - k / 2.0, y - k / 2.0, k, k, [c[0], c[1], c[2], 1.0], 0);
-                }
-            }
-        }
         let marks = v.r >= MARKS_PX;
         if !sys {
             self.globe_streaks(p, lw, lh);
@@ -757,9 +798,13 @@ impl App {
         let boxes = self.globe_boxes(lw, lh);
         let items = self.globe_items();
         let order = self.globe_order();
-        let ores = g.ores(b);
+        let ores = self.globe_ores();
         for (k, bx) in boxes.iter().enumerate() {
-            let what = globe::button(k, order.len(), ores.len(), self.globe_found().is_some());
+            let what = self.globe_what(k, order.len(), ores.len());
+            // (drawn with the panel)
+            if matches!(what, Some(globe::Button::Stuck(_))) {
+                continue;
+            }
             // (the waypoints' three: your own gold marks where you are, green edits, red deletes)
             let tint = match what {
                 Some(globe::Button::Here) => Some(([1.0, 0.85, 0.2], 3)),
@@ -793,7 +838,9 @@ impl App {
             p.text_flat(x, bx[1] + 8.0, &items[k], ink, hud::PX);
         }
         p.text_px(24.0, 20.0, &body.name, [1.0, 1.0, 1.0, 0.95], hud::PX * 1.5);
-        if !sys {
+        if self.factory_on() {
+            self.factory_draw(p, lw, lh, season);
+        } else if !sys {
             self.globe_legend(p, lw, lh);
             // the body's air by volume and its liquids by kind, in the upper right under the tabs: the server's totals
             // (ADR 0333), the row's air until they come
@@ -820,6 +867,8 @@ impl App {
         let under = g.pick(b, &v, self.pointer.0 as f64, self.pointer.1 as f64).filter(|_| self.creative && !sys).map(|d| format!("{} {}", body.name, nav::geo_text(nav::geo(d, zero))));
         let hint = if sys {
             "The system: a click on a body focuses it, the wheel zooms in to its globe. A button goes to a body's globe. M or Esc closes."
+        } else if self.factory_on() {
+            "Click a machine that stands still: shown here, and marked in the world. M or Esc closes."
         } else {
             "Drag turns the globe, the wheel zooms. M or Esc closes."
         };
@@ -828,7 +877,7 @@ impl App {
             p.text_px(24.0, lh - 34.0 - hud::LINE * 1.6, &s, [1.0, 1.0, 1.0, 0.95], hud::PX * 1.25);
         }
         // how waypoints are made and changed, beside a mouse with its left button lit
-        if marks {
+        if marks && !self.factory_on() {
             let (w, h) = (380.0, 56.0);
             // (left of the legend on a narrow page)
             let (x, y) = (((lw - w) / 2.0).min(lw - 336.0 - w), lh - h - 44.0);

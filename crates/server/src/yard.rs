@@ -6,7 +6,7 @@
 //! in it, whoever builds takes from it, and the ships' fuel comes out of it.
 //! shortcut: machines do not work in a yard, as aboard a station: a rigid body's cells are only blocks. What a ship's chests held waits for it.
 use super::*;
-use crate::ships::{fitted, Moored, Ship};
+use crate::ships::{bring, fitted, Moored, Ship};
 use engine::blocks::AIR;
 use engine::rigid::Rigid;
 use engine::ship::{self, Dock, SHIPS};
@@ -399,8 +399,7 @@ impl Server {
         }
         let (lo, hi) = ours.iter().fold((at, at), |(lo, hi), c| (lo.min(*c), hi.max(*c)));
         let dims = hi - lo + 1;
-        let (mut craft, kind) = fitted(&blocks, dims)?;
-        craft.area = craft.area.max(1.0);
+        let (mut craft, kind) = fitted(&blocks)?;
         // (the home's pull is the hardest a ship lands on and leaves again)
         craft.orbit = blocks.len() > ship::MOST || dims.max_element() > ship::LONGEST || craft.thrust < 1.1 * (craft.dry + craft.tank) * self.world.surface_g(0);
         let place = lo - o;
@@ -410,7 +409,7 @@ impl Server {
         let had: f64 = y.laid.iter().filter(|l| here(l)).map(|l| l.fuel).sum();
         let creative = self.clients[i].creative;
         if !creative && had <= 0.0 && self.yard_fuel(y.at, kind) <= 0.0 {
-            return Err(format!("the tanks are empty: {}", self.bring(Some(Moored { at: y.at, place }), kind)));
+            return Err(format!("the tanks are empty: {}", bring(true, kind)));
         }
         let mut cells = vec![AIR; (dims.x * dims.y * dims.z) as usize];
         for c in &ours {
@@ -455,7 +454,7 @@ impl Server {
         self.sit_helm(i, self.ships.len() - 1);
         let more = if craft.orbit { "It is too big to land: it stays in orbit, and a small ship takes you down." } else { "It is light enough to land." };
         let air = if craft.air { "" } else { " No life support aboard: keep your space suit on." };
-        Ok(format!("Aboard: {} blocks, {:.0} t. {more}{air} The tanks fill from the yard's store; 1 to 9 pick where to go, jump casts off, 0 sets it down again to build on.", blocks.len(), craft.dry / 1000.0))
+        Ok(format!("Aboard: {} blocks, {:.0} t. {more}{air} The tanks fill from the yard's store. Map key: fly somewhere, or set it down again to build on. Jump: cast off.", blocks.len(), craft.dry / 1000.0))
     }
 
     /// Ship k, docked in its place in its yard, set down there as part of it, to build on; client i is its pilot.

@@ -2,6 +2,7 @@
 //! back into blocks with what they held.
 use super::*;
 use crate::space::Kept;
+use engine::liftoff::FIRST_S;
 use engine::ship::{self, Dock};
 use glam::IVec3;
 
@@ -81,7 +82,8 @@ fn a_ship_lifts_off_with_all_aboard_and_lands_as_blocks() {
     assert_eq!(s.ships.len(), 1, "it waits for its pilot");
     let h0 = s.world.altitude(s.clients[0].phys.pos);
     l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
-    run(&mut s, 10.0);
+    // (the count, then the climb)
+    run(&mut s, FIRST_S as f64 + 10.0);
     let rose = s.world.altitude(s.clients[0].phys.pos) - h0;
     let apart = s.clients[0].phys.pos.distance(s.clients[1].phys.pos);
     println!("rose {rose:.1} m, {apart:.2} m apart, fuel {:.0}", s.ships[0].flight.fuel);
@@ -172,8 +174,58 @@ fn the_autopilot_flies_to_luna_and_lands() {
     assert!(s.clients.iter().all(|c| c.vitals.dead.is_none()));
 }
 
+/// A ship going round Terra just over her air, engines off, goes on doing so and burns nothing; without the speed for it, it falls.
+#[test]
+fn a_ship_over_the_air_stays_in_orbit() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    let helm = built(&mut s);
+    l.send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
+    // (off the ground: a ship standing stays where it is put)
+    l.send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 0.5);
+    l.send(ToServer::Input(Input::default()));
+    // (its count, and the climb it makes by itself)
+    run(&mut s, 25.0);
+    // (this world is made without its air)
+    s.world.gases = s.world.rows.iter().map(|r| r.gases).collect();
+    let c = s.world.bodies[0].centre;
+    let up = (s.clients[0].phys.pos - c).normalize();
+    assert!(s.air_at(c + up * (s.world.bodies[0].radius + 100.0)).unwrap().rho > 1.0);
+    let r = s.world.bodies[0].radius + 2000.0;
+    let start = |s: &mut Server, share: f64| {
+        let p = c + up * r;
+        // (the speed a circle takes against the stars, less what the ground turns by)
+        let round = DVec3::Z.cross(up).normalize() * (s.world.gravity(p).length() * r).sqrt() * share;
+        s.world.rigid.get_mut(s.ships[0].body).unwrap().pos = p;
+        s.ships[0].flight.v = round - crate::ships::turning(&s.world, 0).cross(p - c);
+        s.ships[0].flight.fuel
+    };
+    let fuel = start(&mut s, 1.0);
+    // (about 220 s round: eight times)
+    let (mut seen, mut far) = (s.clients[0].phys.pos, 0.0);
+    for k in 1..=180 {
+        run(&mut s, 10.0);
+        far += seen.distance(s.clients[0].phys.pos) / (std::f64::consts::TAU * r);
+        seen = s.clients[0].phys.pos;
+        let h = s.world.altitude(s.clients[0].phys.pos);
+        assert!((1980.0..2020.0).contains(&h), "{k}0 s: {h:.0} m up, {:.0} m/s", s.ships[0].flight.v.length());
+    }
+    assert_eq!(s.ships[0].flight.fuel, fuel);
+    assert!(far > 7.0, "{far:.1} times round");
+    start(&mut s, 0.5);
+    run(&mut s, 10.0);
+    let h = s.world.altitude(s.clients[0].phys.pos);
+    assert!(h < 1700.0, "half the speed does not hold it up: {h:.0} m");
+}
+
 /// The review of 2026-12-22: a ship too wide is refused, not a crash; one who leaves the server in flight comes back aboard; a battery keeps
-/// its charge; a dead pilot's helm is let go and the ship lands; a tank dug up takes its propellant with it.
+/// its charge; a dead pilot's helm is let go and the ship lands; a tank that stands alone takes its propellant with it.
 #[test]
 fn a_ship_keeps_its_people_and_its_charge_and_lands_without_its_pilot() {
     let (tx, rx) = channel();
@@ -240,6 +292,46 @@ fn a_ship_keeps_its_people_and_its_charge_and_lands_without_its_pilot() {
     drop(bob);
 }
 
+/// Tanks that touch are one tank (the developer, 2026-12-23): its fuel lies at its bottom, and a block dug out of it leaves its fuel to the rest,
+/// as far as that has room.
+#[test]
+fn tanks_that_touch_hold_as_one() {
+    let (mut s, _l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let b = |x: i32, y: i32, z: i32| Block { pos: air.pos + IVec3::new(x, y, 12 + z), ..air };
+    let tank = BLOCKS.id("fuel tank");
+    // an L of two storeys, six blocks
+    let cells: Vec<Block> = (0..2).flat_map(|z| [b(0, 0, z), b(1, 0, z), b(0, 1, z)]).collect();
+    for c in &cells {
+        s.world.set_block(*c, tank);
+    }
+    s.clients[0].phys.pos = s.world.block_centre(b(1, 1, 0));
+    let can = ITEMS.named("propellant canister").unwrap();
+    (s.clients[0].slots[0], s.clients[0].hand) = (Some(Stack::new(can, 16)), 0);
+    s.fill_tank(0, b(1, 0, 1));
+    let has = |s: &Server, c: Block| s.tanks.get(&key(c)).copied().unwrap_or(0.0);
+    let storey = |k: usize| cells[k * 3..k * 3 + 3].iter().map(|c| has(&s, *c)).sum::<f64>();
+    assert_eq!((storey(0), storey(1)), (3000.0, 1000.0), "the lowest first");
+    let mut dig = |c: Block| {
+        s.world.set_block(c, AIR);
+        s.note_ships(&[(c, AIR)]);
+        s.tanks.values().sum::<f64>()
+    };
+    assert_eq!(dig(b(0, 1, 0)), 4000.0, "the rest of the tank takes it");
+    assert_eq!(dig(b(0, 1, 1)), 4000.0);
+    assert_eq!(dig(b(0, 0, 1)), 3000.0, "three blocks hold no more");
+    assert_eq!(dig(b(0, 0, 0)), 2000.0);
+    assert_eq!((dig(b(1, 0, 0)), dig(b(1, 0, 1))), (1000.0, 0.0), "the last one takes its own with it");
+    // two of a row gone in one tick, a blast's: the far one's fuel too goes to the rest
+    let row = [0, 1, 2, 3].map(|x| b(x, 0, 0));
+    row.iter().for_each(|c| s.world.set_block(*c, tank));
+    (s.tanks.insert(key(row[0]), 700.0), s.tanks.insert(key(row[1]), 600.0));
+    let gone = [(row[0], AIR), (row[1], AIR)];
+    gone.iter().for_each(|c| s.world.set_block(c.0, AIR));
+    s.note_ships(&gone);
+    assert_eq!(s.tanks.values().sum::<f64>(), 1300.0);
+}
+
 /// A large engine and a large tank form out of their pieces, tanks that touch fill as one from a stack, and the ship they lift stands on
 /// them still formed after it turned in flight.
 #[test]
@@ -302,7 +394,7 @@ fn large_parts_form_fill_and_fly() {
     assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
     assert!((s.ships[0].craft.thrust, s.ships[0].craft.tank) == (7770e3, 27000.0));
     l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
-    run(&mut s, 3.0);
+    run(&mut s, FIRST_S as f64 + 3.0);
     // a quarter turn of the body on its own up
     let id_of = s.ships[0].body;
     let body = s.world.rigid.get_mut(id_of).unwrap();
@@ -363,7 +455,7 @@ fn life_support_keeps_the_cabin_in_flight() {
     assert_eq!(wall, BLOCKS.id("ship hull"));
     body.set_cell(hole, AIR);
     run(&mut s, 1.5);
-    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.contains("The cabin is open")));
+    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.contains("the cabin is open")));
     s.world.rigid.get_mut(id).unwrap().set_cell(hole, wall);
     run(&mut s, 1.5);
     assert!(s.clients[0].aired);
@@ -476,6 +568,26 @@ fn a_fusion_ship_reaches_jupiter() {
 /// unharmed; and what the autopilot says of the way back holds.
 #[test]
 fn the_ready_made_ship_flies_a_survival_player_to_luna_and_back() {
+    to_luna_and_back(|s, l, air| {
+        s.clients[0].phys.pos = s.world.block_centre(air);
+        l.send(ToServer::Chat("/structure ship".into()));
+    });
+}
+
+/// The small ship the guide `first-ship` builds, block for block, does the same: what the guide shows a player flies.
+#[test]
+fn the_guide_s_first_ship_flies_to_luna_and_back() {
+    to_luna_and_back(|s, _, air| {
+        let (all, _) = engine::guides::Guides::load(&std::path::Path::new(&s.data).join("guides"), &BLOCKS);
+        let g = all.named("first-ship").unwrap();
+        for (c, (m, _)) in g.scene(g.steps.len() - 1, f32::INFINITY).cells {
+            s.world.set_block(Block { pos: air.pos + IVec3::new(c[2], c[0], c[1] + 6), ..air }, m);
+        }
+    });
+}
+
+/// A ship `build` stands near the cell of air it is given: filled by hand and flown as above.
+fn to_luna_and_back(build: impl Fn(&mut Server, &Link<ToServer, ToClient>, Block)) {
     let (tx, rx) = channel();
     let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
     let (l, sv) = local();
@@ -484,8 +596,7 @@ fn the_ready_made_ship_flies_a_survival_player_to_luna_and_back() {
     s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
     let (_, air) = on_land(&s);
     s.clients[0].creative = true;
-    s.clients[0].phys.pos = s.world.block_centre(air);
-    l.send(ToServer::Chat("/structure ship".into()));
+    build(&mut s, &l, air);
     run(&mut s, 0.5);
     let edits = s.snapshot().edits;
     let all = |n: &str| edits.iter().filter(|e| e.1 == BLOCKS.id(n)).map(|e| e.0).collect::<Vec<_>>();
@@ -508,7 +619,7 @@ fn the_ready_made_ship_flies_a_survival_player_to_luna_and_back() {
     l.send(ToServer::Bound(Some(luna as u16)));
     s.tick();
     let lines = chat(&l);
-    assert!(lines.iter().any(|t| t.contains("no map of Luna")) && s.ships[0].to.is_none(), "{lines:?}");
+    assert!(lines.iter().any(|t| t.contains("Luna: No map yet")) && s.ships[0].to.is_none(), "{lines:?}");
     s.space.kept.probe = Some(s.world.block_at(s.world.bodies[luna].centre + DVec3::Z * s.world.bodies[luna].radius));
     l.send(ToServer::Use(helm));
     s.tick();
@@ -522,9 +633,9 @@ fn the_ready_made_ship_flies_a_survival_player_to_luna_and_back() {
         l.send(ToServer::Bound(Some(to as u16)));
         s.tick();
         let lines = chat(&l);
-        assert!(lines.iter().any(|t| t.contains("Autopilot: to")), "told to take {more}, {lines:?}");
-        more = lines.iter().find_map(|t| t.split("take ").nth(1)?.split(' ').next()?.parse::<f64>().ok()).unwrap_or(0.0);
-        assert!(more > 0.0 || lines.iter().any(|t| t.contains("enough to come back")), "{lines:?}");
+        assert!(s.ships[0].to.is_some() && lines.iter().any(|t| t.starts_with(&s.world.rows[to].name)), "told to take {more}, {lines:?}");
+        more = lines.iter().find_map(|t| t.split("bring ").nth(1)?.split(' ').next()?.parse::<f64>().ok()).unwrap_or(0.0);
+        assert!(more > 0.0 || !lines.iter().any(|t| t.contains("One way")), "{lines:?}");
         let mut t = 0.0;
         while !s.ships.is_empty() && t < 900.0 {
             run(&mut s, 1.0);
@@ -579,7 +690,7 @@ fn a_fusion_ship_comes_back_from_venus() {
         l.send(ToServer::Bound(Some(to as u16)));
         s.tick();
         let lines = chat(&l);
-        assert!(lines.iter().any(|t| t.contains("enough to come back too")) || to == 0 && s.ships[0].to.is_some(), "{lines:?}");
+        assert!(s.ships[0].to.is_some() && (to == 0 || !lines.iter().any(|t| t.contains("One way"))), "{lines:?}");
         let mut t = 0.0;
         while !s.ships.is_empty() && t < 1500.0 {
             run(&mut s, 1.0);
@@ -591,7 +702,7 @@ fn a_fusion_ship_comes_back_from_venus() {
     }
 }
 
-/// A ship with a block over it stays where it is, and its pilot is told why; the block gone, it rises.
+/// A ship with a block over it gets no count, and its pilot is told why; the block gone, it rises. Shut in once it has left, it says so.
 #[test]
 fn a_ship_held_down_says_so() {
     let (mut s, l) = server_with(1);
@@ -604,14 +715,24 @@ fn a_ship_held_down_says_so() {
     l[0].send(ToServer::Use(helm));
     s.tick();
     assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
-    l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
-    run(&mut s, 2.0);
-    if s.world.block(over) == AIR {
-        panic!("the granite went along: it is joined to the hull");
-    }
+    let jump = |j| ToServer::Input(Input { jump: j, ..Default::default() });
+    l[0].send(jump(true));
+    run(&mut s, FIRST_S as f64 + 2.0);
     let up = s.world.altitude(s.clients[0].phys.pos) - from;
     let lines = chat(&l[0]);
-    assert!(up < 2.5 && lines.iter().filter(|t| t.contains("holds the ship down")).count() == 1, "{up} {lines:?}");
+    assert!(up < 0.5 && lines.iter().filter(|t| t.contains("No go") && t.contains("over the ship")).count() == 1, "{up} {lines:?}");
+    s.world.set_block(over, AIR);
+    l[0].send(jump(false));
+    run(&mut s, 0.5);
+    l[0].send(jump(true));
+    run(&mut s, FIRST_S as f64 - 0.5);
+    // (put there after the last look at the sky)
+    s.world.set_block(over, BLOCKS.id("granite"));
+    run(&mut s, 0.45);
+    s.ships[0].launch = Default::default();
+    run(&mut s, 2.0);
+    let lines = chat(&l[0]);
+    assert!(s.world.altitude(s.clients[0].phys.pos) - from < 2.5 && lines.iter().filter(|t| t.contains("holds the ship down")).count() == 1, "{lines:?}");
     s.world.set_block(over, AIR);
     run(&mut s, 3.0);
     assert!(s.world.altitude(s.clients[0].phys.pos) - from > 5.0);
@@ -655,6 +776,8 @@ fn cost_of_ships() {
         l[0].send(ToServer::Use(helm));
         took(&mut s, "the lift-off tick", 1);
         println!("{:?}", chat(&l[0]));
+        took(&mut s, "standing with its list", 60);
+        s.ships[0].launch = Default::default();
         l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
         took(&mut s, "climbing", 400);
         l[0].send(ToServer::Input(Input::default()));
@@ -711,24 +834,54 @@ fn fly_to(s: &mut Server, l: &Link<ToServer, ToClient>, helm: Block, share: f64,
 fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
     let (mut s, l, helm, gantry) = by_station("ship");
     let kerosene = |s: &Server| s.space.kept.fuel.get("chemical").copied().unwrap_or(0.0);
-    s.space.kept.fuel.insert("chemical".into(), 32_000.0);
+    s.space.kept.fuel.insert("chemical".into(), 80_000.0);
     let lines = fly_to(&mut s, &l, helm, 0.85, ship::STATION);
-    assert!(lines.iter().any(|t| t.contains("to the space station, about 2 minutes") && t.contains("32.0 t")), "{lines:?}");
+    assert!(lines.iter().any(|t| t == "Space station: 2 min."), "{lines:?}");
     let mut t = 0.0;
     while s.ships[0].dock != Dock::Full && t < 300.0 {
         run(&mut s, 1.0);
         t += 1.0;
         assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
     }
-    let (over, at) = s.berth(None, s.world.rigid.get(s.ships[0].body).unwrap()).unwrap();
+    let hull = s.world.rigid.get(s.ships[0].body).unwrap().clone();
+    let crate::ships::Berth { over, at, .. } = s.berth(&s.ships[0], &hull).unwrap();
     let ship = &s.ships[0];
     println!("docked and full after {t} s, {:.0} m up: {:.0} kg aboard, {:.0} left", s.world.altitude(at), ship.flight.fuel, kerosene(&s));
     assert!((90.0..180.0).contains(&t) && over == 0, "{t} s: {:?}", chat(&l));
-    assert!(s.world.rigid.get(ship.body).unwrap().pos.distance(at) < 0.1);
-    let burnt = 32_000.0 - kerosene(&s);
+    assert!(hull.pos.distance(at) < 0.1);
+    // (the developer, 2026-12-23: "it says docked at the space station but i only see a ship hanging in space")
+    let st = s.world.rigid.get(s.space.kept.station.as_ref().unwrap().id).unwrap();
+    let (mut touch, mut inside) = (0, 0);
+    for c in &ship.shell {
+        let near = |d: f64| st.solid(st.to_local(hull.to_world(*c) + st.rot * DVec3::X * d).floor().as_ivec3());
+        touch += near(1.0) as usize;
+        inside += near(0.0) as usize;
+    }
+    assert!(touch > 0 && inside == 0, "its hull is against the station's tunnel ({touch}) and not in it ({inside})");
+    assert!((hull.rot * ship.nose).dot(st.rot * DVec3::X) > 0.999, "its nose is to the station");
+    // put behind the station and to its side, it goes round to the tunnel, never through a wall or a wing
+    let mut round = s.world.rigid.get(s.space.kept.station.as_ref().unwrap().id).map(|r| r.clone()).unwrap();
+    round.shape();
+    for from in [DVec3::new(45.0, 3.0, 4.0), DVec3::new(10.0, -20.0, -30.0)] {
+        let mut b = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+        b.space.kept = Kept::from_bytes(&s.space.kept.to_bytes()).unwrap();
+        let id = b.ships[0].body;
+        b.world.rigid.get_mut(id).unwrap().pos = at + round.rot * from;
+        let mut t = 0.0;
+        while b.ships[0].dock == Dock::Away && t < 120.0 {
+            run(&mut b, 0.25);
+            t += 0.25;
+            let hull = b.world.rigid.get(id).unwrap();
+            assert!(!b.ships[0].shell.iter().any(|c| round.solid(round.to_local(hull.to_world(*c)).floor().as_ivec3())), "{t} s from {from}: through the station");
+        }
+        println!("from {from} docked after {t} s");
+        assert!(b.ships[0].dock != Dock::Away);
+    }
+    let burnt = 80_000.0 - kerosene(&s);
     assert!(burnt > 0.15 * ship.craft.tank && burnt < ship.craft.tank, "what it was short of and what the climb burnt: {burnt}");
     let lines = chat(&l);
-    assert!(lines.iter().any(|t| t.contains("tanks are full")), "{lines:?}");
+    assert!(lines.iter().any(|t| t.contains("tanks full")), "{lines:?}");
+    assert!(lines.iter().any(|t| t.starts_with("Lift-off!") && t.contains("left Terra for the space station")), "{lines:?}");
     // a foot on the stick does not cast it off
     l.send(ToServer::Input(Input { mv: [1.0, 0.0], ..Default::default() }));
     run(&mut s, 1.0);
@@ -748,7 +901,7 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
     assert!(s.in_station(feet).is_some_and(|x| x.0) && s.clients[0].seat.is_none() && s.clients[0].aired, "{:?}", chat(&l));
     assert_eq!((s.ships[0].dock, s.ships[0].pilot), (Dock::Full, None), "it waits");
     let id = s.space.kept.station.as_ref().unwrap().id;
-    let hatch = s.world.rigid.get(id).unwrap().to_world(DVec3::new(1.5, 6.5, 1.02));
+    let hatch = s.world.rigid.get(id).unwrap().to_world(DVec3::new(6.5, 18.5, 1.02));
     s.put(0, hatch, DVec3::X);
     run(&mut s, 8.0);
     assert!(s.ships[0].pilot.is_some() && s.clients[0].seat.is_some(), "{:?}", chat(&l));
@@ -775,15 +928,15 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
 #[test]
 fn a_trip_too_long_for_the_tanks_stops_at_the_station() {
     let (mut s, l, helm, _) = by_station("ship");
-    let mars = s.world.rows.iter().position(|r| r.name == "Mars").unwrap();
-    let lines = fly_to(&mut s, &l, helm, 1.0, mars as u16);
-    assert!(lines.iter().any(|t| t.contains("Not enough fuel to reach Mars") && t.contains("launch a fuel tanker")), "{lines:?}");
-    s.space.kept.fuel.insert("chemical".into(), 32_000.0);
+    let venus = s.world.rows.iter().position(|r| r.name == "Venus").unwrap();
+    let lines = fly_to(&mut s, &l, helm, 1.0, venus as u16);
+    assert!(lines.iter().any(|t| t == "Venus: Stop has no fuel. Launch a fuel tanker."), "{lines:?}");
+    s.space.kept.fuel.insert("chemical".into(), 80_000.0);
     run(&mut s, 0.5);
-    l.send(ToServer::Bound(Some(mars as u16)));
+    l.send(ToServer::Bound(Some(venus as u16)));
     s.tick();
     let lines = chat(&l);
-    assert!(lines.iter().any(|t| t.contains("to Mars") && t.contains("stop at the space station")), "{lines:?}");
+    assert!(lines.iter().any(|t| t.contains("Venus:") && t.contains("one stop")), "{lines:?}");
     let (mut t, mut docked) = (0.0, false);
     while !s.ships.is_empty() && t < 2000.0 {
         run(&mut s, 1.0);
@@ -791,7 +944,7 @@ fn a_trip_too_long_for_the_tanks_stops_at_the_station() {
         docked |= s.ships.first().is_some_and(|x| x.dock == Dock::Filling);
     }
     println!("{t} s, {:.0} kg left: {:?}", s.tanks.values().sum::<f64>(), chat(&l));
-    assert!(docked && s.ships.is_empty() && s.world.nearest(s.clients[0].phys.pos) == mars && t < 1600.0);
+    assert!(docked && s.ships.is_empty() && s.world.nearest(s.clients[0].phys.pos) == venus && t < 1600.0);
     assert!(s.tanks.values().sum::<f64>() > 0.0 && s.clients[0].vitals.dead.is_none());
 }
 
@@ -799,7 +952,7 @@ fn a_trip_too_long_for_the_tanks_stops_at_the_station() {
 #[test]
 fn a_docked_ship_waits_for_its_pilot() {
     let (mut s, l, helm, _) = by_station("ship");
-    s.space.kept.fuel.insert("chemical".into(), 32_000.0);
+    s.space.kept.fuel.insert("chemical".into(), 80_000.0);
     fly_to(&mut s, &l, helm, 1.0, ship::STATION);
     let mut t = 0;
     while s.ships[0].dock != Dock::Filling && t < 300 {
@@ -823,15 +976,15 @@ fn a_docked_ship_waits_for_its_pilot() {
 #[test]
 fn a_station_that_is_gone_or_empty_leaves_no_ship_stranded() {
     let (mut s, l, helm, _) = by_station("ship");
-    let lines = fly_to(&mut s, &l, helm, 1.0, ship::STATION);
-    assert!(s.ships[0].to.is_none() && lines.iter().any(|t| t.contains("could not come back down")), "{lines:?}");
+    let lines = fly_to(&mut s, &l, helm, 0.65, ship::STATION);
+    assert!(s.ships[0].to.is_none() && lines.iter().any(|t| t.contains("No fuel there")), "{lines:?}");
     s.space.kept.fuel.insert("chemical".into(), 12_000.0);
     run(&mut s, 0.5);
     l.send(ToServer::Bound(Some(ship::STATION)));
     s.tick();
     let lines = chat(&l);
     assert!(s.ships[0].to.is_some(), "{lines:?}");
-    run(&mut s, 40.0);
+    run(&mut s, 50.0);
     assert!(s.ships[0].cross.is_some());
     run(&mut s, 20.0);
     let body = s.ships[0].body;
@@ -839,7 +992,7 @@ fn a_station_that_is_gone_or_empty_leaves_no_ship_stranded() {
     run(&mut s, 100.0);
     run(&mut s, 1.0);
     let lines = chat(&l);
-    assert!(s.ships[0].dock == Dock::Dry && lines.iter().any(|t| t.contains("tanks are empty") && t.contains("propellant canister")), "{lines:?}");
+    assert!(s.ships[0].dock == Dock::Dry && lines.iter().any(|t| t.contains("No fuel for this ship here") && t.contains("fuel tanker")), "{lines:?}");
     assert_eq!(s.hatch_ship(), Some(0));
     let fuel = std::mem::replace(&mut s.ships[0].flight.fuel, 10.0);
     assert_eq!(s.hatch_ship(), None);
@@ -864,7 +1017,7 @@ fn what_the_station_gains() {
         fly_to(&mut s, &l, helm, 1.0, 0);
         let sh = &s.ships[0];
         let b = s.world.rigid.get(sh.body).unwrap();
-        let (_, at) = s.berth(None, b).unwrap();
+        let at = s.berth(sh, b).unwrap().at;
         let c = &sh.craft;
         let full = c.dry + c.tank;
         println!("== {kind}: dry {:.0} tank {:.0} reach {:.0}; station {:.0} m up; cost up {:.0}, home from it {:.0}", c.dry, c.tank, ship::reach(c, c.tank), s.world.altitude(at), s.cost_up(c, full, b.pos, 0, at), s.cost(c, full, at, 0));
@@ -872,4 +1025,187 @@ fn what_the_station_gains() {
             println!("   {} ground {:.0} station {:.0}", s.world.rows[t].name, s.cost(c, full, b.pos, t), s.cost(c, full, at, t));
         }
     }
+}
+
+/// `n` items of `name` in slot `k` of the chest at `b`.
+fn put_in(s: &mut Server, b: Block, k: usize, name: &str, n: u16) {
+    s.chests.entry(key(b)).or_insert_with(|| vec![None; items::CHEST_SLOTS])[k] = Some(Stack::new(ITEMS.named(name).unwrap(), n));
+}
+
+fn in_chest(s: &Server, b: Block, name: &str) -> u32 {
+    s.chests.get(&key(b)).into_iter().flatten().flatten().filter(|t| ITEMS.name(t.item) == name).map(|t| t.n as u32).sum()
+}
+
+/// The blocks `edits` stood in the world and told to the server, as a player's would be.
+fn stand(s: &mut Server, edits: &[(Block, &str)]) {
+    let edits: Vec<(Block, u16)> = edits.iter().map(|(b, n)| (*b, BLOCKS.id(n))).collect();
+    edits.iter().for_each(|(b, m)| s.world.set_block(*b, *m));
+    s.note_loaders(&edits);
+    s.note_chutes(&edits);
+}
+
+/// A belt brings a loader at the pad's edge canisters, and only those; the ship's tanks fill to the brim, a second belt takes the empties
+/// alone, not one item is lost, and the ship flies on it.
+#[test]
+fn belts_fuel_the_ship_on_the_pad() {
+    let (mut s, l) = server_with(1);
+    let helm = built(&mut s);
+    // (the pad's cells are at -1 of `o`, four each way from the engine)
+    let o = |x: i32, y: i32, z: i32| Block { pos: helm.pos + IVec3::new(x - 1, y, z - 2), ..helm };
+    let tanks = [(-1, -1), (-1, 1), (1, -1), (1, 1)].map(|(x, y)| o(x, y, 0));
+    let (from, loader, to) = (o(8, 0, -1), o(5, 0, -1), o(5, 3, -1));
+    s.note_loaders(&tanks.map(|t| (t, BLOCKS.id("fuel tank"))));
+    stand(&mut s, &[(from, "chest"), (o(7, 0, -1), "conveyor 2"), (o(6, 0, -1), "conveyor 2"), (loader, "fuel loader"), (o(5, 1, -1), "conveyor 1"), (o(5, 2, -1), "conveyor 1"), (to, "chest")]);
+    put_in(&mut s, from, 0, "propellant canister", 16);
+    put_in(&mut s, from, 1, "propellant canister", 8);
+    chat(&l[0]);
+    super::machines::wired(&mut s, o(7, 1, -1), &[(o(7, 0, -1), BLOCKS.id("conveyor 2")), (o(6, 0, -1), BLOCKS.id("conveyor 2"))]);
+    super::machines::wired(&mut s, o(6, 2, -1), &[(o(5, 1, -1), BLOCKS.id("conveyor 1")), (o(5, 2, -1), BLOCKS.id("conveyor 1"))]);
+    run(&mut s, 60.0);
+    let has: f64 = tanks.iter().filter_map(|t| s.tanks.get(&key(*t))).sum();
+    let count = |n: &str| [from, loader, to].map(|b| in_chest(&s, b, n));
+    println!("{has} kg, full {:?}, empty {:?}", count("propellant canister"), count("empty canister"));
+    assert_eq!(has, 4000.0);
+    assert_eq!(count("propellant canister").iter().sum::<u32>(), 8, "sixteen of them fill it, eight wait");
+    assert_eq!(count("empty canister"), [0, 0, 16]);
+    assert_eq!(in_chest(&s, to, "propellant canister"), 0, "fuel does not leave by the belt");
+    let full = chat(&l[0]);
+    assert_eq!(full.iter().filter(|t| t.contains("full, 4000 kg")).count(), 1, "{full:?}");
+    s.clients[0].creative = false;
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
+    assert!(s.ships[0].flight.fuel > 3990.0);
+    // it is gone from the pad: the loader waits
+    run(&mut s, 2.0);
+    assert!(s.loader_line(loader).contains("no fuel tank stands over"), "{}", s.loader_line(loader));
+}
+
+/// A loader takes no fuel of the other kind, says what is missing, and with no room for an empty it waits and loses nothing.
+#[test]
+fn a_loader_says_what_it_lacks() {
+    let (mut s, _l) = server_with(1);
+    let helm = built(&mut s);
+    let o = |x: i32, y: i32, z: i32| Block { pos: helm.pos + IVec3::new(x - 1, y, z - 2), ..helm };
+    let tank = o(1, 1, 0);
+    // away from the pad, then on the ground beside one laid flush with it
+    let (far, near) = (o(7, 0, 0), o(5, 2, 0));
+    stand(&mut s, &[(tank, "fuel tank"), (far, "fuel loader"), (near, "fuel loader")]);
+    assert!(s.loader_line(far).contains("no launch pad beside it"));
+    assert!(s.loader_line(near).contains("0 of 1000 kg aboard. Bring propellant canisters"), "{}", s.loader_line(near));
+    assert!(!s.takes_one(near, Stack::new(ITEMS.named("iron plate").unwrap(), 1)) && s.takes_one(near, Stack::new(ITEMS.named("fusion cell").unwrap(), 1)));
+    put_in(&mut s, near, 0, "fusion cell", 4);
+    run(&mut s, 3.0);
+    assert_eq!((in_chest(&s, near, "fusion cell"), s.tanks.get(&key(tank))), (4, None));
+    // full of canisters: no slot for the first empty
+    for k in 0..items::CHEST_SLOTS {
+        put_in(&mut s, near, k, "propellant canister", 16);
+    }
+    run(&mut s, 3.0);
+    assert_eq!((in_chest(&s, near, "propellant canister"), s.tanks.get(&key(tank))), (16 * items::CHEST_SLOTS as u32, None));
+    assert!(s.loader_line(near).contains("No room for the empties"), "{}", s.loader_line(near));
+    // a tank near full takes one canister more, as from the hand
+    s.chests.get_mut(&key(near)).unwrap()[3] = None;
+    s.tanks.insert(key(tank), 900.0);
+    run(&mut s, 3.0);
+    assert_eq!((s.tanks[&key(tank)], in_chest(&s, near, "empty canister")), (1000.0, 1));
+    assert!(s.loader_line(near).contains("full"));
+    // the belts leave slots for the empties
+    s.chests.remove(&key(near));
+    assert_eq!(s.fill(near, Stack::new(ITEMS.named("propellant canister").unwrap(), 400)), 400 - 16 * 12);
+    // a chute under it takes the empties alone too, and so would a bucket elevator
+    let under = |z: i32| Block { pos: near.pos + IVec3::Z * z, ..near };
+    stand(&mut s, &[(under(-1), "chute"), (under(-2), "chest")]);
+    put_in(&mut s, near, 4, "empty canister", 3);
+    run(&mut s, 3.0);
+    assert_eq!((in_chest(&s, under(-2), "empty canister"), in_chest(&s, under(-2), "propellant canister")), (3, 0));
+    assert!(!s.passes(near, under(-2)), "only fuel left in it");
+    // one full of fuel with room in a stack of empties is not stuck
+    s.tanks.clear();
+    (0..items::CHEST_SLOTS).for_each(|k| put_in(&mut s, near, k, "propellant canister", 16));
+    put_in(&mut s, near, 17, "empty canister", 3);
+    assert!(s.loader_line(near).contains("filling"), "{}", s.loader_line(near));
+    // a save knows its loaders again
+    let mut t = Server::from_save(s.snapshot(), channel().1);
+    t.tanks.clear();
+    run(&mut t, 4.0);
+    assert_eq!(t.tanks.get(&key(tank)), Some(&1000.0));
+}
+
+/// What loaders cost a tick on the widest pad there is, with fuel left over a full ship: ten of them, each looking once a second.
+#[test]
+#[ignore = "a measurement"]
+fn cost_of_loaders() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let o = |x: i32, y: i32, z: i32| Block { pos: air.pos + IVec3::new(x, y, 12 + z), ..air };
+    for (x, y) in (0..64).flat_map(|x| (0..64).map(move |y| (x, y))) {
+        s.world.set_block(o(x, y, 0), BLOCKS.id("launch pad"));
+    }
+    let tanks: Vec<(Block, &str)> = (0..2000).map(|k| (o(k % 20, k / 20 % 20, 1 + k / 400), "fuel tank")).collect();
+    stand(&mut s, &tanks);
+    let loaders: Vec<(Block, &str)> = (0..10).map(|k| (o(-1, k, 0), "fuel loader")).collect();
+    for full in [false, true] {
+        for n in [0, 10] {
+            let mut v: Vec<f64> = Vec::new();
+            stand(&mut s, &loaders[..n]);
+            for l in &loaders[..n] {
+                (0..12).for_each(|k| put_in(&mut s, l.0, k, "propellant canister", 16));
+            }
+            if full {
+                tanks.iter().for_each(|t| drop(s.tanks.insert(key(t.0), 1000.0)));
+            }
+            for _ in 0..200 {
+                let t = std::time::Instant::now();
+                s.fuel_loaders();
+                v.push(t.elapsed().as_secs_f64() * 1e3);
+                s.tick += 1;
+            }
+            v.sort_by(f64::total_cmp);
+            println!("full {full}, {n} loaders: p50 {:.3} ms, p90 {:.3}, max {:.3}", v[100], v[180], v[199]);
+        }
+    }
+}
+
+/// The developer, of the map's text: "too much text keep it concise". What a pilot is told of each world is a few words, on the pad, short of
+/// fuel and docked; the time and the reason stand in the label.
+#[test]
+fn a_pilot_is_told_of_a_world_in_a_few_words() {
+    let (mut s, l, helm, _) = by_station("ship");
+    let ways = |s: &mut Server, l: &Link<ToServer, ToClient>| {
+        run(s, 1.0);
+        drain(l);
+        l.send(ToServer::Ways);
+        s.tick();
+        let list = drain(l).into_iter().find_map(|m| if let ToClient::Ways(w) = m { Some(w) } else { None }).expect("an answer");
+        for w in &list {
+            println!("{:?} {} | {}", w.can, w.short, w.say);
+            assert!(w.short.len() <= 18 && w.say.len() <= 40, "{w:?}");
+        }
+        list
+    };
+    let lines = fly_to(&mut s, &l, helm, 0.3, ship::STATION);
+    println!("{lines:?}");
+    ways(&mut s, &l);
+    s.space.kept.fuel.insert(ship::CHEMICAL.into(), 80_000.0);
+    s.ships[0].flight.fuel = s.ships[0].craft.tank;
+    // (a way there and back with fuel to spare is its minutes and no more)
+    assert_eq!(ways(&mut s, &l)[0].say, "");
+    s.space.kept.fuel.insert(ship::CHEMICAL.into(), 12_300.0);
+    assert_eq!(ways(&mut s, &l)[0].say, "Only 12.3 t of fuel there.");
+    s.space.kept.fuel.clear();
+    assert_eq!(ways(&mut s, &l)[0].say, "No fuel for this ship there.");
+    s.space.kept.fuel.insert(ship::CHEMICAL.into(), 80_000.0);
+    l.send(ToServer::Bound(Some(ship::STATION)));
+    let mut t = 0;
+    while s.ships[0].dock != Dock::Full && t < 300 {
+        run(&mut s, 1.0);
+        t += 1;
+    }
+    assert!(s.ships[0].dock == Dock::Full, "docked");
+    assert!(chat(&l).iter().filter(|c| !c.contains("Mission control") && !c.contains("Lift-off")).all(|c| c.len() <= 80));
+    ways(&mut s, &l);
+    l.send(ToServer::Bound(Some(0)));
+    s.tick();
+    assert!(chat(&l).iter().any(|c| c == "Landing on Terra."));
 }

@@ -292,6 +292,11 @@ fn cut_hits(world: &World, pos: DVec3, b: Block, m: u16) -> bool {
     boxes.iter().any(|(at, size)| (0..3).all(|a| (at[a] as f64) / n < hi[a] && (at[a] + size[a]) as f64 / n > lo[a]))
 }
 
+/// How high block `m` stands in its cell when it is a low one (`Def::low`).
+fn low(m: u16) -> Option<f64> {
+    BLOCKS.get(m).and_then(|d| d.low)
+}
+
 /// True when the player's box with its feet at `pos` overlaps a solid block.
 pub fn blocked(world: &World, pos: DVec3) -> bool {
     // (the bodies last: most calls are settled by the ground, and a world without bodies pays one empty list)
@@ -311,6 +316,10 @@ pub fn carried(world: &World, b: &crate::rigid::Rigid, pos: DVec3, feet: DVec3, 
     // aboard a ship in flight ([draft]) one goes along however fast it is, and in a jump too
     if b.aboard(feet) {
         return (!in_ground(world, to)).then(|| (to, tangent(b.rot * look, b.rot * DVec3::Z, fwd)));
+    }
+    // (a loose stack is no floor: walked through, `in_a_body`, it takes nobody along, bugs/2026-12-23_13-59-54)
+    if b.loose.is_some() {
+        return None;
     }
     let u = up(world, pos);
     if !box_in(b, pos - u * 0.05, u) {
@@ -367,6 +376,10 @@ fn ground_seen(world: &World, pos: DVec3, mut seen: Option<&mut Vec<(Block, bool
             // (a cut piece's answer is the place's, not the cell's: never kept)
             if crate::cut::is(m) {
                 return cut_hits(world, pos, b, m);
+            }
+            // (nor a low block's: its lower part alone, the whole of its footprint)
+            if let Some(h) = low(m) {
+                return world.grid_at(pos).2.z < b.pos.z as f64 + h / BLOCK;
             }
             return keep(BLOCKS.solid(m));
         }
@@ -547,7 +560,7 @@ fn ledge(world: &World, p: &Player, dir: DVec3) -> bool {
     };
     let solid = |h: f64| any(h, |d| d.solid);
     // (a fence is no ledge, ADR 0419: nothing hops onto one, an animal or the auto jump; a block beside it still is)
-    any(0.5 * BLOCK, |d| d.solid && !d.fence) && !solid(1.5 * BLOCK) && !solid(2.5 * BLOCK)
+    any(0.5 * BLOCK, |d| d.solid && !d.fence && d.low.is_none()) && !solid(1.5 * BLOCK) && !solid(2.5 * BLOCK)
 }
 
 /// Whether a player at `pos` (moving `step` metres this step) is held by a body whose ground is not in yet (step
@@ -1059,7 +1072,7 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
 
     let total = p.vel * dt;
     // over every body's top layer nothing can be in the way: one move, not the 670 substeps of 10 km/s
-    let clear = flying && world.altitude(p.pos) > crate::world::AMP + crate::world::BUILD_HEADROOM + HEIGHT + 1.0 + total.length();
+    let clear = flying && world.altitude(p.pos) > crate::world::AMP + crate::world::BUILD_HEADROOM + HEIGHT + 1.0 + total.length() && !world.near_monolith(p.pos, HEIGHT + 1.0 + total.length());
     let n = if clear { 1.0 } else { (total.length() / SUBSTEP).ceil().max(1.0) };
     let d = total / n;
     let (dr, df, du) = (right * d.dot(right), fwd * d.dot(fwd), up * d.dot(up));
@@ -1074,9 +1087,9 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             let was = *pos;
             if slide(world, pos, h) {
                 // The floor can be in the way by a hair (up is the pull's, tilted off the grid's): the same move from
-                // SKIM higher, then down; a half-block step (a BlockCutter's slab or stairs, ADR 0420) from STEP
-                // higher. A whole-block ledge still stops it.
-                let piece = || cells(world, was + h).any(|b| world.edit(b).is_some_and(crate::cut::is));
+                // SKIM higher, then down; a half-block step (a BlockCutter's slab or stairs, ADR 0420, or a low
+                // block, a bedroll) from STEP higher. A whole-block ledge still stops it.
+                let piece = || cells(world, was + h).any(|b| world.edit(b).is_some_and(|m| crate::cut::is(m) || low(m).is_some()));
                 let lifted = [SKIM, STEP].into_iter().filter(|&lift| lift == SKIM || piece()).find_map(|lift| {
                     let mut q = was + up * lift;
                     (skim && !blocked(world, q) && !slide(world, &mut q, h)).then(|| {
@@ -1400,6 +1413,39 @@ mod tests {
             step(&w, &mut p, &go, DT);
         }
         assert_eq!(w.block_at(p.pos + super::up(&w, p.pos) * 0.05), at(2, 0), "a whole block is no step");
+        // a low block (bugs/2026-12-23_14-10-36): a bedroll is walked onto and over; not one with no room above it, and
+        // a fence is as high as ever
+        let along = |w: &World| {
+            let mut p = Player::at(floor(w, at(0, 0)) + up * 0.05, tangent(d, up, DVec3::X));
+            let mut top = 0f64;
+            for _ in 0..(1.6 / DT) as usize {
+                step(w, &mut p, &go, DT);
+                top = top.max(w.grid_at(p.pos).2.z - at(0, 0).pos.z as f64);
+            }
+            (w.block_at(p.pos + super::up(w, p.pos) * 0.05), top)
+        };
+        w.set_block(at(3, 0), crate::blocks::AIR);
+        for name in ["fibre bedroll", "bench"] {
+            let h = BLOCKS.get(BLOCKS.id(name)).unwrap().low.expect("a low block");
+            w.set_block(at(2, 0), BLOCKS.id(name));
+            let (end, top) = along(&w);
+            assert_eq!(end, at(3, 0), "over the {name} to the wall");
+            assert!((h..h + 0.1).contains(&top), "{name}: {top} m up, it is {h}");
+        }
+        // nor is it a ramp onto a whole block or over a fence beside it (the review)
+        let fence = (0..crate::cut::BASE).find(|&i| BLOCKS.get(i).is_some_and(|d| d.fence && d.solid)).expect("a fence");
+        for wall in [stone, fence] {
+            w.set_block(at(3, 0), wall);
+            assert_eq!(along(&w).0, at(2, 0), "from the bench a whole block or a fence is still too high");
+        }
+        w.set_block(at(3, 0), crate::blocks::AIR);
+        w.set_block(at(2, 2), stone);
+        w.set_block(at(2, 1), stone);
+        assert_eq!(along(&w).0, at(1, 0), "no room over the bench");
+        [at(2, 1), at(2, 2)].into_iter().for_each(|b| w.set_block(b, crate::blocks::AIR));
+        w.set_block(at(2, 0), fence);
+        assert_eq!(along(&w).0, at(1, 0), "a fence is no step");
+        w.set_block(at(2, 0), crate::blocks::AIR);
         // a piece with no entry: the whole cell
         let unknown = crate::cut::BASE + 900;
         w.set_block(at(5, 0), unknown);
@@ -1822,6 +1868,9 @@ mod tests {
         let (to, fwd) = carried(&w, &moved, on, feet, look, side).expect("carried");
         assert!((to - (on + side * 0.3)).length() < 1e-9, "{to} against {}", on + side * 0.3);
         assert!(fwd.dot(side) > 0.99);
+        // a loose stack (a thing thrown or fallen) takes nobody along (bugs/2026-12-23_13-59-54)
+        let l = crate::rigid::Loose { stack: crate::items::Stack::new(crate::blocks::BLOCKS.id("stone"), 1), size: DVec3::splat(0.3), kg: 1.0, wait: (0, 0), mark: 0 };
+        assert!(carried(&w, &crate::rigid::Rigid { loose: Some(l), ..moved.clone() }, on, feet, look, side).is_none());
         // not on it: stays
         let off = on + side * 5.0;
         assert!(carried(&w, &moved, off, b.to_local(off), look, side).is_none());

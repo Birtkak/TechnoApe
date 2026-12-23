@@ -7,7 +7,7 @@
 
 [[hint]]
 trigger = "flint"
-text = "Got flint? Craft 2 flint over 2 logs for a workbench, then make tools."
+text = "Got flint? Break a tree for logs. 2 flint above 2 logs make a workbench."
 
 [[hint]]
 trigger = "cold"

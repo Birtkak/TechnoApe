@@ -95,7 +95,7 @@ pub(crate) fn start_rows() -> impl Iterator<Item = String> {
 /// Stands for the first gas body in `PLAYTEST` (the rows are made before the world is): `playtest` looks it up.
 pub(crate) const GIANT: usize = usize::MAX;
 /// Seconds a prospecting answer's way stays on the compass (ADR 0242).
-pub(crate) const PROSPECT_WAY_S: f64 = 8.0;
+pub(crate) const PROSPECT_WAY_S: f64 = 30.0;
 
 /// What the look-at panel shows (draft 2026-11-24, "Felt temperature"): its target, the name and the note under it.
 #[derive(Clone, Debug, PartialEq)]
@@ -329,11 +329,11 @@ pub fn boiler_holds(w: &World, b: Block, short: bool) -> String {
         (None, true) => "Full".to_string(),
         (None, false) => "at full power".to_string(),
         (Some((0, _)), true) => "Limit fire".into(),
-        (Some((0, _)), false) => format!("held back by its fire: {}", if lit { "under 100 °C" } else { "it is out" }),
+        (Some((0, _)), false) => (if lit { "the fire is still heating up" } else { "the fire is out" }).into(),
         (Some((1, _)), true) => format!("Limit water {water}%"),
-        (Some((1, _)), false) => format!("held back by its water: it boils {water} % of what its fire could"),
+        (Some((1, _)), false) => format!("too little water: {water} % power"),
         (Some(_), true) => format!("Limit demand {used}%"),
-        (Some(_), false) => format!("held back by demand: its shaft takes {used} % of its steam"),
+        (Some(_), false) => format!("only {used} % of its power is used"),
     };
     if short { says } else { capital(&says) }
 }
@@ -768,6 +768,24 @@ pub(crate) fn charge(s: engine::items::Stack) -> Option<f32> {
     Some((engine::items::charge_left(s)? / full) as f32)
 }
 
+/// The next of `all` after `set`, or the one before (`back`), round by None (any ore).
+pub(crate) fn seek_next(all: &[usize], set: Option<usize>, back: bool) -> Option<usize> {
+    let n = all.len() + 1;
+    let at = set.and_then(|k| all.iter().position(|a| *a == k)).map_or(0, |k| k + 1);
+    ((at + if back { n - 1 } else { 1 }) % n).checked_sub(1).map(|k| all[k])
+}
+
+#[test]
+fn the_ores_to_look_for_step_round_by_any() {
+    let all = [0, 2, 5];
+    let mut set = None;
+    let round: Vec<_> = (0..4).map(|_| { set = seek_next(&all, set, false); set }).collect();
+    assert_eq!(round, [Some(0), Some(2), Some(5), None]);
+    assert_eq!((seek_next(&all, None, true), seek_next(&all, Some(0), true), seek_next(&[], None, false)), (Some(5), None, None));
+    // one the tool in hand cannot look for counts as any
+    assert_eq!(seek_next(&all, Some(9), false), Some(0));
+}
+
 /// The hotbar slot (0 to 8) the wheel turns to from `slot`: on to the next when it turns down, round the end.
 pub(crate) fn wheel_slot(slot: usize, down: bool) -> usize {
     (slot + if down { 1 } else { 8 }) % 9
@@ -801,6 +819,31 @@ fn the_playtest_command_rows_name_what_the_game_has() {
 /// with the hand empty, so a place, strike or window keeps its button.
 pub(crate) fn on_thing(a: &str, aimed: bool, plant: bool, hand_empty: bool) -> bool {
     aimed && (a == "L" || a == "R" && hand_empty && !plant)
+}
+
+/// What the dig button held on does next in survival, `since` seconds after it last took a plant or broke a block at once
+/// (bugs/2026-12-23_13-59-11, 14-25-13): the plant looked at (true), even off a block being dug (`digging`); else, digging
+/// nothing, the block aimed at (false), a little later, so a click on a plant is not also one on the ground behind it.
+fn dig_next(since: f64, plant: bool, digging: bool) -> Option<bool> {
+    if plant {
+        (since >= PLANT_AGAIN_S).then_some(true)
+    } else {
+        (!digging && since >= BLOCK_AGAIN_S).then_some(false)
+    }
+}
+
+const PLANT_AGAIN_S: f64 = 0.12;
+const BLOCK_AGAIN_S: f64 = 0.25;
+
+#[test]
+fn a_held_dig_goes_from_plant_to_plant_and_block_to_block() {
+    assert_eq!(dig_next(0.05, true, false), None, "one plant a while");
+    assert_eq!(dig_next(0.15, true, false), Some(true));
+    assert_eq!(dig_next(f64::INFINITY, true, true), Some(true), "a plant looked at while a block is dug");
+    assert_eq!(dig_next(0.15, false, false), None, "a click on grass does not dig the ground");
+    assert_eq!(dig_next(0.3, false, false), Some(false));
+    assert_eq!(dig_next(f64::INFINITY, false, false), Some(false), "the next block at once, however long the look was off any");
+    assert_eq!(dig_next(f64::INFINITY, false, true), None, "that block goes on");
 }
 
 /// Whether place takes a pick-up with `held` in hand (bugs/2026-11-28_22-27-27): with nothing, or a non-block
@@ -1245,6 +1288,9 @@ impl App {
             // a dev tool in hand (ADR draft-dev-tools, `devtools`): either button held fires it, the wheel sets its
             // power, `devpower:<p>` too (off-screen films)
             "L" | "R" if self.dev_tool().is_some() => self.dev.firing = true,
+            // Shift and the wheel with a prospecting tool in hand: the ore it looks for, `seek:up` and `seek:down` too (films)
+            "up" | "down" if self.shift && !self.flying && self.scope.is_none() && !self.looking && self.seeker().is_some() => self.seek_step(a == "up"),
+            "seek:up" | "seek:down" => self.seek_step(a == "seek:up"),
             "up" | "down" if self.dev.wheel(self.dev_tool(), a == "up") => {}
             a if a.starts_with("devpower:") => {
                 if let (Some(k), Ok(p)) = (self.dev_tool(), a[9..].parse::<f32>()) {
@@ -1273,8 +1319,8 @@ impl App {
             // a rigid body aimed at (bugs/2026-11-26_14-51-04): the dig button breaks its block, the place button
             // puts the block in hand on it; the server judges both and sends the body again
             // (survival's break is held for the block's dig time: `body_dig_step`)
-            // at a ship's helm ([draft]): the place button lets go of it, a number picks where the autopilot flies, 0 the space station, or
-            // docked there steps into it; the number again flies by hand
+            // at a ship's helm ([draft]): the place button lets go of it, the map key shows where it can fly (`ways`), and a number
+            // picks a body without it; the number again flies by hand
             "R" if self.helm.is_some() => {
                 let h = self.helm.unwrap();
                 self.link.send(ToServer::Touch { id: h.body, at: DVec3::from_array(h.seat).floor().as_ivec3().to_array() });
@@ -1285,12 +1331,6 @@ impl App {
                 if (to as usize) < self.world.bodies.len() {
                     let again = self.helm.unwrap().to.is_some_and(|t| engine::ship::Goal::of(t).body() == Some(to));
                     self.link.send(ToServer::Bound((!again).then_some(to)));
-                }
-            }
-            "0" => {
-                if let Some(h) = &self.helm {
-                    let again = h.dock == engine::ship::Dock::Away && h.to == Some(engine::ship::STATION);
-                    self.link.send(ToServer::Bound((!again).then_some(engine::ship::STATION)));
                 }
             }
             "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::ship::is_yards(d.id))) => {
@@ -1334,6 +1374,13 @@ impl App {
                 let b = self.aim_thing.unwrap().0;
                 if a == "L" {
                     self.take(b);
+                    // (held on, the next plant looked at goes too, then the block: `dig_next`)
+                    let now = self.start.elapsed().as_secs_f64();
+                    if self.creative {
+                        self.repeat = Some((true, now + CREATIVE_REPEAT_S));
+                    } else {
+                        self.dig_on = Some(now);
+                    }
                 } else {
                     self.picking = Some((b, self.start.elapsed().as_secs_f64()));
                 }
@@ -1381,6 +1428,9 @@ impl App {
             }
             "L" | "R" => {
                 let dig = a == "L";
+                if dig && !self.creative {
+                    self.dig_on = Some(f64::NEG_INFINITY);
+                }
                 if let Some(at) = self.aim.map(|(hit, before)| self.anchor(hit, before, dig)) {
                     self.held = Some((dig, at, at));
                     self.belt_left = self.inv.get(self.slot).copied().flatten().map_or(0, |s| s.n as u32);
@@ -1405,7 +1455,7 @@ impl App {
                     (self.scoop, self.eating) = (None, false);
                 }
                 if a == "l" {
-                    self.dig_again = false;
+                    self.dig_on = None;
                 }
                 // a survival dig goes once held for its time (`dig_step`), not on letting go (ADR 0034)
                 if let Some((dig, at, end)) = self.held.take().filter(|h| h.0 == (a == "l") && !(h.0 && !self.creative)) {
@@ -1500,6 +1550,9 @@ impl App {
             // the waypoints' marks on and off (bugs/2026-11-11_13-16-39), kept in the settings
             // the globe map (ADR 0077): M, and its acts= inputs
             a if a == "map" || a.starts_with("globe:") => self.globe_act(a),
+            // P: the map on its Factory view (ADR 0592)
+            "factory" => self.toggle_factory(),
+            a if a.starts_with("factory:") => self.factory_row(a[8..].parse().unwrap_or(0)),
             // F7: the 3D gas overlay (ADR 0337)
             "gas" => {
                 (self.gas_view, self.gas_dirty) = (!self.gas_view, true);
@@ -1537,12 +1590,14 @@ impl App {
             }
             "fly" if self.creative => self.flying = !self.flying,
             "fly" if engine::items::drives(&self.inv).is_some() => self.flying = !self.flying && !self.me.on_ground,
-            "fly" if engine::items::suit_worn(&self.inv).is_some_and(|(_, s)| s.drive.is_some()) => self.note("the lunar armour is out of helium-3: use some from your hand".into()),
-            "fly" => self.note("flying is creative's (/playmode creative) or lunar armour's".into()),
+            "fly" if engine::items::suit_worn(&self.inv).is_some_and(|(_, s)| s.drive.is_some()) => self.note("The lunar armour is out of helium-3: use some from your hand".into()),
+            // (without either, two quick jumps are just that: a line about flying in the chat was noise)
+            "fly" => {}
             // Q drops one of the stack in hand on the ground, Ctrl+Q all of it (bugs/2026-11-29_15-07-59), as the
             // inventory's throw; `dropall` all of it by script
             "drop" | "dropall" if self.dead.is_none() && !self.spectator => {
-                let all = a == "dropall" || self.settings.held(&self.keys, Act::Sprint);
+                // (a menu open hears no held keys: Ctrl is asked of the keyboard, bugs/2026-12-23_14-27-54)
+                let all = a == "dropall" || self.ctrl || self.settings.held(&self.keys, Act::Sprint);
                 // (the inventory open: the ape's slot under the pointer, as Minecraft's Q)
                 let open = self.menu == Some(Menu::Inventory);
                 let Some(slot) = (if open { self.hovered_ape_slot() } else { Some(self.slot) }) else { return };
@@ -1568,7 +1623,7 @@ impl App {
                 (self.recall, self.pick, self.chat_scroll) = (None, None, 0);
                 // (the last hundred are kept to recall)
                 self.sent.drain(..self.sent.len().saturating_sub(100));
-                (self.held, self.mouse) = (None, (0.0, 0.0));
+                (self.held, self.dig_on, self.mouse) = (None, None, (0.0, 0.0));
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
                 self.picking = None;
@@ -1592,7 +1647,7 @@ impl App {
             "warp+" | "warp-" => self.link.send(ToServer::Chat(format!("/timewarp {}", if a == "warp+" { "up" } else { "down" }))),
             "f9" if !self.texting() => {
                 self.bug_grab = true;
-                (self.held, self.mouse) = (None, (0.0, 0.0));
+                (self.held, self.dig_on, self.mouse) = (None, None, (0.0, 0.0));
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
                 self.picking = None;
@@ -1691,7 +1746,7 @@ impl App {
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
                 Some(Menu::Waypoint(_)) => Some(self.waypoint_back()),
                 Some(Menu::Pick(j, _)) => Some(Menu::Waypoint(j)),
-                Some(Menu::Playtest) | Some(Menu::Globe) => None,
+                Some(Menu::Playtest) | Some(Menu::Globe) | Some(Menu::Ways) => None,
                 Some(Menu::Dead) => Some(Menu::Dead),
                 Some(Menu::Lost) => Some(Menu::Lost),
             }),
@@ -1925,7 +1980,7 @@ impl App {
         let e = match e {
             sights::Event::Solar { body: GIANT, kind } => match (0..self.world.bodies.len()).find(|&b| self.world.bodies[b].gas) {
                 Some(g) => sights::Event::Solar { body: g, kind },
-                None => return self.note("this world has no gas giant".into()),
+                None => return self.note("This world has no gas giant".into()),
             },
             e => e,
         };
@@ -2687,6 +2742,9 @@ impl App {
 
     /// Creative's one block at the aim now: dug, or the slot's block placed against it.
     pub(crate) fn creative_hit(&mut self, dig: bool) {
+        if let Some((b, _)) = self.aim_thing.filter(|_| dig && self.aim_plant()) {
+            return self.take(b);
+        }
         if let Some(s) = self.aim.and_then(|(hit, before)| self.shape(dig, hit, self.anchor(hit, before, dig))) {
             self.apply(&s, dig, None);
             self.swung(self.start.elapsed().as_secs_f64(), if dig { engine::hand::Swing::Dig } else { engine::hand::Swing::Place });
@@ -2874,13 +2932,14 @@ impl App {
     }
 
     /// Whether the hand holds a food (an item whose row `feeds`, ADR 0210), in survival.
+    /// (Food only while the hunger bar is not full: bugs/2026-12-23_14-09-51.)
     pub(crate) fn food_in_hand(&self) -> bool {
         let st = self.inv.get(self.slot).copied().flatten();
         // (and an oxygen tank while it can fill the suit worn: the same button and test as the server's `items::refill`)
         let tank = || engine::items::refill(&mut self.inv.clone(), self.slot).is_some();
         // (helium-3 while the suit's drive takes some, `items::refuel`)
         let fuel = || engine::items::refuel(&mut self.inv.clone(), self.slot).is_some();
-        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 || d.breathes.is_some() && tank() || d.name == "helium-3" && fuel())
+        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 && self.vitals.1 < engine::vitals::MAX || d.breathes.is_some() && tank() || d.name == "helium-3" && fuel())
     }
 
     /// The air cell before the aim, within `items::PILE_REACH`, where the thing in hand is put down: one that is no
@@ -2892,11 +2951,35 @@ impl App {
         (thing && self.world.block_centre(before).distance(self.me.pos) <= engine::items::PILE_REACH).then_some(before)
     }
 
-    /// The hard rock aimed at while a prospecting tool is in hand in survival (ADR 0138).
+    /// The hard rock aimed at while a prospecting tool is in hand (ADR 0138), in creative too (bugs/2026-12-23_14-36-46).
     pub(crate) fn prospect_target(&self) -> Option<Block> {
         let (hit, _) = self.aim?;
         let rock = BLOCKS.get(self.world.block(hit)).is_some_and(engine::items::hard_rock);
-        (rock && !self.hammer && self.hand_tool()?.prospects().is_some()).then_some(hit)
+        (rock && !self.hammer && engine::items::tool_at(&self.inv, self.slot)?.prospects().is_some()).then_some(hit)
+    }
+
+    /// How far the prospecting tool in hand hears (`Tool::prospects`), with the build hammer down.
+    pub(crate) fn seeker(&self) -> Option<f64> {
+        engine::items::tool_at(&self.inv, self.slot).filter(|_| !self.hammer && !self.spectator)?.prospects()
+    }
+
+    /// What the prospecting tool in hand can look for where the player stands (`ore::choices`), and which it is set to: a place in
+    /// `ore::SOUGHT`, None any (also where the ore last chosen does not form, or the tool in hand is too weak for it).
+    pub(crate) fn seeking(&self) -> Option<(Vec<usize>, Option<usize>)> {
+        let range = self.seeker()?;
+        let all = self.world.bodies.get(self.world.frame_at(self.me.pos)).map_or(Vec::new(), |b| engine::ore::choices(b, range));
+        let set = (self.settings.get(S::SeekOre) as usize).checked_sub(1).filter(|k| all.contains(k));
+        Some((all, set))
+    }
+
+    /// The next ore, or the one before, round by "Any"; kept in the settings.
+    pub(crate) fn seek_step(&mut self, back: bool) {
+        let Some((all, set)) = self.seeking() else { return };
+        let to = seek_next(&all, set, back);
+        self.settings.set(S::SeekOre, to.map_or(0.0, |k| k as f64 + 1.0));
+        if self.revert.is_none() {
+            let _ = crate::menu::write_over(&self.settings_file, &self.settings.text());
+        }
     }
 
     /// The pipe aimed at with a copper wrench in hand, within `REACH` (the server's `wrench`).
@@ -2970,7 +3053,9 @@ impl App {
             self.link.send(ToServer::Hand(self.slot as u8));
             self.hand_sent = Some(self.slot);
         }
-        self.link.send(ToServer::Strike(hit));
+        // (a prospecting tool set to one ore asks about that)
+        let ore = prospect.and_then(|_| self.seeking()?.1);
+        self.link.send(ore.map_or(ToServer::Strike(hit), |k| ToServer::Seek(hit, engine::ore::SOUGHT[k].gives.clone())));
         let m = self.world.block(hit);
         // the drill's light: sparks (the fire itself comes with the server's word); a till or a plant: a puff of the soil
         self.fx.play(fx::id(if kindle.is_some() { "sparks" } else if prospect.is_none() && farm.is_some() { "place" } else { "knap" }), &fx::At::cell(&self.world, hit, m));
@@ -3122,18 +3207,26 @@ impl App {
             self.link.send(ToServer::Hand(self.slot as u8));
             self.hand_sent = Some(self.slot);
         }
-        if std::mem::take(&mut self.dig_again) {
-            if let Some((hit, before)) = self.aim {
-                let a = self.anchor(hit, before, true);
-                self.held = Some((true, a, a));
+        let plant = self.aim_thing.filter(|_| self.aim_plant() && !self.hammer).map(|t| t.0);
+        match self.dig_on.filter(|_| !self.creative).and_then(|since| dig_next(now - since, plant.is_some(), self.held.is_some())) {
+            Some(true) => {
+                self.take(plant.unwrap());
+                (self.held, self.dig_on) = (None, Some(now));
             }
+            Some(false) => {
+                if let Some((hit, before)) = self.aim {
+                    let a = self.anchor(hit, before, true);
+                    self.held = Some((true, a, a));
+                }
+            }
+            None => {}
         }
         // a block with no dig time (a torch, ADR 0117) goes at the click in survival too, as itself
         if let Some((true, at, end)) = self.held.filter(|_| !self.creative && self.aim.is_some()) {
             if let Some(s) = self.shape(true, at, end).filter(|s| s.fits(&self.world) && edit::dig_time(&self.world, s) == 0.0 && s.cells().any(|c| self.world.block(c) != AIR)) {
                 self.apply(&s, true, None);
                 self.swung(now, engine::hand::Swing::Dig);
-                (self.held, self.dig_again) = (None, false);
+                (self.held, self.dig_on) = (None, self.dig_on.map(|_| now));
                 return;
             }
         }
@@ -3164,7 +3257,7 @@ impl App {
         if self.hold.held(&s, now) >= edit::dig_time_with(&self.world, &s, self.hand_tool()) {
             self.hold.done();
             self.apply(&s, true, None);
-            (self.held, self.dig_again) = (None, true);
+            self.held = None;
         }
     }
 
@@ -3302,6 +3395,7 @@ impl App {
             self.act(&a);
         }
         self.globe_frame();
+        self.factory_frame();
         // lines=stdin: each line as if typed and sent; a line being typed, the place in lines sent before, and those
         // lines are kept. A field being edited (a waypoint's name) makes lines wait; four a frame at most.
         for _ in 0..4 {
@@ -3340,7 +3434,8 @@ impl App {
         // a spectator aims at nothing: no outline, no look-at panel (it passes through blocks, ADR 0202)
         // (nor does a camera drone's pilot, whose hands are on the console)
         // (nor a ship's pilot, whose hands are on the sticks, [draft])
-        let idle = self.spectator || self.drone.is_some() || self.helm.is_some();
+        // (nor the dead: the outline stood behind the death screen)
+        let idle = self.spectator || self.drone.is_some() || self.helm.is_some() || self.dead.is_some();
         self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
@@ -3358,7 +3453,7 @@ impl App {
         self.aim_cart = if idle { None } else { self.cart_aimed(p.pos, p.fwd) };
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
-        let thing = if self.drone.is_some() || self.helm.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
+        let thing = if self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
         self.aim_thing = thing.filter(|(b, th)| self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
         let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());
@@ -3372,6 +3467,8 @@ impl App {
         }
         // the ghost: red what a held dig of a shape takes, the plain outline what a held place fills; when nothing is held, white
         // around the aimed block, or with the hammer where its shape would go
+        // (one block about to be placed leaves the outline on the block looked at, bugs/2026-12-23_13-42-10)
+        let still = matches!(self.held, Some((false, ..))) && !self.hammer && !self.lays_belts();
         let ghost = match (self.held, self.aim) {
             (Some((false, at, _)), Some((_, before))) if self.lays_belts() => {
                 let at = self.lay_line(at, before);
@@ -3381,8 +3478,9 @@ impl App {
             (Some((dig, at, _)), Some((hit, before))) => {
                 let end = self.anchor(hit, before, dig);
                 self.held = Some((dig, at, end));
-                self.shape(dig, at, end).map(|s| (s, dig, true))
+                if still { Some((Shape::one(hit), true, false)) } else { self.shape(dig, at, end).map(|s| (s, dig, true)) }
             }
+            (Some(_), None) if still => None,
             (Some((dig, at, end)), None) => self.shape(dig, at, end).map(|s| (s, dig, true)),
             (None, Some((_, before))) if self.hammer => self.shape(false, before, before).map(|s| (s, false, false)),
             (None, Some((hit, _))) => Some((Shape::one(hit), true, false)),
@@ -3402,7 +3500,7 @@ impl App {
             (s, colour)
         });
         // a pick-up a click would take, nothing held: the white outline is on the thing (ADR 0144)
-        let thing = self.aim_thing.filter(|_| self.held.is_none());
+        let thing = self.aim_thing.filter(|_| self.held.is_none() || still);
         let ghost = ghost.filter(|_| thing.is_none());
         let plan = self.build_plan();
         let gpu = self.gpu.as_ref().unwrap();
@@ -3411,7 +3509,7 @@ impl App {
         // a pole line aimed at ([draft]): outlined along its length, drawn again each frame as a body's is
         let line = self.aim_line;
         // a pile looked at (bugs/2026-11-30_19-15-13): the outline round it, its cell's lowest 0.4 m
-        let pile = self.sensed.looked.as_ref().filter(|l| thing.is_none() && self.held.is_none() && l.item.is_some()).and_then(|l| match l.what {
+        let pile = self.sensed.looked.as_ref().filter(|l| thing.is_none() && (self.held.is_none() || still) && self.dead.is_none() && l.item.is_some()).and_then(|l| match l.what {
             edit::Look::Block(b) if self.piles.contains_key(&b) => Some(b),
             _ => None,
         });
@@ -3480,11 +3578,14 @@ impl App {
                     self.look_of(p, s, x, y, size, season);
                 }
             }) };
-        if let Some(h) = self.helm.as_ref().filter(|_| !title) {
+        if self.helm.is_some() && !title {
             let mut p = hud::Paint::new(lw, lh);
-            let here = self.world.nearest(self.me.pos);
-            let names: Vec<&str> = self.world.rows.iter().map(|r| r.name.as_str()).collect();
-            hud::helm(&mut p, h, here, &names);
+            self.strip_draw(&mut p);
+            rects.extend(p.out);
+        }
+        if !title {
+            let mut p = hud::Paint::new(lw, lh);
+            self.liftoff_draw(&mut p);
             rects.extend(p.out);
         }
         if !title && !self.creative && !self.spectator {
@@ -3564,6 +3665,7 @@ impl App {
                 .waypoints
                 .iter()
                 .chain(&self.marks)
+                .chain(&self.factory.mark)
                 .filter(|p| p.body < wd.bodies.len() && self.settings.on(S::Marks))
                 .map(|p| {
                     let (rot, off) = wd.place(p.body, on);
@@ -3572,14 +3674,16 @@ impl App {
                 .filter(|(p, at, _)| p.shown(on, at.distance(eye)))
                 .collect();
             let colour = |p: &nav::Waypoint| nav::colour(p.colour);
-            if on != engine::world::INERTIAL {
+            if let Some(line) = nav::space_line(wd, eye) {
+                label_y = hud::place_tag(&mut paint, &line) + 10.0;
+            } else if on != engine::world::INERTIAL {
                 let b = &wd.bodies[on];
                 let rel = eye - b.centre;
                 let up = rel.normalize();
                 let mut marks: Vec<(f64, [f32; 3], usize)> = here.iter().map(|(p, at, _)| (nav::bearing(up, *at - eye), colour(p), p.icon)).collect();
-                // the last prospecting answer's way, a while (ADR 0242): an amber plus
-                if let Some((deg, _)) = self.prospect_way.filter(|w| self.start.elapsed().as_secs_f64() < w.1) {
-                    marks.push((deg, [1.0, 0.72, 0.25], 2));
+                // the last prospecting answer's way, a while (ADR 0242): a plus in the ore's colour
+                if let Some((deg, _, colour)) = self.prospect_way.filter(|w| self.start.elapsed().as_secs_f64() < w.1) {
+                    marks.push((deg, colour, 2));
                 }
                 let heading = nav::bearing(up, fwd);
                 let place = if self.creative { format!("{}  {}  {:.0} m up", b.name, nav::geo_text(nav::geo(rel, self.meridian(on))), rel.length() - b.radius) } else { b.name.clone() };
@@ -3788,6 +3892,17 @@ impl App {
             let s = crate::devtools::label(k, self.dev.power[k]);
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 0.85, 0.6, 0.95], hud::SMALL);
         }
+        if let Some((_, set)) = self.seeking().filter(|_| !title && !self.looking && self.scope.is_none()) {
+            // what the prospecting tool in hand looks for, in the ore's colour, and how to change it
+            let (name, [r, g, b]) = set.map_or(("Any ore", [1.0, 1.0, 1.0]), |k| (engine::ore::SOUGHT[k].name.as_str(), engine::ore::SOUGHT[k].colour));
+            let (s, how) = (format!("Prospecting: {name}"), "  Shift + wheel");
+            let x = lw / 2.0 + 268.0 - (s.len() + how.len()) as f32 * hud::ADV * hud::SMALL;
+            // (over the bars and the breath's ball, on a pane of its own: it is read over any ground)
+            let y = lh - 177.0;
+            paint.rect(x - 8.0, y - 4.0, lw / 2.0 + 276.0 - x, 22.0, [0.03, 0.06, 0.09, 0.8], 0);
+            paint.text_px(x, y, &s, [r, g, b, 1.0], hud::SMALL);
+            paint.text_px(x + s.len() as f32 * hud::ADV * hud::SMALL, y, how, [0.75, 0.75, 0.75, 0.9], hud::SMALL);
+        }
         if let Some(s) = self.scope.filter(|_| !title) {
             let live = if s.reach / s.zoom <= SCOPE_LIVE { ", live" } else { "" };
             let s = format!("Telescope {:.0}x, {:.0} m off{live}", s.zoom, s.reach / s.zoom);
@@ -3799,8 +3914,18 @@ impl App {
             // over the hotbar's right end (hud::layer: its pane ends 268 px right of the middle)
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 110.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
+        self.minimap_draw(&mut paint, p.fwd);
         if self.menu == Some(Menu::Globe) {
-            self.menu_boxes = self.globe_draw(&mut paint, lw, lh, p.fwd);
+            self.menu_boxes = self.globe_draw(&mut paint, lw, lh, p.fwd, season);
+        } else if self.menu == Some(Menu::Ways) {
+            let (boxes, lit) = self.ways_draw(&mut paint);
+            if self.lit.0 != lit {
+                self.lit = (lit, Instant::now());
+                if lit.is_some() {
+                    self.audio.play("ui.hover", None, 1.0, 1.0, false);
+                }
+            }
+            self.menu_boxes = boxes;
         } else if self.menu == Some(Menu::Inventory) {
             // a soft tick as the pointer comes onto a slot, an item or a button, as the menus' rows (2026-11-28)
             let under = self.inv_under();
@@ -3868,9 +3993,9 @@ impl App {
                 Menu::Waypoints => ("Waypoints", crate::menu::WAY_HINT),
                 Menu::Waypoint(_) => ("Waypoint", whereabouts.as_str()),
                 Menu::Pick(_, row) => (["Colour", "Icon", "Shown"][row.clamp(nav::COLOUR_ROW, nav::VIEW_ROW) - 1], "Click to select. Esc or Back cancels."),
-                Menu::Globe => ("", ""),
+                Menu::Globe | Menu::Ways => ("", ""),
                 Menu::Playtest => ("Playtest", "Set-ups to look at: the clock and you move there. F10 or Esc closes it."),
-                Menu::Pause => ("Paused", "The world runs on. Esc goes back to the game."),
+                Menu::Pause => ("Menu", "The game goes on while this is open. Esc goes back."),
                 Menu::Page(_) => unreachable!(),
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
                 Menu::Lost => ("Connection lost", lost.as_str()),
@@ -3931,7 +4056,7 @@ impl App {
         if let Some((k, at)) = self.tip.filter(|_| self.home() != Menu::Title) {
             let e = at.elapsed().as_secs_f32();
             if e < crate::tips::SHOW_S {
-                hud::tip(&mut paint, &crate::tips::lines()[k], ((crate::tips::SHOW_S - e) / 0.5).min(e / 0.2).min(1.0));
+                hud::tip(&mut paint, &crate::tips::lines()[k], ((crate::tips::SHOW_S - e) / 0.5).min(e / 0.2).min(1.0), self.menu.is_some() && self.dead.is_none());
             }
         }
         // the guide's key held over a thing with a guide (ADR 0239): its bar fills, then the guide opens
@@ -4357,18 +4482,18 @@ mod looked_tests {
             w.set_block(c, m);
         }
         let says = |w: &World| (boiler_holds(w, b, false), boiler_holds(w, b, true));
-        assert_eq!(says(&w), ("Held back by its fire: it is out".to_string(), "Limit fire".to_string()));
+        assert_eq!(says(&w), ("The fire is out".to_string(), "Limit fire".to_string()));
         (w.fires.insert(b), w.told_heat.insert(b, 75));
-        assert_eq!(says(&w).0, "Held back by its fire: under 100 °C");
+        assert_eq!(says(&w).0, "The fire is still heating up");
         w.told_boilers.insert(b, (0, 0));
-        assert_eq!(says(&w).0, "Held back by its fire: under 100 °C", "the fire first on a tie");
+        assert_eq!(says(&w).0, "The fire is still heating up", "the fire first on a tie");
         w.told_heat.insert(b, 175);
         w.told_boilers.insert(b, (40, 70));
-        assert_eq!(says(&w), ("Held back by its water: it boils 40 % of what its fire could".to_string(), "Limit water 40%".to_string()));
+        assert_eq!(says(&w), ("Too little water: 40 % power".to_string(), "Limit water 40%".to_string()));
         w.told_boilers.insert(b, (100, 20));
-        assert_eq!(says(&w), ("Held back by demand: its shaft takes 20 % of its steam".to_string(), "Limit demand 20%".to_string()));
+        assert_eq!(says(&w), ("Only 20 % of its power is used".to_string(), "Limit demand 20%".to_string()));
         w.told_boilers.insert(b, (50, 50));
-        assert!(says(&w).0.contains("its water"), "water before demand on a tie");
+        assert!(says(&w).0.contains("little water"), "water before demand on a tie");
         w.told_boilers.remove(&b);
         assert_eq!(says(&w), ("At full power".to_string(), "Full".to_string()));
         let inlets = engine::boiler::inlets(&w, b);

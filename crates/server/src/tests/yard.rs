@@ -182,6 +182,13 @@ fn a_huge_ship_flies_to_luna_and_back_to_its_yard() {
     assert!(n > ship::MOST && s.ships[0].craft.orbit && count(s.world.rigid.get(id).unwrap(), "ship hull") == 0);
     run(&mut s, 3.0);
     assert_eq!(s.ships[0].dock, Dock::Full, "{:?}", chat(&l));
+    // what its screen of worlds offers there
+    drain(&l);
+    s.ships[0].asked = 0;
+    l.send(ToServer::Ways);
+    run(&mut s, 0.1);
+    let ways = drain(&l).into_iter().find_map(|m| if let ToClient::Ways(w) = m { Some(w) } else { None }).expect("asked for");
+    assert_eq!((ways[0].short.as_str(), ways[1].short.as_str(), ways[1].can), ("Set it down", "Too big to land", ship::Can::No), "{ways:?}");
     // saved in its berth
     let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
     assert_eq!(back.yards_file(), s.yards_file());

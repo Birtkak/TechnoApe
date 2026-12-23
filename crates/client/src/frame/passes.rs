@@ -15,7 +15,8 @@ pub(super) struct Scene<'a> {
     pub movers: &'a [crate::gi::Mover],
     pub cl: [[f32; 4]; 9],
     pub atmo: [[f32; 4]; 2],
-    pub murk: [[f32; 4]; 4],
+    pub murk: [[f32; 4]; 5],
+    pub aura: [[f32; 4]; 4],
     pub clouds_on: bool,
     pub clouds_seen: bool,
     pub aurora_on: bool,
@@ -154,12 +155,36 @@ impl App {
         if tl {
             enc.clear_buffer(&gpu.tl_h, 0, None);
         }
+        let kept = |view| {
+            Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })
+        };
+        // The effects' cubes, a ship's hull among them. Aboard one they come before the land: what the walls hide is never lit.
+        let cubes = 0..self.fx_n - self.shade_n - self.plan_n;
+        let hull_first = self.aboard.is_some_and(|a| a.1.elapsed().as_secs_f64() < 0.3) && !cubes.is_empty() && !bare && self.args.get("hull_first", 1) == 1;
+        let clear = [target(tdirect, if bare { BARE } else { sky }), target(talbedo, wgpu::Color::TRANSPARENT), target(tgbuf, wgpu::Color::TRANSPARENT)];
+        if hull_first {
+            let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("hull"),
+                color_attachments: &clear,
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &gpu.depth,
+                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            rp.set_bind_group(0, &gpu.bind, &[]);
+            rp.set_pipeline(&gpu.fx_pipeline);
+            rp.draw(0..36, cubes.clone());
+        }
         let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("gbuffer"),
-            color_attachments: &[target(tdirect, if bare { BARE } else { sky }), target(talbedo, wgpu::Color::TRANSPARENT), target(tgbuf, wgpu::Color::TRANSPARENT)],
+            color_attachments: &if hull_first { [kept(tdirect), kept(talbedo), kept(tgbuf)] } else { clear },
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &gpu.depth,
-                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }),
+                depth_ops: Some(wgpu::Operations { load: if hull_first { wgpu::LoadOp::Load } else { wgpu::LoadOp::Clear(0.0) }, store: wgpu::StoreOp::Store }),
                 stencil_ops: None,
             }),
             timestamp_writes: None,
@@ -170,6 +195,24 @@ impl App {
         // the crowns' fluff (ADR 0090); `fluff=0` leaves it out to measure it
         let fluff = self.args.get("fluff", 1) == 1;
         let prepass = self.args.get("prepass", 1) == 1;
+        // the models (ADR 0047): one draw per part, one instance per piece
+        let models = |rp: &mut wgpu::RenderPass, pl: &wgpu::RenderPipeline| {
+            if self.models.draws.is_empty() {
+                return;
+            }
+            rp.set_pipeline(pl);
+            rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
+            for d in &self.models.draws {
+                for q in (0..d.quads).step_by(QUAD_INDEX as usize) {
+                    rp.draw_indexed(0..(d.quads - q).min(QUAD_INDEX) * 6, q as i32 * 4, d.first..d.first + d.count);
+                }
+            }
+        };
+        // (their depth before the land's: the land behind a hall of machines or a ship's cabin is never lit; `models_first=0` after it)
+        let models_first = prepass && self.args.get("models_first", 1) == 1;
+        if models_first {
+            models(&mut rp, &gpu.model_depth_pipeline);
+        }
         if bare {
             // (the land is still there for the light: only its picture is left out)
         } else {
@@ -274,35 +317,22 @@ impl App {
             each(&mut rp, &gpu.still_pipeline, IND_STILL, &still_args);
             cut!(10);
         }
-        // the models (ADR 0047): one draw per part, one instance per piece
-        if !self.models.draws.is_empty() {
-            // (`prepass=0`: the old single pass, every covered face lit)
-            let (both, one) = ([&gpu.model_depth_pipeline, &gpu.model_pipeline], [&gpu.model_pipeline_one]);
-            for pl in if prepass { &both[..] } else { &one[..] } {
-                rp.set_pipeline(pl);
-                rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
-                for d in &self.models.draws {
-                    for q in (0..d.quads).step_by(QUAD_INDEX as usize) {
-                        rp.draw_indexed(0..(d.quads - q).min(QUAD_INDEX) * 6, q as i32 * 4, d.first..d.first + d.count);
-                    }
-                }
+        // (`prepass=0`: the old single pass, every covered face lit)
+        if prepass {
+            if !models_first {
+                models(&mut rp, &gpu.model_depth_pipeline);
             }
+            models(&mut rp, &gpu.model_pipeline);
+        } else {
+            models(&mut rp, &gpu.model_pipeline_one);
         }
         drop(rp);
         stamp(enc, 2);
         // the effects (ADR 0031): over the terrain into the same G-buffer, in a pass of their own to time it
         if self.fx_n > 0 {
-            let load = |view| {
-                Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
-                })
-            };
             let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("fx"),
-                color_attachments: &[load(tdirect), load(talbedo), load(tgbuf)],
+                color_attachments: &[kept(tdirect), kept(talbedo), kept(tgbuf)],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &gpu.depth,
                     depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
@@ -313,8 +343,10 @@ impl App {
                 multiview_mask: None,
             });
             rp.set_bind_group(0, &gpu.bind, &[]);
-            rp.set_pipeline(&gpu.fx_pipeline);
-            rp.draw(0..36, 0..self.fx_n - self.shade_n - self.plan_n);
+            if !hull_first {
+                rp.set_pipeline(&gpu.fx_pipeline);
+                rp.draw(0..36, cubes);
+            }
             if self.shade_n > 0 {
                 rp.set_pipeline(&gpu.shade_pipeline);
                 rp.draw(0..6, self.fx_n - self.shade_n..self.fx_n);
@@ -325,7 +357,7 @@ impl App {
             gi.gas_lit(&gpu.queue, enc, &gpu.bind, vfog, tune.2, flash, gas.clone());
         }
         stamp(enc, 3);
-        gi.record(&gpu.queue, enc, vp, p.pos, cf, self.shot.is_some(), s.movers, jit, tune, cl, atmo, s.murk, &mut |e, k| stamp(e, 4 + k));
+        gi.record(&gpu.queue, enc, vp, p.pos, cf, self.shot.is_some(), s.movers, jit, tune, cl, atmo, s.murk, s.aura, &mut |e, k| stamp(e, 4 + k));
         if let Some(f) = vfog {
             gi.fog_march(&gpu.queue, enc, f, &gpu.bind);
         }
@@ -530,9 +562,13 @@ impl App {
             rp = up.record(enc, s.fview, k);
             rp.set_bind_group(0, &gpu.bind, &[]);
         }
+        // the map's frame drew nothing before this, so without the upscale no pass has set the globals at group 0
+        rp.set_bind_group(0, &gpu.bind, &[]);
         // hud=0: a film's frames without the outline, the HUD and the menus
         let hud = self.args.get("hud", 1) == 1;
         if self.ghost_n > 0 && hud {
+            // (without an upscaler this is still the pass whose clouds and gas had groups of their own)
+            rp.set_bind_group(0, &gpu.bind, &[]);
             rp.set_pipeline(&gpu.ghost_pipeline);
             rp.set_vertex_buffer(0, gpu.ghost_buf.slice(..));
             rp.draw(0..self.ghost_n, 9..18); // nine times, a pixel apart: overlay.wgsl ghost_vs

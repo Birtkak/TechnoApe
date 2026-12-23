@@ -31,6 +31,10 @@ impl Server {
         // (a column's highest ground cell; None under water)
         let mut top = |i: i32, j: i32| {
             *tops.entry((i, j)).or_insert_with(|| {
+                // (nobody camps on the monolith)
+                if b.by_monolith(near.face, i, j, 6) {
+                    return None;
+                }
                 let d = b.dir(near.face as usize, i as f64 + 0.5, j as f64 + 0.5);
                 let z = w.block_at(b.centre + d * (b.height(d) - 0.01)).pos.z;
                 (b.water_at(near.face, i, j).is_none_or(|v| v.0 <= z as f64)).then_some(z)
@@ -157,7 +161,7 @@ impl Server {
         } else {
             None
         };
-        for st in s.slots.iter().flatten().chain(camp.loads.iter().flat_map(|l| l.1.iter().flatten())).chain(s.chests.iter().flat_map(|c| &c.1)) {
+        for st in s.slots.iter().flatten().chain(camp.loads.iter().flat_map(|l| l.1.iter().flatten())).chain(s.chests.iter().flat_map(|c| &c.1)).chain(&s.loader).chain(&camp.air) {
             *self.item_made.entry(st.item).or_default() += st.n as i64;
             if let Some((engine::fluids::WATER, units, _)) = ITEMS.held_fluid(*st) {
                 self.made += units;

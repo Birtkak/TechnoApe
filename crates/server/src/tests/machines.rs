@@ -406,7 +406,7 @@ fn steel_boiler(s: &mut Server, heart: Block, valve: bool, intakes: bool, turn: 
 }
 
 /// The steel boiler of `steel_boiler`, each port's cell (its step from the heart) taking the piece `take` says, else a casing.
-fn steel_boiler_with(s: &mut Server, heart: Block, turn: usize, take: impl Fn(glam::IVec3, u16) -> bool) {
+pub(super) fn steel_boiler_with(s: &mut Server, heart: Block, turn: usize, take: impl Fn(glam::IVec3, u16) -> bool) {
     // (each cell takes a casing first; a valve on top, intakes on its front's sides, and a shaft outlet low in the middle of each side)
     let [i, j] = engine::edit::TURNS[turn];
     let take = |d: glam::IVec3, m: u16| take(d, m) && match BLOCKS.get(m).unwrap().name.as_str() {
@@ -1919,7 +1919,7 @@ fn fired(s: &mut Server, b: Block) {
 }
 
 /// An electric flywheel, full, at `b`: what runs every belt that touches it, and those they touch.
-fn wired(s: &mut Server, b: Block, edits: &[(Block, u16)]) {
+pub(super) fn wired(s: &mut Server, b: Block, edits: &[(Block, u16)]) {
     let wheel = (b, BLOCKS.id("electric flywheel"));
     s.world.set_block(b, wheel.1);
     s.note_power(edits);
@@ -2651,6 +2651,18 @@ fn a_sorter_without_a_filter_splits_evenly() {
     let waits = s.world.belts.stacks().count() as u32;
     assert!((6..=8).contains(&waits), "{waits} on the full side");
     assert_eq!(got(&s, at(4, 0)), 60 - waits);
+    // (and the other way: with the chest at the end full too long, the line past the sorter filled up, the side is still served)
+    let stone = vec![Some(Stack::new(BLOCKS.id("stone"), 64)); items::CHEST_SLOTS];
+    s.world.belts = Default::default();
+    s.chests.insert(key(at(4, 0)), stone);
+    s.chests.insert(key(at(2, 2)), vec![None; items::CHEST_SLOTS]);
+    let mut from = vec![None; items::CHEST_SLOTS];
+    from[0] = Some(Stack::new(log, 64));
+    s.chests.insert(key(at(0, 0)), from);
+    run(&mut s, 30.0);
+    // (what lies on the belt past the sorter and on it stays: eight and two a lane)
+    let side = got(&s, at(2, 2));
+    assert!(side >= 64 - 8 - 4, "{side} of 64");
 }
 
 /// The lift ([draft]): used without power it says so; powered, it carries the ape sitting on its floor up its shaft at 2 m/s to the

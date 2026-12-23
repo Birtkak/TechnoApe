@@ -208,6 +208,8 @@ impl Server {
                 told_cable: None,
                 told_gauge: None,
                 screen: None,
+                factory: None,
+                factory_told: 0,
                 slots: items::ape(),
                 water: 0,
                 tiles: FxMap::default(),
@@ -252,6 +254,7 @@ impl Server {
                 aboard: None,
                 aired: false,
                 helm_used: 0,
+                fire_said: 0,
                 busy_to: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
@@ -431,7 +434,7 @@ impl Server {
                     }
                     // (creative too: it would change the mode it leaves to. Kept: Move, for F10 and a teleport; Hand, the
                     // hotbar slot only)
-                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
+                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
                     Recv::Msg(ToServer::Edit { seq, shape, material, put }) => {
                         // Steps taken before this edit go first, so the edit falls between the same steps as predicted
                         // (ADR 0015, 0019). Ahead of the credit (below 0, to EDIT_FLOOR) steps are held back; a client
@@ -460,6 +463,10 @@ impl Server {
                         // the slots go back either way: they put right a prediction the server refused
                         self.clients[i].done.push((seq, ok));
                         self.clients[i].inv_dirty = true;
+                        // (and the open chest's or furnace's)
+                        if !ok {
+                            (self.clients[i].sent_chest, self.clients[i].sent_furnace) = (None, None);
+                        }
                     }
                     Recv::Msg(ToServer::Take { seq, at }) => {
                         let ok = self.take(i, at);
@@ -526,6 +533,7 @@ impl Server {
                     Recv::Msg(ToServer::Strike(at)) if self.farms(i) => self.farm(i, at, &mut changed),
                     Recv::Msg(ToServer::Strike(at)) if self.put_cart(i, at) => {}
                     Recv::Msg(ToServer::Strike(at)) => self.strike(i, at),
+                    Recv::Msg(ToServer::Seek(at, ore)) => self.seek(i, at, &ore),
                     Recv::Msg(ToServer::Cart { id, take }) => self.use_cart(i, id, take),
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
@@ -557,10 +565,12 @@ impl Server {
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
                     Recv::Msg(ToServer::Touch { id, at }) => self.touch(i, id, glam::IVec3::from_array(at)),
                     Recv::Msg(ToServer::Bound(to)) => self.bound(i, to),
+                    Recv::Msg(ToServer::Ways) => self.ways(i),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
+                    Recv::Msg(ToServer::Factory { open, body }) => self.see_factory(i, open, body),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
                     Recv::Msg(ToServer::Look(at)) => self.look_at_cable(i, at),
@@ -835,6 +845,7 @@ impl Server {
         self.drivers();
         self.tell_cables();
         self.tell_screens();
+        self.factory();
         lap.mark("power");
         self.note_pipes(&changed);
         self.note_instruments(&changed);
@@ -842,6 +853,7 @@ impl Server {
         self.note_chutes(&changed);
         self.note_space(&changed);
         self.note_ships(&changed);
+        self.note_loaders(&changed);
         self.note_drones(&changed);
         self.drones();
         self.note_robots(&changed);
@@ -1130,6 +1142,7 @@ impl Server {
         self.chutes();
         self.bucket_elevators();
         self.conveyors();
+        self.fuel_loaders();
         self.show_silos();
         self.elevators();
         lap.mark("chests_chutes");
@@ -1597,6 +1610,15 @@ impl Server {
         for &(i, id, feet, look) in near {
             let Some(b) = rigid.get(id).filter(|_| !moved.contains(&i)) else { continue };
             let c = &mut self.clients[i];
+            // a thing thrown at a player gives a small push on, no more (bugs/2026-12-23_13-59-54)
+            if b.loose.is_some() {
+                let u = phys::up(&self.world, c.phys.pos);
+                let v = b.v.reject_from(u);
+                if c.phys.push == DVec3::ZERO && v.length() > NUDGE_FROM && v.dot(c.phys.pos - b.pos) > 0.0 && phys::box_in(b, c.phys.pos, u) {
+                    c.phys.push = v.normalize() * NUDGE;
+                }
+                continue;
+            }
             let Some((to, fwd)) = phys::carried(&self.world, b, c.phys.pos, feet, look, c.phys.fwd) else { continue };
             (c.phys.pos, c.phys.fwd) = (to, fwd);
             c.player.pos = to.to_array();
@@ -1618,6 +1640,10 @@ impl Server {
         }
     }
 }
+
+/// A loose stack faster than this along the ground, m/s, pushes the player it meets on at `NUDGE` m/s: some 8 cm in all.
+const NUDGE_FROM: f64 = 2.0;
+const NUDGE: f64 = 0.4;
 
 thread_local! {
     /// The walking players' `phys` steps and `live`, ms, this tick (`steps`'s two parts in the laps).

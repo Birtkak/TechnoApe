@@ -404,9 +404,9 @@ The developer's call: the graphics options players expect, with DLSS wanted and 
   have none, so they may trail. naga 30 refuses its two pyramid passes' `Coherent` images, so that mark is blanked.
 - **Render scale**'s steps are named Native, 67 Quality, 59 Balanced, 50 Performance. **Dynamic resolution** (off) steps
   through them to hold the frame cap, down when frames are late, up with room to spare, never over the setting; a step costs 2 to 4 ms (`maker.rs` keeps the pipelines).
-- **Wait for the display** is off, on, fast (mailbox; on where there is none) or adaptive; **Low latency** queues one
+- **VSync** is off, on, fast (mailbox; on where there is none) or adaptive; **Low latency** queues one
   frame, not two.
-- **Sun shadows** gain fine (up to 8 rays), **Bounce light** off / half / full (4 rays, 7 ms more at 1440p, so in no preset), **Reflections** off / low / high
+- **Sun shadows** gain fine (up to 8 rays), **Global illumination** off / half / full (4 rays, 7 ms more at 1440p, so in no preset), **Reflections** off / low / high
   (low: what is within reach of the eye, a short ray). The files' old `on` reads as today's picture.
 - **Ambient occlusion** (off, low, high) sets only how dark the mesher's corner shade is: the traced bounce light already
   shades what is shut in, so there is no screen-space pass.
@@ -465,13 +465,13 @@ thicken it yet; no temporal accumulation (its grain is averaged only by the upsa
 in a shot with the sun behind trees.
 
 ## Scattered air [0342, 2026-12-01]
-Graphics' **Sky and air** (flat, scattered; default scattered; `atmo=0|1` over it), the second change of
+Graphics' **Atmosphere** (flat, scattered; default scattered; `atmo=0|1` over it), the second change of
 `docs/research/distant-rendering-and-lod.md`. `atmo.wgsl` `atmo_ray` marches the planet's air (body 0, with a sea and
 air) in 12 steps along a ray: single Rayleigh and Mie scattering of the sun (Mie g 0.6), the sun's light to each
 step from Schüler's approximation of the Chapman function (no lookup tables), and a share of 0.3 for light scattered
 more than once (from a sun 0.1 higher, so the twilight sky away from it is not black). The air is Earth's made
 thicker and lower for a 3.9 km planet (realistic but exaggerated): scale heights 500 m and 150 m, Rayleigh 12 and Mie
-2 times Earth's, its top 1500 m over the sea (`AIR_TOP_M`); the sun's own path is taken as on a world 25 times as wide,
+2 times Earth's, thinning to nothing 2500 m over the sea (`ATMO_TOP`, frame.rs `sky_left`; 1500 m until 2026-12-23, which left an edge: "have atmospheres be an gradient", and a star now shows by how dark the sky behind it is); the sun's own path is taken as on a world 25 times as wide,
 since on one this curved it crosses at most ~4 air masses and a sunset would not redden. The sky (`sky_colour`, which
 the bounce rays and reflections read too) is that light to the air's top, its sun disc, glare and night glow as
 before; the composite gives every body's ground `c * T + L` along the pixel's ray to it, far clouds the same. Under
@@ -506,7 +506,7 @@ Open: a ray that ends close to the eye is a small part of its first step (the st
 (a ray that misses everything drawn, a reflection downwards) is dimmer than it was, up to three times.
 
 ## Texel relief [0290, 2026-11-29]
-A Graphics setting, **Texel relief** (`texel_relief`, off by default; `bump=k` on the command line, 0 off, 1..15 the
+A Graphics setting, **Bump mapping** (`texel_relief`, off by default; `bump=k` on the command line, 0 off, 1..15 the
 tilt, the setting's on is 2): on a full-texel face that is not sloped or joined, each texel's shading normal is tilted
 by its painting's brightness gradient (luma 0.3/0.5/0.2 of the texel and its neighbour in u and in v, times k/2), so
 sand, stone and bark read as rough. Only the direct light's cosines (sun, moon, lamps) take it, and only where the
@@ -777,20 +777,23 @@ From the developer's words: the game idles with high GPU use; look for what spik
   same view and settings, and 6.67 ms on the Dec 17 release build at that view, so no recent code raised it.
   `docs/perf-debt.md` has the row; the map's own globe shader and the world's open costs stay there.
 
-### Sun shadows kept between frames [0548, 2026-12-21]
+### Sun shadows kept between frames [0548, 2026-12-21, amended 2026-12-23]
 Graphics' **Reuse sun shadows** (`keep_shadows`, default on; `sun_keep=n` on any run: 0 off, 1 all traced, 8 the setting's).
 The developer's go-ahead, 2026-12-21; the look is theirs to judge.
 - A pixel of plain land takes its sun share and tint from last frame's picture (`sk_buf`, 8 bytes a pixel, two halves),
   found where the point was on that screen, if the same light texel was there; past some 10 m (a pixel over 1 cm) any answer of
   the same block face there or within two pixels will do. One block of 8 x 8 pixels in 8 is traced anew a frame (`sunkeep.rs`,
   `sk_find`). The share is kept in eighths, so Fine shadows' steps hold; the half a frame writes is cleared first, so nothing
-  older than the frame before is taken; only land drawn after its depth pass keeps an answer (far land never does).
+  older than the frame before is taken; only land and plants drawn after their depth pass keep an answer (far land never does).
 - Shots keep none, so a view is the same from run to run.
 - Whole blocks take turns because the GPU shades 32 pixels together: 2 % of misses strewn among swaying leaves cost all
   that was gained.
-- Traced every frame: round a player (3 m) and a chunk just built (32 m), eight such places at most, players and the
+- Grass, reeds and the other plants keep theirs too (2026-12-23): any answer of the same plane there or within two pixels, near and
+  far, as they sway (`still_tag`).
+- Traced every frame: round a player (3 m from the middle; one's own 1.5 m and its last step, `SunKeep::body_ball`, since the
+  grass at one's feet fills the screen) and a chunk just built (32 m), eight such places at most, players and the
   nearest first, and a near chunk emptied or dropped; everything when more are new than that, after a jump, a resize, a closed map or a sun that turns fast (a slept night).
-- Slopes, models, plants' cards and water are traced as before. A light rebuilt from one ray in eight, not a filter: a shadow's edge is as
+- Slopes, models and water are traced as before. A light rebuilt from one ray in eight, not a filter: a shadow's edge is as
   sharp as it was, at most two rounds late.
 Alternative not built: the sun's rays in a compute pass of their own, which would also take the ray code out of the
 land's pixel shader (switching rays off saves 7.3 ms, skipping them 2).

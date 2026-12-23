@@ -386,8 +386,8 @@ pub fn density_of(id: u16) -> f64 {
 }
 
 /// Every item's mass (lane C): a block's cell's (unless a recipe makes it), an item's row's; grid and cast outputs
-/// weigh what they take (a kept tool not), a full bucket its bucket. So grids and casts keep matter exactly; melts and
-/// worn tools may only lose it. A grid output may name its own mass when grids make each other; the check holds every
+/// weigh what they take (a kept tool not), a full bucket its bucket. So grids and casts keep matter exactly; melts,
+/// worn tools and grids that keep a tool (a saw's dust) may only lose it. A grid output may name its own mass when grids make each other; the check holds every
 /// grid recipe to what it takes.
 fn masses(items: &Items, rows: &[Recipe], works: &[Work]) -> Result<std::collections::HashMap<u16, f64>, String> {
     let mut m: std::collections::HashMap<u16, f64> = crate::blocks::BLOCKS.placeable().map(|d| (d.id, density(d))).collect();
@@ -444,7 +444,9 @@ fn masses(items: &Items, rows: &[Recipe], works: &[Work]) -> Result<std::collect
     // (an item weighing nothing known is refused by the shipped data's test, so a few rows parse alone)
     let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.max(b);
     for r in rows {
-        if takes(&m, r)?.zip(m.get(&r.out.0)).is_some_and(|(w, o)| !close(w, o * r.out.1 as f64)) {
+        // (a tool that stays cuts: what it cuts away is dust)
+        let cuts = r.kept.contains(&true);
+        if takes(&m, r)?.zip(m.get(&r.out.0)).map(|(w, o)| (w, o * r.out.1 as f64)).is_some_and(|(w, o)| !close(w, o) && !(cuts && o < w)) {
             return Err(format!("recipe '{}': its {} of '{}' weigh other than what it takes", r.name, r.out.1, items.name(r.out.0)));
         }
     }
@@ -488,11 +490,23 @@ impl Recipe {
         &self.cells[r * self.w + if mirror { self.w - 1 - c } else { c }]
     }
 
-    /// Whether the grid's cells (`grid`) hold this pattern: anywhere in the grid, mirrored or not, every cell
+    /// Whether it is made in any arrangement (bugs/2026-12-23_14-00-47: a log over a saw): two or three things, one of
+    /// each. A pattern of more cells, or with a thing in two of them, keeps its shape.
+    pub fn loose(&self) -> bool {
+        let of: Vec<&Vec<u16>> = self.cells.iter().flatten().collect();
+        (2..=3).contains(&of.len()) && (0..of.len()).all(|k| of[..k].iter().all(|a| !a.iter().any(|i| of[k].contains(i))))
+    }
+
+    /// Whether the grid's cells (`grid`) hold this pattern (a `loose` one's things, wherever each lies): anywhere in the grid, mirrored or not, every cell
     /// outside it empty, each of its cells one of the items it takes.
     pub fn fits(&self, g: &[Option<u16>; CRAFT]) -> bool {
         let full: Vec<usize> = (0..CRAFT).filter(|&k| g[k].is_some()).collect();
         let (Some(r0), Some(c0)) = (full.iter().map(|k| k / SIDE).min(), full.iter().map(|k| k % SIDE).min()) else { return false };
+        if self.loose() {
+            // (no item suits two of its cells, so as many things as cells, and one for each, is one to one)
+            let mut cells = self.cells.iter().flatten();
+            return full.len() == self.cells.iter().flatten().count() && cells.all(|any| full.iter().any(|&k| g[k].is_some_and(|i| any.contains(&i))));
+        }
         let (r1, c1) = (full.iter().map(|k| k / SIDE).max().unwrap(), full.iter().map(|k| k % SIDE).max().unwrap());
         if (r1 - r0 + 1, c1 - c0 + 1) != (self.h, self.w) {
             return false;
@@ -505,8 +519,20 @@ impl Recipe {
     }
 
     /// Whether some grid could hold both patterns: one size, and mirrored or not every cell empty in both or
-    /// taking an item in common.
+    /// taking an item in common; with a `loose` one, their cells paired off in some order.
     fn overlaps(&self, o: &Recipe) -> bool {
+        if self.loose() || o.loose() {
+            fn pairs(a: &[&Vec<u16>], b: &mut Vec<&Vec<u16>>) -> bool {
+                let Some((first, rest)) = a.split_first() else { return b.is_empty() };
+                (0..b.len()).any(|k| {
+                    let it = b.remove(k);
+                    let ok = first.iter().any(|i| it.contains(i)) && pairs(rest, b);
+                    b.insert(k, it);
+                    ok
+                })
+            }
+            return pairs(&self.cells.iter().flatten().collect::<Vec<_>>(), &mut o.cells.iter().flatten().collect());
+        }
         (self.w, self.h) == (o.w, o.h)
             && [false, true].into_iter().any(|m| {
                 (0..self.h).all(|r| (0..self.w).all(|c| match (self.at(r, c, false), o.at(r, c, m)) {
@@ -889,6 +915,10 @@ fn kept_cells(r: &Recipe, g: &[Option<u16>; CRAFT]) -> [bool; CRAFT] {
     if !r.kept.contains(&true) {
         return out;
     }
+    if r.loose() {
+        let kept = |i: u16| r.cells.iter().zip(&r.kept).any(|(any, kept)| *kept && any.as_ref().is_some_and(|a| a.contains(&i)));
+        return std::array::from_fn(|k| g[k].is_some_and(kept));
+    }
     let full: Vec<usize> = (0..CRAFT).filter(|&k| g[k].is_some()).collect();
     let (r0, c0) = (full.iter().map(|k| k / SIDE).min().unwrap_or(0), full.iter().map(|k| k % SIDE).min().unwrap_or(0));
     // mirrored only when the unmirrored reading does not hold it, as `fits` tries them
@@ -948,14 +978,48 @@ mod tests {
         for (tool, head) in ["copper", "bronze"].into_iter().flat_map(|m| tools.clone().map(move |(t, h)| (format!("{m} {t}"), format!("{m} {h}")))) {
             let (tool, head) = (tool.as_str(), head.as_str());
             let r = RECIPES.named(&tool.replace(' ', "_")).unwrap_or_else(|| panic!("no recipe {tool}"));
-            assert_eq!((r.w, r.h, r.cells.clone(), r.out), (1, 2, vec![Some(vec![id(head)]), Some(vec![id("stick")])], (id(tool), 1)));
+            assert_eq!((r.w, r.h, r.cells.clone(), r.out), (1, 2, vec![Some(vec![id(head)]), Some(vec![id("twig"), id("stick")])], (id(tool), 1)));
             assert!(!r.bench() && RECIPES.making(id(tool)) == Some(r));
         }
         let b = RECIPES.named("workbench").unwrap();
         assert_eq!((b.w, b.h, b.out, b.bench()), (2, 2, (id("workbench"), 1), false));
         assert!(b.cells[..2].iter().all(|c| c.as_deref() == Some(&[id("flint")][..])), "two flint on top (ADR 0213)");
         assert!(b.cells[2..].iter().all(|c| c.as_ref().is_some_and(|any| any.contains(&id("log")) && any.contains(&id("oak log")))));
-        assert!(RECIPES.making(id("stick")).is_none());
+        assert!(RECIPES.making(id("twig")).is_none());
+    }
+
+    /// The developer, 2026-12-23: what lies on the ground is a twig, and a saw over planks cuts sticks. Whatever takes one
+    /// takes the other and none names one alone, so nobody waits for a saw and no twig is left without a use. Four sticks
+    /// a plank by hand as in the sawmill, and all the sticks of a log burn no longer than the log.
+    #[test]
+    fn twigs_do_for_sticks_and_a_saw_cuts_sticks_from_planks() {
+        let (twig, stick, planks, saw) = (id("twig"), id("stick"), id("planks"), id("copper saw"));
+        let mut takes = 0;
+        for r in &RECIPES.rows {
+            for any in r.cells.iter().flatten().filter(|c| c.contains(&twig) || c.contains(&stick)) {
+                assert!(any.contains(&twig) && any.contains(&stick), "{}: takes only one of the two", r.name);
+                takes += 1;
+            }
+        }
+        assert!(takes > 60, "{takes} cells");
+        let mut s = items::ape();
+        s[CRAFT_AT] = Some(Stack::new(saw, 1));
+        s[CRAFT_AT + 3] = Some(Stack::new(planks, 16));
+        let r = RECIPES.matched(&s, false).expect("a saw over planks, in the pack's own grid").clone();
+        assert_eq!(make(&mut s, &r, 16), (16, vec![planks; 16], vec![]));
+        assert_eq!((items::count(&s, stick), s[CRAFT_AT].map(|t| t.payload)), (64, Some(16)), "a full stack for 16 uses of the saw");
+        let mill = RECIPES.works_of(Some(crate::blocks::BLOCKS.id("sawmill"))).find(|w| w.input == (planks, 1)).expect("the sawmill's too");
+        assert_eq!(mill.out, r.out);
+        let (log, heat) = (RECIPES.named("planks").unwrap().out.1 * r.out.1, |i| RECIPES.fuel(i).unwrap().energy);
+        assert!(heat(stick) * log as f64 <= heat(id("oak log")), "{log} sticks of a log burn longer than it");
+        // (a stick's look is the planks', whose block sinks)
+        assert!([twig, stick].iter().all(|i| density_of(*i) < 1000.0), "wood floats");
+        // only a grid that cuts may weigh less than it takes, and only this one does
+        let light: Vec<&str> = RECIPES.rows.iter().filter(|r| {
+            let took: f64 = r.cells.iter().zip(&r.kept).filter(|(_, k)| !**k).filter_map(|(c, _)| Some(mass(c.as_ref()?[0]))).sum();
+            mass(r.out.0) * (r.out.1 as f64) < took * (1.0 - 1e-6)
+        }).map(|r| r.name.as_str()).collect();
+        assert_eq!(light, ["sticks"], "sawdust");
     }
 
     #[test]
@@ -966,11 +1030,13 @@ mod tests {
         assert!(pick.fits(&g([h, "", "", s, "", "", "", "", ""])));
         assert!(pick.fits(&g(["", "", h, "", "", s, "", "", ""])));
         assert!(pick.fits(&g(["", "", "", "", h, "", "", s, ""])));
-        // upside down, side by side, an extra item anywhere, or a cell apart: nothing
-        assert!(!pick.fits(&g([s, "", "", h, "", "", "", "", ""])));
-        assert!(!pick.fits(&g([h, s, "", "", "", "", "", "", ""])));
+        // two things, one of each: in any arrangement (`loose`); an extra item, one of them twice or one alone: nothing
+        assert!(pick.fits(&g([s, "", "", h, "", "", "", "", ""])));
+        assert!(pick.fits(&g([h, s, "", "", "", "", "", "", ""])));
+        assert!(pick.fits(&g([h, "", "", "", "", "", s, "", ""])));
         assert!(!pick.fits(&g([h, "", "", s, "", "", "", "", "flint"])));
-        assert!(!pick.fits(&g([h, "", "", "", "", "", s, "", ""])));
+        assert!(!pick.fits(&g([s, "", "", s, "", "", "", "", ""])));
+        assert!(!pick.fits(&g([h, "", "", "", "", "", "", "", ""])));
         assert!(!pick.fits(&g([""; 9])));
         // alternatives: any log in either log cell of the bench's 2 x 2, the flint over them
         let bench = RECIPES.named("workbench").unwrap();
@@ -1019,6 +1085,22 @@ mod tests {
         assert!(t.rows[0].bench() && t.matched(&tall, false).is_none() && t.matched(&tall, true) == Some(&t.rows[0]));
     }
 
+    /// A log and a saw make planks however they lie, and the saw is what stays (bugs/2026-12-23_14-00-47).
+    #[test]
+    fn planks_are_sawn_however_the_saw_and_the_log_lie() {
+        let (saw, log) = (id("copper saw"), id("oak log"));
+        for (a, b) in [(0, 3), (3, 0), (4, 3), (8, 0)] {
+            let mut s = items::ape();
+            s[CRAFT_AT + a] = Some(Stack::new(saw, 1));
+            s[CRAFT_AT + b] = Some(Stack::new(log, 2));
+            let r = RECIPES.matched(&s, true).filter(|r| r.name == "planks").unwrap_or_else(|| panic!("saw at {a}, log at {b}"));
+            assert_eq!(make(&mut s, r, 9).0, 2);
+            assert_eq!((s[CRAFT_AT + a].map(|t| (t.item, t.payload)), s[CRAFT_AT + b]), (Some((saw, 2)), None), "the saw worn two uses, the logs gone");
+        }
+        // a thing in two cells keeps the pattern
+        assert!(!RECIPES.named("campfire").unwrap().loose() && !RECIPES.named("tinder").unwrap().loose());
+    }
+
     /// Lane C: every item weighs something; a made one what it takes (a block item its cell, a full bucket its
     /// bucket), so a grid and a cast keep matter; a work that would make matter is refused.
     #[test]
@@ -1065,13 +1147,16 @@ seconds=8
             // two that one grid could match: the same pattern for another output, a mirror, a shared alternative
             (format!("{other}{}", row("r", "'SS'", "S='stick'", "['flint knife', 1]")), "and 'q'"),
             (format!("{}{}", row("q", "'A ', 'AB'", "A='stick', B='flint'", "['flint knife', 1]"), row("r", "' A', 'BA'", "A='stick', B='flint'", "['log', 1]")), "and 'q'"),
+            // things in any arrangement against a pattern of the same
+            (format!("{}{}", row("q", "'S', 'H'", "H='flint', S='stick'", "['flint knife', 1]"), row("r", "'H ', ' S'", "H='flint', S='stick'", "['log', 1]")), "and 'q'"),
             (format!("{other}{}", row("r", "'SL'", "S=['log', 'stick'], L=['flint', 'stick']", "['flint knife', 1]")), "and 'q'"),
         ] {
             let e = Recipes::parse(&text, &ITEMS).err().unwrap_or_default();
             assert!(e.contains(says) && e.contains("recipe 'r'"), "{text}: {e}");
         }
-        // an upside-down pattern is another recipe
-        assert!(Recipes::parse(&format!("{ok}{}", row("q", "'S', 'H'", "H='flint', S='stick'", "['log', 1]")), &ITEMS).is_ok());
+        // an upside-down pattern is another recipe, unless its things are made in any arrangement
+        let two = |a: &str, b: &str| Recipes::parse(&format!("{}{}", row("p", a, "H='flint', S='stick'", "['flint knife', 1]"), row("q", b, "H='flint', S='stick'", "['log', 1]")), &ITEMS);
+        assert!(two("'SS', 'H '", "'H ', 'SS'").is_ok() && two("'S', 'H'", "'H', 'S'").is_err());
     }
 
     /// ADR 0324: the raw crucible is five clay at a bench, fired at a campfire into the crucible, which the campfire

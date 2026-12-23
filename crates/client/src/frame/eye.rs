@@ -137,7 +137,9 @@ impl App {
                     let land = in_air && self.fell > 0.3;
                     let thump = if in_air { audio::thump(self.fell) } else { None };
                     self.fell = 0.0;
-                    self.walked += (self.me.pos - self.prev).length();
+                    // (in a walk's metres: a faster stride is a longer one)
+                    let went = (self.me.pos - self.prev).length();
+                    self.walked += went / crate::ambience::stretch(went / phys::DT);
                     self.strode += (self.me.pos - self.prev).length();
                     if land || self.walked >= STEP_M {
                         self.walked = 0.0;
@@ -151,7 +153,12 @@ impl App {
                             let step = if audio::wading(wet) { "water" } else if snowy { "snow" } else { d.sound.as_str() };
                             let speed = (self.me.pos - self.prev).length() / phys::DT;
                             let gain = if land { 1.3 } else { crate::ambience::step_gain(speed) };
-                            self.audio.play(&format!("step.{step}"), Some(feet), gain, 1.0, true);
+                            // (a small landing on the heels of a step is silent; a thump never)
+                            let t = self.start.elapsed().as_secs_f64();
+                            if thump.is_some() || t - self.stepped > crate::ambience::STEP_GAP_S {
+                                self.audio.play(&format!("step.{step}"), Some(feet), gain, 1.0, true);
+                                self.stepped = t;
+                            }
                             // a lantern in a hand rattles every other step (ADR 0447)
                             let lantern = [self.slot, engine::items::OFFHAND].into_iter().any(|k| self.slot_block(k).and_then(|m| BLOCKS.get(m)).is_some_and(|d| d.name.contains("lantern")));
                             if !land && self.ambience.rattle(lantern) {

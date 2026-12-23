@@ -522,6 +522,10 @@ fn a_factory_on_mars_runs_from_the_servers_start() {
     assert!(!s.world.loaded(4), "Callisto, with nothing on it, stays out");
     let (mut s, _) = again(&[(0, "launch gantry")]);
     till_in(&mut s, 2);
+    // (a fuel loader is known again with the tank it fills, though the ground was not in yet when the save was read)
+    let (mut s, cells) = again(&[(0, "fuel loader"), (1, "launch pad"), (2, "fuel tank")]);
+    till_in(&mut s, 2);
+    assert!(s.fuelling.loaders.contains_key(&key(cells[0])) && s.fuelling.tanks.contains(&key(cells[2])));
     let (mut s, _) = again(&[(0, "copper cable"), (1, "chest")]);
     for _ in 0..40 {
         s.tick();

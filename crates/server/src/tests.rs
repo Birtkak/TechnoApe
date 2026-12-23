@@ -5,6 +5,7 @@ use std::sync::mpsc::channel;
 mod looks;
 mod bad_input;
 mod ships;
+mod liftoff;
 mod spectator;
 mod starts;
 mod bodies;
@@ -12,6 +13,7 @@ mod melts;
 mod fire;
 mod farm;
 mod devtools;
+mod factory;
 mod power;
 mod lightning;
 mod radiation;
@@ -53,6 +55,7 @@ mod meteorites;
 mod space;
 mod drones;
 mod robots;
+mod route;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
     server_of(n, engine::world::GENERATION)
@@ -141,7 +144,7 @@ fn wait(s: &mut Server, secs: f32) {
     }
 }
 
-/// The fuel item burning in the furnace at `at` has a second left, and that second passes: a stick burns six minutes in a
+/// The fuel item burning in the furnace at `at` has a second left, and that second passes: a twig burns six minutes in a
 /// campfire and a log eight in a boiler (ADR 0414), which no test waits out.
 fn burn_out(s: &mut Server, at: Block) {
     s.furnaces.get_mut(&key(at)).unwrap().burn = 1.0;

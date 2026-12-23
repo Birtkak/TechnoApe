@@ -187,6 +187,11 @@ fn the_screens_edge_waits_for_the_core() {
 /// The air cold enough to see a breath in (C): the felt temperature under it.
 pub(crate) const BREATH_SEEN: f64 = 5.0;
 
+/// Whether a breath is seen: it needs cold, air for it to hang in (`air`: `World::air_share`) and someone there to breathe it.
+fn breath_seen(felt: Option<f64>, air: f64, spectator: bool) -> bool {
+    !spectator && air > 0.5 && felt.is_some_and(|c| c < BREATH_SEEN)
+}
+
 use engine::blocks::BLOCKS;
 
 #[cfg(test)]
@@ -315,6 +320,13 @@ mod tests {
         assert_eq!(heard(None), 0, "no air to breathe");
     }
 
+    /// A camera by the shipyard, over the air, puffed a breath every 2.6 s (2026-12-23).
+    #[test]
+    fn no_breath_is_seen_in_space_nor_a_spectators() {
+        assert!(breath_seen(Some(-10.0), 1.0, false));
+        assert!(!breath_seen(Some(-10.0), 0.0, false) && !breath_seen(Some(-10.0), 1.0, true) && !breath_seen(Some(20.0), 1.0, false));
+    }
+
     #[test]
     fn a_breath_comes_quicker_running() {
         assert!(breath_every(0.0) > 3.0 && breath_every(6.45) < 1.6);
@@ -333,6 +345,7 @@ impl crate::app::App {
         let on = self.me.on_ground && !self.flying;
         let b = self.world.block_at(eye.pos);
         // Breath, shiver, pant need air: alive, head up; felt temp is ground glow airless, water under water.
+        let c = self.world.bodies[b.body as usize].centre;
         let breathes = self.world.bodies[b.body as usize].air && self.dead.is_none() && crate::frame::eye_fog(&self.world, eye.pos) == 0.0;
         let felt = self.sensed.felt.map(|f| f.temp).filter(|_| breathes);
         let scale = self.settings.get(crate::settings::S::HeadBob) / 100.0;
@@ -348,10 +361,9 @@ impl crate::app::App {
             self.audio.play("pant", None, 1.0, 1.0, false);
         }
         self.breath_in -= dt;
-        let cold = felt.is_some_and(|c| c < BREATH_SEEN);
+        let cold = breath_seen(felt, self.world.air_share(b.body as usize, (eye.pos - c).length()), self.spectator);
         if (cold && self.breath_in <= 0.0) || (cold && pant.exhale) {
             self.breath_in = breath_every(ground);
-            let c = self.world.bodies[b.body as usize].centre;
             let mouth = eye.pos - up * 0.18 + eye.fwd * 0.55;
             let m = self.world.block_at(mouth);
             // (not into a wall the face is against)
@@ -359,10 +371,12 @@ impl crate::app::App {
                 self.fx.play_named("breath", &crate::fx::At::point(b.body, mouth - c, self.me.vel + eye.fwd * 0.4, 0.0));
             }
         }
+        // (the engines of a ship near shake whoever is there, from behind too)
+        let [rise, aside] = crate::liftoff::shake(self.liftoff.roar, self.start.elapsed().as_secs_f64() % 1000.0).map(|x| x * scale.clamp(0.0, 1.0));
         if self.third() || self.spectator {
-            return cam;
+            return crate::bench::Pose { pos: cam.pos + cam.up * rise + cam.fwd.cross(cam.up).normalize_or_zero() * aside, ..cam };
         }
         let side = eye.fwd.cross(up).normalize_or_zero();
-        crate::bench::Pose { pos: eye.pos + up * (o.up + pant.heave * scale.clamp(0.0, 1.0)) + side * o.side, ..*eye }
+        crate::bench::Pose { pos: eye.pos + up * (o.up + pant.heave * scale.clamp(0.0, 1.0) + rise) + side * (o.side + aside), ..*eye }
     }
 }

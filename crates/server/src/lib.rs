@@ -38,6 +38,7 @@ mod commands;
 mod piles;
 mod chests;
 mod cutter;
+mod factory;
 mod farm;
 mod roles;
 mod furnaces;
@@ -59,6 +60,8 @@ mod luna;
 mod elevator;
 mod balloons;
 mod ships;
+mod liftoff;
+mod loader;
 mod chutes;
 mod robots;
 mod gas;
@@ -357,6 +360,9 @@ struct Client {
     told_gauge: Option<engine::cooling::Gauge>,
     /// The screen whose panel it has open ([draft], `ToClient::Screen`).
     screen: Option<Block>,
+    /// The factory overview it has open (ADR 0592, `ToServer::Factory`): on which body, None the nearest; and the tick it was last told.
+    factory: Option<Option<u16>>,
+    factory_told: u64,
     /// Its slots (`items::SLOTS`): the hotbar, the worn pack, the rows the pack opens, the crafting grid's cells.
     slots: Vec<Slot>,
     /// The piles it put down (`Server::put_down`) and still stands at: not taken back until it has stepped away.
@@ -466,6 +472,8 @@ struct Client {
     aired: bool,
     /// The tick it last used a cockpit on the ground or a fuel tank ([draft], `ships`): walking a hull is work, so twice a second at most.
     helm_used: u64,
+    /// The tick this player was last told why a fire did not catch (`kindle`): the button repeats while it is held.
+    fire_said: u64,
     /// The tick before which it is not heard again on what costs the server a look round (`busy`).
     busy_to: u64,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
@@ -654,6 +662,8 @@ pub struct Server {
     /// Of each item, what digs, places, creative's grid and /give made since the start (or what was held at
     /// the load): the items' ledger (`item_ledger`).
     item_made: BTreeMap<u16, i64>,
+    /// What the machines make and use a minute (ADR 0592, `factory`).
+    factory: factory::Factory,
     /// The kg that left the items since the start (or the load), by what took it (lane C's matter, `matter`):
     /// "fire" a furnace's burnt fuel and its melts' slag, "worn" a tool's wear, "chips" knapping, "eaten" food.
     matter_out: BTreeMap<&'static str, f64>,
@@ -745,6 +755,8 @@ pub struct Server {
     ships: Vec<ships::Ship>,
     tanks: BTreeMap<PileKey, f64>,
     flown: BTreeSet<PileKey>,
+    /// The fuel loaders and the tanks that stand ([draft], `loader`).
+    fuelling: loader::Fuelling,
     /// The gravimeters' kept columns, and the reads asked and not yet answered (player, instrument), the first
     /// filled a tick's share at a time ([draft], `engine::gravimeter`).
     grav: engine::gravimeter::Cache,

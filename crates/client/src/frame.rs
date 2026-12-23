@@ -428,12 +428,13 @@ impl App {
             .fold((f64::MAX, 0), |a, b| if b.0 < a.0 { b } else { a });
         let air = (1.0 - over_air.max(0.0) / engine::world::AIR_TOP_M).clamp(0.0, 1.0) as f32;
         let Heard { title, here, blow, t, wet, flash } = self.hear(dt, &p, cf, day, air, over_air);
+        let air = sky_left(over_air);
         let (sky_m, b0) = (&self.world.sky, &self.world.bodies[0]);
         // The thin dusty air of a world of dust storms (Mars): `air` for the picture alone, from here on; what the ear, the lungs and
         // the weather take of it (above) stays the airless body's.
         let desert = if title || engine::duststorm::row(&self.world, cf).is_none() { None } else {
             let up = (x - self.world.pose(cf, wt).centre).length() - self.world.bodies[cf].radius;
-            let thin = (1.0 - up.max(0.0) / engine::world::AIR_TOP_M).clamp(0.0, 1.0) as f32;
+            let thin = sky_left(up);
             (thin > air).then(|| (thin, engine::duststorm::thick(&self.world, cf, wt) as f32, engine::duststorm::light(&self.world, cf, wt) as f32))
         };
         // An air so thick that its cloud never opens (Venus's): whole under its deck, gone over it, where the sky is space's
@@ -531,7 +532,7 @@ impl App {
             moon_col: [moon.x, moon.y, moon.z, crate::gpu::gpu_body(self.world.moon as u16) as f32],
             sky: [sky_c.x, sky_c.y, sky_c.z, day * air * dust_sky],
             n_lamps: [0; 4],
-            // (`bump=k` sets Texel relief's strength to k / 2, 0 off, over the setting)
+            // (`bump=k` sets Bump mapping's strength to k / 2, 0 off, over the setting)
             // (`wl=0`: the water traces its lamps' shadows as the land does, 2 to 4 rays a lamp; ADR 0444)
             opt: [match self.args.0.get("bump").and_then(|v| v.parse::<u32>().ok()) {
                 Some(k) => self.gfx_bits() & !0xf80 | if k > 0 { 128 | k.min(15) << 8 } else { 0 },
@@ -581,11 +582,24 @@ impl App {
         let murk_gpu = (0..self.world.bodies.len())
             .filter(|&i| !title && self.args.get("murk", 1) != 0 && self.world.rows[i].gases.is_some_and(|g| g.pa > MURK_PA) && self.world.bodies[i].air)
             .min_by(|&a, &b| body_dist[a].total_cmp(&body_dist[b]))
-            .map_or([[0.0; 4]; 4], |i| {
+            .map_or([[0.0; 4]; 5], |i| {
                 let q = glam::DQuat::from_mat3(&cams[i].1.transpose()).as_quat();
                 let c = murk_colour(day);
-                [ctrs[i], q.to_array(), [c.x, c.y, c.z, if fog == 0.0 { murk_haze(open) } else { 0.0 }], [DECK.0, DECK.1, MURK_H, if self.shot.is_some() { 0.0 } else { wt.rem_euclid(36000.0) as f32 }]]
+                // (its foot under the camera; from far off, where the deck hides it, or before her ground is there: the datum)
+                let b = &self.world.bodies[i];
+                let foot = if body_dist[i] < 2000.0 && self.world.loaded(i) { murk_foot(b.radius, (cams[i].0 - b.centre).normalize(), |d| b.top(d)) as f32 } else { 0.0 };
+                [ctrs[i], q.to_array(), [c.x, c.y, c.z, if fog == 0.0 { murk_haze(open) } else { 0.0 }], [DECK.0, DECK.1, MURK_H, if self.shot.is_some() { 0.0 } else { wt.rem_euclid(36000.0) as f32 }], [foot, 0.0, 0.0, 0.0]]
             });
+        // the monolith's light in the air round it (post.wgsl `aura`), stronger as the sky darkens; `aura=0`: none, to compare
+        let aura = self.world.monolith_line().filter(|_| fog == 0.0 && self.args.get("aura", 1) != 0).map_or([[0.0; 4]; 4], |(foot, top)| {
+            let at = |v: DVec3| (cams[0].1 * (v - cams[0].0)).as_vec3();
+            // (gone 40 km off, where the tower is a line)
+            let strength = (0.42 - 0.18 * day.clamp(0.0, 1.0)) * (1.0 - self.world.monolith_off(p.pos) as f32 / 40_000.0).max(0.0);
+            // (its two pairs of sides: which way they look, and how far they are from its middle)
+            let sides = self.world.monolith_sides().unwrap_or_default();
+            let side = |i: usize| (cams[0].1 * sides[i].0).as_vec3().extend(sides[i].1 as f32).to_array();
+            [at(foot).extend(strength).to_array(), at(top).extend(engine::world::MONOLITH_WIDE as f32 * 0.55).to_array(), side(0), side(1)]
+        });
         // the far bodies as points, the giant's disc (step 6a)
         let px = self.fov().to_radians() / h() as f64;
         let held: Vec<bool> = (0..self.world.bodies.len()).map(|b| self.world.lazy[b].is_some() && !self.streamer.ready(b)).collect();
@@ -710,12 +724,14 @@ impl App {
         let b0 = &self.world.bodies[0];
         let ground = if fog_level > 0 && cf == 0 && b0.sea.is_some() {
             let (face, i, j) = b0.locate((p.pos - b0.centre).normalize());
-            (b0.ground_r(face, i, j) - b0.layer_r(b0.sea.unwrap())).max(0.0) as f32
+            // (over the monolith, what it stands on)
+            let h = b0.rock_top(face as u8, i as i32, j as i32, b0.ground_r(face, i, j));
+            (h - b0.layer_r(b0.sea.unwrap())).max(0.0) as f32
         } else {
             0.0
         };
         // (the shader's mist and haze are the planet's: body 0's sea and ground)
-        let vfog = if fog == 0.0 && cf == 0 { fog_numbers(fog_level, sun_h, air, self.args.get("fog_k", 1.0), ground, self.args.0.get("fog_rays").map(|v| v.as_str())) } else { None };
+        let vfog = if fog == 0.0 && cf == 0 { fog_numbers(fog_level, sun_h, if over_air > engine::world::AIR_TOP_M { 0.0 } else { air }, self.args.get("fog_k", 1.0), ground, self.args.0.get("fog_rays").map(|v| v.as_str())) } else { None };
         // (a lightning's light in it, for the gas: both passes write the one buffer)
         let vfog = vfog.map(|[a, b, c]| [a, b, [c[0], c[1], c[2], flash]]);
         // Traced scene's lanes (6b): bodies with chunks or players, nearest first; rays read their lane from rot1.w.
@@ -802,8 +818,8 @@ impl App {
             let near = |l: &mut Vec<[f32; 4]>| l.sort_by(|a, b| Vec3::from_slice(a).length().total_cmp(&Vec3::from_slice(b).length()));
             let mut balls: Vec<[f32; 4]> = proxies.iter().map(|q| {
                 let b = q.body as usize;
-                let at = self.world.bodies[b].centre + DVec3::new(q.x[3] as f64, q.x[7] as f64, q.x[11] as f64);
-                ball(from(b, at), 3.0)
+                let (mid, r) = self.sun_keep.body_ball(q, q.id == self.globe.id);
+                ball(from(b, self.world.bodies[b].centre + mid), r)
             }).collect();
             near(&mut balls);
             balls.truncate(crate::gpu::SK_BALLS / 2);
@@ -838,7 +854,7 @@ impl App {
         self.drawn.rt_pending = rt_pending;
         stamps.at(&mut enc, 1);
         lap!("rt");
-        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, murk: murk_gpu, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
+        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, murk: murk_gpu, aura, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
         self.draw_scene(&mut enc, &stamps, &lists, &scene);
         let gpu = self.gpu.as_ref().unwrap();
         stamps.at(&mut enc, 7);
@@ -1129,9 +1145,9 @@ fn hand_shown(play: bool, tool: bool, f3: bool, home: Menu, menu: Option<Menu>) 
     play && !tool && !f3 && home != Menu::Title && menu != Some(Menu::Dead)
 }
 
-/// Whether the frame omits the world: globe map open with HUD on, unless `map_world=1` (ADR 0534).
+/// Whether the frame omits the world: the globe map or a pilot's "Where to?" open with HUD on, unless `map_world=1` (ADR 0534).
 fn map_hides_world(menu: Option<Menu>, hud: bool, map_world: bool) -> bool {
-    menu == Some(Menu::Globe) && hud && !map_world
+    matches!(menu, Some(Menu::Globe | Menu::Ways)) && hud && !map_world
 }
 
 impl App {
@@ -1324,34 +1340,14 @@ pub(crate) fn aurora_seen(planes: &[Vec4; 6], ctr: Vec3, rot: [Vec3; 3], sun: Ve
     false
 }
 
-/// A prospecting strike's answer in plain words (bugs/2026-11-30_20-29-17: "coal: strong -> NW, level" was unclear):
-/// each ore by how near its body is (the band is a distance, `ore::band`), then the way to the nearest.
-/// After it what rings faintly from further than the tool reaches (`ore::prospect_far`), each with its way: a heading to walk.
-pub(crate) fn prospect_line(v: &[(String, u8)], way: Option<engine::ore::Bearing>, far: &[(String, engine::ore::Bearing)]) -> String {
-    let words = |w: &str| match w {
-        "N" => "north", "NE" => "north-east", "E" => "east", "SE" => "south-east",
-        "S" => "south", "SW" => "south-west", "W" => "west", "NW" => "north-west",
-        "down" => "deeper down", "up" => "higher up", "level" => "at this depth",
-        "below" => "straight below", "above" => "straight above", w => w,
+/// A prospecting strike's answer (`ToClient::Prospect`), a chat line an ore ("Iron 200m EAST, 21m DOWN", `ore::Find::text`, drawn in
+/// the ore's own colour: `hud::chat_colour`); with nothing within `reach` m, that, and what to do.
+pub(crate) fn prospect_lines(ore: &str, reach: u32, finds: &[engine::ore::Find]) -> Vec<String> {
+    if finds.is_empty() {
+        let name = engine::ore::SOUGHT.iter().find(|s| s.gives == ore).map_or("ore".to_string(), |s| s.name.to_lowercase());
+        return vec![format!("No {name} within {reach}m. Walk on and strike again.")];
     }
-    .to_string();
-    let faint: Vec<String> = far.iter().map(|(e, b)| format!("{e} {}{}", if b.ways > 0 { "to the " } else { "" }, words(&b.text()))).collect();
-    let faint = if faint.is_empty() { String::new() } else { format!(". A faint ring from further off: {}", faint.join(", ")) };
-    if v.is_empty() {
-        return format!("Prospecting: no ore within reach of this rock{faint}");
-    }
-    let near = ["far off", "a way off", "close", "very close"];
-    let ores: Vec<String> = v.iter().map(|(e, b)| format!("{e} {}", near.get(*b as usize).unwrap_or(&"?"))).collect();
-    let mut line = format!("Prospecting: {}", ores.join(", "));
-    if let Some(b) = way {
-        let t = b.text();
-        let mut parts = t.split(", ").map(words);
-        let dir = parts.next().unwrap_or_default();
-        let dir = if b.ways > 0 { format!("to the {dir}") } else { dir };
-        let rest: Vec<String> = parts.collect();
-        line += &format!(". Nearest, {}: {dir}{}", v[0].0, rest.iter().map(|r| format!(", {r}")).collect::<String>());
-    }
-    line + &faint
+    finds.iter().map(|f| f.text()).collect()
 }
 
 /// The sky's colour and the light's shares under dust of optical depth `tau` overhead (ADR 0339): (the sky,
@@ -1366,6 +1362,14 @@ pub(crate) fn dusty(sky: Vec3, tau: f32) -> (Vec3, f32, f32) {
     let (sun, light) = ((-tau).exp(), (-0.5 * tau).exp());
     let brown = Vec3::new(1.2, 0.95, 0.7) * sky.dot(Vec3::new(0.3, 0.5, 0.2));
     (sky.lerp(brown, 1.0 - sun) * light, sun, light)
+}
+
+/// Where the last of a planet's sky is gone, metres over its datum (atmo.wgsl `ATMO_TOP`).
+const SKY_TOP: f64 = 2500.0;
+/// The share of a planet's sky still round an eye `up` metres over its datum: as good as in step with the height near the ground, then
+/// ever slower to nothing at `SKY_TOP`, so a climb has no height where the sky ends.
+fn sky_left(up: f64) -> f32 {
+    (1.0 - up / SKY_TOP).clamp(0.0, 1.0).powi(2) as f32
 }
 
 /// The air's pressure at the datum past which its cloud never opens, Pa; and its cloud deck's foot and top over the datum, m
@@ -1386,6 +1390,18 @@ pub(crate) fn under_deck(up: f64) -> f32 {
 /// How much of the view the haze takes a metre, under `open` sky; under a roof a quarter of it, so a cave is no glowing fog.
 pub(crate) fn murk_haze(open: f32) -> f32 {
     (0.25 + 0.75 * open.clamp(0.0, 1.0)) / MURK_M
+}
+
+/// The height over the datum the haze lies at round direction `d`, m, `top` the ground's radius: the mean of the country some 250 m
+/// about, or 25 m under the hill one stands on where that is higher, so high ground and hilltops are as foggy as the plains
+/// (from the datum alone the haze was gone 150 m up, 2026-12-23). Means of many places, so it glides as one walks or flies.
+pub(crate) fn murk_foot(radius: f64, d: DVec3, top: impl Fn(DVec3) -> f64) -> f64 {
+    let a = d.any_orthonormal_vector();
+    let c = d.cross(a);
+    let ring = |m: f64| (0..6).map(|k| { let t = (k as f64 * 60.0).to_radians(); top((d + (a * t.cos() + c * t.sin()) * (m / radius)).normalize()) - radius }).sum::<f64>() / 6.0;
+    let near = (top(d) - radius + ring(12.0) + ring(25.0)) / 3.0;
+    let wide = (near + ring(120.0) + ring(250.0)) / 3.0;
+    wide.max(near - 25.0).max(0.0)
 }
 
 /// The haze's own colour by the day's share: a dim orange, no more than an overcast lets down; by night the faint
@@ -1447,7 +1463,7 @@ mod tests {
 
     #[test]
     fn the_map_leaves_the_world_out_unless_asked_to_draw_it() {
-        assert!(super::map_hides_world(Some(Menu::Globe), true, false));
+        assert!(super::map_hides_world(Some(Menu::Globe), true, false) && super::map_hides_world(Some(Menu::Ways), true, false));
         assert!(!super::map_hides_world(Some(Menu::Globe), true, true), "map_world=1 keeps the old path");
         assert!(!super::map_hides_world(Some(Menu::Globe), false, false), "hud=0 draws the world for a film");
         assert!(!super::map_hides_world(Some(Menu::Pause), true, false));
@@ -1489,15 +1505,12 @@ mod tests {
     }
 
     #[test]
-    fn a_prospect_reads_in_plain_words() {
-        use engine::ore::Bearing;
-        let v = vec![("coal".to_string(), 2u8), ("copper".to_string(), 0)];
-        assert_eq!(super::prospect_line(&v, Some(Bearing { ways: 8, sector: 7, tilt: Some(0) }), &[]), "Prospecting: coal close, copper far off. Nearest, coal: to the north-west, at this depth");
-        assert_eq!(super::prospect_line(&v[..1], Some(Bearing { ways: 0, sector: 0, tilt: Some(-1) }), &[]), "Prospecting: coal close. Nearest, coal: straight below");
-        assert_eq!(super::prospect_line(&[], None, &[]), "Prospecting: no ore within reach of this rock");
-        let far = [("iron".to_string(), Bearing { ways: 8, sector: 1, tilt: None }), ("tin".to_string(), Bearing { ways: 0, sector: 0, tilt: Some(-1) })];
-        assert_eq!(super::prospect_line(&[], None, &far), "Prospecting: no ore within reach of this rock. A faint ring from further off: iron to the north-east, tin straight below");
-        assert_eq!(super::prospect_line(&v[..1], None, &far[..1]), "Prospecting: coal close. A faint ring from further off: iron to the north-east");
+    fn a_prospect_says_metres_and_ways() {
+        let find = |ore: &str, way, down| engine::ore::Find { ore: ore.into(), way, down, wet: false };
+        let two = [find("iron", Some((92, 200)), 21), find("coal", None, 9)];
+        assert_eq!(super::prospect_lines("", 1280, &two), ["Iron 200m EAST, 21m DOWN", "Coal 9m DOWN"]);
+        assert_eq!(super::prospect_lines("iron", 1280, &[]), ["No iron within 1280m. Walk on and strike again."]);
+        assert_eq!(super::prospect_lines("", 1280, &[]), ["No ore within 1280m. Walk on and strike again."]);
     }
 
     use super::*;
@@ -1543,6 +1556,31 @@ mod tests {
         let rows = engine::bodies::of(engine::world::GENERATION);
         let thick: Vec<&str> = rows.iter().filter(|r| r.air && r.gases.is_some_and(|g| g.pa > MURK_PA)).map(|r| r.name.as_str()).collect();
         assert_eq!(thick, ["Venus"]);
+    }
+
+    /// The haze lies on the country, not on the datum: on a plateau at its height, on a hill near its top, never under the datum.
+    #[test]
+    fn venus_haze_lies_on_high_ground_too() {
+        let r = 4000.0;
+        assert_eq!((murk_foot(r, DVec3::Y, |_| r), murk_foot(r, DVec3::Y, |_| r - 50.0)), (0.0, 0.0));
+        assert!((murk_foot(r, DVec3::Y, |_| r + 150.0) - 150.0).abs() < 1e-6);
+        // a cone 200 m high with a foot 300 m wide
+        let cone = |d: DVec3| r + 200.0 * (1.0 - d.angle_between(DVec3::Y) * r / 300.0).max(0.0);
+        let at = |m: f64| murk_foot(r, DVec3::new(m / r, 1.0, 0.0).normalize(), cone);
+        assert!((150.0..200.0).contains(&at(0.0)) && at(600.0) < 1.0, "{} {}", at(0.0), at(600.0));
+        assert!((0..600).all(|m| (at(m as f64) - at(m as f64 + 1.0)).abs() < 1.5), "it glides");
+    }
+
+    /// The sky thins out over the whole climb: never more than a tenth of it in 100 m, and it ends without a kink where atmo.wgsl's air does.
+    #[test]
+    fn the_sky_fades_with_height_and_has_no_edge() {
+        assert!(include_str!("atmo.wgsl").contains(&format!("const ATMO_TOP: f32 = {SKY_TOP:.1};")));
+        assert_eq!((sky_left(-300.0), sky_left(SKY_TOP), sky_left(1e9)), (1.0, 0.0, 0.0));
+        for k in 0..25 {
+            let (a, b) = (sky_left(k as f64 * 100.0), sky_left(k as f64 * 100.0 + 100.0));
+            assert!(a > b && a - b < 0.1, "{k}: {a} to {b}");
+        }
+        assert!(sky_left(SKY_TOP - 100.0) < 0.002);
     }
 
     /// Under the deck her air is whole and over it gone; from the ground the horizon (115 m off) is five sixths lost in the haze and

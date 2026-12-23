@@ -182,6 +182,26 @@ pub(super) fn flies(m: u16) -> bool {
     named(m, "launch gantry") || named(m, "landing pad")
 }
 
+/// The most stacks of `item` that belts and chutes put in block `m`, a launch gantry that holds `slots`; None for any other block. A hand and what
+/// flies home put in what they like. A pod's full cargo and what its launch takes fit together, and so do a tanker's.
+pub(super) fn gantry_stacks(m: u16, slots: &[Slot], item: u16) -> Option<usize> {
+    if !named(m, "launch gantry") {
+        return None;
+    }
+    let is = |n: &str| ITEMS.named(n) == Some(item);
+    let tanker = || slots.iter().flatten().any(|s| orbit::payload(s.item).is_some_and(|p| p.kind == Does::Fuel));
+    Some(if is(orbit::FUEL) {
+        // (the longest trip's propellant)
+        4 + if tanker() { TANKER } else { 0 }
+    } else if is(orbit::BOOSTER) {
+        1
+    } else if is(orbit::ROCKET) || orbit::payload(item).is_some() {
+        2
+    } else {
+        POD
+    })
+}
+
 fn named(m: u16, n: &str) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.name == n)
 }
@@ -374,7 +394,7 @@ impl Server {
     /// Whether nothing at all is over `b`, up to where blocks end.
     fn open_sky(&self, b: Block) -> bool {
         let body = &self.world.bodies[b.body as usize];
-        (1..body.layers - b.pos.z).all(|k| self.world.block(over(b, k)) == AIR)
+        (1..body.built_to(b.face, b.pos.x, b.pos.y) - b.pos.z).all(|k| self.world.block(over(b, k)) == AIR)
     }
 
     /// The gantry at cell key `k`, once a second: its rocket stood on it or taken off, its count begun, stopped or ended.
@@ -463,7 +483,7 @@ impl Server {
     }
 
     /// A line to every player within sight of `b`.
-    fn near(&self, b: Block, line: &str) {
+    pub(super) fn near(&self, b: Block, line: &str) {
         let at = self.world.block_centre(b);
         for c in self.clients.iter().filter(|c| c.phys.pos.distance(at) < 200.0) {
             c.link.send(ToClient::Chat(line.into()));
@@ -518,7 +538,7 @@ impl Server {
         for s in cargo.iter().filter(|_| p.kind == Does::Fuel) {
             let Some((e, n)) = crate::station::fuel_of(s.item).and_then(|f| f.leaves.as_ref()).and_then(|(e, n)| Some((ITEMS.named(e)?, *n as u16 * s.n))) else { continue };
             self.book(e, n as i64);
-            let over_n = self.fill(b, Stack::new(e, n));
+            let over_n = self.fill_home(b, Stack::new(e, n));
             if over_n > 0 {
                 self.lay(over(b, 1), vec![Stack::new(e, over_n)], (0, 0));
             }
@@ -741,7 +761,7 @@ impl Server {
                 let mut over_n = Vec::new();
                 for s in f.cargo {
                     self.book(s.item, s.n as i64);
-                    let left = if named(self.world.block(f.gantry), "launch gantry") { self.fill(f.gantry, s) } else { s.n };
+                    let left = if named(self.world.block(f.gantry), "launch gantry") { self.fill_home(f.gantry, s) } else { s.n };
                     if left > 0 {
                         over_n.push(Stack { n: left, ..s });
                     }
