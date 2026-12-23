@@ -737,6 +737,18 @@ of it again, and the autopilot says so before the trip, but flies.
   behind it and a bank of it over the ground. In Venus's air and in space it looks as on Terra (a real plume spreads in vacuum): Claude's pick, open.
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
 
+### Lift-off is a moment: a checklist, a count and a word to everyone [draft, 2026-12-23]
+The developer's call (2026-12-23): lift-off with a mission control checklist, a countdown and a message to everyone on the server.
+- A ship gathered on the ground is held there (`server::liftoff`). Its pilot is told a checklist once a second; each line is go, check (flown at the pilot's own risk) or no go.
+  No go: engines too weak, no fuel, a solid block within 64 m over the ship, and a trip to another body with someone aboard who has neither a cabin fit to
+  breathe nor a suit with air. A ship that cannot be gathered shows all its faults on the same list.
+- Jump or a world's number starts the count: 10 s for a cockpit that has never flown, 5 s after that. The down key, the number again, an empty helm or a line gone to no go stops it.
+  The engines light at 3; the propellant of those seconds is not counted. It climbs to 30 m by itself, then its pilot flies.
+- Those within 400 m see the count. A first flight and a trip to another body are told to everyone; a hop is told only to those near.
+- Not saved: a ship loaded during its count is let go, as one in flight. A cockpit that never left its pad keeps its first flight.
+- Formats: `ToClient::LiftOff`, last variant, PROTOCOL 0x7A_002F. No save change.
+Claude's defaults, for the developer to judge: the lengths of the count, the 30 m, the block over the ship and the missing air as no go.
+
 ## No longer holds
 
 - (0540, 2026-12-21) Tides: 0067's sea that follows Luna, 0181's derived sizes (0.55 mm at springs), 0236 stage 2's

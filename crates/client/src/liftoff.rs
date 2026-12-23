@@ -1,0 +1,231 @@
+//! A ship's lift-off on this screen ([draft], `engine::liftoff`): the pilot's checklist down the left, the count large in the middle for everyone near,
+//! "LIFT-OFF" with who left for where, the ticks of the count, and how hard the engines nearby roar and shake the view.
+use crate::app::App;
+use crate::hud::{self, Paint, LINE};
+use engine::liftoff::{Check, Go, Told, LIT_S};
+use std::time::Instant;
+
+/// How long the list of a ship that cannot fly stays, s (its pilot does not sit in it); one in a cockpit is told anew each second.
+const LIST_S: f32 = 15.0;
+/// How long "LIFT-OFF" and a stopped count stay, s.
+const OFF_S: f32 = 6.0;
+const STOP_S: f32 = 4.0;
+/// The list's text breaks at this many characters.
+const COLS: usize = 44;
+/// The roar is whole within this of the engines, m, and falls as the distance past it.
+const LOUD_M: f64 = 25.0;
+/// How far the view shakes at the loudest, m.
+const SHAKE: f64 = 0.035;
+
+const GREEN: [f32; 4] = [0.45, 0.95, 0.55, 1.0];
+const AMBER: [f32; 4] = [1.0, 0.78, 0.35, 1.0];
+const RED: [f32; 4] = [1.0, 0.42, 0.32, 1.0];
+const WHITE: [f32; 4] = [0.95, 0.96, 0.98, 1.0];
+
+/// What stands in the middle of the screen.
+#[derive(Clone, Debug, PartialEq)]
+enum Shown {
+    Count(u8),
+    Stopped(String),
+    Off(String),
+}
+
+#[derive(Default)]
+pub(crate) struct LiftOff {
+    list: Option<(Vec<Check>, Instant)>,
+    /// The ship it is about, and since when it stands there.
+    shown: Option<(u32, Shown, Instant)>,
+    /// How loud the engines of the ships nearby are here, 0 to 1 (`rigid::exhaust`, each frame).
+    pub(crate) roar: f32,
+}
+
+impl LiftOff {
+    /// How far the engines of ship `body` have come up while the pad still holds it, 0 to 1.
+    pub(crate) fn lit(&self, body: u32, now: Instant) -> f32 {
+        match &self.shown {
+            Some((b, Shown::Count(n), t)) if *b == body && *n <= LIT_S => {
+                let s = now.saturating_duration_since(*t).as_secs_f32().min(1.0);
+                ((LIT_S - n) as f32 + s) / LIT_S as f32
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// News of a lift-off; the sound it makes: a row of data/sounds.toml, its loudness and its pitch.
+    fn told(&mut self, t: Told, now: Instant) -> Option<(&'static str, f32)> {
+        match t {
+            Told::List(v) => {
+                let bad = |v: &[Check]| v.iter().any(|c| c.go == Go::No);
+                let was = self.list.as_ref().is_some_and(|l| bad(&l.0));
+                let is = bad(&v);
+                self.list = (!v.is_empty()).then_some((v, now));
+                (is && !was).then_some(("count.stop", 1.0))
+            }
+            Told::Count { body, left } => {
+                self.shown = Some((body, Shown::Count(left), now));
+                Some(("count.tick", if left <= LIT_S { 1.5 } else { 1.0 }))
+            }
+            Told::Stopped { body, why } => {
+                self.shown = Some((body, Shown::Stopped(why), now));
+                Some(("count.stop", 1.0))
+            }
+            Told::Off { body, line } => {
+                self.shown = Some((body, Shown::Off(line), now));
+                Some(("count.go", 1.0))
+            }
+        }
+    }
+
+    /// The list is put away as its pilot gets up.
+    pub(crate) fn left_helm(&mut self) {
+        self.list = None;
+    }
+
+    /// `jump` and `down`: the keys' names, for the line under the list.
+    fn draw(&self, p: &mut Paint, now: Instant, jump: &str, down: &str) {
+        let since = |t: &Instant| now.saturating_duration_since(*t).as_secs_f32();
+        if let Some((v, _)) = self.list.as_ref().filter(|l| since(&l.1) < LIST_S) {
+            let counting = matches!(&self.shown, Some((_, Shown::Count(_), t)) if since(t) < 2.0);
+            list(p, v, counting, jump, down);
+        }
+        let Some((_, s, t)) = &self.shown else { return };
+        let t = since(t);
+        match s {
+            // (each number large as it comes, then down to its size; a second without news and it is gone)
+            Shown::Count(n) if t < 1.5 => {
+                let lit = *n <= LIT_S;
+                let px = (8.0 + 5.0 * (1.0 - t * 5.0).max(0.0)).round() * if lit { 1.25 } else { 1.0 };
+                let mid = p.h * 0.3;
+                centred(p, mid - 5.0 * px, &n.to_string(), if lit { AMBER } else { WHITE }, px.floor());
+                centred(p, mid + 58.0, if lit { "Engines lit" } else { "Lift-off in" }, if lit { AMBER } else { WHITE }, 2.0);
+            }
+            Shown::Stopped(why) if t < STOP_S => {
+                let c = |c: [f32; 4]| [c[0], c[1], c[2], (STOP_S - t).min(1.0)];
+                centred(p, p.h * 0.3 - 20.0, "HOLD", c(RED), 5.0);
+                centred(p, p.h * 0.3 + 40.0, &format!("Countdown stopped: {why}"), c(WHITE), 2.0);
+            }
+            Shown::Off(line) if t < OFF_S => {
+                let c = |c: [f32; 4]| [c[0], c[1], c[2], (OFF_S - t).min(1.0)];
+                centred(p, p.h * 0.28, "LIFT-OFF", c(AMBER), 7.0);
+                centred(p, p.h * 0.28 + 84.0, line, c(WHITE), 2.0);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// `s` in the middle of the screen's width, its top at `y`, broken where it is wider than that.
+fn centred(p: &mut Paint, y: f32, s: &str, c: [f32; 4], px: f32) {
+    let cols = (p.w * 0.9 / (hud::ADV * px)).max(8.0) as usize;
+    for (k, l) in hud::wrap(s, cols).iter().enumerate() {
+        let w = l.chars().count() as f32 * hud::ADV * px;
+        p.text_px(((p.w - w) / 2.0).round(), (y + k as f32 * 10.0 * px).round(), l, c, px);
+    }
+}
+
+fn list(p: &mut Paint, v: &[Check], counting: bool, jump: &str, down: &str) {
+    let rows: Vec<(&Check, Vec<String>)> = v.iter().map(|c| (c, hud::wrap(&c.say, COLS))).collect();
+    let foot = if v.iter().any(|c| c.go == Go::No) {
+        ("NO GO: put the red lines right first".to_string(), RED)
+    } else if counting {
+        (format!("Counting down. {down}: stop"), AMBER)
+    } else {
+        (format!("ALL GO. {jump}, or a world's number: start"), GREEN)
+    };
+    let name = v.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
+    let mark = hud::text_width("CHECK ");
+    let say = rows.iter().flat_map(|r| &r.1).map(|l| hud::text_width(l)).fold(0.0, f32::max);
+    let w = (mark + name + say).max(hud::text_width(&foot.0)) + 24.0;
+    let lines: usize = rows.iter().map(|r| r.1.len()).sum();
+    let h = (lines + 2) as f32 * LINE + rows.len() as f32 * 4.0 + 32.0;
+    // (under the pilot's instruments, over the chat)
+    let (x, mut y) = (16.0, ((p.h - h) * 0.45).max(16.0).round());
+    p.rect(x, y, w, h, [0.03, 0.04, 0.06, 0.72], 0);
+    p.rect(x, y, 3.0, h, foot.1, 0);
+    y += 8.0;
+    p.text(x + 12.0, y, "MISSION CONTROL", AMBER);
+    y += LINE + 8.0;
+    for (c, says) in &rows {
+        let (word, col) = match c.go {
+            Go::Go => ("GO", GREEN),
+            Go::Care => ("CHECK", AMBER),
+            Go::No => ("NO GO", RED),
+        };
+        p.text(x + 12.0, y, word, col);
+        p.text(x + 12.0 + mark, y, &c.name, WHITE);
+        for l in says {
+            p.text(x + 12.0 + mark + name, y, l, if c.go == Go::Go { [0.75, 0.8, 0.86, 1.0] } else { col });
+            y += LINE;
+        }
+        y += 4.0;
+    }
+    p.text(x + 12.0, y + 4.0, &foot.0, foot.1);
+}
+
+/// How loud engines burning at `burn` (0 to 1) are `d` m off.
+pub(crate) fn roar(burn: f32, d: f64) -> f32 {
+    burn * (LOUD_M / d.max(LOUD_M)) as f32
+}
+
+/// How far a view at a roar of `loud` is shaken off its place at `t` s, up and to the side, m.
+pub(crate) fn shake(loud: f32, t: f64) -> [f64; 2] {
+    let (w, k) = (std::f64::consts::TAU * t, SHAKE * (loud as f64).powi(2));
+    [k * ((13.0 * w).sin() * 0.6 + (21.0 * w).sin() * 0.4), k * ((17.0 * w).sin() * 0.6 + (9.0 * w).sin() * 0.4)]
+}
+
+impl App {
+    pub(crate) fn told_liftoff(&mut self, t: Told) {
+        if let Some((row, pitch)) = self.liftoff.told(t, Instant::now()) {
+            self.audio.play(row, None, 1.0, pitch, false);
+        }
+    }
+
+    pub(crate) fn liftoff_draw(&self, p: &mut Paint) {
+        let key = |k: &str| crate::guide::keyed(k, &self.settings);
+        self.liftoff.draw(p, Instant::now(), &key("{jump}"), &key("{down}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    /// The engines come up over the last seconds of their own ship's count only, and a stop puts them out.
+    #[test]
+    fn the_engines_light_in_the_last_seconds() {
+        let (mut l, t) = (LiftOff::default(), Instant::now());
+        l.told(Told::Count { body: 4, left: LIT_S + 1 }, t);
+        assert_eq!(l.lit(4, t), 0.0);
+        l.told(Told::Count { body: 4, left: LIT_S }, t);
+        let half = l.lit(4, t + Duration::from_millis(500));
+        l.told(Told::Count { body: 4, left: 1 }, t);
+        assert!(half > 0.1 && l.lit(4, t) > half && l.lit(4, t + Duration::from_secs(3)) == 1.0 && l.lit(5, t) == 0.0);
+        l.told(Told::Stopped { body: 4, why: "x".into() }, t);
+        assert_eq!(l.lit(4, t), 0.0);
+    }
+
+    /// Whatever the list and the news say, it is drawn on the screen, at the smallest one too.
+    #[test]
+    fn all_of_it_is_on_the_screen() {
+        let long = "something long that has to be broken over more than one line of the list, as a fault of the hull is, ".repeat(2);
+        let v: Vec<Check> = [Go::Go, Go::Care, Go::No, Go::Go, Go::Go, Go::Care, Go::Go].iter().map(|g| Check::new("Life support", *g, if *g == Go::No { long.as_str() } else { "the cabin leaks: shut its hatches or mend its walls" })).collect();
+        for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0)] {
+            for m in [Told::Count { body: 1, left: 10 }, Told::Stopped { body: 1, why: long.clone() }, Told::Off { body: 1, line: long.clone() }] {
+                let (mut l, t) = (LiftOff::default(), Instant::now());
+                l.told(Told::List(v.clone()), t);
+                l.told(m, t);
+                let mut p = Paint::new(w, h);
+                l.draw(&mut p, t, "Space", "Left shift");
+                assert!(!p.out.is_empty() && p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c))), "{w} x {h}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_roar_fades_with_the_distance_and_the_shake_with_it() {
+        assert_eq!(roar(1.0, 3.0), 1.0);
+        assert!(roar(1.0, 500.0) < 0.06 && roar(0.0, 1.0) == 0.0);
+        assert!((0..100).all(|k| shake(1.0, k as f64 * 0.013).iter().all(|x| x.abs() <= SHAKE)) && shake(0.0, 1.0) == [0.0, 0.0]);
+    }
+}

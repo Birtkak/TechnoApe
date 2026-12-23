@@ -59,6 +59,7 @@ mod luna;
 mod elevator;
 mod balloons;
 mod ships;
+mod liftoff;
 mod chutes;
 mod robots;
 mod gas;

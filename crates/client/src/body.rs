@@ -359,10 +359,12 @@ impl crate::app::App {
                 self.fx.play_named("breath", &crate::fx::At::point(b.body, mouth - c, self.me.vel + eye.fwd * 0.4, 0.0));
             }
         }
+        // (the engines of a ship near shake whoever is there, from behind too)
+        let [rise, aside] = crate::liftoff::shake(self.liftoff.roar, self.start.elapsed().as_secs_f64() % 1000.0).map(|x| x * scale.clamp(0.0, 1.0));
         if self.third() || self.spectator {
-            return cam;
+            return crate::bench::Pose { pos: cam.pos + cam.up * rise + cam.fwd.cross(cam.up).normalize_or_zero() * aside, ..cam };
         }
         let side = eye.fwd.cross(up).normalize_or_zero();
-        crate::bench::Pose { pos: eye.pos + up * (o.up + pant.heave * scale.clamp(0.0, 1.0)) + side * o.side, ..*eye }
+        crate::bench::Pose { pos: eye.pos + up * (o.up + pant.heave * scale.clamp(0.0, 1.0) + rise) + side * (o.side + aside), ..*eye }
     }
 }
