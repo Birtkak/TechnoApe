@@ -247,7 +247,7 @@ fn stars(dc: vec3f, px: f32) -> vec3f {
     if (dark <= 0.0 || behind) { return vec3f(0.0); }
     let d = normalize(mat3x3f(g.stars[0].xyz, g.stars[1].xyz, g.stars[2].xyz) * dc);
     var c = vec3f(0.0);
-    // the galaxy's band: along it (`lon`, its heart at 0) and off it (`lat`), radians near it. Its light is its stars', so it is drawn as
+    // the galaxy's band: `lat` is how far off it, radians near it. Its light is its stars', so it is drawn as
     // them: fine points crowding toward its middle over a soft glow without grain of its own, split by lanes of dust
     // (it was three sizes of soft noise, which read as grey smoke: the developer, 2026-12-23)
     let gal = vec3f(0.31, -0.46, 0.83) / 0.99825;
@@ -270,9 +270,9 @@ fn stars(dc: vec3f, px: f32) -> vec3f {
         band = exp(-l2 / mix(0.009, 0.03, core)) * mix(0.42, 1.0, core) * (0.7 + 0.6 * w.z) * (1.0 - 0.85 * dust);
         let warm = core * exp(-l2 / 0.012) * (1.0 - 0.3 * dust);
         c = mix(vec3f(0.080, 0.096, 0.140), vec3f(0.200, 0.168, 0.140), warm) * band * (0.65 + 0.42 * n2.y + 0.28 * n3.y);
-        // its own stars, finer than the sky's; the finest only where the pixels can hold them apart
-        c += star_layer(d, 330.0, 0.55 * band, px, 0.5, 0.05, 0.8) * smoothstep(0.0024, 0.0015, px);
-        c += star_layer(d, 190.0, 0.4 * band, px, 0.8, 0.05, 0.9);
+        // its own stars, finer than the sky's; only where their cells are wide enough in pixels to hold a whole star (cut ones would flicker)
+        c += star_layer(d, 330.0, 0.55 * band, px, 0.5, 0.05, 0.8) * smoothstep(0.0018, 0.0012, px);
+        c += star_layer(d, 190.0, 0.4 * band, px, 0.8, 0.05, 0.9) * smoothstep(0.0030, 0.0018, px);
     }
     // a moonless night is rich, not empty (bug 2026-11-11_17-47-11, ADR 0072): a few dozen bright ones a third of the
     // sky's cells apart, the size of a named star, with a wider glow
