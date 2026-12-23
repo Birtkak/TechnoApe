@@ -132,8 +132,8 @@ every number. Ground truth: `docs/design/vision.md`, `fundamentals.md`, `progres
 - **Steam and rain:** released steam returns as rain, so ponds refill naturally [0009].
 - **Electricity:** generators are shafts turning dynamos [0009]; a cable limits and loses power, with no voltage
   tiers [0303] but a pole line's 11 kV through transformers (0517).
-- **After Luna: open** [0301]. The older idea, an exotic resource or `lore.md`'s fuel ladder of chemical, fusion and
-  antimatter [0009, 0136], is not planned.
+- **After Luna** [open in 0301; the developer, 2026-12-22]: Mars, Venus, Mercury, robots and the space elevator are built [0565 to 0577]; then a
+  Dyson swarm, antimatter engines, and `lore.md`'s two more star systems, with nothing faster than light before the way to the third.
 - **Three furnaces**, each one placed block with a plain window (in, fuel, out, heat): the crucible to 1100 C, the
   bloomery to 1400 C, the blast furnace to 1600 C. A multiblock blast furnace later reaches 2200 C (hot blast), for
   speed [0137]. The block with a window and an inventory is not built yet [0137].
@@ -205,6 +205,8 @@ The developer's call: loading times, in-game speed and the client's stability mu
 more content is added. Until then the work is the bake and the title-to-play load, the frame and tick budgets
 (principle 9, `docs/perf-debt.md`) and client crashes and hangs; no new items, creatures, ages or systems.
 Replaces: for now, 0096's order of features first and speed in batches.
+**The stop on content is over:** the developer asked for the Electric age on 2026-12-17 (0482) and for the space age on 2026-12-22 (0553, 0561 to 0579);
+0096's order holds again.
 
 ### A factory that scales, and ships built from blocks [0553, 2026-12-22]
 The developer's calls. The start keeps GregTech's first builds; after that the factory expands and scales as in Factorio

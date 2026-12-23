@@ -42,10 +42,13 @@ that row and one constant of gravity. Nobody sets a pull by hand.
   geometry lines up, about seven solar and five lunar a year, and a totally eclipsed moon glows copper red.
 - **No tides.** At the real masses Terra's tide would be half a millimetre, so the sea simply stands still.
 - **No loading screens.** In creative flight you can rise from the ground into orbit, cross to Luna, land and
-  come back without a loading screen. The sky holds up to sixteen bodies, including Mars, a Jupiter-sized gas
-  giant and its icy moon. Each one loads when it is close enough to matter.
+  come back without a loading screen. Seven bodies circle in the sky: Terra and Luna, Mercury, Venus, Mars, a Jupiter-like gas
+  giant and its icy moon Callisto. Each one loads when it is close enough to matter, or from the start where a machine runs on it.
 
-**Coming:** reaching orbit by your own means (jetpack, rockets) and ships that fly real transfer orbits.
+- **Ships and satellites.** A ship is a rigid body made of its blocks: climb, hover, landing, weight, thrust and propellant are real. The
+  crossing between two bodies is the one thing that is not: a smooth path that takes minutes. Satellites keep to real orbits by the clock, and the
+  space elevator's ribbon is as long and as strong as the body's own pull and spin ask.
+
 Depth: [`decisions/bodies-and-orbits.md`](decisions/bodies-and-orbits.md).
 
 ---
