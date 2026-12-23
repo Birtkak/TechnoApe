@@ -359,8 +359,35 @@ impl Loaded {
     }
 }
 
+/// The pack among what a player is seen wearing (`items::seen_worn`), by its name: drawn on its back (`Figure::pack`).
+pub fn pack_seen(wear: [u16; 5]) -> Option<String> {
+    engine::items::ITEMS.get(wear[4]).filter(|d| wear[4] != 0 && d.pack > 0).map(|d| d.name.clone())
+}
+
+/// The blocks in the hands of `others` (how far each is, m, and its hands' items) to draw as cubes: those near, the nearest
+/// first, `HELD_MOST` kinds at most, in the order of their names so that the same hands ask for the same list.
+pub fn blocks_in_hands(others: impl Iterator<Item = (f64, [u16; 2])>) -> Vec<String> {
+    let mut near: Vec<(f64, [u16; 2])> = others.filter(|o| o.0 < HELD_NEAR_M).collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out: Vec<String> = Vec::new();
+    for i in near.into_iter().flat_map(|o| o.1).filter(|i| *i != 0) {
+        let n = engine::items::ITEMS.name(i);
+        if out.len() < HELD_MOST && block_in_hand(n) && !out.iter().any(|o| o == n) {
+            out.push(n.to_string());
+        }
+    }
+    out.sort();
+    out
+}
+const HELD_NEAR_M: f64 = 48.0;
+const HELD_MOST: usize = 16;
+
 /// Name of look `look` dressed in `wear` (`items::WEAR` slots, 0 none); the look itself when nothing is worn.
-pub fn dressed_name(look: &str, wear: [u16; 5]) -> String {
+pub fn dressed_name(look: &str, mut wear: [u16; 5]) -> String {
+    // (every pack has the same straps: one look for them all, the pack itself drawn beside it)
+    if pack_seen(wear).is_some() {
+        wear[4] = engine::items::ITEMS.named("basket").unwrap_or(wear[4]);
+    }
     if wear == [0; 5] {
         return look.to_string();
     }
@@ -395,6 +422,13 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
         let metal = ["copper ", "iron ", "steel ", "lunar ", "composite "].iter().position(|s| d.name.starts_with(s));
         let stuff = if metal.is_some() { 2 } else { usize::from(d.name.starts_with("leather")) };
         let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], STEEL, LUNAR, COMPOSITE][m]);
+        // a pack is drawn as its own model (`pack_on`); the look wears its straps, each piece on what stands furthest out there
+        if k == 4 && d.steam.is_none() {
+            let from = add.len();
+            straps(&model, &mut add);
+            trimmed.push(from..add.len());
+            continue;
+        }
         // steam gear on the back (ADR 0402): a drum, or a jetpack's two over their nozzles
         if k == 4 {
             let Some(pi) = model.parts.iter().position(|p| p.name == "body") else { continue };
@@ -793,6 +827,107 @@ fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], 
         _ => {}
     }
 }
+
+/// A pack's two straps: over each shoulder and down the chest in short lengths, each just proud of whatever the look and what
+/// it wears (`add`) have there, so they lie on an orangutan's belly and on a breast plate alike.
+fn straps(model: &engine::models::Model, add: &mut Vec<(usize, engine::models::Bx, [u8; 3], usize)>) {
+    use engine::models::Bx;
+    let Some(pi) = model.parts.iter().position(|p| p.name == "body") else { return };
+    let Some(b) = model.parts[pi].boxes.first().cloned() else { return };
+    let boxes: Vec<Bx> = model.parts[pi].boxes.iter().chain(add.iter().filter(|a| a.0 == pi).map(|a| &a.1)).cloned().collect();
+    let (w, tall) = (b.size[0] as f32, b.size[1] as f32);
+    // the furthest any box reaches along `ax` (up or ahead) within a strap's width and `lo..hi` on the other axis
+    let reach = |x: f32, ax: usize, lo: f32, hi: f32| {
+        let o = 3 - ax;
+        let there = |q: &&Bx| q.at[0] < x + 2.0 && q.at[0] + q.size[0] as f32 > x && q.at[o] < hi && q.at[o] + q.size[o] as f32 > lo;
+        boxes.iter().filter(there).map(|q| q.at[ax] + q.size[ax] as f32).fold(f32::MIN, f32::max)
+    };
+    let strap = [96, 62, 38];
+    let mut put = |at: [f32; 3], size: [u32; 3], c: [u8; 3], s: usize| add.push((pi, Bx { at, size, turn: [0.0; 3], uv: [0, 0] }, c, s));
+    for x in [b.at[0] + (w * 0.14).round(), b.at[0] + w - (w * 0.14).round() - 2.0] {
+        // down the chest in three lengths, the middle one with its buckle
+        let len = (tall * 0.24).round().max(2.0);
+        for i in 0..3 {
+            let y = b.at[1] + tall - len * (i + 1) as f32;
+            let z = reach(x, 2, y, y + len).max(b.at[2]) - 0.35;
+            put([x, y, z], [2, len as u32, 1], strap, STRAP);
+            if i == 1 {
+                put([x - 0.5, y + 0.6, z + 0.45], [3, 2, 1], [200, 150, 58], BRASS);
+            }
+        }
+        // and over the shoulder, back to the pack
+        let top = reach(x, 1, b.at[2], b.at[2] + b.size[2] as f32).max(b.at[1] + tall);
+        put([x, top - 0.35, b.at[2] - 0.4], [2, 1, b.size[2] + 1], strap, STRAP);
+    }
+}
+
+/// Painted pixels a voxel of a part.
+const BOX_PX: f32 = engine::models::VOXEL / engine::models::PIXEL;
+
+/// The back of a look: its body's rearmost point about its middle (no tail, no trim), in the body's own voxels, and the foot of
+/// its trunk: where a pack hangs.
+fn back_of(m: &engine::models::Model) -> Option<(usize, Vec3)> {
+    let i = m.parts.iter().position(|p| p.name == "body")?;
+    let b = m.parts[i].boxes.first()?;
+    let (lo, hi) = (b.at[1] + b.size[1] as f32 * 0.3, b.at[1] + b.size[1] as f32);
+    let wide = m.parts[i].boxes.iter().filter(|q| q.size[0] >= 6 && q.at[1] < hi && q.at[1] + q.size[1] as f32 > lo);
+    let z = wide.map(|q| q.at[2]).fold(b.at[2], f32::min);
+    Some((i, Vec3::new(b.at[0] + b.size[0] as f32 * 0.5, b.at[1], z) / BOX_PX))
+}
+
+/// A pack's model (its cell's metres) onto the back of a figure: from the pack's frame to its body part's voxels, its flap
+/// behind, `PACK_M` times its size as an item, `grow` voxels a metre of the figure as drawn.
+fn pack_on(pack: &Loaded, at: Vec3, voxels_a_metre: f32) -> Mat4 {
+    let [lo, hi] = pack.bounds;
+    let s = pack.model.item.unwrap_or(engine::models::ITEM_M) * PACK_M * voxels_a_metre;
+    // (its straps' side, low z in its file, to the back)
+    Mat4::from_translation(at) * Mat4::from_rotation_y(std::f32::consts::PI) * Mat4::from_scale(Vec3::splat(s)) * Mat4::from_translation(-Vec3::new((lo.x + hi.x) * 0.5, lo.y, lo.z))
+}
+const PACK_M: f32 = 1.15;
+
+/// How a figure holds item `l`: from the item's cell to the fist's frame in metres (x to the figure's left, y up out of the
+/// fist, z ahead), at `HELD_M` times its size. A tool, a torch or anything long by its handle, its head ahead; a gun or a drill
+/// along the arm; a bucket hung under the hand; a lump or a block on the palm.
+fn in_fist(l: &Loaded) -> Mat4 {
+    let name = l.name.as_str();
+    let c = Vec3::splat(0.5);
+    let about = |r: Mat4| Mat4::from_translation(c) * r * Mat4::from_translation(-c);
+    let quarter = std::f32::consts::FRAC_PI_2;
+    let turn = if l.name.starts_with(HELD) {
+        about(Mat4::from_rotation_y(0.5))
+    } else if vessel(name) {
+        Mat4::IDENTITY
+    } else if tool_turn(name) != Mat4::IDENTITY {
+        about(Mat4::from_rotation_y(-quarter))
+    } else {
+        Mat4::IDENTITY
+    };
+    let x = turn * l.held();
+    let [a, b] = l.bounds;
+    let corners = (0..8).map(|k| x.transform_point3(Vec3::new(if k & 1 == 0 { a.x } else { b.x }, if k & 2 == 0 { a.y } else { b.y }, if k & 4 == 0 { a.z } else { b.z })));
+    let [lo, hi] = corners.fold([Vec3::MAX, Vec3::MIN], |[p, q], v| [p.min(v), q.max(v)]);
+    let (mid, d) = ((lo + hi) * 0.5, hi - lo);
+    let s = l.model.item.unwrap_or(engine::models::ITEM_M) * HELD_M;
+    let grip = if barrelled(name) {
+        // (the hand at its back end, under it)
+        Vec3::new(mid.x, lo.y + d.y * 0.35, lo.z + d.z * 0.25)
+    } else if vessel(name) {
+        Vec3::new(mid.x, hi.y, mid.z)
+    } else if d.y > 1.5 * d.x.min(d.z) && d.y > 0.45 {
+        Vec3::new(mid.x, lo.y + d.y * 0.24, mid.z)
+    } else {
+        Vec3::new(mid.x, lo.y, mid.z) - Vec3::Y * (PALM / s)
+    };
+    Mat4::from_scale(Vec3::splat(s)) * Mat4::from_translation(-grip) * x
+}
+/// An item in a figure's hand, times its own size: seen from the camera's 4 m behind.
+const HELD_M: f32 = 1.2;
+/// How far over the fist's middle a thing on the palm rests, m.
+const PALM: f32 = 0.07;
+/// How far a held thing tips ahead in the fist at a swing's peak, radians.
+const CHOP: f32 = 0.9;
+/// How far it leans out from the body, radians.
+const LEAN_OUT: f32 = 0.18;
 
 /// A worn pixel's colour (2026-12-17): `stuff`'s material in `base` through a ramp from a cool shadow to a warm light (metal
 /// lighter), lit by its face (0 top, 1 bottom, 2 a side, 3 the front or back), lighter up each side; metal with a
@@ -1248,6 +1383,8 @@ pub struct Figure {
     pub item: Option<String>,
     /// The item in its offhand, in its left hand (ADR 0321).
     pub off: Option<String>,
+    /// The pack on its back, by its item's name (steam gear is the look's own, `dress`).
+    pub pack: Option<String>,
     /// How hurt it is (`net::hurt_share`) and the seconds since that last rose (ADR 0229).
     pub hurt: u8,
     pub since: f32,
@@ -1492,9 +1629,69 @@ fn needle_turn(bar: f32) -> f32 {
     1.5 * std::f32::consts::PI * (bar / engine::boiler::bar(engine::boiler::BURST)).clamp(0.0, 1.0)
 }
 
-/// Figure pose with head pitched (`pitch`, radians, up positive) and right arm swung forward (`swing`, 0 rest, 1 peak)
-/// (ADR 0212). `look` turns an animal's neck or head about up (ADR 0269, `watch::part`), radians to its right.
-fn tweak(m: &Model, poses: &mut [Mat4], pitch: f32, swing: f32, look: f32, crouch: f32) {
+/// What a figure or an animal does over its clip, by its place in its model's instances.
+#[derive(Clone, Copy, Debug, Default)]
+struct Act {
+    /// The shadow's body its own rays pass.
+    pass: u32,
+    /// The head's pitch (radians, up positive) and the right arm's swing (0 rest, 1 peak; ADR 0212).
+    pitch: f32,
+    swing: f32,
+    /// An animal's neck or a figure's head turned about up, radians to its right (ADR 0269, `watch::part`).
+    look: f32,
+    crouch: f32,
+    /// Something in its right and its left hand: that arm carries it before the body and hardly swings.
+    hold: [bool; 2],
+}
+
+/// A carrying arm: the upper arm ahead and the elbow bent (degrees) at rest, then at a swing's peak; how far the arm hangs
+/// out from the body and its forearm points out, so what it holds is seen past the shoulder from behind; and the share of the walk's own swing it keeps.
+const CARRY: [f32; 2] = [2.0, 66.0];
+const STRIKE: [f32; 2] = [58.0, 30.0];
+const CARRY_OUT: f32 = 20.0;
+const CARRY_ASIDE: f32 = 36.0;
+const CARRY_GIVE: f32 = 0.2;
+
+/// The arms of one that holds something, its hands kept before it: `a.hold`'s side by side, the right one's swing a strike.
+fn carry(m: &Model, poses: &mut [Mat4], a: &Act) {
+    for (side, (arm, fore)) in [(ARM, FORE), ("arm_l", "fore_l")].into_iter().enumerate().filter(|(k, _)| a.hold[*k]) {
+        let part = |n: &str| m.parts.iter().position(|p| p.name == n);
+        let (Some(i), Some(j)) = (part(arm), part(fore)) else { continue };
+        let Some(up) = m.up[i].filter(|_| m.up[j] == Some(i)) else { continue };
+        let k = if side == 0 { a.swing.clamp(0.0, 1.0) } else { 0.0 };
+        let [ahead, bend] = [0, 1].map(|n| (CARRY[n] + (STRIKE[n] - CARRY[n]) * k).to_radians());
+        let out = if side == 0 { -CARRY_OUT } else { CARRY_OUT }.to_radians();
+        let was = [poses[up].inverse() * poses[i], poses[i].inverse() * poses[j]];
+        let want = [glam::Quat::from_rotation_z(out) * glam::Quat::from_rotation_x(-ahead), glam::Quat::from_rotation_y(out.signum() * CARRY_ASIDE.to_radians()) * glam::Quat::from_rotation_x(-bend)];
+        let local = |n: usize, p: usize| {
+            let pivot = Vec3::from(m.parts[p].pivot);
+            // (the clip's own turn about the joint, most of it let go)
+            let q = want[n].slerp(glam::Quat::from_mat4(&was[n]), CARRY_GIVE);
+            Mat4::from_translation(was[n].transform_point3(pivot)) * Mat4::from_quat(q) * Mat4::from_translation(-pivot)
+        };
+        let (upper, lower) = (local(0, i), local(1, j));
+        poses[i] = poses[up] * upper;
+        poses[j] = poses[i] * lower;
+    }
+}
+
+/// A figure's fist in its pose: the middle of its hand, x to its left, y out of the thumb's side of the fist (up, the forearm
+/// level), z along the forearm to the fingers; in metres of the frame `whole` puts the pose in.
+fn fist(m: &Model, pose: &[Mat4], whole: Mat4, part: usize) -> Mat4 {
+    let p = &m.parts[part];
+    let of = |b: &engine::models::Bx, k: usize| (b.at[k] + b.size[k] as f32 * 0.5) / BOX_PX;
+    let foot = p.boxes.iter().map(|b| b.at[1]).fold(f32::MAX, f32::min) / BOX_PX;
+    let at = p.boxes.first().map_or(Vec3::new(p.size[0] as f32 * 0.5, 0.0, p.size[2] as f32 * 0.5), |b| Vec3::new(of(b, 0), foot + 0.9, of(b, 2)));
+    let hand = whole * pose[part];
+    let [x, y, z] = [hand.x_axis, hand.y_axis, hand.z_axis].map(|v| v.truncate().normalize_or_zero());
+    Mat4::from_cols(x.extend(0.0), z.extend(0.0), (-y).extend(0.0), hand.transform_point3(at).extend(1.0))
+}
+
+/// Figure pose with head pitched and right arm swung forward (ADR 0212), or carrying (`carry`), and so on (`Act`).
+fn tweak(m: &Model, poses: &mut [Mat4], a: &Act) {
+    let Act { pitch, look, crouch, .. } = *a;
+    let swing = if a.hold[0] { 0.0 } else { a.swing };
+    carry(m, poses, a);
     let mut turn = |i: Option<usize>, r: Mat4| {
         if let Some(i) = i {
             let c = Vec3::from(m.parts[i].pivot);
@@ -1804,9 +2001,9 @@ impl Models {
 
     /// The blocks the hand and the offhand hold this frame: their cubes are built by the next `take` (only these,
     /// so the quads of every block need not be kept).
-    pub fn want_held(&mut self, names: [Option<&str>; 2]) {
+    pub fn want_held<'a>(&mut self, names: impl IntoIterator<Item = &'a str>) {
         self.want_held.clear();
-        for n in names.into_iter().flatten() {
+        for n in names {
             if !self.want_held.iter().any(|m| m == n) {
                 self.want_held.push(n.to_string());
             }
@@ -2077,9 +2274,12 @@ impl Models {
         if self.held_built == self.want_held && self.held_gen == gen {
             return false;
         }
+        // (those already made are kept: a neighbour scrolling through blocks makes one cube a step, not every piece again)
+        let mut old: Vec<Loaded> = if self.held_gen == gen && !self.held_built.is_empty() { self.list.drain(self.base_len..).map(|l| l.0).collect() } else { Vec::new() };
         self.drop_held();
         for name in self.want_held.clone() {
-            let Some(l) = cube(&name) else { continue };
+            let kept = old.iter().position(|l| l.name.strip_prefix(HELD) == Some(name.as_str())).map(|k| old.swap_remove(k));
+            let Some(l) = kept.or_else(|| cube(&name)) else { continue };
             if !self.put(l) {
                 eprintln!("[technoape] models: {HELD}{name} not drawn, more than {MAX_MQUADS} quads in all");
             }
@@ -2378,7 +2578,7 @@ impl Models {
             }
         }
         // (per model and instance: shadow body to pass, head pitch, arm swing, an animal's watch)
-        let mut tweaks: std::collections::BTreeMap<(usize, usize), (u32, f32, f32, f32, f32)> = std::collections::BTreeMap::new();
+        let mut tweaks: std::collections::BTreeMap<(usize, usize), Act> = std::collections::BTreeMap::new();
         // the wounds on the hurt (ADR 0229): their frames, bodies and shadow passes, drawn after the figures
         let mut hurt: Vec<(Mat4, u32, u32)> = Vec::new();
         // (by model and place in its instances: its red flash, `flash`)
@@ -2404,20 +2604,19 @@ impl Models {
             };
             let f = (DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), up.extend(0.0), z.extend(0.0), (o - cam).extend(1.0))).as_mat4();
             if a.look != 0.0 {
-                tweaks.insert((m, inst[m].len()), (0, 0.0, 0.0, a.look, 0.0));
+                tweaks.insert((m, inst[m].len()), Act { look: a.look, ..Act::default() });
             }
             flashes.insert((m, inst[m].len()), flash(a.since));
             inst[m].push((c, ct, f, 0, a.scale));
             if a.hurt > 0 {
                 let mut pose = model.pose(c.map(|c| model.clips[c].name.as_str()), ct as f32);
-                tweak(model, &mut pose, 0.0, 0.0, a.look, 0.0);
+                tweak(model, &mut pose, &Act { look: a.look, ..Act::default() });
                 hurt.extend(wounds_on(model, f * about_floor(a.scale), &pose, a.id, a.hurt).into_iter().map(|w| (w, 0, 0)));
             }
         }
         // the players' figures (ADR 0209; the camera's own in third person, ADR 0208): each its look's model on its
         // feet, as tall as the player's box and its middle on the player's, as its shadow's boxes (proxy.rs), its +z
         // along the look
-        // shortcut: empty-handed, the head level; hang the held item on the arm and pitch the head when wanted
         // (by model and place in its instances: the shadows' body to pass, the head's pitch, the arm's swing)
         // the things held this frame, for their flames: key (`hand_fx`), model, frame in the camera's, body
         let mut flames: Vec<(u64, usize, Mat4, usize)> = Vec::new();
@@ -2437,33 +2636,37 @@ impl Models {
                 Some(h) if g.since < FLINCH_S => (Some(h), g.since as f64),
                 _ => (l.model.clips.iter().position(|k| k.name == g.clip), g.t),
             };
-            tweaks.insert((m, inst[m].len()), (g.pass, g.pitch, g.swing, g.look_side, g.crouch));
+            // what it holds, when a model has its name or it is a block's cube: in its right hand, the offhand's in its left (ADR 0321)
+            let in_hand = |n: &Option<String>| n.as_deref().and_then(|n| drawn(&self.list, n).or_else(|| drawn(&self.list, &format!("{HELD}{n}"))));
+            let holds = [in_hand(&g.item), in_hand(&g.off)];
+            let act = Act { pass: g.pass, pitch: g.pitch, swing: g.swing, look: g.look_side, crouch: g.crouch, hold: holds.map(|h| h.is_some()) };
+            tweaks.insert((m, inst[m].len()), act);
             flashes.insert((m, inst[m].len()), flash(g.since));
             inst[m].push((clip, gt, whole, g.body as u32, 1.0));
+            let pack = g.pack.as_deref().and_then(|n| drawn(&self.list, n)).zip(back_of(&l.model));
+            if g.hurt == 0 && pack.is_none() && act.hold == [false; 2] {
+                continue;
+            }
+            let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
+            tweak(&l.model, &mut pose, &act);
             if g.hurt > 0 {
-                let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
-                tweak(&l.model, &mut pose, g.pitch, g.swing, g.look_side, g.crouch);
                 hurt.extend(wounds_on(&l.model, whole, &pose, g.id, g.hurt).into_iter().map(|w| (w, g.body as u32, g.pass)));
             }
-            // what it holds, when a model has its name: in its right hand, standing in the fist, turned with the arm
-            // (and the offhand's in its left, ADR 0321)
-            let held_by = [(g.item.as_deref(), hand_part(&l.model)), (g.off.as_deref(), left_hand_part(&l.model))].into_iter().filter_map(|(n, a)| n.and_then(|n| drawn(&self.list, n)).zip(a));
-            for (side, (i, a)) in held_by.enumerate() {
-                let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
-                tweak(&l.model, &mut pose, g.pitch, g.swing, g.look_side, g.crouch);
-                let hand = whole * pose[a];
-                let part = &l.model.parts[a];
-                let at = hand.transform_point3(Vec3::new(part.size[0] as f32 * 0.5, 0.0, part.size[2] as f32 * 0.5));
-                let [x, y, z] = [hand.x_axis, hand.y_axis, hand.z_axis].map(|v| v.truncate().normalize_or_zero());
-                let s = self.list[i].0.model.item.unwrap_or(engine::models::ITEM_M);
-                let o = at - (x + z) * (s * 0.5) - y * (s * 0.25);
-                let cell = Mat4::from_cols((x * s).extend(0.0), (y * s).extend(0.0), (z * s).extend(0.0), o.extend(1.0));
-                // a gun or a drill points along the arm
-                let c = Vec3::splat(0.5);
-                let cell = if barrelled(&self.list[i].0.name) { cell * Mat4::from_translation(c) * Mat4::from_rotation_y(std::f32::consts::FRAC_PI_2) * Mat4::from_rotation_z(-std::f32::consts::FRAC_PI_2) * Mat4::from_translation(-c) } else { cell };
-                tweaks.insert((i, inst[i].len()), (g.pass, 0.0, 0.0, 0.0, 0.0));
-                inst[i].push((idle(i), t, cell * self.list[i].0.held(), g.body as u32, 1.0));
-                flames.push((2 + 2 * g.id as u64 + side as u64, i, cell * self.list[i].0.held(), g.body));
+            let own = Act { pass: g.pass, ..Act::default() };
+            if let Some((i, (part, at))) = pack {
+                let back = whole * pose[part];
+                tweaks.insert((i, inst[i].len()), own);
+                inst[i].push((idle(i), t, back * pack_on(&self.list[i].0, at, 1.0 / back.x_axis.truncate().length().max(1e-6)), g.body as u32, 1.0));
+            }
+            let hands = [hand_part(&l.model), left_hand_part(&l.model)];
+            for (side, (i, a)) in holds.into_iter().zip(hands).enumerate().filter_map(|(k, (i, a))| Some((k, (i?, a?)))) {
+                let it = &self.list[i].0;
+                // a tool chops: its head ahead at the swing's peak
+                let chop = if side == 0 && !barrelled(&it.name) && !it.name.starts_with(HELD) { act.swing.clamp(0.0, 1.0) * CHOP } else { 0.0 };
+                let x = fist(&l.model, &pose, whole, a) * Mat4::from_rotation_z(if side == 0 { LEAN_OUT } else { -LEAN_OUT }) * Mat4::from_rotation_x(chop) * in_fist(it);
+                tweaks.insert((i, inst[i].len()), own);
+                inst[i].push((idle(i), t, x, g.body as u32, 1.0));
+                flames.push((2 + 2 * g.id as u64 + side as u64, i, x, g.body));
             }
         }
         // the ropes: their model once a metre or so, the hook at the end
@@ -2571,7 +2774,7 @@ impl Models {
         if let Some(w) = by_name(WOUND) {
             for (x, body, pass) in hurt {
                 if pass != 0 {
-                    tweaks.insert((w, inst[w].len()), (pass, 0.0, 0.0, 0.0, 0.0));
+                    tweaks.insert((w, inst[w].len()), Act { pass, ..Act::default() });
                 }
                 inst[w].push((idle(w), t, x, body, 1.0));
             }
@@ -2785,7 +2988,7 @@ impl Models {
                         None => l.model.pose(c.map(|c| l.model.clips[c].name.as_str()), *t as f32),
                     };
                     if let Some(w) = tweaks.get(&(m, k)) {
-                        tweak(&l.model, &mut p, w.1, w.2, w.3, w.4);
+                        tweak(&l.model, &mut p, w);
                     }
                     if let (Some((_, bar)), Some(i)) = (alight.get(&(m, k)), needle) {
                         let c = Vec3::from(l.model.parts[i].pivot);
@@ -2830,7 +3033,7 @@ impl Models {
                     let r = (*x * sc(*s) * poses[k][pi]).transpose();
                     // (a figure too: its own shadow's boxes would shade it, ADR 0208)
                     let mine = [held, held_off].contains(&Some((m, k)));
-                    let hand = if mine { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.0) };
+                    let hand = if mine { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.pass) };
                     // (bit 0: the first person's view model, drawn in front of the world; bit 1 a fire or a light, `BURNS`; bits 8-15 its red flash, 16-23 its cracks; vs_model)
                     // (a clear pipe's water part tinted by its liquid, bits 24-31, `tint_of`)
                     let tint = bores.get(&(m, k)).filter(|_| l.model.parts.get(owner(pi)).is_some_and(|p| p.name == WATER)).map_or(0, |s| s.tint);
@@ -4238,14 +4441,14 @@ want {want:?}");
         };
         assert!(m.put(cube("file").unwrap()));
         m.based();
-        m.want_held([Some("granite"), Some("basalt")]);
+        m.want_held(["granite", "basalt"]);
         assert!(m.build_held(1, cube));
         assert_eq!(names(&m), ["file", "granite", "basalt"]);
         assert!(!m.build_held(1, cube), "the same hand builds nothing");
         assert!(m.build_held(2, cube), "new paintings build them again");
         assert_eq!(names(&m), ["file", "granite", "basalt"]);
-        m.want_held([Some("basalt"), Some("basalt")]);
-        assert!(m.build_held(2, cube));
+        m.want_held(["basalt", "basalt"]);
+        assert!(m.build_held(2, |n| panic!("{n} is made already")));
         assert_eq!(names(&m), ["file", "basalt"], "one cube for both hands");
         // a dressed look arrives (`take`): it goes where the cubes were, and they after it
         m.drop_held();
@@ -4259,7 +4462,7 @@ want {want:?}");
         m.based();
         assert!(m.build_held(2, cube));
         assert_eq!(names(&m), ["new", "basalt"]);
-        m.want_held([None, None]);
+        m.want_held([]);
         assert!(m.build_held(2, cube));
         assert_eq!(names(&m), ["new"], "an empty hand leaves none");
         // no room: refused, and nothing of it counted
@@ -4599,7 +4802,7 @@ want {want:?}");
     }
 
     /// A model of `data/models` loaded as `load` loads it: its painting, its boxes, its pictures.
-    fn shipped(name: &str) -> Loaded {
+    pub(super) fn shipped(name: &str) -> Loaded {
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
         let text = std::fs::read_to_string(dir.join(format!("{name}.toml"))).unwrap();
@@ -4630,31 +4833,33 @@ want {want:?}");
             };
             let wear = parts.map(|n| it(&format!("{set} {n}")));
             let base = shipped(look);
-            let l = dress(&base, [wear[0], wear[1], wear[2], wear[3], it("steam jetpack")]).unwrap();
-            let poses = l.model.pose(None, 0.0);
-            let painted = l.model.parts.iter().zip(&base.model.parts).flat_map(|(p, o)| p.boxes.iter().enumerate().map(move |(k, b)| ((p.name.clone(), k >= o.boxes.len()), b)));
-            let boxes: Vec<((String, bool), Vec3, Vec3)> = (painted.zip(&l.boxes))
-                .filter(|((_, b), _)| b.turn == [0.0; 3])
-                .map(|((name, b), (part, f))| {
-                    let x = poses[*part] * *f;
-                    let (a, z) = (x.transform_point3(Vec3::ZERO), x.transform_point3(Vec3::from(b.size.map(|v| v as f32))));
-                    (name, a.min(z), a.max(z))
-                })
-                .collect();
-            let px = (poses[l.boxes[0].0] * l.boxes[0].1).x_axis.length();
-            let mut bad = Vec::new();
-            for (i, a) in boxes.iter().enumerate() {
-                for b in boxes[i + 1..].iter().filter(|b| a.0 .1 || b.0 .1) {
-                    for ax in 0..3 {
-                        let (u, v) = ((ax + 1) % 3, (ax + 2) % 3);
-                        let over = (a.2[u].min(b.2[u]) - a.1[u].max(b.1[u])).min(a.2[v].min(b.2[v]) - a.1[v].max(b.1[v]));
-                        if over > 0.05 * px && ((a.1[ax] - b.1[ax]).abs() < 0.01 * px || (a.2[ax] - b.2[ax]).abs() < 0.01 * px) {
-                            bad.push(format!("{} and {}, axis {ax}", a.0 .0, b.0 .0));
+            for back in ["steam jetpack", "hide pack"] {
+                let l = dress(&base, [wear[0], wear[1], wear[2], wear[3], it(back)]).unwrap();
+                let poses = l.model.pose(None, 0.0);
+                let painted = l.model.parts.iter().zip(&base.model.parts).flat_map(|(p, o)| p.boxes.iter().enumerate().map(move |(k, b)| ((p.name.clone(), k >= o.boxes.len()), b)));
+                let boxes: Vec<((String, bool), Vec3, Vec3)> = (painted.zip(&l.boxes))
+                    .filter(|((_, b), _)| b.turn == [0.0; 3])
+                    .map(|((name, b), (part, f))| {
+                        let x = poses[*part] * *f;
+                        let (a, z) = (x.transform_point3(Vec3::ZERO), x.transform_point3(Vec3::from(b.size.map(|v| v as f32))));
+                        (name, a.min(z), a.max(z))
+                    })
+                    .collect();
+                let px = (poses[l.boxes[0].0] * l.boxes[0].1).x_axis.length();
+                let mut bad = Vec::new();
+                for (i, a) in boxes.iter().enumerate() {
+                    for b in boxes[i + 1..].iter().filter(|b| a.0 .1 || b.0 .1) {
+                        for ax in 0..3 {
+                            let (u, v) = ((ax + 1) % 3, (ax + 2) % 3);
+                            let over = (a.2[u].min(b.2[u]) - a.1[u].max(b.1[u])).min(a.2[v].min(b.2[v]) - a.1[v].max(b.1[v]));
+                            if over > 0.05 * px && ((a.1[ax] - b.1[ax]).abs() < 0.01 * px || (a.2[ax] - b.2[ax]).abs() < 0.01 * px) {
+                                bad.push(format!("{} and {}, axis {ax}", a.0 .0, b.0 .0));
+                            }
                         }
                     }
                 }
+                assert!(bad.is_empty(), "{look} {set}, {back}: {} faces shared: {bad:?}", bad.len());
             }
-            assert!(bad.is_empty(), "{look} {set}: {} faces shared: {bad:?}", bad.len());
         }
     }
 
@@ -4748,7 +4953,7 @@ want {want:?}");
         let (head, arm, body) = (part(HEAD), part(ARM), part("body"));
         let rest = l.model.pose(None, 0.0);
         let mut p = rest.clone();
-        tweak(&l.model, &mut p, 0.6, 1.0, 0.0, 0.0);
+        tweak(&l.model, &mut p, &Act { pitch: 0.6, swing: 1.0, ..Act::default() });
         // the middle of the face (the head's +z side) rises and the neck stays put
         let size = |i: usize| Vec3::new(l.model.parts[i].size[0] as f32, l.model.parts[i].size[1] as f32, l.model.parts[i].size[2] as f32);
         let face = size(head) * Vec3::new(0.5, 0.5, 1.0);
@@ -4762,7 +4967,7 @@ want {want:?}");
         assert_eq!(p[body], rest[body]);
         // level and at rest nothing changes
         let mut q = rest.clone();
-        tweak(&l.model, &mut q, 0.0, 0.0, 0.0, 0.0);
+        tweak(&l.model, &mut q, &Act::default());
         assert!(q.iter().zip(&rest).all(|(a, b)| a.abs_diff_eq(*b, 1e-5)));
     }
 
@@ -4774,7 +4979,7 @@ want {want:?}");
         let part = |n: &str| l.model.parts.iter().position(|p| p.name == n).unwrap();
         let rest = l.model.pose(None, 0.0);
         let mut p = rest.clone();
-        tweak(&l.model, &mut p, 0.0, 0.0, 0.0, CROUCH_LEAN);
+        tweak(&l.model, &mut p, &Act { crouch: CROUCH_LEAN, ..Act::default() });
         let top = |q: &[Mat4]| q[part(HEAD)].transform_point3(Vec3::new(2.0, 4.0, 1.0));
         let (was, now) = (top(&rest), top(&p));
         assert!(now.y < was.y - 0.05 && now.z > was.z + 0.1, "the head from {was} to {now}");
@@ -4817,5 +5022,127 @@ mod hand_tests {
         let mut old = ape.clone();
         old.parts.retain(|p| p.name != "fore_r");
         assert_eq!(hand_part(&old).map(|i| old.parts[i].name.as_str()), Some("arm_r"));
+    }
+}
+
+#[cfg(test)]
+mod figure_tests {
+    use super::tests::shipped;
+    use super::*;
+
+    fn rows() -> String {
+        include_str!("../../../data/creatures.toml").replace("\r\n", "\n")
+    }
+
+    /// Figures as the game draws them, their models and what they hold and wear from the files; each piece with its model.
+    pub(super) fn drawn_figures(names: &[&str], figures: Vec<Figure>) -> Models {
+        let w = World::new(768, 256, 1);
+        let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
+        let mut list: Vec<Loaded> = names.iter().map(|n| if let Some(b) = n.strip_prefix(HELD) { held_block(b).unwrap_or_else(|| held_cube(b, &[[120, 90, 60, 255]; 256], &[[120, 90, 60, 255]; 256])) } else { shipped(n) }).collect();
+        animal_clips(&mut list, &rows());
+        for f in &figures {
+            if let Some((look, wear)) = f.look.split_once(DRESSED) {
+                let wear: Vec<u16> = wear.split(',').map(|w| w.parse().unwrap()).collect();
+                let base = list.iter().find(|l| l.name == look).unwrap().clone();
+                list.push(dress(&base, wear.try_into().unwrap()).unwrap());
+            }
+        }
+        m.list = list.into_iter().enumerate().map(|(k, l)| { let p = l.quads.iter().enumerate().map(|(i, q)| ((k * 1_000_000 + i * 1000) as u32, q.len() as u32)).collect(); (l, p) }).collect();
+        m.figures = figures;
+        let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, (w.bodies[0].centre + DVec3::Y * 1e4, DVec3::X, DVec3::Y), 0.0, None, &[], &mut fx, &mut audio);
+        m
+    }
+
+    /// One standing at x, its feet at 0, looking along +z.
+    pub(super) fn one(look: &str, x: f64, wear: [u16; 5], item: Option<&str>) -> Figure {
+        let pack = pack_seen(wear);
+        Figure { id: 1, look: dressed_name(look, wear), body: 0, at: DVec3::X * x, fwd: DVec3::Z, up: DVec3::Y, clip: crate::looks::IDLE, t: 0.0, pass: 0, pitch: 0.0, swing: 0.0, lean: 0.0, item: item.map(str::to_string), off: None, pack, hurt: 0, since: f32::MAX, crouch: 0.0, look_side: 0.0 }
+    }
+
+    /// The least and most corner of model `k`'s pieces drawn, m.
+    pub(super) fn span(m: &Models, k: usize) -> [Vec3; 2] {
+        let l = &m.list[k].0;
+        let mut b = [Vec3::MAX, Vec3::MIN];
+        for p in m.pieces.iter().filter(|p| p.q0 as usize / 1_000_000 == k) {
+            let x = Mat4::from_cols(glam::Vec4::from(p.x[0]), glam::Vec4::from(p.x[1]), glam::Vec4::from(p.x[2]), glam::Vec4::W).transpose();
+            let i = p.q0 as usize % 1_000_000 / 1000 - l.model.parts.len();
+            let (part, _) = l.boxes[i];
+            let first = l.boxes[..i].iter().filter(|q| q.0 == part).count();
+            let s = Vec3::from(l.model.parts[part].boxes[first].size.map(|v| v as f32));
+            for c in 0..8 {
+                let v = x.transform_point3(s * Vec3::new((c & 1) as f32, (c >> 1 & 1) as f32, (c >> 2) as f32));
+                b = [b[0].min(v), b[1].max(v)];
+            }
+        }
+        b
+    }
+
+    const LOOKS: [&str; 5] = [FIGURE, "ape chimp brown", "ape gorilla black", "ape orangutan ginger", "ape mandrill blue"];
+
+    /// F9, 2026-12-23: "I cannot see the pack on my back". A worn pack hangs behind every look's back, over whatever it wears, off
+    /// the ground and under the top of its head.
+    #[test]
+    fn a_worn_pack_is_seen_on_every_back() {
+        let it = |n: &str| engine::items::ITEMS.named(n).unwrap();
+        let sets = [[0; 4], ["steel helmet", "steel chestplate", "steel leggings", "steel boots"].map(it)];
+        for (look, pack, set) in LOOKS.iter().flat_map(|l| ["basket", "hide pack", "frame pack"].into_iter().flat_map(move |p| sets.into_iter().map(move |s| (*l, p, s)))) {
+            // (the plain ape keeps no painting to be dressed on)
+            let wear = if look == FIGURE { None } else { Some([set[0], set[1], set[2], set[3], it(pack)]) };
+            let f = Figure { pack: Some(pack.into()), ..one(look, 0.0, wear.unwrap_or([0; 5]), None) };
+            let bare = span(&drawn_figures(&[look, pack], vec![one(look, 0.0, [0; 5], None)]), 0);
+            let [lo, hi] = span(&drawn_figures(&[look, pack], vec![f]), 1);
+            let at = format!("{look}, {pack}, {}: {lo} to {hi}, the ape {} to {}", if set[0] == 0 { "bare" } else { "in steel" }, bare[0], bare[1]);
+            assert!(hi.z < 0.0 && hi.z > -0.45, "against the back: {at}");
+            assert!(lo.y > 0.25 && hi.y < bare[1].y + 0.05, "over the legs, under the head's top: {at}");
+            assert!(hi.x - lo.x > 0.25 && (hi.x + lo.x).abs() < 0.25, "in the middle: {at}");
+        }
+    }
+
+    /// F9, 2026-12-23: "now u cannot see anything they are holding". What is held stands out ahead of the body in both hands, off the
+    /// ground; a tool's head ahead of its handle; and a strike brings it ahead and down.
+    #[test]
+    fn a_held_thing_is_held_out_ahead() {
+        for (look, item) in LOOKS.iter().flat_map(|l| ["flint pick", "copper axe", "torch", "copper ingot", "water bucket", "held:granite"].map(|i| (*l, i))) {
+            let named = item.trim_start_matches(HELD);
+            let m = |f: Figure| span(&drawn_figures(&[look, item], vec![f]), 1);
+            let right = m(one(look, 0.0, [0; 5], Some(named)));
+            let left = m(Figure { off: Some(named.into()), ..one(look, 0.0, [0; 5], None) });
+            for (side, [lo, hi], s) in [("right", right, -1.0), ("left", left, 1.0)] {
+                let mid = (lo + hi) * 0.5;
+                assert!(mid.z > 0.1 && mid.x * s > 0.3, "{look}: the {item} in its {side} hand at {mid}");
+                assert!(lo.y > 0.03, "{look}: the {item} at {lo} drags on the ground");
+            }
+            if item.contains(' ') && !item.ends_with("ingot") && !item.ends_with("bucket") {
+                let [lo, hi] = m(Figure { swing: 1.0, ..one(look, 0.0, [0; 5], Some(named)) });
+                assert!((lo.z + hi.z) * 0.5 > (right[0].z + right[1].z) * 0.5 + 0.1, "{look}: the {item} strikes ahead, {lo} to {hi}");
+            }
+        }
+    }
+
+    /// Others' blocks are asked for near ones first, each once; and packs share one dressed look.
+    #[test]
+    fn others_blocks_are_drawn_and_packs_share_a_look() {
+        let it = |n: &str| engine::items::ITEMS.named(n).unwrap();
+        let (granite, basalt, pick) = (it("granite"), it("basalt"), it("copper pick"));
+        assert_eq!(blocks_in_hands([(5.0, [granite, 0]), (3.0, [basalt, granite]), (2.0, [pick, 0]), (90.0, [it("planks"), 0])].into_iter()), ["basalt", "granite"]);
+        let kinds: Vec<u16> = (1..400).filter(|&i| block_in_hand(engine::items::ITEMS.name(i))).take(HELD_MOST + 4).collect();
+        let crowd = (0..40).map(|k| (20.0, [kinds[k % kinds.len()], 0])).chain([(1.0, [granite, 0])]);
+        let got = blocks_in_hands(crowd);
+        assert!(got.len() == HELD_MOST && got.iter().any(|n| n == "granite"), "the nearest is among them: {got:?}");
+        assert_eq!(pack_seen([0, 0, 0, 0, it("hide pack")]).as_deref(), Some("hide pack"));
+        assert!(pack_seen([0, 0, 0, 0, it("steam jetpack")]).is_none() && pack_seen([0; 5]).is_none());
+        let on = |n: &str| dressed_name("ape chimp brown", [0, 0, 0, 0, it(n)]);
+        assert!(on("basket") == on("frame pack") && on("basket") != on("steam jetpack"));
+    }
+
+    /// A walking ape's load stays before it: "everytwhing swings around a lot".
+    #[test]
+    fn a_held_thing_hardly_swings_in_the_walk() {
+        for clip in [crate::looks::WALK, crate::looks::RUN] {
+            let at: Vec<Vec3> = (0..12).map(|k| { let [a, b] = span(&drawn_figures(&["ape chimp brown", "torch"], vec![Figure { clip, t: k as f64 * 0.05, ..one("ape chimp brown", 0.0, [0; 5], Some("torch")) }]), 1); (a + b) * 0.5 }).collect();
+            let far = at.iter().flat_map(|a| at.iter().map(move |b| (a.z - b.z).abs())).fold(0.0, f32::max);
+            assert!(far < 0.2 && far > 0.005, "{clip}: it goes {far} m back and forth");
+        }
     }
 }

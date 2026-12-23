@@ -131,9 +131,23 @@ rises forward 1.4 rad at a swing's peak (`engine::hand`'s curve: once when `Move
 while it holds a dig; this player's own by its own swing); the item in hand (the roster's `hand`), when a model
 has its name, stands in the right fist and turns with the arm. The inventory's figure is the player's look (every
 look has its large picture).
-Open: the look is chosen by `/look` only (no screen for it); a block in hand without a model of its name is not
-shown in the fist; a figure in space (between the bodies) is not drawn; the walk and run clips change phase once
+Open: the look is chosen by `/look` only (no screen for it); a figure in space (between the bodies) is not drawn; the walk and run clips change phase once
 at the change between them.
+
+### A figure carries: the pack on its back, its hands before it [draft, 2026-12-23]
+The developer (F9, 2026-12-23): "I cannot see the pack on my back [...] hold their arms a little bit less on the ground and a
+bit curved in front of them [...] now u cannot see anything they are holding and everytwhing swings around a lot".
+- **The pack** (basket, hide pack, frame pack) hangs on every figure's back as its item's own model, 1.15 times its item size
+  (`models.rs` `pack_on`), its two straps on the look (`straps`; every pack shares one dressed look). Others see it:
+  `net::Player::wear`'s fifth place is now the pack or the steam gear (`items::seen_worn`), no new `PROTOCOL`; a client of before
+  draws a steam tank for it. Not drawn on one lying in bed.
+- **The arms hang bent**: four more numbers of a `data/creatures.toml` row, `arm_ahead`, `arm_out`, `elbow_bend` (degrees) and
+  `arm_swing` (of the legs' swing; 0.8 when left out). The ape's: 4, 9, 44 and 0.3.
+- **A hand that holds something** is carried before the body and out to its side, so it is seen past the shoulder from behind, and
+  keeps a fifth of the walk's swing (`carry`). A tool is held by its handle, upright, its head ahead; a gun or a drill points along
+  the arm; a bucket hangs; a lump or a block lies on the palm (`in_fist`). A strike brings arm and tool ahead and down.
+- **Blocks without a model** are now seen in others' hands and one's own from outside, as their cube: the nearest 16 kinds within 48 m.
+Open: a corpse has no pack; the shadow is still of an ape with straight arms and no pack.
 
 ### The ground answers the feet: prints, kicked grains, ripples [0266, 2026-11-27]
 The developer (2026-11-27) asked for more feedback from the world; "Ground reacts" second. At each of this player's
