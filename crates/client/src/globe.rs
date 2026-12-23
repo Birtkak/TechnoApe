@@ -200,6 +200,7 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
     let lake: std::collections::HashSet<u32> = map.lakes.iter().map(|l| l.0).collect();
     // an airless crust's map (Luna's, Mars's): its kinds' colours and relief below the datum too
     let venus = engine::bake::venus::is(map.version);
+    let own = engine::bake::crusts::of(map.version);
     let (luna, mars, icy) = (map.crust(), engine::bake::mars::is(map.version), engine::bake::icy::is(map.version));
     // the ground's height a texel, the sea's level over a sea: its span over the body's radius (the columns, a metre
     // each, 4 n round) is how far the globe's surface stands out (`RELIEF`)
@@ -229,6 +230,8 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
                 VENUS[(map.biome[c].saturating_sub(engine::bake::venus::PLAIN) as usize).min(7)].map(f32::from)
             } else if engine::bake::mercury::is(map.version) {
                 MERCURY[(map.biome[c].saturating_sub(engine::bake::mercury::FIRST) as usize).min(8)].map(f32::from)
+            } else if let Some(c) = own {
+                c.colour(map.biome[cells[k]]).map(f32::from)
             } else if mars {
                 MARS[(map.biome[c].saturating_sub(engine::bake::mars::HIGHLAND) as usize).min(10)].map(f32::from)
             } else if luna {
@@ -330,7 +333,11 @@ pub const RAIN: [(f32, [f32; 3]); 4] = [(0.05, [150.0, 200.0, 230.0]), (1.0, [60
 pub const RAIN_FROM: f32 = 0.05;
 pub const DRY: [f32; 3] = [150.0, 130.0, 95.0];
 pub const CLOUD: [f32; 3] = [205.0, 205.0, 210.0];
-/// The rock provinces (`bake::rock::NAMES`, in id order).
+/// Rock province `k`'s colour: `ROCK`'s, then its crust's in the table (`bake::crusts`).
+pub fn rock_colour(k: usize) -> [f32; 3] {
+    ROCK.get(k).copied().or_else(|| engine::bake::crusts::CRUSTS.iter().find(|c| c.rocks().contains(&k)).map(|c| c.provinces[k - c.rocks().start].1)).unwrap_or(NONE)
+}
+/// The rock provinces (`bake::rock::OWN`, in id order).
 pub const ROCK: [[f32; 3]; 22] =
     [[200.0, 120.0, 120.0], [210.0, 190.0, 130.0], [150.0, 110.0, 180.0], [220.0, 110.0, 60.0], [90.0, 170.0, 90.0], [50.0, 70.0, 130.0], [215.0, 215.0, 205.0], [70.0, 70.0, 80.0], [190.0, 150.0, 60.0],
      [175.0, 95.0, 65.0], [215.0, 140.0, 90.0], [85.0, 60.0, 60.0], [235.0, 215.0, 180.0], [225.0, 235.0, 245.0],
@@ -373,7 +380,7 @@ fn field_colour(mode: Mode, map: &Map, c: usize, z: f32, d: DVec3, air: &Fields,
     let rgb = match mode {
         Mode::Terrain | Mode::Factory => unreachable!("the terrain is `image`'s"),
         Mode::Height => return ramp(heights, z),
-        Mode::Rock => return rock_at(map, c).map_or(NONE, |r| ROCK[(r as usize).min(ROCK.len() - 1)]),
+        Mode::Rock => return rock_at(map, c).map_or(NONE, |r| rock_colour(r as usize)),
         Mode::Heat if dust.is_some() => return ramp(&DUST_HEAT, dust.unwrap().at(d) as f32),
         Mode::Heat => air.get(d, 0).or_else(|| map.climate.as_ref().zip(map.air.as_ref()).map(|(cl, g)| cl.theta_at(g, d))).map_or(NONE, |t| ramp(&HEAT, t - cool())),
         Mode::Wind => air.get(d, 3).zip(air.get(d, 4)).map_or(NONE, |(e, n)| ramp(&WIND, e.hypot(n))),
@@ -423,6 +430,9 @@ pub fn rock_at(map: &Map, c: usize) -> Option<u8> {
     }
     if engine::bake::mercury::is(map.version) {
         return map.biome.get(c).map(|&k| engine::bake::mercury::province(k));
+    }
+    if let Some(own) = engine::bake::crusts::of(map.version) {
+        return map.biome.get(c).and_then(|&k| own.rock(k));
     }
     map.rock.get(c).copied()
 }

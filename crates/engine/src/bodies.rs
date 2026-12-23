@@ -37,6 +37,10 @@ pub struct Planet {
     /// The sun's height in `icy` or `airless` as the system's own maths makes it: a map from before `world::SAME_MATHS` was
     /// baked from it and names its file by it (0 where neither reads it).
     pub was: f64,
+    /// The entry of `bake::crusts` its row's `crust` names, in place of all of the above.
+    pub crust: Option<&'static crate::bake::crusts::Crust>,
+    /// The sun's height over its equator, rad, that a crust of that table is baked with (0 without one).
+    pub high: f64,
 }
 
 impl Bake {
@@ -160,6 +164,7 @@ struct Raw {
     old: Option<Old>,
     sun_density: Option<f64>,
     age: Option<f64>,
+    crust: Option<String>,
     #[serde(default)]
     since: u8,
     gases: Option<RawGases>,
@@ -541,23 +546,31 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             return Err(format!("body '{}': colour {c:?} is red, green and blue, each from 0 to 1", r.name));
         }
         if let Some(s) = &r.stages {
-            crate::bake::check(s, parent.is_some()).map_err(|e| format!("body '{}': {e}", r.name))?;
+            // (a crust of the table reads its own list, so a moon's may hold what a planet's may)
+            crate::bake::check(s, parent.is_some() && r.crust.is_none()).map_err(|e| format!("body '{}': {e}", r.name))?;
         }
         // an icy body's crust (`bake::icy`, step 6c): Luna's stages on ice, with no lava to flood it
-        let icy = r.kind == Kind::Icy && r.stages.is_some();
+        let icy = r.kind == Kind::Icy && r.stages.is_some() && r.crust.is_none();
+        // a crust of its own (`bake::crusts`)
+        let crust = match &r.crust {
+            Some(c) if r.stages.as_ref().is_none_or(|s| s[0] != Stage::Crust) => return Err(format!("body '{}': crust '{c}' needs stages that start with 'crust'", r.name)),
+            Some(c) => Some(crate::bake::crusts::named(c).ok_or(format!("body '{}': no crust '{c}' in bake/crusts.rs", r.name))?),
+            None => None,
+        };
         match &r.stages {
             Some(s) if icy && s[0] != Stage::Crust => return Err(format!("body '{}': an icy body bakes on a 'crust', not on plates", r.name)),
             Some(s) if icy && s.contains(&Stage::Volcanism) => return Err(format!("body '{}': stage 'volcanism' is not built yet on an icy crust", r.name)),
             _ => {}
         }
         // a planet's crust (`bake::mars`) reads its surface's age; no other bake does
-        let planet = r.stages.as_ref().is_some_and(|s| s[0] == Stage::Crust) && parent.is_none() && !icy;
+        let planet = r.stages.as_ref().is_some_and(|s| s[0] == Stage::Crust) && parent.is_none() && !icy && crust.is_none();
         let planet = match (planet, r.age.unwrap_or(1.0)) {
-            (true, a) if a > 0.0 && a <= 1.0 => Some(Planet { name: r.name.clone(), age: a, icy: None, airless: (r.gases.is_none() && !r.stages.as_ref().is_some_and(|s| s.contains(&Stage::Erosion))).then_some(0.0), was: 0.0, hot: r.stages.as_ref().is_some_and(|s| s.contains(&Stage::Climate)) }),
+            (true, a) if a > 0.0 && a <= 1.0 => Some(Planet { name: r.name.clone(), age: a, icy: None, airless: (r.gases.is_none() && !r.stages.as_ref().is_some_and(|s| s.contains(&Stage::Erosion))).then_some(0.0), was: 0.0, hot: r.stages.as_ref().is_some_and(|s| s.contains(&Stage::Climate)), crust: None, high: 0.0 }),
             (true, a) => return Err(format!("body '{}': age {a} is the share of the craters its surface has collected, over 0 and at most 1", r.name)),
+            (false, a) if crust.is_some() && a > 0.0 && a <= 1.0 => Some(Planet { name: r.name.clone(), age: a, icy: None, airless: None, was: 0.0, hot: false, crust, high: 0.0 }),
             (false, _) if r.age.is_some() => return Err(format!("body '{}': age is read only by a planet's crust (stages starting with 'crust' on a body that circles the sun)", r.name)),
             // kept by its row's name and hash as a planet's map is (`mars::file`), baked on ice
-            _ if icy => Some(Planet { name: r.name.clone(), age: 1.0, icy: Some(0.0), airless: None, was: 0.0, hot: false }),
+            _ if icy => Some(Planet { name: r.name.clone(), age: 1.0, icy: Some(0.0), airless: None, was: 0.0, hot: false, crust: None, high: 0.0 }),
             _ => None,
         };
         // the sun at its highest over its equator (`luna::sun_high`): a moon of a body that is not the home sees the
@@ -568,14 +581,14 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
                 crate::sky::INCLINATION + (crate::bake::luna::sun_high(None, None) - crate::sky::INCLINATION) * far
             }
             // an airless planet turns with its pole square to its orbit: the sun's disc alone, as wide as its distance makes it
-            None if planet.as_ref().is_some_and(|p| p.airless.is_some()) => {
+            None if planet.as_ref().is_some_and(|p| p.airless.is_some() || p.crust.is_some()) => {
                 let far = rows[0].sun.unwrap_or(1.0) / (r.sun.unwrap_or(1.0) / r.size.unwrap_or(1.0));
                 (crate::bake::luna::sun_high(None, None) - crate::sky::INCLINATION) * far
             }
             None => crate::bake::luna::sun_high(r.size, orbit),
         };
         let (high, was) = (crate::same::on_this_thread(false, &high), crate::same::on_this_thread(true, &high));
-        let planet = planet.map(|p| Planet { icy: p.icy.map(|_| high), airless: p.airless.map(|_| high), was: if p.icy.or(p.airless).is_some() { was } else { 0.0 }, ..p });
+        let planet = planet.map(|p| Planet { icy: p.icy.map(|_| high), airless: p.airless.map(|_| high), was: if p.icy.or(p.airless).is_some() { was } else { 0.0 }, high: if p.crust.is_some() { high } else { 0.0 }, ..p });
         let gases = match &r.gases {
             Some(g) => Some(g.gases().map_err(|e| format!("body '{}': {e}", r.name))?),
             None if r.air => return Err(format!("body '{}': air = true needs its gases ([body.gases])", r.name)),
@@ -864,7 +877,7 @@ mix = { xe = 1.0 }
         }
         assert!(stages("[\"crust\", \"impacts\", \"age\"]").is_err(), "no stage 'age'");
         let ok = planet("stages = [\"crust\", \"impacts\", \"volcanism\", \"erosion\", \"ice\"]\nage = 0.5\n").unwrap();
-        assert_eq!(ok[2].bake.as_ref().unwrap().2, Some(Planet { name: "D".into(), age: 0.5, icy: None, airless: None, was: 0.0, hot: false }));
+        assert_eq!(ok[2].bake.as_ref().unwrap().2, Some(Planet { name: "D".into(), age: 0.5, icy: None, airless: None, was: 0.0, hot: false, crust: None, high: 0.0 }));
         assert_eq!(planet("stages = [\"crust\", \"impacts\"]\n").unwrap()[2].bake.as_ref().unwrap().2.as_ref().map(|p| p.age), Some(1.0), "an age of 1 when not given");
         // a moon's crust is Luna's kind: no age, no planet
         assert_eq!(stages("[\"crust\", \"impacts\"]").unwrap()[1].bake.as_ref().unwrap().2, None);
@@ -880,7 +893,7 @@ mix = { xe = 1.0 }
         assert_eq!(m.n / crate::world::CS, 104, "13 x 8 chunks, as Luna's 52 are 13 x 4");
         let b = m.bake.as_ref().unwrap();
         assert_eq!(b.0, [Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Ice]);
-        assert_eq!(b.2, Some(Planet { name: "Mars".into(), age: 1.0, icy: None, airless: None, was: 0.0, hot: false }));
+        assert_eq!(b.2, Some(Planet { name: "Mars".into(), age: 1.0, icy: None, airless: None, was: 0.0, hot: false, crust: None, high: 0.0 }));
         assert_eq!(b.version(), crate::bake::mars::VERSION);
         assert_eq!((m.makeup.kind, m.makeup.iron, m.makeup.heat, m.makeup.density), (Kind::Rocky, 0.5, 1.0, [2900.0, 3500.0, 6700.0]));
         assert_eq!(m.sun, Some(1.5 * 23500.0 * 1.85), "1.5 AU in its radii");
@@ -919,7 +932,7 @@ mix = { xe = 1.0 }
         assert_eq!(sizes(&BODIES, 6144, 1664), [6144, 1664, 3328, 67584, 1536, 5888, 2368]);
         let b = c.bake.as_ref().unwrap();
         assert_eq!(b.0, [Stage::Crust, Stage::Impacts, Stage::Ice]);
-        assert_eq!(b.2, Some(Planet { name: "Callisto".into(), age: 1.0, icy: Some(b.1), airless: None, was: b.2.as_ref().unwrap().was, hot: false }));
+        assert_eq!(b.2, Some(Planet { name: "Callisto".into(), age: 1.0, icy: Some(b.1), airless: None, was: b.2.as_ref().unwrap().was, hot: false, crust: None, high: 0.0 }));
         assert_eq!(b.version(), crate::bake::icy::VERSION);
         assert!(b.file(1, 1536).to_str().unwrap().contains("-callisto-"), "named by its row: {:?}", b.file(1, 1536));
         // the sun at its highest over its equator: the orbit's tilt and the sun's disc, five times smaller than from
