@@ -735,7 +735,7 @@ of it again, and the autopilot says so before the trip, but flies.
   numbers (7.77 MN at 2580 m/s) and a tank of 27 t in a lighter shell than 27 small ones. Tanks that touch are filled as one.
 - `ship life support` runs on its own fuel cell, no wire: with an oxygen tank in it, it keeps the closed cabin it stands in fit to breathe, in
   flight and landed, at the habitat air unit's figures. An open hatch or a hole loses the air. A small ship may fly without it, in suits.
-- **Ships fill up at the space station** ([number at merge, 2026-12-23]; the developer: refuel ships at the station, so longer trips are possible). The climb to 3 km is
+- **Ships fill up at the space station** ([0588, 2026-12-23]; the developer: refuel ships at the station, so longer trips are possible). The climb to 3 km is
   the dear part of a trip and leaving from the station's height costs less, so full tanks up there reach farther. The autopilot flies up, docks at the
   station (held there, nothing to build or aim at), fills the tanks in 15 s and goes on; a trip the tanks do not reach takes the stop by itself.
   Mine, open to change: the station has tanks of its own, 80 t of propellant (the ready-made ship holds 74) and 648 kg of fusion cells a module (`[[depot]]` in `data/ships.toml`), filled by
@@ -743,12 +743,12 @@ of it again, and the autopilot says so before the trip, but flies.
   height; the way down ends over level ground 150 m or more from the gantry. One berth. In creative a ship fills up for nothing.
   A goal is a `u16` in save and wire (`ship::Goal`): a body's number, 0xFFFF the station, a body's plus 0x8000 by way of the station. PROTOCOL
   (`Helm` tells the dock and the station's fuel), `<save>.space` version 4 (the station's fuel last; 1 to 3 still read).
-- **The station looks like one, and a ship is seen to be docked** ([number at merge, 2026-12-23]; the developer: "it also says docked at the space station but i only
+- **The station looks like one, and a ship is seen to be docked** ([0589, 2026-12-23]; the developer: "it also says docked at the space station but i only
   see a ship hanging in space"). It was one box 13 m wide with a ship 3 m off it. A module now has solar wings 37 m from tip to tip on a mast, a white hull with
   its edges cut off, an antenna, and at the first one's end a tunnel with a dark, lit collar. A ship turns its nose to the station 14 m off and goes in slower
   the nearer it is, until its foremost cell touches the collar (`Server::port`, `Server::berth`): whatever shape it was built in, they touch and do not overlap.
   A station from before keeps its shape; ships dock at its end wall, and modules added to it have the wings.
-- **A pilot sees what matters now, and picks a world by its picture** ([number at merge, 2026-12-23]; the developer: the cockpit was "a bit clunky with all the numbers and
+- **A pilot sees what matters now, and picks a world by its picture** ([0590, 2026-12-23]; the developer: the cockpit was "a bit clunky with all the numbers and
   planets listed there"). In flight one strip: what the ship does, the time left, the fuel as a bar, and one line that warns or names the map key; height and
   speed only when flown by hand. The map key opens "Where to?": the station and every body as a picture, under it the minutes or what is missing, the
   whole story for the one pointed at. One click goes (`crates/client/src/ways.rs`). It is a page of the map, not a screen beside it (the developer the same day: "our map

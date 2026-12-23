@@ -418,7 +418,7 @@ pub(crate) enum Menu {
     Dead,
     /// The globe map (M, ADR 0077): drawn by `globe_ui`, its buttons the bodies and Back.
     Globe,
-    /// A ship's "Where to?" screen (the map key at its helm, [draft]): drawn by `ways`, its buttons the worlds, the globe and Back.
+    /// A ship's "Where to?" screen (the map key at its helm, [0590]): drawn by `ways`, its buttons the worlds, the globe and Back.
     Ways,
     /// The inventory (ADR 0075, inventory.rs): its own screen of slots, no buttons.
     Inventory,
