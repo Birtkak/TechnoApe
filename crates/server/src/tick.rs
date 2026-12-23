@@ -252,6 +252,7 @@ impl Server {
                 aboard: None,
                 aired: false,
                 helm_used: 0,
+                busy_to: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
                 dev_hot_sent: false,

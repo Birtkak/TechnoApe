@@ -589,14 +589,16 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   needs a `ship engine` (845 kN, lifts about 60 t) under it with nothing right below it but the pad, and a `fuel tank` (1000 kg); `ship hull` and `ship window`
   are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
   and the ship says its weight, propellant and thrust. Jump climbs, the down key sinks and lands, forward, back and the sides fly it
-  the way you look; let go and it hovers. 1 to 9 pick a body, and it flies there and lands by itself (Luna 5 minutes, Mars 20); the number again
+  the way you look; let go and it hovers. 1 to 9 pick a body, and it flies there and lands by itself (Luna 5 minutes, Venus 15, Mars 20) and says how many canisters to take along for the way back; the number again
   takes the helm back, the number of the body you are over lands it. The place button on the cockpit gets you up: walk about in
   flight; with nobody at the helm it lands itself. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks
   ahead of you, filled when you sit down. Off-screen: `acts="1:say:/playmode creative,2:say:/structure ship"`. Check: `cargo test -p server tests::ships`,
   `cargo test -p engine ship::`.
   Larger parts, 3 x 3 x 3 each with its interface at the middle of the bottom: 26 `engine frame`s make the `large ship engine` (7.77 MN), 26
   `tank plate`s the `large fuel tank` (27 t). They fly whole or not at all: lay pads under all of one. A `ship life support` with an oxygen tank in it keeps a closed cabin fit to breathe; `airlock
-  hatch`es close it. Tanks that touch fill as one, by the stack. `/structure large-ship` stands a ready-made one.
+  hatch`es close it. Tanks that touch fill as one, by the stack. `/structure large-ship` stands a ready-made one. The
+  `fusion ship engine` is as large (its interface in 26 `engine frame`s, 12 MN), holds its own 27 `fusion cell`s and flies on no ship with kerosene aboard:
+  Luna 2 minutes, Venus 6, Mars 8, Mercury 10, Jupiter and Callisto 15 (over Jupiter the ship circles). `/structure fusion-ship`.
 - Rocket parts ([draft]; the whole chain and its costs are in `docs/plans/rocket-parts.md`): ten machines run by wire. The `hydraulic press`
   and `extruder` make plates, tubes and wire 8 at a time, the `ball mill` and `flotation cell` do ore in batches, the `machining centre`,
   `autoclave` and `cryocooler` make blades, composites and liquid oxygen, and the `industrial assembler` is an assembler at four times

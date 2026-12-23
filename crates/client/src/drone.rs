@@ -52,9 +52,11 @@ fn key(b: Block) -> (u16, u8, i32, i32, i32) {
 }
 
 impl App {
-    /// Where what lies about is drawn round: the drone flown, else the feet.
+    /// Where what lies about is drawn round: the drone flown, else the feet; aboard a ship under way ([draft]) where they are drawn, a
+    /// tick behind with the ship: at 15 km/s between planets that is 750 m, out of sight of it.
     pub(crate) fn view_at(&self) -> DVec3 {
-        self.drone.as_ref().map_or(self.me.pos, |v| v.flight.pos)
+        let behind = self.aboard.filter(|a| a.1.elapsed().as_secs_f64() < 0.3).and_then(|a| Some(self.rigid.get(&a.0)?.pose(self.posed_at).0 - self.world.rigid.get(a.0)?.pos));
+        self.drone.as_ref().map_or(self.me.pos + behind.unwrap_or(DVec3::ZERO), |v| v.flight.pos)
     }
 
     /// The server's word on the drone this player flies.

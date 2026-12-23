@@ -94,6 +94,39 @@ impl Kept {
     }
 }
 
+impl Kept {
+    /// Only what world `w` can hold (a damaged file, or one beside another world's save): cells and bodies it has, and orbits that are
+    /// numbers. A trip to a body that is not there turns back to its gantry with its cargo.
+    pub(super) fn check(&mut self, w: &World) {
+        let n = w.bodies.len();
+        let on = |b: &Block| w.bodies.get(b.body as usize).is_some_and(|o| b.face < 6 && (0..o.n).contains(&b.pos.x) && (0..o.n).contains(&b.pos.y) && (0..o.layers).contains(&b.pos.z));
+        let ground = |i: u16| w.bodies.get(i as usize).is_some_and(|b| !b.gas);
+        self.sats.retain(|s| {
+            let o = &s.orbit;
+            (o.body as usize) < n && o.r.is_finite() && o.r > 0.0 && o.period.is_finite() && o.period > 0.0 && o.t0.is_finite() && o.from.is_normalized() && o.toward.is_normalized() && s.up.is_finite() && !s.until.is_nan()
+        });
+        self.flights.retain(|f| on(&f.gantry));
+        for f in &mut self.flights {
+            if !ground(f.to) {
+                f.to = f.gantry.body;
+            }
+            if !f.lands.is_finite() {
+                f.lands = w.time;
+            }
+            f.cargo.retain(|s| s.n > 0);
+        }
+        self.probe = self.probe.filter(on);
+        self.probes.retain(|_, b| on(b));
+        self.bound.retain(|k, to| on(&unkey(*k)) && ground(*to));
+        self.told.retain(|t| (t.0 as usize) < n);
+        // (its body stays as it hangs: a build with nobody's name on it)
+        self.station = self.station.take().filter(|s| on(&s.gantry));
+        if let Some(s) = &mut self.station {
+            s.modules = s.modules.clamp(1, crate::station::MODULES);
+        }
+    }
+}
+
 /// A rocket on its way up, for show.
 struct Rising {
     body: u32,

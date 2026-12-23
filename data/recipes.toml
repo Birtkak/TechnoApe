@@ -4861,6 +4861,12 @@ key = { V = "propellant valve", E = "engine core", G = "guidance unit" }
 out = ["large ship engine interface", 1]
 
 [[recipe]]
+name = "fusion ship engine interface"
+grid = ["RWR", "RCR", "RGR"]
+key = { R = "radiator panel", W = "wiring harness", C = "fusion engine core", G = "guidance unit" }
+out = ["fusion ship engine interface", 1]
+
+[[recipe]]
 name = "tank plate"
 grid = ["SS"]
 key = { S = "tank section" }

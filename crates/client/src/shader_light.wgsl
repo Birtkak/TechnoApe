@@ -7,6 +7,7 @@
 const PI: f32 = 3.14159265;
 const DAY_AMB: vec3f = vec3f(0.33, 0.35, 0.40);
 const NIGHT_AMB: vec3f = vec3f(0.018, 0.022, 0.035);
+const SPACE_AMB: vec3f = vec3f(0.07, 0.08, 0.10);
 // the night sky's own faint light (`sky_colour`)
 const NIGHT_GLOW: vec3f = vec3f(0.02, 0.03, 0.07);
 
@@ -483,7 +484,9 @@ const DAY_SKY: vec3f = vec3f(0.32, 0.46, 0.66);
 fn sky_light(p: vec3f, body: u32) -> vec3f {
     let b = g.bodies[body];
     let day = smoothstep(-0.2, 0.15, dot(normalize(p - b.ctr.xyz), normalize(g.sun_pos.xyz - p)));
-    return DAY_SKY * day * select(0.0, 1.0, b.sea >= 0.0) + NIGHT_AMB;
+    // (far from any body only a ship is lit: the shaded side of one is meant to be seen against the stars)
+    let out_there = smoothstep(3.0, 10.0, length(p - b.ctr.xyz) / b.ctr.w);
+    return DAY_SKY * day * select(0.0, 1.0, b.sea >= 0.0) + NIGHT_AMB + SPACE_AMB * out_there;
 }
 
 // the share of the sun's direct light the air lets through near the horizon, where the body has air (a sea):
