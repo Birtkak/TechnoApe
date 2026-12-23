@@ -594,7 +594,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
   and the ship says its weight, propellant and thrust. Jump climbs, the down key sinks and lands, forward, back and the sides fly it
   the way you look; let go and it hovers. Over 1,500 m the air has ended and it flies free: a push goes on until you brake (back), and with enough
-  speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. 1 to 9 pick a body, and it flies there and lands by itself (Luna 5 minutes, Venus 15, Mars 20) and says how many canisters to take along for the way back; the number again
+  speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls.
+  The cockpit says which: how low and how high the orbit goes, or how much more speed sideways it needs. 1 to 9 pick a body, and it flies there and lands by itself (Luna 5 minutes, Venus 15, Mars 20) and says how many canisters to take along for the way back; the number again
   takes the helm back, the number of the body you are over lands it. Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). The place button on the cockpit gets you up: walk about in
   flight; with nobody at the helm it lands itself. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks
   ahead of you, filled when you sit down. Off-screen: `acts="1:say:/playmode creative,2:say:/structure ship"`. Check: `cargo test -p server tests::ships`,
@@ -631,6 +632,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The space station: launch a **station module** and the station stands over the gantry's side of the planet; each one after it makes it
   longer (8 at the most). Launch a **crew capsule** and stand beside the gantry: it takes you up. There is air inside, none outside. Stand on
   the yellow **docking hatch** in the floor for five seconds to go home. The station is dug and built on as any block build.
+- **Orbits:** each satellite has its own path (survey and mapping low over the poles, the others over one place on the equator), and mission control can
+  set another for its gantry. **Satellite path** goes through the ready-made ones: over the poles, tilted, round the equator, stretched with its lowest or
+  its longest part over here, and back to the satellite's own. **Low point**, **High point** and **Tilt** change one thing a step at a time, **Turn it
+  round** swaps the low and the high end. The window says how much of the ground it can see, its speed, how long a round takes and the
+  canisters it burns (higher takes more). The map (M) shows the ground it will pass over in orange, and where every satellite goes next in blue. Low sees small ore bodies
+  in a narrow strip; high sees a wide strip but only the large ones. Check: `cargo test -p server tests::space`, `cargo test -p engine orbit::`.
 - A **lab capsule** is back after 10 minutes with 8 crystals for each module of the station; they make crystal solar panels (45 %, a plain one is 20 %).
 - **Cargo routes:** a **landing pad** (a chest) on the other body takes the supply pod with its rocket whole, so both can fly again: the way back costs
   propellant alone. A gantry and a pad on Terra and on Luna, belts from pad to gantry, and goods go round by themselves. A

@@ -706,6 +706,24 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
   probe and the gantries' destinations, after the rest; 1 and 2 still read). The destination button is `ToServer::Choose` with no name.
 - Not done: satellites are not recorded in replays.
 
+### Orbits of any shape, picked at mission control [draft, 2026-12-23]
+
+The developer: what is in orbit needs the sideways speed for it, and orbits come in different shapes and paths, "if you want to scan a planet"; a
+satellite on a stable orbit may be worked out by a formula instead of simulated. So:
+- `orbit::Orbit` is an ellipse with the body in a focus: half its long axis, how stretched, the way to its low point, the time it is there. Where it is
+  comes from Kepler's equation by the clock. A test lets a thing fall round from every kind and finds it within 5 m after a round.
+  `Orbit::through` gives the orbit of whatever has a place and a speed.
+- Mission control sets a gantry's `Shape`: low point, high point, tilt, and which end is over the launch site. Five are ready-made, each part can be
+  stepped. None set: the payload's own path, as before. A launch leaves eastward, over the gantry or as near as the tilt goes.
+- What a shape changes (Claude's numbers): the strip a satellite sees widens with height up to the horizon; the least ore body a survey satellite makes out
+  grows as fast; the canisters go by the speed the orbit takes (`orbit::effort`), up to about a third more. A power satellite works while it is over the horizon.
+- Every orbit is over the air (1,800 m at the least on a body with air, 600 m on one without). Survey and mapping satellites went at 900 and 1,500 m;
+  they go at 1,800 and 2,400 m now, and one in a save is lifted.
+- A ship's helm shows `ship::Path`: its low and high point, or the sideways speed it lacks. The landing computer brakes only a fall that does not clear the ground.
+- **Formats:** PROTOCOL 0x7A_0030. `<save>.space` version 5: orbits carry `ecc`, the shapes come last; older ones still read. The buttons are `ToServer::Choose`
+  with a name of `orbit::KNOBS`; the planned orbit is a satellite of id 0 told to whoever set it.
+- The station stays on its orbit over one place: it is a build in the world's own frame.
+
 ### Spaceships built of blocks, and how long a trip takes [0572, 2026-12-22]
 
 The developer's calls: a ship is flown by hand or by itself; nobody works out a transfer window or a delta-v, or waits hours or a Mars year;
@@ -747,7 +765,6 @@ The developer: things in orbit stay up by their sideways speed, and nothing drag
 pressure go from their real value at 1,200 m to none at `AIR_TOP_M`, 1,500 m (`world::air_left`), the height where breath ends, the sky is
 black and the flight computer lets go. The real air thins over 8 km, a whole planet's radius here, so it had pulled a ship at 15 km down in
 4 minutes. A balloon's usual ceiling on Terra lies below that; one in very cold air, or on Venus, now stops just under 1,500 m.
-Open: a stretched orbit that comes down fast makes the landing computer brake though it would miss the ground.
 Free flight turns the velocity by the frame's spin (half before a step, half after) instead of adding it as a push, which had lowered a
 2 km orbit by some 190 m in half an hour; now it keeps its height within 20 m.
 
