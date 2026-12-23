@@ -2351,6 +2351,12 @@ impl App {
                 }
                 return;
             }
+            // /music [track] plays a track of data/music.toml now (alone: this world's), for the developer's ears
+            if let Some(n) = line.strip_prefix("/music").filter(|n| n.is_empty() || n.starts_with(' ')) {
+                let said = self.audio.music_now(n.trim(), crate::audio::music::Place::of(&self.world, self.me.pos));
+                self.note(said);
+                return;
+            }
             // /spawn <creature>[:speed] stands a row of data/creatures.toml walking in place three metres ahead
             // (the way the body faces), in the first air there: the developer's preview (ADR 0053)
             if let Some(n) = line.strip_prefix("/spawn").filter(|n| n.is_empty() || n.starts_with(' ')) {

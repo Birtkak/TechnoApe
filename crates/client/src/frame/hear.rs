@@ -1,5 +1,6 @@
 //! What the head hears, and the first hours' hints.
 use super::*;
+use crate::ambience::Far;
 
 /// What the weather and the water are at the head, as `hear` took them: the sky and the fog are drawn from it too.
 pub(super) struct Heard {
@@ -40,6 +41,40 @@ impl App {
         }
     }
 
+    /// The sounds of each place: ice that creaks, rock that knocks as it cools, pebbles in a cave, the winds of other airs and
+    /// the suit's own. Where there is no air the ground's come through the boots alone: dull, and only standing on it.
+    #[allow(clippy::too_many_arguments)]
+    fn places(&mut self, dt: f64, p: &Pose, cf: usize, title: bool, day: f32, air: f32, ice: f32, cave: f32) {
+        let on = !title && self.dead.is_none();
+        let body = self.world.bodies.get(cf).filter(|_| on);
+        let up = body.map_or(f64::MAX, |b| (p.pos - b.centre).length() - b.radius);
+        let left = engine::world::air_left(up) as f32;
+        let (gas, pa) = (body.is_some_and(|b| b.gas), body.and(crate::ambience::pressure(&self.world, cf)));
+        let dust = if body.is_some() { engine::duststorm::thick(&self.world, cf, self.world.time) as f32 } else { 0.0 };
+        let [thin, deep] = crate::ambience::far_winds(pa, gas, left, dust);
+        let cover = crate::ambience::shelter(self.audio.room.0);
+        self.audio.hold("wind.thin", thin * cover);
+        self.audio.hold("wind.deep", deep * cover);
+        self.audio.hold("suit.air", crate::ambience::suit(on && !self.spectator && engine::items::suit_worn(&self.inv).is_some(), air.max(deep)));
+        // through the ground where the air carries nothing
+        let ground = air < 0.05;
+        let aboard = self.aboard.is_some_and(|a| a.1.elapsed().as_secs_f64() < 0.3);
+        let hears = body.is_some() && !gas && !self.spectator && (!ground || self.me.on_ground && !self.flying && !aboard);
+        let far = if ground { (4.0, 20.0) } else { (12.0, 50.0) };
+        let rate = |r: f32| if hears { r } else { 0.0 };
+        if let Some(at) = self.ambience.far(Far::Ice, rate(crate::ambience::ice(ice, day)), dt, p.pos, p.up, p.fwd, far, -1.6) {
+            let row = if self.ambience.cracks() { "ice.crack" } else { "ice.creak" };
+            self.audio.play(row, Some(at), 1.0, 1.0, ground);
+        }
+        let knock = if ground { crate::ambience::settling(day, ice) } else { 0.0 };
+        if let Some(at) = self.ambience.far(Far::Rock, rate(knock), dt, p.pos, p.up, p.fwd, (3.0, 18.0), -1.6) {
+            self.audio.play("rock.settle", Some(at), 1.0, 1.0, true);
+        }
+        if let Some(at) = self.ambience.far(Far::Pebbles, rate(crate::ambience::pebbles(cave)), dt, p.pos, p.up, p.fwd, (6.0, 20.0), -1.0) {
+            self.audio.play("cave.stone", Some(at), 1.0, 1.0, false);
+        }
+    }
+
     /// The sounds held and played round the head (docs/design/sound.md).
     pub(super) fn hear(&mut self, dt: f64, p: &Pose, cf: usize, day: f32, air: f32, over_air: f64) -> Heard {
         let wt = self.world.time;
@@ -70,7 +105,9 @@ impl App {
         // water, lava and plants round the head, the climate and a cave's ceiling, once a second (ADR 0447), a ring
         // of the look round a frame (`ambience::Scan`: the whole of it took up to 0.7 ms of one frame)
         let solid = |q: DVec3| BLOCKS.get(self.world.block(self.world.block_at(q))).is_some_and(|d| d.solid && !d.soft);
-        if !title && cf == 0 && (self.ambience.scan.busy() || t - self.ambience.near_at >= 1.0 || t < self.ambience.near_at) {
+        // (every world with ground: a moon's ice is found by the same look)
+        let ground = !title && self.world.bodies.get(cf).is_some_and(|b| !b.gas);
+        if ground && (self.ambience.scan.busy() || t - self.ambience.near_at >= 1.0 || t < self.ambience.near_at) {
             if !self.ambience.scan.busy() {
                 self.ambience.near_at = t;
             }
@@ -78,7 +115,10 @@ impl App {
             let w = &self.world;
             let cell = |q: DVec3| {
                 let b = w.block_at(q);
-                if BLOCKS.get(w.block(b)).is_some_and(|d| d.sound == "plant" || d.sound == "grass") {
+                let id = w.block(b);
+                if crate::ambience::icy(id) {
+                    crate::ambience::Cell::Ice
+                } else if BLOCKS.get(id).is_some_and(|d| d.sound == "plant" || d.sound == "grass") {
                     crate::ambience::Cell::Plant
                 } else if w.lava_at(q) {
                     crate::ambience::Cell::Lava
@@ -113,7 +153,7 @@ impl App {
         self.audio.hold("fire", if title { 0.0 } else { self.burning.loud });
         // a river, a shore, lava, the eye under water, leaves in the wind and a cave's air (ADR 0447); none in a vacuum
         let under = !title && self.world.water_surface(p.pos).is_some();
-        let near = if title || cf != 0 { crate::ambience::Near::default() } else { self.ambience.near };
+        let near = if !ground { crate::ambience::Near::default() } else { self.ambience.near };
         let [flow, calm, lava, underwater] = crate::ambience::beds(&near, under);
         self.audio.hold("water.flow", flow * air);
         self.audio.hold("water.calm", calm * air);
@@ -138,11 +178,16 @@ impl App {
             self.ambience.feel(under.is_some_and(|d| d.sound == "grass" || d.sound == "plant"));
         }
         let life = if live { self.ambience.life } else { 0.0 };
-        let birds = crate::ambience::birds(day, here.temp, here.rain, life, air, room);
+        let birds = crate::ambience::birds(day, self.ambience.morning(day), here.temp, here.rain, life, air, room);
         if let Some(at) = self.ambience.bird(birds, dt, p.pos, p.up, p.fwd) {
             self.audio.play("bird", Some(at), 1.0, 1.0, false);
         }
         self.audio.hold("crickets", crate::ambience::crickets(day, here.temp, here.rain, life, air, room));
+        let owls = crate::ambience::owls(day, here.temp, here.rain, life, air, room);
+        if let Some(at) = self.ambience.far(Far::Owl, owls, dt, p.pos, p.up, p.fwd, (25.0, 60.0), 6.0) {
+            self.audio.play("owl", Some(at), 1.0, 1.0, false);
+        }
+        self.places(dt, p, cf, title, day, air, near.ice, cave);
         // the monolith hums, and never stops (docs/design/lore.md)
         let off = if title || cf != 0 { f64::INFINITY } else { self.world.monolith_off(p.pos) };
         self.audio.hold("monolith.hum", crate::ambience::monolith(off, day, air));
@@ -162,7 +207,9 @@ impl App {
         let flash = if title || cf != 0 { 0.0 } else { self.fall.storm(wt, &mut self.audio) };
         let (menu_music, world_music) = music_voices(title, self.onscreen, self.args.0.contains_key("acts"));
         self.audio.hold("music.menu", if menu_music { 1.0 } else { 0.0 });
-        self.audio.music(world_music);
+        // (until the server says where the player is, they stand at Terra's start: no place yet)
+        let place = (world_music && self.spawned).then(|| audio::music::Place::of(&self.world, p.pos));
+        self.audio.music(place);
         Heard { title, here, blow, t, wet, flash }
     }
 }
