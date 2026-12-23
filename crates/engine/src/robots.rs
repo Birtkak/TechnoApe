@@ -125,8 +125,28 @@ impl Seen {
     pub fn at(&self, world: &World, since: f64) -> DVec3 {
         // (the end of the flight is the handling: it hangs there)
         let fly = (self.secs as f64 - HANDLE_S).max(1e-3);
-        at(world, self.from, self.to, ((self.went as f64 + since) / fly).clamp(0.0, 1.0))
+        let share = ((self.went as f64 + since) / fly).clamp(0.0, 1.0);
+        let (p, way) = (at(world, self.from, self.to, share), world.block_centre(self.to) - world.block_centre(self.from));
+        let up = (p - world.bodies[self.from.body as usize].centre).normalize();
+        let (side, high) = lane(self.id, way.length() * share, way.length() * (1.0 - share));
+        p + up.cross(way).normalize_or_zero() * side + up * high
     }
+}
+
+/// The room between two lanes, side by side or one over the other, m: more than a robot is wide over its rotors.
+const LANE_M: f64 = 1.5;
+/// How far from its ends a flight has moved over into its lane, m.
+const LANE_IN_M: f64 = 3.0;
+/// Lanes side by side, and one over the other.
+const LANES: (u32, u32) = (3, 2);
+
+/// How far beside and over the plain arc robot `id` flies, `gone` m from its start with `left` m to go. Robots of stations side by side
+/// leave together with ids in a row, and would fly nose to tail as one long box.
+fn lane(id: u32, gone: f64, left: f64) -> (f64, f64) {
+    let t = (gone.min(left) / LANE_IN_M).clamp(0.0, 1.0);
+    let t = t * t * (3.0 - 2.0 * t);
+    let (side, high) = (id % LANES.0, id / LANES.0 % LANES.1);
+    ((side as f64 - (LANES.0 - 1) as f64 * 0.5) * LANE_M * t, high as f64 * LANE_M * t)
 }
 
 /// How high over a cell's middle a robot starts and ends.
@@ -216,5 +236,27 @@ mod tests {
         let c = w.bodies[0].centre;
         let (mid, line) = (at(&w, a, b, 0.5), (w.block_centre(a) + w.block_centre(b)) * 0.5);
         assert!(mid.distance(c) > line.distance(c) + 2.0);
+    }
+
+    #[test]
+    fn robots_that_leave_together_keep_apart_in_the_air() {
+        let w = World::new(256, 32, 1);
+        let a = w.block_at(w.bodies[0].centre + DVec3::Z * w.bodies[0].radius);
+        // (six stations in a row along the flight, each a metre behind the next, and one goal)
+        let to = Block { pos: a.pos + IVec3::new(26, 0, 0), ..a };
+        let seen = |id: u32| Seen { id, kind: Kind::Cargo, from: Block { pos: a.pos + IVec3::new(id as i32 % 6, 0, 0), ..a }, to, secs: 5.0 + HANDLE_S as f32, went: 0.0, holds: 0 };
+        for first in [0, 6, 600] {
+            for since in [1.0, 2.0, 2.5, 3.0, 3.8] {
+                let p: Vec<DVec3> = (first..first + 6).map(|id| seen(id).at(&w, since)).collect();
+                for i in 0..6 {
+                    for j in 0..i {
+                        assert!(p[i].distance(p[j]) > 1.3, "{i} and {j} are {:.2} m apart after {since} s", p[i].distance(p[j]));
+                    }
+                }
+            }
+        }
+        // (the ends stay over the cells)
+        let s = seen(5);
+        assert!(s.at(&w, 0.0).distance(at(&w, s.from, to, 0.0)) < 1e-6 && s.at(&w, 9.0).distance(at(&w, s.from, to, 1.0)) < 1e-6);
     }
 }
