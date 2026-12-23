@@ -100,7 +100,7 @@ impl Tethers {
                     out.push((CLAW, body, foot, out_way * BIG, up * BIG, out_way.cross(up) * BIG));
                 }
             }
-            for (at, big) in STATIONS.into_iter().take(h.stage as usize).filter(|s| s.0 < top * 0.8).chain([(top + TOP_UP, 1.0)]) {
+            for (at, big) in STATIONS.into_iter().take(h.stage as usize).filter(|s| s.0 < top * 0.8) {
                 let at = foot + up * at;
                 if at.distance(cam) < STATION_M * big {
                     out.push((STATION, body, at, x * BIG * big, up * BIG * big, y * -BIG * big));
@@ -150,7 +150,7 @@ mod tests {
         t.told(hung(7, None), now);
         let v = t.shown(&w, &cams, now);
         assert!(count(&v, FAR) > 3 && count(&v, MAST) > 5 && count(&v, CLIMBER) == 0);
-        assert_eq!((count(&v, CLAW), count(&v, HEAD), count(&v, STATION)), (4, 1, 2));
+        assert_eq!((count(&v, CLAW), count(&v, HEAD), count(&v, STATION)), (4, 1, 1));
         // the tower goes up whole: every piece begins where the one under it ends
         let (foot, up, _) = tether::roof(&w, at);
         let mut ends: Vec<(f64, f64)> = v.iter().filter(|s| [MAST, FAR].contains(&s.0)).map(|s| ((s.2 - foot).dot(up), if s.0 == MAST { LENGTH } else { s.4.length() / 4.0 })).collect();

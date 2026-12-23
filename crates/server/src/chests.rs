@@ -4,7 +4,7 @@ use super::*;
 impl Server {
     /// Whether feet at `at`'s reach the chest there: a block that exists, a chest's window (or an ore cart on its rail), within `BENCH_REACH`.
     pub(super) fn reaches_chest(&self, at: Block, feet: DVec3) -> bool {
-        self.exists(at) && self.chest_at(at) && self.world.block_centre(at).distance(feet) <= items::BENCH_REACH
+        self.reaches_store(at, feet) || self.exists(at) && self.chest_at(at) && self.world.block_centre(at).distance(feet) <= items::BENCH_REACH
     }
 
     /// Every tick: a chest whose block is no chest any more (dug, replaced) lays what it held there, nothing lost;

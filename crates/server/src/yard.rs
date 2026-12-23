@@ -1,0 +1,489 @@
+//! Server: the yards in orbit ([draft]): what a space elevator is for. Where its cabin stops, at the balance height, stands a rigid build with a
+//! floor of launch pads: the berth, as long as the stage allows (`data/elevator.toml` `yard`). Ships are built on it block by block as on a pad
+//! on the ground, at any weight; the cockpit takes one out of the yard (`take_out`), and docked in its berth again it can be set down and built on
+//! (`lay_up`). What is built beside the berth stays: a station. One the ground could not carry (`Craft::orbit`) never lands.
+//! Its store is a chest kept under a cell of the elevator's column, asking as a pod pad does: the elevator keeps up to `ASKS` stacks of each thing
+//! in it, whoever builds takes from it, and the ships' fuel comes out of it.
+//! shortcut: machines do not work in a yard, as aboard a station: a rigid body's cells are only blocks. What a ship's chests held waits for it.
+use super::*;
+use crate::ships::{fitted, Moored, Ship};
+use engine::blocks::AIR;
+use engine::rigid::Rigid;
+use engine::ship::{self, Dock, SHIPS};
+use engine::tether::{Tether, RULES, YARD_HIGH, YARD_WIDE};
+use glam::{DMat3, DQuat, IVec3};
+use std::collections::HashSet;
+
+/// The steel floor before the berth, cells along, and the yard's whole width: the berth's and a lit rail on both sides.
+const PORCH: i32 = 7;
+const WIDE: i32 = YARD_WIDE + 2;
+/// The desk, the cabin's door and the store on the porch, and where one who comes up stands, from the yard's corner.
+const DESK: IVec3 = IVec3::new(2, WIDE / 2 - 3, 1);
+const DOOR: IVec3 = IVec3::new(2, WIDE / 2, 1);
+const STORE: IVec3 = IVec3::new(2, WIDE / 2 + 3, 1);
+const STAND: DVec3 = DVec3::new(4.5, WIDE as f64 / 2.0 + 0.5, 1.02);
+/// How far the porch is from the ribbon, m.
+const OFF: f64 = 12.0;
+/// Whoever is this far under the floor, or this far off, is drawn back by the line; farther than `LOST` it is another's fall.
+const UNDER: f64 = 12.0;
+const ASIDE: f64 = 60.0;
+const LOST: f64 = 400.0;
+
+/// What the ship set down in a yard held, by cell from the yard's corner: only blocks stand there.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Laid {
+    pub helm: IVec3,
+    pub fuel: f64,
+    pub chests: Vec<(IVec3, Vec<Slot>)>,
+    pub furnaces: Vec<(IVec3, engine::furnace::Furnace)>,
+    pub charge: Vec<(IVec3, f64)>,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Yard {
+    /// The anchor it hangs over, its rigid body and how long its berth is.
+    pub at: Block,
+    pub body: u32,
+    pub long: i32,
+    pub laid: Vec<Laid>,
+}
+
+/// The yards as saved, and the ships in flight that were built in one: their body, yard and place, and whether they are too big to land.
+pub type YardsFile = (Vec<Yard>, Vec<(u32, Moored, bool)>);
+
+/// The block the yard itself has at `c` from its corner, with a berth of `long`; None: a place to build.
+fn own(c: IVec3, long: i32) -> Option<u16> {
+    let id = |s: &str| BLOCKS.id(s);
+    if !(0..PORCH + long).contains(&c.x) || !(0..WIDE).contains(&c.y) {
+        return None;
+    }
+    let rail = c.y == 0 || c.y == WIDE - 1;
+    match c {
+        DESK => Some(id("elevator control desk")),
+        DOOR => Some(id("elevator cabin door")),
+        STORE => Some(id("pod pad")),
+        _ if c.z == 1 && rail && c.x % 8 == 3 => Some(id("blue lamp")),
+        _ if c.z != 0 => None,
+        _ if rail || c.x < PORCH => Some(id("steel")),
+        _ => Some(*ship::PAD_ID),
+    }
+}
+
+/// Whether `c` is in the berth, over its pads.
+fn berths(c: IVec3, long: i32) -> bool {
+    (PORCH..PORCH + long).contains(&c.x) && (1..=YARD_WIDE).contains(&c.y) && c.z >= 1
+}
+
+/// The yard's corner in its body's cells: the desk's cell less its place (what is built on may have moved it).
+fn corner(b: &Rigid) -> Option<IVec3> {
+    static DESK_ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("elevator control desk"));
+    let k = b.cells.iter().position(|m| *m == *DESK_ID)? as i32;
+    Some(IVec3::new(k % b.dims.x, k / b.dims.x % b.dims.y, k / (b.dims.x * b.dims.y)) - DESK)
+}
+
+fn index(b: &Rigid, c: IVec3) -> Option<usize> {
+    (c.cmpge(IVec3::ZERO).all() && c.cmplt(b.dims).all()).then(|| ((c.z * b.dims.y + c.y) * b.dims.x + c.x) as usize)
+}
+
+/// Many cells of `b` set at once, all inside its box, every block staying where it is.
+fn set_all(b: &mut Rigid, cells: impl Iterator<Item = (IVec3, u16)>) {
+    let com = b.shape().com;
+    for (c, m) in cells {
+        if let Some(k) = index(b, c) {
+            b.cells[k] = m;
+        }
+    }
+    b.shape = None;
+    let now = b.shape().com;
+    b.pos += b.rot * (now - com);
+}
+
+/// The cell a yard's store is kept under: the top of the column its elevator's anchor stands in, where nothing is ever built.
+fn store(w: &World, at: Block) -> Block {
+    Block { pos: IVec3::new(at.pos.x, at.pos.y, w.bodies[at.body as usize].layers - 1), ..at }
+}
+
+impl Server {
+    pub(super) fn is_yard(&self, id: u32) -> bool {
+        self.lifters.yards.values().any(|y| y.body == id)
+    }
+
+    /// The yard whose store is kept under `b`.
+    fn yard_of_store(&self, b: Block) -> Option<&Yard> {
+        self.lifters.yards.values().find(|y| y.at.body == b.body && store(&self.world, y.at) == b)
+    }
+
+    pub(super) fn is_store(&self, b: Block) -> bool {
+        self.yard_of_store(b).is_some()
+    }
+
+    /// Whether the feet at `p` reach the store kept under `b`.
+    pub(super) fn reaches_store(&self, b: Block, p: DVec3) -> bool {
+        let at = self.yard_of_store(b).and_then(|y| self.world.rigid.get(y.body)).and_then(|r| Some(r.to_world((corner(r)? + STORE).as_dvec3() + 0.5)));
+        at.is_some_and(|q| q.distance(p) <= items::BENCH_REACH)
+    }
+
+    /// The yard of the elevator at `b`, whose tether is `t`, built when its first stage stands and made longer with each after it.
+    pub(super) fn grow_yard(&mut self, b: Block, t: &Tether) {
+        let k = key(b);
+        let Some(long) = self.lifters.list.get(&k).and_then(|e| RULES.stages.get((e.stage as usize).checked_sub(1)?)).map(|s| s.yard) else { return };
+        let all = move |to: i32| (0..2).flat_map(move |z| (0..WIDE).flat_map(move |y| (0..PORCH + to).map(move |x| IVec3::new(x, y, z)))).filter_map(move |c| Some((c, own(c, to)?)));
+        if let Some(y) = self.lifters.yards.get_mut(&k) {
+            if let Some(r) = self.world.rigid.get_mut(y.body) {
+                let Some(o) = corner(r).filter(|_| y.long < long) else { return };
+                if !r.set_cell(o + IVec3::new(PORCH + long - 1, WIDE - 1, 0), BLOCKS.id("steel")) {
+                    return;
+                }
+                let new: Vec<_> = all(long).map(|(c, m)| (c + o, m)).filter(|(c, _)| r.cell(*c) == AIR).collect();
+                set_all(r, new.into_iter());
+                r.asleep = true;
+                y.long = long;
+                let id = y.body;
+                self.world.rigid.changed(id);
+                return;
+            }
+        }
+        let up = (self.world.block_centre(b) - self.world.bodies[b.body as usize].centre).normalize();
+        let along = DVec3::Z.cross(up).try_normalize().unwrap_or(DVec3::X);
+        let dims = IVec3::new(PORCH + long, WIDE, 2);
+        let mut cells = vec![AIR; (dims.x * dims.y * dims.z) as usize];
+        for (c, m) in all(long) {
+            cells[((c.z * dims.y + c.y) * dims.x + c.x) as usize] = m;
+        }
+        let rot = DQuat::from_mat3(&DMat3::from_cols(along, up.cross(along), up)).normalize();
+        let id = self.world.rigid.spawn(dims, cells, DVec3::ZERO, rot, false);
+        let r = self.world.rigid.get_mut(id).expect("just spawned");
+        let com = r.shape().com;
+        // (the middle of the porch's edge `OFF` from the ribbon)
+        r.pos = self.world.bodies[b.body as usize].centre + up * t.balance + along * OFF + rot * (com - DVec3::new(0.0, WIDE as f64 / 2.0, 0.0));
+        r.asleep = true;
+        self.lifters.yards.insert(k, Yard { at: b, body: id, long, laid: Vec::new() });
+        self.lifters.pads.insert(key(store(&self.world, b)));
+    }
+
+    /// Every tick: the yards stand still, and their floors hold who is on them. Once a second whoever fell off one is drawn back.
+    pub(super) fn yards(&mut self) {
+        let ids: Vec<u32> = self.lifters.yards.values().map(|y| y.body).collect();
+        for id in ids {
+            if let Some(b) = self.world.rigid.get_mut(id) {
+                (b.asleep, b.idle) = (true, 0.0);
+                if !self.world.rigid.decks.contains(&id) {
+                    self.world.rigid.decks.push(id);
+                }
+            }
+            if !self.tick.is_multiple_of(TICK_HZ as u64) {
+                continue;
+            }
+            let Some((r, o)) = self.world.rigid.get(id).and_then(|r| Some((r, corner(r)?))) else { continue };
+            let off = |c: &Client| {
+                let l = r.to_local(c.phys.pos);
+                let far = (l - l.clamp(DVec3::ZERO, r.dims.as_dvec3())).length();
+                l.z < o.z as f64 - UNDER && far < LOST || (ASIDE..LOST).contains(&far)
+            };
+            let fell: Vec<usize> = (0..self.clients.len()).filter(|&i| { let c = &self.clients[i]; !c.spectator && !c.creative && c.vitals.dead.is_none() && c.seat.is_none() && !c.rides && off(c) && self.world.rigid.deck(c.phys.pos).is_none() }).collect();
+            let (to, look) = (r.to_world(o.as_dvec3() + STAND), r.rot * DVec3::X);
+            for i in fell {
+                self.put(i, to, look);
+                self.clients[i].link.send(ToClient::Chat("Your line draws you back to the yard.".into()));
+            }
+        }
+    }
+
+    /// Whether whoever stands at `p` is on a yard's air: a hose from it feeds the suit.
+    pub(super) fn yard_air(&self, p: DVec3) -> bool {
+        self.lifters.yards.values().any(|y| self.world.rigid.get(y.body).is_some_and(|b| { let l = b.to_local(p); l.cmpge(DVec3::splat(-UNDER)).all() && l.cmple(b.dims.as_dvec3() + UNDER).all() }))
+    }
+
+    /// Where one who comes up to the yard of the elevator at `b` stands, and which way they look.
+    pub(super) fn yard_stand(&self, b: Block) -> Option<(DVec3, DVec3)> {
+        let r = self.world.rigid.get(self.lifters.yards.get(&key(b))?.body)?;
+        Some((r.to_world(corner(r)?.as_dvec3() + STAND), r.rot * DVec3::X))
+    }
+
+    /// How the yard at `at` is turned.
+    pub(super) fn yard_turn(&self, at: Block) -> Option<DQuat> {
+        self.world.rigid.get(self.lifters.yards.get(&key(at))?.body).map(|r| r.rot)
+    }
+
+    /// Where the middle of ship `b` is in its place `m` in its yard.
+    pub(super) fn slip(&self, m: Moored, b: &Rigid) -> Option<DVec3> {
+        let r = self.world.rigid.get(self.lifters.yards.get(&key(m.at))?.body)?;
+        Some(r.to_world((corner(r)? + m.place).as_dvec3() + b.shape.as_ref()?.com))
+    }
+
+    /// The fuel for `kind` engines in the store of the yard at `at`, kg.
+    pub(super) fn yard_fuel(&self, at: Block, kind: &str) -> f64 {
+        let Some(slots) = self.chests.get(&key(store(&self.world, at))) else { return 0.0 };
+        SHIPS.fuel.iter().filter(|f| f.engine == kind).filter_map(|f| Some((ITEMS.named(&f.item)?, f.kg))).map(|(item, kg)| spare(slots, item) as f64 * kg).sum()
+    }
+
+    /// Takes as many canisters or cells out of the yard's store as `kg` for `kind` engines needs; the kg they held. What is left of them stays
+    /// there, as far as it has room.
+    pub(super) fn take_yard_fuel(&mut self, at: Block, kind: &str, kg: f64) -> f64 {
+        let to = store(&self.world, at);
+        let mut got = 0.0;
+        for f in SHIPS.fuel.iter().filter(|f| f.engine == kind) {
+            let (Some(item), Some(slots)) = (ITEMS.named(&f.item), self.chests.get_mut(&key(to))) else { continue };
+            let n = (((kg - got) / f.kg).ceil().max(0.0) as u32).min(spare(slots, item));
+            take(slots, item, n);
+            got += n as f64 * f.kg;
+            *self.item_made.entry(item).or_default() -= n as i64;
+            *self.matter_out.entry("ships").or_default() += engine::recipes::mass(item) * n as f64;
+            if let Some((e, q)) = f.leaves.as_ref().and_then(|(e, q)| Some((ITEMS.named(e)?, q * n))).filter(|e| e.1 > 0) {
+                let q = q.min(u16::MAX as u32) as u16;
+                let kept = q - self.fill(to, Stack::new(e, q));
+                *self.item_made.entry(e).or_default() += kept as i64;
+                *self.matter_out.entry("ships").or_default() -= engine::recipes::mass(e) * kept as f64;
+            }
+        }
+        got
+    }
+
+    /// One of block `m` out of the store of the yard `id` is, for whoever builds there; whether it had one to spare.
+    pub(super) fn from_yard(&mut self, id: u32, m: u16) -> bool {
+        let Some(k) = self.lifters.yards.values().find(|y| y.body == id).map(|y| key(store(&self.world, y.at))) else { return false };
+        let Some(slots) = self.chests.get_mut(&k).filter(|s| spare(s, m) > 0) else { return false };
+        take(slots, m, 1);
+        true
+    }
+
+    /// Why `m` cannot go into cell `at` of yard `id`, or, `AIR`, what is there cannot be dug; None: it can, or `id` is no yard.
+    pub(super) fn yard_forbids(&self, id: u32, at: IVec3, m: u16) -> Option<&'static str> {
+        let y = self.lifters.yards.values().find(|y| y.body == id)?;
+        let c = at - corner(self.world.rigid.get(id)?)?;
+        if own(c, y.long).is_some() {
+            return Some("this is the yard itself: it stays");
+        }
+        if m != AIR && berths(c, y.long) && c.z > YARD_HIGH {
+            return Some("the berth is 32 m high: no ship in it is higher");
+        }
+        if m != AIR && m == *ship::PAD_ID {
+            return Some("the berth grows with the elevator's stages: launch pads are for the ground");
+        }
+        if m == AIR && y.laid.iter().any(|l| l.chests.iter().any(|x| x.0 == c && x.1.iter().any(Option::is_some)) || l.furnaces.iter().any(|x| x.0 == c && x.1.slots.iter().any(Option::is_some))) {
+            return Some("it still holds something: take the ship out and empty it in flight, or leave it");
+        }
+        None
+    }
+
+    /// Client i's place button on cell `at` of body `id`, when that is a yard: its door goes down, its store opens, a cockpit takes its ship out.
+    /// Whether it was one.
+    pub(super) fn touch_yard(&mut self, i: usize, id: u32, at: IVec3) -> bool {
+        let Some(k) = self.lifters.yards.iter().find(|y| y.1.body == id).map(|y| *y.0) else { return false };
+        let Some((r, o)) = self.world.rigid.get(id).and_then(|r| Some((r, corner(r)?))) else { return true };
+        let c = &self.clients[i];
+        if c.vitals.dead.is_some() || c.spectator || c.seat.is_some() || r.to_world(at.as_dvec3() + 0.5).distance(c.phys.pos) > items::BENCH_REACH {
+            return true;
+        }
+        let (m, b) = (r.cell(at), unkey(k));
+        let line = match at - o {
+            DOOR => self.go_down(i, b).err(),
+            STORE => {
+                let to = store(&self.world, b);
+                self.clients[i].chest = Some(to);
+                self.clients[i].sent_chest = None;
+                self.clients[i].link.send(ToClient::Opened(to));
+                None
+            }
+            DESK => Some(self.yard_says(k)),
+            _ if ship::is_helm(m) => match self.take_out(i, k, at) {
+                Ok(line) => Some(line),
+                Err(e) => Some(format!("Cockpit: {e}")),
+            },
+            _ => {
+                if let Some(to) = BLOCKS.get(m).and_then(|d| d.opens).filter(|_| !self.clients[i].busy(self.tick, 4)) {
+                    let halves: Vec<(IVec3, u16)> = [IVec3::Z, -IVec3::Z].into_iter().filter_map(|s| half(r, at, s)).collect();
+                    for (c, m) in std::iter::once((at, to)).chain(halves) {
+                        self.world.rigid.set_cell(id, c, m);
+                    }
+                }
+                None
+            }
+        };
+        if let Some(line) = line {
+            self.clients[i].link.send(ToClient::Chat(line));
+        }
+        true
+    }
+
+    /// What the yard's desk tells.
+    fn yard_says(&self, k: PileKey) -> String {
+        let y = &self.lifters.yards[&k];
+        let slots = self.chests.get(&key(store(&self.world, y.at)));
+        let kinds = slots.map_or(0, |s| s.iter().flatten().map(|s| s.item).collect::<BTreeSet<_>>().len());
+        format!("The yard: ships up to {} m long, {YARD_WIDE} wide and {YARD_HIGH} high, of any weight. Its store keeps {kinds} things: put one of a thing in it, fill the elevator's hold below, and more comes up. Building takes from the store first. A cockpit takes its ship out of the yard.", y.long)
+    }
+
+    /// The ship round the cockpit in cell `at` of yard `k` taken out of it: a body of its own, docked in its place, client i in its seat.
+    fn take_out(&mut self, i: usize, k: PileKey, at: IVec3) -> Result<String, String> {
+        let y = self.lifters.yards[&k].clone();
+        let r = self.world.rigid.get(y.body).ok_or("the yard is gone")?;
+        let o = corner(r).ok_or("the yard's desk is gone")?;
+        if !berths(at - o, y.long) {
+            return Err("this one is not over the launch pads: what is built beside the berth is part of the station".into());
+        }
+        // (what stands on the pads and is joined to it; the pads themselves and what is beside them stay)
+        let mut ours = HashSet::from([at]);
+        let mut todo = vec![at];
+        while let Some(c) = todo.pop() {
+            for n in engine::pipes::FACES.map(|d| c + d) {
+                if r.cell(n) != AIR && berths(n - o, y.long) && own(n - o, y.long).is_none() && ours.insert(n) {
+                    todo.push(n);
+                }
+            }
+        }
+        let blocks: Vec<u16> = ours.iter().map(|c| r.cell(*c)).collect();
+        if blocks.iter().filter(|m| ship::is_helm(**m)).count() > 1 {
+            return Err("this ship has more than one cockpit: take one out".into());
+        }
+        let (lo, hi) = ours.iter().fold((at, at), |(lo, hi), c| (lo.min(*c), hi.max(*c)));
+        let dims = hi - lo + 1;
+        let (mut craft, kind) = fitted(&blocks, dims)?;
+        craft.area = craft.area.max(1.0);
+        // (the home's pull is the hardest a ship lands on and leaves again)
+        craft.orbit = blocks.len() > ship::MOST || dims.max_element() > ship::LONGEST || craft.thrust < 1.1 * (craft.dry + craft.tank) * self.world.surface_g(0);
+        let place = lo - o;
+        let aboard = |l: &Laid| std::iter::once(&l.helm).chain(l.chests.iter().map(|x| &x.0)).chain(l.furnaces.iter().map(|x| &x.0)).any(|c| ours.contains(&(*c + o)));
+        let laid: Vec<Laid> = y.laid.iter().filter(|l| aboard(l)).cloned().collect();
+        let had: f64 = laid.iter().map(|l| l.fuel).sum();
+        let creative = self.clients[i].creative;
+        if !creative && had <= 0.0 && self.yard_fuel(y.at, kind) <= 0.0 {
+            return Err(format!("the tanks are empty: {}", self.bring(Some(Moored { at: y.at, place }), kind)));
+        }
+        let mut cells = vec![AIR; (dims.x * dims.y * dims.z) as usize];
+        for c in &ours {
+            let l = *c - lo;
+            cells[((l.z * dims.y + l.y) * dims.x + l.x) as usize] = r.cell(*c);
+        }
+        let (rot, helm) = (r.rot, at - lo);
+        let turn = engine::edit::TURNS[BLOCKS.get(r.cell(at)).map_or(0, |d| d.turn as usize)];
+        let corner_at = r.to_world(lo.as_dvec3());
+        let id = self.world.rigid.spawn(dims, cells, DVec3::ZERO, rot, false);
+        let b = self.world.rigid.get_mut(id).expect("just spawned");
+        b.shape();
+        b.pos = corner_at - b.to_world(DVec3::ZERO);
+        let fuel = if creative { craft.tank } else { had.min(craft.tank) };
+        let mut s = Ship::new(b, craft, fuel, helm, DVec3::new(turn[0] as f64, turn[1] as f64, 0.0), false);
+        let by = |c: &IVec3| *c - place;
+        s.chests = laid.iter().flat_map(|l| l.chests.iter().map(|x| (by(&x.0), x.1.clone()))).collect();
+        s.furnaces = laid.iter().flat_map(|l| l.furnaces.iter().map(|x| (by(&x.0), x.1.clone()))).collect();
+        s.charge = laid.iter().flat_map(|l| l.charge.iter().map(|x| (by(&x.0), x.1))).collect();
+        (s.yard, s.to, s.flew) = (Some(Moored { at: y.at, place }), Some(ship::STATION), true);
+        let r = self.world.rigid.get_mut(y.body).expect("found above");
+        set_all(r, ours.iter().map(|c| (*c, AIR)));
+        self.world.rigid.changed(y.body);
+        self.lifters.yards.get_mut(&k).expect("found above").laid.retain(|l| !aboard(l));
+        self.ships.push(s);
+        self.sit_helm(i, self.ships.len() - 1);
+        let more = if craft.orbit { "It is too big to land: it stays in orbit, and a small ship takes you down." } else { "It is light enough to land." };
+        let air = if craft.air { "" } else { " No life support aboard: keep your space suit on." };
+        Ok(format!("Aboard: {} blocks, {:.0} t. {more}{air} The tanks fill from the yard's store; 1 to 9 pick where to go, jump casts off, 0 sets it down again to build on.", blocks.len(), craft.dry / 1000.0))
+    }
+
+    /// Ship k, docked in its place in its yard, set down there as part of it, to build on; client i is its pilot.
+    pub(super) fn lay_up(&mut self, i: usize, k: usize) {
+        if let Err(why) = self.set_down(i, k) {
+            self.clients[i].link.send(ToClient::Chat(why.into()));
+        }
+    }
+
+    fn set_down(&mut self, i: usize, k: usize) -> Result<(), &'static str> {
+        const GONE: &str = "The yard this ship was built in is gone.";
+        let s = self.ships[k].clone();
+        let m = s.yard.ok_or(GONE)?;
+        let b = self.world.rigid.get(s.body).cloned().ok_or(GONE)?;
+        let y = self.lifters.yards.get(&key(m.at)).map(|y| y.body).ok_or(GONE)?;
+        let to = self.slip(m, &b).ok_or(GONE)?;
+        let r = self.world.rigid.get_mut(y).ok_or(GONE)?;
+        if s.dock == Dock::Away || to.distance(b.pos) > 0.05 || b.rot.angle_between(r.rot) > 0.01 {
+            return Err("It is still coming to rest in its berth: wait a moment.");
+        }
+        let o = corner(r).ok_or(GONE)?;
+        let all = (0..b.cells.len() as i32).map(|j| IVec3::new(j % b.dims.x, j / b.dims.x % b.dims.y, j / (b.dims.x * b.dims.y))).filter(|c| b.cell(*c) != AIR);
+        let cells: Vec<(IVec3, u16)> = all.map(|c| (o + m.place + c, b.cell(c))).collect();
+        if cells.iter().any(|c| r.cell(c.0) != AIR) {
+            return Err("Something was built in this ship's place in the berth: take it away first.");
+        }
+        // (the box grown to its far corner at once, which is then as it was)
+        let far = o + m.place + b.dims - 1;
+        let was = r.cell(far);
+        if !r.set_cell(far, BLOCKS.id("steel")) {
+            return Err("The yard has no more room.");
+        }
+        set_all(r, std::iter::once((far, was)).chain(cells));
+        r.asleep = true;
+        self.world.rigid.changed(y);
+        let on = |c: IVec3| c + m.place;
+        let laid = Laid {
+            helm: on(s.helm),
+            fuel: s.flight.fuel,
+            chests: s.chests.iter().map(|x| (on(x.0), x.1.clone())).collect(),
+            furnaces: s.furnaces.iter().map(|x| (on(x.0), x.1.clone())).collect(),
+            charge: s.charge.iter().map(|x| (on(x.0), x.1)).collect(),
+        };
+        self.lifters.yards.get_mut(&key(m.at)).expect("found above").laid.push(laid);
+        let seat = b.to_world(s.helm.as_dvec3() + 0.5);
+        self.world.rigid.remove(s.body);
+        self.world.rigid.decks.retain(|d| *d != s.body);
+        self.ships.remove(k);
+        self.stand_by(i, seat);
+        self.clients[i].link.send(ToClient::Chat("Set down in the yard: build on it, and use the cockpit to take it out again.".into()));
+        Ok(())
+    }
+
+    pub(super) fn yards_file(&self) -> YardsFile {
+        (self.lifters.yards.values().cloned().collect(), self.ships.iter().filter_map(|s| Some((s.body, s.yard?, s.craft.orbit))).collect())
+    }
+
+    /// The yards of a save put back, after its elevators, bodies and ships: one whose body did not load is built anew (`grow_yard`).
+    pub(super) fn load_yards(&mut self, f: &YardsFile) {
+        for y in &f.0 {
+            if !self.exists(y.at) || !self.lifters.list.contains_key(&key(y.at)) || self.world.rigid.get(y.body).and_then(corner).is_none() {
+                continue;
+            }
+            let mut y = y.clone();
+            y.long = y.long.clamp(1, RULES.stages.iter().map(|s| s.yard).max().unwrap_or(1));
+            for l in &mut y.laid {
+                l.chests.iter_mut().for_each(|c| c.1.resize(items::CHEST_SLOTS, None));
+                l.furnaces.iter_mut().for_each(|f| f.1 = std::mem::take(&mut f.1).whole());
+                l.charge.retain(|c| c.1.is_finite() && c.1 >= 0.0);
+                l.fuel = if l.fuel.is_finite() { l.fuel.max(0.0) } else { 0.0 };
+            }
+            self.lifters.pads.insert(key(store(&self.world, y.at)));
+            self.lifters.yards.insert(key(y.at), y);
+        }
+        for (id, m, orbit) in &f.1 {
+            if let Some(s) = self.ships.iter_mut().find(|s| s.body == *id) {
+                (s.yard, s.craft.orbit) = (Some(*m), *orbit);
+            }
+        }
+    }
+
+    /// The slots of what is set down in the yards (the ledgers count them).
+    pub(super) fn yard_cargo(&self) -> impl Iterator<Item = &Vec<Slot>> {
+        self.lifters.yards.values().flat_map(|y| &y.laid).flat_map(|l| l.chests.iter().map(|c| &c.1).chain(l.furnaces.iter().map(|f| &f.1.slots)))
+    }
+}
+
+/// The door half `s` from the one in cell `at` of `b`, and what it swings to.
+pub(super) fn half(b: &Rigid, at: IVec3, s: IVec3) -> Option<(IVec3, u16)> {
+    let (d, o) = (BLOCKS.get(b.cell(at))?, b.cell(at + s));
+    let its = if s.z > 0 { d.above } else { d.below };
+    (Some(o) == its).then(|| BLOCKS.get(o)?.opens).flatten().map(|to| (at + s, to))
+}
+
+/// How many of `item` in `slots` may go: the last one stays, asking for more.
+fn spare(slots: &[Slot], item: u16) -> u32 {
+    slots.iter().flatten().filter(|s| s.item == item).map(|s| s.n as u32).sum::<u32>().saturating_sub(1)
+}
+
+fn take(slots: &mut [Slot], item: u16, mut n: u32) {
+    for s in slots.iter_mut().rev().filter(|s| s.is_some_and(|s| s.item == item)) {
+        let st = s.as_mut().expect("filtered");
+        let k = (st.n as u32).min(n);
+        (st.n, n) = (st.n - k as u16, n - k);
+        if st.n == 0 {
+            *s = None;
+        }
+    }
+}

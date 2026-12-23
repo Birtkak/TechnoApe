@@ -1288,7 +1288,7 @@ impl App {
                     self.link.send(ToServer::Bound((!again).then_some(engine::ship::STATION)));
                 }
             }
-            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some())) => {
+            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::ship::is_yards(d.id))) => {
                 let (id, _, hit, _) = self.aim_body.unwrap();
                 self.link.send(ToServer::Touch { id, at: hit.to_array() });
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);

@@ -1042,7 +1042,23 @@ impl Server {
             c.link.send(ToClient::Chat("land first: a ship is built and changed on the ground".into()));
             return false;
         }
+        if let Some(why) = self.yard_forbids(id, at, m) {
+            c.link.send(ToClient::Chat(why.into()));
+            return false;
+        }
+        // (turned with the look, as on the ground)
+        let m = if m == AIR { AIR } else { edit::facing_aboard(m, b.rot.inverse() * c.phys.fwd) };
+        let paid = BLOCKS.get(m).map_or(m, |d| if d.lie { d.drops.unwrap_or(m) } else { d.upright() });
         let old = b.cell(at);
+        // the other half of a door or a bed goes with it
+        let other = BLOCKS.get(if m == AIR { old } else { m }).and_then(|d| {
+            let (s, half) = d.above.map(|a| (1, a)).or(d.below.map(|u| (-1, u)))?;
+            let step = if d.lie { glam::IVec3::new(edit::TURNS[d.turn as usize][0], edit::TURNS[d.turn as usize][1], 0) } else { glam::IVec3::Z };
+            Some((at + step * s, half))
+        });
+        if m != AIR && other.is_some_and(|o| b.cell(o.0) != AIR || self.yard_forbids(id, o.0, m).is_some()) {
+            return false;
+        }
         let beside = [glam::IVec3::X, glam::IVec3::NEG_X, glam::IVec3::Y, glam::IVec3::NEG_Y, glam::IVec3::Z, glam::IVec3::NEG_Z].iter().any(|&d| b.solid(at + d));
         let fits = if m == AIR { BLOCKS.solid(old) } else { BLOCKS.solid(m) && old == AIR && beside };
         if !fits {
@@ -1101,18 +1117,41 @@ impl Server {
                     }
                 }
             } else {
-                if !items::take(&mut c.slots, m, 1) {
+                // (in a yard in orbit out of its store first)
+                if !self.from_yard(id, paid) && !items::take(&mut self.clients[i].slots, paid, 1) {
                     return false;
                 }
-                *self.item_made.entry(m).or_default() -= 1;
+                *self.item_made.entry(paid).or_default() -= 1;
             }
-            c.inv_dirty = true;
+            self.clients[i].inv_dirty = true;
         }
         let rigid = &mut self.world.rigid;
-        if let Some(b) = rigid.list.iter_mut().find(|b| b.id == id) {
-            *b = after;
+        rigid.set_cell(id, at, m);
+        // (what a place under or behind the box's corner moved its cells by)
+        let by = -at.min(glam::IVec3::ZERO);
+        let mut touched = vec![at + by];
+        if let Some((o, half)) = other {
+            let o = o + by;
+            if m != AIR || rigid.get(id).is_some_and(|b| b.cell(o) == half) {
+                rigid.set_cell(id, o, if m == AIR { AIR } else { half });
+                touched.push(o - o.min(glam::IVec3::ZERO));
+            }
         }
-        rigid.changed(id);
+        // the machines of many blocks it completes or breaks (a large engine, a large tank)
+        for at in touched {
+            let hearts: BTreeSet<[i32; 3]> = engine::multiblocks::reach().iter().map(|d| (at - *d).to_array()).chain([at.to_array()]).collect();
+            for h in hearts {
+                let set = self.world.rigid.get(id).map_or(Vec::new(), |b| engine::multiblocks::settle_in(&|c| b.cell(c), h.into()));
+                // (a yard's own desk and door are pieces of no whole machine)
+                for (c, m) in set.into_iter().filter(|c| self.yard_forbids(id, c.0, c.1).is_none()).collect::<Vec<_>>() {
+                    self.world.rigid.set_cell(id, c, m);
+                }
+            }
+        }
+        let rigid = &mut self.world.rigid;
+        if rigid.get(id).is_none_or(|b| b.cells.iter().all(|m| *m == AIR)) {
+            rigid.changed(id);
+        }
         true
     }
 

@@ -62,7 +62,7 @@ const WORLD_POINTS_FROM: usize = 27;
 /// awake body relies on its own points, until a coarse tree of the ground's surface replaces the box scan.
 const WORLD_POINTS_MAX: i64 = 20_000;
 /// A body's box holds at most this many cells (ADR 0226: about 100k blocks, a large ship).
-pub const MAX_CELLS: usize = 1 << 18;
+pub const MAX_CELLS: usize = 1 << 19;
 const DIRS: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
 /// A body in a liquid loses this share of its speed and spin a second, all of it under. shortcut: a stand-in for
 /// form drag (its speed's square) and the waves a bobbing body makes, not derived: at 8 a 20 cm log bobs out within
@@ -217,6 +217,13 @@ impl Rigid {
             }
         }
         let com = if n > 0 { sum / n as f64 } else { d.as_dvec3() / 2.0 };
+        // (a ship and a yard are moved by their own rules, never by the solver: no contact points, which are most of the work of a big one)
+        if self.loose.is_none() && self.cells.iter().any(|m| crate::ship::has_floor(*m)) {
+            let corners = (0..8).map(|k| (IVec3::new(k & 1, k >> 1 & 1, k >> 2 & 1) * d).as_dvec3());
+            let radius = corners.map(|c| c.distance(com)).fold(0.0, f64::max);
+            let inv_mass = 1.0 / (n.max(1) as f64 * BLOCK_KG);
+            return Shape { com, inv_mass, inv_ib: DMat3::IDENTITY * (inv_mass / (radius * radius).max(1.0)), radius, points: Vec::new(), count: n, volume: n as f64, ship: true };
+        }
         let mut ib = DMat3::ZERO;
         let mut points = Vec::new();
         let mut radius: f64 = 0.0;
@@ -261,7 +268,7 @@ impl Rigid {
         }
         let mass = n.max(1) as f64 * BLOCK_KG;
         let inv_ib = if n > 0 { ib.inverse() } else { DMat3::IDENTITY / mass };
-        Shape { com, inv_mass: 1.0 / mass, inv_ib, radius, points, count: n, volume: n as f64, ship: self.cells.iter().any(|m| crate::ship::is_helm(*m)) }
+        Shape { com, inv_mass: 1.0 / mass, inv_ib, radius, points, count: n, volume: n as f64, ship: false }
     }
 
     /// A point of the body's cell coordinates in shared coordinates.
@@ -666,6 +673,9 @@ pub struct Bodies {
     /// The ships in flight ([draft], `ship`): who is in one stands on its floor (`deck`), whatever pulls outside.
     #[serde(skip)]
     pub decks: Vec<u32>,
+    /// The single cells set since the last `take_cells`, in order: a big build is not told whole for each block.
+    #[serde(skip)]
+    pub set: Vec<(u32, IVec3, u16)>,
 }
 
 /// Alike in all but a step's own notes (its load, what it left out, what `rouse` need not ask again).
@@ -1607,6 +1617,25 @@ impl Bodies {
     /// The ship `p` is in or on ([draft]): within its box, a block of it under the feet.
     pub fn deck(&self, p: DVec3) -> Option<&Rigid> {
         self.decks.iter().filter_map(|id| self.get(*id)).find(|b| b.aboard(b.to_local(p)))
+    }
+
+    /// Cell `c` of body `id` set to `m`, told as that one cell (`ToClient::Cells`); false where `Rigid::set_cell` is.
+    pub fn set_cell(&mut self, id: u32, c: IVec3, m: u16) -> bool {
+        let Some(b) = self.get_mut(id) else { return false };
+        let still = (b.asleep, b.idle);
+        if !b.set_cell(c, m) {
+            return false;
+        }
+        (b.asleep, b.idle) = still;
+        self.set.push((id, c, m));
+        true
+    }
+
+    /// The cells set since the last call, but those of bodies told whole.
+    pub fn take_cells(&mut self) -> Vec<(u32, IVec3, u16)> {
+        let mut v = std::mem::take(&mut self.set);
+        v.retain(|c| !self.born.contains(&c.0));
+        v
     }
 
     /// The bodies made and gone since the last call.

@@ -137,6 +137,18 @@ pub fn is_air(m: u16) -> bool {
     SHIPS.of(m).is_some_and(|p| p.air)
 }
 
+/// Whether a body with `m` in it has a floor whose pull holds those aboard, and moves by its own rules: a ship by its cockpit, a yard in orbit
+/// by its launch pads.
+pub fn has_floor(m: u16) -> bool {
+    m != AIR && (m == *PAD_ID || is_helm(m))
+}
+
+/// Whether `m` is one of a yard's own blocks that is used aboard: its desk, its cabin's door or its store.
+pub fn is_yards(m: u16) -> bool {
+    static IDS: LazyLock<[u16; 3]> = LazyLock::new(|| ["elevator control desk", "elevator cabin door", "pod pad"].map(|n| BLOCKS.id(n)));
+    IDS.contains(&m)
+}
+
 /// The cells of the closed rooms the faces of the block in cell `from` of `body` open on; one with a way out of the body, or of more than
 /// `most` cells, is none. A shut door is a wall.
 pub fn cabin(body: &crate::rigid::Rigid, from: IVec3, most: usize) -> std::collections::HashSet<IVec3> {
@@ -189,6 +201,8 @@ pub struct Craft {
     pub air: bool,
     /// Its broadest side, m², for the air's drag.
     pub area: f64,
+    /// Built in orbit and too big or too heavy for the ground: it never lands, it circles.
+    pub orbit: bool,
 }
 
 /// What block `m` of a hull weighs, kg: its part's own mass, a block with a model a fifth of its cell (a door, a chest, a machine is mostly
@@ -484,6 +498,9 @@ pub struct Helm {
     pub dock: Dock,
     /// The propellant for its engines in the space station's tanks, kg; None: there is no station.
     pub station: Option<f32>,
+    /// Its station is the yard in orbit it was built in, and whether it never lands (`Craft::orbit`).
+    pub yard: bool,
+    pub orbit: bool,
 }
 
 #[cfg(test)]

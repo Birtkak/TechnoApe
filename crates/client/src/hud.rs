@@ -2045,6 +2045,7 @@ pub fn helm(p: &mut Paint, h: &engine::ship::Helm, here: usize, names: &[&str]) 
     let far = |m: f32| if m.abs() >= 10_000.0 { format!("{:.0} km", m / 1000.0) } else { format!("{m:.0} m") };
     use engine::ship::{Dock, Goal};
     let goal = h.to.map(Goal::of);
+    let port = if h.yard { "its yard" } else { "the space station" };
     let name = |b: u16| names.get(b as usize).copied().unwrap_or("?");
     let on = |s: &str| match goal {
         Some(Goal::Via(b)) => format!("{s}, then on to {}", name(b)),
@@ -2052,11 +2053,12 @@ pub fn helm(p: &mut Paint, h: &engine::ship::Helm, here: usize, names: &[&str]) 
     };
     let to = goal.map(|g| match g {
         Goal::Body(b) => name(b).to_string(),
-        _ => on("the space station"),
+        _ => on(port),
     });
     let state = match to {
-        _ if h.dock == Dock::Filling => on("Docked at the space station: filling the tanks"),
-        _ if h.dock == Dock::Full => on("Docked at the space station: tanks full"),
+        _ if h.dock == Dock::Filling => on(&format!("Docked at {port}: filling the tanks")),
+        _ if h.dock == Dock::Full => on(&format!("Docked at {port}: tanks full")),
+        _ if h.dock == Dock::Dry && h.yard => "Docked: no more fuel for it in the yard's store".into(),
         _ if h.dock == Dock::Dry => "Docked: the station's tanks are empty, launch a fuel tanker".into(),
         Some(n) if h.eta > 0.0 => format!("To {n}: there in {}:{:02}", h.eta as u32 / 60, h.eta as u32 % 60),
         Some(n) => format!("To {n}: climbing"),
@@ -2068,9 +2070,9 @@ pub fn helm(p: &mut Paint, h: &engine::ship::Helm, here: usize, names: &[&str]) 
     let low = share < 0.15;
     let line = format!("{} up   {:.0} m/s   {} {:.0} m/s   thrust {}%", far(h.high), h.speed, if h.climb >= 0.0 { "climb" } else { "sink" }, h.climb.abs(), h.burn);
     let fuel = format!("fuel {:.0}%{}", share * 100.0, if low { "  LOW: land or refuel" } else { "" });
-    let picks = names.iter().take(9).enumerate().map(|(k, n)| if k == here { format!("{} land here", k + 1) } else { format!("{} {n}", k + 1) }).collect::<Vec<_>>().join("   ");
+    let picks = names.iter().take(9).enumerate().map(|(k, n)| if k == here && h.orbit { format!("{} here", k + 1) } else if k == here { format!("{} land here", k + 1) } else { format!("{} {n}", k + 1) }).collect::<Vec<_>>().join("   ");
     // (on a line of its own: with seven bodies the first is as wide as the goal's box leaves it)
-    let station = h.station.map(|kg| if h.dock == Dock::Away { format!("0 space station ({:.1} t of fuel there)", kg / 1000.0) } else { format!("0 step into the station ({:.1} t of fuel left in it)", kg / 1000.0) });
+    let station = h.station.map(|kg| if h.yard { format!("0 {} ({:.1} t of fuel there)", if h.dock == Dock::Away { "back to its yard" } else { "set it down to build on it" }, kg / 1000.0) } else if h.dock == Dock::Away { format!("0 space station ({:.1} t of fuel there)", kg / 1000.0) } else { format!("0 step into the station ({:.1} t of fuel left in it)", kg / 1000.0) });
     let w = [&state, &line, &fuel, &picks].iter().map(|s| text_width(s)).fold(0.0, f32::max) + 24.0;
     let (x, y) = (((p.w - w) / 2.0).round(), 92.0);
     p.rect(x, y, w, LINE * if station.is_some() { 5.0 } else { 4.0 } + 28.0, [0.03, 0.04, 0.06, 0.62], 0);

@@ -70,6 +70,25 @@ impl Seen {
         Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now }
     }
 
+    /// Cell `c` set to `m`, as `body` has it set already: only the cells round it are looked at again, unless the box grew or a model came or went.
+    fn set(&mut self, body: &Rigid, c: IVec3, now: Instant) {
+        let modelled = |m: u16| engine::blocks::BLOCKS.get(m).is_some_and(|d| d.model.is_some());
+        let near = [IVec3::ZERO, IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z].map(|d| c + d);
+        if body.dims != self.body.dims || near.iter().any(|c| modelled(body.cell(*c)) || modelled(self.body.cell(*c))) {
+            *self = Seen::new(body.clone(), now);
+            return;
+        }
+        self.body = body.clone();
+        self.was = (body.pos, body.rot);
+        self.shell.retain(|s| !near.contains(&s.0));
+        for c in near {
+            let m = body.cell(c);
+            if m != engine::blocks::AIR && near[1..].iter().any(|d| !engine::blocks::BLOCKS.opaque(body.cell(c + (*d - near[0])))) {
+                self.shell.push((c, m, None));
+            }
+        }
+    }
+
     /// Each of its models' scale (`scale`, the renderer's by name), looked up once.
     fn scales(&self, scale: &dyn Fn(&str) -> Option<f32>) -> &[Option<f32>] {
         self.scales.get_or_init(|| self.models.iter().map(|m| scale(m.1)).collect())
@@ -101,6 +120,13 @@ pub(crate) fn take(world: &World, seen: &mut BTreeMap<u32, Seen>, m: ToClient, n
     }
     for id in gone {
         seen.remove(&id);
+    }
+}
+
+/// A `ToClient::Cells`' cell taken in: `body` has it set.
+pub(crate) fn set(seen: &mut BTreeMap<u32, Seen>, body: &Rigid, c: IVec3, now: Instant) {
+    if let Some(s) = seen.get_mut(&body.id) {
+        s.set(body, c, now);
     }
 }
 
@@ -354,6 +380,28 @@ mod tests {
         assert!((step - 0.01).abs() < 1e-4, "{step}");
         assert!(far_out(&w, w.bodies[0].centre + DVec3::Z * (w.bodies[0].radius + 100.0)).is_none(), "on the ground as ever");
         assert!(w.from_inertial(bi, x).distance(p) < 1e-3, "frame {f}, drawn on {bi}");
+    }
+
+    /// A cell set in a big build is drawn as a build made with it: the cells it hides or opens too.
+    #[test]
+    fn a_cell_set_is_drawn_as_a_body_made_with_it() {
+        let hull = engine::blocks::BLOCKS.id("ship hull");
+        let mut b = engine::rigid::Bodies::default();
+        let id = b.spawn(IVec3::splat(4), vec![hull; 64], DVec3::Z * 9.0, DQuat::IDENTITY, false);
+        b.get_mut(id).unwrap().shape();
+        let now = Instant::now();
+        let mut seen = BTreeMap::from([(id, Seen::new(b.get(id).unwrap().clone(), now))]);
+        for (c, m) in [(IVec3::new(1, 1, 3), 0), (IVec3::new(1, 1, 2), 0), (IVec3::new(1, 1, 3), hull), (IVec3::new(-1, 0, 0), hull), (IVec3::new(0, 0, 0), 0)] {
+            assert!(b.get_mut(id).unwrap().set_cell(c, m));
+            let at = c - c.min(IVec3::ZERO);
+            set(&mut seen, b.get(id).unwrap(), at, now);
+            let sorted = |s: &Seen| {
+                let mut v: Vec<_> = s.shell.iter().map(|c| (c.0.to_array(), c.1)).collect();
+                v.sort();
+                v
+            };
+            assert_eq!(sorted(&seen[&id]), sorted(&Seen::new(b.get(id).unwrap().clone(), now)), "{c}");
+        }
     }
 
     #[test]

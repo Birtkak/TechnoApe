@@ -63,6 +63,8 @@ pub(super) struct Elevators {
     pub(super) pads: BTreeSet<PileKey>,
     pub(super) pods: Vec<Pod>,
     pub(super) rides: Vec<Ride>,
+    /// The yards in orbit, by their anchor (`yard`).
+    pub(super) yards: BTreeMap<PileKey, crate::yard::Yard>,
     /// The pods each has sent since the server started, and what the clients were last told of the tethers.
     sent: BTreeMap<PileKey, u32>,
     told: Vec<tether::Hung>,
@@ -186,6 +188,7 @@ impl Server {
             }
             let Ok(t) = self.stands(b) else { continue };
             self.raise(b, &t);
+            self.grow_yard(b, &t);
             let share = self.elec.share(k) as f64;
             let draw = self.elevator_draw(b);
             let top = RULES.stages.last().map_or(0.0, |s| s.watts);
@@ -249,11 +252,12 @@ impl Server {
             let s = &RULES.stages[e.stage as usize - 1];
             let body = self.world.bodies[b.body as usize].name.clone();
             let gives = match (e.stage, s.reach) {
-                (1, _) => "Its cabin rides to orbit, and pods drop to any pod pad on this world.",
+                (1, _) => "Its cabin rides up to a yard in orbit, where ships are built that no ground could lift.",
                 (2, Reach::Escape) => "Its far end now slings pods to pads on other worlds.",
                 _ => "It lifts more, faster.",
             };
-            self.say(format!("The space elevator on {body} has its {}, {:.0} km long. {gives}", s.name, t.length(&RULES, s.reach) / 1000.0));
+            let long = s.yard;
+            self.say(format!("The space elevator on {body} has its {}, {:.0} km long. {gives} The yard takes ships up to {long} m long.", s.name, t.length(&RULES, s.reach) / 1000.0));
         }
     }
 
@@ -292,6 +296,11 @@ impl Server {
             if pad.body != b.body && stage.reach != Reach::Escape || !self.world.loaded(pad.body as usize) {
                 continue;
             }
+            // (a yard is its own elevator's to fill)
+            let up = self.is_store(pad);
+            if up && (pad.pos.x, pad.pos.y, pad.face, pad.body) != (b.pos.x, b.pos.y, b.face, b.body) {
+                continue;
+            }
             let Some(slots) = self.chests.get(&p) else { continue };
             let (mut load, mut stacks) = (Vec::new(), 0.0);
             for (like, more) in asks(slots) {
@@ -317,7 +326,11 @@ impl Server {
         for (like, mut n) in load {
             let each = engine::recipes::mass(like.item).max(0.001);
             while n > 0 && room > 0 {
-                let fits = (((most.min(stage.load) - kg) / each).max(0.0) as u32).min(n).min(ITEMS.stack(like.item) as u32);
+                let mut fits = (((most.min(stage.load) - kg) / each).max(0.0) as u32).min(n).min(ITEMS.stack(like.item) as u32);
+                // (one heavier than the ribbon bears goes up in parts, alone: it holds the ribbon as long, and its work is owed)
+                if fits == 0 && take.is_empty() && each > stage.load {
+                    (fits, room) = (1, 1);
+                }
                 if fits == 0 {
                     break;
                 }
@@ -334,10 +347,10 @@ impl Server {
         self.from_hold(k, &empty, 1);
         *self.item_made.entry(empty.item).or_default() -= 1;
         *self.matter_out.entry("elevators").or_default() += engine::recipes::mass(empty.item);
-        let secs = trip(&self.world, b.body, pad.body);
+        let secs = if self.is_store(pad) { (t.balance - t.radius) / tether::CLIMBS } else { trip(&self.world, b.body, pad.body) };
         let e = self.lifters.list.get_mut(&k).unwrap();
         e.charge -= RULES.lift_j(t, kg);
-        e.wait = stage.every;
+        e.wait = stage.every * (kg / stage.load).ceil().max(1.0);
         *self.lifters.sent.entry(k).or_default() += 1;
         self.lifters.pods.push((pad, secs, take));
     }
@@ -351,7 +364,7 @@ impl Server {
                 self.lifters.pods.push((pad, left.max(0.0), load));
                 continue;
             }
-            if !tether::is_pad(self.world.block(pad)) {
+            if !tether::is_pad(self.world.block(pad)) && !self.is_store(pad) {
                 self.lay(pad, load, (0, 0));
                 continue;
             }
@@ -414,6 +427,22 @@ impl Server {
         Ok(())
     }
 
+    /// Client i, at the cabin's door in the yard over the anchor at `b`, taken down.
+    pub(super) fn go_down(&mut self, i: usize, b: Block) -> Result<(), String> {
+        let t = self.stands(b).map_err(|e| format!("No tether: {e}."))?;
+        if self.lifters.rides.iter().any(|r| r.at == b) {
+            return Err("The cabin is on the tether: wait for it.".into());
+        }
+        let foot = self.world.loaded(b.body as usize).then(|| self.free_ground(b.body as usize, self.world.block_centre(b))).flatten().ok_or("There is no free ground beside the anchor to set you down on.")?;
+        let from = self.world.block_centre(foot) - phys::up(&self.world, self.world.block_centre(foot)) * 0.49;
+        let c = &mut self.clients[i];
+        c.rides = true;
+        self.lifters.rides.push(Ride { rider: c.player.id, at: b, up: t.balance - t.radius, speed: 0.0, stood: None, down: true, from });
+        c.link.send(ToClient::Chat("Going down.".into()));
+        self.rides();
+        Ok(())
+    }
+
     /// The riders the cabins hold, for `carts`, whose seats these are not.
     pub(super) fn cabin_riders(&self) -> impl Iterator<Item = u32> + '_ {
         self.lifters.rides.iter().map(|r| r.rider)
@@ -465,12 +494,26 @@ impl Server {
                     return false;
                 }
                 if !r.down && r.up >= high {
+                    // (into the yard, for one in a suit: it is open to space)
+                    let suited = items::suit_worn(&c.slots).is_some() || c.creative;
+                    if let Some((to, look)) = self.yard_stand(r.at).filter(|_| suited) {
+                        self.put(i, to, look);
+                        let c = &mut self.clients[i];
+                        c.aboard = None;
+                        c.link.send(ToClient::Chat(format!("The yard, {:.0} km up. A hose feeds your suit here. Build a ship over the launch pads; the store keeps what you put one of in it, and the door takes you down.", high / 1000.0)));
+                        return false;
+                    }
+                    let c = &mut self.clients[i];
                     r.stood = Some(0.0);
                     r.speed = 0.0;
+                    if !suited {
+                        c.link.send(ToClient::Chat("The yard outside is open to space: come back in a space suit to build there.".into()));
+                    }
                     c.link.send(ToClient::Chat(format!("The balance height, {:.0} km up. The cabin stands here two minutes: jump to let go and float, in a suit; stay near it to be taken down.", high / 1000.0)));
                 }
             }
             let p = seat(r);
+            let c = &mut self.clients[i];
             // (its stand is its seat: a jump under way only sits down again)
             (c.seat, c.rides, c.aboard) = (Some((p, p)), true, Some(foot));
             (c.phys.pos, c.phys.vel) = (p, DVec3::ZERO);

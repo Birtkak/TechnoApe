@@ -708,7 +708,7 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
         t += 1.0;
         assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
     }
-    let (over, at) = s.berth(s.world.rigid.get(s.ships[0].body).unwrap().reach()).unwrap();
+    let (over, at) = s.berth(None, s.world.rigid.get(s.ships[0].body).unwrap()).unwrap();
     let ship = &s.ships[0];
     println!("docked and full after {t} s, {:.0} m up: {:.0} kg aboard, {:.0} left", s.world.altitude(at), ship.flight.fuel, kerosene(&s));
     assert!((90.0..180.0).contains(&t) && over == 0, "{t} s: {:?}", chat(&l));
@@ -852,7 +852,7 @@ fn what_the_station_gains() {
         fly_to(&mut s, &l, helm, 1.0, 0);
         let sh = &s.ships[0];
         let b = s.world.rigid.get(sh.body).unwrap();
-        let (_, at) = s.berth(b.reach()).unwrap();
+        let (_, at) = s.berth(None, b).unwrap();
         let c = &sh.craft;
         let full = c.dry + c.tank;
         println!("== {kind}: dry {:.0} tank {:.0} reach {:.0}; station {:.0} m up; cost up {:.0}, home from it {:.0}", c.dry, c.tank, ship::reach(c, c.tank), s.world.altitude(at), s.cost_up(c, full, b.pos, 0, at), s.cost(c, full, at, 0));

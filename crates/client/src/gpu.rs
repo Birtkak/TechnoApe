@@ -199,8 +199,9 @@ pub(crate) const GPU_STAGES: [&str; 9] = ["rt", "gbuffer", "fx", "trace", "tempo
 /// The frame thread's stretches, back to back: together they are the frame (ADR 0025).
 pub(crate) const CPU_STAGES: [&str; 16] =
     ["pose", "msgs", "edits", "apply", "select", "dispatch", "table", "fx", "acquire", "rt", "encode", "submit", "post", "present", "tail", "between"];
-/// The particles the GPU holds (ADR 0031): the largest pool, "many".
-pub(crate) const MAX_FX: usize = crate::fx::CAP[2] + crate::fx::CRACKS;
+/// The particles the GPU holds (ADR 0031): the largest pool, "many", and the cubes of the rigid bodies near, as many as a yard in orbit with
+/// the largest ship in it shows ([draft]; 48 bytes each).
+pub(crate) const MAX_FX: usize = crate::fx::CAP[2] + crate::fx::CRACKS + (1 << 17);
 /// The most bodies the GPU holds (WGSL `MAX_BODIES`, the size of `bodies` and `far` in shader_vertex.wgsl; a body
 /// rides 8 bits of a chunk's, a G-buffer's and a water quad's word, a word of its own a particle's, fx.rs `slot_word`): a
 /// stated limit (step 6b, was 4, then 16). A world may hold more (`engine::bodies::MAX`, 1024: ADR 0355): the

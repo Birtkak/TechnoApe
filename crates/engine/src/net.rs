@@ -399,6 +399,10 @@ pub enum ToClient {
     Robots { seen: Vec<crate::robots::Seen>, gone: Vec<u32>, plans: Vec<(Block, Option<u16>)> },
     /// Every tether that hangs ([draft], `tether::Hung`): on join, and once a second while anything on one changed. Last variant.
     Tethers(Vec<crate::tether::Hung>),
+    /// Single cells of rigid bodies set, in order ([draft], a yard in orbit): the body, the cell in the box it had then, the block.
+    Cells(Vec<(u32, [i32; 3], u16)>),
+    /// The chest kept under this cell opened for this player ([draft], a yard's store): its window opens.
+    Opened(Block),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -631,6 +635,9 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
         ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
+        // (a box that would grow past its bound is refused as it is set: `Rigid::set_cell`)
+        ToClient::Cells(v) => v.iter().all(|(_, c, m)| c.iter().all(|x| x.abs() < 1 << 12) && crate::blocks::BLOCKS.get(*m).is_some()),
+        ToClient::Opened(at) => ok(at),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded

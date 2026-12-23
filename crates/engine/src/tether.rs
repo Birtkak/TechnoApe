@@ -30,6 +30,7 @@ struct RawStage {
     reach: Reach,
     stacks: usize,
     every: f64,
+    yard: i32,
     watts: f64,
     parts: Vec<(String, u32)>,
 }
@@ -60,7 +61,13 @@ pub struct Stage {
     pub every: f64,
     pub watts: f64,
     pub parts: Vec<(u16, u32)>,
+    /// How long the ships are that its yard has room for, m.
+    pub yard: i32,
 }
+
+/// How wide and how high the ships are that a yard has room for, m.
+pub const YARD_WIDE: i32 = 40;
+pub const YARD_HIGH: i32 = 32;
 
 #[derive(Clone, Debug)]
 pub struct Rules {
@@ -90,7 +97,7 @@ impl Rules {
         let mut stages: Vec<Stage> = Vec::new();
         for s in r.stage {
             let who = |e: &str| format!("stage '{}': {e}", s.name);
-            let ok = [s.load, s.every, s.watts].iter().all(|x| x.is_finite() && *x > 0.0) && (1..=crate::items::CHEST_SLOTS).contains(&s.stacks);
+            let ok = [s.load, s.every, s.watts].iter().all(|x| x.is_finite() && *x > 0.0) && (8..=200).contains(&s.yard) && (1..=crate::items::CHEST_SLOTS).contains(&s.stacks);
             if !ok || s.parts.iter().any(|p| p.1 == 0) {
                 return Err(who("its load, seconds, watts, stacks and parts are over 0, a pod of a chest's slots at most"));
             }
@@ -98,7 +105,7 @@ impl Rules {
                 return Err(who("it carries more than the one before and reaches as far"));
             }
             let parts = s.parts.iter().map(|(n, k)| Ok((item(n)?, *k))).collect::<Result<Vec<_>, String>>().map_err(|e| who(&e))?;
-            stages.push(Stage { name: s.name, load: s.load, reach: s.reach, stacks: s.stacks, every: s.every, watts: s.watts, parts });
+            stages.push(Stage { name: s.name, load: s.load, reach: s.reach, stacks: s.stacks, every: s.every, watts: s.watts, parts, yard: s.yard });
         }
         if stages.is_empty() {
             return Err("no stage".into());
