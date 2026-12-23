@@ -1659,6 +1659,51 @@ layer = [
 ]
 chain = [{ highpass = 120 }]
 
+# a ship's lift-off ([draft], 2026-12-23): the count's tick (higher once the engines are lit), the long note as it leaves, the low
+# double note of a stopped count or a red line on the checklist, and its engines' roar, held by how near they are (`liftoff::roar`)
+[[sound]]
+name = "count.tick"
+bus = "world"
+gain = 0.35
+layer = [
+  { wave = "sine", freq = [880, 880], attack = 0.004, decay = 0.16 },
+  { wave = "triangle", freq = [1760, 1760], attack = 0.004, decay = 0.08, gain = 0.25 },
+]
+chain = [{ lowpass = 6000 }]
+
+[[sound]]
+name = "count.go"
+bus = "world"
+gain = 0.45
+layer = [
+  { wave = "sine", freq = [1320, 1320], attack = 0.005, decay = 0.9 },
+  { wave = "triangle", freq = [660, 660], attack = 0.005, decay = 0.9, gain = 0.5 },
+]
+chain = [{ lowpass = 6000 }]
+
+[[sound]]
+name = "count.stop"
+bus = "world"
+gain = 0.35
+layer = [
+  { wave = "triangle", freq = [330, 330], attack = 0.004, decay = 0.18 },
+  { wave = "triangle", freq = [247, 247], attack = 0.004, decay = 0.4, delay = 0.2 },
+]
+chain = [{ lowpass = 6000 }]
+
+[[sound]]
+name = "ship.engine"
+bus = "world"
+loop = 6.0
+gain = 1.0
+reach = 1
+layer = [
+  { wave = "noise", freq = [70, 70], q = 0.6 },
+  { wave = "noise", freq = [190, 190], q = 0.6, gain = 0.7 },
+  { wave = "noise", freq = [900, 900], q = 0.6, gain = 0.22 },
+]
+chain = [{ drive = 3.0 }, { tremolo = 11.0, depth = 0.25 }, { lowpass = 2600 }]
+
 # the dangers of space ([draft]): a ship's alarm, two soft notes, and the hiss of its air out by a hole (taste defaults)
 [[sound]]
 name = "ship.alarm"

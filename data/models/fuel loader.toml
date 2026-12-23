@@ -1,0 +1,125 @@
+# fuel loader (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a steel cabinet on a hazard plinth, a hose on its reel, two canisters in their cradle
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 1.0]
+size = [30, 4, 30]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [3.0, 4.0, 9.0]
+size = [26, 15, 20]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 19.0, 12.0]
+size = [20, 1, 14]
+uv = [0, 35]
+
+[[part.boxes]]
+at = [9.0, 19.5, 17.5]
+size = [6, 9, 3]
+uv = [68, 35]
+
+[[part.boxes]]
+at = [9.0, 19.515, 17.5]
+size = [6, 9, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [86, 35]
+
+[[part.boxes]]
+at = [9.0, 19.53, 17.5]
+size = [6, 9, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [104, 35]
+
+[[part.boxes]]
+at = [11.0, 28.4, 18.0]
+size = [2, 2, 2]
+uv = [146, 50]
+
+[[part.boxes]]
+at = [17.0, 19.5, 17.5]
+size = [6, 9, 3]
+uv = [122, 35]
+
+[[part.boxes]]
+at = [17.0, 19.515, 17.5]
+size = [6, 9, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [140, 35]
+
+[[part.boxes]]
+at = [17.0, 19.53, 17.5]
+size = [6, 9, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [158, 35]
+
+[[part.boxes]]
+at = [19.0, 28.4, 18.0]
+size = [2, 2, 2]
+uv = [154, 50]
+
+[[part.boxes]]
+at = [25.6, 18.0, 23.0]
+size = [4, 13, 4]
+uv = [212, 0]
+
+[[part.boxes]]
+at = [7.5, 9.0, 6.5]
+size = [13, 5, 6]
+uv = [176, 35]
+
+[[part.boxes]]
+at = [7.5, 9.0, 6.515]
+size = [13, 5, 6]
+turn = [0.0, 0.0, 45.0]
+uv = [214, 35]
+
+[[part.boxes]]
+at = [7.5, 9.0, 6.53]
+size = [13, 5, 6]
+turn = [0.0, 0.0, 90.0]
+uv = [0, 50]
+
+[[part.boxes]]
+at = [7.5, 9.0, 6.545]
+size = [13, 5, 6]
+turn = [0.0, 0.0, 135.0]
+uv = [38, 50]
+
+[[part.boxes]]
+at = [12.0, 9.5, 2.8]
+size = [4, 4, 1]
+uv = [126, 50]
+
+[[part.boxes]]
+at = [22.0, 6.0, 5.0]
+size = [5, 3, 5]
+uv = [76, 50]
+
+[[part.boxes]]
+at = [23.5, 6.6, 1.0]
+size = [2, 2, 5]
+uv = [112, 50]
+
+[[part.boxes]]
+at = [22.0, 11.0, 7.6]
+size = [6, 6, 2]
+uv = [96, 50]
+
+[[part.boxes]]
+at = [23.0, 12.0, 7.2]
+size = [4, 4, 1]
+uv = [136, 50]
+
+[[part.boxes]]
+at = [5.0, 15.0, 8.4]
+size = [2, 2, 1]
+uv = [162, 50]

@@ -14,10 +14,14 @@ use glam::{DMat3, DQuat, IVec3};
 pub(super) const MODULES: u8 = 8;
 /// The crystals a lab capsule brings home, for each module of the station.
 pub(super) const LAB: u16 = 8;
-/// A module's cells: along the station, across it with its wings, and up.
+/// A module's cells: along the station, and up.
 const LONG: i32 = 6;
-const WIDE: i32 = 13;
 const HIGH: i32 = 5;
+/// How far the solar wings reach past the first and the last cell across.
+const WING: i32 = 16;
+/// The docking tunnel's length, out of the first module's end, and how high the mast on that module stands over its roof.
+const PORT: i32 = 5;
+const MAST: i32 = 4;
 /// The hull's first and last cells across.
 const HULL: [i32; 2] = [4, 8];
 /// The hatch's cell in the first module, and where a crew comes aboard (feet, in cells).
@@ -50,11 +54,33 @@ pub(super) fn tanks(engine: &str, kg: f64, modules: u8) -> String {
     format!("Fuel for {engine} engines: {:.1} of {:.1} t", kg / 1000.0, depot(engine, modules) / 1000.0)
 }
 
-/// The block at `c` of a station of `n` modules as it is brought up.
+/// The block at `c` of a station of `n` modules as it is brought up: a white hull with its edges cut off, long solar wings on a mast to both
+/// sides, a tunnel with a dark collar at one end where a ship docks, and an antenna on the roof. (The developer, 2026-12-23: a ship docked at
+/// a small box was "a ship hanging in space".)
 fn cell(c: IVec3, n: u8) -> u16 {
     let id = |s: &str| BLOCKS.id(s);
-    let x = c.x % LONG;
+    let x = c.x.rem_euclid(LONG);
     let last = LONG * n as i32 - 1;
+    // out from the hull's middle line, across and up
+    let (y, z) = ((c.y - 6).abs(), (c.z - 2).abs());
+    if c.x < 0 {
+        return match (c.x == -PORT, y.max(z)) {
+            (true, 0) => id("glass"),
+            (true, 2) if y == z => AIR,
+            (true, 2) if y.min(z) == 0 => id("blue lamp"),
+            (true, _) if y.max(z) <= 2 => id("steel"),
+            (false, 1) => id("white steel"),
+            _ => AIR,
+        };
+    }
+    if c.z >= HIGH {
+        let dish = c.z == HIGH + MAST - 1;
+        return match (c.x - 1).abs() + y {
+            0 => id("steel"),
+            1 if dish => id("white steel"),
+            _ => AIR,
+        };
+    }
     if c == HATCH {
         return id("docking hatch");
     }
@@ -62,11 +88,12 @@ fn cell(c: IVec3, n: u8) -> u16 {
         let side = HULL.contains(&c.y);
         let end = c.x == 0 || c.x == last;
         return match c.z {
+            _ if y == 2 && z == 2 => AIR,
             0 => id("steel"),
             4 if c.y == 6 && x == 3 => id("blue lamp"),
             4 => id("white steel"),
             2 if side && (2..=4).contains(&x) => id("glass"),
-            2 if end && c.y == 6 => id("glass"),
+            2 if c.x == last && c.y == 6 => id("glass"),
             _ if side || end => id("white steel"),
             // (a rack at one wall of every module but the first)
             1 if c.y == 5 && x == 3 && c.x >= LONG => id("compute box"),
@@ -76,10 +103,17 @@ fn cell(c: IVec3, n: u8) -> u16 {
     if c.z != 2 {
         return AIR;
     }
-    if c.y == HULL[0] - 1 || c.y == HULL[1] + 1 {
-        return if x == 3 { id("steel") } else { AIR };
+    // (panels on both sides of the mast, a gap to the hull and another halfway)
+    match x {
+        3 => id("steel"),
+        1..=5 if y >= 5 && y != 12 => id("solar panel"),
+        _ => AIR,
     }
-    if (1..=5).contains(&x) { id("solar panel") } else { AIR }
+}
+
+/// The first and past the last cell of a station of `n` modules as it is brought up.
+fn span(n: u8) -> (IVec3, IVec3) {
+    (IVec3::new(-PORT, HULL[0] - WING, 0), IVec3::new(LONG * n as i32, HULL[1] + WING + 1, HIGH + MAST))
 }
 
 /// The body's cell the first module's corner is at: the hatch's less its place (blocks built on may have moved it); None with the hatch gone.
@@ -115,14 +149,24 @@ impl Server {
         if let Some((s, r)) = self.outpost(g.body) {
             let (id, n, Some(o)) = (s.id, s.modules + 1, corner(r)) else { return "The station's docking hatch is gone: the module drifted off".into() };
             let r = self.world.rigid.get_mut(id).expect("just found");
-            let far = LONG * n as i32 - 1;
-            // the box grown at once, its cells then written whole: the shape is worked out twice, not once a cell
-            if !r.set_cell(o + IVec3::new(far, HULL[0], 0), BLOCKS.id("steel")) {
+            let (lo, hi) = span(n);
+            // the box grown first, its cells then written whole, so its shape is not worked out once a cell
+            let (a, b) = ((o + lo.with_z(0)).min(IVec3::ZERO), (o + hi.with_z(HIGH)).max(r.dims));
+            let size = b - a;
+            if size.x as i64 * size.y as i64 * size.z as i64 > engine::rigid::MAX_CELLS as i64 {
                 return "The station cannot grow any more: the module drifted off".into();
             }
+            // (by its wings' tips and its end's floor: steel all three. What the crew built there stays, and the box is as big already)
+            for c in [IVec3::new(hi.x - LONG + 3, lo.y, 2), IVec3::new(hi.x - LONG + 3, hi.y - 1, 2), IVec3::new(hi.x - 1, 6, 0)] {
+                let at = corner(r).expect("the hatch stays") + c;
+                if !r.solid(at) {
+                    r.set_cell(at, BLOCKS.id("steel"));
+                }
+            }
+            let o = corner(r).expect("the hatch stays");
             let com = r.shape().com;
-            for x in LONG * (n as i32 - 1) - 1..=far {
-                for y in 0..WIDE {
+            for x in LONG * (n as i32 - 1) - 1..hi.x {
+                for y in lo.y..hi.y {
                     for z in 0..HIGH {
                         let (c, at) = (IVec3::new(x, y, z), o + IVec3::new(x, y, z));
                         // (a station cut down to less than a module's box has no cells there)
@@ -152,9 +196,9 @@ impl Server {
         let up = phys::up(&self.world, pos);
         let along = DVec3::Z.cross(up).try_normalize().unwrap_or(DVec3::X);
         let rot = DQuat::from_mat3(&DMat3::from_cols(along, up.cross(along), up)).normalize();
-        let dims = IVec3::new(LONG, WIDE, HIGH);
-        let cells = (0..HIGH).flat_map(|z| (0..WIDE).flat_map(move |y| (0..LONG).map(move |x| cell(IVec3::new(x, y, z), 1)))).collect();
-        let id = self.world.rigid.spawn(dims, cells, pos, rot, false);
+        let (lo, hi) = span(1);
+        let cells = (lo.z..hi.z).flat_map(|z| (lo.y..hi.y).flat_map(move |y| (lo.x..hi.x).map(move |x| cell(IVec3::new(x, y, z), 1)))).collect();
+        let id = self.world.rigid.spawn(hi - lo, cells, pos, rot, false);
         self.world.rigid.get_mut(id).expect("just spawned").asleep = true;
         self.space.kept.station = Some(Station { id, modules: 1, gantry: g });
         "The space station's first module is in orbit: a crew capsule takes you up".into()
@@ -167,6 +211,17 @@ impl Server {
         let c = (r.to_local(p + r.rot * DVec3::Z * 0.1)).floor().as_ivec3() - corner(r)?;
         let inside = (0..LONG * s.modules as i32).contains(&c.x) && (HULL[0]..=HULL[1]).contains(&c.y) && (0..HIGH).contains(&c.z);
         Some((inside, inside && c - IVec3::Z == HATCH))
+    }
+
+    /// Where a ship docks: over which body, the middle of the face its hull is to touch, and how the station is turned (the ship comes from its -X
+    /// side). The cell farthest out there, nearest the tunnel's line: the collar, or what a crew built past it; the end wall of a station from
+    /// before the tunnel. None: there is no station.
+    pub(super) fn port(&self) -> Option<(usize, DVec3, DQuat)> {
+        let s = self.space.kept.station.as_ref()?;
+        let r = self.world.rigid.get(s.id)?;
+        let line = corner(r).map_or(r.dims / 2, |o| o + IVec3::new(0, 6, 2));
+        let c = (0..r.dims.x).find_map(|x| (0..r.dims.z).flat_map(|z| (0..r.dims.y).map(move |y| IVec3::new(x, y, z))).filter(|c| r.solid(*c)).min_by_key(|c| (c.y - line.y).pow(2) + (c.z - line.z).pow(2)))?;
+        Some((s.gantry.body as usize, r.to_world(c.as_dvec3() + DVec3::new(0.0, 0.5, 0.5)), r.rot))
     }
 
     /// Where one who comes aboard stands, and which way they look; None: there is no station, or its hatch is gone.

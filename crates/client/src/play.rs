@@ -1273,8 +1273,8 @@ impl App {
             // a rigid body aimed at (bugs/2026-11-26_14-51-04): the dig button breaks its block, the place button
             // puts the block in hand on it; the server judges both and sends the body again
             // (survival's break is held for the block's dig time: `body_dig_step`)
-            // at a ship's helm ([draft]): the place button lets go of it, a number picks where the autopilot flies, 0 the space station, or
-            // docked there steps into it; the number again flies by hand
+            // at a ship's helm ([draft]): the place button lets go of it, the map key shows where it can fly (`ways`), and a number
+            // picks a body without it; the number again flies by hand
             "R" if self.helm.is_some() => {
                 let h = self.helm.unwrap();
                 self.link.send(ToServer::Touch { id: h.body, at: DVec3::from_array(h.seat).floor().as_ivec3().to_array() });
@@ -1285,12 +1285,6 @@ impl App {
                 if (to as usize) < self.world.bodies.len() {
                     let again = self.helm.unwrap().to.is_some_and(|t| engine::ship::Goal::of(t).body() == Some(to));
                     self.link.send(ToServer::Bound((!again).then_some(to)));
-                }
-            }
-            "0" => {
-                if let Some(h) = &self.helm {
-                    let again = h.dock == engine::ship::Dock::Away && h.to == Some(engine::ship::STATION);
-                    self.link.send(ToServer::Bound((!again).then_some(engine::ship::STATION)));
                 }
             }
             // (and a hole a meteoroid made in its hull, `dangers`)
@@ -1692,7 +1686,7 @@ impl App {
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
                 Some(Menu::Waypoint(_)) => Some(self.waypoint_back()),
                 Some(Menu::Pick(j, _)) => Some(Menu::Waypoint(j)),
-                Some(Menu::Playtest) | Some(Menu::Globe) => None,
+                Some(Menu::Playtest) | Some(Menu::Globe) | Some(Menu::Ways) => None,
                 Some(Menu::Dead) => Some(Menu::Dead),
                 Some(Menu::Lost) => Some(Menu::Lost),
             }),
@@ -3481,11 +3475,14 @@ impl App {
                     self.look_of(p, s, x, y, size, season);
                 }
             }) };
-        if let Some(h) = self.helm.as_ref().filter(|_| !title) {
+        if self.helm.is_some() && !title {
             let mut p = hud::Paint::new(lw, lh);
-            let here = self.world.nearest(self.me.pos);
-            let names: Vec<&str> = self.world.rows.iter().map(|r| r.name.as_str()).collect();
-            hud::helm(&mut p, h, here, &names);
+            self.strip_draw(&mut p);
+            rects.extend(p.out);
+        }
+        if !title {
+            let mut p = hud::Paint::new(lw, lh);
+            self.liftoff_draw(&mut p);
             rects.extend(p.out);
         }
         if let Some((d, at)) = self.danger.as_ref().filter(|_| !title) {
@@ -3578,7 +3575,9 @@ impl App {
                 .filter(|(p, at, _)| p.shown(on, at.distance(eye)))
                 .collect();
             let colour = |p: &nav::Waypoint| nav::colour(p.colour);
-            if on != engine::world::INERTIAL {
+            if let Some(line) = nav::space_line(wd, eye) {
+                label_y = hud::place_tag(&mut paint, &line) + 10.0;
+            } else if on != engine::world::INERTIAL {
                 let b = &wd.bodies[on];
                 let rel = eye - b.centre;
                 let up = rel.normalize();
@@ -3815,6 +3814,15 @@ impl App {
         }
         if self.menu == Some(Menu::Globe) {
             self.menu_boxes = self.globe_draw(&mut paint, lw, lh, p.fwd);
+        } else if self.menu == Some(Menu::Ways) {
+            let (boxes, lit) = self.ways_draw(&mut paint);
+            if self.lit.0 != lit {
+                self.lit = (lit, Instant::now());
+                if lit.is_some() {
+                    self.audio.play("ui.hover", None, 1.0, 1.0, false);
+                }
+            }
+            self.menu_boxes = boxes;
         } else if self.menu == Some(Menu::Inventory) {
             // a soft tick as the pointer comes onto a slot, an item or a button, as the menus' rows (2026-11-28)
             let under = self.inv_under();
@@ -3882,7 +3890,7 @@ impl App {
                 Menu::Waypoints => ("Waypoints", crate::menu::WAY_HINT),
                 Menu::Waypoint(_) => ("Waypoint", whereabouts.as_str()),
                 Menu::Pick(_, row) => (["Colour", "Icon", "Shown"][row.clamp(nav::COLOUR_ROW, nav::VIEW_ROW) - 1], "Click to select. Esc or Back cancels."),
-                Menu::Globe => ("", ""),
+                Menu::Globe | Menu::Ways => ("", ""),
                 Menu::Playtest => ("Playtest", "Set-ups to look at: the clock and you move there. F10 or Esc closes it."),
                 Menu::Pause => ("Paused", "The world runs on. Esc goes back to the game."),
                 Menu::Page(_) => unreachable!(),

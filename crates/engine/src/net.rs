@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_002F;
+pub const PROTOCOL: u32 = 0x7A_0031;
 
 impl ToServer {
     /// This build's first message.
@@ -179,6 +179,8 @@ pub enum ToServer {
     Touch { id: u32, at: [i32; 3] },
     /// The pilot picks where the autopilot flies ([draft]): a body by its row (the one it is at: land here), or none, flown by hand.
     Bound(Option<u16>),
+    /// The pilot looks at where the ship can go ([draft]): answered by `ToClient::Ways`. Last variant.
+    Ways,
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -399,6 +401,11 @@ pub enum ToClient {
     Robots { seen: Vec<crate::robots::Seen>, gone: Vec<u32>, plans: Vec<(Block, Option<u16>)> },
     /// Every tether that hangs ([draft], `tether::Hung`): on join, and once a second while anything on one changed.
     Tethers(Vec<crate::tether::Hung>),
+    /// A ship's lift-off ([draft], `liftoff`): the checklist to its pilot, the count to those near, the news of it to everyone.
+    LiftOff(crate::liftoff::Told),
+    /// Where the ship this player flies can go ([draft], `ship::Way`), the space station first; none of it while it is on its way between two
+    /// bodies.
+    Ways(Vec<crate::ship::Way>),
     /// What ails the ship this player is aboard ([draft], `dangers::Told`), once a second while anything does; none once nothing does. Last variant.
     Danger(Option<crate::dangers::Told>),
 }
@@ -635,7 +642,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Danger(d) => d.as_ref().is_none_or(|d| d.fits()),
-        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) => true,
+        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
         ToClient::Rigid { full, loose, .. } => {
             full.iter().all(|b| {

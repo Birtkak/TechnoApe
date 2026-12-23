@@ -8097,6 +8097,161 @@ colour = [0.70, 0.80, 0.88]
 colour2 = [0.60, 0.63, 0.67]
 pattern = "plain"
 
+# A hull that is no box ([draft]): its block cut slantwise, from under, upright and at a tip, a heat shield's dark one, and legs to stand on.
+[[block]]
+id = 2329
+name = "ship hull slope"
+model = "ship hull slope"
+turns = [2330, 2331, 2332]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["A ship's hull that slants up"]
+colour = [0.86, 0.87, 0.88]
+colour2 = [0.66, 0.68, 0.71]
+pattern = "tiles"
+metal = 0.0
+
+[[block]]
+id = 2333
+name = "ship hull overhang"
+model = "ship hull overhang"
+turns = [2334, 2335, 2336]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["A hull that slants outward from under"]
+colour = [0.86, 0.87, 0.88]
+colour2 = [0.66, 0.68, 0.71]
+pattern = "tiles"
+metal = 0.0
+
+[[block]]
+id = 2337
+name = "ship hull edge"
+model = "ship hull edge"
+turns = [2338, 2339, 2340]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["Rounds an upright corner of a hull"]
+colour = [0.86, 0.87, 0.88]
+colour2 = [0.66, 0.68, 0.71]
+pattern = "tiles"
+metal = 0.0
+
+[[block]]
+id = 2341
+name = "ship hull corner"
+model = "ship hull corner"
+turns = [2342, 2343, 2344]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["Where two hull slopes meet"]
+colour = [0.86, 0.87, 0.88]
+colour2 = [0.66, 0.68, 0.71]
+pattern = "tiles"
+metal = 0.0
+
+[[block]]
+id = 2345
+name = "dark ship hull"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["A hull block under heat shield tiles"]
+colour = [0.24, 0.25, 0.29]
+colour2 = [0.15, 0.15, 0.17]
+pattern = "tiles"
+metal = 0.0
+
+[[block]]
+id = 2346
+name = "dark ship hull edge"
+model = "dark ship hull edge"
+turns = [2347, 2348, 2349]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["Rounds an upright corner of a heat shield"]
+colour = [0.24, 0.25, 0.29]
+colour2 = [0.15, 0.15, 0.17]
+pattern = "tiles"
+metal = 0.0
+
+[[block]]
+id = 2350
+name = "landing leg"
+model = "landing leg"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["Holds a ship up off the ground, over a landing foot"]
+colour = [0.62, 0.64, 0.67]
+colour2 = [0.30, 0.31, 0.33]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 2351
+name = "landing foot"
+model = "landing foot"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["The lowest block of a landing leg"]
+colour = [0.62, 0.64, 0.67]
+colour2 = [0.30, 0.31, 0.33]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 2352
+name = "ship nose"
+model = "ship nose"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["The round tip of a ship 7 blocks wide", "Goes on the middle of its roof"]
+colour = [0.86, 0.87, 0.88]
+colour2 = [0.66, 0.68, 0.71]
+pattern = "tiles"
+metal = 0.0
+
+[[block]]
+id = 2353
+name = "large ship nose"
+model = "large ship nose"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["The round tip of a ship 9 blocks wide", "Goes on the middle of its roof"]
+colour = [0.86, 0.87, 0.88]
+colour2 = [0.66, 0.68, 0.71]
+pattern = "tiles"
+metal = 0.0
+
 # Big power ([draft], docs/plans/electric-to-space.md; ids 3000 to 3099): generators that burn their own fuel at the share their network asks
 # (data/recipes.toml `generates`), and what carries and keeps so much.
 [[block]]
@@ -8893,6 +9048,22 @@ colour = [0.24, 0.33, 0.27]
 colour2 = [0.85, 0.66, 0.2]
 pattern = "plain"
 metal = 0.4
+
+# The fuel loader ([draft], `server::loader`): a chest beside a launch pad that fills the ship on it; belts bring fuel and take the empties.
+[[block]]
+id = 3410
+name = "fuel loader"
+model = "fuel loader"
+tip = ["Stands beside a launch pad and fills the tanks of the ship on it", "Belts and chutes bring it propellant canisters or fusion cells", "They take away only the empties"]
+window = "chest"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.29, 0.32, 0.37]
+colour2 = [0.85, 0.66, 0.16]
+pattern = "plain"
 
 # The dangers of space ([draft], ids 3500 to 3599; data/dangers.toml, crates/engine/src/dangers.rs): a plate set outside a ship's hull breaks
 # up what strikes it, as the bumpers of real spacecraft do.

@@ -213,7 +213,7 @@ fn a_station_is_built_visited_and_grows_crystals() {
     load(&mut s, "station module");
     due(&mut s);
     let r = s.world.rigid.get(st.id).unwrap().clone();
-    assert_eq!((s.space.kept.station.as_ref().unwrap().modules, r.dims), (2, glam::IVec3::new(13, 13, 5)));
+    assert_eq!((s.space.kept.station.as_ref().unwrap().modules, r.dims), (2, glam::IVec3::new(18, 37, 9)));
     assert!(r.cells.contains(&BLOCKS.id("planks")) && r.cells.iter().filter(|m| **m == BLOCKS.id("white steel")).count() > wall);
     assert!(r.to_world(DVec3::new(3.5, 6.5, 1.0)).distance(was) < 1e-6, "it did not shift");
     // a survival ape beside the gantry rides up
@@ -244,7 +244,7 @@ fn a_station_is_built_visited_and_grows_crystals() {
     back.space.kept = kept;
     assert_eq!(back.in_station(feet), Some((true, false)));
     // the hatch
-    s.put(0, r.to_world(DVec3::new(2.5, 6.5, 1.02)), DVec3::X);
+    s.put(0, r.to_world(DVec3::new(7.5, 18.5, 1.02)), DVec3::X);
     secs(&mut s, 8);
     assert!(s.clients[0].phys.pos.distance(g) < 15.0 && !s.clients[0].aired, "home, {:.0} m off", s.clients[0].phys.pos.distance(g));
     // the lab
@@ -389,6 +389,34 @@ fn a_gantry_set_to_mars_flies_there() {
     assert!((k.next, k.launched, k.probe) == (3, 7, Some(probe)) && k.bound.is_empty());
 }
 
+/// A station from before the wings and the tunnel, one box of 6 x 13 x 5: a ship's port is its end wall, and a module added has the wings.
+#[test]
+fn an_old_station_is_docked_at_and_grows() {
+    let (mut s, _l, b) = pad(&[]);
+    s.dock(b);
+    let id = s.space.kept.station.as_ref().unwrap().id;
+    let (pos, rot) = s.world.rigid.get(id).map(|r| (r.pos, r.rot)).unwrap();
+    s.world.rigid.remove(id);
+    let cell = |x: i32, y: i32, z: i32| match (x, y, z) {
+        (1, 6, 0) => BLOCKS.id("docking hatch"),
+        (_, 4..=8, _) if y == 4 || y == 8 || z == 0 || z == 4 || x == 0 || x == 5 => BLOCKS.id("white steel"),
+        (1..=5, _, 2) if !(3..=9).contains(&y) => BLOCKS.id("solar panel"),
+        (3, 3 | 9, 2) => BLOCKS.id("steel"),
+        _ => AIR,
+    };
+    let cells = (0..5).flat_map(|z| (0..13).flat_map(move |y| (0..6).map(move |x| cell(x, y, z)))).collect();
+    let id = s.world.rigid.spawn(glam::IVec3::new(6, 13, 5), cells, pos, rot, false);
+    s.space.kept.station.as_mut().unwrap().id = id;
+    let r = s.world.rigid.get(id).unwrap().clone();
+    let wall = r.to_world(DVec3::new(0.0, 6.5, 2.5));
+    assert!(s.port().unwrap().1.distance(wall) < 1e-6);
+    println!("{}", s.dock(b));
+    let r = s.world.rigid.get(id).unwrap();
+    assert_eq!((s.space.kept.station.as_ref().unwrap().modules, r.dims), (2, glam::IVec3::new(12, 37, 5)));
+    assert!(s.port().unwrap().1.distance(wall) < 1e-6, "it did not shift");
+    assert_eq!(r.cells.iter().filter(|m| **m == BLOCKS.id("docking hatch")).count(), 1);
+}
+
 /// A fuel tanker takes the canisters its launch does not burn up to the station, leaves them empty in the gantry, and its rocket comes back to a
 /// landing pad; with no station, no fuel or full tanks it waits and says why; a version 3 file reads with empty tanks.
 #[test]
@@ -412,7 +440,7 @@ fn a_tanker_fills_the_stations_tanks() {
     secs(&mut s, 13);
     let has = |s: &Server, at: Block, n: &str| s.chests.get(&key(at)).map_or(0, |v| v.iter().flatten().filter(|x| ITEMS.name(x.item) == n).map(|x| x.n).sum::<u16>());
     assert_eq!((s.space.kept.launched, has(&s, b, "empty canister"), has(&s, b, "propellant canister")), (1, 20, 0));
-    assert_eq!(s.depot_room("chemical"), 32_000.0 - 5_000.0, "what is on its way counts");
+    assert_eq!(s.depot_room("chemical"), 80_000.0 - 5_000.0, "what is on its way counts");
     let t = s.world.time;
     s.space.kept.flights.iter_mut().for_each(|f| f.lands = t);
     secs(&mut s, 2);
@@ -429,7 +457,7 @@ fn a_tanker_fills_the_stations_tanks() {
     secs(&mut s, 2);
     assert_eq!((s.space.kept.fuel.get("fusion"), s.space.kept.fuel.get("chemical")), (Some(&108.0), Some(&5_000.0)));
     // full
-    s.space.kept.fuel.insert("chemical".into(), 32_000.0);
+    s.space.kept.fuel.insert("chemical".into(), 80_000.0);
     s.space.kept.fuel.insert("fusion".into(), 648.0);
     fill(&mut s, b, &[("fuel tanker", 1), ("carrier rocket", 1), ("propellant canister", 16), ("propellant canister", 16)]);
     secs(&mut s, 13);
@@ -438,5 +466,5 @@ fn a_tanker_fills_the_stations_tanks() {
     s.space.kept.fuel = [("chemical".to_string(), 1e9), ("fusion".into(), f64::NAN), ("steam".into(), 5.0)].into();
     let mut k = s.space.kept.clone();
     k.check(&s.world);
-    assert_eq!(k.fuel, [("chemical".to_string(), 32_000.0)].into());
+    assert_eq!(k.fuel, [("chemical".to_string(), 80_000.0)].into());
 }

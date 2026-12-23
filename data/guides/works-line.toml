@@ -1,0 +1,48 @@
+# The first joined-up factory ([draft]; docs/decisions/items-and-crafting.md, the machine works). Belts run along -z into the works' wall.
+title = "Machine works line"
+group = "Electricity"
+of = ["machine works interface", "assembler", "reduction gear", "control board", "drive unit", "control unit"]
+size = [8, 3, 10]
+floor = "grass"
+
+[[step]]
+text = "Build the machine works: its interface in the middle of 17 bus casings, 3 by 3 and 2 high, with 20 kW by wire into any wall."
+place = [
+    { at = [1, 0, 1], to = [3, 1, 3], block = "bus casing" },
+    { at = [2, 0, 3], block = "machine works interface 2" },
+    { at = [2, 0, 4], block = "copper cable" },
+]
+callout = [{ at = [2, 0, 3], text = "interface" }, { at = [2, 0, 4], text = "20 kW" }]
+
+[[step]]
+text = "Set an assembler on reduction gears: 4 cut gears, 4 ball bearings and a true shaft each. No hand can make them."
+place = [
+    { at = [1, 0, 9], block = "chest" },
+    { at = [1, 0, 8], block = "conveyor 2" },
+    { at = [1, 0, 7], block = "assembler" },
+    { at = [1, 0, 4], to = [1, 0, 6], block = "conveyor 2" },
+]
+callout = [{ at = [1, 0, 7], from = ["4 cut gear", "4 ball bearing", "true shaft"], to = ["reduction gear"] }]
+
+[[step]]
+text = "Bring electric motors and steel plates on a second belt. Any wall of the works takes them."
+place = [{ at = [3, 0, 7], block = "chest" }, { at = [3, 0, 4], to = [3, 0, 6], block = "conveyor 2" }]
+callout = [{ at = [3, 0, 7], text = "motors, steel plates" }]
+
+[[step]]
+text = "A minute's work makes one drive unit. Lead a belt out of another wall to a chest, or on to the next machine."
+place = [
+    { at = [1, 0, 1], to = [3, 1, 3], block = "machine works wall" },
+    { at = [2, 0, 3], block = "machine works 2" },
+    { at = [4, 0, 2], to = [5, 0, 2], block = "conveyor 1" },
+    { at = [6, 0, 2], block = "chest" },
+]
+callout = [{ at = [2, 1, 2], from = ["4 reduction gear", "8 electric motor", "64 steel plate"], to = ["drive unit"] }]
+
+[[step]]
+text = "Control units go the same way, from an assembler on control boards. A second works saves you changing belts."
+callout = [{ at = [2, 1, 2], from = ["4 control board", "16 copper cable", "32 steel plate"], to = ["control unit"] }]
+
+[[step]]
+text = "The crystal puller, press, extruder, machining centre and more take a drive unit. The chip fab, autoclave and induction furnace take a control unit."
+callout = [{ at = [6, 0, 2], from = ["drive unit"], to = ["crystal puller"] }]

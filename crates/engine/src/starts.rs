@@ -53,6 +53,8 @@ struct Row {
     chest: Vec<ChestRow>,
     #[serde(default)]
     pads: i32,
+    #[serde(default)]
+    loader: Vec<Count>,
     structure: Option<String>,
     probe: Option<String>,
 }
@@ -76,6 +78,8 @@ pub struct Start {
     loads: BTreeMap<u16, Vec<Stack>>,
     /// What stands behind the camp on its launch pads, by cell from its corner.
     yard: Vec<(IVec3, u16)>,
+    /// What the fuel loaders at the pads' front edge hold.
+    pub loader: Vec<Stack>,
 }
 
 /// A camp laid out: every cell from its corner, x away from who stands at its front, y along the front, z up, 0 the first over the floor.
@@ -100,6 +104,8 @@ const WIDE: i32 = 28;
 const AISLE: i32 = 3;
 /// The row of chests stands here, and the machines from here on.
 const CHESTS_X: i32 = 3;
+/// The most stacks a camp's fuel loader is given.
+const LOADED: usize = 12;
 
 fn stack((n, k): &Count) -> Result<Stack, String> {
     let id = ITEMS.named(n).ok_or(format!("'{n}' is no block or item"))?;
@@ -246,6 +252,7 @@ fn start(r: &Row, all: &[Row]) -> Result<Start, String> {
         pieces,
         loads,
         yard: yard(&r)?,
+        loader: stacks(&r.loader, usize::MAX)?,
         name: r.name,
         title: r.title,
         about: r.about,
@@ -333,6 +340,13 @@ impl Start {
         if !self.yard.is_empty() {
             let at = IVec3::new(end + 1, 1, 0);
             c.cells.extend(self.yard.iter().map(|(d, b)| (at + *d, *b)));
+            // (fuel loaders on the ground from the middle of the pads' front edge on, each with room left for its empties)
+            let wide = self.yard.iter().map(|c| c.0.y).max().unwrap_or(0);
+            for (k, v) in self.loader.chunks(LOADED).enumerate() {
+                let edge = at + IVec3::new(-1, wide / 2 + k as i32, 0);
+                c.cells.push((edge, BLOCKS.id("fuel loader")));
+                c.chests.push((edge, v.iter().copied().map(Some).chain(std::iter::repeat(None)).take(CHEST_SLOTS).collect()));
+            }
             let far = self.yard.iter().fold(IVec3::ZERO, |s, c| s.max(c.0));
             end = at.x + far.x + 2;
             c.size[1] = c.size[1].max(at.y + far.y + 2);
@@ -374,7 +388,7 @@ mod tests {
             let at: HashMap<IVec3, u16> = c.cells.iter().copied().collect();
             assert_eq!(at.len(), c.cells.len(), "{}: two things in a cell", s.name);
             assert!(at.keys().all(|d| (0..c.size[0]).contains(&d.x) && (0..c.size[1]).contains(&d.y) && d.z >= -1), "{}: off its floor", s.name);
-            assert!(c.chests.iter().all(|(d, _)| at[d] == BLOCKS.id("chest")) && c.loads.iter().all(|(d, _)| machine(at[d])));
+            assert!(c.chests.iter().all(|(d, _)| [BLOCKS.id("chest"), BLOCKS.id("fuel loader")].contains(&at[d])) && c.loads.iter().all(|(d, _)| machine(at[d])));
             assert_eq!(c.loads.len(), s.machines.iter().filter(|m| s.loads.contains_key(m)).count(), "{}: a load found its machine", s.name);
             assert!((0..2).all(|z| !at.contains_key(&(c.stand + IVec3::Z * z))));
             assert!(c.chests.iter().flat_map(|c| c.1.iter().flatten()).filter(|s| s.item == BLOCKS.id("dirt")).count() == 40, "{}: all the player had is kept", s.name);

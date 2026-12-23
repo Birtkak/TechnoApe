@@ -35,6 +35,8 @@ fn crossing(names: &[&str], all: f64) -> (Server, Vec<L>, std::sync::mpsc::Sende
     l[0].send(ToServer::Use(helm));
     s.tick();
     assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
+    // (without the count before a lift-off)
+    s.ships[0].launch = Default::default();
     l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
     run(&mut s, 3.0);
     l[0].send(ToServer::Input(Input::default()));

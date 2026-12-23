@@ -179,7 +179,17 @@ impl App {
                         self.set_menu(None);
                     }
                 }
-                Recv::Msg(ToClient::Helm(h)) => self.helm = h,
+                Recv::Msg(ToClient::Helm(h)) => {
+                    if h.is_none() && self.helm.is_some() {
+                        self.liftoff.left_helm();
+                        if self.menu == Some(crate::menu::Menu::Ways) {
+                            self.set_menu(None);
+                        }
+                    }
+                    self.helm = h;
+                }
+                Recv::Msg(ToClient::Ways(v)) => self.ways.list = v,
+                Recv::Msg(ToClient::LiftOff(t)) => self.told_liftoff(t),
                 Recv::Msg(ToClient::Danger(d)) => self.endangered(d),
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
                 Recv::Msg(ToClient::Inventory { creative, mut slots, water }) => {
@@ -412,7 +422,7 @@ impl App {
                     // as the server's first message since the join (sent even empty) and are no news (`news`; one that ends an age
                     // shows the age-over pop-up)
                     let new = self.book.news(&v);
-                    if let Some(&k) = new.iter().find(|k| engine::journal::JOURNAL.entries[**k].age != "recipes") {
+                    if let Some(k) = self.book.latest(&new) {
                         self.book.fresh = Some((k, Instant::now()));
                         self.audio.play("ui.pick", None, 1.0, 1.0, false);
                     }

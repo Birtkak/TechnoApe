@@ -12,6 +12,7 @@
 # `[[start.chest]]`: a chest with a sign that says `label` (16 letters); past 18 stacks another beside it.
 # `like`: another start whose machines, pieces, loads, floor and cable it has too, where it gives none itself.
 # `pads`: a square of launch pads that wide behind the camp. `structure`: a ship of data/structures stood there instead, on its own pads.
+# `loader`: what lies in the fuel loader that stands at the edge of those pads.
 # `probe`: a probe of the player's lands on that body in the first seconds.
 
 [[start]]
@@ -125,7 +126,7 @@ pack = [["battery pack", 2], ["multimeter", 1], ["steel pick", 1], ["bow drill",
 
 [[start.chest]]
 label = "Launch"
-things = [["carrier rocket", 3], ["propellant canister", 64], ["survey satellite", 1], ["mapping satellite", 1], ["satellite bus", 4], ["guidance unit", 2], ["engine core", 1]]
+things = [["fuel loader", 1], ["carrier rocket", 3], ["propellant canister", 64], ["survey satellite", 1], ["mapping satellite", 1], ["satellite bus", 4], ["guidance unit", 2], ["engine core", 1]]
 
 [[start.chest]]
 label = "Metals"
@@ -158,10 +159,11 @@ things = [["mining drill", 2], ["busway", 64], ["thick cable", 64], ["conveyor",
 [[start]]
 name = "ship"
 title = "Spaceship: build your own"
-about = "Launch pads lie behind the camp and the Ship chests hold the parts. Build a closed hull with a cockpit, engines under it and fuel tanks, all joined. A probe is landing on Luna for its computer."
+about = "Launch pads lie behind the camp and the Ship chests hold the parts. Build a closed hull with a cockpit, engines under it and fuel tanks, all joined; the fuel loader at the edge of the pads fills it. A probe is landing on Luna for its computer."
 done_to = "luna-probe"
 like = "space"
 pads = 15
+loader = [["propellant canister", 128]]
 probe = "Luna"
 wear = ["composite helmet", "space suit", "leather pants", "composite boots", "composite leggings", "frame pack"]
 hand = [["electric drill", 1], ["steel pick", 1], ["steel axe", 1], ["ship hull", 64], ["ship window", 32], ["propellant canister", 16], ["oxygen tank", 1], ["angle grinder", 1], ["cooked meat", 32]]
@@ -190,12 +192,13 @@ things = [["carrier rocket", 2], ["survey satellite", 1], ["luna probe", 1], ["s
 [[start]]
 name = "liftoff"
 title = "Spaceship: ready for lift-off"
-about = "Your ship stands behind the camp. Right click a fuel tank with propellant canisters in hand until it is full, then sit down in the cockpit and pick a world."
+about = "Your ship stands behind the camp, and the fuel loaders at its pad fill it in under a minute. Then sit down in the cockpit and pick a world. The canisters in your hands and in the chest are for the way home."
 done_to = "spaceship"
 machines = [["workbench", 1]]
 without = ["*"]
 floor = "asphalt"
 structure = "ship"
+loader = [["propellant canister", 320]]
 probe = "Luna"
 wear = ["composite helmet", "space suit", "leather pants", "composite boots", "composite leggings", "frame pack"]
 hand = [["propellant canister", 16], ["propellant canister", 16], ["propellant canister", 16], ["propellant canister", 16], ["electric drill", 1], ["steel axe", 1], ["oxygen tank", 1], ["torch", 64], ["cooked meat", 32]]
