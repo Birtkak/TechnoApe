@@ -1131,6 +1131,22 @@ Claude's defaults, open to taste: the hour, the 300 s, the areas' sizes (24 to 1
 Not chosen: eruptions that could strike anywhere (the developer), lava as a fluid (cost), sites kept in the save (the map gives them).
 Shortcut: only a loaded body erupts, so a world nobody is near does not change.
 
+### Plumes decide where Venus's volcanoes stand [draft, 2026-12-23]
+The developer asked for plume tectonics on Venus. From generation 38 (`world::PLUMES`; her map version 403) `bake::venus` first lays five
+plume heads under the crust, clear of each other, and what stood by chance now follows from them:
+- three **young** ones hold up a broad rise (up to 62 m) each, a great shield over its middle, smaller ones between its rifts, and tear the
+  crust three ways; one rift of each runs toward the next young plume;
+- two **old** ones have cooled: a low swell with a sunk middle and the largest coronae;
+- the other coronae lie along the rifts and round the heads' edges.
+Older worlds keep their map: version 402 bakes on for generation 37 and 401 for those before (`mars::versions`). No other body's ground changes.
+
+### The crust's root peels off at the highlands' edges [draft, 2026-12-23]
+The developer asked for lithospheric delamination. At the edges of her three largest highlands (`vents::sinks`, read off the kinds) the bake
+of version 403 sags the ground in three ring faults to a flat floor; and in every world, older ones too, those places are marked areas
+("sinking crust") that act up every two hours: the ground drops three steps (`world::Scar`, at most six drops a place, as they stay), then
+lava floods what sank. Building there is at one's own risk, nowhere else, as with the vents.
+`Body::add_scar` drops only the heights within the scar's blanket now, not the whole body's.
+
 ## No longer holds
 
 - Replaced by 0470 (generations before 27 and Terra's maps 1 to 17 dropped), the "Versions on disk" lines that read:

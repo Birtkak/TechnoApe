@@ -1,7 +1,7 @@
 //! Server: the vents (`engine::vents`): their eruptions' lava laid, what stands in it burnt, the ground fallen in, those near warned.
 //! Nothing outside a vent's marked area is touched.
 use super::*;
-use engine::vents::{Phase, PITS, WARN_S};
+use engine::vents::{Phase, Vent, DROPS, WARN_S};
 
 /// How far from a vent a player on its world is told that it stirs, m.
 const TOLD_M: f64 = 1500.0;
@@ -25,16 +25,16 @@ impl Server {
                         let secs = (e.start - self.world.time).min(WARN_S).max(0.0);
                         for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == b) {
                             let far = v.far((c.phys.pos - self.world.bodies[b].centre).normalize_or_zero(), r);
-                            if far < v.reach {
-                                c.link.send(ToClient::Chat(format!("The ground shakes: this vent erupts in {secs:.0} s. Leave its marked area")));
-                            } else if far < TOLD_M {
-                                c.link.send(ToClient::Chat(format!("The ground shakes: a vent {far:.0} m from here erupts in {secs:.0} s. You are safe outside its marked area")));
+                            if far < TOLD_M {
+                                c.link.send(ToClient::Chat(warning(&v, far, secs)));
                             }
                         }
                     }
                     Phase::Erupts(n) => {
-                        if was != now {
-                            let m = e.sheet(&v, n);
+                        if was != now && v.sinks && n <= DROPS {
+                            self.fall_in(b, k);
+                        }
+                        if let Some(m) = e.sheet(&v, n).filter(|_| was != now) {
                             let had = self.world.bodies[b].melts().iter().find(|o| o.dir == m.dir && o.born == m.born).map_or(0.0, |o| o.reach);
                             self.lay_melt_sheet(b, m);
                             self.burn_ring(b, m.dir, had, m.reach);
@@ -53,27 +53,38 @@ impl Server {
         // whoever comes into an area hears what it is
         for c in &mut self.clients {
             let at = self.world.vent_at(c.phys.pos).map(|(b, k, _)| (b, k));
-            if at.is_some() && at != c.vent && !c.spectator {
-                c.link.send(ToClient::Chat("Vent area: lava comes up here about once an hour and burns what is built. Outside its ring on the map every building is safe".into()));
+            if let Some((b, k)) = at.filter(|_| at != c.vent && !c.spectator) {
+                let what = if self.world.vents(b)[k].sinks { "Sinking crust: about every two hours the ground drops here and lava floods it" } else { "Vent area: lava comes up here about once an hour and burns what is built" };
+                c.link.send(ToClient::Chat(format!("{what}. Outside its ring on the map every building is safe")));
             }
             c.vent = at;
         }
     }
 
-    /// The emptied ground of vent `k` of body `b` falls in: a pit in the land (`World::add_scar`), and what stood there gone. Nothing once
+    /// The ground of vent `k` of body `b` falls in, emptied, or a step down as its root peels off: a pit in the land (`World::add_scar`), and what stood there gone. Nothing once
     /// it has all its pits.
     pub(super) fn fall_in(&mut self, b: usize, k: usize) {
         let (body, v) = (self.world.bodies[b].clone(), self.world.vents(b)[k]);
         let seed = body.map().map_or(0, |m| m.seed as u64);
         let has = body.scars();
-        let Some(s) = (0..PITS).map(|n| v.pit(seed, k, n, body.radius)).find(|s| !has.contains(s)) else { return };
+        let Some(s) = (0..v.pits()).map(|n| v.pit(seed, k, n, body.radius)).find(|s| !has.contains(s)) else { return };
         self.world.add_scar(b, s);
         self.burn_builds(self.world.air_over_ground(b, s.dir), s.dir, 0.0, s.radius);
         for c in &mut self.clients {
             c.link.send(ToClient::Scars(vec![(b as u16, s)]));
-            if self.world.frame_at(c.phys.pos) == b && v.far((c.phys.pos - body.centre).normalize_or_zero(), body.radius) < TOLD_M {
+            if !v.sinks && self.world.frame_at(c.phys.pos) == b && v.far((c.phys.pos - body.centre).normalize_or_zero(), body.radius) < TOLD_M {
                 c.link.send(ToClient::Chat("The emptied vent falls in".into()));
             }
         }
+    }
+}
+
+/// What a player `far` m from vent `v` is told as it stirs, `secs` s ahead.
+fn warning(v: &Vent, far: f64, secs: f64) -> String {
+    match (v.sinks, far < v.reach) {
+        (false, true) => format!("The ground shakes: this vent erupts in {secs:.0} s. Leave its marked area"),
+        (false, false) => format!("The ground shakes: a vent {far:.0} m from here erupts in {secs:.0} s. You are safe outside its marked area"),
+        (true, true) => format!("The ground groans: the crust here sinks away in {secs:.0} s. Leave the marked area"),
+        (true, false) => format!("The ground groans: {far:.0} m from here the crust sinks away in {secs:.0} s. You are safe outside its marked area"),
     }
 }

@@ -18,6 +18,9 @@ pub struct Vent {
     pub dir: DVec3,
     /// The radius of the marked area, m along the ground.
     pub reach: f64,
+    /// Not lava from a throat but the crust's root peeling off below (lithospheric delamination, `sinks`): each time the ground sinks a few
+    /// steps, then lava wells up over what sank.
+    pub sinks: bool,
 }
 
 /// Each vent erupts once in each window of this many seconds: an hour, so a world of twelve has one every five minutes.
@@ -32,9 +35,13 @@ pub const SPREADS: u32 = 5;
 pub const FALLS_S: f64 = 20.0;
 const COLLAPSES: u64 = 3;
 pub const PITS: usize = 2;
+/// A sinking crust goes half as often, in the first `DROPS` of its steps the ground sinks, and `SUNK` drops in all (they stay): after that
+/// lava alone comes.
+pub const DROPS: u32 = 3;
+pub const SUNK: usize = 6;
 /// The areas' least and most, m.
 const REACH: (f64, f64) = (24.0, 170.0);
-/// Coarse cells a face edge the kinds are read on (`marked`), and the least of them a landform covers.
+/// Coarse cells a face edge the kinds are read on (`patches`), and the least of them a landform covers.
 const COARSE: usize = 160;
 const LEAST: usize = 6;
 
@@ -47,13 +54,17 @@ pub fn of(map: &Map) -> Vec<Vent> {
             let m = map.m as usize;
             g.dir_at(c / (m * m), (c % m) as f64 + 0.5, ((c / m) % m) as f64 + 0.5)
         };
-        return map.volcanoes.iter().filter(|v| v.alive).map(|v| Vent { dir: at(v.cell as usize), reach: (v.crater as f64 * 2.5).clamp(REACH.0, REACH.1) }).collect();
+        return map.volcanoes.iter().filter(|v| v.alive).map(|v| Vent { dir: at(v.cell as usize), reach: (v.crater as f64 * 2.5).clamp(REACH.0, REACH.1), sinks: false }).collect();
     }
     if crate::bake::venus::is(map.version) {
         use crate::bake::venus::{CORONA, FLOW};
-        let mut v = marked(map, FLOW, 0.16, 9);
-        v.extend(marked(map, CORONA, 0.5, 6));
-        return apart(v, map);
+        let (m, r) = (map.m as usize, radius(map));
+        // (the sinking ones first: the bake shaped the land there)
+        let mut v = sinks(&map.biome, m, r);
+        for (kind, share, most) in [(FLOW, 0.16, 9), (CORONA, 0.5, 6)] {
+            v.extend(patches(&map.biome, m, r, kind).into_iter().take(most).map(|(dir, size)| Vent { dir, reach: (size * share).clamp(REACH.0, REACH.1), sinks: false }));
+        }
+        return apart(v, r);
     }
     Vec::new()
 }
@@ -64,23 +75,47 @@ fn radius(map: &Map) -> f64 {
 }
 
 /// Those of `v` whose areas touch none before them.
-fn apart(v: Vec<Vent>, map: &Map) -> Vec<Vent> {
+fn apart(v: Vec<Vent>, radius: f64) -> Vec<Vent> {
     let mut out: Vec<Vent> = Vec::new();
     for a in v {
-        if out.iter().all(|b| b.far(a.dir, radius(map)) > a.reach + b.reach) {
+        if out.iter().all(|b| b.far(a.dir, radius) > a.reach + b.reach) {
             out.push(a);
         }
     }
     out
 }
 
-/// The middles of the largest `most` landforms of kind `kind`, each area `share` of its landform's radius.
-fn marked(map: &Map, kind: u8, share: f64, most: usize) -> Vec<Vent> {
-    let fine = Grid::bare(map.m as usize, 1.0);
-    let g = Grid::new(COARSE.min(map.m as usize), 1.0);
-    let here: Vec<bool> = (0..g.n() as u32).map(|c| map.biome.get(fine.locate(g.d(c)) as usize) == Some(&kind)).collect();
+/// The places where Venus's crust sinks away: on the edges of her three largest highlands, whose thick crust hangs deepest into the mantle.
+/// Read off the map's `kinds` (`m` cells a face edge, a planet `radius` m in radius), which the bake's sunken ground there leaves alone
+/// (`bake::venus`), so that a map says the same before and after it.
+pub fn sinks(kinds: &[u8], m: usize, radius: f64) -> Vec<Vent> {
+    use crate::bake::venus::{FROST, TESSERA};
+    let g = Grid::bare(m, 1.0);
+    let high = |d: DVec3| matches!(kinds.get(g.locate(d) as usize), Some(&(TESSERA | FROST)));
+    let mut out = Vec::new();
+    for (k, (mid, size)) in patches(kinds, m, radius, TESSERA).into_iter().take(3).enumerate() {
+        let (a, b) = mid.any_orthonormal_pair();
+        // the shortest way out of the highland, of eight (past a hole near its middle: a crater, a rift)
+        let first = (0.6 * size / radius / 0.005) as usize;
+        let edge = (0..8).filter_map(|w| {
+            let (sin, cos) = ((k as f64 * 0.7 + w as f64) * std::f64::consts::FRAC_PI_4).sin_cos_same();
+            let u = a * cos + b * sin;
+            (first..300).map(|n| (n, mid * (n as f64 * 0.005).cos_same() + u * (n as f64 * 0.005).sin_same())).find(|(_, d)| !high(*d))
+        });
+        if let Some((_, dir)) = edge.min_by_key(|e| e.0) {
+            out.push(Vent { dir: dir.normalize(), reach: (0.3 * size).clamp(REACH.0, REACH.1), sinks: true });
+        }
+    }
+    apart(out, radius)
+}
+
+/// The connected patches of `kind`, the widest first: each one's middle and the radius of a disc as large, m.
+fn patches(kinds: &[u8], m: usize, radius: f64, kind: u8) -> Vec<(DVec3, f64)> {
+    let fine = Grid::bare(m, 1.0);
+    let g = Grid::new(COARSE.min(m), 1.0);
+    let here: Vec<bool> = (0..g.n() as u32).map(|c| kinds.get(fine.locate(g.d(c)) as usize) == Some(&kind)).collect();
     let mut seen = vec![false; g.n()];
-    let mut found: Vec<(usize, DVec3, f64)> = Vec::new();
+    let mut found: Vec<(DVec3, f64)> = Vec::new();
     for c in 0..g.n() {
         if !here[c] || seen[c] {
             continue;
@@ -99,12 +134,11 @@ fn marked(map: &Map, kind: u8, share: f64, most: usize) -> Vec<Vent> {
             }
         }
         if n >= LEAST && sum.length() > 0.0 {
-            found.push((n, sum.normalize(), (area / std::f64::consts::PI).sqrt() * radius(map)));
+            found.push((sum.normalize(), (area / std::f64::consts::PI).sqrt() * radius));
         }
     }
-    found.sort_by(|a, b| b.2.total_cmp(&a.2));
-    found.truncate(most);
-    found.into_iter().map(|(_, dir, r)| Vent { dir, reach: (r * share).clamp(REACH.0, REACH.1) }).collect()
+    found.sort_by(|a, b| b.1.total_cmp(&a.1));
+    found
 }
 
 fn hash(seed: u64, k: usize, window: u64, salt: u64) -> u64 {
@@ -145,25 +179,38 @@ pub enum Phase {
 }
 
 impl Vent {
+    /// It erupts, or sinks, once in each window of this many seconds.
+    pub fn every(&self) -> f64 {
+        if self.sinks { 2.0 * EVERY_S } else { EVERY_S }
+    }
     /// How far unit direction `d` lies from its middle on a body `radius` m in radius, m along the ground.
     pub fn far(&self, d: DVec3, radius: f64) -> f64 {
         d.dot(self.dir).clamp(-1.0, 1.0).acos_same() * radius
     }
     /// Its eruption, the `k`th vent's of the body whose map's seed is `seed`, in the window that holds world time `t`.
     pub fn eruption(&self, seed: u64, k: usize, t: f64) -> Eruption {
-        let window = (t.max(0.0) / EVERY_S) as u64;
+        let window = (t.max(0.0) / self.every()) as u64;
         let h = |salt| hash(seed, k, window, salt);
-        let room = EVERY_S - WARN_S - LASTS_S - FALLS_S - 1.0;
+        let room = self.every() - WARN_S - LASTS_S - FALLS_S - 1.0;
         Eruption {
             window,
             // (whole seconds: the same number however it is reached)
-            start: window as f64 * EVERY_S + WARN_S + (share(h(1)) * room).floor(),
-            flow: self.reach * (0.45 + 0.45 * share(h(2))),
-            collapse: h(3) % COLLAPSES == 0,
+            start: window as f64 * self.every() + WARN_S + (share(h(1)) * room).floor(),
+            flow: self.reach * if self.sinks { 0.5 } else { 0.45 + 0.45 * share(h(2)) },
+            collapse: !self.sinks && h(3) % COLLAPSES == 0,
         }
     }
-    /// The pit the ground falls into, the `n`th here: the first on the vent, the next ones beside it, their rims inside the area.
+    /// How many times the ground here can go down (`pit`).
+    pub fn pits(&self) -> usize {
+        if self.sinks { SUNK } else { PITS }
+    }
+    /// The pit the ground falls into, the `n`th here. A sinking crust's lie in each other, each narrower, a flat step down behind a scarp. A
+    /// vent's: the first on the vent, the next ones beside it, their rims inside the area.
     pub fn pit(&self, seed: u64, k: usize, n: usize, body_r: f64) -> Scar {
+        if self.sinks {
+            let radius = self.reach * (0.92 - 0.07 * n as f64);
+            return Scar { dir: self.dir, radius, depth: (0.05 * self.reach).clamp(2.0, 6.0), rim: 0.0 };
+        }
         let radius = self.reach * 0.3;
         let dir = if n == 0 {
             self.dir
@@ -191,9 +238,11 @@ impl Eruption {
             Phase::Fallen
         }
     }
-    /// Its lava after `step` of `SPREADS` steps.
-    pub fn sheet(&self, v: &Vent, step: u32) -> Melt {
-        Melt::sheet(v.dir, self.flow * (step.min(SPREADS) as f64 / SPREADS as f64).sqrt(), self.start)
+    /// Its lava after `step` of `SPREADS` steps; none while its ground still sinks.
+    pub fn sheet(&self, v: &Vent, step: u32) -> Option<Melt> {
+        let dry = if v.sinks { DROPS } else { 0 };
+        let share = step.min(SPREADS).checked_sub(dry).filter(|n| *n > 0)? as f64 / (SPREADS - dry) as f64;
+        Some(Melt::sheet(v.dir, self.flow * share.sqrt(), self.start))
     }
 }
 
@@ -222,7 +271,7 @@ impl crate::world::World {
     /// The blobs vent `k` of body `b` throws this second (`seed` the server's and the tick's). No higher than leaves them inside its
     /// area by the body's gravity: on a small world they rise slowly in a high arc, on Venus they fall within seconds.
     pub fn vent_bombs(&self, b: usize, k: usize, seed: u64) -> Vec<crate::impact::Thrown> {
-        let (Some(v), body) = (self.vents(b).get(k), &self.bodies[b]) else { return Vec::new() };
+        let (Some(v), body) = (self.vents(b).get(k).filter(|v| !v.sinks), &self.bodies[b]) else { return Vec::new() };
         let from = body.centre + v.dir * (body.height(v.dir) + 2.0);
         let g = self.gravity(from).length().max(0.05);
         let (a, c) = v.dir.any_orthonormal_pair();
@@ -246,7 +295,7 @@ mod tests {
     use crate::bake::{venus, volcano::Volcano};
 
     fn vent() -> Vent {
-        Vent { dir: DVec3::new(0.6, 0.0, 0.8), reach: 120.0 }
+        Vent { dir: DVec3::new(0.6, 0.0, 0.8), reach: 120.0, sinks: false }
     }
 
     /// Each hour holds one whole eruption with its warning, never past its area, and vents do not go together.
@@ -281,13 +330,27 @@ mod tests {
             assert!(p >= was);
             if let Phase::Erupts(n) = p {
                 assert!((1..=SPREADS).contains(&n));
-                let m = e.sheet(&v, n);
+                let m = e.sheet(&v, n).unwrap();
                 assert!(m.reach >= reach && m.reach <= e.flow + 1e-9);
                 reach = m.reach;
             }
             was = p;
         }
         assert_eq!((was, reach), (Phase::Fallen, e.flow));
+    }
+
+    /// A sinking crust goes down first and floods after, half as often, each drop inside the one before and all of it in the area.
+    #[test]
+    fn a_sinking_crust_drops_then_floods() {
+        let v = Vent { sinks: true, ..vent() };
+        let e = v.eruption(3, 0, EVERY_S * 1.5);
+        assert!(e.window == 0 && !e.collapse && e.start < 2.0 * EVERY_S);
+        assert!((1..=DROPS).all(|n| e.sheet(&v, n).is_none()));
+        assert!(e.sheet(&v, DROPS + 1).unwrap().reach < e.sheet(&v, SPREADS).unwrap().reach);
+        let pits: Vec<Scar> = (0..v.pits()).map(|n| v.pit(3, 0, n, 2000.0)).collect();
+        assert!(pits[0].radius < v.reach && pits.windows(2).all(|p| p[1].radius < p[0].radius) && pits[SUNK - 1].radius > e.flow);
+        let deep: f64 = pits.iter().map(|p| -p.offset(0.0)).sum();
+        assert!((10.0..=36.0).contains(&deep), "{deep}");
     }
 
     /// Every pit lies inside the area, its rim too, and no two on one spot.
@@ -327,6 +390,18 @@ mod tests {
         assert_eq!(found.len(), 3);
         assert!(found[0].reach > found[1].reach);
         assert!(found[0].dir.distance(Grid::bare(m as usize, 1.0).dir_at(0, 40.5, 40.5)) < 0.03);
+        // a highland with a snowy top: the ground sinks at its edge, and no vent's area lies in that one's
+        let mut biome = map.biome.clone();
+        for (a, b) in (0..m).flat_map(|a| (0..m).map(move |b| (a, b))) {
+            let d = a.abs_diff(40).pow(2) + b.abs_diff(40).pow(2);
+            if d <= 200 {
+                biome[cell(5, a, b) as usize] = if d < 20 { venus::FROST } else { venus::TESSERA };
+            }
+        }
+        let high = of(&Map { version: venus::VERSION, n: 6000, m, biome, ..Map::empty() });
+        assert!(high.len() == 4 && high[0].sinks && high[1..].iter().all(|v| !v.sinks));
+        let off = high[0].far(Grid::bare(m as usize, 1.0).dir_at(5, 40.5, 40.5), radius(&map)) / radius(&map);
+        assert!((0.24..0.34).contains(&off), "{off}");
         assert!(of(&Map { version: venus::VERSION, n: 6000, m, biome: vec![venus::PLAIN; (6 * m * m) as usize], ..Map::empty() }).is_empty());
     }
 }

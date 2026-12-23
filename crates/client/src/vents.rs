@@ -63,7 +63,7 @@ impl App {
                 let gain = shakes * (1.4 - far / 2000.0).clamp(0.15, 1.2) as f32 * if air { 1.0 } else { 0.35 * felt(far, v.reach) };
                 self.audio.play("eruption", None, gain, if matches!(p, Phase::Erupts(_)) { 1.0 } else { 0.75 }, false);
             }
-            if let Phase::Erupts(_) = p {
+            if matches!(p, Phase::Erupts(_)) && !v.sinks {
                 let at = fx::At::cell(&self.world, self.world.air_over_ground(b, v.dir), 0);
                 let size = (v.reach / 60.0).clamp(0.6, 2.5) as f32;
                 // (no ash cloud hangs where there is no air to hold it)
@@ -78,7 +78,15 @@ impl App {
     /// What the ground's tag says inside a vent's area, None outside.
     pub(crate) fn vent_ground(&self) -> Option<&'static str> {
         let (b, k, _) = self.world.vent_at(self.me.pos)?;
-        Some(match self.world.vent_now(b, k)?.1 {
+        let now = self.world.vent_now(b, k)?.1;
+        if self.world.vents(b)[k].sinks {
+            return Some(match now {
+                Phase::Stirs => "sinking crust: about to drop",
+                Phase::Erupts(_) => "sinking crust: dropping",
+                _ => "sinking crust",
+            });
+        }
+        Some(match now {
             Phase::Stirs => "vent area: about to erupt",
             Phase::Erupts(_) => "vent area: erupting",
             _ => "vent area",
@@ -103,10 +111,11 @@ impl App {
             }
             p.rect(x - 3.0, y - 3.0, 6.0, 6.0, [0.0, 0.0, 0.0, 0.8], 0);
             p.rect(x - 2.0, y - 2.0, 4.0, 4.0, [RED[0], RED[1], RED[2], 1.0], 0);
+            let (what, does, doing) = if v.sinks { ("sinking crust", "drops", "dropping") } else { ("vent", "erupts", "erupting") };
             let name = match now {
-                Phase::Stirs => format!("vent, erupts in {:.0} s", e.start - self.world.time),
-                Phase::Erupts(_) => "vent, erupting".to_string(),
-                _ => "vent".to_string(),
+                Phase::Stirs => format!("{what}, {does} in {:.0} s", e.start - self.world.time),
+                Phase::Erupts(_) => format!("{what}, {doing}"),
+                _ => what.to_string(),
             };
             if awake || edge > 10.0 {
                 p.text_px(x + edge.max(LEAST_PX) + 5.0, y - 6.0, &name, [RED[0], RED[1] + 0.2, RED[2] + 0.2, 0.95], hud::SMALL);
@@ -147,7 +156,7 @@ mod tests {
     /// A small area is still a ring one can see; a large one's dots lie on its edge.
     #[test]
     fn the_ring_is_the_areas_edge() {
-        let v = Vent { dir: DVec3::Z, reach: 100.0 };
+        let v = Vent { dir: DVec3::Z, reach: 100.0, sinks: false };
         let flat = |k: f64| move |d: DVec3| Some(((d.x * k) as f32, (d.y * k) as f32));
         for (x, y) in ring(&v, 1000.0, 50.0, &flat(0.5), (0.0, 0.0)) {
             assert!((x.hypot(y) - 50.0).abs() < 0.5);

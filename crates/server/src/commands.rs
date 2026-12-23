@@ -1097,7 +1097,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let b = self.world.frame_at(self.clients[i].phys.pos);
                 let due = (0..self.world.vents(b).len()).filter_map(|k| Some((k, self.world.vent_now(b, k)?.0))).map(|(k, e)| {
                     let ends = e.start + engine::vents::LASTS_S;
-                    let next = if ends > self.world.time { e.start } else { self.world.vents(b)[k].eruption(self.world.bodies[b].map().map_or(0, |m| m.seed as u64), k, self.world.time + engine::vents::EVERY_S).start };
+                    let next = if ends > self.world.time { e.start } else { self.world.vents(b)[k].eruption(self.world.bodies[b].map().map_or(0, |m| m.seed as u64), k, self.world.time + self.world.vents(b)[k].every()).start };
                     (k, next - self.world.time)
                 });
                 match due.min_by(|a, b| a.1.total_cmp(&b.1)) {

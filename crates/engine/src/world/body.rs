@@ -516,7 +516,9 @@ impl Body {
         let before = if self.baked.is_some() { self.height_unscarred(f, i, j, s.dir, 0) } else { self.height(s.dir) - self.scar_offset(s.dir) };
         let dry = self.sea.is_some_and(|sea| before > self.layer_r(sea));
         self.scars.write().unwrap_or_else(|e| e.into_inner()).push((s, dry));
-        self.reshaped(|_, _, _, _| true);
+        // (only what lies within its blanket: a vent's ground sinks again and again, and the whole planet's heights made anew each time
+        // would hold whoever plays on it)
+        self.reshaped(self.ring(s.dir, 0.0, 3.0 * s.radius.max(1.0)));
     }
     /// The ground impacts melted.
     pub fn melts(&self) -> Vec<Melt> {
@@ -561,13 +563,17 @@ impl Body {
             return;
         }
         // only what lies on the ring that changed: the whole planet's heights made again held the server a second a step
+        self.reshaped(self.ring(m.dir, from, m.reach));
+    }
+    /// Whether tile (face, level, x, y) has any ground from `from` to `to` m round unit direction `up`.
+    fn ring(&self, up: DVec3, from: f64, to: f64) -> impl Fn(u8, u8, i32, i32) -> bool + '_ {
         let size = self.radius * std::f64::consts::FRAC_PI_2 / self.n as f64;
-        self.reshaped(|face, level, x, y| {
+        move |face, level, x, y| {
             let (s, half) = ((1 << level) as f64, CS as f64 / 2.0);
             let d = self.dir(face as usize, (x as f64 * CS as f64 + half) * s, (y as f64 * CS as f64 + half) * s);
-            let (far, rad) = (d.dot(m.dir).clamp(-1.0, 1.0).acos_same() * self.radius, 2.5 * (half + 2.0) * s * size + 16.0);
-            far < m.reach + rad && far > from - rad
-        });
+            let (far, rad) = (d.dot(up).clamp(-1.0, 1.0).acos_same() * self.radius, 2.5 * (half + 2.0) * s * size + 16.0);
+            far < to + rad && far > from - rad
+        }
     }
     /// The melt over unit direction `d`, the last strike's there; None where none melted it.
     pub fn melt(&self, d: DVec3) -> Option<Melt> {
