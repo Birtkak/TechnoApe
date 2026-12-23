@@ -79,7 +79,7 @@ pub struct Start {
     /// What stands behind the camp on its launch pads, by cell from its corner.
     yard: Vec<(IVec3, u16)>,
     /// What the fuel loader at the pads' front edge holds.
-    loader: Vec<Stack>,
+    pub loader: Vec<Stack>,
 }
 
 /// A camp laid out: every cell from its corner, x away from who stands at its front, y along the front, z up, 0 the first over the floor.

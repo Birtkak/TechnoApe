@@ -180,8 +180,13 @@ fn a_camps_water_is_counted() {
 /// Before lift-off the pad's loader fills the standing ship to the brim, with canisters of its own.
 #[test]
 fn the_liftoff_camps_loader_fills_its_ship() {
-    let (mut s, _l, _) = started("liftoff");
+    let (mut s, l) = server_with(1);
+    s.tick();
+    let was = s.item_ledger();
+    say(&mut s, &l[0], "/start liftoff");
+    assert_eq!(s.item_ledger(), was, "all it hands out is booked");
     wait(&mut s, 60.0);
+    assert_eq!(s.item_ledger(), was, "and what the loader pours");
     let loader = cells(&s, "fuel loader")[0];
     let line = s.loader_line(loader);
     assert!(line.contains("full"), "{line}");

@@ -1537,7 +1537,7 @@ mod tests {
         assert!(loaded.news(&[("compute-box".to_string(), State::Known)]) == [k("compute-box")] && loaded.over.map(|o| o.0) == Some(k("compute-box")));
     }
 
-    /// After each start of `data/starts.toml` the card shows the page the camp stands at, not the first it ticked.
+    /// After each start of `data/starts.toml` the card shows a page that leads to the goal, not the first it ticked.
     #[test]
     fn a_start_past_several_pages_tells_the_last() {
         for s in engine::starts::STARTS.iter().filter(|s| !s.done.is_empty()) {
