@@ -424,7 +424,7 @@ impl Server {
     }
 
     /// A line to every player within sight of `b`.
-    fn near(&self, b: Block, line: &str) {
+    pub(super) fn near(&self, b: Block, line: &str) {
         let at = self.world.block_centre(b);
         for c in self.clients.iter().filter(|c| c.phys.pos.distance(at) < 200.0) {
             c.link.send(ToClient::Chat(line.into()));

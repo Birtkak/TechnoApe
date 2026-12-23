@@ -840,6 +840,7 @@ impl Server {
         self.note_chutes(&changed);
         self.note_space(&changed);
         self.note_ships(&changed);
+        self.note_loaders(&changed);
         self.note_drones(&changed);
         self.drones();
         self.note_robots(&changed);
@@ -1128,6 +1129,7 @@ impl Server {
         self.chutes();
         self.bucket_elevators();
         self.conveyors();
+        self.fuel_loaders();
         self.show_silos();
         self.elevators();
         lap.mark("chests_chutes");

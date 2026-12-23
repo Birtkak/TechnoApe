@@ -411,7 +411,7 @@ impl App {
                     // as the server's first message since the join (sent even empty) and are no news (`news`; one that ends an age
                     // shows the age-over pop-up)
                     let new = self.book.news(&v);
-                    if let Some(&k) = new.iter().find(|k| engine::journal::JOURNAL.entries[**k].age != "recipes") {
+                    if let Some(k) = self.book.latest(&new) {
                         self.book.fresh = Some((k, Instant::now()));
                         self.audio.play("ui.pick", None, 1.0, 1.0, false);
                     }
