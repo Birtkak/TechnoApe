@@ -230,8 +230,14 @@ fn over(b: Block, k: i32) -> Block {
 impl Server {
     /// The gantries and rectennas the edits add or take (`changed`, or a save's edits).
     pub(super) fn note_space(&mut self, changed: &[(Block, u16)]) {
+        let mut gone = false;
         for &(b, m) in changed {
             let k = key(b);
+            // (a gantry built where another stood starts with nothing set)
+            if !named(m, "launch gantry") {
+                self.space.kept.bound.remove(&k);
+                gone |= self.space.kept.shapes.remove(&k).is_some();
+            }
             for (set, name) in [(&mut self.space.gantries, "launch gantry"), (&mut self.space.rectennas, "rectenna"), (&mut self.space.pads, "landing pad")] {
                 if named(m, name) {
                     set.insert(k);
@@ -239,6 +245,10 @@ impl Server {
                     set.remove(&k);
                 }
             }
+        }
+        // (the path planned for it goes from the map)
+        if gone {
+            self.tell_satellites(None);
         }
     }
 
@@ -513,7 +523,9 @@ impl Server {
             Way::Polar | Way::Still => {
                 let o = self.orbit_of(b, p);
                 let up = phys::up(&self.world, from);
-                way = (o.at(&self.world, now + 1.0) - o.at(&self.world, now)).reject_from(up).try_normalize().unwrap_or(way);
+                // (against the stars: one that stands over a place moves too)
+                let go = self.world.pose(b.body as usize, now).rot.inverse() * (o.rel(now + 1.0) - o.rel(now));
+                way = go.reject_from(up).try_normalize().unwrap_or(way);
                 let kept = &mut self.space.kept;
                 kept.next += 1;
                 kept.sats.push(Sat { id: kept.next, kind: p.kind, orbit: o, up: now, until: p.days.map_or(f64::INFINITY, |d| now + d * engine::sky::DAY) });
@@ -688,9 +700,9 @@ impl Server {
         if still {
             rows.push(("Stands over one place on the equator, as the planet turns".into(), 0));
         } else {
-            let wide = if p.swath > 0.0 { p.sees(high, radius) } else { 0.0 };
-            let share = (tilt.to_radians() + wide).min(std::f64::consts::FRAC_PI_2).sin() * 100.0;
-            rows.push((if p.swath > 0.0 { format!("Can see {share:.0} % of the ground, up to {:.0} degrees north and south", (tilt + wide.to_degrees()).min(90.0)) } else { format!("Passes over the ground up to {tilt:.0} degrees north and south") }, if share > 99.0 { 1 } else { 0 }));
+            let (north, south) = o.reach(w, |h| if p.swath > 0.0 { p.sees(h, radius) } else { 0.0 });
+            let share = (north.sin() + south.sin()) * 50.0;
+            rows.push((if p.swath > 0.0 { format!("Can see {share:.0} % of the ground, {:.0} degrees north to {:.0} south", north.to_degrees(), south.to_degrees()) } else { format!("Passes over the ground up to {tilt:.0} degrees north and south") }, if share > 99.0 { 1 } else { 0 }));
         }
         if p.swath > 0.0 {
             let strip = |h: f64| 2.0 * p.sees(h, radius) * radius;

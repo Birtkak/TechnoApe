@@ -358,6 +358,12 @@ fn an_orbit_is_picked_at_mission_control_and_flown() {
     s.turn_knob(0, c, "tilt");
     assert_eq!(s.space.kept.shapes[&k], set);
     s.clients[0].phys.pos = here;
+    // dug up, it is forgotten with its gantry
+    let again = s.space.kept.shapes.clone();
+    s.note_space(&[(b, AIR)]);
+    assert!(s.space.kept.shapes.is_empty() && drain(&l[0]).iter().any(|m| matches!(m, ToClient::Satellites(v) if v.is_empty())));
+    s.note_space(&[(b, BLOCKS.id("launch gantry"))]);
+    s.space.kept.shapes = again;
     // more fuel than its own low circle, said and burnt
     let p = orbit::of(Does::Survey);
     fill(&mut s, b, &[("survey satellite", 1), ("carrier rocket", 1), ("propellant canister", 8), ("propellant canister", 8)]);

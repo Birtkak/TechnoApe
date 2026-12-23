@@ -176,9 +176,21 @@ impl Orbit {
         (self.r * (1.0 - self.ecc) - b, self.r * (1.0 + self.ecc) - b)
     }
 
+    /// How far north and south of the equator it sees ground, radians, seeing `wide(height)` to either side.
+    pub fn reach(&self, w: &World, wide: impl Fn(f64) -> f64) -> (f64, f64) {
+        let axis = w.pose(self.body as usize, self.t0).rot * DVec3::Z;
+        let b = w.bodies[self.body as usize].radius;
+        let (n, s) = (0..180).fold((0.0f64, 0.0f64), |(n, s), k| {
+            let q = self.rel(self.t0 + self.period * k as f64 / 180.0);
+            let (lat, wide) = (q.normalize().dot(axis).clamp(-1.0, 1.0).asin(), wide(q.length() - b));
+            (n.max(lat + wide), s.max(wide - lat))
+        });
+        (n.min(std::f64::consts::FRAC_PI_2), s.min(std::f64::consts::FRAC_PI_2))
+    }
+
     /// Whether every number in it makes an ellipse.
     pub fn whole(&self) -> bool {
-        self.r.is_finite() && self.r > 0.0 && self.period.is_finite() && self.period > 0.0 && self.t0.is_finite() && self.from.is_normalized() && self.toward.is_normalized() && (0.0..0.99).contains(&self.ecc)
+        self.r.is_finite() && self.r > 0.0 && self.period.is_finite() && self.period > 0.0 && self.t0.is_finite() && self.from.is_normalized() && self.toward.is_normalized() && (0.0..0.9999).contains(&self.ecc)
     }
 
     /// Where it is at time `t` in its body's frame: the world's coordinates, as a player's position is.
@@ -428,6 +440,8 @@ mod tests {
                 let q = o.rel(500.0 + o.period * k as f64 / 2000.0);
                 (lo, hi, lean) = (lo.min(q.length()), hi.max(q.length()), lean.max(q.normalize().dot(axis).asin().to_degrees()));
             }
+            let see = o.reach(&w, |_| 0.0);
+            assert!((see.0.to_degrees() - lean).abs() < 1.0 && (see.1.to_degrees() - lean).abs() < 1.0);
             assert!((lo - b.radius - low).abs() < 1.0 && (hi - b.radius - high).abs() < 1.0 && (lean - tilt).abs() < 0.2, "{lo} {hi} {lean}");
             // eastward, with the ground
             assert!(o.from.cross(o.toward).dot(axis) >= -1e-9);

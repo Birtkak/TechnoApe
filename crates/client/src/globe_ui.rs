@@ -21,6 +21,8 @@ const GLYPH_DISC: u32 = 201;
 /// Under this radius, pixels, the focused body is a ball, not the globe's picture; its marks show from `MARKS_PX`.
 const GLOBE_PX: f64 = 24.0;
 const MARKS_PX: f64 = 40.0;
+/// The most satellites whose next round is drawn on the map, the newest.
+const TRACKS: usize = 24;
 /// Columns worked out again a frame after edits (`globe::State::refresh`).
 const TOPS_A_FRAME: usize = 64;
 /// The most edited columns drawn a frame (`globe::State::visible`): the UI's rectangles are `hud::RECTS_MAX`. A
@@ -653,20 +655,22 @@ impl App {
         }
         // the ground each satellite passes over in its next round ([draft]): dots a second or more apart, so far apart where it is fast, fading ahead
         // of it; the one planned at mission control in orange, three rounds of it
-        for s in g.sats.iter().filter(|s| s.orbit.body as usize == b && marks) {
+        for s in g.sats.iter().rev().filter(|s| s.orbit.body as usize == b && marks).take(TRACKS) {
             let planned = s.id == engine::orbit::PLANNED;
             let (n, rounds) = if planned { (360, 3.0) } else { (120, 1.0) };
             let c = if planned { [1.0, 0.62, 0.2] } else { [0.55, 0.78, 1.0] };
+            // (the planned one as from its launch: over the ground that is the same whenever it is)
+            let from = if planned { s.up } else { w.time };
             for k in 1..n {
                 let u = k as f64 / n as f64;
-                if let Some((x, y)) = at((s.orbit.at(w, w.time + u * rounds * s.orbit.period) - body.centre).normalize() * body.radius) {
+                if let Some((x, y)) = at((s.orbit.at(w, from + u * rounds * s.orbit.period) - body.centre).normalize() * body.radius) {
                     p.rect(x - 1.0, y - 1.0, 2.0, 2.0, [c[0], c[1], c[2], 0.85 - 0.6 * u as f32], 0);
                 }
             }
         }
         // the satellites over this side of the body ([draft]): a small blue square with its two wings, and its name
         for s in g.sats.iter().filter(|s| s.orbit.body as usize == b && marks) {
-            if let Some((x, y)) = at(s.orbit.at(w, w.time) - body.centre) {
+            if let Some((x, y)) = at(s.orbit.at(w, if s.id == engine::orbit::PLANNED { s.up } else { w.time }) - body.centre) {
                 p.rect(x - 7.0, y - 2.0, 14.0, 4.0, [0.20, 0.38, 0.72, 1.0], 0);
                 p.rect(x - 2.0, y - 3.0, 4.0, 6.0, [0.95, 0.78, 0.25, 1.0], 0);
                 let name = &engine::orbit::of(s.kind).name;

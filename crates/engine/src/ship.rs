@@ -403,14 +403,19 @@ impl Path {
         let (r, d) = (w.bodies[i].radius, x.length());
         let least = r + LOW;
         let across = v.reject_from(x / d).length();
-        // (at this height, going level, as much as brings the low point up to `LOW`)
-        let lacks = (2.0 * crate::orbit::mu(w, i) * least / (d * (d + least))).sqrt() - across;
+        let mu = crate::orbit::mu(w, i);
+        // (as much, with the climb it has, as brings the low point up to `LOW`; close over that, at most what takes it away for good)
+        let climb = v.dot(x / d);
+        let need = (climb * climb + 2.0 * mu * (1.0 / least - 1.0 / d)) / (d * d / (least * least) - 1.0).max(1e-9);
+        let lacks = need.min(2.0 * mu / d).sqrt() - across;
         match crate::orbit::Orbit::through(w, i, x, v, 0.0) {
+            // (out of the body's reach at its far end, it does not come back)
+            Some(o) if climb >= 0.0 && o.r * (1.0 + o.ecc) > w.soi(i) => Path { low: (d - r) as f32, high: f32::INFINITY, round: 0.0, lacks: 0.0 },
             Some(o) => {
                 let (low, high) = o.ends(w);
                 Path { low: low as f32, high: high as f32, round: o.period as f32, lacks: if low >= LOW { 0.0 } else { lacks.max(1.0) as f32 } }
             }
-            None if v.length_squared() * d < 2.0 * crate::orbit::mu(w, i) => Path { low: -r as f32, high: d as f32 - r as f32, round: 0.0, lacks: lacks.max(1.0) as f32 },
+            None if v.length_squared() * d < 2.0 * mu => Path { low: -r as f32, high: d as f32 - r as f32, round: 0.0, lacks: lacks.max(1.0) as f32 },
             // (away for good: only on the way in can it still strike)
             None => Path { low: if x.dot(v) < 0.0 { -r as f32 } else { (d - r) as f32 }, high: f32::INFINITY, round: 0.0, lacks: 0.0 },
         }
@@ -499,6 +504,22 @@ mod tests {
         let (v, h) = fall(20e3);
         assert!(v < 25.0, "{v} m/s at {h} m");
         assert!(fall(0.0).0 > 300.0);
+    }
+
+    /// The sideways speed the helm asks for is what keeps it up, and a little less is not, level, climbing or sinking.
+    #[test]
+    fn the_helm_asks_for_the_speed_an_orbit_takes() {
+        let w = crate::world::World::with_grid(6144, crate::bodies::moon_columns(6144), 1, None, None, 0.0, crate::world::GENERATION);
+        let r = w.bodies[0].radius;
+        for (high, climb) in [(2000.0, 0.0), (3000.0, 60.0), (3000.0, -60.0), (9000.0, 40.0)] {
+            let x = DVec3::X * (r + high);
+            let at = |side: f64| Path::of(&w, 0, x, DVec3::X * climb + DVec3::Y * side);
+            let p = at(100.0);
+            assert!(!p.stays() && p.lacks > 5.0, "{p:?}");
+            assert!(at(100.5 + p.lacks as f64).stays() && !at(99.0 + p.lacks as f64).stays(), "{high} {climb}: {p:?}");
+        }
+        let gone = Path::of(&w, 0, DVec3::X * (r + 5000.0), DVec3::X * 5000.0);
+        assert!(gone.high.is_infinite() && gone.stays());
     }
 
     /// Coming down fast on a stretched orbit that clears the ground, it is left alone; on a fall that does not, it brakes.
