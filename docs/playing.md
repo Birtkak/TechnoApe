@@ -66,7 +66,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The camera drone ([draft], Electric Age): a `drone dock` at a base on any planet or moon keeps one drone; right click on a `drone
   console` with power (150 W by wire) and you fly it, its camera your whole view, from any other planet too: the walk keys fly, jump
   and crouch climb and sink, sprint is fast (9 and 26 m/s), the mouse looks, left click is its lamp, the wheel takes the next
-  drone, H sends it over its dock, right click or Esc leaves it. It keeps within 400 m of its dock, stops at blocks, and flies 15 minutes on a
+  drone, H sends it over its dock, right click or Esc leaves it. It keeps within 400 m of its dock (1200 m with a
+  relay satellite over that planet), stops at blocks, and flies 15 minutes on a
   charge; left, it hangs where it was, and a dock with 200 W charges it, wherever it hangs, in under four. Your body stays at the console: harm, a step
   away or the power gone brings you back. It looks and flies only, it touches nothing. Others see it. Off-screen: `/give drone dock`,
   `/give drone console`, `/goto luna`.
@@ -603,6 +604,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   duralumin) and the `rocket works interface` with 74 `works casing` (5 x 5 x 3, engines, heat shields and landing struts). `/give hydraulic_press`,
   `/give rocket_works_interface`, `/give works_casing 74`, `/give engine_core`, `/give propellant_canister 16`. The journal's Compute
   age walks through it. Check: `cargo test -p server rocket_parts`, `cargo test -p engine recipes::`.
+- Big power ([draft]; `docs/plans/electric-to-space.md`): the `diesel generator` (40 kW), the `steam plant interface` with 35 `plant casing` (4 deep, 3 wide,
+  3 high: 250 kW) and the `uranium reactor interface` with 99 `reactor casing` (5 x 5 x 4: 1.5 MW) start by themselves when their network asks and burn by what it asks.
+  The reactor burns `uranium rod`s, wants a cooling loop and radiates from its front. `busway` carries 300 kW, a `grid transformer` with steel power poles 2 MW, a
+  `battery rack` holds 17 kWh, a `radioisotope generator` gives 500 W for ever. `/give diesel_generator`, `/give steam_plant_interface`, `/give plant_casing 35`,
+  `/give uranium_reactor_interface`, `/give reactor_casing 99`, `/give uranium_rod`. Check: `cargo test -p server bigpower`.
 
 ## Satellites and flights to Luna
 
@@ -620,8 +626,30 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   propellant alone. A gantry and a pad on Terra and on Luna, belts from pad to gantry, and goods go round by themselves. A
   rocket fed by belts leaves when it is full, or after five minutes with what it has; closed by hand it goes at once. A full pad holds the
   next rocket on the ground until there is room. A route with no launch for 15 minutes says in
-  the chat what it is missing. Pods only go between a planet and its moon.
+  the chat what it is missing.
+- **Other planets:** the **Next destination** button in mission control's window sets where its gantry's pods and probes fly: the moon to begin with, then each
+  planet a carrier rocket reaches (Mars: 20 min and 48 canisters). The window shows the trip, the propellant and every route's last launch. Send a probe
+  first, or build a landing pad there. Give each destination a gantry of its own.
 - To try it at once in creative: place the three blocks, then `/give carrier_rocket`, `/give propellant_canister 8` and `/give survey_satellite`.
+- Trains by wire ([draft]): an `electric rail` (200 W) pulls a cart to 14 m/s and passes its current to the rail beside it; one every 20 blocks keeps a
+  line moving. A `station rail` holds an ore cart while things go in or out, and sends it the way its arrows point 5 s after the last; a rider pushes
+  off with forward. Two that point at each other make a shuttle.
+- Digging, lifting and storing ([draft]; `docs/plans/electric-to-space.md`): the `quarry` (9 x 9, 48 deep, 40 kW) and the `tunnel borer` (3 x 3, 64 long, 30 kW) dig
+  ahead of themselves into the chest or belt behind. `bucket elevator`s stacked lift what a belt brings to the top (wire at the lowest). A `silo` holds 8192 of one
+  thing: use a stack on it to put it in, anything else to take one. An `automatic switch` hangs on a chest, silo, machine or battery and cuts or joins the wire through
+  it; use it to hear what it waits for, with a thing in hand to count that alone. Check: `cargo test -p server goods`, `cargo test -p server diggers`.
+
+## Flying robots
+
+- Wire a **robot station** (10 kW), put **cargo robots** and **builder robots** in it. It covers 32 m; stations within 64 m of each
+  other work as one network.
+- Carrying: robots take from **supply chests** and **storage chests** and fill **request chests**. A request chest's top row says what it
+  wants: one item there asks for a full stack, two for two. Belts, chutes and robots leave that row alone.
+- Building: with a **building plan** in hand, the place button on two corners draws what is built between them (at most 48 blocks a side,
+  4096 blocks); the place button with the **drawn plan** lays it out on the block looked at, turned with you, and again takes it back. The
+  robots take the blocks from the chests. A **clearing plan** on two corners marks what is to go, and again unmarks it.
+- Repair: what a fire, an impact or a melt takes within a station's reach is laid out to be built again by itself.
+- `/robots` says how the networks stand; `/robots cancel` drops all work laid out.
 
 ## Watching the bot play the Steam Age
 
@@ -658,3 +686,12 @@ ordinary and `play` builds have no hooks at all.
   microsecond a zone, and the GUI's memory grows with the capture.
 - The inventory's mouse (ADR 0529, Minecraft's with Mouse Tweaks): a click lifts a stack and puts it, on another item it swaps and that one is held; right click half, put one; a left drag spreads, a right drag gives one a slot and one more each time over it; shift-click sends a stack across, shift held with the button down every slot passed; the wheel over a slot sends one across (down) or brings one back (up; into a crafting cell from the pack); two quick clicks gather; Q over a slot drops one of it (Sprint held: the stack); a hotbar key over a slot swaps. Off-screen: `point_slot:k`, `press`, `rpress`, `release`, `sclick`, `wheel:1` / `wheel:-1`.
 - Prospecting from afar (ADR 0528): a strike also names up to three ores past its reach, within 50 times it, each with its compass way ("A faint ring from further off: iron to the north-east"); the bot's `prospect` line gains `"far":[["iron","NE"]]`. The gravimeter's line says what its reading means and where to set it down next.
+
+## The space elevator ([draft])
+- Build the anchor within 10 degrees of the equator (on Luna: of the middle of her near side): 7 x 7 x 3 `anchor footing`, with a `space
+  elevator interface`, an `elevator desk` and an `elevator cabin` among them; the journal's entry has the shape. A right click on the desk says what
+  it still takes, its charge, or how far off the equator it stands and which way to go.
+- Feed `tether spool`s (8 steel ingots in the wire drawer) and the stage's parts by belt through any wall. Wire goes to any wall too.
+- `pod pad`: put one of each thing you want in it. An anchor with a tether, power, `cargo pod`s and those things in its hold sends them; from
+  the second stage to pads on other bodies too. A belt from the pad always leaves one of each behind.
+- Right click on the cabin door: up to the balance height, two minutes there, and down again.

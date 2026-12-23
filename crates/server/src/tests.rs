@@ -14,7 +14,11 @@ mod power;
 mod lightning;
 mod radiation;
 mod machines;
+mod elevator;
 mod instruments;
+mod bigpower;
+mod diggers;
+mod goods;
 mod oil;
 mod cooling;
 mod luna;
@@ -45,6 +49,7 @@ mod crucible;
 mod meteorites;
 mod space;
 mod drones;
+mod robots;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
     server_of(n, engine::world::GENERATION)

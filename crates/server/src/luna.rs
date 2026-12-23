@@ -100,9 +100,10 @@ pub(super) fn has_oxygen(slots: &[Slot]) -> bool {
     slots.iter().flatten().any(|t| ITEMS.get(t.item).and_then(|d| d.breathes).is_some_and(|b| b.1 * 1000.0 > t.payload as f64))
 }
 
-/// Whether `m` is a reactor: a dynamo that burns fuel (its block has works, data/recipes.toml).
+/// Whether `m` is a reactor: a dynamo that burns fuel (its block has works, data/recipes.toml; not one that `generates`, which
+/// burns a fuel in its fire).
 pub(super) fn is_reactor(m: u16) -> bool {
-    matches!(MACHINES.of(m).map(|r| r.kind), Some(Kind::Dynamo { .. })) && RECIPES.furnace(m).is_some()
+    matches!(MACHINES.of(m).map(|r| r.kind), Some(Kind::Dynamo { .. })) && RECIPES.furnace(m).is_some_and(|d| !d.generates)
 }
 
 impl Server {

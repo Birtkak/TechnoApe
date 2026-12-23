@@ -119,13 +119,14 @@ impl Furnace {
     /// The works `f` can run as it is now (ADR 0324): at most its top, a crucible's only with one in it and then
     /// no other.
     fn runnable<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> impl Iterator<Item = &'a Work> {
-        let (top, crucible, assembles) = (self.top(f), self.crucible(f), f.assembles);
+        let (top, crucible, assembles, generates) = (self.top(f), self.crucible(f), f.assembles, f.generates);
         // a machine runs its own works and they run nowhere else: water is split in the electrolyser, ore is not
         // smelted in it
         let machine = r.machine(f.block).then_some(f.block);
         // an assembler makes the recipe chosen in it and no other, nothing before one is
-        let works = if f.assembles { self.choice.as_ref().and_then(|c| r.assembly.get(c)).map_or(&[][..], |v| v) } else { &r.works };
-        works.iter().filter(move |w| w.heat <= top && w.crucible == crucible && (assembles || w.machine == machine))
+        let chosen = self.choice.as_ref().filter(|_| assembles).and_then(|c| r.assembly.get(c));
+        let own = (!assembles && !generates).then(|| r.works_of(machine));
+        chosen.into_iter().flatten().chain(own.into_iter().flatten()).filter(move |w| !generates && w.heat <= top && w.crucible == crucible)
     }
 
     /// Whether a work it can run mixes two inputs (glass: sand and limestone); `of`: these two among its inputs.
@@ -216,7 +217,15 @@ impl Furnace {
         if self.burning() {
             return;
         }
-        if let Some((s, fuel)) = self.slots[FUEL].and_then(|s| Some((s, r.fuel(s.item)?))) {
+        if let Some((s, fuel)) = self.slots[FUEL].and_then(|s| Some((s, f.fuel(r, s.item)?))) {
+            // (what it leaves needs room, else it is not lit: [draft], a reactor full of spent rods stops)
+            if let Some(l) = fuel.leaves {
+                if !room(self.slots[OUT], (l, 1)) {
+                    return;
+                }
+                self.slots[OUT] = Some(Stack::new(l, self.slots[OUT].map_or(0, |o| o.n) + 1));
+                moved.push((l, 1));
+            }
             self.slots[FUEL] = (s.n > 1).then_some(Stack { n: s.n - 1, ..s });
             (self.burn, self.flame) = ((fuel.energy / f.hrr) as f32, fuel.heat);
             moved.push((s.item, -1));
@@ -226,6 +235,12 @@ impl Furnace {
     /// Its fire burns.
     pub fn burning(&self) -> bool {
         self.burn > 0.0
+    }
+
+    /// The share of its watts the generator `f` can give now ([draft]): none cold or out, all from nine tenths of its fire's heat on.
+    pub fn gives(&self, f: &FurnaceDef) -> f64 {
+        let to = self.flame.min(f.top);
+        if !f.generates || !self.burning() || to <= AIR_C { 0.0 } else { (((self.heat - AIR_C) / (to - AIR_C)) as f64 / 0.9).clamp(0.0, 1.0) }
     }
 
     /// A work is under way: what it wants is in it, and it is hot enough for it.
@@ -242,7 +257,7 @@ impl Furnace {
     /// A spark caught (ADR 0283, the bow drill's light): an unlit furnace with fuel, and with work unless it is an open
     /// fire, lights its next fuel item now (the ledger's -1 in `moved`). False, and nothing used, otherwise.
     pub fn kindle(&mut self, f: &FurnaceDef, r: &Recipes, moved: &mut Vec<(u16, i64)>) -> bool {
-        if f.driven || f.powered || self.lit() || !(bare(f) || self.wants(f, r).is_some()) {
+        if f.driven || f.powered || f.generates || self.lit() || !(bare(f) || self.wants(f, r).is_some()) {
             return false;
         }
         self.light(f, r, moved);
@@ -269,12 +284,31 @@ impl Furnace {
     /// (-) or made (+), for the items' ledger.
     pub fn step(&mut self, f: &FurnaceDef, r: &Recipes, dt: f32, drive: f32) -> Vec<(u16, i64)> {
         let mut moved = Vec::new();
+        if f.generates {
+            // ([draft]) it lights its own fuel when power is asked of it, burns it at the share asked (a tenth, ticking over) and is hot
+            // whatever it is asked: its heat says how much it can give (`gives`)
+            let ask = drive.clamp(0.0, 1.0);
+            if ask > 0.0 {
+                self.light(f, r, &mut moved);
+            }
+            if self.burning() {
+                let to = self.flame.min(f.top);
+                self.heat = if self.heat < to { (self.heat + f.rise * dt).min(to) } else { (self.heat - f.fall * dt).max(to) };
+                self.burn = (self.burn - dt * ask.max(0.1)).max(0.0);
+                if ask > 0.0 {
+                    self.light(f, r, &mut moved);
+                }
+            } else {
+                self.heat = (self.heat - f.fall * dt).max(AIR_C);
+            }
+            return moved;
+        }
         let want = self.wants(f, r);
         // a cold fire waits for a spark (`kindle`, ADR 0283); a driven machine has none
         let blown = f.blast.map_or(0.0, |b| b.1 * drive.clamp(0.0, 1.0));
         // a blown furnace whose bellows stand lights no fuel that would burn too cold for its work: the review, a chest of
         // charcoal burned for nothing when the boiler ran dry
-        let next = self.slots[FUEL].and_then(|s| r.fuel(s.item)).map_or(0.0, |x| x.heat);
+        let next = self.slots[FUEL].and_then(|s| f.fuel(r, s.item)).map_or(0.0, |x| x.heat);
         let reaches = f.blast.is_none() || want.is_some_and(|w| next + blown >= w.heat);
         let lights = !f.driven && !f.powered && (want.is_some() || bare(f)) && self.lit() && reaches;
         if lights {
@@ -359,7 +393,7 @@ pub fn fits(new: &[Slot], old: &[Slot], r: &Recipes, f: &FurnaceDef, choice: &Op
     let now = Furnace { slots: new.to_vec(), choice: choice.clone(), ..Furnace::default() };
     // (more of an item, or another item, than lay there: put in)
     let put = |k: usize| new[k].filter(|s| old[k].is_none_or(|o| o.item != s.item || o.n < s.n));
-    new[FUEL].is_none_or(|s| !f.driven && !f.powered && r.fuel(s.item).is_some())
+    new[FUEL].is_none_or(|s| f.fuel(r, s.item).is_some())
         && new[MOULD].is_none_or(|s| r.mould(s.item))
         && new[CRUCIBLE].is_none_or(|s| Some(s.item) == f.crucible.map(|c| c.0) && s.n == 1)
         && INS.iter().all(|&k| put(k).is_none_or(|s| now.takes(f, r, s)))

@@ -1,0 +1,129 @@
+# uranium reactor interface (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a pale lead-edged front: a round plug with a yellow wheel, hazard stripes, two slits of thick glass
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 32, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 3.6, -1.4]
+size = [24, 25, 2]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [8.0, 12.9, -3.6]
+size = [16, 7, 3]
+uv = [184, 0]
+
+[[part.boxes]]
+at = [8.0, 12.9, -3.585]
+size = [16, 7, 3]
+turn = [0.0, 0.0, 45.0]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [8.0, 12.9, -3.57]
+size = [16, 7, 3]
+turn = [0.0, 0.0, 90.0]
+uv = [38, 64]
+
+[[part.boxes]]
+at = [8.0, 12.9, -3.555]
+size = [16, 7, 3]
+turn = [0.0, 0.0, 135.0]
+uv = [76, 64]
+
+[[part.boxes]]
+at = [11.5, 14.4, -4.6]
+size = [9, 4, 2]
+uv = [126, 64]
+
+[[part.boxes]]
+at = [11.5, 14.4, -4.585]
+size = [9, 4, 2]
+turn = [0.0, 0.0, 45.0]
+uv = [148, 64]
+
+[[part.boxes]]
+at = [11.5, 14.4, -4.57]
+size = [9, 4, 2]
+turn = [0.0, 0.0, 90.0]
+uv = [170, 64]
+
+[[part.boxes]]
+at = [11.5, 14.4, -4.555]
+size = [9, 4, 2]
+turn = [0.0, 0.0, 135.0]
+uv = [192, 64]
+
+[[part.boxes]]
+at = [9.5, 15.7, -5.8]
+size = [13, 1, 1]
+uv = [34, 74]
+
+[[part.boxes]]
+at = [15.4, 9.9, -5.75]
+size = [1, 13, 1]
+uv = [180, 0]
+
+[[part.boxes]]
+at = [14.9, 15.2, -6.3]
+size = [2, 2, 2]
+uv = [214, 64]
+
+[[part.boxes]]
+at = [5.4, 7.3, -2.2]
+size = [2, 2, 2]
+uv = [222, 64]
+
+[[part.boxes]]
+at = [24.5, 7.3, -2.2]
+size = [2, 2, 2]
+uv = [230, 64]
+
+[[part.boxes]]
+at = [5.4, 23.2, -2.2]
+size = [2, 2, 2]
+uv = [238, 64]
+
+[[part.boxes]]
+at = [24.5, 23.2, -2.2]
+size = [2, 2, 2]
+uv = [246, 64]
+
+[[part.boxes]]
+at = [5.1, 12.0, -1.9]
+size = [2, 8, 1]
+uv = [114, 64]
+
+[[part.boxes]]
+at = [25.0, 12.0, -1.9]
+size = [2, 8, 1]
+uv = [120, 64]
+
+[[part.boxes]]
+at = [12.7, 29.4, -0.9]
+size = [7, 2, 1]
+uv = [0, 74]
+
+[[part.boxes]]
+at = [13.0, 29.45, -1.3]
+size = [2, 2, 1]
+uv = [16, 74]
+
+[[part.boxes]]
+at = [15.2, 29.45, -1.3]
+size = [2, 2, 1]
+uv = [22, 74]
+
+[[part.boxes]]
+at = [17.4, 29.45, -1.3]
+size = [2, 2, 1]
+uv = [28, 74]

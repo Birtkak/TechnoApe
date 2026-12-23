@@ -1,0 +1,595 @@
+"""Draws machine models (data/models/*.toml and .png) from a few lines each: painted boxes at 32 px a metre, dark worn metal, palette colours only.
+
+    python tools/box-models.py [name ...]      # draws them, adds them to data/drafts.txt; no name: every one below
+
+A box's paint is made face by face (`Kit.box`), so a model is a list of boxes with a ramp and marks. Same names, same pictures: the noise is seeded by the
+model's name. A model redrawn by hand should be taken out of MODELS here.
+"""
+import math, pathlib, random, sys, tomllib, zlib
+from PIL import Image
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+RAMPS = {}
+for c in tomllib.loads((ROOT / "data/palette.toml").read_text(encoding="utf-8"))["colour"]:
+    RAMPS.setdefault(c.get("ramp", c["name"]), []).append(tuple(int(c["rgb"][i:i + 2], 16) for i in (1, 3, 5)))
+SIDES = ("+x", "-x", "+y", "-y", "+z", "-z")
+RUST = "terracotta rich"
+
+
+class Face:
+    """One face's pixels, painted from its top left."""
+
+    def __init__(self, w, h, rnd):
+        self.w, self.h, self.rnd = w, h, rnd
+        self.px = [[None] * w for _ in range(h)]
+
+    def set(self, x, y, ramp, i):
+        if 0 <= x < self.w and 0 <= y < self.h:
+            r = RAMPS[ramp]
+            self.px[y][x] = r[max(0, min(len(r) - 1, i))]
+
+    def rect(self, x, y, w, h, ramp, i):
+        for b in range(y, y + h):
+            for a in range(x, x + w):
+                self.set(a, b, ramp, i)
+
+    def metal(self, ramp, i, rust=0.0):
+        """A worn plate: patches of light and dark, a lit top edge, a dark foot, rust at the edges."""
+        rnd = self.rnd
+        blot = [(rnd.random() * self.w, rnd.random() * self.h, 1.5 + rnd.random() * 5, rnd.choice((-1, -1, 1))) for _ in range(self.w * self.h // 60 + 1)]
+        for y in range(self.h):
+            for x in range(self.w):
+                d = sum(s for (a, b, r, s) in blot if (x - a) ** 2 + (y - b) ** 2 < r * r)
+                k = i + max(-1, min(1, d)) + (rnd.random() < 0.10) - (rnd.random() < 0.12)
+                if min(self.w, self.h) > 4:
+                    k += (y == 0) - (y == self.h - 1) - (x == self.w - 1)
+                self.set(x, y, ramp, k)
+                edge = min(x, y, self.w - 1 - x, self.h - 1 - y)
+                if rust and rnd.random() < rust * (3.0 if edge < 2 else 0.6) * (1.6 if y > self.h * 0.7 else 0.7):
+                    self.set(x, y, RUST, rnd.choice((1, 2, 2, 3)))
+
+    def frame(self, ramp, i, t=2, rivets=True):
+        for x in range(self.w):
+            for y in range(self.h):
+                e = min(x, y, self.w - 1 - x, self.h - 1 - y)
+                if e < t:
+                    self.set(x, y, ramp, i + (y == 0 or x == 0) - (y == self.h - 1 or x == self.w - 1) - (self.rnd.random() < 0.15))
+                elif e == t:
+                    self.set(x, y, ramp, i - 2)
+        if rivets:
+            for x in range(3, self.w - 3, 6):
+                for y in (1, self.h - 2):
+                    self.set(x, y, ramp, i + 2)
+
+    def louvres(self, x, y, w, h, ramp, i, step=3):
+        for b in range(h):
+            self.rect(x, y + b, w, 1, ramp, i + 2 if b % step == 0 else i if b % step == 1 else i - 2)
+
+    def stripes(self, x, y, w, h):
+        """The yellow and black of a thing to keep clear of."""
+        for b in range(h):
+            for a in range(w):
+                on = (a + b) // 3 % 2
+                self.set(x + a, y + b, "yellow petal rich" if on else "coal lump rich", (3 if self.rnd.random() < 0.85 else 2) if on else 1)
+
+    def seams(self, every, ramp, i):
+        for x in range(every, self.w - 1, every):
+            self.rect(x, 0, 1, self.h, ramp, i)
+
+
+class Kit:
+    def __init__(self, name, what):
+        self.name, self.what, self.boxes, self.item, self.away = name, what, [], None, False
+        self.rnd = random.Random(zlib.crc32(name.encode()))
+
+    def box(self, at, size, ramp, i, rust=0.0, turn=None, **marks):
+        """`marks`: a side's painter by name (front -z, back +z, left -x, right +x, top, foot), `side` the four round it, `every` all six."""
+        sx, sy, sz = size
+        net = Image.new("RGBA", (2 * (sz + sx), sz + sy), (0, 0, 0, 0))
+        at_uv = {"+x": (sz + sx, sz, sz, sy), "-x": (0, sz, sz, sy), "+y": (sz, 0, sx, sz), "-y": (sz + sx, 0, sx, sz), "+z": (sz, sz, sx, sy), "-z": (2 * sz + sx, sz, sx, sy)}
+        names = {"-z": "front", "+z": "back", "-x": "left", "+x": "right", "+y": "top", "-y": "foot"}
+        for s in SIDES:
+            u, v, w, h = at_uv[s]
+            f = Face(w, h, self.rnd)
+            f.metal(ramp, i + (s == "+y") - (s == "-y"), rust)
+            for k in ("every", *(("side",) if s[1] != "y" else ()), names[s]):
+                if k in marks:
+                    marks[k](f)
+            for y in range(h):
+                for x in range(w):
+                    net.putpixel((u + x, v + y), f.px[y][x] + (255,))
+        self.boxes.append((at, size, turn, net))
+
+    def drum(self, at, size, axis, ramp, i, n=4, rust=0.0, **marks):
+        """A round thing: `n` slabs turned about `axis` (x, y or z) through one middle. `size`: its length on the axis, its width across."""
+        long, wide = size
+        slab = max(2, round(wide * math.tan(math.pi / (2 * n))))
+        k = "xyz".index(axis)
+        a, b = [j for j in range(3) if j != k]
+        for q in range(n):
+            s, p = [0] * 3, list(map(float, at))
+            s[k], s[a], s[b] = long, wide, slab
+            p[a], p[b] = at[a] - wide / 2, at[b] - slab / 2
+            p[k] = at[k] + q * 0.015
+            t = [0.0] * 3
+            t[k] = 180.0 * q / n
+            self.box(p, s, ramp, i, rust, turn=t if q else None, **marks)
+
+    def write(self):
+        x = y = row = 0
+        place = []
+        for (_, _, _, net) in sorted(self.boxes, key=lambda b: -b[3].height):
+            if x + net.width > 256:
+                x, y, row = 0, y + row, 0
+            place.append((id(net), x, y))
+            x, row = x + net.width, max(row, net.height)
+        uv = {k: (a, b) for k, a, b in place}
+        sheet = Image.new("RGBA", (256, y + row), (0, 0, 0, 0))
+        out = [f"# {self.name} (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:", f"# {self.what}",
+               "colours = []", *([f"item = {self.item}"] if self.item else []), "", "[[part]]", 'name = "body"', "box = [1, 1, 1]", 'voxels = "."', *(["pivot = [4.0, 4.0, 4.0]", "turn = [0.0, 180.0, 0.0]"] if self.away else [])]
+        for at, size, turn, net in self.boxes:
+            sheet.paste(net, uv[id(net)])
+            out += ["", "[[part.boxes]]", f"at = [{', '.join(str(round(float(v), 3)) for v in at)}]", f"size = {list(size)}"]
+            if turn:
+                out.append(f"turn = [{', '.join(str(round(v, 3)) for v in turn)}]")
+            out.append(f"uv = {list(uv[id(net)])}")
+        base = ROOT / "data/models" / self.name
+        base.with_suffix(".toml").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+        sheet.save(base.with_suffix(".png"))
+        drafts = ROOT / "data/drafts.txt"
+        have = drafts.read_text(encoding="utf-8")
+        for e in ("toml", "png"):
+            if f"data/models/{self.name}.{e}\n" not in have:
+                have += f"data/models/{self.name}.{e}\n"
+        drafts.write_text(have, encoding="utf-8", newline="\n")
+
+
+IRON, STEEL, LEAD, DARK, COPPER = "wrought iron rich", "steel rich", "lead", "coal lump rich", "copper"
+frame = lambda ramp, i, t=2: lambda f: f.frame(ramp, i, t)
+
+
+def dial(k, x, y, z, w=6):
+    """A gauge on the front: a brass rim, a pale face, a needle."""
+    k.box((x, y, z), (w, w, 2), "bronze rich", 4)
+    k.box((x + 1, y + 1, z - 0.4), (w - 2, w - 2, 1), "glint rich", 5, front=lambda f: (f.rect(f.w // 2, 1, 1, f.h // 2, "coal lump rich", 1), f.set(f.w // 2 + 1, 1, "red petal rich", 4)))
+
+
+def lamp(k, x, y, z, ramp, i):
+    k.box((x, y, z), (2, 2, 1), ramp, i)
+
+
+def diesel(k):
+    paint = "acid rich"
+    k.box((1, 0, 1), (30, 4, 30), DARK, 2)
+    k.box((2.5, 3.5, 7), (27, 17, 18), IRON, 3, 0.04, side=lambda f: (f.seams(7, IRON, 1), f.rect(0, 9, f.w, 1, IRON, 1)))
+    for q in range(4):
+        k.box((4 + q * 6.2, 20.1, 9.2), (5, 4, 13), IRON, 4, 0.05, top=lambda f: f.rect(1, 2, f.w - 2, f.h - 4, IRON, 2))
+    k.box((1.6, 4.3, 3.4), (28, 11, 3), paint, 3, 0.03, front=lambda f: f.louvres(3, 2, 22, 7, DARK, 2))
+    k.box((1.7, 4.2, 25.6), (28, 11, 3), paint, 3, 0.03, back=lambda f: f.louvres(3, 2, 22, 7, DARK, 2))
+    k.box((0.4, 4.1, 5.8), (3, 21, 20), paint, 3, 0.03, left=lambda f: f.louvres(2, 2, 16, 17, DARK, 2, 2))
+    k.drum((28.2, 13, 16), (3, 14), "x", COPPER, 1, right=lambda f: f.louvres(0, 0, f.w, f.h, DARK, 3))
+    k.box((6.1, 22.5, 14.4), (3, 9, 3), RUST, 2, 0.1)
+    k.box((5.6, 30.9, 14), (4, 1, 4), DARK, 1)
+    k.box((18, 24.6, 11), (10, 5, 9), "red petal rich", 2, 0.04)
+    k.box((21.6, 29.3, 14), (3, 2, 3), "bronze rich", 4)
+    k.box((19, 5.2, 1.6), (9, 9, 2), DARK, 3, front=frame(DARK, 3, 1))
+    dial(k, 20, 7.5, 0.4, 5)
+    lamp(k, 25.6, 10.5, 0.9, "glaze green rich", 6)
+    lamp(k, 25.6, 7.1, 0.9, "red petal rich", 4)
+
+
+def steam(lit):
+    def draw(k):
+        k.box((0, 0, 0), (32, 32, 32), IRON, 3, 0.03, every=frame(IRON, 4))
+        # the firebox door, with its bars of light when the plant stands
+        k.box((3.2, 3, -1.6), (18, 14, 2), DARK, 2, 0.05, front=lambda f: (f.frame(DARK, 4, 2, False),))
+        glow = ("ember rich", 5) if lit else (DARK, 0)
+        for q in range(4):
+            k.box((6.2, 5.2 + q * 2.6, -2), (12, 1, 1), *glow)
+        k.box((2.3, 5, -2.4), (2, 3, 2), "bronze rich", 3)
+        k.box((2.35, 12, -2.35), (2, 3, 2), "bronze rich", 3)
+        k.box((19.4, 9, -3), (1, 5, 2), "bronze rich", 5)
+        # the drum's end above it, riveted, and its pipe down to the pump
+        k.drum((11.5, 24, -2.2), (3, 12), "z", STEEL, 3, 4, 0.02)
+        k.drum((11.5, 24, -3), (2, 5), "z", COPPER, 2, 3)
+        k.box((23.6, 2, -2.2), (4, 28, 3), COPPER, 1, side=lambda f: [f.rect(0, y, f.w, 2, "bronze rich", 3) for y in (4, 13, 22)])
+        k.box((21.4, 14.4, -3.3), (8, 7, 4), DARK, 3)
+        dial(k, 22.4, 15, -4.6, 6)
+        k.box((22.7, 4.6, -3.1), (6, 6, 3), "red petal rich", 2, 0.05)
+        lamp(k, 29.2, 27.4, -0.8, "glaze green rich" if lit else "red petal rich", 6 if lit else 3)
+    return draw
+
+
+def reactor(lit):
+    def draw(k):
+        k.box((0, 0, 0), (32, 32, 32), "alumina rich", 3, 0.006, every=frame(LEAD, 2, 3))
+        k.box((4, 3.6, -1.4), (24, 25, 2), LEAD, 1, front=lambda f: (f.stripes(0, 0, f.w, 3), f.stripes(0, f.h - 3, f.w, 3)))
+        # the hatch the rods go through: a thick round plug with its wheel
+        k.drum((16, 16.4, -3.6), (3, 16), "z", STEEL, 4, 4)
+        k.drum((16, 16.4, -4.6), (2, 9), "z", LEAD, 2, 4)
+        k.box((9.5, 15.7, -5.8), (13, 1, 1), "yellow petal rich", 3)
+        k.box((15.4, 9.9, -5.75), (1, 13, 1), "yellow petal rich", 3)
+        k.box((14.9, 15.2, -6.3), (2, 2, 2), DARK, 2)
+        for x, y in ((5.4, 7.3), (24.5, 7.3), (5.4, 23.2), (24.5, 23.2)):
+            k.box((x, y, -2.2), (2, 2, 2), STEEL, 6)
+        # a slit of thick glass each side: blue once it runs
+        glow = ("indigo rich", 6) if lit else ("indigo rich", 1)
+        k.box((5.1, 12, -1.9), (2, 8, 1), *glow)
+        k.box((25, 12, -1.9), (2, 8, 1), *glow)
+        k.box((12.7, 29.4, -0.9), (7, 2, 1), DARK, 1)
+        for q in range(3):
+            lamp(k, 13 + q * 2.2, 29.45, -1.3, ("glaze green rich", "yellow petal rich", "red petal rich")[q], (6, 2, 1)[q] if lit else (1, 1, 4)[q])
+    return draw
+
+
+def rack(k):
+    k.box((0, 0, 0), (32, 3, 32), DARK, 2)
+    k.box((0.1, 29, 0.1), (32, 3, 32), DARK, 3)
+    for x in (0.2, 28.9):
+        for z in (0.2, 28.9):
+            k.box((x, 2.5, z), (3, 27, 3), IRON, 3, 0.05)
+    k.box((1, 15, 1), (30, 1, 30), IRON, 3)
+    for sh, y in enumerate((3.1, 16.1)):
+        for q in range(3):
+            x = 2.6 + q * 9.1
+            k.box((x, y, 2.4), (8, 9, 27), "bakelite rich", 1 + q % 2, side=lambda f: (f.rect(0, 2, f.w, 1, "bakelite rich", 4), f.rect(2, 4, max(1, f.w - 4), 3, "acid rich", 4)))
+            for z in (5.2, 23.4):
+                k.box((x + 2.5, y + 8.7, z), (3, 2, 3), LEAD, 3)
+        k.box((4.1, y + 10.2, 6), (24, 1, 1), COPPER, 2)
+        k.box((4.1, y + 10.25, 24.2), (24, 1, 1), COPPER, 2)
+    k.box((11.5, 12.6, -0.6), (9, 6, 2), DARK, 3, front=frame(DARK, 4, 1))
+    for q in range(4):
+        lamp(k, 12.4 + q * 2, 14.4, -1.1, "glaze green rich", 6 if q < 3 else 2)
+
+
+def transformer(k):
+    paint = "verdigris rich"
+    k.box((2, 0, 2), (28, 2, 28), DARK, 2)
+    k.box((6, 1.6, 5), (20, 19, 22), STEEL, 1, 0.04, side=lambda f: f.rect(0, 2, f.w, 1, STEEL, 0))
+    for q in range(7):  # the oil's cooling fins
+        k.box((2.2, 3, 5.6 + q * 3.1), (4, 15, 1), STEEL, 2, 0.05)
+        k.box((25.8, 3, 5.6 + q * 3.1), (4, 15, 1), STEEL, 2, 0.05)
+    k.box((5.2, 20.2, 4.2), (22, 2, 24), STEEL, 3, 0.03)
+    for q in range(3):  # three porcelain bushings
+        x = 7.4 + q * 6.4
+        k.box((x, 22, 8.2), (4, 6, 4), "terracotta rich", 3)
+        for j in range(3):
+            k.box((x - 1, 22.6 + j * 2, 7.2), (6, 1, 6), "terracotta rich", 4)
+        k.box((x + 1, 27.6, 9.2), (2, 4, 2), COPPER, 2)
+    k.drum((7, 25.6, 21.5), (18, 6), "x", STEEL, 2, 3, 0.03)
+    k.box((9, 21.8, 20.6), (2, 3, 2), IRON, 4)
+    k.box((10.5, 7, 3.6), (11, 8, 2), "yellow petal rich", 3, front=lambda f: (f.frame(DARK, 1, 1, False), [f.set(5 + (y > 3) - (y % 3 == 0), y, DARK, 1) for y in range(2, 6)]))
+    _ = paint
+
+
+def rtg(k):
+    k.box((5, 0, 5), (22, 2, 22), DARK, 3)
+    k.drum((16, 1.8, 16), (25, 12), "y", IRON, 2, 4)
+    for q in range(8):  # its fins, all round
+        a = 45.0 * q
+        r = math.radians(a)
+        cx, cz = 16 + 9 * math.cos(r), 16 - 9 * math.sin(r)
+        k.box((cx - 4, 3.4 + q * 0.013, cz - 0.5), (8, 21, 1), DARK, 4 - q % 2, turn=[0.0, a, 0.0] if q else None, every=lambda f: f.rect(0, 0, f.w, 1, "ember rich", 2) if f.h > 1 else None)
+    k.drum((16, 26.4, 16), (2, 15), "y", LEAD, 2, 4)
+    k.drum((16, 28, 16), (2, 6), "y", "ember rich", 3, 3)
+    k.box((12.5, 6, 4.4), (7, 7, 5), DARK, 2, front=lambda f: f.stripes(0, 0, f.w, f.h))
+    k.box((13.7, 7.2, 4), (5, 5, 1), "yellow petal rich", 3, front=lambda f: [f.set(x, y, DARK, 0) for x, y in ((2, 2), (1, 0), (3, 0), (0, 1), (4, 1), (2, 4), (1, 4), (3, 4))])
+
+
+def quarry(k):
+    k.away = True  # (it faces the look: its wheel away from who set it down)
+    paint = "acid rich"
+    for x in (1.1, 25.1):
+        k.box((x, 0, 0), (6, 5, 32), DARK, 2, 0.02, side=lambda f: [f.rect(q, 1, 1, 3, DARK, 4) for q in range(1, f.w, 3)])
+    k.box((4, 4.6, 8), (24, 6, 22), IRON, 3, 0.05, side=lambda f: f.rect(0, 2, f.w, 1, IRON, 1))
+    k.box((5.2, 10.4, 14.3), (22, 14, 16), paint, 3, 0.03, side=lambda f: f.louvres(3, 4, max(1, f.w - 6), 7, DARK, 2), back=lambda f: f.frame(paint, 3, 1))
+    k.box((6.4, 24.2, 16), (9, 5, 9), DARK, 3, 0.03, front=lambda f: f.rect(1, 1, 7, 3, "indigo rich", 4), left=lambda f: f.rect(1, 1, 7, 3, "indigo rich", 4))
+    k.box((21, 24.1, 20), (3, 7, 3), RUST, 2, 0.1)
+    # the boom and the bucket wheel at its end
+    for x in (12.2, 17.8):
+        k.box((x, 15.6, -9), (2, 4, 25), paint, 4, 0.05, side=lambda f: [f.rect(q, 1, 2, 2, DARK, 1) for q in range(2, f.w, 5)])
+    k.drum((14.4, 14.3, -9.5), (3, 21), "x", IRON, 3, 5, 0.04)
+    k.drum((13.9, 14.3, -9.5), (4, 7), "x", paint, 3, 3)
+    for q in range(8):
+        a = math.radians(45 * q + 10)
+        k.box((13, 14.3 + 11 * math.sin(a) - 1.5, -9.5 + 11 * math.cos(a) - 2), (6, 3, 4), STEEL, 4, 0.04, turn=[-45.0 * q - 10, 0.0, 0.0])
+
+
+def borer(k):
+    k.away = True
+    k.box((3, 0, 4), (26, 4, 28), DARK, 2, 0.03)
+    k.drum((16, 16, 4), (26, 25), "z", IRON, 3, 5, 0.04, side=lambda f: [f.rect(q, 0, 1, f.h, IRON, 1) for q in range(6, f.w, 8)])
+    k.box((9.5, 8.6, 29.4), (13, 14, 2), DARK, 3, back=lambda f: (f.frame(DARK, 4, 1), f.rect(3, 3, 7, 4, "glaze green rich", 5), f.rect(3, 9, 3, 2, "red petal rich", 4), f.rect(7, 9, 3, 2, "yellow petal rich", 4)))
+    k.drum((16, 16, 1.4), (4, 34), "z", "acid rich", 3, 6, 0.02)
+    k.drum((16, 16, -4.2), (6, 40), "z", STEEL, 2, 6, 0.04)
+    k.drum((16, 16, -7.8), (4, 12), "z", LEAD, 1, 4)
+    # rows of teeth, a diamond in each
+    for ring, n in ((10, 6), (16, 9)):
+        for q in range(n):
+            a = 2 * math.pi * q / n + ring
+            k.box((16 + ring * math.cos(a) - 1.5, 16 + ring * math.sin(a) - 1.5, -6.3 - 0.01 * q), (3, 3, 3), IRON, 5)
+            k.box((16 + ring * math.cos(a) - 0.5, 16 + ring * math.sin(a) - 0.5, -7 - 0.01 * q), (1, 1, 1), "indigo rich", 7)
+
+
+def elevator(k):
+    for x in (0.2, 28.8):
+        for z in (0.2, 28.8):
+            k.box((x, 0, z), (3, 32, 3), IRON, 3, 0.05)
+    for y in (0.05, 28.95):
+        for a, s in (((3, y, 0.5), (26, 3, 2)), ((3, y, 29.5), (26, 3, 2)), ((0.5, y, 3), (2, 3, 26)), ((29.5, y, 3), (2, 3, 26))):
+            k.box(a, s, "acid rich", 3, 0.03)
+    # the chain, buckets up one side and down the other
+    for x in (14.1, 16.9):
+        k.box((x, 0, 9.2), (1, 32, 1), DARK, 4)
+        k.box((x, 0, 21.8), (1, 32, 1), DARK, 4)
+    for q in range(4):
+        k.box((9, 1.4 + q * 8, 4.2), (14, 5, 5), STEEL, 4, 0.05, top=lambda f: f.rect(1, 1, f.w - 2, f.h - 2, DARK, 1))
+        k.box((9, 3.3 + q * 8, 22.8), (14, 5, 5), STEEL, 3, 0.05, foot=lambda f: f.rect(1, 1, f.w - 2, f.h - 2, DARK, 1))
+
+
+def silo(k):
+    for x in (3.5, 25.5):
+        for z in (3.5, 25.5):
+            k.box((x, 0, z), (3, 7, 3), IRON, 3, 0.04)
+    k.drum((16, 4.6, 16), (25, 30), "y", STEEL, 4, 6, 0.012, side=lambda f: [f.rect(0, y, f.w, 1, STEEL, 2) for y in (6, 13, 20)])
+    k.drum((16, 1.6, 16), (3, 16), "y", IRON, 2, 4)
+    k.drum((16, 29.4, 16), (2, 23), "y", IRON, 3, 4)
+    for q in range(4):  # a slit of glass on each side, grain-dark behind it
+        a = math.radians(90 * q)
+        k.box((16 + 15 * math.cos(a) - 1.5, 9, 16 - 15 * math.sin(a) - 1.5), (3, 17, 3), "indigo rich", 3, turn=[0.0, 90.0 * q, 0.0] if q else None, side=lambda f: [f.rect(0, y, 1, 1, "glint rich", 6) for y in range(1, f.h, 4)])
+
+
+def auto(on):
+    def draw(k):
+        k.box((4, 4, 30.4), (24, 24, 1), DARK, 1)
+        k.box((5, 5, 27.3), (22, 22, 4), "alumina rich", 2, front=lambda f: (f.frame(DARK, 3, 1, False), f.rect(4, 11, 14, 8, DARK, 2)))
+        k.box((7.5, 20.6, 26.1), (4, 4, 2), *(("glaze green rich", 7) if on else ("glaze green rich", 1)))
+        k.box((20.5, 20.6, 26.1), (4, 4, 2), *(("red petal rich", 1) if on else ("red petal rich", 5)))
+        k.box((14, 19.6 if on else 21.4, 25.6), (4, 4, 3), "bronze rich", 4)
+        for x in (7, 23):
+            k.box((x, 1.2, 28.3), (2, 4, 2), COPPER, 2)
+            k.box((x, 26.4, 28.3), (2, 4, 2), COPPER, 2)
+    return draw
+
+
+def track(stop):
+    """A rail that runs by wire: a cart goes to +z, where the arrows point."""
+    def arrow(f):
+        f.frame(DARK, 3, 1)
+        for y in (4, 12, 20):
+            for q in range(4):
+                f.rect(5 - q, y + q, 1, 2, "acid rich", 5)
+                f.rect(6 + q, y + q, 1, 2, "acid rich", 5)
+
+    def coil(f):
+        for y in range(1, f.h, 2):
+            f.rect(1, y, f.w - 2, 1, COPPER, 4)
+
+    def draw(k):
+        for z in (2, 10, 18, 26):
+            k.box((3, 0, z), (26, 2, 4), IRON, 2, 0.06)
+        for x in (6, 24):
+            k.box((x, 2, 0), (2, 3, 32), STEEL, 4, 0.02)
+        if stop:
+            k.box((10, 1.5, 3), (12, 2, 26), DARK, 2, top=arrow)
+            for x in (1.2, 28.8):  # a lamp post at each side of where the cart stands
+                k.box((x - 0.6, 0, 14), (3, 7, 4), "acid rich", 3, 0.03, top=lambda f: f.rect(0, 1, 3, 2, "glaze green rich", 7))
+        else:
+            for q, z in enumerate((3, 12.5, 22)):
+                k.box((10, 1.4, z), (12, 3, 7), COPPER, 2, top=coil)
+                k.box((13.5, 1.9, z + 1.5), (5, 3, 4), DARK, 3)
+            k.box((9, 0.5, 1), (14, 1, 30), DARK, 1)
+    return draw
+
+
+def bit(k):
+    k.item = 0.45
+    k.drum((4, 5, 16), (12, 5), "x", STEEL, 4, 3)
+    k.drum((15.9, 5, 16), (6, 9), "x", IRON, 3, 4)
+    k.drum((21.8, 5, 16), (3, 7), "x", "indigo rich", 6, 4)
+    k.drum((24.7, 5, 16), (2, 3), "x", "indigo rich", 7, 3)
+
+
+def stones(k):
+    k.item = 0.35
+    for x, y, z, w in ((10, 0, 11, 6), (17.2, 0, 13.1, 5), (12.3, 0, 18.4, 5), (13.6, 4.7, 14.2, 4), (20.4, 0, 19.7, 4)):
+        k.box((x, y, z), (w, w - 1, w), "indigo rich", 6, turn=[0.0, 13.0 * x % 80, 0.0], every=lambda f: (f.rect(0, 0, f.w, 1, "indigo rich", 7), f.set(1, 1, "glint rich", 7)))
+
+
+def heap(ramp, i, fleck=None):
+    """A heap of powder."""
+    def draw(k):
+        k.item = 0.4
+        mark = lambda f: [f.set(k.rnd.randrange(f.w), k.rnd.randrange(f.h), *fleck) for _ in range(f.w * f.h // 14)] if fleck else None
+        k.box((7, 0, 8), (18, 3, 16), ramp, i - 1, every=mark)
+        k.box((9.1, 2.9, 9.8), (14, 3, 12), ramp, i, every=mark)
+        k.box((11.4, 5.8, 12.1), (9, 3, 8), ramp, i, every=mark)
+        k.box((13.2, 8.7, 13.9), (5, 1, 4), ramp, i + 1, every=mark)
+        k.box((22.7, 0.05, 6.4), (5, 2, 5), ramp, i, every=mark)
+        k.box((5.3, 0.05, 20.6), (4, 1, 4), ramp, i, every=mark)
+    return draw
+
+
+def billet(k):
+    k.item = 0.4
+    k.box((7, 0, 11), (18, 5, 10), LEAD, 1)
+    k.box((8.2, 4.9, 12.1), (16, 2, 8), LEAD, 2, top=lambda f: f.rect(4, 3, 8, 2, "yellow petal rich", 2))
+
+
+def button(k):
+    k.item = 0.4
+    k.drum((16, 0, 16), (6, 14), "y", "pitchblende pebble rich", 3)
+    k.drum((16, 5.8, 16), (1, 10), "y", "glaze green rich", 5)
+
+
+def pellets(k):
+    k.item = 0.35
+    for x, z, h in ((10.5, 11, 6), (20.7, 12.3, 6), (12.4, 20.6, 6), (21.4, 21.2, 6)):
+        k.drum((x, 0, z), (h, 8), "y", DARK, 3, 3)
+        k.drum((x, h - 0.1, z), (1, 5), "y", DARK, 5, 3)
+
+
+def rod(spent):
+    def draw(k):
+        k.item = 0.5
+        ramp = "pitchblende pebble rich" if spent else STEEL
+        for q, (y, z) in enumerate(((3, 12.5), (3, 19.5), (9, 16))):
+            k.drum((4 + q * 0.1, y, z), (24, 5), "x", ramp, 3 if spent else 5, 3, 0.08 if spent else 0.0)
+        for x in (3, 14.4, 26):
+            k.box((x, 0.2, 9.4), (3, 12, 13), "bronze rich" if not spent else IRON, 3)
+    return draw
+
+
+def plutonium(k):
+    k.item = 0.35
+    k.box((8, 0, 8), (16, 3, 16), LEAD, 1, side=lambda f: f.stripes(0, 0, f.w, f.h))
+    k.drum((16, 2.9, 16), (6, 9), "y", "ember rich", 3)
+    k.drum((16, 8.8, 16), (1, 6), "y", "ember rich", 6, 3)
+
+
+MODELS = {
+    "crushed pitchblende": ("a heap of black sand, green flecks in it", heap("pitchblende pebble rich", 2, ("glaze green rich", 5))),
+    "yellowcake": ("a heap of yellow powder", heap("yellow petal rich", 4)),
+    "enriched uranium": ("a dark button, green on top", button),
+    "depleted uranium": ("a heavy dark billet, a yellow mark", billet),
+    "fuel pellet": ("four black pellets", pellets),
+    "uranium rod": ("three steel tubes in brass spacers", rod(False)),
+    "spent uranium rod": ("the same burnt dark in rusted spacers", rod(True)),
+    "plutonium": ("a warm slug on a striped lead tray", plutonium),
+    "industrial diamond": ("five small pale blue stones", stones),
+    "diamond drill bit": ("a steel shank, its crown set with diamond", bit),
+    "quarry": ("a yellow excavator on tracks, a bucket wheel on its boom", quarry),
+    "tunnel borer": ("a round shield with a toothed cutter head wider than itself, a panel at its back", borer),
+    "bucket elevator": ("a frame with a chain of steel buckets, up one side and down the other", elevator),
+    "silo": ("a banded steel drum on four feet, a slit of glass on each side", silo),
+    "automatic switch": ("a pale box with a lamp of each colour and a dark tray for what it counts, its green lit", auto(True)),
+    "automatic switch off": ("the same with its red lit", auto(False)),
+    "electric rail": ("steel rails on iron sleepers, three copper coils between them", track(False)),
+    "station rail": ("the same with a dark plate of yellow arrows and a lamp post on each side", track(True)),
+    "diesel generator": ("a yellow set on skids: an iron engine with four heads, a grille, an exhaust, a red tank", diesel),
+    "steam plant interface": ("a riveted front: a firebox door, the boiler drum's end, a feed pipe and pump, a dial", steam(False)),
+    "steam plant": ("the same with its fire in", steam(True)),
+    "uranium reactor interface": ("a pale lead-edged front: a round plug with a yellow wheel, hazard stripes, two slits of thick glass", reactor(False)),
+    "uranium reactor": ("the same with the slits blue", reactor(True)),
+    "battery rack": ("six lead-acid batteries on two shelves, bus bars across, four lamps", rack),
+    "grid transformer": ("an oil tank with fins, three porcelain bushings, an oil drum on top", transformer),
+    "radioisotope generator": ("a dark finned can with a warm cap", rtg),
+}
+
+
+
+# Models that are another's shape in other colours: the model they are drawn from, what they are, and which ramp becomes which.
+TINTS = {
+    "composite helmet": ("steel helmet", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich", "red petal rich": "acid rich"}),
+    "composite chestplate": ("steel chestplate", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich"}),
+    "composite leggings": ("steel leggings", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich"}),
+    "composite boots": ("steel boots", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich"}),
+    "diamond drill": ("electric drill", "the electric drill in yellow, its bit set with diamond", {"wrought iron rich": "acid rich", "bronze rich": "wrought iron rich", "glint rich": "indigo rich"}),
+    "heavy battery pack": ("battery pack", "the battery pack in green steel", {"bakelite rich": "glaze green rich"}),
+}
+
+
+def tint(name):
+    """The model a row of TINTS names, its painting's colours moved ramp for ramp."""
+    src, what, to = TINTS[name]
+    text = (ROOT / f"data/models/{src}.toml").read_text(encoding="utf-8").splitlines()
+    k = next(i for i, l in enumerate(text) if not l.startswith("#"))
+    head = [f"# {name} (a draft of Claude's, listed in data/drafts.txt; {src}'s, tinted by tools/box-models.py), painted boxes at 32 px a metre:", f"# {what}"]
+    (ROOT / f"data/models/{name}.toml").write_text("\n".join(head + text[k:]) + "\n", encoding="utf-8", newline="\n")
+    im = Image.open(ROOT / f"data/models/{src}.png").convert("RGBA")
+    # (each colour as the nearest step of a ramp that changes, if it is near one)
+    steps = [(c, b, round(i * (len(RAMPS[b]) - 1) / (len(RAMPS[a]) - 1))) for a, b in to.items() for i, c in enumerate(RAMPS[a])]
+
+    def swap(p):
+        d, b, i = min((sum((x - y) ** 2 for x, y in zip(c, p)), b, i) for c, b, i in steps)
+        return (*RAMPS[b][i], p[3]) if p[3] and d < 60 else p
+
+    out = Image.new("RGBA", im.size)
+    out.putdata([swap(im.getpixel((x, y))) for y in range(im.height) for x in range(im.width)])
+    out.save(ROOT / f"data/models/{name}.png")
+    drafts = ROOT / "data/drafts.txt"
+    have = drafts.read_text(encoding="utf-8")
+    for e in ("toml", "png"):
+        if f"data/models/{name}.{e}\n" not in have:
+            have += f"data/models/{name}.{e}\n"
+    drafts.write_text(have, encoding="utf-8", newline="\n")
+
+
+def panel(ramp, i, rust, *marks):
+    def draw(f):
+        f.metal(ramp, i, rust)
+        f.frame(ramp, i + 1)
+        for m in marks:
+            m(f)
+    return draw
+
+
+def cross(f):
+    for a in range(5, 27):
+        for b in (a, 31 - a):
+            f.set(a, b, IRON, 5)
+            f.set(a, b + 1, IRON, 1)
+
+
+def pipes(f):
+    for y in (9, 20):
+        f.rect(0, y - 1, 32, 1, IRON, 0)
+        for q, i in enumerate((3, 2, 1)):
+            f.rect(0, y + q, 32, 1, "copper", i)
+        f.rect(0, y + 3, 32, 1, IRON, 0)
+        for x in (4, 26):
+            f.rect(x, y - 1, 2, 5, IRON, 5)
+
+
+def bars(f):
+    f.rect(4, 4, 24, 24, DARK, 1)
+    for q in range(3):
+        for a, i in enumerate((6, 5, 4, 3)):
+            f.rect(4, 6 + q * 7 + a, 24, 1, "alumina rich", i)
+    for x in (9, 21):
+        f.rect(x, 4, 2, 24, "bakelite rich", 2)
+
+
+def bolts(f):
+    f.rect(5, 15, 22, 1, LEAD, 0)
+    f.rect(15, 5, 1, 22, LEAD, 0)
+    for x in (7, 22):
+        for y in (7, 22):
+            f.rect(x, y, 3, 3, LEAD, 4)
+            f.rect(x + 1, y + 1, 2, 2, LEAD, 1)
+
+
+# Walls: 32 px, the same on every side.
+TEXTURES = {
+    "plant casing": panel(IRON, 3, 0.03, cross),
+    "steam plant wall": panel(IRON, 3, 0.03, pipes),
+    "reactor casing": panel(LEAD, 2, 0.0, bolts),
+    "reactor wall": panel(LEAD, 2, 0.0, bolts, lambda f: f.stripes(3, 13, 26, 5)),
+    "busway": panel(STEEL, 3, 0.01, bars),
+}
+
+
+def texture(name):
+    f = Face(32, 32, random.Random(zlib.crc32(name.encode())))
+    TEXTURES[name](f)
+    im = Image.new("RGBA", (32, 32))
+    im.putdata([p + (255,) for row in f.px for p in row])
+    im.save(ROOT / f"data/textures/{name}.png")
+    drafts = ROOT / "data/drafts.txt"
+    have, line = drafts.read_text(encoding="utf-8"), f"data/textures/{name}.png\n"
+    if line not in have:
+        drafts.write_text(have + line, encoding="utf-8", newline="\n")
+
+
+if __name__ == "__main__":
+    for n in sys.argv[1:] or [*MODELS, *TINTS, *TEXTURES]:
+        if n in TINTS:
+            tint(n)
+            continue
+        if n in TEXTURES:
+            texture(n)
+            continue
+        k = Kit(n, MODELS[n][0])
+        MODELS[n][1](k)
+        k.write()
+        print(n, len(k.boxes), "boxes")

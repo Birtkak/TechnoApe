@@ -1,0 +1,178 @@
+# battery rack (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# six lead-acid batteries on two shelves, bus bars across, four lamps
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 3, 32]
+uv = [0, 72]
+
+[[part.boxes]]
+at = [0.1, 29.0, 0.1]
+size = [32, 3, 32]
+uv = [128, 72]
+
+[[part.boxes]]
+at = [0.2, 2.5, 0.2]
+size = [3, 27, 3]
+uv = [120, 107]
+
+[[part.boxes]]
+at = [0.2, 2.5, 28.9]
+size = [3, 27, 3]
+uv = [132, 107]
+
+[[part.boxes]]
+at = [28.9, 2.5, 0.2]
+size = [3, 27, 3]
+uv = [144, 107]
+
+[[part.boxes]]
+at = [28.9, 2.5, 28.9]
+size = [3, 27, 3]
+uv = [156, 107]
+
+[[part.boxes]]
+at = [1.0, 15.0, 1.0]
+size = [30, 1, 30]
+uv = [0, 107]
+
+[[part.boxes]]
+at = [2.6, 3.1, 2.4]
+size = [8, 9, 27]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.1, 11.8, 5.2]
+size = [3, 2, 3]
+uv = [190, 107]
+
+[[part.boxes]]
+at = [5.1, 11.8, 23.4]
+size = [3, 2, 3]
+uv = [202, 107]
+
+[[part.boxes]]
+at = [11.7, 3.1, 2.4]
+size = [8, 9, 27]
+uv = [70, 0]
+
+[[part.boxes]]
+at = [14.2, 11.8, 5.2]
+size = [3, 2, 3]
+uv = [214, 107]
+
+[[part.boxes]]
+at = [14.2, 11.8, 23.4]
+size = [3, 2, 3]
+uv = [226, 107]
+
+[[part.boxes]]
+at = [20.8, 3.1, 2.4]
+size = [8, 9, 27]
+uv = [140, 0]
+
+[[part.boxes]]
+at = [23.3, 11.8, 5.2]
+size = [3, 2, 3]
+uv = [238, 107]
+
+[[part.boxes]]
+at = [23.3, 11.8, 23.4]
+size = [3, 2, 3]
+uv = [0, 138]
+
+[[part.boxes]]
+at = [4.1, 13.3, 6.0]
+size = [24, 1, 1]
+uv = [108, 138]
+
+[[part.boxes]]
+at = [4.1, 13.35, 24.2]
+size = [24, 1, 1]
+uv = [158, 138]
+
+[[part.boxes]]
+at = [2.6, 16.1, 2.4]
+size = [8, 9, 27]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [5.1, 24.8, 5.2]
+size = [3, 2, 3]
+uv = [12, 138]
+
+[[part.boxes]]
+at = [5.1, 24.8, 23.4]
+size = [3, 2, 3]
+uv = [24, 138]
+
+[[part.boxes]]
+at = [11.7, 16.1, 2.4]
+size = [8, 9, 27]
+uv = [70, 36]
+
+[[part.boxes]]
+at = [14.2, 24.8, 5.2]
+size = [3, 2, 3]
+uv = [36, 138]
+
+[[part.boxes]]
+at = [14.2, 24.8, 23.4]
+size = [3, 2, 3]
+uv = [48, 138]
+
+[[part.boxes]]
+at = [20.8, 16.1, 2.4]
+size = [8, 9, 27]
+uv = [140, 36]
+
+[[part.boxes]]
+at = [23.3, 24.8, 5.2]
+size = [3, 2, 3]
+uv = [60, 138]
+
+[[part.boxes]]
+at = [23.3, 24.8, 23.4]
+size = [3, 2, 3]
+uv = [72, 138]
+
+[[part.boxes]]
+at = [4.1, 26.3, 6.0]
+size = [24, 1, 1]
+uv = [0, 143]
+
+[[part.boxes]]
+at = [4.1, 26.35, 24.2]
+size = [24, 1, 1]
+uv = [50, 143]
+
+[[part.boxes]]
+at = [11.5, 12.6, -0.6]
+size = [9, 6, 2]
+uv = [168, 107]
+
+[[part.boxes]]
+at = [12.4, 14.4, -1.1]
+size = [2, 2, 1]
+uv = [84, 138]
+
+[[part.boxes]]
+at = [14.4, 14.4, -1.1]
+size = [2, 2, 1]
+uv = [90, 138]
+
+[[part.boxes]]
+at = [16.4, 14.4, -1.1]
+size = [2, 2, 1]
+uv = [96, 138]
+
+[[part.boxes]]
+at = [18.4, 14.4, -1.1]
+size = [2, 2, 1]
+uv = [102, 138]

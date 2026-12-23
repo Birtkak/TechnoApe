@@ -28,6 +28,10 @@ pub const FASTEST: f64 = 16.0;
 pub const FALL_FASTEST: f64 = 200.0;
 /// The gravity rail's blocks are named so ([draft]): lossless, the true pull along the way.
 const GRAVITY: &str = "gravity rail";
+/// The two rails that run by wire ([draft]): one pulls a cart on, as fast as a cart goes; one holds a cart in its middle and sends it on the way it
+/// points when the server says so.
+pub const ELECTRIC: &str = "electric rail";
+pub const STATION: &str = "station rail";
 /// Two carts' middles no nearer than this, m.
 pub const APART: f64 = 1.1;
 
@@ -53,7 +57,7 @@ static RAILS: LazyLock<Vec<(u16, [IVec3; 2])>> = LazyLock::new(|| {
     let shape = |d: &crate::blocks::Def| {
         let t = d.turn as usize;
         match d.model.as_deref()? {
-            "rail" | "driven rail" | "gravity rail" => Some([-flat(t), flat(t)]),
+            "rail" | "driven rail" | "gravity rail" | ELECTRIC | STATION => Some([-flat(t), flat(t)]),
             "rail curve" => Some([flat(t), flat((t + 1) % 4)]),
             "rail slope" | "gravity rail slope" => Some([-flat(t), flat(t) + IVec3::Z]),
             _ => None,
@@ -73,9 +77,19 @@ pub fn lossless(m: u16) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.name.starts_with(GRAVITY))
 }
 
-/// Whether `m` is a driven rail: it keeps its shape.
+/// Whether `m` is a driven rail, by a shaft or by wire: it keeps its shape.
 pub fn driven(m: u16) -> bool {
-    SHAFTS.of(m).is_some_and(|p| p.kind == Kind::Rail)
+    SHAFTS.of(m).is_some_and(|p| p.kind == Kind::Rail) || wired(m)
+}
+
+/// Whether `m` runs by wire: an electric rail or a station rail.
+pub fn wired(m: u16) -> bool {
+    BLOCKS.get(m).and_then(|d| d.model.as_deref()).is_some_and(|n| n == ELECTRIC || n == STATION)
+}
+
+/// Whether `m` is a station rail.
+pub fn station(m: u16) -> bool {
+    BLOCKS.get(m).and_then(|d| d.model.as_deref()) == Some(STATION)
 }
 
 /// The rail that goes on from end `e` of the one at `b`, and which of its ends meets it.
@@ -218,8 +232,8 @@ pub fn room(world: &World, carts: &[Cart], b: Block) -> bool {
 }
 
 /// Every cart `dt` seconds on: slopes, friction, driven rails, what stands in its way. One whose rail is gone stays where it was (the server takes
-/// it off).
-pub fn step(world: &World, carts: &mut [Cart], dt: f64) {
+/// it off). `pull`: the speed the wired rail at a block pulls the cart of an id to, m/s; None: it holds that cart in its middle.
+pub fn step(world: &World, carts: &mut [Cart], dt: f64, pull: impl Fn(Block, u32) -> Option<f64>) {
     for i in 0..carts.len() {
         let mut c = carts[i];
         // (a body whose ground is not in yet reads as air: its carts wait for it rather than stop dead)
@@ -234,6 +248,13 @@ pub fn step(world: &World, carts: &mut [Cart], dt: f64) {
                 c.v += world.gravity(p).dot(way) * dt;
             }
             c.v = c.v.clamp(-FALL_FASTEST, FALL_FASTEST);
+        } else if wired(m) {
+            c.v = match pull(c.at, c.id) {
+                Some(to) => towards(c.v, if c.v < -0.05 { -to } else { to }, PULL * dt),
+                // (to its middle, at a walk at least; the way on below stops it there)
+                None if (c.s - 0.5).abs() < 1e-6 => 0.0,
+                None => (0.5 - c.s).signum() * c.v.abs().max(1.0),
+            };
         } else if driven(m) {
             let to = world.turning.get(&c.at).map_or(0.0, |l| (DRIVE * pace(*l)).min(DRIVE_MOST));
             // on the way it goes; from rest, the way it points
@@ -259,6 +280,10 @@ pub fn step(world: &World, carts: &mut [Cart], dt: f64) {
         while go != 0.0 {
             let (long, k) = (length(e), (go > 0.0) as usize);
             let s = c.s + go / long;
+            if (c.s - 0.5) * go < 0.0 && (s - 0.5) * go >= 0.0 && wired(world.block(c.at)) && pull(c.at, c.id).is_none() {
+                (c.s, c.v) = (0.5, 0.0);
+                break;
+            }
             let rail = next(world, c.at, e[k]);
             let held = rail.and_then(|(b, met)| carts.iter().enumerate().find(|(j, o)| *j != i && o.at == b).map(|(_, o)| if met == 0 { o.v } else { -o.v }));
             let on = rail.filter(|_| held.is_none());
@@ -361,7 +386,7 @@ mod tests {
         let (mut seen, mut p) = (std::collections::HashSet::new(), place(&w, c[0].at, 0.5).unwrap().0);
         for _ in 0..100 {
             let v = c[0].v.abs();
-            step(&w, &mut c, 0.05);
+            step(&w, &mut c, 0.05, |_, _| None);
             let q = place(&w, c[0].at, c[0].s).unwrap().0;
             assert!(q.distance(p) < v * 0.05 * 1.1 + 1e-6 && c[0].v.abs() < v, "{} at {v}", q.distance(p));
             (p, _) = (q, seen.insert(c[0].at));
@@ -372,13 +397,13 @@ mod tests {
         let mut c = [cart(1, valley[1], 0.0)];
         let mut far = 0;
         for _ in 0..4000 {
-            step(&w, &mut c, 0.05);
+            step(&w, &mut c, 0.05, |_, _| None);
             far = far.max(c[0].at.pos.x - valley[0].pos.x);
         }
         assert!((6..9).contains(&far), "up the other side to {far}");
         assert!(c[0].v.abs() < 0.3 && c[0].at.pos.z == valley[4].pos.z, "{c:?}");
         let mut c = [cart(1, valley[8], 6.0)];
-        (0..40).for_each(|_| step(&w, &mut c, 0.05));
+        (0..40).for_each(|_| step(&w, &mut c, 0.05, |_, _| None));
         assert_eq!((c[0].at, c[0].s, c[0].v), (valley[9], 0.5, 0.0));
     }
 
@@ -394,15 +419,45 @@ mod tests {
             w.set_block(line[1], m);
             lay(&mut w, &line[2..]);
             let mut c = [cart(1, line[0], 0.0)];
-            (0..20).for_each(|_| step(&w, &mut c, 0.05));
+            (0..20).for_each(|_| step(&w, &mut c, 0.05, |_, _| None));
             assert_eq!((c[0].at, c[0].v), (line[0], 0.0), "stands with its line");
             line[..2].iter().for_each(|b| drop(w.turning.insert(*b, crate::shaft::LEVEL1)));
-            (0..60).for_each(|_| step(&w, &mut c, 0.05));
+            (0..60).for_each(|_| step(&w, &mut c, 0.05, |_, _| None));
             assert!((2.5..4.5).contains(&c[0].v.abs()) && c[0].at.pos != line[0].pos, "{t}: {c:?}");
             w.turning.clear();
             let mut c = [cart(1, line[4], -3.0 * (ends(w.block(line[4])).unwrap()[1] - IVec3::ZERO).dot(d) as f64)];
-            (0..100).for_each(|_| step(&w, &mut c, 0.05));
+            (0..100).for_each(|_| step(&w, &mut c, 0.05, |_, _| None));
             assert!(c[0].v == 0.0 && driven(w.block(c[0].at)), "{t}: braked: {c:?}");
+        }
+    }
+
+    /// By wire ([draft]): a station stops the fastest cart in its middle, from either side, and sends it on the way it points when it is let go; an
+    /// electric rail pulls it on, and brakes it with its power off.
+    #[test]
+    fn a_station_holds_a_cart_and_an_electric_rail_pulls_it() {
+        for t in 0..4 {
+            let (mut w, at) = world();
+            let d = flat(t);
+            let line: Vec<Block> = (0..30).map(|k| at(d.x * k, d.y * k, 0)).collect();
+            let by = |n: &str| BLOCKS.placeable().find(|b| b.model.as_deref() == Some(n) && b.turn as usize == t).unwrap().id;
+            let (stop, pulls) = (by(STATION), by(ELECTRIC));
+            assert!(driven(stop) && driven(pulls) && station(stop) && !station(pulls));
+            w.set_block(line[10], stop);
+            w.set_block(line[11], pulls);
+            lay(&mut w, &line[..10]);
+            lay(&mut w, &line[12..]);
+            // (the plain rails' own ways, against the line's)
+            let way = |w: &World, b: Block| ends(w.block(b)).unwrap()[1].dot(d) as f64;
+            for (from, v) in [(4, FASTEST), (16, -FASTEST), (7, 1.5)] {
+                let mut c = [cart(1, line[from], v * way(&w, line[from]))];
+                (0..80).for_each(|_| step(&w, &mut c, 0.05, |b, _| (b == line[11]).then_some(12.0)));
+                assert_eq!((c[0].at, c[0].s, c[0].v), (line[10], 0.5, 0.0), "{t} from {from}");
+                (0..15).for_each(|_| step(&w, &mut c, 0.05, |_, _| Some(12.0)));
+                assert!(line[11..].contains(&c[0].at) && c[0].v.abs() > 3.0, "{t}: sent on: {c:?}");
+            }
+            let mut c = [cart(1, line[8], 3.0 * way(&w, line[8]))];
+            (0..80).for_each(|_| step(&w, &mut c, 0.05, |b, _| Some(if b == line[10] { 3.0 } else { 0.0 })));
+            assert!(c[0].v == 0.0 && c[0].at == line[11], "{t}: {c:?}");
         }
     }
 
@@ -417,13 +472,13 @@ mod tests {
         let mut c = [cart(1, tracks[0][2], 5.0 * way(&w, tracks[0][2])), cart(2, tracks[1][8], 0.0)];
         let mut alone = [c[0]];
         for _ in 0..60 {
-            step(&w, &mut c, 0.05);
-            step(&w, &mut alone, 0.05);
+            step(&w, &mut c, 0.05, |_, _| None);
+            step(&w, &mut alone, 0.05, |_, _| None);
         }
         assert_eq!((c[0], c[1].v), (alone[0], 0.0));
         for (first, second) in [(2, 3), (3, 2)] {
             let mut c = [first, second].map(|k| Cart { s: if k == 2 { 0.45 } else { 0.6 }, ..cart(k as u32, tracks[0][k], 3.0 * way(&w, tracks[0][k])) });
-            (0..60).for_each(|_| step(&w, &mut c, 0.05));
+            (0..60).for_each(|_| step(&w, &mut c, 0.05, |_, _| None));
             assert!(c.iter().all(|c| c.v.abs() > 2.0), "{first}: {c:?}");
         }
     }
@@ -466,7 +521,7 @@ mod tests {
             // (a cart's speed is signed by each rail's own way: how far along the line it came tells where it turned)
             let (mut t, mut far, mut turned) = (0.0, 0usize, 0.0);
             while t < 1.5 * reference {
-                step(&w, &mut c, 0.05);
+                step(&w, &mut c, 0.05, |_, _| None);
                 t += 0.05;
                 let at = line.iter().position(|b| *b == c[0].at).unwrap();
                 if at > far {
@@ -504,7 +559,7 @@ mod tests {
         lay(&mut w, &line);
         let mut c: Vec<Cart> = [0, 1, 2, 4, 6].iter().enumerate().map(|(k, n)| cart(k as u32, line[*n], 0.0)).collect();
         for _ in 0..1200 {
-            step(&w, &mut c, 0.05);
+            step(&w, &mut c, 0.05, |_, _| None);
             let cells: std::collections::HashSet<Block> = c.iter().map(|c| c.at).collect();
             assert_eq!(cells.len(), c.len(), "{c:?}");
         }

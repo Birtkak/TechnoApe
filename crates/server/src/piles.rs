@@ -243,6 +243,10 @@ impl Server {
         if !self.exists(at) {
             return;
         }
+        // a plan for the robots in hand ([draft])
+        if self.use_plan(i, at) {
+            return;
+        }
         if let Some(range) = self.clients[i].tool().and_then(|t| t.prospects()) {
             return self.prospect(i, at, range);
         }
@@ -468,7 +472,8 @@ impl Server {
     pub fn shown(&self, b: Block) -> Option<Vec<Slot>> {
         // (a sign's text is kept and told the same way: `signs`)
         let n = if self.sign(b).is_some() { engine::signs::SLOTS } else { self.shows(b) };
-        (n > 0).then(|| self.chests.get(&key(b)).map_or(vec![None; n], |s| s[..n].to_vec()))
+        // (a silo's thousands show as one: [draft])
+        (n > 0).then(|| self.chests.get(&key(b)).map_or(vec![None; n], |s| s[..n].iter().map(|s| s.map(|s| Stack { n: s.n.min(ITEMS.stack(s.item)), ..s })).collect()))
     }
 
     /// The lines of the sign in cell `b` (ADR 0419, family 4); None where no sign stands.
@@ -549,6 +554,10 @@ impl Server {
         if self.use_pole(i, at) {
             return;
         }
+        // (a space elevator's desk and door are more than its walls, [draft])
+        if self.use_elevator(i, at) {
+            return;
+        }
         // (any cell of a steel boiler opens the boiler's window)
         let at = engine::multiblocks::of(&self.world, at).unwrap_or(at);
         if let Some(car) = phys::lift_car(&self.world, at) {
@@ -562,6 +571,14 @@ impl Server {
             if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH && !self.grav_wait.contains(&(c.player.id, at)) {
                 // answered in `gravimeters`, once its columns are in
                 self.grav_wait.push_back((c.player.id, at));
+            }
+            return;
+        }
+        // a silo, an automatic switch ([draft]: `goods`)
+        if crate::goods::is_silo(self.world.block(at)) || crate::goods::auto(self.world.block(at)).is_some() {
+            let c = &self.clients[i];
+            if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
+                if crate::goods::is_silo(self.world.block(at)) { self.use_silo(i, at) } else { self.use_auto(i, at) }
             }
             return;
         }

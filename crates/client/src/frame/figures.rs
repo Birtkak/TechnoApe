@@ -260,6 +260,8 @@ impl App {
         }
         self.models.figures = figures;
         self.models.ropes = self.ropes(&eye);
+        // (the cabin this player rides stands under its own feet)
+        self.models.tethers.me = self.seat.is_some().then_some((self.globe.id, eye.pos - eye.up * self.eye_h()));
         self.models.carts = self.carts_shown();
         self.models.drones = self.drones_shown();
         let lain = lying(&mut self.corpses, &self.world, &mut self.fx, &self.models.corpse_mids, now);

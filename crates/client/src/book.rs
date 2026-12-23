@@ -291,7 +291,7 @@ fn live_recipe(item: u16) -> Option<(Vec<u16>, String)> {
     } else if w.crucible {
         "campfire crucible"
     } else {
-        RECIPES.furnaces.iter().filter(|f| f.top >= w.heat).min_by(|a, b| a.top.total_cmp(&b.top)).map_or("furnace", |f| ITEMS.name(f.block))
+        RECIPES.furnaces.iter().filter(|f| f.top >= w.heat && !f.generates).min_by(|a, b| a.top.total_cmp(&b.top)).map_or("furnace", |f| ITEMS.name(f.block))
     };
     let mut text = format!("{station}: {} C, {}", w.heat as u32, words.join(" + "));
     if w.out.1 > 1 { text.push_str(&format!(" -> {} x {}", w.out.1, ITEMS.name(item))); }

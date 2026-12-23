@@ -1,0 +1,78 @@
+# A draft elevator car (Claude's, listed in data/drafts.txt). Painted
+# boxes at 32 px a metre (an open cage: a floor, four posts, rails and a roof with lamps; its feet stand at the model's floor).
+colours = ["iron-nickel"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, -2.0, 0.0]
+size = [32, 2, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.0, -3.0, 0.0]
+size = [32, 1, 32]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [1, 26, 1]
+uv = [0, 34]
+
+[[part.boxes]]
+at = [0.0, 0.0, 31.0]
+size = [1, 26, 1]
+uv = [0, 34]
+
+[[part.boxes]]
+at = [31.0, 0.0, 0.0]
+size = [1, 26, 1]
+uv = [0, 34]
+
+[[part.boxes]]
+at = [31.0, 0.0, 31.0]
+size = [1, 26, 1]
+uv = [0, 34]
+
+[[part.boxes]]
+at = [0.0, 26.0, 0.0]
+size = [32, 2, 32]
+uv = [4, 34]
+
+[[part.boxes]]
+at = [1.0, 5.0, 0.0]
+size = [30, 1, 1]
+uv = [132, 34]
+
+[[part.boxes]]
+at = [0.0, 5.0, 1.0]
+size = [1, 1, 30]
+uv = [194, 34]
+
+[[part.boxes]]
+at = [31.0, 5.0, 1.0]
+size = [1, 1, 30]
+uv = [194, 34]
+
+[[part.boxes]]
+at = [1.0, 11.0, 0.0]
+size = [30, 1, 1]
+uv = [132, 34]
+
+[[part.boxes]]
+at = [0.0, 11.0, 1.0]
+size = [1, 1, 30]
+uv = [194, 34]
+
+[[part.boxes]]
+at = [31.0, 11.0, 1.0]
+size = [1, 1, 30]
+uv = [194, 34]
+
+[[part.boxes]]
+at = [12.0, 25.0, 12.0]
+size = [8, 1, 8]
+uv = [0, 68]
