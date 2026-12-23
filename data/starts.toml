@@ -192,13 +192,13 @@ things = [["carrier rocket", 2], ["survey satellite", 1], ["luna probe", 1], ["s
 [[start]]
 name = "liftoff"
 title = "Spaceship: ready for lift-off"
-about = "Your ship stands behind the camp, and the fuel loader at its pad fills it in half a minute. Then sit down in the cockpit and pick a world. The canisters in your hands and in the chest are for the way home."
+about = "Your ship stands behind the camp, and the fuel loaders at its pad fill it in under a minute. Then sit down in the cockpit and pick a world. The canisters in your hands and in the chest are for the way home."
 done_to = "spaceship"
 machines = [["workbench", 1]]
 without = ["*"]
 floor = "asphalt"
 structure = "ship"
-loader = [["propellant canister", 144]]
+loader = [["propellant canister", 320]]
 probe = "Luna"
 wear = ["composite helmet", "space suit", "leather pants", "composite boots", "composite leggings", "frame pack"]
 hand = [["propellant canister", 16], ["propellant canister", 16], ["propellant canister", 16], ["propellant canister", 16], ["electric drill", 1], ["steel axe", 1], ["oxygen tank", 1], ["torch", 64], ["cooked meat", 32]]

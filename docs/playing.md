@@ -674,7 +674,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - What you had goes into the last chests. Earlier camps stay. An operator's command, like `/give`.
 - The camps from Electric on make their power from diesel generators that light themselves; the Electric camp's steel boiler stands beside its own, for the bow drill
   and a pump.
-  Both ship starts have a `fuel loader` with canisters at the edge of the pads; at `liftoff` it fills the ship in half a minute.
+  Both ship starts have `fuel loader`s with canisters at the edge of the pads; at `liftoff` they fill the ship in under a minute.
   The ship starts send a probe that lands on Luna after 20 s, so the ship's computer has a map.
 - The contents are rows of `data/starts.toml`. A machine that a new main journal page is about is stood in later camps by itself.
   Check: `cargo test -p engine starts::`, `cargo test -p server starts::`. Off-screen: `acts="1:say:/start compute"`.
