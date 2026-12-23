@@ -150,6 +150,7 @@ The ages are `docs/design/progression.md` (four: Steam, Electric, Compute, Space
 - **Ships that look like spacecraft**, and engine plumes with force (the developer, 2026-12-23: the ready-made ships' shapes are not realistic, the
   plumes have no impact).
 - **Venus's haze:** far hills lost in orange haze, a dim overcast sky, dense fog inside the clouds (the developer, 2026-12-23).
+- **The space elevator's look** (pull request 24): a great clawed base and a thick tower that grows with its stages.
 - **Ready, not merged:** small piles of dropped stacks that come to rest instead of trembling (pull request 20).
 
 ## Built, not yet seen working in the game
@@ -175,13 +176,16 @@ The new graphics settings, DLSS, the credits page and the splash are merged (ADR
 
 ## Next
 1. **Finish what is in work**, and look at the list above in the running game.
-2. **The developer judges the night's choices**, and the numbers follow. The largest: the pace and costs from the Electric age to
+2. **Ships refuel at the space station** for longer trips (the developer, 2026-12-23). Ships have no use for the station today.
+3. **Danger in space** (the developer, 2026-12-23): solar storms that matter to ships, meteor hits, hull leaks. *Proposal:* always with a warning, and
+   never while the player is logged off.
+4. **The developer judges the night's choices**, and the numbers follow. The largest: the pace and costs from the Electric age to
    the elevator (`rocket-parts.md`, `electric-to-space.md`, ADR 0564), Venus and Mercury's trip times, a kerosene ship that can land on Venus and not
    leave, the Lunar Armour's limits, and whether the elevator is the right sink.
-3. **A playthrough** from bare hands to the first rocket, by a bot and by the developer: is it near 20 hours (ADR 0553)?
-4. **An optimisation batch** down `docs/perf-debt.md`: `sim`'s GPU time is over its baseline, and the forest seen from low above is the
+5. **A playthrough** from bare hands to the first rocket, by a bot and by the developer: is it near 20 hours (ADR 0553)?
+6. **An optimisation batch** down `docs/perf-debt.md`: `sim`'s GPU time is over its baseline, and the forest seen from low above is the
    dearest view.
-5. **The home server's update,** when the developer asks. First check that the installed backup is `deploy/backup.sh`'s, which
+7. **The home server's update,** when the developer asks. First check that the installed backup is `deploy/backup.sh`'s, which
    takes the files beside the save too: `<save>.space` holds the satellites, the station and the routes.
 
 **Still open from the plan of 2026-11-30**, agreed then and not built:
@@ -194,8 +198,7 @@ The new graphics settings, DLSS, the credits page and the splash are merged (ADR
 **How a day goes** (agreed 2026-11-30): by day, GIFs and shots for taste calls and a bot that plays from bare hands and times each step; each
 evening `build/` is handed over stable, played by a bot first, with a short note of what is new, what to try and what is known broken.
 
-**Proposed, not decided:** danger in space (solar storms that matter to ships, meteor hits, hull leaks); ships that dock at the space
-station to refuel; machines that work aboard a ship or station.
+**Proposed, not decided:** machines that work aboard a ship or station.
 
 **Parked until a call:** blasting (`mining.md`); the attitude ball (`navigation.md` part 4; the autopilot does its job for now); felled trees and living plants (W7); sea caves and coastal cliffs; soil; glaciers and the
 ice sheet's thickness; vents and their rocks; Jupiter's real gas; what the hostile creatures are (waits on the story, `lore.md`).
@@ -212,7 +215,8 @@ chiselling, voltage tiers but the pole line's, AI players except as play-testing
 - **Builds in free space** (a ring around Luna) past what ships and the space station do, which are rigid bodies (ADR 0563, 0572): a
   body's grid ends at its build headroom (ADR 0021).
 - **The developer's direction past the elevator** (2026-12-22): a **Dyson swarm**, then **antimatter**, the last rung of the fuel ladder:
-  Mars in 3 minutes, Jupiter in 6, a future Neptune in 12 (30 on fusion). *Proposal:* the swarm is built of Mercury's materials and makes the antimatter.
+  Mars in 3 minutes, Jupiter in 6, a future Neptune in 12 (30 on fusion). What makes the antimatter is the developer's to work
+  out (2026-12-23): do not assume the swarm does.
 - **Two more star systems** (`lore.md`): Alpha Centauri, then the Indigenti's star. Nothing goes faster than light before the way to
   that third system, which is the full endgame (the developer, 2026-12-22).
 

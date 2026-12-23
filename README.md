@@ -82,6 +82,8 @@ Most of the space part was built on 22 and 23 December 2026 and has hardly been 
 
 ### To do
 
+- [ ] **Refuelling at the space station,** for ships on longer trips
+- [ ] **Danger in space:** solar storms, meteor hits and hull leaks
 - [ ] **Pace and balance:** a playthrough from bare hands to the first rocket, aimed at about 20 hours
 - [ ] **Speed:** winning back frame time, over forests first
 - [ ] **Finding ore:** the pan, the prospecting pickaxe, and a core drill with a survey you can turn in 3D

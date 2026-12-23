@@ -173,8 +173,9 @@ some 43,000 steel ingots of ribbon on Terra besides the parts, each of use alone
 
 ### After the space elevator (direction set, nothing built)
 The developer's direction (2026-12-22):
-1. **A Dyson swarm.** *Proposal:* collectors made of Mercury's materials, lifted by the elevator, whose power makes antimatter.
-2. **Antimatter engines:** Luna in 1 minute, Mars 3, Jupiter 6, a future Neptune 12 (ADR 0572). No such engine or planet is in the game.
+1. **A Dyson swarm.** What it is made of and gives is open.
+2. **Antimatter engines:** Luna in 1 minute, Mars 3, Jupiter 6, a future Neptune 12 (ADR 0572). No such engine or planet is in the game. What makes the
+   antimatter is open, the developer's to work out (2026-12-23); that the swarm makes it was proposed and turned down.
 3. **Alpha Centauri, then the Indigenti's star** (`lore.md`). Nothing flies faster than light before the way to that third system: full endgame.
 
 The older ideas, from the longer game; none is planned, and fusion is since built:

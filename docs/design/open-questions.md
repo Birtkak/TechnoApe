@@ -107,5 +107,7 @@ The space age was built in one night from the developer's asks; these choices in
 - **A kerosene ship can land on Venus and not leave.** The autopilot warns and flies. Refuse the trip, or leave the choice?
 - **The Lunar Armour's flight:** 10 minutes on 64 helium-3, 10 m/s, up to 400 m (ADR 0561).
 - **The order:** robots only after the fusion engine and Mercury; fusion is the dearest part of the space path (ADR 0564).
-- **What a ship does at the space station:** nothing yet. *Proposal:* refuel there for longer trips.
-- **Danger in space** (storms, meteor hits, hull leaks): a proposal, not approved.
+- **What makes antimatter:** the developer is working it out (2026-12-23); not the Dyson swarm by default.
+
+Decided 2026-12-23: ships refuel at the space station, and space gets its dangers (solar storms, meteor hits, hull leaks); both are in
+`docs/plans/roadmap.md`, "Next".
