@@ -3140,3 +3140,9 @@ ships stay in orbit". Pods between pads (0577) stay possible. `server::yard` hol
 - Saved behind flag bit 6, a new tail; older saves load, and an elevator in one gets its yard at the first tick.
 Rejected: ships built on the ground and lifted whole (the solver, and 0563's limits); a yard on the moving end past the balance height (it is flung outward).
 Open: a small ship carried by a huge one, which is the way down to a world; a second frame; robots that build from a plan there; two huge ships meeting.
+
+### Metal chests, a dev generator, and one name a transformer [draft, 2026-12-23]
+- `copper chest`, `iron chest` and `steel chest` (ids 3620 to 3622, 8 plates round a wooden one) hold 18 slots as the wooden chest does: `CHEST_SLOTS` is one number for every
+  chest, belt and save. They differ in that they do not burn. Open: more room for the dearer ones.
+- `dev generator` (3623): 10 MW steady, in creative and by `/give` only; no recipe.
+- `transformer` is now `pole transformer` (`was` keeps saves and commands): beside the `grid transformer` nobody could tell which was which.

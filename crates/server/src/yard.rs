@@ -497,7 +497,7 @@ impl Server {
         }
         let o = corner(r).ok_or(GONE)?;
         let all = (0..b.cells.len() as i32).map(|j| IVec3::new(j % b.dims.x, j / b.dims.x % b.dims.y, j / (b.dims.x * b.dims.y))).filter(|c| b.cell(*c) != AIR);
-        let cells: Vec<(IVec3, u16)> = all.map(|c| (o + m.place + c, b.cell(c))).collect();
+        let cells: Vec<(IVec3, u16)> = all.map(|c| (o + m.place + c, ship::let_down(b.cell(c)))).collect();
         if cells.iter().any(|c| r.cell(c.0) != AIR) {
             return Err("Something was built in this ship's place in the berth: take it away first.");
         }
