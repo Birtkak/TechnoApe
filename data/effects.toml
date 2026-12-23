@@ -1289,18 +1289,18 @@ look = "square"
 gradient = [[0.0, "blue lamp light"], [0.12, "cell water"], [0.4, "pipe water"], [1.0, "azurite"]]
 glow = 1.6
 
-# What its engines leave behind a ship, and what they blow out over the ground it lifts off from: sized by the engines (twenty times a second)
+# What its engines leave behind a ship, and what they blow out over the ground it lifts off from: sized by the engines (`PUFFS` seconds apart)
 [[effect]]
 name = "exhaust smoke"
-count = 2
+count = 1
 start = "point"
 speed = [0.5, 3.0]
 gravity = 0.0
 drag = 1.2
 wind = 0.4
 ground = "stop"
-life = [3.5, 6.3]
-size = [2.2, 3.4]
+life = [3.0, 5.0]
+size = [3.4, 4.8]
 size_curve = [[0.0, 0.4], [0.2, 1.1], [1.0, 2.6]]
 shrink = 0.2
 look = "square"
@@ -1309,7 +1309,7 @@ gradient = [[0.0, "stone light"], [1.0, "stone lit"]]
 
 [[effect]]
 name = "exhaust blast"
-count = 2
+count = 1
 start = "point"
 speed = [0.0, 3.0]
 gravity = 0.0
@@ -1317,8 +1317,8 @@ rise = 0.8
 drag = 1.1
 wind = 0.3
 ground = "stop"
-life = [2.5, 5.5]
-size = [2.0, 3.2]
+life = [2.0, 3.6]
+size = [2.9, 4.2]
 size_curve = [[0.0, 0.5], [0.15, 1.2], [1.0, 3.2]]
 shrink = 0.2
 look = "square"

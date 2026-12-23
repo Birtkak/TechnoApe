@@ -306,14 +306,18 @@ impl App {
         if self.world.rigid.decks.is_empty() {
             return;
         }
-        // (the smoke twenty times a second, the flames every frame)
-        let puff = self.exhaust_at.elapsed().as_secs_f32() >= 0.05;
+        // (the flames every frame; the smoke a few times a second and large: a billow near the eye costs 0.07 ms of GPU, 300 took 20)
+        let puff = self.exhaust_at.elapsed().as_secs_f32() >= PUFFS;
         if puff {
             self.exhaust_at = now;
         }
         let t = self.start.elapsed().as_secs_f32() % 1000.0;
         let far_from = far_out(&self.world, self.view_at());
         let mut fire = Vec::new();
+        // (however many ships burn, no more smoke than `SMOKY` of them would make: they take turns)
+        let turn = (t / PUFFS) as usize;
+        let turns = self.smoking.div_ceil(SMOKY).max(1);
+        self.smoking = 0;
         for s in self.world.rigid.decks.iter().filter_map(|id| self.rigid.get(id)) {
             let (pos, rot) = s.pose(now);
             let v = (s.body.pos - s.was.0) * engine::net::TICK_HZ;
@@ -386,10 +390,12 @@ impl App {
                 let c = fx::gradient_at(&row.grad, 0.4).map(|x| x * LIT * r * burn * (n as f32).sqrt());
                 self.fx.lamp((bi as u16, mid + down * (2.0 * r).min(near - 0.5).max(0.1) as f64, c));
             }
-            if !puff {
+            self.smoking += 1;
+            if !puff || !(self.smoking + turn).is_multiple_of(turns) {
                 continue;
             }
-            let k = 1.5 * r * burn * (n as f32).sqrt();
+            // (whatever the throttle: `k` is how many billows too)
+            let k = 1.5 * r * (n as f32).sqrt();
             // (with the ground nearer than the fire's end, the blast is its smoke)
             if kind.0 != "fusion flame" && near.is_infinite() {
                 let at = fx::At::point(bi as u16, mid + down * ((r * burn) as f64 * PLUME * 0.95) - body.centre, v + down * 22.0, 0.0);
@@ -400,12 +406,11 @@ impl App {
             let Some(h) = under(mid, reach) else { continue };
             let ground = mid + down * (h - 0.6);
             let (a, b) = down.any_orthonormal_pair();
-            for i in 0..3 {
-                let w = (t as f64 * 7.3 + i as f64 * std::f64::consts::TAU / 3.0) % std::f64::consts::TAU;
-                let out = a * w.cos() + b * w.sin();
-                let at = fx::At::point(bi as u16, ground + out * (1.5 * k as f64) - body.centre, out * (9.0 + 7.0 * k as f64) * (1.0 - 0.6 * h / reach), (ground - body.centre).length() - 0.5);
-                self.fx.play_scaled("exhaust blast", &at, k * (1.0 - 0.5 * (h / reach) as f32));
-            }
+            // (round by the golden angle)
+            let w = (t / PUFFS).floor() as f64 * 2.399_963;
+            let out = a * w.cos() + b * w.sin();
+            let at = fx::At::point(bi as u16, ground + out * (1.5 * k as f64) - body.centre, out * (9.0 + 7.0 * k as f64) * (1.0 - 0.6 * h / reach), (ground - body.centre).length() - 0.5);
+            self.fx.play_scaled("exhaust blast", &at, k * (1.0 - 0.5 * (h / reach) as f32));
         }
         self.fx.lay(fire);
     }
@@ -413,6 +418,10 @@ impl App {
 
 /// How long an engine's fire is, by its bell's radius.
 const PLUME: f64 = 20.0;
+/// Seconds between two puffs of a ship's smoke.
+const PUFFS: f32 = 0.28;
+/// How many ships' smoke is made at once.
+const SMOKY: usize = 1;
 /// How brightly it lights what is round it, for each metre of its bell's radius.
 const LIT: f32 = 9.0;
 

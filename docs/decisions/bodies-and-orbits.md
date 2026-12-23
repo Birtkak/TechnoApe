@@ -745,7 +745,7 @@ of it again, and the autopilot says so before the trip, but flies.
   Two ships on one pad are filled as one. Nothing new is saved: it is a chest and the tanks' propellant.
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
 
-### Lift-off is a moment: a checklist, a count and a word to everyone [draft, 2026-12-23]
+### Lift-off is a moment: a checklist, a count and a word to everyone [0586, 2026-12-23]
 The developer's call (2026-12-23): lift-off with a mission control checklist, a countdown and a message to everyone on the server.
 - A ship gathered on the ground is held there (`server::liftoff`). Its pilot is told a checklist once a second; each line is go, check (flown at the pilot's own risk) or no go.
   No go: engines too weak, no fuel, a solid block within 64 m over the ship or earth inside its hull, and a trip to another body with someone aboard who has neither a cabin fit to
