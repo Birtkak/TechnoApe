@@ -1846,7 +1846,7 @@ impl Loading {
                     // (a map that could not be written would send the joining run back here, round and round)
                     let mut files = Vec::new();
                     for (i, (&(n, h), row)) in bodies.iter().zip(engine::bodies::BODIES.iter()).enumerate() {
-                        let (Some(h), Some(b)) = (h, &row.bake) else { continue };
+                        let (Some(h), Some(b)) = (h.filter(|h| *h != engine::world::UNMADE), &row.bake) else { continue };
                         engine::net::fetch_map(&mut link, i, seed, n, h)?;
                         // (kept under its generation's version: an older world's map is not today's file)
                         files.push(b.file_at(seed, n, gen));

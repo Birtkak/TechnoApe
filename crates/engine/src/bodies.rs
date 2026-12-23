@@ -788,10 +788,14 @@ mod tests {
         // (and so while its ground waits, and once it is loaded)
         let mut l = crate::world::World::baked_lazy(256, 64, 1, 0.0, crate::world::PLANETS, true);
         let month = l.bodies[c].period;
+        // (a new world leaves its map unmade; made later it is the one the seed gives, and the world says so from then on)
+        assert_eq!(l.map_hash(p), Some(crate::world::UNMADE));
+        assert_ne!(l.map_hash(2), Some(crate::world::UNMADE), "Mars's is made at once, as it was");
         assert!(l.bodies[p].map().is_none() && l.bodies[p].day == month);
         let ground = l.loader(p).expect("Pluto comes later")().unwrap();
         l.put(p, ground);
         assert!(l.bodies[p].map().is_some() && l.bodies[p].day == month);
+        assert_eq!(l.map_hash(p), Some(l.rows[p].bake.as_ref().unwrap().get_at(1, l.bodies[p].n, crate::world::PLANETS).hash));
         l.unload(p);
         assert!(l.bodies[p].map().is_none() && l.bodies[p].day == month);
         // (a moon of another, or none, is refused)
