@@ -54,7 +54,7 @@ settings! {
     FrameCap "frame_cap" "Frame cap" Kind::Choice(&["refresh rate", "half refresh rate", "30", "60", "120", "144", "240", "none"]), 0.0;
     BackCap "background_cap" "Cap in the background" Kind::Choice(&["30", "same"]), 0.0;
     // how a frame reaches the screen (gpu.rs `present_mode`); the file's old off and on read as before
-    Vsync "vsync" "Wait for the display" Kind::Choice(&["off", "on", "fast", "adaptive"]), 0.0;
+    Vsync "vsync" "VSync" Kind::Choice(&["off", "on", "fast", "adaptive"]), 0.0;
     // one frame waiting for the screen at most, not two
     LowLatency "low_latency" "Low latency" Kind::Choice(OFF_ON), 0.0;
     ShowFps "show_fps" "FPS counter" Kind::Choice(OFF_ON), 0.0; // the frame rate at the top right, F3 or not
@@ -399,7 +399,7 @@ pub fn help(row: Row) -> &'static str {
         S::Display => "Windowed is a window you can move and size. Windowed fullscreen fills the screen and is quick to switch away from. Fullscreen takes the screen over alone.",
         S::FrameCap => "The most frames drawn a second. A cap keeps the graphics card cooler and quieter; none draws as many as it can.",
         S::BackCap => "The frame cap while another window is in front. 30 saves power while you do something else; same keeps the cap above.",
-        S::Vsync => "Off is quickest but can tear the picture. On never tears, with a little delay to the mouse. Fast never tears either: it draws on and shows the newest frame. Adaptive is on, but tears instead of stuttering when a frame is late. Fast is on where the graphics driver has no fast mode.",
+        S::Vsync => "On stops the picture tearing but adds a little mouse delay. Fast adds less of it.",
         S::LowLatency => "Lets one finished frame wait for the screen instead of two, so the mouse feels quicker. It can lower the frame rate when the graphics card is the limit.",
         S::ShowFps => "Shows the frame rate at the top right of the screen while you play.",
         S::Fov => "How wide you see, in degrees. Wider shows more around you but makes things look smaller and further away.",
@@ -705,6 +705,10 @@ impl Settings {
         if version < 3.0 && s.get(S::UiScale) == 1.0 {
             s.v[S::UiScale as usize] = 0.0;
         }
+        // version 4 (2026-12-23): the waypoints shown again, once, in a file where they were hidden
+        if version < 4.0 {
+            s.v[S::Marks as usize] = 1.0;
+        }
         if version < 2.0 {
             for (a, old) in [(Act::Inventory, KeyCode::KeyE), (Act::RollRight, KeyCode::KeyR)] {
                 if s.binds[a as usize] == k(old) {
@@ -717,7 +721,7 @@ impl Settings {
 
     /// The file's text: key=value lines, a group per page.
     pub fn text(&self) -> String {
-        let mut out = String::from("version=3\n");
+        let mut out = String::from("version=4\n");
         for (i, d) in DEFS.iter().enumerate() {
             match d.kind {
                 Kind::Choice(c) => out += &format!("{}={}\n", d.key, c[(self.v[i] as usize).min(c.len() - 1)]),
@@ -923,6 +927,17 @@ mod tests {
         assert_eq!(t.get(S::Fov), 95.0);
         assert!(t.text().contains("hdr=on\n") && t.text().contains("something odd\n"));
         assert_eq!(Settings::parse(&t.text()), t);
+    }
+
+    /// The developer, 2026-12-23: waypoints are shown. A file from before cannot say whether its off was meant (the key
+    /// saves it too), so each is turned on once; one turned off after that stays off.
+    #[test]
+    fn an_older_file_shows_the_waypoints_once() {
+        assert!(Settings::default().on(S::Marks));
+        let mut s = Settings::parse("version=3\nwaypoints_shown=off\nfov=95\n");
+        assert!(s.on(S::Marks) && s.get(S::Fov) == 95.0);
+        s.set(S::Marks, 0.0);
+        assert!(!Settings::parse(&s.text()).on(S::Marks), "turned off since: off");
     }
 
     #[test]

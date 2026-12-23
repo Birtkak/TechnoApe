@@ -977,7 +977,7 @@ out in space there is none.
   slider, stepped number), default; values are `f64`, a choice its index. A new setting is one line in `settings!` and
   one entry in a page's list; a row can stand on two pages. A setting gets a row only when what it changes exists
   [0028].
-- Built pages: Display (resolution, monitor, mode, frame cap, cap in the background, wait for the display, field of
+- Built pages: Display (resolution, monitor, mode, frame cap, cap in the background, VSync, field of
   view, brightness), Graphics (preset, detail, sun shadows, bounce light, reflections, lamp light, block textures,
   stars), Controls (sensitivity, zoomed sensitivity, invert look, zoom held or pressed once, the double tap's time), Keys,
   Accessibility (interface scale, high contrast, `waypoints_shown`, and rows shared with other pages). Window resolution
@@ -993,7 +993,7 @@ out in space there is none.
   0, brightness 1, bounce on). Default field of view 70 (the gate's views moved by half their pixels at 80). High is the
   default preset [0028].
 - The frame cap sleeps until the next frame is due (`App::cap_hz`, in `about_to_wait`), on screen in play only: the
-  refresh rate, half of it, a number, or none; 30 when the window is not in front. Waiting for the display is its own
+  refresh rate, half of it, a number, or none; 30 when the window is not in front. VSync is its own
   row, off by default. Off-screen play has no display and no cap [0028].
 - A display change that can lose the picture (resolution, monitor, mode) opens "Keep these display settings?" and goes
   back after 10 s; off screen there is no question; `confirm=1` asks anyway [0028].
@@ -1007,7 +1007,8 @@ out in space there is none.
 - The Keys page: `Settings::key_rows(query)`: a search row, then each group's heading and actions, then the defaults; a
   query keeps an action with a word that starts with it or a key named by it. A fixed-width table; `hud::menu` takes a
   tone per row: red for a shared key, plain text for a heading [0036].
-- Waypoint marks hidden by the action `waypoint_overlay`, default K (setting `waypoints_shown`, Accessibility) [0036].
+- Waypoint marks hidden by the action `waypoint_overlay`, default K (setting `waypoints_shown`, Accessibility, on; an older
+  file that had it off gets it on once, 2026-12-23) [0036].
 - Wheel: a cylinder's or cone's height while the hammer holds one, else the flight speed while flying, else the hotbar,
   round its ends [0036].
 - shortcuts: no render scale (the composite reads the G-buffer pixel for pixel); the frame cap, wait-for-display,

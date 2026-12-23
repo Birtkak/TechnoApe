@@ -39,7 +39,7 @@ Keys, Sound, Interface, Game, Accessibility, World, Server, then Debug when it i
 | Resolution | those the mode allows | the screen's own | exists |
 | Frame cap | the screen's refresh rate / half of it / 30 / 60 / 120 / 144 / 240 / none | refresh rate | the developer's call, 2026-11-11: an uncapped loop holds a core the simulation needs |
 | Cap in the background | 30 / same as above | 30 | when the window has no focus; a server on the same PC keeps its cores |
-| Wait for the display (vsync) | off / on / fast / adaptive | off | fast shows the newest frame without tearing (on, where the driver has no such mode); adaptive tears only when a frame is late |
+| VSync | off / on / fast / adaptive | off | fast shows the newest frame without tearing (on, where the driver has no such mode); adaptive tears only when a frame is late |
 | Low latency | off / on | off | one frame waits for the screen, not two |
 | Render scale | 50 Performance / 59 Balanced / 67 Quality / 77 / 85 / 100 % Native | Native | the 3D picture drawn smaller and scaled up; the interface stays sharp. The first lever for a weaker GPU; its row is on Graphics |
 | Dynamic resolution | off / on | off | steps the scale down while the graphics card misses the frame cap, and up again, never over Render scale |
