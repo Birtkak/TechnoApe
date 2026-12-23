@@ -436,11 +436,13 @@ fn fs_model(i: FxOut) -> GOut {
 // Drawn over the finished frame as glass is (`fs_glass`), seen through: their depth alone first, then each pixel's nearest
 // face once, so what is inside or behind a ghost does not pile up in it.
 const GHOST_A: f32 = 0.4;
+const GHOST_SHEEN: vec3f = vec3f(0.06, 0.09, 0.14);
 fn ghost_lit(i: FxOut, col: vec3f) -> vec4f {
     one_ray = true;
     let l = light(i.rel, normalize(i.normal), i.body);
-    // (and a little light of its own, so a plan still shows at night)
-    var lit = shoulder(col * (l.l + ambient(l.day) + 0.1 * l.day + 0.12));
+    // (and light of its own, a lot of it at night, with a blue sheen: dark iron at 40 % over a dark ground is black without)
+    let night = 1.0 - l.day;
+    var lit = shoulder(col * (l.l + ambient(l.day) + 0.1 * l.day + mix(0.12, 0.9, night)) + GHOST_SHEEN * night);
     if (g.opt.y != 1000u) { lit = pow(lit, vec3f(1000.0 / f32(g.opt.y))); }
     return vec4f(lit, GHOST_A);
 }
