@@ -338,16 +338,20 @@ mod tests {
         }
     }
 
-    /// Every world has its picture, and the strip stays small at every size of the screen.
+    /// Every world has its picture, and the strip stays in its place at every size of the screen.
     #[test]
     fn every_world_has_a_picture_and_the_strip_fits() {
         let dir = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/pictures/worlds"));
         assert!(std::iter::once("station").chain(engine::bodies::BODIES.iter().map(|b| b.name.as_str())).all(|n| Pic::read(dir, n).is_some()), "a picture for every body: tools/world-pictures.py");
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
-            let mut p = Paint::new(w, h);
-            strip(&mut p, &Helm { to: Some(Goal::Via(2).code()), eta: 200.0, ..helm() }, "Terra", name, ["M", "Space", "X", "Left Shift"]);
-            voyage(&mut p, Goal::Via(2).code(), 700.0, name);
-            assert!(p.out.iter().all(|r| 1.0 - r.xy[1] * 1.0 <= 2.0 && (1.0 - r.xy[1]) / 2.0 * h <= 170.0), "the strip stays small");
+            let foot = |draw: &dyn Fn(&mut Paint)| {
+                let mut p = Paint::new(w, h);
+                draw(&mut p);
+                p.out.iter().map(|r| (1.0 - r.xy[1]) / 2.0 * h).fold(0.0, f32::max)
+            };
+            let on_the_way = Helm { to: Some(Goal::Via(2).code()), eta: 200.0, ..helm() };
+            assert!(foot(&|p| strip(p, &on_the_way, "Terra", name, ["M", "Space", "X", "Left Shift"])) <= UNDER_STRIP, "two lines stay over what stands under the strip");
+            assert!(foot(&|p| voyage(p, Goal::Via(2).code(), 700.0, name)) <= 160.0, "one line stays over the lift-off's count");
         }
     }
 }
