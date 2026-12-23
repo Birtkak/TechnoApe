@@ -180,9 +180,11 @@ impl Orbit {
     pub fn reach(&self, w: &World, wide: impl Fn(f64) -> f64) -> (f64, f64) {
         let axis = w.pose(self.body as usize, self.t0).rot * DVec3::Z;
         let b = w.bodies[self.body as usize].radius;
-        let (n, s) = (0..180).fold((0.0f64, 0.0f64), |(n, s), k| {
-            let q = self.rel(self.t0 + self.period * k as f64 / 180.0);
-            let (lat, wide) = (q.normalize().dot(axis).clamp(-1.0, 1.0).asin(), wide(q.length() - b));
+        // (by equal turns, not equal times: near its low point it passes a pole between two moments)
+        let (n, s) = (0..360).fold((0.0f64, 0.0f64), |(n, s), k| {
+            let (sin, cos) = (TAU * k as f64 / 360.0).sin_cos();
+            let lat = (self.from * cos + self.toward * sin).dot(axis).clamp(-1.0, 1.0).asin();
+            let wide = wide(self.r * (1.0 - self.ecc * self.ecc) / (1.0 + self.ecc * cos) - b);
             (n.max(lat + wide), s.max(wide - lat))
         });
         (n.min(std::f64::consts::FRAC_PI_2), s.min(std::f64::consts::FRAC_PI_2))
