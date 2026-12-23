@@ -871,6 +871,14 @@ One of the proposals for flight (2026-12-23), to which the developer said "all o
 - A dotted line, green where the way comes round and stays; where it comes down it is amber, its last quarter red, with a red cross where it strikes. That one is drawn over the turning
   ground, so the cross stands still on the place. The client reckons it from the ship's speed; nothing new on the wire. Terrain is not looked at: it strikes at the sea's level.
 
+### A ship lands on the place its pilot picked ([draft], 2026-12-23)
+
+For the map's landing spots. `Server::bound_at`: a body and a direction from its middle, kept with the ship (`Ship::aim`) and saved behind bit 11 of the flags.
+
+- On the body it is on, also from the ground: up to 3 km, over to the place, down. After a trip between worlds the second hop begins by itself; from the station it comes down there directly.
+- Such a hop is paid for as a throw to that place (`ship::throw`), twice where no air brakes it; for a trip to another world half way round is reckoned, since where it arrives is not known
+  before. Over the place by 100 m or less it only lands. The place is forgotten on landing, by a hand on the stick, and by another trip.
+
 ### Engines count where they stand, mildly, and the pilot sees it on the pad (ADR 0614, 2026-12-23)
 The developer's call (2026-12-23), of the proposals for flight: the ship check, match speed, the landing view, and engines that push the way they point, in the mild form.
 - `engine::trim`: the middle of a ship's weight against the middle of its engines' push. Up to 0.15 of its half width off costs nothing (the ready-made ships all do); farther off it handles slower, down to

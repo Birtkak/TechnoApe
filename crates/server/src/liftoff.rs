@@ -253,7 +253,7 @@ impl Server {
         if held {
             match no {
                 Some(no) if begin => {
-                    s.to = None;
+                    (s.to, s.aim) = (None, None);
                     if let Some(c) = pilot {
                         c.link.send(ToClient::Chat(format!("No go for lift-off. {no}")));
                     }

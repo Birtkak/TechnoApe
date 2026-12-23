@@ -1224,6 +1224,120 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
     assert!(c.vitals.dead.is_none() && c.vitals.health == engine::vitals::MAX);
 }
 
+/// A ship sent to a place on the body it stands on flies there and lands on it, also when it is saved on the way; sent to a place on Luna it lands on that. A hand
+/// on the stick, or another trip, forgets the place; without the propellant it stays.
+#[test]
+fn a_ship_lands_on_the_place_its_pilot_picked() {
+    let (mut s, l, helm, _) = by_station("ship");
+    let luna = s.world.rows.iter().position(|r| r.name == "Luna").unwrap();
+    let from = s.clients[0].phys.pos;
+    let d = (from - s.world.bodies[0].centre).normalize();
+    // level dry ground some 2 km off
+    let place = (0..4000)
+        .map(|k| (glam::DQuat::from_axis_angle(d, k as f64 * 0.7) * glam::DQuat::from_axis_angle(d.any_orthonormal_vector(), (1800.0 + k as f64 * 0.5) / s.world.bodies[0].radius) * d).normalize())
+        .find(|p| {
+            let h = |x: f64, y: f64| s.world.bodies[0].height((*p * s.world.bodies[0].radius + p.any_orthonormal_vector() * x + p.cross(p.any_orthonormal_vector()) * y).normalize());
+            let all = [h(0.0, 0.0), h(8.0, 0.0), h(-8.0, 0.0), h(0.0, 8.0), h(0.0, -8.0)];
+            all.iter().all(|a| (a - all[0]).abs() < 0.8) && s.world.fluid_surface(s.world.bodies[0].centre + *p * (s.world.bodies[0].radius + all[0] + 0.5)).is_none()
+        })
+        .expect("level ground");
+    l.send(ToServer::Use(helm));
+    s.tick();
+    // (nearly empty: refused, and nothing is remembered)
+    let tank = s.ships[0].craft.tank;
+    s.ships[0].flight.fuel = tank * 0.01;
+    s.bound_at(0, 0, place);
+    assert!(s.ships[0].aim.is_none() && s.ships[0].to.is_none(), "{:?}", chat(&l));
+    s.ships[0].flight.fuel = tank;
+    // (one ask every few ticks is taken)
+    run(&mut s, 0.2);
+    s.bound_at(0, 0, place);
+    assert_eq!((s.ships[0].to, s.ships[0].aim), (Some(0), Some((0, place))), "{:?}", chat(&l));
+    // another trip forgets it
+    run(&mut s, 0.2);
+    s.clients[0].creative = true;
+    s.bound(0, Some(luna as u16));
+    assert_eq!(s.ships[0].aim, None, "{:?}", chat(&l));
+    s.clients[0].creative = false;
+    run(&mut s, 0.2);
+    s.bound(0, None);
+    run(&mut s, 0.2);
+    s.bound_at(0, 0, place);
+    let mut t = 0.0;
+    while s.ships.first().is_some_and(|s| s.cross.is_none_or(|c| c.gone < 10.0)) && t < 200.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+    }
+    // a save half way keeps the place
+    let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.ships[0].aim, Some((0, place)));
+    let ends = |s: &mut Server, b: usize, dir: DVec3| {
+        let mut t = 0.0;
+        while !s.ships.is_empty() && t < 900.0 {
+            run(s, 1.0);
+            t += 1.0;
+        }
+        let (at, _) = s.snapshot().edits.iter().copied().find(|e| engine::ship::is_helm(e.1)).expect("it stands");
+        let off = (s.world.block_centre(at) - s.world.bodies[b].centre).normalize().angle_between(dir) * s.world.bodies[b].radius;
+        println!("on body {} after {t} s, {off:.1} m off", at.body);
+        assert!(s.ships.is_empty() && at.body as usize == b && off < 15.0, "{off} m off on body {} after {t} s", at.body);
+        at
+    };
+    ends(&mut back, 0, place);
+    let helm = ends(&mut s, 0, place);
+    // on to a place on Luna, a quarter round from where trips end
+    s.clients[0].creative = true;
+    run(&mut s, 0.5);
+    s.clients[0].phys.pos = s.world.block_centre(Block { pos: helm.pos - IVec3::X, ..helm });
+    l.send(ToServer::Use(helm));
+    s.tick();
+    let far = DVec3::new(0.3, 0.2, 0.93).normalize();
+    s.bound_at(0, luna as u16, far);
+    let far = s.ships[0].aim.filter(|a| a.0 as usize == luna && a.1.distance(far) < 1e-9).unwrap_or_else(|| panic!("{:?}", chat(&l))).1;
+    let mut t = 0.0;
+    while s.ships.first().is_some_and(|s| s.cross.is_none_or(|c| c.from != c.to)) && t < 700.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+    }
+    let c = s.ships[0].cross.expect("the second hop begins by itself");
+    assert_eq!((c.from, c.to, s.ships[0].aim), (luna as u16, luna as u16, Some((luna as u16, far))));
+    let end = s.world.bodies[luna].centre + far * s.world.bodies[luna].radius;
+    while s.ships[0].cross.is_some() {
+        run(&mut s, 1.0);
+    }
+    let hull = s.world.rigid.get(s.ships[0].body).unwrap().pos;
+    assert!((hull - s.world.bodies[luna].centre).normalize().angle_between(far) * s.world.bodies[luna].radius < 20.0, "over {end}: {hull}");
+    // a hand on the stick forgets it
+    l.send(ToServer::Input(Input { mv: [1.0, 0.0], ..Default::default() }));
+    run(&mut s, 0.5);
+    assert!(s.ships[0].aim.is_none() && !s.ships[0].landing);
+}
+
+/// From the station a ship comes down on the place its pilot picked, not beside the gantry.
+#[test]
+fn a_docked_ship_comes_down_on_the_place_picked() {
+    let (mut s, l, helm, gantry) = by_station("ship");
+    s.space.kept.fuel.insert("chemical".into(), 80_000.0);
+    fly_to(&mut s, &l, helm, 0.85, ship::STATION);
+    let mut t = 0.0;
+    while s.ships[0].dock != Dock::Full && t < 300.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+    }
+    let d = (s.world.block_centre(gantry) - s.world.bodies[0].centre).normalize();
+    let far = (d + d.any_orthonormal_vector() * 0.6).normalize();
+    s.bound_at(0, 0, far);
+    assert!(s.ships[0].aim.is_some_and(|a| a.0 == 0), "{:?}", chat(&l));
+    while s.ships[0].cross.is_none_or(|c| c.gone < c.all - 1.0) && t < 600.0 {
+        run(&mut s, 0.5);
+        t += 0.5;
+    }
+    run(&mut s, 2.0);
+    let hull = s.world.rigid.get(s.ships[0].body).unwrap().pos - s.world.bodies[0].centre;
+    let off = hull.normalize().angle_between(far) * s.world.bodies[0].radius;
+    assert!(s.ships[0].landing && off < 20.0, "{off} m off after {t} s: {:?}", chat(&l));
+}
+
 /// A trip the tanks do not reach goes by way of the station: it fills up there and flies on by itself. With nothing in the station's tanks it is
 /// refused, and what to do is said.
 #[test]

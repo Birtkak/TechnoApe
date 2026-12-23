@@ -447,6 +447,13 @@ pub fn lift(g: f64, r: f64, low: f64, high: f64) -> f64 {
     (2.0 * g * r * r * (1.0 / low.max(1.0) - 1.0 / high.max(1.0)).abs()).sqrt()
 }
 
+/// The least speed that throws something `turn` rad round a body of pull `g` and radius `r`, from its ground to its ground, m/s: what a hop to another place on
+/// the same body burns as it leaves, and again as it comes down where no air brakes it.
+pub fn throw(g: f64, r: f64, turn: f64) -> f64 {
+    let s = (turn / 2.0).clamp(0.0, std::f64::consts::FRAC_PI_2).sin();
+    (g * r * 2.0 * s / (1.0 + s)).sqrt()
+}
+
 /// How a ship stands at the space station.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Dock {
