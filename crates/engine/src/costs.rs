@@ -1,6 +1,7 @@
 //! What things really cost ([draft], the space age's balance): the raw materials behind any item, down every recipe and
 //! furnace work, and the worlds a player must have landed on before it can be made. Read by the tests that keep the
 //! journal's guide in an order that can be played, and by `cargo run -p engine --example costs`.
+use crate::bake::crusts::CRUSTS;
 use crate::blocks::BLOCKS;
 use crate::items::ITEMS;
 use crate::recipes::RECIPES;
@@ -60,6 +61,7 @@ fn foreign() -> HashMap<u16, BTreeSet<usize>> {
             33..=36 => body("Callisto"),
             53..=60 => body("Venus"),
             k if crate::bake::mercury::KINDS.contains(&b.name.as_str()) => body("Mercury"),
+            k if k <= u8::MAX as usize && CRUSTS.iter().any(|c| c.has(k as u8)) => CRUSTS.iter().find(|c| c.has(k as u8)).map_or(0, |c| body(c.body)),
             _ => 0,
         };
         for g in b.ground.iter().copied().chain(b.patches.iter().map(|p| p.0)) {

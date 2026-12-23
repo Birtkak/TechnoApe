@@ -7,6 +7,8 @@
 use crate::same::Same;
 pub mod air;
 pub mod climate;
+pub mod crusts;
+pub mod dwarfs;
 pub mod grid;
 pub mod icy;
 pub mod land;
@@ -16,10 +18,14 @@ pub mod luna;
 pub mod mars;
 pub mod venus;
 pub mod mercury;
+pub mod miranda;
+pub mod outer;
 pub mod pictures;
 pub mod rivers;
 pub mod rock;
+pub mod rubble;
 mod steps;
+pub mod triton;
 pub mod swamp;
 pub mod ground;
 pub mod volcano;
@@ -209,6 +215,7 @@ impl Map {
     pub fn to_bytes(&self) -> Vec<u8> {
         match self.version {
             v if luna::is(v) || mars::is(v) => postcard::to_stdvec(&(self, &self.tubes)),
+            v if crusts::is(v) => postcard::to_stdvec(&(self, &self.tubes, &self.volcanoes)),
             VERSION | 24 | 23 | 22 | 21 | 20 | 19 | 18 => postcard::to_stdvec(&(self, &self.volcanoes, &self.table, self.solve)),
             _ => postcard::to_stdvec(self),
         }
@@ -230,6 +237,11 @@ impl Map {
                 let (m, rest) = postcard::take_from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?;
                 Map { tubes: postcard::from_bytes(rest).map_err(|e| format!("not a map's tubes: {e}"))?, ..m }
             }
+            v if crusts::is(v) => {
+                let (m, rest) = postcard::take_from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?;
+                let (tubes, volcanoes) = postcard::from_bytes(rest).map_err(|e| format!("not a map's tubes and volcanoes: {e}"))?;
+                Map { tubes, volcanoes, ..m }
+            }
             v => return Err(format!("a map of version {v} that does not read")),
         };
         // a planet the engine can make (`Body::new`), its cells' indices within u32: the largest real planet,
@@ -242,7 +254,7 @@ impl Map {
             (c.forces, c.hot) = (m.version < 100 || venus::is(m.version), venus::is(m.version));
             c.check()?;
         }
-        let known = (18..=VERSION).contains(&m.version) || luna::is(m.version) || mars::is(m.version) || icy::is(m.version) || mercury::is(m.version) || venus::is(m.version);
+        let known = (18..=VERSION).contains(&m.version) || luna::is(m.version) || mars::is(m.version) || icy::is(m.version) || mercury::is(m.version) || venus::is(m.version) || crusts::is(m.version);
         // a river drains into a neighbouring cell (bytes from a server: a far one would build a huge index)
         let mm = m.m as i32;
         let next_to = |r: &Reach| {
@@ -271,7 +283,7 @@ impl Map {
             v if venus::is(v) => m.biome.iter().all(|k| (venus::PLAIN..=venus::CRATER).contains(k)) && m.climate.is_some(),
             v if mercury::is(v) => m.biome.iter().all(|&k| k >= mercury::FIRST && ((k - mercury::FIRST) as usize) < mercury::KINDS.len()),
             v if icy::is(v) => m.biome.iter().all(|k| (icy::PLAIN..=icy::FROST).contains(k)) && m.tubes.is_empty(),
-            _ => true,
+            v => crusts::of(v).is_none_or(|c| m.biome.iter().all(|&k| c.has(k))),
         };
         if !known || bad || !rocks || !kinds || m.h.len() != cells || m.biome.len() != cells {
             return Err(format!("a map of version {} with {} cells, not {VERSION} and {cells}", m.version, m.h.len()));
@@ -403,7 +415,7 @@ impl Map {
     /// Whether it is an airless crust's map, Luna's, a planet's (Mars's, Venus's) or an icy body's: no sea on it.
     pub fn crust(&self) -> bool {
         let v = self.version;
-        luna::is(v) || mars::is(v) || icy::is(v) || venus::is(v) || mercury::is(v)
+        luna::is(v) || mars::is(v) || icy::is(v) || venus::is(v) || mercury::is(v) || crusts::is(v)
     }
     /// The rock province of the cell that holds face point (x, y), in cells; None on a map from before the rock.
     /// Mars's from her kinds (`mars::province`), Mercury's from its, Luna's from hers (`luna::province`; a world asks it from generation 4, `Body::rock_at`).
@@ -419,6 +431,9 @@ impl Map {
         }
         if mercury::is(self.version) {
             return Some(mercury::province(self.biome(face, x, y)));
+        }
+        if let Some(c) = crusts::of(self.version) {
+            return c.rock(self.biome(face, x, y));
         }
         if self.rock.is_empty() {
             return None;
@@ -734,7 +749,7 @@ pub fn part(stage: &'static str, f: f32) {
 
 /// Whether a map of version `v` was baked with maths that rounds the same on every system (`world::SAME_MATHS`).
 fn same_maths(v: u32) -> bool {
-    [VERSION, luna::VERSION, mars::VERSION, icy::VERSION, venus::VERSION, mercury::VERSION].contains(&v)
+    [VERSION, luna::VERSION, mars::VERSION, icy::VERSION, venus::VERSION, mercury::VERSION].contains(&v) || crusts::is(v)
 }
 
 /// The map of version `v`, from before `world::SAME_MATHS`, that `f` bakes: with the system's own maths, as it was.
@@ -848,13 +863,22 @@ fn find_in(seed: i32, n: i32, hash: Option<u64>, versions: &[u32]) -> Option<Arc
 
 /// Keeps a map in memory and on disk (a failed write only costs the next start a bake).
 pub fn keep(map: Map) -> Arc<Map> {
-    if mars::is(map.version) || icy::is(map.version) || mercury::is(map.version) || venus::is(map.version) {
+    if mars::is(map.version) || icy::is(map.version) || mercury::is(map.version) || venus::is(map.version) || crusts::is(map.version) {
         return mars::keep_any(map);
     }
     write(&file_v(map.seed, map.n, map.version), &map);
     let m = Arc::new(map);
     LOADED.lock().unwrap().insert((m.seed, m.n, m.version), Arc::downgrade(&m));
     m
+}
+
+/// `keep` for a map a server sent of world body `body`: under that row's name, since worlds that share a bake tell theirs
+/// apart by nothing else.
+pub fn keep_for(map: Map, body: usize) -> Arc<Map> {
+    match crate::bodies::BODIES.get(body).and_then(|r| r.bake.as_ref()) {
+        Some(b) if b.makes(map.version) => mars::keep(&b.0, map.seed, map.n, b.2.as_ref().expect("it makes the version"), map),
+        _ => keep(map),
+    }
 }
 
 /// Writes a map's bytes to `path` through a temporary file (a failed write only costs the next start a bake).

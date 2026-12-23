@@ -37,6 +37,13 @@ pub struct Planet {
     /// The sun's height in `icy` or `airless` as the system's own maths makes it: a map from before `world::SAME_MATHS` was
     /// baked from it and names its file by it (0 where neither reads it).
     pub was: f64,
+    /// The entry of `bake::crusts` its row's `crust` names, in place of all of the above.
+    pub crust: Option<&'static crate::bake::crusts::Crust>,
+    /// Added to the world's seed for its bake, from its name, so two worlds of one size and one bake are not one ground; 0 for
+    /// the rows before `world::PLANETS`, whose maps hold.
+    pub salt: i32,
+    /// The sun's height over its equator, rad, that a crust of that table is baked with (0 without one).
+    pub high: f64,
 }
 
 impl Bake {
@@ -148,6 +155,7 @@ struct Raw {
     air: bool,
     day: Option<f64>,
     turns: Option<f64>,
+    faces: Option<String>,
     colour: Option<[f32; 3]>,
     orbit: Option<f64>,
     orbit_min: Option<f64>,
@@ -157,14 +165,110 @@ struct Raw {
     iron: f64,
     heat: f64,
     density: [f64; 3],
+    #[serde(default)]
+    pull: f64,
     old: Option<Old>,
+    tilt: Option<f64>,
+    incline: Option<f64>,
     sun_density: Option<f64>,
     age: Option<f64>,
+    crust: Option<String>,
     #[serde(default)]
     since: u8,
     gases: Option<RawGases>,
     #[serde(default)]
     falls: f64,
+    clouds: Option<Clouds>,
+    #[serde(default)]
+    rings: Vec<Ring>,
+}
+
+/// A gas body's look (`[body.clouds]`), drawn by the sky's shader (`giant`).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Clouds {
+    /// Its belts and zones from the south pole to the north, even in the sine of latitude: 2 to `BANDS` colours.
+    pub bands: Vec<[f32; 3]>,
+    /// How far the wind tears the bands' edges, and how strongly the eddies shade them: 1 is Jupiter's.
+    #[serde(default = "one")]
+    pub torn: f32,
+    #[serde(default = "one")]
+    pub eddies: f32,
+    /// White ovals in a row at this latitude, degrees (none if left out).
+    pub ovals: Option<f32>,
+    /// Its north pole's jet runs in a polygon of this many sides (Saturn's 6; 0: round).
+    #[serde(default)]
+    pub polygon: u8,
+    /// Its great storm.
+    pub storm: Option<Storm>,
+}
+
+/// A great storm: an oval at `at` (longitude and latitude, degrees), `size` across half its length and height, degrees; its eye's
+/// colour and its arms', and the pale collar's round it.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Storm {
+    pub at: [f32; 2],
+    pub size: [f32; 2],
+    pub eye: [f32; 3],
+    pub arms: [f32; 3],
+    pub collar: [f32; 3],
+}
+
+/// One ring (`[[body.rings]]`) round a gas body's equator: from `inner` to `outer`, in its planet's radii; `depth` how much light it
+/// stops (its optical depth, straight through); its colour; `grain` how unevenly it is spread in ringlets, 0 even to 1.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Ring {
+    pub inner: f32,
+    pub outer: f32,
+    pub depth: f32,
+    pub colour: [f32; 3],
+    #[serde(default)]
+    pub grain: f32,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+/// The most cloud bands and rings a gas body's row holds: the shader's arrays (client `gpu::GiantGpu`).
+pub const BANDS: usize = 16;
+pub const RINGS: usize = 12;
+
+/// Whether a gas body's look can be drawn: its clouds, and its rings outward, none over another.
+fn check_look(gas: bool, clouds: Option<&Clouds>, rings: &[Ring]) -> Result<(), String> {
+    if !gas {
+        return if clouds.is_some() || !rings.is_empty() { Err("only a gas body has clouds or rings".into()) } else { Ok(()) };
+    }
+    let colour = |c: &[f32; 3]| c.iter().all(|v| (0.0..=1.0).contains(v));
+    if let Some(c) = clouds {
+        if !(2..=BANDS).contains(&c.bands.len()) || !c.bands.iter().all(colour) {
+            return Err(format!("clouds: 2 to {BANDS} bands, each red, green and blue from 0 to 1"));
+        }
+        if !(0.0..=2.0).contains(&c.torn) || !(0.0..=2.0).contains(&c.eddies) || c.ovals.is_some_and(|l| !(-80.0..=80.0).contains(&l)) || !matches!(c.polygon, 0 | 3..=12) {
+            return Err("clouds: torn and eddies 0 to 2, ovals a latitude to 80, polygon 0 or 3 to 12 sides".into());
+        }
+        if let Some(s) = &c.storm {
+            if !(-80.0..=80.0).contains(&s.at[1]) || !s.size.iter().all(|v| (0.1..=40.0).contains(v)) || ![&s.eye, &s.arms, &s.collar].into_iter().all(colour) {
+                return Err("clouds: a storm's latitude is to 80, its size 0.1 to 40 degrees, its colours 0 to 1".into());
+            }
+        }
+    }
+    if rings.len() > RINGS {
+        return Err(format!("{} rings; at most {RINGS}", rings.len()));
+    }
+    let mut last = 1.0;
+    for r in rings {
+        if !(r.inner >= last && r.outer > r.inner && r.outer <= 20.0) {
+            return Err(format!("a ring from {} to {}: over the cloud tops (1), outward, none over another", r.inner, r.outer));
+        }
+        if !(r.depth > 0.0 && r.depth <= 10.0) || !colour(&r.colour) || !(0.0..=1.0).contains(&r.grain) {
+            return Err(format!("a ring's depth is over 0 to 10, its colour and grain 0 to 1: {r:?}"));
+        }
+        last = r.outer;
+    }
+    Ok(())
 }
 
 /// A row's `[body.gases]`: the pressure at its datum, Pa, and its mix by mole fraction, by gas.
@@ -257,6 +361,9 @@ pub struct Makeup {
     pub density: [f64; 3],
     /// Pull its rock's weight is reckoned with, m/s^2, where not its own (Luna: Terra's until her deep is hers).
     pub weight_g: Option<f64>,
+    /// The least it pulls at its ground, m/s^2 (0: what its rock gives it): on a world of a few hundred metres its own pull is a
+    /// thousandth of the home's, and one step would be a flight. Its mass is what this takes (`Interior::heavy`).
+    pub pull: f64,
 }
 
 #[derive(Deserialize)]
@@ -304,6 +411,13 @@ pub struct Row {
     /// How often it turns in one of its years, in place of `day`: a planet the sun's tide has locked into step (Mercury's
     /// 1.5: three turns in two years, so one noon to the next is two years). A whole or half number.
     pub turns: Option<f64>,
+    /// The moon (a row below) it always turns the same side to, in place of `day`: its day is that moon's month (Pluto's Charon).
+    pub faces: Option<usize>,
+    /// How far its axis leans, degrees (a body that circles the sun and is not home): the axis is the ecliptic's north turned toward
+    /// +y, as the home's is (`sky::Sky::planet`), and its moons circle in its equator's plane. Over 90: it turns the other way.
+    pub tilt: f64,
+    /// How far a moon's circle leans off its parent's equator, degrees; None: `sky::INCLINATION`. Over 90: it goes round the other way.
+    pub incline: Option<f64>,
     /// The colour its point of light shines in when its disc is under a pixel (`sky::point_light`).
     pub colour: [f32; 3],
     /// Its air (`[body.gases]`); None: airless. `air` is its sky's colour, which a thin air may not have yet (Mars).
@@ -311,6 +425,9 @@ pub struct Row {
     /// Meteorites that fall on it by themselves a year of the home's (`meteorites`; 0: none). The server makes the
     /// home's alone.
     pub falls: f64,
+    /// A gas body's look: its clouds (none stated: even ones in its `colour`) and its rings.
+    pub clouds: Option<Clouds>,
+    pub rings: Vec<Ring>,
 }
 
 /// The world's clock is held well short of this, s (some 30,000 years; `/time`).
@@ -350,7 +467,9 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
     }
     let mut seen: Vec<String> = Vec::new();
     let mut rows: Vec<Row> = Vec::new();
+    let mut faces = Vec::new();
     for (i, r) in f.body.into_iter().enumerate() {
+        faces.extend(r.faces.clone().map(|m| (i, m)));
         for w in std::iter::once(&r.name).chain(&r.words) {
             let w = w.to_lowercase();
             if w == "sun" || seen.contains(&w) {
@@ -404,8 +523,21 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
                 return Err(format!("body '{}': its ground would be inside its parent '{}' at an orbit of {o} of its radii", r.name, rows[p].name));
             }
         }
-        let makeup = Makeup { kind: r.kind, iron: r.iron, heat: r.heat, density: r.density, weight_g: None };
+        let makeup = Makeup { kind: r.kind, iron: r.iron, heat: r.heat, density: r.density, weight_g: None, pull: r.pull };
         check(&makeup).map_err(|e| format!("body '{}': {e}", r.name))?;
+        if !(0.0..=5.0).contains(&r.pull) || r.home && r.pull > 0.0 {
+            return Err(format!("body '{}': pull {} is the least it pulls, 0 to 5 m/s^2, and not the home's", r.name, r.pull));
+        }
+        match r.tilt {
+            Some(t) if !(0.0..=180.0).contains(&t) => return Err(format!("body '{}': tilt {t} is its axis's lean, 0 to 180 degrees", r.name)),
+            Some(_) if r.home || parent.is_some() => return Err(format!("body '{}': only a body that circles the sun and is not home has a tilt", r.name)),
+            _ => {}
+        }
+        match r.incline {
+            Some(t) if !(0.0..=180.0).contains(&t) => return Err(format!("body '{}': incline {t} is its orbit's lean off its parent's equator, 0 to 180 degrees", r.name)),
+            Some(_) if parent.is_none() => return Err(format!("body '{}': only a moon has an incline", r.name)),
+            _ => {}
+        }
         let old = r.old.as_ref().map(|o| Makeup { iron: o.iron, density: o.density, weight_g: o.weight_g, ..makeup });
         if let Some(o) = &old {
             check(o).map_err(|e| format!("body '{}': its old make-up: {e}", r.name))?;
@@ -420,6 +552,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         }
         // gas has no blocks (step 6a): no ground, generator or bake; a rocky body has its ground
         let gas = r.kind == Kind::Gas;
+        check_look(gas, r.clouds.as_ref(), &r.rings).map_err(|e| format!("body '{}': {e}", r.name))?;
         let mut ground = [crate::blocks::AIR; 3];
         match (gas, &r.ground, r.generator) {
             (true, None, None) if r.stages.is_none() => {}
@@ -446,23 +579,31 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             return Err(format!("body '{}': colour {c:?} is red, green and blue, each from 0 to 1", r.name));
         }
         if let Some(s) = &r.stages {
-            crate::bake::check(s, parent.is_some()).map_err(|e| format!("body '{}': {e}", r.name))?;
+            // (a crust of the table reads its own list, so a moon's may hold what a planet's may)
+            crate::bake::check(s, parent.is_some() && r.crust.is_none()).map_err(|e| format!("body '{}': {e}", r.name))?;
         }
         // an icy body's crust (`bake::icy`, step 6c): Luna's stages on ice, with no lava to flood it
-        let icy = r.kind == Kind::Icy && r.stages.is_some();
+        let icy = r.kind == Kind::Icy && r.stages.is_some() && r.crust.is_none();
+        // a crust of its own (`bake::crusts`)
+        let crust = match &r.crust {
+            Some(c) if r.stages.as_ref().is_none_or(|s| s[0] != Stage::Crust) => return Err(format!("body '{}': crust '{c}' needs stages that start with 'crust'", r.name)),
+            Some(c) => Some(crate::bake::crusts::named(c).ok_or(format!("body '{}': no crust '{c}' in bake/crusts.rs", r.name))?),
+            None => None,
+        };
         match &r.stages {
             Some(s) if icy && s[0] != Stage::Crust => return Err(format!("body '{}': an icy body bakes on a 'crust', not on plates", r.name)),
             Some(s) if icy && s.contains(&Stage::Volcanism) => return Err(format!("body '{}': stage 'volcanism' is not built yet on an icy crust", r.name)),
             _ => {}
         }
         // a planet's crust (`bake::mars`) reads its surface's age; no other bake does
-        let planet = r.stages.as_ref().is_some_and(|s| s[0] == Stage::Crust) && parent.is_none() && !icy;
+        let planet = r.stages.as_ref().is_some_and(|s| s[0] == Stage::Crust) && parent.is_none() && !icy && crust.is_none();
         let planet = match (planet, r.age.unwrap_or(1.0)) {
-            (true, a) if a > 0.0 && a <= 1.0 => Some(Planet { name: r.name.clone(), age: a, icy: None, airless: (r.gases.is_none() && !r.stages.as_ref().is_some_and(|s| s.contains(&Stage::Erosion))).then_some(0.0), was: 0.0, hot: r.stages.as_ref().is_some_and(|s| s.contains(&Stage::Climate)) }),
+            (true, a) if a > 0.0 && a <= 1.0 => Some(Planet { name: r.name.clone(), age: a, icy: None, airless: (r.gases.is_none() && !r.stages.as_ref().is_some_and(|s| s.contains(&Stage::Erosion))).then_some(0.0), was: 0.0, hot: r.stages.as_ref().is_some_and(|s| s.contains(&Stage::Climate)), crust: None, high: 0.0, salt: 0 }),
             (true, a) => return Err(format!("body '{}': age {a} is the share of the craters its surface has collected, over 0 and at most 1", r.name)),
+            (false, a) if crust.is_some() && a > 0.0 && a <= 1.0 => Some(Planet { name: r.name.clone(), age: a, icy: None, airless: None, was: 0.0, hot: false, crust, high: 0.0, salt: 0 }),
             (false, _) if r.age.is_some() => return Err(format!("body '{}': age is read only by a planet's crust (stages starting with 'crust' on a body that circles the sun)", r.name)),
             // kept by its row's name and hash as a planet's map is (`mars::file`), baked on ice
-            _ if icy => Some(Planet { name: r.name.clone(), age: 1.0, icy: Some(0.0), airless: None, was: 0.0, hot: false }),
+            _ if icy => Some(Planet { name: r.name.clone(), age: 1.0, icy: Some(0.0), airless: None, was: 0.0, hot: false, crust: None, high: 0.0, salt: 0 }),
             _ => None,
         };
         // the sun at its highest over its equator (`luna::sun_high`): a moon of a body that is not the home sees the
@@ -470,23 +611,44 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         let high = || match parent.filter(|&t| t != 0) {
             Some(t) => {
                 let far = rows[0].sun.unwrap_or(1.0) / (rows[t].sun.unwrap_or(1.0) / rows[t].size.unwrap_or(1.0));
-                crate::sky::INCLINATION + (crate::bake::luna::sun_high(None, None) - crate::sky::INCLINATION) * far
+                // (over its equator the sun climbs as far as its circle leans off the ecliptic, either way up)
+                let lean = match (r.incline, rows[t].tilt) {
+                    (None, 0.0) => crate::sky::INCLINATION,
+                    (own, tilt) => {
+                        let a = (own.map_or(crate::sky::INCLINATION, f64::to_radians) - tilt.to_radians()).abs();
+                        a.min(std::f64::consts::PI - a)
+                    }
+                };
+                lean + (crate::bake::luna::sun_high(None, None) - crate::sky::INCLINATION) * far
             }
             // an airless planet turns with its pole square to its orbit: the sun's disc alone, as wide as its distance makes it
-            None if planet.as_ref().is_some_and(|p| p.airless.is_some()) => {
+            None if planet.as_ref().is_some_and(|p| p.airless.is_some() || p.crust.is_some()) => {
                 let far = rows[0].sun.unwrap_or(1.0) / (r.sun.unwrap_or(1.0) / r.size.unwrap_or(1.0));
                 (crate::bake::luna::sun_high(None, None) - crate::sky::INCLINATION) * far
+            }
+            // a leaning world that circles the sun: over its equator the sun climbs as far as its axis leans
+            None if r.tilt.is_some_and(|t| t > 0.0) => {
+                let (a, far) = (r.tilt.unwrap().to_radians(), rows[0].sun.unwrap_or(1.0) / (r.sun.unwrap_or(1.0) / r.size.unwrap_or(1.0)));
+                a.min(std::f64::consts::PI - a) + (crate::bake::luna::sun_high(None, None) - crate::sky::INCLINATION) * far
             }
             None => crate::bake::luna::sun_high(r.size, orbit),
         };
         let (high, was) = (crate::same::on_this_thread(false, &high), crate::same::on_this_thread(true, &high));
-        let planet = planet.map(|p| Planet { icy: p.icy.map(|_| high), airless: p.airless.map(|_| high), was: if p.icy.or(p.airless).is_some() { was } else { 0.0 }, ..p });
+        let planet = planet.map(|p| Planet { icy: p.icy.map(|_| high), airless: p.airless.map(|_| high), was: if p.icy.or(p.airless).is_some() { was } else { 0.0 }, high: if p.crust.is_some() { high } else { 0.0 }, salt: if r.since >= crate::world::PLANETS { crate::world::fnv(crate::world::FNV0, r.name.as_bytes()) as i32 | 1 } else { 0 }, ..p });
         let gases = match &r.gases {
             Some(g) => Some(g.gases().map_err(|e| format!("body '{}': {e}", r.name))?),
             None if r.air => return Err(format!("body '{}': air = true needs its gases ([body.gases])", r.name)),
             None => None,
         };
-        rows.push(Row { gases, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls });
+        rows.push(Row { gases, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, faces: None, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls, clouds: r.clouds, rings: r.rings });
+    }
+    for (i, name) in faces {
+        let m = rows.iter().position(|r| r.name == name && r.parent == Some(i));
+        let r = &mut rows[i];
+        if m.is_none() || r.home || r.parent.is_some() || r.day.is_some() || r.turns.is_some() {
+            return Err(format!("body '{}': faces '{name}': it is for a body that circles the sun, is not home, has no day or turns, and names a moon of its own", r.name));
+        }
+        r.faces = m;
     }
     if moon(&rows).is_none() {
         return Err(format!("body '{}': the home body needs a moon (its first sizes the sun)", rows[0].name));
@@ -513,6 +675,16 @@ pub fn of(gen: u8) -> &'static [Row] {
 /// The home body's first moon: the one the sky's eclipses and moonlight are of (`sky::Sky`).
 pub fn moon(rows: &[Row]) -> Option<usize> {
     rows.iter().position(|r| r.parent == Some(0))
+}
+
+/// The lean `Body::lean` holds, radians: a sun-circler's axis's, a moon's orbit's off the ecliptic (its own off its parent's
+/// leaning equator; all of them lean about one line, so the two just add).
+pub fn lean(rows: &[Row], i: usize) -> f64 {
+    let r = &rows[i];
+    match r.parent {
+        None => r.tilt.to_radians(),
+        Some(p) => r.incline.map_or(crate::sky::INCLINATION, f64::to_radians) - rows[p].tilt.to_radians(),
+    }
 }
 
 /// Columns per face edge of every row, in row order, in a world whose home body has `planet_n` and its first
@@ -582,7 +754,7 @@ mod tests {
     use super::*;
 
     /// A new world's making as the title's Create world bakes it (`get_all`), seconds and each map's hash: the 8 km
-    /// world of BAKE_SEED (BAKE_N= another size, BAKE_GEN= another generation; maps kept under crates/engine/saves/bakes)
+    /// world of BAKE_SEED (BAKE_N= another size, BAKE_GEN= another generation, BAKE_FROM= the first row; maps kept under crates/engine/saves/bakes)
     /// (BAKE_LAPS=1 cargo test -p engine --profile play --lib a_new_worlds_bake -- --ignored --nocapture).
     #[test]
     #[ignore]
@@ -590,12 +762,42 @@ mod tests {
         let env = |k: &str, d: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
         let (seed, n, gen) = (env("BAKE_SEED", 4242), env("BAKE_N", NEW_TERRA), env("BAKE_GEN", crate::world::GENERATION as i32) as u8);
         let rows = of(gen);
-        let todo: Vec<_> = sizes(rows, n, moon_columns(n)).into_iter().zip(rows).filter_map(|(k, r)| r.bake.clone().map(|b| (b, seed, k))).collect();
+        let todo: Vec<_> = sizes(rows, n, moon_columns(n)).into_iter().zip(rows).skip(env("BAKE_FROM", 0) as usize).filter_map(|(k, r)| r.bake.clone().map(|b| (b, seed, k))).collect();
         let t = std::time::Instant::now();
         let maps = get_all(todo, gen);
         eprintln!("[bake] a new world of seed {seed} planet {n} generation {gen}: {:.1} s", t.elapsed().as_secs_f64());
         for m in maps {
             eprintln!("[bake]   {} {} version {}: hash {:016x}", m.seed, m.n, m.version, m.hash);
+        }
+    }
+
+    /// Pluto and Charon keep the same side to each other: Charon hangs still in Pluto's sky, over the point the bake counts from
+    /// (`dwarfs::TO_CHARON`), and Pluto in Charon's.
+    #[test]
+    fn pluto_and_charon_look_at_each_other() {
+        let w = crate::world::World::new(256, 64, 1);
+        let (p, c) = (w.find("Pluto").unwrap(), w.find("Charon").unwrap());
+        assert_eq!(w.rows[p].faces, Some(c));
+        assert!(w.bodies[p].day > 0.0 && w.bodies[p].day == w.bodies[c].period);
+        for k in 0..9 {
+            let t = 12_345.0 * k as f64;
+            let (a, b) = (w.pose(p, t), w.pose(c, t));
+            let (up, down) = (a.rot.inverse() * (b.centre - a.centre).normalize(), b.rot.inverse() * (a.centre - b.centre).normalize());
+            assert!((up - crate::bake::dwarfs::TO_CHARON).length() < 1e-6 && (down + glam::DVec3::X).length() < 1e-6, "{t}: {up} {down}");
+        }
+        // (and so while its ground waits, and once it is loaded)
+        let mut l = crate::world::World::baked_lazy(256, 64, 1, 0.0, crate::world::PLANETS, true);
+        let month = l.bodies[c].period;
+        assert!(l.bodies[p].map().is_none() && l.bodies[p].day == month);
+        let ground = l.loader(p).expect("Pluto comes later")().unwrap();
+        l.put(p, ground);
+        assert!(l.bodies[p].map().is_some() && l.bodies[p].day == month);
+        l.unload(p);
+        assert!(l.bodies[p].map().is_none() && l.bodies[p].day == month);
+        // (a moon of another, or none, is refused)
+        let text = include_str!("../../../data/bodies.toml");
+        for to in ["Luna", "Pluto", "Nowhere"] {
+            assert!(parse(&text.replace("faces = \"Charon\"", &format!("faces = \"{to}\""))).unwrap_err().contains("'Pluto': faces"), "{to}");
         }
     }
 
@@ -662,11 +864,11 @@ mix = { xe = 1.0 }
     #[test]
     fn the_data_file_has_terra_luna_and_mars() {
         let names: Vec<&str> = BODIES.iter().map(|r| r.name.as_str()).collect();
-        assert_eq!(names, ["Terra", "Luna", "Mars", "Jupiter", "Callisto", "Venus", "Mercury"]);
+        assert_eq!(names[..7], ["Terra", "Luna", "Mars", "Jupiter", "Callisto", "Venus", "Mercury"]);
         // a world of generation 4 or before has the first two, from 5 Mars too, from 6 the giant, from 7 its icy moon
         // (ADR 0160's rule: old worlds as they were)
-        assert_eq!([0, 4, 5, 6, 7, 33, crate::world::VENUS, crate::world::MERCURY].map(|g| of(g).len()), [2, 2, 3, 4, 5, 5, 6, 7]);
-        assert_eq!(BODIES.iter().map(|r| r.since).collect::<Vec<_>>(), [0, 0, 5, 6, 7, 34, 35]);
+        assert_eq!([0, 4, 5, 6, 7, 33, crate::world::VENUS, crate::world::MERCURY, crate::world::PLANETS - 1].map(|g| of(g).len()), [2, 2, 3, 4, 5, 5, 6, 7, 7]);
+        assert_eq!(BODIES[..7].iter().map(|r| r.since).collect::<Vec<_>>(), [0, 0, 5, 6, 7, 34, 35]);
         assert!(known_bodies(2, 4).is_ok() && known_bodies(3, 5).is_ok() && known_bodies(4, 6).is_ok() && known_bodies(5, 7).is_ok());
         assert!(known_bodies(3, 6).unwrap_err().contains("the server has 3 bodies, this game 4"));
         let e = known_bodies(2, 5).unwrap_err();
@@ -678,10 +880,86 @@ mix = { xe = 1.0 }
         assert_eq!(two[1].ground[0], BLOCKS.id("regolith"));
         assert_eq!(two.iter().map(|r| (r.parent, r.home, r.bake.as_ref().map(|b| b.0.clone()))).collect::<Vec<_>>(), [(None, true, Some(Stage::TERRA.to_vec())), (Some(0), false, Some(Stage::LUNA.to_vec()))]);
         assert_eq!((moon(two), sizes(two, 1536, 512), moon_columns(6144)), (Some(1), vec![1536, 512], 1664));
-        assert_eq!(sizes(&BODIES, 6144, 1664), [6144, 1664, 3328, 67584, 1536, 5888, 2368]);
+        assert_eq!(sizes(&BODIES[..7], 6144, 1664), [6144, 1664, 3328, 67584, 1536, 5888, 2368]);
         assert_eq!((two[0].n, two[1].n), (6144, 1664), "6144 / 3.7 is 1660.5: 52 chunks");
         assert_eq!((find("home"), find("TERRA"), find("luna"), find("sun")), (Some(0), Some(0), Some(1), None));
         assert_eq!((find("planet"), find("moon")), (None, None), "the bodies go by their names (bugs/2026-11-11_13-10-42)");
+    }
+
+    /// The whole solar system (`world::PLANETS`): every planet, every round moon, each moon in its real order out from its
+    /// planet and clear of the next, and round each the room a ship needs, on ground that holds a walker.
+    #[test]
+    fn every_planet_and_round_moon_is_a_world_of_its_own() {
+        let moons = |p: &str| -> Vec<&str> {
+            let p = BODIES.iter().position(|r| r.name == p).unwrap();
+            let mut v: Vec<&Row> = BODIES.iter().filter(|r| r.parent == Some(p)).collect();
+            v.sort_by(|a, b| a.orbit.unwrap().0.total_cmp(&b.orbit.unwrap().0));
+            v.iter().map(|r| &r.name[..]).collect()
+        };
+        let mut round: Vec<&Row> = BODIES.iter().filter(|r| r.parent.is_none()).collect();
+        round.sort_by(|a, b| { let far = |r: &Row| r.sun.unwrap() / r.size.unwrap_or(1.0); far(a).total_cmp(&far(b)) });
+        assert_eq!(round.iter().map(|r| &r.name[..]).collect::<Vec<_>>(), ["Mercury", "Venus", "Terra", "Mars", "Ceres", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto"]);
+        // two worlds of one size on one bake are not one ground
+        let hashes: Vec<u64> = ["Mimas", "Miranda", "Tethys"].map(|n| BODIES[find(n).unwrap()].bake.as_ref().unwrap().get(-5, 96).hash).to_vec();
+        assert!(hashes[0] != hashes[1] && hashes[1] != hashes[2] && hashes[0] != hashes[2]);
+        let kept = BODIES[find("Tethys").unwrap()].bake.as_ref().unwrap().get(-5, 96);
+        assert!(kept.seed == -5 && crate::bake::Map::from_bytes(&kept.to_bytes()).unwrap().hash == kept.hash, "it reads back as itself");
+        // a server's map is kept under the world it is of, though another bakes the same version
+        let file = |n: &str| BODIES[find(n).unwrap()].bake.as_ref().unwrap().file(-5, 96);
+        for n in ["Mimas", "Miranda", "Tethys"] {
+            let _ = std::fs::remove_file(file(n));
+        }
+        crate::bake::keep_for(crate::bake::Map::from_bytes(&kept.to_bytes()).unwrap(), find("Tethys").unwrap());
+        assert!(file("Tethys").exists() && !file("Mimas").exists());
+        let _ = std::fs::remove_file(file("Tethys"));
+        assert_eq!(moons("Terra"), ["Luna"]);
+        assert_eq!(moons("Mars"), ["Phobos", "Deimos"]);
+        assert_eq!(moons("Jupiter"), ["Amalthea", "Io", "Europa", "Ganymede", "Callisto"]);
+        assert_eq!(moons("Saturn"), ["Mimas", "Enceladus", "Tethys", "Dione", "Rhea", "Titan", "Hyperion", "Iapetus", "Phoebe"]);
+        assert_eq!(moons("Uranus"), ["Puck", "Miranda", "Ariel", "Umbriel", "Titania", "Oberon"]);
+        assert_eq!(moons("Neptune"), ["Proteus", "Triton", "Nereid"]);
+        assert_eq!(moons("Pluto"), ["Charon"]);
+        for n in [6144, NEW_TERRA, 24576] {
+            let gen = crate::world::PLANETS;
+            let list = sizes(&BODIES, n, moon_columns(n)).into_iter().map(|k| (k, None)).collect();
+            let w = crate::world::World::of(&BODIES, list, 1, 0.0, gen);
+            for (i, b) in w.bodies.iter().enumerate() {
+                let (soi, at) = (w.soi(i), b.centre + glam::DVec3::Z * (b.radius + 1.0));
+                assert!(w.surface_g(i) > 1.37, "{}: {}", b.name, w.surface_g(i));
+                assert_eq!((w.frame_at(at), w.locate(w.to_inertial(at)).1), (i, i), "{}'s ground is its own", b.name);
+                assert!(soi > 2.0 * b.radius + 2000.0, "{}: {soi:.0} m round {:.0}", b.name, b.radius);
+                // (a ship ends its crossing `CLEAR` up, one too big to land 500 m over that at all but the small ones: `Server::cross`)
+                let up = crate::ship::CLEAR + if b.radius < 2000.0 { 0.0 } else { 500.0 };
+                assert!(b.parent == crate::world::INERTIAL || soi > 1.1 * (b.radius + up), "{} of {n}: {soi:.0} m holds no arriving ship over {:.0}", b.name, b.radius);
+                for (k, o) in w.bodies.iter().enumerate().skip(i + 1) {
+                    assert!((b.centre - o.centre).length() > 1.5 * (soi + w.soi(k)), "the grids of {} and {}", b.name, o.name);
+                    if b.parent == o.parent && b.parent != crate::world::INERTIAL {
+                        assert!((b.orbit - o.orbit).abs() > soi + w.soi(k), "{} and {} pass clear: {:.0} m, {soi:.0} and {:.0}", b.name, o.name, (b.orbit - o.orbit).abs(), w.soi(k));
+                    }
+                }
+                // a moon keeps one face to its planet whichever way it goes round it, and goes round over its equator
+                if b.parent != crate::world::INERTIAL {
+                    for t in [0.0, 1234.5, 5e6] {
+                        let (m, p) = (w.pose(i, t), w.pose(b.parent, t));
+                        let to = (p.centre - m.centre).normalize();
+                        assert!((m.rot * -glam::DVec3::X).dot(to) > 1.0 - 1e-9, "{}", b.name);
+                        let off = (p.rot.inverse() * -to).z.asin().abs().to_degrees();
+                        let lean = BODIES[i].incline.unwrap_or(2.0);
+                        assert!(b.parent == 0 || off <= lean.min(180.0 - lean) + 1e-6, "{}: {off} degrees off its planet's equator", b.name);
+                    }
+                }
+            }
+            // Phobos goes round Mars faster than Mars turns, so it rises in the west; Deimos hangs behind
+            let (mars, month) = (w.bodies[find("Mars").unwrap()].day, |k: &str| w.bodies[find(k).unwrap()].period);
+            assert!((n < NEW_TERRA || month("Phobos") < mars) && month("Deimos") > mars, "{} {} {mars}", month("Phobos"), month("Deimos"));
+            // the three that go round the wrong way do (Triton and Phoebe by their orbit; Uranus's axis lies over)
+            let goes = |name: &str| {
+                let i = find(name).unwrap();
+                let (p, x) = (w.bodies[i].parent, |t: f64| w.pose(i, t).centre - w.pose(w.bodies[i].parent, t).centre);
+                (w.pose(p, 0.0).rot.inverse() * x(0.0).cross(x(1.0))).z.signum()
+            };
+            assert_eq!(["Titan", "Triton", "Phoebe", "Miranda"].map(goes), [1.0, -1.0, -1.0, 1.0]);
+        }
     }
 
     #[test]
@@ -719,6 +997,10 @@ mix = { xe = 1.0 }
             (good.replace("512", "500"), "n not a chunk multiple"),
             (good.replacen("\"stone\", \"stone\", \"stone\"", "\"stone\", \"cheese\", \"stone\"", 1), "no such block"),
             (good.replacen("hills", "lava", 1), "no such generator"),
+            (b("parent = \"A\"\norbit = 3.0\nsize = 4.0\ntilt = 5.0\n"), "a moon with a tilt"),
+            (b("parent = \"A\"\norbit = 3.0\nsize = 4.0\nincline = 200.0\n"), "an orbit past half a turn"),
+            (b("parent = \"A\"\norbit = 3.0\nsize = 4.0\npull = 9.0\n"), "a least pull over 5"),
+            (good.replacen("sun = 100.0\n", "sun = 100.0\nincline = 3.0\n", 1), "a sun-circler's incline"),
         ] {
             assert!(parse(&bad).is_err(), "{why}");
         }
@@ -769,7 +1051,7 @@ mix = { xe = 1.0 }
         }
         assert!(stages("[\"crust\", \"impacts\", \"age\"]").is_err(), "no stage 'age'");
         let ok = planet("stages = [\"crust\", \"impacts\", \"volcanism\", \"erosion\", \"ice\"]\nage = 0.5\n").unwrap();
-        assert_eq!(ok[2].bake.as_ref().unwrap().2, Some(Planet { name: "D".into(), age: 0.5, icy: None, airless: None, was: 0.0, hot: false }));
+        assert_eq!(ok[2].bake.as_ref().unwrap().2, Some(Planet { name: "D".into(), age: 0.5, icy: None, airless: None, was: 0.0, hot: false, crust: None, high: 0.0, salt: 0 }));
         assert_eq!(planet("stages = [\"crust\", \"impacts\"]\n").unwrap()[2].bake.as_ref().unwrap().2.as_ref().map(|p| p.age), Some(1.0), "an age of 1 when not given");
         // a moon's crust is Luna's kind: no age, no planet
         assert_eq!(stages("[\"crust\", \"impacts\"]").unwrap()[1].bake.as_ref().unwrap().2, None);
@@ -785,7 +1067,7 @@ mix = { xe = 1.0 }
         assert_eq!(m.n / crate::world::CS, 104, "13 x 8 chunks, as Luna's 52 are 13 x 4");
         let b = m.bake.as_ref().unwrap();
         assert_eq!(b.0, [Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Ice]);
-        assert_eq!(b.2, Some(Planet { name: "Mars".into(), age: 1.0, icy: None, airless: None, was: 0.0, hot: false }));
+        assert_eq!(b.2, Some(Planet { name: "Mars".into(), age: 1.0, icy: None, airless: None, was: 0.0, hot: false, crust: None, high: 0.0, salt: 0 }));
         assert_eq!(b.version(), crate::bake::mars::VERSION);
         assert_eq!((m.makeup.kind, m.makeup.iron, m.makeup.heat, m.makeup.density), (Kind::Rocky, 0.5, 1.0, [2900.0, 3500.0, 6700.0]));
         assert_eq!(m.sun, Some(1.5 * 23500.0 * 1.85), "1.5 AU in its radii");
@@ -821,10 +1103,10 @@ mix = { xe = 1.0 }
         assert!(known_bodies(5, 7).is_ok() && known_bodies(4, 7).is_err());
         assert_eq!(find("callisto"), Some(4));
         assert_eq!(moon(&BODIES), Some(1), "the home's moon is still Luna");
-        assert_eq!(sizes(&BODIES, 6144, 1664), [6144, 1664, 3328, 67584, 1536, 5888, 2368]);
+        assert_eq!(sizes(&BODIES[..7], 6144, 1664), [6144, 1664, 3328, 67584, 1536, 5888, 2368]);
         let b = c.bake.as_ref().unwrap();
         assert_eq!(b.0, [Stage::Crust, Stage::Impacts, Stage::Ice]);
-        assert_eq!(b.2, Some(Planet { name: "Callisto".into(), age: 1.0, icy: Some(b.1), airless: None, was: b.2.as_ref().unwrap().was, hot: false }));
+        assert_eq!(b.2, Some(Planet { name: "Callisto".into(), age: 1.0, icy: Some(b.1), airless: None, was: b.2.as_ref().unwrap().was, hot: false, crust: None, high: 0.0, salt: 0 }));
         assert_eq!(b.version(), crate::bake::icy::VERSION);
         assert!(b.file(1, 1536).to_str().unwrap().contains("-callisto-"), "named by its row: {:?}", b.file(1, 1536));
         // the sun at its highest over its equator: the orbit's tilt and the sun's disc, five times smaller than from
@@ -934,7 +1216,7 @@ mix = { xe = 1.0 }
         let moon = format!("[[body]]\nname = \"B\"\nparent = \"A\"\norbit = 3.0\nsize = 4.0\ngenerator = \"hills\"\nground = [\"stone\", \"stone\", \"stone\"]\nair = false\n{MAKEUP}");
         let row = |makeup: &str| format!("[[body]]\nname = \"A\"\nparent = \"sun\"\nhome = true\nn = 512\ngenerator = \"hills\"\nground = [\"stone\", \"stone\", \"stone\"]\nair = false\nsun = 100.0\n{makeup}{moon}");
         let ok = parse(&row(MAKEUP)).unwrap();
-        assert_eq!(ok[0].makeup, Makeup { kind: Kind::Rocky, iron: 0.5, heat: 0.5, density: [2700.0, 3300.0, 7900.0], weight_g: None });
+        assert_eq!(ok[0].makeup, Makeup { kind: Kind::Rocky, iron: 0.5, heat: 0.5, density: [2700.0, 3300.0, 7900.0], weight_g: None, pull: 0.0 });
         let with = |from: &str, to: &str| row(&MAKEUP.replace(from, to));
         for (bad, why, says) in [
             (with("iron = 0.5\n", ""), "no iron", "iron"),
@@ -954,5 +1236,22 @@ mix = { xe = 1.0 }
             let e = parse(&bad).expect_err(why);
             assert!(e.contains(says), "{why}: {e}");
         }
+    }
+
+    /// A gas body's clouds and rings come from its row: only a gas body has them, the rings outward and none over
+    /// another, and the giant has the look it had when it was the shader's own.
+    #[test]
+    fn a_gas_bodys_clouds_and_rings_are_its_rows() {
+        let j = &BODIES[find("jupiter").unwrap()];
+        let c = j.clouds.as_ref().unwrap();
+        assert_eq!((c.bands.len(), c.torn, c.eddies, c.polygon, j.rings.len()), (16, 1.0, 1.0, 0, 0));
+        assert!((c.storm.as_ref().unwrap().at[1].to_radians() + 0.384).abs() < 1e-3);
+        assert!(BODIES.iter().all(|r| r.gas() || (r.clouds.is_none() && r.rings.is_empty())));
+        let ring = |inner, outer| Ring { inner, outer, depth: 1.0, colour: [0.5; 3], grain: 0.0 };
+        assert!(check_look(true, None, &[ring(1.2, 1.5), ring(1.5, 2.0)]).is_ok());
+        for (gas, rings) in [(false, vec![ring(1.2, 1.5)]), (true, vec![ring(0.9, 1.5)]), (true, vec![ring(1.2, 1.5), ring(1.4, 2.0)]), (true, vec![ring(1.5, 1.2)]), (true, vec![Ring { depth: 0.0, ..ring(1.2, 1.5) }])] {
+            assert!(check_look(gas, None, &rings).is_err(), "{gas} {rings:?}");
+        }
+        assert!(check_look(false, Some(c), &[]).is_err() && check_look(true, Some(&Clouds { bands: vec![[0.5; 3]], ..c.clone() }), &[]).is_err());
     }
 }

@@ -5,22 +5,26 @@
 # The engines are real kerosene and oxygen ones: 1 m the Merlin 1D (845 kN, 282 s at sea level, 470 kg), 3 m the F-1.
 
 # How long the autopilot's trips take, minutes from lift-off to landing, for each kind of engine to each body it reaches (the developer,
-# 2026-12-22). A body left out is out of its reach; between two bodies that are not home the farther one's time counts. Venus, Mercury and
-# Callisto (as its Jupiter) are a guess of ours, and so is `station`: between the ground and the space station over it, either way. Still to come with their body: Neptune, fusion 30 and antimatter 12.
+# 2026-12-22). A moon left out is as far as its planet, a planet left out is out of its reach; between two bodies that are not home the
+# farther one's time counts, and between a planet and its moons `moons` (as far as Luna is from home). `station`: between the ground and the
+# space station over it, either way. The developer's: Luna, Mars, Jupiter and Neptune. A guess of ours, between those: the others and `station`.
 [[trip]]
 engine = "chemical"
 minutes = { Luna = 5, Venus = 15, Mars = 20 }
+moons = 5
 station = 2
 
 [[trip]]
 engine = "fusion"
-minutes = { Luna = 2, Venus = 6, Mars = 8, Mercury = 10, Jupiter = 15, Callisto = 15 }
+minutes = { Luna = 2, Venus = 6, Mars = 8, Mercury = 10, Ceres = 11, Jupiter = 15, Saturn = 20, Uranus = 25, Neptune = 30, Pluto = 33 }
+moons = 2
 station = 1
 
 # (no engine of this kind is in the game yet)
 [[trip]]
 engine = "antimatter"
-minutes = { Luna = 1, Venus = 3, Mars = 3, Mercury = 4, Jupiter = 6, Callisto = 6 }
+minutes = { Luna = 1, Venus = 3, Mars = 3, Mercury = 4, Ceres = 5, Jupiter = 6, Saturn = 8, Uranus = 10, Neptune = 12, Pluto = 13 }
+moons = 1
 station = 1
 
 [[part]]

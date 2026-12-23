@@ -2,6 +2,9 @@
 use crate::same::Same;
 use super::*;
 
+/// What a moon's sphere of influence holds over four of its radii, metres (`World::soi`).
+const SHIP_ROOM: f64 = 4000.0;
+
 impl World {
     /// The bodies of `data/bodies.toml` in a world of the newest generation (`GENERATION`, the developer 2026-12-05),
     /// on the noise land, with `planet_n` and `moon_n` columns per face edge.
@@ -115,12 +118,22 @@ impl World {
             crate::bake::window(0.05 + step * i as f32, 0.05 + step * (i + 1) as f32);
             crate::bake::part("building the world", 0.0);
             let t = std::time::Instant::now();
-            let (b, l) = make_body(rows, i, n, map, if rows[i].gas() { GAS_AT } else { MOON_AT } * i as f64, &bodies, &sky, seed, warp, gen);
+            let (b, l) = make_body(rows, i, n, map, grid_at(&rows[i], i), &bodies, &sky, seed, warp, gen);
             if laps {
                 eprintln!("[world] {} ({} columns): {:.2} s", rows[i].name, n, t.elapsed().as_secs_f64());
             }
             bodies.push(b);
             lazy[i] = l;
+        }
+        // (a body that keeps one side to its moon turns once in that moon's month, `Row::faces`)
+        for (i, row) in rows.iter().enumerate() {
+            if let Some(m) = row.faces {
+                let month = bodies[m].period;
+                // (its loader builds on the stub, `Lazy`, the same Arc: let go of while the day goes in)
+                let later = lazy[i].take().map(|l| (l.hash, l.seed, l.loaded));
+                Arc::get_mut(&mut bodies[i]).expect("one owner").day = month;
+                lazy[i] = later.map(|(hash, seed, loaded)| Lazy { hash, seed, loaded, stub: bodies[i].clone() });
+            }
         }
         let sky = if real {
             sky.real(bodies[0].period, bodies[moon].period)
@@ -133,6 +146,7 @@ impl World {
     /// A world of these bodies with nothing done in it, at time 0.
     fn bare(bodies: Arc<Vec<Arc<Body>>>, rows: Vec<Row>, sky: Sky, moon: usize, lazy: Vec<Option<Lazy>>) -> World {
         World {
+            id: next_id(),
             bodies,
             rows,
             sky,
@@ -200,6 +214,7 @@ impl World {
     }
     /// Body `i` to change, in a test or as it is made: shared with no one yet.
     pub fn body_mut(&mut self, i: usize) -> &mut Body {
+        self.id = next_id();
         Arc::get_mut(&mut Arc::get_mut(&mut self.bodies).expect("the bodies are not shared yet")[i]).expect("the body is not shared yet")
     }
     /// The body named `w` (any case; a row's name or word): `/goto`'s.
@@ -265,6 +280,7 @@ impl World {
             body.set_melt(m);
         }
         let at = self.ore_base(i);
+        self.id = next_id();
         Arc::make_mut(&mut self.bodies)[i] = body;
         self.water.forget_generated(i as u16);
         // the ledger (the server's) takes the body's ore bodies in as opened, less its cells edited before (a
@@ -295,6 +311,7 @@ impl World {
         for s in scars.into_iter().skip(stub.scars().len()) {
             stub.add_scar(s);
         }
+        self.id = next_id();
         Arc::make_mut(&mut self.bodies)[i] = stub;
         self.water.forget_generated(i as u16);
     }
@@ -359,7 +376,11 @@ impl World {
             return b.orbit * 0.25;
         }
         if b.parent != INERTIAL {
-            return (b.orbit * (b.interior.mass / self.bodies[b.parent].interior.mass).powf_same(0.4)).min(b.orbit * 0.25);
+            let own = b.orbit * (b.interior.mass / self.bodies[b.parent].interior.mass).powf_same(0.4);
+            // (the small moons' own spheres end at their ground or under it: from `PLANETS` one holds the room a ship
+            // flies, waits and lands in round it)
+            let room = if b.gen >= PLANETS { 4.0 * b.radius + SHIP_ROOM } else { 0.0 };
+            return own.max(room).min(b.orbit * 0.25);
         }
         let home = self.sky.moon_orbit * 0.6;
         if i == 0 {
@@ -372,11 +393,28 @@ impl World {
     /// parent's pose down the rows (0163-n-bodies): the home by the sky, a moon on its circle around its parent, one that
     /// circles the sun not home on its ring (`Sky::round_sun`).
     pub fn pose(&self, f: usize, t: f64) -> Pose {
+        if t.to_bits() != self.time.to_bits() || f >= self.bodies.len() {
+            return self.pose_worked(f, t);
+        }
+        // (now's of every body are kept from the first asked for on, a thread's own: a pull asks them all, and everything that moves
+        // asks a pull every tick)
+        type Kept = (u64, u64, Vec<Pose>);
+        thread_local!(static NOW: std::cell::RefCell<Kept> = const { std::cell::RefCell::new((0, 0, Vec::new())) });
+        NOW.with_borrow_mut(|(id, at, poses)| {
+            if (*id, *at) != (self.id, t.to_bits()) {
+                poses.clear();
+                poses.extend((0..self.bodies.len()).map(|i| self.pose_worked(i, t)));
+                (*id, *at) = (self.id, t.to_bits());
+            }
+            poses[f]
+        })
+    }
+    fn pose_worked(&self, f: usize, t: f64) -> Pose {
         let Some(b) = self.bodies.get(f) else { return Pose { centre: DVec3::ZERO, rot: DQuat::IDENTITY } };
         match (f, b.parent) {
             (0, _) => self.sky.planet(t),
-            (_, INERTIAL) => self.sky.round_sun(b.orbit, b.period, b.day, t),
-            (_, p) => self.sky.circle(self.pose(p, t).centre, b.orbit, b.period, t),
+            (_, INERTIAL) => self.sky.round_sun(b.orbit, b.period, b.day, b.lean, t),
+            (_, p) => self.sky.circle(self.pose_worked(p, t).centre, b.orbit, b.period, b.lean, t),
         }
     }
     /// The local sun time on body `f` at body-frame direction `up` at time t, hours 0 to 24: 12 when Sol stands due
@@ -577,6 +615,16 @@ impl World {
     }
 }
 
+/// Where the grid of body `i` of `rows` lies (ADR 0022): a gas body's `GAS_AT` apart, the others' `MOON_AT`; those of `PLANETS` on
+/// in a row of their own, since thirty of them in the first would reach the giants' spheres.
+fn grid_at(row: &Row, i: usize) -> DVec3 {
+    match row.gas() {
+        true => GAS_AT * i as f64,
+        false if row.since >= PLANETS => ROW2_AT + MOON_AT * i as f64,
+        false => MOON_AT * i as f64,
+    }
+}
+
 /// Body `i` of `rows` (`World::of_sources`): of `n` columns on `map`, its grid at
 /// `at`, its orbit, month and spin reckoned against `bodies`, those before it; with its `Lazy` when it comes later.
 #[allow(clippy::too_many_arguments)]
@@ -599,6 +647,7 @@ fn make_body_now(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies:
     let mut b = Body::new(at, n, seed + i as i32);
     (b.name, b.air, b.ground, b.warp, b.gas, b.icy) = (row.name.clone(), row.air, row.ground, warp, row.gas(), row.makeup.kind == crate::bodies::Kind::Icy);
     b.parent = row.parent.unwrap_or(INERTIAL);
+    b.lean = crate::bodies::lean(rows, i);
     let own = Interior::new(row.makeup_at(gen), b.radius, 0.0, first).mass;
     // a moon `orbit` radii of its parent out (Luna 60, the Moon's), never nearer than orbit_min, once
     // a month by Kepler's law against the home's first moon's, by the root of the home's mean density over
@@ -689,4 +738,10 @@ impl Body {
 /// gas body has no ground to load.
 pub fn lazy_row(rows: &[Row], i: usize) -> bool {
     crate::bodies::moon(rows).is_some_and(|m| i > m) && !rows[i].gas() && rows[i].bake.is_some()
+}
+
+/// A number no other world of this process has had (`World::id`).
+fn next_id() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }

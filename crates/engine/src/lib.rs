@@ -51,6 +51,7 @@ pub mod hydro;
 pub mod fall;
 pub mod fluids;
 pub mod gas;
+pub mod geysers;
 pub mod gravimeter;
 pub mod furnace;
 pub mod guides;

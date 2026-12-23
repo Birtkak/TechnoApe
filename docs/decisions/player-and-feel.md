@@ -1456,6 +1456,16 @@ is as it was. Prospecting works in creative and wears nothing there. The server 
 new place and keeps the last place told in the waypoints' file (`home|body|x|y|z`, a line older versions skip), so a hidden or deleted one stays so.
 Open: waypoints, Home among them, are not kept for a server joined by address.
 
+### The journal has a part a planet and moon; Space ends on Luna [draft, journal-worlds, 2026-12-23]
+
+The developer's report 39: the journal split by planet and moon, with the Space part ending at Luna.
+
+- An entry's `age` is an age or a body's name from `data/bodies.toml`. Space runs from the satellites to the landing on Luna; what is
+  done for a world, on it or with what it gives stands in that world's part. "Terra" holds the space elevator and its pod pads.
+- The main path still runs through the file in order, across the parts. Entries keep their names, so ticks and saves hold.
+- Two dozen worlds do not fit a row of tabs: they share one tab, WORLDS, with a list beside the map, planets from the sun outwards
+  and moons under them. The tab opens the goal's world, else the first. A world without entries is not listed.
+
 ## No longer holds
 - 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round
   the ape, little warmth (0479).

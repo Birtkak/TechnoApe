@@ -106,3 +106,9 @@ gives = "samarium"
 name = "Samarium"
 colour = [1.0, 0.68, 0.50]
 from = 16
+
+[[ore]]
+gives = "ammonia"
+name = "Ammonia ice"
+colour = [0.52, 0.96, 0.80]
+from = 16
