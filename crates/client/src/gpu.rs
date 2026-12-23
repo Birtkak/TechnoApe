@@ -1851,7 +1851,7 @@ fn fluff_words(id: u16, f: engine::blocks::Fluff) -> [(u64, [u32; 2]); 4] {
 }
 
 /// Every block's look from the registry (ADR 0013, 0039, 0045), shader.wgsl `Look`, 80 bytes each: colour rgb,
-/// pattern | metal << 16 | gives light << 24 | cutout << 25 | glass << 26 | joins << 27 | a laid log's axis << 28 (1 i, 2 j); colour2, size; colour3, amount; contrast; the painted
+/// pattern | a joining block's rim << 8 and grain << 12 | metal << 16 | gives light << 24 | cutout << 25 | glass << 26 | joins << 27 | a laid log's axis << 28 (1 i, 2 j); colour2, size; colour3, amount; contrast; the painted
 /// faces (16 bits a face: layer | variants - 1 << 12 | fine << 14 (32 x 32, four layers a variant, ADR 0090) | painted << 15; top and side in `tex`, the bottom in
 /// `tex2`); the one colour of a painted block (`mean`, unorm 8-bit, painted << 24); a cutout block's fluff (`Fluff::packed`, ADR 0090) and its share of light through (f32); the block its
 /// sides take (`side`), and in row k the k-th cutout block, in row 256 + k the k-th block a far cell is mixed with (far colour's spike). A row per id and season: 4 * IDS.
@@ -1879,7 +1879,7 @@ fn looks_in(reg: &engine::blocks::Registry, painted: &[((u16, usize), engine::te
                         // a laid log (2026-12-06) by its axis, and drawn from its upright log's paintings
                         let laid = if d.lays { d.turn as u32 + 1 } else { 0 };
                         let of = d.drops.filter(|_| d.lays).unwrap_or(id);
-                        let info = (d.glow as u32 - 1) << 30 | laid << 28 | d.pattern as u32 | shine << 16 | gives << 24 | ((d.see == engine::blocks::See::Cutout) as u32) << 25 | ((d.see == engine::blocks::See::Glass) as u32) << 26 | (d.joins as u32) << 27;
+                        let info = (d.glow as u32 - 1) << 30 | laid << 28 | d.pattern as u32 | shine << 16 | gives << 24 | ((d.see == engine::blocks::See::Cutout) as u32) << 25 | ((d.see == engine::blocks::See::Glass) as u32) << 26 | (d.joins as u32) << 27 | if d.joins { (d.rim as u32) << 8 | (d.grain as u32) << 12 } else { 0 };
                         let (mut tex, mut mean) = (0u64, 0);
                         // a season's own paint, else the base's (a season row without one is its pattern only when
                         // the base has none)

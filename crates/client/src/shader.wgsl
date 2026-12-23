@@ -338,8 +338,22 @@ fn texel(mat: u32, dir: u32, cell: vec3i, t: vec2f, hgt: f32, sn: vec3f) -> vec3
     return texel_a(mat, dir, cell, t, hgt, sn).rgb;
 }
 
-// a joining block's painted frame, texels wide
-const JOIN_FRAME: i32 = 2;
+// a joining block's texel `t` of `last + 1` a side, its painted frame `rim` texels wide, read as its joined sides have it (`mat`:
+// bits 24-27 u-, u+, v-, v+, bits 20-23 the corners whose diagonal is open; mesh.rs, ADR 0085): over a joined side's frame the
+// painting just inside it drawn out, or mirrored when it is `grain` (engine `blocks::Def::grain`), so it runs on; in such a corner the
+// frames of the two sides, mitred
+fn join_texel(mat: u32, t: vec2i, rim: i32, grain: bool, last: i32) -> vec2i {
+    let far = t > vec2i(last / 2);
+    let deep = select(t, vec2i(last) - t, far);
+    let side = vec2u(select(1u, 2u, far.x), select(4u, 8u, far.y)) << vec2u(24u);
+    var on = vec2<bool>((mat & side.x) != 0u && deep.x < rim, (mat & side.y) != 0u && deep.y < rim);
+    let corner = 1u << (20u + select(0u, 1u, far.x) + select(0u, 2u, far.y));
+    if (on.x && on.y && (mat & corner) != 0u) {
+        on = vec2<bool>(deep.y >= deep.x, deep.y < deep.x);
+    }
+    let inner = select(vec2i(rim), vec2i(2 * rim - 1) - deep, grain);
+    return select(t, select(inner, vec2i(last) - inner, far), on);
+}
 const LEAVES: u32 = 11u;
 // (m a block id: a quad's is `quad_id`)
 fn is_glass(m: u32) -> bool { return ((looks[m].info >> 26u) & 1u) == 1u; }
@@ -377,17 +391,15 @@ fn texel_a(mat: u32, face: u32, cell: vec3i, at: vec2f, hgt: f32, sn: vec3f) -> 
     let t = select(at, at.yx, laid != 0u && !end && (face / 2u + 1u) % 3u + 1u == laid);
     var ti = vec2i(floor(t * n));
     // a joining block's sides that meet its own kind (bits 24-27 of the quad, u-, u+, v-, v+; mesh.rs, ADR 0085):
-    // the frame there is read from inside, so a wall of lamps glows as one surface with the frame round it.
-    // shortcut: an inner corner (both sides joined, the diagonal not) loses its frame texel; fine for flat walls
+    // the frame there is read from inside, so a wall of lamps glows, or of casings stands, as one surface with the frame round it
     let joins = ((looks[m0].info >> 27u) & 1u) == 1u;
-    let j = select(0u, (mat >> 24u) & 15u, joins);
     // the same at 32 texels a metre, for a fine painting (ADR 0090)
     var fi = clamp(vec2i(floor(t * 32.0)), vec2i(0), vec2i(31));
-    if (j != 0u) {
-        let lo = select(vec2i(0), vec2i(JOIN_FRAME), vec2<bool>((j & 1u) != 0u, (j & 4u) != 0u));
-        let hi = select(vec2i(15), vec2i(15 - JOIN_FRAME), vec2<bool>((j & 2u) != 0u, (j & 8u) != 0u));
-        ti = clamp(ti, lo, hi);
-        fi = clamp(fi, lo * 2, hi * 2 + 1);
+    if (joins && ((mat >> 24u) & 15u) != 0u) {
+        let rim = i32((looks[m0].info >> 8u) & 15u);
+        let grain = ((looks[m0].info >> 12u) & 1u) == 1u;
+        ti = join_texel(mat, ti, (rim + 1) / 2, grain, 15);
+        fi = join_texel(mat, fi, rim, grain, 31);
     }
     let h = hash(cell * i32(n) + vec3i(ti.x, ti.y, i32(dir)));
     let tone = 0.82 + 0.12 * floor(h * 3.0);
@@ -757,7 +769,9 @@ fn terrain_texel(i: VOut) -> vec4f {
     if (level > 0u && ((looks[quad_id(i.mat)].info >> 25u) & 1u) == 1u) { return vec4f(seen_colour(quad_id(i.mat), sn), 1.0); }
     // far glass: its one colour, half clear (ADR 0081)
     if (level > 0u && is_glass(quad_id(i.mat))) { return vec4f(seen_colour(quad_id(i.mat), sn), 0.45); }
-    let col = texel_a(i.mat, i.dir, cell, t, f.z, sn);
+    // a joining block far off has no frame: its cells stand for several blocks, and its quads carry no sides there (mesh.rs)
+    let whole = level > 0u && ((looks[quad_id(i.mat)].info >> 27u) & 1u) == 1u;
+    let col = texel_a(select(i.mat, (i.mat & 0xfffffu) | (15u << 24u), whole), i.dir, cell, t, f.z, sn);
     // flat colours: one texel a face, never a hole; glass keeps its clearness
     return vec4f(col.rgb, select(col.a, 1.0, (g.opt.x & 4u) != 0u && !is_glass(quad_id(i.mat))));
 }
