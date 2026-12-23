@@ -1153,7 +1153,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 if !c.creative && !c.spectator {
                     return "/shiphit is a playtest's: /playmode creative first".into();
                 }
-                let Some(k) = self.ships.iter().position(|s| s.riders.contains_key(&c.player.name)) else { return "you are in no ship in flight".into() };
+                let Some(k) = self.ships.iter().position(|s| s.riders.contains_key(&c.player.name) && !s.launch.stands()) else { return "you are in no ship in flight".into() };
                 let seed = self.tick0.wrapping_add(self.tick).wrapping_mul(0x9e37_79b9_7f4a_7c15);
                 let warn = engine::dangers::DANGERS.meteoroid.warn_s;
                 self.meteoroid_comes(k, (engine::dangers::Meteoroid { at: 0.0, seed }, warn));

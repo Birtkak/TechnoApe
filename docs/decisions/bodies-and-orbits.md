@@ -800,7 +800,7 @@ Solar storms, meteoroids and hull leaks, "but always with a warning, and never w
 - "Never while you're logged off": nothing strikes or leaks unless everyone aboard is in the game and someone is (`Server::watched`). One on its way
   as somebody leaves misses. So a ship on autopilot with its owner logged off arrives as it left.
 - Shelter is mass: aboard a ship in flight the cosmic rays and storms come through what its blocks weigh all round (`dangers::shade`), tanks with their
-  propellant, in place of 0364's upward rays; the cabin's air no longer stops them there (a landed ship and Luna's rooms: as before).
+  propellant, in place of 0364's upward rays; the cabin's air no longer stops them there (a landed ship, one still on its pad and Luna's rooms: as before).
 - Kept out: damage to engines, tanks or cargo, and any blow that kills. A trip is never lost to luck, only to doing nothing for minutes.
 - Mine, open to change (data/dangers.toml): how often, 2.5 kg/s a hole, 12 s a robot, a storm four times Luna's out there. A robot station works aboard
   without wire. Landing closes the holes for nothing.

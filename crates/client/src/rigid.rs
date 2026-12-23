@@ -375,6 +375,10 @@ impl App {
             self.audio.play("dig.metal", None, 1.0, 0.6, true);
             self.hull_struck = Some((IVec3::from_array(c), Instant::now()));
         }
+        // (none on its way any more: the next one told is heard again)
+        if d.as_ref().is_none_or(|d| d.coming.is_none()) {
+            self.danger_beep = 0;
+        }
         self.danger = d.map(|d| (d, Instant::now()));
     }
 

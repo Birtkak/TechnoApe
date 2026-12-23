@@ -110,14 +110,19 @@ impl Meteoroid {
         DVec3::new(r * a.cos(), r * a.sin(), z)
     }
 
-    /// The first cell of ship `b` on its way in, aimed at one of `shell` (`ship::shell`), and the way out of the face it comes in by.
-    pub fn struck(&self, b: &Rigid, shell: &[DVec3]) -> Option<(IVec3, DVec3)> {
-        let aim = *shell.get((unit(mix(self.seed ^ 5)) * shell.len() as f64) as usize)?;
+    /// The place it is aimed at: one of `shell` (`ship::shell`). Kept from its warning on, as a door swung changes the list.
+    pub fn aim(&self, shell: &[DVec3]) -> Option<DVec3> {
+        shell.get((unit(mix(self.seed ^ 5)) * shell.len() as f64) as usize).copied()
+    }
+
+    /// The first cell of ship `b` on its way in to `aim`, or behind that when the hull is open there by now, and the way out of the face
+    /// it comes in by.
+    pub fn struck(&self, b: &Rigid, aim: DVec3) -> Option<(IVec3, DVec3)> {
         let from = self.from();
         let far = b.dims.as_dvec3().length() + 1.0;
         let steps = (far / 0.1) as i32;
         let at = |k: i32| aim + from * (far - k as f64 * 0.1);
-        let k = (0..=steps).find(|k| b.solid(at(*k).floor().as_ivec3()))?;
+        let k = (0..=2 * steps).find(|k| b.solid(at(*k).floor().as_ivec3()))?;
         let c = at(k).floor().as_ivec3();
         // (the open sides it can come in by; over an edge, the one most in its way)
         let open = |d: &&IVec3| !b.solid(c + **d) && d.as_dvec3().dot(from) > 0.0;
@@ -260,7 +265,7 @@ mod tests {
         let shell = ship::shell(&b);
         for seed in 0..500 {
             let m = Meteoroid { at: 0.0, seed: mix(seed) };
-            let (c, out) = m.struck(&b, &shell).expect("a closed hull is struck");
+            let (c, out) = m.struck(&b, m.aim(&shell).unwrap()).expect("a closed hull is struck");
             assert!(rim(c, 0, 8), "{c}");
             // (the side told is the one it comes in by: nothing of the hull is out that way)
             let beyond = c + out.as_ivec3();

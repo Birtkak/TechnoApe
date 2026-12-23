@@ -16,9 +16,9 @@ use glam::IVec3;
 pub(super) struct Hurts {
     /// The cells of its hull with a hole (saved).
     pub(super) holes: BTreeSet<[i32; 3]>,
-    /// The meteoroid on its way, the seconds until it strikes, and the side and the cell it was told for.
+    /// The meteoroid on its way.
     /// shortcut: not saved, nor is a robot's work on a hole: one on its way at a restart misses.
-    coming: Option<(dg::Meteoroid, f64, u8, IVec3)>,
+    coming: Option<Coming>,
     /// The players told of its hurts, so told once more when there are none, or they are no longer aboard.
     told: BTreeSet<u32>,
     /// Seconds a robot has worked on a hole.
@@ -27,13 +27,23 @@ pub(super) struct Hurts {
     short: bool,
 }
 
+/// A meteoroid on its way: the seconds until it strikes, the place it is aimed at, and the side and the cell it was told for.
+#[derive(Clone, Copy, Debug)]
+struct Coming {
+    m: dg::Meteoroid,
+    left: f64,
+    aim: DVec3,
+    side: u8,
+    at: IVec3,
+}
+
 /// The holes of the ships in flight as saved, by body.
 pub type HolesFile = Vec<(u32, Vec<[i32; 3]>)>;
 
 /// Of the storm a player aboard ship at `eye` gets, and of the cosmic rays: the shares through the ship, and whether it is out between
-/// bodies. None: not in a ship in flight.
+/// bodies. None: not in a ship in flight; one that still stands on its pad is on the ground as its blocks were.
 pub(super) fn aboard(ships: &[Ship], world: &World, eye: DVec3) -> Option<([f64; 2], bool)> {
-    ships.iter().find_map(|s| {
+    ships.iter().filter(|s| !s.launch.stands()).find_map(|s| {
         let b = world.rigid.get(s.body)?;
         let p = b.to_local(eye);
         b.aboard(p).then(|| (dg::shade(b, p, if s.craft.tank > 0.0 { s.flight.fuel / s.craft.tank } else { 0.0 }), s.cross.is_some_and(|c| c.from != c.to)))
@@ -63,15 +73,15 @@ impl Server {
             self.meteoroid_comes(k, d);
         }
         let mut struck = None;
-        if let Some((m, left, side, at)) = self.ships[k].hurts.coming {
+        if let Some(c) = self.ships[k].hurts.coming {
             if !watched {
                 self.ships[k].hurts.coming = None;
                 self.tell_aboard(&self.ships[k], "Someone aboard left the game: the meteoroid passes by.");
-            } else if left > self.dt {
-                self.ships[k].hurts.coming = Some((m, left - self.dt, side, at));
+            } else if c.left > self.dt {
+                self.ships[k].hurts.coming = Some(Coming { left: c.left - self.dt, ..c });
             } else {
                 self.ships[k].hurts.coming = None;
-                struck = self.strike_ship(k, &m);
+                struck = self.strike_ship(k, &c);
             }
         }
         self.mend(k);
@@ -83,19 +93,19 @@ impl Server {
     /// Meteoroid `d` sent at ship k, and those aboard told.
     pub(super) fn meteoroid_comes(&mut self, k: usize, d: (dg::Meteoroid, f64)) {
         let s = &self.ships[k];
-        let Some((at, out)) = self.world.rigid.get(s.body).and_then(|b| d.0.struck(b, &s.shell)) else { return };
+        let Some((aim, (at, out))) = self.world.rigid.get(s.body).zip(d.0.aim(&s.shell)).and_then(|(b, aim)| Some((aim, d.0.struck(b, aim)?))) else { return };
         let n = dg::side(out, s.nose);
-        self.ships[k].hurts.coming = Some((d.0, d.1, n, at));
+        self.ships[k].hurts.coming = Some(Coming { m: d.0, left: d.1, aim, side: n, at });
         let side = dg::SIDES[n as usize];
         self.tell_aboard(&self.ships[k], &format!("Meteoroid! It strikes the ship's {side} in {:.0} s. Get away from there, shut the doors between, and have a hull patch or a space suit ready.", d.1));
         self.tell_dangers(k, None);
     }
 
     /// It strikes: the cell it meets.
-    fn strike_ship(&mut self, k: usize, m: &dg::Meteoroid) -> Option<IVec3> {
+    fn strike_ship(&mut self, k: usize, c: &Coming) -> Option<IVec3> {
         let s = &self.ships[k];
         let b = self.world.rigid.get(s.body)?;
-        let (at, _) = m.struck(b, &s.shell)?;
+        let (at, _) = c.m.struck(b, c.aim)?;
         let block = b.cell(at);
         let name = BLOCKS.get(block).map_or("hull", |d| d.name.as_str()).to_string();
         let mid = b.to_world(at.as_dvec3() + 0.5);
@@ -224,7 +234,7 @@ impl Server {
         let told = Told {
             body: s.body,
             holes: s.hurts.holes.iter().copied().collect(),
-            coming: s.hurts.coming.map(|(_, left, side, at)| (side, left as f32, at.to_array())),
+            coming: s.hurts.coming.map(|c| (c.side, c.left as f32, c.at.to_array())),
             struck: struck.map(|c| c.to_array()),
             air,
         };

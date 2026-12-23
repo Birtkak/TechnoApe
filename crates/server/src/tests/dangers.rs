@@ -66,7 +66,7 @@ fn join(s: &mut Server, tx: &std::sync::mpsc::Sender<Link<ToClient, ToServer>>, 
 fn aimed(s: &Server, wants: impl Fn(IVec3, u16) -> bool) -> Meteoroid {
     let k = &s.ships[0];
     let b = s.world.rigid.get(k.body).unwrap();
-    (1..20_000).map(|n| Meteoroid { at: 0.0, seed: n * 0x9e37_79b9 }).find(|m| m.struck(b, &k.shell).is_some_and(|(c, _)| wants(c, b.cell(c)))).expect("one strikes there")
+    (1..20_000).map(|n| Meteoroid { at: 0.0, seed: n * 0x9e37_79b9 }).find(|m| m.struck(b, m.aim(&k.shell).unwrap()).is_some_and(|(c, _)| wants(c, b.cell(c)))).expect("one strikes there")
 }
 
 fn cabin_wall(s: &Server) -> impl Fn(IVec3, u16) -> bool {
@@ -128,7 +128,7 @@ fn who_leaves_is_told_and_a_holed_door_works() {
     let (mut s, l, _tx) = crossing(&["ann", "bob"], 4000.0);
     let m = aimed(&s, cabin_wall(&s));
     let id = s.ships[0].body;
-    let (at, _) = m.struck(s.world.rigid.get(id).unwrap(), &s.ships[0].shell).unwrap();
+    let (at, _) = m.struck(s.world.rigid.get(id).unwrap(), m.aim(&s.ships[0].shell).unwrap()).unwrap();
     s.world.rigid.get_mut(id).unwrap().set_cell(at, BLOCKS.id("airlock hatch"));
     s.meteoroid_comes(0, (m, 0.1));
     run(&mut s, 1.0);
@@ -231,7 +231,7 @@ fn a_shield_and_an_outer_block_take_it() {
     assert!(s.ships[0].hurts.holes.is_empty() && chat(&l[0]).iter().any(|t| t.contains("the fuel tank outside the cabin")));
     let wall = aimed(&s, cabin_wall(&s));
     let id = s.ships[0].body;
-    let (cell, _) = wall.struck(s.world.rigid.get(id).unwrap(), &s.ships[0].shell).unwrap();
+    let (cell, _) = wall.struck(s.world.rigid.get(id).unwrap(), wall.aim(&s.ships[0].shell).unwrap()).unwrap();
     s.world.rigid.get_mut(id).unwrap().set_cell(cell, BLOCKS.id("meteor shield"));
     s.meteoroid_comes(0, (wall, 0.1));
     run(&mut s, 0.5);
@@ -244,7 +244,7 @@ fn the_holes_are_saved() {
     let (mut s, _l, _tx) = crossing(&["ann"], 4000.0);
     let whole = s.hash();
     let m = aimed(&s, cabin_wall(&s));
-    let (cell, _) = m.struck(s.world.rigid.get(s.ships[0].body).unwrap(), &s.ships[0].shell).unwrap();
+    let (cell, _) = m.struck(s.world.rigid.get(s.ships[0].body).unwrap(), m.aim(&s.ships[0].shell).unwrap()).unwrap();
     s.ships[0].hurts.holes.insert(cell.to_array());
     assert_ne!(whole, s.hash());
     let mut back = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
@@ -280,4 +280,44 @@ fn a_storm_comes_through_the_hull() {
     let doses: Vec<f64> = s.ships[0].cabin.iter().map(|c| dg::shade(b, c.as_dvec3() + 0.5, 1.0)[1] * on / s.clients[0].shade[1] * secs).collect();
     println!("calm {calm:.4} mSv/s, storm {on:.2}; a whole storm in each cell of the cabin: {doses:.0?} mSv");
     assert!(calm < 0.1 && on > 1.0, "{calm} {on}");
+}
+
+/// A door shut inside after the warning changes the list of the hull's cells, not where the meteoroid strikes.
+#[test]
+fn a_door_shut_after_the_warning_moves_nothing() {
+    let (mut s, l, _tx) = crossing(&["ann"], 4000.0);
+    let id = s.ships[0].body;
+    let me = s.world.rigid.get(id).unwrap().to_local(s.clients[0].phys.pos).floor().as_ivec3();
+    let door = *s.ships[0].cabin.iter().filter(|c| c.x != me.x || c.y != me.y).min_by_key(|c| (**c - me).length_squared()).unwrap();
+    s.world.rigid.get_mut(id).unwrap().set_cell(door, BLOCKS.id("airlock hatch"));
+    let swing = |s: &mut Server| {
+        l[0].send(ToServer::Touch { id, at: door.to_array() });
+        run(s, 0.5);
+        s.ships[0].shell.clone()
+    };
+    let (open, shut) = (swing(&mut s), swing(&mut s));
+    assert_ne!(open, shut, "the door changes the list: {:?}", chat(&l[0]));
+    let b = s.world.rigid.get(id).unwrap();
+    let cell = |m: &Meteoroid, shell: &[DVec3]| m.struck(b, m.aim(shell).unwrap()).map(|c| c.0);
+    let wall = cabin_wall(&s);
+    let m = (1..20_000).map(|n| Meteoroid { at: 0.0, seed: n * 0x9e37_79b9 }).find(|m| cell(m, &shut).is_some_and(|c| wall(c, b.cell(c)) && cell(m, &open) != Some(c))).unwrap();
+    let told = cell(&m, &shut).unwrap();
+    s.meteoroid_comes(0, (m, 3.0));
+    swing(&mut s);
+    run(&mut s, 3.0);
+    assert_eq!(s.ships[0].hurts.holes.iter().copied().collect::<Vec<_>>(), [told.to_array()], "where it was told");
+}
+
+/// A ship that still stands on its pad, its pilot in the seat, is no ship in space: no storm through its hull, and no meteoroid sent at it.
+#[test]
+fn a_ship_on_its_pad_is_not_in_space() {
+    let (mut s, l, _tx) = crossing(&["ann"], 4000.0);
+    s.clients[0].creative = true;
+    let eye = s.clients[0].phys.pos + phys::up(&s.world, s.clients[0].phys.pos) * phys::EYE;
+    assert!(crate::dangers::aboard(&s.ships, &s.world, eye).is_some());
+    s.ships[0].launch = crate::liftoff::Launch::held(false);
+    assert!(crate::dangers::aboard(&s.ships, &s.world, eye).is_none(), "as the blocks it was: the ground's rules");
+    l[0].send(ToServer::Chat("/shiphit".into()));
+    s.tick();
+    assert!(chat(&l[0]).iter().any(|t| t.contains("you are in no ship in flight")));
 }
