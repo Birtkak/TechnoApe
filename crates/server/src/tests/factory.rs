@@ -1,0 +1,187 @@
+//! The factory overview ([draft], `factory`): what it counts, and why a machine stands still.
+use super::power::machines_at;
+use super::*;
+use crate::factory::Does::{self, Waits, Works};
+use engine::factory::{Overview, Why};
+use engine::furnace::{Furnace, FUEL, IN, OUT};
+
+fn told(l: &Link<ToServer, ToClient>) -> Option<Overview> {
+    drain(l).into_iter().filter_map(|m| if let ToClient::Factory(o) = m { Some(o) } else { None }).last()
+}
+
+fn item(n: &str) -> u16 {
+    ITEMS.named(n).unwrap()
+}
+
+/// A furnace holding `n` of `what` in slot `k`, for each.
+fn holding(put: &[(usize, &str, u16)]) -> Furnace {
+    let mut f = Furnace::default();
+    for &(k, what, n) in put {
+        f.slots[k] = Some(Stack::new(item(what), n));
+    }
+    f
+}
+
+/// Each machine says why it stands still, with the thing it waits for; the same reasons go to the player in rows.
+#[test]
+fn a_machine_tells_why_it_stands_still() {
+    let (mut s, l) = server_with(1);
+    // (the first row on a charged flywheel, the others on no network of their own)
+    let on: Vec<(i32, i32, i32, &str)> = vec![
+        (0, 0, 0, "electric flywheel"),
+        (1, 0, 0, "electric furnace"),
+        (2, 0, 0, "electric furnace"),
+        (3, 0, 0, "electric furnace"),
+        (4, 0, 0, "assembler"),
+        (5, 0, 0, "assembler"),
+        (6, 0, 0, "electric furnace"),
+        (0, 4, 0, "electric furnace"),
+        (2, 4, 0, "electric furnace"),
+        (4, 4, 0, "bloomery"),
+        (6, 4, 0, "bloomery"),
+        (8, 4, 0, "crusher"),
+        (10, 4, 0, "campfire"),
+        (0, 9, 0, "electric flywheel"),
+        (0, 8, 0, "mining drill 2"),
+        (1, 8, 0, "chest"),
+        (-1, 8, 0, "stone"),
+        (0, 10, 0, "mining drill 2"),
+        // (18: a fire too cold; 19: a shaft's machine with nothing at it; 20: a melt its casing's heat holds back; 21, 22: a heater on and off the network)
+        (12, 4, 0, "bloomery"),
+        (14, 4, 0, "crusher"),
+        (7, 0, 0, "electric furnace"),
+        (0, 1, 0, "electric heater"),
+        (4, 8, 0, "electric heater"),
+    ];
+    let b = machines_at(&mut s, &l[0], &on);
+    let stack = ITEMS.stack(item("iron ingot"));
+    let mut put = |k: usize, f: Furnace| _ = s.furnaces.insert(key(b[k]), f);
+    put(1, holding(&[(IN, "bog iron", 60)]));
+    put(2, holding(&[(IN, "bog iron", 5), (OUT, "iron ingot", stack)]));
+    // (another thing's metal in the way out)
+    put(6, holding(&[(IN, "bog iron", 5), (OUT, "copper ingot", 1)]));
+    put(5, Furnace { choice: Some("chute".into()), ..Default::default() });
+    put(7, holding(&[(IN, "bog iron", 5)]));
+    put(8, holding(&[(IN, "bog iron", 5)]));
+    put(9, holding(&[(IN, "bog iron", 5)]));
+    put(10, holding(&[(IN, "bog iron", 5), (FUEL, "charcoal", 5)]));
+    put(18, Furnace { burn: 100.0, flame: 600.0, heat: 600.0, ..holding(&[(IN, "bog iron", 5), (FUEL, "charcoal", 5)]) });
+    put(19, holding(&[(IN, "chalcopyrite rubble", 6)]));
+    put(20, holding(&[(IN, "bog iron", 60)]));
+    s.cool.heat.insert(key(b[20]), (engine::cooling::HOT * 3.0 + engine::cooling::CUT) / 4.0);
+    let dirt = BLOCKS.id("dirt");
+    s.chests.insert(key(b[15]), vec![Some(Stack::new(dirt, ITEMS.stack(dirt))); engine::items::CHEST_SLOTS]);
+    wait(&mut s, 2.0);
+    let all: HashMap<Block, Does> = s.look_over(b[0].body).into_iter().collect();
+    let planks = engine::recipes::RECIPES.assembly["chute"][0].inputs().next().unwrap().0;
+    let rubble = Waits(Why::Full, crate::drills::mined(BLOCKS.id("stone")).0);
+    let want = [
+        (1, Works),
+        (2, Waits(Why::Full, item("iron ingot"))),
+        (3, Waits(Why::NoInput, 0)),
+        (4, Waits(Why::NoRecipe, 0)),
+        (5, Waits(Why::NoInput, planks)),
+        (6, Waits(Why::Full, item("copper ingot"))),
+        (7, Waits(Why::NoPower, 0)),
+        (8, Waits(Why::NoPower, 0)),
+        (9, Waits(Why::NoFuel, 0)),
+        (10, Waits(Why::NotLit, 0)),
+        (14, rubble),
+        (17, Waits(Why::Done, 0)),
+        (18, Waits(Why::Cold, 0)),
+        (19, Waits(Why::NoShaft, 0)),
+        (20, Waits(Why::Hot, 0)),
+        (21, Works),
+        (22, Waits(Why::NoPower, 0)),
+    ];
+    for (k, does) in want {
+        assert_eq!(all.get(&b[k]), Some(&does), "{} at {k}", on[k].3);
+    }
+    // (no shaft and no wire near it, nothing in it: it is on no list at all until something is; a campfire never is)
+    for k in [0, 12, 13, 15] {
+        assert!(!all.contains_key(&b[k]), "{} is no machine of the list", on[k].3);
+    }
+    drain(&l[0]);
+    l[0].send(ToServer::Factory { open: true, body: None });
+    s.tick();
+    let o = told(&l[0]).expect("told at once");
+    assert!(engine::net::fits(&s.world, &ToClient::Factory(o.clone())), "{o:?}");
+    assert_eq!((o.working, o.machines as usize, o.body, o.spots.len()), (2, all.len(), b[0].body, all.len() - 2), "{o:?}");
+    let row = o.stuck.iter().find(|r| r.why == Why::NoPower).unwrap();
+    assert_eq!((row.n, row.machine), (3, 0), "one row for every kind: {row:?}");
+    assert!([b[7], b[8], b[22]].contains(&row.at));
+    assert_eq!(o.stuck.iter().map(|r| r.n).sum::<u32>() + o.working, o.machines);
+    assert_eq!(o.stuck[0].n, o.stuck.iter().map(|r| r.n).max().unwrap(), "the most first");
+}
+
+/// What a furnace takes and gives is counted a minute, the player is told once a second while the overview is open and not after, and a machine
+/// that only just ran dry is no trouble yet.
+#[test]
+fn the_overview_counts_a_minute_and_stops_when_closed() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (1, 0, 0, "electric furnace")]);
+    s.furnaces.insert(key(b[1]), holding(&[(IN, "bog iron", 2)]));
+    let ingots = |s: &Server| s.furnaces.get(&key(b[1])).and_then(|f| f.slots[OUT]).map_or(0, |o| o.n);
+    let mut secs = 0;
+    while ingots(&s) < 2 {
+        wait(&mut s, 1.0);
+        secs += 1;
+        assert!(secs < 200, "it smelts");
+    }
+    wait(&mut s, 1.0);
+    assert_eq!(s.look_over(b[1].body), vec![(b[1], Works)], "dry for a second");
+    wait(&mut s, 12.0);
+    assert_eq!(s.look_over(b[1].body)[0].1, Waits(Why::NoInput, 0), "dry for longer");
+    drain(&l[0]);
+    wait(&mut s, 2.0);
+    assert!(told(&l[0]).is_none(), "nobody asked");
+    l[0].send(ToServer::Factory { open: true, body: None });
+    wait(&mut s, 3.0);
+    let got = drain(&l[0]).into_iter().filter_map(|m| if let ToClient::Factory(o) = m { Some(o) } else { None }).collect::<Vec<_>>();
+    assert!((3..=5).contains(&got.len()), "once a second: {}", got.len());
+    let r = got.last().unwrap().rates.clone();
+    let of = |n: &str| r.iter().find(|r| r.item == item(n)).copied().unwrap_or_else(|| panic!("{n}: {r:?}"));
+    let (iron, ore) = (of("iron ingot"), of("bog iron"));
+    assert!(iron.made > 0.0 && iron.used == 0.0 && ore.used > 0.0 && ore.made == 0.0, "{r:?}");
+    assert!((iron.made / ore.used - 1.0).abs() < 1e-3, "one for one: {r:?}");
+    l[0].send(ToServer::Factory { open: false, body: None });
+    s.tick();
+    drain(&l[0]);
+    wait(&mut s, 3.0);
+    assert!(told(&l[0]).is_none(), "closed");
+}
+
+/// What the overview costs with 10,000 machines: a second's look at them all, against one tick of the machines' own work, and the count.
+#[test]
+#[ignore = "a measurement"]
+fn ten_thousand_machines_cost() {
+    use std::time::Instant;
+    let (mut s, l) = server_with(1);
+    let names = ["electric furnace", "assembler", "arc furnace", "electric furnace"];
+    let cells: Vec<(i32, i32, i32, &str)> = (0..10_000).map(|k| (k % 50, k / 50 % 50, k / 2500, names[(k % 4) as usize])).collect();
+    let b = machines_at(&mut s, &l[0], &cells);
+    for (k, at) in b.iter().enumerate() {
+        let f = match k % 4 {
+            0 => holding(&[(IN, "bog iron", 60)]),
+            1 => Furnace { choice: Some("chute".into()), ..Default::default() },
+            _ => continue,
+        };
+        s.furnaces.insert(key(*at), f);
+    }
+    wait(&mut s, 1.0);
+    let us = |n: u32, mut f: Box<dyn FnMut() + '_>| {
+        let t = Instant::now();
+        (0..n).for_each(|_| f());
+        t.elapsed().as_secs_f64() * 1e6 / n as f64
+    };
+    let work = us(20, Box::new(|| s.furnaces()));
+    let look = us(20, Box::new(|| assert_eq!(s.look_over(b[0].body).len(), 10_000)));
+    l[0].send(ToServer::Factory { open: true, body: None });
+    s.tick();
+    s.tick = s.tick.next_multiple_of(20) + 20;
+    let all = us(20, Box::new(|| s.factory()));
+    let mut f = crate::factory::Factory::default();
+    let iron = item("iron ingot");
+    let note = us(1_000_000, Box::new(|| f.note(1, key(b[3]), &[(iron, 1), (iron + 1, -1)])));
+    println!("10,000 machines: a tick of their work {work:.0} us; the look {look:.0} us, with the message {all:.0} us, once a second while open; a make counted {note:.3} us");
+}

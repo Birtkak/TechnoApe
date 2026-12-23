@@ -1493,6 +1493,8 @@ impl App {
             // the waypoints' marks on and off (bugs/2026-11-11_13-16-39), kept in the settings
             // the globe map (ADR 0077): M, and its acts= inputs
             a if a == "map" || a.starts_with("globe:") => self.globe_act(a),
+            // P: the map on its Factory view ([draft])
+            "factory" => self.toggle_factory(),
             // F7: the 3D gas overlay (ADR 0337)
             "gas" => {
                 (self.gas_view, self.gas_dirty) = (!self.gas_view, true);
@@ -3295,6 +3297,7 @@ impl App {
             self.act(&a);
         }
         self.globe_frame();
+        self.factory_frame();
         // lines=stdin: each line as if typed and sent; a line being typed, the place in lines sent before, and those
         // lines are kept. A field being edited (a waypoint's name) makes lines wait; four a frame at most.
         for _ in 0..4 {
@@ -3557,6 +3560,7 @@ impl App {
                 .waypoints
                 .iter()
                 .chain(&self.marks)
+                .chain(&self.factory.mark)
                 .filter(|p| p.body < wd.bodies.len() && self.settings.on(S::Marks))
                 .map(|p| {
                     let (rot, off) = wd.place(p.body, on);
@@ -3793,7 +3797,7 @@ impl App {
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 110.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
         if self.menu == Some(Menu::Globe) {
-            self.menu_boxes = self.globe_draw(&mut paint, lw, lh, p.fwd);
+            self.menu_boxes = self.globe_draw(&mut paint, lw, lh, p.fwd, season);
         } else if self.menu == Some(Menu::Inventory) {
             // a soft tick as the pointer comes onto a slot, an item or a button, as the menus' rows (2026-11-28)
             let under = self.inv_under();

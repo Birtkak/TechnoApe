@@ -12,6 +12,7 @@ mod melts;
 mod fire;
 mod farm;
 mod devtools;
+mod factory;
 mod power;
 mod lightning;
 mod radiation;

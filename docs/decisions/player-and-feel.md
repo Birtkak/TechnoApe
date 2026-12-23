@@ -1370,6 +1370,20 @@ From the developer's report bugs/2026-12-20_12-22-26: "add a waypoint menu where
   index changed. Left or right on the keyboard's row hides or shows it. Data and file format unchanged.
 - Not built: groups, sorting by name, sharing one in chat, waypoints kept for a remote server.
 
+### The map's Factory view: what is made, and which machines stand still and why [draft, 2026-12-23]
+The production overview is a view of the map, not a screen of its own (the developer's call, 2026-12-23: the map is one screen with many
+uses): the tab `Factory`, or P, which opens the map on it close to the player. Beside the globe: how many of the body's machines work; those
+that stand still in rows by reason (no power, too little, no shaft, no fuel, unlit, too cold a fire, no water, no input, full, no recipe, too hot, no vacuum, wrong air,
+no sun, nothing left to dig), the most machines first, five at most; and what is made and used a minute, the most first, as many as fit
+(no list scrolls: numbers by the hundred are what the developer calls clunky). A click on a row shows its nearest machine on the globe and marks it in the world until one is there.
+- Counted: what furnaces, machines, drills, quarries, borers and harvesters make and use. Not hand crafting, building, launches, or fluids in pipes.
+- A minute is the last one, but for an item of which under 50 moved in five minutes, which shows the five minutes' average.
+- A machine out of input, fuel or room counts as at work for 10 s after it last made something. A fire furnace out of ore shows for 5 minutes, then it is a hand's.
+- The server counts always (a hash an item made) and looks the machines over only for a player with the view open, once a second.
+- PROTOCOL 0x7A_002F (`ToServer::Factory`, `ToClient::Factory`). Nothing is saved: the count fills again after a load.
+- Belts are not listed: one without power shows at the machines it feeds.
+Open: ships' own machines in flight; a body nobody went to since the server started says only that it stands still.
+
 ## No longer holds
 - 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round
   the ape, little warmth (0479).
