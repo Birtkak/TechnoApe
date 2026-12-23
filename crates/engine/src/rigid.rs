@@ -47,6 +47,14 @@ const SLEEP_T: f64 = 0.5;
 /// (radians) from it, is still too however it rocks: a block on a ledge buzzed at 0.1 m/s for a minute on the spot.
 const CREEP: f64 = 0.02;
 const CREEP_TURN: f64 = 0.02;
+/// An awake body wakes the sleeper it touches from this speed on, m/s.
+const WAKE_V: f64 = 0.1;
+/// A loose stack that has been still for ROCK_T (s) only rocks on the spot, and wakes a sleeper from ROCK_V (m/s) on: the stacks
+/// of a pile that buzzed at 0.2 m/s within a millimetre fell asleep one by one and woke each other for a minute. What
+/// is pushed starts still, so for ROCK_T it passes the push on. Not a build: a long one tipping slowly is still by its
+/// middle while its end drops from under a stack.
+const ROCK_T: f64 = 0.1;
+const ROCK_V: f64 = 0.5;
 /// A body of this many blocks or more also has the planet's lattice corners probed against it (a ridge into a
 /// ship's floor); smaller ones are held by their own points.
 const WORLD_POINTS_FROM: usize = 27;
@@ -1364,7 +1372,9 @@ impl Bodies {
                 if a.asleep != b.asleep {
                     let dv = (a.v + a.w.cross(r.p - a.pos)) - (b.v + b.w.cross(r.p - b.pos));
                     let (s, n) = if a.asleep { (r.a, r.n) } else { (bi, -r.n) };
-                    if dv.dot(r.n) < -0.1 || self.leaves(ground.world, s, n, dv) {
+                    let by = if a.asleep { b } else { a };
+                    let from = if by.loose.is_some() && by.idle > ROCK_T { ROCK_V } else { WAKE_V };
+                    if dv.dot(r.n) < -from || dv.length() > from && self.leaves(ground.world, s, n) {
                         self.list[s].asleep = false;
                         self.list[s].idle = 0.0;
                         self.settled = false;
@@ -1554,10 +1564,10 @@ impl Bodies {
         }
     }
 
-    /// Whether sleeper `s` is a stack whose touching neighbour, the way `-n` from it, is under it and moving away.
-    fn leaves(&self, world: &World, s: usize, n: DVec3, dv: DVec3) -> bool {
+    /// Whether sleeper `s` is a stack whose touching neighbour, the way `-n` from it, is under it.
+    fn leaves(&self, world: &World, s: usize, n: DVec3) -> bool {
         let b = &self.list[s];
-        b.loose.is_some() && dv.length_squared() > 0.01 && (b.pos - world.bodies[world.nearest(b.pos)].centre).normalize_or(DVec3::Z).dot(n) > 0.3
+        b.loose.is_some() && (b.pos - world.bodies[world.nearest(b.pos)].centre).normalize_or(DVec3::Z).dot(n) > 0.3
     }
 
     /// Wakes the sleeping stacks that touched body `b`, which is gone or lost a block. (The poured ones are asked what
@@ -1845,7 +1855,9 @@ mod tests {
                     if a.asleep != b.asleep {
                         let dv = (a.v + a.w.cross(r.p - a.pos)) - (b.v + b.w.cross(r.p - b.pos));
                         let (s, n) = if a.asleep { (r.a, r.n) } else { (bi, -r.n) };
-                        if dv.dot(r.n) < -0.1 || self.leaves(ground.world, s, n, dv) {
+                        let by = if a.asleep { b } else { a };
+                        let from = if by.loose.is_some() && by.idle > ROCK_T { ROCK_V } else { WAKE_V };
+                        if dv.dot(r.n) < -from || dv.length() > from && self.leaves(ground.world, s, n) {
                             self.list[s].asleep = false;
                             self.list[s].idle = 0.0;
                         }
@@ -2543,6 +2555,84 @@ mod tests {
             let drift = (off - up * off.dot(up)).length();
             assert!(b.asleep, "{what}: asleep after 3 s (v {}, w {})", b.v.length(), b.w.length());
             assert!(off.dot(up) > 0.0 && drift < 0.15, "{what}: on it, near where it fell: {} up, {drift} aside", off.dot(up));
+        }
+    }
+
+    /// What only rocks on the spot wakes no sleeper (`ROCK_T`), but what goes does, however gently: a deck that sinks or
+    /// slides off at 0.3 m/s from its rest takes the stack asleep on it along.
+    #[test]
+    fn a_slow_deck_wakes_the_stack_asleep_on_it() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let flat = DVec3::new(0.3, 0.3, 0.06);
+        let stone = BLOCKS.id("stone");
+        for way in [-up, up, turn * DVec3::X] {
+            let mut bodies = Bodies::default();
+            let start = w.block_centre(over) + up * 3.0;
+            let deck = bodies.spawn(IVec3::new(5, 5, 1), vec![stone; 25], start, turn, false);
+            let s = loose(&mut bodies, stone, flat, 2.0, start + up * 0.529, turn, DVec3::ZERO);
+            // (both asleep, their still spells over)
+            bodies.list.iter_mut().for_each(|b| (b.asleep, b.idle) = (true, SLEEP_T));
+            for k in 0..(2.0 / DT) as usize {
+                let b = bodies.get_mut(deck).unwrap();
+                (b.pos, b.rot, b.v, b.w, b.asleep) = (start + way * 0.3 * k as f64 * DT, turn, way * 0.3, DVec3::ZERO, false);
+                bodies.step(&w);
+            }
+            let off = bodies.get(s).unwrap().pos - bodies.get(deck).unwrap().pos;
+            let aside = (off - up * off.dot(up)).length();
+            assert!((off.dot(up) - 0.53).abs() < 0.03 && aside < 0.1, "along with the deck: {:.3} up, {aside:.3} aside", off.dot(up));
+        }
+    }
+
+    /// A deck 13 m long tipping about its middle at 0.025 rad/s is on the spot by CREEP_TURN for most of a second: the
+    /// stack asleep 6 m out must not stay in the air as that end sinks from under it at 0.15 m/s.
+    #[test]
+    fn a_long_deck_tipping_slowly_wakes_the_stack_at_its_end() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let stone = BLOCKS.id("stone");
+        let mut bodies = Bodies::default();
+        let start = w.block_centre(over) + up * 5.0;
+        let deck = bodies.spawn(IVec3::new(13, 3, 1), vec![stone; 39], start, turn, false);
+        let s = loose(&mut bodies, stone, DVec3::new(0.3, 0.3, 0.06), 2.0, start + turn * DVec3::X * 6.0 + up * 0.529, turn, DVec3::ZERO);
+        bodies.list.iter_mut().for_each(|b| (b.asleep, b.idle) = (true, SLEEP_T));
+        let (rate, axis) = (0.025, turn * DVec3::Y);
+        for k in 0..(3.0 / DT) as usize {
+            let b = bodies.get_mut(deck).unwrap();
+            (b.pos, b.rot, b.v, b.w, b.asleep) = (start, DQuat::from_axis_angle(axis, rate * k as f64 * DT) * turn, DVec3::ZERO, axis * rate, false);
+            bodies.step(&w);
+        }
+        let deck = bodies.get(deck).unwrap();
+        let over = (deck.rot.inverse() * (bodies.get(s).unwrap().pos - deck.pos)).z;
+        assert!((over - 0.53).abs() < 0.03, "on the deck, not {:.2} m over it", over - 0.53);
+    }
+
+    /// And a slow push goes through a row of three stacks asleep: none is left behind for the block to run into. From
+    /// many starts, since the row may give way: one stack squeezed out of it, the last is a stack's width nearer.
+    #[test]
+    fn a_slow_push_goes_through_a_row_of_sleepers() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let (stone, x) = (BLOCKS.id("stone"), turn * DVec3::X);
+        for (k, speed) in (0..12).map(|k| (k as f64, [0.3, 0.4, 0.5][k % 3])) {
+            let mut bodies = Bodies::default();
+            let start = w.block_centre(over) - x * (2.0 + k * 1e-3) + up * (0.01 + k % 7.0 * 1e-3);
+            let block = bodies.spawn(IVec3::ONE, vec![stone], start, turn, false);
+            let apart = 0.31 + k % 5.0 * 1e-3;
+            let row: Vec<u32> = (0..3).map(|n| loose(&mut bodies, stone, DVec3::splat(0.3), 5.0, start + x * (0.68 + apart * n as f64) - up * 0.36, turn, DVec3::ZERO)).collect();
+            run(&mut bodies, &w, 2.0);
+            assert_eq!(bodies.awake(), 0, "all asleep before the push");
+            for _ in 0..(3.0 / DT) as usize {
+                let b = bodies.get_mut(block).unwrap();
+                (b.v, b.w, b.asleep) = (x * speed, DVec3::ZERO, false);
+                bodies.step(&w);
+            }
+            let at = |id: u32| (bodies.get(id).unwrap().pos - start).dot(x);
+            // (asleep where it lay it would be 1.30 m from the start, 0.75 or less before the block; two abreast of it, 0.95)
+            assert!(at(block) > 0.5 && at(row[2]) - at(block) > 0.85, "start {k}: the last of the row {:.2} m before the block, which went {:.2}", at(row[2]) - at(block), at(block));
         }
     }
 
