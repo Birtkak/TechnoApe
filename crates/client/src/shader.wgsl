@@ -741,7 +741,12 @@ fn terrain_texel(i: VOut) -> vec4f {
     var sn = season(g.bodies[body], i.rel);
     let level = (c.info >> 3u) & 31u;
     sn.z = stagger((vec2i(floor(i.local.xy - axis(a).xy * sgn * 0.5)) + (c.base.xy >> vec2u(level))) << vec2u(level), c.info & 7u);
-    if (level > 0u && ((looks[quad_id(i.mat)].info >> 25u) & 1u) == 1u) { return vec4f(seen_colour(quad_id(i.mat), sn), 1.0); }
+    if (level > 0u && ((looks[quad_id(i.mat)].info >> 25u) & 1u) == 1u) {
+        // its one colour in patches of a quarter cell, darker and lighter: from afar a painting is no more than that
+        let bit = vec3i(floor(i.local * 4.0 - axis(a) * sgn * 0.5)) + (c.base >> vec3u(level)) * 4;
+        let tone = select(mix(0.55, 1.2, hash(bit)), 1.0, (g.opt.x & 4u) != 0u);
+        return vec4f(seen_colour(quad_id(i.mat), sn) * tone, 1.0);
+    }
     // far glass: its one colour, half clear (ADR 0081)
     if (level > 0u && is_glass(quad_id(i.mat))) { return vec4f(seen_colour(quad_id(i.mat), sn), 0.45); }
     let col = texel_a(i.mat, i.dir, cell, t, f.z, sn);

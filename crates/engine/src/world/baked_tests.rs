@@ -2384,8 +2384,9 @@ fn joint_caves_are_common_and_walked_into_from_open_ground() {
 /// colour's spike; "those tree LODs are still quite ugly", 2026-12-02: from 150 to 400 m every tree was a flat-topped
 /// prism of leaves from the ground to its crown's top, a 4 m one as wide as the widest of four points found). At
 /// levels 1 and 2 the ground keeps its height and its block, and the tile lists the cells half full or more of
-/// the level-0 trees' wood and leaves, or a quarter full of wood: a crown hangs over air, the trees keep their
-/// volume (1.22 and 1.30 of it on this planet: the trunks are fattened, 1 m to 2), a trunk alone is a cell at 2 m,
+/// the level-0 trees' wood and leaves, a quarter full of wood, a quarter full of leaves at 2 m, or with a trunk and a
+/// sixteenth of leaves (these are leaves: a spruce was a bare pole, or cubes in the air, bug 2026-12-23_14-26-43): a crown hangs over air, the trees keep their
+/// volume (1.59 and 1.65 of it on this planet: the trunks and the thin tiers are fattened), a trunk alone is a cell at 2 m,
 /// and two tiles agree on the columns they share.
 #[test]
 fn a_far_tree_is_its_blocks_counted_into_larger_cells() {
@@ -2435,9 +2436,9 @@ fn a_far_tree_is_its_blocks_counted_into_larger_cells() {
                         fine += 1;
                     }
                 }
-                // a listed cell is where its blocks are: half full, or a quarter of wood; else a trunk's foot
-                // under its trunk, or the fullest of leaves of a column with a trunk and no full cell
-                let full = |c: &[i32; 2]| (c[0] + c[1]) * 2 >= q * q * q || c[1] * 4 >= q * q * q;
+                // a listed cell is where its blocks are (`full`); else a trunk's foot under its trunk (at 2 m its leaves), or the fullest of leaves of a column with a trunk and no full cell
+                let crown = |c: &[i32; 2]| c[1] >= q / 2 && c[0] * 16 >= q * q * q;
+                let full = |c: &[i32; 2]| crown(c) || q == 2 && c[0] >= 2 || (c[0] + c[1]) * 2 >= q * q * q || c[1] * 4 >= q * q * q;
                 let col = (u + v * P) as u16;
                 let listed: Vec<(i32, u16)> = t.plants.iter().filter(|p| p.0 == col).map(|p| (p.1, p.2)).collect();
                 assert!(listed.windows(2).all(|w| w[0].0 < w[1].0), "by layer");
@@ -2446,8 +2447,9 @@ fn a_far_tree_is_its_blocks_counted_into_larger_cells() {
                 }
                 for &(z, m) in &listed {
                     let c = n.get(&z).copied().unwrap_or([0; 2]);
-                    let foot = c[1] > 0 && trunk(m) && listed.contains(&(z + 1, m));
+                    let foot = c[1] > 0 && trunk(m) && listed.iter().any(|l| l.0 == z + 1 && (q == 2 || l.1 == m));
                     let alone = !n.values().any(full) && c[0] > 0 && n.values().all(|o| o[0] <= c[0]) && listed.iter().filter(|l| !trunk(l.1)).count() == 1;
+                    assert!(!crown(&c) || !trunk(m), "level {level} column {u} {v} layer {z}: {c:?} is a pole through a crown");
                     assert!(full(&c) || foot || alone, "level {level} column {u} {v} layer {z}: {c:?} of {} is no cell", q * q * q);
                     feet += (!full(&c) && foot) as u32;
                     lone += (!full(&c) && !foot) as u32;
@@ -2462,7 +2464,7 @@ fn a_far_tree_is_its_blocks_counted_into_larger_cells() {
             }
         }
         let kept = cells as f64 * (q * q * q) as f64 / fine as f64;
-        assert!(fine > 1000 && (0.7..1.5).contains(&kept), "level {level}: {cells} cells are {kept:.2} of the volume of {fine} blocks");
+        assert!(fine > 1000 && (0.7..1.8).contains(&kept), "level {level}: {cells} cells are {kept:.2} of the volume of {fine} blocks");
         assert!(hung > 0 && shared > 0, "level {level}: {hung} cells over air, {shared} seams looked at");
         assert!(wood > 0 || level > 1, "a trunk alone is a cell at 2 m");
         assert!(feet > 0 || level > 1, "no trunk's foot at 2 m");

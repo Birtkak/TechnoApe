@@ -683,13 +683,16 @@ impl Body {
                                 }
                             }
                             // (half full of anything, or a quarter of wood: a trunk of one block through a 2 m cell)
-                            let full = |n: [u16; 2]| (n[0] + n[1]) as i32 >= q * q * q / 2 || n[1] as i32 >= q * q * q / 4;
+                            // or leaves round a trunk, a sixteenth of it, and at 2 m a quarter of leaves alone: a spruce's tiers are thin, and it was a bare pole
+                            // at 2 m and cubes in the air at 4 m
+                            let crown = |n: [u16; 2]| n[1] as i32 >= q / 2 && n[0] as i32 * 16 >= q * q * q;
+                            let full = |n: [u16; 2]| crown(n) || q == 2 && n[0] >= 2 || (n[0] + n[1]) as i32 >= q * q * q / 2 || n[1] as i32 >= q * q * q / 4;
                             let thin = !cells.iter().any(|c| full(c.1)) && cells.iter().map(|c| c.1[1]).sum::<u16>() >= 2;
                             let fullest = cells.iter().filter(|c| thin && c.1[0] > 0).max_by_key(|c| (c.1[0], c.0)).map(|c| c.0);
                             cells.sort_unstable_by_key(|c| c.0);
-                            let mut put: Vec<(i32, u16)> = cells.iter().filter(|c| full(c.1) || fullest == Some(c.0)).map(|c| (c.0, c.2[(full(c.1) && c.1[1] > c.1[0]) as usize])).collect();
+                            let mut put: Vec<(i32, u16)> = cells.iter().filter(|c| full(c.1) || fullest == Some(c.0)).map(|c| (c.0, c.2[(full(c.1) && !crown(c.1) && c.1[1] > c.1[0]) as usize])).collect();
                             // a trunk's foot: its lowest block in a cell it does not fill, or the trunk stands over the ground
-                            let feet: Vec<(i32, u16)> = cells.iter().filter(|c| c.1[1] > 0 && !put.iter().any(|p| p.0 == c.0) && put.contains(&(c.0 + 1, c.2[1]))).map(|c| (c.0, c.2[1])).collect();
+                            let feet: Vec<(i32, u16)> = cells.iter().filter(|c| c.1[1] > 0 && !put.iter().any(|p| p.0 == c.0) && put.iter().any(|p| p.0 == c.0 + 1 && (q == 2 || p.1 == c.2[1]))).map(|c| (c.0, c.2[1])).collect();
                             put.extend(feet);
                             put.sort_unstable();
                             for (zc, m) in put {
