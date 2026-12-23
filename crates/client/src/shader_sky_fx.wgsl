@@ -507,7 +507,7 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
         return o;
     } else {
         // debris: a cube turned by `angle` about an axis of its own; a tumbling square (face 2) the same, a
-        // tenth as thick
+        // tenth as thick (a rigid body's a whole cube: a flame's, rigid.rs `plume`)
         let h = fx_hash(q.a);
         var ax = normalize(vec3f(f32(h & 255u), f32((h >> 8u) & 255u), f32((h >> 16u) & 255u)) - 127.25);
         if (((q.info >> 14u) & 1u) == 1u) {
@@ -516,7 +516,7 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
         }
         let c = cube_corner(dir, k);
         let turn = turn_about(ax, cos(q.angle), sin(q.angle));
-        pb = qp + turn * ((c - 0.5) * q.size * vec3f(1.0, 1.0, select(1.0, 0.1, look == 1u)));
+        pb = qp + turn * ((c - 0.5) * q.size * vec3f(1.0, 1.0, select(1.0, 0.1, look == 1u && ((q.info >> 14u) & 1u) == 0u)));
         nb = turn * (axis(dir / 2u) * select(1.0, -1.0, (dir & 1u) == 1u));
         o.uvw = c;
     }
