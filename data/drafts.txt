@@ -1898,3 +1898,37 @@ data/models/rover.toml
 data/models/rover.png
 data/models/rover charger.toml
 data/models/rover charger.png
+data/models/goat.toml
+data/models/goat.png
+data/models/bison.toml
+data/models/bison.png
+data/models/reindeer.toml
+data/models/reindeer.png
+data/models/fox.toml
+data/models/fox.png
+data/models/gazelle.toml
+data/models/gazelle.png
+data/models/zebra.toml
+data/models/zebra.png
+data/models/camel.toml
+data/models/camel.png
+data/models/tortoise.toml
+data/models/tortoise.png
+data/models/penguin.toml
+data/models/penguin.png
+data/models/frog.toml
+data/models/frog.png
+data/models/crab.toml
+data/models/crab.png
+data/models/gull.toml
+data/models/gull.png
+data/models/duck.toml
+data/models/duck.png
+data/models/robin.toml
+data/models/robin.png
+data/models/parrot.toml
+data/models/parrot.png
+data/models/heron.toml
+data/models/heron.png
+data/models/reef fish.toml
+data/models/reef fish.png

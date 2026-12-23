@@ -504,7 +504,7 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
   around the spot, never on water, and (generation and drift) only where the animal's whole box is clear
   (`stand_clear`, `phys::blocked`); a spot that is not clear tries the next. `stand` itself is unchanged: `move_on`'s
   climb-out and `/spawn <creature> live` still use it [0083, 0100].
-- **Herds by biome** [0083]: grassland deer and hare; temperate forest deer and boar; cold forest deer and hare;
+- **Herds by biome** [0083] (seventeen more kinds since ADR 0630, 2026-12-23, below): grassland deer and hare; temperate forest deer and boar; cold forest deer and hare;
   savanna deer and boar; dry scrub hare and boar; tundra and alpine hare; rain forest and wetland boar. Shares 0.3,
   0.3, 0.25 a site. Deer (`data/models/deer.toml`) and hare (`hare.toml`) are quadruped drafts with voices
   `deer.call` and `hare.squeak` in `data/sounds.toml`; deer run at 7 m/s, hare at 6.
@@ -582,7 +582,7 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
 
 - Kinds per biome, shares, herd sizes, deer and hare looks, flee distance 10 m and speed 2.5 m/s, the drift's pace
   (an eighth of walk speed) and that it runs across nights: still the developer's to confirm [0083].
-- Hostile creatures; combat and hurting an animal, drops, breeding, taming; birds, fish and animals on Luna;
+- Hostile creatures; combat and hurting an animal, drops, breeding, taming; animals on Luna;
   footfall sounds on live animals; a collision box per kind; a herd's minds living on while nobody sees it; culling
   met sites the seed makes again empty (`shortcut:` in `Herds::to_bytes`); pens (a path or "enclosed" rule for the
   drift) [0083].
@@ -726,6 +726,37 @@ Open: a hard landing or a thump as a noise; a calmer kind (a boar) that only loo
   (dying out of water), bubbles. Known: its hit sphere is a land animal's (0.3 m at its scale, its centre 0.27 m
   over its feet), generous for a fish; a fish in water shallower than 1.5 m (a block changed under it) is not swum;
   the herds' bytes name the new kind, so recordings made before hash their herds otherwise (as with every kind added).
+
+### Seventeen more animals, birds that fly and float (ADR 0630, 2026-12-23)
+- The developer asked for more animals (and no cooking, ruins or other lore things yet). Which kinds, where they live and every number
+  is Claude's default, to judge: only real, peaceful animals, on Terra only; none bites, what is hostile stays the developer's call.
+- **Kinds and lands** (`data/herds.toml`): goat (alpine, montane forest, dry scrub), bison (grassland, steppe), reindeer (tundra, forest
+  tundra), fox (temperate and cold forest, grassland), gazelle and zebra (savanna; gazelle in dry forest too), camel (desert, oasis),
+  tortoise (desert, dry scrub), penguin (ice), frog (wet lands, rain forest), crab (beach, mangrove, salt marsh), gull (coasts), duck
+  (wet lands, lakes), robin (mild and cold forests, grassland), parrot (rain forest, dry forest, mangrove), heron (wet lands), reef fish
+  (warm reef). Every land biome has animals now; ice, desert, beach, bog, mangrove and salt marsh had none.
+- **The new rows stand after the old ones**, so a site that made a land herd before makes the same one; they fill sites that were empty. (On
+  deep water a floater never takes the land roll, so fish keep theirs; but crabs, frogs or herons that find a shore beside it stand there
+  instead of the fish.) No generation gate: sites already met keep what they hold, as with fish. A kind may have more than one row (another share elsewhere); a
+  biome's shares add up to at most 1 (tested).
+- **A water row may name biomes** (amends 0299): then it is only for the water there (ducks on inland water, gulls on the shelf, reef
+  fish on the reef); it takes a creature that `swims` or `floats`.
+- **Birds** (`flies`, `beat`; `herds::fly`): scared, and in one wander of three, a bird takes wing: no gravity, up at 3 m/s to 9 m over the
+  ground (4 to 7 m for a wander), along its heading, turning where a block stands ahead; then it glides down at 2 m/s and lands on what
+  is under it, a tree's crown too, but never on deep water unless it `floats`, nor on lava:
+  there it goes home first, over a cliff if need be (so a land bird's home is always land). The same minds as every animal: no new state
+  in the save. On the wire a bird in the air has the `act` `herds::FLYING` (6, after the minds).
+- **Floating** (`floats`; `herds::float`): on water over 0.7 m deep it sits at the top and paddles, turning at the shore.
+- **The walk rig**: `hop` (frog, robin: all legs together, the body up by that many voxels once a cycle), and the clip `fly` (wings folded
+  along the body on the ground, swung out and beating in the air). A crab is a hexapod whose model faces its own left, so it goes sideways.
+- **Drawn no further than it can be seen**: an animal shows to 200 times its size, 128 m at most (a robin 50 m), so small ones in a wood
+  cost only near the player.
+- **Models** are drawn by `tools/paint_animals.py` (on `paint_figures.py`'s boxes), not by hand. **Voices** are eleven code-made rows of
+  `data/sounds.toml`; the robin uses `bird`, the reindeer `deer.call`; nobody has heard them yet. Meat is raw meat (reef fish: raw fish);
+  frog, robin and parrot leave nothing.
+- `/spawn <creature> live` reached only the client's preview, which refused it; it goes to the server now, two-word names too.
+- Open: a frozen sea counts as water (a robin crosses the ice, a penguin herd is on land ice only), birds that perch on purpose, nests and eggs, flocks that fly in a shape, recorded voices, ducks that walk from land into
+  the water without flying, a tortoise that hides instead of walking off, a collision box per kind (all have the ape's).
 
 ### Leaf decay [0413, 2026-12-09]
 The developer: "we will need leaf decay like mc". A cell turned to air beside leaves (a dig, a fall, a burn out) looks at the leaves

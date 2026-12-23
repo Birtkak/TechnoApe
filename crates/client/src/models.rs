@@ -2027,8 +2027,15 @@ fn tweak(m: &Model, poses: &mut [Mat4], a: &Act) {
     posed(m, poses, a);
 }
 
-/// The clip each `herds::Mind` plays, by its number: stand, graze, wander, flee, sleep.
-pub const ACT_CLIPS: [&str; 6] = ["a.idle", "a.eat", "a.walk", "a.run", "a.idle", "a.run"];
+/// The clip each `herds::Mind` plays, by its number: stand, graze, wander, flee, sleep, charge; then a bird in the air
+/// (`herds::FLYING`).
+pub const ACT_CLIPS: [&str; 7] = ["a.idle", "a.eat", "a.walk", "a.run", "a.idle", "a.run", "a.fly"];
+
+/// How far an animal is drawn, m, for one `size` m at its widest: a small one no further than it is a few pixels (a robin 50 m,
+/// a hare the whole of `NEAR_M`), so a wood full of birds costs only the near ones.
+fn drawn_to(size: f32) -> f64 {
+    (size as f64 * 200.0).min(NEAR_M)
+}
 
 /// Every creature row's clips for live animals on its model (ADR 0083): `a.idle`, `a.eat`, `a.walk` at its walk
 /// speed and `a.run` at its run speed. A row the models refuse is skipped (its animals stand unanimated).
@@ -2052,8 +2059,8 @@ fn animal_clips(list: &mut [Loaded], text: &str) {
         if c.check(Some(&l.model), &|_| true).is_err() {
             continue;
         }
-        let mut clips = vec![engine::creatures::idle(&l.model, &c), engine::creatures::act(&l.model, &c, "eat"), engine::creatures::walk(&l.model, &c, c.walk_speed), engine::creatures::walk(&l.model, &c, c.run_speed), engine::creatures::act(&l.model, &c, "hurt")];
-        for (k, n) in clips.iter_mut().zip(["a.idle", "a.eat", "a.walk", "a.run", "a.hurt"]) {
+        let mut clips = vec![engine::creatures::idle(&l.model, &c), engine::creatures::act(&l.model, &c, "eat"), engine::creatures::walk(&l.model, &c, c.walk_speed), engine::creatures::walk(&l.model, &c, c.run_speed), engine::creatures::act(&l.model, &c, "hurt"), engine::creatures::act(&l.model, &c, "fly")];
+        for (k, n) in clips.iter_mut().zip(["a.idle", "a.eat", "a.walk", "a.run", "a.hurt", "a.fly"]) {
             k.name = n.into();
         }
         l.model.clips.retain(|k| !k.name.starts_with("a."));
@@ -2951,7 +2958,8 @@ impl Models {
             let x = up.cross(z);
             let o = a.pos - (x + z) * 0.5;
             let (cam, turn) = cams[0];
-            if (o - cam).length() > NEAR_M {
+            let [lo, hi] = self.list[m].0.bounds;
+            if (o - cam).length() > drawn_to((hi - lo).max_element() * a.scale) {
                 continue;
             }
             let model = &self.list[m].0.model;

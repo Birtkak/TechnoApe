@@ -2376,7 +2376,8 @@ impl App {
             }
             // /spawn <creature>[:speed] stands a row of data/creatures.toml walking in place three metres ahead
             // (the way the body faces), in the first air there: the developer's preview (ADR 0053)
-            if let Some(n) = line.strip_prefix("/spawn").filter(|n| n.is_empty() || n.starts_with(' ')) {
+            // (`/spawn <creature> live` is the server's: a real one)
+            if let Some(n) = line.strip_prefix("/spawn").filter(|n| (n.is_empty() || n.starts_with(' ')) && !n.trim_end().ends_with(" live")) {
                 let mut cell = self.world.block_at(self.me.pos + self.me.fwd * 3.0);
                 for _ in 0..8 {
                     if !Shape::one(cell).fits(&self.world) || !BLOCKS.solid(self.world.block(cell)) {
