@@ -19,7 +19,9 @@ impl Server {
     pub(super) fn choose(&mut self, i: usize, at: Block, recipe: Option<String>) {
         // (mission control: its gantry's next destination)
         if self.exists(at) && crate::space::is_control(self.world.block(at)) {
-            self.next_course(i, at);
+            if !self.clients[i].busy(self.tick, 4) {
+                self.next_course(i, at);
+            }
             return;
         }
         let c = &self.clients[i];

@@ -13,6 +13,10 @@ const JOBS: usize = 64;
 const LOOKS: usize = 1024;
 /// How far apart the cells of one builder's trip lie at most, m.
 const TRIP_M: f64 = 12.0;
+/// The most cells laid out or marked at once on the server, and the most drawn on all plans together: every client that joins is told the
+/// first, the save holds both, and without an end one player could make either too big for them.
+pub(super) const LAID: usize = 1 << 17;
+pub(super) const DRAWN: usize = 1 << 18;
 
 /// What a laid-out cell is to become: a block (`AIR`: taken away), and the recipe an assembler there makes.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -86,7 +90,15 @@ impl Saved {
         self.stations.retain(|s| on(&s.0) && s.1.is_finite());
         self.plans.retain(|p| on(&p.0) && known(&p.1));
         self.drawn.iter_mut().for_each(|d| d.1.cells.retain(|c| known(&c.1)));
+        // (a plan's turn is of four and its cells lie within a plan's side: both are reckoned with)
+        self.drawn.retain(|d| d.0 != 0 && d.0 < u64::MAX);
+        for (_, p) in &mut self.drawn {
+            p.look %= 4;
+            p.cells.retain(|c| c.0.iter().all(|o| o.unsigned_abs() < robots::PLAN_SIDE as u32));
+            p.cells.truncate(robots::PLAN_CELLS);
+        }
         self.robots.retain(|r| {
+            let on = |b: &Block| b.body == r.to.body && on(b);
             let job = match &r.job {
                 Job::Fetch { at, to, .. } => on(at) && on(to),
                 Job::Bring { to } => on(to),
@@ -256,7 +268,8 @@ impl Server {
         r.air = s.robots.iter().map(|b| (b.id, Robot { start: 0, ticks: (b.ticks as u64).saturating_sub(b.start) as u32, ..b.clone() })).collect();
         r.plans = s.plans.iter().map(|(b, w)| (key(*b), w.clone())).collect();
         r.drawn = s.drawn.iter().cloned().collect();
-        r.next = s.next;
+        // (no robot sent out gets the number of one in the air)
+        r.next = s.robots.iter().map(|b| b.id).fold(s.next, u32::max);
     }
 
     fn robot_nets(&mut self) {
@@ -777,7 +790,7 @@ impl Server {
             }
         }
         for (b, block) in lost {
-            if self.world.block(b) != block && !self.bots.plans.contains_key(&key(b)) && self.net_of(b).is_some() {
+            if self.bots.plans.len() < LAID && self.world.block(b) != block && !self.bots.plans.contains_key(&key(b)) && self.net_of(b).is_some() {
                 self.bots.plan(key(b), Want { block, choice: None });
             }
         }
@@ -791,6 +804,10 @@ impl Server {
         if c.vitals.dead.is_some() || c.spectator || self.world.block_centre(at).distance(c.phys.pos) > REACH {
             return true;
         }
+        if self.clients[i].busy(self.tick, 4) {
+            return true;
+        }
+        let c = &self.clients[i];
         let (id, look) = (c.player.id, edit::look_turn(&self.world, at, c.phys.fwd) as u8);
         let line = if tool == Tool::Lay {
             self.lay_out(at, held.payload, look)
@@ -840,7 +857,13 @@ impl Server {
             return format!("Too much for one plan: {} blocks, at most {}.", cells.len(), robots::PLAN_CELLS);
         }
         let n = cells.len();
-        let id = self.bots.drawn.keys().next_back().map_or(1, |k| k + 1);
+        let plan = Plan { cells, look };
+        // (the same drawn again is the same plan)
+        let same = self.bots.drawn.iter().find(|d| *d.1 == plan).map(|d| *d.0);
+        if same.is_none() && !self.plan_room(n) {
+            return "Every plan there is room for is drawn: burn or grind up some drawn plans first.".into();
+        }
+        let id = same.unwrap_or_else(|| self.bots.drawn.keys().next_back().map_or(1, |k| k + 1));
         let c = &mut self.clients[i];
         let Some(s) = c.slots[k] else { return String::new() };
         // one blank becomes a drawn one: in the hand, or in a free slot when there are more
@@ -855,14 +878,32 @@ impl Server {
         c.inv_dirty = true;
         *self.item_made.entry(s.item).or_default() -= 1;
         *self.item_made.entry(new.item).or_default() += 1;
-        self.bots.drawn.insert(id, Plan { cells, look });
+        self.bots.drawn.insert(id, plan);
         format!("Drawn: {n} blocks. Use it on the ground to lay it out: the first corner goes on top of that block.")
+    }
+
+    /// Whether `n` more cells can be drawn; when not, the plans no item has any more are forgotten first.
+    fn plan_room(&mut self, n: usize) -> bool {
+        let full = |s: &Server| s.bots.drawn.values().map(|p| p.cells.len()).sum::<usize>() + n > DRAWN;
+        if full(self) {
+            let item = robots::drawn(1).item;
+            let flown = self.space.kept.flights.iter().flat_map(|f| f.cargo.iter().copied());
+            let held: std::collections::HashSet<u64> = self.stacks_held().chain(flown).filter(|s| s.item == item).map(|s| s.payload).collect();
+            self.bots.drawn.retain(|id, _| held.contains(id));
+        }
+        !full(self)
+    }
+
+    /// Whether `n` more cells can be laid out or marked.
+    fn laid_room(&self, n: usize) -> Result<(), String> {
+        let had = self.bots.plans.len();
+        if had + n <= LAID { Ok(()) } else { Err(format!("Too much is laid out already: {had} blocks wait for robots, at most {LAID}.")) }
     }
 
     /// Plan `id` laid out with its first corner on top of `at`, turned with the look; all of it laid out there already: taken back.
     pub(super) fn lay_out(&mut self, at: Block, id: u64, look: u8) -> String {
         let Some(plan) = self.bots.drawn.get(&id).cloned() else { return "Nothing is drawn on this plan.".into() };
-        let turn = (4 + look - plan.look) % 4;
+        let turn = (4 + look % 4 - plan.look % 4) % 4;
         let mut twins: HashMap<u16, u16> = HashMap::new();
         let (mut cells, mut taken) = (Vec::new(), 0);
         for (o, w) in plan.cells {
@@ -883,6 +924,9 @@ impl Server {
             return format!("Taken back: {} blocks.", cells.len());
         }
         let n = cells.len();
+        if let Err(why) = self.laid_room(n) {
+            return why;
+        }
         self.robot_nets();
         let near = cells.iter().filter(|c| self.net_of(unkey(c.0)).is_some()).count();
         for (k, w) in cells {
@@ -904,6 +948,9 @@ impl Server {
         if !cells.is_empty() && cells.iter().all(|k| marked(self, k)) {
             cells.iter().for_each(|k| self.bots.unplan(*k));
             return format!("Left standing: {} blocks.{back}", cells.len());
+        }
+        if let Err(why) = self.laid_room(cells.len()) {
+            return why;
         }
         for k in &cells {
             self.bots.plan(*k, Want { block: AIR, choice: None });
