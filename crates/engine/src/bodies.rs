@@ -646,7 +646,7 @@ mod tests {
     use super::*;
 
     /// A new world's making as the title's Create world bakes it (`get_all`), seconds and each map's hash: the 8 km
-    /// world of BAKE_SEED (BAKE_N= another size, BAKE_GEN= another generation; maps kept under crates/engine/saves/bakes)
+    /// world of BAKE_SEED (BAKE_N= another size, BAKE_GEN= another generation, BAKE_FROM= the first row; maps kept under crates/engine/saves/bakes)
     /// (BAKE_LAPS=1 cargo test -p engine --profile play --lib a_new_worlds_bake -- --ignored --nocapture).
     #[test]
     #[ignore]
@@ -654,7 +654,7 @@ mod tests {
         let env = |k: &str, d: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
         let (seed, n, gen) = (env("BAKE_SEED", 4242), env("BAKE_N", NEW_TERRA), env("BAKE_GEN", crate::world::GENERATION as i32) as u8);
         let rows = of(gen);
-        let todo: Vec<_> = sizes(rows, n, moon_columns(n)).into_iter().zip(rows).filter_map(|(k, r)| r.bake.clone().map(|b| (b, seed, k))).collect();
+        let todo: Vec<_> = sizes(rows, n, moon_columns(n)).into_iter().zip(rows).skip(env("BAKE_FROM", 0) as usize).filter_map(|(k, r)| r.bake.clone().map(|b| (b, seed, k))).collect();
         let t = std::time::Instant::now();
         let maps = get_all(todo, gen);
         eprintln!("[bake] a new world of seed {seed} planet {n} generation {gen}: {:.1} s", t.elapsed().as_secs_f64());
