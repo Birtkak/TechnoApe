@@ -9,6 +9,8 @@ pub use engine::net::{look_of, LOOKS};
 pub const IDLE: &str = "p.idle";
 pub const WALK: &str = "p.walk";
 pub const RUN: &str = "p.run";
+/// Off the ground, neither flying nor swimming: a jump or a fall.
+pub const AIR: &str = "p.air";
 /// The flinch a hurt figure plays (ADR 0229; `creatures::act`'s "hurt").
 pub const HURT: &str = "p.hurt";
 
@@ -17,11 +19,12 @@ pub const SWIM_LEAN: f32 = 1.2;
 const TREAD: f64 = 0.35;
 
 /// Clip of a figure at `speed` m/s doing `state` (`Mover`'s bits), its time after `strode` m and `t` s, and its lean:
-/// steps as long at any speed, so feet don't slide; a swimmer kicks; a flyer stands.
+/// steps as long at any speed, so feet don't slide; a swimmer kicks; a flyer stands; one in a jump or a fall draws its knees up.
 pub fn clip_at(speed: f64, state: u8, strode: f64, t: f64) -> (&'static str, f64, f32) {
     use engine::phys::{SPRINT, WALK as V};
     match speed {
         _ if state & Mover::SWIMMING != 0 && state & (Mover::GROUND | Mover::FLYING) == 0 => (WALK, strode / V + t * TREAD, SWIM_LEAN),
+        _ if state & (Mover::GROUND | Mover::FLYING) == 0 => (AIR, t, 0.0),
         _ if state & Mover::GROUND == 0 => (IDLE, t, 0.0),
         v if v > V * (1.0 + SPRINT) * 0.5 => (RUN, strode / (V * SPRINT), 0.0),
         v if v > 0.3 => (WALK, strode / V, 0.0),
@@ -295,7 +298,7 @@ mod tests {
         assert_eq!(clip_at(0.0, g, 7.0, 3.0), (IDLE, 3.0, 0.0));
         assert_eq!(clip_at(V, g, V * 2.0, 3.0), (WALK, 2.0, 0.0), "two seconds of walking is two seconds of the walk");
         assert_eq!(clip_at(V * SPRINT, g | Mover::SPRINT, V * SPRINT * 2.0, 3.0), (RUN, 2.0, 0.0));
-        assert_eq!(clip_at(V, 0, 7.0, 3.0), (IDLE, 3.0, 0.0), "in the air it does not walk");
+        assert_eq!(clip_at(V, 0, 7.0, 3.0), (AIR, 3.0, 0.0), "in the air it does not walk");
         assert_eq!(clip_at(30.0, Mover::FLYING, 7.0, 3.0), (IDLE, 3.0, 0.0), "nor flying");
         assert_eq!(clip_at(30.0, Mover::FLYING | Mover::SWIMMING, 7.0, 3.0), (IDLE, 3.0, 0.0), "a flyer through water stands");
         // a swimmer lies forward and kicks, also at rest; wading with its feet down it walks upright

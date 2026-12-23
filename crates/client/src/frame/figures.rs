@@ -188,9 +188,9 @@ impl App {
             let held = self.inv.get(self.slot).copied().flatten().map(|s| crate::models::stack_name(s).into_owned());
             let pitch = eye.fwd.dot(eye.up).clamp(-1.0, 1.0).asin() as f32;
             // lain on a bed: on its back along it (the developer, 2026-11-28)
-            let ((feet, fwd), lean, pitch) = match crate::looks::lain(&self.world, feet) {
-                Some(l) => (l, crate::looks::LIE_LEAN, 0.0),
-                None => ((feet, eye.fwd), lean, pitch),
+            let ((feet, fwd), clip, lean, pitch) = match crate::looks::lain(&self.world, feet) {
+                Some(l) => (l, crate::looks::IDLE, crate::looks::LIE_LEAN, 0.0),
+                None => ((feet, eye.fwd), clip, lean, pitch),
             };
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
@@ -212,9 +212,9 @@ impl App {
                 continue;
             }
             let (clip, t, lean) = crate::looks::clip_at(speed, s.state, s.strode, clock + o.id as f64 * 0.37);
-            let ((feet, fwd), lean, pitch) = match crate::looks::lain(&self.world, feet) {
-                Some(l) => (l, crate::looks::LIE_LEAN, 0.0),
-                None => ((feet, fwd), lean, s.pitch),
+            let ((feet, fwd), clip, lean, pitch) = match crate::looks::lain(&self.world, feet) {
+                Some(l) => (l, crate::looks::IDLE, crate::looks::LIE_LEAN, 0.0),
+                None => ((feet, fwd), clip, lean, s.pitch),
             };
             figures.push(crate::models::Figure {
                 id: o.id,

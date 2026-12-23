@@ -602,3 +602,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0592 | The map has a Factory view (P): what is made and used a minute, and which machines stand still and why | [player-and-feel.md](player-and-feel.md) - The map's Factory view | in force |
 | 0593 | The monolith's sides are carved inward with signs (cut cells are air, its outline as before), its light has a `glow` over its colour and a halo in the air | [bake-and-landforms.md](bake-and-landforms.md) - The monolith | in force |
 | draft | A figure carries: the worn pack is drawn on its back, its arms hang bent and swing less, what it holds is held out before it | [player-and-feel.md](player-and-feel.md) - A figure carries | in force |
+| draft | Apes true to life: new models for the twenty looks, a body that leans, rolls and turns in its stride, a jump's pose, clips that run into each other | [player-and-feel.md](player-and-feel.md) - Apes true to life | in force |
