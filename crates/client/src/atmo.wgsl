@@ -6,7 +6,7 @@
 // and from orbit the air is a lit rim round the planet. Shared by the sky (shader_sky_fx.wgsl `sky_colour`) and
 // the composite (post.wgsl). The planet is small (a 3.9 km sea radius against Earth's 6371 km), so the air is
 // Earth's made thicker and lower (the developer's rule: realistic but exaggerated): scale heights of 500 m and
-// 150 m, Rayleigh 12 and Mie 2 times Earth's, its top 1500 m over the sea (engine `AIR_TOP_M`). On a world this
+// 150 m, Rayleigh 12 and Mie 2 times Earth's, thinning to nothing 2500 m over the sea (frame.rs `SKY_TOP`). On a world this
 // curved the sun's path through the air is at most ~4 air masses, too short to redden a sunset, so the sun's own
 // path is taken as on a world ATMO_SUN_X times as wide (up to ~25 air masses, as the old tint's 28), and for an eye in
 // the air the sun's height at every step is its height over the eye's horizon: on so curved a world the sun stands
@@ -22,7 +22,9 @@ const ATMO_G: f32 = 0.6;
 // lavender where the scattering alone leaves a yellow-green grey (Earth's numbers, as much thicker as the air's blue
 // is, twice for its column against the air's, and 2.5 times over: a dusk on so small a world is short)
 const ATMO_BO: vec3f = vec3f(0.65e-6, 1.88e-6, 0.085e-6) * 12.0 * 2.0 * 2.5;
-const ATMO_TOP: f32 = 1500.0;
+const ATMO_TOP: f32 = 2500.0;
+// exp(-ATMO_TOP / ATMO_HR), taken off the density so it is none at the top: cut off, the rim from space had a hard edge
+const ATMO_END: f32 = 0.0067379;
 const ATMO_SUN_X: f32 = 25.0;
 // the light scattered more than once, as a share of the single scattering's with no preferred direction
 const ATMO_MS: f32 = 0.3;
@@ -79,7 +81,7 @@ fn atmo_step(o: vec3f, d: vec3f, t: f32, dt: f32, s: vec3f, rg: f32, eye_up: vec
     let p = o + d * t;
     let r = length(p);
     let h = max(r - rg, 0.0);
-    let rr = exp(-h / ATMO_HR);
+    let rr = max(exp(-h / ATMO_HR) - ATMO_END, 0.0);
     let rm = exp(-h / ATMO_HM);
     let step = (ATMO_BR * rr + vec3f(ATMO_BME * rm)) * dt;
     let tv = exp(-(od + step * 0.5));

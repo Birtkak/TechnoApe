@@ -428,12 +428,13 @@ impl App {
             .fold((f64::MAX, 0), |a, b| if b.0 < a.0 { b } else { a });
         let air = (1.0 - over_air.max(0.0) / engine::world::AIR_TOP_M).clamp(0.0, 1.0) as f32;
         let Heard { title, here, blow, t, wet, flash } = self.hear(dt, &p, cf, day, air, over_air);
+        let air = sky_left(over_air);
         let (sky_m, b0) = (&self.world.sky, &self.world.bodies[0]);
         // The thin dusty air of a world of dust storms (Mars): `air` for the picture alone, from here on; what the ear, the lungs and
         // the weather take of it (above) stays the airless body's.
         let desert = if title || engine::duststorm::row(&self.world, cf).is_none() { None } else {
             let up = (x - self.world.pose(cf, wt).centre).length() - self.world.bodies[cf].radius;
-            let thin = (1.0 - up.max(0.0) / engine::world::AIR_TOP_M).clamp(0.0, 1.0) as f32;
+            let thin = sky_left(up);
             (thin > air).then(|| (thin, engine::duststorm::thick(&self.world, cf, wt) as f32, engine::duststorm::light(&self.world, cf, wt) as f32))
         };
         // An air so thick that its cloud never opens (Venus's): whole under its deck, gone over it, where the sky is space's
@@ -1380,6 +1381,14 @@ pub(crate) fn dusty(sky: Vec3, tau: f32) -> (Vec3, f32, f32) {
     (sky.lerp(brown, 1.0 - sun) * light, sun, light)
 }
 
+/// Where the last of a planet's sky is gone, metres over its datum (atmo.wgsl `ATMO_TOP`).
+const SKY_TOP: f64 = 2500.0;
+/// The share of a planet's sky still round an eye `up` metres over its datum: as good as in step with the height near the ground, then
+/// ever slower to nothing at `SKY_TOP`, so a climb has no height where the sky ends.
+fn sky_left(up: f64) -> f32 {
+    (1.0 - up / SKY_TOP).clamp(0.0, 1.0).powi(2) as f32
+}
+
 /// The air's pressure at the datum past which its cloud never opens, Pa; and its cloud deck's foot and top over the datum, m
 /// (Venus's own hangs at 48 to 70 km; here as low as a planet of 4 km can carry it, over all but the highest peaks).
 const MURK_PA: f64 = 1e6;
@@ -1580,6 +1589,18 @@ mod tests {
         let at = |m: f64| murk_foot(r, DVec3::new(m / r, 1.0, 0.0).normalize(), cone);
         assert!((150.0..200.0).contains(&at(0.0)) && at(600.0) < 1.0, "{} {}", at(0.0), at(600.0));
         assert!((0..600).all(|m| (at(m as f64) - at(m as f64 + 1.0)).abs() < 1.5), "it glides");
+    }
+
+    /// The sky thins out over the whole climb: never more than a tenth of it in 100 m, and it ends without a kink where atmo.wgsl's air does.
+    #[test]
+    fn the_sky_fades_with_height_and_has_no_edge() {
+        assert!(include_str!("atmo.wgsl").contains(&format!("const ATMO_TOP: f32 = {SKY_TOP:.1};")));
+        assert_eq!((sky_left(-300.0), sky_left(SKY_TOP), sky_left(1e9)), (1.0, 0.0, 0.0));
+        for k in 0..25 {
+            let (a, b) = (sky_left(k as f64 * 100.0), sky_left(k as f64 * 100.0 + 100.0));
+            assert!(a > b && a - b < 0.1, "{k}: {a} to {b}");
+        }
+        assert!(sky_left(SKY_TOP - 100.0) < 0.002);
     }
 
     /// Under the deck her air is whole and over it gone; from the ground the horizon (115 m off) is five sixths lost in the haze and
