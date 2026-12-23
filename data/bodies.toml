@@ -30,6 +30,8 @@
 # radius being 1 - heat of the core's; `density` the crust's rock, the mantle's and the core's metal, kg/m3.
 # `[body.old]`: its `iron`, `density` and `weight_g` (the pull its rock was weighed with) in the worlds before real
 # gravity (generation 8, ADR 0180), where they were not its own. `sun_density` (the home's row): the sun's, kg/m3.
+# `crust`: the world's own bake, by its name in crates/engine/src/bake/crusts.rs (with `stages`, from "crust" on, and
+# `age`); none: the bake its kind, air and stages say.
 # `falls`: meteorites that fall on it by themselves in a year of the home's ([draft] the meteorite falls; 0 if left out:
 # none). The home's alone are made today (crates/server/src/tick.rs `sky_falls`).
 

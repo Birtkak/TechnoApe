@@ -65,7 +65,7 @@ pub fn report(w: &World) -> String {
     // every other body on a planet's crust (Mars, generation 5) or an icy one (the giant's moon, 7): its kinds,
     // heights and the tubes its map marks
     let mut out = out;
-    for p in w.bodies.iter().filter(|b| b.map().is_some_and(|m| engine::bake::mars::is(m.version) || engine::bake::venus::is(m.version) || engine::bake::icy::is(m.version) || engine::bake::mercury::is(m.version))) {
+    for p in w.bodies.iter().filter(|b| b.map().is_some_and(|m| engine::bake::mars::is(m.version) || engine::bake::venus::is(m.version) || engine::bake::icy::is(m.version) || engine::bake::mercury::is(m.version) || engine::bake::crusts::is(m.version))) {
         out = format!("{}, \"{}\": {}}}", &out[..out.len() - 1], p.name.to_lowercase(), planet(p));
     }
     out
@@ -74,9 +74,11 @@ pub fn report(w: &World) -> String {
 /// A planet's crust in the world (Mars, Mercury), or an icy body's: its map's kinds by area of the columns, its heights over
 /// the datum, the world's caves and ore bodies on it (none on a body without rock provinces), and the lava tubes its map marks.
 fn planet(b: &engine::world::Body) -> String {
-    use engine::bake::{icy, mars, mercury, venus};
+    use engine::bake::{crusts, icy, mars, mercury, venus};
     let map = b.map().unwrap();
+    let own: Vec<&str> = crusts::of(map.version).map_or(Vec::new(), |c| c.kinds.iter().map(|k| k.0).collect());
     let (first, kinds): (u8, &[&str]) = match map.version {
+        v if crusts::is(v) => (crusts::first(v), &own),
         v if icy::is(v) => (icy::PLAIN, &icy::KINDS),
         v if mercury::is(v) => (mercury::FIRST, &mercury::KINDS),
         v if venus::is(v) => (venus::PLAIN, &venus::KINDS),

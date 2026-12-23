@@ -784,7 +784,7 @@ pub fn file_at(stages: &[Stage], seed: i32, n: i32, p: &Planet, gen: u8) -> Path
 }
 fn file_v(stages: &[Stage], seed: i32, n: i32, p: &Planet, v: u32) -> PathBuf {
     // every input the bake reads: an icy body's ice also reads the sun's height (a planet's tag as before)
-    let key = match p.icy.or(p.airless).map(|high| if v == version(p) { high } else { p.was }) {
+    let key = match p.crust.map(|_| p.high).or(p.icy).or(p.airless).map(|high| if v == version(p) { high } else { p.was }) {
         Some(high) => format!("{stages:?} {:?} {:016x}", p.age, high.to_bits()),
         None => format!("{stages:?} {:?}", p.age),
     };
@@ -797,6 +797,7 @@ fn file_v(stages: &[Stage], seed: i32, n: i32, p: &Planet, v: u32) -> PathBuf {
 /// (`bake::mercury`).
 pub fn version(p: &Planet) -> u32 {
     match p {
+        Planet { crust: Some(c), .. } => c.version,
         Planet { icy: Some(_), .. } => super::icy::VERSION,
         Planet { hot: true, .. } => super::venus::VERSION,
         Planet { airless: Some(_), .. } => super::mercury::VERSION,
@@ -813,7 +814,8 @@ pub fn makes(p: &Planet, v: u32) -> bool {
     v == version(p) || v == before(p)
 }
 fn before(p: &Planet) -> u32 {
-    version(p) - 1
+    // (the table's worlds are all younger than `world::SAME_MATHS`)
+    if p.crust.is_some() { version(p) } else { version(p) - 1 }
 }
 
 /// Maps of planets' crusts in memory, by file.
@@ -830,6 +832,9 @@ pub fn get_at(stages: &[Stage], seed: i32, n: i32, p: &Planet, gen: u8) -> Arc<M
 fn get_v(stages: &[Stage], seed: i32, n: i32, p: &Planet, v: u32) -> Arc<Map> {
     if let Some(m) = kept(stages, seed, n, p, v) {
         return m;
+    }
+    if let Some(c) = p.crust {
+        return keep(stages, seed, n, p, (c.bake)(&super::crusts::Order { stages, seed, n, age: p.age, high: p.high }));
     }
     let bake = |p: &Planet| match (p.icy, p.airless) {
         (Some(high), _) => super::icy::run(stages, seed, n, high).0,
@@ -974,7 +979,7 @@ mod tests {
     }
 
     fn planet() -> Planet {
-        Planet { name: "Mars".into(), age: 1.0, icy: None, airless: None, was: 0.0, hot: false }
+        Planet { name: "Mars".into(), age: 1.0, icy: None, airless: None, was: 0.0, hot: false, crust: None, high: 0.0 }
     }
 
     /// The bake is the same twice and reads back from its bytes, kept under its own name: read back from that file if
