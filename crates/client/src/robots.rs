@@ -35,7 +35,7 @@ struct Laid(HashMap<Block, HashMap<Block, u16>>);
 
 /// Cells a side of a chunk of laid-out cells, and how far from its middle one lies at most, m.
 const CHUNK: i32 = 16;
-const CHUNK_M: f64 = 20.0;
+const CHUNK_M: f64 = 24.0;
 
 impl Laid {
     fn chunk(b: Block) -> Block {
@@ -52,10 +52,11 @@ impl Laid {
             }
         }
     }
-    /// The cells within `PILE_DRAWN` of `me`.
+    /// The cells within `PILE_DRAWN` of `me`, the nearest chunk's first.
     fn near<'a>(&'a self, w: &'a World, me: DVec3) -> impl Iterator<Item = (Block, u16)> + 'a {
-        let chunks = self.0.iter().filter(move |c| w.block_centre(*c.0).distance(me) <= PILE_DRAWN + CHUNK_M);
-        chunks.flat_map(|c| c.1).map(|(b, m)| (*b, *m)).filter(move |(b, _)| w.block_centre(*b).distance(me) <= PILE_DRAWN)
+        let mut chunks: Vec<_> = self.0.iter().map(|c| (w.block_centre(*c.0).distance(me), c.1)).filter(|c| c.0 <= PILE_DRAWN + CHUNK_M).collect();
+        chunks.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        chunks.into_iter().flat_map(|c| c.1).map(|(b, m)| (*b, *m)).filter(move |(b, _)| w.block_centre(*b).distance(me) <= PILE_DRAWN)
     }
 }
 
@@ -123,11 +124,9 @@ impl App {
         let go = self.robots.plans.near(w, me).filter(|p| p.1 == AIR);
         // shortcut: a block to go under another shows no mark of its own: the top one's stands for it
         let red = BLOCKS.id("red dust");
-        for b in go.map(|p| p.0).take(GHOSTS) {
-            let over = Block { pos: b.pos + glam::IVec3::Z, ..b };
-            if w.block(over) != AIR {
-                continue;
-            }
+        // (looked at a few times over: most of a deep volume lies under its top)
+        let tops = go.take(4 * GHOSTS).map(|p| (p.0, Block { pos: p.0.pos + glam::IVec3::Z, ..p.0 })).filter(|p| w.block(p.1) == AIR);
+        for (b, over) in tops.take(GHOSTS) {
             let info = fx::block_bits(red) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
             let (a, code) = fx::cell_code(fx::gpu_cell(w, over));
             cubes.push(FxGpu { p: [0.0, 0.0, MARK_M - 0.5], size: MARK_M, info, angle: 0.0, a, b: code, body: fx::slot_word(b.body) });
@@ -186,6 +185,9 @@ mod tests {
             assert!(slow.len() > 1000 && slow.len() < all.len());
             assert_eq!(laid.near(&w, me).collect::<HashMap<_, _>>(), slow);
         }
+        // (more than are drawn: those left out are the far ones)
+        let first: Vec<f64> = laid.near(&w, w.block_centre(home)).take(GHOSTS).map(|p| w.block_centre(p.0).distance(w.block_centre(home))).collect();
+        assert!(first.len() == GHOSTS && first.iter().all(|d| *d < 50.0), "{:?}", first.iter().copied().fold(0.0, f64::max));
         all.keys().for_each(|b| laid.set(*b, None));
         assert!(laid.0.is_empty(), "nothing is left of it");
     }
