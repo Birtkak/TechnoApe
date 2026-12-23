@@ -1534,8 +1534,9 @@ impl App {
             }
             "fly" if self.creative => self.flying = !self.flying,
             "fly" if engine::items::drives(&self.inv).is_some() => self.flying = !self.flying && !self.me.on_ground,
-            "fly" if engine::items::suit_worn(&self.inv).is_some_and(|(_, s)| s.drive.is_some()) => self.note("the lunar armour is out of helium-3: use some from your hand".into()),
-            "fly" => self.note("flying is creative's (/playmode creative) or lunar armour's".into()),
+            "fly" if engine::items::suit_worn(&self.inv).is_some_and(|(_, s)| s.drive.is_some()) => self.note("The lunar armour is out of helium-3: use some from your hand".into()),
+            // (without either, two quick jumps are just that: a line about flying in the chat was noise)
+            "fly" => {}
             // Q drops one of the stack in hand on the ground, Ctrl+Q all of it (bugs/2026-11-29_15-07-59), as the
             // inventory's throw; `dropall` all of it by script
             "drop" | "dropall" if self.dead.is_none() && !self.spectator => {
@@ -1922,7 +1923,7 @@ impl App {
         let e = match e {
             sights::Event::Solar { body: GIANT, kind } => match (0..self.world.bodies.len()).find(|&b| self.world.bodies[b].gas) {
                 Some(g) => sights::Event::Solar { body: g, kind },
-                None => return self.note("this world has no gas giant".into()),
+                None => return self.note("This world has no gas giant".into()),
             },
             e => e,
         };
@@ -3338,7 +3339,8 @@ impl App {
         // a spectator aims at nothing: no outline, no look-at panel (it passes through blocks, ADR 0202)
         // (nor does a camera drone's pilot, whose hands are on the console)
         // (nor a ship's pilot, whose hands are on the sticks, [draft])
-        let idle = self.spectator || self.drone.is_some() || self.helm.is_some();
+        // (nor the dead: the outline stood behind the death screen)
+        let idle = self.spectator || self.drone.is_some() || self.helm.is_some() || self.dead.is_some();
         self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
@@ -3356,7 +3358,7 @@ impl App {
         self.aim_cart = if idle { None } else { self.cart_aimed(p.pos, p.fwd) };
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
-        let thing = if self.drone.is_some() || self.helm.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
+        let thing = if self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
         self.aim_thing = thing.filter(|(b, th)| self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
         let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());

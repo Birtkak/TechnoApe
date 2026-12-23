@@ -312,7 +312,7 @@ impl App {
         let Some(d) = self.globe.pick(b, &self.globe.view, at.0 as f64, at.1 as f64) else { return };
         let (lat, lon) = nav::geo(d, self.globe.zeros[b]);
         if !self.creative && !seen.get(globe::texel(lat, lon, seen.size)) {
-            self.note("that land is not charted yet: go and see it first".into());
+            self.note("That land is not charted yet: go and see it first".into());
             return;
         }
         let body = &self.world.bodies[b];
@@ -397,7 +397,7 @@ impl App {
                 let at = self.me.pos;
                 let body = self.world.frame_at(at);
                 if body == INERTIAL {
-                    self.note("no waypoints out in space yet: stand on a body".into());
+                    self.note("No waypoints out in space yet: land somewhere first".into());
                 } else {
                     self.drop_waypoint(body, at - self.world.bodies[body].centre);
                     self.open_new_waypoint();

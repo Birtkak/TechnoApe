@@ -128,9 +128,16 @@ fn fit(s: &str, cols: usize) -> String {
     if s.chars().count() <= cols {
         return s.to_string();
     }
-    let mut t: String = s.chars().take(cols.saturating_sub(2)).collect();
-    t.push_str("..");
-    t
+    let t: String = s.chars().take(cols.saturating_sub(2)).collect();
+    // ("Clay,.." read as a slip)
+    format!("{}..", t.trim_end_matches([' ', ',', '.', ':', ';']))
+}
+
+#[test]
+fn a_cut_line_ends_clean() {
+    assert_eq!(fit("Clay, a pick and more", 7), "Clay..");
+    assert_eq!(fit("Clay, a pick", 8), "Clay..");
+    assert_eq!(fit("Clay", 4), "Clay");
 }
 
 /// Wraps text to `cols` by word, splitting long words, keeping blank lines; inventory `wrap` unchanged.

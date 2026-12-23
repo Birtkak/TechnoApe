@@ -540,6 +540,17 @@ layer = [
   { wave = "noise", freq = [2800, 1100], q = 0.6, decay = 0.06, gain = 0.35 },
 ]
 
+# a goal done: two soft notes going up (it was the knock of a stack lifted, lost among a player's own clicks)
+[[sound]]
+name = "ui.done"
+bus = "ui"
+gain = 0.2
+layer = [
+  { wave = "sine", freq = [660, 660], attack = 0.004, decay = 0.35 },
+  { wave = "sine", freq = [990, 990], attack = 0.004, decay = 0.6, delay = 0.11 },
+  { wave = "sine", freq = [1980, 1980], attack = 0.004, decay = 0.25, delay = 0.11, gain = 0.2 },
+]
+
 # --- the air: goes round, its loudness follows height and speed (ambience.rs swings it slower in a blow) ---
 # (bugs/2026-11-29_15-25-00, "improve wind and fire sounds": it was one steady hiss; 2026-12-06: a fan again.)
 # A texture (`wave = "air"`): noise made heavy below and shaped by resonances that wander, swelling with its own
