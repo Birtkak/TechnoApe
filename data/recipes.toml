@@ -5160,3 +5160,16 @@ name = "hydrogen valve"
 grid = ["PVP", "TRT", "PVP"]
 key = { P = "copper plate", V = "copper pipe", T = "pressure tank", R = "rubber" }
 out = ["hydrogen valve", 1]
+
+# The rover (ADR 0627): a tube frame round a battery and a drive unit, a solar panel for a roof; and the post that fills it.
+[[recipe]]
+name = "rover"
+grid = ["TPT", "ABA", "RDR"]
+key = { T = "duralumin tube", P = "solar panel", A = "aluminium plate", B = "nickel-iron battery", R = "rubber", D = "drive unit" }
+out = ["rover", 1]
+
+[[recipe]]
+name = "rover charger"
+grid = ["AWA", "PCP", " P "]
+key = { A = "aluminium plate", W = "copper wire", C = "circuit board", P = "steel plate" }
+out = ["rover charger", 1]

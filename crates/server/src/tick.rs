@@ -560,7 +560,7 @@ impl Server {
                     Recv::Msg(ToServer::Hand(k)) => self.clients[i].hand = k.min(items::HOTBAR as u8 - 1),
                     // a hoe or a crop's item in hand tills or plants (simple farming, ADR 0285)
                     Recv::Msg(ToServer::Strike(at)) if self.farms(i) => self.farm(i, at, &mut changed),
-                    Recv::Msg(ToServer::Strike(at)) if self.put_cart(i, at) => {}
+                    Recv::Msg(ToServer::Strike(at)) if self.put_cart(i, at) || self.put_rover(i, at) => {}
                     Recv::Msg(ToServer::Strike(at)) => self.strike(i, at),
                     Recv::Msg(ToServer::Seek(at, ore)) => self.seek(i, at, &ore),
                     Recv::Msg(ToServer::Cart { id, take }) => self.use_cart(i, id, take),
@@ -590,6 +590,7 @@ impl Server {
                     }
                     Recv::Msg(ToServer::Watch(at)) => self.clients[i].watch = at.filter(|p| p.iter().all(|c| c.is_finite())).map(DVec3::from_array),
                     Recv::Msg(ToServer::Drone(o)) => self.drone_order(i, o),
+                    Recv::Msg(ToServer::Rover(o)) => self.rover_order(i, o),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
                     Recv::Msg(ToServer::Touch { id, at }) => self.touch(i, id, glam::IVec3::from_array(at)),
@@ -773,6 +774,8 @@ impl Server {
         // nor the spaceships ([draft])
         self.ships(&mut changed);
         self.cool_airships();
+        // the rovers, after the ships some of them are in (ADR 0627)
+        self.rovers();
         // nor the yards in orbit, which stand still (ADR 0616)
         self.yards();
         self.cranes();
@@ -895,6 +898,7 @@ impl Server {
         self.places_step();
         self.note_loaders(&changed);
         self.note_drones(&changed);
+        self.note_rovers(&changed);
         self.drones();
         self.note_robots(&changed);
         self.note_elevators(&changed);

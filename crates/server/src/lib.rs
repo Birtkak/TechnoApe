@@ -69,6 +69,7 @@ mod liftoff;
 mod loader;
 mod chutes;
 mod robots;
+pub(crate) mod rovers;
 mod gas;
 mod atmos;
 mod skies;
@@ -758,6 +759,8 @@ pub struct Server {
     rooms_full: std::collections::HashSet<PileKey>,
     /// The drone docks and their camera drones ([draft], `drones`): found as the crops are.
     drones: drones::Drones,
+    /// The rovers, and the chargers that fill them (ADR 0627, `rovers`).
+    rovers: rovers::Rovers,
     /// What the sun last reached in each working solar furnace and the tick it was looked at ([draft], `furnaces::sun_drive`; not saved).
     suns: HashMap<PileKey, (u64, f32)>,
     /// [draft] The mass drivers' charge, s of full power (`luna::drivers`); not saved.

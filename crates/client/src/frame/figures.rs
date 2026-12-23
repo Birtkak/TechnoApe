@@ -86,6 +86,7 @@ impl App {
     /// The models (ADR 0047): this frame's pieces; the bodies whose bounce light goes along with them.
     pub(super) fn draw_models(&mut self, tick: Tick, eye: &Pose, p: &Pose, up: DVec3, cf: usize, cams: &[(DVec3, glam::DMat3)], proxies: &[crate::proxy::Proxy]) -> Vec<crate::gi::Mover> {
         let Tick { dt, measuring, .. } = tick;
+        self.models.rovers = self.rovers_shown(dt);
         let gpu = self.gpu.as_ref().unwrap();
         // The models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table"); a spectator has
         // no hand (ADR 0202); a grapple gun whose hook is out is drawn without it.
@@ -196,7 +197,7 @@ impl App {
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), pack: None, hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN, look_side: 0.0, arm: self.gestures.on & !gesture::SIT, sits });
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), pack: None, hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN, look_side: 0.0, arm: self.gestures.on & !gesture::SIT, sits, rides: None });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
@@ -243,6 +244,7 @@ impl App {
                 look_side: 0.0,
                 arm: s.gesture & !gesture::SIT,
                 sits,
+                rides: None,
             });
         }
         // each body comes round to where its player looks, its head there before it (one lain down lies as it lies)
@@ -262,6 +264,18 @@ impl App {
             self.turned.insert(f.id, (f.body, z));
             f.look_side = crate::watch::angle(z, f.fwd, f.up) as f32;
             f.fwd = z;
+        }
+        // who sits in a rover (ADR 0627) sits in its seat as that is drawn, its head alone turned; a driver's hands are on the wheel
+        for f in figures.iter_mut() {
+            let Some((seat, way, up, drives)) = self.rover_sits(f.id) else { continue };
+            let Some(cam) = cams.get(f.body) else { continue };
+            let look = f.fwd * f.look_side.cos() as f64 + f.fwd.cross(f.up) * f.look_side.sin() as f64;
+            f.at = seat - if f.id == me { p.pos } else { cam.0 };
+            (f.look_side, f.fwd, f.up, f.rides, f.sits) = ((crate::watch::angle(way, look, up) as f32).clamp(-1.3, 1.3), way, up, Some(drives), None);
+            (f.clip, f.t, f.lean, f.crouch) = (crate::looks::IDLE, clock, 0.0, 0.0);
+            if drives {
+                (f.item, f.off, f.swing, f.arm) = (None, None, 0.0, 0);
+            }
         }
         // dressed (ADR 0300): this player in its own clothes slots, the others as the roster says
         let look = self.models.look.clone();

@@ -1324,3 +1324,20 @@ shrink = 0.2
 look = "square"
 face = "puff"
 gradient = [[0.0, "lamp light"], [0.06, "marble"], [1.0, "stone light"]]
+
+# a rover's back wheels on dry loose ground (ADR 0627): its own grains thrown up behind
+[[effect]]
+name = "wheel dust"
+count = 7
+start = "ring"
+radius = 0.16
+speed = [0.3, 1.1]
+up = 1.6
+gravity = 0.7
+drag = 1.0
+ground = "die"
+life = [0.5, 1.0]
+size = [0.03, 0.08]
+shrink = 0.5
+look = "debris"
+spin = 6.0

@@ -1,0 +1,329 @@
+//! The rovers (ADR 0627, `server::rovers`).
+use super::*;
+use engine::rover::{self, Drive, Order, Seen, Stick};
+use engine::items::Holder;
+use glam::IVec3;
+
+type L = Link<ToServer, ToClient>;
+
+fn item() -> u16 {
+    ITEMS.named(rover::ITEM).unwrap()
+}
+
+fn run(s: &mut Server, seconds: f64) {
+    for _ in 0..(seconds * TICK_HZ) as usize {
+        s.tick();
+    }
+}
+
+/// A floor of stone high over the land with `n` players on it, each with a rover in hand: the floor's middle cell, which is over it.
+fn floor(n: usize) -> (Server, Vec<L>, Block) {
+    let (mut s, l) = server_with(n);
+    s.tick();
+    let (_, air) = on_land(&s);
+    let at = Block { pos: air.pos + IVec3::Z * 12, ..air };
+    for x in -20..=20 {
+        for y in -20..=20 {
+            s.world.set_block(Block { pos: at.pos + IVec3::new(x, y, -1), ..at }, BLOCKS.id("stone"));
+        }
+    }
+    for i in 0..n {
+        stand(&mut s, i, Block { pos: at.pos + IVec3::new(-3, i as i32, 0), ..at });
+        let c = &mut s.clients[i];
+        (c.slots[0], c.hand) = (Some(Stack::new(item(), 1)), 0);
+    }
+    *s.item_made.entry(item()).or_default() += n as i64;
+    l.iter().for_each(|l| _ = drain(l));
+    (s, l, at)
+}
+
+fn stand(s: &mut Server, i: usize, b: Block) {
+    let mid = s.world.block_centre(b);
+    let feet = mid - phys::up(&s.world, mid) * 0.49;
+    let ahead = s.world.block_centre(Block { pos: b.pos + IVec3::X, ..b }) - mid;
+    let c = &mut s.clients[i];
+    (c.phys.pos, c.phys.vel, c.phys.fwd, c.player.pos) = (feet, DVec3::ZERO, ahead.normalize(), feet.to_array());
+}
+
+fn under(b: Block) -> Block {
+    Block { pos: b.pos - IVec3::Z, ..b }
+}
+
+fn seen(l: &L) -> Vec<Seen> {
+    drain(l).into_iter().filter_map(|m| if let ToClient::Rovers { seen, .. } = m { Some(seen) } else { None }).flatten().collect()
+}
+
+fn chat(l: &L) -> String {
+    drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("\n")
+}
+
+/// A driver's client for `secs`: the server's own steps between its words, as `rovers.rs` of the client does. Where it is at the end.
+fn drive(s: &mut Server, l: &L, id: u32, mut at: Drive, stick: Stick, secs: f64) -> Drive {
+    for _ in 0..(secs * TICK_HZ) as usize {
+        for _ in 0..3 {
+            rover::step(&s.world, &mut at, stick, 1.0 / (3.0 * TICK_HZ));
+        }
+        l.send(ToServer::Rover(Order::Drive { id, at, lamp: true }));
+        s.tick();
+    }
+    at
+}
+
+const GO: Stick = Stick { go: 1.0, left: 0.0, brake: false, empty: false };
+
+/// Put down, got into by two and driven, its friend going along; a jump, a way through a wall and a stranger's word are not taken; got
+/// out of beside it, and taken up with what its battery lost.
+#[test]
+fn a_rover_is_put_down_driven_and_taken_up() {
+    let (mut s, l, mid) = floor(2);
+    assert!(s.put_rover(0, under(mid)), "there is one in hand");
+    let r = &s.rovers.list[0].at;
+    assert!((s.world.block_centre(mid) - r.pos).dot(r.fwd) > 0.2, "its seats, not its crate, stand where one looked");
+    assert!(s.clients[0].slots[0].is_none() && s.rovers.list.len() == 1, "{}", chat(&l[0]));
+    s.tick();
+    let r = seen(&l[1])[0];
+    assert_eq!((r.seats, r.battery), ([None; 2], 100));
+    // a second one does not stand in it
+    s.put_rover(1, under(mid));
+    assert!(s.rovers.list.len() == 1 && chat(&l[1]).contains("No room"));
+    for i in 0..2 {
+        l[i].send(ToServer::Rover(Order::Ride(r.id)));
+        s.tick();
+    }
+    let ids = [0, 1].map(|i| Some(s.clients[i].player.id));
+    assert_eq!(s.rovers.list[0].seats, ids);
+    let from = s.rovers.list[0].at;
+    run(&mut s, 0.5);
+    let at = drive(&mut s, &l[0], r.id, from, GO, 1.5);
+    let here = s.rovers.list[0].at;
+    assert!(here.pos.distance(at.pos) < 0.01 && here.pos.distance(from.pos) > 5.0, "it went {} m, told {}", here.pos.distance(from.pos), at.pos.distance(from.pos));
+    for (i, seat) in rover::SEATS.into_iter().enumerate() {
+        assert!(s.clients[i].phys.pos.distance(here.point(seat)) < 0.01, "client {i} goes along");
+    }
+    assert!(s.rovers.list[0].lamp && s.rovers.list[0].battery < rover::RANGE - 2.0);
+    // the friend does not drive, and nobody jumps
+    let put = s.rovers.list[0].put;
+    let far = Drive { pos: here.pos + here.fwd * 60.0, ..here };
+    l[1].send(ToServer::Rover(Order::Drive { id: r.id, at, lamp: false }));
+    s.tick();
+    assert!(s.rovers.list[0].lamp && s.rovers.list[0].put == put);
+    l[0].send(ToServer::Rover(Order::Drive { id: r.id, at: far, lamp: false }));
+    s.tick();
+    assert!(s.rovers.list[0].put != put && s.rovers.list[0].at.pos.distance(here.pos) < 1.0, "put back");
+    // out, beside it, and the lamps off so it is seen
+    for i in 0..2 {
+        l[i].send(ToServer::Rover(Order::Leave));
+    }
+    s.tick();
+    let now = s.rovers.list[0].at.pos;
+    for i in 0..2 {
+        let c = &s.clients[i];
+        assert!(c.seat.is_none() && !phys::blocked(&s.world, c.phys.pos) && (0.5..4.0).contains(&c.phys.pos.distance(now)), "client {i}, {} m off", c.phys.pos.distance(now));
+    }
+    run(&mut s, 2.0);
+    assert!(s.rovers.list[0].still > 0, "it stands");
+    let left = s.rovers.list[0].battery;
+    l[0].send(ToServer::Rover(Order::Take(r.id)));
+    s.tick();
+    let st = s.clients[0].slots.iter().flatten().find(|x| x.item == item()).copied().expect("in the pack again");
+    assert!(s.rovers.list.is_empty() && (st.payload as f64 - (rover::RANGE - left)).abs() < 1.0);
+    // and down again it has what it had
+    let k = s.clients[0].slots.iter().position(|x| x.is_some_and(|x| x.item == item())).unwrap();
+    s.clients[0].hand = k as u8;
+    let near = s.world.block_at(s.clients[0].phys.pos);
+    s.put_rover(0, Block { pos: near.pos + IVec3::new(3, 0, -1), ..near });
+    assert!((s.rovers.list[0].battery - left).abs() < 1.0);
+}
+
+/// Its rack is opened as a chest, keeps what is put in, and holds the rover down until it is empty; all of it goes through a save.
+#[test]
+fn a_rack_keeps_its_things() {
+    let (mut s, l, mid) = floor(1);
+    s.put_rover(0, under(mid));
+    s.tick();
+    let id = s.rovers.list[0].id;
+    l[0].send(ToServer::Rover(Order::Open(id)));
+    s.tick();
+    let got = drain(&l[0]);
+    assert!(got.iter().any(|m| matches!(m, ToClient::Opened(b, _) if *b == rover::rack(id))));
+    let mut slots = vec![None; items::CHEST_SLOTS];
+    slots[2] = Some(Stack::new(ITEMS.named("iron plate").unwrap(), 9));
+    s.chests.insert(key(rover::rack(id)), slots.clone());
+    run(&mut s, 0.5);
+    assert!(s.clients[0].chest.is_some(), "it stays open beside it");
+    l[0].send(ToServer::Rover(Order::Take(id)));
+    s.tick();
+    assert!(s.rovers.list.len() == 1 && chat(&l[0]).contains("Empty its rack"));
+    let path = std::env::temp_dir().join(format!("rover-{}.save", std::process::id()));
+    s.rovers.list[0].battery = 777.0;
+    let was = s.snapshot();
+    was.write(&path).unwrap();
+    let back = Server::from_save(Save::read(&path).unwrap(), channel().1);
+    _ = std::fs::remove_file(&path);
+    let r = &back.rovers.list[0];
+    assert_eq!((r.id, r.battery, r.at), (id, 777.0, s.rovers.list[0].at));
+    assert_eq!(back.chests.get(&key(rover::rack(id))), Some(&slots));
+    assert_eq!(back.snapshot().rovers, was.rovers);
+    assert!(was.held.piles.iter().all(|c| rover::of_rack(c.0).is_none()), "the rack is kept with its rover");
+    // walked away from, it closes
+    stand(&mut s, 0, Block { pos: mid.pos + IVec3::new(-15, 0, 0), ..mid });
+    run(&mut s, 0.5);
+    assert!(s.clients[0].chest.is_none());
+}
+
+/// A client names any cell it likes: only the rover's own is its rack, and no other does harm.
+#[test]
+fn a_forged_rack_is_no_rack() {
+    let (mut s, l, mid) = floor(1);
+    s.put_rover(0, under(mid));
+    let rack = rover::rack(s.rovers.list[0].id);
+    s.clients[0].slots[4] = Some(Stack::new(ITEMS.named("iron plate").unwrap(), 9));
+    let up = IVec3::Y;
+    for b in [Block { body: 60000, ..rack }, Block { face: 3, ..rack }, Block { pos: rack.pos + up, ..rack }, rover::rack(99)] {
+        l[0].send(ToServer::Items { seq: 1, from: (Holder::Ape, 4), to: (Holder::Chest(b), 0), n: 1 });
+        run(&mut s, 0.2);
+        assert!(s.chests.is_empty() && s.clients[0].slots[4].is_some_and(|x| x.n == 9), "{b:?}");
+    }
+    l[0].send(ToServer::Items { seq: 1, from: (Holder::Ape, 4), to: (Holder::Chest(rack), 0), n: 1 });
+    run(&mut s, 0.2);
+    assert_eq!(s.chests.get(&key(rack)).and_then(|c| c[0]).map(|x| x.n), Some(1));
+}
+
+/// Run out at full speed in the sun it rolls out and crawls on, and its driver is never put back for it.
+#[test]
+fn an_empty_battery_does_not_jerk() {
+    let (mut s, l, mid) = floor(1);
+    s.put_rover(0, under(mid));
+    let id = s.rovers.list[0].id;
+    l[0].send(ToServer::Rover(Order::Ride(id)));
+    run(&mut s, 0.6);
+    s.rovers.list[0].battery = 12.0;
+    let (from, put) = (s.rovers.list[0].at, s.rovers.list[0].put);
+    let mut at = from;
+    for _ in 0..200 {
+        let empty = s.rovers.list[0].empty;
+        at = drive(&mut s, &l[0], id, at, Stick { empty, left: 0.7, ..GO }, 0.05);
+        let r = &mut s.rovers.list[0];
+        // (the sun's trickle)
+        r.battery += 0.2;
+        assert_eq!(r.put, put, "put back at {}", at.pos.distance(from.pos));
+    }
+    assert!(s.rovers.list[0].empty && (1.5..3.0).contains(&at.speed()), "{} m/s", at.speed());
+}
+
+/// A charger with power fills it in its time and draws no more after; without one the sun does, slowly; at an empty battery it crawls.
+#[test]
+fn a_battery_fills() {
+    let (mut s, l, mid) = floor(1);
+    s.put_rover(0, under(mid));
+    let cell = |x: i32, y: i32| Block { pos: mid.pos + IVec3::new(x, y, 0), ..mid };
+    let edits: Vec<(Block, u16)> = [(cell(0, 3), BLOCKS.id(rover::CHARGER)), (cell(0, 4), BLOCKS.id("electric flywheel"))].into();
+    edits.iter().for_each(|e| s.world.set_block(e.0, e.1));
+    s.note_power(&edits);
+    s.note_rovers(&edits);
+    s.rovers.list[0].battery = 0.0;
+    run(&mut s, 3.0);
+    let dead = s.rovers.list[0].battery;
+    assert!(dead < 60.0 && !s.rovers.list[0].plugged, "no power, no charge: {dead}");
+    s.restore_charges(&[(cell(0, 4), 9.0e6)]);
+    run(&mut s, 10.0);
+    let (got, want) = (s.rovers.list[0].battery, rover::RANGE / rover::CHARGE_S * 10.0);
+    assert!((0.7 * want..1.2 * want).contains(&got), "{got} m in 10 s");
+    assert!(s.charges_rover(cell(0, 3)));
+    s.rovers.list[0].battery = rover::RANGE;
+    run(&mut s, 2.0);
+    assert!(!s.charges_rover(cell(0, 3)), "a full one draws nothing");
+    // empty, its driver's word is held to a crawl
+    s.world.set_block(cell(0, 3), engine::blocks::AIR);
+    s.note_rovers(&[(cell(0, 3), engine::blocks::AIR)]);
+    let id = s.rovers.list[0].id;
+    l[0].send(ToServer::Rover(Order::Ride(id)));
+    run(&mut s, 1.0);
+    s.rovers.list[0].battery = 0.0;
+    run(&mut s, 1.2);
+    s.rovers.list[0].battery = 0.0;
+    let from = s.rovers.list[0].at;
+    let slow = drive(&mut s, &l[0], id, from, Stick { empty: true, ..GO }, 2.0);
+    assert!(s.rovers.list[0].at.pos.distance(slow.pos) < 0.3 && slow.pos.distance(from.pos) > 2.0, "{}", slow.pos.distance(from.pos));
+}
+
+/// Nobody holds it on a slope or in the air: put over a hole it falls, and rests.
+#[test]
+fn it_falls_and_rests() {
+    let (mut s, _l, mid) = floor(1);
+    s.put_rover(0, under(mid));
+    let up = phys::up(&s.world, s.rovers.list[0].at.pos);
+    s.rovers.list[0].at.pos += up * 4.0;
+    run(&mut s, 4.0);
+    let b = s.world.block_at(s.rovers.list[0].at.pos + s.rovers.list[0].at.up * 0.3);
+    assert!(b.pos.z == mid.pos.z && s.rovers.list[0].still >= 20, "{:?}", b.pos - mid.pos);
+}
+
+/// In a ship's cabin as it lifts off it goes along on the floor, nobody drives it there, and it stands in the cabin again after.
+#[test]
+fn a_rover_goes_along_in_a_ship() {
+    let (mut s, l) = server_with(2);
+    let helm = ships::built(&mut s);
+    let floor = Block { pos: helm.pos + IVec3::new(-2, 0, 0), ..helm };
+    let mid = s.world.block_centre(floor);
+    let at = Drive::at(&s.world, mid - phys::up(&s.world, mid) * 0.49, s.world.block_centre(Block { pos: floor.pos + IVec3::Y, ..floor }) - mid);
+    let used = Stack { payload: 100, ..Stack::new(item(), 1) };
+    s.clients[1].slots[0] = Some(used);
+    // (set in by hand: the test's cabin is smaller than a player would take one in)
+    s.load_rovers(&[crate::rovers::RoverFile { id: 5, at, battery: 500.0, lamp: false, aboard: None, rack: vec![] }]);
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1);
+    l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, engine::liftoff::FIRST_S as f64 + 6.0);
+    let r = &s.rovers.list[0];
+    assert!(r.aboard.is_some() && r.at.pos.distance(s.clients[0].phys.pos) < 3.5, "{} m from its pilot", r.at.pos.distance(s.clients[0].phys.pos));
+    let told = seen(&l[1]);
+    assert!(told.last().is_some_and(|t| t.aboard.is_some()));
+    l[1].send(ToServer::Rover(Order::Ride(5)));
+    s.tick();
+    assert!(s.rovers.list[0].seats == [None; 2]);
+    let kept = s.snapshot().rovers;
+    assert!(kept[0].aboard.is_some());
+    l[0].send(ToServer::Input(Input { down: true, ..Default::default() }));
+    let mut t = 0.0;
+    while !s.ships.is_empty() && t < 180.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+    }
+    run(&mut s, 2.0);
+    let r = &s.rovers.list[0];
+    let on = s.world.block_at(r.at.pos - r.at.up * 0.5);
+    assert!(s.ships.is_empty() && r.aboard.is_none());
+    assert_eq!(s.world.block(on), BLOCKS.id("ship hull"), "on the cabin's floor");
+}
+
+/// What the rovers cost a tick (run with `--ignored --nocapture --release`).
+#[test]
+#[ignore = "a measurement"]
+fn cost_of_rovers() {
+    let (mut s, l, mid) = floor(1);
+    let base = Drive::at(&s.world, s.world.block_centre(mid), s.clients[0].phys.fwd);
+    let files: Vec<_> = (0..64).map(|k| rover_file(k + 1, Drive { pos: s.world.block_centre(Block { pos: mid.pos + IVec3::new(k as i32 % 8 * 4 - 16, k as i32 / 8 * 4 - 16, 0), ..mid }), ..base })).collect();
+    s.load_rovers(&files);
+    let mut time = |name: &str, s: &mut Server| {
+        let t = std::time::Instant::now();
+        for _ in 0..200 {
+            s.rovers();
+        }
+        println!("{name}: {:.1} us a tick for 64", t.elapsed().as_secs_f64() * 5e3);
+    };
+    time("rolling out", &mut s);
+    time("at rest", &mut s);
+    let mut at = base;
+    let t = std::time::Instant::now();
+    for _ in 0..6000 {
+        rover::step(&s.world, &mut at, Stick { left: 1.0, ..GO }, 1.0 / 60.0);
+    }
+    println!("a driver's step: {:.1} us", t.elapsed().as_secs_f64() * 1e6 / 6000.0);
+    drop(l);
+}
+
+fn rover_file(id: u32, at: Drive) -> crate::rovers::RoverFile {
+    crate::rovers::RoverFile { id, at, battery: 5000.0, lamp: false, aboard: None, rack: vec![] }
+}

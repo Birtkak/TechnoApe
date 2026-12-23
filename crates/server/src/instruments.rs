@@ -312,7 +312,8 @@ impl Server {
             let all = self.chests[&k].iter().filter(|s| s.is_some_and(|s| cold(s).is_some())).count();
             let n2 = self.chests[&k].iter().filter(|s| s.is_some_and(|s| cold(s).is_some_and(|c| Some(c.0) == kinds[0]))).count();
             let in_fridge = self.world.block(b) == fridge;
-            let at = air(self, self.world.block_centre(b));
+            let place = self.chest_place(b);
+            let (at, body) = (air(self, place), self.world.block_at(place).body);
             for s in self.chests.get_mut(&k).unwrap().iter_mut().flatten() {
                 let nitrogen = cold(*s).is_some_and(|c| Some(c.0) == kinds[0]);
                 // In a fridge, the cabinet's leak is shared by liquid nitrogen if any, else by every cold bucket.
@@ -322,7 +323,7 @@ impl Server {
                     (true, false) => ins::FRIDGE_W / all as f64,
                     _ => ins::BUCKET_W_K * (at - boil_c),
                 };
-                back.extend(boil(s, t, dt, leak).map(|(g, n)| (b.body, g, n)));
+                back.extend(boil(s, t, dt, leak).map(|(g, n)| (body, g, n)));
             }
         }
         for k in self.piles.iter().filter(|p| has(&p.1.slots)).map(|p| *p.0).collect::<Vec<_>>() {

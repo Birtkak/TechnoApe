@@ -513,6 +513,10 @@ impl Server {
         if s.dock == Dock::Away || to.distance(b.pos) > 0.05 || b.rot.angle_between(r.rot) > 0.01 {
             return Err("It is still coming to rest in its berth: wait a moment.");
         }
+        // (the yard's floor holds no rover: `rovers`)
+        if self.rovers.list.iter().any(|r| r.aboard.is_some_and(|a| a.0 == s.body)) {
+            return Err("A rover stands aboard: take it up first.");
+        }
         let o = corner(r).ok_or(GONE)?;
         let all = (0..b.cells.len() as i32).map(|j| IVec3::new(j % b.dims.x, j / b.dims.x % b.dims.y, j / (b.dims.x * b.dims.y))).filter(|c| b.cell(*c) != AIR);
         let cells: Vec<(IVec3, u16)> = all.map(|c| (o + m.place + c, b.cell(c))).collect();

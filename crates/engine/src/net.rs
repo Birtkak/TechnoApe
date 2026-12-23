@@ -194,8 +194,9 @@ pub enum ToServer {
     /// The map shows the air of this body, not the home, or of none any more: answered by `ToClient::FarSky`.
     FarSky(Option<u16>),
     /// What this player's body does for others to see (ADR 0625, `gesture`'s bits), or 0 no more: sent on a change, passed on in `Mover::gesture`.
-    /// Last variant.
     Gesture(u8),
+    /// What a player does with a rover (ADR 0627, `rover`): gets in or out, opens its rack, takes it up, or, its driver, where it is now. Last variant.
+    Rover(crate::rover::Order),
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -462,8 +463,11 @@ pub enum ToClient {
     /// The vents that never erupt (`World::quiet`): all on join, and all again when a body's are judged.
     QuietVents(Vec<(u16, Vec<[f64; 3]>)>),
     /// The ship the cranes of the yard `body` build (ADR 0626, `server::cranes`): the box of blocks it is to be, x first, then y, `AIR` where
-    /// nothing goes; `lo` its first cell from the yard's corner. No cells: they build nothing. To everyone as it changes. Last variant.
+    /// nothing goes; `lo` its first cell from the yard's corner. No cells: they build nothing. To everyone as it changes.
     Slipway { body: u32, lo: [i32; 3], dims: [i32; 3], cells: Vec<u16> },
+    /// The rovers within `SEE` of this player that are new or changed, and those gone or out of sight (ADR 0627, `rover`). A driver's own is told
+    /// anew only as the server puts it back. Last variant.
+    Rovers { seen: Vec<crate::rover::Seen>, gone: Vec<u32> },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -649,6 +653,8 @@ pub fn fetch_map(link: &mut Link<ToServer, ToClient>, seed: i32, n: i32, hash: u
 /// index by them unchecked, and a bad one would abort them, so a message that fails is dropped whole.
 pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
     let ok = |b: &Block| Shape::one(*b).fits(world);
+    // (a rover's crate is kept under a cell no world has: `rover::rack`)
+    let chest = |b: &Block| ok(b) || crate::rover::of_rack(*b).is_some();
     // a water column of the grid: its body, face and column exist. A tile is named by its tile index, so its
     // own range is the tiles a face has, not its columns.
     let column = |c: crate::liquid::Col| {
@@ -689,7 +695,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
-        ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
+        ToClient::Chest { at, slots } => chest(at) && slots.len() == crate::items::CHEST_SLOTS,
         ToClient::Heats(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Pipes(v) => v.iter().all(|(b, fill, .., kind)| ok(b) && *fill <= 100 && (*kind as usize) < crate::fluids::FLUIDS.now().rows.len()),
         ToClient::Boilers(v) => v.iter().all(|(b, water, used)| ok(b) && *water <= 100 && *used <= 100),
@@ -707,7 +713,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
                 && (cells.is_empty() || d.cmpgt(glam::IVec3::ZERO).all() && d.x.max(d.y).max(d.z) <= 200 && cells.len() == (d.x * d.y * d.z) as usize)
                 && cells.iter().all(|m| *m == 0 || crate::blocks::BLOCKS.get(*m).is_some())
         }
-        ToClient::Opened(at, p) => ok(at) && p.iter().all(|x| x.is_finite()),
+        ToClient::Opened(at, p) => chest(at) && p.iter().all(|x| x.is_finite()),
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Alarm(p) => p.iter().all(|x| x.is_finite()),

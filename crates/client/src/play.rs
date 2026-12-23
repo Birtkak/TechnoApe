@@ -518,6 +518,9 @@ impl App {
         let live = self.air.map(|a| a.temp as f64);
         let pile = pile_aimed(&self.world, &self.piles, p.pos, p.fwd);
         let body = felt_point(&self.world, p.pos, self.eye_h());
+        // (a rover's own two look at the way ahead, not at what they pass)
+        let pile = pile.filter(|_| self.rover_in().is_none());
+        let rides = self.rover_in().is_some();
         let s = &mut self.sensed;
         if s.rays.is_some_and(|(at, _)| at.distance(body) > RESTART_M) {
             s.rays = None;
@@ -571,7 +574,7 @@ impl App {
                     item: Some(st.item),
                     model: None,
                 }),
-                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none()).map(|l| looked(&self.world, l, live)),
+                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none() && !rides).map(|l| looked(&self.world, l, live)),
             };
             s.at = Some((Instant::now(), key));
         }
@@ -1269,6 +1272,10 @@ impl App {
         if self.drone_act(a) || self.photo_act(a) || self.gesture_act(a) {
             return;
         }
+        // (a rover sat in or looked at, ADR 0627: `rovers`)
+        if self.rover_act(a) {
+            return;
+        }
         match a {
             // a star telescope looked through ([draft], `telescope`): the place button or Esc leaves it, the dig button
             // held maps Luna's ground where it looks
@@ -1379,6 +1386,7 @@ impl App {
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
             }
             "R" if self.use_target().is_some() => self.use_block(),
+            "R" if self.rover_goes().is_some() => self.put_rover(self.rover_goes().unwrap()),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
             "L" if self.aim_animal.is_some() => {
                 self.link.send(ToServer::Hit(self.aim_animal.unwrap()));
@@ -3494,7 +3502,7 @@ impl App {
         // (nor does a camera drone's pilot, whose hands are on the console)
         // (nor a ship's pilot, whose hands are on the sticks, [draft])
         // (nor the dead: the outline stood behind the death screen; nor in photo mode)
-        let idle = self.photo.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.dead.is_some();
+        let idle = self.photo.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() || self.rover_in().is_some();
         self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
@@ -3509,10 +3517,11 @@ impl App {
             self.aim = None;
         }
         self.aim_animal = if idle || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
+        self.rover_aimed(p.pos, p.fwd, idle);
         self.aim_cart = if idle { None } else { self.cart_aimed(p.pos, p.fwd) };
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
-        let thing = if self.photo.is_some() || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
+        let thing = if self.rover_in().is_some() || self.photo.is_some() || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
         self.aim_thing = thing.filter(|(b, th)| self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
         let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());
@@ -3819,6 +3828,7 @@ impl App {
             crate::telescope::draw(self, &mut paint, &vp, eye, fwd, lw, lh);
             // a camera drone's: its name, battery and signal ([draft])
             crate::drone::draw(self, &mut paint, lw, lh);
+            crate::rovers::draw(self, &mut paint);
             self.signs(&mut paint, &vp, eye);
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
             let mut here = here;
@@ -3858,6 +3868,8 @@ impl App {
         let creature = self.aim_animal.and_then(|id| self.animals.get(&id)).and_then(|(a, _, _)| Some((a.hurt, self.kind_info.get(a.kind as usize)?)));
         if let (Some((hurt, (name, max))), None, false) = (creature, self.menu, self.f3 || title) {
             hud::looking_at_creature(&mut paint, &capital(name), creature_health(hurt, *max), *max, label_y);
+        } else if let (Some(name), None, false) = (self.rover_name(), self.menu, self.f3 || title) {
+            hud::looking_at_creature(&mut paint, &name, 0, 0, label_y);
         } else if let (Some(name), None, false) = (self.cart_name(), self.menu, self.f3 || title) {
             hud::looking_at_creature(&mut paint, name, 0, 0, label_y);
         } else if let (Some(l), None, false) = (&self.sensed.looked, self.menu, self.f3 || title) {
@@ -4226,7 +4238,7 @@ impl App {
         }
         self.skipped = 0;
         // (the faster the player, the more lost steps move it; in a cart it is drawn where the cart is: `ride`)
-        let jump = self.rides().is_none() && is_jump(off.length(), self.me.vel.length().max(me.vel.length()));
+        let jump = self.rides().is_none() && self.rover_in().is_none() && is_jump(off.length(), self.me.vel.length().max(me.vel.length()));
         if jump {
             // a teleport (/goto, a respawn): the look is the server's, in the frame it lands in, level; the
             // steps not answered yet only turn it (an F10 row's jump tilts up to its sight)

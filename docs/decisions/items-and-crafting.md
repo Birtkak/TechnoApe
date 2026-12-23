@@ -2879,6 +2879,23 @@ workbench. Two rows that some grid could match are refused at load, arrangements
 Alternatives rejected: a `shapeless` flag a row (every new row would have to remember it).
 With it: a nugget stacks to 64 (was 16); plant fibre burns, half a tinder (1.4 MJ, 400 C).
 
+### A rover: one ready-made buggy, driven by its driver's client (ADR 0627, 2026-12-23)
+The developer said yes to "a small buggy, so you don't have to walk across Mars or Luna". The numbers and the shape are Claude's defaults, not judged yet.
+- **One item, no multiblock:** crafted, put down with the place button, taken up again with its battery as it was, its crate empty. Two seats (the driver
+  first), a crate of 27 slots on its back. It needs no air. `engine::rover` holds the driving and its numbers, `server::rovers` the rest.
+- **How it drives:** 15 m/s ahead, 5 back. It climbs a step of one block as a ramp (a smooth ramp in the world would need another terrain); two blocks stop
+  it, and so does lava. Its grip goes with the root of the pull, never under 0.45, so a moon is slippery but not ice; it hops 0.25 m at most off a ledge,
+  which is a longer flight on Luna.
+- **The driver's client drives** (`rover::step`, 60 a second) and tells the server 20 times a second, as the camera drone's pilot does: no lag at the wheel. The
+  server holds it to a rover's speed and to open cells and puts it back otherwise (`Seen::put`). One nobody drives is stepped by the server until it rests.
+- **Its battery is told in metres:** 12 km full. The panel on its roof fills it in 40 minutes of full sun, a `rover charger` (block 3490, 2 kW by wire) within
+  5 m in a minute and a half. An empty one crawls at 2.5 m/s, so nobody is stranded.
+- **In a ship** it stands lashed to the floor it was parked on from lift-off until the ship is blocks again; nobody rides it meanwhile.
+- **Saved** behind flag bit 5, a new tail (`RoverFile`, its crate with it, not among the chests). On the wire: `ToServer::Rover`, `ToClient::Rovers`, both last.
+Rejected: a rover built of blocks like a ship (no multiblocks for now, and a ship's body has no wheels); the server driving it by the keys (a tenth of a
+second late at the wheel); wheels with a rigid body's contacts (they catch on every block's edge).
+Open: rovers, players and animals pass through one another; no harm from a crash; its boxes cast no traced shadow.
+
 ## No longer holds
 - 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0559).
 - 0556's belt that fills or empties a chest it touches by itself: a funnel does (draft, 2026-12-23).

@@ -558,10 +558,10 @@ impl Server {
                     // An air liquefier draws while a tank has room, as a working machine [draft]; a weather station
                     // always (its share is whether it reads); an air filter [draft: `cooling`] and a habitat air unit
                     // and a cargo catcher [draft: `luna`] too, a drone's console and dock, an electric or station rail [draft: `carts`]; an oil derrick while it
-                    // bores or pumps [draft: `oil`]; a bucket elevator while it has something to lift [draft: `goods`].
-                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::oil::is_derrick(m) || crate::drones::draws(m) || engine::rail::wired(m) || crate::goods::is_elevator(m) => {
+                    // bores or pumps ADR 0627; a rover charger while a rover near it is not full; a bucket elevator while it has something to lift ADR 0627.
+                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::oil::is_derrick(m) || crate::drones::draws(m) || engine::rail::wired(m) || crate::goods::is_elevator(m) || crate::rovers::is_charger(m) => {
                         self.elec.shares.remove(&key(b));
-                        if crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::drones::draws(m) || engine::rail::wired(m) || if crate::goods::is_elevator(m) { self.elevates(b) } else if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
+                        if crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::drones::draws(m) || engine::rail::wired(m) || if crate::rovers::is_charger(m) { self.charges_rover(b) } else if crate::goods::is_elevator(m) { self.elevates(b) } else if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));

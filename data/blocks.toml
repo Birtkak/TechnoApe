@@ -9434,3 +9434,18 @@ sound = "wood"
 colour = [0.55, 0.40, 0.24]
 colour2 = [0.80, 0.46, 0.27]
 pattern = "frame"
+
+# The rover's charger (ADR 0627, ids 3490 to 3499; crates/engine/src/rover.rs, crates/server/src/rovers.rs): fills a rover parked within 5 m.
+[[block]]
+id = 3490
+name = "rover charger"
+model = "rover charger"
+tip = ["Give it power by wire and park a rover beside it", "An empty rover is full in a minute and a half"]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.73, 0.72, 0.70]
+colour2 = [0.23, 0.52, 0.30]
+pattern = "frame"
+metal = 0.3

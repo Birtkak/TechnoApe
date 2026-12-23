@@ -61,6 +61,7 @@ mod reconnect;
 mod report;
 mod telescope;
 mod drone;
+mod rovers;
 mod tethers;
 mod landing;
 mod liftoff;
@@ -1356,6 +1357,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         mount: None,
         drone: None,
         drones: Default::default(),
+        rovers: Default::default(),
         watch_sent: None,
         dev: Default::default(),
         sprint_latch: false,

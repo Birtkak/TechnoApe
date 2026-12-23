@@ -1946,3 +1946,31 @@ layer = [
   { wave = "sine", freq = [234, 234], gain = 0.04 },
 ]
 chain = [{ lowpass = 900, q = 0.6 }]
+# The rover (ADR 0627): its motors' whine and tyres, louder and higher with its speed, and a knock as it meets a wall or lands.
+[[sound]]
+name = "rover.drive"
+bus = "world"
+loop = 4.0
+gain = 0.35
+reach = 1
+layer = [
+  { wave = "sine", freq = [190, 190], gain = 0.35 },
+  { wave = "sine", freq = [382, 382], gain = 0.16 },
+  { wave = "noise", freq = [320, 320], q = 0.8, gain = 0.7 },
+  { wave = "noise", freq = [1100, 1100], q = 0.7, gain = 0.14 },
+]
+chain = [{ lowpass = 2200 }]
+
+[[sound]]
+name = "rover.knock"
+bus = "world"
+reach = 32
+gain = 0.6
+variants = 3
+pitch = 0.08
+layer = [
+  { wave = "sine", freq = [120, 62], attack = 0.004, decay = 0.2 },
+  { wave = "noise", freq = [700, 350], q = 0.8, attack = 0.002, decay = 0.13, gain = 0.7 },
+  { wave = "noise", freq = [2600, 2000], q = 2.0, attack = 0.004, decay = 0.09, gain = 0.18 },
+]
+chain = [{ lowpass = 4000 }]

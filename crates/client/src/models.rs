@@ -1424,6 +1424,8 @@ pub struct Figure {
     /// What its arm does (`net::gesture`'s wave or point), and what it sits on.
     pub arm: u8,
     pub sits: Option<Sits>,
+    /// It sits in a rover, `at` its seat; and whether it drives.
+    pub rides: Option<bool>,
 }
 
 /// What a figure sits on: its legs lie before it, or hang from a chair's edge. Its feet point is where it sits.
@@ -1688,6 +1690,8 @@ struct Act {
     crouch: f32,
     /// Something in its right and its left hand: that arm carries it before the body and hardly swings.
     hold: [bool; 2],
+    /// Sat in a rover, and whether it drives.
+    rides: Option<bool>,
     /// The pose it comes from, of its model's clips by their places: `Gait`.
     from: Option<Fade<usize>>,
     /// What it does for others to see, and how far it has come to it.
@@ -1924,6 +1928,43 @@ fn fist(m: &Model, pose: &[Mat4], whole: Mat4, part: usize) -> Mat4 {
     Mat4::from_cols(x.extend(0.0), z.extend(0.0), (-y).extend(0.0), hand.transform_point3(at).extend(1.0))
 }
 
+/// A rover's parts as it is now: its model's "wheel fl" (ahead, left) and so on, "steer" and its lamps' `GLOW`.
+fn rover_pose(m: &Model, s: &crate::rovers::Shown) -> Vec<Mat4> {
+    let mut poses = m.pose(None, 0.0);
+    for (p, part) in poses.iter_mut().zip(&m.parts) {
+        let c = Vec3::from(part.pivot);
+        let own = match part.name.as_str() {
+            GLOW if !s.lamp => Mat4::from_scale(Vec3::ZERO),
+            "steer" => Mat4::from_rotation_z(-3.0 * s.steer),
+            n => match ["wheel fl", "wheel fr", "wheel bl", "wheel br"].iter().position(|w| *w == n) {
+                Some(k) => Mat4::from_translation(Vec3::Y * s.wheels[k] / VOXEL) * Mat4::from_rotation_y(if k < 2 { s.steer } else { 0.0 }) * Mat4::from_rotation_x(s.rolled),
+                None => continue,
+            },
+        };
+        *p = *p * Mat4::from_translation(c) * own * Mat4::from_translation(-c);
+    }
+    poses
+}
+
+/// A figure sat down: its thighs level, its shins down, and a driver's arms out to the wheel.
+fn seated(m: &Model, poses: &mut [Mat4], drives: bool) {
+    let part = |n: &str| m.parts.iter().position(|p| p.name == n);
+    for (upper, lower, up, down) in [("leg_l", "shin_l", -1.45, 1.25), ("leg_r", "shin_r", -1.45, 1.25), ("arm_l", "fore_l", -0.75, -0.35), (ARM, FORE, -0.75, -0.35)] {
+        let (Some(i), Some(j)) = (part(upper), part(lower)) else { continue };
+        let Some(root) = m.up[i].filter(|_| m.up[j] == Some(i) && (drives || upper.starts_with("leg"))) else { continue };
+        let about = |p: usize, was: Mat4, a: f32| {
+            let c = Vec3::from(m.parts[p].pivot);
+            Mat4::from_translation(was.transform_point3(c)) * Mat4::from_rotation_x(a) * Mat4::from_translation(-c)
+        };
+        let rest = [poses[root].inverse() * poses[i], poses[i].inverse() * poses[j]];
+        poses[i] = poses[root] * about(i, rest[0], up);
+        poses[j] = poses[i] * about(j, rest[1], down);
+    }
+}
+
+/// How far over its feet a figure's hips are, a share of its height: sat down it is drawn that much lower.
+const HIPS: f64 = 0.36;
+
 /// Figure pose with head pitched and right arm swung forward (ADR 0212), or carrying (`carry`), and so on (`Act`).
 fn tweak(m: &Model, poses: &mut [Mat4], a: &Act) {
     let Act { pitch, look, crouch, .. } = *a;
@@ -1939,6 +1980,9 @@ fn tweak(m: &Model, poses: &mut [Mat4], a: &Act) {
         if let Some(b) = was {
             between(m, poses, &b, left);
         }
+    }
+    if let Some(drives) = a.rides {
+        seated(m, poses, drives);
     }
     carry(m, poses, a);
     let mut turn = |i: Option<usize>, r: Mat4| {
@@ -2094,6 +2138,8 @@ pub struct Models {
     pub carts: Vec<(usize, bool, DVec3, DVec3, f64)>,
     /// The camera drones in sight ([draft]): the body, its middle and the way it faces.
     pub drones: Vec<(usize, DVec3, DVec3)>,
+    /// The rovers in sight (ADR 0627).
+    pub rovers: Vec<crate::rovers::Shown>,
     /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
     /// in its frame (x its right, y up, z its look; from its feet), by (a figure, id).
     pub corpses: Vec<Corpse>,
@@ -2233,6 +2279,7 @@ impl Models {
             stand_spans: Vec::new(),
             carts: Vec::new(),
             drones: Vec::new(),
+            rovers: Vec::new(),
             corpses: Vec::new(),
             corpse_mids: Default::default(),
             rags: Default::default(),
@@ -2940,7 +2987,8 @@ impl Models {
             let [lo, hi] = l.bounds;
             let z = (g.fwd - g.up * g.fwd.dot(g.up)).normalize_or(g.up.any_orthonormal_vector());
             let turn = cams.get(g.body).map_or(DMat3::IDENTITY, |c| c.1);
-            let f = DMat4::from_mat3(turn) * DMat4::from_cols(g.up.cross(z).extend(0.0), g.up.extend(0.0), z.extend(0.0), g.at.extend(1.0));
+            let at = g.at - if g.rides.is_some() { g.up * HIPS * engine::phys::HEIGHT } else { DVec3::ZERO };
+            let f = DMat4::from_mat3(turn) * DMat4::from_cols(g.up.cross(z).extend(0.0), g.up.extend(0.0), z.extend(0.0), at.extend(1.0));
             let fit = Mat4::from_scale(Vec3::splat(engine::phys::HEIGHT as f32 / (hi.y - lo.y).max(1e-3))) * Mat4::from_translation(-Vec3::new((lo.x + hi.x) * 0.5, lo.y, (lo.z + hi.z) * 0.5));
             // a swimmer lies forward about its middle
             let mid = Vec3::Y * (engine::phys::HEIGHT as f32 * 0.5);
@@ -2958,7 +3006,7 @@ impl Models {
             // what it holds, when a model has its name or it is a block's cube: in its right hand, the offhand's in its left (ADR 0321)
             let in_hand = |n: &Option<String>| n.as_deref().and_then(|n| drawn(&self.list, n).or_else(|| drawn(&self.list, &format!("{HELD}{n}"))));
             let holds = [in_hand(&g.item), in_hand(&g.off)];
-            let act = Act { pass: g.pass, pitch: g.pitch, swing: g.swing, look: g.look_side, crouch: g.crouch, hold: holds.map(|h| h.is_some()), from, pose };
+            let act = Act { pass: g.pass, pitch: g.pitch, swing: g.swing, look: g.look_side, crouch: g.crouch, rides: g.rides, hold: holds.map(|h| h.is_some()), from, pose };
             tweaks.insert((m, inst[m].len()), act);
             flashes.insert((m, inst[m].len()), flash(g.since));
             inst[m].push((clip, gt, whole, g.body as u32, 1.0));
@@ -3044,6 +3092,17 @@ impl Models {
         // the dead (ADR 0231, 0232): each a ragdoll in its own frame (x its right, y up, z its look, from its feet)
         // falling onto the ground as it is
         let mut rag_poses: std::collections::BTreeMap<(usize, usize), Vec<Mat4>> = std::collections::BTreeMap::new();
+        // the rovers (ADR 0627) on their wheels, along z: each wheel on its spring, rolled and steered, the lamps gone while they are off
+        for s in &self.rovers {
+            let (Some(m), Some(&(cam, turn))) = (by_name(engine::rover::ITEM), cams.get(s.body)) else { continue };
+            if (s.at - cam).length() > NEAR_M {
+                continue;
+            }
+            let [x, y, z] = s.axes;
+            let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), y.extend(0.0), z.extend(0.0), (s.at - cam).extend(1.0));
+            rag_poses.insert((m, inst[m].len()), rover_pose(&self.list[m].0.model, s));
+            inst[m].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, 0.0, -0.5)), s.body as u32, 1.0));
+        }
         self.corpse_mids.clear();
         // (a fall ahead of its body's time is an earlier death of the same one: it starts again)
         self.rags.retain(|k, r| self.corpses.iter().any(|c| (c.figure, c.id) == *k && r.t <= c.t + 0.1));
@@ -5539,7 +5598,7 @@ mod figure_tests {
     /// One standing at x, its feet at 0, looking along +z.
     pub(super) fn one(look: &str, x: f64, wear: [u16; 5], item: Option<&str>) -> Figure {
         let pack = pack_seen(wear);
-        Figure { id: 1, look: dressed_name(look, wear), body: 0, at: DVec3::X * x, fwd: DVec3::Z, up: DVec3::Y, clip: crate::looks::IDLE, t: 0.0, pass: 0, pitch: 0.0, swing: 0.0, lean: 0.0, item: item.map(str::to_string), off: None, pack, hurt: 0, since: f32::MAX, crouch: 0.0, look_side: 0.0, arm: 0, sits: None }
+        Figure { id: 1, look: dressed_name(look, wear), body: 0, at: DVec3::X * x, fwd: DVec3::Z, up: DVec3::Y, clip: crate::looks::IDLE, t: 0.0, pass: 0, pitch: 0.0, swing: 0.0, lean: 0.0, item: item.map(str::to_string), off: None, pack, hurt: 0, since: f32::MAX, crouch: 0.0, look_side: 0.0, arm: 0, rides: None, sits: None }
     }
 
     /// The least and most corner of model `k`'s pieces drawn, m.

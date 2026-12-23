@@ -211,6 +211,7 @@ impl App {
             // The look turns each frame; position drawn between the last two physics steps, plus leftover correction.
             self.smooth *= (-dt / CORRECT_S).exp();
             self.ride();
+            self.rover_ride(dt);
             let pos = self.prev.lerp(self.me.pos, self.debt / phys::DT) + self.smooth;
             // Body as last stepped, with the next step's turn, tilt, roll shown now; head pitch over its horizon.
             let up = self.me.body_up(phys::up(&self.world, pos));

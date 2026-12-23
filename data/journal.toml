@@ -2069,3 +2069,13 @@ question = "Filling a ship takes stack after stack by hand. Could the factory do
 text = "Stand a fuel loader against the edge of the launch pad. Belts and chutes bring it propellant canisters, or fusion cells for a fusion engine, and it fills every tank over the pad by itself. A belt that starts at it carries the empty canisters back to be filled again. Open it to see how full the ship is."
 known_by = ["have:fuel loader"]
 group = "space"
+
+# The rover (ADR 0627, `engine::rover`).
+[[entry]]
+name = "rover"
+age = "space"
+title = "Wheels for other worlds"
+question = "Luna and Mars are wide, and a suit is slow. How do you get round?"
+text = "Craft a rover and put it down where three by two blocks are free. Use it to get in; a friend can take the other seat, and the crate on its back holds 27 stacks. It drives up one block, not two. The panel on its roof fills the battery in the sun, slowly, and a rover charger fills it in a minute and a half. Empty its crate to take it up again and carry it in a ship."
+known_by = ["have:rover", "have:rover charger"]
+group = "space"
