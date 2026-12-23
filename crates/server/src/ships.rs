@@ -96,6 +96,15 @@ pub struct ShipsFile {
     pub flown: Vec<Block>,
 }
 
+/// `v` at no more than `MOST_V`, far over what a ship reaches (some 50 km/s on fusion engines), m/s: the land under a fast one is looked at in steps of under a
+/// metre, and a damaged save's speed would take the server hours of them.
+fn clamped(v: DVec3) -> DVec3 {
+    const MOST_V: f64 = 2e5;
+    // (by its largest part first: the square of a number this big is none)
+    let big = v.abs().max_element();
+    if big > MOST_V { (v / big).normalize() * MOST_V } else { v.clamp_length_max(MOST_V) }
+}
+
 impl ShipsFile {
     /// Only what the world loaded can hold (a damaged save, or one of a world with other bodies): cells `on` it, numbers, and goals among its
     /// `bodies`; a ship whose crossing or goal is not there comes down by itself where it is.
@@ -107,8 +116,9 @@ impl ShipsFile {
             if !(s.flight.fuel.is_finite() && s.flight.v.is_finite() && s.flight.burn.is_finite()) {
                 s.flight = Flight::default();
             }
+            s.flight.v = clamped(s.flight.v);
             s.nose = s.nose.try_normalize().unwrap_or(DVec3::X);
-            let whole = |c: &Crossing| there(c.from) && there(c.to) && c.off.is_finite() && c.gone.is_finite() && c.all.is_finite() && c.all > 0.0;
+            let whole = |c: &Crossing| there(c.from) && there(c.to) && c.off.abs().max_element() < 1e9 && c.all > 0.0 && c.all <= 86_400.0 && (0.0..=c.all).contains(&c.gone);
             if s.to.is_some_and(|t| !there(t)) || s.cross.is_some_and(|c| !whole(&c)) {
                 (s.to, s.cross, s.landing) = (None, None, true);
             }
@@ -1028,7 +1038,9 @@ impl Server {
             b.shape();
             // (a cockpit's cell that is none, in a damaged save: the one there is, or the first cell)
             let helm = if ship::is_helm(b.cell(s.helm)) { s.helm } else { b.cells.iter().position(|m| ship::is_helm(*m)).map_or(IVec3::ZERO, |k| IVec3::new(k as i32 % b.dims.x, k as i32 / b.dims.x % b.dims.y, k as i32 / (b.dims.x * b.dims.y))) };
-            self.ships.push(Ship { body: s.body, pilot: None, flight: s.flight, craft: Craft::of(&b.cells, b.dims), shell: ship::shell(b), helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none(), cross: s.cross, flew: true, still: 0.0, told: false, held: false, cabin: HashSet::new(), airs: Some(Airs::Good) });
+            let craft = Craft::of(&b.cells, b.dims);
+            let flight = Flight { fuel: s.flight.fuel.clamp(0.0, craft.tank), ..s.flight };
+            self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell: ship::shell(b), helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none(), cross: s.cross, flew: true, still: 0.0, told: false, held: false, cabin: HashSet::new(), airs: Some(Airs::Good) });
         }
     }
 }

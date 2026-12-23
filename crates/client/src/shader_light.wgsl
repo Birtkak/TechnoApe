@@ -486,7 +486,9 @@ fn sky_light(p: vec3f, body: u32) -> vec3f {
     let day = smoothstep(-0.2, 0.15, dot(normalize(p - b.ctr.xyz), normalize(g.sun_pos.xyz - p)));
     // (far from any body only a ship is lit: the shaded side of one is meant to be seen against the stars)
     let out_there = smoothstep(3.0, 10.0, length(p - b.ctr.xyz) / b.ctr.w);
-    return DAY_SKY * day * select(0.0, 1.0, b.sea >= 0.0) + NIGHT_AMB + SPACE_AMB * out_there;
+    // (air over no sea, Mars's and Venus's: the sky as drawn over the eye, its day in it already; under Venus's cloud it is all the light there is)
+    let dry = select(vec3f(0.0), g.sky.rgb * g.stars[0].w, b.sea < 0.0 && body == u32(g.sun_col.w));
+    return DAY_SKY * day * select(0.0, 1.0, b.sea >= 0.0) + dry + NIGHT_AMB + SPACE_AMB * out_there;
 }
 
 // the share of the sun's direct light the air lets through near the horizon, where the body has air (a sea):

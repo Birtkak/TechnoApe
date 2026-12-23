@@ -355,6 +355,7 @@ pub const DRESSED: &str = " dressed ";
 /// shins' top half, boots over shins' bottom half. None for a look with no painting.
 pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
     let paint = base.paint.as_ref()?;
+    let name = dressed_name(&base.name, wear);
     let mut model = base.model.clone();
     // (part names, the share of each box's height covered: from, to, of its height from the foot)
     const COVER: [&[(&str, f32, f32)]; 4] = [
@@ -530,7 +531,7 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
         model.parts[pi].boxes.push(b);
     }
     let painting = engine::models::Painting { w, h, px };
-    let mut l = Loaded::new(dressed_name(&base.name, wear), model, base.life.clone(), Some(&painting));
+    let mut l = Loaded::new(name, model, base.life.clone(), Some(&painting));
     l.scale = base.scale;
     l.pictures = pictures(&l, Some(&painting));
     Some(l)
@@ -4582,6 +4583,9 @@ want {want:?}");
         let boxes = |l: &Loaded, part: &str| l.model.parts.iter().find(|p| p.name == part).map_or(0, |p| p.boxes.len());
         let all = dress(&base, [it("fibre cap"), it("leather chestpiece"), it("fibre pants"), it("leather boots"), 0]).unwrap();
         assert_eq!(all.name, dressed_name(&base.name, [it("fibre cap"), it("leather chestpiece"), it("fibre pants"), it("leather boots"), 0]));
+        // a suit of one piece goes by the name it was asked for by, or it is never drawn
+        let suit = [0, it("lunar armour"), 0, 0, 0];
+        assert_eq!(dress(&base, suit).unwrap().name, dressed_name(&base.name, suit));
         // (a shell over each box, and the trims besides: belts, collars, soles, 2026-12-17)
         for (part, more) in [("body", 1), ("arm_l", 1), ("fore_l", 0), ("leg_r", 1), ("shin_r", 2)] {
             let (got, shells) = (boxes(&all, part), boxes(&base, part) * (1 + more));

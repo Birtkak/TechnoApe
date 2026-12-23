@@ -228,3 +228,34 @@ fn a_full_silo_loads_full() {
     assert_eq!(back.chests[&key(b)], slots);
     assert!(lying(&back).is_empty());
 }
+
+/// A ship saved with numbers no flight has: a speed its landing would be reckoned through for hours, a crossing without an end or from beyond the
+/// stars, more propellant than its tanks. It flies on or comes down with what it can have.
+#[test]
+fn a_saved_flight_keeps_to_what_a_ship_can_do() {
+    let (mut s, l) = server_with(1);
+    let helm = ships::built(&mut s);
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    let good = s.snapshot();
+    let read = |f: &dyn Fn(&mut crate::ships::ShipFile)| {
+        let mut save = good.clone();
+        f(&mut save.ships.flying[0]);
+        Save::from_bytes(&save.to_bytes()).unwrap()
+    };
+    let fast = read(&|f| f.flight.v = DVec3::X * 1e200);
+    assert!(fast.ships.flying[0].flight.v.length() <= 2e5 + 1.0);
+    let way = Crossing { from: 0, to: 1, off: DVec3::X * 300.0, gone: 5.0, all: 225.0 };
+    assert_eq!(read(&|f| f.cross = Some(way)).ships.flying[0].cross, Some(way), "a true one is kept");
+    for c in [Crossing { all: 1e300, ..way }, Crossing { gone: -1e300, ..way }, Crossing { off: DVec3::X * 1e200, ..way }] {
+        let f = read(&|f| f.cross = Some(c)).ships.flying[0].clone();
+        assert!(f.cross.is_none() && f.landing, "{c:?}");
+    }
+    let tank = s.ships[0].craft.tank;
+    for (fuel, want) in [(1e300, tank), (-5.0, 0.0)] {
+        let mut back = Server::from_save(read(&|f| f.flight.fuel = fuel), channel().1);
+        assert_eq!(back.ships[0].flight.fuel, want);
+        back.tick();
+        assert!(back.ships[0].flight.v.is_finite());
+    }
+}
