@@ -2060,7 +2060,8 @@ and those placed green or red by whether they can be right.
   face, front to the player who places it, and turns four ways; every other piece may be any machine's. The steel boiler's is the middle
   of its front's bottom row, so it goes down first, on the ground: `steel boiler interface`, which was the `steel firebox`. The machine's
   fire, window and engine are in its cell.
-- **The plan** (`multiblocks::plan`, `site`): every empty cell holds the block it wants, solid, 0.8 of its size, in a blue outline; a
+- **The plan** (`multiblocks::plan`, `site`): every empty cell holds the block it wants, seen through (solid until 2026-12-23, when the
+  developer asked for "more see through"; `GHOST_A`, 40 %), 0.8 of its size, in a blue outline; a
   block that fits is outlined green, anything else red, the ground too. It shows for an interface in hand where a click would put it,
   for a placed one looked at, and with one of its pieces in hand within 16 m of it.
 - The place button on an interface still to build opens its guide, with no block in hand; on a formed one, its window, whatever is in hand. The other cells
@@ -3021,3 +3022,5 @@ is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` 
 - **Drawn from the clock:** the server says what hangs, when a pod leaves and where the cabin is, once a second at the most
   (`ToClient::Tethers`); the client draws the ribbon in pieces that lengthen with distance, never thinner than about a pixel, with climbers on it.
 Open: things in orbit do not use it yet; pods falling to a pad are not drawn.
+- The developer, 2026-12-23, on the first film: the robots "a bit bigger and blockier" (about a metre in flight, a block on four square
+  pods), and the ghosts, a plan's and a multiblock's, "more see trough": 40 % opaque, the nearest face alone, over the finished frame.
