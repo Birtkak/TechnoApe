@@ -10,9 +10,10 @@ use crate::app::App;
 use crate::hud;
 use crate::inventory::{cap, edge};
 use crate::menu::Menu;
+use engine::bodies::BODIES;
 use engine::guides::Guides;
 use engine::items::{Stack, ITEMS};
-use engine::journal::{Entry, Trigger, JOURNAL};
+use engine::journal::{world, worlds, Entry, Trigger, JOURNAL};
 use engine::recipes::RECIPES;
 
 const MARGIN: f32 = 24.0;
@@ -36,6 +37,9 @@ const HEAD_H: f32 = 66.0;
 /// The strip at the map's foot (what to do next); the page's least width (24 characters a line).
 const STRIP_H: f32 = 24.0;
 const PAGE_MIN: f32 = 288.0;
+/// The worlds' list: its width (a moon's name and count, indented) and the height of a row.
+const WORLDS_W: f32 = 184.0;
+const WORLD_H: f32 = 26.0;
 const HINT: &str = "Click: open   Drag: move   Wheel: scroll";
 const HINT_ITEM: &str = "Click: recipes   Right click: uses";
 const HINT_PONDER: &str = "Click: open this guide";
@@ -59,6 +63,8 @@ pub(crate) struct Layout {
     /// The title row's text; the tabs' row under it (a tab an age).
     pub title: [f32; 4],
     pub tabs: [f32; 4],
+    /// The worlds' list left of the field, while a world's part is shown (`with_worlds`); else no width.
+    pub worlds: [f32; 4],
     /// Map left: nodes, strip of what's next. Page right: head (icon, title) over `body`; hint under both.
     pub map: [f32; 4],
     pub field: [f32; 4],
@@ -95,6 +101,7 @@ pub(crate) fn layout(lw: f32, lh: f32) -> Layout {
         panel: [x, y, w, h],
         title: [x + PAD, y + 13.0, w - 2.0 * PAD, 24.0],
         tabs: [x + PAD, y + TITLE_H, w - 2.0 * PAD, TABS_H - 8.0],
+        worlds: [map[0], map[1], 0.0, ih - STRIP_H],
         map,
         field: [map[0], map[1], map[2], ih - STRIP_H],
         strip: [map[0], map[1] + ih - STRIP_H, map[2], STRIP_H],
@@ -104,6 +111,15 @@ pub(crate) fn layout(lw: f32, lh: f32) -> Layout {
         hint: [x + PAD, y + h - HINT_H - PAD / 2.0, w - 2.0 * PAD, HINT_H],
         cols: (page_w / adv(TEXT)).floor() as usize,
         head_cols: ((page_w - BIG_NODE - 12.0) / adv(BIG)).floor() as usize,
+    }
+}
+
+impl Layout {
+    /// This layout with the worlds' list beside a narrower field: a world's part of the journal shown.
+    pub fn with_worlds(mut self) -> Layout {
+        self.worlds[2] = WORLDS_W;
+        (self.field[0], self.field[2]) = (self.map[0] + WORLDS_W, self.map[2] - WORLDS_W);
+        self
     }
 }
 
@@ -175,11 +191,13 @@ pub(crate) fn wrap(s: &str, cols: usize) -> Vec<String> {
 fn age_head(age: &str) -> String {
     match age {
         "recipes" => "RECIPES".into(),
+        "worlds" => "WORLDS".into(),
+        w if world(w).is_some() => w.to_uppercase(),
         a => format!("THE {} AGE", a.to_uppercase()),
     }
 }
 
-/// The ages that have entries, in the journal's order: the book's tabs.
+/// The ages and worlds that have entries, in the journal's order: the maps `Book::tab` counts. The worlds' stand behind one tab.
 pub(crate) fn ages() -> Vec<&'static str> {
     let mut ages: Vec<&str> = Vec::new();
     for e in &JOURNAL.entries {
@@ -532,6 +550,7 @@ impl Book {
     /// Tab words by length: 0 heading and count, 1 name and count, 2 name only (the bar says how far).
     fn tab_words(&self, tab: usize, short: usize) -> String {
         let ((n, of), age) = (self.tab_count(tab), ages().get(tab).copied().unwrap_or(""));
+        let age = if world(age).is_some() { "worlds" } else { age };
         match short {
             0 => format!("{}  {n}/{of}", age_head(age)),
             1 => format!("{}  {n}/{of}", age.to_uppercase()),
@@ -539,32 +558,73 @@ impl Book {
         }
     }
 
+    /// Whether the map shown is a world's part.
+    pub fn on_world(&self) -> bool {
+        ages().get(self.tab).is_some_and(|a| world(a).is_some())
+    }
+
+    /// The tabs in their row: an age each, and one for all worlds (where the first stands), which opens the world shown, else the
+    /// goal's, else the first in the journal.
+    fn row(&self) -> Vec<usize> {
+        let ages = ages();
+        let is = |k: &usize| world(ages[*k]).is_some();
+        let goal = self.goal().and_then(|g| ages.iter().position(|a| *a == JOURNAL.entries[g].age)).filter(is);
+        let open = Some(self.tab).filter(|_| self.on_world()).or(goal);
+        let first = (0..ages.len()).find(is);
+        (0..ages.len()).filter(|k| !is(k) || Some(*k) == first).map(|k| if is(&k) { open.unwrap_or(k) } else { k }).collect()
+    }
+
+    /// The worlds' list, the planets from the sun outwards with their moons under them: each row's rect, map and whether it is a moon.
+    /// Where it is longer than its room it shows the part round the world open.
+    pub fn world_rows(&self, l: &Layout) -> Vec<([f32; 4], usize, bool)> {
+        if l.worlds[2] <= 0.0 {
+            return Vec::new();
+        }
+        let ages = ages();
+        let all: Vec<(usize, bool)> = worlds().into_iter().filter_map(|b| Some((ages.iter().position(|a| *a == BODIES[b].name)?, BODIES[b].parent.is_some()))).collect();
+        let room = ((l.worlds[3] / WORLD_H).floor() as usize).max(1);
+        let at = all.iter().position(|w| w.0 == self.tab).unwrap_or(0);
+        let from = at.saturating_sub(room / 2).min(all.len().saturating_sub(room));
+        all.into_iter().skip(from).take(room).enumerate().map(|(n, (k, moon))| ([l.worlds[0], l.worlds[1] + n as f32 * WORLD_H, l.worlds[2] - 6.0, WORLD_H - 2.0], k, moon)).collect()
+    }
+
     /// The tabs' words: the longest form in which all of them fit the tabs' row.
     pub fn tab_labels(&self, l: &Layout) -> Vec<String> {
-        let words = |short| (0..ages().len()).map(|k| self.tab_words(k, short)).collect::<Vec<_>>();
+        let words = |short| self.row().into_iter().map(|k| self.tab_words(k, short)).collect::<Vec<_>>();
         let fits = |v: &Vec<String>| v.iter().map(|s| s.chars().count() as f32 * hud::ADV * TEXT + 30.0).sum::<f32>() <= l.tabs[2];
         (0..2).map(words).find(fits).unwrap_or_else(|| words(2))
     }
 
-    /// A tab's entries done, and how many it has.
+    /// A tab's entries done, and how many it has; the worlds' tab counts them all.
     pub fn tab_count(&self, tab: usize) -> (usize, usize) {
         let age = ages().get(tab).copied().unwrap_or("");
-        let of = |k: &usize| JOURNAL.entries[*k].age == age;
+        let on = world(age).is_some();
+        let of = |k: &usize| if on { world(&JOURNAL.entries[*k].age).is_some() } else { JOURNAL.entries[*k].age == age };
         (self.done.iter().filter(|k| of(k)).count(), (0..JOURNAL.entries.len()).filter(of).count())
     }
 
-    /// The tabs: an age each, its words' width.
+    /// The tabs: an age each, its words' width and what is left of the row round them (24 at most, for the small window 14 or so).
     pub fn tabs(&self, l: &Layout) -> Vec<([f32; 4], usize)> {
         let mut x = l.tabs[0];
-        self.tab_labels(l)
+        let labels = self.tab_labels(l);
+        let words: f32 = labels.iter().map(|s| s.chars().count() as f32 * hud::ADV * TEXT).sum();
+        let round = ((l.tabs[2] - words) / labels.len().max(1) as f32 - 6.0).floor().clamp(4.0, 24.0);
+        labels
             .iter()
-            .enumerate()
-            .map(|(k, s)| {
-                let w = s.chars().count() as f32 * hud::ADV * TEXT + 24.0;
+            .zip(self.row())
+            .map(|(s, k)| {
+                let w = s.chars().count() as f32 * hud::ADV * TEXT + round;
                 x += w + 6.0;
                 ([x - w - 6.0, l.tabs[1], w, l.tabs[3]], k)
             })
             .collect()
+    }
+
+    /// A world's entries done, and how many it has.
+    fn world_count(&self, tab: usize) -> (usize, usize) {
+        let age = ages().get(tab).copied().unwrap_or("");
+        let of = |k: &usize| JOURNAL.entries[*k].age == age;
+        (self.done.iter().filter(|k| of(k)).count(), (0..JOURNAL.entries.len()).filter(of).count())
     }
 
     /// The shown map's size: its columns and rows of `PITCH`.
@@ -687,6 +747,7 @@ impl Book {
     /// Everything clickable with its rect: tabs, field nodes, page slots, leads and guides in view.
     pub fn targets(&self, l: &Layout, guides: &Guides) -> Vec<([f32; 4], Target)> {
         let mut v: Vec<_> = self.tabs(l).into_iter().map(|(r, k)| (r, Target::Tab(k))).collect();
+        v.extend(self.world_rows(l).into_iter().map(|(r, k, _)| (r, Target::Tab(k))));
         v.extend(self.nodes(l).into_iter().filter(|n| within(n.0, l.field)).map(|(r, k)| (r, Target::Entry(k))));
         for (r, part) in self.placed(l, guides).0 {
             match part {
@@ -778,7 +839,8 @@ impl App {
     /// The book's layout: of the UI made `zoom` times smaller, which it is then drawn that much larger over.
     pub(crate) fn book_layout(&self) -> Layout {
         let ((lw, lh), k) = (self.ui_size(), self.book_zoom());
-        layout(lw / k, lh / k)
+        let l = layout(lw / k, lh / k);
+        if self.book.on_world() { l.with_worlds() } else { l }
     }
 
     /// `zoom` of the UI as it is now.
@@ -795,6 +857,8 @@ impl App {
 
     /// Entry k chosen and in view (`entry:<name>` of a script, the inventory's key).
     pub(crate) fn book_go(&mut self, k: usize) {
+        // (its tab first: a world's part has a narrower field)
+        self.book.select(k);
         let l = self.book_layout();
         self.book.go(&l, k);
     }
@@ -804,7 +868,7 @@ impl App {
         let (l, at) = (self.book_layout(), self.book_point(self.pointer));
         match self.book.hit(&l, &self.guide.guides, at) {
             Some(Target::Tab(t)) => self.book.turn(t),
-            Some(Target::Entry(k)) => self.book.go(&l, k),
+            Some(Target::Entry(k)) => self.book_go(k),
             Some(Target::Item(i)) => {
                 self.lifted = None;
                 self.set_menu(Some(Menu::Inventory));
@@ -923,18 +987,34 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     let over_is = |t: Target| over.is_some_and(|o| o.1 == t);
 
     let labels = b.tab_labels(l);
-    for (r, k) in b.tabs(l) {
+    for ((r, k), label) in b.tabs(l).into_iter().zip(&labels) {
         let (on, lit) = (k == b.tab, over_is(Target::Tab(k)));
         p.rect(r[0], r[1], r[2], r[3], if on { [0.17, 0.24, 0.33, 1.0] } else if lit { [0.12, 0.17, 0.24, 1.0] } else { [0.05, 0.08, 0.12, 1.0] }, 0);
         if on {
             p.rect(r[0], r[1] + r[3] - 2.0, r[2], 2.0, cyan, 0);
         }
-        p.text_px(r[0] + 12.0, r[1] + 3.0, &labels[k], if on || lit { [1.0; 4] } else { dim }, TEXT);
+        p.text_px((r[0] + (r[2] - label.chars().count() as f32 * hud::ADV * TEXT) / 2.0).floor(), r[1] + 3.0, label, if on || lit { [1.0; 4] } else { dim }, TEXT);
         // its entries done, as a bar under its words
         let (n, of) = b.tab_count(k);
         bar(p, [r[0] + 12.0, r[1] + r[3] - 7.0, r[2] - 24.0, 3.0], n, of, DONE);
     }
     p.rect(l.tabs[0], l.tabs[1] + l.tabs[3], l.tabs[2], 1.0, faint(cyan, 0.28), 0);
+
+    // the worlds' list, a moon set in under its planet, each with its entries done as a bar
+    for (r, k, moon) in b.world_rows(l) {
+        let (on, lit) = (k == b.tab, over_is(Target::Tab(k)));
+        p.rect(r[0], r[1], r[2], r[3], if on { [0.17, 0.24, 0.33, 1.0] } else if lit { [0.12, 0.17, 0.24, 1.0] } else { [0.05, 0.08, 0.12, 1.0] }, 0);
+        if on {
+            p.rect(r[0], r[1], 2.0, r[3], cyan, 0);
+        }
+        let (n, of) = b.world_count(k);
+        let (c, s) = (if on || lit { [1.0; 4] } else { dim }, format!("{n}/{of}"));
+        let x = r[0] + if moon { 22.0 } else { 10.0 };
+        let room = r[0] + r[2] - 8.0 - s.chars().count() as f32 * hud::ADV * TEXT;
+        p.text_px(x, r[1] + 2.0, &fit(ages()[k], ((room - x) / (hud::ADV * TEXT)).floor() as usize - 1), c, TEXT);
+        p.text_px(room, r[1] + 2.0, &s, if n == of { DONE } else { c }, TEXT);
+        bar(p, [x, r[1] + r[3] - 4.0, r[0] + r[2] - 8.0 - x, 2.0], n, of, DONE);
+    }
 
     // the map: a sunk field with a dot at every cell's corner, so a drag is seen to move it
     p.rect(l.map[0], l.map[1], l.map[2], l.map[3], [0.0, 0.0, 0.0, 0.3], 0);
@@ -1256,7 +1336,8 @@ mod tests {
     fn every_entry_is_a_node_on_its_ages_tab() {
         let l = layout(1280.0, 720.0);
         let mut b = Book::default();
-        assert_eq!(ages(), ["steam", "electric", "compute", "space", "recipes"]);
+        assert_eq!(ages()[..5], ["steam", "electric", "compute", "space", "Luna"]);
+        assert_eq!(ages().last(), Some(&"recipes"));
         assert_eq!(age_head(ages()[1]), "THE ELECTRIC AGE");
         assert_eq!(age_head(ages()[0]), "THE STEAM AGE");
         let mut n = 0;
@@ -1273,6 +1354,35 @@ mod tests {
         for (i, a) in nodes.iter().enumerate() {
             assert!(nodes[..i].iter().all(|o| clip(a.0, o.0).is_none()), "{} lies on another node", JOURNAL.entries[a.1].name);
         }
+    }
+
+    /// The worlds stand behind one tab, which lists them beside a narrower field: a row each inside the list, the one open among them however
+    /// small the window, a click on one opens it, and every world's nodes keep off the list.
+    #[test]
+    fn the_worlds_share_a_tab_and_have_a_list() {
+        let gs = guides();
+        let mut b = Book::default();
+        let of = |b: &Book, l: &Layout| b.tabs(l).len();
+        for (w, h) in [(1280.0, 720.0), (640.0, 360.0)] {
+            let plain = layout(w, h);
+            b.turn(0);
+            assert!(b.world_rows(&plain).is_empty(), "no list on an age");
+            assert_eq!(of(&b, &plain), 6, "four ages, the worlds, the recipes");
+            for t in (0..ages().len()).filter(|t| world(ages()[*t]).is_some()) {
+                b.turn(t);
+                let l = plain.clone().with_worlds();
+                let rows = b.world_rows(&l);
+                assert!(rows.iter().any(|r| r.1 == t) && rows.iter().all(|r| within(r.0, l.map) && clip(r.0, l.field).is_none()), "{w}: {}", ages()[t]);
+                assert_eq!(of(&b, &plain), 6);
+                assert!(b.tabs(&l).iter().any(|x| x.1 == t), "its tab is lit");
+                for r in &rows {
+                    assert_eq!(b.hit(&l, &gs, mid(r.0)), Some(Target::Tab(r.1)));
+                }
+            }
+        }
+        b.turn(1);
+        let luna = ages().iter().position(|a| *a == "Luna").unwrap();
+        assert!(b.tabs(&layout(1280.0, 720.0)).iter().any(|x| x.1 == luna), "the tab opens the first world");
     }
 
     /// Page: entry's text; things to make, find or look for as slots; a guide of one; a lead to each entry it points at
