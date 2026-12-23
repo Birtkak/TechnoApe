@@ -1207,6 +1207,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         // `wind=<m/s>`: an east wind to film by on a world with no air (flat=1); a world with air sends its own
         air: Some(wind_arg).filter(|w| *w > 0.0).map(|w| engine::weather::Here { temp: 15.0, wind: [w, 0.0], ..Default::default() }),
         sky: Default::default(),
+        far_sky: Default::default(),
         fall: Default::default(),
         burning: Default::default(),
         vitals: (engine::vitals::MAX, engine::vitals::MAX),

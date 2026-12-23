@@ -119,6 +119,33 @@ pub const RAIN_TOP: f32 = 40.0;
 pub const SNOW_TOP: f32 = 10.0;
 pub const WIND_STEP: f32 = 0.25;
 
+/// One air column of a planet that is not the home, as the map shows it (`ToClient::FarSky`): its wind too faint and its heat
+/// too far off for a `Cell`'s bytes (Venus: 0.1 m/s at 460 C).
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Column {
+    /// the surface wind east and north, mm/s
+    pub wind: [i16; 2],
+    /// the surface air at the datum, tenths of a degree C
+    pub temp: i16,
+    /// cloud cover and rain, as a `Cell`'s
+    pub cover: u8,
+    pub rain: u8,
+}
+
+/// Whether `n` columns are a whole grid of the sphere: six square faces.
+pub fn is_grid(n: usize) -> bool {
+    let m = ((n / 6) as f64).sqrt().round() as usize;
+    m > 0 && 6 * m * m == n
+}
+
+impl Column {
+    /// The numbers a `Cell` is `decode`d to (no lying snow is told of).
+    pub fn decode(self) -> (f32, f32, [f32; 2], f32, f32) {
+        let (cover, rain, ..) = decode([self.cover, self.rain, 0, 0, 0, 0, 0]);
+        (cover, rain, self.wind.map(|w| w as f32 / 1000.0), 0.0, self.temp as f32 / 10.0)
+    }
+}
+
 /// A cell's bytes from the air's numbers, and back (`decode`).
 pub fn encode(cover: f32, rain: f32, wind: [f32; 2], snow: f32, temp: f32) -> Cell {
     let u = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -603,6 +630,17 @@ impl Weather {
     /// What the game reads now.
     pub fn view(&self) -> &View {
         &self.view
+    }
+
+    /// Every column as the map shows it of a planet that is not the home.
+    pub fn columns(&self) -> Vec<Column> {
+        let (v, i) = (&self.view, |x: f32| x.round() as i16);
+        (0..v.cover.len())
+            .map(|c| {
+                let [cover, rain, ..] = encode(v.cover[c], v.rain[c], [0.0; 2], 0.0, 0.0);
+                Column { wind: v.wind[c].map(|w| i(w * 1000.0)), temp: i(v.theta[c] * 10.0), cover, rain }
+            })
+            .collect()
     }
 
     /// Every column as a client draws it (ADR 0076), under a forced weather if one is set.

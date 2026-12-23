@@ -189,8 +189,10 @@ pub enum ToServer {
     Seek(Block, String),
     /// The pilot asks its computer to stop the ship beside what it looks at (ADR 0614, `ship::Beside`), or to let go of it.
     Match,
-    /// The plane this player builds on both sides of (ADR 0614), or none any more. Last variant.
+    /// The plane this player builds on both sides of (ADR 0614), or none any more.
     Mirror(Option<crate::mirror::Mirror>),
+    /// The map shows the air of this body, not the home, or of none any more: answered by `ToClient::FarSky`. Last variant.
+    FarSky(Option<u16>),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -435,8 +437,11 @@ pub enum ToClient {
     Airship { body: u32, burn: u8, turned: bool },
     /// What the dials show (ADR 0615, `dials`), as it changes: of each thing that flies by its rigid body, and of each dial on a wall; none: gone.
     Dials { ships: Vec<(u32, Option<crate::dials::Reading>)>, walls: Vec<(Block, Option<(f32, u8)>)> },
-    /// A dial's alarm rings at this place (ADR 0615, `dials::Rule`), told each second it does to those who hear it. Last variant.
+    /// A dial's alarm rings at this place (ADR 0615, `dials::Rule`), told each second it does to those who hear it.
     Alarm([f64; 3]),
+    /// The air of the body this player's map shows (`ToServer::FarSky`), every column at world time `t`: once it is worked out,
+    /// and at every step of its grid. Last variant.
+    FarSky { body: u16, t: f64, air: Vec<crate::weather::Column> },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -676,6 +681,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Alarm(p) => p.iter().all(|x| x.is_finite()),
+        ToClient::FarSky { body, t, air } => (*body as usize) < world.bodies.len() && t.is_finite() && crate::weather::is_grid(air.len()),
         ToClient::Danger(d) => d.as_ref().is_none_or(|d| d.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } => true,
         ToClient::Places(v) => v.iter().all(|p| (p.body as usize) < world.bodies.len()),

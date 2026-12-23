@@ -66,6 +66,7 @@ impl Server {
             self.send_sky();
         }
         self.skies_tick();
+        self.show_airs();
         lap.mark("weather");
         self.bodies_in();
         if self.tick == 0 {
@@ -218,6 +219,8 @@ impl Server {
                 screen: None,
                 factory: None,
                 factory_told: 0,
+                far_sky: None,
+                far_told: None,
                 slots: items::ape(),
                 water: 0,
                 tiles: FxMap::default(),
@@ -589,6 +592,7 @@ impl Server {
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
                     Recv::Msg(ToServer::Factory { open, body }) => self.see_factory(i, open, body),
+                    Recv::Msg(ToServer::FarSky(b)) => (self.clients[i].far_sky, self.clients[i].far_told) = (b.map(usize::from).filter(|b| (1..self.world.bodies.len()).contains(b)), None),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
                     Recv::Msg(ToServer::Look(at)) => self.look_at_cable(i, at),

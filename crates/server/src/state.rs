@@ -90,6 +90,7 @@ impl Server {
             air0: weather.as_ref().map_or(0, |w| w.ledger()),
             weather,
             airs: Vec::new(),
+            shown_airs: Default::default(),
             seas,
             world,
             seed,

@@ -368,6 +368,9 @@ struct Client {
     /// The factory overview it has open (ADR 0592, `ToServer::Factory`): on which body, None the nearest; and the tick it was last told.
     factory: Option<Option<u16>>,
     factory_told: u64,
+    /// The body whose air its map shows (`ToServer::FarSky`), and the world time of the air it was last sent.
+    far_sky: Option<usize>,
+    far_told: Option<f64>,
     /// Its slots (`items::SLOTS`): the hotbar, the worn pack, the rows the pack opens, the crafting grid's cells.
     slots: Vec<Slot>,
     /// The piles it put down (`Server::put_down`) and still stands at: not taken back until it has stepped away.
@@ -601,6 +604,8 @@ pub struct Server {
     pub weather: Option<engine::weather::Weather>,
     /// The live air of the other bodies players are on (`skies`), by body.
     pub airs: Vec<(usize, engine::weather::Weather)>,
+    /// The airs run for the maps that show them alone (`skies::Shown`).
+    pub(crate) shown_airs: skies::Shown,
     /// The tick never waits for the air's job: it lands on the first tick it is back by (`weather::Land::Ready`),
     /// recorded (`Ev::Air`). Set by the running loops; a test's server lands it at its due tick, waiting.
     pub air_ready: bool,

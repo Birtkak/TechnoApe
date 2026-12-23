@@ -360,6 +360,7 @@ impl App {
                 Recv::Msg(ToClient::Waves { body, m, cells }) => self.sea.take(body as usize, m as usize, &cells),
                 Recv::Msg(ToClient::Air(h)) => self.air = h,
                 Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
+                Recv::Msg(ToClient::FarSky { body, t, air }) => self.far_sky.take(body, t, air),
                 // a prospecting strike's answer (ADR 0138): a line an ore, and the knock rings higher the nearer the nearest; its
                 // way shows on the compass in the ore's colour for `PROSPECT_WAY_S` (ADR 0242)
                 Recv::Msg(ToClient::Prospect { ore, reach, finds }) => {

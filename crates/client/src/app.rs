@@ -350,6 +350,7 @@ pub(crate) struct App {
     pub(crate) air: Option<engine::weather::Here>,
     /// The planet's air columns as the server sent them, and the clouds' map made from them (ADR 0076).
     pub(crate) sky: crate::weather::Sky,
+    pub(crate) far_sky: crate::globe::FarSky,
     /// Rain and snow round the camera, lightning and thunder (ADR 0076).
     pub(crate) fall: crate::weather::Fall,
     /// The flames on the burning cells nearest the camera (fire that spreads, ADR 0286).
