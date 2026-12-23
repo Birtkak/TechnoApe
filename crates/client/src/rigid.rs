@@ -297,6 +297,73 @@ impl App {
             }
         }
         self.exhaust(now);
+        self.leaks(now);
+    }
+
+    /// What ails the ship this player is aboard, as told: a strike heard and seen where it came through.
+    pub(crate) fn endangered(&mut self, d: Option<engine::dangers::Told>) {
+        if let Some((d, c)) = d.as_ref().and_then(|d| Some((d, d.struck?))) {
+            self.audio.play("boiler.burst", None, 1.0, 0.8, true);
+            self.audio.play("dig.metal", None, 1.0, 0.6, true);
+            if let Some(at) = self.on_ship(d.body, IVec3::from_array(c), 0.0) {
+                self.fx.play_named("hull struck", &at);
+            }
+        }
+        self.danger = d.map(|d| (d, Instant::now()));
+    }
+
+    /// Whether cell `c` of body `id` is one with a hole in it.
+    pub(crate) fn holed(&self, id: u32, c: IVec3) -> bool {
+        self.danger.as_ref().is_some_and(|(d, _)| d.body == id && d.holes.contains(&c.to_array()))
+    }
+
+    /// The holes in the hull this player is aboard and the cell a meteoroid is on its way to (true), and where the middle of each is.
+    pub(crate) fn holes_seen(&self) -> Vec<(IVec3, DVec3, bool)> {
+        let Some((d, _)) = &self.danger else { return Vec::new() };
+        let Some(b) = self.world.rigid.get(d.body) else { return Vec::new() };
+        d.holes.iter().map(|h| (*h, false)).chain(d.coming.map(|c| (c.2, true))).map(|(h, coming)| (IVec3::from_array(h), coming)).map(|(c, coming)| (c, b.to_world(c.as_dvec3() + 0.5), coming)).collect()
+    }
+
+    /// The place of an effect at cell `c` of ship `id`, on its side towards the ship's middle, flying out by it at `v` m/s.
+    fn on_ship(&self, id: u32, c: IVec3, v: f64) -> Option<fx::At> {
+        let s = self.rigid.get(&id)?;
+        let b = &s.body;
+        let com = b.shape.as_ref()?.com;
+        let mid = c.as_dvec3() + 0.5;
+        // (the side with no block before it, the nearest to the middle)
+        let d = engine::pipes::FACES.iter().filter(|d| !b.solid(c + **d)).map(|d| d.as_dvec3()).max_by(|x, y| x.dot(com - mid).total_cmp(&y.dot(com - mid)))?;
+        let (pos, rot) = s.pose(Instant::now());
+        let (bi, pos, rot) = on_body(&self.world, pos, rot);
+        let p = pos + rot * (mid + d * 0.75 - com) - self.world.bodies[bi].centre;
+        Some(fx::At::point(bi as u16, p, rot * (-d * v), 0.0))
+    }
+
+    /// The cabin's air drawn as mist to each hole, ten times a second, with its hiss; and a beep for each of a meteoroid's last ten seconds,
+    /// and one as it is told.
+    fn leaks(&mut self, now: Instant) {
+        let Some((d, at)) = &self.danger else { return };
+        let left = d.coming.map_or(0, |c| (c.1 - at.elapsed().as_secs_f32()).max(0.0).ceil() as u32);
+        if left != self.danger_beep {
+            if left > 0 && (left <= 10 || self.danger_beep == 0) {
+                self.audio.play("ship.alarm", None, 1.0, 1.0, true);
+            }
+            self.danger_beep = left;
+        }
+        let Some((d, _)) = self.danger.as_ref().filter(|d| matches!(d.0.air, engine::dangers::Air::Lasts(_))) else { return };
+        if self.leak_at.elapsed().as_secs_f32() < 0.1 {
+            return;
+        }
+        self.leak_at = now;
+        let (id, holes) = (d.body, d.holes.clone());
+        for (k, h) in holes.iter().enumerate() {
+            if let Some(a) = self.on_ship(id, IVec3::from_array(*h), 3.0) {
+                self.fx.play_named("air leak", &a);
+            }
+            // (the hiss once a second, each hole at its own time)
+            if (self.start.elapsed().as_secs_f32() * 10.0) as usize % 10 == k {
+                self.audio.play("ship.leak", None, 1.0, 1.0, true);
+            }
+        }
     }
 
     /// The flames under the engines of the ships in flight ([draft]), twenty times a second: this player's own by its throttle, another's

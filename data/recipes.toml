@@ -4889,3 +4889,16 @@ name = "airlock hatch"
 grid = ["PP", "TT", "PP"]
 key = { P = "hull panel", T = "duralumin tube" }
 out = ["airlock hatch", 2]
+
+# The dangers of space ([draft], data/dangers.toml).
+[[recipe]]
+name = "hull patch"
+grid = ["R", "P", "R"]
+key = { R = "rubber", P = "hull panel" }
+out = ["hull patch", 4]
+
+[[recipe]]
+name = "meteor shield"
+grid = ["PFP"]
+key = { P = "duralumin plate", F = "carbon fibre" }
+out = ["meteor shield", 4]

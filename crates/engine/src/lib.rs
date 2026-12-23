@@ -36,6 +36,7 @@ pub mod orbit;
 pub mod ore;
 pub mod survey;
 pub mod creatures;
+pub mod dangers;
 pub mod duststorm;
 pub mod drone;
 pub mod edit;

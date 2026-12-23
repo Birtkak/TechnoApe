@@ -13,6 +13,7 @@ mod farm;
 mod devtools;
 mod power;
 mod lightning;
+mod dangers;
 mod radiation;
 mod machines;
 mod elevator;

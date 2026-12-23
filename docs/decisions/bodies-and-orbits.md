@@ -733,6 +733,19 @@ of it again, and the autopilot says so before the trip, but flies.
   flight and landed, at the habitat air unit's figures. An open hatch or a hole loses the air. A small ship may fly without it, in suits.
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
 
+### Dangers on a ship's crossing [draft, 2026-12-23]
+Solar storms, meteoroids and hull leaks, "but always with a warning, and never while you're logged off" (the developer, 2026-12-23).
+- Meteoroids are a schedule of the seed and the crossing (`engine::dangers::met`), told 30 s ahead with the side, the place marked. One strikes the first block of the hull on
+  its way. Only a hole in the wall of the cabin the life support keeps matters: it draws oxygen, and with the tank empty the air is gone as ever.
+- "Never while you're logged off": nothing strikes or leaks unless everyone aboard is in the game and someone is (`Server::watched`). One on its way
+  as somebody leaves misses. So a ship on autopilot with its owner logged off arrives as it left.
+- Shelter is mass: aboard a ship in flight the cosmic rays and storms come through what its blocks weigh all round (`dangers::shade`), tanks with their
+  propellant, in place of 0364's upward rays; the cabin's air no longer stops them there (a landed ship and Luna's rooms: as before).
+- Kept out: damage to engines, tanks or cargo, and any blow that kills. A trip is never lost to luck, only to doing nothing for minutes.
+- Mine, open to change (data/dangers.toml): how often, 2.5 kg/s a hole, 12 s a robot, a storm four times Luna's out there. A robot station works aboard
+  without wire. Landing closes the holes for nothing.
+- Saved: the holes, behind bit 9 of the flags. On the wire: `ToClient::Danger`.
+
 ## No longer holds
 
 - (0540, 2026-12-21) Tides: 0067's sea that follows Luna, 0181's derived sizes (0.55 mm at springs), 0236 stage 2's

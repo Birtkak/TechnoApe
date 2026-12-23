@@ -74,8 +74,8 @@ pub(super) fn is_habitat(m: u16) -> bool {
 /// `kg` of oxygen drawn from the tanks in `slots`, a tank drawn dry its empty one; false, and nothing drawn, when they hold less. The items
 /// that went and came, for the ledger.
 pub(super) fn draw_oxygen(slots: &mut [Slot], kg: f64) -> Option<Vec<(u16, i64)>> {
-    let holds = |s: &Slot| s.and_then(|t| Some(ITEMS.get(t.item)?.breathes?.1 - t.payload as f64 / 1000.0)).unwrap_or(0.0);
-    if slots.iter().map(holds).sum::<f64>() < kg {
+    let holds = |s: &Slot| oxygen(std::slice::from_ref(s));
+    if oxygen(slots) < kg {
         return None;
     }
     let (mut left, mut moved) = (kg, Vec::new());
@@ -93,6 +93,11 @@ pub(super) fn draw_oxygen(slots: &mut [Slot], kg: f64) -> Option<Vec<(u16, i64)>
         });
     }
     Some(moved)
+}
+
+/// The oxygen in the tanks in `slots`, kg.
+pub(super) fn oxygen(slots: &[Slot]) -> f64 {
+    slots.iter().flatten().filter_map(|t| Some(ITEMS.get(t.item)?.breathes?.1 - t.payload as f64 / 1000.0)).sum()
 }
 
 /// Whether any tank in `slots` holds oxygen.

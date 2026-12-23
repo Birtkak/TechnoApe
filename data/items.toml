@@ -59,7 +59,7 @@ decoration = [
 ]
 lights = ["electric lamp"]
 machines = [
-    "launch pad", "cockpit", "ship engine", "fuel tank", "ship hull", "ship window", "large ship engine interface", "fusion ship engine interface", "engine frame", "large fuel tank interface", "tank plate", "ship life support", "airlock hatch",
+    "launch pad", "cockpit", "ship engine", "fuel tank", "ship hull", "ship window", "large ship engine interface", "fusion ship engine interface", "engine frame", "large fuel tank interface", "tank plate", "ship life support", "airlock hatch", "meteor shield",
     "workbench", "blockcutter", "campfire", "crucible", "bloomery", "bellows", "blast furnace", "water wheel",
     "wooden shaft", "gearbox", "clutch", "step gear", "flywheel", "crusher", "sawmill", "trip hammer", "wire drawer",
     "chute", "conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "steam turbine", "vent fan", "windmill bearing", "windmill blade", "windmill hub", "white steel",
@@ -2458,3 +2458,11 @@ name = "cargo pod"
 stack = 16
 look = "iron"
 tip = ["One is used for each load the space elevator sends", "yellow: Keep some in the anchor's hold"]
+
+# The dangers of space ([draft], data/dangers.toml).
+[[item]]
+name = "hull patch"
+mass = 1.25
+stack = 16
+look = "aluminium"
+tip = ["Closes a hole a meteoroid made in a ship", "yellow: Place button on the hole, from inside", "yellow: A robot station aboard with a builder robot does it by itself"]

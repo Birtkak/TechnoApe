@@ -180,6 +180,7 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Helm(h)) => self.helm = h,
+                Recv::Msg(ToClient::Danger(d)) => self.endangered(d),
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
                 Recv::Msg(ToClient::Inventory { creative, mut slots, water }) => {
                     (self.creative, self.bucket_water) = (creative, water);

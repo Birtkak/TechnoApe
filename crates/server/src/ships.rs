@@ -29,10 +29,10 @@ pub(super) struct Ship {
     pub(super) pilot: Option<u32>,
     pub(super) flight: Flight,
     pub(super) craft: Craft,
-    shell: Vec<DVec3>,
+    pub(super) shell: Vec<DVec3>,
     /// Its cockpit's cell and the way its nose points, in its own cells, and whether the grid it left ran against them (`cell_turn`).
     helm: IVec3,
-    nose: DVec3,
+    pub(super) nose: DVec3,
     flip: bool,
     pub(super) chests: Vec<(IVec3, Vec<Slot>)>,
     furnaces: Vec<(IVec3, engine::furnace::Furnace)>,
@@ -54,6 +54,8 @@ pub(super) struct Ship {
     /// The cells its life support keeps the air of (not saved: filled anew), and what it last told those aboard of it.
     pub(super) cabin: HashSet<IVec3>,
     airs: Option<Airs>,
+    /// What space did to it ([draft], `dangers`).
+    pub(super) hurts: dangers::Hurts,
 }
 
 impl Ship {
@@ -323,7 +325,7 @@ impl Server {
         let body = self.world.rigid.get_mut(id).expect("just spawned");
         body.pos = centre - (body.to_world(helm.as_dvec3() + 0.5) - body.pos);
         let shell = ship::shell(body);
-        self.ships.push(Ship { body: id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, helm, nose, flip, chests, furnaces, charge, riders: BTreeMap::new(), to: None, landing: false, cross: None, flew: false, still: 0.0, told: false, held: false, cabin, airs: None });
+        self.ships.push(Ship { body: id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, helm, nose, flip, chests, furnaces, charge, riders: BTreeMap::new(), to: None, landing: false, cross: None, flew: false, still: 0.0, told: false, held: false, cabin, airs: None, hurts: Default::default() });
         Ok(self.ships.len() - 1)
     }
 
@@ -376,6 +378,10 @@ impl Server {
         if c.vitals.dead.is_some() || c.spectator || mid.distance(c.phys.pos) > items::BENCH_REACH {
             return;
         }
+        if self.patch(i, k, at) {
+            return;
+        }
+        let (c, Some(body)) = (&self.clients[i], self.world.rigid.get(id)) else { return };
         let (me, m) = (c.player.id, body.cell(at));
         if ship::is_helm(m) {
             match self.ships[k].pilot {
@@ -480,7 +486,7 @@ impl Server {
                         format!("Not enough fuel to go to {name} and come back: there is no ground there to refuel on. {}", if want <= s.craft.tank && s.flight.fuel < s.craft.tank * 0.98 { "Fill up first." } else { "It needs more engines or tanks, or a lighter hull." })
                     } else {
                         (s.to, s.landing) = (Some(t as u16), false);
-                        format!("Autopilot: to {name}, about {:.0} minutes. It climbs, crosses and {} by itself. {back}", (time.unwrap_or(0.0) + 75.0) / 60.0, if gas { "circles there" } else { "lands" })
+                        format!("Autopilot: to {name}, about {:.0} minutes. It climbs, crosses and {} by itself. {back}", (time.unwrap_or(0.0) + 75.0) / 60.0, if gas { "circles there" } else { "lands" }) + &self.storm_ahead(time.unwrap_or(0.0) + 75.0)
                     }
                 }
             }
@@ -568,7 +574,9 @@ impl Server {
         let mut k = 0;
         while k < self.ships.len() {
             let Some(at) = self.world.rigid.list.iter().position(|b| b.id == self.ships[k].body) else {
-                let s = self.ships.swap_remove(k);
+                let mut s = self.ships.swap_remove(k);
+                s.hurts.holes.clear();
+                self.healed(&s);
                 self.let_go_helm(s.pilot);
                 continue;
             };
@@ -626,6 +634,7 @@ impl Server {
                 self.ships[k].still = self.dt;
             }
             self.air_ship(k);
+            self.endanger(k);
             self.tell_helm(k);
             k += 1;
         }
@@ -659,7 +668,7 @@ impl Server {
             }
             let inside = self.clients.iter().filter(|c| c.vitals.dead.is_none() && !c.creative && !c.spectator && breathes(body, &cells, c.phys.pos)).count();
             let new = if full { 0 } else { cells.difference(&was).count() };
-            let kg = new as f64 * luna::FILL_KG + if breath { inside as f64 * luna::BREATH_KG * luna::BREATH_S as f64 } else { 0.0 };
+            let kg = new as f64 * luna::FILL_KG + if breath { inside as f64 * luna::BREATH_KG * luna::BREATH_S as f64 } else { 0.0 } + self.leaks(&self.ships[k], &cells);
             let Some(moved) = luna::draw_oxygen(slots, kg) else {
                 airs = if airs == Airs::Good { airs } else { Airs::Dry };
                 continue;
@@ -914,6 +923,7 @@ impl Server {
         // who stands in it stands where they stood in the grid's
         let riders: Vec<(usize, DVec3)> = self.clients.iter().enumerate().filter(|(_, c)| !c.spectator && c.seat.is_none()).map(|(i, c)| (i, body.to_local(c.phys.pos))).filter(|(_, l)| l.cmpge(DVec3::splat(-0.5)).all() && l.cmple(body.dims.as_dvec3() + 2.0).all()).collect();
         let pilot = s.pilot.and_then(|p| self.clients.iter().position(|c| c.player.id == p));
+        self.healed(&s);
         self.world.rigid.remove(s.body);
         self.world.rigid.decks.retain(|d| *d != s.body);
         self.ships.remove(k);
@@ -1040,7 +1050,7 @@ impl Server {
             let helm = if ship::is_helm(b.cell(s.helm)) { s.helm } else { b.cells.iter().position(|m| ship::is_helm(*m)).map_or(IVec3::ZERO, |k| IVec3::new(k as i32 % b.dims.x, k as i32 / b.dims.x % b.dims.y, k as i32 / (b.dims.x * b.dims.y))) };
             let craft = Craft::of(&b.cells, b.dims);
             let flight = Flight { fuel: s.flight.fuel.clamp(0.0, craft.tank), ..s.flight };
-            self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell: ship::shell(b), helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none(), cross: s.cross, flew: true, still: 0.0, told: false, held: false, cabin: HashSet::new(), airs: Some(Airs::Good) });
+            self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell: ship::shell(b), helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none(), cross: s.cross, flew: true, still: 0.0, told: false, held: false, cabin: HashSet::new(), airs: Some(Airs::Good), hurts: Default::default() });
         }
     }
 }
