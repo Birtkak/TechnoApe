@@ -1106,10 +1106,13 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     if !self.clients[i].creative {
                         return "going to a vent is creative's: /playmode creative first".into();
                     }
-                    // (a few steps outside its ring, looking in)
+                    // (a few steps outside its ring, looking in from its highest side: no ridge hides the vent)
                     let body = &self.world.bodies[b];
-                    let off = (v.dir + v.dir.any_orthonormal_vector() * ((v.reach + 6.0) / body.radius).tan()).normalize();
+                    let (x, t) = (v.dir.any_orthonormal_vector(), ((v.reach + 6.0) / body.radius).tan());
+                    let round = (0..16).map(|k| (v.dir + glam::DQuat::from_axis_angle(v.dir, k as f64 * std::f64::consts::TAU / 16.0) * x * t).normalize());
+                    let off = round.max_by(|p, q| body.height(*p).total_cmp(&body.height(*q))).unwrap();
                     let at = body.stand_point(off);
+                    let at = phys::open_ground(&self.world, at).unwrap_or(at);
                     let look = v.dir - off;
                     self.put(i, at, look);
                     return format!("at the ring of the next of {n} vents to erupt, {when}");

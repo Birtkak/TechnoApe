@@ -218,3 +218,25 @@ fn a_vent_under_an_older_base_stays_quiet() {
     let save = crate::save::Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
     assert_eq!(save.quiet, s.world.quiet.clone().into_iter().collect::<Vec<_>>());
 }
+
+/// `/erupt go` puts a creative player on open ground just outside the ring of the next vent due, facing it.
+#[test]
+fn erupt_go_stands_you_at_the_ring() {
+    let (mut s, c) = on_venus(None);
+    let b = engine::bodies::find("venus").unwrap();
+    let go = |s: &mut Server| {
+        c.send(ToServer::Chat("/erupt go".into()));
+        s.tick();
+        s.clients[0].phys.pos
+    };
+    s.clients[0].creative = false;
+    let was = s.clients[0].phys.pos;
+    assert!((go(&mut s) - was).length() < 1.0, "creative's alone");
+    s.clients[0].creative = true;
+    let at = go(&mut s);
+    let body = s.world.bodies[b].clone();
+    let d = (at - body.centre).normalize();
+    let near = s.world.vents(b).iter().map(|v| v.far(d, body.radius) - v.reach).min_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap();
+    assert!((3.0..9.0).contains(&near), "{near} m outside its ring");
+    assert!(!engine::phys::blocked(&s.world, at));
+}
