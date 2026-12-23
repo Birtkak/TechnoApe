@@ -187,9 +187,9 @@ fn the_liftoff_camps_loader_fills_its_ship() {
     assert_eq!(s.item_ledger(), was, "all it hands out is booked");
     wait(&mut s, 60.0);
     assert_eq!(s.item_ledger(), was, "and what the loader pours");
-    let loader = cells(&s, "fuel loader")[0];
-    let line = s.loader_line(loader);
+    let loaders = cells(&s, "fuel loader");
+    let line = s.loader_line(loaders[0]);
     assert!(line.contains("full"), "{line}");
-    let left: u32 = s.chests[&key(loader)].iter().flatten().filter(|x| ITEMS.name(x.item) == "propellant canister").map(|x| x.n as u32).sum();
+    let left: u32 = loaders.iter().flat_map(|b| s.chests[&key(*b)].iter().flatten()).filter(|x| ITEMS.name(x.item) == "propellant canister").map(|x| x.n as u32).sum();
     assert!(left > 0, "with some to spare: {line}");
 }

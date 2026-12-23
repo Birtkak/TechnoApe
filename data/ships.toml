@@ -37,6 +37,22 @@ block = "ship life support"
 air = true
 kg = 300
 
+[[part]]
+block = "ship nose"
+kg = 1000
+
+[[part]]
+block = "large ship nose"
+kg = 2000
+
+[[part]]
+block = "landing leg"
+kg = 60
+
+[[part]]
+block = "landing foot"
+kg = 80
+
 # 3 m: the Saturn V's F-1 (7.77 MN, 263 s at sea level, 8400 kg with its 26 frames).
 [[part]]
 block = "large ship engine"

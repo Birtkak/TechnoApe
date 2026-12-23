@@ -4461,6 +4461,66 @@ key = { P = "hull panel" }
 out = ["ship hull", 8]
 
 [[recipe]]
+name = "ship hull slope"
+grid = ["H ", "HH"]
+key = { H = "ship hull" }
+out = ["ship hull slope", 3]
+
+[[recipe]]
+name = "ship hull overhang"
+grid = ["HH", "H "]
+key = { H = "ship hull" }
+out = ["ship hull overhang", 3]
+
+[[recipe]]
+name = "ship hull edge"
+grid = ["SS"]
+key = { S = "ship hull slope" }
+out = ["ship hull edge", 2]
+
+[[recipe]]
+name = "ship hull corner"
+grid = ["S", "S"]
+key = { S = "ship hull slope" }
+out = ["ship hull corner", 2]
+
+[[recipe]]
+name = "dark ship hull"
+grid = ["HH", "HC"]
+key = { H = "ship hull", C = "coal" }
+out = ["dark ship hull", 3]
+
+[[recipe]]
+name = "dark ship hull edge"
+grid = ["DD", "D "]
+key = { D = "dark ship hull" }
+out = ["dark ship hull edge", 3]
+
+[[recipe]]
+name = "landing leg"
+grid = ["L", "L"]
+key = { L = "landing strut" }
+out = ["landing leg", 4]
+
+[[recipe]]
+name = "landing foot"
+grid = ["G", "P"]
+key = { G = "landing leg", P = "steel plate" }
+out = ["landing foot", 1]
+
+[[recipe]]
+name = "ship nose"
+grid = [" H ", "HHH", "HHH"]
+key = { H = "ship hull" }
+out = ["ship nose", 1]
+
+[[recipe]]
+name = "large ship nose"
+grid = ["HHH", "HNH", "HHH"]
+key = { H = "ship hull", N = "ship nose" }
+out = ["large ship nose", 1]
+
+[[recipe]]
 name = "ship window"
 grid = ["PGP", "GGG", "PGP"]
 key = { P = "hull panel", G = "glass" }
