@@ -65,7 +65,7 @@ coils, 64 titanium plates, 32 graphite) and eight plasma injectors, in the rocke
 ## Choices to look at in the morning
 
 - The Compute Box costs five times what it did: fewer wafers a boule (16), fewer chips a wafer (4), more memory chips.
-- The engine burns kerosene and liquid oxygen. Kerosene comes from the refinery, or from coal and water without oil.
+- The engine burns kerosene and liquid oxygen. Kerosene comes from the refinery alone (the developer, 2026-12-23: oil is on the main path).
 - Propellant travels as canisters, so belts and chutes carry it. A pipe fed launch pad can come later.
 - The alloy is called a "duralumin billet": every item called an ingot must also exist as a molten liquid.
 - The journal has a fourth age, "compute", with 15 pages.

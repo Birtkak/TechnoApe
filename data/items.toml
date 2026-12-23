@@ -77,7 +77,7 @@ machines = [
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
     "sabatier reactor interface", "air intake", "habitat air unit", "drone dock", "drone console", "driver coil", "mass driver interface", "cargo catcher",
-    "space elevator interface", "anchor footing", "elevator desk", "elevator cabin", "pod pad",
+    "space elevator interface", "anchor footing", "elevator desk", "elevator cabin", "pod pad", "machine works interface",
 ]
 
 [[item]]
@@ -2458,6 +2458,31 @@ name = "cargo pod"
 stack = 16
 look = "iron"
 tip = ["One is used for each load the space elevator sends", "yellow: Keep some in the anchor's hold"]
+
+# What the machine works builds later machines round ([draft]; the developer, 2026-12-23: several multiblocks and assemblers, all connected, early).
+[[item]]
+name = "reduction gear"
+look = "steel"
+tip = ["Cut gears on a true shaft, running in ball bearings", "Only an assembler makes it"]
+
+[[item]]
+name = "control board"
+look = "copper"
+tip = ["Two circuits on one aluminium plate", "Only an assembler makes it"]
+
+[[item]]
+name = "drive unit"
+mass = 318.5
+stack = 16
+look = "steel"
+tip = ["Motors and reduction gears in one steel housing", "yellow: Made in the machine works"]
+
+[[item]]
+name = "control unit"
+mass = 918
+stack = 16
+look = "copper"
+tip = ["Starts, stops and watches a machine", "yellow: Made in the machine works"]
 
 # The dangers of space ([draft], data/dangers.toml).
 [[item]]

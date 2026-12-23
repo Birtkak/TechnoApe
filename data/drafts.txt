@@ -1799,6 +1799,19 @@ data/models/open airlock hatch top.png
 data/textures/bismuth.png
 data/models/fusion ship engine.toml
 data/models/fusion ship engine.png
+data/models/machine works interface.toml
+data/models/machine works interface.png
+data/models/machine works.toml
+data/models/machine works.png
+data/models/reduction gear.toml
+data/models/reduction gear.png
+data/models/control board.toml
+data/models/control board.png
+data/models/drive unit.toml
+data/models/drive unit.png
+data/models/control unit.toml
+data/models/control unit.png
+data/textures/machine works wall.png
 data/textures/meteor shield.png
 data/models/hull patch.toml
 data/models/hull patch.png
