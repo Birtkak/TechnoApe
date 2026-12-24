@@ -714,6 +714,7 @@ mod tests {
     /// What is wrong with the file is said by track and part, not played.
     #[test]
     fn a_bad_track_is_refused_by_name() {
+        let toml = TOML.replace("\r\n", "\n");
         for (from, to, why) in [
             ("theme = \"31:3 28:1 /", "theme = \"31:3 28:2 /", "part 1 of its theme is 5 beats"),
             ("chords = [\"0 | 14 16 19 23\", ", "chords = [", "parts for 7 chords"),
@@ -722,8 +723,8 @@ mod tests {
             ("beat = 58", "beat = 580", "beat 580"),
             ("lead = \"felt\"", "lead = \"kazoo\"", "kazoo"),
         ] {
-            assert!(TOML.contains(from), "{from}");
-            let e = parse(&TOML.replacen(from, to, 1)).unwrap_err();
+            assert!(toml.contains(from), "{from}");
+            let e = parse(&toml.replacen(from, to, 1)).unwrap_err();
             assert!(e.contains(why), "{e}");
         }
     }
