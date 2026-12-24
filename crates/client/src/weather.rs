@@ -228,6 +228,15 @@ pub const CL_THICK: f64 = 390.0;
 /// Texels a side of the clouds' noise (`cloud_noise`; the 64 of clouds.wgsl `cl_puff`).
 pub const NOISE: usize = 64;
 
+/// A byte's share of 255 as a half float's bits.
+pub fn half_of(byte: u8) -> u16 {
+    if byte == 0 {
+        return 0;
+    }
+    // (every share is a normal half: the exponent moves from 127's middle to 15's, the rest is rounded)
+    (((byte as f32 / 255.0).to_bits() - (112 << 23) + (1 << 12)) >> 13) as u16
+}
+
 /// The clouds' noise (clouds.wgsl `cl_puff`), two bytes a texel, `NOISE` + 1 a side with the first repeated last, so it
 /// tiles: where heaps stand (smooth noise) and their billows (near the middle of a round cell high, between cells low).
 /// Each is spread evenly over 0 to 255, so a cover of 0.4 fills 0.4 of the sky.
@@ -736,6 +745,16 @@ pub(crate) mod tests {
         for (name, v) in [("CL_BASE", CL_BASE), ("CL_THICK", CL_THICK)] {
             let line = wgsl.lines().find(|l| l.starts_with(&format!("const {name}: f32 = "))).unwrap();
             assert_eq!(line.trim_end_matches(';').rsplit(' ').next().unwrap().parse::<f64>().unwrap(), v, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_byte_is_the_same_share_as_a_half() {
+        assert_eq!((half_of(0), half_of(255)), (0, 0x3C00));
+        for b in 1..=255u8 {
+            let h = half_of(b);
+            let back = (1.0 + (h & 1023) as f32 / 1024.0) * 2f32.powi((h >> 10) as i32 - 15);
+            assert!((back - b as f32 / 255.0).abs() <= back / 2048.0 + 1e-6, "{b}: {back}");
         }
     }
 
