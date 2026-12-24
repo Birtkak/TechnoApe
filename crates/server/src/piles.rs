@@ -1209,6 +1209,26 @@ impl Server {
                 touched.push(o - o.min(glam::IVec3::ZERO));
             }
         }
+        // (what grew on a garden bed dug up goes to who dug it)
+        let over = at + glam::IVec3::Z;
+        let crop = rigid.get(id).filter(|_| m == AIR && engine::farm::is_bed(old)).map(|b| b.cell(over)).filter(|c| engine::farm::crop_of(*c).is_some());
+        if let Some(crop) = crop {
+            rigid.set_cell(id, over, AIR);
+            touched.push(over);
+            let c = &mut self.clients[i];
+            if !c.creative {
+                let got = engine::farm::drops(crop, self.tick).unwrap_or_default();
+                if let Some(item) = got.first().copied() {
+                    let left = items::give(&mut c.slots, Stack::new(item, got.len() as u16));
+                    c.inv_dirty = true;
+                    let p = c.phys.pos;
+                    *self.item_made.entry(item).or_default() += got.len() as i64;
+                    if left > 0 {
+                        self.let_go(p, DVec3::ZERO, vec![Stack::new(item, left)], (0, 0), 0);
+                    }
+                }
+            }
+        }
         self.settle_aboard(id, touched, Some(old));
         let rigid = &mut self.world.rigid;
         if rigid.get(id).is_none_or(|b| b.cells.iter().all(|m| *m == AIR)) {

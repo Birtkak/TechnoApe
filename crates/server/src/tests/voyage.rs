@@ -1,0 +1,342 @@
+//! What a long trip is spent with (`server::voyage`): seats and pods aboard, the ship's own time while its crew sleeps, what breaks and is
+//! mended, the garden and the telescope.
+use super::dangers::{chat, crossing, oxygen, run, L};
+use super::*;
+use engine::dangers::{Broken, Strain, DANGERS};
+use engine::voyage::VOYAGE;
+use glam::IVec3;
+
+/// A cell of the ship's cabin by its step from the cockpit, as `ships::built` counts them.
+fn cell(s: &Server, x: i32, y: i32, z: i32) -> IVec3 {
+    let k = &s.ships[0];
+    k.helm + IVec3::new(x, if k.flip { -y } else { y }, z)
+}
+
+fn set(s: &mut Server, at: IVec3, name: &str) {
+    let id = s.ships[0].body;
+    s.world.rigid.set_cells(id, &[(at, BLOCKS.id(name))]);
+}
+
+/// A sleeping pod with its foot in `at` and its head a step along y; the cell to use.
+fn pod(s: &mut Server, at: IVec3) -> IVec3 {
+    let flip = s.ships[0].flip;
+    // (the grid's +j, whichever way the ship's cells run)
+    let on = IVec3::new(0, if flip { -1 } else { 1 }, 0);
+    set(s, at, "sleeping pod foot 1");
+    set(s, at + on, "sleeping pod head 1");
+    at
+}
+
+fn touch(s: &Server, l: &L, at: IVec3) {
+    l.send(ToServer::Touch { id: s.ships[0].body, at: at.to_array() });
+}
+
+fn stand_up(s: &mut Server, l: &L) {
+    l.send(ToServer::Input(Input { down: true, ..Default::default() }));
+    run(s, 0.2);
+    l.send(ToServer::Input(Input::default()));
+    run(s, 0.2);
+}
+
+/// Ann up from the helm, and both in pods.
+fn both_lie(s: &mut Server, l: &[L]) -> [IVec3; 2] {
+    let (a, b) = (cell(s, -1, 0, 0), cell(s, -2, 0, 0));
+    let pods = [pod(s, a), pod(s, b)];
+    stand_up(s, &l[0]);
+    assert!(s.ships[0].pilot.is_none() && s.clients[0].seat.is_none(), "{:?}", chat(&l[0]));
+    for k in 0..2 {
+        touch(s, &l[k], pods[k]);
+        run(s, 0.1);
+    }
+    pods
+}
+
+/// One in a pod waits for the other; with both in, the trip goes by quickly and the world's clock does not; before its end they are awake, and
+/// each gets up beside the pod.
+#[test]
+fn a_crew_asleep_has_a_quick_trip() {
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 1200.0);
+    let pods = [cell(&s, -1, 0, 0), cell(&s, -2, 0, 0)].map(|c| pod(&mut s, c));
+    touch(&s, &l[1], pods[1]);
+    run(&mut s, 3.0);
+    let got = drain(&l[1]);
+    assert!(got.iter().any(|m| matches!(m, ToClient::Berth(Some(b)) if b.lie.is_some())), "{got:?}");
+    assert!(got.iter().any(|m| matches!(m, ToClient::Voyage { pods: [1, 2], pace, .. } if *pace == 1.0)), "{got:?}");
+    assert_eq!(s.ships[0].trip.pace, 1.0, "ann is up");
+    // the pod is bob's: ann gets the other
+    stand_up(&mut s, &l[0]);
+    touch(&s, &l[0], pods[1]);
+    run(&mut s, 0.3);
+    assert!(s.clients[0].berth.is_none() && chat(&l[0]).iter().any(|t| t.contains("Somebody is in it")));
+    let (t0, gone0) = (s.world.time, s.ships[0].cross.unwrap().gone);
+    touch(&s, &l[0], pods[0]);
+    run(&mut s, 5.0);
+    let gone = s.ships[0].cross.unwrap().gone;
+    assert!(gone - gone0 > 100.0 && s.world.time - t0 < 6.0, "{} s of the trip in {} s", gone - gone0, s.world.time - t0);
+    assert!(s.clients.iter().all(|c| c.aired && c.vitals.dead.is_none() && s.ships[0].riders.contains_key(&c.player.name)), "aboard and breathing");
+    let b = s.world.rigid.get(s.ships[0].body).unwrap();
+    for c in &s.clients {
+        assert!(b.to_local(c.phys.pos).distance(c.berth.unwrap().at.as_dvec3() + 0.5) < 1.5, "carried along");
+    }
+    // up to the end, awake for it
+    for _ in 0..60 {
+        run(&mut s, 1.0);
+        if s.ships[0].trip.pace == 1.0 {
+            break;
+        }
+    }
+    let c = s.ships[0].cross.expect("still on its way");
+    assert!((20.0..=VOYAGE.pods.wake_s).contains(&(c.all - c.gone)), "woken {} s before the end", c.all - c.gone);
+    let told = chat(&l[1]);
+    assert!(told.iter().any(|t| t.contains("Everybody sleeps")) && told.iter().any(|t| t.contains("Good morning")), "{told:?}");
+    stand_up(&mut s, &l[1]);
+    let c = &s.clients[1];
+    let b = s.world.rigid.get(s.ships[0].body).unwrap();
+    assert!(c.berth.is_none() && c.seat.is_none() && c.aired, "up in the cabin: {:?} {:?} {} at {}, pods {pods:?}, cabin {:?}", c.berth, c.seat, c.aired, b.to_local(c.phys.pos), s.ships[0].cabin);
+    assert!(drain(&l[1]).iter().any(|m| matches!(m, ToClient::Berth(None))));
+}
+
+/// What needs hands wakes them, and it goes on once that is mended; a robot aboard lets them sleep.
+#[test]
+fn trouble_wakes_a_crew_without_a_robot() {
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 4000.0);
+    both_lie(&mut s, &l);
+    run(&mut s, 1.0);
+    assert!(s.ships[0].trip.pace > 5.0, "{:?}", chat(&l[0]));
+    let n = Strain { at: 0.0, roll: 0.0, seed: 5 };
+    s.breaks(0, &n, Some(Broken::Coolant));
+    s.tick();
+    assert_eq!(s.ships[0].trip.pace, 1.0);
+    let at = IVec3::from_array(s.ships[0].hurts.faults[0].at);
+    let told = chat(&l[0]);
+    assert!(!s.ships[0].hurts.faults.is_empty() && told.iter().any(|t| t.contains("No sleep")), "{told:?}");
+    // half the way in the same time
+    let gone = |s: &Server| s.ships[0].cross.unwrap().gone;
+    let g0 = gone(&s);
+    run(&mut s, 4.0);
+    assert!((gone(&s) - g0 - 4.0 * DANGERS.fault.slow).abs() < 0.01, "{}", gone(&s) - g0);
+    // a robot in its station
+    let to = cell(&s, -1, -1, 0);
+    set(&mut s, to, "robot station");
+    let mut slots = vec![None; items::CHEST_SLOTS];
+    slots[0] = Some(Stack::new(engine::robots::item_of(engine::robots::Kind::Builder), 1));
+    s.ships[0].chests.push((to, slots));
+    run(&mut s, 1.0);
+    assert!(s.ships[0].trip.pace > 3.0, "asleep again");
+    run(&mut s, 8.0);
+    assert!(s.ships[0].hurts.faults.is_empty(), "mended by itself, by the ship's own time: {at}");
+}
+
+/// By hand it takes many presses, with the part on you few; and one who sleeps can't.
+#[test]
+fn a_fault_is_mended_by_hand_and_quicker_with_the_part() {
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 4000.0);
+    let f = &DANGERS.fault;
+    let mend = |s: &mut Server| {
+        let mut n = 0;
+        while let Some(f) = s.ships[0].hurts.faults.first().copied() {
+            touch(s, &l[1], IVec3::from_array(f.at));
+            run(s, 0.25);
+            n += 1;
+            assert!(n < 40, "{:?}", chat(&l[1]));
+        }
+        n
+    };
+    s.breaks(0, &Strain { at: 0.0, roll: 0.0, seed: 9 }, Some(Broken::Coolant));
+    assert_eq!(mend(&mut s), f.by_hand as usize);
+    assert!(chat(&l[0]).iter().any(|t| t.contains("The leak is mended") && t.contains("bob")));
+    s.breaks(0, &Strain { at: 0.0, roll: 0.0, seed: 9 }, Some(Broken::Short));
+    s.clients[1].slots[3] = Some(Stack::new(Broken::Short.part_id(), 2));
+    assert_eq!(mend(&mut s), f.with_part as usize);
+    assert_eq!(s.clients[1].slots[3].map(|s| s.n), Some(1), "one part used");
+    assert!(drain(&l[1]).iter().rev().any(|m| matches!(m, ToClient::Danger(None))));
+}
+
+/// A short circuit leaves two minutes of air; mended, the cabin fills again; a second life support takes over at once.
+#[test]
+fn a_short_circuit_stops_the_air_later() {
+    let (mut s, l, _tx) = crossing(&["ann"], 4000.0);
+    s.clients[0].creative = true;
+    s.breaks(0, &Strain { at: 0.0, roll: 0.0, seed: 9 }, Some(Broken::Short));
+    run(&mut s, 5.0);
+    assert!(!s.ships[0].cabin.is_empty());
+    s.ships[0].hurts.faults[0].age = DANGERS.fault.air_s;
+    run(&mut s, 1.5);
+    assert!(s.ships[0].cabin.is_empty() && chat(&l[0]).iter().any(|t| t.contains("wiring burnt out")));
+    let to = cell(&s, -1, -1, 0);
+    set(&mut s, to, "ship life support");
+    let slots = s.ships[0].chests.iter().find(|c| crate::luna::has_oxygen(&c.1)).unwrap().1.clone();
+    s.ships[0].chests.push((to, slots));
+    run(&mut s, 1.5);
+    assert!(!s.ships[0].cabin.is_empty() && oxygen(&s) > 0.0, "the other takes over");
+    assert!(s.wakes(0).is_none(), "and lets them sleep");
+}
+
+/// Thrust to spare makes leaks rarer, never short circuits; nothing breaks for somebody who logged off, or with no cabin.
+#[test]
+fn a_ship_with_thrust_to_spare_has_fewer_leaks() {
+    let (mut s, _l, _tx) = crossing(&["ann"], 4000.0);
+    let kg = s.ships[0].craft.dry + s.ships[0].craft.tank;
+    let half = Strain { at: 0.0, roll: DANGERS.fault.chance * 0.6, seed: 3 };
+    s.ships[0].craft.thrust = kg * 9.81 * 2.0;
+    s.breaks(0, &half, Some(Broken::Coolant));
+    assert!(s.ships[0].hurts.faults.is_empty());
+    s.ships[0].craft.thrust = kg * 9.81;
+    s.breaks(0, &half, Some(Broken::Coolant));
+    assert_eq!(s.ships[0].hurts.faults.len(), 1);
+    // saved, and back as it was
+    let mut back = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    assert_eq!(back.faults, s.faults_file());
+    back.faults[0].1[0].at = [0, 0, 0];
+    s.ships[0].hurts.faults.clear();
+    s.load_faults(&back.faults);
+    assert!(s.ships[0].hurts.faults.is_empty(), "no block there");
+    s.ships[0].cabin.clear();
+    s.breaks(0, &Strain { roll: 0.0, ..half }, None);
+    assert!(s.ships[0].hurts.faults.is_empty());
+}
+
+/// Planted from the hand, grown by the ship's own time, picked and sown again.
+#[test]
+fn a_garden_grows_aboard() {
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 40_000.0);
+    let bed = cell(&s, -1, -1, 0);
+    set(&mut s, bed, "garden bed");
+    let potato = ITEMS.named("potato").unwrap();
+    s.clients[1].slots = vec![None; items::SLOTS];
+    s.clients[1].slots[0] = Some(Stack::new(potato, 2));
+    let grown = |s: &Server| s.world.rigid.get(s.ships[0].body).unwrap().cell(bed + IVec3::Z);
+    let crop = ITEMS.get(potato).unwrap().crop.as_ref().unwrap();
+    touch(&s, &l[1], bed);
+    run(&mut s, 0.5);
+    assert_eq!((grown(&s), s.clients[1].slots[0].unwrap().n), (crop.stages[0], 1));
+    s.ships[0].trip.pace = 1.0;
+    // (as many looks as three stages take, most of them)
+    for _ in 0..400 {
+        s.ships[0].trip.pace = 200.0;
+        s.grow_aboard(0);
+        s.tick();
+    }
+    assert_eq!(grown(&s), *crop.stages.last().unwrap());
+    touch(&s, &l[1], bed);
+    run(&mut s, 0.5);
+    let n: u32 = items::count(&s.clients[1].slots, potato);
+    assert!((2..=4).contains(&n) && grown(&s) == crop.stages[0], "{n} in the pack, one sown again");
+}
+
+/// Held on the world ahead, the telescope puts one of its ores after another on the map; held beside it, none.
+#[test]
+fn the_telescope_aboard_finds_ores_ahead() {
+    let (mut s, l, _tx) = crossing(&["ann"], 4000.0);
+    let at = cell(&s, -1, -1, 1);
+    set(&mut s, at, "star telescope");
+    s.ships[0].cross.as_mut().unwrap().gone = 3000.0;
+    stand_up(&mut s, &l[0]);
+    // (the noise's Luna has no ores: three big bodies, and a small one not to be made out yet, under where the ship comes from)
+    let big = engine::ore::MINERALS.kinds.iter().position(|k| k.blocks as f64 >= VOYAGE.telescope.far_blocks).unwrap() as u16;
+    let small = engine::ore::MINERALS.kinds.iter().position(|k| (k.blocks as f64) < 300.0).unwrap() as u16;
+    let from = s.clients[0].phys.pos;
+    let b = &s.world.bodies[1];
+    let d = engine::telescope::ahead_hit(&s.world, from, (s.world.place(1, s.world.frame_at(from)).1 - from).normalize(), 1).unwrap();
+    let ground = s.world.block_at(b.centre + d * b.height(d)).pos.z as f64;
+    let (face, x, y) = b.locate(d);
+    let ores = [(small, 0.0), (big, 12.0), (big, 60.0), (big, 120.0)].map(|(kind, off)| engine::ore::OreBody { kind, face: face as u8, at: DVec3::new(x + off, y, if engine::ore::MINERALS.kinds[kind as usize].shape.follows_ground() { 20.0 } else { ground - 20.0 }), a: 9.0, b: 9.0, h: 9.0, angle: 0.0 });
+    s.world.body_mut(1).set_ores(ores.to_vec());
+    s.world.ore_left = None;
+    // the look that meets Luna's middle
+    let aim = |s: &mut Server, off: f64| {
+        let c = &s.clients[0];
+        let up = phys::up(&s.world, c.phys.pos);
+        let eye = c.phys.pos + up * phys::EYE;
+        let to = (s.world.place(1, s.world.frame_at(eye)).1 - eye).normalize();
+        let fwd = phys::tangent(to, up, c.phys.fwd);
+        let i = Input { fwd: fwd.as_vec3().to_array(), pitch: (to.dot(up).asin() + off) as f32, ..Default::default() };
+        l[0].send(ToServer::Input(i));
+    };
+    l[0].send(ToServer::Sight(Some((s.ships[0].body, at.to_array()))));
+    aim(&mut s, 0.5);
+    run(&mut s, VOYAGE.telescope.find_s + 1.0);
+    assert!(s.findings.is_empty(), "beside her");
+    for _ in 0..VOYAGE.telescope.find_s as usize * 2 + 2 {
+        aim(&mut s, 0.0);
+        run(&mut s, 1.0);
+    }
+    assert_eq!(s.findings.len(), 2, "{:?}", chat(&l[0]));
+    assert!(s.findings.iter().all(|f| f.at.body == 1 && f.by == "star telescope" && !f.ores.is_empty()));
+}
+
+/// A pod walled in on every side, in a ship that has lost its air: who lies in it still gets up, over the pods to the nearest floor.
+#[test]
+fn a_pod_between_others_lets_go_without_air() {
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 4000.0);
+    let pods = both_lie(&mut s, &l);
+    run(&mut s, 0.5);
+    // (what is open beside the first pod's foot is walled up: the floor left is beside its head)
+    let b = s.world.rigid.get(s.ships[0].body).unwrap();
+    let open: Vec<IVec3> = [IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y].map(|d| pods[0] + d).into_iter().filter(|c| b.cell(*c) == AIR).collect();
+    open.into_iter().for_each(|c| set(&mut s, c, "ship hull"));
+    for c in s.ships[0].chests.iter_mut() {
+        c.1.iter_mut().for_each(|x| *x = None);
+    }
+    run(&mut s, 1.5);
+    assert!(s.ships[0].cabin.is_empty(), "no air");
+    stand_up(&mut s, &l[0]);
+    let c = &s.clients[0];
+    let b = s.world.rigid.get(s.ships[0].body).unwrap();
+    assert!(c.berth.is_none() && c.seat.is_none() && b.aboard(b.to_local(c.phys.pos)), "{:?} at {}: {:?}", c.berth, b.to_local(c.phys.pos), chat(&l[0]));
+}
+
+/// A bed out in the open takes no crop from the hand; one dug up in flight gives its crop to who dug it.
+#[test]
+fn a_garden_bed_keeps_no_crop_it_can_not_grow() {
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 40_000.0);
+    let potato = ITEMS.named("potato").unwrap();
+    s.clients[1].slots = vec![None; items::SLOTS];
+    s.clients[1].slots[0] = Some(Stack::new(potato, 2));
+    let top = {
+        let k = &s.ships[0];
+        let b = s.world.rigid.get(k.body).unwrap();
+        // (the ship's topmost block that bob reaches)
+        (0..b.cells.len() as i32).map(|n| IVec3::new(n % b.dims.x, n / b.dims.x % b.dims.y, n / (b.dims.x * b.dims.y))).filter(|c| c.z == b.dims.z - 1 && b.cell(*c) != AIR).min_by(|p, q| p.distance_squared(k.helm).cmp(&q.distance_squared(k.helm))).unwrap()
+    };
+    set(&mut s, top, "garden bed");
+    assert!(s.garden(1, 0, top));
+    assert_eq!(items::count(&s.clients[1].slots, potato), 2, "{:?}", chat(&l[1]));
+    let bed = cell(&s, -1, -1, 0);
+    set(&mut s, bed, "garden bed");
+    run(&mut s, 0.5);
+    touch(&s, &l[1], bed);
+    run(&mut s, 0.5);
+    assert_eq!(items::count(&s.clients[1].slots, potato), 1);
+    let id = s.ships[0].body;
+    for _ in 0..60 {
+        if s.world.rigid.get(id).unwrap().cell(bed) == AIR {
+            break;
+        }
+        l[1].send(ToServer::Body { seq: 0, id, at: bed.to_array(), material: AIR });
+        run(&mut s, 0.1);
+    }
+    let b = s.world.rigid.get(id).unwrap();
+    assert_eq!((b.cell(bed), b.cell(bed + IVec3::Z)), (AIR, AIR), "{:?}", chat(&l[1]));
+    assert_eq!(items::count(&s.clients[1].slots, potato), 2);
+}
+
+/// What a ship's crew, faults and garden cost a tick (docs/perf-debt.md).
+#[test]
+#[ignore]
+fn voyage_cost() {
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 40_000.0);
+    let time = |s: &mut Server, what: &str| {
+        let t = std::time::Instant::now();
+        for _ in 0..200 {
+            s.ships(&mut Vec::new());
+        }
+        println!("{what}: {:.3} ms a tick", t.elapsed().as_secs_f64() * 5.0);
+    };
+    time(&mut s, "awake");
+    both_lie(&mut s, &l);
+    run(&mut s, 0.5);
+    time(&mut s, "in pods");
+    s.breaks(0, &Strain { at: 0.0, roll: 0.0, seed: 9 }, Some(Broken::Short));
+    time(&mut s, "in pods, a fault");
+}

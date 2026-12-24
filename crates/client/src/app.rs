@@ -352,7 +352,11 @@ pub(crate) struct App {
     /// What is open is a chest or a workbench of a ship in flight (ADR 0639): the ship's body and the block, `store` in the body's cells.
     pub(crate) store_aboard: Option<(u32, u16)>,
     /// Where the ship this player walks about in goes, the seconds left, and when that was told (`ToClient::Voyage`).
-    pub(crate) voyage: Option<(u16, f32, Instant)>,
+    /// How fast the ship's time runs, and how many of those aboard lie in pods, follow it (`ToClient::Voyage`).
+    pub(crate) voyage: Option<(u16, f32, Instant, f32, [u8; 2])>,
+    /// The seat or bed of a ship in flight this player is in (`ToClient::Berth`), and how dark a sleeper's view is, 0 to 1.
+    pub(crate) berth: Option<engine::voyage::Berth>,
+    pub(crate) dozed: f32,
     /// The prospecting drill last used (ADR 0475): its cell, how it stands, what its hole found, and whether that is on the map.
     pub(crate) drill: Option<(Block, String, Option<engine::survey::Finding>, bool)>,
     /// The automatic switch set last and what the switches hold ([draft], `signals`).

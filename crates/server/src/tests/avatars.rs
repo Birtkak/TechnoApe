@@ -162,9 +162,12 @@ fn a_drone_flies_where_the_robots_do() {
     l.send(ToServer::Plan(Plan::Hold(mast)));
     l.send(ToServer::Plan(Plan::Stamp { to: foot, turn: 0, flip: false, lift: 0, force: false }));
     wait(&mut s, 1.0);
-    let laid: Vec<bool> = (0..30).map(|z| Block { pos: foot.pos + glam::IVec3::new(0, 0, z), ..foot }).map(|b| s.bots.plans.contains_key(&key(b)) || s.world.block(b) != AIR).collect();
-    let n = laid.iter().filter(|l| **l).count();
-    assert!((5..15).contains(&n) && laid[..n].iter().all(|l| *l), "{laid:?}");
+    // (a layer is higher than 1 m up there on so small a world: what they reach is asked, not counted)
+    let cells: Vec<Block> = (0..30).map(|z| Block { pos: foot.pos + glam::IVec3::new(0, 0, z), ..foot }).collect();
+    let laid: Vec<bool> = cells.iter().map(|b| s.bots.plans.contains_key(&key(*b)) || s.world.block(*b) != AIR).collect();
+    let near: Vec<bool> = cells.iter().map(|b| s.world.block_centre(*b).distance(mid) <= REACH_M).collect();
+    assert_eq!(laid, near);
+    assert!(laid[0] && !laid[29], "{laid:?}");
     put(&mut s, &[(station, "air")]);
     drain(&l);
     wait(&mut s, 1.5);

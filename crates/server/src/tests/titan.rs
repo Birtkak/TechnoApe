@@ -75,7 +75,7 @@ fn a_flood_washes_its_valley_and_no_more() {
     let f = s.world.flood_now(t, 0).unwrap();
     at(&mut s, t, low, Some(f.start - WARN_S - 5.0), 2);
     let said = chat(&l);
-    assert!(said.iter().any(|l| l.contains("floods this valley")), "{said:?}");
+    assert!(said.iter().any(|l| l.contains("floods here")), "{said:?}");
     assert_eq!(s.world.block(wash), chest);
     at(&mut s, t, low, Some(f.start - WARN_S + 1.0), 2);
     let said = chat(&l);

@@ -50,7 +50,7 @@ pub fn hangs_unheld(world: &World, b: Block, m: u16) -> bool {
 /// `held_from` for block `m` in cell `b`, before it is there (a placement asked).
 pub fn held_by(world: &World, b: Block, m: u16) -> Option<(i32, i32, i32)> {
     if crate::farm::crop_of(m).is_some() || BLOCKS.get(m).is_some_and(|d| d.name == crate::farm::DEAD) {
-        return (world.block(near(world, b, 0, 0, -1)) == BLOCKS.id(crate::farm::FARMLAND)).then_some((0, 0, -1));
+        return crate::farm::is_soil(world.block(near(world, b, 0, 0, -1))).then_some((0, 0, -1));
     }
     // a light on a chain hangs from the block over it alone
     if BLOCKS.get(m).is_some_and(|d| d.hung) {

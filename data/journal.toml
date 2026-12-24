@@ -1480,11 +1480,22 @@ name = "space-dangers"
 age = "space"
 title = "Dangers on the way"
 question = "Out here a grain of rock is faster than any bullet. What stands between you and it?"
-text = "A meteoroid is told 30 seconds ahead, with the side it strikes. A hole in the cabin leaks its oxygen: use a hull patch on it, or keep a robot station aboard with a builder robot and patches. Meteor shields outside the hull take the blow. In a solar storm, wait between full tanks or behind two walls."
+text = "A meteoroid is told 30 seconds ahead, with the side it strikes. A hole in the cabin leaks its oxygen: use a hull patch on it, or keep a robot station aboard with a builder robot and patches. Meteor shields outside the hull take the blow. Something may break on a long trip: right click it until it is mended. More engines than the ship needs leak less. In a solar storm, wait between full tanks or behind two walls."
 known_by = ["have:hull patch", "have:meteor shield"]
+points_at = ["long-flight"]
 bring = [["hull patch", 4], ["space suit", 1], ["oxygen tank", 1]]
 group = "space"
 at = [3, 4]
+
+[[entry]]
+name = "long-flight"
+age = "space"
+title = "Life on a long flight"
+question = "Forty minutes to Jupiter. What do you do until then?"
+text = "Put a sleeping pod in the cabin for everyone aboard. When all lie in one, the trip goes by in about a minute. A garden bed grows a crop on the way. Right click a star telescope and hold left click on the world ahead: the ores it finds are on your map when you land. Ship windows side by side make one large window."
+known_by = ["have:sleeping pod", "have:garden bed"]
+group = "space"
+at = [4, 4]
 
 [[entry]]
 name = "luna-landing"

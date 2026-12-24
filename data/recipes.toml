@@ -5165,6 +5165,19 @@ out = ["large ship engine interface", 1]
 heat = 20
 seconds = 120
 
+# A long trip's bed and garden (data/voyage.toml).
+[[recipe]]
+name = "sleeping pod"
+grid = ["PGP", "PBP", "PWP"]
+key = { P = "hull panel", G = "glass", B = "bed", W = "wiring harness" }
+out = ["sleeping pod", 1]
+
+[[recipe]]
+name = "garden bed"
+grid = ["LDL", "PWP"]
+key = { L = "electric lamp", D = "dirt", P = "hull panel", W = "water bucket" }
+out = ["garden bed", 2]
+
 # The dangers of space ([draft], data/dangers.toml).
 [[recipe]]
 name = "hull patch"

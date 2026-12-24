@@ -180,8 +180,8 @@ impl Server {
                 self.chests.insert(key(carts[k].at), s);
             }
         }
-        // (a balloon's rider rides too, [draft]: its basket holds it, `balloons`; and a crew capsule's, `station`; and an elevator cabin's)
-        let aloft: Vec<u32> = self.balloons.iter().filter_map(|b| b.rider).chain(self.space.riding.iter().map(|r| r.0)).chain(self.ships.iter().filter_map(|s| s.pilot)).chain(self.cabin_riders()).chain(self.rover_riders()).collect();
+        // (a balloon's rider rides too, [draft]: its basket holds it, `balloons`; and a crew capsule's, `station`; and an elevator cabin's; and one in a seat or bed of a ship in flight, `voyage`)
+        let aloft: Vec<u32> = self.balloons.iter().filter_map(|b| b.rider).chain(self.space.riding.iter().map(|r| r.0)).chain(self.ships.iter().filter_map(|s| s.pilot)).chain(self.cabin_riders()).chain(self.rover_riders()).chain(self.clients.iter().filter(|c| c.berth.is_some()).map(|c| c.player.id)).collect();
         for c in self.clients.iter_mut().filter(|c| c.rides && !aloft.contains(&c.player.id)) {
             let at = carts.iter().find(|k| k.rider == Some(c.player.id)).and_then(|k| rail::place(&self.world, k.at, k.s));
             let Some((p, _)) = at else {

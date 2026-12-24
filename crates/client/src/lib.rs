@@ -96,6 +96,7 @@ mod water;
 #[cfg(test)]
 mod ui_fit;
 mod places;
+mod voyage;
 mod ways;
 mod weather;
 
@@ -1156,6 +1157,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         seat_told: None,
         store_aboard: None,
         voyage: None,
+        berth: None,
+        dozed: 0.0,
         helm: None,
         danger: None,
         hull_struck: None,
