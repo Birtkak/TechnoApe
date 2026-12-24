@@ -172,8 +172,8 @@ impl App {
                     let was = self.seat.is_some();
                     (self.seat, self.seat_told) = (s.filter(|_| self.got_out.is_none()), s);
                     // just lain down on a bed: the look turned along it, head to feet, and up at the sky, and the sleep
-                    // panel open (only once the server has laid the ape down; it closes when the ape gets up)
-                    if let (false, Some(d), Some((at, _))) = (was, self.lies(), s) {
+                    // panel open (only once the server has laid the ape down; it closes when the ape gets up; a ship's bed has its own word: `berthed`)
+                    if let (false, Some(d), Some((at, _)), None) = (was, self.lies(), s, self.berth) {
                         let up = phys::up(&self.world, at);
                         let f = phys::tangent(self.me.fwd, up, self.me.fwd);
                         self.turn += f.cross(d).dot(up).atan2(f.dot(d));
