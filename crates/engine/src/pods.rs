@@ -1,8 +1,9 @@
 //! What comes down out of the sky with cargo in it ([draft]), as it is seen: a pod the space elevator let go, on its way to its `pod pad`
 //! (`tether`), and a rocket on its way to its landing pad (`launches`). The server says once that one is under way (`Away`); where it is
 //! follows from the clock, so hundreds of them cost no word more. The cargo is the server's alone: nothing here moves it.
+use crate::same;
 use crate::world::{Block, World};
-use glam::{DQuat, DVec3};
+use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// A pod for the elevator's own world goes up with its climber this long, s, is let go there, and falls this long.
@@ -89,8 +90,8 @@ impl Away {
         // (from the same side for the same pad, each pad from its own)
         let up = (w.block_centre(self.pad) - c).normalize_or(DVec3::Z);
         let turn = (self.pad.pos.x * 7 + self.pad.pos.y * 13) as f64;
-        let axis = DQuat::from_axis_angle(up, turn) * up.any_orthonormal_vector();
-        DQuat::from_axis_angle(axis, SKY_DEG.to_radians()) * up * (w.block_centre(self.pad) - c).length() + DQuat::from_axis_angle(axis, SKY_DEG.to_radians()) * up * SKY_M
+        let axis = same::turn(up, turn) * up.any_orthonormal_vector();
+        same::turn(axis, SKY_DEG.to_radians()) * up * (w.block_centre(self.pad) - c).length() + same::turn(axis, SKY_DEG.to_radians()) * up * SKY_M
     }
 
     /// It, `left` s before it is down (under 0: it stands there); `tether`: its anchor's roof's middle, the way up and the balance
@@ -108,7 +109,7 @@ impl Away {
             // round the world to over its pad, and down as it goes: slow at first, and slow at the end
             let (a, b) = (from.normalize_or(DVec3::Z), to.normalize_or(DVec3::Z));
             let axis = a.cross(b).try_normalize().unwrap_or(a.any_orthonormal_vector());
-            let dir = DQuat::from_axis_angle(axis, a.angle_between(b) * eased(u / OVER)) * a;
+            let dir = same::turn(axis, same::angle(a, b) * eased(u / OVER)) * a;
             dir * (to.length() + (from.length() - to.length()) * (1.0 - eased(u)))
         };
         let at = place(left);
