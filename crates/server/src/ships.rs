@@ -2147,7 +2147,7 @@ impl Server {
         // (one that will circle a body with ground ends its way over the air)
         let circles = !docks && s.craft.orbit && !world.bodies[c.to as usize].gas;
         let over = if circles { self.airless(c.to as usize) + world.bodies[c.to as usize].radius.min(500.0) - ship::CLEAR } else { 0.0 };
-        let at = |t: f64| if hop { c.round(t, world.pose(c.from as usize, world.time).centre, end, docks) } else { c.at(t, world.pose(c.from as usize, world.time).centre, world.pose(c.to as usize, world.time).centre, world.bodies[c.to as usize].radius + over) };
+        let at = |t: f64| if hop { c.round(t, world.pose(c.from as usize, world.time).centre, end, docks) } else { c.way(world, t, over) };
         let was = c.gone;
         let now = (was + self.dt).min(c.all);
         let v = (at(now) - at(was)) / self.dt;
