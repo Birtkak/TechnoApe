@@ -57,7 +57,9 @@ fn fs_sky(i: SkyOut) -> GOut {
         c = c * (1.0 - gi[k].a) + gi[k].l + g.sky.rgb * g.stars[0].w * gi[k].a;
     }
     o.direct = vec4f(dithered(c, i.clip.xy), 1.0);
+    // (how much of its rings stands before the nearest giant's air: post.wgsl lays that air over the sky, and not over them)
     o.albedo = vec4f(0.0);
+    if (giants > 0u) { o.albedo.r = gi[giants - 1u].before; }
     o.gbuf = vec2u(0u);
     return o;
 }
@@ -484,85 +486,272 @@ fn gi_bands(i: u32, q: vec3f, rr: f32, cell: f32) -> vec3f {
 }
 
 // what a pixel shows of a giant and its rings: their light, how much of what is behind they hide, how far off the nearer is
-struct GiantSeen { l: vec3f, a: f32, t: f32 };
+// (`before`: how much of its rings stands nearer than its air)
+struct GiantSeen { l: vec3f, a: f32, t: f32, before: f32 };
 
-// the rings of giant i at `r` radii of it: their colour and optical depth, even over `w` radii (a pixel's width there)
-fn ring_at(i: u32, r: f32, w: f32) -> vec4f {
-    let n = u32(g.giants[i].look.z);
-    var sum = vec4f(0.0);
-    for (var k = 0u; k < n; k++) {
-        let e = g.giants[i].rings[k];
-        // how much of the pixel's width lies in it: a ring thinner than a pixel is a faint line, not a flicker
-        let cov = clamp((min(r + 0.5 * w, e.y) - max(r - 0.5 * w, e.x)) / w, 0.0, 1.0);
-        if (cov <= 0.0) { continue; }
-        var tau = e.z;
-        var shade = 1.0;
-        if (e.w > 0.0) {
-            // ringlets, down to a few pixels wide, in lanes of a power of two
-            let lane = exp2(ceil(log2(w * 1.5)));
-            let at = (floor(r / lane) + 0.5) * lane;
-            var f = 12.0;
-            var amp = 0.5;
-            var v = 0.0;
-            for (var o = 0; o < 9 && f * lane < 0.7; o++) {
-                v += amp * (vnoise(vec3f(at * f, f32(k) * 7.0 + 3.0, f32(o) * 5.0 + 1.0)) * 2.0 - 1.0);
-                f *= 2.3;
-                amp *= 0.72;
-            }
-            // (a thick ring hides as much either way: its ringlets show by their own light and shade)
-            tau *= max(1.0 + 1.6 * e.w * v, 0.04);
-            shade = max(1.0 + 0.8 * e.w * v, 0.3);
-        }
-        sum += vec4f(g.giants[i].ring_col[k].rgb * shade, 1.0) * tau * cov;
-    }
-    if (sum.w <= 0.0) { return vec4f(0.0); }
-    return vec4f(sum.rgb / sum.w, sum.w);
+// one number a ringlet's place, and those numbers as an uneven line: level with short slopes between, as ringlets lie
+fn rg_hash(i: i32, k: u32) -> f32 {
+    var h = (bitcast<u32>(i) * 2654435761u) ^ (k * 2246822519u + 374761393u);
+    h = (h ^ (h >> 15u)) * 2246822519u;
+    h = (h ^ (h >> 13u)) * 3266489917u;
+    return f32((h ^ (h >> 16u)) >> 8u) / 16777215.0;
+}
+fn rg_line(x: f32, k: u32) -> f32 {
+    let i = i32(floor(x));
+    return mix(rg_hash(i, k), rg_hash(i + 1, k), smoothstep(0.2, 0.8, fract(x)));
+}
+// and over a plane, smooth
+fn rg_plane(p: vec2f, k: u32) -> f32 {
+    let i = vec2i(floor(p));
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = bitcast<u32>(i.y) * 3266489917u + k;
+    let b = bitcast<u32>(i.y + 1) * 3266489917u + k;
+    return mix(mix(rg_hash(i.x, a), rg_hash(i.x + 1, a), u.x), mix(rg_hash(i.x, b), rg_hash(i.x + 1, b), u.x), u.y);
+}
+// the same round a circle of `n` places, `a` its turns
+fn rg_round(a: f32, n: i32, k: u32) -> f32 {
+    let x = fract(a) * f32(n);
+    let i = i32(floor(x)) % n;
+    return mix(rg_hash(i, k), rg_hash((i + 1) % n, k), smoothstep(0.0, 1.0, fract(x)));
 }
 
-// giant i's rings along d, from `o` (the camera from its middle) in its own frame, radii `rr` m: seen from their lit side what they
+// what a ring is made of at one place: its colour, its optical depth straight through, how much of that is fine dust, and which ring it is
+struct RingAt { col: vec3f, tau: f32, dust: f32, k: u32 };
+
+// the flat rings of giant i at `r` radii of it and `turns` round it, even over `w` radii (a pixel's width there)
+fn ring_at(i: u32, r: f32, turns: f32, w: f32) -> RingAt {
+    let n = u32(g.giants[i].look.z);
+    var col = vec3f(0.0);
+    var sum = 0.0;
+    var dust = 0.0;
+    var which = 0u;
+    // (the thick clouds stand first in the list: `gi_dust`)
+    for (var k = u32(g.giants[i].pole.w); k < n; k++) {
+        let e = g.giants[i].rings[k];
+        let more = g.giants[i].ring_more[k];
+        let wide = e.y - e.x;
+        // (a clumped one wanders past its edges)
+        let reach = 0.5 * w + 0.175 * more.y * wide;
+        if (r + reach <= e.x || r - reach >= e.y) { continue; }
+        let c = g.giants[i].ring_col[k];
+        var tau = e.z;
+        var at = r;
+        // clumps along it, going round with it, each a little out of line
+        if (more.y > 0.0) {
+            let a = turns - more.w;
+            let m = rg_round(a, 37, k + 40u);
+            tau *= mix(1.0, 0.12 + 3.6 * m * m * m, more.y);
+            at += more.y * 0.35 * wide * (rg_round(a, 61, k + 60u) - 0.5) * clamp(wide / w, 0.0, 1.0);
+        }
+        // how much of the pixel's width lies in it: a ring thinner than a pixel is a faint line, not a flicker
+        var cov = clamp((min(at + 0.5 * w, e.y) - max(at - 0.5 * w, e.x)) / w, 0.0, 1.0);
+        // (dust has no edge: it thins out to either side)
+        let x = clamp((at - e.x) / wide * 2.0 - 1.0, -1.0, 1.0);
+        cov *= mix(1.0, 1.875 * (1.0 - x * x) * (1.0 - x * x), c.w * clamp(1.0 - w / wide, 0.0, 1.0));
+        if (cov <= 0.0) { continue; }
+        var shade = vec3f(1.0);
+        if (e.w > 0.0) {
+            // ringlets in ringlets, each size left out before it is finer than the pixels
+            var f = 11.0;
+            var amp = 0.42;
+            var v = 0.0;
+            for (var o = 0u; o < 10u; o++) {
+                let seen = 1.0 - smoothstep(0.3, 0.7, f * w);
+                if (seen <= 0.0) { break; }
+                v += seen * amp * (rg_line(r * f, k * 16u + o) * 2.0 - 1.0);
+                f *= 2.17;
+                amp *= 0.8;
+            }
+            v *= e.w;
+            // (a thick ring hides as much either way: its ringlets show by their own light too)
+            tau *= exp(1.9 * v);
+            // where the ice lies thick it is clean and warm, where thin grey with soot
+            let warm = rg_line(r * 23.0, k * 16u + 11u) - 0.5;
+            shade = clamp(0.88 + 1.05 * v, 0.28, 1.45) * mix(vec3f(0.90, 0.96, 1.04), vec3f(1.05, 0.99, 0.91), clamp(0.5 + 0.7 * v + 0.5 * warm, 0.0, 1.0));
+        }
+        let here = tau * cov;
+        col += c.rgb * shade * here;
+        dust += c.w * here;
+        sum += here;
+        which = k;
+    }
+    if (sum <= 0.0) { return RingAt(vec3f(0.0), 0.0, 0.0, 0u); }
+    return RingAt(col / sum, sum, dust / sum, which);
+}
+
+// how much of the sun's light comes past the planet to `q` (radii, in its frame): none in its shadow, whose edge is red with its air
+fn ring_sun(q: vec3f, s: vec3f) -> vec3f {
+    let along = dot(q, s);
+    if (along >= 0.0) { return vec3f(1.0); }
+    let e = length(q - s * along);
+    return smoothstep(vec3f(0.985, 0.988, 0.991), vec3f(1.012, 1.017, 1.022), vec3f(e));
+}
+
+// how strongly fine dust throws light on at `c`, the cosine between the look and the sun: 1 straight before the sun, next to nothing beside it
+fn dust_glow(c: f32) -> f32 {
+    let x = 0.0784 / (1.5184 - 1.44 * c);
+    return x * sqrt(x) * 0.8 + 0.2 * pow(max(0.5 + 0.5 * c, 0.0), 6.0) * 0.25;
+}
+
+// what a ring's ice looks like from near: lumps of it, then single cells (`ring_near`): x how full, y its light, z a flash of the sun
+// off a face that turns by. `at` its place in metres from the middle, `foot` a pixel's width on it, m
+fn ring_near(i: u32, r: f32, turns: f32, rr: f32, foot: f32, tau: f32) -> vec3f {
+    let R = r * rr;
+    let go = g.giants[i].ring_go;
+    // (turns a second here: the nearer to the planet the faster, and each lane slides past the next)
+    let rate = go.x / (r * sqrt(r));
+    var out = vec3f(tau, 1.0, 0.0);
+    // lumps some hundred metres long, drawn out by that sliding: they gather and go in a minute, two sets by turns
+    let lumps = 1.0 - smoothstep(20.0, 90.0, foot);
+    if (lumps > 0.0) {
+        var v = 0.0;
+        for (var j = 0; j < 2; j++) {
+            let clock = go.y / 128.0 + 0.5 * f32(j);
+            let full = 1.0 - abs(2.0 * fract(clock) - 1.0);
+            let along = fract(turns - rate * (fract(clock) - 0.5) * 128.0) * 6.2831853 * R;
+            let p = vec2f(R / 26.0 + along / 190.0, along / 120.0);
+            // (nothing where the circle closes: the lumps do not meet there)
+            let shut = min(along, 6.2831853 * R - along);
+            v += full * smoothstep(0.0, 400.0, shut) * (rg_plane(p, 200u + u32(floor(clock)) % 32u) * 0.65 + rg_plane(p * 3.7, 300u + u32(j)) * 0.35 - 0.5);
+        }
+        out.x *= exp(lumps * 1.7 * v);
+        out.y *= 1.0 + lumps * 0.7 * v;
+    }
+    // cells of a metre or more, about two pixels wide, in lanes that go round at their own rate: near by a few are full and the rest empty
+    let level = max(log2(max(foot * 2.0, 1e-3)), 0.0);
+    if (level < 7.0) {
+        let cell = exp2(floor(level));
+        let lane = floor(R / cell);
+        let n = floor(6.2831853 * lane);
+        let mine = rate * inverseSqrt(pow((lane + 0.5) * cell / R, 3.0));
+        let slot = fract(turns - fract(mine * go.y)) * n;
+        let h = hash4(vec3i(i32(lane), i32(floor(slot)), i32(cell)));
+        let near = 1.0 - smoothstep(1.0, 4.5, level);
+        // (a round one somewhere in its cell, over what is too fine to see)
+        let off = length(vec2f(fract(R / cell), fract(slot)) - 0.5 - (h.wy - 0.5) * 0.7);
+        let soft = 0.7 * foot / cell;
+        let one = 1.0 - smoothstep(-soft, soft, off - 0.12 - 0.25 * h.z);
+        out.x = mix(out.x, 0.35 * out.x + 5.0 * one * step(h.x, 0.6 * (1.0 - exp(-1.6 * out.x))), near);
+        out.y *= 1.0 + 0.9 * (h.y - 0.5) * (1.0 - smoothstep(3.0, 7.0, level));
+        // a face of ice in some, turning over: it flashes as it meets the sun
+        let turn = sin(h.w * 6.2831853 + go.y * (0.4 + h.y));
+        out.z = step(0.988, h.z) * pow(max(turn, 0.0), 24.0) * (1.0 - smoothstep(5.0, 7.0, level));
+    }
+    return out;
+}
+
+// dark fingers of dust over a thick ring, carried round with the planet's field: strongest as they come out of its shadow, gone by noon
+fn ring_spokes(i: u32, k: u32, r: f32, turns: f32, q: vec3f, s: vec3f) -> f32 {
+    let e = g.giants[i].rings[k];
+    let x = (r - e.x) / (e.y - e.x);
+    if (x <= 0.0 || x >= 1.0) { return 0.0; }
+    let a = turns - g.giants[i].at.y / 6.2831853 + 0.012 * (x - 0.5) * (rg_round(turns, 9, 71u) - 0.3);
+    let one = rg_round(a, 131, 70u) * (0.55 + 0.45 * rg_round(a, 17, 72u));
+    let long = smoothstep(0.12, 0.35, x) * (1.0 - smoothstep(0.55, 0.95, x + 0.3 * (rg_round(a, 47, 73u) - 0.5)));
+    // (the ring goes round against the clock: the side of the shadow it comes out on, from there to under the sun)
+    let to = normalize(q.xy);
+    let sun = normalize(s.xy + vec2f(1e-6, 0.0));
+    let dawn = smoothstep(0.05, -0.3, sun.x * to.y - sun.y * to.x) * smoothstep(0.95, -0.2, dot(to, sun));
+    return smoothstep(0.48, 0.85, one) * long * dawn;
+}
+
+// giant i's flat rings along d, from `o` (the camera from its middle) in its own frame, radii `rr` m: seen from their lit side what they
 // scatter back, from the dark one what comes through them, so there a thick ring is dark and a thin one glows
 fn gi_rings(i: u32, o: vec3f, d: vec3f, s: vec3f, rr: f32, px: f32) -> GiantSeen {
-    var out = GiantSeen(vec3f(0.0), 0.0, 1e30);
+    var out = GiantSeen(vec3f(0.0), 0.0, 1e30, 0.0);
     let t = -o.z / select(d.z, 1e-7, abs(d.z) < 1e-7);
     if (t <= 0.0) { return out; }
     let p = o + d * t;
     let r = length(p.xy) / rr;
-    let far = g.giants[i].rings[u32(g.giants[i].look.z) - 1u].y;
+    let far = g.giants[i].ring_go.w;
     let mu = max(abs(d.z), 0.002);
     // a pixel's width over them: along the view longer by how flat it falls, seen across a lane or along it
     let across = abs(dot(p.xy, d.xy)) / max(r * rr * length(d.xy), 1e-6);
     let foot = t * px;
     let w = max(foot * mix(1.0, 1.0 / mu, across) / rr, 1e-6);
-    if (r > far + w) { return out; }
-    var e = ring_at(i, r, w);
-    if (e.w <= 0.0) { return out; }
-    // near by they are blocks of ice with nothing between: cells of 4 m or more, a few of them full
-    let cell = max(exp2(ceil(log2(foot * 2.0))), 4.0);
-    let near = clamp(1.0 - log2(cell / 4.0) / 5.0, 0.0, 1.0);
-    if (near > 0.0) {
-        let h = hash4(vec3i(vec2i(floor(p.xy / cell)), i32(cell)));
-        let full = step(h.x, 1.0 - exp(-e.w));
-        e = vec4f(e.rgb * (1.0 + near * 0.5 * (h.y - 0.5)), mix(e.w, full * 6.0, near));
+    if (r > far * 1.005 + w || r < 1.0) { return out; }
+    let turns = atan2(p.y, p.x) / 6.2831853;
+    let e = ring_at(i, r, turns, w);
+    if (e.tau <= 0.0) { return out; }
+    var tau = e.tau;
+    var col = e.col;
+    var flash = 0.0;
+    let ice = 1.0 - e.dust;
+    // (a pixel lies long over them when they are seen flat: what would be finer than it is left out)
+    let wide = foot / sqrt(mu);
+    if (ice > 0.0 && wide < 90.0) {
+        let near = ring_near(i, r, turns, rr, wide, tau);
+        tau = mix(tau, near.x, ice);
+        col *= mix(1.0, near.y, ice);
+        flash = near.z * ice;
     }
+    // where one stands there is no sheet: the rocks themselves are there (engine ringrocks.rs); dust stays
+    let there = mix(1.0, smoothstep(40.0, 300.0, t), ice);
+    let q = p / rr;
     // (the sun held 15 degrees over them at least: at a planet's equinox the real ones go dark, for years)
     let mu0 = max(abs(s.z), 0.26);
-    let a = 1.0 - exp(-e.w / mu);
-    let back = mu0 / (mu + mu0) * (1.0 - exp(-e.w * (1.0 / mu + 1.0 / mu0)));
+    // (at the equinox itself the light slides along them: both faces have half of it, and neither goes out at once)
+    let lit_side = smoothstep(-0.03, 0.03, s.z * sign(o.z));
+    let a = 1.0 - exp(-tau / mu);
+    let back = mu0 / (mu + mu0) * (1.0 - exp(-tau * (1.0 / mu + 1.0 / mu0)));
     // (seen as slantwise as the sun falls: the limit of the same)
     let same = abs(mu0 - mu) < 0.004;
-    let through = select(mu0 / select(mu0 - mu, 1.0, same) * (exp(-e.w / mu0) - exp(-e.w / mu)), e.w / mu0 * exp(-e.w / mu0), same);
+    let through = select(mu0 / select(mu0 - mu, 1.0, same) * (exp(-tau / mu0) - exp(-tau / mu)), tau / mu0 * exp(-tau / mu0), same);
+    let c = dot(d, s);
+    // straight away from the sun every grain hides its own shadow: a bright spot that goes along with the one who looks
+    let away = acos(clamp(-c, -1.0, 1.0));
+    let spot = 1.0 + 0.55 * exp(-away * 22.0) + 0.25 * exp(-away * 3.5);
     // (a little gets through even the thickest, from grain to grain)
-    var l = select(1.1 * through + 0.08 * a, 2.4 * back, o.z * s.z > 0.0);
-    // fine dust throws the light on: a thin ring before the sun shines
-    l += a * exp(-e.w * 6.0) * 3.0 * pow(max(dot(d, s), 0.0), 12.0);
-    // the planet's shadow over them
-    let q = p / rr;
-    let along = dot(q, s);
-    if (along < 0.0) { l *= 0.015 + 0.985 * smoothstep(0.985, 1.015, length(q - s * along)); }
-    out.l = e.rgb * l * g.sun_col.rgb;
-    out.a = a;
+    var l = vec3f(mix(1.5 * through + 0.06 * a, 1.5 * back * spot + a * flash * 4.0, lit_side));
+    l += a * exp(-tau * 6.0) * 1.6 * dust_glow(c);
+    // the fingers of dust: dark against the ice, bright before the sun
+    let much = g.giants[i].ring_more[e.k].z;
+    if (much > 0.0) {
+        let sp = much * ring_spokes(i, e.k, r, turns, q, s);
+        l = l * (1.0 - 0.42 * sp * smoothstep(0.5, -0.3, c)) + sp * 0.5 * dust_glow(c);
+    }
+    l = mix(l, vec3f(a * (0.5 + 14.0 * dust_glow(c))), e.dust);
+    // the planet's shadow over them; its own night side shines on them a little
+    l *= 0.012 + 0.988 * ring_sun(q, s);
+    out.l = col * l * g.sun_col.rgb * there;
+    out.a = a * there;
     out.t = t;
     return out;
+}
+
+// the light of giant i's thick clouds of dust along d, as `gi_rings` has it, up to `far` m: marched, for one may stand in them. They hide nothing
+fn gi_dust(i: u32, o: vec3f, d: vec3f, s: vec3f, rr: f32, px: f32, far: f32) -> vec3f {
+    var l = vec3f(0.0);
+    // (the steps begin a part of one further on from pixel to pixel, else they show as stripes)
+    let at = vec3i(floor(d / px));
+    let off = rg_hash(at.x + at.y * 4096, bitcast<u32>(at.z));
+    for (var k = 0u; k < u32(g.giants[i].pole.w); k++) {
+        let thick = g.giants[i].ring_more[k].x;
+        let e = g.giants[i].rings[k];
+        // where the way is in its slab and within its edge, in radii
+        let q0 = o / rr;
+        let dz = select(d.z, 1e-5, abs(d.z) < 1e-5);
+        let za = (-2.2 * thick - q0.z) / dz;
+        let zb = (2.2 * thick - q0.z) / dz;
+        let aa = max(dot(d.xy, d.xy), 1e-8);
+        let bb = dot(q0.xy, d.xy);
+        let h = bb * bb - aa * (dot(q0.xy, q0.xy) - e.y * e.y);
+        if (h <= 0.0) { continue; }
+        let t0 = max(max(min(za, zb), (-bb - sqrt(h)) / aa), 0.0);
+        let t1 = min(min(max(za, zb), (-bb + sqrt(h)) / aa), far / rr);
+        if (t1 <= t0) { continue; }
+        let step = (t1 - t0) / 8.0;
+        var sum = vec3f(0.0);
+        for (var n = 0; n < 8; n++) {
+            let q = q0 + d * (t0 + (f32(n) + off) * step);
+            let x = clamp((length(q.xy) - e.x) / (e.y - e.x) * 2.0 - 1.0, -1.0, 1.0);
+            let z = q.z / thick;
+            sum += exp(-z * z) * (1.0 - x * x) * (1.0 - x * x) * ring_sun(q, s);
+        }
+        l += g.giants[i].ring_col[k].rgb * sum * step * e.z / (1.77 * thick) * 1.875;
+    }
+    return l * (0.5 + 14.0 * dust_glow(dot(d, s))) * g.sun_col.rgb;
 }
 
 // giant i along d (`g.giants`): its cloud tops and its rings, the nearer over the other
@@ -573,23 +762,31 @@ fn giant(i: u32, d: vec3f, px: f32) -> GiantSeen {
     let rr = gb.ctr.w;
     // into its frame (the rotation's columns are its axes in the camera's); its rings lie round its equator
     let m = mat3x3f(gb.rot0.xyz, gb.rot1.xyz, gb.rot2.xyz);
-    var ring = GiantSeen(vec3f(0.0), 0.0, 1e30);
+    var ring = GiantSeen(vec3f(0.0), 0.0, 1e30, 0.0);
     // (in its clouds there is no disc: what is round the camera is drawn there, not in the sky)
     if (dot(c, c) <= rr * rr) { return ring; }
     let ringed = g.giants[i].look.z > 0.0;
+    var dust = vec3f(0.0);
     let ls0 = normalize(g.sun_pos.xyz - c);
     if (ringed) {
         ring = gi_rings(i, -c * m, d * m, ls0 * m, rr, px);
-        ring.a *= at.z;
-        ring.l *= at.z;
     }
     let b = dot(d, c);
-    if (b <= 0.0) { return ring; }
     let x = cross(d, c);
     let h2 = dot(x, x);
+    if (ringed) {
+        let ends = select(1e30, b - sqrt(max(rr * rr - h2, 0.0)), b > 0.0 && h2 < rr * rr);
+        dust = gi_dust(i, -c * m, d * m, ls0 * m, rr, px, ends) * at.z;
+        ring.a *= at.z;
+        ring.l *= at.z;
+        if (ring.t < b - sqrt(max(rr * rr - h2, 0.0))) { ring.before = ring.a; }
+    }
+    // (the dust hides nothing: its light goes over whatever is there)
+    let alone = GiantSeen(ring.l + dust, ring.a, ring.t, ring.before);
+    if (b <= 0.0) { return alone; }
     // the limb smoothed over a pixel, the disc faded in from its point (`disc_share`)
     let cov = clamp(0.5 - (sqrt(h2) - rr) / (b * px), 0.0, 1.0) * at.z;
-    if (cov <= 0.0) { return ring; }
+    if (cov <= 0.0) { return alone; }
     let t = b - sqrt(max(rr * rr - h2, 0.0));
     let p = d * t - c;
     let n = normalize(p);
@@ -612,7 +809,15 @@ fn giant(i: u32, d: vec3f, px: f32) -> GiantSeen {
     if (ringed && lit > 0.0) {
         let lb = ls * m;
         let up = -qb.z / select(lb.z, 1e-4, abs(lb.z) < 1e-4);
-        if (up > 0.0) { lit *= 0.12 + 0.88 * exp(-ring_at(i, length(qb.xy + lb.xy * up), max(foot / rr, 0.004)).w / max(abs(lb.z), 0.1)); }
+        if (up > 0.0) {
+            let h = qb.xy + lb.xy * up;
+            lit *= 0.10 + 0.90 * exp(-ring_at(i, length(h), atan2(h.y, h.x) / 6.2831853, max(foot / rr, 0.002)).tau / max(abs(lb.z), 0.1));
+        }
+    }
+    // the sunlit face of its rings lights its night from over the equator, on the sun's side of them
+    if (ringed) {
+        let side = qb.z * smoothstep(-0.03, 0.03, dot(m[2], ls0) * sign(qb.z)) * sign(qb.z);
+        lit += g.giants[i].ring_go.z * smoothstep(0.0, 0.25, side) * (1.0 - smoothstep(0.3, 0.95, side)) * smoothstep(0.1, -0.2, mu) * (0.4 + 0.6 * smoothstep(-1.0, -0.2, mu));
     }
     var col = alb * lit * limb * g.sun_col.rgb * 1.9;
     // the aurora: a ring round either magnetic pole at the oval's colatitude, on the night side
@@ -622,8 +827,8 @@ fn giant(i: u32, d: vec3f, px: f32) -> GiantSeen {
         let oval = exp(-pow((al - at.w) / 0.02, 2.0)) * (0.6 + 0.4 * vnoise(qb * 40.0));
         col += g.giants[i].glow.rgb * oval * glow * 0.25 * (1.0 - smoothstep(-0.1, 0.05, mu));
     }
-    if (ring.t < t) { return GiantSeen(ring.l + col * cov * (1.0 - ring.a), 1.0 - (1.0 - ring.a) * (1.0 - cov), ring.t); }
-    return GiantSeen(col * cov + ring.l * (1.0 - cov), 1.0 - (1.0 - ring.a) * (1.0 - cov), t);
+    if (ring.t < t) { return GiantSeen(dust + ring.l + col * cov * (1.0 - ring.a), 1.0 - (1.0 - ring.a) * (1.0 - cov), ring.t, ring.before); }
+    return GiantSeen(dust + col * cov + ring.l * (1.0 - cov), 1.0 - (1.0 - ring.a) * (1.0 - cov), t, ring.before);
 }
 
 // ---- effects (ADR 0031, crates/client/src/fx.rs) ----

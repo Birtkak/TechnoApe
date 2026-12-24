@@ -219,7 +219,7 @@ impl Server {
             }
             // (who works through a player drone is thrown clear with their body, not with the drone)
             if let Some(c) = self.clients.iter().find(|c| c.player.name == *name && c.avatar.is_some()) {
-                c.link.send(ToClient::Chat(format!("{} {parts} pieces.", say.0)));
+                c.tell(Notice::new(Tone::Bad, "ship", format!("{} {parts} parts", say.0), say.1));
             }
             if let Some(c) = self.clients.iter_mut().find(|c| c.player.name == *name && c.avatar.is_none()) {
                 if c.rides {

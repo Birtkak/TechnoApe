@@ -198,6 +198,7 @@ impl Server {
                         // what a generated cell holds besides its block (ADR 0097: flint in gravel)
                         drops.extend(edit::held(&self.world, b, old));
                     } else if items::give(&mut slots, Stack::new(old, 1)) > 0 {
+                        c.tell(Notice::new(Tone::Care, "full", "You can carry no more", "Empty your pack into a chest, or wear a bigger one"));
                         return false;
                     } else {
                         taken.push(old);
@@ -1207,6 +1208,26 @@ impl Server {
             if m != AIR || rigid.get(id).is_some_and(|b| b.cell(o) == half) {
                 rigid.set_cell(id, o, if m == AIR { AIR } else { half });
                 touched.push(o - o.min(glam::IVec3::ZERO));
+            }
+        }
+        // (what grew on a garden bed dug up goes to who dug it)
+        let over = at + glam::IVec3::Z;
+        let crop = rigid.get(id).filter(|_| m == AIR && engine::farm::is_bed(old)).map(|b| b.cell(over)).filter(|c| engine::farm::crop_of(*c).is_some());
+        if let Some(crop) = crop {
+            rigid.set_cell(id, over, AIR);
+            touched.push(over);
+            let c = &mut self.clients[i];
+            if !c.creative {
+                let got = engine::farm::drops(crop, self.tick).unwrap_or_default();
+                if let Some(item) = got.first().copied() {
+                    let left = items::give(&mut c.slots, Stack::new(item, got.len() as u16));
+                    c.inv_dirty = true;
+                    let p = c.phys.pos;
+                    *self.item_made.entry(item).or_default() += got.len() as i64;
+                    if left > 0 {
+                        self.let_go(p, DVec3::ZERO, vec![Stack::new(item, left)], (0, 0), 0);
+                    }
+                }
             }
         }
         self.settle_aboard(id, touched, Some(old));

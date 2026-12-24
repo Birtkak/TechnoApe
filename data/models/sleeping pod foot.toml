@@ -1,0 +1,63 @@
+# sleeping pod foot (a draft of Claude's, listed in data/drafts.txt; drawn by tools/voyage-models.py), painted boxes at 32 px a metre:
+# its foot half: a padded tub, its lid slid open
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 0.0]
+size = [24, 3, 32]
+uv = [140, 0]
+
+[[part.boxes]]
+at = [3.5, 3.0, 0.0]
+size = [25, 3, 32]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [4.0, 6.0, 0.0]
+size = [24, 2, 32]
+uv = [114, 39]
+
+[[part.boxes]]
+at = [0.5, 5.0, 0.0]
+size = [3, 7, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.25, 12.0, 0.0]
+size = [3, 1, 32]
+uv = [0, 74]
+
+[[part.boxes]]
+at = [28.5, 5.0, 0.0]
+size = [3, 7, 32]
+uv = [70, 0]
+
+[[part.boxes]]
+at = [28.25, 12.0, 0.0]
+size = [3, 1, 32]
+uv = [70, 74]
+
+[[part.boxes]]
+at = [1.0, 2.9, -0.02]
+size = [30, 10, 3]
+uv = [138, 107]
+
+[[part.boxes]]
+at = [1.0, 13.0, 1.0]
+size = [30, 2, 17]
+uv = [140, 74]
+
+[[part.boxes]]
+at = [4.0, 15.0, 2.0]
+size = [24, 2, 16]
+uv = [0, 107]
+
+[[part.boxes]]
+at = [9.0, 17.0, 3.0]
+size = [14, 2, 15]
+uv = [80, 107]

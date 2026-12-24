@@ -422,6 +422,11 @@ pub fn step(w: &World, r: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
     // (on the ground it goes on the way it went; the wheels turn that into the way it faces)
     let level = right.cross(up) * -v + right * side;
     let level = if r.on { r.fwd * v + r.fwd.cross(up) * side } else { level };
+    // (a geyser under it throws it up and to the side, as an ape)
+    let thrown = w.jet_at(r.pos).map_or(DVec3::ZERO, |(j, at)| j.throw(at, level + up * rise, w.time, dt) - level - up * rise);
+    let level = level + thrown.reject_from(up);
+    rise += thrown.dot(up);
+    let lifted = thrown.dot(up) > g * dt;
     let go_to = |d: DVec3| {
         let p = r.pos + d;
         let on = stands(w, p, r.fwd, up, lie);
@@ -443,7 +448,7 @@ pub fn step(w: &World, r: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
     // up and down: falling, held by the ground, or following it down as far as its springs reach
     rise = (rise - g * dt).max(-FALL);
     let (mut h, was) = (rise * dt, r.on);
-    r.on = h <= on.0 || was && rise < 0.5 && h - on.0 < REACH;
+    r.on = h <= on.0 || was && rise < 0.5 && !lifted && h - on.0 < REACH;
     if r.on {
         // (onto a ledge as fast as it drives at it, not at once)
         h = on.0.min(h.max(0.0) + (went.length() * 1.2 + 4.0) * dt);

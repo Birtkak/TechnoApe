@@ -93,6 +93,15 @@ pub(crate) fn pose(run: &str, t: f64, w: &World, speed: f64, alt: f64, warm: f64
         // stand: at=x,y,z picks the spot (a direction from the centre of body= 0 Terra or 1 Luna), yaw and pitch
         // turn the head; look=terra or look=luna looks at that body's centre instead (ADR 0070)
         _ => {
+            // `trip=Terra,Jupiter,300`: aboard a ship on its way between the two instead
+            if let Some(t) = trip(w, a) {
+                let (yaw, pitch) = (a.get("yaw", 0f64).to_radians(), a.get("pitch", 0f64).to_radians());
+                let up = DVec3::Z.reject_from(t.way).normalize_or(t.way.any_orthonormal_vector());
+                let fwd = (t.way * yaw.cos() + up.cross(t.way) * yaw.sin()) * pitch.cos() + up * pitch.sin();
+                let (pos, f) = w.locate(t.at);
+                let back = w.pose(f, w.time).rot.inverse();
+                return Pose { pos, fwd: back * fwd, up: back * up };
+            }
             // (a bad at= ends the run with its reason before this: `stand_at`)
             let up = crate::stand_at(a).unwrap_or(DVec3::Y);
             let i = a.get("body", 0usize).min(w.bodies.len() - 1);
@@ -118,11 +127,22 @@ pub(crate) fn pose(run: &str, t: f64, w: &World, speed: f64, alt: f64, warm: f64
             };
             // depth=m (or floor=k): stand that far under the ground (place= digs the room, ADR 0152)
             let pos = b.centre + up * (ground + eye);
+            // path=a,r,u;a,r,u;..: the eye goes through these places, m ahead (by yaw=), right and up of where it began
+            let pos = crate::ocean::way(&a.s("path", ""), s).map_or(pos, |p| {
+                let (_, head, up) = stand_from(a, w);
+                pos + head * p.x + head.cross(up) * p.y + up * p.z
+            });
             let fwd = match a.s("look", "").as_str() {
                 // the other body's centre, now, in this body's frame
                 l if engine::bodies::find(l).is_some_and(|j| j < w.bodies.len()) => {
                     let (me, it) = (w.pose(i, w.time), w.pose(engine::bodies::find(l).unwrap(), w.time));
                     (b.centre + me.rot.inverse() * (it.centre - me.centre) - pos).normalize()
+                }
+                // a film's craft (`craft=`), and a little where it goes next
+                "craft" => {
+                    let (from, head, up) = stand_from(a, w);
+                    let to = crate::ocean::way(&a.s("craft", ""), s + 0.03).unwrap_or(DVec3::X);
+                    (from + head * to.x + head.cross(up) * to.y + up * to.z - pos).normalize()
                 }
                 // the sun, the middle of the rainbow (across from it), the brightest comet or the shooting star, at the hour
                 // the run holds
@@ -149,6 +169,37 @@ pub(crate) fn pose(run: &str, t: f64, w: &World, speed: f64, alt: f64, warm: f64
             Pose { pos, fwd, up }
         }
     }
+}
+
+/// A ship on its way as `trip=<from>,<to>,<seconds into the crossing>[,<engine>]` says (the engine `fusion` if left out): where it is against
+/// the stars, the way it goes, and how fast, m/s.
+pub(crate) struct Trip {
+    pub at: DVec3,
+    pub way: DVec3,
+    pub speed: f64,
+}
+
+pub(crate) fn trip(w: &World, a: &Args) -> Option<Trip> {
+    let spec = a.0.get("trip")?;
+    let v: Vec<&str> = spec.split(',').collect();
+    let [from, to] = [0, 1].map(|k| v.get(k).and_then(|n| w.rows.iter().position(|r| r.name.eq_ignore_ascii_case(n))));
+    let (from, to, s) = (from?, to?, v.get(2)?.parse::<f64>().ok()?);
+    let all = engine::ship::crossing(v.get(3).unwrap_or(&"fusion"), &w.rows[from].name, &w.rows[to].name, &w.rows[0].name, false)?;
+    let up = (w.sky.sun(w.time) - w.pose(from, w.time).centre).normalize();
+    let c = engine::ship::Crossing { from: from as u16, to: to as u16, off: up * (w.bodies[from].radius + engine::ship::CLEAR), gone: 0.0, all };
+    let at = |s: f64| c.way(w, s, engine::ship::CLEAR, None);
+    let went = at(s + 0.05) - at(s - 0.05);
+    Some(Trip { at: at(s), way: went.normalize_or(up), speed: went.length() / 0.1 })
+}
+
+/// Where the eye of a `run=stand` begins, and the way `yaw=` and up are there.
+pub(crate) fn stand_from(a: &Args, w: &World) -> (DVec3, DVec3, DVec3) {
+    let up = crate::stand_at(a).unwrap_or(DVec3::Y);
+    let b = &w.bodies[a.get("body", 0usize).min(w.bodies.len() - 1)];
+    let r = if up.y.abs() > 0.9 { DVec3::Z } else { DVec3::Y };
+    let ahead = (r - up * r.dot(up)).normalize();
+    let yaw = a.get("yaw", 0f64).to_radians();
+    (b.centre + up * (b.top(up) - crate::stand_depth(a, b, up) + a.get("eye", 1.7)), ahead * yaw.cos() + up.cross(ahead) * yaw.sin(), up)
 }
 
 /// film=file: every frame whole, `film_fps=` a second (30). The frame thread copies a tick's frame (frame.rs, ADR 0228)

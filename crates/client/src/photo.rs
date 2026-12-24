@@ -155,7 +155,8 @@ impl App {
         if self.run != "play" || !self.spawned || self.dead.is_some() || self.drone.is_some() || self.menu.is_some() {
             return;
         }
-        (self.scope, self.mount, self.looking, self.zoomed) = (None, None, false, false);
+        self.mount_leave();
+        (self.scope, self.looking, self.zoomed) = (None, false, false);
         self.hands_off();
         self.guide.hold = None;
         self.link.send(ToServer::Dig(None));

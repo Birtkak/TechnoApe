@@ -9,6 +9,8 @@ use crate::world::{mix, unit, Block};
 
 /// The block a hoe makes of dirt or grass.
 pub const FARMLAND: &str = "farmland";
+/// The tray with its own soil, water and light that a crop also grows on (`data/voyage.toml`), in a ship as well.
+pub const BED: &str = "garden bed";
 /// What a crop the air killed became until crops waited instead: nothing makes it now, old saves hold it.
 pub const DEAD: &str = "dead crop";
 /// Seconds between two looks at the crops (the server's `grow`).
@@ -29,6 +31,28 @@ pub fn crop_of(m: u16) -> Option<(u16, usize, &'static Crop)> {
     })
 }
 
+/// Whether a crop stands on block `m`: farmland or a garden bed.
+pub fn is_soil(m: u16) -> bool {
+    is_bed(m) || m == BLOCKS.id(FARMLAND)
+}
+
+pub fn is_bed(m: u16) -> bool {
+    m == BLOCKS.id(BED)
+}
+
+/// `grow` on a garden bed: as in its best season `garden.faster` times over, whatever the air is.
+pub fn grow_in_bed(m: u16, roll: f64, secs: f64) -> Option<u16> {
+    on(m, roll, secs.max(0.0) / STAGE_S * crate::voyage::VOYAGE.garden.faster)
+}
+
+/// Crop `m` some stages on: the whole ones of `x`, and one more by the roll's chance, never past ripe.
+fn on(m: u16, roll: f64, x: f64) -> Option<u16> {
+    let (_, stage, c) = crop_of(m)?;
+    c.stages.get(stage + 1)?;
+    let on = x.floor() as usize + (roll < x.fract()) as usize;
+    (on > 0).then(|| c.stages[(stage + on).min(c.stages.len() - 1)])
+}
+
 /// Whether block `m` is dirt or a grass (a grass top over dirt): what a hoe tills.
 pub fn tillable(m: u16) -> bool {
     let dirt = BLOCKS.id("dirt");
@@ -40,14 +64,11 @@ pub fn tillable(m: u16) -> bool {
 /// `secs / STAGE_S` stages on in its best seasons, `OFF_SEASON` of that in the rest, the whole ones and the rest by
 /// the roll's chance, never past ripe; outside the air it grows in it stays (None). None for a block that is no crop.
 pub fn grow(m: u16, season: u8, temp: f64, roll: f64, secs: f64) -> Option<u16> {
-    let (_, stage, c) = crop_of(m)?;
-    c.stages.get(stage + 1)?;
+    let (_, _, c) = crop_of(m)?;
     if temp < c.air[0] as f64 || temp > c.air[1] as f64 {
         return None;
     }
-    let x = secs.max(0.0) / STAGE_S * if c.seasons >> season & 1 == 1 { 1.0 } else { OFF_SEASON };
-    let on = x.floor() as usize + (roll < x.fract()) as usize;
-    (on > 0).then(|| c.stages[(stage + on).min(c.stages.len() - 1)])
+    on(m, roll, secs.max(0.0) / STAGE_S * if c.seasons >> season & 1 == 1 { 1.0 } else { OFF_SEASON })
 }
 
 /// The roll of cell `b` at tick `tick` of a world of seed `seed`, 0..1: the same on every run, so a replay grows
@@ -128,6 +149,23 @@ mod tests {
             let ripe = 3.0 * EVERY_S * looks as f64 / grew / crate::sky::DAY;
             assert!((ripe / days - 1.0).abs() < 0.15, "season {q}: ripe in {ripe} days, not {days}");
         }
+    }
+
+    /// On a garden bed every crop is ripe in the same share of a day, and it stands there as on farmland.
+    #[test]
+    fn a_garden_bed_is_soil_of_its_own() {
+        let c = stages("carrot");
+        assert!(is_soil(BLOCKS.id(BED)) && is_soil(BLOCKS.id(FARMLAND)) && !is_soil(BLOCKS.id("dirt")) && !is_bed(BLOCKS.id(FARMLAND)));
+        let two = 2.0 * STAGE_S / crate::voyage::VOYAGE.garden.faster;
+        assert_eq!(grow_in_bed(c.stages[0], 0.99, two), Some(c.stages[2]));
+        assert_eq!((grow_in_bed(c.stages[3], 0.0, two), grow_in_bed(BLOCKS.id("dirt"), 0.0, two)), (None, None));
+        let mut w = crate::world::World::new(256, 32, 1337);
+        let at = w.block_at(w.bodies[0].spawn_point());
+        w.set_block(at, BLOCKS.id(BED));
+        let over = Block { pos: at.pos + glam::IVec3::Z, ..at };
+        assert!(!crate::fall::hangs_unheld(&w, over, c.stages[0]), "planted on it");
+        w.set_block(at, BLOCKS.id("stone"));
+        assert!(crate::fall::hangs_unheld(&w, over, c.stages[0]));
     }
 
     /// Air outside what a crop grows in stops it and never kills it: frost stops the potato, not the carrot.

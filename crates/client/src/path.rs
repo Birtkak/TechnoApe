@@ -1,11 +1,12 @@
 //! Where a ship goes with its engines off, drawn in its pilot's sky (ADR 0642; `ship::Path` in words): a dotted line, green where it goes round and stays,
-//! red where it comes down, a cross where it meets the ground.
+//! red where it comes down, a cross where it meets the ground, and a ring where to burn for the world it is bound for.
 use crate::app::App;
 use crate::hud::Paint;
 use glam::{DQuat, DVec3, Mat4};
 
 const GREEN: [f32; 4] = [0.45, 0.95, 0.55, 0.9];
 const AMBER: [f32; 4] = [1.0, 0.78, 0.35, 0.9];
+const CYAN: [f32; 4] = [0.45, 0.85, 1.0, 1.0];
 const RED: [f32; 4] = [1.0, 0.35, 0.25, 1.0];
 /// Dots along the way, and the steps reckoned between two.
 const DOTS: usize = 160;
@@ -48,7 +49,7 @@ fn way(x: DVec3, v: DVec3, mu: f64, ground: f64, round: f64, w: DVec3) -> (Vec<D
 }
 
 pub(crate) fn draw(app: &App, p: &mut Paint, vp: &Mat4, eye: DVec3) {
-    let Some((h, path)) = app.helm.as_ref().filter(|h| h.eta <= 0.0).and_then(|h| Some((h, h.path?))) else { return };
+    let Some((h, path)) = app.helm.as_ref().filter(|h| h.eta <= 0.0 || h.leg.is_some()).and_then(|h| Some((h, h.path?))) else { return };
     let (w, Some(ship)) = (&app.world, app.world.rigid.get(h.body)) else { return };
     let on = w.frame_at(ship.pos);
     let Some(b) = w.bodies.get(on).filter(|_| w.frame_at(eye) == on) else { return };
@@ -58,6 +59,11 @@ pub(crate) fn draw(app: &App, p: &mut Paint, vp: &Mat4, eye: DVec3) {
     let v = DVec3::from_array(h.way.map(f64::from));
     let (dots, falls) = way(ship.pos - b.centre, v, engine::orbit::mu(w, on), b.radius, round, turns);
     let n = dots.len();
+    // where to burn: the dot nearest that way
+    let burn = h.mark.filter(|m| m.left > 0.0 && path.stays()).and_then(|m| {
+        let at = DVec3::from_array(m.at.map(f64::from));
+        (1..n).max_by(|a, b| dots[*a].normalize_or_zero().dot(at).total_cmp(&dots[*b].normalize_or_zero().dot(at)))
+    });
     for (k, d) in dots.iter().enumerate().skip(1) {
         let at = b.centre + *d;
         let clip = *vp * (at - eye).as_vec3().extend(1.0);
@@ -74,6 +80,14 @@ pub(crate) fn draw(app: &App, p: &mut Paint, vp: &Mat4, eye: DVec3) {
                     p.rect(x + s as f32 * 2.0 - 1.0, y + s2 as f32 * 2.0 - 1.0, 3.0, 3.0, RED, 0);
                 }
             }
+        } else if burn == Some(k) {
+            // a ring, and its word beside it
+            for s in 0..24 {
+                let (sin, cos) = (s as f32 / 24.0 * std::f32::consts::TAU).sin_cos();
+                p.rect(x + cos * 13.0 - 2.5, y + sin * 13.0 - 2.5, 5.0, 5.0, [0.0, 0.0, 0.0, 0.6], 0);
+                p.rect(x + cos * 13.0 - 1.5, y + sin * 13.0 - 1.5, 3.0, 3.0, CYAN, 0);
+            }
+            p.text(x + 22.0, y - 9.0, "Burn here", CYAN);
         } else {
             // (on a dark edge, and larger than any star, or it is lost among them)
             p.rect(x - 3.5, y - 3.5, 7.0, 7.0, [0.0, 0.0, 0.0, 0.6], 0);

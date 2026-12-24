@@ -379,6 +379,10 @@ impl World {
         }
         left
     }
+    /// The seed its home's map was baked from, everyone's the same; 1 for a world on plain noise.
+    pub fn seed(&self) -> u64 {
+        self.bodies[0].baked_seed().unwrap_or(1)
+    }
     /// The frame a position (shared coordinates) is in: a body's, near its grid, or the inertial one.
     pub fn frame_at(&self, p: DVec3) -> usize {
         // past the sphere of influence, so a position keeps its frame until `reframe` moves it
@@ -627,6 +631,26 @@ impl World {
     /// The body p is at, or really nearest to between them (`whereabouts`).
     pub fn near(&self, p: DVec3) -> usize {
         self.whereabouts(p).0
+    }
+    /// The geyser that blows at `p` now, the hardest there, and `p` from its body's centre; none: no gas there.
+    pub fn jet_at(&self, p: DVec3) -> Option<(&crate::geysers::Jet, DVec3)> {
+        // (which body is asked only in a world that has geysers at all)
+        if self.bodies.iter().all(|b| b.jets.is_empty()) {
+            return None;
+        }
+        let b = &self.bodies[self.nearest(p)];
+        let r = p - b.centre;
+        let gas = |j: &crate::geysers::Jet| j.gas(r, self.time);
+        b.jets.iter().map(|j| (gas(j), j)).filter(|j| j.0 > 0.0).max_by(|a, b| a.0.total_cmp(&b.0)).map(|j| (j.1, r))
+    }
+    /// The geyser whose mouth is within `r` m under `p`, and `p` from its body's centre: blowing or not.
+    pub fn mouth_under(&self, p: DVec3, r: f64) -> Option<(&crate::geysers::Jet, DVec3)> {
+        if self.bodies.iter().all(|b| b.jets.is_empty()) {
+            return None;
+        }
+        let b = &self.bodies[self.nearest(p)];
+        let d = p - b.centre;
+        b.jets.iter().find(|j| (d - j.mouth * d.dot(j.mouth)).length() < r && (-2.0..40.0).contains(&(d.dot(j.mouth) - j.foot))).map(|j| (j, d))
     }
     /// The body whose grid p lies nearest to in the shared coordinates: for cells. Where something is, between two bodies too, is `near`.
     pub fn nearest(&self, p: DVec3) -> usize {

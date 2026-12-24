@@ -120,7 +120,7 @@ impl Server {
     pub(super) fn host_fuel(&self, host: u32, kind: &str) -> f64 {
         let Some((h, hb)) = self.ships.iter().find(|h| h.body == host).zip(self.world.rigid.get(host)) else { return 0.0 };
         // (what it burns on its way to another world is its own)
-        let own = if h.cross.is_none() && kind_of(&hb.cells) == kind { (h.flight.fuel - h.craft.tank * KEEPS).max(0.0) } else { 0.0 };
+        let own = if h.cross.is_none() && h.auto.is_none() && kind_of(&hb.cells) == kind { (h.flight.fuel - h.craft.tank * KEEPS).max(0.0) } else { 0.0 };
         let fuels = SHIPS.fuel.iter().filter(|f| f.engine == kind).filter_map(|f| Some((ITEMS.named(&f.item)?, f.kg)));
         own + fuels.map(|(item, kg)| h.chests.iter().flat_map(|c| c.1.iter().flatten()).filter(|x| x.item == item).map(|x| x.n as f64 * kg).sum::<f64>()).sum::<f64>()
     }
@@ -129,7 +129,7 @@ impl Server {
     fn take_host_fuel(&mut self, host: u32, kind: &str, kg: f64) -> f64 {
         let same = self.world.rigid.get(host).is_some_and(|b| kind_of(&b.cells) == kind);
         let Some(h) = self.ships.iter_mut().find(|h| h.body == host) else { return 0.0 };
-        let mut got = if same && h.cross.is_none() { (h.flight.fuel - h.craft.tank * KEEPS).clamp(0.0, kg) } else { 0.0 };
+        let mut got = if same && h.cross.is_none() && h.auto.is_none() { (h.flight.fuel - h.craft.tank * KEEPS).clamp(0.0, kg) } else { 0.0 };
         h.flight.fuel -= got;
         for f in SHIPS.fuel.iter().filter(|f| f.engine == kind) {
             let Some(item) = ITEMS.named(&f.item) else { continue };
@@ -231,7 +231,7 @@ impl Server {
         let goal = s.to.map(Goal::of);
         // off it: a jump, or a goal elsewhere once the tanks are as full as they get; between two bodies nothing leaves
         let on = goal != Some(Goal::host(a.host)) && !(matches!(goal, Some(Goal::Via(_))) && matches!(a.fuel, Dock::Away | Dock::Filling));
-        if h.cross.is_none() {
+        if h.cross.is_none() && h.auto.is_none() {
             a.leaves |= rise || on;
         } else {
             // (one on its way off comes down again, and where it was to go is asked anew over there)

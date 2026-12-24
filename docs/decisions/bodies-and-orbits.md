@@ -183,7 +183,7 @@ fun of this game will be exploring new worlds and enjoying the alien looks". Eve
   is drawn out to threads; the storm turns in some two minutes at its rim, and the bands part round it.
 - **In the great storm it rages** (`Deep::rage`; the developer judges whether it is intense enough): whoever hangs in it is carried along, so nothing seemed to
   move. Now short hard gusts throw him about, torn cloud and hail overtake him at 85 m/s, forked lightning strikes within 280 m about every 1.5 s, the
-  view shakes and rolls up to 5 degrees, and it howls. Its eye is calmer. `/goto jupiter storm` goes there.
+  view shakes and rolls up to 5.5 degrees, and it howls; in a ship a third of that. Its eye is calmer. `/goto jupiter storm` goes there.
 - **Not built:** black ice, diamonds or metal as things to take home, and anything that lives or stands down there.
 
 ### Saturn, her rings and her seven round moons (ADR 0653, 2026-12-23)
@@ -842,6 +842,21 @@ satellite on a stable orbit may be worked out by a formula instead of simulated.
   player-and-feel.md, "Mission control is a view of the map".) The planned orbit is a satellite of id 0.
 - The station stays on its orbit over one place: it is a build in the world's own frame.
 
+### Trips go by way of orbits, by themselves and by hand [draft, 2026-12-24]
+
+The developer's calls (2026-12-24): the autopilot takes sideways speed as it lifts off, orbits until the right place, burns towards its goal, is caught in the
+goal's orbit and lands; and by hand that same way is the cheapest: "realistic astrophysics combined with easy/fun gameplay". The rest is Claude's, to be judged:
+- **Stages** (`ship::Leg`, `server::autopilot`): up and over into a circle 2.5 km up; round to the side away from the goal, half a trip or 150 s at most; the burn; the crossing;
+  the burn that has the goal catch it; 20 s round; down. The orbits come out of the trip's minutes, so the times below hold. All but the crossing is flown by the real engines.
+- **The crossing** (`engine::transfer`) blends two real curves, out of the one orbit and into the other, and runs along them on a faster clock: at both ends as fast as
+  the ship really goes. A real coast to Luna takes three hours. It passes no lower than 1,700 m over any ground.
+- **By hand nothing is given:** the burn is cheapest where a real one is, up to 34 degrees to either side of the far side counts, and what the ship's way is off, or too fast, is burnt to mend it. A burn elsewhere widens the orbit. The goal
+  catches the ship by its computer, then its pilot has it. A pilot is told when what is left only just lands the ship, and when it will not land it there.
+- **Straight up and down stay** for a world too small to go round at 3 km (Phobos, Io, Dione and such), or where round takes a quarter of an hour (slower than 35 m/s).
+- Format: the ends of a crossing under way are the save's part `ends`; without it a crossing goes straight, as in older saves. `Helm` has `leg`, `mark` and `last` (PROTOCOL 0x7A_0041).
+Alternatives rejected: a bonus for flying the right way (not physics); real hours, or time sped up for all (others play on).
+Replaces: 0572's crossing "a smooth path between where both bodies are at each moment", and its "nobody waits".
+
 ### Spaceships built of blocks, and how long a trip takes [0572, 2026-12-22]
 
 The developer's calls: a ship is flown by hand or by itself; nobody works out a transfer window or a delta-v, or waits hours or a Mars year;
@@ -861,8 +876,7 @@ refuses the trip without the fuel to come back. Venus's air (65 kg/m3) is climbe
 of it again, and the autopilot says so before the trip, but flies.
 
 - The times are data (`[[trip]]` in `data/ships.toml`), checked against the bodies there are. No antimatter engine exists yet.
-- **The crossing is not real physics, the one exception for ships:** a smooth path between where both bodies are at each moment, at a speed no
-  such engine gives. Climb, hover, landing, weight, thrust and propellant are real (845 kN at 2770 m/s of exhaust, as one kerosene engine).
+- **The crossing's clock is not real, the one exception for ships:** it follows the real curves out of and into an orbit, faster than such engines go (below). Climb, hover, landing, weight, thrust and propellant are real (845 kN at 2770 m/s of exhaust, as one kerosene engine).
 - A landed ship is ordinary blocks. In flight it is one rigid body (`server::ships`), with its floor's pull aboard, so one walks about in it.
   It is what stands on `launch pad` blocks, joined to a cockpit; a ship that has flown needs no pad. At most 4,096 blocks, under 64 m long.
 - The computer holds the height with nothing pressed, brakes before the ground, lands the ship when nobody is at the helm, and refuses a trip the
@@ -1016,6 +1030,31 @@ cockpit" and "cant really fly since i cant controll yaw and pitch. Add some opti
 - The computer takes the ship back under 60 m and when two seconds later it could not stop it before the ground any more. So this amends ADR 0614's "the computer
   always keeps it upright": by hand it does not. *Dropped: letting a pilot crash by hand.* Out of propellant it still does.
 
+### Things to do on a long flight [draft, 2026-12-24]
+
+The developer, 2026-12-24: "For now we don't really got anything to do while in flight wich is boring"; of five ideas they chose trouble aboard to repair, life aboard (a garden, a
+large window, a telescope that maps the ores ahead) and pods that skip the wait. Not chosen: stops along the way, mining from the ship.
+
+- **A ship has a time of its own on a crossing** (`Server::ship_dt`): with everybody aboard in a `sleeping pod` it runs up to 100 times as fast, so any trip takes some 30 s, and the world's
+  clock does not change. Everything a ship does by itself on the way asks `ship_dt`: its way and propellant, leaks, repairs, meteoroids, its garden. Hunger and breath go by the clock.
+  *Rejected:* the night's sleep (`sleep_vote`), which turns the whole world on and would need everybody on the server in bed.
+- Everybody aboard must lie down; who is logged off does not count. They are woken 45 s before the end, and by what needs hands that no robot aboard sees to.
+- **Faults** (amends 0610's "kept out: damage to engines"): a crossing strains a ship at times fixed by the seed, as meteoroids come. A coolant leak halves the speed; a short circuit
+  stops a life support after two minutes. Never two things that kill at once: no fault takes health, and an unmended one costs time or the cabin's air. Landing mends all.
+- "A well-built ship has less of it": engines with twice the thrust the ship needs leak half as often, a second life support takes over, a builder robot mends.
+- Seats and beds work in any ship in flight (`voyage::Berth`): the player is held in the ship's cells and told so, for the world has no block there.
+- The garden bed is a block of soil that needs no water, sun or season, only air, so it also works in rooms on airless worlds.
+- The star telescope finds ore bodies of the world ahead as a survey satellite does (`Server::tell_ore`), the largest first; one that a hole would find nothing of is passed over.
+- The "large window" is no new block: `ship window`s side by side lose the bars between them.
+- Other players aboard one's own ship are drawn by their place in it: by their place in the world they trailed behind a ship at hundreds of metres a second.
+- The telescope aboard starts on the world ahead, holds on it as the ship turns, and does not draw the ship round it: that world stands over the ship on the first half and under
+  its floor on the second, so aimed by hand it was behind a floor or a wall. A sight within half a degree counts, for it is a dot at the start.
+- A small ship standing on a huge one goes by that one's time, and its crew counts among those who must lie down.
+- Whoever is aboard changes frames with the ship, never by themselves (`phys::step`): a few metres from its middle they crossed a small moon's border a tick before it and were left behind.
+- Formats: `ToClient::Berth`, `ToServer::Sight` (last variants), `ToClient::Voyage` with the pace and the pods, `dangers::Told.faults`; PROTOCOL 0x7A_003C. Saved: the faults, behind bit 14 of
+  the flags. Block ids 3580 to 3589.
+Claude's defaults, for the developer to judge: every number in `data/voyage.toml` and `[fault]` in `data/dangers.toml`.
+
 ### A ship that crashes breaks where it is weakest and leaves a crater (ADR 0640, 2026-12-23)
 
 The developer, 2026-12-23: "I also think a fast crashing spaceship doesnt cause a small impact effect and/or crater" and "The ship should also break on its
@@ -1108,6 +1147,23 @@ at 130 to 190 m) and never holds one down. All numbers are taste defaults.
 Open: the jets push apes and animals, not ships, dropped items or things in flight, and a lid built over a mouth does not stop one. The gas is
 drawn, as Saturn's ice jets are, from the same list (`plume.wgsl`).
 
+### A geyser throws all that stands in it, and what falls from the sky is seen ([draft], 2026-12-24)
+The developer said yes to both: geysers that throw you and your things away, and pods from the elevator you can watch. The numbers are taste
+defaults, none judged in play.
+- **One rule for every geyser** (`Jet::flow`, on every world with a line in `geysers::of_map`: Triton and Enceladus today): the gas goes up its
+  leaning column and out of its side, so what rides off the middle comes down clear of the mouth. An ape goes along sideways only off the ground.
+  Loose stacks (woken by the blow, `wake_blown`) and rovers are dragged alike.
+- **Ships** feel the gas as air of 8 kg/m3 (`geysers::RHO`): on Triton it lifts some 70 t on 25 m2, and a huge ship stands. A ship that lands on a
+  mouth that can lift it does not turn into blocks there: its crew get a card, and the next blow throws it. A ship parked as blocks is a building,
+  and no geyser moves a building.
+- **Falling cargo** (`engine::pods`): the server says once that a pod or a rocket set out (`ToClient::Aways`), each client works out where it is
+  from the clock. For its own world the climber lets a pod go 25 s up (3,750 m), and it falls 35 s: round the world first, then straight down over
+  its pad, its engine burning the last 9 s. From another world it comes in from 9 km. Fast in air it glows, without air it carries a blinking light.
+  A supply rocket or a fuel tanker bound for a landing pad is seen the same way. How long a trip takes and what arrives did not change.
+- **Mass drivers**: their packs fly off with a spark, come down into the catcher, and come up from below into one aboard a huge ship
+  (`Event::Aboard`).
+- shortcut: a pod picks its landing pad when it is first seen, so one whose pad fills in its last half minute lands on another than it was drawn at.
+
 ### Uranus and Neptune have air and no ground, their moons are for landing (ADR 0650, 2026-12-23)
 Uranus: a pale, nearly even haze, on its side, with six narrow dark rings at the real ones' places, each some ten times as wide as in
 truth so it can be seen. Neptune: deep blue, a dark spot at 20 degrees south, three faint rings. Both have the real air of Jupiter's entry
@@ -1141,8 +1197,41 @@ Damage stays where the map marks it from the start (their rule for Venus). The n
 - **Rejected:** quakes that damage what is built (the marks could not cover a whole world), and tides (the developer: none, 0540).
 - **Open taste calls:** how often and how hard each world shakes, the auroras' colours and brightness, how thick Pluto's haze looks.
 
+### Rocks fill the space between the worlds, with places of their own ([draft], 2026-12-24)
+The developer's call: real belts of asteroids to fill out space, no names, no exact places, not on the map; mining "maybe, we will see".
+`data/belts.toml` (`engine::belts`) has the asteroid belt, Jupiter's two swarms, the Hildas, the Kuiper belt, and a few strays and centaurs, where
+the real ones are, in worlds that have the body each goes round with (generation 38 has them all). A rock's place, size, shape and turn follow from the world's
+seed and its number (`Id`: belt, class, room), so everyone sees the same one, nothing is saved or sent, and one can later be landed on or mined.
+Far denser than the real thing, or nobody would ever see one. Scenery: nothing meets them, one that the eye comes right up to shrinks away, and none
+stands nearer to a world than its moons and the ships round it go. The meteoroids that strike a ship (ADR 0610) are something else.
+A crossing goes at up to thousands of km/s, where a rock of a real size (up to 384 m in radius, 1.5 km past Neptune) is gone within one picture.
+So rocks stand in classes, each four times as large and as far apart as the one before, and what shows is the class that passes slowly enough to
+be watched: aboard a fast ship rocks of many km, beside a slow one those really there. In empty space nothing tells the two apart.
+Rejected: only real sizes (flashes, seen in the numbers); rocks that travel along with the ship (no place of their own to mine).
+Open: a ship that keeps pace with a belt far from any world may see its rocks smear a little while the picture is built up over frames; they cast no
+shadow; the drone and the telescope see them as the eye does.
+
+### Rings are ice and dust, down to the single rock ([draft], 2026-12-24)
+The developer: "make rings and dust rings look better". Looks alone, in every world that has the planet: nothing is saved, sent or met.
+- **From afar** (`ring_at`, `gi_rings` in the sky's shader): ringlets in ringlets, each size left out before it is finer than a pixel, so none springs up; the
+  real gaps (Colombo, Maxwell, Huygens, Cassini, Encke, Keeler); clean ice warm, thin ice grey; a bright spot straight away from the sun; the planet's
+  shadow with a red edge, the rings' on the planet, and their light on its night. Dark spokes go round over Saturn's B with her field.
+- **Dust** (a row's `dust`) has soft edges and glows before the sun. `thick` makes it a cloud one can stand in (8 steps a pixel): Saturn's E round Enceladus,
+  Jupiter's halo and gossamer rings. Jupiter has rings now; Uranus sheets of dust between its narrow ones and the two far ones, the outer blue; Neptune
+  Lassell's sheet, and bright arcs in Adams (`clumps`). All wider or brighter than in truth where they could not be seen otherwise.
+- **From near** (`engine::ringrocks`, `ring_near`): under a kilometre or so the sheet breaks up into lumps and grains, and round the eye stand single rocks of 0.25
+  to 15 m, the asteroids' shapes, flashing in the sun. Each goes round as an orbit there does, so a ship that orbits along with them drifts among them and one
+  that does not sees them stream by. Each is the same for everyone, by the world's seed and its number.
+- The sun stands 15 degrees over the rings at least (as before): the real ones go dark for years at an equinox. At the equinox itself, where
+  every new world begins, both faces are half lit; before, both were dark, and stayed so for hours of play.
+- A gas planet's near air is laid over the finished sky, rings and all; so the sky leaves in the albedo's red how much of the rings stands before that air,
+  and the air is left out there (`GiantSeen::before`, post.wgsl).
+- Rejected: a picture painted once and laid over them (it blurs from near); rocks out to where the sheet ends (hundreds of thousands).
+- Open: a moon behind the rings is drawn over them, for they are part of the sky; how strong the spokes and the glow of the dust are is a taste call.
+
 ## No longer holds
 
+- (2026-12-24) A crossing as a smooth path straight up from one world and straight down on the other (0572), but for worlds too small to go round.
 - (2026-12-23) The gas giant's cloud tops held a player and what was dropped as a floor (0174's step 6a), until the dive was built.
 - (0540, 2026-12-21) Tides: 0067's sea that follows Luna, 0181's derived sizes (0.55 mm at springs), 0236 stage 2's
   tide as a force in stored water. Spikes: `prototypes/tides`, `prototypes/tide-force`.

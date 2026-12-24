@@ -19,6 +19,11 @@ const RAGE_S: f64 = 0.9;
 const RAGES: f64 = 0.62;
 const RAGE_M: f64 = 280.0;
 const RAGES_FROM: f64 = 0.25;
+/// How near the hail comes, m, and how near one in a ship.
+const HAIL_NEAR: f32 = 0.6;
+const HAIL_HULL: f32 = 14.0;
+/// How much of the great storm's howl and shaking comes into a ship.
+pub const HULL: f64 = 0.35;
 const SOUND: f64 = 900.0;
 
 /// `u.deep`'s rows: the air's, and from `LOW` on what is under the clouds (low.wgsl), four to a layer after its first three.
@@ -44,8 +49,10 @@ pub struct Look {
     fell: DVec3,
     /// How far the great storm has gone by, m along its wind, up and aside.
     raced: DVec3,
-    /// The stroke last heard.
-    heard: i64,
+    /// The stroke last heard, and whether it was the great storm's.
+    heard: (i64, bool),
+    /// Whether the lightning is the great storm's.
+    raging: bool,
     /// Thunder to come: the clock then, and how far off it struck, m.
     thunder: Vec<(f64, f64)>,
 }
@@ -111,6 +118,50 @@ pub fn wind(air: &Here, v: DVec3) -> f32 {
     ((0.10 + past / 55.0).max(0.95 * air.rage) * air.share).min(1.0) as f32
 }
 
+/// How loud each sound of a gas planet's deep layers is, 0 to 1 (the held rows `deep.*`, and how often what comes now and then does).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Depths {
+    /// The churn of its sea; its rain of drops; its falling gems; its liquid metal.
+    pub sea: f32,
+    pub drops: f32,
+    pub gems: f32,
+    pub metal: f32,
+    /// Its bed underfoot.
+    pub bed: f32,
+    /// How much of the wind's own hiss is left: a liquid has none.
+    pub gas: f32,
+}
+
+impl Depths {
+    /// Out of them all.
+    pub const NONE: Depths = Depths { sea: 0.0, drops: 0.0, gems: 0.0, metal: 0.0, bed: 0.0, gas: 1.0 };
+}
+
+/// How near the bed is heard, m.
+const BED_M: f64 = 70.0;
+
+/// The sounds `depth` m under the cloud tops, `floor` m over the bed: each layer's come on with it, as the ones over it go.
+/// The sea is under them all, half as loud.
+pub fn depths(d: &Deep, depth: f64, floor: f64) -> Depths {
+    let mut o = Depths::NONE;
+    let Some((k, share)) = d.layer_at(depth) else { return o };
+    let share = share as f32;
+    for (j, l) in d.layer.iter().enumerate().take(k + 1) {
+        // (all of it in its own layer, and gone where the next is all there)
+        let here = if j == k { share } else if j + 1 == k { 1.0 - share } else { 0.0 };
+        match l.looks {
+            Looks::Liquid => o.sea = o.sea.max(here),
+            Looks::Drops => o.drops = here,
+            Looks::Gems => o.gems = here,
+            Looks::Metal => o.metal = here,
+        }
+        o.sea = o.sea.max(if k > 0 { 0.5 } else { 0.0 });
+    }
+    o.gas = if k == 0 { 1.0 - 0.8 * share } else { 0.2 };
+    o.bed = if d.bed.is_some() { (1.0 - floor / BED_M).clamp(0.0, 1.0) as f32 } else { 0.0 };
+    o
+}
+
 /// How the great storm shakes the head of one in it at time `t`, degrees of yaw, pitch and roll: slow heaves of the gusts and a fast
 /// tremble in them.
 pub fn buffet(rage: f64, t: f64) -> [f64; 3] {
@@ -146,11 +197,13 @@ impl Look {
         let up = (eye - b.centre).normalize_or(DVec3::Z);
         let here = w.deep_at(eye);
         let air = here.map_or_else(|| DVec3::Z.cross(eye - b.centre) * spin, |a| a.vel);
-        // (what blows round with the planet is no wind)
-        let own = air - DVec3::Z.cross(eye - b.centre) * spin;
-        let along = (own - up * own.dot(up)).normalize_or(DVec3::Z.cross(up).normalize_or(DVec3::X));
+        // (the steady wind's way: a gust would swing the whole storm round the eye, and in the middle of it there is hardly any)
+        let east = DVec3::Z.cross(up).normalize_or(DVec3::X);
+        let own = here.map_or(DVec3::ZERO, |a| a.flow) + east * 8.0;
+        let along = (own - up * own.dot(up)).normalize_or(east);
         let aside = up.cross(along);
         let rage = here.map_or(0.0, |a| a.rage);
+        self.season(w.time, rage);
         let unturn = DMat3::from_rotation_z(-turned);
         if let Some((p, t)) = self.was.filter(|(p, t)| p.distance(eye) < 3000.0 && (0.0..2.0).contains(&(w.time - t))) {
             let past = (eye - p) - air * (w.time - t);
@@ -206,9 +259,11 @@ impl Look {
             }
         }
         let wind = (cam * along).as_vec3();
+        // (no hail in a ship's cabin)
+        out[12][3] = if rage > 0.0 && w.in_a_hull(eye) { HAIL_HULL } else { HAIL_NEAR };
         out[STORM] = [wind.x, wind.y, wind.z, rage as f32];
         out[STORM + 1] = [self.raced.x as f32, self.raced.y as f32, self.raced.z as f32, 0.0];
-        if let Some((n, since, at)) = self.struck(w.time, deep, over, rage) {
+        if let Some((n, since, at)) = self.struck(w.time, deep, over) {
             // (the bolt's own shape)
             out[STORM + 1][3] = (n.rem_euclid(4096)) as f32;
             let east = DVec3::Z.cross(up).normalize_or(DVec3::X);
@@ -220,20 +275,28 @@ impl Look {
     }
 
     /// The stroke seen at time `t` from `over` m over the cloud tops: its number, the seconds since, and where it is from the eye, m east, north and up.
-    /// In the great storm (`rage`) it is all round, and level with the eye.
-    fn struck(&self, t: f64, deep: &Deep, over: f64, rage: f64) -> Option<(i64, f64, [f64; 3])> {
+    /// In the great storm it is all round, and level with the eye.
+    fn struck(&self, t: f64, deep: &Deep, over: f64) -> Option<(i64, f64, [f64; 3])> {
         let d = deep.deck.iter().find(|d| d.lightning)?;
-        let (n, at, p) = stroke(t, rage > RAGES_FROM)?;
-        if rage > RAGES_FROM {
+        let (n, at, p) = stroke(t, self.raging)?;
+        if self.raging {
             return Some((n, t - at, [p[0], p[1], 160.0 * p[2] - 60.0]));
         }
         (over < 600.0).then(|| (n, t - at, [p[0], p[1], -(d.to + (d.from - d.to) * p[2]) - over]))
     }
 
+    /// Whether the lightning at time `t` is the great storm's: it changes only between two strokes of both, so no flash is cut off.
+    fn season(&mut self, t: f64, rage: f64) {
+        if (rage > RAGES_FROM) != self.raging && [STROKE_S, RAGE_S].iter().all(|s| t.rem_euclid(*s) > 0.6) {
+            self.raging = !self.raging;
+        }
+    }
+
     /// The thunder due now, each how far off it struck, m.
     pub fn thunder(&mut self, t: f64, deep: &Deep, over: f64, rage: f64) -> Vec<f64> {
-        if let Some((n, since, p)) = self.struck(t, deep, over, rage).filter(|s| s.0 != self.heard) {
-            self.heard = n;
+        self.season(t, rage);
+        if let Some((n, since, p)) = self.struck(t, deep, over).filter(|s| (s.0, self.raging) != self.heard) {
+            self.heard = (n, self.raging);
             let far = DVec3::from(p).length();
             self.thunder.push((t - since + far / SOUND, far));
         }
@@ -253,7 +316,7 @@ mod tests {
     }
     fn here(over: f64) -> Here {
         let (pa, t, rho) = deep().at(over, 48.75);
-        Here { body: 3, over, pa, t, rho, vel: DVec3::X * 400.0, share: engine::world::air_left(over), rage: 0.0 }
+        Here { body: 3, over, pa, t, rho, vel: DVec3::X * 400.0, flow: DVec3::ZERO, share: engine::world::air_left(over), rage: 0.0 }
     }
 
     #[test]
@@ -306,14 +369,40 @@ mod tests {
         assert!(low.contains(&format!("const LO_CLOCK: f32 = {CLOCK:.1};")), "one clock on both sides");
     }
 
+    /// Every layer has its own sound, which comes on and goes with no step, and nothing sounds of a sea over the first.
+    #[test]
+    fn each_deep_layer_has_its_sound() {
+        let b = &engine::bodies::BODIES;
+        for name in ["Jupiter", "Saturn", "Uranus", "Neptune"] {
+            let d = b.iter().find(|r| r.name == name).unwrap().deep.as_ref().unwrap();
+            let bed = d.bed.as_ref().unwrap().at;
+            let at = |m: f64| depths(d, m, bed - m);
+            assert_eq!(at(1000.0), Depths::NONE, "{name}");
+            for l in &d.layer {
+                let o = at(l.from);
+                let own = match l.looks {
+                    Looks::Liquid => o.sea,
+                    Looks::Drops => o.drops,
+                    Looks::Gems => o.gems,
+                    Looks::Metal => o.metal,
+                };
+                assert!(own == 1.0 && o.gas < 0.3, "{name} {}: {o:?}", l.name);
+            }
+            assert!(at(bed).bed == 1.0 && at(bed - 100.0).bed == 0.0 && at(bed).drops == 0.0, "{name}");
+            let list = |o: Depths| [o.sea, o.drops, o.gems, o.metal, o.bed, o.gas];
+            let jump = (0..bed as usize / 5).map(|k| (list(at(5.0 * k as f64)), list(at(5.0 * k as f64 + 5.0)))).flat_map(|(a, b)| (0..6).map(move |i| (a[i] - b[i]).abs())).fold(0.0, f32::max);
+            assert!(jump < 0.1, "{name}: a step of {jump}");
+        }
+    }
+
     #[test]
     fn thunder_follows_its_flash() {
-        let (mut l, d) = (Look { heard: -1, ..Default::default() }, deep());
+        let (mut l, d) = (Look { heard: (-1, false), ..Default::default() }, deep());
         let (mut flashes, mut heard) = (0, Vec::new());
         let mut last = -1;
         for k in 0..60 * 120 {
             let t = 1000.0 + k as f64 / 60.0;
-            if let Some((n, since, p)) = l.struck(t, d, -700.0, 0.0) {
+            if let Some((n, since, p)) = l.struck(t, d, -700.0) {
                 assert!((0.0..STROKE_S).contains(&since) && p[2] < 0.0 && DVec3::from(p).length() < 2000.0);
                 flashes += (n != last) as i32;
                 last = n;
@@ -322,7 +411,27 @@ mod tests {
         }
         assert!((20..60).contains(&flashes), "{flashes} in two minutes");
         assert!((heard.len() as i32 - flashes).abs() <= 2, "{} heard of {flashes}", heard.len());
-        assert!(l.struck(1000.0, d, 5000.0, 0.0).is_none(), "none seen from space");
+        assert!(l.struck(1000.0, d, 5000.0).is_none(), "none seen from space");
+    }
+
+    /// Going in and out of the great storm cuts no flash off, and in it lightning strikes more often.
+    #[test]
+    fn its_lightning_changes_between_strokes() {
+        let (mut l, d) = (Look::default(), deep());
+        let (mut was, mut strokes) = (None, [0; 2]);
+        for k in 0..60 * 600 {
+            let t = k as f64 / 60.0;
+            let rage = ((t * 0.7).sin() > 0.0) as u8 as f64;
+            let raging = l.raging;
+            l.season(t, rage);
+            let now = l.struck(t, d, -700.0).map(|(n, since, p)| (n, since, p));
+            if raging != l.raging {
+                assert!([was, now].iter().flatten().all(|s| flicker(s.1) < 0.05), "a flash cut off at {t}");
+            }
+            strokes[l.raging as usize] += now.is_some_and(|s| s.1 < 1.0 / 60.0) as i32;
+            was = now;
+        }
+        assert!(strokes[1] > strokes[0] && strokes[0] > 20, "{strokes:?}");
     }
 
     #[test]

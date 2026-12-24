@@ -123,7 +123,7 @@ impl App {
     /// Everything seen, into `enc`: the world unless the map covers it, then the screen.
     pub(super) fn draw_scene(&mut self, enc: &mut wgpu::CommandEncoder, ts: &Stamps, lists: &Lists, s: &Scene) {
         // the map covers the whole screen with its own picture: the world behind it is not drawn
-        let map_only = map_hides_world(self.menu, self.args.get("hud", 1) == 1, self.args.get("map_world", 0) != 0);
+        let map_only = self.map_only();
         let gas = self.fx_n..self.fx_n + if s.in_lava { 0 } else { self.gas_fx_n };
         if map_only {
             // the light's history would otherwise carry the world from before the map into its first frame after
@@ -332,6 +332,10 @@ impl App {
         } else {
             models(&mut rp, &gpu.model_pipeline_one);
         }
+        // the rocks between the worlds, over the sky (`rocks=0`: none, to compare; it leaves its own bind group, so last)
+        if !bare {
+            self.rocks.draw(&mut rp, &gpu.rocks);
+        }
         drop(rp);
         // the kept shadows this picture's strewn pixels asked for, traced for the next (`sk_trace`; none asked, no groups)
         enc.copy_buffer_to_buffer(&gpu.sk_asks, 4, &gpu.sk_args, 0, 12);
@@ -459,6 +463,8 @@ impl App {
             clear(&mut rp, gpu.veil_pipelines.each_ref(), Some(self.fx.gas_far()));
         }
         sc(enc, 3);
+        let [_, talbedo, tgbuf] = gi.targets();
+        let thrown = if map_only || bare { None } else { self.glints.seen(&gpu.device, talbedo, tgbuf) };
         // the screen: direct and bounced light, then the water and the overlays over it; under a render scale
         // the scene's target, upscaled to the window before the overlays (ADR 0272)
         let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -508,6 +514,10 @@ impl App {
         if !map_only {
         gi.composite(&mut rp);
         rp.set_bind_group(0, &gpu.bind, &[]);
+        if let Some(seen) = &thrown {
+            self.glints.pools(&mut rp, seen);
+        }
+        self.glints.bulbs(&mut rp);
         let sky = |rp: &mut wgpu::RenderPass<'_>| {
             if clouds_seen || aurora_on || ring > 0.0 {
                 gi.clouds(rp, clouds_seen && clouds_half);
@@ -543,6 +553,9 @@ impl App {
         if vfog.is_some() {
             gi.fog_up(&mut rp);
             rp.set_bind_group(0, &gpu.bind, &[]);
+        }
+        if !in_lava {
+            self.glints.points(&mut rp);
         }
         if !under {
             sky(&mut rp);

@@ -225,7 +225,9 @@ pub struct Storm {
 }
 
 /// One ring (`[[body.rings]]`) round a gas body's equator: from `inner` to `outer`, in its planet's radii; `depth` how much light it
-/// stops (its optical depth, straight through); its colour; `grain` how unevenly it is spread in ringlets, 0 even to 1.
+/// stops (its optical depth, straight through); its colour; `grain` how unevenly it is spread in ringlets, 0 even to 1;
+/// `dust` how much of it is fine dust, 0 to 1, which has soft edges and glows before the sun; `thick` half its thickness in its planet's radii, 0 flat (only dust
+/// may stand up); `clumps` how unevenly it lies along its way round, 0 to 1; `spokes` how strong the dark fingers over it are, 0 to 1.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Ring {
@@ -235,6 +237,14 @@ pub struct Ring {
     pub colour: [f32; 3],
     #[serde(default)]
     pub grain: f32,
+    #[serde(default)]
+    pub dust: f32,
+    #[serde(default)]
+    pub thick: f32,
+    #[serde(default)]
+    pub clumps: f32,
+    #[serde(default)]
+    pub spokes: f32,
 }
 
 fn one() -> f32 {
@@ -243,7 +253,7 @@ fn one() -> f32 {
 
 /// The most cloud bands and rings a gas body's row holds: the shader's arrays (client `gpu::GiantGpu`).
 pub const BANDS: usize = 16;
-pub const RINGS: usize = 12;
+pub const RINGS: usize = 20;
 
 /// Whether a gas body's look can be drawn: its clouds, and its rings outward, none over another.
 fn check_look(gas: bool, clouds: Option<&Clouds>, rings: &[Ring]) -> Result<(), String> {
@@ -269,13 +279,19 @@ fn check_look(gas: bool, clouds: Option<&Clouds>, rings: &[Ring]) -> Result<(), 
     }
     let mut last = 1.0;
     for r in rings {
-        if !(r.inner >= last && r.outer > r.inner && r.outer <= 20.0) {
+        if !(r.inner >= if r.thick > 0.0 { 1.0 } else { last } && r.outer > r.inner && r.outer <= 20.0) {
             return Err(format!("a ring from {} to {}: over the cloud tops (1), outward, none over another", r.inner, r.outer));
         }
         if !(r.depth > 0.0 && r.depth <= 10.0) || !colour(&r.colour) || !(0.0..=1.0).contains(&r.grain) {
             return Err(format!("a ring's depth is over 0 to 10, its colour and grain 0 to 1: {r:?}"));
         }
-        last = r.outer;
+        if ![r.dust, r.clumps, r.spokes].iter().all(|v| (0.0..=1.0).contains(v)) || !(0.0..=0.5).contains(&r.thick) || (r.thick > 0.0 && r.dust < 1.0) {
+            return Err(format!("a ring's dust, clumps and spokes are 0 to 1, its half thickness to 0.5 and only of one all dust: {r:?}"));
+        }
+        // (a cloud of dust may lie over a flat ring)
+        if r.thick == 0.0 {
+            last = r.outer;
+        }
     }
     Ok(())
 }
@@ -1455,13 +1471,19 @@ mix = { xe = 1.0 }
     fn a_gas_bodys_clouds_and_rings_are_its_rows() {
         let j = &BODIES[find("jupiter").unwrap()];
         let c = j.clouds.as_ref().unwrap();
-        assert_eq!((c.bands.len(), c.torn, c.eddies, c.polygon, j.rings.len()), (16, 1.0, 1.0, 0, 0));
+        assert_eq!((c.bands.len(), c.torn, c.eddies, c.polygon, j.rings.len()), (16, 1.0, 1.0, 0, 3));
         assert!((c.storm.as_ref().unwrap().at[1].to_radians() + 0.384).abs() < 1e-3);
         assert!(BODIES.iter().all(|r| r.gas() || (r.clouds.is_none() && r.rings.is_empty())));
-        let ring = |inner, outer| Ring { inner, outer, depth: 1.0, colour: [0.5; 3], grain: 0.0 };
+        let ring = |inner, outer| Ring { inner, outer, depth: 1.0, colour: [0.5; 3], grain: 0.0, dust: 0.0, thick: 0.0, clumps: 0.0, spokes: 0.0 };
         assert!(check_look(true, None, &[ring(1.2, 1.5), ring(1.5, 2.0)]).is_ok());
         for (gas, rings) in [(false, vec![ring(1.2, 1.5)]), (true, vec![ring(0.9, 1.5)]), (true, vec![ring(1.2, 1.5), ring(1.4, 2.0)]), (true, vec![ring(1.5, 1.2)]), (true, vec![Ring { depth: 0.0, ..ring(1.2, 1.5) }])] {
             assert!(check_look(gas, None, &rings).is_err(), "{gas} {rings:?}");
+        }
+        // a cloud of dust stands up and may lie over the others; one of ice may not, and shares are 0 to 1
+        let cloud = Ring { dust: 1.0, thick: 0.05, ..ring(1.2, 1.9) };
+        assert!(check_look(true, None, &[ring(1.2, 1.5), cloud.clone(), ring(1.5, 2.0)]).is_ok());
+        for bad in [Ring { dust: 0.9, ..cloud.clone() }, Ring { thick: 0.6, ..cloud.clone() }, Ring { clumps: 1.1, ..ring(1.2, 1.5) }, Ring { spokes: -0.1, ..ring(1.2, 1.5) }] {
+            assert!(check_look(true, None, &[bad.clone()]).is_err(), "{bad:?}");
         }
         assert!(check_look(false, Some(c), &[]).is_err() && check_look(true, Some(&Clouds { bands: vec![[0.5; 3]], ..c.clone() }), &[]).is_err());
     }

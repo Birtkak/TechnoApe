@@ -18,6 +18,12 @@
 # A block's `sound` in data/blocks.toml names a family: it needs dig.<it>, place.<it> and step.<it>.
 # A footstep is a heel and, a moment later, a toe; eight takes, and no take plays twice running (dirt has one recorded take).
 # A landing is a step; from two blocks up `land` thumps with it, louder and lower the further the fall.
+# `mix`: how much its place among the others turns it up or down, dB (0); `gain` stays the sound's own. `near`: metres
+# at which it is half as loud (4; something huge 30 or more: it carries). `duck`: how many dB it turns the world and the
+# music down while it is loud (0; for the few big moments and alarms; what does it is never turned
+# down itself, so 1 is for what must be heard through them).
+# `polish`: a chain (below) for the row's recordings, as `chain` is for what is made in code.
+# tools/soundcheck measures all of it: how loud each row is and what drowns out what (2026-12-24).
 # In a loop a layer with a `decay` is a note: it starts at its `delay` and rings round the loop's end.
 #
 # Bases and chains (ADR 0048). A row is made from `layer`s or `from` bases, not both:
@@ -80,6 +86,7 @@ reach = 16
 gain = 0.3
 variants = 8
 pitch = 0.12
+mix = 4
 layer = [
   { wave = "noise", freq = [700, 350], q = 0.9, decay = 0.05 },
   { wave = "sine", freq = [95, 60], decay = 0.05, gain = 0.6 },
@@ -155,6 +162,7 @@ reach = 5
 gain = 0.5
 variants = 8
 pitch = 0.16
+mix = -1
 layer = [
   { wave = "noise", freq = [300, 170], q = 0.7, decay = 0.07 },
   { wave = "sine", freq = [80, 55], decay = 0.05, gain = 0.4 },
@@ -211,6 +219,7 @@ reach = 18
 gain = 0.3
 variants = 8
 pitch = 0.14
+mix = -3
 layer = [
   { wave = "noise", freq = [900, 450], q = 0.7, attack = 0.008, decay = 0.12 },
   { wave = "noise", freq = [3200, 1900], q = 0.8, attack = 0.02, decay = 0.18, gain = 0.45, delay = 0.03 },
@@ -269,6 +278,7 @@ reach = 20
 gain = 0.25
 variants = 8
 pitch = 0.1
+mix = 1
 layer = [
   { wave = "noise", freq = [500, 250], q = 0.8, decay = 0.04 },
   { wave = "sine", freq = [520, 510], decay = 0.1, gain = 0.5 },
@@ -310,6 +320,7 @@ reach = 16
 gain = 0.22
 variants = 8
 pitch = 0.1
+mix = 3
 layer = [
   { wave = "noise", freq = [600, 300], q = 0.8, decay = 0.04 },
   { wave = "sine", freq = [1700, 1690], decay = 0.04, gain = 0.4 },
@@ -346,6 +357,7 @@ reach = 16
 gain = 0.22
 variants = 8
 pitch = 0.12
+mix = 1
 layer = [
   { wave = "noise", freq = [500, 250], q = 0.6, attack = 0.006, decay = 0.09 },
   { wave = "noise", freq = [900, 450], q = 0.6, attack = 0.008, decay = 0.1, gain = 0.6, delay = 0.09 },
@@ -384,6 +396,7 @@ bus = "world"
 gain = 0.45
 variants = 3
 pitch = 0.08
+duck = 1
 layer = [
   { wave = "sine", freq = [180, 90], decay = 0.12 },
   { wave = "noise", freq = [700, 300], q = 0.8, attack = 0.01, decay = 0.18, gain = 0.5, delay = 0.03 },
@@ -398,6 +411,7 @@ bus = "world"
 gain = 0.16
 variants = 4
 pitch = 0.08
+mix = 4
 layer = [
   { wave = "noise", freq = [1500, 1100], q = 0.7, attack = 0.12, decay = 0.38 },
   { wave = "noise", freq = [3000, 2400], q = 0.9, attack = 0.14, decay = 0.3, gain = 0.25 },
@@ -412,6 +426,7 @@ bus = "world"
 gain = 0.14
 variants = 4
 pitch = 0.12
+mix = 2
 layer = [
   { wave = "noise", freq = [3200, 2600], q = 2.0, decay = 0.012 },
   { wave = "noise", freq = [3000, 2500], q = 2.0, decay = 0.012, gain = 0.9, delay = 0.055 },
@@ -451,6 +466,7 @@ bus = "world"
 gain = 0.35
 variants = 4
 pitch = 0.1
+mix = -1
 layer = [
   { wave = "noise", freq = [1800, 3200], q = 0.9, attack = 0.004, decay = 0.07 },
   { wave = "sine", freq = [330, 520], attack = 0.003, decay = 0.09, gain = 0.7, delay = 0.02 },
@@ -464,6 +480,7 @@ bus = "world"
 gain = 0.38
 variants = 4
 pitch = 0.08
+mix = -1
 layer = [
   { wave = "noise", freq = [1800, 3200], q = 0.9, attack = 0.004, decay = 0.07 },
   { wave = "sine", freq = [330, 500], attack = 0.003, decay = 0.08, gain = 0.7, delay = 0.02 },
@@ -478,6 +495,7 @@ bus = "world"
 gain = 0.42
 variants = 4
 pitch = 0.08
+mix = -3
 layer = [
   { wave = "noise", freq = [1500, 3000], q = 0.8, attack = 0.004, decay = 0.2 },
   { wave = "sine", freq = [300, 460], attack = 0.003, decay = 0.08, gain = 0.7, delay = 0.02 },
@@ -545,6 +563,7 @@ layer = [
 name = "ui.done"
 bus = "ui"
 gain = 0.2
+mix = -2
 layer = [
   { wave = "sine", freq = [660, 660], attack = 0.004, decay = 0.35 },
   { wave = "sine", freq = [990, 990], attack = 0.004, decay = 0.6, delay = 0.11 },
@@ -569,6 +588,8 @@ gain = 2.0
 reach = 1
 pitch = 0.12
 width = 0.85
+mix = -1
+polish = [{ highpass = 60 }]
 layer = [
   { wave = "air", freq = [70, 500], q = 0.7, rate = 0.17, depth = 0.85, wander = 0.8, gain = 1.0 },
   { wave = "air", freq = [150, 750], q = 1.1, rate = 0.21, depth = 0.85, wander = 1.0, gain = 0.5 },
@@ -585,6 +606,7 @@ gain = 2.0
 reach = 1
 pitch = 0.12
 width = 0.85
+mix = -3
 layer = [
   { wave = "air", freq = [70, 500], q = 0.7, rate = 0.17, depth = 0.85, wander = 0.8, gain = 1.0 },
   { wave = "air", freq = [150, 750], q = 1.1, rate = 0.21, depth = 0.85, wander = 1.0, gain = 0.5 },
@@ -600,6 +622,7 @@ bus = "world"
 loop = 24.0
 gain = 2.0
 reach = 1
+mix = -1
 from = [{ base = "wind" }]
 chain = [{ highpass = 120 }]
 
@@ -611,6 +634,7 @@ bus = "world"
 loop = 24.0
 gain = 1.0
 reach = 1
+polish = [{ highpass = 140 }]
 from = [{ base = "breeze" }]
 chain = [{ highpass = 900 }, { gain = 0.5 }]
 
@@ -900,6 +924,7 @@ reach = 18
 gain = 0.35
 variants = 4
 pitch = 0.05
+mix = -2
 from = [{ base = "base.whoosh" }]
 chain = [{ pitch = -7 }, { lowpass = 1400 }]
 
@@ -911,6 +936,7 @@ reach = 24
 gain = 0.45
 variants = 4
 pitch = 0.04
+mix = 1
 from = [{ base = "base.ring", gain = 0.35 }, { base = "base.thud" }, { base = "base.click", gain = 0.5 }]
 chain = [{ pitch = -7 }, { highpass = 60 }, { lowpass = 3000 }]
 
@@ -921,6 +947,7 @@ reach = 30
 gain = 0.8
 variants = 4
 pitch = 0.05
+mix = -8
 from = [{ base = "base.ring", gain = 0.7 }, { base = "base.thud" }, { base = "base.click", gain = 0.6 }]
 chain = [
   { pitch = -5 },
@@ -951,6 +978,8 @@ bus = "world"
 reach = 90
 gain = 0.5
 variants = 3
+mix = -5
+near = 10
 layer = [
   { wave = "sine", freq = [330, 520], attack = 0.25, decay = 0.6, gain = 0.6 },
   { wave = "sine", freq = [520, 430], attack = 0.3, decay = 1.6, delay = 0.5, gain = 0.8 },
@@ -1027,6 +1056,7 @@ reach = 16
 gain = 0.25
 variants = 8
 pitch = 0.12
+mix = 2
 layer = [
   { wave = "noise", freq = [1800, 900], q = 0.9, decay = 0.09 },
   { wave = "noise", freq = [500, 300], q = 0.7, decay = 0.06, gain = 0.6 },
@@ -1085,6 +1115,8 @@ name = "thunder"
 bus = "world"
 gain = 1.0
 variants = 4
+pitch = 0.12
+duck = 8
 layer = [
   { wave = "noise", freq = [1800, 300], q = 0.8, decay = 0.4, gain = 0.5 },
   { wave = "noise", freq = [140, 60], q = 0.7, attack = 0.05, decay = 4.0 },
@@ -1133,8 +1165,9 @@ bus = "world"
 loop = 24.0
 gain = 1.0
 reach = 1
+mix = -2
 from = [{ base = "base.hiss", gain = 0.6 }, { base = "base.rumble", gain = 0.5, delay = 0.9 }]
-chain = [{ lowpass = 2600 }]
+chain = [{ highpass = 70 }, { lowpass = 2600 }]
 
 [[sound]]
 name = "water.calm"
@@ -1160,6 +1193,7 @@ bus = "world"
 loop = 24.0
 gain = 1.0
 reach = 1
+mix = -4
 from = [{ base = "base.rumble", gain = 0.6 }]
 chain = [{ lowpass = 500 }]
 
@@ -1171,6 +1205,9 @@ bus = "world"
 gain = 0.9
 variants = 4
 pitch = 0.1
+mix = -8
+duck = 8
+polish = [{ highpass = 30 }, { drive = 4 }]
 layer = [
   { wave = "sine", freq = [48, 30], attack = 0.05, decay = 1.6, gain = 0.8 },
   { wave = "noise", freq = [180, 70], q = 0.7, attack = 0.15, decay = 2.2 },
@@ -1210,6 +1247,7 @@ bus = "world"
 reach = 16
 gain = 0.5
 pitch = 0.08
+mix = -2
 from = [{ base = "base.whoosh" }]
 chain = [{ lowpass = 3000 }]
 
@@ -1229,6 +1267,7 @@ bus = "world"
 gain = 0.8
 variants = 2
 pitch = 0.06
+mix = 2
 from = [{ base = "base.crack", gain = 1.0 }, { base = "base.crunch", gain = 0.7, delay = 0.03 }, { base = "base.thud", gain = 0.5 }]
 chain = [{ pitch = -3 }, { lowpass = 4000, q = 0.7 }]
 
@@ -1240,6 +1279,7 @@ reach = 32
 gain = 0.16
 variants = 6
 pitch = 0.04
+mix = -3
 from = [{ base = "base.whoosh" }]
 chain = [{ pitch = 3 }, { lowpass = 2600 }]
 
@@ -1262,6 +1302,7 @@ reach = 32
 gain = 0.4
 variants = 3
 pitch = 0.04
+mix = -2
 from = [{ base = "base.pop" }, { base = "base.whoosh", gain = 0.8 }, { base = "base.ring", gain = 0.4, delay = 0.18 }]
 chain = [{ pitch = -2 }, { lowpass = 4200 }]
 
@@ -1282,6 +1323,7 @@ bus = "world"
 reach = 20
 gain = 0.2
 variants = 4
+mix = 3
 from = [{ base = "base.whoosh" }, { base = "base.hiss", gain = 0.5 }]
 chain = [{ pitch = -5 }, { lowpass = 1800 }, { fade = 0.0, out = 0.12 }]
 
@@ -1301,6 +1343,7 @@ bus = "world"
 reach = 64
 loop = 2.0
 gain = 0.3
+mix = -3
 from = [{ base = "base.hum" }, { base = "base.hiss", gain = 0.4 }]
 chain = [{ pitch = 20 }, { pitch = 18 }, { lowpass = 3000 }, { tremolo = 6.0, depth = 0.4 }]
 
@@ -1311,8 +1354,35 @@ reach = 160
 gain = 1.0
 variants = 2
 pitch = 0.05
+near = 30
+duck = 9
+from = [{ base = "base.thud" }, { base = "base.crack", gain = 0.9 }, { base = "base.whoosh", gain = 0.9, delay = 0.05 }, { base = "base.ring", gain = 0.5, delay = 0.12 }]
+chain = [{ pitch = -9 }, { drive = 4 }, { lowpass = 3000 }, { reverb = 0.8, damping = 0.5, mix = 0.35 }]
+
+# a mass driver's shot (played higher): the boiler's burst as it was, short and no big moment, for it comes again and again
+[[sound]]
+name = "driver.shot"
+bus = "world"
+reach = 160
+gain = 1.0
+variants = 2
+pitch = 0.05
 from = [{ base = "base.thud" }, { base = "base.crack", gain = 0.9 }, { base = "base.whoosh", gain = 0.9, delay = 0.05 }, { base = "base.ring", gain = 0.5, delay = 0.12 }]
 chain = [{ pitch = -9 }, { lowpass = 3000 }]
+
+# a ship that breaks on the ground (`Event::Crash`): the blow, then metal that tears and settles; heard far off
+[[sound]]
+name = "ship.crash"
+bus = "world"
+reach = 200
+gain = 1.0
+variants = 3
+pitch = 0.05
+near = 50
+duck = 9
+from = [{ base = "base.thud" }, { base = "base.crack", gain = 0.8 }, { base = "base.crunch", gain = 0.8, delay = 0.08 }, { base = "base.scrape", gain = 0.7, delay = 0.3 }, { base = "base.ring", gain = 0.4, delay = 0.22 }, { base = "base.crunch", gain = 0.5, delay = 0.7 }]
+chain = [{ pitch = -8 }, { drive = 4 }, { lowpass = 3500 }, { reverb = 0.9, damping = 0.5, mix = 0.4 }]
+spread = { pitch = 1.5 }
 
 # a boiler's burner at work (the steel and the portable boiler's `lit` and `working` states): the roar of
 # data/sounds/boiler.run.wav, a gas boiler (2026-12-10)
@@ -1322,6 +1392,7 @@ bus = "world"
 reach = 16
 gain = 0.5
 loop = 4.0
+mix = -3
 from = [{ base = "furnace.burn" }]
 chain = [{ lowpass = 2400 }]
 
@@ -1332,6 +1403,7 @@ bus = "world"
 reach = 40
 loop = 2.0
 gain = 0.3
+mix = -2
 from = [{ base = "base.rumble" }, { base = "base.hum", gain = 0.35 }]
 chain = [{ lowpass = 900 }]
 
@@ -1343,6 +1415,8 @@ reach = 40
 gain = 0.35
 variants = 3
 pitch = 0.06
+mix = 3
+near = 6
 from = [{ base = "base.click" }, { base = "base.thud", gain = 0.5 }, { base = "base.ring", gain = 0.12, delay = 0.01 }]
 chain = [{ pitch = -5 }, { lowpass = 3500 }]
 
@@ -1372,6 +1446,7 @@ bus = "world"
 gain = 0.6
 variants = 4
 pitch = 0.08
+mix = -4
 from = [{ base = "base.scrape", gain = 0.6 }, { base = "base.thud", gain = 0.5, delay = 0.3 }]
 chain = [{ pitch = -12 }, { lowpass = 1800 }, { trim = 0.0, end = 0.7 }, { fade = 0.0, out = 0.12 }]
 
@@ -1391,6 +1466,7 @@ reach = 30
 gain = 0.6
 variants = 3
 pitch = 0.06
+mix = -4
 from = [{ base = "base.scrape", gain = 0.7 }, { base = "base.ring", gain = 0.25, delay = 0.05 }]
 chain = [{ pitch = -4 }, { highpass = 300 }, { trim = 0.0, end = 0.7 }, { fade = 0.0, out = 0.2 }]
 
@@ -1401,6 +1477,7 @@ reach = 30
 gain = 0.75
 variants = 3
 pitch = 0.06
+mix = -3
 from = [{ base = "base.ring", gain = 0.5 }, { base = "base.thud", gain = 0.9 }, { base = "base.click", gain = 0.6 }]
 chain = [{ pitch = -8 }, { trim = 0.0, end = 0.9 }, { fade = 0.0, out = 0.3 }]
 
@@ -1431,6 +1508,7 @@ bus = "world"
 gain = 0.45
 variants = 3
 pitch = 0.08
+mix = 5
 from = [{ base = "base.click", gain = 0.7 }, { base = "base.scrape", gain = 0.25, delay = 0.02 }]
 chain = [{ pitch = -10 }, { lowpass = 1400 }, { trim = 0.0, end = 0.4 }, { fade = 0.0, out = 0.15 }]
 
@@ -1449,6 +1527,7 @@ bus = "world"
 gain = 0.45
 variants = 3
 pitch = 0.06
+mix = 5
 from = [{ base = "base.click", gain = 0.7 }, { base = "base.ring", gain = 0.1, delay = 0.02 }]
 chain = [{ pitch = -12 }, { lowpass = 1500 }, { trim = 0.0, end = 0.45 }, { fade = 0.0, out = 0.2 }]
 
@@ -1476,6 +1555,7 @@ bus = "world"
 gain = 0.5
 variants = 3
 pitch = 0.08
+mix = -2
 from = [{ base = "base.scrape", gain = 0.8 }, { base = "base.click", gain = 0.5, delay = 0.5 }]
 chain = [{ pitch = 2 }, { highpass = 500 }, { lowpass = 5000 }, { trim = 0.0, end = 0.75 }, { fade = 0.0, out = 0.1 }]
 
@@ -1513,6 +1593,7 @@ bus = "world"
 gain = 0.35
 variants = 3
 pitch = 0.1
+mix = 3
 from = [{ base = "base.whoosh", gain = 0.8 }, { base = "base.scrape", gain = 0.15 }]
 
 [[sound]]
@@ -1529,6 +1610,7 @@ bus = "world"
 gain = 0.5
 variants = 2
 pitch = 0.08
+mix = 2
 from = [{ base = "base.click", gain = 0.7 }, { base = "base.click", gain = 0.6, delay = 0.18 }, { base = "base.scrape", gain = 0.3 }]
 chain = [{ pitch = -3 }, { lowpass = 3200 }, { trim = 0.0, end = 0.5 }, { fade = 0.0, out = 0.1 }]
 
@@ -1538,6 +1620,7 @@ bus = "world"
 gain = 0.55
 variants = 2
 pitch = 0.08
+mix = 2
 from = [{ base = "base.scrape", gain = 0.3 }, { base = "base.click", gain = 0.8, delay = 0.15 }, { base = "base.click", gain = 0.7, delay = 0.22 }]
 chain = [{ pitch = -3 }, { lowpass = 3200 }, { trim = 0.0, end = 0.5 }, { fade = 0.0, out = 0.1 }]
 
@@ -1547,6 +1630,7 @@ bus = "world"
 gain = 0.45
 variants = 3
 pitch = 0.08
+mix = 6
 from = [{ base = "base.click", gain = 0.7 }, { base = "base.ring", gain = 0.12, delay = 0.02 }]
 chain = [{ pitch = 5 }, { highpass = 400 }, { trim = 0.0, end = 0.4 }, { fade = 0.0, out = 0.15 }]
 
@@ -1556,6 +1640,7 @@ bus = "world"
 gain = 0.5
 variants = 3
 pitch = 0.08
+mix = 6
 from = [{ base = "base.click", gain = 0.8 }, { base = "base.thud", gain = 0.4 }, { base = "base.ring", gain = 0.18, delay = 0.01 }]
 chain = [{ pitch = 4 }, { highpass = 300 }, { trim = 0.0, end = 0.45 }, { fade = 0.0, out = 0.2 }]
 
@@ -1589,6 +1674,7 @@ reach = 16
 gain = 0.28
 variants = 8
 pitch = 0.12
+mix = -1
 from = [{ base = "base.thud" }, { base = "base.click", gain = 0.3 }, { base = "base.thud", gain = 0.5, delay = 0.09 }]
 chain = [{ pitch = 7 }, { lowpass = 1600 }, { reverb = 0.1, damping = 0.8, mix = 0.2 }]
 spread = { pitch = 1.5, lowpass = 300 }
@@ -1635,6 +1721,7 @@ bus = "world"
 reach = 16
 gain = 0.35
 loop = 4.0
+mix = 3
 from = [{ base = "base.scrape", gain = 0.6 }, { base = "base.scrape", gain = 0.5, delay = 2.1 }, { base = "base.click", gain = 0.5, delay = 0.5 }, { base = "base.click", gain = 0.4, delay = 1.5 }, { base = "base.click", gain = 0.5, delay = 2.5 }, { base = "base.click", gain = 0.4, delay = 3.5 }]
 chain = [{ pitch = -12 }, { lowpass = 1400 }, { reverb = 0.25, damping = 0.6, mix = 0.2 }]
 
@@ -1645,6 +1732,7 @@ bus = "world"
 reach = 14
 gain = 0.25
 loop = 2.0
+mix = 4
 from = [{ base = "base.hum", gain = 0.4 }, { base = "base.hiss", gain = 0.12 }, { base = "base.click", gain = 0.3 }, { base = "base.click", gain = 0.25, delay = 0.5 }, { base = "base.click", gain = 0.3, delay = 1.0 }, { base = "base.click", gain = 0.25, delay = 1.5 }]
 chain = [{ pitch = 12 }, { bandpass = 700, q = 0.8 }, { tremolo = 8.0, depth = 0.25 }]
 
@@ -1655,6 +1743,7 @@ bus = "world"
 reach = 24
 gain = 0.45
 loop = 2.0
+mix = -2
 from = [{ base = "base.rumble", gain = 0.5 }, { base = "base.crunch" }, { base = "base.crunch", gain = 0.8, delay = 0.45 }, { base = "base.crunch", delay = 0.95 }, { base = "base.crunch", gain = 0.7, delay = 1.35 }, { base = "base.crunch", gain = 0.9, delay = 1.7 }]
 chain = [{ lowpass = 2200 }, { drive = 2.0 }, { reverb = 0.2, damping = 0.6, mix = 0.15 }]
 
@@ -1665,6 +1754,7 @@ bus = "world"
 reach = 24
 gain = 0.35
 loop = 2.0
+mix = -2
 from = [{ base = "base.hiss", gain = 0.4 }, { base = "base.scrape" }, { base = "base.scrape", gain = 0.9, delay = 1.0 }, { base = "base.hum", gain = 0.2 }]
 chain = [{ bandpass = 1600, q = 1.5 }, { tremolo = 6.0, depth = 0.3 }, { reverb = 0.2, damping = 0.5, mix = 0.15 }]
 
@@ -1675,6 +1765,7 @@ bus = "world"
 reach = 16
 gain = 0.4
 loop = 2.0
+mix = 6
 from = [{ base = "base.thud" }, { base = "base.thud", gain = 0.8, delay = 1.0 }, { base = "base.drip", gain = 0.5, delay = 0.3 }, { base = "base.drip", gain = 0.4, delay = 1.3 }, { base = "base.hiss", gain = 0.08 }]
 chain = [{ pitch = -5 }, { lowpass = 1100 }, { reverb = 0.2, damping = 0.6, mix = 0.2 }]
 
@@ -1685,6 +1776,7 @@ bus = "world"
 reach = 12
 gain = 0.25
 loop = 2.0
+mix = -6
 from = [{ base = "base.hum" }, { base = "base.hiss", gain = 0.05 }]
 chain = [{ pitch = 12 }, { highpass = 90 }, { tremolo = 25.0, depth = 0.15 }]
 
@@ -1695,6 +1787,7 @@ bus = "world"
 reach = 24
 gain = 0.4
 loop = 4.0
+mix = 2
 from = [{ base = "base.hiss", gain = 0.25 }, { base = "base.drip", gain = 0.6, delay = 0.2 }, { base = "base.drip", gain = 0.5, delay = 0.7 }, { base = "base.drip", gain = 0.6, delay = 1.3 }, { base = "base.drip", gain = 0.4, delay = 1.9 }, { base = "base.drip", gain = 0.6, delay = 2.4 }, { base = "base.drip", gain = 0.5, delay = 3.1 }, { base = "base.drip", gain = 0.5, delay = 3.6 }, { base = "base.scrape", gain = 0.4, delay = 1.0 }, { base = "base.scrape", gain = 0.35, delay = 3.0 }]
 chain = [{ lowpass = 3000 }, { reverb = 0.3, damping = 0.5, mix = 0.25 }]
 
@@ -1738,6 +1831,8 @@ name = "dial.alarm"
 bus = "world"
 gain = 0.4
 reach = 48
+near = 10
+duck = 4
 layer = [
   { wave = "triangle", freq = [988, 988], attack = 0.004, decay = 0.28 },
   { wave = "triangle", freq = [740, 740], attack = 0.004, decay = 0.34, delay = 0.3 },
@@ -1750,6 +1845,8 @@ chain = [{ lowpass = 5000 }]
 name = "count.tick"
 bus = "world"
 gain = 0.35
+mix = 3
+duck = 1
 layer = [
   { wave = "sine", freq = [880, 880], attack = 0.004, decay = 0.16 },
   { wave = "triangle", freq = [1760, 1760], attack = 0.004, decay = 0.08, gain = 0.25 },
@@ -1760,6 +1857,7 @@ chain = [{ lowpass = 6000 }]
 name = "count.go"
 bus = "world"
 gain = 0.45
+duck = 1
 layer = [
   { wave = "sine", freq = [1320, 1320], attack = 0.005, decay = 0.9 },
   { wave = "triangle", freq = [660, 660], attack = 0.005, decay = 0.9, gain = 0.5 },
@@ -1770,6 +1868,7 @@ chain = [{ lowpass = 6000 }]
 name = "count.stop"
 bus = "world"
 gain = 0.35
+duck = 1
 layer = [
   { wave = "triangle", freq = [330, 330], attack = 0.004, decay = 0.18 },
   { wave = "triangle", freq = [247, 247], attack = 0.004, decay = 0.4, delay = 0.2 },
@@ -1782,12 +1881,32 @@ bus = "world"
 loop = 6.0
 gain = 1.0
 reach = 1
+mix = -5
+duck = 8
 layer = [
   { wave = "noise", freq = [70, 70], q = 0.6 },
   { wave = "noise", freq = [190, 190], q = 0.6, gain = 0.7 },
   { wave = "noise", freq = [900, 900], q = 0.6, gain = 0.22 },
 ]
 chain = [{ drive = 3.0 }, { tremolo = 11.0, depth = 0.25 }, { lowpass = 2600 }]
+
+# its engines catch (three seconds before lift-off, `liftoff.rs`): a thump, then fire that swells into `ship.engine`
+[[sound]]
+name = "ship.ignite"
+bus = "world"
+reach = 200
+gain = 1.0
+variants = 2
+pitch = 0.04
+near = 60
+mix = -2
+duck = 8
+layer = [
+  { wave = "sine", freq = [80, 34], attack = 0.02, decay = 1.2, gain = 0.8 },
+  { wave = "noise", freq = [240, 90], q = 0.7, attack = 0.12, decay = 3.2 },
+  { wave = "noise", freq = [1500, 420], q = 0.7, attack = 0.25, decay = 2.0, gain = 0.5 },
+]
+chain = [{ drive = 3 }, { lowpass = 4000 }]
 
 # the air round a ship that comes in fast ([draft], entry.rs), held by how hot it is: deeper than its engines, with a rush over it that flutters
 [[sound]]
@@ -1796,6 +1915,7 @@ bus = "world"
 loop = 7.0
 gain = 1.0
 reach = 1
+mix = -2
 layer = [
   { wave = "noise", freq = [48, 48], q = 0.7 },
   { wave = "noise", freq = [130, 130], q = 0.6, gain = 0.8 },
@@ -1827,6 +1947,8 @@ name = "ship.alarm"
 bus = "world"
 reach = 40
 gain = 0.35
+mix = 2
+duck = 5
 layer = [
   { wave = "sine", freq = [740, 740], attack = 0.01, decay = 0.12 },
   { wave = "sine", freq = [590, 590], attack = 0.01, decay = 0.18, delay = 0.16 },
@@ -1853,6 +1975,7 @@ bus = "world"
 loop = 5.0
 gain = 0.5
 reach = 1
+mix = -4
 layer = [
   { wave = "noise", freq = [240, 240], q = 0.6, gain = 0.8 },
   { wave = "noise", freq = [650, 650], q = 0.7, gain = 0.6 },
@@ -1869,6 +1992,7 @@ reach = 80
 gain = 0.55
 variants = 6
 pitch = 0.25
+mix = -4
 layer = [
   { wave = "triangle", freq = [215, 140], attack = 0.18, decay = 1.7 },
   { wave = "sine", freq = [330, 235], attack = 0.12, decay = 1.3, delay = 0.12, gain = 0.6 },
@@ -1901,6 +2025,7 @@ reach = 40
 gain = 0.5
 variants = 5
 pitch = 0.25
+mix = 2
 layer = [
   { wave = "sine", freq = [88, 52], attack = 0.004, decay = 0.35 },
   { wave = "noise", freq = [520, 240], q = 0.9, decay = 0.14, gain = 1.4 },
@@ -1934,6 +2059,7 @@ reach = 90
 gain = 0.4
 variants = 4
 pitch = 0.08
+mix = -3
 layer = [
   { wave = "sine", freq = [365, 385], attack = 0.07, decay = 0.55 },
   { wave = "sine", freq = [375, 380], attack = 0.04, decay = 0.25, delay = 0.62, gain = 0.6 },
@@ -1980,6 +2106,7 @@ loop = 24.0
 gain = 1.6
 reach = 1
 width = 0.9
+mix = 2
 layer = [
   { wave = "air", freq = [55, 240], q = 0.6, rate = 0.45, depth = 0.6, wander = 0.8, gain = 1.2 },
   { wave = "air", freq = [180, 900], q = 1.0, rate = 0.4, depth = 0.9, wander = 1.0, gain = 0.7 },
@@ -1988,18 +2115,163 @@ layer = [
 ]
 chain = [{ highpass = 35 }, { lowpass = 3200, q = 0.6 }]
 
-# a stroke that lands near: the crack before the roll
+# a stroke that lands near: the crack, then the claps and the roll. Four takes of two recorded strikes, cut by
+# tools/cut-thunder.py; the layers only stand in where data/sounds/ is missing.
 [[sound]]
 name = "thunder.near"
 bus = "world"
 gain = 1.1
-variants = 3
+variants = 4
+pitch = 0.08
+mix = 0
+duck = 8
 layer = [
   { wave = "noise", freq = [5200, 700], q = 0.7, attack = 0.001, decay = 0.16, gain = 1.0 },
   { wave = "noise", freq = [900, 120], q = 0.7, attack = 0.004, decay = 1.1, gain = 0.9 },
   { wave = "sine", freq = [70, 32], attack = 0.01, decay = 1.6, gain = 0.8 },
 ]
 chain = [{ lowpass = 6500 }]
+
+# --- a gas planet's deep layers (2026-12-24, client deep.rs `depths`): nobody has heard any of them ---
+# its sea of hot liquid hydrogen (or water and ammonia): a thick slow churn, with bubbles that never rise far
+[[sound]]
+name = "deep.sea"
+bus = "world"
+loop = 24.0
+gain = 0.8
+reach = 1
+width = 0.9
+mix = -6
+layer = [
+  { wave = "air", freq = [40, 130], q = 1.0, rate = 0.12, depth = 0.8, wander = 0.7, gain = 1.0 },
+  { wave = "air", freq = [140, 420], q = 2.2, rate = 0.22, depth = 0.9, wander = 1.2, gain = 0.5 },
+  { wave = "drops", freq = [170, 620], q = 5.0, rate = 2.5, attack = 0.012, decay = 0.28, depth = 0.7, vary = 1.0, gain = 0.4 },
+]
+chain = [{ highpass = 32 }, { lowpass = 900, q = 0.6 }]
+
+# helium falling through it: soft ticks near, a hiss of the many far
+[[sound]]
+name = "deep.drops"
+bus = "world"
+loop = 24.0
+gain = 0.6
+reach = 1
+width = 0.95
+mix = -5
+layer = [
+  { wave = "drops", freq = [700, 2600], q = 6.0, rate = 26, attack = 0.001, decay = 0.05, depth = 0.4, vary = 0.8, gain = 1.0 },
+  { wave = "drops", freq = [1800, 5200], q = 1.6, rate = 420, attack = 0.001, decay = 0.02, depth = 0.4, vary = 0.6, gain = 0.4 },
+  { wave = "air", freq = [900, 3000], q = 0.7, rate = 0.15, depth = 0.6, wander = 0.6, gain = 0.2 },
+]
+chain = [{ highpass = 200 }, { lowpass = 5200, q = 0.6 }]
+
+# liquid metal: a dull ringing that leans and beats, over a slow heave
+[[sound]]
+name = "deep.metal"
+bus = "world"
+loop = 24.0
+gain = 0.7
+reach = 1
+width = 0.8
+mix = -6
+layer = [
+  { wave = "air", freq = [50, 110], q = 3.0, rate = 0.1, depth = 0.7, wander = 0.3, gain = 1.0 },
+  { wave = "air", freq = [205, 235], q = 14.0, rate = 0.16, depth = 0.9, wander = 0.25, gain = 0.5 },
+  { wave = "air", freq = [540, 610], q = 16.0, rate = 0.21, depth = 1.0, wander = 0.25, gain = 0.2 },
+]
+chain = [{ highpass = 32 }, { lowpass = 1500, q = 0.6 }]
+
+# the metal that bends: a heavy groan, as a hull's under a load no hull was made for
+[[sound]]
+name = "deep.groan"
+bus = "world"
+reach = 120
+near = 25
+gain = 0.8
+variants = 5
+pitch = 0.25
+mix = -2
+layer = [
+  { wave = "triangle", freq = [92, 61], attack = 0.5, decay = 3.6 },
+  { wave = "triangle", freq = [148, 117], attack = 0.7, decay = 3.0, delay = 0.2, gain = 0.6 },
+  { wave = "sine", freq = [411, 372], attack = 0.6, decay = 2.4, delay = 0.4, gain = 0.3 },
+  { wave = "noise", freq = [420, 210], q = 4.0, attack = 0.4, decay = 2.4, gain = 0.5 },
+]
+chain = [{ tremolo = 11, depth = 0.6 }, { drive = 2.4 }, { lowpass = 1400 }, { reverb = 0.9, damping = 0.4, mix = 0.45 }]
+spread = { tremolo = 5, lowpass = 400 }
+
+# an arc of its currents: a spit and a crackle
+[[sound]]
+name = "deep.arc"
+bus = "world"
+reach = 90
+near = 12
+gain = 0.5
+variants = 6
+pitch = 0.3
+mix = 11
+layer = [
+  { wave = "noise", freq = [5200, 1500], q = 0.9, attack = 0.001, decay = 0.05 },
+  { wave = "noise", freq = [6200, 2800], q = 1.4, attack = 0.001, decay = 0.03, delay = 0.07, gain = 0.8 },
+  { wave = "noise", freq = [4300, 1800], q = 1.2, attack = 0.001, decay = 0.04, delay = 0.13, gain = 0.7 },
+  { wave = "noise", freq = [5600, 2200], q = 1.4, attack = 0.001, decay = 0.12, delay = 0.21, gain = 0.6 },
+  { wave = "triangle", freq = [118, 96], attack = 0.004, decay = 0.35, gain = 0.6 },
+]
+chain = [{ lowpass = 6000 }, { reverb = 0.7, damping = 0.5, mix = 0.3 }]
+spread = { lowpass = 1500 }
+
+# diamonds that knock on one another as they fall: small, clear, no two alike
+[[sound]]
+name = "deep.gem"
+bus = "world"
+reach = 60
+near = 5
+gain = 0.35
+variants = 8
+pitch = 0.4
+mix = -3
+layer = [
+  { wave = "sine", freq = [2350, 2340], attack = 0.0008, decay = 0.5 },
+  { wave = "sine", freq = [5480, 5460], attack = 0.0006, decay = 0.22, gain = 0.5 },
+  { wave = "sine", freq = [3610, 3600], attack = 0.0008, decay = 0.3, delay = 0.045, gain = 0.4 },
+  { wave = "noise", freq = [6500, 5000], q = 1.0, attack = 0.0006, decay = 0.012, gain = 0.3 },
+]
+chain = [{ reverb = 0.85, damping = 0.25, mix = 0.4 }]
+spread = { reverb = { mix = 0.15 } }
+
+# its bed underfoot, black ice or a core that melts away: a hum deeper than it is loud
+[[sound]]
+name = "deep.bed"
+bus = "world"
+loop = 24.0
+gain = 0.8
+reach = 1
+width = 0.7
+mix = -7
+layer = [
+  { wave = "air", freq = [44, 52], q = 10.0, rate = 0.07, depth = 0.5, wander = 0.15, gain = 1.0 },
+  { wave = "air", freq = [88, 104], q = 10.0, rate = 0.1, depth = 0.7, wander = 0.15, gain = 0.6 },
+  { wave = "air", freq = [260, 310], q = 8.0, rate = 0.13, depth = 0.9, wander = 0.3, gain = 0.2 },
+]
+chain = [{ highpass = 30 }, { lowpass = 700, q = 0.6 }]
+
+# and it gives under all that weighs on it: a creak that ends in a crack
+[[sound]]
+name = "deep.crack"
+bus = "world"
+reach = 90
+near = 14
+gain = 0.7
+variants = 6
+pitch = 0.3
+layer = [
+  { wave = "triangle", freq = [130, 205], attack = 0.3, decay = 0.9, gain = 0.6 },
+  { wave = "noise", freq = [380, 640], q = 4.0, attack = 0.25, decay = 0.7, gain = 0.4 },
+  { wave = "noise", freq = [2400, 300], q = 0.8, attack = 0.001, decay = 0.22, delay = 0.55 },
+  { wave = "sine", freq = [900, 60], attack = 0.002, decay = 0.7, delay = 0.55, gain = 0.8 },
+]
+chain = [{ tremolo = 21, depth = 0.4 }, { drive = 1.8 }, { lowpass = 2800 }, { reverb = 0.9, damping = 0.45, mix = 0.4 }]
+spread = { tremolo = 6, lowpass = 700 }
 
 # the suit's own air, all there is to hear where nothing else is: a soft fan that breathes a little
 [[sound]]
@@ -2021,6 +2293,7 @@ bus = "world"
 loop = 4.0
 gain = 0.35
 reach = 1
+mix = -5
 layer = [
   { wave = "sine", freq = [190, 190], gain = 0.35 },
   { wave = "sine", freq = [382, 382], gain = 0.16 },
@@ -2036,6 +2309,7 @@ reach = 32
 gain = 0.6
 variants = 3
 pitch = 0.08
+mix = -2
 layer = [
   { wave = "sine", freq = [120, 62], attack = 0.004, decay = 0.2 },
   { wave = "noise", freq = [700, 350], q = 0.8, attack = 0.002, decay = 0.13, gain = 0.7 },
@@ -2066,6 +2340,8 @@ reach = 48
 gain = 0.6
 variants = 3
 pitch = 0.1
+mix = -2
+near = 8
 layer = [
   { wave = "square", freq = [82, 62], attack = 0.12, decay = 1.3, gain = 0.6 },
   { wave = "noise", freq = [240, 160], q = 1.6, attack = 0.1, decay = 1.1, gain = 0.7 },
@@ -2111,6 +2387,7 @@ reach = 40
 gain = 0.5
 variants = 3
 pitch = 0.1
+mix = -2
 layer = [
   { wave = "square", freq = [150, 105], attack = 0.15, decay = 1.5, gain = 0.6 },
   { wave = "noise", freq = [420, 260], q = 1.8, attack = 0.15, decay = 1.3, gain = 0.6 },
@@ -2125,6 +2402,7 @@ reach = 40
 gain = 0.4
 variants = 4
 pitch = 0.1
+mix = 3
 layer = [
   { wave = "square", freq = [300, 340], attack = 0.03, decay = 0.8, gain = 0.6 },
   { wave = "square", freq = [316, 352], attack = 0.03, decay = 0.8, gain = 0.5 },
@@ -2139,6 +2417,7 @@ reach = 28
 gain = 0.35
 variants = 4
 pitch = 0.14
+mix = 5
 layer = [
   { wave = "square", freq = [170, 210], attack = 0.02, decay = 0.4, gain = 0.6 },
   { wave = "noise", freq = [900, 1100], q = 3.0, attack = 0.02, decay = 0.35, gain = 0.5 },
@@ -2153,6 +2432,7 @@ reach = 70
 gain = 0.35
 variants = 4
 pitch = 0.08
+mix = -2
 layer = [
   { wave = "triangle", freq = [1250, 1750], attack = 0.03, decay = 0.3, delay = 0 },
   { wave = "triangle", freq = [1750, 1150], attack = 0.03, decay = 0.55, delay = 0.2 },
@@ -2198,11 +2478,37 @@ reach = 55
 gain = 0.38
 variants = 3
 pitch = 0.1
+mix = 3
 layer = [
   { wave = "square", freq = [260, 190], attack = 0.02, decay = 0.4, gain = 0.6 },
   { wave = "noise", freq = [1100, 700], q = 1.5, attack = 0.02, decay = 0.4, gain = 0.7 },
 ]
 chain = [{ tremolo = 40, depth = 0.7 }, { lowpass = 2200 }, { reverb = 0.45, damping = 0.5, mix = 0.18 }]
+
+# The deep of Europa's sea, louder the deeper: a drone felt more than heard. And a hull that takes its weight.
+[[sound]]
+name = "sea.drone"
+bus = "world"
+loop = 24.0
+gain = 0.9
+reach = 1
+from = [{ base = "base.rumble", gain = 0.9 }, { base = "base.hum", gain = 0.35, delay = 0.4 }]
+chain = [{ lowpass = 150 }, { tremolo = 0.125, depth = 0.45 }]
+
+[[sound]]
+name = "hull.groan"
+bus = "world"
+reach = 40
+gain = 0.6
+variants = 6
+pitch = 0.2
+layer = [
+  { wave = "triangle", freq = [92, 61], attack = 0.35, decay = 2.6 },
+  { wave = "triangle", freq = [138, 118], attack = 0.2, decay = 1.6, delay = 0.5, gain = 0.6 },
+  { wave = "noise", freq = [420, 210], q = 4.0, attack = 0.3, decay = 2.2, gain = 0.5 },
+]
+chain = [{ tremolo = 11, depth = 0.7 }, { drive = 2.2 }, { lowpass = 700 }, { reverb = 0.85, damping = 0.4, mix = 0.4 }]
+spread = { tremolo = 5, lowpass = 150 }
 
 # Under Europa's ice (crates/client/src/ocean.rs): small calls near by, and one that is neither small nor near.
 [[sound]]
@@ -2225,6 +2531,9 @@ reach = 200
 gain = 0.8
 variants = 3
 pitch = 0.06
+mix = 2
+near = 40
+duck = 8
 layer = [
   { wave = "triangle", freq = [58, 34], attack = 0.9, decay = 4.0, gain = 1.0 },
   { wave = "triangle", freq = [87, 49], attack = 1.0, decay = 4.0, gain = 0.5, delay = 0.3 },

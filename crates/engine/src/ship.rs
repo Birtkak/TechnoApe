@@ -217,7 +217,7 @@ pub const HARD: f64 = 30.0;
 /// The seconds the computer takes to come to an asked speed.
 const EASE: f64 = 0.7;
 /// A blunt hull's drag coefficient.
-const CD: f64 = 0.8;
+pub const CD: f64 = 0.8;
 /// The share of its spare thrust the landing computer counts on, so it starts to brake early.
 const SURE: f64 = 0.7;
 
@@ -282,7 +282,7 @@ pub struct Stick {
     pub look: DVec3,
     /// The velocity its computer brings the ship to, whatever else is asked (match speed).
     pub hold: Option<DVec3>,
-    /// Flown by hand (`attitude`): the way its engines point and the share of their thrust they burn, whatever else is asked.
+    /// Flown by hand (`attitude`) or by the autopilot in an orbit: the way its engines point and the share of their thrust they burn, whatever else is asked.
     pub burn: Option<(DVec3, f64)>,
 }
 
@@ -454,8 +454,8 @@ pub fn hop(engine: &str) -> f64 {
 }
 
 /// A crossing on its way: from which body to which (the same one twice: between the ground and the space station over it, `round`), where it began from the first's middle (against the stars), and the seconds gone of all.
-/// No launch windows: it is a path between where both bodies are at each moment, not an orbit (the one thing about a ship that is not real, the developer, 2026-12-22: a
-/// real crossing on these engines takes hours; it stays far under light's speed), so nobody waits; what is burnt is what leaving and landing take.
+/// It follows the real curves out of the one orbit and into the other (`transfer`), on a faster clock: a real crossing on these engines takes hours, and that it
+/// takes minutes is the one thing about a ship that is not real (the developer, 2026-12-22); it stays far under light's speed.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Crossing {
     pub from: u16,
@@ -486,10 +486,15 @@ impl Crossing {
 
     /// Where it is after `s` seconds on its way to another body, over whose ground it ends `CLEAR` and `over` up: `at`, bent round every body
     /// in its way (from outside, a planet lies before half of its moons; through one, its crew was left behind in its ground).
-    pub fn way(&self, world: &World, s: f64, over: f64) -> DVec3 {
+    /// Between two orbits it goes as `transfer` has it, with their `ends`.
+    pub fn way(&self, world: &World, s: f64, over: f64, ends: Option<&crate::transfer::Ends>) -> DVec3 {
         let centre = |b: usize| world.pose(b, world.time).centre;
         let (from, to) = (self.from as usize, self.to as usize);
-        let at = |s: f64| self.at(s, centre(from), centre(to), world.bodies[to].radius + over);
+        let mu = ends.map(|_| (crate::orbit::mu(world, from), crate::orbit::mu(world, to))).unwrap_or_default();
+        let at = |s: f64| match ends {
+            Some(e) => crate::transfer::at(e, mu, self.off, centre(from), centre(to), s, self.all),
+            None => self.at(s, centre(from), centre(to), world.bodies[to].radius + over),
+        };
         let (start, end) = (at(0.0), at(self.all));
         world.bodies.iter().enumerate().fold(at(s), |p, (b, body)| {
             let (c, r) = (centre(b), body.radius);
@@ -800,6 +805,30 @@ pub enum Can {
     No,
 }
 
+/// What the autopilot is at on its way to another world (`server::autopilot`): into orbit, waiting for the place to leave from, the burn that sends it off, the
+/// one that lets the goal catch it, and round there before it lands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Leg {
+    Rise,
+    Round,
+    Burn,
+    Catch,
+    Down,
+}
+
+/// How a ship gets from its orbit to another world: burn along its way where the burn is cheapest, the side away from that world.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Mark {
+    pub to: u16,
+    /// The seconds until it is where to burn (0: it is there now), and where that is, from the middle of the body it goes round, in its frame.
+    pub left: f32,
+    pub at: [f32; 3],
+    /// How much faster it has to go, m/s.
+    pub more: f32,
+    /// Whether its tanks hold enough to burn, be caught and land there.
+    pub enough: bool,
+}
+
 /// Where a ship is in its lift-off, as its pilot's instruments show it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Pad {
@@ -827,8 +856,13 @@ pub struct Helm {
     pub landing: bool,
     /// Whether it still stands where it was gathered, its lift-off to come.
     pub pad: Pad,
-    /// Seconds to there at this speed.
+    /// Seconds to there at this speed; before the crossing and after it to its next burn, or its way down.
     pub eta: f32,
+    pub leg: Option<Leg>,
+    /// The world it is bound for by hand, or waits to burn for by itself.
+    pub mark: Option<Mark>,
+    /// Whether what is in its tanks is only just enough to land here (nothing told of one that never lands).
+    pub last: bool,
     pub dock: Dock,
     /// The propellant for its engines in the space station's tanks, kg; None: there is no station.
     pub station: Option<f32>,
@@ -1054,7 +1088,7 @@ mod tests {
                 for off in [DVec3::X, DVec3::NEG_Y] {
                     let c = Crossing { from: from as u16, to: to as u16, off: off * (at[from].1 + CLEAR), gone: 0.0, all: 600.0 };
                     let plain = |s: f64| c.at(s, at[from].0, at[to].0, at[to].1);
-                    let ways: Vec<DVec3> = (0..=600).map(|k| c.way(&w, k as f64, 0.0)).collect();
+                    let ways: Vec<DVec3> = (0..=600).map(|k| c.way(&w, k as f64, 0.0, None)).collect();
                     assert!(ways[0].distance(plain(0.0)) < 1e-3 && ways[600].distance(plain(600.0)) < 1e-3, "{from} to {to} begins and ends where it did");
                     for (k, p) in ways.iter().enumerate() {
                         let hit = |p: DVec3| (0..at.len()).find(|b| p.distance(at[*b].0) < at[*b].1 + crate::world::AMP);

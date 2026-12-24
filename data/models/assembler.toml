@@ -418,6 +418,8 @@ turn = [0.0, -270.0, 0.0]
 uv = [244, 0]
 
 # working: the ram comes down on the piece, turns it home and lifts, while it has work and power (the server's `ToClient::Turning`)
+
+
 [[clip]]
 name = "turn"
 length = 2.0
@@ -429,8 +431,14 @@ key = [
   { part = "ram", t = 1.7, move = [0, 0, 0], turn = [0, 360, 0] },
   { part = "ram", t = 2.0, move = [0, 0, 0], turn = [0, 360, 0] },
 ]
+event = [{ t = 0.6, effect = "weld", point = "work 1" }, { t = 1.1, effect = "weld", point = "work 1" }]
 
 [[state]]
 name = "working"
 clip = "turn"
 sound = "dynamo.hum"
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [4, 4.25, 4]

@@ -200,13 +200,13 @@ fn a_creative_player_sees_every_layer() {
         l.send(ToServer::Chat(m.into()));
         l.send(ToServer::Input(Input { fly: 1.0, ..Input::default() }));
         wait(s, 1.0);
-        drain(&l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("\n")
+        drain(&l).into_iter().filter_map(|m| m.told()).collect::<Vec<_>>().join("\n")
     };
     said(&mut s, "/playmode survival");
     assert!(said(&mut s, "/goto jupiter -7900").contains("creative's") && said(&mut s, "/goto jupiter storm").contains("creative's"));
     for mode in ["creative", "spectator"] {
         said(&mut s, &format!("/playmode {mode}"));
-        for (to, sees) in [("jupiter -7900", "Helium rain: "), ("jupiter -10000", "Metallic hydrogen: "), ("jupiter -99999", "The core: "), ("neptune -4400", "Diamond rain: "), ("uranus -99999", "Hot black ice: ")] {
+        for (to, sees) in [("jupiter -7900", "Helium rain. "), ("jupiter -10000", "Metallic hydrogen. "), ("jupiter -99999", "The core. "), ("neptune -4400", "Diamond rain. "), ("uranus -99999", "Hot black ice. ")] {
             let got = said(&mut s, &format!("/goto {to}"));
             assert!(got.contains(sees) && got.contains("million bar"), "{mode}, {to}: {got}");
         }
@@ -215,7 +215,7 @@ fn a_creative_player_sees_every_layer() {
         assert!((p.distance(w.bodies[uranus].centre) - w.gas_floor(uranus)).abs() < 5.0, "{mode}: on the ice");
         assert!(said(&mut s, "/goto jupiter storm").contains("the great storm of Jupiter"));
         let deep = s.world.deep_at(s.clients[0].phys.pos).unwrap();
-        assert!(deep.body == 3 && s.world.storm_way(3).unwrap().dot((s.clients[0].phys.pos - s.world.bodies[3].centre).normalize()) > 0.99, "{mode}: {deep:?}");
+        assert!(deep.body == 3 && deep.rage > 0.9 && s.world.storm_way(3).unwrap().dot((s.clients[0].phys.pos - s.world.bodies[3].centre).normalize()) > 0.99, "{mode}: {deep:?}");
         said(&mut s, "/goto jupiter");
     }
 }
@@ -839,7 +839,7 @@ fn a_ship_leaves_every_world_and_lands_on_it() {
         let rise = |s: &mut Server, m: f64| {
             c.send(ToServer::Bound(Some(0)));
             let mut t = 0;
-            while s.ships[0].cross.is_none() && high(s) < m && secs(t) < 90 {
+            while s.ships[0].cross.is_none() && high(s) < m && secs(t) < 400 {
                 s.tick();
                 t += 1;
             }

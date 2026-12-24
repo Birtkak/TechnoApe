@@ -46,7 +46,7 @@ impl Server {
         } else {
             let Some(crop) = ITEMS.get(st.item).and_then(|d| d.crop.as_ref()) else { return };
             // (never under water, as no block that hangs is placed there)
-            if was != BLOCKS.id(farm::FARMLAND) || self.world.water_surface(self.world.block_centre(over)).is_some() {
+            if !farm::is_soil(was) || self.world.water_surface(self.world.block_centre(over)).is_some() {
                 return;
             }
             let c = &mut self.clients[i];
@@ -97,9 +97,13 @@ impl Server {
             if engine::fall::held_from(&self.world, b).is_none() {
                 continue;
             }
+            // (its bed's own water and light; air it still needs)
+            let bed = farm::is_bed(self.world.block(Block { pos: b.pos - glam::IVec3::Z, ..b }));
             let body = &self.world.bodies[b.body as usize];
             let season = engine::clutter::season(body.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5), t, year);
-            if let Some(m2) = farm::grow(m, season, self.world.block_temp(b, None), farm::roll(seed, b, now), secs) {
+            let roll = farm::roll(seed, b, now);
+            let grown = if bed { farm::grow_in_bed(m, roll, secs).filter(|_| !self.world.flame_out(b)) } else { farm::grow(m, season, self.world.block_temp(b, None), roll, secs) };
+            if let Some(m2) = grown {
                 self.world.set_block(b, m2);
                 changed.push((b, m2));
                 self.events.push(Event::Edit { at: b, was: m, now: m2, by: None });

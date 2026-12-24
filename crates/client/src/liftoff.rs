@@ -212,6 +212,14 @@ pub(crate) fn shake(loud: f32, t: f64) -> [f64; 2] {
 
 impl App {
     pub(crate) fn told_liftoff(&mut self, t: Told) {
+        // (its engines catch as the last seconds begin)
+        if let Told::Count { body, left: LIT_S } = t {
+            if let Some(s) = self.rigid.get(&body) {
+                // (in its own cabin through the hull, where no air carries it)
+                let aboard = self.aboard.is_some_and(|a| a.0 == body);
+                self.audio.play("ship.ignite", Some(s.pose(Instant::now()).0), 1.0, 1.0, aboard);
+            }
+        }
         if let Some((row, pitch)) = self.liftoff.told(t, Instant::now()) {
             self.audio.play(row, None, 1.0, pitch, false);
         }
@@ -241,6 +249,9 @@ mod tests {
         assert_eq!(l.lit(4, t + Duration::from_secs(9)), 0.0, "out of hearing of how it ended");
         l.told(Told::Stopped { body: 4, why: "x".into() }, t);
         assert_eq!(l.lit(4, t), 0.0);
+        assert_eq!(l.shown.as_ref().unwrap().1, Shown::Stopped("Countdown stopped: x".into()));
+        l.told(Told::Count { body: 4, left: 1 }, t);
+        l.told(Told::Stopped { body: 4, why: "x".into() }, t + Duration::from_secs(9));
         assert_eq!(l.shown.as_ref().unwrap().1, Shown::Stopped("Not ready. x".into()), "its count was long over");
     }
 

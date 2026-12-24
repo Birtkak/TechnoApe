@@ -897,6 +897,8 @@ turn = [180.0, 0.0, 180.0]
 uv = [24, 93]
 
 # working: it turns while its shaft does, or its steam (the server's `ToClient::Turning`)
+
+
 [[clip]]
 name = "turn"
 length = 1.0
@@ -913,4 +915,10 @@ key = [
 [[state]]
 name = "working"
 clip = "turn"
+effects = [{ effect = "steam wisp", point = "work 1" }]
 sound = "dynamo.hum"
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [4, 8.25, 4]

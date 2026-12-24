@@ -471,6 +471,8 @@ turn = [0.0, 110.0, 0.0]
 uv = [72, 157]
 
 # working: it turns while it has work and power by wire (the server's `ToClient::Turning`)
+
+
 [[clip]]
 name = "turn"
 length = 1.0
@@ -483,4 +485,10 @@ key = [
 [[state]]
 name = "working"
 clip = "turn"
+effects = [{ effect = "swarf", point = "work 1" }]
 sound = "dynamo.hum"
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [4, 5, 3]

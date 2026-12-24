@@ -377,7 +377,7 @@ mod tests {
     use crate::bake::{crusts::Order, Stage};
 
     pub fn titans(seed: i32) -> Map {
-        titan::bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Climate], seed, n: 4864, age: 0.05, high: 0.03, version: titan::VERSION })
+        titan::bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Climate], seed, n: 4864, age: 0.05, high: 0.03, version: titan::CRUST.version })
     }
 
     /// The canyons are found, not the open seas nor the ponds; a flood at its highest stays in the marked ground but for a step a player could climb,

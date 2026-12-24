@@ -141,7 +141,7 @@ fn a_vent_burns_its_own_area_and_no_more() {
     assert!(quiet.0.iter().any(|l| l.starts_with("Lava comes up here")), "{quiet:?}");
     assert_eq!((quiet.1, quiet.2, quiet.3), (Phase::Quiet, steel, steel));
     let stirs = run(e.start - WARN_S + 1.0, 2);
-    assert!(stirs.1 == Phase::Stirs && stirs.0.iter().any(|l| l.contains("erupts in 29")), "{stirs:?}");
+    assert!(stirs.1 == Phase::Stirs && stirs.0.iter().any(|l| l.contains("erupts in 5 minutes")), "{stirs:?}");
     let first = run(e.start + 1.0, 2);
     assert_eq!((first.1, first.4), (Phase::Erupts(1), 1), "{first:?}");
     let full = run(e.start + LASTS_S - 4.0, 6);

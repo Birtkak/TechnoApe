@@ -893,6 +893,7 @@ size = [4, 9, 22]
 turn = [0.0, 160.0, 0.0]
 uv = [156, 407]
 
+
 [[point]]
 name = "cuff"
 part = "body"
@@ -912,6 +913,7 @@ key = [
 [[state]]
 name = "working"
 clip = "turn"
+effects = [{ effect = "steam wisp", point = "work 1" }]
 sound = "dynamo.hum"
 light = { point = "cuff", colour = "lamp", strength = 0.6 }
 
@@ -919,3 +921,8 @@ light = { point = "cuff", colour = "lamp", strength = 0.6 }
 [[state]]
 name = "lit"
 light = { point = "cuff", colour = "lamp", strength = 0.4 }
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [2.25, 11.5, 4]

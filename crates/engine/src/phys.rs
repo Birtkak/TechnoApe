@@ -1222,13 +1222,16 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             }
             // a geyser's gas (ADR 0649) drags an ape up towards its own speed, and holds nobody down
             // (which body is asked only in a world that has geysers at all)
-            if !ladder && world.bodies.iter().any(|b| !b.jets.is_empty()) {
-                let near = &world.bodies[world.nearest(p.pos)];
-                let gas = near.jets.iter().map(|j| j.gas(p.pos - near.centre, world.time)).fold(0.0, f64::max);
-                v_up += (gas - v_up).max(0.0) * (crate::geysers::DRAG * dt).min(1.0) * (gas > 0.0) as i32 as f64;
-            }
+            let blown = if ladder { DVec3::ZERO } else { world.jet_at(p.pos).map_or(DVec3::ZERO, |j| j.0.flow(j.1, world.time)) };
+            let gas = blown.dot(up);
+            v_up += (gas - v_up).max(0.0) * (crate::geysers::DRAG * dt).min(1.0) * (gas > 0.0) as i32 as f64;
             // snappy: the horizontal velocity is the wish, on the ground and in the air, and what is left of a blow
             p.vel = wish * (1.0 - (p.push.length() / KNOCK_STUN).min(1.0)) + p.push + up * v_up;
+            // (its gas goes sideways too, and takes along who is off the ground as fast as it lifts them: up the leaning column, and out of
+            // its side, clear of the mouth)
+            if !p.on_ground && gas > 0.0 {
+                p.vel += (blown - up * gas) * (v_up / gas).clamp(0.0, 1.0);
+            }
             if p.on_ground {
                 p.vel += crate::belt::under(world, p.pos, up);
             }
@@ -1341,8 +1344,9 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     // stroke moved along the look at all (5 cm/s), not held against a wall
     let sprinted = sprint_share > 0.0 && (p.pos - start).dot(fwd) > WALK * sprint_share * dt * 1.05
         || stroke && (p.pos - start).dot(look) > 0.05 * dt;
-    // out of a body's sphere of influence, or into one (ADR 0022): the body turns with the frame (beside a ship, when that crosses: `along`)
-    let turned = if p.beside.is_none() { world.reframe(&mut p.pos, &mut p.vel) } else { None };
+    // out of a body's sphere of influence, or into one (ADR 0022): the body turns with the frame (beside a ship or aboard one, when that crosses: `along` and the
+    // server's `carry`; on its own a few metres from the ship's middle it would cross ticks before it or after, and be left behind)
+    let turned = if p.beside.is_none() && world.rigid.deck(p.pos).is_none() { world.reframe(&mut p.pos, &mut p.vel) } else { None };
     if let Some(r) = turned {
         (p.fwd, p.up, p.push) = (r * p.fwd, r * p.up, r * p.push);
     }
@@ -1414,10 +1418,10 @@ mod tests {
         }
         assert!((60.0..160.0).contains(&top[0]) && top[1] < 1.0, "{top:?}");
         // every one of Triton's carries an ape from anywhere on its mouth's floor, against the wind too (in full blow, high over this
-        // world's slopes)
+        // world's slopes); at its edge there it throws them out of its side sooner
         let floor = spot + up * 60.0;
         for j in crate::bake::triton::jets(1) {
-            for (off, least) in [(0.0, 90.0), (3.0, 70.0), (-3.0, 70.0), (-5.0, 25.0)] {
+            for (off, least) in [(0.0, 90.0), (3.0, 70.0), (-3.0, 70.0), (-5.0, 12.0)] {
                 w.body_mut(0).jets = [crate::geysers::Jet { mouth, foot: jet.foot + 60.0, wind: side, phase: 3.0, ..j }].into();
                 let (mut p, mut top) = (Player::at(floor + side * off, side), 0.0f64);
                 for k in 0..(30.0 / DT) as usize {
