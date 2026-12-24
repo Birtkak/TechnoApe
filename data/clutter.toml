@@ -254,3 +254,248 @@ name = "bitumen"
 kind = "pickup"
 gives = ["bitumen", 1]
 on = []
+
+# Wild flowers (2026-12-23), a few kinds to each landscape: two crossed cards of stems and some small ones for heads, a
+# tenth of what a clump of `flowers` costs to draw (tools/paint_plants.py). They took their share from the short grass.
+
+[[clutter]]
+name = "bluebell"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["grass"]
+near = "tree"
+season = ["spring"]
+
+[[clutter]]
+name = "wood anemone"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["grass", "cold grass", "jungle grass"]
+near = "tree"
+season = ["spring"]
+
+[[clutter]]
+name = "foxglove"
+kind = "plant"
+gives = ["plant fibre", 2]
+on = ["grass", "cold grass"]
+near = "open"
+season = ["summer"]
+
+[[clutter]]
+name = "cornflower"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["meadow grass", "scrub grass"]
+near = "open"
+season = ["summer"]
+
+[[clutter]]
+name = "wild tulip"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["meadow grass", "scrub grass"]
+near = "open"
+season = ["spring"]
+
+[[clutter]]
+name = "sunflower"
+kind = "plant"
+gives = ["plant fibre", 2]
+on = ["meadow grass", "savanna grass"]
+near = "open"
+season = ["summer", "autumn"]
+
+[[clutter]]
+name = "heather"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["tundra grass", "cold grass", "marsh grass"]
+season = ["summer", "autumn"]
+
+[[clutter]]
+name = "arctic poppy"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["tundra grass"]
+near = "open"
+season = ["spring", "summer"]
+
+[[clutter]]
+name = "cotton grass"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["tundra grass", "marsh grass", "mud"]
+near = "open"
+season = ["spring", "summer"]
+
+[[clutter]]
+name = "fireweed"
+kind = "plant"
+gives = ["plant fibre", 2]
+on = ["cold grass", "tundra grass"]
+near = "open"
+season = ["summer", "autumn"]
+
+[[clutter]]
+name = "yellow iris"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["mud", "marsh grass"]
+season = ["spring", "summer"]
+
+[[clutter]]
+name = "sea thrift"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["marsh grass", "sand"]
+near = "open"
+season = ["spring", "summer"]
+
+[[clutter]]
+name = "desert marigold"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["sand", "jungle grass", "grass"]
+near = "open"
+season = ["spring", "autumn"]
+
+[[clutter]]
+name = "aloe"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["sand", "scrub grass", "savanna grass"]
+near = "open"
+
+[[clutter]]
+name = "hibiscus"
+kind = "plant"
+gives = ["plant fibre", 2]
+on = ["jungle grass", "savanna grass", "grass"]
+
+[[clutter]]
+name = "orchid"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["jungle grass", "marsh grass"]
+
+[[clutter]]
+name = "edelweiss"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["tundra grass", "gravel", "cold grass"]
+near = "open"
+season = ["summer"]
+
+[[clutter]]
+name = "gentian"
+kind = "plant"
+gives = ["plant fibre", 1]
+on = ["tundra grass", "gravel", "cold grass"]
+near = "open"
+season = ["summer", "autumn"]
+
+# More to forage (2026-12-23), each in its own landscapes and seasons, back the next year. `wild`, so old worlds have them
+# too and nothing else of any world moves.
+
+[[clutter]]
+name = "raspberry bush"
+kind = "pickup"
+gives = ["raspberries", 4]
+least = 2
+wild = true
+on = ["grass", "cold grass", "jungle grass"]
+season = ["summer"]
+regrow = "year"
+
+[[clutter]]
+name = "blueberry bush"
+kind = "pickup"
+gives = ["blueberries", 4]
+least = 2
+wild = true
+on = ["cold grass", "tundra grass"]
+season = ["summer", "autumn"]
+regrow = "year"
+
+[[clutter]]
+name = "cranberry bush"
+kind = "pickup"
+gives = ["cranberries", 4]
+least = 2
+wild = true
+on = ["marsh grass", "tundra grass", "cold grass", "mud"]
+season = ["autumn", "winter"]
+regrow = "year"
+
+[[clutter]]
+name = "strawberry plant"
+kind = "pickup"
+gives = ["strawberries", 3]
+least = 1
+wild = true
+on = ["grass", "meadow grass"]
+near = "open"
+season = ["spring", "summer"]
+regrow = "year"
+
+[[clutter]]
+name = "prickly pear cactus"
+kind = "pickup"
+gives = ["prickly pears", 3]
+least = 1
+wild = true
+on = ["sand", "scrub grass", "dirt"]
+near = "open"
+season = ["summer", "autumn"]
+regrow = "year"
+
+[[clutter]]
+name = "pineapple plant"
+kind = "pickup"
+gives = ["pineapple", 1]
+wild = true
+on = ["jungle grass", "savanna grass"]
+regrow = "year"
+
+[[clutter]]
+name = "chanterelle"
+kind = "pickup"
+gives = ["chanterelle", 2]
+least = 1
+wild = true
+on = ["grass", "cold grass", "jungle grass"]
+near = "tree"
+season = ["summer", "autumn"]
+regrow = "year"
+
+[[clutter]]
+name = "porcini"
+kind = "pickup"
+gives = ["porcini", 1]
+wild = true
+on = ["grass", "cold grass"]
+near = "tree"
+season = ["summer", "autumn"]
+regrow = "year"
+
+[[clutter]]
+name = "morel"
+kind = "pickup"
+gives = ["morel", 2]
+least = 1
+wild = true
+on = ["grass", "cold grass", "jungle grass"]
+near = "tree"
+season = ["spring"]
+regrow = "year"
+
+[[clutter]]
+name = "puffball"
+kind = "pickup"
+gives = ["puffball", 1]
+wild = true
+on = ["meadow grass"]
+near = "open"
+season = ["autumn"]
+regrow = "year"

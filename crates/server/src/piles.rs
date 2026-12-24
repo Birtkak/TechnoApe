@@ -697,6 +697,9 @@ impl Server {
             }
             return;
         }
+        if engine::phys::fruits(self.world.block(at)) {
+            return self.pick_fruit(i, at, changed);
+        }
         let near = self.world.block_centre(at).distance(self.clients[i].phys.pos) <= items::BENCH_REACH;
         let window = BLOCKS.get(self.world.block(at)).and_then(|d| d.window.as_deref());
         let furnace = self.reaches_furnace(at, self.clients[i].phys.pos);

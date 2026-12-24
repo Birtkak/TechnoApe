@@ -465,7 +465,7 @@ fn forests_have_clearings() {
 /// only where the year is warm, and two looks at a spot give the same tree.
 #[test]
 fn every_species_grows_in_its_biomes() {
-    let w = world_bands();
+    let w = World::with_grid(512, 32, 5, Some(MAP_BANDS.clone()), None, 0.0, GENERATION);
     let b = &w.bodies[0];
     let mut spots = vec![0usize; ROWS.biomes.len()];
     let mut found = std::collections::BTreeSet::new();
@@ -574,7 +574,7 @@ fn the_fast_canopy_matches_the_plants() {
     for k in 0..100_000 {
         let roll = k as f32 / 100_000.0;
         for (bi, row) in ROWS.biomes.iter().enumerate() {
-            if row.plant(roll).is_some_and(|p| ROWS.plants[p].trunk != 0) {
+            if row.plant(&ROWS.plants, roll, u8::MAX).is_some_and(|p| ROWS.plants[p].trunk != 0) {
                 assert!(ROWS.may_tree(roll), "roll {roll} picks a tree in biome {bi}");
             }
         }
@@ -583,7 +583,7 @@ fn the_fast_canopy_matches_the_plants() {
     for &(lo, hi) in &ROWS.tree_rolls {
         // (a roll is in 0..1: `unit`)
         for roll in [lo, lo.next_up(), hi.next_down(), hi, lo.next_down()].into_iter().filter(|r| (0.0..1.0).contains(r)) {
-            assert_eq!(ROWS.may_tree(roll), ROWS.biomes.iter().any(|row| row.plant(roll).is_some_and(|p| ROWS.plants[p].trunk != 0)), "roll {roll}");
+            assert_eq!(ROWS.may_tree(roll), ROWS.biomes.iter().any(|row| row.plant(&ROWS.plants, roll, u8::MAX).is_some_and(|p| ROWS.plants[p].trunk != 0)), "roll {roll}");
         }
     }
     // two plants whose tops meet in one layer: wood wins over leaves, else the first stays
@@ -2390,9 +2390,9 @@ fn joint_caves_are_common_and_walked_into_from_open_ground() {
 /// and two tiles agree on the columns they share.
 #[test]
 fn a_far_tree_is_its_blocks_counted_into_larger_cells() {
-    let w = world_bands();
+    let w = World::with_grid(512, 32, 5, Some(MAP_BANDS.clone()), None, 0.0, GENERATION);
     let b = &w.bodies[0];
-    let tree = |id: u16| ROWS.plants.iter().any(|p| p.trunk != 0 && (p.trunk == id || p.leaves == id));
+    let tree = |id: u16| ROWS.plants.iter().any(|p| p.trunk != 0 && (p.trunk == id || p.leaves == id || p.fruit.is_some_and(|f| f.ripe == id)));
     // (a clump may be its own trunk: a cutout block counts as leaves)
     let trunk = |id: u16| ROWS.plants.iter().any(|p| p.trunk != 0 && p.trunk == id) && !BLOCKS.cutouts().any(|c| c == id);
     for level in 1..heights::FLAT_CANOPY {

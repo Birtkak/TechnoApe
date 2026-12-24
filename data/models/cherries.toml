@@ -1,0 +1,44 @@
+# A draft cherries (listed in data/drafts.txt), painted by tools/paint_plants.py: two on a stalk.
+colours = ["grass"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 1.0, 15.0]
+size = [6, 4, 2]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [11.0, 1.2, 13.0]
+size = [2, 4, 6]
+uv = [16, 0]
+
+[[part.boxes]]
+at = [11.2, 0.0, 15.2]
+size = [2, 6, 2]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [17.0, 1.0, 16.0]
+size = [6, 4, 2]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [19.0, 1.2, 14.0]
+size = [2, 4, 6]
+uv = [0, 10]
+
+[[part.boxes]]
+at = [19.2, 0.0, 16.2]
+size = [2, 6, 2]
+uv = [16, 10]
+
+[[part.boxes]]
+at = [10.0, 6.0, 16.5]
+size = [12, 8, 0]
+turn = [0.0, -8.0, 0.0]
+uv = [24, 10]

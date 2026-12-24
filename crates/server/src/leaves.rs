@@ -13,6 +13,10 @@ const MOST: usize = 4096;
 const SAPLING_ONE_IN: u64 = 20;
 /// The mean seconds a sapling on dirt or grass takes to grow into its tree (a taste default: about a day and a third).
 pub(super) const SAPLING_S: f64 = 2400.0;
+/// The mean seconds fruit picked off a tree takes to grow back (a taste default: two days).
+pub(super) const FRUIT_S: f64 = 2.0 * engine::sky::DAY;
+/// Fruit waits out air colder than this, C.
+const FRUIT_AIR: f64 = 5.0;
 /// How far `/grow` alone reaches for saplings, m.
 pub(super) const GROW_M: f64 = 32.0;
 /// Leaves that fall a tick, at most; the rest wait their turn.
@@ -118,12 +122,17 @@ impl Server {
             self.world.set_block(b, AIR);
             changed.push((b, AIR));
             // now and then its tree's sapling, by the cell (the same on every run)
-            if let Some(p) = ROWS.plants.iter().find(|p| p.leaves == m) {
+            if let Some(p) = ROWS.plants.iter().find(|p| p.leaves == m || p.fruit.is_some_and(|f| f.ripe == m || f.unripe == m)) {
                 if cell_hash(b, 0x5a91).is_multiple_of(SAPLING_ONE_IN) {
                     let id = BLOCKS.id(&format!("{} sapling", p.name));
                     *self.item_made.entry(id).or_default() += 1;
                     self.lay(b, items::stacks(id, 1).collect(), (0, 0));
                 }
+            }
+            // (ripe leaves drop their fruit: a felled fruit tree's is not lost)
+            if let Some((item, n)) = ROWS.fruit_of(m).filter(|f| f.ripe == m).and_then(|_| edit::yields(m)) {
+                *self.item_made.entry(item).or_default() += n as i64;
+                self.lay(b, items::stacks(item, n as u32).collect(), (0, 0));
             }
             self.events.push(Event::Edit { at: b, was: m, now: AIR, by: None });
             fell += 1;
@@ -161,6 +170,53 @@ pub(crate) fn sapling_of(m: u16) -> Option<&'static engine::biomes::Plant> {
 }
 
 impl Server {
+    /// Client i picks the fruit off the ripe leaves `at` (the place button): into the pack, what has no room at the feet; the
+    /// leaves stay, unripe until it is back (`ripen`).
+    pub(super) fn pick_fruit(&mut self, i: usize, at: Block, changed: &mut Vec<(Block, u16)>) {
+        let m = self.world.block(at);
+        let c = &self.clients[i];
+        let near = self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH;
+        let (Some(f), Some((item, n))) = (ROWS.fruit_of(m).filter(|f| f.ripe == m), edit::yields(m)) else { return };
+        if !near || c.vitals.dead.is_some() || c.spectator {
+            return;
+        }
+        let (feet, id) = (c.phys.pos, c.player.id);
+        let c = &mut self.clients[i];
+        let over = items::give(&mut c.slots, Stack::new(item, n));
+        (c.inv_dirty, c.swing) = (true, c.swing.wrapping_add(1));
+        *self.item_made.entry(item).or_default() += n as i64;
+        if over > 0 {
+            let b = self.world.block_at(feet + phys::up(&self.world, feet) * 0.3);
+            self.lay(b, vec![Stack::new(item, over)], (0, 0));
+        }
+        self.world.set_block(at, f.unripe);
+        changed.push((at, f.unripe));
+        self.events.push(Event::Edit { at, was: m, now: f.unripe, by: Some(id) });
+    }
+
+    /// Each picked leaf block, `passed` looks of `farm::EVERY_S` on: its fruit is back by a share of `EVERY_S / FRUIT_S` a
+    /// look, in air over `FRUIT_AIR`.
+    pub(super) fn ripen(&mut self, passed: u64, changed: &mut Vec<(Block, u16)>) {
+        let now = self.tick0.wrapping_add(self.tick);
+        let share = (engine::farm::EVERY_S * passed as f64 / FRUIT_S).min(1.0);
+        for k in self.unripe.clone() {
+            let b = unkey(k);
+            let m = self.world.block(b);
+            let Some(f) = ROWS.fruit_of(m).filter(|f| f.unripe == m) else {
+                self.unripe.remove(&k);
+                continue;
+            };
+            // (the roll first: the air is the dear question)
+            if engine::farm::roll(self.seed as u64, b, now) >= share || self.world.block_temp(b, None) < FRUIT_AIR {
+                continue;
+            }
+            self.unripe.remove(&k);
+            self.world.set_block(b, f.ripe);
+            changed.push((b, f.ripe));
+            self.events.push(Event::Edit { at: b, was: m, now: f.ripe, by: None });
+        }
+    }
+
     /// Each sapling, `passed` looks of `farm::EVERY_S` on: on dirt, grass or farmland it grows into its tree, a share
     /// of `EVERY_S / SAPLING_S` a look, its height and shape by the cell; the tree's blocks go only where air is.
     /// shortcut: none of it reaches over a face's edge (a crown there is cut flat), until saplings by edges matter;

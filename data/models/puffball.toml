@@ -1,0 +1,38 @@
+# A draft puffball (listed in data/drafts.txt), painted by tools/paint_plants.py: a white ball.
+colours = ["grass"]
+item = 0.75
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 2.0, 13.0]
+size = [14, 8, 6]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.0, 2.2, 9.0]
+size = [6, 8, 14]
+uv = [0, 14]
+
+[[part.boxes]]
+at = [13.2, 0.0, 13.2]
+size = [6, 12, 6]
+uv = [40, 14]
+
+[[part.boxes]]
+at = [22.0, 1.0, 21.0]
+size = [6, 3, 2]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [24.0, 1.2, 19.0]
+size = [2, 3, 6]
+uv = [16, 36]
+
+[[part.boxes]]
+at = [24.2, 0.0, 21.2]
+size = [2, 5, 2]
+uv = [32, 36]
