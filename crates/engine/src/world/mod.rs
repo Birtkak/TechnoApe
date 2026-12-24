@@ -974,6 +974,8 @@ pub struct World {
     pub cuts: crate::cut::Cuts,
     /// The pole lines' solid parts ([draft], `lines`): the spans strung and every pole's post, bucketed.
     pub lines: crate::lines::Lines,
+    /// The shipyards' arms, towers and wings, solid ([number at merge], `yardframe`).
+    pub frames: crate::yardframe::Frames,
     /// The furnaces' cells whose fire burns now (ADR 0251) and the cells of fire that spreads that burn (their blocks
     /// kept, `fire::Fires`): the server's from its furnaces and fires each tick, a client's from `ToClient::Fires`. An
     /// open one's flame, and a burning cell's, is what the felt temperature's rays see.

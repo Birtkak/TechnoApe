@@ -3172,3 +3172,11 @@ Huge ships stay in orbit (the developer, 2026-12-23), so without this their crew
   tanks fill nobody. Who stands on the small ship is taken along by that one alone.
 - Saved behind flag bit 4, a new tail; the wire changes with the goal's new code only.
 Rejected: a hangar inside the hull (a door 6 m wide to fly through by hand, and blocks round a moving ship to hit); one body made of the two (65,000 cells copied at each landing).
+
+### The yard's frame is solid (ADR [number at merge], 2026-12-24)
+The arms, gangways, tower, hub, braces and wings round a yard were pictures one walked through. `engine::yardframe`.
+- **The painted boxes are the walls:** the same `data/models/yard *.toml` that are drawn, turned as they are drawn, so what is seen is what is met and no second list has to be kept.
+- **Boots hold to it:** within 4 m over a part, or beside one, down is the yard's floor at full weight, and there is air for the suit. Nobody on it is drawn back to the yard.
+- **Walking into a part climbs it**, as a ladder does, and an edge overhead is gone round. No ladders had to be painted, and nobody is stuck under an arm.
+- Only players meet it. Ships, dropped things and robots pass through, blocks may be set in it, and what moves by the clock (cranes, trolleys, the elevator's ring stations) is not solid.
+Rejected: blocks for the frame (some hundred thousand more in the yard's body, and none of its slanted arms); physics bodies (they would have to be held in orbit, and hit ships as they leave).

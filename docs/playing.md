@@ -802,6 +802,8 @@ ordinary and `play` builds have no hooks at all.
   is a `pod pad` that is part of the yard: put one of each block you build with in it, and the climbers keep it filled from the anchor's hold. Blocks you
   place in the yard come out of the store first, then out of your pack, and what you dig there goes into your pack. Ships are at most 32 m high. Step off
   the edge and your line draws you back.
+  The arms, gangways, tower, hub and wings round it are solid: your boots hold to them and your suit gets air there. Walk into a part to climb it (it takes you round an edge over
+  your head; Ctrl or your sneak key goes down). The cranes and their hooks are not solid.
 - Use a cockpit in the yard and all that holds on to it is a ship, docked where it was built. Jump casts off. What has no cockpit stays: a
   station. A ship too big for the ground (over 4,096 blocks, or over 63 m) never lands: from the "Where to?" screen (`M`) it flies into orbit round another body, or back to its yard.
 - Docked at its yard a ship fills its tanks from the store (canisters or fusion cells). "Shipyard" on that screen then sets it down as blocks, to repair it or build it bigger.

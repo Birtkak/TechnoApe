@@ -302,6 +302,7 @@ impl Server {
             for c in &self.clients {
                 c.link.send(ToClient::Tethers(now.clone()));
             }
+            self.world.set_frames(&now);
             self.lifters.told = now;
         }
     }
