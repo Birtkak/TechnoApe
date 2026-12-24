@@ -2946,7 +2946,6 @@ metal = 0.6
 [[block]]
 id = 373
 name = "boiler casing"
-grain = true
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -2956,6 +2955,7 @@ colour2 = [0.34, 0.36, 0.40]
 pattern = "plain"
 joins = true
 rim = 6
+grain = true
 
 [[block]]
 id = 374
@@ -3012,6 +3012,7 @@ colour2 = [0.34, 0.36, 0.40]
 pattern = "plain"
 joins = true
 rim = 6
+grain = true
 
 [[block]]
 id = 382
@@ -6069,6 +6070,7 @@ colour2 = [0.30, 0.31, 0.33]
 pattern = "plain"
 joins = true
 rim = 6
+grain = true
 
 # The geothermal well head: on the top of a cased bore it pumps water from the pipes on its faces down to the hot rock and its steam turns
 # the shaft through it (data/shafts.toml, an engine as the steel boiler's). The rock it draws on cools for it (`instruments::draw`).
@@ -7201,6 +7203,7 @@ pattern = "frame"
 metal = 0.5
 joins = true
 rim = 6
+grain = true
 
 # --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
 # Machines by wire, one block each. Their works are in data/recipes.toml, their draw in data/power.toml.
