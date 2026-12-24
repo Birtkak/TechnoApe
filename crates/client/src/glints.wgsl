@@ -192,7 +192,7 @@ fn pool_fs(o: PoolOut) -> @location(0) vec4f {
     // (dark ground by night shows a lamp's own colour more than its grass's green: a share of it by brightness alone; and brighter than the traced
     // ones, which have the light their walls throw back besides)
     let own = textureLoad(albedo, px, 0).rgb;
-    let seen = mix(own, vec3f(dot(own, vec3f(0.3, 0.6, 0.1)) + 0.012), select(0.45, 0.0, is_a(l) == SIGN)) * select(4.0, 1.0, is_a(l) == SIGN);
+    let seen = mix(own, vec3f(dot(own, vec3f(0.3, 0.6, 0.1)) + 0.012), select(0.6, 0.0, is_a(l) == SIGN)) * select(4.0, 1.0, is_a(l) == SIGN);
     let c3 = o.col * fall * ndl * kept * seen;
     return vec4f(c3 / (1.0 + 0.35 * max(c3.r, max(c3.g, c3.b))) * view.v.w, 0.0);
 }

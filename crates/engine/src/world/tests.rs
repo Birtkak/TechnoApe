@@ -210,6 +210,22 @@ fn a_dig_at_the_middle_beats_placed_blocks_in_the_cell() {
     assert_eq!(far_cell(&w, 0, c, 2), AIR, "the dug middle shows");
 }
 
+/// A lamp alone at a coarse cell's middle does not turn the cell to a cube of lamp many metres wide: what else was placed there shows, or
+/// the air it hangs in. Its light is drawn from afar as a point (the client's `glints`).
+#[test]
+fn a_lamp_at_the_middle_is_no_great_white_cube() {
+    let (lamp, granite) = (BLOCKS.id("lamp"), BLOCKS.id("granite"));
+    let mut w = World::new(1536, 64, 1337);
+    w.open_far();
+    let c = IVec3::new(100, 96, air_at(&w, 100, 96) + 8).div_euclid(IVec3::splat(4));
+    w.set_block(Block { body: 0, face: 0, pos: c * 4 + 2 }, lamp);
+    assert_eq!(far_cell(&w, 0, c, 2), AIR);
+    for z in 0..4 {
+        w.set_block(Block { body: 0, face: 0, pos: c * 4 + IVec3::new(0, 0, z) }, granite);
+    }
+    assert_eq!(far_cell(&w, 0, c, 2), granite);
+}
+
 /// ADR 0109: a coarse cell of edge s shows placed blocks once it holds s of them: a 1-wide line does, one
 /// stray block (or s - 1) does not; glass never counts.
 #[test]
