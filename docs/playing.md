@@ -793,6 +793,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   settle=6`; what a line leaves out stays as before. `sun=` picks the time by the sun's height; `over=saturn,14,90` picks the place, where that
   world stands 14 degrees up.
 
+## The small moons and the icy ones ([draft])
+
+- New worlds only (generation 40). `/goto hyperion`, `/goto amalthea`, `phoebe`, `puck`, `proteus`, `nereid`: each has ground of its own now. `/goto callisto` comes down near
+  a field of ice spires.
+- Look for ice arches, boulders, stone tables, crystals and frost blades on the icy moons of Jupiter, Saturn and Uranus.
+
 ## Starting a playtest at any age ([draft])
 
 - F10, the first rows, or `/start <name>` in the chat: `steam` (bare hands), `iron`, `electric`, `compute`, `space` (the first launch), `ship`

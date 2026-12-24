@@ -36,6 +36,7 @@
 # moon): its orbit's lean off that equator (2 if left out). Either over 90: it turns, or goes round, the other way.
 # `[body.old]`: its `iron`, `density` and `weight_g` (the pull its rock was weighed with) in the worlds before real
 # gravity (generation 8, ADR 0180), where they were not its own. `sun_density` (the home's row): the sun's, kg/m3.
+# `hills`: the worlds before this generation have it as hills of the seed's noise, without its `stages` (`bodies::of`).
 # `crust`: the world's own bake, by its name in crates/engine/src/bake/crusts.rs (with `stages`, from "crust" on, and
 # `age`); none: the bake its kind, air and stages say.
 # `[body.clouds]` (a gas body's; left out: even clouds of its `colour`): its cloud tops' look: `bands` 2 to 16 colours from the south pole to the north; `torn`
@@ -374,6 +375,9 @@ parent = "Jupiter"
 since = 38
 size = 76.0
 orbit = 1.7
+stages = ["crust", "impacts"]
+crust = "amalthea"
+hills = 40
 generator = "hills"
 ground = ["red dust", "mars regolith", "basalt"]
 air = false
@@ -654,6 +658,9 @@ since = 38
 size = 31.0
 orbit = 18.0
 incline = 1.0
+stages = ["crust", "impacts"]
+crust = "hyperion"
+hills = 40
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false
@@ -672,6 +679,9 @@ since = 38
 size = 45.0
 orbit = 40.0
 incline = 175.0
+stages = ["crust", "impacts"]
+crust = "phoebe"
+hills = 40
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false
@@ -886,6 +896,9 @@ since = 38
 size = 79.0
 orbit = 3.4
 incline = 0.5
+stages = ["crust", "impacts"]
+crust = "puck"
+hills = 40
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false
@@ -1012,6 +1025,9 @@ since = 38
 size = 19.2
 orbit = 4.8
 incline = 0.5
+stages = ["crust", "impacts"]
+crust = "proteus"
+hills = 40
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false
@@ -1030,6 +1046,9 @@ since = 38
 size = 25.0
 orbit = 30.0
 incline = 27.0
+stages = ["crust", "impacts"]
+crust = "nereid"
+hills = 40
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false

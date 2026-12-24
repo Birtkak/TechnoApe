@@ -1,0 +1,50 @@
+# tar drip.1 (a draft of Claude's, listed in data/drafts.txt; drawn by tools/cave-models.py), painted boxes at 32 px a metre:
+# longer drops
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.5, 0.0, 10.5]
+size = [7, 4, 7]
+turn = [0.0, 10.562, 0.0]
+uv = [16, 0]
+
+[[part.boxes]]
+at = [15.0, 3.0, 12.0]
+size = [4, 9, 4]
+turn = [0.0, 67.475, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [16.0, 11.0, 13.0]
+size = [2, 9, 2]
+turn = [0.0, 4.435, 0.0]
+uv = [44, 0]
+
+[[part.boxes]]
+at = [14.5, 19.0, 11.5]
+size = [5, 5, 5]
+turn = [0.0, 73.341, 0.0]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [5.5, 0.0, 16.5]
+size = [5, 3, 5]
+turn = [0.0, 80.321, 0.0]
+uv = [72, 0]
+
+[[part.boxes]]
+at = [7.0, 2.0, 18.0]
+size = [2, 6, 2]
+turn = [0.0, 30.377, 0.0]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [6.5, 7.0, 17.5]
+size = [3, 3, 3]
+turn = [0.0, 30.902, 0.0]
+uv = [100, 0]

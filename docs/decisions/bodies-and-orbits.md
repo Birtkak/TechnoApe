@@ -888,6 +888,23 @@ the hundreds of nameless rocks stay out. The rest here is Claude's too, for the 
 - **A new row's `size` halves often** (2026-12-24): its chunks a face edge have an odd part of at most 19 under the 8 km Terra (`every_body_tiles_into_few_roots`).
   Io at 110 chunks (twice 55) was half a million slots, walked in 100 ms every frame; at 112 she takes 0.2 ms. Thirteen sizes moved by up to 7 % for it.
 
+### The plain moons have ground and landmarks of their own ([draft], 2026-12-24)
+
+The developer: "half the fun of this game will be exploring new worlds and enjoying the alien looks". World generation 40 (`world::LANDMARKS`); worlds of
+generation 39 and before keep every block. What each world shows is Claude's choice, after what is known of the real one, for the developer to judge.
+
+- **Six moons that were noise hills** (0654) have a baked crust in `bake/small.rs`, three kinds of ground and one rock province each: Amalthea, dark red, long and
+  bitten by two great bowls with pale ridges; Hyperion, a sponge of deep pits with dark floors; Phoebe, soot over clean ice that shows in her crater walls and slides;
+  Puck, dark ice with a blue-grey dusty side; Proteus, flat faces that meet in edges, and the great crater Pharos; Nereid, grey ice with cracks. No new blocks.
+- Callisto (map version 303) has fields of bare ice spires, 16 to 52 m high, round her ringed basins and one near where a ship comes down. Rhea (752) has pale ice cliffs on one
+  side and blue-grey splashes along her equator.
+- **Standing shapes**: a row of `[[plants]]` may have a stone shape (`spire`, `boulder`, `table`, `shards`, `arch`, `blades`) with `stone` and `cap` blocks in place of trunk and
+  leaves. The plants' own code places them, so far tiles and chunks agree with no second path. Its foot goes 3 blocks into the ground (`SUNK`). They stand on Callisto, Mimas,
+  Tethys, Dione, Rhea, Iapetus, Ariel, Umbriel, Titania, Oberon and the six.
+- **Older worlds**: `hills = 40` on a row reads as noise hills in a world before that generation; `crusts::OLDER` and `icy::BEFORE_SPIRES` name the map versions such a world
+  bakes. Locked in `tests/same_ground.rs`.
+- Natural things only: no ruins, no probes. No new material and nothing on the main path needs these worlds.
+
 ### The air ends 1,500 m up for ships too [0585, 2026-12-23]
 
 The developer: things in orbit stay up by their sideways speed, and nothing drags them down out there. On every body with air its density and
