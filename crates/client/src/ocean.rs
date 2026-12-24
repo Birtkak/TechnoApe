@@ -163,7 +163,7 @@ fn lengths(p: &Pass, up: DVec3, t: f64, body: usize) -> Vec<Swimmer> {
         // (a wave of dim light runs down it, dark between: a row of small lights, until they all move at once)
         let wave = (t * 0.35 - q / LENGTHS as f64 * 1.4).rem_euclid(1.0);
         let taper = 1.0 - 0.045 * (q - 4.0).max(0.0);
-        Swimmer { model, body, at: at(q), axes: facing(up, at(q - 0.5) - at(q + 0.5)), size: SIZE * taper as f32, lit: if k == 0 { (t * 0.23).fract() < 0.8 } else { wave < 0.3 } }
+        Swimmer { model, body, at: at(q), axes: facing(up, at(q - 0.5) - at(q + 0.5)), size: SIZE * taper as f32, lit: if k == 0 { (t * 0.23).fract() < 0.8 } else { wave < 0.24 } }
     }).collect()
 }
 
