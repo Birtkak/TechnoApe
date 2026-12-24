@@ -80,6 +80,7 @@ impl Server {
         }
         self.grow_saplings(passed, changed);
         self.ripen(passed, changed);
+        self.regrow(passed);
         if self.crops.is_empty() {
             return;
         }

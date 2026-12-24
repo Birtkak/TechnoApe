@@ -303,7 +303,7 @@ pub enum ToClient {
     Kinds(Vec<String>),
     /// The animals near this player that are new to it or changed, and those it no longer sees (ADR 0083).
     Animals { seen: Vec<Animal>, gone: Vec<u32> },
-    /// Pick-ups taken (ADR 0082): the cell each lay in and the year (`clutter::year`); every one on join.
+    /// Pick-ups taken (ADR 0082): the cell each lay in and the year (`clutter::year`), or `clutter::BACK`; every one on join.
     /// shortcut: every mark to every client, as the piles.
     Taken(Vec<(crate::world::Block, u32)>),
     /// The planet's air as the client draws it (ADR 0076): every column (`all`, on join) or the columns that

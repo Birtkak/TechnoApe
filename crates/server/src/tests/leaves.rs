@@ -208,3 +208,51 @@ fn a_felled_fruit_tree_drops_its_fruit() {
     let cherries = ITEMS.named("cherries").unwrap();
     assert_eq!(lying(&s).iter().flatten().filter(|t| t.item == cherries).map(|t| t.n as u32).sum::<u32>(), 3);
 }
+
+/// Berries and mushrooms picked are back within days, in their season; a pebble taken stays gone.
+#[test]
+fn forage_grows_back_in_days() {
+    use engine::clutter::{pickup_at, BACK, CLUTTER};
+    let (tx, rx) = channel();
+    let mut s = Server::baked(1536, 32, 7, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    drain(&l);
+    let year = s.world.sky.year;
+    // the first cell near the spawn that holds one of the rows `is` picks, at a time it lies there
+    let find = |is: &dyn Fn(&engine::clutter::Row) -> bool, seasons: &[f64]| {
+        let b = &s.world.bodies[0];
+        let (f, si, sj) = b.locate(b.spawn);
+        let (f, si, sj) = (f as u8, si as i32, sj as i32);
+        (-200..=200).flat_map(|a| (-200..=200).map(move |c| (si + a, sj + c))).find_map(|(i, j)| {
+            let tile = b.tile(f, 0, i.div_euclid(engine::world::CS), j.div_euclid(engine::world::CS));
+            let (z, _, _) = engine::clutter::ground(b, &tile, f, i, j)?;
+            let at = Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
+            seasons.iter().map(|k| k * year / 4.0).find(|&t| pickup_at(&s.world, at, t).is_some_and(|th| is(&CLUTTER[th.row]))).map(|t| (at, t))
+        })
+    };
+    let (bush, t) = find(&|r| r.soon && r.seasons != 15, &[0.1, 1.1, 2.1, 3.1]).expect("something to forage near the spawn");
+    let (stone, _) = find(&|r| !r.regrow, &[t * 4.0 / year]).expect("a pebble near the spawn");
+    let off = [0.1, 1.1, 2.1, 3.1].map(|k| k * year / 4.0).into_iter().find(|&t| pickup_at(&s.world, bush, t).is_none()).expect("a season without it");
+    let this = engine::clutter::year(t, year);
+    [bush, stone].iter().for_each(|b| drop(s.taken.insert(key(*b), this)));
+    let every = (engine::farm::EVERY_S * TICK_HZ) as u64;
+    let days = |s: &mut Server, t: f64, n: f64| {
+        s.world.time = t;
+        for _ in 0..(crate::leaves::FORAGE_S * n / engine::farm::EVERY_S) as u64 {
+            s.tick += every;
+            s.regrow(1);
+        }
+    };
+    days(&mut s, off, 8.0);
+    assert!(s.taken.contains_key(&key(bush)), "not out of its season");
+    days(&mut s, t, 8.0);
+    assert!(!s.taken.contains_key(&key(bush)) && s.taken.contains_key(&key(stone)), "the bush is back, the pebble is not");
+    assert_eq!(s.taken_changed, [(bush, BACK)], "and everyone is told");
+    // the client's side: the mark goes, and with it what hid the bush
+    let mut st = engine::stream::Streamer::new(&s.world, 1 << 10, engine::stream::Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 1 });
+    st.take(&s.world, bush, this);
+    st.take(&s.world, bush, BACK);
+    assert!(st.taken.is_empty());
+}

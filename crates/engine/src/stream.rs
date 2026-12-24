@@ -1429,9 +1429,14 @@ impl Streamer {
         self.dirty = true;
     }
 
-    /// A pick-up in cell `b` was taken in `year` (ADR 0082): the chunks that show it are meshed again.
+    /// A pick-up in cell `b` was taken in `year` (ADR 0082), or has grown back (`clutter::BACK`): the chunks that show it are
+    /// meshed again.
     pub fn take(&mut self, world: &World, b: Block, year: u32) {
-        self.taken.insert(b, year);
+        if year == crate::clutter::BACK {
+            self.taken.remove(&b);
+        } else {
+            self.taken.insert(b, year);
+        }
         self.touch_block(world, Block { pos: b.pos - IVec3::Z, ..b });
     }
 
