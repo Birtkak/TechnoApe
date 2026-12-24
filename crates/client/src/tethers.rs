@@ -224,9 +224,11 @@ mod tests {
         t.me = Some((3, DVec3::from_array(from)));
         assert_eq!(t.shown(&w, &cams, later).iter().find(|s| s.0 == CABIN).unwrap().2, DVec3::from_array(from));
         let mut then = |s: f64| { let v = t.shown(&w, &cams, now + std::time::Duration::from_secs_f64(s)); (count(&v, CLIMBER), v.iter().find(|s| s.0 == "cargo pod").map(|s| s.2)) };
-        let (before, let_go) = (then(24.9), then(25.1));
+        // (as high as this small world's tether carries it, if that is lower)
+        let ends = Away { what: What::Pod, from: Some(at), pad: at, secs: 60.0, left: 60.0 }.lets_go(Tether::of(&w, 0).unwrap().balance - w.bodies[0].radius, f64::MAX);
+        let (before, let_go) = (then(ends / CLIMBS - 0.1), then(25.1));
         assert_eq!((before.0, before.1, let_go.0), (1, None, 0));
-        assert!((let_go.1.unwrap().distance(foot) - 3750.0).abs() < 30.0, "{let_go:?}");
+        assert!((let_go.1.unwrap().distance(foot) - ends).abs() < 30.0, "{let_go:?}");
         assert!(then(61.0).1.unwrap().distance(w.block_centre(at)) < 0.6);
         assert_eq!(then(65.0), (0, None));
     }
@@ -242,7 +244,8 @@ mod tests {
         t.away((0..300).map(|k| Away { what: What::Pod, from: None, pad: pad(k), secs: 60.0, left: 1.0 + k as f64 * 0.1 }).collect(), now);
         let start = Instant::now();
         for _ in 0..20 {
-            assert_eq!(t.shown(&w, &cams, now).len(), 300);
+            // (worked out twice a frame, once for the models and once for the fires; only the near ones are drawn)
+            assert!(t.falling(&w, now).len() == 300 && t.shown(&w, &cams, now).len() > 100);
         }
         let ms = start.elapsed().as_secs_f64() * 1000.0 / 20.0;
         println!("300 pods: {ms:.3} ms a frame");
