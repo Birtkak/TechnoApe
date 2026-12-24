@@ -1191,6 +1191,16 @@ pub(crate) struct Scope {
 /// A wheel notch's zoom factor; the farthest a point is looked for along the view.
 pub(crate) const SCOPE_STEP: f64 = 1.25;
 const SCOPE_AIM: f64 = 2000.0;
+/// How high over the foot of the view the words on what a prospecting tool looks for stand, px.
+const SOUGHT_UP: f32 = 177.0;
+
+/// Those words, how to change it, and where they begin across a view `lw` px wide: they end with the hotbar.
+fn sought(lw: f32, set: Option<usize>) -> (String, &'static str, f32) {
+    let (s, how) = (format!("Prospecting: {}", set.map_or("Any ore", |k| engine::ore::SOUGHT[k].name.as_str())), "  Shift + wheel");
+    let x = lw / 2.0 + 268.0 - (s.len() + how.len()) as f32 * hud::ADV * hud::SMALL;
+    (s, how, x)
+}
+
 /// The drawing eye within this many metres of the point: the server is sent it as the watch point, so the live
 /// things there come (players, animals and events within `SEE`; the developer's call 3: by themselves).
 pub(crate) const SCOPE_LIVE: f64 = 150.0;
@@ -3912,6 +3922,9 @@ impl App {
         if !title {
             // (the opened chat has what the cards said)
             let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd) };
+            // (nor does it run under what the tool in hand looks for, on a narrow screen)
+            let under = self.seeking().filter(|_| !self.looking && self.scope.is_none()).is_some_and(|(_, set)| sought(lw, set).2 - 8.0 < hud::chat_right());
+            let lift = if under { lift.max(hud::chat_over(SOUGHT_UP + 8.0)) } else { lift };
             (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll, lift);
         }
         // a vote, for a minute or till answered (bugs/2026-11-30_20-11-03)
@@ -4144,11 +4157,10 @@ impl App {
         }
         if let Some((_, set)) = self.seeking().filter(|_| !title && !self.looking && self.scope.is_none()) {
             // what the prospecting tool in hand looks for, in the ore's colour, and how to change it
-            let (name, [r, g, b]) = set.map_or(("Any ore", [1.0, 1.0, 1.0]), |k| (engine::ore::SOUGHT[k].name.as_str(), engine::ore::SOUGHT[k].colour));
-            let (s, how) = (format!("Prospecting: {name}"), "  Shift + wheel");
-            let x = lw / 2.0 + 268.0 - (s.len() + how.len()) as f32 * hud::ADV * hud::SMALL;
+            let [r, g, b] = set.map_or([1.0, 1.0, 1.0], |k| engine::ore::SOUGHT[k].colour);
+            let (s, how, x) = sought(lw, set);
             // (over the bars and the breath's ball, on a pane of its own: it is read over any ground)
-            let y = lh - 177.0;
+            let y = lh - SOUGHT_UP;
             paint.rect(x - 8.0, y - 4.0, lw / 2.0 + 276.0 - x, 22.0, [0.03, 0.06, 0.09, 0.8], 0);
             paint.text_px(x, y, &s, [r, g, b, 1.0], hud::SMALL);
             paint.text_px(x + s.len() as f32 * hud::ADV * hud::SMALL, y, how, [0.75, 0.75, 0.75, 0.9], hud::SMALL);
