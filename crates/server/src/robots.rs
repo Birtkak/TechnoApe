@@ -172,6 +172,11 @@ impl Robots {
         self.nets = None;
     }
 
+    /// The stations on body `body`.
+    pub fn stations_on(&self, body: u16) -> impl Iterator<Item = Block> + '_ {
+        self.stations.keys().filter(move |k| k.0 == body).map(|k| unkey(*k))
+    }
+
     pub fn stations_none(&self) -> bool {
         self.stations.is_empty()
     }
@@ -298,6 +303,12 @@ impl Server {
         r.drawn = s.drawn.iter().cloned().collect();
         // (no robot sent out gets the number of one in the air)
         r.next = s.robots.iter().map(|b| b.id).fold(s.next, u32::max);
+    }
+
+    /// The middles of the stations of the network whose robots serve place `p` of body `body`; none: no station reaches it.
+    pub(super) fn posts_over(&mut self, body: u16, p: DVec3) -> Vec<DVec3> {
+        self.robot_nets();
+        self.bots.nets.iter().flatten().find(|n| n.reaches(body, p)).map_or(Vec::new(), |n| n.stations.iter().map(|s| s.1).collect())
     }
 
     fn robot_nets(&mut self) {

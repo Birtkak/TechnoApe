@@ -1150,7 +1150,59 @@ def wings(k):
             k.box((x + side * 1.7 - 0.5, 4 - q, 14.8 + 0.2 * q), (1, 23 + 2 * q, 2), "alumina rich", 5, turn=[0.0, 0.0, side * -4.0 * q])
 
 
+def hover_body(k):
+    """The player drone, facing +z: a cream hull with a wide dark visor, orange shoulders, four jet pods and two working arms."""
+    hull, trim = "glint rich", "ember rich"
+    k.box((7, 11, 7), (18, 12, 17), hull, 4, side=lambda f: (f.frame(hull, 4, 1), f.rect(0, f.h - 3, f.w, 1, trim, 4)), top=lambda f: f.frame(hull, 5, 2))
+    k.box((9, 23, 9), (14, 4, 12), hull, 5, side=lambda f: f.rect(0, 3, f.w, 1, STEEL, 2), top=lambda f: f.louvres(3, 3, 8, 6, DARK, 2))
+    # the visor: two eyes behind dark glass
+    k.box((8.5, 14, 23.2), (15, 7, 2), DARK, 1, back=lambda f: (f.rect(0, 0, f.w, 1, DARK, 3), *[f.rect(x, 2, 3, 3, "indigo rich", 6) for x in (2, 10)], *[f.rect(x + 1, 3, 1, 1, "glint rich", 7) for x in (2, 10)]))
+    # shoulders and the arms they carry: a cutter on the right, a gripper on the left
+    for x in (2.6, 24.4):
+        k.box((x, 13, 12), (5, 7, 8), trim, 3, 0.02, side=lambda f: f.frame(trim, 4, 1))
+    for x in (3.6, 25.4):
+        k.box((x, 9.4, 16), (3, 4, 9), STEEL, 3, side=lambda f: f.rect(0, 1, f.w, 1, STEEL, 5))
+        k.box((x + 0.4, 8.6, 24.6), (2, 3, 8), IRON, 3)
+    k.drum((26.8, 10.1, 32.4), (3, 6), "z", STEEL, 5, 4, back=lambda f: [f.set(q, 0, DARK, 1) for q in range(0, f.w, 2)])
+    k.drum((26.8, 10.1, 35.1), (3, 3), "z", "acid rich", 4, 3)
+    for x in (3.1, 6.3):
+        k.box((x, 8.8, 32.3), (1, 3, 5), IRON, 5)
+    # the jets it hangs on, a blue glow under each
+    for x in (4.4, 22.6):
+        for z in (3.2, 21.8):
+            k.box((x, 6, z), (5, 6, 5), DARK, 3, side=lambda f: f.rect(0, 1, f.w, 1, trim, 4), foot=lambda f: f.rect(1, 1, 3, 3, "indigo rich", 7))
+    k.box((10.5, 9.2, 5), (11, 3, 5), DARK, 2, front=lambda f: f.stripes(0, 0, f.w, f.h))
+    # the pack behind with its radio mast
+    k.box((10, 13, 3.6), (12, 8, 4), DARK, 3, front=lambda f: (f.frame(DARK, 4, 1), f.louvres(3, 2, 6, 4, DARK, 3)))
+    k.box((21, 24, 8.5), (1, 11, 1), DARK, 4)
+    k.box((20.5, 34.6, 8), (2, 2, 2), trim, 5)
+
+
+def hover_pad(k):
+    """The player drone's pad: a low round plate, a lit ring on it, three clamps and a mast."""
+    k.box((2, 0, 2), (28, 3, 28), DARK, 2, 0.02, side=lambda f: f.stripes(0, 0, f.w, f.h), top=lambda f: f.frame(IRON, 3, 2))
+    k.drum((16, 2.6, 16), (3, 23), "y", "glint rich", 4, 6, side=lambda f: f.rect(0, 1, f.w, 1, "indigo rich", 6))
+    k.drum((16, 5.2, 16), (1, 15), "y", DARK, 2, 6)
+    k.box((14.5, 5.9, 9), (3, 1, 14), "ember rich", 4)
+    k.box((9, 5.93, 14.5), (14, 1, 3), "ember rich", 4)
+    for x, z in ((3.2, 3.2), (24.8, 3.2), (3.2, 24.8)):
+        k.box((x, 3, z), (4, 5, 4), STEEL, 3, 0.02, top=lambda f: f.rect(1, 1, 2, 2, "ember rich", 5))
+    k.box((25.4, 3, 25.4), (3, 11, 3), IRON, 3, 0.03, side=lambda f: f.rect(1, 2, 1, 6, "indigo rich", 6))
+    k.box((25.9, 13.6, 25.9), (2, 2, 2), "indigo rich", 7)
+
+
+def hover_arm(k):
+    """The player drone's cutting arm: an orange cuff, a steel boom, a toothed ring with a bright tip."""
+    k.box((11, 0, 11), (10, 9, 10), "ember rich", 3, 0.02, side=lambda f: f.frame("ember rich", 4, 1))
+    k.box((13, 8.6, 13), (6, 12, 6), STEEL, 3, side=lambda f: f.rect(2, 1, 2, 9, DARK, 2))
+    k.drum((16, 20, 16), (5, 12), "y", STEEL, 5, 5, side=lambda f: [f.rect(q, 0, 1, 2, DARK, 1) for q in range(0, f.w, 2)])
+    k.drum((16, 24.8, 16), (6, 6), "y", "acid rich", 4, 4)
+
+
 MODELS = {
+    "player drone": ("a low striped pad, a lit ring and an orange cross on it, clamps and a small mast", hover_pad),
+    "player drone body": ("a cream hull on four jets, two blue eyes behind dark glass, orange shoulders, a cutter and a gripper", hover_body),
+    "drone arm": ("an orange cuff, a steel boom, a toothed ring with a bright tip", hover_arm),
     "sulfur": ("a heap of yellow powder, crystals in it", heap("sulfur", 3, ("sulfur frost", 3))),
     "europium": ("a pale soft metal bar, a rosy light on it", ingot("alumina rich", 4, ("red petal rich", 5))),
     "iridium": ("a small bright heavy bar", ingot("glint rich", 4, ("glint rich", 7))),

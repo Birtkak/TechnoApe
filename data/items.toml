@@ -32,7 +32,7 @@ hidden = [
 ]
 
 [tabs]
-tools = ["battery pack", "bucket", "water bucket", "steel bucket", "telescope", "star telescope", "grapple gun", "minecart", "ore cart", "rover", "dev laser", "dev heat gun"]
+tools = ["battery pack", "bucket", "water bucket", "steel bucket", "telescope", "star telescope", "grapple gun", "minecart", "ore cart", "rover", "dev laser", "dev heat gun", "drone arm"]
 nature = ["fire"]
 ores = ["meteoric iron", "taenite"]
 rocks = [
@@ -83,7 +83,7 @@ machines = [
     "solar furnace", "solar dish", "geyser turbine", "ammonia radiator", "methane pump", "plume catcher",
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
-    "sabatier reactor interface", "air intake", "habitat air unit", "drone dock", "drone console", "driver coil", "mass driver interface", "cargo catcher",
+    "sabatier reactor interface", "air intake", "habitat air unit", "drone dock", "drone console", "player drone", "driver coil", "mass driver interface", "cargo catcher",
     "space elevator interface", "anchor footing", "elevator desk", "elevator cabin", "pod pad", "machine works interface", "docking clamp",
     "isotope column", "ice borer", "flux mast",
 ]
@@ -2428,6 +2428,23 @@ wear = "feet armour"
 warmth = 1.0
 armour = 0.12
 tip = ["blue: Worn: 1 C warmer against the cold", "yellow: Takes 12 % off bites and falling rock"]
+
+# The player drone's own tool ([draft], crates/engine/src/avatar.rs): in its first slot for good, never worn out; works as a steel pick, axe
+# and shovel in one.
+[[material]]
+name = "drone arm"
+speed = 8.0
+grade = 3
+uses = 10000
+
+[[item]]
+name = "drone arm"
+stack = 1
+mass = 4.0
+look = "steel"
+tool = "all"
+head = "drone arm"
+tip = ["Built into the player drone: digs rock, wood and earth", "It never wears out"]
 
 # The flying robots ([draft], crates/engine/src/robots.rs), items in their station's slots until it sends them out, and the plans they build by.
 # A plan item is used with the place button; a drawn plan's payload is its plan's number.

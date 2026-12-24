@@ -1648,7 +1648,8 @@ impl Server {
                     c.phys.vel -= v;
                 }
             }
-            for c in &self.clients {
+            // (who works through a player drone left their body aboard: it stays in the list, as one who left the server)
+            for c in self.clients.iter().filter(|c| c.avatar.is_none()) {
                 match aboard.iter().find(|a| self.clients[a.0].player.id == c.player.id && body.aboard(a.2)) {
                     _ if s.pilot == Some(c.player.id) => s.riders.insert(c.player.name.clone(), s.helm.as_dvec3() + 0.5),
                     Some(a) => s.riders.insert(c.player.name.clone(), a.2),
@@ -1669,7 +1670,7 @@ impl Server {
                 for i in ids {
                     let c = &mut self.clients[i];
                     let name = c.player.name.clone();
-                    if !c.creative && c.vitals.hurt(vitals::impact_damage(knock), || format!("{name} crashed at {knock:.0} m/s")) {
+                    if !c.creative && c.avatar.is_none() && c.vitals.hurt(vitals::impact_damage(knock), || format!("{name} crashed at {knock:.0} m/s")) {
                         let line = c.vitals.dead.clone();
                         self.died(&line.unwrap_or_default());
                     }

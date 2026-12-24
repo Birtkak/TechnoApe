@@ -666,11 +666,18 @@ pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64
 }
 
 /// Where unanswered steps take a player from the server's last word (ADR 0019), and the hunger they leave (`(hunger,
-/// creative, drains)` as `predict` takes them); `seat`: the server's word on whether it sits.
-pub(crate) fn replay(world: &mut World, server: phys::Player, (mut hunger, creative, drains): (f64, (bool, bool), bool), steps: &VecDeque<(u32, Input)>, mut seat: Option<(DVec3, DVec3)>) -> (phys::Player, f64) {
+/// creative, drains)` as `predict` takes them); `seat`: the server's word on whether it sits; `drone`: the robot stations that hold the
+/// player drone worked through.
+pub(crate) fn replay(world: &mut World, server: phys::Player, (mut hunger, creative, drains): (f64, (bool, bool), bool), steps: &VecDeque<(u32, Input)>, mut seat: Option<(DVec3, DVec3)>, drone: Option<&[DVec3]>) -> (phys::Player, f64) {
     let mut me = server;
     for (_, inp) in steps {
-        predict(world, &mut me, &mut hunger, creative, drains, inp, &mut seat);
+        let was = me.pos;
+        // (a step from before the drone was taken over is taken as the drone's, as the server does)
+        let inp = if drone.is_some() { engine::avatar::steer(*inp) } else { *inp };
+        predict(world, &mut me, &mut hunger, creative, drains, &inp, &mut seat);
+        if let Some(posts) = drone {
+            engine::avatar::hold(world, posts, was, &mut me);
+        }
     }
     (me, hunger)
 }
@@ -1211,7 +1218,7 @@ pub(crate) fn third_person(solid: impl Fn(DVec3) -> bool, eye: &Pose, person: u8
 impl App {
     /// Whether the view is from outside the player (F5, ADR 0208; photo mode): in play, not as a spectator (no body, ADR 0202).
     pub(crate) fn third(&self) -> bool {
-        self.run == "play" && (self.person != 0 || self.photo.is_some()) && !self.spectator && self.drone.is_none()
+        self.run == "play" && (self.person != 0 || self.photo.is_some()) && !self.spectator && self.drone.is_none() && self.avatar.is_none()
     }
 
     /// The camera for the eye `eye`: the eye itself, or in third person behind or ahead of the head. Aiming,
@@ -1605,7 +1612,7 @@ impl App {
             "up" | "down" if self.hammer && self.tool.kind != Kind::Box => {
                 self.tool.height = (self.tool.height + if a == "up" { 1 } else { -1 }).clamp(1, edit::MAX_SIDE);
             }
-            "up" | "down" if self.flying => {
+            "up" | "down" if self.flying && self.avatar.is_none() => {
                 let f = if a == "up" { 1.25 } else { 1.0 / 1.25 };
                 self.fly_speed = (self.fly_speed * f).clamp(1.0, phys::FLY_MAX);
             }
@@ -1646,6 +1653,7 @@ impl App {
                 let on = self.steers();
                 self.link.send(ToServer::Steer((!on).then(Default::default)));
             }
+            "match" if self.avatar.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Drone(engine::drone::Order::Leave)),
             "match" if self.helm.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
             "waypoints" => {
                 let on = !self.settings.on(S::Marks);
@@ -1677,6 +1685,7 @@ impl App {
                     self.space_at = Some(now);
                 }
             }
+            "fly" if self.avatar.is_some() => {}
             "fly" if self.creative => self.flying = !self.flying,
             "fly" if engine::items::drives(&self.inv).is_some() => self.flying = !self.flying && !self.me.on_ground,
             "fly" if engine::items::suit_worn(&self.inv).is_some_and(|(_, s)| s.drive.is_some()) => self.note("The lunar armour is out of helium-3: use some from your hand".into()),
@@ -3910,6 +3919,7 @@ impl App {
             crate::telescope::draw(self, &mut paint, &vp, eye, fwd, lw, lh);
             // a camera drone's: its name, battery and signal ([draft])
             crate::drone::draw(self, &mut paint, lw, lh);
+            crate::avatar::draw(self, &mut paint, lw, lh);
             crate::rovers::draw(self, &mut paint);
             self.signs(&mut paint, &vp, eye);
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
@@ -4041,7 +4051,7 @@ impl App {
             let s = format!("Telescope {:.0}x, {:.0} m off{live}", s.zoom, s.reach / s.zoom);
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
-        if self.flying && self.drone.is_none() && !title {
+        if self.flying && self.drone.is_none() && self.avatar.is_none() && !title {
             let most = engine::items::drives(&self.inv).filter(|_| !self.creative && !self.spectator).map_or(f64::MAX, |d| d.speed);
             let s = format!("{} {:.0} m/s", if self.spectator { "Spectator, flying" } else { "Flying" }, self.fly_speed.min(most));
             // over the hotbar's right end (hud::layer: its pane ends 268 px right of the middle)
@@ -4310,7 +4320,7 @@ impl App {
         }
         self.steps.retain(|s| s.0 > step);
         // each step again at the time it was first taken (the server takes it at that time too)
-        let (me, h) = replay(&mut self.world, server, (hunger, (self.creative, self.spectator), !self.creative && !self.spectator && self.dead.is_none()), &self.steps, self.seat_told);
+        let (me, h) = replay(&mut self.world, server, (hunger, (self.creative, self.spectator), !self.creative && !self.spectator && self.avatar.is_none() && self.dead.is_none()), &self.steps, self.seat_told, self.avatar.as_ref().map(|a| &a.posts[..]));
         self.hunger = h;
         let off = self.me.pos - me.pos;
         // a word from before the server took this player's last edit moves it only when it must (`takes_answer`)

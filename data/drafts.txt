@@ -2101,3 +2101,9 @@ data/models/banana plant sapling.toml
 data/textures/hd/banana leaves.png
 data/models/date palm sapling.toml
 data/textures/hd/date leaves.png
+data/models/player drone.toml
+data/models/player drone.png
+data/models/player drone body.toml
+data/models/player drone body.png
+data/models/drone arm.toml
+data/models/drone arm.png

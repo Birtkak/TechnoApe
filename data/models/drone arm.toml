@@ -1,0 +1,70 @@
+# drone arm (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# an orange cuff, a steel boom, a toothed ring with a bright tip
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 0.0, 11.0]
+size = [10, 9, 10]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.0, 8.6, 13.0]
+size = [6, 12, 6]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [10.0, 20.0, 14.0]
+size = [12, 5, 4]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [10.0, 20.015, 14.0]
+size = [12, 5, 4]
+turn = [0.0, 36.0, 0.0]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [10.0, 20.03, 14.0]
+size = [12, 5, 4]
+turn = [0.0, 72.0, 0.0]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [10.0, 20.045, 14.0]
+size = [12, 5, 4]
+turn = [0.0, 108.0, 0.0]
+uv = [160, 0]
+
+[[part.boxes]]
+at = [10.0, 20.06, 14.0]
+size = [12, 5, 4]
+turn = [0.0, 144.0, 0.0]
+uv = [192, 0]
+
+[[part.boxes]]
+at = [13.0, 24.8, 15.0]
+size = [6, 6, 2]
+uv = [224, 0]
+
+[[part.boxes]]
+at = [13.0, 24.815, 15.0]
+size = [6, 6, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [240, 0]
+
+[[part.boxes]]
+at = [13.0, 24.83, 15.0]
+size = [6, 6, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 19]
+
+[[part.boxes]]
+at = [13.0, 24.845, 15.0]
+size = [6, 6, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [16, 19]

@@ -49,9 +49,9 @@ fn found_by(f: &Finding) -> String {
 /// The sun's colour on the map.
 const SUN: [f32; 3] = [1.0, 0.86, 0.45];
 
-/// Whether a place is a camera drone.
+/// Whether a place is a drone, a camera's or a player's.
 fn drone(p: &engine::ship::Place) -> bool {
-    matches!(p.what, What::Drone { .. })
+    matches!(p.what, What::Drone { .. } | What::Avatar { .. })
 }
 
 impl App {
@@ -578,8 +578,9 @@ impl App {
         let note = match p.what {
             What::Flies => "flying".into(),
             What::Docked => "docked".into(),
-            What::Drone { .. } if !p.pilot.is_empty() => "in use".into(),
+            What::Drone { .. } | What::Avatar { .. } if !p.pilot.is_empty() => "in use".into(),
             What::Drone { battery, .. } if battery < 100 => format!("{battery} %"),
+            What::Avatar { covered: false, .. } => "no robots".into(),
             _ => self.far_from(p.body as usize, rel).map_or(String::new(), nav::far_text),
         };
         Row { pick: Pick::Place(p.id), name, note: (note, GREY), icon: Some((SHIP, icon)), depth: 1, at: Some(rel) }
@@ -587,19 +588,30 @@ impl App {
 
     /// The name of drone `p`, numbered on its world as its console does.
     fn drone_name(&self, p: &engine::ship::Place) -> String {
-        let n = self.globe.places.iter().filter(|o| drone(o) && o.body == p.body).position(|o| o.id == p.id).unwrap_or(0) + 1;
-        format!("Camera drone {n}")
+        let player = |p: &engine::ship::Place| matches!(p.what, What::Avatar { .. });
+        let n = self.globe.places.iter().filter(|o| drone(o) && player(o) == player(p) && o.body == p.body).position(|o| o.id == p.id).unwrap_or(0) + 1;
+        format!("{} drone {n}", if player(p) { "Player" } else { "Camera" })
     }
 
     /// The card of drone `p`: where it is, its battery, and its view for who can have it.
     fn drone_card(&self, p: &engine::ship::Place, there: String) -> Option<Card> {
-        let What::Drone { battery, home } = p.what else { return None };
-        let mut lines = vec![line(Sign::Spot, if home { "At its dock" } else { "Away from its dock" }, WHITE), line(Sign::Fuel, format!("Battery {battery} %"), if battery > 20 { GREEN } else { AMBER })];
+        let (mut lines, held, look) = match p.what {
+            What::Drone { battery, home } => (
+                vec![line(Sign::Spot, if home { "At its dock" } else { "Away from its dock" }, WHITE), line(Sign::Fuel, format!("Battery {battery} %"), if battery > 20 { GREEN } else { AMBER })],
+                true,
+                "Look through it",
+            ),
+            What::Avatar { home, covered } => (vec![line(Sign::Spot, if home { "Over its pad" } else { "Away from its pad" }, WHITE)], covered, "Take control"),
+            _ => return None,
+        };
         let mut acts = Vec::new();
         if !p.pilot.is_empty() {
             lines.push(line(Sign::Ape, p.pilot.clone(), WHITE));
+        } else if !held {
+            lines.push(line(Sign::Warn, "No robot station reaches its pad", AMBER));
+            lines.push(line(Sign::Do, "Set one up within 32 m of it", WHITE));
         } else if self.relayed(p.body) || self.globe.console {
-            acts.push((Act::Look, "Look through it".to_string()));
+            acts.push((Act::Look, look.to_string()));
         } else {
             lines.push(line(Sign::Warn, "Go to a drone console to use it", AMBER));
             lines.push(line(Sign::Do, "Or send up a relay satellite", WHITE));

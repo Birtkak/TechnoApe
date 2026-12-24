@@ -63,6 +63,7 @@ mod dying;
 mod crucible;
 mod meteorites;
 mod space;
+mod avatars;
 mod drones;
 mod rovers;
 mod robots;

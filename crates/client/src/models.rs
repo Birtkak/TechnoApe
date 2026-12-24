@@ -2177,8 +2177,8 @@ pub struct Models {
     pub tethers: crate::tethers::Tethers,
     /// The carts this frame (ADR 0402): the body, an ore cart or not, where on the track and which way, in its frame, and its wheels' turns.
     pub carts: Vec<(usize, bool, DVec3, DVec3, f64)>,
-    /// The camera drones in sight ([draft]): the body, its middle and the way it faces.
-    pub drones: Vec<(usize, DVec3, DVec3)>,
+    /// The camera drones in sight ([draft]): the body, its middle, the way it faces, and whether it is a player drone.
+    pub drones: Vec<(usize, DVec3, DVec3, bool)>,
     /// The rovers in sight (ADR 0627).
     pub rovers: Vec<crate::rovers::Shown>,
     /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
@@ -3121,8 +3121,8 @@ impl Models {
             inst[m].push((roll, turns.rem_euclid(1.0), f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, 0.0, -0.5)), body as u32, 1.0));
         }
         // the camera drones ([draft]), hung in the air, along z
-        for &(body, at, z) in &self.drones {
-            let (Some(m), Some(&(cam, turn))) = (by_name(engine::drone::MODEL), cams.get(body)) else { continue };
+        for &(body, at, z, player) in &self.drones {
+            let (Some(m), Some(&(cam, turn))) = (by_name(if player { engine::avatar::MODEL } else { engine::drone::MODEL }), cams.get(body)) else { continue };
             if (at - cam).length() > NEAR_M {
                 continue;
             }

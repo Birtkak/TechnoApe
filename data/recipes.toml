@@ -4454,6 +4454,14 @@ grid = ["WSW", "PCP", "P P"]
 key = { W = "copper wire", S = "screen", P = "steel plate", C = "compute box" }
 out = ["drone console", 1]
 
+# The player drone ([draft]): a builder robot grown large, with a Compute Box for the radio, in a titanium frame on arms of bismuth alloy.
+# The bismuth comes from Venus alone; nothing else needs the drone (the developer: she stays optional).
+[[recipe]]
+name = "player drone"
+grid = ["ICI", "TRT", "IBI"]
+key = { I = "bismuth ingot", C = "compute box", T = "titanium plate", R = "builder robot", B = "nickel-iron battery" }
+out = ["player drone", 1]
+
 # Venus ([draft]). At a workbench. The hard suit: the space suit in a titanium shell, a motor driving its heat pump.
 [[recipe]]
 name = "hard suit"

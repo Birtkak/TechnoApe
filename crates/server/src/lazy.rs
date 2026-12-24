@@ -30,11 +30,11 @@ pub(crate) struct Loads {
 }
 
 /// Whether block `m` does something by itself as time goes: a machine of the wires or the shafts, a furnace, a crop, a sapling, a picked fruit tree.
-/// A launch gantry too, the pad its rockets land on, and a fuel loader. A wire alone does not, nor a chest or a wall. The one rule for it: a new machine that is
+/// A launch gantry too, the pad its rockets land on, a fuel loader and a player drone. A wire alone does not, nor a chest or a wall. The one rule for it: a new machine that is
 /// none of these gets its line here.
 fn runs(m: u16) -> bool {
     use engine::power::{Kind, MACHINES};
-    MACHINES.of(m).is_some_and(|p| !matches!(p.kind, Kind::Wire { .. })) || engine::shaft::SHAFTS.of(m).is_some() || engine::recipes::RECIPES.furnace(m).is_some() || engine::farm::crop_of(m).is_some() || crate::leaves::sapling_of(m).is_some() || engine::biomes::ROWS.fruit_of(m).is_some_and(|f| f.unripe == m) || crate::space::flies(m) || engine::ship::is_loader(m)
+    MACHINES.of(m).is_some_and(|p| !matches!(p.kind, Kind::Wire { .. })) || engine::shaft::SHAFTS.of(m).is_some() || engine::recipes::RECIPES.furnace(m).is_some() || engine::farm::crop_of(m).is_some() || crate::leaves::sapling_of(m).is_some() || engine::biomes::ROWS.fruit_of(m).is_some_and(|f| f.unripe == m) || crate::space::flies(m) || engine::ship::is_loader(m) || crate::avatars::is_pad(m)
 }
 
 /// What a /goto to a world still being made after `GOTO_WAIT` is told.

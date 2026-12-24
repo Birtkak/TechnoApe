@@ -5,6 +5,7 @@
 extern crate engine;
 
 mod app;
+mod avatar;
 pub mod audio;
 mod bench;
 mod ambience;
@@ -1401,6 +1402,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         scope: None,
         mount: None,
         drone: None,
+        avatar: None,
         drones: Default::default(),
         rovers: Default::default(),
         watch_sent: None,

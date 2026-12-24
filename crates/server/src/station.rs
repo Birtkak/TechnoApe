@@ -319,7 +319,7 @@ impl Server {
     pub(super) fn boarder(&self, b: Block) -> Option<usize> {
         let at = self.world.block_centre(b);
         let far = |c: &Client| c.phys.pos.distance(at);
-        (0..self.clients.len()).filter(|&i| { let c = &self.clients[i]; !c.spectator && c.vitals.dead.is_none() && c.seat.is_none() && far(c) < 5.0 }).min_by(|a, b| far(&self.clients[*a]).total_cmp(&far(&self.clients[*b])))
+        (0..self.clients.len()).filter(|&i| { let c = &self.clients[i]; !c.spectator && c.avatar.is_none() && c.vitals.dead.is_none() && c.seat.is_none() && far(c) < 5.0 }).min_by(|a, b| far(&self.clients[*a]).total_cmp(&far(&self.clients[*b])))
     }
 
     /// The crew capsules' riders sat in their cabins a tick on (`climb` moved the rockets); one whose rocket is out of sight comes aboard.

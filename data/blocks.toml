@@ -7781,6 +7781,22 @@ colour2 = [0.08, 0.09, 0.14]
 pattern = "frame"
 metal = 0.3
 
+# The player drone ([draft]; crates/engine/src/avatar.rs, crates/server/src/avatars.rs): its pad, a drone hanging over it that a player
+# far away works through as if they stood there. It gets as far as the robots of the stations that reach its pad.
+[[block]]
+id = 3205
+name = "player drone"
+model = "player drone"
+tip = ["Your hands on another world: mine, build and work machines there", "yellow: Place it within 32 m of a robot station: it flies where robots do", "Take it over at a powered drone console, or on the map with a relay satellite", "Right click it to step in from beside it"]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.78, 0.76, 0.70]
+colour2 = [0.85, 0.55, 0.14]
+pattern = "frame"
+metal = 0.3
+
 # Venus's ground ([draft], ids 2800 to 2899; crates/engine/src/bake/venus.rs). The slab: thin plates of basalt baked and
 # cracked under the hot air, lying flat, their orange from the light alone (the rock is grey-brown).
 [[block]]

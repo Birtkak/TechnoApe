@@ -8,7 +8,7 @@ use super::*;
 use engine::drone::{self, Feed, Order, Told};
 
 /// The share of its power a console needs to work, and a dock to charge.
-const WORKS: f32 = 0.2;
+pub(super) const WORKS: f32 = 0.2;
 /// Ticks between two answers that put a drone back.
 const PUT_BACK: u64 = 5;
 /// How many ticks apart those near a drone are told where it is.
@@ -51,7 +51,7 @@ pub(super) fn draws(m: u16) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.window.as_deref() == Some("drone") || d.name == drone::DOCK)
 }
 
-fn console(m: u16) -> bool {
+pub(super) fn console(m: u16) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.window.as_deref() == Some("drone"))
 }
 
@@ -85,11 +85,18 @@ impl Server {
             return;
         }
         let id = c.player.id;
+        // (with no camera drone anywhere it calls a player drone)
+        if self.drones.docks.is_empty() {
+            let mut free = self.avatars.iter().filter(|a| a.1.is_none()).map(|a| *a.0);
+            if let Some(k) = free.clone().find(|k| k.0 != at.body).or_else(|| free.next()) {
+                return self.go_through(i, k);
+            }
+        }
         let free: Vec<PileKey> = self.drones.docks.iter().filter(|(_, c)| c.pilot.is_none_or(|p| p == id)).map(|d| *d.0).collect();
         let why = if self.elec.share(key(at)) < WORKS {
             "The drone console is dark: it needs 150 W by wire"
         } else if self.drones.docks.is_empty() {
-            "No camera drone answers: place a drone dock at a base, on this planet or another"
+            "No drone answers: place a drone dock or a player drone at a base, on this planet or another"
         } else if free.is_empty() {
             "Every camera drone is being flown"
         } else {
@@ -109,6 +116,9 @@ impl Server {
     /// Client i looks from the map through the drone that is place `id` there: at a drone console with power, or from anywhere with a relay satellite over the
     /// drone's world; or is told why not.
     fn look_through(&mut self, i: usize, id: u64) {
+        if let Some(k) = self.avatars.keys().find(|k| Self::drone_id(k) == id).copied() {
+            return self.go_through(i, k);
+        }
         let (tick, c) = (self.tick, &mut self.clients[i]);
         if c.vitals.dead.is_some() || c.spectator || c.busy(tick, 2) {
             return;
@@ -179,6 +189,9 @@ impl Server {
         if let Order::Look(id) = o {
             return self.look_through(i, id);
         }
+        if o == Order::Leave && self.clients[i].avatar.is_some() {
+            return self.drop_avatar(i, None);
+        }
         let Some(f) = self.clients[i].drone else { return };
         let k = key(f.dock);
         match o {
@@ -237,7 +250,7 @@ impl Server {
     /// The drones' tick: a pilot who cannot fly on gets their own eyes back, batteries run down and fill, and those near a drone are
     /// told where it is.
     pub(super) fn drones(&mut self) {
-        if self.drones.docks.is_empty() && self.clients.iter().all(|c| c.drone.is_none()) && self.drones.told.is_empty() {
+        if self.drones.docks.is_empty() && self.avatars.is_empty() && self.clients.iter().all(|c| c.drone.is_none()) && self.drones.told.is_empty() {
             return;
         }
         let dt = 1.0 / TICK_HZ;
@@ -305,13 +318,14 @@ impl Server {
             .filter(|k| self.world.loaded(k.0 as usize))
             .map(|&k| {
                 let (p, fwd, _) = self.craft_at(k);
-                (p, drone::Seen { dock: unkey(k), pos: p.to_array(), fwd: fwd.as_vec3().to_array() })
+                (p, drone::Seen { dock: unkey(k), player: false, pos: p.to_array(), fwd: fwd.as_vec3().to_array() })
             })
+            .chain(self.avatars_seen())
             .collect();
         let mut told = std::mem::take(&mut self.drones.told);
         told.retain(|id, _| self.clients.iter().any(|c| c.player.id == *id));
         for c in &self.clients {
-            let seen: Vec<drone::Seen> = all.iter().filter(|(p, s)| c.near(*p, engine::net::SEE) && c.drone.is_none_or(|f| f.dock != s.dock)).map(|d| d.1).collect();
+            let seen: Vec<drone::Seen> = all.iter().filter(|(p, s)| c.near(*p, engine::net::SEE) && c.drone.is_none_or(|f| f.dock != s.dock) && c.avatar.as_ref().is_none_or(|a| a.pad != s.dock)).map(|d| d.1).collect();
             let was = told.entry(c.player.id).or_default();
             if *was != seen {
                 c.link.send(ToClient::Drones(seen.clone()));

@@ -191,6 +191,7 @@ impl Server {
             pipes: Default::default(),
             drills: Default::default(),
             drones: Default::default(),
+            avatars: Default::default(),
             rovers: Default::default(),
             ins: Default::default(),
             dials: Default::default(),
@@ -342,6 +343,7 @@ impl Server {
         s.note_space(&save.edits);
         s.note_loaders(&save.edits);
         s.note_drones(&save.edits);
+        s.avatars = save.edits.iter().filter(|e| crate::avatars::is_pad(e.1)).map(|e| (key(e.0), None)).collect();
         s.note_rovers(&save.edits);
         s.note_bases(&save.edits);
         s.note_robots(&save.edits);
@@ -628,7 +630,12 @@ impl Server {
         let edits = Vec::new();
         let mut players = self.absent.clone();
         for c in self.clients.iter().filter(|c| !c.player.name.is_empty()) {
-            players.insert(c.player.name.clone(), saved_in(c, &self.world));
+            let s = saved_in(c, &self.world);
+            players.insert(s.name.clone(), s);
+            // (the body of one who works through a player drone lies among the absent; what its player learnt goes with it)
+            if let Some(b) = players.get_mut(&c.player.name).filter(|_| c.avatar.is_some()) {
+                b.journal = engine::journal::JOURNAL.saved(&c.journal);
+            }
         }
         Save {
             version: save::VERSION,

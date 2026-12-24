@@ -241,6 +241,7 @@ impl Server {
                 entered: DVec3::ZERO,
                 watch: None,
                 drone: None,
+                avatar: None,
                 look: None,
                 look_span: None,
                 told_cable: None,
@@ -383,6 +384,7 @@ impl Server {
                         if let Some(j) = self.clients.iter().position(ghost) {
                             self.tell_dig(j, None);
                             self.uncraft(j);
+                            self.drop_avatar(j, None);
                             let g = &mut self.clients[j];
                             self.absent.insert(g.player.name.clone(), saved_in(g, &self.world));
                             let line = format!("{} left", std::mem::take(&mut g.player.name));
@@ -449,6 +451,8 @@ impl Server {
                         let line = format!("{} joined", self.clients[i].player.name);
                         self.say(line);
                     }
+                    // (who works through a player drone rides nothing and is put nowhere; its flight is `avatar::steer`'s)
+                    Recv::Msg(ToServer::Move { .. } | ToServer::Cart { .. } | ToServer::Rover(_) | ToServer::Touch { .. } | ToServer::Beam(_) | ToServer::Eat | ToServer::Gesture(_) | ToServer::Creative(_)) if self.clients[i].avatar.is_some() => {}
                     // a dead player stays where it fell (ADR 0040)
                     Recv::Msg(ToServer::Move { .. }) if self.clients[i].vitals.dead.is_some() => {}
                     Recv::Msg(ToServer::Move { pos, fwd, pitch }) => {
@@ -936,8 +940,10 @@ impl Server {
         self.note_loaders(&changed);
         self.note_drones(&changed);
         self.note_rovers(&changed);
+        self.note_avatars(&changed);
         self.drones();
         self.note_robots(&changed);
+        self.avatars();
         self.note_elevators(&changed);
         lap.mark("note_machines");
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
@@ -966,7 +972,7 @@ impl Server {
         }
         // a charging biter's bites (ADR 0211): `players` is `herd_players`'s order; only the living in survival
         let who: Vec<usize> = (0..self.clients.len()).filter(|&i| !self.clients[i].spectator && self.world.frame_at(self.clients[i].phys.pos) == 0).collect();
-        let prey: Vec<bool> = who.iter().map(|&i| !self.clients[i].creative && self.clients[i].vitals.dead.is_none()).collect();
+        let prey: Vec<bool> = who.iter().map(|&i| !self.clients[i].creative && self.clients[i].avatar.is_none() && self.clients[i].vitals.dead.is_none()).collect();
         let bites = self.herds.tick_with(&self.world, &players, &prey, t, steps as f64 * phys::DT);
         for (k, kind, from) in bites {
             let (what, n) = (self.herds.kinds[kind as usize].name.clone(), self.herds.kinds[kind as usize].bite);
@@ -1374,7 +1380,7 @@ impl Server {
         for (i, c) in self.clients.iter_mut().enumerate() {
             // radiation (`radiation`): the shares through the blocks over the eye and through the body's air and field
             // once a second, the players spread over it; the rate every tick (a storm bites at once)
-            if c.spectator || c.creative || c.vitals.dead.is_some() {
+            if c.spectator || c.creative || c.avatar.is_some() || c.vitals.dead.is_some() {
                 c.rad_rate = 0.0;
                 // the HUD told once that no dose comes now (bug hunt S13), not left on the last survival numbers
                 let shown = ((c.dose.msv * 10.0).round() as u32, 0, None);
@@ -1444,7 +1450,7 @@ impl Server {
             // Terra (a spectator's body is not out there: it comes back at 37; the dead and creative need none)
             if c.spectator {
                 (c.core, c.felt, c.rays) = (vitals::Core::default(), None, Default::default());
-            } else if !c.creative && c.vitals.dead.is_none() && (c.rays.done > 0 || (self.tick + i as u64).is_multiple_of(engine::net::AIR_EVERY)) {
+            } else if !c.creative && c.avatar.is_none() && c.vitals.dead.is_none() && (c.rays.done > 0 || (self.tick + i as u64).is_multiple_of(engine::net::AIR_EVERY)) {
                 let t0 = std::time::Instant::now();
                 let eye = c.phys.pos + phys::up(&self.world, c.phys.pos) * engine::world::FELT_AT;
                 self.world.march(eye, &mut c.rays, FELT_PROBES);
@@ -1495,7 +1501,7 @@ impl Server {
                 }
             }
             // and one that sends an ape somewhere, once it is there (once a second)
-            if self.tick.is_multiple_of(TICK_HZ as u64) && !c.creative && !c.spectator && c.vitals.dead.is_none() {
+            if self.tick.is_multiple_of(TICK_HZ as u64) && !c.creative && !c.spectator && c.avatar.is_none() && c.vitals.dead.is_none() {
                 if let Some(p) = engine::journal::places(&self.world, c.phys.pos) {
                     engine::journal::JOURNAL.been(&mut c.journal, p);
                 }
@@ -1558,7 +1564,7 @@ impl Server {
             for c in &mut self.clients {
                 c.sent_hand = holds(c);
             }
-            let players: Vec<(bool, Player)> = self.clients.iter().map(|c| (c.spectator, Player { hand: c.sent_hand.0, wear: c.sent_hand.1, off: c.sent_hand.2, ..c.player.clone() })).collect();
+            let players: Vec<(bool, Player)> = self.clients.iter().map(|c| (c.spectator, self.sleeper(c).unwrap_or_else(|| Player { hand: c.sent_hand.0, wear: c.sent_hand.1, off: c.sent_hand.2, ..c.player.clone() }))).collect();
             for c in &self.clients {
                 // a spectator is sent to itself only (ADR 0202)
                 c.link.send(ToClient::Players(players.iter().filter(|(ghost, p)| !ghost || p.id == c.player.id).map(|p| p.1.clone()).collect()));
@@ -1627,6 +1633,11 @@ impl Server {
             .filter(|c| !c.spectator)
             .map(|c| {
                 use engine::net::{gesture, Mover};
+                // (one who works through a player drone is seen where their body stands)
+                if let Some(b) = self.sleeper(c) {
+                    let p = DVec3::from_array(b.pos);
+                    return (p, Mover { gesture: 0, id: b.id, pos: b.pos, fwd: b.fwd, pitch: 0.0, state: Mover::GROUND, swing: 0, hurt: 0 });
+                }
                 let p = &c.phys;
                 let up = phys::up(world, p.pos);
                 let bit = |on: bool, b: u8| if on { b } else { 0 };
@@ -1766,6 +1777,7 @@ impl Server {
     fn leave(&mut self, i: usize) {
         self.tell_dig(i, None);
         self.uncraft(i);
+        self.drop_avatar(i, None);
         let c = self.clients.swap_remove(i);
         if c.player.name.is_empty() {
             // no name, no save to keep its things in: they stay where it stood
@@ -1845,6 +1857,9 @@ fn deeper(was: &mut Option<(Option<usize>, bool)>, world: &World, air: &engine::
 /// The step's input with the flight `c` may make: any in creative, else what a suit's drive gives, its helium-3 burnt
 /// (`items::flown`).
 fn drive(c: &mut Client, world: &World, inp: Input) -> Input {
+    if c.avatar.is_some() {
+        return engine::avatar::steer(inp);
+    }
     if c.creative || inp.fly <= 0.0 {
         return inp;
     }
@@ -1858,6 +1873,9 @@ fn drive(c: &mut Client, world: &World, inp: Input) -> Input {
 /// The step's input with the jetpack `c` wears (ADR 0402), the step's steam taken out of it when it or the grapple gun's hook will
 /// pull: creative uses none.
 fn jet(c: &mut Client, world: &World, inp: Input) -> Input {
+    if c.avatar.is_some() {
+        return inp;
+    }
     let inp = Input { jet: items::jets(&c.slots), wings: items::wings(&c.slots), ..inp };
     if c.seat.is_some() {
         return inp;
@@ -1898,7 +1916,11 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     let held = held || c.was.length() <= phys::HOOK_PULL + 1.0 && phys::hooked(world, before, inp).is_some();
     let (now, hit) = if held { (c.phys.vel, 0.0) } else { vitals::impact(c.was, before, &c.phys, phys::DT) };
     c.was = now;
-    if c.creative {
+    // (a player drone needs no air, food or warmth, and is held to its robots' reach)
+    if let Some(a) = &c.avatar {
+        engine::avatar::hold(world, &a.posts, before.pos, &mut c.phys);
+    }
+    if c.creative || c.avatar.is_some() {
         (c.breath, c.core, c.felt, c.rays, c.air, c.dose) = (vitals::Breath::default(), vitals::Core::default(), None, Default::default(), vitals::AirClock::default(), Default::default());
         return;
     }

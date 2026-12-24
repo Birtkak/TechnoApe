@@ -457,6 +457,8 @@ pub const FIRE: &str = "fire";
 pub const SPARK: &str = "spark";
 /// The kind of a hoe (simple farming, ADR 0285): no block names it either; the place button tills with it.
 pub const HOE: &str = "hoe";
+/// The kind of a tool that digs what every kind digs (`Tool::kind` None).
+pub const ALL: &str = "all";
 /// The item a fire tool's light uses up.
 pub const TINDER: &str = "tinder";
 
@@ -601,6 +603,12 @@ pub fn hard_rock(d: &crate::blocks::Def) -> bool {
     d.tool.as_deref() == Some("pick") && !d.loose
 }
 
+/// Whether a stack is built into what holds it (the player drone's arm, `avatar`): it never leaves its slot, nor wears.
+pub fn fixed(s: Slot) -> bool {
+    static ARM: std::sync::LazyLock<Option<u16>> = std::sync::LazyLock::new(|| ITEMS.named(crate::avatar::ARM));
+    s.is_some_and(|s| Some(s.item) == *ARM)
+}
+
 /// The tool a stack is, if it is one.
 pub fn tool(s: Option<Stack>) -> Option<&'static Tool> {
     ITEMS.get(s?.item)?.tool.as_ref()
@@ -660,6 +668,10 @@ pub fn left(s: Option<Stack>) -> Option<u16> {
 /// One dig's wear on the tool in `slot`: true when that was its last and it is gone (ADR 0047), leaving in the
 /// slot one of what its row `leaves` (a metal tool's stick), else nothing; the caller's ledger counts both.
 pub fn wear(slot: &mut Slot) -> bool {
+    // (a drone's own arm does not wear)
+    if fixed(*slot) {
+        return false;
+    }
     let Some(s) = slot.as_mut().filter(|s| tool(Some(**s)).is_some()) else { return false };
     s.payload += 1;
     if left(Some(*s)) == Some(0) {
@@ -721,10 +733,10 @@ impl Items {
                 (None, None) => None,
                 (Some(kind), Some(head)) => {
                     let m = f.material.iter().find(|m| &m.name == head).ok_or(format!("item '{}': no material '{head}' for its head", r.name))?;
-                    if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == FIRE || kind == SPARK || kind == HOE) || r.stack != 1 {
-                        return Err(format!("item '{}': a tool is one of {:?}, \"{FIRE}\", \"{SPARK}\" or \"{HOE}\", and stacks by one", r.name, crate::blocks::TOOLS));
+                    if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == FIRE || kind == SPARK || kind == HOE || kind == ALL) || r.stack != 1 {
+                        return Err(format!("item '{}': a tool is one of {:?}, \"{FIRE}\", \"{SPARK}\", \"{HOE}\" or \"{ALL}\", and stacks by one", r.name, crate::blocks::TOOLS));
                     }
-                    Some(Tool { kind: Some(kind.clone()), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None, draws: m.draws, watts: m.watts, metal: m.metal })
+                    Some(Tool { kind: Some(kind.clone()).filter(|k| k != ALL), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None, draws: m.draws, watts: m.watts, metal: m.metal })
                 }
                 _ => return Err(format!("item '{}': a tool names both its kind and its head", r.name)),
             };
@@ -1048,6 +1060,9 @@ pub fn stacks(item: u16, n: u32) -> impl Iterator<Item = Stack> {
 /// same item as many as it has room for (the rest stay); a whole stack onto another item swaps the two. False
 /// when nothing moved: an empty `from`, `n` of 0 or more than it holds, a part onto another item, a full stack.
 pub fn rule(from: &mut Slot, to: &mut Slot, n: u16) -> bool {
+    if fixed(*from) || fixed(*to) {
+        return false;
+    }
     let Some(f) = *from else { return false };
     if n == 0 || n > f.n {
         return false;

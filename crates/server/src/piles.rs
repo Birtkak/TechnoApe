@@ -564,7 +564,7 @@ impl Server {
         let c = &mut self.clients[i];
         let k = c.hand as usize;
         match (c.slots[k], (0..n).find(|j| slots[*j].is_none())) {
-            (Some(st), Some(j)) => {
+            (Some(st), Some(j)) if !items::fixed(Some(st)) => {
                 slots[j] = Some(Stack { n: 1, ..st });
                 c.slots[k] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
             }
@@ -590,6 +590,10 @@ impl Server {
 
     pub(super) fn use_block(&mut self, i: usize, at: Block, changed: &mut Vec<(Block, u16)>) {
         if !self.exists(at) {
+            return;
+        }
+        // a player drone's pad: worked through from beside it; and a drone sits on nothing and flies nothing (`avatars`)
+        if self.use_avatar(i, at) {
             return;
         }
         // a power pole with the line coil or a pick in hand ([draft])
@@ -813,7 +817,7 @@ impl Server {
             return;
         }
         let world = &self.world;
-        let mut heads: Vec<(Block, &mut Client)> = self.clients.iter_mut().filter(|c| !c.creative && !c.spectator && c.vitals.dead.is_none())
+        let mut heads: Vec<(Block, &mut Client)> = self.clients.iter_mut().filter(|c| !c.creative && !c.spectator && c.avatar.is_none() && c.vitals.dead.is_none())
             .map(|c| (world.block_at(c.phys.pos + phys::up(world, c.phys.pos) * phys::EYE), c)).collect();
         for &(b, m) in &rocks {
             for (eye, c) in heads.iter_mut() {
@@ -1230,7 +1234,7 @@ impl Server {
     /// bugs/2026-11-26_14-45-48): laid as a pile, not retaken while it stands there (`Client::laid`, `pick_up`).
     fn put_down(&mut self, i: usize, k: usize, at: Block, n: u16) -> bool {
         let c = &self.clients[i];
-        let Some(st) = c.slots.get(k).copied().flatten().filter(|st| k < items::HOTBAR && n > 0 && n <= st.n) else { return false };
+        let Some(st) = c.slots.get(k).copied().flatten().filter(|st| !items::fixed(Some(*st)) && k < items::HOTBAR && n > 0 && n <= st.n) else { return false };
         if c.vitals.dead.is_some() || !self.exists(at) || BLOCKS.solid(self.world.block(at)) || self.world.block_centre(at).distance(c.phys.pos) > PILE_REACH {
             return false;
         }
@@ -1309,7 +1313,7 @@ impl Server {
             }
             (_, Holder::Grid | Holder::Ground) => {
                 let Some(s) = a.as_mut().and_then(|a| a.get_mut(fi)) else { return false };
-                let Some(st) = s.filter(|st| n > 0 && n <= st.n) else { return false };
+                let Some(st) = s.filter(|st| n > 0 && n <= st.n && !items::fixed(Some(*st))) else { return false };
                 *s = Some(Stack { n: st.n - n, ..st }).filter(|o| o.n > 0);
                 if to.0 == Holder::Grid {
                     made.push((st.item, -(n as i64)));

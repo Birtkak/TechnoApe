@@ -589,6 +589,8 @@ pub(crate) struct App {
     pub(crate) mount: Option<crate::telescope::Mount>,
     /// The camera drone this player flies ([draft], `drone`), and the others near the view by their docks.
     pub(crate) drone: Option<crate::drone::View>,
+    /// The player drone this player works through ([draft], `avatar`).
+    pub(crate) avatar: Option<crate::avatar::Worn>,
     /// The rovers near, the one driven and the one looked at (ADR 0627, `rovers`).
     pub(crate) rovers: crate::rovers::Rovers,
     pub(crate) drones: std::collections::BTreeMap<(u16, u8, i32, i32, i32), crate::drone::Near>,

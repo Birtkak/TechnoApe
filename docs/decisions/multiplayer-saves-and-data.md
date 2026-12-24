@@ -123,6 +123,25 @@ for a server that sends no `Looks`).
 - **Tests that hold it:** `drones::a_drone_on_luna_is_flown_from_terra`, `drones::the_picture_ends_when_it_must`,
   `drones::a_console_says_why_it_shows_nothing`, `drone::tests`.
 
+### A player drone is worked through as if its pilot stood there [number at merge, 2026-12-24]
+- The developer asked: going to Venus lets you build the "Player Drone", an item put on each planet you conquered and controlled "like a normal
+  player with limited flight and tools", to fix and expand factories from a distance, "limited to robot coverage". Its pad is one block
+  (`player drone`); four bismuth ingots, which only Venus gives, are in its recipe, and nothing else needs one, so she stays optional.
+- **The pilot's own `Client` becomes the drone** (`server::avatars`): its place, its slots and its look change, so every rule of digging,
+  building, crafting, chests and machines holds for it with no second set of rules, and no new way in for a cheat. The body is kept in
+  `Server::absent` as one who left the server is, seen where it stands, unharmed, and carried on by a ship or station it stands in. The
+  drone nobody flies lies there too, under a name with a control character that no player can have: no save, map or generation version
+  changed. A save made meanwhile holds both.
+- **It flies where robots do:** within `robots::REACH_M` (32 m) of any station of the network that reaches its pad. Stations need no
+  power for that, or a base whose power failed could not be mended from afar. Client and server hold it with the same `avatar::hold`.
+- **Taken over** on the map (the Land view, "Take control") at a drone console with power, or from anywhere with a relay satellite over
+  its world; by a console when there is no free camera drone; by right click on its pad beside it. X leaves it, and it hangs there with its things.
+- **Limited:** it always hovers, 6 m/s or 12 with sprint; its own tool in slot 0 digs rock, wood and earth as steel does, never wears
+  and cannot be taken out (`items::fixed`); other tools can be carried to it. It needs no air, food or warmth and is not hurt. It takes no
+  helm, seat, lift, cart, rover or console, and leaves no journal page of a place. The pad dug up drops what it held, without the tool.
+- Taste defaults, the developer's to change: all of the above numbers, no battery, no harm, one pilot a drone, no delay in the signal.
+- **Tests that hold it:** `server` `tests::avatars` (all), `avatar::tests::it_stays_where_the_robots_reach`.
+
 ### A body with something running on it is loaded from the server's start [0571, 2026-12-22]
 - Machines run on every loaded body, near a player or not, but a body past Luna was a stub after a start until somebody went there: a
   factory on Mars stood still from each restart to the next visit. Now a save's edits are read once at the load
