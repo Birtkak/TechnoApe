@@ -81,7 +81,7 @@ impl Server {
         let c = &self.clients[i];
         let Some(body) = c.factory else { return };
         let near = c.phys.pos;
-        let body = body.unwrap_or_else(|| self.world.nearest(near) as u16);
+        let body = body.unwrap_or_else(|| self.world.near(near) as u16);
         let all = seen.entry(body).or_insert_with(|| self.look_over(body));
         let mut o = Overview { body, machines: all.len() as u32, rates: self.factory.count.rates(body), asleep: !self.world.loaded(body as usize), ..Default::default() };
         o.drawn = self.elec.readings().filter(|r| r.0 == body).map(|r| r.1.drawn).sum();
