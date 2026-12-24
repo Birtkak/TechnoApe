@@ -94,9 +94,9 @@ pub struct Rock {
     pub shape: u8,
     pub colour: [f32; 3],
     /// How it lay at world time 0, about what it turns, and how fast, radians a second.
-    lay: DQuat,
-    axis: DVec3,
-    spin: f64,
+    pub(crate) lay: DQuat,
+    pub(crate) axis: DVec3,
+    pub(crate) spin: f64,
 }
 
 impl Rock {
@@ -129,25 +129,25 @@ impl Frame {
     }
 }
 
-fn mix(mut h: u64) -> u64 {
+pub(crate) fn mix(mut h: u64) -> u64 {
     h = (h ^ (h >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     h = (h ^ (h >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     h ^ (h >> 31)
 }
 
 /// A rock's numbers from its own, 0 to 1 each, one after the other.
-struct Dice(u64);
+pub(crate) struct Dice(pub(crate) u64);
 impl Dice {
-    fn next(&mut self) -> f64 {
+    pub(crate) fn next(&mut self) -> f64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         (mix(self.0) >> 11) as f64 / (1u64 << 53) as f64
     }
-    fn way(&mut self) -> DVec3 {
+    pub(crate) fn way(&mut self) -> DVec3 {
         DVec3::new(self.next() - 0.5, self.next() - 0.5, self.next() - 0.5).normalize_or(DVec3::Z)
     }
 }
 
-fn smooth(a: f64, b: f64, x: f64) -> f64 {
+pub(crate) fn smooth(a: f64, b: f64, x: f64) -> f64 {
     let k = ((x - a) / (b - a)).clamp(0.0, 1.0);
     k * k * (3.0 - 2.0 * k)
 }
