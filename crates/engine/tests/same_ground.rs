@@ -70,6 +70,10 @@ fn a_new_world_is_the_same_on_every_system() {
     now.push(format!("Terra cave lakes {} {:016x}", lakes.len(), h.finish()));
     assert_eq!(now, LOCKED, "{now:#?}");
 }
+fn lines(gen: u8) -> Vec<String> {
+    ground(256, gen).iter().map(|b| format!("{} {} {:016x}", b.0, b.1, b.2)).collect()
+}
+
 const LOCKED: [&str; 61] = [
     "Terra 1920 14ffb8aa6991ac9f",
     "Luna 120 700561fcf6cdc244",
@@ -134,10 +138,10 @@ const LOCKED: [&str; 61] = [
     "Terra cave lakes 6692 8258734ef1a85ff2",
 ];
 
-/// A world from before the solar system (`world::PLANETS`) keeps its six worlds and their ground, block for block.
+/// A world from before the solar system (`world::PLANETS`) keeps its six worlds, their ground and their trees, block for block.
 #[test]
 fn an_older_world_keeps_its_ground() {
-    let now: Vec<String> = ground(256, engine::world::SAME_MATHS).iter().map(|b| format!("{} {} {:016x}", b.0, b.1, b.2)).collect();
+    let now = lines(engine::world::SAME_MATHS);
     assert_eq!(
         now,
         [
