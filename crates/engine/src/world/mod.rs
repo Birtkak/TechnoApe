@@ -25,7 +25,7 @@ pub use ceiling::Ceiling;
 mod solid;
 pub use solid::*;
 mod frames;
-pub use frames::lazy_row;
+pub use frames::{lazy_row, unmade_row, UNMADE};
 mod reach;
 pub(crate) use reach::Reach;
 mod edits;

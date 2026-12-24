@@ -917,7 +917,11 @@ def horizon(k):
 
 
 WORLDS = {"terra": lambda h: ("limestone", 4) if abs(h) > 0.8 else ("grass", 1) if -0.2 < h < 0.5 else ("mandrill blue rich", 3), "luna": lambda h: ("regolith", 3), "mars": lambda h: ("terracotta rich", 3),
-          "jupiter": lambda h: ("sandstone", 3) if int(h * 6 + 9) % 2 else ("terracotta rich", 4), "callisto": lambda h: ("shale", 1), "venus": lambda h: ("yellow petal rich", 4), "mercury": lambda h: ("granite", 1), "station": lambda h: (STEEL, 4)}
+          "jupiter": lambda h: ("sandstone", 3) if int(h * 6 + 9) % 2 else ("terracotta rich", 4), "callisto": lambda h: ("shale", 1), "venus": lambda h: ("yellow petal rich", 4), "mercury": lambda h: ("granite", 1), "station": lambda h: (STEEL, 4),
+          "io": lambda h: ("yellow petal rich", 2) if abs(h) < 0.6 else ("ochre", 1), "titan": lambda h: ("ochre", 3), "saturn": lambda h: ("sandstone", 4) if int(h * 6 + 9) % 2 else ("sandstone", 3),
+          "uranus": lambda h: ("verdigris rich", 4), "neptune": lambda h: ("mandrill blue rich", 2), "pluto": lambda h: ("red tholin", 2) if -0.4 < h < 0 else ("limestone", 3),
+          # (the other moons share two: at this size they look alike; `LIKE` in crates/client/src/dials.rs says which)
+          "ice moon": lambda h: ("ice", 4), "small rock": lambda h: ("moonlet dust", 1)}
 
 
 def nav_table(k):
@@ -931,6 +935,8 @@ def nav_table(k):
         k.part = f"globe {name}"
         k.hinge[k.part] = (16, 24, 16)
         ball(k, (16, 24, 16), 6, of)
+        if name == "saturn":
+            k.drum((16, 23.5, 16), (1, 18), "y", "sandstone", 2, 3)
 
 
 def lump(ramp, i):

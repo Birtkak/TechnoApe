@@ -36,9 +36,8 @@ impl App {
         self.mount = Some(Mount { at: b, held: None, sky: None });
         self.glass = self.glass.max(FIRST_ZOOM);
         if let Some(luna) = engine::bodies::moon(&self.world.rows) {
-            if let Some(l) = self.world.lazy.get(luna).and_then(Option::as_ref).filter(|l| !l.loaded) {
-                let (row, seed, n, hash) = (self.world.rows[luna].clone(), l.seed, self.world.bodies[luna].n, l.hash);
-                self.globe.ask_with(luna, move || row.bake.as_ref()?.for_hash(seed, n, hash));
+            if let Some(map) = self.world.later_map(luna) {
+                self.globe.ask_with(luna, map);
             }
         }
     }
