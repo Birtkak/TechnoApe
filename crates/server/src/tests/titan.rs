@@ -1,0 +1,169 @@
+//! Titan (`server::floods`, `server::vents`, `server::rovers`): her valleys flood, her volcanoes spit slush, a boat sails her seas.
+use super::*;
+use engine::floods::{Phase, RISE_S, WARN_S};
+use engine::items::{Stack, ITEMS};
+use engine::rover::{self, Drive, Order, Stick};
+use engine::{boat, vents};
+use glam::IVec3;
+
+type L = Link<ToServer, ToClient>;
+
+/// A server of a small new world with one creative player landed on Titan, and which body she is.
+fn on_titan() -> (Server, L, usize) {
+    let (tx, rx) = channel();
+    let mut s = Server::baked_warp(1024, 64, 3, 0.0, engine::world::GENERATION, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    c.send(ToServer::Chat("/creative".into()));
+    let t = engine::bodies::find("titan").unwrap();
+    let t0 = std::time::Instant::now();
+    c.send(ToServer::Chat("/goto titan".into()));
+    while !s.world.loaded(t) || s.world.frame_at(s.clients[0].phys.pos) != t {
+        assert!(t0.elapsed().as_secs() < 180, "Titan never came in");
+        s.tick();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    s.tick();
+    drain(&c);
+    (s, c, t)
+}
+
+fn chat(l: &L) -> Vec<String> {
+    drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect()
+}
+
+/// The clock set, the player hung 30 m over unit direction `d`, and `secs` seconds run.
+fn at(s: &mut Server, t: usize, d: DVec3, clock: Option<f64>, secs: usize) {
+    if let Some(c) = clock {
+        s.set_clock(c);
+        s.tick();
+    }
+    let b = &s.world.bodies[t];
+    s.clients[0].phys.pos = b.centre + d * (b.height(d).max(b.radius) + 30.0);
+    (0..secs * 20).for_each(|_| s.tick());
+}
+
+/// A flood warns who is in its valley, washes the machines and belts it reaches loose and leaves walls, and all outside its marks, alone.
+#[test]
+fn a_flood_washes_its_valley_and_no_more() {
+    let (mut s, l, t) = on_titan();
+    let body = s.world.bodies[t].clone();
+    let valleys = s.world.valleys(t).to_vec();
+    println!("{} valleys on a world {:.0} m in radius, {} vents", valleys.len(), body.radius, s.world.vents(t).len());
+    assert!(!valleys.is_empty() && s.world.valleys(0).is_empty());
+    let v = valleys[0].clone();
+    let rest = body.layer_r(body.lakes.unwrap().0);
+    // on its low ground, clear of its mouths, and on the first ground outside the marks
+    let (a, b) = v.mid.any_orthonormal_pair();
+    let round: Vec<DVec3> = (0..64).flat_map(|k| (0..200).map(move |r| (k as f64 / 64.0 * std::f64::consts::TAU, r as f64 * 3.0))).map(|(k, r)| (v.mid + (a * k.cos() + b * k.sin()) * (r / body.radius)).normalize()).collect();
+    let low = *round.iter().filter(|d| s.world.valley_of(t, **d) == Some(0) && v.share(**d, body.radius) > 0.95 && (rest + 0.5..rest + 2.0).contains(&body.height(**d))).min_by(|a, b| body.height(**a).total_cmp(&body.height(**b))).expect("a bank");
+    let dry = *round.iter().find(|d| s.world.valley_of(t, **d).is_none() && body.height(**d) > rest + 1.0).expect("dry land");
+    let (steel, chest) = (BLOCKS.id("steel"), BLOCKS.id("chest"));
+    let cell = |s: &Server, d: DVec3| s.world.air_over_ground(t, d);
+    let (wash, safe) = (cell(&s, low), cell(&s, dry));
+    let wall = Block { pos: wash.pos + IVec3::X * 2, ..wash };
+    let high = Block { pos: wash.pos + IVec3::Z * 9, ..wash };
+    for (c, m) in [(wash, chest), (safe, chest), (wall, steel), (high, chest)] {
+        s.world.set_block(c, m);
+    }
+    s.clients[0].valley = None;
+    let f = s.world.flood_now(t, 0).unwrap();
+    at(&mut s, t, low, Some(f.start - WARN_S - 5.0), 2);
+    let said = chat(&l);
+    assert!(said.iter().any(|l| l.contains("flood valley")), "{said:?}");
+    assert_eq!(s.world.block(wash), chest);
+    at(&mut s, t, low, Some(f.start - WARN_S + 1.0), 2);
+    let said = chat(&l);
+    assert!(said.iter().any(|l| l.contains("floods in 5 minutes")), "{said:?}");
+    assert_eq!((s.world.flood_now(t, 0).unwrap().phase(s.world.time), s.world.block(wash)), (Phase::Gathers, chest));
+    at(&mut s, t, low, Some(f.start + RISE_S + 1.0), 6);
+    let said = chat(&l);
+    assert!(said.iter().any(|l| l.contains("rising")), "{said:?}");
+    assert_eq!([wash, safe, wall, high].map(|c| s.world.block(c)), [AIR, chest, steel, chest]);
+}
+
+/// A river somebody had built by before floods were known never floods, nor do those it joins, and it is told and kept as the quiet vents are.
+#[test]
+fn a_valley_with_an_older_base_stays_dry() {
+    let (mut s, l, t) = on_titan();
+    let v = s.world.valleys(t)[0].clone();
+    let home = s.world.air_over_ground(t, v.mid);
+    let d = (s.world.block_centre(home) - s.world.bodies[t].centre).normalize();
+    let k = s.world.valley_of(t, d).or_else(|| Some(0)).unwrap();
+    let there = s.world.air_over_ground(t, s.world.valleys(t)[k].mouths[0]);
+    let k = s.world.valley_of(t, (s.world.block_centre(there) - s.world.bodies[t].centre).normalize()).unwrap_or(k);
+    let at_it = s.world.valley_of(t, s.world.valleys(t)[k].mouths[0]).is_some();
+    let c = if at_it { there } else { home };
+    s.world.set_block(c, BLOCKS.id("steel"));
+    s.world.quiet.clear();
+    (0..25).for_each(|_| s.tick());
+    let with = s.world.valleys(t)[k].with;
+    for (n, o) in s.world.valleys(t).iter().enumerate() {
+        assert_eq!(s.world.flood_now(t, n).is_none(), o.with == with, "valley {n}");
+    }
+    assert!(drain(&l).iter().any(|m| matches!(m, ToClient::QuietVents(_))));
+}
+
+/// An ice volcano shakes, warns, lays its slush over what is built in its area, and nothing burns.
+#[test]
+fn an_ice_volcano_buries_its_area_in_slush() {
+    let (mut s, l, t) = on_titan();
+    let body = s.world.bodies[t].clone();
+    let all = s.world.vents(t).to_vec();
+    assert!(!all.is_empty(), "no ice volcano");
+    let (k, v) = (0, all[0]);
+    let e = v.eruption(body.map().unwrap().seed as u64, k, 2.0 * v.every());
+    let round = |far: f64| (v.dir + v.dir.any_orthonormal_vector() * (far / body.radius).tan()).normalize();
+    let steel = BLOCKS.id("steel");
+    let (inside, outside) = (s.world.air_over_ground(t, round(e.flow * 0.4)), s.world.air_over_ground(t, round(v.reach + 3.0)));
+    s.world.set_block(inside, steel);
+    s.world.set_block(outside, steel);
+    s.clients[0].vent = None;
+    at(&mut s, t, v.dir, Some(e.start - vents::WARN_S - 5.0), 2);
+    let said = chat(&l);
+    assert!(said.iter().any(|l| l.starts_with("Ice volcano")), "{said:?}");
+    at(&mut s, t, v.dir, Some(e.start - vents::WARN_S + 1.0), 2);
+    let said = chat(&l);
+    assert!(said.iter().any(|l| l.contains("ice volcano erupts")), "{said:?}");
+    at(&mut s, t, v.dir, Some(e.start + vents::LASTS_S - 4.0), 6);
+    let made = s.world.block(inside);
+    assert_eq!((BLOCKS.name(made), s.world.block(outside)), ("ice slush", steel));
+    assert!(s.world.bodies[t].melts().iter().any(|m| m.dir == v.dir));
+}
+
+/// A boat is put down on the sea alone, and sailed by the client in its seat.
+#[test]
+fn a_boat_sails_the_methane_sea() {
+    let (mut s, l, t) = on_titan();
+    let body = s.world.bodies[t].clone();
+    let shore = DVec3::from_array(body.map().unwrap().spawn);
+    let rest = body.layer_r(body.lakes.unwrap().0);
+    let (a, b) = shore.any_orthonormal_pair();
+    let sea = (2..200).flat_map(|r| (0..32).map(move |k| (k as f64 / 32.0 * std::f64::consts::TAU, r as f64 * 3.0))).map(|(k, r)| (shore + (a * k.cos() + b * k.sin()) * (r / body.radius)).normalize()).find(|d| body.height(*d) < rest - 4.0).expect("the sea by the landing place");
+    let on = s.world.block_at(body.centre + sea * (rest - 0.6));
+    s.clients[0].phys.pos = body.centre + sea * (rest + 0.5) + a * 2.0;
+    s.clients[0].slots[0] = Some(Stack::new(ITEMS.named(boat::ITEM).unwrap(), 1));
+    s.clients[0].hand = 0;
+    assert!(s.put_rover(0, on));
+    let told = chat(&l);
+    assert_eq!(s.rovers.list.len(), 1, "{told:?}");
+    let (id, from) = (s.rovers.list[0].id, s.rovers.list[0].at);
+    l.send(ToServer::Rover(Order::Ride(id)));
+    s.tick();
+    assert_eq!(s.rovers.list[0].seats[0], Some(s.clients[0].player.id));
+    let mut d: Drive = from;
+    for _ in 0..80 {
+        for _ in 0..3 {
+            boat::step(&s.world, &mut d, Stick { go: 1.0, ..Default::default() }, 1.0 / (3.0 * TICK_HZ));
+        }
+        l.send(ToServer::Rover(Order::Drive { id, at: d, lamp: false }));
+        s.tick();
+    }
+    let now = s.rovers.list[0].at;
+    println!("sailed {:.0} m", now.pos.distance(from.pos));
+    assert!(now.pos.distance(d.pos) < 0.5 && now.pos.distance(from.pos) > 15.0);
+    // it is saved as a boat
+    assert_eq!(s.crafts_file().into_iter().map(|c| c.1).collect::<Vec<_>>(), [boat::ITEM]);
+    let _ = rover::KINDS;
+}

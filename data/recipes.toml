@@ -1741,6 +1741,7 @@ seconds = 10
 # (45 % of a 1500 kg block, 751 kg: shortcut, its other oxides stay in the melt, not followed).
 [chem]
 "ice" = "50 H2O"
+"stained ice" = "50 H2O"
 "empty tank" = "1 tank"
 "water tank" = "50 H2O + 1 tank"
 "hydrogen tank" = "50 H2 + 1 tank"
@@ -5381,6 +5382,75 @@ heat = 500
 seconds = 20
 machine = "chemical reactor"
 
+# The two works that can feed a fleet (the developer, 2026-12-24), a block each. The fuel works drinks a lake as the pump does and splits ice for
+# the oxygen, its hydrogen let go: 25 kmol of methane and 25 of oxygen, sixteen canisters, what the pump, an electrolyser and a reactor
+# together make in a minute and a half.
+[[recipe]]
+name = "fuel works"
+grid = ["SMS", "PEP", "SRS"]
+key = { S = "steel plate", M = "methane pump", P = "copper pipe", E = "electrolyser", R = "chemical reactor" }
+out = ["fuel works", 1]
+
+[[furnace]]
+block = "fuel works"
+top = 120
+rise = 40
+fall = 20
+powered = true
+stands = "methane"
+
+[[melt]]
+name = "fuel from a lake"
+in = ["stained ice", 1]
+with = ["empty canister", 16]
+out = ["propellant canister", 16]
+heat = 80
+seconds = 12
+machine = "fuel works"
+air = { CH4 = 25.0, H2 = -50.0 }
+
+# (what an ice volcano's slush is shovelled up as)
+[[melt]]
+name = "fuel from a lake and clean ice"
+in = ["ice", 1]
+with = ["empty canister", 16]
+out = ["propellant canister", 16]
+heat = 80
+seconds = 12
+machine = "fuel works"
+air = { CH4 = 25.0, H2 = -50.0 }
+
+# The plastic works cracks soot at a glow and wastes none of its gas: twice the plastic a block, eight times as fast as the reactor.
+[[recipe]]
+name = "plastic works"
+grid = ["SRS", "HCH", "SXS"]
+key = { S = "steel plate", R = "chemical reactor", H = "electric heater", C = "circuit board", X = "extruder" }
+out = ["plastic works", 1]
+
+[[furnace]]
+block = "plastic works"
+top = 700
+rise = 60
+fall = 15
+powered = true
+
+[[melt]]
+name = "plastic by the load"
+in = ["soot sand", 2]
+out = ["plastic", 32]
+heat = 500
+seconds = 10
+machine = "plastic works"
+
+# Canisters where no aluminium is: wound of plastic (a play amount, as the duralumin ones).
+[[melt]]
+name = "press plastic canisters"
+in = ["plastic", 8]
+out = ["empty canister", 2]
+heat = 1
+seconds = 4
+machine = "hydraulic press"
+
 # Wings of plastic film on aluminium ribs.
 [[recipe]]
 name = "wings"
@@ -5408,6 +5478,13 @@ name = "rover"
 grid = ["TPT", "ABA", "RDR"]
 key = { T = "duralumin tube", P = "solar panel", A = "aluminium plate", B = "nickel-iron battery", R = "rubber", D = "drive unit" }
 out = ["rover", 1]
+
+# The boat (`engine::boat`): an aluminium hull lined with plastic, round the rover's battery and drive unit.
+[[recipe]]
+name = "boat"
+grid = ["APA", "ABA", "ADA"]
+key = { A = "aluminium plate", P = "plastic", B = "nickel-iron battery", D = "drive unit" }
+out = ["boat", 1]
 
 [[recipe]]
 name = "rover charger"

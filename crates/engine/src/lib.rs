@@ -23,6 +23,7 @@ pub mod balloon;
 pub mod prof;
 pub mod biomes;
 pub mod blocks;
+pub mod boat;
 pub mod breakup;
 pub mod bodies;
 pub mod belt;

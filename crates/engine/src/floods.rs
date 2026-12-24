@@ -64,6 +64,15 @@ fn beside(g: &Grid, c: u32) -> [u32; 4] {
     })
 }
 
+/// The eight cells round `c`: a flood goes through a corner too.
+fn round(g: &Grid, c: u32) -> [u32; 8] {
+    let (f, i, j) = g.fij(c);
+    [(-1i64, 0i64), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)].map(|(a, b)| {
+        let (x, y) = (i as i64 + a, j as i64 + b);
+        if (0..g.m as i64).contains(&x) && (0..g.m as i64).contains(&y) { g.idx(f, x as usize, y as usize) } else { g.locate(g.dir_at(f, x as f64 + 0.5, y as f64 + 0.5)) }
+    })
+}
+
 /// Steps from the cells of `from` over cells `on` says, up to `most`: each cell reached and how far.
 fn spread(g: &Grid, from: impl Iterator<Item = u32>, most: u32, on: impl Fn(u32) -> bool) -> FxMap<u32, u32> {
     let mut far: FxMap<u32, u32> = from.map(|c| (c, 0)).collect();
@@ -125,21 +134,24 @@ pub fn of(map: &Map) -> Floods {
     }
     found.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1[0].cmp(&b.1[0])));
     found.truncate(VALLEYS);
-    // each river's low ground: all that is nearer to it than to another or to the open sea, as the liquid would go
-    let low = |c: u32| !wet(c) && (map.h[c as usize] as f64) < titan::LEVEL + MOST + 1.0;
+    // each river's low ground: all that is nearer to it than to another or to the open sea, as the liquid would go, ponds and coves too
+    let low = |c: u32| !open.contains_key(&c) && (map.h[c as usize] as f64) < titan::LEVEL + MOST + 1.0;
     let mut cells: FxMap<u32, u8> = Default::default();
     let mut now: Vec<(u32, u8)> = found.iter().enumerate().flat_map(|(k, f)| f.1.iter().map(move |c| (*c, k as u8))).collect();
-    let mut sea: Vec<u32> = open.keys().copied().filter(|c| beside(&g, *c).iter().any(|o| low(*o))).collect();
+    let mut sea: Vec<u32> = open.keys().copied().filter(|c| round(&g, *c).iter().any(|o| low(*o))).collect();
     sea.sort_unstable();
     now.extend(sea.into_iter().map(|c| (c, SEA)));
     cells.extend(now.iter().copied());
     while !now.is_empty() {
         let mut next = Vec::new();
         for (c, k) in now {
-            for o in beside(&g, c) {
-                if !cells.contains_key(&o) && low(o) {
+            for o in round(&g, c) {
+                // (and the walls round it: halfway up to a high cell the ground is low yet)
+                if !cells.contains_key(&o) && !open.contains_key(&o) {
                     cells.insert(o, k);
-                    next.push((o, k));
+                    if low(o) {
+                        next.push((o, k));
+                    }
                 }
             }
         }
@@ -154,7 +166,7 @@ pub fn of(map: &Map) -> Floods {
         let (mut leaks, mut edge) = (Vec::new(), Vec::<DVec3>::new());
         for &c in mine.iter() {
             let (mut outer, mut leak) = (false, false);
-            for o in beside(&g, c) {
+            for o in round(&g, c) {
                 match cells.get(&o) {
                     Some(&n) if n as usize == k => {}
                     Some(&n) if n != SEA => {}
@@ -188,7 +200,7 @@ pub fn of(map: &Map) -> Floods {
     }
     cells.retain(|_, k| *k != SEA);
     // (one that joins two groups later: all of them by the first)
-    let near = |c: u32, k: u8| beside(&g, c).into_iter().filter_map(|o| cells.get(&o).copied()).filter(move |o| *o != k).collect::<Vec<_>>();
+    let near = |c: u32, k: u8| round(&g, c).into_iter().filter_map(|o| cells.get(&o).copied()).filter(move |o| *o != k).collect::<Vec<_>>();
     let mut meets: Vec<(u8, u8)> = cells.iter().flat_map(|(c, k)| near(*c, *k).into_iter().map(|o| (*k.min(&o), *k.max(&o)))).collect();
     meets.sort_unstable();
     meets.dedup();
@@ -355,11 +367,15 @@ impl crate::world::World {
 }
 
 #[cfg(test)]
+#[path = "floods_tests.rs"]
+mod in_the_world;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::bake::{crusts::Order, Stage};
 
-    fn titans(seed: i32) -> Map {
+    pub fn titans(seed: i32) -> Map {
         titan::bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Climate], seed, n: 4864, age: 0.05, high: 0.03 })
     }
 

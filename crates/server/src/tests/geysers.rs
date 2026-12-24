@@ -107,6 +107,43 @@ fn a_methane_pump_drinks_from_a_lake() {
     assert_eq!(run(true), 1, "a full tank fills its slot");
 }
 
+/// Titan's two works: the fuel works by a methane lake makes sixteen canisters a load from ice, the plastic works 32 plastic from soot sand,
+/// each on power alone; on dry ground the fuel works stands idle.
+#[test]
+fn titans_works_make_a_fleets_fuel_and_plastic() {
+    let put = [(0, 0, 0, "fuel works"), (0, 1, 0, "plastic works"), (1, 0, 0, "copper cable"), (1, 1, 0, "copper cable"), (2, 0, 0, "electric flywheel")];
+    let run = |lake: bool| {
+        let (mut s, l) = server_with(1);
+        let b = machines_at(&mut s, &l[0], &put);
+        let mut world = World::new(256, 32, 1);
+        if lake {
+            world.body_mut(0).lakes = Some((b[0].pos.z as f64 + 2.0, engine::fluids::FLUIDS.now().kind("methane").unwrap()));
+        }
+        let (tx, rx) = channel();
+        let mut s = Server::with_world(world, 1, rx);
+        let (l, sv) = local();
+        tx.send(sv).unwrap();
+        l.send(ToServer::hello("ape".into()));
+        s.tick();
+        assert_eq!(machines_at(&mut s, &l, &put), b);
+        let load = |things: &[(&str, u16)]| {
+            let mut f = Furnace::default();
+            for (k, (n, m)) in things.iter().enumerate() {
+                f.slots[IN + k] = Some(Stack::new(ITEMS.named(n).unwrap(), *m));
+            }
+            f
+        };
+        s.furnaces.insert(key(b[0]), load(&[("stained ice", 2), ("empty canister", 32)]));
+        s.furnaces.insert(key(b[1]), load(&[("soot sand", 4)]));
+        s.restore_charges(&[(b[4], 2.0e7)]);
+        wait(&mut s, 60.0);
+        [0, 1].map(|k| s.furnaces[&key(b[k])].slots[OUT].map_or((String::new(), 0), |o| (ITEMS.name(o.item).to_string(), o.n)))
+    };
+    let plastic = ("plastic".to_string(), 64);
+    assert_eq!(run(false), [(String::new(), 0), plastic.clone()]);
+    assert_eq!(run(true), [("propellant canister".to_string(), 32), plastic]);
+}
+
 /// A machine with `n` empty tanks to fill.
 fn tanks(n: u16) -> Furnace {
     let mut f = Furnace::default();

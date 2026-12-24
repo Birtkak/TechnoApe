@@ -36,7 +36,7 @@ impl Server {
                     let d = (c.phys.pos - body.centre).normalize_or_zero();
                     let inside = self.world.valley_of(b, d) == Some(k);
                     if inside || now == Phase::Gathers && v.mid.distance(d) * body.radius < v.reach + TOLD_M {
-                        c.link.send(ToClient::Chat(told(now, inside, secs, f.high)));
+                        c.link.send(ToClient::Chat(told(now, inside, secs)));
                     }
                 }
             }
@@ -47,7 +47,7 @@ impl Server {
         for c in &mut self.clients {
             let at = self.world.valley_at(c.phys.pos);
             if at.is_some() && at != c.valley && !c.spectator {
-                c.link.send(ToClient::Chat("Flood valley: about every two hours a storm fills it with methane and washes machines and belts loose. Build on its banks, outside the dots on the map, or high above the river".into()));
+                c.link.send(ToClient::Chat("You are in a flood valley. Build outside its blue dots on the map, or high up".into()));
             }
             c.valley = at;
         }
@@ -95,11 +95,11 @@ impl Server {
     }
 }
 
-/// What a player is told of a flood that comes in `secs` s and `high` m high.
-fn told(p: Phase, inside: bool, secs: f64, high: f64) -> String {
+/// What a player is told as a valley's storm gathers and as its river rises: what is the matter, then what to do about it.
+fn told(p: Phase, inside: bool, secs: f64) -> String {
     match (p, inside) {
-        (Phase::Gathers, true) => format!("A storm gathers: this valley floods in {secs:.0} s, {high:.0} blocks deep over the river. Get up on its banks"),
-        (Phase::Gathers, false) => format!("A storm gathers over the valley near you: it floods in {secs:.0} s. Its banks are safe"),
-        _ => "The river rises!".into(),
+        (Phase::Gathers, true) => format!("This valley floods in {:.0} minutes. Climb out past the blue dots on the map", (secs / 60.0).ceil()),
+        (Phase::Gathers, false) => "A storm fills the valley near you. Stay outside the blue dots on the map".into(),
+        _ => "The river is rising. Get to high ground now".into(),
     }
 }

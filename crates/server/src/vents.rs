@@ -66,7 +66,7 @@ impl Server {
         for c in &mut self.clients {
             let at = self.world.vent_at(c.phys.pos).map(|(b, k, _)| (b, k));
             if let Some((b, k)) = at.filter(|_| at != c.vent && !c.spectator) {
-                let what = if self.world.vents(b)[k].sinks { "Sinking crust: about every two hours the ground drops here and lava floods it" } else if self.world.ice_vents(b) { "Ice volcano: about once an hour slush wells up here and buries what is built" } else { "Vent area: lava comes up here about once an hour and burns what is built" };
+                let what = if self.world.vents(b)[k].sinks { "Sinking crust: about every two hours the ground drops here and lava floods it" } else if self.world.ice_vents(b) { "Ice volcano: slush buries what is built here" } else { "Vent area: lava comes up here about once an hour and burns what is built" };
                 c.link.send(ToClient::Chat(format!("{what}. Outside its ring on the map every building is safe")));
             }
             c.vent = at;
@@ -121,8 +121,8 @@ impl Server {
 /// What a player `far` m from vent `v` is told as it stirs, `secs` s ahead.
 fn warning(v: &Vent, ice: bool, far: f64, secs: f64) -> String {
     match (v.sinks, far < v.reach) {
-        (false, true) if ice => format!("The ice shakes: this ice volcano spits slush in {secs:.0} s. Leave its marked area"),
-        (false, false) if ice => format!("The ice shakes: an ice volcano {far:.0} m from here spits slush in {secs:.0} s. You are safe outside its marked area"),
+        (false, true) if ice => format!("This ice volcano erupts in {:.0} minutes. Leave the area ringed on the map", (secs / 60.0).ceil()),
+        (false, false) if ice => "An ice volcano near you is waking. Stay outside its ring on the map".into(),
         (false, true) => format!("The ground shakes: this vent erupts in {secs:.0} s. Leave its marked area"),
         (false, false) => format!("The ground shakes: a vent {far:.0} m from here erupts in {secs:.0} s. You are safe outside its marked area"),
         (true, true) => format!("The ground groans: the crust here sinks away in {secs:.0} s. Leave the marked area"),

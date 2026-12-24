@@ -32,7 +32,7 @@ hidden = [
 ]
 
 [tabs]
-tools = ["battery pack", "bucket", "water bucket", "steel bucket", "telescope", "star telescope", "grapple gun", "minecart", "ore cart", "rover", "dev laser", "dev heat gun"]
+tools = ["battery pack", "bucket", "water bucket", "steel bucket", "telescope", "star telescope", "grapple gun", "minecart", "ore cart", "rover", "boat", "dev laser", "dev heat gun"]
 nature = ["fire"]
 ores = ["meteoric iron", "taenite"]
 rocks = [
@@ -80,7 +80,7 @@ machines = [
     "diesel generator", "steam plant interface", "uranium reactor interface", "battery rack", "grid transformer", "radioisotope generator", "quarry", "tunnel borer", "bucket elevator", "silo", "automatic switch", "electric rail", "station rail",
     "launch gantry", "mission control", "rectenna", "luna probe lander", "landed pod", "docking hatch", "crystal solar panel", "landing pad",
     "regolith harvester", "helium extractor", "shielded casing", "thorium reactor interface", "fusion casing", "fusion reactor interface", "superconducting cable",
-    "solar furnace", "solar dish", "geyser turbine", "ammonia radiator", "methane pump", "plume catcher",
+    "solar furnace", "solar dish", "geyser turbine", "ammonia radiator", "methane pump", "plume catcher", "fuel works", "plastic works",
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
     "sabatier reactor interface", "air intake", "habitat air unit", "drone dock", "drone console", "driver coil", "mass driver interface", "cargo catcher",
@@ -2567,6 +2567,13 @@ name = "rover"
 stack = 1
 look = "aluminium"
 tip = ["Drives two people over any world, and needs no air", "Carries 27 stacks on its back", "Fills its battery in the sun, or fast at a rover charger", "yellow: Place it, then use it to get in"]
+
+# The boat (`engine::boat`): put down on liquid with the place button, taken up with its battery as it was.
+[[item]]
+name = "boat"
+stack = 1
+look = "aluminium"
+tip = ["Sails two people over seas and lakes, and needs no air", "Carries 27 stacks at its stern", "Fills its battery at a rover charger on the shore, slowly in the sun", "yellow: Look at water or methane and place it"]
 
 # Fruit from the trees and more to forage (data/clutter.toml), eaten as it is. Models: tools/paint_plants.py.
 [[item]]

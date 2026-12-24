@@ -1102,6 +1102,57 @@ def rover(k):
             k.box((out + (0.35 if x > 16 else -0.35), 12.4, z - 8), (1, 2, 16), DARK, 3, turn=[float(a), 0.0, 0.0])
 
 
+def boat(k):
+    """Nearly five metres of open boat, its middle over the block's: a white aluminium hull with an orange stripe, two seats behind a low
+    screen, a crate at the stern and an electric motor behind it; it looks to +z. The deck lies over the waterline, so no sea stands in it."""
+    k.item = 0.07
+    white, mark = "alumina rich", "ember rich"
+    # the keel, the bottom and the sides, narrowing to the bow
+    k.box((13, 0, -56), (6, 4, 110), DARK, 3, 0.02)
+    k.box((3, 3, -58), (26, 6, 96), IRON, 4, 0.02)
+    k.box((6, 4, 38), (20, 6, 18), IRON, 4, 0.02)
+    k.box((10, 6, 56), (12, 6, 14), IRON, 4, 0.02)
+    def side(f):
+        f.metal(white, 5, 0.01)
+        f.rect(0, 2, f.w, 3, mark, 5)
+        f.rect(0, f.h - 1, f.w, 1, DARK, 3)
+    for x in (-3, 31):
+        k.box((x, 8, -60), (4, 14, 98), white, 5, 0.01, side=side)
+        k.box((x - 0.4, 21.6, -60.4), (5, 2, 99), DARK, 3)
+    for s in (-1, 1):
+        k.box((16 + s * 12.6 - 2, 8, 36), (4, 14, 26), white, 5, 0.01, turn=[0.0, -21.0 * s, 0.0], side=side)
+        k.box((16 + s * 6.0 - 2, 9, 57), (4, 13, 17), white, 5, 0.01, turn=[0.0, -33.0 * s, 0.0], side=side)
+    k.box((13.4, 9, 69.4), (5, 14, 4), white, 5, front=lambda f: f.rect(0, 2, f.w, 3, mark, 5))
+    k.box((-3, 8, -62), (38, 14, 4), white, 4, back=lambda f: (f.rect(0, 2, f.w, 3, mark, 5), f.louvres(12, 7, 14, 5, DARK, 2)))
+    # the deck, a grating over the bilge, and the foredeck with its hatch and a cleat
+    k.box((1, 14, -58), (30, 2, 96), STEEL, 3, top=lambda f: f.seams(6, STEEL, 2))
+    k.box((4, 19, 34), (24, 3, 24), white, 4, 0.01, top=lambda f: (f.frame(DARK, 3, 1), f.rect(8, 6, 8, 8, DARK, 2)))
+    k.box((9, 19.4, 56), (14, 3, 12), white, 4, 0.01)
+    k.box((14, 22.2, 60), (4, 2, 4), "bronze rich", 4)
+    # the console, its screen and its green dials
+    k.box((5, 16, 22), (22, 14, 8), DARK, 3, front=lambda f: (f.rect(3, 3, 6, 4, "glaze green rich", 5), f.rect(11, 3, 3, 3, mark, 5), f.rect(16, 3, 4, 4, "indigo rich", 4)))
+    k.box((4, 29, 27.4), (24, 11, 1), "indigo rich", 6, turn=[-24.0, 0.0, 0.0], every=lambda f: f.frame(STEEL, 5, 1, False))
+    # two seats, one behind the other, red cushions on aluminium
+    for z in (-13, -40):
+        k.box((8, 16, z), (16, 4, 16), STEEL, 3, 0.02)
+        k.box((9, 19.4, z + 1), (14, 3, 14), "red petal rich", 2, top=lambda f: f.seams(4, "red petal rich", 1))
+        k.box((9, 21.6, z - 2), (14, 15, 3), "red petal rich", 2, turn=[-9.0, 0.0, 0.0], back=lambda f: f.seams(4, "red petal rich", 1), front=lambda f: f.metal(STEEL, 3, 0.02))
+    # the crate at the stern, strapped
+    k.box((3, 16, -60), (26, 16, 15), white, 4, 0.02, side=lambda f: (f.frame(IRON, 3, 1), f.rect(5, 0, 3, f.h, mark, 3)), top=lambda f: (f.frame(IRON, 3, 1), f.rect(4, 0, 3, f.h, mark, 3), f.rect(f.w - 7, 0, 3, f.h, mark, 3)), front=lambda f: (f.rect(0, 4, f.w, 1, DARK, 1), f.rect(11, 3, 5, 4, "bronze rich", 4)))
+    # the motor behind it, on its bracket, with a ringed screw
+    k.box((12, 12, -72), (8, 14, 10), DARK, 3, 0.02, top=lambda f: f.rect(2, 2, 4, 3, "glaze green rich", 6), back=lambda f: f.rect(1, 3, 6, 2, mark, 5))
+    k.box((14.4, -5, -69), (3, 18, 5), STEEL, 3)
+    k.drum((16, -5, -73), (5, 13), "z", DARK, 3, 6)
+    k.drum((16, -5, -74), (6, 5), "z", "bronze rich", 5, 4)
+    # a mast with a flag of plastic, and its lamps
+    k.box((29, 22, -52), (2, 34, 2), STEEL, 4)
+    k.box((29.6, 47, -62.5), (1, 8, 11), mark, 4)
+    k.part = "glow"
+    for x in (5, 23):
+        k.box((x, 18, 57.6), (4, 3, 3), "lamp", 4)
+    k.box((29, 56, -52), (2, 3, 2), "lamp", 5)
+
+
 def rover_charger(k):
     # a post on a hazard plinth, its cable coiled on a hook, a green screen and a socket; the front is -z
     k.box((4, 0, 4), (24, 3, 24), DARK, 2, side=lambda f: f.stripes(0, 0, f.w, f.h))
@@ -1126,6 +1177,39 @@ def methane_pump(k):
     k.drum((16, 18, 16), (9, 14), "y", STEEL, 5)
     k.drum((16, 27, 16), (3, 8), "y", DARK, 3)
     k.box((6, 18, 6), (5, 2, 5), "yellow petal rich", 3)
+
+
+def fuel_works(k):
+    # a steel body with the pump's hose out of both sides, a white oxygen drum beside an amber methane one, and a rack of orange canisters
+    # it fills in front; the front is -z
+    k.box((1, 0, 1), (30, 3, 30), DARK, 2, side=lambda f: f.stripes(0, 0, f.w, f.h))
+    k.box((2, 3, 10), (28, 11, 20), IRON, 4, 0.02, every=frame(STEEL, 4, 1))
+    for x in (0, 28):
+        k.drum((x, 8, 20), (4, 8), "x", "copper", 3)
+    k.drum((9, 14, 21), (15, 12), "y", "alumina rich", 5, every=lambda f: f.rect(0, 5, f.w, 2, "indigo rich", 5) if f.h > 12 else None)
+    k.drum((23, 14, 21), (15, 12), "y", "terracotta rich", 4, every=lambda f: f.rect(0, 5, f.w, 2, "yellow petal rich", 4) if f.h > 12 else None)
+    k.box((8, 29, 20), (16, 2, 2), "copper", 3)
+    k.box((15, 14, 24), (2, 16, 2), "copper", 2)
+    k.box((4, 3, 2), (24, 2, 8), STEEL, 4)
+    for n in range(4):
+        k.drum((7 + 6 * n, 5, 6), (8, 5), "y", "ember rich", 4)
+        k.drum((7 + 6 * n, 13, 6), (2, 3), "y", DARK, 3)
+    k.box((11, 8, 9.2), (10, 5, 1), DARK, 2, front=lambda f: (f.rect(1, 1, 5, 3, "glaze green rich", 5), f.rect(8, 1, 1, 1, "ember rich", 6)))
+
+
+def plastic_works(k):
+    # a hopper of soot over a banded furnace that glows through a slot, and a tray of white sheets it presses; the front is -z
+    k.box((1, 0, 1), (30, 3, 30), DARK, 2, side=lambda f: f.stripes(0, 0, f.w, f.h))
+    k.box((4, 3, 11), (24, 15, 18), IRON, 3, 0.02, every=lambda f: [f.rect(0, y, f.w, 1, STEEL, 4) for y in range(2, f.h, 4)], front=lambda f: f.rect(5, 6, 14, 2, "ember rich", 7))
+    k.box((7, 18, 13), (18, 4, 14), STEEL, 4)
+    for x, z, w, d in ((4, 10, 24, 2), (4, 28, 24, 2), (4, 12, 2, 16), (26, 12, 2, 16)):
+        k.box((x, 22, z), (w, 8, d), "yellow petal rich", 3)
+    k.box((6, 22, 12), (20, 5, 16), "soot sand", 2, 0.05)
+    k.drum((29, 4, 25), (24, 5), "y", STEEL, 4)
+    k.box((5, 3, 2), (22, 4, 9), STEEL, 4)
+    for n in range(3):
+        k.box((7 + n, 7 + 2 * n, 3), (17 - n, 1, 7), "alumina rich", 6 - n)
+    k.box((24, 11, 10), (5, 6, 1), DARK, 2, front=lambda f: (f.rect(1, 1, 3, 2, "glaze green rich", 5), f.rect(1, 4, 1, 1, "ember rich", 6)))
 
 
 def plume_catcher(k):
@@ -1158,9 +1242,12 @@ MODELS = {
     "flux mast": ("a tall coil on a braced foot, a bright ball at its tip", mast),
     "ice borer": ("a leaning yellow derrick with a glowing crown on its string", iceborer),
     "isotope column": ("a tall hooped steel tower, copper pipes up its back, a violet glass in front", column),
+    "boat": ("a white open boat with an orange stripe, two red seats one behind the other and a crate at its stern, facing +z", boat),
     "rover": ("a white buggy with two red seats, a solar panel for a roof and a crate on its back, facing +z", rover),
     "rover charger": ("a white post with a green screen, an orange cable coiled at its side", rover_charger),
     "methane pump": ("a squat pump on skids with a hose either side", methane_pump),
+    "fuel works": ("a steel body with a white and an amber drum on top and four orange canisters it fills in front (-z)", fuel_works),
+    "plastic works": ("a banded furnace under a yellow hopper of soot, with a tray of white plastic sheets in front (-z)", plastic_works),
     "plume catcher": ("a wide cold hood on four legs under a drum", plume_catcher),
     "wings": ("amber film on light ribs, folded on a harness", wings),
     "airship wheel": ("a bench with red cushions behind a ship's wheel, a lantern at its side", airwheel),

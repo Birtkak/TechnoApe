@@ -2103,3 +2103,9 @@ data/models/banana plant sapling.toml
 data/textures/hd/banana leaves.png
 data/models/date palm sapling.toml
 data/textures/hd/date leaves.png
+data/models/boat.toml
+data/models/boat.png
+data/models/fuel works.toml
+data/models/fuel works.png
+data/models/plastic works.toml
+data/models/plastic works.png
