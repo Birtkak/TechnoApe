@@ -287,3 +287,29 @@ fn a_cold_bucket_given_after_a_quiet_hour_boils_a_second_s_worth() {
     assert!(units - left < 20, "{} of {units} units boiled in a second", units - left);
     let _ = c;
 }
+
+/// The developer, 2026-12-24: Ganymede's puzzle. Heavy ice melts off its stacks where it is over freezing, but not in a fridge that is cold; the ledger
+/// knows of every piece.
+#[test]
+fn heavy_ice_melts_unless_it_is_kept_cold() {
+    let (mut s, l) = server_with(1);
+    let b = super::power::machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (1, 0, 0, "fridge"), (5, 0, 0, "fridge"), (8, 0, 0, "chest")]);
+    let ice = ITEMS.named("heavy ice").unwrap();
+    let slots = || { let mut v = vec![None; engine::items::CHEST_SLOTS]; v[0] = Some(Stack::new(ice, 20)); v[1] = Some(Stack::new(ice, 1)); v };
+    for k in &b[1..] {
+        s.chests.insert(key(*k), slots());
+    }
+    s.clients[0].creative = false;
+    s.clients[0].slots[0] = Some(Stack::new(ice, 20));
+    let made = s.item_made.get(&ice).copied().unwrap_or(0);
+    let iced = |s: &Server| s.matter_out.values().sum::<f64>();
+    let out = iced(&s);
+    for _ in 0..30 * TICK_HZ as usize {
+        s.tick();
+    }
+    let n = |k: usize| s.chests[&key(b[k])].iter().flatten().map(|x| x.n).sum::<u16>();
+    assert_eq!((n(1), n(2), n(3)), (21, 17, 17), "with power, without, in a chest");
+    assert_eq!(s.clients[0].slots[0].map(|x| x.n), Some(17));
+    assert_eq!(s.item_made[&ice] - made, -11);
+    assert!((iced(&s) - out - 11.0 * engine::recipes::mass(ice)).abs() < 1.0, "its water counted once");
+}

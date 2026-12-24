@@ -46,7 +46,7 @@ pub(super) enum Does {
 
 /// Whether machine `m` of a network can be on the list: one that makes, burns to make power, or works by wire. Not a belt: a line of a
 /// thousand is no thousand machines, and one without power shows at the machines it feeds.
-fn counted(m: u16) -> bool {
+pub(super) fn counted(m: u16) -> bool {
     RECIPES.furnace(m).is_some_and(|d| !d.open) || matches!(MACHINES.of(m).map(|r| r.kind), Some(Kind::Use { .. })) && engine::belt::runs(m).is_none()
 }
 
@@ -106,7 +106,8 @@ impl Server {
             }
         }
         o.stuck = stuck.into_values().map(|s| s.0).collect();
-        o.stuck.sort_by_key(|s| (std::cmp::Reverse(s.n), s.why, s.machine, s.item));
+        // (one a signal holds is no trouble: last)
+        o.stuck.sort_by_key(|s| (s.why == Why::Held, std::cmp::Reverse(s.n), s.why, s.machine, s.item));
         o.stuck.truncate(ROWS);
         if spots.len() > SPOTS {
             spots.select_nth_unstable_by(SPOTS, |a, b| a.0.total_cmp(&b.0));
@@ -142,9 +143,12 @@ impl Server {
     }
 
     /// How the machine at `b` does; None for a block that is none, or one with nothing asked of it.
-    fn does(&self, b: Block) -> Option<Does> {
+    pub(super) fn does(&self, b: Block) -> Option<Does> {
         use Does::{Waits, Works};
         let (k, m) = (key(b), self.world.block(b));
+        if self.told_to_wait(k) {
+            return Some(Waits(Why::Held, 0));
+        }
         let since = self.factory.since(self.tick, k);
         let lull = |w: Does| if since.is_some_and(|s| s <= LULL_S) { Works } else { w };
         // (none yet: it began to want power since the last step)
@@ -180,6 +184,8 @@ impl Server {
                     _ if !self.derrick_works(b) => Waits(Why::Done, 0),
                     _ => powered(share),
                 })
+            } else if crate::europa::is_turbine(m) {
+                Some(if engine::grotto::vent_by(&self.world, b, crate::europa::REACH).is_some() { Works } else { Waits(Why::NoVent, 0) })
             } else {
                 // any other by wire, while something is asked of it
                 share.filter(|_| counted(m)).map(|s| powered(Some(s)))
@@ -265,7 +271,7 @@ impl Server {
     }
 
     /// The share of what it asked that the network of the machine at `b` gave at the last step; None: it asked nothing.
-    fn net_share(&self, b: Block, m: u16) -> Option<f32> {
+    pub(super) fn net_share(&self, b: Block, m: u16) -> Option<f32> {
         let own = self.drawn_share(b, m);
         self.elec.shares_at(key(b))?;
         Some(if own > 0.0 { (self.cool.drawn.get(&key(b)).copied().unwrap_or(0.0) / own) as f32 } else { 1.0 })

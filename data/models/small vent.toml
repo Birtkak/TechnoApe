@@ -1,0 +1,143 @@
+# small vent (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# three knee-high chimneys with white lips
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 8.5, 11.5]
+size = [8, 17, 5]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.0, 8.515, 11.5]
+size = [8, 17, 5]
+turn = [0.0, 60.0, 0.0]
+uv = [26, 0]
+
+[[part.boxes]]
+at = [8.0, 8.53, 11.5]
+size = [8, 17, 5]
+turn = [0.0, 120.0, 0.0]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [7.5, 17.0, 11.513]
+size = [9, 2, 5]
+uv = [198, 0]
+
+[[part.boxes]]
+at = [7.5, 17.015, 11.5]
+size = [9, 2, 5]
+turn = [0.0, 60.0, 0.0]
+uv = [226, 0]
+
+[[part.boxes]]
+at = [7.5, 17.03, 11.5]
+size = [9, 2, 5]
+turn = [0.0, 120.0, 0.0]
+uv = [0, 22]
+
+[[part.boxes]]
+at = [9.5, 17.7, 11.526]
+size = [5, 2, 5]
+uv = [28, 22]
+
+[[part.boxes]]
+at = [9.5, 17.715, 11.5]
+size = [5, 2, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [48, 22]
+
+[[part.boxes]]
+at = [17.5, 5.5, 17.0]
+size = [7, 11, 4]
+uv = [78, 0]
+
+[[part.boxes]]
+at = [17.5, 5.515, 17.0]
+size = [7, 11, 4]
+turn = [0.0, 60.0, 0.0]
+uv = [100, 0]
+
+[[part.boxes]]
+at = [17.5, 5.53, 17.0]
+size = [7, 11, 4]
+turn = [0.0, 120.0, 0.0]
+uv = [122, 0]
+
+[[part.boxes]]
+at = [17.0, 11.0, 16.5]
+size = [8, 2, 5]
+uv = [68, 22]
+
+[[part.boxes]]
+at = [17.0, 11.015, 16.5]
+size = [8, 2, 5]
+turn = [0.0, 60.0, 0.0]
+uv = [94, 22]
+
+[[part.boxes]]
+at = [17.0, 11.03, 16.5]
+size = [8, 2, 5]
+turn = [0.0, 120.0, 0.0]
+uv = [120, 22]
+
+[[part.boxes]]
+at = [19.0, 11.7, 17.013]
+size = [4, 2, 4]
+uv = [146, 22]
+
+[[part.boxes]]
+at = [19.0, 11.715, 17.0]
+size = [4, 2, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [162, 22]
+
+[[part.boxes]]
+at = [11.0, 3.5, 21.5]
+size = [6, 7, 3]
+uv = [144, 0]
+
+[[part.boxes]]
+at = [11.0, 3.515, 21.5]
+size = [6, 7, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [162, 0]
+
+[[part.boxes]]
+at = [11.0, 3.53, 21.5]
+size = [6, 7, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [180, 0]
+
+[[part.boxes]]
+at = [10.5, 7.0, 21.0]
+size = [7, 2, 4]
+uv = [178, 22]
+
+[[part.boxes]]
+at = [10.5, 7.015, 21.0]
+size = [7, 2, 4]
+turn = [0.0, 60.0, 0.0]
+uv = [200, 22]
+
+[[part.boxes]]
+at = [10.5, 7.03, 21.0]
+size = [7, 2, 4]
+turn = [0.0, 120.0, 0.0]
+uv = [222, 22]
+
+[[part.boxes]]
+at = [12.5, 7.7, 21.513]
+size = [3, 2, 3]
+uv = [244, 22]
+
+[[part.boxes]]
+at = [12.5, 7.715, 21.5]
+size = [3, 2, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 29]

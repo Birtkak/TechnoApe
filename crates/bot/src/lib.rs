@@ -530,7 +530,7 @@ impl Bot {
                 // `say /playmode spectator` (ADR 0202): the server's word on it, in the report
                 Recv::Msg(ToClient::Spectator(on)) => self.spectator = on,
                 // a chair sat on (ADR 0216): the server holds it there, a bot needs no more
-                Recv::Msg(ToClient::Seat(_) | ToClient::Helm(_) | ToClient::Ways(_) | ToClient::Site(_) | ToClient::Launches(_) | ToClient::Danger(_) | ToClient::Places(_) | ToClient::Airship { .. }) => {}
+                Recv::Msg(ToClient::Seat(_) | ToClient::Helm(_) | ToClient::Ways(_) | ToClient::Site(_) | ToClient::Launches(_) | ToClient::Signal(_) | ToClient::Held(_) | ToClient::Danger(_) | ToClient::Places(_) | ToClient::Airship { .. }) => {}
                 // bots stand clear of bodies for now (ADR 0226)
                 Recv::Msg(ToClient::Rigid { .. }) => {}
                 // a chest's window (lane C): `take`/`put` reach its slots by its cell, as a furnace's
@@ -542,7 +542,7 @@ impl Bot {
                 // radiation's dose and the storms (Luna features 5, 6): nothing a bot reports yet
                 Recv::Msg(ToClient::Radiation { .. } | ToClient::DevHot(_)) => {}
                 // shafts turning (the first machines): nothing a bot sees
-                Recv::Msg(ToClient::Turning(_) | ToClient::Drone(_) | ToClient::Drones(_) | ToClient::Rovers { .. } | ToClient::Belts { .. } | ToClient::Robots { .. } | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_) | ToClient::Drill { .. } | ToClient::Findings(_) | ToClient::Screen { .. } | ToClient::Gauge { .. } | ToClient::Needs { .. } | ToClient::Dials { .. } | ToClient::Alarm(_)) => {}
+                Recv::Msg(ToClient::Turning(_) | ToClient::Drone(_) | ToClient::Drones(_) | ToClient::Avatar(_) | ToClient::Rovers { .. } | ToClient::Belts { .. } | ToClient::Robots { .. } | ToClient::Plan(_) | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_) | ToClient::Drill { .. } | ToClient::Findings(_) | ToClient::Screen { .. } | ToClient::Gauge { .. } | ToClient::Needs { .. } | ToClient::Dials { .. } | ToClient::Alarm(_)) => {}
                 // the looked-at cable's reading (ADR 0443), for the next report
                 Recv::Msg(ToClient::Cable { flow, limit, loss, heat, .. }) => self.cable = Some((flow, limit, loss, heat)),
                 Recv::Msg(ToClient::Prospect { reach, finds, .. }) => {
@@ -564,7 +564,7 @@ impl Bot {
                 // (a bot draws no sea: ADR 0255)
                 Recv::Msg(ToClient::Waves { .. }) => {}
                 // (nor a map: what it charted is the game's)
-                Recv::Msg(ToClient::Cells(_) | ToClient::Opened { .. } | ToClient::Voyage { .. } | ToClient::Slipway { .. } | ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::FarSky { .. } | ToClient::QuietVents(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
+                Recv::Msg(ToClient::Cells(_) | ToClient::Opened { .. } | ToClient::Voyage { .. } | ToClient::Slipway { .. } | ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::Alarms(_) | ToClient::FarSky { .. } | ToClient::QuietVents(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
                 // a far tile's coarse copy takes the whole one back (ADR 0250)
                 Recv::Msg(ToClient::FarWater(v)) => {
                     if let Some(w) = self.world.as_mut() {

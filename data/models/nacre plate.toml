@@ -1,0 +1,19 @@
+# nacre plate (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a titanium plate under a sheet of nacre
+colours = []
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.0, 0.0, 7.0]
+size = [22, 3, 18]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 2.9, 8.0]
+size = [20, 2, 16]
+uv = [80, 0]

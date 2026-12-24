@@ -745,7 +745,7 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
 /// A look-at reading's colour by its one-word label (the developer, 2026-12-18: one word a value, each kind its own colour).
 fn note_colour(part: &str) -> [f32; 4] {
     match part.split(' ').next().unwrap_or("") {
-        "Needs" | "Blocked" | "Bursts" | "Smoking" | "Limit" | "Intake" => [1.0, 0.62, 0.32, 1.0],
+        "Needs" | "Waits" | "Blocked" | "Bursts" | "Smoking" | "Limit" | "Intake" => [1.0, 0.62, 0.32, 1.0],
         "Shaft" => [0.95, 0.78, 0.45, 1.0],
         "Wire" | "Cable" | "Flow" | "Loss" | "Warm" => [1.0, 0.92, 0.4, 1.0],
         "Steam" | "Pressure" | "Holds" => [0.78, 0.64, 1.0, 1.0],
@@ -1536,6 +1536,31 @@ pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
         if out.len() >= GHOST_MAX {
             out.truncate(GHOST_MAX);
             break;
+        }
+    }
+    out
+}
+
+/// The twelve edges of the box of cells from `lo` to `hi`, bent with the ground.
+pub fn box_ghost(world: &World, lo: engine::world::Block, hi: engine::world::Block, colour: [u8; 4]) -> Vec<GhostVert> {
+    let at = grid_point(world, lo.body, lo.face);
+    let v = |p: IVec3| GhostVert { pos: at(p), body: crate::gpu::gpu_body(lo.body) as u32, colour };
+    let (a, b) = (lo.pos, hi.pos + 1);
+    let mut out = Vec::new();
+    for k in 0..3 {
+        for side in 0..4 {
+            let mut p = a;
+            for (j, o) in [(k + 1) % 3, (k + 2) % 3].into_iter().enumerate() {
+                if side >> j & 1 == 1 {
+                    p[o] = b[o];
+                }
+            }
+            while p[k] < b[k] {
+                let mut q = p;
+                q[k] = (p[k] + 4).min(b[k]);
+                out.extend([v(p), v(q)]);
+                p = q;
+            }
         }
     }
     out

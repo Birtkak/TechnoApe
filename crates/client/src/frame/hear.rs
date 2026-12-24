@@ -160,8 +160,11 @@ impl App {
         let deep = self.world.deep_at(p.pos).filter(|_| !title);
         let wind = deep.map_or(wind, |a| crate::deep::wind(&a, self.me.vel));
         if let Some((a, d)) = deep.and_then(|a| Some((a, self.world.rows[a.body].deep.as_ref()?))) {
-            for far in self.deep.thunder(wt, d, a.over) {
+            for far in self.deep.thunder(wt, d, a.over, a.rage) {
                 self.audio.play("thunder", None, (1.5 - far / 1500.0).clamp(0.2, 1.3) as f32, 1.0, false);
+                if a.rage > 0.0 && far < 500.0 {
+                    self.audio.play("thunder.near", None, (1.3 - far / 600.0) as f32, 1.0, false);
+                }
             }
         }
         // a breeze most of the time, the recorded wind only when it blows hard (the developer, 2026-12-09)
@@ -169,6 +172,8 @@ impl App {
         let loud = [1.0, 1.5][self.settings.at(S::WeatherSound).min(1)];
         let (breeze, wind) = audio::wind_mix((wind * loud).min(1.0));
         self.audio.hold("breeze", breeze);
+        // (the great storm's own howl over it)
+        self.audio.hold("wind.storm", deep.map_or(0.0, |a| (a.rage * a.share) as f32));
         // the recorded wind a desert's in hot dry places (ADR 0447)
         let (wind, wind_dry) = crate::ambience::wind_dry(wind, if title { 0.0 } else { self.ambience.arid });
         self.audio.hold("wind", wind);

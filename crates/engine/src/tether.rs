@@ -171,6 +171,12 @@ impl Tether {
             // (its spin against the stars)
             let spin = if i == 0 { TAU * (1.0 / crate::sky::DAY + 1.0 / w.sky.year) } else if b.day > 0.0 { TAU / b.day } else { 0.0 };
             spin * spin
+        } else if b.day != 0.0 {
+            // (a moon that turns by itself; over one that tumbles nothing hangs still)
+            if b.tumble.is_some() {
+                return Err(format!("{} tumbles: no tether would hang still over it", b.name));
+            }
+            (TAU / b.day).powi_same(2)
         } else {
             // (locked to its planet: the planet's pull less the fall round it, 3 GM / D3 a metre)
             let p = &w.bodies[b.parent];
@@ -211,11 +217,11 @@ impl Tether {
     }
 }
 
-/// The way out of body `i` its tether's foot should stand nearest to: any on its equator (None) for one that spins, the middle of the
+/// The way out of body `i` its tether's foot should stand nearest to: any on its equator (None) for one that spins, a moon with a day of its own too, the middle of the
 /// face a moon keeps to its planet.
 pub fn foot(w: &World, i: usize) -> Option<DVec3> {
     // (a moon's pose has its -x to its parent, `Sky::circle`)
-    w.bodies.get(i).filter(|b| b.parent != INERTIAL).map(|_| DVec3::NEG_X)
+    w.bodies.get(i).filter(|b| b.parent != INERTIAL && b.day == 0.0).map(|_| DVec3::NEG_X)
 }
 
 /// How far from where a tether may stand the way `up` is on body `i`, degrees from the equator or a moon's middle, and the way along the

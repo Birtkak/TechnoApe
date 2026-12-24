@@ -162,7 +162,7 @@ impl Server {
         }
         self.clamp_for(s, b, h)?;
         let (kind, here, over) = (kind_of(&b.cells), self.world.near(b.pos), self.world.near(hb.pos));
-        let far = if here == over { Some(0.0) } else { ships::trip(&self.world, &b.cells, here, over) };
+        let far = if here == over { Some(0.0) } else { ships::trip(&self.world, &b.cells, here, over, s.craft.orbit) };
         let Some(far) = far else { return Err(Not::new("Too far", "Needs better engines.")) };
         let near = b.pos.distance(hb.pos) < 500.0;
         let need = if near { 0.0 } else { self.cost_up(&s.craft, s.craft.dry + s.flight.fuel, b.pos, over, hb.pos) };

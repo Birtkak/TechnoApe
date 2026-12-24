@@ -421,6 +421,11 @@ impl App {
                         self.set_menu(Some(Menu::Drill));
                     }
                 }
+                // an automatic switch's page, and what the switches hold ([draft], `signals`)
+                Recv::Msg(ToClient::Signal(t)) => self.signal_told(t),
+                Recv::Msg(ToClient::Held(news)) => for (b, held) in news {
+                    if held { self.signals.held.insert(b) } else { self.signals.held.remove(&b) };
+                },
                 // a screen used ([draft]): its panel opens; once a second after, its reading while it is open
                 Recv::Msg(ToClient::Screen { at, open, reading }) => {
                     // (mission control is on the map: its readings here are not asked for)
@@ -454,6 +459,8 @@ impl App {
                     if self.menu.is_none() {
                         if aboard.is_some_and(|a| BLOCKS.get(a.1).is_some_and(|d| d.window.as_deref() == Some("workbench"))) {
                             self.bench = Some(at);
+                        } else if aboard.is_some_and(|a| engine::recipes::RECIPES.furnace(a.1).is_some()) {
+                            self.furnace = Some((at, Default::default()));
                         } else {
                             self.chest = Some((at, vec![None; engine::items::CHEST_SLOTS]));
                         }
@@ -463,6 +470,7 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
+                Recv::Msg(ToClient::Alarms(v)) => self.alarms.list = v,
                 Recv::Msg(ToClient::Tethers(v)) => {
                     self.world.set_frames(&v);
                     self.models.tethers.told(v, std::time::Instant::now());
@@ -496,6 +504,7 @@ impl App {
                 Recv::Msg(ToClient::Carts { seen, gone }) => self.told_carts(seen, gone),
                 Recv::Msg(ToClient::Drone(t)) => self.told_drone(t),
                 Recv::Msg(ToClient::Drones(v)) => self.told_drones(v),
+                Recv::Msg(ToClient::Avatar(t)) => self.told_avatar(t),
                 Recv::Msg(ToClient::Rovers { seen, gone }) => self.told_rovers(seen, gone),
                 // the flying robots ([draft])
                 Recv::Msg(ToClient::Robots { seen, gone, plans }) => self.robots.told(&self.world, seen, gone, plans),
@@ -677,6 +686,8 @@ impl App {
                     }
                 }
                 // a body lighter or heavier by what was dug: it pulls so
+                // what this player copied, in hand now
+                Recv::Msg(ToClient::Plan(p)) => self.print_copied(p),
                 Recv::Msg(ToClient::Mass { body, kg }) => {
                     if let Some(b) = self.world.bodies.get(body as usize) {
                         b.set_gone(kg);

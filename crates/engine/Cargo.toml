@@ -15,6 +15,7 @@ toml = "0.8"
 # held to the digit
 libm = "=0.2.16"
 png = "0.18"
+flate2 = "1"
 # the Tracy profiler (ADR 0469), only in a `--features tracy` build; 0.19.1 speaks to the Tracy 0.15.0 GUI
 tracy-client = { version = "=0.19.1", optional = true, default-features = false, features = ["enable", "ondemand", "broadcast"] }
 

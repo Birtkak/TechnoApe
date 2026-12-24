@@ -29,17 +29,25 @@ pub enum Why {
     NoVacuum,
     WrongAir,
     NoSun,
-    /// Not in the one kind of place it works in (`recipes::Stands`): no methane touches it, no geyser is under it.
+    /// Not in the one kind of place it works in (`recipes::Stands`): no methane touches it, no geyser is under it, no hot vent by it.
     NoMethane,
     NoGeyser,
+    NoVent,
     /// A drill or a digger with nothing left to dig.
     Done,
+    /// A signal ([draft], `signal`) tells it to stand still: no trouble, it has done enough for now.
+    Held,
 }
 
 impl Why {
     /// Told as one row whatever the machines are: one thing mends them all.
     pub fn shared(self) -> bool {
         matches!(self, Why::NoPower | Why::Slow | Why::NoSun)
+    }
+
+    /// It stands still because enough was made, or a signal says so: no trouble, and no alarm (`alarms`).
+    pub fn rests(self) -> bool {
+        matches!(self, Why::Full | Why::Held)
     }
 
     /// What the machine needs next, for the panel of the one looked at; `item`: what it waits for or is full of, where that is known.
@@ -64,7 +72,9 @@ impl Why {
             (Why::NoSun, _) => "Needs more sun".into(),
             (Why::NoMethane, _) => "Needs to touch liquid methane".into(),
             (Why::NoGeyser, _) => "Needs to stand on a geyser".into(),
-            (Why::Done, _) => "Needs a new spot: nothing is left here".into(),
+            (Why::NoVent, _) => "Needs a hot vent within two blocks: follow the smoke in Europa's sea".into(),
+            (Why::Done, _) => "Needs a new spot: nothing is left to dig here".into(),
+            (Why::Held, _) => "Waits: a switch tells it to stand still".into(),
         }
     }
 }

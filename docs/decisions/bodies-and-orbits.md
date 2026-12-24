@@ -161,7 +161,30 @@ The developer's call: "also make jupiter a real atmosphere now too". Every numbe
 - **Its look** (`deep.wgsl`, `deep=0` compares): three decks in heaps with gaps, ammonia ice, brown ammonium hydrosulphide, and water with
   lightning and thunder; the clear gas in the row's own `hue` (brown on Jupiter and Saturn, blue-green on Uranus,
   deep blue on Neptune, 2026-12-24); from some 350 C the gas glows itself. The top deck wears the band's colour it is in.
-- **Not built:** anything to harvest or to stand on in the clouds, the core, and radiation belts.
+- **Not built:** anything to harvest or to stand on in the clouds. (Its floor and what is under the clouds: the next entry.)
+
+### Under the clouds of a gas planet lie seas without a surface, rain, metal and black ice ([draft], 2026-12-24)
+The developer's call: "make atmospheric layers and liquid/solid states deeper down trough pressure like irl be there and look mighty pretty. half the
+fun of this game will be exploring new worlds and enjoying the alien looks". Every layer, number and look is Claude's, to be judged in play.
+- **`[[body.deep.layer]]` and `[body.deep.bed]`** (engine `deep.rs`): up to three layers under the decks and what nothing sinks through under
+  them, each with its depth, pressure, heat, density, how far one sees, its colours and a sentence for the player. From where the first comes on,
+  pressure, heat and density go evenly (in their logarithm) from one to the next, so there is no surface anywhere, as there is none in truth: past its
+  critical point a gas thickens to a liquid. Above it nothing changes: suits and ships hold as deep as before.
+- **Jupiter and Saturn:** liquid hydrogen, helium rain, metallic hydrogen, a core of rock and ice dissolving in it. **Uranus and Neptune:** hot
+  water with ammonia, diamond rain, and hot black (superionic) ice, which is solid ground. Pressures and heat are of the size models have (Juno for
+  Jupiter; Saturn's rain is thought to give much of its heat; black ice was made in a laboratory in 2019). Unsure in truth: whether the diamonds fall
+  as such, how deep the rain goes, and all of how it looks, as nobody has seen it: chosen for looks. The depths are squeezed far more than the air's.
+- **The jets end** where the gas is a liquid (4 % is left): under them the planet turns as one, as Juno's and Cassini's gravity readings have it.
+- **Who gets there:** creative players and spectators, by flying or `/goto jupiter -5000`. A spectator goes along with the air. The bed turns with its planet
+  and whoever stands on it. In survival all of it kills long before; how a survival player could go is a proposal, not decided.
+- **Its look** (`low.wgsl`): curtains of light hang in the seas, drops and gems fall in a grid that repeats unseen, the metal is folds that mirror the glow under
+  them, sparks along the lines where currents meet, and the bed is blocky ground with glowing cracks. Each planet has its own colours.
+- **The bands and the great storm move** (`gi_bands`): the disc's eddies ride the same winds as the air, in two sets that fade into each other every 240 s, so nothing
+  is drawn out to threads; the storm turns in some two minutes at its rim, and the bands part round it.
+- **In the great storm it rages** (`Deep::rage`; the developer judges whether it is intense enough): whoever hangs in it is carried along, so nothing seemed to
+  move. Now short hard gusts throw him about, torn cloud and hail overtake him at 85 m/s, forked lightning strikes within 280 m about every 1.5 s, the
+  view shakes and rolls up to 5 degrees, and it howls. Its eye is calmer. `/goto jupiter storm` goes there.
+- **Not built:** black ice, diamonds or metal as things to take home, and anything that lives or stands down there.
 
 ### Saturn, her rings and her seven round moons (ADR 0653, 2026-12-23)
 The developer's call: "for sure i want all the planets and moons from the solar system added". What each moon is and holds is Claude's
@@ -188,6 +211,26 @@ choice, to be judged in play. No save or protocol change; the moons' maps are ne
   its window says why.
 - **Not built:** ruins or crashed probes (the developer: "not yet since its all kinda lore depedent"), life, the sea under
   Enceladus's ice, the small moons.
+
+### Titan's waves, floods, ice volcanoes and works [draft, 2026-12-24]
+The developer's call: a boat, slow giant waves and islands, storms that flood the river valleys "so you choose carefully where you build", ice
+volcanoes that spit slush, a plastics and fuel factory for a whole fleet; Titan stays optional. The numbers are taste defaults, to be judged in
+play. Nothing new is saved or sent but the block ids (3704 to 3707) and the boat's item: all of it is worked out from the map and the clock,
+by the server and each client alike, on every world that has Titan.
+- **Waves** (`engine::swell`): four long trains, their pace from her weak pull, up to 4 m high where the sea is 300 m wide and more, none by a
+  shore. They are the liquid's own surface (`World::fluid_surface`), so a swimmer, a boat and the drawn sea agree.
+- **Floods** (`engine::floods`): a channel narrower than some 50 m that meets the open sea is a valley; the low ground nearest to it is marked on
+  the map. Once in 7200 s its storm gathers for 300 s, the river rises 3.5 to 6 m in 120 s, stands 240 s, drains in 300 s. The surface slopes to
+  the sea's level over 130 m at the mouths; valleys whose grounds meet flood together.
+- **What it does:** machines, belts, wires, chests and doors under it are washed loose and float with what they hold; whole and cut blocks,
+  multiblocks and a landed ship with all aboard stand. Never outside the marks, and never in a valley somebody had built, dug or parked in before the marks came (`World::quiet`, as the vents).
+- **Ice volcanoes** (`vents::ice_vents`): the baked cold patches are vents with slush for lava, no bombs, no crust sinking. It buries builds,
+  burns nothing, sets to slush crust and is shovelled up as ice.
+- **The boat** (`engine::boat`): a craft of `rover::KINDS`, 16 m/s, 16 km a battery, charged by a rover charger.
+- **The fuel works** (one block, `stands = "methane"`): 16 propellant canisters in 12 s from a block of ice, its hydrogen let go. **The plastic
+  works**: 32 plastic from 2 soot sand in 10 s, twice the reactor's yield. Canisters press from plastic too, so a fleet needs no aluminium.
+- Rejected: the flood as stored water (a valley is 20,000 columns, and it would drain into every hole for good).
+- shortcut: a flood nobody has the ground loaded for harms nothing, as an eruption's lava.
 
 ### Venus, a hot planet with live air [0567, 2026-12-22]
 The developer's call: Venus as a world to stand on, her air real (Jupiter's stayed faked until 2026-12-23). Generation 34 adds her as the last row
@@ -677,15 +720,15 @@ Replaces: 0067; 0236's stage 2; 0245's tide term; 0181's tides.
   gone with the sun above about 3 degrees under the horizon, whole by about 9 degrees) and per point by the sun's
   height there. **Under the sea level** none is drawn (the G-buffer holds no water). **With the clouds off** it still
   draws. [0164]
-- **Not in view, not drawn** (`frame::aurora_seen`): each oval's band is cut into 48 pieces, bounded by a sphere; a
+- **Not in view, not drawn** (`aurora::seen`): each oval's band is cut into 48 pieces, bounded by a sphere; a
   piece counts only if over the sea's horizon, where its sun is down (`au_glow` 0.05) and in the frustum; none counts:
   the brightness sent is 0 and the pass skips the march. Conservative by construction. [0164]
 - **`field=x`** (the game) scales the home's field for this run: held to 0..10; anything not a finite number reads as
   1 (`frame::field_scale`, the one reader). The scaled value is in F3 (World, Field: the value, the oval's latitude
   and brightness) and the run's JSON line (`field`). [0164]
 - **Left for later:** the four costs of a weak field in `deep-world.md` (compasses wander under 75 %, sun storms
-  under 50 %, air and water leak under 25 %, field-driven machines); tilted magnetic poles and an oval skewed to the
-  night side; solar storms; the aurora of a body other than the home (only body 0 is drawn); its sound. [0164]
+  under 50 %, air and water leak under 25 %, field-driven machines); an oval skewed to the night side; its sound. [0164] (Tilted poles,
+  solar storms and other worlds' auroras: built, "Every world turns, quakes and glows" below.)
 - **Cost:** GPU p50 +1.9 to 2.0 ms where the oval fills half the screen at night (`docs/perf-debt.md`); none by day
   or at `field=0`. [0164]
 
@@ -811,7 +854,8 @@ nothing goes faster than light before the third star system; and these trip time
 | Antimatter | 1 | 3 | 6 | 12 |
 
 Open for the developer (Claude's picks): Venus 15 minutes on chemical engines, 6 on fusion, 3 on antimatter; Mercury needs fusion (10; antimatter 4);
-Callisto as Jupiter. The `fusion ship engine` is 3 x 3 x 3, 12 MN, made of a fusion engine core and radiator panels, and holds its fusion cells itself;
+Callisto as Jupiter. (The developer, 2026-12-24: a huge ship reaches Jupiter without fusion, in 40 minutes, a small one not. It burns the
+`methane tank`s in its chests, one for each 25 t of its dry mass a way, and asks for both ways at the start: `far` in data/ships.toml. Kerosene ships reach Mercury too.) The `fusion ship engine` is 3 x 3 x 3, 12 MN, made of a fusion engine core and radiator panels, and holds its fusion cells itself;
 one ship has one kind of engine and fuel. A gas giant has no ground: a ship circles over its clouds, engines off, and the autopilot
 refuses the trip without the fuel to come back. Venus's air (65 kg/m3) is climbed at a third of the usual speed or less; no kerosene ship of today's parts gets out
 of it again, and the autopilot says so before the trip, but flies.
@@ -887,6 +931,23 @@ the hundreds of nameless rocks stay out. The rest here is Claude's too, for the 
 - The map's list goes from the sun outwards and opens the moons of the planet looked at alone; the other planets say how many they have. A moon with a player on it, picked or flown to, always shows.
 - **A new row's `size` halves often** (2026-12-24): its chunks a face edge have an odd part of at most 19 under the 8 km Terra (`every_body_tiles_into_few_roots`).
   Io at 110 chunks (twice 55) was half a million slots, walked in 100 ms every frame; at 112 she takes 0.2 ms. Thirteen sizes moved by up to 7 % for it.
+
+### The plain moons have ground and landmarks of their own ([draft], 2026-12-24)
+
+The developer: "half the fun of this game will be exploring new worlds and enjoying the alien looks". World generation 40 (`world::LANDMARKS`); worlds of
+generation 39 and before keep every block. What each world shows is Claude's choice, after what is known of the real one, for the developer to judge.
+
+- **Six moons that were noise hills** (0654) have a baked crust in `bake/small.rs`, three kinds of ground and one rock province each: Amalthea, dark red, long and
+  bitten by two great bowls with pale ridges; Hyperion, a sponge of deep pits with dark floors; Phoebe, soot over clean ice that shows in her crater walls and slides;
+  Puck, dark ice with a blue-grey dusty side; Proteus, flat faces that meet in edges, and the great crater Pharos; Nereid, grey ice with cracks. No new blocks.
+- Callisto (map version 303) has fields of bare ice spires, 16 to 52 m high, round her ringed basins and one near where a ship comes down. Rhea (752) has pale ice cliffs on one
+  side and blue-grey splashes along her equator.
+- **Standing shapes**: a row of `[[plants]]` may have a stone shape (`spire`, `boulder`, `table`, `shards`, `arch`, `blades`) with `stone` and `cap` blocks in place of trunk and
+  leaves. The plants' own code places them, so far tiles and chunks agree with no second path. Its foot goes 3 blocks into the ground (`SUNK`). They stand on Callisto, Mimas,
+  Tethys, Dione, Rhea, Iapetus, Ariel, Umbriel, Titania, Oberon and the six.
+- **Older worlds**: `hills = 40` on a row reads as noise hills in a world before that generation; `crusts::OLDER` and `icy::BEFORE_SPIRES` name the map versions such a world
+  bakes. Locked in `tests/same_ground.rs`.
+- Natural things only: no ruins, no probes. No new material and nothing on the main path needs these worlds.
 
 ### The air ends 1,500 m up for ships too [0585, 2026-12-23]
 
@@ -1036,6 +1097,33 @@ Uranus: a pale, nearly even haze, on its side, with six narrow dark rings at the
 truth so it can be seen. Neptune: deep blue, a dark spot at 20 degrees south, three faint rings. Both have the real air of Jupiter's entry
 (`[body.deep]`): 1 bar at -197 and -201 C at the cloud tops, Neptune's equator blowing at 400 m/s, the fastest wind there is. Trips: Neptune 30 minutes by fusion and
 12 by antimatter (the developer's); Uranus 25 and 10 (a guess); a moon takes as long as its planet.
+
+### Every world turns, quakes and glows as the real one does ([draft], 2026-12-24)
+
+The developer, 2026-12-24: "make all moons and planets also get their relevant atmospheres, tectonics actions, magnetic field, rotation etc".
+Damage stays where the map marks it from the start (their rule for Venus). The numbers are defaults to be judged.
+
+- **Turning** (`[body.later]`, worlds of generation 40 on, `world::LIVELY`; older ones keep their sky): Mars leans 25.2 degrees and has
+  seasons; Hyperion turns in 3.5 days on an axis that goes round itself in 5.66, so no two days are alike; Phoebe (0.387) and Nereid
+  (0.483) turn on their own. All other moons kept one side to their planet already, as the real ones do, and Venus, Mercury, Saturn, Uranus,
+  Neptune, Pluto and Charon turned as they should. A moon with its own day balances a tether by that day; over a tumbling one none can hang.
+- **Quakes** (`data/quakes.toml`, engine `quakes`): 16 worlds shake, each in windows of its own from its map's seed and the world's clock, two in
+  three near its faults; nothing saved or sent, no work for the server, and **they harm nothing**. The client shakes the view, rumbles,
+  says one line and marks the place on the map for ten minutes. Dry cold rock rings for minutes (Luna), warm or wet rock for seconds.
+  The dead worlds (Callisto, Mimas, Tethys, Rhea, Iapetus, the small rocks) stay still.
+- **Faults and cracking ice** (`vents::Kind::Slips`, `Cracks`; generation 40 on): marked areas of 60 and 46 m as the vents' are, on the
+  steepest and the evenest ground. A fault drops 2 to 3 m about every two hours, five times in all; ice tears open in a line of six pits, two at
+  a time, about hourly. Then the place is still. Nothing outside a mark moves. Terra has none.
+- **Auroras** (`[body.aurora]`, client aurora.rs): drawn for the world the camera is at, round its magnetic poles (`magnet`: Jupiter's stand 10 degrees off
+  its own, Uranus's 59, Neptune's 47), Jupiter and Saturn pink to violet, Uranus and Neptune blue, Ganymede red; Io glows over its whole night, and
+  Mars, with no field, in a solar storm alone. From farther than 1.6 radii a giant shows the ring its disc had. A solar storm (0185's
+  schedule) makes the ovals up to 45 % wider and 2.3 times as bright, the home's too; **its calm night is unchanged**. This ends 0164's
+  "left for later" of tilted poles, storms and other bodies' auroras.
+- **Thin hazes** (`[body.haze]`): Pluto's, blue and layered, and Triton's: light along the horizon and round the edge, most against the sun; the stars
+  stay. Seen only, no air to breathe.
+- **On its card on the map** a world says its day, what its ground does and what glows in its sky, in at most three short lines.
+- **Rejected:** quakes that damage what is built (the marks could not cover a whole world), and tides (the developer: none, 0540).
+- **Open taste calls:** how often and how hard each world shakes, the auroras' colours and brightness, how thick Pluto's haze looks.
 
 ## No longer holds
 

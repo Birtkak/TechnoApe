@@ -127,10 +127,10 @@ fn a_gauge_rings_as_the_tank_runs_low() {
     run(&mut s, 12.0);
     let (rings, lines) = heard(&l[0]);
     assert_eq!((rings, lines), (engine::dials::RINGS as usize, vec!["Alarm. Fuel tank under 20%".to_string()]));
-    assert_eq!(crate::goods::auto(s.world.block(at(-1))), Some(true), "the switch on it closed");
+    assert_eq!(engine::signal::of(s.world.block(at(-1))), Some(true), "the switch on it closed");
     s.tanks.insert(key(at(1)), kg);
     run(&mut s, 2.1);
-    assert_eq!(crate::goods::auto(s.world.block(at(-1))), Some(false));
+    assert_eq!(engine::signal::of(s.world.block(at(-1))), Some(false));
     // the rule is saved with the world, as a sign's text is, and the save loads
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
     assert_eq!(back.chests.get(&key(at(0))), s.chests.get(&key(at(0))));

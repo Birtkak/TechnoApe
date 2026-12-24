@@ -69,6 +69,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   of the planet work, which stand still and why, and what is made and used a minute; on the globe a red square on each that stands still.
   Click a row to see its nearest machine on the map and have it marked in the world until you are there. Another planet's factory:
   its row in the list. Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:0` clicks the first row.
+- Alarms ([draft]): a factory far from you that loses its power, or stops making something it made by itself, says so once ("Mars has no power"); P within
+  30 s goes there: into your player drone when one stands there, else to the map over the machine. What is still wrong stands in red under its world in the
+  Factory view: click goes there, right click lets it go until it has worked again. Off-screen: `alarm:Mars,alarm:Luna:titanium ingot` shows two
+  that are not real.
 - The camera drone ([draft], Electric Age): a `drone dock` at a base on any planet or moon keeps one drone; right click on a `drone
   console` with power (150 W by wire) and you fly it, its camera your whole view, from any other planet too: the walk keys fly, jump
   and crouch climb and sink, sprint is fast (9 and 26 m/s), the mouse looks, left click is its lamp, the wheel takes the next
@@ -78,6 +82,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   away or the power gone brings you back. It looks and flies only, it touches nothing. Others see it. Off-screen: `/give drone dock`,
   `/give drone console`, `/goto luna`. The map's Land view lists every drone: **Look through it** on its card works at a drone
   console with power, and from anywhere once a relay satellite is over the drone's world.
+- The player drone ([draft], Venus): place a `player drone` at a base on any world, within 32 m of a robot station. Open the map's Land view
+  at a drone console with power, or anywhere once a relay satellite is over that world, pick the drone and click **Take control**; beside
+  its pad, right click. You mine, build, craft and work machines there as on foot, with slots of its own; its first slot holds its arm, a
+  steel pick, axe and shovel in one that never wears out. The walk keys fly, jump and crouch climb and sink, sprint is fast (6 and 12 m/s).
+  It stays within 32 m of the robot stations linked to its pad. X leaves it: it hangs there and keeps what it carries. Your body waits,
+  unharmed. Off-screen: `/give player drone`, `/give robot station`, `/give drone console`.
 - The rover (ADR 0627, Space Age): put it down with the place button where three by two blocks are free, right click to get in; a friend takes the other
   seat. The walk keys drive, jump brakes, left click is its lamps, right click or crouch gets out, F5 shows it from outside. Right click on the crate on its back
   opens it (27 slots); left click takes the rover up when the crate is empty. It drives up one block, not two. 12 km on a full battery; its roof fills that in
@@ -199,7 +209,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   viewpoint is the same picture however long its load took, and `flow=0` holds the local server's water still (no step, no fall), so a
   view's shore is too (all three on every line of `tests/views/views.txt`).
 - Filming (footage at the window's size, where `gif=` is a 480 px clip): `film=out/x.mp4` on any run (`film_fps=30`,
-  `film_from=S`, `film_enc="-c:v h264_nvenc ..."`, `ffmpeg=path`), `hud=0` without the outline, the HUD and the menus;
+  `film_from=S`, `film_step=1` for one frame a tick on a slow machine, `deep=S` for the large one under Europa's ice S seconds in, `film_enc="-c:v h264_nvenc ..."`, `ffmpeg=path`), `hud=0` without the outline, the HUD and the menus;
   a stand run's camera moves with `yaw2=`, `pitch2=`, `eye2=` (end values), `move=ahead,right` (metres) and `ease=1`.
   The run's last stderr line says how many frames it wrote and how many ticks had none. Film at 1920 x 1080.
 - The water's budget (ADR 0468): `technoape-server water_cap=60000`
@@ -262,10 +272,25 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   and a vent under something built before there were rings never erupts and has none.
   "Sinking crust" rings lie at the edges of the highlands: about every two hours the ground there drops a few metres and lava floods it.
   The tag beside the compass says when you stand in one. `/erupt` on Venus says where the next one is due and when, `/erupt go` (creative) takes you to its ring.
+- Quakes ([draft], 2026-12-24): 16 worlds shake (Terra, Luna, Mars, Venus, Mercury, Io, Europa, Ganymede, Enceladus, Dione, Titan, Miranda, Ariel, Triton,
+  Pluto, Phobos), every 12 to 75 minutes somewhere on each. On the ground the view shakes, it rumbles and a line says what it was; the map marks where for ten
+  minutes. They harm nothing. `/quake` says when and where the next is, `/quake go` (creative) takes you there and says how to bring it on.
+  Rings on the map of a new world (generation 40) also mark faults ("fault": the ground slips a few metres about every two hours, five times) and "cracking
+  ice" (it tears further open about hourly, three times). `/erupt` and `/erupt go` find these too, until they have gone all they go. Check: `cargo test -p server faults`.
+- Auroras of other worlds and thin hazes: Jupiter, Saturn, Uranus, Neptune and Ganymede round their magnetic poles, Io over its whole night, Mars in a solar
+  storm. `sunstorm=0..1` blows one for the picture; `run=stand body=3 over=magnet,75 eye=2000 pitch=10` stands under Jupiter's at midnight. Pluto's and Triton's haze:
+  `look=sun` with the sun low (`sun=-2`).
 - Jupiter, the gas giant (generation 6; the name is a working one): `/goto jupiter` puts you 300 m over its clouds on the day side,
   2.5 times Terra's pull, and you fall in. Gas has no blocks: nothing digs or places there. The air carries you round with it; it has no
   oxygen, and it gets denser and hotter until it kills you, bare in some 20 s, a hard suit after five minutes and some 4 km. A ship
   flies down to 10 bar, some 1.2 km, and out again (Down key, Jump). What you drop is lost.
+  Under the clouds of all four gas planets lie layers, for creative players and spectators so far: `/goto jupiter -10400` goes that
+  many metres under the cloud tops (`-99999` is the bed; over 0 is over them), and flying down works too; the chat names each layer.
+  Jupiter: a glowing sea of hydrogen from 5.6 km, helium rain 7.8, liquid metal 9.9, the core 12.4. Saturn: 5.2, 7.5, 10.4, 12.6.
+  Uranus: a hot green sea 3.5, diamond rain 4.6, hot black ice you can stand on 5.8. Neptune: 3.3, 4.3, 5.4.
+  Jupiter's great storm rages for whoever is in it, from just over the clouds to under the thunder clouds: torn cloud and hail racing
+  past, forked lightning near, a howl, hard gusts and a shaking view (Head bob and sway scales the shaking): `/goto jupiter storm`
+  (creative and spectators; Neptune has one too).
   `run=stand body=3 eye=50000 look=jupiter` films it from 50 km over its cloud tops (`eye=` is the height over
   them; under 0 is in the clouds; `deep=0` leaves its air undrawn). F3 lists it as "gas" under Size, and "Feet in" gives the pressure, heat and wind. `report=1` gives every body's
   `gas`, `masses` (of Terra's) and `soi_m` under `interior`.
@@ -280,6 +305,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   of its two ringed basins, frost at the poles; nothing grows. In worlds of generation 38 on, shocked iron (iridium) lies 8 to
   26 m under those pale floors. `run=stand body=4 at=-1,0,0
   look=jupiter` stands under the giant (`at=1,0,0` the far side); `report=1` prints a `callisto` section.
+- Europa's sea (worlds of generation 38 on; her trenches from 40): `/goto europa`, `/give diving craft` and put it in the water or down a hole of 3 by 3.
+  Walk keys swim, jump goes up, crouch down, left click takes what you look at or else switches the lamps, right click gets out. The steel hull holds
+  40 m, titanium 80, nacre any depth. A space suit holds 25 m, a hard suit 150. A `vent turbine` within 2 blocks of a hot vent makes 300 kW; a closed room
+  with a running `habitat air unit` is pumped dry. An icequake over 0.15 strong closes unlined holes near it. `acts=<s>:deep one` in a trench deeper than 34 m
+  makes the large one come by now; else about once in five minutes.
 - Jupiter's other great moons (ADR 0646, block ids 3600 up; worlds of generation 38 on): `/goto io`, `/goto europa`, `/goto ganymede`. Her radiation
   belts give 7,000 mSv a day in the open on Io (sick in 5 minutes, dead in 20), 1,300 on Europa, 130 on Ganymede: two metres of ice or rock, or the belt
   suit, stop them. An ice borer on Europa's broken ground (30 kW, a chest behind it) reaches the sea some 10 m down; the shaft fills and freezes over.
@@ -339,17 +369,24 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `thorium fuel rod`: 4 thorium oxide, a pitchblende rubble and 2 steel plates in a chemical reactor. The `thorium reactor` is its interface in the
   middle of the front's bottom row of 26 `shielded casing`: up to 100 kW, water on its walls to keep it there. Titanium: 4 reduced ilmenite and an
   empty tank in the electrolyser. `superconducting tape`: 2 rare earth oxide and a copper ingot at 900 C; with rubber or plastic it is
-  `superconducting cable` (10 MW). The `fusion reactor`: its interface and 74 `fusion casing`, 5 x 5 x 3, up to 2 MW on `fusion cell`s (an empty cell
-  and 64 helium-3 in a chemical reactor). Quick look: `/give thorium_reactor_interface`, `/give shielded_casing 26`, `/give thorium_fuel_rod 4`.
+  `superconducting cable` (10 MW). The `fusion reactor`: its interface and 74 `fusion casing`, 5 x 5 x 3, up to 2 MW on `fusion cell`s (an empty cell,
+  32 helium-3 and 32 deuterium in a chemical reactor). Quick look: `/give thorium_reactor_interface`, `/give shielded_casing 26`, `/give thorium_fuel_rod 4`.
   `habitat air unit` (`["AFA", "GHG", "APA"]`: aluminium plate, air filter, pressure gauge, electric heater, copper pipe; 1 kW), inside a walled
   room or in its wall, with an oxygen tank in it: no suit needed, crops grow; an open door loses the air, two doors make an airlock.
-  `lunar armour` (chest slot; `["PSP", "SUS", "PFP"]`: titanium plate, superconducting tape, space suit, fusion cell): a space suit with 30
+  `lunar armour` (chest slot; `["PSP", "HUH", "PSP"]`: titanium plate, superconducting tape, helium-3, space suit): a space suit with 30
   minutes of air that flies: jump twice in the air to take off, again or touch the ground to stop, Space up, the Down key down; 10 m/s, 400 m over
   sea level, ten minutes on 64 helium-3 (the HE3 bar; also its heater's power). Right click with helium-3 fills it. `/give lunar_armour`.
   `mass driver`: its interface (titanium plate, `driver coil`, Compute Box, chest) and eight `driver coil`s in a straight line behind it, 100 kW at any
   coil, where there is no air and eight blocks before the far end are open: it throws what is put in its interface, a stack every ten seconds, into
   a wired `cargo catcher` (2 kW) on another world. `/give mass_driver_interface`, `/give driver_coil 8`, `/give cargo_catcher`.
   Check: `cargo test -p server tests::luna`.
+- A factory on every world ([draft]). A huge ship's machines run aboard: its wires are the hull, its power its batteries and dynamos; use a machine as on the
+  ground, and it goes on with the same work from the ship's chests and back into them, but for what you take out by hand. A wired `cargo catcher` aboard takes what a mass
+  driver throws up from the world under it. A huge ship crosses to Jupiter's moons in 40 minutes on `methane tank`s in its chests, for there and back.
+- What a world gives the others ([draft]). Mars: the `methane rocket` (refit a `carrier rocket`, fill it in a chemical reactor with a methane and an oxygen tank): 16 stacks
+  a supply pod instead of 9, no canisters, and it lands empty on a clear landing pad. Mercury: the `magnet motor`, against any wired machine (a big one's interface): half as fast
+  again for half as much more power. Callisto: the `iridium mining drill` (8 kW), twice as fast. Ganymede: `heavy ice` melts, a piece of a stack in ten seconds, where it is above
+  freezing; a `fridge` with power or liquid nitrogen keeps it, a ship's hold does not. `/give magnet_motor`, `/give iridium_mining_drill`, `/give methane_rocket`, `/give heavy_ice 16`.
 - Uranus, Neptune and their moons (ADR 0650, block ids 3800 up; worlds of generation 38 on; `/goto triton`, `/goto miranda`, `/goto uranus` ...). Triton: a geyser
   at the dark end of each soot streak on the southern cap blows 30 s in every 75; stand in its mouth to ride it. A `geyser turbine` (`["TCT", "MSM", "TCT"]`: titanium
   plate, copper pipe, samarium-cobalt magnet, steam turbine) on the mouth's floor gives 200 kW. Miranda: a cliff of over 300 m, and `ammonia ice` under the ringed fields;
@@ -757,8 +794,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   off with forward. Two that point at each other make a shuttle.
 - Digging, lifting and storing ([draft]; `docs/plans/electric-to-space.md`): the `quarry` (9 x 9, 48 deep, 40 kW) and the `tunnel borer` (3 x 3, 64 long, 30 kW) dig
   ahead of themselves into the chest or belt behind. `bucket elevator`s stacked lift what a belt brings to the top (wire at the lowest). A `silo` holds 8192 of one
-  thing: use a stack on it to put it in, anything else to take one. An `automatic switch` hangs on a chest, silo, machine or battery and cuts or joins the wire through
-  it; use it to hear what it waits for, with a thing in hand to count that alone. Check: `cargo test -p server goods`, `cargo test -p server diggers`.
+  thing: use a stack on it to put it in, anything else to take one. Check: `cargo test -p server goods`, `cargo test -p server diggers`.
+- Simple signals ([draft]): hang an `automatic switch` on a chest, silo, machine, battery, dial or launch gantry and right click it for its page. **Link** closes the page: right click each
+  machine, belt or funnel it should stop (again to let go; up to 22, 64 m off), Esc when done. They stop when what it hangs on is full and go on at half, or the other way round (run once full,
+  until empty). **Count** makes it wait for a thing: left click a stack more, right click one less, 0 takes it off. The wire through it is still cut and joined as well. On a launch gantry, count its cargo: the
+  supply rocket or tanker leaves when all of that is there and not before, and belts bring only that; with nothing counted it leaves as without a switch. What a switch stops says so when looked at and in the Factory view.
+  Check: `cargo test -p server signals::`, `cargo test -p engine signal::`.
 
 ## Flying robots
 
@@ -772,6 +813,26 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Repair: what a fire, an impact or a melt takes within a station's reach is laid out to be built again by itself.
 - `/robots` says how the networks stand; `/robots cancel` drops all work laid out.
 
+## Blueprints ([draft])
+
+- **Copy**: `Ctrl+C`, then two corners (click both, or press on one and let go on the other). The box takes in what stands on it; the wheel
+  makes it higher, `Shift`+wheel deeper; at most 128 blocks a side, 32,768 blocks. What machines are set to comes along: recipes, filters,
+  signs, request chests, power lines. The copy is in your hand at once.
+- **In your hand**: click lays it out as ghosts, `R` turns it (`Shift+R` back), `F` mirrors it, the wheel lifts it, `Esc` puts it away.
+  What is in the way has a red outline and stays; `Shift`+click builds over it (never over natural rock). `Ctrl+V`: the last copy again.
+- **Ghosts**: the place button on one builds it out of your pack (hold and sweep), the dig button lets it go. Builder robots in reach
+  build them by themselves and set the machines. In creative they stand at once.
+- **A ghost of any block**: `L`, All blocks, click one; or the pick button (middle mouse) on a block or ghost. Drag to lay a row; belts run
+  the way you drag, round one corner.
+- `Ctrl+X` copies and marks what stands there to go; `Delete` only marks it, and drops ghosts.
+- **Upgrade in one sweep**: `Ctrl+U` and two corners lays out the better kind of every machine there (`Ctrl+Shift+U` the plainer); a robot
+  swaps each in place, contents and settings kept. What is better than what: `data/upgrades.toml`.
+- `Ctrl+Z` takes back what you laid out, `Ctrl+Y` lays it out again.
+- **The window** (`L`): keep, name, delete; books hold 64 each (`Shift`+wheel in hand turns the page); Copy text gives a line to send to a
+  friend, Paste text takes one. They are kept in `blueprints.txt` beside the settings, for every world you play.
+- For films: `acts=` takes `prints`, `prints:blocks`, `bp:copy`, `cut`, `clear`, `upgrade`, `down`, `paste`, `undo`, `redo`, `turn`, `flip`, `bp:ghost:<block>`,
+  `bp:use:<n>` (the n-th kept, from 0).
+
 ## Saturn's moons (ADR 0653)
 
 - `/goto titan`, `/goto enceladus` and the rest land there. Titan's air is thick but has no oxygen: wear a suit.
@@ -780,10 +841,24 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - A **methane pump** beside a methane lake or sea, with power, fills empty tanks. A **plume catcher** in the mouth of one of
   Enceladus's jets (south pole) fills empty tanks with water and needs no wire.
 - **Soot sand** from Titan's dunes gives plastic in the chemical reactor.
+- **A boat** (`/give boat`): look at a sea and place it, get in as in a rover. A battery and a crate, two seats; it floats on water too.
+- **Waves** stand up to 4 m high far out on Titan's seas and pass slowly; near the shore there are none.
+- **Flood valleys**: blue dots on the map ring each. Every two hours one floods, up to 6 blocks over the river, five minutes after its storm
+  gathers; machines under it are washed loose, walls stand. `/flood` tells of the nearest, `/flood go` (creative) stands you at the next one due.
+- **Ice volcanoes**: red dots, as Venus's vents, with slush for lava. `/erupt` and `/erupt go` work there.
+- **Fuel works** (beside a lake; ice and 16 empty canisters make 16 of rocket fuel) and **plastic works** (2 soot sand make 32 plastic).
 - `murk=0` leaves Titan's and Venus's haze out, `jets=0` the drawn jets and geysers.
 - Many pictures of one load: `run=stand stops=<file> shot=out/x.png`, a line a picture: `name body=17 at=x,y,z eye=4 pitch=-4 yaw=90 sun=30
   settle=6`; what a line leaves out stays as before. `sun=` picks the time by the sun's height; `over=saturn,14,90` picks the place, where that
-  world stands 14 degrees up.
+  world stands 14 degrees up (`over=sun,...` the sun, `over=magnet,75` the stand's own northern magnetic pole, the side counted from midnight); `over=saturn,14,sun`
+  with `sun=` waits until it is well lit there, the sun up behind you. `from_sun=150` picks the yaw, 150 degrees round from the sun (180 has it at your back).
+  `craft=boat,9` lays a boat (or a rover) nine metres ahead.
+
+## The small moons and the icy ones ([draft])
+
+- New worlds only (generation 40). `/goto hyperion`, `/goto amalthea`, `phoebe`, `puck`, `proteus`, `nereid`: each has ground of its own now. `/goto callisto` comes down near
+  a field of ice spires.
+- Look for ice arches, boulders, stone tables, crystals and frost blades on the icy moons of Jupiter, Saturn and Uranus.
 
 ## Starting a playtest at any age ([draft])
 

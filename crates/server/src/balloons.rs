@@ -139,7 +139,7 @@ impl Server {
             // loaded with its rider aboard: held still until whoever stands at its basket, not seated, boards it
             if self.balloons[k].waits {
                 let deck = body.to_world(DECK);
-                let Some(id) = self.clients.iter().find(|c| c.seat.is_none() && !c.spectator && c.vitals.dead.is_none() && c.phys.pos.distance(deck) < 1.5).map(|c| c.player.id) else {
+                let Some(id) = self.clients.iter().find(|c| c.seat.is_none() && !c.spectator && c.avatar.is_none() && c.vitals.dead.is_none() && c.phys.pos.distance(deck) < 1.5).map(|c| c.player.id) else {
                     k += 1;
                     continue;
                 };

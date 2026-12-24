@@ -76,6 +76,12 @@ fn chat(l: &Link<ToServer, ToClient>) -> Vec<String> {
 fn a_ship_lifts_off_with_all_aboard_and_lands_as_blocks() {
     let (mut s, l) = server_with(2);
     let helm = built(&mut s);
+    // (a switch by the chest, linked to that and to something that stays: the first link turns with the ship, the other ends)
+    let sw = Block { pos: helm.pos + IVec3::new(-2, 0, 0), ..helm };
+    s.world.set_block(sw, BLOCKS.id("automatic switch 3"));
+    let mut set = engine::signal::Signal { starts: true, ..Default::default() };
+    assert!(set.link(IVec3::new(0, -1, 0)) && set.link(IVec3::new(0, 20, 0)));
+    s.chests.insert(key(sw), set.slots());
     let n = blocks(&s);
     chat(&l[0]);
     l[0].send(ToServer::Use(helm));
@@ -118,6 +124,9 @@ fn a_ship_lifts_off_with_all_aboard_and_lands_as_blocks() {
     assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].seat.is_none());
     let kept: Vec<_> = s.chests.values().filter_map(|c| c[3]).collect();
     assert_eq!(kept.iter().map(|x| x.n).collect::<Vec<_>>(), [7]);
+    let (at, set) = s.chests.iter().map(|(k, v)| (unkey(*k), v)).find(|c| engine::signal::of(s.world.block(c.0)).is_some()).map(|(b, v)| (b, engine::signal::Signal::read(v))).expect("its switch");
+    assert!(set.starts && set.links.len() == 1);
+    assert_eq!(BLOCKS.get(s.world.block(Block { pos: at.pos + set.links[0], ..at })).unwrap().name, "chest");
     assert!(!phys::blocked(&s.world, s.clients[1].phys.pos), "nobody stands in a wall");
 }
 

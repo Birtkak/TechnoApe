@@ -113,7 +113,7 @@ fn a_vent_burns_its_own_area_and_no_more() {
     let vents = s.world.vents(b).to_vec();
     println!("{} vents on a world {:.0} m in radius: {:?}", vents.len(), body.radius, vents.iter().map(|v| v.reach as i32).collect::<Vec<_>>());
     assert!(!vents.is_empty() && s.world.vents(0).is_empty());
-    let (k, v) = vents.iter().copied().enumerate().find(|(_, v)| !v.sinks).unwrap();
+    let (k, v) = vents.iter().copied().enumerate().find(|(_, v)| v.kind == engine::vents::Kind::Lava).unwrap();
     let seed = body.map().unwrap().seed as u64;
     // an eruption the ground falls in after, some hours on
     let e = (2..200).map(|w| v.eruption(seed, k, w as f64 * engine::vents::EVERY_S)).find(|e| e.collapse).unwrap();
@@ -159,7 +159,7 @@ fn the_crust_sinks_away_in_its_area_alone() {
     s.clients[0].creative = true;
     let b = engine::bodies::find("venus").unwrap();
     let body = s.world.bodies[b].clone();
-    let (k, v) = s.world.vents(b).iter().copied().enumerate().find(|(_, v)| v.sinks).expect("a highland's edge");
+    let (k, v) = s.world.vents(b).iter().copied().enumerate().find(|(_, v)| v.kind == engine::vents::Kind::Sinks).expect("a highland's edge");
     let e = v.eruption(body.map().unwrap().seed as u64, k, 5.0 * v.every());
     let round = |far: f64| (v.dir + v.dir.any_orthonormal_vector() * (far / body.radius).tan()).normalize();
     let (mid, off) = (body.height(v.dir), body.height(round(v.reach + 4.0)));
@@ -203,7 +203,7 @@ fn a_vent_under_an_older_base_stays_quiet() {
     let want: Vec<bool> = vents.iter().map(|v| far(v, home) < v.reach + 8.0).collect();
     assert!(want[1] && want.iter().filter(|w| **w).count() < vents.len());
     assert_eq!(quiet(&s), want);
-    assert!(s.world.vent_now(b, 1).is_none() && drain(&c).iter().any(|m| matches!(m, ToClient::QuietVents(v) if v[0].1.len() == want.iter().filter(|w| **w).count())));
+    assert!(s.world.vent_now(b, 1).is_none() && drain(&c).iter().any(|m| matches!(m, ToClient::QuietVents(v) if v.iter().any(|q| q.0 as usize == b && q.1.len() == want.iter().filter(|w| **w).count()))));
     // its hour comes, and nothing happens
     let e = vents[1].eruption(body.map().unwrap().seed as u64, 1, 3.0 * vents[1].every());
     s.set_clock(e.start + engine::vents::LASTS_S * 0.9);

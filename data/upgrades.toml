@@ -1,0 +1,14 @@
+# What an upgrade swaps for what (the developer, 2026-12-24: "drag over old belts or machines and the robots swap them for the better kind";
+# crates/engine/src/blueprint.rs `better`): each ladder a thing's kinds from the plainest to the best, by the block's name. A block is on one ladder at
+# most, both stand in one cell and turn alike, and the better machine makes all that the plainer one does (a test says so).
+ladder = [
+    ["chest", "copper chest", "iron chest", "steel chest"],
+    ["assembler", "industrial assembler"],
+    ["copper cable", "thick cable", "refined cable", "superconducting cable"],
+    ["wooden power pole", "steel power pole"],
+    ["lead-acid battery", "nickel-iron battery", "battery rack"],
+    ["solar panel", "crystal solar panel"],
+    ["pressure tank", "welded pressure tank"],
+    ["boiler casing", "welded boiler casing"],
+    ["ore washer", "flotation cell"],
+]

@@ -42,18 +42,21 @@ mod wreck;
 mod stage;
 mod cutter;
 mod factory;
+mod alarms;
 mod farm;
 mod roles;
 mod furnaces;
 mod goods;
 mod power;
 mod shafts;
+mod signals;
 mod boilers;
 mod pipes;
 mod carts;
 mod dials;
 mod diggers;
 mod drills;
+mod avatars;
 mod drones;
 mod instruments;
 mod oil;
@@ -61,6 +64,7 @@ mod cooling;
 mod wind;
 mod lifts;
 mod jupiter;
+mod europa;
 mod luna;
 mod elevator;
 mod balloons;
@@ -73,6 +77,7 @@ mod liftoff;
 mod loader;
 mod chutes;
 mod robots;
+mod blueprint;
 pub(crate) mod rovers;
 mod gas;
 mod geysers;
@@ -91,10 +96,12 @@ mod space;
 mod station;
 mod yard;
 mod carried;
+mod works;
 mod cranes;
 mod starts;
 mod lightning;
 mod vents;
+mod floods;
 mod tide;
 mod weight;
 pub use replay::*;
@@ -291,8 +298,11 @@ impl Client {
     }
 }
 
-/// What a save keeps of a connected player.
+/// What a save keeps of a connected player; of one who works through a player drone, of that drone (their body lies in `Server::absent`).
 fn saved(c: &Client) -> Saved {
+    if let Some(a) = &c.avatar {
+        return avatars::kept(c, a);
+    }
     Saved { name: c.player.name.clone(), pos: c.aboard.or(c.seat.map(|s| s.1)).filter(|p| p.is_finite()).unwrap_or(c.phys.pos).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
 }
 
@@ -377,6 +387,8 @@ struct Client {
     watch: Option<DVec3>,
     /// The camera drone it flies ([draft], `drones`): a watch point too, in any mode. Not saved.
     drone: Option<drones::Flown>,
+    /// The player drone it works through ([draft], `avatars`): this client is then the drone, its own body kept in `Server::absent`.
+    avatar: Option<avatars::Worn>,
     /// The cable cell it looks at (`ToServer::Look`, ADR 0443), and the reading it was last sent of it (`ToClient::Cable`).
     look: Option<Block>,
     /// The pole line it looks at ([draft], `ToServer::LookSpan`): its look is then the first pole, read as that span.
@@ -395,6 +407,8 @@ struct Client {
     launches: Option<Option<Block>>,
     launches_told: u64,
     launches_due: bool,
+    /// The switch whose page it last opened ([draft], `signals`), and what it was told of it.
+    signal: Option<(Block, Option<engine::signal::Told>)>,
     /// The body whose air its map shows (`ToServer::FarSky`), and the world time of the air it was last sent.
     far_sky: Option<usize>,
     far_told: Option<f64>,
@@ -463,6 +477,8 @@ struct Client {
     crust: Option<(Block, u32)>,
     /// The vent whose area it is in, by body and vent (`run_vents`): told as it comes in.
     vent: Option<(usize, usize)>,
+    /// The valley that floods on whose ground it is, by body and valley (`run_floods`): told as it comes in.
+    valley: Option<(usize, usize)>,
     sent_rad: Option<(u32, u32, Option<(bool, u32)>)>,
     /// What a giant's radiation belts give in the open where the player is, mSv a second (`radiation::belts`, once a second), and whether they
     /// were told of them.
@@ -515,8 +531,12 @@ struct Client {
     aboard: Option<DVec3>,
     /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
     aired: bool,
+    /// Told that the water is near what its suit holds (`engine::depths`).
+    pressed: bool,
+    /// Until this tick a second press gets out of a craft too deep for the suit (`rovers`).
+    leaps: u64,
     /// Sinking in a gas planet's air: the last deck of cloud it was told of, and whether its suit creaks (`tick::deeper`).
-    deep: Option<(Option<usize>, bool)>,
+    deep: Option<(usize, Option<usize>, bool)>,
     /// The tick it last used a cockpit on the ground or a fuel tank ([draft], `ships`): walking a hull is work, so twice a second at most.
     helm_used: u64,
     /// The tick this player was last told why a fire did not catch (`kindle`): the button repeats while it is held.
@@ -580,6 +600,8 @@ pub struct Server {
     dust_phase: HashMap<usize, u32>,
     /// Each vent's eruption and its phase when last looked at, by body and vent (`run_vents`).
     vent_phase: HashMap<(usize, usize), (u64, engine::vents::Phase)>,
+    /// Each valley's flood and its phase, the same way (`run_floods`).
+    flood_phase: HashMap<(usize, usize), (u64, engine::floods::Phase)>,
     /// A sleep asked for on a bed (`/sleep`): its hours, the asker's id and the ids of the players who said yes.
     /// It ends when the asker leaves the bed; a new /sleep replaces it.
     sleep_vote: Option<(u32, u32, Vec<u32>)>,
@@ -613,6 +635,8 @@ pub struct Server {
     /// Water creative put in and took out, in units: what flowing never changes (`water_ledger`).
     made: i64,
     removed: i64,
+    /// The start of the icequake whose closing holes players were told of (`europa`).
+    sealed: f64,
     /// Fluid poured from a bucket that is still falling (bug 2026-12-09: it was on the ground at once): the tick it
     /// lands, the cell poured into, its units and kind. Water in the air is booked as `removed` until it lands.
     /// shortcut: a save or a stop while it falls loses it (booked, so the ledger holds); kept in the save if that is felt
@@ -724,6 +748,8 @@ pub struct Server {
     worked: Option<BTreeMap<u16, u64>>,
     /// What the machines make and use a minute (ADR 0592, `factory`).
     factory: factory::Factory,
+    /// The alarms from the factories ([draft], alarms.rs).
+    alarms: alarms::Alarms,
     /// The kg that left the items since the start (or the load), by what took it (lane C's matter, `matter`):
     /// "fire" a furnace's burnt fuel and its melts' slag, "worn" a tool's wear, "chips" knapping, "eaten" food.
     matter_out: BTreeMap<&'static str, f64>,
@@ -784,16 +810,22 @@ pub struct Server {
     /// What each silo holds, as it was last told, and the automatic switches ([draft], `goods`).
     silos: HashMap<PileKey, u16>,
     autos: std::collections::BTreeSet<PileKey>,
+    /// What those hold still ([draft], `signals`).
+    signals: signals::Signals,
     /// The rooms the habitat air units keep, by unit ([draft], `luna`; not saved: found again after a load, with no charge);
     /// and the units running as a save was loaded, whose first room is not charged again.
     rooms: BTreeMap<PileKey, std::collections::HashSet<Block>>,
     rooms_full: std::collections::HashSet<PileKey>,
     /// The drone docks and their camera drones ([draft], `drones`): found as the crops are.
     drones: drones::Drones,
+    /// The player drones' pads and who works through each (`avatars`).
+    avatars: BTreeMap<PileKey, Option<u32>>,
     /// The rovers, and the chargers that fill them (ADR 0627, `rovers`).
     rovers: rovers::Rovers,
     /// What the sun last reached in each working solar furnace and the tick it was looked at ([draft], `furnaces::sun_drive`; not saved).
     suns: HashMap<PileKey, (u64, f32)>,
+    /// What a magnet motor does for each wired machine (`geared`), as last looked at (its tick).
+    gears: HashMap<PileKey, (u64, f32)>,
     /// [draft] The mass drivers' charge, s of full power (`luna::drivers`); not saved.
     shots: BTreeMap<PileKey, f32>,
     /// The mining drills' cell each digs now, its block and the seconds on it ([draft]). shortcut: not saved, a cell half dug starts again

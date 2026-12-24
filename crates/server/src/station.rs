@@ -259,7 +259,7 @@ impl Server {
         let any = self.space.kept.station.is_some() || !self.lifters.yards.is_empty() || !self.space.riding.is_empty() || !self.ships.is_empty();
         for i in 0..self.clients.len() {
             let c = &self.clients[i];
-            let aired = any && (self.space.riding.iter().any(|r| r.0 == c.player.id) || self.in_station(c.phys.pos).is_some_and(|s| s.0) || self.ship_air(c.phys.pos) || self.yard_air(c.phys.pos));
+            let aired = any && (self.space.riding.iter().any(|r| r.0 == c.player.id) || self.in_station(c.phys.pos).is_some_and(|s| s.0) || self.ship_air(c.phys.pos) || self.yard_air(c.phys.pos)) || self.dives(c);
             self.clients[i].aired = aired;
         }
     }
@@ -320,7 +320,7 @@ impl Server {
     pub(super) fn boarder(&self, b: Block) -> Option<usize> {
         let at = self.world.block_centre(b);
         let far = |c: &Client| c.phys.pos.distance(at);
-        (0..self.clients.len()).filter(|&i| { let c = &self.clients[i]; !c.spectator && c.vitals.dead.is_none() && c.seat.is_none() && far(c) < 5.0 }).min_by(|a, b| far(&self.clients[*a]).total_cmp(&far(&self.clients[*b])))
+        (0..self.clients.len()).filter(|&i| { let c = &self.clients[i]; !c.spectator && c.avatar.is_none() && c.vitals.dead.is_none() && c.seat.is_none() && far(c) < 5.0 }).min_by(|a, b| far(&self.clients[*a]).total_cmp(&far(&self.clients[*b])))
     }
 
     /// The crew capsules' riders sat in their cabins a tick on (`climb` moved the rockets); one whose rocket is out of sight comes aboard.

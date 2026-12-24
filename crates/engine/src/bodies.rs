@@ -171,11 +171,18 @@ struct Raw {
     old: Option<Old>,
     tilt: Option<f64>,
     incline: Option<f64>,
+    later: Option<Later>,
+    #[serde(default)]
+    magnet: f64,
+    aurora: Option<Aurora>,
+    haze: Option<Haze>,
     sun_density: Option<f64>,
     age: Option<f64>,
     crust: Option<String>,
     #[serde(default)]
     since: u8,
+    #[serde(default)]
+    hills: u8,
     gases: Option<RawGases>,
     deep: Option<crate::deep::Deep>,
     #[serde(default)]
@@ -342,6 +349,79 @@ struct Old {
     weight_g: Option<f64>,
 }
 
+/// How a body turns in the worlds from `world::LIVELY` on, where its row's own (`day`, `tilt`) held it still or upright before
+/// (`[body.later]`): an older world keeps the sky what stands on it was built under.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Later {
+    /// Its axis's lean, degrees, as `Row::tilt` (a body that circles the sun).
+    pub tilt: Option<f64>,
+    /// A moon's own day in the home's days, in place of one side always to its planet; its axis stands on the ecliptic.
+    pub day: Option<f64>,
+    /// It tumbles (a moon with a `day`): the axis it turns on stands `tumble[0]` degrees off, and goes round itself in `tumble[1]` of
+    /// the home's days, so no two of its days are alike.
+    pub tumble: Option<[f64; 2]>,
+}
+
+/// The light a body's thin air gives by night (`[body.aurora]`; the client draws it, aurora.rs): the home's is of its field alone and has none.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Aurora {
+    pub when: Glow,
+    /// Its colour at its foot and at its top.
+    pub low: [f32; 3],
+    pub high: [f32; 3],
+    /// Its foot and its top over the ground, shares of the body's radius.
+    pub from: f64,
+    pub to: f64,
+    /// How far its ovals lie from the magnetic poles, degrees (none: as its field says, `sky::aurora`).
+    pub colat: Option<f64>,
+    /// Times as bright as its field makes it; without a field, how bright: 1 is the home's.
+    #[serde(default = "one")]
+    pub bright: f32,
+}
+
+/// What an aurora comes of.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Glow {
+    /// The body's own magnetic field: curtains round its magnetic poles.
+    Field,
+    /// Its giant's belts, which rain on all of it: a faint glow over the whole night.
+    Always,
+    /// The solar storms, against which it has no field: the same glow while one blows.
+    Storm,
+}
+
+/// A haze too thin to breathe or to burn in, seen only along the ground (`[body.haze]`; aurora.rs): its colour in the sun, how high it takes to
+/// thin to a third, as a share of the body's radius, how many layers it lies in (0: none), and how thick it is: 1 stands white at the horizon.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Haze {
+    pub colour: [f32; 3],
+    pub high: f64,
+    #[serde(default)]
+    pub layers: u8,
+    pub much: f32,
+}
+
+/// Nonsense in a body's aurora or haze.
+fn check_glow(home: bool, aurora: &Option<Aurora>, haze: &Option<Haze>) -> Result<(), String> {
+    let colour = |c: &[f32; 3]| c.iter().all(|v| (0.0..=2.0).contains(v));
+    if home && (aurora.is_some() || haze.is_some()) {
+        return Err("the home's aurora and air are its own (no [body.aurora] or [body.haze])".into());
+    }
+    if let Some(a) = aurora {
+        if !colour(&a.low) || !colour(&a.high) || !(a.from > 0.0 && a.from < a.to && a.to <= 0.3) || !(a.bright > 0.0 && a.bright <= 20.0) || a.colat.is_some_and(|c| !(1.0..=90.0).contains(&c)) {
+            return Err("aurora: colours 0 to 2, 0 < from < to <= 0.3 of its radius, bright over 0 to 20, colat 1 to 90 degrees".into());
+        }
+    }
+    match haze {
+        Some(h) if !colour(&h.colour) || !(h.high > 0.0 && h.high <= 0.1) || !(h.much > 0.0 && h.much <= 1.0) || h.layers > 40 => Err("haze: colour 0 to 2, high over 0 to 0.1 of its radius, much over 0 to 1, at most 40 layers".into()),
+        _ => Ok(()),
+    }
+}
+
 /// What a body is (planet-model.md): only rocky bodies are built.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -407,6 +487,8 @@ pub struct Row {
     /// The first world generation it is in (`world::GENERATION`; 0: every world): a world of an older one is
     /// made, saved and sent without it (`of`).
     pub since: u8,
+    /// The worlds before this generation have it as hills of the seed's noise (its `generator` and `ground`), without a bake (`of`; 0: none).
+    pub hills: u8,
     /// Its sidereal day in the home's days (a body that circles the sun and is not home; under 0: it turns the other way; None: it does not turn,
     /// 0163-n-bodies): the giant's bands turn with it and its field's spin is it.
     pub day: Option<f64>,
@@ -420,6 +502,12 @@ pub struct Row {
     pub tilt: f64,
     /// How far a moon's circle leans off its parent's equator, degrees; None: `sky::INCLINATION`. Over 90: it goes round the other way.
     pub incline: Option<f64>,
+    /// How it turns in worlds from `world::LIVELY` on, where not as above.
+    pub later: Option<Later>,
+    /// How far the poles of its magnetic field stand off the poles it turns on, degrees (its auroras lie round them).
+    pub magnet: f64,
+    pub aurora: Option<Aurora>,
+    pub haze: Option<Haze>,
     /// The colour its point of light shines in when its disc is under a pixel (`sky::point_light`).
     pub colour: [f32; 3],
     /// What its card on the map says of it, over the trip: a few words, or none.
@@ -449,6 +537,14 @@ impl Row {
             Some(o) if gen < crate::world::REAL => o,
             _ => &self.makeup,
         }
+    }
+    /// Its axis's lean in a world of generation `gen`, degrees.
+    pub fn tilt_at(&self, gen: u8) -> f64 {
+        self.later.filter(|_| gen >= crate::world::LIVELY).and_then(|l| l.tilt).unwrap_or(self.tilt)
+    }
+    /// A moon's own day in such a world, in the home's days; None: it keeps one side to its planet.
+    pub fn own_day(&self, gen: u8) -> Option<f64> {
+        self.later.filter(|_| gen >= crate::world::LIVELY && self.parent.is_some()).and_then(|l| l.day)
     }
     /// A gas body (step 6a): no blocks, so no grid, map, chunks, bake or save data; drawn by the sky's shader.
     pub fn gas(&self) -> bool {
@@ -498,6 +594,10 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         if let Some(p) = rows.last().filter(|p| p.since > r.since) {
             return Err(format!("body '{}': since {} is under the row above's {}: new rows go at the end", r.name, r.since, p.since));
         }
+        // (one generation so far: `of` keeps one older list)
+        if r.hills != 0 && (r.hills != crate::world::LANDMARKS || r.stages.is_none()) {
+            return Err(format!("body '{}': hills is 0 or {}, on a body with stages", r.name, crate::world::LANDMARKS));
+        }
         let n = match (r.home, parent, r.n, r.size, r.sun) {
             (true, None, Some(n), None, Some(sun)) if sun > 1.0 => n,
             (true, ..) => return Err(format!("body '{}': the home body circles the sun, has n and a sun over 1 radius, and no size", r.name)),
@@ -543,6 +643,22 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             Some(t) if !(0.0..=180.0).contains(&t) => return Err(format!("body '{}': incline {t} is its orbit's lean off its parent's equator, 0 to 180 degrees", r.name)),
             Some(_) if parent.is_none() => return Err(format!("body '{}': only a moon has an incline", r.name)),
             _ => {}
+        }
+        if let Some(l) = &r.later {
+            let bad = |why: &str| Err(format!("body '{}': later: {why}", r.name));
+            if l.tilt.is_some_and(|t| !(0.0..=180.0).contains(&t)) || l.tilt.is_some() && (r.home || parent.is_some()) {
+                return bad("tilt is 0 to 180 degrees, of a body that circles the sun and is not home");
+            }
+            if l.day.is_some_and(|d| !(d != 0.0 && d.is_finite())) || l.day.is_some() && parent.is_none() {
+                return bad("day is a moon's, in the home's days, not 0");
+            }
+            if l.tumble.is_some_and(|[a, d]| !(0.0..=90.0).contains(&a) || !(d > 0.0 && d.is_finite())) || l.tumble.is_some() && l.day.is_none() {
+                return bad("tumble is 0 to 90 degrees and over 0 days, of a moon with a day");
+            }
+        }
+        check_glow(r.home, &r.aurora, &r.haze).map_err(|e| format!("body '{}': {e}", r.name))?;
+        if !(0.0..=90.0).contains(&r.magnet) || r.home && r.magnet > 0.0 {
+            return Err(format!("body '{}': magnet {} is its magnetic poles' way off its own, 0 to 90 degrees, and not the home's", r.name, r.magnet));
         }
         let old = r.old.as_ref().map(|o| Makeup { iron: o.iron, density: o.density, weight_g: o.weight_g, ..makeup });
         if let Some(o) = &old {
@@ -657,7 +773,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             }
             d.check().map_err(|e| format!("body '{}': {e}", r.name))?;
         }
-        rows.push(Row { gases, deep: r.deep, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, faces: None, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, colour: r.colour.unwrap_or([0.7; 3]), saying: r.saying, falls: r.falls, clouds: r.clouds, rings: r.rings });
+        rows.push(Row { gases, deep: r.deep, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, faces: None, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, hills: r.hills, later: r.later, magnet: r.magnet, aurora: r.aurora, haze: r.haze, colour: r.colour.unwrap_or([0.7; 3]), saying: r.saying, falls: r.falls, clouds: r.clouds, rings: r.rings });
     }
     for (i, name) in faces {
         let m = rows.iter().position(|r| r.name == name && r.parent == Some(i));
@@ -686,7 +802,10 @@ pub fn known_bodies(n: usize, gen: u8) -> Result<(), String> {
 
 /// The rows of a world of generation `gen`: those whose `since` it has reached (they are the first rows, `parse`).
 pub fn of(gen: u8) -> &'static [Row] {
-    &BODIES[..BODIES.iter().take_while(|r| r.since <= gen).count()]
+    // the rows as they were while some moons were still hills (`Row::hills`)
+    static HILLS: LazyLock<Vec<Row>> = LazyLock::new(|| BODIES.iter().map(|r| Row { bake: r.bake.clone().filter(|_| r.hills == 0), ..r.clone() }).collect());
+    let rows: &'static [Row] = if gen < crate::world::LANDMARKS { &HILLS } else { &BODIES };
+    &rows[..rows.iter().take_while(|r| r.since <= gen).count()]
 }
 
 /// The home body's first moon: the one the sky's eclipses and moonlight are of (`sky::Sky`).
@@ -696,11 +815,11 @@ pub fn moon(rows: &[Row]) -> Option<usize> {
 
 /// The lean `Body::lean` holds, radians: a sun-circler's axis's, a moon's orbit's off the ecliptic (its own off its parent's
 /// leaning equator; all of them lean about one line, so the two just add).
-pub fn lean(rows: &[Row], i: usize) -> f64 {
+pub fn lean(rows: &[Row], i: usize, gen: u8) -> f64 {
     let r = &rows[i];
     match r.parent {
-        None => r.tilt.to_radians(),
-        Some(p) => r.incline.map_or(crate::sky::INCLINATION, f64::to_radians) - rows[p].tilt.to_radians(),
+        None => r.tilt_at(gen).to_radians(),
+        Some(p) => r.incline.map_or(crate::sky::INCLINATION, f64::to_radians) - rows[p].tilt_at(gen).to_radians(),
     }
 }
 
@@ -819,6 +938,72 @@ mod tests {
         let text = include_str!("../../../data/bodies.toml");
         for to in ["Luna", "Pluto", "Nowhere"] {
             assert!(parse(&text.replace("faces = \"Charon\"", &format!("faces = \"{to}\""))).unwrap_err().contains("'Pluto': faces"), "{to}");
+        }
+    }
+
+    /// The worlds that glow and those that have a thin haze; each kind for its reason: `field` needs one, `always` a giant's belts, `storm` neither.
+    #[test]
+    fn the_worlds_that_glow_have_a_reason_to() {
+        let w = crate::world::World::new(256, 64, 1);
+        let has = |f: &dyn Fn(&Row) -> bool| BODIES.iter().filter(|r| f(r)).map(|r| r.name.as_str()).collect::<Vec<_>>();
+        assert_eq!(has(&|r| r.aurora.is_some()), ["Mars", "Jupiter", "Io", "Ganymede", "Saturn", "Uranus", "Neptune"]);
+        assert_eq!(has(&|r| r.haze.is_some()), ["Triton", "Pluto"]);
+        for (b, r) in BODIES.iter().enumerate() {
+            let Some(a) = r.aurora else { continue };
+            let field = w.field(b) > crate::sky::AURORA_MIN;
+            assert_eq!(field, a.when == Glow::Field, "{}: {}", r.name, w.field(b));
+            assert_eq!(a.when == Glow::Always, !field && r.parent.is_some());
+        }
+        let text = include_str!("../../../data/bodies.toml");
+        for (a, b) in [("when = \"storm\"", "when = \"often\""), ("from = 0.06", "from = 0.6"), ("layers = 14", "layers = 90"), ("colat = 45.0", "colat = 145.0")] {
+            assert!(text.contains(a), "{a}");
+            assert!(parse(&text.replacen(a, b, 1)).is_err(), "{b}");
+        }
+    }
+
+    /// From `world::LIVELY` on Mars leans as the real one does and its moons stay over its equator, Phoebe and Nereid have days of their own and
+    /// Hyperion tumbles; an older world keeps the sky it had, and every other body its own in both.
+    #[test]
+    fn each_world_turns_as_the_real_one_from_its_generation_on() {
+        use crate::sky::{DAY, REPEAT};
+        let of = |gen: u8| crate::world::World::of(of(gen), sizes(of(gen), 6144, moon_columns(6144)).into_iter().map(|k| (k, None)).collect(), 1, 0.0, gen);
+        let (old, new) = (of(crate::world::LIVELY - 1), of(crate::world::LIVELY));
+        let at = |n: &str| find(n).unwrap();
+        let moved = ["Mars", "Phobos", "Deimos", "Hyperion", "Phoebe", "Nereid"];
+        for (i, r) in BODIES.iter().enumerate() {
+            let same = [777.0, 5.0e5, 3.3e7].iter().all(|&t| old.pose(i, t).rot == new.pose(i, t).rot && old.pose(i, t).centre == new.pose(i, t).centre);
+            assert_eq!(same, !moved.contains(&&r.name[..]), "{}", r.name);
+            for t in [0.0, 12_345.0] {
+                let (a, b) = (new.pose(i, t).rot, new.pose(i, t + REPEAT).rot);
+                assert!(a.angle_between(b) < 1e-6 && a.is_normalized(), "{}'s sky repeats", r.name);
+            }
+        }
+        // the sun climbs to 25 degrees over Mars's equator in her summers, both ways
+        let mars = at("Mars");
+        let high = |w: &crate::world::World, t: f64| { let p = w.pose(mars, t); (p.rot.inverse() * (w.sky.sun(t) - p.centre).normalize()).z.asin().to_degrees() };
+        let year = new.bodies[mars].period;
+        let year_of = |w: &crate::world::World| (0..400).map(|k| high(w, year * k as f64 / 400.0)).fold((0.0f64, 0.0f64), |a, b| (a.0.min(b), a.1.max(b)));
+        let ((lo, hi), was) = (year_of(&new), year_of(&old));
+        assert!((hi - 25.2).abs() < 0.1 && (lo + 25.2).abs() < 0.1 && was.1 < 1e-6, "{lo} {hi} {was:?}");
+        for m in ["Phobos", "Deimos"] {
+            let far = (0..50).map(|k| { let t = 900.0 * k as f64; let p = new.pose(mars, t); (p.rot.inverse() * (new.pose(at(m), t).centre - p.centre).normalize()).z.abs() }).fold(0.0, f64::max);
+            assert!(far < 1.2f64.to_radians(), "{m} stays over the equator: {far}");
+        }
+        // the way to the planet goes round the sky of a moon with its own day, and stands still over the others
+        let faces = |w: &crate::world::World, i: usize| (0..60).map(|k| { let t = w.bodies[i].period * k as f64 / 60.0; let p = w.pose(i, t); (p.rot.inverse() * (w.pose(w.bodies[i].parent, t).centre - p.centre).normalize()).dot(-glam::DVec3::X) }).fold(1.0, f64::min);
+        for n in ["Phoebe", "Nereid", "Hyperion"] {
+            assert!(faces(&old, at(n)) > 0.9999 && faces(&new, at(n)) < -0.5, "{n}");
+        }
+        assert!(faces(&new, at("Iapetus")) > 0.9999);
+        // no two of Hyperion's days are alike: the axis it turns on stands elsewhere each time
+        let h = new.bodies[at("Hyperion")].clone();
+        let axis = |t: f64| { let (a, b) = (new.pose(at("Hyperion"), t).rot, new.pose(at("Hyperion"), t + 5.0).rot); (b * a.inverse()).to_axis_angle().0 };
+        assert!((1..6).all(|k| axis(0.0).dot(axis(k as f64 * h.day)) < 0.95), "{:?}", (0..6).map(|k| axis(k as f64 * h.day)).collect::<Vec<_>>());
+        assert!((h.day / DAY - 3.5).abs() < 0.02);
+        // and the ground under a foot never moves fast, however it turns
+        for n in ["Hyperion", "Phoebe", "Nereid"] {
+            let b = &new.bodies[at(n)];
+            assert!(b.radius * std::f64::consts::TAU / b.day < 5.0, "{n}");
         }
     }
 

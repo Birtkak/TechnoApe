@@ -424,6 +424,8 @@ pub(crate) enum Menu {
     Inventory,
     /// The journal's book (J, draft ADR journal-book, book.rs): its own screen, no buttons.
     Book,
+    /// The blueprints' window (L, blueprint.rs): its own screen, no buttons.
+    Prints,
     /// A guide (held G over a thing, ADR 0239, guide.rs): its own screen, no buttons.
     Guide,
     /// F1's console (ADR 0281, console.rs): the game's output, no buttons.
@@ -432,6 +434,8 @@ pub(crate) enum Menu {
     Sleep,
     /// A prospecting drill's page (ADR 0475): what its hole found, and the button that saves it to the map.
     Drill,
+    /// An automatic switch's settings ([draft], `signals`).
+    Signal,
     /// A screen's panel ([draft]): its network's power, drawn by `hud::screen`; Back.
     Screen,
     /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
@@ -612,6 +616,9 @@ impl App {
         if self.menu == Some(Menu::Drill) {
             return self.drill_rows().into_iter().map(|r| r.1).collect();
         }
+        if self.menu == Some(Menu::Signal) {
+            return self.signal_rows().into_iter().map(|r| r.1).collect();
+        }
         if self.menu == Some(Menu::Credits) {
             return credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.1).collect();
         }
@@ -630,7 +637,7 @@ impl App {
     pub(crate) fn menu_items(&self) -> Vec<String> {
         let s = &self.settings;
         match self.menu {
-            None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Console) => Vec::new(),
+            None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Prints) | Some(Menu::Console) => Vec::new(),
             Some(Menu::Title) => vec!["Singleplayer".into(), self.tower.row().0, "Settings".into(), "Credits".into(), "Quit game".into()],
             Some(Menu::Credits) => credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.0.to_string()).chain(["Back".into()]).collect(),
             Some(Menu::Worlds) => {
@@ -674,6 +681,7 @@ impl App {
             Some(Menu::Sleep) => vec![s.row_text(S::SleepHours), "Sleep".into(), "Back".into()],
             Some(Menu::Lost) => vec!["To the title".into()],
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
+            Some(Menu::Signal) => self.signal_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Screen) => vec!["Back".into()],
             Some(Menu::Globe) => self.globe_items(),
             Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Credits".into(), "Main menu".into(), "Quit game".into()],
@@ -788,11 +796,17 @@ impl App {
         if self.menu == Some(Menu::Book) {
             return self.book_click(back);
         }
+        if self.menu == Some(Menu::Prints) {
+            return self.prints_click();
+        }
         if self.menu == Some(Menu::Console) {
             return;
         }
         if self.menu == Some(Menu::Guide) {
             return self.guide_click();
+        }
+        if back && self.menu == Some(Menu::Globe) && self.alarm_drop() {
+            return;
         }
         let (x, y) = self.pointer;
         // while a world is made or fetched the one button is the loading screen's Quit (its bake's file is written
@@ -926,6 +940,9 @@ impl App {
         if self.menu == Some(Menu::Book) {
             return self.book_scroll(d);
         }
+        if self.menu == Some(Menu::Prints) {
+            return self.prints_scroll(d);
+        }
         if self.menu == Some(Menu::Console) {
             // (`scroll` counts lines up from the newest: the wheel up shows older ones)
             self.scroll = (self.scroll as i32 - d * 3).clamp(0, crate::console::lines().len() as i32) as usize;
@@ -1051,6 +1068,7 @@ impl App {
             }
             (Some(Menu::Playtest), _) => self.set_menu(None),
             (Some(Menu::Drill), k) if k + 1 == self.drill_rows().len() => self.set_menu(None),
+            (Some(Menu::Signal), k) => self.signal_press(k, back),
             (Some(Menu::Screen), _) => self.set_menu(None),
             (Some(Menu::Drill), 0) => {
                 if let Some((at, _, _, saved @ false)) = &mut self.drill {
@@ -1503,6 +1521,10 @@ impl App {
         if self.menu == Some(Menu::Screen) && m != Some(Menu::Screen) {
             self.link.send(ToServer::Close);
             self.screen = None;
+        }
+        // (a switch's page closing: the server tells of it no more)
+        if self.menu == Some(Menu::Signal) && m != Some(Menu::Signal) {
+            self.link.send(ToServer::Close);
         }
         // Inventory closing puts the crafting grid away on the server and closes a workbench (draft ADR crafting-grid).
         if self.menu == Some(Menu::Inventory) && m != Some(Menu::Inventory) {

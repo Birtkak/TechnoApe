@@ -19,12 +19,14 @@ use super::{Map, Stage};
 use glam::DVec3;
 
 /// Changes whenever this bake makes other ground or bytes: 300 + its own version.
-pub const VERSION: u32 = 302;
+pub const VERSION: u32 = 303;
+/// Its maps before `world::LANDMARKS`: without the spires.
+pub const BEFORE_SPIRES: u32 = 302;
 /// Its maps before `world::SAME_MATHS`: the same bake with the system's own maths (`super::old`).
 pub const BEFORE_SAME: u32 = 301;
 /// Whether `version` is a map of an icy body's crust.
 pub fn is(version: u32) -> bool {
-    version == VERSION || version == BEFORE_SAME
+    (BEFORE_SAME..=VERSION).contains(&version)
 }
 
 /// The kinds, rows of `data/biomes.toml` after Mars's 22..=32.
@@ -57,6 +59,10 @@ pub struct Stats {
 /// The bake of a list (`super::check`ed for a moon; an icy crust lists no volcanism, `bodies::parse`), the stages in
 /// its order, and what it measured; `high` is `luna::sun_high` of the body baked (its row's, `bodies::Bake`).
 pub fn run(stages: &[Stage], seed: i32, n: i32, high: f64) -> (Map, Stats) {
+    run_v(stages, seed, n, high, VERSION)
+}
+/// `run` for a map of version `v` (one of `BEFORE_SAME` is `BEFORE_SPIRES`'s with other maths).
+pub fn run_v(stages: &[Stage], seed: i32, n: i32, high: f64, v: u32) -> (Map, Stats) {
     use Stage::*;
     super::check(stages, true).unwrap_or_else(|e| panic!("a bake of {stages:?}: {e}"));
     assert!(stages[0] == Crust && !stages.contains(&Volcanism), "an icy crust: {stages:?}");
@@ -75,7 +81,11 @@ pub fn run(stages: &[Stage], seed: i32, n: i32, high: f64) -> (Map, Stats) {
         }
         super::body_lap("icy", &format!("{st:?}"), &mut t);
     }
-    let out = finish(w, stats);
+    if v > BEFORE_SPIRES {
+        spires(&mut w, &stats.rings);
+        super::body_lap("icy", "spires", &mut t);
+    }
+    let out = finish(w, stats, v);
     super::body_lap("icy", "finish", &mut t);
     out
 }
@@ -137,6 +147,63 @@ fn rings(w: &mut Work) -> Vec<(DVec3, f64, usize)> {
     out
 }
 
+/// The spires (Galileo's last look at Callisto, 2001: a field of ice knobs a hundred metres high south of Asgard, white at the
+/// top, dark dust round their feet): the crust that a great impact threw up, eaten away as its ice went off into space until the
+/// last hard cores of it stand alone. Fields of them just outside the outer rings of each basin, and a few elsewhere.
+fn spires(w: &mut Work, basins: &[(DVec3, f64, usize)]) {
+    let r = w.r;
+    let mut rng = super::land::Rng::new(w.seed as u32 as u64 ^ 0x5b1e << 20);
+    // (field: its middle and half its width, rad)
+    let mut fields: Vec<(DVec3, f64)> = Vec::new();
+    for &(c, rb, rings) in basins {
+        let out = (RING0 + RING_STEP * rings as f64) * rb + 0.03;
+        let (e, n) = (c.any_orthonormal_vector(), c.cross(c.any_orthonormal_vector()));
+        let turn = rng.range(0.0, std::f64::consts::TAU);
+        for k in 0..3 {
+            let a = turn + k as f64 * std::f64::consts::TAU / 3.0;
+            fields.push(((c * out.cos_same() + (e * a.cos_same() + n * a.sin_same()) * out.sin_same()).normalize(), rng.range(90.0, 150.0) / r));
+        }
+    }
+    // one near where a ship comes down
+    fields.push((DVec3::new(0.16, 0.98, 0.08).normalize(), 110.0 / r));
+    fields.extend((0..4).map(|_| (rng.dir(), rng.range(60.0, 110.0) / r)));
+    // (a basin's flat middle stays flat)
+    fields.retain(|&(c, half)| basins.iter().all(|b| c.dot(b.0).clamp(-1.0, 1.0).acos_same() > b.1 + 1.2 * half));
+    let ragged = luna::noise(w.seed, 0x92, 1.0 / 9.0, 2);
+    for (c, half) in fields {
+        let (e, n) = (c.any_orthonormal_vector(), c.cross(c.any_orthonormal_vector()));
+        // some 26 m apart, thinner and lower to the field's edge
+        let many = ((half * r / 13.0).powi_same(2) * 0.8) as usize;
+        let mut stand: Vec<(DVec3, f64)> = Vec::new();
+        for _ in 0..many * 3 {
+            let (a, x) = (rng.range(0.0, std::f64::consts::TAU), rng.f().sqrt());
+            let p = (c + (e * a.cos_same() + n * a.sin_same()) * x * half).normalize();
+            let high = rng.range(16.0, 52.0) * (1.0 - 0.6 * x * x);
+            if stand.len() < many && stand.iter().all(|s| (s.0 - p).length() * r > 19.0) {
+                stand.push((p, high));
+            }
+        }
+        let land = &mut w.land;
+        let (mut h, mut kind) = (std::mem::take(&mut land.h), std::mem::take(&mut land.kind));
+        for (p, high) in stand {
+            let foot = 5.0 + 0.2 * high;
+            land.cap(p, 1.3 * foot, |cell, dist| {
+                let q = land.g.d(cell as u32) * r;
+                let x = dist / foot * (1.0 + 0.3 * ragged.get_noise_3d(q.x as f32, q.y as f32, q.z as f32) as f64);
+                let up = (1.0 - x).max(0.0);
+                h[cell] += (high * (0.35 * up + 0.65 * up * up)) as f32;
+                // bare ice from a third of the way up, its dust at its feet
+                if up > 0.24 {
+                    kind[cell] = luna::HIGHLAND_FRESH;
+                } else if up > 0.0 && kind[cell] != luna::HIGHLAND_FRESH {
+                    kind[cell] = luna::HIGHLAND;
+                }
+            });
+        }
+        (land.h, land.kind) = (h, kind);
+    }
+}
+
 fn smooth(a: f64, b: f64, x: f64) -> f64 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
@@ -158,7 +225,7 @@ pub fn province(k: u8) -> u8 {
 }
 
 /// The map of what the stages made, and what they measured.
-fn finish(w: Work, mut stats: Stats) -> (Map, Stats) {
+fn finish(w: Work, mut stats: Stats, v: u32) -> (Map, Stats) {
     let Work { seed, n, mut land, craters, t0, .. } = w;
     for k in land.kind.iter_mut() {
         *k = kind_of(*k);
@@ -168,7 +235,7 @@ fn finish(w: Work, mut stats: Stats) -> (Map, Stats) {
     }
     stats.craters = craters.iter().filter(|c| !c.basin).map(|c| (c.c, c.d, c.t)).collect();
     let spawn = luna::spawn(&land, luna::CELL);
-    let mut map = Map { version: VERSION, seed, n, m: land.g.m as u32, h: land.h, biome: land.kind, spawn, ..Map::empty() };
+    let mut map = Map { version: if v > BEFORE_SPIRES { v } else { BEFORE_SPIRES }, seed, n, m: land.g.m as u32, h: land.h, biome: land.kind, spawn, ..Map::empty() };
     map.finish(&map.to_bytes());
     stats.seconds = t0.elapsed().as_secs_f64();
     eprintln!("[bake] an icy crust of seed {seed} planet {n}: {:.1} s", stats.seconds);
@@ -190,9 +257,13 @@ mod tests {
 
     /// One bake of (seed, n) of its row for the tests that only read it.
     fn shared(seed: i32, n: i32) -> Arc<(Map, Stats)> {
-        static MAPS: LazyLock<Mutex<HashMap<(i32, i32), Arc<std::sync::OnceLock<Arc<(Map, Stats)>>>>>> = LazyLock::new(Mutex::default);
-        let cell = MAPS.lock().unwrap().entry((seed, n)).or_default().clone();
-        cell.get_or_init(|| Arc::new(run(&row().1 .0, seed, n, row().1 .1))).clone()
+        shared_v(seed, n, VERSION)
+    }
+
+    fn shared_v(seed: i32, n: i32, v: u32) -> Arc<(Map, Stats)> {
+        static MAPS: LazyLock<Mutex<HashMap<(i32, i32, u32), Arc<std::sync::OnceLock<Arc<(Map, Stats)>>>>>> = LazyLock::new(Mutex::default);
+        let cell = MAPS.lock().unwrap().entry((seed, n, v)).or_default().clone();
+        cell.get_or_init(|| Arc::new(run_v(&row().1 .0, seed, n, row().1 .1, v))).clone()
     }
 
     /// The bake is the same twice, reads back from its bytes, refuses another body's kinds, and is kept under its
@@ -212,7 +283,7 @@ mod tests {
         let p = bake.2.as_ref().unwrap();
         let path = bake.file(seed, n);
         let name = path.file_name().unwrap().to_str().unwrap().to_string();
-        assert!(name.starts_with("seed--777-planet-256-callisto-") && name.ends_with("-v302.map"), "{name}");
+        assert!(name.starts_with("seed--777-planet-256-callisto-") && name.ends_with("-v303.map"), "{name}");
         let mars = &BODIES[2].bake.as_ref().unwrap();
         assert!(![super::super::file(seed, n), super::super::luna::file(seed, n), mars.file(seed, n)].contains(&path));
         let _ = std::fs::remove_file(&path);
@@ -270,14 +341,30 @@ mod tests {
         }
     }
 
+    /// The fields of ice spires stand on the ground there was: nothing lower, points of twenty metres and more, bare
+    /// ice up there and dust at their feet, and most of the moon as it was.
+    #[test]
+    fn spires_stand_on_the_old_ground() {
+        let (new, old) = (shared(1, 1536), shared_v(1, 1536, BEFORE_SPIRES));
+        let (new, old) = (&new.0, &old.0);
+        let up: Vec<f32> = new.h.iter().zip(&old.h).map(|(a, b)| a - b).collect();
+        assert!(up.iter().all(|&u| u > -0.02), "nothing is lower");
+        let share = |hi: f32| up.iter().filter(|&&u| u > hi).count() as f64 / up.len() as f64;
+        assert!(share(20.0) > 2e-5 && share(0.5) < 0.05, "{} above 20 m, {} touched", share(20.0), share(0.5));
+        assert!((0..up.len()).filter(|&k| up[k] > 20.0).all(|k| new.biome[k] == FRESH), "their points are bare ice");
+    }
+
     /// Its map's bytes, locked: seed 1 at the 4 km planet's 1536 and at 384 (the tests' worlds); and those a world from
-    /// before `world::SAME_MATHS` was made on, baked back.
+    /// before `world::LANDMARKS` and one from before `world::SAME_MATHS` were made on, baked back.
     #[test]
     fn the_map_is_as_it_was_baked() {
-        for (n, want, before) in [(384, 0x7d2c3f421db8779bu64, 0x32ac890dc737b146u64), (1536, 0x1c4e0bddd9b4bdf1, 0x7984d03437d95554)] {
+        for (n, want, bare, before) in [(384, 0x3d3c58d375ecc987u64, 0x7d2c3f421db8779bu64, 0x32ac890dc737b146u64), (1536, 0x7315b271f6cb2cfb, 0x1c4e0bddd9b4bdf1, 0x7984d03437d95554)] {
             let m = &shared(1, n).0;
             assert_eq!(m.hash, want, "n {n}: {:016x}", m.hash);
             let (_, bake) = row();
+            let older = bake.get_at(1, n, crate::world::LANDMARKS - 1);
+            assert_eq!((older.version, older.hash), (BEFORE_SPIRES, bare), "n {n} before the spires: {:016x}", older.hash);
+            assert_eq!(bake.for_hash(1, n, bare).map(|m| m.version), Some(BEFORE_SPIRES), "found by the hash a save names");
             let old = bake.get_at(1, n, crate::world::SAME_MATHS - 1);
             assert_eq!((old.version, old.hash), (BEFORE_SAME, before), "n {n} before: {:016x}", old.hash);
             assert_eq!(bake.for_hash(1, n, before).map(|m| m.version), Some(BEFORE_SAME), "found by the hash a save names");
@@ -287,7 +374,7 @@ mod tests {
     /// A world of generation 7 with the icy moon on its map at n 384 (Terra on the noise land, the rest small).
     fn world() -> crate::world::World {
         let rows = crate::bodies::of(7);
-        let list = vec![(1536, None), (32, None), (832, None), (1536 * 11, None), (384, Some(Arc::new(Map::from_bytes(&shared(1, 384).0.to_bytes()).unwrap())))];
+        let list = vec![(1536, None), (32, None), (832, None), (1536 * 11, None), (384, Some(Arc::new(Map::from_bytes(&shared_v(1, 384, BEFORE_SPIRES).0.to_bytes()).unwrap())))];
         crate::world::World::of(rows, list, 1, 0.0, 7)
     }
 
@@ -299,7 +386,7 @@ mod tests {
         use crate::world::Block;
         let w = world();
         let b = &w.bodies[4];
-        assert_eq!((b.name.as_str(), b.map().map(|m| m.version), b.sea, b.caves.len(), b.ores.len(), b.parent), ("Callisto", Some(VERSION), None, 0, 0, 3));
+        assert_eq!((b.name.as_str(), b.map().map(|m| m.version), b.sea, b.caves.len(), b.ores.len(), b.parent), ("Callisto", Some(BEFORE_SPIRES), None, 0, 0, 3));
         let (mut seen, mut tops) = ([0usize; 4], [false; 4]);
         let n = 384;
         for c in (0..6 * n * n).step_by(7) {
@@ -339,7 +426,7 @@ mod tests {
         use crate::world::Source;
         let rows = crate::bodies::of(7);
         assert!(crate::world::lazy_row(rows, 4) && !crate::world::lazy_row(rows, 3), "the icy moon is lazy, the giant has no ground");
-        let map = Arc::new(Map::from_bytes(&shared(1, 384).0.to_bytes()).unwrap());
+        let map = Arc::new(Map::from_bytes(&shared_v(1, 384, BEFORE_SPIRES).0.to_bytes()).unwrap());
         let list = vec![(1536, Source::Now(None)), (32, Source::Now(None)), (832, Source::Now(None)), (1536 * 11, Source::Now(None)), (384, Source::Later(map.hash))];
         let mut w = crate::world::World::of_sources(rows, list, 1, 0.0, 7);
         let eager = world();
