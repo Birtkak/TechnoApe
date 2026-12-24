@@ -1,4 +1,4 @@
-//! The way between two worlds as real orbits give it, on a faster clock (ADR draft-real-autopilot): out of an orbit round the first world along
+//! The way between two worlds as real orbits give it, on a faster clock (ADR draft, "Trips go by way of orbits"): out of an orbit round the first world along
 //! the curve a burn there throws a ship on, and in along the curve that ends beside an orbit round the goal. A real coast to Luna takes three
 //! hours; the developer's trips take minutes, so between the two ends the ship runs along these curves faster than it would, and at the ends as
 //! fast as it does: nothing jumps where the real flight begins and ends.

@@ -1469,11 +1469,21 @@ title = "A ship of your own"
 question = "The rocket flies without you. What would carry you, and all you bring?"
 text = "The rocket works builds the engine, the cockpit and the fuel tanks. Start small: its Ponder page builds a ship with you that reaches Luna and comes home, with a cockpit, 1 engine, 23 tanks and 38 hull on launch pads. Fill it with 92 propellant canisters. Sit in the cockpit, press the map key (M), pick Luna, press Fly here and hold on."
 known_by = ["have:cockpit", "have:ship engine", "have:fuel tank"]
-points_at = ["luna-landing", "space-dangers"]
+points_at = ["luna-landing", "space-dangers", "by-hand"]
 explains = ["large fuel tank interface"]
 group = "space"
 main = true
 at = [3, 3]
+
+[[entry]]
+name = "by-hand"
+age = "space"
+title = "Fly there by hand"
+question = "The computer burns on the side of Terra away from Luna. Why there?"
+text = "Going round, a push forward counts most on the far side: it stretches your circle until it reaches the other world. Pick a world, let the ship climb into orbit and press Y. The goal stays marked. Press 2 to face forward, wait for the ring in the sky and burn there until it says enough. The world catches you, and you land."
+known_by = ["have:cockpit"]
+group = "space"
+at = [4, 4]
 
 [[entry]]
 name = "space-dangers"

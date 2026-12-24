@@ -1,4 +1,4 @@
-//! The autopilot's way to another world, flown as real ships go (ADR draft-real-autopilot): up and sideways into an orbit, round to the place to leave from
+//! The autopilot's way to another world, flown as real ships go (ADR draft, "Trips go by way of orbits"): up and sideways into an orbit, round to the place to leave from
 //! (the side away from the goal, where the burn is cheapest), a burn along the way it goes, the crossing (`engine::transfer`), a burn against its way that lets
 //! the goal catch it, some way round, and down. Its burns are the real engines' and the real propellant's; the orbits before the crossing come out of
 //! the trip's minutes. From and to a world too small to go round it goes straight up and straight down, as before.

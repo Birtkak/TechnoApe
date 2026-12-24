@@ -842,6 +842,21 @@ satellite on a stable orbit may be worked out by a formula instead of simulated.
   player-and-feel.md, "Mission control is a view of the map".) The planned orbit is a satellite of id 0.
 - The station stays on its orbit over one place: it is a build in the world's own frame.
 
+### Trips go by way of orbits, by themselves and by hand [draft, 2026-12-24]
+
+The developer's calls (2026-12-24): the autopilot takes sideways speed as it lifts off, orbits until the right place, burns towards its goal, is caught in the
+goal's orbit and lands; and by hand that same way is the cheapest: "realistic astrophysics combined with easy/fun gameplay". The rest is Claude's, to be judged:
+- **Stages** (`ship::Leg`, `server::autopilot`): up and over into a circle 2.5 km up; round to the side away from the goal, half a trip or 150 s at most; the burn; the crossing;
+  the burn that has the goal catch it; 20 s round; down. The orbits come out of the trip's minutes, so the times below hold. All but the crossing is flown by the real engines.
+- **The crossing** (`engine::transfer`) blends two real curves, out of the one orbit and into the other, and runs along them on a faster clock: at both ends as fast as
+  the ship really goes. A real coast to Luna takes three hours. It passes no lower than 1,700 m over any ground.
+- **By hand nothing is given:** the burn is cheapest where a real one is, up to 34 degrees to either side of the far side counts, and what the ship's way is off, or too fast, is burnt to mend it. A burn elsewhere widens the orbit. The goal
+  catches the ship by its computer, then its pilot has it. A pilot is told when what is left only just lands the ship, and when it will not land it there.
+- **Straight up and down stay** for a world too small to go round at 3 km (Phobos, Io, Dione and such), or where round takes a quarter of an hour (slower than 35 m/s).
+- Format: the ends of a crossing under way are the save's part `ends`; without it a crossing goes straight, as in older saves. `Helm` has `leg`, `mark` and `last` (PROTOCOL 0x7A_0041).
+Alternatives rejected: a bonus for flying the right way (not physics); real hours, or time sped up for all (others play on).
+Replaces: 0572's crossing "a smooth path between where both bodies are at each moment", and its "nobody waits".
+
 ### Spaceships built of blocks, and how long a trip takes [0572, 2026-12-22]
 
 The developer's calls: a ship is flown by hand or by itself; nobody works out a transfer window or a delta-v, or waits hours or a Mars year;
@@ -861,8 +876,7 @@ refuses the trip without the fuel to come back. Venus's air (65 kg/m3) is climbe
 of it again, and the autopilot says so before the trip, but flies.
 
 - The times are data (`[[trip]]` in `data/ships.toml`), checked against the bodies there are. No antimatter engine exists yet.
-- **The crossing is not real physics, the one exception for ships:** a smooth path between where both bodies are at each moment, at a speed no
-  such engine gives. Climb, hover, landing, weight, thrust and propellant are real (845 kN at 2770 m/s of exhaust, as one kerosene engine).
+- **The crossing's clock is not real, the one exception for ships:** it follows the real curves out of and into an orbit, faster than such engines go (below). Climb, hover, landing, weight, thrust and propellant are real (845 kN at 2770 m/s of exhaust, as one kerosene engine).
 - A landed ship is ordinary blocks. In flight it is one rigid body (`server::ships`), with its floor's pull aboard, so one walks about in it.
   It is what stands on `launch pad` blocks, joined to a cockpit; a ship that has flown needs no pad. At most 4,096 blocks, under 64 m long.
 - The computer holds the height with nothing pressed, brakes before the ground, lands the ship when nobody is at the helm, and refuses a trip the
@@ -1127,6 +1141,7 @@ Damage stays where the map marks it from the start (their rule for Venus). The n
 
 ## No longer holds
 
+- (2026-12-24) A crossing as a smooth path straight up from one world and straight down on the other (0572), but for worlds too small to go round.
 - (2026-12-23) The gas giant's cloud tops held a player and what was dropped as a floor (0174's step 6a), until the dive was built.
 - (0540, 2026-12-21) Tides: 0067's sea that follows Luna, 0181's derived sizes (0.55 mm at springs), 0236 stage 2's
   tide as a force in stored water. Spikes: `prototypes/tides`, `prototypes/tide-force`.
