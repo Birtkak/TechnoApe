@@ -568,12 +568,12 @@ fn giant(i: u32, d: vec3f, px: f32) -> GiantSeen {
         if (up > 0.0) { lit *= 0.12 + 0.88 * exp(-ring_at(i, length(qb.xy + lb.xy * up), max(foot / rr, 0.004)).w / max(abs(lb.z), 0.1)); }
     }
     var col = alb * lit * limb * g.sun_col.rgb * 1.9;
-    // the aurora: a ring round either pole at the oval's colatitude, on the night side
+    // the aurora: a ring round either magnetic pole at the oval's colatitude, on the night side
     let glow = g.giants[i].look.x;
     if (glow > 0.0) {
-        let al = acos(min(abs(qb.z), 1.0));
-        let oval = exp(-pow((al - at.w) / 0.012, 2.0)) * (0.6 + 0.4 * vnoise(qb * 40.0));
-        col += vec3f(0.25, 1.0, 0.5) * oval * glow * 0.25 * (1.0 - smoothstep(-0.1, 0.05, mu));
+        let al = acos(min(abs(dot(qb, g.giants[i].pole.xyz)), 1.0));
+        let oval = exp(-pow((al - at.w) / 0.02, 2.0)) * (0.6 + 0.4 * vnoise(qb * 40.0));
+        col += g.giants[i].glow.rgb * oval * glow * 0.25 * (1.0 - smoothstep(-0.1, 0.05, mu));
     }
     if (ring.t < t) { return GiantSeen(ring.l + col * cov * (1.0 - ring.a), 1.0 - (1.0 - ring.a) * (1.0 - cov), ring.t); }
     return GiantSeen(col * cov + ring.l * (1.0 - cov), 1.0 - (1.0 - ring.a) * (1.0 - cov), t);

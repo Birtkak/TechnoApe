@@ -18,9 +18,46 @@ pub struct Vent {
     pub dir: DVec3,
     /// The radius of the marked area, m along the ground.
     pub reach: f64,
-    /// Not lava from a throat but the crust's root peeling off below (lithospheric delamination, `sinks`): each time the ground sinks a few
-    /// steps, then lava wells up over what sank.
-    pub sinks: bool,
+    pub kind: Kind,
+}
+
+/// What the ground does in a marked area.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    /// Lava from a throat, and the ground falls in after some eruptions.
+    Lava,
+    /// The crust's root peels off below (lithospheric delamination, `sinks`): each time the ground sinks a few steps, then lava wells up over
+    /// what sank.
+    Sinks,
+    /// A fault (`faults`): each time the ground drops up to so many metres along it, so a trough grows. No lava.
+    Slips(f64),
+    /// Ice a tide bends: each time a crack tears open further, so many metres deep. No lava.
+    Cracks(f64),
+}
+
+impl Kind {
+    /// Whether lava comes of it.
+    pub fn hot(self) -> bool {
+        matches!(self, Kind::Lava | Kind::Sinks)
+    }
+    /// How many of the first of its `SPREADS` steps take the ground down.
+    pub fn drops(self) -> u32 {
+        match self {
+            Kind::Lava => 0,
+            Kind::Sinks => DROPS,
+            Kind::Slips(_) => 1,
+            Kind::Cracks(_) => 2,
+        }
+    }
+    /// What it is called, what it is said to do and to be doing.
+    pub fn words(self) -> [&'static str; 3] {
+        match self {
+            Kind::Lava => ["vent", "erupts", "erupting"],
+            Kind::Sinks => ["sinking crust", "drops", "dropping"],
+            Kind::Slips(_) => ["fault", "slips", "slipping"],
+            Kind::Cracks(_) => ["cracking ice", "cracks", "cracking"],
+        }
+    }
 }
 
 /// Each vent erupts once in each window of this many seconds: an hour, so a world of twelve has one every five minutes.
@@ -39,6 +76,9 @@ pub const PITS: usize = 2;
 /// lava alone comes.
 pub const DROPS: u32 = 3;
 pub const SUNK: usize = 6;
+/// How often in all the ground drops along a fault, and pieces a crack tears open in: after that the place is still.
+pub const SLIPS: usize = 5;
+pub const CRACKS: usize = 6;
 /// The areas' least and most, m.
 const REACH: (f64, f64) = (24.0, 170.0);
 /// Coarse cells a face edge the kinds are read on (`patches`), and the least of them a landform covers.
@@ -54,7 +94,7 @@ pub fn of(map: &Map) -> Vec<Vent> {
             let m = map.m as usize;
             g.dir_at(c / (m * m), (c % m) as f64 + 0.5, ((c / m) % m) as f64 + 0.5)
         };
-        return map.volcanoes.iter().filter(|v| v.alive).map(|v| Vent { dir: at(v.cell as usize), reach: (v.crater as f64 * 2.5).clamp(REACH.0, REACH.1), sinks: false }).collect();
+        return map.volcanoes.iter().filter(|v| v.alive).map(|v| Vent { dir: at(v.cell as usize), reach: (v.crater as f64 * 2.5).clamp(REACH.0, REACH.1), kind: Kind::Lava }).collect();
     }
     if crate::bake::venus::is(map.version) {
         use crate::bake::venus::{CORONA, FLOW};
@@ -62,11 +102,71 @@ pub fn of(map: &Map) -> Vec<Vent> {
         // (the sinking ones first: the bake shaped the land there)
         let mut v = sinks(&map.biome, m, r);
         for (kind, share, most) in [(FLOW, 0.16, 9), (CORONA, 0.5, 6)] {
-            v.extend(patches(&map.biome, m, r, kind).into_iter().take(most).map(|(dir, size)| Vent { dir, reach: (size * share).clamp(REACH.0, REACH.1), sinks: false }));
+            v.extend(patches(&map.biome, m, r, kind).into_iter().take(most).map(|(dir, size)| Vent { dir, reach: (size * share).clamp(REACH.0, REACH.1), kind: Kind::Lava }));
         }
         return apart(v, r);
     }
     Vec::new()
+}
+
+/// The marked areas of the world `name` in a world of generation `gen`: its vents (`of`), then its faults, clear of them.
+pub fn on(name: &str, map: &Map, gen: u8) -> Vec<Vent> {
+    let mut v = of(map);
+    if let Some(r) = crate::quakes::row(name).filter(|_| gen >= crate::world::LIVELY) {
+        v.extend(faults(map, r));
+        v = apart(v, radius(map));
+    }
+    v
+}
+
+/// The radius of a fault's and of a crack's marked area, m.
+const FAULT_M: (f64, f64) = (60.0, 46.0);
+/// Places a map is tried at for a fault.
+const TRIES: u64 = 1500;
+
+/// Where the crust of a world with no lava moves (`quakes::Row::slips` and `cracks`): faults under the steepest steps of the land, for a cliff is
+/// where the ground slipped before, and cracks in even ice. Read off the map's heights; the same for all who have the map.
+fn faults(map: &Map, row: &crate::quakes::Row) -> Vec<Vent> {
+    let (m, r) = (map.m as usize, radius(map));
+    if m == 0 || map.h.len() != 6 * m * m {
+        return Vec::new();
+    }
+    let (g, seed) = (Grid::bare(m, 1.0), map.seed as u64);
+    let high = |d: DVec3| map.h[g.locate(d) as usize] as f64;
+    // (not beside a geyser's mouth, whose jet stands on the ground there, nor over a sea or a lake)
+    let jets = crate::geysers::of_map(map);
+    let wet = |d: DVec3| map.table.get(g.locate(d) as usize).is_some_and(|t| *t as f64 >= high(d));
+    let mut tried: Vec<(f64, DVec3)> = (0..TRIES)
+        .filter_map(|k| {
+            let (z, a) = (2.0 * share(hash(seed, 0, k, 21)) - 1.0, std::f64::consts::TAU * share(hash(seed, 0, k, 22)));
+            let s = (1.0 - z * z).sqrt();
+            let d = DVec3::new(s * a.cos_same(), s * a.sin_same(), z);
+            if wet(d) || jets.iter().any(|j| j.mouth.dot(d).clamp(-1.0, 1.0).acos_same() * r < 2.5 * FAULT_M.0) {
+                return None;
+            }
+            let (x, y) = d.any_orthonormal_pair();
+            let round = [x, -x, y, -y].map(|v| high((d + v * (FAULT_M.0 / r)).normalize()));
+            let step = round.iter().fold(f64::MIN, |a, b| a.max(*b)) - round.iter().fold(f64::MAX, |a, b| a.min(*b));
+            Some((step, d))
+        })
+        .collect();
+    tried.sort_by(|a, b| b.0.total_cmp(&a.0));
+    // (the areas well apart: a world's faults do not all lie on its one great cliff)
+    let mut out: Vec<Vent> = Vec::new();
+    let mut take = |list: &mut dyn Iterator<Item = &(f64, DVec3)>, n: usize, reach: f64, kind: Kind| {
+        let most = out.len() + n;
+        for (_, dir) in list {
+            if out.len() >= most {
+                break;
+            }
+            if out.iter().all(|o| o.dir.dot(*dir) < 0.95 && o.far(*dir, r) > 4.0 * FAULT_M.0) {
+                out.push(Vent { dir: *dir, reach, kind });
+            }
+        }
+    };
+    take(&mut tried.iter(), row.slips, FAULT_M.0, Kind::Slips(row.slip_m));
+    take(&mut tried.iter().rev(), row.cracks, FAULT_M.1, Kind::Cracks(row.crack_m));
+    out
 }
 
 /// A map's planet's radius, m: its columns are a square metre each in the mean, as every bake's.
@@ -103,7 +203,7 @@ pub fn sinks(kinds: &[u8], m: usize, radius: f64) -> Vec<Vent> {
             (first..300).map(|n| (n, mid * (n as f64 * 0.005).cos_same() + u * (n as f64 * 0.005).sin_same())).find(|(_, d)| !high(*d))
         });
         if let Some((_, dir)) = edge.min_by_key(|e| e.0) {
-            out.push(Vent { dir: dir.normalize(), reach: (0.3 * size).clamp(REACH.0, REACH.1), sinks: true });
+            out.push(Vent { dir: dir.normalize(), reach: (0.3 * size).clamp(REACH.0, REACH.1), kind: Kind::Sinks });
         }
     }
     apart(out, radius)
@@ -181,7 +281,7 @@ pub enum Phase {
 impl Vent {
     /// It erupts, or sinks, once in each window of this many seconds.
     pub fn every(&self) -> f64 {
-        if self.sinks { 2.0 * EVERY_S } else { EVERY_S }
+        if matches!(self.kind, Kind::Sinks | Kind::Slips(_)) { 2.0 * EVERY_S } else { EVERY_S }
     }
     /// How far unit direction `d` lies from its middle on a body `radius` m in radius, m along the ground.
     pub fn far(&self, d: DVec3, radius: f64) -> f64 {
@@ -196,18 +296,33 @@ impl Vent {
             window,
             // (whole seconds: the same number however it is reached)
             start: window as f64 * self.every() + WARN_S + (share(h(1)) * room).floor(),
-            flow: self.reach * if self.sinks { 0.5 } else { 0.45 + 0.45 * share(h(2)) },
-            collapse: !self.sinks && h(3) % COLLAPSES == 0,
+            flow: self.reach * if self.kind != Kind::Lava { 0.5 } else { 0.45 + 0.45 * share(h(2)) },
+            collapse: self.kind == Kind::Lava && h(3) % COLLAPSES == 0,
         }
     }
     /// How many times the ground here can go down (`pit`).
     pub fn pits(&self) -> usize {
-        if self.sinks { SUNK } else { PITS }
+        match self.kind {
+            Kind::Lava => PITS,
+            Kind::Sinks => SUNK,
+            Kind::Slips(_) => SLIPS,
+            Kind::Cracks(_) => CRACKS,
+        }
     }
     /// The pit the ground falls into, the `n`th here. A sinking crust's lie in each other, each narrower, a flat step down behind a scarp. A
     /// vent's: the first on the vent, the next ones beside it, their rims inside the area.
     pub fn pit(&self, seed: u64, k: usize, n: usize, body_r: f64) -> Scar {
-        if self.sinks {
+        if let Kind::Slips(depth) | Kind::Cracks(depth) = self.kind {
+            // (along a line through the middle, whose way over the ground is the place's own: the first in its middle, the next on either side in
+            // turn. A trough's bowls lie half in each other; a crack's narrow pits touch)
+            let (radius, step) = if matches!(self.kind, Kind::Slips(_)) { (self.reach * 0.42, self.reach * 0.24) } else { (self.reach * 0.13, self.reach * 0.24) };
+            let (a, b) = self.dir.any_orthonormal_pair();
+            let turn = std::f64::consts::TAU * share(hash(seed, k, 0, 8));
+            let along = step * (n as f64 / 2.0).ceil() * if n.is_multiple_of(2) { 1.0 } else { -1.0 };
+            let dir = (self.dir + (a * turn.cos_same() + b * turn.sin_same()) * (along / body_r)).normalize();
+            return Scar { dir, radius, depth, rim: 0.0 };
+        }
+        if self.kind == Kind::Sinks {
             let radius = self.reach * (0.92 - 0.07 * n as f64);
             return Scar { dir: self.dir, radius, depth: (0.05 * self.reach).clamp(2.0, 6.0), rim: 0.0 };
         }
@@ -240,7 +355,10 @@ impl Eruption {
     }
     /// Its lava after `step` of `SPREADS` steps; none while its ground still sinks.
     pub fn sheet(&self, v: &Vent, step: u32) -> Option<Melt> {
-        let dry = if v.sinks { DROPS } else { 0 };
+        if !v.kind.hot() {
+            return None;
+        }
+        let dry = v.kind.drops();
         let share = step.min(SPREADS).checked_sub(dry).filter(|n| *n > 0)? as f64 / (SPREADS - dry) as f64;
         Some(Melt::sheet(v.dir, self.flow * share.sqrt(), self.start))
     }
@@ -254,9 +372,19 @@ impl crate::world::World {
     pub fn vents(&self, b: usize) -> &[Vent] {
         self.bodies.get(b).filter(|_| b > 0).map_or(&[], |b| b.vents())
     }
-    /// Whether vent `v` of body `b` never erupts (`World::quiet`): its area is neither marked nor harmed.
+    /// Whether vent `v` of body `b` never erupts (`World::quiet`), or is a fault or a crack that has gone all it goes (`spent`): its area is
+    /// neither marked nor harmed.
     pub fn vent_quiet(&self, b: usize, v: &Vent) -> bool {
-        self.quiet.get(&(b as u16)).is_some_and(|q| q.iter().any(|d| v.far(DVec3::from_array(*d), self.bodies[b].radius) < v.reach))
+        self.spent(b, v) || self.quiet.get(&(b as u16)).is_some_and(|q| q.iter().any(|d| v.far(DVec3::from_array(*d), self.bodies[b].radius) < v.reach))
+    }
+    /// Whether fault or crack `v` has taken the ground down as often as it does: there it is still from then on. (Lava goes on without end.)
+    fn spent(&self, b: usize, v: &Vent) -> bool {
+        if v.kind.hot() {
+            return false;
+        }
+        let (Some(k), Some(map)) = (self.vents(b).iter().position(|o| o == v), self.bodies[b].map()) else { return false };
+        let (has, r) = (self.bodies[b].scars(), self.bodies[b].radius);
+        has.len() >= v.pits() && (0..v.pits()).all(|n| has.contains(&v.pit(map.seed as u64, k, n, r)))
     }
     /// What vent `k` of body `b` does now: its eruption and where that stands; None for one that never erupts.
     pub fn vent_now(&self, b: usize, k: usize) -> Option<(Eruption, Phase)> {
@@ -278,7 +406,7 @@ impl crate::world::World {
     /// The blobs vent `k` of body `b` throws this second (`seed` the server's and the tick's). No higher than leaves them inside its
     /// area by the body's gravity: on a small world they rise slowly in a high arc, on Venus they fall within seconds.
     pub fn vent_bombs(&self, b: usize, k: usize, seed: u64) -> Vec<crate::impact::Thrown> {
-        let (Some(v), body) = (self.vents(b).get(k).filter(|v| !v.sinks), &self.bodies[b]) else { return Vec::new() };
+        let (Some(v), body) = (self.vents(b).get(k).filter(|v| v.kind == Kind::Lava), &self.bodies[b]) else { return Vec::new() };
         let from = body.centre + v.dir * (body.height(v.dir) + 2.0);
         let g = self.gravity(from).length().max(0.05);
         let (a, c) = v.dir.any_orthonormal_pair();
@@ -302,7 +430,7 @@ mod tests {
     use crate::bake::{venus, volcano::Volcano};
 
     fn vent() -> Vent {
-        Vent { dir: DVec3::new(0.6, 0.0, 0.8), reach: 120.0, sinks: false }
+        Vent { dir: DVec3::new(0.6, 0.0, 0.8), reach: 120.0, kind: Kind::Lava }
     }
 
     /// Each hour holds one whole eruption with its warning, never past its area, and vents do not go together.
@@ -349,7 +477,7 @@ mod tests {
     /// A sinking crust goes down first and floods after, half as often, each drop inside the one before and all of it in the area.
     #[test]
     fn a_sinking_crust_drops_then_floods() {
-        let v = Vent { sinks: true, ..vent() };
+        let v = Vent { kind: Kind::Sinks, ..vent() };
         let e = v.eruption(3, 0, EVERY_S * 1.5);
         assert!(e.window == 0 && !e.collapse && e.start < 2.0 * EVERY_S);
         assert!((1..=DROPS).all(|n| e.sheet(&v, n).is_none()));
@@ -368,7 +496,7 @@ mod tests {
         let w = crate::world::World::new(256, 64, 1);
         let b = &w.bodies[1];
         for (n, sinks) in (0..40).map(|n| (n, n % 2 == 0)) {
-            let v = Vent { dir: DVec3::new((n as f64).sin(), 0.3 + (n * n) as f64 % 1.7, (n as f64 * 0.7).cos()).normalize(), reach: 20.0, sinks };
+            let v = Vent { dir: DVec3::new((n as f64).sin(), 0.3 + (n * n) as f64 % 1.7, (n as f64 * 0.7).cos()).normalize(), reach: 20.0, kind: if sinks { Kind::Sinks } else { Kind::Lava } };
             let mut last = None;
             for h in 0..60 {
                 // (one vent after the other: their areas lie over each other here)
@@ -388,7 +516,7 @@ mod tests {
             assert!(!sinks || here <= 2, "vent {n}: {here}");
         }
         // told of the one that went, while the younger is hot
-        let v = Vent { sinks: true, ..vent() };
+        let v = Vent { kind: Kind::Sinks, ..vent() };
         let [a, z] = [9000.0, 9002.0].map(|h| v.eruption(4, 0, h * EVERY_S).sheet(&v, SPREADS).unwrap());
         b.set_melt(a);
         b.set_melt(Melt { stage: COLD, ..a });
@@ -443,9 +571,36 @@ mod tests {
             }
         }
         let high = of(&Map { version: venus::VERSION, n: 6000, m, biome, ..Map::empty() });
-        assert!(high.len() == 4 && high[0].sinks && high[1..].iter().all(|v| !v.sinks));
+        assert!(high.len() == 4 && high[0].kind == Kind::Sinks && high[1..].iter().all(|v| v.kind == Kind::Lava));
         let off = high[0].far(Grid::bare(m as usize, 1.0).dir_at(5, 40.5, 40.5), radius(&map)) / radius(&map);
         assert!((0.24..0.34).contains(&off), "{off}");
         assert!(of(&Map { version: venus::VERSION, n: 6000, m, biome: vec![venus::PLAIN; (6 * m * m) as usize], ..Map::empty() }).is_empty());
+    }
+
+    /// Every world with faults has them on its map, all on land and clear of each other; the ground they take lies inside their marks; none in an
+    /// older world, and none on the worlds that are dead (`cargo test ... its_faults -- --nocapture` says where).
+    #[test]
+    fn its_faults_are_marked_and_keep_to_their_marks() {
+        use crate::bodies::BODIES;
+        for r in crate::quakes::QUAKES.iter().filter(|r| r.slips + r.cracks > 0) {
+            let i = crate::bodies::find(&r.body).unwrap();
+            let map = BODIES[i].bake.as_ref().unwrap().get_at(1, crate::bodies::columns(i, 6144), crate::world::GENERATION);
+            let rad = radius(&map);
+            let v = on(&r.body, &map, crate::world::LIVELY);
+            println!("{}: {:?}", r.body, v.iter().map(|v| (v.kind, v.reach, (v.dir * 1000.0).round())).collect::<Vec<_>>());
+            let kinds = |f: fn(&Vent) -> bool| v.iter().filter(|v| f(v)).count();
+            let (slips, cracks) = (kinds(|v| matches!(v.kind, Kind::Slips(_))), kinds(|v| matches!(v.kind, Kind::Cracks(_))));
+            assert!(slips <= r.slips && cracks <= r.cracks && slips + cracks > (r.slips + r.cracks) / 2, "{}: {slips} and {cracks}", r.body);
+            assert_eq!(v, on(&r.body, &map, crate::world::LIVELY));
+            assert_eq!(on(&r.body, &map, crate::world::LIVELY - 1), of(&map), "an older world has its vents alone");
+            for (k, a) in v.iter().enumerate() {
+                assert!(v[..k].iter().all(|b| b.far(a.dir, rad) > a.reach + b.reach));
+                let e = a.eruption(1, k, 3.5 * a.every());
+                assert!(a.kind == Kind::Lava || !e.collapse && e.sheet(a, SPREADS).is_none(), "no lava comes of it");
+                let pits: Vec<Scar> = (0..a.pits()).map(|n| a.pit(1, k, n, rad)).collect();
+                assert!(pits.iter().enumerate().all(|(n, p)| a.far(p.dir, rad) + p.radius < a.reach && !pits[..n].contains(p)), "{:?}", a);
+            }
+        }
+        assert!(crate::quakes::row("Terra").is_some_and(|r| r.slips + r.cracks == 0), "nothing at home is ever harmed");
     }
 }

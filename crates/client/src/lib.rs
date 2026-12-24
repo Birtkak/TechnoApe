@@ -86,6 +86,8 @@ mod fsr;
 #[cfg_attr(not(feature = "dlss"), path = "dlss_off.rs")]
 mod dlss;
 mod upscale;
+mod aurora;
+mod quakes;
 mod vents;
 mod view;
 mod water;
@@ -1054,6 +1056,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         save_path.as_ref().map(|s| format!("{s}.seen")),
     );
     globe.id = my_id;
+    globe.gen = world.bodies[0].gen;
     // note=: a line the title shows as it opens (why a server refused the join)
     let note = args.0.get("note").cloned();
     let wind_arg = args.get("wind", 0.0f32);
@@ -1172,6 +1175,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         liftoff: Default::default(),
         tremor: 0.0,
         vents_at: 0.0,
+        quake_at: (0.0, f64::MIN),
         smoking: 0,
         posed_at: Instant::now(),
         jetted: Vec::new(),

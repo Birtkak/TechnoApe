@@ -20,6 +20,7 @@ pub(super) struct Scene<'a> {
     pub aura: [[f32; 4]; 4],
     pub jets: crate::gi::Jets,
     pub veil: [[f32; 4]; 4],
+    pub aur: crate::aurora::Gpu,
     /// The gas's own fog: `vfog` with the morning fog in it.
     pub gas_fog: Option<[[f32; 4]; 3]>,
     pub clouds_on: bool,
@@ -370,7 +371,7 @@ impl App {
             gi.gas_lit(&gpu.queue, enc, &gpu.bind, s.gas_fog, tune.2, flash, gas.clone());
         }
         stamp(enc, 3);
-        gi.record(&gpu.queue, enc, vp, p.pos, cf, self.shot.is_some(), s.movers, jit, tune, cl, atmo, s.murk, s.aura, s.deep, s.jets, s.veil, &mut |e, k| stamp(e, 4 + k));
+        gi.record(&gpu.queue, enc, vp, p.pos, cf, self.shot.is_some(), s.movers, jit, tune, cl, atmo, s.murk, s.aura, s.deep, s.jets, s.veil, s.aur, &mut |e, k| stamp(e, 4 + k));
         if let Some(f) = vfog {
             gi.fog_march(&gpu.queue, enc, f, &gpu.bind);
         }

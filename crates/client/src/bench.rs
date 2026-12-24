@@ -297,15 +297,27 @@ pub(crate) fn sun_time(w: &World, a: &Args, deg: f64) -> f64 {
     best.1
 }
 
-/// `over=saturn,12,90`: moves a stop's place to where that world stands 12 degrees over the ground, on the side 90 degrees round.
+/// `over=saturn,12,90`: moves a stop's place to where that world stands 12 degrees over the ground, on the side 90 degrees round. `over=sun` too, and
+/// `over=magnet,75`: where the stand's own northern magnetic pole does, the side counted from the night's: 15 degrees off the pole, at midnight.
 pub(crate) fn over(w: &World, a: &mut Args, t: f64) {
     let spec = a.s("over", "");
     let v: Vec<&str> = spec.split(',').collect();
-    let Some(it) = engine::bodies::find(v[0]).filter(|&j| j < w.bodies.len()) else { return };
     let deg = |k: usize| v.get(k).and_then(|d| d.parse::<f64>().ok()).unwrap_or(0.0).to_radians();
-    let me = w.pose(a.get("body", 0usize).min(w.bodies.len() - 1), t);
-    let to = (me.rot.inverse() * (w.pose(it, t).centre - me.centre)).normalize();
-    let side = to.any_orthonormal_vector();
+    let b = a.get("body", 0usize).min(w.bodies.len() - 1);
+    let me = w.pose(b, t);
+    let sun = (me.rot.inverse() * (w.sky.sun(t) - me.centre)).normalize();
+    let (to, side) = match v[0] {
+        "sun" => (sun, sun.any_orthonormal_vector()),
+        "magnet" => {
+            let p = crate::aurora::pole(w, b, if w.bodies[b].gas { crate::frame::giant_turn(w, b, t) as f64 } else { 0.0 });
+            (p, (p * sun.dot(p) - sun).normalize_or(p.any_orthonormal_vector()))
+        }
+        name => {
+            let Some(it) = engine::bodies::find(name).filter(|&j| j < w.bodies.len()) else { return };
+            let to = (me.rot.inverse() * (w.pose(it, t).centre - me.centre)).normalize();
+            (to, to.any_orthonormal_vector())
+        }
+    };
     let up = to * deg(1).sin() + (side * deg(2).cos() + to.cross(side) * deg(2).sin()) * deg(1).cos();
     a.0.insert("at".into(), format!("{},{},{}", up.x, up.y, up.z));
 }

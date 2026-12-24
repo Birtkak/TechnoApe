@@ -1284,6 +1284,9 @@ pub(crate) struct GiantGpu {
     /// Its rings: inner and outer radius over its own, optical depth, grain; and their colours.
     pub(crate) rings: [[f32; 4]; engine::bodies::RINGS],
     pub(crate) ring_col: [[f32; 4]; engine::bodies::RINGS],
+    /// Its northern magnetic pole in its axes, which its aurora lies round, and that light's colour.
+    pub(crate) pole: [f32; 4],
+    pub(crate) glow: [f32; 4],
 }
 /// The balls whose shade is traced anew each frame (`Globals::sk_balls`).
 pub(crate) const SK_BALLS: usize = 8;

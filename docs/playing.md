@@ -272,6 +272,14 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   and a vent under something built before there were rings never erupts and has none.
   "Sinking crust" rings lie at the edges of the highlands: about every two hours the ground there drops a few metres and lava floods it.
   The tag beside the compass says when you stand in one. `/erupt` on Venus says where the next one is due and when, `/erupt go` (creative) takes you to its ring.
+- Quakes ([draft], 2026-12-24): 16 worlds shake (Terra, Luna, Mars, Venus, Mercury, Io, Europa, Ganymede, Enceladus, Dione, Titan, Miranda, Ariel, Triton,
+  Pluto, Phobos), every 12 to 75 minutes somewhere on each. On the ground the view shakes, it rumbles and a line says what it was; the map marks where for ten
+  minutes. They harm nothing. `/quake` says when and where the next is, `/quake go` (creative) takes you there and says how to bring it on.
+  Rings on the map of a new world (generation 40) also mark faults ("fault": the ground slips a few metres about every two hours, five times) and "cracking
+  ice" (it tears further open about hourly, three times). `/erupt` and `/erupt go` find these too, until they have gone all they go. Check: `cargo test -p server faults`.
+- Auroras of other worlds and thin hazes: Jupiter, Saturn, Uranus, Neptune and Ganymede round their magnetic poles, Io over its whole night, Mars in a solar
+  storm. `sunstorm=0..1` blows one for the picture; `run=stand body=3 over=magnet,75 eye=2000 pitch=10` stands under Jupiter's at midnight. Pluto's and Triton's haze:
+  `look=sun` with the sun low (`sun=-2`).
 - Jupiter, the gas giant (generation 6; the name is a working one): `/goto jupiter` puts you 300 m over its clouds on the day side,
   2.5 times Terra's pull, and you fall in. Gas has no blocks: nothing digs or places there. The air carries you round with it; it has no
   oxygen, and it gets denser and hotter until it kills you, bare in some 20 s, a hard suit after five minutes and some 4 km. A ship
@@ -824,7 +832,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - `murk=0` leaves Titan's and Venus's haze out, `jets=0` the drawn jets and geysers.
 - Many pictures of one load: `run=stand stops=<file> shot=out/x.png`, a line a picture: `name body=17 at=x,y,z eye=4 pitch=-4 yaw=90 sun=30
   settle=6`; what a line leaves out stays as before. `sun=` picks the time by the sun's height; `over=saturn,14,90` picks the place, where that
-  world stands 14 degrees up.
+  world stands 14 degrees up (`over=sun,...` the sun, `over=magnet,75` the stand's own northern magnetic pole, the side counted from midnight).
 
 ## The small moons and the icy ones ([draft])
 

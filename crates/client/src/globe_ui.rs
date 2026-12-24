@@ -753,6 +753,7 @@ impl App {
                     lines.push(line(Sign::Warn, "No ground to land on", AMBER));
                 }
                 lines.extend(self.globe_air(b));
+                lines.extend(places::nature(w, b));
                 lines.splice(0..0, w.rows.get(b).and_then(places::saying));
                 Some(Card { title: body.name.clone(), lines, acts, pic: Some(b + 1) })
             }
@@ -1182,6 +1183,7 @@ impl App {
         }
         if marks {
             self.vents_draw(p, &at);
+            self.quake_draw(p, &at);
         }
         // the other players on this body, small and white with their names
         for o in &g.others {

@@ -729,6 +729,9 @@ pub struct State {
     pub maps: Vec<Option<std::sync::Arc<Map>>>,
     /// Each body's vents (`engine::vents`), from that map: their areas are marked from the start, whatever was charted.
     pub vents: Vec<Vec<engine::vents::Vent>>,
+    /// Each body's name and the generation its ground is of, which say what vents it has.
+    names: Vec<String>,
+    pub gen: u8,
     /// Each body's whole air and liquids as the server last told them (`ToClient::Totals`, ADR 0333).
     pub totals: Vec<engine::atmos::Totals>,
     /// Each body's picture as its worker made it, without the edits (`stain`), and its relief: its heights (the top
@@ -836,6 +839,8 @@ impl State {
             range: vec![(0.0, 0.0); n],
             maps: vec![None; n],
             vents: vec![Vec::new(); n],
+            names: rows.iter().map(|r| r.name.clone()).collect(),
+            gen: engine::world::GENERATION,
             totals: Vec::new(),
             bare: vec![Vec::new(); n],
             relief: vec![0.0; n],
@@ -943,6 +948,7 @@ impl State {
         let Some(Some(slot)) = self.slots.get(b) else { return };
         let (size, zero, cap, tx) = (slot.pic_size, self.zeros[b], self.caps[b], self.pictures.0.clone());
         let scars = self.scars[b].clone();
+        let (name, gen) = (self.names[b].clone(), self.gen);
         self.scars_new[b] = false;
         self.busy[b] = true;
         let _ = std::thread::Builder::new().name("globe picture".into()).spawn(move || {
@@ -953,7 +959,7 @@ impl State {
                     Ok(pool) => pool.install(|| picture(&map, zero, size, cap, mode, sky.as_ref(), dust.as_ref(), &scars)),
                     Err(_) => picture(&map, zero, size, cap, mode, sky.as_ref(), dust.as_ref(), &scars),
                 };
-                let _ = tx.send(Made { b, mode, stamp, pic, range: height_range(&map), vents: if b > 0 { engine::vents::of(&map) } else { Vec::new() }, map });
+                let _ = tx.send(Made { b, mode, stamp, pic, range: height_range(&map), vents: if b > 0 { engine::vents::on(&name, &map, gen) } else { Vec::new() }, map });
             }
         });
     }

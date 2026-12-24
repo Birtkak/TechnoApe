@@ -47,6 +47,7 @@ mod crowd;
 mod pipe_liquids;
 mod ticks;
 mod falling;
+mod faults;
 mod tide;
 mod weight;
 mod weather;

@@ -209,6 +209,14 @@ pub fn storm(seed: i32, t: f64) -> Storm {
     Storm::Calm
 }
 
+/// How hard a storm blows now, 0 to 1: up over its first minute and down over its last (the auroras').
+pub fn blows(seed: i32, t: f64) -> f64 {
+    let Storm::On(left) = storm(seed, t) else { return 0.0 };
+    let len = RAD.hours * crate::sky::DAY / 24.0;
+    let edge = 60.0f64.min(len / 3.0);
+    ((len - left).min(left) / edge).clamp(0.0, 1.0)
+}
+
 /// A player's dose, mSv (the server's; not saved, as the breath), and its harm's clock.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Dose {
@@ -291,6 +299,13 @@ mod tests {
     }
 
     /// The schedule is the seed's and the clock's alone: the same twice, one storm a window, its warning first.
+    #[test]
+    fn a_storm_comes_up_and_dies_down() {
+        let (s, len) = (storm_start(4, 1), RAD.hours * crate::sky::DAY / 24.0);
+        assert_eq!([s - 1.0, s, s + len / 2.0, s + len + 1.0].map(|t| blows(4, t)), [0.0, 0.0, 1.0, 0.0]);
+        assert!(blows(4, s + 10.0) < blows(4, s + 15.0) && blows(4, s + len - 5.0) < 0.5);
+    }
+
     #[test]
     fn storms_are_the_seeds_and_warned() {
         let p = &*RAD;

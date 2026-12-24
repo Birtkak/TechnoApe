@@ -32,7 +32,7 @@ impl Body {
         // small bodies keep half their radius; the deep ground lies under the old floor, layer for layer
         let r0 = (radius - CRUST.min(radius * 0.5)) * (-lnq * deep_layers(n) as f64).exp_same();
         let layers = (((radius + AMP + BUILD_HEADROOM) / r0).ln_same() / lnq).ceil() as i32;
-        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, lean: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), pools: Default::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), jets: Default::default(), lakes: None, monolith: None, scars: Default::default(), melts: Default::default(), baked: None }
+        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, tumble: None, lean: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), pools: Default::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), jets: Default::default(), lakes: None, monolith: None, scars: Default::default(), melts: Default::default(), baked: None }
     }
     /// The body as it was before its map (step 6b): a stub of a body whose ground is not in, and what `World::loader`
     /// gives its map to, its noise made again of its seed `seed`. Only for a body not yet on a map (its land is none).
@@ -133,7 +133,14 @@ impl Body {
                 v[((1.0 - f.share as f64) * 4095.0).round() as usize]
             })
             .collect();
-        self.baked = Some(Box::new(Baked { seed: map.seed as u32 as u64, map: map.clone(), detail, jitter, fold, flow_cut, craters: Vec::new(), vents: crate::vents::of(&map), spots: Default::default(), levels: Default::default() }));
+        let vents = crate::vents::on(&self.name, &map, self.gen);
+        let grid = crate::bake::grid::Grid::bare(map.m as usize, 1.0);
+        let live = map.volcanoes.iter().filter(|v| v.alive).map(|v| {
+            let (f, i, j) = grid.fij(v.cell);
+            grid.dir_at(f, i as f64 + 0.5, j as f64 + 0.5)
+        });
+        let faults = if vents.is_empty() { live.collect() } else { vents.iter().map(|v| v.dir).collect() };
+        self.baked = Some(Box::new(Baked { faults, seed: map.seed as u32 as u64, map: map.clone(), detail, jitter, fold, flow_cut, craters: Vec::new(), vents, spots: Default::default(), levels: Default::default() }));
         // WORLD_LAPS=1: the parts of a body's build, as the bake's BAKE_LAPS does for a map
         let laps = std::env::var_os("WORLD_LAPS").is_some();
         let mut t = std::time::Instant::now();
@@ -520,6 +527,10 @@ impl Body {
     /// The marked places where its crust erupts (`World::vents` leaves out the home's).
     pub(crate) fn vents(&self) -> &[crate::vents::Vent] {
         self.baked.as_ref().map_or(&[], |b| &b.vents)
+    }
+    /// The places its crust moves at (`quakes`): its marked areas, on the home its live volcanoes.
+    pub(crate) fn faults(&self) -> &[DVec3] {
+        self.baked.as_ref().map_or(&[], |b| &b.faults)
     }
     /// The scars on it (ADR 0351).
     pub fn scars(&self) -> Vec<Scar> {

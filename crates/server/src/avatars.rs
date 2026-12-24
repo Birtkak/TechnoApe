@@ -7,6 +7,7 @@
 use super::*;
 use crate::drones::{console, WORKS};
 use engine::avatar;
+use engine::notice::{Notice, Tone};
 
 /// The drone a client works through.
 pub(super) struct Worn {

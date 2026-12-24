@@ -655,7 +655,7 @@ impl App {
             }
         }
         let (far_points, giants);
-        (g.far, giants, g.gas2, far_points) = far_lights(&self.world, self.world.to_inertial(p.pos), sky_c, px, &ctrs, &frustum_planes(vp), field_scale(&self.args), &held);
+        (g.far, giants, g.gas2, far_points) = far_lights(&self.world, self.world.to_inertial(p.pos), sky_c, px, &ctrs, &frustum_planes(vp), field_scale(&self.args), self.args.get("sunstorm", engine::radiation::blows(self.seed, wt)), &held);
         g.gas[0] = giants.len() as f32;
         g.giants[..giants.len()].copy_from_slice(&giants);
         if !far_points.is_empty() {
@@ -732,6 +732,12 @@ impl App {
                 g.cloud[1] = 0.0;
             }
         }
+        // the auroras and the thin haze of the world here (aurora.rs)
+        let clock = if self.shot.is_some() { self.time0 } else { wt };
+        let storm = self.args.get("sunstorm", engine::radiation::blows(self.seed, wt));
+        let now = crate::aurora::Now { scale: field_scale(&self.args), day: day * air, clock, storm };
+        let place = |b: usize| crate::gpu::slot(b as u16).map(|s| (g.bodies[s].ctr, g.bodies[s].rot));
+        let mut aur = crate::aurora::gpu(&self.world, self.world.to_inertial(p.pos), now, &place, &|b| if self.world.bodies[b].gas { giant_turn(&self.world, b, self.world.time) as f64 } else { 0.0 });
         let mut cl = {
             let b = &g.bodies[crate::gpu::gpu_body(0) as usize];
             let sky_amb = Vec3::new(0.42, 0.55, 0.75) * 0.6 * dust_sky;
@@ -747,15 +753,18 @@ impl App {
                 [cloud_sun, cloud_sun, cloud_sun, self.settings.at(S::Clouds) as f32],
                 [sky_amb.x, sky_amb.y, sky_amb.z, flash],
                 g.cloud,
-                aurora_post(&self.world, field_scale(&self.args), day * air, if self.shot.is_some() { self.time0 } else { wt }),
+                [0.0, aur[6][1], b0.sea.map_or(b0.radius, |s| b0.layer_r(s)) as f32, clock.rem_euclid(3600.0) as f32],
             ]
         };
         // none of either oval in view: the clouds' pass skips its march, or is not run at all for it
         let v3 = |a: [f32; 4]| Vec3::new(a[0], a[1], a[2]);
-        if in_lava || title || cl[8][1] > 0.0 && !aurora_seen(&frustum_planes(vp), v3(cl[0]), [v3(cl[1]), v3(cl[2]), v3(cl[3])], sun, cl[8]) {
-            cl[8][1] = 0.0;
+        if in_lava || title || !crate::aurora::seen(&frustum_planes(vp), sun, &aur) {
+            (cl[8][1], aur[6][1]) = (0.0, 0.0);
         }
-        let aurora_on = cl[8][1] > 0.0;
+        if in_lava || title {
+            aur[8][3] = 0.0;
+        }
+        let aurora_on = cl[8][1] > 0.0 || aur[8][3] > 0.0;
         let ring = if in_lava { 0.0 } else { ring_post(&self.world, wt) * (1.0 - 0.6 * day * air) * self.args.get("ring", 1.0) };
         atmo[0][2] = ring;
         // where `clouds` (post.wgsl) draws none at all its passes are not run: no map yet, or the camera under the sea level
@@ -916,7 +925,7 @@ impl App {
         self.drawn.rt_pending = rt_pending;
         stamps.at(&mut enc, 1);
         lap!("rt");
-        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, murk: murk_gpu, deep: deep_gpu, aura, jets, veil, gas_fog, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
+        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, aur, murk: murk_gpu, deep: deep_gpu, aura, jets, veil, gas_fog, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
         self.draw_scene(&mut enc, &stamps, &lists, &scene);
         let gpu = self.gpu.as_ref().unwrap();
         stamps.at(&mut enc, 7);
@@ -1280,7 +1289,7 @@ fn a_held_point_never_sits_on_a_wide_disc() {
 /// colour; none where another body is in the way (`sky::hidden`) or the sky is light (`sky_c`); the giant's slot only
 /// while its disc is a pixel or more, in the frustum, not wholly behind a body. `px`: pixel angle; `ctrs`: body centres
 /// from the camera; w: radius (`BodyGpu::ctr`); `planes`: camera-centred frustum; `field`: the `field=` scale.
-pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: &[[f32; 4]], planes: &[Vec4; 6], field: f64, held: &[bool]) -> ([[f32; 4]; MAX_BODIES], Vec<crate::gpu::GiantGpu>, [f32; 4], Vec<crate::gpu::FarGpu>) {
+pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: &[[f32; 4]], planes: &[Vec4; 6], field: f64, storm: f64, held: &[bool]) -> ([[f32; 4]; MAX_BODIES], Vec<crate::gpu::GiantGpu>, [f32; 4], Vec<crate::gpu::FarGpu>) {
     let t = world.time;
     let sun = world.sky.sun(t);
     let balls: Vec<(DVec3, f64)> = (0..world.bodies.len()).map(|i| (world.pose(i, t).centre, world.bodies[i].radius)).collect();
@@ -1294,7 +1303,7 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
         let dist = (c - eye).length();
         // (inside a giant its clouds are still drawn, round the camera; no disc: `giant`)
         if let (true, true, Some(s)) = (dist <= r, world.bodies[i].gas, slot) {
-            giants.push((dist, giant_gpu(&world.rows[i], [s as f32, giant_turn(world, i), 1.0, 0.0], 0.0), None));
+            giants.push((dist, giant_gpu(&world.rows[i], [s as f32, giant_turn(world, i, world.time), 1.0, 0.0], 0.0), None));
         }
         if dist <= r {
             continue;
@@ -1327,9 +1336,14 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
             let wide = world.rows[i].rings.last().map_or(1.0, |e| e.outer) * r as f32;
             let seen = planes.iter().all(|p| p.truncate().dot(ctr) + p.w >= -wide);
             if share > 0.0 && seen {
-                let a = engine::sky::aurora(world.field(i) * field);
+                let (colat, bright) = crate::aurora::oval(world, i, field, storm);
                 let own = (points.last().is_some_and(|p| p.pos == ctrs[i])).then(|| points.len() - 1);
-                giants.push((dist, giant_gpu(&world.rows[i], [s as f32, giant_turn(world, i), share as f32, a.colat as f32], a.bright as f32), own));
+                giants.push((dist, {
+                    let mut g = giant_gpu(&world.rows[i], [s as f32, giant_turn(world, i, world.time), share as f32, colat as f32], (bright * (1.0 - crate::aurora::near(world, i, dist))) as f32);
+                    let p = crate::aurora::pole(world, i, g.at[1] as f64);
+                    g.pole = [p.x as f32, p.y as f32, p.z as f32, 0.0];
+                    g
+                }, own));
             }
         }
     }
@@ -1346,9 +1360,9 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
 }
 
 /// How far a gas giant's bands have turned about its pole now, radians.
-fn giant_turn(world: &World, i: usize) -> f32 {
+pub(crate) fn giant_turn(world: &World, i: usize, t: f64) -> f32 {
     let day = world.rows[i].day.map_or(f64::INFINITY, |d| d * engine::sky::DAY);
-    (std::f64::consts::TAU * world.time.rem_euclid(world.sky.repeat) / day).rem_euclid(std::f64::consts::TAU) as f32
+    (std::f64::consts::TAU * t.rem_euclid(world.sky.repeat) / day).rem_euclid(std::f64::consts::TAU) as f32
 }
 
 /// A gas giant's row as the sky's shader draws it (`GiantGpu`), at `at` with an aurora of brightness `glow`.
@@ -1371,12 +1385,13 @@ fn giant_gpu(row: &engine::bodies::Row, at: [f32; 4], glow: f32) -> crate::gpu::
         g.rings[k] = [r.inner, r.outer, r.depth, r.grain];
         g.ring_col[k] = v(r.colour);
     }
+    if let Some(a) = &row.aurora {
+        g.glow = v(a.low);
+    }
     g
 }
 
-/// Aurora numbers for post.wgsl (`Post::aurora`, 0164-magnetic-field): oval colatitude, brightness at field × `scale`
-/// (`field=`) less daylight (`Globals::sky` w), sea radius, hour; body 0 is home. Lava fog per metre inside: gone
-/// within a metre (98 % at 1 m).
+/// Lava fog per metre inside: gone within a metre (98 % at 1 m).
 const LAVA_FOG: f32 = 4.0;
 /// The fog per metre with the eye under water (ADR 0071): thick by 12 m.
 const WATER_FOG: f32 = 0.09;
@@ -1421,56 +1436,6 @@ pub(crate) fn eye_fog(world: &World, eye: DVec3) -> f32 {
 fn ring_post(world: &World, t: f64) -> f32 {
     let b = &world.bodies[0];
     b.melts().iter().filter(|m| m.end > b.radius * std::f64::consts::PI).map(|m| ((t - m.born) / 300.0).clamp(0.0, 1.0) as f32).fold(0.0, f32::max)
-}
-
-pub(crate) fn aurora_post(world: &World, scale: f64, day: f32, clock: f64) -> [f32; 4] {
-    let a = engine::sky::aurora(world.field(0) * scale);
-    // it fades out as the air here lightens through twilight (a day sky drowns it)
-    let x = ((day - 0.02) / 0.25).clamp(0.0, 1.0);
-    let b0 = &world.bodies[0];
-    let sea = b0.sea.map_or(b0.radius, |s| b0.layer_r(s));
-    // (at 70 % of the field's brightness: the developer found it too intense, 2026-11-28)
-    [a.colat as f32, 0.7 * a.bright as f32 * (1.0 - x * x * (3.0 - 2.0 * x)), sea as f32, clock.rem_euclid(3600.0) as f32]
-}
-
-/// Whether any aurora light can reach the screen this frame (0164-magnetic-field): false only when no piece of either
-/// oval's band (post.wgsl `aurora`: 450 to 900 m over the sea, `AU_BAND` either side) is in the frustum, over the
-/// horizon and in night. Each of `AU_SEGS` pieces tested as a sphere. `planes`: `frustum_planes` of the camera-centred
-/// view-projection; `ctr`, `rot`, `sun` as `Post`; `post` is `aurora_post`'s.
-pub(crate) fn aurora_seen(planes: &[Vec4; 6], ctr: Vec3, rot: [Vec3; 3], sun: Vec3, post: [f32; 4]) -> bool {
-    const AU_SEGS: usize = 48;
-    let (colat, sea) = (post[0] as f64, post[2] as f64);
-    let (ctr, sun) = (ctr.as_dvec3(), sun.as_dvec3().normalize());
-    let o = -ctr; // the camera from the planet's centre
-    let (r0, r1) = (sea + 450.0, sea + 900.0);
-    // under the sea level the shader draws none; the horizon: how far round the planet the shell can be seen
-    if post[1] <= 0.0 || o.length() < sea {
-        return false;
-    }
-    let reach = (sea / o.length()).min(1.0).acos() + (sea / r1).acos();
-    let (lo, hi) = ((colat - 0.07).max(0.0), (colat + 0.07).min(std::f64::consts::FRAC_PI_2));
-    let (th, dth, dph) = ((lo + hi) * 0.5, (hi - lo) * 0.5, std::f64::consts::PI / AU_SEGS as f64);
-    // a piece's angular half size round its centre, and its radius as a sphere (radial, then along the surface)
-    let ang = dth + hi.sin() * dph;
-    let rad = (r1 - r0) * 0.5 + r1 * ang;
-    let night = 0.05f64.acos(); // post.wgsl `au_glow`: no light where the sun's height there is over 0.05
-    let [x, y, z] = rot.map(|v| v.as_dvec3());
-    let (oh, sh) = (o.normalize(), sun);
-    for pole in [1.0, -1.0] {
-        for k in 0..AU_SEGS {
-            let ph = (k as f64 + 0.5) * 2.0 * dph;
-            let up = x * (th.sin() * ph.cos()) + y * (th.sin() * ph.sin()) + z * (pole * th.cos());
-            let gap = |a: DVec3| a.dot(up).clamp(-1.0, 1.0).acos();
-            if gap(oh) - ang > reach || gap(sh) + ang < night {
-                continue;
-            }
-            let c = (ctr + up * (r0 + r1) * 0.5).as_vec3();
-            if planes[..5].iter().all(|p| p.truncate().dot(c) + p.w >= -rad as f32) {
-                return true;
-            }
-        }
-    }
-    false
 }
 
 /// The sky's colour and the light's shares under dust of optical depth `tau` overhead (ADR 0339): (the sky,
@@ -1718,7 +1683,7 @@ mod tests {
         let eye = home + along.cross(DVec3::Z).normalize() * w.bodies[0].radius * 400.0;
         let ctrs: Vec<[f32; 4]> = (0..w.bodies.len()).map(|b| { let c = (w.pose(b, w.time).centre - eye).as_vec3(); [c.x, c.y, c.z, w.bodies[b].radius as f32] }).collect();
         let planes = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
-        let (far, _, _, points) = far_lights(&w, eye, Vec3::ZERO, 1e-3, &ctrs, &planes, 1.0, &[]);
+        let (far, _, _, points) = far_lights(&w, eye, Vec3::ZERO, 1e-3, &ctrs, &planes, 1.0, 0.0, &[]);
         assert_eq!(points.iter().filter(|p| ctrs[256..].iter().any(|c| c[..3] == p.pos[..3])).count(), 144, "every body without a slot");
         for p in &points {
             assert!(p.pos.iter().all(|v| v.is_finite()) && p.col[..3].iter().all(|v| v.is_finite()) && p.col[..3].iter().sum::<f32>() > 0.0, "{p:?}");
@@ -1726,7 +1691,7 @@ mod tests {
         assert!(points.iter().any(|p| p.pos == ctrs[255]), "slot 255's point in the list the sky loops");
         // a view of half the sky (x >= 0) keeps only the points whose glow reaches it
         let half = [Vec4::new(1.0, 0.0, 0.0, 0.0), planes[1], planes[2], planes[3], planes[4], planes[5]];
-        let kept = far_lights(&w, eye, Vec3::ZERO, 1e-3, &ctrs, &half, 1.0, &[]).3;
+        let kept = far_lights(&w, eye, Vec3::ZERO, 1e-3, &ctrs, &half, 1.0, 0.0, &[]).3;
         let reach = |p: &crate::gpu::FarGpu| Vec3::from_slice(&p.pos[..3]).length() * 0.05;
         assert!(kept.iter().all(|p| p.pos[0] >= -reach(p)), "none far behind the view");
         assert!(kept.len() >= points.iter().filter(|p| p.pos[0] >= 0.0).count() && kept.len() < points.len(), "{} of {}", kept.len(), points.len());
@@ -1833,7 +1798,7 @@ mod tests {
             let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(70f32.to_radians(), 16.0 / 9.0, 0.1);
             let vp = proj * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, fwd.as_vec3(), up.as_vec3());
             let post = [colat, 1.0, sea as f32, 0.0];
-            let fast = aurora_seen(&frustum_planes(vp), ctr.as_vec3(), rot.map(|v| v.as_vec3()), sun.as_vec3(), post);
+            let fast = crate::aurora::seen(&frustum_planes(vp), sun.as_vec3(), &home_oval(ctr.as_vec3(), rot.map(|v| v.as_vec3()), post));
             // brute force: every point of the band, projected, under the sea's horizon or not, in the night or not
             let sun_b = q.inverse() * sun;
             let (lo, hi) = ((colat as f64 - 0.07).max(0.0), (colat as f64 + 0.07).min(std::f64::consts::FRAC_PI_2));
@@ -1874,14 +1839,14 @@ mod tests {
         // the equator at midnight, the oval at 70 degrees, looking north: nothing in view
         let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(70f32.to_radians(), 16.0 / 9.0, 0.1);
         let vp = proj * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, Vec3::new(0.0, 0.42, 0.91).normalize(), Vec3::Y);
-        let eq = aurora_seen(&frustum_planes(vp), Vec3::new(0.0, -3902.0, 0.0), [Vec3::X, Vec3::Y, Vec3::Z], Vec3::new(0.0, -1.0, 0.0), [0.35, 1.0, 3900.0, 0.0]);
+        let eq = crate::aurora::seen(&frustum_planes(vp), Vec3::new(0.0, -1.0, 0.0), &home_oval(Vec3::new(0.0, -3902.0, 0.0), [Vec3::X, Vec3::Y, Vec3::Z], [0.35, 1.0, 3900.0, 0.0]));
         assert!(!eq, "the equator at night: no aurora in view");
         // its cost on the frame thread: the worst case, every piece tested and none seen (debug build: an upper bound)
         let t = std::time::Instant::now();
         for _ in 0..1000 {
-            std::hint::black_box(aurora_seen(&frustum_planes(vp), Vec3::new(0.0, -3902.0, 0.0), [Vec3::X, Vec3::Y, Vec3::Z], Vec3::new(0.0, -1.0, 0.0), std::hint::black_box([0.35, 1.0, 3900.0, 0.0])));
+            std::hint::black_box(crate::aurora::seen(&frustum_planes(vp), Vec3::new(0.0, -1.0, 0.0), std::hint::black_box(&home_oval(Vec3::new(0.0, -3902.0, 0.0), [Vec3::X, Vec3::Y, Vec3::Z], [0.35, 1.0, 3900.0, 0.0]))));
         }
-        eprintln!("aurora_seen: {:.2} us a call", t.elapsed().as_secs_f64() * 1e3);
+        eprintln!("aurora::seen: {:.2} us a call", t.elapsed().as_secs_f64() * 1e3);
         eprintln!("seen {seen}, skipped {skipped}, drawn though not seen {wrongly_drawn} of 240");
     }
 
@@ -1895,19 +1860,13 @@ mod tests {
         assert_eq!((at("100"), at("-1")), (10.0, 0.0), "held to 0..10");
     }
 
-    /// `field=` scales the home's field, and the scaled field is the one the aurora is drawn from; daylight hides it.
-    #[test]
-    fn the_field_argument_reaches_the_aurora() {
-        let w = World::new(768, 256, 1);
-        for scale in [1.0, 0.4, 0.2] {
-            let a = engine::sky::aurora(w.field(0) * scale);
-            let u = aurora_post(&w, scale, 0.0, 4000.0);
-            assert_eq!((u[0], u[1]), (a.colat as f32, 0.7 * a.bright as f32), "field={scale}");
-            assert!(u[1] > 0.0 && u[2] > 0.0 && u[3] == 400.0, "{u:?}");
-        }
-        assert_eq!(aurora_post(&w, 0.0, 0.0, 0.0)[1], 0.0, "field=0: none");
-        assert_eq!(aurora_post(&w, 1.0, 1.0, 0.0)[1], 0.0, "by day: none");
-        assert!(aurora_post(&w, 1.0, 0.1, 0.0)[1] < aurora_post(&w, 1.0, 0.0, 0.0)[1], "fading through twilight");
+    /// The home's oval as `aurora::seen` takes it: `post` its angle, brightness, sea radius and clock.
+    fn home_oval(ctr: Vec3, rot: [Vec3; 3], post: [f32; 4]) -> crate::aurora::Gpu {
+        let mut g = [[0.0; 4]; 10];
+        g[0] = ctr.extend(post[2]).to_array();
+        (g[1], g[2], g[3]) = (rot[0].extend(450.0).to_array(), rot[1].extend(900.0).to_array(), rot[2].extend(0.07).to_array());
+        g[6] = [post[0], post[1], post[3], 0.0];
+        g
     }
 
     /// The music starts only where someone is at the window: the gate's runs, a benchmark, a shot and every test run
@@ -2116,7 +2075,7 @@ mod many_body_cost {
             let mut points = 0;
             let t = std::time::Instant::now();
             for _ in 0..reps {
-                points = far_lights(&w, eye, Vec3::ZERO, 1e-3, &ctrs, &planes, 1.0, &[]).3.len();
+                points = far_lights(&w, eye, Vec3::ZERO, 1e-3, &ctrs, &planes, 1.0, 0.0, &[]).3.len();
             }
             println!("far_lights, {} bodies ({points} far points): {:.3} ms", w.bodies.len(), t.elapsed().as_secs_f64() / reps as f64 * 1e3);
         }

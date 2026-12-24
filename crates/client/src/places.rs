@@ -155,6 +155,51 @@ pub(crate) fn saying(r: &engine::bodies::Row) -> Option<Line> {
     r.saying.as_ref().map(|s| line(Sign::Bare, s.as_str(), WHITE))
 }
 
+/// What body `b` is like to stand on, at most three lines: its day, what its ground does and what glows in its sky; what is only as on every
+/// dead rock is not said.
+pub(crate) fn nature(w: &engine::world::World, b: usize) -> Vec<Line> {
+    let (body, r) = (&w.bodies[b], &w.rows[b]);
+    let mut out = Vec::new();
+    let mut say = |t: String| out.push(line(Sign::Bare, t, GREY));
+    // hours of its own clock a home's second, on its equator; one that turns the other way has its sun rise in the west
+    let up = DVec3::X;
+    let rate = ((w.local_hour(b, w.time + 60.0, up) - w.local_hour(b, w.time, up) + 12.0).rem_euclid(24.0) - 12.0) / 60.0;
+    // (a gas body's frame stands still, its clouds turn in it: `frame::giant_turn`; its year is far longer than its day)
+    let turns = r.day.filter(|_| body.gas);
+    let rate = turns.map_or(rate, |d| 24.0 / (d * engine::sky::DAY));
+    let days = 24.0 / rate.abs().max(1e-12) / engine::sky::DAY;
+    let long = if days < 2.0 { format!("{:.0} hours", days * 24.0) } else { format!("{days:.0} days") };
+    if r.tilt_at(body.gen) > 60.0 && r.tilt_at(body.gen) < 120.0 {
+        say("Lies on its side: years of light or dark".into());
+    } else if body.tumble.is_some() {
+        say("Tumbles: no two days are alike".into());
+    } else if rate < 0.0 && days > 1.0 {
+        say(format!("Sun rises in the west, day of {long}"));
+    } else if b > 0 && days < 1e5 {
+        say(format!("A day lasts {long}"));
+    }
+    let hot = engine::quakes::row(&r.name);
+    // (their marks are of newer worlds)
+    let marked = body.gen >= engine::world::LIVELY;
+    let moves = |f: &dyn Fn(engine::vents::Kind) -> bool| w.vents(b).iter().any(|v| f(v.kind));
+    match hot {
+        _ if b == 0 => {}
+        Some(q) if q.cracks > 0 && marked => say("Icequakes, and ice that cracks open".into()),
+        Some(q) if q.slips > 0 && marked => say("The ground quakes and slips".into()),
+        Some(_) if moves(&|k| k.hot()) => say("Quakes and erupting vents".into()),
+        Some(_) => say("The ground quakes".into()),
+        None => {}
+    }
+    match r.aurora.map(|a| a.when) {
+        Some(engine::bodies::Glow::Field) => say("Auroras round its magnetic poles".into()),
+        Some(engine::bodies::Glow::Always) => say("Its thin air glows in the dark".into()),
+        Some(engine::bodies::Glow::Storm) => say("Its night glows in a solar storm".into()),
+        None if r.haze.is_some() => say("A thin haze against the sun".into()),
+        None => {}
+    }
+    out
+}
+
 /// The most letters a line of the card has.
 #[cfg(test)]
 pub(crate) const BRIEF: usize = 40;
@@ -505,6 +550,21 @@ mod tests {
         let said: Vec<_> = engine::bodies::BODIES.iter().filter_map(|r| Some((r.name.as_str(), saying(r)?.text))).collect();
         assert_eq!(said, [("Pluto", "Our favourite DWARF planet".to_string())]);
         assert!(said.iter().all(|s| s.1.len() <= BRIEF));
+    }
+
+    /// Each world's card tells what is its own, in at most three short lines, true to its row.
+    #[test]
+    fn a_worlds_card_tells_what_it_is_like() {
+        let w = engine::world::World::new(12288, 3328, 1);
+        let all: Vec<(String, Vec<String>)> = (0..w.bodies.len()).map(|b| (w.bodies[b].name.clone(), nature(&w, b).into_iter().map(|l| l.text).collect())).collect();
+        for (name, lines) in &all {
+            println!("{name}: {lines:?}");
+            assert!(lines.len() <= 3 && lines.iter().all(|l| l.len() <= BRIEF), "{name}: {lines:?}");
+        }
+        let of = |n: &str| all.iter().find(|a| a.0 == n).unwrap().1.join("; ");
+        assert!(of("Venus").contains("west") && of("Uranus").contains("side") && of("Hyperion").contains("Tumbles") && of("Mars").starts_with("A day lasts 25 hours"));
+        assert!(of("Jupiter").contains("10 hours") && of("Jupiter").contains("Auroras") && of("Luna").contains("quakes") && of("Pluto").contains("haze"));
+        assert!(all[0].1.is_empty(), "home needs none");
     }
 
     #[test]

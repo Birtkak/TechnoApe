@@ -27,7 +27,7 @@ struct Post {
     air: [f32; 4],
     amb: [f32; 4],
     /// The clouds' (ADR 0076, post.wgsl `Post`): the planet's centre and frame, the sun, its light, the sky's
-    /// light, `Globals::cloud`; and the aurora's (frame.rs `aurora_post`).
+    /// light, `Globals::cloud`; then an aurora's brightness, the home's sea radius and the clock in its hour.
     clouds: [[f32; 4]; 9],
     /// Scattered air (ADR 0342, post.wgsl `atmo`): sea radius (0: off), overcast share; the sun above the air.
     atmo: [[f32; 4]; 2],
@@ -50,6 +50,8 @@ struct Post {
     jets: Jets,
     /// The morning fog and the rainbow (post.wgsl `fs_veil`).
     veil: [[f32; 4]; 4],
+    /// The auroras and the thin haze of the world here (aurora.rs).
+    aur: crate::aurora::Gpu,
 }
 
 /// `Post::jets`: how many, then four rows for each of up to 16.
@@ -722,7 +724,7 @@ impl Gi {
     /// After the terrain pass: trace, gather over frames, smooth. `cam` is the camera in frame `cf`'s
     /// coordinates; a change of frame or a jump drops the history. `still` averages without a limit.
     /// `stamp(enc, k)` writes the timer after the trace (0) and after `temporal` (1) (ADR 0025).
-    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, movers: &[Mover], jit: [f32; 2], tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], murk: [[f32; 4]; 6], aura: [[f32; 4]; 4], deep: crate::deep::Gpu, jets: Jets, veil: [[f32; 4]; 4], stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
+    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, movers: &[Mover], jit: [f32; 2], tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], murk: [[f32; 4]; 6], aura: [[f32; 4]; 4], deep: crate::deep::Gpu, jets: Jets, veil: [[f32; 4]; 4], aur: crate::aurora::Gpu, stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
         let p = (self.frame % 2) as usize;
         let (prev_vp, delta, reset) = match self.prev {
             Some((pvp, pcam, pcf)) if pcf == cf && (cam - pcam).length() < 20.0 => (pvp, (cam - pcam).as_vec3(), 0.0),
@@ -775,6 +777,7 @@ impl Gi {
                 deep,
                 jets,
                 veil,
+                aur,
             };
             queue.write_buffer(u, 0, bytemuck::bytes_of(&post));
         }

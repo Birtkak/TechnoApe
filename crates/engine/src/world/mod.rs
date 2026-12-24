@@ -134,7 +134,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = LANDMARKS;
+pub const GENERATION: u8 = LIVELY;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -202,6 +202,10 @@ pub const COUNTED_MASS: u8 = 39;
 /// (`bake::icy`), Rhea's cliffs, and formations of ice and stone standing on the airless worlds (`biomes::Shape::stone`);
 /// and the caves of the other worlds (`caves::hollows`).
 pub const LANDMARKS: u8 = 40;
+/// The generation of worlds that turn, lean and crack as the real ones (the developer, 2026-12-24: "all moons and planets also get
+/// their relevant atmospheres, tectonics actions, magnetic field, rotation etc"): `bodies::Later`, and the
+/// marked faults (`vents::faults`). Every body's ground as at `PLANETS`.
+pub const LIVELY: u8 = 40;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -453,6 +457,8 @@ pub struct Body {
     /// Its turn in seconds, a whole fraction of `sky::PERIOD`, for one that circles the sun and is not home, from
     /// its row's `day` (0: it does not turn; the giant's bands turn in the client, so its pose does not).
     pub day: f64,
+    /// For a moon with a `day` of its own that tumbles (`sky::Sky::free`): how far the axis it turns on leans, radians, and the seconds in which that goes round.
+    pub tumble: Option<[f64; 2]>,
     /// How far its axis leans, radians, on one that circles the sun and is not home (its row's `tilt`); a moon's: the lean
     /// of the plane it circles in, off the ecliptic (`sky::INCLINATION`, or its row's `incline` off its tilted planet).
     pub lean: f64,
@@ -526,6 +532,8 @@ pub struct Body {
 }
 
 struct Baked {
+    /// `Body::faults`.
+    faults: Vec<DVec3>,
     map: Arc<Map>,
     /// `candidate` by (face, cx, cy), for lookups without a cached tile (the server's physics builds none);
     /// past `SPOTS` it is emptied.
