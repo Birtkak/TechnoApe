@@ -42,14 +42,20 @@ const BACK: f64 = 0.15;
 /// A player whose feet point is `feet` lies on a bed when that is its bed's seat point (`phys::seat_at`, the head's
 /// end): its figure's feet point instead, and its look (head to feet). None: it stands or sits as it is.
 pub(crate) fn lain(world: &engine::world::World, feet: DVec3) -> Option<(DVec3, DVec3)> {
-    use engine::phys::{lie_dir, seat_at, up, HEIGHT, LIE_HEAD};
+    use engine::phys::{lie_dir, seat_at, up};
     let b = world.block_at(feet);
     let d = lie_dir(world, b)?;
     if feet.distance(seat_at(world, b)) > 0.05 {
         return None;
     }
     // its head's top 0.1 m past the head point, by the headboard (data/models/bed.toml: its inside 0.41 m out)
-    Some((feet + d * (HEIGHT * 0.5 - (0.4 - LIE_HEAD)) + up(world, feet) * (BACK - HEIGHT * 0.5), d))
+    Some(on_back(feet, d, up(world, feet)))
+}
+
+/// A figure's feet and look on its back, its head at the seat point `head` of a bed, `d` the way to its feet.
+pub(crate) fn on_back(head: DVec3, d: DVec3, up: DVec3) -> (DVec3, DVec3) {
+    use engine::phys::{HEIGHT, LIE_HEAD};
+    (head + d * (HEIGHT * 0.5 - (0.4 - LIE_HEAD)) + up * (BACK - HEIGHT * 0.5), d)
 }
 
 /// One whose feet point is `feet` is held up by a ladder or a seat, off the ground but in no jump or fall.
@@ -73,6 +79,8 @@ pub struct Seen {
     pub to: (DVec3, DVec3),
     pub at: Instant,
     pub span: f64,
+    /// Aboard the ship this player is in: the ship's body, and its feet in the ship's cells, from the last place to the new one.
+    pub deck: Option<(u32, DVec3, DVec3)>,
     /// Metres its figure has moved in all: its walk clip's time.
     pub strode: f64,
     /// When a `Near` last told of it; then `state`, `pitch` and `swing` are the server's.
@@ -109,7 +117,7 @@ impl Seen {
                 let from = (s.at(now).0, s.at(now).1);
                 Seen { from, to, at: now, span, ..s }
             }
-            _ => Seen { from: to, to, at: now, span, strode: 0.0, live: None, state: Mover::GROUND, pitch: 0.0, nod: 0.0, swing: 0, swung: None, hurt: 0, hit: None, gesture: 0 },
+            _ => Seen { from: to, to, at: now, span, deck: None, strode: 0.0, live: None, state: Mover::GROUND, pitch: 0.0, nod: 0.0, swing: 0, swung: None, hurt: 0, hit: None, gesture: 0 },
         }
     }
 

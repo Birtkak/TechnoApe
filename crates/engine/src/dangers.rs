@@ -40,6 +40,24 @@ pub struct Dangers {
     pub meteoroid: Meteoroids,
     pub leak: Leak,
     pub storm: Flares,
+    pub fault: Faults,
+}
+
+/// What breaks aboard ([`Fault`]).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Faults {
+    pub every_s: f64,
+    pub chance: f64,
+    pub quiet_s: f64,
+    pub most: usize,
+    pub slow: f64,
+    pub air_s: f64,
+    pub by_hand: u8,
+    pub with_part: u8,
+    pub robot_s: f64,
+    pub coolant_part: String,
+    pub short_part: String,
 }
 
 impl Dangers {
@@ -56,10 +74,24 @@ impl Dangers {
         if m.warn_s < 10.0 || m.warn_s >= m.every_s {
             return Err("data/dangers.toml: a meteoroid is told 10 s ahead or more, and less than every_s".into());
         }
+        let f = &d.fault;
+        if [f.every_s, f.quiet_s, f.air_s, f.robot_s].iter().any(|x| !x.is_finite() || *x <= 0.0) || !(0.0..=1.0).contains(&f.chance) {
+            return Err("data/dangers.toml: a fault's times are above 0, its chance in 0..=1".into());
+        }
+        if !(f.slow > 0.0 && f.slow <= 1.0) || !(1..=MOST_FAULTS).contains(&f.most) || f.with_part == 0 || f.with_part > f.by_hand {
+            return Err(format!("data/dangers.toml: slow in 0..=1, most in 1..={MOST_FAULTS}, with_part from 1 to by_hand"));
+        }
+        for n in [&f.coolant_part, &f.short_part] {
+            if crate::items::ITEMS.named(n).is_none() {
+                return Err(format!("data/dangers.toml: no item '{n}'"));
+            }
+        }
         Ok(d)
     }
 }
 
+/// The most faults a message tells of.
+pub const MOST_FAULTS: usize = 8;
 /// The most holes a message tells of.
 pub const MOST_HOLES: usize = 64;
 
@@ -132,6 +164,71 @@ impl Meteoroid {
     }
 }
 
+/// What can break aboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Broken {
+    /// A coolant pipe in a cabin wall: the ship goes slower.
+    Coolant,
+    /// The wiring of a life support unit: it stops after a while.
+    Short,
+}
+
+impl Broken {
+    pub fn name(self) -> &'static str {
+        match self {
+            Broken::Coolant => "coolant leak",
+            Broken::Short => "short circuit",
+        }
+    }
+    /// The item that mends it in fewer presses.
+    pub fn part(self) -> &'static str {
+        match self {
+            Broken::Coolant => &DANGERS.fault.coolant_part,
+            Broken::Short => &DANGERS.fault.short_part,
+        }
+    }
+    pub fn part_id(self) -> u16 {
+        crate::items::ITEMS.named(self.part()).unwrap_or(0)
+    }
+}
+
+/// A fault aboard (saved): the cell it is in, what broke, the presses it still takes, and how long it has been there, s.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Fault {
+    pub at: [i32; 3],
+    pub what: Broken,
+    pub work: u8,
+    pub age: f64,
+}
+
+/// A time on a crossing at which something may break: when, seconds into it, the roll that decides whether it does (under the chance it does),
+/// and the number the rest comes from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Strain {
+    pub at: f64,
+    pub roll: f64,
+    pub seed: u64,
+}
+
+/// The strains of crossing `c`, in order: of the world's seed and where it began, as the meteoroids are (`met`).
+pub fn strains(seed: i32, c: &Crossing) -> impl Iterator<Item = Strain> {
+    let f = &DANGERS.fault;
+    let own = c.off.to_array().iter().fold(seed as u32 as u64 ^ 0xfa_0170 ^ (c.from as u64) << 40 ^ (c.to as u64) << 52, |h, x| mix(h ^ x.to_bits()).wrapping_add(0x9e37_79b9_7f4a_7c15));
+    let all = if c.from == c.to { 0.0 } else { c.all };
+    (0..(all / f.every_s).ceil().max(0.0) as u64).filter_map(move |k| {
+        let h = mix(own ^ k.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        let at = (k as f64 + unit(mix(h ^ 1))) * f.every_s;
+        (at >= f.quiet_s && at <= all - f.quiet_s).then_some(Strain { at, roll: unit(h), seed: mix(h ^ 2) })
+    })
+}
+
+impl Strain {
+    /// One of `n` things, picked by it; `salt` for another pick.
+    pub fn pick(&self, n: usize, salt: u64) -> usize {
+        (unit(mix(self.seed ^ salt)) * n as f64) as usize
+    }
+}
+
 /// The sides of a ship, as told: `side` of the way `out` of one of its faces, its nose `nose`, in its cells.
 pub const SIDES: [&str; 6] = ["front", "back", "left side", "right side", "top", "underside"];
 
@@ -195,11 +292,12 @@ pub struct Told {
     pub coming: Option<(u8, f32, [i32; 3])>,
     pub struck: Option<[i32; 3]>,
     pub air: Air,
+    pub faults: Vec<Fault>,
 }
 
 impl Told {
     pub fn fits(&self) -> bool {
-        self.holes.len() <= MOST_HOLES && self.coming.is_none_or(|c| (c.0 as usize) < SIDES.len() && c.1.is_finite()) && !matches!(self.air, Air::Lasts(s) if !(s.is_finite() && s >= 0.0))
+        self.holes.len() <= MOST_HOLES && self.faults.len() <= MOST_FAULTS && self.faults.iter().all(|f| f.age.is_finite()) && self.coming.is_none_or(|c| (c.0 as usize) < SIDES.len() && c.1.is_finite()) && !matches!(self.air, Air::Lasts(s) if !(s.is_finite() && s >= 0.0))
     }
 }
 
@@ -216,7 +314,7 @@ mod tests {
     fn the_data_parses_and_its_ranges_hold() {
         let text = include_str!("../../../data/dangers.toml");
         assert!(Dangers::parse(text).is_ok());
-        for (a, b) in [("chance = 0.6", "chance = 1.5"), ("warn_s = 30.0", "warn_s = 1.0"), ("warn_s = 30.0", "warn_s = 400.0"), ("kg_s = 2.5", "kg_s = nan"), ("hurts = 4", "hurts = 20"), ("most = 6", "most = 0"), ("space = 4.0", "space = -1.0")] {
+        for (a, b) in [("chance = 0.6", "chance = 1.5"), ("warn_s = 30.0", "warn_s = 1.0"), ("warn_s = 30.0", "warn_s = 400.0"), ("kg_s = 2.5", "kg_s = nan"), ("hurts = 4", "hurts = 20"), ("most = 6", "most = 0"), ("space = 4.0", "space = -1.0"), ("slow = 0.5", "slow = 0.0"), ("with_part = 3", "with_part = 13"), ("\"copper pipe\"", "\"no such pipe\"")] {
             assert!(text.contains(a) && Dangers::parse(&text.replace(a, b)).is_err(), "{b}");
         }
     }
@@ -242,6 +340,26 @@ mod tests {
         println!("mean of a trip: {:.2} to Luna, {:.2} to Mars", n[0] as f64 / 400.0, n[1] as f64 / 400.0);
         assert!((80..320).contains(&n[0]) && n[1] > 3 * n[0], "{n:?}");
         assert_ne!(met(7, &crossing(1125.0, 1.0)).collect::<Vec<_>>(), met(8, &crossing(1125.0, 1.0)).collect::<Vec<_>>());
+    }
+
+    /// The same crossing strains the ship at the same moments, never near its ends; Luna is often reached with nothing broken, a long trip never
+    /// without.
+    #[test]
+    fn what_breaks_is_the_crossings_own() {
+        let f = &DANGERS.fault;
+        let mut mean = [0.0; 3];
+        for (k, all) in [225.0, 1125.0, 2400.0].into_iter().enumerate() {
+            for x in 0..400 {
+                let c = crossing(all, x as f64);
+                let v: Vec<Strain> = strains(7, &c).collect();
+                assert_eq!(v, strains(7, &Crossing { gone: 50.0, ..c }).collect::<Vec<_>>());
+                assert!(v.iter().all(|s| s.at >= f.quiet_s && s.at <= all - f.quiet_s && s.pick(5, 1) < 5));
+                mean[k] += v.iter().filter(|s| s.roll < f.chance).count() as f64 / 400.0;
+            }
+        }
+        println!("faults a trip: {:.2} to Luna, {:.2} to Mars, {:.2} to Jupiter", mean[0], mean[1], mean[2]);
+        assert!((0.1..0.5).contains(&mean[0]) && (1.2..3.0).contains(&mean[1]) && (3.0..6.0).contains(&mean[2]), "{mean:?}");
+        assert!(strains(7, &Crossing { to: 0, ..crossing(4000.0, 1.0) }).next().is_none(), "none on the way to a station");
     }
 
     /// The way up to a station and down again is a crossing from a body to itself: nothing comes on it, however long.

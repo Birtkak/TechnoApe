@@ -1072,7 +1072,7 @@ impl Server {
     }
 
     /// Ore body `k` of `body` put on everyone's map by `by`, once: read as a hole over its middle would find it. Whether it was.
-    fn tell_ore(&mut self, body: u16, k: u32, by: &str) -> bool {
+    pub(super) fn tell_ore(&mut self, body: u16, k: u32, by: &str) -> bool {
         if self.space.kept.told.contains(&(body, k)) {
             return false;
         }

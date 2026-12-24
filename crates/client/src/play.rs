@@ -1312,10 +1312,13 @@ impl App {
         match a {
             // a star telescope looked through ([draft], `telescope`): the place button or Esc leaves it, the dig button
             // held maps Luna's ground where it looks
-            "R" | "esc" if self.mount.is_some() && self.menu.is_none() => self.mount = None,
+            "R" | "esc" if self.mount.is_some() && self.menu.is_none() => self.mount_leave(),
             "L" | "l" if self.mount.is_some() => {
                 if let Some(m) = self.mount.as_mut() {
                     m.held = (a == "L").then(Instant::now);
+                    if let Some((id, c)) = m.aboard {
+                        self.link.send(ToServer::Sight((a == "L").then_some((id, c.to_array()))));
+                    }
                 }
             }
             // the star telescope under the feet, or up to 3 m under a flyer's, looked through (off-screen films:
@@ -1394,9 +1397,19 @@ impl App {
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
                 self.audio.play("ui.pick", None, 1.0, 1.0, false);
             }
-            // (and a hole a meteoroid made in its hull, `dangers`)
-            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.holed(id, hit) || self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::airship::is_fed(d.id) || engine::ship::is_yards(d.id) || !self.shift && (self.rigid.get(&id).is_some_and(|s| s.yard) && engine::recipes::RECIPES.furnace(d.id).is_some() || self.world.rigid.decks.contains(&id) && matches!(d.window.as_deref(), Some("chest" | "workbench"))) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()))) => {
+            // the star telescope of a ship in flight, looked through as one on the ground
+            "R" if self.scope_aboard().is_some() => {
+                let (id, hit) = self.scope_aboard().unwrap();
+                self.mount_aboard(id, hit);
+            }
+            // (and a hole a meteoroid made in its hull or what broke in it, `dangers`; a seat, a bed and a garden bed aboard, `voyage`)
+            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.holed(id, hit) || self.used_aboard(id, hit).is_some() || self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::airship::is_fed(d.id) || engine::ship::is_yards(d.id) || !self.shift && (self.rigid.get(&id).is_some_and(|s| s.yard) && engine::recipes::RECIPES.furnace(d.id).is_some() || self.world.rigid.decks.contains(&id) && matches!(d.window.as_deref(), Some("chest" | "workbench"))) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()))) => {
                 let (id, _, hit, _) = self.aim_body.unwrap();
+                let hit = self.used_aboard(id, hit).unwrap_or(hit);
+                if self.hand_sent != Some(self.slot) {
+                    self.link.send(ToServer::Hand(self.slot as u8));
+                    self.hand_sent = Some(self.slot);
+                }
                 self.link.send(ToServer::Touch { id, at: hit.to_array() });
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
             }
@@ -2824,11 +2837,17 @@ impl App {
     /// The eye's height over the feet: lower seated (ADR 0216), just over the mattress lain on a bed, a little lower
     /// crouched (ADR 0307).
     pub(crate) fn eye_h(&self) -> f64 {
-        self.seat.map_or(phys::EYE - self.crouch_eye - self.gestures.low, |(s, _)| phys::seat_eye(&self.world, s))
+        match self.berth.filter(|_| self.seat.is_some()) {
+            Some(b) => b.lie.map_or(phys::SEAT_EYE, |_| phys::LIE_EYE),
+            None => self.seat.map_or(phys::EYE - self.crouch_eye - self.gestures.low, |(s, _)| phys::seat_eye(&self.world, s)),
+        }
     }
 
     /// Lain on a bed: the way from its head to its feet (`phys::lie_dir`).
     pub(crate) fn lies(&self) -> Option<DVec3> {
+        if let Some(b) = self.berth {
+            return Some(self.world.rigid.get(b.body)?.rot * DVec3::from_array(b.lie?));
+        }
         self.seat.and_then(|(s, _)| phys::lie_dir(&self.world, self.world.block_at(s)))
     }
 
@@ -3118,7 +3137,7 @@ impl App {
         let fits = if engine::items::tool(Some(st)).is_some_and(|t| t.tills()) {
             engine::farm::tillable(m)
         } else {
-            engine::items::ITEMS.get(st.item)?.crop.is_some() && m == BLOCKS.id(engine::farm::FARMLAND)
+            engine::items::ITEMS.get(st.item)?.crop.is_some() && engine::farm::is_soil(m)
         };
         let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::net::REACH;
         let open = self.world.block(Block { pos: hit.pos + glam::IVec3::Z, ..hit }) == AIR;
@@ -3287,8 +3306,9 @@ impl App {
         };
         let was = self.helm.and_then(|h| self.world.rigid.get(h.body)).map(|b| b.rot);
         self.world.rigid.news(full, poses, gone);
-        // the pilot is where its ship's seat is now ([draft]); the look is its own
-        if let Some(seat) = self.helm.filter(|_| self.seat.is_some()).and_then(|h| Some((h.body, self.world.rigid.get(h.body)?.to_world(DVec3::from_array(h.seat))))) {
+        // the pilot is where its ship's seat is now ([draft]), and who sits or lies in another seat of it (`voyage`); the look is its own
+        let mine = self.helm.map(|h| (h.body, h.seat)).or(self.berth.map(|b| (b.body, b.seat)));
+        if let Some(seat) = mine.filter(|_| self.seat.is_some()).and_then(|(id, seat)| Some((id, self.world.rigid.get(id)?.to_world(DVec3::from_array(seat))))) {
             let (id, to) = seat;
             // (flown by hand, the look goes round with the ship, as on the server)
             if let (true, Some(was), Some(b)) = (self.steers(), was, self.world.rigid.get(id)) {
@@ -3729,11 +3749,16 @@ impl App {
             }
             self.ball_draw(&mut p);
             rects.extend(p.out);
-        } else if let Some((to, eta, told)) = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3 && !title) {
+        } else if let Some((to, eta, told, pace, _)) = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3 && !title) {
             // (who walks about on a trip sees how long yet)
             let mut p = hud::Paint::new(lw, lh);
             let name = |b: u16| self.world.rows.get(b as usize).map_or("?".to_string(), |r| r.name.clone());
-            crate::ways::voyage(&mut p, to, eta - told.elapsed().as_secs_f32(), name);
+            crate::ways::voyage(&mut p, to, eta - told.elapsed().as_secs_f32() * pace, name);
+            rects.extend(p.out);
+        }
+        if !title {
+            let mut p = hud::Paint::new(lw, lh);
+            self.pods_draw(&mut p);
             rects.extend(p.out);
         }
         if !title {
@@ -3745,7 +3770,7 @@ impl App {
         }
         if let Some((d, at)) = self.danger.as_ref().filter(|_| !title) {
             let mut p = hud::Paint::new(lw, lh);
-            hud::danger(&mut p, d, at.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32(), self.helm.is_some());
+            hud::danger(&mut p, d, at.elapsed().as_secs_f32() * self.ship_pace(), self.start.elapsed().as_secs_f32(), self.trip_foot().1);
             rects.extend(p.out);
         }
         if !title && !self.creative && !self.spectator {
@@ -3880,11 +3905,11 @@ impl App {
             let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse((self.fov() as f32).to_radians(), w() as f32 / h() as f32, 0.1);
             let vp = proj * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, fwd.as_vec3(), cam_up.as_vec3());
             // the holes in the hull of the ship one is in, and where the next comes (ADR 0610, `dangers`), marked through what stands before them
-            for (cell, p, coming) in self.holes_seen() {
+            for (cell, p, mark) in self.holes_seen() {
                 let clip = vp * (p - eye).as_vec3().extend(1.0);
                 if clip.w > 0.01 {
                     let aimed = self.aim_body.is_some_and(|a| a.2 == cell);
-                    hud::hole_tag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), p.distance(eye) as f32, aimed, coming);
+                    hud::hole_tag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), p.distance(eye) as f32, aimed, mark);
                 }
             }
             // the other players' names over their heads, within 64 m, through walls (bugs/2026-11-30_19-46-46)
@@ -4457,7 +4482,7 @@ mod complete_tests {
         assert!(c.contains(&"boar".to_string()) && c.contains(&"ape".to_string()), "{c:?}");
         let f = |l: &str| complete_with(l, &s, &c);
         // the commands themselves, the engine's one list (/help's)
-        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "sign".into(), "structure".into(), "start".into(), "spawn".into(), "sea".into(), "shiphit".into()]));
+        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "sign".into(), "structure".into(), "start".into(), "spawn".into(), "sea".into(), "shiphit".into(), "shipfault".into()]));
         assert!(f("/").1.contains(&"spawn".to_string()) && f("/").1.contains(&"time".to_string()));
         assert_eq!(f("/structure "), (11, s.clone()));
         assert_eq!(f("/structure b"), (11, vec!["boulder".to_string(), "bush".into()]));

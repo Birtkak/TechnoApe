@@ -2178,8 +2178,8 @@ pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
 }
 
 /// What ails the ship one is aboard (ADR 0610, `dangers::Told`), top middle, under the pilot's strip when one sits there: a meteoroid on its
-/// way with its side and its seconds, `ago` s since they were told; the holes, and how long the oxygen lasts.
-pub fn danger(p: &mut Paint, d: &engine::dangers::Told, ago: f32, t: f32, helm: bool) {
+/// way with its side and its seconds, `ago` s since they were told; the holes, and how long the oxygen lasts; what broke. From `y` down.
+pub fn danger(p: &mut Paint, d: &engine::dangers::Told, ago: f32, t: f32, y: f32) {
     let mut lines = Vec::new();
     if let Some((side, secs, _)) = d.coming {
         lines.push((format!("METEOROID: strikes the {}, {:.0} s", engine::dangers::SIDES[side as usize % 6], (secs - ago).max(0.0).ceil()), [1.0, 0.72, 0.25]));
@@ -2199,11 +2199,29 @@ pub fn danger(p: &mut Paint, d: &engine::dangers::Told, ago: f32, t: f32, helm: 
         lines.push((format!("{holes}, {left}"), [1.0, 0.42, 0.32]));
         lines.push(("Use a hull patch on it".to_string(), [0.85, 0.88, 0.92]));
     }
+    for f in &d.faults {
+        use engine::dangers::{Broken, DANGERS};
+        lines.push((
+            match f.what {
+                Broken::Coolant => "COOLANT LEAK: the ship flies slower".to_string(),
+                Broken::Short => match (DANGERS.fault.air_s - f.age) as f32 - ago {
+                    s if s > 0.0 => format!("SHORT CIRCUIT: the life support stops in {}:{:02}", s as u32 / 60, s as u32 % 60),
+                    _ => "SHORT CIRCUIT: the life support is off".to_string(),
+                },
+            },
+            [1.0, 0.72, 0.25],
+        ));
+    }
+    // (what to do about them, once: the part only while it still helps)
+    if let Some(f) = d.faults.iter().max_by_key(|f| f.work) {
+        let part = if f.work > engine::dangers::DANGERS.fault.with_part { format!(", a {} makes it quick", f.what.part()) } else { String::new() };
+        lines.push((format!("Right click where it is marked{part}"), [0.85, 0.88, 0.92]));
+    }
     if lines.is_empty() {
         return;
     }
     let w = lines.iter().map(|l| text_width(&l.0)).fold(0.0, f32::max) + 24.0;
-    let (x, y) = (((p.w - w) / 2.0).round(), if helm { crate::ways::UNDER_STRIP } else { 92.0 });
+    let x = ((p.w - w) / 2.0).round();
     let h = LINE * lines.len() as f32 + 16.0;
     p.rect(x, y, w, h, [0.10, 0.03, 0.03, 0.72], 0);
     // (its edge beats once a second)
@@ -2214,11 +2232,27 @@ pub fn danger(p: &mut Paint, d: &engine::dangers::Told, ago: f32, t: f32, helm: 
     }
 }
 
-/// A hole in the hull `far` m off, or the place a meteoroid is `coming` to, marked at `at` on the screen; brighter when aimed at.
-pub fn hole_tag(p: &mut Paint, at: (f32, f32), far: f32, aimed: bool, coming: bool) {
-    let s = if coming { format!("strikes here, {far:.0} m") } else if aimed { "air leak: patch it".to_string() } else { format!("air leak {far:.0} m") };
+/// What is marked in a ship's hull ([`hole_tag`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Mark {
+    Hole,
+    /// Where a meteoroid is on its way to.
+    Coming,
+    Fault(engine::dangers::Fault),
+}
+
+/// A hole in the hull `far` m off, the place a meteoroid is coming to or something broken, marked at `at` on the screen; brighter when aimed at.
+pub fn hole_tag(p: &mut Paint, at: (f32, f32), far: f32, aimed: bool, mark: Mark) {
+    let s = match mark {
+        Mark::Coming => format!("strikes here, {far:.0} m"),
+        Mark::Hole if aimed => "air leak: patch it".to_string(),
+        Mark::Hole => format!("air leak {far:.0} m"),
+        Mark::Fault(f) if aimed && f.work == 1 => "right click once more".to_string(),
+        Mark::Fault(f) if aimed => format!("right click: {} more", f.work),
+        Mark::Fault(f) => format!("{} {far:.0} m", f.what.name()),
+    };
     let (x, y) = (at.0.round(), at.1.round());
-    let [r, g, b] = if coming { [1.0, 0.72, 0.25] } else { [1.0, 0.42, 0.32] };
+    let [r, g, b] = if mark == Mark::Hole { [1.0, 0.42, 0.32] } else { [1.0, 0.72, 0.25] };
     let c = [r, g, b, if aimed { 1.0 } else { 0.8 }];
     for (dx, dy, w, h) in [(-13.0, -13.0, 26.0, 2.0), (-13.0, 11.0, 26.0, 2.0), (-13.0, -13.0, 2.0, 26.0), (11.0, -13.0, 2.0, 26.0)] {
         p.rect(x + dx, y + dy, w, h, c, 0);

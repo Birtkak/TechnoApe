@@ -1,0 +1,139 @@
+//! A long trip in a ship as its crew sees it (`engine::voyage`; the server's part is crates/server/src/voyage.rs): the seat or pod one is in, how
+//! many of the crew lie in theirs, the view going dark while the trip goes by, and what aboard the place button works on.
+use super::*;
+use engine::voyage::{is_pod, Berth};
+use glam::IVec3;
+
+/// How dark the view of who sleeps a trip away is, and how fast it gets so, a share a second.
+const DARK: f32 = 0.72;
+const DARKENS: f32 = 1.5;
+
+/// The line under a trip's for a crew that uses its pods: `pods` those in one and all aboard, `mine` whether this player lies in one, `up` the
+/// key that gets up. None: nobody lies in one.
+pub(crate) fn pods_line(pace: f32, pods: [u8; 2], mine: bool, up: &str) -> Option<String> {
+    let [lie, all] = pods;
+    match (lie, mine) {
+        (0, _) => None,
+        _ if pace > 1.0 && mine => Some(format!("Asleep, the trip goes by quickly. {up} gets you up")),
+        _ if pace > 1.0 => Some("Everybody sleeps".into()),
+        (_, true) if lie < all => Some(format!("{lie} of {all} in a pod: all must lie down to skip the trip")),
+        (_, true) => Some(format!("{up} gets you up")),
+        (_, false) => Some(format!("{lie} of {all} in a pod: lie down in one too to skip the trip")),
+    }
+}
+
+impl App {
+    /// The server's word on the seat or bed aboard this player is in: just lain down, the look goes along it and up.
+    pub(crate) fn berthed(&mut self, b: Option<Berth>) {
+        let was = std::mem::replace(&mut self.berth, b).is_some();
+        if let (false, Some(d)) = (was, self.lies()) {
+            let up = phys::up(&self.world, self.me.pos);
+            let f = phys::tangent(self.me.fwd, up, self.me.fwd);
+            self.turn += f.cross(d).dot(up).atan2(f.dot(d));
+            self.pitch = 0.9;
+        }
+    }
+
+    /// Whether this player lies in a sleeping pod of a ship.
+    fn in_pod(&self) -> bool {
+        self.berth.is_some_and(|b| self.world.rigid.get(b.body).is_some_and(|r| is_pod(r.cell(IVec3::from_array(b.cell)))))
+    }
+
+    /// How many times faster than the clock the time of the ship this player is in goes, as last told.
+    pub(crate) fn ship_pace(&self) -> f32 {
+        self.voyage.filter(|v| v.2.elapsed().as_secs() < 3).map_or(1.0, |v| v.3.max(1.0))
+    }
+
+    /// Where ship `id` is drawn this frame: a place in its cells to one in the world, and its turn.
+    fn drawn_deck(&self, id: u32) -> Option<(DVec3, DQuat)> {
+        let s = self.rigid.get(&id)?;
+        let (at, rot) = s.pose(self.posed_at);
+        Some((at - rot * s.body.shape.as_ref()?.com, rot))
+    }
+
+    /// Another player aboard this one's ship as drawn at `now`: as far as it got in there, where the ship is drawn, and its speed in it.
+    pub(crate) fn seen_aboard(&self, s: &crate::looks::Seen, now: Instant) -> Option<(DVec3, f64)> {
+        let (id, was, is) = s.deck?;
+        let (o, rot) = self.drawn_deck(id)?;
+        Some((o + rot * was.lerp(is, (now.duration_since(s.at).as_secs_f64() / s.span).min(1.0)), was.distance(is) / s.span))
+    }
+
+    /// One whose feet are drawn at `feet` is in a seat of a ship in flight (`Some(None)`), or in a bed of it: then its figure's feet and the way
+    /// from its head to them, as `looks::lain` has it on the ground. (Which way round the ship's cells run is not told: the bed that has its
+    /// head's end here is the one.)
+    pub(crate) fn rests_aboard(&self, feet: DVec3) -> Option<Option<(DVec3, DVec3)>> {
+        self.world.rigid.decks.iter().find_map(|id| {
+            let (b, (o, rot)) = (self.world.rigid.get(*id)?, self.drawn_deck(*id)?);
+            let p = rot.inverse() * (feet - o);
+            let at = [false, true].into_iter().filter_map(|flip| Berth::of(b, p.floor().as_ivec3(), flip)).find(|o| DVec3::from_array(o.seat).distance(p) < 0.25)?;
+            Some(at.lie.map(|l| crate::looks::on_back(feet, rot * DVec3::from_array(l), rot * DVec3::Z)))
+        })
+    }
+
+    /// The view darker while asleep, light again as one wakes.
+    pub(crate) fn doze(&mut self, dt: f64) {
+        let want = if self.ship_pace() > 1.0 && self.in_pod() { DARK } else { 0.0 };
+        let step = DARKENS * dt as f32;
+        self.dozed += (want - self.dozed).clamp(-step, step);
+    }
+
+    /// The line on the crew's pods, if there is one, with where it stands, and the height under it and the trip's strip or line, where the next
+    /// thing goes (`hud::danger`).
+    pub(crate) fn trip_foot(&self) -> (Option<(String, f32)>, f32) {
+        let trip = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3);
+        let y = match (self.helm.is_some(), trip) {
+            (true, _) => crate::ways::UNDER_STRIP,
+            (_, Some(_)) => crate::ways::STRIP_Y + crate::ways::TRIP_LINE,
+            _ => crate::ways::STRIP_Y,
+        };
+        let line = trip.and_then(|v| pods_line(v.3, v.4, self.in_pod(), &crate::guide::keyed("{jump}", &self.settings)));
+        let foot = y + if line.is_some() { crate::ways::TRIP_LINE } else { 0.0 };
+        (line.map(|l| (l, y)), foot)
+    }
+
+    pub(crate) fn pods_draw(&self, p: &mut hud::Paint) {
+        if self.dozed > 0.0 {
+            p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.01, 0.03, self.dozed], 0);
+        }
+        if let Some((line, y)) = self.trip_foot().0 {
+            crate::ways::under(p, &line, y);
+        }
+    }
+
+    /// The cell the place button on cell `c` of ship `id` works on for what a trip is spent with, None when it is none of it: what broke, a seat
+    /// or bed, a garden bed or what grows on it.
+    pub(crate) fn used_aboard(&self, id: u32, c: IVec3) -> Option<IVec3> {
+        let b = self.world.rigid.get(id).filter(|b| b.loose.is_none())?;
+        if self.danger.as_ref().is_some_and(|(d, _)| d.body == id && d.faults.iter().any(|f| f.at == c.to_array())) {
+            return Some(c);
+        }
+        // (with Shift and a block in hand the block goes against it, as on the ground)
+        if self.shift || !self.world.rigid.decks.contains(&id) {
+            return None;
+        }
+        let m = b.cell(c);
+        if engine::farm::crop_of(m).is_some() && engine::farm::is_bed(b.cell(c - IVec3::Z)) {
+            return Some(c - IVec3::Z);
+        }
+        (engine::farm::is_bed(m) || BLOCKS.get(m).is_some_and(|d| d.seat)).then_some(c)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The line says what to do next, and nothing while nobody uses a pod; at every size of the screen it fits.
+    #[test]
+    fn the_pods_line_says_what_is_missing() {
+        assert_eq!(pods_line(1.0, [0, 3], false, "Space"), None);
+        assert!(pods_line(1.0, [1, 3], true, "Space").unwrap().starts_with("1 of 3"));
+        assert!(pods_line(1.0, [2, 3], false, "Space").unwrap().contains("lie down in one too"));
+        assert!(pods_line(8.0, [3, 3], true, "Space").unwrap().contains("Space gets you up"));
+        for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
+            let mut p = hud::Paint::new(w, h);
+            crate::ways::under(&mut p, &pods_line(1.0, [12, 16], false, "Left Shift").unwrap(), crate::ways::UNDER_STRIP);
+            assert!(p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c))), "{w} x {h}");
+        }
+    }
+}

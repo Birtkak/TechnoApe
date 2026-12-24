@@ -8472,7 +8472,7 @@ loose = true
 sound = "glass"
 density = 150.0
 see = "cutout"
-tip = ["A light window for a ship's hull"]
+tip = ["A light window for a ship's hull", "Side by side they are one large window"]
 colour = [0.70, 0.80, 0.88]
 colour2 = [0.60, 0.63, 0.67]
 pattern = "plain"
@@ -10812,4 +10812,184 @@ hardness = 0.4
 loose = true
 sound = "glass"
 colour = [0.53, 0.68, 0.21]
+pattern = "plain"
+
+# What a long trip is spent with (data/voyage.toml, crates/server/src/voyage.rs; ids 3580 to 3589). The sleeping pod, two cells long as the bed
+# is: with all aboard in one, a crossing goes by quickly. On the ground it is a bed. The garden bed is farmland with its own water and light.
+[[block]]
+id = 3580
+name = "sleeping pod"
+model = "sleeping pod"
+tip = ["Lie down in it on a trip between worlds", "yellow: With all aboard in pods the trip goes by quickly", "Two blocks long; on the ground it is a bed"]
+low = 0.4
+seat = true
+lie = true
+seat_h = 0.26
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.90, 0.90, 0.86]
+colour2 = [0.16, 0.38, 0.50]
+pattern = "plain"
+
+[[block]]
+id = 3581
+name = "sleeping pod foot"
+model = "sleeping pod foot"
+low = 0.4
+turn = 0
+head = "sleeping pod head"
+drops = "sleeping pod"
+seat = true
+lie = true
+seat_h = 0.26
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.90, 0.90, 0.86]
+colour2 = [0.16, 0.38, 0.50]
+pattern = "plain"
+
+[[block]]
+id = 3582
+name = "sleeping pod head"
+model = "sleeping pod head"
+low = 0.4
+turn = 0
+drops = "sleeping pod"
+seat = true
+lie = true
+seat_h = 0.26
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.90, 0.90, 0.86]
+colour2 = [0.16, 0.38, 0.50]
+pattern = "plain"
+
+[[block]]
+id = 3583
+name = "sleeping pod foot 1"
+model = "sleeping pod foot"
+low = 0.4
+turn = 1
+head = "sleeping pod head 1"
+drops = "sleeping pod"
+seat = true
+lie = true
+seat_h = 0.26
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.90, 0.90, 0.86]
+colour2 = [0.16, 0.38, 0.50]
+pattern = "plain"
+
+[[block]]
+id = 3584
+name = "sleeping pod head 1"
+model = "sleeping pod head"
+low = 0.4
+turn = 1
+drops = "sleeping pod"
+seat = true
+lie = true
+seat_h = 0.26
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.90, 0.90, 0.86]
+colour2 = [0.16, 0.38, 0.50]
+pattern = "plain"
+
+[[block]]
+id = 3585
+name = "sleeping pod foot 2"
+model = "sleeping pod foot"
+low = 0.4
+turn = 2
+head = "sleeping pod head 2"
+drops = "sleeping pod"
+seat = true
+lie = true
+seat_h = 0.26
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.90, 0.90, 0.86]
+colour2 = [0.16, 0.38, 0.50]
+pattern = "plain"
+
+[[block]]
+id = 3586
+name = "sleeping pod head 2"
+model = "sleeping pod head"
+low = 0.4
+turn = 2
+drops = "sleeping pod"
+seat = true
+lie = true
+seat_h = 0.26
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.90, 0.90, 0.86]
+colour2 = [0.16, 0.38, 0.50]
+pattern = "plain"
+
+[[block]]
+id = 3587
+name = "sleeping pod foot 3"
+model = "sleeping pod foot"
+low = 0.4
+turn = 3
+head = "sleeping pod head 3"
+drops = "sleeping pod"
+seat = true
+lie = true
+seat_h = 0.26
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.90, 0.90, 0.86]
+colour2 = [0.16, 0.38, 0.50]
+pattern = "plain"
+
+[[block]]
+id = 3588
+name = "sleeping pod head 3"
+model = "sleeping pod head"
+low = 0.4
+turn = 3
+drops = "sleeping pod"
+seat = true
+lie = true
+seat_h = 0.26
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.90, 0.90, 0.86]
+colour2 = [0.16, 0.38, 0.50]
+pattern = "plain"
+
+[[block]]
+id = 3589
+name = "garden bed"
+model = "garden bed"
+tip = ["Soil with its own water and light, for crops in a ship or a base", "yellow: Use a potato or another crop on it to plant it", "Needs air to breathe, no season and no sun"]
+hardness = 1.5
+tool = "pick"
+loose = true
+sound = "dirt"
+colour = [0.90, 0.90, 0.86]
+colour2 = [0.30, 0.20, 0.12]
 pattern = "plain"

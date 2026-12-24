@@ -18,15 +18,16 @@ impl App {
         } else {
             (0.0, 0.0)
         };
+        // (the star telescope looked through is gone, or left behind)
+        if self.run == "play" && self.mount_gone() {
+            self.mount_leave();
+        }
         let a = &self.args;
         let p = if self.run == "play" {
             // the player: mouse turns the look, keys make the input, the shared physics moves the box here in
             // the same fixed steps as on the server, whose position wins when the two drift apart
             // C held: 3x zoom over ~0.1 s, to the telescope's set zoom; mouse slows to match. A menu takes the release
             // (bugs' review); a star telescope in use holds the look with no button (`telescope`).
-            if self.mount_gone() {
-                self.mount = None;
-            }
             self.looking = (self.looking && self.telescope_in_hand() || self.mount.is_some()) && self.menu.is_none();
             let want = if self.looking { self.glass } else if self.zoomed { ZOOM } else { 1.0 };
             self.zoom += (want - self.zoom) * (1.0 - (-dt / 0.04).exp());
@@ -211,6 +212,7 @@ impl App {
             }
             self.input = inp;
             self.gesture_step(dt, &inp);
+            self.doze(dt);
             // The look turns each frame; position drawn between the last two physics steps, plus leftover correction.
             self.smooth *= (-dt / CORRECT_S).exp();
             self.ride();

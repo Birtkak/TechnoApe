@@ -183,7 +183,7 @@ fn the_autopilot_flies_to_luna_and_lands() {
             run(&mut s, 1.5);
             let told = drain(&l[0]);
             assert_eq!(slots(&told).unwrap()[5].unwrap().n, 7);
-            assert!(told.iter().any(|m| matches!(m, ToClient::Voyage { to, eta } if *to == luna as u16 && *eta > 10.0)), "how long yet");
+            assert!(told.iter().any(|m| matches!(m, ToClient::Voyage { to, eta, .. } if *to == luna as u16 && *eta > 10.0)), "how long yet");
             assert!(feet.distance(s.clients[0].phys.pos) > 1000.0, "all the while it flies");
         }
         if t == 60.0 {

@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0039;
+pub const PROTOCOL: u32 = 0x7A_003B;
 
 impl ToServer {
     /// This build's first message.
@@ -202,8 +202,11 @@ pub enum ToServer {
     Land { body: u16, dir: [f64; 3], go: bool },
     /// The map's Launches view opens, with the gantry looked at, or closes (ADR 0657, `launches`): answered by `ToClient::Launches`, then once a second.
     Launches { open: bool, at: Option<Block> },
-    /// Something set at a launch gantry from there. Last variant.
+    /// Something set at a launch gantry from there.
     Gantry(Block, crate::launches::Set),
+    /// The dig button held at a star telescope aboard a ship in flight (its rigid body and the telescope's cell), or let go (`voyage`): what the
+    /// look is on of the world ahead is searched for ores. Last variant.
+    Sight(Option<(u32, [i32; 3])>),
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -476,16 +479,19 @@ pub enum ToClient {
     /// The rovers within `SEE` of this player that are new or changed, and those gone or out of sight (ADR 0627, `rover`). A driver's own is told
     /// anew only as the server puts it back.
     Rovers { seen: Vec<crate::rover::Seen>, gone: Vec<u32> },
-    /// Where the ship this player walks about in is on its way to (a `Goal`'s code) and the seconds left (ADR 0639), once a second.
-    Voyage { to: u16, eta: f32 },
+    /// Where the ship this player is in goes (a `Goal`'s code) and the seconds left (ADR 0639), once a second; how many times faster than the
+    /// clock it goes while its crew sleeps, and of those aboard how many lie in a pod (`voyage`).
+    Voyage { to: u16, eta: f32, pace: f32, pods: [u8; 2] },
     /// Of the landing place the pilot picked (ADR 0641, `site`): where the ship comes down, or what the way to a place asked about takes.
     Site(crate::site::Told),
     /// The launch gantries and what flies from them (`ToServer::Launches`).
     Launches(crate::launches::Overview),
     /// Body `body`'s sea stands `steps` over its rest (ADR 0660 a sea that rises with its water, `world::tide`).
     Tide { body: u16, steps: i32 },
-    /// Body `body`'s edits weigh `kg` over its generated ground (ADR 0661 a body's mass counts what is dug, `world::weight`). Last variant.
+    /// Body `body`'s edits weigh `kg` over its generated ground (ADR 0661 a body's mass counts what is dug, `world::weight`).
     Mass { body: u16, kg: i64 },
+    /// The seat or bed of a ship in flight this player is in (`voyage::Berth`); none: up again. Last variant.
+    Berth(Option<crate::voyage::Berth>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -734,7 +740,8 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Opened { at, by, .. } => chest(at) && by.iter().all(|x| x.is_finite()),
         ToClient::Tide { body, steps } => (*body as usize) < world.bodies.len() && (crate::world::tide::LOWEST..=crate::world::tide::HIGHEST).contains(&(steps / crate::world::tide::STEPS_A_LAYER)),
         ToClient::Mass { body, .. } => (*body as usize) < world.bodies.len(),
-        ToClient::Voyage { eta, .. } => eta.is_finite(),
+        ToClient::Voyage { eta, pace, .. } => eta.is_finite() && pace.is_finite(),
+        ToClient::Berth(b) => b.is_none_or(|b| b.fits()),
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Alarm(p) => p.iter().all(|x| x.is_finite()),
@@ -1009,6 +1016,8 @@ pub const HELP: &[&str] = &[
     "                       meteorite that falls by itself",
     "  /shiphit             a meteoroid at the ship you fly in,",
     "                       told ahead as any is",
+    "  /shipfault [coolant  something broken aboard it, for you",
+    "    short]             to mend",
     "  /meteor [ahead] [size a meteorite (ADR 0226) at the",
     "    speed angle]       crosshair, or 60 m ahead: 1.9 m of",
     "                       iron at 1000 m/s, 30 degrees up",
@@ -1480,7 +1489,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "start", "spawn", "goto", "timewarp", "weather", "heat", "sea", "fluid", "body", "fall", "shiphit", "meteor", "dust", "erupt", "ignite", "elevator", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
+        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "start", "spawn", "goto", "timewarp", "weather", "heat", "sea", "fluid", "body", "fall", "shiphit", "shipfault", "meteor", "dust", "erupt", "ignite", "elevator", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string(), "elevator".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));

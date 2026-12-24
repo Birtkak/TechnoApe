@@ -89,7 +89,14 @@ impl App {
                         if s.hit == Some(now) && m.id != self.globe.id && self.world.frame_at(self.me.pos) == 0 {
                             self.audio.play("hurt", Some(DVec3::from_array(m.pos)), 1.0, 1.0, false);
                         }
-                        self.seen.insert(m.id, s);
+                        // (aboard this player's ship it is drawn where it is in there: both go hundreds of metres a second between two worlds)
+                        let was = self.seen.get(&m.id).and_then(|s| s.deck);
+                        let deck = self.aboard.filter(|a| a.1.elapsed().as_secs_f64() < 0.3).and_then(|a| Some((a.0, self.world.rigid.get(a.0)?))).and_then(|(id, b)| {
+                            let p = b.to_local(DVec3::from_array(m.pos));
+                            let inside = p.cmpgt(DVec3::splat(-1.0)).all() && p.cmplt(b.dims.as_dvec3() + 1.0).all();
+                            inside.then(|| (id, was.filter(|w| w.0 == id).map_or(p, |w| w.2), p))
+                        });
+                        self.seen.insert(m.id, crate::looks::Seen { deck, ..s });
                     }
                 }
                 Recv::Msg(ToClient::Looks(v)) => self.worn = v.into_iter().collect(),
@@ -454,7 +461,8 @@ impl App {
                 }
                 // the ship a yard's cranes build (ADR 0626)
                 Recv::Msg(ToClient::Slipway { body, lo, dims, cells }) => self.slips.told(body, lo, dims, cells),
-                Recv::Msg(ToClient::Voyage { to, eta }) => self.voyage = Some((to, eta, Instant::now())),
+                Recv::Msg(ToClient::Voyage { to, eta, pace, pods }) => self.voyage = Some((to, eta, Instant::now(), pace, pods)),
+                Recv::Msg(ToClient::Berth(b)) => self.berthed(b),
                 // a yard's store (ADR 0616): its chest's window, which stands in no cell here
                 Recv::Msg(ToClient::Opened { at, by, aboard }) => {
                     if self.menu.is_none() {

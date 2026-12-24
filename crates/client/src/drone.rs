@@ -66,7 +66,8 @@ impl App {
         match t {
             Told::Link(feed) => {
                 // (another way of seeing far, or a menu, left; a shape or a dig held, let go)
-                (self.scope, self.mount, self.looking, self.zoomed, self.held) = (None, None, false, false, None);
+                self.mount_leave();
+                (self.scope, self.looking, self.zoomed, self.held) = (None, false, false, None);
                 if self.menu.is_some() {
                     self.set_menu(None);
                 }

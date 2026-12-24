@@ -19,6 +19,25 @@ kg_s = 2.5
 most = 6
 robot_s = 12.0
 
+# Things that break aboard a ship with a closed cabin and a life support unit. In each `every_s` seconds of a crossing one does with chance
+# `chance`, never in the first or last `quiet_s`, and never more than `most` at once. A coolant leak bursts out of a cabin wall and the ship goes
+# at `slow` times its speed until it is mended; engines with thrust to spare run cooler, so a ship with twice the thrust it needs has half as
+# many, and four times is as good as it gets. A short circuit stops one life support unit after `air_s` seconds, and a second unit takes its
+# place. Mending is `by_hand` presses of the place button on the spot, or `with_part` when you have its part on you; a builder robot in a station
+# aboard does it by itself in `robot_s`. None of it can end a trip.
+[fault]
+every_s = 300.0
+chance = 0.6
+quiet_s = 50.0
+most = 2
+slow = 0.5
+air_s = 120.0
+by_hand = 12
+with_part = 3
+robot_s = 20.0
+coolant_part = "copper pipe"
+short_part = "copper wire"
+
 # A solar storm out between the bodies is `space` times what it is on an airless ground (data/radiation.toml): nothing under you
 # shields half the sky.
 [storm]

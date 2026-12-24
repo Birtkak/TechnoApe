@@ -239,7 +239,7 @@ impl App {
         let (belted, things) = crate::rigid::belted(&self.world, self.view_at(), &|n, item, tool| models.lying_half(n, item, tool));
         lying.extend(belted);
         // and the model blocks of the bodies (a windmill turning)
-        lying.extend(crate::rigid::modelled(&self.world, &self.rigid, self.view_at(), self.posed_at, &|n| models.lying_scale(n)));
+        lying.extend(crate::rigid::modelled(&self.world, &self.rigid, self.view_at(), self.posed_at, self.mount.and_then(|m| m.aboard), &|n| models.lying_scale(n)));
         let (wanted, want_cubes) = planned(&self.world, &self.ghost_plan, &|n| models.lying_scale(n));
         // and the flying robots, and what is laid out for them
         let (robots, robot_cubes) = self.robots_shown();

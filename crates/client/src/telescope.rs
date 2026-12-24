@@ -17,6 +17,8 @@ const AWAY_M: f64 = 3.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Mount {
     pub at: Block,
+    /// One aboard a ship in flight: the ship's body and the telescope's cell in it (`at` says nothing then).
+    pub aboard: Option<(u32, glam::IVec3)>,
     pub held: Option<Instant>,
     pub sky: Option<glam::DQuat>,
 }
@@ -33,7 +35,30 @@ pub(crate) fn drive(was: glam::DQuat, now: glam::DQuat, look: DVec3, up: DVec3) 
 impl App {
     /// The place button on star telescope `b`: the view goes through it, and Luna's map is asked for if it is not in.
     pub(crate) fn mount_use(&mut self, b: Block) {
-        self.mount = Some(Mount { at: b, held: None, sky: None });
+        self.look_through(Mount { at: b, aboard: None, held: None, sky: None });
+    }
+
+    /// The star telescope aimed at in a ship in flight, within reach.
+    pub(crate) fn scope_aboard(&self) -> Option<(u32, glam::IVec3)> {
+        let (id, far, hit, _) = self.aim_body.filter(|_| self.dead.is_none())?;
+        let b = self.world.rigid.get(id).filter(|b| b.loose.is_none())?;
+        (far <= engine::items::BENCH_REACH && b.cell(hit) == *engine::voyage::TELESCOPE_ID).then_some((id, hit))
+    }
+
+    /// The place button on that one: what the ship is bound for is searched for ores through it (`crates/server/src/voyage.rs`).
+    pub(crate) fn mount_aboard(&mut self, id: u32, c: glam::IVec3) {
+        self.look_through(Mount { at: self.world.block_at(self.me.pos), aboard: Some((id, c)), held: None, sky: None });
+    }
+
+    /// The view comes back from the telescope.
+    pub(crate) fn mount_leave(&mut self) {
+        if self.mount.take().is_some_and(|m| m.aboard.is_some() && m.held.is_some()) {
+            self.link.send(ToServer::Sight(None));
+        }
+    }
+
+    fn look_through(&mut self, m: Mount) {
+        self.mount = Some(m);
         self.glass = self.glass.max(FIRST_ZOOM);
         if let Some(luna) = engine::bodies::moon(&self.world.rows) {
             if let Some(map) = self.world.later_map(luna) {
@@ -45,6 +70,10 @@ impl App {
     /// Whether the telescope looked through is to be left (each frame): it is gone, the player is dead or has stepped
     /// `AWAY_M` from it.
     pub(crate) fn mount_gone(&self) -> bool {
+        let there = |(id, c): (u32, glam::IVec3)| self.world.rigid.get(id).is_some_and(|b| b.cell(c) == *engine::voyage::TELESCOPE_ID && b.to_world(c.as_dvec3() + 0.5).distance(self.me.pos) <= AWAY_M);
+        if let Some(a) = self.mount.and_then(|m| m.aboard) {
+            return self.dead.is_some() || !there(a);
+        }
         self.mount.is_some_and(|m| self.dead.is_some() || self.world.block(m.at) != BLOCKS.id("star telescope") || self.world.block_centre(m.at).distance(self.me.pos) > AWAY_M)
     }
 
@@ -52,6 +81,17 @@ impl App {
     /// has been held `MAP_S` (or how far the mapping is, 0 to 1), None off Luna.
     pub(crate) fn luna_sight(&self, eye: DVec3, fwd: DVec3) -> Option<(String, f32)> {
         let m = self.mount?;
+        if m.aboard.is_some() {
+            // (the world the ship is on its way to; any other is only looked at)
+            let (to, ..) = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3)?;
+            let to = engine::ship::Goal::of(to).body()? as usize;
+            let name = &self.world.rows.get(to)?.name;
+            return Some(match (engine::telescope::body_hit(&self.world, eye, fwd, to), m.held) {
+                (None, _) => (format!("Point it at {name}, in the frame"), 0.0),
+                (Some(_), None) => ("Hold left click to look for ores".into(), 0.0),
+                (Some(_), Some(t)) => (format!("Looking for ores on {name}"), ((t.elapsed().as_secs_f64() / engine::voyage::VOYAGE.telescope.find_s).fract() as f32).max(0.01)),
+            });
+        }
         let luna = engine::bodies::moon(&self.world.rows)?;
         let d = engine::telescope::body_hit(&self.world, eye, fwd, luna)?;
         let held = m.held.map_or(0.0, |t| t.elapsed().as_secs_f64() / MAP_S);
@@ -85,6 +125,21 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, vp: &glam::Mat4, eye: DVec
         if k > 0.0 && k < 1.0 {
             paint.rect(cx - 60.0, lh - 176.0, 120.0, 4.0, [0.1, 0.1, 0.12, 0.8], 0);
             paint.rect(cx - 60.0, lh - 176.0, 120.0 * k, 4.0, [1.0, 0.85, 0.45, 1.0], 0);
+        }
+    }
+    // the world ahead, for a telescope aboard: framed where it is
+    let ahead = app.mount.filter(|m| m.aboard.is_some()).and_then(|_| engine::ship::Goal::of(app.voyage?.0).body());
+    if let Some(b) = ahead.map(|b| b as usize).filter(|b| *b < app.world.bodies.len() && *b != app.world.frame_at(eye)) {
+        let (_, c) = app.world.place(b, app.world.frame_at(eye));
+        let clip = *vp * (c - eye).as_vec3().extend(1.0);
+        if clip.w > 0.01 {
+            let (sx, sy) = ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh);
+            let r = ((app.world.bodies[b].radius / (c - eye).length()) as f32 * lh / 2.0 / (app.fov() as f32 / 2.0).to_radians().tan() + 10.0).max(16.0);
+            if (0.0..lw).contains(&sx) && (0.0..lh).contains(&sy) {
+                for (x, y, w, h) in [(sx - r, sy - r, r / 2.0, 2.0), (sx - r, sy - r, 2.0, r / 2.0), (sx + r / 2.0, sy + r, r / 2.0, 2.0), (sx + r, sy + r / 2.0, 2.0, r / 2.0)] {
+                    paint.rect(x, y, w, h, [0.45, 0.85, 1.0, 0.9], 0);
+                }
+            }
         }
     }
     // the meteorites coming in, as `play::meteor_trails` draws them (its path a point a tick)

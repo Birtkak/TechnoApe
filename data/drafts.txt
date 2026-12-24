@@ -2101,3 +2101,11 @@ data/models/banana plant sapling.toml
 data/textures/hd/banana leaves.png
 data/models/date palm sapling.toml
 data/textures/hd/date leaves.png
+data/models/sleeping pod foot.toml
+data/models/sleeping pod foot.png
+data/models/sleeping pod head.toml
+data/models/sleeping pod head.png
+data/models/sleeping pod.toml
+data/models/sleeping pod.png
+data/models/garden bed.toml
+data/models/garden bed.png

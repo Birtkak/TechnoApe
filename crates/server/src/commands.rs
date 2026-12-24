@@ -1216,6 +1216,23 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 self.meteoroid_comes(k, (engine::dangers::Meteoroid { at: 0.0, seed }, warn));
                 format!("a meteoroid is on its way: {warn:.0} s")
             }
+            Some("shipfault") => {
+                // something broken aboard, to be tried (`dangers`): what the asker names, or either
+                let c = &self.clients[i];
+                if !c.creative && !c.spectator {
+                    return "/shipfault is a playtest's: /playmode creative first".into();
+                }
+                let what = match w.get(1).copied() {
+                    None => None,
+                    Some("coolant") => Some(engine::dangers::Broken::Coolant),
+                    Some("short") => Some(engine::dangers::Broken::Short),
+                    Some(_) => return "usage: /shipfault [coolant, short]".into(),
+                };
+                let Some(k) = self.ships.iter().position(|s| s.riders.contains_key(&c.player.name) && !s.launch.stands()) else { return "you are in no ship in flight".into() };
+                let (was, seed) = (self.ships[k].hurts.faults.len(), self.tick0.wrapping_add(self.tick).wrapping_mul(0x9e37_79b9_7f4a_7c15));
+                self.breaks(k, &engine::dangers::Strain { at: 0.0, roll: 0.0, seed }, what);
+                if self.ships[k].hurts.faults.len() > was { "something broke".into() } else { "nothing here can break: it takes a closed cabin with life support, and two faults are the most".into() }
+            }
             Some("strike") => {
                 // lightning ([draft]) on the ground `m` metres ahead (40 if left out): what it meets, as a storm's would
                 let c = &self.clients[i];
