@@ -256,6 +256,21 @@ warp that brings them in that time (8 hours: 120x), landed exactly on the hour (
 left), then the warp before it back and "slept N hours" said to all. Everything that follows the warp follows the
 night: crops by the world's time (bugs/2026-11-29_15-23-40), the snow, the live air (ADR 0310). Replaces 0287's jump of
 the clock. Not saved (the warp is in no save): a save loaded mid-sleep wakes at 1x, the hours not all passed. A `/timewarp` in a sleep ends it at the warp asked, a `/time set` ends it at the warp before; a second sleep agreed in one starts over from then. Crops look once for every 10 s of the clock passed, so they grow by the world's time under any warp (they looked only when the clock hit a multiple, which a 120x sleep mostly skipped).
+### Emotes and photo mode (ADR 0625, 2026-12-23)
+The developer asked for waving, pointing and sitting that others see, and a photo mode without the interface; the numbers are
+Claude's.
+- Emotes: V held opens a wheel of three (Wave, Point, Sit). What a player does is one byte of bits (`net::gesture`), sent by the
+  player (`ToServer::Gesture`) and passed on by the server with those near (`Mover::gesture`), never saved. The server drops the
+  sitting of one who moves, floats, flies or rides, and everything of the dead. One arm waves (3 s) or points along the look
+  (6 s), the left if the right holds something; sitting goes with either. A player on a chair, stool or bench sits there too.
+- Photo mode (F6): the camera leaves the eyes, at most 6 m from the head and only where the head has a clear line to it, so it
+  can look round a corner as F5's view can, but never through a wall. At a ship's helm it reaches as far as F5's view does. The world runs on, singleplayer
+  too; the player stands still and is thrown out of it when hurt.
+- F2 takes a screenshot anywhere, and the photo in photo mode: `screenshots/<UTC time>.png`, read back and written on a thread of
+  its own, never over an older file.
+
+Open: a sitter's shadow is the standing one pressed lower; riders of carts and cockpits still stand.
+
 ## Sprint
 
 - Hold-only key "Sprint (hold)", default Left Ctrl, Keys > Moving, rebindable, `key.sprint=` in `settings.txt` [0118].
@@ -1178,7 +1193,7 @@ at a drone console with power in reach, or from anywhere with a relay satellite 
 a console the wheel goes only through the drones a relay reaches, and the view ends when that satellite is gone. Not at a ship's helm. This adds to 0566 (the console works as
 it did). The drones are `ship::Place`s, told once a second to everyone, their battery in steps of 5 % so that a charging one is not news each second.
 
-### A landing spot is picked on the map ([draft], 2026-12-23)
+### A landing spot is picked on the map (ADR 0638, 2026-12-23)
 
 One of the later steps the developer said yes to ("all of them"). At a ship's helm a click on the ground in the Travel view is a place to land, on the
 world the ship is at or another; home, a waypoint and a standing ship have the same key on their cards.
@@ -1193,7 +1208,7 @@ world the ship is at or another; home, a waypoint and a standing ship have the s
 - The place the ship flies to is the server's word (`ToClient::Site`) and stays on the map, cyan, also for a pilot who comes back.
 - Only land on the player's own map can be picked in survival, as with waypoints.
 - On the way between two worlds or on the hop nothing can be changed, as with any trip. A hand on the stick, another trip or calling it off drops the place.
-- PROTOCOL 0x7A_0038. Claude's pick, not judged yet: 48 m.
+- PROTOCOL 0x7A_0036, with the rest of that night. Claude's pick, not judged yet: 48 m.
 
 ## Interface scale Auto, clearer words and UI sounds [0274, 2026-11-28]
 The developer: "text can be a small bit bigger", "add GUI scale setting like in minecraft", "make gui scale auto by
@@ -1501,6 +1516,16 @@ hand places against a block that opens; with anything else it opens. A stack lif
 is as it was. Prospecting works in creative and wears nothing there. The server still tells Home; the client makes it a waypoint once for each
 new place and keeps the last place told in the waypoints' file (`home|body|x|y|z`, a line older versions skip), so a hidden or deleted one stays so.
 Open: waypoints, Home among them, are not kept for a server joined by address.
+
+### The journal has a part a planet and moon; Space ends on Luna (ADR 0618, 2026-12-23)
+
+The developer's report 39: the journal split by planet and moon, with the Space part ending at Luna.
+
+- An entry's `age` is an age or a body's name from `data/bodies.toml`. Space runs from the satellites to the landing on Luna; what is
+  done for a world, on it or with what it gives stands in that world's part. "Terra" holds the space elevator and its pod pads.
+- The main path still runs through the file in order, across the parts. Entries keep their names, so ticks and saves hold.
+- Two dozen worlds do not fit a row of tabs: they share one tab, WORLDS, with a list beside the map, planets from the sun outwards
+  and moons under them. The tab opens the goal's world, else the first. A world without entries is not listed.
 
 ## No longer holds
 - 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round

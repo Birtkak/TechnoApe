@@ -1,4 +1,4 @@
-//! Where a ship goes with its engines off, drawn in its pilot's sky ([draft]; `ship::Path` in words): a dotted line, green where it goes round and stays,
+//! Where a ship goes with its engines off, drawn in its pilot's sky (ADR 0642; `ship::Path` in words): a dotted line, green where it goes round and stays,
 //! red where it comes down, a cross where it meets the ground.
 use crate::app::App;
 use crate::hud::Paint;

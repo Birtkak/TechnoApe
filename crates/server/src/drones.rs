@@ -121,6 +121,8 @@ impl Server {
             "Somebody else looks through it"
         } else if self.ships.iter().any(|s| s.pilot == Some(me)) {
             "Leave the helm first"
+        } else if self.rovers.list.iter().any(|r| r.seats[0] == Some(me)) {
+            "Get out of the rover first"
         } else if self.drones.docks[&k].battery <= 0.0 {
             "Its battery is empty"
         } else if lit.is_some() || self.relayed(k.0) {

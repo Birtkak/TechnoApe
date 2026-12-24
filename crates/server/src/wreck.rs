@@ -1,4 +1,4 @@
-//! A ship that strikes too hard ([draft]; the developer, 2026-12-23: "a fast crashing spaceship doesnt cause a small impact effect and/or crater", "The
+//! A ship that strikes too hard (ADR 0640; the developer, 2026-12-23: "a fast crashing spaceship doesnt cause a small impact effect and/or crater", "The
 //! ship should also break on its weakpoitns"): it breaks where it is weakest (`engine::breakup`) into pieces that tumble as rubble does and lie as blocks
 //! once they rest, so all of it can be dug up and built again; what its chests and machines held lies about; its propellant goes up. The ground gets the
 //! crater a mass at that speed makes (`engine::impact`), a small one at most.
@@ -37,6 +37,8 @@ impl Server {
     pub(super) fn wreck(&mut self, k: usize, knock: f64, v: DVec3, changed: &mut Vec<(Block, u16)>) {
         let Some(mut body) = self.world.rigid.get(self.ships[k].body).cloned() else { return };
         let s = self.ships.remove(k);
+        // (its legs and ladders lie there as the blocks they are, not drawn up)
+        body.cells.iter_mut().for_each(|m| *m = engine::ship::let_down(*m));
         let up = phys::up_outside(&self.world, body.pos);
         let ways = v.normalize_or(-up);
         let r = body.shape.as_ref().map_or(4.0, |b| b.radius);

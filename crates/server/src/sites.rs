@@ -1,4 +1,4 @@
-//! Server: the ground a ship comes down on when its pilot picked the place on the map ([draft], `ToServer::Land`, the developer, 2026-12-23).
+//! Server: the ground a ship comes down on when its pilot picked the place on the map (ADR 0641, `ToServer::Land`, the developer, 2026-12-23).
 //! `ships::bound_at` flies it there (`Ship::aim`); here that place is moved to the nearest even ground (`engine::site`), and its pilot
 //! is told where it is and what the way there takes.
 use super::*;

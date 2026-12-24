@@ -432,6 +432,12 @@ data/models/cooked meat.toml
 data/models/cooked meat.png
 data/models/chest.toml
 data/models/chest.png
+data/models/copper chest.toml
+data/models/copper chest.png
+data/models/iron chest.toml
+data/models/iron chest.png
+data/models/steel chest.toml
+data/models/steel chest.png
 data/models/copper hoe.toml
 data/models/copper hoe.png
 data/models/copper hoe head.toml
@@ -1894,3 +1900,96 @@ data/models/horizon ball.toml
 data/models/horizon ball.png
 data/models/nav table.toml
 data/models/nav table.png
+data/models/rover.toml
+data/models/rover.png
+data/models/rover charger.toml
+data/models/rover charger.png
+data/models/goat.toml
+data/models/goat.png
+data/models/bison.toml
+data/models/bison.png
+data/models/reindeer.toml
+data/models/reindeer.png
+data/models/fox.toml
+data/models/fox.png
+data/models/gazelle.toml
+data/models/gazelle.png
+data/models/zebra.toml
+data/models/zebra.png
+data/models/camel.toml
+data/models/camel.png
+data/models/tortoise.toml
+data/models/tortoise.png
+data/models/penguin.toml
+data/models/penguin.png
+data/models/frog.toml
+data/models/frog.png
+data/models/crab.toml
+data/models/crab.png
+data/models/gull.toml
+data/models/gull.png
+data/models/duck.toml
+data/models/duck.png
+data/models/robin.toml
+data/models/robin.png
+data/models/parrot.toml
+data/models/parrot.png
+data/models/heron.toml
+data/models/heron.png
+data/models/reef fish.toml
+data/models/reef fish.png
+data/models/folded landing leg.toml
+data/models/folded landing leg.png
+data/models/folded iron ladder.toml
+data/models/folded iron ladder.png
+data/models/folded ladder.toml
+data/models/folded ladder.png
+data/models/stowed gear.toml
+data/models/stowed gear.png
+data/textures/dev generator.png
+data/models/stalactite.toml
+data/models/stalactite.png
+data/models/stalactite.1.toml
+data/models/stalactite.1.png
+data/models/stalactite.2.toml
+data/models/stalactite.2.png
+data/models/long stalactite.toml
+data/models/long stalactite.png
+data/models/long stalactite.1.toml
+data/models/long stalactite.1.png
+data/models/stalagmite.toml
+data/models/stalagmite.png
+data/models/stalagmite.1.toml
+data/models/stalagmite.1.png
+data/models/stalagmite.2.toml
+data/models/stalagmite.2.png
+data/models/lava drip.toml
+data/models/lava drip.png
+data/models/lava drip.1.toml
+data/models/lava drip.1.png
+data/models/glowing fungus.toml
+data/models/glowing fungus.png
+data/models/glowing fungus.1.toml
+data/models/glowing fungus.1.png
+data/models/glowing fungus.2.toml
+data/models/glowing fungus.2.png
+data/models/great glowing fungus.toml
+data/models/great glowing fungus.png
+data/models/bracket fungus.toml
+data/models/bracket fungus.png
+data/models/amethyst crystals.toml
+data/models/amethyst crystals.png
+data/models/amethyst crystals.1.toml
+data/models/amethyst crystals.1.png
+data/models/quartz crystals.toml
+data/models/quartz crystals.png
+data/models/quartz crystals.1.toml
+data/models/quartz crystals.1.png
+data/models/calcite crystals.toml
+data/models/calcite crystals.png
+data/models/calcite crystals.1.toml
+data/models/calcite crystals.1.png
+data/models/olivine crystals.toml
+data/models/olivine crystals.png
+data/models/olivine crystals.1.toml
+data/models/olivine crystals.1.png

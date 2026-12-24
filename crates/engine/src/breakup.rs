@@ -1,4 +1,4 @@
-//! Where a ship breaks as it crashes ([draft]; the developer, 2026-12-23: "The ship should also break on its weakpoitns"): across the planes where the fewest
+//! Where a ship breaks as it crashes (ADR 0640; the developer, 2026-12-23: "The ship should also break on its weakpoitns"): across the planes where the fewest
 //! and weakest blocks hold its parts together, for how much hangs on each. The harder it strikes the more pieces.
 use crate::blocks::{AIR, BLOCKS};
 use crate::ship::weighs;

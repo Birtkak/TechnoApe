@@ -1,0 +1,58 @@
+# folded iron ladder (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre, in the iron ladder's paint:
+# drawn up under the hull
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.0, 23.0, 28.0]
+size = [2, 9, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [25.0, 23.0, 28.0]
+size = [2, 9, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 24.5, 28.6]
+size = [20, 2, 2]
+uv = [0, 35]
+
+[[part.boxes]]
+at = [4.4, 25.0, 28.98]
+size = [1, 1, 1]
+uv = [44, 35]
+
+[[part.boxes]]
+at = [26.6, 25.0, 28.98]
+size = [1, 1, 1]
+uv = [44, 35]
+
+[[part.boxes]]
+at = [6.0, 29.0, 28.6]
+size = [20, 2, 2]
+uv = [0, 35]
+
+[[part.boxes]]
+at = [4.4, 29.5, 28.98]
+size = [1, 1, 1]
+uv = [44, 35]
+
+[[part.boxes]]
+at = [26.6, 29.5, 28.98]
+size = [1, 1, 1]
+uv = [44, 35]
+
+[[part.boxes]]
+at = [4.5, 26.0, 30.0]
+size = [3, 3, 2]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [24.5, 26.0, 30.0]
+size = [3, 3, 2]
+uv = [0, 39]

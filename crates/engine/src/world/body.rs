@@ -32,7 +32,7 @@ impl Body {
         // small bodies keep half their radius; the deep ground lies under the old floor, layer for layer
         let r0 = (radius - CRUST.min(radius * 0.5)) * (-lnq * deep_layers(n) as f64).exp_same();
         let layers = (((radius + AMP + BUILD_HEADROOM) / r0).ln_same() / lnq).ceil() as i32;
-        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), monolith: None, scars: Default::default(), melts: Default::default(), baked: None }
+        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), pools: Default::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), monolith: None, scars: Default::default(), melts: Default::default(), baked: None }
     }
     /// The body as it was before its map (step 6b): a stub of a body whose ground is not in, and what `World::loader`
     /// gives its map to, its noise made again of its seed `seed`. Only for a body not yet on a map (its land is none).
@@ -45,6 +45,7 @@ impl Body {
             caves: Vec::new(),
             cave_tiles: FxMap::default(),
             cave_cols: FxMap::default(),
+            pools: Default::default(),
             ores: Vec::new(),
             ore_tiles: FxMap::default(),
             ore_z: Vec::new(),
@@ -130,7 +131,7 @@ impl Body {
                 v[((1.0 - f.share as f64) * 4095.0).round() as usize]
             })
             .collect();
-        self.baked = Some(Box::new(Baked { seed: map.seed as u32 as u64, map: map.clone(), detail, jitter, fold, flow_cut, craters: Vec::new(), spots: Default::default(), levels: Default::default() }));
+        self.baked = Some(Box::new(Baked { seed: map.seed as u32 as u64, map: map.clone(), detail, jitter, fold, flow_cut, craters: Vec::new(), vents: crate::vents::of(&map), spots: Default::default(), levels: Default::default() }));
         // WORLD_LAPS=1: the parts of a body's build, as the bake's BAKE_LAPS does for a map
         let laps = std::env::var_os("WORLD_LAPS").is_some();
         let mut t = std::time::Instant::now();
@@ -495,6 +496,10 @@ impl Body {
         let p = self.dir(face, i as f64 + 0.5, j as f64 + 0.5) * self.radius;
         b.jitter.get_noise_3d((p.x * 24.0 / w) as f32 + k, (p.y * 24.0 / w) as f32 - k, (p.z * 24.0 / w) as f32 + 2.0 * k) as f64
     }
+    /// The marked places where its crust erupts (`World::vents` leaves out the home's).
+    pub(crate) fn vents(&self) -> &[crate::vents::Vent] {
+        self.baked.as_ref().map_or(&[], |b| &b.vents)
+    }
     /// The scars on it (ADR 0351).
     pub fn scars(&self) -> Vec<Scar> {
         self.scars.read().unwrap_or_else(|e| e.into_inner()).iter().map(|s| s.0).collect()
@@ -512,7 +517,9 @@ impl Body {
         let before = if self.baked.is_some() { self.height_unscarred(f, i, j, s.dir, 0) } else { self.height(s.dir) - self.scar_offset(s.dir) };
         let dry = self.sea.is_some_and(|sea| before > self.layer_r(sea));
         self.scars.write().unwrap_or_else(|e| e.into_inner()).push((s, dry));
-        self.reshaped(|_, _, _, _| true);
+        // (only what lies within its blanket: a vent's ground sinks again and again, and the whole planet's heights made anew each time
+        // would hold whoever plays on it)
+        self.reshaped(self.ring(s.dir, 0.0, 3.0 * s.radius.max(1.0)));
     }
     /// The ground impacts melted.
     pub fn melts(&self) -> Vec<Melt> {
@@ -528,6 +535,9 @@ impl Body {
         let mut v = self.melts.write().unwrap_or_else(|e| e.into_inner());
         let mut from = 0.0;
         let taken = v.iter().any(|o| o.born > m.born && !o.done(self.radius) && o.reach >= self.radius * std::f64::consts::PI);
+        // (one a younger sheet, still hot, lies wholly over: in singleplayer the client hears of an old sheet's last stage after the server, on
+        // this same body, dropped it below)
+        let gone = v.iter().any(|o| o.born > m.born && !o.done(self.radius) && self.covers(o, &m));
         match v.iter_mut().find(|o| o.dir == m.dir && o.born == m.born) {
             Some(o) if o.reach >= m.reach && o.stage >= m.stage => return,
             Some(o) => {
@@ -541,8 +551,11 @@ impl Body {
             // one a younger whole melt took, told late (a cold one takes none: after the clock is set back a new strike is
             // the older by its hour)
             None if taken => return,
+            None if gone => return,
             None => v.push(m),
         }
+        // (vents erupt for as long as the world runs: what a younger sheet lies wholly over is gone, once cold)
+        v.retain(|o| o.born >= m.born || !o.done(self.radius) || o.is_whole(self.radius) || !self.covers(&m, o));
         if whole {
             // (those before it in the list: a younger one lies on it)
             let k = v.iter().position(|o| *o == m).unwrap_or(0);
@@ -554,13 +567,22 @@ impl Body {
             return;
         }
         // only what lies on the ring that changed: the whole planet's heights made again held the server a second a step
+        self.reshaped(self.ring(m.dir, from, m.reach));
+    }
+    /// Whether melted ground `a` lies over all of `b`. (A centimetre's grace: two sheets of one place are some 1e-8 rad apart by the
+    /// rounding of their directions' product.)
+    fn covers(&self, a: &Melt, b: &Melt) -> bool {
+        a.dir.dot(b.dir).clamp(-1.0, 1.0).acos_same() * self.radius + b.reach <= a.reach + 0.01
+    }
+    /// Whether tile (face, level, x, y) has any ground from `from` to `to` m round unit direction `up`.
+    fn ring(&self, up: DVec3, from: f64, to: f64) -> impl Fn(u8, u8, i32, i32) -> bool + '_ {
         let size = self.radius * std::f64::consts::FRAC_PI_2 / self.n as f64;
-        self.reshaped(|face, level, x, y| {
+        move |face, level, x, y| {
             let (s, half) = ((1 << level) as f64, CS as f64 / 2.0);
             let d = self.dir(face as usize, (x as f64 * CS as f64 + half) * s, (y as f64 * CS as f64 + half) * s);
-            let (far, rad) = (d.dot(m.dir).clamp(-1.0, 1.0).acos_same() * self.radius, 2.5 * (half + 2.0) * s * size + 16.0);
-            far < m.reach + rad && far > from - rad
-        });
+            let (far, rad) = (d.dot(up).clamp(-1.0, 1.0).acos_same() * self.radius, 2.5 * (half + 2.0) * s * size + 16.0);
+            far < to + rad && far > from - rad
+        }
     }
     /// The melt over unit direction `d`, the last strike's there; None where none melted it.
     pub fn melt(&self, d: DVec3) -> Option<Melt> {
@@ -658,6 +680,16 @@ impl Body {
         // the scar are dropped here or not kept, `col_plants`)
         let _plants = {
             let mut m = self.tiles.plants.lock().unwrap_or_else(|e| e.into_inner());
+            self.tiles.epoch.fetch_add(1, SeqCst);
+            std::mem::take(&mut *m)
+        };
+        let _grottos = {
+            let mut m = self.tiles.grottos.lock().unwrap_or_else(|e| e.into_inner());
+            self.tiles.epoch.fetch_add(1, SeqCst);
+            std::mem::take(&mut *m)
+        };
+        let _grown = {
+            let mut m = self.tiles.grown.lock().unwrap_or_else(|e| e.into_inner());
             self.tiles.epoch.fetch_add(1, SeqCst);
             std::mem::take(&mut *m)
         };
@@ -1211,6 +1243,45 @@ impl Body {
         let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
         self.cave_cols.get(&(face, x, y)).map_or(&[], |t| t.get(((i - x * CS) + (j - y * CS) * CS) as u16))
     }
+    /// The columns of level-0 footprint (x, y) of `face` that a cave hollows, each with its lowest hollow layer, in a fixed order.
+    pub fn cave_columns(&self, face: u8, x: i32, y: i32) -> Vec<IVec3> {
+        let Some(t) = self.cave_cols.get(&(face, x, y)) else { return Vec::new() };
+        // (the last entry is an end mark)
+        t.cols[..t.cols.len() - 1].iter().map(|&(k, s)| IVec3::new(x * CS + k as i32 % CS, y * CS + k as i32 / CS, t.spans[s as usize].0)).collect()
+    }
+    /// Footprint `k`'s grotto spots as kept, else as `make` finds them: made outside the lock, two threads may both, to the
+    /// same result.
+    pub(crate) fn kept_spots(&self, k: (u8, i32, i32), make: impl FnOnce() -> crate::grotto::Spots) -> crate::grotto::Spots {
+        if let Some(s) = self.tiles.grottos.lock().unwrap().get(&k) {
+            return *s;
+        }
+        let epoch = self.scar_epoch();
+        let s = make();
+        let mut m = self.tiles.grottos.lock().unwrap();
+        if self.scar_epoch() == epoch {
+            if m.len() >= 1 << 14 {
+                m.clear();
+            }
+            m.insert(k, s);
+        }
+        s
+    }
+    /// `grown`, kept, for what asks a column again and again (`grotto::at`).
+    pub(crate) fn kept_grown(&self, face: u8, i: i32, j: i32) -> Arc<[crate::grotto::Grown]> {
+        if let Some(g) = self.tiles.grown.lock().unwrap().get(&(face, i, j)) {
+            return g.clone();
+        }
+        let epoch = self.scar_epoch();
+        let g: Arc<[crate::grotto::Grown]> = self.grown(face, i, j).into();
+        let mut m = self.tiles.grown.lock().unwrap();
+        if self.scar_epoch() == epoch {
+            if m.len() >= 1 << 14 {
+                m.clear();
+            }
+            m.insert((face, i, j), g.clone());
+        }
+        g
+    }
     /// `col_caves` as it was before the merged table: each cave's span in the cave order (the test's reference).
     #[cfg(test)]
     pub(crate) fn col_caves_slow(&self, face: u8, i: i32, j: i32) -> Vec<(i32, i32)> {
@@ -1320,7 +1391,9 @@ impl Body {
         cols.dedup();
         let mut hollow = 0;
         for (f, i, j) in cols {
-            let slow = self.col_caves_slow(f, i, j);
+            let mut slow = self.col_caves_slow(f, i, j);
+            // (a lake's pit runs up to the floor it was dug in: at its banks' or a step over it)
+            slow.extend(self.pool(f, i, j).map(|(lo, l)| (lo, if slow.iter().any(|s| s.0 == l) { l } else { l + 1 })));
             hollow += !slow.is_empty() as usize;
             assert_eq!(self.col_caves(f, i, j), union(slow), "column ({f}, {i}, {j})");
         }
@@ -1333,6 +1406,10 @@ impl Body {
     /// Puts these caves in the ground, in place of any before.
     pub fn set_caves(&mut self, caves: Vec<Cave>) {
         self.cave_tiles.clear();
+        // (the lakes were dug in the old ones, and what grew stood on them)
+        self.pools = Default::default();
+        self.tiles.grottos.lock().unwrap().clear();
+        self.tiles.grown.lock().unwrap().clear();
         for (k, c) in caves.iter().enumerate() {
             let span = |v: f64| ((v - c.r - 2.0).floor() as i32).div_euclid(CS)..=((v + c.r + 2.0).floor() as i32).div_euclid(CS);
             for x in span(c.at.x) {

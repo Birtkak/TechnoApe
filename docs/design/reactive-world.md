@@ -65,6 +65,8 @@ directions, everywhere, and that what players do reaches the coarse scale.
   planet's grid, a flow that changes, the look.
 
 ### 3. What burns and smelts reaches the air
+**Built 2026-12-23** (sky-weather-and-water.md, "What burns smokes, and much of it is smog"), straight into the air grid by the fuel burned, not by way
+of the near gas; the warming came earlier (ADR 0333). Left open: filters, harm to breath and crops. The plan as it was:
 - Fire, furnaces and later machines call `gas::release` (smoke, CO2, heat) into the near gas; what leaves the
   near store's top is booked into the air cell's `dirt` and a new `co2` amount.
 - **Smog** is `dirt` drawn: the haze and the sun's colour by the column's dirt; rain washes it out (built).

@@ -1,4 +1,4 @@
-//! A ship brought down on the place its pilot picked on the map ([draft], `server::sites`).
+//! A ship brought down on the place its pilot picked on the map (ADR 0641, `server::sites`).
 use super::ships::built;
 use super::*;
 use engine::landing::Spot;

@@ -1509,8 +1509,9 @@ impl App {
             self.store_aboard = None;
             self.cutter = None;
             self.recipe_view.close();
-            self.search_on = false;
         }
+        // (what a search takes ends with its page)
+        self.search_on &= m == self.menu;
         // F1's console types a command line, the chat's (bugs/2026-11-28_22-34-37); the title has no world to send it to
         if m != self.menu && (m == Some(Menu::Console) || self.menu == Some(Menu::Console)) {
             self.typing = (m == Some(Menu::Console) && self.home() != Menu::Title).then(String::new);

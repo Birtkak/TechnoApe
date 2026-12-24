@@ -189,15 +189,35 @@ pub enum ToServer {
     Match,
     /// The plane this player builds on both sides of (ADR 0614), or none any more.
     Mirror(Option<crate::mirror::Mirror>),
-    /// The pilot turns the ship by hand ([draft], `attitude`), what its computer holds it along meanwhile; None: the computer flies it upright.
+    /// The map shows the air of this body, not the home, or of none any more: answered by `ToClient::FarSky`.
+    FarSky(Option<u16>),
+    /// What this player's body does for others to see (ADR 0625, `gesture`'s bits), or 0 no more: sent on a change, passed on in `Mover::gesture`.
+    Gesture(u8),
+    /// What a player does with a rover (ADR 0627, `rover`): gets in or out, opens its rack, takes it up, or, its driver, where it is now.
+    Rover(crate::rover::Order),
+    /// The pilot turns the ship by hand (ADR 0639, `attitude`), what its computer holds it along meanwhile; None: the computer flies it upright.
     Steer(Option<crate::attitude::Hold>),
-    /// The pilot picks the place where the autopilot comes down ([draft], `site`): on a body by its row, `dir` from its middle. Flies there with `go`, else
+    /// The pilot picks the place where the autopilot comes down (ADR 0641, `site`): on a body by its row, `dir` from its middle. Flies there with `go`, else
     /// it asks what that takes (`ToClient::Site`).
     Land { body: u16, dir: [f64; 3], go: bool },
     /// The map's Launches view opens, with the gantry looked at, or closes ([draft], `launches`): answered by `ToClient::Launches`, then once a second.
     Launches { open: bool, at: Option<Block> },
     /// Something set at a launch gantry from there. Last variant.
     Gantry(Block, crate::launches::Set),
+}
+
+/// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
+/// client says when one starts and ends, the server passes it on while it can be so (`Server::send_near`).
+pub mod gesture {
+    /// The arm up, waving.
+    pub const WAVE: u8 = 1;
+    /// The arm out along the look.
+    pub const POINT: u8 = 2;
+    /// Sitting on the ground.
+    pub const SIT: u8 = 4;
+    pub const ALL: u8 = WAVE | POINT | SIT;
+    /// Each by the name a script and the wheel give it.
+    pub const NAMES: [(&str, u8); 3] = [("wave", WAVE), ("point", POINT), ("sit", SIT)];
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -420,7 +440,7 @@ pub enum ToClient {
     /// Single cells of rigid bodies set, in order (ADR 0616, a yard in orbit): the body, the cell in the box it had then, the block.
     Cells(Vec<(u32, [i32; 3], u16)>),
     /// The chest kept under this cell opened for this player (ADR 0616, a yard's store), and where the block that opens it stands: its window
-    /// opens, until the player is out of reach of there. With `aboard` it is a chest or a workbench of a ship in flight ([draft]): the ship's body
+    /// opens, until the player is out of reach of there. With `aboard` it is a chest or a workbench of a ship in flight (ADR 0639): the ship's body
     /// and the block, `by` in the body's cells.
     Opened { at: Block, by: [f64; 3], aboard: Option<(u32, u16)> },
     /// A ship's lift-off ([0586], `liftoff`): the checklist to its pilot, the count to those near, the news of it to everyone.
@@ -445,9 +465,20 @@ pub enum ToClient {
     Dials { ships: Vec<(u32, Option<crate::dials::Reading>)>, walls: Vec<(Block, Option<(f32, u8)>)> },
     /// A dial's alarm rings at this place (ADR 0615, `dials::Rule`), told each second it does to those who hear it.
     Alarm([f64; 3]),
-    /// Where the ship this player walks about in is on its way to (a `Goal`'s code) and the seconds left ([draft]), once a second.
+    /// The air of the body this player's map shows (`ToServer::FarSky`), every column at world time `t`: once it is worked out,
+    /// and at every step of its grid.
+    FarSky { body: u16, t: f64, air: Vec<crate::weather::Column> },
+    /// The vents that never erupt (`World::quiet`): all on join, and all again when a body's are judged.
+    QuietVents(Vec<(u16, Vec<[f64; 3]>)>),
+    /// The ship the cranes of the yard `body` build (ADR 0626, `server::cranes`): the box of blocks it is to be, x first, then y, `AIR` where
+    /// nothing goes; `lo` its first cell from the yard's corner. No cells: they build nothing. To everyone as it changes.
+    Slipway { body: u32, lo: [i32; 3], dims: [i32; 3], cells: Vec<u16> },
+    /// The rovers within `SEE` of this player that are new or changed, and those gone or out of sight (ADR 0627, `rover`). A driver's own is told
+    /// anew only as the server puts it back.
+    Rovers { seen: Vec<crate::rover::Seen>, gone: Vec<u32> },
+    /// Where the ship this player walks about in is on its way to (a `Goal`'s code) and the seconds left (ADR 0639), once a second.
     Voyage { to: u16, eta: f32 },
-    /// Of the landing place the pilot picked ([draft], `site`): where the ship comes down, or what the way to a place asked about takes.
+    /// Of the landing place the pilot picked (ADR 0641, `site`): where the ship comes down, or what the way to a place asked about takes.
     Site(crate::site::Told),
     /// The launch gantries and what flies from them (`ToServer::Launches`). Last variant.
     Launches(crate::launches::Overview),
@@ -482,6 +513,8 @@ pub struct Mover {
     pub swing: u8,
     /// How hurt it is (ADR 0229): its health taken as `hurt_share` of `vitals::MAX`.
     pub hurt: u8,
+    /// What its body does for others to see: `gesture`'s bits.
+    pub gesture: u8,
 }
 
 impl Mover {
@@ -634,6 +667,8 @@ pub fn fetch_map(link: &mut Link<ToServer, ToClient>, seed: i32, n: i32, hash: u
 /// index by them unchecked, and a bad one would abort them, so a message that fails is dropped whole.
 pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
     let ok = |b: &Block| Shape::one(*b).fits(world);
+    // (a rover's crate is kept under a cell no world has: `rover::rack`)
+    let chest = |b: &Block| ok(b) || crate::rover::of_rack(*b).is_some();
     // a water column of the grid: its body, face and column exist. A tile is named by its tile index, so its
     // own range is the tiles a face has, not its columns.
     let column = |c: crate::liquid::Col| {
@@ -674,7 +709,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
-        ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
+        ToClient::Chest { at, slots } => chest(at) && slots.len() == crate::items::CHEST_SLOTS,
         ToClient::Heats(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Pipes(v) => v.iter().all(|(b, fill, .., kind)| ok(b) && *fill <= 100 && (*kind as usize) < crate::fluids::FLUIDS.now().rows.len()),
         ToClient::Boilers(v) => v.iter().all(|(b, water, used)| ok(b) && *water <= 100 && *used <= 100),
@@ -686,11 +721,19 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
         // (a box that would grow past its bound is refused as it is set: `Rigid::set_cell`)
         ToClient::Cells(v) => v.iter().all(|(_, c, m)| c.iter().all(|x| x.abs() < 1 << 12) && crate::blocks::BLOCKS.get(*m).is_some()),
-        ToClient::Opened { at, by, .. } => ok(at) && by.iter().all(|x| x.is_finite()),
+        ToClient::Slipway { lo, dims, cells, .. } => {
+            let d = glam::IVec3::from_array(*dims);
+            lo.iter().all(|x| x.abs() < 1 << 12)
+                && (cells.is_empty() || d.cmpgt(glam::IVec3::ZERO).all() && d.x.max(d.y).max(d.z) <= 200 && cells.len() == (d.x * d.y * d.z) as usize)
+                && cells.iter().all(|m| *m == 0 || crate::blocks::BLOCKS.get(*m).is_some())
+        }
+        ToClient::Opened { at, by, .. } => chest(at) && by.iter().all(|x| x.is_finite()),
         ToClient::Voyage { eta, .. } => eta.is_finite(),
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Alarm(p) => p.iter().all(|x| x.is_finite()),
+        ToClient::QuietVents(v) => v.iter().all(|(b, q)| (*b as usize) < world.bodies.len() && q.iter().flatten().all(|x| x.is_finite())),
+        ToClient::FarSky { body, t, air } => (*body as usize) < world.bodies.len() && t.is_finite() && crate::weather::is_grid(air.len()),
         ToClient::Danger(d) => d.as_ref().is_none_or(|d| d.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } => true,
         ToClient::Launches(o) => o.fits(world.bodies.len()) && o.gantries.iter().flat_map(|g| std::iter::once(&g.at).chain(&g.pad)).chain(o.pads.iter().map(|p| &p.at)).chain(o.flights.iter().map(|f| &f.from)).all(ok),
@@ -1039,7 +1082,7 @@ pub fn complete(line: &str) -> (usize, Vec<String>) {
                 (Some("time"), Some("set"), 2) => &["sunrise", "day", "noon", "sunset", "night", "midnight", "spring", "summer", "autumn", "winter"],
                 (Some("start"), None, 1) => &starts,
                 (Some("playmode" | "gamemode"), None, 1) => &["creative", "survival", "spectator"],
-                (Some("weather"), None, 1) => &["clear", "cloudy", "rain", "storm", "snow", "auto"],
+                (Some("weather"), None, 1) => &["clear", "cloudy", "rain", "storm", "windy", "snow", "fog", "hail", "rainbow", "auto"],
                 (Some("fluid"), None, 1) => &fluids,
                 (Some("meteor"), None, 1) => &["ahead", "destroyer"],
                 (Some("meteor"), Some("ahead"), 2) => &["destroyer"],

@@ -62,7 +62,7 @@ pub enum Event {
     /// A mass driver threw a pack out of its muzzle `at` along unit `dir` (its body's frame), or, `dir` nought, the cargo catcher `at`
     /// caught one ([draft], `luna`): the pack flying off or dropping in, its sparks and its sound.
     Shot { at: Block, dir: [f32; 3] },
-    /// A ship struck the ground at `at` at `speed` m/s and broke ([draft], `breakup`), `fuel` kg of propellant going up with it: its bang, its
+    /// A ship struck the ground at `at` at `speed` m/s and broke (ADR 0640, `breakup`), `fuel` kg of propellant going up with it: its bang, its
     /// dust and its flash, and the shake of who is near.
     Crash { at: Block, speed: f32, fuel: f32 },
 }

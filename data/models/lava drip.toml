@@ -1,0 +1,50 @@
+# lava drip (a draft of Claude's, listed in data/drafts.txt; drawn by tools/cave-models.py), painted boxes at 32 px a metre:
+# drops of lava that set as they hung, drawn standing
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.5, 0.0, 11.5]
+size = [7, 4, 7]
+turn = [0.0, 84.705, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.0, 3.0, 13.0]
+size = [4, 5, 4]
+turn = [0.0, 82.303, 0.0]
+uv = [28, 0]
+
+[[part.boxes]]
+at = [13.5, 7.0, 13.5]
+size = [3, 5, 3]
+turn = [0.0, 70.522, 0.0]
+uv = [44, 0]
+
+[[part.boxes]]
+at = [20.5, 0.0, 17.5]
+size = [5, 3, 5]
+turn = [0.0, 79.443, 0.0]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [22.0, 2.0, 19.0]
+size = [2, 4, 2]
+turn = [0.0, 35.375, 0.0]
+uv = [100, 0]
+
+[[part.boxes]]
+at = [7.0, 0.0, 21.0]
+size = [4, 3, 4]
+turn = [0.0, 57.607, 0.0]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [8.0, 2.0, 22.0]
+size = [2, 5, 2]
+turn = [0.0, 76.171, 0.0]
+uv = [92, 0]

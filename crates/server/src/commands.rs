@@ -87,6 +87,9 @@ const SINK_M: f64 = 256.0;
 /// a cluster thrown together lands together, each a dig on the tick).
 const MAX_CONTACTS: usize = 4;
 
+/// How far over a gas planet's cloud tops /goto lets a player go, m.
+const OVER_CLOUDS: f64 = 300.0;
+
 impl Server {
     /// A block thrown (ejecta, a lava bomb) made a body of one block, moving as it was thrown: its id.
     pub(super) fn throw_body(&mut self, t: &engine::impact::Thrown) -> u32 {
@@ -108,6 +111,15 @@ impl Server {
         let hot_ones: Vec<(u32, bool, DVec3)> = rigid.list.iter().filter(|b| b.cells.contains(&hot)).map(|b| (b.id, b.asleep, b.pos)).collect();
         let mut flying = 0;
         for &(id, rest, pos) in &hot_ones {
+            // a vent's (`World::vent_bombs`) comes down in its own lava: it sinks there, and leaves neither a splash that runs nor a block
+            if self.world.frame_at(pos) != 0 {
+                if rest {
+                    rigid.remove(id);
+                } else {
+                    flying += 1;
+                }
+                continue;
+            }
             let cooled = from.iter().all(|f| f.distance(pos) >= BOMB_COOL_M);
             if !cooled && !rest {
                 flying += 1;
@@ -607,7 +619,7 @@ impl Server {
             let mut here: engine::world::FxMap<u32, ()> = Default::default();
             for a in awake.iter().filter(|a| (on && (a.p.pos - me).length() < engine::net::SEE) || watch.is_some_and(|w| (a.p.pos - w).length() < engine::net::SEE)) {
                 here.insert(a.id, ());
-                let v = engine::net::Animal { id: a.id, kind: a.kind, pos: a.p.pos.to_array(), fwd: a.p.fwd.as_vec3().to_array(), act: a.mind as u8, call: a.call, hurt: engine::net::hurt_share(herds.wounds.get(&a.id).map_or(0, |w| w.taken), herds.kinds[a.kind as usize].health) };
+                let v = engine::net::Animal { id: a.id, kind: a.kind, pos: a.p.pos.to_array(), fwd: a.p.fwd.as_vec3().to_array(), act: herds.act(a), call: a.call, hurt: engine::net::hurt_share(herds.wounds.get(&a.id).map_or(0, |w| w.taken), herds.kinds[a.kind as usize].health) };
                 let old = c.animals.get(&a.id);
                 if old.is_none_or(|o| o.act != v.act || o.call != v.call || o.hurt != v.hurt || (DVec3::from_array(o.pos) - a.p.pos).length() > 0.02) {
                     c.animals.insert(a.id, v);
@@ -661,14 +673,16 @@ impl Server {
                     let up: f64 = if !w.bodies[i].air && engine::power::sun_at(w, i, w.time).1 > HOT_SUN { 3f64.to_radians() } else { std::f64::consts::FRAC_PI_4 };
                     let side = if up < 0.5 { s.cross(DVec3::Z).normalize_or(s.any_orthonormal_vector()) } else { s.any_orthonormal_vector() };
                     let d = (s * up.sin() + side * up.cos()).normalize();
-                    Some((w.bodies[i].stand_point(d), s))
+                    // (into a gas planet's air from over its clouds: time to look at them)
+                    let over = if w.rows[i].deep.is_some() { d * OVER_CLOUDS } else { DVec3::ZERO };
+                    Some((w.bodies[i].stand_point(d) + over, s))
                 }
             },
         }
     }
 
     /// Sets the world's clock to world time t (`/time`, `/sleep`); the next tick shows it. The time set.
-    fn set_clock(&mut self, t: f64) -> f64 {
+    pub(super) fn set_clock(&mut self, t: f64) -> f64 {
         // a time before this session's start wraps the tick counter
         // (half `T_MAX` at most: the clock runs on from there for years of the fastest warp)
         let ticks = (t.min(engine::bodies::T_MAX / 2.0) * TICK_HZ).round() as u64;
@@ -1083,6 +1097,33 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 }
                 format!("{n} blocks set alight within {r} m")
             }
+            // (another world's vents go by the clock: where the next one is due, and when)
+            Some("erupt") if self.world.frame_at(self.clients[i].phys.pos) != 0 => {
+                let b = self.world.frame_at(self.clients[i].phys.pos);
+                let due = (0..self.world.vents(b).len()).filter_map(|k| Some((k, self.world.vent_now(b, k)?.0))).map(|(k, e)| {
+                    let ends = e.start + engine::vents::LASTS_S;
+                    let next = if ends > self.world.time { e.start } else { self.world.vents(b)[k].eruption(self.world.bodies[b].map().map_or(0, |m| m.seed as u64), k, self.world.time + self.world.vents(b)[k].every()).start };
+                    (k, next - self.world.time)
+                });
+                let Some((k, s)) = due.min_by(|a, b| a.1.total_cmp(&b.1)) else { return format!("{} has no vents", self.world.bodies[b].name) };
+                let (v, n, when) = (self.world.vents(b)[k], self.world.vents(b).len(), if s > 0.0 { format!("in {s:.0} s") } else { "now".into() });
+                if w.get(1) == Some(&"go") {
+                    if !self.clients[i].creative {
+                        return "going to a vent is creative's: /playmode creative first".into();
+                    }
+                    // (a few steps outside its ring, looking in from its highest side: no ridge hides the vent)
+                    let body = &self.world.bodies[b];
+                    let (x, t) = (v.dir.any_orthonormal_vector(), ((v.reach + 6.0) / body.radius).tan());
+                    let round = (0..16).map(|k| (v.dir + glam::DQuat::from_axis_angle(v.dir, k as f64 * std::f64::consts::TAU / 16.0) * x * t).normalize());
+                    let off = round.max_by(|p, q| body.height(*p).total_cmp(&body.height(*q))).unwrap();
+                    let at = body.stand_point(off);
+                    let at = phys::open_ground(&self.world, at).unwrap_or(at);
+                    let look = v.dir - off;
+                    self.put(i, at, look);
+                    return format!("at the ring of the next of {n} vents to erupt, {when}");
+                }
+                format!("of {n} vents the next to erupt is at {:.3},{:.3},{:.3}, {when}: `/erupt go` takes you to its ring", v.dir.x, v.dir.y, v.dir.z)
+            }
             Some("erupt") => match self.world.force_eruption(self.clients[i].phys.pos) {
                 Some(k) => {
                     let ch = self.world.chamber(k).expect("a live chamber");
@@ -1390,8 +1431,10 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
             Some("spawn") => {
                 // a real animal three metres ahead (ADR 0083); the client keeps `/spawn <creature>` as its preview
                 let names = self.herds.kinds.iter().map(|k| k.name.as_str()).collect::<Vec<_>>().join(", ");
-                let (Some(name), Some("live"), 3) = (w.get(1), w.get(2).copied(), w.len()) else {
-                    return format!("usage: /spawn <creature> live   a real one three metres ahead. There are: {names}");
+                // (a name may be two words: `reef fish`)
+                let name = match w.as_slice() {
+                    [_, name @ .., "live"] if !name.is_empty() => &name.join(" "),
+                    _ => return format!("usage: /spawn <creature> live   a real one three metres ahead. There are: {names}"),
                 };
                 let c = &self.clients[i];
                 if self.world.frame_at(c.phys.pos) != 0 {

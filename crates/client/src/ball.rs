@@ -1,4 +1,4 @@
-//! The ball of a pilot who flies by hand ([draft], `engine::attitude`; bugs/2026-12-23_20-22), as KSP's: the sky and the ground round the ship with
+//! The ball of a pilot who flies by hand (ADR 0639, `engine::attitude`; bugs/2026-12-23_20-22), as KSP's: the sky and the ground round the ship with
 //! the way its engines push in the middle, the directions of its flight on it, and under it the holds with their number keys.
 use crate::app::App;
 use crate::hud::{self, Paint, CYAN, LINE};

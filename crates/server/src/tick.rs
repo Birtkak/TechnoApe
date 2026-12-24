@@ -19,6 +19,19 @@ pub(crate) fn felt_live(world: &World, skies: skies::Skies, pos: DVec3) -> Optio
     skies.of(k).filter(|_| rel.length() > 0.0).map(|w| w.here(rel.normalize(), b.over_sea(pos).unwrap_or(0.0)).temp as f64)
 }
 
+/// The morning fog at unit direction `d` of the home (`engine::mist`): its live air there, the night's cooling left in it, and
+/// how wet a place it is.
+fn morning_fog(world: &World, w: &engine::weather::Weather, d: DVec3) -> f32 {
+    let cooled = engine::mist::cooled(&world.sky, world.time, d);
+    if cooled <= 0.0 {
+        return 0.0;
+    }
+    let (b, h) = (&world.bodies[0], w.here(d, 0.0));
+    let (face, i, j) = b.locate(d);
+    let wet = engine::clutter::climate(b, face as u8, i as i32, j as i32).map_or(0.5, |c| c[1]);
+    engine::mist::fog(w.humidity(d), wet, cooled, h.cover, h.rain, h.wind[0].hypot(h.wind[1]))
+}
+
 /// Where to go in a solar storm, aboard a ship or on the ground.
 fn storm_cover(ship: bool) -> &'static str {
     if ship { "hide between full tanks or two walls" } else { "get under rock, 2 m or more" }
@@ -66,6 +79,7 @@ impl Server {
             self.send_sky();
         }
         let landed_of = self.skies_tick();
+        self.show_airs();
         lap.mark("weather");
         self.bodies_in();
         if self.tick == 0 {
@@ -134,6 +148,9 @@ impl Server {
             let melts = self.melts();
             if !melts.is_empty() {
                 link.send(ToClient::Melts(melts));
+            }
+            if self.world.quiet.values().any(|q| !q.is_empty()) {
+                link.send(ToClient::QuietVents(self.world.quiet.clone().into_iter().collect()));
             }
             // the pieces' entries before the edits that name them (ADR 0420)
             let cuts: Vec<(u16, engine::cut::Cut)> = self.world.cuts.all().filter(|c| c.1.shape.count() > 0).collect();
@@ -225,6 +242,8 @@ impl Server {
                 launches: None,
                 launches_told: 0,
                 launches_due: false,
+                far_sky: None,
+                far_told: None,
                 slots: items::ape(),
                 water: 0,
                 tiles: FxMap::default(),
@@ -246,6 +265,7 @@ impl Server {
                 rad_rate: 0.0,
                 glow: 0.0,
                 crust: None,
+                vent: None,
                 sent_rad: None,
                 burn: 0,
                 marks: save::Marks::default(),
@@ -269,6 +289,7 @@ impl Server {
                 rides: false,
                 aboard: None,
                 aired: false,
+                deep: None,
                 helm_used: 0,
                 fire_said: 0,
                 mirror: None,
@@ -292,6 +313,7 @@ impl Server {
                 maps: Vec::new(),
                 fluid: engine::fluids::WATER,
                 swing: 0,
+                gesture: 0,
                 last: Input::default(),
             });
         }
@@ -410,6 +432,7 @@ impl Server {
                         self.tell_satellites(Some(i));
                         self.clients[i].link.send(ToClient::Places(self.places_sent.clone()));
                         self.tell_tethers(i);
+                        self.tell_cranes(i);
                         // no admin plays survival (lane C, roles)
                         self.demote(i);
                         let line = format!("{} joined", self.clients[i].player.name);
@@ -556,7 +579,7 @@ impl Server {
                     Recv::Msg(ToServer::Hand(k)) => self.clients[i].hand = k.min(items::HOTBAR as u8 - 1),
                     // a hoe or a crop's item in hand tills or plants (simple farming, ADR 0285)
                     Recv::Msg(ToServer::Strike(at)) if self.farms(i) => self.farm(i, at, &mut changed),
-                    Recv::Msg(ToServer::Strike(at)) if self.put_cart(i, at) => {}
+                    Recv::Msg(ToServer::Strike(at)) if self.put_cart(i, at) || self.put_rover(i, at) => {}
                     Recv::Msg(ToServer::Strike(at)) => self.strike(i, at),
                     Recv::Msg(ToServer::Seek(at, ore)) => self.seek(i, at, &ore),
                     Recv::Msg(ToServer::Cart { id, take }) => self.use_cart(i, id, take),
@@ -586,12 +609,14 @@ impl Server {
                     }
                     Recv::Msg(ToServer::Watch(at)) => self.clients[i].watch = at.filter(|p| p.iter().all(|c| c.is_finite())).map(DVec3::from_array),
                     Recv::Msg(ToServer::Drone(o)) => self.drone_order(i, o),
+                    Recv::Msg(ToServer::Rover(o)) => self.rover_order(i, o),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
                     Recv::Msg(ToServer::Touch { id, at }) => self.touch(i, id, glam::IVec3::from_array(at)),
                     Recv::Msg(ToServer::Bound(to)) => self.bound(i, to),
                     Recv::Msg(ToServer::Land { body, dir, go }) => self.land_at(i, body, dir, go),
                     Recv::Msg(ToServer::Ways) => self.ways(i),
+                    Recv::Msg(ToServer::Gesture(g)) => self.clients[i].gesture = g & engine::net::gesture::ALL,
                     Recv::Msg(ToServer::Mirror(m)) => self.clients[i].mirror = m.filter(|m| self.exists(m.at)),
                     Recv::Msg(ToServer::Match) => self.match_speed(i),
                     Recv::Msg(ToServer::Steer(h)) => self.steer(i, h),
@@ -602,6 +627,7 @@ impl Server {
                     Recv::Msg(ToServer::Launches { open, at }) => self.see_launches(i, open, at.filter(|b| self.exists(*b))),
                     Recv::Msg(ToServer::Gantry(at, set)) => self.set_gantry(i, at, set),
                     Recv::Msg(ToServer::Factory { open, body }) => self.see_factory(i, open, body),
+                    Recv::Msg(ToServer::FarSky(b)) => (self.clients[i].far_sky, self.clients[i].far_told) = (b.map(usize::from).filter(|b| (1..self.world.bodies.len()).contains(b)), None),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
                     Recv::Msg(ToServer::Look(at)) => self.look_at_cable(i, at),
@@ -756,6 +782,7 @@ impl Server {
         // (neighbours took 0.45 s a tick of 60,000), until a fall is checked once a column is done. A melt pours from
         // the tick after its crater is open.
         self.run_melts();
+        self.run_vents();
         self.thin_crust(&mut changed);
         self.pour_scars();
         lap.mark("b_pour");
@@ -771,8 +798,11 @@ impl Server {
         self.sites();
         self.ships(&mut changed);
         self.cool_airships();
+        // the rovers, after the ships some of them are in (ADR 0627)
+        self.rovers();
         // nor the yards in orbit, which stand still (ADR 0616)
         self.yards();
+        self.cranes();
         // the windmills turn their bodies about their bearings, and are not stepped by the solver either ([draft])
         self.mills(&mut changed);
         // the rockets fly by their own rule too, and the satellites work ([draft])
@@ -806,6 +836,7 @@ impl Server {
         // lava bombs cool as they fly, and one at rest still hot splashes (`bombs_step`), before debris settles
         self.bombs = self.bombs_step(&mut rigid);
         rigid.list.extend(aloft);
+        self.sunk(&mut rigid);
         // a body that moved this tick: awake as it began, woken in it by a strike, or asleep on a deck under way
         let moving: Vec<u32> = rigid.list.iter().filter(|b| !b.asleep || was.contains(&b.id) || rigid.carried.contains(&b.id)).map(|b| b.id).collect();
         lap.mark("r_bombs");
@@ -893,6 +924,7 @@ impl Server {
         self.places_step();
         self.note_loaders(&changed);
         self.note_drones(&changed);
+        self.note_rovers(&changed);
         self.drones();
         self.note_robots(&changed);
         self.note_elevators(&changed);
@@ -1458,7 +1490,8 @@ impl Server {
                 if let Some(w) = live {
                     let b = &self.world.bodies[at];
                     let d = rel.normalize();
-                    let h = w.here(d, b.over_sea(p).unwrap_or(0.0));
+                    let fog = if at == 0 { morning_fog(&self.world, w, d) } else { 0.0 };
+                    let h = engine::weather::Here { fog, ..w.here(d, b.over_sea(p).unwrap_or(0.0)) };
                     c.link.send(ToClient::Air(Some(self.force.filter(|_| at == 0).map_or(h, |f| f.here(h, w.view().theta[w.column(d)])))));
                 } else {
                     // a body without live air: no wind there, not the planet's last
@@ -1574,7 +1607,7 @@ impl Server {
             .iter()
             .filter(|c| !c.spectator)
             .map(|c| {
-                use engine::net::Mover;
+                use engine::net::{gesture, Mover};
                 let p = &c.phys;
                 let up = phys::up(world, p.pos);
                 let bit = |on: bool, b: u8| if on { b } else { 0 };
@@ -1585,7 +1618,10 @@ impl Server {
                     | bit(c.last.sprint, Mover::SPRINT)
                     | bit(c.hold.shape().is_some(), Mover::DIGGING)
                     | bit(p.on_ground && !wet && phys::crouches(&c.last, 0.0), Mover::CROUCH);
-                (p.pos, Mover { id: c.player.id, pos: p.pos.to_array(), fwd: p.fwd.as_vec3().to_array(), pitch: c.player.pitch, state, swing: c.swing, hurt: engine::net::hurt_share(engine::vitals::MAX - c.vitals.health.min(engine::vitals::MAX), engine::vitals::MAX) })
+                // (one that walks, jumps, swims, falls or has a seat does not sit on the ground, whatever its client says; the dead do nothing)
+                let still = p.on_ground && !wet && c.seat.is_none() && c.last.mv == [0.0; 2] && !c.last.jump && !c.last.down && c.last.fly == 0.0;
+                let gesture = if c.vitals.dead.is_some() { 0 } else { c.gesture & if still { gesture::ALL } else { !gesture::SIT } };
+                (p.pos, Mover { gesture, id: c.player.id, pos: p.pos.to_array(), fwd: p.fwd.as_vec3().to_array(), pitch: c.player.pitch, state, swing: c.swing, hurt: engine::net::hurt_share(engine::vitals::MAX - c.vitals.health.min(engine::vitals::MAX), engine::vitals::MAX) })
             })
             .collect();
         for c in &self.clients {
@@ -1652,6 +1688,34 @@ impl Server {
         let m = ToClient::Rigid { full, poses, gone, loose };
         for c in &self.clients {
             c.link.send(m.clone());
+        }
+    }
+
+    /// Once a second: what sank out of sight in a gas planet's air is gone, and whoever's last things were in it is told.
+    fn sunk(&mut self, rigid: &mut engine::rigid::Bodies) {
+        if !self.tick.is_multiple_of(TICK_HZ as u64) {
+            return;
+        }
+        let w = &self.world;
+        let gone: Vec<(u32, engine::rigid::Loose, u16)> = rigid
+            .list
+            .iter()
+            .filter_map(|b| Some((b, b.loose?, w.deep_at(b.pos)?)))
+            // (half way to its floor on a small giant)
+            .filter(|(_, _, a)| a.over < -engine::deep::LOST_M.min(0.5 * (w.bodies[a.body].radius - w.gas_floor(a.body))))
+            .map(|(b, l, a)| (b.id, l, a.body as u16))
+            .collect();
+        let mut told: Vec<u64> = Vec::new();
+        for (id, engine::rigid::Loose { stack, mark, .. }, body) in gone {
+            rigid.remove(id);
+            *self.item_made.entry(stack.item).or_default() -= stack.n as i64;
+            *self.matter_out.entry("sank").or_default() += engine::recipes::mass(stack.item) * stack.n as f64;
+            if mark != 0 && !told.contains(&mark) {
+                told.push(mark);
+                if let Some(c) = self.clients.iter().find(|c| super::piles::mark_of(&c.player.name) == mark) {
+                    c.link.send(ToClient::Chat(format!("What you carried sank into {}: it is gone", self.world.bodies[body as usize].name)));
+                }
+            }
         }
     }
 
@@ -1747,6 +1811,18 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
     true
 }
 
+/// What a player sinking in a gas planet's air is told, once each (`was`: what it was told last): the cloud it comes into, and that its
+/// suit is near the pressure it `holds`.
+fn deeper(was: &mut Option<(Option<usize>, bool)>, world: &World, air: &engine::deep::Here, holds: Option<f64>) -> Vec<String> {
+    let Some(deep) = world.rows.get(air.body).and_then(|r| r.deep.as_ref()) else { return Vec::new() };
+    let (last, creaked) = was.unwrap_or_default();
+    let deck = deep.deck_at(-air.over);
+    let strained = holds.is_some_and(|h| air.pa > 0.7 * h);
+    *was = Some((deck.or(last), strained));
+    let cloud = deck.filter(|_| deck != last).map(|k| format!("Clouds of {}: {:.0} bar, {:.0} C", deep.deck[k].name, (air.pa / 1e5).max(1.0), air.t));
+    cloud.into_iter().chain((strained && !creaked).then(|| "Your suit creaks: it does not hold much more".into())).collect()
+}
+
 /// The step's input with the flight `c` may make: any in creative, else what a suit's drive gives, its helium-3 burnt
 /// (`items::flown`).
 fn drive(c: &mut Client, world: &World, inp: Input) -> Input {
@@ -1815,7 +1891,7 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
         Some(vitals::Choke::Buried)
     } else if world.water_surface(eye).is_some() {
         Some(vitals::Choke::Water)
-    } else if world.over_air(eye) > engine::world::AIR_TOP_M {
+    } else if world.over_air(eye) > engine::world::AIR_TOP_M && world.deep_at(eye).is_none() {
         Some(vitals::Choke::Space)
     } else {
         None
@@ -1847,6 +1923,18 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
         let dry = world.fluid_surface(eye).is_none();
         c.air.hot = if dry { vitals::scald(t, pa * molar / (8.314 * (t + 273.15).max(1.0))) } else { None };
         c.air.seen = (pa, mix, smoke);
+        // (a gas planet's air is all its own, deep.rs)
+        if let Some(air) = world.deep_at(eye) {
+            c.air.hot = vitals::scald(air.t, air.rho);
+            c.air.seen = (air.pa, [0.0; 4], 0.0);
+            let bare = !c.aired && c.aboard.is_none();
+            let holds = items::suit_worn(&c.slots).filter(|_| bare).map(|s| s.1.holds);
+            for line in deeper(&mut c.deep, world, &air, holds) {
+                c.link.send(ToClient::Chat(line));
+            }
+        } else {
+            c.deep = None;
+        }
     }
     c.air.age += 1;
     let (pa, mix, smoke) = c.air.seen;

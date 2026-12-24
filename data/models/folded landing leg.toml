@@ -1,0 +1,92 @@
+# folded landing leg (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre, in the landing leg's paint:
+# drawn up under the hull
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.0, 23.0, 10.0]
+size = [4, 9, 12]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [14.0, 23.015, 10.0]
+size = [4, 9, 12]
+turn = [0.0, 36.0, 0.0]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [14.0, 23.03, 10.0]
+size = [4, 9, 12]
+turn = [0.0, 72.0, 0.0]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [14.0, 23.045, 10.0]
+size = [4, 9, 12]
+turn = [0.0, 108.0, 0.0]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [14.0, 23.06, 10.0]
+size = [4, 9, 12]
+turn = [0.0, 144.0, 0.0]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [14.03, 26.5, 8.5]
+size = [4, 3, 15]
+uv = [0, 62]
+
+[[part.boxes]]
+at = [14.0, 26.515, 8.5]
+size = [4, 3, 15]
+turn = [0.0, 30.0, 0.0]
+uv = [38, 62]
+
+[[part.boxes]]
+at = [14.0, 26.53, 8.5]
+size = [4, 3, 15]
+turn = [0.0, 60.0, 0.0]
+uv = [76, 62]
+
+[[part.boxes]]
+at = [14.0, 26.545, 8.5]
+size = [4, 3, 15]
+turn = [0.0, 90.0, 0.0]
+uv = [114, 62]
+
+[[part.boxes]]
+at = [14.0, 26.56, 8.5]
+size = [4, 3, 15]
+turn = [0.0, 120.0, 0.0]
+uv = [152, 62]
+
+[[part.boxes]]
+at = [14.0, 26.575, 8.5]
+size = [4, 3, 15]
+turn = [0.0, 150.0, 0.0]
+uv = [190, 62]
+
+[[part.boxes]]
+at = [19.95, 23.0, 19.95]
+size = [2, 9, 2]
+uv = [160, 0]
+
+[[part.boxes]]
+at = [10.05, 23.0, 19.95]
+size = [2, 9, 2]
+uv = [160, 0]
+
+[[part.boxes]]
+at = [10.05, 23.0, 10.05]
+size = [2, 9, 2]
+uv = [160, 0]
+
+[[part.boxes]]
+at = [19.95, 23.0, 10.05]
+size = [2, 9, 2]
+uv = [160, 0]

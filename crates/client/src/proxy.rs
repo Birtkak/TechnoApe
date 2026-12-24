@@ -64,8 +64,8 @@ pub struct Proxy {
 }
 
 /// The bodies near the camera: `me` first (its id, feet and look, in its frame), then the roster's others,
-/// `cams` the camera in each body's frame (frame.rs `cams`); a player between the bodies casts none.
-pub fn near(world: &World, me: Option<(u32, DVec3, DVec3)>, others: &[Player], cams: &[DVec3]) -> Vec<Proxy> {
+/// `cams` the camera in each body's frame (frame.rs `cams`), `stature` how much of its height a player has (one that sits); a player between the bodies casts none.
+pub fn near(world: &World, me: Option<(u32, DVec3, DVec3)>, others: &[Player], cams: &[DVec3], stature: &dyn Fn(u32) -> f32) -> Vec<Proxy> {
     let me_id = me.map(|m| m.0);
     let rest = others.iter().filter(|o| Some(o.id) != me_id).map(|o| (o.id, DVec3::from_array(o.pos), DVec3::from_array(o.fwd.map(f64::from))));
     me.into_iter()
@@ -80,7 +80,8 @@ pub fn near(world: &World, me: Option<(u32, DVec3, DVec3)>, others: &[Player], c
             let z = (fwd - up * fwd.dot(up)).normalize_or(up.any_orthonormal_vector());
             let x = up.cross(z);
             let t = feet - b.centre;
-            let r = |a: usize| [x[a] as f32, up[a] as f32, z[a] as f32, t[a] as f32];
+            let tall = stature(id);
+            let r = |a: usize| [x[a] as f32, up[a] as f32 * tall, z[a] as f32, t[a] as f32];
             let [r0, r1, r2] = [r(0), r(1), r(2)];
             Some(Proxy { body: body as u16, x: [r0, r1, r2].concat().try_into().unwrap(), id })
         })
@@ -156,16 +157,16 @@ mod tests {
         let side = up.any_orthonormal_vector();
         let other = |id: u32, d: f64| Player { id, name: String::new(), pos: (feet + side * d).to_array(), fwd: side.as_vec3().to_array(), pitch: 0.0, hand: 0, wear: [0; 5], off: 0 };
         let others = [other(7, 10.0), other(8, PROXY_M + 10.0), other(3, 0.0)];
-        let p = near(&w, Some((3, feet, side)), &others, &cams);
+        let p = near(&w, Some((3, feet, side)), &others, &cams, &|_| 1.0);
         assert_eq!(p.iter().map(|p| p.id).collect::<Vec<_>>(), [3, 7], "me first, the near one, not the far one, me once");
         let at = |p: &Proxy| DVec3::new(p.x[3] as f64, p.x[7] as f64, p.x[11] as f64);
         assert!((at(&p[0]) - (feet - c)).length() < 1e-2 && (at(&p[1]) - (feet + side * 10.0 - c)).length() < 1e-2);
         let y = DVec3::new(p[0].x[1] as f64, p[0].x[5] as f64, p[0].x[9] as f64);
         assert!(y.dot(up) > 0.999, "its up is out from the centre");
-        assert!(near(&w, None, &others[..1], &cams).len() == 1 && near(&w, None, &[], &cams).is_empty());
+        assert!(near(&w, None, &others[..1], &cams, &|_| 1.0).len() == 1 && near(&w, None, &[], &cams, &|_| 1.0).is_empty());
         // a held lamp passes through its holder's own body and no other's
         assert_eq!([holder(&p, 3), holder(&p, 7), holder(&p, 8)], [1.0, 2.0, 0.0]);
         let many: Vec<Player> = (0..100).map(|k| other(100 + k, 1.0)).collect();
-        assert_eq!(near(&w, None, &many, &cams).len(), PROXY_MAX);
+        assert_eq!(near(&w, None, &many, &cams, &|_| 1.0).len(), PROXY_MAX);
     }
 }

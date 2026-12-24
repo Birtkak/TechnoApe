@@ -265,6 +265,9 @@ impl Server {
     /// The air at `p`: the body's mix at its datum thinned to the height over it (`balloon::air`), the weather's temperature there and its
     /// wind (on a body with live air); elsewhere 15 C at the datum, 6.5 K a km cooler, and still. It ends `AIR_TOP_M` up (`world::air_left`).
     pub(super) fn air_at(&self, p: DVec3) -> Option<engine::balloon::Air> {
+        if let Some(a) = self.world.deep_at(p) {
+            return Some(engine::balloon::Air { pa: a.pa, t: a.t, rho: a.rho, wind: a.vel });
+        }
         let bi = self.world.block_at(p).body as usize;
         let b = &self.world.bodies[bi];
         let sea = b.sea.map_or(b.radius, |s| b.layer_r(s));

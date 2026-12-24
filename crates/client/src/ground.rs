@@ -113,6 +113,18 @@ impl crate::app::App {
             }
         }
     }
+
+    /// The ground thrown up by a rover's wheel at `p` (ADR 0627), where it is dry and loose.
+    pub(crate) fn wheel_dust(&mut self, p: DVec3) {
+        let up = engine::phys::up(&self.world, p);
+        let c = self.world.block_at(p + up * 0.1);
+        let under = self.world.block(Block { pos: c.pos - glam::IVec3::Z, ..c });
+        let sound = engine::blocks::BLOCKS.get(under).filter(|d| d.solid).map_or("", |d| d.sound.as_str());
+        if answer(sound, self.world.snow.sunk(World::col(c), c.pos.z) > 0.0, false, true).kick {
+            let at = p - self.world.bodies[c.body as usize].centre;
+            self.fx.play_named("wheel dust", &At { block: under, ..At::point(c.body, at, DVec3::ZERO, at.length()) });
+        }
+    }
 }
 
 #[test]

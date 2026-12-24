@@ -1,4 +1,4 @@
-//! The place a ship is to land, picked on the map ([draft], the developer, 2026-12-23): a click on the ground in the Travel view at a ship's helm. The
+//! The place a ship is to land, picked on the map (ADR 0638, the developer, 2026-12-23): a click on the ground in the Travel view at a ship's helm. The
 //! nearest even ground is looked for there (`engine::site`, as the server does), shown as wide as the ship, and the card says what the way takes
 //! (the server's word) and has the key that flies there. The place it then flies to is the server's, and stays on the map.
 use crate::app::App;

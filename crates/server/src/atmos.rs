@@ -2,7 +2,7 @@
 //! second the world's air at rest (`World::gases`) and the weather's warming follow it; every `SEND_S` seconds, and
 //! on join, everyone is told it with each body's liquids by kind (the map's panels).
 use super::*;
-use engine::atmos::{sea_m3, Atmos, Totals, SEND_S};
+use engine::atmos::{sea_m3, smoke_kg, Atmos, Totals, SEND_S, WOOD_SMOKE};
 use engine::liquid::Ground;
 
 impl Server {
@@ -23,6 +23,14 @@ impl Server {
         self.atmos[b].as_mut()
     }
 
+    /// `kg` of smoke from the fire at `at` into the planet's air (`Weather::smoke`): smog where there is much. Terra's alone, the one
+    /// body whose weather is stepped.
+    pub(crate) fn smokes(&mut self, at: Block, kg: f64) {
+        if let Some(w) = self.weather.as_mut().filter(|_| at.body == 0 && kg > 0.0) {
+            w.smoke(self.world.bodies[0].dir(at.face as usize, at.pos.x as f64 + 0.5, at.pos.y as f64 + 0.5), kg);
+        }
+    }
+
     /// One tick: every burning cell breathes its tick's oxygen (`fire::HRR` by Thornton's rule, near a player or
     /// not); once a second the world's air at rest and the planet's warming are set from the totals, and every
     /// `SEND_S` seconds they go to everyone.
@@ -40,6 +48,13 @@ impl Server {
         let hz = TICK_HZ as u64;
         if !self.tick.is_multiple_of(hz) {
             return;
+        }
+        // (and its second's smoke into the air over it: a wood on fire hangs under its own)
+        if let Some(w) = self.weather.as_mut() {
+            let (b0, kg) = (&self.world.bodies[0], smoke_kg(engine::fire::HRR, WOOD_SMOKE));
+            for b in self.burning.cells().filter(|b| b.body == 0) {
+                w.smoke(b0.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5), kg);
+            }
         }
         for b in 0..self.world.bodies.len() {
             self.atmos_mut(b);

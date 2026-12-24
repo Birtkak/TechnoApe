@@ -7,7 +7,7 @@ impl Server {
         if let Some((k, c)) = self.aboard_at(at, feet) {
             return self.window_aboard(k, c) == Some("chest");
         }
-        self.reaches_store(at, feet) || self.exists(at) && self.chest_at(at) && self.world.block_centre(at).distance(feet) <= items::BENCH_REACH
+        self.reaches_store(at, feet) || self.reaches_rack(at, feet) || self.exists(at) && self.chest_at(at) && self.world.block_centre(at).distance(feet) <= items::BENCH_REACH
     }
 
     /// The flying ship and its cell that `b` names (`ship::aboard_cell`), within reach of feet at `feet`.

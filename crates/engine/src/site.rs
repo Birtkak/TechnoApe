@@ -1,4 +1,4 @@
-//! Even ground for a ship near a place picked on the map ([draft], the developer, 2026-12-23): looked for from there outwards, a few columns at a
+//! Even ground for a ship near a place picked on the map (ADR 0638, the developer, 2026-12-23): looked for from there outwards, a few columns at a
 //! time, by the map that shows it and by the server that brings the ship down there. Both take the same ground, so both find the same place.
 use crate::landing::{spot, top, Spot, Top};
 use crate::world::World;
