@@ -56,6 +56,7 @@ mod nav;
 mod sights;
 mod rt;
 mod settings;
+mod sea_cull;
 mod sharp;
 mod site;
 mod settings_ui;
@@ -1163,6 +1164,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         print_eye: (DVec3::ZERO, DVec3::X),
         ghost_mirror: None,
         aboard: None,
+        beside: None,
         exhaust_at: Instant::now(),
         liftoff: Default::default(),
         tremor: 0.0,
