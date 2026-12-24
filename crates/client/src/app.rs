@@ -236,6 +236,8 @@ pub(crate) struct App {
     pub(crate) mirror: Option<engine::mirror::Mirror>,
     pub(crate) ghost_mirror: Option<engine::mirror::Mirror>,
     pub(crate) aboard: Option<(u32, Instant)>,
+    /// The ship floated beside (`phys::beside`), and when last.
+    pub(crate) beside: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).
     pub(crate) exhaust_at: Instant,
     /// The lift-offs told of ([0586], `liftoff`).

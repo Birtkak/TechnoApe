@@ -942,12 +942,39 @@ cockpit" and "cant really fly since i cant controll yaw and pitch. Add some opti
 
 - Between two worlds the crouch key gets the pilot up, and the strip says so. Chests and workbenches aboard open in flight as on the ground: on the wire
   such a cell is named by a cell in the home's topmost layer (`ship::aboard_cell`), where nothing is built. Who walks about sees where the ship goes and how long yet.
-- A ship in an orbit that stays keeps to it when its pilot gets up, while anyone is aboard. Left by all it lands.
+- A ship in an orbit that stays keeps to it when its pilot gets up.
+- **Over the air a ship waits for who gets out** (2026-12-24, filmed: up from an open cockpit the ship flew home at once and was out of sight in seconds). On any path it
+  goes on with its engines off while a living player is within 1 km; with match speed on it holds its place while it has 30 % of its tanks. It lands by itself when it reaches the
+  air, when braking cannot wait, a minute after everybody has gone, or when its pilot picked a landing on the map.
+- **Who got out of a ship over the air floats along with it** up to 150 m off (`phys::along`), and so does who comes within 30 m of one with an empty helm: at rest beside it, the walk keys move
+  round it, jump and the down key up and down. As it sets out or lands they are taken in, and who leaves the server out there is found aboard. The walk stops every sideways speed at once, so without this the waiting ship still left them. It carries them when its engines push too. *Dropped: keeping one's own
+  speed, true to nature: nobody without a jet suit would get back in.*
 - **Manual flight** (Y, for V is the emotes, `engine::attitude`): keys turn the ship itself and its engines push only the way they point; the computer can hold still, prograde,
   retrograde, radial out or in, normal or antinormal, on 1 to 7, with the names and signs of KSP. The directions go by the velocity against the stars over
   1,500 m, over the ground below. The pilot's view turns with the ship. The other way of flying stays the default.
 - The computer takes the ship back under 60 m and when two seconds later it could not stop it before the ground any more. So this amends ADR 0614's "the computer
   always keeps it upright": by hand it does not. *Dropped: letting a pilot crash by hand.* Out of propellant it still does.
+
+### Things to do on a long flight [draft, 2026-12-24]
+
+The developer, 2026-12-24: "For now we don't really got anything to do while in flight wich is boring"; of five ideas they chose trouble aboard to repair, life aboard (a garden, a
+large window, a telescope that maps the ores ahead) and pods that skip the wait. Not chosen: stops along the way, mining from the ship.
+
+- **A ship has a time of its own on a crossing** (`Server::ship_dt`): with everybody aboard in a `sleeping pod` it runs up to 100 times as fast, so any trip takes some 30 s, and the world's
+  clock does not change. Everything a ship does by itself on the way asks `ship_dt`: its way and propellant, leaks, repairs, meteoroids, its garden. Hunger and breath go by the clock.
+  *Rejected:* the night's sleep (`sleep_vote`), which turns the whole world on and would need everybody on the server in bed.
+- Everybody aboard must lie down; who is logged off does not count. They are woken 45 s before the end, and by what needs hands that no robot aboard sees to.
+- **Faults** (amends 0610's "kept out: damage to engines"): a crossing strains a ship at times fixed by the seed, as meteoroids come. A coolant leak halves the speed; a short circuit
+  stops a life support after two minutes. Never two things that kill at once: no fault takes health, and an unmended one costs time or the cabin's air. Landing mends all.
+- "A well-built ship has less of it": engines with twice the thrust the ship needs leak half as often, a second life support takes over, a builder robot mends.
+- Seats and beds work in any ship in flight (`voyage::Berth`): the player is held in the ship's cells and told so, for the world has no block there.
+- The garden bed is a block of soil that needs no water, sun or season, only air, so it also works in rooms on airless worlds.
+- The star telescope finds ore bodies of the world ahead as a survey satellite does (`Server::tell_ore`), the largest first; one that a hole would find nothing of is passed over.
+- The "large window" is no new block: `ship window`s side by side lose the bars between them.
+- Other players aboard one's own ship are drawn by their place in it: by their place in the world they trailed behind a ship at hundreds of metres a second.
+- Formats: `ToClient::Berth`, `ToServer::Sight` (last variants), `ToClient::Voyage` with the pace and the pods, `dangers::Told.faults`; PROTOCOL 0x7A_003B. Saved: the faults, behind bit 0 of
+  the flags. Block ids 3580 to 3589.
+Claude's defaults, for the developer to judge: every number in `data/voyage.toml` and `[fault]` in `data/dangers.toml`.
 
 ### A ship that crashes breaks where it is weakest and leaves a crater (ADR 0640, 2026-12-23)
 

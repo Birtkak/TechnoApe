@@ -86,7 +86,7 @@ impl App {
             let (to, ..) = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3)?;
             let to = engine::ship::Goal::of(to).body()? as usize;
             let name = &self.world.rows.get(to)?.name;
-            return Some(match (engine::telescope::body_hit(&self.world, eye, fwd, to), m.held) {
+            return Some(match (engine::telescope::ahead_hit(&self.world, eye, fwd, to), m.held) {
                 (None, _) => (format!("Point it at {name}, in the frame"), 0.0),
                 (Some(_), None) => ("Hold left click to look for ores".into(), 0.0),
                 (Some(_), Some(t)) => (format!("Looking for ores on {name}"), ((t.elapsed().as_secs_f64() / engine::voyage::VOYAGE.telescope.find_s).fract() as f32).max(0.01)),
@@ -129,7 +129,7 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, vp: &glam::Mat4, eye: DVec
     }
     // the world ahead, for a telescope aboard: framed where it is
     let ahead = app.mount.filter(|m| m.aboard.is_some()).and_then(|_| engine::ship::Goal::of(app.voyage?.0).body());
-    if let Some(b) = ahead.map(|b| b as usize).filter(|b| *b < app.world.bodies.len() && *b != app.world.frame_at(eye)) {
+    if let Some(b) = ahead.map(|b| b as usize).filter(|b| *b < app.world.bodies.len()) {
         let (_, c) = app.world.place(b, app.world.frame_at(eye));
         let clip = *vp * (c - eye).as_vec3().extend(1.0);
         if clip.w > 0.01 {

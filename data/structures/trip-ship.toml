@@ -1,0 +1,155 @@
+size = [9, 11, 10]
+anchor = [4, 0, 0]
+layers = """
+ppppppppp
+ppppppppp
+ppppppppp
+ppppppppp
+ppppppppp
+ppppppppp
+ppppppppp
+ppppppppp
+ppppppppp
+ppppppppp
+
+.........
+....r....
+..__f__..
+._______.
+._______.
+.f_____f.
+._______.
+._______.
+..__f__..
+.........
+
+.........
+....r....
+..__L__..
+._______.
+.__e_e__.
+.L_____L.
+.__e_e__.
+._______.
+..__L__..
+.........
+
+.........
+....r....
+..NdddM..
+.NdddddM.
+.ddddddd.
+.ddddddd.
+.ddddddd.
+.OdddddJ.
+..OdddJ..
+.........
+
+.........
+...._....
+..AhDh9..
+.AP___P9.
+.hQ___Qh.
+.ha___bh.
+.h__c__h.
+.Bgs__g8.
+..Bwww8..
+.........
+
+.........
+...._....
+..AhTh9..
+.A_____9.
+.w_____w.
+.w_____w.
+.w_____w.
+.Bv___v8.
+..Bwww8..
+.........
+
+.........
+...._....
+..Ahhh9..
+.Attttt9.
+.httttth.
+.httltth.
+.httttth.
+.Bttttt8.
+..Bhhh8..
+.........
+
+.........
+...._....
+..Ahhh9..
+.Attttt9.
+.httttth.
+.httttth.
+.httttth.
+.Bttttt8.
+..Bhhh8..
+.........
+
+.........
+...._....
+..Ahhh9..
+.Attttt9.
+.httttth.
+.httttth.
+.httttth.
+.Bttttt8.
+..Bhhh8..
+.........
+
+.........
+...._....
+..NdddM..
+.NdddddM.
+.ddddddd.
+.ddddddd.
+.ddddddd.
+.OdddddJ.
+..OdddJ..
+.........
+
+.........
+...._....
+.._____..
+._______.
+._______.
+.___n___.
+._______.
+._______.
+.._____..
+.........
+"""
+
+[key]
+8 = "ship hull edge"
+9 = "ship hull edge 1"
+A = "ship hull edge 2"
+B = "ship hull edge 3"
+D = "airlock hatch"
+J = "dark ship hull edge"
+L = "landing leg"
+M = "dark ship hull edge 1"
+N = "dark ship hull edge 2"
+O = "dark ship hull edge 3"
+P = "sleeping pod foot 1"
+Q = "sleeping pod head 1"
+T = "airlock hatch top"
+a = "ship life support"
+b = "chest"
+c = "cockpit"
+d = "dark ship hull"
+e = "ship engine"
+f = "landing foot"
+g = "garden bed"
+h = "ship hull"
+l = "lamp"
+n = "ship nose"
+p = "launch pad"
+r = "iron ladder"
+s = "star telescope"
+t = "fuel tank"
+v = "ripe potato"
+w = "ship window"

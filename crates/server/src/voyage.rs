@@ -295,7 +295,7 @@ impl Server {
             return None;
         }
         let up = phys::up(&self.world, c.phys.pos);
-        let d = engine::telescope::body_hit(&self.world, c.phys.pos + up * phys::EYE, gaze(c, up), cross.to as usize)?;
+        let d = engine::telescope::ahead_hit(&self.world, c.phys.pos + up * phys::EYE, gaze(c, up), cross.to as usize)?;
         Some((cross.to as usize, d, voyage::makes_out(&cross)))
     }
 

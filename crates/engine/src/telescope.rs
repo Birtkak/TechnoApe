@@ -7,8 +7,16 @@ use glam::DVec3;
 /// Where the line from `eye` along unit `dir` (the eye's frame's coordinates) first meets body `b`'s sphere: a unit
 /// direction from its centre in its own frame (its map's), None when it misses or `b` is the eye's own body.
 pub fn body_hit(world: &World, eye: DVec3, dir: DVec3, b: usize) -> Option<DVec3> {
+    if b == world.frame_at(eye) {
+        return None;
+    }
+    ahead_hit(world, eye, dir, b)
+}
+
+/// [`body_hit`], also on the body whose frame the eye is in: a ship on its way there is in it long before its end.
+pub fn ahead_hit(world: &World, eye: DVec3, dir: DVec3, b: usize) -> Option<DVec3> {
     let f = world.frame_at(eye);
-    if b == f || b >= world.bodies.len() {
+    if b >= world.bodies.len() {
         return None;
     }
     // its centre where the eye's frame has it, and the sphere of its radius met along the line

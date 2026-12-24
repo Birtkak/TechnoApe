@@ -236,11 +236,13 @@ fn the_telescope_aboard_finds_ores_ahead() {
     let big = engine::ore::MINERALS.kinds.iter().position(|k| k.blocks as f64 >= VOYAGE.telescope.far_blocks).unwrap() as u16;
     let small = engine::ore::MINERALS.kinds.iter().position(|k| (k.blocks as f64) < 300.0).unwrap() as u16;
     let from = s.clients[0].phys.pos;
-    let b = &mut s.world.bodies[1];
-    let under = b.centre + (from - b.centre).normalize() * b.height((from - b.centre).normalize());
-    let (face, x, y) = b.locate(under - b.centre);
-    let ores = [(small, 0.0), (big, 12.0), (big, 60.0), (big, 120.0)].map(|(kind, off)| engine::ore::OreBody { kind, face: face as u8, at: DVec3::new(x + off, y, 0.0), a: 9.0, b: 9.0, h: 30.0, angle: 0.0 });
-    b.set_ores(ores.to_vec());
+    let b = &s.world.bodies[1];
+    let d = engine::telescope::ahead_hit(&s.world, from, (s.world.place(1, s.world.frame_at(from)).1 - from).normalize(), 1).unwrap();
+    let ground = s.world.block_at(b.centre + d * b.height(d)).pos.z as f64;
+    let (face, x, y) = b.locate(d);
+    let ores = [(small, 0.0), (big, 12.0), (big, 60.0), (big, 120.0)].map(|(kind, off)| engine::ore::OreBody { kind, face: face as u8, at: DVec3::new(x + off, y, if engine::ore::MINERALS.kinds[kind as usize].shape.follows_ground() { 20.0 } else { ground - 20.0 }), a: 9.0, b: 9.0, h: 9.0, angle: 0.0 });
+    s.world.body_mut(1).set_ores(ores.to_vec());
+    s.world.ore_left = None;
     // the look that meets Luna's middle
     let aim = |s: &mut Server, off: f64| {
         let c = &s.clients[0];

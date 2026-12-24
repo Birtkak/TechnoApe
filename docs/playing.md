@@ -661,9 +661,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   stands how long it takes or what is missing; a click on one gives its card with `Fly here`, and the ship flies there and lands by itself (Luna 5 minutes, Venus 15,
   Mars 20). It says how many canisters to take along for the way back. `Call it off` on the same world gives you the helm back, `Fly here` on the world you are over lands it. A click on the ground there picks a landing spot, on this world or another: zoom in, click, `Land here`, which says first how long it takes or what is missing; it comes
   down on the nearest even ground, shown green (home, waypoints and other ships have `Land here` on their cards too). The strip at the top
-  says what the ship is doing, the time left and the fuel, and warns when something is wrong. (1 to 9 pick a world without the screen, Terra first.) Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). The place button on the cockpit gets you up, and between two
-  worlds the crouch key too: walk about in flight, open the chests and use the workbench aboard, and see at the top how long yet. With nobody at the helm it lands itself, but in an
-  orbit that stays it goes on round while anyone is aboard. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks
+  says what the ship is doing, the time left and the fuel, and warns when something is wrong. (1 to 9 pick a world without the screen, Terra first.) Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). Get up over the air and the ship waits, engines off (match speed on: it holds its place); outside, within 150 m, you float along with it: the walk keys, jump and the down key move you round it and back in. It lands by itself when it comes down to the air, when it falls so fast that braking cannot wait, or a minute after everybody has gone more than 1 km away; who still floats beside it is taken in first. The place button on the cockpit gets you up, and between two
+  worlds the crouch key too: walk about in flight, open the chests and use the workbench aboard, and see at the top how long yet. With nobody at the helm
+  it lands itself under 1,500 m. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks
   ahead of you, filled when you sit down. Off-screen: `acts="1:say:/playmode creative,2:say:/structure ship"`. Check: `cargo test -p server tests::ships`,
   `cargo test -p engine ship::`.
   A `fuel loader` against the edge of the launch pad (level with it, or on the ground beside a pad laid flush) fills every tank over that pad by itself, four
@@ -690,6 +690,19 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   outside the hull stops one, as does any block outside the cabin's own walls. A solar storm comes through a ship's walls by their weight: behind one
   wall of ship hull a whole one just makes you sick, between full tanks it does nothing. Nothing strikes or leaks while anyone aboard is logged off, and landing closes
   the holes. `/shiphit` (creative) sends one at the ship you are in. Check: `cargo test -p server tests::dangers`, `cargo test -p engine dangers::`.
+- Things break on a long trip ([draft], `[fault]` in `data/dangers.toml`): rarely on the way to Luna, about two on a trip to Mars, five to Jupiter; none with somebody aboard logged off, and
+  none in a ship with no cabin. A coolant leak in a cabin wall halves the ship's speed; a short circuit stops a life support after two minutes (a second one goes on). Each is marked in
+  the ship and named at the top of the screen. The place button on the spot, 12 times, mends it; with a `copper pipe` (leak) or a `copper wire` (short circuit) in the pack 3 times. A builder robot
+  in a robot station aboard does it by itself in 20 s. A ship whose engines push twice what it needs leaks half as often. `/shipfault [coolant, short]` (creative) breaks something.
+- Life on a long flight ([draft], `data/voyage.toml`; all of it works in any ship with a cabin):
+  `sleeping pod` (`["PGP","PBP","PWP"]`: hull panel, glass, bed, wiring harness; two blocks long): the place button lies down in it, jump or the down key gets up. Between two worlds, with everyone
+  aboard in one, the trip runs up to 100 times as fast, so any takes about half a minute; the rest of the world goes on at its own pace. The crew is woken 45 s before the end, and
+  at once when something needs hands that no robot sees to. What the ship does on the way (its garden, repairs, meteoroids, oxygen lost) goes on at the ship's pace.
+  `garden bed` (`["LDL","PWP"]`: electric lamp, dirt, hull panel, water bucket; makes 2): the place button with a crop in hand plants it, and picks what is ripe, which is sown again. It
+  needs no water and no sun, and grows twice as fast as a field; on the ground too.
+  A `star telescope` standing in the ship: the place button looks through it; hold the dig button on the world the ship flies to and every 8 s an ore body near the sight is on everyone's
+  map, the largest from far off, smaller ones nearer. `ship window`s side by side have no bars between them.
+  Check: `cargo test -p server tests::voyage`, `cargo test -p engine voyage::`.
 - Airships (ADR 0612, hold G on the airship wheel for its Ponder page): build a bag of `balloon cloth` (8 plant fibre make 24; red, black, green and orange with berries, charcoal, a copper
   nugget or clay), any shape, a round one too (cloth holds to cloth corner to corner), closed at the top and sides and open below. Join a deck to it with a `balloon burner` under the opening and an `airship wheel`. Put wood,
   charcoal or coal in the burner and use the wheel: jump climbs, the down key sinks and lands, let go and it hangs in the wind. The strip on top says how hot the bag is and how long the fuel
