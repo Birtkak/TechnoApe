@@ -15,12 +15,16 @@ pub(super) const EMPTIES: usize = 6;
 const EVERY: u64 = TICK_HZ as u64 / 4;
 /// Ticks between looks at what stands over the pad.
 const LOOK: u64 = TICK_HZ as u64;
+/// Ticks a ship on the pad stays full before that is told: one still being built, tank by tank, was told of at each (bugs/2026-12-23_19-59-30).
+const SETTLED: u64 = 15 * TICK_HZ as u64;
 
 /// A loader's last look: the tanks over its pad, and whether it found nothing to pour and waits for the next.
 #[derive(Default)]
 pub(super) struct Look {
     tanks: Vec<PileKey>,
     idle: bool,
+    /// When it is told that the ship is full, and at how many kg.
+    full: Option<(u64, f64)>,
 }
 
 /// A pad looked over: one of its cells, its columns and the tanks over it.
@@ -120,6 +124,10 @@ impl Server {
         let look = self.tick.is_multiple_of(LOOK);
         for (k, l) in loaders.iter_mut().filter(|l| look || !l.1.idle) {
             let b = unkey(*k);
+            if let Some((_, whole)) = l.full.filter(|f| f.0 <= self.tick) {
+                l.full = None;
+                self.near(b, &format!("Fuel loader: the ship on the launch pad is full, {whole:.0} kg"));
+            }
             let Some(slots) = self.chests.get(k).filter(|s| self.world.loaded(b.body as usize) && s.iter().any(fuel_in)) else {
                 continue;
             };
@@ -148,9 +156,7 @@ impl Server {
             self.pour(&to, f, item, 1);
             self.chests.insert(*k, new);
             let (has, whole) = level(&self.tanks, &to);
-            if has >= whole - 1.0 {
-                self.near(b, &format!("Fuel loader: the ship on the launch pad is full, {whole:.0} kg"));
-            }
+            l.full = (has >= whole - 1.0).then_some((self.tick + SETTLED, whole));
         }
         self.fuelling.loaders = loaders;
     }

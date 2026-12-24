@@ -271,6 +271,8 @@ pub(crate) struct App {
     pub(crate) photo_said: (std::sync::mpsc::Sender<String>, std::sync::mpsc::Receiver<String>),
     /// What this player's body does for others to see (ADR 0625).
     pub(crate) gestures: crate::gestures::Gestures,
+    /// The `person` before the player sat at a helm, for when it gets up.
+    pub(crate) before_helm: Option<u8>,
     /// Other players as rosters tell them, by id (ADR 0209); and this player's total metres walked on ground.
     pub(crate) seen: std::collections::BTreeMap<u32, crate::looks::Seen>,
     pub(crate) strode: f64,

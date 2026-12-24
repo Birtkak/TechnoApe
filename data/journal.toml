@@ -559,7 +559,7 @@ age = "steam"
 title = "Chest"
 question = "The hands are full. Somewhere to keep things?"
 text = "Make a chest from 8 planks around an empty grid cell. Place it to store items."
-known_by = ["have:chest"]
+known_by = ["have:chest", "have:copper chest", "have:iron chest", "have:steel chest"]
 group = "wood"
 at = [5, 6]
 
@@ -1122,7 +1122,7 @@ age = "electric"
 title = "Transformers and power poles"
 question = "How does power cross a valley?"
 text = "A transformer (100 kW) steps a network up to 11 kV and a second one steps it down at the far end. Set a power pole touching each, wooden ones 24 m apart or steel 48 m, and right click pole after pole with a line coil to string them. Their insulators are clay fired at 1250 C."
-known_by = ["have:transformer", "have:wooden power pole", "have:steel power pole", "have:line coil", "have:porcelain insulator"]
+known_by = ["have:pole transformer", "have:wooden power pole", "have:steel power pole", "have:line coil", "have:porcelain insulator"]
 group = "power"
 at = [1, 3]
 

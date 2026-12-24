@@ -1447,7 +1447,7 @@ fn a_weak_bench_fills_by_what_it_is_given_and_its_window_by_the_kilojoule() {
 /// transformer down to a lamp (`low`); client 0 strings it when `strung`.
 fn pole_line(gap: i32, low: &'static str, strung: bool) -> (Server, Vec<Link<ToServer, ToClient>>, Vec<Block>, String) {
     let (mut s, l) = server_with(1);
-    let put = [(0, 0, 0, "electric flywheel"), (1, 0, 0, low), (2, 0, 0, "wooden power pole"), (2 + gap, 0, 0, "wooden power pole"), (3 + gap, 0, 0, "transformer"), (4 + gap, 0, 0, "electric lamp")];
+    let put = [(0, 0, 0, "electric flywheel"), (1, 0, 0, low), (2, 0, 0, "wooden power pole"), (2 + gap, 0, 0, "wooden power pole"), (3 + gap, 0, 0, "pole transformer"), (4 + gap, 0, 0, "electric lamp")];
     let b = machines_at(&mut s, &l[0], &put);
     coils_in_hand(&mut s, 5);
     let said = if strung { s.string(0, b[2], b[3]) } else { String::new() };
@@ -1472,15 +1472,15 @@ fn coils_lying(s: &Server) -> u16 {
 #[test]
 fn a_pole_line_carries_power_where_strung() {
     let lit = |s: &Server, b: &[Block]| s.world.block(b[5]) == BLOCKS.id("electric lamp lit");
-    let (s, _l, b, _) = pole_line(20, "transformer", false);
+    let (s, _l, b, _) = pole_line(20, "pole transformer", false);
     assert!(!lit(&s, &b), "poles in reach but not strung");
-    let (s, l, b, said) = pole_line(20, "transformer", true);
+    let (s, l, b, said) = pole_line(20, "pole transformer", true);
     assert!(lit(&s, &b), "lit across 20 m of line: {said}");
     assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Spans(v) if v.len() == 1 && [v[0].0, v[0].1].contains(&b[2]) && [v[0].0, v[0].1].contains(&b[3]))), "the clients told");
     let (flow, _, loss, _) = s.cable_flow(b[2]).expect("a pole reads its line");
     eprintln!("the pole reads {flow} W, {loss} W lost");
     assert!((flow - 60.0).abs() < 1e-6 && loss < 0.01, "{flow} {loss}");
-    let (s, _l, b, said) = pole_line(25, "transformer", true);
+    let (s, _l, b, said) = pole_line(25, "pole transformer", true);
     assert!(!lit(&s, &b) && said.starts_with("too far") && s.span_list().is_empty(), "25 m is past a wooden pole's reach: {said}");
     let (s, _l, b, _) = pole_line(20, "copper cable", true);
     assert!(!lit(&s, &b), "a pole joins a cable only through a transformer");
@@ -1489,7 +1489,7 @@ fn a_pole_line_carries_power_where_strung() {
 /// [draft] A strung span is kept by a save and found again by its load, the lamp across it lit again; a save without the tail has none.
 #[test]
 fn a_strung_span_survives_save_and_load() {
-    let (s, _l, b, _) = pole_line(20, "transformer", true);
+    let (s, _l, b, _) = pole_line(20, "pole transformer", true);
     let save = s.snapshot();
     assert_eq!(save.spans.len(), 1);
     let mut back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
@@ -1504,7 +1504,7 @@ fn a_strung_span_survives_save_and_load() {
 /// [draft] A pole dug takes its lines down: no span is left, the lamp goes dark, and the line's coil lies where the pole stood.
 #[test]
 fn digging_a_pole_drops_its_lines_coils() {
-    let (mut s, _l, b, _) = pole_line(20, "transformer", true);
+    let (mut s, _l, b, _) = pole_line(20, "pole transformer", true);
     let coils = coils_lying;
     assert_eq!(coils(&s), 0);
     s.world.set_block(b[3], AIR);
@@ -1518,7 +1518,7 @@ fn digging_a_pole_drops_its_lines_coils() {
 /// [draft] A creative-strung line costs its coil too (review, 2026-12-18).
 #[test]
 fn a_creative_player_pays_a_coil_for_a_line() {
-    let (s, _l, _b, said) = pole_line(20, "transformer", true);
+    let (s, _l, _b, said) = pole_line(20, "pole transformer", true);
     assert!(s.clients[0].creative && said.starts_with("strung"), "{said}");
     let h = s.clients[0].hand as usize;
     assert_eq!(s.clients[0].slots[h].map(|st| st.n), Some(4), "one of the five coils went into the line");
@@ -1541,7 +1541,7 @@ fn a_line_on_an_unloaded_body_is_kept_by_a_load() {
 /// the lines now past it, their coils on the ground (the review, 2026-12-18).
 #[test]
 fn a_line_leaves_with_its_pole_or_its_reach() {
-    let (mut s, _l, b, _) = pole_line(20, "transformer", true);
+    let (mut s, _l, b, _) = pole_line(20, "pole transformer", true);
     s.world.set_block(b[3], AIR);
     wait(&mut s, 1.0);
     assert!(s.span_list().is_empty() && coils_lying(&s) == 1, "{:?} {}", s.span_list(), coils_lying(&s));
@@ -1572,7 +1572,7 @@ fn a_span_through_a_hill_is_refused() {
 /// [draft] A block placed into a strung line's path is refused, as into a cell a player stands in; one beside it is placed.
 #[test]
 fn a_block_placed_into_a_line_is_refused() {
-    let (mut s, l, b, said) = pole_line(20, "transformer", true);
+    let (mut s, l, b, said) = pole_line(20, "pole transformer", true);
     assert!(said.starts_with("strung"), "{said}");
     let mid = engine::lines::curve(&s.world, b[2], b[3])[4];
     let cell = s.world.block_at(mid);
