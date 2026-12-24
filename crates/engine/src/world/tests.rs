@@ -1123,7 +1123,7 @@ fn a_column_with_many_edits_has_its_blocks_gaps() {
 /// frame and back unchanged, what stands there turns with them, and panels see the sun rise and set.
 #[test]
 fn a_world_that_turns_on_its_own_is_landed_on_and_lit() {
-    let mut w = World::new(12288, 3320, 1);
+    let mut w = World::new(12288, 3328, 1);
     for name in ["Hyperion", "Phoebe", "Nereid", "Mars"] {
         let b = crate::bodies::find(name).unwrap();
         let r = w.bodies[b].radius;
