@@ -148,6 +148,11 @@ pub(crate) fn line(sign: Sign, text: impl Into<String>, ink: [f32; 4]) -> Line {
     Line { sign, text: text.into(), ink }
 }
 
+/// What the game calls the world of row `r`, the first line of its card (`saying` in data/bodies.toml).
+pub(crate) fn saying(r: &engine::bodies::Row) -> Option<Line> {
+    r.saying.as_ref().map(|s| line(Sign::Bare, s.as_str(), WHITE))
+}
+
 /// The most letters a line of the card has.
 #[cfg(test)]
 pub(crate) const BRIEF: usize = 40;
@@ -488,6 +493,14 @@ mod tests {
         for p in engine::orbit::PAYLOADS.iter() {
             assert!(p.brief.len() <= BRIEF, "{}", p.name);
         }
+    }
+
+    /// The developer, 2026-12-24: Pluto is "Our favourite DWARF planet", and only Pluto.
+    #[test]
+    fn plutos_card_says_what_it_is() {
+        let said: Vec<_> = engine::bodies::BODIES.iter().filter_map(|r| Some((r.name.as_str(), saying(r)?.text))).collect();
+        assert_eq!(said, [("Pluto", "Our favourite DWARF planet".to_string())]);
+        assert!(said.iter().all(|s| s.1.len() <= BRIEF));
     }
 
     #[test]
