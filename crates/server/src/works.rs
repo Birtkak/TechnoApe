@@ -5,7 +5,7 @@
 //! shortcut: a machine's waste heat goes out through the hull, and the vacuum it may want is outside; no pipes, lamps or other wired blocks work.
 //! shortcut: a small ship's machines stand still as they did; it lands, and they work there.
 use super::*;
-use engine::furnace::{Furnace, FUEL, OUTS};
+use engine::furnace::{Furnace, FUEL, INS, OUTS};
 use engine::power::{Kind, MACHINES};
 use engine::recipes::{mass, FurnaceDef, RECIPES};
 use engine::rigid::Rigid;
@@ -104,16 +104,16 @@ fn stow(chests: &mut Chests, cells: &[IVec3], s: Stack) -> u16 {
 }
 
 /// Every (item, count) of `list` moved out of the chests at `cells` by `to`, or nothing at all.
-fn fetch(chests: &mut Chests, cells: &[IVec3], list: &[(u16, u16)], f: &mut Furnace) -> bool {
+fn fetch(chests: &mut Chests, cells: &[IVec3], list: &[(u16, u16)], f: &mut Furnace, assembles: bool) -> bool {
     let from = |c: &(IVec3, Vec<Slot>)| cells.contains(&c.0);
-    let has = |item: u16| chests.iter().filter(|c| from(c)).flat_map(|c| c.1.iter().flatten()).filter(|s| s.item == item).map(|s| s.n as u32).sum::<u32>();
+    let has = |item: u16| chests.iter().filter(|c| from(c)).flat_map(|c| c.1.iter().flatten()).filter(|s| engine::furnace::serves(**s, item, assembles)).map(|s| s.n as u32).sum::<u32>();
     if list.iter().any(|&(item, n)| has(item) < n as u32) {
         return false;
     }
     let (was, mut new) = (f.clone(), chests.clone());
     for &(item, mut n) in list {
         for s in new.iter_mut().filter(|c| from(c)).flat_map(|c| c.1.iter_mut()) {
-            let Some(o) = s.filter(|o| o.item == item && n > 0) else { continue };
+            let Some(o) = s.filter(|o| n > 0 && engine::furnace::serves(*o, item, assembles)) else { continue };
             let take = n.min(o.n);
             if !f.load(Stack { n: take, ..o }) {
                 *f = was;
@@ -215,7 +215,7 @@ impl Server {
             let (Some(def), Some(j)) = (runs(m), furnaces.iter().position(|f| f.0 == c)) else { continue };
             let f = &mut furnaces[j].1;
             for l in f.again(def, &RECIPES) {
-                if fetch(chests, cells, &l, f) {
+                if fetch(chests, cells, &l, f, def.assembles) {
                     break;
                 }
             }
@@ -258,13 +258,15 @@ impl Server {
             let source = matches!(MACHINES.of(def.block).map(|r| r.kind), Some(Kind::Dynamo { .. }));
             let drive = if source { asked } else if work { share } else { 0.0 };
             let f = &mut furnaces[j].1;
-            let (before, fuel) = (water(f), f.slots[FUEL]);
+            let (before, fuel, had) = (water(f), f.slots[FUEL], INS.map(|i| f.slots[i].map(|s| s.item)));
             let moved = f.step(def, &RECIPES, dt as f32 * geared, drive as f32);
             self.removed += before - water(f);
             if f.doing.is_some() && !def.assembles && !def.generates {
                 f.choice = f.doing.clone();
             }
-            for o in OUTS {
+            // (and the empty container a work left where it stood)
+            let left = INS.into_iter().zip(had).filter(|(i, had)| had.is_some() && f.slots[*i].is_some_and(|s| Some(s.item) != *had)).map(|x| x.0).collect::<Vec<_>>();
+            for o in OUTS.into_iter().chain(left) {
                 if let Some(s) = f.slots[o] {
                     let left = stow(chests, &cells[..*stores], s);
                     f.slots[o] = (left > 0).then_some(Stack { n: left, ..s });

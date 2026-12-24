@@ -1021,6 +1021,23 @@ fn machines_work_aboard_a_huge_ship() {
     s.ships[0].charge.clear();
     run(&mut s, 1.0);
     assert_eq!(s.caught_aboard(here, rod), 20, "no power, no catch");
+    // a work that leaves its container empty goes on too: the empty one into the chest, a half full one left alone
+    s.world.rigid.get_mut(ship).unwrap().set_cell(press, BLOCKS.id("chemical reactor"));
+    s.world.rigid.changed(ship);
+    s.ships[0].furnaces.clear();
+    let (tank, lox, can) = (item("methane tank"), item("oxygen tank"), item("empty canister"));
+    let two = |i: u16, n: u16| [Some(Stack::new(i, n)); 2];
+    let hold: Vec<Slot> = two(tank, 1).into_iter().chain(two(lox, 1)).chain(two(can, ITEMS.stack(can).min(16))).collect();
+    s.ships[0].chests = vec![(chest, hold.into_iter().chain(vec![None; items::CHEST_SLOTS - 6]).collect())];
+    let mut f = engine::furnace::Furnace::default();
+    f.choice = engine::recipes::RECIPES.works.iter().find(|w| w.input.0 == tank && w.inputs().any(|p| p.0 == can)).map(|w| w.name.clone());
+    s.ships[0].furnaces.push((press, f));
+    s.ships[0].charge = vec![(pack, 1.0e7)];
+    run(&mut s, 60.0);
+    assert_eq!((count(&s, item("propellant canister")), count(&s, item("empty tank")), count(&s, tank)), (32, 4, 0), "{:?}", s.ships[0].furnaces);
+    s.world.rigid.get_mut(ship).unwrap().set_cell(press, BLOCKS.id("hydraulic press"));
+    s.world.rigid.changed(ship);
+    s.ships[0].furnaces = vec![(press, { let mut f = engine::furnace::Furnace::default(); f.choice = engine::recipes::RECIPES.works.iter().find(|w| w.input.0 == ingot && w.machine == Some(BLOCKS.id("hydraulic press"))).map(|w| w.name.clone()); f })];
     // a magnet motor beside it drives it half as fast again, as on the ground
     let mut in_ten = |s: &mut Server| {
         s.ships[0].charge = vec![(pack, 1.0e7)];

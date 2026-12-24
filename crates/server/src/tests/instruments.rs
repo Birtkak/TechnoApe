@@ -302,6 +302,8 @@ fn heavy_ice_melts_unless_it_is_kept_cold() {
     s.clients[0].creative = false;
     s.clients[0].slots[0] = Some(Stack::new(ice, 20));
     let made = s.item_made.get(&ice).copied().unwrap_or(0);
+    let iced = |s: &Server| s.matter_out.values().sum::<f64>();
+    let out = iced(&s);
     for _ in 0..30 * TICK_HZ as usize {
         s.tick();
     }
@@ -309,4 +311,5 @@ fn heavy_ice_melts_unless_it_is_kept_cold() {
     assert_eq!((n(1), n(2), n(3)), (21, 17, 17), "with power, without, in a chest");
     assert_eq!(s.clients[0].slots[0].map(|x| x.n), Some(17));
     assert_eq!(s.item_made[&ice] - made, -11);
+    assert!((iced(&s) - out - 11.0 * engine::recipes::mass(ice)).abs() < 1.0, "its water counted once");
 }

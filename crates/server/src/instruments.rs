@@ -380,9 +380,11 @@ impl Server {
             }
             n
         };
+        // (aboard a ship it is as warm as in her hold)
+        let warm = |s: &Server, p: DVec3| super::dangers::aboard(&s.ships, &s.world, p).is_some() || s.air_c(s.world.block_at(p)) > 0.0;
         let mut gone = 0;
         for i in 0..self.clients.len() {
-            if has(&self.clients[i].slots) && !self.clients[i].creative && self.air_c(self.world.block_at(self.clients[i].phys.pos)) > 0.0 {
+            if has(&self.clients[i].slots) && !self.clients[i].creative && warm(self, self.clients[i].phys.pos) {
                 gone += melt(&mut self.clients[i].slots);
                 self.clients[i].inv_dirty = true;
             }
@@ -391,7 +393,7 @@ impl Server {
         // (a world no one is on stands still: its fridges can't be seen)
         for k in self.chests.iter().filter(|c| has(c.1) && self.world.loaded(unkey(*c.0).body as usize)).map(|c| *c.0).collect::<Vec<_>>() {
             let b = unkey(k);
-            let kept = self.world.block(b) == fridge && (self.elec.share(k) > 0.0 || self.fridge_cold(b));
+            let kept = self.world.block(b) == fridge && (self.elec.cools(k) || self.fridge_cold(b));
             if !kept && self.air_c(b) > 0.0 {
                 gone += melt(self.chests.get_mut(&k).unwrap());
             }
@@ -403,7 +405,7 @@ impl Server {
         }
         gone += self.ships.iter_mut().flat_map(|s| s.chests.iter_mut()).map(|c| melt(&mut c.1)).sum::<i64>();
         if gone > 0 {
-            self.book(*ICE, -gone);
+            *self.item_made.entry(*ICE).or_default() -= gone;
             *self.matter_out.entry("melted").or_default() += engine::recipes::mass(*ICE) * gone as f64;
         }
     }

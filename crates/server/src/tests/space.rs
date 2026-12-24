@@ -603,5 +603,37 @@ fn a_methane_rocket_carries_sixteen_stacks_and_lands_empty() {
     secs(&mut s, 2);
     assert_eq!((count(&s, far, "steel plate"), count(&s, far, "supply pod"), count(&s, far, "empty methane rocket"), count(&s, far, "methane rocket")), (112, 1, 1, 0));
     assert_eq!(ledger(&s), had, "none made or lost on the way");
+    // empties are cargo like any other: a carrier rocket that brings some comes back itself, and takes the pad that is no use to a methane rocket
+    let part = Block { pos: far.pos + glam::IVec3::X * 4, ..far };
+    put(&mut s, part, "landing pad");
+    fill(&mut s, far, &[]);
+    fill(&mut s, part, &[("coal", 1)]);
+    let fly = |s: &mut Server| {
+        s.space.hand.insert(key(b));
+        secs(s, 13);
+        let t = s.world.time;
+        s.space.kept.flights.iter_mut().for_each(|f| f.lands = t);
+        let n = s.space.kept.flights.len();
+        secs(s, 2);
+        n
+    };
+    let empties = [("supply pod", 1), ("carrier rocket", 1), ("propellant canister", 16), ("propellant canister", 8), ("empty methane rocket", 1), ("empty methane rocket", 1)];
+    fill(&mut s, b, &empties);
+    assert_eq!(fly(&mut s), 1, "{:?}", rows(&s, b));
+    assert_eq!((count(&s, part, "empty methane rocket"), count(&s, part, "carrier rocket"), count(&s, far, "carrier rocket")), (2, 1, 0));
+    // down with no pad left the hull that flew is lost, and nothing else
+    fill(&mut s, b, &[("supply pod", 1), ("methane rocket", 1), ("empty methane rocket", 1), ("steel plate", 5)]);
+    s.space.hand.insert(key(b));
+    secs(&mut s, 13);
+    assert_eq!(s.space.kept.flights.len(), 1, "{:?}", rows(&s, b));
+    for p in [far, part] {
+        put(&mut s, p, "air");
+        s.chests.remove(&key(p));
+    }
+    let t = s.world.time;
+    s.space.kept.flights[0].lands = t;
+    secs(&mut s, 2);
+    let pod = s.chests.iter().filter(|c| c.0 != &key(b)).flat_map(|c| c.1.iter().flatten()).filter(|x| x.item == ITEMS.named("empty methane rocket").unwrap()).map(|x| (x.n, x.payload)).collect::<Vec<_>>();
+    assert_eq!(pod, [(1, 0)], "{:?}", s.space.kept.flights.len());
     drop(l);
 }

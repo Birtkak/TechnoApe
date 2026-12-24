@@ -240,9 +240,16 @@ pub(super) fn gantry_stacks(m: u16, slots: &[Slot], item: u16) -> Option<usize> 
 }
 
 /// Whether a gantry that holds `slots` sends its supply pod on a methane rocket.
-fn on_methane(slots: &[Slot]) -> bool {
+pub(super) fn on_methane(slots: &[Slot]) -> bool {
     let methane = ITEMS.named(orbit::METHANE);
     slots.iter().flatten().any(|s| Some(s.item) == methane)
+}
+
+/// The payload that marks the empty methane rocket in a flight's cargo as the one that flies it.
+const FLOWN: u64 = 1;
+
+pub(super) fn is_flown(s: &Stack) -> bool {
+    s.payload != 0 && Some(s.item) == ITEMS.named(orbit::METHANE_SPENT)
 }
 
 /// The stacks its supply pod carries.
@@ -382,7 +389,7 @@ impl Server {
                 }
                 if p.kind == Does::Supply && self.pad_for(b, to).is_none() {
                     if self.space.pads.iter().any(|k| unkey(*k).body == to) {
-                        lacks.push(format!("Room on the landing pad on {name}"));
+                        lacks.push(if methane { format!("A clear landing pad on {name}") } else { format!("Room on the landing pad on {name}") });
                     } else if self.beacon(to).is_none() {
                         lacks.push(if to == 0 { format!("A landing pad on {name}") } else { format!("A probe or a landing pad on {name}") });
                     }
@@ -444,12 +451,12 @@ impl Server {
         kept.flights.iter().filter(|f| f.to == pad.body && f.kind == Does::Supply && kept.to_pad.get(&key(f.gantry)) == Some(&pad)).count()
     }
 
-    /// Where a supply pod from the gantry at `g` comes down on body `to`: the pad picked while it has room, else the roomiest once each has kept room for those that
-    /// picked it, else any with room.
+    /// Where a supply pod from the gantry at `g` comes down on body `to`: the pad picked while it has room, else one that has room once each has kept it for those that
+    /// picked it, the fullest that will do (a methane rocket needs a clear one), else any with room.
     fn pad_lands(&self, g: Block, to: u16, need: usize) -> Option<Block> {
         let room = |b: Block| (self.pad_free(key(b)) >= need) as usize;
         let picked = self.space.kept.to_pad.get(&key(g)).copied().filter(|p| p.body == to && room(*p) > 0);
-        picked.or_else(|| self.space.pads.iter().map(|k| unkey(*k)).filter(|b| b.body == to && room(*b) > 0).max_by_key(|b| (room(*b) as i64 - self.pad_picked(*b) as i64, self.pad_free(key(*b)))))
+        picked.or_else(|| self.space.pads.iter().map(|k| unkey(*k)).filter(|b| b.body == to && room(*b) > 0).max_by_key(|b| (room(*b) as i64 - self.pad_picked(*b) as i64, std::cmp::Reverse(self.pad_free(key(*b))))))
     }
 
     /// The free slots of the landing pad at `k`.
@@ -560,7 +567,7 @@ impl Server {
             return false;
         }
         let slots = &self.chests[&k];
-        let full = if p.kind == Does::Fuel { self.tanker_load(slots, p.fuel).iter().filter(|s| s.n >= ITEMS.stack(s.item)).count() >= TANKER } else { self.cargo(slots, p).iter().filter(|i| slots[**i].is_some_and(|s| s.n >= ITEMS.stack(s.item))).count() >= pod_on(slots) };
+        let full = if p.kind == Does::Fuel { self.tanker_load(slots, p.fuel).iter().filter(|s| s.n >= ITEMS.stack(s.item)).count() >= TANKER } else { self.cargo(slots, p).iter().filter(|i| slots[**i].is_some_and(|s| s.n >= ITEMS.stack(s.item))).count() >= pod_on(slots) || on_methane(slots) && slots.iter().all(Option::is_some) && self.cargo(slots, p).iter().all(|i| slots[*i].is_some_and(|s| s.n >= ITEMS.stack(s.item))) };
         let n = self.space.waited.entry(k).or_insert(0);
         *n += 1;
         !full && *n <= WAIT_S
@@ -641,8 +648,8 @@ impl Server {
         if slots.iter().any(Option::is_some) {
             self.chests.insert(k, slots);
         }
-        // (a methane rocket flies among its cargo, empty: what a landing pad gets back)
-        cargo.extend(ITEMS.named(orbit::METHANE_SPENT).filter(|_| methane).map(|i| Stack::new(i, 1)));
+        // (a methane rocket flies among its cargo, empty: what a landing pad gets back; marked, for empties can be cargo too)
+        cargo.extend(ITEMS.named(orbit::METHANE_SPENT).filter(|_| methane).map(|i| Stack { payload: FLOWN, ..Stack::new(i, 1) }));
         for s in cargo.iter().filter(|_| p.kind == Does::Fuel) {
             let Some((e, n)) = crate::station::fuel_of(s.item).and_then(|f| f.leaves.as_ref()).and_then(|(e, n)| Some((ITEMS.named(e)?, *n as u16 * s.n))) else { continue };
             self.book(e, n as i64);
@@ -708,7 +715,7 @@ impl Server {
     }
 
     /// `n` of `item` come into the world (or left it, under 0) by rocket: the ledgers'.
-    pub(super) fn book(&mut self, item: u16, n: i64) {
+    fn book(&mut self, item: u16, n: i64) {
         *self.item_made.entry(item).or_default() += n;
         *self.matter_out.entry("launched").or_default() -= n as f64 * mass(item);
     }
@@ -968,12 +975,11 @@ impl Server {
             }
             // a pod bound for a landing pad comes down on it whole: the rocket and the pod are there to fly again
             if let Some(pad) = self.pad_lands(f.gantry, f.to, pad_slots(&f)).filter(|_| f.kind == Does::Supply) {
-                let spent = ITEMS.named(orbit::METHANE_SPENT);
-                let methane = spent.is_some() && f.cargo.last().map(|s| s.item) == spent;
+                let methane = f.cargo.iter().any(is_flown);
                 let home = [Some(orbit::of(Does::Supply).item), ITEMS.named(orbit::ROCKET).filter(|_| !methane)].into_iter().flatten().map(|i| Stack::new(i, 1));
                 let n = f.cargo.len() - methane as usize;
                 let mut rest = Vec::new();
-                for s in f.cargo.into_iter().chain(home) {
+                for s in f.cargo.into_iter().map(|s| if is_flown(&s) { Stack { payload: 0, ..s } } else { s }).chain(home) {
                     self.book(s.item, s.n as i64);
                     let left = self.fill(pad, s);
                     if left > 0 {
@@ -1028,7 +1034,7 @@ impl Server {
             } else {
                 // (its rocket is lost with no pad under it)
                 let mut held = f.cargo;
-                held.retain(|s| Some(s.item) != ITEMS.named(orbit::METHANE_SPENT));
+                held.retain(|s| !is_flown(s));
                 for s in &held {
                     self.book(s.item, s.n as i64);
                 }

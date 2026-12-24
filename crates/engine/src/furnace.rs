@@ -115,6 +115,11 @@ fn feeds(w: &Work, s: Stack, item: u16) -> bool {
     if w.assembled { s.item == item && s.payload == 0 } else { is_input(s, item, !empties(w)) }
 }
 
+/// Whether stack `s` out of a chest serves as `item` for a work: a container of it full, nothing half used in an assembler.
+pub fn serves(s: Stack, item: u16, assembles: bool) -> bool {
+    if assembles { s.item == item && s.payload == 0 } else { is_input(s, item, true) }
+}
+
 fn room(out: Slot, s: (u16, u16)) -> bool {
     out.map_or(s.1 <= ITEMS.stack(s.0), |o| o.item == s.0 && o.payload == 0 && o.n + s.1 <= ITEMS.stack(s.0))
 }
