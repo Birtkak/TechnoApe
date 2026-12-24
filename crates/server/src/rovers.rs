@@ -584,7 +584,7 @@ impl Server {
             (c.seat, c.rides) = (None, false);
             (c.phys.pos, c.phys.vel) = (foot, DVec3::ZERO);
             c.player.pos = foot.to_array();
-            c.tell(Notice::new(Tone::Good, "rover", "It hangs on the ship", "Its battery fills there. Look at it from a door to get in or to empty its crate"));
+            c.tell(Notice::new(Tone::Good, "rover", "It hangs on the ship", "It charges there. From a door: get in, or empty its crate"));
         }
         true
     }
