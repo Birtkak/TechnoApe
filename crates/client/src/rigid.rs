@@ -837,14 +837,14 @@ mod tests {
         assert!(hole_bits(&w, &s, at, now, &[], Some((hole, THROWN_S + 0.1)), 9.0).is_empty());
     }
 
-    /// An engine's fire is one stream without a gap, thins to its end, and lies along the ground it meets.
-    /// A ship that drifts, however fast, has no fire; one that hovers has some; and the server's word goes with its body.
+    /// An engine that does not burn has no fire, one that burns a little has some, and more the harder it burns.
     #[test]
     fn only_engines_that_burn_have_fire() {
         assert_eq!((flames(0.0), flames(1.0)), (0.0, 1.0));
         assert!(flames(0.125) > 0.4 && flames(0.125) < flames(0.5));
     }
 
+    /// An engine's fire is one stream without a gap, thins to its end, and lies along the ground it meets.
     #[test]
     fn a_plume_is_whole_and_does_not_go_into_the_ground() {
         for t in [0.0, 0.37, 5000.1] {

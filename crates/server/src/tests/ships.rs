@@ -2141,9 +2141,27 @@ fn a_flight_and_a_crash_are_staged() {
             continue;
         }
         run(&mut s, 2.0);
-        let h = drain(&l).into_iter().rev().find_map(|m| if let ToClient::Helm(Some(h)) = m { Some(h) } else { None }).expect("at the helm");
+        let told = drain(&l);
+        // (how hard its engines burn, as everyone is told: braking they do, going round or falling with them off not a bit, and told again for who came later)
+        let id = s.ships[0].body;
+        let burns: Vec<u8> = told.iter().filter_map(|m| if let ToClient::Burns(b) = m { b.iter().find(|b| b.0 == id).map(|b| b.1) } else { None }).collect();
+        match what {
+            "entry" => assert!(burns.iter().any(|b| *b > 0), "{burns:?}"),
+            "hand" => {}
+            _ => assert!(burns.iter().all(|b| *b == 0), "{what}: {burns:?}"),
+        }
+        let h = told.into_iter().rev().find_map(|m| if let ToClient::Helm(Some(h)) = m { Some(h) } else { None }).expect("at the helm");
         if what == "entry" {
             assert!(h.high < 1700.0 && h.speed > 60.0, "{h:?}");
+            // (held at one throttle: told again within `BURNS_ALL`; out: told once that it is)
+            s.ships[0].flight.burn = 1.0;
+            s.burns = [(id, 8)].into();
+            let again = (0..45).any(|_| {
+                s.tick += 1;
+                s.tell_burns();
+                drain(&l).iter().any(|m| matches!(m, ToClient::Burns(b) if b.contains(&(id, 8))))
+            });
+            assert!(again, "never told again");
             continue;
         }
         assert_eq!((h.path.unwrap().stays(), h.steer.is_some()), (what == "orbit", what == "hand"), "{what}: {h:?}");

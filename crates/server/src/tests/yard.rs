@@ -628,12 +628,19 @@ fn a_huge_ship_orbits_just_over_the_air() {
     assert!((1400.0..1700.0).contains(&high(&s)) && s.clients[0].vitals.health == whole, "{}", high(&s));
 }
 
+/// How high over the datum the land as made is under `p` of body `on`.
+fn low_at(w: &World, on: usize, p: DVec3) -> f64 {
+    let b = &w.bodies[on];
+    b.height((p - b.centre).normalize()) - b.radius
+}
+
 /// A huge ship with empty tanks that falls out of its orbit goes on down into the air, where it breaks up ([draft], the developer, 2026-12-24): who is aboard is
-/// told in time, stands on the ground clear of it unhurt, and its pieces come down each with its own bang and hole, no block of it lost. On an airless
+/// told in time, stands on the ground clear of it unhurt, and its pieces come down each with its own bang and hole, next to none of its blocks lost. On an airless
 /// moon it breaks at the ground.
 #[test]
 fn a_huge_ship_with_empty_tanks_breaks_up() {
-    for body in ["Terra", "Luna"] {
+    // (Terra over a deep sea too: its floor lies far under the datum)
+    for (body, sea) in [("Terra", false), ("Terra", true), ("Luna", false)] {
         let (mut s, l, _, id) = in_orbit();
         s.clients[0].aired = true;
         let helm = build(&mut s, id, 64, 20, 12);
@@ -644,7 +651,9 @@ fn a_huge_ship_with_empty_tanks_breaks_up() {
         let ship = s.ships[0].body;
         let on = s.world.find(body).unwrap();
         let (c, r) = (s.world.bodies[on].centre, s.world.bodies[on].radius);
-        let d = DVec3::new(0.6, 0.8, 0.0);
+        let low = |d: DVec3| s.world.bodies[on].height(d) - r;
+        let d = (0..4000).map(|k| DVec3::new((k as f64 * 2.4).cos(), (k as f64 * 2.4).sin(), k as f64 / 2000.0 - 1.0).normalize()).find(|d| sea && low(*d) < -14.0).unwrap_or(DVec3::new(0.6, 0.8, 0.0));
+        assert!(!sea || low(d) < -14.0);
         let helm = s.ships[0].helm;
         let top = s.ring(on).0 + 200.0;
         let b = s.world.rigid.get_mut(ship).unwrap();
@@ -661,8 +670,16 @@ fn a_huge_ship_with_empty_tanks_breaks_up() {
         // (slower across than keeps a ship up over the small moon)
         s.ships[0].flight.v = DVec3::Z.cross(d) * 5.0 - d * 60.0;
         drain(&l);
+        // (built in creative, come down in survival: a fall or a knock would tell)
+        s.clients[0].creative = false;
+        let whole = s.clients[0].vitals.health;
         let (mut told, mut bangs, mut slow, mut torn) = (Vec::new(), Vec::new(), 0.0f64, None);
         for t in 0..1600 {
+            // (the world saved and loaded on its way down: the mark is lost and it hangs; it goes on falling. Over the moon that takes minutes)
+            if let (true, Some(b), Some(k)) = (t == 100 && body == "Terra", s.world.rigid.get(ship), s.ships.first_mut()) {
+                assert!(k.doomed && s.world.altitude(b.pos) < 1440.0, "{:.0}", s.world.altitude(b.pos));
+                (k.doomed, k.flight.v) = (false, DVec3::ZERO);
+            }
             let t0 = std::time::Instant::now();
             s.tick();
             if let (true, Some(b)) = (t % 200 == 0, s.world.rigid.get(ship)) {
@@ -670,6 +687,7 @@ fn a_huge_ship_with_empty_tanks_breaks_up() {
             }
             slow = slow.max(t0.elapsed().as_secs_f64() * 1000.0);
             if torn.is_none() && s.ships.is_empty() {
+                assert!(t > 110);
                 torn = Some(t);
                 println!("{body}: broke after {:.0} s, tick {:.0} ms, {} pieces", t as f64 / TICK_HZ, t0.elapsed().as_secs_f64() * 1000.0, s.world.rigid.list.iter().filter(|b| b.debris).count());
             }
@@ -680,10 +698,13 @@ fn a_huge_ship_with_empty_tanks_breaks_up() {
                 }
             }
         }
-        println!("{body}: {told:?}\nbangs {bangs:?}, slowest tick {slow:.0} ms");
+        println!("{body}, sea {sea}: {told:?}\nbangs {bangs:?}, slowest tick {slow:.0} ms");
         assert!(torn.is_some() && told.iter().any(|t| t.contains("falling")), "{told:?}");
         assert!(told.iter().any(|t| t.contains("broke into")), "{told:?}");
         let me = &s.clients[0];
+        // (put down as it broke, not dropped from up there)
+        let stands = s.world.water_surface(me.phys.pos - phys::up(&s.world, me.phys.pos)).is_some() || s.world.altitude(me.phys.pos) - low_at(&s.world, on, me.phys.pos) < 12.0;
+        assert!(stands && me.vitals.health == whole, "{} up, {} of {whole}", s.world.altitude(me.phys.pos), me.vitals.health);
         assert!(me.vitals.dead.is_none() && !phys::blocked(&s.world, me.phys.pos) && s.world.altitude(me.phys.pos) < 420.0, "{:?} {:.0}", me.vitals.dead, s.world.altitude(me.phys.pos));
         assert!(bangs.len() > if body == "Terra" { 4 } else { 0 } && s.shards.is_empty(), "{bangs:?}");
         // (what fell into a hole's rim or on another's edge drops as its item)

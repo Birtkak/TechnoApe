@@ -87,6 +87,8 @@ const HOLDS: f64 = 0.3;
 const SOON_S: f64 = 5.0;
 /// How far over the air's end the computer of a ship too big to land brings it before it only goes round, m.
 const OVER_AIR: f64 = 300.0;
+/// And this far under it one with empty tanks was falling before the world was loaded, m.
+const UNDER_AIR: f64 = 60.0;
 /// The seconds it takes to come to the speed that needs.
 const CATCH_S: f64 = 1.0;
 /// Of a huge ship's hull so many blocks feel for the ground as it falls.
@@ -184,7 +186,7 @@ pub(super) struct Ship {
     caught: bool,
     sunk: bool,
     /// Too big to land, its tanks empty, and on its way down into the air or onto an airless body faster than a hull bears ([draft]): nothing holds it any
-    /// more and it breaks up. Not saved: found anew.
+    /// more and it breaks up. Not saved: one found well under the air's end is one of these (`fly`).
     pub(super) doomed: bool,
     /// Its pilot asked to get up and there is no room: told once a press of the key.
     cramped: bool,
@@ -1808,7 +1810,8 @@ impl Server {
             self.float_along(&mut s, place, &got_out, &mut out);
             out.sort_unstable();
             out.dedup();
-            if knock > SOFT {
+            // (who is in a huge ship that breaks at the ground is out before it: they were told, and stand clear of it)
+            if knock > SOFT && !s.doomed {
                 let ids: Vec<usize> = struck.into_iter().chain(s.pilot.and_then(|p| self.clients.iter().position(|c| c.player.id == p))).collect();
                 for i in ids {
                     let c = &mut self.clients[i];
@@ -1868,7 +1871,7 @@ impl Server {
 
     /// How hard the engines of every ship in flight burn, to everyone (`ToClient::Burns`): their fire shows and is heard only while they do. An airship's
     /// burner is told by itself (`airship_after`).
-    fn tell_burns(&mut self) {
+    pub(super) fn tell_burns(&mut self) {
         if !self.tick.is_multiple_of(BURNS_TOLD) {
             return;
         }
@@ -2130,16 +2133,20 @@ impl Server {
         // (one too big to land circles there as over a giant, and goes no lower than where the air ends)
         let in_gas = world.bodies[near].gas;
         // (one whose tanks are empty and whose path ends in the air falls through that end and breaks up, as a small ship out of propellant does at the ground;
-        // never while someone aboard is out of the game, `watched`: then the air's end bears it as before)
+        // it does not begin while someone aboard, or in a small ship on it, is out of the game, nor with nobody aboard: then the air's end bears it as before.
+        // One already well under that end was falling when the world was saved, and goes on)
         let falls = -s.flight.v.dot(up);
         let ends = s.craft.orbit && !in_gas && s.flight.fuel <= 0.0 && s.aboard.is_none();
         let sure = falls >= engine::breakup::BREAKS && high < self.ring(near).0 + OVER_AIR && self.path(p, s.flight.v).is_none_or(|p| !p.stays());
-        if ends && !s.doomed && sure && self.watched(s) {
+        let fell = high < self.ring(near).0 - UNDER_AIR;
+        if ends && !s.doomed && (sure || fell) && self.watched_all(s) {
             s.doomed = true;
             // (hundreds of blocks a metre of way would be asked: a part of its hull says where the ground is)
             let every = s.shell.len().div_ceil(FEELS).max(1);
             s.shell = s.shell.iter().copied().step_by(every).collect();
-            self.tell_aboard(s, Tone::Bad, "depth", "The big ship is falling: its tanks are empty. Leave in a small ship if you can");
+            for s in self.ships.iter().filter(|o| o.aboard.is_some_and(|a| a.host == s.body)).chain([&*s]) {
+                self.tell_aboard(s, Tone::Bad, "depth", "The big ship is falling: its tanks are empty. Leave in a small ship if you can");
+            }
         }
         s.doomed &= ends;
         // (over a giant: as deep in its air as a hull holds, one that never lands not into it at all)

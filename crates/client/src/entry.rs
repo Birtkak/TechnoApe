@@ -46,6 +46,8 @@ pub(crate) struct Hot {
     pub way: DVec3,
     pub front: f32,
     pub deep: f32,
+    /// How many of its fire's rings have gone by: counted on frame by frame, so the fire streams on evenly while its heat and length change.
+    pub gone: f32,
 }
 
 impl Hot {
@@ -102,17 +104,23 @@ impl Hull {
         self.front - self.back + self.middling() * (3.0 + 13.0 * heat) * large.max(1.0)
     }
 
-    /// Its fire at time `t`: a cap of white hot air before it, streaks along its sides that leave the hull to be seen, and a tail behind that narrows and burns
+    /// How far apart its fire's rings are, m, and how many go by in a second.
+    fn rings(&self, heat: f32, large: f32) -> (f32, f32) {
+        let r = self.middling();
+        let step = ((0.35 * r + 0.5 + self.long(heat, large)) / RINGS * large.min(1.0)).max(0.3);
+        (step, (30.0 + 60.0 * heat).max(2.0 * r) / step)
+    }
+
+    /// Its fire once `gone` rings of it have gone by: a cap of white hot air before it, streaks along its sides that leave the hull to be seen, and a tail behind that narrows and burns
     /// out, all `large` times as thick for an eye far off. (z is its way; every cube is outside its outline, so none comes into a cabin.)
-    fn fire(&self, heat: f32, t: f32, seed: u32, large: f32) -> impl Iterator<Item = Flame> + '_ {
+    fn fire(&self, heat: f32, gone: f32, seed: u32, large: f32) -> impl Iterator<Item = Flame> + '_ {
         let r = self.middling();
         let cap = 0.35 * r + 0.5;
         let (hull, len) = (cap + self.front - self.back, cap + self.long(heat, large));
         let fine = large.min(1.0);
-        let step = (len / RINGS * fine).max(0.3);
+        let step = self.rings(heat, large).0;
         let ring = (RING as f32 / fine) as u32;
-        let flow = t * (30.0 + 60.0 * heat).max(2.0 * r);
-        let first = (flow / step).floor();
+        let first = gone.floor();
         let rnd = move |i: u32, k: u32| {
             let h = (i ^ seed.wrapping_mul(0x9e37_79b9)).wrapping_mul(0x85eb_ca6b).wrapping_add(k.wrapping_mul(0xc2b2_ae35));
             ((h ^ h >> 15).wrapping_mul(0x2c1b_3c6d) >> 12 & 1023) as f32 / 1023.0
@@ -120,7 +128,7 @@ impl Hull {
         (0..(len / step) as i32).flat_map(move |n| {
             // (each cube keeps its numbers as it streams back)
             let i = (first as i64 - n as i64) as u32;
-            let z = n as f32 * step + flow - first * step;
+            let z = (n as f32 + gone - first) * step;
             (0..ring).filter_map(move |k| {
                 let past = ((z - hull) / (len - hull)).clamp(0.0, 1.0);
                 let thick = if z < cap { 1.0 } else if z < hull { 0.4 + 0.25 * heat } else { 1.0 - 0.45 * past };
@@ -165,7 +173,6 @@ impl App {
         self.liftoff.entry = 0.0;
         let eye = self.view_at();
         let far_from = far_out(&self.world, eye);
-        let t = self.start.elapsed().as_secs_f32() % 1000.0;
         let row = self.fx.set.rows.iter().find(|r| r.name == "entry fire");
         let (mut cubes, mut lamps, mut smoke): (Vec<FxGpu>, _, Option<(f64, Vec<At>, f32)>) = (Vec::new(), Vec::new(), None);
         for s in self.rigid.values_mut().filter(|s| s.body.loose.is_none() && !s.yard && !s.floats()) {
@@ -201,7 +208,9 @@ impl App {
             let to = turned * DQuat::from_mat3(&axes);
             let (heat, r) = (s.hot.heat, hull.middling());
             let large = (off as f32 / (FAR * r.max(1.0))).clamp(FINEST, LARGER);
-            cubes.extend(hull.fire(heat, t, s.body.id, large).map(|f| f.cube(row, pos, to, origin, slot)));
+            // (begun again after an hour's worth: a float counts no finer)
+            s.hot.gone = (s.hot.gone + hull.rings(heat, large).1 * dt) % 65536.0;
+            cubes.extend(hull.fire(heat, s.hot.gone, s.body.id, large).map(|f| f.cube(row, pos, to, origin, slot)));
             let glow = fx::gradient_at(&row.grad, 0.3).map(|x| x * LIT * r.min(LAMP_M) * 0.5 * heat);
             lamps.push((bi as u16, pos + to * DVec3::Z * (hull.front + 0.3 * r) as f64, glow));
             // (the smoke of the nearest alone: billows are the dearest thing to draw)
@@ -253,6 +262,18 @@ mod tests {
         }
     }
 
+    /// The fire streams: a frame on, with its heat changed a little, however long it has burnt, its cubes are where they were but for a frame's way.
+    #[test]
+    fn the_fire_streams_on_while_its_heat_changes() {
+        let (h, dt) = (tower(), 0.01);
+        for gone in [3.2, 41_234.2] {
+            let (a, b) = (h.fire(0.5, gone, 5, 1.0), h.fire(0.501, gone + h.rings(0.501, 1.0).1 * dt, 5, 1.0));
+            let (a, b): (Vec<Flame>, Vec<Flame>) = (a.collect(), b.collect());
+            let near = a.iter().filter(|f| b.iter().any(|g| g.at.distance(f.at) < 1.0 && (g.size - f.size).abs() < 0.02)).count();
+            assert!(near * 100 > a.len() * 90, "{near} of {} at {gone}", a.len());
+        }
+    }
+
     /// Only the blocks the wind meets glow, near the front of the hull, and none of a cold one.
     #[test]
     fn the_side_the_wind_meets_glows() {
@@ -260,7 +281,7 @@ mod tests {
         let id = all.spawn(IVec3::splat(8), vec![engine::blocks::BLOCKS.id("ship hull"); 512], DVec3::ZERO, DQuat::IDENTITY, false);
         let b = all.get(id).unwrap();
         let com = DVec3::splat(4.0);
-        let hot = Hot { heat: 1.0, way: DVec3::NEG_Z, front: 4.0, deep: 4.0 };
+        let hot = Hot { heat: 1.0, way: DVec3::NEG_Z, front: 4.0, deep: 4.0, gone: 0.0 };
         let glow = |h: Hot, z: i32| h.ember(b, com, IVec3::new(0, 3, z)) >> 24;
         assert!(glow(hot, 0) > 40 && glow(hot, 7) == 0 && (1..glow(hot, 0) / 2 + 1).contains(&glow(hot, 1)), "{} {}", glow(hot, 0), glow(hot, 7));
         assert_eq!(glow(Hot::default(), 0), 0);

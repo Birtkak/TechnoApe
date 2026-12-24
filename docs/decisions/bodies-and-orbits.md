@@ -1030,6 +1030,22 @@ weakpoitns". The rest is a taste default, chosen in the developer's absence:
 - Doors and beds at a break come out whole, as items. Pieces slide at 20 m/s at the most, and a large one's contact points are thinned to about 240 for the server's sake.
 - Those aboard are hurt by the knock as before and thrown clear of the wreck. An airship does not break: its bag gives way.
 
+### A ship burns as it comes in, its engines flame only when they burn, and a huge ship breaks up [[draft], 2026-12-24]
+
+The developer, 2026-12-24, to a list with both ("ships glow entering air", "true engine flames and huge ships that break"): "ALL OF THEM. great suggestions". The numbers are taste defaults, not judged yet:
+
+- **Heat is for the eye and the ear, it harms nothing.** `engine::entry::heat`, 0 to 1, from the speed and the air's density where the body is: nothing under some 85 m/s over Terra,
+  whole at 240, a little sooner in thick air (Venus) and later in thin (Mars), nothing without air or while it climbs. The client reckons it for every body it sees, so wrecks burn too, and nothing is on the wire.
+  *Dropped: heat that damages, or a heat shield to build: a chore on every landing.*
+- Drawn (`client::entry`): white hot air before the hull, fire along it outside its outline, a tail, the hull's foremost blocks red hot, smoke from the nearest body alone. From
+  far the fire is drawn larger, as a falling star is seen. The loop `ship.entry` and the shaking go by the heat and the distance.
+- **Engines flame by the truth**: the server tells each ship's throttle (`ToClient::Burns`, at most 4 times a second for what changed, all that burn every 2 s). Before, the client guessed from the speed and
+  a drifting or empty ship flamed.
+- **A huge ship breaks up only when its tanks are empty and its path ends in the air** (`Ship::doomed`): those aboard are told in time, at 1,000 m it parts at its weakest planes (ADR 0640) into at most 8 pieces, each of which
+  burns, falls and strikes with its own bang and hole; who is aboard stands on the ground unhurt, no block is lost but in the holes. On a moon without air it breaks at the ground.
+  With propellant, or while someone aboard is out of the game, the air's end bears it as before.
+  This amends the huge ships' orbits: "the air's end is a floor, a huge ship never crashes" holds only with fuel.
+
 ### The pilot sees in the sky where the ship goes with its engines off (ADR 0642, 2026-12-23)
 
 One of the proposals for flight (2026-12-23), to which the developer said "all of them". `client::path`, over 1,500 m, from the pilot's seat only:

@@ -56,9 +56,16 @@ pub(super) fn aboard(ships: &[Ship], world: &World, eye: DVec3) -> Option<([f64;
 
 impl Server {
     /// Whether everyone aboard ship `s` is in the game, and someone is. (One with no name can't come back to it, so isn't waited for.)
-    pub(super) fn watched(&self, s: &Ship) -> bool {
+    fn watched(&self, s: &Ship) -> bool {
         let here = |n: &String| self.clients.iter().any(|c| c.player.name == *n);
         s.riders.keys().any(here) && s.riders.keys().all(|n| n.is_empty() || here(n))
+    }
+
+    /// `watched` of a huge ship and the small ones on it together: everyone in them is in the game, and someone is.
+    pub(super) fn watched_all(&self, s: &Ship) -> bool {
+        let here = |n: &String| self.clients.iter().any(|c| c.player.name == *n);
+        let on = || self.ships.iter().filter(|o| o.aboard.is_some_and(|a| a.host == s.body)).flat_map(|o| o.riders.keys()).chain(s.riders.keys());
+        on().any(here) && on().all(|n| n.is_empty() || here(n))
     }
 
     /// Ship k's dangers a tick on.

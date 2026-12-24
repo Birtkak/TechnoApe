@@ -201,7 +201,8 @@ impl Server {
     /// Those aboard wreck `s` thrown clear of it, `far` m from `mid`, on the ground under there, however high that is; one who left the server aboard finds
     /// itself there. `say`: what each is told, before how many `parts` it is in and under that.
     fn thrown_clear(&mut self, s: &Ship, up: DVec3, mid: DVec3, far: f64, say: (&str, &str), parts: usize) {
-        let deep = far * 4.0 + self.world.altitude(mid).max(0.0);
+        // (down to under the lowest ground: plains and sea floors lie under the datum)
+        let deep = far * 4.0 + self.world.altitude(mid).max(0.0) + engine::world::CRUST;
         let (a, b) = up.any_orthonormal_pair();
         for (n, name) in s.riders.keys().enumerate() {
             let t = n as f64 * 2.4;
