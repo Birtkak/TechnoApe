@@ -166,6 +166,39 @@ fn a_route_is_stopped_and_its_pad_picked() {
     assert!(s.space.kept.to_pad.is_empty() && matches!(s.ready(b), crate::space::Ready::Go(_)));
 }
 
+/// Gantries that picked a pad and ones that did not share the room: no more leave than all pads take, and a pod whose place is gone lands on any with room.
+#[test]
+fn picked_and_other_pods_share_the_room_of_the_pads() {
+    let (mut s, _l, b) = pad(&[]);
+    let luna = s.world.bodies.iter().position(|b| b.name == "Luna").unwrap() as u16;
+    let pads = [0, 5].map(|x| Block { body: luna, pos: b.pos + glam::IVec3::X * x, ..b });
+    let two = Block { pos: b.pos + glam::IVec3::X * 6, ..b };
+    put(&mut s, two, "launch gantry");
+    for p in pads {
+        put(&mut s, p, "landing pad");
+    }
+    let load = [("supply pod", 1), ("carrier rocket", 1), ("propellant canister", 24), ("stone", 64)];
+    fill(&mut s, pads[1], &[("stone", 1); 18]);
+    fill(&mut s, two, &load);
+    s.pick_pad(two, Some(pads[0]));
+    let ok = |s: &Server| matches!(s.ready(two), crate::space::Ready::Go(_));
+    assert!(ok(&s));
+    let away = |s: &mut Server, g: Block| {
+        let t = s.world.time;
+        s.space.kept.flights.push(crate::space::Flight { kind: orbit::Does::Supply, gantry: g, to: luna, lands: t + 1e6, cargo: Vec::new() });
+    };
+    away(&mut s, b);
+    assert!(!ok(&s), "the one that picked none has the only place");
+    // one more all the same, as when a pad filled up with them on the way: whichever comes first lands there, and so does the next
+    away(&mut s, two);
+    let rockets = |s: &Server| s.chests.get(&key(pads[0])).map_or(0, |v| v.iter().flatten().filter(|s| Some(s.item) == ITEMS.named(orbit::ROCKET)).map(|s| s.n).sum::<u16>());
+    for n in 1..3 {
+        s.space.kept.flights[0].lands = s.world.time;
+        secs(&mut s, 1);
+        assert_eq!(rockets(&s), n);
+    }
+}
+
 /// Every line a gantry can lack is short, whatever the world's name.
 #[test]
 fn what_a_gantry_lacks_fits_a_line() {

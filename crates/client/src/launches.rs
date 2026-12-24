@@ -266,7 +266,7 @@ impl App {
         let Some(o) = self.launches().filter(|_| self.globe.page == View::Launches) else { return };
         let picked = |b: Block| self.globe.picked == Some(Pick::Gantry(b));
         let mut lines: BTreeMap<(u16, u16), (bool, bool)> = BTreeMap::new();
-        for g in o.gantries.iter().filter(|g| travels(g) && g.to != g.at.body && (g.route.is_some() || picked(g.at))) {
+        for g in o.gantries.iter().filter(|g| travels(g) && g.to != g.at.body && (g.route.is_some() || g.load == Some(Does::Supply) || g.state == State::Paused || picked(g.at))) {
             let l = lines.entry((g.at.body, g.to)).or_insert((true, false));
             *l = (l.0 && (g.state == State::Paused || g.route.is_some_and(|r| r.stopped)), l.1 || picked(g.at));
         }
@@ -354,7 +354,7 @@ impl App {
             }
             Some(Pick::Pad(b)) => {
                 let p = o.pads.iter().find(|p| p.at == b)?;
-                let mut lines = vec![if (p.free as usize) < LANDS { line(Sign::Warn, format!("Full: {} slots free", p.free), AMBER) } else { line(Sign::Spot, format!("Room for {} rockets", p.free as usize / LANDS), GREEN) }];
+                let mut lines = vec![if (p.free as usize) < LANDS { line(Sign::Warn, format!("Full: {} slots free", p.free), AMBER) } else { line(Sign::Spot, "Room for a rocket", GREEN) }];
                 if p.coming > 0 {
                     lines.push(line(Sign::Time, format!("{} on the way", p.coming), GREY));
                 }
@@ -437,7 +437,7 @@ mod tests {
     }
 
     fn pad(n: u16) -> Pad {
-        Pad { at: Block { body: 1, face: 0, pos: glam::IVec3::splat(n as i32) }, n, free: 27, coming: 0 }
+        Pad { at: Block { body: 1, face: 0, pos: glam::IVec3::splat(n as i32) }, n, free: 18, coming: 0 }
     }
 
     /// In every state a card's lines are short, its keys fit, and it has keys only where the player can set it; those for what it holds.

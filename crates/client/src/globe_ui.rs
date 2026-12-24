@@ -648,7 +648,7 @@ impl App {
         // (a destination being picked, the list has the worlds in reach alone)
         for (b, depth) in order.into_iter().filter(|_| goals.is_none()) {
             let name = if on[b].is_empty() { w.bodies[b].name.clone() } else { format!("{} ({})", w.bodies[b].name, on[b].len()) };
-            let ships = g.places.iter().filter(|p| p.body as usize == b && p.what != What::Station).count();
+            let ships = g.places.iter().filter(|p| p.body as usize == b && p.what != What::Station && !drone(p)).count();
             let note = match (g.page, ships) {
                 (View::Launches, _) => self.launches_note(b),
                 (View::Travel, _) if self.goes_places() => self.globe_note(b as u16).unwrap_or_default(),

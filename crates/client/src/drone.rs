@@ -194,7 +194,7 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, lw: f32, lh: f32) {
     }
     paint.rect(lw / 2.0 - 1.0, lh / 2.0 - 1.0, 2.0, 2.0, ink, 0);
     let far = v.flight.pos.distance(app.world.block_centre(v.feed.dock));
-    let relay = relayed(app, v.feed.dock.body);
+    let relay = app.relayed(v.feed.dock.body);
     let signal = d::signal(far, d::reach(relay)) as f32;
     let place = &app.world.bodies[v.feed.dock.body as usize];
     let high = {

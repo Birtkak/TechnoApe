@@ -409,12 +409,26 @@ impl Server {
         (room > coming).then(|| all.into_iter().max_by_key(|k| free(k)).map(|k| unkey(*k))).flatten()
     }
 
-    /// The landing pad on body `to` that the supply pods of the gantry at `g` go to: the one picked for it while that has room, else as `pad_on`.
+    /// The landing pad on body `to` that a supply pod from the gantry at `g` can leave for: the one picked for it, while that and the body have room besides
+    /// all on its way there; none picked: as `pad_on`.
     fn pad_for(&self, g: Block, to: u16) -> Option<Block> {
+        let any = self.pad_on(to)?;
+        let Some(pad) = self.space.kept.to_pad.get(&key(g)).copied().filter(|p| p.body == to) else { return Some(any) };
+        (self.pad_free(key(pad)) / (POD + 2) > self.pad_picked(pad)).then_some(pad)
+    }
+
+    /// The supply pods on their way to landing pad `pad` as the one picked for their gantry.
+    fn pad_picked(&self, pad: Block) -> usize {
         let kept = &self.space.kept;
-        let Some(pad) = kept.to_pad.get(&key(g)).copied().filter(|p| p.body == to) else { return self.pad_on(to) };
-        let coming = kept.flights.iter().filter(|f| f.to == to && f.kind == Does::Supply && kept.to_pad.get(&key(f.gantry)) == Some(&pad)).count();
-        (self.pad_free(key(pad)) / (POD + 2) > coming).then_some(pad)
+        kept.flights.iter().filter(|f| f.to == pad.body && f.kind == Does::Supply && kept.to_pad.get(&key(f.gantry)) == Some(&pad)).count()
+    }
+
+    /// Where a supply pod from the gantry at `g` comes down on body `to`: the pad picked while it has room, else the roomiest once each has kept room for those that
+    /// picked it, else any with room.
+    fn pad_lands(&self, g: Block, to: u16) -> Option<Block> {
+        let room = |b: Block| self.pad_free(key(b)) / (POD + 2);
+        let picked = self.space.kept.to_pad.get(&key(g)).copied().filter(|p| p.body == to && room(*p) > 0);
+        picked.or_else(|| self.space.pads.iter().map(|k| unkey(*k)).filter(|b| b.body == to && room(*b) > 0).max_by_key(|b| (room(*b) as i64 - self.pad_picked(*b) as i64, self.pad_free(key(*b)))))
     }
 
     /// The free slots of the landing pad at `k`.
@@ -485,6 +499,8 @@ impl Server {
         let open = self.clients.iter().any(|c| c.chest == Some(b));
         if open {
             self.space.hand.insert(k);
+        } else if self.space.kept.paused.contains(&k) && self.space.hand.remove(&k) && has_rocket {
+            self.near(b, "This gantry's launches are stopped: let them go on the map");
         }
         self.route_stopped(b, there);
         let ready = ready.filter(|_| !open && stands && !self.space.kept.paused.contains(&k)).filter(|r| !self.waits_for_load(b, r));
@@ -536,9 +552,12 @@ impl Server {
             self.space.routes.remove(&k);
         }
         let Some(r) = self.space.routes.get_mut(&k) else { return };
+        // (stopped by hand its clock stands still)
+        if self.space.kept.paused.contains(&k) {
+            return;
+        }
         r.0 += 1;
-        // (one stopped by hand is no news)
-        if self.space.kept.paused.contains(&k) || r.0 < STOPPED_S || std::mem::replace(&mut r.1, true) {
+        if r.0 < STOPPED_S || std::mem::replace(&mut r.1, true) {
             return;
         }
         if let Ready::Lacks(_, why) = self.ready(b) {
@@ -924,7 +943,7 @@ impl Server {
                 continue;
             }
             // a pod bound for a landing pad comes down on it whole: the rocket and the pod are there to fly again
-            if let Some(pad) = self.pad_for(f.gantry, f.to).or_else(|| self.pad_on(f.to)).filter(|_| f.kind == Does::Supply) {
+            if let Some(pad) = self.pad_lands(f.gantry, f.to).filter(|_| f.kind == Does::Supply) {
                 let home = [Some(orbit::of(Does::Supply).item), ITEMS.named(orbit::ROCKET)].into_iter().flatten().map(|i| Stack::new(i, 1));
                 let n = f.cargo.len();
                 let mut rest = Vec::new();
@@ -1151,6 +1170,7 @@ impl Server {
                     rows.push((format!("{}: ready", p.name), 1));
                     rows.push((p.does.clone(), 0));
                     rows.push(match self.space.count.get(&key(g)) {
+                        _ if self.space.kept.paused.contains(&key(g)) => ("Its launches are stopped on the map".into(), 2),
                         Some(n) => (format!("Lift-off in {n} s"), 1),
                         None => match self.space.waited.get(&key(g)) {
                             Some(n) if !self.space.hand.contains(&key(g)) => (format!("Leaves when full, or in {}", span(WAIT_S.saturating_sub(*n) as f64)), 1),

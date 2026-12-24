@@ -804,6 +804,7 @@ impl State {
         let view = View { cx: 0.0, cy: 0.0, r: 1.0, lat: 0.0, lon: 0.0 };
         let n = rows.len();
         State {
+            console: false,
             slots,
             pictures: std::sync::mpsc::channel(),
             asked: vec![false; n],
