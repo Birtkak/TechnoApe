@@ -34,7 +34,7 @@ pub(crate) struct App {
     pub(crate) rt: Option<rt::Rt>,
     pub(crate) slots: ChunkSlots,
     /// Largest sea-quad side per mesh, from any quad on (`gpu::sea_runs`), by buffer place: how coarse far sea may be.
-    pub(crate) sea_big: std::collections::HashMap<u32, Vec<(u32, u8)>>,
+    pub(crate) sea_big: std::collections::HashMap<u32, Vec<crate::gpu::SeaRun>>,
     /// The bounce light (ADR 0022).
     pub(crate) gi: Option<gi::Gi>,
     pub(crate) world: World,
