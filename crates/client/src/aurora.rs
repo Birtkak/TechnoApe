@@ -23,6 +23,9 @@ const NEAR: [f64; 2] = [1.6, 1.25];
 const WIDER: f64 = 0.45;
 const BRIGHTER: f64 = 1.3;
 
+/// The least height a haze takes to thin to a third, m.
+const HAZE_M: f64 = 40.0;
+
 /// What the camera's own place has to do with it: the field's scale (`field=`), how light the air is here (0 to 1), the clock, how hard a solar storm blows.
 #[derive(Clone, Copy)]
 pub struct Now {
@@ -47,13 +50,15 @@ pub fn oval(world: &World, b: usize, scale: f64, storm: f64) -> (f64, f64) {
     let a = engine::sky::aurora(world.field(b) * scale);
     let row = world.rows[b].aurora.as_ref();
     let colat = row.and_then(|r| r.colat).map_or(a.colat, f64::to_radians) * (1.0 + WIDER * storm);
+    // (a storm brings the ovals near the equator, not over it; a weak field's own lie on it)
+    let colat = if storm > 0.0 { colat.min(std::f64::consts::FRAC_PI_2) } else { colat };
     let own = row.map_or(1.0, |r| r.bright as f64);
     let bright = match row.map(|r| r.when) {
         None | Some(Glow::Field) => a.bright * own * (1.0 + BRIGHTER * storm),
         Some(Glow::Always) => own * (1.0 + 0.5 * storm),
         Some(Glow::Storm) => own * storm,
     };
-    (colat.min(1.45), bright)
+    (colat, bright)
 }
 
 /// Body b's northern magnetic pole in its own axes; `turn`: how far its bands have turned about its pole, where its axes do not turn with it (a giant).
@@ -108,7 +113,8 @@ pub fn gpu(world: &World, eye: DVec3, now: Now, place: &dyn Fn(usize) -> Option<
             let r = world.bodies[b].radius;
             out[7] = [ctr[0], ctr[1], ctr[2], r as f32];
             out[8] = [h.colour[0], h.colour[1], h.colour[2], h.much * (1.0 - smooth(8.0, 12.0, far)) as f32];
-            out[9] = [(h.high * r) as f32, h.layers as f32, 0.0, 0.0];
+            // (no thinner than the ground is rough, on a small world)
+            out[9] = [(h.high * r).max(HAZE_M) as f32, h.layers as f32, 0.0, 0.0];
         }
     }
     out
@@ -127,11 +133,12 @@ pub fn seen(planes: &[Vec4; 6], sun: Vec3, g: &Gpu) -> bool {
     if g[6][1] <= 0.0 || o.length() < sea {
         return false;
     }
-    // (a glow over the whole night is wherever the night is)
-    if g[4][3] > 0.0 || g[6][3] > 0.0 {
-        return true;
-    }
     let reach = (sea / o.length()).min(1.0).acos() + (sea / r1).acos();
+    // (hidden from the sun it shines by day too; a glow over the whole night is wherever some of the night is)
+    if g[6][3] > 0.0 || g[4][3] > 0.0 {
+        let to_sun = o.normalize().dot(sun).clamp(-1.0, 1.0).acos();
+        return g[6][3] > 0.0 || to_sun + reach >= 0.05f64.acos();
+    }
     let (lo, hi) = ((colat - band).max(0.0), (colat + band).min(std::f64::consts::FRAC_PI_2));
     let (th, dth, dph) = ((lo + hi) * 0.5, (hi - lo) * 0.5, std::f64::consts::PI / AU_SEGS as f64);
     // a piece's angular half size round its centre, and its radius as a sphere (radial, then along the surface)
@@ -172,7 +179,7 @@ mod tests {
     #[test]
     fn the_homes_is_as_it_was() {
         let w = World::new(768, 256, 1);
-        for scale in [1.0, 0.4, 0.2] {
+        for scale in [1.0, 0.4, 0.2, 0.05] {
             let a = engine::sky::aurora(w.field(0) * scale);
             let g = at(&w, 0, 1.01, Now { scale, ..DARK });
             assert_eq!((g[6][0], g[6][1], g[6][2]), (a.colat as f32, (0.7 * a.bright) as f32, 400.0), "field={scale}");

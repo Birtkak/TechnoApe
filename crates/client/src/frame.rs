@@ -738,7 +738,7 @@ impl App {
         let storm = self.args.get("sunstorm", engine::radiation::blows(self.seed, wt));
         let now = crate::aurora::Now { scale: field_scale(&self.args), day: day * air, clock, storm };
         let place = |b: usize| crate::gpu::slot(b as u16).map(|s| (g.bodies[s].ctr, g.bodies[s].rot));
-        let mut aur = crate::aurora::gpu(&self.world, self.world.to_inertial(p.pos), now, &place, &|b| if self.world.bodies[b].gas { giant_turn(&self.world, b) as f64 } else { 0.0 });
+        let mut aur = crate::aurora::gpu(&self.world, self.world.to_inertial(p.pos), now, &place, &|b| if self.world.bodies[b].gas { giant_turn(&self.world, b, self.world.time) as f64 } else { 0.0 });
         let mut cl = {
             let b = &g.bodies[crate::gpu::gpu_body(0) as usize];
             let sky_amb = Vec3::new(0.42, 0.55, 0.75) * 0.6 * dust_sky;
@@ -1304,7 +1304,7 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
         let dist = (c - eye).length();
         // (inside a giant its clouds are still drawn, round the camera; no disc: `giant`)
         if let (true, true, Some(s)) = (dist <= r, world.bodies[i].gas, slot) {
-            giants.push((dist, giant_gpu(&world.rows[i], [s as f32, giant_turn(world, i), 1.0, 0.0], 0.0), None));
+            giants.push((dist, giant_gpu(&world.rows[i], [s as f32, giant_turn(world, i, world.time), 1.0, 0.0], 0.0), None));
         }
         if dist <= r {
             continue;
@@ -1340,7 +1340,7 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
                 let (colat, bright) = crate::aurora::oval(world, i, field, storm);
                 let own = (points.last().is_some_and(|p| p.pos == ctrs[i])).then(|| points.len() - 1);
                 giants.push((dist, {
-                    let mut g = giant_gpu(&world.rows[i], [s as f32, giant_turn(world, i), share as f32, colat as f32], (bright * (1.0 - crate::aurora::near(world, i, dist))) as f32);
+                    let mut g = giant_gpu(&world.rows[i], [s as f32, giant_turn(world, i, world.time), share as f32, colat as f32], (bright * (1.0 - crate::aurora::near(world, i, dist))) as f32);
                     let p = crate::aurora::pole(world, i, g.at[1] as f64);
                     g.pole = [p.x as f32, p.y as f32, p.z as f32, 0.0];
                     g
@@ -1361,9 +1361,9 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
 }
 
 /// How far a gas giant's bands have turned about its pole now, radians.
-fn giant_turn(world: &World, i: usize) -> f32 {
+pub(crate) fn giant_turn(world: &World, i: usize, t: f64) -> f32 {
     let day = world.rows[i].day.map_or(f64::INFINITY, |d| d * engine::sky::DAY);
-    (std::f64::consts::TAU * world.time.rem_euclid(world.sky.repeat) / day).rem_euclid(std::f64::consts::TAU) as f32
+    (std::f64::consts::TAU * t.rem_euclid(world.sky.repeat) / day).rem_euclid(std::f64::consts::TAU) as f32
 }
 
 /// A gas giant's row as the sky's shader draws it (`GiantGpu`), at `at` with an aurora of brightness `glow`.

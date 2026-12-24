@@ -68,6 +68,13 @@ fn goes_down_in_its_marks(name: &str, (n, moon): (i32, i32), kind: fn(Kind) -> b
     assert!(ring.iter().zip(&round).all(|(d, h)| now.height(*d) == *h), "the ground outside moved");
     assert!(now.melts().is_empty(), "no lava");
     assert!(!drain(&c).iter().any(|m| matches!(m, ToClient::Chat(l) if l.contains("lava"))));
+    // it goes on until it has gone all it goes: then it is neither marked nor warned of again
+    for n in 0..v.pits() {
+        assert!(s.world.vent_now(b, k).is_some() || n > 0, "spent after its first");
+        s.fall_in(b, k);
+    }
+    assert!(s.world.vent_now(b, k).is_none() && s.world.vent_quiet(b, &v), "spent, and still going");
+    assert_eq!(s.world.vents(b).iter().filter(|o| s.world.vent_quiet(b, o)).count(), 1, "the others go on");
 }
 
 #[test]

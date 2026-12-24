@@ -372,9 +372,19 @@ impl crate::world::World {
     pub fn vents(&self, b: usize) -> &[Vent] {
         self.bodies.get(b).filter(|_| b > 0).map_or(&[], |b| b.vents())
     }
-    /// Whether vent `v` of body `b` never erupts (`World::quiet`): its area is neither marked nor harmed.
+    /// Whether vent `v` of body `b` never erupts (`World::quiet`), or is a fault or a crack that has gone all it goes (`spent`): its area is
+    /// neither marked nor harmed.
     pub fn vent_quiet(&self, b: usize, v: &Vent) -> bool {
-        self.quiet.get(&(b as u16)).is_some_and(|q| q.iter().any(|d| v.far(DVec3::from_array(*d), self.bodies[b].radius) < v.reach))
+        self.spent(b, v) || self.quiet.get(&(b as u16)).is_some_and(|q| q.iter().any(|d| v.far(DVec3::from_array(*d), self.bodies[b].radius) < v.reach))
+    }
+    /// Whether fault or crack `v` has taken the ground down as often as it does: there it is still from then on. (Lava goes on without end.)
+    fn spent(&self, b: usize, v: &Vent) -> bool {
+        if v.kind.hot() {
+            return false;
+        }
+        let (Some(k), Some(map)) = (self.vents(b).iter().position(|o| o == v), self.bodies[b].map()) else { return false };
+        let (has, r) = (self.bodies[b].scars(), self.bodies[b].radius);
+        has.len() >= v.pits() && (0..v.pits()).all(|n| has.contains(&v.pit(map.seed as u64, k, n, r)))
     }
     /// What vent `k` of body `b` does now: its eruption and where that stands; None for one that never erupts.
     pub fn vent_now(&self, b: usize, k: usize) -> Option<(Eruption, Phase)> {
