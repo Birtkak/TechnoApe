@@ -1807,7 +1807,6 @@ data/models/open airlock hatch top.png
 data/textures/bismuth.png
 data/models/fusion ship engine.toml
 data/models/fusion ship engine.png
-=======
 data/models/ship hull slope.toml
 data/models/ship hull slope.png
 data/models/ship hull overhang.toml

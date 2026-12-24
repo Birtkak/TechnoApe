@@ -137,14 +137,14 @@ enum Found {
 /// What works out the climate of body `b` off the tick, None for one without air or ground: its map's own, or a thin air's over its ground.
 /// The map alone is read when the body is not loaded, which stays so.
 fn climate_of(world: &World, b: usize) -> Option<impl FnOnce() -> Option<Climate> + Send + 'static> {
-    let row = world.rows.get(b).filter(|r| r.gases.is_some())?.clone();
-    let (map, lazy) = (world.bodies[b].map().cloned(), world.lazy.get(b)?.as_ref().map(|l| (l.seed, l.hash)));
-    if map.is_none() && lazy.is_none() {
+    world.rows.get(b).filter(|r| r.gases.is_some())?;
+    let (map, later) = (world.bodies[b].map().cloned(), world.later_map(b));
+    if map.is_none() && later.is_none() {
         return None;
     }
-    let (n, r) = (world.bodies[b].n, world.bodies[b].radius);
+    let r = world.bodies[b].radius;
     Some(move || {
-        let map = map.or_else(|| lazy.and_then(|(seed, hash)| row.bake.as_ref()?.for_hash(seed, n, hash)))?;
+        let map = map.or_else(|| later.and_then(|get| get()))?;
         map.climate.clone().or_else(|| Some(Climate::thin(r, &Grid::new(map.m as usize, r), &map.h)))
     })
 }
