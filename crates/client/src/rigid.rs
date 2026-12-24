@@ -159,7 +159,7 @@ impl Seen {
         }
         let near: std::collections::HashSet<IVec3> = set.iter().flat_map(|c| SIDES.iter().map(move |d| *c + *d).chain([*c])).collect();
         self.body = body.clone();
-        self.was = (body.pos, body.rot);
+        (self.was, self.span) = ((body.pos, body.rot), 0.0);
         self.shell.retain(|s| !near.contains(&s.0));
         let had = self.models.len();
         self.models.retain(|m| !near.contains(&m.0));
@@ -235,11 +235,11 @@ pub(crate) fn take(world: &World, seen: &mut BTreeMap<u32, Seen>, m: ToClient, n
             // less each time, so it is drawn no later than it must be)
             let left = (s.span - now.saturating_duration_since(s.at).as_secs_f64()).max(0.0);
             s.was = s.pose(now);
-            s.span = (0.95 * left).min(TICK_S) + TICK_S;
+            s.span = (0.9 * left).min(TICK_S) + TICK_S;
             // (into another body's frame the place is told in others: no easing over what is no way at all. A crossing's own tick may be km)
             let to = DVec3::from_array(p);
             if s.was.0.distance(to) > 1000.0 && world.frame_at(s.body.pos) != world.frame_at(to) {
-                s.was = (DVec3::from_array(p), DQuat::from_array(q));
+                (s.was, s.span) = ((DVec3::from_array(p), DQuat::from_array(q)), TICK_S);
             }
             (s.body.pos, s.body.rot, s.at) = (DVec3::from_array(p), DQuat::from_array(q), now);
         }

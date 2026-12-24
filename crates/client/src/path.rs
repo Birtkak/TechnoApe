@@ -29,19 +29,23 @@ const FROM: f64 = 50.0;
 const FULL: f64 = 300.0;
 /// How long what a word of the helm changes takes to show, s: as long as from one to the next.
 const EASE: f64 = 0.25;
+/// The most a ship's engines are taken to push it, m/s2: more is a jump of another kind.
+const PUSH: f64 = 100.0;
 /// A way's highest and lowest point are named when they are this far apart, m.
 const APART: f64 = 300.0;
 
-/// How a ship goes, as its helm last told, from the middle of the body it goes round in the frame that turns with it; `v` against the stars. `off` and
-/// `mark_off` are what it was drawn as then less what it was told as: they fade, so no word makes a jump.
+/// How a ship goes, as its helm last told, from the middle of the body it goes round in the frame that turns with it; `v` against the stars, `push`
+/// what its engines add to that, m/s2. `off` and the mark's second are what it was drawn as then less what it was told as: they fade, so no word
+/// makes a jump.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Track {
     ship: u32,
     on: usize,
     x: DVec3,
     v: DVec3,
+    push: DVec3,
     off: DVec3,
-    /// Where to burn, and whether the ship goes by its engines off (told only over the air).
+    /// Where to burn, and whether it is over the air, where it goes on round the body.
     mark: Option<(DVec3, DVec3)>,
     falls: bool,
     mu: f64,
@@ -50,24 +54,58 @@ pub(crate) struct Track {
 }
 
 impl Track {
+    /// This word of the helm after `was`, the one before, of the same ship at the same body or not. Its `push` and what fades are worked out here.
+    fn after(mut self, was: Option<Track>, burns: bool) -> Track {
+        let Some(was) = was.filter(|t| (t.ship, t.on, t.falls) == (self.ship, self.on, self.falls)) else { return self };
+        let now = self.at;
+        let dt = was.since(now);
+        // (what gravity does not explain of its new speed is its engines': without it the line came a word behind all through a burn)
+        if burns && (0.1..=3.0 * EASE).contains(&dt) {
+            let push = (self.v - Track { push: DVec3::ZERO, ..was }.gone(dt).1) / dt;
+            self.push = push.clamp_length_max(PUSH);
+        }
+        let (v, mark) = was.state(now);
+        self.off = v - self.v;
+        // (another place to burn altogether: no sliding there)
+        if let (Some((at, off)), Some(was)) = (self.mark.as_mut(), mark) {
+            *off = Some(was - *at).filter(|o| o.length() < 0.1).unwrap_or_default();
+        }
+        self
+    }
+
+    fn since(&self, now: Instant) -> f64 {
+        now.saturating_duration_since(self.at).as_secs_f64()
+    }
+
+    /// Its place and speed `t` s after the word, or before it, in the ground's frame as it has turned by then.
+    fn gone(&self, t: f64) -> (DVec3, DVec3) {
+        let (mut x, mut v) = (self.x, self.v);
+        let pull = |x: DVec3| self.push - if self.falls { x * (self.mu / x.length().powi(3)) } else { DVec3::ZERO };
+        let dt = t / 4.0;
+        for _ in 0..4 {
+            let half = v + pull(x) * (dt / 2.0);
+            x += half * dt;
+            v = half + pull(x) * (dt / 2.0);
+        }
+        let q = DQuat::from_scaled_axis(-self.turns * t);
+        (q * x, q * v)
+    }
+
     /// Its velocity at `now`, and the way to where to burn.
     fn state(&self, now: Instant) -> (DVec3, Option<DVec3>) {
-        let t = now.saturating_duration_since(self.at).as_secs_f64();
+        let t = self.since(now);
         let fades = 1.0 - (t / EASE).min(1.0);
         let t = t.min(2.0 * EASE);
-        let (mut x, mut v) = (self.x, self.v);
-        if self.falls {
-            let pull = |x: DVec3| -x * (self.mu / x.length().powi(3));
-            let dt = t / 4.0;
-            for _ in 0..4 {
-                let half = v + pull(x) * (dt / 2.0);
-                x += half * dt;
-                v = half + pull(x) * (dt / 2.0);
-            }
-        }
-        // (the ground's frame turns under it meanwhile)
         let q = DQuat::from_scaled_axis(-self.turns * t);
-        (q * v + self.off * fades, self.mark.map(|(at, off)| (q * at + off * fades).normalize_or(at)))
+        (self.gone(t).1 + self.off * fades, self.mark.map(|(at, off)| (q * at + off * fades).normalize_or(at)))
+    }
+
+    /// The velocity that goes with place `x`, where the ship is drawn at `now`: a tick or so behind the word, by as much as the news is late.
+    fn there(&self, now: Instant, x: DVec3) -> DVec3 {
+        let t = self.since(now).min(2.0 * EASE);
+        let (to, v) = self.gone(t);
+        let behind = ((to - x).dot(v) / v.length_squared().max(1.0)).clamp(-EASE, EASE);
+        self.gone(t - behind).1 + self.off * (1.0 - (self.since(now) / EASE).min(1.0))
     }
 }
 
@@ -90,13 +128,10 @@ impl App {
         };
         let now = self.posed_at;
         let (v, x) = (DVec3::from_array(h.way.map(f64::from)), b.pos - o.centre);
-        let was = self.track.filter(|t| (t.ship, t.on, t.falls) == (h.body, on, h.path.is_some())).map(|t| t.state(now));
-        let mark = h.mark.filter(|m| m.left > 0.0).map(|m| DVec3::from_array(m.at.map(f64::from)));
-        // (another place to burn altogether, another world: no sliding there)
-        let slid = |at: DVec3| was.and_then(|w| w.1).map_or(DVec3::ZERO, |a| a - at);
-        let mark = mark.map(|at| (at, slid(at))).map(|(at, off)| (at, if off.length() > 0.1 { DVec3::ZERO } else { off }));
-        let off = was.map_or(DVec3::ZERO, |w| w.0 - v);
-        self.track = Some(Track { ship: h.body, on, x, v, off, mark, falls: h.path.is_some(), mu: engine::orbit::mu(&self.world, on), turns: turning(&self.world, on), at: now });
+        let mark = h.mark.filter(|m| m.left > 0.0).map(|m| (DVec3::from_array(m.at.map(f64::from)), DVec3::ZERO));
+        let (mu, turns) = (engine::orbit::mu(&self.world, on), turning(&self.world, on));
+        let told = Track { ship: h.body, on, x, v, push: DVec3::ZERO, off: DVec3::ZERO, mark, falls: h.path.is_some(), mu, turns, at: now };
+        self.track = Some(told.after(self.track, h.burn > 0));
     }
 
     /// The velocity ship `id` is steered by as it is drawn now, m/s (`Helm::way`).
@@ -151,12 +186,14 @@ fn towards(dots: &[DVec3], at: DVec3) -> Option<DVec3> {
 fn end(dots: &[DVec3], sign: f64) -> Option<DVec3> {
     let h = |k: usize| dots[k].length() * sign;
     let k = (1..dots.len().saturating_sub(1)).max_by(|a, b| h(*a).total_cmp(&h(*b)))?;
-    let (a, b, c) = (h(k - 1), h(k), h(k + 1));
-    if b <= a || b < c {
+    let (a, c) = (h(k) - h(k - 1), h(k) - h(k + 1));
+    if a <= 0.0 || c < 0.0 {
         return None;
     }
-    let s = 0.5 * (a - c) / (a - 2.0 * b + c);
-    Some(if s < 0.0 { dots[k].lerp(dots[k - 1], -s) } else { dots[k].lerp(dots[k + 1], s) })
+    // (the top of the parabola through the three, `l` and `m` apart: near the ship the points stand closer)
+    let (l, m) = (dots[k].distance(dots[k - 1]), dots[k].distance(dots[k + 1]));
+    let s = 0.5 * (a * m * m - c * l * l) / (a * m + c * l);
+    Some(if s < 0.0 { dots[k].lerp(dots[k - 1], -s / l) } else { dots[k].lerp(dots[k + 1], s / m) })
 }
 
 /// A height as a pilot reads it.
@@ -196,18 +233,39 @@ pub(crate) fn draw(app: &App, p: &mut Paint, vp: &Mat4, eye: DVec3) {
     let (Some(t), Some(ship)) = (app.track.filter(|t| t.ship == h.body && t.falls && t.on == me), app.rigid.get(&h.body)) else { return };
     let b = &w.bodies[t.on];
     // (as the ship is drawn: the line begins at it in every frame)
-    let (x, (v, mark)) = (ship.pose(app.posed_at).0 - b.centre, t.state(app.posed_at));
+    let x = ship.pose(app.posed_at).0 - b.centre;
+    let (v, mark) = (t.there(app.posed_at, x), t.state(app.posed_at).1);
     // (its own time round, not the one last told, which is of a moment ago)
     let long = 1.0 / (2.0 / x.length() - v.length_squared() / t.mu);
     let round = if path.round > 0.0 && long > 0.0 { std::f64::consts::TAU * (long.powi(3) / t.mu).sqrt() } else { AHEAD };
     let (dots, falls) = way(x, v, t.mu, b.radius, round, t.turns);
     let n = dots.len();
     let hidden = |at: DVec3| engine::sky::hidden(eye, at, &[(b.centre, b.radius * 0.99)]);
-    let clips: Vec<_> = dots.iter().map(|d| Some(b.centre + *d).filter(|at| !hidden(*at)).map(clip).filter(|c| c.w > 0.01 && c.x.abs() < 2.0 * c.w && c.y.abs() < 2.0 * c.w).map(px)).collect();
+    // (a piece that goes out of sight ends right there, at the body's edge or the picture's: ended at a point it hopped as they went by)
+    let shown = |at: DVec3| Some(clip(at)).filter(|c| c.w > 0.01 && c.x.abs() < 2.0 * c.w && c.y.abs() < 2.0 * c.w && !hidden(at)).map(px);
+    let at: Vec<_> = dots.iter().map(|d| (b.centre + *d, shown(b.centre + *d))).collect();
+    let pieces: Vec<_> = (1..n).filter_map(|k| {
+        let (a, z) = (at[k - 1], at[k]);
+        let cut = |mut on: (DVec3, (f32, f32)), mut off: DVec3| {
+            for _ in 0..8 {
+                let half = on.0.lerp(off, 0.5);
+                match shown(half) {
+                    Some(p) => on = (half, p),
+                    None => off = half,
+                }
+            }
+            on.1
+        };
+        match (a.1, z.1) {
+            (Some(p), Some(q)) => Some((k, p, q)),
+            (Some(p), None) => Some((k, p, cut((a.0, p), z.0))),
+            (None, Some(q)) => Some((k, cut((z.0, q), a.0), q)),
+            _ => None,
+        }
+    }).collect();
     // (on a dark edge, or it is lost before the lit ground)
     for dark in [true, false] {
-        for k in 1..n {
-            let (Some(a), Some(z)) = (clips[k - 1], clips[k]) else { continue };
+        for &(k, a, z) in &pieces {
             let shows = ((dots[k].distance(x) - FROM) / (FULL - FROM)).clamp(0.0, 1.0) as f32;
             if shows <= 0.0 || a == z {
                 continue;
@@ -271,8 +329,8 @@ mod tests {
         assert!(falls && high.last().unwrap().distance(x) < 30.0, "{} m off", high.last().unwrap().distance(x));
     }
 
-    /// A ship that goes round is told of four times a second and drawn sixty times: its line's far side stands still, and so does the ring where to burn,
-    /// also while the points between go by. (With the last word's speed and the nearest point both jumped by hundreds of metres.)
+    /// A ship going round is told of four times a second and drawn sixty times, a tick late: its line's far side stands still, and so does the ring
+    /// where to burn, also while the points between go by. (With the last word's speed and the nearest point both jumped by hundreds of metres.)
     #[test]
     fn the_line_and_its_ring_stand_still_between_two_words() {
         let (r, mu) = (6500.0, 9.8 * 4000.0 * 4000.0);
@@ -289,18 +347,38 @@ mod tests {
             let (t, now) = (f as f64 / 60.0, t0 + std::time::Duration::from_secs_f64(f as f64 / 60.0));
             if f % 15 == 0 {
                 let (x, v) = ship(t);
-                let was = track.map(|k| k.state(now));
-                let at = ground(t) * place;
-                track = Some(Track { ship: 0, on: 0, x, v, off: was.map_or(DVec3::ZERO, |w| w.0 - v), mark: Some((at, was.and_then(|w| w.1).map_or(DVec3::ZERO, |a| a - at))), falls: true, mu, turns, at: now });
+                let told = Track { ship: 0, on: 0, x, v, push: DVec3::ZERO, off: DVec3::ZERO, mark: Some((ground(t) * place, DVec3::ZERO)), falls: true, mu, turns, at: now };
+                track = Some(told.after(track, false));
             }
-            let (v, at) = track.unwrap().state(now);
-            let (dots, _) = way(ship(t).0, v, mu, 4000.0, std::f64::consts::TAU * r / fast, turns);
-            let there = towards(&dots, at.unwrap()).expect("it comes by there");
+            let track = track.unwrap();
+            // (drawn 50 to 90 ms behind, as the news comes)
+            let x = ship(t - 0.05 - 0.01 * (f % 5) as f64).0;
+            let (dots, _) = way(x, track.there(now, x), mu, 4000.0, std::f64::consts::TAU * r / fast, turns);
+            let there = towards(&dots, track.state(now).1.unwrap()).expect("it comes by there");
             // (the far side: where the whole of an error in the speed shows)
             let far = dots.iter().map(|d| d.length()).fold(0.0f64, |a, d| a.max((d - r).abs()));
             most = (most.0.max(there.distance(ground(t) * place * r)), most.1.max(far));
         }
         assert!(most.0 < 3.0 && most.1 < 3.0, "{most:?} m off");
+    }
+
+    /// While its engines burn the speed drawn keeps up with the ship's own, and goes no further once they stop.
+    #[test]
+    fn a_burn_shows_as_it_goes() {
+        let t0 = Instant::now();
+        let mu = 9.8 * 4000.0 * 4000.0;
+        let v = |t: f64| DVec3::Y * (300.0 + 20.0 * t.min(2.0));
+        let mut track: Option<Track> = None;
+        for f in 0..240 {
+            let (t, now) = (f as f64 / 60.0, t0 + std::time::Duration::from_secs_f64(f as f64 / 60.0));
+            if f % 15 == 0 {
+                // (so far out that nothing pulls)
+                let told = Track { ship: 0, on: 0, x: DVec3::X * 1e9, v: v(t), push: DVec3::ZERO, off: DVec3::ZERO, mark: None, falls: true, mu, turns: DVec3::ZERO, at: now };
+                track = Some(told.after(track, t < 2.0));
+            }
+            let off = track.unwrap().state(now).0.distance(v(t));
+            assert!(off < if t < 0.5 || (2.0..2.3).contains(&t) { 5.1 } else { 0.01 }, "{off} m/s off at {t}");
+        }
     }
 
     /// The ends of a stretched way are found between its points.
@@ -309,8 +387,21 @@ mod tests {
         let mu = 9.8 * 4000.0 * 4000.0;
         let (low, long) = (6000.0, 9000.0);
         let v = f64::sqrt(mu * (2.0 / low - 1.0 / long));
-        let (dots, falls) = way(DQuat::from_rotation_z(0.0) * DVec3::X * low, DVec3::Y * v, mu, 4000.0, std::f64::consts::TAU * f64::sqrt(long.powi(3) / mu), DVec3::ZERO);
+        let (dots, falls) = way(DVec3::X * low, DVec3::Y * v, mu, 4000.0, std::f64::consts::TAU * f64::sqrt(long.powi(3) / mu), DVec3::ZERO);
         assert!(!falls && end(&dots, 1.0).unwrap().distance(DVec3::NEG_X * 12_000.0) < 30.0, "{:?}", end(&dots, 1.0));
+        // (also where the points begin to stand further apart, some way ahead of the ship)
+        for back in 40..80 {
+            let from = dots[dots.len() - 1 - back];
+            let speed = f64::sqrt(mu * (2.0 / from.length() - 1.0 / long));
+            // (as fast as it goes there, the way the points lie)
+            let e = DVec3::X * (1.0 - low / long);
+            let h = DVec3::Z * f64::sqrt(mu * long * (1.0 - (1.0 - low / long).powi(2)));
+            let v = h.cross(e + from.normalize()) * (mu / h.length_squared());
+            assert!((v.length() - speed).abs() < 0.5);
+            let (dots, _) = way(from, v, mu, 4000.0, std::f64::consts::TAU * f64::sqrt(long.powi(3) / mu), DVec3::ZERO);
+            let at = end(&dots, -1.0).unwrap();
+            assert!(at.distance(DVec3::X * low) < 15.0, "{back}: {at}");
+        }
         assert_eq!((high(2500.0), high(23_400.0)), ("2.5 km".to_string(), "23 km".to_string()));
     }
 }
