@@ -1331,7 +1331,9 @@ fn a_ship_lands_on_the_place_its_pilot_picked() {
     }
     // a save half way keeps the place
     let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
-    assert_eq!(back.ships[0].aim, Some((0, place)));
+    // (on the way up the search for even ground may have moved it a hair)
+    let kept = s.ships[0].aim;
+    assert!(back.ships[0].aim == kept && kept.is_some_and(|(b, p)| b == 0 && p.distance(place) < 1e-9), "{:?} of {kept:?}", back.ships[0].aim);
     let ends = |s: &mut Server, b: usize, dir: DVec3| {
         let mut t = 0.0;
         while !s.ships.is_empty() && t < 900.0 {
