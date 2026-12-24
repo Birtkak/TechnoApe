@@ -116,7 +116,7 @@ mod tests {
     fn mars_moons_are_lumps_with_their_marks() {
         for n in [128, 64] {
             for (c, seed) in [(&PHOBOS, 1), (&PHOBOS, 2), (&DEIMOS, 1), (&DEIMOS, 2)] {
-                let m = (c.bake)(&Order { stages: &[Stage::Crust, Stage::Impacts], seed, n, age: 1.0, high: 0.0 });
+                let m = (c.bake)(&Order { stages: &[Stage::Crust, Stage::Impacts], seed, n, age: 1.0, high: 0.0, version: c.version });
                 let g = Grid::bare(m.m as usize, m.radius());
                 let h = |d: DVec3| m.h[g.locate(d.normalize()) as usize] as f64;
                 let r = m.radius();

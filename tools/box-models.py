@@ -1102,6 +1102,237 @@ def rover(k):
             k.box((out + (0.35 if x > 16 else -0.35), 12.4, z - 8), (1, 2, 16), DARK, 3, turn=[float(a), 0.0, 0.0])
 
 
+def hot_vent(k):
+    """A black smoker, two metres of chimney on a skirt of old sulfide, its mouths lit from inside."""
+    rock, salt = "vent sulfide", "alumina rich"
+    def crust(f):
+        for _ in range(f.w * f.h // 26 + 1):
+            f.rect(k.rnd.randrange(f.w), k.rnd.randrange(f.h), 2, 1, k.rnd.choice((salt, "yellow petal rich", "bronze rich")), k.rnd.choice((2, 3, 4)))
+    k.drum((16, 2, 16), (5, 30), "y", rock, 1, 4, every=crust)
+    k.drum((15.5, 9, 16.5), (11, 22), "y", rock, 1, 4, every=crust)
+    k.drum((16, 22, 16), (18, 15), "y", rock, 2, 4, every=crust)
+    k.drum((15, 40, 15.4), (20, 10), "y", rock, 2, 4, every=crust)
+    k.drum((15.6, 53, 15), (8, 12), "y", rock, 1, 3, every=crust)
+    k.drum((15.6, 56.6, 15), (2, 7), "y", "ember rich", 6, 3)
+    k.box((22, 6, 9), (6, 22, 6), rock, 2, turn=[0.0, 20.0, -9.0], every=crust)
+    k.box((24.6, 27.4, 10.4), (3, 2, 3), "ember rich", 6)
+    k.box((4, 5, 19), (5, 15, 5), rock, 1, turn=[0.0, 40.0, 11.0], every=crust)
+    k.box((4.2, 19.4, 20), (3, 2, 3), "ember rich", 5)
+    for q, h in ((0, 12), (1, 24), (2, 33), (3, 44)):
+        a = 1.7 * q
+        k.box((16 + 5.6 * math.cos(a) - 1, h, 16 + 5.6 * math.sin(a) - 1), (2, 6, 2), "ember rich", 4, turn=[0.0, 0.0, 14.0 * (q % 2 * 2 - 1)])
+
+
+def small_vent(k):
+    """Three knee-high chimneys, white with salts at the lips."""
+    for x, z, h, w in ((12, 14, 17, 8), (21, 19, 11, 7), (14, 23, 7, 6)):
+        k.drum((x, h / 2, z), (h, w), "y", "vent sulfide", 2, 3)
+        k.drum((x, h, z), (2, w + 1), "y", "alumina rich", 3, 3)
+        k.drum((x, h + 0.7, z), (2, w - 3), "y", "ember rich", 5, 2)
+
+
+def tube_worms(k):
+    """White tubes in a clump, a red plume out of each."""
+    for n in range(11):
+        a, r = n * 2.4, 2.6 * math.sqrt(n)
+        x, z, h = 16 + r * math.cos(a), 16 + r * math.sin(a), round(24 - 1.4 * n) + k.rnd.randrange(5)
+        lean = [7.0 * math.sin(a), 0.0, -7.0 * math.cos(a)]
+        k.box((x - 1, 0, z - 1), (2, h, 2), "alumina rich", 4 - n % 2, turn=lean, side=lambda f: f.louvres(0, 0, f.w, f.h, "alumina rich", 4, 4))
+        k.box((x - 1.5 + 0.13 * h * math.cos(a) * 0.5, h - 1, z - 1.5 + 0.13 * h * math.sin(a) * 0.5), (3, 5, 3), "red petal rich", 4, turn=lean, side=lambda f: f.rect(1, 0, 1, f.h, "red petal rich", 6))
+
+
+def glow_mat(k):
+    """A low mat of living glass, its fringe up."""
+    for n in range(7):
+        a, r = n * 2.4, 3.3 * math.sqrt(n)
+        x, z, w = 16 + r * math.cos(a), 16 + r * math.sin(a), 9 - n // 2
+        k.drum((x, 1.0 + 0.3 * (n % 3), z), (2, w), "y", "glaze green rich", 4 + n % 2, 3, top=lambda f: f.rect(f.w // 2 - 1, f.h // 2 - 1, 2, 2, "glaze green rich", 7))
+        if n % 2:
+            k.box((x - 0.5, 1.5, z - 0.5), (1, 5 + n, 1), "glaze green rich", 7, turn=[10.0 * math.sin(a), 0.0, -10.0 * math.cos(a)])
+
+
+def sea_lantern(k):
+    """Stalks with a lamp of violet light on each, as deep as nothing has eyes for."""
+    for x, z, h, w in ((16, 16, 20, 7), (9, 20, 12, 5), (22, 11, 14, 5), (21, 23, 8, 4)):
+        k.box((x - 0.5, 0, z - 0.5), (1, h, 1), "indigo rich", 5)
+        k.drum((x, h + w / 2 - 1, z), (w, w), "y", "heavy ice", 5, 3)
+        k.box((x - 1, h, z - 1), (2, w - 1, 2), "red petal rich", 7)
+        for q in range(4):
+            t = 1.57 * q + 0.4
+            k.box((x + w * 0.45 * math.cos(t) - 0.5, h - 5, z + w * 0.45 * math.sin(t) - 0.5), (1, 5, 1), "indigo rich", 6)
+
+
+def pearl_shell(great):
+    def draw(k):
+        """An open shell, mother-of-pearl inside."""
+        s = 1.7 if great else 1.0
+        w, d = round(16 * s), round(13 * s)
+        pearl = lambda f: (f.rect(1, 1, f.w - 2, f.h - 2, "glint rich", 6), [f.rect(2 + q * 3, 1, 1, f.h - 2, ("heavy ice", "red petal rich", "glaze green rich")[q % 3], 6) for q in range((f.w - 3) // 3)], f.frame("bronze rich", 3, 1, False))
+        ribs = lambda f: [f.rect(q, 0, 1, f.h, DARK, 3) for q in range(1, f.w, 3)]
+        x, z = 16 - w / 2, 16 - d / 2
+        k.box((x, 0, z), (w, 3, d), "serpentinite" if "serpentinite" in RAMPS else DARK, 3, every=ribs, top=pearl)
+        k.box((x + 0.05, 0.6 + 0.44 * d, z - 0.27 * d), (w, 3, d), "serpentinite" if "serpentinite" in RAMPS else DARK, 3, turn=[-62.0, 0.0, 0.0], every=ribs, foot=pearl)
+        for q in range(3 if great else 1):
+            r = 3 if great else 4
+            k.drum((16 + (q - 1) * 6 if great else 16, 4.2, 17 + q % 2 * 3), (r, r), "y", "glint rich", 7, 3)
+    return draw
+
+
+def lantern_jelly(k):
+    """A bell of light with its strings down, facing +z (it swims bell first, along +y)."""
+    k.part = "glow"
+    k.drum((16, 20, 16), (4, 13), "y", "heavy ice", 5, 4)
+    k.drum((16, 23.4, 16), (3, 9), "y", "heavy ice", 6, 4)
+    k.drum((16, 17.6, 16), (2, 14), "y", "indigo rich", 6, 4)
+    k.box((14.5, 15, 14.5), (3, 6, 3), "red petal rich", 7)
+    for q in range(6):
+        a = q * 1.05
+        k.box((15.5 + 5.6 * math.cos(a), 7 + q % 2 * 3, 15.5 + 5.6 * math.sin(a)), (1, 11 - q % 2 * 3, 1), "indigo rich", 5, turn=[6.0 * math.sin(a), 0.0, -6.0 * math.cos(a)])
+
+
+def glass_fish(k):
+    """A hand long, clear as glass but for the line of light on its flank; its nose to +z."""
+    k.box((15, 14.5, 11), (2, 3, 10), "indigo rich", 2)
+    k.box((15.5, 13.5, 6.5), (1, 5, 4), "indigo rich", 2)
+    k.part = "glow"
+    k.box((14.6, 15.5, 12), (1, 1, 7), "glaze green rich", 7)
+    k.box((16.4, 15.5, 12), (1, 1, 7), "glaze green rich", 7)
+    k.box((15.5, 17.2, 19), (1, 1, 2), "yellow petal rich", 6)
+
+
+def comb_jelly(k):
+    """An oval of eight rows of colour, its mouth to +z."""
+    k.part = "glow"
+    for q, ramp in enumerate(("red petal rich", "yellow petal rich", "glaze green rich", "heavy ice")):
+        a = math.pi * q / 4
+        for s in (1, -1):
+            x, y = 16 + 4.4 * s * math.cos(a), 16 + 4.4 * s * math.sin(a)
+            k.box((x - 0.5, y - 0.5, 9.5), (1, 1, 13), ramp, 6)
+    for z in (8, 22):
+        k.drum((16, 16, z + 1), (2, 6), "z", "heavy ice", 5, 3)
+
+
+def nacre(k):
+    """Three thin shards of mother-of-pearl."""
+    k.item = 0.4
+    shine = lambda f: [f.rect(k.rnd.randrange(max(1, f.w - 3)), k.rnd.randrange(f.h), 4, 1, c, 6) for c in ("heavy ice", "red petal rich", "glaze green rich", "glint rich")]
+    for q, (x, z, w, d) in enumerate(((8, 9, 13, 10), (13.4, 13.2, 11, 9), (7.4, 17, 9, 7))):
+        k.box((x, 0.4 + 2.1 * q, z), (w, 2, d), "glint rich", 5, turn=[4.0 * q - 3.0, 31.0 * q, 5.0 - 5.0 * q], every=shine)
+
+
+def nacre_plate(k):
+    """A plate of titanium under a sheet of nacre."""
+    k.item = 0.4
+    k.box((5, 0, 7), (22, 3, 18), STEEL, 5)
+    shine = lambda f: [f.rect((q * 5 + y // 2) % f.w, y, 3, 1, c, 6) for q, c in enumerate(("heavy ice", "red petal rich", "glaze green rich", "heavy ice")) for y in range(f.h)]
+    k.box((6, 2.9, 8), (20, 2, 16), "glint rich", 5, top=lambda f: (shine(f), f.frame("glint rich", 6, 1, False)))
+
+
+def deep_one(what):
+    """A length of the thing under the ice, black, its nose to +z: the head with its two small eyes, the body with a lamp low on each flank, the tail."""
+    black = "coal lump rich"
+
+    def draw(k):
+        if what == "head":
+            k.box((2, 6, -4), (28, 20, 24), black, 0)
+            k.box((5, 8, 19), (22, 14, 14), black, 0)
+            k.box((7, 4, 14), (18, 5, 22), black, 1, turn=[6.0, 0.0, 0.0])
+            for x in (3, 26):
+                k.box((x, 19, -10), (3, 9, 18), black, 0, turn=[-68.0, 0.0, 0.0])
+            k.part = "glow"
+            for x in (4.2, 26.8):
+                k.box((x, 18, 24), (1, 1, 1), "red petal rich", 5)
+        elif what == "body":
+            k.box((3, 5, -3), (26, 22, 38), black, 0)
+            k.box((0.5, 9, 0), (31, 13, 32), black, 0)
+            k.box((14, 26, 6), (4, 9, 18), black, 0, turn=[-14.0, 0.0, 0.0])
+            for x, a in ((-9, 28.0), (29, -28.0)):
+                k.box((x, 7, 8), (12, 2, 15), black, 0, turn=[0.0, 0.0, a])
+            k.part = "glow"
+            for x in (0, 31):
+                k.box((x, 13, 15), (1, 2, 2), "heavy ice", 5)
+        else:
+            k.box((9, 9, 2), (14, 14, 32), black, 0)
+            k.box((13, 11, -26), (6, 10, 30), black, 0)
+            k.box((14.5, 0, -40), (3, 32, 20), black, 0)
+            k.part = "glow"
+            k.box((15.5, 15.5, -41), (1, 1, 1), "heavy ice", 5)
+    return draw
+
+
+def vent_turbine(k):
+    """A squat dome of titanium on four clawed feet, a throat below that draws the hot water in and a wheel of blades behind bars."""
+    white = "alumina rich"
+    for x in (1, 25):
+        for z in (1, 25):
+            k.box((x, 0, z), (6, 7, 6), DARK, 3, 0.02)
+    k.drum((16, 5, 16), (4, 24), "y", "bronze rich", 3, 5)
+    k.drum((16, 13, 16), (13, 30), "y", white, 4, 5, 0.01, side=lambda f: f.louvres(1, 3, f.w - 2, 7, DARK, 2))
+    k.drum((16, 21, 16), (4, 32), "y", STEEL, 5, 5)
+    k.drum((16, 25, 16), (5, 22), "y", white, 5, 5, 0.01)
+    k.drum((16, 28.6, 16), (3, 12), "y", "ember rich", 4, 4)
+    for a in range(0, 180, 45):
+        k.box((3, 10, 15), (26, 6, 2), "bronze rich", 4, turn=[0.0, a + 9.0, 0.0])
+    k.box((11, 4, -0.4), (10, 12, 5), STEEL, 4, 0.01, front=lambda f: (f.rect(2, 2, 6, 5, "glaze green rich", 5), f.rect(3, 9, 2, 1, "yellow petal rich", 6)))
+
+
+def diver(white, wi, mark, mi, rib, ri):
+    """A stubby diving craft, a ball of 2.3 m across: a tub and a round back in `white`, ribs of `rib` for a bubble over two seats, a fan in a ring
+    on each side, a crate behind; it looks to +z. Its lamps are the part "glow", which the client hides while they are off."""
+    def draw(k):
+        k.item = 0.09
+        # the tub: a round floor over two skids, a belt in the mark's colour round it
+        for x in (-8, 36):
+            k.box((x, 0, -18), (4, 3, 68), IRON, 3, 0.03)
+            for z in (-8, 34):
+                k.box((x + 0.6, 2.6, z), (3, 7, 4), DARK, 3)
+        k.drum((16, 9, 16), (8, 52), "y", white, wi - 1, 5, 0.01)
+        k.drum((16, 16, 16), (9, 66), "y", white, wi, 6, 0.01)
+        k.drum((16, 21.2, 16), (3, 70), "y", mark, mi, 6)
+        # the round back: tanks and the battery behind the seats
+        k.box((-6, 22, -17), (44, 34, 17), white, wi, 0.01, top=lambda f: f.frame(white, wi, 1), front=lambda f: (f.rect(20, 0, 4, f.h, mark, mi), f.louvres(5, 8, 11, 9, DARK, 2), f.louvres(28, 8, 11, 9, DARK, 2)))
+        k.box((-12, 24, -10), (56, 26, 13), white, wi, 0.01, side=lambda f: f.frame(white, wi, 1))
+        k.box((1, 55, -13), (30, 8, 13), white, wi, 0.01, top=lambda f: f.rect(13, 0, 4, f.h, mark, mi))
+        for x in (0.5, 25.5):
+            k.drum((x + 3, 40, -16), (30, 10), "y", STEEL, 5, 4)
+        # the crate over the tail
+        k.box((3, 25, -31), (26, 19, 13), DARK, 3, 0.02, side=lambda f: (f.frame(IRON, 4, 1), f.rect(f.w // 2 - 2, 0, 3, f.h, mark, mi)), front=lambda f: (f.frame(IRON, 4, 1), f.rect(6, 0, 3, f.h, mark, mi), f.rect(17, 0, 3, f.h, mark, mi)), top=lambda f: f.frame(IRON, 4, 1))
+        # two seats and what stands before them: a slab of dials with a green sounder
+        for x in (-2.6, 18.6):
+            k.box((x + 1, 25, 6), (13, 3, 14), "indigo rich", 2, top=lambda f: f.seams(4, "indigo rich", 1))
+            k.box((x + 1, 27.6, 3.2), (13, 17, 3), "indigo rich", 2, turn=[-9.0, 0.0, 0.0], back=lambda f: f.seams(4, "indigo rich", 1))
+        k.box((0, 25, 35), (32, 7, 5), DARK, 3, front=lambda f: (f.rect(2, 1, 8, 5, "glaze green rich", 5), f.rect(4, 2, 2, 2, "glaze green rich", 7), f.rect(13, 2, 6, 1, "bronze rich", 5), f.rect(22, 1, 8, 5, "indigo rich", 5)))
+        # the bubble: five ribs up from the belt, leaning in to the ring on top, and a hoop half way up
+        lean = math.degrees(math.atan2(19, 21))
+        for a in (-72, -36, 0, 36, 72):
+            t = math.radians(a)
+            k.box((15 + 33 * math.sin(t), 23, 15 + 33 * math.cos(t)), (2, 23, 2), rib, ri, turn=[0.0, float(a), 0.0])
+            k.box((15 + 23.5 * math.sin(t), 41, 13 + 24.5 * math.cos(t)), (2, 28, 2), rib, ri, turn=[-lean, float(a), 0.0])
+        for a in range(-72, 73, 24):
+            t = math.radians(a)
+            k.box((16 + 33.4 * math.sin(t) - 7, 44.4, 16 + 33.4 * math.cos(t) - 1), (14, 2, 2), rib, ri, turn=[0.0, float(a), 0.0])
+        k.drum((16, 65, 10), (4, 30), "y", white, wi, 5, 0.01)
+        k.drum((16, 67.6, 10), (3, 17), "y", rib, ri, 4)
+        k.box((9, 69, 9), (14, 2, 2), DARK, 4)
+        # a fan in a ring on each side
+        for x in (-20.5, 45.5):
+            k.drum((x + 3.5, 34, -8), (9, 15), "z", rib, ri - 1, 5)
+            k.drum((x + 3.5, 34, -8), (10, 11), "z", DARK, 1, 4)
+            for a in (0, 60, 120):
+                k.box((x + 2.5, 28.6, -14), (2, 11, 1), "bronze rich", 4, turn=[0.0, 0.0, float(a)])
+        # two arms for its claws, folded under the nose
+        for x in (4, 25):
+            k.box((x, 12, 48), (3, 3, 7), STEEL, 4)
+            k.box((x + 0.4, 9.4, 52.6), (2, 5, 2), STEEL, 5)
+        k.part = "glow"
+        for x in (-6, 31):
+            k.box((x, 15.4, 45.4), (7, 5, 2), "lamp", 4)
+        k.box((13, 61.6, 26.4), (6, 3, 2), "lamp", 4)
+        for x in (-7, 36):
+            k.box((x, 48, -18.2), (3, 3, 1), "red petal rich", 6)
+    return draw
+
+
 def rover_charger(k):
     # a post on a hazard plinth, its cable coiled on a hook, a green screen and a socket; the front is -z
     k.box((4, 0, 4), (24, 3, 24), DARK, 2, side=lambda f: f.stripes(0, 0, f.w, f.h))
@@ -1159,6 +1390,25 @@ MODELS = {
     "ice borer": ("a leaning yellow derrick with a glowing crown on its string", iceborer),
     "isotope column": ("a tall hooped steel tower, copper pipes up its back, a violet glass in front", column),
     "rover": ("a white buggy with two red seats, a solar panel for a roof and a crate on its back, facing +z", rover),
+    "hot vent": ("a black smoker with glowing mouths, two metres tall", hot_vent),
+    "small vent": ("three knee-high chimneys with white lips", small_vent),
+    "tube worms": ("a clump of white tubes with red plumes", tube_worms),
+    "glow mat": ("a low glowing mat with a fringe", glow_mat),
+    "sea lantern": ("violet lamps on thin stalks", sea_lantern),
+    "pearl shell": ("an open shell with a pearl", pearl_shell(False)),
+    "great pearl shell": ("a shell as wide as a man's arms, three pearls in it", pearl_shell(True)),
+    "lantern jelly": ("a bell of violet light with strings", lantern_jelly),
+    "glass fish": ("a hand of glass with a line of light on each flank", glass_fish),
+    "comb jelly": ("an oval with eight rows of coloured light", comb_jelly),
+    "deep one head": ("a black head with two small eyes", deep_one("head")),
+    "deep one body": ("a black length of body, a dim lamp on each flank", deep_one("body")),
+    "deep one tail": ("a black tail", deep_one("tail")),
+    "nacre": ("three shards of mother-of-pearl", nacre),
+    "nacre plate": ("a titanium plate under a sheet of nacre", nacre_plate),
+    "vent turbine": ("a white dome on four feet, a throat under it and bronze blades behind louvres", vent_turbine),
+    "diving craft": ("a round yellow diving craft with two seats under a cage of ribs, a fan on each side, facing +z", diver("yellow petal rich", 4, "coal lump rich", 2, IRON, 4)),
+    "titanium diving craft": ("the same in white titanium with an orange belt", diver("alumina rich", 5, "ember rich", 4, STEEL, 5)),
+    "nacre diving craft": ("the same in mother-of-pearl with a violet belt", diver("glint rich", 5, "heavy ice", 5, "bronze rich", 5)),
     "rover charger": ("a white post with a green screen, an orange cable coiled at its side", rover_charger),
     "methane pump": ("a squat pump on skids with a hose either side", methane_pump),
     "plume catcher": ("a wide cold hood on four legs under a drum", plume_catcher),

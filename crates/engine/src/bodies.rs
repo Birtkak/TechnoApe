@@ -181,6 +181,8 @@ struct Raw {
     crust: Option<String>,
     #[serde(default)]
     since: u8,
+    #[serde(default)]
+    hills: u8,
     gases: Option<RawGases>,
     deep: Option<crate::deep::Deep>,
     #[serde(default)]
@@ -485,6 +487,8 @@ pub struct Row {
     /// The first world generation it is in (`world::GENERATION`; 0: every world): a world of an older one is
     /// made, saved and sent without it (`of`).
     pub since: u8,
+    /// The worlds before this generation have it as hills of the seed's noise (its `generator` and `ground`), without a bake (`of`; 0: none).
+    pub hills: u8,
     /// Its sidereal day in the home's days (a body that circles the sun and is not home; under 0: it turns the other way; None: it does not turn,
     /// 0163-n-bodies): the giant's bands turn with it and its field's spin is it.
     pub day: Option<f64>,
@@ -589,6 +593,10 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         }
         if let Some(p) = rows.last().filter(|p| p.since > r.since) {
             return Err(format!("body '{}': since {} is under the row above's {}: new rows go at the end", r.name, r.since, p.since));
+        }
+        // (one generation so far: `of` keeps one older list)
+        if r.hills != 0 && (r.hills != crate::world::LANDMARKS || r.stages.is_none()) {
+            return Err(format!("body '{}': hills is 0 or {}, on a body with stages", r.name, crate::world::LANDMARKS));
         }
         let n = match (r.home, parent, r.n, r.size, r.sun) {
             (true, None, Some(n), None, Some(sun)) if sun > 1.0 => n,
@@ -765,7 +773,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             }
             d.check().map_err(|e| format!("body '{}': {e}", r.name))?;
         }
-        rows.push(Row { gases, deep: r.deep, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, faces: None, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, later: r.later, magnet: r.magnet, aurora: r.aurora, haze: r.haze, colour: r.colour.unwrap_or([0.7; 3]), saying: r.saying, falls: r.falls, clouds: r.clouds, rings: r.rings });
+        rows.push(Row { gases, deep: r.deep, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, hills: r.hills, day: r.day, turns: r.turns, faces: None, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, later: r.later, magnet: r.magnet, aurora: r.aurora, haze: r.haze, colour: r.colour.unwrap_or([0.7; 3]), saying: r.saying, falls: r.falls, clouds: r.clouds, rings: r.rings });
     }
     for (i, name) in faces {
         let m = rows.iter().position(|r| r.name == name && r.parent == Some(i));
@@ -794,7 +802,10 @@ pub fn known_bodies(n: usize, gen: u8) -> Result<(), String> {
 
 /// The rows of a world of generation `gen`: those whose `since` it has reached (they are the first rows, `parse`).
 pub fn of(gen: u8) -> &'static [Row] {
-    &BODIES[..BODIES.iter().take_while(|r| r.since <= gen).count()]
+    // the rows as they were while some moons were still hills (`Row::hills`)
+    static HILLS: LazyLock<Vec<Row>> = LazyLock::new(|| BODIES.iter().map(|r| Row { bake: r.bake.clone().filter(|_| r.hills == 0), ..r.clone() }).collect());
+    let rows: &'static [Row] = if gen < crate::world::LANDMARKS { &HILLS } else { &BODIES };
+    &rows[..rows.iter().take_while(|r| r.since <= gen).count()]
 }
 
 /// The home body's first moon: the one the sky's eclipses and moonlight are of (`sky::Sky`).

@@ -483,7 +483,8 @@ impl App {
         // surfaces from inside, glass, clouds, aurora are left out.
         let fog = eye_fog(&self.world, p.pos);
         let in_lava = fog < 0.0;
-        let deep_light = 0.04 + 0.96 * day;
+        // (no day comes through kilometres of ice)
+        let deep_light = if fog == crate::ocean::FOG { crate::ocean::LIGHT } else { 0.04 + 0.96 * day };
         let tune = (
             crate::settings::bounce_on(&self.settings),
             [fill.x, fill.y, fill.z, self.settings.get(S::Brightness) as f32],
@@ -1420,7 +1421,7 @@ pub(crate) fn eye_fog(world: &World, eye: DVec3) -> f32 {
     if world.lava_at(eye) {
         -LAVA_FOG
     } else if world.water_surface(eye).is_some() {
-        WATER_FOG
+        if engine::depths::at(world, eye).is_some() { crate::ocean::FOG } else { WATER_FOG }
     } else if world.fluid_at(eye).is_some_and(|k| engine::fluids::FLUIDS.kind("methane") == Some(k)) {
         METHANE_FOG
     } else {

@@ -242,7 +242,7 @@ fn kinds(b: &engine::world::Body) -> Vec<String> {
         .kinds
         .iter()
         .enumerate()
-        .filter(|(_, kind)| (kind.generations[0]..=kind.generations[1]).contains(&b.gen) && kind.body == b.rock_body())
+        .filter(|(_, kind)| (kind.generations[0]..=kind.generations[1]).contains(&b.gen) && kind.bodies.contains(&b.rock_body()))
         .map(|(k, kind)| {
             let of: Vec<&engine::caves::System> = sys.iter().filter(|s| s.kind as usize == k).collect();
             let open: std::collections::HashSet<(u8, i32, i32, i32)> = of.iter().flat_map(|s| s.balls.iter().flat_map(|c| cells(b, c).into_iter().map(move |(i, j, z)| (c.face, i, j, z)))).collect();

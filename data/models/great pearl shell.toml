@@ -1,0 +1,70 @@
+# great pearl shell (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a shell as wide as a man's arms, three pearls in it
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.5, 0.0, 5.0]
+size = [27, 3, 22]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.55, 10.28, -0.94]
+size = [27, 3, 22]
+turn = [-62.0, 0.0, 0.0]
+uv = [98, 0]
+
+[[part.boxes]]
+at = [8.5, 4.2, 16.0]
+size = [3, 3, 2]
+uv = [196, 0]
+
+[[part.boxes]]
+at = [8.5, 4.215, 16.0]
+size = [3, 3, 2]
+turn = [0.0, 60.0, 0.0]
+uv = [206, 0]
+
+[[part.boxes]]
+at = [8.5, 4.23, 16.0]
+size = [3, 3, 2]
+turn = [0.0, 120.0, 0.0]
+uv = [216, 0]
+
+[[part.boxes]]
+at = [14.5, 4.2, 19.0]
+size = [3, 3, 2]
+uv = [226, 0]
+
+[[part.boxes]]
+at = [14.5, 4.215, 19.0]
+size = [3, 3, 2]
+turn = [0.0, 60.0, 0.0]
+uv = [236, 0]
+
+[[part.boxes]]
+at = [14.5, 4.23, 19.0]
+size = [3, 3, 2]
+turn = [0.0, 120.0, 0.0]
+uv = [246, 0]
+
+[[part.boxes]]
+at = [20.5, 4.2, 16.0]
+size = [3, 3, 2]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [20.5, 4.215, 16.0]
+size = [3, 3, 2]
+turn = [0.0, 60.0, 0.0]
+uv = [10, 25]
+
+[[part.boxes]]
+at = [20.5, 4.23, 16.0]
+size = [3, 3, 2]
+turn = [0.0, 120.0, 0.0]
+uv = [20, 25]

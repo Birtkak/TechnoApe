@@ -529,7 +529,7 @@ impl Body {
         self.baked.as_ref().map_or(&[], |b| &b.vents)
     }
     /// The places its crust moves at (`quakes`): its marked areas, on the home its live volcanoes.
-    pub(crate) fn faults(&self) -> &[DVec3] {
+    pub fn faults(&self) -> &[DVec3] {
         self.baked.as_ref().map_or(&[], |b| &b.faults)
     }
     /// The scars on it (ADR 0351).
@@ -1202,6 +1202,11 @@ impl Body {
     /// `candidate` (`trees`: `tree_candidate`). `want`: asked with the plant (its layer not known yet) before its ground is looked at, the dear part; false: None.
     pub(super) fn candidate_of(&self, face: usize, cx: i32, cy: i32, trees: bool, want: impl FnOnce(&Foot) -> bool) -> Option<Foot> {
         let b = self.baked.as_ref().filter(|b| !b.map.flat)?;
+        // a world without a sea has no plants, but formations of stone and ice from `LANDMARKS` on
+        let bare = self.sea.is_none();
+        if bare && self.gen < LANDMARKS {
+            return None;
+        }
         let r = mix(b.seed.wrapping_mul(0x2545f4914f6cdd1d) ^ (face as u64) << 58 ^ (cx as u32 as u64) << 29 ^ cy as u32 as u64);
         let (i, j) = (cx * SPACING + (r % SPACING as u64) as i32, cy * SPACING + ((r >> 8) % SPACING as u64) as i32);
         if i < 0 || j < 0 || i >= self.n || j >= self.n {
@@ -1211,9 +1216,12 @@ impl Body {
             return None;
         }
         let roll = unit(mix(r ^ 0x5eed));
+        if bare && roll >= ROWS.stone_rolls {
+            return None;
+        }
         // nor a tree in a clearing: one patch of four by four spots in eight, by the hash, so sun reaches a
         // forest's floor (ADR 0092)
-        let clearing = mix(b.seed.wrapping_mul(0x9e3779b97f4a7c15) ^ (face as u64) << 58 ^ (cx.div_euclid(4) as u32 as u64) << 29 ^ cy.div_euclid(4) as u32 as u64).is_multiple_of(8);
+        let clearing = !bare && mix(b.seed.wrapping_mul(0x9e3779b97f4a7c15) ^ (face as u64) << 58 ^ (cx.div_euclid(4) as u32 as u64) << 29 ^ cy.div_euclid(4) as u32 as u64).is_multiple_of(8);
         // trees alone: a clearing's, or a roll that picks a tree in no biome, is none before the biome is asked
         if trees && (clearing || !ROWS.may_tree(roll)) {
             return None;
@@ -1221,7 +1229,7 @@ impl Body {
         let d = self.dir(face, i as f64 + 0.5, j as f64 + 0.5);
         let row = &ROWS.biomes[self.biome_at(face, i as f64 + 0.5, j as f64 + 0.5, d)? as usize];
         let plant = row.plant(&ROWS.plants, roll, self.gen)?;
-        let tree = ROWS.plants[plant].trunk != 0;
+        let tree = ROWS.plants[plant].stem() != 0;
         if trees && !tree || clearing && tree {
             return None;
         }
@@ -1232,7 +1240,7 @@ impl Body {
         }
         let h = self.height_at(face, i as f64 + 0.5, j as f64 + 0.5, d, 0);
         let z = self.first_air(h);
-        if z as f64 <= self.sea? {
+        if self.sea.is_some_and(|sea| z as f64 <= sea) {
             return None;
         }
         // nor on a lake's sill or a fall's face: bare rock
@@ -1282,7 +1290,7 @@ impl Body {
                 }
             }
         }
-        Some(Foot { z, ..foot })
+        Some(Foot { z: if p.shape.stone() { z - crate::biomes::SUNK } else { z }, ..foot })
     }
     /// The layers [lo, hi) of column (face, i, j) a cave hollows, at layer 0 and up: under the ground they are
     /// air (`World::generated_under`, `generate` at level 0, `Solid::gaps`), over it they change nothing.

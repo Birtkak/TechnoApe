@@ -45,18 +45,20 @@ pub(super) struct Rover {
     /// How far its hull has given way under the water, 1 and it is crushed (`depths::strain`); whether its two were told it creaks.
     pub(super) strain: f64,
     creaks: bool,
+    /// Seconds it has leant on the ice over it (`europa::melt_up`).
+    pub(super) leans: u8,
 }
 
 impl Rover {
-    fn new(id: u32, kind: u8, at: Drive, battery: f64) -> Rover {
-        Rover { id, kind, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::KINDS[kind as usize].fast, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0, strain: 0.0, creaks: false }
+    pub(super) fn new(id: u32, kind: u8, at: Drive, battery: f64) -> Rover {
+        Rover { id, kind, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::KINDS[kind as usize].fast, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0, strain: 0.0, creaks: false, leans: 0 }
     }
 
     pub(super) fn row(&self) -> &'static Kind {
         &rover::KINDS[self.kind as usize]
     }
 
-    fn seen(&self) -> Seen {
+    pub(super) fn seen(&self) -> Seen {
         let range = self.row().range;
         Seen {
             id: self.id,

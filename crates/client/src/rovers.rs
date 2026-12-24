@@ -224,6 +224,11 @@ impl App {
         }
     }
 
+    /// Whether this player sits in a craft that dives.
+    pub(crate) fn dives(&self) -> bool {
+        self.rover_in().and_then(|m| self.rovers.near.get(&m.0)).is_some_and(|n| row(n).hold.is_some())
+    }
+
     /// The buttons in a rover, or on one looked at, or with one in hand (`put`: the uses that go first have passed); false: not its.
     pub(crate) fn rover_act(&mut self, a: &str) -> bool {
         if self.menu.is_some() || self.typing.is_some() {
@@ -236,6 +241,12 @@ impl App {
         if self.rover_in().is_some() {
             match a {
                 "R" => self.rover_out(),
+                // (a diving craft's claws take what grows down there)
+                "L" if self.aim_thing.is_some() => {
+                    if let Some((b, _)) = self.aim_thing {
+                        self.take(b);
+                    }
+                }
                 "L" => {
                     if let Some(m) = self.rovers.mine.as_mut() {
                         m.lamp = !m.lamp;
@@ -373,13 +384,47 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint) {
     paint.text_px(bx + bw + 14.0, y + 8.0, &say, [0.92, 0.96, 1.0, 1.0], hud::SMALL);
     let mid = |paint: &mut hud::Paint, y: f32, s: &str, c: [f32; 4]| paint.text_px(cx - hud::text_width(s) / 2.0, y, s, c, hud::SMALL);
     if n.seen.empty {
-        mid(paint, y - 20.0, "It still crawls. The sun fills it, or a rover charger.", [1.0, 0.85, 0.7, 0.95]);
+        let s = if row(n).floats { "It drops its ballast and rises. A rover charger fills it." } else { "It still crawls. The sun fills it, or a rover charger." };
+        mid(paint, y - 20.0, s, [1.0, 0.85, 0.7, 0.95]);
+    }
+    if let Some(hold) = row(n).hold {
+        depth_gauge(app, paint, hold, n.seen.strain as f32 / 100.0);
     }
     let age = app.rovers.since.map_or(f32::MAX, |t| t.elapsed().as_secs_f32());
     if age < 10.0 {
         let c = [1.0, 1.0, 1.0, 0.85 * (10.0 - age).min(1.0)];
-        let s = if seat == 0 { "Walk keys drive   Jump: brake   Left click: lamps   Right click: get out" } else { "Right click: get out" };
+        let s = if seat == 0 && row(n).floats { "Walk keys swim   Jump: up   Crouch: down   Left click: lamps, or take   Right click: get out" } else if seat == 0 { "Walk keys drive   Jump: brake   Left click: lamps   Right click: get out" } else { "Right click: get out" };
         mid(paint, y - 40.0, s, c);
+    }
+}
+
+/// How deep a diving craft is on a scale of what its hull holds, left of the middle: green, amber where it creaks, red and blinking past it.
+fn depth_gauge(app: &App, paint: &mut hud::Paint, hold: f64, strain: f32) {
+    use engine::depths;
+    let depth = depths::at(&app.world, app.me.pos + engine::phys::up(&app.world, app.me.pos) * 0.5).unwrap_or(0.0);
+    let (x, h) = (paint.w / 2.0 - 260.0, 190.0);
+    let y = paint.h / 2.0 - h / 2.0;
+    // (the strongest hull goes deeper than any place there is: its scale ends at the floor of the deepest trench)
+    let most = (hold * 1.25).min(150.0);
+    let at = |d: f64| y + h * (d / most).min(1.0) as f32;
+    hud::glass(paint, x - 8.0, y - 26.0, 86.0, h + 38.0);
+    paint.rect(x, y, 6.0, h, [0.10, 0.14, 0.19, 0.95], 0);
+    let creaks = hold * depths::CREAKS;
+    paint.rect(x, y, 6.0, at(creaks) - y, [0.20, 0.52, 0.46, 0.9], 0);
+    if hold < most {
+        paint.rect(x, at(creaks), 6.0, at(hold) - at(creaks), [0.86, 0.62, 0.20, 0.95], 0);
+        paint.rect(x, at(hold), 6.0, y + h - at(hold), [0.80, 0.20, 0.16, 0.95], 0);
+        paint.text_px(x + 14.0, at(hold) - 5.0, &format!("{hold:.0}"), [0.95, 0.55, 0.45, 0.95], hud::SMALL);
+    }
+    let blink = depth <= hold || app.start.elapsed().as_millis() / 250 % 2 == 0;
+    let ink = if depth > hold { [1.0, 0.34, 0.26, 1.0] } else if depth > creaks { [1.0, 0.80, 0.38, 1.0] } else { [0.92, 0.96, 1.0, 1.0] };
+    paint.rect(x - 3.0, at(depth) - 1.0, 12.0, 3.0, ink, 0);
+    if blink {
+        paint.text_px(x, y - 19.0, &format!("{depth:.0} m deep"), ink, hud::SMALL);
+    }
+    if depth > hold {
+        let s = if strain > 0.5 { "The hull is giving way! Go up" } else { "Too deep for this hull. Go up" };
+        paint.text_px(paint.w / 2.0 - hud::text_width(s) / 2.0, paint.h / 2.0 + 60.0, s, ink, hud::SMALL);
     }
 }
 

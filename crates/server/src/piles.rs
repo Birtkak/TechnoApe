@@ -1041,6 +1041,9 @@ impl Server {
         let lies = |b: Block, th: &engine::clutter::Thing| engine::clutter::lies(&CLUTTER[th.row], self.taken.get(&key(b)).copied(), year);
         let Some(th) = engine::clutter::thing_at(&self.world, at, t, VEGETATION[VEGETATION.len() - 1], false, lies) else { return false };
         let row = &CLUTTER[th.row];
+        if row.cave.as_ref().is_some_and(|c| c.rooted) {
+            return false;
+        }
         // what it gives, an item that exists, or nothing is taken or cut (a plant is never cut for nothing); a
         // pick-up that gives nothing (fallen leaves) is only broken
         if row.gives.is_some() {

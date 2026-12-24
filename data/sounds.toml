@@ -2159,3 +2159,32 @@ layer = [
   { wave = "noise", freq = [1100, 700], q = 1.5, attack = 0.02, decay = 0.4, gain = 0.7 },
 ]
 chain = [{ tremolo = 40, depth = 0.7 }, { lowpass = 2200 }, { reverb = 0.45, damping = 0.5, mix = 0.18 }]
+
+# Under Europa's ice (crates/client/src/ocean.rs): small calls near by, and one that is neither small nor near.
+[[sound]]
+name = "sea.call"
+bus = "world"
+reach = 40
+gain = 0.16
+variants = 5
+pitch = 0.2
+layer = [
+  { wave = "sine", freq = [820, 1240], attack = 0.05, decay = 0.5, gain = 0.6 },
+  { wave = "sine", freq = [1240, 700], attack = 0.05, decay = 0.7, gain = 0.5, delay = 0.42 },
+]
+chain = [{ vibrato = 7, depth = 0.5 }, { lowpass = 1800 }, { reverb = 0.85, damping = 0.4, mix = 0.5 }]
+
+[[sound]]
+name = "sea.deep"
+bus = "world"
+reach = 220
+gain = 0.8
+variants = 3
+pitch = 0.06
+layer = [
+  { wave = "triangle", freq = [58, 34], attack = 1.2, decay = 6.0, gain = 1.0 },
+  { wave = "triangle", freq = [87, 49], attack = 1.6, decay = 5.0, gain = 0.5, delay = 0.3 },
+  { wave = "noise", freq = [160, 70], q = 3.0, attack = 1.5, decay = 5.0, gain = 0.5 },
+  { wave = "sine", freq = [116, 210], attack = 1.8, decay = 3.0, gain = 0.22, delay = 2.6 },
+]
+chain = [{ vibrato = 0.7, depth = 0.8 }, { tremolo = 5, depth = 0.25 }, { lowpass = 420 }, { reverb = 0.95, damping = 0.3, mix = 0.5 }]

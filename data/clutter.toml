@@ -652,3 +652,311 @@ on = ["meadow grass"]
 near = "open"
 season = ["autumn"]
 regrow = "days"
+
+# The caves of the other worlds (data/caves.toml): what their rock and ice grow in the dark.
+
+[[clutter]]
+name = "spinel crystals"
+kind = "pickup"
+gives = ["spinel crystals", 1]
+on = ["anorthosite", "kreep"]
+cave = { at = "floor", way = "pocket", share = 0.6 }
+
+[[clutter]]
+name = "roof spinel crystals"
+kind = "pickup"
+gives = ["spinel crystals", 1]
+on = ["anorthosite", "kreep"]
+cave = { at = "roof", way = "pocket", share = 0.6, model = "spinel crystals" }
+
+[[clutter]]
+name = "wall spinel crystals"
+kind = "pickup"
+gives = ["spinel crystals", 1]
+on = ["anorthosite", "kreep"]
+cave = { at = "wall", way = "pocket", share = 0.45, model = "spinel crystals" }
+
+[[clutter]]
+name = "sulfur crystals"
+kind = "pickup"
+gives = ["sulfur crystals", 1]
+on = ["sulfur rock"]
+cave = { at = "floor", way = "pocket", share = 0.7 }
+
+[[clutter]]
+name = "roof sulfur crystals"
+kind = "pickup"
+gives = ["sulfur crystals", 1]
+on = ["sulfur rock"]
+cave = { at = "roof", way = "pocket", share = 0.7, model = "sulfur crystals" }
+
+[[clutter]]
+name = "wall sulfur crystals"
+kind = "pickup"
+gives = ["sulfur crystals", 1]
+on = ["sulfur rock"]
+cave = { at = "wall", way = "pocket", share = 0.5, model = "sulfur crystals" }
+
+[[clutter]]
+name = "frost crystals"
+kind = "pickup"
+gives = ["frost crystals", 1]
+on = ["ice", "hard ice", "grey ice", "old dark ice", "dusty ice", "stained ice", "ammonia ice", "nitrogen ice", "methane ice"]
+cave = { at = "floor", way = "pocket", share = 0.5 }
+
+[[clutter]]
+name = "roof frost crystals"
+kind = "pickup"
+gives = ["frost crystals", 1]
+on = ["ice", "hard ice", "grey ice", "old dark ice", "dusty ice", "stained ice", "ammonia ice", "nitrogen ice", "methane ice"]
+cave = { at = "roof", way = "pocket", share = 0.5, model = "frost crystals" }
+
+[[clutter]]
+name = "wall frost crystals"
+kind = "pickup"
+gives = ["frost crystals", 1]
+on = ["ice", "hard ice", "grey ice", "old dark ice", "dusty ice", "stained ice", "ammonia ice", "nitrogen ice", "methane ice"]
+cave = { at = "wall", way = "pocket", share = 0.4, model = "frost crystals" }
+
+[[clutter]]
+name = "soda crystals"
+kind = "pickup"
+gives = ["soda crystals", 1]
+on = ["white soda", "dark clay", "wet rock", "ice"]
+cave = { at = "floor", way = "pocket", share = 0.6, bodies = ["Ceres"] }
+
+[[clutter]]
+name = "roof soda crystals"
+kind = "pickup"
+gives = ["soda crystals", 1]
+on = ["white soda", "dark clay", "wet rock", "ice"]
+cave = { at = "roof", way = "pocket", share = 0.6, bodies = ["Ceres"], model = "soda crystals" }
+
+[[clutter]]
+name = "wall soda crystals"
+kind = "pickup"
+gives = ["soda crystals", 1]
+on = ["white soda", "dark clay", "wet rock", "ice"]
+cave = { at = "wall", way = "pocket", share = 0.45, bodies = ["Ceres"], model = "soda crystals" }
+
+[[clutter]]
+name = "tholin crystals"
+kind = "pickup"
+gives = ["tholin crystals", 1]
+on = ["soot crust", "soot sand", "stained ice"]
+cave = { at = "floor", way = "pocket", share = 0.6, bodies = ["Titan"] }
+
+[[clutter]]
+name = "roof tholin crystals"
+kind = "pickup"
+gives = ["tholin crystals", 1]
+on = ["soot crust", "soot sand", "stained ice"]
+cave = { at = "roof", way = "pocket", share = 0.6, bodies = ["Titan"], model = "tholin crystals" }
+
+[[clutter]]
+name = "wall tholin crystals"
+kind = "pickup"
+gives = ["tholin crystals", 1]
+on = ["soot crust", "soot sand", "stained ice"]
+cave = { at = "wall", way = "pocket", share = 0.45, bodies = ["Titan"], model = "tholin crystals" }
+
+[[clutter]]
+name = "galena crystals"
+kind = "pickup"
+gives = ["galena crystals", 1]
+on = ["basalt", "ropy lava"]
+cave = { at = "floor", way = "pocket", share = 0.6, bodies = ["Venus"] }
+
+[[clutter]]
+name = "roof galena crystals"
+kind = "pickup"
+gives = ["galena crystals", 1]
+on = ["basalt", "ropy lava"]
+cave = { at = "roof", way = "pocket", share = 0.6, bodies = ["Venus"], model = "galena crystals" }
+
+[[clutter]]
+name = "wall galena crystals"
+kind = "pickup"
+gives = ["galena crystals", 1]
+on = ["basalt", "ropy lava"]
+cave = { at = "wall", way = "pocket", share = 0.45, bodies = ["Venus"], model = "galena crystals" }
+
+[[clutter]]
+name = "gypsum crystals"
+kind = "pickup"
+gives = ["gypsum crystals", 1]
+on = ["gypsum"]
+cave = { at = "floor", way = "pocket", share = 0.45 }
+
+[[clutter]]
+name = "roof gypsum crystals"
+kind = "pickup"
+gives = ["gypsum crystals", 1]
+on = ["gypsum"]
+cave = { at = "roof", way = "pocket", share = 0.45, model = "gypsum crystals" }
+
+[[clutter]]
+name = "wall gypsum crystals"
+kind = "pickup"
+gives = ["gypsum crystals", 1]
+on = ["gypsum"]
+cave = { at = "wall", way = "pocket", share = 0.5, model = "gypsum crystals" }
+
+[[clutter]]
+name = "great gypsum crystals"
+kind = "pickup"
+gives = ["gypsum crystals", 3]
+on = ["gypsum"]
+cave = { at = "floor", way = "pocket", share = 0.4, tall = 2 }
+
+[[clutter]]
+name = "roof great gypsum crystals"
+kind = "pickup"
+gives = ["gypsum crystals", 3]
+on = ["gypsum"]
+cave = { at = "roof", way = "pocket", share = 0.3, tall = 2, model = "great gypsum crystals" }
+
+[[clutter]]
+name = "icicle"
+kind = "pickup"
+gives = ["ice", 1]
+on = ["ice", "hard ice", "grey ice", "old dark ice", "dusty ice", "stained ice", "ammonia ice", "nitrogen ice", "methane ice"]
+cave = { at = "roof", way = "drip", share = 0.16, model = "icicle", bodies = ["Mars", "Europa", "Ganymede", "Callisto", "Enceladus", "Mimas", "Tethys", "Dione", "Rhea", "Iapetus", "Miranda", "Ariel", "Umbriel", "Titania", "Oberon", "Charon", "Ceres"] }
+
+[[clutter]]
+name = "long icicle"
+kind = "pickup"
+gives = ["ice", 1]
+on = ["ice", "hard ice", "grey ice", "old dark ice", "dusty ice", "stained ice", "ammonia ice", "nitrogen ice", "methane ice"]
+cave = { at = "roof", way = "drip", share = 0.06, tall = 2, deep = 5.0, model = "long icicle", bodies = ["Mars", "Europa", "Ganymede", "Callisto", "Enceladus", "Mimas", "Tethys", "Dione", "Rhea", "Iapetus", "Miranda", "Ariel", "Umbriel", "Titania", "Oberon", "Charon", "Ceres"] }
+
+[[clutter]]
+name = "tar drip"
+kind = "pickup"
+gives = ["soot crust", 1]
+on = ["soot crust", "stained ice"]
+cave = { at = "roof", way = "drip", share = 0.22, model = "tar drip", bodies = ["Titan"] }
+
+# Ice that soaked up a giant's radiation, or the stars', and gives it back as light; and on Io the heat itself.
+
+[[clutter]]
+name = "great glowing ice"
+kind = "pickup"
+gives = ["glowing ice", 3]
+on = ["ice", "hard ice", "grey ice", "old dark ice", "dusty ice", "stained ice", "ammonia ice", "nitrogen ice", "methane ice"]
+glow = true
+cave = { at = "floor", way = "heart", share = 0.75, light = [0.1, 0.3, 0.5], bodies = ["Europa", "Ganymede", "Callisto", "Mimas", "Enceladus", "Tethys", "Dione", "Rhea", "Iapetus", "Miranda", "Ariel", "Umbriel", "Titania", "Oberon", "Triton", "Pluto", "Charon", "Hyperion", "Phoebe", "Proteus", "Nereid", "Puck"] }
+
+[[clutter]]
+name = "glowing ice"
+kind = "pickup"
+gives = ["glowing ice", 1]
+on = ["ice", "hard ice", "grey ice", "old dark ice", "dusty ice", "stained ice", "ammonia ice", "nitrogen ice", "methane ice"]
+glow = true
+cave = { at = "floor", way = "patch", share = 0.5, bodies = ["Europa", "Ganymede", "Callisto", "Mimas", "Enceladus", "Tethys", "Dione", "Rhea", "Iapetus", "Miranda", "Ariel", "Umbriel", "Titania", "Oberon", "Triton", "Pluto", "Charon", "Hyperion", "Phoebe", "Proteus", "Nereid", "Puck"] }
+
+[[clutter]]
+name = "wall glowing ice"
+kind = "pickup"
+gives = ["glowing ice", 1]
+on = ["ice", "hard ice", "grey ice", "old dark ice", "dusty ice", "stained ice", "ammonia ice", "nitrogen ice", "methane ice"]
+glow = true
+cave = { at = "wall", way = "patch", share = 0.35, model = "glowing ice", bodies = ["Europa", "Ganymede", "Callisto", "Mimas", "Enceladus", "Tethys", "Dione", "Rhea", "Iapetus", "Miranda", "Ariel", "Umbriel", "Titania", "Oberon", "Triton", "Pluto", "Charon", "Hyperion", "Phoebe", "Proteus", "Nereid", "Puck"] }
+
+[[clutter]]
+name = "great ember crust"
+kind = "pickup"
+gives = ["loose stone", 2]
+on = ["ropy lava", "komatiite", "peridotite", "sulfur rock"]
+glow = true
+cave = { at = "floor", way = "heart", share = 0.8, light = [0.62, 0.2, 0.04], bodies = ["Io"] }
+
+[[clutter]]
+name = "ember crust"
+kind = "pickup"
+gives = ["loose stone", 1]
+on = ["ropy lava", "komatiite", "peridotite", "sulfur rock"]
+glow = true
+cave = { at = "floor", way = "patch", share = 0.7, bodies = ["Io"] }
+
+# The living sea under Europa's ice (crates/engine/src/grotto.rs `Cave::wet`, `depths`): a hot vent with its worms and mats is a patch, sea lanterns are
+# a pocket, and shells with mother-of-pearl lie by the vents deeper than a steel hull goes. The big ones lie only at the bottom of the trenches.
+[[clutter]]
+name = "hot vent"
+kind = "pickup"
+gives = ["vent sulfide", 1]
+on = ["hard ice", "brown ice", "serpentinite", "gabbro", "vent sulfide"]
+cave = { at = "floor", way = "heart", share = 1.0, tall = 2, light = [0.42, 0.2, 0.08], rooted = true, wet = true, bodies = ["Europa"] }
+
+[[clutter]]
+name = "small vent"
+kind = "pickup"
+gives = ["vent sulfide", 1]
+regrow = "year"
+on = ["hard ice", "brown ice", "serpentinite", "gabbro", "vent sulfide"]
+cave = { at = "floor", way = "patch", share = 0.12, wet = true, bodies = ["Europa"] }
+
+[[clutter]]
+name = "tube worms"
+kind = "pickup"
+on = ["hard ice", "brown ice", "serpentinite", "gabbro", "vent sulfide"]
+cave = { at = "floor", way = "patch", share = 0.3, wet = true, bodies = ["Europa"] }
+
+[[clutter]]
+name = "glow mat"
+kind = "pickup"
+glow = true
+on = ["hard ice", "brown ice", "serpentinite", "gabbro", "vent sulfide"]
+cave = { at = "floor", way = "patch", share = 0.35, wet = true, bodies = ["Europa"] }
+
+[[clutter]]
+name = "wall glow mat"
+kind = "pickup"
+glow = true
+on = ["hard ice", "brown ice", "serpentinite", "gabbro", "vent sulfide"]
+cave = { at = "wall", way = "patch", share = 0.4, model = "glow mat", wet = true, bodies = ["Europa"] }
+
+[[clutter]]
+name = "sea lantern"
+kind = "pickup"
+glow = true
+on = ["hard ice", "brown ice", "serpentinite", "gabbro", "vent sulfide"]
+cave = { at = "floor", way = "pocket", share = 0.35, wet = true, bodies = ["Europa"] }
+
+[[clutter]]
+name = "hanging sea lantern"
+kind = "pickup"
+glow = true
+on = ["hard ice", "brown ice", "serpentinite", "gabbro", "vent sulfide"]
+cave = { at = "roof", way = "pocket", share = 0.4, model = "sea lantern", wet = true, bodies = ["Europa"] }
+
+[[clutter]]
+name = "wall sea lantern"
+kind = "pickup"
+glow = true
+on = ["hard ice", "brown ice", "serpentinite", "gabbro", "vent sulfide"]
+cave = { at = "wall", way = "pocket", share = 0.3, model = "sea lantern", wet = true, bodies = ["Europa"] }
+
+[[clutter]]
+name = "great pearl shell"
+kind = "pickup"
+gives = ["nacre", 3]
+regrow = "year"
+on = ["hard ice", "brown ice", "serpentinite", "gabbro", "vent sulfide"]
+cave = { at = "floor", way = "patch", share = 0.03, wet = true, under = 80.0, bodies = ["Europa"] }
+
+[[clutter]]
+name = "pearl shell"
+kind = "pickup"
+gives = ["nacre", 1]
+regrow = "year"
+on = ["hard ice", "brown ice", "serpentinite", "gabbro", "vent sulfide"]
+cave = { at = "floor", way = "patch", share = 0.2, wet = true, under = 45.0, bodies = ["Europa"] }
+
+[[clutter]]
+name = "wall pearl shell"
+kind = "pickup"
+gives = ["nacre", 1]
+regrow = "year"
+on = ["hard ice", "brown ice", "serpentinite", "gabbro", "vent sulfide"]
+cave = { at = "wall", way = "patch", share = 0.15, model = "pearl shell", wet = true, under = 45.0, bodies = ["Europa"] }

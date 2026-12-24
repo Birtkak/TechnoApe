@@ -3231,3 +3231,19 @@ A ship too big to land kept 10 km up over a world with air and no air braked it 
 - **The end of the air is its floor** and those aboard are told. Without propellant it lies there; it does not crash. *Shortcut:* breaking up a hull of 65,000 blocks and its crater wait for a cheaper way.
 - Over a small moon close to its planet (Phobos) the ring stays lower, as that moon holds nothing further out.
 Rejected: a decaying orbit in thin air (nobody could leave a ship in orbit, which is what the developer chose for them).
+
+### Europa's living sea: craft that dive, vents, and one thing nobody sees ([draft], 2026-12-24)
+The developer asked for more to do on Europa and approved the list: a diving craft and pressure, an underwater base at a hot vent, life on Europa ("the small life you can see quite a lot, and then a huge
+thing hidden in the shadows you never see"), and holes that close. She stays optional; her reward is the strongest hulls. `engine::depths`, `server::europa`, `client::ocean`.
+- **A craft that dives is a rover of another kind** (`rover::KINDS`): the same item, seats, crate, battery, driver's client and save, with its own step. Saves name kinds by item (`CRAFTS_BIT`), so a
+  row may move. Three hulls: steel 40 m, titanium 80, nacre any depth. Past its depth it creaks, then is crushed with who is in it, in 2 to 10 s.
+- **A metre of that sea presses 0.8 bar**, as eighty of the real one do: the sea is 120 m deep here. A space suit's 20 bar are 25 m, so every hall that was open before stays open on foot.
+- **Trenches** (`caves::Shape::Abyss`): a drop in the floor of a hall of their own, then a canyon down to 118 m. Generation 40, new worlds only.
+- **What grows on the vents is clutter** (`grotto`, `wet`, `under`, `rooted`), so nothing is stored or stepped. Pearl shells need 45 m of depth and give nacre again each year.
+- **A `vent turbine`** makes 300 kW within 2 blocks of a vent, shared. **A room** an air unit keeps is pumped dry, 4 blocks of water a second.
+- **Holes close** where an icequake shakes over 0.15: dug cells above the sea fill from their walls, 12 in 100 a second. A solid block within 2 cells holds them open, and none closes within 3 m of a
+  player or craft. A craft that leans on the ice melts three by three over it, so nobody is shut in.
+- **The life is drawn by each client alone**, from place and clock: nothing on the wire, nothing can be hurt. The large one passes 26 m off at the nearest, some once in five minutes below 34 m, once the
+  small lights near it have gone out. It harms nothing and no text names it.
+- **Nacre hull** (id 3642, vent turbine 3641): a ship's wall no meteoroid goes through.
+Rejected: a creature the server steps (it would be met, fought and seen, which is what the developer did not want); pressure that wears a hull down for good (repairs far from home, no choice in it).

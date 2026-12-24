@@ -101,7 +101,7 @@ pub fn step(w: &World, r: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
         v = level + up * (v.dot(up) - g * dt).max(-40.0);
     }
     let held = caught(w, r.pos, up);
-    let open = |d: DVec3| caught(w, r.pos + d, up) <= held;
+    let open = |d: DVec3| caught(w, r.pos + d, phys::up(w, r.pos + d)) <= held;
     let d = v * dt;
     let went = if open(d) {
         d

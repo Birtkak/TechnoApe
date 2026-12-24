@@ -2101,3 +2101,96 @@ data/models/banana plant sapling.toml
 data/textures/hd/banana leaves.png
 data/models/date palm sapling.toml
 data/textures/hd/date leaves.png
+data/models/spinel crystals.toml
+data/models/spinel crystals.png
+data/models/spinel crystals.1.toml
+data/models/spinel crystals.1.png
+data/models/sulfur crystals.toml
+data/models/sulfur crystals.png
+data/models/sulfur crystals.1.toml
+data/models/sulfur crystals.1.png
+data/models/frost crystals.toml
+data/models/frost crystals.png
+data/models/frost crystals.1.toml
+data/models/frost crystals.1.png
+data/models/soda crystals.toml
+data/models/soda crystals.png
+data/models/soda crystals.1.toml
+data/models/soda crystals.1.png
+data/models/tholin crystals.toml
+data/models/tholin crystals.png
+data/models/tholin crystals.1.toml
+data/models/tholin crystals.1.png
+data/models/galena crystals.toml
+data/models/galena crystals.png
+data/models/galena crystals.1.toml
+data/models/galena crystals.1.png
+data/models/gypsum crystals.toml
+data/models/gypsum crystals.png
+data/models/gypsum crystals.1.toml
+data/models/gypsum crystals.1.png
+data/models/great gypsum crystals.toml
+data/models/great gypsum crystals.png
+data/models/great gypsum crystals.1.toml
+data/models/great gypsum crystals.1.png
+data/models/glowing ice.toml
+data/models/glowing ice.png
+data/models/glowing ice.1.toml
+data/models/glowing ice.1.png
+data/models/great glowing ice.toml
+data/models/great glowing ice.png
+data/models/ember crust.toml
+data/models/ember crust.png
+data/models/ember crust.1.toml
+data/models/ember crust.1.png
+data/models/great ember crust.toml
+data/models/great ember crust.png
+data/models/icicle.toml
+data/models/icicle.png
+data/models/icicle.1.toml
+data/models/icicle.1.png
+data/models/long icicle.toml
+data/models/long icicle.png
+data/models/tar drip.toml
+data/models/tar drip.png
+data/models/tar drip.1.toml
+data/models/tar drip.1.png
+data/models/diving craft.toml
+data/models/diving craft.png
+data/models/titanium diving craft.toml
+data/models/titanium diving craft.png
+data/models/nacre diving craft.toml
+data/models/nacre diving craft.png
+data/models/hot vent.toml
+data/models/hot vent.png
+data/models/small vent.toml
+data/models/small vent.png
+data/models/tube worms.toml
+data/models/tube worms.png
+data/models/glow mat.toml
+data/models/glow mat.png
+data/models/sea lantern.toml
+data/models/sea lantern.png
+data/models/pearl shell.toml
+data/models/pearl shell.png
+data/models/great pearl shell.toml
+data/models/great pearl shell.png
+data/models/vent turbine.toml
+data/models/vent turbine.png
+data/models/lantern jelly.toml
+data/models/lantern jelly.png
+data/models/glass fish.toml
+data/models/glass fish.png
+data/models/comb jelly.toml
+data/models/comb jelly.png
+data/models/deep one head.toml
+data/models/deep one head.png
+data/models/deep one body.toml
+data/models/deep one body.png
+data/models/deep one tail.toml
+data/models/deep one tail.png
+data/models/nacre.toml
+data/models/nacre.png
+data/models/nacre plate.toml
+data/models/nacre plate.png
+data/textures/nacre hull.png

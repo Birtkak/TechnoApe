@@ -12632,3 +12632,63 @@ ramp = "olivine"
 name = "olivine light"
 rgb = "#def0a6"
 ramp = "olivine"
+
+[[colour]]
+name = "cold light dark"
+rgb = "#0a2150"
+ramp = "cold light"
+
+[[colour]]
+name = "cold light shade"
+rgb = "#123c80"
+ramp = "cold light"
+
+[[colour]]
+name = "cold light r3"
+rgb = "#1f66b8"
+ramp = "cold light"
+
+[[colour]]
+name = "cold light r4"
+rgb = "#3f9be0"
+ramp = "cold light"
+
+[[colour]]
+name = "cold light lit"
+rgb = "#8accf7"
+ramp = "cold light"
+
+[[colour]]
+name = "cold light light"
+rgb = "#d6f1ff"
+ramp = "cold light"
+
+[[colour]]
+name = "spinel dark"
+rgb = "#3d1026"
+ramp = "spinel"
+
+[[colour]]
+name = "spinel shade"
+rgb = "#661c41"
+ramp = "spinel"
+
+[[colour]]
+name = "spinel r3"
+rgb = "#973161"
+ramp = "spinel"
+
+[[colour]]
+name = "spinel r4"
+rgb = "#c65489"
+ramp = "spinel"
+
+[[colour]]
+name = "spinel lit"
+rgb = "#e98bb3"
+ramp = "spinel"
+
+[[colour]]
+name = "spinel light"
+rgb = "#fbd0e2"
+ramp = "spinel"

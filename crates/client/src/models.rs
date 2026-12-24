@@ -2181,6 +2181,8 @@ pub struct Models {
     pub drones: Vec<(usize, DVec3, DVec3)>,
     /// The rovers in sight (ADR 0627).
     pub rovers: Vec<crate::rovers::Shown>,
+    /// What swims near by under Europa's ice.
+    pub swimmers: Vec<crate::ocean::Swimmer>,
     /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
     /// in its frame (x its right, y up, z its look; from its feet), by (a figure, id).
     pub corpses: Vec<Corpse>,
@@ -2321,6 +2323,7 @@ impl Models {
             carts: Vec::new(),
             drones: Vec::new(),
             rovers: Vec::new(),
+            swimmers: Vec::new(),
             corpses: Vec::new(),
             corpse_mids: Default::default(),
             rags: Default::default(),
@@ -3144,6 +3147,18 @@ impl Models {
             let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), y.extend(0.0), z.extend(0.0), (s.at - cam).extend(1.0));
             rag_poses.insert((m, inst[m].len()), rover_pose(&self.list[m].0.model, s));
             inst[m].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, 0.0, -0.5)), s.body as u32, 1.0));
+        }
+        for s in &self.swimmers {
+            let (Some(m), Some(&(cam, turn))) = (by_name(s.model), cams.get(s.body)) else { continue };
+            let [x, y, z] = s.axes;
+            let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), y.extend(0.0), z.extend(0.0), (s.at - cam).extend(1.0));
+            if !s.lit {
+                let model = &self.list[m].0.model;
+                let mut poses = model.pose(None, 0.0);
+                poses.iter_mut().zip(&model.parts).filter(|p| p.1.name == GLOW).for_each(|p| *p.0 *= Mat4::from_scale(Vec3::ZERO));
+                rag_poses.insert((m, inst[m].len()), poses);
+            }
+            inst[m].push((None, 0.0, f.as_mat4() * Mat4::from_scale(Vec3::splat(s.size)) * Mat4::from_translation(Vec3::splat(-0.5)), s.body as u32, 1.0));
         }
         self.corpse_mids.clear();
         // (a fall ahead of its body's time is an earlier death of the same one: it starts again)

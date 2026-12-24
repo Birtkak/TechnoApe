@@ -122,6 +122,7 @@ impl Server {
             regions: None,
             made: 0,
             removed: 0,
+            sealed: f64::NEG_INFINITY,
             pours: Vec::new(),
             water_skipped: 0,
             air_ready: false,

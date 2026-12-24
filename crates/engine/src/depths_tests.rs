@@ -1,4 +1,5 @@
 use super::*;
+use crate::items::ITEMS;
 use crate::rover::KINDS;
 use crate::world::{Block, World, GENERATION};
 use glam::IVec3;
@@ -48,7 +49,7 @@ fn the_trenches_go_down_past_every_hull_but_nacre() {
     let (a, z) = (at(w, up(hall)).unwrap(), at(w, up(deep)).unwrap());
     assert!((10.0..25.0).contains(&a) && z > TITANIUM_M, "{a} m and {z} m");
     // a space suit holds in every hall
-    let suit = crate::items::ITEMS.defs().find(|d| d.name == "space suit").and_then(|d| d.suit).unwrap();
+    let suit = ITEMS.get(ITEMS.named("space suit").unwrap()).and_then(|d| d.suit).unwrap();
     assert!(depth.iter().copied().fold(0.0, f64::max) > holds(suit.holds) && holds(suit.holds) >= 24.0);
 }
 
@@ -82,7 +83,7 @@ fn it_swims_and_the_rock_stops_it() {
     glide(w, &mut r, Stick { rise: -1.0, ..Default::default() }, 30.0);
     assert_eq!(caught(w, r.pos, phys::up(w, r.pos)), 0);
     let low = r.pos;
-    glide(w, &mut r, Stick { go: 1.0, empty: true, ..Default::default() }, 5.0);
+    glide(w, &mut r, Stick { go: -1.0, empty: true, ..Default::default() }, 5.0);
     assert!((r.pos - low).dot(up) > 2.0, "an empty one comes up");
 }
 
@@ -123,4 +124,40 @@ fn a_hull_gives_way_past_its_depth() {
     assert!((5.0..15.0).contains(&secs(44.0)) && secs(60.0) < 3.0, "{} s, {} s", secs(44.0), secs(60.0));
     let holds: Vec<f64> = KINDS.iter().filter_map(|k| k.hold).collect();
     assert!(holds == [STEEL_M, TITANIUM_M, NACRE_M]);
+}
+
+/// Places to stand and look at a hot vent, a pearl shell's hall and a trench, as `run=stand` arguments (seed 1, planet 6144).
+#[test]
+#[ignore = "prints places for pictures"]
+fn ocean_views() {
+    let (w, i) = &*EUROPA;
+    let b = &w.bodies[*i];
+    let mut said = [0; 2];
+    for c in &b.caves {
+        let kind = crate::caves::CAVES.kinds.get(c.kind as usize).map(|k| k.shape);
+        let deep = match kind {
+            Some(crate::caves::Shape::Under) => 0,
+            Some(crate::caves::Shape::Abyss) => 1,
+            _ => continue,
+        };
+        let (x, y) = ((c.at.x as i32).div_euclid(crate::world::CS), (c.at.y as i32).div_euclid(crate::world::CS));
+        let Some(v) = crate::grotto::vent_of(w, *i, c.face, x, y) else { continue };
+        let foot = w.block_centre(Block { body: *i as u16, face: c.face, pos: v });
+        let up = phys::up(w, foot);
+        let open = |p: DVec3| at(w, p).is_some() && !BLOCKS.solid(w.block(w.block_at(p)));
+        for turn in (0..360).step_by(30) {
+            // (as `stand_at` lays its yaw: from +y, or +z by the poles, to the left)
+            let r = if up.y.abs() > 0.9 { DVec3::Z } else { DVec3::Y };
+            let ahead = r.reject_from(up).normalize();
+            let a = (turn as f64).to_radians();
+            let fwd = ahead * a.cos() + up.cross(ahead) * a.sin();
+            let eye = foot - fwd * 8.0 + up * 2.2;
+            if said[deep] < 6 && (0..16).all(|k| open(eye + fwd * k as f64 * 0.5 + up * 0.2)) {
+                said[deep] += 1;
+                let d = (eye - b.centre).normalize();
+                println!("{} body={i} at={:.6},{:.6},{:.6} eye={:.2} yaw={turn} # {:.0} m deep", ["hall", "trench"][deep], d.x, d.y, d.z, (eye - b.centre).length() - b.top(d), at(w, eye).unwrap());
+                break;
+            }
+        }
+    }
 }

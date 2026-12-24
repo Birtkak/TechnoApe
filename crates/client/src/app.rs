@@ -593,6 +593,8 @@ pub(crate) struct App {
     pub(crate) drone: Option<crate::drone::View>,
     /// The rovers near, the one driven and the one looked at (ADR 0627, `rovers`).
     pub(crate) rovers: crate::rovers::Rovers,
+    /// What lives under Europa's ice.
+    pub(crate) ocean: crate::ocean::Ocean,
     pub(crate) drones: std::collections::BTreeMap<(u16, u8, i32, i32, i32), crate::drone::Near>,
     pub(crate) watch_sent: Option<DVec3>,
     /// The dev laser's and heat gun's powers and beam (`devtools`).

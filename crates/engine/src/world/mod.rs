@@ -135,8 +135,6 @@ pub const MANTLE_STEP: i32 = 256;
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
 pub const GENERATION: u8 = LANDMARKS;
-/// The generation of the trenches under Europa's sea (`caves::Shape::Abyss`), and of what other worlds got with it.
-pub const LANDMARKS: u8 = 40;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -204,6 +202,10 @@ pub const COUNTED_MASS: u8 = 39;
 /// their relevant atmospheres, tectonics actions, magnetic field, rotation etc"), one with `RISING_SEA`: `bodies::Later`, and the
 /// marked faults (`vents::faults`). Every body's ground as at `PLANETS`.
 pub const LIVELY: u8 = 39;
+/// The generation of the small moons' own ground (`bake::small`; hills of noise before, `bodies::Row::hills`), Callisto's spires
+/// (`bake::icy`), Rhea's cliffs, and formations of ice and stone standing on the airless worlds (`biomes::Shape::stone`);
+/// and the caves of the other worlds (`caves::hollows`), with the trenches under Europa's sea (`caves::Shape::Abyss`).
+pub const LANDMARKS: u8 = 40;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -575,14 +577,14 @@ pub struct Foot {
     pub z: i32,
 }
 
-pub(crate) fn mix(mut x: u64) -> u64 {
+pub fn mix(mut x: u64) -> u64 {
     x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
     x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
     x ^ (x >> 31)
 }
 
 /// A number in 0..1 from a hash.
-pub(crate) fn unit(h: u64) -> f32 {
+pub fn unit(h: u64) -> f32 {
     (h >> 40) as f32 / (1u64 << 24) as f32
 }
 

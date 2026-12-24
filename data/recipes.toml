@@ -5415,6 +5415,43 @@ grid = ["AWA", "PCP", " P "]
 key = { A = "aluminium plate", W = "copper wire", C = "circuit board", P = "steel plate" }
 out = ["rover charger", 1]
 
+# Europa's sea: the craft that dives in it, its stronger hulls, the turbine at a hot vent and the hull of mother-of-pearl.
+[[recipe]]
+name = "diving craft"
+grid = ["SGS", "SBS", "MLM"]
+key = { S = "steel plate", G = "glass", B = "nickel-iron battery", M = "electric motor", L = "electric lamp" }
+out = ["diving craft", 1]
+
+[[recipe]]
+name = "titanium diving craft"
+grid = ["TTT", "TDT", "TTT"]
+key = { T = "titanium plating", D = "diving craft" }
+out = ["titanium diving craft", 1]
+
+[[recipe]]
+name = "nacre plate"
+grid = ["NN", "NT"]
+key = { N = "nacre", T = "titanium plate" }
+out = ["nacre plate", 1]
+
+[[recipe]]
+name = "nacre diving craft"
+grid = ["NNN", "NDN", "NNN"]
+key = { N = "nacre plate", D = "titanium diving craft" }
+out = ["nacre diving craft", 1]
+
+[[recipe]]
+name = "nacre hull"
+grid = ["HHH", "HNH", "HHH"]
+key = { N = "nacre plate", H = "ship hull" }
+out = ["nacre hull", 8]
+
+[[recipe]]
+name = "vent turbine"
+grid = ["TGT", "CSC", "TPT"]
+key = { T = "titanium plate", G = "generator", C = "copper pipe", S = "steam turbine", P = "steel plate" }
+out = ["vent turbine", 1]
+
 [[recipe]]
 name = "docking clamp"
 grid = ["HMH", "SCS", "SSS"]

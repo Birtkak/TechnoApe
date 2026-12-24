@@ -1452,3 +1452,41 @@ size = [0.03, 0.08]
 shrink = 0.5
 look = "debris"
 spin = 6.0
+
+# Under Europa's ice (crates/client/src/ocean.rs): the smallest life, a spark each, adrift round the eye, and the black smoke of a hot vent.
+[[effect]]
+name = "sea spark"
+count = 1
+start = "point"
+speed = [0.0, 0.25]
+gravity = 0.0
+drag = 0.5
+wind = 0.0
+ground = "stop"
+life = [4.0, 8.0]
+size = [0.02, 0.05]
+size_curve = [[0.0, 0.0], [0.3, 1.0], [0.8, 1.0], [1.0, 0.0]]
+noise = { strength = 0.25, scale = 3.0, speed = 0.15 }
+glow = 1.6
+look = "square"
+gradient = [[0.0, "glaze green r7"], [0.5, "heavy ice lit"], [1.0, "glaze green r6"]]
+
+[[effect]]
+name = "vent smoke"
+count = 1
+start = "point"
+speed = [0.7, 1.2]
+angle = 14.0
+gravity = 0.0
+drag = 0.35
+rise = 0.25
+wind = 0.0
+ground = "stop"
+life = [4.0, 6.5]
+size = [0.28, 0.42]
+size_curve = [[0.0, 0.5], [0.3, 1.2], [1.0, 3.0]]
+noise = { strength = 0.3, scale = 1.6, speed = 0.3 }
+shrink = 0.2
+look = "square"
+face = "puff"
+gradient = [[0.0, "stone dark"], [1.0, "stone shade"]]

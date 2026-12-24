@@ -16,7 +16,7 @@
 # blocks thick each way; `thick`: a large one stands on a 2 x 2 trunk), flat (the same with a flat top: the
 # savanna's), droop (a willow: a flatter cap and curtains of leaves hanging to the ground), palm (fronds on a
 # bare trunk), column (a cactus: `trunk` only; with `leaves` and a radius, a clump of stalks:
-# bamboo), bush (`leaves` only). `height`: [lowest, highest] in blocks; a tree is small, medium or large by
+# bamboo), bush (`leaves` only), and the formations of worlds without air (below the plants). `height`: [lowest, highest] in blocks; a tree is small, medium or large by
 # where its height falls in that range, and its crown is 2, 1 or 0 blocks narrower than `radius` (0..6).
 # `warm`: it grows only where the year's mean air is at least this, C (ADR 0092).
 # `bears`: a fruit tree: the share of its leaves that are `ripe <leaves>` (a palm's hang round its top); picked, they are
@@ -222,6 +222,104 @@ radius = 4
 bears = 0.9
 since = 38
 warm = 15.0
+
+# Formations (`Shape::stone`): bare stone and ice standing on worlds without air, in worlds of generation 40 on (`world::LANDMARKS`).
+# `stone`: their block; `cap`: the one at the top. `height` counts the 3 blocks that lie under the ground.
+# A table is a dark slab that shaded the ice under it while the sun took the ice round it, as on a glacier.
+
+[[plant]]
+name = "ice spire"
+shape = "spire"
+stone = "ice"
+cap = "frost"
+height = [9, 16]
+radius = 4
+since = 40
+
+[[plant]]
+name = "ice boulder"
+shape = "boulder"
+stone = "grey ice"
+height = [6, 10]
+radius = 4
+since = 40
+
+[[plant]]
+name = "dark boulder"
+shape = "boulder"
+stone = "burnt ice"
+height = [6, 10]
+radius = 4
+since = 40
+
+[[plant]]
+name = "dusty boulder"
+shape = "boulder"
+stone = "dusty ice"
+height = [6, 11]
+radius = 5
+since = 40
+
+[[plant]]
+name = "red boulder"
+shape = "boulder"
+stone = "red tholin"
+height = [5, 8]
+radius = 3
+since = 40
+
+[[plant]]
+name = "ice table"
+shape = "table"
+stone = "ice"
+cap = "burnt ice"
+height = [8, 12]
+radius = 4
+since = 40
+
+[[plant]]
+name = "red table"
+shape = "table"
+stone = "red tholin"
+cap = "sulfur ground"
+height = [8, 12]
+radius = 4
+since = 40
+
+[[plant]]
+name = "ice crystals"
+shape = "shards"
+stone = "hard ice"
+cap = "frost"
+height = [7, 13]
+radius = 4
+since = 40
+
+[[plant]]
+name = "sponge arch"
+shape = "arch"
+stone = "stained ice"
+height = [9, 14]
+radius = 6
+since = 40
+
+[[plant]]
+name = "ice arch"
+shape = "arch"
+stone = "grey ice"
+height = [9, 13]
+radius = 6
+since = 40
+
+[[plant]]
+name = "frost blades"
+shape = "blades"
+stone = "ice"
+cap = "frost"
+height = [6, 10]
+radius = 5
+since = 40
+
 
 [[biome]]
 name = "ice"
@@ -491,6 +589,7 @@ name = "dark plain"
 top = "dark lag"
 band = "dusty ice"
 rock = "ice"
+plants = [["dusty boulder", 0.006], ["ice table", 0.004]]
 
 # the floors, walls and rays of young craters: clean ice dug out from under the dark, bright
 [[biome]]
@@ -498,6 +597,7 @@ name = "fresh ice"
 top = "ice"
 band = "ice"
 rock = "ice"
+plants = [["ice spire", 0.03]]
 
 # the flowed-flat middle of a multi-ring basin (a palimpsest): dirty ice at the top, paler than the plains
 [[biome]]
@@ -505,6 +605,7 @@ name = "palimpsest"
 top = "dusty ice"
 band = "dusty ice"
 rock = "ice"
+plants = [["dusty boulder", 0.01]]
 
 # the polar ground no sun reaches: frost on the lag
 [[biome]]
@@ -1041,6 +1142,7 @@ top = "grey ice"
 band = "grey ice"
 rock = "ice"
 patches = [["ice", 0.12]]
+plants = [["ice boulder", 0.007]]
 
 [[biome]]
 name = "ariel canyon floor"
@@ -1048,6 +1150,7 @@ top = "ice"
 band = "ice"
 rock = "ice"
 patches = [["grey ice", 0.35]]
+plants = [["ice arch", 0.006], ["ice boulder", 0.01]]
 
 [[biome]]
 name = "ariel bright crater"
@@ -1055,12 +1158,14 @@ top = "ice"
 band = "ice"
 rock = "ice"
 patches = [["frost", 0.3]]
+plants = [["ice crystals", 0.025]]
 
 [[biome]]
 name = "umbriel dark plain"
 top = "burnt ice"
 band = "burnt ice"
 rock = "ice"
+plants = [["dark boulder", 0.008]]
 
 [[biome]]
 name = "umbriel old basin"
@@ -1068,12 +1173,14 @@ top = "burnt ice"
 band = "grey ice"
 rock = "ice"
 patches = [["grey ice", 0.3]]
+plants = [["ice table", 0.012]]
 
 [[biome]]
 name = "umbriel bright ring"
 top = "frost"
 band = "ice"
 rock = "ice"
+plants = [["ice crystals", 0.04]]
 
 [[biome]]
 name = "titania plain"
@@ -1081,6 +1188,7 @@ top = "grey ice"
 band = "grey ice"
 rock = "ice"
 patches = [["burnt ice", 0.08]]
+plants = [["ice boulder", 0.007]]
 
 [[biome]]
 name = "titania canyon"
@@ -1088,12 +1196,14 @@ top = "ice"
 band = "ice"
 rock = "ice"
 patches = [["frost", 0.3], ["grey ice", 0.1]]
+plants = [["ice arch", 0.008], ["ice crystals", 0.012]]
 
 [[biome]]
 name = "titania bright crater"
 top = "ice"
 band = "ice"
 rock = "ice"
+plants = [["ice crystals", 0.025]]
 
 [[biome]]
 name = "oberon plain"
@@ -1101,12 +1211,14 @@ top = "grey ice"
 band = "grey ice"
 rock = "ice"
 patches = [["burnt ice", 0.25]]
+plants = [["dusty boulder", 0.007]]
 
 [[biome]]
 name = "oberon dark floor"
 top = "burnt ice"
 band = "burnt ice"
 rock = "ice"
+plants = [["ice table", 0.02]]
 
 [[biome]]
 name = "oberon bright crater"
@@ -1114,6 +1226,7 @@ top = "ice"
 band = "ice"
 rock = "ice"
 patches = [["grey ice", 0.2]]
+plants = [["ice crystals", 0.025]]
 
 # Titan's (ADR 0653, bake/titan.rs) and the smaller moons' of Saturn (bake/saturn.rs), in the order of `bake::crusts::CRUSTS`.
 [[biome]]
@@ -1163,6 +1276,7 @@ top = "grey ice"
 band = "grey ice"
 rock = "ice"
 patches = [["ice", 0.3]]
+plants = [["ice boulder", 0.012]]
 
 [[biome]]
 name = "herschel floor"
@@ -1170,6 +1284,7 @@ top = "ice"
 band = "ice"
 rock = "ice"
 patches = [["frost", 0.25]]
+plants = [["ice crystals", 0.012], ["ice boulder", 0.02]]
 
 [[biome]]
 name = "enceladus old ground"
@@ -1211,6 +1326,7 @@ top = "dusty ice"
 band = "ice"
 rock = "ice"
 patches = [["ice", 0.35]]
+plants = [["ice boulder", 0.008]]
 
 [[biome]]
 name = "odysseus floor"
@@ -1218,6 +1334,7 @@ top = "ice"
 band = "ice"
 rock = "ice"
 patches = [["frost", 0.3]]
+plants = [["ice spire", 0.008]]
 
 [[biome]]
 name = "ithaca chasma"
@@ -1225,6 +1342,7 @@ top = "ice"
 band = "ice"
 rock = "ice"
 patches = [["grey ice", 0.2]]
+plants = [["ice arch", 0.006], ["ice crystals", 0.012]]
 
 [[biome]]
 name = "dione plain"
@@ -1232,6 +1350,7 @@ top = "ice"
 band = "grey ice"
 rock = "ice"
 patches = [["grey ice", 0.4]]
+plants = [["ice boulder", 0.007]]
 
 [[biome]]
 name = "dione dark plain"
@@ -1239,6 +1358,7 @@ top = "grey ice"
 band = "grey ice"
 rock = "ice"
 patches = [["dusty ice", 0.15]]
+plants = [["ice boulder", 0.007], ["ice table", 0.004]]
 
 [[biome]]
 name = "bright cliffs"
@@ -1246,6 +1366,7 @@ top = "frost"
 band = "ice"
 rock = "ice"
 patches = [["ice", 0.3]]
+plants = [["ice crystals", 0.03], ["ice arch", 0.008]]
 
 [[biome]]
 name = "rhea plain"
@@ -1253,6 +1374,7 @@ top = "grey ice"
 band = "grey ice"
 rock = "ice"
 patches = [["dusty ice", 0.2]]
+plants = [["ice boulder", 0.008]]
 
 [[biome]]
 name = "rhea old basin"
@@ -1260,6 +1382,7 @@ top = "dusty ice"
 band = "grey ice"
 rock = "ice"
 patches = [["grey ice", 0.3]]
+plants = [["ice table", 0.008]]
 
 [[biome]]
 name = "rhea bright rays"
@@ -1267,6 +1390,7 @@ top = "frost"
 band = "ice"
 rock = "ice"
 patches = [["ice", 0.3]]
+plants = [["ice crystals", 0.02]]
 
 [[biome]]
 name = "iapetus bright ice"
@@ -1274,6 +1398,7 @@ top = "dusty ice"
 band = "ice"
 rock = "ice"
 patches = [["ice", 0.3]]
+plants = [["ice table", 0.012]]
 
 [[biome]]
 name = "iapetus dark ground"
@@ -1281,6 +1406,7 @@ top = "dark lag"
 band = "dark lag"
 rock = "ice"
 patches = [["burnt ice", 0.12]]
+plants = [["dark boulder", 0.008], ["ice table", 0.004]]
 
 [[biome]]
 name = "equator wall"
@@ -1288,6 +1414,7 @@ top = "dark lag"
 band = "dusty ice"
 rock = "ice"
 patches = [["dusty ice", 0.25]]
+plants = [["dark boulder", 0.02]]
 
 # Pluto's (crates/engine/src/bake/dwarfs.rs `PLUTO`): water ice as hard as rock, under frozen air and red tar
 # the old cratered ground, tan with what the sun has made of its methane
@@ -1445,3 +1572,157 @@ top = "fresh regolith"
 band = "moonlet dust"
 rock = "wet rock"
 patches = [["moonlet dust", 0.35]]
+
+# Amalthea's (crates/engine/src/bake/small.rs): red dust and stone, with pale streaks of sulfur
+[[biome]]
+name = "amalthea red ground"
+top = "red tholin"
+band = "red tholin"
+rock = "wet rock"
+patches = [["red sulfur", 0.22], ["dark sulfur", 0.08]]
+plants = [["red boulder", 0.012], ["red table", 0.004]]
+
+[[biome]]
+name = "amalthea bright streak"
+top = "sulfur frost"
+band = "sulfur ground"
+rock = "wet rock"
+patches = [["sulfur ground", 0.35]]
+plants = [["red table", 0.03]]
+
+[[biome]]
+name = "amalthea crater floor"
+top = "dark sulfur"
+band = "red tholin"
+rock = "wet rock"
+patches = [["red tholin", 0.3]]
+plants = [["red boulder", 0.03]]
+
+
+# Hyperion's: a sponge of dirty ice
+[[biome]]
+name = "hyperion pit wall"
+top = "stained ice"
+band = "stained ice"
+rock = "ice"
+patches = [["dusty ice", 0.3]]
+plants = [["sponge arch", 0.006]]
+
+[[biome]]
+name = "hyperion pit floor"
+top = "dark lag"
+band = "burnt ice"
+rock = "ice"
+patches = [["burnt ice", 0.35]]
+plants = [["dark boulder", 0.02]]
+
+[[biome]]
+name = "hyperion rim"
+top = "dusty ice"
+band = "stained ice"
+rock = "ice"
+patches = [["frost", 0.3]]
+plants = [["sponge arch", 0.03]]
+
+
+# Phoebe's: soot over clean ice
+[[biome]]
+name = "phoebe soot"
+top = "burnt ice"
+band = "burnt ice"
+rock = "ice"
+patches = [["dark lag", 0.3]]
+plants = [["dark boulder", 0.012], ["ice table", 0.006]]
+
+[[biome]]
+name = "phoebe bared ice"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.35]]
+
+[[biome]]
+name = "phoebe slide"
+top = "grey ice"
+band = "burnt ice"
+rock = "ice"
+patches = [["burnt ice", 0.4]]
+plants = [["dark boulder", 0.05], ["ice boulder", 0.03]]
+
+
+# Puck's
+[[biome]]
+name = "puck dark ground"
+top = "burnt ice"
+band = "burnt ice"
+rock = "ice"
+patches = [["dark lag", 0.12]]
+plants = [["dark boulder", 0.012]]
+
+[[biome]]
+name = "puck ring dust"
+top = "hard ice"
+band = "burnt ice"
+rock = "ice"
+patches = [["burnt ice", 0.3], ["ice", 0.25]]
+plants = [["ice table", 0.02]]
+
+[[biome]]
+name = "puck crater ice"
+top = "frost"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.4]]
+plants = [["ice crystals", 0.05]]
+
+
+# Proteus's
+[[biome]]
+name = "proteus face"
+top = "dark lag"
+band = "burnt ice"
+rock = "ice"
+patches = [["burnt ice", 0.35]]
+plants = [["dark boulder", 0.006], ["ice table", 0.005]]
+
+[[biome]]
+name = "proteus edge"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["grey ice", 0.35]]
+plants = [["ice spire", 0.05]]
+
+[[biome]]
+name = "pharos floor"
+top = "dusty ice"
+band = "burnt ice"
+rock = "ice"
+patches = [["dark lag", 0.35]]
+plants = [["dusty boulder", 0.015]]
+
+
+# Nereid's
+[[biome]]
+name = "nereid plate"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["frost", 0.12], ["dusty ice", 0.1]]
+plants = [["ice boulder", 0.01]]
+
+[[biome]]
+name = "nereid crack"
+top = "hard ice"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.4]]
+plants = [["ice crystals", 0.05]]
+
+[[biome]]
+name = "nereid hoar"
+top = "frost"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.12]]
+plants = [["frost blades", 0.06]]

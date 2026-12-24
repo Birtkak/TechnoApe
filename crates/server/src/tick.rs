@@ -755,6 +755,8 @@ impl Server {
         self.mining(&mut changed);
         self.harvesting(&mut changed);
         self.digging(&mut changed);
+        self.close_holes(&mut changed);
+        self.melt_up(&mut changed);
         self.auto_switches(&mut changed);
         self.instruments(&mut changed);
         lap.mark("drills");
@@ -918,6 +920,7 @@ impl Server {
         self.power(&mut changed);
         self.cooling();
         self.habitats();
+        self.dry_rooms();
         self.drivers();
         self.tell_cables();
         self.tell_screens();

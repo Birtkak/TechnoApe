@@ -25,7 +25,25 @@ pub enum Shape {
     Palm,
     Column,
     Bush,
+    /// Bare stone and ice (`Shape::stone`), on worlds without air: a leaning horn, a lump broken off along flat faces, a slab on
+    /// a thin stem, a cluster of leaning crystals, a bow, a row of thin blades.
+    Spire,
+    Boulder,
+    Table,
+    Shards,
+    Arch,
+    Blades,
 }
+
+impl Shape {
+    /// Whether it is a formation of stone or ice, not a plant: made of its row's `stone` and `cap`, its foot `SUNK` under the ground.
+    pub fn stone(self) -> bool {
+        matches!(self, Shape::Spire | Shape::Boulder | Shape::Table | Shape::Shards | Shape::Arch | Shape::Blades)
+    }
+}
+
+/// How many blocks of a formation's height lie under the ground at its middle, so on a slope its low side still stands on it.
+pub const SUNK: i32 = 3;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -36,6 +54,10 @@ struct RawPlant {
     trunk: Option<String>,
     #[serde(default)]
     leaves: Option<String>,
+    #[serde(default)]
+    stone: Option<String>,
+    #[serde(default)]
+    cap: Option<String>,
     height: [i32; 2],
     radius: i32,
     #[serde(default)]
@@ -91,6 +113,9 @@ pub struct Plant {
     /// Block ids (0 where the shape has none).
     pub trunk: u16,
     pub leaves: u16,
+    /// A formation's block, and the one on its top (a spire's tip, a table's slab); 0 on a plant.
+    pub stone: u16,
+    pub cap: u16,
     pub height: [i32; 2],
     pub radius: i32,
     /// Round, flat and droop: the share of its height where the trunk forks, and into how many limbs.
@@ -140,9 +165,11 @@ pub struct Biome {
 pub struct Rows {
     pub plants: Vec<Plant>,
     pub biomes: Vec<Biome>,
-    /// The rolls [lo, hi) that pick a tree (a plant with a trunk) in some biome: a roll outside them grows no
+    /// The rolls [lo, hi) that pick a tree (a plant with a trunk, or a formation) in some biome: a roll outside them grows no
     /// tree anywhere, so the far canopy turns its spot down before asking the biome (ADR 0102).
     pub tree_rolls: Vec<(f32, f32)>,
+    /// A roll from here on picks no formation (`Shape::stone`) in any biome: most spots of a world without air are turned down by it.
+    pub stone_rolls: f32,
 }
 
 impl Rows {
@@ -237,6 +264,10 @@ impl Biome {
 }
 
 impl Plant {
+    /// The block that holds it up: a tree's wood, a formation's stone; 0: neither (a bush). What a far tile looks for.
+    pub fn stem(&self) -> u16 {
+        if self.trunk != 0 { self.trunk } else { self.stone }
+    }
     /// Small, medium or large (0, 1, 2): where height `h` falls in the row's range (ADR 0092).
     pub fn size(&self, h: i32) -> i32 {
         ((h - self.height[0]) * 3 / (self.height[1] - self.height[0] + 1)).clamp(0, 2)
@@ -260,6 +291,7 @@ impl Plant {
             Shape::Round => Crown::Clumps(self.clumps(h, v)),
             Shape::Flat | Shape::Droop => Crown::Lens(self.lens(h, v)),
             Shape::Column | Shape::Bush | Shape::Cone | Shape::Palm => Crown::None,
+            _ => Crown::Stone(self.formation(h, v)),
         }
     }
     /// `block` at every layer 0..=h of column (dx, dz), lowest first, its crown built once for the column.
@@ -290,6 +322,9 @@ impl Plant {
             return None;
         }
         let centre = dx == 0 && dz == 0;
+        if let Crown::Stone(g) = crown {
+            return g.block(self, h, v, dx, dz, z);
+        }
         let wood = |yes: bool| (yes && self.trunk != 0).then_some((self.trunk, true));
         let leaf = |yes: bool| (yes && self.leaves != 0).then_some((self.leaves, false));
         match self.shape {
@@ -310,6 +345,7 @@ impl Plant {
                 leaf(z == 0 && (centre || side(dx, dz) || corner || second))
             }
             Shape::Cone => self.tiers(h, v, dx, dz, z),
+            Shape::Spire | Shape::Boulder | Shape::Table | Shape::Shards | Shape::Arch | Shape::Blades => unreachable!("a formation is its `Crown::Stone`"),
             Shape::Palm => {
                 if centre {
                     return wood(z < h).or_else(|| leaf(z == h));
@@ -533,6 +569,46 @@ impl Plant {
         1 + (hash(v, e[0] as i32, e[1] as i32, 4) % 2) as i32
     }
 
+    /// A formation's few numbers, from its hash: the way it leans or runs, and its faces or crystals.
+    fn formation(&self, h: i32, v: u32) -> Stone {
+        let turn = (hash(v, 0, 0, 2) % 16) as i32;
+        let way = |d: i32| [COS16[d.rem_euclid(16) as usize], COS16[(d + 12).rem_euclid(16) as usize]];
+        let some = |k: i32, lo: f32, hi: f32| lo + (hi - lo) * (hash(v, k, 0, 21) % 1024) as f32 / 1023.0;
+        // (the half blocks it may be over its radius would be cut off square by the round reach)
+        let (r, up) = (self.crown(h) as f32 + 0.3, (h - SUNK) as f32);
+        let mut parts = [[0.0f32; 4]; 7];
+        let mut n = 0;
+        match self.shape {
+            // each a face: its way out, how steep it looks up, and how far from the middle it cuts
+            Shape::Boulder => {
+                for k in 0..7 {
+                    let [x, y] = way(turn + k * 16 / 7 + (hash(v, k, 0, 22) % 2) as i32);
+                    parts[n] = [x, y, some(k, -0.25, 0.75), some(k + 10, 0.62, 0.95)];
+                    n += 1;
+                }
+            }
+            // each a crystal: its way out, how far its tip lies out, how high
+            Shape::Shards => {
+                for k in 0..(3 + (hash(v, 0, 0, 23) % 4) as i32) {
+                    let [x, y] = if k == 0 { [0.0, 0.0] } else { way(turn + k * 16 / 5 + (hash(v, k, 0, 22) % 3) as i32) };
+                    parts[n] = [x, y, some(k, 0.55, 0.95) * r, up * if k == 0 { 1.0 } else { some(k + 10, 0.4, 0.8) }];
+                    n += 1;
+                }
+            }
+            // each a blade: how far it lies to the side, how far along its middle is, half its length, how high
+            Shape::Blades => {
+                let every = 2.4;
+                for k in 0..((2.0 * r / every) as i32 + 1).min(7) {
+                    let side = (k as f32 - 0.5 * ((2.0 * r / every) as i32) as f32) * every;
+                    parts[n] = [side, some(k, -0.25, 0.25) * r, some(k + 10, 0.5, 0.95) * r, up * some(k + 20, 0.45, 1.0)];
+                    n += 1;
+                }
+            }
+            _ => {}
+        }
+        Stone { r, up, way: way(turn), lean: some(30, 0.0, 0.16), parts, n }
+    }
+
     /// Layered conifer (cone): trunk to the top, bare under `bare` of its height, then tiers from the top down, wider
     /// as they go, a gap layer under each; a tier's lower layer carries limbs along three or four axes by hash.
     fn tiers(&self, h: i32, v: u32, dx: i32, dz: i32, z: i32) -> Option<(u16, bool)> {
@@ -602,9 +678,93 @@ fn quick() -> bool {
 /// A tree's limbs and clumps, built once for all its blocks (`Plant::shape_of`, ADR 0102).
 pub(crate) enum Crown {
     None,
+    Stone(Stone),
     Clumps(Clumps),
     Lens(Lens),
 }
+/// A formation's (`Plant::formation`): its half width and height over the ground, its way, its lean (blocks a block up), its parts.
+pub(crate) struct Stone {
+    r: f32,
+    up: f32,
+    way: [f32; 2],
+    lean: f32,
+    parts: [[f32; 4]; 7],
+    n: usize,
+}
+
+impl Stone {
+    /// The block at (dx, dz) columns from its middle, `z` layers over its sunk foot.
+    fn block(&self, p: &Plant, h: i32, v: u32, dx: i32, dz: i32, z: i32) -> Option<(u16, bool)> {
+        let (x, y, u) = (dx as f32, dz as f32, (z - SUNK) as f32 + 0.5);
+        let Stone { r, up, way: [ax, ay], lean, .. } = *self;
+        let parts = &self.parts[..self.n];
+        // how far up it is, 0 at the ground to 1 at its top; under the ground as at it
+        let t = (u / up).max(0.0);
+        let (along, across) = (x * ax + y * ay, y * ax - x * ay);
+        // a lump's outline: each quarter of the round pushed in or out by the hash, and by the layer
+        let ragged = |k: i32| 0.8 + 0.4 * (hash(v, (dx > 0) as i32 * 2 + (dz > 0) as i32, k, 24) % 256) as f32 / 255.0;
+        let (inside, cap) = match p.shape {
+            Shape::Spire => {
+                // (straight up from a wide foot, and to a point)
+                let wide = r * (0.62 * (1.0 - t) + 0.38 * (1.0 - t).max(0.0).powi_same(4)) * ragged(z / 4) + 0.35;
+                let (sx, sy) = (x - ax * lean * u.max(0.0), y - ay * lean * u.max(0.0));
+                (sx * sx + sy * sy <= wide * wide, t > 0.72)
+            }
+            Shape::Boulder => {
+                let c = [x / r, y / r, (u - 0.3 * up) / (0.75 * up)];
+                (c[0] * c[0] + c[1] * c[1] + c[2] * c[2] <= 1.0 && parts.iter().all(|f| c[0] * f[0] + c[1] * f[1] + c[2] * f[2] <= f[3]), false)
+            }
+            Shape::Table => {
+                let slab = (0.24 * up).max(1.6);
+                let d = (x * x + y * y).sqrt();
+                if u > up - slab {
+                    // its slab, set a little to one side of the stem and thinner at its edge
+                    let d = ((x - ax * 0.12 * r).powi_same(2) + (y - ay * 0.12 * r).powi_same(2)).sqrt();
+                    (d <= r * 0.9 * ragged(0) && (u > up - slab + 1.0 || d < 0.7 * r), true)
+                } else {
+                    let waist = 0.3 + 0.35 * (2.0 * t - 1.0).powi_same(2);
+                    (d <= (r * waist * ragged(1 + z / 3)).max(0.9), false)
+                }
+            }
+            Shape::Shards => {
+                let mut at = (false, false);
+                for c in parts {
+                    let k = u.max(0.0) / c[3];
+                    if k <= 1.0 {
+                        let (sx, sy) = (x - c[0] * c[2] * (0.25 + 0.75 * k), y - c[1] * c[2] * (0.25 + 0.75 * k));
+                        // thick to near its tip, then to a point
+                        let wide = (0.27 * r + 0.25) * (1.0 - ((k - 0.6) / 0.4).max(0.0)) + 0.3;
+                        at.0 |= sx.abs() + sy.abs() <= wide * 1.25;
+                        at.1 |= at.0 && k > 0.75;
+                    }
+                }
+                at
+            }
+            Shape::Arch => {
+                // half a ring in the plane of its way, thicker at its feet
+                let (thick, mid) = (0.9 + 0.8 * (1.0 - t), r - 1.4);
+                let e = ((along / mid).powi_same(2) + (u.max(0.0) / (up - 0.9)).powi_same(2)).sqrt();
+                ((e - 1.0).abs() * mid.min(up) <= thick && across.abs() <= thick * ragged(z / 3), false)
+            }
+            Shape::Blades => {
+                // (all of a world's run one way, as the sun cuts them: the row's hash turns none)
+                let mut at = (false, false);
+                for b in parts {
+                    let k = 1.0 - ((x - b[1]) / b[2]).powi_same(2);
+                    if (y - b[0]).abs() <= 0.5 && k > 0.0 {
+                        let top = b[3] * k * (0.8 + 0.4 * (hash(v, dx, b[0] as i32, 25) % 256) as f32 / 255.0);
+                        at.0 |= u <= top;
+                        at.1 |= at.0 && u > top - 2.0;
+                    }
+                }
+                at
+            }
+            _ => (false, false),
+        };
+        (inside && z <= h).then_some((if cap && p.cap != 0 { p.cap } else { p.stone }, true))
+    }
+}
+
 /// A round tree's (`Plant::clumps`): the top clump, then two (one on a small crown) a limb.
 pub(crate) struct Clumps {
     cr: f32,
@@ -687,7 +847,12 @@ pub fn parse(text: &str) -> Result<Rows, String> {
             return Err(format!("{who}: height 1..={TALLEST}, radius 0..={REACH}"));
         }
         let (trunk, leaves) = (block(&who, &p.trunk)?, block(&who, &p.leaves)?);
+        let (stone, cap) = (block(&who, &p.stone)?, block(&who, &p.cap)?);
+        if p.shape.stone() != (stone != 0) || p.shape.stone() && (trunk | leaves != 0 || p.height[0] < SUNK + 2 || p.radius < 2) || cap != 0 && stone == 0 {
+            return Err(format!("{who}: a formation is of stone (and a cap), {} or more tall and 2 or more in radius; a plant of its trunk and leaves", SUNK + 2));
+        }
         let needs = match p.shape {
+            s if s.stone() => true,
             Shape::Column => trunk != 0,
             Shape::Bush => leaves != 0,
             _ => trunk != 0 && leaves != 0,
@@ -725,7 +890,7 @@ pub fn parse(text: &str) -> Result<Rows, String> {
             }
             _ => return Err(format!("{who}: bears is the share of its leaves with fruit, over 0 to 1")),
         };
-        plants.push(Plant { name: p.name, shape: p.shape, trunk, leaves, height: p.height, radius: p.radius, fork, limbs, bare, depth, thick: p.thick, warm: p.warm, fruit, since: p.since });
+        plants.push(Plant { name: p.name, shape: p.shape, trunk, leaves, stone, cap, height: p.height, radius: p.radius, fork, limbs, bare, depth, thick: p.thick, warm: p.warm, fruit, since: p.since });
     }
     // Terra's biomes, then Luna's kinds of ground (`bake::luna`, ADR 0070), then Mars's (`bake::mars`), then the
     // giant's icy moon's (`bake::icy`), the later ones, the ground an impact melted (`life::MOLTEN`), and
@@ -769,18 +934,21 @@ pub fn parse(text: &str) -> Result<Rows, String> {
         biomes.push(Biome { name: b.name, ground, patches, snow_over: b.snow_over, turf, plants, clutter });
     }
     // each biome's plant intervals as `Biome::plant` accumulates them, to the bit
-    let mut tree_rolls = Vec::new();
+    let (mut tree_rolls, mut stone_rolls) = (Vec::new(), 0.0f32);
     for b in &biomes {
         let mut acc = 0.0f32;
         for &(p, share) in &b.plants {
             let lo = acc;
             acc += share;
-            if plants[p].trunk != 0 {
+            if plants[p].stem() != 0 {
                 tree_rolls.push((lo, acc));
+            }
+            if plants[p].shape.stone() {
+                stone_rolls = stone_rolls.max(acc);
             }
         }
     }
-    Ok(Rows { plants, biomes, tree_rolls })
+    Ok(Rows { plants, biomes, tree_rolls, stone_rolls })
 }
 
 /// Leaf decay reach: a leaf may lie up to this many steps from wood through leaves, through all 26 cells round
@@ -851,7 +1019,9 @@ mod tests {
             for (k, name) in icy::KINDS.iter().enumerate() {
                 let row = &r.biomes[icy::PLAIN as usize + k];
                 assert_eq!(&row.name, name);
-                assert!(row.plants.is_empty() && row.clutter.is_empty() && row.patches.is_empty() && row.snow_over.is_none(), "{name}: nothing of Terra's life");
+                // (its later worlds have standing shapes of ice)
+                let rock = row.plants.iter().all(|&(p, _)| r.plants[p].shape.stone());
+                assert!(rock && row.clutter.is_empty() && row.patches.is_empty() && row.snow_over.is_none(), "{name}: nothing of Terra's life");
             }
             let g = |k: u8, n: [&str; 3]| assert_eq!(r.biomes[k as usize].ground, n.map(|n| BLOCKS.id(n)), "{}", icy::KINDS[(k - icy::PLAIN) as usize]);
             g(icy::PLAIN, ["dark lag", "dusty ice", "ice"]);
@@ -943,7 +1113,7 @@ mod tests {
     /// height), on its foot; trees of one species differ by their hash.
     #[test]
     fn plants_keep_to_their_reach_and_stand_on_a_trunk() {
-        for p in &ROWS.plants {
+        for p in ROWS.plants.iter().filter(|p| !p.shape.stone()) {
             let mut shapes = std::collections::BTreeSet::new();
             for h in p.height[0]..=p.height[1] {
                 for v in hashes() {
@@ -963,6 +1133,50 @@ mod tests {
                 assert!(shapes.len() > (p.height[1] - p.height[0] + 1) as usize, "{}: trees of one height differ by their hash", p.name);
             }
         }
+    }
+
+    /// The standing shapes of the airless worlds: each inside its reach and height, of its own stone alone, a column
+    /// at a time as block by block, every block joined to the ones sunk in the ground (no overhang floats; a leaning crystal goes up
+    /// corner by corner),
+    /// and no two alike.
+    #[test]
+    fn formations_stand_in_the_ground_in_one_piece() {
+        let mut kinds = 0;
+        for p in ROWS.plants.iter().filter(|p| p.shape.stone()) {
+            kinds += 1;
+            let mut shapes = std::collections::BTreeSet::new();
+            for h in p.height[0]..=p.height[1] {
+                for v in hashes() {
+                    let t = tree(p, h, v);
+                    let why = format!("{} of {h} ({v:x})", p.name);
+                    for (&(dx, dz, z), &(b, _)) in &t {
+                        assert!(dx.abs() <= p.radius && dz.abs() <= p.radius && (0..=h).contains(&z), "{why}: out of reach at {dx} {dz} {z}");
+                        assert!(b == p.stone || b == p.cap, "{why}: {b}");
+                    }
+                    let mut todo: Vec<_> = t.keys().copied().filter(|k| k.2 < SUNK).collect();
+                    let mut seen: std::collections::BTreeSet<_> = todo.iter().copied().collect();
+                    while let Some(k) = todo.pop() {
+                        for d in 0..27 {
+                            let q = (k.0 + d % 3 - 1, k.1 + d / 3 % 3 - 1, k.2 + d / 9 - 1);
+                            if t.contains_key(&q) && seen.insert(q) {
+                                todo.push(q);
+                            }
+                        }
+                    }
+                    assert_eq!(seen.len(), t.len(), "{why}: a loose part");
+                    assert!(t.keys().any(|k| k.2 >= SUNK + 1), "{why}: nothing over the ground");
+                    for (dx, dz) in (-REACH - 1..=REACH + 1).flat_map(|a| (-REACH - 1..=REACH + 1).map(move |c| (a, c))) {
+                        let mut col = Vec::new();
+                        p.column(h, v, dx, dz, |z, b| col.push((z, b)));
+                        let one: Vec<_> = (0..=h).filter_map(|z| p.block(h, v, dx, dz, z).map(|b| (z, b))).collect();
+                        assert_eq!(col, one, "{why} at {dx} {dz}");
+                    }
+                    shapes.insert(format!("{t:?}"));
+                }
+            }
+            assert!(shapes.len() > 40, "{}: {} shapes", p.name, shapes.len());
+        }
+        assert_eq!(kinds, 11);
     }
 
     /// The limbs' table is the rounded circle it stands for.

@@ -303,7 +303,7 @@ mod tests {
         (0..c.kinds.len()).map(|k| m.biome.iter().filter(|&&b| b == first(c.version) + k as u8).count() as f64 / m.biome.len() as f64).collect()
     }
     fn made(c: &Crust, seed: i32) -> Map {
-        (c.bake)(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Ice], seed, n: 960, age: 1.0, high: 0.0 })
+        (c.bake)(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Ice], seed, n: 960, age: 1.0, high: 0.0, version: c.version })
     }
 
     /// Each moon has what makes it that moon, on two seeds: every kind on it, Ariel's and Titania's canyons deep and

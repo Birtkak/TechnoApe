@@ -280,6 +280,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   of its two ringed basins, frost at the poles; nothing grows. In worlds of generation 38 on, shocked iron (iridium) lies 8 to
   26 m under those pale floors. `run=stand body=4 at=-1,0,0
   look=jupiter` stands under the giant (`at=1,0,0` the far side); `report=1` prints a `callisto` section.
+- Europa's sea (worlds of generation 38 on; her trenches from 40): `/goto europa`, `/give diving craft` and put it in the water or down a hole of 3 by 3.
+  Walk keys swim, jump goes up, crouch down, left click takes what you look at or else switches the lamps, right click gets out. The steel hull holds
+  40 m, titanium 80, nacre any depth. A space suit holds 25 m, a hard suit 150. A `vent turbine` within 2 blocks of a hot vent makes 300 kW; a closed room
+  with a running `habitat air unit` is pumped dry. An icequake over 0.15 strong closes unlined holes near it. `acts=<s>:deep one` in a trench deeper than 34 m
+  makes the large one come by now; else about once in five minutes.
 - Jupiter's other great moons (ADR 0646, block ids 3600 up; worlds of generation 38 on): `/goto io`, `/goto europa`, `/goto ganymede`. Her radiation
   belts give 7,000 mSv a day in the open on Io (sick in 5 minutes, dead in 20), 1,300 on Europa, 130 on Ganymede: two metres of ice or rock, or the belt
   suit, stop them. An ice borer on Europa's broken ground (30 kW, a chest behind it) reaches the sea some 10 m down; the shaft fills and freezes over.
@@ -784,6 +789,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Many pictures of one load: `run=stand stops=<file> shot=out/x.png`, a line a picture: `name body=17 at=x,y,z eye=4 pitch=-4 yaw=90 sun=30
   settle=6`; what a line leaves out stays as before. `sun=` picks the time by the sun's height; `over=saturn,14,90` picks the place, where that
   world stands 14 degrees up.
+
+## The small moons and the icy ones ([draft])
+
+- New worlds only (generation 40). `/goto hyperion`, `/goto amalthea`, `phoebe`, `puck`, `proteus`, `nereid`: each has ground of its own now. `/goto callisto` comes down near
+  a field of ice spires.
+- Look for ice arches, boulders, stone tables, crystals and frost blades on the icy moons of Jupiter, Saturn and Uranus.
 
 ## Starting a playtest at any age ([draft])
 

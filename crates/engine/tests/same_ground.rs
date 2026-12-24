@@ -54,13 +54,10 @@ fn a_new_planet_leaves_the_other_worlds_ground_alone() {
     }
 }
 
-/// Every body's ground and map of a new world, the same on Windows and Linux: caves and ores to the last bit of their numbers.
-/// Another hash on one system alone: something asks that system for its maths (`engine::same`). Another on both: the ground
-/// moved, so raise the generation, then write the new numbers here (from any system).
-#[test]
-fn a_new_world_is_the_same_on_every_system() {
-    let w = World::baked_warp(1536, 384, 7, 0.0, engine::world::GENERATION);
-    let mut now = lines(engine::world::GENERATION);
+/// Every body's ground (`lines`), every map's hash and the cave lakes of a world of generation `gen`.
+fn whole(gen: u8) -> Vec<String> {
+    let w = World::baked_warp(1536, 384, 7, 0.0, gen);
+    let mut now = lines(gen);
     now.extend(w.bodies.iter().filter_map(|b| b.map().map(|m| format!("{} map {} {:016x}", b.name, m.version, m.hash))));
     // (the small world above has hardly a lake in its caves)
     let mut lakes: Vec<_> = w.bodies[0].pool_columns().collect();
@@ -68,13 +65,98 @@ fn a_new_world_is_the_same_on_every_system() {
     let mut h = std::hash::DefaultHasher::new();
     lakes.hash(&mut h);
     now.push(format!("Terra cave lakes {} {:016x}", lakes.len(), h.finish()));
+    now
+}
+/// Every body's ground and map of a new world, the same on Windows and Linux: caves and ores to the last bit of their numbers.
+/// Another hash on one system alone: something asks that system for its maths (`engine::same`). Another on both: the ground
+/// moved, so raise the generation, then write the new numbers here (from any system).
+#[test]
+fn a_new_world_is_the_same_on_every_system() {
+    let now = whole(engine::world::GENERATION);
     assert_eq!(now, LOCKED, "{now:#?}");
+}
+
+/// A world from before the small moons had their own ground (`world::LANDMARKS`) keeps every world as it was, block for block.
+#[test]
+fn an_older_world_keeps_its_moons() {
+    let now = whole(engine::world::RISING_SEA);
+    assert_eq!(now, BEFORE_LANDMARKS, "{now:#?}");
 }
 fn lines(gen: u8) -> Vec<String> {
     ground(256, gen).iter().map(|b| format!("{} {} {:016x}", b.0, b.1, b.2)).collect()
 }
 
-const LOCKED: [&str; 61] = [
+const LOCKED: [&str; 67] = [
+    "Terra 1920 14ffb8aa6991ac9f",
+    "Luna 120 700561fcf6cdc244",
+    "Mars 480 fb926d8b445a5767",
+    "Callisto 120 3df9454768c33403",
+    "Venus 1920 4c0a09bbeeb4b1ad",
+    "Mercury 270 0e41142f815659d9",
+    "Io 120 e0223eb3946ecf74",
+    "Europa 120 073647e0833f72c0",
+    "Ganymede 270 51a5cca6196f682c",
+    "Amalthea 30 b35eca960aca0cfd",
+    "Mimas 30 3c8a299e142a22ed",
+    "Enceladus 30 acb3f249e2a1b93b",
+    "Tethys 30 f92214acff47cc52",
+    "Dione 30 963ef9b331a2bcc6",
+    "Rhea 30 37d1ce90121c0167",
+    "Titan 270 fd2175b86c893a05",
+    "Iapetus 30 e5c4efb093cfc365",
+    "Hyperion 30 cb51f7574c846d44",
+    "Phoebe 30 5c56209e258dc5e9",
+    "Miranda 30 c75cb23d64cff57d",
+    "Ariel 30 52351f40d38f2bac",
+    "Umbriel 30 539eab1e17dba70a",
+    "Titania 120 1b69a5ea1f241d4d",
+    "Oberon 30 8fcf421b6aa092ed",
+    "Puck 30 76a11dbc5361bf3b",
+    "Triton 120 248a766203dc497f",
+    "Proteus 30 99a80c6f570a2d65",
+    "Nereid 30 c4feef0f118956b5",
+    "Pluto 30 9bf50bd57870e766",
+    "Charon 30 17d48e7936fcb64a",
+    "Ceres 30 18df0d879a036f0e",
+    "Phobos 30 fafc2682133cd897",
+    "Deimos 30 b3c8375b83f35be3",
+    "Terra map 26 c60f55c35471d8be",
+    "Luna map 105 a38e4e203c100510",
+    "Mars map 203 385e821f2edc43b2",
+    "Callisto map 303 85f1b8f1376cd42e",
+    "Venus map 403 32b5aee5e5621a30",
+    "Mercury map 502 ec55cb2389e904b8",
+    "Io map 601 ef96fbbb3715e238",
+    "Europa map 621 39bc8b76bd7f4569",
+    "Ganymede map 641 74f90dbc6a3b3ca5",
+    "Amalthea map 661 5e7f5d19ab584e42",
+    "Mimas map 711 852d6e528bbebc34",
+    "Enceladus map 721 0491836fff74d31e",
+    "Tethys map 731 8f4022fd6780a691",
+    "Dione map 741 ed9cdc15ca833694",
+    "Rhea map 752 b4216eff833ad970",
+    "Titan map 701 8119a530a4b65757",
+    "Iapetus map 761 d042d1b7d7e7e727",
+    "Hyperion map 771 9c059f870925507c",
+    "Phoebe map 781 47d2962ac27f8aff",
+    "Miranda map 811 ad691a9dcf9837ae",
+    "Ariel map 821 ec1f977e820b7fb9",
+    "Umbriel map 831 62a841b0d1c2b7b5",
+    "Titania map 841 e4dc9628cbb14ea3",
+    "Oberon map 851 10d711952c0e1b51",
+    "Puck map 861 45acc0e54fe1aec2",
+    "Triton map 801 2231e8dd47833c38",
+    "Proteus map 871 b53de87497ed3cf2",
+    "Nereid map 881 db37716384cd4ae4",
+    "Pluto map 901 b287c1bc9fde3524",
+    "Charon map 911 f713b1f28eab39fe",
+    "Ceres map 921 06fc5644a0da166a",
+    "Phobos map 931 d0d108b8dc4b2154",
+    "Deimos map 941 4c6614ab9dac1fbb",
+    "Terra cave lakes 6692 8258734ef1a85ff2",
+];
+
+const BEFORE_LANDMARKS: [&str; 61] = [
     "Terra 1920 14ffb8aa6991ac9f",
     "Luna 120 700561fcf6cdc244",
     "Mars 480 fb926d8b445a5767",
@@ -155,6 +237,60 @@ fn an_older_world_keeps_its_ground() {
     );
 }
 
+/// Every body's caves, to the last bit of their numbers.
+fn caves(gen: u8) -> Vec<String> {
+    let w = World::baked_warp(1536, 384, 7, 0.0, gen);
+    w.bodies
+        .iter()
+        .filter(|b| !b.caves.is_empty())
+        .map(|b| {
+            let mut h = std::hash::DefaultHasher::new();
+            format!("{:?}", b.caves).hash(&mut h);
+            format!("{} {} {:016x}", b.name, b.caves.len(), h.finish())
+        })
+        .collect()
+}
+
+/// A world from before the other worlds' great caves (`world::LANDMARKS`) keeps the caves it was made with, on every body.
+#[test]
+fn an_older_world_keeps_its_caves() {
+    let now = caves(engine::world::LANDMARKS - 1);
+    assert_eq!(now, OLD_CAVES, "{now:#?}");
+}
+const OLD_CAVES: [&str; 5] = [
+    "Terra 12797 8d3e0d27e2a6f44f",
+    "Mars 173 25181947ad2a20bb",
+    "Mercury 1305 4e594052233515c0",
+    "Io 62 4eee13707db56f46",
+    "Europa 155 39cbda07a02dd2a8",
+];
+
+/// A new world's, the same on every system (see `a_new_world_is_the_same_on_every_system`).
+#[test]
+fn a_new_worlds_caves_are_the_same_on_every_system() {
+    let now = caves(engine::world::GENERATION);
+    assert_eq!(now, NEW_CAVES, "{now:#?}");
+}
+const NEW_CAVES: [&str; 17] = [
+    "Terra 12797 8d3e0d27e2a6f44f",
+    "Luna 5712 0d9dbdb3aff0b40e",
+    "Mars 8923 69430dd1c1539015",
+    "Venus 36585 fbd1069122fc2f36",
+    "Mercury 1305 4e594052233515c0",
+    "Io 62 4eee13707db56f46",
+    "Europa 1352 7d106beb214f1ddf",
+    "Ganymede 9175 e2979d9f476ec2b5",
+    "Rhea 4935 c35818b1982c19e8",
+    "Titan 28288 da90560a0eb8a8fa",
+    "Iapetus 5315 f0e1d7dc5cb34025",
+    "Ariel 3578 f9e4fae11344f2e5",
+    "Titania 3441 1a9baf7b204ea2ee",
+    "Oberon 5965 69ff28739770b4f8",
+    "Triton 5465 f00b6cf4577ce94f",
+    "Proteus 248 7bbba2478ef809ea",
+    "Pluto 181 64f36fe3479b8da6",
+];
+
 /// A world from before the plumes (`world::PLUMES`) keeps the Venus it was made with.
 #[test]
 fn an_older_world_keeps_its_venus() {
@@ -180,4 +316,35 @@ fn an_older_world_keeps_its_rivers() {
 fn terra_and_luna_are_as_locked() {
     let now: Vec<String> = ground(256, 33).iter().take(2).map(|b| format!("{} {} {:016x}", b.0, b.1, b.2)).collect();
     assert_eq!(now, ["Terra 1920 03f43d13dfd99ded", "Luna 120 700561fcf6cdc244"]);
+}
+
+/// What a chunk of the airless moons costs with their standing shapes and before them, µs, the mean over the chunks at their
+/// surface: `cargo test --profile play -p engine --test same_ground -- --ignored --nocapture what_a_moons_chunk_costs`.
+#[test]
+#[ignore]
+fn what_a_moons_chunk_costs() {
+    let run = |w: &World, name: &str| {
+        let k = w.bodies.iter().position(|b| b.name == name).unwrap();
+        let b = &w.bodies[k];
+        let side = b.n / 32;
+        let mut keys = Vec::new();
+        for face in 0..6u8 {
+            for (i, j) in (0..side).flat_map(|i| (0..side).map(move |j| (i, j))) {
+                let z = b.first_air(b.col_height(face, i * 32 + 16, j * 32 + 16)) / 32;
+                keys.extend((0..=1).map(|dz| Key { body: k as u16, face, level: 0, pos: IVec3::new(i, j, z + dz) }));
+            }
+        }
+        // (its caves' and ores' tables are built by the first ones)
+        let every = (keys.len() / 1500).max(1);
+        keys.iter().step_by(every * 9).for_each(|&k| drop(generate(b, k, &[])));
+        let t = std::time::Instant::now();
+        let n = keys.iter().step_by(every).map(|&k| std::hint::black_box(generate(b, k, &[]))).count();
+        t.elapsed().as_secs_f64() * 1e6 / n as f64
+    };
+    let of = |gen: u8| World::baked_warp(4096, 1024, 1, 0.0, gen);
+    let (old, new) = (of(engine::world::LANDMARKS - 1), of(engine::world::LANDMARKS));
+    for name in ["Callisto", "Umbriel", "Rhea", "Hyperion", "Puck", "Luna"] {
+        let best = |w: &World| (0..3).map(|_| run(w, name)).fold(f64::MAX, f64::min);
+        println!("{name}: {:.0} us a chunk before, {:.0} now", best(&old), best(&new));
+    }
 }
