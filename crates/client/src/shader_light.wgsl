@@ -229,6 +229,8 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
     // (in eighths: Fine shadows' eight rays, kept as traced; soft's quarters and sharp's whole are eighths too)
     let v = sun_rays(p, n, sd, ar, body);
     sk_word = sk_pack(v);
+    // (traced here: nothing left to ask)
+    sk_want = false;
     return v;
 }
 fn sk_pack(v: f32) -> u32 {
@@ -342,7 +344,8 @@ fn sk_keep(clip: vec4f, tag: u32) {
     if (k >= arrayLength(&sk_asks.at)) { return; }
     let how = vec2u(round(vec2f(sun_soft, still_skip) * 255.0));
     sk_asks.at[k] = SkAsk(sk_p, gb_pack(sk_n, 0.0).x, px, sk_body | (how.x << 8u) | (how.y << 16u), 0u, 0u);
-    atomicMax(&sk_asks.x, k / 64u + 1u);
+    // (wgpu's most groups a side: at 4K a list may be longer)
+    atomicMax(&sk_asks.x, min(k / 64u + 1u, 65535u));
 }
 // the listed rays, side by side
 @compute @workgroup_size(64)
