@@ -2,6 +2,7 @@
 //! point. From the live air's own humidity, wind, cloud and rain (`weather::Weather::here`) and how much of the night's
 //! cooling is left at that place and moment, so it gathers before dawn, lies thickest at sunrise and burns off as the
 //! sun climbs. Pure functions; the client draws it (post.wgsl `veil`).
+use crate::same::Same;
 use crate::sky::Sky;
 use glam::DVec3;
 use std::f64::consts::{PI, TAU};
@@ -30,9 +31,9 @@ fn step(a: f32, b: f32, x: f32) -> f32 {
 /// it grows from sunset to sunrise and is gone with the morning. A night shorter than 10 hours cools less.
 pub fn cooled(sky: &Sky, t: f64, up: DVec3) -> f32 {
     let s = sky.sun_dir(t);
-    let (lat, decl) = (up.z.clamp(-1.0, 1.0).asin(), s.z.clamp(-1.0, 1.0).asin());
+    let (lat, decl) = (up.z.clamp(-1.0, 1.0).asin_same(), s.z.clamp(-1.0, 1.0).asin_same());
     // half the day's arc: 0 where the sun does not rise, PI where it does not set
-    let half = (-lat.tan() * decl.tan()).clamp(-1.0, 1.0).acos();
+    let half = (-lat.tan_same() * decl.tan_same()).clamp(-1.0, 1.0).acos_same();
     if half >= PI - 1e-6 {
         return 0.0;
     }
@@ -48,7 +49,7 @@ pub fn cooled(sky: &Sky, t: f64, up: DVec3) -> f32 {
         burnt(s.dot(up))
     } else {
         // (under a low winter noon some is left: it thins over the afternoon)
-        burnt((lat - decl).cos()) * (1.0 - step(0.0, 1.0, (hour / half) as f32) as f64)
+        burnt((lat - decl).cos_same()) * (1.0 - step(0.0, 1.0, (hour / half) as f32) as f64)
     };
     (left * whole) as f32
 }

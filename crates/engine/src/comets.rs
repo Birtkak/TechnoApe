@@ -1,8 +1,9 @@
 //! Comets and shooting stars (ADR 0633), light in the sky and nothing else: functions of the
 //! world's clock alone, so every player sees the same ones. A comet goes round the sun by Kepler's laws
 //! (`data/comets.toml`); a shooting star is a grain of the dust they leave, on some nights many (`SHOWERS`).
+use crate::same::{turn_x, turn_z, Same};
 use crate::sky::Sky;
-use glam::{DQuat, DVec3};
+use glam::DVec3;
 use serde::Deserialize;
 use std::f64::consts::TAU;
 use std::sync::LazyLock;
@@ -45,7 +46,7 @@ pub static COMETS: LazyLock<Vec<Row>> = LazyLock::new(|| parse(include_str!("../
 impl Row {
     /// Half its orbit's length, in the home's distances from the sun: Kepler's third law.
     fn long(&self) -> f64 {
-        self.period.powf(2.0 / 3.0)
+        self.period.powf_same(2.0 / 3.0)
     }
     /// Where it is at world time `t` and which way it flies (inertial, the sun at 0): metres, and a unit direction.
     pub fn at(&self, sky: &Sky, t: f64) -> (DVec3, DVec3) {
@@ -56,13 +57,13 @@ impl Row {
         let (mut lo, mut hi) = (0.0, TAU);
         for _ in 0..50 {
             let x = (lo + hi) / 2.0;
-            if x - e * x.sin() < mean { lo = x } else { hi = x }
+            if x - e * x.sin_same() < mean { lo = x } else { hi = x }
         }
         let x = (lo + hi) / 2.0;
         let b = (1.0 - e * e).sqrt();
-        let turn = DQuat::from_rotation_z(self.node.to_radians()) * DQuat::from_rotation_x(self.tilt.to_radians()) * DQuat::from_rotation_z(self.turn.to_radians());
-        let p = DVec3::new(x.cos() - e, x.sin() * b, 0.0) * a * sky.sun_dist;
-        (turn * p, (turn * DVec3::new(-x.sin(), x.cos() * b, 0.0)).normalize())
+        let turn = turn_z(self.node.to_radians()) * turn_x(self.tilt.to_radians()) * turn_z(self.turn.to_radians());
+        let p = DVec3::new(x.cos_same() - e, x.sin_same() * b, 0.0) * a * sky.sun_dist;
+        (turn * p, (turn * DVec3::new(-x.sin_same(), x.cos_same() * b, 0.0)).normalize())
     }
 }
 
@@ -88,7 +89,7 @@ pub fn seen(sky: &Sky, k: usize, eye: DVec3, t: f64) -> Seen {
     let (r, d) = (p.length() / au, ((p - eye).length() / au).max(0.02));
     // the sun boils it: its light grows steeply as it nears, and falls off with its distance from the eye (to the
     // 0.4th power, as the eye sees it and the sky's points are drawn, `sky::point_light`)
-    let bright = row.bright * (0.3 / (r.powi(4) * d * d)).powf(0.4);
+    let bright = row.bright * (0.3 / (r.powi_same(4) * d * d)).powf_same(0.4);
     let bright = bright.min(3.0) * ((2.2 - r) / 0.8).clamp(0.0, 1.0);
     // its tails: up to half the home's distance from the sun, shorter further out
     let long = 0.30 * au * (row.bright.sqrt() / r.max(0.25)).min(2.0) * ((2.0 - r) / 0.8).clamp(0.0, 1.0);
@@ -122,7 +123,7 @@ pub fn brightest(sky: &Sky, eye: DVec3, up: DVec3, t: f64) -> Option<Seen> {
 
 /// How clear of the sun's glare it stands, 0 to 1.
 fn off_sun(s: &Seen, to_sun: DVec3) -> f64 {
-    let off = s.head.dot(to_sun).clamp(-1.0, 1.0).acos().to_degrees();
+    let off = s.head.dot(to_sun).clamp(-1.0, 1.0).acos_same().to_degrees();
     ((off - 25.0) / 20.0).clamp(0.0, 1.0)
 }
 
@@ -172,7 +173,7 @@ pub fn shower(sky: &Sky, t: f64) -> (f64, DVec3) {
         .map(|&(at, lon, lat)| {
             let off = ((part - at + 0.5).rem_euclid(1.0) - 0.5) * sky.year / crate::sky::DAY / SHOWER_DAYS;
             let (lon, lat) = (lon.to_radians(), lat.to_radians());
-            ((-off * off).exp(), DVec3::new(lon.cos() * lat.cos(), lon.sin() * lat.cos(), lat.sin()))
+            ((-off * off).exp_same(), DVec3::new(lon.cos_same() * lat.cos_same(), lon.sin_same() * lat.cos_same(), lat.sin_same()))
         })
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .unwrap_or((0.0, DVec3::Z))
@@ -210,15 +211,15 @@ pub fn streak(sky: &Sky, t: f64) -> Option<Streak> {
     // where it lights up, and the way it goes: away from the shower's point, a plain night's any way
     let z = rnd() * 2.0 - 1.0;
     let a = rnd() * TAU;
-    let at = DVec3::new((1.0 - z * z).sqrt() * a.cos(), (1.0 - z * z).sqrt() * a.sin(), z);
+    let at = DVec3::new((1.0 - z * z).sqrt() * a.cos_same(), (1.0 - z * z).sqrt() * a.sin_same(), z);
     let of_shower = roll >= PLAIN;
-    let away = if of_shower { at * at.dot(from) - from } else { at.any_orthonormal_vector() * (rnd() * TAU).cos() + at.cross(at.any_orthonormal_vector()) * (rnd() * TAU).sin() };
+    let away = if of_shower { at * at.dot(from) - from } else { at.any_orthonormal_vector() * (rnd() * TAU).cos_same() + at.cross(at.any_orthonormal_vector()) * (rnd() * TAU).sin_same() };
     let way = away.normalize_or(at.any_orthonormal_vector());
     // (one near the shower's point comes nearly at the eye: a short one)
     let long = (6.0 + 18.0 * rnd()).to_radians() * if of_shower { at.cross(from).length().max(0.15) } else { 1.0 };
     let big = rnd();
     let bright = (0.35 + 0.65 * rnd()) * if big > 0.95 { 3.0 } else { 1.0 };
-    let on = |s: f64| (at + way * (long * s).tan()).normalize();
+    let on = |s: f64| (at + way * (long * s).tan_same()).normalize();
     let fade = (age / 0.15).min(1.0) * ((1.0 - age) / 0.35).min(1.0);
     Some(Streak { head: on(age), tail: on((age - 0.45).max(0.0)), bright: bright * fade })
 }
