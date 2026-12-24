@@ -107,7 +107,15 @@ pub struct Here {
     pub cover: f32,
     /// the surface wind, east and north, m/s
     pub wind: [f32; 2],
+    /// morning fog, 0 to 1 (`mist::fog`): the server's, where a player stands on the home; else 0
+    pub fog: f32,
 }
+
+/// The threads every live air steps on, apart from the process's own pool: that one builds terrain, its queue is long and in the
+/// client its threads give way to every other program. A step waited its turn there while the server's tick waited for the step
+/// (13 s on Venus with the PC busy, 2026-12-23).
+static POOL: std::sync::LazyLock<rayon::ThreadPool> =
+    std::sync::LazyLock::new(|| rayon::ThreadPoolBuilder::new().num_threads(2).thread_name(|k| format!("air {k}")).build().expect("the air's threads"));
 
 /// What a client draws of one air column (ADR 0076), a byte each: cloud cover (0 to 1 as 0 to 255), rain (the root of
 /// its share of `RAIN_TOP`), wind east and north (`WIND_STEP` m/s a step, signed), lying snow (mm over `SNOW_TOP`),
@@ -118,6 +126,33 @@ pub const RAIN_TOP: f32 = 40.0;
 /// Lying snow, mm of water, from which the ground shows all white (about 10 cm of snow).
 pub const SNOW_TOP: f32 = 10.0;
 pub const WIND_STEP: f32 = 0.25;
+
+/// One air column of a planet that is not the home, as the map shows it (`ToClient::FarSky`): its wind too faint and its heat
+/// too far off for a `Cell`'s bytes (Venus: 0.1 m/s at 460 C).
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Column {
+    /// the surface wind east and north, mm/s
+    pub wind: [i16; 2],
+    /// the surface air at the datum, tenths of a degree C
+    pub temp: i16,
+    /// cloud cover and rain, as a `Cell`'s
+    pub cover: u8,
+    pub rain: u8,
+}
+
+/// Whether `n` columns are a whole grid of the sphere: six square faces.
+pub fn is_grid(n: usize) -> bool {
+    let m = ((n / 6) as f64).sqrt().round() as usize;
+    m > 0 && 6 * m * m == n
+}
+
+impl Column {
+    /// The numbers a `Cell` is `decode`d to (no lying snow is told of).
+    pub fn decode(self) -> (f32, f32, [f32; 2], f32, f32) {
+        let (cover, rain, ..) = decode([self.cover, self.rain, 0, 0, 0, 0, 0]);
+        (cover, rain, self.wind.map(|w| w as f32 / 1000.0), 0.0, self.temp as f32 / 10.0)
+    }
+}
 
 /// A cell's bytes from the air's numbers, and back (`decode`).
 pub fn encode(cover: f32, rain: f32, wind: [f32; 2], snow: f32, temp: f32) -> Cell {
@@ -141,6 +176,18 @@ pub fn decode(c: Cell) -> (f32, f32, [f32; 2], f32, f32) {
     (c[0] as f32 / 255.0, r * r * RAIN_TOP, [s(c[2]), s(c[3])], c[4] as f32 / 255.0, c[5] as f32 - 128.0)
 }
 
+/// How much of what falls is hail, 0 to 1, in rain of `rain` mm an hour and ground air of `temp` C at world time `t`
+/// (ADR 0633): only a warm season's cloudburst throws its drops high enough to freeze, and its
+/// hail comes in bursts of half a minute or so.
+pub fn hail(rain: f32, temp: f32, t: f64) -> f32 {
+    let up = |a: f32, b: f32, x: f32| ((x - a) / (b - a)).clamp(0.0, 1.0);
+    let heavy = up(11.0, 20.0, rain) * up(3.0, 7.0, temp) * (1.0 - up(28.0, 34.0, temp));
+    // (two slow waves out of step, on the hour's clock, so everyone's hail starts together)
+    let t = t.rem_euclid(3600.0) * std::f64::consts::TAU;
+    let burst = ((t / 60.0).sin_same() + (t / 144.0 + 1.0).sin_same()) as f32;
+    heavy * up(0.0, 0.5, burst)
+}
+
 /// A weather forced over the whole planet for testing and filming (`/weather`, ADR 0076): only what is sent
 /// to clients changes, never the grid itself, so the rivers, the ledger and the soak's hash run on as before.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -154,12 +201,14 @@ pub struct Force {
     pub temp: Option<f32>,
     /// lying snow, 0 to 1, where it is set
     pub snow: Option<f32>,
+    /// fog, 0 to 1 (`Here::fog`)
+    pub fog: f32,
 }
 
 impl Force {
     /// The names `/weather` takes: Some(None) is the grid's own weather again.
     pub fn named(name: &str) -> Option<Option<Force>> {
-        let f = |cover, rain, wind| Force { cover, rain, wind, temp: None, snow: None };
+        let f = |cover, rain, wind| Force { cover, rain, wind, temp: None, snow: None, fog: 0.0 };
         Some(Some(match name {
             "auto" | "live" | "off" => return Some(None),
             "clear" => Force { snow: Some(0.0), ..f(0.0, 0.0, 0.0) },
@@ -169,11 +218,17 @@ impl Force {
             // a dry, fresh breeze of at least 8 m/s (a windmill's good day, [draft])
             "windy" => Force { snow: Some(0.0), ..f(0.3, 0.0, 8.0) },
             "snow" => Force { temp: Some(-6.0), snow: Some(1.0), ..f(0.9, 3.0, 2.0) },
+            // still, damp air under a clear sky (ADR 0633): thickest whatever the hour
+            "fog" => Force { fog: 1.0, ..f(0.1, 0.0, 0.0) },
+            // a warm cloudburst with hailstones in it (`hail`)
+            "hail" => Force { temp: Some(14.0), ..f(1.0, 26.0, 8.0) },
+            // a shower with the sun on it: a rainbow wherever the sun stands under 42 degrees
+            "rainbow" => Force { temp: Some(15.0), snow: Some(0.0), ..f(0.45, 1.5, 2.0) },
             // a dry sky of that cover share, 0 to 1, for the clouds' stills (ADR 0108)
             _ => f(name.parse().ok().filter(|c: &f32| (0.0..=1.0).contains(c))?, 0.0, 0.0),
         }))
     }
-    pub const NAMES: &'static str = "clear, cloudy, rain, storm, windy, snow, auto, or a cover 0 to 1";
+    pub const NAMES: &'static str = "clear, cloudy, rain, storm, windy, snow, fog, hail, rainbow, auto, or a cover 0 to 1";
     fn wind(&self, w: [f32; 2]) -> [f32; 2] {
         let s = w[0].hypot_same(w[1]);
         if s >= self.wind {
@@ -186,7 +241,7 @@ impl Force {
     }
     /// The air someone stands in under this weather (the temperature moved by as much as at sea level).
     pub fn here(&self, h: Here, sea_temp: f32) -> Here {
-        Here { temp: self.temp.map_or(h.temp, |t| h.temp - sea_temp + t), rain: self.rain, cover: self.cover, wind: self.wind(h.wind) }
+        Here { temp: self.temp.map_or(h.temp, |t| h.temp - sea_temp + t), rain: self.rain, cover: self.cover, wind: self.wind(h.wind), fog: self.fog }
     }
 }
 
@@ -586,19 +641,21 @@ impl Weather {
                 let t0 = std::time::Instant::now();
                 let n = sim.air.n;
                 let (mut runoff, mut rain) = (vec![0u32; n], vec![0u64; n]);
-                for _ in 0..steps {
-                    let Sim { air, land } = &mut *sim;
-                    let sea = air.sea;
-                    air.step(DT);
-                    air.settle_smoke(DT);
-                    for c in 0..n {
-                        runoff[c] = runoff[c].saturating_add(air.runoff[c]);
-                        rain[c] += air.fell[c] as u64;
+                POOL.install(|| {
+                    for _ in 0..steps {
+                        let Sim { air, land } = &mut *sim;
+                        let sea = air.sea;
+                        air.step(DT);
+                        air.settle_smoke(DT);
+                        for c in 0..n {
+                            runoff[c] = runoff[c].saturating_add(air.runoff[c]);
+                            rain[c] += air.fell[c] as u64;
+                        }
+                        if let Some(l) = land {
+                            l.step(air, sea, DT as f64);
+                        }
                     }
-                    if let Some(l) = land {
-                        l.step(air, sea, DT as f64);
-                    }
-                }
+                });
                 let view = View { ms: t0.elapsed().as_secs_f32() * 1000.0, ledger: sim.ledger(), ..View::of(&sim.air, runoff, &rain, steps) };
                 let _ = done.send((sim, view));
             })
@@ -623,6 +680,17 @@ impl Weather {
     /// What the game reads now.
     pub fn view(&self) -> &View {
         &self.view
+    }
+
+    /// Every column as the map shows it of a planet that is not the home.
+    pub fn columns(&self) -> Vec<Column> {
+        let (v, i) = (&self.view, |x: f32| x.round() as i16);
+        (0..v.cover.len())
+            .map(|c| {
+                let [cover, rain, ..] = encode(v.cover[c], v.rain[c], [0.0; 2], 0.0, 0.0);
+                Column { wind: v.wind[c].map(|w| i(w * 1000.0)), temp: i(v.theta[c] * 10.0), cover, rain }
+            })
+            .collect()
     }
 
     /// Every column as a client draws it (ADR 0076), under a forced weather if one is set.
@@ -686,7 +754,7 @@ impl Weather {
         let k = self.grid.locate(DVec3::from_array(d32.map(f64::from)));
         let at = |v: &[f32]| crate::bake::land::upsample_at(&self.grid, d32, k, v);
         let v = &self.view;
-        Here { temp: at(&v.theta) - self.p.cool((over_sea as f32).min(self.p.tops[LAYERS - 1])), rain: at(&v.rain), cover: at(&v.cover), wind: v.wind[k as usize] }
+        Here { temp: at(&v.theta) - self.p.cool((over_sea as f32).min(self.p.tops[LAYERS - 1])), rain: at(&v.rain), cover: at(&v.cover), wind: v.wind[k as usize], fog: 0.0 }
     }
 
     /// Wind at direction `d`, `over_sea` m above sea level, east and north, m/s: that height's grid layer.
@@ -703,6 +771,53 @@ mod tests {
 
     fn climate() -> Climate {
         crate::bake::shared(5, 256).climate.clone().expect("a baked map keeps its climate")
+    }
+
+    /// The air's step comes back while every thread of the process's own pool is taken (the client's terrain): it used to wait behind
+    /// them, and the server's tick for it.
+    #[test]
+    fn a_step_never_waits_for_the_terrains_threads() {
+        // (over `ONE_THREAD_BELOW` columns: a small grid never used the pool)
+        let (m, r) = (320, 1700.0);
+        let fine = Grid::new(m, r);
+        let c = Climate::thin(r, &fine, &vec![0.0; fine.n()]);
+        assert!(c.theta.len() >= crate::bake::air::ONE_THREAD_BELOW);
+        let mut w = Weather::elsewhere(&c, crate::sky::YEAR, crate::sky::DAY, 0.0).unwrap();
+        let (hold, held) = std::sync::mpsc::channel::<()>();
+        let held = std::sync::Arc::new(Mutex::new(held));
+        let threads = rayon::current_num_threads();
+        let (up, ups) = channel();
+        for _ in 0..threads {
+            let (held, up) = (held.clone(), up.clone());
+            rayon::spawn(move || {
+                let _ = up.send(());
+                let _ = held.lock().unwrap().recv();
+            });
+        }
+        (0..threads).for_each(|_| ups.recv().unwrap());
+        w.tick(0, 10.0);
+        let t0 = std::time::Instant::now();
+        let back = loop {
+            if matches!(w.job.lock().unwrap().as_ref(), Some(Job::Busy { back, .. }) if back.try_recv().is_ok()) {
+                break true;
+            }
+            if t0.elapsed().as_secs() >= 20 {
+                break false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        drop(hold);
+        assert!(back, "the step waited for threads that others hold");
+    }
+
+    /// Hail falls in bursts in a warm cloudburst, never in a plain rain, a frost or a hot desert's.
+    #[test]
+    fn hail_comes_in_bursts_in_a_warm_cloudburst() {
+        let share = |rain: f32, temp: f32| (0..3600).filter(|&t| hail(rain, temp, t as f64) > 0.3).count() as f32 / 3600.0;
+        assert!((0.2..0.6).contains(&share(22.0, 14.0)), "{}", share(22.0, 14.0));
+        assert_eq!((share(6.0, 14.0), share(22.0, -4.0), share(22.0, 36.0)), (0.0, 0.0, 0.0));
+        let f = Force::named("hail").unwrap().unwrap();
+        assert!(share(f.rain, f.temp.unwrap()) > 0.2);
     }
 
     /// Steam lofted (`loft_vapour`) is counted in the ledger; the air it leaves yields more cloud and rain.
@@ -1036,7 +1151,7 @@ mod tests {
         assert!(forced.iter().all(|c| { let d = decode(*c); d.0 == 1.0 && (d.1 - 20.0).abs() < 0.5 && d.2[0].hypot(d.2[1]) >= 11.5 }));
         assert_eq!(w.cells(None), live, "the force is in what is sent only");
         assert_eq!(Force::named("auto"), Some(None));
-        assert_eq!(Force::named("hail"), None);
+        assert_eq!(Force::named("frogs"), None);
         assert_eq!(Force::named("0.3").unwrap().unwrap().cover, 0.3, "a cover share, dry");
         assert_eq!(Force::named("1.5"), None);
     }

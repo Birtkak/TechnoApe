@@ -66,6 +66,18 @@ kg = 60
 block = "landing foot"
 kg = 80
 
+[[part]]
+block = "folded landing leg"
+kg = 60
+
+[[part]]
+block = "stowed landing leg"
+kg = 60
+
+[[part]]
+block = "stowed landing foot"
+kg = 80
+
 # 3 m: the Saturn V's F-1 (7.77 MN, 263 s at sea level, 8400 kg with its 26 frames).
 [[part]]
 block = "large ship engine"

@@ -153,14 +153,14 @@ feet stay put would be a change to `engine::creatures::walk`.
 - **No block must be painted**: the shader patterns (ADR 0039) stay the look of a block without a file and the start of a
   painting [0044, 0045, 0084].
 - **Storage** (option 2 of 0045): the layers in a storage buffer, one `u32` a texel, read once per fragment, no filter,
-  no mips (a texture array took a new 256 MB memory block and failed `fly` on VRAM). 4096 layers (4 MB, the most a look's
-  12 bits name; 2048 until every block was painted at 32 px [0551]); a block past them
-  keeps its pattern and is named on stderr. Faces that fall back to one `<block>.png` share its layers
-  (`gpu::place`) [0045].
+  no mips (a texture array took a new 256 MB memory block and failed `fly` on VRAM). 16,384 layers (`textures::LAYERS`, 16 MB; 4096 until
+  the outer planets' worlds would have filled it, 3,420 taken by then) ADR 0617, 2026-12-23; a block past them keeps its pattern
+  and is named on stderr, and `every_painting_has_room` fails when under an eighth is free. A painting of four 32 px
+  variants takes 16, once more a season. Equal faces share their layers, of one block or of several (`gpu::place`) [0045].
 - The client's `textures` thread polls names, sizes and times once a second, loads on a change and sends the set; the frame
-  thread copies at most 4 MB of layers and the looks buffer (`Gpu::take_textures`). `textures=dir` reads another folder.
+  thread copies the layers taken (some 4 MB) and the looks buffer (`Gpu::take_textures`). `textures=dir` reads another folder.
   Decoding with the `png` crate, never on the frame thread [0045].
-- `Look` carries per face a layer, the variant count and a painted bit (`tex`, `tex2`), and the block's one colour
+- `Look` carries per face a layer (its bits 12 to 15 in `tex2`'s upper half, so 65,536 could be named), the variant count and a painted bit (`tex`, `tex2`), and the block's one colour
   (`mean`). A painted face of the block itself wins; else the `side`/grass redirect runs. The variant is picked by the
   cell's hash (`art::variant_at(cell, n)` is `paint_texel`'s line, held to the shader's text by a test), the same for every
   face of a block. On a side x runs along it and y down from its top edge; `texel` turns x on the -x and +y sides so a

@@ -282,7 +282,7 @@ name = "bloomery"
 age = "steam"
 title = "Bloomery"
 question = "Red-brown stone that no log fire will give up. Hotter, then?"
-text = "Build it from clay and loose stone. Light it with charcoal, not logs, and put in bog iron, hematite rubble or 4 iron pebbles."
+text = "Build it from clay and loose stone. Light it with charcoal, not logs, and put in bog iron, hematite rubble or 4 iron pebbles. It works one at a time: build two or three."
 noticed_by = ["look:block:bog iron", "look:block:hematite", "have:iron pebble", "have:bog iron"]
 known_by = ["have:bloomery"]
 points_at = ["iron-tools", "glass", "rails-carts"]
@@ -413,7 +413,7 @@ name = "blast-furnace"
 age = "steam"
 title = "Blast furnace and steel"
 question = "Iron will not melt in a bloomery. A harder wind?"
-text = "Add driven bellows to a bloomery shell. Bake coal in a bloomery for coke; coke and iron ingots make steel at 1540 C."
+text = "Add driven bellows to a bloomery shell. Bake coal in a bloomery for coke; coke and iron ingots make steel at 1540 C, one ingot in 12 seconds. Let it run while you do something else."
 known_by = ["have:blast furnace", "have:steel ingot", "have:coke"]
 points_at = ["steel-tools", "steel-boiler"]
 group = "metal"
@@ -559,7 +559,7 @@ age = "steam"
 title = "Chest"
 question = "The hands are full. Somewhere to keep things?"
 text = "Make a chest from 8 planks around an empty grid cell. Place it to store items."
-known_by = ["have:chest"]
+known_by = ["have:chest", "have:copper chest", "have:iron chest", "have:steel chest"]
 group = "wood"
 at = [5, 6]
 
@@ -638,9 +638,10 @@ name = "crusher"
 age = "steam"
 title = "The crusher"
 question = "Can a stone give more metal than a fire gets out of it?"
-text = "Drive a crusher with a shaft. It turns 3 ore rubble into 4 crushed ore, which smelts into more ingots."
+text = "Drive a crusher with a shaft. It turns 3 ore rubble into 4 crushed ore, which smelts into more ingots. Battery acid is made of crushed galena later on."
 known_by = ["have:crusher"]
 group = "machines"
+main = true
 at = [5, 9]
 
 [[entry]]
@@ -1121,7 +1122,7 @@ age = "electric"
 title = "Transformers and power poles"
 question = "How does power cross a valley?"
 text = "A transformer (100 kW) steps a network up to 11 kV and a second one steps it down at the far end. Set a power pole touching each, wooden ones 24 m apart or steel 48 m, and right click pole after pole with a line coil to string them. Their insulators are clay fired at 1250 C."
-known_by = ["have:transformer", "have:wooden power pole", "have:steel power pole", "have:line coil", "have:porcelain insulator"]
+known_by = ["have:pole transformer", "have:wooden power pole", "have:steel power pole", "have:line coil", "have:porcelain insulator"]
 group = "power"
 at = [1, 3]
 
@@ -1178,16 +1179,28 @@ group = "power"
 at = [0, 6]
 
 [[entry]]
+name = "induction-furnace"
+age = "compute"
+title = "Induction furnace"
+question = "Can the wire itself melt the metal?"
+text = "Build 17 bus casings round its interface and give it 60 kW by bus bar. It makes 32 steel from 32 iron and 8 coke in 40 seconds, with no bellows, and melts 32 concentrate at a time. Build it first: every machine after it takes steel by the hundred."
+known_by = ["have:induction furnace interface"]
+points_at = ["batch-shaping", "duralumin"]
+group = "metal"
+main = true
+at = [0, 1]
+
+[[entry]]
 name = "batch-shaping"
 age = "compute"
 title = "Metal by the batch"
 question = "A hammer makes one plate. What makes eight?"
 text = "The hydraulic press makes 8 plates in 4 seconds (8000 W). The extruder turns 8 ingots into 16 wires or tubes (6000 W). Duralumin can only be shaped in these two."
 known_by = ["have:hydraulic press", "have:extruder"]
-points_at = ["induction-furnace", "duralumin"]
+points_at = ["duralumin"]
 group = "machines"
 main = true
-at = [0, 1]
+at = [1, 2]
 
 [[entry]]
 name = "batch-ore"
@@ -1196,21 +1209,9 @@ title = "Ore by the batch"
 question = "A rocket eats more metal than a crusher feeds."
 text = "Wire a ball mill (9000 W): 12 rubble to 16 crushed in 10 s. A flotation cell (5000 W) floats 16 crushed into 32 concentrate, as a centrifuge does, eight times as fast."
 known_by = ["have:ball mill", "have:flotation cell"]
-points_at = ["induction-furnace"]
+points_at = ["batch-shaping"]
 group = "machines"
 at = [0, 3]
-
-[[entry]]
-name = "induction-furnace"
-age = "compute"
-title = "Induction furnace"
-question = "Can the wire itself melt the metal?"
-text = "Build 17 bus casings round its interface and give it 60 kW by bus bar. It melts 32 concentrate at a time, and makes 32 steel from 32 iron and 8 coke with no bellows."
-known_by = ["have:induction furnace interface"]
-points_at = ["duralumin"]
-group = "metal"
-main = true
-at = [1, 2]
 
 [[entry]]
 name = "electrolyser"
@@ -1461,7 +1462,7 @@ name = "spaceship"
 age = "space"
 title = "A ship of your own"
 question = "The rocket flies without you. What would carry you, and all you bring?"
-text = "The rocket works builds the engine, the cockpit and the fuel tanks. Start small: its Ponder page builds a ship with you that reaches Luna and comes home, with a cockpit, 1 engine, 23 tanks and 35 hull on launch pads. Fill it with 92 propellant canisters. Sit in the cockpit, press the map key (M), pick Luna, press Fly here and hold on."
+text = "The rocket works builds the engine, the cockpit and the fuel tanks. Start small: its Ponder page builds a ship with you that reaches Luna and comes home, with a cockpit, 1 engine, 23 tanks and 38 hull on launch pads. Fill it with 92 propellant canisters. Sit in the cockpit, press the map key (M), pick Luna, press Fly here and hold on."
 known_by = ["have:cockpit", "have:ship engine", "have:fuel tank"]
 points_at = ["luna-landing", "space-dangers"]
 group = "space"
@@ -1668,7 +1669,7 @@ title = "The fusion engine"
 question = "The same flame, with one end open?"
 known_by = ["have:fusion engine core"]
 noticed_by = ["have:plasma injector"]
-points_at = ["mars-landing", "hard-suit", "ceres-landing", "pluto-landing"]
+points_at = ["mars-landing", "hard-suit", "ceres-landing", "callisto-landing", "titan-landing", "enceladus-landing", "triton-landing", "miranda-landing", "pluto-landing"]
 text = "In the rocket works join two fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core, and build your ship's fusion engine on it. It burns fusion cells: Luna in 2 minutes instead of 5, Mars in 8 instead of 20, and it is the only engine that reaches Mercury."
 
 [[entry]]
@@ -2055,7 +2056,7 @@ at = [1, 0]
 age = "Terra"
 title = "Pods and pads"
 question = "The yard hangs. What fills its store?"
-text = "Put one of each thing you want in the yard's store, fill the anchor's hold with them and wire it: the climbers bring them up. From its second stage it also slings cargo pods to a pod pad on another world, with no fuel."
+text = "Put one of each thing you want in the yard's store, fill the anchor's hold with them and wire it: the climbers bring them up. A drawn plan of a ship used in the yard asks for its blocks by itself, and the cranes build it. From its second stage it also slings cargo pods to a pod pad on another world, with no fuel. A docking clamp on a huge ship's hull carries a small ship along, to fly down with."
 known_by = ["have:pod pad", "have:cargo pod"]
 group = "space"
 
@@ -2068,6 +2069,281 @@ question = "Filling a ship takes stack after stack by hand. Could the factory do
 text = "Stand a fuel loader against the edge of the launch pad. Belts and chutes bring it propellant canisters, or fusion cells for a fusion engine, and it fills every tank over the pad by itself. A belt that starts at it carries the empty canisters back to be filled again. Open it to see how full the ship is."
 known_by = ["have:fuel loader"]
 group = "space"
+
+# Jupiter's moons ([draft]), from the outermost in: each hands over what the next one asks for.
+[[entry]]
+name = "callisto-landing"
+age = "Callisto"
+title = "Land on Callisto"
+question = "Four worlds circle Jupiter. Which one lets you land in peace?"
+text = "Callisto is the outermost of Jupiter's great moons: 15 minutes with a fusion engine. Jupiter's radiation does not reach this far, so a space suit is enough. Look for a pale floor inside rings of troughs: something huge fell there."
+known_by = ["at:Callisto"]
+icon = "dusty ice"
+bring = [["space suit", 1], ["oxygen tank", 4]]
+points_at = ["shocked-iron", "ganymede-landing"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "shocked-iron"
+age = "Callisto"
+title = "Shocked iron"
+question = "What fell here did not all turn to vapour. What is left of it?"
+text = "Lumps of shocked iron lie 8 to 26 m under the pale floors of the ringed basins. Set a prospecting tool to iridium to find them. Break the rubble down with sulfuric acid in a chemical reactor: 4 rubble give 1 iridium."
+known_by = ["have:iridium"]
+points_at = ["isotope-column", "flux-mast"]
+group = "metal"
+at = [1, 0]
+
+[[entry]]
+name = "ganymede-landing"
+age = "Ganymede"
+title = "Land on Ganymede"
+question = "The largest moon there is has a magnet inside. What does it keep out?"
+text = "Ganymede has a magnetic field of its own, but Jupiter's radiation still comes through: a few days in a space suit, then rest under a roof. Old dark ice lies between bright bands of grooves. The dark ground is the older one, and it holds more."
+known_by = ["at:Ganymede"]
+icon = "grey ice"
+bring = [["space suit", 1], ["oxygen tank", 4]]
+points_at = ["heavy-ice", "europa-landing"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "heavy-ice"
+age = "Ganymede"
+title = "Heavy ice"
+question = "Some of the ice sinks in water. Why?"
+text = "Violet heavy ice lies in pockets 5 to 14 m under Ganymede's dark ground. Its hydrogen is deuterium, twice as heavy as the common kind. A pick takes it."
+known_by = ["have:heavy ice"]
+points_at = ["isotope-column"]
+group = "metal"
+at = [1, 0]
+
+[[entry]]
+name = "isotope-column"
+age = "Ganymede"
+title = "Isotope column"
+question = "Luna's dust fills a fusion cell with 64 helium-3. Could half as much do?"
+text = "An isotope column (40,000 W) turns 1 heavy ice into 8 deuterium in 10 seconds, over a plate of iridium. In a chemical reactor 32 deuterium fill an empty fusion cell."
+known_by = ["have:isotope column"]
+group = "machines"
+at = [2, 0]
+
+[[entry]]
+name = "europa-landing"
+age = "Europa"
+title = "Land on Europa"
+question = "The ice is cracked like an old plate. What moves under it?"
+text = "Jupiter's radiation is hard here: a space suit alone is good for less than a day. Dig in as soon as you land, 2 m of ice over you stop it. Then look for the broken ground, where slabs of ice stand tipped in rubble: the ice is thinnest there."
+known_by = ["at:Europa"]
+icon = "hard ice"
+bring = [["space suit", 1], ["oxygen tank", 4], ["ice borer", 1]]
+points_at = ["ice-borer"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "ice-borer"
+age = "Europa"
+title = "Ice borer"
+question = "There is a sea under your feet. How do you get to it?"
+text = "Set an ice borer (30,000 W) on the broken ground, a chest behind it. It melts a shaft of 3 by 3 straight down, up to 64 m, through ice only. When it breaks into the sea the water rises in the shaft and freezes over at the top: step in quickly, or melt your way back."
+known_by = ["have:ice borer"]
+points_at = ["vent-sulfide"]
+group = "machines"
+at = [1, 0]
+
+[[entry]]
+name = "vent-sulfide"
+age = "Europa"
+title = "Vent sulfide"
+question = "No light has ever been down here. Where does the warmth come from?"
+text = "Hot springs broke through the rock under this sea. What they left is vent sulfide, dark lumps in the green rock of the floor and the walls: set a prospecting tool to europium. 4 rubble and sulfuric acid give 2 europium and copper in a chemical reactor."
+known_by = ["have:europium"]
+points_at = ["belt-suit"]
+group = "metal"
+at = [2, 0]
+
+[[entry]]
+name = "belt-suit"
+age = "Europa"
+title = "Belt suit"
+question = "Lead stops the rays, and lead alone is too heavy. What helps it?"
+text = "Sew lead plate, plastic and 2 europium round a space suit. The belt suit stops more than nine tenths of Jupiter's radiation and has air for 30 minutes. With it on you can walk on Europa for days, and stand on Io."
+known_by = ["have:belt suit"]
+points_at = ["io-landing"]
+group = "gear"
+at = [3, 0]
+
+[[entry]]
+name = "io-landing"
+age = "Io"
+title = "Land on Io"
+question = "The closest moon is yellow, and it glows in the dark. Who dares?"
+text = "Io lies deep in Jupiter's radiation: in a space suit you are sick in five minutes and dead in twenty. Wear the belt suit. Lakes of lava lie in great pits, red and white rings of sulfur round them. Stay off the dark flows, and out of the pits."
+known_by = ["at:Io"]
+icon = "sulfur ground"
+bring = [["belt suit", 1], ["oxygen tank", 4]]
+points_at = ["sulfur", "flux-mast"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "sulfur"
+age = "Io"
+title = "Sulfur"
+question = "The whole world is yellow. What is it good for?"
+text = "Dig up the yellow ground and heat it to 120 C in any furnace: 4 blocks give 3 sulfur. A chemical reactor turns 8 sulfur and a water bucket into 2 sulfuric acid, with no galena."
+known_by = ["have:sulfur"]
+group = "metal"
+at = [1, 1]
+
+[[entry]]
+name = "flux-mast"
+age = "Io"
+title = "Flux mast"
+question = "Jupiter's magnetic field sweeps past Io without a rest. Can you catch it?"
+text = "Stand a flux mast on open ground and wire it: 60,000 W on Io, day and night, with no fuel. It gives a third of that on Europa and a tenth on Ganymede, and some near other giant planets. It wants nothing over it but sky."
+known_by = ["have:flux mast"]
+group = "power"
+at = [1, 0]
+
+# The worlds of Uranus and Neptune ([draft]).
+[[entry]]
+name = "miranda-landing"
+age = "Miranda"
+title = "Land on Miranda"
+question = "A moon so small, and cliffs higher than any mountain at home. What broke it?"
+text = "Miranda circles Uranus, the planet that lies on its side: 25 minutes with a fusion engine. Three ringed fields of ridges lie among old craters, and beside one the ground drops more than 300 m. Everything falls slowly here, but not softly: a fall from the great cliff breaks nearly every bone. Bring a steam jetpack or a grapple gun."
+known_by = ["at:Miranda"]
+icon = "grey ice"
+bring = [["space suit", 1], ["oxygen tank", 4]]
+points_at = ["ammonia-ice"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "ammonia-ice"
+age = "Miranda"
+title = "Ammonia ice"
+question = "The ringed fields welled up from below. What kept the ice soft?"
+text = "Green ammonia ice lies in lenses 5 to 12 m under Miranda's ringed fields, and in patches on top. A pick takes it."
+known_by = ["have:ammonia ice"]
+points_at = ["ammonia-radiator"]
+group = "metal"
+at = [1, 0]
+
+[[entry]]
+name = "ammonia-radiator"
+age = "Miranda"
+title = "Ammonia radiator"
+question = "Hot machines want water pipes. What if there is no water?"
+text = "Seal ammonia ice in copper pipe between six aluminium plates: two ammonia radiators. Set one against a machine's side and it carries the heat off, with no water, no pipe and no pump, in vacuum too. It can only cool to the heat around it, so roof it where the sun burns. A big machine wants several."
+known_by = ["have:ammonia radiator"]
+group = "machines"
+at = [2, 0]
+
+[[entry]]
+name = "triton-landing"
+age = "Triton"
+title = "Land on Triton"
+question = "Neptune's great moon goes round it the wrong way. Where did it come from?"
+text = "Half an hour with a fusion engine. Triton is the coldest ground there is, -235 C, where air lies frozen as pink snow. Its south is one white and pink cap with long dark streaks. Follow a streak to its dark end."
+known_by = ["at:Triton"]
+icon = "nitrogen ice"
+bring = [["space suit", 1], ["oxygen tank", 4], ["geyser turbine", 1]]
+points_at = ["geysers"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "geysers"
+age = "Triton"
+title = "Geysers"
+question = "Something blows soot over the snow, always the same way. From where?"
+text = "At the head of each dark streak a geyser blows nitrogen gas for 30 seconds, then rests for 45. Stand in its mouth and it carries you over 100 m up. Lean out of the column to come down, and mind the landing."
+known_by = ["have:geyser soot"]
+points_at = ["geyser-turbine"]
+group = "space"
+at = [1, 0]
+
+[[entry]]
+name = "geyser-turbine"
+age = "Triton"
+title = "Geyser turbine"
+question = "All that gas, and nobody asks it to work. What could it turn?"
+text = "Build a steam turbine into titanium plate, with samarium-cobalt magnets, and set it on the floor of a geyser's mouth: 200 kW, day and night, no fuel. Turbines on one geyser share its gas, so give each its own."
+known_by = ["have:geyser turbine"]
+group = "power"
+at = [2, 0]
+
+# The worlds of Saturn ([draft]).
+[[entry]]
+name = "enceladus-landing"
+age = "Enceladus"
+title = "Land on Enceladus"
+question = "A small white moon shines brighter than all the others. What keeps it so clean?"
+text = "Enceladus circles just outside Saturn's rings, which stand over its ground like a bridge. Its north is old and full of craters, its middle young and creased. At the south pole four blue cracks lie side by side, and out of them the sea under the ice blows straight into space. You can see the jets from far off, best with the sun behind them."
+known_by = ["at:Enceladus"]
+icon = "ice"
+bring = [["space suit", 1], ["oxygen tank", 4]]
+points_at = ["plume-catcher"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "plume-catcher"
+age = "Enceladus"
+title = "Water from a jet"
+question = "The jets throw a sea away, night and day. Could you catch some?"
+text = "Set a plume catcher on the floor of a jet's mouth, down in a crack. The jet itself drives it, with no wire, and it fills an empty tank with clean water every 12 seconds. The jets blow for a minute, then rest for half of one. Step into a mouth yourself and you go up, and up."
+known_by = ["have:plume catcher"]
+group = "machines"
+at = [1, 0]
+
+[[entry]]
+name = "titan-landing"
+age = "Titan"
+title = "Land on Titan"
+question = "One moon hides under orange haze. What lies beneath it?"
+text = "Titan's air is thicker than at home, but it holds no oxygen and it is -180 C. Its rain, its rivers and its seas are liquid methane. You land on the beach of the greatest sea, in the north. Round the equator lies a belt of dark dunes, all soot that fell out of the sky. Nothing burns here: there is no oxygen for the fire."
+known_by = ["at:Titan"]
+icon = "soot sand"
+bring = [["space suit", 1], ["oxygen tank", 4]]
+points_at = ["methane-pump", "soot-plastic"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "methane-pump"
+age = "Titan"
+title = "A sea of fuel"
+question = "A whole sea of methane lies here, for nothing. How do you get it into a tank?"
+text = "Stand a methane pump beside a lake or a sea and give it power. It fills an empty tank with liquid methane every 10 seconds, enough to fuel any ship that burns it. The sea never runs dry."
+known_by = ["have:methane pump"]
+group = "machines"
+at = [1, 0]
+
+[[entry]]
+name = "soot-plastic"
+age = "Titan"
+title = "Plastic from soot"
+question = "The dunes are made of something like tar. What is tar good for?"
+text = "Dig soot sand from the dunes and heat it in a chemical reactor. One block gives 8 plastic, with no oil and no refinery."
+known_by = ["have:soot sand"]
+points_at = ["wings"]
+group = "metal"
+at = [1, 1]
+
+[[entry]]
+name = "wings"
+age = "Titan"
+title = "Wings"
+question = "The air is thick and you weigh almost nothing. So why walk?"
+text = "Stretch plastic over aluminium ribs. Wear the wings on your back, jump and hold jump: you glide where you look. Hold forward to flap and climb. On Titan you fly by your own strength. At home they only glide you down."
+known_by = ["have:wings"]
+group = "gear"
+at = [2, 1]
 
 # Mars's moons, Ceres, Pluto and Charon ([draft]). All optional: nothing on the main path needs them.
 [[entry]]
@@ -2134,7 +2410,7 @@ question = "It has a heart. You can see it from orbit."
 text = "A fusion ship takes 33 minutes to get here. The sun is only the brightest star, and it is -230 C. The heart is a sea of frozen air, and the mountains on its shore are blocks of ice as hard as rock. Charon hangs over one side and never moves."
 known_by = ["at:Pluto"]
 icon = "nitrogen ice"
-points_at = ["methane-ice", "charon-landing"]
+points_at = ["methane-ice", "red-tholin", "charon-landing"]
 group = "space"
 
 [[entry]]
@@ -2166,4 +2442,14 @@ question = "Pluto's moon is half as wide as Pluto. Which of the two goes round t
 text = "Both do, and each always shows the other the same face. A sea under Charon's ice froze once, swelled and burst it open: walk the canyons, 100 m deep. Look for ammonia ice under their floors, and for the mountain that stands in a moat."
 known_by = ["at:Charon"]
 icon = "grey ice"
+group = "space"
+
+# The rover (ADR 0627, `engine::rover`).
+[[entry]]
+name = "rover"
+age = "space"
+title = "Wheels for other worlds"
+question = "Luna and Mars are wide, and a suit is slow. How do you get round?"
+text = "Craft a rover and put it down where three by two blocks are free. Use it to get in; a friend can take the other seat, and the crate on its back holds 27 stacks. It drives up one block, not two. The panel on its roof fills the battery in the sun, slowly, and a rover charger fills it in a minute and a half. Empty its crate to take it up again and carry it in a ship."
+known_by = ["have:rover", "have:rover charger"]
 group = "space"

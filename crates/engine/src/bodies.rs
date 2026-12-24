@@ -176,6 +176,7 @@ struct Raw {
     #[serde(default)]
     since: u8,
     gases: Option<RawGases>,
+    deep: Option<crate::deep::Deep>,
     #[serde(default)]
     falls: f64,
     clouds: Option<Clouds>,
@@ -422,6 +423,8 @@ pub struct Row {
     pub colour: [f32; 3],
     /// Its air (`[body.gases]`); None: airless. `air` is its sky's colour, which a thin air may not have yet (Mars).
     pub gases: Option<Gases>,
+    /// A gas body's own air (`[body.deep]`, deep.rs): what is sunk into under its cloud tops. None: they hold as a floor.
+    pub deep: Option<crate::deep::Deep>,
     /// Meteorites that fall on it by themselves a year of the home's (`meteorites`; 0: none). The server makes the
     /// home's alone.
     pub falls: f64,
@@ -580,7 +583,12 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         }
         if let Some(s) = &r.stages {
             // (a crust of the table reads its own list, so a moon's may hold what a planet's may)
-            crate::bake::check(s, parent.is_some() && r.crust.is_none()).map_err(|e| format!("body '{}': {e}", r.name))?;
+            // and may leave out 'impacts', where lava buries every crater (Io): checked as if they were in it
+            let mut list = s.clone();
+            if r.crust.is_some() && list.first() == Some(&Stage::Crust) && !list.contains(&Stage::Impacts) {
+                list.insert(1, Stage::Impacts);
+            }
+            crate::bake::check(&list, parent.is_some() && r.crust.is_none()).map_err(|e| format!("body '{}': {e}", r.name))?;
         }
         // an icy body's crust (`bake::icy`, step 6c): Luna's stages on ice, with no lava to flood it
         let icy = r.kind == Kind::Icy && r.stages.is_some() && r.crust.is_none();
@@ -640,7 +648,13 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             None if r.air => return Err(format!("body '{}': air = true needs its gases ([body.gases])", r.name)),
             None => None,
         };
-        rows.push(Row { gases, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, faces: None, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls, clouds: r.clouds, rings: r.rings });
+        if let Some(d) = &r.deep {
+            if !gas {
+                return Err(format!("body '{}': only a gas body is deep ([body.deep])", r.name));
+            }
+            d.check().map_err(|e| format!("body '{}': {e}", r.name))?;
+        }
+        rows.push(Row { gases, deep: r.deep, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, faces: None, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls, clouds: r.clouds, rings: r.rings });
     }
     for (i, name) in faces {
         let m = rows.iter().position(|r| r.name == name && r.parent == Some(i));
@@ -788,10 +802,14 @@ mod tests {
         // (and so while its ground waits, and once it is loaded)
         let mut l = crate::world::World::baked_lazy(256, 64, 1, 0.0, crate::world::PLANETS, true);
         let month = l.bodies[c].period;
+        // (a new world leaves its map unmade; made later it is the one the seed gives, and the world says so from then on)
+        assert_eq!(l.map_hash(p), Some(crate::world::UNMADE));
+        assert_ne!(l.map_hash(2), Some(crate::world::UNMADE), "Mars's is made at once, as it was");
         assert!(l.bodies[p].map().is_none() && l.bodies[p].day == month);
         let ground = l.loader(p).expect("Pluto comes later")().unwrap();
         l.put(p, ground);
         assert!(l.bodies[p].map().is_some() && l.bodies[p].day == month);
+        assert_eq!(l.map_hash(p), Some(l.rows[p].bake.as_ref().unwrap().get_at(1, l.bodies[p].n, crate::world::PLANETS).hash));
         l.unload(p);
         assert!(l.bodies[p].map().is_none() && l.bodies[p].day == month);
         // (a moon of another, or none, is refused)

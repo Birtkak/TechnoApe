@@ -720,6 +720,156 @@ band = "ice"
 rock = "boninite"
 patches = [["dark lag", 0.45], ["frost", 0.2]]
 
+# sulfur dust from the vents, yellow, with frost in its hollows
+[[biome]]
+name = "sulfur plain"
+top = "sulfur ground"
+band = "sulfur ground"
+rock = "sulfur rock"
+patches = [["sulfur frost", 0.07]]
+
+# frozen sulfur dioxide, white
+[[biome]]
+name = "sulfur frost field"
+top = "sulfur frost"
+band = "sulfur ground"
+rock = "sulfur rock"
+patches = [["sulfur ground", 0.12]]
+
+# where a great plume's sulfur falls: chains of a few atoms, red until they turn yellow again
+[[biome]]
+name = "red plume ring"
+top = "red sulfur"
+band = "sulfur ground"
+rock = "sulfur rock"
+
+# the crust of a lava lake that has not moved for a while
+[[biome]]
+name = "patera floor"
+top = "ropy lava"
+band = "ropy lava"
+rock = "komatiite"
+
+# a flow so young no sulfur has covered it yet
+[[biome]]
+name = "black lava flow"
+top = "ropy lava"
+band = "ropy lava"
+rock = "komatiite"
+patches = [["sulfur ground", 0.06]]
+
+# bare rock, sulfur in its cracks
+[[biome]]
+name = "tilted mountain"
+top = "komatiite"
+band = "komatiite"
+rock = "komatiite"
+patches = [["sulfur ground", 0.25]]
+
+# sulfur the giant's rays have turned brown
+[[biome]]
+name = "dark polar sulfur"
+top = "dark sulfur"
+band = "sulfur ground"
+rock = "sulfur rock"
+patches = [["sulfur frost", 0.05]]
+
+# Europa: ice, clean and hard, a little frost on it
+[[biome]]
+name = "ridged ice plain"
+top = "hard ice"
+band = "hard ice"
+rock = "hard ice"
+patches = [["frost", 0.12]]
+
+# salt from the sea, turned red-brown by the giant's rays
+[[biome]]
+name = "red ridge"
+top = "brown ice"
+band = "brown ice"
+rock = "hard ice"
+patches = [["hard ice", 0.1]]
+
+# the shell pulled apart, new ice between
+[[biome]]
+name = "grey ice band"
+top = "ice"
+band = "ice"
+rock = "hard ice"
+patches = [["hard ice", 0.2]]
+
+# the shell broken up and frozen in again, sea salt through it
+[[biome]]
+name = "chaos ice"
+top = "brown ice"
+band = "brown ice"
+rock = "hard ice"
+patches = [["hard ice", 0.3]]
+
+# a piece of the old shell that drifted and tipped
+[[biome]]
+name = "ice raft"
+top = "hard ice"
+band = "hard ice"
+rock = "hard ice"
+patches = [["brown ice", 0.08]]
+
+# the poles' frost, and what a young crater threw out
+[[biome]]
+name = "clean white ice"
+top = "frost"
+band = "hard ice"
+rock = "hard ice"
+patches = [["hard ice", 0.15]]
+
+# Ganymede: dust the ice left as it went, over dirty ice
+[[biome]]
+name = "old dark ice ground"
+top = "dark lag"
+band = "old dark ice"
+rock = "old dark ice"
+patches = [["old dark ice", 0.35]]
+
+# ridge beside ridge of ice, dust in between
+[[biome]]
+name = "grooved ice"
+top = "grey ice"
+band = "grey ice"
+rock = "grey ice"
+patches = [["dusty ice", 0.2]]
+
+# slush that flooded a lane and froze
+[[biome]]
+name = "smooth ice lane"
+top = "grey ice"
+band = "grey ice"
+rock = "grey ice"
+patches = [["ice", 0.1]]
+
+# clean ice a crater threw out
+[[biome]]
+name = "bright rayed ice"
+top = "frost"
+band = "grey ice"
+rock = "grey ice"
+patches = [["grey ice", 0.2]]
+
+# an old crater the ice has let sink flat
+[[biome]]
+name = "pale ice scar"
+top = "dusty ice"
+band = "dusty ice"
+rock = "old dark ice"
+patches = [["old dark ice", 0.15]]
+
+# frost the giant's rays make of the ice, where the moon's own field lets them in
+[[biome]]
+name = "polar frost cap"
+top = "frost"
+band = "grey ice"
+rock = "grey ice"
+patches = [["grey ice", 0.3]]
+
 # Triton's (crates/engine/src/bake/triton.rs `CRUST`): frozen nitrogen over water ice as hard as rock
 # dimple beside dimple, where warm ice rose through the crust
 [[biome]]
@@ -885,6 +1035,180 @@ top = "ice"
 band = "ice"
 rock = "ice"
 patches = [["grey ice", 0.2]]
+
+# Titan's ([draft], bake/titan.rs) and the smaller moons' of Saturn (bake/saturn.rs), in the order of `bake::crusts::CRUSTS`.
+[[biome]]
+name = "soot plain"
+top = "soot crust"
+band = "soot crust"
+rock = "stained ice"
+patches = [["stained ice", 0.1], ["soot sand", 0.08]]
+
+[[biome]]
+name = "dune sea"
+top = "soot sand"
+band = "soot sand"
+rock = "stained ice"
+
+[[biome]]
+name = "ice hills"
+top = "stained ice"
+band = "stained ice"
+rock = "stained ice"
+patches = [["soot crust", 0.22]]
+
+[[biome]]
+name = "labyrinth"
+top = "soot crust"
+band = "soot crust"
+rock = "stained ice"
+patches = [["stained ice", 0.25]]
+
+[[biome]]
+name = "methane shore"
+top = "soot crust"
+band = "soot crust"
+rock = "stained ice"
+patches = [["lake crust", 0.3]]
+
+[[biome]]
+name = "cold volcano"
+top = "stained ice"
+band = "stained ice"
+rock = "stained ice"
+patches = [["ammonia ice", 0.12]]
+
+[[biome]]
+name = "mimas plain"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+[[biome]]
+name = "herschel floor"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.25]]
+
+[[biome]]
+name = "enceladus old ground"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.35]]
+
+[[biome]]
+name = "creased plain"
+top = "frost"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+[[biome]]
+name = "jet snow"
+top = "snow"
+band = "snow"
+rock = "ice"
+
+[[biome]]
+name = "tiger stripe"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["ammonia ice", 0.12]]
+
+[[biome]]
+name = "jet mouth"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["ammonia ice", 0.3]]
+
+[[biome]]
+name = "tethys plain"
+top = "dusty ice"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.35]]
+
+[[biome]]
+name = "odysseus floor"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.3]]
+
+[[biome]]
+name = "ithaca chasma"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["grey ice", 0.2]]
+
+[[biome]]
+name = "dione plain"
+top = "ice"
+band = "grey ice"
+rock = "ice"
+patches = [["grey ice", 0.4]]
+
+[[biome]]
+name = "dione dark plain"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["dusty ice", 0.15]]
+
+[[biome]]
+name = "bright cliffs"
+top = "frost"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+[[biome]]
+name = "rhea plain"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["dusty ice", 0.2]]
+
+[[biome]]
+name = "rhea old basin"
+top = "dusty ice"
+band = "grey ice"
+rock = "ice"
+patches = [["grey ice", 0.3]]
+
+[[biome]]
+name = "rhea bright rays"
+top = "frost"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+[[biome]]
+name = "iapetus bright ice"
+top = "dusty ice"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+[[biome]]
+name = "iapetus dark ground"
+top = "dark lag"
+band = "dark lag"
+rock = "ice"
+patches = [["burnt ice", 0.12]]
+
+[[biome]]
+name = "equator wall"
+top = "dark lag"
+band = "dusty ice"
+rock = "ice"
+patches = [["dusty ice", 0.25]]
 
 # Pluto's (crates/engine/src/bake/dwarfs.rs `PLUTO`): water ice as hard as rock, under frozen air and red tar
 # the old cratered ground, tan with what the sun has made of its methane

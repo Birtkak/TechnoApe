@@ -1208,6 +1208,17 @@ beside it (packed among others, in a wall) draws the air at rest of its place, i
 name check): it is electric in reality, its fuel only a stand-in for the electrical energy booked, so it runs on Luna
 until it is wired.
 
+### Jupiter's moons: iridium, deuterium, europium, sulfur and power from her field [draft, jupiters-moons, 2026-12-23]
+Claude's choices of the night, all `[draft]`; block ids 3600 to 3699. No new multiblock (the developer, 2026-12-23).
+- **Callisto**: `shocked iron`, 8 to 26 m under the ringed basins' pale floors; acid leaves 1 iridium of 4 rubble.
+- **Ganymede**: `heavy ice` in pockets under the dark ground; the `isotope column` (40 kW, takes iridium to build) gives 8 deuterium a block, and
+  32 fill a fusion cell, half of helium-3's 64.
+- **Europa**: the `ice borer` (30 kW, a digger that takes ice alone, 3 by 3 and 64 down) opens the sea; `vent sulfide` in the rock of its floor and walls gives europium.
+- The `belt suit` (space suit, lead, plastic, 2 europium): `shield` 40 g/cm2, 93 % of the belts, air for 30 minutes.
+- **Io**: sulfur from the ground, acid with no galena; the `flux mast` (iridium and superconducting tape), a dynamo of the giant's field by the cube of the
+  distance: 60 kW on Io, 19 on Europa, 6 on Ganymede, 2 on Callisto, and by their own fields some 14 on Puck and 4 to 7 on the inner moons of Saturn, Uranus and Neptune; nothing with no giant near. Open sky, no fuel, no night.
+Open: every number, once played; whether deuterium should have uses besides the fusion cell.
+
 ### Mercury's industry: sunlight as a furnace, and the magnet robots move by [0570, 2026-12-22]
 The developer's calls: Mercury as a world to land on, and robots made with what is found there. The rest was chosen overnight in the
 developer's absence, all `[draft]`:
@@ -1345,7 +1356,7 @@ The developer: "time to add more rotation machinery", naming none; these two are
 - **The gearbox first, because shafts only ran straight**: shaft kind `gearbox`, joined on its four sides, at one speed with
   everything on the line. Its model never turns; an axle runs out to a side only where a shaft is joined there.
   Its look is the developer's picture of a clockwork cube: solid toothed wheels on every side and on top in an old
-  copper frame, an iron socket a side where a shaft goes in. A model may hold 192 boxes for it (`MAX_BOXES`, was 64).
+  copper frame, an iron socket a side where a shaft goes in. A model may hold 192 boxes for it (`MAX_BOXES`, was 64; 320 since the nav table shows a globe a world).
 - **The sawmill** is the crusher's pattern: a `driven` furnace row, a melt a kind of log, a load in `data/shafts.toml`. It
   gives the hand saw's 4 planks a log and no more: a plank weighs a quarter of a log, and no work may make matter
   (`recipes::masses`). What it saves is the saw's wear and the hands.
@@ -2879,6 +2890,31 @@ workbench. Two rows that some grid could match are refused at load, arrangements
 Alternatives rejected: a `shapeless` flag a row (every new row would have to remember it).
 With it: a nugget stacks to 64 (was 16); plant fibre burns, half a tinder (1.4 MJ, 400 C).
 
+### Triton gives power and Miranda gives cooling [draft, 2026-12-23]
+Each is one block to place, no multiblock. The **geyser turbine** (3810) gives 200 kW without a pause, for no fuel, on the floor of a
+geyser's mouth (within 3 m of its axis), and nothing elsewhere; turbines on one geyser share its gas. **Ammonia ice** (3805), in lenses 5
+to 12 m under Miranda's coronae, makes the **ammonia radiator** (3811): against a machine's side it carries the casing's heat to the air
+or the sky with 300 W a degree, as a water pipe does, but with no water, pump or loop, in vacuum too; at most 32 count on one machine.
+It counts as the cooling loop an arc furnace and a uranium reactor need.
+What makes antimatter is still the developer's to decide; nothing here does.
+
+### A rover: one ready-made buggy, driven by its driver's client (ADR 0627, 2026-12-23)
+The developer said yes to "a small buggy, so you don't have to walk across Mars or Luna". The numbers and the shape are Claude's defaults, not judged yet.
+- **One item, no multiblock:** crafted, put down with the place button, taken up again with its battery as it was, its crate empty. Two seats (the driver
+  first), a crate of 27 slots on its back. It needs no air. `engine::rover` holds the driving and its numbers, `server::rovers` the rest.
+- **How it drives:** 15 m/s ahead, 5 back. It climbs a step of one block as a ramp (a smooth ramp in the world would need another terrain); two blocks stop
+  it, and so does lava. Its grip goes with the root of the pull, never under 0.45, so a moon is slippery but not ice; it hops 0.25 m at most off a ledge,
+  which is a longer flight on Luna.
+- **The driver's client drives** (`rover::step`, 60 a second) and tells the server 20 times a second, as the camera drone's pilot does: no lag at the wheel. The
+  server holds it to a rover's speed and to open cells and puts it back otherwise (`Seen::put`). One nobody drives is stepped by the server until it rests.
+- **Its battery is told in metres:** 12 km full. The panel on its roof fills it in 40 minutes of full sun, a `rover charger` (block 3490, 2 kW by wire) within
+  5 m in a minute and a half. An empty one crawls at 2.5 m/s, so nobody is stranded.
+- **In a ship** it stands lashed to the floor it was parked on from lift-off until the ship is blocks again; nobody rides it meanwhile.
+- **Saved** behind flag bit 3, a new tail (`RoverFile`, its crate with it, not among the chests). On the wire: `ToServer::Rover`, `ToClient::Rovers`, both last.
+Rejected: a rover built of blocks like a ship (no multiblocks for now, and a ship's body has no wheels); the server driving it by the keys (a tenth of a
+second late at the wheel); wheels with a rigid body's contacts (they catch on every block's edge).
+Open: rovers, players and animals pass through one another; no harm from a crash; its boxes cast no traced shadow.
+
 ## No longer holds
 - 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0559).
 - 0556's belt that fills or empties a chest it touches by itself: a funnel does (draft, 2026-12-23).
@@ -3139,4 +3175,42 @@ ships stay in orbit". Pods between pads (0577) stay possible. `server::yard` hol
   overlap then. Docked, a ship's life support takes a full oxygen tank out of the store; what a chest of a ship set down held goes there when it is used.
 - Saved behind flag bit 6, a new tail; older saves load, and an elevator in one gets its yard at the first tick.
 Rejected: ships built on the ground and lifted whole (the solver, and 0563's limits); a yard on the moving end past the balance height (it is flung outward).
-Open: a small ship carried by a huge one, which is the way down to a world; a second frame; robots that build from a plan there; two huge ships meeting.
+Open: a small ship carried by a huge one, which is the way down to a world; a second frame; two huge ships meeting. (Robots that build from a plan: the entry below.)
+
+### A yard's cranes build ships from plans (ADR 0626, 2026-12-24)
+The developer: "bots going around and placing and transporting stuff" in the yard, and plans for whole ships (0614). `server::cranes` holds the rules, `cranes` in
+`data/elevator.toml` the speed.
+- **The same two plans as on the ground.** A building plan used on a cockpit over the berth draws its ship, up to 65,536 blocks (4,096 on the ground); a drawn plan used on the
+  berth has the cranes build it. One plan at a time in a yard.
+- **The place is found, not aimed:** across the middle, as near to where the player points as there is room, turned so that it fits, a row of cells free on both sides (what touches is one
+  ship), and past the place of a ship that is out where that can be. Pointed at a ship of the same plan that stands there with blocks gone, it makes that one whole: a yard
+  remembers its last 16 ships of plans, and nine in ten of the blocks there have to be the plan's.
+- **Out of the yard's store**, from the lowest block up, 4 to 16 a second by the stage and one more for each builder robot lying in the store. The store asks the elevator by
+  itself for what the plan takes and no more; nobody puts one of each thing in it for that. One of each kind that lay there before stays; other kinds take no new slots meanwhile.
+- **A ship cannot be taken out while the cranes are at it**; they wait while a ship lies docked in their way, and never put a block in somebody.
+- **What is drawn:** the ship still to come seen through (`ToClient::Slipway`, once, whole; then the cells as they are set), and robots with their loads, which are the client's own:
+  the server moves none, so a yard at work costs no more than its cells.
+- Saved behind flag bit 5, a new tail: which plan, where, how it is turned. What is left to build is worked out again.
+- All drawn plans together hold 524,288 blocks (262,144 before), as eight of the biggest ships fill it.
+Rejected: ghosts in the world's grid as on the ground (a yard's cells are its body's, not the grid's); real robots flying there (stations stand only in the grid, 0564, and 32
+robots' flights a second would be sent for a look).
+Open: the cranes drawn over the berth go on to and fro by the clock, not to the block they set.
+
+### Small ships stand on huge ones (ADR 0628, 2026-12-24)
+Huge ships stay in orbit (the developer, 2026-12-23), so without this their crew could not get down: the small ship had to fly to every world by itself, on its own tanks. `server::carried`.
+- **A `docking clamp`** (id 3315) on the hull is the place, one ship each; any number, up to 32 looked at. Only a ship too big to land carries, only one that lands is carried.
+- **Picked on the map like the station**, not flown by hand: `Goal::Host`, a third kind of goal, holds the last 14 bits of the huge ship's body number, over the bodies' and under the station's.
+  The autopilot's ways to the station serve here too, with a place that moves.
+- **Held, not simulated:** a ship on a clamp has no flight of its own. Each tick it is put where the huge one is, cells in line, nose to nose, so it cannot shake loose at any speed or in a
+  crossing. It weighs nothing for the huge one's engines, and passes through what is there on its last metres.
+- **Fuel** comes out of the huge ship's tanks for the same kind of engines, down to a quarter, then out of its chests: one tanker fills the fleet.
+- **It leaves by a jump or by picking another goal**, never between two worlds: one on its way off as the huge ship sets out comes down again and stays, its goal dropped. While that ship is on its way its own
+  tanks fill nobody. Who stands on the small ship is taken along by that one alone.
+- Saved behind flag bit 2, a new tail; the wire changes with the goal's new code only.
+Rejected: a hangar inside the hull (a door 6 m wide to fly through by hand, and blocks round a moving ship to hit); one body made of the two (65,000 cells copied at each landing).
+
+### Metal chests, a dev generator, and one name a transformer (ADR 0636, 2026-12-23)
+- `copper chest`, `iron chest` and `steel chest` (ids 3510 to 3512, 8 plates round a wooden one) hold 18 slots as the wooden chest does: `CHEST_SLOTS` is one number for every
+  chest, belt and save. They differ in that they do not burn. Open: more room for the dearer ones.
+- `dev generator` (3513): 10 MW steady, in creative and by `/give` only; no recipe.
+- `transformer` is now `pole transformer` (`was` keeps saves and commands): beside the `grid transformer` nobody could tell which was which.

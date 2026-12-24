@@ -32,6 +32,41 @@ impl App {
         self.wquad_n = n as u32;
     }
 
+    /// The whirlwinds of hot dry ground round the camera (ADR 0633; engine `whirl`): by day on the
+    /// home where the place and its air are fit, and on a world of dust storms (Mars) between its storms.
+    fn whirlwinds(&mut self, p: &Pose, dt: f32) {
+        let i = self.world.frame_at(p.pos);
+        let Some(b) = self.world.bodies.get(i) else { return self.fall.whirls(&mut self.fx, &self.world, 0, p.pos, &[], dt) };
+        let at = (p.pos - b.centre).normalize_or(DVec3::Y);
+        let t = self.world.time;
+        let to_sun = (self.world.from_inertial(i, self.world.sky.sun(t)) - b.centre).normalize();
+        let sun = at.dot(to_sun) as f32;
+        let seed = self.world.bodies[0].baked_seed().unwrap_or(0) ^ i as u64;
+        let all = self.args.get("whirls", 0) == 1;
+        let mars = engine::duststorm::row(&self.world, i).is_some();
+        let list = if b.over_top(p.pos) > 300.0 || self.home() == Menu::Title || !(all || sun > 0.3) {
+            Vec::new()
+        } else if all {
+            engine::whirl::round(b, seed, at, t, |_, _, _| 1.0)
+        } else if mars {
+            let calm = 1.0 - engine::duststorm::thick(&self.world, i, t) as f32;
+            engine::whirl::round(b, seed, at, t, |_, _, _| calm * ((sun - 0.3) / 0.2).min(1.0))
+        } else if i == 0 {
+            // (by the air over its own foot, which every player is sent alike, not by the air round this one)
+            engine::whirl::round(b, seed, at, t, |f, x, y| {
+                let d = b.dir(f as usize, x as f64 + 0.5, y as f64 + 0.5);
+                let (Some([heat, wet]), Some(c)) = (engine::clutter::climate(b, f, x, y), crate::globe::sky_at(&self.sky.cur, d)) else { return 0.0 };
+                let (cover, rain, wind, _, temp) = engine::weather::decode(c);
+                let over_sea = (b.height(d) - b.sea.map_or(b.radius, |s| b.layer_r(s))).max(0.0) as f32;
+                let temp = temp - engine::bake::air::Params::default().cool(over_sea);
+                engine::whirl::fit(d.dot(to_sun) as f32, temp, heat, wet, cover, rain, wind[0].hypot(wind[1]))
+            })
+        } else {
+            Vec::new()
+        };
+        self.fall.whirls(&mut self.fx, &self.world, i, p.pos, &list, dt);
+    }
+
     /// The effects (ADR 0031): the water's spray, every particle moved on, the pool to the GPU.
     pub(super) fn draw_fx(&mut self, tick: Tick, p: &Pose, of_slot: &[u16; crate::gpu::MAX_BODIES]) {
         let Tick { dt, measuring, .. } = tick;
@@ -48,7 +83,12 @@ impl App {
                 self.fall.drops(&mut self.fx, &self.world, p.pos, &a, self.settings.at(S::Rain), dt as f32);
             } else {
                 self.fx.wind = Vec3::ZERO;
+                let hard = engine::methane::rain(&self.world, p.pos);
+                if hard > 0.0 {
+                    self.fall.methane(&mut self.fx, &self.world, p.pos, hard, self.settings.at(S::Rain), dt as f32);
+                }
             }
+            self.whirlwinds(p, dt as f32);
             self.burning.step(&mut self.fx, &self.world, p.pos, self.start.elapsed().as_secs_f64());
             self.fx.step(&self.world, (dt as f32).min(0.1));
             self.cracks(self.start.elapsed().as_secs_f64());
@@ -93,6 +133,7 @@ impl App {
     /// The models (ADR 0047): this frame's pieces; the bodies whose bounce light goes along with them.
     pub(super) fn draw_models(&mut self, tick: Tick, eye: &Pose, p: &Pose, up: DVec3, cf: usize, cams: &[(DVec3, glam::DMat3)], proxies: &[crate::proxy::Proxy]) -> Vec<crate::gi::Mover> {
         let Tick { dt, measuring, .. } = tick;
+        self.models.rovers = self.rovers_shown(dt);
         let gpu = self.gpu.as_ref().unwrap();
         // The models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table"); a spectator has
         // no hand (ADR 0202); a grapple gun whose hook is out is drawn without it.
@@ -186,7 +227,7 @@ impl App {
         let item = |id: u16| (id != 0).then(|| engine::items::ITEMS.name(id).to_string());
         let mut figures = Vec::new();
         if self.third() && self.home() != Menu::Title && p.pos.distance(eye.pos) > 0.6 && self.dead.is_none() {
-            use engine::net::Mover;
+            use engine::net::{gesture, Mover};
             let feet = eye.pos - eye.up * self.eye_h();
             let speed = (self.me.vel - eye.up * self.me.vel.dot(eye.up)).length();
             let wet = self.world.fluid_surface(feet + eye.up * (phys::HEIGHT * 0.5)).is_some();
@@ -199,10 +240,11 @@ impl App {
                 Some(l) => (l, crate::looks::LIE, crate::looks::LIE_LEAN, 0.0),
                 None => ((feet, eye.fwd), clip, lean, pitch),
             };
+            let sits = crate::models::Sits::of(crate::looks::sat(&self.world, feet), self.gestures.on);
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), pack: None, hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN, look_side: 0.0 });
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), pack: None, hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN, look_side: 0.0, arm: self.gestures.on & !gesture::SIT, sits, rides: None });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
@@ -214,11 +256,16 @@ impl App {
             let (feet, fwd, speed) = s.at(now);
             s.strode += speed * dt;
             let body = self.world.frame_at(feet);
-            let (Some(b), Some(cam)) = (self.world.bodies.get(body), cams.get(body)) else { continue };
-            if feet.distance(cam.0) > 128.0 {
+            // (between two bodies, in the frame of none: from the camera itself)
+            let cam = match cams.get(body) {
+                Some(c) => c.0,
+                None if cf == body => p.pos,
+                None => continue,
+            };
+            if feet.distance(cam) > 128.0 {
                 continue;
             }
-            use engine::net::Mover;
+            use engine::net::{gesture, Mover};
             let aloft = s.state & (Mover::GROUND | Mover::FLYING | Mover::SWIMMING) == 0;
             let state = s.state | if aloft && crate::looks::held_up(&self.world, feet) { Mover::GROUND } else { 0 };
             let (clip, t, lean) = crate::looks::clip_at(speed, state, s.strode, clock + o.id as f64 * 0.37);
@@ -226,13 +273,14 @@ impl App {
                 Some(l) => (l, crate::looks::LIE, crate::looks::LIE_LEAN, 0.0),
                 None => ((feet, fwd), clip, lean, s.pitch),
             };
+            let sits = crate::models::Sits::of(crate::looks::sat(&self.world, feet), s.gesture);
             figures.push(crate::models::Figure {
                 id: o.id,
                 look: look(o.id, &o.name),
                 body,
-                at: feet - cam.0,
+                at: feet - cam,
                 fwd,
-                up: (feet - b.centre).normalize_or(DVec3::Z),
+                up: self.world.up_at(feet),
                 clip,
                 t,
                 pass: crate::proxy::holder(&proxies, o.id) as u32,
@@ -246,6 +294,9 @@ impl App {
                 since: s.hit.map_or(f32::MAX, |h| now.duration_since(h).as_secs_f32()),
                 crouch: if s.state & engine::net::Mover::CROUCH != 0 { crate::models::CROUCH_LEAN } else { 0.0 },
                 look_side: 0.0,
+                arm: s.gesture & !gesture::SIT,
+                sits,
+                rides: None,
             });
         }
         // each body comes round to where its player looks, its head there before it (one lain down lies as it lies)
@@ -265,6 +316,18 @@ impl App {
             self.turned.insert(f.id, (f.body, z));
             f.look_side = crate::watch::angle(z, f.fwd, f.up) as f32;
             f.fwd = z;
+        }
+        // who sits in a rover (ADR 0627) sits in its seat as that is drawn, its head alone turned; a driver's hands are on the wheel
+        for f in figures.iter_mut() {
+            let Some((seat, way, up, drives)) = self.rover_sits(f.id) else { continue };
+            let Some(cam) = cams.get(f.body) else { continue };
+            let look = f.fwd * f.look_side.cos() as f64 + f.fwd.cross(f.up) * f.look_side.sin() as f64;
+            f.at = seat - if f.id == me { p.pos } else { cam.0 };
+            (f.look_side, f.fwd, f.up, f.rides, f.sits) = ((crate::watch::angle(way, look, up) as f32).clamp(-1.3, 1.3), way, up, Some(drives), None);
+            (f.clip, f.t, f.lean, f.crouch) = (crate::looks::IDLE, clock, 0.0, 0.0);
+            if drives {
+                (f.item, f.off, f.swing, f.arm) = (None, None, 0.0, 0);
+            }
         }
         // dressed (ADR 0300): this player in its own clothes slots, the others as the roster says
         let look = self.models.look.clone();
@@ -352,7 +415,14 @@ impl App {
                 o
             });
             let others: Vec<engine::net::Player> = eased.chain(fake).collect();
-            crate::proxy::near(&self.world, me, &others, &near_cams)
+            crate::proxy::near(&self.world, me, &others, &near_cams, &|id| {
+                // (the player's own figure is not drawn from its own eyes: how far down those are says it)
+                match me.filter(|m| m.0 == id && !self.third()) {
+                    Some((_, feet, _)) if crate::looks::sat(&self.world, feet) => crate::models::seated(1.0),
+                    Some(_) => crate::models::seated((self.gestures.low / (phys::EYE - phys::SEAT_EYE)) as f32),
+                    None => self.models.stature(id),
+                }
+            })
         }
     }
 }

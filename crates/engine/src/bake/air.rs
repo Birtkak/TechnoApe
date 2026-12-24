@@ -242,6 +242,63 @@ impl Params {
             ..Params::default()
         }
     }
+    /// A moon of the ringed giant under one and a half bar of cold nitrogen (Titan): -179 C everywhere, a hundredth of Terra's
+    /// sunlight, and a year of haze between it and the ground. Air four times as dense as Terra's under a seventh of
+    /// the pull holds its heat for years, so pole and noon differ by some 3 degrees. Dry of water, which is rock there.
+    /// shortcut: its methane's own round (it evaporates, rains, runs back) is not followed: the lakes keep their level.
+    pub fn cold() -> Params {
+        Params {
+            // (9.58 AU: 1361 / 9.58^2; the haze keeps some quarter of it out)
+            s0: 14.8,
+            alb_sea: 0.27,
+            alb_land: 0.27,
+            alb_snow: 0.27,
+            // (the day's mean sun, some 2.7 W/m2, balances at -179 C)
+            olr_a: 2.7 + 0.6 * 179.0,
+            olr_b: 0.6,
+            rest: -179.0,
+            // (5.4 kg/m3 of nitrogen at 1040 J/(kg K); by the metre, compressed as Terra's)
+            cap_air: 1900.0,
+            relax_up: 1.0 / 20_000.0,
+            sat0: 0.0,
+            soil_m: 0.0,
+            overcast: 1.0,
+            t0: 94.0,
+            g: 2.7,
+            // a day of 16 of Terra's
+            spin: (std::f64::consts::TAU / (16.0 * crate::sky::DAY)) as f32,
+            ..Params::default()
+        }
+    }
+
+    /// A planet under a wisp of carbon dioxide (Mars): dry, its ground hot by day and bitter by night, since next to nothing
+    /// of the sun's heat goes into the air. Its air holds a hundredth of the heat of Terra's by the metre, so the day's sun
+    /// drives its winds. shortcut: one such air, its numbers written here, as `hot`'s.
+    pub fn thin() -> Params {
+        Params {
+            // (1.5 AU: 1361 / 1.5^2; the outgoing heat so that the equator's mean sun balances near -50 C, the poles near -100)
+            s0: 605.0,
+            olr_a: 215.0,
+            olr_b: 2.0,
+            rest: -63.0,
+            // (loose dust, which holds little heat)
+            cap_land: 3.0e3,
+            // (0.015 kg/m3 of CO2 at 750 J/(kg K); by the metre, compressed as Terra's 400 is for her 1200)
+            cap_air: 4.0,
+            exchange: 1.0,
+            // (so thin that it sheds its heat in minutes, stirs right up by day, and is pushed three times as hard: some 3 m/s in the
+            // mean, as the landers measured)
+            relax_up: 1.0 / 300.0,
+            convect: 1.0 / 60.0,
+            push_scale: 3.0 * Params::default().push_scale,
+            sat0: 0.0,
+            soil_m: 0.0,
+            t0: 210.0,
+            g: 7.4,
+            spin: (std::f64::consts::TAU / (1.0275 * crate::sky::DAY)) as f32,
+            ..Params::default()
+        }
+    }
 }
 
 struct Edge {
@@ -887,7 +944,7 @@ impl Air {
             }
             let share = low as f64 / (low + d[2] as u64 + d[3] as u64) as f64;
             let tau = share * low as f64 * KG_PER_DIRT / self.area[c] as f64 * DUST_EXT;
-            let rate = (dt as f64 * (share / SETTLE_S + (tau / CLOT_TAU).powi(2) / CLOT_S)).min(0.5);
+            let rate = (dt as f64 * (share / SETTLE_S + (tau / CLOT_TAU).powi_same(2) / CLOT_S)).min(0.5);
             for (k, x) in d[..2].iter_mut().enumerate().filter(|(_, x)| **x > 0) {
                 let gone = *x as f64 * rate;
                 let mut h = (turn.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ ((c * LAYERS + k) as u64)).wrapping_mul(0xBF58_476D_1CE4_E5B9);

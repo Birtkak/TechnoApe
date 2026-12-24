@@ -78,9 +78,14 @@ struct Globals {
     gas2: vec4f,
     // the gas giants, the farthest first (shader_sky_fx.wgsl `giant`)
     giants: array<Giant, 4>,
+    // the haze and closed deck of the nearest world that has them, as post.wgsl `murk` (shader_water.wgsl `under_murk`)
+    murk: array<vec4f, 6>,
     // the wind seas (ADR 0255, gpu.rs `Globals::waves`), by slot: x its gravity, y its cells a face edge, z its first
     // layer in `waves_t` (ADR 0359), w 1 once a cell came and it holds layers
     waves: array<vec4f, MAX_BODIES>,
+    // the comet and the shooting star in the sky (gpu.rs `Globals::comet`): x the comet's head, w its light; its two tails'
+    // ends; the star's head, w its light; its trail's end
+    comet: array<vec4f, 5>,
     // the bodies that can cover the sun's and the moon's discs (gpu.rs `eclipse_masks`, ADR 0359): a bit a slot,
     // the sun's eight words in rows 0-1, the moon's in rows 2-3
     eclipse: array<vec4u, 4>,
@@ -105,11 +110,11 @@ struct Chunk { base: vec3i, info: u32, off: u32, opq: u32, clim: u32, sto: u32 }
 @group(0) @binding(27) var cl_n: texture_3d<f32>;
 @group(0) @binding(1) var<storage, read> quads: array<vec2u>;
 @group(0) @binding(2) var<storage, read> chunks: array<Chunk>;
-// a block's look from data/blocks.toml (ADR 0013): info = pattern | metal (0..255) << 16 | gives light
+// a block's look from data/blocks.toml (ADR 0013): info = pattern | a joining block's rim (1/32 m) << 8 and grain << 12 | metal (0..255) << 16 | gives light
 // << 24 | cutout << 25 (ADR 0069) | glass << 26 | joins << 27 | laid << 28 | glow - 1 << 30; patterns 0 plain, 1 grass, 2 stone, 11 leaves (holes)
 // (ADR 0039) and a pattern's second and third colours, its size in texels, amount and grain contrast; the
 // painted faces (ADR 0045, gpu.rs `looks_of`: 16 bits a face, layer | variants - 1 << 12 | painted << 15; top
-// and side in `tex`, the bottom in `tex2`) and a painted block's one colour, unorm 8-bit, painted << 24
+// and side in `tex`, the bottom in `tex2`, over it the layers' bits 12-15, 4 a face from bit 16) and a painted block's one colour, unorm 8-bit, painted << 24
 // (`side`: the block its sides and foot take, `blocks::Def::side`; joins << 27 in `info`, a joining block;
 // `leaf`: not this block's but row k's, the k-th cutout block, far colour's spike)
 struct Look { colour: vec3f, info: u32, colour2: vec3f, size: u32, colour3: vec3f, amount: f32, contrast: f32, tex: u32, mean: u32, tex2: u32, fluff: u32, through: f32, side: u32, leaf: u32 };

@@ -204,14 +204,14 @@ fn bakemap(path: &str, body: &str, seed: i32, n: Option<i32>, out: Option<&Strin
     }
     if let Some(c) = planet.crust {
         let t = Instant::now();
-        let map = (c.bake)(&engine::bake::crusts::Order { stages: &bake.0, seed, n, age: planet.age, high: planet.high });
+        let map = (c.bake)(&engine::bake::crusts::Order { stages: &bake.0, seed: seed.wrapping_add(planet.salt), n, age: planet.age, high: planet.high });
         let prefix = out.cloned().unwrap_or_else(|| format!("out/{}-seed-{seed}", body.to_lowercase()));
         let pictures = engine::bake::pictures::crust(&map, c, &prefix);
         let first = engine::bake::crusts::first(c.version);
         let share = |k: usize| map.biome.iter().filter(|&&b| b as usize == first as usize + k).count() as f64 / map.biome.len() as f64;
         let kinds: Vec<String> = c.kinds.iter().enumerate().map(|(k, (name, _))| format!("\"{name}\": {:.4}", share(k))).collect();
         let (lo, hi) = map.h.iter().fold((f32::MAX, f32::MIN), |(a, b), &h| (a.min(h), b.max(h)));
-        println!("{{\"seed\": {seed}, \"n\": {n}, \"seconds\": {:.2}, \"hash\": \"{:016x}\", \"cells_share\": {{{}}}, \"min_h\": {lo:.1}, \"max_h\": {hi:.1}, \"file\": {:?}, \"pictures\": {pictures:?}}}", t.elapsed().as_secs_f64(), map.hash, kinds.join(", "), bake.file(seed, n).display().to_string());
+        println!("{{\"seed\": {seed}, \"n\": {n}, \"seconds\": {:.2}, \"hash\": \"{:016x}\", \"cells_share\": {{{}}}, \"min_h\": {lo:.1}, \"max_h\": {hi:.1}, \"spawn\": {:?}, \"file\": {:?}, \"pictures\": {pictures:?}}}", t.elapsed().as_secs_f64(), map.hash, kinds.join(", "), map.spawn, bake.file(seed, n).display().to_string());
         engine::bake::mars::keep(&bake.0, seed, n, planet, map);
         return;
     }

@@ -21,7 +21,7 @@
 ## What the code is today (surveyed 2026-11-12)
 These facts shape every choice below; a step that finds one changed says so in its ADR.
 
-- Painted textures are one `u32` per texel in a storage buffer, 16 x 16 per layer, 4096 layers, 4 MB
+- Painted textures are one `u32` per texel in a storage buffer, 16 x 16 per layer, 16,384 layers (`textures::LAYERS`), 16 MB
   (ADR 0045). The alpha byte is stored and thrown away; `engine/src/textures.rs` `decode` refuses any pixel
   that is not opaque, and the Studio's `check=1` calls the same function.
 - The mesher culls a face against **any** non-air neighbour (`engine/src/mesh.rs`); no block property is read.

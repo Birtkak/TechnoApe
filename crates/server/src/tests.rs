@@ -32,6 +32,7 @@ mod oil;
 mod cooling;
 mod luna;
 mod mars;
+mod jupiter;
 mod mercury;
 mod geysers;
 mod wind;
@@ -59,6 +60,7 @@ mod crucible;
 mod meteorites;
 mod space;
 mod drones;
+mod rovers;
 mod robots;
 mod route;
 

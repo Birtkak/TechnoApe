@@ -183,6 +183,14 @@ impl App {
                     if h.is_none() && self.helm.is_some() {
                         self.liftoff.left_helm();
                         self.ways.list.clear();
+                        // (out of the seat the view is what it was)
+                        if let Some(p) = self.before_helm.take() {
+                            self.person = p;
+                        }
+                    }
+                    // the whole ship is in view from its seat (bugs/2026-12-23_20-16-32); F5 still turns it
+                    if h.is_some() && self.helm.is_none() {
+                        self.before_helm = Some(std::mem::replace(&mut self.person, 1));
                     }
                     self.helm = h;
                 }
@@ -360,6 +368,8 @@ impl App {
                 Recv::Msg(ToClient::Waves { body, m, cells }) => self.sea.take(body as usize, m as usize, &cells),
                 Recv::Msg(ToClient::Air(h)) => self.air = h,
                 Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
+                Recv::Msg(ToClient::FarSky { body, t, air }) => self.far_sky.take(body, t, air),
+                Recv::Msg(ToClient::QuietVents(v)) => self.world.quiet = v.into_iter().collect(),
                 // a prospecting strike's answer (ADR 0138): a line an ore, and the knock rings higher the nearer the nearest; its
                 // way shows on the compass in the ore's colour for `PROSPECT_WAY_S` (ADR 0242)
                 Recv::Msg(ToClient::Prospect { ore, reach, finds }) => {
@@ -418,7 +428,10 @@ impl App {
                 // single blocks of a big build set (ADR 0616, a yard in orbit): in the physics' copy, then as drawn
                 Recv::Msg(ToClient::Cells(v)) => {
                     crate::rigid::set(&mut self.world, &mut self.rigid, &v, self.posed_at);
+                    self.slips.set(&self.world, &v, Instant::now());
                 }
+                // the ship a yard's cranes build (ADR 0626)
+                Recv::Msg(ToClient::Slipway { body, lo, dims, cells }) => self.slips.told(body, lo, dims, cells),
                 // a yard's store (ADR 0616): its chest's window, which stands in no cell here
                 Recv::Msg(ToClient::Opened(at, by)) => {
                     if self.menu.is_none() {
@@ -459,6 +472,7 @@ impl App {
                 Recv::Msg(ToClient::Carts { seen, gone }) => self.told_carts(seen, gone),
                 Recv::Msg(ToClient::Drone(t)) => self.told_drone(t),
                 Recv::Msg(ToClient::Drones(v)) => self.told_drones(v),
+                Recv::Msg(ToClient::Rovers { seen, gone }) => self.told_rovers(seen, gone),
                 // the flying robots ([draft])
                 Recv::Msg(ToClient::Robots { seen, gone, plans }) => self.robots.told(&self.world, seen, gone, plans),
                 Recv::Msg(ToClient::Turning(v)) => {
@@ -592,6 +606,9 @@ impl App {
                             if b == 0 {
                                 self.falls.ground_changed();
                             }
+                            // (those gone under a younger one: vents lay them for as long as the world runs)
+                            let left = self.world.bodies[b as usize].melts();
+                            self.melted.retain(|o| o.0 != b || o.1.born == m.born || left.iter().any(|l| l.dir == o.1.dir && l.born == o.1.born));
                             // (a planet that cooled a step: only where its ground turns)
                             let r = self.world.bodies[b as usize].radius;
                             match was.filter(|o| o.reach == m.reach && o.stage < m.stage && m.is_whole(r) && !m.done(r)) {

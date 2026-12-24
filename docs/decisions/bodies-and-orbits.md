@@ -142,8 +142,54 @@ two, bit for bit. Mars's row moved from `data/drafts/bodies-mars.toml` (deleted)
 - **Costs** (play build, seed 1, 4 km planet; `docs/perf-debt.md`): Mars's bake 3.1 s once; the world with its map
   kept 1.7 s against 1.5 s with two bodies; standing on Mars RAM 1.8-2.1 GB, VRAM 1.08 GB; on Terra VRAM 1.34 GB.
 
+### A gas giant's air is real, all the way down (ADR 0629, 2026-12-23)
+The developer's call: "also make jupiter a real atmosphere now too". Every number and rule under it is Claude's, to be judged in play.
+- **A row's `[body.deep]`** (engine `deep.rs`; any gas body's, so Saturn, Uranus and Neptune need numbers only): pressure and heat
+  at the cloud tops, the gas's molar mass and heat capacity, winds by latitude, gusts, a storm, decks of cloud. Worked out from the
+  depth alone, never simulated: it holds no cells and costs nothing where nobody is. No save, protocol or generation change; it is
+  in every world that has the body.
+- **Jupiter's numbers** are the Galileo probe's: 1 bar and -108 C at the cloud tops, the heat rising as gas pressed together does.
+  Heights are squeezed 32 times (`SQUEEZE`), as the planet is small: 3 bar 500 m down, 22 bar and 161 C at 2,000 m, 183 bar and 564 C
+  at 5,000 m. The floor is where the gas is pressed to metal, 9.3 km down. Over the tops it thins out to nothing at 1,500 m.
+- **Its winds** are Cassini's bands, up to 150 m/s east or 60 west, on top of the planet's own turn; the storm swirls at 120 m/s;
+  gusts to 14. A player falls and drifts in the air that moves, so hanging in it is quiet and it carries them round the planet.
+- **It kills by what it is**, by the rules every air has: no oxygen (`Harm::NoO2`, said as such, on Venus too), then the pressure
+  and the heat. Bare some 20 s, a space suit to 25 bar (two minutes' fall), a hard suit to 130 bar.
+- **Ships** fly against the moving air and go as deep as a hull holds, 10 bar (`HULL_PA`), some 1.2 km: deeper they do not sink, rather
+  than break, so a careless dive is no lost ship. A ship too weak for the planet's pull is told so. Those that never land stay over the air.
+- **Dropped things** and a dead player's pile sink and are gone 400 m down (`LOST_M`), and the player is told.
+- **Its look** (`deep.wgsl`, `deep=0` compares): three decks in heaps with gaps, ammonia ice, brown ammonium hydrosulphide, and water with
+  lightning and thunder; daylight that goes blue first; from some 350 C the gas glows itself. The top deck wears the band's colour it is in.
+- **Not built:** anything to harvest or to stand on in the clouds, the core, and radiation belts.
+
+### Saturn, her rings and her seven round moons [draft, 2026-12-23]
+The developer's call: "for sure i want all the planets and moons from the solar system added". What each moon is and holds is Claude's
+choice, to be judged in play. No save or protocol change; the moons' maps are new with generation 38.
+- **Saturn** has Cassini's pale bands and rings (C, B, the Cassini gap, A with Encke's), their shadow on her and hers on them. She has
+  no ground; her air is `[body.deep]` with her own numbers, winds to 380 m/s at the equator.
+- **Each moon is told by one thing** (`bake/saturn.rs`, `bake/titan.rs`): Mimas by the crater Herschel, Tethys by Ithaca's canyon, Dione
+  by her white cliffs, Rhea by craters on craters, Iapetus by one black and one white half and the wall round his equator. Those five are
+  places to see and to dig ice; only Titan and Enceladus have something that is nowhere else.
+- **Enceladus** has four cracks at the south pole and twelve jets in them, which blow 62 s in every 90. Every side knows them from the
+  map (`geysers::of_map`). They are drawn, as Triton's geysers now are (`plume.wgsl`, `jets=0` compares), from the ground and from space.
+  **The plume catcher** on a jet's mouth fills tanks with water by the jet's own blow; it needs no wire.
+- **Titan** has air one and a half times Terra's, without oxygen, at -180 C: so nothing burns there and there is no fuel in the air, though
+  the seas are fuel. Dunes of soot at the equator, seas and canyons of liquid methane at the north pole, labyrinths, a cold volcano. One
+  lands on the beach of the greatest sea.
+  - **Her sky** is `murk` as Venus's, tuned (`TITAN`): an even orange haze one sees 520 m through, a closed deck at 560 to 980 m.
+  - **Methane rain** (`methane.rs`): showers that drift with the wind, worked out from the clock alone, falling at 1.8 m/s in big
+    drops. They wet nothing and harm nobody.
+  - **The methane pump** stands beside a lake or a sea, takes 1.5 kW and fills tanks. The sea is not used up.
+  - **Plastic from soot:** a block of soot sand gives 8 plastic in the chemical reactor, with no oil.
+  - **Wings** (`phys::soar`): lift and drag of 6 m2 in the air where one is. On Titan an ape climbs by flapping; on Terra they only
+    glide; with no air they do nothing.
+- **A machine may name the one kind of place it works in** (`stands` in `[[furnace]]`: `methane`, `geyser`); elsewhere it stands idle and
+  its window says why.
+- **Not built:** ruins or crashed probes (the developer: "not yet since its all kinda lore depedent"), life, the sea under
+  Enceladus's ice, the small moons.
+
 ### Venus, a hot planet with live air [0567, 2026-12-22]
-The developer's call: Venus as a world to stand on, her air real; Jupiter's stays faked. Generation 34 adds her as the last row
+The developer's call: Venus as a world to stand on, her air real (Jupiter's stayed faked until 2026-12-23). Generation 34 adds her as the last row
 of `data/bodies.toml`; worlds made before load without her, unchanged. No save or protocol change.
 - **Her row:** Terra's size x 1.05, Venus's real sun (at 0.72 of Terra's distance), a sidereal day of -243 (a negative day turns
   the other way; 0 is refused), 92 bar at the datum, 96.5 % CO2 and 3.5 % N2, no sea.
@@ -200,15 +246,9 @@ calls: gas planets after Mars; a gas planet "can be entered and has a solid core
   `col_height` answer the cloud tops (so `top`, `stand_point`, `/goto`, `run=stand body=3` stand there); the streamer
   makes no roots for it; F3 says "gas" under Size and Feet in. Gravity sums it with the others (a generation 6 world's
   Terra feels it, 4e-7 m/s^2; a world of 5 or before has no row for it, so its bits are as before).
-- **Below the cloud tops (not built):** the cloud tops **hold** a player as a floor (`phys::blocked`: inside the
-  radius is blocked), so `/goto jupiter` stands on them on the day side and a fall lands there. Chosen over falling
-  in because the dive is its own run (pressure, heat and hull limits): a fall would swing a player through the centre
-  at some 2 km/s into a place drawn as nothing, with no way out but `/goto`; a held place is valid, saveable and
-  reloads in the giant's frame. A player found inside the sphere (a bad save, `at=` under the radius, a teleport)
-  is put on the cloud tops along its radius at its next step (`phys::step`), its inward speed gone. What is laid
-  there rests where a player stands: `lay` (a death's pile, a throw, a knocked-off torch) takes the cloud tops'
-  cell as its floor, never under it; a bucket is not poured on a gas body (nothing would hold the water); no block
-  can be set there, so nothing falls; rain feeds the home's reaches only and herds live on the home only.
+- **Below the cloud tops:** real air since 2026-12-23 ("A gas giant's air is real, all the way down"). A bucket is not poured on a gas
+  body (nothing would hold the water); no block can be set there, so nothing falls; rain feeds the home's reaches only and
+  herds live on the home only.
   Its frame does not turn (0163's ring); its bands turn in the shader by the clock, so the clouds drift under a
   player held there at some 400 m/s at the equator. A frame that turns with its day (as the home's) is not done:
   its sphere of influence is 7.5 Mm, so the frame's own speed at its edge would be some 65 km/s, and a ship coming
@@ -535,6 +575,22 @@ mercury". Everything below is Claude's choice in the night session, open to tast
 - **`/goto mercury` lands at dawn**, the sun 3 degrees up: under a high sun a suited player dies in a minute.
 - Trip times proposed for data/ships.toml (the approved table's rule, Mars 20/8/3): chemical 20 min, fusion 8, antimatter 3.
 
+### Jupiter's great moons are worlds after her outermost, and her belts are the ladder in [draft, jupiters-moons, 2026-12-23]
+
+The developer, 2026-12-23: "For sure i want all the planets and moons from the solar system added". What each moon holds is Claude's
+choice of the night, open to taste.
+
+- **Radiation belts** (`data/radiation.toml` `belt_*`, `radiation::belts`): any gas body with a field of its own has them, by the square of its
+  field, falling with distance in its radii. Round Jupiter 7,000 mSv a day in the open on Io, 1,300 on Europa, 130 on Ganymede, 4 on Callisto (the
+  real 36,000, 5,400, 80 and 0.1, squeezed so that Io is hard and not hopeless). Air, rock, ice, a ship's hull and a suit's `shield` (g/cm2) stop
+  them as they stop a solar storm. A player is told once on the way in. Saturn, Uranus and Neptune have
+  theirs by the same rule: weak but on their innermost moons (some 700 mSv a day on Puck).
+- **So the moons are a ladder**, from the outermost in: Callisto in a space suit; Ganymede for some days of play; Europa dug in, or in the `belt suit`;
+  Io in the belt suit alone. Each holds what the next one asks for (items-and-crafting, "Jupiter's moons").
+- **Ganymede alone has a field** of its own, a tenth of Terra's, from her part molten core; it turns a tenth of the belts away.
+- Nothing here names a body in code but the ore of Callisto, whose older worlds must keep their ground.
+Open: every number, once played.
+
 ## The sky's clock
 
 - **World time** is `tick / 20 Hz` seconds since the world was made; the sky is kinematic, circular orbits on rails,
@@ -799,7 +855,9 @@ the hundreds of nameless rocks stay out. The rest here is Claude's too, for the 
 - Sizes keep their real order against Terra, moons a little larger than real, so that each has ground to walk on. Phobos and Deimos are 176 m through: at their real size against Terra they would be 30 and 17.
 - Real tilts (`tilt`), real leans of the moons' orbits (`incline`), real days in Terra's days. Saturn's inner moons lean more than real, so that Saturn's rings are not always seen edge on.
 - `pull = 1.5`: the least a small world pulls, m/s2, where its own rock would give a few cm/s2. At 0.9 a jump took 17 s. Its mass follows, so its orbits and sphere stay whole.
-- The sphere of a small moon reaches at least 4 radii and 4,000 m up, but no more than a quarter of its orbit (`frames::soi`): room for a ship to arrive and circle. So Phobos, Deimos and Charon have a least distance (`orbit_min`), and Phobos circles at 3.4 Mars radii, not the real 2.8. A ship too big to land circles a small moon low, one to two of its radii up: further out its pull holds nothing.
+- A new world bakes the maps of its first seven bodies only. The other maps are baked when something first wants them (a ship setting out, `/goto`, the map screen on that body); until then the save and the welcome
+  say `world::UNMADE` in place of the map's hash. Every peer bakes the same map of the seed (`engine::same`), so nobody sends it. A crust's version that changes for a world already made has to raise `PROTOCOL` too: an unmade map has no hash to catch it.
+- The sphere of a small moon reaches at least 4 radii and 4,000 m up, but no more than a quarter of its orbit (`frames::soi`): room for a ship to arrive and circle. So Phobos, Deimos and Charon have a least distance (`orbit_min`), and Phobos circles at 3.4 Mars radii, not the real 2.8. A ship too big to land circles a small moon close to its planet low, two radii or so up: further out (half its Hill sphere) its pull holds nothing.
 - `faces`: Pluto turns once in Charon's month, so each hangs still in the other's sky, as in reality.
 - **Pluto, Charon, Ceres, Phobos and Deimos** have ground of their own (`bake/dwarfs.rs`, `bake/rubble.rs`), each with what the probes found: the nitrogen heart in its cells, ice mountains on
   its west shore, methane blades and an ice volcano; Charon's canyons, its mountain in a moat and red pole; Ceres's bright salt and lone mountain; Phobos's great crater and grooves; Deimos under its dust.
@@ -886,8 +944,32 @@ dial on a wall its one number, once a second. Nothing is saved: it is read anew.
 - A dial can keep one rule out of a few of its kind (`dials::rules`): ring, or open or shut the doors that touch it. No wires and no numbers to type; what wants a wire hangs an automatic switch on the dial. The
   rule is kept as a sign's text is, so the save has no new format and it flies along with a ship. It acts as its number passes the mark, never on what already held at a load or a landing.
 
+### A ship's gear folds away, and its blocks can be mined in flight (ADR 0634, 2026-12-23)
+The developer asked for legs and ladder that draw in, and to mine a ship under way (reports 2026-12-23_20-13-20, _20-23-25, _20-17-40).
+- From 80 m over the land the lowest run of legs, or of one ladder, in each column with nothing of the ship under it becomes its twins: the top
+  `folded <name>`, the rest `stowed <name>` (nothing to see, not solid, same mass, drops its own block). Under 50 m, and 2 s earlier for its sinking speed, they come
+  back. By itself, no key: a leg left in would be a crash. A ladder standing on a floor inside stays. They change at once, with no motion shown.
+- A ship in flight can be mined, all but its cockpit and what `fitted` needs (the last engine, the last tank); placing stays refused, for the
+  hull was gathered as it stood. Weight, thrust, tanks, trim and hull are worked out again; a chest's goods go to who mined it.
+- Who steps off in free flight keeps the ship's velocity. During a crossing nobody can be left between two frames: they are put beside the cockpit.
+
+### Triton's geysers are jets every side knows from the map [draft, 2026-12-23]
+`engine::geysers`: a `Jet` is a mouth, a lean with the wind, a height, a gas speed and a rhythm (30 s of blowing in every 75, each its
+own phase). A body has its jets from its map's version and its bake's seed (`geysers::of_map`, a line a world), so the server, the client
+and the drawn plume agree and nothing goes on the wire. The gas drags an ape up toward its own speed (24 to 30 m/s at the mouth, none
+at 130 to 190 m) and never holds one down. All numbers are taste defaults.
+Open: the jets push apes and animals, not ships, dropped items or things in flight, and a lid built over a mouth does not stop one. The plume is drawn by
+the ice jets' effect of Saturn's moons, from the same list.
+
+### Uranus and Neptune have air and no ground, their moons are for landing [draft, 2026-12-23]
+Uranus: a pale, nearly even haze, on its side, with six narrow dark rings at the real ones' places, each some ten times as wide as in
+truth so it can be seen. Neptune: deep blue, a dark spot at 20 degrees south, three faint rings. Both have the real air of Jupiter's entry
+(`[body.deep]`): 1 bar at -197 and -201 C at the cloud tops, Neptune's equator blowing at 400 m/s, the fastest wind there is. Trips: Neptune 30 minutes by fusion and
+12 by antimatter (the developer's); Uranus 25 and 10 (a guess); a moon takes as long as its planet.
+
 ## No longer holds
 
+- (2026-12-23) The gas giant's cloud tops held a player and what was dropped as a floor (0174's step 6a), until the dive was built.
 - (0540, 2026-12-21) Tides: 0067's sea that follows Luna, 0181's derived sizes (0.55 mm at springs), 0236 stage 2's
   tide as a force in stored water. Spikes: `prototypes/tides`, `prototypes/tide-force`.
 

@@ -93,6 +93,8 @@ pub(super) struct Power {
     pub(super) machines: BTreeMap<PileKey, u16>,
     pub(super) stored: BTreeMap<PileKey, f64>,
     sun: HashMap<PileKey, f64>,
+    /// Each flux mast's share of its watts and the tick it is looked at again (`jupiter`).
+    pub(super) masts: HashMap<PileKey, (f64, u64)>,
     /// Each panel's shade at its last look while the sun was over its horizon: whether it saw the sun (a warped step
     /// takes it for the whole step rather than march every panel's ray at every sub-step).
     clear: HashMap<PileKey, bool>,
@@ -132,7 +134,7 @@ pub(super) struct Power {
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new(), charge_rest: BTreeMap::new() }
+        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), masts: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new(), charge_rest: BTreeMap::new() }
     }
 }
 
@@ -146,6 +148,7 @@ impl Power {
             self.ledger.spilled += j;
         }
         self.sun.remove(&k);
+        self.masts.remove(&k);
         self.clear.remove(&k);
         self.asked.remove(&k);
         self.shares.remove(&k);
@@ -501,6 +504,9 @@ impl Server {
                         // (a rectenna by the share of a power satellite's beam it gets, [draft]: `space`)
                         } else if crate::space::is_rectenna(m) {
                             self.beam(key(b))
+                        // (a flux mast by the giant's field that sweeps over it: `jupiter`)
+                        } else if crate::jupiter::is_mast(m) {
+                            self.mast(b)
                         // (a geyser turbine by its share of the geyser it stands on, [draft]: `geysers`)
                         } else if crate::geysers::is_turbine(m) {
                             self.geyser_share(b)
@@ -524,7 +530,7 @@ impl Server {
                         self.elec.shares.remove(&key(b));
                         // (a shaft machine its shaft already turns at its full rate draws nothing by wire too: the review of ADR 0484)
                         // (a vacuum pump draws too while a machine beside it wants its vacuum, [draft]: `cooling`)
-                        let wants = RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) || self.mine_next(b).is_some() || self.pump_serves(b) || crate::boilers::electric_pump(m) && self.pumps_now(b);
+                        let wants = RECIPES.furnace(m).is_some_and(|d| d.stands.is_none_or(|p| p.drive(&self.world, b).is_some()) && self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) || self.mine_next(b).is_some() || self.pump_serves(b) || crate::boilers::electric_pump(m) && self.pumps_now(b);
                         if motor(m) && self.shafts.busy(key(b)) || wants && self.shafts.drive(key(b)) < 1.0 {
                             // (a hot casing slows it, and one waiting on its vacuum draws nothing, [draft])
                             let watts = watts * self.drawn_share(b, m);
@@ -561,10 +567,10 @@ impl Server {
                     // An air liquefier draws while a tank has room, as a working machine [draft]; a weather station
                     // always (its share is whether it reads); an air filter [draft: `cooling`] and a habitat air unit
                     // and a cargo catcher [draft: `luna`] too, a drone's console and dock, an electric or station rail [draft: `carts`]; an oil derrick while it
-                    // bores or pumps [draft: `oil`]; a bucket elevator while it has something to lift [draft: `goods`].
-                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::oil::is_derrick(m) || crate::drones::draws(m) || engine::rail::wired(m) || crate::goods::is_elevator(m) => {
+                    // bores or pumps ADR 0627; a rover charger while a rover near it is not full; a bucket elevator while it has something to lift ADR 0627.
+                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::oil::is_derrick(m) || crate::drones::draws(m) || engine::rail::wired(m) || crate::goods::is_elevator(m) || crate::rovers::is_charger(m) => {
                         self.elec.shares.remove(&key(b));
-                        if crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::drones::draws(m) || engine::rail::wired(m) || if crate::goods::is_elevator(m) { self.elevates(b) } else if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
+                        if crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::drones::draws(m) || engine::rail::wired(m) || if crate::rovers::is_charger(m) { self.charges_rover(b) } else if crate::goods::is_elevator(m) { self.elevates(b) } else if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));

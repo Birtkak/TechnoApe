@@ -84,6 +84,9 @@ pub struct Input {
     /// slots (`items::jets`) before a step.
     #[serde(skip)]
     pub jet: bool,
+    /// The area of the wings worn, m2 (`items::wings`, `soar`); 0: none. Not on the wire, as `jet`.
+    #[serde(skip)]
+    pub wings: f32,
     /// The block a grapple gun's hook holds (ADR 0402). Not on the wire either: it rides `ToServer::Hook`.
     #[serde(skip)]
     pub hook: Option<crate::world::Block>,
@@ -330,7 +333,7 @@ pub fn carried(world: &World, b: &crate::rigid::Rigid, pos: DVec3, feet: DVec3, 
     (!in_ground(world, to) && !world.lines.hits(world, to, WIDTH * 0.5, HEIGHT)).then(|| (to, tangent(b.rot * look, up(world, to), fwd)))
 }
 
-/// `blocked` by the ground (and a gas body's cloud tops) alone, not by rigid bodies.
+/// `blocked` by the ground (and a gas body's metal, deep under its clouds) alone, not by rigid bodies.
 pub fn in_ground(world: &World, pos: DVec3) -> bool {
     in_ground_seen(world, pos, None)
 }
@@ -338,9 +341,8 @@ pub fn in_ground(world: &World, pos: DVec3) -> bool {
 /// `in_ground`, each cell's answer kept in `seen` for the next ask in the same world: a slide asks nearly the same cells
 /// nine times.
 fn in_ground_seen(world: &World, pos: DVec3, seen: Option<&mut Vec<(Block, bool)>>) -> bool {
-    // a gas body's cloud tops hold the box as a floor (step 6a): shortcut: the dive under them is its own run.
-    // Its cells are all air, so only its sphere blocks; a world without gas pays nothing here.
-    if world.bodies.iter().any(|g| g.gas && (pos - g.centre).length_squared() < g.radius * g.radius) {
+    // a gas body has no blocks: what it is deep down (`World::gas_floor`) holds the box as a floor
+    if world.bodies.iter().enumerate().any(|(i, g)| g.gas && (pos - g.centre).length_squared() < g.radius * g.radius && (pos - g.centre).length() < world.gas_floor(i)) {
         return true;
     }
     STEP_SEEN.with_borrow_mut(|k| match k.on {
@@ -663,6 +665,76 @@ pub fn jetting(world: &World, p: &Player, inp: &Input) -> Option<f64> {
     over_ground(world, p.pos, up, JET_TOP)
 }
 
+/// Wings ([draft], made for Titan): worn on the back and spread while jump is held in the air. Nothing names a world: the air's
+/// density and the pull say what they can do. On Titan, four times Terra's air and a seventh of her pull, an ape's arms keep
+/// them up for good; on Terra they only glide, some 13 m along for each down; in a vacuum they do nothing.
+/// An ape with its suit and wings, kg.
+const SOAR_KG: f64 = 110.0;
+/// What an ape's arms give them, W, for as long as it likes, and the most push, m/s2 (shortcut: no flap by flap).
+const FLAP_W: f64 = 900.0;
+const FLAP_MOST: f64 = 2.6;
+/// Lift by the angle of the air, and the most of it before they stall; drag at rest and what lift costs.
+const LIFT: f64 = 4.6;
+const STALL: f64 = 1.5;
+const DRAG0: f64 = 0.03;
+const DRAG_LIFT: f64 = 0.09;
+/// How far the wings are set nose up on the body, rad, so a level look flies about level.
+const SET: f64 = 0.09;
+/// The thinnest air wings bite in, kg/m3.
+const THIN: f64 = 0.05;
+
+/// The air's density where `inp`'s wings are spread: in the air, jump held, out of any fluid; None: they are not, or there is too little air.
+pub fn soaring(world: &World, p: &Player, inp: &Input) -> Option<f64> {
+    if !(inp.wings > 0.0 && inp.jump) || inp.fly > 0.0 || p.on_ground {
+        return None;
+    }
+    let up = up(world, p.pos);
+    // (a jump rises first: they open once it slows)
+    if p.vel.dot(up) > 0.7 * JUMP && p.vel.length() < JUMP + 1.0 || world.fluid_surface(p.pos + up * 0.05).is_some() {
+        return None;
+    }
+    let b = world.block_at(p.pos + up);
+    let a = crate::gas::amb(&world.ground(), World::col(b), b.pos.z)?;
+    let rho = a.rho;
+    (rho > THIN).then_some(rho)
+}
+
+/// The velocity `dt` s on of an ape flying wings of `area` m2 through air of `rho` kg/m3: its nose along `look`, its arms working by `flap`
+/// (the forward key; back: braking).
+#[allow(clippy::too_many_arguments)]
+pub fn soar(vel: DVec3, look: DVec3, up: DVec3, pull: f64, rho: f64, area: f64, flap: f64, dt: f64) -> DVec3 {
+    let mut v = vel - up * pull * dt;
+    let speed = v.length();
+    if speed < 1e-3 {
+        return v;
+    }
+    let side = look.cross(up).normalize_or(look.any_orthonormal_vector());
+    let over = side.cross(look);
+    // the wing's own up: tipped back by its setting
+    let n = over * SET.cos_same() - look * SET.sin_same();
+    // the air's push on the wing: against what of the speed goes through it, up to the stall
+    let k = 0.5 * rho * area / SOAR_KG;
+    let angle = -v.dot(n) / speed;
+    let cl = (LIFT * angle).clamp(-STALL, STALL);
+    // (its lift stands square to the flow, so it turns the speed and does not add to it)
+    let flow = v / speed;
+    let lift = (n - flow * n.dot(flow)).normalize_or(over);
+    // (never more in a step than takes the flow into the wing's plane: a stiff push in thick air)
+    let turn = (k * cl * speed * dt).clamp(-angle.abs(), angle.abs());
+    v += lift * turn * speed;
+    // the body and the tail turn a sideways slip into the look the same way, at a third
+    let slip = v.dot(side);
+    v -= side * slip * (0.33 * k * LIFT * speed * dt).min(1.0);
+    v = v.normalize_or(flow) * (v.length()).min(speed);
+    let brake = if flap < 0.0 { 0.5 } else { 0.0 };
+    v /= 1.0 + k * (DRAG0 + brake + DRAG_LIFT * cl * cl) * speed * dt;
+    // the arms: a power, so a push that falls with speed
+    if flap > 0.0 {
+        v += (look * 0.8 + up * 0.35) * (FLAP_W * flap / (SOAR_KG * speed.max(1.5))).min(FLAP_MOST) * dt;
+    }
+    v
+}
+
 /// How far from the eye a grapple gun's hook flies, m, and how fast it pulls its player, m/s.
 pub const HOOK_REACH: f64 = 24.0;
 pub const HOOK_PULL: f64 = 14.0;
@@ -909,13 +981,13 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
         }
         return false;
     }
-    // one found inside a gas body's sphere (a bad save, `at=`, a teleport) would be blocked every way out: put it
-    // on the cloud tops along its radius, its inward speed gone
-    for g in world.bodies.iter().filter(|b| b.gas) {
+    // one found under a gas body's floor (a bad save, `at=`, a teleport) would be blocked every way out: put it
+    // on it along its radius, its inward speed gone
+    for (i, g) in world.bodies.iter().enumerate().filter(|b| b.1.gas) {
         let r = p.pos - g.centre;
-        if r.length_squared() < g.radius * g.radius {
+        if r.length_squared() < g.radius * g.radius && r.length() < world.gas_floor(i) {
             let n = r.normalize_or(DVec3::Y);
-            p.pos = g.centre + n * (g.radius + 1e-3);
+            p.pos = g.centre + n * (world.gas_floor(i) + 1e-3);
             p.vel -= n * p.vel.dot(n).min(0.0);
         }
     }
@@ -989,6 +1061,10 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
         // the move and up or down at the asked speed, nothing else
         let vert = inp.jump as i32 as f64 - inp.down as i32 as f64;
         p.vel = ((right * mv.x + fwd * mv.z).clamp_length_max(1.0) + up * vert) * (inp.fly as f64).min(FLY_MAX);
+    } else if let Some(rho) = soaring(world, p, inp).filter(|_| !ladder && hook.is_none()) {
+        // (a crosswise key banks the look's own turn a little)
+        let look = (look + right * (0.35 * mv.x)).normalize();
+        p.vel = soar(p.vel, look, up, pull, rho, inp.wings as f64, mv.z, dt) + p.push * dt;
     } else if let Some(v) = hook {
         p.vel += (v - p.vel) * (12.0 * dt).min(1.0);
     } else {
@@ -1064,8 +1140,9 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
                 v_up += (pull + ((want - v_up) * 6.0).clamp(-pull, JET_PUSH)) * dt;
             }
             // a geyser's gas ([draft]) drags an ape up towards its own speed, and holds nobody down
-            let near = &world.bodies[world.nearest(p.pos)];
-            if !near.jets.is_empty() && !ladder {
+            // (which body is asked only in a world that has geysers at all)
+            if !ladder && world.bodies.iter().any(|b| !b.jets.is_empty()) {
+                let near = &world.bodies[world.nearest(p.pos)];
                 let gas = near.jets.iter().map(|j| j.gas(p.pos - near.centre, world.time)).fold(0.0, f64::max);
                 v_up += (gas - v_up).max(0.0) * (crate::geysers::DRAG * dt).min(1.0) * (gas > 0.0) as i32 as f64;
             }
@@ -1077,6 +1154,17 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
         }
     }
 
+    // in a gas planet's air (deep.rs) everything is carried along with it, and a fall is braked by it
+    if let Some(air) = world.deep_at(p.pos).filter(|a| a.share > 0.0 && !p.on_ground && hook.is_none() && !world.in_a_hull(p.pos)) {
+        let along = |v: DVec3| v - up * v.dot(up);
+        if flying {
+            p.vel += air.vel * air.share;
+        } else {
+            let fall = air.brakes_ape(up * p.vel.dot(up) + along(air.vel), dt).dot(up);
+            p.vel = along(p.vel) + along(air.vel) * air.share + up * fall;
+        }
+    }
+
     p.push *= 1.0 - (KNOCK_EASE * dt).min(1.0);
     if p.push.length() < 0.05 {
         p.push = DVec3::ZERO;
@@ -1084,7 +1172,9 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
 
     let total = p.vel * dt;
     // over every body's top layer nothing can be in the way: one move, not the 670 substeps of 10 km/s
-    let clear = flying && world.altitude(p.pos) > crate::world::AMP + crate::world::BUILD_HEADROOM + HEIGHT + 1.0 + total.length() && !world.near_monolith(p.pos, HEIGHT + 1.0 + total.length());
+    let clear = flying && world.altitude(p.pos) > crate::world::AMP + crate::world::BUILD_HEADROOM + HEIGHT + 1.0 + total.length() && !world.near_monolith(p.pos, HEIGHT + 1.0 + total.length())
+        // (the winds of a gas planet carry a player hundreds of metres a second, through nothing)
+        || total.length() > SUBSTEP && !p.on_ground && world.open_gas(p.pos, HEIGHT + 1.0 + total.length());
     let n = if clear { 1.0 } else { (total.length() / SUBSTEP).ceil().max(1.0) };
     let d = total / n;
     let (dr, df, du) = (right * d.dot(right), fwd * d.dot(fwd), up * d.dot(up));
@@ -1233,6 +1323,21 @@ mod tests {
             assert!(p.on_ground && (p.pos - c).length() < start + 5.0, "down again");
         }
         assert!((60.0..160.0).contains(&top[0]) && top[1] < 1.0, "{top:?}");
+        // every one of Triton's carries an ape from anywhere on its mouth's floor, against the wind too (in full blow, high over this
+        // world's slopes)
+        let floor = spot + up * 60.0;
+        for j in crate::bake::triton::jets(1) {
+            for (off, least) in [(0.0, 90.0), (3.0, 70.0), (-3.0, 70.0), (-5.0, 25.0)] {
+                w.body_mut(0).jets = [crate::geysers::Jet { mouth, foot: jet.foot + 60.0, wind: side, phase: 3.0, ..j }].into();
+                let (mut p, mut top) = (Player::at(floor + side * off, side), 0.0f64);
+                for k in 0..(30.0 / DT) as usize {
+                    w.time = k as f64 * DT;
+                    step(&w, &mut p, &Input::default(), DT);
+                    top = top.max((p.pos - floor).dot(up));
+                }
+                assert!(top > least, "{off} m off the middle: {top:.0} m of {least}");
+            }
+        }
     }
 
     /// ADR 0402: a grapple gun's hook pulls up a wall and onto its top, hangs its player under a ceiling without falling, lets
@@ -3146,5 +3251,34 @@ mod tests {
         let b = w.block_at(p.pos + up * 1.25 + fwd * 0.25);
         w.set_block(b, 1);
         assert!(blocked(&w, p.pos));
+    }
+
+    /// What wings do comes of the air and the pull alone: on Titan an ape's arms keep a level flight up and climb; on Terra the same wings
+    /// only come down, slowly enough to land by; and no step however stiff adds speed.
+    #[test]
+    fn wings_fly_on_titan_and_glide_at_home() {
+        let fly = |pull: f64, rho: f64, pitch: f64, flap: f64, s: f64| {
+            let (up, ahead) = (DVec3::Y, DVec3::Z);
+            let look = ahead * pitch.cos() + up * pitch.sin();
+            let (mut v, mut at) = (ahead * 6.0, DVec3::ZERO);
+            for _ in 0..(s / DT) as usize {
+                v = soar(v, look, up, pull, rho, 6.0, flap, DT);
+                at += v * DT;
+                assert!(v.is_finite() && v.length() < 90.0);
+            }
+            (at, v)
+        };
+        let (titan, terra) = ((0.138 * G, 5.4), (G, 1.2));
+        let (level, v) = fly(titan.0, titan.1, 0.1, 1.0, 60.0);
+        eprintln!("titan level {level:.0} {v:.1}");
+        assert!(level.y > 10.0 && level.z > 300.0, "{level} {v}");
+        let (still, v) = fly(titan.0, titan.1, 0.0, 0.0, 30.0);
+        eprintln!("titan glide {still:.0} {v:.1}");
+        assert!(still.y < -5.0 && still.z > -3.0 * still.y && v.y > -3.0, "a slow glide: {still} {v}");
+        let (home, v) = fly(terra.0, terra.1, -0.2, 1.0, 30.0);
+        eprintln!("terra {home:.0} {v:.1}");
+        assert!(home.y < -40.0, "no ape flies at home: {home} {v}");
+        let (fell, _) = fly(terra.0, 0.0, 0.0, 0.0, 2.0);
+        assert!((fell.y + 0.5 * G * 4.0).abs() < 0.5, "no air, no wings: {fell}");
     }
 }

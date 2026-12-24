@@ -89,8 +89,10 @@ pub enum Harm {
     Smoke,
     /// Air so hot and heavy that it burns the skin (`scald`).
     Scald,
+    /// Air enough, and no oxygen at all in it (Jupiter's, Venus's).
+    NoO2,
 }
-pub const HARMS: usize = 8;
+pub const HARMS: usize = 9;
 
 impl Harm {
     /// The death it gives, for the death screen and the chat.
@@ -104,6 +106,7 @@ impl Harm {
             Harm::Narcosis => format!("{name} drifted off in a nitrogen stupor"),
             Harm::Smoke => format!("{name} choked on smoke"),
             Harm::Scald => format!("{name} was cooked by the air"),
+            Harm::NoO2 => format!("{name} suffocated: no oxygen in that air"),
         }
     }
 }
@@ -171,7 +174,7 @@ pub fn harms(pa: f64, mix: [f64; 4], smoke: f64, breathing: bool) -> Vec<(Harm, 
         let o2 = pa * mix[O2];
         for (harm, gas) in [(if o2 < 16e3 { Harm::LowO2 } else { Harm::HighO2 }, O2), (Harm::Co2, CO2), (Harm::Narcosis, N2)] {
             match gas_level(gas, pa * mix[gas]) {
-                Some(l) if l > Level::Fine => out.push((harm, l)),
+                Some(l) if l > Level::Fine => out.push((if harm == Harm::LowO2 && mix[O2] <= 0.0 && pa >= ARMSTRONG { Harm::NoO2 } else { harm }, l)),
                 _ => {}
             }
         }
@@ -199,10 +202,11 @@ pub struct AirClock {
 impl AirClock {
     /// What to tell a player whose air has just grown thin, or deadly thin: health alone went down, unexplained.
     pub fn thin(&mut self, harms: &[(Harm, Level)]) -> Option<&'static str> {
-        let now = harms.iter().find(|h| h.0 == Harm::LowO2).map(|h| h.1);
+        let none = harms.iter().any(|h| h.0 == Harm::NoO2);
+        let now = harms.iter().find(|h| matches!(h.0, Harm::LowO2 | Harm::NoO2)).map(|h| h.1);
         let worse = now > self.told;
         self.told = now;
-        now.filter(|_| worse).map(|l| if l == Level::Deadly { "The air is too thin to live in" } else { "The air is thin: hard to breathe" })
+        now.filter(|_| worse).map(|l| if none { "There is no oxygen in this air" } else if l == Level::Deadly { "The air is too thin to live in" } else { "The air is thin: hard to breathe" })
     }
 }
 
@@ -558,7 +562,7 @@ pub fn gate(inp: Input, hunger: f64, creative: bool) -> Input {
 /// A dead player's input: the look stays, nothing moves it. The server steps a dead player with this and
 /// so does its client, so the two stay together.
 pub fn still(inp: Input) -> Input {
-    Input { mv: [0.0, 0.0], jump: false, fly: 0.0, down: false, turn: 0.0, tilt: 0.0, roll: 0.0, fwd: [0.0; 3], sprint: false, jet: false, hook: None, ..inp }
+    Input { mv: [0.0, 0.0], jump: false, fly: 0.0, down: false, turn: 0.0, tilt: 0.0, roll: 0.0, fwd: [0.0; 3], sprint: false, jet: false, wings: 0.0, hook: None, ..inp }
 }
 
 /// A sleeping place (needs.md "What death costs"): a bed of leaves with a fire in one of the 26 cells round it, where
@@ -1034,7 +1038,7 @@ mod tests {
 
     #[test]
     fn a_dead_player_s_input_moves_nothing() {
-        let inp = Input { mv: [1.0, 0.5], jump: true, fly: 30.0, down: true, turn: 0.3, tilt: 0.1, roll: 0.1, fwd: [1.0, 0.0, 0.0], pitch: 0.4, t: 7.0, sprint: true, jet: true, hook: None };
+        let inp = Input { mv: [1.0, 0.5], jump: true, fly: 30.0, down: true, turn: 0.3, tilt: 0.1, roll: 0.1, fwd: [1.0, 0.0, 0.0], pitch: 0.4, t: 7.0, sprint: true, jet: true, wings: 9.0, hook: None };
         assert_eq!(still(inp), Input { pitch: 0.4, t: 7.0, ..Default::default() });
     }
 

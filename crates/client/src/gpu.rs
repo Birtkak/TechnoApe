@@ -1003,7 +1003,7 @@ mod texture_layer_tests {
     #[test]
     fn faces_of_one_file_share_their_layers() {
         let all = face(1, 4);
-        let blocks: Vec<((u16, usize), Painted)> = (1..=200u16).map(|id| ((id, 0), Painted { faces: [Some(all.clone()), Some(all.clone()), Some(all.clone())] })).collect();
+        let blocks: Vec<((u16, usize), Painted)> = (1..=200u16).map(|id| ((id, 0), Painted { faces: [Some(face(id as u8, 4)), Some(face(id as u8, 4)), Some(face(id as u8, 4))] })).collect();
         let (placed, layers, refused) = place(blocks, TEX_LAYERS);
         assert_eq!((placed.len(), layers.len(), refused.len()), (200, 800, 0), "4 layers a block, not 12");
         assert!(placed.iter().all(|(_, _, at)| at[0] == at[1] && at[1] == at[2]));
@@ -1024,15 +1024,21 @@ mod texture_layer_tests {
         let autumn = ((1, 2), Painted { faces: [Some(face(2, 1)), Some(all.clone()), Some(all.clone())] });
         let other = ((2, 2), Painted { faces: [Some(all.clone()), None, None] });
         let (placed, layers, _) = place(vec![base, autumn, other], TEX_LAYERS);
-        assert_eq!(layers.len(), 4 + 1 + 4, "another block's same paint is its own");
-        assert_eq!(placed.iter().map(|p| p.2).collect::<Vec<_>>(), vec![[0, 0, 0], [4, 0, 0], [5, 0, 0]]);
+        assert_eq!(layers.len(), 4 + 1, "another block's same paint takes no more");
+        assert_eq!(placed.iter().map(|p| p.2).collect::<Vec<_>>(), vec![[0, 0, 0], [4, 0, 0], [0, 0, 0]]);
         // the look rows: a season its own paint, a season without its base's
         let t = looks_of(&placed);
         let top = |row: usize| t[row][13] & 0xffff;
         assert_eq!([top(1), top(IDS + 1), top(2 * IDS + 1), top(3 * IDS + 1)].map(|w| w & 4095), [0, 0, 4, 0]);
         assert!(top(1) != 0 && top(IDS + 1) != 0 && top(3 * IDS + 1) != 0, "summer, spring and winter take the base's paint");
-        assert_eq!(top(2 * IDS + 2) & 4095, 5, "and another block's season its own");
+        assert!(top(2 * IDS + 2) != 0, "and another block's season its own");
         assert_eq!(top(2), 0, "with no base paint of its own");
+        // a layer past 4095 keeps its low bits in the face's 16 and the rest after the three faces'
+        let far = [((3, 0), Painted { faces: [Some(all.clone()), Some(all.clone()), Some(all.clone())] }, [4095, 4096, 0x3ffc])];
+        let row = looks_of(&far)[3];
+        let of = |k: usize| [row[13] & 0xffff, row[13] >> 16, row[15] & 0xffff][k] & 4095 | (row[15] >> (16 + 4 * k) & 15) << 12;
+        assert_eq!([of(0), of(1), of(2)], [4095, 4096, 0x3ffc]);
+        assert!(include_str!("shader.wgsl").contains("(looks[r].tex2 >> (16u + 4u * k)) & 15u) << 16u"), "read back the same way");
         // bit 8 of size: seasons (a season's paint alone gives a block them); bit 9: a season paints its own
         let size = |row: usize| t[row][7];
         assert_eq!([size(1) >> 8 & 3, size(2) >> 8 & 3, size(3) >> 8 & 3], [3, 3, 0], "{:?}", [size(1), size(2), size(3)]);
@@ -1208,9 +1214,15 @@ pub(crate) struct Globals {
     pub(crate) gas2: [f32; 4],
     /// The gas giants drawn this frame, the farthest first (step 6a, shader_sky_fx.wgsl `giant`).
     pub(crate) giants: [GiantGpu; MAX_GIANTS],
+    /// The haze and closed deck of the nearest world that has them (frame.rs `murk_gpu`): the water is drawn over the composite, which lays
+    /// them on the ground.
+    pub(crate) murk: [[f32; 4]; 6],
     /// The wind seas (ADR 0255, water.rs `Sea`), by slot: x its surface gravity, m/s^2, y its cells a face edge, z its
     /// first layer in `waves_tex` (ADR 0359: `Sea::place`'s block), w 1 once a cell came and it holds a block (0: a flat sea).
     pub(crate) waves: [[f32; 4]; MAX_BODIES],
+    /// The comet (ADR 0633, engine `comets`), directions in the camera's frame: xyz its head, w its brightness (0: none); the
+    /// ends of its thin and its broad tail; a shooting star's head, w its brightness, and its trail's end.
+    pub(crate) comet: [[f32; 4]; 5],
     /// The eclipse masks (`eclipse_masks`, `eclipse_words`; ADR 0359): a bit a slot, the sun's eight words in rows
     /// 0-1, the moon's in rows 2-3.
     pub(crate) eclipse: [[u32; 4]; 4],
@@ -1527,8 +1539,8 @@ pub(crate) fn side_by_side<T: Send, const N: usize>(jobs: [&(dyn Fn() -> T + Syn
     std::thread::scope(|s| jobs.map(|f| s.spawn(f)).map(|h| h.join().expect("a job's thread")))
 }
 
-/// The painted faces' 16 x 16 layers (4 MB, the most a look's 12 bits name); a block past them keeps its pattern.
-const TEX_LAYERS: u32 = 4096;
+/// The painted faces' 16 x 16 layers (`textures::LAYERS`, 16 MB); a block past them keeps its pattern.
+const TEX_LAYERS: u32 = engine::textures::LAYERS;
 
 /// What the hotbar and "looking at" cube show of a painted block: its top's and side's mean, per look row (`looks_of`:
 /// IDS a season). Terrain bind group: `b` the buffers: globals, quads, chunks, looks, water quads, lamps, lamp cells,
@@ -1845,7 +1857,7 @@ fn fluff_words(id: u16, f: engine::blocks::Fluff) -> [(u64, [u32; 2]); 4] {
 }
 
 /// Every block's look from the registry (ADR 0013, 0039, 0045), shader.wgsl `Look`, 80 bytes each: colour rgb,
-/// pattern | metal << 16 | gives light << 24 | cutout << 25 | glass << 26 | joins << 27 | a laid log's axis << 28 (1 i, 2 j); colour2, size; colour3, amount; contrast; the painted
+/// pattern | a joining block's rim << 8 and grain << 12 | metal << 16 | gives light << 24 | cutout << 25 | glass << 26 | joins << 27 | a laid log's axis << 28 (1 i, 2 j); colour2, size; colour3, amount; contrast; the painted
 /// faces (16 bits a face: layer | variants - 1 << 12 | fine << 14 (32 x 32, four layers a variant, ADR 0090) | painted << 15; top and side in `tex`, the bottom in
 /// `tex2`); the one colour of a painted block (`mean`, unorm 8-bit, painted << 24); a cutout block's fluff (`Fluff::packed`, ADR 0090) and its share of light through (f32); the block its
 /// sides take (`side`), and in row k the k-th cutout block, in row 256 + k the k-th block a far cell is mixed with (far colour's spike). A row per id and season: 4 * IDS.
@@ -1873,7 +1885,7 @@ fn looks_in(reg: &engine::blocks::Registry, painted: &[((u16, usize), engine::te
                         // a laid log (2026-12-06) by its axis, and drawn from its upright log's paintings
                         let laid = if d.lays { d.turn as u32 + 1 } else { 0 };
                         let of = d.drops.filter(|_| d.lays).unwrap_or(id);
-                        let info = (d.glow as u32 - 1) << 30 | laid << 28 | d.pattern as u32 | shine << 16 | gives << 24 | ((d.see == engine::blocks::See::Cutout) as u32) << 25 | ((d.see == engine::blocks::See::Glass) as u32) << 26 | (d.joins as u32) << 27;
+                        let info = (d.glow as u32 - 1) << 30 | laid << 28 | d.pattern as u32 | shine << 16 | gives << 24 | ((d.see == engine::blocks::See::Cutout) as u32) << 25 | ((d.see == engine::blocks::See::Glass) as u32) << 26 | (d.joins as u32) << 27 | if d.joins { (d.rim as u32) << 8 | (d.grain as u32) << 12 } else { 0 };
                         let (mut tex, mut mean) = (0u64, 0);
                         // a season's own paint, else the base's (a season row without one is its pattern only when
                         // the base has none)
@@ -1881,7 +1893,9 @@ fn looks_in(reg: &engine::blocks::Registry, painted: &[((u16, usize), engine::te
                         if let Some((_, p, at)) = own.or_else(|| painted.iter().find(|(k, _, _)| *k == (of, 0))) {
                             for (k, face) in p.faces.iter().enumerate() {
                                 if let Some(face) = face {
-                                    tex |= ((at[k] | (face.variants.len() as u32 / (if face.fine { 4 } else { 1 }) - 1) << 12 | (face.fine as u32) << 14 | 1 << 15) as u64) << (16 * k);
+                                    tex |= ((at[k] & 4095 | (face.variants.len() as u32 / (if face.fine { 4 } else { 1 }) - 1) << 12 | (face.fine as u32) << 14 | 1 << 15) as u64) << (16 * k);
+                                    // (the layer's bits 12-15, past the three faces')
+                                    tex |= ((at[k] >> 12) as u64) << (48 + 4 * k);
                                 }
                             }
                             let [mr, mg, mb] = p.colour().unwrap_or(d.colour).map(|c| (c * 255.0).round() as u32);
@@ -1917,11 +1931,14 @@ fn looks_in(reg: &engine::blocks::Registry, painted: &[((u16, usize), engine::te
 type Placed = ((u16, usize), engine::textures::Painted, [u32; 3]);
 fn place(rows: Vec<((u16, usize), engine::textures::Painted)>, cap: u32) -> (Vec<Placed>, Vec<engine::textures::Pixels>, Vec<(u16, usize)>) {
     let (mut placed, mut layers, mut refused): (Vec<Placed>, Vec<_>, Vec<_>) = (vec![], vec![], vec![]);
+    // the placed faces by their mean colour and size, so that a face is held only against the few that may be it
+    let of = |f: &engine::textures::Face| (f.mean.map(f32::to_bits), f.variants.len());
+    let mut met: std::collections::HashMap<_, Vec<(usize, usize)>> = Default::default();
     for (key, p) in rows {
-        // a face the same as an earlier one of its row (a `<block>.png` they fall back to), or as one of its
-        // block's placed rows (a season's face the base's), takes its layers
+        // a face the same as an earlier one of its row (a `<block>.png` they fall back to), or as one of a placed row (a
+        // season's face the base's, or two blocks painted alike), takes its layers
         let first = |k: usize| (0..k).find(|&e| p.faces[e].is_some() && p.faces[e] == p.faces[k]).map(|e| (None, e));
-        let placed_as = |k: usize| placed.iter().filter(|(o, _, _): &&Placed| o.0 == key.0).find_map(|(_, q, at)| (0..3).find(|&e| q.faces[e].is_some() && q.faces[e] == p.faces[k]).map(|e| at[e]));
+        let placed_as = |k: usize| met.get(&of(p.faces[k].as_ref()?))?.iter().find(|&&(r, e)| placed[r].1.faces[e] == p.faces[k]).map(|&(r, e)| placed[r].2[e]);
         let shared = |k: usize| first(k).or_else(|| placed_as(k).map(|l| (Some(l), k)));
         let n: u32 = (0..3).filter(|&k| shared(k).is_none()).filter_map(|k| p.faces[k].as_ref()).map(|f| f.variants.len() as u32).sum();
         if layers.len() as u32 + n > cap {
@@ -1938,6 +1955,11 @@ fn place(rows: Vec<((u16, usize), engine::textures::Painted)>, cap: u32) -> (Vec
                     layers.extend_from_slice(&f.variants);
                 }
                 (None, None) => {}
+            }
+        }
+        for (e, f) in p.faces.iter().enumerate() {
+            if let Some(f) = f {
+                met.entry(of(f)).or_default().push((placed.len(), e));
             }
         }
         placed.push((key, p, at));

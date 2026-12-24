@@ -44,6 +44,8 @@ const WORLD_H: f32 = 26.0;
 fn list_room(l: &Layout) -> usize {
     ((l.worlds[3] / WORLD_H).floor() as usize).max(1)
 }
+/// A found entry's row (`Book::found_rows`).
+const FOUND_H: f32 = 26.0;
 const HINT: &str = "Click: open   Drag: move   Wheel: scroll";
 const HINT_ITEM: &str = "Click: recipes   Right click: uses";
 const HINT_PONDER: &str = "Click: open this guide";
@@ -69,6 +71,8 @@ pub(crate) struct Layout {
     pub tabs: [f32; 4],
     /// The worlds' list left of the field, while a world's part is shown (`with_worlds`); else no width.
     pub worlds: [f32; 4],
+    /// The search field, in the title row.
+    pub find: [f32; 4],
     /// Map left: nodes, strip of what's next. Page right: head (icon, title) over `body`; hint under both.
     pub map: [f32; 4],
     pub field: [f32; 4],
@@ -106,6 +110,7 @@ pub(crate) fn layout(lw: f32, lh: f32) -> Layout {
         title: [x + PAD, y + 13.0, w - 2.0 * PAD, 24.0],
         tabs: [x + PAD, y + TITLE_H, w - 2.0 * PAD, TABS_H - 8.0],
         worlds: [map[0], map[1], 0.0, ih - STRIP_H],
+        find: [x + PAD + 14.0 + 8.0 * adv(BIG) + 12.0, y + 11.0, 260.0, 28.0],
         map,
         field: [map[0], map[1], map[2], ih - STRIP_H],
         strip: [map[0], map[1] + ih - STRIP_H, map[2], STRIP_H],
@@ -440,6 +445,10 @@ pub(crate) struct Book {
     pub page_scroll: f32,
     /// The worlds' list's first row, once the wheel or a click in it held it; None: it shows the world open.
     list: Option<usize>,
+    /// What is typed in the search: with any, the map's place lists the entries of every age it finds.
+    pub find: String,
+    /// The first found row shown.
+    pub found_from: usize,
     /// Where the pointer was while the map is dragged.
     pub drag: Option<(f32, f32)>,
     /// The entries done, by index (the ticks, ADR 0405): what the server said (`take`).
@@ -762,11 +771,37 @@ impl Book {
         (out, total, scroll)
     }
 
+    /// The entries the search finds: those whose title has it, then those whose icon's name or text does.
+    pub fn found(&self) -> Vec<usize> {
+        let find = self.find.trim().to_lowercase();
+        if find.is_empty() {
+            return Vec::new();
+        }
+        let has = |s: &str| s.to_lowercase().contains(&find);
+        let by = |k: &usize| {
+            let e = &JOURNAL.entries[*k];
+            if has(&e.title) { 0 } else if e.icon.is_some_and(|i| has(engine::items::ITEMS.name(i))) { 1 } else if has(&e.text) { 2 } else { 3 }
+        };
+        let mut v: Vec<usize> = (0..JOURNAL.entries.len()).filter(|k| by(k) < 3).collect();
+        v.sort_by_key(by);
+        v
+    }
+
+    /// The found entries' rows in the map's place, as many as fit.
+    fn found_rows(&self, l: &Layout) -> Vec<([f32; 4], usize)> {
+        let most = (l.field[3] / FOUND_H).floor() as usize;
+        self.found().into_iter().skip(self.found_from).take(most).enumerate().map(|(i, k)| ([l.field[0] + 4.0, l.field[1] + i as f32 * FOUND_H, l.field[2] - 8.0, FOUND_H], k)).collect()
+    }
+
     /// Everything clickable with its rect: tabs, field nodes, page slots, leads and guides in view.
     pub fn targets(&self, l: &Layout, guides: &Guides) -> Vec<([f32; 4], Target)> {
         let mut v: Vec<_> = self.tabs(l).into_iter().map(|(r, k)| (r, Target::Tab(k))).collect();
         v.extend(self.world_rows(l).into_iter().map(|(r, k, _)| (r, Target::Tab(k))));
-        v.extend(self.nodes(l).into_iter().filter(|n| within(n.0, l.field)).map(|(r, k)| (r, Target::Entry(k))));
+        if self.find.trim().is_empty() {
+            v.extend(self.nodes(l).into_iter().filter(|n| within(n.0, l.field)).map(|(r, k)| (r, Target::Entry(k))));
+        } else {
+            v.extend(self.found_rows(l).into_iter().map(|(r, k)| (r, Target::Entry(k))));
+        }
         for (r, part) in self.placed(l, guides).0 {
             match part {
                 Part::Items(items) => v.extend(items.iter().enumerate().map(|(i, &it)| (cell(r, i, SLOT), Target::Item(it)))),
@@ -812,6 +847,9 @@ impl Book {
         if inside(l.worlds, at) {
             self.list = Some(self.list_from(l).saturating_add_signed(3 * d as isize));
             self.list = Some(self.list_from(l));
+        } else if inside(l.map, at) && !self.find.trim().is_empty() {
+            let most = self.found().len().saturating_sub((l.field[3] / FOUND_H).floor() as usize);
+            self.found_from = (self.found_from as i32 + d).clamp(0, most as i32) as usize;
         } else if inside(l.map, at) {
             self.pan = self.pans(l);
             self.pan.1 += d as f32 * PITCH;
@@ -887,14 +925,19 @@ impl App {
     /// Click (`right` for right button): tab, entry, recipes (right: uses), guide; bare map grabs.
     pub(crate) fn book_click(&mut self, right: bool) {
         let (l, at) = (self.book_layout(), self.book_point(self.pointer));
+        self.search_on = inside(l.find, at);
         match self.book.hit(&l, &self.guide.guides, at) {
             Some(Target::Tab(t)) => {
                 // a click in the worlds' list leaves its rows where they are
                 let list = inside(l.worlds, at).then(|| self.book.list_from(&l));
+                self.book.find.clear();
                 self.book.turn(t);
                 self.book.list = list;
             }
-            Some(Target::Entry(k)) => self.book_go(k),
+            Some(Target::Entry(k)) => {
+                self.book.find.clear();
+                self.book_go(k);
+            }
             Some(Target::Item(i)) => {
                 self.lifted = None;
                 self.set_menu(Some(Menu::Inventory));
@@ -903,7 +946,7 @@ impl App {
             }
             Some(Target::Ponder(g)) => self.guide_open(&g),
             Some(Target::Track(k)) => self.book.track(k),
-            None if !right && inside(l.map, at) && !inside(l.worlds, at) => self.book.drag = Some(at),
+            None if !right && inside(l.map, at) && !inside(l.worlds, at) && self.book.find.is_empty() => self.book.drag = Some(at),
             None => {}
         }
     }
@@ -925,6 +968,7 @@ impl App {
         let k = self.book_zoom();
         let mut q = hud::Paint::new(p.w / k, p.h / k);
         draw(&self.book, &self.book_layout(), &mut q, &self.guide.guides, self.book_point(self.pointer), self.start.elapsed().as_secs_f32(), &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+        crate::inventory::search_field(&mut q, self.book_layout().find, &self.book.find, self.search_marks(&self.book.find));
         p.out.append(&mut q.out);
     }
 
@@ -1062,7 +1106,30 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
         }
         dx += PITCH;
     }
-    let nodes = b.nodes(l);
+    let finding = !b.find.trim().is_empty();
+    let rows = if finding { b.found_rows(l) } else { Vec::new() };
+    for &(r, k) in &rows {
+        if over_is(Target::Entry(k)) {
+            hud::cut(p, r[0], r[1], r[2], r[3], [1.0, 1.0, 1.0, 0.08]);
+        }
+        if let Some(i) = es[k].icon {
+            look(p, i, r[0] + 6.0, r[1] + 5.0, 16.0);
+        }
+        let age = age_head(&es[k].age);
+        let aw = age.chars().count() as f32 * hud::ADV * TEXT;
+        let cols = ((r[2] - 46.0 - aw) / (hud::ADV * TEXT)).max(0.0) as usize;
+        p.text_px(r[0] + 32.0, ty(r, TEXT), &fit(&es[k].title, cols), if b.done.contains(&k) { DONE } else { [0.97, 0.98, 0.99, 1.0] }, TEXT);
+        p.text_px(r[0] + r[2] - aw - 6.0, ty(r, TEXT), &age, dim, TEXT);
+    }
+    let all = if finding { b.found().len() } else { 0 };
+    if all > rows.len() {
+        let of = |n: usize| f[3] * n as f32 / all as f32;
+        p.rect(f[0] + f[2] - 3.0, f[1] + of(b.found_from), 3.0, of(rows.len()), faint(cyan, 0.5), 0);
+    }
+    if finding && rows.is_empty() {
+        p.text_px(l.field[0] + 10.0, l.field[1] + 10.0, "Nothing found", dim, TEXT);
+    }
+    let nodes = if finding { Vec::new() } else { b.nodes(l) };
     let frame = |k: usize| nodes.iter().find(|n| n.1 == k).map(|n| n.0);
     // the chosen entry's lines over the others'
     for lit in [false, true] {
@@ -1094,10 +1161,10 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     }
     // a thin bar along an edge the map runs over
     let (ex, pan) = (b.extent(), b.pans(l));
-    if ex.1 > f[3] {
+    if ex.1 > f[3] && !finding {
         p.rect(f[0] + f[2] - 3.0, f[1] + f[3] * pan.1 / ex.1, 3.0, f[3] * f[3] / ex.1, faint(cyan, 0.5), 0);
     }
-    if ex.0 > f[2] {
+    if ex.0 > f[2] && !finding {
         p.rect(f[0] + f[2] * pan.0 / ex.0, f[1] + f[3] - 3.0, f[2] * f[2] / ex.0, 3.0, faint(cyan, 0.5), 0);
     }
     // the strip: what to do next on this map, as many titles as fit (a group's name stands on its entries' pages)
@@ -1493,6 +1560,27 @@ mod tests {
         assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Leads(_)), NODE)), Some(Target::Entry(k("copper"))), "the first it leads to");
     }
 
+    #[test]
+    fn the_search_finds_entries_of_every_age() {
+        let l = layout(1280.0, 720.0);
+        let mut b = Book { find: "CHEST".into(), ..Default::default() };
+        assert_eq!(b.found().first(), Some(&k("chest")), "a title first");
+        let r = b.found_rows(&l)[0].0;
+        assert_eq!(b.hit(&l, &guides(), mid(r)), Some(Target::Entry(k("chest"))));
+        b.find = "power pole".into();
+        assert!(b.found().contains(&k("power-lines")), "of another tab than the one shown");
+        // more than fit are reached by the wheel
+        b.find = "power".into();
+        let (all, first) = (b.found().len(), b.found_rows(&l).len());
+        assert!(all > first, "{all} found, {first} fit");
+        b.scroll(&l, &guides(), mid(l.map), 1000);
+        assert_eq!(b.found_rows(&l).last().map(|r| r.1), b.found().last().copied());
+        b.find = " ".into();
+        assert!(b.found().is_empty() && b.hit(&l, &guides(), mid(r)) != Some(Target::Entry(k("chest"))));
+        // the field lies clear of the main path's count
+        assert!(l.find[0] + l.find[2] < l.title[0] + l.title[2] - 20.0 * hud::ADV * TEXT);
+    }
+
     /// Journal key on an item: its entry (by what makes, shows or seeks it), else its recipe page.
     #[test]
     fn an_item_finds_its_entry() {
@@ -1612,7 +1700,7 @@ mod tests {
     #[test]
     fn the_main_path_is_gold_and_comes_first() {
         let es = &JOURNAL.entries;
-        assert_eq!((rim(&es[k("flint")]), rim(&es[k("crusher")]), rim(&es[k("recipe:workbench")])), (GOLD, SLOT_INK, SLOT_INK));
+        assert_eq!((rim(&es[k("flint")]), rim(&es[k("sawmill")]), rim(&es[k("recipe:workbench")])), (GOLD, SLOT_INK, SLOT_INK));
         let next = Book::default().next();
         let optional = next.iter().position(|&k| !es[k].main).expect("an optional entry to start on");
         assert!(optional > 0 && next[optional..].iter().all(|&k| !es[k].main), "{next:?}");

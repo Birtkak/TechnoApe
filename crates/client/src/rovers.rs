@@ -1,0 +1,378 @@
+//! The rovers (ADR 0627, `engine::rover`) as this client sees them. The one this player drives is stepped here each frame and told to the
+//! server; the others are drawn between the last two places the server told, those lashed down in a ship with it. Who sits in one sees from
+//! its seat, the look turning along. The walk keys drive and steer, jump brakes, the dig button is the lamps, the place button or
+//! crouch gets out.
+// shortcut: no light or shadow of a rover's own boxes in the traced scene, as the carts; add it to `proxy` when that is missed
+use super::*;
+use engine::rover::{self as r, Drive, Order, Seen, Stick};
+
+/// How often the server is told where this player's is, seconds.
+const TELL_S: f64 = 0.05;
+/// A place told further off than this is there at once, m.
+const LEAP: f64 = 6.0;
+/// Its lamps' light.
+const LAMP: [f32; 3] = [2.2, 2.0, 1.65];
+/// How far its motors are heard, m.
+const HEARD: f64 = 40.0;
+/// Half its width, its height and half its length to aim at, m; and how far back of its middle its crate starts.
+const BOX: [f64; 3] = [0.9, 1.95, 1.5];
+const CRATE: f64 = -0.35;
+
+/// A rover near.
+pub(crate) struct Near {
+    seen: Seen,
+    /// Where it was drawn when it was last told of, and when that was.
+    from: Drive,
+    at: Instant,
+    /// Where it was drawn last frame, how fast it goes now (m/s, drawn), and the metres its wheels rolled.
+    last: DVec3,
+    speed: f64,
+    rolled: f64,
+}
+
+/// The rover this player drives.
+struct Mine {
+    id: u32,
+    now: Drive,
+    prev: Drive,
+    debt: f64,
+    lamp: bool,
+    put: u8,
+    told: Instant,
+    /// Metres since its wheels last threw dust.
+    dust: f64,
+}
+
+#[derive(Default)]
+pub(crate) struct Rovers {
+    near: std::collections::BTreeMap<u32, Near>,
+    mine: Option<Mine>,
+    /// Which way the one this player sits in faced last frame; since when it sits there; when it last asked out.
+    way: Option<DVec3>,
+    since: Option<Instant>,
+    out: Option<Instant>,
+    /// Steered by a film's script (`steer:<left>`).
+    film: f64,
+    /// The one looked at, and whether at its crate.
+    aim: Option<(u32, bool)>,
+}
+
+/// A rover to draw: its body, middle on the ground, axes (left, up, ahead), each wheel's place on its spring (m), how far they rolled and
+/// are turned (rad), and whether its lamps are lit.
+pub struct Shown {
+    pub body: usize,
+    pub at: DVec3,
+    pub axes: [DVec3; 3],
+    pub wheels: [f32; 4],
+    pub rolled: f32,
+    pub steer: f32,
+    pub lamp: bool,
+}
+
+fn between(a: &Drive, b: &Drive, k: f64) -> Drive {
+    Drive { pos: a.pos.lerp(b.pos, k), vel: b.vel, fwd: a.fwd.lerp(b.fwd, k).normalize_or(b.fwd), up: a.up.lerp(b.up, k).normalize_or(b.up), steer: a.steer + (b.steer - a.steer) * k, on: b.on }
+}
+
+/// Where a look from `eye` along `fwd` meets the rover `d`: how far, and whether on its crate.
+fn hit(d: &Drive, eye: DVec3, fwd: DVec3) -> Option<(f64, bool)> {
+    let (right, up, ahead) = d.axes();
+    let to = |v: DVec3| DVec3::new(v.dot(right), v.dot(up), v.dot(ahead));
+    let (o, v) = (to(eye - d.pos), to(fwd));
+    let (lo, hi) = (DVec3::new(-BOX[0], 0.0, -BOX[2]), DVec3::new(BOX[0], BOX[1], BOX[2]));
+    let (mut near, mut far) = (0.0f64, f64::MAX);
+    for k in 0..3 {
+        if v[k].abs() < 1e-9 {
+            if o[k] < lo[k] || o[k] > hi[k] {
+                return None;
+            }
+            continue;
+        }
+        let (a, b) = ((lo[k] - o[k]) / v[k], (hi[k] - o[k]) / v[k]);
+        (near, far) = (near.max(a.min(b)), far.min(a.max(b)));
+    }
+    (near <= far).then(|| (near, (o + v * near).z < CRATE))
+}
+
+impl App {
+    /// What the server told of the rovers (`ToClient::Rovers`).
+    pub(crate) fn told_rovers(&mut self, seen: Vec<Seen>, gone: Vec<u32>) {
+        let me = Some(self.globe.id);
+        for id in gone {
+            self.rovers.near.remove(&id);
+            self.rovers.mine.take_if(|m| m.id == id);
+        }
+        for s in seen {
+            let was = self.rovers.near.get(&s.id);
+            let drawn = was.and_then(|n| self.rover_at(n));
+            let from = drawn.filter(|d| s.aboard.is_none() && d.pos.distance(s.at.pos) < LEAP).unwrap_or(s.at);
+            let (last, speed, rolled) = was.map_or((from.pos, 0.0, 0.0), |n| (n.last, n.speed, n.rolled));
+            self.rovers.near.insert(s.id, Near { seen: s, from, at: Instant::now(), last, speed, rolled });
+            if s.seats[0] == me && s.aboard.is_none() {
+                if self.rovers.mine.as_ref().is_none_or(|m| m.id != s.id || m.put != s.put) {
+                    self.rovers.mine = Some(Mine { id: s.id, now: s.at, prev: s.at, debt: 0.0, lamp: s.lamp, put: s.put, told: Instant::now(), dust: 0.0 });
+                }
+            } else {
+                self.rovers.mine.take_if(|m| m.id == s.id);
+            }
+        }
+    }
+
+    /// Where a rover is drawn now; None in a ship not told of yet.
+    fn rover_at(&self, n: &Near) -> Option<Drive> {
+        if let Some(m) = self.rovers.mine.as_ref().filter(|m| m.id == n.seen.id) {
+            return Some(between(&m.prev, &m.now, (m.debt / phys::DT).min(1.0)));
+        }
+        if let Some(ship) = n.seen.aboard {
+            let s = self.rigid.get(&ship)?;
+            let (at, rot) = s.pose(self.posed_at);
+            let com = s.body.shape.as_ref().map_or(DVec3::ZERO, |s| s.com);
+            return Some(n.seen.at.moved(at + rot * (n.seen.at.pos - com), rot));
+        }
+        Some(between(&n.from, &n.seen.at, (n.at.elapsed().as_secs_f64() * engine::net::TICK_HZ).min(1.0)))
+    }
+
+    /// The rover this player sits in, and in which seat.
+    pub(crate) fn rover_in(&self) -> Option<(u32, usize)> {
+        self.seat?;
+        self.rover_seat(self.globe.id).map(|(n, k)| (n.seen.id, k))
+    }
+
+    fn rover_seat(&self, player: u32) -> Option<(&Near, usize)> {
+        self.rovers.near.values().find_map(|n| Some((n, n.seen.seats.iter().position(|s| *s == Some(player))?)))
+    }
+
+    /// The seat point, the way ahead and the up of the rover `player` sits in, and whether it drives.
+    pub(crate) fn rover_sits(&self, player: u32) -> Option<(DVec3, DVec3, DVec3, bool)> {
+        let (n, k) = self.rover_seat(player)?;
+        let d = self.rover_at(n)?;
+        Some((d.point(r::SEATS[k]), d.axes().2, d.up, k == 0))
+    }
+
+    /// Each frame: this player's rover driven on by the keys and told to the server; the player where its seat is drawn, its look
+    /// turned as far as the rover turned.
+    pub(crate) fn rover_ride(&mut self, dt: f64) {
+        let Some((id, _)) = self.rover_in() else {
+            (self.rovers.mine, self.rovers.way, self.rovers.since, self.rovers.out) = (None, None, None, None);
+            return;
+        };
+        self.rovers.since.get_or_insert_with(Instant::now);
+        let k = |a: Act| self.settings.held(&self.keys, a) as i32 as f64;
+        let still = self.menu.is_some() || self.typing.is_some();
+        let empty = self.rovers.near.get(&id).is_some_and(|n| n.seen.empty);
+        let stick = if still { Stick::default() } else { Stick { go: k(Act::Forward) - k(Act::Back) + self.act_walk as i32 as f64, left: k(Act::Left) - k(Act::Right) + self.rovers.film, brake: self.settings.held(&self.keys, Act::Jump) || self.act_jump, empty } };
+        if !still && self.settings.held(&self.keys, Act::Down) {
+            self.rover_out();
+        }
+        let (mut knock, mut dust) = (None, None);
+        if let Some(m) = self.rovers.mine.as_mut().filter(|m| self.world.loaded(self.world.block_at(m.now.pos).body as usize)) {
+            m.debt += dt.min(0.1);
+            while m.debt >= phys::DT {
+                m.debt -= phys::DT;
+                m.prev = m.now;
+                let up = phys::up(&self.world, m.now.pos);
+                let (fell, flew) = (-m.now.vel.dot(up), !m.now.on);
+                let struck = r::step(&self.world, &mut m.now, stick, phys::DT).1;
+                let hard = struck.max(if flew && m.now.on { fell } else { 0.0 });
+                if hard > 1.5 {
+                    knock = Some(hard);
+                }
+                if m.now.on {
+                    m.dust += m.now.speed().abs() * phys::DT;
+                }
+            }
+            // (dust off the back wheels, a puff every metre or so, only at some speed)
+            if m.dust > 1.2 {
+                m.dust = 0.0;
+                dust = (m.now.speed().abs() > 4.0).then(|| [-1.0, 1.0].map(|s| m.now.point([s * r::TRACK, 0.05, -r::BASE * m.now.speed().signum()])));
+            }
+            if m.told.elapsed().as_secs_f64() >= TELL_S {
+                m.told = Instant::now();
+                self.link.send(ToServer::Rover(Order::Drive { id, at: m.now, lamp: m.lamp }));
+            }
+        }
+        let Some((seat, way, _, _)) = self.rover_sits(self.globe.id) else { return };
+        if let Some(hard) = knock {
+            self.audio.play("rover.knock", Some(seat), (hard / 8.0).clamp(0.15, 1.0) as f32, 1.0, true);
+        }
+        for p in dust.into_iter().flatten() {
+            self.wheel_dust(p);
+        }
+        let up = phys::up(&self.world, seat);
+        let way = way.reject_from(up).normalize_or_zero();
+        let was = self.rovers.way.replace(way).unwrap_or_else(|| {
+            // (just got in: the look goes ahead)
+            self.pitch = -0.1;
+            phys::tangent(self.me.fwd, up, self.me.fwd)
+        });
+        self.turn += was.cross(way).dot(up).atan2(was.dot(way));
+        // (nowhere to stand up to: the server puts who leaves beside it)
+        (self.me.pos, self.prev, self.smooth, self.seat) = (seat, seat, DVec3::ZERO, Some((seat, DVec3::INFINITY)));
+        self.seat_told = self.seat;
+    }
+
+    /// Asks the server to let this player out, not more often than twice a second.
+    fn rover_out(&mut self) {
+        if self.rovers.out.is_none_or(|t| t.elapsed().as_secs_f64() > 0.5) {
+            self.rovers.out = Some(Instant::now());
+            self.link.send(ToServer::Rover(Order::Leave));
+        }
+    }
+
+    /// The buttons in a rover, or on one looked at, or with one in hand (`put`: the uses that go first have passed); false: not its.
+    pub(crate) fn rover_act(&mut self, a: &str) -> bool {
+        if self.menu.is_some() || self.typing.is_some() {
+            return false;
+        }
+        if let Some(x) = a.strip_prefix("steer:").and_then(|x| x.parse().ok()) {
+            self.rovers.film = x;
+            return true;
+        }
+        if self.rover_in().is_some() {
+            match a {
+                "R" => self.rover_out(),
+                "L" => {
+                    if let Some(m) = self.rovers.mine.as_mut() {
+                        m.lamp = !m.lamp;
+                    }
+                }
+                "l" | "r" | "b" | "q" | "fly" => {}
+                _ => return false,
+            }
+            return true;
+        }
+        let (Some((id, crate_)), "L" | "R") = (self.rovers.aim, a) else { return false };
+        self.link.send(ToServer::Rover(if a == "L" { Order::Take(id) } else if crate_ { Order::Open(id) } else { Order::Ride(id) }));
+        self.swung(self.start.elapsed().as_secs_f64(), if a == "L" { engine::hand::Swing::Strike } else { engine::hand::Swing::Place });
+        true
+    }
+
+    /// Each frame: the rover looked at within reach, nothing before it.
+    pub(crate) fn rover_aimed(&mut self, eye: DVec3, fwd: DVec3, idle: bool) {
+        let before = self.aim.map_or(f64::MAX, |(b, _)| self.world.block_centre(b).distance(eye) - 0.5);
+        let aim = if idle || self.hammer && self.creative {
+            None
+        } else {
+            let hits = self.rovers.near.values().filter_map(|n| {
+                let d = self.rover_at(n)?;
+                let (t, c) = hit(&d, eye, fwd)?;
+                (t < before.min(engine::items::BENCH_REACH) && d.pos.distance(self.me.pos) <= engine::items::BENCH_REACH).then_some((t, n.seen.id, c))
+            });
+            hits.min_by(|a, b| a.0.total_cmp(&b.0)).map(|x| (x.1, x.2))
+        };
+        self.rovers.aim = aim;
+    }
+
+    /// What is written over the rover looked at.
+    pub(crate) fn rover_name(&self) -> Option<String> {
+        let (id, crate_) = self.rovers.aim?;
+        let n = self.rovers.near.get(&id)?;
+        Some(if crate_ { "Rover's crate".into() } else { format!("Rover, battery {}%", n.seen.battery) })
+    }
+
+    /// The block looked at with a rover in hand: it goes on it.
+    pub(crate) fn rover_goes(&self) -> Option<Block> {
+        let (hit, _) = self.aim.filter(|_| self.dead.is_none() && !self.hammer)?;
+        let item = self.inv.get(self.slot).copied().flatten()?.item;
+        (engine::items::ITEMS.named(r::ITEM) == Some(item) && self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH + 1.0).then_some(hit)
+    }
+
+    /// The rover in hand put on the block `b`.
+    pub(crate) fn put_rover(&mut self, b: Block) {
+        // (the slot in hand first, as a strike's)
+        if self.hand_sent != Some(self.slot) {
+            self.link.send(ToServer::Hand(self.slot as u8));
+            self.hand_sent = Some(self.slot);
+        }
+        self.link.send(ToServer::Strike(b));
+        self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
+    }
+
+    /// The rovers to draw (`Models::rovers`), their wheels rolled on by the way they went since the last frame.
+    pub(crate) fn rovers_shown(&mut self, dt: f64) -> Vec<Shown> {
+        let mut near = std::mem::take(&mut self.rovers.near);
+        self.rovers.near = Default::default();
+        let mut out = Vec::new();
+        for n in near.values_mut() {
+            let Some(d) = self.rover_at(n) else { continue };
+            let (right, up, ahead) = d.axes();
+            let went = d.pos - n.last;
+            n.last = d.pos;
+            let went = if went.length() > LEAP || n.seen.aboard.is_some() { 0.0 } else { went.dot(ahead) };
+            n.rolled += went;
+            n.speed += (went / dt.max(1e-3) - n.speed) * (dt * 8.0).min(1.0);
+            let mine = self.rovers.mine.as_ref().filter(|m| m.id == n.seen.id);
+            out.push(Shown {
+                body: self.world.frame_at(d.pos),
+                at: d.pos,
+                axes: [-right, up, ahead],
+                wheels: if n.seen.aboard.is_some() { [0.0; 4] } else { r::wheels(&self.world, &d).map(|h| h as f32) },
+                rolled: (n.rolled / r::WHEEL).rem_euclid(std::f64::consts::TAU) as f32,
+                steer: d.steer as f32,
+                lamp: mine.map_or(n.seen.lamp, |m| m.lamp),
+            });
+        }
+        self.rovers.near = near;
+        out
+    }
+
+    /// The light of the rovers' lamps, ahead of each and short of a wall.
+    pub(crate) fn rover_lamps(&self) -> Vec<(u16, DVec3, [f32; 3])> {
+        let lit = self.models.rovers.iter().filter(|s| s.lamp && s.body < self.world.bodies.len());
+        lit.map(|s| {
+            let at = |d: f64| s.at + s.axes[1] * 0.9 + s.axes[2] * (r::LONG + d);
+            let open = |d: &f64| !BLOCKS.solid(self.world.block(self.world.block_at(at(*d))));
+            (s.body as u16, at([2.5, 1.5, 0.7].into_iter().find(open).unwrap_or(0.1)), LAMP)
+        }).collect()
+    }
+
+    /// How loud the rovers' motors are at `ear`, `air` the share of sound the air carries: one's own is felt through its seat.
+    pub(crate) fn rover_hum(&self, ear: DVec3, air: f32) -> f32 {
+        let mine = self.rover_in().map(|m| m.0);
+        let one = |n: &Near| {
+            let far = (1.0 - n.last.distance(ear) / HEARD).max(0.0) as f32;
+            let pace = (n.speed.abs() / r::FAST).min(1.0) as f32;
+            pace.sqrt() * far * far * if mine == Some(n.seen.id) { air.max(0.5) } else { air }
+        };
+        self.rovers.near.values().map(one).fold(0.0, f32::max)
+    }
+}
+
+/// Its battery over the hotbar while this player sits in one, and the keys for the first seconds.
+pub(crate) fn draw(app: &App, paint: &mut hud::Paint) {
+    let Some((id, seat)) = app.rover_in() else { return };
+    let Some(n) = app.rovers.near.get(&id) else { return };
+    let (w, cx) = (190.0, paint.w / 2.0);
+    let (x, y) = (cx - w / 2.0, paint.h - 194.0);
+    let left = n.seen.battery as f32 / 100.0;
+    let low = left < 0.15;
+    hud::glass(paint, x, y, w, 26.0);
+    // a battery: its case, its pole and what is in it
+    let (bx, by, bw, bh) = (x + 10.0, y + 7.0, 104.0, 12.0);
+    paint.rect(bx, by, bw, bh, [0.10, 0.14, 0.19, 0.95], 0);
+    paint.rect(bx + bw, by + 3.0, 3.0, bh - 6.0, [0.6, 0.68, 0.75, 0.9], 0);
+    let ink = if low { [0.95, 0.36, 0.26, 1.0] } else { [0.36, 0.85, 0.48, 1.0] };
+    paint.rect(bx + 1.0, by + 1.0, (bw - 2.0) * left, bh - 2.0, ink, 0);
+    let say = if n.seen.empty { "Empty".to_string() } else { format!("{}%{}", n.seen.battery, if n.seen.filling { " +" } else { "" }) };
+    paint.text_px(bx + bw + 14.0, y + 8.0, &say, [0.92, 0.96, 1.0, 1.0], hud::SMALL);
+    let mid = |paint: &mut hud::Paint, y: f32, s: &str, c: [f32; 4]| paint.text_px(cx - hud::text_width(s) / 2.0, y, s, c, hud::SMALL);
+    if n.seen.empty {
+        mid(paint, y - 20.0, "It still crawls. The sun fills it, or a rover charger.", [1.0, 0.85, 0.7, 0.95]);
+    }
+    let age = app.rovers.since.map_or(f32::MAX, |t| t.elapsed().as_secs_f32());
+    if age < 10.0 {
+        let c = [1.0, 1.0, 1.0, 0.85 * (10.0 - age).min(1.0)];
+        let s = if seat == 0 { "Walk keys drive   Jump: brake   Left click: lamps   Right click: get out" } else { "Right click: get out" };
+        mid(paint, y - 40.0, s, c);
+    }
+}
+
+#[test]
+fn the_look_finds_a_rover_and_its_crate() {
+    let d = Drive { pos: DVec3::ZERO, vel: DVec3::ZERO, fwd: DVec3::X, up: DVec3::Z, steer: 0.0, on: true };
+    let eye = DVec3::new(0.8, 3.0, 1.4);
+    let (t, c) = hit(&d, eye, DVec3::new(0.0, -1.0, -0.2).normalize()).expect("from the side at its nose");
+    assert!((2.0..2.3).contains(&t) && !c);
+    let behind = DVec3::new(-3.5, 0.0, 1.4);
+    assert_eq!(hit(&d, behind, DVec3::new(1.0, 0.0, -0.2).normalize()).map(|h| h.1), Some(true), "its crate from behind");
+    assert!(hit(&d, eye, DVec3::Y).is_none() && hit(&d, eye, DVec3::Z).is_none());
+}

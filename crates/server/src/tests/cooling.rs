@@ -508,3 +508,18 @@ fn an_ammonia_radiator_cools_a_machine_without_water() {
     println!("one ammonia radiator: {t:.0} C, drawing {drawn:.2}");
     assert!(t < co::HOT && drawn > 0.99, "{t} {drawn}");
 }
+
+/// It carries heat out alone: at Mercury's noon a cold casing with one on it warms no faster than a bare one.
+#[test]
+fn an_ammonia_radiator_lets_no_heat_in() {
+    let mut s = baked();
+    let at = over_land(&s);
+    put(&mut s, &[(at(0, 0, 0), "electrolyser"), (at(1, 0, 0), "ammonia radiator"), (at(8, 0, 0), "electrolyser")]);
+    let ks = [key(at(0, 0, 0)), key(at(8, 0, 0))];
+    for k in ks {
+        s.cool.heat.insert(k, -60.0);
+    }
+    wait(&mut s, 5.0);
+    let t = ks.map(|k| s.cool.heat[&k]);
+    assert!(t[0] > -60.0 && (t[0] - t[1]).abs() < 0.1, "{t:?}");
+}

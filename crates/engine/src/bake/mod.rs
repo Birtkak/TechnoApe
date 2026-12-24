@@ -10,7 +10,11 @@ pub mod climate;
 pub mod crusts;
 pub mod dwarfs;
 pub mod grid;
+pub mod europa;
+pub mod ganymede;
 pub mod icy;
+pub mod io;
+pub mod jovian;
 pub mod land;
 mod lanes;
 pub mod life;
@@ -26,7 +30,9 @@ pub mod rock;
 pub mod rubble;
 mod steps;
 pub mod triton;
+pub mod saturn;
 pub mod swamp;
+pub mod titan;
 pub mod ground;
 pub mod volcano;
 
@@ -262,7 +268,7 @@ impl Map {
         }
         let cells = 6 * m.m as usize * m.m as usize;
         if let Some(c) = &mut m.climate {
-            (c.forces, c.hot) = (m.version < 100 || venus::is(m.version), venus::is(m.version));
+            (c.forces, c.hot, c.cold) = (m.version < 100 || venus::is(m.version) || titan::is(m.version), venus::is(m.version), titan::is(m.version));
             c.check()?;
         }
         let known = (18..=VERSION).contains(&m.version) || luna::is(m.version) || mars::is(m.version) || icy::is(m.version) || mercury::is(m.version) || venus::is(m.version) || crusts::is(m.version);
@@ -760,7 +766,7 @@ pub fn part(stage: &'static str, f: f32) {
 
 /// Whether a map of version `v` was baked with maths that rounds the same on every system (`world::SAME_MATHS`).
 fn same_maths(v: u32) -> bool {
-    [VERSION, BEFORE_FALLS, luna::VERSION, mars::VERSION, icy::VERSION, venus::VERSION, mercury::VERSION].contains(&v) || crusts::is(v)
+    [VERSION, BEFORE_FALLS, luna::VERSION, mars::VERSION, icy::VERSION, venus::VERSION, venus::BEFORE_PLUMES, mercury::VERSION].contains(&v) || crusts::is(v)
 }
 
 /// The map of version `v`, from before `world::SAME_MATHS`, that `f` bakes: with the system's own maths, as it was.
