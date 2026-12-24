@@ -6638,7 +6638,8 @@ amount = 0.25
 # touch only to a transformer or another pole. Their models stand taller than their cell (a pole's wire hangs 4.4 m over its cell).
 [[block]]
 id = 1600
-name = "transformer"
+name = "pole transformer"
+was = ["transformer"]
 model = "transformer"
 tip = ["Steps 240 V up to a pole line's 11 kV, and back down", "Up to 100 kW through it"]
 hardness = 3.0
@@ -10122,3 +10123,185 @@ sound = "metal"
 colour = [0.30, 0.33, 0.38]
 colour2 = [0.95, 0.72, 0.16]
 pattern = "frame"
+
+# The metal chests (ADR 0636, bugs/2026-12-23_20-12-31): the wooden chest of plates, which no fire burns; they hold as much, 18 slots.
+# shortcut: every chest holds `items::CHEST_SLOTS`; give a holder its own number of slots when a larger one is wanted.
+[[block]]
+id = 3510
+name = "copper chest"
+model = "copper chest"
+window = "chest"
+tip = ["Holds as much as a wooden chest, and does not burn"]
+hardness = 2.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.42, 0.28]
+colour2 = [0.42, 0.22, 0.14]
+pattern = "frame"
+metal = 0.3
+
+[[block]]
+id = 3511
+name = "iron chest"
+model = "iron chest"
+window = "chest"
+tip = ["Holds as much as a wooden chest, and does not burn"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.55, 0.56, 0.58]
+colour2 = [0.3, 0.3, 0.32]
+pattern = "frame"
+metal = 0.3
+
+[[block]]
+id = 3512
+name = "steel chest"
+model = "steel chest"
+window = "chest"
+tip = ["Holds as much as a wooden chest, and does not burn"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.4, 0.45, 0.52]
+colour2 = [0.22, 0.25, 0.3]
+pattern = "frame"
+metal = 0.3
+
+# The dev generator (ADR 0636, bugs/2026-12-23_20-26-55): power for trying things in creative, 10 MW for nothing; no recipe makes it.
+[[block]]
+id = 3513
+name = "dev generator"
+tip = ["For creative: 10 MW, always", "yellow: Touch it with a machine or a cable"]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.95, 0.35, 0.75]
+colour2 = [0.12, 0.10, 0.16]
+pattern = "frame"
+light = [0.8, 0.25, 0.6]
+
+# A ship's landing legs and the ladders hanging under it, drawn up while it flies (`ship::draw_gear`): a column's topmost block as `folded`, the
+# rest of it as `stowed`; each drops the block it is of. None is ever placed.
+
+[[block]]
+id = 3514
+name = "folded landing leg"
+model = "folded landing leg"
+solid = false
+drops = "landing leg"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+metal = 0.4
+colour = [0.62, 0.64, 0.67]
+colour2 = [0.3, 0.31, 0.33]
+pattern = "frame"
+
+[[block]]
+id = 3515
+name = "folded iron ladder"
+model = "folded iron ladder"
+solid = false
+see = "cutout"
+drops = "iron ladder"
+climb = true
+turns = [3516, 3517, 3518]
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.6
+colour = [0.42, 0.42, 0.44]
+colour2 = [0.26, 0.26, 0.28]
+pattern = "plain"
+
+[[block]]
+id = 3519
+name = "folded ladder"
+model = "folded ladder"
+solid = false
+see = "cutout"
+drops = "ladder"
+climb = true
+turns = [3520, 3521, 3522]
+loose = true
+sound = "wood"
+colour = [0.55, 0.4, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+burns = 30.0
+catches = 0.1
+
+[[block]]
+id = 3523
+name = "stowed landing leg"
+model = "stowed gear"
+solid = false
+drops = "landing leg"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+metal = 0.4
+colour = [0.62, 0.64, 0.67]
+colour2 = [0.3, 0.31, 0.33]
+pattern = "frame"
+
+[[block]]
+id = 3524
+name = "stowed landing foot"
+model = "stowed gear"
+solid = false
+drops = "landing foot"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+metal = 0.4
+colour = [0.62, 0.64, 0.67]
+colour2 = [0.3, 0.31, 0.33]
+pattern = "frame"
+
+[[block]]
+id = 3525
+name = "stowed iron ladder"
+model = "stowed gear"
+solid = false
+see = "cutout"
+drops = "iron ladder"
+climb = true
+turns = [3526, 3527, 3528]
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.6
+colour = [0.42, 0.42, 0.44]
+colour2 = [0.26, 0.26, 0.28]
+pattern = "plain"
+
+[[block]]
+id = 3529
+name = "stowed ladder"
+model = "stowed gear"
+solid = false
+see = "cutout"
+drops = "ladder"
+climb = true
+turns = [3530, 3531, 3532]
+loose = true
+sound = "wood"
+colour = [0.55, 0.4, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+burns = 30.0
+catches = 0.1

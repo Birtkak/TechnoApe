@@ -242,6 +242,22 @@ impl ApplicationHandler for App {
                     }
                     return;
                 }
+                // the journal's and the guides' search, while it takes the keys: Enter opens the first it found, Esc lets it go
+                if self.search_on && matches!(self.menu, Some(Menu::Book | Menu::Guide)) && state == ElementState::Pressed {
+                    match code {
+                        KeyCode::Escape => self.act("unfocus"),
+                        KeyCode::Enter | KeyCode::NumpadEnter => self.find_first(),
+                        KeyCode::F3 => self.act("f3"),
+                        KeyCode::F9 => self.act("f9"),
+                        _ if field_key.is_some() => self.act(field_key.as_deref().unwrap()),
+                        _ => {
+                            if let Some(t) = text.filter(|t| !t.is_empty() && !t.chars().any(char::is_control)) {
+                                self.act(&format!("type:{t}"));
+                            }
+                        }
+                    }
+                    return;
+                }
                 // the guide's key (ADR 0239): held over a thing opens its guide, in a guide it closes it (not while
                 // creative's search tab types)
                 // (in the world the key's other actions still go through `bind_event`)
@@ -1147,6 +1163,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         hooks: Default::default(),
         hook: None,
         person: 0,
+        before_helm: None,
         seen: Default::default(),
         strode: 0.0,
         worn: Default::default(),

@@ -403,7 +403,7 @@ carries = 300000.0
 # it joins both the low cables and machines and the high poles by touch. 100 kW (a pole transformer's 100 kVA); its windings lose about
 # 1 % at that, as a metre of 4 mm2 copper at 240 V.
 [[machine]]
-block = "transformer"
+block = "pole transformer"
 kind = "wire"
 copper = 4.0
 carries = 100000.0
@@ -821,3 +821,10 @@ watts = 200000.0
 block = "rover charger"
 kind = "use"
 watts = 2000.0
+
+# The dev generator (ADR 0636): creative's, more than any one machine draws.
+[[machine]]
+block = "dev generator"
+kind = "dynamo"
+watts = 10000000.0
+steady = true

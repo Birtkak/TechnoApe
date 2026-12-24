@@ -415,6 +415,10 @@ pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
         let tool = engine::items::tool(Some(l.stack)).is_some();
         let is_item = item >= engine::items::ITEM_BASE;
         if let Some(half) = footprint(&name, is_item, tool) {
+            // (fallen upside down it stands on its box's other side: a bucket drawn from there on down was in the ground,
+            // bugs/2026-12-23_19-49-25)
+            let over = (rot * DVec3::Z).dot(pos - centre) < 0.0;
+            let rot = if over { rot * DQuat::from_rotation_x(std::f64::consts::PI) } else { rot };
             let up = rot * DVec3::Z;
             let floor = pos - up * (l.size.z * 0.5);
             let fit = (if tool { TOOL_LIES_M } else { LIES_M } * 0.5 / half).min(LARGER);

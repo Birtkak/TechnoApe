@@ -379,6 +379,9 @@ Rejected: muffling more under water (already done); a whoosh for every cell of a
 would hiss without end). Open: falling water that is not a river (stored water moving) is heard as calm; a
 hanging lantern swaying in the wind; all levels are taste defaults nobody has heard.
 
+### In a vacuum the engines sound only in a cabin (ADR 0635, 2026-12-23)
+`ship.engine` was 0.6 for anyone aboard in space. It is 0.25 in a shut cabin with life support (looked at twice a second) and silent anywhere else.
+
 ## The Studio's Sounds and Effects pages (`crates/studio`)
 - A save touches only its own row (`rows.rs`): a row runs from its `[[header]]` line to its last line of its own
   (blank lines and comments after it belong to what follows). The save puts the new text there in the file's own

@@ -2371,10 +2371,10 @@ out = ["circuit breaker", 1]
 # The transformer and the power poles ([draft]): a transformer is coils of copper wire on a core of steel plate, porcelain bushings
 # on its top; a pole a log or steel plate, a crossarm of porcelain insulators and the copper of its line.
 [[recipe]]
-name = "transformer"
+name = "pole transformer"
 grid = ["IWI", "SWS", "SSS"]
 key = { I = "porcelain insulator", W = "copper wire", S = "steel plate" }
-out = ["transformer", 1]
+out = ["pole transformer", 1]
 
 # The line coil ([draft]): two coils of copper wire wound on a reel of sticks.
 [[recipe]]
@@ -4746,7 +4746,7 @@ out = ["busway", 4]
 [[recipe]]
 name = "grid transformer"
 grid = ["IUI", "TUT", "SSS"]
-key = { I = "porcelain insulator", U = "refined copper", T = "transformer", S = "steel plate" }
+key = { I = "porcelain insulator", U = "refined copper", T = "pole transformer", S = "steel plate" }
 out = ["grid transformer", 1]
 
 [[recipe]]
@@ -5402,3 +5402,22 @@ name = "docking clamp"
 grid = ["HMH", "SCS", "SSS"]
 key = { H = "hull panel", M = "electric motor", C = "circuit board", S = "steel plate" }
 out = ["docking clamp", 1]
+
+# The metal chests (ADR 0636): eight plates round a wooden one.
+[[recipe]]
+name = "copper chest"
+grid = ["PPP", "PCP", "PPP"]
+key = { C = "chest", P = "copper plate" }
+out = ["copper chest", 1]
+
+[[recipe]]
+name = "iron chest"
+grid = ["PPP", "PCP", "PPP"]
+key = { C = "chest", P = "iron plate" }
+out = ["iron chest", 1]
+
+[[recipe]]
+name = "steel chest"
+grid = ["PPP", "PCP", "PPP"]
+key = { C = "chest", P = "steel plate" }
+out = ["steel chest", 1]

@@ -328,6 +328,8 @@ pub struct Ambience {
     /// the light at the last look and whether it was growing (`morning`)
     light: f32,
     growing: bool,
+    /// Whether the head is in a ship's shut cabin, and when that is looked at again, seconds.
+    pub cabin: (f64, bool),
     /// steps taken with a lantern in hand (`rattle`)
     steps: u32,
     /// Last look (`near`), cave depth (`cave`), aridity (`arid`), time taken (seconds), longest take (microseconds).
