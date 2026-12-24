@@ -100,8 +100,10 @@ impl App {
         self.audio.ear = [p.pos, p.fwd.cross(p.up).normalize_or_zero(), p.up, p.fwd];
         // (a gas planet's air carries sound as Terra's does)
         let air = self.world.deep_at(p.pos).map_or(air, |a| air.max(a.share as f32));
-        self.audio.carry = [air, air.max(0.4), 1.0][self.settings.at(S::SpaceSound).min(2)];
-        self.audio.dull = if self.world.water_surface(p.pos).is_some() { 0.8 } else { 0.0 };
+        // (and so does water, under Europa's ice too)
+        let wet = self.world.water_surface(p.pos).is_some();
+        self.audio.carry = if wet { 1.0 } else { [air, air.max(0.4), 1.0][self.settings.at(S::SpaceSound).min(2)] };
+        self.audio.dull = if wet { 0.8 } else { 0.0 };
         self.audio.listen(&|q| BLOCKS.get(self.world.block(self.world.block_at(q))).is_some_and(|d| d.solid && !d.soft), &|q| {
             self.world.bodies[self.world.nearest(q)].over_top(q)
         });
@@ -185,7 +187,7 @@ impl App {
         self.audio.hold("water.fall", fall);
         self.audio.hold("water.calm", calm * air);
         self.audio.hold("lava", lava * air);
-        self.audio.hold("underwater", underwater * air);
+        self.audio.hold("underwater", underwater);
         self.audio.hold("sea.drone", if under { self.deep_hum(p.pos) } else { 0.0 });
         // ship engines near (ADR 0635)
         self.audio.hold("ship.engine", if title { 0.0 } else { self.liftoff.roar * air.max(hull) });

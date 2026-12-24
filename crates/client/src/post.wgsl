@@ -450,21 +450,24 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
 }
 
 // The lamps in the sea under Europa's ice (client ocean.rs `sea_lights`), in `u.jets`: x stays 0 there, z how many beams, w how many glows; for each
-// beam where it starts from the camera, whither, its light; then for each glow its place and strength, its colour.
+// beam where it starts from the camera and how far to the rock before it, whither, its light; then for each glow its place and strength, its colour.
 const SEA_BEAMS: u32 = 4u;
 // how much of a beam goes `l` (a unit's) off its axis `a`: a bright heart and a soft edge, about 17 degrees to its side
 fn sea_cone(l: vec3f, a: vec3f) -> f32 {
     let x = dot(l, a);
     return 0.75 * smoothstep(0.952, 0.975, x) + 0.6 * smoothstep(0.965, 0.998, x);
 }
-// The beams' light on what stands at `p` with normal `n`. (shortcut: without shadows; the eye is near the lamp, so what it hides is hidden)
+// how much of a beam is left `r` m on, whose middle meets the rock at `far`: its edge may go on by a slanting wall, but not through a floor.
+// (shortcut: it casts no shadows else)
+fn sea_ends(r: f32, far: f32) -> f32 { return smoothstep(1.7 * far + 9.0, 1.3 * far + 4.0, r); }
+// The beams' light on what stands at `p` with normal `n`
 fn sea_lit(p: vec3f, n: vec3f) -> vec3f {
     var sum = vec3f(0.0);
     for (var k = 0u; k < u32(u.jets[0].z); k++) {
         let v = p - u.jets[1u + 3u * k].xyz;
         let d = max(length(v), 0.3);
         let l = v / d;
-        sum += u.jets[3u + 3u * k].rgb * sea_cone(l, u.jets[2u + 3u * k].xyz) * max(-dot(n, l), 0.0) * exp(-d * u.amb.y) / (1.0 + 0.003 * d * d);
+        sum += u.jets[3u + 3u * k].rgb * sea_cone(l, u.jets[2u + 3u * k].xyz) * max(-dot(n, l), 0.0) * exp(-d * u.amb.y) / (1.0 + 0.003 * d * d) * sea_ends(d, u.jets[1u + 3u * k].w);
     }
     return sum;
 }
@@ -489,7 +492,7 @@ fn sea_glow(d: vec3f, dist: f32, j: f32) -> vec3f {
             let t = m + w * tan(a0 + (f32(i) + j) * step);
             let v = d * t - at;
             let r = max(length(v), 0.2);
-            s += sea_cone(v / r, u.jets[2u + 3u * k].xyz) * exp(-(r + t) * u.amb.y) * smoothstep(55.0, 35.0, r);
+            s += sea_cone(v / r, u.jets[2u + 3u * k].xyz) * exp(-(r + t) * u.amb.y) * smoothstep(55.0, 35.0, r) * sea_ends(r, u.jets[1u + 3u * k].w);
         }
         sum += u.jets[3u + 3u * k].rgb * vec3f(0.55, 0.9, 1.0) * s * step * 50.0 / w * 0.016;
     }
@@ -497,9 +500,11 @@ fn sea_glow(d: vec3f, dist: f32, j: f32) -> vec3f {
         let g = u.jets[1u + 3u * SEA_BEAMS + 2u * k];
         let m = dot(g.xyz, d);
         let h = sqrt(max(dot(g.xyz, g.xyz) - m * m, 0.0) + 0.12);
+        // (none of one behind the rock)
+        let seen = smoothstep(-3.0, -0.5, dist - m);
         // a lamp's light over its distance squared, added up along the ray; most of it kept near, so that it stays dark between them
         let s = (atan((dist - m) / h) + atan(m / h)) / h;
-        sum += u.jets[2u + 3u * SEA_BEAMS + 2u * k].rgb * g.w * max(s, 0.0) * (0.6 * exp(-h / 3.5) + 0.4 * exp(-h / 24.0)) * exp(-max(m, 0.0) * u.amb.y);
+        sum += u.jets[2u + 3u * SEA_BEAMS + 2u * k].rgb * g.w * seen * max(s, 0.0) * (0.6 * exp(-h / 3.5) + 0.4 * exp(-h / 24.0)) * exp(-max(m, 0.0) * u.amb.y);
     }
     return sum;
 }

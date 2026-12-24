@@ -695,7 +695,10 @@ impl App {
         let others: Vec<_> = others_held.iter().map(|o| o.1).chain(self.rover_lamps()).chain(self.ocean.lamps()).collect();
         // (in the sea under the ice the lamps are beams, and what glows has light round it)
         if fog == crate::ocean::FOG && !title && cf < self.world.bodies.len() {
-            jets = self.sea_lights(held.as_ref(), p.pos, p.fwd, cams[cf].1);
+            // (a lamp in a hand shines where its holder looks, whatever the camera does)
+            let theirs = others_held.iter().filter_map(|o| Some((o.1, DVec3::from_array(self.globe.others.iter().find(|p| p.id == o.0)?.fwd.map(f64::from)))));
+            let hands: Vec<_> = held.iter().map(|h| (*h, eye.fwd)).chain(theirs).collect();
+            jets = self.sea_lights(&hands, p.pos, cams[cf].1);
         }
         // a held lamp's rays pass through its holder's body (ADR 0119): its place in the proxies plus one
         let holders: Vec<(DVec3, f32)> = held.iter().map(|h| (h.1, crate::proxy::holder(&proxies, self.globe.id))).chain(others_held.iter().map(|o| (o.1 .1, crate::proxy::holder(&proxies, o.0)))).collect();

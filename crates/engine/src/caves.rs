@@ -50,7 +50,7 @@ pub enum Shape {
     Joint,
     /// The halls of a sea under ice (`bake::crusts::sea_under`): wide, all at one depth, running into each other, full.
     Under,
-    /// A trench under those halls: a drop out of the floor of one, and from its foot a canyon that winds down.
+    /// A trench under those halls: a drop out of the floor of one, at its foot two ledges, and past them a chasm.
     Abyss,
     /// The other worlds' (`hollows`): a wide lava tube with fallen stretches, a crack in ice or rock, halls in a row, a net of passages.
     Flow,

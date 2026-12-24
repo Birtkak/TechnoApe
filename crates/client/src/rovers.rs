@@ -349,7 +349,7 @@ impl App {
     /// A film's diving craft (`craft=ahead,right,up;..`, as `path=` from where the eye stands at the start), its lamps lit.
     fn film_craft(&self) -> Option<Shown> {
         let spec = self.args.s("craft", "");
-        let s = (self.world.time - self.time0) / (self.args.get("length", 1.0) * 30.0);
+        let s = crate::bench::move_share(self.world.time - self.time0, self.args.get("warmup", 0.0), self.args.get("length", 1.0), self.args.get("ease", 0) == 1);
         crate::ocean::way(&spec, s)?;
         let (from, ahead, up) = crate::bench::stand_from(&self.args, &self.world);
         let side = ahead.cross(up);
@@ -357,7 +357,7 @@ impl App {
         let fwd = (at(s + 0.01) - at(s - 0.01)).normalize_or(ahead);
         // (it noses down no steeper than one that is driven)
         let fwd = (fwd - up * (fwd.dot(up) * 0.6)).normalize_or(ahead);
-        let right = fwd.cross(up).normalize();
+        let right = fwd.cross(up).normalize_or(side);
         Some(Shown { kind: self.args.get("craft_kind", 3), body: self.args.get("body", 0), at: at(s), axes: [-right, right.cross(fwd), fwd], wheels: [0.0; 4], rolled: 0.0, steer: 0.0, lamp: true })
     }
 
@@ -434,7 +434,7 @@ fn depth_gauge(app: &App, paint: &mut hud::Paint, hold: f64, strain: f32) {
     let (x, h) = (paint.w / 2.0 - 260.0, 190.0);
     let y = paint.h / 2.0 - h / 2.0;
     // (the strongest hull goes deeper than any place there is: its scale ends at the floor of the deepest trench)
-    let most = (hold * 1.25).min(150.0);
+    let most = (hold * 1.25).min(depths::DEEPEST);
     let at = |d: f64| y + h * (d / most).min(1.0) as f32;
     hud::glass(paint, x - 8.0, y - 26.0, 86.0, h + 38.0);
     paint.rect(x, y, 6.0, h, [0.10, 0.14, 0.19, 0.95], 0);

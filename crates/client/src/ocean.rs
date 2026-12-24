@@ -24,6 +24,12 @@ const LIVES: f32 = 0.42;
 const HANG: f64 = 17.0;
 const HANGS: i32 = 7;
 const HANGING: f32 = 0.17;
+/// Their cells round the eye, the nearest first.
+static ROUND: std::sync::LazyLock<Vec<IVec3>> = std::sync::LazyLock::new(|| {
+    let mut v: Vec<IVec3> = (-HANGS..=HANGS).flat_map(|x| (-HANGS..=HANGS).flat_map(move |y| (-HANGS..=HANGS).map(move |z| IVec3::new(x, y, z)))).filter(|d| d.length_squared() <= HANGS * HANGS).collect();
+    v.sort_by_key(|d| d.length_squared());
+    v
+});
 /// How near the eye they let it come, m.
 const SHY: f64 = 4.5;
 /// Sparks a second round the eye, and how far from it, m.
@@ -110,6 +116,8 @@ pub(crate) struct Ocean {
     puffs: f64,
     vents: Vec<DVec3>,
     looked: usize,
+    /// The footprint that look goes round: it stays while one swims on.
+    round: Option<Block>,
     found: Vec<DVec3>,
     /// The second a small one last called in.
     call: u64,
@@ -220,8 +228,6 @@ impl App {
         // the small ones, the nearest cells first judged
         let o = &mut self.ocean;
         let c = (eye / CELL).floor().as_ivec3();
-        // (all at once as one comes into the water: a millisecond or two, once)
-        let most = if o.homes.is_empty() { 160 } else { JUDGED };
         let (mut judged, mut show) = (0, Vec::new());
         for x in -CELLS..=CELLS {
             for y in -CELLS..=CELLS {
@@ -233,7 +239,7 @@ impl App {
                     }
                     let home = match o.homes.get(&(c + d)) {
                         Some(x) => *x,
-                        None if judged < most => {
+                        None if judged < JUDGED => {
                             judged += 1;
                             let p = ((c + d).as_dvec3() + 0.5) * CELL;
                             let home = free(&self.world, p, 2.2).then_some(p);
@@ -260,15 +266,16 @@ impl App {
         }
         // the great ones far off, that show how far the dark goes on
         let c = (eye / HANG).floor().as_ivec3();
-        let (mut judged, most) = (0, if o.hangs.is_empty() { 200 } else { 6 });
-        for d in (-HANGS..=HANGS).flat_map(|x| (-HANGS..=HANGS).flat_map(move |y| (-HANGS..=HANGS).map(move |z| IVec3::new(x, y, z)))) {
+        // (a dozen a frame, the nearest first: all of them within half a second)
+        let mut judged = 0;
+        for &d in ROUND.iter() {
             let h = hash(c + d, b as u64 + 0x6ea7);
-            if d.length_squared() > HANGS * HANGS || unit(h) >= HANGING {
+            if unit(h) >= HANGING {
                 continue;
             }
             let home = match o.hangs.get(&(c + d)) {
                 Some(x) => *x,
-                None if judged < most => {
+                None if judged < 12 => {
                     judged += 1;
                     let p = ((c + d).as_dvec3() + 0.5) * HANG;
                     let home = free(&self.world, p, 5.0).then_some(p);
@@ -348,24 +355,26 @@ impl App {
     }
 
     /// The beams and the glows in that water, as post.wgsl takes them (`sea_lit`, `sea_glow`; in `Post::jets`, whose geysers no eye under water
-    /// sees): up to `BEAMS` lamps of diving crafts and of the one in hand, then the lit creatures and the vents nearest to the eye.
-    pub(crate) fn sea_lights(&self, held: Option<&(u16, DVec3, [f32; 3])>, eye: DVec3, fwd: DVec3, m: glam::DMat3) -> crate::gi::Jets {
+    /// sees): up to `BEAMS` lamps of diving crafts and in hands, each as far as the rock before it, then the lit creatures and the vents nearest to the eye.
+    pub(crate) fn sea_lights(&self, hands: &[((u16, DVec3, [f32; 3]), DVec3)], eye: DVec3, m: glam::DMat3) -> crate::gi::Jets {
         let mut out = [[0.0; 4]; 65];
         let v = |p: DVec3, w: f32| (m * p).as_vec3().extend(w).to_array();
         let near = |p: &DVec3| p.distance_squared(eye);
         let mut beams: Vec<(DVec3, DVec3, [f32; 3])> = self.rover_beams();
-        beams.extend(held.map(|h| (h.1, fwd, h.2.map(|c| c * 0.45))));
+        beams.extend(hands.iter().map(|(h, fwd)| (h.1, fwd.normalize_or(DVec3::X), h.2.map(|c| c * 0.45))));
         beams.retain(|b| near(&b.0) < 150.0 * 150.0);
         beams.sort_by(|a, b| near(&a.0).total_cmp(&near(&b.0)));
         beams.truncate(BEAMS);
         for (k, (at, dir, l)) in beams.iter().enumerate() {
-            out[1 + 3 * k] = v(*at - eye, 0.0);
+            let far = (0..55).map(f64::from).find(|d| BLOCKS.solid(self.world.block(self.world.block_at(*at + *dir * *d)))).unwrap_or(55.0);
+            out[1 + 3 * k] = v(*at - eye, far as f32);
             out[2 + 3 * k] = v(*dir, 0.0);
             out[3 + 3 * k] = [l[0], l[1], l[2], 0.0];
         }
         // (taken to the models by now: figures.rs)
         let jelly = self.models.swimmers.iter().filter(|s| s.lit && s.model == "lantern jelly").map(|s| (s.at - s.axes[1] * 0.2 * s.size as f64, 0.05 * s.size * s.size.sqrt(), GLOW));
-        let vents = self.ocean.vents.iter().map(|p| (*p, 0.9, [0.9, 0.34, 0.10]));
+        // (from the edge of where they are looked for they come up slowly)
+        let vents = self.ocean.vents.iter().map(|p| (*p, 0.9 * ((135.0 - p.distance(eye)) / 45.0).clamp(0.01, 1.0) as f32, [0.9, 0.34, 0.10]));
         let mut glows: Vec<_> = jelly.chain(vents).collect();
         // (the nearest, a strong one as if nearer)
         glows.sort_by(|a, b| (near(&a.0) / a.1 as f64).total_cmp(&(near(&b.0) / b.1 as f64)));
@@ -383,7 +392,7 @@ impl App {
     /// The hot vents round the eye, one footprint of the ground a frame.
     fn vents_near(&mut self, b: usize, eye: DVec3) {
         const R: i32 = 4;
-        let at = self.world.block_at(eye);
+        let at = *self.ocean.round.get_or_insert_with(|| self.world.block_at(eye));
         let side = 2 * R + 1;
         let n = self.ocean.looked as i32;
         let (x, y) = (at.pos.x.div_euclid(CS) + n % side - R, at.pos.y.div_euclid(CS) + n / side - R);
@@ -397,6 +406,7 @@ impl App {
         self.ocean.looked += 1;
         if self.ocean.looked as i32 >= side * side {
             self.ocean.looked = 0;
+            self.ocean.round = None;
             self.ocean.vents = std::mem::take(&mut self.ocean.found);
         }
     }

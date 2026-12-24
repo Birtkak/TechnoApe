@@ -37,7 +37,7 @@ fn the_trenches_go_down_past_every_hull_but_nacre() {
     let deepest = depth.iter().copied().fold(0.0, f64::max);
     let past = |m: f64| depth.iter().filter(|d| **d > m).count();
     eprintln!("Europa: {} halls, {} domes of trench, {} past 40 m, {} past 80 m, the deepest {deepest:.0} m", b.caves.len() - trench.len(), trench.len(), past(STEEL_M), past(TITANIUM_M));
-    assert!(trench.len() >= 30 && past(STEEL_M) >= 10 && past(TITANIUM_M) >= 10 && (120.0..175.0).contains(&deepest));
+    assert!(trench.len() >= 30 && past(STEEL_M) >= 10 && past(TITANIUM_M) >= 10 && (120.0..=DEEPEST + 1.0).contains(&deepest));
     // ledges between the two hulls' depths, for the pearl shells there; and a chasm no lamp reaches across: 80 m wide and as high, more than one long
     assert!(depth.iter().filter(|d| (45.0..TITANIUM_M).contains(*d)).count() >= 6, "ledges");
     let huge: Vec<_> = trench.iter().filter(|c| c.r > 40.0 && c.h > 60.0).collect();
