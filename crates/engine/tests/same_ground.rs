@@ -257,3 +257,34 @@ fn terra_and_luna_are_as_locked() {
     let now: Vec<String> = ground(256, 33).iter().take(2).map(|b| format!("{} {} {:016x}", b.0, b.1, b.2)).collect();
     assert_eq!(now, ["Terra 1920 03f43d13dfd99ded", "Luna 120 700561fcf6cdc244"]);
 }
+
+/// What a chunk of the airless moons costs with their standing shapes and before them, µs, the mean over the chunks at their
+/// surface: `cargo test --profile play -p engine --test same_ground -- --ignored --nocapture what_a_moons_chunk_costs`.
+#[test]
+#[ignore]
+fn what_a_moons_chunk_costs() {
+    let run = |w: &World, name: &str| {
+        let k = w.bodies.iter().position(|b| b.name == name).unwrap();
+        let b = &w.bodies[k];
+        let side = b.n / 32;
+        let mut keys = Vec::new();
+        for face in 0..6u8 {
+            for (i, j) in (0..side).flat_map(|i| (0..side).map(move |j| (i, j))) {
+                let z = b.first_air(b.col_height(face, i * 32 + 16, j * 32 + 16)) / 32;
+                keys.extend((0..=1).map(|dz| Key { body: k as u16, face, level: 0, pos: IVec3::new(i, j, z + dz) }));
+            }
+        }
+        // (its caves' and ores' tables are built by the first ones)
+        let every = (keys.len() / 1500).max(1);
+        keys.iter().step_by(every * 9).for_each(|&k| drop(generate(b, k, &[])));
+        let t = std::time::Instant::now();
+        let n = keys.iter().step_by(every).map(|&k| std::hint::black_box(generate(b, k, &[]))).count();
+        t.elapsed().as_secs_f64() * 1e6 / n as f64
+    };
+    let of = |gen: u8| World::baked_warp(4096, 1024, 1, 0.0, gen);
+    let (old, new) = (of(engine::world::LANDMARKS - 1), of(engine::world::LANDMARKS));
+    for name in ["Callisto", "Umbriel", "Rhea", "Hyperion", "Puck", "Luna"] {
+        let best = |w: &World| (0..3).map(|_| run(w, name)).fold(f64::MAX, f64::min);
+        println!("{name}: {:.0} us a chunk before, {:.0} now", best(&old), best(&new));
+    }
+}
