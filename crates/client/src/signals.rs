@@ -196,25 +196,36 @@ impl App {
     }
 }
 
+/// The rectangle on a screen of `w` by `h` that the cell `b` is seen in; None: a part of it is behind the eye.
+fn seen(app: &App, b: Block, vp: &Mat4, eye: DVec3, w: f32, h: f32) -> Option<[f32; 4]> {
+    let body = &app.world.bodies[b.body as usize];
+    let mut r = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for k in 0..8 {
+        let c = b.pos.as_dvec3() + DVec3::new((k & 1) as f64, (k >> 1 & 1) as f64, (k >> 2) as f64);
+        let at = body.centre + body.dir(b.face as usize, c.x, c.y) * body.layer_r(c.z);
+        let clip = *vp * (at - eye).as_vec3().extend(1.0);
+        if clip.w < 0.1 {
+            return None;
+        }
+        let (x, y) = ((clip.x / clip.w * 0.5 + 0.5) * w, (0.5 - clip.y / clip.w * 0.5) * h);
+        r = [r[0].min(x), r[1].min(y), r[2].max(x), r[3].max(y)];
+    }
+    (r[0] < w && r[1] < h && r[2] > 0.0 && r[3] > 0.0).then_some(r)
+}
+
 /// While links are made: a frame round the switch and each thing linked, and what to do.
 pub(crate) fn draw(app: &App, p: &mut Paint, vp: &Mat4, eye: DVec3) {
     let Some(t) = app.signals.told.as_ref().filter(|_| app.signals.linking && app.menu.is_none()) else { return };
     for (k, step) in std::iter::once(glam::IVec3::ZERO).chain(t.set.links.iter().copied()).enumerate() {
         let b = Block { pos: t.at.pos + step, ..t.at };
-        let at = app.world.block_centre(b);
-        let clip = *vp * (at - eye).as_vec3().extend(1.0);
-        if clip.w < 0.1 || clip.x.abs() > clip.w || clip.y.abs() > clip.w {
-            continue;
-        }
-        let (x, y) = ((clip.x / clip.w * 0.5 + 0.5) * p.w, (0.5 - clip.y / clip.w * 0.5) * p.h);
-        let half = (0.6 * p.h / clip.w).clamp(8.0, 120.0);
+        let Some([x, y, x1, y1]) = seen(app, b, vp, eye, p.w, p.h) else { continue };
         let colour = if k == 0 { [0.45, 0.85, 1.0, 1.0] } else if t.runs { [0.45, 0.95, 0.55, 1.0] } else { [1.0, 0.62, 0.32, 1.0] };
-        hud::brackets(p, [x - half, y - half, half * 2.0, half * 2.0], half * 0.4, true, colour);
+        hud::brackets(p, [x, y, x1 - x, y1 - y], (x1 - x).min(y1 - y) * 0.2, true, colour);
     }
     let lines = [format!("Linking: {} of {} linked", t.set.links.len(), signal::LINKS), "Right click a machine or belt. Esc when done.".to_string()];
     for (k, line) in lines.iter().enumerate() {
         let w = hud::text_width(line);
-        let (x, y) = ((p.w - w) / 2.0, p.h * 0.62 + k as f32 * 24.0);
+        let (x, y) = ((p.w - w) / 2.0, p.h * 0.7 + k as f32 * 24.0);
         p.rect(x - 8.0, y - 4.0, w + 16.0, 24.0, [0.0, 0.0, 0.0, 0.55], 0);
         p.text(x, y, line, [0.95, 0.95, 0.95, 1.0]);
     }
