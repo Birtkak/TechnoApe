@@ -211,6 +211,9 @@ impl Server {
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
+            if let Some(held) = self.held_told() {
+                link.send(held);
+            }
             if let Some(dials) = self.dials_told() {
                 link.send(dials);
             }
@@ -251,6 +254,7 @@ impl Server {
                 launches: None,
                 launches_told: 0,
                 launches_due: false,
+                signal: None,
                 far_sky: None,
                 far_told: None,
                 slots: items::ape(),
@@ -636,6 +640,7 @@ impl Server {
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
                     Recv::Msg(ToServer::Launches { open, at }) => self.see_launches(i, open, at.filter(|b| self.exists(*b))),
+                    Recv::Msg(ToServer::Signal(at, ask)) => self.set_signal(i, at, ask),
                     Recv::Msg(ToServer::Gantry(at, set)) => self.set_gantry(i, at, set),
                     Recv::Msg(ToServer::Factory { open, body }) => self.see_factory(i, open, body),
                     Recv::Msg(ToServer::FarSky(b)) => (self.clients[i].far_sky, self.clients[i].far_told) = (b.map(usize::from).filter(|b| (1..self.world.bodies.len()).contains(b)), None),

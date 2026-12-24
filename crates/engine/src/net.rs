@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0039;
+pub const PROTOCOL: u32 = 0x7A_003A;
 
 impl ToServer {
     /// This build's first message.
@@ -202,8 +202,10 @@ pub enum ToServer {
     Land { body: u16, dir: [f64; 3], go: bool },
     /// The map's Launches view opens, with the gantry looked at, or closes (ADR 0657, `launches`): answered by `ToClient::Launches`, then once a second.
     Launches { open: bool, at: Option<Block> },
-    /// Something set at a launch gantry from there. Last variant.
+    /// Something set at a launch gantry from there.
     Gantry(Block, crate::launches::Set),
+    /// Something set at an automatic switch ([draft], `signal`): answered by `ToClient::Signal`. Last variant.
+    Signal(Block, crate::signal::Ask),
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -484,8 +486,12 @@ pub enum ToClient {
     Launches(crate::launches::Overview),
     /// Body `body`'s sea stands `steps` over its rest (ADR 0660 a sea that rises with its water, `world::tide`).
     Tide { body: u16, steps: i32 },
-    /// Body `body`'s edits weigh `kg` over its generated ground (ADR 0661 a body's mass counts what is dug, `world::weight`). Last variant.
+    /// Body `body`'s edits weigh `kg` over its generated ground (ADR 0661 a body's mass counts what is dug, `world::weight`).
     Mass { body: u16, kg: i64 },
+    /// The automatic switch whose page this player opened ([draft], `signal`), and as it changes while they are near.
+    Signal(crate::signal::Told),
+    /// What stands still because a switch says so, from now (true) or no longer: all on join, then as it changes. Last variant.
+    Held(Vec<(Block, bool)>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -742,6 +748,8 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::FarSky { body, t, air } => (*body as usize) < world.bodies.len() && t.is_finite() && crate::weather::is_grid(air.len()),
         ToClient::Danger(d) => d.as_ref().is_none_or(|d| d.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } => true,
+        ToClient::Signal(t) => ok(&t.at) && t.full.is_finite() && t.set.goods.iter().map(|g| g.0).chain(t.has.iter().copied()).all(|i| crate::items::ITEMS.known(i)),
+        ToClient::Held(v) => v.iter().all(|h| ok(&h.0)),
         ToClient::Launches(o) => o.fits(world.bodies.len()) && o.gantries.iter().flat_map(|g| std::iter::once(&g.at).chain(&g.pad)).chain(o.pads.iter().map(|p| &p.at)).chain(o.flights.iter().map(|f| &f.from)).all(ok),
         ToClient::Site(t) => match t {
             crate::site::Told::Aim(a) => a.is_none_or(|(b, d)| (b as usize) < world.bodies.len() && glam::DVec3::from_array(d).is_normalized()),

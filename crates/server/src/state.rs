@@ -204,6 +204,7 @@ impl Server {
             diggers: Default::default(),
             silos: Default::default(),
             autos: Default::default(),
+            signals: Default::default(),
             rooms: Default::default(),
             suns: Default::default(),
             rooms_full: Default::default(),

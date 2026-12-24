@@ -34,6 +34,8 @@ pub enum Why {
     NoGeyser,
     /// A drill or a digger with nothing left to dig.
     Done,
+    /// A signal ([draft], `signal`) tells it to stand still: no trouble, it has done enough for now.
+    Held,
 }
 
 impl Why {

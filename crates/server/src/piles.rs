@@ -620,11 +620,11 @@ impl Server {
             }
             return;
         }
-        // a silo, an automatic switch ([draft]: `goods`)
-        if crate::goods::is_silo(self.world.block(at)) || crate::goods::auto(self.world.block(at)).is_some() {
+        // a silo ([draft]: `goods`), an automatic switch's page (`signals`)
+        if crate::goods::is_silo(self.world.block(at)) || engine::signal::of(self.world.block(at)).is_some() {
             let c = &self.clients[i];
             if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
-                if crate::goods::is_silo(self.world.block(at)) { self.use_silo(i, at) } else { self.use_auto(i, at) }
+                if crate::goods::is_silo(self.world.block(at)) { self.use_silo(i, at) } else { self.use_signal(i, at) }
             }
             return;
         }
@@ -782,7 +782,7 @@ impl Server {
     /// leave): its window closes and every cell goes into the usable slots, what does not fit at its feet.
     pub(super) fn uncraft(&mut self, i: usize) {
         let c = &mut self.clients[i];
-        (c.bench, c.furnace, c.chest, c.cutter, c.screen) = (None, None, None, None, None);
+        (c.bench, c.furnace, c.chest, c.cutter, c.screen, c.signal) = (None, None, None, None, None, None);
         let cells: Vec<Stack> = c.slots[items::CRAFT_AT..items::WEAR_AT].iter_mut().filter_map(Option::take).collect();
         if cells.is_empty() {
             return;

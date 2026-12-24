@@ -22,7 +22,7 @@ const SEEN_S: f64 = 24.0;
 pub(super) const WAIT_S: u32 = 300;
 const STOPPED_S: u32 = 900;
 /// The most stacks a supply pod takes.
-const POD: usize = 9;
+pub(super) const POD: usize = 9;
 const _: () = assert!(POD + 2 == engine::launches::LANDS);
 /// The most stacks of ships' fuel a tanker takes.
 const TANKER: usize = 4;
@@ -237,6 +237,10 @@ pub(super) fn gantry_stacks(m: u16, slots: &[Slot], item: u16) -> Option<usize> 
     })
 }
 
+pub(super) fn is_gantry(m: u16) -> bool {
+    named(m, "launch gantry")
+}
+
 fn named(m: u16, n: &str) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.name == n)
 }
@@ -387,6 +391,7 @@ impl Server {
                 }
             }
         }
+        lacks.extend(load.and_then(|p| self.signal_lack(b, p.kind)));
         if has(orbit::ROCKET) == 0 {
             lacks.push(format!("A {}", orbit::ROCKET));
         }
@@ -538,11 +543,24 @@ impl Server {
         if self.space.hand.contains(&k) || !(p.kind == Does::Fuel || p.kind == Does::Supply && self.pad_for(b, self.bound_for(b)).is_some()) {
             return false;
         }
-        let slots = &self.chests[&k];
-        let full = if p.kind == Does::Fuel { self.tanker_load(slots, p.fuel).iter().filter(|s| s.n >= ITEMS.stack(s.item)).count() >= TANKER } else { self.cargo(slots, p).iter().filter(|i| slots[**i].is_some_and(|s| s.n >= ITEMS.stack(s.item))).count() >= POD };
+        // (a switch on it says when: `ready` waited for that)
+        let full = self.cargo_complete(b, p.kind) == Some(true) || self.gantry_full(b).is_some_and(|(has, most)| has >= most);
         let n = self.space.waited.entry(k).or_insert(0);
         *n += 1;
         !full && *n <= WAIT_S
+    }
+
+    /// The full stacks of cargo in the gantry at `b`, or of fuel a tanker in it takes, and how many make a full load; None: no gantry.
+    pub(super) fn gantry_full(&self, b: Block) -> Option<(usize, usize)> {
+        if !is_gantry(self.world.block(b)) {
+            return None;
+        }
+        let slots = self.chests.get(&key(b)).map_or(&[][..], |v| v);
+        let full = |s: &Stack| s.n >= ITEMS.stack(s.item);
+        Some(match slots.iter().flatten().find_map(|s| orbit::payload(s.item)) {
+            Some(p) if p.kind == Does::Fuel => (self.tanker_load(slots, p.fuel).iter().filter(|s| full(s)).count(), TANKER),
+            p => (self.cargo(slots, p.filter(|p| p.kind == Does::Supply).unwrap_or(orbit::of(Does::Supply))).iter().filter(|i| slots[**i].as_ref().is_some_and(full)).count(), POD),
+        })
     }
 
     /// A second more without a launch on the route from `b`: after `STOPPED_S` everyone is told why, once.
@@ -560,7 +578,12 @@ impl Server {
         if r.0 < STOPPED_S || std::mem::replace(&mut r.1, true) {
             return;
         }
-        if let Ready::Lacks(_, why) = self.ready(b) {
+        if let Ready::Lacks(load, why) = self.ready(b) {
+            // (what a signal waits for alone is no trouble: looked at again after as long)
+            if why.len() == 1 && load.is_some_and(|p| self.signal_lack(b, p.kind).is_some()) {
+                self.space.routes.insert(k, (0, false));
+                return;
+            }
             let (from, to) = (&self.world.bodies[b.body as usize].name, &self.world.bodies[self.bound_for(b) as usize].name);
             self.say(format!("The cargo route from {from} to {to} has stopped. It needs: {}", why.join("; ")));
         }

@@ -197,6 +197,8 @@ impl Server {
                     // (a geothermal well head's, the heat its rock gave over its full, [draft])
                     Kind::Engine { .. } if crate::instruments::is_well(m) => Now::Engine { steam: self.well_steam(k) },
                     Kind::Engine { .. } => Now::Engine { steam: self.steam_share(k).unwrap_or_else(|| RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&k).is_some_and(|f| f.working(d, &RECIPES))) as u8 as f64) },
+                    // (told to stand still by a signal: the line turns on without it)
+                    Kind::Load { .. } if self.told_to_wait(k) => Now::Load { share: 0.0 },
                     Kind::Load { speed, .. } => {
                         let share = match RECIPES.furnace(m) {
                             Some(d) => self.furnaces.get(&k).is_some_and(|f| f.wants(d, &RECIPES).is_some()) as u8 as f64,
@@ -231,7 +233,7 @@ impl Server {
                 let k = key(b);
                 let w = w * r;
                 self.shafts.speed.insert(k, w);
-                if let Some(p) = SHAFTS.of(self.world.block(b)).filter(|p| matches!(p.kind, Kind::Load { .. })) {
+                if let Some(p) = SHAFTS.of(self.world.block(b)).filter(|p| matches!(p.kind, Kind::Load { .. })).filter(|_| !self.told_to_wait(k)) {
                     self.shafts.drives.insert(k, shaft::rate(p, w) as f32);
                 }
             }
