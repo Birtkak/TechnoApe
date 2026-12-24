@@ -321,10 +321,12 @@ fn season_rows(seasons: u32, sn: vec3f) -> SeasonRows {
     return SeasonRows(select(i, 1u - i, i < 2u) * IDS, select(j, 1u - j, j < 2u) * IDS, q - f32(i));
 }
 
-// look row r's paint of face `dir` (16 bits: layer | variants - 1 << 12 | painted << 15), 0 for none (a
-// season's row without paint of its own has the base's, `looks_of`)
+// look row r's paint of face `dir` (16 bits: layer | variants - 1 << 12 | painted << 15, and the layer's bits 12-15
+// from bit 16), 0 for none (a season's row without paint of its own has the base's, `looks_of`)
 fn face_paint(r: u32, dir: u32) -> u32 {
-    return (select(looks[r].tex, looks[r].tex2, dir == 5u) >> select(0u, 16u, dir < 4u)) & 65535u;
+    let k = select(select(0u, 1u, dir < 4u), 2u, dir == 5u);
+    let face = (select(looks[r].tex, looks[r].tex2, k == 2u) >> select(0u, 16u, k == 1u)) & 65535u;
+    return face | (((looks[r].tex2 >> (16u + 4u * k)) & 15u) << 16u);
 }
 
 fn part_colour(look: Look, i: f32) -> vec3f {
@@ -336,8 +338,22 @@ fn texel(mat: u32, dir: u32, cell: vec3i, t: vec2f, hgt: f32, sn: vec3f) -> vec3
     return texel_a(mat, dir, cell, t, hgt, sn).rgb;
 }
 
-// a joining block's painted frame, texels wide
-const JOIN_FRAME: i32 = 2;
+// a joining block's texel `t` of `last + 1` a side, its painted frame `rim` texels wide, read as its joined sides have it (`mat`:
+// bits 24-27 u-, u+, v-, v+, bits 20-23 the corners whose diagonal is open; mesh.rs, ADR 0085): over a joined side's frame the
+// painting just inside it drawn out, or mirrored when it is `grain` (engine `blocks::Def::grain`), so it runs on; in such a corner the
+// frames of the two sides, mitred
+fn join_texel(mat: u32, t: vec2i, rim: i32, grain: bool, last: i32) -> vec2i {
+    let far = t > vec2i(last / 2);
+    let deep = select(t, vec2i(last) - t, far);
+    let side = vec2u(select(1u, 2u, far.x), select(4u, 8u, far.y)) << vec2u(24u);
+    var on = vec2<bool>((mat & side.x) != 0u && deep.x < rim, (mat & side.y) != 0u && deep.y < rim);
+    let corner = 1u << (20u + select(0u, 1u, far.x) + select(0u, 2u, far.y));
+    if (on.x && on.y && (mat & corner) != 0u) {
+        on = vec2<bool>(deep.y >= deep.x, deep.y < deep.x);
+    }
+    let inner = select(vec2i(rim), vec2i(2 * rim - 1) - deep, grain);
+    return select(t, select(inner, vec2i(last) - inner, far), on);
+}
 const LEAVES: u32 = 11u;
 // (m a block id: a quad's is `quad_id`)
 fn is_glass(m: u32) -> bool { return ((looks[m].info >> 26u) & 1u) == 1u; }
@@ -375,17 +391,15 @@ fn texel_a(mat: u32, face: u32, cell: vec3i, at: vec2f, hgt: f32, sn: vec3f) -> 
     let t = select(at, at.yx, laid != 0u && !end && (face / 2u + 1u) % 3u + 1u == laid);
     var ti = vec2i(floor(t * n));
     // a joining block's sides that meet its own kind (bits 24-27 of the quad, u-, u+, v-, v+; mesh.rs, ADR 0085):
-    // the frame there is read from inside, so a wall of lamps glows as one surface with the frame round it.
-    // shortcut: an inner corner (both sides joined, the diagonal not) loses its frame texel; fine for flat walls
+    // the frame there is read from inside, so a wall of lamps glows, or of casings stands, as one surface with the frame round it
     let joins = ((looks[m0].info >> 27u) & 1u) == 1u;
-    let j = select(0u, (mat >> 24u) & 15u, joins);
     // the same at 32 texels a metre, for a fine painting (ADR 0090)
     var fi = clamp(vec2i(floor(t * 32.0)), vec2i(0), vec2i(31));
-    if (j != 0u) {
-        let lo = select(vec2i(0), vec2i(JOIN_FRAME), vec2<bool>((j & 1u) != 0u, (j & 4u) != 0u));
-        let hi = select(vec2i(15), vec2i(15 - JOIN_FRAME), vec2<bool>((j & 2u) != 0u, (j & 8u) != 0u));
-        ti = clamp(ti, lo, hi);
-        fi = clamp(fi, lo * 2, hi * 2 + 1);
+    if (joins && ((mat >> 24u) & 15u) != 0u) {
+        let rim = i32((looks[m0].info >> 8u) & 15u);
+        let grain = ((looks[m0].info >> 12u) & 1u) == 1u;
+        ti = join_texel(mat, ti, (rim + 1) / 2, grain, 15);
+        fi = join_texel(mat, fi, rim, grain, 31);
     }
     let h = hash(cell * i32(n) + vec3i(ti.x, ti.y, i32(dir)));
     let tone = 0.82 + 0.12 * floor(h * 3.0);
@@ -499,16 +513,17 @@ fn face_xy(ti: vec2i, t: vec2f, dir: u32, root: u32, last: i32) -> vec2i {
 // hash, a step on 2 (a limb through), two on 3 (tips)
 fn paint_texel(painted: u32, cell: vec3i, xy: vec2i, fxy: vec2i, steps: i32) -> vec4f {
     let nv = ((painted >> 12u) & 3u) + 1u;
+    let layer = (painted & 4095u) | ((painted >> 4u) & 0xf000u);
     let hv = hash(cell + vec3i(0, 0, 4099));
     var v = min(u32(hv * f32(nv)), nv - 1u);
     if (steps > 0 && nv == 4u) { v = u32(steps) + 1u; } else if (steps == 0 && nv == 4u) { v = min(u32(hv * 2.0), 1u); }
     if (((painted >> 14u) & 1u) == 1u) {
         let f = vec2u(clamp(fxy, vec2i(0), vec2i(31)));
         let q = (f.y >> 4u) * 2u + (f.x >> 4u);
-        return unpack4x8unorm(tex[((painted & 4095u) + v * 4u + q) * 256u + (f.y & 15u) * 16u + (f.x & 15u)]);
+        return unpack4x8unorm(tex[(layer + v * 4u + q) * 256u + (f.y & 15u) * 16u + (f.x & 15u)]);
     }
     let p = vec2u(clamp(xy, vec2i(0), vec2i(15)));
-    return unpack4x8unorm(tex[((painted & 4095u) + v) * 256u + p.y * 16u + p.x]);
+    return unpack4x8unorm(tex[(layer + v) * 256u + p.y * 16u + p.x]);
 }
 
 // a look's pattern texel (x, y) of face `dir`; h the texel's hash, tone its noise
@@ -754,7 +769,9 @@ fn terrain_texel(i: VOut) -> vec4f {
     if (level > 0u && ((looks[quad_id(i.mat)].info >> 25u) & 1u) == 1u) { return vec4f(seen_colour(quad_id(i.mat), sn), 1.0); }
     // far glass: its one colour, half clear (ADR 0081)
     if (level > 0u && is_glass(quad_id(i.mat))) { return vec4f(seen_colour(quad_id(i.mat), sn), 0.45); }
-    let col = texel_a(i.mat, i.dir, cell, t, f.z, sn);
+    // a joining block far off has no frame: its cells stand for several blocks, and its quads carry no sides there (mesh.rs)
+    let whole = level > 0u && ((looks[quad_id(i.mat)].info >> 27u) & 1u) == 1u;
+    let col = texel_a(select(i.mat, (i.mat & 0xfffffu) | (15u << 24u), whole), i.dir, cell, t, f.z, sn);
     // flat colours: one texel a face, never a hole; glass keeps its clearness
     return vec4f(col.rgb, select(col.a, 1.0, (g.opt.x & 4u) != 0u && !is_glass(quad_id(i.mat))));
 }

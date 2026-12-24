@@ -70,6 +70,7 @@ mod liftoff;
 mod loader;
 mod chutes;
 mod robots;
+pub(crate) mod rovers;
 mod gas;
 mod geysers;
 mod atmos;
@@ -85,6 +86,8 @@ mod skyfall;
 mod space;
 mod station;
 mod yard;
+mod carried;
+mod cranes;
 mod starts;
 mod lightning;
 mod vents;
@@ -481,6 +484,8 @@ struct Client {
     swing: u8,
     /// The input of its last physics step, as taken (flight and sprint gated): its `Mover::state`.
     last: Input,
+    /// What its body does for others to see (`ToServer::Gesture`). Not saved.
+    gesture: u8,
     /// Seated on a chair (ADR 0216): its feet on the seat and where it stands up (`phys::sit`);
     /// what its client was last told. Not saved: a load stands.
     seat: Option<(DVec3, DVec3)>,
@@ -493,6 +498,8 @@ struct Client {
     aboard: Option<DVec3>,
     /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
     aired: bool,
+    /// Sinking in a gas planet's air: the last deck of cloud it was told of, and whether its suit creaks (`tick::deeper`).
+    deep: Option<(Option<usize>, bool)>,
     /// The tick it last used a cockpit on the ground or a fuel tank ([draft], `ships`): walking a hull is work, so twice a second at most.
     helm_used: u64,
     /// The tick this player was last told why a fire did not catch (`kindle`): the button repeats while it is held.
@@ -761,6 +768,8 @@ pub struct Server {
     rooms_full: std::collections::HashSet<PileKey>,
     /// The drone docks and their camera drones ([draft], `drones`): found as the crops are.
     drones: drones::Drones,
+    /// The rovers, and the chargers that fill them (ADR 0627, `rovers`).
+    rovers: rovers::Rovers,
     /// What the sun last reached in each working solar furnace and the tick it was looked at ([draft], `furnaces::sun_drive`; not saved).
     suns: HashMap<PileKey, (u64, f32)>,
     /// [draft] The mass drivers' charge, s of full power (`luna::drivers`); not saved.

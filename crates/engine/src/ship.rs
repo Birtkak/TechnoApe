@@ -145,6 +145,8 @@ static BY_ID: LazyLock<Vec<Option<u16>>> = LazyLock::new(|| (0..=u16::MAX).map(|
 /// The pad a ship is built on: what stands over its cells is the ship, and nothing beside it.
 pub const PAD: &str = "launch pad";
 pub static PAD_ID: LazyLock<u16> = LazyLock::new(|| BLOCKS.id(PAD));
+/// What a small ship stands on on a huge one's hull (ADR 0628).
+pub static CLAMP_ID: LazyLock<u16> = LazyLock::new(|| BLOCKS.id("docking clamp"));
 
 /// The chest that fills the tanks over the pad it stands beside with the fuel put into it.
 pub fn is_loader(m: u16) -> bool {
@@ -330,6 +332,7 @@ pub struct Trip {
 
 /// The code of the space station as a goal (`Goal`).
 pub const STATION: u16 = u16::MAX;
+const HOST: u16 = 0x4000;
 /// Added to a body's code: by way of the station.
 const VIA: u16 = 0x8000;
 
@@ -340,12 +343,15 @@ pub enum Goal {
     Body(u16),
     Station,
     Via(u16),
+    /// A clamp on a huge ship (ADR 0628, `server::carried`), by the last 14 bits of its body's number.
+    Host(u16),
 }
 
 impl Goal {
     pub fn of(code: u16) -> Goal {
         match code {
             STATION => Goal::Station,
+            c if c & (VIA | HOST) == HOST => Goal::Host(c & !HOST),
             c if c & VIA != 0 => Goal::Via(c & !VIA),
             c => Goal::Body(c),
         }
@@ -355,13 +361,19 @@ impl Goal {
             Goal::Body(b) => b,
             Goal::Station => STATION,
             Goal::Via(b) => b | VIA,
+            Goal::Host(n) => n | HOST,
         }
     }
-    /// The body it ends at; None: the station.
+    /// The huge ship whose body is number `id`.
+    /// shortcut: two of them 16,384 bodies apart are one goal, the one found first.
+    pub fn host(id: u32) -> Goal {
+        Goal::Host(id as u16 & (HOST - 1))
+    }
+    /// The body it ends at; None: the station, or another ship.
     pub fn body(self) -> Option<u16> {
         match self {
             Goal::Body(b) | Goal::Via(b) => Some(b),
-            Goal::Station => None,
+            Goal::Station | Goal::Host(_) => None,
         }
     }
     /// Whether the station is where it goes next.
@@ -699,7 +711,7 @@ mod tests {
 
     #[test]
     fn a_goal_is_its_code_and_a_bodys_is_its_number() {
-        for g in [Goal::Body(3), Goal::Station, Goal::Via(3)] {
+        for g in [Goal::Body(3), Goal::Station, Goal::Via(3), Goal::Host(3), Goal::host(0x1_4003)] {
             assert_eq!(Goal::of(g.code()), g);
         }
         assert_eq!((Goal::Body(3).code(), Goal::Station.body(), Goal::Via(3).body()), (3, None, Some(3)));

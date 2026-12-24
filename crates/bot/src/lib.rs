@@ -35,6 +35,7 @@
 //! its target, so in water a sprint swims to it, down or up as well (a dive, a lake's crossing at the surface).
 //! Crouch (ADR 0307): `crouch on` makes every walk after it a crouch (slower; an edge over half a
 //! block high holds it, and it does not jump at what stops it), `crouch off` a walk again.
+//! Gestures (ADR 0625): `gesture wave`, `point` or `sit` (several at once: `gesture sit wave`) for the others to see, `gesture off` ends them.
 //! Needs (docs/design/needs.md): `report` gives `vitals` as [health, hunger, breath] (breath:
 //! draft breath, full in air). Death's cost (draft): `report` gives `death` and `home`, the centres of its death
 //! pile's cell and its sleeping place (null without); `use dx dy dz` on a bed of leaves beside a torch claims it.
@@ -97,6 +98,8 @@ pub enum Cmd {
     Sprint(bool),
     /// Walks from now on crouch, or not (ADR 0307): slower, and an edge holds them.
     Crouch(bool),
+    /// Waves, points or sits for the others to see (`net::gesture`'s bits), 0 no more.
+    Gesture(u8),
     /// Eat one of the food in hand (ADR 0210).
     Eat,
     /// Hit the nearest animal (ADR 0211), wherever it is: the server judges the reach.
@@ -171,6 +174,11 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
             Some("off") => Cmd::Crouch(false),
             _ => return Err(format!("crouch on or off in '{line}'")),
         },
+        "gesture" if w.len() > 1 => Cmd::Gesture(if w[1..] == ["off"] {
+            0
+        } else {
+            w[1..].iter().try_fold(0, |g, n| engine::net::gesture::NAMES.iter().find(|k| k.0 == *n).map(|k| g | k.1)).ok_or(format!("gesture wave, point, sit or off in '{line}'"))?
+        }),
         "design" if w.len() >= 3 => Cmd::Design(w[1].into(), w[2..].iter().map(|s| s.to_string()).collect()),
         "cut" if w.len() >= 2 => Cmd::Cut(w[1..].iter().map(|s| s.to_string()).collect()),
         "placecut" => Cmd::PlaceCut(v()?),
@@ -524,7 +532,7 @@ impl Bot {
                 // radiation's dose and the storms (Luna features 5, 6): nothing a bot reports yet
                 Recv::Msg(ToClient::Radiation { .. } | ToClient::DevHot(_)) => {}
                 // shafts turning (the first machines): nothing a bot sees
-                Recv::Msg(ToClient::Turning(_) | ToClient::Drone(_) | ToClient::Drones(_) | ToClient::Belts { .. } | ToClient::Robots { .. } | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_) | ToClient::Drill { .. } | ToClient::Findings(_) | ToClient::Screen { .. } | ToClient::Gauge { .. } | ToClient::Dials { .. } | ToClient::Alarm(_)) => {}
+                Recv::Msg(ToClient::Turning(_) | ToClient::Drone(_) | ToClient::Drones(_) | ToClient::Rovers { .. } | ToClient::Belts { .. } | ToClient::Robots { .. } | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_) | ToClient::Drill { .. } | ToClient::Findings(_) | ToClient::Screen { .. } | ToClient::Gauge { .. } | ToClient::Dials { .. } | ToClient::Alarm(_)) => {}
                 // the looked-at cable's reading (ADR 0443), for the next report
                 Recv::Msg(ToClient::Cable { flow, limit, loss, heat, .. }) => self.cable = Some((flow, limit, loss, heat)),
                 Recv::Msg(ToClient::Prospect { reach, finds, .. }) => {
@@ -545,7 +553,7 @@ impl Bot {
                 // (a bot draws no sea: ADR 0255)
                 Recv::Msg(ToClient::Waves { .. }) => {}
                 // (nor a map: what it charted is the game's)
-                Recv::Msg(ToClient::Cells(_) | ToClient::Opened(..) | ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::FarSky { .. } | ToClient::QuietVents(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
+                Recv::Msg(ToClient::Cells(_) | ToClient::Opened(..) | ToClient::Slipway { .. } | ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::FarSky { .. } | ToClient::QuietVents(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
                 // a far tile's coarse copy takes the whole one back (ADR 0250)
                 Recv::Msg(ToClient::FarWater(v)) => {
                     if let Some(w) = self.world.as_mut() {
@@ -701,6 +709,7 @@ impl Bot {
                     self.link.send(ToServer::Input(Input { fwd, pitch, down: self.crouch, ..Default::default() }));
                 }
             }
+            Cmd::Gesture(g) => self.link.send(ToServer::Gesture(*g)),
             Cmd::Eat => self.link.send(ToServer::Eat),
             Cmd::Beam(p, at) => {
                 let eye = self.pos + phys::up(w, self.pos) * phys::EYE;
@@ -865,7 +874,7 @@ impl Bot {
 
     /// The animals it sees (ADR 0083): how many, and the nearest five with kind, distance and what they do.
     pub fn animals_json(&self) -> String {
-        const ACTS: [&str; 6] = ["stand", "graze", "wander", "flee", "sleep", "charge"];
+        const ACTS: [&str; 7] = ["stand", "graze", "wander", "flee", "sleep", "charge", "fly"];
         let mut near: Vec<(f64, &engine::net::Animal)> = self.animals.values().map(|a| ((DVec3::from_array(a.pos) - self.pos).length(), a)).collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         let list: Vec<String> = near.iter().take(5).map(|(d, a)| {
@@ -1035,6 +1044,8 @@ mod tests {
         assert_eq!((parse("sprint on"), parse("sprint off")), (Ok(Some(Cmd::Sprint(true))), Ok(Some(Cmd::Sprint(false)))));
         assert_eq!((parse("crouch on"), parse("crouch off")), (Ok(Some(Cmd::Crouch(true))), Ok(Some(Cmd::Crouch(false)))));
         assert!(parse("crouch").is_err());
+        assert_eq!((parse("gesture sit wave"), parse("gesture off")), (Ok(Some(Cmd::Gesture(5))), Ok(Some(Cmd::Gesture(0)))));
+        assert!(parse("gesture dance").is_err());
         assert!(parse("sprint").is_err());
         assert!(parse("walk 1 x 3").is_err());
     }

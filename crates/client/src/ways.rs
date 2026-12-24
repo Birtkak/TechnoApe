@@ -88,6 +88,7 @@ pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> Strin
     let to = |b: Goal| match b {
         Goal::Body(b) | Goal::Via(b) => name(b),
         Goal::Station => port.into(),
+        Goal::Host(_) => "the big ship".into(),
     };
     match (h.pad, goal) {
         (Pad::Stands, _) => return format!("Standing on {here}"),
@@ -100,6 +101,7 @@ pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> Strin
         (Dock::Full, _) => on("Docked, tanks full"),
         (Dock::Dry, _) => "Docked, no fuel here".into(),
         (_, Some(Goal::Body(b))) => format!("Flying to {}", name(b)),
+        (_, Some(Goal::Host(_))) => "Flying to the big ship".into(),
         (_, Some(_)) => on(&format!("Flying to {port}")),
         _ if h.landing => format!("Landing on {here}"),
         _ => match h.beside {
@@ -135,7 +137,7 @@ fn advice(h: &Helm, map: &str, jump: &str, still: &str) -> (String, [f32; 4]) {
     if by_hand(h) {
         return (format!("{map}: pick a world   {still}: {}", if h.beside.is_some() { "let go" } else { "match speed" }), GREY);
     }
-    (format!("{map}: {}", match h.dock { Dock::Away => "pick a world", _ if h.yard => "fly on, or set it down", _ => "fly on, or step inside" }), GREY)
+    (format!("{map}: {}", match h.dock { Dock::Away => "pick a world", _ if matches!(h.to.map(Goal::of), Some(Goal::Host(_))) => "fly on, or jump to cast off", _ if h.yard => "fly on, or set it down", _ => "fly on, or step inside" }), GREY)
 }
 
 /// The pilot's strip, top middle: what the ship is doing and how long yet, its fuel as a bar, and one line of advice. Height and speed are shown

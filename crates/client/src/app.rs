@@ -247,6 +247,8 @@ pub(crate) struct App {
     pub(crate) jetted: Vec<u32>,
     /// The carts on the rails (ADR 0402, `carts`) by id, and the one looked at.
     pub(crate) robots: crate::robots::Robots,
+    /// The ships the yards' cranes build.
+    pub(crate) slips: crate::cranes::Slips,
     pub(crate) carts: std::collections::BTreeMap<u32, crate::carts::Seen>,
     pub(crate) aim_cart: Option<u32>,
     /// Carts told of before the rail they are on: tried again each frame.
@@ -263,6 +265,12 @@ pub(crate) struct App {
     pub(crate) hook: Option<Block>,
     /// The view (F5, ADR 0208): 0 first person, 1 third person from behind, 2 from the front.
     pub(crate) person: u8,
+    /// Photo mode (ADR 0625, `photo`); the next frame is saved as a picture; what came of the ones before.
+    pub(crate) photo: Option<crate::photo::Photo>,
+    pub(crate) photo_grab: bool,
+    pub(crate) photo_said: (std::sync::mpsc::Sender<String>, std::sync::mpsc::Receiver<String>),
+    /// What this player's body does for others to see (ADR 0625).
+    pub(crate) gestures: crate::gestures::Gestures,
     /// Other players as rosters tell them, by id (ADR 0209); and this player's total metres walked on ground.
     pub(crate) seen: std::collections::BTreeMap<u32, crate::looks::Seen>,
     pub(crate) strode: f64,
@@ -356,6 +364,8 @@ pub(crate) struct App {
     pub(crate) far_sky: crate::globe::FarSky,
     /// Rain and snow round the camera, lightning and thunder (ADR 0076).
     pub(crate) fall: crate::weather::Fall,
+    /// The clouds of a gas planet round the camera, their lightning and thunder.
+    pub(crate) deep: crate::deep::Look,
     /// The flames on the burning cells nearest the camera (fire that spreads, ADR 0286).
     pub(crate) burning: crate::fx::Burning,
     /// Health and hunger as last told (ADR 0040), lowest health, when and from what each last fell, how dead.
@@ -562,6 +572,8 @@ pub(crate) struct App {
     pub(crate) mount: Option<crate::telescope::Mount>,
     /// The camera drone this player flies ([draft], `drone`), and the others near the view by their docks.
     pub(crate) drone: Option<crate::drone::View>,
+    /// The rovers near, the one driven and the one looked at (ADR 0627, `rovers`).
+    pub(crate) rovers: crate::rovers::Rovers,
     pub(crate) drones: std::collections::BTreeMap<(u16, u8, i32, i32, i32), crate::drone::Near>,
     pub(crate) watch_sent: Option<DVec3>,
     /// The dev laser's and heat gun's powers and beam (`devtools`).

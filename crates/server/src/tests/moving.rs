@@ -352,6 +352,38 @@ fn a_crouch_is_sent_to_the_others() {
     assert_eq!(crouched(&mut s, false), Some(false), "standing");
 }
 
+/// A wave, a point and a sit go to the others (ADR 0625); one that walks off no longer sits, whatever it says, and the dead do nothing.
+#[test]
+fn gestures_are_sent_to_the_others_while_they_can_be_so() {
+    use engine::net::gesture::{POINT, SIT, WAVE};
+    let (mut s, links) = server_with(2);
+    let (pole, _) = on_land(&s);
+    for l in &links {
+        l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    }
+    s.tick();
+    let seen = |s: &mut Server, mv: [f32; 2]| {
+        for _ in 0..4 {
+            (s.clients[1].last.mv, s.clients[1].phys.on_ground) = (mv, true);
+            s.tick();
+        }
+        let other = s.clients[1].player.id;
+        drain(&links[0]).iter().rev().find_map(|m| match m {
+            ToClient::Near(v) => v.iter().find(|n| n.id == other).map(|n| n.gesture),
+            _ => None,
+        })
+    };
+    assert_eq!(seen(&mut s, [0.0; 2]), Some(0));
+    links[1].send(ToServer::Gesture(WAVE | SIT));
+    assert_eq!(seen(&mut s, [0.0; 2]), Some(WAVE | SIT));
+    assert_eq!(seen(&mut s, [1.0, 0.0]), Some(WAVE), "a walker waves on, and does not slide over the ground sitting");
+    // (bits there are none of are another client's garbage)
+    links[1].send(ToServer::Gesture(0xF0 | POINT));
+    assert_eq!(seen(&mut s, [0.0; 2]), Some(POINT));
+    s.clients[1].vitals.dead = Some("a test".into());
+    assert_eq!(seen(&mut s, [0.0; 2]), Some(0), "the dead point at nothing");
+}
+
 /// A move whose pitch is no number is dropped whole, as one whose place is: the pitch goes to every other client.
 #[test]
 fn a_move_with_a_pitch_that_is_no_number_is_dropped() {

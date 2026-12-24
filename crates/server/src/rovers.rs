@@ -1,0 +1,434 @@
+//! Server: the rovers (ADR 0627, `engine::rover`). One in hand is put down with the place button; its driver's client drives it and tells each place, checked
+//! here against its speed and the blocks in its way, and one nobody drives rolls out and stands by this server's own steps. What its rack
+//! holds is kept in `chests` under a cell of its own (`rover::rack`), and goes with it. One standing on a ship's floor as it lifts off is
+//! lashed down there: it goes along, and stands where it stood when the ship settles.
+//! shortcut: rovers, players and animals pass through one another.
+use super::*;
+use engine::rover::{self, Drive, Order, Seen, Stick};
+
+/// The share of its power a charger needs to work.
+const WORKS: f32 = 0.2;
+/// Ticks between two answers that put a rover back.
+const PUT_BACK: u64 = 5;
+/// Ticks a rover at rest waits between two looks at the ground under it.
+const LOOK: u64 = 20;
+/// A driver who says nothing this many ticks has let go of the wheel.
+const SILENT: u64 = 20;
+/// This many ticks unmoved it rests.
+const REST: u32 = 20;
+
+pub(super) struct Rover {
+    pub(super) id: u32,
+    pub(super) at: Drive,
+    /// Metres its battery drives yet.
+    pub(super) battery: f64,
+    pub(super) lamp: bool,
+    pub(super) seats: [Option<u32>; 2],
+    /// The flying ship it stands in, and where in its cells.
+    pub(super) aboard: Option<(u32, Drive)>,
+    /// What the sun gives it, m a second, looked at once a second; whether a charger fills it.
+    sun: f64,
+    pub(super) plugged: bool,
+    /// Metres its driver may still move it now; the tick of the last word, and of the last time it was put back, and how often it was.
+    allow: f64,
+    /// The speed that grows by, m/s: a rover that ran out still rolls.
+    pace: f64,
+    pub(super) empty: bool,
+    heard: u64,
+    back: u64,
+    pub(super) put: u8,
+    /// Ticks it has not moved.
+    pub(super) still: u32,
+}
+
+impl Rover {
+    fn new(id: u32, at: Drive, battery: f64) -> Rover {
+        Rover { id, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::FAST, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0 }
+    }
+
+    fn seen(&self) -> Seen {
+        Seen {
+            id: self.id,
+            at: self.aboard.map_or(self.at, |a| a.1),
+            seats: self.seats,
+            // (what is left of the last percent still shows as one)
+            battery: (self.battery / rover::RANGE * 100.0).ceil().clamp(0.0, 100.0) as u8,
+            empty: self.empty,
+            filling: self.plugged || self.sun > 0.0 && self.battery < rover::RANGE,
+            lamp: self.lamp,
+            put: self.put,
+            aboard: self.aboard.map(|a| a.0),
+        }
+    }
+}
+
+/// A rover as saved: its id, place, battery and lamps, the ship it is aboard with its place there, and its rack's slots.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct RoverFile {
+    pub id: u32,
+    pub at: Drive,
+    pub battery: f64,
+    pub lamp: bool,
+    pub aboard: Option<(u32, Drive)>,
+    pub rack: Vec<Slot>,
+}
+
+#[derive(Default)]
+pub(super) struct Rovers {
+    pub(super) list: Vec<Rover>,
+    next: u32,
+    chargers: BTreeSet<PileKey>,
+    /// The chargers with a rover near that is not full: they draw.
+    busy: BTreeSet<PileKey>,
+    /// The rovers each client was last told of, by its id.
+    told: BTreeMap<u32, Vec<Seen>>,
+}
+
+pub(super) fn is_charger(m: u16) -> bool {
+    BLOCKS.get(m).is_some_and(|d| d.name == rover::CHARGER)
+}
+
+impl Server {
+    /// This tick's edits: the chargers put down and taken up.
+    pub(super) fn note_rovers(&mut self, changed: &[(Block, u16)]) {
+        for &(b, m) in changed {
+            if is_charger(m) { self.rovers.chargers.insert(key(b)); } else { self.rovers.chargers.remove(&key(b)); }
+        }
+    }
+
+    /// Whether the charger at `b` has a rover to fill.
+    pub(super) fn charges_rover(&self, b: Block) -> bool {
+        self.rovers.busy.contains(&key(b))
+    }
+
+    /// Whether `b` is the cell of a rover's rack.
+    pub(super) fn is_rack(&self, b: Block) -> bool {
+        self.rack_of(b).is_some()
+    }
+
+    fn rack_of(&self, b: Block) -> Option<&Rover> {
+        rover::of_rack(b).and_then(|id| self.rovers.list.iter().find(|r| r.id == id))
+    }
+
+    /// Where the things in the chest cell `b` are: a rover's crate where the rover is.
+    pub(super) fn chest_place(&self, b: Block) -> DVec3 {
+        self.rack_of(b).map_or_else(|| self.world.block_centre(b), |r| r.at.pos)
+    }
+
+    /// Whether feet at `p` reach the rack kept under `b`.
+    pub(super) fn reaches_rack(&self, b: Block, p: DVec3) -> bool {
+        self.rack_of(b).is_some_and(|r| r.at.pos.distance(p) <= items::BENCH_REACH)
+    }
+
+    /// Client i puts the rover in hand on the block at `at`; whether there was one in hand.
+    pub(super) fn put_rover(&mut self, i: usize, at: Block) -> bool {
+        let c = &self.clients[i];
+        let k = c.hand as usize;
+        let Some(st) = c.slots.get(k).copied().flatten().filter(|s| ITEMS.named(rover::ITEM) == Some(s.item)) else { return false };
+        let over = Block { pos: at.pos + glam::IVec3::Z, ..at };
+        if !self.exists(at) || !self.exists(over) || c.vitals.dead.is_some() || c.seat.is_some() || self.world.block_centre(at).distance(c.phys.pos) > items::BENCH_REACH + 1.0 {
+            return true;
+        }
+        let mid = self.world.block_centre(over);
+        // (looked at right before the feet, it stands ahead of them, not round them)
+        let (up, fwd) = (phys::up(&self.world, mid), c.phys.fwd);
+        let ahead = phys::tangent(fwd, up, fwd);
+        let short = (rover::WIDE + 0.7 - (mid - c.phys.pos).dot(ahead)).clamp(0.0, rover::WIDE + 0.7);
+        // (across, the driver's seat to who puts it down and before the place looked at: the next click gets in, not its crate)
+        let nose = ahead.cross(up);
+        let d = Drive::at(&self.world, mid - up * 0.45 + ahead * short - nose * 0.5, nose);
+        let taken = self.rovers.list.iter().any(|r| r.at.pos.distance(d.pos) < 2.0 * rover::WIDE);
+        if BLOCKS.solid(self.world.block(over)) || taken || !rover::fits(&self.world, d.pos, d.fwd) {
+            c.link.send(ToClient::Chat("No room for a rover here: it is three blocks long and two wide".into()));
+            return true;
+        }
+        let used = (st.payload as f64).clamp(0.0, rover::RANGE);
+        if !c.creative {
+            let c = &mut self.clients[i];
+            c.slots[k] = st.n.checked_sub(1).filter(|n| *n > 0).map(|n| Stack { n, ..st });
+            c.inv_dirty = true;
+            self.rover_matter(-1);
+        }
+        self.rovers.next += 1;
+        let id = self.rovers.next;
+        self.rovers.list.push(Rover::new(id, d, rover::RANGE - used));
+        self.clients[i].swing = self.clients[i].swing.wrapping_add(1);
+        true
+    }
+
+    /// `n` rovers became an item (or, negative, were put down): booked, as the carts are.
+    fn rover_matter(&mut self, n: i64) {
+        let item = ITEMS.named(rover::ITEM).expect("the rover is an item");
+        *self.item_made.entry(item).or_default() += n;
+        *self.matter_out.entry("rovers").or_default() -= engine::recipes::mass(item) * n as f64;
+    }
+
+    /// What client i asks of a rover.
+    pub(super) fn rover_order(&mut self, i: usize, o: Order) {
+        let (me, feet) = (self.clients[i].player.id, self.clients[i].phys.pos);
+        if self.clients[i].spectator || self.clients[i].vitals.dead.is_some() {
+            return;
+        }
+        let near = |s: &Server, id: u32| s.rovers.list.iter().position(|r| r.id == id && r.at.pos.distance(feet) <= items::BENCH_REACH);
+        match o {
+            Order::Ride(id) => {
+                let Some(k) = near(self, id).filter(|_| self.clients[i].seat.is_none()) else { return };
+                let r = &mut self.rovers.list[k];
+                let say = if r.aboard.is_some() {
+                    "It is lashed down while the ship flies"
+                } else if let Some(free) = r.seats.iter().position(|s| s.is_none()) {
+                    r.seats[free] = Some(me);
+                    (r.still, r.allow, r.heard) = (0, 0.0, self.tick);
+                    self.clients[i].rides = true;
+                    return self.seat_rover(k);
+                } else {
+                    "Both seats are taken"
+                };
+                self.clients[i].link.send(ToClient::Chat(say.into()));
+            }
+            Order::Open(id) => {
+                let Some(k) = near(self, id) else { return };
+                let (at, by) = (rover::rack(id), self.rovers.list[k].at.pos.to_array());
+                let c = &mut self.clients[i];
+                (c.chest, c.sent_chest) = (Some(at), None);
+                c.link.send(ToClient::Opened(at, by));
+            }
+            Order::Take(id) => {
+                let Some(k) = near(self, id) else { return };
+                let say = if self.rovers.list[k].seats.iter().any(Option::is_some) {
+                    "Someone sits in it"
+                } else if self.chests.get(&key(rover::rack(id))).is_some_and(|v| v.iter().any(Option::is_some)) {
+                    "Empty its rack first"
+                } else {
+                    return self.take_rover(i, k);
+                };
+                self.clients[i].link.send(ToClient::Chat(say.into()));
+            }
+            Order::Leave => {
+                if let Some(k) = self.rovers.list.iter().position(|r| r.seats.contains(&Some(me))) {
+                    self.leave_rover(i, k);
+                }
+            }
+            Order::Drive { id, at, lamp } => {
+                let Some(k) = self.rovers.list.iter().position(|r| r.id == id && r.seats[0] == Some(me) && r.aboard.is_none()) else { return };
+                let tick = self.tick;
+                let r = &mut self.rovers.list[k];
+                (r.heard, r.lamp) = (tick, lamp);
+                // (a fall is no driving; going up needs ground near under it)
+                let up = phys::up(&self.world, r.at.pos);
+                let went = at.pos - r.at.pos;
+                let far = went.reject_from(up).length().hypot(went.dot(up).max(0.0));
+                let held = || went.dot(up) < 0.05 || [0.3, 1.3, 2.3].iter().any(|d| BLOCKS.solid(self.world.block(self.world.block_at(at.pos - up * *d))));
+                if at.sound() && far <= r.allow && held() && self.world.frame_at(at.pos) == self.world.frame_at(r.at.pos) && rover::clear(&self.world, r.at.pos, at.pos) {
+                    r.allow -= far;
+                    r.battery = (r.battery - far).max(0.0);
+                    r.at = at;
+                } else if tick >= r.back + PUT_BACK {
+                    r.at.vel = DVec3::ZERO;
+                    (r.back, r.put) = (tick, r.put.wrapping_add(1));
+                }
+            }
+        }
+    }
+
+    /// Rover k into client i's slots, or before its feet: its battery stays as it is.
+    fn take_rover(&mut self, i: usize, k: usize) {
+        let r = self.rovers.list.remove(k);
+        self.chests.remove(&key(rover::rack(r.id)));
+        self.rover_matter(1);
+        let item = ITEMS.named(rover::ITEM).expect("the rover is an item");
+        let st = Stack { payload: (rover::RANGE - r.battery).round() as u64, ..Stack::new(item, 1) };
+        let c = &mut self.clients[i];
+        let over = items::give(&mut c.slots, st);
+        (c.inv_dirty, c.swing) = (true, c.swing.wrapping_add(1));
+        if over > 0 {
+            let at = self.world.block_at(r.at.pos + r.at.up * 0.5);
+            self.lay(at, vec![Stack { n: over, ..st }], (0, 0));
+        }
+    }
+
+    /// Client i out of rover k, beside it.
+    fn leave_rover(&mut self, i: usize, k: usize) {
+        let me = self.clients[i].player.id;
+        let r = &mut self.rovers.list[k];
+        r.seats.iter_mut().filter(|s| **s == Some(me)).for_each(|s| *s = None);
+        r.still = 0;
+        let mid = r.at.pos + r.at.up * 0.55;
+        self.stand_by(i, mid);
+    }
+
+    /// Those in rover k's seats where the seats are now. (Nowhere to stand up to: jump brakes, `phys::sit`.)
+    fn seat_rover(&mut self, k: usize) {
+        let r = &self.rovers.list[k];
+        for (who, at) in r.seats.iter().zip(rover::SEATS) {
+            let seat = r.at.point(at);
+            if let Some(c) = who.and_then(|id| self.clients.iter_mut().find(|c| c.player.id == id)) {
+                c.seat = Some((seat, DVec3::INFINITY));
+                (c.phys.pos, c.phys.vel) = (seat, DVec3::ZERO);
+                c.player.pos = seat.to_array();
+            }
+        }
+    }
+
+    /// The players who sit in rovers (`carts` leaves their seats alone).
+    pub(super) fn rover_riders(&self) -> impl Iterator<Item = u32> + '_ {
+        self.rovers.list.iter().flat_map(|r| r.seats).flatten()
+    }
+
+    /// Every rover a tick on, after the ships.
+    pub(super) fn rovers(&mut self) {
+        if self.rovers.list.is_empty() && self.rovers.told.is_empty() {
+            self.rovers.busy.clear();
+            return;
+        }
+        let dt = 1.0 / TICK_HZ;
+        for k in 0..self.rovers.list.len() {
+            for s in 0..2 {
+                let there = |id: u32| self.clients.iter().any(|c| c.player.id == id && c.rides && c.seat.is_some() && !c.spectator && c.vitals.dead.is_none());
+                if self.rovers.list[k].seats[s].is_some_and(|id| !there(id)) {
+                    let gone = self.rovers.list[k].seats[s].take();
+                    // (dead or taken elsewhere: no seat goes with them)
+                    self.clients.iter_mut().filter(|c| Some(c.player.id) == gone).for_each(|c| (c.seat, c.rides) = (None, false));
+                }
+            }
+            self.board_rover(k);
+            let r = &mut self.rovers.list[k];
+            if let Some((id, l)) = r.aboard {
+                match self.world.rigid.get(id) {
+                    Some(b) => r.at = l.out_of(b),
+                    // (its ship broken up in flight: it falls from there)
+                    None => (r.aboard, r.still) = (None, 0),
+                }
+                continue;
+            }
+            if !self.world.loaded(self.world.block_at(r.at.pos).body as usize) {
+                continue;
+            }
+            // (one that ran out slows down as its driver's client lets it roll, and a little slower)
+            r.empty = r.battery <= 0.0 || r.empty && r.battery < rover::WAKES * rover::RANGE;
+            r.pace = if r.empty { (r.pace - rover::ROLL * dt).max(rover::CRAWL) } else { rover::FAST };
+            r.allow = (r.allow + r.pace * 1.4 * dt).min(r.pace.max(rover::CRAWL * 2.0) * rover::SLACK_S);
+            let driven = r.seats[0].is_some() && self.tick < r.heard + SILENT;
+            if !driven && (r.still < REST || self.tick.wrapping_add(r.id as u64).is_multiple_of(LOOK)) {
+                let was = r.at.pos;
+                for _ in 0..3 {
+                    rover::step(&self.world, &mut r.at, Stick { brake: true, ..Default::default() }, dt / 3.0);
+                }
+                r.still = if r.at.pos.distance(was) < 1e-4 { (r.still + 1).min(REST) } else { 0 };
+            }
+            self.seat_rover(k);
+        }
+        self.fill_rovers();
+        self.tell_rovers();
+    }
+
+    /// Rover k lashed down in the ship on whose floor it stands, if that flies: who sits in it stands up beside it.
+    fn board_rover(&mut self, k: usize) {
+        let r = &self.rovers.list[k];
+        if r.aboard.is_some() || self.ships.is_empty() {
+            return;
+        }
+        let ship = self.ships.iter().filter_map(|s| self.world.rigid.get(s.body)).find(|b| {
+            let l = b.to_local(r.at.pos);
+            // (its middle, or one of its ends, on a floor of the ship's: one parked under the hull stays)
+            let floor = |z: f64| {
+                let p = b.to_local(r.at.point([0.0, 0.0, z])).floor().as_ivec3();
+                (0..2).map(|d| p - glam::IVec3::Z * d).any(|c| c.cmpge(glam::IVec3::ZERO).all() && c.cmplt(b.dims).all() && b.solid(c))
+            };
+            l.cmpge(DVec3::splat(-0.5)).all() && l.cmple(b.dims.as_dvec3() + 0.5).all() && [0.0, 1.0, -1.0].into_iter().any(floor)
+        });
+        let Some((id, l)) = ship.map(|b| (b.id, r.at.inside(b))) else { return };
+        for who in r.seats.into_iter().flatten() {
+            if let Some(i) = self.clients.iter().position(|c| c.player.id == who) {
+                self.leave_rover(i, k);
+            }
+        }
+        self.rovers.list[k].aboard = Some((id, l));
+    }
+
+    /// The ship `body` has settled into blocks: `to` gives a place in its cells as the world's now, and how it was turned.
+    pub(super) fn unload_rovers(&mut self, body: u32, to: impl Fn(DVec3) -> DVec3, turn: glam::DQuat) {
+        for r in self.rovers.list.iter_mut().filter(|r| r.aboard.is_some_and(|a| a.0 == body)) {
+            let l = r.aboard.take().expect("aboard").1;
+            let at = l.moved(to(l.pos), turn);
+            // (a hair over the floor it stood on: the grid's layers are not a metre exactly)
+            r.at = Drive { pos: at.pos + at.up * 0.05, ..at };
+            r.still = 0;
+        }
+    }
+
+    /// The batteries filled: by a charger with power near, else by the sun on the roof.
+    fn fill_rovers(&mut self) {
+        let dt = 1.0 / TICK_HZ;
+        if self.tick.is_multiple_of(LOOK) {
+            self.rovers.busy.clear();
+            for r in &mut self.rovers.list {
+                (r.plugged, r.sun) = (false, 0.0);
+                if r.battery >= rover::RANGE || r.aboard.is_some() || !self.world.loaded(self.world.block_at(r.at.pos).body as usize) {
+                    continue;
+                }
+                let body = self.world.block_at(r.at.pos).body;
+                for c in self.rovers.chargers.iter().filter(|c| c.0 == body && self.world.block_centre(unkey(**c)).distance(r.at.pos) <= rover::PLUG) {
+                    self.rovers.busy.insert(*c);
+                    r.plugged |= self.elec.share(*c) >= WORKS;
+                }
+                r.sun = rover::sunned(&self.world, &r.at);
+            }
+        }
+        for r in &mut self.rovers.list {
+            let by = if r.plugged { rover::RANGE / rover::CHARGE_S } else { r.sun };
+            r.battery = (r.battery + by * dt).min(rover::RANGE);
+        }
+    }
+
+    /// Each client told of the rovers near it that changed. A driver is not told where its own is, only that it was put back.
+    fn tell_rovers(&mut self) {
+        let mut told = std::mem::take(&mut self.rovers.told);
+        told.retain(|id, _| self.clients.iter().any(|c| c.player.id == *id));
+        for c in &self.clients {
+            let me = Some(c.player.id);
+            let was = told.entry(c.player.id).or_default();
+            let mut now: Vec<Seen> = Vec::new();
+            for r in &self.rovers.list {
+                if !(r.seats.contains(&me) || c.near(r.at.pos, engine::net::SEE)) {
+                    continue;
+                }
+                let s = r.seen();
+                now.push(match was.iter().find(|w| w.id == s.id && w.put == s.put && r.seats[0] == me && w.seats[0] == me) {
+                    Some(w) => Seen { at: w.at, ..s },
+                    None => s,
+                });
+            }
+            let seen: Vec<Seen> = now.iter().filter(|s| !was.contains(s)).copied().collect();
+            let gone: Vec<u32> = was.iter().map(|w| w.id).filter(|id| now.iter().all(|n| n.id != *id)).collect();
+            if !seen.is_empty() || !gone.is_empty() {
+                c.link.send(ToClient::Rovers { seen, gone });
+            }
+            *was = now;
+        }
+        told.retain(|_, v| !v.is_empty());
+        self.rovers.told = told;
+    }
+
+    /// The rovers as saved and hashed.
+    pub(super) fn rovers_file(&self) -> Vec<RoverFile> {
+        self.rovers.list.iter().map(|r| RoverFile { id: r.id, at: r.at, battery: r.battery, lamp: r.lamp, aboard: r.aboard, rack: self.chests.get(&key(rover::rack(r.id))).cloned().unwrap_or_default() }).collect()
+    }
+
+    /// The rovers of a save, nobody in them. One with a place or a battery that is none is left out, its rack laid nowhere: a damaged save's.
+    pub(super) fn load_rovers(&mut self, f: &[RoverFile]) {
+        for r in f {
+            if !r.at.sound() || !(0.0..=rover::RANGE).contains(&r.battery) || r.id == 0 || r.id > i32::MAX as u32 || self.rovers.list.iter().any(|o| o.id == r.id) {
+                continue;
+            }
+            let aboard = r.aboard.filter(|a| a.1.sound() && self.world.rigid.get(a.0).is_some());
+            self.rovers.list.push(Rover { lamp: r.lamp, aboard, ..Rover::new(r.id, r.at, r.battery) });
+            if r.rack.iter().any(Option::is_some) {
+                let mut slots = r.rack.clone();
+                slots.resize(items::CHEST_SLOTS, None);
+                self.chests.insert(key(rover::rack(r.id)), slots);
+            }
+        }
+        self.rovers.next = self.rovers.list.iter().map(|r| r.id).max().unwrap_or(0);
+    }
+}

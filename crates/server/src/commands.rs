@@ -87,6 +87,9 @@ const SINK_M: f64 = 256.0;
 /// a cluster thrown together lands together, each a dig on the tick).
 const MAX_CONTACTS: usize = 4;
 
+/// How far over a gas planet's cloud tops /goto lets a player go, m.
+const OVER_CLOUDS: f64 = 300.0;
+
 impl Server {
     /// A block thrown (ejecta, a lava bomb) made a body of one block, moving as it was thrown: its id.
     pub(super) fn throw_body(&mut self, t: &engine::impact::Thrown) -> u32 {
@@ -616,7 +619,7 @@ impl Server {
             let mut here: engine::world::FxMap<u32, ()> = Default::default();
             for a in awake.iter().filter(|a| (on && (a.p.pos - me).length() < engine::net::SEE) || watch.is_some_and(|w| (a.p.pos - w).length() < engine::net::SEE)) {
                 here.insert(a.id, ());
-                let v = engine::net::Animal { id: a.id, kind: a.kind, pos: a.p.pos.to_array(), fwd: a.p.fwd.as_vec3().to_array(), act: a.mind as u8, call: a.call, hurt: engine::net::hurt_share(herds.wounds.get(&a.id).map_or(0, |w| w.taken), herds.kinds[a.kind as usize].health) };
+                let v = engine::net::Animal { id: a.id, kind: a.kind, pos: a.p.pos.to_array(), fwd: a.p.fwd.as_vec3().to_array(), act: herds.act(a), call: a.call, hurt: engine::net::hurt_share(herds.wounds.get(&a.id).map_or(0, |w| w.taken), herds.kinds[a.kind as usize].health) };
                 let old = c.animals.get(&a.id);
                 if old.is_none_or(|o| o.act != v.act || o.call != v.call || o.hurt != v.hurt || (DVec3::from_array(o.pos) - a.p.pos).length() > 0.02) {
                     c.animals.insert(a.id, v);
@@ -670,7 +673,9 @@ impl Server {
                     let up: f64 = if !w.bodies[i].air && engine::power::sun_at(w, i, w.time).1 > HOT_SUN { 3f64.to_radians() } else { std::f64::consts::FRAC_PI_4 };
                     let side = if up < 0.5 { s.cross(DVec3::Z).normalize_or(s.any_orthonormal_vector()) } else { s.any_orthonormal_vector() };
                     let d = (s * up.sin() + side * up.cos()).normalize();
-                    Some((w.bodies[i].stand_point(d), s))
+                    // (into a gas planet's air from over its clouds: time to look at them)
+                    let over = if w.rows[i].deep.is_some() { d * OVER_CLOUDS } else { DVec3::ZERO };
+                    Some((w.bodies[i].stand_point(d) + over, s))
                 }
             },
         }
@@ -1426,8 +1431,10 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
             Some("spawn") => {
                 // a real animal three metres ahead (ADR 0083); the client keeps `/spawn <creature>` as its preview
                 let names = self.herds.kinds.iter().map(|k| k.name.as_str()).collect::<Vec<_>>().join(", ");
-                let (Some(name), Some("live"), 3) = (w.get(1), w.get(2).copied(), w.len()) else {
-                    return format!("usage: /spawn <creature> live   a real one three metres ahead. There are: {names}");
+                // (a name may be two words: `reef fish`)
+                let name = match w.as_slice() {
+                    [_, name @ .., "live"] if !name.is_empty() => &name.join(" "),
+                    _ => return format!("usage: /spawn <creature> live   a real one three metres ahead. There are: {names}"),
                 };
                 let c = &self.clients[i];
                 if self.world.frame_at(c.phys.pos) != 0 {

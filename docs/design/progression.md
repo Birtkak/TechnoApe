@@ -142,7 +142,7 @@ automatic switch is the first logic (0574). Open: more logic (sensors, arms), an
 ### The Space age (begins with the rocket)
 
 **Built, in the journal's order** (ADR 0564): the launch gantry and its satellites, the space station (ships dock and refuel there, ADR 0588), the space suit, the Luna probe, a ship of one's own, Luna and her
-helium-3 (a probe has to stand there first, ADR 0581), titanium, superconductors, the fusion reactor and the fusion engine, Mars, Mercury and her magnets, flying robots, the space elevator. Venus,
+helium-3 (a probe has to stand there first, ADR 0581), titanium, superconductors, the fusion reactor and the fusion engine, Mars, Mercury and her magnets, flying robots, the space elevator and the shipyard at its top. Venus,
 the Lunar Armour, rooms with air on Luna, the mass driver and the camera drone lie beside that path. Of the table below only the life support loop is not built:
 a room or a ship breathes from oxygen tanks, and nothing recycles water.
 
@@ -169,8 +169,9 @@ is ready made), power that is not only solar, water dug from buried ice, nickel 
   enough for samarium only there, and samarium and cobalt make the magnet a robot needs.
 - **Flying robots** (ADR 0576) carry between chests, build from a plan, clear and repair, 32 m round a station.
 
-### The space elevator (built 2026-12-22, a draft; ADR 0577)
-The developer asked for a resource sink between spaceships and a Dyson swarm; that it is an elevator was not their pick yet. Five stages,
+### The space elevator (built 2026-12-22, a draft; ADR 0577, 0616)
+It is what you need to start making huge spaceships and stations (the developer, 2026-12-23): they are built in the yard at its top and never land.
+The developer asked for a resource sink between spaceships and a Dyson swarm, and has since given the elevator this purpose. Five stages,
 some 43,000 steel ingots of ribbon on Terra besides the parts, each of use alone: pods to anywhere on the same world, then to other worlds with no fuel.
 
 ### After the space elevator (direction set, nothing built)

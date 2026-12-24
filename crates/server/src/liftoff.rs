@@ -333,6 +333,7 @@ impl Server {
         match goal.body().and_then(|b| self.world.rows.get(b as usize)) {
             Some(r) if goal.docks() => format!("{}, by way of the space station", r.name),
             Some(r) => r.name.clone(),
+            None if matches!(goal, Goal::Host(_)) => "the big ship".into(),
             None => "the space station".into(),
         }
     }

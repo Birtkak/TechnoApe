@@ -1,6 +1,7 @@
 //! One frame: input, the server's messages, streaming, the passes in order and their timing (ADR 0025 L: moved out of main.rs).
 use super::*;
 
+mod airs;
 mod edits;
 mod eye;
 mod figures;
@@ -429,6 +430,8 @@ impl App {
         let air = engine::world::air_left(over_air) as f32;
         let Heard { title, here, blow, t, wet, flash } = self.hear(dt, &p, cf, day, air, over_air);
         let air = sky_left(over_air);
+        let fogged = self.fog_here(dt as f32, title || cf != 0, &p, here.fog);
+        let bow = self.bow_here(dt as f32, title || cf != 0, &p, sun_at, day, air);
         let (sky_m, b0) = (&self.world.sky, &self.world.bodies[0]);
         // The thin dusty air of a world of dust storms (Mars): `air` for the picture alone, from here on; what the ear, the lungs and
         // the weather take of it (above) stays the airless body's.
@@ -450,7 +453,7 @@ impl App {
         };
         let sky_c = Vec3::new(0.45, 0.65, 0.95).lerp(Vec3::new(0.52, 0.56, 0.62) * (1.0 - 0.45 * wet), grey) * day * air + Vec3::new(0.01, 0.012, 0.025);
         // the dust overhead (ADR 0339): the server's column over the eye, in the air only
-        let tau = if title || cf != 0 { 0.0 } else { crate::globe::sky_at(&self.sky.cur, (p.pos - b0.centre).normalize()).map_or(0.0, |c| engine::weather::dust_tau(c[6])) * air };
+        let tau = if title || cf != 0 { 0.0 } else { self.sky.over((p.pos - b0.centre).normalize(), self.shot.is_none().then_some(dt)) * air };
         // a planet molten from a strike lights its ash from below, day and night, and the ash closes the sky as an overcast does
         let ember = if title || cf != 0 { 0.0 } else { b0.blaze() as f32 };
         let grey = grey.max(ember.sqrt() * air);
@@ -458,8 +461,13 @@ impl App {
             Some((thin, storm, light)) => dust_sky_of(day * thin, storm, light),
             None => dusty(sky_c, tau),
         };
+        // the morning fog round the eye takes the sun's own light and leaves the sky's
+        let dust_sun = dust_sun * (1.0 - 0.7 * fogged.eye);
         // under an air so thick that its cloud never opens (Venus's): an orange sky, no sun in it, the land gone in it soon
         let (sky_c, dust_sun, dust_sky, grey) = murky(sky_c, (dust_sun, dust_sky, grey), day, murk);
+        // in a gas planet's clouds: ever browner and darker with depth, until the gas glows itself
+        let gas_air = self.world.deep_at(p.pos).filter(|_| !title);
+        let (sky_c, dust_sun, dust_sky, grey) = gas_air.map_or((sky_c, dust_sun, dust_sky, grey), |a| crate::deep::sky(sky_c, (dust_sun, dust_sky, grey), day, &a));
         let sky_c = sky_c + Vec3::new(0.30, 0.065, 0.014) * ember * air;
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
         let fill = sky_c * 0.35 + Vec3::splat(0.01);
@@ -523,6 +531,7 @@ impl App {
                 let g = self.world.bodies.get(bi).map_or(0.0, |b| b.interior.surface_g);
                 [g as f32, m as f32, layer.map_or(-1.0, |l| l as f32), (m > 0 && layer.is_some()) as u32 as f32]
             }),
+            comet: self.comet_sky(cf, p.pos, day, air),
             eclipse: [[0; 4]; 4],
             view_proj: vp.to_cols_array_2d(),
             sun: [sun.x, sun.y, sun.z, clock],
@@ -591,6 +600,13 @@ impl App {
                 let foot = if body_dist[i] < 2000.0 && self.world.loaded(i) { murk_foot(b.radius, (cams[i].0 - b.centre).normalize(), |d| b.top(d)) as f32 } else { 0.0 };
                 [ctrs[i], q.to_array(), [c.x, c.y, c.z, if fog == 0.0 { murk_haze(open) } else { 0.0 }], [DECK.0, DECK.1, MURK_H, if self.shot.is_some() { 0.0 } else { wt.rem_euclid(36000.0) as f32 }], [foot, 0.0, 0.0, 0.0]]
             });
+        // a gas planet's air and clouds, near and in them (deep.wgsl); `deep=0`: only its disc, to compare
+        let deep_gpu = (0..self.world.bodies.len())
+            .filter(|&i| !title && i == cf && self.world.bodies[i].gas && self.args.get("deep", 1) != 0)
+            .map(|i| self.deep.gpu(&self.world, i, cams[i].0, cams[i].1, Vec3::new(ctrs[i][0], ctrs[i][1], ctrs[i][2])))
+            .next()
+            .unwrap_or([[0.0; 4]; 12]);
+        let veil = self.veil([ctrs[0][0], ctrs[0][1], ctrs[0][2]], fogged, if fog == 0.0 { bow } else { 0.0 }, haze, sun_light, sun_h);
         // the monolith's light in the air round it (post.wgsl `aura`), stronger as the sky darkens; `aura=0`: none, to compare
         let aura = self.world.monolith_line().filter(|_| fog == 0.0 && self.args.get("aura", 1) != 0).map_or([[0.0; 4]; 4], |(foot, top)| {
             let at = |v: DVec3| (cams[0].1 * (v - cams[0].0)).as_vec3();
@@ -617,6 +633,17 @@ impl App {
                 [s.x, s.y, s.z, 0.5 * ember]
             },
         ];
+        // the smog near the camera (smog.wgsl): how high over the sea it lies, on the ground round the camera; `smog=0`: none, to compare
+        if fog == 0.0 && murk == 0.0 && desert.is_none() && !title && b0.sea.is_some() && self.args.get("smog", 1) != 0 {
+            let d = (p.pos - b0.centre).normalize();
+            if body_dist[0] < 3000.0 && self.sky.smog_near(d, 3500.0, b0.radius) {
+                let ground = if self.world.loaded(0) { b0.top(d) - b0.layer_r(b0.sea.unwrap()) } else { 0.0 };
+                // (it goes with the climb out of the air, and with the way down a mine, where no daylight lights it)
+                let deep = if self.world.loaded(0) { b0.top(d) - (p.pos - b0.centre).length() } else { 0.0 };
+                let strength = (1.0 - (body_dist[0] - 2000.0) / 1000.0).min(1.0 - (deep - 4.0) / 12.0).clamp(0.0, 1.0);
+                atmo[0][3] = crate::weather::smog_word(ground + 25.0, strength);
+            }
+        }
         let (far_points, giants);
         (g.far, giants, g.gas2, far_points) = far_lights(&self.world, self.world.to_inertial(p.pos), sky_c, px, &ctrs, &frustum_planes(vp), field_scale(&self.args), &held);
         g.gas[0] = giants.len() as f32;
@@ -650,7 +677,7 @@ impl App {
         let held = (self.drone.is_none() && hand_shown(self.run == "play", self.hammer, false, self.home(), self.menu) && cf < self.world.bodies.len())
             .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u16, eye.pos, eye.fwd, eye.up))).flatten().or_else(|| self.drone_lamp(cf, &eye));
         let others_held = crate::gpu::others_lamps(&self.world, &self.globe.others, self.globe.id);
-        let others: Vec<_> = others_held.iter().map(|o| o.1).collect();
+        let others: Vec<_> = others_held.iter().map(|o| o.1).chain(self.rover_lamps()).collect();
         // a held lamp's rays pass through its holder's body (ADR 0119): its place in the proxies plus one
         let holders: Vec<(DVec3, f32)> = held.iter().map(|h| (h.1, crate::proxy::holder(&proxies, self.globe.id))).chain(others_held.iter().map(|o| (o.1 .1, crate::proxy::holder(&proxies, o.0)))).collect();
         // (`lamps=0`: none, to measure what they cost)
@@ -737,6 +764,24 @@ impl App {
         let vfog = if fog == 0.0 && cf == 0 { fog_numbers(fog_level, sun_h, if over_air > engine::world::AIR_TOP_M { 0.0 } else { air }, self.args.get("fog_k", 1.0), ground, self.args.0.get("fog_rays").map(|v| v.as_str())) } else { None };
         // (a lightning's light in it, for the gas: both passes write the one buffer)
         let vfog = vfog.map(|[a, b, c]| [a, b, [c[0], c[1], c[2], flash]]);
+        // the gas has the morning fog before it too; where the marched fog shows its shafts it is part of it, and the veil the rest
+        let (vfog, gas_fog) = if veil[1][3] > 0.0 {
+            let (dens, high) = (veil[1][3], veil[2][0]);
+            let on = veil[0][3] - b0.layer_r(b0.sea.unwrap_or(0.0)) as f32;
+            let gas = [[dens, high, 0.0, 600.0], [1.0, 2500.0, 0.45, 1.0], [on.max(0.0), 1.0, 0.0, flash]];
+            // (its height and foot go over to the fog's by the fog's share of it, so a thin fog moves the mist little)
+            let both = |[a, b, c]: [[f32; 4]; 3]| {
+                let k = 0.6 * dens / (a[0] + 0.6 * dens);
+                [[a[0] + 0.6 * dens, a[1] + (high - a[1]) * k, a[2], a[3]], b, [c[0] + (on.max(0.0) - c[0]) * k, c[1], c[2], c[3]]]
+            };
+            (vfog.map(both), Some(gas))
+        } else {
+            (vfog, vfog)
+        };
+        let mut veil = veil;
+        if vfog.is_some() {
+            veil[1][3] *= 0.4;
+        }
         // Traced scene's lanes (6b): bodies with chunks or players, nearest first; rays read their lane from rot1.w.
         {
             // (by slot: an instance's body is its slot, a proxy's its body)
@@ -857,7 +902,7 @@ impl App {
         self.drawn.rt_pending = rt_pending;
         stamps.at(&mut enc, 1);
         lap!("rt");
-        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, murk: murk_gpu, aura, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
+        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, murk: murk_gpu, deep: deep_gpu, aura, veil, gas_fog, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
         self.draw_scene(&mut enc, &stamps, &lists, &scene);
         let gpu = self.gpu.as_ref().unwrap();
         stamps.at(&mut enc, 7);
@@ -916,12 +961,29 @@ impl App {
                 wgpu::Extent3d { width: w(), height: h(), depth_or_array_layers: 1 },
             );
         }
+        // a picture for the player (ADR 0625, `photo`): a buffer of its own, read and written on a thread of its own
+        let photo = (self.photo_grab && self.loaded_at.is_some()).then(|| crate::photo::Shot::new(&gpu.device));
+        if let Some(p) = &photo {
+            enc.copy_texture_to_buffer(
+                frame.texture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &p.buf,
+                    layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row_bytes()), rows_per_image: Some(h()) },
+                },
+                wgpu::Extent3d { width: w(), height: h(), depth_or_array_layers: 1 },
+            );
+        }
         lap!("encode");
         let tsub = Instant::now();
         let before = self.gi.as_mut().map(|g| std::mem::take(&mut g.before)).unwrap_or_default();
         gpu.queue.submit(before.into_iter().chain([enc.finish()]));
         let sub = tsub.elapsed().as_secs_f64();
         lap!("submit");
+        if let Some(p) = photo {
+            p.save("screenshots", matches!(gpu.config.format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb), self.photo_said.0.clone());
+            self.photo_taken();
+        }
+        let gpu = self.gpu.as_ref().unwrap();
         if let (Some(i), Some(f)) = (film_slot, &self.film) {
             f.sent(i, self.film_tick);
         }
@@ -1156,7 +1218,7 @@ fn map_hides_world(menu: Option<Menu>, hud: bool, map_world: bool) -> bool {
 impl App {
     /// Hand drawn at lower right: `hand_shown` unless hidden (spectator, third person, telescope, dev scope).
     pub(crate) fn hand_shown_now(&self) -> bool {
-        hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && (!self.spectator || self.watched_id().is_some()) && !self.third() && self.scope.is_none() && self.drone.is_none() && !self.looking && self.helm.is_none()
+        hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && (!self.spectator || self.watched_id().is_some()) && !self.third() && self.scope.is_none() && self.drone.is_none() && !self.looking && self.helm.is_none() && self.rover_in().is_none_or(|r| r.1 != 0)
     }
 }
 

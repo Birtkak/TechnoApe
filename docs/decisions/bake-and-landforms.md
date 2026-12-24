@@ -1127,7 +1127,7 @@ ADR 0591, 2026-12-23. The developer: "let's also add THE MONOLITH as described i
 
 ## Vents: marked places that erupt and fall in
 
-### Real damage, only inside marked areas [draft, 2026-12-23]
+### Real damage, only inside marked areas (ADR 0620, 2026-12-23)
 The developer asked for frequent lava eruptions and vent collapses on Venus, and chose "real damage, only at marked vents": what stands in a
 vent's area may burn or fall in, building anywhere else is always safe, and the map shows the areas from the start. `engine::vents` holds it
 for any body but the home (Terra's volcanoes keep their chambers and flowing lava):
@@ -1148,7 +1148,7 @@ Claude's defaults, open to taste: the hour, the 300 s, the areas' sizes (24 to 1
 Not chosen: eruptions that could strike anywhere (the developer), lava as a fluid (cost), sites kept in the save (the map gives them).
 Shortcut: only a loaded body erupts, so a world nobody is near does not change.
 
-### Plumes decide where Venus's volcanoes stand [draft, 2026-12-23]
+### Plumes decide where Venus's volcanoes stand (ADR 0621, 2026-12-23)
 The developer asked for plume tectonics on Venus. From generation 38 (`world::PLUMES`; her map version 403) `bake::venus` first lays five
 plume heads under the crust, clear of each other, and what stood by chance now follows from them:
 - three **young** ones hold up a broad rise (up to 62 m) each, a great shield over its middle, smaller ones between its rifts, and tear the
@@ -1157,7 +1157,7 @@ plume heads under the crust, clear of each other, and what stood by chance now f
 - the other coronae lie along the rifts and round the heads' edges.
 Older worlds keep their map: version 402 bakes on for generation 37 and 401 for those before (`mars::versions`). No other body's ground changes.
 
-### The crust's root peels off at the highlands' edges [draft, 2026-12-23]
+### The crust's root peels off at the highlands' edges (ADR 0622, 2026-12-23)
 The developer asked for lithospheric delamination. At the edges of her three largest highlands (`vents::sinks`, read off the kinds) the bake
 of version 403 sags the ground in three ring faults to a flat floor; and in every world, older ones too, those places are marked areas
 ("sinking crust") that act up every two hours: the ground drops three steps (`world::Scar`, at most six drops a place, as they stay), then

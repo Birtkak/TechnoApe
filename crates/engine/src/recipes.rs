@@ -90,6 +90,9 @@ struct FuelRow {
     only: Option<Vec<String>>,
     /// What is left of one burnt (`Fuel::leaves`).
     leaves: Option<String>,
+    /// Its smoke, g a MJ (`Fuel::smoke`); left out, none.
+    #[serde(default)]
+    smoke: f64,
 }
 
 #[derive(Deserialize)]
@@ -190,6 +193,8 @@ pub struct Fuel {
     pub only: Vec<u16>,
     /// The item one burnt leaves in the out slot (a spent fuel rod, [draft]). Such a fuel burns no air.
     pub leaves: Option<u16>,
+    /// Grams of fine smoke it gives off for each megajoule: what makes smog (`Weather::smoke`).
+    pub smoke: f64,
 }
 
 /// A furnace block: its fire's heat is held to `top`; heat rises `rise` and falls `fall` C a second.
@@ -758,7 +763,10 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if leaves == Some(it) {
             return Err(format!("{who}: it leaves itself"));
         }
-        fuels.push(Fuel { item: it, energy: r.energy, heat: heat(&who, r.heat)?, only, leaves });
+        if !(0.0..=10.0).contains(&r.smoke) {
+            return Err(format!("{who}: a smoke of {} g/MJ is not 0 to 10", r.smoke));
+        }
+        fuels.push(Fuel { item: it, energy: r.energy, heat: heat(&who, r.heat)?, only, leaves, smoke: r.smoke });
     }
     let mut furnaces: Vec<FurnaceDef> = Vec::new();
     for r in &f.furnace {

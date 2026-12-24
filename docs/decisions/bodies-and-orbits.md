@@ -142,8 +142,28 @@ two, bit for bit. Mars's row moved from `data/drafts/bodies-mars.toml` (deleted)
 - **Costs** (play build, seed 1, 4 km planet; `docs/perf-debt.md`): Mars's bake 3.1 s once; the world with its map
   kept 1.7 s against 1.5 s with two bodies; standing on Mars RAM 1.8-2.1 GB, VRAM 1.08 GB; on Terra VRAM 1.34 GB.
 
+### A gas giant's air is real, all the way down (ADR 0629, 2026-12-23)
+The developer's call: "also make jupiter a real atmosphere now too". Every number and rule under it is Claude's, to be judged in play.
+- **A row's `[body.deep]`** (engine `deep.rs`; any gas body's, so Saturn, Uranus and Neptune need numbers only): pressure and heat
+  at the cloud tops, the gas's molar mass and heat capacity, winds by latitude, gusts, a storm, decks of cloud. Worked out from the
+  depth alone, never simulated: it holds no cells and costs nothing where nobody is. No save, protocol or generation change; it is
+  in every world that has the body.
+- **Jupiter's numbers** are the Galileo probe's: 1 bar and -108 C at the cloud tops, the heat rising as gas pressed together does.
+  Heights are squeezed 32 times (`SQUEEZE`), as the planet is small: 3 bar 500 m down, 22 bar and 161 C at 2,000 m, 183 bar and 564 C
+  at 5,000 m. The floor is where the gas is pressed to metal, 9.3 km down. Over the tops it thins out to nothing at 1,500 m.
+- **Its winds** are Cassini's bands, up to 150 m/s east or 60 west, on top of the planet's own turn; the storm swirls at 120 m/s;
+  gusts to 14. A player falls and drifts in the air that moves, so hanging in it is quiet and it carries them round the planet.
+- **It kills by what it is**, by the rules every air has: no oxygen (`Harm::NoO2`, said as such, on Venus too), then the pressure
+  and the heat. Bare some 20 s, a space suit to 25 bar (two minutes' fall), a hard suit to 130 bar.
+- **Ships** fly against the moving air and go as deep as a hull holds, 10 bar (`HULL_PA`), some 1.2 km: deeper they do not sink, rather
+  than break, so a careless dive is no lost ship. A ship too weak for the planet's pull is told so. Those that never land stay over the air.
+- **Dropped things** and a dead player's pile sink and are gone 400 m down (`LOST_M`), and the player is told.
+- **Its look** (`deep.wgsl`, `deep=0` compares): three decks in heaps with gaps, ammonia ice, brown ammonium hydrosulphide, and water with
+  lightning and thunder; daylight that goes blue first; from some 350 C the gas glows itself. The top deck wears the band's colour it is in.
+- **Not built:** anything to harvest or to stand on in the clouds, the core, and radiation belts.
+
 ### Venus, a hot planet with live air [0567, 2026-12-22]
-The developer's call: Venus as a world to stand on, her air real; Jupiter's stays faked. Generation 34 adds her as the last row
+The developer's call: Venus as a world to stand on, her air real (Jupiter's stayed faked until 2026-12-23). Generation 34 adds her as the last row
 of `data/bodies.toml`; worlds made before load without her, unchanged. No save or protocol change.
 - **Her row:** Terra's size x 1.05, Venus's real sun (at 0.72 of Terra's distance), a sidereal day of -243 (a negative day turns
   the other way; 0 is refused), 92 bar at the datum, 96.5 % CO2 and 3.5 % N2, no sea.
@@ -200,15 +220,9 @@ calls: gas planets after Mars; a gas planet "can be entered and has a solid core
   `col_height` answer the cloud tops (so `top`, `stand_point`, `/goto`, `run=stand body=3` stand there); the streamer
   makes no roots for it; F3 says "gas" under Size and Feet in. Gravity sums it with the others (a generation 6 world's
   Terra feels it, 4e-7 m/s^2; a world of 5 or before has no row for it, so its bits are as before).
-- **Below the cloud tops (not built):** the cloud tops **hold** a player as a floor (`phys::blocked`: inside the
-  radius is blocked), so `/goto jupiter` stands on them on the day side and a fall lands there. Chosen over falling
-  in because the dive is its own run (pressure, heat and hull limits): a fall would swing a player through the centre
-  at some 2 km/s into a place drawn as nothing, with no way out but `/goto`; a held place is valid, saveable and
-  reloads in the giant's frame. A player found inside the sphere (a bad save, `at=` under the radius, a teleport)
-  is put on the cloud tops along its radius at its next step (`phys::step`), its inward speed gone. What is laid
-  there rests where a player stands: `lay` (a death's pile, a throw, a knocked-off torch) takes the cloud tops'
-  cell as its floor, never under it; a bucket is not poured on a gas body (nothing would hold the water); no block
-  can be set there, so nothing falls; rain feeds the home's reaches only and herds live on the home only.
+- **Below the cloud tops:** real air since 2026-12-23 ("A gas giant's air is real, all the way down"). A bucket is not poured on a gas
+  body (nothing would hold the water); no block can be set there, so nothing falls; rain feeds the home's reaches only and
+  herds live on the home only.
   Its frame does not turn (0163's ring); its bands turn in the shader by the clock, so the clouds drift under a
   player held there at some 400 m/s at the equator. A frame that turns with its day (as the home's) is not done:
   its sphere of influence is 7.5 Mm, so the frame's own speed at its edge would be some 65 km/s, and a ship coming
@@ -916,6 +930,7 @@ truth so it can be seen. Neptune: deep blue, a dark spot at 20 degrees south, th
 
 ## No longer holds
 
+- (2026-12-23) The gas giant's cloud tops held a player and what was dropped as a floor (0174's step 6a), until the dive was built.
 - (0540, 2026-12-21) Tides: 0067's sea that follows Luna, 0181's derived sizes (0.55 mm at springs), 0236 stage 2's
   tide as a force in stored water. Spikes: `prototypes/tides`, `prototypes/tide-force`.
 

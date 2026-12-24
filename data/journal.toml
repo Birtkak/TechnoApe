@@ -1070,7 +1070,7 @@ name = "weather-station"
 age = "electric"
 title = "Weather station"
 question = "Will it rain on the harvest, and where does the smoke go?"
-text = "Set a weather station in the open and right click it: the air's heat, its pressure and whether that is falling, the wind, the rain of the last hour and the smog over you. A glass falling a hectopascal in three hours means rain is coming. Cable it to a Compute Box's network and its screen shows it too."
+text = "Set a weather station in the open and right click it: the air's heat, its pressure and whether that is falling, the wind, the rain of the last hour and the smog over you. A glass falling a hectopascal in three hours means rain is coming. Cable it to a Compute Box's network and its screen shows it too. Smog comes from what you burn: wood and coal smoke most, charcoal, coke and diesel little. Wind carries it off, rain washes it out, and it dirties a chip fab's air."
 known_by = ["have:weather station"]
 group = "machines"
 at = [0, 5]
@@ -2056,7 +2056,7 @@ at = [1, 0]
 age = "Terra"
 title = "Pods and pads"
 question = "The yard hangs. What fills its store?"
-text = "Put one of each thing you want in the yard's store, fill the anchor's hold with them and wire it: the climbers bring them up. From its second stage it also slings cargo pods to a pod pad on another world, with no fuel."
+text = "Put one of each thing you want in the yard's store, fill the anchor's hold with them and wire it: the climbers bring them up. A drawn plan of a ship used in the yard asks for its blocks by itself, and the cranes build it. From its second stage it also slings cargo pods to a pod pad on another world, with no fuel. A docking clamp on a huge ship's hull carries a small ship along, to fly down with."
 known_by = ["have:pod pad", "have:cargo pod"]
 group = "space"
 
@@ -2374,4 +2374,13 @@ question = "Pluto's moon is half as wide as Pluto. Which of the two goes round t
 text = "Both do, and each always shows the other the same face. A sea under Charon's ice froze once, swelled and burst it open: walk the canyons, 100 m deep. Look for ammonia ice under their floors, and for the mountain that stands in a moat."
 known_by = ["at:Charon"]
 icon = "grey ice"
+
+# The rover (ADR 0627, `engine::rover`).
+[[entry]]
+name = "rover"
+age = "space"
+title = "Wheels for other worlds"
+question = "Luna and Mars are wide, and a suit is slow. How do you get round?"
+text = "Craft a rover and put it down where three by two blocks are free. Use it to get in; a friend can take the other seat, and the crate on its back holds 27 stacks. It drives up one block, not two. The panel on its roof fills the battery in the sun, slowly, and a rover charger fills it in a minute and a half. Empty its crate to take it up again and carry it in a ship."
+known_by = ["have:rover", "have:rover charger"]
 group = "space"

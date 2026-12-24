@@ -808,3 +808,9 @@ watts = 40000.0
 block = "geyser turbine"
 kind = "dynamo"
 watts = 200000.0
+
+# The rover's charger (ADR 0627, `server::rovers`): it draws only while a rover near it is not full (taste default).
+[[machine]]
+block = "rover charger"
+kind = "use"
+watts = 2000.0
