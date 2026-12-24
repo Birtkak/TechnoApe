@@ -50,8 +50,8 @@ struct Post {
     // the air of a world whose cloud never opens (murk.wgsl, frame.rs `murk_post`): its centre from the camera and its datum's
     // radius; the turn from the camera's frame to its own; the haze's colour at the camera and how much it takes a metre at the
     // ground (0: there is none); the deck's foot and top over the datum, the haze's scale height, m, and the clock
-    // (then x: how high over the datum the haze lies round the camera)
-    murk: array<vec4f, 5>,
+    // (then x: how high over the datum the haze lies round the camera, yzw the deck's colour in the sun; then x: how heaped its billows are)
+    murk: array<vec4f, 6>,
     // the monolith's light in the air round it (frame.rs `aura`): the middle of its foot and of its top from the camera; how
     // bright (0: there is none in view) and how far from its middle its sides are, m
     aura: array<vec4f, 4>,
@@ -61,6 +61,8 @@ struct Post {
     // each deck's top and foot, m under the cloud tops, what it takes of the light a metre, its share of cloud; and its colour;
     // the stroke of lightning, from the camera, and its light
     deep: array<vec4f, 12>,
+    // the jets of the nearest world's geysers (plume.wgsl)
+    jets: array<vec4f, 65>,
     // the air's veil (ADR 0633, frame.rs `veil`): the planet's centre from the camera and the radius the
     // fog lies on; the fog's colour and how much it takes a metre there (0: none); its scale height, how near it begins, m, the
     // clock it drifts by, and how bright a rainbow stands (0: none); the sun's light through the air, and the sea's radius
@@ -417,6 +419,10 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
         c = c * m.a + m.rgb;
     }
     if (u.deep[0].w > 0.0) { c = deep_look(normalize(point_at(px, 1.0)), gb.w, c, vec2f(px)); }
+    if (u.jets[0].x > 0.0) {
+        let j = plume_look(normalize(point_at(px, 1.0)), gb.w, fract(52.9829189 * fract(dot(vec2f(px), vec2f(0.06711056, 0.00583715)))));
+        c = c * j.a + j.rgb;
+    }
     if (u.aura[0].w > 0.0) { c += aura(normalize(point_at(px, 1.0)), gb.w); }
     if (u.amb.y != 0.0) {
         // under water (ADR 0071): the light dims and turns blue with distance; past what is drawn, the fog
@@ -425,7 +431,9 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
             // inside lava (a negative fog, frame.rs): its own glow close around the eye, nothing through it
             c = mix(c, vec3f(2.2, 0.72, 0.06), 1.0 - exp(d * u.amb.y));
         } else {
-            c = mix(c * vec3f(0.55, 0.8, 0.9), WATER_FOG * u.amb.z, 1.0 - exp(-d * u.amb.y));
+            // (over 0.2: in methane, frame.rs `METHANE_FOG`)
+            let oil = u.amb.y > 0.2;
+            c = mix(c * select(vec3f(0.55, 0.8, 0.9), vec3f(0.95, 0.7, 0.42), oil), select(WATER_FOG, vec3f(0.10, 0.055, 0.02), oil) * u.amb.z, 1.0 - exp(-d * u.amb.y));
         }
     }
     c = shoulder(c);

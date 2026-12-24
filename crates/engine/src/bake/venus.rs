@@ -562,14 +562,14 @@ fn plain(land: &Land, rng: &mut Rng) -> DVec3 {
 }
 
 /// The heading `head` at `d`, turned `by` radians and laid level again.
-fn bend(d: DVec3, head: DVec3, by: f64) -> DVec3 {
+pub(super) fn bend(d: DVec3, head: DVec3, by: f64) -> DVec3 {
     let h = (head - d * head.dot(d)).normalize();
     h * by.cos_same() + d.cross(h) * by.sin_same()
 }
 
 /// Reshapes the ground within `half` m of a path: each cell's height by (its height, its distance as a share of `half`,
 /// how far along), its kind by (the distance, its kind).
-fn cut(land: &mut Land, path: &[DVec3], half: f64, shape: impl Fn(f64, f64, f64) -> f64, kind: impl Fn(f64, u8) -> u8) {
+pub(super) fn cut(land: &mut Land, path: &[DVec3], half: f64, shape: impl Fn(f64, f64, f64) -> f64, kind: impl Fn(f64, u8) -> u8) {
     let r = land.r;
     let mut near: HashMap<usize, (f32, f32)> = HashMap::new();
     for (k, &p) in path.iter().enumerate() {

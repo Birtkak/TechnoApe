@@ -102,6 +102,7 @@ impl App {
                 }
                 // the jetpack's steam counted as the server counts it (`tick::jet`)
                 inp.jet = engine::items::jets(&self.inv);
+                inp.wings = engine::items::wings(&self.inv);
                 inp.hook = self.hook_held(&inp);
                 let jets = !self.spectator && self.seat.is_none() && phys::jetting(&self.world, &self.me, &inp).is_some();
                 let burns = (jets || phys::reeled(&self.world, &self.me, &inp)) && !self.creative;

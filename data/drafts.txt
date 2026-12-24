@@ -1807,7 +1807,6 @@ data/models/open airlock hatch top.png
 data/textures/bismuth.png
 data/models/fusion ship engine.toml
 data/models/fusion ship engine.png
-=======
 data/models/ship hull slope.toml
 data/models/ship hull slope.png
 data/models/ship hull overhang.toml
@@ -1900,6 +1899,61 @@ data/models/horizon ball.toml
 data/models/horizon ball.png
 data/models/nav table.toml
 data/models/nav table.png
+data/models/sulfur.toml
+data/models/sulfur.png
+data/models/europium.toml
+data/models/europium.png
+data/models/iridium.toml
+data/models/iridium.png
+data/models/deuterium.toml
+data/models/deuterium.png
+data/models/flux mast.toml
+data/models/flux mast.png
+data/models/ice borer.toml
+data/models/ice borer.png
+data/models/isotope column.toml
+data/models/isotope column.png
+data/models/belt suit.toml
+data/models/belt suit.png
+data/textures/sulfur ground.png
+data/textures/sulfur frost.png
+data/textures/red sulfur.png
+data/textures/dark sulfur.png
+data/textures/sulfur rock.png
+data/textures/komatiite.png
+data/textures/hard ice.png
+data/textures/brown ice.png
+data/textures/serpentinite.png
+data/textures/vent sulfide.png
+data/textures/old dark ice.png
+data/textures/grey ice.png
+data/textures/heavy ice.png
+data/textures/shocked iron.png
+data/models/geyser turbine.toml
+data/models/geyser turbine.png
+data/models/ammonia radiator.toml
+data/models/ammonia radiator.png
+data/textures/nitrogen ice.png
+data/textures/pink frost.png
+data/textures/burnt ice.png
+data/textures/geyser soot.png
+data/textures/ammonia ice.png
+data/textures/soot sand.png
+data/textures/soot crust.png
+data/textures/stained ice.png
+data/textures/lake crust.png
+data/models/methane pump.toml
+data/models/methane pump.png
+data/models/plume catcher.toml
+data/models/plume catcher.png
+data/models/wings.toml
+data/models/wings.png
+data/textures/red tholin.png
+data/textures/methane ice.png
+data/textures/dark clay.png
+data/textures/white soda.png
+data/textures/moonlet dust.png
+data/textures/wet rock.png
 data/models/rover.toml
 data/models/rover.png
 data/models/rover charger.toml

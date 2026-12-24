@@ -41,14 +41,19 @@ struct Post {
     was_move: [f32; 4],
     jit: [f32; 4],
     /// The air of a world whose cloud never opens (murk.wgsl).
-    murk: [[f32; 4]; 5],
+    murk: [[f32; 4]; 6],
     /// The monolith's light in the air round it (post.wgsl `aura`).
     aura: [[f32; 4]; 4],
     /// The air of a gas planet (deep.wgsl).
     deep: crate::deep::Gpu,
+    /// The jets of the nearest world's geysers (plume.wgsl).
+    jets: Jets,
     /// The morning fog and the rainbow (post.wgsl `fs_veil`).
     veil: [[f32; 4]; 4],
 }
+
+/// `Post::jets`: how many, then four rows for each of up to 16.
+pub type Jets = [[f32; 4]; 65];
 
 /// The most moving bodies whose bounce light's history goes along with them (post.wgsl `Post::movers`).
 const MOVERS: usize = 16;
@@ -329,7 +334,7 @@ impl Gi {
 
         let post = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("post"),
-            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("post.wgsl"), include_str!("murk.wgsl"), include_str!("deep.wgsl"), include_str!("smog.wgsl"), include_str!("clouds.wgsl"), include_str!("atmo.wgsl")).into()),
+            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("post.wgsl"), include_str!("murk.wgsl"), include_str!("deep.wgsl"), include_str!("smog.wgsl"), include_str!("plume.wgsl"), include_str!("clouds.wgsl"), include_str!("atmo.wgsl")).into()),
         });
         let texture = |binding, visibility| wgpu::BindGroupLayoutEntry {
             binding,
@@ -717,7 +722,7 @@ impl Gi {
     /// After the terrain pass: trace, gather over frames, smooth. `cam` is the camera in frame `cf`'s
     /// coordinates; a change of frame or a jump drops the history. `still` averages without a limit.
     /// `stamp(enc, k)` writes the timer after the trace (0) and after `temporal` (1) (ADR 0025).
-    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, movers: &[Mover], jit: [f32; 2], tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], murk: [[f32; 4]; 5], aura: [[f32; 4]; 4], deep: crate::deep::Gpu, veil: [[f32; 4]; 4], stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
+    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, movers: &[Mover], jit: [f32; 2], tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], murk: [[f32; 4]; 6], aura: [[f32; 4]; 4], deep: crate::deep::Gpu, jets: Jets, veil: [[f32; 4]; 4], stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
         let p = (self.frame % 2) as usize;
         let (prev_vp, delta, reset) = match self.prev {
             Some((pvp, pcam, pcf)) if pcf == cf && (cam - pcam).length() < 20.0 => (pvp, (cam - pcam).as_vec3(), 0.0),
@@ -768,6 +773,7 @@ impl Gi {
                 murk,
                 aura,
                 deep,
+                jets,
                 veil,
             };
             queue.write_buffer(u, 0, bytemuck::bytes_of(&post));

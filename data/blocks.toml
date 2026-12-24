@@ -8002,6 +8002,198 @@ colour = [0.36, 0.37, 0.4]
 colour2 = [0.7, 0.45, 0.2]
 pattern = "plain"
 
+# Jupiter's inner moons (ids 3600 to 3699; data/biomes.toml's kinds of Io, Europa and Ganymede).
+# Io's ground: sulfur dust and flakes, yellow.
+[[block]]
+id = 3600
+name = "sulfur ground"
+hardness = 0.7
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.8, 0.68, 0.26]
+pattern = "speckle"
+colour2 = [0.68, 0.55, 0.19]
+colour3 = [0.9, 0.81, 0.44]
+size = 1
+amount = 0.35
+
+# Frozen sulfur dioxide: white with a breath of yellow.
+[[block]]
+id = 3601
+name = "sulfur frost"
+hardness = 0.7
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.9, 0.89, 0.78]
+pattern = "speckle"
+colour2 = [0.8, 0.78, 0.62]
+colour3 = [0.96, 0.96, 0.91]
+size = 1
+amount = 0.35
+
+# Sulfur in short chains, as a hot plume throws it: red until it turns yellow again.
+[[block]]
+id = 3602
+name = "red sulfur"
+hardness = 0.7
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.62, 0.24, 0.12]
+pattern = "speckle"
+colour2 = [0.48, 0.16, 0.09]
+colour3 = [0.76, 0.38, 0.18]
+size = 1
+amount = 0.35
+
+# Sulfur the giant's rays have turned brown.
+[[block]]
+id = 3603
+name = "dark sulfur"
+hardness = 0.7
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.42, 0.27, 0.15]
+pattern = "speckle"
+colour2 = [0.31, 0.19, 0.11]
+colour3 = [0.54, 0.38, 0.21]
+size = 1
+amount = 0.35
+
+# Sulfur beds pressed hard, with ash in them.
+[[block]]
+id = 3604
+name = "sulfur rock"
+hardness = 3.0
+tool = "pick"
+grade = 1
+rubble = 3605
+stack = 16
+sound = "stone"
+colour = [0.74, 0.6, 0.2]
+pattern = "speckle"
+colour2 = [0.88, 0.76, 0.34]
+colour3 = [0.5, 0.4, 0.2]
+size = 2
+amount = 0.4
+
+# Komatiite: lava so hot and so rich in magnesium that it ran like water; its crystals are long blades.
+[[block]]
+id = 3606
+name = "komatiite"
+hardness = 9.0
+tool = "pick"
+grade = 2
+rubble = 3607
+stack = 16
+sound = "stone"
+colour = [0.2, 0.21, 0.19]
+pattern = "speckle"
+colour2 = [0.33, 0.35, 0.27]
+colour3 = [0.12, 0.12, 0.12]
+size = 2
+amount = 0.4
+
+# Ice at 165 C under zero: as hard as rock.
+[[block]]
+id = 3610
+name = "hard ice"
+hardness = 2.2
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.82, 0.87, 0.91]
+pattern = "speckle"
+colour2 = [0.72, 0.8, 0.87]
+colour3 = [0.92, 0.95, 0.97]
+size = 2
+amount = 0.3
+
+# Ice with the salt of a sea in it, red-brown where the giant's rays have been at it.
+[[block]]
+id = 3611
+name = "brown ice"
+hardness = 2.2
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.56, 0.38, 0.28]
+pattern = "speckle"
+colour2 = [0.68, 0.52, 0.42]
+colour3 = [0.44, 0.27, 0.19]
+size = 2
+amount = 0.4
+
+# Serpentinite: what sea water makes of a planet's deep green rock. The floor of Europa's sea.
+[[block]]
+id = 3612
+name = "serpentinite"
+hardness = 7.0
+tool = "pick"
+grade = 1
+rubble = 3613
+stack = 16
+sound = "stone"
+colour = [0.2, 0.31, 0.24]
+pattern = "speckle"
+colour2 = [0.31, 0.43, 0.32]
+colour3 = [0.12, 0.19, 0.16]
+size = 2
+amount = 0.45
+
+# A vent's chimney: copper, zinc and iron with sulfur, and europium in the white salts between them.
+[[block]]
+id = 3614
+name = "vent sulfide"
+density = 4200
+hardness = 8.0
+tool = "pick"
+grade = 2
+rubble = 3615
+stack = 16
+sound = "stone"
+colour = [0.24, 0.21, 0.2]
+pattern = "speckle"
+colour2 = [0.72, 0.56, 0.24]
+colour3 = [0.8, 0.78, 0.74]
+size = 2
+amount = 0.4
+metal = 0.2
+
+# Ganymede's old crust: ice full of dust and clay.
+[[block]]
+id = 3620
+name = "old dark ice"
+hardness = 2.2
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.3, 0.26, 0.23]
+pattern = "speckle"
+colour2 = [0.42, 0.38, 0.34]
+colour3 = [0.2, 0.17, 0.15]
+size = 2
+amount = 0.4
+
+# Ice with deuterium for hydrogen. It looks like ice; here it is drawn violet, to be told from it.
+[[block]]
+id = 3622
+name = "heavy ice"
+density = 1105
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.46, 0.44, 0.66]
+pattern = "speckle"
+colour2 = [0.64, 0.64, 0.84]
+colour3 = [0.34, 0.31, 0.52]
+size = 2
+amount = 0.4
+
 # The mass driver ([draft]; a multiblock, crates/server/src/luna.rs): a straight rail of superconducting coils that throws cargo off a body
 # with no air, home to a cargo catcher, on electricity alone.
 [[block]]
@@ -9504,6 +9696,405 @@ sound = "wood"
 colour = [0.55, 0.40, 0.24]
 colour2 = [0.80, 0.46, 0.27]
 pattern = "frame"
+
+# Callisto's ore (ADR 0648): the iron of what struck her basins out, shocked and mixed into the ice under them; it holds a little iridium.
+[[block]]
+id = 3624
+name = "shocked iron"
+hardness = 7.0
+tool = "pick"
+grade = 3
+rubble = 3625
+stack = 16
+sound = "stone"
+colour = [0.49, 0.48, 0.47]
+pattern = "speckle"
+colour2 = [0.66, 0.65, 0.64]
+colour3 = [0.3, 0.27, 0.24]
+size = 2
+amount = 0.4
+metal = 0.5
+
+# The machines of Jupiter's moons (ADR 0648; data/power.toml, crates/server/src/jupiter.rs). The isotope column parts heavy hydrogen from heavy ice.
+[[block]]
+id = 3630
+name = "isotope column"
+window = "crucible"
+model = "isotope column"
+tip = ["Takes deuterium out of heavy ice", "yellow: 32 deuterium fill a fusion cell"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.64, 0.68]
+colour2 = [0.46, 0.44, 0.66]
+pattern = "plain"
+metal = 0.4
+
+# The ice borer: a digger (crates/server/src/diggers.rs) that goes straight down through ice.
+[[block]]
+id = 3634
+name = "ice borer"
+model = "ice borer"
+tip = ["Melts a shaft down ahead of it: 3 by 3, 64 deep, through ice only", "Put a chest or a belt behind it for the ice"]
+turns = [3635, 3636, 3637]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.58, 0.14]
+colour2 = [0.36, 0.39, 0.41]
+pattern = "plain"
+metal = 0.4
+
+# The flux mast: Jupiter's field sweeps past its moons and drives a current through its coil.
+[[block]]
+id = 3640
+name = "flux mast"
+model = "flux mast"
+tip = ["Makes electricity from a giant planet's magnetic field, day and night", "60 kW on Io, a third of it on Europa, a tenth on Ganymede", "Needs open sky over it"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.15, 0.2, 0.42]
+colour2 = [0.72, 0.42, 0.26]
+pattern = "plain"
+metal = 0.4
+
+# The ground of Triton and of Uranus's moons (ADR 0651, ids 3800 to 3899; bake/triton.rs, miranda.rs, outer.rs). Nitrogen ice: what Triton's
+# air and snow are made of, at -235 C: clear, soft, a breath of pink.
+[[block]]
+id = 3800
+name = "nitrogen ice"
+tip = ["Frozen air, at -235 C"]
+density = 1030
+hardness = 1.2
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.86, 0.84, 0.82]
+pattern = "speckle"
+colour2 = [0.76, 0.80, 0.84]
+colour3 = [0.95, 0.89, 0.86]
+size = 3
+amount = 0.35
+contrast = 0.5
+
+# Pink frost: nitrogen snow, tinted by what the sun makes of the methane in it.
+[[block]]
+id = 3801
+name = "pink frost"
+density = 300
+hardness = 0.3
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.93, 0.80, 0.75]
+contrast = 0.4
+
+# Geyser soot: dark carbon-rich dust that Triton's geysers carry up, and the wind lays in streaks over the frost.
+[[block]]
+id = 3802
+name = "geyser soot"
+density = 600
+hardness = 0.4
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.30, 0.24, 0.23]
+pattern = "speckle"
+colour2 = [0.20, 0.16, 0.16]
+colour3 = [0.62, 0.50, 0.47]
+size = 1
+amount = 0.25
+
+# Grey ice: water ice with fine dark dust all through it, the common ground of Uranus's moons.
+[[block]]
+id = 3803
+name = "grey ice"
+density = 1100
+hardness = 1.8
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.60, 0.61, 0.63]
+pattern = "speckle"
+colour2 = [0.46, 0.46, 0.49]
+colour3 = [0.80, 0.83, 0.87]
+size = 2
+amount = 0.3
+contrast = 0.7
+
+# Burnt ice: ice whose methane the radiation has turned to tar, over ages.
+[[block]]
+id = 3804
+name = "burnt ice"
+density = 1150
+hardness = 1.6
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.30, 0.27, 0.26]
+pattern = "speckle"
+colour2 = [0.21, 0.18, 0.18]
+colour3 = [0.45, 0.42, 0.41]
+size = 2
+amount = 0.35
+
+# Ammonia ice, Miranda's own resource: it kept her ice soft enough to well up from below.
+[[block]]
+id = 3805
+name = "ammonia ice"
+tip = ["Frozen ammonia from under Miranda's rings"]
+density = 820
+hardness = 1.4
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.62, 0.84, 0.76]
+pattern = "speckle"
+colour2 = [0.46, 0.70, 0.64]
+colour3 = [0.86, 0.96, 0.92]
+size = 2
+amount = 0.35
+contrast = 0.6
+
+# The ground of Saturn's moons (ADR 0653, ids 3700 to 3799; bake/titan.rs, saturn.rs). Soot sand: grains of the tar that sunlight makes
+# of the methane high in Titan's air; they fall, stick together, and the wind heaps them into dunes.
+[[block]]
+id = 3700
+name = "soot sand"
+tip = ["Tar grains from Titan's haze", "Cracks into plastic"]
+density = 1000
+hardness = 0.6
+tool = "shovel"
+loose = true
+falls = true
+sound = "dust"
+colour = [0.30, 0.19, 0.11]
+pattern = "speckle"
+colour2 = [0.21, 0.13, 0.08]
+colour3 = [0.42, 0.27, 0.14]
+size = 1
+amount = 0.3
+
+# Soot crust: the same tar as it fell, damp with methane and set, Titan's orange ground.
+[[block]]
+id = 3701
+name = "soot crust"
+density = 1000
+hardness = 0.9
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.62, 0.41, 0.19]
+pattern = "speckle"
+colour2 = [0.50, 0.32, 0.15]
+colour3 = [0.74, 0.53, 0.28]
+size = 2
+amount = 0.35
+contrast = 0.7
+
+# Stained ice: water ice at -179 C, as hard as rock, yellowed by the haze: Titan's bedrock and her pebbles.
+[[block]]
+id = 3702
+name = "stained ice"
+density = 940
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.74, 0.62, 0.45]
+pattern = "speckle"
+colour2 = [0.60, 0.48, 0.33]
+colour3 = [0.88, 0.80, 0.66]
+size = 3
+amount = 0.35
+contrast = 0.6
+
+# Lake crust: what a drying methane lake leaves round its shore, a pale rim as salt round a salt lake.
+[[block]]
+id = 3703
+name = "lake crust"
+density = 1100
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "dust"
+colour = [0.84, 0.74, 0.56]
+pattern = "speckle"
+colour2 = [0.72, 0.60, 0.42]
+colour3 = [0.94, 0.88, 0.74]
+size = 2
+amount = 0.3
+contrast = 0.5
+
+# The methane pump: a steel box with its hose over the side. Where a face of it touches a methane lake it fills empty tanks, by wire
+# (data/recipes.toml `stands`, data/power.toml).
+[[block]]
+id = 3720
+name = "methane pump"
+model = "methane pump"
+tip = ["Fills empty tanks with liquid methane", "yellow: One side must touch a methane lake"]
+window = "crucible"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.78, 0.52, 0.22]
+colour2 = [0.40, 0.42, 0.45]
+pattern = "bricks"
+
+# The plume catcher: a cold hood on a geyser's mouth that the jet's ice sticks to. The jet itself drives it, no wire.
+[[block]]
+id = 3721
+name = "plume catcher"
+model = "plume catcher"
+tip = ["Fills empty tanks with water from an ice jet", "yellow: Must stand on a geyser's mouth, needs no power"]
+window = "crucible"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.70, 0.80, 0.88]
+colour2 = [0.36, 0.44, 0.52]
+pattern = "bricks"
+
+# The geyser turbine (ADR 0652, ids 3810 on are the machines of Neptune's and Uranus's moons): set in a geyser's mouth it turns by the gas,
+# day and night (`server::geysers`).
+[[block]]
+id = 3810
+name = "geyser turbine"
+model = "geyser turbine"
+tip = ["Set it in the mouth of a geyser: 200 kW, day and night", "Turbines on one geyser share its gas"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.46, 0.49, 0.53]
+colour2 = [0.73, 0.44, 0.27]
+pattern = "frame"
+metal = 0.5
+
+# The ammonia radiator (ADR 0652): ammonia sealed in a finned pipe boils where it is hot and rains back where it is cold, so it carries off
+# a machine's heat with no water and no pump (`server::cooling`).
+[[block]]
+id = 3811
+name = "ammonia radiator"
+model = "ammonia radiator"
+tip = ["Set it against a hot machine: cools it with no water, in vacuum too", "Each one on a machine's side cools it more"]
+hardness = 0.8
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.59, 0.82, 0.75]
+colour2 = [0.73, 0.44, 0.27]
+pattern = "rings"
+metal = 0.5
+
+# The ground of Pluto, Charon, Ceres and Mars's moons (ADR 0654, ids 3950 to 3999; bake/dwarfs.rs, bake/rubble.rs). Red tholin: tar
+# the sun makes of methane, fallen as dust over what lies there.
+[[block]]
+id = 3950
+name = "red tholin"
+tip = ["Red tar dust: methane, baked by the sun"]
+density = 700
+hardness = 0.4
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.42, 0.22, 0.16]
+pattern = "speckle"
+colour2 = [0.30, 0.14, 0.11]
+colour3 = [0.56, 0.34, 0.25]
+size = 1
+amount = 0.3
+
+# Methane ice, Pluto's own resource: melted into a tank it is a rocket's fuel (data/recipes.toml).
+[[block]]
+id = 3951
+name = "methane ice"
+tip = ["Frozen methane, in blades taller than a house", "blue: Melt it into a tank for rocket fuel"]
+density = 500
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.86, 0.82, 0.70]
+pattern = "speckle"
+colour2 = [0.76, 0.78, 0.72]
+colour3 = [0.95, 0.93, 0.86]
+size = 3
+amount = 0.35
+contrast = 0.5
+
+# Dark clay: rock dust that ice water once turned to clay, black with carbon.
+[[block]]
+id = 3952
+name = "dark clay"
+density = 1300
+hardness = 0.6
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.27, 0.26, 0.25]
+pattern = "speckle"
+colour2 = [0.19, 0.18, 0.18]
+colour3 = [0.38, 0.37, 0.36]
+size = 2
+amount = 0.35
+
+# White soda: sodium carbonate, dried out of the brine that came up from under Ceres.
+[[block]]
+id = 3953
+name = "white soda"
+tip = ["Salt that brine from under Ceres left behind", "blue: Melts sand to glass at 1000 C"]
+density = 1600
+hardness = 0.8
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.92, 0.92, 0.89]
+pattern = "speckle"
+colour2 = [0.82, 0.82, 0.80]
+colour3 = [1.0, 1.0, 0.98]
+size = 2
+amount = 0.3
+contrast = 0.5
+
+# Moonlet dust: what a million small impacts have made of wet rock.
+[[block]]
+id = 3954
+name = "moonlet dust"
+density = 1100
+hardness = 0.4
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.42, 0.37, 0.33]
+pattern = "speckle"
+colour2 = [0.32, 0.28, 0.25]
+colour3 = [0.53, 0.48, 0.43]
+size = 1
+amount = 0.3
+
+# Wet rock: carbonaceous chondrite, a tenth of it water held in its clay. Heated, it lets the water go (data/recipes.toml).
+[[block]]
+id = 3955
+name = "wet rock"
+tip = ["Black rock with water locked in it", "blue: Heat it for water, close to Mars and Ceres"]
+density = 2000
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.22, 0.21, 0.20]
+pattern = "speckle"
+colour2 = [0.14, 0.13, 0.13]
+colour3 = [0.46, 0.42, 0.38]
+size = 2
+amount = 0.25
 
 # The rover's charger (ADR 0627, ids 3490 to 3499; crates/engine/src/rover.rs, crates/server/src/rovers.rs): fills a rover parked within 5 m.
 [[block]]

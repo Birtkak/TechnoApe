@@ -1208,6 +1208,17 @@ beside it (packed among others, in a wall) draws the air at rest of its place, i
 name check): it is electric in reality, its fuel only a stand-in for the electrical energy booked, so it runs on Luna
 until it is wired.
 
+### Jupiter's moons: iridium, deuterium, europium, sulfur and power from her field (ADR 0648, 2026-12-23)
+Claude's choices of the night, all taste defaults; block ids 3600 to 3699. No new multiblock (the developer, 2026-12-23).
+- **Callisto**: `shocked iron`, 8 to 26 m under the ringed basins' pale floors; acid leaves 1 iridium of 4 rubble.
+- **Ganymede**: `heavy ice` in pockets under the dark ground; the `isotope column` (40 kW, takes iridium to build) gives 8 deuterium a block, and
+  32 fill a fusion cell, half of helium-3's 64.
+- **Europa**: the `ice borer` (30 kW, a digger that takes ice alone, 3 by 3 and 64 down) opens the sea; `vent sulfide` in the rock of its floor and walls gives europium.
+- The `belt suit` (space suit, lead, plastic, 2 europium): `shield` 40 g/cm2, 93 % of the belts, air for 30 minutes.
+- **Io**: sulfur from the ground, acid with no galena; the `flux mast` (iridium and superconducting tape), a dynamo of the giant's field by the cube of the
+  distance: 60 kW on Io, 19 on Europa, 6 on Ganymede, 2 on Callisto, and by their own fields some 14 on Puck and 4 to 7 on the inner moons of Saturn, Uranus and Neptune; nothing with no giant near. Open sky, no fuel, no night.
+Open: every number, once played; whether deuterium should have uses besides the fusion cell.
+
 ### Mercury's industry: sunlight as a furnace, and the magnet robots move by [0570, 2026-12-22]
 The developer's calls: Mercury as a world to land on, and robots made with what is found there. The rest was chosen overnight in the
 developer's absence, all `[draft]`:
@@ -1345,7 +1356,7 @@ The developer: "time to add more rotation machinery", naming none; these two are
 - **The gearbox first, because shafts only ran straight**: shaft kind `gearbox`, joined on its four sides, at one speed with
   everything on the line. Its model never turns; an axle runs out to a side only where a shaft is joined there.
   Its look is the developer's picture of a clockwork cube: solid toothed wheels on every side and on top in an old
-  copper frame, an iron socket a side where a shaft goes in. A model may hold 192 boxes for it (`MAX_BOXES`, was 64).
+  copper frame, an iron socket a side where a shaft goes in. A model may hold 192 boxes for it (`MAX_BOXES`, was 64; 320 since the nav table shows a globe a world).
 - **The sawmill** is the crusher's pattern: a `driven` furnace row, a melt a kind of log, a load in `data/shafts.toml`. It
   gives the hand saw's 4 planks a log and no more: a plank weighs a quarter of a log, and no work may make matter
   (`recipes::masses`). What it saves is the saw's wear and the hands.
@@ -2878,6 +2889,14 @@ cells or more, or with a thing in two of its cells (tinder, campfire, the moulds
 workbench. Two rows that some grid could match are refused at load, arrangements counted.
 Alternatives rejected: a `shapeless` flag a row (every new row would have to remember it).
 With it: a nugget stacks to 64 (was 16); plant fibre burns, half a tinder (1.4 MJ, 400 C).
+
+### Triton gives power and Miranda gives cooling (ADR 0652, 2026-12-23)
+Each is one block to place, no multiblock. The **geyser turbine** (3810) gives 200 kW without a pause, for no fuel, on the floor of a
+geyser's mouth (within 3 m of its axis), and nothing elsewhere; turbines on one geyser share its gas. **Ammonia ice** (3805), in lenses 5
+to 12 m under Miranda's coronae, makes the **ammonia radiator** (3811): against a machine's side it carries the casing's heat to the air
+or the sky with 300 W a degree, as a water pipe does, but with no water, pump or loop, in vacuum too; at most 32 count on one machine.
+It counts as the cooling loop an arc furnace and a uranium reactor need.
+What makes antimatter is still the developer's to decide; nothing here does.
 
 ### A rover: one ready-made buggy, driven by its driver's client (ADR 0627, 2026-12-23)
 The developer said yes to "a small buggy, so you don't have to walk across Mars or Luna". The numbers and the shape are Claude's defaults, not judged yet.

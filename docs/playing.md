@@ -263,13 +263,21 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `run=stand body=3 eye=50000 look=jupiter` films it from 50 km over its cloud tops (`eye=` is the height over
   them; under 0 is in the clouds; `deep=0` leaves its air undrawn). F3 lists it as "gas" under Size, and "Feet in" gives the pressure, heat and wind. `report=1` gives every body's
   `gas`, `masses` (of Terra's) and `soi_m` under `interior`.
+- The rest of the solar system (generation 38, a new world only): `/goto` takes Io, Europa, Ganymede, Amalthea, Saturn, Mimas, Enceladus, Tethys, Dione, Rhea, Titan,
+  Iapetus, Hyperion, Phoebe, Uranus, Miranda, Ariel, Umbriel, Titania, Oberon, Puck, Neptune, Triton, Proteus, Nereid, Pluto, Charon, Ceres, Phobos and Deimos. On the map
+  a click on a planet opens its moons. A picture of a world's whole ground: `technoape-server bakemap=data/bodies.toml body=Pluto seed=1`.
 - Callisto, the giant's icy moon (generation 7; the name is a working one): `/goto callisto` waits for its ground
   ("going to Callisto: its ground is loading") and stands you on it. Its pull is light (1.85 m/s^2, a third of
   Luna's: high jumps); it keeps one face to the giant, which hangs 14.4 degrees wide and never rises or sets there;
   from the far side it is never seen. Its day is its orbit, 49 minutes of play. The ground: dark lag over dusty ice
   over clean ice on the old plains, bright ice in young craters and their rays, paler dusty ice on the flat middles
-  of its two ringed basins, frost at the poles; nothing grows, no ore or caves yet. `run=stand body=4 at=-1,0,0
+  of its two ringed basins, frost at the poles; nothing grows. In worlds of generation 38 on, shocked iron (iridium) lies 8 to
+  26 m under those pale floors. `run=stand body=4 at=-1,0,0
   look=jupiter` stands under the giant (`at=1,0,0` the far side); `report=1` prints a `callisto` section.
+- Jupiter's other great moons (ADR 0646, block ids 3600 up; worlds of generation 38 on): `/goto io`, `/goto europa`, `/goto ganymede`. Her radiation
+  belts give 7,000 mSv a day in the open on Io (sick in 5 minutes, dead in 20), 1,300 on Europa, 130 on Ganymede: two metres of ice or rock, or the belt
+  suit, stop them. An ice borer on Europa's broken ground (30 kW, a chest behind it) reaches the sea some 10 m down; the shaft fills and freezes over.
+  A flux mast makes 60 kW on Io from Jupiter's field, a third on Europa, a tenth on Ganymede. An isotope column (40 kW) makes 8 deuterium of a heavy ice.
 - Luna's lit rims and solar power (research features 7 and 8): polar ground lit 80 % of the year or more is
   speckled regolith (the `lit rim` kind); `report=1`'s `luna.lit_rims` counts them and gives `nearest_ice_at`, a
   stand line on the rim nearest the polar ice (`run=stand body=1 at=...`). Electric machines (`data/power.toml`):
@@ -336,6 +344,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   coil, where there is no air and eight blocks before the far end are open: it throws what is put in its interface, a stack every ten seconds, into
   a wired `cargo catcher` (2 kW) on another world. `/give mass_driver_interface`, `/give driver_coil 8`, `/give cargo_catcher`.
   Check: `cargo test -p server tests::luna`.
+- Uranus, Neptune and their moons (ADR 0650, block ids 3800 up; worlds of generation 38 on; `/goto triton`, `/goto miranda`, `/goto uranus` ...). Triton: a geyser
+  at the dark end of each soot streak on the southern cap blows 30 s in every 75; stand in its mouth to ride it. A `geyser turbine` (`["TCT", "MSM", "TCT"]`: titanium
+  plate, copper pipe, samarium-cobalt magnet, steam turbine) on the mouth's floor gives 200 kW. Miranda: a cliff of over 300 m, and `ammonia ice` under the ringed fields;
+  six aluminium plates, two copper pipes and one ammonia ice make 2 `ammonia radiator`, which cool a machine they touch with no water.
 - Mercury ([draft], block ids 2900 up; worlds of generation 35 on; `/goto mercury` lands at dawn). Noon is 346 C and night -184 C; dig in, or find a lava
   tube. The `mirror suit` (`["AAA", "ASA", "PBP"]`: aluminium plate, space suit, copper pipe, battery pack) cools for about 15 minutes at noon.
   Under the bright hollows lies `oldhamite`, 6 to 14 m down. The `solar furnace` (`["AAA", "ACA", "STS"]`: aluminium plate, crucible, steel plate, solar tracker)
@@ -656,7 +668,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   hatch`es close it. `fuel tank`s that touch, on any side and in any shape, are one tank: they look like one, fill as one, by the stack, and one dug out leaves
   its fuel to the rest as far as that has room. `/structure large-ship` stands a ready-made one. The
   `fusion ship engine` is as large (its interface in 26 `engine frame`s, 12 MN), holds its own 27 `fusion cell`s and flies on no ship with kerosene aboard:
-  Luna 2 minutes, Venus 6, Mars 8, Mercury 10, Jupiter and Callisto 15 (over Jupiter the ship circles). `/structure fusion-ship`.
+  Luna 2 minutes, Venus 6, Mars 8, Mercury 10, Ceres 11, Jupiter 15, Saturn 20, Uranus 25, Neptune 30, Pluto 33, their moons the same (over a gas giant the ship circles). `/structure fusion-ship`.
   To shape a hull: `ship hull slope` and `ship hull overhang` lean in and out, `ship hull edge` rounds an upright corner, `ship hull corner` a slope's; they turn as
   you face. `dark ship hull` and `dark ship hull edge` are the heat shield's colour. `landing leg`s on a `landing foot`; a `ship nose` caps a hull 7 wide, a `large ship nose`
   one 9 wide (one block, set on the middle of the roof). The ready-made large and fusion ship are boarded by the `iron ladder` up their side to the hatch.
@@ -752,6 +764,19 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   robots take the blocks from the chests, or fill the ghosts in by hand: each block goes down turned as its ghost, and the plan says what you still need. A **clearing plan** on two corners marks what is to go, and again unmarks it.
 - Repair: what a fire, an impact or a melt takes within a station's reach is laid out to be built again by itself.
 - `/robots` says how the networks stand; `/robots cancel` drops all work laid out.
+
+## Saturn's moons (ADR 0653)
+
+- `/goto titan`, `/goto enceladus` and the rest land there. Titan's air is thick but has no oxygen: wear a suit.
+- **Wings** (`/give wings`), worn on the back: jump, then hold jump in the air to glide where you look; forward flaps and climbs. On Titan
+  you fly by your own strength; at home you only glide.
+- A **methane pump** beside a methane lake or sea, with power, fills empty tanks. A **plume catcher** in the mouth of one of
+  Enceladus's jets (south pole) fills empty tanks with water and needs no wire.
+- **Soot sand** from Titan's dunes gives plastic in the chemical reactor.
+- `murk=0` leaves Titan's and Venus's haze out, `jets=0` the drawn jets and geysers.
+- Many pictures of one load: `run=stand stops=<file> shot=out/x.png`, a line a picture: `name body=17 at=x,y,z eye=4 pitch=-4 yaw=90 sun=30
+  settle=6`; what a line leaves out stays as before. `sun=` picks the time by the sun's height; `over=saturn,14,90` picks the place, where that
+  world stands 14 degrees up.
 
 ## Starting a playtest at any age ([draft])
 

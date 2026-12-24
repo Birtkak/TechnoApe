@@ -912,6 +912,20 @@ as Luna's are. Claude's choices, each a landform the real planet has, relief exa
   only the sun's own disc lights them).
 - Pictures: `technoape-server bakemap=data/bodies.toml body=Mercury seed=1`.
 
+### Io, Europa and Ganymede, each its own crust (ADR 0647, 2026-12-23)
+Three entries of `bake/crusts.rs` (maps 601, 621, 641; worlds of generation 38 on), on shared tools in `bake/jovian.rs`:
+- **Io** (`bake/io.rs`): plains of sulfur in low steps, single tipped slabs of mountain, 14 pits (paterae) with lakes of lava in the live ones, dark flows
+  out of them, red and white rings of what the plumes throw. No crater anywhere, as on the real one: `crust` may stand without `impacts` in a row that names
+  a crust of the table.
+- **Europa** (`bake/europa.rs`): ridged ice cut by double red ridges and grey bands, one young rayed crater, a ringed scar, and fields of **chaos**:
+  slabs of the old ice tipped and frozen into low rubble. Under the chaos alone the ice is thin (some 10 m) over halls of a sea (cave shape `under`,
+  `crusts::sea_under`): full of water at 1 C, its head 6 m under the rubble and 13 under the plains, so a shaft fills and freezes over by the rules of vacuum and
+  cold there already were.
+- **Ganymede** (`bake/ganymede.rs`): old dark ground broken up by lanes of bright ice in parallel grooves, one great smooth basin, rayed craters.
+- Callisto keeps her map. From generation 38 her ice has provinces (`rock::CALLISTO_*`), for ore under her ringed basins.
+Open: the globe's Rock view does not show Callisto's provinces (a map does not know its world's generation).
+Alternatives rejected: the sea all under the shell (10 km down on the real one; no player would see it).
+
 ## The huge planet's coarser bake
 
 ### 12 m cells and 24 fine erosion steps from 8 km up [0292, 2026-11-29]
@@ -1149,6 +1163,15 @@ of version 403 sags the ground in three ring faults to a flat floor; and in ever
 ("sinking crust") that act up every two hours: the ground drops three steps (`world::Scar`, at most six drops a place, as they stay), then
 lava floods what sank. Building there is at one's own risk, nowhere else, as with the vents.
 `Body::add_scar` drops only the heights within the scar's blanket now, not the whole body's.
+## The moons of Uranus and Neptune
+
+### Six crusts in the table, each after the real moon (ADR 0651, 2026-12-23)
+In `bake::crusts`, map versions 801 to 851, rows of `data/bodies.toml` naming them by `crust`. Triton (801, `bake::triton`): melon skin in
+the west, plains with stepped frozen lakes in the east, double ridges, a pink nitrogen cap in the south with 14 geysers, each a pit of
+7 m radius at the head of a soot streak 110 to 230 m long. Miranda (811, `bake::miranda`): three coronae of banded ridges and a cliff
+that falls more than 300 m, the highest there is. Ariel (821): bright, cut by canyons. Umbriel (831): dark and old, one bright ring.
+Titania (841): one great rift. Oberon (851): the oldest, dark crater floors, a tall peak (`bake::outer`).
+Block ids 3800 to 3805. No ruins or probes: such places wait for the lore.
 
 ## No longer holds
 

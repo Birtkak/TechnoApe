@@ -695,7 +695,8 @@ fn look(k: u8) -> u32 {
     let row = engine::fluids::FLUIDS.get(k);
     let q = |v: f32| ((v / 4.0 * 127.0).round() as u32).min(127);
     let bits = |l: [f32; 3]| (q(l[0]) | q(l[1]) << 7 | q(l[2]) << 14) << 10;
-    if row.glows() { bits(row.light) } else { bits(row.colour.map(|v| v * 4.0)) | 1 << 31 }
+    // (the last bit of a tinted one's blue: whether a rainbow film spreads on it, as on crude oil; not on methane)
+    if row.glows() { bits(row.light) } else { bits(row.colour.map(|v| v * 4.0)) & !(1 << 24) | ((row.name != "methane") as u32) << 24 | 1 << 31 }
 }
 
 /// The floor of a stored dry column's gap at layer `level` (a neighbour's water surface): what that water falls down
@@ -829,7 +830,7 @@ mod tests {
         let top = m.all.iter().find(|q| q.info >> 7 & 7 == 0).unwrap();
         assert_eq!(top.cur, [floor as f32 + 0.75; 4], "the oil's top");
         let col = engine::fluids::FLUIDS.get(oil).colour.map(|v| (v * 127.0).round() as u32);
-        assert_eq!((top.info >> 31, top.info >> 10 & 0x1F_FFFF), (1, col[0] | col[1] << 7 | col[2] << 14), "drawn in its colour");
+        assert_eq!((top.info >> 31, top.info >> 10 & 0x1F_FFFF), (1, col[0] | col[1] << 7 | (col[2] | 1) << 14), "drawn in its colour, blue's last bit saying it is no methane");
         w.water.set_column(&(c, vec![(floor, OPEN, U / 2)]));
         m.update(&w, &[c.tile()], 2.0);
         assert_eq!(m.all[0].info >> 10, 0, "water alone: no look bits");

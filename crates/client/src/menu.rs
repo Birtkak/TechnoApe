@@ -167,12 +167,14 @@ pub(crate) fn world_bakes(then: &[String]) -> Option<(u8, Vec<(engine::bodies::B
     let gen = server::gen_arg(num("gen").unwrap_or(-1), num("flat").unwrap_or(0));
     let rows = engine::bodies::of(gen);
     let sizes = engine::bodies::sizes(rows, n, num("moon").unwrap_or(engine::bodies::moon_columns(n)));
+    // (a far world is made when something first wants it)
     // (the flat world's Terra is made on the spot, `bake::flat`: nothing to bake or wait for)
     let flat = gen == engine::world::FLAT;
-    Some((gen, sizes.into_iter().zip(rows).enumerate().filter(|(i, _)| !(flat && *i == 0)).filter_map(|(_, (k, r))| r.bake.clone().map(|b| (b, seed, k))).collect()))
+    Some((gen, sizes.into_iter().zip(rows).enumerate().filter(|(i, _)| !(flat && *i == 0 || engine::world::unmade_row(rows, *i))).filter_map(|(_, (k, r))| r.bake.clone().map(|b| (b, seed, k))).collect()))
 }
 
-/// Only the bodies of the world's generation are baked: a generation 4 world bakes no Mars.
+/// Only the bodies of the world's generation are baked: a generation 4 world bakes no Mars; and of the newest those that do not wait
+/// (`engine::world::unmade_row`).
 #[test]
 fn a_new_world_bakes_the_bodies_of_its_generation() {
     let args = |more: &[&str]| ["seed=3", "planet=6144"].iter().chain(more).map(|s| s.to_string()).collect::<Vec<_>>();
@@ -1847,9 +1849,9 @@ impl Loading {
                     engine::bake::report(engine::net::DOWNLOAD, 0.0);
                     // (a map that could not be written would send the joining run back here, round and round)
                     let mut files = Vec::new();
-                    for (&(n, h), row) in bodies.iter().zip(engine::bodies::BODIES.iter()) {
-                        let (Some(h), Some(b)) = (h, &row.bake) else { continue };
-                        engine::net::fetch_map(&mut link, seed, n, h)?;
+                    for (i, (&(n, h), row)) in bodies.iter().zip(engine::bodies::BODIES.iter()).enumerate() {
+                        let (Some(h), Some(b)) = (h.filter(|h| *h != engine::world::UNMADE), &row.bake) else { continue };
+                        engine::net::fetch_map(&mut link, i, seed, n, h)?;
                         // (kept under its generation's version: an older world's map is not today's file)
                         files.push(b.file_at(seed, n, gen));
                     }

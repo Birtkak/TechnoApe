@@ -387,7 +387,7 @@ impl Bot {
                                 .enumerate()
                                 .map(|(i, &(n, h))| match h {
                                     Some(h) if engine::world::lazy_row(rows, i) => (n, engine::world::Source::Later(h)),
-                                    h => (n, engine::world::Source::Now(h.map(|h| engine::net::fetch_map(&mut self.link, seed, n, h).unwrap_or_else(|e| panic!("{e}"))))),
+                                    h => (n, engine::world::Source::Now(h.map(|h| engine::net::fetch_map(&mut self.link, i, seed, n, h).unwrap_or_else(|e| panic!("{e}"))))),
                                 })
                                 .collect();
                             let w = World::of_sources(rows, list, seed, 0.0, gen);

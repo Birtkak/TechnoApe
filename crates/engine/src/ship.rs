@@ -321,12 +321,15 @@ pub fn climbs(c: &Craft, mass: f64, g: f64, rho: f64) -> f64 {
 pub const CLEAR: f64 = 3000.0;
 
 /// How long the autopilot's trips take, minutes of the world's clock, everyone's, from lift-off to landing (data/ships.toml `[[trip]]`, the
-/// developer, 2026-12-22): for a kind of engine, to each body it reaches, by name. One it does not name is out of its reach.
+/// developer, 2026-12-22): for a kind of engine, to each body it reaches, by name; a moon it does not name is as far as its planet, and a
+/// planet it does not name out of its reach.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Trip {
     pub engine: String,
     pub minutes: std::collections::BTreeMap<String, f64>,
+    /// Between a planet that is not home and its moons, or two of them.
+    pub moons: f64,
     /// Between the space station and the ground under it, either way.
     pub station: f64,
 }
@@ -386,10 +389,23 @@ impl Goal {
 /// What a trip's minutes hold beside the crossing: the climb to `CLEAR` and the landing from it, s.
 const ENDS_S: f64 = 75.0;
 
-/// The seconds a crossing from the body named `a` to `b` takes on `engine`s, `home` the home's name: the farther one's. None: out of reach.
+/// The seconds a crossing from the body named `a` to `b` takes on `engine`s, `home` the home's name: the farther one's from home, a moon's its
+/// planet's where it has none of its own; between a planet and its moons, or two of them, the engine's `moons`. None: out of reach.
 pub fn crossing(engine: &str, a: &str, b: &str, home: &str) -> Option<f64> {
     let row = SHIPS.trip.iter().find(|t| t.engine == engine)?;
-    let far = [a, b].into_iter().filter(|n| *n != home).map(|n| row.minutes.get(n).copied()).try_fold(0.0f64, |m, x| Some(m.max(x?)))?;
+    // (the planet it circles, or itself)
+    let planet = |n: &str| {
+        let mut r = crate::bodies::BODIES.iter().find(|r| r.name == n)?;
+        while let Some(p) = r.parent {
+            r = &crate::bodies::BODIES[p];
+        }
+        Some(r.name.as_str())
+    };
+    let minutes = |n: &str| row.minutes.get(n).or_else(|| row.minutes.get(planet(n)?)).copied();
+    let far = match (planet(a), planet(b)) {
+        (Some(x), Some(y)) if x == y && x != home => row.moons,
+        _ => [a, b].into_iter().filter(|n| *n != home).map(minutes).try_fold(0.0f64, |m, x| Some(m.max(x?)))?,
+    };
     Some((far * 60.0 - ENDS_S).max(20.0))
 }
 
@@ -914,6 +930,27 @@ mod tests {
 
     /// A crossing leaves straight up from where it began, passes through neither body, slows down at both ends and ends over its goal, wherever
     /// that has gone meanwhile.
+    /// The table the developer approved (2026-12-22), a moon as far as its planet, and a short hop between a planet and its moons.
+    #[test]
+    fn trips_take_what_the_table_says() {
+        let min = |e: &str, a: &str, b: &str| crossing(e, a, b, "Terra").map(|s| (s + ENDS_S) / 60.0);
+        for (engine, table) in [("chemical", [Some(5.0), Some(20.0), None, None]), ("fusion", [Some(2.0), Some(8.0), Some(15.0), Some(30.0)]), ("antimatter", [Some(1.0), Some(3.0), Some(6.0), Some(12.0)])] {
+            assert_eq!(["Luna", "Mars", "Jupiter", "Neptune"].map(|b| min(engine, "Terra", b)), table.map(|m| m.map(|m: f64| m.max(95.0 / 60.0))), "{engine}");
+        }
+        assert_eq!((min("chemical", "Terra", "Phobos"), min("chemical", "Phobos", "Terra"), min("fusion", "Mars", "Triton")), (Some(20.0), Some(20.0), Some(30.0)));
+        assert_eq!((min("fusion", "Io", "Europa"), min("fusion", "Pluto", "Charon"), min("chemical", "Mars", "Deimos")), (Some(2.0), Some(2.0), Some(5.0)));
+        // every world is in reach of a fusion ship, the farther from the sun beyond Mars the longer
+        let mut far: Vec<(f64, f64)> = Vec::new();
+        for b in crate::bodies::BODIES.iter().skip(1) {
+            let m = min("fusion", "Terra", &b.name).unwrap_or_else(|| panic!("{} is out of reach", b.name));
+            if let (Some(sun), Some(size), None) = (b.sun, b.size, b.parent) {
+                far.push((sun / size, m));
+            }
+        }
+        far.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert!(far.windows(2).filter(|w| w[0].0 > 23_500.0).all(|w| w[0].1 < w[1].1), "{far:?}");
+    }
+
     #[test]
     fn a_crossing_leaves_upward_and_ends_over_its_goal() {
         // (setting out from the far side of the first body: the goal is behind it)

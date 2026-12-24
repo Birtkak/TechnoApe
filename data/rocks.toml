@@ -298,3 +298,218 @@ layers = [["breccia", 45.0], ["boninite", 40.0], ["enstatite", 0.0]]
 fold = [10.0, 160.0]
 heat = 0.05
 caves = "none"
+
+# Callisto's, in worlds of generation 38 on: ice and dust to the bottom of the crust.
+[[province]]
+name = "dirty ice"
+about = "Callisto's old crust: ice full of dust, as it came together. No heat ever sorted it."
+body = "Callisto"
+layers = [["dusty ice", 66.0], ["ice", 0.0]]
+fold = [4.0, 300.0]
+heat = 0.02
+caves = "none"
+
+[[province]]
+name = "ringed basin"
+about = "The pale floor of a basin in rings. What struck here broke through the ice, and its iron is still in it."
+body = "Callisto"
+layers = [["dusty ice", 48.0], ["ice", 0.0]]
+fold = [3.0, 200.0]
+heat = 0.02
+caves = "none"
+
+# Io's (crates/engine/src/bake/io.rs `province`), read from its map's kinds. What its giant's tide melts comes up again and again: lava hotter than
+# any Terra has had for billions of years (komatiite, rich in magnesium), and sulfur, which the vents throw and the cold lays down.
+[[province]]
+name = "sulfur beds"
+about = "Sulfur that Io's volcanoes threw up and the cold laid down, layer on layer, over old lava."
+body = "Io"
+layers = [["sulfur rock", 48.0], ["komatiite", 60.0], ["peridotite", 0.0]]
+fold = [5.0, 260.0]
+heat = 0.6
+caves = "none"
+
+[[province]]
+name = "lava pits"
+about = "Io's great pits and the black flows that run out of them. The lava under them has never gone cold."
+body = "Io"
+layers = [["ropy lava", 52.0], ["komatiite", 60.0], ["peridotite", 0.0]]
+fold = [2.0, 300.0]
+heat = 1.0
+caves = "none"
+
+[[province]]
+name = "tipped crust"
+about = "Slabs of Io's crust, broken loose under the weight of new lava and tipped up into mountains."
+body = "Io"
+layers = [["komatiite", 0.0]]
+fold = [2.0, 300.0]
+heat = 0.4
+caves = "none"
+
+# Europa's (bake/europa.rs `province`): a shell of ice over a sea, on a floor of rock the sea water has turned to serpentinite.
+[[province]]
+name = "ice shell"
+about = "Europa's shell: ice as cold and hard as rock. Under it lies a sea, too deep to dig to here."
+body = "Europa"
+layers = [["hard ice", 84.0], ["serpentinite", 40.0], ["gabbro", 0.0]]
+fold = [3.0, 300.0]
+heat = 0.02
+caves = "none"
+
+[[province]]
+name = "thin ice"
+about = "Broken ground where Europa's ice is thin. The sea lies under it, and warm vents build chimneys on its floor."
+body = "Europa"
+layers = [["hard ice", 54.0], ["serpentinite", 48.0], ["gabbro", 0.0]]
+fold = [2.0, 120.0]
+heat = 0.05
+caves = "none"
+
+# Ganymede's (bake/ganymede.rs `province`): ice all the way down to a core of rock.
+[[province]]
+name = "old dark ice"
+about = "Ganymede's oldest ground: ice full of dust. In four billion years its light water has gone, and heavy ice is left in it."
+body = "Ganymede"
+layers = [["old dark ice", 60.0], ["grey ice", 0.0]]
+fold = [4.0, 300.0]
+heat = 0.02
+caves = "none"
+
+[[province]]
+name = "torn bright ice"
+about = "Clean ice that came up where Ganymede's old crust was pulled apart, in grooves for kilometres."
+body = "Ganymede"
+layers = [["grey ice", 0.0]]
+fold = [3.0, 300.0]
+heat = 0.02
+caves = "none"
+
+# Miranda's (crates/engine/src/bake/miranda.rs `CRUST`), read from its map's kinds: water ice as hard as rock all the way down.
+[[province]]
+name = "miranda crust"
+about = "Miranda's old crust: water ice, as hard as rock in this cold, broken by impacts and put together again."
+body = "Miranda"
+layers = [["grey ice", 12.0], ["ice", 0.0]]
+fold = [6.0, 160.0]
+heat = 0.01
+caves = "none"
+
+[[province]]
+name = "corona ice"
+about = "Ice that once welled up warm from below and cracked the ground round it in rings. Ammonia kept it soft, and lies in it in lenses."
+body = "Miranda"
+layers = [["ice", 0.0]]
+fold = [8.0, 90.0]
+heat = 0.02
+caves = "none"
+
+# Titan's (crates/engine/src/bake/titan.rs `CRUST`), read from its map's kinds: water ice for rock.
+[[province]]
+name = "titan ice crust"
+about = "Titan's bedrock is water ice, as hard as stone at -179 C, under a skin of soot that has rained out of the haze."
+body = "Titan"
+layers = [["soot crust", 3.0], ["stained ice", 40.0], ["ice", 0.0]]
+fold = [6.0, 160.0]
+heat = 0.02
+caves = "none"
+
+[[province]]
+name = "soot beds"
+about = "Soot and tar from the haze, blown and washed together into thick beds. The methane lakes lie on them."
+body = "Titan"
+layers = [["soot sand", 8.0], ["soot crust", 18.0], ["stained ice", 0.0]]
+fold = [4.0, 200.0]
+heat = 0.02
+caves = "none"
+
+[[province]]
+name = "cold lava"
+about = "A volcano whose lava was water, thick with ammonia, that froze as it flowed."
+body = "Titan"
+layers = [["stained ice", 14.0], ["ammonia ice", 8.0], ["stained ice", 0.0]]
+fold = [8.0, 90.0]
+heat = 0.04
+caves = "none"
+
+# Pluto's, Charon's and Ceres's (crates/engine/src/bake/dwarfs.rs), then Mars's moons' (bake/rubble.rs)
+[[province]]
+name = "pluto crust"
+about = "Water ice, as hard as rock at -230 C. Everything soft on Pluto lies on it: frozen nitrogen, methane and red tar."
+body = "Pluto"
+layers = [["grey ice", 14.0], ["ice", 0.0]]
+fold = [6.0, 200.0]
+heat = 0.01
+caves = "none"
+
+[[province]]
+name = "heart ice"
+about = "Frozen nitrogen that fills a basin some great impact left. It is soft: warmth from below turns it over in cells, like a pan of soup."
+body = "Pluto"
+layers = [["nitrogen ice", 60.0], ["ice", 0.0]]
+fold = [3.0, 300.0]
+heat = 0.01
+caves = "none"
+
+[[province]]
+name = "blade ice"
+about = "Methane ice that the sun carves into blades: it turns to gas on the bright side of each and settles again in the shade."
+body = "Pluto"
+layers = [["methane ice", 75.0], ["ice", 0.0]]
+fold = [5.0, 200.0]
+heat = 0.01
+caves = "none"
+
+[[province]]
+name = "charon crust"
+about = "Old water ice, scarred by impacts in the north and drowned in the south by ice that came up as lava."
+body = "Charon"
+layers = [["grey ice", 20.0], ["ice", 0.0]]
+fold = [6.0, 180.0]
+heat = 0.01
+caves = "none"
+
+[[province]]
+name = "canyon ice bed"
+about = "A sea under Charon's ice froze long ago, swelled and burst the crust open here. Ammonia from that sea still lies in the ice."
+body = "Charon"
+layers = [["ice", 0.0]]
+fold = [4.0, 160.0]
+heat = 0.01
+caves = "none"
+
+[[province]]
+name = "ceres crust"
+about = "Dark clay over rock with water locked in it, and ice further down: a quarter of Ceres is water."
+body = "Ceres"
+layers = [["dark clay", 24.0], ["wet rock", 45.0], ["ice", 0.0]]
+fold = [5.0, 180.0]
+heat = 0.02
+caves = "none"
+
+[[province]]
+name = "brine chimney"
+about = "Salt water rose here through the crust, broke out, and dried in the vacuum. What it left is the brightest ground on Ceres."
+body = "Ceres"
+layers = [["white soda", 30.0], ["dark clay", 20.0], ["ice", 0.0]]
+fold = [4.0, 60.0]
+heat = 0.02
+caves = "none"
+
+[[province]]
+name = "phobos rubble"
+about = "A heap of dark, wet rock that its own weight barely holds together. Mars pulls it lower every year and will break it up."
+body = "Phobos"
+layers = [["wet rock", 0.0]]
+fold = [3.0, 60.0]
+heat = 0.0
+caves = "none"
+
+[[province]]
+name = "deimos rubble"
+about = "Dark, wet rock under metres of its own dust."
+body = "Deimos"
+layers = [["moonlet dust", 26.0], ["wet rock", 0.0]]
+fold = [3.0, 50.0]
+heat = 0.0
+caves = "none"

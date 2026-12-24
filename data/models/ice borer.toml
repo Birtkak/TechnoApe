@@ -1,0 +1,198 @@
+# ice borer (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a leaning yellow derrick with a glowing crown on its string
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+pivot = [4.0, 4.0, 4.0]
+turn = [0.0, 180.0, 0.0]
+
+[[part.boxes]]
+at = [3.0, 0.0, 6.0]
+size = [26, 4, 26]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [5.0, 3.8, 18.0]
+size = [22, 13, 12]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [16.0, 16.0, 21.0]
+size = [18, 10, 4]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [16.015, 16.0, 21.0]
+size = [18, 10, 4]
+turn = [45.0, 0.0, 0.0]
+uv = [44, 39]
+
+[[part.boxes]]
+at = [16.03, 16.0, 21.0]
+size = [18, 10, 4]
+turn = [90.0, 0.0, 0.0]
+uv = [88, 39]
+
+[[part.boxes]]
+at = [16.045, 16.0, 21.0]
+size = [18, 10, 4]
+turn = [135.0, 0.0, 0.0]
+uv = [132, 39]
+
+[[part.boxes]]
+at = [5.0, 3.7, 9.0]
+size = [3, 36, 3]
+turn = [-18.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.97, 15.97, 20.03]
+size = [3, 7, 5]
+uv = [176, 39]
+
+[[part.boxes]]
+at = [24.0, 3.7, 9.0]
+size = [3, 36, 3]
+turn = [-18.0, 0.0, 0.0]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [24.03, 15.97, 20.03]
+size = [3, 7, 5]
+uv = [192, 39]
+
+[[part.boxes]]
+at = [5.0, 35.5, -3.5]
+size = [22, 4, 5]
+uv = [200, 53]
+
+[[part.boxes]]
+at = [14.5, 30.0, -2.5]
+size = [3, 8, 3]
+uv = [152, 53]
+
+[[part.boxes]]
+at = [14.515, 30.0, -2.5]
+size = [3, 8, 3]
+turn = [45.0, 0.0, 0.0]
+uv = [164, 53]
+
+[[part.boxes]]
+at = [14.53, 30.0, -2.5]
+size = [3, 8, 3]
+turn = [90.0, 0.0, 0.0]
+uv = [176, 53]
+
+[[part.boxes]]
+at = [14.545, 30.0, -2.5]
+size = [3, 8, 3]
+turn = [135.0, 0.0, 0.0]
+uv = [188, 53]
+
+[[part.boxes]]
+at = [13.5, 12.0, -9.5]
+size = [5, 22, 3]
+uv = [196, 0]
+
+[[part.boxes]]
+at = [13.5, 12.015, -9.5]
+size = [5, 22, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [212, 0]
+
+[[part.boxes]]
+at = [13.5, 12.03, -9.5]
+size = [5, 22, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [228, 0]
+
+[[part.boxes]]
+at = [9.0, 6.0, -10.5]
+size = [14, 7, 5]
+uv = [208, 39]
+
+[[part.boxes]]
+at = [9.0, 6.015, -10.5]
+size = [14, 7, 5]
+turn = [0.0, 36.0, 0.0]
+uv = [0, 53]
+
+[[part.boxes]]
+at = [9.0, 6.03, -10.5]
+size = [14, 7, 5]
+turn = [0.0, 72.0, 0.0]
+uv = [38, 53]
+
+[[part.boxes]]
+at = [9.0, 6.045, -10.5]
+size = [14, 7, 5]
+turn = [0.0, 108.0, 0.0]
+uv = [76, 53]
+
+[[part.boxes]]
+at = [9.0, 6.06, -10.5]
+size = [14, 7, 5]
+turn = [0.0, 144.0, 0.0]
+uv = [114, 53]
+
+[[part.boxes]]
+at = [8.0, 3.0, -10.52]
+size = [16, 4, 5]
+uv = [0, 65]
+
+[[part.boxes]]
+at = [8.0, 3.015, -10.52]
+size = [16, 4, 5]
+turn = [0.0, 36.0, 0.0]
+uv = [42, 65]
+
+[[part.boxes]]
+at = [8.0, 3.03, -10.52]
+size = [16, 4, 5]
+turn = [0.0, 72.0, 0.0]
+uv = [84, 65]
+
+[[part.boxes]]
+at = [8.0, 3.045, -10.52]
+size = [16, 4, 5]
+turn = [0.0, 108.0, 0.0]
+uv = [126, 65]
+
+[[part.boxes]]
+at = [8.0, 3.06, -10.52]
+size = [16, 4, 5]
+turn = [0.0, 144.0, 0.0]
+uv = [168, 65]
+
+[[part.boxes]]
+at = [21.0, 1.0, -9.0]
+size = [2, 3, 2]
+uv = [210, 65]
+
+[[part.boxes]]
+at = [18.0, 1.0, -3.804]
+size = [2, 3, 2]
+uv = [218, 65]
+
+[[part.boxes]]
+at = [12.0, 1.0, -3.804]
+size = [2, 3, 2]
+uv = [226, 65]
+
+[[part.boxes]]
+at = [9.0, 1.0, -9.0]
+size = [2, 3, 2]
+uv = [234, 65]
+
+[[part.boxes]]
+at = [12.0, 1.0, -14.196]
+size = [2, 3, 2]
+uv = [242, 65]
+
+[[part.boxes]]
+at = [18.0, 1.0, -14.196]
+size = [2, 3, 2]
+uv = [0, 74]

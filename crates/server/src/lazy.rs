@@ -96,13 +96,15 @@ impl Server {
                 }
             }
         }
-        // wanted: a player in its frame, something that runs on it, a /goto or a map bound for it
+        // wanted: a player in its frame, something that runs on it, a ship on its way there, a /goto or a map bound for it
         let world = &self.world;
         let want: Vec<usize> = (0..world.bodies.len())
             .filter(|&i| !world.loaded(i))
             .filter(|&i| {
                 self.clients.iter().any(|c| world.frame_at(c.phys.pos) == i)
                     || self.loads.bases.contains(&i)
+                    // (from its start: the trip takes longer than a map nobody has made yet)
+                    || self.ships.iter().any(|s| s.cross.as_ref().is_some_and(|c| c.to as usize == i))
                     || self.loads.gotos.iter().any(|(_, to)| engine::bodies::find(to) == Some(i))
                     || self.loads.maps.iter().any(|&(_, h)| world.map_hash(i) == Some(h))
             })
