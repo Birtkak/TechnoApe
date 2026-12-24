@@ -18,12 +18,22 @@ struct Shape {
     /// The least grade of tool whose rock it takes, and its speed against a block's hardness, as a pick's.
     grade: u8,
     speed: f32,
+    /// It takes ice and frost alone (`ice`).
+    ice: bool,
 }
 
 /// 9 by 9, 48 deep from its own level: one part in two of a flat vein under it. Stone at six blocks a second.
-const QUARRY: Shape = Shape { cells: 81 * 48, cell: |i| (1 + i % 9, i / 9 % 9 - 4, -(i / 81)), grade: 3, speed: 45.0 };
+const QUARRY: Shape = Shape { cells: 81 * 48, cell: |i| (1 + i % 9, i / 9 % 9 - 4, -(i / 81)), grade: 3, speed: 45.0, ice: false };
 /// 3 by 3, 64 ahead, the machine at the middle of its mouth.
-const BORER: Shape = Shape { cells: 9 * 64, cell: |i| (1 + i / 9, i % 3 - 1, 1 - i / 3 % 3), grade: 3, speed: 30.0 };
+const BORER: Shape = Shape { cells: 9 * 64, cell: |i| (1 + i / 9, i % 3 - 1, 1 - i / 3 % 3), grade: 3, speed: 30.0, ice: false };
+/// 3 by 3, 64 down beside it, through ice alone: two blocks a second of the hard ice of Jupiter's moons. What freezes over in its shaft it bores again.
+const ICE_BORER: Shape = Shape { cells: 9 * 64, cell: |i| (1 + i % 3, i / 3 % 3 - 1, -(i / 9)), grade: 3, speed: 4.4, ice: true };
+
+/// Whether block `m` is ice or frost, of any of the icy worlds.
+fn ice(m: u16) -> bool {
+    static ICES: std::sync::LazyLock<Vec<u16>> = std::sync::LazyLock::new(|| ["ice", "dusty ice", "frost", "hard ice", "brown ice", "old dark ice", "grey ice", "heavy ice", "nitrogen ice", "burnt ice", "ammonia ice"].map(|n| BLOCKS.id(n)).to_vec());
+    ICES.contains(&m)
+}
 
 /// A digger's work: the next cell of its shape, how many it looked at since it last found rock, the seconds on the block it is at, and the
 /// tick it looks again after finding none.
@@ -38,9 +48,9 @@ pub(super) struct Dig {
 /// The shape block `m` digs, any turn of it; None for any other block.
 fn shape(m: u16) -> Option<&'static Shape> {
     // (kept: asked of every machine by wire every tick)
-    static IDS: std::sync::LazyLock<[u16; 2]> = std::sync::LazyLock::new(|| ["quarry", "tunnel borer"].map(|n| BLOCKS.id(n)));
+    static IDS: std::sync::LazyLock<[u16; 3]> = std::sync::LazyLock::new(|| ["quarry", "tunnel borer", "ice borer"].map(|n| BLOCKS.id(n)));
     let d = BLOCKS.get(m)?.upright();
-    if d == IDS[0] { Some(&QUARRY) } else if d == IDS[1] { Some(&BORER) } else { None }
+    if d == IDS[0] { Some(&QUARRY) } else if d == IDS[1] { Some(&BORER) } else if d == IDS[2] { Some(&ICE_BORER) } else { None }
 }
 
 pub(super) fn is_digger(m: u16) -> bool {
@@ -61,7 +71,7 @@ impl Server {
     fn digs(&self, c: Block, s: &Shape) -> Option<u16> {
         let m = self.world.block(c);
         let d = BLOCKS.get(m)?;
-        (d.solid && d.hardness > 0.0 && !d.flame && (d.tool.is_none() || d.grade <= s.grade) && !self.built(c) && MACHINES.of(m).is_none() && self.world.fluid_surface(self.world.block_centre(c)).is_none()).then_some(m)
+        (d.solid && (!s.ice || ice(m)) && d.hardness > 0.0 && !d.flame && (d.tool.is_none() || d.grade <= s.grade) && !self.built(c) && MACHINES.of(m).is_none() && self.world.fluid_surface(self.world.block_centre(c)).is_none()).then_some(m)
     }
 
     /// Whether the digger at `b` has something to dig and room for it: it looks on from where it was, `LOOKS` cells at a time, and draws on

@@ -1,0 +1,29 @@
+# A draft cherry tree sapling (listed in data/drafts.txt), painted by tools/paint_plants.py after the birch's.
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.5, 0.0, 15.5]
+size = [1, 9, 1]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.0, 3.0, 16.0]
+size = [14, 16, 0]
+uv = [4, 0]
+
+[[part.boxes]]
+at = [9.0, 3.0, 16.0]
+size = [14, 16, 0]
+turn = [0.0, 60.0, 0.0]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [9.0, 3.0, 16.0]
+size = [14, 16, 0]
+turn = [0.0, 120.0, 0.0]
+uv = [0, 16]

@@ -21,6 +21,7 @@
 # covers the sun, so every total eclipse is a perfect one (sky.rs `Sky::new`, ADR 0041).
 # `day` (a body that circles the sun, not home): its sidereal day in the home's days; none: it does not turn.
 # `turns` in its place: how often it turns in one of its years (whole or half), a body the sun's tide holds in step.
+# `faces` in its place: the moon (a row below) it always turns the same side to; its day is that moon's month.
 # `colour`: its point of light's when its disc is under a pixel (sky.rs `point_light`; grey if left out).
 # What a body is made of (planet-model.md; its interior, crates/engine/src/interior.rs, is derived from these and
 # its radius): `kind` rocky, icy or gas (a gas row has no `ground`, `generator` or `stages`, and its `iron`, `heat`
@@ -28,8 +29,18 @@
 # its crust bakes on ice, bake/icy.rs); `iron` the metal core's radius over the body's;
 # `heat` how hot the inside still is, 0 dead (the core all solid) to 1 young (all liquid), the solid inner core's
 # radius being 1 - heat of the core's; `density` the crust's rock, the mantle's and the core's metal, kg/m3.
+# `pull`: the least it pulls at its ground, m/s2: a world of a few hundred metres would pull so little by its own rock that a step
+# is a flight, so it is reckoned as much heavier as that takes (0 if left out: its own; `interior::Interior::heavy`).
+# `tilt` (a body that circles the sun, not home): its axis's lean, degrees; its moons circle over its equator. `incline` (a
+# moon): its orbit's lean off that equator (2 if left out). Either over 90: it turns, or goes round, the other way.
 # `[body.old]`: its `iron`, `density` and `weight_g` (the pull its rock was weighed with) in the worlds before real
 # gravity (generation 8, ADR 0180), where they were not its own. `sun_density` (the home's row): the sun's, kg/m3.
+# `crust`: the world's own bake, by its name in crates/engine/src/bake/crusts.rs (with `stages`, from "crust" on, and
+# `age`); none: the bake its kind, air and stages say.
+# `[body.clouds]` (a gas body's; left out: even clouds of its `colour`): its cloud tops' look: `bands` 2 to 16 colours from the south pole to the north; `torn`
+# and `eddies` how much the wind tears and shades them (1 is Jupiter's); `ovals` a latitude for a row of white ovals; `polygon` the sides of
+# its north pole's jet; `storm` its great storm (`bodies::Storm`). `[[body.rings]]` (a gas body's): one a ring, from the inside
+# out: `inner` and `outer` in its radii, `depth` how much light it stops (its optical depth), `colour`, `grain` 0 even to 1 all ringlets.
 # `falls`: meteorites that fall on it by themselves in a year of the home's ([draft] the meteorite falls; 0 if left out:
 # none). The home's alone are made today (crates/server/src/tick.rs `sky_falls`).
 
@@ -131,8 +142,8 @@ mix = { co2 = 0.953, n2 = 0.026, ar = 0.019, o2 = 0.002 }
 # The gas giant (planet-model.md "Gas planets", step 6a; the working name is the developer's to change), in the
 # worlds of generation 6 on. Its size is a real giant's (the developer, 2026-11-18): 11 Terra radii (about 47 km)
 # and about 300 Terra masses, so 2.5 times her pull at the cloud tops. Gas has no blocks: no ground, generator,
-# stages or grid; the sky's shader draws it (shader_sky_fx.wgsl `giant`). Below the cloud tops is not built: they
-# hold a player as a floor (phys `blocked`) until the dive's run.
+# stages or grid; the sky's shader draws it (shader_sky_fx.wgsl `giant`), and near and in its clouds deep.wgsl. Its air is
+# real all the way down (`[body.deep]`, crates/engine/src/deep.rs): nothing holds a player but the metal at its bottom.
 [[body]]
 name = "Jupiter"
 parent = "sun"
@@ -153,6 +164,57 @@ heat = 0.9
 # the molecular gas's, again, and the fluid's (the core reckoned at the fluid's): a mean of 1114 kg/m3 (the real
 # one's 1326), so 300.7 Terra masses in 11 radii
 density = [500.0, 500.0, 1700.0]
+
+# its air (the Galileo probe's, 1995): 1 bar at -108 C at the cloud tops, hydrogen with a seventh of helium, no oxygen in it.
+# A gas planet's alone, and any gas planet's: Saturn, Uranus and Neptune need only their own numbers here.
+[body.deep]
+pa = 100000.0
+t = -108.0
+molar = 0.0023
+cp = 11600.0
+# its jets, from south to north (Cassini, 2000; the narrow ones near the poles left out): how fast the air goes east
+winds = [[-90.0, 0.0], [-70.0, 15.0], [-60.0, 35.0], [-52.0, 5.0], [-43.0, 40.0], [-39.0, -5.0], [-33.0, 30.0], [-27.0, 45.0], [-19.5, -60.0], [-7.0, 135.0], [0.0, 80.0], [7.0, 105.0], [17.5, -25.0], [23.7, 150.0], [31.0, -30.0], [35.0, 30.0], [39.0, -20.0], [48.0, 30.0], [56.0, -10.0], [66.0, 25.0], [90.0, 0.0]]
+gust = 14.0
+# the great red storm (the shader's oval is at the same place)
+storm = { at = [57.2958, -22.0], half = [9.17, 5.16], wind = 120.0 }
+
+# its three clouds: ammonia ice at the top, ammonium hydrosulphide, which is what is brown, and water, whose thunderstorms
+# tower half a kilometre
+[[body.deep.deck]]
+name = "ammonia ice"
+from = -60.0
+to = 170.0
+colour = [0.93, 0.86, 0.74]
+thick = 38.0
+cover = 0.72
+
+[[body.deep.deck]]
+name = "ammonium hydrosulphide"
+from = 420.0
+to = 640.0
+colour = [0.60, 0.36, 0.19]
+thick = 32.0
+cover = 0.62
+
+[[body.deep.deck]]
+name = "water"
+from = 900.0
+to = 1450.0
+colour = [0.62, 0.66, 0.72]
+thick = 30.0
+cover = 0.55
+lightning = true
+
+# its cloud tops: belts and zones of ochre, cream and rust, the great storm 22 degrees south and white ovals at 33
+[body.clouds]
+bands = [
+  [0.40, 0.38, 0.37], [0.52, 0.47, 0.42], [0.66, 0.51, 0.35], [0.88, 0.82, 0.69],
+  [0.63, 0.40, 0.25], [0.92, 0.86, 0.73], [0.55, 0.33, 0.21], [0.95, 0.90, 0.78],
+  [0.90, 0.79, 0.60], [0.50, 0.30, 0.20], [0.93, 0.87, 0.74], [0.66, 0.46, 0.30],
+  [0.86, 0.78, 0.64], [0.60, 0.48, 0.36], [0.51, 0.47, 0.42], [0.40, 0.38, 0.37],
+]
+ovals = -33.0
+storm = { at = [57.3, -22.0], size = [9.17, 5.16], eye = [0.80, 0.38, 0.22], arms = [0.55, 0.22, 0.14], collar = [0.95, 0.90, 0.82] }
 
 # The giant's icy moon (planet-model.md step 6c; the working name is the developer's to change), in the worlds of
 # generation 7 on: an old, dark, heavily cratered world of ice and rock, airless, its face to the giant, which hangs
@@ -242,3 +304,837 @@ kind = "rocky"
 iron = 0.81
 heat = 0.5
 density = [2900.0, 3200.0, 7100.0]
+
+# ---- The rest of the solar system (the developer, 2026-12-23: "all the planets and moons from the solar system"), in the worlds
+# of generation 38 on: Saturn, Uranus and Neptune, every moon that is round, the best known of the small ones, and the
+# dwarfs Ceres and Pluto. Sizes are the real ones against the Earth from Triton up (Callisto alone is older and smaller than
+# that); smaller moons are half as wide again or twice as wide, and the smallest rocks more, so there is a world to walk on. Orbits near a planet are the real ones in its radii; the far ones are brought in, in
+# their real order, so that the planet hangs large over its moons.
+# Jupiter's volcanic moon
+[[body]]
+name = "Io"
+parent = "Jupiter"
+since = 38
+stages = ["crust", "volcanism", "ice"]
+crust = "io"
+size = 3.4286
+orbit = 2.6
+generator = "hills"
+ground = ["sulfur ground", "sulfur rock", "komatiite"]
+air = false
+colour = [1.0, 0.9, 0.5]
+kind = "rocky"
+iron = 0.5
+heat = 1.0
+density = [2800.0, 3300.0, 5150.0]
+
+# a shell of ice over an ocean
+[[body]]
+name = "Europa"
+parent = "Jupiter"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "europa"
+size = 4.3636
+orbit = 3.8
+generator = "hills"
+ground = ["hard ice", "hard ice", "ice"]
+air = false
+colour = [0.92, 0.88, 0.8]
+kind = "icy"
+iron = 0.55
+heat = 0.0
+density = [950.0, 2700.0, 4550.0]
+
+# the largest moon there is, and the one with a field of its own: its core is part molten still
+[[body]]
+name = "Ganymede"
+parent = "Jupiter"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "ganymede"
+size = 2.42
+orbit = 5.5
+generator = "hills"
+ground = ["old dark ice", "old dark ice", "ice"]
+air = false
+colour = [0.7, 0.66, 0.6]
+kind = "icy"
+iron = 0.5
+heat = 0.9
+density = [950.0, 1650.0, 3950.0]
+
+# a red lump of ice inside Io's orbit
+[[body]]
+name = "Amalthea"
+parent = "Jupiter"
+since = 38
+size = 76.0
+orbit = 1.7
+generator = "hills"
+ground = ["red dust", "mars regolith", "basalt"]
+air = false
+colour = [0.75, 0.4, 0.3]
+kind = "icy"
+iron = 0.5
+heat = 0.0
+density = [700.0, 800.0, 1250.0]
+pull = 1.5
+
+# 9.1 Terra radii, lighter than water. The keys of a gas row mean what they do on Jupiter's
+[[body]]
+name = "Saturn"
+parent = "sun"
+since = 38
+size = 0.107143
+sun = 24423.5
+day = 0.444
+tilt = 26.7
+air = false
+colour = [0.98, 0.88, 0.66]
+kind = "gas"
+iron = 0.5
+heat = 0.9
+density = [500.0, 500.0, 2000.0]
+
+# its air: 1 bar at -139 C, colder and with a weaker pull than Jupiter's, so each cloud lies deeper and thicker and the haze over
+# them mutes the bands; the fastest winds but Neptune's, all round its middle, and the hexagon's jet at 76 north (Cassini, 2009)
+[body.deep]
+pa = 100000.0
+t = -139.0
+molar = 0.0022
+cp = 11300.0
+winds = [[-90.0, 0.0], [-72.0, 80.0], [-65.0, 0.0], [-58.0, 90.0], [-49.0, 5.0], [-41.0, 110.0], [-35.0, 15.0], [-25.0, 120.0], [-10.0, 330.0], [0.0, 380.0], [10.0, 330.0], [25.0, 120.0], [35.0, 0.0], [42.0, 120.0], [50.0, 10.0], [60.0, 100.0], [69.0, 0.0], [76.0, 100.0], [83.0, 10.0], [90.0, 0.0]]
+gust = 10.0
+
+[[body.deep.deck]]
+name = "ammonia ice"
+from = -110.0
+to = 240.0
+colour = [0.95, 0.86, 0.66]
+thick = 34.0
+cover = 0.86
+
+[[body.deep.deck]]
+name = "ammonium hydrosulphide"
+from = 620.0
+to = 920.0
+colour = [0.66, 0.46, 0.27]
+thick = 32.0
+cover = 0.66
+
+[[body.deep.deck]]
+name = "water"
+from = 1300.0
+to = 1950.0
+colour = [0.60, 0.64, 0.70]
+thick = 30.0
+cover = 0.55
+lightning = true
+
+# its cloud tops: soft butterscotch bands under a haze, hardly torn, and the hexagon round the north pole
+[body.clouds]
+bands = [
+  [0.60, 0.55, 0.42], [0.70, 0.61, 0.44], [0.78, 0.67, 0.46], [0.84, 0.74, 0.52],
+  [0.80, 0.68, 0.46], [0.88, 0.78, 0.56], [0.84, 0.71, 0.49], [0.93, 0.85, 0.65],
+  [0.95, 0.88, 0.69], [0.86, 0.73, 0.50], [0.90, 0.80, 0.58], [0.80, 0.68, 0.46],
+  [0.84, 0.74, 0.53], [0.74, 0.65, 0.47], [0.68, 0.62, 0.48], [0.58, 0.58, 0.50],
+]
+torn = 0.22
+eddies = 0.3
+polygon = 6
+
+# its rings as they are, D, C, B, the Cassini Division, A up to the Encke Gap, A past it, F, G and the wide, thin E that Enceladus's jets feed
+[[body.rings]]
+inner = 1.11
+outer = 1.236
+depth = 0.02
+colour = [0.55, 0.50, 0.44]
+grain = 1.0
+[[body.rings]]
+inner = 1.239
+outer = 1.527
+depth = 0.12
+colour = [0.62, 0.56, 0.48]
+grain = 0.9
+[[body.rings]]
+inner = 1.527
+outer = 1.951
+depth = 1.9
+colour = [0.95, 0.87, 0.74]
+grain = 0.75
+[[body.rings]]
+inner = 1.951
+outer = 2.027
+depth = 0.10
+colour = [0.62, 0.57, 0.50]
+grain = 1.0
+[[body.rings]]
+inner = 2.027
+outer = 2.2142
+depth = 0.65
+colour = [0.88, 0.81, 0.70]
+grain = 0.35
+[[body.rings]]
+inner = 2.2196
+outer = 2.2690
+depth = 0.6
+colour = [0.88, 0.81, 0.70]
+grain = 0.3
+[[body.rings]]
+inner = 2.324
+outer = 2.330
+depth = 0.15
+colour = [0.90, 0.86, 0.80]
+[[body.rings]]
+inner = 2.76
+outer = 2.90
+depth = 0.004
+colour = [0.75, 0.78, 0.82]
+[[body.rings]]
+inner = 3.6
+outer = 4.6
+depth = 0.003
+colour = [0.70, 0.82, 1.0]
+
+# one crater a third as wide as the moon
+[[body]]
+name = "Mimas"
+parent = "Saturn"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "mimas"
+size = 16.0
+orbit = 3.2
+incline = 8.0
+generator = "hills"
+ground = ["ice", "ice", "ice"]
+air = false
+colour = [0.8, 0.8, 0.8]
+kind = "icy"
+iron = 0.5
+heat = 0.0
+density = [940.0, 1080.0, 1700.0]
+pull = 1.5
+
+# the whitest world: fresh snow from its own geysers
+[[body]]
+name = "Enceladus"
+parent = "Saturn"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "enceladus"
+size = 12.6
+orbit = 4.1
+incline = 7.0
+generator = "hills"
+ground = ["ice", "ice", "ice"]
+air = false
+colour = [1.0, 1.0, 1.0]
+kind = "icy"
+iron = 0.7
+heat = 0.0
+density = [940.0, 1000.0, 2760.0]
+pull = 1.5
+
+# nearly all ice
+[[body]]
+name = "Tethys"
+parent = "Saturn"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "tethys"
+size = 8.0
+orbit = 5.1
+incline = 6.0
+generator = "hills"
+ground = ["ice", "ice", "ice"]
+air = false
+colour = [0.9, 0.9, 0.9]
+kind = "icy"
+iron = 0.5
+heat = 0.0
+density = [930.0, 950.0, 1200.0]
+pull = 1.5
+
+# bright cliffs of ice
+[[body]]
+name = "Dione"
+parent = "Saturn"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "dione"
+size = 7.3846
+orbit = 6.5
+incline = 5.0
+generator = "hills"
+ground = ["ice", "ice", "ice"]
+air = false
+colour = [0.85, 0.85, 0.86]
+kind = "icy"
+iron = 0.6
+heat = 0.0
+density = [940.0, 1180.0, 2560.0]
+pull = 1.5
+
+# old, icy and full of craters
+[[body]]
+name = "Rhea"
+parent = "Saturn"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "rhea"
+size = 5.6
+orbit = 9.0
+incline = 5.0
+generator = "hills"
+ground = ["ice", "ice", "ice"]
+air = false
+colour = [0.82, 0.81, 0.8]
+kind = "icy"
+iron = 0.5
+heat = 0.0
+density = [940.0, 1130.0, 1980.0]
+pull = 1.5
+
+# the one moon with thick air: 1.45 bar, half as much again as Terra's (its twentieth of methane waits for the gas itself)
+[[body]]
+name = "Titan"
+parent = "Saturn"
+since = 38
+stages = ["crust", "impacts", "volcanism", "erosion", "climate"]
+age = 0.05
+crust = "titan"
+size = 2.5263
+orbit = 14.0
+incline = 4.0
+generator = "hills"
+ground = ["soot crust", "stained ice", "ice"]
+air = true
+colour = [0.95, 0.72, 0.35]
+kind = "icy"
+iron = 0.6
+heat = 0.0
+density = [940.0, 1400.0, 3620.0]
+
+[body.gases]
+pa = 146900.0
+mix = { n2 = 1.0 }
+
+# one side black, one side white
+[[body]]
+name = "Iapetus"
+parent = "Saturn"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "iapetus"
+size = 6
+orbit = 26.0
+incline = 15.5
+generator = "hills"
+ground = ["dark lag", "dusty ice", "ice"]
+air = false
+colour = [0.6, 0.56, 0.5]
+kind = "icy"
+iron = 0.4
+heat = 0.0
+density = [930.0, 1030.0, 1930.0]
+pull = 1.5
+
+# a sponge of ice
+[[body]]
+name = "Hyperion"
+parent = "Saturn"
+since = 38
+size = 31.0
+orbit = 18.0
+incline = 1.0
+generator = "hills"
+ground = ["dark lag", "dusty ice", "ice"]
+air = false
+colour = [0.66, 0.56, 0.46]
+kind = "icy"
+iron = 0.4
+heat = 0.0
+density = [500.0, 540.0, 580.0]
+pull = 1.5
+
+# a dark stray that goes round the wrong way
+[[body]]
+name = "Phoebe"
+parent = "Saturn"
+since = 38
+size = 45.0
+orbit = 40.0
+incline = 175.0
+generator = "hills"
+ground = ["dark lag", "dusty ice", "ice"]
+air = false
+colour = [0.3, 0.29, 0.28]
+kind = "icy"
+iron = 0.5
+heat = 0.0
+density = [1300.0, 1550.0, 2250.0]
+pull = 1.5
+
+# 4 Terra radii, lying on its side: each pole has the sun for half of its year
+[[body]]
+name = "Uranus"
+parent = "sun"
+since = 38
+size = 0.2512
+sun = 113341.4
+day = 0.718
+tilt = 97.8
+air = false
+colour = [0.68, 0.9, 0.94]
+kind = "gas"
+iron = 0.8
+heat = 0.9
+density = [500.0, 900.0, 1650.0]
+
+# its air: 1 bar at -197 C at the cloud tops, hydrogen with helium and methane, which takes the red out of the light. The slowest winds of
+# the four: backward at the equator, forward towards the poles (Voyager 2, 1986; Keck)
+[body.deep]
+pa = 100000.0
+t = -197.0
+molar = 0.0026
+cp = 10200.0
+winds = [[-90.0, 0.0], [-75.0, 80.0], [-60.0, 200.0], [-40.0, 120.0], [-20.0, 0.0], [0.0, -60.0], [20.0, 0.0], [40.0, 130.0], [60.0, 240.0], [75.0, 90.0], [90.0, 0.0]]
+gust = 8.0
+
+[[body.deep.deck]]
+name = "methane ice"
+from = -80.0
+to = 60.0
+colour = [0.78, 0.93, 0.95]
+thick = 22.0
+cover = 0.35
+
+[[body.deep.deck]]
+name = "hydrogen sulphide"
+from = 380.0
+to = 700.0
+colour = [0.55, 0.78, 0.80]
+thick = 34.0
+cover = 0.75
+
+[[body.deep.deck]]
+name = "water"
+from = 1100.0
+to = 1650.0
+colour = [0.36, 0.52, 0.60]
+thick = 30.0
+cover = 0.55
+lightning = true
+
+# its cloud tops: a haze of methane, next to even, paler over the pole that has the sun
+[body.clouds]
+bands = [[0.60, 0.84, 0.89], [0.64, 0.87, 0.91], [0.67, 0.89, 0.93], [0.69, 0.90, 0.94], [0.73, 0.92, 0.94], [0.82, 0.95, 0.96]]
+torn = 0.12
+eddies = 0.08
+
+# its rings: narrow, and dark as coal; the real ones' places, each wide enough here to see (the outer one the brightest)
+[[body.rings]]
+inner = 1.637
+outer = 1.643
+depth = 0.5
+colour = [0.14, 0.13, 0.13]
+
+[[body.rings]]
+inner = 1.747
+outer = 1.753
+depth = 0.6
+colour = [0.14, 0.13, 0.13]
+
+[[body.rings]]
+inner = 1.783
+outer = 1.792
+depth = 0.6
+colour = [0.14, 0.13, 0.13]
+
+[[body.rings]]
+inner = 1.859
+outer = 1.864
+depth = 0.8
+colour = [0.14, 0.13, 0.13]
+
+[[body.rings]]
+inner = 1.888
+outer = 1.895
+depth = 0.7
+colour = [0.14, 0.13, 0.13]
+
+[[body.rings]]
+inner = 1.992
+outer = 2.012
+depth = 1.6
+colour = [0.14, 0.13, 0.13]
+
+# cliffs far too high for so small a moon
+[[body]]
+name = "Miranda"
+parent = "Uranus"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "miranda"
+size = 8.0
+orbit = 5.1
+incline = 4.3
+generator = "hills"
+ground = ["ice", "ice", "ice"]
+air = false
+colour = [0.75, 0.75, 0.76]
+kind = "icy"
+iron = 0.5
+heat = 0.0
+density = [940.0, 1090.0, 1970.0]
+pull = 1.5
+
+# the brightest of Uranus's moons, cut by valleys
+[[body]]
+name = "Ariel"
+parent = "Uranus"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "ariel"
+size = 6.4
+orbit = 7.5
+incline = 1.0
+generator = "hills"
+ground = ["ice", "ice", "ice"]
+air = false
+colour = [0.8, 0.79, 0.78]
+kind = "icy"
+iron = 0.6
+heat = 0.0
+density = [940.0, 1250.0, 2830.0]
+pull = 1.5
+
+# the darkest of them
+[[body]]
+name = "Umbriel"
+parent = "Uranus"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "umbriel"
+size = 6.8571
+orbit = 10.5
+incline = 1.0
+generator = "hills"
+ground = ["dark lag", "dusty ice", "ice"]
+air = false
+colour = [0.4, 0.4, 0.41]
+kind = "icy"
+iron = 0.55
+heat = 0.0
+density = [940.0, 1200.0, 2340.0]
+pull = 1.5
+
+# the largest of them
+[[body]]
+name = "Titania"
+parent = "Uranus"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "titania"
+size = 5.3333
+orbit = 14.0
+incline = 1.0
+generator = "hills"
+ground = ["dark lag", "dusty ice", "ice"]
+air = false
+colour = [0.68, 0.64, 0.6]
+kind = "icy"
+iron = 0.65
+heat = 0.0
+density = [940.0, 1300.0, 2800.0]
+pull = 1.5
+
+# the farthest out of them, old and reddish
+[[body]]
+name = "Oberon"
+parent = "Uranus"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "oberon"
+size = 5.6
+orbit = 18.0
+incline = 1.0
+generator = "hills"
+ground = ["dark lag", "dusty ice", "ice"]
+air = false
+colour = [0.6, 0.54, 0.5]
+kind = "icy"
+iron = 0.63
+heat = 0.0
+density = [940.0, 1280.0, 2680.0]
+pull = 1.5
+
+# a dark little moon close in
+[[body]]
+name = "Puck"
+parent = "Uranus"
+since = 38
+size = 79.0
+orbit = 3.4
+incline = 0.5
+generator = "hills"
+ground = ["dark lag", "dusty ice", "ice"]
+air = false
+colour = [0.42, 0.42, 0.42]
+kind = "icy"
+iron = 0.5
+heat = 0.0
+density = [900.0, 1200.0, 2000.0]
+pull = 1.5
+
+# 3.9 Terra radii, blue and windy, the last of the planets
+[[body]]
+name = "Neptune"
+parent = "sun"
+since = 38
+size = 0.272727
+sun = 183062.2
+day = 0.671
+tilt = 28.3
+air = false
+colour = [0.4, 0.56, 1.0]
+kind = "gas"
+iron = 0.8
+heat = 0.9
+density = [500.0, 1100.0, 2150.0]
+
+# its air: 1 bar at -201 C at the cloud tops, as Uranus's. The fastest winds there are: 400 m/s backward round the equator, and a dark
+# storm in the south (Voyager 2, 1989)
+[body.deep]
+pa = 100000.0
+t = -201.0
+molar = 0.0026
+cp = 10200.0
+winds = [[-90.0, 0.0], [-80.0, 120.0], [-70.0, 250.0], [-55.0, 40.0], [-40.0, -140.0], [-20.0, -330.0], [0.0, -400.0], [20.0, -330.0], [40.0, -140.0], [55.0, 40.0], [70.0, 250.0], [80.0, 120.0], [90.0, 0.0]]
+gust = 18.0
+# the great dark spot (the shader's oval is at the same place)
+storm = { at = [40.0, -20.0], half = [11.0, 4.6], wind = 300.0 }
+
+[[body.deep.deck]]
+name = "methane ice"
+from = -140.0
+to = 40.0
+colour = [0.86, 0.92, 1.0]
+thick = 26.0
+cover = 0.30
+
+[[body.deep.deck]]
+name = "hydrogen sulphide"
+from = 360.0
+to = 680.0
+colour = [0.24, 0.42, 0.86]
+thick = 34.0
+cover = 0.72
+
+[[body.deep.deck]]
+name = "water"
+from = 1050.0
+to = 1650.0
+colour = [0.16, 0.26, 0.56]
+thick = 30.0
+cover = 0.60
+lightning = true
+
+# its cloud tops: deep blue in belts, with the great dark spot 20 degrees south, a paler rim round it
+[body.clouds]
+bands = [
+  [0.15, 0.26, 0.62], [0.18, 0.32, 0.73], [0.21, 0.38, 0.81], [0.20, 0.36, 0.79], [0.23, 0.42, 0.86],
+  [0.25, 0.45, 0.89], [0.22, 0.40, 0.84], [0.23, 0.42, 0.86], [0.19, 0.34, 0.76], [0.15, 0.27, 0.64],
+]
+torn = 0.55
+eddies = 0.35
+ovals = -42.0
+storm = { at = [40.0, -20.0], size = [11.0, 4.6], eye = [0.08, 0.15, 0.44], arms = [0.11, 0.21, 0.56], collar = [0.32, 0.52, 0.92] }
+
+# its rings: three, thinner still than those of Uranus
+[[body.rings]]
+inner = 1.69
+outer = 1.71
+depth = 0.05
+colour = [0.20, 0.17, 0.16]
+
+[[body.rings]]
+inner = 2.147
+outer = 2.155
+depth = 0.15
+colour = [0.20, 0.17, 0.16]
+
+[[body.rings]]
+inner = 2.538
+outer = 2.547
+depth = 0.25
+colour = [0.20, 0.17, 0.16]
+
+# caught from farther out, so it goes round the wrong way: geysers of nitrogen, 1.4 Pa of air
+[[body]]
+name = "Triton"
+parent = "Neptune"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "triton"
+size = 4.8
+orbit = 11.0
+incline = 157.0
+generator = "hills"
+ground = ["ice", "ice", "ice"]
+air = false
+colour = [0.95, 0.84, 0.8]
+kind = "icy"
+iron = 0.7
+heat = 0.0
+density = [940.0, 1350.0, 3420.0]
+
+[body.gases]
+pa = 1.4
+mix = { n2 = 1.0 }
+
+# a dark, boxy moon close in
+[[body]]
+name = "Proteus"
+parent = "Neptune"
+since = 38
+size = 19.2
+orbit = 4.8
+incline = 0.5
+generator = "hills"
+ground = ["dark lag", "dusty ice", "ice"]
+air = false
+colour = [0.36, 0.35, 0.34]
+kind = "icy"
+iron = 0.5
+heat = 0.0
+density = [900.0, 1200.0, 2000.0]
+pull = 1.5
+
+# far out, on a lean of its own
+[[body]]
+name = "Nereid"
+parent = "Neptune"
+since = 38
+size = 25.0
+orbit = 30.0
+incline = 27.0
+generator = "hills"
+ground = ["dark lag", "dusty ice", "ice"]
+air = false
+colour = [0.5, 0.5, 0.5]
+kind = "icy"
+iron = 0.5
+heat = 0.0
+density = [900.0, 1200.0, 2000.0]
+pull = 1.5
+
+# the far dwarf, with a pale heart of frozen nitrogen: 1 Pa of air, on its side as Uranus is
+[[body]]
+name = "Pluto"
+parent = "sun"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "pluto"
+size = 5.36
+sun = 4975420.0
+faces = "Charon"
+tilt = 122.5
+generator = "hills"
+ground = ["dark lag", "dusty ice", "ice"]
+air = false
+colour = [0.88, 0.74, 0.6]
+kind = "icy"
+iron = 0.7
+heat = 0.0
+density = [940.0, 1200.0, 3110.0]
+
+[body.gases]
+pa = 1.0
+mix = { n2 = 1.0 }
+
+# half as wide as Pluto itself
+[[body]]
+name = "Charon"
+parent = "Pluto"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "charon"
+size = 6.8571
+orbit = 16.5
+orbit_min = 25000
+incline = 0.0
+generator = "hills"
+ground = ["dark lag", "dusty ice", "ice"]
+air = false
+colour = [0.62, 0.6, 0.58]
+kind = "icy"
+iron = 0.65
+heat = 0.0
+density = [940.0, 1300.0, 2765.0]
+pull = 1.5
+
+# the largest of the asteroids: dark clay over brine and ice, with bright salt in its craters
+[[body]]
+name = "Ceres"
+parent = "sun"
+since = 38
+stages = ["crust", "impacts", "ice"]
+crust = "ceres"
+size = 8.7273
+sun = 585855.0
+day = 0.378
+tilt = 4.0
+generator = "hills"
+ground = ["dark clay", "dark clay", "ice"]
+air = false
+colour = [0.45, 0.44, 0.43]
+kind = "icy"
+iron = 0.5
+heat = 0.0
+density = [1300.0, 1900.0, 4000.0]
+pull = 1.5
+
+# Mars's near moon goes round it in less than its day, so it rises in the west (a hundred metres of rock: at its real size it would be 15)
+[[body]]
+name = "Phobos"
+parent = "Mars"
+since = 38
+stages = ["crust", "impacts"]
+crust = "phobos"
+size = 80.0
+orbit = 3.4
+orbit_min = 14000
+incline = 1.0
+generator = "hills"
+ground = ["moonlet dust", "wet rock", "wet rock"]
+air = false
+colour = [0.5, 0.44, 0.4]
+kind = "rocky"
+iron = 0.5
+heat = 0.0
+density = [1700.0, 1800.0, 2400.0]
+pull = 1.5
+
+# Mars's far moon
+[[body]]
+name = "Deimos"
+parent = "Mars"
+since = 38
+stages = ["crust", "impacts"]
+crust = "deimos"
+size = 96.0
+orbit = 6.9
+orbit_min = 22000
+incline = 1.0
+generator = "hills"
+ground = ["moonlet dust", "wet rock", "wet rock"]
+air = false
+colour = [0.58, 0.5, 0.45]
+kind = "rocky"
+iron = 0.5
+heat = 0.0
+density = [1300.0, 1400.0, 1970.0]
+pull = 1.5

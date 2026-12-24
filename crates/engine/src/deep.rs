@@ -1,0 +1,401 @@
+//! A gas planet's own air (its row's `[body.deep]`, data/bodies.toml): what it presses, how hot and heavy it is and how it
+//! blows at any place in it, from space down to where it turns to liquid metal. No state and no grid: every number follows from
+//! the row, the place and the clock, so the server and every client reckon the same and a planet nobody is on costs nothing.
+//!
+//! The real laws with one liberty: heights are squeezed `SQUEEZE` times, as Terra's air ends 1.5 km up and not 100, so the air
+//! that crushes lies two kilometres under the cloud tops, some minutes' sinking, and not a hundred. Each metre then stands for
+//! `SQUEEZE` real ones: so much faster it grows heavier and hotter, and so much harder a metre of it brakes.
+use crate::same::Same;
+use crate::world::{World, AIR_TOP_M};
+use glam::{DVec2, DVec3};
+use serde::Deserialize;
+use std::f64::consts::TAU;
+
+/// How many real metres of height one of a gas planet's stands for.
+pub const SQUEEZE: f64 = 32.0;
+const R_GAS: f64 = 8.314_462_618;
+const T0K: f64 = 273.15;
+/// A falling ape's drag area (its drag coefficient times its width across the fall), m2, and its weight, kg.
+const APE_CDA: f64 = 0.7;
+const APE_KG: f64 = 80.0;
+/// The same of a loose stack as it falls: a brick's.
+const STACK_CDA: f64 = 0.03;
+const STACK_KG: f64 = 2.0;
+/// How far under the cloud tops a loose stack is still followed, m: deeper it is out of sight and gone.
+pub const LOST_M: f64 = 400.0;
+/// What a ship's hull holds, Pa: it goes no deeper than this presses.
+pub const HULL_PA: f64 = 1.0e6;
+/// How much faster the bands blow deep down than at the cloud tops (the Galileo probe met a wind that doubled in its first 60 km),
+/// and at what depth, m.
+const DEEPER: (f64, f64) = (0.6, 1500.0);
+
+/// A row's `[body.deep]`.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Deep {
+    /// At its cloud tops (the body's radius): the pressure, Pa, and the temperature, C.
+    pub pa: f64,
+    pub t: f64,
+    /// Its gas's molar mass, kg/mol, and heat capacity at constant pressure, J/(kg K): with the pull, how fast it grows hotter with depth.
+    pub molar: f64,
+    pub cp: f64,
+    /// Its winds against its own turning: [latitude in degrees, metres a second towards the east], south to north.
+    pub winds: Vec<[f64; 2]>,
+    /// How hard it gusts, up and down and sideways, m/s; most in the lowest cloud deck, where the thunderstorms are.
+    pub gust: f64,
+    /// Its great storm, if it has one.
+    pub storm: Option<Storm>,
+    /// Its decks of cloud, the highest first.
+    pub deck: Vec<Deck>,
+}
+
+/// A storm that never ends: an oval that turns with the planet, its winds round it.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Storm {
+    /// Its middle, degrees of longitude and latitude in the planet's own turning frame, and its half width and half height, degrees.
+    pub at: [f64; 2],
+    pub half: [f64; 2],
+    /// Its fastest wind, m/s, anticlockwise seen from above (under 0: clockwise).
+    pub wind: f64,
+}
+
+/// One deck of cloud.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Deck {
+    /// What it is of, for the player: "ammonia ice".
+    pub name: String,
+    /// Metres under the cloud tops where it begins and ends (its top may stand over them: under 0).
+    pub from: f64,
+    pub to: f64,
+    /// The light it gives back, linear red, green and blue; the highest deck's is the planet's own bands' instead.
+    pub colour: [f32; 3],
+    /// Metres a third of the light comes through where it is thickest, and how much of its layer is cloud, 0 to 1.
+    pub thick: f32,
+    pub cover: f32,
+    /// Whether lightning strikes in it.
+    #[serde(default)]
+    pub lightning: bool,
+}
+
+/// The air at one place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Here {
+    pub body: usize,
+    /// Metres over the cloud tops; under them less than 0.
+    pub over: f64,
+    pub pa: f64,
+    /// C.
+    pub t: f64,
+    /// kg/m3.
+    pub rho: f64,
+    /// How the air moves in the body's frame, which does not turn with it: the planet's own turning and its wind, m/s.
+    pub vel: DVec3,
+    /// The share it takes things along by: 1 in the thick of it, 0 where it ends.
+    pub share: f64,
+}
+
+impl Deep {
+    pub fn check(&self) -> Result<(), String> {
+        let ok = |what: &str, good: bool| if good { Ok(()) } else { Err(format!("deep: {what}")) };
+        let all = [self.pa, self.t, self.molar, self.cp].into_iter().chain(self.deck.iter().flat_map(|d| [d.from, d.to, d.thick as f64])).chain(self.storm.iter().flat_map(|s| [s.at[0], s.at[1], s.half[0], s.half[1]]));
+        ok("every number is finite", all.into_iter().all(f64::is_finite))?;
+        ok("pa, molar and cp are over 0", self.pa > 0.0 && self.molar > 0.0 && self.cp > 0.0)?;
+        ok("t is over absolute zero, C", self.t > -T0K)?;
+        ok("cp is more than the gas constant over its molar mass", self.cp * self.molar > R_GAS)?;
+        ok("winds go from south to north, two at least, within 90 degrees", self.winds.len() >= 2 && self.winds.windows(2).all(|w| w[0][0] < w[1][0]) && self.winds.iter().all(|w| w[0].abs() <= 90.0 && w[1].abs() < 1000.0))?;
+        ok("gust is 0 to 100 m/s", (0.0..=100.0).contains(&self.gust))?;
+        ok("a storm has a size, within 80 degrees, its wind under 1000 m/s", self.storm.is_none_or(|s| s.wind.abs() < 1000.0 && s.half[0] > 0.0 && s.half[1] > 0.0 && s.at[1].abs() < 80.0))?;
+        ok("one to three decks, each under the one before, thick over 0 and cover over 0, to 1", (1..=3).contains(&self.deck.len()) && self.deck.iter().all(|d| d.from < d.to && d.thick > 0.0 && d.cover > 0.0 && d.cover <= 1.0) && self.deck.windows(2).all(|d| d[0].to <= d[1].from))
+    }
+
+    /// Kelvin a metre it grows hotter with depth under a pull of `g`: dry air's own rate, squeezed.
+    pub fn lapse(&self, g: f64) -> f64 {
+        g * SQUEEZE / self.cp
+    }
+
+    /// Pressure, Pa, temperature, C, and density, kg/m3, `over` m over the cloud tops under a pull of `g`: under them the pressure that
+    /// goes with air that sinks and warms by its own weight; over them even in heat and thinning, to none at `AIR_TOP_M`.
+    pub fn at(&self, over: f64, g: f64) -> (f64, f64, f64) {
+        let k0 = self.t + T0K;
+        let (pa, k) = if over < 0.0 {
+            let k = k0 - over * self.lapse(g);
+            (self.pa * (k / k0).powf_same(self.cp * self.molar / R_GAS), k)
+        } else {
+            (self.pa * (-over * self.molar * g * SQUEEZE / (R_GAS * k0)).exp_same() * crate::world::air_left(over), k0)
+        };
+        (pa, k - T0K, pa * self.molar / (R_GAS * k))
+    }
+
+    /// How far under the cloud tops the air presses `pa`, m (over them less than 0, to `AIR_TOP_M`).
+    pub fn depth(&self, pa: f64, g: f64) -> f64 {
+        let k0 = self.t + T0K;
+        (k0 * (pa / self.pa).max(1e-9).powf_same(R_GAS / (self.cp * self.molar)) - k0) / self.lapse(g)
+    }
+
+    /// The bands' wind towards the east at sine of latitude `z`, m/s at the cloud tops.
+    pub fn band(&self, z: f64) -> f64 {
+        let lat = z.clamp(-1.0, 1.0).asin_same().to_degrees();
+        let k = self.winds.partition_point(|w| w[0] <= lat);
+        match (k.checked_sub(1).map(|k| self.winds[k]), self.winds.get(k)) {
+            (Some(a), Some(b)) => {
+                let x = (lat - a[0]) / (b[0] - a[0]);
+                a[1] + (b[1] - a[1]) * x * x * (3.0 - 2.0 * x)
+            }
+            (Some(a), None) => a[1],
+            (None, b) => b.map_or(0.0, |b| b[1]),
+        }
+    }
+
+    /// The wind at `d` (from the planet's middle, a unit, in axes that turn with it), `depth` m under the cloud tops, `r` m from the middle,
+    /// at time `t`: against the planet's own turning, in those axes, m/s.
+    pub fn wind(&self, d: DVec3, r: f64, depth: f64, t: f64) -> DVec3 {
+        let east = DVec3::Z.cross(d).try_normalize().unwrap_or(DVec3::X);
+        let north = d.cross(east);
+        let mut v = east * self.band(d.z) * (1.0 + DEEPER.0 * (depth / DEEPER.1).clamp(0.0, 1.0));
+        if let Some(s) = self.storm {
+            let (at, half) = (DVec2::from(s.at) * TAU / 360.0, DVec2::from(s.half) * TAU / 360.0);
+            let turn = (d.y.atan2_same(d.x) - at.x) / TAU;
+            let x = DVec2::new((turn - turn.round()) * TAU * at.y.cos_same(), d.z.clamp(-1.0, 1.0).asin_same() - at.y) / half;
+            // (fastest where its rim is, still in its eye, gone two of its widths out)
+            let s2 = x.length_squared();
+            if s2 < 9.0 {
+                let round = DVec2::new(-x.y * half.x, x.x * half.y).normalize_or_zero();
+                let fast = s.wind * s2 * (1.0 - s2).exp_same();
+                // (there its own wind is the wind: the bands part round it)
+                v = v * (1.0 - (1.0 - s2 * s2 / 16.0).max(0.0)) + (east * round.x + north * round.y) * fast;
+            }
+        }
+        // gusts: three waves of air a few hundred metres long, moving on
+        let p = d * r;
+        let storms = self.deck.iter().find(|k| k.lightning).map_or(0.0, |k| 1.0 - ((depth - 0.5 * (k.from + k.to)) / (k.to - k.from)).abs().min(1.0));
+        let gust = self.gust * (0.4 + 0.6 * storms) * (depth / 150.0 + 0.6).clamp(0.0, 1.0);
+        let wave = |a: DVec3, metres: f64, secs: f64, from: f64| (TAU * (p.dot(a) / metres + t / secs + from)).sin_same();
+        let (a, b, c) = (wave(DVec3::new(0.6, 0.8, 0.0), 710.0, 37.0, 0.0), wave(DVec3::new(-0.48, 0.36, 0.8), 430.0, 23.0, 0.3), wave(DVec3::new(0.64, -0.48, 0.6), 270.0, 13.0, 0.7));
+        v + (d * (0.6 * a + 0.4 * c) + east * (0.5 * b + 0.3 * c) + north * (0.5 * b - 0.3 * a)) * gust
+    }
+
+    /// The speed `v` of a thing in this air after `dt` s of its drag, if the air of `rho` kg/m3 moves at `air`: `cda` m2 of it against `kg`.
+    fn braked(v: DVec3, air: DVec3, rho: f64, cda: f64, kg: f64, dt: f64) -> DVec3 {
+        let rel = v - air;
+        air + rel / (1.0 + 0.5 * rho * SQUEEZE * cda / kg * rel.length() * dt)
+    }
+
+    /// Its deck of cloud at `depth` m under the cloud tops, by its place in the list.
+    pub fn deck_at(&self, depth: f64) -> Option<usize> {
+        self.deck.iter().position(|d| (d.from..d.to).contains(&depth))
+    }
+}
+
+impl World {
+    /// The air of the gas planet round `p` (a place in its frame); None out of every such air.
+    pub fn deep_at(&self, p: DVec3) -> Option<Here> {
+        // (its sphere of influence is far wider than its air, so a place in its air is in its frame)
+        let body = (0..self.bodies.len()).find(|&i| self.bodies[i].gas && (p - self.bodies[i].centre).length_squared() < (self.bodies[i].radius + AIR_TOP_M).powi_same(2))?;
+        let deep = self.rows.get(body)?.deep.as_ref()?;
+        let b = &self.bodies[body];
+        let (r, over) = ((p - b.centre).length(), (p - b.centre).length() - b.radius);
+        let d = (p - b.centre) / r.max(1e-6);
+        let (pa, t, rho) = deep.at(over, self.surface_g(body));
+        let (spin, a) = self.gas_turn(body);
+        // (its winds in axes that turn with it, back in the frame's)
+        let to = |v: DVec3, a: f64| {
+            let (s, c) = a.sin_cos_same();
+            DVec3::new(v.x * c - v.y * s, v.x * s + v.y * c, v.z)
+        };
+        let wind = to(deep.wind(to(d, -a), r, -over, self.time), a);
+        let share = crate::world::air_left(over);
+        Some(Here { body, over, pa, t, rho, vel: DVec3::Z.cross(p - b.centre) * spin + wind, share })
+    }
+
+    /// How fast gas body `b` turns, rad/s, and how far it has turned now (its row's `day`; its frame stands still, `Body::day`).
+    pub fn gas_turn(&self, b: usize) -> (f64, f64) {
+        let Some(day) = self.rows.get(b).and_then(|r| r.day).map(|d| d * crate::sky::DAY) else { return (0.0, 0.0) };
+        (TAU / day, (TAU * self.time.rem_euclid(self.sky.repeat) / day).rem_euclid(TAU))
+    }
+
+    /// How far from the middle of gas body `b` nothing sinks any deeper, m: where its gas is pressed to liquid metal (its row's `iron`).
+    pub fn gas_floor(&self, b: usize) -> f64 {
+        self.bodies[b].radius * self.rows.get(b).map_or(1.0, |r| if r.deep.is_some() { r.makeup.iron } else { 1.0 })
+    }
+
+    /// Whether `p` is in or right on a body of blocks, a ship's: it is carried by that, and out of the wind.
+    pub fn in_a_hull(&self, p: DVec3) -> bool {
+        self.rigid.list.iter().any(|b| {
+            b.loose.is_none() && !b.debris && {
+                let l = b.to_local(p);
+                l.cmpge(DVec3::splat(-1.0)).all() && l.cmple(b.dims.as_dvec3() + 1.0).all()
+            }
+        })
+    }
+
+    /// Whether nothing can stop a move of `far` m from `p`: in a gas planet's air (no blocks there), off its floor, and no body of blocks near.
+    pub fn open_gas(&self, p: DVec3, far: f64) -> bool {
+        let Some(air) = self.deep_at(p) else { return false };
+        air.over + self.bodies[air.body].radius - self.gas_floor(air.body) > far && self.rigid.list.iter().all(|b| b.loose.is_some() || b.pos.distance(p) > far + b.dims.as_dvec3().length())
+    }
+
+    /// How low a ship may go in gas body `b`'s air, m over its cloud tops (under 0): where it presses all a hull holds.
+    pub fn hull_floor(&self, b: usize) -> f64 {
+        self.rows.get(b).and_then(|r| r.deep.as_ref()).map_or(0.0, |d| (-d.depth(HULL_PA, self.surface_g(b)).max(0.0)).max(self.gas_floor(b) - self.bodies[b].radius))
+    }
+}
+
+impl Here {
+    /// The speed an ape falling at `v` keeps after `dt` s of this air.
+    pub fn brakes_ape(&self, v: DVec3, dt: f64) -> DVec3 {
+        Deep::braked(v, self.vel, self.rho, APE_CDA, APE_KG, dt)
+    }
+    /// The same of a loose stack.
+    pub fn brakes_stack(&self, v: DVec3, dt: f64) -> DVec3 {
+        Deep::braked(v, self.vel, self.rho, STACK_CDA, STACK_KG, dt)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::phys::{self, Input, Player};
+
+    const J: usize = 3;
+
+    fn world() -> World {
+        World::with_grid(6144, crate::bodies::moon_columns(6144), 1, None, None, 0.0, crate::world::GENERATION)
+    }
+    fn jove() -> &'static Deep {
+        crate::bodies::BODIES[J].deep.as_ref().unwrap()
+    }
+    /// A place `over` m over Jupiter's cloud tops at a latitude in degrees.
+    fn place(w: &World, lat: f64, over: f64) -> DVec3 {
+        let (s, c) = lat.to_radians().sin_cos();
+        w.bodies[J].centre + DVec3::new(c * 0.6, c * 0.8, s) * (w.bodies[J].radius + over)
+    }
+
+    /// The Galileo probe's readings: 1 bar at -108 C at the cloud tops, 22 bar at about 153 C where it went silent.
+    #[test]
+    fn it_presses_and_heats_as_the_probe_found() {
+        let (d, g) = (jove(), world().surface_g(J));
+        let (pa, t, rho) = d.at(0.0, g);
+        assert!((pa - 1e5).abs() < 1.0 && (t + 108.0).abs() < 0.1 && (0.15..0.19).contains(&rho), "{pa} {t} {rho}");
+        let deep = d.depth(22e5, g);
+        let (pa, t, _) = d.at(-deep, g);
+        assert!((pa / 22e5 - 1.0).abs() < 1e-9 && (120.0..180.0).contains(&t), "{t} C at 22 bar");
+        assert!((1500.0..2500.0).contains(&deep), "22 bar at {deep} m");
+        // all the way down it only grows heavier and hotter, and it ends where every air does
+        let all: Vec<_> = (0..90).map(|k| d.at(1500.0 - 100.0 * k as f64, g)).collect();
+        assert!(all.windows(2).all(|a| a[0].0 < a[1].0 && a[0].1 <= a[1].1 && a[0].2 < a[1].2));
+        assert_eq!(all[0].0, 0.0);
+        println!("bar, C, kg/m3 by depth: {:?}", [0.0, 500.0, 1000.0, 1500.0, 2000.0, 3000.0, 5000.0, 9300.0].map(|m| { let a = d.at(-m, g); (m, a.0 / 1e5, a.1, a.2) }));
+    }
+
+    #[test]
+    fn the_bands_blow_both_ways_and_the_storm_goes_round() {
+        let d = jove();
+        let at = |lat: f64| d.band(lat.to_radians().sin());
+        assert!(at(7.0) > 80.0 && at(23.7) > 100.0 && at(-19.5) < -40.0, "{} {} {}", at(7.0), at(23.7), at(-19.5));
+        let s = d.storm.unwrap();
+        // north of its middle it blows west, south of it east: against the clock
+        let v = |dlat: f64| {
+            let (lon, lat) = (s.at[0].to_radians(), (s.at[1] + dlat).to_radians());
+            let u = DVec3::new(lon.cos() * lat.cos(), lon.sin() * lat.cos(), lat.sin());
+            d.wind(u, 46_000.0, 0.0, 0.0).dot(DVec3::Z.cross(u).normalize())
+        };
+        assert!(v(s.half[1]) < -60.0 && v(-s.half[1]) > 60.0, "{} {}", v(s.half[1]), v(-s.half[1]));
+        // and nowhere is it more than a storm
+        for k in 0..4000 {
+            let u = DVec3::new((k as f64 * 1.7).sin(), (k as f64 * 2.3).cos(), (k as f64 * 0.013).sin()).normalize();
+            let w = d.wind(u, 46_000.0, (k % 40) as f64 * 100.0, k as f64);
+            assert!(w.is_finite() && w.length() < 330.0, "{w}");
+        }
+    }
+
+    /// Whoever steps off over the clouds sinks through them, carried along by the air, slower the deeper, and is stopped by nothing
+    /// before the metal.
+    #[test]
+    fn a_player_sinks_into_the_clouds_and_drifts_with_them() {
+        let mut w = world();
+        let mut p = Player::at(place(&w, 10.0, 300.0), DVec3::Z);
+        let (mut at, mut speeds) = (Vec::new(), Vec::new());
+        for k in 0..60 * 150 {
+            phys::step(&w, &mut p, &Input::default(), phys::DT);
+            w.time += phys::DT;
+            let h = w.deep_at(p.pos).unwrap();
+            assert!(!p.on_ground);
+            if k % 600 == 599 {
+                at.push(-h.over);
+                speeds.push((p.vel - h.vel).length());
+            }
+        }
+        println!("depth every 10 s {at:.0?}\nspeed in the air {speeds:.1?}");
+        assert!(at.windows(2).all(|a| a[1] > a[0]), "{at:?}");
+        assert!((1500.0..3500.0).contains(at.last().unwrap()), "two and a half minutes down: {at:?}");
+        assert!(speeds[0] > speeds[14] && speeds[0] < 60.0, "{speeds:?}");
+        assert!(speeds.iter().all(|s| s.is_finite()));
+    }
+
+    /// At the metal it ends: a player there stands, and one found deeper is put back on it.
+    #[test]
+    fn the_metal_is_the_floor() {
+        let w = world();
+        let floor = w.gas_floor(J) - w.bodies[J].radius;
+        assert!((-0.21..-0.19).contains(&(floor / w.bodies[J].radius)));
+        for from in [floor + 5.0, floor - 0.5, floor - 1000.0] {
+            let mut p = Player::at(place(&w, 30.0, from), DVec3::Z);
+            for _ in 0..240 {
+                phys::step(&w, &mut p, &Input::default(), phys::DT);
+            }
+            let over = (p.pos - w.bodies[J].centre).length() - w.gas_floor(J);
+            assert!(p.on_ground && (0.0..0.1).contains(&over), "from {from}: {over}");
+        }
+    }
+
+    /// Flying in it is flying against the air, not against the stars: with no key held the clouds stand still round a flyer. Over the
+    /// air nothing carries it.
+    #[test]
+    fn a_flyer_hangs_in_the_moving_air() {
+        let w = world();
+        let fly = Input { fly: 20.0, ..Default::default() };
+        let mut p = Player::at(place(&w, 0.0, -300.0), DVec3::Z);
+        phys::step(&w, &mut p, &fly, phys::DT);
+        let air = w.deep_at(p.pos).unwrap().vel;
+        assert!((p.vel - air).length() < 1.0 && air.length() > 100.0, "{} against {air}", p.vel);
+        let mut p = Player::at(place(&w, 0.0, 1600.0), DVec3::Z);
+        phys::step(&w, &mut p, &fly, phys::DT);
+        assert_eq!(p.vel, DVec3::ZERO);
+    }
+
+    /// Only a gas planet has it, and only near.
+    #[test]
+    fn nowhere_else_has_it() {
+        let w = world();
+        for i in (0..w.bodies.len()).filter(|&i| w.rows[i].deep.is_none()) {
+            assert_eq!(w.deep_at(w.bodies[i].centre + DVec3::Y * w.bodies[i].radius), None);
+        }
+        assert_eq!(w.deep_at(place(&w, 0.0, 1501.0)), None);
+        assert!((-1500.0..-900.0).contains(&w.hull_floor(J)), "{}", w.hull_floor(J));
+    }
+
+    /// `cargo test -p engine --release deep_cost -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a measurement"]
+    fn deep_cost() {
+        let w = world();
+        let (n, p) = (200_000, place(&w, -20.0, -700.0));
+        let t = std::time::Instant::now();
+        let s: f64 = (0..n).map(|k| w.deep_at(p + DVec3::X * k as f64 * 1e-3).unwrap().rho).sum();
+        println!("deep_at {:.0} ns ({s:.0})", t.elapsed().as_secs_f64() * 1e9 / n as f64);
+        let mut me = Player::at(p, DVec3::Z);
+        let t = std::time::Instant::now();
+        for _ in 0..6000 {
+            phys::step(&w, &mut me, &Input::default(), phys::DT);
+        }
+        println!("a player's step in it {:.1} us", t.elapsed().as_secs_f64() * 1e6 / 6000.0);
+        let mut me = Player::at(w.bodies[0].centre + w.bodies[0].spawn * (w.bodies[0].radius + 700.0), DVec3::X);
+        let t = std::time::Instant::now();
+        for _ in 0..600 {
+            phys::step(&w, &mut me, &Input::default(), phys::DT);
+        }
+        println!("a player's step falling on Terra {:.1} us", t.elapsed().as_secs_f64() * 1e6 / 600.0);
+    }
+}

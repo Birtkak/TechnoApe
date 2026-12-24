@@ -158,25 +158,28 @@ impl Sky {
     }
     /// The moon: on its inclined circle once a sidereal month, the same face (its body -x) to the planet.
     pub fn moon(&self, t: f64) -> Pose {
-        self.circle(self.planet(t).centre, self.moon_orbit, self.month, t)
+        self.circle(self.planet(t).centre, self.moon_orbit, self.month, INCLINATION, t)
     }
     /// A moon at `radius` around a parent whose centre is `around` now (0163-n-bodies): the moon's inclined
-    /// circle once a sidereal `month` (a whole fraction of PERIOD, `period`), its body -x to the parent.
-    pub fn circle(&self, around: DVec3, radius: f64, month: f64, t: f64) -> Pose {
+    /// circle once a sidereal `month` (a whole fraction of PERIOD, `period`), its body -x to the parent, on a plane that
+    /// leans `lean` radians from the ecliptic (over a quarter turn: it goes round the other way).
+    pub fn circle(&self, around: DVec3, radius: f64, month: f64, lean: f64, t: f64) -> Pose {
         let t = t.rem_euclid(self.repeat);
         let u = MOON0 + TAU * t * (1.0 / month + 1.0 / self.against);
-        let (s, c, si, ci) = (u.sin_same(), u.cos_same(), INCLINATION.sin_same(), INCLINATION.cos_same());
+        let (s, c, si, ci) = (u.sin_same(), u.cos_same(), lean.sin_same(), lean.cos_same());
         let e1 = DVec3::new(c, s * ci, s * si);
         let e2 = DVec3::new(-s, c * ci, c * si);
         let rot = DQuat::from_mat3(&glam::DMat3::from_cols(e1, e2, e1.cross(e2)));
         Pose { centre: around + e1 * radius, rot }
     }
     /// A body circling the sun, not the home (0163-n-bodies): in the ecliptic at `dist`, once a `year` (`period`),
-    /// starting where the home starts, turning once a sidereal `day` (seconds; under 0: the other way; 0: never turning).
-    pub fn round_sun(&self, dist: f64, year: f64, day: f64, t: f64) -> Pose {
+    /// starting where the home starts, turning once a sidereal `day` (seconds; under 0: the other way; 0: never turning)
+    /// about an axis that leans `tilt` radians toward +y, as the home's does.
+    pub fn round_sun(&self, dist: f64, year: f64, day: f64, tilt: f64, t: f64) -> Pose {
         let t = t.rem_euclid(self.repeat);
         let a = TAU * t / year;
         let rot = if day != 0.0 { turn_z(TAU * t / day) } else { DQuat::IDENTITY };
+        let rot = if tilt == 0.0 { rot } else { turn_x(-tilt) * rot };
         Pose { centre: -DVec3::new(a.cos_same(), a.sin_same(), 0.0) * dist, rot }
     }
     /// The share of the sun's disc the moon hides, seen from inertial point p: 0 none, 1 total.

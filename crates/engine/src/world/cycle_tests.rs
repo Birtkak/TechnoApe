@@ -97,6 +97,60 @@ fn a_unit_in_is_a_unit_out_across_the_hand_over() {
     assert!(w.water.cycle_in > 0 && w.water.cycle_out != 0 && !w.water.inlets.is_empty(), "water crossed the edge both ways");
 }
 
+/// A river's fall somebody digs at (`Body::fall_sites`): its water is stored there and runs on over the dug lip, a unit in is
+/// a unit out, and neither the river above nor the pool under it overflows its banks.
+#[test]
+fn a_fall_dug_at_runs_on_and_holds_its_ledger() {
+    let (mut w, mut weather, _) = cycle_world();
+    let b = &w.bodies[0].clone();
+    let sites = b.fall_sites(0);
+    let site = sites.iter().max_by(|a, b| a.high.total_cmp(&b.high)).expect("a fall");
+    let (_, face, gp) = w.grid_at(b.centre + site.at);
+    let (i, j) = (gp.x.floor() as i32, gp.y.floor() as i32);
+    // the lip's edge: the column beside a drop of half the fall or more
+    let floor = |c: Col| b.first_air(b.col_height(c.face(), c.i(), c.j()));
+    let n = b.n;
+    let round = |r: i32| (-r..=r).flat_map(move |x| (-r..=r).map(move |y| fold(face, i + x, j + y, n))).map(|(f, i, j)| Col::new(0, f as u8, i, j));
+    let lip = round(3)
+        .filter(|&c| b.water_at(c.face(), c.i(), c.j()).is_some_and(|w| w.0 > floor(c) as f64))
+        .max_by_key(|&c| floor(c))
+        .expect("water over the lip");
+    let top = |w: &World| round(12).filter_map(|c| w.water.column(c)?.last().map(|n| n.surface() as f64 / U as f64)).fold(0.0, f64::max);
+    let start = weather.ledger() + w.water.rained as i128;
+    for k in 1..=2 {
+        let at = Block { body: 0, face: lip.face(), pos: IVec3::new(lip.i(), lip.j(), floor(lip) - k) };
+        w.set_block(at, AIR);
+        w.regap(at);
+    }
+    let (mut most, mut awake) = (0, 0);
+    let t0 = std::time::Instant::now();
+    for tick in 0..20 * 120u64 {
+        w.time = tick as f64 / crate::net::TICK_HZ;
+        weather.tick_world(tick, &mut w);
+        for _ in 0..3 {
+            w.step_water();
+        }
+        (most, awake) = (most.max(w.water.stored()), awake.max(w.water.awake()));
+        assert_eq!((weather.ledger() + w.water.rained as i128 - start, w.water.counted(), w.water.poured), (0, 0, 0), "tick {tick}");
+    }
+    println!("a fall of {:.1} m of {}: {most} columns stored at most, {awake} awake; {:.2} ms a tick; in {} out {}; top {}", site.high, sites.len(), t0.elapsed().as_secs_f64() * 1e3 / 2400.0, w.water.cycle_in, w.water.cycle_out, top(&w));
+    let river = b.water_at(lip.face(), lip.i(), lip.j()).unwrap().0;
+    assert!(most > 0, "digging at the lip stores its water");
+    assert!(top(&w) < river + 1.0, "stored water stands at {:.2}, the river over the lip at {river:.2}", top(&w));
+}
+
+/// A crater dug where a river fell leaves no fall there, and the others as they were.
+#[test]
+fn a_crater_at_a_fall_ends_it() {
+    let (mut w, _, _) = cycle_world();
+    let was = w.bodies[0].fall_sites(0);
+    let at = was.iter().max_by(|a, b| a.high.total_cmp(&b.high)).unwrap().at;
+    w.add_scar(0, Scar { dir: at.normalize(), radius: 40.0, depth: 45.0, rim: 4.0 });
+    let left = w.bodies[0].fall_sites(0);
+    let near = |v: &[FallSite]| v.iter().filter(|s| (s.at - at).length() < 30.0).count();
+    assert!(near(&was) > 0 && near(&left) == 0 && left.len() + 4 >= was.len() && !left.is_empty(), "{} of {} left", left.len(), was.len());
+}
+
 /// A drained lake refills (ADR 0236 stage 3, the pace of 48x): the smallest lake with an outlet on the 1536 planet,
 /// stored, scooped dry (what was scooped booked to the sea, so the ledger holds), refills from the coarse land's rivers
 /// and the rain on it. `CYCLE_FILM=out/x.png` writes eight frames of its columns' depth, the last at the end.

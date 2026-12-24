@@ -24,12 +24,12 @@ pub(crate) struct Loads {
     bases: BTreeSet<usize>,
 }
 
-/// Whether block `m` does something by itself as time goes: a machine of the wires or the shafts, a furnace, a crop, a sapling.
+/// Whether block `m` does something by itself as time goes: a machine of the wires or the shafts, a furnace, a crop, a sapling, a picked fruit tree.
 /// A launch gantry too, the pad its rockets land on, and a fuel loader. A wire alone does not, nor a chest or a wall. The one rule for it: a new machine that is
 /// none of these gets its line here.
 fn runs(m: u16) -> bool {
     use engine::power::{Kind, MACHINES};
-    MACHINES.of(m).is_some_and(|p| !matches!(p.kind, Kind::Wire { .. })) || engine::shaft::SHAFTS.of(m).is_some() || engine::recipes::RECIPES.furnace(m).is_some() || engine::farm::crop_of(m).is_some() || crate::leaves::sapling_of(m).is_some() || crate::space::flies(m) || engine::ship::is_loader(m)
+    MACHINES.of(m).is_some_and(|p| !matches!(p.kind, Kind::Wire { .. })) || engine::shaft::SHAFTS.of(m).is_some() || engine::recipes::RECIPES.furnace(m).is_some() || engine::farm::crop_of(m).is_some() || crate::leaves::sapling_of(m).is_some() || engine::biomes::ROWS.fruit_of(m).is_some_and(|f| f.unripe == m) || crate::space::flies(m) || engine::ship::is_loader(m)
 }
 
 impl Server {
@@ -96,13 +96,15 @@ impl Server {
                 }
             }
         }
-        // wanted: a player in its frame, something that runs on it, a /goto or a map bound for it
+        // wanted: a player in its frame, something that runs on it, a ship on its way there, a /goto or a map bound for it
         let world = &self.world;
         let want: Vec<usize> = (0..world.bodies.len())
             .filter(|&i| !world.loaded(i))
             .filter(|&i| {
                 self.clients.iter().any(|c| world.frame_at(c.phys.pos) == i)
                     || self.loads.bases.contains(&i)
+                    // (from its start: the trip takes longer than a map nobody has made yet)
+                    || self.ships.iter().any(|s| s.cross.as_ref().is_some_and(|c| c.to as usize == i))
                     || self.loads.gotos.iter().any(|(_, to)| engine::bodies::find(to) == Some(i))
                     || self.loads.maps.iter().any(|&(_, h)| world.map_hash(i) == Some(h))
             })

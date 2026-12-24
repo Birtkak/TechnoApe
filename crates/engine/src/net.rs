@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0035;
+pub const PROTOCOL: u32 = 0x7A_0036;
 
 impl ToServer {
     /// This build's first message.
@@ -189,8 +189,33 @@ pub enum ToServer {
     Seek(Block, String),
     /// The pilot asks its computer to stop the ship beside what it looks at (ADR 0614, `ship::Beside`), or to let go of it.
     Match,
-    /// The plane this player builds on both sides of (ADR 0614), or none any more. Last variant.
+    /// The plane this player builds on both sides of (ADR 0614), or none any more.
     Mirror(Option<crate::mirror::Mirror>),
+    /// The map shows the air of this body, not the home, or of none any more: answered by `ToClient::FarSky`.
+    FarSky(Option<u16>),
+    /// What this player's body does for others to see (ADR 0625, `gesture`'s bits), or 0 no more: sent on a change, passed on in `Mover::gesture`.
+    Gesture(u8),
+    /// What a player does with a rover (ADR 0627, `rover`): gets in or out, opens its rack, takes it up, or, its driver, where it is now.
+    Rover(crate::rover::Order),
+    /// The pilot turns the ship by hand (ADR 0639, `attitude`), what its computer holds it along meanwhile; None: the computer flies it upright.
+    Steer(Option<crate::attitude::Hold>),
+    /// The pilot picks the place where the autopilot comes down (ADR 0641, `site`): on a body by its row, `dir` from its middle. Flies there with `go`, else
+    /// it asks what that takes (`ToClient::Site`). Last variant.
+    Land { body: u16, dir: [f64; 3], go: bool },
+}
+
+/// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
+/// client says when one starts and ends, the server passes it on while it can be so (`Server::send_near`).
+pub mod gesture {
+    /// The arm up, waving.
+    pub const WAVE: u8 = 1;
+    /// The arm out along the look.
+    pub const POINT: u8 = 2;
+    /// Sitting on the ground.
+    pub const SIT: u8 = 4;
+    pub const ALL: u8 = WAVE | POINT | SIT;
+    /// Each by the name a script and the wheel give it.
+    pub const NAMES: [(&str, u8); 3] = [("wave", WAVE), ("point", POINT), ("sit", SIT)];
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -278,7 +303,7 @@ pub enum ToClient {
     Kinds(Vec<String>),
     /// The animals near this player that are new to it or changed, and those it no longer sees (ADR 0083).
     Animals { seen: Vec<Animal>, gone: Vec<u32> },
-    /// Pick-ups taken (ADR 0082): the cell each lay in and the year (`clutter::year`); every one on join.
+    /// Pick-ups taken (ADR 0082): the cell each lay in and the year (`clutter::year`), or `clutter::BACK`; every one on join.
     /// shortcut: every mark to every client, as the piles.
     Taken(Vec<(crate::world::Block, u32)>),
     /// The planet's air as the client draws it (ADR 0076): every column (`all`, on join) or the columns that
@@ -413,8 +438,9 @@ pub enum ToClient {
     /// Single cells of rigid bodies set, in order (ADR 0616, a yard in orbit): the body, the cell in the box it had then, the block.
     Cells(Vec<(u32, [i32; 3], u16)>),
     /// The chest kept under this cell opened for this player (ADR 0616, a yard's store), and where the block that opens it stands: its window
-    /// opens, until the player is out of reach of there.
-    Opened(Block, [f64; 3]),
+    /// opens, until the player is out of reach of there. With `aboard` it is a chest or a workbench of a ship in flight (ADR 0639): the ship's body
+    /// and the block, `by` in the body's cells.
+    Opened { at: Block, by: [f64; 3], aboard: Option<(u32, u16)> },
     /// A ship's lift-off ([0586], `liftoff`): the checklist to its pilot, the count to those near, the news of it to everyone.
     LiftOff(crate::liftoff::Told),
     /// Where the ship this player flies can go ([0590], `ship::Way`), the space station first; none of it while it is on its way between two
@@ -435,8 +461,23 @@ pub enum ToClient {
     Airship { body: u32, burn: u8, turned: bool },
     /// What the dials show (ADR 0615, `dials`), as it changes: of each thing that flies by its rigid body, and of each dial on a wall; none: gone.
     Dials { ships: Vec<(u32, Option<crate::dials::Reading>)>, walls: Vec<(Block, Option<(f32, u8)>)> },
-    /// A dial's alarm rings at this place (ADR 0615, `dials::Rule`), told each second it does to those who hear it. Last variant.
+    /// A dial's alarm rings at this place (ADR 0615, `dials::Rule`), told each second it does to those who hear it.
     Alarm([f64; 3]),
+    /// The air of the body this player's map shows (`ToServer::FarSky`), every column at world time `t`: once it is worked out,
+    /// and at every step of its grid.
+    FarSky { body: u16, t: f64, air: Vec<crate::weather::Column> },
+    /// The vents that never erupt (`World::quiet`): all on join, and all again when a body's are judged.
+    QuietVents(Vec<(u16, Vec<[f64; 3]>)>),
+    /// The ship the cranes of the yard `body` build (ADR 0626, `server::cranes`): the box of blocks it is to be, x first, then y, `AIR` where
+    /// nothing goes; `lo` its first cell from the yard's corner. No cells: they build nothing. To everyone as it changes.
+    Slipway { body: u32, lo: [i32; 3], dims: [i32; 3], cells: Vec<u16> },
+    /// The rovers within `SEE` of this player that are new or changed, and those gone or out of sight (ADR 0627, `rover`). A driver's own is told
+    /// anew only as the server puts it back.
+    Rovers { seen: Vec<crate::rover::Seen>, gone: Vec<u32> },
+    /// Where the ship this player walks about in is on its way to (a `Goal`'s code) and the seconds left (ADR 0639), once a second.
+    Voyage { to: u16, eta: f32 },
+    /// Of the landing place the pilot picked (ADR 0641, `site`): where the ship comes down, or what the way to a place asked about takes. Last variant.
+    Site(crate::site::Told),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -468,6 +509,8 @@ pub struct Mover {
     pub swing: u8,
     /// How hurt it is (ADR 0229): its health taken as `hurt_share` of `vitals::MAX`.
     pub hurt: u8,
+    /// What its body does for others to see: `gesture`'s bits.
+    pub gesture: u8,
 }
 
 impl Mover {
@@ -558,9 +601,9 @@ pub fn map_pieces(map: &crate::bake::Map) -> Vec<ToClient> {
 /// Most pieces a map may say it comes in: the 8 km map is about 92 MiB; more would let a bad server name gigabytes.
 pub const MAP_PIECES_MAX: u32 = 512;
 
-/// The baked map `Welcome` named (`n` its body's columns): from memory or disk, else asked of the server. Meanwhile
+/// The baked map `Welcome` named for world body `body` (`n` its columns): from memory or disk, else asked of the server. Meanwhile
 /// arrivals are queued ahead of the rest.
-pub fn fetch_map(link: &mut Link<ToServer, ToClient>, seed: i32, n: i32, hash: u64) -> Result<std::sync::Arc<crate::bake::Map>, String> {
+pub fn fetch_map(link: &mut Link<ToServer, ToClient>, body: usize, seed: i32, n: i32, hash: u64) -> Result<std::sync::Arc<crate::bake::Map>, String> {
     if let Some(m) = crate::bake::find(seed, n, Some(hash)) {
         return Ok(m);
     }
@@ -613,13 +656,15 @@ pub fn fetch_map(link: &mut Link<ToServer, ToClient>, seed: i32, n: i32, hash: u
             }
         }
     });
-    Ok(crate::bake::keep(map))
+    Ok(crate::bake::keep_for(map, body))
 }
 
 /// True when every cell (and edit's block id) a server message names exists in `world`: the client and the bot
 /// index by them unchecked, and a bad one would abort them, so a message that fails is dropped whole.
 pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
     let ok = |b: &Block| Shape::one(*b).fits(world);
+    // (a rover's crate is kept under a cell no world has: `rover::rack`)
+    let chest = |b: &Block| ok(b) || crate::rover::of_rack(*b).is_some();
     // a water column of the grid: its body, face and column exist. A tile is named by its tile index, so its
     // own range is the tiles a face has, not its columns.
     let column = |c: crate::liquid::Col| {
@@ -660,7 +705,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
-        ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
+        ToClient::Chest { at, slots } => chest(at) && slots.len() == crate::items::CHEST_SLOTS,
         ToClient::Heats(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Pipes(v) => v.iter().all(|(b, fill, .., kind)| ok(b) && *fill <= 100 && (*kind as usize) < crate::fluids::FLUIDS.now().rows.len()),
         ToClient::Boilers(v) => v.iter().all(|(b, water, used)| ok(b) && *water <= 100 && *used <= 100),
@@ -672,12 +717,25 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
         // (a box that would grow past its bound is refused as it is set: `Rigid::set_cell`)
         ToClient::Cells(v) => v.iter().all(|(_, c, m)| c.iter().all(|x| x.abs() < 1 << 12) && crate::blocks::BLOCKS.get(*m).is_some()),
-        ToClient::Opened(at, p) => ok(at) && p.iter().all(|x| x.is_finite()),
+        ToClient::Slipway { lo, dims, cells, .. } => {
+            let d = glam::IVec3::from_array(*dims);
+            lo.iter().all(|x| x.abs() < 1 << 12)
+                && (cells.is_empty() || d.cmpgt(glam::IVec3::ZERO).all() && d.x.max(d.y).max(d.z) <= 200 && cells.len() == (d.x * d.y * d.z) as usize)
+                && cells.iter().all(|m| *m == 0 || crate::blocks::BLOCKS.get(*m).is_some())
+        }
+        ToClient::Opened { at, by, .. } => chest(at) && by.iter().all(|x| x.is_finite()),
+        ToClient::Voyage { eta, .. } => eta.is_finite(),
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Alarm(p) => p.iter().all(|x| x.is_finite()),
+        ToClient::QuietVents(v) => v.iter().all(|(b, q)| (*b as usize) < world.bodies.len() && q.iter().flatten().all(|x| x.is_finite())),
+        ToClient::FarSky { body, t, air } => (*body as usize) < world.bodies.len() && t.is_finite() && crate::weather::is_grid(air.len()),
         ToClient::Danger(d) => d.as_ref().is_none_or(|d| d.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } => true,
+        ToClient::Site(t) => match t {
+            crate::site::Told::Aim(a) => a.is_none_or(|(b, d)| (b as usize) < world.bodies.len() && glam::DVec3::from_array(d).is_normalized()),
+            crate::site::Told::Way(..) => true,
+        },
         ToClient::Places(v) => v.iter().all(|p| (p.body as usize) < world.bodies.len()),
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
         ToClient::Rigid { full, loose, .. } => {
@@ -1019,7 +1077,7 @@ pub fn complete(line: &str) -> (usize, Vec<String>) {
                 (Some("time"), Some("set"), 2) => &["sunrise", "day", "noon", "sunset", "night", "midnight", "spring", "summer", "autumn", "winter"],
                 (Some("start"), None, 1) => &starts,
                 (Some("playmode" | "gamemode"), None, 1) => &["creative", "survival", "spectator"],
-                (Some("weather"), None, 1) => &["clear", "cloudy", "rain", "storm", "snow", "auto"],
+                (Some("weather"), None, 1) => &["clear", "cloudy", "rain", "storm", "windy", "snow", "fog", "hail", "rainbow", "auto"],
                 (Some("fluid"), None, 1) => &fluids,
                 (Some("meteor"), None, 1) => &["ahead", "destroyer"],
                 (Some("meteor"), Some("ahead"), 2) => &["destroyer"],
@@ -1208,7 +1266,7 @@ mod tests {
     fn a_message_of_cells_the_world_lacks_does_not_fit() {
         let w = crate::world::World::new(1536, 64, 1337);
         let good = Block { body: 0, face: 3, pos: IVec3::new(5, 7, 9) };
-        let bad = [Block { body: 9, ..good }, Block { face: 7, ..good }, Block { pos: IVec3::new(-1, 7, 9), ..good }, Block { pos: IVec3::new(5, 7, 1 << 20), ..good }];
+        let bad = [Block { body: 999, ..good }, Block { face: 7, ..good }, Block { pos: IVec3::new(-1, 7, 9), ..good }, Block { pos: IVec3::new(5, 7, 1 << 20), ..good }];
         assert!(fits(&w, &ToClient::Edits(vec![(good, 1)])));
         assert!(fits(&w, &ToClient::Chat("hi".into())));
         assert!(!fits(&w, &ToClient::Edits(vec![(good, u16::MAX)])), "an unknown block id");
@@ -1247,7 +1305,7 @@ mod tests {
         let w = crate::world::World::new(1536, 64, 1337);
         assert!(fits(&w, &reading));
         let bad = [
-            ToClient::Cable { at: Block { body: 9, ..at }, flow: 1.0, limit: 1.0, loss: 0.0, heat: 0, leak: 0.0 },
+            ToClient::Cable { at: Block { body: 999, ..at }, flow: 1.0, limit: 1.0, loss: 0.0, heat: 0, leak: 0.0 },
             ToClient::Cable { at, flow: 1.0, limit: 1.0, loss: 0.0, heat: 0, leak: -1.0 },
             ToClient::Cable { at, flow: 1.0, limit: 1.0, loss: 0.0, heat: 101, leak: 0.0 },
             ToClient::Cable { at, flow: f32::NAN, limit: 1.0, loss: 0.0, heat: 0, leak: 0.0 },
@@ -1270,7 +1328,7 @@ mod tests {
         assert!(fits(&w, &good), "a column of the grid");
         let bad = crate::liquid::Col::new(0, 2, n, 0);
         assert!(!fits(&w, &ToClient::Water(vec![(tile, vec![(bad, Vec::new())])])), "a column past the face");
-        assert!(!fits(&w, &ToClient::Water(vec![(crate::liquid::Col::new(9, 2, 0, 0), Vec::new())])), "no body 9");
+        assert!(!fits(&w, &ToClient::Water(vec![(crate::liquid::Col::new(999, 2, 0, 0), Vec::new())])), "no body 999");
         assert!(!fits(&w, &ToClient::Water(vec![(crate::liquid::Col::new(0, 7, 0, 0), Vec::new())])), "no face 7");
         assert!(!fits(&w, &ToClient::FarWater(vec![(crate::liquid::Col::new(0, 7, 0, 0), Vec::new())])), "no face 7");
         assert!(fits(&w, &ToClient::FarWater(vec![(tile, vec![(0, 1.0, 0)])])), "a far copy of a column");
@@ -1278,7 +1336,7 @@ mod tests {
         assert!(fits(&w, &ToClient::Waves { body: 0, m, cells: vec![(3, [1, 2, 3])] }));
         assert!(!fits(&w, &ToClient::Waves { body: 0, m: 65535, cells: Vec::new() }), "a sea of no such size");
         assert!(!fits(&w, &ToClient::Waves { body: 0, m, cells: vec![(6 * m as u32 * m as u32, [0; 3])] }), "a cell past the sea");
-        assert!(!fits(&w, &ToClient::Waves { body: 9, m, cells: Vec::new() }), "no body 9");
+        assert!(!fits(&w, &ToClient::Waves { body: 999, m, cells: Vec::new() }), "no body 999");
     }
 
     /// A client that lacks the map gets it in pieces, and what the server sent meanwhile still comes, in order.
@@ -1301,7 +1359,7 @@ mod tests {
             }
             server.send(ToClient::Chat("after".into()));
         });
-        let got = fetch_map(&mut client, -12345, 3072, hash).unwrap();
+        let got = fetch_map(&mut client, 0, -12345, 3072, hash).unwrap();
         t.join().unwrap();
         assert_eq!((got.hash, got.h[1000]), (hash, 1000.0));
         assert_eq!(client.rx.recv().unwrap(), ToClient::Chat("before".into()));
@@ -1324,7 +1382,7 @@ mod tests {
         for p in map_pieces(&map) {
             server.send(p);
         }
-        assert!(fetch_map(&mut client, -12347, 3072, hash).is_err());
+        assert!(fetch_map(&mut client, 0, -12347, 3072, hash).is_err());
     }
 
     /// A download trusts neither the piece's number nor the bytes it says there are: a piece past the count, a
@@ -1339,17 +1397,17 @@ mod tests {
         };
         // a piece whose index is at its count
         server.send(ToClient::Map { piece: 2, pieces: 2, bytes: vec![0; 8] });
-        assert!(e(fetch_map(&mut client, 1, 64, hash)).contains("piece"));
+        assert!(e(fetch_map(&mut client, 0, 1, 64, hash)).contains("piece"));
         // a count that changes between pieces
         let (mut client, server) = local::<ToServer, ToClient>();
         server.send(ToClient::Map { piece: 0, pieces: 2, bytes: vec![0; 8] });
         server.send(ToClient::Map { piece: 1, pieces: 3, bytes: vec![0; 8] });
         server.send(ToClient::Map { piece: 2, pieces: 3, bytes: vec![0; 8] });
-        assert!(e(fetch_map(&mut client, 1, 64, hash)).contains("pieces"));
+        assert!(e(fetch_map(&mut client, 0, 1, 64, hash)).contains("pieces"));
         // more bytes than the count allows
         let (mut client, server) = local::<ToServer, ToClient>();
         server.send(ToClient::Map { piece: 0, pieces: 1, bytes: vec![0; (1 << 20) + 1] });
-        assert!(e(fetch_map(&mut client, 1, 64, hash)).contains("longer"));
+        assert!(e(fetch_map(&mut client, 0, 1, 64, hash)).contains("longer"));
     }
 
     /// The download reports each piece as it comes (received / total) and ends at 1.
@@ -1381,7 +1439,7 @@ mod tests {
             }
             (asked, got)
         });
-        let fetched = crate::bake::reporting(p.clone(), || fetch_map(&mut client, -12346, 3072, hash));
+        let fetched = crate::bake::reporting(p.clone(), || fetch_map(&mut client, 0, -12346, 3072, hash));
         let (asked, got) = t.join().unwrap();
         assert_eq!(asked, Some(ToServer::Map(hash)));
         assert!(got.len() > 2);
@@ -1420,12 +1478,12 @@ mod tests {
         assert_eq!(c("/PlayMode c"), (10, vec!["creative".to_string()]));
         assert_eq!(c("/goto luna "), (11, vec![]));
         let s = |v: &[&str]| v.iter().map(|w| w.to_string()).collect::<Vec<_>>();
-        assert_eq!(c("/goto "), (6, s(&["terra", "home", "spawn", "luna", "mars", "jupiter", "callisto", "venus", "mercury", "sun"])));
+        assert_eq!(c("/goto "), (6, s(&["terra", "home", "spawn"]).into_iter().chain(crate::bodies::BODIES[1..].iter().map(|b| b.name.to_lowercase())).chain(s(&["sun"])).collect::<Vec<_>>()));
         assert_eq!(c("/goto j"), (6, s(&["jupiter"])));
-        assert_eq!(c("/goto c"), (6, s(&["callisto"])));
-        assert_eq!(c("/goto m"), (6, s(&["mars", "mercury"])));
+        assert_eq!(c("/goto c"), (6, s(&["callisto", "charon", "ceres"])));
+        assert_eq!(c("/goto m"), (6, s(&["mars", "mercury", "mimas", "miranda"])));
         assert_eq!(c("/goto L"), (6, s(&["luna"])));
-        assert_eq!(c("/goto t"), (6, s(&["terra"])));
+        assert_eq!(c("/goto t"), (6, s(&["terra", "tethys", "titan", "titania", "triton"])));
         assert_eq!(c("hello"), (5, vec![]));
         // a block's name is one word for this, spaces and all
         let (at, v) = c("/give blue l");

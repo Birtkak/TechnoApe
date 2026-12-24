@@ -1,0 +1,25 @@
+# A draft heather (listed in data/drafts.txt), painted by tools/paint_plants.py: a low cushion of purple sprigs.
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 16.0]
+size = [28, 17, 0]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 0.0, 16.0]
+size = [28, 17, 0]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 17]
+
+[[part.boxes]]
+at = [6.0, 11.0, 6.0]
+size = [20, 0, 20]
+turn = [6.0, 20.0, -5.0]
+uv = [0, 34]

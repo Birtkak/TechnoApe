@@ -1,0 +1,19 @@
+# A draft fireweed (listed in data/drafts.txt), painted by tools/paint_plants.py: tall magenta spires.
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 16.0]
+size = [24, 40, 0]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 0.0, 16.0]
+size = [24, 40, 0]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 40]

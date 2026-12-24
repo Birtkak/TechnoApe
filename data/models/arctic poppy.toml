@@ -1,0 +1,37 @@
+# A draft arctic poppy (listed in data/drafts.txt), painted by tools/paint_plants.py: pale yellow cups.
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 16.0]
+size = [24, 15, 0]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 0.0, 16.0]
+size = [24, 15, 0]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 15]
+
+[[part.boxes]]
+at = [19.16, 9.44, 5.84]
+size = [7, 0, 7]
+turn = [-0.33, 34.7, -8.55]
+uv = [0, 30]
+
+[[part.boxes]]
+at = [14.01, 9.36, 10.99]
+size = [7, 0, 7]
+turn = [-4.59, 4.42, -16.62]
+uv = [28, 30]
+
+[[part.boxes]]
+at = [10.8, 9.06, 10.8]
+size = [7, 0, 7]
+turn = [17.43, 4.94, 2.57]
+uv = [0, 37]

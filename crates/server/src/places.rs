@@ -18,7 +18,7 @@ impl Server {
             let Some(b) = self.world.rigid.get(s.body) else { continue };
             // (one that landed where it cannot settle into blocks stands there too)
             let down = s.launch.stands() || s.still > 0.0 && s.to.is_none() && s.cross.is_none();
-            let what = if s.dock != Dock::Away { What::Docked } else if down { What::Stands } else { What::Flies };
+            let what = if s.dock != Dock::Away || s.aboard.is_some() { What::Docked } else if down { What::Stands } else { What::Flies };
             let pilot = s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)).map_or(String::new(), |c| c.player.name.clone());
             v.push(place(1 << 40 | s.body as u64, what, b.pos, pilot));
         }

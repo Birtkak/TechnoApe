@@ -41,10 +41,19 @@ struct Post {
     was_move: [f32; 4],
     jit: [f32; 4],
     /// The air of a world whose cloud never opens (murk.wgsl).
-    murk: [[f32; 4]; 5],
+    murk: [[f32; 4]; 6],
     /// The monolith's light in the air round it (post.wgsl `aura`).
     aura: [[f32; 4]; 4],
+    /// The air of a gas planet (deep.wgsl).
+    deep: crate::deep::Gpu,
+    /// The jets of the nearest world's geysers (plume.wgsl).
+    jets: Jets,
+    /// The morning fog and the rainbow (post.wgsl `fs_veil`).
+    veil: [[f32; 4]; 4],
 }
+
+/// `Post::jets`: how many, then four rows for each of up to 16.
+pub type Jets = [[f32; 4]; 65];
 
 /// The most moving bodies whose bounce light's history goes along with them (post.wgsl `Post::movers`).
 const MOVERS: usize = 16;
@@ -189,6 +198,7 @@ pub struct Gi {
     veil: wgpu::TextureView,
     fog_u: wgpu::Buffer,
     fog_up: wgpu::RenderPipeline,
+    veil_up: wgpu::RenderPipeline,
     fog_up1: wgpu::BindGroup,
     /// Per frame parity: the trace's group 1, the temporal pass, the three smoothing passes, the composite.
     trace1: [wgpu::BindGroup; 2],
@@ -324,7 +334,7 @@ impl Gi {
 
         let post = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("post"),
-            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("post.wgsl"), include_str!("murk.wgsl"), include_str!("clouds.wgsl"), include_str!("atmo.wgsl")).into()),
+            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("post.wgsl"), include_str!("murk.wgsl"), include_str!("deep.wgsl"), include_str!("smog.wgsl"), include_str!("plume.wgsl"), include_str!("clouds.wgsl"), include_str!("atmo.wgsl")).into()),
         });
         let texture = |binding, visibility| wgpu::BindGroupLayoutEntry {
             binding,
@@ -433,15 +443,15 @@ impl Gi {
                 texture(8, fcs),
                 wgpu::BindGroupLayoutEntry {
                     binding: 9,
-                    visibility: fs,
+                    visibility: fcs,
                     ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false },
                     count: None,
                 },
-                wgpu::BindGroupLayoutEntry { binding: 10, visibility: fs, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+                wgpu::BindGroupLayoutEntry { binding: 10, visibility: fcs, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
                 // the air's table (gpu.rs `AirTable`): its light, its depth and their sampler
                 wgpu::BindGroupLayoutEntry { binding: 11, visibility: fcs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 12, visibility: fcs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None },
-                wgpu::BindGroupLayoutEntry { binding: 14, visibility: fs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None },
+                wgpu::BindGroupLayoutEntry { binding: 14, visibility: fcs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 13, visibility: fcs, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
             ],
         });
@@ -684,7 +694,8 @@ impl Gi {
             alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add },
         };
         let fog_up = over("fog-up", &fulayout, ["vs_composite", "fs_fog_up"], wgpu::ColorTargetState { format: screen, blend: Some(fog_blend), write_mask: wgpu::ColorWrites::ALL }, false);
-        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, clouds_hide, cloud_half, cloud_up, clouds_part, clouds_join, clouds_left, cloud_left, cloud_part, cloud_join, clouds_mirror, mirror: air.mirror.clone(), mirrored: None, cloud_now: None, cloud_was: None, trace0, fog, fog1, gas_light, gas_light1, gas_shade, gas_dim, dim, dim1, gas_behind, gas, gas1, veil, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, last: None, rebuild: None, fsr: None, dlss: None, before: Vec::new(), turn: ([0.0; 2], true), movers: BTreeMap::new(), frame: 0, size: (w, h) }
+        let veil_up = over("air veil", &clayout, ["vs_composite", "fs_veil"], wgpu::ColorTargetState { format: screen, blend: Some(fog_blend), write_mask: wgpu::ColorWrites::ALL }, false);
+        Gi { veil_up, direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, clouds_hide, cloud_half, cloud_up, clouds_part, clouds_join, clouds_left, cloud_left, cloud_part, cloud_join, clouds_mirror, mirror: air.mirror.clone(), mirrored: None, cloud_now: None, cloud_was: None, trace0, fog, fog1, gas_light, gas_light1, gas_shade, gas_dim, dim, dim1, gas_behind, gas, gas1, veil, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, last: None, rebuild: None, fsr: None, dlss: None, before: Vec::new(), turn: ([0.0; 2], true), movers: BTreeMap::new(), frame: 0, size: (w, h) }
     }
 
     /// The terrain pass's targets this frame, in `TARGETS` order.
@@ -711,7 +722,7 @@ impl Gi {
     /// After the terrain pass: trace, gather over frames, smooth. `cam` is the camera in frame `cf`'s
     /// coordinates; a change of frame or a jump drops the history. `still` averages without a limit.
     /// `stamp(enc, k)` writes the timer after the trace (0) and after `temporal` (1) (ADR 0025).
-    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, movers: &[Mover], jit: [f32; 2], tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], murk: [[f32; 4]; 5], aura: [[f32; 4]; 4], stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
+    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, movers: &[Mover], jit: [f32; 2], tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], murk: [[f32; 4]; 6], aura: [[f32; 4]; 4], deep: crate::deep::Gpu, jets: Jets, veil: [[f32; 4]; 4], stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
         let p = (self.frame % 2) as usize;
         let (prev_vp, delta, reset) = match self.prev {
             Some((pvp, pcam, pcf)) if pcf == cf && (cam - pcam).length() < 20.0 => (pvp, (cam - pcam).as_vec3(), 0.0),
@@ -761,6 +772,9 @@ impl Gi {
                 jit: [jit[0], jit[1], was_jit[0], was_jit[1]],
                 murk,
                 aura,
+                deep,
+                jets,
+                veil,
             };
             queue.write_buffer(u, 0, bytemuck::bytes_of(&post));
         }
@@ -912,6 +926,13 @@ impl Gi {
         cp.set_bind_group(0, main, &[]);
         cp.set_bind_group(1, &self.fog1[p], &[]);
         cp.dispatch_workgroups(self.size.0.div_ceil(2).div_ceil(8), self.size.1.div_ceil(2).div_ceil(8), 1);
+    }
+
+    /// The morning fog and the rainbow over the screen, after the clouds (post.wgsl `fs_veil`).
+    pub fn veil_up<'a>(&'a self, rp: &mut wgpu::RenderPass<'a>) {
+        rp.set_pipeline(&self.veil_up);
+        rp.set_bind_group(0, &self.comp[((self.frame + 1) % 2) as usize], &[]);
+        rp.draw(0..3, 0..1);
     }
 
     /// The fog over the screen, after the water and glass and before the clouds.

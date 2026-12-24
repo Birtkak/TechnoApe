@@ -64,10 +64,13 @@ impl Body {
     /// The water generation puts in column (i, j)'s caves (ADR 0190): each cave whose floor lies under the table holds
     /// water up to it, a closed one full with the pressure share that gives its head the table's (`liquid::K`), an open
     /// one up to the table. As `lava_col`: (bottom, top, units under pressure, kind). None in a column of open water or
-    /// lava, or from generation `world::DEEP_TABLE`, where caves are dry and water seeps from the rock (`seep`).
+    /// lava, or from generation `world::DEEP_TABLE`, where caves are dry but for their lakes (`pools`) and water seeps from the rock (`seep`),
+    /// but for the halls of a sea under ice (`sea_under`), full to that sea's head.
     pub fn ground_water_col(&self, face: u8, i: i32, j: i32) -> Vec<(i64, i64, i64, u8)> {
-        if self.gen >= super::DEEP_TABLE {
-            return Vec::new();
+        // (a sea under ice fills its halls in every world: nothing seeps through ice)
+        let sea = self.sea_under();
+        if sea.is_none() && self.gen >= super::DEEP_TABLE {
+            return self.pool_water(face, i, j);
         }
         let caves = self.col_caves(face, i, j);
         if caves.is_empty() {
@@ -76,7 +79,7 @@ impl Body {
         if self.open_water(face, i, j) || !self.lava_col(face, i, j).is_empty() {
             return Vec::new();
         }
-        let Some(t) = self.table_at(face, i, j) else { return Vec::new() };
+        let Some(t) = sea.map(|r| self.layer_of(r)).or_else(|| self.table_at(face, i, j)) else { return Vec::new() };
         let zs = self.first_air(self.col_height(face, i, j));
         let tu = (t * U as f64) as i64;
         // the caves as the gaps are: overlapping or touching balls are one air run

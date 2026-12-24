@@ -158,7 +158,7 @@ fn plans_have_an_end() {
     assert_eq!(s.bots.save(0).plans.len(), 32 * 4096);
     s.robots_line("cancel");
     // every plan drawn: number 1 in a chest, the others nowhere
-    for k in 2..=64 {
+    for k in 2..=(crate::robots::DRAWN / 4096) as u64 {
         s.bots.drawn_as(k, cube(k as i32));
     }
     let mut slots = vec![None; items::CHEST_SLOTS];

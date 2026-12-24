@@ -1,0 +1,37 @@
+# A draft desert marigold (listed in data/drafts.txt), painted by tools/paint_plants.py: yellow heads over grey leaves.
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 16.0]
+size = [24, 15, 0]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 0.0, 16.0]
+size = [24, 15, 0]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 15]
+
+[[part.boxes]]
+at = [9.72, 10.97, 15.28]
+size = [7, 0, 7]
+turn = [-6.28, 60.62, 9.21]
+uv = [0, 30]
+
+[[part.boxes]]
+at = [14.54, 10.21, 10.46]
+size = [7, 0, 7]
+turn = [-9.92, 81.26, 13.88]
+uv = [28, 30]
+
+[[part.boxes]]
+at = [9.9, 9.9, 9.9]
+size = [7, 0, 7]
+turn = [-9.09, 82.09, -16.04]
+uv = [0, 37]

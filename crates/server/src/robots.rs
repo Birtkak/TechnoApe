@@ -16,7 +16,7 @@ const TRIP_M: f64 = 12.0;
 /// The most cells laid out or marked at once on the server, and the most drawn on all plans together: every client that joins is told the
 /// first, the save holds both, and without an end one player could make either too big for them.
 pub(super) const LAID: usize = 1 << 17;
-pub(super) const DRAWN: usize = 1 << 18;
+pub(super) const DRAWN: usize = 1 << 19;
 
 /// What a laid-out cell is to become: a block (`AIR`: taken away), and the recipe an assembler there makes.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -94,8 +94,8 @@ impl Saved {
         self.drawn.retain(|d| d.0 != 0 && d.0 < u64::MAX);
         for (_, p) in &mut self.drawn {
             p.look %= 4;
-            p.cells.retain(|c| c.0.iter().all(|o| o.unsigned_abs() < robots::PLAN_SIDE as u32));
-            p.cells.truncate(robots::PLAN_CELLS);
+            p.cells.retain(|c| c.0.iter().all(|o| o.unsigned_abs() < robots::PLAN_LONG as u32));
+            p.cells.truncate(robots::YARD_CELLS);
         }
         self.robots.retain(|r| {
             let on = |b: &Block| b.body == r.to.body && on(b);
@@ -135,7 +135,7 @@ pub(super) struct Robots {
     next: u32,
     /// The cells laid out, and the plans drawn on items, by number.
     pub(super) plans: BTreeMap<PileKey, Want>,
-    drawn: BTreeMap<u64, Plan>,
+    pub(super) drawn: BTreeMap<u64, Plan>,
     /// Each player's first corner, and whether to clear.
     corner: BTreeMap<u32, (Block, Tool)>,
     /// The networks; None after an edit to a station or chest, or a body coming in (`loaded`).
@@ -250,7 +250,7 @@ impl Free {
 }
 
 /// So many of each item, the most first: "35 ship hull, 23 fuel tank and 2 other kinds".
-fn listed(need: BTreeMap<u16, u32>) -> String {
+pub(super) fn listed(need: BTreeMap<u16, u32>) -> String {
     const KINDS: usize = 8;
     let mut v: Vec<(u16, u32)> = need.into_iter().collect();
     v.sort_by_key(|n| std::cmp::Reverse(n.1));
@@ -941,22 +941,31 @@ impl Server {
     fn draw_cells(&mut self, i: usize, k: usize, from: Block, built: Vec<(Block, u16)>, look: u8) -> String {
         let choice = |b: Block| self.furnaces.get(&key(b)).and_then(|f| f.choice.clone());
         let cells: Vec<_> = built.into_iter().filter(|c| robots::holds(c.1)).map(|(b, m)| ((b.pos - from.pos).to_array(), Want { block: robots::planned(m), choice: choice(b) })).collect();
-        if cells.is_empty() {
-            return "Nothing built between those corners.".into();
+        let n = cells.len();
+        match self.draw_wants(i, k, cells, look, robots::PLAN_CELLS) {
+            Ok(_) => format!("Drawn: {n} blocks. Use it on the ground to lay it out: the first corner goes on top of that block."),
+            Err(why) => why,
         }
-        if cells.len() > robots::PLAN_CELLS {
-            return format!("Too much for one plan: {} blocks, at most {}.", cells.len(), robots::PLAN_CELLS);
+    }
+
+    /// `cells`, at most `most`, drawn on the plan in client i's slot `k`: that plan's number, or why not.
+    pub(super) fn draw_wants(&mut self, i: usize, k: usize, cells: Vec<([i32; 3], Want)>, look: u8, most: usize) -> Result<u64, String> {
+        if cells.is_empty() {
+            return Err("Nothing built between those corners.".into());
+        }
+        if cells.len() > most {
+            return Err(format!("Too much for one plan: {} blocks, at most {}.", cells.len(), most));
         }
         let n = cells.len();
         let plan = Plan { cells, look };
         // (the same drawn again is the same plan)
         let same = self.bots.drawn.iter().find(|d| *d.1 == plan).map(|d| *d.0);
         if same.is_none() && !self.plan_room(n) {
-            return "Every plan there is room for is drawn: burn or grind up some drawn plans first.".into();
+            return Err("Every plan there is room for is drawn: burn or grind up some drawn plans first.".into());
         }
         let id = same.unwrap_or_else(|| self.bots.drawn.keys().next_back().map_or(1, |k| k + 1));
         let c = &mut self.clients[i];
-        let Some(s) = c.slots[k] else { return String::new() };
+        let Some(s) = c.slots[k] else { return Err(String::new()) };
         // one blank becomes a drawn one: in the hand, or in a free slot when there are more
         let new = robots::drawn(id);
         if s.n == 1 {
@@ -964,13 +973,13 @@ impl Server {
         } else if items::give(&mut c.slots, new) == 0 {
             c.slots[k] = Some(Stack { n: s.n - 1, ..s });
         } else {
-            return "No free slot for the drawn plan.".into();
+            return Err("No free slot for the drawn plan.".into());
         }
         c.inv_dirty = true;
         *self.item_made.entry(s.item).or_default() -= 1;
         *self.item_made.entry(new.item).or_default() += 1;
         self.bots.drawn.insert(id, plan);
-        format!("Drawn: {n} blocks. Use it on the ground to lay it out: the first corner goes on top of that block.")
+        Ok(id)
     }
 
     /// Whether `n` more cells can be drawn; when not, the plans no item has any more are forgotten first.
@@ -980,7 +989,8 @@ impl Server {
             let item = robots::drawn(1).item;
             let flown = self.space.kept.flights.iter().flat_map(|f| f.cargo.iter().copied());
             let held: std::collections::HashSet<u64> = self.stacks_held().chain(flown).filter(|s| s.item == item).map(|s| s.payload).collect();
-            self.bots.drawn.retain(|id, _| held.contains(id));
+            let cranes: std::collections::HashSet<u64> = self.bots.drawn.keys().copied().filter(|id| self.on_slip(*id)).collect();
+            self.bots.drawn.retain(|id, _| held.contains(id) || cranes.contains(id));
         }
         !full(self)
     }

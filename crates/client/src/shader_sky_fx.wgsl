@@ -27,21 +27,35 @@ fn fs_sky(i: SkyOut) -> GOut {
     var st = vec3f(0.0);
     let sky = sky_colour(d);
     if ((g.opt.x & 8u) == 0u) { st = stars(d, px, sky); }
-    // the gas giant's disc (step 6a), and every far body's point of light, hidden by the giant where it is nearer
-    var gi = giant(d, px);
-    // the sun's disc hides what is farther than it (a point or the disc behind it at conjunction)
+    if (g.comet[0].w > 0.0) { st += comet(d, px, sky); }
+    if (g.comet[3].w > 0.0) { st += falling_star(d, px, sky); }
+    // the gas giants' discs and rings (step 6a), and every far body's point of light, hidden by those nearer than it
     let sd = length(g.sun_pos.xyz);
     let in_sun = dot(d, g.sun_pos.xyz / sd) > cos(g.sun_pos.w / sd);
-    if (in_sun && gi_dist(d) > sd) { gi.a = 0.0; }
+    let giants = u32(g.gas.x);
+    var gi: array<GiantSeen, 4>;
+    for (var k = 0u; k < giants; k++) {
+        gi[k] = giant(k, d, px);
+        // the sun's disc hides what is farther than it (a point or a disc behind it at conjunction)
+        if (in_sun && gi[k].t > sd) { gi[k].a = 0.0; gi[k].l = vec3f(0.0); }
+    }
     var c = sky + st;
-    // every lit point in the view, slotted or past the slots (frame.rs `far_lights`; ADR 0359): a giant's own (w 1)
-    // never hidden by its disc
+    // every lit point in the view, slotted or past the slots (frame.rs `far_lights`; ADR 0359): a giant's own (w its place
+    // in `giants` and 1) never hidden by its disc
     for (var i = 0u; i < g.n_lamps.z; i++) {
-        c += far_point(farp[i].col.rgb, farp[i].pos.xyz, d, px, in_sun, sd, select(gi.a, 0.0, farp[i].col.w > 0.5));
+        let own = u32(farp[i].col.w);
+        let ls = length(farp[i].pos.xyz);
+        var hid = 0.0;
+        for (var k = 0u; k < giants; k++) {
+            if (k + 1u != own && ls > gi[k].t) { hid = max(hid, gi[k].a); }
+        }
+        c += far_point(farp[i].col.rgb, farp[i].pos.xyz, d, px, in_sun, sd, hid);
     }
     c += moon_aureole(d);
-    // the air in front of it lightens it as it does the sky; in space it hides the sun and the stars behind it
-    c = mix(c, gi.rgb + g.sky.rgb * g.stars[0].w, gi.a);
+    // the air in front of them lightens them as it does the sky; in space they hide the sun and the stars behind them
+    for (var k = 0u; k < giants; k++) {
+        c = c * (1.0 - gi[k].a) + gi[k].l + g.sky.rgb * g.stars[0].w * gi[k].a;
+    }
     o.direct = vec4f(dithered(c, i.clip.xy), 1.0);
     o.albedo = vec4f(0.0);
     o.gbuf = vec2u(0u);
@@ -64,8 +78,8 @@ struct FarP { pos: vec4f, col: vec4f };
 @group(0) @binding(23) var<storage, read> farp: array<FarP>;
 
 // a far body's point of light `f` at `s` (from the camera) in direction d: none where the sun's disc (in_sun, at
-// distance sd) is nearer, and hidden by `giant` (the giant's cover in d) where the giant is nearer
-fn far_point(f: vec3f, s: vec3f, d: vec3f, px: f32, in_sun: bool, sd: f32, giant: f32) -> vec3f {
+// distance sd) is nearer, and hidden as far as `behind` says (the giants' cover before it)
+fn far_point(f: vec3f, s: vec3f, d: vec3f, px: f32, in_sun: bool, sd: f32, behind: f32) -> vec3f {
     if (f.r + f.g + f.b <= 0.0) { return vec3f(0.0); }
     let ls = length(s);
     if (in_sun && ls > sd) { return vec3f(0.0); }
@@ -74,7 +88,6 @@ fn far_point(f: vec3f, s: vec3f, d: vec3f, px: f32, in_sun: bool, sd: f32, giant
     let m = max(f.r, max(f.g, f.b));
     let k = min(m, POINT_CAP);
     let r = length(cross(d, s / ls)) / (px * 1.4 * sqrt(m / k));
-    let behind = select(0.0, giant, ls > gi_dist(d));
     return f * (k / m) * exp(-r * r * 1.2) * step(0.0, dot(d, s)) * (1.0 - behind);
 }
 
@@ -286,29 +299,64 @@ fn stars(dc: vec3f, px: f32, sky: vec3f) -> vec3f {
     return c * dark;
 }
 
-// ---- the gas giant (step 6a; frame.rs `far_lights` fills `g.gas`) ----
+// how much of a light `bright` times a star's shows against the sky's own colour there: a bright one from dusk on
+fn over_sky(sky: vec3f, bright: f32) -> f32 {
+    let k = 0.07 * (1.0 + bright);
+    return (1.0 - smoothstep(k, 2.0 * k, dot(sky, vec3f(0.3, 0.5, 0.2)))) * (1.0 - g.stars[2].w);
+}
+
+// one tail of the comet at direction d: from its head h to `end`, `w0` wide at the head and `w1` more at the end (shares of
+// its length), its light by how far along and off its middle
+fn comet_tail(d: vec3f, h: vec3f, end: vec3f, w0: f32, w1: f32) -> f32 {
+    let far = dot(end, h);
+    let t = normalize(end - h * far + vec3f(1e-6, 0.0, 0.0));
+    let long = max(acos(clamp(far, -1.0, 1.0)), 1e-3);
+    let x = atan2(dot(d, t), dot(d, h));
+    let s = x / long;
+    if (s < -0.02 || s > 1.0) { return 0.0; }
+    let y = asin(clamp(dot(d, cross(h, t)), -1.0, 1.0));
+    let w = 0.0022 + long * (w0 + w1 * max(s, 0.0));
+    let v = y / w;
+    // (streaks along it, finer towards its end)
+    let grain = 0.72 + 0.56 * vnoise(vec3f(v * 2.6 + 40.0, s * 3.0, 9.0));
+    return exp(-v * v) * pow(1.0 - max(s, 0.0), 1.6) * smoothstep(-0.02, 0.01, s) * grain * (0.0022 + long * w0) / w * 2.2;
+}
+
+// the comet (ADR 0633; frame.rs `comet_sky`): a hard bright point in a green coma, a thin blue tail straight
+// away from the sun and a broad pale one bent behind it
+fn comet(d: vec3f, px: f32, sky: vec3f) -> vec3f {
+    let h = g.comet[0].xyz;
+    let k = g.comet[0].w;
+    let seen = over_sky(sky, k);
+    if (dot(d, h) < 0.3 || seen <= 0.0) { return vec3f(0.0); }
+    let r = length(cross(d, h));
+    var c = vec3f(1.0, 0.97, 0.9) * 2.2 * exp(-pow(r / (px * 1.7), 2.0));
+    c += vec3f(0.55, 1.0, 0.80) * (0.55 * exp(-r / 0.0035) + 0.16 * exp(-r / 0.012));
+    c += vec3f(0.34, 0.58, 1.0) * 0.30 * comet_tail(d, h, g.comet[1].xyz, 0.018, 0.05);
+    c += vec3f(1.0, 0.90, 0.72) * 0.34 * comet_tail(d, h, g.comet[2].xyz, 0.035, 0.20);
+    return c * k * seen;
+}
+
+// a shooting star: a white head and a trail thinning behind it
+fn falling_star(d: vec3f, px: f32, sky: vec3f) -> vec3f {
+    let a = g.comet[4].xyz;
+    let b = g.comet[3].xyz;
+    if (dot(d, b) < 0.7) { return vec3f(0.0); }
+    let ab = b - a;
+    let s = clamp(dot(d - a, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);
+    let r = length(d - normalize(a + ab * s)) / (px * (0.6 + 0.9 * s));
+    let k = g.comet[3].w;
+    let head = exp(-pow(length(d - b) / (px * 2.4), 2.0));
+    return (mix(vec3f(0.45, 0.85, 0.75), vec3f(1.0, 0.97, 0.88), s) * exp(-r * r) * s * s * 1.4 + vec3f(1.6) * head) * k * over_sky(sky, 0.5 * k);
+}
+
+// ---- the gas giants and their rings (step 6a; frame.rs `far_lights` fills `g.giants` from their rows) ----
 // A sphere of the body's radius, hit by the view ray analytically: nothing streamed. Its bands are blocky cells as
 // the stars and the aurora are, `cell` metres (a power of two, about two pixels of its surface, at least 1 m), so
 // they hold detail from any distance: belts and zones by latitude in its frame, their edges torn by turbulence
-// down to the cell, a great oval storm and a string of white ovals, all turning with its day; lit by the sun with
+// down to the cell, a great storm, a string of white ovals and a many-sided jet round the north pole where its row has them, all
+// turning with its day; lit by the sun with
 // a soft terminator and a darker limb; its aurora a ring round each pole on the night side.
-
-// the distance to the giant's cloud tops along d, or a huge one where it misses
-fn gi_dist(d: vec3f) -> f32 {
-    if (g.gas.x < 0.0) { return 1e30; }
-    let gb = g.bodies[u32(g.gas.x)];
-    let b = dot(d, gb.ctr.xyz);
-    let x = cross(d, gb.ctr.xyz);
-    let e = gb.ctr.w * gb.ctr.w - dot(x, x);
-    if (b <= 0.0 || e < 0.0) { return 1e30; }
-    return b - sqrt(e);
-}
-
-const GI_BANDS = array<vec3f, 16>(
-    vec3f(0.40, 0.38, 0.37), vec3f(0.52, 0.47, 0.42), vec3f(0.66, 0.51, 0.35), vec3f(0.88, 0.82, 0.69),
-    vec3f(0.63, 0.40, 0.25), vec3f(0.92, 0.86, 0.73), vec3f(0.55, 0.33, 0.21), vec3f(0.95, 0.90, 0.78),
-    vec3f(0.90, 0.79, 0.60), vec3f(0.50, 0.30, 0.20), vec3f(0.93, 0.87, 0.74), vec3f(0.66, 0.46, 0.30),
-    vec3f(0.86, 0.78, 0.64), vec3f(0.60, 0.48, 0.36), vec3f(0.51, 0.47, 0.42), vec3f(0.40, 0.38, 0.37));
 
 // an oval at (lon, lat) radians of semi-axes (a, b) radians: its distance in radii of it, and the angle round it
 fn gi_oval(lon: f32, lat: f32, at: vec2f, ab: vec2f) -> vec2f {
@@ -318,7 +366,9 @@ fn gi_oval(lon: f32, lat: f32, at: vec2f, ab: vec2f) -> vec2f {
 }
 
 // the cloud tops' colour at unit point q of the giant's frame (turned with its day), radius rr m, cells `cell` m
-fn gi_bands(q: vec3f, rr: f32, cell: f32) -> vec3f {
+fn gi_bands(i: u32, q: vec3f, rr: f32, cell: f32) -> vec3f {
+    let last = u32(g.giants[i].look.y) - 1u;
+    let wind = g.giants[i].wind;
     let qc = (floor(q * rr / cell) + 0.5) * cell;
     let u = normalize(qc);
     // turbulence from an eighth of the radius down to the cell, its eddies drawn out along the bands (the
@@ -347,71 +397,186 @@ fn gi_bands(q: vec3f, rr: f32, cell: f32) -> vec3f {
     let lon = atan2(u.y, u.x);
     // the bands, even in the sine of latitude (wide at the equator, narrow to the poles), their edges torn, close
     // up down to a few dozen cells
-    let y = clamp((u.z + 0.11 * n + near * cell * 40.0 / rr + 1.0) * 8.0, 0.0, 15.999);
+    let y = clamp((u.z + 0.11 * wind.x * n + near * wind.y * cell * 40.0 / rr + 1.0) * 0.5 * f32(last + 1u), 0.0, f32(last) + 0.999);
     let k = u32(floor(y));
-    var col = mix(GI_BANDS[k], GI_BANDS[min(k + 1u, 15u)], smoothstep(0.78, 1.0, fract(y)));
-    // the great storm, 22 degrees south: a rust oval in a pale collar, its clouds wound round it
-    let s = gi_oval(lon, lat, vec2f(1.0, -0.384), vec2f(0.16, 0.09));
-    if (s.x < 1.6) {
-        // two arms wound inward, a darker eye
-        let arm = smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(s.x * 14.0 - s.y * 2.0 + fine * 9.0));
-        let inner = mix(vec3f(0.80, 0.38, 0.22), vec3f(0.55, 0.22, 0.14), arm) * mix(0.8, 1.0, smoothstep(0.1, 0.5, s.x));
-        let collar = vec3f(0.95, 0.90, 0.82);
-        col = mix(col, collar, smoothstep(1.6, 1.2, s.x + n * 0.5));
-        col = mix(col, inner, smoothstep(1.05, 0.85, s.x + n * 0.4));
+    let next = g.giants[i].bands[min(k + 1u, last)].rgb;
+    var col = mix(g.giants[i].bands[k].rgb, next, smoothstep(0.78, 1.0, fract(y)));
+    // the jet round the north pole at 78 degrees, a polygon (Saturn's hexagon): a dark eye in a darker cap in a pale rim
+    if (wind.z > 0.0 && lat > 1.15) {
+        let side = 6.2831853 / wind.z;
+        let around = (fract(lon / side) - 0.5) * side;
+        let e = (1.5707963 - lat) * cos(around) / cos(0.5 * side) / 0.21 + 0.25 * n * wind.x;
+        col *= mix(1.0, 0.72, smoothstep(1.02, 0.94, e)) * mix(1.0, 0.55, smoothstep(0.16, 0.08, e));
+        col = mix(col, vec3f(0.95, 0.90, 0.76), 0.45 * smoothstep(0.10, 0.03, abs(e - 1.05)));
     }
-    // a string of white ovals at 33 degrees south
-    let wl = floor(lon / 0.7);
-    let w = gi_oval(lon, lat, vec2f((wl + 0.5) * 0.7, -0.576), vec2f(0.05, 0.03));
-    col = mix(col, vec3f(0.96, 0.94, 0.90), smoothstep(1.0, 0.7, w.x + n * 0.6) * step(0.5, hash4(vec3i(i32(wl), 17, 5)).x));
+    // the great storm: an oval in a pale collar, its clouds wound round it
+    let storm = g.giants[i].storm;
+    if (storm.z > 0.0) {
+        let s = gi_oval(lon, lat, storm.xy, storm.zw);
+        if (s.x < 1.6) {
+            // two arms wound inward, a darker eye
+            let arm = smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(s.x * 14.0 - s.y * 2.0 + fine * 9.0));
+            let inner = mix(g.giants[i].eye.rgb, g.giants[i].arms.rgb, arm) * mix(0.8, 1.0, smoothstep(0.1, 0.5, s.x));
+            col = mix(col, g.giants[i].collar.rgb, smoothstep(1.6, 1.2, s.x + n * 0.5));
+            col = mix(col, inner, smoothstep(1.05, 0.85, s.x + n * 0.4));
+        }
+    }
+    // a string of white ovals at its row's latitude
+    let ol = g.giants[i].look.w;
+    if (ol < 8.0) {
+        let wl = floor(lon / 0.7);
+        let w = gi_oval(lon, lat, vec2f((wl + 0.5) * 0.7, ol), vec2f(0.05, 0.03));
+        col = mix(col, vec3f(0.96, 0.94, 0.90), smoothstep(1.0, 0.7, w.x + n * 0.6) * step(0.5, hash4(vec3i(i32(wl), 17, 5)).x));
+    }
     // streaks of the next band's colour drawn into each one, and the eddies' light and shade
-    let sk = smoothstep(0.08, 0.2, fine) * 0.45;
-    col = mix(col, GI_BANDS[min(k + 1u, 15u)], sk);
+    let sk = smoothstep(0.08, 0.2, fine) * 0.45 * wind.y;
+    col = mix(col, next, sk);
     // close up: small eddies' light and shade, and thin streaks of the next band along the flow
-    col = mix(col, GI_BANDS[min(k + 1u, 15u)], smoothstep(0.25, 0.45, near) * 0.5);
-    return col * (0.82 + 0.9 * fine) * (1.0 + 0.35 * near);
+    col = mix(col, next, smoothstep(0.25, 0.45, near) * 0.5 * wind.y);
+    return col * (0.82 + 0.9 * fine * wind.y) * (1.0 + 0.35 * near * wind.y);
 }
 
-// the giant along d: its light and how much of the pixel it covers
-fn giant(d: vec3f, px: f32) -> vec4f {
-    if (g.gas.x < 0.0) { return vec4f(0.0); }
-    let gb = g.bodies[u32(g.gas.x)];
+// what a pixel shows of a giant and its rings: their light, how much of what is behind they hide, how far off the nearer is
+struct GiantSeen { l: vec3f, a: f32, t: f32 };
+
+// the rings of giant i at `r` radii of it: their colour and optical depth, even over `w` radii (a pixel's width there)
+fn ring_at(i: u32, r: f32, w: f32) -> vec4f {
+    let n = u32(g.giants[i].look.z);
+    var sum = vec4f(0.0);
+    for (var k = 0u; k < n; k++) {
+        let e = g.giants[i].rings[k];
+        // how much of the pixel's width lies in it: a ring thinner than a pixel is a faint line, not a flicker
+        let cov = clamp((min(r + 0.5 * w, e.y) - max(r - 0.5 * w, e.x)) / w, 0.0, 1.0);
+        if (cov <= 0.0) { continue; }
+        var tau = e.z;
+        var shade = 1.0;
+        if (e.w > 0.0) {
+            // ringlets, down to a few pixels wide, in lanes of a power of two
+            let lane = exp2(ceil(log2(w * 1.5)));
+            let at = (floor(r / lane) + 0.5) * lane;
+            var f = 12.0;
+            var amp = 0.5;
+            var v = 0.0;
+            for (var o = 0; o < 9 && f * lane < 0.7; o++) {
+                v += amp * (vnoise(vec3f(at * f, f32(k) * 7.0 + 3.0, f32(o) * 5.0 + 1.0)) * 2.0 - 1.0);
+                f *= 2.3;
+                amp *= 0.72;
+            }
+            // (a thick ring hides as much either way: its ringlets show by their own light and shade)
+            tau *= max(1.0 + 1.6 * e.w * v, 0.04);
+            shade = max(1.0 + 0.8 * e.w * v, 0.3);
+        }
+        sum += vec4f(g.giants[i].ring_col[k].rgb * shade, 1.0) * tau * cov;
+    }
+    if (sum.w <= 0.0) { return vec4f(0.0); }
+    return vec4f(sum.rgb / sum.w, sum.w);
+}
+
+// giant i's rings along d, from `o` (the camera from its middle) in its own frame, radii `rr` m: seen from their lit side what they
+// scatter back, from the dark one what comes through them, so there a thick ring is dark and a thin one glows
+fn gi_rings(i: u32, o: vec3f, d: vec3f, s: vec3f, rr: f32, px: f32) -> GiantSeen {
+    var out = GiantSeen(vec3f(0.0), 0.0, 1e30);
+    let t = -o.z / select(d.z, 1e-7, abs(d.z) < 1e-7);
+    if (t <= 0.0) { return out; }
+    let p = o + d * t;
+    let r = length(p.xy) / rr;
+    let far = g.giants[i].rings[u32(g.giants[i].look.z) - 1u].y;
+    let mu = max(abs(d.z), 0.002);
+    // a pixel's width over them: along the view longer by how flat it falls, seen across a lane or along it
+    let across = abs(dot(p.xy, d.xy)) / max(r * rr * length(d.xy), 1e-6);
+    let foot = t * px;
+    let w = max(foot * mix(1.0, 1.0 / mu, across) / rr, 1e-6);
+    if (r > far + w) { return out; }
+    var e = ring_at(i, r, w);
+    if (e.w <= 0.0) { return out; }
+    // near by they are blocks of ice with nothing between: cells of 4 m or more, a few of them full
+    let cell = max(exp2(ceil(log2(foot * 2.0))), 4.0);
+    let near = clamp(1.0 - log2(cell / 4.0) / 5.0, 0.0, 1.0);
+    if (near > 0.0) {
+        let h = hash4(vec3i(vec2i(floor(p.xy / cell)), i32(cell)));
+        let full = step(h.x, 1.0 - exp(-e.w));
+        e = vec4f(e.rgb * (1.0 + near * 0.5 * (h.y - 0.5)), mix(e.w, full * 6.0, near));
+    }
+    // (the sun held 15 degrees over them at least: at a planet's equinox the real ones go dark, for years)
+    let mu0 = max(abs(s.z), 0.26);
+    let a = 1.0 - exp(-e.w / mu);
+    let back = mu0 / (mu + mu0) * (1.0 - exp(-e.w * (1.0 / mu + 1.0 / mu0)));
+    // (seen as slantwise as the sun falls: the limit of the same)
+    let same = abs(mu0 - mu) < 0.004;
+    let through = select(mu0 / select(mu0 - mu, 1.0, same) * (exp(-e.w / mu0) - exp(-e.w / mu)), e.w / mu0 * exp(-e.w / mu0), same);
+    // (a little gets through even the thickest, from grain to grain)
+    var l = select(1.1 * through + 0.08 * a, 2.4 * back, o.z * s.z > 0.0);
+    // fine dust throws the light on: a thin ring before the sun shines
+    l += a * exp(-e.w * 6.0) * 3.0 * pow(max(dot(d, s), 0.0), 12.0);
+    // the planet's shadow over them
+    let q = p / rr;
+    let along = dot(q, s);
+    if (along < 0.0) { l *= 0.015 + 0.985 * smoothstep(0.985, 1.015, length(q - s * along)); }
+    out.l = e.rgb * l * g.sun_col.rgb;
+    out.a = a;
+    out.t = t;
+    return out;
+}
+
+// giant i along d (`g.giants`): its cloud tops and its rings, the nearer over the other
+fn giant(i: u32, d: vec3f, px: f32) -> GiantSeen {
+    let at = g.giants[i].at;
+    let gb = g.bodies[u32(at.x)];
     let c = gb.ctr.xyz;
     let rr = gb.ctr.w;
+    // into its frame (the rotation's columns are its axes in the camera's); its rings lie round its equator
+    let m = mat3x3f(gb.rot0.xyz, gb.rot1.xyz, gb.rot2.xyz);
+    var ring = GiantSeen(vec3f(0.0), 0.0, 1e30);
+    // (in its clouds there is no disc: what is round the camera is drawn there, not in the sky)
+    if (dot(c, c) <= rr * rr) { return ring; }
+    let ringed = g.giants[i].look.z > 0.0;
+    let ls0 = normalize(g.sun_pos.xyz - c);
+    if (ringed) {
+        ring = gi_rings(i, -c * m, d * m, ls0 * m, rr, px);
+        ring.a *= at.z;
+        ring.l *= at.z;
+    }
     let b = dot(d, c);
-    if (b <= 0.0) { return vec4f(0.0); }
+    if (b <= 0.0) { return ring; }
     let x = cross(d, c);
     let h2 = dot(x, x);
     // the limb smoothed over a pixel, the disc faded in from its point (`disc_share`)
-    let cov = clamp(0.5 - (sqrt(h2) - rr) / (b * px), 0.0, 1.0) * g.gas.z;
-    if (cov <= 0.0) { return vec4f(0.0); }
+    let cov = clamp(0.5 - (sqrt(h2) - rr) / (b * px), 0.0, 1.0) * at.z;
+    if (cov <= 0.0) { return ring; }
     let t = b - sqrt(max(rr * rr - h2, 0.0));
     let p = d * t - c;
     let n = normalize(p);
-    // into its frame (the rotation's columns are its axes in the camera's), then turned with its day about +z
-    let m = mat3x3f(gb.rot0.xyz, gb.rot1.xyz, gb.rot2.xyz);
     let qb = n * m;
-    let cs = cos(g.gas.y);
-    let sn = sin(g.gas.y);
+    // then turned with its day about +z
+    let cs = cos(at.y);
+    let sn = sin(at.y);
     let q = vec3f(qb.x * cs + qb.y * sn, -qb.x * sn + qb.y * cs, qb.z);
     // a pixel's width on the cloud tops, longer where they are seen slant
     let v = max(dot(n, -d), 0.0);
     let foot = t * px / max(v, 0.08);
     let cell = exp2(max(ceil(log2(foot * 2.0)), 0.0));
-    let alb = gi_bands(q, rr, cell);
+    let alb = gi_bands(i, q, rr, cell);
     // the sun from that point; a soft terminator (a deep air scatters past it) and a darker limb
     let ls = normalize(g.sun_pos.xyz - (c + p));
     let mu = dot(n, ls);
-    let lit = smoothstep(-0.12, 0.2, mu) * (0.2 + 0.8 * max(mu, 0.0));
+    var lit = smoothstep(-0.12, 0.2, mu) * (0.2 + 0.8 * max(mu, 0.0));
     let limb = 0.3 + 0.7 * pow(v, 0.45);
+    // the rings' shadow on it
+    if (ringed && lit > 0.0) {
+        let lb = ls * m;
+        let up = -qb.z / select(lb.z, 1e-4, abs(lb.z) < 1e-4);
+        if (up > 0.0) { lit *= 0.12 + 0.88 * exp(-ring_at(i, length(qb.xy + lb.xy * up), max(foot / rr, 0.004)).w / max(abs(lb.z), 0.1)); }
+    }
     var col = alb * lit * limb * g.sun_col.rgb * 1.9;
     // the aurora: a ring round either pole at the oval's colatitude, on the night side
-    if (g.gas2.x > 0.0) {
+    let glow = g.giants[i].look.x;
+    if (glow > 0.0) {
         let al = acos(min(abs(qb.z), 1.0));
-        let ring = exp(-pow((al - g.gas.w) / 0.012, 2.0)) * (0.6 + 0.4 * vnoise(qb * 40.0));
-        col += vec3f(0.25, 1.0, 0.5) * ring * g.gas2.x * 0.25 * (1.0 - smoothstep(-0.1, 0.05, mu));
+        let oval = exp(-pow((al - at.w) / 0.012, 2.0)) * (0.6 + 0.4 * vnoise(qb * 40.0));
+        col += vec3f(0.25, 1.0, 0.5) * oval * glow * 0.25 * (1.0 - smoothstep(-0.1, 0.05, mu));
     }
-    return vec4f(col, cov);
+    if (ring.t < t) { return GiantSeen(ring.l + col * cov * (1.0 - ring.a), 1.0 - (1.0 - ring.a) * (1.0 - cov), ring.t); }
+    return GiantSeen(col * cov + ring.l * (1.0 - cov), 1.0 - (1.0 - ring.a) * (1.0 - cov), t);
 }
 
 // ---- effects (ADR 0031, crates/client/src/fx.rs) ----
@@ -603,7 +768,13 @@ fn fx_colour(i: FxOut) -> vec3f {
     if (((i.info >> 14u) & 1u) == 1u) {
         // a rigid body's block (ADR 0226): its block's whole texture, its seed the cell its variation is picked by
         let cell = vec3i(i32(i.b & 0x3ffu), i32((i.b >> 10u) & 0x3ffu), i32(i.b >> 20u));
-        return texel(mat, dir, cell, select(uv, vec2f(0.5), flat_t), i.uvw.z, sn);
+        // (bit 15: a joining block's, whose seed's top six bits are the sides it meets its own kind on, +x, -x, +y, -y, +z,
+        // -z: here as a quad's u-, u+, v-, v+)
+        let met = select(0u, i.b >> 26u, ((i.info >> 15u) & 1u) == 1u);
+        let mu = (met >> (2u * ((a + 1u) % 3u))) & 3u;
+        let mv = (met >> (2u * ((a + 2u) % 3u))) & 3u;
+        let sides = (mu >> 1u) | ((mu & 1u) << 1u) | ((mv >> 1u) << 2u) | ((mv & 1u) << 3u);
+        return texel(mat | (sides << 24u), dir, cell, select(uv, vec2f(0.5), flat_t), i.uvw.z, sn);
     }
     let h = fx_hash(i.a);
     let base = vec2f(f32(h % 14u), f32((h >> 4u) % 14u));
@@ -871,8 +1042,10 @@ fn cs_puff(@builtin(global_invocation_id) id: vec3u) {
     if (g.water.y > 0.0) {
         // the eye under water
         let f = exp(-d * g.water.y);
-        air = air * vec3f(0.55, 0.8, 0.9) * f + WATER_FOG * g.water.z * (1.0 - f);
-        thru *= vec3f(0.55, 0.8, 0.9) * f;
+        let oil = g.water.y > 0.2; // (methane, frame.rs `METHANE_FOG`)
+        let dims = select(vec3f(0.55, 0.8, 0.9), vec3f(0.95, 0.7, 0.42), oil);
+        air = air * dims * f + select(WATER_FOG, vec3f(0.10, 0.055, 0.02), oil) * g.water.z * (1.0 - f);
+        thru *= dims * f;
     }
     puff_w[ii].air = air;
     puff_w[ii].thru = thru;

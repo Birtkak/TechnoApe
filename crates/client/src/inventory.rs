@@ -1115,24 +1115,26 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer, the vacuum pump, the two
     // boilers, and the Electric age's ore washer, centrifuge, arc furnace, crystal puller, chip fab, chemical reactor, arc welder, lathe, milling
     // machine, assembler, aluminium smelter and refinery column, and the rocket parts' hydraulic press, extruder, machining centre, autoclave,
-    // industrial assembler, cryocooler, ball mill, flotation cell, induction furnace and rocket works, the machine works, and Mars's Sabatier reactor, which run only their own works,
+    // industrial assembler, cryocooler, ball mill, flotation cell, induction furnace and rocket works, the machine works, Mars's Sabatier reactor, and the methane pump and plume catcher of Saturn's moons, and the isotope column of Jupiter's, which run only their own works,
     // and the three generators, which run none)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block) || engine::boiler::formed(f.block)).count();
-    assert!(machines == 38 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 41 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     // (and in batches in the induction furnace, a machine)
     let induction = Cat::Machine(RECIPES.furnaces.iter().position(|f| f.block == id("induction furnace")).unwrap());
+    // (and beside europium from Europa's vent sulfide, ADR 0648)
+    let reactor = Cat::Machine(RECIPES.furnaces.iter().position(|f| f.block == id("chemical reactor")).unwrap());
     let mut s = Shown::default();
     // the metals melt in a crucible in a fire (ADR 0324): copper at 1085, tin at 232 alike; copper's nine nuggets
     // also make an ingot at the bench (ADR 0326)
     s.show(id("copper ingot"), false);
-    assert_eq!(s.cats(), [Cat::Bench, Cat::Crucible, induction]);
+    assert_eq!(s.cats(), [Cat::Bench, Cat::Crucible, reactor, induction]);
     s.show(id("tin ingot"), false);
     assert_eq!(s.cats(), [Cat::Crucible, induction]);
     // iron at 1400: the bloomery's, and from taenite at 1460 the first fire past it, the electric furnace; charcoal at 400: a campfire's
     s.show(id("iron ingot"), false);
-    // (and beside titanium in the electrolyser, ADR 0561)
+    // (and beside titanium in the electrolyser, ADR 0561, and beside iridium from Callisto's ore, ADR 0648)
     let electrolyser = Cat::Machine(RECIPES.furnaces.iter().position(|f| f.block == id("electrolyser")).unwrap());
-    assert_eq!(s.cats(), [fire("bloomery"), fire("electric furnace"), electrolyser, induction]);
+    assert_eq!(s.cats(), [fire("bloomery"), fire("electric furnace"), electrolyser, reactor, induction]);
     s.show(id("charcoal"), false);
     assert_eq!(s.cats(), [fire("campfire")]);
     // a copper ingot's uses: at the bench (the bucket) and in the crucible (bronze, the casts), each tab once in order
@@ -1758,7 +1760,11 @@ impl App {
     /// The workbench or furnace open is gone or out of reach: its screen closes (the server puts the cells away too).
     pub(crate) fn bench_left(&self) -> bool {
         if let Some(p) = self.store {
-            return store_left(p, self.me.pos);
+            // (one aboard goes with its ship, and with the ship landed it is shut)
+            return match self.store_aboard {
+                Some((id, _)) => self.world.rigid.get(id).is_none_or(|b| store_left(b.to_world(p), self.me.pos)),
+                None => store_left(p, self.me.pos),
+            };
         }
         self.open_block().is_some_and(|b| BLOCKS.get(self.world.block(b)).is_none_or(|d| d.window.is_none()) && !self.ore_cart_at(b) || self.world.block_centre(b).distance(self.me.pos) > items::BENCH_REACH)
     }
@@ -1794,7 +1800,7 @@ impl App {
             return;
         }
         let Some((b, held)) = self.chest.clone().filter(|_| self.lifted.is_none() && self.inv_drag.is_none()) else { return };
-        for (a, k, n) in items::sort_moves_in(&held, (engine::robots::asks(self.world.block(b))..held.len()).collect()) {
+        for (a, k, n) in items::sort_moves_in(&held, (engine::robots::asks(self.store_block(b))..held.len()).collect()) {
             self.send_items((Holder::Chest(b), a as u16), (Holder::Chest(b), k as u16), n);
         }
     }
@@ -1804,7 +1810,7 @@ impl App {
     pub(crate) fn quick_stack(&mut self) {
         let Some((b, held)) = self.chest.clone().filter(|_| self.lifted.is_none() && self.inv_drag.is_none()) else { return };
         // (never into what a request chest asks for)
-        let asks = engine::robots::asks(self.world.block(b));
+        let asks = engine::robots::asks(self.store_block(b));
         let moves = items::stack_moves(&self.inv, &held[asks..]);
         if !moves.is_empty() {
             self.audio.play("ui.put", None, 1.0, 1.0, false);
@@ -2307,7 +2313,7 @@ impl App {
                 } else {
                     let n = if h == Holder::Grid && right { 1 } else if right { st.n.div_ceil(2) } else { st.n };
                     // (what a request chest asks for is no stack of its own to take)
-                    let asks = if let Holder::Chest(b) = h { engine::robots::asks(self.world.block(b)) } else { 0 };
+                    let asks = if let Holder::Chest(b) = h { engine::robots::asks(self.store_block(b)) } else { 0 };
                     let to = rests(h, i, &self.inv).filter(|_| i as usize >= asks);
                     if let Some(k) = to {
                         self.send_items((h, i), (Holder::Ape, k as u16), n);
@@ -2449,7 +2455,7 @@ impl App {
         // a chest open: from the ape's own slots into it, the first of the same item with room, else the first empty
         if let (Holder::Ape, Some((b, c))) = (h, self.chest.as_ref()) {
             let room = |k: &usize| c[*k].is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n < ITEMS.stack(t.item));
-            let asks = engine::robots::asks(self.world.block(*b));
+            let asks = engine::robots::asks(self.store_block(*b));
             return (asks..c.len()).find(room).or_else(|| (asks..c.len()).find(|k| c[*k].is_none())).map(|k| (Holder::Chest(*b), k as u16));
         }
         // clothes go onto their part, a pack or steam gear on the back, when it is bare (ADR 0298), on the screens that show it
@@ -2571,6 +2577,8 @@ impl App {
         let title = match self.screen() {
             Screen::Creative => "CREATIVE".to_string(),
             Screen::Inventory => "INVENTORY".to_string(),
+            _ if self.store_aboard.is_some() => self.store_aboard.and_then(|a| BLOCKS.get(a.1)).map_or("CHEST".into(), |d| d.name.to_uppercase()),
+            _ if self.chest.as_ref().is_some_and(|c| engine::rover::of_rack(c.0).is_some()) => "ROVER".to_string(),
             _ if self.store.is_some() => "YARD STORE".to_string(),
             _ => self.open_block().and_then(|b| BLOCKS.get(self.world.block(b))).map_or("BLOCK".into(), |d| d.name.to_uppercase()),
         };
@@ -3338,12 +3346,18 @@ impl App {
         if def.driven || def.powered {
             // (a solar furnace works while it is hot enough for what is in it)
             let sun = def.suns > 0.0;
-            let turns = if sun { want.map_or(f.heat > 100.0, |w| f.heat >= w.heat) } else { self.furnace.as_ref().is_some_and(|(b, _)| self.world.turning.contains_key(b)) };
+            let place = def.stands.zip(self.furnace.as_ref()).map(|(p, (b, _))| (p, p.drive(&self.world, *b)));
+            let turns = if sun { want.map_or(f.heat > 100.0, |w| f.heat >= w.heat) } else if let Some((engine::recipes::Stands::Geyser, d)) = place { d.is_some_and(|d| d > 0.0) } else { self.furnace.as_ref().is_some_and(|(b, _)| self.world.turning.contains_key(b)) };
             let (ax, ay, aw) = (j[0] + SIZE + 12.0, i[1] + SIZE / 2.0, l.out[0] - 22.0 - (j[0] + SIZE + 12.0));
             p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);
             let done = want.map_or(0.0, |w| (f.work / w.secs).clamp(0.0, 1.0));
             p.rect(ax, ay - 2.0, aw * done, 4.0, [0.85, 0.75, 0.5, 0.95], 0);
             let (doing, c) = match (want, turns) {
+                (Some(_), _) if matches!(place, Some((_, None))) => (match def.stands {
+                    Some(engine::recipes::Stands::Methane) => "Must touch liquid methane",
+                    _ => "Must stand on a geyser's mouth",
+                }.to_string(), [1.0, 0.55, 0.45, 1.0]),
+                (Some(_), false) if matches!(place, Some((engine::recipes::Stands::Geyser, _))) => ("Waits for the next jet".to_string(), [1.0, 0.7, 0.35, 1.0]),
                 (Some(w), false) if sun => (format!("{:.0} °C, needs {:.0} °C", f.heat, w.heat), [1.0, 0.7, 0.35, 1.0]),
                 // (heated by wire: its heat first)
                 (Some(w), true) if def.powered && f.heat < w.heat => (format!("Heating to {:.0} °C", w.heat), [1.0, 0.7, 0.35, 1.0]),
@@ -3806,6 +3820,23 @@ fn glyph(p: &mut hud::Paint, x: f32, y: f32, k: usize, c: [f32; 4], cell: f32) {
             p.rect(x + i as f32 * cell, y + j as f32 * cell, cell, cell, c, 0);
         }
     }
+}
+
+/// A search field in `b` holding `q`; `on`: what is marked in it while it takes the keys.
+pub(crate) fn search_field(p: &mut hud::Paint, b: [f32; 4], q: &str, on: Option<hud::Marks>) {
+    p.rect(b[0], b[1], b[2], b[3], [0.01, 0.03, 0.06, 1.0], 0);
+    edge(p, b, if on.is_some() { CYAN } else { [1.0, 1.0, 1.0, 0.16] });
+    let (x, y) = (b[0] + 8.0, b[1] + ((b[3] - 8.0 * hud::PX) / 2.0).floor());
+    if q.is_empty() && on.is_none() {
+        return p.text_px(x, y, "Search...", [0.58, 0.66, 0.74, 1.0], hud::PX);
+    }
+    // (its end, where more is typed than fits)
+    let (n, room) = (q.chars().count(), ((b[2] - 16.0) / (hud::ADV * hud::PX)) as usize);
+    let from = (n + 1).saturating_sub(room);
+    if let Some(m) = on {
+        hud::field_marks(p, x, y, hud::PX, &(from..n).collect::<Vec<_>>(), from, usize::MAX, m);
+    }
+    p.text_px(x, y, &q.chars().skip(from).collect::<String>(), [1.0; 4], hud::PX);
 }
 
 pub(crate) fn edge(p: &mut hud::Paint, b: [f32; 4], c: [f32; 4]) {

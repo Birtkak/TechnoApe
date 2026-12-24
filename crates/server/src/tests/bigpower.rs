@@ -52,7 +52,13 @@ fn a_diesel_generator_starts_itself_and_burns_what_is_asked() {
     assert!(used > 0.05 && used < 0.5, "a small load burns a small share of its fuel: {used}");
 }
 
-/// A steam plant forms, burns coal and gives its power off any wall.
+/// Units of smoke in the planet's air and washed out of it.
+fn smoke(s: &Server) -> u32 {
+    let a = s.weather.as_ref().unwrap().state();
+    a.dirt.iter().chain(&a.dirt_down).sum()
+}
+
+/// A steam plant forms, burns coal, gives its power off any wall, and its smoke is in the air.
 #[test]
 fn a_steam_plant_powers_a_load_on_its_wall() {
     let mut s = Server::baked(256, 128, 5, channel().1);
@@ -63,6 +69,8 @@ fn a_steam_plant_powers_a_load_on_its_wall() {
     wait(&mut s, 90.0);
     println!("{:.0} C, share {:.2}", s.furnaces[&k].heat, s.elec.share(key(at(4, 0, 0))));
     assert!(s.furnaces[&k].burning() && s.elec.share(key(at(4, 0, 0))) > 0.99);
+    println!("{} units of smoke", smoke(&s));
+    assert!(smoke(&s) > 0, "coal smokes");
 }
 
 /// The reactor burns its rods alone, leaves each spent, takes no coal and no air, and doses who stands at its front, not who stands behind it.
@@ -80,6 +88,7 @@ fn a_reactor_burns_rods_leaves_them_spent_and_radiates_forward() {
     let f = &s.furnaces[&k];
     assert!(f.burning() && f.slots[FUEL].is_none() && f.slots[OUT] == stack("spent uranium rod", 1), "{:?}", f.slots);
     assert!(s.elec.share(key(at(5, 0, 0))) > 0.99);
+    assert_eq!(smoke(&s), 0, "a rod gives no smoke");
     let dose = |b: Block| engine::radiation::reactor(&s.world, s.world.block_centre(b), at(0, 0, 0));
     let (front, back) = (dose(at(-3, 0, 0)), dose(at(7, 0, 0)));
     println!("front {front:.3} mSv/s, back {back:.2e}");

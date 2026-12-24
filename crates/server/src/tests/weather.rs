@@ -345,8 +345,8 @@ fn a_chamber_survives_a_save_and_a_save_without_it_loads() {
     assert!(!s.world.water.chambers[k].1, "and ended");
     let tail = postcard::to_allocvec(&snap.chambers).unwrap();
     // (an old save ends before the chambers: without the stored columns' generated shares, the bodies (the lava
-    // bombs in flight) or the coarse land, later tails, either)
-    let bytes = Save { gens: Vec::new(), rigid: Default::default(), land: None, ..snap }.to_bytes();
+    // bombs in flight), the coarse land or the vents that never erupt, later tails, either)
+    let bytes = Save { gens: Vec::new(), rigid: Default::default(), land: None, quiet: Vec::new(), ..snap }.to_bytes();
     let old = Server::from_save(Save::from_bytes(&bytes[..bytes.len() - tail.len()]).unwrap(), channel().1);
     assert!(old.world.water.chambers.is_empty() && old.world.water.erupted == 0, "an old save: no chambers");
     assert_eq!(old.world.chamber(k).map(|c| c.fill), Server::baked(768, engine::bodies::moon_columns(768), 2, channel().1).world.chamber(k).map(|c| c.fill), "where the seed starts it");
@@ -666,4 +666,27 @@ fn a_save_with_an_air_job_back_loads_its_winds_aloft() {
     assert!(!snap.rain.1.as_ref().unwrap().1.aloft.is_empty());
     let b = Server::from_save(Save::from_bytes(&snap.to_bytes()).unwrap(), channel().1);
     assert!(b.snapshot().rain == snap.rain, "the pending view changed in a save and a load");
+}
+
+/// A wood on fire smokes into the air over it, and a fire on another world leaves Terra's air alone.
+#[test]
+fn a_wood_on_fire_smokes_into_the_air_over_it() {
+    let smoke = |s: &Server| {
+        let a = s.weather.as_ref().unwrap().state();
+        a.dirt.iter().chain(&a.dirt_down).sum::<u32>()
+    };
+    let mut s = Server::baked(256, 128, 5, channel().1);
+    let (_, under) = on_land(&s);
+    let (seed, tick) = (s.seed, s.tick);
+    for (x, y) in (0..6).flat_map(|x| (0..6).map(move |y| (x, y))) {
+        let b = Block { pos: under.pos + glam::IVec3::new(x, y, 6), ..under };
+        s.world.set_block(b, BLOCKS.id("log"));
+        s.burning.light(&mut s.world, b, seed, tick);
+    }
+    s.smokes(Block { body: 1, ..under }, 1e6);
+    wait(&mut s, 25.0);
+    let n = smoke(&s);
+    println!("{n} units of smoke");
+    // 36 cells of half a megawatt at half a gram a megajoule: 9 g a second, 16 units a kilogram
+    assert!((1..=4).contains(&n), "{n}");
 }

@@ -30,6 +30,9 @@ pub const ASKS: usize = 9;
 /// A plan's longest side, cells, and its most blocks.
 pub const PLAN_SIDE: i32 = 48;
 pub const PLAN_CELLS: usize = 4096;
+/// The same for a ship drawn in a yard in orbit, and how far any cell of a plan lies from its first corner at most.
+pub const YARD_CELLS: usize = 1 << 16;
+pub const PLAN_LONG: i32 = 200;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Chest {

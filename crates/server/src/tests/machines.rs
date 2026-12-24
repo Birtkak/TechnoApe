@@ -179,6 +179,7 @@ fn a_gearbox_drives_a_sawmill_round_a_corner() {
     s.note_shafts(&edits);
     s.shafts.stream = Some(engine::shaft::stream(2.0, 0.002));
     let by_hand = engine::recipes::RECIPES.rows.iter().find(|r| r.name == "planks").unwrap().out.1;
+    let air0 = s.atmos_mut(0).expect("Terra has air").gases().mix;
     for log in ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "rubber log"] {
         let mut f = Furnace::default();
         f.slots[IN] = Some(Stack::new(ITEMS.named(log).unwrap(), 2));
@@ -187,6 +188,8 @@ fn a_gearbox_drives_a_sawmill_round_a_corner() {
         let f = s.furnaces.get(&key(saw)).cloned().unwrap_or_default();
         assert!(count(&f.slots, "planks") == 2 * by_hand as u32 && f.slots[IN].is_none(), "{log}: {f:?}");
     }
+    // sawn, not burnt: a log is a fuel too, and the air has lost no oxygen to it
+    assert_eq!(s.atmos_mut(0).expect("Terra has air").gases().mix, air0);
     assert!(s.shaft_speed(saw) > 0.0);
     let dug = [(gearbox, engine::blocks::AIR)];
     s.world.set_block(gearbox, engine::blocks::AIR);

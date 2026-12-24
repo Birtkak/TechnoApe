@@ -23,6 +23,8 @@
 #   From generation 2 a tube is one round passage (caves.rs `round_tube`): `width` waves slowly along it, its
 #   lower third is filled flat, so it is two thirds of its width tall (within `height`); it starts high on its
 #   basalt and ends where it would come within 3 m of another tube.
+# `lake` (optional, the home's caves, worlds of generation `CAVE_LAKES` on): the share of the 32 m squares over it that look
+#   for a level stretch of its floor to lay a small lake in (`world/pools.rs`; most find none).
 # Fissures: `open` the share open at the surface as a slot over part of their length.
 
 [[kind]]
@@ -95,6 +97,7 @@ width = [3.8, 6.5]
 height = [2.8, 4.4]
 length = [275.0, 1320.0]
 generations = [3, 255]
+lake = 0.6
 skylight = 60.0
 branch = 0.8
 hall = [10.0, 30.0]
@@ -139,6 +142,7 @@ width = [4.3, 9.5]
 height = [3.2, 7.5]
 length = [13.0, 50.0]
 generations = [19, 255]
+lake = 0.15
 
 # Hillside caves from generation 20 (ADR 0237): where a valley or a slope has cut a steep face into rock, water and frost
 # working along its joints hollow a cave into the face's foot, and the slope's retreat opens it. Each is a level passage
@@ -158,6 +162,7 @@ width = [3.3, 6.5]
 height = [2.7, 4.8]
 length = [16.0, 66.0]
 generations = [20, 255]
+lake = 0.7
 
 [[kind]]
 name = "lava cave"
@@ -199,6 +204,7 @@ width = [3.5, 6.5]
 height = [3.0, 4.5]
 length = [80.0, 260.0]
 generations = [32, 255]
+lake = 0.6
 
 # Mars's lava tubes: as Luna's by the round tube rule, wider and longer under a third of Terra's pull, in her young lava. A roof of
 # rock against the dust storms and the sky's radiation, and a way in where it fell.
@@ -237,3 +243,18 @@ skylight = 160.0
 trench = 0.15
 branch = 0.3
 slope = 0.001
+
+# Europa's sea, where the ice is thin enough to dig through (her chaos ground, crates/engine/src/bake/europa.rs): wide halls on the rock floor
+# of it, 8 m of ice over them at least, all full of water under pressure: a shaft into one fills to some 6 m under the ground and
+# freezes over at the top. `width`: a hall's across; `length`: a row of them, end to end; rows cross and make one sea.
+[[kind]]
+name = "ice sea"
+shape = "under"
+hosts = ["hard ice", "serpentinite"]
+provinces = ["thin ice"]
+depth = [8.0, 60.0]
+spacing = 40
+chance = 0.9
+width = [24.0, 40.0]
+height = [13.0, 20.0]
+length = [60.0, 140.0]

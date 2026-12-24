@@ -25,14 +25,14 @@ pub use ceiling::Ceiling;
 mod solid;
 pub use solid::*;
 mod frames;
-pub use frames::lazy_row;
+pub use frames::{lazy_row, unmade_row, UNMADE};
 mod reach;
 pub(crate) use reach::Reach;
 mod edits;
 mod far;
 mod water;
 mod falls;
-pub use falls::FALL_WORK;
+pub use falls::{FallSite, FALL_WORK};
 pub use water::*;
 mod generate;
 pub use generate::*;
@@ -41,6 +41,7 @@ pub use volcano::{Chamber, Crater, Stage, BARE, BOMBS};
 mod felt;
 pub use felt::{operative, ray_dir, Dust, Felt, Rays, FELT_AT, FRAME_PROBES, RAYS, RAY_CELLS, RAY_REACH, S0, SIGMA};
 mod ground;
+mod pools;
 
 pub const BLOCK: f64 = 1.0;
 /// The planet's sea lies this far under its nominal radius (ADR 0020); the continents decide how much of it
@@ -131,7 +132,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = SAME_MATHS;
+pub const GENERATION: u8 = PLANETS;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -180,6 +181,17 @@ pub const MONOLITH: u8 = 36;
 /// The generation of maths that rounds the same on every system (`crate::same`): a seed's maps are the same bytes on Windows
 /// and Linux (Terra's version 25, every other body's next one). Earlier worlds keep the maps their own system's maths baked.
 pub const SAME_MATHS: u8 = 37;
+/// The generation of the whole solar system (the developer, 2026-12-23: "all the planets and moons from the solar system"):
+/// thirty more bodies, some with a least pull (`Makeup::pull`), a lean (`Row::tilt`) or an orbit of their own; and a
+/// moon's sphere of influence holds the space a ship uses round it (`World::soi`). The ground of the rest as before.
+pub const PLANETS: u8 = 38;
+/// The generation of the plumes under Venus's crust (`bake::venus`): every other body's ground as at `SAME_MATHS`.
+pub const PLUMES: u8 = 38;
+/// The generation fruit trees grow wild from (`since` in data/biomes.toml), one with `PLUMES` and the whole solar system: Terra's map and its other trees as at 37.
+pub const ORCHARDS: u8 = 38;
+/// The generation of small lakes on the floors of the home's caves (`pools`); every map and cave as without them. It shares
+/// the number with `PLUMES`: they came the same night.
+pub const CAVE_LAKES: u8 = 38;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -388,6 +400,12 @@ impl CaveCols {
             t
         })
     }
+    /// Digs column k's span whose floor is `level` or a step over it down to `lo`.
+    fn dig(&mut self, k: u16, lo: i32, level: i32) {
+        let n = self.cols[..self.cols.len() - 1].binary_search_by_key(&k, |c| c.0).expect("a column of a cave");
+        let s = &mut self.spans[self.cols[n].1 as usize..self.cols[n + 1].1 as usize];
+        s.iter_mut().find(|s| (level..=level + 1).contains(&s.0)).expect("its floor").0 = lo;
+    }
     /// Column k's spans (k = di + dj CS inside the footprint).
     fn get(&self, k: u16) -> &[(i32, i32)] {
         match self.cols[..self.cols.len() - 1].binary_search_by_key(&k, |c| c.0) {
@@ -409,7 +427,7 @@ pub struct Body {
     pub air: bool,
     /// A gas body (its row's `kind`, step 6a): no blocks. Its grid's numbers are only its radius's; every cell
     /// is air and takes no edit (`World::block`, `set_block`), its surface is its cloud tops (`height`), nothing
-    /// streams it, and the cloud tops hold a player (phys `blocked`).
+    /// streams it, and under its cloud tops is air (deep.rs) down to `World::gas_floor`.
     pub gas: bool,
     /// An icy body (its row's `kind`): its core is rock, not metal (`rock`'s floor).
     pub icy: bool,
@@ -425,6 +443,9 @@ pub struct Body {
     /// Its turn in seconds, a whole fraction of `sky::PERIOD`, for one that circles the sun and is not home, from
     /// its row's `day` (0: it does not turn; the giant's bands turn in the client, so its pose does not).
     pub day: f64,
+    /// How far its axis leans, radians, on one that circles the sun and is not home (its row's `tilt`); a moon's: the lean
+    /// of the plane it circles in, off the ecliptic (`sky::INCLINATION`, or its row's `incline` off its tilted planet).
+    pub lean: f64,
     pub centre: DVec3,
     /// Nominal surface radius: the mean block there is BLOCK wide.
     pub radius: f64,
@@ -469,6 +490,8 @@ pub struct Body {
     cave_tiles: FxMap<(u8, i32, i32), Vec<u32>>,
     /// Every column's cave spans, merged (`col_caves`), by the same footprints: made once in `set_caves`.
     cave_cols: FxMap<(u8, i32, i32), CaveCols>,
+    /// The lakes on the caves' floors, their pits dug in `cave_cols` (`with_pools`).
+    pools: pools::Pools,
     /// Ore bodies (ADR 0063), in the order they were made: their index is their id in the ledger. Every reader
     /// asks `ore_at` or `col_ores`. Set with `set_ores`.
     pub ores: Vec<crate::ore::OreBody>,
@@ -477,6 +500,10 @@ pub struct Body {
     ore_z: Vec<(f64, f64)>,
     /// The column heights of chunk footprints, shared by every consumer (ADR 0025, E).
     tiles: HeightCache,
+    /// Its geysers (`geysers`): where its map has them, set with it.
+    pub jets: Arc<[crate::geysers::Jet]>,
+    /// What fills all of its ground under a level (Titan's methane, `bake::crusts::lakes`): the level as a layer coordinate and the fluid.
+    pub lakes: Option<(f64, u8)>,
     /// The home's tower (`monolith`), from `MONOLITH` on.
     pub monolith: Option<Monolith>,
     /// Impacts too wide for blocks (ADR 0351): the ground lowered in a bowl and raised in a rim round each
@@ -504,6 +531,8 @@ struct Baked {
     flow_cut: Vec<f32>,
     /// Its map's volcanoes in the grid (`Body::craters`; a map of version 9 on).
     craters: Vec<Crater>,
+    /// The marked places where its crust erupts (`vents`).
+    vents: Vec<crate::vents::Vent>,
     seed: u64,
 }
 
@@ -743,6 +772,10 @@ struct HeightCache {
     heights: std::sync::Mutex<FxMap<(u8, i32, i32), f64>>,
     /// Each column's plants (`Body::col_plants`) where no tile holds them, the same way.
     plants: std::sync::Mutex<FxMap<(u8, i32, i32), Vec<(i32, u16)>>>,
+    /// The pocket and the patch of each footprint with a cave (`Body::kept_spots`), the same way.
+    grottos: std::sync::Mutex<FxMap<(u8, i32, i32), crate::grotto::Spots>>,
+    /// What grows in each cave column a click asked (`Body::kept_grown`), the same way: a ray asks its columns many times a frame.
+    grown: std::sync::Mutex<FxMap<(u8, i32, i32), Arc<[crate::grotto::Grown]>>>,
     /// Each column's baked year (`Body::col_climate`): the map's alone, which no scar changes.
     climate: std::sync::Mutex<FxMap<(u8, i32, i32), Option<(f32, f32, f32)>>>,
 }
@@ -922,6 +955,8 @@ pub const MOON_AT: DVec3 = DVec3::new(1.0e7, 0.0, 0.0);
 /// A gas body's grid lies its index times this out instead (step 6a): its sphere of influence from its mass
 /// (`World::soi`, 7.5 Mm for the giant) would reach the grids MOON_AT apart.
 pub const GAS_AT: DVec3 = DVec3::new(1.0e8, 0.0, 0.0);
+/// Where the row of the grids of the bodies from generation `PLANETS` on starts (`frames::grid_at`).
+pub const ROW2_AT: DVec3 = DVec3::new(0.0, -1.0e9, 0.0);
 /// The inertial frame's origin (the sun's centre) in the shared coordinates: far enough that the sun's
 /// surroundings (/goto sun, some million km out at 23,500 planet radii) never fall in a body's frame.
 pub const INERTIAL_AT: DVec3 = DVec3::new(0.0, 0.0, -1.0e10);
@@ -949,6 +984,8 @@ impl World {
 }
 
 pub struct World {
+    /// Its own among this process's worlds, another once a body of it is changed: whose the poses `pose` keeps are.
+    id: u64,
     pub bodies: Arc<Vec<Arc<Body>>>,
     /// The rows its bodies were built of (`bodies::of` the generation's, a test's).
     pub rows: Vec<crate::bodies::Row>,
@@ -1029,6 +1066,8 @@ pub struct World {
     /// The rigid bodies (ADR 0226): the server's own, stepped each tick; a client's as the server last told it
     /// (`Bodies::news`). Players stand on them and aim at them (bugs/2026-11-26_14-51-04).
     pub rigid: crate::rigid::Bodies,
+    /// The places, by body, whose vents never erupt (`vents`): someone had built there before there were marks. A body in it has been judged.
+    pub quiet: std::collections::BTreeMap<u16, Vec<[f64; 3]>>,
     /// Fall lakes being stored a few columns a tick (`World::work_falls`, ADR 0236 stage 1): the server's.
     pub(crate) fall_jobs: Vec<falls::FallJob>,
 }

@@ -149,3 +149,110 @@ fn a_crown_falls_when_its_trunk_burns_to_ash() {
     wait(&mut s, crate::leaves::WAIT_S as f32 + 2.0);
     assert!(crown.iter().all(|b| s.world.block(*b) != leaf), "the crown fell");
 }
+
+/// Fruit (2026-12-23): the place button on a fruit tree's ripe leaves puts the fruit in the pack and leaves the block unripe,
+/// so a second press gives nothing; the fruit is back in time where it is mild, never in the cold.
+#[test]
+fn fruit_is_picked_by_hand_and_grows_back() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, over) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let (ripe, unripe, apple) = (BLOCKS.id("ripe apple leaves"), BLOCKS.id("unripe apple leaves"), ITEMS.named("apple").unwrap());
+    let tree = Block { pos: over.pos + glam::IVec3::new(2, 0, 1), ..over };
+    let far = Block { pos: over.pos + glam::IVec3::new(20, 0, 4), ..over };
+    [tree, far].iter().for_each(|b| s.world.set_block(*b, ripe));
+    let held = |s: &Server| s.clients[0].slots.iter().flatten().filter(|t| t.item == apple).map(|t| t.n as u32).sum::<u32>();
+    for b in [tree, tree, far] {
+        l.send(ToServer::Use(b));
+        s.tick();
+    }
+    assert_eq!((held(&s), s.world.block(tree), s.world.block(far)), (1, unripe, ripe), "one apple, once, within reach");
+    assert!(s.unripe.contains(&key(tree)), "it waits for its fruit");
+    // one picked in the mild, one in the frost
+    let (mild, cold) = (tree, far);
+    s.world.set_block(cold, unripe);
+    s.note_crops(&[(cold, unripe)]);
+    s.world.warm_air.insert(mild, 15.0);
+    s.world.warm_air.insert(cold, -3.0);
+    let every = (engine::farm::EVERY_S * TICK_HZ) as u64;
+    let now = s.tick0.wrapping_add(s.tick);
+    s.tick0 = s.tick0.wrapping_add(every - now % every);
+    let mut changed = Vec::new();
+    for _ in 0..(crate::leaves::FRUIT_S * 8.0 / engine::farm::EVERY_S) as u64 {
+        s.tick += every;
+        s.ripen(1, &mut changed);
+    }
+    assert_eq!((s.world.block(mild), s.world.block(cold)), (ripe, unripe));
+    assert!(changed.contains(&(mild, ripe)) && !s.unripe.contains(&key(mild)));
+}
+
+/// A felled fruit tree's fruit is not lost: its ripe leaves drop it as they decay.
+#[test]
+fn a_felled_fruit_tree_drops_its_fruit() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, over) = on_land(&s);
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let at = |x: i32, z: i32| Block { pos: over.pos + glam::IVec3::new(4 + x, 0, z), ..over };
+    s.world.set_block(at(0, 3), BLOCKS.id("log"));
+    for x in 1..=3 {
+        s.world.set_block(at(x, 3), BLOCKS.id("ripe cherry leaves"));
+    }
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(at(0, 3)), material: AIR, put: None });
+    s.tick();
+    wait(&mut s, crate::leaves::WAIT_S as f32 + 1.0);
+    let cherries = ITEMS.named("cherries").unwrap();
+    assert_eq!(lying(&s).iter().flatten().filter(|t| t.item == cherries).map(|t| t.n as u32).sum::<u32>(), 3);
+}
+
+/// Berries and mushrooms picked are back within days, in their season; a pebble taken stays gone.
+#[test]
+fn forage_grows_back_in_days() {
+    use engine::clutter::{pickup_at, BACK, CLUTTER};
+    let (tx, rx) = channel();
+    let mut s = Server::baked(1536, 32, 7, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    drain(&l);
+    let year = s.world.sky.year;
+    // the first cell near the spawn that holds one of the rows `is` picks, at a time it lies there
+    let find = |is: &dyn Fn(&engine::clutter::Row) -> bool, seasons: &[f64]| {
+        let b = &s.world.bodies[0];
+        let (f, si, sj) = b.locate(b.spawn);
+        let (f, si, sj) = (f as u8, si as i32, sj as i32);
+        (-200..=200).flat_map(|a| (-200..=200).map(move |c| (si + a, sj + c))).find_map(|(i, j)| {
+            let tile = b.tile(f, 0, i.div_euclid(engine::world::CS), j.div_euclid(engine::world::CS));
+            let (z, _, _) = engine::clutter::ground(b, &tile, f, i, j)?;
+            let at = Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
+            seasons.iter().map(|k| k * year / 4.0).find(|&t| pickup_at(&s.world, at, t).is_some_and(|th| is(&CLUTTER[th.row]))).map(|t| (at, t))
+        })
+    };
+    let (bush, t) = find(&|r| r.soon && r.seasons != 15, &[0.1, 1.1, 2.1, 3.1]).expect("something to forage near the spawn");
+    let (stone, _) = find(&|r| !r.regrow, &[t * 4.0 / year]).expect("a pebble near the spawn");
+    let off = [0.1, 1.1, 2.1, 3.1].map(|k| k * year / 4.0).into_iter().find(|&t| pickup_at(&s.world, bush, t).is_none()).expect("a season without it");
+    let this = engine::clutter::year(t, year);
+    [bush, stone].iter().for_each(|b| drop(s.taken.insert(key(*b), this)));
+    let every = (engine::farm::EVERY_S * TICK_HZ) as u64;
+    let days = |s: &mut Server, t: f64, n: f64| {
+        s.world.time = t;
+        for _ in 0..(crate::leaves::FORAGE_S * n / engine::farm::EVERY_S) as u64 {
+            s.tick += every;
+            s.regrow(1);
+        }
+    };
+    days(&mut s, off, 8.0);
+    assert!(s.taken.contains_key(&key(bush)), "not out of its season");
+    days(&mut s, t, 8.0);
+    assert!(!s.taken.contains_key(&key(bush)) && s.taken.contains_key(&key(stone)), "the bush is back, the pebble is not");
+    assert_eq!(s.taken_changed, [(bush, BACK)], "and everyone is told");
+    // the client's side: the mark goes, and with it what hid the bush
+    let mut st = engine::stream::Streamer::new(&s.world, 1 << 10, engine::stream::Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 1 });
+    st.take(&s.world, bush, this);
+    st.take(&s.world, bush, BACK);
+    assert!(st.taken.is_empty());
+}

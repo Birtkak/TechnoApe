@@ -697,6 +697,9 @@ impl Server {
             }
             return;
         }
+        if engine::phys::fruits(self.world.block(at)) {
+            return self.pick_fruit(i, at, changed);
+        }
         let near = self.world.block_centre(at).distance(self.clients[i].phys.pos) <= items::BENCH_REACH;
         let window = BLOCKS.get(self.world.block(at)).and_then(|d| d.window.as_deref());
         let furnace = self.reaches_furnace(at, self.clients[i].phys.pos);
@@ -769,6 +772,9 @@ impl Server {
     /// Whether client i's workbench is open: it used one that is still there and within `BENCH_REACH`.
     pub(super) fn at_bench(&self, i: usize) -> bool {
         let c = &self.clients[i];
+        if let Some((k, at)) = c.bench.and_then(|b| self.aboard_at(b, c.phys.pos)) {
+            return self.window_aboard(k, at) == Some("workbench");
+        }
         c.bench.is_some_and(|b| BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("workbench")) && self.world.block_centre(b).distance(c.phys.pos) <= items::BENCH_REACH)
     }
 
@@ -870,7 +876,7 @@ impl Server {
             at = self.world.block_at(self.spawn());
         }
         let layers = self.world.bodies[at.body as usize].layers;
-        // a gas body's floor is its cloud tops' cell, where a player stands (step 6a), never under it
+        // (a gas body whose air is not real holds them on its cloud tops)
         at.pos.z = at.pos.z.max(self.pile_floor(at.body));
         while at.pos.z + 1 < layers && BLOCKS.solid(self.world.block(at)) {
             at.pos.z += 1;
@@ -950,10 +956,10 @@ impl Server {
         }
     }
 
-    /// The lowest layer a pile lies in on `body`: a gas body's cloud tops' cell, where a player stands (step 6a).
+    /// The lowest layer a pile lies in on `body`: the cloud tops' cell of a gas body whose air is not real (deep.rs), where a player stands (step 6a).
     fn pile_floor(&self, body: u16) -> i32 {
         let b = &self.world.bodies[body as usize];
-        if b.gas { b.layer_of(b.radius + 0.01) as i32 } else { 0 }
+        if b.gas && self.world.rows[body as usize].deep.is_none() { b.layer_of(b.radius + 0.01) as i32 } else { 0 }
     }
 
     /// Every living player takes what its slots fit from piles within `PICK` of its feet, players then piles, in order
@@ -1089,8 +1095,9 @@ impl Server {
         if c.vitals.dead.is_some() || c.spectator || b.to_world(at.as_dvec3() + 0.5).distance(c.phys.pos) > REACH || BLOCKS.get(m).is_none() {
             return false;
         }
-        if self.ships.iter().any(|s| s.body == id) {
-            c.link.send(ToClient::Chat("land first: a ship is built and changed on the ground".into()));
+        let ship = self.ships.iter().position(|s| s.body == id);
+        if let Some(why) = ship.and_then(|k| self.ship_forbids(k, at, m)) {
+            c.link.send(ToClient::Chat(why.into()));
             return false;
         }
         if let Some(why) = self.yard_forbids(id, at, m) {
@@ -1098,15 +1105,13 @@ impl Server {
             return false;
         }
         // (turned with the look, as on the ground)
-        let m = if m == AIR { AIR } else { edit::facing_aboard(m, b.rot.inverse() * c.phys.fwd) };
-        let paid = BLOCKS.get(m).map_or(m, |d| if d.lie { d.drops.unwrap_or(m) } else { d.upright() });
+        // (in a yard as the plan its cranes build has it there)
+        let planned = self.slip_at(id, at, m);
+        let m = if m == AIR { AIR } else { planned.unwrap_or_else(|| edit::facing_aboard(m, b.rot.inverse() * c.phys.fwd)) };
+        let paid = if let Some(m) = planned { engine::robots::made_of(m) } else { BLOCKS.get(m).map_or(m, |d| if d.lie { d.drops.unwrap_or(m) } else { d.upright() }) };
         let old = b.cell(at);
         // the other half of a door or a bed goes with it
-        let other = BLOCKS.get(if m == AIR { old } else { m }).and_then(|d| {
-            let (s, half) = d.above.map(|a| (1, a)).or(d.below.map(|u| (-1, u)))?;
-            let step = if d.lie { glam::IVec3::new(edit::TURNS[d.turn as usize][0], edit::TURNS[d.turn as usize][1], 0) } else { glam::IVec3::Z };
-            Some((at + step * s, half))
-        });
+        let other = crate::cranes::other_half(at, if m == AIR { old } else { m });
         if m != AIR && other.is_some_and(|o| b.cell(o.0) != AIR || self.yard_forbids(id, o.0, m).is_some()) {
             return false;
         }
@@ -1192,12 +1197,25 @@ impl Server {
                 touched.push(o - o.min(glam::IVec3::ZERO));
             }
         }
-        // the machines of many blocks it completes or breaks (a large engine, a large tank)
+        self.settle_aboard(id, touched, Some(old));
+        let rigid = &mut self.world.rigid;
+        if rigid.get(id).is_none_or(|b| b.cells.iter().all(|m| *m == AIR)) {
+            rigid.changed(id);
+        }
+        if let Some(k) = ship {
+            self.refit(i, k);
+        }
+        true
+    }
+
+    /// The machines of many blocks that cells `touched` of body `id` complete or break (a large engine, a large tank). `old`: what the first of them
+    /// was, when it was one alone.
+    pub(super) fn settle_aboard(&mut self, id: u32, touched: Vec<glam::IVec3>, old: Option<u16>) {
         for (n, at) in touched.into_iter().enumerate() {
             let Some(b) = self.world.rigid.get(id) else { break };
             let cells = |c: glam::IVec3| b.cell(c);
             // (a heart just dug leaves its pieces to be parted)
-            let dug = n == 0 && engine::multiblocks::heart(old).is_some();
+            let dug = n == 0 && old.is_some_and(|m| engine::multiblocks::heart(m).is_some());
             let hearts: BTreeSet<[i32; 3]> = engine::multiblocks::reach().iter().map(|d| at - *d).filter(|h| engine::multiblocks::heart(cells(*h)).is_some()).chain(dug.then_some(at)).map(|h| h.to_array()).collect();
             for h in hearts {
                 let set = self.world.rigid.get(id).map_or(Vec::new(), |b| engine::multiblocks::settle_in(&|c| b.cell(c), h.into()));
@@ -1206,11 +1224,6 @@ impl Server {
                 self.world.rigid.set_cells(id, &set);
             }
         }
-        let rigid = &mut self.world.rigid;
-        if rigid.get(id).is_none_or(|b| b.cells.iter().all(|m| *m == AIR)) {
-            rigid.changed(id);
-        }
-        true
     }
 
     /// Client `i` puts `n` of hotbar slot `k` down in air cell `at` within `PILE_REACH` (place button on a non-block,
@@ -1259,7 +1272,7 @@ impl Server {
             Holder::Ape => Some(s.clients[i].slots.clone()),
             Holder::Pile(b) => s.piles.get(&key(b)).map(|p| p.slots.clone()),
             Holder::Furnace(b) => Some(s.furnace_slots(b)),
-            Holder::Chest(b) => Some(s.chests.get(&key(b)).cloned().unwrap_or_else(|| vec![None; items::CHEST_SLOTS])),
+            Holder::Chest(b) => Some(s.chest_slots(i, b)),
             _ => None,
         };
         let (fi, ti) = (from.1 as usize, to.1 as usize);
@@ -1345,9 +1358,7 @@ impl Server {
                     self.piles_changed.push(c);
                 }
                 Holder::Furnace(fb) => self.furnaces.entry(key(fb)).or_default().slots = s,
-                // (an empty chest is kept by nothing: its block alone)
-                Holder::Chest(cb) if s.iter().all(Option::is_none) => drop(self.chests.remove(&key(cb))),
-                Holder::Chest(cb) => drop(self.chests.insert(key(cb), s)),
+                Holder::Chest(cb) => self.set_chest_slots(i, cb, s),
                 _ => {}
             }
         }

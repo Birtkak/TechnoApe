@@ -39,9 +39,21 @@ pub(crate) struct LiftOff {
     shown: Option<(u32, Shown, Instant)>,
     /// How loud the engines of the ships nearby are here, 0 to 1 (`rigid::exhaust`, each frame).
     pub(crate) roar: f32,
+    /// A crash near by: how hard it shook, and when.
+    struck: Option<(f32, Instant)>,
 }
 
 impl LiftOff {
+    pub(crate) fn crashed(&mut self, loud: f32, now: Instant) {
+        self.struck = Some((loud, now));
+    }
+
+    /// How hard the view shakes: the engines near by, or a crash dying away.
+    pub(crate) fn shakes(&self, now: Instant) -> f32 {
+        let struck = self.struck.map_or(0.0, |(loud, at)| loud * (1.0 - now.saturating_duration_since(at).as_secs_f32() / CRASH_S).max(0.0));
+        self.roar.max(struck)
+    }
+
     /// How far the engines of ship `body` have come up while the pad still holds it, 0 to 1.
     pub(crate) fn lit(&self, body: u32, now: Instant) -> f32 {
         match &self.shown {
@@ -170,6 +182,23 @@ pub(crate) fn roar(burn: f32, d: f64) -> f32 {
     burn * (LOUD_M / d.max(LOUD_M)) as f32
 }
 
+/// The scales of a crash's dust and of its fireball at `speed` m/s with `fuel` kg of propellant left (`effects.toml`'s rows are drawn for a cloud of 2 km
+/// and a fire of 100 m): some 40 m of dust at 25 m/s, a fire of 30 m from full tanks.
+pub(crate) fn crash_size(speed: f32, fuel: f32) -> (f32, f32) {
+    let joules = fuel as f64 * PROPELLANT_J;
+    ((speed / 1250.0).clamp(0.015, 0.15), if fuel < 200.0 { 0.0 } else { (engine::impact::fireball_m(joules) / 100.0).clamp(0.03, 0.4) as f32 })
+}
+/// What a kilogram of propellant gives off as it burns, J: kerosene with its oxygen.
+const PROPELLANT_J: f64 = 1e7;
+
+/// How loud and hard a crash at `speed` m/s is `far` m off, 0 to 1.
+pub(crate) fn crash_loud(speed: f32, far: f64) -> f32 {
+    (speed / 60.0).clamp(0.3, 1.0) * (CRASH_M / far.max(CRASH_M)) as f32
+}
+const CRASH_M: f64 = 40.0;
+/// How long a crash shakes, s.
+const CRASH_S: f32 = 1.2;
+
 /// How far a view at a roar of `loud` is shaken off its place at `t` s, up and to the side, m.
 pub(crate) fn shake(loud: f32, t: f64) -> [f64; 2] {
     let (w, k) = (std::f64::consts::TAU * t, SHAKE * (loud as f64).powi(2));
@@ -229,6 +258,12 @@ mod tests {
     #[test]
     fn the_roar_fades_with_the_distance_and_the_shake_with_it() {
         assert_eq!(roar(1.0, 3.0), 1.0);
+        // a crash shakes who is near for a moment, a faster one more, and is nothing far off
+        let (mut l, t) = (LiftOff::default(), Instant::now());
+        l.crashed(crash_loud(90.0, 20.0), t);
+        assert!(l.shakes(t) == 1.0 && l.shakes(t + std::time::Duration::from_secs(2)) == 0.0);
+        assert!(crash_loud(20.0, 20.0) < 0.5 && crash_loud(90.0, 2000.0) < 0.05);
+        assert!(crash_size(90.0, 50_000.0).1 > 0.2 && crash_size(20.0, 0.0).1 == 0.0 && crash_size(90.0, 0.0).0 > crash_size(20.0, 0.0).0);
         assert!(roar(1.0, 500.0) < 0.06 && roar(0.0, 1.0) == 0.0);
         assert!((0..100).all(|k| shake(1.0, k as f64 * 0.013).iter().all(|x| x.abs() <= SHAKE)) && shake(0.0, 1.0) == [0.0, 0.0]);
     }

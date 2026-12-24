@@ -3,12 +3,14 @@
 //! `Flight::step`: real thrust, propellant burnt at the engines' exhaust speed, the pull of the bodies, the air's drag. The pilot flies by
 //! wire: near the ground the stick asks for a speed and the computer holds it against the pull; out in space forward burns along the look
 //! and nothing held coasts, and the computer brakes in time over a ground it falls to.
+use crate::attitude::Hold;
 use crate::same::Same;
 use crate::blocks::{AIR, BLOCKS};
 use crate::rigid::Rigid;
 use crate::trim::{Trim, SWING};
 use glam::{DQuat, DVec3, IVec3};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 /// What a block does aboard: every number per block placed. `thrust` N and `exhaust` m/s (an engine's), `fuel` kg (a tank's), `kg` its own mass.
@@ -145,6 +147,8 @@ static BY_ID: LazyLock<Vec<Option<u16>>> = LazyLock::new(|| (0..=u16::MAX).map(|
 /// The pad a ship is built on: what stands over its cells is the ship, and nothing beside it.
 pub const PAD: &str = "launch pad";
 pub static PAD_ID: LazyLock<u16> = LazyLock::new(|| BLOCKS.id(PAD));
+/// What a small ship stands on on a huge one's hull (ADR 0628).
+pub static CLAMP_ID: LazyLock<u16> = LazyLock::new(|| BLOCKS.id("docking clamp"));
 
 /// The chest that fills the tanks over the pad it stands beside with the fuel put into it.
 pub fn is_loader(m: u16) -> bool {
@@ -274,6 +278,8 @@ pub struct Stick {
     pub look: DVec3,
     /// The velocity its computer brings the ship to, whatever else is asked (match speed).
     pub hold: Option<DVec3>,
+    /// Flown by hand (`attitude`): the way its engines point and the share of their thrust they burn, whatever else is asked.
+    pub burn: Option<(DVec3, f64)>,
 }
 
 /// Where a ship is, as `Flight::step` needs it: the pull (m/s²), up, the height over the datum and over the ground right under it (m), the
@@ -315,18 +321,22 @@ pub fn climbs(c: &Craft, mass: f64, g: f64, rho: f64) -> f64 {
 pub const CLEAR: f64 = 3000.0;
 
 /// How long the autopilot's trips take, minutes of the world's clock, everyone's, from lift-off to landing (data/ships.toml `[[trip]]`, the
-/// developer, 2026-12-22): for a kind of engine, to each body it reaches, by name. One it does not name is out of its reach.
+/// developer, 2026-12-22): for a kind of engine, to each body it reaches, by name; a moon it does not name is as far as its planet, and a
+/// planet it does not name out of its reach.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Trip {
     pub engine: String,
     pub minutes: std::collections::BTreeMap<String, f64>,
+    /// Between a planet that is not home and its moons, or two of them.
+    pub moons: f64,
     /// Between the space station and the ground under it, either way.
     pub station: f64,
 }
 
 /// The code of the space station as a goal (`Goal`).
 pub const STATION: u16 = u16::MAX;
+const HOST: u16 = 0x4000;
 /// Added to a body's code: by way of the station.
 const VIA: u16 = 0x8000;
 
@@ -337,12 +347,15 @@ pub enum Goal {
     Body(u16),
     Station,
     Via(u16),
+    /// A clamp on a huge ship (ADR 0628, `server::carried`), by the last 14 bits of its body's number.
+    Host(u16),
 }
 
 impl Goal {
     pub fn of(code: u16) -> Goal {
         match code {
             STATION => Goal::Station,
+            c if c & (VIA | HOST) == HOST => Goal::Host(c & !HOST),
             c if c & VIA != 0 => Goal::Via(c & !VIA),
             c => Goal::Body(c),
         }
@@ -352,13 +365,19 @@ impl Goal {
             Goal::Body(b) => b,
             Goal::Station => STATION,
             Goal::Via(b) => b | VIA,
+            Goal::Host(n) => n | HOST,
         }
     }
-    /// The body it ends at; None: the station.
+    /// The huge ship whose body is number `id`.
+    /// shortcut: two of them 16,384 bodies apart are one goal, the one found first.
+    pub fn host(id: u32) -> Goal {
+        Goal::Host(id as u16 & (HOST - 1))
+    }
+    /// The body it ends at; None: the station, or another ship.
     pub fn body(self) -> Option<u16> {
         match self {
             Goal::Body(b) | Goal::Via(b) => Some(b),
-            Goal::Station => None,
+            Goal::Station | Goal::Host(_) => None,
         }
     }
     /// Whether the station is where it goes next.
@@ -370,10 +389,23 @@ impl Goal {
 /// What a trip's minutes hold beside the crossing: the climb to `CLEAR` and the landing from it, s.
 const ENDS_S: f64 = 75.0;
 
-/// The seconds a crossing from the body named `a` to `b` takes on `engine`s, `home` the home's name: the farther one's. None: out of reach.
+/// The seconds a crossing from the body named `a` to `b` takes on `engine`s, `home` the home's name: the farther one's from home, a moon's its
+/// planet's where it has none of its own; between a planet and its moons, or two of them, the engine's `moons`. None: out of reach.
 pub fn crossing(engine: &str, a: &str, b: &str, home: &str) -> Option<f64> {
     let row = SHIPS.trip.iter().find(|t| t.engine == engine)?;
-    let far = [a, b].into_iter().filter(|n| *n != home).map(|n| row.minutes.get(n).copied()).try_fold(0.0f64, |m, x| Some(m.max(x?)))?;
+    // (the planet it circles, or itself)
+    let planet = |n: &str| {
+        let mut r = crate::bodies::BODIES.iter().find(|r| r.name == n)?;
+        while let Some(p) = r.parent {
+            r = &crate::bodies::BODIES[p];
+        }
+        Some(r.name.as_str())
+    };
+    let minutes = |n: &str| row.minutes.get(n).or_else(|| row.minutes.get(planet(n)?)).copied();
+    let far = match (planet(a), planet(b)) {
+        (Some(x), Some(y)) if x == y && x != home => row.moons,
+        _ => [a, b].into_iter().filter(|n| *n != home).map(minutes).try_fold(0.0f64, |m, x| Some(m.max(x?)))?,
+    };
     Some((far * 60.0 - ENDS_S).max(20.0))
 }
 
@@ -444,6 +476,13 @@ pub fn lift(g: f64, r: f64, low: f64, high: f64) -> f64 {
     (2.0 * g * r * r * (1.0 / low.max(1.0) - 1.0 / high.max(1.0)).abs()).sqrt()
 }
 
+/// The least speed that throws something `turn` rad round a body of pull `g` and radius `r`, from its ground to its ground, m/s: what a hop to another place on
+/// the same body burns as it leaves, and again as it comes down where no air brakes it.
+pub fn throw(g: f64, r: f64, turn: f64) -> f64 {
+    let s = (turn / 2.0).clamp(0.0, std::f64::consts::FRAC_PI_2).sin_same();
+    (g * r * 2.0 * s / (1.0 + s)).sqrt()
+}
+
 /// How a ship stands at the space station.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Dock {
@@ -475,10 +514,12 @@ impl Flight {
     pub fn step(&mut self, c: &Craft, a: &Around, stick: Option<Stick>, dt: f64) {
         let mass = c.dry + self.fuel;
         let most = if self.fuel > 0.0 { c.thrust / mass } else { 0.0 };
-        let (down, pull) = (-self.v.dot(a.up), a.g.length());
-        // (the landing computer: at what the engines have to spare, it would not stop before the ground any more)
-        let spare = (most.min(HARD) - pull).max(0.0) * SURE;
-        let late = !a.round && down > cruise(a.ground) && down * down > 2.0 * spare * (a.ground - 20.0).max(1.0);
+        let pull = a.g.length();
+        if let Some((way, share)) = stick.and_then(|s| s.burn) {
+            let push = way * most.min(HARD + pull) * share.clamp(0.0, 1.0);
+            return self.pushed(c, a, push, mass, dt);
+        }
+        let (spare, late) = (self.spare(c, a), self.late(c, a, 0.0));
         // (held beside something, it still comes no faster to the ground than a landing does)
         let hold = stick.and_then(|s| s.hold).filter(|_| !late).map(|v| if a.high < LOW { v + a.up * (-(1.0 + a.ground.max(0.0) * 0.25) - v.dot(a.up)).max(0.0) } else { v });
         let want = if let Some(v) = hold {
@@ -515,7 +556,23 @@ impl Flight {
             let shed = if hold.is_none() && a.high >= LOW { if stick.is_some_and(|s| s.fwd < 0.0) { (self.v - a.up * self.v.dot(a.up)).length() } else { 0.0 } } else { rest.length() * EASE };
             across = ahead + if shed < SWING && most > 0.0 { rest.clamp_length_max(c.trim.across(a.rot.inverse() * rest, mass)) } else { rest };
         }
-        let push = lift + across.clamp_length_max(left);
+        self.pushed(c, a, lift + across.clamp_length_max(left), mass, dt);
+    }
+
+    /// What its engines have over its weight for the landing computer to brake with, m/s².
+    fn spare(&self, c: &Craft, a: &Around) -> f64 {
+        let most = if self.fuel > 0.0 { c.thrust / (c.dry + self.fuel) } else { 0.0 };
+        (most.min(HARD) - a.g.length()).max(0.0) * SURE
+    }
+
+    /// Whether it falls so fast that, begun `wait` seconds from now, what its engines have to spare would not stop it before the ground any more.
+    pub fn late(&self, c: &Craft, a: &Around, wait: f64) -> bool {
+        let down = -self.v.dot(a.up);
+        !a.round && down > cruise(a.ground) && down * down > 2.0 * self.spare(c, a) * (a.ground - 20.0 - down * wait).max(1.0)
+    }
+
+    /// `dt` seconds of its engines' `push`, m/s², the pull and the air on a ship weighing `mass`.
+    fn pushed(&mut self, c: &Craft, a: &Around, push: DVec3, mass: f64, dt: f64) {
         self.burn = if c.thrust > 0.0 { (push.length() * mass / c.thrust).min(1.0) } else { 0.0 };
         self.fuel = (self.fuel - self.burn * c.flow * dt).max(0.0);
         let rel = self.v - a.wind;
@@ -530,11 +587,68 @@ pub fn area(b: &Rigid) -> f64 {
     (0..d.x * d.y).filter(|i| (0..d.z).any(|z| b.solid(IVec3::new(i % d.x, i / d.x, z)))).count().max(1) as f64
 }
 
+/// What of a ship is drawn up while it flies: each block's twins as a column's topmost (`folded <name>`, where it has one) and under that
+/// (`stowed <name>`); and every twin's own block.
+type Gear = (HashMap<u16, (Option<u16>, u16)>, HashMap<u16, u16>);
+static GEAR: LazyLock<Gear> = LazyLock::new(|| {
+    let twin = |kind: &str, name: &str| BLOCKS.placeable().find(|d| d.name.strip_prefix(kind) == Some(name)).map(|d| d.id);
+    let up: HashMap<u16, (Option<u16>, u16)> = BLOCKS.placeable().filter_map(|d| Some((d.id, (twin("folded ", &d.name), twin("stowed ", &d.name)?)))).collect();
+    let down = up.iter().flat_map(|(m, (f, s))| f.iter().chain([s]).map(|t| (*t, *m)).collect::<Vec<_>>()).collect();
+    (up, down)
+});
+
+/// Block `m` let down again, if it is a ship's leg or ladder drawn up; else itself.
+pub fn let_down(m: u16) -> u16 {
+    GEAR.1.get(&m).copied().unwrap_or(m)
+}
+
+/// The cells of `b` that change as its landing legs and the ladders hanging under or down it are drawn up, or let down again: the lowest run of
+/// legs, or of one ladder, in each column with nothing of the ship under it, two blocks or more, legs only under a block.
+pub fn draw_gear(b: &Rigid, up: bool) -> Vec<(IVec3, u16)> {
+    let d = b.dims;
+    let columns = (0..d.x * d.y).map(|i| IVec3::new(i % d.x, i / d.x, 0));
+    if !up {
+        return columns.flat_map(|c| (0..d.z).map(move |z| c.with_z(z))).map(|c| (c, b.cell(c))).filter(|c| GEAR.1.contains_key(&c.1)).map(|(c, m)| (c, let_down(m))).collect();
+    }
+    let mut out = Vec::new();
+    for c in columns {
+        let Some(low) = (0..d.z).find(|z| b.cell(c.with_z(*z)) != AIR) else { continue };
+        let first = b.cell(c.with_z(low));
+        let leg = BLOCKS.solid(first);
+        let run: Vec<(IVec3, u16, (Option<u16>, u16))> = (low..d.z)
+            .map(|z| (c.with_z(z), b.cell(c.with_z(z))))
+            .map_while(|(c, m)| Some((c, m, *GEAR.0.get(&m).filter(|_| m == first || leg && BLOCKS.solid(m))?)))
+            .collect();
+        let Some(&(top, _, (Some(folded), _))) = run.last().filter(|t| run.len() > 1 && (!leg || b.solid(t.0 + IVec3::Z))) else { continue };
+        out.extend(run.iter().map(|r| (r.0, if r.0 == top { folded } else { r.2 .1 })));
+    }
+    out
+}
+
 /// The cells of `b` with an open side, in its own coordinates, their middles: what of it can meet the land.
 pub fn shell(b: &Rigid) -> Vec<DVec3> {
     let d = b.dims;
     let cells = (0..d.z).flat_map(move |z| (0..d.y).flat_map(move |y| (0..d.x).map(move |x| IVec3::new(x, y, z))));
     cells.filter(|&c| b.solid(c) && [IVec3::X, IVec3::Y, IVec3::Z].iter().any(|&a| !b.solid(c + a) || !b.solid(c - a))).map(|c| c.as_dvec3() + 0.5).collect()
+}
+
+/// The cell the things in cell `c` of a flying ship, body `id`, are named by on the wire (ADR 0639): in a layer of the first body where nothing
+/// is ever built, each ship's begun elsewhere in it. `aboard_of` is the way back.
+pub fn aboard_cell(w: &crate::world::World, id: u32, c: IVec3) -> crate::world::Block {
+    let n = w.bodies[0].n as i64;
+    let k = (c.x as i64 + 64 * (c.y as i64 + 64 * c.z as i64) + id as i64 * APART).rem_euclid(6 * n * n);
+    crate::world::Block { body: 0, face: (k / (n * n)) as u8, pos: IVec3::new((k % n) as i32, (k / n % n) as i32, w.bodies[0].layers - 2) }
+}
+const APART: i64 = 7919;
+
+/// The cell of ship `id` that `b` names, if it is one's name at all.
+pub fn aboard_of(w: &crate::world::World, id: u32, b: crate::world::Block) -> Option<IVec3> {
+    let n = w.bodies[0].n as i64;
+    if b.body != 0 || b.pos.z != w.bodies[0].layers - 2 {
+        return None;
+    }
+    let k = (b.face as i64 * n * n + b.pos.y as i64 * n + b.pos.x as i64 - id as i64 * APART).rem_euclid(6 * n * n);
+    (k < 64 * 64 * 64).then(|| IVec3::new((k % 64) as i32, (k / 64 % 64) as i32, (k / 4096) as i32))
 }
 
 /// Where a ship over `LOW` goes with its engines off: its low and its high point over the datum, m (the high one infinite when it is too fast
@@ -663,6 +777,11 @@ pub struct Helm {
     /// Its station is the yard in orbit it was built in, and whether it never lands (`Craft::orbit`).
     pub yard: bool,
     pub orbit: bool,
+    /// Flown by hand (`attitude`): what it holds, and the velocity that goes by, m/s: against the stars over `LOW`, else over the ground.
+    pub steer: Option<Hold>,
+    pub way: [f32; 3],
+    /// The way its cockpit looks, in its own cells.
+    pub nose: [f64; 3],
 }
 
 /// What match speed keeps a ship still beside: it stands still over the ground, or goes as the station or another ship goes.
@@ -677,13 +796,26 @@ pub enum Beside {
 mod tests {
     use super::*;
 
+    /// A cell aboard is named by a cell the wire takes, on a small world too, and found again from it.
+    #[test]
+    fn a_cell_aboard_is_named_and_found_again() {
+        let w = crate::world::World::with_grid(256, 32, 1, None, None, 0.0, crate::world::GENERATION);
+        for id in [1, 63, 200_000] {
+            for c in [IVec3::ZERO, IVec3::new(63, 63, 63), IVec3::new(5, 20, 41)] {
+                let b = aboard_cell(&w, id, c);
+                assert!(b.face < 6 && b.pos.x < 256 && b.pos.y < 256, "{b:?}");
+                assert_eq!(aboard_of(&w, id, b), Some(c));
+            }
+        }
+    }
+
     fn low(h: f64) -> Around {
         Around { g: DVec3::Z * -9.8, up: DVec3::Z, high: h, ground: h, rho: 1.2, wind: DVec3::ZERO, round: false, rot: DQuat::IDENTITY }
     }
 
     #[test]
     fn a_goal_is_its_code_and_a_bodys_is_its_number() {
-        for g in [Goal::Body(3), Goal::Station, Goal::Via(3)] {
+        for g in [Goal::Body(3), Goal::Station, Goal::Via(3), Goal::Host(3), Goal::host(0x1_4003)] {
             assert_eq!(Goal::of(g.code()), g);
         }
         assert_eq!((Goal::Body(3).code(), Goal::Station.body(), Goal::Via(3).body()), (3, None, Some(3)));
@@ -798,6 +930,27 @@ mod tests {
 
     /// A crossing leaves straight up from where it began, passes through neither body, slows down at both ends and ends over its goal, wherever
     /// that has gone meanwhile.
+    /// The table the developer approved (2026-12-22), a moon as far as its planet, and a short hop between a planet and its moons.
+    #[test]
+    fn trips_take_what_the_table_says() {
+        let min = |e: &str, a: &str, b: &str| crossing(e, a, b, "Terra").map(|s| (s + ENDS_S) / 60.0);
+        for (engine, table) in [("chemical", [Some(5.0), Some(20.0), None, None]), ("fusion", [Some(2.0), Some(8.0), Some(15.0), Some(30.0)]), ("antimatter", [Some(1.0), Some(3.0), Some(6.0), Some(12.0)])] {
+            assert_eq!(["Luna", "Mars", "Jupiter", "Neptune"].map(|b| min(engine, "Terra", b)), table.map(|m| m.map(|m: f64| m.max(95.0 / 60.0))), "{engine}");
+        }
+        assert_eq!((min("chemical", "Terra", "Phobos"), min("chemical", "Phobos", "Terra"), min("fusion", "Mars", "Triton")), (Some(20.0), Some(20.0), Some(30.0)));
+        assert_eq!((min("fusion", "Io", "Europa"), min("fusion", "Pluto", "Charon"), min("chemical", "Mars", "Deimos")), (Some(2.0), Some(2.0), Some(5.0)));
+        // every world is in reach of a fusion ship, the farther from the sun beyond Mars the longer
+        let mut far: Vec<(f64, f64)> = Vec::new();
+        for b in crate::bodies::BODIES.iter().skip(1) {
+            let m = min("fusion", "Terra", &b.name).unwrap_or_else(|| panic!("{} is out of reach", b.name));
+            if let (Some(sun), Some(size), None) = (b.sun, b.size, b.parent) {
+                far.push((sun / size, m));
+            }
+        }
+        far.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert!(far.windows(2).filter(|w| w[0].0 > 23_500.0).all(|w| w[0].1 < w[1].1), "{far:?}");
+    }
+
     #[test]
     fn a_crossing_leaves_upward_and_ends_over_its_goal() {
         // (setting out from the far side of the first body: the goal is behind it)
@@ -813,5 +966,37 @@ mod tests {
         assert!((at(180.0).distance(goal(180.0)) - 2100.0 - CLEAR).abs() < 1.0);
         assert!(at(0.05).distance(at(0.0)) < 1.0 && at(180.0).distance(at(179.95)) < 3.0, "slow at both ends");
         assert_eq!((c.burnt(0.0), c.burnt(90.0), c.burnt(180.0)), (0.0, 0.5, 1.0));
+    }
+
+    /// Legs under the hull and a ladder down its side fold away and come down as they were; a ladder that stands on a floor, a single leg, and
+    /// one with nothing over it stay (bugs/2026-12-23_20-13-20).
+    #[test]
+    fn legs_and_hanging_ladders_are_drawn_up_and_let_down() {
+        let dims = IVec3::new(5, 2, 6);
+        let id = |n: &str| BLOCKS.id(n);
+        let cells: Vec<u16> = (0..60).map(|k| IVec3::new(k % 5, k / 5 % 2, k / 10)).map(|c| match (c.x, c.y, c.z) {
+            (0, 0, 0) => id("landing foot"),
+            (0, 0, 1 | 2) => id("landing leg"),
+            (1, 0, 1..=4) => id("iron ladder 2"),
+            (2, 0, 2) => id("landing foot"),
+            (3, 0, 0 | 1) => id("landing leg"),
+            (3, 1, 4) => id("ladder"),
+            (3, 1, 5) => id("ladder"),
+            (0 | 2, 0, 3) | (_, 1, 3) => id("ship hull"),
+            _ => AIR,
+        }).collect();
+        let mut all = crate::rigid::Bodies::default();
+        let k = all.spawn(dims, cells.clone(), DVec3::ZERO, DQuat::IDENTITY, false);
+        let mut b = all.get(k).unwrap().clone();
+        let up = draw_gear(&b, true);
+        b.set_cells(up.iter().copied());
+        let at = |x: i32, z: i32| BLOCKS.get(b.cell(IVec3::new(x, 0, z))).unwrap().name.clone();
+        assert_eq!([at(0, 0), at(0, 1), at(0, 2)], ["stowed landing foot", "stowed landing leg", "folded landing leg"]);
+        assert_eq!([at(1, 1), at(1, 3), at(1, 4)], ["stowed iron ladder 2", "stowed iron ladder 2", "folded iron ladder 2"]);
+        assert_eq!(up.len(), 7, "{up:?}");
+        assert!(!b.solid(IVec3::ZERO) && Craft::of(&b.cells).dry == Craft::of(&cells).dry);
+        assert!(draw_gear(&b, true).is_empty());
+        b.set_cells(draw_gear(&b, false));
+        assert_eq!(b.cells, cells);
     }
 }

@@ -1,0 +1,38 @@
+# A draft morel (listed in data/drafts.txt), painted by tools/paint_plants.py: honeycombed caps.
+colours = ["grass"]
+item = 0.75
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.5, 0.0, 13.5]
+size = [3, 4, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 3.0, 12.0]
+size = [6, 8, 6]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [11.0, 11.0, 13.0]
+size = [4, 2, 4]
+uv = [36, 0]
+
+[[part.boxes]]
+at = [18.5, 0.0, 17.5]
+size = [3, 4, 3]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [17.0, 3.0, 16.0]
+size = [6, 6, 6]
+uv = [0, 14]
+
+[[part.boxes]]
+at = [18.0, 9.0, 17.0]
+size = [4, 2, 4]
+uv = [24, 14]

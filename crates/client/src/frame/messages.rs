@@ -183,10 +183,19 @@ impl App {
                     if h.is_none() && self.helm.is_some() {
                         self.liftoff.left_helm();
                         self.ways.list.clear();
+                        // (out of the seat the view is what it was)
+                        if let Some(p) = self.before_helm.take() {
+                            self.person = p;
+                        }
+                    }
+                    // the whole ship is in view from its seat (bugs/2026-12-23_20-16-32); F5 still turns it
+                    if h.is_some() && self.helm.is_none() {
+                        self.before_helm = Some(std::mem::replace(&mut self.person, 1));
                     }
                     self.helm = h;
                 }
                 Recv::Msg(ToClient::Ways(v)) => self.ways.list = v,
+                Recv::Msg(ToClient::Site(t)) => self.site_told(t),
                 Recv::Msg(ToClient::Airship { body, burn, turned }) => {
                     let r = self.airships.entry(body).or_default();
                     (r.burn, r.turned) = (burn.min(8) as f32 / 8.0, turned);
@@ -303,6 +312,22 @@ impl App {
                                 self.audio.play("thunder", None, (1.4 - far / 1500.0).clamp(0.2, 1.3) as f32, 0.8, false);
                             }
                         }
+                        // a ship that struck the ground and broke (ADR 0640): its dust and splinters by its speed, its propellant's fireball by what
+                        // is left of it, its bang, and a shake for who is near
+                        if let engine::events::Event::Crash { at, speed, fuel } = e {
+                            let far = self.world.block_centre(*at).distance(self.me.pos);
+                            let here = fx::At::cell(&self.world, *at, 0).flung();
+                            let (dust, fire) = crate::liftoff::crash_size(*speed, *fuel);
+                            self.fx.throw_blocks(&here, 2.0 + speed / 25.0);
+                            self.fx.start_scaled("impact cloud", &here, 2.0, dust);
+                            if fire > 0.0 {
+                                self.fx.start_scaled("impact fireball", &here, 0.6, fire);
+                            }
+                            let loud = crate::liftoff::crash_loud(*speed, far);
+                            self.audio.play("boiler.burst", Some(self.world.block_centre(*at)), 1.0, 0.7, false);
+                            self.audio.play("thunder", None, loud, 0.6, false);
+                            self.liftoff.crashed(loud, Instant::now());
+                        }
                         if let engine::events::Event::Erupt { at } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
                             if far <= engine::events::ERUPT_SEEN {
@@ -360,6 +385,8 @@ impl App {
                 Recv::Msg(ToClient::Waves { body, m, cells }) => self.sea.take(body as usize, m as usize, &cells),
                 Recv::Msg(ToClient::Air(h)) => self.air = h,
                 Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
+                Recv::Msg(ToClient::FarSky { body, t, air }) => self.far_sky.take(body, t, air),
+                Recv::Msg(ToClient::QuietVents(v)) => self.world.quiet = v.into_iter().collect(),
                 // a prospecting strike's answer (ADR 0138): a line an ore, and the knock rings higher the nearer the nearest; its
                 // way shows on the compass in the ore's colour for `PROSPECT_WAY_S` (ADR 0242)
                 Recv::Msg(ToClient::Prospect { ore, reach, finds }) => {
@@ -418,12 +445,20 @@ impl App {
                 // single blocks of a big build set (ADR 0616, a yard in orbit): in the physics' copy, then as drawn
                 Recv::Msg(ToClient::Cells(v)) => {
                     crate::rigid::set(&mut self.world, &mut self.rigid, &v, self.posed_at);
+                    self.slips.set(&self.world, &v, Instant::now());
                 }
+                // the ship a yard's cranes build (ADR 0626)
+                Recv::Msg(ToClient::Slipway { body, lo, dims, cells }) => self.slips.told(body, lo, dims, cells),
+                Recv::Msg(ToClient::Voyage { to, eta }) => self.voyage = Some((to, eta, Instant::now())),
                 // a yard's store (ADR 0616): its chest's window, which stands in no cell here
-                Recv::Msg(ToClient::Opened(at, by)) => {
+                Recv::Msg(ToClient::Opened { at, by, aboard }) => {
                     if self.menu.is_none() {
-                        self.chest = Some((at, vec![None; engine::items::CHEST_SLOTS]));
-                        self.store = Some(by.into());
+                        if aboard.is_some_and(|a| BLOCKS.get(a.1).is_some_and(|d| d.window.as_deref() == Some("workbench"))) {
+                            self.bench = Some(at);
+                        } else {
+                            self.chest = Some((at, vec![None; engine::items::CHEST_SLOTS]));
+                        }
+                        (self.store, self.store_aboard) = (Some(by.into()), aboard);
                         self.lifted = None;
                         self.set_menu(Some(crate::menu::Menu::Inventory));
                     }
@@ -459,6 +494,7 @@ impl App {
                 Recv::Msg(ToClient::Carts { seen, gone }) => self.told_carts(seen, gone),
                 Recv::Msg(ToClient::Drone(t)) => self.told_drone(t),
                 Recv::Msg(ToClient::Drones(v)) => self.told_drones(v),
+                Recv::Msg(ToClient::Rovers { seen, gone }) => self.told_rovers(seen, gone),
                 // the flying robots ([draft])
                 Recv::Msg(ToClient::Robots { seen, gone, plans }) => self.robots.told(&self.world, seen, gone, plans),
                 Recv::Msg(ToClient::Turning(v)) => {
@@ -589,6 +625,12 @@ impl App {
                             self.melted.retain(|o| Some(o.1) != was);
                             self.melted.push((b, m));
                             self.world.set_melt(b as usize, m);
+                            if b == 0 {
+                                self.falls.ground_changed();
+                            }
+                            // (those gone under a younger one: vents lay them for as long as the world runs)
+                            let left = self.world.bodies[b as usize].melts();
+                            self.melted.retain(|o| o.0 != b || o.1.born == m.born || left.iter().any(|l| l.dir == o.1.dir && l.born == o.1.born));
                             // (a planet that cooled a step: only where its ground turns)
                             let r = self.world.bodies[b as usize].radius;
                             match was.filter(|o| o.reach == m.reach && o.stage < m.stage && m.is_whole(r) && !m.done(r)) {
@@ -605,6 +647,9 @@ impl App {
                     for (b, s) in v {
                         if (b as usize) < self.world.bodies.len() {
                             self.world.add_scar(b as usize, s);
+                            if b == 0 {
+                                self.falls.ground_changed();
+                            }
                             self.streamer.touch_region(&self.world, b, s.dir, 3.0 * s.radius + 64.0);
                             let body = &self.world.bodies[b as usize];
                             self.globe.set_scars(b as usize, body.scars(), body.melts(), body.radius);

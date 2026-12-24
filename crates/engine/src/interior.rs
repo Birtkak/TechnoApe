@@ -52,6 +52,8 @@ pub struct Interior {
     pub field: f64,
     /// How hard its core churns (`new`): heat (1 - heat), the stirring of a freezing inner core.
     pub churn: f64,
+    /// How many times its rock's mass it pulls with, over 1 only on a world with a least pull (`Makeup::pull`).
+    pub heavy: f64,
     /// Profile of `pull`: core radius and density over the mantle's, core's volume share, mass over an all-mantle body.
     core_x: f64,
     ratio: f64,
@@ -73,7 +75,10 @@ impl Interior {
         // as ADR 0152's profile has it (`pull`), so a body pulls and weighs as it did before its row had a makeup
         let norm = ratio * a3 + 1.0 - a3;
         let ball = 4.0 / 3.0 * std::f64::consts::PI;
-        let mass = ball * mantle * norm * radius.powi_same(3);
+        let own = ball * mantle * norm * radius.powi_same(3);
+        // a small world's least pull (its row's `pull`): as much heavier all through as that takes
+        let heavy = first.map_or(1.0, |f| (m.pull / (f.k * own / (radius * radius))).max(1.0));
+        let mass = own * heavy;
         let (k, surface_g) = match first {
             None => (constant(m, radius), G),
             Some(f) => (f.k, f.k * mass / (radius * radius)),
@@ -87,7 +92,7 @@ impl Interior {
         let unit_churn = first.map_or(churn, |f| f.churn);
         let stir = if m.kind == crate::bodies::Kind::Gas { 1.0 } else if unit_churn > 0.0 { churn / unit_churn } else { 0.0 };
         let field = if liquid_share > 0.0 && unit > 0.0 { liquid_share / unit * (spin / unit_spin) * stir } else { 0.0 };
-        Interior { radius, zones, mass, k, surface_g, weight_g: m.weight_g.unwrap_or(surface_g), liquid, liquid_share, spin, field, churn, core_x: m.iron, ratio, a3, norm }
+        Interior { radius, zones, mass, k, surface_g, weight_g: m.weight_g.unwrap_or(surface_g), liquid, liquid_share, spin, field, churn, heavy, core_x: m.iron, ratio, a3, norm }
     }
     /// Pull at x = r / R over the ground's (ADR 0152): square law outside; inside, core and rock over it, growing to
     /// the core's top, then falling to nothing at the centre. Crust at mantle density (ADR 0152; 0162-planet-interior).
@@ -124,7 +129,7 @@ impl Interior {
     }
     /// Zone k's density as the pull reckons it: the crust's is the mantle's (`pull`).
     fn pull_density(&self, k: usize) -> f64 {
-        self.zones[if k == CRUST { MANTLE } else { k }].density
+        self.zones[if k == CRUST { MANTLE } else { k }].density * self.heavy
     }
     /// The mass inside radius r, kg, by the pull's densities.
     pub fn enclosed(&self, r: f64) -> f64 {
@@ -177,7 +182,7 @@ mod tests {
     use crate::bodies::{Kind, BODIES};
 
     fn rocky(iron: f64, heat: f64) -> Makeup {
-        Makeup { kind: Kind::Rocky, iron, heat, density: [2800.0, 3400.0, 8000.0], weight_g: None }
+        Makeup { kind: Kind::Rocky, iron, heat, density: [2800.0, 3400.0, 8000.0], weight_g: None, pull: 0.0 }
     }
     const R: f64 = 3000.0;
     const SPIN: f64 = 1.0 / 1800.0;
@@ -274,6 +279,20 @@ mod tests {
     /// The gas giant's row (step 6a): about 300 of Terra's masses in 11 of her radii, so about 2.5 times her pull
     /// at the cloud tops (the real Jupiter's 2.5 g); its conducting fluid deep and its day short, so a field far
     /// over Terra's by the same rule (`field`); its pull inside the gas falls smoothly to nothing at the centre.
+    /// A row's least pull makes a small world heavier all through, and leaves one that pulls more as it is.
+    #[test]
+    fn a_least_pull_lifts_a_small_world_and_no_other() {
+        let first = Interior::new(&rocky(0.5, 0.5), R, SPIN, None);
+        let small = |pull: f64| Interior::new(&Makeup { pull, ..rocky(0.5, 0.0) }, R / 80.0, SPIN, Some(&first));
+        assert!(small(0.0).surface_g < 0.3 && small(0.0).heavy == 1.0);
+        let a = small(0.9);
+        assert!(rel(a.surface_g, 0.9) < 1e-12 && a.heavy > 3.0, "{} {}", a.surface_g, a.heavy);
+        let sum: f64 = (0..4).map(|k| a.zone_mass(k)).sum();
+        assert!(rel(sum, a.mass) < 1e-12 && rel(a.enclosed(a.radius), a.mass) < 1e-12 && rel(a.gravity(a.radius / 2.0), a.k * a.enclosed(a.radius / 2.0) / (a.radius / 2.0).powi(2)) < 1e-12);
+        let big = Interior::new(&Makeup { pull: 0.9, ..rocky(0.5, 0.0) }, R, SPIN, Some(&first));
+        assert_eq!((big.heavy, big.surface_g), (1.0, G));
+    }
+
     #[test]
     fn a_gas_giant_pulls_and_shields_from_its_row() {
         let r = |n: i32| n as f64 / (2.0 * std::f64::consts::PI / 3.0).sqrt();

@@ -8,6 +8,9 @@ mod app;
 pub mod audio;
 mod bench;
 mod ambience;
+mod falls;
+mod ball;
+mod path;
 mod watch;
 mod body;
 mod book;
@@ -16,14 +19,17 @@ mod console;
 mod devtools;
 mod dials;
 mod boot;
+mod deep;
 pub mod frame;
 mod factory;
 pub mod fx;
+mod gestures;
 mod gi;
 mod ground;
 mod globe;
 mod carts;
 mod robots;
+mod cranes;
 mod cutter;
 mod grapple;
 mod globe_ui;
@@ -37,6 +43,7 @@ mod maker;
 mod menu;
 mod minimap;
 pub mod models;
+mod photo;
 mod piles;
 mod ragdoll;
 mod rigid;
@@ -50,6 +57,7 @@ mod rt;
 mod settings;
 mod sea_cull;
 mod sharp;
+mod site;
 mod settings_ui;
 pub mod sprite;
 mod sunkeep;
@@ -59,6 +67,7 @@ mod reconnect;
 mod report;
 mod telescope;
 mod drone;
+mod rovers;
 mod tethers;
 mod landing;
 mod liftoff;
@@ -71,6 +80,7 @@ mod fsr;
 #[cfg_attr(not(feature = "dlss"), path = "dlss_off.rs")]
 mod dlss;
 mod upscale;
+mod vents;
 mod view;
 mod water;
 #[cfg(test)]
@@ -208,6 +218,12 @@ impl ApplicationHandler for App {
                     _ => None,
                 };
                 let field_key = textedit::key_act(code, letter, self.ctrl, self.shift);
+                // a picture of any screen (ADR 0625), but while a key is chosen or its key types
+                let types = text.as_ref().is_some_and(|t| !t.chars().any(char::is_control));
+                if (self.menu.is_some() || self.texting()) && !types && self.rebind.is_none() && self.settings.acts_of(Bind::Key(code)).any(|a| a == settings::Act::Shot) {
+                    self.photo_grab |= state == ElementState::Pressed && !repeat && self.loaded_at.is_some();
+                    return;
+                }
                 if self.texting() {
                     // the chat's bar or the report's form takes the keys; Esc closes it
                     if state == ElementState::Pressed {
@@ -231,10 +247,26 @@ impl ApplicationHandler for App {
                     }
                     return;
                 }
+                // the journal's and the guides' search, while it takes the keys: Enter opens the first it found, Esc lets it go
+                if self.search_on && matches!(self.menu, Some(Menu::Book | Menu::Guide)) && state == ElementState::Pressed {
+                    match code {
+                        KeyCode::Escape => self.act("unfocus"),
+                        KeyCode::Enter | KeyCode::NumpadEnter => self.find_first(),
+                        KeyCode::F3 => self.act("f3"),
+                        KeyCode::F9 => self.act("f9"),
+                        _ if field_key.is_some() => self.act(field_key.as_deref().unwrap()),
+                        _ => {
+                            if let Some(t) = text.filter(|t| !t.is_empty() && !t.chars().any(char::is_control)) {
+                                self.act(&format!("type:{t}"));
+                            }
+                        }
+                    }
+                    return;
+                }
                 // the guide's key (ADR 0239): held over a thing opens its guide, in a guide it closes it (not while
                 // creative's search tab types)
                 // (in the world the key's other actions still go through `bind_event`)
-                if !repeat && self.settings.acts_of(Bind::Key(code)).any(|a| a == settings::Act::Guide) && !(self.menu == Some(Menu::Inventory) && self.search_on) && matches!(self.menu, None | Some(Menu::Inventory | Menu::Guide)) {
+                if !repeat && self.photo.is_none() && self.settings.acts_of(Bind::Key(code)).any(|a| a == settings::Act::Guide) && !(self.menu == Some(Menu::Inventory) && self.search_on) && matches!(self.menu, None | Some(Menu::Inventory | Menu::Guide)) {
                     self.guide_key(state == ElementState::Pressed);
                     if self.menu.is_some() {
                         return;
@@ -358,18 +390,11 @@ impl ApplicationHandler for App {
                     (self.inv_drag, self.inv_sweep) = (None, None);
                     self.book.drag = None;
                     self.guide.hold = None;
-                    // nor a button: creative's held dig or place would go on every quarter second
-                    self.repeat = None;
-                    (self.scoop, self.eating) = (None, false);
-                    self.dig_on = None;
-                    self.held = None;
-                    self.looking = false;
-                    self.let_go();
-                    self.dev.firing = false;
-                    (self.body_held, self.body_dig) = (false, None);
-                    // nor a zoom held, a pick-up, a slider or the dock dragged
+                    self.gestures.wheel = None;
+                    // nor a button, nor a zoom, a pick-up, a slider or the dock dragged
+                    self.hands_off();
                     self.zoomed &= self.settings.at(S::ZoomMode) == 1;
-                    (self.picking, self.drag, self.dock_drag) = (None, None, false);
+                    (self.drag, self.dock_drag) = (None, false);
                 }
                 // the pointer's hold is set again on coming back
                 if f {
@@ -747,8 +772,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                 let world = match shared.take() {
                     Some(w) => w,
                     None => {
-                        let kept: Vec<_> = bodies.iter().enumerate().map(|(i, &(n, h))| h.filter(|_| !(local && engine::world::lazy_row(rows, i))).and_then(|h| engine::bake::find(seed, n, Some(h)))).collect();
-                        let missing = bodies.iter().zip(&kept).enumerate().any(|(i, (b, k))| b.1.is_some() && k.is_none() && !(local && engine::world::lazy_row(rows, i)));
+                        let kept: Vec<_> = bodies.iter().enumerate().map(|(i, &(n, h))| h.filter(|h| !(*h == engine::world::UNMADE || local && engine::world::lazy_row(rows, i))).and_then(|h| engine::bake::find(seed, n, Some(h)))).collect();
+                        let missing = bodies.iter().zip(&kept).enumerate().any(|(i, (b, k))| b.1.is_some_and(|h| h != engine::world::UNMADE) && k.is_none() && !(local && engine::world::lazy_row(rows, i)));
                         if args.0.contains_key("connect") && missing && run == "play" && args.get("joined", 0) != 1 {
                             // in play, a map to download comes in on the title screen, under its bar, which joins after it
                             // (once: the run it starts has joined=1 and fetches here if the map is still not kept)
@@ -768,12 +793,12 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                             .map(|(i, (&(n, h), k))| Ok(match h {
                                 Some(h) if engine::world::lazy_row(rows, i) => {
                                     // (a remote server's map not kept here comes now, is kept under its name and let go)
-                                    if k.is_none() && !local {
-                                        engine::net::fetch_map(&mut link, seed, n, h)?;
+                                    if k.is_none() && !local && h != engine::world::UNMADE {
+                                        engine::net::fetch_map(&mut link, i, seed, n, h)?;
                                     }
                                     (n, engine::world::Source::Later(h))
                                 }
-                                h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, seed, n, h), Ok)).transpose()?)),
+                                h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, i, seed, n, h), Ok)).transpose()?)),
                             }))
                             .collect::<Result<_, String>>();
                         let list = match list {
@@ -960,7 +985,16 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     el.set_control_flow(ControlFlow::Poll);
     let lines_on = run == "play" && args.s("lines", "") == "stdin";
     let (acts, creative, shot) = (parse_acts(&args.s("acts", "")), run != "play", args.0.get("shot").cloned());
-    let time0 = args.get("time", if run == "orbit" { orbit_start(&world) } else { 0.0 });
+    // stops=file: one load, a picture at each of its lines (`bench::Stop`); the first line's place before anything reads `args`
+    let stops = args.0.get("stops").map(|f| bench::stops(&std::fs::read_to_string(f).unwrap_or_else(|e| panic!("stops={f}: {e}")))).unwrap_or_default();
+    if let Some(s) = stops.front() {
+        s.put(&mut args);
+        args.0.entry("shot".into()).or_insert_with(|| "out/stops.png".into());
+    }
+    let begin = args.get("time", 0.0);
+    bench::over(&world, &mut args, begin);
+    let time0 = args.0.get("sun").and_then(|d| d.parse().ok()).map_or_else(|| args.get("time", if run == "orbit" { orbit_start(&world) } else { 0.0 }), |d| bench::sun_time(&world, &args, d));
+    bench::over(&world, &mut args, time0);
     let server_at = args.0.get("connect").map_or("on this machine".to_string(), |a| a.clone());
     // effects play in play and their own benchmark; elsewhere only with fx=1, so pictures repeat (ADR 0031)
     let fx = {
@@ -1013,6 +1047,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     let splash: Option<Option<Instant>> = (args.get("splash", 0) == 1).then_some(None);
     let mut app = App {
         time0,
+        stops,
         args,
         gpu: None,
         rt: None,
@@ -1100,6 +1135,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         spectator: false,
         seat: None,
         seat_told: None,
+        store_aboard: None,
+        voyage: None,
         helm: None,
         danger: None,
         hull_struck: None,
@@ -1116,10 +1153,13 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         aboard: None,
         exhaust_at: Instant::now(),
         liftoff: Default::default(),
+        tremor: 0.0,
+        vents_at: 0.0,
         smoking: 0,
         posed_at: Instant::now(),
         jetted: Vec::new(),
         robots: Default::default(),
+        slips: Default::default(),
         carts: Default::default(),
         aim_cart: None,
         carts_late: Vec::new(),
@@ -1130,6 +1170,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         hooks: Default::default(),
         hook: None,
         person: 0,
+        before_helm: None,
         seen: Default::default(),
         strode: 0.0,
         worn: Default::default(),
@@ -1208,7 +1249,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         // `wind=<m/s>`: an east wind to film by on a world with no air (flat=1); a world with air sends its own
         air: Some(wind_arg).filter(|w| *w > 0.0).map(|w| engine::weather::Here { temp: 15.0, wind: [w, 0.0], ..Default::default() }),
         sky: Default::default(),
+        far_sky: Default::default(),
         fall: Default::default(),
+        deep: Default::default(),
         burning: Default::default(),
         vitals: (engine::vitals::MAX, engine::vitals::MAX),
         health_min: engine::vitals::MAX,
@@ -1219,6 +1262,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         ate_at: f64::NEG_INFINITY,
         dead: None,
         water: water::WaterMesh::default(),
+        falls: Default::default(),
         sea: water::Sea::default(),
         wquad_n: 0,
         wquad_opaque: false,
@@ -1307,6 +1351,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         bug_about: 0,
         bug_shot: None,
         bug_said: std::sync::mpsc::channel(),
+        photo: None,
+        photo_grab: false,
+        photo_said: std::sync::mpsc::channel(),
+        gestures: Default::default(),
         crash_noted: f64::NEG_INFINITY,
         beat: Some(watchdog).filter(|&s| s > 0.0).map(|s| engine::watchdog::watch(std::path::Path::new("bugs"), "client frame", Duration::from_secs_f64(s))),
         freeze,
@@ -1346,6 +1394,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         mount: None,
         drone: None,
         drones: Default::default(),
+        rovers: Default::default(),
         watch_sent: None,
         dev: Default::default(),
         sprint_latch: false,
