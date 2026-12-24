@@ -1150,7 +1150,8 @@ The developer: "make rings and dust rings look better". Looks alone, in every wo
 - **From near** (`engine::ringrocks`, `ring_near`): under a kilometre or so the sheet breaks up into lumps and grains, and round the eye stand single rocks of 0.25
   to 15 m, the asteroids' shapes, flashing in the sun. Each goes round as an orbit there does, so a ship that orbits along with them drifts among them and one
   that does not sees them stream by. Each is the same for everyone, by the world's seed and its number.
-- The sun stands 15 degrees over the rings at least (as before): the real ones go dark for years at an equinox.
+- The sun stands 15 degrees over the rings at least (as before): the real ones go dark for years at an equinox. At the equinox itself, where
+  every new world begins, both faces are half lit; before, both were dark, and stayed so for hours of play.
 - Rejected: a picture painted once and laid over them (it blurs from near); rocks out to where the sheet ends (hundreds of thousands).
 - Open: a moon behind the rings is drawn over them, for they are part of the sky; how strong the spokes and the glow of the dust are is a taste call.
 

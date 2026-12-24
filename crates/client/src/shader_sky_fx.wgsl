@@ -688,7 +688,8 @@ fn gi_rings(i: u32, o: vec3f, d: vec3f, s: vec3f, rr: f32, px: f32) -> GiantSeen
     let q = p / rr;
     // (the sun held 15 degrees over them at least: at a planet's equinox the real ones go dark, for years)
     let mu0 = max(abs(s.z), 0.26);
-    let lit_side = o.z * s.z > 0.0;
+    // (at the equinox itself the light slides along them: both faces have half of it, and neither goes out at once)
+    let lit_side = smoothstep(-0.03, 0.03, s.z * sign(o.z));
     let a = 1.0 - exp(-tau / mu);
     let back = mu0 / (mu + mu0) * (1.0 - exp(-tau * (1.0 / mu + 1.0 / mu0)));
     // (seen as slantwise as the sun falls: the limit of the same)
@@ -699,7 +700,7 @@ fn gi_rings(i: u32, o: vec3f, d: vec3f, s: vec3f, rr: f32, px: f32) -> GiantSeen
     let away = acos(clamp(-c, -1.0, 1.0));
     let spot = 1.0 + 0.55 * exp(-away * 22.0) + 0.25 * exp(-away * 3.5);
     // (a little gets through even the thickest, from grain to grain)
-    var l = vec3f(select(1.2 * through + 0.05 * a, 2.5 * back * spot + a * flash * 5.0, lit_side));
+    var l = vec3f(mix(1.2 * through + 0.05 * a, 2.5 * back * spot + a * flash * 5.0, lit_side));
     l += a * exp(-tau * 6.0) * 1.6 * dust_glow(c);
     // the fingers of dust: dark against the ice, bright before the sun
     let much = g.giants[i].ring_more[e.k].z;
@@ -707,7 +708,7 @@ fn gi_rings(i: u32, o: vec3f, d: vec3f, s: vec3f, rr: f32, px: f32) -> GiantSeen
         let sp = much * ring_spokes(i, e.k, r, turns, q, s);
         l = l * (1.0 - 0.42 * sp * smoothstep(0.5, -0.3, c)) + sp * 0.5 * dust_glow(c);
     }
-    l = mix(l, vec3f(a * (0.5 + 14.0 * dust_glow(c))), e.dust);
+    l = mix(l, vec3f(a * (0.5 + 24.0 * dust_glow(c))), e.dust);
     // the planet's shadow over them; its own night side shines on them a little
     l *= 0.012 + 0.988 * ring_sun(q, s);
     out.l = col * l * g.sun_col.rgb * there;
@@ -747,7 +748,7 @@ fn gi_dust(i: u32, o: vec3f, d: vec3f, s: vec3f, rr: f32, px: f32, far: f32) -> 
         }
         l += g.giants[i].ring_col[k].rgb * sum * step * e.z / (1.77 * thick) * 1.875;
     }
-    return l * (0.5 + 14.0 * dust_glow(dot(d, s))) * g.sun_col.rgb;
+    return l * (0.5 + 24.0 * dust_glow(dot(d, s))) * g.sun_col.rgb;
 }
 
 // giant i along d (`g.giants`): its cloud tops and its rings, the nearer over the other
@@ -811,7 +812,7 @@ fn giant(i: u32, d: vec3f, px: f32) -> GiantSeen {
     }
     // the sunlit face of its rings lights its night from over the equator, on the sun's side of them
     if (ringed) {
-        let side = qb.z * sign(dot(m[2], ls0));
+        let side = qb.z * smoothstep(-0.03, 0.03, dot(m[2], ls0) * sign(qb.z)) * sign(qb.z);
         lit += g.giants[i].ring_go.z * smoothstep(0.0, 0.25, side) * (1.0 - smoothstep(0.3, 0.95, side)) * smoothstep(0.1, -0.2, mu) * (0.4 + 0.6 * smoothstep(-1.0, -0.2, mu));
     }
     var col = alb * lit * limb * g.sun_col.rgb * 1.9;
