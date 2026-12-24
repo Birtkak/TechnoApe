@@ -1139,6 +1139,21 @@ Rejected: only real sizes (flashes, seen in the numbers); rocks that travel alon
 Open: a ship that keeps pace with a belt far from any world may see its rocks smear a little while the picture is built up over frames; they cast no
 shadow; the drone and the telescope see them as the eye does.
 
+### Rings are ice and dust, down to the single rock ([draft], 2026-12-24)
+The developer: "make rings and dust rings look better". Looks alone, in every world that has the planet: nothing is saved, sent or met.
+- **From afar** (`ring_at`, `gi_rings` in the sky's shader): ringlets in ringlets, each size left out before it is finer than a pixel, so none springs up; the
+  real gaps (Colombo, Maxwell, Huygens, Cassini, Encke, Keeler); clean ice warm, thin ice grey; a bright spot straight away from the sun; the planet's
+  shadow with a red edge, the rings' on the planet, and their light on its night. Dark spokes go round over Saturn's B with her field.
+- **Dust** (a row's `dust`) has soft edges and glows before the sun. `thick` makes it a cloud one can stand in (8 steps a pixel): Saturn's E round Enceladus,
+  Jupiter's halo and gossamer rings. Jupiter has rings now; Uranus sheets of dust between its narrow ones and the two far ones, the outer blue; Neptune
+  Lassell's sheet, and bright arcs in Adams (`clumps`). All wider or brighter than in truth where they could not be seen otherwise.
+- **From near** (`engine::ringrocks`, `ring_near`): under a kilometre or so the sheet breaks up into lumps and grains, and round the eye stand single rocks of 0.25
+  to 15 m, the asteroids' shapes, flashing in the sun. Each goes round as an orbit there does, so a ship that orbits along with them drifts among them and one
+  that does not sees them stream by. Each is the same for everyone, by the world's seed and its number.
+- The sun stands 15 degrees over the rings at least (as before): the real ones go dark for years at an equinox.
+- Rejected: a picture painted once and laid over them (it blurs from near); rocks out to where the sheet ends (hundreds of thousands).
+- Open: a moon behind the rings is drawn over them, for they are part of the sky; how strong the spokes and the glow of the dust are is a taste call.
+
 ## No longer holds
 
 - (2026-12-23) The gas giant's cloud tops held a player and what was dropped as a floor (0174's step 6a), until the dive was built.

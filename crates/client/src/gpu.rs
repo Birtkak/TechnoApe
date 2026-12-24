@@ -956,7 +956,7 @@ fn a_body_past_fifteen_survives_every_packer_and_shader() {
     assert!(vertex.contains("bodies: array<Body, MAX_BODIES>,") && vertex.contains("far: array<vec4f, MAX_BODIES>,") && vertex.contains("eclipse: array<vec4u, 4>,"));
     assert!(include_str!("overlay.wgsl").contains(&format!("bodies: array<Body, {MAX_BODIES}>,")), "overlay.wgsl's copy of the globals");
     let (bands, rings) = (engine::bodies::BANDS, engine::bodies::RINGS);
-    assert!(vertex.contains(&format!("giants: array<Giant, {MAX_GIANTS}>,")) && vertex.contains(&format!("bands: array<vec4f, {bands}>, rings: array<vec4f, {rings}>, ring_col: array<vec4f, {rings}>,")), "a giant's arrays");
+    assert!(vertex.contains(&format!("giants: array<Giant, {MAX_GIANTS}>,")) && vertex.contains(&format!("bands: array<vec4f, {bands}>, rings: array<vec4f, {rings}>, ring_col: array<vec4f, {rings}>, ring_more: array<vec4f, {rings}>,")), "a giant's arrays");
     // (wgpu's default uniform binding, which the device asks for)
     assert!(std::mem::size_of::<Globals>().is_multiple_of(16) && std::mem::size_of::<Globals>() <= 65536, "{}", std::mem::size_of::<Globals>());
     let all = [vertex, include_str!("shader_light.wgsl"), include_str!("shader.wgsl"), include_str!("shader_water.wgsl"), include_str!("shader_sky_fx.wgsl"), include_str!("shader_models.wgsl"), include_str!("post.wgsl")];
@@ -1302,12 +1302,17 @@ pub(crate) struct GiantGpu {
     pub(crate) collar: [f32; 4],
     /// Its bands' colours, w the wind to the east in their middles, m/s.
     pub(crate) bands: [[f32; 4]; engine::bodies::BANDS],
-    /// Its rings: inner and outer radius over its own, optical depth, grain; and their colours.
+    /// Its rings: inner and outer radius over its own, optical depth, grain; their colours, w the share of fine dust; and half their
+    /// thickness in radii, how clumped, how strong their spokes, how far the clumps have gone round (turns).
     pub(crate) rings: [[f32; 4]; engine::bodies::RINGS],
     pub(crate) ring_col: [[f32; 4]; engine::bodies::RINGS],
-    /// Its northern magnetic pole in its axes, which its aurora lies round, and that light's colour.
+    pub(crate) ring_more: [[f32; 4]; engine::bodies::RINGS],
+    /// Its northern magnetic pole in its axes, which its aurora lies round, w how many of its rings are thick (they stand first), and that light's colour.
     pub(crate) pole: [f32; 4],
     pub(crate) glow: [f32; 4],
+    /// How its rings go round: turns a second at its own radius, the clock (s, to `RING_CLOCK`), how strongly they light its night, and
+    /// the outer edge of the flat ones in its radii.
+    pub(crate) ring_go: [f32; 4],
 }
 /// The balls whose shade is traced anew each frame (`Globals::sk_balls`).
 pub(crate) const SK_BALLS: usize = 8;

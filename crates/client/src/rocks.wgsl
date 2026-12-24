@@ -1,7 +1,7 @@
 // The rocks between the worlds (rocks.rs; engine `belts`): each one of a few shapes of cubes, drawn into the G-buffer with the
 // terrain, lit by the sun alone. A pass of its own shader: it needs nothing of the world's.
 struct Rocks { vp: mat4x4f, sun: vec4f, light: vec4f };
-// at: its middle from the camera (the camera's frame), w the radius; turn: a quaternion; col: its colour, w its own number
+// at: its middle from the camera (the camera's frame), w the radius; turn: a quaternion; col: its colour, w over 0 for clean ice, which flashes in the sun: its own number
 struct Rock { at: vec4f, turn: vec4f, col: vec4f };
 @group(0) @binding(0) var<uniform> r: Rocks;
 @group(0) @binding(1) var<storage, read> rocks: array<Rock>;
@@ -17,6 +17,7 @@ struct Out {
     @location(2) shade: f32,
     @location(3) @interpolate(flat) col: vec3f,
     @location(4) @interpolate(flat) skin: vec3f,
+    @location(5) @interpolate(flat) flash: vec4f, // a face's own small tilt, and how much it flashes
 };
 
 fn turned(q: vec4f, v: vec3f) -> vec3f { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
@@ -49,6 +50,8 @@ fn vs_rock(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     o.skin = turned(k.turn, normalize(m));
     let open = f32((f.y >> (2u * (du + 2u * dv))) & 3u) / 3.0;
     o.shade = mix(0.45, 1.0, open);
+    let h = fract(vec3f(cell.xyz * vec3f(0.7548, 0.5698, 0.4312) + cell.yzx * vec3f(0.2847, 0.6180, 0.3247)) + k.col.w * 13.7) - 0.5;
+    o.flash = vec4f(h, step(1e-6, k.col.w));
     o.col = k.col.rgb * (0.7 + 0.6 * f32((f.y >> 8u) & 255u) / 255.0);
     return o;
 }
@@ -64,6 +67,12 @@ fn fs_rock(i: Out) -> GOut {
     // (the bounce light is left out, albedo 0: nothing stands near it; the stars' light keeps its dark side off black)
     o.direct = vec4f(i.col * i.shade * (r.light.rgb * lit + r.light.w), 1.0);
     o.albedo = vec4f(0.0, 0.0, 0.0, 1.0);
+    // clean ice: each cube's face a little mirror of its own tilt, white where it throws the sun at the eye
+    if (i.flash.w > 0.0 && lit > 0.0) {
+        let m = normalize(i.normal + i.skin * 0.6 + i.flash.xyz * 0.9);
+        let s = max(dot(m, normalize(r.sun.xyz - i.rel / d + vec3f(1e-5))), 0.0);
+        o.direct += vec4f(r.light.rgb * (pow(s, 160.0) * 1.6 + pow(s, 14.0) * 0.05) * i.flash.w * length(i.col), 0.0);
+    }
     // the normal and the distance as shader.wgsl `gb_pack` has them
     let n = i.normal;
     var q = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));

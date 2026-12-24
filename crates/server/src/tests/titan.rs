@@ -12,7 +12,7 @@ type L = Link<ToServer, ToClient>;
 /// player over her landing place, and which body she is.
 fn on_titan() -> (Server, L, usize) {
     use engine::bake::{crusts::Order, titan, Stage};
-    let map = titan::bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Climate], seed: 1, n: 4864, age: 0.05, high: 0.03 });
+    let map = titan::bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Climate], seed: 1, n: 4864, age: 0.05, high: 0.03, version: titan::VERSION });
     let mut w = World::new(256, 64, 7);
     let mut b = engine::world::Body::new(w.bodies[1].centre, 4864, 1).with_map(std::sync::Arc::new(map));
     (b.interior.surface_g, b.air) = (1.35, true);

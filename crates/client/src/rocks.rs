@@ -239,17 +239,18 @@ impl RocksGpu {
 }
 
 /// What hides rocks: a gas planet, which the sky's shader draws as a picture behind everything (from the eye to its middle, its radius, its pole,
-/// and its rings' edges, m; no ring: 0), and the ship the eye is aboard (its middle, how far it reaches).
+/// and the edges of each ring one hardly sees through, m), and the ship the eye is aboard (its middle, how far it reaches).
 struct Before {
-    giants: Vec<(DVec3, f64, DVec3, (f64, f64))>,
+    giants: Vec<(DVec3, f64, DVec3, Vec<(f64, f64)>)>,
     ship: Option<(DVec3, f64)>,
 }
 impl Before {
-    fn hides(&self, at: DVec3) -> bool {
-        self.giants.iter().any(|(c, r, pole, (inner, outer))| {
+    fn hides(&self, at: DVec3, in_ring: bool) -> bool {
+        // (a ring's own rocks are what one sees of it there)
+        !in_ring && self.giants.iter().any(|(c, r, pole, rings)| {
             let k = c.dot(*pole) / at.dot(*pole);
             let ring = (at * k).distance(*c);
-            engine::sky::hidden(DVec3::ZERO, at, &[(*c, *r)]) || ((0.0..1.0).contains(&k) && ring > *inner && ring < *outer)
+            engine::sky::hidden(DVec3::ZERO, at, &[(*c, *r)]) || ((0.0..1.0).contains(&k) && rings.iter().any(|(inner, outer)| ring > *inner && ring < *outer))
         })
     }
     /// How much of a rock of radius `r` at `at` shows for the ship: none that would stand in it.
@@ -270,7 +271,7 @@ fn chosen<'a>(seen: &'a [Seen], turn: glam::DQuat, before: &Before, planes: &[Ve
             let wide = 2.0 * r / far / px;
             let at = (turn * s.from_eye).as_vec3();
             // (a shape's corners reach past its radius)
-            (wide >= LEAST_PX && planes.iter().all(|p| p.truncate().dot(at) + p.w >= -1.8 * r as f32) && !before.hides(s.from_eye)).then_some((s, at, r, wide))
+            (wide >= LEAST_PX && planes.iter().all(|p| p.truncate().dot(at) + p.w >= -1.8 * r as f32) && !before.hides(s.from_eye, s.rock.id.belt == engine::ringrocks::RING)).then_some((s, at, r, wide))
         })
         .collect();
     l.sort_by(|a, b| b.3.total_cmp(&a.3));
@@ -296,7 +297,9 @@ impl App {
         // (out to the view's corners)
         let half = (self.fov().to_radians() / 2.0).tan();
         let corner = 1.0 / (1.0 + half * half * (1.0 + (crate::w() as f64 / crate::h() as f64).powi(2))).sqrt();
-        belts::near(&self.world, x, going, Some((turn.inverse() * self.cam.1, corner)), &mut self.rocks.seen);
+        let look = Some((turn.inverse() * self.cam.1, corner));
+        belts::near(&self.world, x, going, look, &mut self.rocks.seen);
+        engine::ringrocks::near(&self.world, x, going, look, &mut self.rocks.seen);
         if self.rocks.seen.is_empty() {
             return;
         }
@@ -306,8 +309,8 @@ impl App {
                 .filter(|&i| w.bodies[i].gas)
                 .map(|i| {
                     let (p, r, rings) = (w.pose(i, w.time), w.bodies[i].radius, &w.rows[i].rings);
-                    let edge = |e: Option<f32>| e.map_or(0.0, |e| e as f64 * r);
-                    (p.centre - x, r, p.rot * DVec3::Z, (edge(rings.first().map(|e| e.inner)), edge(rings.last().map(|e| e.outer))))
+                    let thick = rings.iter().filter(|e| e.depth > 0.3).map(|e| (e.inner as f64 * r, e.outer as f64 * r)).collect();
+                    (p.centre - x, r, p.rot * DVec3::Z, thick)
                 })
                 .collect(),
             ship: self.aboard.filter(|a| a.1.elapsed().as_secs_f64() < 0.3).and_then(|a| {
@@ -323,7 +326,7 @@ impl App {
                 let first = out.len();
                 for (s, at, r, _) in list.iter().filter(|l| l.0.rock.shape as usize == shape && FROM_PX.iter().position(|p| l.3 >= *p) == Some(fine)) {
                     let c = s.rock.colour;
-                    out.push(RockGpu { at: at.extend(*r as f32).to_array(), turn: (turn * s.turn).as_quat().to_array(), col: [c[0], c[1], c[2], 0.0] });
+                    out.push(RockGpu { at: at.extend(*r as f32).to_array(), turn: (turn * s.turn).as_quat().to_array(), col: [c[0], c[1], c[2], engine::ringrocks::flash(s.rock.id)] });
                 }
                 if out.len() > first {
                     let (face, count) = gpu.rocks.shapes[shape][fine];
@@ -378,12 +381,12 @@ mod tests {
     /// A rock behind a gas planet's disc or its rings is hidden, one beside or before them is not, and none stands in the ship.
     #[test]
     fn what_is_behind_a_giant_is_hidden() {
-        let b = Before { giants: vec![(DVec3::X * 1000.0, 100.0, DVec3::new(0.3, 0.0, 1.0).normalize(), (150.0, 250.0))], ship: Some((DVec3::Y * 30.0, 40.0)) };
-        assert!(b.hides(DVec3::X * 3000.0));
-        assert!(!b.hides(DVec3::X * 700.0));
-        assert!(b.hides(DVec3::new(3000.0, 600.0, 0.0)), "the ring");
-        assert!(!b.hides(DVec3::new(3000.0, 360.0, 0.0)), "between the planet and its ring");
-        assert!(!b.hides(DVec3::new(3000.0, 1200.0, 0.0)) && !b.hides(-DVec3::X * 3000.0));
+        let b = Before { giants: vec![(DVec3::X * 1000.0, 100.0, DVec3::new(0.3, 0.0, 1.0).normalize(), vec![(150.0, 250.0)])], ship: Some((DVec3::Y * 30.0, 40.0)) };
+        assert!(b.hides(DVec3::X * 3000.0, false));
+        assert!(!b.hides(DVec3::X * 700.0, false));
+        assert!(b.hides(DVec3::new(3000.0, 600.0, 0.0), false), "the ring");
+        assert!(!b.hides(DVec3::new(3000.0, 360.0, 0.0), false), "between the planet and its ring");
+        assert!(!b.hides(DVec3::new(3000.0, 1200.0, 0.0), false) && !b.hides(-DVec3::X * 3000.0, false));
         assert_eq!((b.clear(DVec3::Y * 60.0, 7.0), b.clear(DVec3::Y * 200.0, 7.0)), (0.0, 1.0));
     }
 

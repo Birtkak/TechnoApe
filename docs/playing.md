@@ -851,6 +851,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Asteroids drift by on every long trip: thick between Mars and Jupiter and past Neptune, a few everywhere else. They are scenery: a ship goes through
   them. Pictures: `run=stand trip=Terra,Jupiter,540 yaw=35` looks out of a fusion ship 540 s into that crossing (yaw 0: ahead); `rocks=0` leaves them
   out, `rocks_speed=` shows them as from a ship that fast (m/s).
+- Planets' rings: fly into Saturn's and there is ice all round you (it is scenery, a ship goes through it). Keep pace with it and you drift among the rocks.
+  Look at a planet with the sun behind it to see its dust rings glow: Jupiter, Uranus and Neptune have them too. Pictures: `run=stand body=11 at=1,0.4,0.0004
+  eye=<0.75 of its radius>` stands in the thick one, its plane upright before you.
 - Many pictures of one load: `run=stand stops=<file> shot=out/x.png`, a line a picture: `name body=17 at=x,y,z eye=4 pitch=-4 yaw=90 sun=30
   settle=6`; what a line leaves out stays as before. `sun=` picks the time by the sun's height; `over=saturn,14,90` picks the place, where that
   world stands 14 degrees up (`over=sun,...` the sun, `over=magnet,75` the stand's own northern magnetic pole, the side counted from midnight); `over=saturn,14,sun`
