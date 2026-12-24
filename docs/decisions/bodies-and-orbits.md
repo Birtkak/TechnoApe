@@ -942,7 +942,13 @@ cockpit" and "cant really fly since i cant controll yaw and pitch. Add some opti
 
 - Between two worlds the crouch key gets the pilot up, and the strip says so. Chests and workbenches aboard open in flight as on the ground: on the wire
   such a cell is named by a cell in the home's topmost layer (`ship::aboard_cell`), where nothing is built. Who walks about sees where the ship goes and how long yet.
-- A ship in an orbit that stays keeps to it when its pilot gets up, while anyone is aboard. Left by all it lands.
+- A ship in an orbit that stays keeps to it when its pilot gets up.
+- **Over the air a ship waits for who gets out** (2026-12-24, filmed: up from an open cockpit the ship flew home at once and was out of sight in seconds). On any path it
+  goes on with its engines off while a living player is within 1 km; with match speed on it holds its place while it has 30 % of its tanks. It lands by itself when it reaches the
+  air, when braking cannot wait, a minute after everybody has gone (in an orbit that stays, not while somebody who left the server was aboard), or when its pilot picked a landing on the map.
+- **Who got out of a ship over the air floats along with it** up to 150 m off (`phys::along`), and so does who comes within 30 m of one with an empty helm: at rest beside it, the walk keys move
+  round it, jump and the down key up and down. As it sets out or lands they are taken in, and who leaves the server out there is found aboard. The walk stops every sideways speed at once, so without this the waiting ship still left them. It carries them when its engines push too. *Dropped: keeping one's own
+  speed, true to nature: nobody without a jet suit would get back in.*
 - **Manual flight** (Y, for V is the emotes, `engine::attitude`): keys turn the ship itself and its engines push only the way they point; the computer can hold still, prograde,
   retrograde, radial out or in, normal or antinormal, on 1 to 7, with the names and signs of KSP. The directions go by the velocity against the stars over
   1,500 m, over the ground below. The pilot's view turns with the ship. The other way of flying stays the default.

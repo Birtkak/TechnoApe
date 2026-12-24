@@ -726,7 +726,7 @@ impl Server {
                 c.sent_seat = c.seat;
                 c.link.send(ToClient::Seat(c.seat.map(|(s, t)| (s.to_array(), t.to_array()))));
             }
-            c.link.send(ToClient::You { step: c.acked, me: c.phys, time: self.world.time, warp: self.warp as f64, hunger: c.vitals.hunger, push: c.phys.push });
+            c.link.send(ToClient::You { step: c.acked, me: c.phys, time: self.world.time, warp: self.warp as f64, hunger: c.vitals.hunger, push: c.phys.push, beside: c.phys.beside });
         }
         // a death is an event (`Died`), and so is the pile its respawn lays (`Laid`, the Respawn arm)
         // shortcut: neither has an effect or a sound yet; one each when the developer asks for them
@@ -1363,7 +1363,7 @@ impl Server {
             })
             .collect();
         for c in &self.clients {
-            if let Some(line) = dust.get(self.world.nearest(c.phys.pos)).and_then(Option::as_ref) {
+            if let Some(line) = dust.get(self.world.near(c.phys.pos)).and_then(Option::as_ref) {
                 c.link.send(ToClient::Chat(line.clone()));
             }
         }
@@ -1396,7 +1396,7 @@ impl Server {
                     c.shade = radiation::shade(&self.world, eye, up);
                     c.glow = reactors.iter().map(|b| radiation::reactor(&self.world, eye, *b)).sum();
                     let was = c.sky[1] > 0.01;
-                    c.sky = radiation::sky(air, self.world.field(self.world.nearest(eye)));
+                    c.sky = radiation::sky(air, self.world.field(self.world.near(eye)));
                     c.belt = radiation::belts(&self.world, eye);
                     // (in a ship in flight what it weighs shields, and out between bodies nothing else does: `dangers`)
                     let hull = crate::dangers::aboard(&self.ships, &self.world, eye);

@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0039;
+pub const PROTOCOL: u32 = 0x7A_003A;
 
 impl ToServer {
     /// This build's first message.
@@ -274,7 +274,7 @@ pub enum ToClient {
     /// `hunger`: the server's, exactly, after that step (ADR 0118): the client predicts it across its later steps
     /// with the same drain, so it refuses a sprint at the step the server will.
     /// `push`: `Player::push`, which the player's own bytes leave out.
-    You { step: u32, me: crate::phys::Player, time: f64, warp: f64, hunger: f64, push: glam::DVec3 },
+    You { step: u32, me: crate::phys::Player, time: f64, warp: f64, hunger: f64, push: glam::DVec3, beside: Option<u32> },
     /// This player's mode, slots (`items::SLOTS`) and bucket water (`liquid::U` a block), sent on join, change and
     /// after every `Items`. shortcut: whole list (under 40 slots), not deltas.
     Inventory { creative: bool, slots: Vec<crate::items::Slot>, water: u32 },

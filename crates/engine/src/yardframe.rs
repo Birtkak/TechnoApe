@@ -227,7 +227,12 @@ impl World {
 
     /// Whether `pos` is aboard a body that is no yard.
     pub fn on_ship(&self, pos: DVec3) -> bool {
-        self.rigid.deck(pos).is_some_and(|b| !self.frames.0.iter().any(|f| { let l = b.to_local(f.porch); l.cmpge(DVec3::ZERO).all() && l.cmplt(b.dims.as_dvec3()).all() }))
+        self.rigid.deck(pos).is_some_and(|b| !self.is_yard(b))
+    }
+
+    /// Whether `b` is the body of a yard that hangs in its frame.
+    pub fn is_yard(&self, b: &crate::rigid::Rigid) -> bool {
+        self.frames.0.iter().any(|f| { let l = b.to_local(f.porch); l.cmpge(DVec3::ZERO).all() && l.cmplt(b.dims.as_dvec3()).all() })
     }
 
     /// The yards that hang now: only what changed is made anew.

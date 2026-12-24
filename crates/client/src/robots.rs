@@ -200,6 +200,32 @@ mod tests {
         assert!(laid.0.is_empty(), "nothing is left of it");
     }
 
+    /// Looking one way draws, of the robots all round, just those that way, each as with no view given.
+    #[test]
+    fn robots_out_of_the_view_are_not_posed() {
+        let w = World::new(768, 256, 1);
+        let b = &w.bodies[0];
+        let home = w.air_over_ground(0, b.spawn);
+        let me = w.block_centre(home);
+        let mut m = crate::models::tests::all_shipped();
+        let mut r = Robots::default();
+        let cell = |x: i32, y: i32| Block { pos: home.pos + glam::IVec3::new(x, y, 0), ..home };
+        r.told(&w, (0..200).map(|k| Seen { id: k as u32, kind: robots::Kind::Cargo, from: cell(k % 40 - 20, k / 5 - 20), to: cell(20 - k % 37, 12 - k / 9), secs: 6.0, went: (k % 50) as f32 * 0.1, holds: 0 }).collect(), vec![], vec![]);
+        m.piles = r.shown(&w, me, &m).0;
+        let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
+        let cams = vec![(me, glam::DMat3::IDENTITY); w.bodies.len()];
+        let mut drawn = |planes| {
+            m.planes = planes;
+            m.frame(&w, &cams, 0, (me, DVec3::X, b.spawn), 0.0, None, &[], &mut fx, &mut audio);
+            m.pieces.iter().map(|p| p.x).collect::<Vec<_>>()
+        };
+        let side = glam::Vec4::new(1.0, 0.0, 0.0, -8.0);
+        let (all, some) = (drawn(None), drawn(Some([side; 6])));
+        assert!(!some.is_empty() && some.len() < all.len() * 3 / 4, "{} of {}", some.len(), all.len());
+        assert!(some.iter().all(|x| all.contains(x)), "drawn otherwise");
+        assert!(all.iter().filter(|x| x[0][3] > 8.0).all(|x| some.contains(x)), "one in the view is missing");
+    }
+
     /// What a thousand robots near the player, each with a load, cost the frame thread (the developer, 2026-12-23: "a 1000 robots going
     /// around"): placing them, and their models' pieces (`cargo test -p client --lib a_thousand_robots_drawn -- --ignored --nocapture`).
     #[test]

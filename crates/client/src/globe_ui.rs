@@ -806,7 +806,7 @@ impl App {
     pub(crate) fn globe_busy(&self) -> Option<Vec<places::Line>> {
         let h = self.helm.filter(|h| h.eta > 0.0)?;
         let name = |b: usize| self.world.rows.get(b).map_or(String::new(), |r| r.name.clone());
-        Some(vec![line(Sign::Do, ways::doing(&h, &name(self.world.nearest(self.me.pos)), |b| name(b as usize)), WHITE), line(Sign::Time, ways::clock(h.eta), WHITE)])
+        Some(vec![line(Sign::Do, ways::doing(&h, &name(self.world.near(self.me.pos)), |b| name(b as usize)), WHITE), line(Sign::Time, ways::clock(h.eta), WHITE)])
     }
 
     /// The card's words and key about a trip to `to` with the ship flown; `without`: what is said with none.
