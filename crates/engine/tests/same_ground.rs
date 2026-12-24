@@ -287,7 +287,7 @@ const NEW_CAVES: [&str; 17] = [
     "Titania 3386 569c5fe2d6354dfa",
     "Oberon 5965 69ff28739770b4f8",
     "Triton 5442 62b82978cb5c7841",
-    "Proteus 248 7bbba2478ef809ea",
+    "Proteus 248 9ae1e12a5837ce2c",
     "Pluto 181 64f36fe3479b8da6",
 ];
 
