@@ -1115,17 +1115,19 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer, the vacuum pump, the two
     // boilers, and the Electric age's ore washer, centrifuge, arc furnace, crystal puller, chip fab, chemical reactor, arc welder, lathe, milling
     // machine, assembler, aluminium smelter and refinery column, and the rocket parts' hydraulic press, extruder, machining centre, autoclave,
-    // industrial assembler, cryocooler, ball mill, flotation cell, induction furnace and rocket works, the machine works, Mars's Sabatier reactor, and the methane pump and plume catcher of Saturn's moons, which run only their own works,
+    // industrial assembler, cryocooler, ball mill, flotation cell, induction furnace and rocket works, the machine works, Mars's Sabatier reactor, and the methane pump and plume catcher of Saturn's moons, and the isotope column of Jupiter's, which run only their own works,
     // and the three generators, which run none)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block) || engine::boiler::formed(f.block)).count();
-    assert!(machines == 40 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 41 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     // (and in batches in the induction furnace, a machine)
     let induction = Cat::Machine(RECIPES.furnaces.iter().position(|f| f.block == id("induction furnace")).unwrap());
+    // (and beside europium from Europa's vent sulfide, ADR 0648)
+    let reactor = Cat::Machine(RECIPES.furnaces.iter().position(|f| f.block == id("chemical reactor")).unwrap());
     let mut s = Shown::default();
     // the metals melt in a crucible in a fire (ADR 0324): copper at 1085, tin at 232 alike; copper's nine nuggets
     // also make an ingot at the bench (ADR 0326)
     s.show(id("copper ingot"), false);
-    assert_eq!(s.cats(), [Cat::Bench, Cat::Crucible, induction]);
+    assert_eq!(s.cats(), [Cat::Bench, Cat::Crucible, reactor, induction]);
     s.show(id("tin ingot"), false);
     assert_eq!(s.cats(), [Cat::Crucible, induction]);
     // iron at 1400: the bloomery's, and from taenite at 1460 the first fire past it, the electric furnace; charcoal at 400: a campfire's
