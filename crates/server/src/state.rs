@@ -478,6 +478,7 @@ impl Server {
         s.load_rovers(&save.rovers);
         s.load_carried(&save.carried);
         s.load_aims(&save.aims);
+        s.load_ends(&save.ends);
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
         // ground), and those the water slowed sink on (ADR 0396); a lava bomb keeps to the solver
         let bomb = engine::blocks::BLOCKS.id("lava bomb");
@@ -690,6 +691,7 @@ impl Server {
             carried: self.carried_file(),
             aims: self.aims_file(),
             weight: self.weigh_file(),
+            ends: self.ends_file(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {
@@ -867,6 +869,10 @@ impl Server {
         let aims = self.aims_file();
         if !aims.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&aims).unwrap());
+        }
+        let ends = self.ends_file();
+        if !ends.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&ends).unwrap());
         }
         let lifters = self.elevators_file();
         if lifters != crate::elevator::Saves::default() {

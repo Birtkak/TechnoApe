@@ -9,7 +9,7 @@ use engine::world::Block;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-// The flags' bits, 31 down, and what is left: 0 and 12 to 14 are free.
+// The flags' bits, 31 down, and what is left: 0, 12 and 13 are free.
 // A branch takes the lowest free one and strikes it here.
 
 /// A save of 21 or older holds a world of a generation no longer played (ADR 0470): refused unread, by its version.
@@ -81,6 +81,8 @@ const CARRIED_BIT: u32 = 1 << 2;
 const AIMS_BIT: u32 = 1 << 11;
 /// The flags' bit that says what the bodies' edits weigh (ADR 0661 a body's mass counts what is dug) follows those places.
 const WEIGHT_BIT: u32 = 1 << 1;
+/// The flags' bit that says how the crossings under way begin and end (ADR draft-real-autopilot) follows what the edits weigh.
+const ENDS_BIT: u32 = 1 << 14;
 
 /// A save of this version (27, and 26).
 /// `Save<[u8; 2]>` is 25, `Save<[u8; 2], ()>` 24, `Save<[u8; 1], ()>` 23, `Save<(), ()>` 22 (`()` is no bytes).
@@ -254,6 +256,9 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// What the bodies' edits weigh and the cells still to be weighed (`server::weight`), last, flagged by `WEIGHT_BIT`; written only when any is.
     #[serde(skip)]
     pub weight: crate::weight::WeighFile,
+    /// How the crossings under way begin and end (`server::autopilot`), after those, flagged by `ENDS_BIT`; written only when there is any.
+    #[serde(skip)]
+    pub ends: Vec<(u32, engine::transfer::Ends)>,
 }
 
 /// The heat each cube of rock has lost to wells, J, by its corner's key, and each air liquefier's tanks (nitrogen, oxygen, argon), units.
@@ -336,8 +341,8 @@ pub fn registry() -> Vec<(u16, String)> {
 impl<P, H> Save<P, H> {
     /// This save with `pieces` and `dev_heat` in place of its own (another version's layout).
     fn with<Q, D>(self, pieces: Q, dev_heat: D) -> Save<Q, D> {
-        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight } = self;
-        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight }
+        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, ends } = self;
+        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, ends }
     }
 }
 
@@ -346,7 +351,7 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
         let mut b = postcard::to_allocvec(self).expect("a save serialises");
         let land = self.land.is_some();
         let steam = self.steam != Default::default();
-        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || !self.pipes.is_empty() || steam || !self.charge.is_empty() || !self.cable_heat.is_empty() || !self.pipe_heat.is_empty() || self.works != Works::default() || !self.balloons.is_empty() || !self.spans.is_empty() || self.cooling != Default::default() || !self.pipe_kinds.is_empty() || !self.belts.is_empty() || self.ships != Default::default() || self.robots != Default::default() || self.elevators != Default::default() || !self.holes.is_empty() || self.yards != Default::default() || !self.quiet.is_empty() || !self.cranes.is_empty() || !self.rovers.is_empty() || !self.carried.is_empty() || !self.aims.is_empty() || self.weight != Default::default() || !self.old_ends.is_empty() || self.airships != Default::default() || land;
+        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || !self.pipes.is_empty() || steam || !self.charge.is_empty() || !self.cable_heat.is_empty() || !self.pipe_heat.is_empty() || self.works != Works::default() || !self.balloons.is_empty() || !self.spans.is_empty() || self.cooling != Default::default() || !self.pipe_kinds.is_empty() || !self.belts.is_empty() || self.ships != Default::default() || self.robots != Default::default() || self.elevators != Default::default() || !self.holes.is_empty() || self.yards != Default::default() || !self.quiet.is_empty() || !self.cranes.is_empty() || !self.rovers.is_empty() || !self.carried.is_empty() || !self.aims.is_empty() || self.weight != Default::default() || !self.ends.is_empty() || !self.old_ends.is_empty() || self.airships != Default::default() || land;
         let looks = !self.looks.is_empty() || rigid;
         let gens = !self.gens.is_empty() || looks;
         let ground = self.ground != GroundTail::default() || gens;
@@ -473,6 +478,9 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             if self.weight != Default::default() {
                 flags |= WEIGHT_BIT;
             }
+            if !self.ends.is_empty() {
+                flags |= ENDS_BIT;
+            }
             b.extend(postcard::to_allocvec(&(flags, &self.rigid)).expect("the bodies serialise"));
             if flag {
                 b.extend(postcard::to_allocvec(&more).expect("the loose stacks serialise"));
@@ -557,6 +565,9 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             }
             if self.weight != Default::default() {
                 b.extend(postcard::to_allocvec(&self.weight).expect("the weights serialise"));
+            }
+            if !self.ends.is_empty() {
+                b.extend(postcard::to_allocvec(&self.ends).expect("the ends serialise"));
             }
         }
         if let Some(l) = &self.land {
@@ -664,6 +675,7 @@ impl Save {
         tail(rest, flags & CARRIED_BIT != 0, "carried ships unread, they fly by themselves", &mut s.carried);
         tail(rest, flags & AIMS_BIT != 0, "picked landing places unread, ships land where they come down", &mut s.aims);
         tail(rest, flags & WEIGHT_BIT != 0, "what the edits weigh unread, weighed again from the edits", &mut s.weight);
+        tail(rest, flags & ENDS_BIT != 0, "how the ships' ways begin and end unread, they go straight up and down", &mut s.ends);
         // the water cycle's land (ADR 0236 stage 3): unread, it starts from the bake's rest
         if more(rest) {
             match postcard::from_bytes(rest.b) {

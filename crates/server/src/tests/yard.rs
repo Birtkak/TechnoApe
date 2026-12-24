@@ -612,9 +612,14 @@ fn a_huge_ship_orbits_just_over_the_air() {
     // a trip begins from where it lies, with those engines too
     throw(&mut s, 1520.0, 0.0);
     s.ships[0].to = Some(s.world.find("Luna").unwrap() as u16);
-    run(&mut s, 1.0);
+    let mut t = 0;
+    while s.ships[0].cross.is_none() && t < 300 {
+        run(&mut s, 1.0);
+        t += 1;
+    }
+    println!("off after {t} s: {:?}", s.ships[0].flight);
     assert!(s.ships[0].cross.is_some(), "{:?}", chat(&l));
-    (s.ships[0].cross, s.ships[0].to) = (None, None);
+    (s.ships[0].cross, s.ships[0].to, s.ships[0].ends) = (None, None, None);
     s.ships[0].craft.thrust = strong;
     // empty it cannot, and lies on the air's end
     s.ships[0].flight.fuel = 0.0;

@@ -789,7 +789,7 @@ fn a_ship_leaves_every_world_and_lands_on_it() {
         let rise = |s: &mut Server, m: f64| {
             c.send(ToServer::Bound(Some(0)));
             let mut t = 0;
-            while s.ships[0].cross.is_none() && high(s) < m && secs(t) < 90 {
+            while s.ships[0].cross.is_none() && high(s) < m && secs(t) < 400 {
                 s.tick();
                 t += 1;
             }

@@ -66,6 +66,7 @@ mod elevator;
 mod balloons;
 mod dangers;
 mod ships;
+mod autopilot;
 mod sites;
 mod places;
 mod airships;

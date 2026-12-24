@@ -1327,9 +1327,12 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     // stroke moved along the look at all (5 cm/s), not held against a wall
     let sprinted = sprint_share > 0.0 && (p.pos - start).dot(fwd) > WALK * sprint_share * dt * 1.05
         || stroke && (p.pos - start).dot(look) > 0.05 * dt;
-    // out of a body's sphere of influence, or into one (ADR 0022): the body turns with the frame (beside a ship, when that crosses: `along`)
-    let turned = if p.beside.is_none() { world.reframe(&mut p.pos, &mut p.vel) } else { None };
-    if let Some(r) = turned {
+    // out of a body's sphere of influence, or into one (ADR 0022): the body turns with the frame (beside or aboard a ship, when that crosses:
+    // `along`, `carried`; a few metres further out than its ship one was taken out of it at the border)
+    let (mut to, mut v) = (p.pos, p.vel);
+    let turned = if p.beside.is_none() { world.reframe(&mut to, &mut v) } else { None };
+    if let Some(r) = turned.filter(|_| world.rigid.deck(p.pos).is_none()) {
+        (p.pos, p.vel) = (to, v);
         (p.fwd, p.up, p.push) = (r * p.fwd, r * p.up, r * p.push);
     }
     sprinted

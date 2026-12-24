@@ -110,6 +110,7 @@ pub mod structures;
 pub mod tether;
 pub mod textures;
 pub mod thermal;
+pub mod transfer;
 pub mod trim;
 pub mod vents;
 pub mod vitals;

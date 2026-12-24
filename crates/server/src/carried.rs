@@ -230,7 +230,7 @@ impl Server {
         let goal = s.to.map(Goal::of);
         // off it: a jump, or a goal elsewhere once the tanks are as full as they get; between two bodies nothing leaves
         let on = goal != Some(Goal::host(a.host)) && !(matches!(goal, Some(Goal::Via(_))) && matches!(a.fuel, Dock::Away | Dock::Filling));
-        if h.cross.is_none() {
+        if h.cross.is_none() && h.auto.is_none() {
             a.leaves |= rise || on;
         } else {
             // (one on its way off comes down again, and where it was to go is asked anew over there)
