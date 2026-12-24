@@ -305,6 +305,11 @@ impl Loaded {
         (s, lay, [a.min(b), a.max(b)])
     }
 
+    /// A ball that holds it whatever its clips do, in its cell's metres: round it at rest, three times as wide and 2 m more.
+    fn reach(&self) -> (Vec3, f32) {
+        ((self.bounds[0] + self.bounds[1]) * 0.5, self.bounds[0].distance(self.bounds[1]) * 1.5 + 2.0)
+    }
+
     /// The size of its cell in a hand, m: its file's, or `ITEM_M`, less for a model of several blocks (a chip fab, 4 m wide, filled the
     /// view: bugs/2026-12-23_19-45-05).
     fn hand_m(&self) -> f32 {
@@ -2131,6 +2136,8 @@ pub struct Models {
     pub lifted: Vec<(Block, f32)>,
     /// The star telescope looked through ([draft]): not drawn, its tube in the view a dark bar across the sky.
     pub hidden: Option<Block>,
+    /// The view's planes, camera-relative (inside where the dot is 0 or more): only what may show is drawn. None: all.
+    pub planes: Option<[glam::Vec4; 6]>,
     blown: f64,
     rx: Receiver<Vec<Loaded>>,
     /// Dressed looks made on a worker (`dressed`, ADR 0300), the names asked for, and the model buffer's quads in use,
@@ -2336,6 +2343,7 @@ impl Models {
             wind: [0.0; 2],
             lifted: Vec::new(),
             hidden: None,
+            planes: None,
             blown: 0.0,
             hand_fx: Default::default(),
             held: Vec::new(),
@@ -2728,8 +2736,15 @@ impl Models {
         let dt = (t - std::mem::replace(&mut self.paced, t)).clamp(0.0, 1.0);
         self.paces.iter_mut().zip(0..).for_each(|(c, l)| *c = (*c + dt * engine::shaft::pace(l)) % 3600.0);
         self.blown = (self.blown + dt * breeze(self.wind[0].hypot(self.wind[1]))) % 3600.0;
+        // (the models by name: a big factory asks for thousands a frame among the hundreds)
+        let mut names: HashMap<&str, usize> = HashMap::with_capacity(self.list.len());
+        for (m, (l, _)) in self.list.iter().enumerate() {
+            names.entry(&l.name).or_insert(m);
+        }
+        let by_name = |n: &str| names.get(n).copied();
+        // (which of the states a placed model plays by itself each has: `placed`, `wind`, `vane`, `over fire`)
+        let own: Vec<[bool; 4]> = self.list.iter().map(|(l, _)| [PLACED, WIND, VANE, OVER_FIRE].map(|n| l.life.states.iter().any(|s| s.name == n))).collect();
         // the models asked into a state: (cell, model, state, clock)
-        let by_name = |n: &str| self.list.iter().position(|(l, _)| l.name == n);
         // (the states borrowed, never a String per cell per frame)
         let mut asked: Vec<(Block, usize, &str, f64)> = Vec::new();
         if let (Some((name, _, _)), Some(st)) = (&self.spec, &self.spec_state) {
@@ -2761,7 +2776,7 @@ impl Models {
         // 0117); a flame under water or without oxygen is out (`World::flame_out`)
         for (b, id) in &world.models {
             let Some(d) = BLOCKS.get(*id).filter(|_| !self.states.contains_key(b)) else { continue };
-            let Some(m) = d.model.as_deref().and_then(by_name).filter(|m| self.list[*m].0.life.states.iter().any(|s| s.name == PLACED)) else { continue };
+            let Some(m) = d.model.as_deref().and_then(by_name).filter(|m| own[*m][0]) else { continue };
             let c = world.block_centre(*b);
             if (c - cams[b.body as usize].0).length() < NEAR_M && !(d.flame && world.flame_out(*b)) {
                 asked.push((*b, m, PLACED, t));
@@ -2773,18 +2788,18 @@ impl Models {
         for (b, id) in &world.models {
             let Some(d) = BLOCKS.get(*id).filter(|_| !self.states.contains_key(b)) else { continue };
             let Some(m) = d.model.as_deref().and_then(by_name) else { continue };
-            let has = |n: &str| self.list[m].0.life.states.iter().any(|s| s.name == n);
+            let [placed, wind, vane, over] = own[m];
             // (states first: most placed models have none, and a cell's centre isn't free; family 6 review)
-            if has(PLACED) || !(has(WIND) || has(VANE) || has(OVER_FIRE)) || (world.block_centre(*b) - cams[b.body as usize].0).length() >= NEAR_M {
+            if placed || !(wind || vane || over) || (world.block_centre(*b) - cams[b.body as usize].0).length() >= NEAR_M {
                 continue;
             }
             // (each a little out of step with its neighbour, by its cell)
             let step = (b.pos.x * 7 + b.pos.y * 13).rem_euclid(10) as f64 * 0.11;
-            if has(WIND) || has(VANE) {
-                if let Some((st, at)) = by_wind(world, *b, has(WIND), has(VANE), self.wind, self.blown, step) {
+            if wind || vane {
+                if let Some((st, at)) = by_wind(world, *b, wind, vane, self.wind, self.blown, step) {
                     asked.push((*b, m, st, at));
                 }
-            } else if has(OVER_FIRE) && over_fire(world, *b, &|c| self.states.get(&c).is_some_and(|s| s != "turning")) {
+            } else if over && over_fire(world, *b, &|c| self.states.get(&c).is_some_and(|s| s != "turning")) {
                 asked.push((*b, m, OVER_FIRE, t));
             }
         }
@@ -2898,8 +2913,8 @@ impl Models {
         self.held = held.into_iter().map(|h| h.0).collect();
         // what to draw: (model, clip, time, its cell's frame or the hand's, in the camera's frame)
         let mut inst: Vec<Vec<(Option<usize>, f64, Mat4, u32, f32)>> = vec![Vec::new(); self.list.len()];
-        let by_name = |n: &str| self.list.iter().position(|(l, _)| l.name == n);
-        let idle = |m: usize| self.list[m].0.model.clips.iter().position(|c| c.name == "idle");
+        let idles: Vec<Option<usize>> = self.list.iter().map(|(l, _)| l.model.clips.iter().position(|c| c.name == "idle")).collect();
+        let idle = |m: usize| idles[m];
         // (by model and place in its instances: whether its fire burns, and what its gauge shows, bar; none listed, neither)
         let mut alight: std::collections::HashMap<(usize, usize), (bool, f32)> = Default::default();
         let burns = |st: Option<&String>| st.is_some_and(|s| s == "lit" || s == "working");
@@ -3393,6 +3408,19 @@ impl Models {
                 continue;
             }
             let (l, parts) = &self.list[m];
+            // those in the view: past it nothing of them shows (no ray meets a piece)
+            let (mid, reach) = l.reach();
+            let seen: Vec<bool> = list
+                .iter()
+                .enumerate()
+                .map(|(k, (_, _, x, _, s))| {
+                    let x = *x * about_floor(*s);
+                    let long = x.x_axis.length().max(x.y_axis.length()).max(x.z_axis.length());
+                    let (c, r) = (x.transform_point3(mid), reach * long);
+                    // (nor one with a pose of its own, a fallen body: it may lie anywhere)
+                    [held, held_off].contains(&Some((m, k))) || rag_poses.contains_key(&(m, k)) || self.planes.is_none_or(|v| v.iter().all(|p| p.truncate().dot(c) + p.w >= -r))
+                })
+                .collect();
             // the bare arm: its part and the parts hung from it, at rest
             let arm = |mut i: usize| loop {
                 match bare {
@@ -3423,7 +3451,7 @@ impl Models {
                 let on = sides[k];
                 *each[on as usize & 63].get_or_insert_with(|| parts.iter().enumerate().filter(|(pi, p)| p.1 > 0 && shows(l.links.get(*pi).copied().unwrap_or(0), on)).count())
             };
-            if self.pieces.len() + (0..list.len()).map(&mut count).sum::<usize>() > MAX_PIECES {
+            if self.pieces.len() + (0..list.len()).filter(|k| seen[*k]).map(&mut count).sum::<usize>() > MAX_PIECES {
                 continue;
             }
             // each one's scale about its cell's floor centre (a creature's in its cells only, never in hand or as a particle)
@@ -3438,10 +3466,14 @@ impl Models {
                 p
             };
             let mut plain: Option<(Option<usize>, f64, u8, Rc<Vec<Mat4>>)> = None;
+            let none = Rc::new(Vec::new());
             let poses: Vec<Rc<Vec<Mat4>>> = list
                 .iter()
                 .enumerate()
                 .map(|(k, (c, t, _, _, _))| {
+                    if !seen[k] {
+                        return none.clone();
+                    }
                     let posed = || l.model.pose(c.map(|c| l.model.clips[c].name.as_str()), *t as f32);
                     let rag = rag_poses.remove(&(m, k));
                     let own = rag.is_some() || shown_by.contains_key(&(m, k)) || tweaks.contains_key(&(m, k)) || alight.contains_key(&(m, k)) || bores.contains_key(&(m, k)) || [held, held_off].contains(&Some((m, k)));
@@ -3487,26 +3519,39 @@ impl Models {
                     Rc::new(p)
                 })
                 .collect();
+            // each one's own words, looked up once and not once a part: (its place, its frame, its body's word, `_p`, its water's
+            // tint, whether it burns, whether a part of it can be shown as nothing)
+            let each: Vec<(usize, Mat4, u32, [u32; 2], u32, bool, bool)> = list
+                .iter()
+                .enumerate()
+                .filter(|(k, _)| seen[*k])
+                .map(|(k, (_, _, x, body, s))| {
+                    let at = (m, k);
+                    // (a figure too: its own shadow's boxes would shade it, ADR 0208)
+                    let mine = [held, held_off].contains(&Some(at));
+                    let hand = if mine { self.hand } else { tweaks.get(&at).map_or(0, |w| w.pass) };
+                    // (bit 0: the first person's view model, drawn in front of the world; bit 1 a fire or a light, `BURNS`; bits 8-15 its red flash, 16-23 its cracks; vs_model)
+                    let look = mine as u32 | flashes.get(&at).copied().unwrap_or(0) << 8 | cracked.get(&at).copied().unwrap_or(0) << 16;
+                    let tint = bores.get(&at).map_or(0, |s| s.tint);
+                    (k, *x * sc(*s), crate::fx::slot_word(on(*body as usize) as u16), [hand, look], tint, alight.get(&at).is_some_and(|a| a.0), shown_by.contains_key(&at))
+                })
+                .collect();
             for (pi, (q0, nq)) in parts.iter().enumerate() {
                 if *nq == 0 {
                     continue;
                 }
                 let first = self.pieces.len() as u32;
+                // (a clear pipe's water part tinted by its liquid, bits 24-31, `tint_of`)
+                let water = l.model.parts.get(owner(pi)).is_some_and(|p| p.name == WATER);
                 let fire = l.model.parts.get(owner(pi)).is_some_and(|p| p.name == FIRE);
                 let lit = fire || l.model.parts.get(owner(pi)).is_some_and(|p| p.name == GLOW);
-                for (k, (_, _, x, body, s)) in list.iter().enumerate() {
-                    if !shown(pi, k) || shown_by.contains_key(&(m, k)) && poses[k][pi] == Mat4::ZERO || fire && !alight.get(&(m, k)).is_some_and(|a| a.0) {
+                for &(k, ref x, own_slot, [hand, look], tint, burns, blank) in &each {
+                    if !shown(pi, k) || blank && poses[k][pi] == Mat4::ZERO || fire && !burns {
                         continue;
                     }
-                    let r = (*x * sc(*s) * poses[k][pi]).transpose();
-                    // (a figure too: its own shadow's boxes would shade it, ADR 0208)
-                    let mine = [held, held_off].contains(&Some((m, k)));
-                    let hand = if mine { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.pass) };
-                    // (bit 0: the first person's view model, drawn in front of the world; bit 1 a fire or a light, `BURNS`; bits 8-15 its red flash, 16-23 its cracks; vs_model)
-                    // (a clear pipe's water part tinted by its liquid, bits 24-31, `tint_of`)
-                    let tint = bores.get(&(m, k)).filter(|_| l.model.parts.get(owner(pi)).is_some_and(|p| p.name == WATER)).map_or(0, |s| s.tint);
-                    let look = mine as u32 | lit as u32 * BURNS | flashes.get(&(m, k)).copied().unwrap_or(0) << 8 | cracked.get(&(m, k)).copied().unwrap_or(0) << 16 | tint << 24;
-                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(on(*body as usize) as u16), _p: [hand, look] });
+                    let r = (*x * poses[k][pi]).transpose();
+                    let look = look | lit as u32 * BURNS | if water { tint << 24 } else { 0 };
+                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: own_slot, _p: [hand, look] });
                 }
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {
                     let r = (x * rest[pi]).transpose();
@@ -5323,6 +5368,22 @@ want {want:?}");
                     }
                     if name == "step gear" && LINKS[k].0 == "link+z" {
                         assert_eq!(Some(d), engine::shaft::axis(id), "{row}: its arrow points to its fast end");
+                    }
+                }
+            }
+        }
+    }
+
+    /// No clip carries a part out of the ball its model is left out of the view by.
+    #[test]
+    fn every_clip_stays_in_its_models_reach() {
+        for (l, _) in &all_shipped().list {
+            let (mid, r) = l.reach();
+            for c in l.model.clips.iter().map(|c| Some(c.name.as_str())).chain([None]) {
+                for t in 0..40 {
+                    for (at, u, v, ..) in crate::guide::posed_quads(l, c, t as f32 * 0.13, true) {
+                        let far = [at, at + u, at + v, at + u + v].map(|p| p.distance(mid)).into_iter().fold(0.0, f32::max);
+                        assert!(far <= r, "{} in {c:?}: {far} m of {r}", l.name);
                     }
                 }
             }
