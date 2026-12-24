@@ -832,7 +832,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - `murk=0` leaves Titan's and Venus's haze out, `jets=0` the drawn jets and geysers.
 - Many pictures of one load: `run=stand stops=<file> shot=out/x.png`, a line a picture: `name body=17 at=x,y,z eye=4 pitch=-4 yaw=90 sun=30
   settle=6`; what a line leaves out stays as before. `sun=` picks the time by the sun's height; `over=saturn,14,90` picks the place, where that
-  world stands 14 degrees up (`over=sun,...` the sun, `over=magnet,75` the stand's own northern magnetic pole, the side counted from midnight).
+  world stands 14 degrees up (`over=sun,...` the sun, `over=magnet,75` the stand's own northern magnetic pole, the side counted from midnight); `over=saturn,14,sun`
+  with `sun=` waits until it is well lit there, the sun up behind you. `from_sun=150` picks the yaw, 150 degrees round from the sun (180 has it at your back).
 
 ## The small moons and the icy ones ([draft])
 

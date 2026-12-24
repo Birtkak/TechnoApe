@@ -675,7 +675,10 @@ impl Server {
                     let d = (s * up.sin() + side * up.cos()).normalize();
                     // (into a gas planet's air from over its clouds: time to look at them)
                     let over = if w.rows[i].deep.is_some() { d * OVER_CLOUDS } else { DVec3::ZERO };
-                    Some((w.bodies[i].stand_point(d) + over, s))
+                    let at = w.bodies[i].stand_point(d) + over;
+                    // (on top of a boulder or an ice spire that stands there, not in it)
+                    let at = if w.bodies[i].gen >= engine::world::LANDMARKS && phys::blocked(w, at) { phys::open_ground(w, at).unwrap_or(at) } else { at };
+                    Some((at, s))
                 }
             },
         }

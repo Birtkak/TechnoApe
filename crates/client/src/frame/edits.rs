@@ -211,10 +211,13 @@ impl App {
         // (a played world opens on the view it shows: the drawn walk also asks for chunks behind the horizon, and a
         // broken save waited out the 60 s cap for them. The view must hold for 2 s. Every other run measures or
         // compares, so it waits for the streamer to be done)
-        let visible = view_complete(st.missing, rt_pending, self.streamer.frame);
+        // (stops on several worlds: the one stood on may still be on its way in, nothing of it missing yet)
+        let here = self.stops.is_empty() || self.world.loaded(self.args.get("body", 0usize).min(self.world.bodies.len() - 1));
+        let visible = here && view_complete(st.missing, rt_pending, self.streamer.frame);
         self.settled_at = if visible { self.settled_at.or(Some(Instant::now())) } else { None };
         let held = self.run == "play" && self.shot.is_none() && self.settled_at.is_some_and(|t| t.elapsed().as_secs_f64() > 2.0);
-        let ready = visible && (held || self.streamer.idle());
+        let steady = self.stops.is_empty() || self.settled_at.is_some_and(|t| t.elapsed().as_secs_f64() > 1.0);
+        let ready = visible && steady && (held || self.streamer.idle());
         let cap = if self.shot.is_some() { self.args.get("wait", 180.0) } else { 60.0 };
         if ready || el > cap {
             eprintln!(

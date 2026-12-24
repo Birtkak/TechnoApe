@@ -27,6 +27,23 @@ fn goto_takes_a_player_to_the_bodies_and_the_sun() {
     }
 }
 
+/// Where `/goto` comes down on an airless moon is wherever the sun stands well: a standing shape there is stood on, not in.
+#[test]
+fn goto_a_moon_stands_on_its_boulders_not_in_them() {
+    let mut s = server_with(1).0;
+    let i = engine::bodies::find("puck").unwrap();
+    s.load_all();
+    let mut on = 0;
+    for k in 0..400 {
+        s.world.time = 37.0 * k as f64;
+        let (p, _) = s.goto("puck").unwrap();
+        assert!(!phys::blocked(&s.world, p), "in the rock at time {}", s.world.time);
+        let b = &s.world.bodies[i];
+        on += ((p - b.centre).length() > b.top((p - b.centre).normalize()) + 1.5) as i32;
+    }
+    assert!(on > 0, "none of the 400 places had a shape on it");
+}
+
 /// Between two worlds a player is in no body's frame: /erupt answers there, and the server goes on.
 #[test]
 fn erupt_between_two_worlds_answers() {

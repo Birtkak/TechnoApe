@@ -152,6 +152,10 @@ impl Body {
             eprintln!("[world]   {}: its baked maps and sea: {:.2} s", self.name, t.elapsed().as_secs_f64());
             t = std::time::Instant::now();
         }
+        // (its standing shapes ask whether it is an airless body: known before the spawn keeps clear of them)
+        if self.gen >= LANDMARKS && self.map().is_some_and(|m| m.crust()) {
+            self.sea = None;
+        }
         // the scored spawn, moved to the nearest column with no plant within a step
         let (f, x, y) = self.locate(spawn);
         let (i0, j0) = (x as i32, y as i32);

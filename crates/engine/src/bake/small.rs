@@ -80,8 +80,6 @@ pub const NEREID: Crust = Crust {
     bake: nereid,
 };
 
-/// The mean height over the radius, m: over what the lowest ground loses to the shape.
-const DATUM: f64 = 24.0;
 
 /// How far the surface of an egg with half axes `a` stands over a ball's at `d`, over the radius.
 fn egg(a: DVec3, d: DVec3) -> f64 {
@@ -137,7 +135,7 @@ fn landing(w: &mut Work, half: f64) {
 fn amalthea(o: &Order) -> Map {
     const STREAK: u8 = 1;
     const FLOOR: u8 = 2;
-    let mut w = Work::new(o, AMALTHEA.version, DATUM, 0.05 * o.n as f64 / 1.447);
+    let mut w = Work::new(o, AMALTHEA.version, 0.3 * o.n as f64 / 1.447, 0.05 * o.n as f64 / 1.447);
     let r = w.r;
     let (bend, streak) = (luna::noise(o.seed, 0x621, (4.0 / r) as f32, 3), luna::noise(o.seed, 0x622, (9.0 / r) as f32, 2));
     w.each(|d, h, _| *h += (r * egg(DVec3::new(1.5, 0.92, 0.8), d)) as f32);
@@ -175,7 +173,7 @@ fn amalthea(o: &Order) -> Map {
 fn hyperion(o: &Order) -> Map {
     const FLOOR: u8 = 1;
     const RIM: u8 = 2;
-    let mut w = Work::new(o, HYPERION.version, 0.24 * o.n as f64 / 1.447, 0.02 * o.n as f64 / 1.447);
+    let mut w = Work::new(o, HYPERION.version, 0.3 * o.n as f64 / 1.447, 0.02 * o.n as f64 / 1.447);
     let r = w.r;
     let bend = luna::noise(o.seed, 0x631, (5.0 / r) as f32, 3);
     // the side that is gone: a crater so wide that it is most of that side's shape
@@ -218,7 +216,7 @@ fn hyperion(o: &Order) -> Map {
 fn phoebe(o: &Order) -> Map {
     const ICE: u8 = 1;
     const SLIDE: u8 = 2;
-    let mut w = Work::new(o, PHOEBE.version, DATUM + 6.0, 0.05 * o.n as f64 / 1.447);
+    let mut w = Work::new(o, PHOEBE.version, 0.18 * o.n as f64 / 1.447, 0.05 * o.n as f64 / 1.447);
     let r = w.r;
     let (bend, fine) = (luna::noise(o.seed, 0x641, (5.0 / r) as f32, 3), luna::noise(o.seed, 0x642, (14.0 / r) as f32, 2));
     w.each(|d, h, _| *h += (r * egg(DVec3::new(1.08, 1.0, 0.92), d)) as f32);
@@ -267,7 +265,7 @@ fn phoebe(o: &Order) -> Map {
 fn puck(o: &Order) -> Map {
     const DUST: u8 = 1;
     const ICE: u8 = 2;
-    let mut w = Work::new(o, PUCK.version, DATUM, 0.05 * o.n as f64 / 1.447);
+    let mut w = Work::new(o, PUCK.version, 0.2 * o.n as f64 / 1.447, 0.05 * o.n as f64 / 1.447);
     let r = w.r;
     let (bend, fine) = (luna::noise(o.seed, 0x651, (5.0 / r) as f32, 3), luna::noise(o.seed, 0x652, (15.0 / r) as f32, 2));
     w.craters(1.2 * o.age, (5.0, 0.26), 0.0, 0.0, None);
@@ -302,8 +300,10 @@ const FACES: usize = 15;
 fn proteus(o: &Order) -> Map {
     const EDGE: u8 = 1;
     const PHAROS: u8 = 2;
-    let mut w = Work::new(o, PROTEUS.version, 0.2 * o.n as f64 / 1.447, 0.012 * o.n as f64 / 1.447);
-    let r = w.r;
+    let r = o.n as f64 / 1.447;
+    // (round the biggest home it is as flat faced as fits in the heights a world's columns have, no more)
+    let tall = r.min(560.0);
+    let mut w = Work::new(o, PROTEUS.version, 0.24 * tall, 0.012 * r);
     let (bend, fine) = (luna::noise(o.seed, 0x661, (5.0 / r) as f32, 3), luna::noise(o.seed, 0x662, (18.0 / r) as f32, 2));
     let faces: Vec<(DVec3, f64)> = (0..FACES)
         .map(|k| {
@@ -326,7 +326,7 @@ fn proteus(o: &Order) -> Map {
             }
         }
         // (no corner higher than a ship's hold on the ground allows)
-        *h += (r * (one.min(1.3) - 1.0)) as f32;
+        *h += (tall * (one.min(1.3) - 1.0)) as f32;
         if two - one < w_edge * (0.55 + 1.5 * at(&fine, d * r) + 0.9 * at(&bend, d * r)) {
             *k = EDGE;
         }
@@ -340,7 +340,7 @@ fn proteus(o: &Order) -> Map {
         let dome = 0.075 * smooth(0.42, 0.0, x) * (1.0 + 0.25 * at(&fine, p));
         let ring = (x - 1.35) / 0.36;
         let trough = if (0.0..3.2).contains(&ring) { 0.02 * (1.0 - (ring - ring.round()).abs() * 7.0).max(0.0) * smooth(-0.2, 0.15, at(&bend, p * 0.7)) } else { 0.0 };
-        *h += (r * (b.cut(x) + dome - trough)) as f32;
+        *h += (tall * (b.cut(x) + dome - trough)) as f32;
         if x < 0.78 {
             *k = PHAROS;
         } else if (0.95..1.03).contains(&x) {
@@ -355,7 +355,7 @@ fn proteus(o: &Order) -> Map {
 fn nereid(o: &Order) -> Map {
     const CRACK: u8 = 1;
     const HOAR: u8 = 2;
-    let mut w = Work::new(o, NEREID.version, DATUM + 6.0, 0.03 * o.n as f64 / 1.447);
+    let mut w = Work::new(o, NEREID.version, 0.15 * o.n as f64 / 1.447, 0.03 * o.n as f64 / 1.447);
     let r = w.r;
     let (bend, fine) = (luna::noise(o.seed, 0x671, (4.0 / r) as f32, 3), luna::noise(o.seed, 0x672, (14.0 / r) as f32, 2));
     w.each(|d, h, _| *h += (r * egg(DVec3::new(1.12, 0.98, 0.91), d)) as f32);
@@ -390,12 +390,12 @@ mod tests {
     use super::super::Stage;
     use super::*;
 
-    /// Each is the moon it is, at the sizes an 8 km and a 4 km home give it, on two seeds: every kind of ground on it, its
+    /// Each is the moon it is, at the sizes an 8, a 4 and a 16 km home give it, on two seeds: every kind of ground on it, its
     /// heights in the world's columns, and what makes it that moon.
     #[test]
     fn each_small_moon_has_its_look() {
         for (c, n) in [(&AMALTHEA, 160), (&HYPERION, 384), (&PHOEBE, 288), (&PUCK, 160), (&PROTEUS, 640), (&NEREID, 480)] {
-            for (seed, n) in [(1, n), (2, n), (1, n / 2)] {
+            for (seed, n) in [(1, n), (2, n), (1, n / 2), (1, n * 2)] {
                 let m = (c.bake)(&Order { stages: &[Stage::Crust, Stage::Impacts], seed, n, age: 1.0, high: 0.0, version: c.version });
                 let g = Grid::new(m.m as usize, m.radius());
                 let r = m.radius();
@@ -405,7 +405,7 @@ mod tests {
                 let shares: Vec<f64> = (0..c.kinds.len() as u8).map(share).collect();
                 eprintln!("{} {n} seed {seed}: {r:.0} m, {lo:.1} to {hi:.1}, {shares:.3?}", c.name);
                 assert!(shares.iter().all(|&s| s > 0.01) && shares[0] > 0.3, "{}: {shares:?}", c.name);
-                assert!(lo > -54.0 && hi < 260.0, "{}: {lo} to {hi}", c.name);
+                assert!(lo > -54.0 && hi < 368.0, "{}: {lo} to {hi}", c.name);
                 match c.name {
                     "amalthea" => assert!(h(DVec3::X) + r > 1.4 * (h(DVec3::Z) + r), "twice as long as thick"),
                     "hyperion" => {
