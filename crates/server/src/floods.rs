@@ -18,10 +18,14 @@ impl Server {
             return;
         }
         for b in 1..self.world.bodies.len() {
-            if !self.world.loaded(b) || self.world.valleys(b).is_empty() {
+            // (nor one not judged yet, `judge_floods`: while time runs fast `run_vents` judges none)
+            if !self.world.loaded(b) || self.world.valleys(b).is_empty() || !self.world.quiet.contains_key(&(b as u16)) {
                 continue;
             }
             let mut high = false;
+            // who was told in this pass: valleys that flood together say it once, first to who stands in one
+            let mut told_of: Vec<(u32, usize)> = Vec::new();
+            let mut near: Vec<(u32, usize, String)> = Vec::new();
             for k in 0..self.world.valleys(b).len() {
                 let Some(f) = self.world.flood_now(b, k) else { continue };
                 let now = f.phase(self.world.time);
@@ -35,9 +39,18 @@ impl Server {
                 for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == b) {
                     let d = (c.phys.pos - body.centre).normalize_or_zero();
                     let inside = self.world.valley_of(b, d) == Some(k);
-                    if inside || now == Phase::Gathers && v.mid.distance(d) * body.radius < v.reach + TOLD_M {
-                        c.link.send(ToClient::Chat(told(now, inside, secs)));
+                    if inside {
+                        c.link.send(ToClient::Chat(told(now, true, secs)));
+                        told_of.push((c.player.id, v.with));
+                    } else if now == Phase::Gathers && v.mid.distance(d) * body.radius < v.reach + TOLD_M {
+                        near.push((c.player.id, v.with, told(now, false, secs)));
                     }
+                }
+            }
+            for (id, with, line) in near {
+                if !told_of.contains(&(id, with)) {
+                    told_of.push((id, with));
+                    self.clients.iter().filter(|c| c.player.id == id).for_each(|c| _ = c.link.send(ToClient::Chat(line.clone())));
                 }
             }
             if high && (self.tick / TICK_HZ as u64).is_multiple_of(LOOK_S) {
@@ -54,12 +67,18 @@ impl Server {
     }
 
     /// What a flood on body `b` has reached and is no whole block (a machine, a belt, a wire, a chest, a door) is washed off its place and floats, its
-    /// contents with it. Walls and floors stand, and so do the great machines, bolted to theirs.
+    /// contents with it. Walls and floors stand, cut ones too, and so do the great machines, bolted to theirs, and a ship with all aboard it.
     fn wash(&mut self, b: usize, changed: &mut Vec<(Block, u16)>) {
         let w = &self.world;
-        let mut loose: Vec<(Block, u16)> = w.models.iter().filter(|(c, m)| c.body as usize == b && w.washes(**c) && engine::multiblocks::middle(w, **c).is_none() && BLOCKS.get(**m).is_some_and(|d| d.fluff.is_none())).map(|(c, m)| (*c, *m)).collect();
+        let mut loose: Vec<(Block, u16)> = w.models.iter().filter(|(c, m)| c.body as usize == b && w.washes(**c) && engine::multiblocks::middle(w, **c).is_none() && loosens(**m)).map(|(c, m)| (*c, *m)).collect();
         // (the lowest first, the same on every run: the models are a hash map's)
         loose.sort_unstable_by_key(|(c, _)| (c.pos.z, c.face, c.pos.x, c.pos.y));
+        if loose.is_empty() {
+            return;
+        }
+        let helms = w.models.iter().filter(|(c, m)| c.body as usize == b && engine::ship::is_helm(**m)).map(|(c, _)| *c);
+        let ships: std::collections::HashSet<Block> = helms.filter_map(|h| Some((h, self.hull(h).ok()?))).flat_map(|(h, cells)| cells.into_iter().filter_map(move |o| ships::step(w, h, o))).collect();
+        loose.retain(|(c, _)| !ships.contains(c));
         for (c, m) in loose.into_iter().take(LOOSE) {
             if self.world.block(c) != m {
                 continue;
@@ -93,6 +112,12 @@ impl Server {
         }
         valleys.iter().filter(|v| quiet[v.with]).map(|v| v.mouths[0].to_array()).collect()
     }
+}
+
+/// Whether a flood takes `m` along: a thing with a shape of its own, but not a plant, a cut block, a hull's slope or a part of a ship.
+fn loosens(m: u16) -> bool {
+    let Some(d) = BLOCKS.get(m) else { return false };
+    d.fluff.is_none() && !engine::cut::is(m) && !d.name.contains("ship hull") && engine::ship::SHIPS.of(m).is_none()
 }
 
 /// What a player is told as a valley's storm gathers and as its river rises: what is the matter, then what to do about it.

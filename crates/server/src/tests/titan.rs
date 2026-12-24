@@ -146,7 +146,7 @@ fn a_boat_sails_the_methane_sea() {
     let shore = DVec3::from_array(body.map().unwrap().spawn);
     let rest = body.layer_r(body.lakes.unwrap().0);
     let (a, b) = shore.any_orthonormal_pair();
-    let sea = (2..200).flat_map(|r| (0..32).map(move |k| (k as f64 / 32.0 * std::f64::consts::TAU, r as f64 * 3.0))).map(|(k, r)| (shore + (a * k.cos() + b * k.sin()) * (r / body.radius)).normalize()).find(|d| (0..8).all(|k| { let t = k as f64 * std::f64::consts::FRAC_PI_4; body.height((*d + (a * t.cos() + b * t.sin()) * (6.0 / body.radius)).normalize()) < rest - 4.0 })).expect("the sea by the landing place");
+    let sea = (2..200).flat_map(|r| (0..32).map(move |k| (k as f64 / 32.0 * std::f64::consts::TAU, r as f64 * 3.0))).map(|(k, r)| (shore + (a * k.cos() + b * k.sin()) * (r / body.radius)).normalize()).find(|d| (0..8).all(|k| { let t = k as f64 * std::f64::consts::FRAC_PI_4; body.height((*d + (a * t.cos() + b * t.sin()) * (45.0 / body.radius)).normalize()) < rest - 4.0 })).expect("the sea by the landing place");
     let on = s.world.block_at(body.centre + sea * (rest - 0.6));
     s.clients[0].phys.pos = body.centre + sea * (rest + 0.5) + a * 2.0;
     s.clients[0].slots[0] = Some(Stack::new(ITEMS.named(boat::ITEM).unwrap(), 1));
@@ -163,11 +163,15 @@ fn a_boat_sails_the_methane_sea() {
         for _ in 0..3 {
             boat::step(&s.world, &mut d, Stick { go: 1.0, ..Default::default() }, 1.0 / (3.0 * TICK_HZ));
         }
+        let (put, was) = (s.rovers.list[0].put, s.rovers.list[0].at);
+        let ok = (boat::clear(&s.world, was.pos, d.pos), d.sound(), s.world.frame_at(d.pos));
         l.send(ToServer::Rover(Order::Drive { id, at: d, lamp: false }));
         s.tick();
+        let r = &s.rovers.list[0];
+        assert_eq!(r.put, put, "refused: clear, sound, frame {ok:?}, {:.2} m on, {:.2} m up", was.pos.distance(d.pos), (d.pos - was.pos).dot(phys::up(&s.world, d.pos)));
     }
     let now = s.rovers.list[0].at;
-    println!("sailed {:.0} m", now.pos.distance(from.pos));
+    println!("sailed {:.1} m, the server {:.1} m off, over the sea by {:.2} m", now.pos.distance(from.pos), now.pos.distance(d.pos), d.pos.distance(body.centre) - rest);
     assert!(now.pos.distance(d.pos) < 0.5 && now.pos.distance(from.pos) > 15.0);
     // it is saved as a boat
     assert_eq!(s.crafts_file().into_iter().map(|c| c.1).collect::<Vec<_>>(), [boat::ITEM]);

@@ -89,6 +89,8 @@ pub fn step(w: &World, d: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
         let most = if s.empty || afloat.is_none() { CRAWL } else if go < 0.0 { BACK } else { FAST };
         let to = go * most;
         let by = if s.brake { BRAKE } else if go == 0.0 { DRAG } else if v.abs() > to.abs() && v * to >= 0.0 { DRAG * 2.0 } else { PUSH };
+        // (run down it slows as fast as the server's allowance does, `rover::ROLL`)
+        let by = if s.empty && v.abs() > CRAWL && !s.brake { by.max(rover::ROLL * 1.1) } else { by };
         // (aground its hull holds)
         let by = if afloat.is_none() && v.abs() > CRAWL { 8.0 } else { by };
         v += (to - v).clamp(-by * dt, by * dt);

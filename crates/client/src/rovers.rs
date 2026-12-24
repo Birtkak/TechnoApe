@@ -304,16 +304,16 @@ impl App {
     }
 
     /// A picture's craft (`run=stand craft=<item>,<m ahead>`): lying there as it does after two seconds at rest.
-    fn film_craft(&mut self) {
+    pub(crate) fn film_craft(&mut self, eye: &Pose) {
         let Some((name, far)) = self.args.0.get("craft").and_then(|c| c.split_once(',')).and_then(|(n, m)| Some((n.to_string(), m.parse::<f64>().ok()?))) else { return };
         let Some(kind) = r::KINDS.iter().position(|k| k.item == name) else { return };
-        let up = phys::up(&self.world, self.me.pos);
-        let ahead = phys::tangent(self.me.fwd, up, self.me.fwd);
-        let body = &self.world.bodies[self.world.frame_at(self.me.pos)];
-        let d = (self.me.pos + ahead * far - body.centre).normalize();
+        let up = phys::up(&self.world, eye.pos);
+        let ahead = phys::tangent(eye.fwd, up, eye.fwd);
+        let body = &self.world.bodies[self.world.frame_at(eye.pos)];
+        let d = (eye.pos + ahead * far - body.centre).normalize();
         // (on the ground there, or on the liquid over it)
         let at = body.centre + d * body.height(d);
-        let top = body.lakes.map_or(0.0, |l| body.layer_r(l.0) + self.world.heave(self.world.frame_at(self.me.pos), d));
+        let top = body.lakes.map_or(0.0, |l| body.layer_r(l.0) + self.world.heave(self.world.frame_at(eye.pos), d));
         let at = body.centre + d * (at - body.centre).length().max(top);
         let nose = (ahead + ahead.cross(up) * 0.9).normalize();
         let Some(mut now) = (r::KINDS[kind].put)(&self.world, at, nose) else { return };
@@ -326,7 +326,6 @@ impl App {
 
     /// The rovers to draw (`Models::rovers`), their wheels rolled on by the way they went since the last frame.
     pub(crate) fn rovers_shown(&mut self, dt: f64) -> Vec<Shown> {
-        self.film_craft();
         let mut near = std::mem::take(&mut self.rovers.near);
         self.rovers.near = Default::default();
         let mut out = Vec::new();

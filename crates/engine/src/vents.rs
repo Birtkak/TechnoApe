@@ -266,7 +266,7 @@ impl crate::world::World {
     }
     /// Whether vent `v` of body `b` never erupts (`World::quiet`): its area is neither marked nor harmed.
     pub fn vent_quiet(&self, b: usize, v: &Vent) -> bool {
-        self.quiet.get(&(b as u16)).is_some_and(|q| q.iter().any(|d| v.far(DVec3::from_array(*d), self.bodies[b].radius) < v.reach))
+        self.quiet.get(&(b as u16)).is_some_and(|q| q.iter().any(|d| v.dir.distance(DVec3::from_array(*d)) < 1e-9))
     }
     /// What vent `k` of body `b` does now: its eruption and where that stands; None for one that never erupts.
     pub fn vent_now(&self, b: usize, k: usize) -> Option<(Eruption, Phase)> {
