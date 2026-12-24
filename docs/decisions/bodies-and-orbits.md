@@ -805,7 +805,7 @@ of it again, and the autopilot says so before the trip, but flies.
 
 ### Every planet and every known moon is a world of its own [draft solar-system, 2026-12-23]
 
-The developer: "For sure i want all the planets and moons from the solar system added". World generation 39 (`world::PLANETS`) adds 30 rows to `data/bodies.toml`:
+The developer: "For sure i want all the planets and moons from the solar system added". World generation 38 (`world::PLANETS`) adds 30 rows to `data/bodies.toml`:
 Saturn, Uranus, Neptune, Pluto and Ceres, every round moon (Io, Europa, Ganymede; Mimas, Enceladus, Tethys, Dione, Rhea, Titan, Iapetus; Miranda, Ariel, Umbriel, Titania,
 Oberon; Triton; Charon) and the best known small ones (Amalthea, Hyperion, Phoebe, Puck, Proteus, Nereid, Phobos, Deimos). Older worlds keep their seven. Claude's reading:
 the hundreds of nameless rocks stay out. The rest here is Claude's too, for the developer to judge.

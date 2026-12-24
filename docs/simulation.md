@@ -42,7 +42,7 @@ that row and one constant of gravity. Nobody sets a pull by hand.
   geometry lines up, about seven solar and five lunar a year, and a totally eclipsed moon glows copper red.
 - **No tides.** At the real masses Terra's tide would be half a millimetre, so the sea simply stands still.
 - **No loading screens.** In creative flight you can rise from the ground into orbit, cross to Luna, land and
-  come back without a loading screen. In a world made from generation 39 on, 37 bodies circle in the sky: the
+  come back without a loading screen. In a world made from generation 38 on, 37 bodies circle in the sky: the
   eight planets, Ceres, Pluto, every round moon and a few small ones (seven bodies in older worlds). Each one loads when it is close enough to matter, or from the start where a machine runs on it.
 
 - **Ships and satellites.** A ship is a rigid body made of its blocks: climb, hover, landing, weight, thrust and propellant are real. The

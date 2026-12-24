@@ -50,7 +50,7 @@ impl Slot {
 pub const DETAIL: usize = 4;
 
 /// A body's picture size by its row: one with a bake (a map) has one, a planet's 1024 x 512 (about 24 m a texel
-/// on Terra), a smaller body's 512 x 256 (10 m on Luna); a gas body none. Of the thirty bodies of generation 39 only the widest moons have
+/// on Terra), a smaller body's 512 x 256 (10 m on Luna); a gas body none. Of the thirty bodies of generation 38 only the widest moons have
 /// that: the others' texels are no larger on a quarter of it, or a sixteenth (33 pictures of one size would be 330 MB).
 pub fn size_of(row: &engine::bodies::Row) -> Option<(usize, usize)> {
     row.bake.as_ref().map(|_| match row.n {

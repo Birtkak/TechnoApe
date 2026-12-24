@@ -306,7 +306,7 @@ heat = 0.5
 density = [2900.0, 3200.0, 7100.0]
 
 # ---- The rest of the solar system (the developer, 2026-12-23: "all the planets and moons from the solar system"), in the worlds
-# of generation 39 on: Saturn, Uranus and Neptune, every moon that is round, the best known of the small ones, and the
+# of generation 38 on: Saturn, Uranus and Neptune, every moon that is round, the best known of the small ones, and the
 # dwarfs Ceres and Pluto. Sizes are the real ones against the Earth from Triton up (Callisto alone is older and smaller than
 # that); smaller moons are half as wide again or twice as wide, and the smallest rocks more, so there is a world to walk on. Orbits near a planet are the real ones in its radii; the far ones are brought in, in
 # their real order, so that the planet hangs large over its moons.
@@ -314,7 +314,7 @@ density = [2900.0, 3200.0, 7100.0]
 [[body]]
 name = "Io"
 parent = "Jupiter"
-since = 39
+since = 38
 size = 3.5
 orbit = 2.6
 generator = "hills"
@@ -330,7 +330,7 @@ density = [2800.0, 3300.0, 5150.0]
 [[body]]
 name = "Europa"
 parent = "Jupiter"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 size = 4.08
 orbit = 3.8
@@ -347,7 +347,7 @@ density = [950.0, 2700.0, 4550.0]
 [[body]]
 name = "Ganymede"
 parent = "Jupiter"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 size = 2.42
 orbit = 5.5
@@ -364,7 +364,7 @@ density = [950.0, 1650.0, 3950.0]
 [[body]]
 name = "Amalthea"
 parent = "Jupiter"
-since = 39
+since = 38
 size = 76.0
 orbit = 1.7
 generator = "hills"
@@ -381,7 +381,7 @@ pull = 1.5
 [[body]]
 name = "Saturn"
 parent = "sun"
-since = 39
+since = 38
 size = 0.1094
 sun = 24423.5
 day = 0.444
@@ -397,7 +397,7 @@ density = [500.0, 500.0, 2000.0]
 [[body]]
 name = "Mimas"
 parent = "Saturn"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 size = 16.0
 orbit = 3.2
@@ -416,7 +416,7 @@ pull = 1.5
 [[body]]
 name = "Enceladus"
 parent = "Saturn"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 size = 12.6
 orbit = 4.1
@@ -435,7 +435,7 @@ pull = 1.5
 [[body]]
 name = "Tethys"
 parent = "Saturn"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 size = 8.0
 orbit = 5.1
@@ -454,7 +454,7 @@ pull = 1.5
 [[body]]
 name = "Dione"
 parent = "Saturn"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 size = 7.6
 orbit = 6.5
@@ -473,7 +473,7 @@ pull = 1.5
 [[body]]
 name = "Rhea"
 parent = "Saturn"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 size = 5.6
 orbit = 9.0
@@ -492,7 +492,7 @@ pull = 1.5
 [[body]]
 name = "Titan"
 parent = "Saturn"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 size = 2.47
 orbit = 14.0
@@ -514,7 +514,7 @@ mix = { n2 = 1.0 }
 [[body]]
 name = "Iapetus"
 parent = "Saturn"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 size = 5.8
 orbit = 26.0
@@ -533,7 +533,7 @@ pull = 1.5
 [[body]]
 name = "Hyperion"
 parent = "Saturn"
-since = 39
+since = 38
 size = 31.0
 orbit = 18.0
 incline = 1.0
@@ -551,7 +551,7 @@ pull = 1.5
 [[body]]
 name = "Phoebe"
 parent = "Saturn"
-since = 39
+since = 38
 size = 45.0
 orbit = 40.0
 incline = 175.0
@@ -569,7 +569,7 @@ pull = 1.5
 [[body]]
 name = "Uranus"
 parent = "sun"
-since = 39
+since = 38
 size = 0.2512
 sun = 113341.4
 day = 0.718
@@ -628,7 +628,7 @@ colour = [0.14, 0.13, 0.13]
 [[body]]
 name = "Miranda"
 parent = "Uranus"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 crust = "miranda"
 size = 8.0
@@ -648,7 +648,7 @@ pull = 1.5
 [[body]]
 name = "Ariel"
 parent = "Uranus"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 crust = "ariel"
 size = 6.5
@@ -668,7 +668,7 @@ pull = 1.5
 [[body]]
 name = "Umbriel"
 parent = "Uranus"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 crust = "umbriel"
 size = 6.6
@@ -688,7 +688,7 @@ pull = 1.5
 [[body]]
 name = "Titania"
 parent = "Uranus"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 crust = "titania"
 size = 5.5
@@ -708,7 +708,7 @@ pull = 1.5
 [[body]]
 name = "Oberon"
 parent = "Uranus"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 crust = "oberon"
 size = 5.6
@@ -728,7 +728,7 @@ pull = 1.5
 [[body]]
 name = "Puck"
 parent = "Uranus"
-since = 39
+since = 38
 size = 79.0
 orbit = 3.4
 incline = 0.5
@@ -746,7 +746,7 @@ pull = 1.5
 [[body]]
 name = "Neptune"
 parent = "sun"
-since = 39
+since = 38
 size = 0.2588
 sun = 183062.2
 day = 0.671
@@ -792,7 +792,7 @@ colour = [0.20, 0.17, 0.16]
 [[body]]
 name = "Triton"
 parent = "Neptune"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 crust = "triton"
 size = 4.71
@@ -815,7 +815,7 @@ mix = { n2 = 1.0 }
 [[body]]
 name = "Proteus"
 parent = "Neptune"
-since = 39
+since = 38
 size = 20.0
 orbit = 4.8
 incline = 0.5
@@ -833,7 +833,7 @@ pull = 1.5
 [[body]]
 name = "Nereid"
 parent = "Neptune"
-since = 39
+since = 38
 size = 25.0
 orbit = 30.0
 incline = 27.0
@@ -851,7 +851,7 @@ pull = 1.5
 [[body]]
 name = "Pluto"
 parent = "sun"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 crust = "pluto"
 size = 5.36
@@ -875,7 +875,7 @@ mix = { n2 = 1.0 }
 [[body]]
 name = "Charon"
 parent = "Pluto"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 crust = "charon"
 size = 7.0
@@ -896,7 +896,7 @@ pull = 1.5
 [[body]]
 name = "Ceres"
 parent = "sun"
-since = 39
+since = 38
 stages = ["crust", "impacts", "ice"]
 crust = "ceres"
 size = 9.0
@@ -917,7 +917,7 @@ pull = 1.5
 [[body]]
 name = "Phobos"
 parent = "Mars"
-since = 39
+since = 38
 stages = ["crust", "impacts"]
 crust = "phobos"
 size = 80.0
@@ -938,7 +938,7 @@ pull = 1.5
 [[body]]
 name = "Deimos"
 parent = "Mars"
-since = 39
+since = 38
 stages = ["crust", "impacts"]
 crust = "deimos"
 size = 96.0

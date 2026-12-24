@@ -168,7 +168,7 @@ The ages are `docs/design/progression.md` (four: Steam, Electric, Compute, Space
 
 ## In work (2026-12-23)
 Work of the night, on branches (pull request in brackets where there is one). None of it is on main; it goes in once the developer says so.
-- **All planets and round moons, and some small moons:** 37 bodies, for new worlds only (generation 39).
+- **All planets and round moons, and some small moons:** 37 bodies, for new worlds only (generation 38).
 - **Jupiter's real air** (77), to sink into, for any gas planet by its row. **Venus** (70): live air on the map, vents, plumes and sinking crust.
 - **Terra:** seventeen more animals and birds that fly (76); smoke and smog from what burns (79).
 - **Sound:** music for every world and the sounds of each place (71).

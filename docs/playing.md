@@ -263,7 +263,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `run=stand body=3 eye=50000 look=jupiter` films it from 50 km over its cloud tops (`eye=` is the height over
   them; under 0 is in the clouds; `deep=0` leaves its air undrawn). F3 lists it as "gas" under Size, and "Feet in" gives the pressure, heat and wind. `report=1` gives every body's
   `gas`, `masses` (of Terra's) and `soi_m` under `interior`.
-- The rest of the solar system (generation 39, a new world only): `/goto` takes Io, Europa, Ganymede, Amalthea, Saturn, Mimas, Enceladus, Tethys, Dione, Rhea, Titan,
+- The rest of the solar system (generation 38, a new world only): `/goto` takes Io, Europa, Ganymede, Amalthea, Saturn, Mimas, Enceladus, Tethys, Dione, Rhea, Titan,
   Iapetus, Hyperion, Phoebe, Uranus, Miranda, Ariel, Umbriel, Titania, Oberon, Puck, Neptune, Triton, Proteus, Nereid, Pluto, Charon, Ceres, Phobos and Deimos. On the map
   a click on a planet opens its moons. A picture of a world's whole ground: `technoape-server bakemap=data/bodies.toml body=Pluto seed=1`.
 - Callisto, the giant's icy moon (generation 7; the name is a working one): `/goto callisto` waits for its ground
