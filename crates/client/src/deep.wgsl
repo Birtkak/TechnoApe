@@ -143,10 +143,10 @@ fn deep_look(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
         let z = max(rr - length(d * t - ctr), 0.0);
         behind = mix(dp_air(z) * dp_light(z) * (0.015 + 0.985 * smoothstep(-0.12, 0.25, dot(normalize(d * t - ctr), sun))) * 0.62 + dp_ember(z), c, disc);
     } else if (dist <= 0.0 && t < end - 1.0 && tr >= 0.01) {
-        // (level through a deck's gaps the steps run out before the air does: the rest is its haze)
+        // (level through a deck's gaps the steps run out before the air does: the rest is its haze; not over the disc)
         let z = rr - length(d * t - ctr);
         let day = 0.015 + 0.985 * smoothstep(-0.12, 0.25, dot(normalize(d * t - ctr), sun));
-        behind = mix(c, dp_air(z) * dp_light(z) * day * 0.62, 1.0 - exp(-dp_haze(z) * (end - t)));
+        behind = mix(c, dp_air(z) * dp_light(z) * day * 0.62, (1.0 - exp(-dp_haze(z) * (end - t))) * (1.0 - disc));
     }
     return mix(c, l + tr * behind, u.deep[3].w);
 }

@@ -466,7 +466,7 @@ impl App {
         let dust_sun = dust_sun * (1.0 - 0.7 * fogged.eye);
         // under an air so thick that its cloud never opens (Venus's): an orange sky, no sun in it, the land gone in it soon
         let (sky_c, dust_sun, dust_sky, grey) = thick.unwrap_or(&VENUS).sky(sky_c, (dust_sun, dust_sky, grey), day, murk);
-        // in a gas planet's clouds: ever browner and darker with depth, until the gas glows itself
+        // in a gas planet's clouds: ever darker with depth, in its own colours, until the gas glows itself
         let gas_air = self.world.deep_at(p.pos).filter(|_| !title).and_then(|a| Some((self.world.rows[a.body].deep.as_ref()?.hue, a)));
         let (sky_c, dust_sun, dust_sky, grey) = gas_air.map_or((sky_c, dust_sun, dust_sky, grey), |(hue, a)| crate::deep::sky(sky_c, (dust_sun, dust_sky, grey), day, &hue, &a));
         let sky_c = sky_c + Vec3::new(0.30, 0.065, 0.014) * ember * air;
