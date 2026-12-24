@@ -199,6 +199,17 @@ fn within(e: vec3f, d: vec3f, inv: f32, r: f32, lo: f32, hi: f32) -> vec2f {
     return vec2f(max(-b - sqrt(h), min(z.x, z.y)), min(-b + sqrt(h), max(z.x, z.y)));
 }
 
+// how far the next step goes from `s`: `fine` in the jet, `thin` in the blast, else `coarse`, and never past where either begins: there each pixel comes in
+// at its own place, or the steps show as shells
+fn pace(s: f32, tube: vec2f, low: vec2f, fine: f32, thin: f32, coarse: f32, ign: f32) -> f32 {
+    var step = coarse;
+    if (s >= low.x && s < low.y) { step = thin; }
+    if (s < low.x) { step = min(step, low.x + thin * ign - s); }
+    if (s >= tube.x && s < tube.y) { return fine; }
+    if (s < tube.x) { step = min(step, tube.x + fine * ign - s); }
+    return max(step, 0.01);
+}
+
 @fragment
 fn flame_fs(o: Out) -> @location(0) vec4f {
     let j = jets[o.i];
@@ -226,19 +237,20 @@ fn flame_fs(o: Out) -> @location(0) vec4f {
     let out = blast(j);
     let tube = within(e, d, inv.z, wide(j, min(j.len, j.open)) * mix(1.25, 2.0, j.air), -0.6, top.y);
     var walk = tube;
+    var low = vec2f(1e9, -1e9);
     if (j.len > j.open) {
-        let low = within(e, d, inv.z, out, j.open - FADES * thick(out, 1.0), top.y);
+        low = within(e, d, inv.z, out, j.open - FADES * thick(out, 1.0), top.y);
         walk = vec2f(min(tube.x, low.x), max(tube.y, low.y));
     }
     near = max(near, walk.x);
     till = min(till, walk.y);
-    var s = near + select(coarse, fine, near >= tube.x && near < tube.y) * ign;
+    // (seen from above the blast is thin: its steps are told by the ray's own way through it)
+    let thin = clamp((min(till, low.y) - max(near, low.x)) / FEW, CELL * 0.8, coarse);
+    var s = near + pace(near, tube, low, fine, thin, coarse, ign) * select(1.0, ign, (near >= tube.x && near < tube.y) || (near >= low.x && near < low.y));
     var light = vec3f(0.0);
     var left = 1.0;
-    for (var k = 0; k < 41 && s < till && left > 0.02; k++) {
-        // (into the jet each pixel comes at its own place again)
-        var step = select(coarse, fine, s >= tube.x && s < tube.y);
-        if (s < tube.x) { step = min(coarse, tube.x + fine * ign - s); }
+    for (var k = 0; k < 80 && s < till && left > 0.02; k++) {
+        let step = pace(s, tube, low, fine, thin, coarse, ign);
         let p = (floor((e + d * s) / CELL) + 0.5) * CELL;
         let f = gas(j, p);
         light += f.rgb * left * step;
