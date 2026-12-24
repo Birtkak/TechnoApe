@@ -873,6 +873,8 @@ impl App {
         let gpu = self.gpu.as_ref().unwrap();
         self.slots.sweep(self.streamer.frame);
         lists.upload(gpu);
+        let deck = cl[0][3] + crate::weather::CL_BASE as f32;
+        self.flames.upload(gpu, crate::rigid::on_body(&self.world, p.pos, DQuat::IDENTITY).1, deck, t as f32 % 3600.0, tune.2[3].max(0.0) + tune.3[1].abs());
 
         let mut sky = wgpu::Color { r: sky_c.x as f64, g: sky_c.y as f64, b: sky_c.z as f64, a: 1.0 };
         if self.shot.is_some() && !self.args.0.contains_key("stops") {

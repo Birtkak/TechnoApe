@@ -529,7 +529,10 @@ impl App {
         // shortcut: from up among them they are drawn over a pane too; when anyone builds up there, split them at the veil
         let under = Vec3::from_slice(&cl[0][..3]).length() < cl[0][3] as f32 + crate::weather::CL_BASE as f32;
         if under {
+            // (an engine's fire over the clouds lies behind them, all other fire over what has no depth of its own: clouds, fog and smoke)
+            self.flames.draw(&gpu.device, &mut rp, tgbuf, Some(true));
             sky(&mut rp);
+            rp.set_bind_group(0, &gpu.bind, &[]);
         }
         // the opaque fluids' depth first: the sea, the water and their own sheets behind them are not shaded
         if self.wquad_opaque && self.wquad_n > 0 && !in_lava && !self.view.as_ref().is_some_and(|v| v.bare) {
@@ -587,6 +590,8 @@ impl App {
         if !gas.is_empty() {
             gi.gas(&mut rp, false, gas);
         }
+        rp.set_bind_group(0, &gpu.bind, &[]);
+        self.flames.draw(&gpu.device, &mut rp, tgbuf, under.then_some(false));
         if self.gas_n > 0 && !bare {
             rp.set_pipeline(&gpu.gas_pipeline);
             rp.set_vertex_buffer(0, gpu.gas_buf.borrow().slice(..));
