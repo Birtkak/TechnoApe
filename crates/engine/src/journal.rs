@@ -167,7 +167,7 @@ pub struct Group {
 }
 
 /// Columns of the shelf the entries without a place of their own stand on.
-pub const SHELF: i32 = 10;
+pub const SHELF: i32 = 12;
 
 /// Unplaced entries (`at` below zero) go on the shelf: rows of `SHELF` under their age's, in list order.
 fn shelve(entries: &mut [Entry]) {

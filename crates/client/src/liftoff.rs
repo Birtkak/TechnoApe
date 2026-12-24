@@ -239,6 +239,9 @@ mod tests {
         assert_eq!(l.lit(4, t + Duration::from_secs(9)), 0.0, "out of hearing of how it ended");
         l.told(Told::Stopped { body: 4, why: "x".into() }, t);
         assert_eq!(l.lit(4, t), 0.0);
+        assert_eq!(l.shown.as_ref().unwrap().1, Shown::Stopped("Countdown stopped: x".into()));
+        l.told(Told::Count { body: 4, left: 1 }, t);
+        l.told(Told::Stopped { body: 4, why: "x".into() }, t + Duration::from_secs(9));
         assert_eq!(l.shown.as_ref().unwrap().1, Shown::Stopped("Not ready. x".into()), "its count was long over");
     }
 
