@@ -803,7 +803,12 @@ pub fn seat_eye(world: &World, seat: DVec3) -> f64 {
 /// is filled and boarded (crates/server/src/balloons.rs), a windmill bearing sets its sails turning or stops them (crates/server/src/wind.rs),
 /// a conveyor gives what lies on it.
 pub fn used_bare(m: u16) -> bool {
-    BLOCKS.get(m).is_some_and(|d| d.name == crate::gravimeter::NAME || d.name == "balloon" || d.name.starts_with("windmill bearing") || crate::ship::is_helm(m) || crate::ship::SHIPS.of(m).is_some_and(|p| p.fuel > 0.0) || d.shows.is_empty() && crate::belt::runs(m).is_some())
+    BLOCKS.get(m).is_some_and(|d| d.name == crate::gravimeter::NAME || d.name == "balloon" || d.name.starts_with("windmill bearing") || crate::ship::is_helm(m) || crate::ship::SHIPS.of(m).is_some_and(|p| p.fuel > 0.0) || d.shows.is_empty() && crate::belt::runs(m).is_some() || fruits(m))
+}
+
+/// Whether block m is a fruit tree's ripe leaves: the place button picks their fruit (crates/server/src/leaves.rs).
+pub fn fruits(m: u16) -> bool {
+    crate::biomes::ROWS.fruit_of(m).is_some_and(|f| f.ripe == m)
 }
 
 /// Whether block m is a lift, dark or powered ([draft]; crates/server/src/lifts.rs): its rider is held on it as on a seat, standing.

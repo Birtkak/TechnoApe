@@ -50,6 +50,10 @@ struct RawPlant {
     thick: bool,
     #[serde(default)]
     warm: Option<f32>,
+    #[serde(default)]
+    bears: Option<f32>,
+    #[serde(default)]
+    since: u8,
 }
 
 #[derive(Deserialize)]
@@ -100,6 +104,20 @@ pub struct Plant {
     pub thick: bool,
     /// It grows only where the year's mean air is at least this, C.
     pub warm: Option<f32>,
+    /// A fruit tree's fruit among its leaves (`Plant::cell`).
+    pub fruit: Option<Fruit>,
+    /// The first world generation it grows wild in (`Biome::plant`).
+    pub since: u8,
+}
+
+/// What a fruit tree bears: some of its leaves are `ripe`, which give their fruit when picked (the block's `yields`) and
+/// stand `unripe` until it is back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fruit {
+    pub ripe: u16,
+    pub unripe: u16,
+    /// The share of its leaves that bear, 0..1 (of the fronds' feet, on a palm).
+    pub share: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -144,6 +162,10 @@ impl Rows {
     /// `far_patches` + 1 in the high four bits, its share in sixteenths, 1..=15, in the low; 0 for none.
     pub fn far_code(patches: &[u16], patch: Option<(u16, f32)>) -> u8 {
         patch.and_then(|(b, s)| Some(((patches.iter().position(|&p| p == b)? as u8 + 1) << 4) | ((s * 16.0).round() as u8).clamp(1, 15))).unwrap_or(0)
+    }
+    /// The fruit that fruiting leaves `m` bear, ripe or not (None: any other block).
+    pub fn fruit_of(&self, m: u16) -> Option<Fruit> {
+        self.plants.iter().filter_map(|p| p.fruit).find(|f| f.ripe == m || f.unripe == m)
     }
     /// Whether `roll` picks a tree in some biome (`tree_rolls`); false, it picks none in any.
     pub fn may_tree(&self, roll: f32) -> bool {
@@ -199,13 +221,15 @@ impl Biome {
         let rest = 1.0 - self.patches.iter().map(|p| p.1).sum::<f32>();
         self.patches.iter().copied().chain([(self.ground[0], rest)])
     }
-    /// The plant at a candidate spot, from `roll` (uniform in 0..1): the first whose share, added up, passes it.
-    pub fn plant(&self, roll: f32) -> Option<usize> {
+    /// The plant at a candidate spot of a world of generation `gen`, from `roll` (uniform in 0..1): the first of `plants`
+    /// (the rows') whose share, added up, passes it. One newer than the world leaves its spots bare, so a new species
+    /// listed last changes no tree of an older world.
+    pub fn plant(&self, plants: &[Plant], roll: f32, gen: u8) -> Option<usize> {
         let mut acc = 0.0;
         for &(p, share) in &self.plants {
             acc += share;
             if roll < acc {
-                return Some(p);
+                return Some(p).filter(|&p| plants[p].since <= gen);
             }
         }
         None
@@ -251,8 +275,16 @@ impl Plant {
             }
         }
     }
-    /// `block` from the tree's `shape_of`.
+    /// `block` from the tree's `shape_of`: its shape's, some of a fruit tree's leaves bearing by the hash (a palm's hang
+    /// round its top, at the fronds' feet).
     pub(crate) fn cell(&self, crown: &Crown, h: i32, v: u32, dx: i32, dz: i32, z: i32) -> Option<(u16, bool)> {
+        let b = self.shaped(crown, h, v, dx, dz, z)?;
+        let Some(f) = self.fruit.filter(|_| !b.1) else { return Some(b) };
+        let place = self.shape != Shape::Palm || dx.abs() + dz.abs() == 1;
+        let bears = place && (hash(v, dx, dz, z + 64) as f32) < f.share * (1 << 24) as f32;
+        Some((if bears { f.ripe } else { b.0 }, false))
+    }
+    fn shaped(&self, crown: &Crown, h: i32, v: u32, dx: i32, dz: i32, z: i32) -> Option<(u16, bool)> {
         let r = self.radius;
         if z < 0 || z > h || dx.abs() > r || dz.abs() > r || (dx * dx + dz * dz) as f32 > (r * r) as f32 + 0.5 {
             return None;
@@ -681,7 +713,19 @@ pub fn parse(text: &str) -> Result<Rows, String> {
         if sized && p.height[1] - p.height[0] < 2 {
             return Err(format!("{who}: a tree's height spans at least three values, one for each size"));
         }
-        plants.push(Plant { name: p.name, shape: p.shape, trunk, leaves, height: p.height, radius: p.radius, fork, limbs, bare, depth, thick: p.thick, warm: p.warm });
+        // (its bearing leaves are named after its leaves, and the ripe ones say what they give)
+        let fruit = match (p.bears, &p.leaves) {
+            (None, _) => None,
+            (Some(share), Some(l)) if share > 0.0 && share <= 1.0 => {
+                let (ripe, unripe) = (block(&who, &Some(format!("ripe {l}")))?, block(&who, &Some(format!("unripe {l}")))?);
+                if BLOCKS.get(ripe).is_none_or(|d| d.yields.is_none()) {
+                    return Err(format!("{who}: 'ripe {l}' yields its fruit"));
+                }
+                Some(Fruit { ripe, unripe, share })
+            }
+            _ => return Err(format!("{who}: bears is the share of its leaves with fruit, over 0 to 1")),
+        };
+        plants.push(Plant { name: p.name, shape: p.shape, trunk, leaves, height: p.height, radius: p.radius, fork, limbs, bare, depth, thick: p.thick, warm: p.warm, fruit, since: p.since });
     }
     // Terra's biomes, then Luna's kinds of ground (`bake::luna`, ADR 0070), then Mars's (`bake::mars`), then the
     // giant's icy moon's (`bake::icy`), the later ones, the ground an impact melted (`life::MOLTEN`), and
@@ -846,9 +890,10 @@ mod tests {
         assert_eq!(b(life::ALPINE).top(0.9, 160.0), BLOCKS.id("tundra grass"), "turf on the lower heights");
         assert_eq!(b(life::ALPINE).top(0.1, 210.0), BLOCKS.id("stone"), "a stone patch");
         assert_eq!(b(life::ALPINE).top(0.1, 160.0), BLOCKS.id("stone"));
+        let any = u8::MAX;
         let spruce = r.plants.iter().position(|p| p.name == "spruce").unwrap();
-        assert_eq!(b(life::COLD_FOREST).plant(0.01), Some(spruce));
-        assert_eq!(b(life::COLD_FOREST).plant(0.99), None);
+        assert_eq!(b(life::COLD_FOREST).plant(&r.plants, 0.01, any), Some(spruce));
+        assert_eq!(b(life::COLD_FOREST).plant(&r.plants, 0.99, any), None);
     }
 
     /// Some trees' own hashes (`Foot::v`), spread over the bits.
@@ -876,7 +921,7 @@ mod tests {
     fn plants_are_the_same_block_for_block() {
         let mut acc = 0u64;
         // (the rows pinned then: one added after, the rubber tree, is shaped by the same code)
-        for p in ROWS.plants.iter().filter(|p| p.name != "rubber tree") {
+        for p in ROWS.plants.iter().filter(|p| p.name != "rubber tree" && p.since == 0) {
             for h in p.height[0]..=p.height[1] {
                 for v in hashes() {
                     for (k, (m, wood)) in tree(p, h, v) {
@@ -908,7 +953,7 @@ mod tests {
                     for (&(dx, dz, z), &(b, wood)) in &t {
                         assert!(dx.abs() <= p.radius && dz.abs() <= p.radius && (0..=h).contains(&z), "{} at {dx} {dz} {z}", p.name);
                         assert!(BLOCKS.solid(b));
-                        assert_eq!(b, if wood { p.trunk } else { p.leaves }, "{}", p.name);
+                        assert!(if wood { b == p.trunk } else { b == p.leaves || p.fruit.is_some_and(|f| f.ripe == b) }, "{}", p.name);
                     }
                     assert!(p.block(h, v, 0, 0, 0).is_some(), "{} stands on its foot", p.name);
                     shapes.insert(format!("{t:?}"));
@@ -1074,7 +1119,7 @@ mod tests {
             for h in p.height[0]..=p.height[1] {
                 for v in hashes().take(32) {
                     let t = tree(p, h, v);
-                    let leaf = |k: &(i32, i32, i32)| t.get(k).is_some_and(|(m, w)| !w && *m == p.leaves);
+                    let leaf = |k: &(i32, i32, i32)| t.get(k).is_some_and(|(_, w)| !w);
                     let mut near: std::collections::BTreeMap<(i32, i32, i32), u32> = std::collections::BTreeMap::new();
                     let mut ring: Vec<(i32, i32, i32)> = t.iter().filter(|(_, (_, w))| *w).map(|(k, _)| *k).collect();
                     for step in 1..=LEAF_REACH {
@@ -1111,6 +1156,55 @@ mod tests {
         let palm = r.plants.iter().find(|p| p.name == "palm").unwrap();
         assert!(palm.warm.is_some_and(|t| t >= 15.0), "palms only where it is warm");
         assert!(!grows(life::COLD_FOREST, "palm") && !grows(life::RAIN_FOREST, "pine") && !grows(life::DESERT, "oak"));
+    }
+
+    /// The fruit trees (generation 38): a world from before grows none of them and every other plant where it always did, and
+    /// each stands in some biome of a new one.
+    #[test]
+    fn fruit_trees_grow_only_in_new_worlds() {
+        let (r, new) = (&*ROWS, crate::world::ORCHARDS);
+        let mut met = std::collections::BTreeSet::new();
+        for b in &r.biomes {
+            for roll in (0..4000).map(|k| k as f32 / 4000.0) {
+                let (old, now) = (b.plant(&r.plants, roll, new - 1), b.plant(&r.plants, roll, new));
+                assert!(old.is_none() || old == now, "{} at {roll}: {old:?}", b.name);
+                if let Some(p) = now.filter(|_| old.is_none()).map(|p| &r.plants[p]) {
+                    assert_eq!(p.since, new, "{} in {}", p.name, b.name);
+                    met.insert(p.name.as_str());
+                }
+            }
+        }
+        assert_eq!(met.into_iter().collect::<Vec<_>>(), ["apple tree", "banana plant", "cherry tree", "date palm", "mango tree", "orange tree"]);
+    }
+
+    /// Every fruit tree bears: each of 40 has some ripe leaves, on a round crown fewer than plain ones; and nine in ten have fruit
+    /// that a player on the ground beside the trunk reaches (`items::BENCH_REACH` from the feet to the block's middle).
+    #[test]
+    fn every_fruit_tree_bears() {
+        for p in ROWS.plants.iter().filter(|p| p.fruit.is_some()) {
+            let (f, mut reached) = (p.fruit.unwrap(), 0);
+            for v in 0..40u32 {
+                let (v, h) = (v.wrapping_mul(0x9E37_79B9), p.height[0] + v as i32 % (p.height[1] - p.height[0] + 1));
+                let (mut ripe, mut plain, mut low) = (0, 0, f32::MAX);
+                for (dx, dy) in (-REACH..=REACH).flat_map(|x| (-REACH..=REACH).map(move |y| (x, y))) {
+                    for dz in 0..=TALLEST {
+                        match p.block(h, v, dx, dy, dz) {
+                            Some((m, _)) if m == f.ripe => {
+                                ripe += 1;
+                                // (standing under it, or a block beside the trunk)
+                                let away = if (dx, dy) == (0, 0) { 1.0 } else { 0.0 };
+                                low = low.min(glam::Vec2::new(away, dz as f32 + 0.5).length());
+                            }
+                            Some((m, _)) if m == p.leaves => plain += 1,
+                            _ => {}
+                        }
+                    }
+                }
+                assert!(ripe >= 1 && (ripe < plain || p.shape == Shape::Palm), "{} {h} high: {ripe} ripe, {plain} plain", p.name);
+                reached += (low <= crate::items::BENCH_REACH as f32) as u32;
+            }
+            assert!(reached >= 36, "{}: fruit in reach on {reached} of 40", p.name);
+        }
     }
 
     #[test]

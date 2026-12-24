@@ -149,3 +149,62 @@ fn a_crown_falls_when_its_trunk_burns_to_ash() {
     wait(&mut s, crate::leaves::WAIT_S as f32 + 2.0);
     assert!(crown.iter().all(|b| s.world.block(*b) != leaf), "the crown fell");
 }
+
+/// Fruit (2026-12-23): the place button on a fruit tree's ripe leaves puts the fruit in the pack and leaves the block unripe,
+/// so a second press gives nothing; the fruit is back in time where it is mild, never in the cold.
+#[test]
+fn fruit_is_picked_by_hand_and_grows_back() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, over) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let (ripe, unripe, apple) = (BLOCKS.id("ripe apple leaves"), BLOCKS.id("unripe apple leaves"), ITEMS.named("apple").unwrap());
+    let tree = Block { pos: over.pos + glam::IVec3::new(2, 0, 1), ..over };
+    let far = Block { pos: over.pos + glam::IVec3::new(20, 0, 4), ..over };
+    [tree, far].iter().for_each(|b| s.world.set_block(*b, ripe));
+    let held = |s: &Server| s.clients[0].slots.iter().flatten().filter(|t| t.item == apple).map(|t| t.n as u32).sum::<u32>();
+    for b in [tree, tree, far] {
+        l.send(ToServer::Use(b));
+        s.tick();
+    }
+    assert_eq!((held(&s), s.world.block(tree), s.world.block(far)), (1, unripe, ripe), "one apple, once, within reach");
+    assert!(s.unripe.contains(&key(tree)), "it waits for its fruit");
+    // one picked in the mild, one in the frost
+    let (mild, cold) = (tree, far);
+    s.world.set_block(cold, unripe);
+    s.note_crops(&[(cold, unripe)]);
+    s.world.warm_air.insert(mild, 15.0);
+    s.world.warm_air.insert(cold, -3.0);
+    let every = (engine::farm::EVERY_S * TICK_HZ) as u64;
+    let now = s.tick0.wrapping_add(s.tick);
+    s.tick0 = s.tick0.wrapping_add(every - now % every);
+    let mut changed = Vec::new();
+    for _ in 0..(crate::leaves::FRUIT_S * 8.0 / engine::farm::EVERY_S) as u64 {
+        s.tick += every;
+        s.ripen(1, &mut changed);
+    }
+    assert_eq!((s.world.block(mild), s.world.block(cold)), (ripe, unripe));
+    assert!(changed.contains(&(mild, ripe)) && !s.unripe.contains(&key(mild)));
+}
+
+/// A felled fruit tree's fruit is not lost: its ripe leaves drop it as they decay.
+#[test]
+fn a_felled_fruit_tree_drops_its_fruit() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, over) = on_land(&s);
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let at = |x: i32, z: i32| Block { pos: over.pos + glam::IVec3::new(4 + x, 0, z), ..over };
+    s.world.set_block(at(0, 3), BLOCKS.id("log"));
+    for x in 1..=3 {
+        s.world.set_block(at(x, 3), BLOCKS.id("ripe cherry leaves"));
+    }
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(at(0, 3)), material: AIR, put: None });
+    s.tick();
+    wait(&mut s, crate::leaves::WAIT_S as f32 + 1.0);
+    let cherries = ITEMS.named("cherries").unwrap();
+    assert_eq!(lying(&s).iter().flatten().filter(|t| t.item == cherries).map(|t| t.n as u32).sum::<u32>(), 3);
+}

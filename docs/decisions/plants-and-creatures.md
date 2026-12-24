@@ -778,6 +778,28 @@ where air is. Saplings are found as the crops are (on the list `grow` looks at; 
 Models: drafts, a stem and crossed sprigs in each leaves' green (`tools/paint_clutter.py`).
 Shortcuts: a tree grown by a face's edge is cut flat there; it grows in any season and heat.
 
+### Fruit trees (ADR 0645, 2026-12-23)
+Six trees bear fruit eaten as it is: apple (temperate forest, grassland), cherry (temperate and montane forest), orange (dry
+scrub, dry forest, oasis), mango (savanna, dry and rain forest), banana plant (rain forest, swamp), date palm (oasis). The
+developer's call of 2026-12-23 ("all 6" to a list whose first was more plants, mushrooms, berries and fruit trees for each
+landscape); every kind, place and number is a default to judge.
+A plant row with `bears` turns that share of its leaves (a palm's: those at its top) into `ripe <leaves>`. The place button on
+one, within reach and with no block to place in hand, puts its `yields` in the pack and leaves `unripe <leaves>`, ripe again after a mean of two game
+days, not in air under 5 C. Breaking ripe leaves gives the fruit too, and a felled tree drops it. The fruit is painted on the
+leaves, so it costs nothing more to draw. Ids 4000 to 4023; trunks are the common log and the palm's.
+`since` on a plant row is the world generation it grows wild from: generation 38 for these. A biome lists them last, so no
+other tree of any world moves; an older world has them only from saplings, which only `/give` and the creative screen hand out there.
+
+### Flowers, mushrooms and berries for each landscape (ADR 0645, 2026-12-23)
+Eighteen wild flowers, each in its own biomes and seasons (`data/clutter.toml`), drawn from models of 2 to 8 faces where a
+clump of the four `flowers` has some 80. They took their share from the short grass, so the cover
+stays what it was, and half the share of `flowers` went back to it: a temperate forest's undergrowth is 318 faces per 100
+columns, was 440; grassland 958, was 1,145. They grow in every world, on ground nobody has changed: the undergrowth is worked out, not saved.
+Ten things to forage (chanterelle, porcini, morel, puffball; raspberries, blueberries, cranberries, strawberries, prickly
+pears, pineapple), `wild` rows as the crops' are, back the next year, eaten as they are. Dishes wait for the lore.
+A plant's plane is one face, not two back to back: the pipeline draws it from both sides, so the second was drawn over the
+first.
+
 ## No longer holds
 
 - 0387's wild wheat that gave 1 plant fibre: it gives wheat grain ("Wheat, corn, turnip and pumpkin").

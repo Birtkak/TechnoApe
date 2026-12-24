@@ -183,6 +183,8 @@ pub const MONOLITH: u8 = 36;
 pub const SAME_MATHS: u8 = 37;
 /// The generation of the plumes under Venus's crust (`bake::venus`): every other body's ground as at `SAME_MATHS`.
 pub const PLUMES: u8 = 38;
+/// The generation fruit trees grow wild from (`since` in data/biomes.toml), one with `PLUMES` and the whole solar system: Terra's map and its other trees as at 37.
+pub const ORCHARDS: u8 = 38;
 /// The generation of small lakes on the floors of the home's caves (`pools`); every map and cave as without them. It shares
 /// the number with `PLUMES`: they came the same night.
 pub const CAVE_LAKES: u8 = 38;

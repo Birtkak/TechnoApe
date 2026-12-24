@@ -723,6 +723,8 @@ pub struct Server {
     decaying: BTreeSet<PileKey>,
     /// Every sapling, by its cell, found as the crops are (`leaves.rs`).
     saplings: BTreeSet<PileKey>,
+    /// Every fruit tree's leaves waiting for their fruit, by cell, found the same way (`leaves.rs`).
+    unripe: BTreeSet<PileKey>,
     /// Every electric machine (`engine::power`), by its cell, found as the crops are; their networks, charge and
     /// ledger (`power::Power`).
     elec: power::Power,
