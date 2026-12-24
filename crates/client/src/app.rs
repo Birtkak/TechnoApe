@@ -243,6 +243,8 @@ pub(crate) struct App {
     /// How hard a vent shakes the ground underfoot (0 to 1), and the world's second its vents were last played (`vents_play`).
     pub(crate) tremor: f32,
     pub(crate) vents_at: f64,
+    /// The world's second a quake last rumbled, and the start of the one the player was last told of (`quakes_play`).
+    pub(crate) quake_at: (f64, f64),
     /// How many ships burnt their engines in view the last frame.
     pub(crate) smoking: usize,
     /// The one moment all of a frame draws the rigid bodies at, the eye aboard one with them: at a crossing's speed a millisecond is metres.

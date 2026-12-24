@@ -171,6 +171,12 @@ impl Tether {
             // (its spin against the stars)
             let spin = if i == 0 { TAU * (1.0 / crate::sky::DAY + 1.0 / w.sky.year) } else if b.day > 0.0 { TAU / b.day } else { 0.0 };
             spin * spin
+        } else if b.day != 0.0 {
+            // (a moon that turns by itself; over one that tumbles nothing hangs still)
+            if b.tumble.is_some() {
+                return Err(format!("{} tumbles: no tether would hang still over it", b.name));
+            }
+            (TAU / b.day).powi_same(2)
         } else {
             // (locked to its planet: the planet's pull less the fall round it, 3 GM / D3 a metre)
             let p = &w.bodies[b.parent];

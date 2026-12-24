@@ -24,6 +24,12 @@
 # `faces` in its place: the moon (a row below) it always turns the same side to; its day is that moon's month.
 # `colour`: its point of light's when its disc is under a pixel (sky.rs `point_light`; grey if left out).
 # `saying`: a few words of what it is, the first line of its card on the map (left out: none).
+# `[body.later]`: how it turns in worlds of generation 39 (`world::LIVELY`) on, where it stood upright or kept one side to its planet
+# before: its `tilt` as above; a moon's own `day`; `tumble` = [degrees its axis leans, days in which that goes round].
+# `magnet`: how far its magnetic poles stand off the poles it turns on, degrees (its auroras lie round them; 0 if left out).
+# `[body.aurora]` and `[body.haze]`: what its thin air shows (bodies.rs `Aurora`, `Haze`; drawn by the client alone, aurora.rs): `when` its light comes,
+# by its own "field", "always" (its giant's belts rain on it) or in a "storm" of the sun; `from` and `to` how high it stands, in the body's radii;
+# a haze's `high` how far up it thins to a third, in radii too, and `much` how thick it looks along the ground.
 # What a body is made of (planet-model.md; its interior, crates/engine/src/interior.rs, is derived from these and
 # its radius): `kind` rocky, icy or gas (a gas row has no `ground`, `generator` or `stages`, and its `iron`, `heat`
 # and `density` are its conducting fluid's, as its row says; an icy row's are a rock core's under ice and rock, and
@@ -133,12 +139,24 @@ iron = 0.5
 heat = 1.0
 # a basaltic crust, a mantle richer in iron than Terra's, a core of iron with much sulphur
 density = [2900.0, 3500.0, 6700.0]
+# her real lean, a little more than Terra's, so she has seasons (worlds from generation 39 on; upright before)
+[body.later]
+tilt = 25.2
 
 # its air (the real one's at the datum, Viking and Curiosity): nearly all CO2, 0.6 % of Terra's pressure, under the
 # triple point of water, so ice there goes straight to vapour; its scale height follows from its mix and pull
 [body.gases]
 pa = 610.0
 mix = { co2 = 0.953, n2 = 0.026, ar = 0.019, o2 = 0.002 }
+
+# no field turns the sun's storms away, so while one blows its whole night glows (MAVEN, 2014 and 2024)
+[body.aurora]
+when = "storm"
+low = [0.25, 0.9, 0.45]
+high = [0.5, 0.35, 0.8]
+from = 0.06
+to = 0.14
+bright = 0.8
 
 # The gas giant (planet-model.md "Gas planets", step 6a; the working name is the developer's to change), in the
 # worlds of generation 6 on. Its size is a real giant's (the developer, 2026-11-18): 11 Terra radii (about 47 km)
@@ -165,6 +183,8 @@ heat = 0.9
 # the molecular gas's, again, and the fluid's (the core reckoned at the fluid's): a mean of 1114 kg/m3 (the real
 # one's 1326), so 300.7 Terra masses in 11 radii
 density = [500.0, 500.0, 1700.0]
+# its magnetic poles stand off the poles it turns on (Juno)
+magnet = 10.3
 
 # its air (the Galileo probe's, 1995): 1 bar at -108 C at the cloud tops, hydrogen with a seventh of helium, no oxygen in it.
 # A gas planet's alone, and any gas planet's: Saturn, Uranus and Neptune need only their own numbers here.
@@ -216,6 +236,16 @@ bands = [
 ]
 ovals = -33.0
 storm = { at = [57.3, -22.0], size = [9.17, 5.16], eye = [0.80, 0.38, 0.22], arms = [0.55, 0.22, 0.14], collar = [0.95, 0.90, 0.82] }
+
+# hydrogen's light: pink-violet, the strongest of any planet's
+[body.aurora]
+when = "field"
+low = [0.95, 0.35, 0.75]
+high = [0.4, 0.3, 1.2]
+from = 0.012
+to = 0.05
+colat = 15.0
+bright = 0.8
 
 # The giant's icy moon (planet-model.md step 6c; the working name is the developer's to change), in the worlds of
 # generation 7 on: an old, dark, heavily cratered world of ice and rock, airless, its face to the giant, which hangs
@@ -329,6 +359,15 @@ iron = 0.5
 heat = 1.0
 density = [2800.0, 3300.0, 5150.0]
 
+# seen in Jupiter's shadow: its thin sulphur air glows as the belts rain on it, green low and red high (Galileo, 1998)
+[body.aurora]
+when = "always"
+low = [0.25, 0.8, 0.55]
+high = [0.9, 0.25, 0.2]
+from = 0.015
+to = 0.1
+bright = 0.5
+
 # a shell of ice over an ocean
 [[body]]
 name = "Europa"
@@ -364,6 +403,17 @@ kind = "icy"
 iron = 0.5
 heat = 0.9
 density = [950.0, 1650.0, 3950.0]
+magnet = 4.4
+
+# round the poles of its own small field, in a breath of oxygen: red (Hubble, 1996)
+[body.aurora]
+when = "field"
+low = [0.35, 0.55, 0.9]
+high = [1.1, 0.22, 0.25]
+from = 0.03
+to = 0.1
+colat = 45.0
+bright = 3.0
 
 # a red lump of ice inside Io's orbit
 [[body]]
@@ -497,6 +547,16 @@ inner = 3.6
 outer = 4.6
 depth = 0.003
 colour = [0.70, 0.82, 1.0]
+
+# pink at the foot, violet at the top, round poles that are its own to a hundredth of a degree (Cassini)
+[body.aurora]
+when = "field"
+low = [1.0, 0.35, 0.6]
+high = [0.6, 0.3, 1.1]
+from = 0.012
+to = 0.05
+colat = 16.0
+bright = 0.8
 
 # one crater a third as wide as the moon
 [[body]]
@@ -659,6 +719,10 @@ iron = 0.4
 heat = 0.0
 density = [500.0, 540.0, 580.0]
 pull = 1.5
+# the one moon that tumbles: it turns once in some three and a half days about an axis that wanders itself
+[body.later]
+day = 3.5
+tumble = [61.0, 5.66]
 
 # a dark stray that goes round the wrong way
 [[body]]
@@ -677,6 +741,9 @@ iron = 0.5
 heat = 0.0
 density = [1300.0, 1550.0, 2250.0]
 pull = 1.5
+# caught from far out, so it never came to keep one side to Saturn: a day of 9.3 hours
+[body.later]
+day = 0.387
 
 # 4 Terra radii, lying on its side: each pole has the sun for half of its year
 [[body]]
@@ -693,6 +760,8 @@ kind = "gas"
 iron = 0.8
 heat = 0.9
 density = [500.0, 900.0, 1650.0]
+# its field lies as skewed again as the planet itself: its auroras come nowhere near its poles (Voyager 2)
+magnet = 59.0
 
 # its air: 1 bar at -197 C at the cloud tops, hydrogen with helium and methane, which takes the red out of the light. The slowest winds of
 # the four: backward at the equator, forward towards the poles (Voyager 2, 1986; Keck)
@@ -771,6 +840,16 @@ inner = 1.992
 outer = 2.012
 depth = 1.6
 colour = [0.14, 0.13, 0.13]
+
+# round magnetic poles far off its own: spots by its middle, blue-violet
+[body.aurora]
+when = "field"
+low = [0.35, 0.75, 1.0]
+high = [0.5, 0.3, 1.1]
+from = 0.012
+to = 0.05
+colat = 22.0
+bright = 0.45
 
 # cliffs far too high for so small a moon
 [[body]]
@@ -905,6 +984,7 @@ kind = "gas"
 iron = 0.8
 heat = 0.9
 density = [500.0, 1100.0, 2150.0]
+magnet = 47.0
 
 # its air: 1 bar at -201 C at the cloud tops, as Uranus's. The fastest winds there are: 400 m/s backward round the equator, and a dark
 # storm in the south (Voyager 2, 1989)
@@ -973,6 +1053,15 @@ outer = 2.547
 depth = 0.25
 colour = [0.20, 0.17, 0.16]
 
+[body.aurora]
+when = "field"
+low = [0.3, 0.6, 1.1]
+high = [0.45, 0.25, 1.1]
+from = 0.012
+to = 0.05
+colat = 24.0
+bright = 0.4
+
 # caught from farther out, so it goes round the wrong way: geysers of nitrogen, 1.4 Pa of air
 [[body]]
 name = "Triton"
@@ -995,6 +1084,12 @@ density = [940.0, 1350.0, 3420.0]
 [body.gases]
 pa = 1.4
 mix = { n2 = 1.0 }
+
+# a thin haze low over the ice, what the sun makes of its methane (Voyager 2, 1989)
+[body.haze]
+colour = [0.75, 0.88, 1.0]
+high = 0.012
+much = 0.3
 
 # a dark, boxy moon close in
 [[body]]
@@ -1031,6 +1126,9 @@ iron = 0.5
 heat = 0.0
 density = [900.0, 1200.0, 2000.0]
 pull = 1.5
+# too far out for Neptune to have slowed it: a day of 11.6 hours
+[body.later]
+day = 0.483
 
 # the far dwarf, with a pale heart of frozen nitrogen: 1 Pa of air, on its side as Uranus is
 [[body]]
@@ -1056,6 +1154,13 @@ density = [940.0, 1200.0, 3110.0]
 [body.gases]
 pa = 1.0
 mix = { n2 = 1.0 }
+
+# blue, in some twenty thin layers far up: New Horizons looked back at it against the sun, 2015
+[body.haze]
+colour = [0.38, 0.62, 1.0]
+high = 0.035
+layers = 14
+much = 0.6
 
 # half as wide as Pluto itself
 [[body]]

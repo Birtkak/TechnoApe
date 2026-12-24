@@ -198,6 +198,10 @@ pub const CAVE_LAKES: u8 = 38;
 pub const RISING_SEA: u8 = 39;
 /// The generation of bodies that pull with the mass they have left (`weight`), one with `RISING_SEA`.
 pub const COUNTED_MASS: u8 = 39;
+/// The generation of worlds that turn, lean and crack as the real ones (the developer, 2026-12-24: "all moons and planets also get
+/// their relevant atmospheres, tectonics actions, magnetic field, rotation etc"), one with `RISING_SEA`: `bodies::Later`, and the
+/// marked faults (`vents::faults`). Every body's ground as at `PLANETS`.
+pub const LIVELY: u8 = 39;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -449,6 +453,8 @@ pub struct Body {
     /// Its turn in seconds, a whole fraction of `sky::PERIOD`, for one that circles the sun and is not home, from
     /// its row's `day` (0: it does not turn; the giant's bands turn in the client, so its pose does not).
     pub day: f64,
+    /// For a moon with a `day` of its own that tumbles (`sky::Sky::free`): how far the axis it turns on leans, radians, and the seconds in which that goes round.
+    pub tumble: Option<[f64; 2]>,
     /// How far its axis leans, radians, on one that circles the sun and is not home (its row's `tilt`); a moon's: the lean
     /// of the plane it circles in, off the ecliptic (`sky::INCLINATION`, or its row's `incline` off its tilted planet).
     pub lean: f64,
@@ -522,6 +528,8 @@ pub struct Body {
 }
 
 struct Baked {
+    /// `Body::faults`.
+    faults: Vec<DVec3>,
     map: Arc<Map>,
     /// `candidate` by (face, cx, cy), for lookups without a cached tile (the server's physics builds none);
     /// past `SPOTS` it is emptied.

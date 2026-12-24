@@ -1,7 +1,7 @@
 //! Server: the vents (`engine::vents`): their eruptions' lava laid, what stands in it burnt, the ground fallen in, those near warned.
 //! Nothing outside a vent's marked area is touched.
 use super::*;
-use engine::vents::{Phase, Vent, DROPS, WARN_S};
+use engine::vents::{Kind, Phase, Vent, WARN_S};
 
 /// How far from a vent a player on its world is told that it stirs, m.
 const TOLD_M: f64 = 1500.0;
@@ -38,7 +38,7 @@ impl Server {
                         }
                     }
                     Phase::Erupts(n) => {
-                        if v.sinks && n <= DROPS && had.is_some_and(|w| w.1 < now) {
+                        if n <= v.kind.drops() && had.is_some_and(|w| w.1 < now) {
                             self.fall_in(b, k);
                         }
                         if let Some(m) = e.sheet(&v, n).filter(|_| was != now) {
@@ -65,7 +65,12 @@ impl Server {
         for c in &mut self.clients {
             let at = self.world.vent_at(c.phys.pos).map(|(b, k, _)| (b, k));
             if let Some((b, k)) = at.filter(|_| at != c.vent && !c.spectator) {
-                let what = if self.world.vents(b)[k].sinks { "Sinking crust: about every two hours the ground drops here and lava floods it" } else { "Vent area: lava comes up here about once an hour and burns what is built" };
+                let what = match self.world.vents(b)[k].kind {
+                    Kind::Lava => "Vent area: lava comes up here about once an hour and burns what is built",
+                    Kind::Sinks => "Sinking crust: about every two hours the ground drops here and lava floods it",
+                    Kind::Slips(_) => "A fault: about every two hours the ground slips here, until a trough has opened",
+                    Kind::Cracks(_) => "Cracking ice: about once an hour the ice tears open here, until the crack has run its length",
+                };
                 c.link.send(ToClient::Chat(format!("{what}. Outside its ring on the map every building is safe")));
             }
             c.vent = at;
@@ -109,7 +114,7 @@ impl Server {
         self.world.rigid.wake_round(self.world.block_centre(mid), s.radius + 32.0);
         for c in &mut self.clients {
             c.link.send(ToClient::Scars(vec![(b as u16, s)]));
-            if !v.sinks && self.world.frame_at(c.phys.pos) == b && v.far((c.phys.pos - body.centre).normalize_or_zero(), body.radius) < TOLD_M {
+            if v.kind == Kind::Lava && self.world.frame_at(c.phys.pos) == b && v.far((c.phys.pos - body.centre).normalize_or_zero(), body.radius) < TOLD_M {
                 c.link.send(ToClient::Chat("The emptied vent falls in".into()));
             }
         }
@@ -118,10 +123,11 @@ impl Server {
 
 /// What a player `far` m from vent `v` is told as it stirs, `secs` s ahead.
 fn warning(v: &Vent, far: f64, secs: f64) -> String {
-    match (v.sinks, far < v.reach) {
-        (false, true) => format!("The ground shakes: this vent erupts in {secs:.0} s. Leave its marked area"),
-        (false, false) => format!("The ground shakes: a vent {far:.0} m from here erupts in {secs:.0} s. You are safe outside its marked area"),
-        (true, true) => format!("The ground groans: the crust here sinks away in {secs:.0} s. Leave the marked area"),
-        (true, false) => format!("The ground groans: {far:.0} m from here the crust sinks away in {secs:.0} s. You are safe outside its marked area"),
-    }
+    let (in_it, off) = match v.kind {
+        Kind::Lava => (format!("The ground shakes: this vent erupts in {secs:.0} s"), format!("The ground shakes: a vent {far:.0} m from here erupts in {secs:.0} s")),
+        Kind::Sinks => (format!("The ground groans: the crust here sinks away in {secs:.0} s"), format!("The ground groans: {far:.0} m from here the crust sinks away in {secs:.0} s")),
+        Kind::Slips(_) => (format!("The ground groans: this fault slips in {secs:.0} s"), format!("The ground groans: a fault {far:.0} m from here slips in {secs:.0} s")),
+        Kind::Cracks(_) => (format!("The ice groans: it cracks open here in {secs:.0} s"), format!("The ice groans: {far:.0} m from here it cracks open in {secs:.0} s")),
+    };
+    if far < v.reach { format!("{in_it}. Leave {} marked area", if v.kind == Kind::Lava { "its" } else { "the" }) } else { format!("{off}. You are safe outside its marked area") }
 }

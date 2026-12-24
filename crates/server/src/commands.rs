@@ -1098,6 +1098,26 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 }
                 format!("{n} blocks set alight within {r} m")
             }
+            // (the quakes go by the clock too: when and where the next one is)
+            Some("quake") => {
+                let b = self.world.frame_at(self.clients[i].phys.pos);
+                if b == engine::world::INERTIAL {
+                    return "you are between two worlds: nothing quakes here".into();
+                }
+                let next = [0, 1].into_iter().filter_map(|k| self.world.quake_in(b, k)).find(|(_, q)| q.start > self.world.time);
+                let Some((row, q)) = next else { return format!("{} is a dead world: it never quakes", self.world.bodies[b].name) };
+                let (s, much, d) = (q.start - self.world.time, (q.strength * 100.0).round(), q.dir);
+                if w.get(1) == Some(&"go") {
+                    if !self.clients[i].creative {
+                        return "going to a quake is creative's: /playmode creative first".into();
+                    }
+                    let at = self.world.bodies[b].stand_point(d);
+                    let at = phys::open_ground(&self.world, at).unwrap_or(at);
+                    self.put(i, at, d.any_orthonormal_vector());
+                    return format!("here the next {} strikes in {s:.0} s, {much} % strong: `/time add {:.0}` brings it on", row.name, (s - 5.0).max(0.0));
+                }
+                format!("the next {} strikes in {s:.0} s, {much} % strong, at {:.3},{:.3},{:.3}: `/quake go` takes you there", row.name, d.x, d.y, d.z)
+            }
             // (another world's vents go by the clock: where the next one is due, and when)
             Some("erupt") if self.world.frame_at(self.clients[i].phys.pos) == engine::world::INERTIAL => "you are between two worlds: nothing erupts here".into(),
             Some("erupt") if self.world.frame_at(self.clients[i].phys.pos) != 0 => {
@@ -1107,7 +1127,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     let next = if ends > self.world.time { e.start } else { self.world.vents(b)[k].eruption(self.world.bodies[b].map().map_or(0, |m| m.seed as u64), k, self.world.time + self.world.vents(b)[k].every()).start };
                     (k, next - self.world.time)
                 });
-                let Some((k, s)) = due.min_by(|a, b| a.1.total_cmp(&b.1)) else { return format!("{} has no vents", self.world.bodies[b].name) };
+                let Some((k, s)) = due.min_by(|a, b| a.1.total_cmp(&b.1)) else { return format!("{} has no vents, faults or cracking ice", self.world.bodies[b].name) };
                 let (v, n, when) = (self.world.vents(b)[k], self.world.vents(b).len(), if s > 0.0 { format!("in {s:.0} s") } else { "now".into() });
                 if w.get(1) == Some(&"go") {
                     if !self.clients[i].creative {
@@ -1122,9 +1142,9 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     let at = phys::open_ground(&self.world, at).unwrap_or(at);
                     let look = v.dir - off;
                     self.put(i, at, look);
-                    return format!("at the ring of the next of {n} vents to erupt, {when}");
+                    return format!("at the ring of the next of {n} marked areas: {} that {} {when}", v.kind.words()[0], v.kind.words()[1]);
                 }
-                format!("of {n} vents the next to erupt is at {:.3},{:.3},{:.3}, {when}: `/erupt go` takes you to its ring", v.dir.x, v.dir.y, v.dir.z)
+                format!("of {n} marked areas the next is a {} that {} {when}, at {:.3},{:.3},{:.3}: `/erupt go` takes you to its ring", v.kind.words()[0], v.kind.words()[1], v.dir.x, v.dir.y, v.dir.z)
             }
             Some("erupt") => match self.world.force_eruption(self.clients[i].phys.pos) {
                 Some(k) => {
