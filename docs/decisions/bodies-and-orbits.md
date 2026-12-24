@@ -866,6 +866,8 @@ the hundreds of nameless rocks stay out. The rest here is Claude's too, for the 
 - Trips: the approved table of 0572 stands. A moon is as far as its planet; between a planet and its moons, or two of them, a trip takes what Luna takes from home (5, 2, 1 minutes). Ceres 11, Saturn 20,
   Uranus 25 and Pluto 33 minutes on fusion (5, 8, 10, 13 on antimatter) are filled in between the approved ones.
 - The map's list goes from the sun outwards and opens the moons of the planet looked at alone; the other planets say how many they have. A moon with a player on it, picked or flown to, always shows.
+- **A new row's `size` halves often** (2026-12-24): its chunks a face edge have an odd part of at most 19 under the 8 km Terra (`every_body_tiles_into_few_roots`).
+  Io at 110 chunks (twice 55) was half a million slots, walked in 100 ms every frame; at 112 she takes 0.2 ms. Thirteen sizes moved by up to 7 % for it.
 
 ### The air ends 1,500 m up for ships too [0585, 2026-12-23]
 
