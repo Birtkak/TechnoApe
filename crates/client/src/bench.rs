@@ -176,7 +176,7 @@ pub(crate) fn trip(w: &World, a: &Args) -> Option<Trip> {
     let all = engine::ship::crossing(v.get(3).unwrap_or(&"fusion"), &w.rows[from].name, &w.rows[to].name, &w.rows[0].name, false)?;
     let up = (w.sky.sun(w.time) - w.pose(from, w.time).centre).normalize();
     let c = engine::ship::Crossing { from: from as u16, to: to as u16, off: up * (w.bodies[from].radius + engine::ship::CLEAR), gone: 0.0, all };
-    let at = |s: f64| c.way(w, s, engine::ship::CLEAR);
+    let at = |s: f64| c.way(w, s, engine::ship::CLEAR, None);
     let went = at(s + 0.05) - at(s - 0.05);
     Some(Trip { at: at(s), way: went.normalize_or(up), speed: went.length() / 0.1 })
 }

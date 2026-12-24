@@ -453,8 +453,8 @@ mod tests {
         let (mut belt, mut close) = (0, 0);
         for s in (60..760).step_by(5) {
             let s = s as f64;
-            let v = (c.way(&w, s + 0.5, 3000.0) - c.way(&w, s - 0.5, 3000.0)).length();
-            let l = seen(&w, c.way(&w, s, 3000.0), v);
+            let v = (c.way(&w, s + 0.5, 3000.0, None) - c.way(&w, s - 0.5, 3000.0, None)).length();
+            let l = seen(&w, c.way(&w, s, 3000.0, None), v);
             belt += l.iter().any(|s| s.rock.id.belt == 0) as u32;
             close += l.iter().any(|s| s.radius / s.from_eye.length() > 0.008) as u32;
         }

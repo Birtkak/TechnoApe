@@ -611,10 +611,23 @@ fn a_huge_ship_orbits_just_over_the_air() {
     }
     // a trip begins from where it lies, with those engines too
     throw(&mut s, 1520.0, 0.0);
+    // (fewer of the same engines: as weak, and as thrifty)
+    s.ships[0].craft.flow *= s.ships[0].craft.thrust / strong;
+    s.ships[0].flight.fuel = s.ships[0].craft.tank;
     s.ships[0].to = Some(s.world.find("Luna").unwrap() as u16);
-    run(&mut s, 1.0);
+    let (mut t, mut rounds) = (0, false);
+    while s.ships[0].cross.is_none() && t < 160 {
+        run(&mut s, 1.0);
+        t += 1;
+        let k = &s.ships[0];
+        rounds |= k.auto.is_some_and(|a| matches!(a.leg, engine::ship::Leg::Round | engine::ship::Leg::Burn)) && s.path(s.world.rigid.get(ship).unwrap().pos, k.flight.v).is_some_and(|p| p.stays());
+    }
+    println!("{t} s, {:?}, cross {}", s.ships[0].auto, s.ships[0].cross.is_some());
+    assert!(rounds, "it goes round first, by its own engines");
+    println!("off after {t} s: {:?}", s.ships[0].flight);
     assert!(s.ships[0].cross.is_some(), "{:?}", chat(&l));
-    (s.ships[0].cross, s.ships[0].to) = (None, None);
+    (s.ships[0].cross, s.ships[0].to, s.ships[0].ends) = (None, None, None);
+    s.ships[0].craft.flow *= strong / s.ships[0].craft.thrust;
     s.ships[0].craft.thrust = strong;
     // empty it cannot, and lies on the air's end
     s.ships[0].flight.fuel = 0.0;
@@ -945,7 +958,13 @@ fn a_huge_ship_reaches_jupiter_on_methane() {
     assert_eq!(why(plan(&s, moon)), Err(("Too far".into(), "Needs better engines.".into())));
     s.ships[0].craft.orbit = true;
     l.send(ToServer::Bound(Some(moon as u16)));
-    run(&mut s, 60.0);
+    // (round to where it burns first; the methane goes with that burn)
+    let mut t = 0;
+    while s.ships[0].cross.is_none() && t < 400 {
+        assert_eq!(slots(&s, "methane tank"), each * 2);
+        run(&mut s, 1.0);
+        t += 1;
+    }
     assert!(s.ships[0].cross.is_some_and(|c| c.to as usize == moon), "{:?}", chat(&l));
     assert_eq!((slots(&s, "methane tank"), slots(&s, "empty tank")), (each, each));
 }

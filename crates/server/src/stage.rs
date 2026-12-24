@@ -1,11 +1,15 @@
 //! `/stage` ([draft]): a ship put straight into a flight that takes minutes to reach by hand, to look at or to film: over the air on its path, turned by hand,
-//! on its way to another world, or falling to its crash. A developer's tool, as `/windmill`.
+//! bound for another world just before its burn or on its way there, or falling to its crash. A developer's tool, as `/windmill`.
 use super::*;
 use crate::ships::trip;
 use engine::ship;
+use glam::DQuat;
 
 /// How high the flights begin, m over the ground's datum: over the air, where the path is drawn.
 const HIGH: f64 = 2200.0;
+/// Bound for another world: how high it goes round, m, and the seconds to its burn.
+const PARKED: f64 = 2500.0;
+const WAITS: f64 = 30.0;
 /// The crash: how far ahead of who looks on, from how high at most, m, and how fast it strikes when nothing is said, m/s.
 const AHEAD: f64 = 45.0;
 const DROP: f64 = 60.0;
@@ -17,9 +21,10 @@ const OUT_S: f64 = 60.0;
 
 impl Server {
     /// `/stage orbit`, `fall` or `hand` puts client i (in creative) in the ready-made ship's seat up there; `trip` [a world] in one with pods, a garden and a
-    /// telescope aboard, on its way there; `crash` [m/s] lets one fall ahead of it.
+    /// telescope aboard, on its way there; `burn` goes round just before the place to burn for the next world, by hand, `auto` the same with the
+    /// autopilot; `crash` [m/s] lets one fall ahead of it.
     pub(super) fn stage(&mut self, i: usize, what: &str, speed: Option<&str>, changed: &mut Vec<(Block, u16)>) -> String {
-        const USAGE: &str = "usage: /stage orbit, fall or hand   in a ship over the air; /stage trip [Mars]   on its way there; /stage crash [m/s]   one that falls ahead of you";
+        const USAGE: &str = "usage: /stage orbit, fall, hand, burn or auto   in a ship over the air; /stage trip [Mars]   on its way there; /stage crash [m/s]   one that falls ahead of you";
         // (the world it goes to: Mars, a trip long enough for all there is to do on it)
         let to = (what == "trip").then(|| self.world.rows.iter().position(|r| r.name.eq_ignore_ascii_case(speed.unwrap_or("Mars"))));
         if to == Some(None) {
@@ -30,7 +35,7 @@ impl Server {
             Some(Ok(v)) if (1.0..=300.0).contains(&v) => v,
             _ => return USAGE.into(),
         };
-        if !["orbit", "fall", "hand", "trip", "crash"].contains(&what) {
+        if !["orbit", "fall", "hand", "burn", "auto", "trip", "crash"].contains(&what) {
             return USAGE.into();
         }
         let c = &self.clients[i];
@@ -66,6 +71,30 @@ impl Server {
         let mid = self.world.bodies[near].centre;
         let body = self.ships[k].body;
         let g = self.world.gravity(feet).length().max(0.1);
+        (self.ships[k].launch, self.ships[k].flew) = (Default::default(), true);
+        if let "burn" | "auto" = what {
+            // (from Terra to Luna, from anywhere else to Terra)
+            let to = if near == 0 { 1.min(self.world.bodies.len() - 1) } else { 0 };
+            let r = self.world.bodies[near].radius + PARKED;
+            let v = (engine::orbit::mu(&self.world, near) / r).sqrt();
+            let away = (mid - self.world.from_inertial(near, self.world.pose(to, self.world.time).centre)).normalize_or(up);
+            let side = phys::tangent(look, away, DVec3::X);
+            let (sin, cos) = (WAITS * v / r).sin_cos();
+            let Some(b) = self.world.rigid.get_mut(body) else { return "the ship did not fly".into() };
+            b.pos = mid + (away * cos - side * sin) * r;
+            let (p, go) = (b.pos, side * cos + away * sin);
+            b.rot = DQuat::from_rotation_arc(b.rot * DVec3::Z, go) * b.rot;
+            let v = go * v - self.ship_frame(p);
+            let s = &mut self.ships[k];
+            s.flight.v = v;
+            if what == "burn" {
+                (s.mark, s.steer) = (Some(to as u16), Some(engine::attitude::Hold::Prograde));
+            } else {
+                s.to = Some(to as u16);
+            }
+            self.sit_helm(i, k);
+            return format!("{WAITS:.0} s before the burn for {}", self.world.rows[to].name);
+        }
         let Some(b) = self.world.rigid.get_mut(body) else { return "the ship did not fly".into() };
         let ahead = phys::tangent(look, up, DVec3::X);
         let s = &mut self.ships[k];
