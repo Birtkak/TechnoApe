@@ -1947,3 +1947,49 @@ data/models/folded ladder.png
 data/models/stowed gear.toml
 data/models/stowed gear.png
 data/textures/dev generator.png
+data/models/stalactite.toml
+data/models/stalactite.png
+data/models/stalactite.1.toml
+data/models/stalactite.1.png
+data/models/stalactite.2.toml
+data/models/stalactite.2.png
+data/models/long stalactite.toml
+data/models/long stalactite.png
+data/models/long stalactite.1.toml
+data/models/long stalactite.1.png
+data/models/stalagmite.toml
+data/models/stalagmite.png
+data/models/stalagmite.1.toml
+data/models/stalagmite.1.png
+data/models/stalagmite.2.toml
+data/models/stalagmite.2.png
+data/models/lava drip.toml
+data/models/lava drip.png
+data/models/lava drip.1.toml
+data/models/lava drip.1.png
+data/models/glowing fungus.toml
+data/models/glowing fungus.png
+data/models/glowing fungus.1.toml
+data/models/glowing fungus.1.png
+data/models/glowing fungus.2.toml
+data/models/glowing fungus.2.png
+data/models/great glowing fungus.toml
+data/models/great glowing fungus.png
+data/models/bracket fungus.toml
+data/models/bracket fungus.png
+data/models/amethyst crystals.toml
+data/models/amethyst crystals.png
+data/models/amethyst crystals.1.toml
+data/models/amethyst crystals.1.png
+data/models/quartz crystals.toml
+data/models/quartz crystals.png
+data/models/quartz crystals.1.toml
+data/models/quartz crystals.1.png
+data/models/calcite crystals.toml
+data/models/calcite crystals.png
+data/models/calcite crystals.1.toml
+data/models/calcite crystals.1.png
+data/models/olivine crystals.toml
+data/models/olivine crystals.png
+data/models/olivine crystals.1.toml
+data/models/olivine crystals.1.png

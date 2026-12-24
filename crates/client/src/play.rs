@@ -434,11 +434,13 @@ pub(crate) fn thing_looked(b: Block, th: &engine::clutter::Thing, alts: usize) -
     let item = row.item().map(|i| i.0);
     // (its name alone: what it gives is the item's tip, the developer, 2026-12-18)
     let note = String::new();
+    // (what hangs from a cave's roof is called as what stands on its floor)
+    let name = row.cave.as_ref().and_then(|c| c.model.as_ref()).unwrap_or(&row.name);
     let model = match th.shape(alts).0 {
-        0 => row.name.clone(),
-        k => format!("{}.{k}", row.name),
+        0 => name.clone(),
+        k => format!("{name}.{k}"),
     };
-    Looked { what: edit::Look::Block(b), name: row.name.clone(), note, item, model: Some(model) }
+    Looked { what: edit::Look::Block(b), name: name.clone(), note, item, model: Some(model) }
 }
 
 /// A creature's health left (bugs/2026-11-26_14-58-51) from `net::Animal::hurt`, the share of its `max` taken

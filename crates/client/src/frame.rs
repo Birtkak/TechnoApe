@@ -665,7 +665,9 @@ impl App {
         let ec = self.world.lights_rev;
         if self.lamps_at.1 != ec || self.streamer.frame >= self.lamps_at.0 + 10 {
             let c: Vec<DVec3> = cams.iter().map(|c| c.0).collect();
-            self.lamps = gather_lamps(&self.world, &c[..self.world.bodies.len()]);
+            let year = engine::clutter::year(self.world.time, self.world.sky.year);
+            let lies = |b: Block, th: &engine::clutter::Thing| engine::clutter::lies(&engine::clutter::CLUTTER[th.row], self.streamer.taken.get(&b).copied(), year);
+            self.lamps = gather_lamps(&self.world, &c[..self.world.bodies.len()], lies);
             self.lamps.truncate([16, 64, MAX_LAMPS][self.settings.at(S::Lamps)]);
             self.lamps_at = (self.streamer.frame, ec);
         }

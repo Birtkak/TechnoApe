@@ -471,12 +471,12 @@ swing = 26.0
 bob = 0.15
 sway = 10.0
 wag = 0.0
+roll = 6.0
 health = 3
 meat = 1
 flies = true
 floats = true
 beat = 5.0
-roll = 6.0
 
 [[creature]]
 name = "robin"

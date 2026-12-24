@@ -80,6 +80,7 @@ class Face:
 class Kit:
     def __init__(self, name, what):
         self.name, self.what, self.boxes, self.item, self.away = name, what, [], None, False
+        self.tool = "tools/box-models.py"
         self.rnd = random.Random(zlib.crc32(name.encode()))
         # the part the boxes drawn from here on are of: "body", or "when ..." (crates/client/src/models.rs `WHEN`)
         self.part, self.parts = "body", []
@@ -133,7 +134,7 @@ class Kit:
             x, row = x + net.width, max(row, net.height)
         uv = {k: (a, b) for k, a, b in place}
         sheet = Image.new("RGBA", (256, y + row), (0, 0, 0, 0))
-        out = [f"# {self.name} (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:", f"# {self.what}",
+        out = [f"# {self.name} (a draft of Claude's, listed in data/drafts.txt; drawn by {self.tool}), painted boxes at 32 px a metre:", f"# {self.what}",
                "colours = []", *([f"item = {self.item}"] if self.item else [])]
         last = None
         for (at, size, turn, net), part in sorted(zip(self.boxes, self.parts), key=lambda b: self.parts.index(b[1])):
@@ -146,9 +147,9 @@ class Kit:
             if turn:
                 out.append(f"turn = [{', '.join(str(round(v, 3)) for v in turn)}]")
             out.append(f"uv = {list(uv[alike(net)])}")
-        base = ROOT / "data/models" / self.name
-        base.with_suffix(".toml").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
-        sheet.save(base.with_suffix(".png"))
+        # (not `with_suffix`: an alternate's name ends in ".1")
+        (ROOT / f"data/models/{self.name}.toml").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+        sheet.save(ROOT / f"data/models/{self.name}.png")
         drafts = ROOT / "data/drafts.txt"
         have = drafts.read_text(encoding="utf-8")
         for e in ("toml", "png"):
