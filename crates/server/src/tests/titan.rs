@@ -2,31 +2,35 @@
 use super::*;
 use engine::floods::{Phase, RISE_S, WARN_S};
 use engine::items::{Stack, ITEMS};
-use engine::rover::{self, Drive, Order, Stick};
+use engine::rover::{Drive, Order, Stick};
 use engine::{boat, vents};
 use glam::IVec3;
 
 type L = Link<ToServer, ToClient>;
 
-/// A server of a small new world with one creative player landed on Titan, and which body she is.
+/// A server of a small world whose moon is Titan at her size in the game (a small world's own is too small for a valley), one creative
+/// player over her landing place, and which body she is.
 fn on_titan() -> (Server, L, usize) {
+    use engine::bake::{crusts::Order, titan, Stage};
+    let map = titan::bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Climate], seed: 1, n: 4864, age: 0.05, high: 0.03 });
+    let mut w = World::new(256, 64, 7);
+    let mut b = engine::world::Body::new(w.bodies[1].centre, 4864, 1).with_map(std::sync::Arc::new(map));
+    (b.interior.surface_g, b.air) = (1.35, true);
+    let spawn = DVec3::from_array(b.map().unwrap().spawn);
+    *w.body_mut(1) = b;
     let (tx, rx) = channel();
-    let mut s = Server::baked_warp(1024, 64, 3, 0.0, engine::world::GENERATION, rx);
+    let mut s = Server::with_world(w, 1, rx);
     let (c, sv) = local();
     tx.send(sv).unwrap();
+    c.send(ToServer::hello("ape".into()));
     s.tick();
-    c.send(ToServer::Chat("/creative".into()));
-    let t = engine::bodies::find("titan").unwrap();
-    let t0 = std::time::Instant::now();
-    c.send(ToServer::Chat("/goto titan".into()));
-    while !s.world.loaded(t) || s.world.frame_at(s.clients[0].phys.pos) != t {
-        assert!(t0.elapsed().as_secs() < 180, "Titan never came in");
-        s.tick();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    c.send(ToServer::Chat("/playmode spectator".into()));
     s.tick();
+    at(&mut s, 1, spawn, None, 2);
+    assert_eq!(s.world.frame_at(s.clients[0].phys.pos), 1);
+    s.clients[0].spectator = false;
     drain(&c);
-    (s, c, t)
+    (s, c, 1)
 }
 
 fn chat(l: &L) -> Vec<String> {
@@ -77,8 +81,9 @@ fn a_flood_washes_its_valley_and_no_more() {
     let said = chat(&l);
     assert!(said.iter().any(|l| l.contains("floods in 5 minutes")), "{said:?}");
     assert_eq!((s.world.flood_now(t, 0).unwrap().phase(s.world.time), s.world.block(wash)), (Phase::Gathers, chest));
-    at(&mut s, t, low, Some(f.start + RISE_S + 1.0), 6);
+    at(&mut s, t, low, Some(f.start + 2.0), 2);
     let said = chat(&l);
+    at(&mut s, t, low, Some(f.start + RISE_S + 1.0), 6);
     assert!(said.iter().any(|l| l.contains("rising")), "{said:?}");
     assert_eq!([wash, safe, wall, high].map(|c| s.world.block(c)), [AIR, chest, steel, chest]);
 }
@@ -87,18 +92,15 @@ fn a_flood_washes_its_valley_and_no_more() {
 #[test]
 fn a_valley_with_an_older_base_stays_dry() {
     let (mut s, l, t) = on_titan();
-    let v = s.world.valleys(t)[0].clone();
-    let home = s.world.air_over_ground(t, v.mid);
-    let d = (s.world.block_centre(home) - s.world.bodies[t].centre).normalize();
-    let k = s.world.valley_of(t, d).or_else(|| Some(0)).unwrap();
-    let there = s.world.air_over_ground(t, s.world.valleys(t)[k].mouths[0]);
-    let k = s.world.valley_of(t, (s.world.block_centre(there) - s.world.bodies[t].centre).normalize()).unwrap_or(k);
-    let at_it = s.world.valley_of(t, s.world.valleys(t)[k].mouths[0]).is_some();
-    let c = if at_it { there } else { home };
-    s.world.set_block(c, BLOCKS.id("steel"));
+    // (by its bank: the first marked ground out of its middle)
+    let v = s.world.valleys(t)[1].clone();
+    let side = v.mid.any_orthonormal_vector();
+    let d = (0..200).map(|r| (v.mid + side * (r as f64 / s.world.bodies[t].radius)).normalize()).find(|d| s.world.valley_of(t, *d) == Some(1)).expect("its ground");
+    let home = s.world.air_over_ground(t, d);
+    s.world.set_block(home, BLOCKS.id("steel"));
     s.world.quiet.clear();
     (0..25).for_each(|_| s.tick());
-    let with = s.world.valleys(t)[k].with;
+    let with = s.world.valleys(t)[1].with;
     for (n, o) in s.world.valleys(t).iter().enumerate() {
         assert_eq!(s.world.flood_now(t, n).is_none(), o.with == with, "valley {n}");
     }
@@ -127,8 +129,12 @@ fn an_ice_volcano_buries_its_area_in_slush() {
     let said = chat(&l);
     assert!(said.iter().any(|l| l.contains("ice volcano erupts")), "{said:?}");
     at(&mut s, t, v.dir, Some(e.start + vents::LASTS_S - 4.0), 6);
-    let made = s.world.block(inside);
-    assert_eq!((BLOCKS.name(made), s.world.block(outside)), ("ice slush", steel));
+    // (the ground there is slush now, what stood on it gone in it)
+    let d = (s.world.block_centre(inside) - s.world.bodies[t].centre).normalize();
+    let ground = s.world.air_over_ground(t, d);
+    let ground = s.world.block(Block { pos: ground.pos - IVec3::Z, ..ground });
+    let name = BLOCKS.get(ground).unwrap().name.as_str();
+    assert!(["ice slush", "slush crust"].contains(&name) && s.world.block(inside) != steel && s.world.block(outside) == steel, "{name}");
     assert!(s.world.bodies[t].melts().iter().any(|m| m.dir == v.dir));
 }
 
@@ -140,7 +146,7 @@ fn a_boat_sails_the_methane_sea() {
     let shore = DVec3::from_array(body.map().unwrap().spawn);
     let rest = body.layer_r(body.lakes.unwrap().0);
     let (a, b) = shore.any_orthonormal_pair();
-    let sea = (2..200).flat_map(|r| (0..32).map(move |k| (k as f64 / 32.0 * std::f64::consts::TAU, r as f64 * 3.0))).map(|(k, r)| (shore + (a * k.cos() + b * k.sin()) * (r / body.radius)).normalize()).find(|d| body.height(*d) < rest - 4.0).expect("the sea by the landing place");
+    let sea = (2..200).flat_map(|r| (0..32).map(move |k| (k as f64 / 32.0 * std::f64::consts::TAU, r as f64 * 3.0))).map(|(k, r)| (shore + (a * k.cos() + b * k.sin()) * (r / body.radius)).normalize()).find(|d| (0..8).all(|k| { let t = k as f64 * std::f64::consts::FRAC_PI_4; body.height((*d + (a * t.cos() + b * t.sin()) * (6.0 / body.radius)).normalize()) < rest - 4.0 })).expect("the sea by the landing place");
     let on = s.world.block_at(body.centre + sea * (rest - 0.6));
     s.clients[0].phys.pos = body.centre + sea * (rest + 0.5) + a * 2.0;
     s.clients[0].slots[0] = Some(Stack::new(ITEMS.named(boat::ITEM).unwrap(), 1));
@@ -165,5 +171,4 @@ fn a_boat_sails_the_methane_sea() {
     assert!(now.pos.distance(d.pos) < 0.5 && now.pos.distance(from.pos) > 15.0);
     // it is saved as a boat
     assert_eq!(s.crafts_file().into_iter().map(|c| c.1).collect::<Vec<_>>(), [boat::ITEM]);
-    let _ = rover::KINDS;
 }

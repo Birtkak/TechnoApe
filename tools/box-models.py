@@ -1123,7 +1123,7 @@ def boat(k):
         k.box((16 + s * 12.6 - 2, 8, 36), (4, 14, 26), white, 5, 0.01, turn=[0.0, -21.0 * s, 0.0], side=side)
         k.box((16 + s * 6.0 - 2, 9, 57), (4, 13, 17), white, 5, 0.01, turn=[0.0, -33.0 * s, 0.0], side=side)
     k.box((13.4, 9, 69.4), (5, 14, 4), white, 5, front=lambda f: f.rect(0, 2, f.w, 3, mark, 5))
-    k.box((-3, 8, -62), (38, 14, 4), white, 4, back=lambda f: (f.rect(0, 2, f.w, 3, mark, 5), f.louvres(12, 7, 14, 5, DARK, 2)))
+    k.box((-2, 9, -62), (36, 12, 4), white, 4, back=lambda f: (f.rect(0, 2, f.w, 3, mark, 5), f.louvres(12, 7, 14, 5, DARK, 2)))
     # the deck, a grating over the bilge, and the foredeck with its hatch and a cleat
     k.box((1, 14, -58), (30, 2, 96), STEEL, 3, top=lambda f: f.seams(6, STEEL, 2))
     k.box((4, 19, 34), (24, 3, 24), white, 4, 0.01, top=lambda f: (f.frame(DARK, 3, 1), f.rect(8, 6, 8, 8, DARK, 2)))
@@ -1143,7 +1143,7 @@ def boat(k):
     k.box((12, 12, -72), (8, 14, 10), DARK, 3, 0.02, top=lambda f: f.rect(2, 2, 4, 3, "glaze green rich", 6), back=lambda f: f.rect(1, 3, 6, 2, mark, 5))
     k.box((14.4, -5, -69), (3, 18, 5), STEEL, 3)
     k.drum((16, -5, -73), (5, 13), "z", DARK, 3, 6)
-    k.drum((16, -5, -74), (6, 5), "z", "bronze rich", 5, 4)
+    k.drum((16, -5, -74), (7, 5), "z", "bronze rich", 5, 4)
     # a mast with a flag of plastic, and its lamps
     k.box((29, 22, -52), (2, 34, 2), STEEL, 4)
     k.box((29.6, 47, -62.5), (1, 8, 11), mark, 4)

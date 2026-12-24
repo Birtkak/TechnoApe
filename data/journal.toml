@@ -2310,7 +2310,7 @@ text = "Titan's air is thicker than at home, but it holds no oxygen and it is -1
 known_by = ["at:Titan"]
 icon = "soot sand"
 bring = [["space suit", 1], ["oxygen tank", 4]]
-points_at = ["methane-pump", "soot-plastic", "titan-boat", "flood-valley", "ice-volcano"]
+points_at = ["methane-pump", "soot-plastic", "titan-boat"]
 group = "space"
 at = [0, 0]
 
@@ -2373,6 +2373,7 @@ title = "Out on the methane sea"
 question = "There are islands out there. How do you reach them?"
 text = "Craft a boat, look at the sea and place it. It takes two people and a crate of 27 stacks, and it runs on a battery that a rover charger on the shore fills. Titan pulls so weakly that her waves grow as high as a house and pass as slowly as a cloud. They are no danger to you or the boat. Further from the shore they grow higher."
 known_by = ["have:boat"]
+points_at = ["flood-valley"]
 group = "space"
 at = [0, 1]
 
@@ -2382,7 +2383,9 @@ age = "Titan"
 title = "When the rivers rise"
 question = "A flat valley by the river looks a fine place to build. Why is it so clean?"
 text = "Every river valley floods about once in two hours. First a storm gathers over it for five minutes, then the river rises up to six blocks, stands for a few minutes and drains away. Machines, belts and wires under it are washed loose and float; walls and floors stay. Blue dots on the map show how far each valley floods. Build outside them, or high above the river."
+icon = "bucket"
 known_by = ["at:Titan"]
+points_at = ["ice-volcano"]
 group = "space"
 at = [0, 2]
 
@@ -2392,7 +2395,7 @@ age = "Titan"
 title = "A volcano of ice"
 question = "Ice is Titan's rock. So what is her lava?"
 text = "Slush: water and ammonia from deep under the ice. Red dots on the map mark each ice volcano's area. About once an hour it shakes, then spits slush that runs downhill and buries what is built there, and sets into ice within minutes. Slush burns nothing, and shovelled up it is clean ice for your fuel works."
-known_by = ["have:ice slush", "at:Titan"]
+known_by = ["have:ice slush"]
 group = "space"
 at = [0, 3]
 

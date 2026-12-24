@@ -533,7 +533,7 @@ noise = { strength = 1.5, scale = 2.0, speed = 1.0 }
 # an ice volcano (engine vents.rs `ice_vents`): slush thrown up, slow to come down in a weak pull, and the frost that boils off it
 [[effect]]
 name = "slush fountain"
-rate = 45
+rate = 21
 start = "cone"
 angle = 16
 speed = [7.0, 14.0]
@@ -541,7 +541,7 @@ gravity = 0.35
 drag = 0.15
 ground = "die"
 life = [3.0, 6.0]
-size = [0.25, 0.7]
+size = [0.35, 0.95]
 look = "square"
 gradient = [[0.0, "ice slush white"], [0.5, "ice slush light"], [1.0, "ice slush shade"]]
 spin = 2.0

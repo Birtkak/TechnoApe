@@ -111,11 +111,14 @@ fn a_methane_pump_drinks_from_a_lake() {
 /// each on power alone; on dry ground the fuel works stands idle.
 #[test]
 fn titans_works_make_a_fleets_fuel_and_plastic() {
-    let put = [(0, 0, 0, "fuel works"), (0, 1, 0, "plastic works"), (1, 0, 0, "copper cable"), (1, 1, 0, "copper cable"), (2, 0, 0, "electric flywheel")];
+    let put = [(0, 0, 0, "fuel works"), (0, 1, 0, "plastic works"), (1, 0, 0, "copper cable"), (1, 1, 0, "copper cable"), (2, 0, 0, "geyser turbine")];
     let run = |lake: bool| {
         let (mut s, l) = server_with(1);
         let b = machines_at(&mut s, &l[0], &put);
         let mut world = World::new(256, 32, 1);
+        let r = s.world.block_centre(b[4]) - s.world.bodies[0].centre;
+        let mouth = r.normalize();
+        world.body_mut(0).jets = [engine::geysers::Jet { mouth, foot: r.length() - 0.5, wind: mouth.any_orthonormal_vector(), lean: 0.1, wide: 5.0, flare: 0.09, high: 160.0, speed: 26.0, period: 75.0, blow: 30.0, phase: 0.0 }].into();
         if lake {
             world.body_mut(0).lakes = Some((b[0].pos.z as f64 + 2.0, engine::fluids::FLUIDS.now().kind("methane").unwrap()));
         }
@@ -135,8 +138,10 @@ fn titans_works_make_a_fleets_fuel_and_plastic() {
         };
         s.furnaces.insert(key(b[0]), load(&[("stained ice", 2), ("empty canister", 32)]));
         s.furnaces.insert(key(b[1]), load(&[("soot sand", 4)]));
-        s.restore_charges(&[(b[4], 2.0e7)]);
         wait(&mut s, 60.0);
+        for k in [0, 1] {
+            println!("lake {lake}: share {} turbine {} {:?}", s.elec.share(key(b[k])), s.geyser_share(b[4]), s.furnaces[&key(b[k])]);
+        }
         [0, 1].map(|k| s.furnaces[&key(b[k])].slots[OUT].map_or((String::new(), 0), |o| (ITEMS.name(o.item).to_string(), o.n)))
     };
     let plastic = ("plastic".to_string(), 64);
