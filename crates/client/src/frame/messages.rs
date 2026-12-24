@@ -674,6 +674,12 @@ impl App {
                         }
                     }
                 }
+                // a body lighter or heavier by what was dug: it pulls so
+                Recv::Msg(ToClient::Mass { body, kg }) => {
+                    if let Some(b) = self.world.bodies.get(body as usize) {
+                        b.set_gone(kg);
+                    }
+                }
                 // furnaces holding a crucible (ADR 0325): drawn standing in the fire
                 Recv::Msg(ToClient::Pots(v)) => {
                     for (b, on) in v {

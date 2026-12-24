@@ -214,8 +214,8 @@ The new graphics settings, DLSS, the credits page and the splash are merged (ADR
 **Still open from the plan of 2026-11-30**, agreed then and not built:
 - **Finding ore:** the pan, the prospecting pickaxe, the core drill and its 3D survey (`prospecting.md`, `core-drill.md`). A pick or hammer set to one ore (ADR 0600), the prospecting drill, the
   gravimeter and the survey satellite are built and do part of it.
-- **The reactive world** (`reactive-world.md`): a body's mass
-  counted, terraforming. Smog from what burns, waterfalls on steep rivers and a sea that rises with its water are built (2026-12-24). Burning already uses up the air's oxygen and its CO2 warms the planet (ADR 0333).
+- **The reactive world** (`reactive-world.md`): terraforming.
+  Smog from what burns, waterfalls on steep rivers, a sea that rises with its water and a body's mass that counts what is dug are built (2026-12-24). Burning already uses up the air's oxygen and its CO2 warms the planet (ADR 0333).
 - **The calendar:** a 25-minute day and a 36-day year (today a day is 30 minutes and the year follows Kepler's law).
 
 **How a day goes** (agreed 2026-11-30): by day, GIFs and shots for taste calls and a bot that plays from bare hands and times each step; each

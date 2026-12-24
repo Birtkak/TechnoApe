@@ -83,6 +83,9 @@ impl Server {
         }
         let seas = Server::seas(&world, weather.as_ref());
         let tide = tide::Tide::of(&world);
+        if world.bodies[0].gen >= engine::world::COUNTED_MASS {
+            world.weigh = Some(Default::default());
+        }
         engine::bake::report("the seas", 0.9);
         if laps {
             eprintln!("[world] the seas: {:.2} s", t.elapsed().as_secs_f64());
@@ -321,6 +324,8 @@ impl Server {
         for (b, m) in &save.edits {
             s.world.set_block(*b, *m);
         }
+        // (before anything below edits more)
+        s.restore_weigh(&save.weight);
         s.note_crops(&save.edits);
         s.note_power(&save.edits);
         s.rooms_full = s.elec.machines.iter().filter(|m| crate::luna::is_habitat(*m.1)).map(|m| *m.0).chain(save.edits.iter().filter(|e| engine::ship::is_air(e.1)).map(|e| key(e.0))).collect();
@@ -681,6 +686,7 @@ impl Server {
             rovers: self.rovers_file(),
             carried: self.carried_file(),
             aims: self.aims_file(),
+            weight: self.weigh_file(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {

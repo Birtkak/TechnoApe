@@ -727,6 +727,24 @@ Replaces: 0041's "Luna's day of one month (16 days)" and the hand-set `MONTH`, `
 generations before 8); 0067's 1 m tide (`TIDE_LUNA`, `TIDE_SUN`, `TIDE_HIGH`, kept for generations before 8);
 0162's Luna of Terra's numbers weighed by Terra's pull; 0176's month of a moon scaled from Luna's.
 
+### A body's mass counts what is dug [draft, 2026-12-24]
+The developer's call (2026-11-30, `docs/design/reactive-world.md` stage 4).
+- **The count:** every edit's block against the one generation put there, in kg by the blocks' own weights (`recipes::mass`; a turned block as the upright one, a cut piece by the share it keeps), kept per body by
+  the server (`world::weight::Weigh`). The body's pull is its first one times the share of its mass left, a hundredth at least: feet, falls,
+  ships, new orbits and the gravimeter all read it (`World::gravity`, `surface_g`, `mass`).
+- **Felt where it can be:** nothing a player digs shows on Terra; a moon of 40 m radius loses a hundredth for some three thousand blocks, one of 80 m
+  for some twenty thousand. Everybody is told in the chat at each hundredth.
+- **One pull on both sides:** the server goes by a new mass only when it moved by a ten thousandth, and tells it then (`ToClient::Mass`,
+  protocol 0x7A_0038). Not while cells still wait to be weighed: a crater's new rubble would count before the rock it took the place of.
+- **Sixty cells a tick** are weighed: what a cell held before is worked out from the ground, dear for a strike's fifteen thousand at once.
+- **New worlds only**, generation 39 (`COUNTED_MASS`): in an older world everything pulls as made. Saved by the flags' bit 1; a save of
+  generation 39 without it weighs its edits again (its cut pieces as nothing).
+Alternatives rejected: counting on every side (a client holds only the edits near it); booking by cause as matter does (each new way to dig
+would have to be booked).
+Open: what lies in chests, tanks and packs, and what loose ground weighs, is not counted; a strike's reshaped land weighs what it did, and blocks dug just before it, or put back
+after it, are weighed by the ground as it is then; a cell is a cubic metre whatever its
+depth; the bodies and satellites already on their ways keep their periods, and a tether its length.
+
 ### A field needs a churning core; Mars's core is liquid [0185, 2026-11-23]
 The developer: Mars has a liquid outer core (it does: the real one is molten, with at most a small solid centre) and
 basically no field. So liquid and spin are not enough. `Interior::field` is now liquid share x spin x **churn**, over

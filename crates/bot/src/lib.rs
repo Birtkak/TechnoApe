@@ -427,6 +427,11 @@ impl Bot {
                         w.set_tide(body as usize, steps);
                     }
                 }
+                Recv::Msg(ToClient::Mass { body, kg }) => {
+                    if let Some(b) = self.world.as_ref().and_then(|w| w.bodies.get(body as usize)) {
+                        b.set_gone(kg);
+                    }
+                }
                 Recv::Msg(ToClient::Edits(v)) => {
                     if let Some(w) = self.world.as_mut() {
                         for (b, m) in v {

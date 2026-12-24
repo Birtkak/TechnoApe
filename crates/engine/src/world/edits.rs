@@ -456,6 +456,9 @@ impl World {
         self.tally(b, m);
         let old = self.edits.entry(b.chunk()).or_default().insert(b.pos, m);
         self.touched.insert(b.chunk());
+        if let Some(w) = &mut self.weigh {
+            w.edited(b, old, Some(m), &self.cuts);
+        }
         if old.is_none() {
             self.edit_count += 1;
         }
@@ -515,6 +518,9 @@ impl World {
                         self.edits.remove(&k);
                     }
                     if old.is_some() {
+                        if let Some(w) = &mut self.weigh {
+                            w.edited(b, old, None, &self.cuts);
+                        }
                         self.touched.insert(k);
                         self.edit_count -= 1;
                         self.lights_rev += self.lights.remove(&b).is_some() as u64;

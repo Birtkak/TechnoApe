@@ -33,6 +33,7 @@ mod far;
 mod water;
 mod falls;
 pub mod tide;
+pub mod weight;
 pub use falls::{FallSite, FALL_WORK};
 pub use water::*;
 mod generate;
@@ -195,6 +196,8 @@ pub const ORCHARDS: u8 = 38;
 pub const CAVE_LAKES: u8 = 38;
 /// The generation of a sea that stands where its water puts it (`tide`): every body's ground as at `PLANETS`. In an older world the sea keeps its level.
 pub const RISING_SEA: u8 = 39;
+/// The generation of bodies that pull with the mass they have left (`weight`), one with `RISING_SEA`.
+pub const COUNTED_MASS: u8 = 39;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -767,6 +770,8 @@ struct HeightCache {
     epoch: std::sync::atomic::AtomicU64,
     /// Whether it has had a scar or a melt: not, the heights' fast path.
     struck: std::sync::atomic::AtomicBool,
+    /// What its edits weigh over its generated ground, kg (`Body::mass_left`).
+    gone: std::sync::atomic::AtomicI64,
     /// The sea's steps over its rest (`tide::STEPS_A_LAYER` a layer).
     tide: std::sync::atomic::AtomicI32,
     /// The walk's ceiling (`Body::ceiling`), made when a streamer first asks; built tiles raise it.
@@ -1063,6 +1068,8 @@ pub struct World {
     /// The ore left in each of the planet's bodies (ADR 0063), blocks, as edits change it: the server's, opened
     /// with `open_ledger` before any edit; None where nothing counts it (a client).
     pub ore_left: Option<Vec<i64>>,
+    /// The server's: what the edits weigh (`weight`). None on a client, and in an older world.
+    pub weigh: Option<weight::Weigh>,
     /// Per chunk of every level, the block each edited cell shows (ADR 0109), kept up to date per edit: what a
     /// mesh job reads, so the frame thread only hands it the shared maps. The client's, opened with `open_far`;
     /// None where nothing meshes far chunks (the server), and then level 0 reads the edits.

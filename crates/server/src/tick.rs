@@ -82,6 +82,7 @@ impl Server {
             self.send_sky();
         }
         self.follow_sea();
+        self.weigh();
         let landed_of = self.skies_tick();
         self.show_airs();
         lap.mark("weather");
@@ -146,6 +147,7 @@ impl Server {
             if !scars.is_empty() {
                 link.send(ToClient::Scars(scars));
             }
+            self.masses_now().into_iter().for_each(|m| link.send(m));
             for (i, b) in self.world.bodies.iter().enumerate().filter(|(_, b)| b.tide() != 0) {
                 link.send(ToClient::Tide { body: i as u16, steps: b.tide() });
             }

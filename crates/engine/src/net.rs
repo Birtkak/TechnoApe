@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0037;
+pub const PROTOCOL: u32 = 0x7A_0038;
 
 impl ToServer {
     /// This build's first message.
@@ -478,8 +478,10 @@ pub enum ToClient {
     Voyage { to: u16, eta: f32 },
     /// Of the landing place the pilot picked (ADR 0641, `site`): where the ship comes down, or what the way to a place asked about takes.
     Site(crate::site::Told),
-    /// Body `body`'s sea stands `steps` over its rest ([draft] a sea that rises with its water, `world::tide`). Last variant.
+    /// Body `body`'s sea stands `steps` over its rest ([draft] a sea that rises with its water, `world::tide`).
     Tide { body: u16, steps: i32 },
+    /// Body `body`'s edits weigh `kg` over its generated ground ([draft] a body's mass counts what is dug, `world::weight`). Last variant.
+    Mass { body: u16, kg: i64 },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -727,6 +729,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         }
         ToClient::Opened { at, by, .. } => chest(at) && by.iter().all(|x| x.is_finite()),
         ToClient::Tide { body, steps } => (*body as usize) < world.bodies.len() && (crate::world::tide::LOWEST..=crate::world::tide::HIGHEST).contains(&(steps / crate::world::tide::STEPS_A_LAYER)),
+        ToClient::Mass { body, .. } => (*body as usize) < world.bodies.len(),
         ToClient::Voyage { eta, .. } => eta.is_finite(),
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),

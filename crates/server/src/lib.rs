@@ -94,6 +94,7 @@ mod starts;
 mod lightning;
 mod vents;
 mod tide;
+mod weight;
 pub use replay::*;
 
 /// Hash checkpoints in a recording: one a second.

@@ -178,6 +178,7 @@ impl World {
             water: Liquids::default(),
             snow: Default::default(),
             ore_left: None,
+            weigh: None,
             far: None,
             lazy,
             rigid: Default::default(),
@@ -229,7 +230,7 @@ impl World {
     }
     /// Body i's mass, kg.
     pub fn mass(&self, i: usize) -> f64 {
-        self.bodies[i].interior.mass
+        self.bodies[i].interior.mass * self.bodies[i].mass_left()
     }
     /// Whether body `i`'s ground is in: every body but one loaded on approach that is not (step 6b).
     pub fn loaded(&self, i: usize) -> bool {
@@ -292,6 +293,7 @@ impl World {
             body.set_melt(m);
         }
         body.set_tide(self.bodies[i].tide());
+        body.set_gone(self.bodies[i].gone());
         let at = self.ore_base(i);
         self.id = next_id();
         Arc::make_mut(&mut self.bodies)[i] = body;
@@ -325,6 +327,7 @@ impl World {
             stub.add_scar(s);
         }
         stub.set_tide(self.bodies[i].tide());
+        stub.set_gone(self.bodies[i].gone());
         self.id = next_id();
         Arc::make_mut(&mut self.bodies)[i] = stub;
         self.water.forget_generated(i as u16);
@@ -563,7 +566,7 @@ impl World {
                     let d = centre[i] - x;
                     let r = d.length().max(1e-6);
                     let b = &self.bodies[i].interior;
-                    d / r * b.surface_g * b.pull(r / b.radius)
+                    d / r * self.surface_g(i) * b.pull(r / b.radius)
                 })
                 .sum()
         };
@@ -581,7 +584,7 @@ impl World {
         self.sky.sun_mass
     }
     pub fn surface_g(&self, i: usize) -> f64 {
-        self.bodies[i].interior.surface_g
+        self.bodies[i].interior.surface_g * self.bodies[i].mass_left()
     }
     /// Body b's magnetic field now, over the home's at the start (0164-magnetic-field): its interior's, the
     /// liquid core and the spin from its row (Terra 1, Luna about 0.012). Every reader asks here, so this is the
