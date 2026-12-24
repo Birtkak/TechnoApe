@@ -914,6 +914,49 @@ Solar storms, meteoroids and hull leaks, "but always with a warning, and never w
   without wire. Landing closes the holes for nothing.
 - Saved: the holes, behind bit 9 of the flags. On the wire: `ToClient::Danger`.
 
+### A ship is lived in on the way, and turned by hand when its pilot wants (ADR 0639, 2026-12-23)
+
+The developer's playtest, 2026-12-23: "We decided that travel time could be longer but u could walk and interact with the ship. right now im stuck in the
+cockpit" and "cant really fly since i cant controll yaw and pitch. Add some options to have manual fly but have direction automatic like retrograde etc.."
+
+- Between two worlds the crouch key gets the pilot up, and the strip says so. Chests and workbenches aboard open in flight as on the ground: on the wire
+  such a cell is named by a cell in the home's topmost layer (`ship::aboard_cell`), where nothing is built. Who walks about sees where the ship goes and how long yet.
+- A ship in an orbit that stays keeps to it when its pilot gets up, while anyone is aboard. Left by all it lands.
+- **Manual flight** (Y, for V is the emotes, `engine::attitude`): keys turn the ship itself and its engines push only the way they point; the computer can hold still, prograde,
+  retrograde, radial out or in, normal or antinormal, on 1 to 7, with the names and signs of KSP. The directions go by the velocity against the stars over
+  1,500 m, over the ground below. The pilot's view turns with the ship. The other way of flying stays the default.
+- The computer takes the ship back under 60 m and when two seconds later it could not stop it before the ground any more. So this amends ADR 0614's "the computer
+  always keeps it upright": by hand it does not. *Dropped: letting a pilot crash by hand.* Out of propellant it still does.
+
+### A ship that crashes breaks where it is weakest and leaves a crater (ADR 0640, 2026-12-23)
+
+The developer, 2026-12-23: "I also think a fast crashing spaceship doesnt cause a small impact effect and/or crater" and "The ship should also break on its
+weakpoitns". The rest is a taste default, chosen in the developer's absence:
+
+- From a knock of 15 m/s (a rough landing is under it, the computer's own touches at under 2) a ship breaks into 2 pieces, one more for every 8 m/s, 8 at the
+  most. Each break goes across the plane where the fewest and weakest blocks hold the most weight (`engine::breakup`), so a neck, a row of glass or a strut goes first. Only a ship its pilot flies, or one out of propellant, breaks: what the computer does is never the player's loss.
+- The pieces are debris as a windmill's or a volcano's: they tumble, and lie as blocks where they rest, so nothing is lost and all can be dug up. What chests and
+  machines held lies about. The propellant goes up in a fireball that hurts nobody. *Dropped: tanks that explode and break more.*
+- The hole is the meteorites' law (ADR 0345) for the ship's mass and speed: 3 to 8 m in stone, 4 to 14 m in dirt, never over 16. What stands in the bowl goes with it, as
+  under a meteorite; what stands beside it is left alone. None in water or on a giant's clouds.
+- Doors and beds at a break come out whole, as items. Pieces slide at 20 m/s at the most, and a large one's contact points are thinned to about 240 for the server's sake.
+- Those aboard are hurt by the knock as before and thrown clear of the wreck. An airship does not break: its bag gives way.
+
+### The pilot sees in the sky where the ship goes with its engines off (ADR 0642, 2026-12-23)
+
+One of the proposals for flight (2026-12-23), to which the developer said "all of them". `client::path`, over 1,500 m, from the pilot's seat only:
+
+- A dotted line, green where the way comes round and stays; where it comes down it is amber, its last quarter red, with a red cross where it strikes. That one is drawn over the turning
+  ground, so the cross stands still on the place. The client reckons it from the ship's speed; nothing new on the wire. Terrain is not looked at: it strikes at the sea's level.
+
+### A ship lands on the place its pilot picked (ADR 0641, 2026-12-23)
+
+For the map's landing spots. `Server::bound_at`: a body and a direction from its middle, kept with the ship (`Ship::aim`) and saved behind bit 11 of the flags.
+
+- On the body it is on, also from the ground: up to 3 km, over to the place, down. After a trip between worlds the second hop begins by itself; from the station it comes down there directly.
+- Such a hop is paid for as a throw to that place (`ship::throw`), twice where no air brakes it; for a trip to another world half way round is reckoned, since where it arrives is not known
+  before. Over the place by 100 m or less it only lands. The place is forgotten on landing, by a hand on the stick, and by another trip.
+
 ### Engines count where they stand, mildly, and the pilot sees it on the pad (ADR 0614, 2026-12-23)
 The developer's call (2026-12-23), of the proposals for flight: the ship check, match speed, the landing view, and engines that push the way they point, in the mild form.
 - `engine::trim`: the middle of a ship's weight against the middle of its engines' push. Up to 0.15 of its half width off costs nothing (the ready-made ships all do); farther off it handles slower, down to

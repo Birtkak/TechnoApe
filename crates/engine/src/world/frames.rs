@@ -736,7 +736,10 @@ impl Body {
             return b;
         }
         match (map, &row.bake, row.generator) {
-            (Some(m), Some(_), _) if row.home && self.gen >= MONOLITH => self.with_map(m).with_monolith(),
+            (Some(m), Some(_), _) if row.home && self.gen >= MONOLITH => {
+                let b = self.with_map(m).with_monolith();
+                if b.gen >= super::CAVE_LAKES { b.with_pools() } else { b }
+            }
             (Some(m), Some(_), _) => self.with_map(m),
             (Some(_), None, _) => panic!("body '{}' has no bake, so no map", row.name),
             (None, _, Generator::Continents) => self.with_continents(seed),

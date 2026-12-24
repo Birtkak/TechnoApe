@@ -434,11 +434,13 @@ pub(crate) fn thing_looked(b: Block, th: &engine::clutter::Thing, alts: usize) -
     let item = row.item().map(|i| i.0);
     // (its name alone: what it gives is the item's tip, the developer, 2026-12-18)
     let note = String::new();
+    // (what hangs from a cave's roof is called as what stands on its floor)
+    let name = row.cave.as_ref().and_then(|c| c.model.as_ref()).unwrap_or(&row.name);
     let model = match th.shape(alts).0 {
-        0 => row.name.clone(),
-        k => format!("{}.{k}", row.name),
+        0 => name.clone(),
+        k => format!("{name}.{k}"),
     };
-    Looked { what: edit::Look::Block(b), name: row.name.clone(), note, item, model: Some(model) }
+    Looked { what: edit::Look::Block(b), name: name.clone(), note, item, model: Some(model) }
 }
 
 /// A creature's health left (bugs/2026-11-26_14-58-51) from `net::Animal::hurt`, the share of its `max` taken
@@ -1364,6 +1366,12 @@ impl App {
                 self.link.send(ToServer::Touch { id: h.body, at: DVec3::from_array(h.seat).floor().as_ivec3().to_array() });
             }
             "L" if self.helm.is_some() => {}
+            // (flown by hand they pick what the computer holds, `attitude`)
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.steers() => {
+                if let Some(h) = engine::attitude::HOLDS.get(a.parse::<usize>().unwrap() - 1) {
+                    self.link.send(ToServer::Steer(Some(*h)));
+                }
+            }
             "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.goes_places() => {
                 let to = a.parse::<u16>().unwrap() - 1;
                 if (to as usize) < self.world.bodies.len() {
@@ -1385,7 +1393,7 @@ impl App {
                 self.audio.play("ui.pick", None, 1.0, 1.0, false);
             }
             // (and a hole a meteoroid made in its hull, `dangers`)
-            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.holed(id, hit) || self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::airship::is_fed(d.id) || engine::ship::is_yards(d.id) || !self.shift && self.rigid.get(&id).is_some_and(|s| s.yard) && (d.window.as_deref() == Some("chest") || engine::recipes::RECIPES.furnace(d.id).is_some()) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()))) => {
+            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.holed(id, hit) || self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::airship::is_fed(d.id) || engine::ship::is_yards(d.id) || !self.shift && (self.rigid.get(&id).is_some_and(|s| s.yard) && engine::recipes::RECIPES.furnace(d.id).is_some() || self.world.rigid.decks.contains(&id) && matches!(d.window.as_deref(), Some("chest" | "workbench"))) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()))) => {
                 let (id, _, hit, _) = self.aim_body.unwrap();
                 self.link.send(ToServer::Touch { id, at: hit.to_array() });
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
@@ -1632,6 +1640,10 @@ impl App {
                 self.link.send(ToServer::Mirror(self.mirror));
             }
             // at a ship's helm: stand still beside what is looked at (the server finds what)
+            "manual" if self.goes_places() && self.menu.is_none() && !self.texting() => {
+                let on = self.steers();
+                self.link.send(ToServer::Steer((!on).then(Default::default)));
+            }
             "match" if self.helm.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
             "waypoints" => {
                 let on = !self.settings.on(S::Marks);
@@ -1676,7 +1688,7 @@ impl App {
                 // (the inventory open: the ape's slot under the pointer, as Minecraft's Q)
                 let open = self.menu == Some(Menu::Inventory);
                 let Some(slot) = (if open { self.hovered_ape_slot() } else { Some(self.slot) }) else { return };
-                let n = drops(self.inv.get(slot).copied().flatten(), all, !open && phys::free(&self.world, &self.me, self.flying));
+                let n = drops(self.inv.get(slot).copied().flatten(), all, !open && (self.steers() || phys::free(&self.world, &self.me, self.flying)));
                 if n > 0 {
                     self.send_items((engine::items::Holder::Ape, slot as u16), (engine::items::Holder::Ground, 0), n);
                     self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Drop);
@@ -3271,10 +3283,15 @@ impl App {
             near.sort_by_key(|b| b.cells.len());
             near.into_iter().map(|b| (b.id, b.to_local(p), b.rot.inverse() * self.me.fwd)).collect()
         };
+        let was = self.helm.and_then(|h| self.world.rigid.get(h.body)).map(|b| b.rot);
         self.world.rigid.news(full, poses, gone);
         // the pilot is where its ship's seat is now ([draft]); the look is its own
         if let Some(seat) = self.helm.filter(|_| self.seat.is_some()).and_then(|h| Some((h.body, self.world.rigid.get(h.body)?.to_world(DVec3::from_array(h.seat))))) {
             let (id, to) = seat;
+            // (flown by hand, the look goes round with the ship, as on the server)
+            if let (true, Some(was), Some(b)) = (self.steers(), was, self.world.rigid.get(id)) {
+                self.me.fwd = phys::tangent(b.rot * was.inverse() * self.me.fwd, b.rot * DVec3::Z, self.me.fwd);
+            }
             self.aboard = Some((id, Instant::now()));
             (self.me.pos, self.prev, self.smooth) = (to, to, DVec3::ZERO);
             self.seat = Some((to, DVec3::INFINITY));
@@ -3702,6 +3719,13 @@ impl App {
         if self.helm.is_some() && !title {
             let mut p = hud::Paint::new(lw, lh);
             self.strip_draw(&mut p);
+            self.ball_draw(&mut p);
+            rects.extend(p.out);
+        } else if let Some((to, eta, told)) = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3 && !title) {
+            // (who walks about on a trip sees how long yet)
+            let mut p = hud::Paint::new(lw, lh);
+            let name = |b: u16| self.world.rows.get(b as usize).map_or("?".to_string(), |r| r.name.clone());
+            crate::ways::voyage(&mut p, to, eta - told.elapsed().as_secs_f32(), name);
             rects.extend(p.out);
         }
         if !title {
@@ -3869,6 +3893,8 @@ impl App {
                 }
             }
             self.sky_lights(&mut paint, &vp, &Pose { pos: eye, fwd, up: cam_up }, true);
+            // where the ship flown goes with its engines off (ADR 0642)
+            crate::path::draw(self, &mut paint, &vp, eye);
             // a star telescope's marks: its reticle, Luna's ground, the meteorites coming in ([draft])
             crate::telescope::draw(self, &mut paint, &vp, eye, fwd, lw, lh);
             // a camera drone's: its name, battery and signal ([draft])

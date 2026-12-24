@@ -10305,3 +10305,80 @@ colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
 burns = 30.0
 catches = 0.1
+
+# What is taken out of a cave (data/clutter.toml `cave`) stands anywhere as decoration (ADR 0643).
+[[block]]
+id = 4050
+name = "glowing fungus"
+tip = ["Grows in deep caves and glows without a flame", "It gives light where there is no air, too"]
+decor = true
+model = "glowing fungus"
+see = "cutout"
+solid = false
+hangs = true
+light = [0.06, 0.26, 0.20]
+hardness = 0.1
+loose = true
+sound = "plant"
+colour = [0.21, 0.79, 0.66]
+pattern = "plain"
+
+[[block]]
+id = 4051
+name = "quartz crystals"
+tip = ["From a pocket in a cave through granite or sandstone"]
+decor = true
+model = "quartz crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.79, 0.85, 0.89]
+pattern = "plain"
+
+[[block]]
+id = 4052
+name = "amethyst crystals"
+tip = ["From a pocket in a cave through lava rock"]
+decor = true
+model = "amethyst crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.58, 0.37, 0.78]
+pattern = "plain"
+
+[[block]]
+id = 4053
+name = "calcite crystals"
+tip = ["From a pocket in a limestone cave"]
+decor = true
+model = "calcite crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.89, 0.64, 0.23]
+pattern = "plain"
+
+[[block]]
+id = 4054
+name = "olivine crystals"
+tip = ["From a pocket in a lava tube on Luna, Mars or Mercury"]
+decor = true
+model = "olivine crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.53, 0.68, 0.21]
+pattern = "plain"

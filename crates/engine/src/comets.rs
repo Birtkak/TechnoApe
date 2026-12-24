@@ -1,7 +1,7 @@
 //! Comets and shooting stars (ADR 0633), light in the sky and nothing else: functions of the
 //! world's clock alone, so every player sees the same ones. A comet goes round the sun by Kepler's laws
 //! (`data/comets.toml`); a shooting star is a grain of the dust they leave, on some nights many (`SHOWERS`).
-use crate::same::{self, Same};
+use crate::same::{turn_x, turn_z, Same};
 use crate::sky::Sky;
 use glam::DVec3;
 use serde::Deserialize;
@@ -61,7 +61,7 @@ impl Row {
         }
         let x = (lo + hi) / 2.0;
         let b = (1.0 - e * e).sqrt();
-        let turn = same::turn_z(self.node.to_radians()) * same::turn_x(self.tilt.to_radians()) * same::turn_z(self.turn.to_radians());
+        let turn = turn_z(self.node.to_radians()) * turn_x(self.tilt.to_radians()) * turn_z(self.turn.to_radians());
         let p = DVec3::new(x.cos_same() - e, x.sin_same() * b, 0.0) * a * sky.sun_dist;
         (turn * p, (turn * DVec3::new(-x.sin_same(), x.cos_same() * b, 0.0)).normalize())
     }

@@ -162,4 +162,42 @@ mod tests {
             assert_eq!(bad, 0.0);
         }
     }
+
+    /// What the sky's sights ask of the frame thread, for docs/perf-debt.md: the whirlwinds round an eye by the places' own climate
+    /// and height, in a face's middle and at its edge; the eighteen heights the fog lies on; and the comets and shooting star.
+    #[test]
+    #[ignore = "a measurement"]
+    fn what_a_frame_costs() {
+        let map = crate::bake::shared(5, 1536);
+        let w = crate::world::World::with_map(1536, 256, 5, Some(map));
+        let (b, sky) = (&w.bodies[0], &w.sky);
+        let us = |name: &str, f: &mut dyn FnMut(f64)| {
+            let mut all: Vec<f64> = (0..2000)
+                .map(|k| {
+                    let at = std::time::Instant::now();
+                    f(k as f64 * 0.7);
+                    at.elapsed().as_secs_f64() * 1e6
+                })
+                .collect();
+            all.sort_by(f64::total_cmp);
+            eprintln!("{name}: p50 {:.1} us, p99 {:.1} us", all[1000], all[1980]);
+        };
+        for (name, at) in [("whirlwinds", b.dir(2, 700.0, 700.0)), ("whirlwinds at an edge", b.dir(2, 1530.0, 700.0))] {
+            us(name, &mut |t| {
+                std::hint::black_box(round(b, 7, at, t, |f, i, j| {
+                    let h = b.height(b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5));
+                    let [heat, wet] = crate::clutter::climate(b, f, i, j).unwrap_or([0.0, 1.0]);
+                    fit(1.0, 30.0 + (h * 0.0) as f32, heat.max(0.9), wet.min(0.1), 0.0, 0.0, 0.0)
+                }));
+            });
+        }
+        us("the fog's heights", &mut |t| {
+            let d = b.dir(2, 700.0 + t * 0.1, 700.0);
+            let e = d.any_orthonormal_vector();
+            std::hint::black_box((0..18).map(|k| b.top((d + e * (k as f64 * 14.0 / b.radius)).normalize())).sum::<f64>());
+        });
+        us("comets and shooting star", &mut |t| {
+            std::hint::black_box((crate::comets::brightest(sky, sky.planet(t).centre, DVec3::ZERO, t), crate::comets::streak(sky, t)));
+        });
+    }
 }

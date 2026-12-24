@@ -191,7 +191,7 @@ impl Server {
                 let (at, by) = (rover::rack(id), self.rovers.list[k].at.pos.to_array());
                 let c = &mut self.clients[i];
                 (c.chest, c.sent_chest) = (Some(at), None);
-                c.link.send(ToClient::Opened(at, by));
+                c.link.send(ToClient::Opened { at, by, aboard: None });
             }
             Order::Take(id) => {
                 let Some(k) = near(self, id) else { return };

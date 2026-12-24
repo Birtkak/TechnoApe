@@ -195,6 +195,7 @@ impl App {
                     self.helm = h;
                 }
                 Recv::Msg(ToClient::Ways(v)) => self.ways.list = v,
+                Recv::Msg(ToClient::Site(t)) => self.site_told(t),
                 Recv::Msg(ToClient::Airship { body, burn, turned }) => {
                     let r = self.airships.entry(body).or_default();
                     (r.burn, r.turned) = (burn.min(8) as f32 / 8.0, turned);
@@ -310,6 +311,22 @@ impl App {
                                 self.audio.play("eruption", None, (1.6 - far / 1500.0).clamp(0.2, 1.5) as f32, 0.7, false);
                                 self.audio.play("thunder", None, (1.4 - far / 1500.0).clamp(0.2, 1.3) as f32, 0.8, false);
                             }
+                        }
+                        // a ship that struck the ground and broke (ADR 0640): its dust and splinters by its speed, its propellant's fireball by what
+                        // is left of it, its bang, and a shake for who is near
+                        if let engine::events::Event::Crash { at, speed, fuel } = e {
+                            let far = self.world.block_centre(*at).distance(self.me.pos);
+                            let here = fx::At::cell(&self.world, *at, 0).flung();
+                            let (dust, fire) = crate::liftoff::crash_size(*speed, *fuel);
+                            self.fx.throw_blocks(&here, 2.0 + speed / 25.0);
+                            self.fx.start_scaled("impact cloud", &here, 2.0, dust);
+                            if fire > 0.0 {
+                                self.fx.start_scaled("impact fireball", &here, 0.6, fire);
+                            }
+                            let loud = crate::liftoff::crash_loud(*speed, far);
+                            self.audio.play("boiler.burst", Some(self.world.block_centre(*at)), 1.0, 0.7, false);
+                            self.audio.play("thunder", None, loud, 0.6, false);
+                            self.liftoff.crashed(loud, Instant::now());
                         }
                         if let engine::events::Event::Erupt { at } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
@@ -432,11 +449,16 @@ impl App {
                 }
                 // the ship a yard's cranes build (ADR 0626)
                 Recv::Msg(ToClient::Slipway { body, lo, dims, cells }) => self.slips.told(body, lo, dims, cells),
+                Recv::Msg(ToClient::Voyage { to, eta }) => self.voyage = Some((to, eta, Instant::now())),
                 // a yard's store (ADR 0616): its chest's window, which stands in no cell here
-                Recv::Msg(ToClient::Opened(at, by)) => {
+                Recv::Msg(ToClient::Opened { at, by, aboard }) => {
                     if self.menu.is_none() {
-                        self.chest = Some((at, vec![None; engine::items::CHEST_SLOTS]));
-                        self.store = Some(by.into());
+                        if aboard.is_some_and(|a| BLOCKS.get(a.1).is_some_and(|d| d.window.as_deref() == Some("workbench"))) {
+                            self.bench = Some(at);
+                        } else {
+                            self.chest = Some((at, vec![None; engine::items::CHEST_SLOTS]));
+                        }
+                        (self.store, self.store_aboard) = (Some(by.into()), aboard);
                         self.lifted = None;
                         self.set_menu(Some(crate::menu::Menu::Inventory));
                     }

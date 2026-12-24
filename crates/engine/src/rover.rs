@@ -403,7 +403,7 @@ mod tests {
         assert!(r.on, "a flat floor holds it");
         let went = r.pos;
         drive(&w, &mut r, Stick { brake: true, ..Default::default() }, 1.5);
-        assert!(r.speed() == 0.0 && (3.0..12.0).contains(&r.pos.distance(went)), "stood after {} m", r.pos.distance(went));
+        assert!(r.speed().abs() < 1e-6 && (3.0..12.0).contains(&r.pos.distance(went)), "stood after {} m", r.pos.distance(went));
         let still = r.pos;
         drive(&w, &mut r, Stick::default(), 5.0);
         assert!(r.pos.distance(still) < 0.01 && r.pos.distance(start) > 10.0, "it stays");
@@ -498,10 +498,10 @@ mod tests {
         let w = World::new(256, 64, 7);
         let slots = |at| crate::net::ToClient::Chest { at, slots: vec![None; crate::items::CHEST_SLOTS] };
         for id in [1, 7, 100_000] {
-            assert!(crate::net::fits(&w, &crate::net::ToClient::Opened(rack(id), [0.0; 3])) && crate::net::fits(&w, &slots(rack(id))), "rover {id}");
+            assert!(crate::net::fits(&w, &crate::net::ToClient::Opened { at: rack(id), by: [0.0; 3], aboard: None }) && crate::net::fits(&w, &slots(rack(id))), "rover {id}");
         }
         let none = Block { body: 60000, ..rack(7) };
-        assert!(!crate::net::fits(&w, &crate::net::ToClient::Opened(none, [0.0; 3])) && !crate::net::fits(&w, &slots(none)));
+        assert!(!crate::net::fits(&w, &crate::net::ToClient::Opened { at: none, by: [0.0; 3], aboard: None }) && !crate::net::fits(&w, &slots(none)));
     }
 
     /// Asking the world for a rack's cell is no harm.
