@@ -478,6 +478,10 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
+                Recv::Msg(ToClient::Signs(v)) => {
+                    v.iter().for_each(|(b, s)| self.models.set_at_work(*b, *s == Some(engine::factory::Sign::Works)));
+                    self.glints.told(v);
+                }
                 Recv::Msg(ToClient::Alarms(v)) => self.alarms.list = v,
                 Recv::Msg(ToClient::Tethers(v)) => {
                     self.world.set_frames(&v);

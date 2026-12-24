@@ -468,6 +468,8 @@ pub(crate) struct App {
     /// This player's prints in soft ground and snow (ADR 0266).
     pub(crate) prints: crate::ground::Prints,
     /// Birds, crickets and the ground they live on (ADR 0268).
+    /// The lights seen from far and the machines' signal lights.
+    pub(crate) glints: crate::glints::Glints,
     pub(crate) ambience: crate::ambience::Ambience,
     /// Each near animal's neck turned after this player, eased (ADR 0269).
     pub(crate) watch: std::collections::HashMap<u32, (f32, glam::DVec3)>,

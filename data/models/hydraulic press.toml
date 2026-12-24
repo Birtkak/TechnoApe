@@ -317,6 +317,7 @@ at = [8.0, 21.4, 8.0]
 size = [16, 2, 16]
 uv = [8, 158]
 
+
 [[clip]]
 name = "turn"
 length = 1.6
@@ -327,8 +328,14 @@ key = [
   { part = "ram", t = 0.96, move = [0, -1.05, 0] },
   { part = "ram", t = 1.6, move = [0, 0, 0] },
 ]
+event = [{ t = 0.8, effect = "press puff", point = "work 1" }]
 
 [[state]]
 name = "working"
 clip = "turn"
 sound = "dynamo.hum"
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [4, 3.5, 1]

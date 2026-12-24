@@ -819,6 +819,21 @@ land's pixel shader (switching rays off saves 7.3 ms, skipping them 2).
 ### Metal mirrors less than half as strongly (ADR 0637, 2026-12-23)
 The developer's call (report 2026-12-23_19-46-12): `METAL_MIRRORS` 0.45 scales every block's `metal` where the shader mirrors.
 
+### Machines carry one signal light, and lamps are seen from afar [draft, 2026-12-24]
+Every machine that makes, digs or generates has one signal light on its highest level top (a machine of many blocks: a larger one on the middle of its roof):
+**green and still = works, amber and breathing = waits** (nothing to do, output full, held by a switch, no sun), **red with two short blinks = stuck**
+(`engine::factory::Why::sign`). Colour is never the only sign: each has its own beat. Open fires, lamps and heaters carry none. The server asks a twentieth of the
+machines each tick and sends changes alone (`ToClient::Signs`); everyone gets all of them on joining, so a base shows its colours from orbit.
+Lamps are traced to 48 m as before; past that `glints` takes over: light thrown on the ground without a shadow to 400 m, held in by the room's walls (six distances
+looked up in the world, not a ray), and a point with a glow at any distance, those too close to tell apart as one. A closed or roofed room shows by its windows only,
+and by day none show. A thread sorts them for the camera, the frame thread uploads the finished list. At most 512 thrown lights, 512 bulbs and 6,144 points, nearest first.
+A model that no other message sets going plays `working` while its light is green; its moving parts, sparks and steam are set by `tools/model-motion.py`, which moves
+boxes the model already has, so no painting changes. No block, item or save bit was added; the protocol is one up.
+The developer asked for both (2026-12-24, "machines that look alive" and "factories at night"); the colours, beats, sizes and which part turns are Claude's picks, not yet judged.
+Alternatives rejected: a painted lamp in each model (cubes and multiblocks have no model to paint, and its state is not in the model); more traced lamps (their cost grows with
+their number near the camera).
+Open: the cost on the graphics card (docs/perf-debt.md); machines aboard ships show no light yet.
+
 ## No longer holds
 
 - A broken body's small pieces drawn as one mesh each [0368]: no planet breaks since 0404.

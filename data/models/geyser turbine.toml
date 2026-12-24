@@ -56,3 +56,14 @@ uv = [0, 134]
 at = [13.0, 21.0, 24.0]
 size = [6, 4, 6]
 uv = [0, 134]
+
+
+# working: while its signal light is green (tools/model-motion.py)
+[[state]]
+name = "working"
+effects = [{ effect = "steam", point = "work 1" }]
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [4, 6.5, 4]

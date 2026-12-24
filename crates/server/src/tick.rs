@@ -214,6 +214,9 @@ impl Server {
             if let Some(robots) = self.bots.told(self.tick) {
                 link.send(robots);
             }
+            for part in self.lights.all().chunks(EDITS_PART) {
+                link.send(ToClient::Signs(part.to_vec()));
+            }
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
@@ -959,6 +962,7 @@ impl Server {
         self.tell_screens();
         self.factory();
         self.alarms();
+        self.lights();
         self.launches();
         lap.mark("power");
         self.note_pipes(&changed);

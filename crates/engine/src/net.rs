@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0043;
+pub const PROTOCOL: u32 = 0x7A_0044;
 
 impl ToServer {
     /// This build's first message.
@@ -508,6 +508,8 @@ pub enum ToClient {
     Signal(crate::signal::Told),
     /// What stands still because a switch says so, from now (true) or no longer: all on join, then as it changes.
     Held(Vec<(Block, bool)>),
+    /// What the lights on the machines show ([draft], `factory::Sign`), None: it has none any more. All on join, then as they change.
+    Signs(Vec<(Block, Option<crate::factory::Sign>)>),
     /// What this player copied, in its hand now ([draft], `blueprint`).
     Plan(crate::blueprint::Blueprint),
     /// The player drone this player works through from now on, or its coverage anew ([draft], `avatar`); none: their own body again.
@@ -780,6 +782,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Tide { body, steps } => (*body as usize) < world.bodies.len() && (crate::world::tide::LOWEST..=crate::world::tide::HIGHEST).contains(&(steps / crate::world::tide::STEPS_A_LAYER)),
         ToClient::Mass { body, .. } => (*body as usize) < world.bodies.len(),
         ToClient::Voyage { eta, pace, .. } => eta.is_finite() && pace.is_finite(),
+        ToClient::Signs(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Alarms(v) => v.len() <= crate::alarms::MOST && v.iter().all(|a| a.fits() && a.body == a.at.body && (a.body as usize) < world.bodies.len() && ok(&a.at)),
         ToClient::Berth(b) => b.is_none_or(|b| b.fits()),
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),

@@ -307,6 +307,7 @@ at = [17.8, 21.6, 14.9]
 size = [2, 2, 2]
 uv = [120, 148]
 
+
 [[clip]]
 name = "turn"
 length = 1.2
@@ -321,8 +322,19 @@ key = [
   { part = "right", t = 0.9, turn = [0, -75, 0] },
   { part = "right", t = 1.2, turn = [0, 0, 0] },
 ]
+event = [{ t = 0.3, effect = "weld", point = "work 1" }, { t = 0.9, effect = "weld", point = "work 2" }]
 
 [[state]]
 name = "working"
 clip = "turn"
 sound = "dynamo.hum"
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [3.25, 4.25, 4]
+
+[[point]]
+name = "work 2"
+part = "body"
+at = [4.75, 4.25, 4]

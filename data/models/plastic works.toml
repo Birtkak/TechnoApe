@@ -94,3 +94,20 @@ uv = [46, 72]
 at = [24.0, 11.0, 10.0]
 size = [5, 6, 1]
 uv = [90, 72]
+
+
+# working: while its signal light is green (tools/model-motion.py)
+[[state]]
+name = "working"
+effects = [{ effect = "exhaust", point = "work 1" }]
+light = { point = "work 2", colour = "ember glow", strength = 0.7 }
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [7.25, 7.25, 6.25]
+
+[[point]]
+name = "work 2"
+part = "body"
+at = [4, 3, -0.5]

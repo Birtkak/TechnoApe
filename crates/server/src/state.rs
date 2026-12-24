@@ -170,6 +170,7 @@ impl Server {
             worked: None,
             factory: Default::default(),
             alarms: Default::default(),
+            lights: Default::default(),
             matter_out: BTreeMap::new(),
             taken: BTreeMap::new(),
             taken_changed: Vec::new(),
