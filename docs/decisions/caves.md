@@ -294,13 +294,13 @@ to judge in the game.
 - **30 worlds, 24 kinds** at the end of `data/caves.toml`, generation `LANDMARKS` (40) on, so **new worlds only**. Great tubes with
   fallen-in roofs on Luna, Mars, Venus, Mercury and Io (Titan's in frozen water lava); pits on Luna; gypsum and ice caves on Mars; sulfur caves
   on Io; tall cracks in the ice of Europa, Ganymede, Enceladus, Tethys, Dione, Rhea, Miranda, Ariel, Titania, Triton, Pluto and Charon; halls in a
-  row on Callisto, Mimas, Iapetus, Umbriel, Oberon and Triton; mazes on Titan and Ceres; Hyperion a sponge of holes; rubble holes in the smallest. The
+  row on Callisto, Mimas, Iapetus, Umbriel, Oberon and Triton; a row of white halls on Ceres; mazes on Titan; Hyperion a sponge of holes; rubble holes in the smallest. The
   gas planets have none. Terra's caves stay as they are.
 - **By weaker pull, wider:** a tube is 10 to 40 m wide where Terra's is 4 to 9, as the real ones are thought to be. Not to scale: Luna's
   may be hundreds of metres.
 - **A floor and a roof a column** (`caves/hollows.rs`), not balls along a line: a fallen roof is a heap that one walks down. What does not fit its rock,
-  lies by a lake, a vent or the sea, or does not hang together with a door is left out; a roof is at least 3 layers. A test walks in at the first door of
-  every system and asks a step of at most a block and two of headroom. Each column becomes one narrow ball, so digging, meshing and saves
+  lies by a lake, a vent or the sea, or does not hang together with a door is left out, and two of one kind meet on a level or keep 3 layers between; a roof is at least 3 layers. A test walks in at the first door of
+  every system to at least a third of its floor, and asks a step of at most a block and two of headroom. Each column becomes one narrow ball, so digging, meshing and saves
   see any cave. The price is memory: up to some half a million balls on Titan.
 - A kind may name its worlds (`bodies = ["Hyperion"]`) where rock provinces do not tell them apart. A kind is a byte: 255 at most.
 - **Growth** as Terra's (`cave` rows of `data/clutter.toml`), by rock: glowing ice, frost and icicles in ice; sulfur and glowing crusts on

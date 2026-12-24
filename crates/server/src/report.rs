@@ -230,7 +230,7 @@ fn kinds(b: &engine::world::Body) -> Vec<String> {
     use engine::caves::{cells, systems, CAVES};
     let t = std::time::Instant::now();
     // (the home's kinds come with its mantle, another body's without one: `caves::make`)
-    let sys = b.baked_seed().filter(|_| b.mantle > 0 || engine::caves::cavernous(b)).map_or(Vec::new(), |s| systems(b, s));
+    let sys = b.baked_seed().filter(|_| b.mantle > 0 || b.rock_body() != 0 && engine::caves::cavernous(b)).map_or(Vec::new(), |s| systems(b, s));
     // what making them costs a planet's load (`make` does the same once)
     let made = format!("\"made_s\": {:.3}", t.elapsed().as_secs_f64());
     // how findable they are from the surface (ADR 0237): mouths away from the sea a km2 of land, their spacing, the walk to one

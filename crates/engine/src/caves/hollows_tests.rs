@@ -21,7 +21,7 @@ fn bodies(n: i32, seed: i32, gen: u8) -> World {
     w
 }
 
-/// Every drawn kind makes caves on each of its worlds that has a map; a player walks in at the door and reaches most of the floor;
+/// Every drawn kind makes caves on each of its worlds that has a map; a player walks in at the door and reaches at least `FIRST` of the floor;
 /// every column's roof holds or lies open; and nothing is dug in a rock that is not the kind's, or by a lake or a vent.
 #[test]
 fn every_other_world_has_its_caves() {
@@ -37,7 +37,7 @@ fn every_other_world_has_its_caves() {
                 crate::caves::walk_face(b, seed, k, &dense, f, None, false, &mut out);
             }
             *made.entry(&kind.name).or_default() += out.len();
-            for s in out.iter().take(12) {
+            for s in out.iter() {
                 check(b, kind, s);
             }
         }
@@ -66,7 +66,7 @@ fn check(b: &Body, kind: &Kind, s: &System) {
     p.vents = crate::caves::vents_on(b, s.face);
     for (&at, &(lo, hi)) in &cols {
         assert!(hi >= top(at) || hi + 3 <= top(at), "{name}: a roof of {} layers", top(at) - hi);
-        assert!(lo < top(at) && p.vents.iter().all(|v| (v.0 - at.0 as f64).hypot_same(v.1 - at.1 as f64) >= VENT), "{name}");
+        assert!(lo < top(at) && p.vents.iter().all(|v| (v.0 - at.0 as f64).hypot_same(v.1 - at.1 as f64) >= v.2), "{name}");
         if !kind.whole() {
             // (looked at every 2 m: a layer at a bed's edge may be the next one's)
             let other = (lo..hi.min(top(at) - 6)).filter(|&z| !kind.hosts.contains(&b.rock(b.col_rock(s.face, at.0, at.1), b.layer_r(z as f64 + 0.5) as f32, 0))).count();
@@ -85,7 +85,8 @@ fn check(b: &Body, kind: &Kind, s: &System) {
             }
         }
     }
-    println!("{name}: {:.0}% of {} columns from its first door", 100.0 * seen.len() as f64 / cols.len() as f64, cols.len());
+    let share = seen.len() as f64 / cols.values().filter(|c| c.1 - c.0 >= ROOM).count() as f64;
+    assert!(share >= FIRST, "{name}: {:.0}% of {} columns walked from its first door", 100.0 * share, cols.len());
 }
 
 /// No world of an earlier generation gets any of these.
@@ -160,13 +161,16 @@ fn hollow_views() {
                                 let mut n = 1;
                                 while n < 60 && at(eye + d * n as f64).is_some_and(|sky| !sky || n < 4) { n += 1 }
                                 // (daylight at the look's end is a fine thing, once)
-                                score += (n as f64).sqrt() * 2.0 + if n > 12 && at(eye + d * n as f64) == Some(true) { 3.0 } else { 0.0 };
+                                score += (n as f64).sqrt() * 2.0 + if (6..25).contains(&n) && at(eye + d * n as f64) == Some(true) { 12.0 } else { 0.0 };
                                 let hit = w.block_at(eye + d * (n as f64 - 1.0)).pos;
                                 for (x, y) in (-2..=2).flat_map(|x| (-2..=2).map(move |y| (x, y))) {
                                     grown.extend(b.grown(s.face, hit.x + x, hit.y + y).into_iter().filter(|_| n < 30).map(|g| (g.at.to_array(), g.th.row)));
                                 }
                             }
                         }
+                        // (a lamp near by lights the picture, and so does a hole in the roof)
+                        let lamps = grown.iter().filter(|g| crate::clutter::CLUTTER[g.1].cave.as_ref().is_some_and(|c| c.light != [0.0; 3])).map(|g| (w.block_centre(Block { body: bi as _, face: s.face, pos: IVec3::from_array(g.0) }) - eye).length()).filter(|d| (3.0..9.0).contains(d)).count();
+                        score += [0.0, 90.0, 130.0][lamps.min(2)];
                         let kinds: BTreeSet<usize> = grown.iter().map(|g| g.1).collect();
                         score += (grown.len() as f64).min(40.0) + 8.0 * kinds.len() as f64;
                         if score > top.0 {

@@ -18,11 +18,13 @@ const COVER: f64 = 4.5;
 /// The fewest columns a system has, and the share of its floor one must be able to walk from the way in.
 const LEAST: usize = 120;
 const WALKED: f64 = 0.5;
+/// And from its first door alone, this share.
+const FIRST: f64 = 1.0 / 3.0;
 /// Head room, layers.
 const ROOM: i32 = 2;
 /// Clear of a lake's shore, and of a geyser's or a volcano's vent, metres.
 const SHORE: f64 = 3.0;
-const VENT: f64 = 60.0;
+pub(super) const VENT: f64 = 60.0;
 
 /// One column: its floor's and roof's radius; `sky`: open over the floor.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -108,6 +110,12 @@ impl Probe<'_> {
         if self.off(x, y, 0.0) || self.flooded(i, j) {
             return false;
         }
+        // (a floor under a lake's level needs rock between the two)
+        if let Some(s) = self.shore.filter(|&s| lo < s + 1.0) {
+            if (-1..=1).flat_map(|a| (-1..=1).map(move |d| (i + 3 * a, j + 3 * d))).any(|(x, y)| self.ground(x, y) < s) {
+                return false;
+            }
+        }
         let ground = self.ground(i, j);
         if self.shore.is_some_and(|s| ground < s + SHORE) || lo < self.b.layer_r(3.0) || self.b.sea_under().is_some_and(|s| lo < s + SHORE) {
             return false;
@@ -138,11 +146,11 @@ pub(super) fn make(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: 
 /// The system of a drawing: what its rock allows, in whole layers, as far as it hangs together with its door.
 fn settle(p: &mut Probe, kind: &Kind, k: u8, c: Carve) -> Option<System> {
     let b = p.b;
-    let vents: Vec<(f64, f64)> = p.vents.clone();
+    let vents: Vec<(f64, f64, f64)> = p.vents.clone();
     let mut cols: BTreeMap<(i32, i32), (i32, i32, bool)> = BTreeMap::new();
     for (&(i, j), cut) in &c.cols {
         let ground = p.ground(i, j);
-        if vents.iter().any(|v| (v.0 - i as f64).hypot_same(v.1 - j as f64) < VENT) {
+        if vents.iter().any(|v| (v.0 - i as f64).hypot_same(v.1 - j as f64) < v.2) {
             continue;
         }
         // (a thin roof is no roof: it fell in)
@@ -154,6 +162,12 @@ fn settle(p: &mut Probe, kind: &Kind, k: u8, c: Carve) -> Option<System> {
         }
         let (lo, hi) = (b.layer_of(cut.lo).round() as i32, b.layer_of(hi).round() as i32);
         if lo < top && (hi - lo >= ROOM || sky && hi > lo) {
+            // (an earlier cave there: into it on a level, or well over or under it; else rock is left between)
+            if let Some(o) = p.dug.get(&(i, j)) {
+                if (o.0 - lo).abs() > 1 && lo - o.1 < 3 && o.0 - hi < 3 {
+                    continue;
+                }
+            }
             cols.insert((i, j), (lo, hi, sky));
         }
     }
@@ -209,7 +223,15 @@ fn settle(p: &mut Probe, kind: &Kind, k: u8, c: Carve) -> Option<System> {
             seen.extend(part);
         }
     }
-    let first = best?.1;
+    let (most, first) = best?;
+    if (most as f64) < FIRST * floor as f64 {
+        return None;
+    }
+    for q in &air {
+        let (lo, hi, _) = cols[q];
+        let o = p.dug.entry(*q).or_insert((lo, hi));
+        *o = (o.0.min(lo), o.1.max(hi));
+    }
     let face = p.face;
     let ball = |(i, j): (i32, i32)| {
         let (lo, hi, _) = cols[&(i, j)];
