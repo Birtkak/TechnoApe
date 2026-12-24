@@ -90,6 +90,11 @@ What a place sounds of by itself (`crates/client/src/ambience.rs`, played in `fr
 | rock on a world without air | a knock as it warms or cools, most at sunrise and sunset | `rock.settle` |
 | Mars, and any air as thin | a faint hiss, louder in a dust storm | `wind.thin` |
 | Venus, and the cloud tops of a giant | a slow low wind | `wind.deep` |
+| Under a giant's clouds, in its sea | a thick slow churn; the wind goes | `deep.sea` |
+| In helium rain | soft ticks and a hiss | `deep.drops` |
+| In liquid metal | a dull ringing, now and then a groan or an arc's crackle | `deep.metal`, `deep.groan`, `deep.arc` |
+| In diamond rain | small glassy knocks, near and far | `deep.gem` |
+| On black ice or a hot core | a deep hum, a creak that ends in a crack | `deep.bed`, `deep.crack` |
 | in a suit, the thinner the air the more | the suit's own fan | `suit.air` |
 
 - **Where there is no air** ice and rock are heard through the boots alone: dull, near, and only while standing on the

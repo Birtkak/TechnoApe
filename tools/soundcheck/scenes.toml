@@ -353,3 +353,131 @@ play = [
   { row = "step.metal", t = 2, every = 0.42, n = 30, at = [0, -1.6, 0] },
   { row = "dial.alarm", t = 9, every = 1, n = 5, at = [6, 0, 8] },
 ]
+
+[[scene]]
+name = "deep-sea"
+say = "Sinking in the liquid hydrogen of a gas planet"
+seconds = 20
+big = "deep.sea"
+hold = [
+  { row = "deep.sea", at = [[0, 1]] },
+  { row = "wind.deep", at = [[0, 0.09]] },
+  { row = "breeze", at = [[0, 0.03]] },
+]
+play = [
+]
+
+[[scene]]
+name = "deep-rain"
+say = "In Jupiter's helium rain"
+seconds = 20
+big = "deep.drops"
+hold = [
+  { row = "deep.drops", at = [[0, 1]] },
+  { row = "deep.sea", at = [[0, 0.5]] },
+  { row = "wind.deep", at = [[0, 0.09]] },
+]
+play = [
+]
+
+[[scene]]
+name = "deep-metal"
+say = "Standing on the core in liquid metal"
+seconds = 20
+big = "deep.groan"
+hold = [
+  { row = "deep.metal", at = [[0, 1]] },
+  { row = "deep.sea", at = [[0, 0.5]] },
+  { row = "deep.bed", at = [[0, 1]] },
+  { row = "wind.deep", at = [[0, 0.09]] },
+]
+play = [
+  { row = "deep.groan", t = 2.86, at = [-22, 13, 0] },
+  { row = "deep.groan", t = 5.25, at = [11, 34, 0] },
+  { row = "deep.arc", t = 2.91, at = [28, 25, 0] },
+  { row = "deep.arc", t = 4.11, at = [9, 12, 0] },
+  { row = "deep.arc", t = 4.86, at = [27, 6, 0] },
+  { row = "deep.arc", t = 4.99, at = [20, 17, 0] },
+  { row = "deep.arc", t = 5.98, at = [9, 11, 0] },
+  { row = "deep.arc", t = 10.66, at = [29, 4, 0] },
+  { row = "deep.arc", t = 14.77, at = [12, 26, 0] },
+  { row = "deep.crack", t = 8.45, at = [-13, 9, 0] },
+  { row = "deep.crack", t = 10.15, at = [-9, 6, 0] },
+  { row = "deep.crack", t = 11.78, at = [14, 15, 0] },
+]
+
+[[scene]]
+name = "deep-gems"
+say = "In the diamond rain on black ice"
+seconds = 20
+big = "deep.gem"
+hold = [
+  { row = "deep.sea", at = [[0, 0.5]] },
+  { row = "deep.bed", at = [[0, 1]] },
+  { row = "wind.deep", at = [[0, 0.09]] },
+]
+play = [
+  { row = "deep.gem", t = 1.46, at = [12, 20, 0] },
+  { row = "deep.gem", t = 2.12, at = [3, 16, 0] },
+  { row = "deep.gem", t = 2.20, at = [-9, 10, 0] },
+  { row = "deep.gem", t = 2.40, at = [6, 10, 0] },
+  { row = "deep.gem", t = 2.49, at = [5, 6, 0] },
+  { row = "deep.gem", t = 3.05, at = [-18, 10, 0] },
+  { row = "deep.gem", t = 3.20, at = [2, 6, 0] },
+  { row = "deep.gem", t = 3.61, at = [-11, 9, 0] },
+  { row = "deep.gem", t = 3.75, at = [6, 2, 0] },
+  { row = "deep.gem", t = 3.86, at = [-19, 20, 0] },
+  { row = "deep.gem", t = 4.31, at = [-9, 10, 0] },
+  { row = "deep.gem", t = 4.58, at = [-3, 19, 0] },
+  { row = "deep.gem", t = 4.73, at = [-12, 7, 0] },
+  { row = "deep.gem", t = 5.50, at = [13, 16, 0] },
+  { row = "deep.gem", t = 5.99, at = [11, 7, 0] },
+  { row = "deep.gem", t = 6.14, at = [8, 2, 0] },
+  { row = "deep.gem", t = 6.24, at = [-19, 2, 0] },
+  { row = "deep.gem", t = 6.26, at = [-18, 16, 0] },
+  { row = "deep.gem", t = 6.79, at = [-6, 18, 0] },
+  { row = "deep.gem", t = 6.81, at = [14, 12, 0] },
+  { row = "deep.gem", t = 6.82, at = [15, 5, 0] },
+  { row = "deep.gem", t = 6.89, at = [-1, 1, 0] },
+  { row = "deep.gem", t = 7.43, at = [-18, 9, 0] },
+  { row = "deep.gem", t = 7.54, at = [16, 18, 0] },
+  { row = "deep.gem", t = 7.57, at = [-11, 4, 0] },
+  { row = "deep.gem", t = 8.85, at = [13, 18, 0] },
+  { row = "deep.gem", t = 8.91, at = [-9, 2, 0] },
+  { row = "deep.gem", t = 8.94, at = [12, 12, 0] },
+  { row = "deep.gem", t = 9.19, at = [-6, 2, 0] },
+  { row = "deep.gem", t = 10.83, at = [-3, 7, 0] },
+  { row = "deep.gem", t = 11.29, at = [-8, 3, 0] },
+  { row = "deep.gem", t = 11.32, at = [11, 5, 0] },
+  { row = "deep.gem", t = 11.48, at = [20, 5, 0] },
+  { row = "deep.gem", t = 11.60, at = [10, 3, 0] },
+  { row = "deep.gem", t = 11.72, at = [3, 11, 0] },
+  { row = "deep.gem", t = 11.78, at = [9, 2, 0] },
+  { row = "deep.gem", t = 11.92, at = [-18, 13, 0] },
+  { row = "deep.gem", t = 12.12, at = [19, 9, 0] },
+  { row = "deep.gem", t = 12.42, at = [-16, 8, 0] },
+  { row = "deep.gem", t = 12.43, at = [-4, 7, 0] },
+  { row = "deep.gem", t = 12.66, at = [17, 11, 0] },
+  { row = "deep.gem", t = 12.73, at = [-18, 1, 0] },
+  { row = "deep.gem", t = 13.13, at = [-7, 10, 0] },
+  { row = "deep.gem", t = 13.15, at = [15, 11, 0] },
+  { row = "deep.gem", t = 13.24, at = [11, 17, 0] },
+  { row = "deep.gem", t = 13.62, at = [-8, 20, 0] },
+  { row = "deep.gem", t = 13.75, at = [-13, 13, 0] },
+  { row = "deep.gem", t = 14.27, at = [7, 16, 0] },
+  { row = "deep.gem", t = 15.48, at = [12, 13, 0] },
+  { row = "deep.gem", t = 16.11, at = [-9, 6, 0] },
+  { row = "deep.gem", t = 16.50, at = [12, 4, 0] },
+  { row = "deep.gem", t = 16.52, at = [-3, 14, 0] },
+  { row = "deep.gem", t = 16.65, at = [13, 18, 0] },
+  { row = "deep.gem", t = 17.09, at = [8, 14, 0] },
+  { row = "deep.gem", t = 17.44, at = [-18, 9, 0] },
+  { row = "deep.gem", t = 17.50, at = [-19, 7, 0] },
+  { row = "deep.gem", t = 17.82, at = [-8, 7, 0] },
+  { row = "deep.gem", t = 18.36, at = [-1, 11, 0] },
+  { row = "deep.gem", t = 18.47, at = [-15, 16, 0] },
+  { row = "deep.gem", t = 18.95, at = [-16, 4, 0] },
+  { row = "deep.crack", t = 9.91, at = [-24, 8, 0] },
+  { row = "deep.crack", t = 11.33, at = [-14, 17, 0] },
+  { row = "deep.crack", t = 11.52, at = [21, 22, 0] },
+]
