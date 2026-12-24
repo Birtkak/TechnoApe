@@ -1757,7 +1757,7 @@ mod tests {
         let night = VENUS.sky(sky, (1.0, 1.0, 0.2), 0.0, 1.0).0;
         assert!(night.max_element() < 0.2 && night.x <= 2.5 * night.z, "{night}");
         let rows = engine::bodies::of(engine::world::GENERATION);
-        let thick: Vec<&str> = rows.iter().filter(|r| murk_of(r.gases, r.air, r.makeup.icy()).is_some()).map(|r| r.name.as_str()).collect();
+        let thick: Vec<&str> = rows.iter().filter(|r| murk_of(r.gases, r.air, r.makeup.kind == engine::bodies::Kind::Icy).is_some()).map(|r| r.name.as_str()).collect();
         assert_eq!(thick, ["Venus", "Titan"]);
         assert!(TITAN.sky.iter().all(|c| c.x > c.y && c.y > c.z && c.x <= 2.5 * c.z), "nor is Titan's taken for a molten world's");
         // (on Titan one sees the shore across a bay, and no farther than the next hills)

@@ -830,7 +830,7 @@ mod tests {
         let top = m.all.iter().find(|q| q.info >> 7 & 7 == 0).unwrap();
         assert_eq!(top.cur, [floor as f32 + 0.75; 4], "the oil's top");
         let col = engine::fluids::FLUIDS.get(oil).colour.map(|v| (v * 127.0).round() as u32);
-        assert_eq!((top.info >> 31, top.info >> 10 & 0x1F_FFFF), (1, col[0] | col[1] << 7 | col[2] << 14), "drawn in its colour");
+        assert_eq!((top.info >> 31, top.info >> 10 & 0x1F_FFFF), (1, col[0] | col[1] << 7 | (col[2] | 1) << 14), "drawn in its colour, blue's last bit saying it is no methane");
         w.water.set_column(&(c, vec![(floor, OPEN, U / 2)]));
         m.update(&w, &[c.tile()], 2.0);
         assert_eq!(m.all[0].info >> 10, 0, "water alone: no look bits");
