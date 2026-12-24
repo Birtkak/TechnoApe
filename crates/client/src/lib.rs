@@ -22,6 +22,7 @@ mod clip;
 mod console;
 mod devtools;
 mod dials;
+mod entry;
 mod boot;
 mod deep;
 pub mod frame;
@@ -1170,6 +1171,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         ways: Default::default(),
         launches: Default::default(),
         airships: Default::default(),
+        burns: Default::default(),
         blaze: 0.0,
         blades_at: std::time::Instant::now(),
         shipcheck: Default::default(),

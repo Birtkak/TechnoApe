@@ -39,6 +39,8 @@ pub(crate) struct LiftOff {
     shown: Option<(u32, Shown, Instant)>,
     /// How loud the engines of the ships nearby are here, 0 to 1 (`rigid::exhaust`, each frame).
     pub(crate) roar: f32,
+    /// How hard the air roars round what comes in fast near by, or round the ship this player is in, 0 to 1 (`entry`, each frame).
+    pub(crate) entry: f32,
     /// A crash near by: how hard it shook, and when.
     struck: Option<(f32, Instant)>,
 }
@@ -48,10 +50,10 @@ impl LiftOff {
         self.struck = Some((loud, now));
     }
 
-    /// How hard the view shakes: the engines near by, or a crash dying away.
+    /// How hard the view shakes: the engines near by, the air round a ship that comes in fast, or a crash dying away.
     pub(crate) fn shakes(&self, now: Instant) -> f32 {
         let struck = self.struck.map_or(0.0, |(loud, at)| loud * (1.0 - now.saturating_duration_since(at).as_secs_f32() / CRASH_S).max(0.0));
-        self.roar.max(struck)
+        self.roar.max(self.entry).max(struck)
     }
 
     /// How far the engines of ship `body` have come up while the pad still holds it, 0 to 1.

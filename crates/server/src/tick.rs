@@ -891,6 +891,7 @@ impl Server {
         lap.mark("r_bombs");
         rigid.settle(&mut self.world, &mut changed);
         self.world.rigid = rigid;
+        self.pieces_land(&mut changed);
         self.lifts(&mut changed);
         // the crops grow (simple farming, ADR 0285)
         lap.mark("rigid");

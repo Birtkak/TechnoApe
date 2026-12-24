@@ -878,6 +878,11 @@ pub struct Server {
     places_sent: Vec<engine::ship::Place>,
     /// The bags of the airships among them (ADR 0612, `airships`), by body, and of those that stand as blocks, by their wheel.
     bags: BTreeMap<u32, airships::Aloft>,
+    /// How hard the ships' engines burn, by their bodies, as last told (`tell_burns`; not saved).
+    burns: BTreeMap<u32, u8>,
+    /// The pieces of ships that broke up in the air, still falling, and how fast each came down a tick ago, m/s (`wreck::pieces_land`; not saved: one that
+    /// falls at a restart lands without its bang).
+    shards: Vec<(u32, f64)>,
     moored: BTreeMap<PileKey, airships::Moor>,
     /// The fuel loaders and the tanks that stand ([draft], `loader`).
     fuelling: loader::Fuelling,

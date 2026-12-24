@@ -21,6 +21,13 @@ const SLIDES: f64 = 20.0;
 const APART: (f64, f64) = (0.12, 6.0);
 /// Those aboard come to lie this far outside the wreck and its crater, m.
 const CLEAR_OF: f64 = 3.0;
+/// A ship torn apart in the air breaks as at this knock at least, m/s, and those aboard come to stand this far behind where it falls, m: they see it come
+/// down, and none of it on them.
+const TORN: f64 = 60.0;
+const BEHIND: f64 = 80.0;
+/// A falling piece is held to about this speed by the air, m/s, of what it goes over that so much a second is gone.
+const TERMINAL: f64 = 130.0;
+const AIR_SLOWS: f64 = 2.0;
 
 /// The strike of a ship of `kg` at `v` m/s straight down, no wider than `WIDEST` in ground of strength `y` under pull `g`.
 fn strike(kg: f64, v: f64, g: f64, y: f64) -> Strike {
@@ -55,19 +62,69 @@ impl Server {
         let dry = hit.filter(|h| self.world.water_surface(self.world.block_centre(*h) + up).is_none());
         let wide = dry.map_or(0.0, |h| self.dent(h, kg, knock, ways, changed));
         self.events.push(Event::Crash { at, speed: knock as f32, fuel: if ship_kind(&body) == engine::ship::CHEMICAL { fuel as f32 } else { 0.0 } });
-        // a door or a bed is one thing in two blocks: it comes out whole, or its halves would each be dug up as one
-        for (c, item) in unhinged(&mut body, s.flip) {
-            *self.item_made.entry(item).or_default() += 1;
-            self.let_go(body.to_world(c.as_dvec3() + 0.5) + up, DVec3::ZERO, vec![Stack::new(item, 1)], (0, 0), 0);
-        }
+        self.unhinge(&mut body, s.flip, up);
         // the pieces, each where its blocks were
-        let parts = breakup::pieces(body.dims, &body.cells, breakup::pieces_at(knock));
-        let slide = (v - up * v.dot(up)) * KEEPS;
-        let slide = slide.clamp_length_max(SLIDES);
-        for p in &parts {
-            self.wreck_piece(&body, p, up, slide, knock);
+        let slide = ((v - up * v.dot(up)) * KEEPS).clamp_length_max(SLIDES);
+        let parts = self.part(&body, up, slide, knock).len();
+        self.strew(&s, &body, up, slide);
+        self.thrown_clear(&s, up, body.pos, r.max(wide / 2.0) + CLEAR_OF, ("The ship broke into", "Its cargo lies in the wreck"), parts);
+    }
+
+    /// Ship k, too big to land and going at `v`, torn apart in the air ([draft], `Ship::doomed`): its pieces fall on, each to its own bang (`pieces_land`), and
+    /// those aboard stand under it, behind where it comes down.
+    pub(super) fn tear(&mut self, k: usize, v: DVec3) {
+        let Some(mut body) = self.world.rigid.get(self.ships[k].body).cloned() else { return };
+        let s = self.ships.remove(k);
+        let up = phys::up_outside(&self.world, body.pos);
+        self.healed(&s);
+        self.world.rigid.remove(s.body);
+        self.world.rigid.decks.retain(|d| *d != s.body);
+        self.events.push(Event::Crash { at: self.world.block_at(body.pos), speed: v.length() as f32, fuel: 0.0 });
+        self.unhinge(&mut body, s.flip, up);
+        let across = v - up * v.dot(up);
+        let slide = (across * KEEPS).clamp_length_max(SLIDES);
+        let ids = self.part(&body, up, slide + up * v.dot(up), v.length().max(TORN));
+        self.strew(&s, &body, up, slide);
+        self.shards.extend(ids.iter().filter_map(|id| Some((*id, -self.world.rigid.get(*id)?.v.dot(up)))));
+        let r = body.shape.as_ref().map_or(4.0, |b| b.radius);
+        let back = -across.normalize_or(up.any_orthonormal_vector()) * (r + BEHIND);
+        self.thrown_clear(&s, up, body.pos + back, CLEAR_OF, ("The big ship broke into", "You got out. Its cargo comes down with it"), ids.len());
+    }
+
+    /// The pieces of a ship torn in the air that came down this tick: each strikes as a ship does, with its hole, its dust and its bang.
+    pub(super) fn pieces_land(&mut self, changed: &mut Vec<(Block, u16)>) {
+        let falling = std::mem::take(&mut self.shards);
+        for (id, was) in falling {
+            let Some(b) = self.world.rigid.get(id) else { continue };
+            let up = phys::up_outside(&self.world, b.pos);
+            let now = -b.v.dot(up);
+            // (still falling, quicker each tick, up to where the air bears it: a rigid body feels no air of its own)
+            if now > was - breakup::BREAKS && !b.asleep {
+                let over = (now - TERMINAL).max(0.0) * AIR_SLOWS * self.dt;
+                if let Some(b) = self.world.rigid.get_mut(id).filter(|_| over > 0.0) {
+                    b.v += up * over;
+                }
+                self.shards.push((id, now - over));
+                continue;
+            }
+            let (p, far) = (b.pos, b.shape.as_ref().map_or(4.0, |s| s.radius) + 4.0);
+            let kg = b.cells.iter().map(|m| engine::ship::weighs(*m)).sum::<f64>();
+            let hit = engine::edit::aim(&self.world, p, -up, far).map(|h| h.0);
+            let at = hit.unwrap_or_else(|| self.world.block_at(p - up * far));
+            if let Some(h) = hit.filter(|h| self.world.water_surface(self.world.block_centre(*h) + up).is_none()) {
+                self.dent(h, kg, was, -up, changed);
+            }
+            self.events.push(Event::Crash { at, speed: was as f32, fuel: 0.0 });
         }
-        // what it carried lies about
+    }
+
+    /// Body `body`, a ship's, in the pieces a knock of `knock` m/s makes of it, going at `v`: the bodies they are now.
+    fn part(&mut self, body: &Rigid, up: DVec3, v: DVec3, knock: f64) -> Vec<u32> {
+        breakup::pieces(body.dims, &body.cells, breakup::pieces_at(knock)).iter().map(|p| self.wreck_piece(body, p, up, v, knock)).collect()
+    }
+
+    /// What ship `s`, its body `body` as it was, carried lies about, going at `slide`.
+    fn strew(&mut self, s: &Ship, body: &Rigid, up: DVec3, slide: DVec3) {
         let held = s.chests.iter().filter(|c| BLOCKS.get(body.cell(c.0)).is_none_or(|d| d.sign.is_none() && d.dial.is_none())).map(|(c, x)| (*c, x.clone())).chain(s.furnaces.iter().map(|(c, f)| (*c, f.slots.to_vec())));
         for (c, slots) in held.collect::<Vec<_>>() {
             // (a silo's thousands by the stack)
@@ -76,7 +133,15 @@ impl Server {
                 self.let_go(body.to_world(c.as_dvec3() + 0.5) + up, slide, all, (0, 0), 0);
             }
         }
-        self.thrown_clear(&s, &body, up, r.max(wide / 2.0) + CLEAR_OF, parts.len());
+    }
+
+    /// The doors and beds of `body` out of it, each let go as the one item it is: a door or a bed is one thing in two blocks, and its halves would each be dug
+    /// up as one.
+    fn unhinge(&mut self, body: &mut Rigid, flip: bool, up: DVec3) {
+        for (c, item) in unhinged(body, flip) {
+            *self.item_made.entry(item).or_default() += 1;
+            self.let_go(body.to_world(c.as_dvec3() + 0.5) + up, DVec3::ZERO, vec![Stack::new(item, 1)], (0, 0), 0);
+        }
     }
 
     /// The dent or crater a ship of `kg` leaves at `hit`; how wide, m.
@@ -110,8 +175,8 @@ impl Server {
         }
     }
 
-    /// The cells `p` of ship `body` as a body of their own.
-    fn wreck_piece(&mut self, body: &Rigid, p: &[usize], up: DVec3, slide: DVec3, knock: f64) {
+    /// The cells `p` of ship `body` as a body of their own, its id.
+    fn wreck_piece(&mut self, body: &Rigid, p: &[usize], up: DVec3, slide: DVec3, knock: f64) -> u32 {
         let d = body.dims;
         let cell = |k: usize| IVec3::new(k as i32 % d.x, k as i32 / d.x % d.y, k as i32 / (d.x * d.y));
         let (lo, hi) = p.iter().map(|k| cell(*k)).fold((IVec3::MAX, IVec3::MIN), |(lo, hi), c| (lo.min(c), hi.max(c)));
@@ -122,7 +187,7 @@ impl Server {
             cells[((c.z * dims.y + c.y) * dims.x + c.x) as usize] = body.cells[k];
         }
         let id = self.world.rigid.spawn(dims, cells, DVec3::ZERO, body.rot, true);
-        let Some(b) = self.world.rigid.get_mut(id) else { return };
+        let Some(b) = self.world.rigid.get_mut(id) else { return id };
         // (a new body stands with its weight's middle at the origin: where its first cell belongs says the rest)
         b.pos = body.to_world(lo.as_dvec3()) - b.to_world(DVec3::ZERO);
         let off = b.pos - body.pos;
@@ -130,17 +195,21 @@ impl Server {
         b.v = slide + out + up * (knock * APART.0 * 0.5).min(APART.1 * 0.5);
         b.w = up.cross(off).normalize_or_zero() * (knock * 0.01).min(0.8);
         b.rest = (b.pos, b.rot);
+        id
     }
 
-    /// Those aboard wreck `s` thrown clear of it, `far` m from its middle, on the ground; one who left the server aboard finds itself there.
-    fn thrown_clear(&mut self, s: &Ship, body: &Rigid, up: DVec3, far: f64, parts: usize) {
+    /// Those aboard wreck `s` thrown clear of it, `far` m from `mid`, on the ground under there, however high that is; one who left the server aboard finds
+    /// itself there. `say`: what each is told, before how many `parts` it is in and under that.
+    fn thrown_clear(&mut self, s: &Ship, up: DVec3, mid: DVec3, far: f64, say: (&str, &str), parts: usize) {
+        // (down to under the lowest ground: plains and sea floors lie under the datum)
+        let deep = far * 4.0 + self.world.altitude(mid).max(0.0) + engine::world::CRUST;
         let (a, b) = up.any_orthonormal_pair();
         for (n, name) in s.riders.keys().enumerate() {
             let t = n as f64 * 2.4;
-            let aside = body.pos + (a * t.cos() + b * t.sin()) * far;
+            let aside = mid + (a * t.cos() + b * t.sin()) * far;
             // (from over the wreck down to the ground there)
             let from = aside + up * far;
-            let mut p = engine::edit::aim(&self.world, from, -up, far * 4.0).map_or(aside, |h| self.world.block_centre(h.1) - up * 0.45);
+            let mut p = engine::edit::aim(&self.world, from, -up, deep).map_or(aside, |h| self.world.block_centre(h.1) - up * 0.45);
             // (in the sea: up to its surface)
             for _ in 0..200 {
                 if self.world.water_surface(p + up).is_none() {
@@ -150,14 +219,14 @@ impl Server {
             }
             // (who works through a player drone is thrown clear with their body, not with the drone)
             if let Some(c) = self.clients.iter().find(|c| c.player.name == *name && c.avatar.is_some()) {
-                c.tell(Notice::new(Tone::Bad, "ship", format!("Your ship broke into {parts} parts"), "Its cargo lies in the wreck"));
+                c.tell(Notice::new(Tone::Bad, "ship", format!("{} {parts} parts", say.0), say.1));
             }
             if let Some(c) = self.clients.iter_mut().find(|c| c.player.name == *name && c.avatar.is_none()) {
                 if c.rides {
                     c.link.send(ToClient::Helm(None));
                 }
                 (c.seat, c.rides) = (None, false);
-                c.tell(Notice::new(Tone::Bad, "ship", format!("The ship broke into {parts} parts"), "Its cargo lies in the wreck"));
+                c.tell(Notice::new(Tone::Bad, "ship", format!("{} {parts} parts", say.0), say.1));
                 if c.vitals.dead.is_none() {
                     (c.phys.pos, c.phys.vel) = (p, DVec3::ZERO);
                     phys::onto_ground(&self.world, &mut c.phys);

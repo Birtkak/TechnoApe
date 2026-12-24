@@ -54,6 +54,7 @@ pub mod duststorm;
 pub mod drone;
 pub mod edit;
 pub mod fire;
+pub mod entry;
 pub mod events;
 pub mod factory;
 pub mod farm;

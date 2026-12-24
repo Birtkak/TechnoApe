@@ -2099,7 +2099,7 @@ fn a_ship_draws_its_legs_up_and_lands_on_them() {
 /// `/stage` puts its player straight into a flight: one that goes round, one that comes down, one turned by hand; and lets a ship crash ahead of who looks on.
 #[test]
 fn a_flight_and_a_crash_are_staged() {
-    for what in ["orbit", "fall", "hand", "burn", "auto", "trip", "crash"] {
+    for what in ["orbit", "fall", "hand", "burn", "auto", "trip", "entry", "crash", "streak", "huge"] {
         let (tx, rx) = channel();
         let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
         let (l, sv) = local();
@@ -2133,6 +2133,18 @@ fn a_flight_and_a_crash_are_staged() {
             assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].seat.is_none());
             continue;
         }
+        if ["streak", "huge"].contains(&what) {
+            // (it comes in hot, and down)
+            let (mut hot, up) = (0.0f64, phys::up(&s.world, s.clients[0].phys.pos));
+            for _ in 0..500 {
+                let ship = s.ships.first().map(|x| (x.body, x.flight.v));
+                hot = ship.and_then(|(id, v)| Some(engine::entry::heat(s.world.air_rho(s.world.rigid.get(id)?.pos), v, up))).map_or(hot, |h| hot.max(h));
+                s.tick();
+            }
+            let bangs = drain(&l).iter().map(|m| if let ToClient::Events(e) = m { e.iter().filter(|e| matches!(e, engine::events::Event::Crash { .. })).count() } else { 0 }).sum::<usize>();
+            assert!(hot > 0.25 && s.ships.is_empty() && bangs >= if what == "huge" { 5 } else { 1 }, "{what}: {hot} {bangs}");
+            continue;
+        }
         run(&mut s, 2.0);
         if what == "trip" {
             // up from the helm, into a pod: the only one aboard, so the trip goes by
@@ -2150,7 +2162,29 @@ fn a_flight_and_a_crash_are_staged() {
             assert!(s.ships[0].trip.pace > 5.0, "{:?}", drain(&l).iter().filter(|m| matches!(m, ToClient::Chat(_))).collect::<Vec<_>>());
             continue;
         }
-        let h = drain(&l).into_iter().rev().find_map(|m| if let ToClient::Helm(Some(h)) = m { Some(h) } else { None }).expect("at the helm");
+        let told = drain(&l);
+        // (how hard its engines burn, as everyone is told: braking they do, going round or falling with them off not a bit, and told again for who came later)
+        let id = s.ships[0].body;
+        let burns: Vec<u8> = told.iter().filter_map(|m| if let ToClient::Burns(b) = m { b.iter().find(|b| b.0 == id).map(|b| b.1) } else { None }).collect();
+        match what {
+            "entry" => assert!(burns.iter().any(|b| *b > 0), "{burns:?}"),
+            "hand" => {}
+            _ => assert!(burns.iter().all(|b| *b == 0), "{what}: {burns:?}"),
+        }
+        let h = told.into_iter().rev().find_map(|m| if let ToClient::Helm(Some(h)) = m { Some(h) } else { None }).expect("at the helm");
+        if what == "entry" {
+            assert!(h.high < 1700.0 && h.speed > 60.0, "{h:?}");
+            // (held at one throttle: told again within `BURNS_ALL`; out: told once that it is)
+            s.ships[0].flight.burn = 1.0;
+            s.burns = [(id, 8)].into();
+            let again = (0..45).any(|_| {
+                s.tick += 1;
+                s.tell_burns();
+                drain(&l).iter().any(|m| matches!(m, ToClient::Burns(b) if b.contains(&(id, 8))))
+            });
+            assert!(again, "never told again");
+            continue;
+        }
         assert_eq!((h.path.unwrap().stays(), h.steer.is_some()), (["orbit", "burn", "auto"].contains(&what), ["hand", "burn"].contains(&what)), "{what}: {h:?}");
         assert!(h.climb.abs() < 60.0 || what == "fall" || what == "hand", "{what}: {h:?}");
     }

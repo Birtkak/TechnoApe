@@ -227,6 +227,8 @@ impl Server {
             ships: Vec::new(),
             sites: BTreeMap::new(),
             bags: BTreeMap::new(),
+            burns: BTreeMap::new(),
+            shards: Vec::new(),
             moored: BTreeMap::new(),
             tanks: BTreeMap::new(),
             flown: BTreeSet::new(),
