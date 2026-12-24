@@ -189,6 +189,8 @@ pub(super) struct Ship {
     /// The huge ship it stands on (`carried`), and the cells of its own docking clamps.
     pub(super) aboard: Option<carried::Aboard>,
     pub(super) clamps: Vec<IVec3>,
+    /// What a huge one's machines do in flight (not saved).
+    pub(super) works: works::Works,
 }
 
 /// A ship's place in the yard it was built in: the yard's anchor, and its first cell's from the yard's corner.
@@ -411,7 +413,7 @@ impl Ship {
     pub(super) fn new(body: &Rigid, craft: Craft, fuel: f64, helm: IVec3, nose: DVec3, flip: bool) -> Ship {
         let shell = ship::shell(body);
         let (bow, craft) = (bow(&shell, nose), Craft { area: ship::area(body), trim: Trim::of(body, flip), ..craft });
-        Ship { body: body.id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, bow, asked: 0, helm, nose, flip, chests: Vec::new(), furnaces: Vec::new(), charge: Vec::new(), riders: BTreeMap::new(), to: None, landing: false, cross: None, dock: Dock::Away, spot: None, aim: None, flew: false, still: 0.0, told: false, drawn: false, held: false, cabin: HashSet::new(), airs: None, launch: Default::default(), hurts: Default::default(), beside: None, steer: None, spin: DVec3::ZERO, left: 0.0, caught: false, sunk: false, cramped: false, yard: None, aboard: None, clamps: if craft.orbit { carried::clamps(body) } else { Vec::new() } }
+        Ship { body: body.id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, bow, asked: 0, helm, nose, flip, chests: Vec::new(), furnaces: Vec::new(), charge: Vec::new(), riders: BTreeMap::new(), to: None, landing: false, cross: None, dock: Dock::Away, spot: None, aim: None, flew: false, still: 0.0, told: false, drawn: false, held: false, cabin: HashSet::new(), airs: None, launch: Default::default(), hurts: Default::default(), beside: None, steer: None, spin: DVec3::ZERO, left: 0.0, caught: false, sunk: false, cramped: false, yard: None, aboard: None, clamps: if craft.orbit { carried::clamps(body) } else { Vec::new() }, works: Default::default() }
     }
 }
 
@@ -826,6 +828,7 @@ impl Server {
                 c.bench = Some(b);
             }
             c.link.send(ToClient::Opened { at: b, by: (at.as_dvec3() + 0.5).to_array(), aboard: Some((id, m)) });
+        } else if self.open_aboard(i, k, at) {
         } else {
             self.clients[i].link.send(ToClient::Chat("it works again when the ship has landed".into()));
         }
@@ -2515,7 +2518,7 @@ impl Server {
             let flight = Flight { fuel: s.flight.fuel.clamp(0.0, craft.tank), ..s.flight };
             let shell = ship::shell(b);
             let bow = bow(&shell, s.nose);
-            self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell, bow, asked: 0, helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none() && s.riders.is_empty(), cross: s.cross, dock: Dock::Away, spot: None, aim: None, flew: true, still: 0.0, told: false, drawn: b.cells.iter().any(|m| ship::let_down(*m) != *m), held: false, beside: None, steer: None, spin: DVec3::ZERO, left: 0.0, caught: false, sunk: false, cramped: false, cabin: HashSet::new(), airs: Some(Airs::Good), launch: Default::default(), hurts: Default::default(), yard: None, aboard: None, clamps: carried::clamps(b) });
+            self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell, bow, asked: 0, helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none() && s.riders.is_empty(), cross: s.cross, dock: Dock::Away, spot: None, aim: None, flew: true, still: 0.0, told: false, drawn: b.cells.iter().any(|m| ship::let_down(*m) != *m), held: false, beside: None, steer: None, spin: DVec3::ZERO, left: 0.0, caught: false, sunk: false, cramped: false, cabin: HashSet::new(), airs: Some(Airs::Good), launch: Default::default(), hurts: Default::default(), yard: None, aboard: None, clamps: carried::clamps(b), works: Default::default() });
         }
     }
 }

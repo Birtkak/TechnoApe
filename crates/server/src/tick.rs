@@ -1213,6 +1213,7 @@ impl Server {
         lap.mark("pipes");
         self.shafts();
         lap.mark("shafts");
+        self.works_aboard();
         self.furnaces();
         lap.mark("furnaces");
         self.carts();

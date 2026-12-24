@@ -11,6 +11,9 @@ impl Server {
     /// Whether a living client with its feet at `feet` reaches the furnace at `at`: a block that exists, a furnace
     /// (`RECIPES.furnace`), its middle within `items::BENCH_REACH`.
     pub(super) fn reaches_furnace(&self, at: Block, feet: DVec3) -> bool {
+        if let Some((k, c)) = self.aboard_at(at, feet) {
+            return self.machine_aboard(k, c).is_some();
+        }
         self.exists(at) && RECIPES.furnace(self.world.block(at)).is_some() && self.world.block_centre(at).distance(feet) <= items::BENCH_REACH
     }
 
@@ -21,11 +24,11 @@ impl Server {
         if c.vitals.dead.is_some() || !self.reaches_furnace(at, c.phys.pos) {
             return;
         }
-        let Some(def) = RECIPES.furnace(self.world.block(at)).filter(|d| d.assembles) else { return };
+        let Some(def) = self.furnace_at(i, at).filter(|d| d.assembles) else { return };
         if recipe.as_ref().is_some_and(|n| !RECIPES.assembly.contains_key(n)) {
             return;
         }
-        let f = self.furnaces.entry(key(at)).or_default();
+        let mut f = self.furnace_held(i, at);
         if f.choice == recipe {
             return;
         }
@@ -38,6 +41,36 @@ impl Server {
             let left = items::give(&mut self.clients[i].slots, s);
             f.slots[k] = (left > 0).then_some(Stack { n: left, ..s });
             self.clients[i].inv_dirty |= left < s.n;
+        }
+        self.set_furnace(i, at, f);
+    }
+
+    /// The furnace client i names by `b`, one in the world or one aboard: what it can do, and what it holds now.
+    pub(super) fn furnace_at(&self, i: usize, b: Block) -> Option<&'static engine::recipes::FurnaceDef> {
+        match self.aboard_at(b, self.clients[i].phys.pos) {
+            Some((k, c)) => self.machine_aboard(k, c),
+            None => RECIPES.furnace(self.world.block(b)),
+        }
+    }
+
+    pub(super) fn furnace_held(&self, i: usize, b: Block) -> Furnace {
+        match self.aboard_at(b, self.clients[i].phys.pos) {
+            Some((k, c)) => self.ships[k].furnaces.iter().find(|x| x.0 == c).map(|x| &x.1),
+            None => self.furnaces.get(&key(b)),
+        }
+        .cloned()
+        .unwrap_or_default()
+    }
+
+    pub(super) fn set_furnace(&mut self, i: usize, b: Block, f: Furnace) {
+        if let Some((k, c)) = self.aboard_at(b, self.clients[i].phys.pos) {
+            let all = &mut self.ships[k].furnaces;
+            all.retain(|x| x.0 != c);
+            if !f.idle() {
+                all.push((c, f));
+            }
+        } else {
+            self.furnaces.insert(key(b), f);
         }
     }
 
@@ -253,7 +286,7 @@ impl Server {
                 (self.clients[i].furnace, self.clients[i].sent_furnace) = (None, None);
                 continue;
             }
-            let f = self.furnaces.get(&key(b)).cloned().unwrap_or_default();
+            let f = self.furnace_held(i, b);
             let c = &mut self.clients[i];
             if c.sent_furnace.as_ref() != Some(&f) {
                 c.link.send(ToClient::Furnace { at: b, f: f.clone() });

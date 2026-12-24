@@ -70,8 +70,8 @@ pub struct Furnace {
     /// Seconds the current work has had at its heat, and that work's name (a change of it starts again).
     pub work: f32,
     pub doing: Option<String>,
-    /// The grid recipe an assembler makes (`ToServer::Choose`, [draft]); read in no other furnace (it was the cast
-    /// chosen, until ADR 0323).
+    /// The grid recipe an assembler makes (`ToServer::Choose`, [draft]); aboard a huge ship the work any machine does again and again
+    /// (`again`); read in no other furnace (it was the cast chosen, until ADR 0323).
     pub choice: Option<String>,
 }
 
@@ -255,6 +255,24 @@ impl Furnace {
         let held = self.inside();
         let w = self.runnable(f, r).find(|w| held.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0)))).or(self.runnable(f, r).next());
         w.map_or(Vec::new(), |w| w.inputs().filter(|p| !held.iter().any(|&h| feeds(w, h, p.0) && h.n >= p.1)).collect())
+    }
+
+    /// What it needs beside what it holds for one more of the work named in its `choice`, what lies in it being that work's: a machine that
+    /// fetches for itself (a huge ship's) asks it. One list for each way to make it; none while it can work, or holds something else.
+    pub fn again(&self, f: &FurnaceDef, r: &Recipes) -> Vec<Vec<(u16, u16)>> {
+        let Some(name) = self.choice.as_ref().filter(|_| self.wants(f, r).is_none()) else { return Vec::new() };
+        let held = self.inside();
+        let of = |w: &&Work| (f.assembles || w.name == *name) && self.blocks(w).is_none() && held.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0)));
+        let short = |w: &Work| w.inputs().map(|(i, n)| (i, n.saturating_sub(held.iter().find(|&&h| feeds(w, h, i)).map_or(0, |h| h.n)))).filter(|p| p.1 > 0).collect::<Vec<_>>();
+        self.runnable(f, r).filter(of).map(short).filter(|l| !l.is_empty()).collect()
+    }
+
+    /// Puts `s` in its input slots, on its like or in an empty one; false, and nothing done, when it has no room.
+    pub fn load(&mut self, s: Stack) -> bool {
+        let like = |o: &Slot| o.is_some_and(|o| o.item == s.item && o.payload == s.payload && o.n + s.n <= ITEMS.stack(s.item));
+        let Some(k) = INS.into_iter().find(|&k| like(&self.slots[k])).or_else(|| INS.into_iter().find(|&k| self.slots[k].is_none())) else { return false };
+        self.slots[k] = Some(Stack { n: s.n + self.slots[k].map_or(0, |o| o.n), ..s });
+        true
     }
 
     /// What keeps it from working while `wants` finds no work whole: for its window, so a player knows what to do next.

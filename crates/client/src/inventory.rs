@@ -1675,7 +1675,7 @@ impl App {
 
     /// The open furnace's row (`recipes::FurnaceDef`).
     fn furnace_def(&self) -> Option<&'static engine::recipes::FurnaceDef> {
-        RECIPES.furnace(self.world.block(self.furnace.as_ref()?.0))
+        RECIPES.furnace(self.store_block(self.furnace.as_ref()?.0))
     }
 
     /// The rows the grid or the viewer scrolls by at most.

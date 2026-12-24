@@ -949,3 +949,76 @@ fn a_huge_ship_reaches_jupiter_on_methane() {
     assert!(s.ships[0].cross.is_some_and(|c| c.to as usize == moon), "{:?}", chat(&l));
     assert_eq!((slots(&s, "methane tank"), slots(&s, "empty tank")), (each, each));
 }
+
+/// A press aboard a huge ship runs off its batteries and does again what was started in it, out of the ship's chests and back into them, until
+/// what goes in is taken out by hand; without power it stands; and a cargo catcher aboard takes what the world under it throws up.
+#[test]
+fn machines_work_aboard_a_huge_ship() {
+    use engine::items::Holder;
+    let (mut s, l, _, id) = in_orbit();
+    s.clients[0].aired = true;
+    let helm = build(&mut s, id, 100, 20, 12);
+    let [press, pack, chest, catcher] = [IVec3::new(0, 2, 0), IVec3::new(0, 3, 0), IVec3::new(0, 1, 0), IVec3::new(0, 4, 0)].map(|d| helm + d);
+    let r = s.world.rigid.get_mut(id).unwrap();
+    for (c, m) in [(press, "hydraulic press"), (pack, "battery rack"), (chest, "chest"), (catcher, "cargo catcher")] {
+        r.set_cell(c, BLOCKS.id(m));
+    }
+    s.world.rigid.changed(id);
+    let p = s.world.rigid.get(id).unwrap().to_world(helm.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02));
+    s.put(0, p, DVec3::X);
+    s.touch(0, id, helm);
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
+    run(&mut s, 2.0);
+    let ship = s.ships[0].body;
+    let r = s.world.rigid.get(ship).unwrap();
+    let at = |m: &str| {
+        let k = r.cells.iter().position(|x| *x == BLOCKS.id(m)).unwrap() as i32;
+        IVec3::new(k % r.dims.x, k / r.dims.x % r.dims.y, k / r.dims.x / r.dims.y)
+    };
+    let (press, pack, chest) = (at("hydraulic press"), at("battery rack"), at("chest"));
+    assert!(press.x > 45, "well along a ship of a hundred metres: {press}");
+    let item = |n: &str| ITEMS.named(n).unwrap();
+    let (ingot, plate) = (item("copper ingot"), item("copper plate"));
+    s.ships[0].chests = vec![(chest, vec![Some(Stack::new(ingot, 40)); 1].into_iter().chain(vec![None; items::CHEST_SLOTS - 1]).collect())];
+    *s.item_made.entry(ingot).or_default() += 48;
+    s.clients[0].slots[0] = Some(Stack::new(ingot, 8));
+    s.clients[0].creative = false;
+    let count = |s: &Server, i: u16| s.ships[0].cargo().flatten().flatten().filter(|x| x.item == i).map(|x| x.n).sum::<u16>();
+    // its window opens and takes the ingots; with no power nothing comes of them
+    s.clients[0].seat = None;
+    let feet = s.world.rigid.get(ship).unwrap().to_world(press.as_dvec3() + DVec3::new(-1.0, 0.5, 0.02));
+    s.put(0, feet, DVec3::X);
+    s.ships[0].charge.clear();
+    drain(&l);
+    s.touch(0, ship, press);
+    let told = drain(&l);
+    let name = told.iter().find_map(|m| if let ToClient::Opened { at, aboard: Some((_, m)), .. } = m { (*m == BLOCKS.id("hydraulic press")).then_some(*at) } else { None }).expect("it opens");
+    assert!(told.iter().all(|m| engine::net::fits(&s.world, m)));
+    assert_eq!(engine::ship::aboard_of(&s.world, ship, name), Some(press));
+    assert!(s.items(0, (Holder::Ape, 0), (Holder::Furnace(name), engine::furnace::IN as u16), 8));
+    run(&mut s, 6.0);
+    assert_eq!(count(&s, plate), 0);
+    // with its battery full it presses those and then what the chest holds, but for the last lot, taken out by hand
+    s.ships[0].charge = vec![(pack, 1.0e7)];
+    run(&mut s, 5.0);
+    assert!(count(&s, plate) >= 8 && s.ships[0].chests[0].1.iter().flatten().any(|x| x.item == plate), "{:?}", s.ships[0].chests);
+    assert!(s.ships[0].charge[0].1 < 1.0e7 && s.ships[0].charge[0].1 > 9.0e6, "{:?}", s.ships[0].charge);
+    let f = s.furnace_held(0, name);
+    assert_eq!(f.slots[engine::furnace::IN].map(|x| (x.item, x.n)), Some((ingot, 8)), "fetched by itself: {f:?}");
+    assert!(drain(&l).iter().any(|m| matches!(m, ToClient::Furnace { at, .. } if *at == name)) && s.clients[0].furnace == Some(name));
+    assert!(s.items(0, (Holder::Furnace(name), engine::furnace::IN as u16), (Holder::Ape, 0), 8));
+    let had = count(&s, plate);
+    run(&mut s, 6.0);
+    assert_eq!((count(&s, plate), count(&s, ingot)), (had, 40 - had), "it stands until it is started again");
+    assert!(s.items(0, (Holder::Ape, 0), (Holder::Furnace(name), engine::furnace::IN as u16), 8));
+    run(&mut s, 30.0);
+    assert_eq!((count(&s, plate), count(&s, ingot)), (48, 0));
+    // thrown up from the ground under it, and from another world not
+    let here = s.world.nearest(s.world.rigid.get(ship).unwrap().pos);
+    let rod = Stack::new(item("steel ingot"), 20);
+    assert_eq!((s.caught_aboard(here, rod), s.caught_aboard(here + 1, rod)), (0, 20));
+    assert_eq!(count(&s, rod.item), 20);
+    s.ships[0].charge.clear();
+    run(&mut s, 1.0);
+    assert_eq!(s.caught_aboard(here, rod), 20, "no power, no catch");
+}

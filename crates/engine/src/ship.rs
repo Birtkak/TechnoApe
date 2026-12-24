@@ -673,11 +673,16 @@ pub fn shell(b: &Rigid) -> Vec<DVec3> {
 /// The cell the things in cell `c` of a flying ship, body `id`, are named by on the wire (ADR 0639): in a layer of the first body where nothing
 /// is ever built, each ship's begun elsewhere in it. `aboard_of` is the way back.
 pub fn aboard_cell(w: &crate::world::World, id: u32, c: IVec3) -> crate::world::Block {
-    let n = w.bodies[0].n as i64;
-    let k = (c.x as i64 + 64 * (c.y as i64 + 64 * c.z as i64) + id as i64 * APART).rem_euclid(6 * n * n);
+    let (n, d) = (w.bodies[0].n as i64, box_of(w, id));
+    let k = (c.x as i64 + d.x * (c.y as i64 + d.y * c.z as i64) + id as i64 * APART).rem_euclid(6 * n * n);
     crate::world::Block { body: 0, face: (k / (n * n)) as u8, pos: IVec3::new((k % n) as i32, (k / n % n) as i32, w.bodies[0].layers - 2) }
 }
 const APART: i64 = 7919;
+
+/// The box of body `id` in cells (a huge ship's is well over a hundred long); of one not there, a small ship's at the most.
+fn box_of(w: &crate::world::World, id: u32) -> glam::I64Vec3 {
+    w.rigid.get(id).map_or(IVec3::splat(64), |r| r.dims).as_i64vec3()
+}
 
 /// The cell of ship `id` that `b` names, if it is one's name at all.
 pub fn aboard_of(w: &crate::world::World, id: u32, b: crate::world::Block) -> Option<IVec3> {
@@ -685,8 +690,9 @@ pub fn aboard_of(w: &crate::world::World, id: u32, b: crate::world::Block) -> Op
     if b.body != 0 || b.pos.z != w.bodies[0].layers - 2 {
         return None;
     }
+    let d = box_of(w, id);
     let k = (b.face as i64 * n * n + b.pos.y as i64 * n + b.pos.x as i64 - id as i64 * APART).rem_euclid(6 * n * n);
-    (k < 64 * 64 * 64).then(|| IVec3::new((k % 64) as i32, (k / 64 % 64) as i32, (k / 4096) as i32))
+    (k < d.x * d.y * d.z).then(|| IVec3::new((k % d.x) as i32, (k / d.x % d.y) as i32, (k / (d.x * d.y)) as i32))
 }
 
 /// Where a ship over `LOW` goes with its engines off: its low and its high point over the datum, m (the high one infinite when it is too fast
