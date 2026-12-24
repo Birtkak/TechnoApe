@@ -2161,3 +2161,88 @@ fn a_ship_left_to_drift_comes_down_softly_with_who_floated_beside_it() {
     assert!(s.ships.is_empty() && s.clients[0].vitals.dead.is_none(), "{fast} m/s, {:?}", s.clients[0].vitals.dead);
     assert!(!chat(&l[0]).iter().any(|t| t.contains("crash")));
 }
+
+/// A ship over the air, its helm left, and "ann" floating at local `at` beside it.
+fn floating(what: &str, at: DVec3) -> (Server, Vec<Link<ToServer, ToClient>>, u32, DVec3) {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+    (s.clients[0].phys.pos, s.clients[0].creative) = (s.world.block_centre(air), true);
+    s.clients[0].player.name = "ann".into();
+    s.stage(0, what, None, &mut Vec::new());
+    run(&mut s, 0.2);
+    let (id, helm) = (s.ships[0].body, s.ships[0].helm.as_dvec3() + 0.5);
+    l[0].send(ToServer::Touch { id, at: s.ships[0].helm.to_array() });
+    run(&mut s, 0.2);
+    put(&mut s, id, at);
+    s.tick();
+    assert_eq!(s.clients[0].phys.beside, Some(id));
+    (s, l, id, helm)
+}
+
+fn put(s: &mut Server, id: u32, at: DVec3) {
+    let p = s.world.rigid.get(id).unwrap().to_world(at);
+    (s.clients[0].phys.pos, s.clients[0].phys.vel, s.clients[0].player.pos) = (p, DVec3::ZERO, p.to_array());
+}
+
+/// Who floats back into the ship is aboard it: carried once a tick, not twice and out through the other wall (the review, 2026-12-24).
+#[test]
+fn who_floats_back_into_a_fast_ship_stays_in_it() {
+    let (mut s, _l, id, helm) = floating("fall", DVec3::new(-3.0, 5.0, 5.0));
+    s.ships[0].flight.v = s.ships[0].flight.v.normalize() * 300.0;
+    s.tick();
+    assert_eq!(s.clients[0].phys.beside, Some(id));
+    let inside = helm + DVec3::new(0.0, 1.3, -0.5);
+    put(&mut s, id, inside);
+    for _ in 0..20 {
+        s.tick();
+        let at = s.world.rigid.get(id).unwrap().to_local(s.clients[0].phys.pos);
+        assert!(at.distance(inside) < 1.0 && s.clients[0].phys.beside.is_none(), "{at} from {inside}");
+    }
+    assert!(s.ships[0].riders.contains_key("ann"));
+}
+
+/// Who floats under the ship comes to the air first, and is taken in, not dropped.
+#[test]
+fn who_floats_below_a_ship_is_taken_in_at_the_air() {
+    let (mut s, _l, id, _) = floating("fall", DVec3::new(-3.0, 5.0, 5.0));
+    let (c, r) = (s.world.bodies[0].centre, s.world.bodies[0].radius);
+    let b = s.world.rigid.get_mut(id).unwrap();
+    let up = (b.pos - c).normalize();
+    b.pos = c + up * (r + 1540.0);
+    let p = b.pos - up * 25.0;
+    (s.clients[0].phys.pos, s.clients[0].phys.vel, s.clients[0].phys.beside) = (p, DVec3::ZERO, Some(id));
+    s.ships[0].flight.v = up * -5.0;
+    let mut under = false;
+    for _ in 0..400 {
+        s.tick();
+        let c = &s.clients[0].phys;
+        under |= c.beside.is_some();
+        if c.beside.is_none() {
+            break;
+        }
+    }
+    assert!(under && s.world.rigid.deck(s.clients[0].phys.pos).is_some_and(|b| b.id == id), "left behind at {} m", s.world.altitude(s.clients[0].phys.pos));
+}
+
+/// Who steps out of one ship close to another with an empty helm stays with the one they came from.
+#[test]
+fn who_steps_out_near_another_ship_stays_with_their_own() {
+    let (mut s, _l, id, helm) = floating("orbit", DVec3::new(-3.0, 5.0, 5.0));
+    put(&mut s, id, helm + DVec3::new(0.0, 1.3, -0.5));
+    run(&mut s, 0.2);
+    assert!(s.ships[0].riders.contains_key("ann") && s.clients[0].phys.beside.is_none());
+    let (mut other, mut body) = (s.ships[0].clone(), s.world.rigid.get(id).unwrap().clone());
+    body.pos += body.rot * DVec3::X * -25.0;
+    body.id = id + 1000;
+    other.body = body.id;
+    other.riders.clear();
+    s.world.rigid.list.push(body);
+    s.ships.insert(0, other);
+    let from = DVec3::new(-3.0, 5.0, 5.0);
+    put(&mut s, id, from);
+    s.tick();
+    assert_eq!(s.clients[0].phys.beside, Some(id));
+    let at = s.world.rigid.get(id).unwrap().to_local(s.clients[0].phys.pos);
+    assert!(at.distance(from) < 0.5, "{at}");
+}
