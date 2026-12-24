@@ -206,7 +206,7 @@ fn a_creative_player_sees_every_layer() {
     assert!(said(&mut s, "/goto jupiter -7900").contains("creative's") && said(&mut s, "/goto jupiter storm").contains("creative's"));
     for mode in ["creative", "spectator"] {
         said(&mut s, &format!("/playmode {mode}"));
-        for (to, sees) in [("jupiter -7900", "Helium rain: "), ("jupiter -10000", "Metallic hydrogen: "), ("jupiter -99999", "The core: "), ("neptune -4400", "Diamond rain: "), ("uranus -99999", "Hot black ice: ")] {
+        for (to, sees) in [("jupiter -7900", "Helium rain. "), ("jupiter -10000", "Metallic hydrogen. "), ("jupiter -99999", "The core. "), ("neptune -4400", "Diamond rain. "), ("uranus -99999", "Hot black ice. ")] {
             let got = said(&mut s, &format!("/goto {to}"));
             assert!(got.contains(sees) && got.contains("million bar"), "{mode}, {to}: {got}");
         }
