@@ -124,7 +124,7 @@ fn rc_hail(d: vec3f, far: f32) -> f32 {
             let along = clamp((dot(mid, g) * g.x - mid.x) / across, -tall, tall);
             let on = mid + vec3f(along, 0.0, 0.0);
             let b = dot(on, g);
-            if (b > 0.6 && b < far) {
+            if (b > u.deep[12].w && b < far) {
                 let size = 0.012 + 0.03 * h.y * h.y;
                 let wide = size + b * 0.0011;
                 let x = 1.0 - min(length(on - g * b) / wide, 1.0);
@@ -200,6 +200,7 @@ fn deep_high(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
     var l = vec3f(0.0);
     var was = -2;
     let rage = u.deep[30].w;
+    let fine = smoothstep(0.0, 0.2, rage);
     var bolt = vec2f(0.0, 1e9);
     if (rage > 0.0 && u.deep[10].w > 0.01) { bolt = rc_bolt(d); }
     for (var i = 0; i < DP_STEPS; i++) {
@@ -210,14 +211,15 @@ fn deep_high(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
             if (z0 >= u.deep[4 + 2 * j].x && z0 < u.deep[4 + 2 * j].y) { k = j; }
         }
         let next = min(dp_next(b, h2, t), end);
-        var dt = min(select(7.0, 4.5, rage > 0.0) + 0.05 * t, 90.0);
-        if (k < 0 && (rage <= 0.0 || t > 900.0)) { dt = select(150.0 + 0.35 * t, 14.0 + 0.05 * t, z0 > 2400.0); }
+        var dt = min(7.0 - 2.5 * fine + 0.05 * t, 90.0);
+        if (k < 0) { dt = mix(select(150.0 + 0.35 * t, 14.0 + 0.05 * t, z0 > 2400.0), dt, fine * (1.0 - smoothstep(600.0, 900.0, t))); }
         if (k != was) { dt *= 0.25 + 0.75 * dither; }
         was = k;
         dt = clamp(min(dt, next - t + 0.02), 0.02, 4000.0);
         // (a bolt burns through more of the cloud than anything else does)
         if (bolt.x > 0.0 && t + dt > bolt.y && bolt.y < end) {
-            l += pow(tr, 0.3) * vec3f(0.72, 0.80, 1.0) * bolt.x * u.deep[10].w * rage;
+            // (to nothing where the march gives up)
+            l += (pow(tr, 0.3) - 0.349) * 1.536 * vec3f(0.72, 0.80, 1.0) * bolt.x * u.deep[10].w * rage;
             bolt.x = 0.0;
         }
         let x = d * (t + 0.5 * dt) - ctr;

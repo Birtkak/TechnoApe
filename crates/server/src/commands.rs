@@ -998,15 +998,15 @@ impl Server {
                     Some((p, look)) => {
                         // (`/goto jupiter -5000`: that many metres over a gas planet's cloud tops, under them less than 0, to its bed)
                         let deep = self.world.find(&to).filter(|&b| self.world.rows.get(b).is_some_and(|r| r.deep.is_some()));
-                        // (`/goto jupiter storm`: over the thick of its great storm)
+                        // (`/goto jupiter storm`: in the thick of its great storm)
                         if let Some((b, d)) = deep.filter(|_| w.get(2) == Some(&"storm")).and_then(|b| Some((b, self.world.storm_way(b)?))) {
                             if !self.clients[i].creative && !self.clients[i].spectator {
                                 return "going into the storm is creative's: /playmode creative first".into();
                             }
-                            let up = self.world.bodies[b].centre + d * (self.world.bodies[b].radius + OVER_CLOUDS / 2.0);
+                            let up = self.world.bodies[b].centre + d * (self.world.bodies[b].radius - 100.0);
                             self.goto_off(i);
                             self.put(i, up, DVec3::Z.cross(d));
-                            return format!("over the great storm of {}", self.world.bodies[b].name);
+                            return format!("in the great storm of {}", self.world.bodies[b].name);
                         }
                         let p = match (deep, w.get(2).and_then(|h| h.parse::<f64>().ok()).filter(|h| h.abs() <= 1e6)) {
                             (Some(_), Some(_)) if !self.clients[i].creative && !self.clients[i].spectator => return "going that deep is creative's: /playmode creative first".into(),

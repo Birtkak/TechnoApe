@@ -177,6 +177,8 @@ pub struct Here {
     pub rho: f64,
     /// How the air moves in the body's frame, which does not turn with it: the planet's own turning and its wind, m/s.
     pub vel: DVec3,
+    /// Of that the bands' and the storm's own steady wind, without the turning and the gusts, m/s.
+    pub flow: DVec3,
     /// The share it takes things along by: 1 in the thick of it, 0 where it ends.
     pub share: f64,
     /// How the planet's great storm rages here: 1 where its winds are fastest, 0 out of it (`Deep::rage`).
@@ -296,6 +298,12 @@ impl Deep {
     /// The wind at `d` (from the planet's middle, a unit, in axes that turn with it), `depth` m under the cloud tops, `r` m from the middle,
     /// at time `t`: against the planet's own turning, in those axes, m/s.
     pub fn wind(&self, d: DVec3, r: f64, depth: f64, t: f64) -> DVec3 {
+        let [flow, gust] = self.winds_at(d, r, depth, t);
+        flow + gust
+    }
+
+    /// `wind` as its steady part and its gusts.
+    fn winds_at(&self, d: DVec3, r: f64, depth: f64, t: f64) -> [DVec3; 2] {
         let east = DVec3::Z.cross(d).try_normalize().unwrap_or(DVec3::X);
         let north = d.cross(east);
         // (the jets end where the gas grows thick: under them all goes round as one, Juno's gravity readings)
@@ -327,7 +335,7 @@ impl Deep {
         } else {
             DVec3::ZERO
         };
-        v + (d * (0.6 * a + 0.4 * c) + east * (0.5 * b + 0.3 * c) + north * (0.5 * b - 0.3 * a)) * gust + hit
+        [v, (d * (0.6 * a + 0.4 * c) + east * (0.5 * b + 0.3 * c) + north * (0.5 * b - 0.3 * a)) * gust + hit]
     }
 
     /// The speed `v` of a thing in this air after `dt` s of its drag, if the air of `rho` kg/m3 moves at `air`: `cda` m2 of it against `kg`.
@@ -359,9 +367,9 @@ impl World {
             DVec3::new(v.x * c - v.y * s, v.x * s + v.y * c, v.z)
         };
         let turned = to(d, -a);
-        let wind = to(deep.wind(turned, r, -over, self.time), a);
+        let [flow, gust] = deep.winds_at(turned, r, -over, self.time).map(|v| to(v, a));
         let share = crate::world::air_left(over);
-        Some(Here { body, over, pa, t, rho, vel: DVec3::Z.cross(p - b.centre) * spin + wind, share, rage: deep.rage(turned, -over) })
+        Some(Here { body, over, pa, t, rho, vel: DVec3::Z.cross(p - b.centre) * spin + flow + gust, flow, share, rage: deep.rage(turned, -over) })
     }
 
     /// How fast gas body `b` turns, rad/s, and how far it has turned now (its row's `day`; its frame stands still, `Body::day`).
