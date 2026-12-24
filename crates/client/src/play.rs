@@ -3596,7 +3596,7 @@ impl App {
         self.aim_cart = if idle { None } else { self.cart_aimed(p.pos, p.fwd) };
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
-        let thing = if self.rover_in().is_some() || self.photo.is_some() || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
+        let thing = if self.blue.busy() || self.rover_in().is_some() || self.photo.is_some() || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
         self.aim_thing = thing.filter(|(b, th)| self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
         let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());

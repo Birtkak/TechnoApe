@@ -425,6 +425,11 @@ impl App {
             }
             return true;
         }
+        // (the window's other page, for films)
+        if a == "prints:blocks" {
+            self.blue.ui.blocks = true;
+            return true;
+        }
         if let Some(what) = a.strip_prefix("bp:") {
             if self.dead.is_none() && !self.spectator {
                 self.print_tool(what);
@@ -1019,6 +1024,9 @@ impl App {
         (u.name, u.sure, u.moving, u.note) = (None, false, false, String::new());
         if self.blue.last.is_some() {
             (self.blue.ui.sel, self.blue.ui.book, self.blue.ui.scroll) = (Some(Sel::Last), None, 0);
+        }
+        if self.blue.ui.sel.is_none() && self.blue.ui.book.is_none() && !self.blue.lib.items.is_empty() {
+            self.blue.ui.sel = Some(Sel::Item(0));
         }
         self.set_menu(Some(Menu::Prints));
     }
