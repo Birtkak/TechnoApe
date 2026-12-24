@@ -1989,6 +1989,10 @@ impl Server {
         if let Some(h) = &mut s.beside {
             if s.to.is_some() || s.landing || alone || moved && !h.2 {
                 s.beside = None;
+                // (held its place on an empty seat until the tanks ran low)
+                if company && alone && high > ship::LOW {
+                    self.clients.iter().filter(|c| c.phys.pos.distance(p) < COMPANY).for_each(|c| c.link.send(ToClient::Chat("Low on fuel: the ship drifts on.".into())));
+                }
             } else {
                 h.2 &= moved;
             }
