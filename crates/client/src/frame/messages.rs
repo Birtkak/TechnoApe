@@ -421,6 +421,11 @@ impl App {
                         self.set_menu(Some(Menu::Drill));
                     }
                 }
+                // an automatic switch's page, and what the switches hold ([draft], `signals`)
+                Recv::Msg(ToClient::Signal(t)) => self.signal_told(t),
+                Recv::Msg(ToClient::Held(news)) => for (b, held) in news {
+                    if held { self.signals.held.insert(b) } else { self.signals.held.remove(&b) };
+                },
                 // a screen used ([draft]): its panel opens; once a second after, its reading while it is open
                 Recv::Msg(ToClient::Screen { at, open, reading }) => {
                     // (mission control is on the map: its readings here are not asked for)

@@ -382,6 +382,11 @@ static ROWS: LazyLock<(Vec<Payload>, Vec<Far>)> = LazyLock::new(|| parse(include
 pub static PAYLOADS: LazyLock<&'static [Payload]> = LazyLock::new(|| &ROWS.0);
 static FARS: LazyLock<&'static [Far]> = LazyLock::new(|| &ROWS.1);
 
+/// Whether `item` goes into a launch itself, as its rocket, booster, propellant or payload: no cargo of it.
+pub fn launch_part(item: u16) -> bool {
+    payload(item).is_some() || [ROCKET, FUEL, BOOSTER].iter().any(|n| ITEMS.named(n) == Some(item))
+}
+
 /// The payload item `item` is, if it is one.
 pub fn payload(item: u16) -> Option<&'static Payload> {
     PAYLOADS.iter().find(|p| p.item == item)

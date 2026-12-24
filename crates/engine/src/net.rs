@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_003C;
+pub const PROTOCOL: u32 = 0x7A_0040;
 
 impl ToServer {
     /// This build's first message.
@@ -204,8 +204,10 @@ pub enum ToServer {
     Launches { open: bool, at: Option<Block> },
     /// Something set at a launch gantry from there.
     Gantry(Block, crate::launches::Set),
-    /// An alarm ([draft], `alarms`, by its `Alarm::id`) is not to be told of again until what it is about has worked once more. Last variant.
+    /// An alarm ([draft], `alarms`, by its `Alarm::id`) is not to be told of again until what it is about has worked once more.
     Hush(u16, u16),
+    /// Something set at an automatic switch ([draft], `signal`): answered by `ToClient::Signal`. Last variant.
+    Signal(Block, crate::signal::Ask),
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -494,8 +496,12 @@ pub enum ToClient {
     /// Something happened, or a press did nothing: a card on the screen (`notice`), never a line of the chat.
     Notice(crate::notice::Notice),
     /// Why the machine this player looks at (`ToServer::Look`) stands still and the item it is about (0: none), None while it works; to
-    /// that player only, as it changes. Last variant.
+    /// that player only, as it changes.
     Needs { at: Block, why: Option<(crate::factory::Why, u16)> },
+    /// The automatic switch whose page this player opened ([draft], `signal`), and as it changes while they are near.
+    Signal(crate::signal::Told),
+    /// What stands still because a switch says so, from now (true) or no longer: all on join, then as it changes. Last variant.
+    Held(Vec<(Block, bool)>),
 }
 
 impl ToClient {
@@ -765,6 +771,8 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::FarSky { body, t, air } => (*body as usize) < world.bodies.len() && t.is_finite() && crate::weather::is_grid(air.len()),
         ToClient::Danger(d) => d.as_ref().is_none_or(|d| d.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } => true,
+        ToClient::Signal(t) => ok(&t.at) && t.full.is_finite() && t.set.goods.iter().map(|g| g.0).chain(t.has.iter().copied()).all(|i| crate::items::ITEMS.known(i)),
+        ToClient::Held(v) => v.iter().all(|h| ok(&h.0)),
         ToClient::Launches(o) => o.fits(world.bodies.len()) && o.gantries.iter().flat_map(|g| std::iter::once(&g.at).chain(&g.pad)).chain(o.pads.iter().map(|p| &p.at)).chain(o.flights.iter().map(|f| &f.from)).all(ok),
         ToClient::Site(t) => match t {
             crate::site::Told::Aim(a) => a.is_none_or(|(b, d)| (b as usize) < world.bodies.len() && glam::DVec3::from_array(d).is_normalized()),

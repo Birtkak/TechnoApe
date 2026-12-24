@@ -2417,7 +2417,11 @@ impl Server {
             self.world.set_block(*b, m);
             changed.push((*b, m));
             if let Some(x) = s.chests.iter().find(|x| x.0 == *c) {
-                self.chests.insert(key(*b), x.1.clone());
+                // (a switch's links turn with the ship; one to what was not aboard ends: here something else stands there)
+                let aboard = |o: IVec3| IVec3::new(o.x, if s.flip { -o.y } else { o.y }, o.z);
+                let slots = engine::signal::kept(&x.1, |o| cells.iter().any(|(k, _)| *k == *c + aboard(o)));
+                let slots = engine::signal::mapped(&slots, |o| across(aboard(o)));
+                self.chests.insert(key(*b), slots);
             }
             if let Some(x) = s.furnaces.iter().find(|x| x.0 == *c) {
                 self.furnaces.insert(key(*b), x.1.clone());

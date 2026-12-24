@@ -474,6 +474,10 @@ impl Server {
                     continue;
                 };
                 match row.kind {
+                    // (told to stand still by a signal: it asks nothing and gets nothing)
+                    Kind::Use { .. } if self.told_to_wait(key(b)) => {
+                        self.elec.shares.remove(&key(b));
+                    }
                     Kind::Panel { .. } => {
                         panels.push((node(i), b));
                         let w = match self.elec.sun.get(&key(b)) {

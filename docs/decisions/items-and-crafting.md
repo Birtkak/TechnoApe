@@ -3089,6 +3089,22 @@ Step 2 of `docs/plans/electric-to-space.md` (blocks 3028-3047). What holds:
 - A silo's things lie in the first of its chest slots, up to 8192 in one stack; the wire and the save hold it as a chest's.
 - The automatic switch is two blocks, closed (a `wire`) and open (no machine), as the knife switch is; it is set with things, one for each stack.
 
+### A switch stops what it is linked to [draft, 2026-12-24]
+The developer: "Simple signals. A machine or belt stops when a chest is full, or a rocket leaves when its cargo is complete." Nothing to program, for one who never met Factorio's
+circuits. What holds:
+- No new block: the automatic switch has a page (`client::signals`) and links, made by right clicking the machines. While it is open, what it is linked to stands still
+  (`server::signals`, `told_to_wait`); it is still a wire while closed. One rule: stop when full, go on at half; or the other way round, run once full, until empty.
+- It counts up to 6 kinds, 1 to 16 stacks each; none: all the holder has room for. The kind with the least there decides.
+- At most 22 links, each at most 64 m along any axis, on one cube face: a belt stopped stops all behind it. Fires, generators, lamps and lifts are no links.
+- On a launch gantry the supply rocket or tanker stays until the cargo counted is complete and then leaves at once; belts bring only the stacks counted. With nothing counted it leaves
+  as without a switch. The rocket's own parts and propellant are never counted, and links stop only once nothing else is lacking: one belt may bring both.
+- A switch on nothing holds nothing. A link from a ship to what is not aboard ends as it lands.
+- The settings lie in the chest slots under the switch, in stacks no player can have (`engine::signal::is_mark`, taken for text by `signs::is_text`), so saves and ships
+  carry them (`signal::kept`, `signal::mapped`); robots' plans carry no settings yet, the blueprint system is to use the same two. No save version; an older switch's real stacks are read as counts. Protocol 0x7A_003A.
+- Aboard a ship under way no switch is turned over and nothing asks one yet; `signal::held` is there for the machines of huge ships.
+Rejected: numbers, comparisons and wires of their own colour (Factorio's circuits); a new sensor block (ids are short).
+Open: the developer has not judged the words of the page, half as the mark to go on, or 64 m.
+
 ### Rails by wire [0575, 2026-12-22]
 Step 4 of `docs/plans/electric-to-space.md` (blocks 3048-3055). The electric and the station rail are driven rails (`engine::rail::driven`), told apart
 from the shaft's by `wired`; the server tells `rail::step` how fast each pulls a cart, or that it holds it (`server::carts`). A station's wait is not

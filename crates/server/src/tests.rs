@@ -30,6 +30,7 @@ mod instruments;
 mod bigpower;
 mod diggers;
 mod goods;
+mod signals;
 mod funnels;
 mod oil;
 mod cooling;

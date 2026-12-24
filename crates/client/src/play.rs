@@ -609,7 +609,13 @@ impl App {
                     item: Some(st.item),
                     model: None,
                 }),
-                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none() && !rides).map(|l| looked(&self.world, l, live)),
+                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none() && !rides).map(|l| {
+                    let mut on = looked(&self.world, l, live);
+                    if matches!(l, edit::Look::Block(b) if self.signals.holds(&self.world, b)) {
+                        on.note = format!("Waits: a switch stops it{}{}", if on.note.is_empty() { "" } else { ", " }, on.note);
+                    }
+                    on
+                }),
             };
             s.at = Some((Instant::now(), key));
         }
@@ -1307,7 +1313,7 @@ impl App {
     /// slot; m:dx:dy turns the look.
     pub(crate) fn act(&mut self, a: &str) {
         // a camera drone flown ([draft]) takes the buttons and the wheel
-        if self.drone_act(a) || self.photo_act(a) || self.gesture_act(a) {
+        if self.drone_act(a) || self.photo_act(a) || self.gesture_act(a) || self.signal_act(a) {
             return;
         }
         // (a rover sat in or looked at, ADR 0627: `rovers`)
@@ -1835,7 +1841,7 @@ impl App {
             }
             "esc" => self.set_menu(match self.menu {
                 None => Some(Menu::Pause),
-                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Screen) => None,
+                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Screen) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
                 Some(Menu::Page(_) | Menu::Credits) => Some(self.home()),
@@ -3942,6 +3948,7 @@ impl App {
             // a camera drone's: its name, battery and signal ([draft])
             crate::drone::draw(self, &mut paint, lw, lh);
             crate::rovers::draw(self, &mut paint);
+            crate::signals::draw(self, &mut paint, &vp, eye);
             self.signs(&mut paint, &vp, eye);
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
             let mut here = here;
@@ -4131,6 +4138,7 @@ impl App {
             }
             let whereabouts = if let Menu::Waypoint(j) = m { self.waypoint_hint(j) } else { String::new() };
             let drilled = self.drill.as_ref().map_or(String::new(), |d| d.1.clone());
+            let switched = self.signals.told.as_ref().map_or(String::new(), crate::signals::hint);
             let screened = match self.screen.as_ref().map(|s| &s.1) {
                 Some(Err(why)) => why.clone(),
                 Some(Ok(r)) if r.own => "Read once a second.".to_string(),
@@ -4161,6 +4169,7 @@ impl App {
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
                 Menu::Lost => ("Connection lost", lost.as_str()),
                 Menu::Credits => ("Credits", "The wheel or the arrow keys scroll. Esc goes back."),
+                Menu::Signal => ("Automatic switch", switched.as_str()),
                 Menu::Drill => ("Prospecting drill", drilled.as_str()),
                 Menu::Screen => (screen_title.as_str(), screened.as_str()),
                 Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; a jump gets up."),

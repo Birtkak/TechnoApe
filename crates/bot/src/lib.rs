@@ -530,7 +530,7 @@ impl Bot {
                 // `say /playmode spectator` (ADR 0202): the server's word on it, in the report
                 Recv::Msg(ToClient::Spectator(on)) => self.spectator = on,
                 // a chair sat on (ADR 0216): the server holds it there, a bot needs no more
-                Recv::Msg(ToClient::Seat(_) | ToClient::Helm(_) | ToClient::Ways(_) | ToClient::Site(_) | ToClient::Launches(_) | ToClient::Danger(_) | ToClient::Places(_) | ToClient::Airship { .. }) => {}
+                Recv::Msg(ToClient::Seat(_) | ToClient::Helm(_) | ToClient::Ways(_) | ToClient::Site(_) | ToClient::Launches(_) | ToClient::Signal(_) | ToClient::Held(_) | ToClient::Danger(_) | ToClient::Places(_) | ToClient::Airship { .. }) => {}
                 // bots stand clear of bodies for now (ADR 0226)
                 Recv::Msg(ToClient::Rigid { .. }) => {}
                 // a chest's window (lane C): `take`/`put` reach its slots by its cell, as a furnace's

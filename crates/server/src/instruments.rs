@@ -440,7 +440,7 @@ impl Server {
 /// A bucket of a cold liquid (one of the liquefier's): its tank's index and the units it holds; None for anything else.
 fn cold(st: Stack) -> Option<(u8, usize, i64)> {
     // (most stacks hold no fluid: asked first, so a walk over every stack is cheap)
-    if st.payload == 0 {
+    if st.payload == 0 || engine::signs::is_text(&st) {
         return None;
     }
     let (kind, units, _) = ITEMS.held_fluid(st)?;

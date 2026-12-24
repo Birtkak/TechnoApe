@@ -12,6 +12,7 @@ mod ambience;
 mod falls;
 mod ball;
 mod path;
+mod signals;
 mod watch;
 mod body;
 mod book;
@@ -1244,6 +1245,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         chest: None,
         store: None,
         drill: None,
+        signals: Default::default(),
         screen: None,
         cutter: None,
         designs: Vec::new(),

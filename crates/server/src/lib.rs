@@ -49,6 +49,7 @@ mod furnaces;
 mod goods;
 mod power;
 mod shafts;
+mod signals;
 mod boilers;
 mod pipes;
 mod carts;
@@ -396,6 +397,8 @@ struct Client {
     launches: Option<Option<Block>>,
     launches_told: u64,
     launches_due: bool,
+    /// The switch whose page it last opened ([draft], `signals`), and what it was told of it.
+    signal: Option<(Block, Option<engine::signal::Told>)>,
     /// The body whose air its map shows (`ToServer::FarSky`), and the world time of the air it was last sent.
     far_sky: Option<usize>,
     far_told: Option<f64>,
@@ -787,6 +790,8 @@ pub struct Server {
     /// What each silo holds, as it was last told, and the automatic switches ([draft], `goods`).
     silos: HashMap<PileKey, u16>,
     autos: std::collections::BTreeSet<PileKey>,
+    /// What those hold still ([draft], `signals`).
+    signals: signals::Signals,
     /// The rooms the habitat air units keep, by unit ([draft], `luna`; not saved: found again after a load, with no charge);
     /// and the units running as a save was loaded, whose first room is not charged again.
     rooms: BTreeMap<PileKey, std::collections::HashSet<Block>>,

@@ -100,6 +100,7 @@ pub mod rigid;
 pub mod robots;
 pub mod rover;
 pub mod rock;
+pub mod signal;
 pub mod signs;
 pub mod site;
 pub mod starts;

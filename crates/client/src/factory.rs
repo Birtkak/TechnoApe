@@ -82,6 +82,7 @@ pub(crate) fn why(s: &Stuck) -> String {
         (Why::NoInput, None) => "nothing to work on".into(),
         (Why::Full, Some(i)) => format!("full of {i}"),
         (Why::Full, None) => "full".into(),
+        (Why::Held, _) => "told to wait by a switch".into(),
         (Why::NoRecipe, _) => "no recipe chosen".into(),
         (Why::Hot, _) => "too hot: cool it".into(),
         (Why::NoVacuum, _) => "waits for its vacuum".into(),

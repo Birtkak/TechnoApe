@@ -106,7 +106,8 @@ impl Server {
             }
         }
         o.stuck = stuck.into_values().map(|s| s.0).collect();
-        o.stuck.sort_by_key(|s| (std::cmp::Reverse(s.n), s.why, s.machine, s.item));
+        // (one a signal holds is no trouble: last)
+        o.stuck.sort_by_key(|s| (s.why == Why::Held, std::cmp::Reverse(s.n), s.why, s.machine, s.item));
         o.stuck.truncate(ROWS);
         if spots.len() > SPOTS {
             spots.select_nth_unstable_by(SPOTS, |a, b| a.0.total_cmp(&b.0));
@@ -145,6 +146,9 @@ impl Server {
     pub(super) fn does(&self, b: Block) -> Option<Does> {
         use Does::{Waits, Works};
         let (k, m) = (key(b), self.world.block(b));
+        if self.told_to_wait(k) {
+            return Some(Waits(Why::Held, 0));
+        }
         let since = self.factory.since(self.tick, k);
         let lull = |w: Does| if since.is_some_and(|s| s <= LULL_S) { Works } else { w };
         // (none yet: it began to want power since the last step)

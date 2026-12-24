@@ -432,6 +432,8 @@ pub(crate) enum Menu {
     Sleep,
     /// A prospecting drill's page (ADR 0475): what its hole found, and the button that saves it to the map.
     Drill,
+    /// An automatic switch's settings ([draft], `signals`).
+    Signal,
     /// A screen's panel ([draft]): its network's power, drawn by `hud::screen`; Back.
     Screen,
     /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
@@ -612,6 +614,9 @@ impl App {
         if self.menu == Some(Menu::Drill) {
             return self.drill_rows().into_iter().map(|r| r.1).collect();
         }
+        if self.menu == Some(Menu::Signal) {
+            return self.signal_rows().into_iter().map(|r| r.1).collect();
+        }
         if self.menu == Some(Menu::Credits) {
             return credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.1).collect();
         }
@@ -674,6 +679,7 @@ impl App {
             Some(Menu::Sleep) => vec![s.row_text(S::SleepHours), "Sleep".into(), "Back".into()],
             Some(Menu::Lost) => vec!["To the title".into()],
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
+            Some(Menu::Signal) => self.signal_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Screen) => vec!["Back".into()],
             Some(Menu::Globe) => self.globe_items(),
             Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Credits".into(), "Main menu".into(), "Quit game".into()],
@@ -1054,6 +1060,7 @@ impl App {
             }
             (Some(Menu::Playtest), _) => self.set_menu(None),
             (Some(Menu::Drill), k) if k + 1 == self.drill_rows().len() => self.set_menu(None),
+            (Some(Menu::Signal), k) => self.signal_press(k, back),
             (Some(Menu::Screen), _) => self.set_menu(None),
             (Some(Menu::Drill), 0) => {
                 if let Some((at, _, _, saved @ false)) = &mut self.drill {
@@ -1506,6 +1513,10 @@ impl App {
         if self.menu == Some(Menu::Screen) && m != Some(Menu::Screen) {
             self.link.send(ToServer::Close);
             self.screen = None;
+        }
+        // (a switch's page closing: the server tells of it no more)
+        if self.menu == Some(Menu::Signal) && m != Some(Menu::Signal) {
+            self.link.send(ToServer::Close);
         }
         // Inventory closing puts the crafting grid away on the server and closes a workbench (draft ADR crafting-grid).
         if self.menu == Some(Menu::Inventory) && m != Some(Menu::Inventory) {

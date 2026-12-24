@@ -744,7 +744,7 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
 /// A look-at reading's colour by its one-word label (the developer, 2026-12-18: one word a value, each kind its own colour).
 fn note_colour(part: &str) -> [f32; 4] {
     match part.split(' ').next().unwrap_or("") {
-        "Needs" | "Blocked" | "Bursts" | "Smoking" | "Limit" | "Intake" => [1.0, 0.62, 0.32, 1.0],
+        "Needs" | "Waits" | "Blocked" | "Bursts" | "Smoking" | "Limit" | "Intake" => [1.0, 0.62, 0.32, 1.0],
         "Shaft" => [0.95, 0.78, 0.45, 1.0],
         "Wire" | "Cable" | "Flow" | "Loss" | "Warm" => [1.0, 0.92, 0.4, 1.0],
         "Steam" | "Pressure" | "Holds" => [0.78, 0.64, 1.0, 1.0],

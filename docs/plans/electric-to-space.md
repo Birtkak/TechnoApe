@@ -41,7 +41,7 @@ moving goods, a factory that runs itself, gear and the journal's guidance. Block
 | automatic switch | a wire that opens when the chest, silo or machine at its back is full and closes at half; on a battery, closes at 20 % and opens at 90 % |
 
 - **Industrial diamonds** come from graphite and a nickel ingot in the hydraulic press, or a deep diamond crushed. Three make a diamond drill bit.
-- **The automatic switch has no window.** Each thing put in it counts for one stack of that thing, so three copper plates in it mean "three stacks of copper plate".
+- **The automatic switch has a page** (since the simple signals, [draft]): what it counts, and the machines and belts it is linked to, which stand still while it is open. It first had none.
 
 ## Step 3: gear (built)
 

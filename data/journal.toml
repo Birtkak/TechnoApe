@@ -1987,7 +1987,7 @@ at = [8, 4]
 age = "electric"
 title = "A factory that stops itself"
 question = "Who turns the machines off when the chest is full?"
-text = "Hang an automatic switch on a chest and lead the machine's cable through it: it cuts the power when the chest is full and gives it back at half. Use a thing on it to count that alone, one for each stack. Hung on a battery, it joins a backup generator only when the charge runs low."
+text = "Hang an automatic switch on a chest and right click it. Pick Link and click the machines and belts that fill the chest: they stop when it is full and go on at half. Pick what it counts if one thing matters. Hung on a launch gantry, it sends the rocket off once its cargo is complete. Hung on a battery with a generator's cable through it, it joins that only when the charge runs low."
 known_by = ["have:automatic switch"]
 group = "power"
 
