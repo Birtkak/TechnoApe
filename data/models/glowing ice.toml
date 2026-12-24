@@ -1,0 +1,92 @@
+# glowing ice (a draft of Claude's, listed in data/drafts.txt; drawn by tools/cave-models.py), painted boxes at 32 px a metre:
+# shards of ice that give light
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.795, 0.591, 13.604]
+size = [5, 11, 5]
+turn = [3.257, 70.586, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [15.148, 11.18, 14.729]
+size = [3, 3, 3]
+turn = [3.257, 70.586, 0.0]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [17.95, -1.49, 9.05]
+size = [4, 9, 4]
+turn = [57.613, 141.411, 0.0]
+uv = [20, 0]
+
+[[part.boxes]]
+at = [21.899, 4.51, 6.354]
+size = [2, 3, 2]
+turn = [57.613, 141.411, 0.0]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [13.438, -0.51, 8.798]
+size = [4, 5, 4]
+turn = [56.22, 186.162, 0.0]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [14.117, 2.492, 6.823]
+size = [2, 3, 2]
+turn = [56.22, 186.162, 0.0]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [8.414, -0.243, 11.457]
+size = [4, 6, 4]
+turn = [44.034, 245.525, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [6.82, 4.204, 11.277]
+size = [2, 3, 2]
+turn = [44.034, 245.525, 0.0]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [9.068, -1.079, 19.893]
+size = [3, 8, 3]
+turn = [54.534, 314.796, 0.0]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [7.121, 4.38, 23.82]
+size = [1, 3, 1]
+turn = [54.534, 314.796, 0.0]
+uv = [132, 0]
+
+[[part.boxes]]
+at = [16.579, 0.124, 18.999]
+size = [4, 7, 4]
+turn = [30.224, 387.287, 0.0]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [18.641, 6.099, 22.057]
+size = [2, 3, 2]
+turn = [30.224, 387.287, 0.0]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [17.913, 0.281, 14.168]
+size = [4, 8, 4]
+turn = [23.049, 447.541, 0.0]
+uv = [36, 0]
+
+[[part.boxes]]
+at = [20.908, 7.474, 15.254]
+size = [2, 3, 2]
+turn = [23.049, 447.541, 0.0]
+uv = [124, 0]

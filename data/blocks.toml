@@ -10813,3 +10813,125 @@ loose = true
 sound = "glass"
 colour = [0.53, 0.68, 0.21]
 pattern = "plain"
+
+# The same from the caves of the other worlds (data/clutter.toml).
+[[block]]
+id = 4055
+name = "glowing ice"
+tip = ["Ice that took in a planet's radiation for ages and gives it back as light", "It needs no power"]
+decor = true
+model = "glowing ice"
+see = "cutout"
+solid = false
+hangs = true
+light = [0.08, 0.2, 0.32]
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.25, 0.61, 0.88]
+pattern = "plain"
+
+[[block]]
+id = 4056
+name = "gypsum crystals"
+tip = ["From a cave under one of Mars's dry lakes"]
+decor = true
+model = "gypsum crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.92, 0.9, 0.86]
+pattern = "plain"
+
+[[block]]
+id = 4057
+name = "sulfur crystals"
+tip = ["From a cave in the sulfur beds of Io"]
+decor = true
+model = "sulfur crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.93, 0.82, 0.2]
+pattern = "plain"
+
+[[block]]
+id = 4058
+name = "frost crystals"
+tip = ["From a hollow in the ice of a cold moon"]
+decor = true
+model = "frost crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.86, 0.93, 0.98]
+pattern = "plain"
+
+[[block]]
+id = 4059
+name = "spinel crystals"
+tip = ["From a cave in Luna's pale highlands"]
+decor = true
+model = "spinel crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.78, 0.33, 0.54]
+pattern = "plain"
+
+[[block]]
+id = 4060
+name = "soda crystals"
+tip = ["From a cave on Ceres that salt water left"]
+decor = true
+model = "soda crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.94, 0.93, 0.9]
+pattern = "plain"
+
+[[block]]
+id = 4061
+name = "tholin crystals"
+tip = ["From the mazes under Titan"]
+decor = true
+model = "tholin crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.62, 0.3, 0.18]
+pattern = "plain"
+
+[[block]]
+id = 4062
+name = "galena crystals"
+tip = ["From a lava tube on Venus: metal that froze out of the air"]
+decor = true
+model = "galena crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.55, 0.57, 0.62]
+pattern = "plain"

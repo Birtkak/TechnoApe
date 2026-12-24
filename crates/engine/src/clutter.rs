@@ -1536,7 +1536,8 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         assert_eq!(s.faces[0][12], 96 | 32 << 16, "three tiles of 32 x 32");
         let mean = s.faces[0][14].to_le_bytes();
         assert!(mean[3] == 255 && mean[1] > mean[0] && mean[1] > mean[2], "the meadow ground's mean is green: {mean:?}");
-        assert!(s.faces.len() < 8000, "{} faces", s.faces.len());
+        // (64 bytes each on the GPU; a quad names one of 65,536)
+        assert!(s.faces.len() < 12000, "{} faces", s.faces.len());
         // in the cell's metres: every corner within a block of the cell (a plant up to 2.5 m high), none of them
         // in pixels or voxels
         // (what grows in a cave hangs or leans into the next cell: up to two)
