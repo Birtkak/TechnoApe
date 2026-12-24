@@ -69,6 +69,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   of the planet work, which stand still and why, and what is made and used a minute; on the globe a red square on each that stands still.
   Click a row to see its nearest machine on the map and have it marked in the world until you are there. Another planet's factory:
   its row in the list. Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:0` clicks the first row.
+- Alarms ([draft]): a factory far from you that loses its power, or stops making something it made by itself, says so once ("Mars has no power"); P within
+  30 s goes there: into your player drone when one stands there, else to the map over the machine. What is still wrong stands in red under its world in the
+  Factory view: click goes there, right click lets it go until it has worked again. Off-screen: `alarm:Mars,alarm:Luna:titanium ingot` shows two
+  that are not real.
 - The camera drone ([draft], Electric Age): a `drone dock` at a base on any planet or moon keeps one drone; right click on a `drone
   console` with power (150 W by wire) and you fly it, its camera your whole view, from any other planet too: the walk keys fly, jump
   and crouch climb and sink, sprint is fast (9 and 26 m/s), the mouse looks, left click is its lamp, the wheel takes the next

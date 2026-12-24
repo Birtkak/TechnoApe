@@ -42,6 +42,7 @@ mod wreck;
 mod stage;
 mod cutter;
 mod factory;
+mod alarms;
 mod farm;
 mod roles;
 mod furnaces;
@@ -717,6 +718,8 @@ pub struct Server {
     worked: Option<BTreeMap<u16, u64>>,
     /// What the machines make and use a minute (ADR 0592, `factory`).
     factory: factory::Factory,
+    /// The alarms from the factories ([draft], alarms.rs).
+    alarms: alarms::Alarms,
     /// The kg that left the items since the start (or the load), by what took it (lane C's matter, `matter`):
     /// "fire" a furnace's burnt fuel and its melts' slag, "worn" a tool's wear, "chips" knapping, "eaten" food.
     matter_out: BTreeMap<&'static str, f64>,

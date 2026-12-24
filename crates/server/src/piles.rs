@@ -1357,7 +1357,10 @@ impl Server {
                     }
                     self.piles_changed.push(c);
                 }
-                Holder::Furnace(fb) => self.furnaces.entry(key(fb)).or_default().slots = s,
+                Holder::Furnace(fb) => {
+                    self.alarms.touched(key(fb));
+                    self.furnaces.entry(key(fb)).or_default().slots = s;
+                }
                 Holder::Chest(cb) => self.set_chest_slots(i, cb, s),
                 _ => {}
             }

@@ -125,6 +125,7 @@ impl Server {
             // (booked as a hand's dig books what it takes: made, the cell's block no item of the ledger)
             *self.item_made.entry(item).or_default() += n as i64;
             self.factory.note(self.tick, k, &[(item, n as i64)]);
+            self.alarms.made(self.tick, k, &[(item, n as i64)]);
             let behind = self.mine_out(b);
             let left = self.fill(self.down_chutes(behind), Stack::new(item, n));
             if left > 0 {

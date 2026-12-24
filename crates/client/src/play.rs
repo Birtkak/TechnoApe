@@ -1615,6 +1615,7 @@ impl App {
             a if a == "map" || a.starts_with("globe:") => self.globe_act(a),
             // P: the map on its Factory view (ADR 0592)
             "factory" => self.toggle_factory(),
+            a if a.starts_with("alarm:") => self.alarm_shown(&a[6..]),
             a if a.starts_with("factory:") => self.factory_row(a[8..].parse().unwrap_or(0)),
             // F7: the 3D gas overlay (ADR 0337)
             "gas" => {
@@ -3522,6 +3523,7 @@ impl App {
         }
         self.globe_frame();
         self.factory_frame();
+        self.alarms_frame();
         self.launches_frame();
         // lines=stdin: each line as if typed and sent; a line being typed, the place in lines sent before, and those
         // lines are kept. A field being edited (a waypoint's name) makes lines wait; four a frame at most.

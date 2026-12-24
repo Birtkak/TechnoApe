@@ -167,6 +167,7 @@ impl Server {
             item_made: BTreeMap::new(),
             worked: None,
             factory: Default::default(),
+            alarms: Default::default(),
             matter_out: BTreeMap::new(),
             taken: BTreeMap::new(),
             taken_changed: Vec::new(),
@@ -577,6 +578,7 @@ impl Server {
         // the dev heat gun's heat (ADR 0361 amended), kept under the world as loaded
         s.dev_heat = save.dev_heat.0.iter().copied().collect();
         s.dev_owed = save.dev_heat.1.iter().copied().collect();
+        s.restore_alarms(&save.alarms);
         s.loaded = Some(save);
         s
     }
@@ -690,6 +692,7 @@ impl Server {
             carried: self.carried_file(),
             aims: self.aims_file(),
             weight: self.weigh_file(),
+            alarms: self.alarms_file(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {

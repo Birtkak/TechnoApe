@@ -147,6 +147,9 @@ impl Server {
             if !scars.is_empty() {
                 link.send(ToClient::Scars(scars));
             }
+            if let Some(m) = self.alarms_now() {
+                link.send(m);
+            }
             self.masses_now().into_iter().for_each(|m| link.send(m));
             for (i, b) in self.world.bodies.iter().enumerate().filter(|(_, b)| b.tide() != 0) {
                 link.send(ToClient::Tide { body: i as u16, steps: b.tide() });
@@ -637,6 +640,7 @@ impl Server {
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
                     Recv::Msg(ToServer::Launches { open, at }) => self.see_launches(i, open, at.filter(|b| self.exists(*b))),
                     Recv::Msg(ToServer::Gantry(at, set)) => self.set_gantry(i, at, set),
+                    Recv::Msg(ToServer::Hush(body, item)) => self.hush(body, item),
                     Recv::Msg(ToServer::Factory { open, body }) => self.see_factory(i, open, body),
                     Recv::Msg(ToServer::FarSky(b)) => (self.clients[i].far_sky, self.clients[i].far_told) = (b.map(usize::from).filter(|b| (1..self.world.bodies.len()).contains(b)), None),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
@@ -914,6 +918,7 @@ impl Server {
         self.note_crops(&changed);
         // the machines put down, then the networks a second on: a lamp lit or put out is an edit of this tick
         self.note_power(&changed);
+        self.alarms.changed(&changed);
         self.power(&mut changed);
         self.cooling();
         self.habitats();
@@ -921,6 +926,7 @@ impl Server {
         self.tell_cables();
         self.tell_screens();
         self.factory();
+        self.alarms();
         self.launches();
         lap.mark("power");
         self.note_pipes(&changed);

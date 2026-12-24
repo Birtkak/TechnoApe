@@ -493,6 +493,7 @@ impl App {
         // (and those with something of this view on them)
         match self.globe.page {
             View::Launches => keep.extend(self.launches_worlds()),
+            View::Factory => keep.extend(self.alarms.list.iter().map(|a| a.body as usize)),
             View::Land | View::Travel => keep.extend(self.globe.places.iter().filter(|p| p.what != What::Station && !(drone(p) && self.globe.page == View::Travel)).map(|p| p.body as usize)),
             _ => {}
         }
@@ -621,7 +622,7 @@ impl App {
             Pick::Finding(at) => w.bodies.get(at.body as usize).map(|b| (at.body as usize, w.block_centre(at) - b.centre)),
             Pick::Place(id) => g.places.iter().find(|p| p.id == id).and_then(|p| on(p.body as usize, glam::IVec3::from_array(p.at).as_dvec3())),
             Pick::Gantry(b) | Pick::Pad(b) => self.launches_spot(b),
-            Pick::Flight(..) => None,
+            Pick::Flight(..) | Pick::Alarm(..) => None,
             Pick::Sats(kind) => {
                 let s = g.sats.iter().filter(|s| s.kind == kind).min_by_key(|s| s.orbit.body as usize != g.body)?;
                 w.bodies.get(s.orbit.body as usize).map(|b| (s.orbit.body as usize, s.orbit.at(w, w.time) - b.centre))
@@ -678,6 +679,9 @@ impl App {
                 n => (format!("{n} moons"), GREY),
             };
             rows.push(Row { pick: Pick::World(b), name, note, icon: None, depth, at: None });
+            if g.page == View::Factory {
+                rows.extend(self.alarm_rows(b, depth + 1));
+            }
             // (the station is always listed: a ship may go there from any world)
             // (and at a helm the big ships it may dock on)
             let docks = |id: u64| id == STATION_ID && !self.yarded() || big_ship(id).is_some_and(|t| self.globe_way(t).is_some());
@@ -701,7 +705,7 @@ impl App {
         // (the legend is at most this high: three rows of provinces)
         let foot = if g.mode.picture() == globe::Mode::Terrain { 0.0 } else { 210.0 };
         let panel = self.factory_on().then(|| self.factory_layout(self.ui_size().0, self.ui_size().1)).map(|l| (l.frame, l.stuck));
-        Shown { views: self.globe_views(), view: g.page, ores, rows, scroll: g.list, card: self.globe_card().filter(|_| g.page != View::Factory), panel, foot }
+        Shown { views: self.globe_views(), view: g.page, ores, rows, scroll: g.list, card: self.globe_card().filter(|_| g.page != View::Factory), panel, foot, alarms: self.alarms.list.len() }
     }
 
     /// The card of what is picked; at a helm with nothing picked, what to do.
@@ -716,7 +720,7 @@ impl App {
             // (while a destination is picked, and of what this view alone has)
             None | Some(Pick::Gantry(_) | Pick::Pad(_) | Pick::Flight(..)) if launches => self.launches_card(),
             Some(Pick::World(_)) if launches => self.launches_card(),
-            Some(Pick::Gantry(_) | Pick::Pad(_) | Pick::Flight(..)) => None,
+            Some(Pick::Gantry(_) | Pick::Pad(_) | Pick::Flight(..) | Pick::Alarm(..)) => None,
             Some(Pick::Place(STATION_ID)) if launches => Some(Card { title: self.port_name().into(), lines: self.launches_station(), acts: Vec::new(), pic: Some(0) }),
             None if self.goes_places() && g.page == View::Travel => Some(Card { title: "Where to?".into(), lines: self.globe_busy().unwrap_or(vec![line(Sign::Bare, "Pick a world", WHITE)]), ..Default::default() }),
             None | Some(Pick::You) => None,
@@ -843,6 +847,9 @@ impl App {
 
     /// A row of the list clicked: a world's globe, or the globe turned to a thing on it and its card.
     fn globe_go(&mut self, pick: Pick) {
+        if let Pick::Alarm(b, id) = pick {
+            return self.alarm_go(b, id);
+        }
         if let Pick::World(b) = pick {
             if self.launches_chosen(b) {
                 return;
@@ -862,6 +869,14 @@ impl App {
         self.globe_focus(b, false);
         let (lat, lon) = nav::geo(rel, self.globe.zeros[b]);
         (self.globe.view.lat, self.globe.view.lon, self.globe.zoom) = (lat.clamp(-89.0, 89.0), lon, zoom);
+    }
+
+    /// The thing of the list whose row is under the pointer.
+    pub(crate) fn globe_row_under(&self) -> Option<Pick> {
+        let (lw, lh) = self.ui_size();
+        let (x, y) = self.pointer;
+        let keys = places::sheet(&self.globe_shown(), lw, lh).keys;
+        keys.into_iter().find_map(|k| if let Button::Go(p) = k.what { (x >= k.at[0] && x < k.at[0] + k.at[2] && y >= k.at[1] && y < k.at[1] + k.at[3]).then_some(p) } else { None })
     }
 
     /// Key k of the map's page (`places::sheet`).
@@ -1353,6 +1368,8 @@ impl App {
         let under = g.pick(b, &v, self.pointer.0 as f64, self.pointer.1 as f64).filter(|_| self.creative && !sys).map(|d| format!("{} {}", body.name, nav::geo_text(nav::geo(d, zero))));
         let hint = if sys {
             "Click a world to go to it, wheel to come nearer."
+        } else if g.page == View::Factory && !self.alarms.list.is_empty() {
+            "Click a red line to go there, right click to let it go."
         } else if self.factory_on() {
             "Click a row to find the machine."
         } else {

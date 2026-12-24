@@ -68,6 +68,8 @@ pub enum Pick {
     Flight(Block, u64),
     /// The place picked for a ship to land (`site`).
     Site,
+    /// An alarm from a factory, by its `Alarm::id` ([draft]): clicked, one goes there.
+    Alarm(u16, u16),
 }
 
 /// What a card's button does to the thing it is of.
@@ -214,6 +216,8 @@ pub struct Shown {
     pub panel: Option<([f32; 4], Vec<[f32; 4]>)>,
     /// How much of the page's foot at the right is taken by the legend.
     pub foot: f32,
+    /// Alarms that stand, told on the Factory view's key.
+    pub alarms: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -280,7 +284,7 @@ fn across(ks: Vec<(Button, String)>, lw: f32, y: f32) -> Vec<Key> {
 
 /// `s` laid out on a page of `lw` x `lh`.
 pub(crate) fn sheet(s: &Shown, lw: f32, lh: f32) -> Sheet {
-    let mut out = Sheet { keys: across(s.views.iter().map(|v| (Button::View(*v), v.name().to_string())).collect(), lw, 14.0), ..Default::default() };
+    let mut out = Sheet { keys: across(s.views.iter().map(|v| (Button::View(*v), if *v == View::Factory && s.alarms > 0 { format!("{} ({})", v.name(), s.alarms) } else { v.name().to_string() })).collect(), lw, 14.0), ..Default::default() };
     let mut y = 14.0 + KEY + GAP;
     if s.view.modes().len() > 1 {
         out.keys.extend(across(s.view.modes().iter().map(|m| (Button::Mode(*m), m.name().to_string())).collect(), lw, y));
@@ -471,7 +475,7 @@ mod tests {
         let card = card.then(|| Card { title: "Mercury".into(), lines: LINES.map(|t| line(Sign::Fuel, t, WHITE)).to_vec(), acts: vec![(Act::Fly(6), "Fly here".into()), (Act::Mark, "Make a waypoint".into())], pic: Some(1) });
         let panel = (view == View::Factory).then(|| crate::factory::layout(crate::factory::frame(lw, lh), 5, 12)).map(|l| (l.frame, l.stuck));
         let ores = if view == View::Ore { ["copper", "iron", "tin", "lead", "gold", "uranium"].map(String::from).to_vec() } else { vec![] };
-        Shown { views: View::ALL.to_vec(), view, ores, rows, scroll: 0, card, panel, foot: if view.modes()[0].picture() == Mode::Terrain { 0.0 } else { 210.0 } }
+        Shown { views: View::ALL.to_vec(), view, ores, rows, scroll: 0, card, panel, foot: if view.modes()[0].picture() == Mode::Terrain { 0.0 } else { 210.0 }, alarms: 99 }
     }
 
     /// The developer, of a card that told a trip in three sentences: "too much text keep it concise".

@@ -7,6 +7,7 @@ extern crate engine;
 mod app;
 pub mod audio;
 mod bench;
+mod alarms;
 mod ambience;
 mod falls;
 mod ball;
@@ -1337,6 +1338,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         guide: Default::default(),
         globe,
         factory: Default::default(),
+        alarms: Default::default(),
         waypoint_file,
         waypoints_back: Menu::Pause,
         waypoint_from_list: false,

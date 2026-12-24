@@ -41,6 +41,11 @@ impl Why {
     pub fn shared(self) -> bool {
         matches!(self, Why::NoPower | Why::Slow | Why::NoSun)
     }
+
+    /// It stands still because enough was made: no trouble, and no alarm (`alarms`).
+    pub fn rests(self) -> bool {
+        matches!(self, Why::Full)
+    }
 }
 
 /// The share of its power under which a machine at work is `Why::Slow`.
