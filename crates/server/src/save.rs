@@ -9,7 +9,7 @@ use engine::world::Block;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-// The flags' bits, 31 down, and what is left: 12 to 14 are free.
+// The flags' bits, 31 down, and what is left: 12 to 14 are free. New parts take none: they go by name (`Save::named`).
 // A branch takes the lowest free one and strikes it here.
 
 /// A save of 21 or older holds a world of a generation no longer played (ADR 0470): refused unread, by its version.
@@ -81,8 +81,8 @@ const CARRIED_BIT: u32 = 1 << 2;
 const AIMS_BIT: u32 = 1 << 11;
 /// The flags' bit that says what the bodies' edits weigh (ADR 0661 a body's mass counts what is dug) follows those places.
 const WEIGHT_BIT: u32 = 1 << 1;
-/// The flags' bit that says what the alarms go by ([draft], `server::alarms`) follows what the edits weigh.
-const ALARMS_BIT: u32 = 1;
+/// The flags' bit that says the parts that go by name (`Save::named`) follow what the edits weigh: the last tail.
+const NAMED_BIT: u32 = 1;
 
 /// A save of this version (27, and 26).
 /// `Save<[u8; 2]>` is 25, `Save<[u8; 2], ()>` 24, `Save<[u8; 1], ()>` 23, `Save<(), ()>` 22 (`()` is no bytes).
@@ -256,7 +256,7 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// What the bodies' edits weigh and the cells still to be weighed (`server::weight`), flagged by `WEIGHT_BIT`; written only when any is.
     #[serde(skip)]
     pub weight: crate::weight::WeighFile,
-    /// What the alarms go by ([draft], `server::alarms`), last, flagged by `ALARMS_BIT`; written only when there is any.
+    /// What the alarms go by ([draft], `server::alarms`), by name (`Save::named`).
     #[serde(skip)]
     pub alarms: crate::alarms::AlarmsFile,
 }
@@ -351,7 +351,8 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
         let mut b = postcard::to_allocvec(self).expect("a save serialises");
         let land = self.land.is_some();
         let steam = self.steam != Default::default();
-        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || !self.pipes.is_empty() || steam || !self.charge.is_empty() || !self.cable_heat.is_empty() || !self.pipe_heat.is_empty() || self.works != Works::default() || !self.balloons.is_empty() || !self.spans.is_empty() || self.cooling != Default::default() || !self.pipe_kinds.is_empty() || !self.belts.is_empty() || self.ships != Default::default() || self.robots != Default::default() || self.elevators != Default::default() || !self.holes.is_empty() || self.yards != Default::default() || !self.quiet.is_empty() || !self.cranes.is_empty() || !self.rovers.is_empty() || !self.carried.is_empty() || !self.aims.is_empty() || self.weight != Default::default() || self.alarms != Default::default() || !self.old_ends.is_empty() || self.airships != Default::default() || land;
+        let named = self.named();
+        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || !self.pipes.is_empty() || steam || !self.charge.is_empty() || !self.cable_heat.is_empty() || !self.pipe_heat.is_empty() || self.works != Works::default() || !self.balloons.is_empty() || !self.spans.is_empty() || self.cooling != Default::default() || !self.pipe_kinds.is_empty() || !self.belts.is_empty() || self.ships != Default::default() || self.robots != Default::default() || self.elevators != Default::default() || !self.holes.is_empty() || self.yards != Default::default() || !self.quiet.is_empty() || !self.cranes.is_empty() || !self.rovers.is_empty() || !self.carried.is_empty() || !self.aims.is_empty() || self.weight != Default::default() || !named.is_empty() || !self.old_ends.is_empty() || self.airships != Default::default() || land;
         let looks = !self.looks.is_empty() || rigid;
         let gens = !self.gens.is_empty() || looks;
         let ground = self.ground != GroundTail::default() || gens;
@@ -478,8 +479,8 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             if self.weight != Default::default() {
                 flags |= WEIGHT_BIT;
             }
-            if self.alarms != Default::default() {
-                flags |= ALARMS_BIT;
+            if !named.is_empty() {
+                flags |= NAMED_BIT;
             }
             b.extend(postcard::to_allocvec(&(flags, &self.rigid)).expect("the bodies serialise"));
             if flag {
@@ -566,8 +567,8 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             if self.weight != Default::default() {
                 b.extend(postcard::to_allocvec(&self.weight).expect("the weights serialise"));
             }
-            if self.alarms != Default::default() {
-                b.extend(postcard::to_allocvec(&self.alarms).expect("the alarms serialise"));
+            if !named.is_empty() {
+                b.extend(postcard::to_allocvec(&named).expect("the named parts serialise"));
             }
         }
         if let Some(l) = &self.land {
@@ -675,7 +676,9 @@ impl Save {
         tail(rest, flags & CARRIED_BIT != 0, "carried ships unread, they fly by themselves", &mut s.carried);
         tail(rest, flags & AIMS_BIT != 0, "picked landing places unread, ships land where they come down", &mut s.aims);
         tail(rest, flags & WEIGHT_BIT != 0, "what the edits weigh unread, weighed again from the edits", &mut s.weight);
-        tail(rest, flags & ALARMS_BIT != 0, "what the alarms go by unread, learnt again", &mut s.alarms);
+        let mut named = Vec::new();
+        tail(rest, flags & NAMED_BIT != 0, "named parts unread, loaded without them", &mut named);
+        rest.lost |= !s.take_named(named);
         // the water cycle's land (ADR 0236 stage 3): unread, it starts from the bake's rest
         if more(rest) {
             match postcard::from_bytes(rest.b) {
@@ -905,6 +908,44 @@ fn keep_unread(path: &Path, b: &[u8], index: &[(Region, u64)]) -> std::io::Resul
     synced(b, &save.with_extension("tmp"), &save)?;
     eprintln!("the save as it was is kept in {}", to.display());
     Ok(())
+}
+
+impl<P, H> Save<P, H> {
+    /// The parts that go by name, each what it holds by itself, those with nothing in them left out. What a save gains from now on goes here and in
+    /// `take_named`: a line in each, no flag, and in any order.
+    fn named(&self) -> Vec<(String, Vec<u8>)> {
+        fn part<T: Serialize + Default + PartialEq>(name: &str, t: &T) -> Option<(String, Vec<u8>)> {
+            (*t != T::default()).then(|| (name.into(), postcard::to_allocvec(t).expect("a named part serialises")))
+        }
+        [
+            part("alarms", &self.alarms), //
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
+
+impl Save {
+    /// The named parts of a save read; false when one is not known (a later build's) or does not read: that one alone is lost.
+    fn take_named(&mut self, parts: Vec<(String, Vec<u8>)>) -> bool {
+        fn read<T: serde::de::DeserializeOwned>(b: &[u8], to: &mut T) -> Result<(), String> {
+            *to = postcard::from_bytes(b).map_err(|e| e.to_string())?;
+            Ok(())
+        }
+        let mut all = true;
+        for (name, b) in &parts {
+            let got = match name.as_str() {
+                "alarms" => read(b, &mut self.alarms),
+                _ => Err("no part this build knows".into()),
+            };
+            if let Err(e) = got {
+                eprintln!("the save's {name} unread ({} bytes), loaded without: {e}", b.len());
+                all = false;
+            }
+        }
+        all
+    }
 }
 
 /// Reads the save's next tail into `to`, if it is there: whether it was read. A bad one says what is lost, and the
@@ -1175,6 +1216,25 @@ mod tests {
         for version in [3, 12, 21] {
             let e = Save::from_bytes(&Save { version, ..s.clone() }.to_bytes()).unwrap_err();
             assert_eq!(e, format!("made by an older build: a save of version {version} is no longer played"));
+        }
+    }
+
+    /// The parts that go by name read back; one a later build wrote, and one that does not read, are lost alone and said to be, so the save as it was
+    /// is kept beside; a save with none of them (every one before) is as it was.
+    #[test]
+    fn a_named_part_is_lost_alone() {
+        let mut s = save(registry());
+        let (none, lost) = Save::parse(&s.to_bytes(), Vec::new()).unwrap();
+        assert!(none == s && !lost);
+        s.alarms.2 = vec![(3, 0)];
+        s.scars = Vec::new();
+        let bytes = s.to_bytes();
+        let (back, lost) = Save::parse(&bytes, Vec::new()).unwrap();
+        assert!(back == s && !lost);
+        let parts = s.named();
+        for (name, b) in [("of a later build", vec![1, 2, 3]), ("alarms", vec![0xff; 12])] {
+            let mut to = Save { alarms: Default::default(), ..s.clone() };
+            assert!(!to.take_named(vec![(name.into(), b), parts[0].clone()]) && to == s, "{name}: the other part is read all the same");
         }
     }
 

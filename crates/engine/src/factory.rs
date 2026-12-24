@@ -44,9 +44,9 @@ impl Why {
         matches!(self, Why::NoPower | Why::Slow | Why::NoSun)
     }
 
-    /// It stands still because enough was made: no trouble, and no alarm (`alarms`).
+    /// It stands still because enough was made, or a signal says so: no trouble, and no alarm (`alarms`).
     pub fn rests(self) -> bool {
-        matches!(self, Why::Full)
+        matches!(self, Why::Full | Why::Held)
     }
 
     /// What the machine needs next, for the panel of the one looked at; `item`: what it waits for or is full of, where that is known.
@@ -72,6 +72,7 @@ impl Why {
             (Why::NoMethane, _) => "Needs to touch liquid methane".into(),
             (Why::NoGeyser, _) => "Needs to stand on a geyser".into(),
             (Why::Done, _) => "Needs a new spot: nothing is left here".into(),
+            (Why::Held, _) => "Waits: a switch tells it to stand still".into(),
         }
     }
 }

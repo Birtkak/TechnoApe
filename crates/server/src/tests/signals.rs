@@ -41,7 +41,7 @@ fn told(l: &Link<ToServer, ToClient>) -> (Option<Told>, Vec<(Block, bool)>, Vec<
         match m {
             ToClient::Signal(x) => t = Some(x),
             ToClient::Held(v) => held.extend(v),
-            ToClient::Chat(c) => chat.push(c),
+            ToClient::Chat(_) | ToClient::Notice(_) => chat.extend(m.told()),
             _ => {}
         }
     }

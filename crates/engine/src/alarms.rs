@@ -102,7 +102,7 @@ impl Alarm {
             Why::NoMethane => "no liquid methane by it".into(),
             Why::NoGeyser => "no geyser under it".into(),
             Why::Done => "nothing left to dig".into(),
-            Why::Full => return None,
+            Why::Full | Why::Held => return None,
         })
     }
 }
