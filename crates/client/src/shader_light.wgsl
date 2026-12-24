@@ -246,7 +246,7 @@ fn sk_pack(v: f32) -> u32 {
 // A loose pixel of an entry point that keeps (`sk_late`) never traces where last frame has anything near it: it takes that
 // for this frame, its own answer of before or a neighbour's, and has its rays put on a list (`sk_asks`) that `sk_trace`
 // goes through after the picture, for the next one. Those pixels lie strewn, one or two in most groups of 32, and each
-// held up its whole group: most of what the plants' light cost.
+// held up its whole group: most of what the plants' light cost. Among what moves it is half of them a frame.
 // sk_buf: two halves, last frame's and this one's, a pixel each: the tag (`sk_hash`); then the tint (24 bits), the sun's
 // share in eighths (4) and the frame's stamp (4). The half a frame writes is cleared first (frame.rs), so what it does
 // not draw (the sky, models, water) holds no answer of an older frame
@@ -257,6 +257,7 @@ var<private> sk_tag: u32 = 0u;
 var<private> sk_at: vec3f;
 var<private> sk_turn: bool = false;
 var<private> sk_loose: bool = false;
+var<private> sk_even: bool = false;
 var<private> sk_word: u32 = 0u;
 // set by the entry points that end in `sk_keep`; and whether this pixel's rays go on the list, from where
 var<private> sk_late: bool = false;
@@ -266,7 +267,8 @@ var<private> sk_n: vec3f;
 var<private> sk_body: u32;
 // (px: where in sk_buf its answer goes; how: its body, `sun_soft` and `still_skip` in 255ths, a byte each)
 struct SkAsk { p: vec3f, n: u32, px: u32, how: u32, _a: u32, _b: u32 };
-// how many ask (more than the list holds keep what they took), and the groups `sk_trace` is run in (gpu.rs `SK_ASKS`)
+// how many ask (more than the list holds, which half the screen and a turn's eighth of the rest do not fill, keep what they
+// took), and the groups `sk_trace` is run in (gpu.rs `sk_asks`)
 struct SkAsks { n: atomic<u32>, x: atomic<u32>, y: u32, z: u32, at: array<SkAsk> };
 @group(0) @binding(33) var<storage, read_write> sk_asks: SkAsks;
 fn sk_find(p: vec3f, sd: vec3f) -> u32 {
@@ -304,7 +306,7 @@ fn sk_find(p: vec3f, sd: vec3f) -> u32 {
         let o = v - sd * t;
         if (dot(o, o) < g.sk_balls[k].w * g.sk_balls[k].w) {
             if (!late) { return 0u; }
-            sk_want = true;
+            sk_want = sk_want || sk_even;
         }
     }
     return e.y;
@@ -320,6 +322,7 @@ fn sk_ask_tag(tag: u32, at: vec3f, block: u32, loose: bool) {
     sk_tag = tag;
     sk_at = at;
     sk_loose = loose;
+    sk_even = (block + g.sk.w) % 2u == 0u;
     let round = g.sk.w / g.sk.x;
     sk_turn = (block + round * 3u + g.sk.w) % g.sk.x == 0u;
 }

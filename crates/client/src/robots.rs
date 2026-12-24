@@ -219,11 +219,11 @@ mod tests {
             m.frame(&w, &cams, 0, (me, DVec3::X, b.spawn), 0.0, None, &[], &mut fx, &mut audio);
             m.pieces.iter().map(|p| p.x).collect::<Vec<_>>()
         };
-        let side = glam::Vec4::new(1.0, 0.0, 0.0, 0.0);
+        let side = glam::Vec4::new(1.0, 0.0, 0.0, -8.0);
         let (all, some) = (drawn(None), drawn(Some([side; 6])));
         assert!(!some.is_empty() && some.len() < all.len() * 3 / 4, "{} of {}", some.len(), all.len());
         assert!(some.iter().all(|x| all.contains(x)), "drawn otherwise");
-        assert!(all.iter().filter(|x| x[0][3] > 0.0).all(|x| some.contains(x)), "one in the view is missing");
+        assert!(all.iter().filter(|x| x[0][3] > 8.0).all(|x| some.contains(x)), "one in the view is missing");
     }
 
     /// What a thousand robots near the player, each with a load, cost the frame thread (the developer, 2026-12-23: "a 1000 robots going

@@ -1616,6 +1616,7 @@ impl App {
         gpu.depth = depth_view(&gpu.device);
         gpu.sea_cull.resize(&gpu.device, &gpu.indirect, &gpu.depth);
         gpu.sk_buf = crate::gpu::sk_buffer(&gpu.device);
+        gpu.sk_asks = crate::gpu::sk_asks(&gpu.device);
         gpu.grown = true;
         gpu.up = crate::upscale::Upscale::new(&gpu.maker, gpu.config.format, gpu.pipes.as_ref());
         let rt = self.rt.as_ref().unwrap();

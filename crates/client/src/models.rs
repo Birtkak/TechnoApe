@@ -3524,13 +3524,13 @@ impl Models {
                 let water = l.model.parts.get(owner(pi)).is_some_and(|p| p.name == WATER);
                 let fire = l.model.parts.get(owner(pi)).is_some_and(|p| p.name == FIRE);
                 let lit = fire || l.model.parts.get(owner(pi)).is_some_and(|p| p.name == GLOW);
-                for &(k, ref x, body, [hand, look], tint, burns, blank) in &each {
+                for &(k, ref x, own_slot, [hand, look], tint, burns, blank) in &each {
                     if !shown(pi, k) || blank && poses[k][pi] == Mat4::ZERO || fire && !burns {
                         continue;
                     }
                     let r = (*x * poses[k][pi]).transpose();
                     let look = look | lit as u32 * BURNS | if water { tint << 24 } else { 0 };
-                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body, _p: [hand, look] });
+                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: own_slot, _p: [hand, look] });
                 }
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {
                     let r = (x * rest[pi]).transpose();

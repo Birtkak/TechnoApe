@@ -27,9 +27,10 @@ pub(crate) fn scaled(n: u32, pct: u32) -> u32 {
 pub(crate) fn sk_buffer(device: &wgpu::Device) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor { label: Some("kept shadows"), size: sw() as u64 * sh() as u64 * 16, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false })
 }
-/// The pixels a frame may have their kept shadow traced for after it (shader_light.wgsl `sk_asks`), 32 bytes each; more
-/// keep what they took from beside them until it is their block's turn.
-pub(crate) const SK_ASKS: u64 = 1 << 19;
+/// The pixels of a frame whose kept shadow is traced after it (shader_light.wgsl `sk_asks`), 32 bytes each: five in eight.
+pub(crate) fn sk_asks(device: &wgpu::Device) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor { label: Some("shadows to trace"), size: 16 + (sw() as u64 * sh() as u64 * 5 / 8 + 1) * 32, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false })
+}
 /// The depth buffer at the scene's size.
 pub(crate) fn depth_view(device: &wgpu::Device) -> wgpu::TextureView {
     device
@@ -903,12 +904,14 @@ fn every_slotted_body_packs_its_own_slot() {
     // a wind sea's layers are its block's (`Globals::waves` z, ADR 0359), not the slot's
     assert!(include_str!("shader_water.wgsl").contains("u32(wv.z) + face"));
     // every packer of a particle's or a piece's body word packs `slot_word` (or, far out, `rigid::EYE_SLOT`)
+    // (models.rs packs each model's once, for all its pieces)
+    assert!(include_str!("models.rs").contains("(k, *x * sc(*s), crate::fx::slot_word("));
     for (name, src) in [("fx.rs", include_str!("fx.rs")), ("piles.rs", include_str!("piles.rs")), ("rigid.rs", include_str!("rigid.rs")), ("models.rs", include_str!("models.rs"))] {
         let src = src.replace("\r\n", "\n");
         let lits: Vec<&str> = src.match_indices("FxGpu { p:").chain(src.match_indices("Piece { x:")).map(|(i, _)| &src[i..i + src[i..].find(" }").unwrap()]).collect();
         assert!(!lits.is_empty(), "{name}");
         for l in lits {
-            assert!(l.contains("body: crate::fx::slot_word(") || l.contains("body: fx::slot_word(") || l.contains("body: slot_word(") || l.ends_with("body: eye_or_slot"), "{name}: {l}");
+            assert!(l.contains("body: crate::fx::slot_word(") || l.contains("body: fx::slot_word(") || l.contains("body: slot_word(") || l.ends_with("body: eye_or_slot") || l.contains("body: own_slot,"), "{name}: {l}");
         }
     }
 }
@@ -2182,7 +2185,7 @@ impl Gpu {
         let tl_idx = buf("light texels' slots", TL_SLOTS as u64 * 4, U::STORAGE);
         let tl_ent = buf("light texels", (TL_TEXELS * TL_ENT_BYTES) as u64, U::STORAGE);
         let sk_buf = sk_buffer(&device);
-        let sk_asks = buf("shadows to trace", 16 + SK_ASKS * 32, U::STORAGE | U::COPY_DST | U::COPY_SRC);
+        let sk_asks = sk_asks(&device);
         let sk_args = buf("shadows' groups", 12, U::INDIRECT | U::COPY_DST);
         // the draws, in the regions IND_SEA .. IND_FLUFF
         let indirect = buf("indirect", IND_FLUFF + MAX_CHUNKS as u64 * 20, U::INDIRECT | U::COPY_DST | U::STORAGE);
