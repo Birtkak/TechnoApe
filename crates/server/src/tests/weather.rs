@@ -345,8 +345,8 @@ fn a_chamber_survives_a_save_and_a_save_without_it_loads() {
     assert!(!s.world.water.chambers[k].1, "and ended");
     let tail = postcard::to_allocvec(&snap.chambers).unwrap();
     // (an old save ends before the chambers: without the stored columns' generated shares, the bodies (the lava
-    // bombs in flight) or the coarse land, later tails, either)
-    let bytes = Save { gens: Vec::new(), rigid: Default::default(), land: None, ..snap }.to_bytes();
+    // bombs in flight), the coarse land or the vents that never erupt, later tails, either)
+    let bytes = Save { gens: Vec::new(), rigid: Default::default(), land: None, quiet: Vec::new(), ..snap }.to_bytes();
     let old = Server::from_save(Save::from_bytes(&bytes[..bytes.len() - tail.len()]).unwrap(), channel().1);
     assert!(old.world.water.chambers.is_empty() && old.world.water.erupted == 0, "an old save: no chambers");
     assert_eq!(old.world.chamber(k).map(|c| c.fill), Server::baked(768, engine::bodies::moon_columns(768), 2, channel().1).world.chamber(k).map(|c| c.fill), "where the seed starts it");
