@@ -2116,6 +2116,147 @@ layer = [
 ]
 chain = [{ lowpass = 6500 }]
 
+# --- a gas planet's deep layers (2026-12-24, client deep.rs `depths`): nobody has heard any of them ---
+# its sea of hot liquid hydrogen (or water and ammonia): a thick slow churn, with bubbles that never rise far
+[[sound]]
+name = "deep.sea"
+bus = "world"
+loop = 24.0
+gain = 0.8
+reach = 1
+width = 0.9
+mix = -6
+layer = [
+  { wave = "air", freq = [40, 130], q = 1.0, rate = 0.12, depth = 0.8, wander = 0.7, gain = 1.0 },
+  { wave = "air", freq = [140, 420], q = 2.2, rate = 0.22, depth = 0.9, wander = 1.2, gain = 0.5 },
+  { wave = "drops", freq = [170, 620], q = 5.0, rate = 2.5, attack = 0.012, decay = 0.28, depth = 0.7, vary = 1.0, gain = 0.4 },
+]
+chain = [{ highpass = 32 }, { lowpass = 900, q = 0.6 }]
+
+# helium falling through it: soft ticks near, a hiss of the many far
+[[sound]]
+name = "deep.drops"
+bus = "world"
+loop = 24.0
+gain = 0.6
+reach = 1
+width = 0.95
+mix = -5
+layer = [
+  { wave = "drops", freq = [700, 2600], q = 6.0, rate = 26, attack = 0.001, decay = 0.05, depth = 0.4, vary = 0.8, gain = 1.0 },
+  { wave = "drops", freq = [1800, 5200], q = 1.6, rate = 420, attack = 0.001, decay = 0.02, depth = 0.4, vary = 0.6, gain = 0.4 },
+  { wave = "air", freq = [900, 3000], q = 0.7, rate = 0.15, depth = 0.6, wander = 0.6, gain = 0.2 },
+]
+chain = [{ highpass = 200 }, { lowpass = 5200, q = 0.6 }]
+
+# liquid metal: a dull ringing that leans and beats, over a slow heave
+[[sound]]
+name = "deep.metal"
+bus = "world"
+loop = 24.0
+gain = 0.7
+reach = 1
+width = 0.8
+mix = -6
+layer = [
+  { wave = "air", freq = [50, 110], q = 3.0, rate = 0.1, depth = 0.7, wander = 0.3, gain = 1.0 },
+  { wave = "air", freq = [205, 235], q = 14.0, rate = 0.16, depth = 0.9, wander = 0.25, gain = 0.5 },
+  { wave = "air", freq = [540, 610], q = 16.0, rate = 0.21, depth = 1.0, wander = 0.25, gain = 0.2 },
+]
+chain = [{ highpass = 32 }, { lowpass = 1500, q = 0.6 }]
+
+# the metal that bends: a heavy groan, as a hull's under a load no hull was made for
+[[sound]]
+name = "deep.groan"
+bus = "world"
+reach = 120
+near = 25
+gain = 0.8
+variants = 5
+pitch = 0.25
+mix = -2
+layer = [
+  { wave = "triangle", freq = [92, 61], attack = 0.5, decay = 3.6 },
+  { wave = "triangle", freq = [148, 117], attack = 0.7, decay = 3.0, delay = 0.2, gain = 0.6 },
+  { wave = "sine", freq = [411, 372], attack = 0.6, decay = 2.4, delay = 0.4, gain = 0.3 },
+  { wave = "noise", freq = [420, 210], q = 4.0, attack = 0.4, decay = 2.4, gain = 0.5 },
+]
+chain = [{ tremolo = 11, depth = 0.6 }, { drive = 2.4 }, { lowpass = 1400 }, { reverb = 0.9, damping = 0.4, mix = 0.45 }]
+spread = { tremolo = 5, lowpass = 400 }
+
+# an arc of its currents: a spit and a crackle
+[[sound]]
+name = "deep.arc"
+bus = "world"
+reach = 90
+near = 12
+gain = 0.5
+variants = 6
+pitch = 0.3
+mix = 11
+layer = [
+  { wave = "noise", freq = [5200, 1500], q = 0.9, attack = 0.001, decay = 0.05 },
+  { wave = "noise", freq = [6200, 2800], q = 1.4, attack = 0.001, decay = 0.03, delay = 0.07, gain = 0.8 },
+  { wave = "noise", freq = [4300, 1800], q = 1.2, attack = 0.001, decay = 0.04, delay = 0.13, gain = 0.7 },
+  { wave = "noise", freq = [5600, 2200], q = 1.4, attack = 0.001, decay = 0.12, delay = 0.21, gain = 0.6 },
+  { wave = "triangle", freq = [118, 96], attack = 0.004, decay = 0.35, gain = 0.6 },
+]
+chain = [{ lowpass = 6000 }, { reverb = 0.7, damping = 0.5, mix = 0.3 }]
+spread = { lowpass = 1500 }
+
+# diamonds that knock on one another as they fall: small, clear, no two alike
+[[sound]]
+name = "deep.gem"
+bus = "world"
+reach = 60
+near = 5
+gain = 0.35
+variants = 8
+pitch = 0.4
+mix = -3
+layer = [
+  { wave = "sine", freq = [2350, 2340], attack = 0.0008, decay = 0.5 },
+  { wave = "sine", freq = [5480, 5460], attack = 0.0006, decay = 0.22, gain = 0.5 },
+  { wave = "sine", freq = [3610, 3600], attack = 0.0008, decay = 0.3, delay = 0.045, gain = 0.4 },
+  { wave = "noise", freq = [6500, 5000], q = 1.0, attack = 0.0006, decay = 0.012, gain = 0.3 },
+]
+chain = [{ reverb = 0.85, damping = 0.25, mix = 0.4 }]
+spread = { reverb = { mix = 0.15 } }
+
+# its bed underfoot, black ice or a core that melts away: a hum deeper than it is loud
+[[sound]]
+name = "deep.bed"
+bus = "world"
+loop = 24.0
+gain = 0.8
+reach = 1
+width = 0.7
+mix = -7
+layer = [
+  { wave = "air", freq = [44, 52], q = 10.0, rate = 0.07, depth = 0.5, wander = 0.15, gain = 1.0 },
+  { wave = "air", freq = [88, 104], q = 10.0, rate = 0.1, depth = 0.7, wander = 0.15, gain = 0.6 },
+  { wave = "air", freq = [260, 310], q = 8.0, rate = 0.13, depth = 0.9, wander = 0.3, gain = 0.2 },
+]
+chain = [{ highpass = 30 }, { lowpass = 700, q = 0.6 }]
+
+# and it gives under all that weighs on it: a creak that ends in a crack
+[[sound]]
+name = "deep.crack"
+bus = "world"
+reach = 90
+near = 14
+gain = 0.7
+variants = 6
+pitch = 0.3
+layer = [
+  { wave = "triangle", freq = [130, 205], attack = 0.3, decay = 0.9, gain = 0.6 },
+  { wave = "noise", freq = [380, 640], q = 4.0, attack = 0.25, decay = 0.7, gain = 0.4 },
+  { wave = "noise", freq = [2400, 300], q = 0.8, attack = 0.001, decay = 0.22, delay = 0.55 },
+  { wave = "sine", freq = [900, 60], attack = 0.002, decay = 0.7, delay = 0.55, gain = 0.8 },
+]
+chain = [{ tremolo = 21, depth = 0.4 }, { drive = 1.8 }, { lowpass = 2800 }, { reverb = 0.9, damping = 0.45, mix = 0.4 }]
+spread = { tremolo = 6, lowpass = 700 }
+
 # the suit's own air, all there is to hear where nothing else is: a soft fan that breathes a little
 [[sound]]
 name = "suit.air"

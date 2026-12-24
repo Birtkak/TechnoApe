@@ -54,7 +54,7 @@ impl App {
         let [thin, deep] = crate::ambience::far_winds(pa, gas, left, dust);
         let cover = crate::ambience::shelter(self.audio.room.0);
         self.audio.hold("wind.thin", thin * cover);
-        self.audio.hold("wind.deep", deep * cover);
+        self.audio.hold("wind.deep", deep * cover * self.ambience.gas);
         self.audio.hold("suit.air", crate::ambience::suit(on && !self.spectator && engine::items::suit_worn(&self.inv).is_some(), air.max(deep)));
         // through the ground where the air carries nothing
         let ground = air < 0.05;
@@ -73,6 +73,32 @@ impl App {
         if let Some(at) = self.ambience.far(Far::Pebbles, rate(crate::ambience::pebbles(cave)), dt, p.pos, p.up, p.fwd, (6.0, 20.0), -1.0) {
             self.audio.play("cave.stone", Some(at), 1.0, 1.0, false);
         }
+    }
+
+    /// The sounds of a gas planet's deep layers and its bed where the camera is (`deep_at`; None: in no such air, and they stop): what is
+    /// always there held, and what comes now and then from round about; how much of the wind is left there.
+    fn depths(&mut self, dt: f64, p: &Pose, a: Option<engine::deep::Here>) -> f32 {
+        let here = a.and_then(|a| Some((a, self.world.rows[a.body].deep.as_ref()?)));
+        let o = here.map_or(crate::deep::Depths::NONE, |(a, d)| {
+            crate::deep::depths(d, -a.over, a.over + self.world.bodies[a.body].radius - self.world.gas_floor(a.body))
+        });
+        // (a hull keeps most of it out, as it does the storm)
+        let k = if o.gas < 1.0 && self.world.in_a_hull(p.pos) { crate::deep::HULL as f32 } else { 1.0 };
+        for (row, gain) in [("deep.sea", o.sea), ("deep.drops", o.drops), ("deep.metal", o.metal), ("deep.bed", o.bed)] {
+            self.audio.hold(row, gain * k);
+        }
+        // (what falls and flows is all round, over and under the head; the bed is underfoot)
+        for (kind, row, rate, far, high) in [
+            (Far::Groan, "deep.groan", 0.09 * o.metal, (15.0, 60.0), 8.0),
+            (Far::Arc, "deep.arc", 0.35 * o.metal, (5.0, 45.0), 2.0),
+            (Far::Gem, "deep.gem", 3.2 * o.gems, (1.0, 28.0), 1.0),
+            (Far::Bed, "deep.crack", 0.14 * o.bed, (4.0, 40.0), -1.6),
+        ] {
+            if let Some(at) = self.ambience.far(kind, rate, dt, p.pos, p.up, p.fwd, far, high) {
+                self.audio.play(row, Some(at), k, 1.0, false);
+            }
+        }
+        o.gas
     }
 
     /// Whether a head at `eye` is in the shut cabin of a ship with life support, looked at twice a second.
@@ -118,6 +144,9 @@ impl App {
         // gusting, and mostly kept out by a cave or a roof (ADR 0268)
         let t = self.start.elapsed().as_secs_f64();
         let room = self.audio.room.0;
+        // (a gas planet's layers under its clouds: a liquid has no wind)
+        let deep = self.world.deep_at(p.pos).filter(|_| !title);
+        self.ambience.gas = self.depths(dt, p, deep);
         // water, lava and plants round the head, the climate and a cave's ceiling, once a second (ADR 0447), a ring
         // of the look round a frame (`ambience::Scan`: the whole of it took up to 0.7 ms of one frame)
         let solid = |q: DVec3| BLOCKS.get(self.world.block(self.world.block_at(q))).is_some_and(|d| d.solid && !d.soft);
@@ -157,7 +186,6 @@ impl App {
         }
         let wind = if title { 0.0 } else { audio::wind(over_air, self.me.vel.length(), blow) * air * crate::ambience::gust(t, blow as f32) * crate::ambience::shelter(room) };
         // (in a gas planet's air by how fast it goes by; its thunder comes from below)
-        let deep = self.world.deep_at(p.pos).filter(|_| !title);
         let wind = deep.map_or(wind, |a| crate::deep::wind(&a, self.me.vel));
         if let Some((a, d)) = deep.and_then(|a| Some((a, self.world.rows[a.body].deep.as_ref()?))) {
             for far in self.deep.thunder(wt, d, a.over, a.rage) {
@@ -168,6 +196,7 @@ impl App {
                 }
             }
         }
+        let wind = wind * self.ambience.gas;
         // a breeze most of the time, the recorded wind only when it blows hard (the developer, 2026-12-09)
         // the Weather sound setting: soft (the default, 2026-12-09) or strong, the wind and the rain half as loud again
         let loud = [1.0, 1.5][self.settings.at(S::WeatherSound).min(1)];

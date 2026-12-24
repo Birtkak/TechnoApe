@@ -118,6 +118,50 @@ pub fn wind(air: &Here, v: DVec3) -> f32 {
     ((0.10 + past / 55.0).max(0.95 * air.rage) * air.share).min(1.0) as f32
 }
 
+/// How loud each sound of a gas planet's deep layers is, 0 to 1 (the held rows `deep.*`, and how often what comes now and then does).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Depths {
+    /// The churn of its sea; its rain of drops; its falling gems; its liquid metal.
+    pub sea: f32,
+    pub drops: f32,
+    pub gems: f32,
+    pub metal: f32,
+    /// Its bed underfoot.
+    pub bed: f32,
+    /// How much of the wind's own hiss is left: a liquid has none.
+    pub gas: f32,
+}
+
+impl Depths {
+    /// Out of them all.
+    pub const NONE: Depths = Depths { sea: 0.0, drops: 0.0, gems: 0.0, metal: 0.0, bed: 0.0, gas: 1.0 };
+}
+
+/// How near the bed is heard, m.
+const BED_M: f64 = 70.0;
+
+/// The sounds `depth` m under the cloud tops, `floor` m over the bed: each layer's come on with it, as the ones over it go.
+/// The sea is under them all, half as loud.
+pub fn depths(d: &Deep, depth: f64, floor: f64) -> Depths {
+    let mut o = Depths::NONE;
+    let Some((k, share)) = d.layer_at(depth) else { return o };
+    let share = share as f32;
+    for (j, l) in d.layer.iter().enumerate().take(k + 1) {
+        // (all of it in its own layer, and gone where the next is all there)
+        let here = if j == k { share } else if j + 1 == k { 1.0 - share } else { 0.0 };
+        match l.looks {
+            Looks::Liquid => o.sea = o.sea.max(here),
+            Looks::Drops => o.drops = here,
+            Looks::Gems => o.gems = here,
+            Looks::Metal => o.metal = here,
+        }
+        o.sea = o.sea.max(if k > 0 { 0.5 } else { 0.0 });
+    }
+    o.gas = if k == 0 { 1.0 - 0.8 * share } else { 0.2 };
+    o.bed = if d.bed.is_some() { (1.0 - floor / BED_M).clamp(0.0, 1.0) as f32 } else { 0.0 };
+    o
+}
+
 /// How the great storm shakes the head of one in it at time `t`, degrees of yaw, pitch and roll: slow heaves of the gusts and a fast
 /// tremble in them.
 pub fn buffet(rage: f64, t: f64) -> [f64; 3] {
@@ -323,6 +367,32 @@ mod tests {
         assert!(post.contains(&format!("deep: array<vec4f, {me}>")), "one size on both sides");
         assert!(low.contains(&format!("u.deep[{}].w", LOW)) && low.contains(&format!("{} + 4 * k", LOW + 3)));
         assert!(low.contains(&format!("const LO_CLOCK: f32 = {CLOCK:.1};")), "one clock on both sides");
+    }
+
+    /// Every layer has its own sound, which comes on and goes with no step, and nothing sounds of a sea over the first.
+    #[test]
+    fn each_deep_layer_has_its_sound() {
+        let b = &engine::bodies::BODIES;
+        for name in ["Jupiter", "Saturn", "Uranus", "Neptune"] {
+            let d = b.iter().find(|r| r.name == name).unwrap().deep.as_ref().unwrap();
+            let bed = d.bed.as_ref().unwrap().at;
+            let at = |m: f64| depths(d, m, bed - m);
+            assert_eq!(at(1000.0), Depths::NONE, "{name}");
+            for l in &d.layer {
+                let o = at(l.from);
+                let own = match l.looks {
+                    Looks::Liquid => o.sea,
+                    Looks::Drops => o.drops,
+                    Looks::Gems => o.gems,
+                    Looks::Metal => o.metal,
+                };
+                assert!(own == 1.0 && o.gas < 0.3, "{name} {}: {o:?}", l.name);
+            }
+            assert!(at(bed).bed == 1.0 && at(bed - 100.0).bed == 0.0 && at(bed).drops == 0.0, "{name}");
+            let list = |o: Depths| [o.sea, o.drops, o.gems, o.metal, o.bed, o.gas];
+            let jump = (0..bed as usize / 5).map(|k| (list(at(5.0 * k as f64)), list(at(5.0 * k as f64 + 5.0)))).flat_map(|(a, b)| (0..6).map(move |i| (a[i] - b[i]).abs())).fold(0.0, f32::max);
+            assert!(jump < 0.1, "{name}: a step of {jump}");
+        }
     }
 
     #[test]

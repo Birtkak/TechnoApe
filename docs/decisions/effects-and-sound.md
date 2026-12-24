@@ -162,6 +162,9 @@ Claude's, measured, and not yet judged by ear.
   the boiler's burst); a strike of lightning within 500 m also cracks (`thunder.near`: four takes of two recorded strikes, cut by
   `tools/cut-thunder.py`; the developer asked for real recordings after takes worked out in code; loudness by distance, `close_strike`). The engine's roar falls off
   slower with distance than the shake it gives the view.
+- **A gas planet's deep layers** (2026-12-24, Claude's, unheard): each layer's `looks` has its own sound, which comes on with it as the last
+  one goes; the sea churns on under all of them, half as loud, and the wind sinks to a fifth as the
+  first layer comes on (client `deep::depths`).
 - shortcut: the duck looks at a voice every 480 frames, so it closes a hundredth of a second late.
 
 ## Sound bases and chains (`crates/client/src/audio/chain.rs`)

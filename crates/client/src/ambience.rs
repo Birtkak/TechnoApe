@@ -315,6 +315,11 @@ pub enum Far {
     Ice,
     Rock,
     Pebbles,
+    /// In a gas planet's deep layers: a groan of its liquid metal, an arc in it, a gem that knocks on another, its bed that cracks.
+    Groan,
+    Arc,
+    Gem,
+    Bed,
 }
 
 /// What the ambience keeps between frames.
@@ -330,8 +335,8 @@ pub struct Ambience {
     pub felt_at: f64,
     /// seconds to the next cave drip
     drip_next: f64,
-    /// seconds to the next owl, creak or crack of ice, knock of rock, and pebbles in a cave (`Far`)
-    far_next: [f64; 4],
+    /// seconds to the next of each `Far`
+    far_next: [f64; 8],
     /// the light at the last look and whether it was growing (`morning`)
     light: f32,
     growing: bool,
@@ -343,6 +348,8 @@ pub struct Ambience {
     pub near: Near,
     pub cave: f32,
     pub arid: f32,
+    /// How much wind a gas planet's deep layers leave (`deep::Depths::gas`), set each frame before it is used.
+    pub gas: f32,
     pub near_at: f64,
     pub near_us: u32,
     /// the look round under way, a ring a frame
