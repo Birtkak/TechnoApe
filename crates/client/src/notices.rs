@@ -14,6 +14,7 @@ const MOST: usize = 3;
 /// A card's text breaks at this many characters, and what to do has this many lines.
 const COLS: usize = 33;
 const ROWS: usize = 2;
+const TODO_ROWS: usize = 4;
 const GAP: f32 = 6.0;
 const LEFT: f32 = 12.0;
 /// The lowest card ends this far over the screen's foot, clear of the hotbar (as the chat does).
@@ -24,6 +25,8 @@ const FADE_S: f32 = 0.4;
 /// The strike's other ores stand this long under the nearest, s; the way to the nearest as long as a walk to the farthest takes.
 const OTHERS_S: f32 = 20.0;
 const FIND_S: f32 = 300.0;
+/// Once over it the card stays this long, s.
+const THERE_S: f32 = 20.0;
 /// So near it lies under one's feet, m.
 const HERE_M: f64 = 2.5;
 
@@ -49,11 +52,14 @@ struct Strike {
     /// It looked for one ore alone.
     one: bool,
     since: Instant,
+    /// When one first stood over it.
+    there: std::cell::Cell<Option<Instant>>,
 }
 
 #[derive(Default)]
 pub(crate) struct Notices {
-    cards: Vec<(Notice, Instant)>,
+    /// Each with when its text came and when a card about the same first did (one that is said again does not fade in again).
+    cards: Vec<(Notice, Instant, Instant)>,
     strike: Option<Strike>,
 }
 
@@ -83,16 +89,20 @@ fn colour(ore: &str) -> [f32; 3] {
 
 impl Notices {
     pub(crate) fn put(&mut self, n: Notice, now: Instant) {
-        self.cards.retain(|c| c.0.about != n.about);
-        self.cards.push((n, now));
-        let over = self.cards.len().saturating_sub(MOST);
-        self.cards.drain(..over);
+        self.cards.retain(|c| now.saturating_duration_since(c.1).as_secs_f32() < c.0.stays());
+        let first = self.cards.iter().position(|c| c.0.about == n.about).map_or(now, |k| self.cards.remove(k).2);
+        self.cards.push((n, now, first));
+        // (one too many: the oldest goes, of danger's only when there is nothing else)
+        if self.cards.len() > MOST {
+            let k = self.cards.iter().position(|c| c.0.tone != Tone::Bad).unwrap_or(0);
+            self.cards.remove(k);
+        }
     }
 
     /// A strike's finds, told from feet `from` on `body`; none: the way to the one before is no longer shown.
     fn struck(&mut self, body: usize, from: DVec3, finds: &[Find], one: bool, now: Instant) {
         let ores: Vec<Ore> = finds.iter().map(|f| Ore { find: f.clone(), at: place(f, from) }).collect();
-        self.strike = (!ores.is_empty()).then_some(Strike { body, ores, one, since: now });
+        self.strike = (!ores.is_empty()).then_some(Strike { body, ores, one, since: now, there: Default::default() });
     }
 
     /// The way to the nearest ore of the last strike for the compass: its bearing, None under one's feet, and its colour.
@@ -109,14 +119,18 @@ impl Notices {
         let mut y = foot;
         if let (Some(s), Some((body, from, looks))) = (&self.strike, here) {
             let age = now.saturating_duration_since(s.since).as_secs_f32();
-            if s.body == body && age < FIND_S {
+            if s.there.get().is_none() && s.ores.first().is_some_and(|o| seen_from(&o.find, o.at, from).way.is_none()) {
+                s.there.set(Some(now));
+            }
+            let done = s.there.get().is_some_and(|t| now.saturating_duration_since(t).as_secs_f32() > THERE_S);
+            if s.body == body && age < FIND_S && !done {
                 y = find_card(p, y, s, from, looks, age, seek) - GAP;
             }
         }
-        for (n, at) in self.cards.iter().rev() {
-            let (age, stays) = (now.saturating_duration_since(*at).as_secs_f32(), n.tone.stays());
+        for (n, at, first) in self.cards.iter().rev() {
+            let (age, stays) = (now.saturating_duration_since(*at).as_secs_f32(), n.stays());
             if age < stays {
-                let a = (age / FADE_S).min((stays - age) / FADE_S).min(1.0);
+                let a = (now.saturating_duration_since(*first).as_secs_f32() / FADE_S).min((stays - age) / FADE_S).min(1.0);
                 y = card(p, y, n, a) - GAP;
             }
         }
@@ -145,7 +159,7 @@ fn pane(p: &mut Paint, foot: f32, w: f32, h: f32, c: [f32; 4]) -> f32 {
 
 fn card(p: &mut Paint, foot: f32, n: &Notice, a: f32) -> f32 {
     let cols = COLS.min(((p.w - 2.0 * LEFT - 26.0) / (ADV * PX)) as usize).max(8);
-    let (title, todo) = (lines(&n.title, cols, ROWS), if n.todo.is_empty() { Vec::new() } else { lines(&n.todo, cols, ROWS) });
+    let (title, todo) = (lines(&n.title, cols, ROWS), if n.todo.is_empty() { Vec::new() } else { lines(&n.todo, cols, TODO_ROWS) });
     let w = title.iter().chain(&todo).map(|l| hud::text_width(l)).fold(0.0, f32::max) + 28.0;
     let start = p.out.len();
     let c = tint(n.tone);

@@ -742,7 +742,7 @@ fn life_support_keeps_the_cabin_in_flight() {
     l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
     run(&mut s, 3.0);
     let lines = chat(&l[0]);
-    assert!(s.clients[0].aired && lines.iter().any(|t| t.contains("15 m3 are fit")), "{lines:?}");
+    assert!(s.clients[0].aired && lines.iter().any(|t| t.contains("The cabin has air")), "{lines:?}");
     // one who is not creative breathes: half a kilogram in 20 minutes
     s.clients[0].creative = false;
     let left = |s: &Server| s.ships[0].chests.iter().find_map(|c| c.1.first().copied().flatten().filter(|t| ITEMS.name(t.item) == "oxygen tank")).unwrap().payload;
@@ -1247,7 +1247,7 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
     assert!(burnt > 0.15 * ship.craft.tank && burnt < ship.craft.tank, "what it was short of and what the climb burnt: {burnt}");
     let lines = chat(&l);
     assert!(lines.iter().any(|t| t.contains("tanks full")), "{lines:?}");
-    assert!(lines.iter().any(|t| t.starts_with("Lift-off!") && t.contains("left Terra for the space station")), "{lines:?}");
+    assert!(lines.iter().all(|t| !t.contains("ift-off")), "{lines:?}");
     // a foot on the stick does not cast it off
     l.send(ToServer::Input(Input { mv: [1.0, 0.0], ..Default::default() }));
     run(&mut s, 1.0);
@@ -1424,7 +1424,7 @@ fn a_trip_too_long_for_the_tanks_stops_at_the_station() {
     let (mut s, l, helm, _) = by_station("ship");
     let venus = s.world.rows.iter().position(|r| r.name == "Venus").unwrap();
     let lines = fly_to(&mut s, &l, helm, 1.0, venus as u16);
-    assert!(lines.iter().any(|t| t == "Venus: No fuel at the station. Launch a fuel tanker"), "{lines:?}");
+    assert!(lines.iter().any(|t| t == "Venus: No fuel at station. Launch a fuel tanker"), "{lines:?}");
     s.space.kept.fuel.insert("chemical".into(), 80_000.0);
     run(&mut s, 0.5);
     l.send(ToServer::Bound(Some(venus as u16)));

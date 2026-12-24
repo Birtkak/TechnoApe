@@ -167,7 +167,7 @@ impl Server {
             if begins && rule.act == dials::Act::Alarm {
                 k.rings = dials::RINGS;
                 let line = format!("Alarm: {} {}", self.alarm_of(at, d), rule.mark(d));
-                self.to_near(p, ToClient::Notice(Notice::told(Tone::Bad, "alarm", &line)));
+                self.to_near(p, ToClient::Notice(Notice::told(Tone::Bad, format!("alarm:{at:?}"), &line)));
             } else if begins || k.owes && now {
                 // (someone in the doorway: again next second, until it has moved once)
                 k.owes = !self.swing_beside(at, rule.act == dials::Act::Open, changed);

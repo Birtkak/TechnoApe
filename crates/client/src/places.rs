@@ -467,7 +467,7 @@ mod tests {
     fn full(view: View, card: bool, lw: f32, lh: f32) -> Shown {
         let mut rows = vec![row(Pick::World(0), "Terra (3)", "You are here", 0, false)];
         rows.extend((0..30).map(|k| row(Pick::Waypoint(k), "a waypoint with quite a long name to it", "12.3 km", 1, true)));
-        rows.extend((1..7).map(|k| row(Pick::World(k), "Callisto", "No fuel at the station", 1, false)));
+        rows.extend((1..7).map(|k| row(Pick::World(k), "Callisto", "No fuel at station", 1, false)));
         let card = card.then(|| Card { title: "Mercury".into(), lines: LINES.map(|t| line(Sign::Fuel, t, WHITE)).to_vec(), acts: vec![(Act::Fly(6), "Fly here".into()), (Act::Mark, "Make a waypoint".into())], pic: Some(1) });
         let panel = (view == View::Factory).then(|| crate::factory::layout(crate::factory::frame(lw, lh), 5, 12)).map(|l| (l.frame, l.stuck));
         let ores = if view == View::Ore { ["copper", "iron", "tin", "lead", "gold", "uranium"].map(String::from).to_vec() } else { vec![] };

@@ -3,7 +3,8 @@
 //! answers to commands, and who comes and goes.
 use serde::{Deserialize, Serialize};
 
-/// The letters a title and what to do may have: a card is read at a glance (a test holds what the code writes to it).
+/// The letters a title and what to do may have: a card is read at a glance (a test holds the cards written out in the server to it; one made of
+/// names and lists may run on, to four lines).
 pub const TITLE: usize = 32;
 pub const TODO: usize = 60;
 
@@ -45,6 +46,11 @@ pub struct Notice {
 impl Notice {
     pub fn new(tone: Tone, about: impl Into<String>, title: impl Into<String>, todo: impl Into<String>) -> Notice {
         Notice { tone, about: about.into(), title: title.into(), todo: todo.into() }
+    }
+
+    /// How long its card stays, s: longer to read more.
+    pub fn stays(&self) -> f32 {
+        self.tone.stays() + self.todo.chars().count().saturating_sub(TODO) as f32 / 12.0
     }
 
     /// The whole of it on one line, for the opened chat, the log and a report.

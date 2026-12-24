@@ -226,16 +226,16 @@ impl Server {
         let m = self.world.block(back);
         let what = named(m);
         let line = if matches!(MACHINES.of(m).map(|r| r.kind), Some(Kind::Store { .. })) {
-            format!("it closes when the {what} behind it is down to 20 %, and opens at 90 %")
+            format!("switch set: closes when the {what} is down to 20 %, opens at 90 %")
         } else if engine::dials::of(m).is_some() {
-            format!("it follows the rule of the {what} behind it")
+            format!("switch set: follows the rule of the {what}")
         } else if RECIPES.furnace(m).is_none() && !self.chest_at(back) {
-            "it hangs on nothing: put its back against a chest, a silo, a machine or a battery".into()
+            "nothing behind the switch: put its back against a chest, a silo, a machine or a battery".into()
         } else if let Some(s) = set {
             let n = s.n as u32 * ITEMS.stack(s.item) as u32;
-            format!("it opens when the {what} behind it holds {n} {}, and closes at {}", ITEMS.name(s.item), n / 2)
+            format!("switch set: opens when the {what} holds {n} {}, closes at {}", ITEMS.name(s.item), n / 2)
         } else {
-            format!("it opens when the {what} behind it is full, and closes when that is half empty; use a thing on it to count that alone")
+            format!("switch set: opens when the {what} is full, closes when it is half empty. Use an item on it to count that alone")
         };
         self.clients[i].tell(Notice::told(Tone::Info, "goods", &line));
     }

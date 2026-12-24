@@ -2,6 +2,7 @@
 //! map as it does the station, comes in from above, is held on a clamp and goes wherever the huge one goes, its tanks filled from there. Jump,
 //! or another goal, takes it off again.
 //! shortcut: what stands on a huge ship weighs nothing for its engines, and on its way in a small one passes through whatever is there.
+use engine::notice::Tone;
 use super::ships::{bring, kind_of, minutes, Berth, Not, Plan, Ship};
 use super::*;
 use engine::rigid::Rigid;
@@ -215,7 +216,7 @@ impl Server {
             // (nobody at the helm: it lands by itself)
             (s.to, s.landing) = (None, s.pilot.is_none());
         }
-        self.tell_aboard(s, line);
+        self.tell_aboard(s, Tone::Info, "ship", line);
     }
 
     /// Ship `s` with its `body` a tick on while a huge ship holds it, `rise` its pilot's jump: it goes where that one goes, comes down on its clamp or
@@ -235,7 +236,7 @@ impl Server {
         } else {
             // (one on its way off comes down again, and where it was to go is asked anew over there)
             if on || a.leaves || rise && self.tick.is_multiple_of(TICK_HZ as u64) {
-                self.tell_aboard(s, "The big ship is under way: this ship stays on it until it is there.");
+                self.tell_aboard(s, Tone::Info, "ship", "The big ship is under way: this ship stays on it until it is there.");
             }
             (a.leaves, s.to, s.landing) = (false, Some(Goal::host(a.host).code()), false);
         }
@@ -284,13 +285,13 @@ impl Server {
                 Dock::Full => "Docked on the big ship, tanks full. Jump casts off.".into(),
                 _ => format!("Docked on the big ship. {} Jump casts off.", FUEL_THERE[(kind != ship::CHEMICAL) as usize]),
             };
-            self.tell_aboard(s, &line);
+            self.tell_aboard(s, Tone::Info, "ship", &line);
         }
         let Some(Goal::Via(t)) = s.to.map(Goal::of).filter(|_| fuel != Dock::Filling) else { return true };
         // (as asked now: that ship may have given less than was reckoned on)
         s.to = Some(Goal::host(a.host).code());
         let line = s.bind(&self.world.rows[t as usize].name, self.to_body(s, body, t as usize, s.aim.filter(|a| a.0 == t).map(|a| a.1), creative));
-        self.tell_aboard(s, &line);
+        self.tell_aboard(s, Tone::Info, "ship", &line);
         true
     }
 

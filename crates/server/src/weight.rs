@@ -28,7 +28,7 @@ impl Server {
             }
             let cent = |x: f64| (x * 100.0).round();
             if cent(now) != cent(was) {
-                self.announce(Notice::new(Tone::Info, "mass", format!("{} pulls less now", b.name), format!("{:.0} % of its mass is left", now * 100.0)));
+                self.announce(Notice::new(Tone::Info, "mass", format!("{} pulls {} now", b.name, if now < was { "less" } else { "more" }), format!("It has {:.0} % of the mass it began with", now * 100.0)));
             }
         }
     }

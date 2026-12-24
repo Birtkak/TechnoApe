@@ -671,5 +671,5 @@ fn a_meteorite_falls_by_itself_clear_of_homes_and_is_told_to_those_who_saw_it() 
         assert!(said(k).iter().filter(|t| t.starts_with("A meteorite fell")).all(|t| t.contains(&mf::way(c, eye, at))), "ape{k}: {:?}", said(k));
     }
     // (the two stand on opposite sides: one of them has it over the horizon)
-    assert!((0..2).any(|k| said(k).iter().any(|t| t.starts_with("a meteorite fell "))), "nobody saw it: {:?} {:?}", said(0), said(1));
+    assert!((0..2).any(|k| said(k).iter().any(|t| t.starts_with("A meteorite fell"))), "nobody saw it: {:?} {:?}", said(0), said(1));
 }

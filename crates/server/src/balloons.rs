@@ -259,7 +259,7 @@ impl Server {
         let p = self.world.block_centre(at);
         let line = engine::gravimeter::read(&self.world, &mut self.grav, at).line(p - self.world.bodies[at.body as usize].centre, engine::phys::up(&self.world, p));
         if let Some(c) = self.clients.iter().find(|c| c.player.id == id) {
-            c.tell(Notice::told(Tone::Info, "balloon", &line));
+            c.tell(Notice::told(Tone::Info, "gravimeter", &line));
         }
     }
 

@@ -2484,7 +2484,7 @@ name = "switch-and-breaker"
 age = "electric"
 title = "Switch and breaker"
 question = "One machine too many, and the cable burns. What stops that?"
-text = "Set a switch in a cable and right click it to cut the power behind it. A circuit breaker cuts it by itself above 20 kW, before a thick cable burns: take something off the line, then right click it to set it again."
+text = "Set a switch in a cable and right click it to cut the power behind it. A circuit breaker cuts it by itself above 20 kW: take a machine off the line, then right click it to set it again. It saves thick cable. Copper cable burns above 3600 W, so put fewer machines on that."
 known_by = ["have:switch", "have:circuit breaker"]
 group = "power"
 

@@ -102,8 +102,7 @@ impl Server {
                 if (p - w.bodies[b].centre).length() < w.bodies[b].radius + engine::world::AMP + phys::HOLD_M.max(2.0 * self.clients[ci].phys.vel.length() * phys::DT) {
                     let to = self.spawn();
                     self.put(ci, to, DVec3::X);
-                    let line = format!("{}'s ground cannot be loaded: back to the spawn", self.world.bodies[b].name);
-                    self.clients[ci].link.send(ToClient::Chat(line));
+                    self.clients[ci].tell(Notice::new(Tone::Bad, "world", "You are back at the spawn", format!("{}'s ground cannot be loaded", self.world.bodies[b].name)));
                 }
             }
         }

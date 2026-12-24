@@ -178,6 +178,7 @@ pub(super) struct Mill {
 impl Server {
     /// The place button on a windmill bearing: its blades gathered into a turning body, or a turning one stopped; told to the user.
     pub(super) fn use_bearing(&mut self, i: usize, at: Block, changed: &mut Vec<(Block, u16)>) {
+        let mut tone = Tone::Info;
         let line = match self.mills.iter().position(|m| m.bearing == at) {
             Some(k) => {
                 let moved = self.stop_mill(k, changed);
@@ -185,10 +186,13 @@ impl Server {
             }
             None => match self.start_mill(at, changed) {
                 Ok(m) => format!("the windmill turns: {} blades, {:.0} W in the wind there is now", m.blades, power(m.wind.0, m.wind.1, m.wind.2, m.radius, m.blades)),
-                Err(e) => e,
+                Err(e) => {
+                    tone = Tone::Care;
+                    e
+                }
             },
         };
-        self.clients[i].tell(Notice::told(Tone::Info, "windmill", &line));
+        self.clients[i].tell(Notice::told(tone, "windmill", &line));
     }
 
     /// The rotor in front of the bearing at `at` on side `front` (one end of its axle), as grid steps from it: from the cell on that end,

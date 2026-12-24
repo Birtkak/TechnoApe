@@ -38,7 +38,12 @@ impl Server {
         let body = hit.body as usize;
         self.lay_melt_sheet(body, Melt::whole(up, self.world.bodies[body].radius, reach, self.world.time));
         self.pouring.retain(|p| p.0.body != hit.body);
-        self.announce(Notice::new(Tone::Bad, "melt", format!("{}'s surface is melting", self.world.rows[body].name), format!("Get {SAFE_M} blocks under the ground within {:.0} s", engine::world::FRONT_S)));
+        // (what to do about it only to those on it)
+        for c in &self.clients {
+            let on = self.world.frame_at(c.phys.pos) == body;
+            let todo = if on { format!("Get {SAFE_M} blocks under the ground within {:.0} s", engine::world::FRONT_S) } else { String::new() };
+            c.tell(Notice::new(if on { Tone::Bad } else { Tone::Info }, "melt", format!("{}'s surface is melting", self.world.rows[body].name), todo));
+        }
     }
 
     /// Ground from `from` to `to` m round unit direction `up` melts: animals and builds on it burn (`burn_builds`),

@@ -80,7 +80,7 @@ impl Server {
         if let Some(c) = self.ships[k].hurts.coming {
             if !watched {
                 self.ships[k].hurts.coming = None;
-                self.tell_aboard(&self.ships[k], "Someone logged off: the meteoroid passes by.");
+                self.tell_aboard(&self.ships[k], Tone::Info, "hull", "Someone logged off: the meteoroid passes by.");
             } else if c.left > self.dt {
                 self.ships[k].hurts.coming = Some(Coming { left: c.left - self.dt, ..c });
             } else {
@@ -115,7 +115,7 @@ impl Server {
         let holed = block != *dg::SHIELD_ID && engine::pipes::FACES.iter().any(|d| s.cabin.contains(&(at + *d)));
         if !holed {
             let line = if block == *dg::SHIELD_ID { "The meteor shield broke the meteoroid up.".into() } else { format!("The meteoroid hit the {name} outside the cabin: no leak.") };
-            self.tell_aboard(s, &line);
+            self.tell_aboard(s, Tone::Info, "hull", &line);
             return Some(at);
         }
         if s.hurts.holes.len() < DANGERS.leak.most {
@@ -173,7 +173,7 @@ impl Server {
             1 => "one more to go".into(),
             n => format!("{n} more to go"),
         };
-        self.tell_aboard(&self.ships[k], &format!("{who} patched a hole: {more}."));
+        self.tell_aboard(&self.ships[k], Tone::Good, "hull", &format!("{who} patched a hole: {more}."));
         self.tell_dangers(k, None);
     }
 
@@ -251,7 +251,7 @@ impl Server {
         }
         let short = matches!(air, dg::Air::Lasts(t) if t < 60.0) && !s.hurts.short;
         if short {
-            self.tell_aboard(s, "Oxygen for under a minute: patch the hull or put a space suit on.");
+            self.tell_aboard(s, Tone::Bad, "air", "Oxygen for under a minute: patch the hull or put a space suit on.");
         }
         let h = &mut self.ships[k].hurts;
         h.short |= short;
@@ -264,7 +264,7 @@ impl Server {
             c.link.send(ToClient::Danger(None));
         }
         if !s.hurts.holes.is_empty() {
-            self.tell_aboard(s, "Landed: the hull is whole again.");
+            self.tell_aboard(s, Tone::Good, "hull", "Landed: the hull is whole again.");
         }
     }
 

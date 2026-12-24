@@ -1192,11 +1192,11 @@ impl App {
             return None;
         }
         self.guide.guides.of(engine::items::ITEMS.name(item))?;
-        Some(format!("Hold {} to ponder", self.guide_key()?))
+        Some(format!("Hold {} to ponder", self.guide_key_name()?))
     }
 
     /// The guide key's name, if it has one.
-    pub(crate) fn guide_key(&self) -> Option<String> {
+    pub(crate) fn guide_key_name(&self) -> Option<String> {
         settings::ACTS.iter().position(|d| d.key == "guide").and_then(|k| self.settings.binds[k].iter().flatten().next().map(|b| b.label()))
     }
 }

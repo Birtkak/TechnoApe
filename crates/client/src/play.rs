@@ -571,7 +571,7 @@ impl App {
         self.world.meter = self.inv.get(self.slot).copied().flatten().is_some_and(|s| engine::items::ITEMS.named("multimeter") == Some(s.item));
         let meter = self.world.meter;
         // (and a machine's own reading, [draft]: its casing's heat, its vacuum, a chip fab's air; a fab's body reads as the fab)
-        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body") || engine::recipes::RECIPES.furnace(m).is_some() || engine::boiler::formed(m);
+        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body") || engine::recipes::RECIPES.furnace(m).is_some() || engine::boiler::formed(m) || engine::multiblocks::formed(m).is_some();
         let cable = self.aim.map(|(b, _)| b).filter(|b| read(self.world.block(*b)) || engine::power::MACHINES.of(self.world.block(*b)).is_some_and(|m| meter || matches!(m.kind, engine::power::Kind::Wire { .. })));
         // (a pole line, [draft]: read as its own span, the reading told at its first pole)
         let cable = self.aim_line.map(|l| l.0).or(cable);
@@ -1643,7 +1643,7 @@ impl App {
                         "Mirror off"
                     }
                 };
-                self.note(say.into());
+                self.notice(engine::notice::Notice::told(engine::notice::Tone::Info, "mirror", say));
                 self.link.send(ToServer::Mirror(self.mirror));
             }
             // at a ship's helm: stand still beside what is looked at (the server finds what)
@@ -3993,7 +3993,7 @@ impl App {
             });
             // (a machine that stands still: where to read how it works)
             let stuck = matches!(l.what, edit::Look::Block(hit) if self.world.told_needs.is_some_and(|n| n.0 == hit));
-            let note = self.guide_key().filter(|_| stuck).map_or(l.note.clone(), |k| format!("{}, Hold {k}: how it works", l.note));
+            let note = self.guide_key_name().filter(|_| stuck).map_or(l.note.clone(), |k| format!("{}, Hold {k}: how it works", l.note));
             match l.what {
                 edit::Look::Block(hit) => {
                     let m = l.item.and_then(|i| engine::items::ITEMS.get(i)).map_or_else(|| edit::turned_of(self.world.block(hit)), |d| d.look);

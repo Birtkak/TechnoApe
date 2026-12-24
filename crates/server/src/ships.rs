@@ -681,7 +681,7 @@ impl Server {
         s.charge.retain(|x| !gone(&x.0));
         let v = s.flight.v;
         if airless {
-            self.tell_aboard(&self.ships[k], "The life support is gone, and the cabin's air with it.");
+            self.tell_aboard(&self.ships[k], Tone::Bad, "air", "The life support is gone, and the cabin's air with it.");
         }
         let c = &mut self.clients[i];
         c.inv_dirty |= !out.is_empty();
@@ -1235,7 +1235,7 @@ impl Server {
                     return Ok(Plan { to: Some(Goal::Via(t as u16).code()), landing: false, short: format!("{time}, one stop"), say: self.storm_ahead(say, secs + 75.0) });
                 }
                 if reaches(s.craft.tank, at) {
-                    return Err(Not::new("No fuel at the station", bring(y.is_some(), kind)));
+                    return Err(Not::new("No fuel at station", bring(y.is_some(), kind)));
                 }
             }
             let full = ship::reach(&s.craft, s.craft.tank);
@@ -1328,7 +1328,7 @@ impl Server {
 
     /// Client i out of docked ship k's seat into the space station.
     fn step_over(&mut self, i: usize, k: usize) {
-        let line = match self.aboard() {
+        let (tone, line) = match self.aboard() {
             Some((to, look)) => {
                 // (it waits for its pilot, wherever it was to go on to)
                 (self.ships[k].pilot, self.ships[k].to, self.ships[k].aim) = (None, Some(ship::STATION), None);
@@ -1337,11 +1337,11 @@ impl Server {
                 let c = &mut self.clients[i];
                 (c.seat, c.rides) = (None, false);
                 c.link.send(ToClient::Helm(None));
-                "Aboard the station. The yellow hatch brings you back."
+                (Tone::Info, "Aboard the station. The yellow hatch brings you back.")
             }
-            None => "The station's hatch is gone: no way in.",
+            None => (Tone::Care, "The station's hatch is gone. No way in."),
         };
-        self.clients[i].tell(Notice::told(Tone::Info, "ship", line));
+        self.clients[i].tell(Notice::told(tone, "ship", line));
     }
 
     /// Whether the station's hatch leads client i into the ship docked there: one who came out of it. After a restart nobody is known to have:
@@ -1423,19 +1423,19 @@ impl Server {
                 Dock::Full => "Docked, tanks full.".into(),
                 _ => format!("Docked. No fuel for this ship here, it has {share:.0} %. {}", bring(s.yard.is_some(), kind)),
             };
-            self.tell_aboard(s, &line);
+            self.tell_aboard(s, Tone::Info, "ship", &line);
         }
         let Some(Goal::Via(t)) = s.to.map(Goal::of).filter(|_| dock != Dock::Filling) else { return };
         // (as asked now: the station may have given less than was reckoned on)
         s.to = Some(ship::STATION);
         let line = s.bind(&self.world.rows[t as usize].name, self.to_body(s, body, t as usize, s.aim.filter(|a| a.0 == t).map(|a| a.1), creative));
-        self.tell_aboard(s, &line);
+        self.tell_aboard(s, Tone::Info, "ship", &line);
     }
 
-    /// A line to everyone aboard ship `s`.
-    pub(super) fn tell_aboard(&self, s: &Ship, line: &str) {
+    /// A card to everyone aboard ship `s`, about `about`.
+    pub(super) fn tell_aboard(&self, s: &Ship, tone: Tone, about: &str, line: &str) {
         for c in self.clients.iter().filter(|c| s.pilot == Some(c.player.id) || s.riders.contains_key(&c.player.name)) {
-            c.tell(Notice::told(Tone::Info, "ship", line));
+            c.tell(Notice::told(tone, about, line));
         }
     }
 
@@ -1853,13 +1853,13 @@ impl Server {
         if s.airs != Some(airs) {
             s.airs = Some(airs);
             let line = match airs {
-                Airs::Good => format!("Life support: the cabin's {} m3 are fit to breathe.", s.cabin.len()),
-                Airs::Leaks => "No air: the cabin is open. Wear a suit.".into(),
-                Airs::Dry if s.craft.orbit => "No air: life support needs an oxygen tank from the yard's store. Wear a suit.".into(),
-                Airs::Dry => "No air: life support needs an oxygen tank. Wear a suit.".into(),
+                Airs::Good => "The cabin has air. You need no suit in here",
+                Airs::Leaks => "No air: the cabin is open. Wear a suit.",
+                Airs::Dry if s.craft.orbit => "No air: life support needs an oxygen tank from the yard's store. Wear a suit.",
+                Airs::Dry => "No air: life support needs an oxygen tank. Wear a suit.",
             };
             for c in self.clients.iter().filter(|c| s.riders.contains_key(&c.player.name)) {
-                c.tell(Notice::told(Tone::Care, "ship", &line));
+                c.tell(Notice::told(if airs == Airs::Good { Tone::Good } else { Tone::Bad }, "air", line));
             }
         }
         self.ships[k] = s;
@@ -2080,14 +2080,14 @@ impl Server {
             // (to the station over another body it goes over that body first)
             let over = if t.docks() { berth.as_ref().map(|b| b.over as u16) } else { t.body() };
             let Some(t) = over else {
-                self.tell_aboard(s, gone(s));
+                self.tell_aboard(s, Tone::Info, "ship", gone(s));
                 (s.to, s.landing) = (None, true);
                 return 0.0;
             };
             // (a huge ship may have gone on to another world since: whether the engines and the tanks reach it there is asked again)
             if let Some(h) = s.to.and_then(|t| if let Goal::Host(n) = Goal::of(t) { self.host(n) } else { None }) {
                 if let Err(not) = self.to_host(s, h, false, body) {
-                    self.tell_aboard(s, &format!("Big ship: {}. {} The ship lands.", not.short, not.say));
+                    self.tell_aboard(s, Tone::Care, "ship", &format!("Big ship: {}. {} The ship lands.", not.short, not.say));
                     (s.to, s.landing) = (None, true);
                     return 0.0;
                 }
@@ -2207,15 +2207,15 @@ impl Server {
         s.sunk &= high < floor + OVER_AIR;
         if s.craft.orbit && !in_gas && !a.round && !s.sunk && world.bodies[near].air && high < floor + 50.0 {
             s.sunk = true;
-            self.tell_aboard(s, "The air starts here: this ship is too big to go any lower");
+            self.tell_aboard(s, Tone::Care, "depth", "The air starts here: this ship is too big to go any lower");
         }
         if in_gas && !s.craft.orbit {
             let now = world.altitude(body.pos);
             let sank = |to: f64| now < to && high >= to;
             if sank(AIR_IN) && s.craft.thrust < (s.craft.dry + s.flight.fuel) * pull.length() * ENOUGH {
-                self.tell_aboard(s, &format!("{} pulls harder than these engines push: the ship is sinking", world.bodies[near].name));
+                self.tell_aboard(s, Tone::Bad, "depth", &format!("{} pulls harder than these engines push: the ship is sinking", world.bodies[near].name));
             } else if sank(floor + 150.0) {
-                self.tell_aboard(s, "The hull groans: it goes no deeper than this");
+                self.tell_aboard(s, Tone::Bad, "depth", "The hull groans: it goes no deeper than this");
             }
         }
         let down = s.flight.v.dot(up) <= 0.05 && s.flight.v.length() < 0.5 && land && (self.hits(body, &s.shell, up, -up * 0.12) || sea(body.pos, -up * 0.12));
@@ -2257,7 +2257,7 @@ impl Server {
         } else if docks {
             body.shape();
             let Some(berth) = self.goal_berth(s, body) else {
-                self.tell_aboard(s, gone(s));
+                self.tell_aboard(s, Tone::Info, "ship", gone(s));
                 (s.cross, s.to, s.landing) = (None, None, true);
                 return;
             };

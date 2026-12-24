@@ -94,7 +94,7 @@ fn the_cranes_build_a_ship_from_a_plan() {
     drain(&l);
     s.touch(0, id, helm);
     let said = chat(&l);
-    assert!(said.iter().any(|t| t.starts_with("The ship is saved")), "{said:?}");
+    assert!(said.iter().any(|t| t.starts_with("Ship saved on the plan")), "{said:?}");
     let plan = s.clients[0].slots[0].unwrap();
     assert_eq!(robots::tool(plan), Some(robots::Tool::Lay));
     assert_eq!(s.bots.drawn[&plan.payload].cells.len(), ship.len());
@@ -118,7 +118,7 @@ fn the_cranes_build_a_ship_from_a_plan() {
     s.touch(0, id, floor);
     let got = drain(&l);
     let said: Vec<String> = got.iter().filter_map(|m| m.told()).collect();
-    assert!(said.iter().any(|t| t.starts_with("The cranes build this ship") && t.contains("Put this in the elevator's hold")), "{said:?}");
+    assert!(said.iter().any(|t| t.starts_with("The cranes build this ship") && t.contains("Put in the elevator's hold")), "{said:?}");
     let told = got.iter().find_map(|m| if let ToClient::Slipway { body, dims, cells, .. } = m { Some((*body, *dims, cells.iter().filter(|m| **m != AIR).count())) } else { None });
     assert_eq!(told, Some((id, [24, 9, 9], ship.len())));
     // nothing in the store: nothing is built, and they say so once
@@ -339,7 +339,7 @@ fn the_cranes_keep_ships_apart_and_refuse_what_makes_no_ship() {
     s.lay_in_yard(0, k, 1, 0, helms[0].x).unwrap();
     run(&mut s, 2.0);
     let said = chat(&l);
-    assert!(said.iter().any(|t| t.contains("11 blocks. 1 are left out")), "{said:?}");
+    assert!(said.iter().any(|t| t.starts_with("The ship is built. 1 of 12 blocks left out")), "{said:?}");
     // the store's slots are the plan's while the cranes build
     let other: Vec<Slot> = (0..items::CHEST_SLOTS).map(|j| (j < 6).then(|| Stack::new(BLOCKS.id("steel") + j as u16, 1))).collect();
     s.clients[0].creative = false;
