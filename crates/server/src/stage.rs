@@ -1,6 +1,7 @@
 //! `/stage` ([draft]): a ship put straight into a flight that takes minutes to reach by hand, to look at or to film: over the air on its path, turned by hand,
-//! or falling to its crash. A developer's tool, as `/windmill`.
+//! on its way to another world, or falling to its crash. A developer's tool, as `/windmill`.
 use super::*;
+use crate::ships::trip;
 use engine::ship;
 
 /// How high the flights begin, m over the ground's datum: over the air, where the path is drawn.
@@ -11,17 +12,25 @@ const DROP: f64 = 60.0;
 /// How far behind them it is built, m.
 const BEHIND: f64 = 40.0;
 const HARD: f64 = 45.0;
+/// How far on its trip one is that is on its way to another world, s.
+const OUT_S: f64 = 60.0;
 
 impl Server {
-    /// `/stage orbit`, `fall` or `hand` puts client i (in creative) in the ready-made ship's seat up there; `crash` [m/s] lets one fall ahead of it.
+    /// `/stage orbit`, `fall` or `hand` puts client i (in creative) in the ready-made ship's seat up there; `trip` [a world] in one with pods, a garden and a
+    /// telescope aboard, on its way there; `crash` [m/s] lets one fall ahead of it.
     pub(super) fn stage(&mut self, i: usize, what: &str, speed: Option<&str>, changed: &mut Vec<(Block, u16)>) -> String {
-        const USAGE: &str = "usage: /stage orbit, fall or hand   in a ship over the air; /stage crash [m/s]   one that falls ahead of you";
-        let speed = match speed.map(|s| s.parse::<f64>()) {
+        const USAGE: &str = "usage: /stage orbit, fall or hand   in a ship over the air; /stage trip [Mars]   on its way there; /stage crash [m/s]   one that falls ahead of you";
+        // (the world it goes to: Mars, a trip long enough for all there is to do on it)
+        let to = (what == "trip").then(|| self.world.rows.iter().position(|r| r.name.eq_ignore_ascii_case(speed.unwrap_or("Mars"))));
+        if to == Some(None) {
+            return USAGE.into();
+        }
+        let speed = match speed.filter(|_| to.is_none()).map(|s| s.parse::<f64>()) {
             None => HARD,
             Some(Ok(v)) if (1.0..=300.0).contains(&v) => v,
             _ => return USAGE.into(),
         };
-        if !["orbit", "fall", "hand", "crash"].contains(&what) {
+        if !["orbit", "fall", "hand", "trip", "crash"].contains(&what) {
             return USAGE.into();
         }
         let c = &self.clients[i];
@@ -42,7 +51,7 @@ impl Server {
         if what == "crash" {
             self.clients[i].phys.pos -= phys::tangent(look, phys::up(&self.world, feet), DVec3::X) * BEHIND;
         }
-        let told = self.order(i, "structure ship", changed);
+        let told = self.order(i, if to.is_some() { "structure trip-ship" } else { "structure ship" }, changed);
         self.clients[i].phys.pos = feet;
         let Some(helm) = changed[old..].iter().find(|c| ship::is_helm(c.1)).map(|c| c.0) else { return told };
         let up = phys::up(&self.world, self.world.block_centre(helm));
@@ -73,6 +82,23 @@ impl Server {
             self.put(i, feet, look);
             self.clients[i].link.send(ToClient::Helm(None));
             return format!("it strikes ahead of you at some {speed:.0} m/s");
+        }
+        if let Some(to) = to.flatten() {
+            let (cells, at) = (b.cells.clone(), b.pos);
+            let unit = s.chests.iter().position(|c| ship::is_air(b.cell(c.0)));
+            let Some(all) = trip(&self.world, &cells, near, to, s.craft.orbit) else { return "that ship does not get there".into() };
+            // (a minute out, with a tank of air)
+            let off = self.world.to_inertial(at) - self.world.pose(near, self.world.time).centre;
+            let s = &mut self.ships[k];
+            (s.to, s.cross) = (Some(to as u16), Some(ship::Crossing { from: near as u16, to: to as u16, off, gone: OUT_S.min(all / 4.0), all }));
+            s.flight.fuel = s.craft.tank;
+            if let Some(n) = unit {
+                let tank = ITEMS.named("oxygen tank").expect("an item");
+                let left = items::give(&mut s.chests[n].1, Stack::new(tank, 1));
+                *self.item_made.entry(tank).or_default() += 1 - left as i64;
+            }
+            self.sit_helm(i, k);
+            return format!("on the way to {}: the down key gets you up", self.world.rows[to].name);
         }
         b.pos = mid + (b.pos - mid).normalize() * (self.world.bodies[near].radius + HIGH);
         let p = b.pos;

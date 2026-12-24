@@ -856,6 +856,8 @@ impl App {
             g.bodies[crate::rigid::EYE_SLOT] = b;
         }
         gpu.queue.write_buffer(&gpu.globals, 0, bytemuck::bytes_of(&g));
+        self.see_rocks(cf, p.pos, vp, &view.planes, sun, sun_light);
+        let gpu = self.gpu.as_ref().unwrap();
         self.slots.sweep(self.streamer.frame);
         lists.upload(gpu);
 
@@ -1275,6 +1277,10 @@ fn map_hides_world(menu: Option<Menu>, hud: bool, map_world: bool) -> bool {
 }
 
 impl App {
+    /// The map covers the whole screen now: the world behind it is not drawn.
+    pub(crate) fn map_only(&self) -> bool {
+        map_hides_world(self.menu, self.args.get("hud", 1) == 1, self.args.get("map_world", 0) != 0)
+    }
     /// Hand drawn at lower right: `hand_shown` unless hidden (spectator, third person, telescope, dev scope).
     pub(crate) fn hand_shown_now(&self) -> bool {
         hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && (!self.spectator || self.watched_id().is_some()) && !self.third() && self.scope.is_none() && self.drone.is_none() && self.avatar.is_none() && !self.looking && self.helm.is_none() && self.rover_in().is_none_or(|r| r.1 != 0)

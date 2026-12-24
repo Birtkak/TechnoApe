@@ -549,6 +549,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   behind its start (at its level or one up) puts items on it one by one, on two lanes (ADR 0556): 16 a second at full power; the machine or chute at its end
   takes what comes, and while it is full the line stands packed. A chest, a fridge or a silo gives and takes by a `funnel` alone (below). A belt run into another's side fills the lane on its side, so two feeders fill a lane each. Throw a
   stack on a turning belt and it goes on item by item. The place button on a belt takes what lies on that block; walking along it takes nothing.
+- The `fast conveyor` ([draft]; `["CRC", "SMS", "CRC"]`: 4 conveyors, 2 rubber, 2 steel plates, an electric motor make 4): a conveyor with a rubber belt and yellow cleats,
+  4 metres a second and 32 items a second at full power, 30 W by wire. It is laid, turned and fed as the conveyor is and joins with it; the slower of two in a row sets the
+  pace. A sorter it feeds keeps up with it; funnels do too. Ctrl+U over an old line swaps its belts for it and leaves what lies on them. `/give fast conveyor 64`.
+  Check: `cargo test -p engine a_fast_belt`, `cargo test -p server an_old_line_becomes_a_fast_one`.
 - The `funnel` (ADR 0613; `["PCP", " P "]`: 3 planks and a copper ingot make 2) moves things between a chest and a belt, no power of its own. Set it on the belt beside
   the chest (the chest at the belt's level or one up), or in line between the two: it finds the chest and the way by itself, out over a belt's start, in over its end.
   Its wide end takes and its narrow end gives, as the yellow arrows point; the place button on it turns the way round (with a block in hand that is placed). On a belt that
@@ -730,6 +734,21 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   outside the hull stops one, as does any block outside the cabin's own walls. A solar storm comes through a ship's walls by their weight: behind one
   wall of ship hull a whole one just makes you sick, between full tanks it does nothing. Nothing strikes or leaks while anyone aboard is logged off, and landing closes
   the holes. `/shiphit` (creative) sends one at the ship you are in. Check: `cargo test -p server tests::dangers`, `cargo test -p engine dangers::`.
+- Things break on a long trip ([draft], `[fault]` in `data/dangers.toml`): rarely on the way to Luna, about two on a trip to Mars, five to Jupiter; none with somebody aboard logged off, and
+  none in a ship with no cabin. A coolant leak in a cabin wall halves the ship's speed; a short circuit stops a life support after two minutes (a second one goes on). Each is marked in
+  the ship and named at the top of the screen. The place button on the spot, 12 times, mends it; with a `copper pipe` (leak) or a `copper wire` (short circuit) in the pack 3 times. A builder robot
+  in a robot station aboard does it by itself in 20 s. A ship whose engines push twice what it needs leaks half as often. `/shipfault [coolant, short]` (creative) breaks something.
+- Life on a long flight ([draft], `data/voyage.toml`; all of it works in any ship with a cabin):
+  `sleeping pod` (`["PGP","PBP","PWP"]`: hull panel, glass, bed, wiring harness; two blocks long): the place button lies down in it, jump or the down key gets up. Between two worlds, with everyone
+  aboard in one, the trip runs up to 100 times as fast, so any takes about half a minute; the rest of the world goes on at its own pace. The crew is woken 45 s before the end, and
+  at once when something needs hands that no robot sees to. What the ship does on the way (its garden, repairs, meteoroids, oxygen lost) goes on at the ship's pace.
+  `garden bed` (`["LDL","PWP"]`: electric lamp, dirt, hull panel, water bucket; makes 2): the place button with a crop in hand plants it, and picks what is ripe, which is sown again. It
+  needs no water and no sun, and grows twice as fast as a field; on the ground too.
+  A `star telescope` standing in the ship: the place button looks through it, past the hull and straight at the world the ship flies to, and stays on it as the ship turns; hold the dig button on the world the ship flies to and every 8 s an ore body near the sight is on everyone's
+  map, the largest from far off, smaller ones nearer. `ship window`s side by side have no bars between them.
+  To see it at once: `/stage trip` (creative, on the ground; `/stage trip Luna` for another world) puts you in a ship with all of it a minute after it set out, `/shipfault` breaks something. Off-screen the act `aboard:<name>` turns the look to
+  the nearest such block (`acts="2:say:/playmode creative,8:say:/stage trip,16:R,22:aboard:sleeping pod,27:R"`).
+  Check: `cargo test -p server tests::voyage`, `cargo test -p engine voyage::`.
 - Airships (ADR 0612, hold G on the airship wheel for its Ponder page): build a bag of `balloon cloth` (8 plant fibre make 24; red, black, green and orange with berries, charcoal, a copper
   nugget or clay), any shape, a round one too (cloth holds to cloth corner to corner), closed at the top and sides and open below. Join a deck to it with a `balloon burner` under the opening and an `airship wheel`. Put wood,
   charcoal or coal in the burner and use the wheel: jump climbs, the down key sinks and lands, let go and it hangs in the wind. The strip on top says how hot the bag is and how long the fuel
@@ -851,6 +870,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - **Ice volcanoes**: red dots, as Venus's vents, with slush for lava. `/erupt` and `/erupt go` work there.
 - **Fuel works** (beside a lake; ice and 16 empty canisters make 16 of rocket fuel) and **plastic works** (2 soot sand make 32 plastic).
 - `murk=0` leaves Titan's and Venus's haze out, `jets=0` the drawn jets and geysers.
+- Asteroids drift by on every long trip: thick between Mars and Jupiter and past Neptune, a few everywhere else. They are scenery: a ship goes through
+  them. Pictures: `run=stand trip=Terra,Jupiter,540 yaw=35` looks out of a fusion ship 540 s into that crossing (yaw 0: ahead); `rocks=0` leaves them
+  out, `rocks_speed=` shows them as from a ship that fast (m/s).
 - Many pictures of one load: `run=stand stops=<file> shot=out/x.png`, a line a picture: `name body=17 at=x,y,z eye=4 pitch=-4 yaw=90 sun=30
   settle=6`; what a line leaves out stays as before. `sun=` picks the time by the sun's height; `over=saturn,14,90` picks the place, where that
   world stands 14 degrees up (`over=sun,...` the sun, `over=magnet,75` the stand's own northern magnetic pole, the side counted from midnight); `over=saturn,14,sun`

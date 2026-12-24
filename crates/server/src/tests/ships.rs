@@ -198,7 +198,7 @@ fn the_autopilot_flies_to_luna_and_lands() {
             run(&mut s, 1.5);
             let told = drain(&l[0]);
             assert_eq!(slots(&told).unwrap()[5].unwrap().n, 7);
-            assert!(told.iter().any(|m| matches!(m, ToClient::Voyage { to, eta } if *to == luna as u16 && *eta > 10.0)), "how long yet");
+            assert!(told.iter().any(|m| matches!(m, ToClient::Voyage { to, eta, .. } if *to == luna as u16 && *eta > 10.0)), "how long yet");
             assert!(feet.distance(s.clients[0].phys.pos) > 1000.0, "all the while it flies");
         }
         if t == 60.0 {
@@ -773,7 +773,7 @@ fn life_support_keeps_the_cabin_in_flight() {
     assert_eq!(wall, BLOCKS.id("ship hull"));
     body.set_cell(hole, AIR);
     run(&mut s, 1.5);
-    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.contains("the cabin is open")));
+    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.to_lowercase().contains("the cabin is open")));
     s.world.rigid.get_mut(id).unwrap().set_cell(hole, wall);
     run(&mut s, 1.5);
     assert!(s.clients[0].aired);
@@ -1830,7 +1830,8 @@ fn a_ship_tours_the_worlds_through_a_restart_on_every_trip() {
         l.send(ToServer::Bound(Some(to as u16)));
         let (mut t, mut again) = (0.0, false);
         while !s.ships.is_empty() && !(again && s.ships[0].still > 0.0 && s.ships[0].cross.is_none()) {
-            assert!(t < 2400.0, "to {name}: still on its way, {:?}", chat(&l));
+            // (nobody mends its leaks: they halve its speed, `dangers`)
+            assert!(t < 4800.0, "to {name}: still on its way, {:?}", chat(&l));
             run(&mut s, 0.5);
             t += 0.5;
             let Some(k) = s.ships.first() else { break };
@@ -2094,7 +2095,7 @@ fn a_ship_draws_its_legs_up_and_lands_on_them() {
 /// `/stage` puts its player straight into a flight: one that goes round, one that comes down, one turned by hand; and lets a ship crash ahead of who looks on.
 #[test]
 fn a_flight_and_a_crash_are_staged() {
-    for what in ["orbit", "fall", "hand", "crash"] {
+    for what in ["orbit", "fall", "hand", "trip", "crash"] {
         let (tx, rx) = channel();
         let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
         let (l, sv) = local();
@@ -2129,6 +2130,22 @@ fn a_flight_and_a_crash_are_staged() {
             continue;
         }
         run(&mut s, 2.0);
+        if what == "trip" {
+            // up from the helm, into a pod: the only one aboard, so the trip goes by
+            assert_eq!(s.world.rows[s.ships[0].cross.unwrap().to as usize].name, "Mars");
+            for down in [true, false] {
+                l.send(ToServer::Input(Input { down, ..Default::default() }));
+                run(&mut s, 0.3);
+            }
+            let b = s.world.rigid.get(s.ships[0].body).unwrap();
+            let d = b.dims;
+            let pod = (0..b.cells.len() as i32).map(|n| glam::IVec3::new(n % d.x, n / d.x % d.y, n / (d.x * d.y))).find(|c| engine::voyage::is_pod(b.cell(*c))).expect("a pod aboard");
+            assert!(s.clients[0].seat.is_none() && s.clients[0].aired);
+            l.send(ToServer::Touch { id: s.ships[0].body, at: pod.to_array() });
+            run(&mut s, 2.0);
+            assert!(s.ships[0].trip.pace > 5.0, "{:?}", drain(&l).iter().filter(|m| matches!(m, ToClient::Chat(_))).collect::<Vec<_>>());
+            continue;
+        }
         let h = drain(&l).into_iter().rev().find_map(|m| if let ToClient::Helm(Some(h)) = m { Some(h) } else { None }).expect("at the helm");
         assert_eq!((h.path.unwrap().stays(), h.steer.is_some()), (what == "orbit", what == "hand"), "{what}: {h:?}");
     }

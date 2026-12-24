@@ -43,8 +43,9 @@ fn every_other_world_has_its_caves() {
         }
     }
     println!("{made:?}");
-    // (a moon with no ground of its own yet has no caves; Mars's two are too small here, `hollows_made` sees them full size)
-    let there = |k: &Kind| !k.whole() || k.bodies.iter().any(|&i| w.bodies[i].baked_seed().is_some() && w.bodies[i].radius > 100.0);
+    // (a moon with no ground of its own yet has no caves; Mars's two are too small here, and Titan's ice volcanoes, which erupt since they are
+    // marked and keep caves off their mouths: `hollows_made` sees them full size, 16 tubes on Titan at 12288)
+    let there = |k: &Kind| k.name != "cold lava tube" && (!k.whole() || k.bodies.iter().any(|&i| w.bodies[i].baked_seed().is_some() && w.bodies[i].radius > 100.0));
     let none: Vec<&String> = CAVES.kinds.iter().filter(|k| k.shape.drawn() && there(k) && !made.get(k.name.as_str()).is_some_and(|&n| n > 0)).map(|k| &k.name).collect();
     assert!(none.is_empty(), "no {none:?} on any world: {made:?}");
 }

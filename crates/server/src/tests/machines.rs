@@ -1962,14 +1962,18 @@ fn one_wired_belt_runs_the_whole_line() {
 #[test]
 #[ignore = "a measurement"]
 fn cost_of_three_thousand_wired_belts() {
-    for n in [0, 3000] {
+    for (n, name) in [(0, ""), (3000, "conveyor"), (3000, "fast conveyor"), (3000, "sorter")] {
         let (mut s, _l) = server_with(1);
         let (_, air) = on_land(&s);
-        let edits: Vec<(Block, u16)> = (0..n).map(|k| (Block { pos: air.pos + glam::IVec3::new(k % 30 - 15, k / 30 - 50, 20), ..air }, BLOCKS.id("conveyor"))).collect();
+        let edits: Vec<(Block, u16)> = (0..n).map(|k| (Block { pos: air.pos + glam::IVec3::new(k % 30 - 15, k / 30 - 50, 20), ..air }, BLOCKS.id(name))).collect();
         for &(b, m) in &edits {
             s.world.set_block(b, m);
         }
         wired(&mut s, Block { pos: air.pos + glam::IVec3::new(-16, -50, 20), ..air }, &edits);
+        // (more than a flywheel gives, for the fast ones)
+        let more = (Block { pos: air.pos + glam::IVec3::new(-16, -49, 20), ..air }, BLOCKS.id("dev generator"));
+        s.world.set_block(more.0, more.1);
+        s.note_power(&[more]);
         wait(&mut s, 3.0);
         let mut ms: Vec<f64> = (0..200).map(|_| {
             let t = std::time::Instant::now();
@@ -1977,7 +1981,7 @@ fn cost_of_three_thousand_wired_belts() {
             t.elapsed().as_secs_f64() * 1000.0
         }).collect();
         ms.sort_by(f64::total_cmp);
-        eprintln!("{n} belts ({} running): a tick p50 {:.2} ms, p90 {:.2}, max {:.2}", s.world.turning.len(), ms[100], ms[180], ms[199]);
+        eprintln!("{n} belts {name} ({} running): a tick p50 {:.2} ms, p90 {:.2}, max {:.2}", s.world.turning.len(), ms[100], ms[180], ms[199]);
     }
 }
 
@@ -2671,6 +2675,43 @@ fn a_sorter_without_a_filter_splits_evenly() {
     // (what lies on the belt past the sorter and on it stays: eight and two a lane)
     let side = got(&s, at(2, 2));
     assert!(side >= 64 - 8 - 4, "{side} of 64");
+}
+
+/// On a fast line a sorter with nothing set still sends all aside once the way on is full, one and a half times what a plain line brings, and
+/// loses nothing.
+#[test]
+fn a_sorter_on_a_fast_line_keeps_up_and_never_jams() {
+    let (mut s, _l) = server_with(1);
+    s.clients.clear();
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32| Block { pos: air.pos + glam::IVec3::new(i, j, 6), ..air };
+    for (b, n) in [(at(0, 0), "chest"), (at(1, 0), "fast conveyor"), (at(2, 0), "sorter"), (at(3, 0), "fast conveyor"), (at(4, 0), "chest"), (at(2, 1), "fast conveyor 1"), (at(2, 2), "chest")] {
+        s.world.set_block(b, BLOCKS.id(n));
+        if n != "chest" {
+            s.world.turning.insert(b, engine::shaft::LEVEL1 + 2);
+        }
+    }
+    super::funnels::fit(&mut s, &[at(0, 0), at(1, 0), at(3, 0), at(4, 0), at(2, 1), at(2, 2)]);
+    let log = ITEMS.named("log").unwrap();
+    let logs = |n: usize| (0..items::CHEST_SLOTS).map(|k| (k < n).then(|| Stack::new(log, 64))).collect::<Vec<_>>();
+    let stone = vec![Some(Stack::new(BLOCKS.id("stone"), 64)); items::CHEST_SLOTS];
+    let run = |s: &mut Server, secs: f64| (0..(secs * TICK_HZ) as usize).for_each(|_| {
+        s.tick += 1;
+        s.conveyors();
+    });
+    let got = |s: &Server, b: Block| s.chests.get(&key(b)).map_or(0, |c| count(c, "log"));
+    let lies = |s: &Server| s.world.belts.stacks().count() as u32;
+    // both ways full, then the side opens
+    s.chests.insert(key(at(0, 0)), logs(8));
+    s.chests.insert(key(at(4, 0)), stone.clone());
+    s.chests.insert(key(at(2, 2)), stone);
+    run(&mut s, 5.0);
+    s.chests.insert(key(at(2, 2)), vec![None; items::CHEST_SLOTS]);
+    run(&mut s, 10.0);
+    let side = got(&s, at(2, 2));
+    eprintln!("{} a second aside", side as f64 / 10.0);
+    assert!(side > 240, "{side} in ten seconds");
+    assert_eq!(got(&s, at(0, 0)) + side + lies(&s), 8 * 64);
 }
 
 /// The lift ([draft]): used without power it says so; powered, it carries the ape sitting on its floor up its shaft at 2 m/s to the

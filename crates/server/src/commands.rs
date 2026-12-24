@@ -1012,15 +1012,15 @@ impl Server {
                     Some((p, look)) => {
                         // (`/goto jupiter -5000`: that many metres over a gas planet's cloud tops, under them less than 0, to its bed)
                         let deep = self.world.find(&to).filter(|&b| self.world.rows.get(b).is_some_and(|r| r.deep.is_some()));
-                        // (`/goto jupiter storm`: over the thick of its great storm)
+                        // (`/goto jupiter storm`: in the thick of its great storm)
                         if let Some((b, d)) = deep.filter(|_| w.get(2) == Some(&"storm")).and_then(|b| Some((b, self.world.storm_way(b)?))) {
                             if !self.clients[i].creative && !self.clients[i].spectator {
                                 return "going into the storm is creative's: /playmode creative first".into();
                             }
-                            let up = self.world.bodies[b].centre + d * (self.world.bodies[b].radius + OVER_CLOUDS / 2.0);
+                            let up = self.world.bodies[b].centre + d * (self.world.bodies[b].radius - 100.0);
                             self.goto_off(i);
                             self.put(i, up, DVec3::Z.cross(d));
-                            return format!("over the great storm of {}", self.world.bodies[b].name);
+                            return format!("in the great storm of {}", self.world.bodies[b].name);
                         }
                         let p = match (deep, w.get(2).and_then(|h| h.parse::<f64>().ok()).filter(|h| h.abs() <= 1e6)) {
                             (Some(_), Some(_)) if !self.clients[i].creative && !self.clients[i].spectator => return "going that deep is creative's: /playmode creative first".into(),
@@ -1297,6 +1297,23 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let warn = engine::dangers::DANGERS.meteoroid.warn_s;
                 self.meteoroid_comes(k, (engine::dangers::Meteoroid { at: 0.0, seed }, warn));
                 format!("a meteoroid is on its way: {warn:.0} s")
+            }
+            Some("shipfault") => {
+                // something broken aboard, to be tried (`dangers`): what the asker names, or either
+                let c = &self.clients[i];
+                if !c.creative && !c.spectator {
+                    return "/shipfault is a playtest's: /playmode creative first".into();
+                }
+                let what = match w.get(1).copied() {
+                    None => None,
+                    Some("coolant") => Some(engine::dangers::Broken::Coolant),
+                    Some("short") => Some(engine::dangers::Broken::Short),
+                    Some(_) => return "usage: /shipfault [coolant, short]".into(),
+                };
+                let Some(k) = self.ships.iter().position(|s| s.riders.contains_key(&c.player.name) && !s.launch.stands()) else { return "you are in no ship in flight".into() };
+                let (was, seed) = (self.ships[k].hurts.faults.len(), self.tick0.wrapping_add(self.tick).wrapping_mul(0x9e37_79b9_7f4a_7c15));
+                self.breaks(k, &engine::dangers::Strain { at: 0.0, roll: 0.0, seed }, what);
+                if self.ships[k].hurts.faults.len() > was { "something broke".into() } else { "nothing here can break: it takes a closed cabin with life support, and two faults are the most".into() }
             }
             Some("strike") => {
                 // lightning ([draft]) on the ground `m` metres ahead (40 if left out): what it meets, as a storm's would

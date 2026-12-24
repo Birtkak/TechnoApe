@@ -1,0 +1,38 @@
+# sleeping pod (a draft of Claude's, listed in data/drafts.txt; drawn by tools/voyage-models.py), painted boxes at 32 px a metre:
+# the pod in hand
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 3.0, 1.5]
+size = [14, 3, 29]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [10.0, 6.0, 2.0]
+size = [12, 1, 28]
+uv = [0, 34]
+
+[[part.boxes]]
+at = [8.0, 5.0, 1.0]
+size = [2, 4, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [22.0, 5.0, 1.0]
+size = [2, 4, 30]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [9.0, 9.0, 2.0]
+size = [14, 2, 9]
+uv = [80, 34]
+
+[[part.boxes]]
+at = [8.5, 4.9, 29.25]
+size = [15, 8, 2]
+uv = [126, 34]

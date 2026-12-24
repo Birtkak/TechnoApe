@@ -161,9 +161,11 @@ impl App {
         let wind = deep.map_or(wind, |a| crate::deep::wind(&a, self.me.vel));
         if let Some((a, d)) = deep.and_then(|a| Some((a, self.world.rows[a.body].deep.as_ref()?))) {
             for far in self.deep.thunder(wt, d, a.over, a.rage) {
-                self.audio.play("thunder", None, (1.5 - far / 1500.0).clamp(0.2, 1.3) as f32, 1.0, false);
-                if a.rage > 0.0 && far < 500.0 {
-                    self.audio.play("thunder.near", None, (1.3 - far / 600.0) as f32, 1.0, false);
+                // (a near bolt rolls by itself: the far one's roll under it only half, or a storm's many melt into one roar)
+                let near = a.rage > 0.0 && far < 500.0;
+                self.audio.play("thunder", None, (1.5 - far / 1500.0).clamp(0.2, 1.3) as f32 * if near { 0.5 } else { 1.0 }, 1.0, false);
+                if near {
+                    self.audio.play("thunder.near", None, audio::close_strike(far), 1.0, false);
                 }
             }
         }
@@ -173,7 +175,8 @@ impl App {
         let (breeze, wind) = audio::wind_mix((wind * loud).min(1.0));
         self.audio.hold("breeze", breeze);
         // (the great storm's own howl over it)
-        self.audio.hold("wind.storm", deep.map_or(0.0, |a| (a.rage * a.share) as f32));
+        let storm = deep.map_or(0.0, |a| (a.rage * a.share * if a.rage > 0.0 && self.world.in_a_hull(p.pos) { crate::deep::HULL } else { 1.0 }) as f32);
+        self.audio.hold("wind.storm", storm);
         // the recorded wind a desert's in hot dry places (ADR 0447)
         let (wind, wind_dry) = crate::ambience::wind_dry(wind, if title { 0.0 } else { self.ambience.arid });
         self.audio.hold("wind", wind);
@@ -192,7 +195,8 @@ impl App {
         self.audio.hold("lava", lava * air);
         self.audio.hold("underwater", underwater * air);
         // ship engines near (ADR 0635)
-        self.audio.hold("ship.engine", if title { 0.0 } else { self.liftoff.roar * air.max(hull) });
+        // (the ear hears it fall off slower than the shake it gives the view)
+        self.audio.hold("ship.engine", if title { 0.0 } else { self.liftoff.roar.powf(0.6) * air.max(hull) });
         self.audio.hold("rover.drive", if title { 0.0 } else { self.rover_hum(p.pos, air) });
         self.audio.hold("airship.burner", if title { 0.0 } else { self.blaze * air });
         self.audio.hold("rustle", if under { 0.0 } else { crate::ambience::rustle(near.plants, blow as f32, air) * crate::ambience::shelter(room) });
@@ -241,7 +245,8 @@ impl App {
         self.audio.hold("rain.in", rains * (1.0 - open) * 0.7);
         // hail rattles, out in it and on a roof (ADR 0633)
         let hail = if rain_on && cf == 0 { engine::weather::hail(here.rain, here.temp, wt) * air * cloud_k } else { 0.0 };
-        self.audio.hold("hail", hail * (0.35 + 0.65 * open));
+        // (and in a gas planet's great storm)
+        self.audio.hold("hail", (hail * (0.35 + 0.65 * open)).max(0.8 * storm));
         let flash = if title || cf != 0 { 0.0 } else { self.fall.storm(wt, &mut self.audio) };
         let (menu_music, world_music) = music_voices(title, self.onscreen, self.args.0.contains_key("acts"));
         self.audio.hold("music.menu", if menu_music { 1.0 } else { 0.0 });

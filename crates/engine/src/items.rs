@@ -3,6 +3,7 @@
 //! everything that holds things is one: the ape (the hotbar's 9, the worn pack's slot, the rows it opens) and
 //! a pile on the ground (4). One rule moves a stack between any two slots (`shift`), on the server and in the
 //! client's prediction alike.
+use crate::notice::{Notice, Tone};
 use crate::blocks::BLOCKS;
 use crate::world::Block;
 use serde::{Deserialize, Serialize};
@@ -618,6 +619,13 @@ pub fn tool(s: Option<Stack>) -> Option<&'static Tool> {
 /// carried ([draft]), else it is as good as a bare hand.
 pub fn tool_at(slots: &[Slot], k: usize) -> Option<&'static Tool> {
     tool(slots.get(k).copied().flatten()).filter(|t| t.draws == 0.0 || steam_worn(slots).is_some_and(|s| s.1 > 0.0)).filter(|t| t.watts == 0.0 || pack_carried(slots).is_some())
+}
+
+/// What to tell of the powered tool in slot `k` that has nothing to run on (`tool_at` takes it for a bare hand); None: it runs, or needs nothing.
+pub fn spent(slots: &[Slot], k: usize) -> Option<Notice> {
+    let t = tool(slots.get(k).copied().flatten()).filter(|_| tool_at(slots, k).is_none())?;
+    let (title, todo) = if t.draws > 0.0 { ("The drill has no steam", "Wear a steam tank filled beside a running boiler") } else { ("The tool has no charge", "Carry a battery pack filled at a charging bench") };
+    Some(Notice::new(Tone::Care, "tool", title, todo))
 }
 
 /// What the blocks `dug` with `t` take: a steam tool's seconds of the steam worn a block, a battery tool's watts for each
@@ -1518,7 +1526,9 @@ mod tests {
         let mut s = vec![None; SLOTS];
         (s[0], s[1]) = (it("steam drill"), it("steel pick"));
         assert!(tool_at(&s, 0).is_none() && tool_at(&s, 1).is_some(), "no steam worn");
+        assert_eq!(spent(&s, 0).unwrap().title, "The drill has no steam", "and it is said");
         s[WORN] = it("steam tank");
+        assert!(spent(&s, 0).is_none() && spent(&s, 1).is_none());
         let (drill, pick) = (tool_at(&s, 0).unwrap(), tool_at(&s, 1).unwrap());
         let rubble = BLOCKS.get(BLOCKS.id("granite rubble")).unwrap();
         assert!(drill.fits(rubble) && !pick.fits(rubble) && !drill.fits(BLOCKS.get(BLOCKS.id("log")).unwrap()));

@@ -379,6 +379,10 @@ impl World {
         }
         left
     }
+    /// The seed its home's map was baked from, everyone's the same; 1 for a world on plain noise.
+    pub fn seed(&self) -> u64 {
+        self.bodies[0].baked_seed().unwrap_or(1)
+    }
     /// The frame a position (shared coordinates) is in: a body's, near its grid, or the inertial one.
     pub fn frame_at(&self, p: DVec3) -> usize {
         // past the sphere of influence, so a position keeps its frame until `reframe` moves it

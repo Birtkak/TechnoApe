@@ -1,0 +1,121 @@
+# The rocks between the worlds (ADR [draft] the belts; schema and checks in crates/engine/src/belts.rs): scenery with fixed
+# places, sizes and shapes from the world's seed, as the real solar system has them but far denser, so a crew sees some.
+# `around`: the body whose way round the sun the belt keeps (a world without it has no such belt); its rocks stand still
+# beside it. `inner`, `outer`: from the sun, in the home's distances. `lead`: how far before that body the belt's middle is,
+# degrees along its way (under 0: behind it); `arc`: how far it reaches to either side of there (180: all round).
+# `lean`: how far out of the planets' plane it reaches, degrees seen from the sun. `share`: how full it is, the share of the
+# places for a rock that have one, 0 to 1. `largest`: the largest rocks that are there: 0 up to 24 m in radius, each
+# one more four times that (1: 96 m, 2: 384 m, 3: 1.5 km). `[[belt.kind]]`: what they are, `share` of them all, and their `colour`.
+
+# between Mars and Jupiter; Ceres is the largest of them
+[[belt]]
+name = "the asteroid belt"
+around = "Ceres"
+inner = 2.05
+outer = 3.35
+lead = 0.0
+arc = 180.0
+lean = 22.0
+share = 0.30
+largest = 2
+kind = [
+    # carbon-dark, stony and metal: the real belt's three great families
+    { share = 0.60, colour = [0.20, 0.185, 0.17] },
+    { share = 0.28, colour = [0.40, 0.31, 0.23] },
+    { share = 0.12, colour = [0.42, 0.41, 0.40] },
+]
+
+# the two swarms that share Jupiter's way round the sun, a sixth of it before him and a sixth behind
+[[belt]]
+name = "the Greeks"
+around = "Jupiter"
+inner = 4.7
+outer = 5.7
+lead = 60.0
+arc = 22.0
+lean = 18.0
+share = 0.22
+largest = 2
+kind = [
+    { share = 0.7, colour = [0.24, 0.165, 0.13] },
+    { share = 0.3, colour = [0.19, 0.18, 0.17] },
+]
+
+[[belt]]
+name = "the Trojans"
+around = "Jupiter"
+inner = 4.7
+outer = 5.7
+lead = -60.0
+arc = 22.0
+lean = 18.0
+share = 0.22
+largest = 2
+kind = [
+    { share = 0.7, colour = [0.24, 0.165, 0.13] },
+    { share = 0.3, colour = [0.19, 0.18, 0.17] },
+]
+
+# from the belt out to Jupiter: the few that go round three times while he goes twice
+[[belt]]
+name = "the Hildas"
+around = "Jupiter"
+inner = 3.2
+outer = 6.0
+lead = 0.0
+arc = 180.0
+lean = 24.0
+share = 0.05
+largest = 1
+kind = [
+    { share = 0.8, colour = [0.23, 0.17, 0.14] },
+    { share = 0.2, colour = [0.19, 0.18, 0.17] },
+]
+
+# beyond Neptune: ice, and ice the sun has tanned red; Pluto is one of them
+[[belt]]
+name = "the Kuiper belt"
+around = "Pluto"
+inner = 31.0
+outer = 50.0
+lead = 0.0
+arc = 180.0
+lean = 24.0
+share = 0.18
+largest = 3
+kind = [
+    { share = 0.45, colour = [0.44, 0.47, 0.51] },
+    { share = 0.35, colour = [0.38, 0.24, 0.175] },
+    { share = 0.20, colour = [0.30, 0.27, 0.26] },
+]
+
+# the strays: a few among the inner worlds, and the centaurs between the giants
+[[belt]]
+name = "the strays"
+around = "Mars"
+inner = 0.3
+outer = 2.05
+lead = 0.0
+arc = 180.0
+lean = 28.0
+share = 0.05
+largest = 1
+kind = [
+    { share = 0.4, colour = [0.21, 0.19, 0.175] },
+    { share = 0.6, colour = [0.42, 0.33, 0.25] },
+]
+
+[[belt]]
+name = "the centaurs"
+around = "Uranus"
+inner = 5.9
+outer = 31.0
+lead = 0.0
+arc = 180.0
+lean = 28.0
+share = 0.05
+largest = 2
+kind = [
+    { share = 0.5, colour = [0.38, 0.25, 0.19] },
+    { share = 0.5, colour = [0.36, 0.38, 0.41] },
+]

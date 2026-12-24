@@ -485,3 +485,36 @@ fn a_line_waits_until_it_fits() {
     wait(&mut s, 1.0);
     assert_eq!(s.span_list().len(), 2);
 }
+
+/// An old line swapped for fast belts while it runs: it keeps what lies on it, runs its way round the corner, and then brings twice as much, the
+/// sorter in it too.
+#[test]
+fn an_old_line_becomes_a_fast_one() {
+    let (mut s, l) = server_with(1);
+    let mut row: Vec<(i32, i32, i32, &str)> = (1..9).map(|x| (x, 0, 0, if x == 5 { "sorter" } else { "conveyor" })).collect();
+    row.extend([(0, 0, 0, "steel chest"), (0, 0, 1, "steel chest"), (9, 0, 0, "conveyor 1"), (9, 1, 0, "conveyor 1"), (9, 2, 0, "steel chest"), (1, 0, 1, "funnel 2"), (9, 1, 1, "funnel in 1"), (2, -1, 0, "dev generator")]);
+    let b = machines_at(&mut s, &l[0], &row);
+    s.note_chutes(&b.iter().zip(&row).map(|(b, r)| (*b, BLOCKS.id(r.3))).collect::<Vec<_>>());
+    let find = |n: usize| b[n];
+    let (from, into) = (find(8), find(12));
+    for c in [from, find(9)] {
+        (0..18).for_each(|k| put(&mut s, c, k, "iron ingot", 64));
+    }
+    let held = |s: &Server, c: Block| s.chests.get(&key(c)).map_or(0, |v| v.iter().flatten().map(|s| s.n as i32).sum::<i32>());
+    let rate = |s: &mut Server| {
+        wait(s, 8.0);
+        let was = held(s, into);
+        wait(s, 5.0);
+        (held(s, into) - was) as f64 / 5.0
+    };
+    let slow = rate(&mut s);
+    let all = |s: &Server| held(s, from) + held(s, b[9]) + held(s, into) + s.world.belts.stacks().count() as i32;
+    let before = all(&s);
+    order(&mut s, &l[0], Order::Upgrade { a: b[0], b: b[11], down: false });
+    wait(&mut s, 1.0);
+    assert_eq!([b[0], b[4], b[10], b[11]].map(|c| at(&s, c)), ["fast conveyor", "sorter", "fast conveyor 1", "fast conveyor 1"]);
+    assert_eq!(all(&s), before, "nothing lost");
+    let quick = rate(&mut s);
+    eprintln!("a line brings {slow} a second, and fast {quick}");
+    assert!(slow > 11.0 && quick > 1.8 * slow, "{slow} then {quick}");
+}

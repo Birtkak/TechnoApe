@@ -1,0 +1,23 @@
+# What a long trip is spent with (schema and checks in crates/engine/src/voyage.rs, worked by crates/server/src/voyage.rs). Every number is a
+# taste default, the developer may change it.
+
+# Sleeping pods: with everyone aboard in one, the ship's own time runs faster, and nobody elsewhere notices. A whole crossing takes about
+# `trip_s` real seconds then, never more than `most` times as fast; it comes up to that and back down over `ramp_s`, and those aboard are woken
+# `wake_s` seconds before the end.
+[pods]
+trip_s = 30.0
+most = 100.0
+ramp_s = 3.0
+wake_s = 45.0
+
+# The garden bed: a crop on it grows `faster` times as fast as in the best season on the ground, whatever the season or the frost outside, as
+# long as there is air.
+[garden]
+faster = 2.0
+
+# The star telescope aboard: held on the world the ship is bound for, it puts the nearest ore body to the sight on the map every `find_s`
+# seconds. Of a body as many blocks big it must be: `far_blocks` at the start of the trip, down to `near_blocks` at its end.
+[telescope]
+find_s = 8.0
+far_blocks = 1500.0
+near_blocks = 50.0
