@@ -54,7 +54,7 @@ fn seen(l: &L) -> Vec<Seen> {
 }
 
 fn chat(l: &L) -> String {
-    drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("\n")
+    drain(l).into_iter().filter_map(|m| m.told()).collect::<Vec<_>>().join("\n")
 }
 
 /// A driver's client for `secs`: the server's own steps between its words, as `rovers.rs` of the client does. Where it is at the end.

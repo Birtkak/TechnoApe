@@ -15,6 +15,7 @@
 //! A running mill is saved as its body (a debris body, with the world's bodies) and found again after a load by its bearing in the body's
 //! own empty cell; one no bearing claims falls and settles back into blocks as debris does.
 //! shortcut: the body passes through what is in its way; nothing in front of it (a building, another mill) takes any of its wind.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::blocks::{AIR, BLOCKS};
 use glam::{DQuat, IVec3};
@@ -187,7 +188,7 @@ impl Server {
                 Err(e) => e,
             },
         };
-        self.clients[i].link.send(ToClient::Chat(line));
+        self.clients[i].tell(Notice::told(Tone::Info, "windmill", &line));
     }
 
     /// The rotor in front of the bearing at `at` on side `front` (one end of its axle), as grid steps from it: from the cell on that end,

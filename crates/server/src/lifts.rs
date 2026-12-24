@@ -1,5 +1,6 @@
 //! Server: the lift ([draft]): a platform block that, used with power, carries the player on it up or down its shaft to the
 //! next stop, sitting on its floor as on a chair, and stands it on the lift there.
+use engine::notice::{Notice, Tone};
 use super::*;
 
 /// How fast a lift rides, m/s.
@@ -113,7 +114,7 @@ impl Server {
                 Some(_) => {}
                 None => match stop(&self.world, at) {
                     Some(to) => self.set_off(i, Some(id), at, to),
-                    None => self.clients[i].link.send(ToClient::Chat("the lift has nowhere to go: a free shaft over or under it".into())),
+                    None => self.clients[i].tell(Notice::new(Tone::Care, "lift", "The lift has nowhere to go", "Clear the shaft over or under it")),
                 },
             }
             return;
@@ -143,7 +144,7 @@ impl Server {
         let lit = BLOCKS.get(self.world.block(at)).is_some_and(|d| d.name == "lift lit");
         if !touching(base).any(|b| b != at && self.is_machine(b)) && !(base == at && lit) {
             if let Some(c) = self.clients.get(i) {
-                c.link.send(ToClient::Chat("the lift has no power at its shaft's foot".into()));
+                c.tell(Notice::new(Tone::Care, "lift", "The lift has no power", "Wire it at the foot of its shaft"));
             }
             return;
         }

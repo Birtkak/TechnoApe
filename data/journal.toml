@@ -2183,9 +2183,9 @@ title = "Diving craft"
 question = "You found a sea with no top and no shore. Who swims it first?"
 text = "Lower a diving craft down a hole of 3 by 3 and get in; a friend can take the other seat, and there is air for both. Jump goes up, crouch goes down, and its claws take what you look at. Mind the scale at your left: past the amber the steel hull creaks, past 40 m the sea crushes it. Hold it up against the ice and it melts its way up."
 known_by = ["have:diving craft"]
-points_at = ["hot-vent", "nacre"]
+points_at = [1, 1]
 group = "gear"
-at = [2, 1]
+at = [0, 1]
 
 [[entry]]
 name = "hot-vent"
@@ -2194,7 +2194,7 @@ title = "A base by the hot vent"
 question = "Black smoke rises from the floor of the sea, and things crowd round it to keep warm. Would you?"
 text = "Set a vent turbine within 2 blocks of a black chimney: it makes 300,000 W, day and night, and turbines at one vent share. Build a closed room beside it with a habitat air unit in it. The unit pumps the room dry and fills it with air. Go in and out by two doors, one always shut."
 known_by = ["have:vent turbine"]
-points_at = ["ice-closes"]
+points_at = [2, 1]
 group = "machines"
 at = [1, 1]
 
@@ -2206,7 +2206,7 @@ question = "The ice over your head creaks and shifts. Will the way out still be 
 text = "When an icequake shakes Europa hard, holes dug through her ice grow shut. Line the walls of your hole with blocks of any kind and it stays open. If you are caught below, press the diving craft up against the ice until it melts, or dig from a ladder."
 known_by = ["at:Europa", "have:diving craft"]
 group = "space"
-at = [0, 1]
+at = [3, 1]
 
 [[entry]]
 name = "nacre"
@@ -2216,7 +2216,7 @@ question = "Some shells down there are crushed by nothing. What are they made of
 text = "Trenches drop from the floors of the wide halls. Pearl shells grow round the vents deeper than 45 m, so put titanium plating round your diving craft first: it holds to 80 m. Nacre pressed on titanium holds at any depth, and nacre hull is the one ship's wall no meteoroid gets through. The biggest shells lie at the very bottom, with your lamps the only light. If the small lights go out, stay calm and stay still."
 known_by = ["have:nacre"]
 group = "metal"
-at = [3, 1]
+at = [1, 2]
 
 [[entry]]
 name = "io-landing"

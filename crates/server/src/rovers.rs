@@ -3,6 +3,7 @@
 //! holds is kept in `chests` under a cell of its own (`rover::rack`), and goes with it. One standing on a ship's floor as it lifts off is
 //! lashed down there: it goes along, and stands where it stood when the ship settles.
 //! shortcut: rovers, players and animals pass through one another.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::depths;
 use engine::rover::{self, Drive, Kind, Order, Seen, Stick};
@@ -162,7 +163,7 @@ impl Server {
         let d = (row.put)(&self.world, mid + ahead * short - nose * 0.5, nose);
         let taken = |d: &Drive| self.rovers.list.iter().any(|r| r.at.pos.distance(d.pos) < 2.0 * rover::WIDE);
         let Some(d) = d.filter(|d| !BLOCKS.solid(self.world.block(over)) && !taken(d)) else {
-            c.link.send(ToClient::Chat(row.no_room.into()));
+            c.tell(Notice::new(Tone::Care, "rover", "No room for it here", row.no_room));
             return true;
         };
         let used = (st.payload as f64).clamp(0.0, row.range);
@@ -206,7 +207,7 @@ impl Server {
                 } else {
                     "Both seats are taken"
                 };
-                self.clients[i].link.send(ToClient::Chat(say.into()));
+                self.clients[i].tell(Notice::told(Tone::Care, "rover", say));
             }
             Order::Open(id) => {
                 let Some(k) = near(self, id) else { return };
@@ -224,7 +225,7 @@ impl Server {
                 } else {
                     return self.take_rover(i, k);
                 };
-                self.clients[i].link.send(ToClient::Chat(say.into()));
+                self.clients[i].tell(Notice::told(Tone::Care, "rover", say));
             }
             Order::Leave => {
                 if let Some(k) = self.rovers.list.iter().position(|r| r.seats.contains(&Some(me))) {
@@ -235,7 +236,7 @@ impl Server {
                     if !c.creative && depth.is_some_and(|d| d > holds) && self.tick >= c.leaps {
                         let c = &mut self.clients[i];
                         c.leaps = self.tick + SURE;
-                        c.link.send(ToClient::Chat("The water out there would crush you. Press again to get out all the same.".into()));
+                        c.tell(Notice::new(Tone::Bad, "rover", "The water out there crushes you", "Go up first, or press again to get out"));
                         return;
                     }
                     self.leave_rover(i, k);
@@ -378,8 +379,8 @@ impl Server {
             r.strain = (r.strain + depths::strain(depth, hold) * dt).max(0.0);
             let creaks = depth > hold * depths::CREAKS;
             if creaks && !r.creaks {
-                let line = format!("The hull creaks. It holds {hold:.0} m of this water, no deeper.");
-                self.clients.iter().filter(|c| r.seats.contains(&Some(c.player.id))).for_each(|c| _ = c.link.send(ToClient::Chat(line.clone())));
+                let card = Notice::new(Tone::Bad, "rover", "The hull creaks", format!("It holds {hold:.0} m of this water. Go no deeper"));
+                self.clients.iter().filter(|c| r.seats.contains(&Some(c.player.id))).for_each(|c| _ = c.tell(card.clone()));
             }
             // (told again only after it was well up)
             r.creaks = creaks || r.creaks && depth > hold * (depths::CREAKS - 0.1);

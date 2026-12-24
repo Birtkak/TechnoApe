@@ -17,7 +17,7 @@ fn run(s: &mut Server, seconds: f64) {
 }
 
 fn chat(l: &L) -> Vec<String> {
-    drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect()
+    drain(l).into_iter().filter_map(|m| m.told()).collect()
 }
 
 /// `ships::built`'s ship with life support and `names` aboard as survival players, out between Terra and Luna with `all` seconds to go.
@@ -89,9 +89,9 @@ fn a_meteoroid_is_told_leaks_and_is_patched() {
     s.meteoroid_comes(0, (m, warn));
     run(&mut s, warn - 1.0);
     let got = drain(&l[1]);
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("Meteoroid!") && t.contains("in 30 s"))), "{got:?}");
     let told = got.iter().find_map(|m| if let ToClient::Danger(Some(d)) = m { d.coming } else { None }).expect("on the screen");
     assert!(told.1 > 20.0, "{told:?}");
+    assert!(got.iter().all(|m| m.told().is_none()), "the warning over the view says it all: {got:?}");
     assert!(s.ships[0].hurts.holes.is_empty(), "not before its time");
     let full = oxygen(&s);
     run(&mut s, 2.0);
@@ -115,7 +115,7 @@ fn a_meteoroid_is_told_leaks_and_is_patched() {
     run(&mut s, 1.5);
     assert!(s.ships[0].hurts.holes.is_empty() && s.clients[1].slots[4].is_some_and(|p| p.n == 1));
     let got = drain(&l[0]);
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("bob patched a hole: the hull is whole again"))), "{got:?}");
+    assert!(got.iter().any(|m| m.told().is_some_and(|t| t.contains("ob patched a hole. The hull is whole again"))), "{got:?}");
     assert!(matches!(got.iter().rev().find(|m| matches!(m, ToClient::Danger(_))), Some(ToClient::Danger(None))), "told it is over");
     let left = oxygen(&s);
     run(&mut s, 5.0);
@@ -269,10 +269,10 @@ fn a_storm_comes_through_the_hull() {
     clock(&mut s, start - warn - 1.0);
     run(&mut s, 3.0);
     let said = chat(&l[0]);
-    assert!(said.iter().any(|t| t.contains("reaches the ship in") && t.contains("full tanks")), "{said:?} {:?} {:?} {:?}", s.clients[0].sky, s.clients[0].vitals, engine::radiation::storm(s.seed, s.world.time));
+    assert!(said.iter().any(|t| t.contains("Solar storm in") && t.contains("full tanks")), "{said:?} {:?} {:?} {:?}", s.clients[0].sky, s.clients[0].vitals, engine::radiation::storm(s.seed, s.world.time));
     clock(&mut s, start - 0.5);
     run(&mut s, 3.0);
-    assert!(chat(&l[0]).iter().any(|t| t.contains("The solar storm is here")));
+    assert!(chat(&l[0]).iter().any(|t| t.contains("Solar storm:")));
     assert_eq!(s.storm_ahead("One way.".into(), 300.0), "One way. Solar storm now.");
     assert_eq!(s.storm_ahead(String::new(), 300.0), "Solar storm now.");
     let on = s.clients[0].rad_rate;

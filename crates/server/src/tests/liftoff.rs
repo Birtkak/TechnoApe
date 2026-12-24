@@ -9,6 +9,7 @@ fn told(l: &Link<ToServer, ToClient>) -> (Vec<Told>, Vec<String>) {
         match m {
             ToClient::LiftOff(x) => t.push(x),
             ToClient::Chat(x) => chat.push(x),
+            ToClient::Notice(n) => chat.push(n.line()),
             _ => {}
         }
     }
@@ -157,7 +158,8 @@ fn nobody_is_flown_to_another_world_without_air() {
     s.tick();
     let (t, chat) = told(&l[0]);
     assert!(line(&last_list(&t), "Life support").go == Go::No && counts(&t).is_empty() && s.ships[0].to.is_none(), "{t:?}");
-    assert!(chat.iter().any(|c| c.contains("No go") && c.contains("space suit")), "{chat:?}");
+    let why = t.iter().find_map(|t| if let Told::Stopped { why, .. } = t { Some(why) } else { None }).expect("told why it stays");
+    assert!(why.contains("space suit") && chat.is_empty(), "{why} {chat:?}");
 }
 
 /// Up on its last drops it falls back and stands as blocks again; told to land just after it left, it lands.
@@ -206,7 +208,7 @@ fn an_empty_helm_stops_the_autopilot_too_and_a_held_ship_is_no_go() {
     run(&mut s, FIRST_S as f64 + 2.0);
     assert!(s.ships.is_empty(), "it stays, as blocks");
     let said = told(&l[1]).1;
-    assert!(said.iter().any(|c| c.contains("s to lift-off")) && said.iter().any(|c| c.contains("countdown is stopped")), "{said:?}");
+    assert!(said.iter().any(|c| c.contains("Lift-off from")) && said.iter().any(|c| c.contains("countdown is stopped")), "{said:?}");
 }
 
 /// `/start liftoff`, played by its sign: the ship filled from the hotbar, the checklist read, Luna picked, and it counts down and leaves

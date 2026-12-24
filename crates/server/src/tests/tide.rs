@@ -25,7 +25,7 @@ fn the_sea_goes_where_its_water_puts_it() {
         for m in drain(&c) {
             match m {
                 ToClient::Tide { body: 0, steps } => told.push(steps),
-                ToClient::Chat(t) => lines += &t,
+                m @ (ToClient::Chat(_) | ToClient::Notice(_)) => lines += &m.told().unwrap(),
                 _ => {}
             }
         }
@@ -37,7 +37,7 @@ fn the_sea_goes_where_its_water_puts_it() {
         }
     }
     assert_eq!(told, [1, 2, 3, 4], "{lines}");
-    assert!(lines.contains("into the sea") && lines.contains("the sea is rising: it goes to 0.5 m over"), "{lines}");
+    assert!(lines.contains("into the sea") && lines.contains("The sea is rising. To 0.5 m over"), "{lines}");
     // (three landings more: it stays)
     for _ in 0..600 {
         s.tick();
@@ -69,7 +69,7 @@ fn an_older_worlds_sea_keeps_its_level() {
         s.tick();
         for m in drain(&c) {
             match m {
-                ToClient::Chat(t) => lines += &t,
+                m @ (ToClient::Chat(_) | ToClient::Notice(_)) => lines += &m.told().unwrap(),
                 ToClient::Tide { .. } => panic!("told of a tide"),
                 _ => {}
             }

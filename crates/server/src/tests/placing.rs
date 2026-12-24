@@ -496,7 +496,7 @@ fn place_puts_a_block_under_the_player_or_where_it_is_told() {
     }
     s.tick();
     assert_eq!((s.world.block(under), s.world.block(there)), (BLOCKS.id("blue lamp"), BLOCKS.id("copper")));
-    let a: Vec<String> = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+    let a: Vec<String> = drain(&links[0]).into_iter().filter_map(|m| m.told()).collect();
     assert_eq!(a.len(), 8, "{a:?}");
     assert!(a[4..].iter().all(|t| t.starts_with("no such block on")), "{a:?}");
     assert!(a[0].starts_with("placed blue lamp at face") && a[1].starts_with("placed copper"), "{a:?}");

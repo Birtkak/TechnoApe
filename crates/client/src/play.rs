@@ -98,8 +98,6 @@ pub(crate) fn start_rows() -> impl Iterator<Item = String> {
 
 /// Stands for the first gas body in `PLAYTEST` (the rows are made before the world is): `playtest` looks it up.
 pub(crate) const GIANT: usize = usize::MAX;
-/// Seconds a prospecting answer's way stays on the compass (ADR 0242).
-pub(crate) const PROSPECT_WAY_S: f64 = 30.0;
 
 /// What the look-at panel shows (draft 2026-11-24, "Felt temperature"): its target, the name and the note under it.
 #[derive(Clone, Debug, PartialEq)]
@@ -237,7 +235,11 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             let wants = still_wants(w, b);
             // one word a value, live readings only (the developer, 2026-12-18): what a block is made of, its tool and its
             // tip are the item's, not the aim's; its heat only when it is hot to the touch
-            let mut note = format!("{wants}{power}{wire}{steam}{risk}{water}");
+            // (what it needs first, before any number: why it stands still, as the server told it; an unfinished one wants its blocks first)
+            let needs = w.told_needs.filter(|n| n.0 == look_cell(look) && wants.is_empty()).map_or(String::new(), |(_, why, item)| {
+                why.needs((item != 0).then(|| engine::items::ITEMS.name(item))) + ", "
+            });
+            let mut note = format!("{wants}{needs}{power}{wire}{steam}{risk}{water}");
             // (a machine's reading, [draft]: its casing's heat and how it slows it, its vacuum, a chip fab's air)
             let gauge = w.told_gauge.filter(|g| g.0 == look_cell(look)).map(|g| g.1);
             let heat = gauge.map_or_else(|| w.block_temp(b, live), |g| g.heat as f64);
@@ -569,7 +571,7 @@ impl App {
         self.world.meter = self.inv.get(self.slot).copied().flatten().is_some_and(|s| engine::items::ITEMS.named("multimeter") == Some(s.item));
         let meter = self.world.meter;
         // (and a machine's own reading, [draft]: its casing's heat, its vacuum, a chip fab's air; a fab's body reads as the fab)
-        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body");
+        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body") || engine::recipes::RECIPES.furnace(m).is_some() || engine::boiler::formed(m);
         let cable = self.aim.map(|(b, _)| b).filter(|b| read(self.world.block(*b)) || engine::power::MACHINES.of(self.world.block(*b)).is_some_and(|m| meter || matches!(m.kind, engine::power::Kind::Wire { .. })));
         // (a pole line, [draft]: read as its own span, the reading told at its first pole)
         let cable = self.aim_line.map(|l| l.0).or(cable);
@@ -586,6 +588,9 @@ impl App {
             }
             if self.world.told_gauge.is_some_and(|c| Some(c.0) != cable) {
                 self.world.told_gauge = None;
+            }
+            if self.world.told_needs.is_some_and(|c| Some(c.0) != cable) {
+                self.world.told_needs = None;
             }
         }
         let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)), pile.map(|(b, s)| (b, s.item, s.n)));
@@ -2360,7 +2365,20 @@ impl App {
         if line.starts_with("sleeping ") || line.starts_with("no sleep to vote on") {
             self.vote = None;
         }
-        self.chat.push((Instant::now(), line));
+        self.push_line(line, false);
+    }
+
+    /// A line only the opened chat, F1's console and the log show: a card said it (`notices`).
+    pub(crate) fn kept_line(&mut self, line: String) {
+        if !crate::console::captured() {
+            eprintln!("[notice] {line}");
+        }
+        crate::console::push_line(line.clone());
+        self.push_line(line, true);
+    }
+
+    fn push_line(&mut self, line: String, kept: bool) {
+        self.chat.push((Instant::now(), line, kept));
         if self.chat.len() > 200 {
             self.chat.remove(0);
         }
@@ -2722,7 +2740,7 @@ impl App {
         let mut args: Vec<String> = self.args.0.iter().map(|(k, v)| format!("{k}={v}")).collect();
         args.sort();
         let chat: Vec<String> =
-            self.chat.iter().rev().take(50).rev().map(|(at, l)| format!("- {:.0} s ago: {l}", at.elapsed().as_secs_f64())).collect();
+            self.chat.iter().rev().take(50).rev().map(|(at, l, _)| format!("- {:.0} s ago: {l}", at.elapsed().as_secs_f64())).collect();
         let inv: Vec<String> = self.inv.iter().enumerate().filter_map(|(k, s)| s.map(|s| format!("{k}: {} {}", engine::items::ITEMS.name(s.item), s.n))).collect();
         let report = format!(
             "# {} report {}\n\n{}\n\n## To look at it again\n\n- The view, without the session's edits: `{stand}`\n- The world: {}\n- The session: {}\n\n## State (F3)\n\n{}\n\n{}\n\nInventory: {}; bucket {} units\n\n## Chat and messages\n\n{}\n\n## Arguments\n\n`{}`\n",
@@ -3557,7 +3575,7 @@ impl App {
         if now - self.crash_noted >= 1.0 {
             self.crash_noted = now;
             let (left, right) = self.debug_lines();
-            let chat: Vec<String> = self.chat.iter().rev().take(20).rev().map(|(at, l)| format!("- {:.0} s ago: {l}", at.elapsed().as_secs_f64())).collect();
+            let chat: Vec<String> = self.chat.iter().rev().take(20).rev().map(|(at, l, _)| format!("- {:.0} s ago: {l}", at.elapsed().as_secs_f64())).collect();
             let menu = format!("Menu: {:?}; typing: {:?}; bug form: {:?}; edit: {:?}", self.menu, self.typing, self.bug, self.edit);
             engine::crash::note(format!("{menu}
 
@@ -3807,11 +3825,13 @@ impl App {
             let s = format!("{:.0} fps", 1000.0 / avg.max(0.01));
             paint.text(lw - hud::text_width(&s) - 10.0, 10.0, &s, [1.0, 1.0, 1.0, 0.9]);
         }
-        let lines: Vec<(f32, &str)> = self.chat.iter().map(|(at, l)| (at.elapsed().as_secs_f32(), l.as_str())).collect();
+        let lines: Vec<(f32, &str)> = self.chat.iter().map(|(at, l, kept)| (if *kept { f32::INFINITY } else { at.elapsed().as_secs_f32() }, l.as_str())).collect();
         let caret = self.start.elapsed().as_millis() / 400 % 2 == 0;
         let (at, hints) = complete(self.typing.as_deref().unwrap_or(""));
         if !title {
-            (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll);
+            // (the opened chat has what the cards said)
+            let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd) };
+            (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll, lift);
         }
         // a vote, for a minute or till answered (bugs/2026-11-30_20-11-03)
         if self.vote.as_ref().is_some_and(|v| v.1.elapsed().as_secs() >= 60) {
@@ -3851,8 +3871,8 @@ impl App {
                 let rel = eye - b.centre;
                 let up = rel.normalize();
                 let mut marks: Vec<(f64, [f32; 3], usize)> = here.iter().map(|(p, at, _)| (nav::bearing(up, *at - eye), colour(p), p.icon)).collect();
-                // the last prospecting answer's way, a while (ADR 0242): a plus in the ore's colour
-                if let Some((deg, _, colour)) = self.prospect_way.filter(|w| self.start.elapsed().as_secs_f64() < w.1) {
+                // the way to the ore the last strike found (ADR 0242): a plus in the ore's colour
+                if let Some((deg, colour)) = self.notices.way(on, rel, Instant::now()) {
                     marks.push((deg, colour, 2));
                 }
                 let heading = nav::bearing(up, fwd);

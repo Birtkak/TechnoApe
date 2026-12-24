@@ -3,6 +3,7 @@
 - **[`design/`](design/)**: what the game is and should be. Start with [`vision.md`](design/vision.md) (ground
   truth), [`fundamentals.md`](design/fundamentals.md) (what the code must do) and
   [`progression.md`](design/progression.md) (the ages). One file per system; each opens with its status.
+  How every system tells the player something: [`telling.md`](design/telling.md).
 - **[`decisions/`](decisions/)**: what holds today, one file per topic, every entry dated and numbered.
   "ADR NNNN" anywhere is looked up in [`INDEX.md`](decisions/INDEX.md); `archive/` keeps the old one-file records.
 - **[`plans/`](plans/)**: what is being built next: [`roadmap.md`](plans/roadmap.md) (done, in work, next, later) and a list per age or round:

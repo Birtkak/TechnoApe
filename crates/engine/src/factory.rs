@@ -29,9 +29,10 @@ pub enum Why {
     NoVacuum,
     WrongAir,
     NoSun,
-    /// Not in the one kind of place it works in (`recipes::Stands`): no methane touches it, no geyser is under it.
+    /// Not in the one kind of place it works in (`recipes::Stands`): no methane touches it, no geyser is under it, no hot vent by it.
     NoMethane,
     NoGeyser,
+    NoVent,
     /// A drill or a digger with nothing left to dig.
     Done,
 }
@@ -40,6 +41,33 @@ impl Why {
     /// Told as one row whatever the machines are: one thing mends them all.
     pub fn shared(self) -> bool {
         matches!(self, Why::NoPower | Why::Slow | Why::NoSun)
+    }
+
+    /// What the machine needs next, for the panel of the one looked at; `item`: what it waits for or is full of, where that is known.
+    /// (No commas: the panel parts its readings by them.)
+    pub fn needs(self, item: Option<&str>) -> String {
+        match (self, item) {
+            (Why::NoPower, _) => "Needs power: bring a cable from a generator".into(),
+            (Why::Slow, _) => "Needs more power than its cable brings".into(),
+            (Why::NoShaft, _) => "Needs a turning shaft or a cable with power".into(),
+            (Why::NoFuel, _) => "Needs fuel".into(),
+            (Why::NotLit, _) => "Needs lighting: use a bow drill on it".into(),
+            (Why::NoWater, _) => "Needs water: bring a pipe".into(),
+            (Why::Cold, _) => "Needs a hotter fire: better fuel or bellows".into(),
+            (Why::NoInput, Some(i)) => format!("Needs {i}"),
+            (Why::NoInput, None) => "Needs something to work on".into(),
+            (Why::Full, Some(i)) => format!("Needs emptying: it is full of {i}"),
+            (Why::Full, None) => "Needs emptying: it is full".into(),
+            (Why::NoRecipe, _) => "Needs a recipe: open it and pick one".into(),
+            (Why::Hot, _) => "Needs cooling: a pipe with water on its side".into(),
+            (Why::NoVacuum, _) => "Needs a vacuum pump".into(),
+            (Why::WrongAir, _) => "Needs other air than this world has".into(),
+            (Why::NoSun, _) => "Needs more sun".into(),
+            (Why::NoMethane, _) => "Needs to touch liquid methane".into(),
+            (Why::NoGeyser, _) => "Needs to stand on a geyser".into(),
+            (Why::NoVent, _) => "Needs a hot vent within two blocks: follow the smoke in Europa's sea".into(),
+            (Why::Done, _) => "Needs a new spot: nothing is left to dig here".into(),
+        }
     }
 }
 

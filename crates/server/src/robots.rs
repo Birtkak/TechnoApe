@@ -2,6 +2,7 @@
 //! which laid-out cells wait, and sends out the nearest free robot with the charge for the trip; between, a robot costs one comparison a tick:
 //! it only does something when it arrives. Stations charge the robots they send out from a store of their own, filled by wire (`power`).
 //! Nothing is made or lost: a robot in the air and what it carries count as held (`held_now`), and what finds no room is laid down.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::recipes::RECIPES;
 use engine::robots::{self, Chest, Kind, Seen, Tool, BATTERY, BUILDS, CARRIES, HANDLE_S, J_PER_M, REACH_M, SPEED, STORE};
@@ -885,7 +886,7 @@ impl Server {
                 }
             }
         };
-        self.clients[i].link.send(ToClient::Chat(line));
+        self.clients[i].tell(Notice::told(Tone::Info, "robots", &line));
         true
     }
 

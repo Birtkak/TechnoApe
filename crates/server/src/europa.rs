@@ -1,11 +1,12 @@
 //! What works and what happens in the sea under Europa's ice: the turbine by a hot vent (`engine::grotto::vent_by`), the rooms an air unit pumps
 //! dry, the holes an icequake closes (`engine::quakes`), and the way up a diving craft melts.
 use super::*;
+use engine::notice::{Notice, Tone};
 use engine::{depths, grotto, rover};
 use engine::same::Same;
 
 /// How near a vent its turbine stands, blocks, and how long a look for it holds, s.
-const REACH: i32 = 2;
+pub(super) const REACH: i32 = 2;
 const LOOK_S: u64 = 10;
 /// The blocks of water an air unit's pump takes out of its rooms in a second (taste default: a room of 5 by 5 by 3 in some 20 s).
 const PUMPS: i64 = 4;
@@ -126,7 +127,7 @@ impl Server {
             if self.sealed != q.start && fills.iter().any(|f| near(f.2, 150.0)) {
                 self.sealed = q.start;
                 for c in self.clients.iter().filter(|c| fills.iter().any(|f| f.2.distance(c.phys.pos) < 150.0)) {
-                    c.link.send(ToClient::Chat("Your hole in the ice is closing. Line it with blocks to keep it open.".into()));
+                    c.tell(Notice::new(Tone::Care, "ice", "A hole in the ice froze shut", "Line it with any blocks and it stays open"));
                 }
             }
             for (b, ice, _) in fills {

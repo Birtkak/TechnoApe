@@ -62,7 +62,7 @@ pub static KINDS: [Kind; 4] = [
         rolls: true,
         floats: false,
         hold: None,
-        no_room: "No room for a rover here: it is three blocks long and two wide",
+        no_room: "It needs 3 by 2 free blocks",
     },
     diver("diving craft", "Diving craft", depths::STEEL_M),
     diver("titanium diving craft", "Titanium diving craft", depths::TITANIUM_M),
@@ -85,7 +85,7 @@ const fn diver(item: &'static str, name: &'static str, hold: f64) -> Kind {
         rolls: false,
         floats: true,
         hold: Some(hold),
-        no_room: "No room for a diving craft here: it needs a hole of three by three",
+        no_room: "It needs a hole of 3 by 3 blocks",
     }
 }
 

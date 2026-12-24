@@ -2182,9 +2182,9 @@ gain = 0.8
 variants = 3
 pitch = 0.06
 layer = [
-  { wave = "triangle", freq = [58, 34], attack = 1.2, decay = 6.0, gain = 1.0 },
-  { wave = "triangle", freq = [87, 49], attack = 1.6, decay = 5.0, gain = 0.5, delay = 0.3 },
-  { wave = "noise", freq = [160, 70], q = 3.0, attack = 1.5, decay = 5.0, gain = 0.5 },
-  { wave = "sine", freq = [116, 210], attack = 1.8, decay = 3.0, gain = 0.22, delay = 2.6 },
+  { wave = "triangle", freq = [58, 34], attack = 0.9, decay = 4.0, gain = 1.0 },
+  { wave = "triangle", freq = [87, 49], attack = 1.0, decay = 4.0, gain = 0.5, delay = 0.3 },
+  { wave = "noise", freq = [160, 70], q = 3.0, attack = 1.0, decay = 4.0, gain = 0.5 },
+  { wave = "sine", freq = [116, 210], attack = 1.0, decay = 3.0, gain = 0.22, delay = 1.0 },
 ]
 chain = [{ vibrato = 0.7, depth = 0.8 }, { tremolo = 5, depth = 0.25 }, { lowpass = 420 }, { reverb = 0.95, damping = 0.3, mix = 0.5 }]

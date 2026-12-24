@@ -1,5 +1,6 @@
 //! Server: the vents (`engine::vents`): their eruptions' lava laid, what stands in it burnt, the ground fallen in, those near warned.
 //! Nothing outside a vent's marked area is touched.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::vents::{Kind, Phase, Vent, WARN_S};
 
@@ -33,7 +34,7 @@ impl Server {
                         for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == b) {
                             let far = v.far((c.phys.pos - self.world.bodies[b].centre).normalize_or_zero(), r);
                             if far < TOLD_M {
-                                c.link.send(ToClient::Chat(warning(&v, far, secs)));
+                                c.tell(warning(&v, far, secs));
                             }
                         }
                     }
@@ -66,12 +67,12 @@ impl Server {
             let at = self.world.vent_at(c.phys.pos).map(|(b, k, _)| (b, k));
             if let Some((b, k)) = at.filter(|_| at != c.vent && !c.spectator) {
                 let what = match self.world.vents(b)[k].kind {
-                    Kind::Lava => "Vent area: lava comes up here about once an hour and burns what is built",
-                    Kind::Sinks => "Sinking crust: about every two hours the ground drops here and lava floods it",
-                    Kind::Slips(_) => "A fault: about every two hours the ground slips here, until a trough has opened",
-                    Kind::Cracks(_) => "Cracking ice: about once an hour the ice tears open here, until the crack has run its length",
+                    Kind::Lava => "Lava comes up here at times",
+                    Kind::Sinks => "The crust sinks here at times",
+                    Kind::Slips(_) => "The ground slips here at times",
+                    Kind::Cracks(_) => "The ice cracks open here at times",
                 };
-                c.link.send(ToClient::Chat(format!("{what}. Outside its ring on the map every building is safe")));
+                c.tell(Notice::new(Tone::Care, "vent", what, "Build outside the ring on the map"));
             }
             c.vent = at;
         }
@@ -115,19 +116,20 @@ impl Server {
         for c in &mut self.clients {
             c.link.send(ToClient::Scars(vec![(b as u16, s)]));
             if v.kind == Kind::Lava && self.world.frame_at(c.phys.pos) == b && v.far((c.phys.pos - body.centre).normalize_or_zero(), body.radius) < TOLD_M {
-                c.link.send(ToClient::Chat("The emptied vent falls in".into()));
+                c.tell(Notice::new(Tone::Bad, "vent", "The emptied vent falls in", ""));
             }
         }
     }
 }
 
 /// What a player `far` m from vent `v` is told as it stirs, `secs` s ahead.
-fn warning(v: &Vent, far: f64, secs: f64) -> String {
-    let (in_it, off) = match v.kind {
-        Kind::Lava => (format!("The ground shakes: this vent erupts in {secs:.0} s"), format!("The ground shakes: a vent {far:.0} m from here erupts in {secs:.0} s")),
-        Kind::Sinks => (format!("The ground groans: the crust here sinks away in {secs:.0} s"), format!("The ground groans: {far:.0} m from here the crust sinks away in {secs:.0} s")),
-        Kind::Slips(_) => (format!("The ground groans: this fault slips in {secs:.0} s"), format!("The ground groans: a fault {far:.0} m from here slips in {secs:.0} s")),
-        Kind::Cracks(_) => (format!("The ice groans: it cracks open here in {secs:.0} s"), format!("The ice groans: {far:.0} m from here it cracks open in {secs:.0} s")),
+fn warning(v: &Vent, far: f64, secs: f64) -> Notice {
+    let what = match v.kind {
+        Kind::Lava => "A vent erupts",
+        Kind::Sinks => "The crust sinks",
+        Kind::Slips(_) => "The ground slips",
+        Kind::Cracks(_) => "The ice cracks open",
     };
-    if far < v.reach { format!("{in_it}. Leave {} marked area", if v.kind == Kind::Lava { "its" } else { "the" }) } else { format!("{off}. You are safe outside its marked area") }
+    let (tone, todo) = if far < v.reach { (Tone::Bad, "Leave its ring on the map now".to_string()) } else { (Tone::Info, format!("{far:.0} m from here. You are safe")) };
+    Notice::new(tone, "vent", format!("{what} in {secs:.0} s"), todo)
 }

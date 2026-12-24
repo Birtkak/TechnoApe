@@ -132,6 +132,15 @@ impl Server {
         keys.into_iter().map(unkey).filter_map(|b| Some((b, self.does(b)?))).collect()
     }
 
+    /// Why the machine at `at` (any block of it) stands still, and the item that is about.
+    pub(super) fn stands_still(&self, at: Block) -> Option<(Why, u16)> {
+        let b = engine::multiblocks::of(&self.world, at).unwrap_or(at);
+        match self.does(b)? {
+            Does::Waits(why, item) => Some((why, item)),
+            Does::Works => None,
+        }
+    }
+
     /// How the machine at `b` does; None for a block that is none, or one with nothing asked of it.
     fn does(&self, b: Block) -> Option<Does> {
         use Does::{Waits, Works};
@@ -171,6 +180,8 @@ impl Server {
                     _ if !self.derrick_works(b) => Waits(Why::Done, 0),
                     _ => powered(share),
                 })
+            } else if crate::europa::is_turbine(m) {
+                Some(if engine::grotto::vent_by(&self.world, b, crate::europa::REACH).is_some() { Works } else { Waits(Why::NoVent, 0) })
             } else {
                 // any other by wire, while something is asked of it
                 share.filter(|_| counted(m)).map(|s| powered(Some(s)))

@@ -104,6 +104,7 @@ fn a_turbine_runs_by_a_hot_vent() {
         s.note_power(&[(b, m)]);
         let want = if b == by(5, 0) { 0.0 } else if b == by(1, 0) { 1.0 } else { 0.5 };
         assert_eq!(s.vent_share(b), want, "{:?}", b.pos - v.pos);
+        assert_eq!(s.stands_still(b).map(|w| w.0), (want == 0.0).then_some(engine::factory::Why::NoVent), "it says what it needs");
     }
 }
 

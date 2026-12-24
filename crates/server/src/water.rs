@@ -1,4 +1,5 @@
 //! Server: the item ledger, the water and sky sent to players, the bucket and shape checks.
+use engine::notice::{Notice, Tone};
 use super::*;
 
 /// The units of water a stack holds: a bucket's of water (`Items::held_fluid`), else none.
@@ -499,7 +500,7 @@ impl Server {
                     *self.item_made.entry(st.item).or_default() -= 1;
                     *self.matter_out.entry("melted").or_default() += engine::recipes::mass(st.item);
                     self.removed += water_in(&st);
-                    c.link.send(ToClient::Chat(format!("the {} melted in the {}", ITEMS.name(empty), f.name)));
+                    c.tell(Notice::new(Tone::Bad, "bucket", format!("The {} melted", ITEMS.name(empty)), format!("The {} is too hot for it", f.name)));
                     return false;
                 }
                 // a part full bucket of another fluid takes none of this one

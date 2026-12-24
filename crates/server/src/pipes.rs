@@ -8,6 +8,7 @@
 //! Any liquid ([draft]): a network holds one liquid at a time (`engine::pipes`). A bucket pours any liquid into a pipe or tank on
 //! a face of the cell it is poured at, or scoops from one, and a machine with a bucket in an input slot beside a pipe fills it
 //! there with the liquid a work of it takes (`feed_machines`); pumps, boilers and their steam are water's alone.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::liquid::U;
 use engine::pipes::{self, FULL};
@@ -252,12 +253,12 @@ impl Server {
         } else {
             let (kind, units, heat) = had?;
             if let Some(why) = self.pipe_refuses(pipe, kind, heat) {
-                self.clients[i].link.send(ToClient::Chat(why));
+                self.clients[i].tell(Notice::told(Tone::Care, "pipe", &why));
                 return Some(false);
             }
             let put = self.pipes.net.put(pipe, units, kind, heat.round() as i64, (at.pos.z as i64 + 1) * U);
             if put <= 0 {
-                self.clients[i].link.send(ToClient::Chat(format!("the line is full of {}", fluids.get(kind).name)));
+                self.clients[i].tell(Notice::new(Tone::Care, "pipe", "The pipe is full", format!("It holds {}", fluids.get(kind).name)));
                 return Some(false);
             }
             (kind, units - put, heat)

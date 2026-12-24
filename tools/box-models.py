@@ -121,7 +121,28 @@ class Kit:
             t[k] = 180.0 * q / n
             self.box(p, s, ramp, i, rust, turn=t if q else None, **marks)
 
+    def apart(self):
+        """Moves a box whose face lies in another's by a hair: two paintings in one plane flicker (a test holds every model to it)."""
+        still = [k for k, b in enumerate(self.boxes) if not b[2]]
+        for n, k in enumerate(still):
+            at, size = list(map(float, self.boxes[k][0])), self.boxes[k][1]
+            for _ in range(8):
+                hit = None
+                for j in still[:n]:
+                    if self.parts[j] != self.parts[k]:
+                        continue
+                    o, w = self.boxes[j][0], self.boxes[j][1]
+                    for a in range(3):
+                        laps = all(min(at[c] + size[c], o[c] + w[c]) > max(at[c], o[c]) for c in range(3) if c != a)
+                        if laps and (abs(at[a] - o[a]) < 1e-4 or abs(at[a] + size[a] - o[a] - w[a]) < 1e-4):
+                            hit = a
+                if hit is None:
+                    break
+                at[hit] += 0.013
+            self.boxes[k] = (at, *self.boxes[k][1:])
+
     def write(self):
+        self.apart()
         x = y = row = 0
         place = []
         # (boxes painted alike share their place)

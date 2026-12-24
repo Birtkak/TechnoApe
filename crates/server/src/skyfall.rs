@@ -1,5 +1,6 @@
 //! Meteorite falls ([draft] the meteorite falls; `engine::meteorites`): the home's, from the seed and the clock, sent as
 //! `/meteor`'s are (`launch_meteor`), never near a home or a base, and told to whoever saw one.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::meteorites as mf;
 
@@ -55,7 +56,7 @@ impl Server {
                 if self.weather_watch() {
                     let at = self.world.block_centre(hit);
                     for cl in self.clients.iter().filter(|cl| self.world.frame_at(cl.phys.pos) == 0) {
-                        cl.link.send(ToClient::Chat(format!("Weather satellite: a meteorite lands in {secs:.0} s, {} of you", mf::way(c, cl.phys.pos, at))));
+                        cl.tell(Notice::new(Tone::Care, "meteorite", format!("Meteorite in {secs:.0} s"), format!("It lands {} of you", mf::way(c, cl.phys.pos, at))));
                     }
                 }
                 // (`/fall`'s asker: where, by the chat's place, which /goto takes)
@@ -111,7 +112,7 @@ impl Server {
         for cl in self.clients.iter().filter(|cl| self.world.frame_at(cl.phys.pos) == i) {
             let eye = cl.phys.pos + phys::up(&self.world, cl.phys.pos) * phys::EYE;
             if eye.distance(at) <= engine::events::ERUPT_SEEN && mf::seen(c, eye, streak) {
-                cl.link.send(ToClient::Chat(format!("a meteorite fell {} of you", mf::way(c, eye, at))));
+                cl.tell(Notice::new(Tone::Info, "meteorite", "A meteorite fell", format!("{} of you", mf::way(c, eye, at))));
             }
         }
     }

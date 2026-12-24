@@ -82,9 +82,10 @@ fn it_swims_and_the_rock_stops_it() {
     assert_eq!(caught(w, r.pos, phys::up(w, r.pos)), 0, "never in the rock");
     glide(w, &mut r, Stick { rise: -1.0, ..Default::default() }, 30.0);
     assert_eq!(caught(w, r.pos, phys::up(w, r.pos)), 0);
-    let low = r.pos;
-    glide(w, &mut r, Stick { go: -1.0, empty: true, ..Default::default() }, 5.0);
-    assert!((r.pos - low).dot(up) > 2.0, "an empty one comes up");
+    // (from where it was set down: under a ledge it would stay)
+    let mut r = put(w, deep, DVec3::X).unwrap();
+    glide(w, &mut r, Stick { empty: true, ..Default::default() }, 5.0);
+    assert!((r.pos - from).dot(up) > 2.0, "an empty one comes up");
 }
 
 /// Out of the water it drags itself to a hole and falls down a shaft of three by three; the server lets no driver fly.

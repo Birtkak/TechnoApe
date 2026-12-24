@@ -1,4 +1,5 @@
 //! Server: digs, strikes, edits, rubble, piles and moving items.
+use engine::notice::{Notice, Tone};
 use super::*;
 use super::water::water_in;
 use engine::recipes::mass;
@@ -73,7 +74,7 @@ impl Server {
         // shortcut: a cut piece's other half is another piece, which the one in hand does not pay for
         if engine::cut::is(m) {
             if !self.clients[i].busy(self.tick, 40) {
-                self.clients[i].link.send(ToClient::Chat("Mirror: cut pieces go down on one side only.".into()));
+                self.clients[i].tell(Notice::new(Tone::Care, "mirror", "Mirror: one side only", "Cut pieces are not mirrored"));
             }
             return;
         }
@@ -81,7 +82,7 @@ impl Server {
         let from = self.world.block_centre(Block { pos: (other.min + other.max) / 2, ..first });
         let short = !self.clients[i].creative && items::count(&self.clients[i].slots, m) < (other.size().x * other.size().y * other.size().z) as u32;
         if !self.edit_from(i, &other, m, put, from, changed) && short && !self.clients[i].busy(self.tick, 40) {
-            self.clients[i].link.send(ToClient::Chat("Mirror: no more of it for the other side.".into()));
+            self.clients[i].tell(Notice::new(Tone::Care, "mirror", "Mirror: one side only", "You have no more of this block"));
         }
     }
 
@@ -496,9 +497,8 @@ impl Server {
             self.events.push(Event::Craft { recipe: r.name.clone(), n: made, by: c.player.id });
         }
         if first {
-            let name = if c.player.name.is_empty() { "?" } else { &c.player.name };
-            let line = format!("{name} made the first circuit. The Steam Age is over.");
-            self.say(line);
+            let name = if c.player.name.is_empty() { "?".to_string() } else { c.player.name.clone() };
+            self.announce(Notice::new(Tone::Good, "age", "The Steam Age is over", format!("{name} made the first circuit")));
         }
     }
 
@@ -673,8 +673,8 @@ impl Server {
                     if home {
                         c.marks.home = Some(at);
                     }
-                    let line = if home { "you will wake here: /sleep <hours> to sleep (1 to 24)" } else { "lying down: /sleep <hours> to sleep (1 to 24); no room to stand on it, so not Home" };
-                    c.link.send(ToClient::Chat(line.into()));
+                    let line = if home { "This is your home now: you wake here if you die" } else { "This is not your home: leave room to stand on the bed" };
+                    c.tell(Notice::told(Tone::Info, "home", line));
                 }
             }
             return;
@@ -730,17 +730,17 @@ impl Server {
             (c.chest, c.sent_chest) = (Some(at), None);
             if engine::ship::is_loader(self.world.block(at)) {
                 let line = self.loader_line(at);
-                self.clients[i].link.send(ToClient::Chat(line));
+                self.clients[i].tell(Notice::told(Tone::Info, "fuel loader", &line));
             }
         } else if near && leaves && c.vitals.dead.is_none() && c.marks.home != Some(at) {
             // a sleeping place claimed (needs.md): a respawn wakes it here while it stands
             let answer = if bed {
                 c.marks.home = Some(at);
-                "you will wake here"
+                "This is your home now: you wake here if you die"
             } else {
-                "no sleeping place: leaves with a torch beside them, room to stand on them, out of the water and in sight"
+                "You cannot sleep here: put a torch beside the leaves and leave room to stand"
             };
-            c.link.send(ToClient::Chat(answer.into()));
+            c.tell(Notice::told(Tone::Info, "home", answer));
         }
     }
 
@@ -1100,11 +1100,11 @@ impl Server {
         }
         let ship = self.ships.iter().position(|s| s.body == id);
         if let Some(why) = ship.and_then(|k| self.ship_forbids(k, at, m)) {
-            c.link.send(ToClient::Chat(why.into()));
+            c.tell(Notice::told(Tone::Care, "ship", why));
             return false;
         }
         if let Some(why) = self.yard_forbids(id, at, m) {
-            c.link.send(ToClient::Chat(why.into()));
+            c.tell(Notice::told(Tone::Care, "ship", why));
             return false;
         }
         // (turned with the look, as on the ground)

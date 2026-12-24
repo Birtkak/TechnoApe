@@ -61,7 +61,7 @@ fn run(s: &mut Server, seconds: f64) {
 }
 
 fn chat(l: &Link<ToServer, ToClient>) -> Vec<String> {
-    drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect()
+    drain(l).into_iter().filter_map(|m| m.told()).collect()
 }
 
 /// It lifts off as one body with the block round its pilot, one standing in its cabin goes along on its floor, and let down it stands as
@@ -2097,7 +2097,7 @@ fn a_flight_and_a_crash_are_staged() {
         l.send(ToServer::Chat(format!("/stage {what}")));
         run(&mut s, 0.3);
         let told = drain(&l);
-        let lines: Vec<&str> = told.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t.as_str()) } else { None }).collect();
+        let lines: Vec<String> = told.iter().filter_map(|m| m.told()).collect();
         assert_eq!(s.ships.len(), 1, "{what}: {lines:?}");
         if what == "crash" {
             run(&mut s, 5.0);

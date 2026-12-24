@@ -84,6 +84,7 @@ pub mod mesh;
 pub mod models;
 pub mod multiblocks;
 pub mod net;
+pub mod notice;
 pub mod palette;
 pub mod phys;
 pub mod pipes;
