@@ -2267,11 +2267,13 @@ impl Gpu {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D3,
-            format: wgpu::TextureFormat::Rg8Unorm,
+            // (halves, not bytes: between bytes a sampler may give bytes, and what stands near is then in steps)
+            format: wgpu::TextureFormat::Rg16Float,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        queue.write_texture(noise_tex.as_image_copy(), &crate::weather::cloud_noise(), wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(n * 2), rows_per_image: Some(n) }, size);
+        let noise: Vec<u16> = crate::weather::cloud_noise().into_iter().map(crate::weather::half_of).collect();
+        queue.write_texture(noise_tex.as_image_copy(), bytemuck::cast_slice(&noise), wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(n * 4), rows_per_image: Some(n) }, size);
         let cloud_noise = noise_tex.create_view(&Default::default());
         let warp_view = warp_view(&device, &queue);
         let sea_blocks = (device.limits().max_texture_array_layers / 6).min(SEA_BLOCKS_MAX);
