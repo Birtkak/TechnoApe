@@ -8,7 +8,9 @@
 # `side`: a grass block's sides under the fringe; any other block takes that block's whole look on its four
 # sides and its foot. `light`: the light it gives, a colour times its strength (0..4, ADR 0022).
 # `joins`: side by side in a wall, its faces glow as one surface, the painted frame only on the outer edge
-# (lamps, ADR 0085). `wood`: a tree grows from it (log, branches): a bare crown's twigs start at it (ADR 0090).
+# (lamps, casings, ADR 0085), and `rim`: how wide that painted frame is, 1/32 m (1..8, 4 if left out).
+# Over a joined side's frame the painting just inside it is drawn out, or mirrored with `grain = true` (a painting of grain and rivets).
+# `wood`: a tree grows from it (log, branches): a bare crown's twigs start at it (ADR 0090).
 # `yields`: [item, n]: a survival dig gives n of that item in place of the block or its rubble and leaves the cell
 # open (coal's lumps); its rubble, kept so older worlds load, gives them too. Not on rock that cracks.
 # `gas`: [species, mass share, GPa]: a shock over that pressure (a meteorite's, `impact::shock`) drives that share of the
@@ -2928,6 +2930,8 @@ sound = "metal"
 colour = [0.50, 0.53, 0.57]
 colour2 = [0.34, 0.36, 0.40]
 pattern = "plain"
+joins = true
+rim = 6
 
 [[block]]
 id = 374
@@ -2982,6 +2986,8 @@ sound = "metal"
 colour = [0.50, 0.53, 0.57]
 colour2 = [0.34, 0.36, 0.40]
 pattern = "plain"
+joins = true
+rim = 6
 
 [[block]]
 id = 382
@@ -6036,6 +6042,8 @@ grade = 2
 colour = [0.42, 0.43, 0.46]
 colour2 = [0.30, 0.31, 0.33]
 pattern = "plain"
+joins = true
+rim = 6
 
 # The geothermal well head: on the top of a cased bore it pumps water from the pipes on its faces down to the hot rock and its steam turns
 # the shaft through it (data/shafts.toml, an engine as the steel boiler's). The rock it draws on cools for it (`instruments::draw`).
@@ -6225,6 +6233,8 @@ sound = "metal"
 colour = [0.46, 0.49, 0.53]
 colour2 = [0.30, 0.32, 0.36]
 pattern = "plain"
+joins = true
+rim = 6
 
 [[block]]
 id = 1402
@@ -6237,6 +6247,8 @@ sound = "metal"
 colour = [0.46, 0.49, 0.53]
 colour2 = [0.30, 0.32, 0.36]
 pattern = "plain"
+joins = true
+rim = 6
 
 # The welded pressure tank ([draft]): a pressure tank of the pipe line (ADR 0421) whose seams are welded: it holds 60 bar, the
 # riveted one 25 (crates/engine/src/pipes.rs `burst`).
@@ -6327,6 +6339,8 @@ colour = [0.40, 0.42, 0.45]
 colour2 = [0.80, 0.50, 0.28]
 pattern = "frame"
 metal = 0.4
+joins = true
+rim = 6
 
 [[block]]
 id = 1409
@@ -6340,6 +6354,8 @@ colour = [0.40, 0.42, 0.45]
 colour2 = [0.80, 0.50, 0.28]
 pattern = "frame"
 metal = 0.4
+joins = true
+rim = 6
 
 [[block]]
 id = 1410
@@ -6353,6 +6369,8 @@ colour = [0.34, 0.34, 0.36]
 colour2 = [0.80, 0.50, 0.28]
 pattern = "frame"
 metal = 0.4
+joins = true
+rim = 6
 
 # The aluminium smelter ([draft], step 7; a multiblock, ADR 0506): a Hall-Heroult pot, alumina dissolved in molten cryolite and split by
 # a great current on carbon anodes. Its interface in the middle of the front of 23 bus casings, 4 deep, 3 wide, 2 high.
@@ -6456,6 +6474,8 @@ sound = "stone"
 colour = [0.66, 0.66, 0.63]
 colour2 = [0.48, 0.48, 0.46]
 pattern = "planks"
+joins = true
+rim = 2
 
 [[block]]
 id = 1510
@@ -6468,6 +6488,8 @@ sound = "stone"
 colour = [0.66, 0.66, 0.63]
 colour2 = [0.48, 0.48, 0.46]
 pattern = "planks"
+joins = true
+rim = 2
 
 # The air filter: a fan behind a pleated fibre filter (HEPA's way); powered, it keeps the sealed room it stands in clean.
 [[block]]
@@ -7007,6 +7029,8 @@ colour = [0.4, 0.42, 0.45]
 colour2 = [0.55, 0.57, 0.62]
 pattern = "frame"
 metal = 0.4
+joins = true
+rim = 6
 
 [[block]]
 id = 2506
@@ -7020,6 +7044,8 @@ colour = [0.4, 0.42, 0.45]
 colour2 = [0.55, 0.57, 0.62]
 pattern = "frame"
 metal = 0.4
+joins = true
+rim = 6
 
 [[block]]
 id = 2507
@@ -7062,6 +7088,8 @@ colour = [0.74, 0.77, 0.82]
 colour2 = [0.45, 0.65, 0.95]
 pattern = "frame"
 metal = 0.5
+joins = true
+rim = 6
 
 [[block]]
 id = 2516
@@ -7075,6 +7103,8 @@ colour = [0.74, 0.77, 0.82]
 colour2 = [0.45, 0.65, 0.95]
 pattern = "frame"
 metal = 0.5
+joins = true
+rim = 6
 
 [[block]]
 id = 2517
@@ -7143,6 +7173,8 @@ colour = [0.72, 0.74, 0.78]
 colour2 = [0.55, 0.57, 0.62]
 pattern = "frame"
 metal = 0.5
+joins = true
+rim = 6
 
 # --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
 # Machines by wire, one block each. Their works are in data/recipes.toml, their draw in data/power.toml.
@@ -7288,6 +7320,9 @@ colour = [0.6, 0.64, 0.63]
 colour2 = [0.13, 0.36, 0.66]
 pattern = "plain"
 metal = 0.4
+joins = true
+rim = 2
+grain = true
 
 [[block]]
 id = 2411
@@ -7301,6 +7336,9 @@ colour = [0.27, 0.31, 0.34]
 colour2 = [0.8, 0.45, 0.2]
 pattern = "plain"
 metal = 0.4
+joins = true
+rim = 2
+grain = true
 
 [[block]]
 id = 2412
@@ -7314,6 +7352,9 @@ colour = [0.6, 0.64, 0.63]
 colour2 = [0.13, 0.36, 0.66]
 pattern = "plain"
 metal = 0.4
+joins = true
+rim = 2
+grain = true
 
 # The induction furnace: its interface in the middle of the front of 17 bus casings, 3 by 3 by 2, and that formed.
 [[block]]
@@ -7588,6 +7629,9 @@ colour = [0.82, 0.80, 0.76]
 colour2 = [0.80, 0.38, 0.20]
 pattern = "frame"
 metal = 0.3
+joins = true
+rim = 2
+grain = true
 
 # The air intake: a fan behind a dust screen, the reactor's roof.
 [[block]]
@@ -8196,6 +8240,9 @@ colour = [0.86, 0.87, 0.88]
 colour2 = [0.66, 0.68, 0.71]
 pattern = "tiles"
 metal = 0.0
+joins = true
+rim = 4
+grain = true
 
 [[block]]
 id = 2308
@@ -8292,6 +8339,9 @@ colour = [0.24, 0.25, 0.29]
 colour2 = [0.15, 0.15, 0.17]
 pattern = "tiles"
 metal = 0.0
+joins = true
+rim = 4
+grain = true
 
 [[block]]
 id = 2346
@@ -8431,6 +8481,9 @@ colour = [0.36, 0.38, 0.41]
 colour2 = [0.24, 0.25, 0.27]
 pattern = "frame"
 metal = 0.4
+joins = true
+rim = 3
+grain = true
 
 [[block]]
 id = 3013
@@ -8444,6 +8497,9 @@ colour = [0.33, 0.35, 0.38]
 colour2 = [0.55, 0.3, 0.2]
 pattern = "frame"
 metal = 0.4
+joins = true
+rim = 3
+grain = true
 
 [[block]]
 id = 3014
@@ -8489,6 +8545,9 @@ colour = [0.62, 0.64, 0.65]
 colour2 = [0.36, 0.38, 0.42]
 pattern = "frame"
 metal = 0.4
+joins = true
+rim = 3
+grain = true
 
 [[block]]
 id = 3023
@@ -8503,6 +8562,9 @@ colour = [0.62, 0.64, 0.65]
 colour2 = [0.86, 0.68, 0.12]
 pattern = "frame"
 metal = 0.4
+joins = true
+rim = 3
+grain = true
 
 [[block]]
 id = 3024
@@ -8917,6 +8979,8 @@ colour = [0.52, 0.54, 0.57]
 colour2 = [0.30, 0.31, 0.33]
 pattern = "frame"
 metal = 0.4
+joins = true
+rim = 5
 
 [[block]]
 id = 2312
@@ -8974,6 +9038,9 @@ colour = [0.88, 0.89, 0.90]
 colour2 = [0.60, 0.62, 0.65]
 pattern = "tiles"
 metal = 0.4
+joins = true
+rim = 4
+grain = true
 
 [[block]]
 id = 2316
@@ -9167,6 +9234,8 @@ colour = [0.24, 0.33, 0.27]
 colour2 = [0.85, 0.66, 0.2]
 pattern = "plain"
 metal = 0.4
+joins = true
+rim = 6
 
 # The fuel loader ([draft], `server::loader`): a chest beside a launch pad that fills the ship on it; belts bring fuel and take the empties.
 [[block]]
@@ -9667,3 +9736,31 @@ colour2 = [0.14, 0.13, 0.13]
 colour3 = [0.46, 0.42, 0.38]
 size = 2
 amount = 0.25
+
+# The rover's charger (ADR 0627, ids 3490 to 3499; crates/engine/src/rover.rs, crates/server/src/rovers.rs): fills a rover parked within 5 m.
+[[block]]
+id = 3490
+name = "rover charger"
+model = "rover charger"
+tip = ["Give it power by wire and park a rover beside it", "An empty rover is full in a minute and a half"]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.73, 0.72, 0.70]
+colour2 = [0.23, 0.52, 0.30]
+pattern = "frame"
+metal = 0.3
+
+# On the hull of a ship too big to land: a small ship docks on it and goes along (ADR 0628, `server::carried`).
+[[block]]
+id = 3315
+name = "docking clamp"
+tip = ["Put it on top of a big ship's hull, with room over it", "A small ship docks on it: pick the big ship on the map", "Tanks fill from the big ship. Jump casts off"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.30, 0.33, 0.38]
+colour2 = [0.95, 0.72, 0.16]
+pattern = "frame"

@@ -939,7 +939,104 @@ def nav_table(k):
             k.drum((16, 23.5, 16), (1, 18), "y", "sandstone", 2, 3)
 
 
+def rover(k):
+    """Three metres of buggy, its middle over the block's: white panels on a dark frame, a panel for a roof, a rack behind; it looks to +z.
+    The wheels ("wheel ...", ahead and to its left +z +x) and the steering wheel are parts the client turns (crates/client/src/rovers.rs)."""
+    k.item = 0.08
+    white, mark, frame_ = "alumina rich", "ember rich", IRON
+    # the tray and its two long rails, a bumper at each end
+    k.box((5, 11, -26), (22, 3, 84), DARK, 2, 0.02)
+    for x in (2.5, 26.5):
+        k.box((x, 9.4, -30), (3, 4, 92), frame_, 3, 0.03)
+    k.box((-3, 9.2, 60.2), (38, 5, 3), frame_, 4, 0.03, front=lambda f: f.stripes(0, 1, 7, 3), back=lambda f: (f.stripes(0, 1, 7, 3), f.stripes(f.w - 7, 1, 7, 3)))
+    k.box((-3, 9.2, -33.2), (38, 5, 3), frame_, 4, 0.03, front=lambda f: (f.stripes(0, 1, 7, 3), f.stripes(f.w - 7, 1, 7, 3)))
+    # the nose: a sloping deck with an orange stripe, a grille, two lamps in their rims
+    k.box((3, 14, 38), (26, 9, 21), white, 4, 0.01, top=lambda f: (f.frame(white, 4, 1), f.rect(4, 0, 4, f.h, mark, 4)), back=lambda f: (f.louvres(8, 2, 10, 5, DARK, 2),), side=lambda f: f.rect(0, f.h - 2, f.w, 1, frame_, 2))
+    k.box((4.4, 21.4, 36.6), (23, 4, 12), white, 3, turn=[24.0, 0.0, 0.0], top=lambda f: f.rect(3, 0, 4, f.h, mark, 4))
+    for x in (4.2, 22.2):
+        k.drum((x + 2.8, 18.6, 58.2), (3, 7), "z", DARK, 3, 4)
+    # two seats, red cushions on aluminium
+    for x in (-2.6, 18.6):
+        k.box((x, 14, 1), (15, 5, 15), STEEL, 3, 0.02)
+        k.box((x + 1, 18.4, 2.1), (13, 3, 14), "red petal rich", 2, top=lambda f: f.seams(4, "red petal rich", 1))
+        k.box((x + 1, 20.6, -1.2), (13, 17, 3), "red petal rich", 2, turn=[-9.0, 0.0, 0.0], back=lambda f: f.seams(4, "red petal rich", 1), front=lambda f: f.metal(STEEL, 3, 0.02))
+    # the battery between them, its green lamp, and the dashboard over the nose
+    k.box((13, 13.9, -4), (6, 9, 22), "yellow petal rich", 2, 0.02, top=lambda f: (f.rect(1, 2, 4, 5, DARK, 2), f.rect(2, 12, 2, 2, "glaze green rich", 7)))
+    k.box((0, 23, 33.4), (32, 5, 5), DARK, 3, front=lambda f: (f.rect(6, 1, 6, 3, "glaze green rich", 5), f.rect(14, 1, 2, 2, mark, 5), f.rect(18, 1, 9, 3, "indigo rich", 4)))
+    k.box((22.6, 20.4, 26.4), (2, 2, 10), frame_, 2, turn=[28.0, 0.0, 0.0])
+    # the cage and the panel it carries
+    for x in (-3.6, 33.6):
+        k.box((x, 13, -8), (2, 48, 2), white, 5)
+        k.box((x, 22, 33), (2, 40, 2), white, 5, turn=[-9.0, 0.0, 0.0])
+        k.box((x - 0.05, 59.05, -8.4), (2, 2, 40), white, 5)
+        k.box((x + 0.05, 12.95, -7.95), (2, 2, 46), frame_, 3)
+    for z in (-7.4, 28.6):
+        k.box((-3, 59.2, z), (38, 2, 2), white, 4)
+
+    def cells(f):
+        f.metal("indigo rich", 2)
+        for x in range(0, f.w, 7):
+            f.rect(x, 0, 1, f.h, STEEL, 5)
+        for y in range(0, f.h, 7):
+            f.rect(0, y, f.w, 1, STEEL, 4)
+        f.frame(STEEL, 5, 1, False)
+    k.box((-6.4, 61.2, -12.5), (45, 2, 48), STEEL, 4, top=cells, foot=lambda f: f.metal(white, 3))
+    # the rack: a crate in a low rail, two straps and two latches
+    k.box((3, 14, -28), (26, 5, 18), DARK, 2, 0.02)
+    k.box((1.6, 19, -30.2), (29, 15, 20), white, 4, 0.02, side=lambda f: (f.frame(frame_, 3, 1), f.rect(6, 0, 3, f.h, mark, 3), f.rect(f.w - 9, 0, 3, f.h, mark, 3)), top=lambda f: (f.frame(frame_, 3, 1), f.rect(6, 0, 3, f.h, mark, 3), f.rect(f.w - 9, 0, 3, f.h, mark, 3)), front=lambda f: (f.rect(0, 4, f.w, 1, DARK, 1), f.rect(12, 3, 5, 4, "bronze rich", 4)))
+    # a guard over each wheel, a whip aerial and a small dish
+    for x in (-13.4, 35.4):
+        for z in (-16, 48):
+            k.box((x, 30.2, z - 10.1), (10, 1, 20), white, 4, 0.02)
+            for d, a in ((-16.4, 32.0), (9.0, -32.0)):
+                k.box((x + 0.02, 27.2, z + d), (10, 1, 8), white, 3, 0.02, turn=[-a, 0.0, 0.0])
+            k.box((3.0 if x < 0 else 26.0, 27, z - 1), (3, 3, 3), frame_, 3)
+            k.box((-4 if x < 0 else 28, 28.6, z - 0.9), (8, 2, 2), frame_, 3)
+    k.box((-1.4, 62, -10), (1, 26, 1), DARK, 4)
+    k.box((-2.4, 87.6, -11), (3, 2, 3), "red petal rich", 4)
+    k.box((29, 62.8, 30), (2, 6, 2), DARK, 3)
+    k.drum((30, 69.4, 31.4), (2, 10), "z", "bronze rich", 5, 4)
+    k.box((29.5, 68.9, 33.2), (1, 1, 4), STEEL, 4)
+    # its lamps, lit (the client hides them while they are off)
+    k.part = "glow"
+    for x in (5, 23):
+        k.box((x, 16.6, 60.9), (4, 4, 1), "lamp", 4)
+    for x in (-1, 29):
+        k.box((x, 15, -31), (4, 3, 1), "red petal rich", 6)
+    k.part = "steer"
+    k.hinge["steer"] = (23.6, 26.4, 25.4)
+    for q in range(6):
+        a = math.radians(60 * q)
+        k.box((23.6 + 4.2 * math.cos(a) - 0.75, 26.4 + 4.2 * math.sin(a) - 2.5, 24.6), (1, 5, 1), DARK, 2, turn=[0.0, 0.0, 60.0 * q])
+    k.box((19.6, 25.9, 24.7), (8, 1, 1), DARK, 3)
+    # the wheels: a woven tyre with ribs round an open hub
+    for n, x, z in (("fl", 41.5, 48), ("fr", -9.5, 48), ("bl", 41.5, -16), ("br", -9.5, -16)):
+        k.part = f"wheel {n}"
+        k.hinge[k.part] = (x, 13.4, z)
+        k.drum((x - 4, 13.4, z), (8, 26), "x", DARK, 2, 8, 0.0, every=lambda f: [f.rect(0, y, f.w, 1, STEEL, 2) for y in range(1, f.h, 3)] if f.w > 6 and f.h < 10 else None)
+        out = x + (3.6 if x > 16 else -4.6)
+        k.drum((out, 13.4, z), (1, 17), "x", STEEL, 4, 5)
+        k.drum((out + (0.6 if x > 16 else -0.6), 13.4, z), (1, 7), "x", mark, 4, 4)
+        for a in (0, 60, 120):
+            k.box((out + (0.35 if x > 16 else -0.35), 12.4, z - 8), (1, 2, 16), DARK, 3, turn=[float(a), 0.0, 0.0])
+
+
+def rover_charger(k):
+    # a post on a hazard plinth, its cable coiled on a hook, a green screen and a socket; the front is -z
+    k.box((4, 0, 4), (24, 3, 24), DARK, 2, side=lambda f: f.stripes(0, 0, f.w, f.h))
+    k.box((8, 3, 9), (16, 24, 14), "alumina rich", 4, 0.02, every=frame(STEEL, 4, 1), front=lambda f: (f.rect(3, 3, 10, 6, DARK, 1), f.rect(4, 4, 8, 4, "glaze green rich", 5), f.rect(3, 12, 10, 2, "ember rich", 4)))
+    k.box((7, 27, 8), (18, 2, 16), STEEL, 4, 0.02)
+    k.box((12, 6, 7.2), (8, 6, 2), DARK, 2, front=lambda f: f.rect(2, 1, 4, 4, "bronze rich", 4))
+    k.box((13, 28.4, 13), (6, 3, 6), "glaze green rich", 6)
+    k.drum((25.6, 17, 16), (3, 13), "x", "ember rich", 3, 5)
+    k.drum((27.4, 17, 16), (3, 6), "x", DARK, 3, 4)
+    k.box((24.6, 4.9, 11), (2, 9, 2), "ember rich", 3)
+    k.box((19.4, 5, 8.6), (6, 2, 3), "ember rich", 3)
+
+
 MODELS = {
+    "rover": ("a white buggy with two red seats, a solar panel for a roof and a crate on its back, facing +z", rover),
+    "rover charger": ("a white post with a green screen, an orange cable coiled at its side", rover_charger),
     "airship wheel": ("a bench with red cushions behind a ship's wheel, a lantern at its side", airwheel),
     "balloon burner": ("a copper firebox in a brass frame, a flame in its horns", burner),
     "airship engine": ("a small boiler lying down, its firebox lit, a cylinder and a red flywheel", airengine),

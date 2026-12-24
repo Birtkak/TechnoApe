@@ -176,6 +176,7 @@ struct Raw {
     #[serde(default)]
     since: u8,
     gases: Option<RawGases>,
+    deep: Option<crate::deep::Deep>,
     #[serde(default)]
     falls: f64,
     clouds: Option<Clouds>,
@@ -422,6 +423,8 @@ pub struct Row {
     pub colour: [f32; 3],
     /// Its air (`[body.gases]`); None: airless. `air` is its sky's colour, which a thin air may not have yet (Mars).
     pub gases: Option<Gases>,
+    /// A gas body's own air (`[body.deep]`, deep.rs): what is sunk into under its cloud tops. None: they hold as a floor.
+    pub deep: Option<crate::deep::Deep>,
     /// Meteorites that fall on it by themselves a year of the home's (`meteorites`; 0: none). The server makes the
     /// home's alone.
     pub falls: f64,
@@ -640,7 +643,13 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             None if r.air => return Err(format!("body '{}': air = true needs its gases ([body.gases])", r.name)),
             None => None,
         };
-        rows.push(Row { gases, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, faces: None, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls, clouds: r.clouds, rings: r.rings });
+        if let Some(d) = &r.deep {
+            if !gas {
+                return Err(format!("body '{}': only a gas body is deep ([body.deep])", r.name));
+            }
+            d.check().map_err(|e| format!("body '{}': {e}", r.name))?;
+        }
+        rows.push(Row { gases, deep: r.deep, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, faces: None, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls, clouds: r.clouds, rings: r.rings });
     }
     for (i, name) in faces {
         let m = rows.iter().position(|r| r.name == name && r.parent == Some(i));

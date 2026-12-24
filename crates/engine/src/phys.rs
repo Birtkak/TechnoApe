@@ -330,7 +330,7 @@ pub fn carried(world: &World, b: &crate::rigid::Rigid, pos: DVec3, feet: DVec3, 
     (!in_ground(world, to) && !world.lines.hits(world, to, WIDTH * 0.5, HEIGHT)).then(|| (to, tangent(b.rot * look, up(world, to), fwd)))
 }
 
-/// `blocked` by the ground (and a gas body's cloud tops) alone, not by rigid bodies.
+/// `blocked` by the ground (and a gas body's metal, deep under its clouds) alone, not by rigid bodies.
 pub fn in_ground(world: &World, pos: DVec3) -> bool {
     in_ground_seen(world, pos, None)
 }
@@ -338,9 +338,8 @@ pub fn in_ground(world: &World, pos: DVec3) -> bool {
 /// `in_ground`, each cell's answer kept in `seen` for the next ask in the same world: a slide asks nearly the same cells
 /// nine times.
 fn in_ground_seen(world: &World, pos: DVec3, seen: Option<&mut Vec<(Block, bool)>>) -> bool {
-    // a gas body's cloud tops hold the box as a floor (step 6a): shortcut: the dive under them is its own run.
-    // Its cells are all air, so only its sphere blocks; a world without gas pays nothing here.
-    if world.bodies.iter().any(|g| g.gas && (pos - g.centre).length_squared() < g.radius * g.radius) {
+    // a gas body has no blocks: what it is deep down (`World::gas_floor`) holds the box as a floor
+    if world.bodies.iter().enumerate().any(|(i, g)| g.gas && (pos - g.centre).length_squared() < g.radius * g.radius && (pos - g.centre).length() < world.gas_floor(i)) {
         return true;
     }
     STEP_SEEN.with_borrow_mut(|k| match k.on {
@@ -909,13 +908,13 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
         }
         return false;
     }
-    // one found inside a gas body's sphere (a bad save, `at=`, a teleport) would be blocked every way out: put it
-    // on the cloud tops along its radius, its inward speed gone
-    for g in world.bodies.iter().filter(|b| b.gas) {
+    // one found under a gas body's floor (a bad save, `at=`, a teleport) would be blocked every way out: put it
+    // on it along its radius, its inward speed gone
+    for (i, g) in world.bodies.iter().enumerate().filter(|b| b.1.gas) {
         let r = p.pos - g.centre;
-        if r.length_squared() < g.radius * g.radius {
+        if r.length_squared() < g.radius * g.radius && r.length() < world.gas_floor(i) {
             let n = r.normalize_or(DVec3::Y);
-            p.pos = g.centre + n * (g.radius + 1e-3);
+            p.pos = g.centre + n * (world.gas_floor(i) + 1e-3);
             p.vel -= n * p.vel.dot(n).min(0.0);
         }
     }
@@ -1077,6 +1076,17 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
         }
     }
 
+    // in a gas planet's air (deep.rs) everything is carried along with it, and a fall is braked by it
+    if let Some(air) = world.deep_at(p.pos).filter(|a| a.share > 0.0 && !p.on_ground && hook.is_none() && !world.in_a_hull(p.pos)) {
+        let along = |v: DVec3| v - up * v.dot(up);
+        if flying {
+            p.vel += air.vel * air.share;
+        } else {
+            let fall = air.brakes_ape(up * p.vel.dot(up) + along(air.vel), dt).dot(up);
+            p.vel = along(p.vel) + along(air.vel) * air.share + up * fall;
+        }
+    }
+
     p.push *= 1.0 - (KNOCK_EASE * dt).min(1.0);
     if p.push.length() < 0.05 {
         p.push = DVec3::ZERO;
@@ -1084,7 +1094,9 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
 
     let total = p.vel * dt;
     // over every body's top layer nothing can be in the way: one move, not the 670 substeps of 10 km/s
-    let clear = flying && world.altitude(p.pos) > crate::world::AMP + crate::world::BUILD_HEADROOM + HEIGHT + 1.0 + total.length() && !world.near_monolith(p.pos, HEIGHT + 1.0 + total.length());
+    let clear = flying && world.altitude(p.pos) > crate::world::AMP + crate::world::BUILD_HEADROOM + HEIGHT + 1.0 + total.length() && !world.near_monolith(p.pos, HEIGHT + 1.0 + total.length())
+        // (the winds of a gas planet carry a player hundreds of metres a second, through nothing)
+        || total.length() > SUBSTEP && !p.on_ground && world.open_gas(p.pos, HEIGHT + 1.0 + total.length());
     let n = if clear { 1.0 } else { (total.length() / SUBSTEP).ceil().max(1.0) };
     let d = total / n;
     let (dr, df, du) = (right * d.dot(right), fwd * d.dot(fwd), up * d.dot(up));

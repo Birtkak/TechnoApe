@@ -808,15 +808,31 @@ pub fn version(p: &Planet) -> u32 {
 /// `version` for a world of generation `gen`: before `world::SAME_MATHS` the map its system's own maths baked, numbered
 /// one less (each bake's `BEFORE_SAME`).
 fn version_at(p: &Planet, gen: u8) -> u32 {
-    if gen >= crate::world::SAME_MATHS { version(p) } else { before(p) }
+    if gen < crate::world::SAME_MATHS {
+        before(p)
+    } else if gen < crate::world::PLUMES && p.hot {
+        super::venus::BEFORE_PLUMES
+    } else {
+        version(p)
+    }
+}
+/// Every version of this planet's maps that a world may stand on, the newest first.
+fn versions(p: &Planet) -> Vec<u32> {
+    (before(p)..=version(p)).rev().collect()
 }
 /// Whether `v` is the version of this planet's maps, now or before.
 pub fn makes(p: &Planet, v: u32) -> bool {
-    v == version(p) || v == before(p)
+    (before(p)..=version(p)).contains(&v)
 }
 fn before(p: &Planet) -> u32 {
     // (the table's worlds are all younger than `world::SAME_MATHS`)
-    if p.crust.is_some() { version(p) } else { version(p) - 1 }
+    if p.crust.is_some() {
+        version(p)
+    } else if p.hot {
+        super::venus::BEFORE_SAME
+    } else {
+        version(p) - 1
+    }
 }
 
 /// Maps of planets' crusts in memory, by file.
@@ -849,10 +865,10 @@ fn get_v(stages: &[Stage], seed: i32, n: i32, p: &Planet, v: u32) -> Arc<Map> {
     let bake = |p: &Planet| match (p.icy, p.airless) {
         (Some(high), _) => super::icy::run(stages, own, n, high).0,
         (None, Some(high)) => super::mercury::run(stages, own, n, p.age, high).0,
-        (None, None) if p.hot => super::venus::run(stages, own, n, p.age).0,
+        (None, None) if p.hot => super::venus::run_v(stages, own, n, p.age, v).0,
         (None, None) => run(stages, own, n, p.age).0,
     };
-    if v == version(p) {
+    if super::same_maths(v) {
         return keep(stages, seed, n, p, of_seed(bake(p)));
     }
     let old = super::old_map(v, || bake(&Planet { icy: p.icy.map(|_| p.was), airless: p.airless.map(|_| p.was), ..p.clone() }));
@@ -871,7 +887,7 @@ fn kept(stages: &[Stage], seed: i32, n: i32, p: &Planet, v: u32) -> Option<Arc<M
 
 /// The planet's map a save names by `hash`: kept, or baked now, of this version or the one before; None if neither is it.
 pub fn for_hash(stages: &[Stage], seed: i32, n: i32, p: &Planet, hash: u64) -> Option<Arc<Map>> {
-    let versions = [version(p), before(p)];
+    let versions = versions(p);
     let is = |m: &Arc<Map>| m.hash == hash;
     versions.iter().find_map(|&v| kept(stages, seed, n, p, v).filter(is)).or_else(|| versions.iter().find_map(|&v| Some(get_v(stages, seed, n, p, v)).filter(is)))
 }
@@ -886,7 +902,7 @@ pub fn keep(stages: &[Stage], seed: i32, n: i32, p: &Planet, map: Map) -> Arc<Ma
 /// The kept planet's map (memory or its file, never baked here) of (seed, n) with this hash, of any row that
 /// bakes a planet's crust: what `bake::find` gives a client before it asks the server for a map.
 pub fn find(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
-    planets().find_map(|(s, p)| [version(p), before(p)].into_iter().find_map(|v| kept(s, seed, n, p, v).filter(|m| m.hash == hash)))
+    planets().find_map(|(s, p)| versions(p).into_iter().find_map(|v| kept(s, seed, n, p, v).filter(|m| m.hash == hash)))
 }
 
 /// Keeps a planet's (or an icy body's) map that came from a server (`bake::keep`) under its row's name.

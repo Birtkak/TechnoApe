@@ -57,7 +57,7 @@ fn looks(name: &str) -> &str {
 
 /// The name of the part of the globe of `to`, a `ship::Goal`'s code.
 fn globe(w: &World, to: f32) -> String {
-    let name = engine::ship::Goal::of(to as u16).body().map_or("station", |b| w.rows.get(b as usize).map_or("", |r| r.name.as_str()));
+    let name = engine::ship::Goal::of(to as u16).body().map_or(if matches!(engine::ship::Goal::of(to as u16), engine::ship::Goal::Host(_)) { "big ship" } else { "station" }, |b| w.rows.get(b as usize).map_or("", |r| r.name.as_str()));
     looks(&name.to_lowercase()).to_string()
 }
 

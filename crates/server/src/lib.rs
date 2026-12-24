@@ -69,6 +69,7 @@ mod liftoff;
 mod loader;
 mod chutes;
 mod robots;
+pub(crate) mod rovers;
 mod gas;
 mod geysers;
 mod atmos;
@@ -84,8 +85,11 @@ mod skyfall;
 mod space;
 mod station;
 mod yard;
+mod carried;
+mod cranes;
 mod starts;
 mod lightning;
+mod vents;
 pub use replay::*;
 
 /// Hash checkpoints in a recording: one a second.
@@ -373,6 +377,9 @@ struct Client {
     /// The factory overview it has open (ADR 0592, `ToServer::Factory`): on which body, None the nearest; and the tick it was last told.
     factory: Option<Option<u16>>,
     factory_told: u64,
+    /// The body whose air its map shows (`ToServer::FarSky`), and the world time of the air it was last sent.
+    far_sky: Option<usize>,
+    far_told: Option<f64>,
     /// Its slots (`items::SLOTS`): the hotbar, the worn pack, the rows the pack opens, the crafting grid's cells.
     slots: Vec<Slot>,
     /// The piles it put down (`Server::put_down`) and still stands at: not taken back until it has stepped away.
@@ -436,6 +443,8 @@ struct Client {
     rad_rate: f64,
     /// The block of a lava sea's fresh crust it stands on and the ticks since it came to it (`thin_crust`).
     crust: Option<(Block, u32)>,
+    /// The vent whose area it is in, by body and vent (`run_vents`): told as it comes in.
+    vent: Option<(usize, usize)>,
     sent_rad: Option<(u32, u32, Option<(bool, u32)>)>,
     /// Steps the feet have been in the liquid metal sea since it last took a point (not saved).
     burn: u32,
@@ -470,6 +479,8 @@ struct Client {
     swing: u8,
     /// The input of its last physics step, as taken (flight and sprint gated): its `Mover::state`.
     last: Input,
+    /// What its body does for others to see (`ToServer::Gesture`). Not saved.
+    gesture: u8,
     /// Seated on a chair (ADR 0216): its feet on the seat and where it stands up (`phys::sit`);
     /// what its client was last told. Not saved: a load stands.
     seat: Option<(DVec3, DVec3)>,
@@ -482,6 +493,8 @@ struct Client {
     aboard: Option<DVec3>,
     /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
     aired: bool,
+    /// Sinking in a gas planet's air: the last deck of cloud it was told of, and whether its suit creaks (`tick::deeper`).
+    deep: Option<(Option<usize>, bool)>,
     /// The tick it last used a cockpit on the ground or a fuel tank ([draft], `ships`): walking a hull is work, so twice a second at most.
     helm_used: u64,
     /// The tick this player was last told why a fire did not catch (`kindle`): the button repeats while it is held.
@@ -540,6 +553,8 @@ pub struct Server {
     storm_phase: Option<u8>,
     /// Each body's dust storm's phase at the last tick (`duststorm::at`: 0 calm, 1 on, 2 warned): a change is said.
     dust_phase: HashMap<usize, u32>,
+    /// Each vent's eruption and its phase when last looked at, by body and vent (`run_vents`).
+    vent_phase: HashMap<(usize, usize), (u64, engine::vents::Phase)>,
     /// A sleep asked for on a bed (`/sleep`): its hours, the asker's id and the ids of the players who said yes.
     /// It ends when the asker leaves the bed; a new /sleep replaces it.
     sleep_vote: Option<(u32, u32, Vec<u32>)>,
@@ -606,6 +621,8 @@ pub struct Server {
     pub weather: Option<engine::weather::Weather>,
     /// The live air of the other bodies players are on (`skies`), by body.
     pub airs: Vec<(usize, engine::weather::Weather)>,
+    /// The airs run for the maps that show them alone (`skies::Shown`).
+    pub(crate) shown_airs: skies::Shown,
     /// The tick never waits for the air's job: it lands on the first tick it is back by (`weather::Land::Ready`),
     /// recorded (`Ev::Air`). Set by the running loops; a test's server lands it at its due tick, waiting.
     pub air_ready: bool,
@@ -746,6 +763,8 @@ pub struct Server {
     rooms_full: std::collections::HashSet<PileKey>,
     /// The drone docks and their camera drones ([draft], `drones`): found as the crops are.
     drones: drones::Drones,
+    /// The rovers, and the chargers that fill them (ADR 0627, `rovers`).
+    rovers: rovers::Rovers,
     /// What the sun last reached in each working solar furnace and the tick it was looked at ([draft], `furnaces::sun_drive`; not saved).
     suns: HashMap<PileKey, (u64, f32)>,
     /// [draft] The mass drivers' charge, s of full power (`luna::drivers`); not saved.

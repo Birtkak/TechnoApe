@@ -59,6 +59,7 @@ mod crucible;
 mod meteorites;
 mod space;
 mod drones;
+mod rovers;
 mod robots;
 mod route;
 

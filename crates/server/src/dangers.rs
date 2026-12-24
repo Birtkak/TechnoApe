@@ -43,10 +43,13 @@ pub type HolesFile = Vec<(u32, Vec<[i32; 3]>)>;
 /// Of the storm a player aboard ship at `eye` gets, and of the cosmic rays: the shares through the ship, and whether it is out between
 /// bodies. None: not in a ship in flight; one that still stands on its pad is on the ground as its blocks were.
 pub(super) fn aboard(ships: &[Ship], world: &World, eye: DVec3) -> Option<([f64; 2], bool)> {
-    ships.iter().filter(|s| !s.launch.stands()).find_map(|s| {
+    // (of a small ship on a huge one that one's own hull, and both are where the huge one is)
+    let out = |s: &Ship| s.cross.is_some_and(|c| c.from != c.to);
+    let inner = ships.iter().rev().filter(|s| !s.launch.stands());
+    inner.map(|s| (s, s.aboard.and_then(|a| ships.iter().find(|h| h.body == a.host)).map_or(out(s), out))).find_map(|(s, out)| {
         let b = world.rigid.get(s.body)?;
         let p = b.to_local(eye);
-        b.aboard(p).then(|| (dg::shade(b, p, if s.craft.tank > 0.0 { s.flight.fuel / s.craft.tank } else { 0.0 }), s.cross.is_some_and(|c| c.from != c.to)))
+        b.aboard(p).then(|| (dg::shade(b, p, if s.craft.tank > 0.0 { s.flight.fuel / s.craft.tank } else { 0.0 }), out))
     })
 }
 
