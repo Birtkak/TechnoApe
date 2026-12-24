@@ -42,6 +42,11 @@ impl Why {
         matches!(self, Why::NoPower | Why::Slow | Why::NoSun)
     }
 
+    /// It stands still because enough was made: no trouble, and no alarm (`alarms`).
+    pub fn rests(self) -> bool {
+        matches!(self, Why::Full)
+    }
+
     /// What the machine needs next, for the panel of the one looked at; `item`: what it waits for or is full of, where that is known.
     /// (No commas: the panel parts its readings by them.)
     pub fn needs(self, item: Option<&str>) -> String {

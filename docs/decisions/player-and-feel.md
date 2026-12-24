@@ -1522,6 +1522,23 @@ no sun, nothing left to dig), the most machines first, five at most; and what is
 - Belts are not listed: one without power shows at the machines it feeds.
 Open: ships' own machines in flight; a body nobody went to since the server started says only that it stands still.
 
+### Alarms from far factories [draft, 2026-12-24]
+The developer's call, 2026-12-24: "Mars has no power" or "Luna's titanium stopped" reaches the player wherever they are, with one press to go there.
+Calm by rule: one line a trouble, said once, and only its root. It is no screen of its own: the lines stand under their worlds in the map's Factory view.
+- **Power:** a machine counts from the first time it had power, so half-built things say nothing. Out for 60 s: half or more of those asking dark is
+  "has no power", fewer "N machines have no power", all together under half of what they ask "too little power". One line a body, with why its generators give nothing.
+- **A line that stopped:** all of a body's steady makers of an item made none for 3 minutes, or half as long again as their longest pause of the last two hours, 30
+  minutes at most. Steady: more made than fits in the machine since a hand was last in it, so what a hand feeds is never an alarm; a drill from 30 on.
+  Full is no trouble (`Why::rests`); a mine with nothing left is.
+- **The root alone:** what waits for an item that stopped on the same body has no line, nor has anything on a body with no power; it begins its own time once that one runs. Five lines a body at most.
+- A line goes 30 s after its trouble. A right click on it lets it go until the thing has worked again (`ToServer::Hush`).
+- The client says a new one once, as a card (`Notice`, `Tone::Care`), when its machine is on another body or over 300 m off, and not again within 15 minutes; a night on solar panels once a session. For 30 s the factory's key (P) then
+  goes there: into the player drone standing there, else the map close over the machine, which is marked in the world.
+- Cost with 10,000 machines on a cloud machine: 0.26 ms a look, one body every two seconds; 0.06 us a thing made (`ten_thousand_machines_alarms_cost`).
+- PROTOCOL 0x7A_003C (`ToServer::Hush`, `ToClient::Alarms`). Saved behind the flags' bit 0: the steady makers, the machines that had power and what was let go of, so a
+  factory that stood still at the end of a session says so in the next.
+Open: a network switched off on purpose is told once, as any without power; machines aboard ships; an alarm across bodies names what is missing, not that the rocket with it did not come (the cargo route says that itself).
+
 ### Low blocks are walked onto, held digs go on, and Home is the player's own waypoint (ADR 0596, 2026-12-23)
 The developer's calls, from the playtest of 2026-12-23. A solid block with a low model names its height `low` (metres, at most 0.47, `data/blocks.toml`) and a player
 collides with that much of its cell alone, its whole footprint, and walks onto it as onto a slab; from

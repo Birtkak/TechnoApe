@@ -172,6 +172,11 @@ impl Power {
         self.shares.get(&k).copied()
     }
 
+    /// Whether the panel at cell k had no sun at its last look.
+    pub fn sunless(&self, k: PileKey) -> bool {
+        self.sun.get(&k).is_some_and(|w| *w <= 0.0)
+    }
+
     /// Each network's reading at its last step, with its body.
     pub fn readings(&self) -> impl Iterator<Item = (u16, &power::Reading)> {
         self.nets.iter().flatten().filter_map(|n| Some((n.cells.first()?.body, &n.reading)))

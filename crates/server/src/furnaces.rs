@@ -31,6 +31,7 @@ impl Server {
             return;
         }
         (f.choice, f.work, f.doing) = (recipe, 0.0, None);
+        self.alarms.touched(key(at));
         for k in 0..f.slots.len() {
             let Some(s) = f.slots[k] else { continue };
             if engine::furnace::INS.contains(&k) && f.takes(def, &RECIPES, s) {
@@ -221,6 +222,9 @@ impl Server {
             let (lit, smoke) = (fuel_burnt(&burnt), smoke_of(&burnt));
             self.removed += before - water(f);
             self.factory.note(self.tick, k, &moved);
+            if !def.generates && !def.open && !engine::boiler::formed(def.block) {
+                self.alarms.made(self.tick, k, &moved);
+            }
             for (item, d) in moved {
                 *self.item_made.entry(item).or_default() += d;
                 if let Some(w) = self.worked.as_mut().filter(|_| d > 0) {

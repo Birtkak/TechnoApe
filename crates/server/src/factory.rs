@@ -46,7 +46,7 @@ pub(super) enum Does {
 
 /// Whether machine `m` of a network can be on the list: one that makes, burns to make power, or works by wire. Not a belt: a line of a
 /// thousand is no thousand machines, and one without power shows at the machines it feeds.
-fn counted(m: u16) -> bool {
+pub(super) fn counted(m: u16) -> bool {
     RECIPES.furnace(m).is_some_and(|d| !d.open) || matches!(MACHINES.of(m).map(|r| r.kind), Some(Kind::Use { .. })) && engine::belt::runs(m).is_none()
 }
 
@@ -142,7 +142,7 @@ impl Server {
     }
 
     /// How the machine at `b` does; None for a block that is none, or one with nothing asked of it.
-    fn does(&self, b: Block) -> Option<Does> {
+    pub(super) fn does(&self, b: Block) -> Option<Does> {
         use Does::{Waits, Works};
         let (k, m) = (key(b), self.world.block(b));
         let since = self.factory.since(self.tick, k);
@@ -265,7 +265,7 @@ impl Server {
     }
 
     /// The share of what it asked that the network of the machine at `b` gave at the last step; None: it asked nothing.
-    fn net_share(&self, b: Block, m: u16) -> Option<f32> {
+    pub(super) fn net_share(&self, b: Block, m: u16) -> Option<f32> {
         let own = self.drawn_share(b, m);
         self.elec.shares_at(key(b))?;
         Some(if own > 0.0 { (self.cool.drawn.get(&key(b)).copied().unwrap_or(0.0) / own) as f32 } else { 1.0 })

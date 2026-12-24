@@ -211,6 +211,7 @@ impl Server {
             // (booked as a hand's dig books what it takes)
             *self.item_made.entry(item).or_default() += 1;
             self.factory.note(self.tick, k, &[(item, 1)]);
+            self.alarms.made(self.tick, k, &[(item, 1)]);
             let behind = self.behind(b);
             let left = self.fill(self.down_chutes(behind), Stack::new(item, 1));
             if left > 0 {

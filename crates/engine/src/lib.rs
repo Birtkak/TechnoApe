@@ -16,6 +16,7 @@ macro_rules! println {
 }
 
 pub mod airship;
+pub mod alarms;
 pub mod atmos;
 pub mod attitude;
 pub mod bake;

@@ -794,6 +794,9 @@ impl App {
         if self.menu == Some(Menu::Guide) {
             return self.guide_click();
         }
+        if back && self.menu == Some(Menu::Globe) && self.alarm_drop() {
+            return;
+        }
         let (x, y) = self.pointer;
         // while a world is made or fetched the one button is the loading screen's Quit (its bake's file is written
         // whole or not at all)
