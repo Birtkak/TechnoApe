@@ -9525,6 +9525,13 @@ metal = 0.3
 id = 3315
 name = "docking clamp"
 tip = ["Put it on top of a big ship's hull, with room over it", "A small ship docks on it: pick the big ship on the map", "Tanks fill from the big ship. Jump casts off"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.30, 0.33, 0.38]
+colour2 = [0.95, 0.72, 0.16]
+pattern = "frame"
 
 # The metal chests (ADR 0636, bugs/2026-12-23_20-12-31): the wooden chest of plates, which no fire burns; they hold as much, 18 slots.
 # shortcut: every chest holds `items::CHEST_SLOTS`; give a holder its own number of slots when a larger one is wanted.
@@ -9568,10 +9575,6 @@ hardness = 4.0
 tool = "pick"
 loose = true
 sound = "metal"
-colour = [0.30, 0.33, 0.38]
-colour2 = [0.95, 0.72, 0.16]
-pattern = "frame"
-
 colour = [0.4, 0.45, 0.52]
 colour2 = [0.22, 0.25, 0.3]
 pattern = "frame"
