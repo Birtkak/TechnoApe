@@ -263,7 +263,7 @@ pub(super) fn pod_on(slots: &[Slot]) -> usize {
 }
 
 /// The slots flight `f` fills of a landing pad: its rocket, its pod and what it carries (a methane rocket's empty is in its cargo).
-fn pad_slots(f: &Flight) -> usize {
+pub(super) fn pad_slots(f: &Flight) -> usize {
     (f.cargo.len() + 2).clamp(POD + 2, POD_METHANE + 2)
 }
 
@@ -434,7 +434,7 @@ impl Server {
 
     /// The landing pad on body `i` a rocket goes to: the one with the most free slots, those on their way there counted; None with no room
     /// for a rocket, its pod and what it carries.
-    fn pad_on(&self, i: u16, need: usize) -> Option<Block> {
+    pub(super) fn pad_on(&self, i: u16, need: usize) -> Option<Block> {
         // (a pad has room for one rocket at a time, whichever it is)
         let coming = self.space.kept.flights.iter().filter(|f| f.to == i && f.kind == Does::Supply).count();
         let free = |k: &PileKey| self.pad_free(*k);
@@ -459,7 +459,7 @@ impl Server {
 
     /// Where a supply pod from the gantry at `g` comes down on body `to`: the pad picked while it has room, else one that has room once each has kept it for those that
     /// picked it, the fullest that will do (a methane rocket needs a clear one), else any with room.
-    fn pad_lands(&self, g: Block, to: u16, need: usize) -> Option<Block> {
+    pub(super) fn pad_lands(&self, g: Block, to: u16, need: usize) -> Option<Block> {
         let room = |b: Block| (self.pad_free(key(b)) >= need) as usize;
         let picked = self.space.kept.to_pad.get(&key(g)).copied().filter(|p| p.body == to && room(*p) > 0);
         picked.or_else(|| self.space.pads.iter().map(|k| unkey(*k)).filter(|b| b.body == to && room(*b) > 0).max_by_key(|b| (room(*b) as i64 - self.pad_picked(*b) as i64, std::cmp::Reverse(self.pad_free(key(*b))))))
@@ -1142,7 +1142,7 @@ impl Server {
     }
 
     /// Ore body `k` of `body` put on everyone's map by `by`, once: read as a hole over its middle would find it. Whether it was.
-    fn tell_ore(&mut self, body: u16, k: u32, by: &str) -> bool {
+    pub(super) fn tell_ore(&mut self, body: u16, k: u32, by: &str) -> bool {
         if self.space.kept.told.contains(&(body, k)) {
             return false;
         }

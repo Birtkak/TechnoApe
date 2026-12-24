@@ -39,6 +39,8 @@ pub(crate) struct LiftOff {
     shown: Option<(u32, Shown, Instant)>,
     /// How loud the engines of the ships nearby are here, 0 to 1 (`rigid::exhaust`, each frame).
     pub(crate) roar: f32,
+    /// How hard the air roars round what comes in fast near by, or round the ship this player is in, 0 to 1 (`entry`, each frame).
+    pub(crate) entry: f32,
     /// A crash near by: how hard it shook, and when.
     struck: Option<(f32, Instant)>,
 }
@@ -48,10 +50,10 @@ impl LiftOff {
         self.struck = Some((loud, now));
     }
 
-    /// How hard the view shakes: the engines near by, or a crash dying away.
+    /// How hard the view shakes: the engines near by, the air round a ship that comes in fast, or a crash dying away.
     pub(crate) fn shakes(&self, now: Instant) -> f32 {
         let struck = self.struck.map_or(0.0, |(loud, at)| loud * (1.0 - now.saturating_duration_since(at).as_secs_f32() / CRASH_S).max(0.0));
-        self.roar.max(struck)
+        self.roar.max(self.entry).max(struck)
     }
 
     /// How far the engines of ship `body` have come up while the pad still holds it, 0 to 1.
@@ -210,6 +212,14 @@ pub(crate) fn shake(loud: f32, t: f64) -> [f64; 2] {
 
 impl App {
     pub(crate) fn told_liftoff(&mut self, t: Told) {
+        // (its engines catch as the last seconds begin)
+        if let Told::Count { body, left: LIT_S } = t {
+            if let Some(s) = self.rigid.get(&body) {
+                // (in its own cabin through the hull, where no air carries it)
+                let aboard = self.aboard.is_some_and(|a| a.0 == body);
+                self.audio.play("ship.ignite", Some(s.pose(Instant::now()).0), 1.0, 1.0, aboard);
+            }
+        }
         if let Some((row, pitch)) = self.liftoff.told(t, Instant::now()) {
             self.audio.play(row, None, 1.0, pitch, false);
         }
@@ -239,6 +249,9 @@ mod tests {
         assert_eq!(l.lit(4, t + Duration::from_secs(9)), 0.0, "out of hearing of how it ended");
         l.told(Told::Stopped { body: 4, why: "x".into() }, t);
         assert_eq!(l.lit(4, t), 0.0);
+        assert_eq!(l.shown.as_ref().unwrap().1, Shown::Stopped("Countdown stopped: x".into()));
+        l.told(Told::Count { body: 4, left: 1 }, t);
+        l.told(Told::Stopped { body: 4, why: "x".into() }, t + Duration::from_secs(9));
         assert_eq!(l.shown.as_ref().unwrap().1, Shown::Stopped("Not ready. x".into()), "its count was long over");
     }
 

@@ -187,11 +187,6 @@ impl Server {
         }
     }
 
-    /// The seconds that pass aboard ship `k` in a tick.
-    pub(super) fn ship_dt(&self, _k: usize) -> f64 {
-        self.dt
-    }
-
     fn work_ship(&mut self, k: usize, dt: f64) {
         let s = &mut self.ships[k];
         let Some(body) = self.world.rigid.get(s.body) else { return };
@@ -328,8 +323,12 @@ impl Server {
                 continue;
             }
             let Works { chests, stores, .. } = &s.works;
+            let was = left;
             for to in [&chests[*stores..], &chests[..*stores]] {
                 left = stow(&mut s.chests, to, Stack { n: left, ..all });
+            }
+            if let Some(at) = chests.get(*stores).filter(|_| left < was) {
+                self.events.push(Event::Aboard { ship: s.body, at: at.to_array() });
             }
             s.chests.retain(|c| c.1.iter().any(Option::is_some));
         }

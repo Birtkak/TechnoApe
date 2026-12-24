@@ -1202,8 +1202,8 @@ def pearl_shell(great):
 def lantern_jelly(k):
     """A bell of light with its strings down, facing +z (it swims bell first, along +y)."""
     k.part = "glow"
-    k.drum((16, 20, 16), (4, 13), "y", "heavy ice", 5, 4)
-    k.drum((16, 23.4, 16), (3, 9), "y", "heavy ice", 6, 4)
+    k.drum((16, 20, 16), (4, 13), "y", "heavy ice", 1, 4)
+    k.drum((16, 23.4, 16), (3, 9), "y", "heavy ice", 2, 4)
     k.drum((16, 17.6, 16), (2, 14), "y", "indigo rich", 6, 4)
     k.box((14.5, 15, 14.5), (3, 6, 3), "red petal rich", 7)
     for q in range(6):

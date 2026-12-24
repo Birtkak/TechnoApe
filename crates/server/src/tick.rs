@@ -214,6 +214,9 @@ impl Server {
             if let Some(robots) = self.bots.told(self.tick) {
                 link.send(robots);
             }
+            for part in self.lights.all().chunks(EDITS_PART) {
+                link.send(ToClient::Signs(part.to_vec()));
+            }
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
@@ -243,6 +246,7 @@ impl Server {
                 input: None,
                 queue: VecDeque::new(),
                 acked: 0,
+                falls_told: false,
                 credit: 0,
                 creative: false,
                 spectator: false,
@@ -311,9 +315,12 @@ impl Server {
                 sent_seat: None,
                 strung: None,
                 rides: false,
+                berth: None,
+                gazes: None,
                 aboard: None,
                 aired: false,
                 pressed: false,
+                unwell: Default::default(),
                 leaps: 0,
                 deep: None,
                 helm_used: 0,
@@ -360,6 +367,10 @@ impl Server {
             // the recorder logs what is handled, at the tick it is handled, so a replay meets the same cap
             for _ in 0..MSGS_PER_TICK {
                 let r = self.clients[i].link.try_recv();
+                if !self.clients[i].falls_told && matches!(r, Recv::Msg(ToServer::Move { .. } | ToServer::Input(_) | ToServer::Steps { .. })) {
+                    self.clients[i].falls_told = true;
+                    self.tell_sky(i);
+                }
                 let (tick, id) = (self.tick, self.clients[i].player.id);
                 match &r {
                     Recv::Msg(m) => {
@@ -642,6 +653,7 @@ impl Server {
                     Recv::Msg(ToServer::Rover(o)) => self.rover_order(i, o),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
+                    Recv::Msg(ToServer::Sight(held)) => self.sight(i, held),
                     Recv::Msg(ToServer::Touch { id, at }) => self.touch(i, id, glam::IVec3::from_array(at)),
                     Recv::Msg(ToServer::Bound(to)) => self.bound(i, to),
                     Recv::Msg(ToServer::Land { body, dir, go }) => self.land_at(i, body, dir, go),
@@ -880,6 +892,7 @@ impl Server {
         lap.mark("r_bombs");
         rigid.settle(&mut self.world, &mut changed);
         self.world.rigid = rigid;
+        self.pieces_land(&mut changed);
         self.lifts(&mut changed);
         // the crops grow (simple farming, ADR 0285)
         lap.mark("rigid");
@@ -951,6 +964,7 @@ impl Server {
         self.tell_screens();
         self.factory();
         self.alarms();
+        self.lights();
         self.launches();
         lap.mark("power");
         self.note_pipes(&changed);
@@ -1261,11 +1275,13 @@ impl Server {
         self.fuel_loaders();
         self.show_silos();
         self.elevators();
+        self.rockets_in();
         lap.mark("chests_chutes");
         // a sleeping body whose water came or went wakes to float or fall (ADR 0341)
         if self.tick.is_multiple_of(TICK_HZ as u64) {
             let mut rigid = std::mem::take(&mut self.world.rigid);
             rigid.wake_wet(&self.world);
+            rigid.wake_blown(&self.world);
             self.world.rigid = rigid;
         }
         self.pick_up();
@@ -1707,7 +1723,8 @@ impl Server {
             let sees = |e: &Event| match e {
                 Event::Edit { .. } | Event::Fall { .. } => true,
                 // a meteorite's fireball and its impact are seen as far (bugs/2026-11-29_15-27-54)
-                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Meteoroid { at, .. } | Event::Impact { at, .. } | Event::Strike { at, .. } | Event::Crash { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
+                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Meteoroid { at, .. } | Event::Impact { at, .. } | Event::Strike { at, .. } | Event::Crash { at, .. } | Event::Shot { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
+                Event::Aboard { ship, .. } => self.world.rigid.get(*ship).is_some_and(|b| c.near(b.pos, engine::events::ERUPT_SEEN)),
                 _ if e.by() == Some(c.player.id) => true,
                 _ => match e.cell() {
                     Some(b) => near(self.world.block_centre(b)),
@@ -1911,7 +1928,7 @@ fn bars(pa: f64) -> String {
 fn sightsee(c: &mut Client, world: &World) {
     match world.deep_at(c.phys.pos) {
         Some(air) => deeper(&mut c.deep, world, &air, None).into_iter().for_each(|line| {
-            c.link.send(ToClient::Chat(line));
+            c.tell(Notice::told(Tone::Info, "deep", &line));
         }),
         None => c.deep = None,
     }
@@ -2072,6 +2089,8 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     if aired {
         (under, harms, felt) = (None, Vec::new(), Some(20.0));
     }
+    // (what is left of its air and its battery, each while it lives from it)
+    let mut left = (None, None);
     if let Some((k, s)) = items::suit_worn(&c.slots).filter(|_| c.vitals.dead.is_none() && !aired) {
         let st = c.slots[k].unwrap();
         // (out under the sky in a dust storm its filters clog, unless it is made for one)
@@ -2085,6 +2104,10 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
         };
         c.inv_dirty |= pct(p) != pct(st.payload);
         c.slots[k] = Some(items::Stack { payload: p, ..st });
+        let (air, charge) = items::suit_left(&s, p);
+        let chokes = under.is_some() || !harms.is_empty();
+        left.0 = chokes.then_some(air / s.air_s);
+        left.1 = c.felt.filter(|f| s.drive.is_none() && s.battery_j > 0.0 && vitals::suit_power_draw(&s, *f) > 0.0).map(|_| charge / s.battery_j);
         if breathes {
             under = None;
             vitals::suit_keeps(&s, p, pa, &mut harms);
@@ -2094,8 +2117,8 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     if c.vitals.smother(&mut c.breath, under, name) {
         deaths.extend(c.vitals.dead.clone());
     }
-    if let Some(line) = c.air.thin(&harms).filter(|_| c.vitals.dead.is_none()) {
-        c.tell(Notice::told(Tone::Bad, "air", line));
+    if let Some((title, todo)) = c.air.worse(&harms).filter(|_| c.vitals.dead.is_none()).map(|(h, l)| h.says(l, pa)) {
+        c.tell(Notice::new(Tone::Bad, "air", title, todo));
     }
     if c.vitals.breathe_air(&mut c.air, &harms, name) {
         deaths.extend(c.vitals.dead.clone());
@@ -2144,5 +2167,10 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     // (a sprint's drain only for a step that sprinted: not into a wall, not in the water; ADR 0118)
     if c.vitals.drain(vitals::rate(inp, sprinted), || format!("{name} starved")) {
         deaths.extend(c.vitals.dead.clone());
+    }
+    // (once a second: what its bars and signs show, in words, before it dies of it)
+    if c.air.age % TICK_HZ as u32 == 1 && c.vitals.dead.is_none() {
+        let now = vitals::State { hunger: c.vitals.hunger, core: c.core.c, air: left.0, battery: left.1, msv: c.dose.msv };
+        c.unwell.told(&now).into_iter().for_each(|n| c.tell(n));
     }
 }

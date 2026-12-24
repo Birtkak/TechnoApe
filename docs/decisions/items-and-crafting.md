@@ -1192,7 +1192,7 @@ air does the air outside harm nothing (an empty suit is no gas mask); its heater
 (`vitals::suit_power_draw`) and while charged the core feels at least `warm`. It does not cool: over `warm` the heat
 comes through (shortcut: a real suit's water sublimator, when Luna's day or lava asks for it).
 An oxygen tank in hand, the place button, fills it while the suit lacks air (`items::refill`, the tank's grams drawn; dry, its empty tank).
-`items::charge` is the hook for power (the sun's panels). No suit: the 30-second breath rule stays. HUD: O2 and BAT
+The charging bench fills it (`items::charge`, 2026-12-24). No suit: the 30-second breath rule stays. HUD: O2 and BAT
 bars right of the core's sign, from the worn stack's payload (no wire change).
 Taste defaults, the developer may change: sublimation at the real energy balance; a tank 20 minutes (`air_s` 1200);
 a battery one Luna hour of her night (1200 s at -180 C felt: 240 kJ at 1 W/K to 20 C); the suit's warmth 10 C.
@@ -2045,7 +2045,7 @@ conveyor's load of 8 every 2 seconds (0402) and the sorter's look at bodies that
 - Clients step the same code and are told only what is put on, taken off or let past, and all within 80 m every two seconds.
   Saves keep the items by cell (a tail of its own; older saves load, their stacks still loose).
 Alternatives rejected: one list a run (`networks.md`: cheaper for a full line, but every edit splits or joins lists); a shaft of bigger
-stacks (more items a body, still bodies). Open: faster belts, belts up a slope, underground belts.
+stacks (more items a body, still bodies). Open: belts up a slope, underground belts (faster belts: the fast conveyor, draft, 2026-12-24).
 
 ### The assembler makes grid recipes by itself [0555, 2026-12-22]
 The developer's call: the middle of the game scales as Factorio does, assemblers first. One block, 2 kW by wire (taste default), makes
@@ -2811,6 +2811,9 @@ The developer's pick (2026-12-18); the numbers are taste defaults.
   0.1 s and 200 J with the chainsaw, a steel block 1.25 s and 1250 J with the grinder: about 1300 granite blocks a pack.
 - `charging bench` (block 1660): a chest's window and a `use` of 1 kW with `does = "charge"`: it draws only while a pack in its slots
   is short of full, and what it gets at its network's share fills them, the first first (`server::power`).
+- A space suit's battery is filled at the same bench ([draft], 2026-12-24; until then nothing filled it, and an empty suit had to be made anew). Its air stays the
+  oxygen tank's, and the lunar armour helium-3's. Rejected: a worn suit filling by itself near base power (it hides where the charge comes from). The default is
+  Claude's, not judged by the developer yet.
 - In hand they shake as the steam drill does (the `drill` swing of `data/hand.toml`) and sound its `drill`; no steam puff.
 Alternatives rejected: the pack clipped into the tool (a swap is then a craft or a key, and a tool's payload already counts its wear);
 a pack worn in the back slot as steam is (it would take the pack's place).
@@ -3144,6 +3147,18 @@ saved: a load starts its 5 s again. No save, protocol or map version changes.
 - Seen on the PC, 2026-12-23: robots of stations side by side flew as one long box, so each flies in one of six lanes by its number,
   1.5 m apart (`robots::lane`), and is back over the cell at its ends. At night a ghost lights itself, with a blue sheen (`ghost_lit`).
 
+### A faster belt: the fast conveyor [draft, 2026-12-24]
+Not the developer's call but Claude's, to be judged: the sweep that upgrades had no better belt to put down.
+- One better belt, not a ladder of three: 4 m/s, 32 items a second on two lanes, twice the conveyor's (taste default). It costs 30 W, a
+  conveyor and rubber, steel and a share of a motor each, so it comes with the Electric Age's rubber and pays where a line is full.
+- **A sorter keeps the pace of the belt that feeds it**, round a corner too and through other sorters (sixteen at most); funnels are as quick as the belt under
+  them. So a fast line needs no fast sorter, no fast funnel and only four block ids (435 to 438).
+- The pace is a power level more on the block (`belt::quick`), so clients, saves and the wire hold nothing new.
+- An item moves up to 0.2 m a tick there, near the gap between two items, so ends and gates act a tick ahead and a loader sets its item
+  close behind the last one; else a fast belt brings 20 a second, not 32.
+Alternatives rejected: a faster conveyor for all (nothing to work towards); a fast sorter and funnel of their own (12 ids, one more thing to
+swap). Open: belts up a slope, underground belts.
+
 ### Blueprints: copy, books, ghosts of any block, upgrades [draft, 2026-12-24]
 - The developer, 2026-12-24: "a super nice robust blueprint system like factorio so it's actually useable"; "add the blueprint book"; a
   ghost of a belt also when "there are no belts nearby"; upgrading old belts and machines in one sweep. The rest are taste defaults.
@@ -3304,8 +3319,13 @@ The developer asked for more to do on Europa and approved the list: a diving cra
 thing hidden in the shadows you never see"), and holes that close. She stays optional; her reward is the strongest hulls. `engine::depths`, `server::europa`, `client::ocean`.
 - **A craft that dives is a rover of another kind** (`rover::KINDS`): the same item, seats, crate, battery, driver's client and save, with its own step. Saves name kinds by item (`CRAFTS_BIT`), so a
   row may move. Three hulls: steel 40 m, titanium 80, nacre any depth. Past its depth it creaks, then is crushed with who is in it, in 2 to 10 s.
-- **A metre of that sea presses 0.8 bar**, as eighty of the real one do: the sea is 120 m deep here. A space suit's 20 bar are 25 m, so every hall that was open before stays open on foot.
-- **Trenches** (`caves::Shape::Abyss`): a drop in the floor of a hall of their own, then a canyon down to 118 m. Generation 40, new worlds only.
+- **A metre of that sea presses 0.8 bar**, as eighty of the real one do: the sea is 170 m deep here. A space suit's 20 bar are 25 m, so every hall that was open before stays open on foot.
+- **Trenches** (`caves::Shape::Abyss`): a drop in the floor of a hall of their own, two ledges at some 50 and 70 m (the second has the shells a titanium hull reaches), and past
+  their edge a chasm: domes 85 to 115 m wide and 80 to 130 high whose floors fall away in cliffs to 170 m. Generation 40, new worlds only. The first trenches (30 to 50 m wide, 118 deep) read as
+  tunnels: the developer missed "a impressive dark world".
+- **It is dark there, and what shines is seen from afar**: next to no light of the water's own (`ocean::LIGHT`), clear water (`FOG`), and light drawn in the water itself (post.wgsl `sea_glow`): a
+  diving craft's searchlight and a lamp held in the hand are beams that light what they fall on (`sea_lit`, no shadows), jellies and vents have a glow round them. Great jellies hang up to 120 m off,
+  so one sees how far it goes. A drone grows with depth; the hull one sits in groans near its limit, any hull below 70 m.
 - **What grows on the vents is clutter** (`grotto`, `wet`, `under`, `rooted`), so nothing is stored or stepped. Pearl shells need 45 m of depth and give nacre again each year.
 - **A `vent turbine`** makes 300 kW within 2 blocks of a vent, shared. **A room** an air unit keeps is pumped dry, 4 blocks of water a second.
 - **Holes close** where an icequake shakes over 0.15: dug cells above the sea fill from their walls, 12 in 100 a second. A solid block within 2 cells holds them open, and none closes within 3 m of a

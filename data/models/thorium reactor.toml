@@ -97,3 +97,14 @@ uv = [78, 64]
 at = [18.5, 4.1, -4.5]
 size = [2, 2, 2]
 uv = [92, 64]
+
+
+# working: while its signal light is green (tools/model-motion.py)
+[[state]]
+name = "working"
+light = { point = "work 1", colour = "lamp", strength = 0.8 }
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [4, 4.25, -1.5]

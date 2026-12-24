@@ -40,6 +40,15 @@
 - **Caves and rooms** (*second cut*): a few rays from the listener measure how closed in the place is and
   how big; that sets one shared reverb. Behind a wall a sound is duller and quieter (one ray per voice).
 
+## The mix (2026-12-24)
+- **Every sound has a place.** Beds lie under the footsteps, a machine is one voice among others, an alarm is heard over all
+  of them, and a big moment (lift-off, a strike, a crash, a quake, a burst) is 10 to 20 dB over what it breaks into. The
+  places in numbers: `tools/soundcheck/README.md`.
+- **A big moment makes its own room:** while it is loud the world and the music go down some 8 dB (`duck`).
+- **A new sound:** give it a row, add the moment it belongs to in `tools/soundcheck/scenes.toml`, run soundcheck, and set
+  `mix` until it stands where the others of its kind do. A big one also gets `near` and `duck`, and something over 200 Hz,
+  or small speakers play nothing of it.
+
 ## Music (2026-12-23)
 - **Every world has its own calm track**, and open space has one. A piece takes two to three minutes, then 3 to 9
   minutes of quiet. The first comes a minute or two into the world, and the first landing on another world calls its
@@ -81,6 +90,11 @@ What a place sounds of by itself (`crates/client/src/ambience.rs`, played in `fr
 | rock on a world without air | a knock as it warms or cools, most at sunrise and sunset | `rock.settle` |
 | Mars, and any air as thin | a faint hiss, louder in a dust storm | `wind.thin` |
 | Venus, and the cloud tops of a giant | a slow low wind | `wind.deep` |
+| Under a giant's clouds, in its sea | a thick slow churn; the wind goes | `deep.sea` |
+| In helium rain | soft ticks and a hiss | `deep.drops` |
+| In liquid metal | a dull ringing, now and then a groan or an arc's crackle | `deep.metal`, `deep.groan`, `deep.arc` |
+| In diamond rain | small glassy knocks, near and far | `deep.gem` |
+| On black ice or a hot core | a deep hum, a creak that ends in a crack | `deep.bed`, `deep.crack` |
 | in a suit, the thinner the air the more | the suit's own fan | `suit.air` |
 
 - **Where there is no air** ice and rock are heard through the boots alone: dull, near, and only while standing on the

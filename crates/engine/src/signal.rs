@@ -66,7 +66,8 @@ fn unpack(v: u64) -> Option<IVec3> {
 
 /// Whether a switch can be linked to what stands `o` from it.
 pub fn reaches(o: IVec3) -> bool {
-    o != IVec3::ZERO && o.abs().max_element() <= FAR
+    // (not by `abs`, which leaves the lowest number of all as it is)
+    o != IVec3::ZERO && o.to_array().iter().all(|c| (-FAR..=FAR).contains(c))
 }
 
 impl Signal {
@@ -247,6 +248,10 @@ mod tests {
         let slots = s.slots();
         assert_eq!((slots.len(), Signal::read(&slots)), (CHEST_SLOTS, s.clone()));
         assert!(slots.iter().flatten().all(|st| st.n == 1 && is_mark(st) && crate::signs::is_text(st)));
+        // (what a client may send: no link too far off, nor by the number whose absolute value is itself)
+        for bad in [IVec3::new(i32::MIN, 0, 0), IVec3::new(0, FAR + 1, 0), IVec3::ZERO] {
+            assert!(s.sound() && !Signal { links: vec![bad], ..s.clone() }.sound(), "{bad}");
+        }
         // an odd number of links too, and none at all
         s.links.truncate(3);
         assert_eq!(Signal::read(&s.slots()), s);

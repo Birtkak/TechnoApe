@@ -331,6 +331,30 @@ fn rockets_fly_a_route_between_landing_pads() {
         s.gantry(key(b));
     }
     assert_eq!(s.space.kept.flights.len(), 1, "it left with what it had");
+    // its rocket is seen coming down on the pad in its last half minute, told once
+    let aways = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Aways(v) = m { Some(v) } else { None }).flatten().collect::<Vec<_>>();
+    aways(&l[0]);
+    s.clients[0].falls_told = true;
+    s.space.kept.flights[0].lands = s.world.time + 60.0;
+    secs(&mut s, 3);
+    assert_eq!(aways(&l[0]), [], "too far off yet");
+    // (a time warp shows it for the real seconds that are left)
+    s.warp = 10;
+    s.space.kept.flights[0].lands = s.world.time + 500.0;
+    let told = |s: &mut Server| {
+        s.tick = s.tick.next_multiple_of(TICK_HZ as u64);
+        s.rockets_in();
+        aways(&l[0])
+    };
+    assert_eq!(told(&mut s), []);
+    s.space.kept.flights[0].lands = s.world.time + 200.0;
+    let warped = told(&mut s);
+    assert!(warped.len() == 1 && (warped[0].left - 20.0).abs() < 1e-6, "{warped:?}");
+    s.warp = 1;
+    s.space.kept.flights[0].lands = s.world.time + 30.0;
+    secs(&mut s, 5);
+    let seen = aways(&l[0]);
+    assert!(seen.len() == 1 && seen[0].pad == far && seen[0].what == engine::pods::What::Rocket && (28.0..=30.0).contains(&seen[0].left), "{seen:?}");
     s.space.kept.flights.clear();
     drain(&l[0]);
     for _ in 0..900 {

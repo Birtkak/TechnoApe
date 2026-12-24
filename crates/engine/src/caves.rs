@@ -50,7 +50,7 @@ pub enum Shape {
     Joint,
     /// The halls of a sea under ice (`bake::crusts::sea_under`): wide, all at one depth, running into each other, full.
     Under,
-    /// A trench under those halls: a drop out of the floor of one, and from its foot a canyon that winds down.
+    /// A trench under those halls: a drop out of the floor of one, at its foot two ledges, and past them a chasm.
     Abyss,
     /// The other worlds' (`hollows`): a wide lava tube with fallen stretches, a crack in ice or rock, halls in a row, a net of passages.
     Flow,
@@ -183,7 +183,7 @@ impl Kinds {
             }
             let range = |what: &str, v: [f64; 2], lo: f64, hi: f64| if lo <= v[0] && v[0] <= v[1] && v[1] <= hi { Ok(()) } else { Err(format!("kind '{name}': {what} {v:?}: least <= most, within {lo}..{hi}")) };
             range("depth", k.depth, 0.0, crate::world::DEEP)?;
-            range("width", k.width, 0.5, if matches!(k.shape, Shape::Under | Shape::Abyss) { 60.0 } else if k.shape == Shape::Flow { 32.0 } else { 20.0 })?;
+            range("width", k.width, 0.5, if k.shape == Shape::Abyss { 130.0 } else if k.shape == Shape::Under { 60.0 } else if k.shape == Shape::Flow { 32.0 } else { 20.0 })?;
             range("height", k.height, 1.0, k.depth[1] - k.depth[0])?;
             // a cave of fewer than MIN_RUN balls is not made: a tube's are a metre apart, a fissure's half a metre
             let least = match k.shape {
@@ -1278,12 +1278,14 @@ fn sea_under(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j
     }
 }
 
-/// A trench under the halls of a sea under ice, from (i, j) on: a hall of its own, in its floor a drop `FALL` m deep, and from its foot
-/// a canyon whose floor steps down to `depth[1]` m under the sea's level, its roof well over it. Where the rock is no host it turns; one of fewer
-/// than `CANYON` domes is not made.
+/// A trench under the halls of a sea under ice, from (i, j) on: a hall of its own, in its floor a drop `FALL` m deep, at its foot two
+/// ledges, and past their edge the chasm: domes of the kind's width whose floors fall away 30 m and more at a time down to `depth[1]` m under
+/// the sea's level (never the crust's last 6 m), all under one roof, so its walls, floor and roof are out of any lamp's reach. Where the rock is
+/// no host it turns; one without two domes of chasm is not made.
 fn abyss(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, out: &mut Vec<System>) {
     const FALL: f64 = 24.0;
-    const CANYON: usize = 3;
+    // the ledges' floors under the level, m, and how wide each is; a pearl shell grows on the second, for a titanium hull
+    const LEDGES: [([f64; 2], f64); 2] = [([48.0, 54.0], 34.0), ([62.0, 74.0], 44.0)];
     let b = p.b;
     let Some(level) = b.sea_under() else { return };
     let dome = |face: u8, i: f64, j: f64, floor: f64, r: f64, high: f64| Cave { face, at: DVec3::new(i, j, b.layer_of(floor) + 1.0), r, h: high - 1.0, floor: 1.0, kind: k };
@@ -1297,14 +1299,22 @@ fn abyss(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f6
         return;
     }
     let (mut axis, mut balls) = (vec![DVec3::new(i, j, hall), DVec3::new(i, j, hall - FALL)], vec![top, drop]);
-    let (mut a, len, deepest) = (rng.f() * std::f64::consts::TAU, lerp(rng, kind.length), level - kind.depth[1]);
+    let (mut a, len, deepest) = (rng.f() * std::f64::consts::TAU, lerp(rng, kind.length), (level - kind.depth[1]).max(b.layer_r(6.0)));
     let (mut gone, mut floor) = (0.0, hall - FALL);
     while gone < len {
-        let (r, high) = (lerp(rng, kind.width) / 2.0, lerp(rng, kind.height));
-        let down = (floor - 3.0 - 7.0 * rng.f()).max(deepest);
+        let ledge = LEDGES.get(balls.len() - 2);
+        let (r, high, down) = match ledge {
+            Some(&(under, wide)) => (wide / 2.0, 26.0, level - lerp(rng, under)),
+            None => {
+                let (r, high) = (lerp(rng, kind.width) / 2.0, lerp(rng, kind.height));
+                // (at the bottom its floor lies uneven, up to 12 m)
+                (r, high, (floor - 30.0 - 15.0 * rng.f()).max(deepest + 12.0 * rng.f()))
+            }
+        };
         // (its roof stays rock: only the drop leads up)
         let high = high.min(hall - 5.0 - down);
-        let step = 0.8 * r;
+        // (a ledge is cut off by the chasm past its middle; the chasm's domes run into one)
+        let step = if ledge.is_some() { 0.8 * r } else { 0.9 * r };
         let next = (0..8).map(|n| a + if n % 2 == 0 { 1.0 } else { -1.0 } * ((n + 1) / 2) as f64 * 0.7).find_map(|t| {
             let (x, y) = (i + step * t.cos_same(), j + step * t.sin_same());
             let c = dome(face, x, y, down, r, high);
@@ -1315,7 +1325,7 @@ fn abyss(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f6
         balls.push(c);
         (a, i, j, floor, gone) = (t + (rng.f() - 0.5) * 0.9, x, y, down, gone + step);
     }
-    if balls.len() >= 2 + CANYON {
+    if balls.len() >= 2 + LEDGES.len() + 2 {
         out.push(System { kind: k, face, axis, openings: Vec::new(), balls, mouths: Vec::new(), halls: Vec::new() });
     }
 }

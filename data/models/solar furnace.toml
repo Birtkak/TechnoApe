@@ -129,3 +129,20 @@ at = [3.368, 13.57, 19.132]
 size = [9, 1, 10]
 turn = [-48.0, 315.0, 0.0]
 uv = [34, 48]
+
+
+# working: while its signal light is green (tools/model-motion.py)
+[[state]]
+name = "working"
+effects = [{ effect = "steam wisp", point = "work 1" }]
+light = { point = "work 2", colour = "ember glow", strength = 1.0 }
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [4, 5.5, 4]
+
+[[point]]
+name = "work 2"
+part = "body"
+at = [4, 4.5, 4]

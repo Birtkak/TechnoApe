@@ -613,7 +613,7 @@ impl Server {
                         }
                     }
                     // a heater or a vent fan ([draft]): draws always on its network, as a machine at work (its `working` light);
-                    // a charging bench only while a pack in it is short of full
+                    // a charging bench only while a pack or a suit in it is short of full
                     Kind::Use { watts, .. } if row.does.is_some() => {
                         self.elec.shares.remove(&key(b));
                         if row.does != Some(power::Does::Charge) || self.charging(b) {
@@ -872,11 +872,11 @@ impl Server {
             // (its belt turns: `Server::shafts` tells it at its share)
             power::Does::Carry => {}
             power::Does::Charge => {
-                // (whole joules into the packs; the part of one left over waits for the next step, the review)
+                // (whole joules into a pack, any part into a suit; the part of one left over waits for the next step, the review)
                 let rest = self.elec.charge_rest.entry(key(b)).or_insert(0.0);
                 *rest += joules;
                 for st in self.chests.get_mut(&key(b)).into_iter().flatten().flatten() {
-                    *rest -= items::charge_pack(st, *rest);
+                    *rest -= items::charge(st, *rest);
                 }
                 // (full packs take nothing more: what is over a joule is lost, as a charger's heat)
                 *rest = rest.min(1.0);
@@ -885,9 +885,9 @@ impl Server {
         *kept = g.kept.map(std::cell::RefCell::into_inner).unwrap_or_default();
     }
 
-    /// Whether the charging bench at `b` holds a battery pack short of full ([draft]): it draws only then.
+    /// Whether the charging bench at `b` holds a battery pack or a suit short of full ([draft]): it draws only then.
     pub(super) fn charging(&self, b: Block) -> bool {
-        self.chests.get(&key(b)).is_some_and(|v| v.iter().flatten().any(|st| items::charge_left(*st).is_some_and(|j| Some(j) < ITEMS.get(st.item).and_then(|d| d.battery))))
+        self.chests.get(&key(b)).is_some_and(|v| v.iter().flatten().any(|st| items::battery_share(*st).is_some_and(|f| f < 1.0)))
     }
 
     /// Each run's heat over `secs` real seconds from the flows (ADR 0440), kept by its weak cell. Smoking is an event,

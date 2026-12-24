@@ -12,8 +12,9 @@ use crate::world::{Block, FxMap, World};
 use glam::{DVec3, IVec3};
 use std::sync::LazyLock;
 
-/// m/s at most, at full power: what a stack still stops from before a chest, and rounds a corner at.
+/// m/s at most, at full power: what a stack still stops from before a chest, and rounds a corner at. A fast conveyor's is `FAST`.
 pub const MOST: f64 = 2.0;
+pub const FAST: f64 = 4.0;
 /// How far along the belt a stack stops, 0..1, when a chest, a machine or a rail is at its end: there the server puts it in, or it waits for a cart.
 pub const STOP: f64 = 0.7;
 
@@ -32,13 +33,51 @@ pub fn runs(m: u16) -> Option<IVec3> {
     RUNS.get(m as usize).copied().flatten()
 }
 
+/// Whether belt `m` is a fast conveyor.
+fn fast(m: u16) -> bool {
+    static IDS: LazyLock<Vec<u16>> = LazyLock::new(|| {
+        let base = BLOCKS.id("fast conveyor");
+        BLOCKS.placeable().filter(|d| crate::edit::turned_of(d.id) == base).map(|d| d.id).collect()
+    });
+    IDS.contains(&m)
+}
+
+/// Whether the belt in cell `b` runs at `FAST`: a fast conveyor, or a sorter that one feeds, straight, round a corner or through other sorters (the
+/// nearest 16 are looked at, so a field of them stays cheap).
+pub fn quick(world: &World, b: Block) -> bool {
+    let sorts = |m: u16| BLOCKS.get(m).is_some_and(|d| !d.shows.is_empty());
+    let left = |d: IVec3| IVec3::new(-d.y, d.x, 0);
+    let m = world.block(b);
+    let Some(d) = runs(m).filter(|_| sorts(m)) else { return fast(m) };
+    let mut seen = vec![(b, d)];
+    let mut k = 0;
+    while let Some(&(b, d)) = seen.get(k) {
+        k += 1;
+        for way in [d, left(d), -left(d)] {
+            let c = Block { pos: b.pos - way, ..b };
+            let m = world.block(c);
+            let Some(r) = runs(m) else { continue };
+            if r == way && fast(m) {
+                return true;
+            }
+            // (a sorter that runs in here, or sends aside into it)
+            if sorts(m) && (r == way || left(r) == way) && seen.len() < 16 && seen.iter().all(|s| s.0 != c) {
+                seen.push((c, r));
+            }
+        }
+    }
+    false
+}
+
 /// The pace (`shaft::pace`) a belt runs at on `share` of its power (ADR 0559): 2 m/s on nearly all of it, half that on less, still under a fifth.
-/// `was`: its pace now, kept until the share is 0.05 past a border, so a wavering supply does not flip a whole line.
-pub fn level(share: f32, was: u8) -> u8 {
+/// One that runs `quick` at twice that. `was`: its pace now, kept until the share is 0.05 past a border, so a wavering supply does not flip a whole line.
+pub fn level(share: f32, was: u8, quick: bool) -> u8 {
+    let more = quick as u8;
+    let was = was.saturating_sub(more);
     let border = |s: f32, l: u8| if was >= l { s - 0.05 } else { s };
     match share {
-        s if s >= border(0.9, LEVEL1 + 1) => LEVEL1 + 1,
-        s if s >= border(0.2, LEVEL1) => LEVEL1,
+        s if s >= border(0.9, LEVEL1 + 1) => LEVEL1 + 1 + more,
+        s if s >= border(0.2, LEVEL1) => LEVEL1 + more,
         _ => 0,
     }
 }
@@ -128,7 +167,7 @@ pub fn along(world: &World, b: Block, step: IVec3, p: DVec3) -> (f64, f64) {
 /// The belt that runs in cell `b`: its grid step and its speed now, m/s.
 fn moves(world: &World, b: Block) -> Option<(IVec3, f64)> {
     let l = *world.turning.get(&b)?;
-    Some((runs(world.block(b))?, pace(l).min(MOST)))
+    Some((runs(world.block(b))?, pace(l).min(FAST)))
 }
 
 /// The world's way along grid step `d` in cell `b`.
@@ -165,7 +204,7 @@ pub fn touched(world: &World, p: DVec3, n: DVec3) -> DVec3 {
     top * v + way(world, b, IVec3::new(-d.y, d.x, 0)) * (0.5 - off) * v
 }
 
-/// m from one item of a lane to the next, middle to middle: eight a metre on the two lanes, so 8 a second at 1 m/s and 16 at `MOST`.
+/// m from one item of a lane to the next, middle to middle: eight a metre on the two lanes, so 8 a second at 1 m/s, 16 at `MOST` and 32 at `FAST`.
 pub const GAP: f32 = 0.25;
 /// Where the last belt's items stop, and where a sorter looks at them.
 pub const END: f32 = 0.9;
@@ -210,6 +249,8 @@ pub struct Stop {
     pub lane: usize,
     pub k: usize,
     pub gate: bool,
+    /// At a sorter: the one ahead of it stands, so past the middle there is room only once it has moved on.
+    pub full: bool,
 }
 
 /// What lies on the belts, by cell: a lane's items from the front back. Only belts that hold something are here.
@@ -273,6 +314,17 @@ impl Belts {
         self.cells.get(&b).is_none_or(|c| c[lane].iter().all(|x| (x.s - s).abs() >= GAP - 1e-3))
     }
 
+    /// Where an item put on lane `lane` of `b` at `s` goes: there, or on a fast belt up to a step further on, close behind the one ahead, which moved on
+    /// more than `GAP` in the steps since.
+    pub fn start(&self, world: &World, b: Block, lane: usize, s: f32, dt: f32) -> f32 {
+        let v = moves(world, b).map_or(0.0, |m| m.1 as f32 * dt);
+        if v <= GAP * 0.5 {
+            return s;
+        }
+        // (front first)
+        self.cells.get(&b).and_then(|c| c[lane].iter().rev().find(|i| i.s >= s)).map_or(s, |i| (i.s - GAP).clamp(s, s + v))
+    }
+
     /// Puts `i` on a lane of `b` at its place, if nothing lies within `GAP` of it there.
     pub fn put(&mut self, b: Block, lane: usize, i: Item) -> bool {
         if !self.room(b, lane, i.s) {
@@ -299,7 +351,16 @@ impl Belts {
     /// A client's: what the server told of a lane.
     pub fn told(&mut self, b: Block, lane: usize, c: Change) {
         match c {
-            Change::Put(i) => drop(self.put(b, lane, Item::of(i))),
+            Change::Put(i) => {
+                let i = Item::of(i);
+                if !self.put(b, lane, i) {
+                    // (its own last one a step behind the server's, as on a fast belt they lie as close as they may: close up behind it, not lost)
+                    let l = &mut self.cells.entry(b).or_default()[lane];
+                    if let Some(s) = l.last().map(|x| x.s - GAP).filter(|s| *s > -GAP && *s <= i.s) {
+                        l.push(Item { s, ..i });
+                    }
+                }
+            }
             Change::Gone(s) => {
                 if let Some(k) = self.nearest(b, lane, s) {
                     self.take(b, lane, k);
@@ -350,13 +411,16 @@ impl Belts {
                 for (k, i) in items.iter_mut().enumerate() {
                     let was = i.s;
                     let held = gate && !i.past && i.s <= GATE;
+                    // (on a fast one the server is asked a step before, here and at the end, or every item would stand there for one)
+                    let soon = if v > GAP * 0.5 { v } else { 0.0 };
                     let lim = if held { most.min(GATE) } else { most };
                     i.s = i.s.max((i.s + v).min(lim));
                     let stands = i.s - was < v * 0.5;
-                    if held && (i.s >= GATE || full && stands && i.s > GATE - GAP) {
-                        stops.push(Stop { at: b, lane, k, gate: true });
-                    } else if k == 0 && to.is_none() && i.s >= END {
-                        stops.push(Stop { at: b, lane, k, gate: false });
+                    // (behind one that stands, on a fast belt from wherever it is: that one may have stopped short of its place)
+                    if held && (i.s + soon >= GATE || full && (soon > 0.0 || stands && i.s > GATE - GAP)) {
+                        stops.push(Stop { at: b, lane, k, gate: true, full });
+                    } else if k == 0 && to.is_none() && i.s + soon >= END {
+                        stops.push(Stop { at: b, lane, k, gate: false, full });
                     }
                     full = gate && i.past && stands;
                     most = i.s - GAP;
@@ -428,9 +492,11 @@ mod tests {
         assert_eq!(walk(v(0, 0), None, v(5, 1)), (v(5, 0), Some(IVec3::X)), "a cell off is no turn");
         assert_eq!(walk(v(5, 0), Some(IVec3::X), v(5, -3)), (v(5, -3), Some(-IVec3::Y)), "a corner");
         assert_eq!(walk(v(5, 0), Some(IVec3::X), v(1, 0)), (v(5, 0), Some(IVec3::X)), "nor back over itself");
-        assert_eq!((level(1.0, 0), level(0.5, 0), level(0.1, 0)), (LEVEL1 + 1, LEVEL1, 0));
-        assert_eq!((level(0.87, LEVEL1), level(0.87, LEVEL1 + 1), level(0.17, LEVEL1)), (LEVEL1, LEVEL1 + 1, LEVEL1), "kept a little past a border");
-        assert_eq!(pace(level(1.0, 0)), MOST);
+        assert_eq!((level(1.0, 0, false), level(0.5, 0, false), level(0.1, 0, false)), (LEVEL1 + 1, LEVEL1, 0));
+        assert_eq!((level(0.87, LEVEL1, false), level(0.87, LEVEL1 + 1, false), level(0.17, LEVEL1, false)), (LEVEL1, LEVEL1 + 1, LEVEL1), "kept a little past a border");
+        assert_eq!(pace(level(1.0, 0, false)), MOST);
+        assert_eq!([1.0, 0.5, 0.1].map(|s| pace(level(s, 0, true))), [FAST, FAST / 2.0, 0.0]);
+        assert_eq!((level(0.87, LEVEL1 + 2, true), level(0.87, LEVEL1 + 1, true)), (LEVEL1 + 2, LEVEL1 + 1), "kept a little past a border");
     }
 
     /// A line round a corner carries eight a second and loses none; at its end they stand `GAP` apart, and a full line moves nothing on.
@@ -505,12 +571,48 @@ mod tests {
         assert!(end[1].len() == 4 && end[1].iter().all(|i| i.stack == y.stack), "{end:?}");
     }
 
+    /// A fast belt brings twice what a conveyor does, its items no closer; a sorter it feeds, also past another, keeps up with it, one behind a
+    /// conveyor does not run ahead.
+    #[test]
+    fn a_fast_belt_brings_twice_as_much() {
+        let rate = |n: &str| {
+            let row: Vec<(i32, i32, &str)> = (0..6).map(|i| (i, 0, n)).collect();
+            let (mut w, at) = belts(&row);
+            (0..6).for_each(|i| drop(w.turning.insert(at(i, 0), level(1.0, 0, quick(&w, at(i, 0))))));
+            let (mut b, mut out) = (Belts::default(), 0);
+            for k in 0..400 {
+                for s in b.step(&w, 0.05).into_iter().rev() {
+                    b.take(s.at, s.lane, s.k);
+                    out += (k >= 200) as usize;
+                }
+                for l in 0..2 {
+                    let s = b.start(&w, at(0, 0), l, 0.0, 0.05);
+                    b.put(at(0, 0), l, Item { s, ..item("log") });
+                }
+                assert!(b.cells.values().flatten().all(|l| l.windows(2).all(|p| p[0].s - p[1].s > GAP - 0.01)));
+            }
+            out as f64 / 10.0
+        };
+        let (slow, quick_) = (rate("conveyor"), rate("fast conveyor"));
+        assert!((13.0..=16.5).contains(&slow) && (30.0..=33.0).contains(&quick_), "{slow} and {quick_} a second");
+        let (w, at) = belts(&[(0, 0, "fast conveyor"), (1, 0, "sorter"), (2, 0, "sorter"), (3, 0, "conveyor"), (4, 0, "sorter"), (6, 0, "sorter"), (0, 2, "fast conveyor 1"), (1, 2, "sorter")]);
+        assert_eq!([(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (6, 0), (0, 2), (1, 2)].map(|(i, j)| quick(&w, at(i, j))), [true, true, true, false, false, false, true, false]);
+        let (w, at) = belts(&[(0, 0, "fast conveyor"), (1, 0, "sorter 1"), (1, 1, "sorter 1"), (0, 1, "sorter 1"), (5, 0, "conveyor"), (6, 0, "sorter 1")]);
+        assert_eq!([(1, 0), (1, 1), (0, 1), (6, 0)].map(|(i, j)| quick(&w, at(i, j))), [true, true, true, false], "round a corner and off a sorter's side");
+    }
+
     /// What a big factory's belts cost: 10,000 turning, all full and moving (100 lines whose ends are emptied). A number, no bound.
     #[test]
     #[ignore]
     fn cost_of_ten_thousand_belts() {
-        let row: Vec<(i32, i32, &str)> = (0..100).flat_map(|j| (0..100).map(move |i| (i, j * 2, "conveyor"))).collect();
-        let (w, at) = belts(&row);
+        for n in ["conveyor", "fast conveyor"] {
+            cost_of(n);
+        }
+    }
+    fn cost_of(name: &str) {
+        let row: Vec<(i32, i32, &str)> = (0..100).flat_map(|j| (0..100).map(move |i| (i, j * 2, name))).collect();
+        let (mut w, at) = belts(&row);
+        row.iter().for_each(|&(i, j, _)| drop(w.turning.insert(at(i, j), level(1.0, 0, quick(&w, at(i, j))))));
         let mut b = Belts::default();
         row.iter().for_each(|&(i, j, _)| (0..8).for_each(|k| drop(b.put(at(i, j), k % 2, Item { s: (k / 2) as f32 * GAP, ..item("log") }))));
         let (t, n) = (std::time::Instant::now(), 200);
@@ -519,7 +621,29 @@ mod tests {
                 b.take(s.at, s.lane, s.k);
             }
         }
-        eprintln!("{:.3} ms a step for {} belts", t.elapsed().as_secs_f64() * 1e3 / n as f64, row.len());
+        eprintln!("{:.3} ms a step for {} belts, {name}", t.elapsed().as_secs_f64() * 1e3 / n as f64, row.len());
+    }
+
+    /// A client a step behind still has every item the server puts on a full fast belt.
+    #[test]
+    fn a_client_a_step_behind_loses_nothing() {
+        let (mut w, at) = belts(&[(0, 0, "fast conveyor"), (1, 0, "fast conveyor"), (2, 0, "fast conveyor")]);
+        (0..3).for_each(|i| drop(w.turning.insert(at(i, 0), LEVEL1 + 2)));
+        let (mut b, mut c) = (Belts::default(), Belts::default());
+        for _ in 0..12 {
+            b.step(&w, 0.05);
+            let i = Item { s: b.start(&w, at(0, 0), 0, 0.0, 0.05), ..item("log") };
+            if b.put(at(0, 0), 0, i) {
+                c.told(at(0, 0), 0, Change::Put(i.told()));
+            }
+            c.step(&w, 0.05);
+        }
+        assert!(b.stacks().count() >= 8);
+        assert_eq!(b.stacks().count(), c.stacks().count());
+        let mut late = Belts::default();
+        late.put(at(0, 0), 0, Item { s: 0.2, ..item("log") });
+        late.told(at(0, 0), 0, Change::Put(Item { s: 0.05, ..item("log") }.told()));
+        assert_eq!(late.stacks().count(), 2);
     }
 
     /// Two lines that fill the same lane both get through: neither always finds the gap.
@@ -595,6 +719,6 @@ mod tests {
         }
         let w = World::new(512, 32, 5);
         assert_eq!(under(&w, w.bodies[0].spawn_point(), DVec3::Z), DVec3::ZERO);
-        assert!(pace(LEVELS) > MOST);
+        assert!(pace(LEVELS) > FAST);
     }
 }

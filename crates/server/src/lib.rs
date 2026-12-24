@@ -43,10 +43,12 @@ mod stage;
 mod cutter;
 mod factory;
 mod alarms;
+mod lights;
 mod farm;
 mod roles;
 mod furnaces;
 mod goods;
+mod pods;
 mod power;
 mod shafts;
 mod signals;
@@ -70,6 +72,7 @@ mod elevator;
 mod balloons;
 mod dangers;
 mod ships;
+mod autopilot;
 mod sites;
 mod places;
 mod airships;
@@ -102,6 +105,7 @@ mod starts;
 mod lightning;
 mod vents;
 mod floods;
+mod voyage;
 mod tide;
 mod weight;
 pub use replay::*;
@@ -373,6 +377,8 @@ struct Client {
     /// `Steps` not taken yet, by number; the number of the last one taken; how many steps it may take now.
     queue: VecDeque<(u32, Input)>,
     acked: u32,
+    /// Whether it was told what is on its way down (`pods`): once its own world stands, at its first word on where it is.
+    falls_told: bool,
     credit: i32,
     /// Creative counts nothing; survival digs into piles and places from its slots (ADR 0014, 0074).
     creative: bool,
@@ -527,12 +533,17 @@ struct Client {
     strung: Option<Block>,
     /// Its seat is a cart's (ADR 0402), which moves it.
     rides: bool,
+    /// The seat or bed of a ship in flight it is in (`voyage`), and the star telescope aboard it holds on the world ahead.
+    berth: Option<voyage::Lies>,
+    gazes: Option<voyage::Gazes>,
     /// In a space elevator's cabin ([draft], `elevator`), shut and heated: where it got in, and is saved. Not saved itself.
     aboard: Option<DVec3>,
     /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
     aired: bool,
     /// Told that the water is near what its suit holds (`engine::depths`).
     pressed: bool,
+    /// What it was last told of its body (`vitals::Unwell`). Not saved.
+    unwell: vitals::Unwell,
     /// Until this tick a second press gets out of a craft too deep for the suit (`rovers`).
     leaps: u64,
     /// Sinking in a gas planet's air: the last deck of cloud it was told of, and whether its suit creaks (`tick::deeper`).
@@ -750,6 +761,8 @@ pub struct Server {
     factory: factory::Factory,
     /// The alarms from the factories ([draft], alarms.rs).
     alarms: alarms::Alarms,
+    /// What the lights on the machines show (`lights`).
+    lights: lights::Lights,
     /// The kg that left the items since the start (or the load), by what took it (lane C's matter, `matter`):
     /// "fire" a furnace's burnt fuel and its melts' slag, "worn" a tool's wear, "chips" knapping, "eaten" food.
     matter_out: BTreeMap<&'static str, f64>,
@@ -801,6 +814,8 @@ pub struct Server {
     drills: BTreeMap<PileKey, drills::Drill>,
     /// The space elevators, the pod pads, the pods under way and the cabins on their tethers ([draft], `elevator`).
     lifters: elevator::Elevators,
+    /// The pods and rockets on their way to a pad, as the clients draw them ([draft], `pods`; not saved).
+    aways: pods::Sky,
     /// The regolith harvesters' place in their squares ([draft], `luna`; not saved).
     strips: HashMap<PileKey, luna::Strip>,
     /// The carts that stand in a station rail, by id ([draft], `carts`).
@@ -863,6 +878,11 @@ pub struct Server {
     places_sent: Vec<engine::ship::Place>,
     /// The bags of the airships among them (ADR 0612, `airships`), by body, and of those that stand as blocks, by their wheel.
     bags: BTreeMap<u32, airships::Aloft>,
+    /// How hard the ships' engines burn, by their bodies, as last told (`tell_burns`; not saved).
+    burns: BTreeMap<u32, u8>,
+    /// The pieces of ships that broke up in the air, still falling, and how fast each came down a tick ago, m/s (`wreck::pieces_land`; not saved: one that
+    /// falls at a restart lands without its bang).
+    shards: Vec<(u32, f64)>,
     moored: BTreeMap<PileKey, airships::Moor>,
     /// The fuel loaders and the tanks that stand ([draft], `loader`).
     fuelling: loader::Fuelling,

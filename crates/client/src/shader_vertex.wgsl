@@ -30,12 +30,16 @@ struct Body {
 // aurora's brightness, y its bands, z its rings, w its white ovals' latitude (9: none); wind x how torn its bands are, y its
 // eddies' strength, z the sides of its north pole's jet, w its ovals' drift; storm its longitude, latitude and half axes, radians (z 0: none); w of eye the
 // clouds' clock, of arms how far they have turned, of collar the storm's wind, of bands the wind to the east (m/s);
-// rings x inner and y outer radius over its own, z optical depth, w grain
+// rings x inner and y outer radius over its own, z optical depth, w grain; w of ring_col its share of fine dust; ring_more x half its thickness in
+// radii (0: flat), y how clumped it is, z how strong its spokes, w how far its clumps have gone round, turns
 struct Giant {
     at: vec4f, look: vec4f, wind: vec4f, storm: vec4f, eye: vec4f, arms: vec4f, collar: vec4f,
-    bands: array<vec4f, 16>, rings: array<vec4f, 12>, ring_col: array<vec4f, 12>,
-    // its northern magnetic pole in its axes, and its aurora's colour
+    bands: array<vec4f, 16>, rings: array<vec4f, 20>, ring_col: array<vec4f, 20>, ring_more: array<vec4f, 20>,
+    // its northern magnetic pole in its axes, w how many of its rings are thick clouds of dust, which stand first, and its aurora's colour
     pole: vec4f, glow: vec4f,
+    // its rings' going round: x turns a second at its own radius, y the clock, s, z how strongly they light its night, w the outer
+    // edge of the flat ones, radii
+    ring_go: vec4f,
 };
 // twice the engine's floods.rs `VALLEYS` (a test in gpu.rs holds the two together)
 const FLOODS: u32 = 64u;

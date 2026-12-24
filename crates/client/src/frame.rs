@@ -646,7 +646,7 @@ impl App {
             [at(foot).extend(strength).to_array(), at(top).extend(engine::world::MONOLITH_WIDE as f32 * 0.55).to_array(), side(0), side(1)]
         });
         // the jets of the nearest world with geysers (plume.wgsl), from its ground and from space; `jets=0`: none, to compare
-        let jets = (0..self.world.bodies.len())
+        let mut jets = (0..self.world.bodies.len())
             .filter(|&i| !self.world.bodies[i].jets.is_empty() && fog == 0.0 && !title && self.args.get("jets", 1) != 0 && body_dist[i] < 60_000.0)
             .min_by(|&a, &b| body_dist[a].total_cmp(&body_dist[b]))
             .map_or([[0.0; 4]; 65], |i| plumes(&self.world.bodies[i], self.world.rows[i].gases.is_some(), cams[i].0, cams[i].1, wt));
@@ -704,6 +704,16 @@ impl App {
             self.lamps.truncate([16, 64, MAX_LAMPS][self.settings.at(S::Lamps)]);
             self.lamps_at = (self.streamer.frame, ec);
         }
+        // the lights past those, and the machines' signal lights (`glints=0`: none, to compare)
+        if self.args.get("glints", 1) != 0 {
+            if self.glints.idle() {
+                self.glints.start(gpu);
+            }
+            self.glints.step(&self.world, &mut self.models, &cams);
+            self.glints.upload(&gpu.queue, !moved.is_empty(), t as f32 % 3600.0, tune.2[3].max(0.0) + tune.3[1].abs(), (self.fov() as f32).to_radians());
+        } else {
+            self.models.turned.clear();
+        }
         // the lamps of the world, then the glowing lasting effects' and the models' states' (ADR 0050)
         let near: Vec<DVec3> = cams.iter().map(|c| c.0).collect();
         let cap = [16, 64, MAX_LAMPS][self.settings.at(S::Lamps)];
@@ -713,6 +723,13 @@ impl App {
             .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u16, eye.pos, eye.fwd, eye.up))).flatten().or_else(|| self.drone_lamp(cf, &eye));
         let others_held = crate::gpu::others_lamps(&self.world, &self.globe.others, self.globe.id);
         let others: Vec<_> = others_held.iter().map(|o| o.1).chain(self.rover_lamps()).chain(self.ocean.lamps()).collect();
+        // (in the sea under the ice the lamps are beams, and what glows has light round it)
+        if fog == crate::ocean::FOG && !title && cf < self.world.bodies.len() {
+            // (a lamp in a hand shines where its holder looks, whatever the camera does)
+            let theirs = others_held.iter().filter_map(|o| Some((o.1, DVec3::from_array(self.globe.others.iter().find(|p| p.id == o.0)?.fwd.map(f64::from)))));
+            let hands: Vec<_> = held.iter().map(|h| (*h, eye.fwd)).chain(theirs).collect();
+            jets = self.sea_lights(&hands, p.pos, cams[cf].1);
+        }
         // a held lamp's rays pass through its holder's body (ADR 0119): its place in the proxies plus one
         let holders: Vec<(DVec3, f32)> = held.iter().map(|h| (h.1, crate::proxy::holder(&proxies, self.globe.id))).chain(others_held.iter().map(|o| (o.1 .1, crate::proxy::holder(&proxies, o.0)))).collect();
         // (`lamps=0`: none, to measure what they cost)
@@ -847,6 +864,8 @@ impl App {
             g.bodies[crate::rigid::EYE_SLOT] = b;
         }
         gpu.queue.write_buffer(&gpu.globals, 0, bytemuck::bytes_of(&g));
+        self.see_rocks(cf, p.pos, vp, &view.planes, sun, sun_light);
+        let gpu = self.gpu.as_ref().unwrap();
         self.slots.sweep(self.streamer.frame);
         lists.upload(gpu);
 
@@ -1266,6 +1285,10 @@ fn map_hides_world(menu: Option<Menu>, hud: bool, map_world: bool) -> bool {
 }
 
 impl App {
+    /// The map covers the whole screen now: the world behind it is not drawn.
+    pub(crate) fn map_only(&self) -> bool {
+        map_hides_world(self.menu, self.args.get("hud", 1) == 1, self.args.get("map_world", 0) != 0)
+    }
     /// Hand drawn at lower right: `hand_shown` unless hidden (spectator, third person, telescope, dev scope).
     pub(crate) fn hand_shown_now(&self) -> bool {
         hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && (!self.spectator || self.watched_id().is_some()) && !self.third() && self.scope.is_none() && self.drone.is_none() && self.avatar.is_none() && !self.looking && self.helm.is_none() && self.rover_in().is_none_or(|r| r.1 != 0)
@@ -1326,7 +1349,7 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
         let dist = (c - eye).length();
         // (inside a giant its clouds are still drawn, round the camera; no disc: `giant`)
         if let (true, true, Some(s)) = (dist <= r, world.bodies[i].gas, slot) {
-            giants.push((dist, giant_gpu(&world.rows[i], r, t, [s as f32, giant_turn(world, i, world.time), 1.0, 0.0], 0.0), None));
+            giants.push((dist, giant_gpu(&world.rows[i], r, ring_rate(world, i), t, [s as f32, giant_turn(world, i, world.time), 1.0, 0.0], 0.0), None));
         }
         if dist <= r {
             continue;
@@ -1336,9 +1359,12 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
         let b = engine::sky::point_light(r, dist, home_sun / (c - sun).length(), phase, held_px(px, held.get(i) == Some(&true)), dark);
         // a dark slotless body needs no occlusion test; the rest test the others in place (no list a body: 1024
         // bodies would copy a million balls a frame)
-        if (slot.is_none() && b <= 0.0) || engine::sky::hidden(eye, c, &balls[..i]) || engine::sky::hidden(eye, c, &balls[i + 1..]) {
+        let covered = (slot.is_none() && b <= 0.0) || engine::sky::hidden(eye, c, &balls[..i]) || engine::sky::hidden(eye, c, &balls[i + 1..]);
+        // (a planet whose middle a moon covers still shows its rings to either side: the moon is drawn over them)
+        if covered && world.rows[i].rings.is_empty() {
             continue;
         }
+        let b = if covered { 0.0 } else { b };
         let col = world.rows[i].colour;
         let lit = [col[0] * b as f32, col[1] * b as f32, col[2] * b as f32, 0.0];
         // every lit point the sky draws, slotted or not, in one list (fs_sky loops it alone): only those whose glow
@@ -1355,16 +1381,16 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
         far[s] = lit;
         if world.bodies[i].gas {
             let share = engine::sky::disc_share(r, dist, px);
-            // (its rings reach as far as the last one's outer edge)
-            let wide = world.rows[i].rings.last().map_or(1.0, |e| e.outer) * r as f32;
+            // (its rings reach as far as the outermost one's edge)
+            let wide = world.rows[i].rings.iter().fold(1.0, |m, e| e.outer.max(m)) * r as f32;
             let seen = planes.iter().all(|p| p.truncate().dot(ctr) + p.w >= -wide);
             if share > 0.0 && seen {
                 let (colat, bright) = crate::aurora::oval(world, i, field, storm);
                 let own = (points.last().is_some_and(|p| p.pos == ctrs[i])).then(|| points.len() - 1);
                 giants.push((dist, {
-                    let mut g = giant_gpu(&world.rows[i], r, t, [s as f32, giant_turn(world, i, world.time), share as f32, colat as f32], (bright * (1.0 - crate::aurora::near(world, i, dist))) as f32);
+                    let mut g = giant_gpu(&world.rows[i], r, ring_rate(world, i), t, [s as f32, giant_turn(world, i, world.time), share as f32, colat as f32], (bright * (1.0 - crate::aurora::near(world, i, dist))) as f32);
                     let p = crate::aurora::pole(world, i, g.at[1] as f64);
-                    g.pole = [p.x as f32, p.y as f32, p.z as f32, 0.0];
+                    g.pole[..3].copy_from_slice(&p.as_vec3().to_array());
                     g
                 }, own));
             }
@@ -1393,9 +1419,16 @@ const GIANT_CARRY: f64 = 240.0;
 /// The storm's arms turn at this share of its rim's wind.
 const ARMS_TURN: f64 = 0.75;
 
-/// A gas giant's row as the sky's shader draws it (`GiantGpu`), `r` m in radius, at time `t`, at `at` with an aurora of brightness `glow`.
+/// The rings' clock starts again after so many seconds: their finest grain is another then (shader_sky_fx.wgsl `ring_near`, whose lumps live 128 s).
+const RING_CLOCK: f64 = 4096.0;
+/// Turns a second of what goes round body `i` at its own radius; at `r` radii it is so much over r^1.5.
+pub(crate) fn ring_rate(world: &World, i: usize) -> f64 {
+    (engine::orbit::mu(world, i) / world.bodies[i].radius.powi(3)).sqrt() / std::f64::consts::TAU
+}
+
+/// A gas giant's row as the sky's shader draws it (`GiantGpu`), `r` m in radius, its rings going round at `rate` (`ring_rate`), at time `t`, at `at` with an aurora of brightness `glow`.
 /// Its clouds go with its air's own winds (`[body.deep]`); one without that air keeps them still.
-fn giant_gpu(row: &engine::bodies::Row, r: f64, t: f64, at: [f32; 4], glow: f32) -> crate::gpu::GiantGpu {
+fn giant_gpu(row: &engine::bodies::Row, r: f64, rate: f64, t: f64, at: [f32; 4], glow: f32) -> crate::gpu::GiantGpu {
     use std::f64::consts::TAU;
     let vw = |c: [f32; 3], w: f64| [c[0], c[1], c[2], w as f32];
     let v = |c: [f32; 3]| vw(c, 0.0);
@@ -1420,10 +1453,19 @@ fn giant_gpu(row: &engine::bodies::Row, r: f64, t: f64, at: [f32; 4], glow: f32)
             (g.eye, g.arms, g.collar) = (vw(s.eye, (t / GIANT_CARRY).rem_euclid(256.0)), vw(s.arms, turned), vw(s.collar, wind));
         }
     }
-    for (k, r) in row.rings.iter().enumerate() {
+    // (the thick clouds of dust first: the shader marches those alone)
+    let clouds = row.rings.iter().filter(|r| r.thick > 0.0);
+    g.pole[3] = clouds.clone().count() as f32;
+    for (k, r) in clouds.chain(row.rings.iter().filter(|r| r.thick == 0.0)).enumerate() {
         g.rings[k] = [r.inner, r.outer, r.depth, r.grain];
-        g.ring_col[k] = v(r.colour);
+        g.ring_col[k] = vw(r.colour, r.dust as f64);
+        let mid = (r.inner + r.outer) as f64 / 2.0;
+        g.ring_more[k] = [r.thick, r.clumps, r.spokes, (rate / mid.powf(1.5) * t).rem_euclid(1.0) as f32];
     }
+    // (what they send back to the planet: the wide, thick, pale ones)
+    let shine: f32 = row.rings.iter().map(|r| (r.outer - r.inner) * (1.0 - (-2.0 * r.depth).exp()) * r.colour[1]).sum();
+    let flat = row.rings.iter().filter(|r| r.thick == 0.0).fold(0.0, |m, r| r.outer.max(m));
+    g.ring_go = [rate as f32, t.rem_euclid(RING_CLOCK) as f32, 0.03 * shine, flat];
     if let Some(a) = &row.aurora {
         g.glow = v(a.low);
     }
@@ -1889,13 +1931,34 @@ mod tests {
         eprintln!("seen {seen}, skipped {skipped}, drawn though not seen {wrongly_drawn} of 240");
     }
 
+    /// What the shader takes for granted of a giant's rings: the thick clouds of dust stand first, as many as `pole.w` says, none is lost,
+    /// `ring_go.w` is the farthest flat edge, and their clumps come round again after one time round.
+    #[test]
+    fn a_giants_thick_rings_stand_first() {
+        for row in engine::bodies::of(u8::MAX).iter().filter(|r| r.gas()) {
+            let (rate, big) = (1e-3, 1e4);
+            let g = giant_gpu(row, big, rate, 0.0, [0.0; 4], 0.0);
+            let (n, thick) = (g.look[2] as usize, g.pole[3] as usize);
+            assert_eq!((n, thick), (row.rings.len(), row.rings.iter().filter(|r| r.thick > 0.0).count()), "{}", row.name);
+            assert!((0..n).all(|k| (g.ring_more[k][0] > 0.0) == (k < thick)), "{}", row.name);
+            assert_eq!(g.ring_go[3], (thick..n).fold(0.0, |m: f32, k| g.rings[k][1].max(m)), "{}", row.name);
+            for r in &row.rings {
+                let k = (0..n).find(|&k| g.rings[k] == [r.inner, r.outer, r.depth, r.grain]).unwrap();
+                assert_eq!(g.ring_col[k], [r.colour[0], r.colour[1], r.colour[2], r.dust]);
+                let round = ((r.inner + r.outer) as f64 / 2.0).powf(1.5) / rate;
+                let later = giant_gpu(row, big, rate, round * 1.25, [0.0; 4], 0.0).ring_more[k][3];
+                assert!((later - 0.25).abs() < 1e-4, "{}: {later}", row.name);
+            }
+        }
+    }
+
     /// A giant's clouds go with the winds of its own air, its storm turns, and what holds no such air stands still.
     #[test]
     fn a_giants_clouds_go_with_its_winds() {
         let rows = engine::bodies::of(u8::MAX);
         let row = rows.iter().find(|r| r.name == "Jupiter").unwrap();
         let (deep, clouds) = (row.deep.as_ref().unwrap(), row.clouds.as_ref().unwrap());
-        let at = |row, t| giant_gpu(row, 1e4, t, [0.0; 4], 0.0);
+        let at = |row, t| giant_gpu(row, 1e4, 1e-3, t, [0.0; 4], 0.0);
         let (a, b) = (at(row, 1000.0), at(row, 1010.0));
         for k in 0..clouds.bands.len() {
             assert_eq!(a.bands[k][3], deep.band((k as f64 + 0.5) / clouds.bands.len() as f64 * 2.0 - 1.0) as f32, "band {k}");

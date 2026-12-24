@@ -146,6 +146,97 @@ fn titans_works_make_a_fleets_fuel_and_plastic() {
     assert_eq!(run(true), [("propellant canister".to_string(), 16), plastic]);
 }
 
+/// A geyser whose mouth is at `at`, blowing 30 s in every 75 from `wait` s from now, its gas `speed` m/s fast.
+fn geyser(s: &mut Server, at: DVec3, speed: f64, wait: f64) -> engine::geysers::Jet {
+    let r = at - s.world.bodies[0].centre;
+    let mouth = r.normalize();
+    let jet = engine::geysers::Jet { mouth, foot: r.length(), wind: mouth.any_orthonormal_vector(), lean: 0.06, wide: 6.5, flare: 0.12, high: 160.0, speed, period: 75.0, blow: 30.0, phase: 0.0 };
+    let jet = engine::geysers::Jet { phase: -(s.world.time + wait), ..jet };
+    // (a worker may still hold the body)
+    for _ in 0..200 {
+        if std::sync::Arc::strong_count(&s.world.bodies) == 1 && std::sync::Arc::strong_count(&s.world.bodies[0]) == 1 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    s.world.body_mut(0).jets = [jet].into();
+    jet
+}
+
+/// What lies in a geyser's mouth, asleep, is thrown high up as it blows and comes down clear of it; what lies beside it stays.
+#[test]
+fn a_geyser_throws_what_lies_in_it() {
+    let (mut s, _l) = server_with(1);
+    let (p, _) = on_land(&s);
+    let up = phys::up(&s.world, p);
+    let side = up.any_orthonormal_vector();
+    // (a floor of stone, level)
+    let mid = s.world.block_at(p + up * 12.0);
+    for (x, y) in (-24..=24).flat_map(|x| (-24..=24).map(move |y| (x, y))) {
+        s.world.set_block(Block { pos: mid.pos + glam::IVec3::new(x, y, -1), ..mid }, BLOCKS.id("stone"));
+    }
+    let floor = s.world.block_centre(mid) - up * 0.5;
+    let dirt = |n| Stack::new(BLOCKS.id("dirt"), n);
+    let put = |s: &mut Server, off: f64| s.let_go(floor + side * off + up * 0.6, DVec3::ZERO, vec![dirt(3)], (0, 0), 0)[0];
+    let (inside, beside) = (put(&mut s, 2.5), put(&mut s, 14.0));
+    wait(&mut s, 6.0);
+    assert!([inside, beside].iter().all(|i| s.world.rigid.get(*i).unwrap().asleep), "they lie");
+    let jet = geyser(&mut s, floor, 40.0, 5.0);
+    let place = |s: &Server, i: u32| jet.place(s.world.rigid.get(i).unwrap().pos - s.world.bodies[0].centre);
+    wait(&mut s, 4.0);
+    assert!(place(&s, inside).1 < 1.0, "it waits for the blow");
+    let was = s.world.rigid.get(beside).unwrap().pos;
+    let mut top = 0.0f64;
+    for _ in 0..40 {
+        wait(&mut s, 1.0);
+        top = top.max(place(&s, inside).1);
+    }
+    let (r, up_m) = place(&s, inside);
+    println!("{top:.0} m up, down {r:.0} m from the middle");
+    assert!(top > 12.0 && r > 8.0 && up_m < 5.0, "{top:.0} m up, {r:.1} m off, {up_m:.1} m");
+    assert_eq!(s.world.rigid.get(beside).unwrap().pos, was, "what lies beside it stays");
+}
+
+/// A ship that came down on a mouth stays one body, its crew are warned, and the blow throws it, pilot or not; it comes down whole beside it.
+#[test]
+fn a_geyser_throws_a_ship() {
+    for manned in [true, false] {
+        let (mut s, l) = server_with(2);
+        let helm = super::ships::built(&mut s);
+        let floor = s.world.block_centre(helm);
+        let up = phys::up(&s.world, floor);
+        let floor = floor - up * 2.5;
+        l[0].send(ToServer::Use(helm));
+        s.tick();
+        assert_eq!(s.ships.len(), 1);
+        // (one that has landed: no lift-off waits, and it would settle)
+        let k = &mut s.ships[0];
+        (k.flew, k.launch, k.still) = (true, Default::default(), 0.05);
+        // (strong enough for this ship at Terra's pull)
+        let jet = geyser(&mut s, floor, 90.0, 6.0);
+        drain(&l[0]);
+        wait(&mut s, 5.0);
+        assert_eq!(s.ships.len(), 1, "it does not settle on a mouth");
+        let told: Vec<String> = drain(&l[0]).into_iter().filter_map(|m| m.told()).collect();
+        assert!(told.iter().any(|t| t.contains("geyser")), "{told:?}");
+        if !manned {
+            s.ships[0].pilot = None;
+        }
+        let mut top = 0.0f64;
+        for _ in 0..30 {
+            wait(&mut s, 1.0);
+            // (down again beside the mouth, one with nobody at its helm turns to blocks as any other)
+            let Some(k) = s.ships.first() else { break };
+            let b = s.world.rigid.get(k.body).unwrap();
+            top = top.max(jet.place(b.pos - s.world.bodies[0].centre).1);
+        }
+        println!("manned {manned}: {top:.0} m up, {} ships", s.ships.len());
+        assert!(manned || s.ships.is_empty(), "it stands beside the geyser");
+        assert!(top > 25.0, "manned {manned}: {top:.0} m");
+        assert!(s.clients.iter().all(|c| c.vitals.dead.is_none()));
+    }
+}
+
 /// A machine with `n` empty tanks to fill.
 fn tanks(n: u16) -> Furnace {
     let mut f = Furnace::default();

@@ -5,23 +5,23 @@ use engine::dangers::{self as dg, Meteoroid, DANGERS};
 use engine::ship::Crossing;
 use glam::IVec3;
 
-/// The seconds after `crossing` no meteoroid of its own strikes in.
+/// The seconds after `crossing` no meteoroid of its own strikes in, and nothing breaks.
 const QUIET_S: f64 = 480.0;
 
-type L = Link<ToServer, ToClient>;
+pub(super) type L = Link<ToServer, ToClient>;
 
-fn run(s: &mut Server, seconds: f64) {
+pub(super) fn run(s: &mut Server, seconds: f64) {
     for _ in 0..(seconds * TICK_HZ).round() as usize {
         s.tick();
     }
 }
 
-fn chat(l: &L) -> Vec<String> {
+pub(super) fn chat(l: &L) -> Vec<String> {
     drain(l).into_iter().filter_map(|m| m.told()).collect()
 }
 
 /// `ships::built`'s ship with life support and `names` aboard as survival players, out between Terra and Luna with `all` seconds to go.
-fn crossing(names: &[&str], all: f64) -> (Server, Vec<L>, std::sync::mpsc::Sender<Link<ToClient, ToServer>>) {
+pub(super) fn crossing(names: &[&str], all: f64) -> (Server, Vec<L>, std::sync::mpsc::Sender<Link<ToClient, ToServer>>) {
     let (tx, rx) = channel();
     let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
     let l: Vec<L> = names.iter().map(|n| join(&mut s, &tx, n)).collect();
@@ -45,7 +45,10 @@ fn crossing(names: &[&str], all: f64) -> (Server, Vec<L>, std::sync::mpsc::Sende
     let off = s.world.to_inertial(p) - s.world.pose(0, s.world.time).centre;
     s.ships[0].to = Some(1);
     // (one on which nothing comes by itself for a while)
-    let c = (0..).map(|k| Crossing { from: 0, to: 1, off: off * (1.0 + k as f64 * 1e-9), gone: all * 0.45, all }).find(|c| dg::met(s.seed, c).all(|m| !(c.gone..c.gone + QUIET_S).contains(&m.at)));
+    let c = (0..).map(|k| Crossing { from: 0, to: 1, off: off * (1.0 + k as f64 * 1e-9), gone: all * 0.45, all }).find(|c| {
+        let quiet = |at: f64| !(c.gone..c.gone + QUIET_S).contains(&at);
+        dg::met(s.seed, c).all(|m| quiet(m.at)) && dg::strains(s.seed, c).all(|n| quiet(n.at) || n.roll >= DANGERS.fault.chance)
+    });
     s.ships[0].cross = c;
     run(&mut s, 2.0);
     assert!(s.clients.iter().all(|c| c.aired), "{:?}", s.ships[0].cabin);
@@ -54,7 +57,7 @@ fn crossing(names: &[&str], all: f64) -> (Server, Vec<L>, std::sync::mpsc::Sende
     (s, l, tx)
 }
 
-fn join(s: &mut Server, tx: &std::sync::mpsc::Sender<Link<ToClient, ToServer>>, name: &str) -> L {
+pub(super) fn join(s: &mut Server, tx: &std::sync::mpsc::Sender<Link<ToClient, ToServer>>, name: &str) -> L {
     let (c, sv) = local();
     tx.send(sv).unwrap();
     c.send(ToServer::hello(name.into()));
@@ -63,18 +66,18 @@ fn join(s: &mut Server, tx: &std::sync::mpsc::Sender<Link<ToClient, ToServer>>, 
 }
 
 /// A meteoroid that strikes a block that `wants` it to.
-fn aimed(s: &Server, wants: impl Fn(IVec3, u16) -> bool) -> Meteoroid {
+pub(super) fn aimed(s: &Server, wants: impl Fn(IVec3, u16) -> bool) -> Meteoroid {
     let k = &s.ships[0];
     let b = s.world.rigid.get(k.body).unwrap();
     (1..20_000).map(|n| Meteoroid { at: 0.0, seed: n * 0x9e37_79b9 }).find(|m| m.struck(b, m.aim(&k.shell).unwrap()).is_some_and(|(c, _)| wants(c, b.cell(c)))).expect("one strikes there")
 }
 
-fn cabin_wall(s: &Server) -> impl Fn(IVec3, u16) -> bool {
+pub(super) fn cabin_wall(s: &Server) -> impl Fn(IVec3, u16) -> bool {
     let cabin = s.ships[0].cabin.clone();
     move |c, m| m == BLOCKS.id("ship hull") && engine::pipes::FACES.iter().any(|d| cabin.contains(&(c + *d)))
 }
 
-fn oxygen(s: &Server) -> f64 {
+pub(super) fn oxygen(s: &Server) -> f64 {
     s.ships[0].chests.iter().map(|c| crate::luna::oxygen(&c.1)).sum()
 }
 

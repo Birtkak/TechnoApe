@@ -28,35 +28,6 @@ size = [6, 7, 6]
 uv = [0, 74]
 
 [[part.boxes]]
-at = [4.0, 5.0, 12.0]
-size = [24, 4, 8]
-uv = [24, 74]
-
-[[part.boxes]]
-at = [4.0, 5.015, 12.0]
-size = [24, 4, 8]
-turn = [0.0, 36.0, 0.0]
-uv = [88, 74]
-
-[[part.boxes]]
-at = [4.0, 5.03, 12.0]
-size = [24, 4, 8]
-turn = [0.0, 72.0, 0.0]
-uv = [152, 74]
-
-[[part.boxes]]
-at = [4.0, 5.045, 12.0]
-size = [24, 4, 8]
-turn = [0.0, 108.0, 0.0]
-uv = [0, 87]
-
-[[part.boxes]]
-at = [4.0, 5.06, 12.0]
-size = [24, 4, 8]
-turn = [0.0, 144.0, 0.0]
-uv = [64, 87]
-
-[[part.boxes]]
 at = [1.0, 13.0, 11.0]
 size = [30, 13, 10]
 uv = [0, 0]
@@ -194,3 +165,63 @@ uv = [0, 119]
 at = [11.0, 4.0, -0.4]
 size = [10, 12, 5]
 uv = [160, 23]
+
+[[part]]
+name = "blades"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4, 1.75, 4]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 5.0, 12.0]
+size = [24, 4, 8]
+uv = [24, 74]
+
+[[part.boxes]]
+at = [4.0, 5.015, 12.0]
+size = [24, 4, 8]
+turn = [0.0, 36.0, 0.0]
+uv = [88, 74]
+
+[[part.boxes]]
+at = [4.0, 5.03, 12.0]
+size = [24, 4, 8]
+turn = [0.0, 72.0, 0.0]
+uv = [152, 74]
+
+[[part.boxes]]
+at = [4.0, 5.045, 12.0]
+size = [24, 4, 8]
+turn = [0.0, 108.0, 0.0]
+uv = [0, 87]
+
+[[part.boxes]]
+at = [4.0, 5.06, 12.0]
+size = [24, 4, 8]
+turn = [0.0, 144.0, 0.0]
+uv = [64, 87]
+
+# working: while its signal light is green (tools/model-motion.py)
+[[clip]]
+name = "turn"
+length = 0.8
+loop = true
+key = [
+  { part = "blades", t = 0, turn = [0, 0, 0] },
+  { part = "blades", t = 0.2, turn = [0, 90, 0] },
+  { part = "blades", t = 0.4, turn = [0, 180, 0] },
+  { part = "blades", t = 0.6, turn = [0, 270, 0] },
+  { part = "blades", t = 0.8, turn = [0, 360, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+effects = [{ effect = "steam", point = "work 1" }]
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [4, 8, 4]

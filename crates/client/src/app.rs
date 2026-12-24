@@ -173,6 +173,8 @@ pub(crate) struct App {
     /// button held down when it last took a plant or broke a block at once, so it goes on (`play::dig_next`); other players' digs by id: shape, share done, gained, when told, last hit.
     pub(crate) hold: edit::Hold,
     pub(crate) dig_hit: f64,
+    /// When this player was last told each thing of the tool in hand (`warn_tool`), by the card's title.
+    pub(crate) tool_told: std::collections::HashMap<String, f64>,
     pub(crate) dig_on: Option<f64>,
     /// Creative's button held: dig (or place), and when it goes again.
     pub(crate) repeat: Option<(bool, f64)>,
@@ -225,6 +227,8 @@ pub(crate) struct App {
     pub(crate) launches: crate::launches::Launches,
     /// The airships near as the server last told them (`ToClient::Airship`), and how far round their propellers are.
     pub(crate) airships: std::collections::BTreeMap<u32, crate::rigid::Runs>,
+    /// How hard the engines of the ships in flight burn, 0 to 1, by their bodies (`ToClient::Burns`).
+    pub(crate) burns: std::collections::BTreeMap<u32, f32>,
     /// How loud the airships' burners are where this player is, 0 to 1.
     pub(crate) blaze: f32,
     pub(crate) blades_at: std::time::Instant,
@@ -241,6 +245,9 @@ pub(crate) struct App {
     pub(crate) beside: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).
     pub(crate) exhaust_at: Instant,
+    /// The packs mass drivers throw, on their way, and when `falls` last drew ([draft], `pods`).
+    pub(crate) throws: Vec<crate::pods::Throw>,
+    pub(crate) falls_at: Instant,
     /// The lift-offs told of ([0586], `liftoff`).
     pub(crate) liftoff: crate::liftoff::LiftOff,
     /// How hard a vent shakes the ground underfoot (0 to 1), and the world's second its vents were last played (`vents_play`).
@@ -352,7 +359,11 @@ pub(crate) struct App {
     /// What is open is a chest or a workbench of a ship in flight (ADR 0639): the ship's body and the block, `store` in the body's cells.
     pub(crate) store_aboard: Option<(u32, u16)>,
     /// Where the ship this player walks about in goes, the seconds left, and when that was told (`ToClient::Voyage`).
-    pub(crate) voyage: Option<(u16, f32, Instant)>,
+    /// How fast the ship's time runs, and how many of those aboard lie in pods, follow it (`ToClient::Voyage`).
+    pub(crate) voyage: Option<(u16, f32, Instant, f32, [u8; 2])>,
+    /// The seat or bed of a ship in flight this player is in (`ToClient::Berth`), and how dark a sleeper's view is, 0 to 1.
+    pub(crate) berth: Option<engine::voyage::Berth>,
+    pub(crate) dozed: f32,
     /// The prospecting drill last used (ADR 0475): its cell, how it stands, what its hole found, and whether that is on the map.
     pub(crate) drill: Option<(Block, String, Option<engine::survey::Finding>, bool)>,
     /// The automatic switch set last and what the switches hold ([draft], `signals`).
@@ -387,6 +398,8 @@ pub(crate) struct App {
     pub(crate) far_sky: crate::globe::FarSky,
     /// Rain and snow round the camera, lightning and thunder (ADR 0076).
     pub(crate) fall: crate::weather::Fall,
+    /// The rocks between the worlds, as the last frame saw them.
+    pub(crate) rocks: crate::rocks::Rocks,
     /// The clouds of a gas planet round the camera, their lightning and thunder.
     pub(crate) deep: crate::deep::Look,
     /// The flames on the burning cells nearest the camera (fire that spreads, ADR 0286).
@@ -457,6 +470,8 @@ pub(crate) struct App {
     /// This player's prints in soft ground and snow (ADR 0266).
     pub(crate) prints: crate::ground::Prints,
     /// Birds, crickets and the ground they live on (ADR 0268).
+    /// The lights seen from far and the machines' signal lights.
+    pub(crate) glints: crate::glints::Glints,
     pub(crate) ambience: crate::ambience::Ambience,
     /// Each near animal's neck turned after this player, eased (ADR 0269).
     pub(crate) watch: std::collections::HashMap<u32, (f32, glam::DVec3)>,

@@ -12,7 +12,7 @@ type L = Link<ToServer, ToClient>;
 /// player over her landing place, and which body she is.
 fn on_titan() -> (Server, L, usize) {
     use engine::bake::{crusts::Order, titan, Stage};
-    let map = titan::bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Climate], seed: 1, n: 4864, age: 0.05, high: 0.03, version: titan::VERSION });
+    let map = titan::bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Climate], seed: 1, n: 4864, age: 0.05, high: 0.03, version: titan::CRUST.version });
     let mut w = World::new(256, 64, 7);
     let mut b = engine::world::Body::new(w.bodies[1].centre, 4864, 1).with_map(std::sync::Arc::new(map));
     (b.interior.surface_g, b.air) = (1.35, true);
@@ -75,7 +75,7 @@ fn a_flood_washes_its_valley_and_no_more() {
     let f = s.world.flood_now(t, 0).unwrap();
     at(&mut s, t, low, Some(f.start - WARN_S - 5.0), 2);
     let said = chat(&l);
-    assert!(said.iter().any(|l| l.contains("floods this valley")), "{said:?}");
+    assert!(said.iter().any(|l| l.contains("valley floods at times")), "{said:?}");
     assert_eq!(s.world.block(wash), chest);
     at(&mut s, t, low, Some(f.start - WARN_S + 1.0), 2);
     let said = chat(&l);

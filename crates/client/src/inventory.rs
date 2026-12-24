@@ -3869,6 +3869,11 @@ fn tip(h: Holder, s: Stack) -> Option<String> {
     if let (Some(full), Some(left)) = (ITEMS.get(s.item).and_then(|d| d.battery), items::charge_left(s)) {
         return Some(format!("Charge: {:.0} / {:.0} kJ", left / 1000.0, full / 1000.0));
     }
+    if let Some(x) = ITEMS.get(s.item).and_then(|d| d.suit) {
+        let (air, charge) = items::suit_left(&x, s.payload);
+        let runs = if x.drive.is_some() { "helium-3" } else { "battery" };
+        return Some(format!("Air {:.0} %, {runs} {:.0} %", air / x.air_s * 100.0, charge / x.battery_j * 100.0));
+    }
     if let Some(g) = ITEMS.get(s.item).and_then(|d| d.steam) {
         return Some(format!("Steam left: {:.0} of {:.0} s", g.left(s.payload) * g.seconds, g.seconds));
     }

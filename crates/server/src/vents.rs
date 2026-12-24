@@ -74,7 +74,8 @@ impl Server {
                     Kind::Slips(_) => "The ground slips here at times",
                     Kind::Cracks(_) => "The ice cracks open here at times",
                 };
-                c.tell(Notice::new(Tone::Care, "vent", what, "Build outside the ring on the map"));
+                // (a card of its own: a warning said in the same tick stays)
+                c.tell(Notice::new(Tone::Care, "vent:area", what, "Build outside the ring on the map"));
             }
             c.vent = at;
         }

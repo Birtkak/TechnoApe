@@ -48,7 +48,9 @@
 # `[body.clouds]` (a gas body's; left out: even clouds of its `colour`): its cloud tops' look: `bands` 2 to 16 colours from the south pole to the north; `torn`
 # and `eddies` how much the wind tears and shades them (1 is Jupiter's); `ovals` a latitude for a row of white ovals; `polygon` the sides of
 # its north pole's jet; `storm` its great storm (`bodies::Storm`). `[[body.rings]]` (a gas body's): one a ring, from the inside
-# out: `inner` and `outer` in its radii, `depth` how much light it stops (its optical depth), `colour`, `grain` 0 even to 1 all ringlets.
+# out: `inner` and `outer` in its radii, `depth` how much light it stops (its optical depth), `colour`, `grain` 0 even to 1 all ringlets;
+# `dust` the share of it that is fine dust (soft edges, a glow before the sun), `thick` half its thickness in radii (0 flat; a cloud of dust, which
+# may lie over the others), `clumps` how unevenly it lies along its way, `spokes` how strong the dark fingers over it are, each 0 to 1.
 # `falls`: meteorites that fall on it by themselves in a year of the home's ([draft] the meteorite falls; 0 if left out:
 # none). The home's alone are made today (crates/server/src/tick.rs `sky_falls`).
 
@@ -294,6 +296,32 @@ bands = [
 ]
 ovals = -33.0
 storm = { at = [57.3, -22.0], size = [9.17, 5.16], eye = [0.46, 0.17, 0.10], arms = [0.72, 0.40, 0.26], collar = [0.82, 0.74, 0.60] }
+
+# its rings, all dust, so they show before the sun or edge-on: the halo, the thin main ring within Amalthea's way, and the gossamer clouds its
+# little moons shed
+[[body.rings]]
+inner = 1.02
+outer = 1.52
+depth = 0.004
+colour = [0.80, 0.58, 0.42]
+dust = 1.0
+thick = 0.035
+
+[[body.rings]]
+inner = 1.5
+outer = 1.62
+depth = 0.012
+colour = [0.85, 0.62, 0.46]
+grain = 0.35
+dust = 1.0
+
+[[body.rings]]
+inner = 1.6
+outer = 2.7
+depth = 0.0014
+colour = [0.80, 0.60, 0.48]
+dust = 1.0
+thick = 0.03
 
 # hydrogen's light: pink-violet, the strongest of any planet's
 [body.aurora]
@@ -612,58 +640,101 @@ torn = 0.22
 eddies = 0.3
 polygon = 6
 
-# its rings as they are, D, C, B, the Cassini Division, A up to the Encke Gap, A past it, F, G and the wide, thin E that Enceladus's jets feed
+# its rings as they are: D's dust, the grey C with the Colombo and the Maxwell Gap in it, the thick, bright B with its spokes, the Cassini
+# Division behind the Huygens Gap, A with the Encke and the Keeler Gap, the clumped thread of F, dust, G, and the wide cloud of E that Enceladus's jets feed
 [[body.rings]]
 inner = 1.11
 outer = 1.236
-depth = 0.02
-colour = [0.55, 0.50, 0.44]
-grain = 1.0
+depth = 0.012
+colour = [0.60, 0.56, 0.52]
+grain = 0.8
+dust = 0.8
+
 [[body.rings]]
 inner = 1.239
-outer = 1.527
+outer = 1.29
+depth = 0.09
+colour = [0.60, 0.56, 0.51]
+grain = 0.8
+
+[[body.rings]]
+inner = 1.294
+outer = 1.45
 depth = 0.12
-colour = [0.62, 0.56, 0.48]
+colour = [0.60, 0.56, 0.51]
+grain = 1.0
+
+[[body.rings]]
+inner = 1.455
+outer = 1.527
+depth = 0.16
+colour = [0.66, 0.61, 0.54]
 grain = 0.9
+
 [[body.rings]]
 inner = 1.527
 outer = 1.951
-depth = 1.9
-colour = [0.95, 0.87, 0.74]
-grain = 0.75
+depth = 1.7
+colour = [0.98, 0.89, 0.75]
+grain = 0.6
+spokes = 0.6
+
 [[body.rings]]
-inner = 1.951
+inner = 1.957
 outer = 2.027
-depth = 0.10
-colour = [0.62, 0.57, 0.50]
-grain = 1.0
+depth = 0.1
+colour = [0.62, 0.58, 0.52]
+grain = 0.9
+
 [[body.rings]]
 inner = 2.027
 outer = 2.2142
-depth = 0.65
-colour = [0.88, 0.81, 0.70]
+depth = 0.62
+colour = [0.74, 0.69, 0.62]
 grain = 0.35
+
 [[body.rings]]
 inner = 2.2196
-outer = 2.2690
-depth = 0.6
-colour = [0.88, 0.81, 0.70]
+outer = 2.2645
+depth = 0.55
+colour = [0.74, 0.69, 0.62]
 grain = 0.3
+
 [[body.rings]]
-inner = 2.324
-outer = 2.330
-depth = 0.15
-colour = [0.90, 0.86, 0.80]
+inner = 2.2665
+outer = 2.269
+depth = 0.5
+colour = [0.74, 0.69, 0.62]
+
 [[body.rings]]
-inner = 2.76
-outer = 2.90
-depth = 0.004
+inner = 2.322
+outer = 2.332
+depth = 0.16
+colour = [0.90, 0.87, 0.82]
+dust = 0.7
+clumps = 0.8
+
+[[body.rings]]
+inner = 2.45
+outer = 2.6
+depth = 0.002
 colour = [0.75, 0.78, 0.82]
+dust = 1.0
+
 [[body.rings]]
-inner = 3.6
-outer = 4.6
-depth = 0.003
-colour = [0.70, 0.82, 1.0]
+inner = 2.74
+outer = 2.92
+depth = 0.007
+colour = [0.75, 0.79, 0.85]
+dust = 1.0
+
+[[body.rings]]
+inner = 3.0
+outer = 5.6
+depth = 0.006
+colour = [0.62, 0.78, 1.00]
+dust = 1.0
+thick = 0.07
 
 # pink at the foot, violet at the top, round poles that are its own to a hundredth of a degree (Cassini)
 [body.aurora]
@@ -972,42 +1043,98 @@ bands = [[0.60, 0.84, 0.89], [0.64, 0.87, 0.91], [0.67, 0.89, 0.93], [0.69, 0.90
 torn = 0.12
 eddies = 0.08
 
-# its rings: narrow, and dark as coal; the real ones' places, each wide enough here to see (the outer one the brightest)
+# its rings: narrow, dark as coal, each wide enough here to see (the outer one the brightest), with sheets of dust between them that only show
+# before the sun, and two faint ones farther out, the outer blue as the real one is
+[[body.rings]]
+inner = 1.5
+outer = 1.63
+depth = 0.004
+colour = [0.42, 0.40, 0.40]
+grain = 1.0
+dust = 1.0
+
 [[body.rings]]
 inner = 1.637
 outer = 1.643
 depth = 0.5
-colour = [0.14, 0.13, 0.13]
+colour = [0.17, 0.15, 0.15]
+
+[[body.rings]]
+inner = 1.65
+outer = 1.745
+depth = 0.01
+colour = [0.42, 0.40, 0.40]
+grain = 1.0
+dust = 1.0
 
 [[body.rings]]
 inner = 1.747
 outer = 1.753
 depth = 0.6
-colour = [0.14, 0.13, 0.13]
+colour = [0.17, 0.15, 0.15]
+
+[[body.rings]]
+inner = 1.756
+outer = 1.78
+depth = 0.014
+colour = [0.42, 0.40, 0.40]
+grain = 1.0
+dust = 1.0
 
 [[body.rings]]
 inner = 1.783
 outer = 1.792
 depth = 0.6
-colour = [0.14, 0.13, 0.13]
+colour = [0.17, 0.15, 0.15]
+
+[[body.rings]]
+inner = 1.797
+outer = 1.856
+depth = 0.012
+colour = [0.42, 0.40, 0.40]
+grain = 1.0
+dust = 1.0
 
 [[body.rings]]
 inner = 1.859
 outer = 1.864
 depth = 0.8
-colour = [0.14, 0.13, 0.13]
+colour = [0.17, 0.15, 0.15]
 
 [[body.rings]]
 inner = 1.888
 outer = 1.895
 depth = 0.7
-colour = [0.14, 0.13, 0.13]
+colour = [0.17, 0.15, 0.15]
+
+[[body.rings]]
+inner = 1.898
+outer = 1.985
+depth = 0.016
+colour = [0.42, 0.40, 0.40]
+grain = 1.0
+dust = 1.0
 
 [[body.rings]]
 inner = 1.992
 outer = 2.012
 depth = 1.6
-colour = [0.14, 0.13, 0.13]
+colour = [0.21, 0.20, 0.20]
+grain = 0.4
+
+[[body.rings]]
+inner = 2.55
+outer = 2.75
+depth = 0.004
+colour = [0.62, 0.46, 0.38]
+dust = 1.0
+
+[[body.rings]]
+inner = 3.35
+outer = 4.05
+depth = 0.004
+colour = [0.36, 0.56, 1.00]
+dust = 1.0
 
 # round magnetic poles far off its own: spots by its middle, blue-violet
 [body.aurora]
@@ -1248,24 +1375,44 @@ eddies = 0.35
 ovals = -42.0
 storm = { at = [40.0, -20.0], size = [11.0, 4.6], eye = [0.08, 0.15, 0.44], arms = [0.11, 0.21, 0.56], collar = [0.32, 0.52, 0.92] }
 
-# its rings: three, thinner still than those of Uranus
+# its rings: dark and reddish, more than half of them dust: the wide Galle, Le Verrier, the thin sheet of Lassell out to Arago, and Adams, whose
+# dust lies in bright arcs
 [[body.rings]]
-inner = 1.69
-outer = 1.71
-depth = 0.05
-colour = [0.20, 0.17, 0.16]
+inner = 1.64
+outer = 1.76
+depth = 0.006
+colour = [0.55, 0.42, 0.36]
+dust = 1.0
 
 [[body.rings]]
 inner = 2.147
 outer = 2.155
 depth = 0.15
-colour = [0.20, 0.17, 0.16]
+colour = [0.30, 0.24, 0.21]
+dust = 0.6
 
 [[body.rings]]
-inner = 2.538
-outer = 2.547
+inner = 2.16
+outer = 2.305
+depth = 0.004
+colour = [0.55, 0.42, 0.36]
+grain = 0.5
+dust = 1.0
+
+[[body.rings]]
+inner = 2.306
+outer = 2.316
+depth = 0.03
+colour = [0.30, 0.24, 0.21]
+dust = 0.7
+
+[[body.rings]]
+inner = 2.536
+outer = 2.549
 depth = 0.25
-colour = [0.20, 0.17, 0.16]
+colour = [0.40, 0.31, 0.27]
+dust = 0.6
+clumps = 1.0
 
 [body.aurora]
 when = "field"

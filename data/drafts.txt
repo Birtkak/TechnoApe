@@ -696,6 +696,8 @@ data/models/step gear.toml
 data/models/step gear.png
 data/models/conveyor.toml
 data/models/conveyor.png
+data/models/fast conveyor.toml
+data/models/fast conveyor.png
 data/models/rail.toml
 data/models/rail.png
 data/models/rail curve.toml
@@ -2224,3 +2226,11 @@ data/models/diamond diving craft.toml
 data/models/diamond diving craft.png
 data/models/black ice.toml
 data/models/black ice.png
+data/models/sleeping pod foot.toml
+data/models/sleeping pod foot.png
+data/models/sleeping pod head.toml
+data/models/sleeping pod head.png
+data/models/sleeping pod.toml
+data/models/sleeping pod.png
+data/models/garden bed.toml
+data/models/garden bed.png

@@ -7,8 +7,24 @@ use glam::DVec3;
 /// Where the line from `eye` along unit `dir` (the eye's frame's coordinates) first meets body `b`'s sphere: a unit
 /// direction from its centre in its own frame (its map's), None when it misses or `b` is the eye's own body.
 pub fn body_hit(world: &World, eye: DVec3, dir: DVec3, b: usize) -> Option<DVec3> {
+    if b == world.frame_at(eye) {
+        return None;
+    }
+    hit(world, eye, dir, b, 0.0)
+}
+
+/// A sight this far beside a world counts as on its edge, radians: at the start of a trip it is a dot no hand could hold a sight on.
+const BESIDE: f64 = 0.01;
+
+/// [`body_hit`] with `BESIDE` to spare, also on the body whose frame the eye is in: a ship on its way there is in it long before its end.
+pub fn ahead_hit(world: &World, eye: DVec3, dir: DVec3, b: usize) -> Option<DVec3> {
+    hit(world, eye, dir, b, BESIDE)
+}
+
+/// Where on body `b` the line from `eye` along `dir` meets it, `spare` radians beside its edge the nearest it comes to it.
+fn hit(world: &World, eye: DVec3, dir: DVec3, b: usize, spare: f64) -> Option<DVec3> {
     let f = world.frame_at(eye);
-    if b == f || b >= world.bodies.len() {
+    if b >= world.bodies.len() {
         return None;
     }
     // its centre where the eye's frame has it, and the sphere of its radius met along the line
@@ -16,8 +32,9 @@ pub fn body_hit(world: &World, eye: DVec3, dir: DVec3, b: usize) -> Option<DVec3
     let (o, r) = (eye - c, world.bodies[b].radius);
     let (half, near) = (o.dot(dir), o.length_squared() - r * r);
     let disc = half * half - near;
+    // (past its edge the nearest the line comes to it)
     let t = -half - disc.max(0.0).sqrt();
-    (disc >= 0.0 && t > 0.0).then(|| (rot.inverse() * (o + dir * t)).normalize())
+    (t > 0.0 && (disc >= 0.0 || (o + dir * t).length() <= r + o.length() * spare)).then(|| (rot.inverse() * (o + dir * t)).normalize())
 }
 
 /// What a telescope names at rock province `k`: "kreep terrane: thorium, ...", the minerals that form in it on
@@ -35,6 +52,18 @@ pub fn province_text(k: u8, b: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// From a ship the world ahead is met when the sight is a hair beside it, not when it is well off.
+    #[test]
+    fn a_sight_from_a_ship_need_not_be_exact() {
+        let w = World::new(512, 32, 5);
+        let eye = w.bodies[0].centre + DVec3::Z * (w.bodies[0].radius + 2.0);
+        let (_, c) = w.place(1, 0);
+        let (to, r) = ((c - eye).normalize(), w.bodies[1].radius / (c - eye).length());
+        let off = |a: f64| ahead_hit(&w, eye, glam::DQuat::from_axis_angle(to.any_orthonormal_vector(), a) * to, 1);
+        assert!(off(0.0).is_some() && off(r + 0.008).is_some_and(|d| (d.length() - 1.0).abs() < 1e-9));
+        assert!(off(r + 0.02).is_none() && off(std::f64::consts::PI).is_none());
+    }
 
     /// A sight aimed at Luna's middle meets her on the side facing the eye; one aimed beside her misses; the eye's
     /// own body is never "in the sky".

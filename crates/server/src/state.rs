@@ -170,6 +170,7 @@ impl Server {
             worked: None,
             factory: Default::default(),
             alarms: Default::default(),
+            lights: Default::default(),
             matter_out: BTreeMap::new(),
             taken: BTreeMap::new(),
             taken_changed: Vec::new(),
@@ -215,6 +216,7 @@ impl Server {
             rooms_full: Default::default(),
             shots: Default::default(),
             lifters: Default::default(),
+            aways: Default::default(),
             findings: Vec::new(),
             carts: Vec::new(),
             cart_next: 0,
@@ -225,6 +227,8 @@ impl Server {
             ships: Vec::new(),
             sites: BTreeMap::new(),
             bags: BTreeMap::new(),
+            burns: BTreeMap::new(),
+            shards: Vec::new(),
             moored: BTreeMap::new(),
             tanks: BTreeMap::new(),
             flown: BTreeSet::new(),
@@ -476,6 +480,7 @@ impl Server {
         s.balloons = save.balloons.iter().filter(|b| s.world.rigid.get(b.0).is_some()).map(|&(body, flight, ridden)| balloons::Balloon::saved(body, flight, ridden)).collect();
         s.load_ships(&save.ships);
         s.load_holes(&save.holes);
+        s.load_faults(&save.faults);
         s.load_airships(&save.airships);
         s.load_yards(&save.yards);
         // (their frames before anyone steps: a client has them as it joins)
@@ -485,6 +490,7 @@ impl Server {
         s.load_rovers(&save.rovers, &save.crafts);
         s.load_carried(&save.carried);
         s.load_aims(&save.aims);
+        s.load_ends(&save.ends);
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
         // ground), and those the water slowed sink on (ADR 0396); a lava bomb keeps to the solver
         let bomb = engine::blocks::BLOCKS.id("lava bomb");
@@ -692,6 +698,7 @@ impl Server {
             balloons: self.balloons_file(),
             ships: self.ships_file(),
             holes: self.holes_file(),
+            faults: self.faults_file(),
             airships: self.airships_file(),
             spans: self.span_list(),
             elevators: self.elevators_file(),
@@ -705,6 +712,7 @@ impl Server {
             weight: self.weigh_file(),
             alarms: self.alarms_file(),
             crafts: self.crafts_file(),
+            ends: self.ends_file(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {
@@ -848,6 +856,10 @@ impl Server {
         if !holes.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&holes).unwrap());
         }
+        let faults = self.faults_file();
+        if !faults.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&faults).unwrap());
+        }
         // the works ([draft]): the rock the wells cooled, the liquefiers' tanks; a world without any keeps its hashes
         let works = self.works_file();
         if works != crate::save::Works::default() {
@@ -883,6 +895,10 @@ impl Server {
         let aims = self.aims_file();
         if !aims.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&aims).unwrap());
+        }
+        let ends = self.ends_file();
+        if !ends.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&ends).unwrap());
         }
         let lifters = self.elevators_file();
         if lifters != crate::elevator::Saves::default() {

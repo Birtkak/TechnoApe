@@ -205,6 +205,10 @@ label = "For Luna"
 things = [["oxygen tank", 4], ["regolith harvester", 1], ["helium extractor", 1], ["rover", 1], ["rover charger", 1], ["solar panel", 16], ["lead-acid battery", 4], ["thick cable", 64], ["cooked meat", 32]]
 
 [[start.chest]]
+label = "The trip"
+things = [["sleeping pod", 2], ["garden bed", 2], ["potato", 8], ["star telescope", 1], ["ship window", 16], ["robot station", 1], ["builder robot", 1], ["hull patch", 8], ["meteor shield", 16], ["copper pipe", 8], ["copper wire", 8]]
+
+[[start.chest]]
 label = "Launch"
 things = [["carrier rocket", 2], ["survey satellite", 1], ["luna probe", 1], ["supply pod", 1], ["station module", 1], ["crew capsule", 1]]
 
@@ -230,6 +234,10 @@ things = [["propellant canister", 256]]
 [[start.chest]]
 label = "For Luna"
 things = [["oxygen tank", 4], ["regolith harvester", 1], ["helium extractor", 1], ["rover", 1], ["rover charger", 1], ["solar panel", 16], ["lead-acid battery", 4], ["thick cable", 64], ["cooked meat", 32]]
+
+[[start.chest]]
+label = "The trip"
+things = [["sleeping pod", 2], ["garden bed", 2], ["potato", 8], ["star telescope", 1], ["ship window", 16], ["robot station", 1], ["builder robot", 1], ["hull patch", 8], ["meteor shield", 16], ["copper pipe", 8], ["copper wire", 8]]
 
 [[start]]
 name = "factory"

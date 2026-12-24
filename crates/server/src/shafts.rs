@@ -45,6 +45,17 @@ impl Shafts {
         self.busy.contains(&k)
     }
 
+    /// Whether an engine or a wheel is on the line of the part at `b`, turning it or not (yes too while the lines are being built again).
+    pub fn led(&self, world: &World, b: Block) -> bool {
+        let leads = |c: Block| SHAFTS.of(world.block(c)).is_some_and(|p| matches!(p.kind, Kind::Engine { .. } | Kind::Wheel { .. }));
+        self.nets.as_ref().is_none_or(|nets| nets.iter().find(|n| n.iter().any(|p| p.0 == b)).is_none_or(|n| n.iter().any(|p| leads(p.0))))
+    }
+
+    /// Whether bellows of the furnace `def` stand beside `b`, driven or not.
+    pub fn bellowed(&self, world: &World, def: &engine::recipes::FurnaceDef, b: Block) -> bool {
+        def.blast.is_some_and(|(by, _)| beside(b).into_iter().any(|n| world.block(n) == by))
+    }
+
     /// What blows the furnace `def` at `b`: the best share of its full rate of the bellows on its four sides.
     pub fn blast(&self, world: &World, def: &engine::recipes::FurnaceDef, b: Block) -> f32 {
         let Some((by, _)) = def.blast else { return 0.0 };
@@ -244,7 +255,7 @@ impl Server {
         changed.extend(self.world.turning.keys().filter(|b| !self.shafts.speed.contains_key(&key(**b)) && self.elec.share(key(**b)) == 0.0 && !self.cool.drawn.get(&key(**b)).is_some_and(|d| *d > 0.0)).map(|b| (*b, 0)));
         let drawing: BTreeSet<PileKey> = self.elec.working().chain(self.drawing()).collect();
         // (a belt at the pace its power's share gives it, ADR 0559)
-        let paced = drawing.into_iter().filter(|k| !self.shafts.speed.contains_key(k)).map(|k| (unkey(k), if engine::belt::runs(self.world.block(unkey(k))).is_some() { engine::belt::level(self.elec.share(k), self.world.turning.get(&unkey(k)).copied().unwrap_or(0)) } else { shaft::LEVEL1 }));
+        let paced = drawing.into_iter().filter(|k| !self.shafts.speed.contains_key(k)).map(|k| (unkey(k), if engine::belt::runs(self.world.block(unkey(k))).is_some() { engine::belt::level(self.elec.share(k), self.world.turning.get(&unkey(k)).copied().unwrap_or(0), engine::belt::quick(&self.world, unkey(k))) } else { shaft::LEVEL1 }));
         changed.extend(paced.filter(|(b, l)| self.world.turning.get(b).copied().unwrap_or(0) != *l));
         if !changed.is_empty() {
             changed.sort_unstable_by_key(|c| key(c.0));

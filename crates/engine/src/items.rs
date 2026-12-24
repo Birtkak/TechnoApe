@@ -3,6 +3,7 @@
 //! everything that holds things is one: the ape (the hotbar's 9, the worn pack's slot, the rows it opens) and
 //! a pile on the ground (4). One rule moves a stack between any two slots (`shift`), on the server and in the
 //! client's prediction alike.
+use crate::notice::{Notice, Tone};
 use crate::blocks::BLOCKS;
 use crate::world::Block;
 use serde::{Deserialize, Serialize};
@@ -290,16 +291,6 @@ pub fn suit_payload(s: &Suit, air: f64, charge: f64) -> u64 {
 pub fn suit_worn(slots: &[Slot]) -> Option<(usize, Suit)> {
     let k = WEAR_AT + 1;
     slots.get(k).copied().flatten().and_then(|s| ITEMS.get(s.item)?.suit).map(|s| (k, s))
-}
-
-/// Charge hook (sun panels, base power): up to `j` J into the worn suit's battery; returns the J taken.
-pub fn charge(slots: &mut [Slot], j: f64) -> f64 {
-    let Some((k, s)) = suit_worn(slots).filter(|(_, s)| s.drive.is_none()) else { return 0.0 };
-    let st = slots[k].as_mut().unwrap();
-    let (air, have) = suit_left(&s, st.payload);
-    let took = j.max(0.0).min(s.battery_j - have);
-    st.payload = suit_payload(&s, air, have + took);
-    took
 }
 
 /// The worn suit's tank filled from the oxygen tank in slot `hand` (its row's `breathes`): what the suit lacks drawn
@@ -620,6 +611,13 @@ pub fn tool_at(slots: &[Slot], k: usize) -> Option<&'static Tool> {
     tool(slots.get(k).copied().flatten()).filter(|t| t.draws == 0.0 || steam_worn(slots).is_some_and(|s| s.1 > 0.0)).filter(|t| t.watts == 0.0 || pack_carried(slots).is_some())
 }
 
+/// What to tell of the powered tool in slot `k` that has nothing to run on (`tool_at` takes it for a bare hand); None: it runs, or needs nothing.
+pub fn spent(slots: &[Slot], k: usize) -> Option<Notice> {
+    let t = tool(slots.get(k).copied().flatten()).filter(|_| tool_at(slots, k).is_none())?;
+    let (title, todo) = if t.draws > 0.0 { ("The drill has no steam", "Wear a steam tank filled beside a running boiler") } else { ("The tool has no charge", "Carry a battery pack filled at a charging bench") };
+    Some(Notice::new(Tone::Care, "tool", title, todo))
+}
+
 /// What the blocks `dug` with `t` take: a steam tool's seconds of the steam worn a block, a battery tool's watts for each
 /// block's dig time out of the packs carried ([draft]).
 pub fn drew(slots: &mut [Slot], t: &Tool, dug: &[&crate::blocks::Def]) {
@@ -653,6 +651,40 @@ pub fn charge_pack(s: &mut Stack, j: f64) -> f64 {
     let moved = if j >= 0.0 { j.min(full - left).floor() } else { -(-j).min(left).ceil() };
     s.payload = (full - left - moved) as u64;
     moved
+}
+
+/// The suit stack `s` is, while its battery is one that power fills (the lunar armour runs on helium-3, `refuel`).
+fn wired_suit(s: Stack) -> Option<Suit> {
+    ITEMS.get(s.item)?.suit.filter(|x| x.drive.is_none())
+}
+
+/// How full the battery a charging bench can fill in `s` is, 0 to 1: a pack's or a suit's; None for any other stack.
+pub fn battery_share(s: Stack) -> Option<f64> {
+    match wired_suit(s) {
+        Some(x) => Some(suit_left(&x, s.payload).1 / x.battery_j),
+        None => Some(charge_left(s)? / ITEMS.get(s.item)?.battery?),
+    }
+}
+
+/// Up to `j` J from a charging bench into the pack or the suit `s`, never past full: the joules it took.
+pub fn charge(s: &mut Stack, j: f64) -> f64 {
+    let Some(x) = wired_suit(*s) else { return charge_pack(s, j) };
+    let (air, have) = suit_left(&x, s.payload);
+    let took = j.max(0.0).min(x.battery_j - have);
+    s.payload = suit_payload(&x, air, have + took);
+    took
+}
+
+/// `s` with its battery's charge told to the kilojoule: what an open window need be sent again for.
+pub fn by_the_kilojoule(s: Stack) -> Stack {
+    match wired_suit(s) {
+        Some(x) => {
+            let (air, have) = suit_left(&x, s.payload);
+            Stack { payload: suit_payload(&x, air, (have / 1000.0).floor() * 1000.0), ..s }
+        }
+        None if charge_left(s).is_some() => Stack { payload: s.payload / 1000, ..s },
+        None => s,
+    }
 }
 
 /// The battery pack a battery tool draws on ([draft]): the first with charge left in the hotbar, the ape's rows or the offhand.
@@ -1518,7 +1550,9 @@ mod tests {
         let mut s = vec![None; SLOTS];
         (s[0], s[1]) = (it("steam drill"), it("steel pick"));
         assert!(tool_at(&s, 0).is_none() && tool_at(&s, 1).is_some(), "no steam worn");
+        assert_eq!(spent(&s, 0).unwrap().title, "The drill has no steam", "and it is said");
         s[WORN] = it("steam tank");
+        assert!(spent(&s, 0).is_none() && spent(&s, 1).is_none());
         let (drill, pick) = (tool_at(&s, 0).unwrap(), tool_at(&s, 1).unwrap());
         let rubble = BLOCKS.get(BLOCKS.id("granite rubble")).unwrap();
         assert!(drill.fits(rubble) && !pick.fits(rubble) && !drill.fits(BLOCKS.get(BLOCKS.id("log")).unwrap()));
@@ -1654,7 +1688,7 @@ mod tests {
             n += 1;
         }
         assert!((599..=601).contains(&n), "{n} s");
-        assert_eq!(charge(&mut s, 1e6), 0.0, "no battery");
+        assert_eq!(charge(s[WEAR_AT + 1].as_mut().unwrap(), 1e6), 0.0, "no battery");
         s[0] = it("helium-3", 40);
         assert_eq!((refuel(&mut s, 0), s[0]), (Some(40), None));
         s[0] = it("helium-3", 40);

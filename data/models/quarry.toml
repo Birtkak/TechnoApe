@@ -49,6 +49,14 @@ at = [17.8, 15.6, -9.0]
 size = [2, 4, 25]
 uv = [54, 37]
 
+[[part]]
+name = "wheel"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4, 3.5, -2.375]
+box = [1, 1, 1]
+voxels = "."
+
 [[part.boxes]]
 at = [14.4, 3.8, -13.0]
 size = [3, 21, 7]
@@ -142,3 +150,31 @@ at = [13.0, 6.491, -2.489]
 size = [6, 3, 4]
 turn = [-325.0, 0.0, 0.0]
 uv = [40, 94]
+
+# working: while its signal light is green (tools/model-motion.py)
+[[clip]]
+name = "turn"
+length = 5
+loop = true
+key = [
+  { part = "wheel", t = 0, turn = [0, 0, 0] },
+  { part = "wheel", t = 1.25, turn = [90, 0, 0] },
+  { part = "wheel", t = 2.5, turn = [180, 0, 0] },
+  { part = "wheel", t = 3.75, turn = [270, 0, 0] },
+  { part = "wheel", t = 5, turn = [360, 0, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+effects = [{ effect = "grit", point = "work 1" }, { effect = "exhaust", point = "work 2" }]
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [4, 1, -3]
+
+[[point]]
+name = "work 2"
+part = "body"
+at = [5.5, 8, 5.25]

@@ -10,6 +10,7 @@ pub mod audio;
 mod bench;
 mod alarms;
 mod ambience;
+mod glints;
 mod falls;
 mod ball;
 mod path;
@@ -21,6 +22,7 @@ mod clip;
 mod console;
 mod devtools;
 mod dials;
+mod entry;
 mod boot;
 mod deep;
 pub mod frame;
@@ -33,6 +35,7 @@ mod globe;
 mod carts;
 mod robots;
 mod blueprint;
+mod rocks;
 mod cranes;
 mod cutter;
 mod grapple;
@@ -74,6 +77,7 @@ mod telescope;
 mod drone;
 mod rovers;
 mod ocean;
+mod pods;
 mod tethers;
 mod launches;
 mod landing;
@@ -96,6 +100,7 @@ mod water;
 #[cfg(test)]
 mod ui_fit;
 mod places;
+mod voyage;
 mod ways;
 mod weather;
 
@@ -1156,6 +1161,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         seat_told: None,
         store_aboard: None,
         voyage: None,
+        berth: None,
+        dozed: 0.0,
         helm: None,
         danger: None,
         hull_struck: None,
@@ -1164,6 +1171,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         ways: Default::default(),
         launches: Default::default(),
         airships: Default::default(),
+        burns: Default::default(),
         blaze: 0.0,
         blades_at: std::time::Instant::now(),
         shipcheck: Default::default(),
@@ -1174,6 +1182,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         aboard: None,
         beside: None,
         exhaust_at: Instant::now(),
+        throws: Vec::new(),
+        falls_at: Instant::now(),
         liftoff: Default::default(),
         tremor: 0.0,
         vents_at: 0.0,
@@ -1221,6 +1231,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pending: Default::default(),
         hold: edit::Hold::default(),
         dig_hit: 0.0,
+        tool_told: Default::default(),
         dig_on: None,
         repeat: None,
         scoop: None,
@@ -1278,6 +1289,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sky: Default::default(),
         far_sky: Default::default(),
         fall: Default::default(),
+        rocks: Default::default(),
         deep: Default::default(),
         burning: Default::default(),
         vitals: (engine::vitals::MAX, engine::vitals::MAX),
@@ -1319,6 +1331,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         breath_in: 0.0,
         prints: Default::default(),
         ambience: Default::default(),
+        glints: Default::default(),
         watch: Default::default(),
         turned: Default::default(),
         watch_t: 0.0,

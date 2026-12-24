@@ -1,5 +1,5 @@
 //! The sea under a moon's ice: how deep a place lies in it, how hard the water presses there, and the craft that dives in it (a kind of rover,
-//! `rover::KINDS`). The real sea is some hundred km deep and this one is a hundred metres, so a metre of it presses as eighty of the real
+//! `rover::KINDS`). The real sea is some hundred km deep and this one is `DEEPEST` m, so a metre of it presses as eighty of the real
 //! one do: 0.8 bar. A space suit holds 25 m, and a craft what its hull is made of.
 //!
 //! The same craft dives in a gas planet ([draft], `World::deep_at`), hung from a ship and let go there: the planet's air carries it round at
@@ -23,6 +23,8 @@ pub const NACRE_M: f64 = 5.0e8 / (BAR_M * 1e5);
 pub const IRIDIUM_M: f64 = 0.95e11 / (BAR_M * 1e5);
 pub const MAGNET_M: f64 = 2.4e11 / (BAR_M * 1e5);
 pub const DIAMOND_M: f64 = 1.0e13 / (BAR_M * 1e5);
+/// How deep the sea is at its deepest, m (data/caves.toml, the trenches' `depth`).
+pub const DEEPEST: f64 = 170.0;
 /// From this share of its depth on a hull creaks.
 pub const CREAKS: f64 = 0.88;
 /// The fastest a diving craft goes ahead, and up and down, m/s, and the metres a battery takes it (taste defaults).

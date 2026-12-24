@@ -12717,3 +12717,26 @@ ramp = "spinel"
 name = "spinel light"
 rgb = "#fbd0e2"
 ramp = "spinel"
+
+[[colour]]
+name = "nacre green dark"
+rgb = "#c7d4bc"
+ramp = "nacre green"
+
+[[colour]]
+name = "nacre green"
+rgb = "#d5e6d2"
+ramp = "nacre green"
+
+[[colour]]
+name = "nacre green light"
+rgb = "#ddefdd"
+ramp = "nacre green"
+
+[[colour]]
+name = "nacre rose"
+rgb = "#e9d8db"
+
+[[colour]]
+name = "nacre cream"
+rgb = "#e9ddd6"
