@@ -147,7 +147,11 @@ impl Server {
                 }
                 p += up;
             }
-            if let Some(c) = self.clients.iter_mut().find(|c| c.player.name == *name) {
+            // (who works through a player drone is thrown clear with their body, not with the drone)
+            if let Some(c) = self.clients.iter().find(|c| c.player.name == *name && c.avatar.is_some()) {
+                c.link.send(ToClient::Chat(format!("The ship broke into {parts} pieces.")));
+            }
+            if let Some(c) = self.clients.iter_mut().find(|c| c.player.name == *name && c.avatar.is_none()) {
                 if c.rides {
                     c.link.send(ToClient::Helm(None));
                 }

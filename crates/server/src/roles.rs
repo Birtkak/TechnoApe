@@ -76,6 +76,10 @@ impl Server {
 
     /// Client `i` back to survival when it is no admin (joined in creative, or its operator taken back).
     pub(super) fn demote(&mut self, i: usize) {
+        // (their mode is their body's, not a player drone's)
+        if !self.admin(i) {
+            self.drop_avatar(i, None);
+        }
         let c = &self.clients[i];
         if !self.admin(i) && (c.creative || c.spectator) {
             let answer = self.order(i, "playmode survival", &mut Vec::new());

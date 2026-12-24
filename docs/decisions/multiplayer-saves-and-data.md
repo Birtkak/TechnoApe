@@ -133,7 +133,9 @@ for a server that sends no `Looks`).
   drone nobody flies lies there too, under a name with a control character that no player can have: no save, map or generation version
   changed. A save made meanwhile holds both.
 - **It flies where robots do:** within `robots::REACH_M` (32 m) of any station of the network that reaches its pad. Stations need no
-  power for that, or a base whose power failed could not be mended from afar. Client and server hold it with the same `avatar::hold`.
+  power for that, or a base whose power failed could not be mended from afar. Client and server hold it with the same
+  `avatar::hold`, and what it digs, builds, pours or opens is held to the same reach (`Server::avatar_reaches`). Moved out of it by anything
+  else, it is back over its pad.
 - **Taken over** on the map (the Land view, "Take control") at a drone console with power, or from anywhere with a relay satellite over
   its world; by a console when there is no free camera drone; by right click on its pad beside it. X leaves it, and it hangs there with its things.
 - **Limited:** it always hovers, 6 m/s or 12 with sprint; its own tool in slot 0 digs rock, wood and earth as steel does, never wears

@@ -90,6 +90,11 @@ impl Server {
         if self.clients[i].vitals.dead.is_some() || !self.valid_shape(shape, m, from) {
             return false;
         }
+        // (a player drone works where its robots reach, no farther)
+        if !shape.cells().all(|b| self.avatar_reaches(i, b)) {
+            self.out_of_reach(i);
+            return false;
+        }
         // a dig of one cell with snow in eighths on it takes the snow, not the block (ADR 0189)
         // shortcut: at once, whatever the block's dig time; the snow's own once a layer is a cell a ray can hit
         if m == AIR && shape.min == shape.max && self.world.snow.dig(Col::new(shape.body, shape.face, shape.min.x, shape.min.y), shape.min.z) {
@@ -736,7 +741,7 @@ impl Server {
                 let line = self.loader_line(at);
                 self.clients[i].link.send(ToClient::Chat(line));
             }
-        } else if near && leaves && c.vitals.dead.is_none() && c.marks.home != Some(at) {
+        } else if near && leaves && c.avatar.is_none() && c.vitals.dead.is_none() && c.marks.home != Some(at) {
             // a sleeping place claimed (needs.md): a respawn wakes it here while it stands
             let answer = if bed {
                 c.marks.home = Some(at);
@@ -1038,7 +1043,7 @@ impl Server {
         use engine::clutter::{Kind, CLUTTER, VEGETATION};
         let c = &self.clients[i];
         let t = self.world.time;
-        if c.vitals.dead.is_some() || !self.exists(at) || self.world.block_centre(at).distance(c.phys.pos) > REACH {
+        if c.vitals.dead.is_some() || !self.exists(at) || self.world.block_centre(at).distance(c.phys.pos) > REACH || !self.avatar_reaches(i, at) {
             return false;
         }
         let year = engine::clutter::year(t, self.world.sky.year);

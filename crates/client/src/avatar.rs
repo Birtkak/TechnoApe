@@ -37,6 +37,7 @@ impl App {
         self.avatar = t.map(|t| Worn { pad: t.pad, name: t.name, posts: t.posts.into_iter().map(DVec3::from_array).collect(), console: t.console, since });
     }
 
+    #[allow(dead_code)] // (for the alarms from far factories)
     /// Takes over the free player drone nearest to `at` on its world; false when none stands there. The server may still say no, in a card.
     pub(crate) fn fly_drone_at(&mut self, at: Block) -> bool {
         let Some(b) = self.world.bodies.get(at.body as usize) else { return false };

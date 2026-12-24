@@ -415,6 +415,7 @@ impl Server {
         let body = self.world.bodies.get(at.body as usize);
         // a gas body holds no water (step 6a): it would sink through its air cells for ever
         let inside = body.is_some_and(|b| !b.gas && at.face < 6 && (0..b.n).contains(&at.pos.x) && (0..b.n).contains(&at.pos.y) && (0..b.layers).contains(&at.pos.z));
+        let inside = inside && self.avatar_reaches(i, at);
         let feet = DVec3::from_array(self.clients[i].player.pos);
         // (a steel boiler's own water store, bugs/2026-12-12: pouring a full water bucket at its casing fills its
         // formed intake tank at once and gives the empty bucket straight back; no pipe or falling pour needed)

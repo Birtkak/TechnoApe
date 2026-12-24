@@ -41,12 +41,13 @@ pub(super) fn kept(c: &Client, a: &Worn) -> Saved {
 type Card = (&'static str, &'static str);
 const GONE: Card = ("The drone's pad is gone", "Its things lie where the pad stood");
 const NO_STATION: Card = ("No robots by the drone", "Set up a robot station within 32 m of its pad");
+const NO_ROOM: Card = ("No room for the drone", "Clear the two blocks over its pad");
 const NO_RADIO: Card = ("No signal to the drone", "Use a drone console, or launch a relay satellite over it");
 const DARK: Card = ("The drone console is dark", "Give it 150 W by wire");
 
 /// Whether a drone can do nothing with block `m` by the place button: what is sat on, slept in, flown or worked by hands.
 fn not_for_drones(m: u16) -> bool {
-    engine::ship::is_helm(m) || phys::is_lift(m) || BLOCKS.get(m).is_some_and(|d| d.seat || d.name == "balloon" || d.window.as_deref() == Some("drone"))
+    engine::ship::is_helm(m) || phys::is_lift(m) || BLOCKS.get(m).is_some_and(|d| d.seat || d.name == "balloon" || d.name == "elevator cabin door" || d.window.as_deref() == Some("drone"))
 }
 
 impl Server {
@@ -113,13 +114,30 @@ impl Server {
         self.clients[i].avatar.as_ref().is_none_or(|a| a.pad.body == b.body && avatar::covered(&a.posts, self.world.block_centre(b)))
     }
 
+    /// Client i is told, now and then, that its drone works only where the robots do.
+    pub(super) fn out_of_reach(&mut self, i: usize) {
+        if !self.clients[i].busy(self.tick, 40) {
+            self.drone_card(i, ("Out of robot coverage", "Build a robot station nearer first"));
+        }
+    }
+
+    /// Where the body of client i is: their own place, or where it was left while they work through a drone.
+    pub(super) fn body_at(&self, i: usize) -> DVec3 {
+        let c = &self.clients[i];
+        self.sleeper(c).map_or(c.phys.pos, |b| DVec3::from_array(b.pos))
+    }
+
     /// The place button of client i on block `at`: beside a pad its drone is taken over; a drone itself is told what it has no use for.
     /// Whether that was all of it.
     pub(super) fn use_avatar(&mut self, i: usize, at: Block) -> bool {
         let m = self.world.block(at);
         let c = &self.clients[i];
         if c.avatar.is_some() {
-            let no = not_for_drones(m) || is_pad(m);
+            if !self.avatar_reaches(i, at) {
+                self.out_of_reach(i);
+                return true;
+            }
+            let no = not_for_drones(m) || is_pad(m) || phys::lift_car(&self.world, at).is_some();
             if no {
                 self.drone_card(i, ("The drone can't use that", "Do that yourself, on foot"));
             }
@@ -143,10 +161,13 @@ impl Server {
         if self.clients[i].vitals.dead.is_some() || self.clients[i].spectator || self.clients[i].avatar.as_ref().is_some_and(|a| key(a.pad) == k) || self.clients[i].busy(tick, 2) {
             return;
         }
-        self.drop_avatar(i, None);
-        let near = engine::drone::consoles(&self.world, self.clients[i].phys.pos);
+        let near = engine::drone::consoles(&self.world, self.body_at(i));
         let lit = near.iter().find(|b| self.elec.share(key(**b)) >= WORKS).copied();
-        let why = if lit.is_some() || self.relayed(k.0) {
+        // (what stops them is told before the drone they have is let go)
+        let why = if let Err(why) = self.may_wear(i, k) {
+            Some(why)
+        } else if lit.is_some() || self.relayed(k.0) {
+            self.drop_avatar(i, None);
             self.wear_avatar(i, lit, false, k).err()
         } else if near.is_empty() {
             Some(NO_RADIO)
@@ -158,10 +179,10 @@ impl Server {
         }
     }
 
-    /// Client i becomes the drone of pad `k`; why not.
-    fn wear_avatar(&mut self, i: usize, console: Option<Block>, beside: bool, k: PileKey) -> Result<(), Card> {
-        let (pad, me) = (unkey(k), self.clients[i].player.id);
+    /// Whether client i may take over the drone of pad `k`, the signal aside; why not.
+    fn may_wear(&self, i: usize, k: PileKey) -> Result<(), Card> {
         let c = &self.clients[i];
+        let me = c.player.id;
         if c.player.name.is_empty() {
             return Err(("The drone needs a name", "Join with a name first"));
         }
@@ -174,6 +195,13 @@ impl Server {
         if !self.world.loaded(k.0 as usize) {
             return Err(("That world is still loading", "Try again in a moment"));
         }
+        if self.pad_covered(k) { Ok(()) } else { Err(NO_STATION) }
+    }
+
+    /// Client i becomes the drone of pad `k`; why not.
+    fn wear_avatar(&mut self, i: usize, console: Option<Block>, beside: bool, k: PileKey) -> Result<(), Card> {
+        self.may_wear(i, k)?;
+        let (pad, me) = (unkey(k), self.clients[i].player.id);
         let posts = self.posts_over(k.0, self.world.block_centre(pad));
         if posts.is_empty() {
             return Err(NO_STATION);
@@ -183,7 +211,9 @@ impl Server {
         // (one built in where it hung, or left outside the reach of the stations there are now, is back over its pad)
         let fits = |p: DVec3| !phys::blocked(&self.world, p);
         let at = sv.map(|s| DVec3::from_array(s.pos)).filter(|p| fits(*p) && avatar::covered(&posts, *p)).or(Some(home).filter(|p| fits(*p)));
-        let Some(at) = at else { return Err(("No room for the drone", "Clear the two blocks over its pad")) };
+        let Some(at) = at else { return Err(NO_ROOM) };
+        // (a /goto still waiting for its world would take the drone there)
+        self.goto_off(i);
         self.drop_drone(i, None);
         self.tell_dig(i, None);
         self.uncraft(i);
@@ -277,7 +307,7 @@ impl Server {
         for i in 0..self.clients.len() {
             let Some(a) = &self.clients[i].avatar else { continue };
             let (pad, at, beside) = (a.pad, a.console, a.beside);
-            let why = if at.is_some_and(|b| !console(self.world.block(b))) {
+            let why = if at.is_some_and(|b| !console(self.world.block(b))) && !self.relayed(pad.body) {
                 Some(("The drone console is gone", "Put one up again, or launch a relay satellite"))
             } else if at.is_some_and(|b| self.elec.share(key(b)) < WORKS) && !self.relayed(pad.body) {
                 Some(DARK)
@@ -293,7 +323,19 @@ impl Server {
             let posts = self.posts_over(pad.body, self.world.block_centre(pad));
             if posts.is_empty() {
                 self.drop_avatar(i, Some(NO_STATION));
-            } else if self.clients[i].avatar.as_ref().is_some_and(|a| a.posts != posts) {
+                continue;
+            }
+            // (carried off by something, or its station taken down: back over its pad)
+            let pos = self.clients[i].phys.pos;
+            if posts.iter().all(|s| s.distance(pos) > engine::robots::REACH_M + 2.0) {
+                let (home, look) = (avatar::home(&self.world, pad), self.clients[i].phys.fwd);
+                if phys::blocked(&self.world, home) {
+                    self.drop_avatar(i, Some(NO_ROOM));
+                    continue;
+                }
+                self.put(i, home, look);
+            }
+            if self.clients[i].avatar.as_ref().is_some_and(|a| a.posts != posts) {
                 self.clients[i].avatar.as_mut().expect("worn").posts = posts;
                 self.tell_avatar(i);
             }

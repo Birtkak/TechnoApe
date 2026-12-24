@@ -268,3 +268,90 @@ fn a_drone_has_one_pilot() {
     let said = chats(&drain(&l));
     assert!(said.iter().any(|t| t.contains("in use")), "{said:?}");
 }
+
+/// What else moves players leaves a drone be, and a drone moved all the same is put back over its pad; it works no farther than the
+/// robots reach; and one asked for that cannot be had does not cost the one worked through.
+#[test]
+fn a_drone_is_not_taken_out_of_its_robots_reach() {
+    let (mut s, l, _, _, pad, station) = base();
+    look(&mut s, &l);
+    let (home, up) = (avatar::home(&s.world, pad), phys::up(&s.world, s.world.block_centre(station)));
+    // near the end of the reach: a block a little past it is refused (told now and then: not right after another ask)
+    wait(&mut s, 2.5);
+    let mid = s.world.block_centre(station);
+    let at = mid + up * (REACH_M - 1.0);
+    s.clients[0].phys.pos = at;
+    s.clients[0].player.pos = at.to_array();
+    give(&mut s, 1, "planks", 4);
+    l.send(ToServer::Hand(1));
+    let (past, short) = (s.world.block_at(mid + up * (REACH_M + 4.0)), s.world.block_at(mid + up * (REACH_M - 5.0)));
+    for b in [past, short] {
+        l.send(ToServer::Edit { seq: 5, shape: Shape::one(b), material: BLOCKS.id("planks"), put: None });
+    }
+    s.tick();
+    assert_eq!((s.world.block(past), s.world.block(short)), (0, BLOCKS.id("planks")));
+    assert!(chats(&drain(&l)).iter().any(|t| t.contains("Out of robot coverage")));
+    // carried off
+    s.clients[0].phys.pos = mid + up * 90.0;
+    s.tick();
+    assert!(s.clients[0].avatar.is_some() && s.clients[0].phys.pos.distance(home) < 0.5);
+    // a second pad out of every station's reach: refused, and the first stays
+    let far = s.world.block_at(mid + up * 70.0);
+    s.avatars.insert(key(far), None);
+    wait(&mut s, 2.5);
+    drain(&l);
+    s.go_through(0, key(far));
+    let said = chats(&drain(&l));
+    assert!(said.iter().any(|t| t.contains("No robots by")), "{said:?} {:?}", s.avatars);
+    assert_eq!(s.clients[0].avatar.as_ref().map(|a| a.pad), Some(pad));
+}
+
+/// A passenger works through a drone while the ship flies on: the drone is not carried along, the body is, and the passenger is back in it
+/// aboard, wherever the ship has got to; and a wreck throws the body clear, not the drone.
+#[test]
+fn a_passenger_works_while_the_ship_flies() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(256, 32, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    let join = |s: &mut Server, name: &str| {
+        let (c, sv) = local();
+        tx.send(sv).unwrap();
+        c.send(ToServer::hello(name.into()));
+        wait(s, 0.2);
+        c
+    };
+    let (ann, bob) = (join(&mut s, "ann"), join(&mut s, "bob"));
+    let helm = super::ships::built(&mut s);
+    let pad = moon(&s, 0.5);
+    put(&mut s, &[(pad, avatar::PAD), (shifted(pad, 6, 0), "robot station")]);
+    let orbit = engine::orbit::Orbit::polar(&s.world, 1, s.world.block_centre(pad), 900.0, s.world.time);
+    s.space.kept.sats.push(engine::orbit::Sat { id: 1, kind: engine::orbit::Does::Relay, orbit, up: 0.0, until: 1e12 });
+    wait(&mut s, 0.6);
+    ann.send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chats(&drain(&ann)));
+    ann.send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    wait(&mut s, 14.0);
+    let b = s.clients.iter().position(|c| c.player.name == "bob").unwrap();
+    let k = key(pad);
+    drain(&bob);
+    s.go_through(b, k);
+    assert!(s.clients[b].avatar.is_some(), "{:?}", chats(&drain(&bob)));
+    let home = avatar::home(&s.world, pad);
+    let from = s.world.rigid.get(s.ships[0].body).unwrap().pos;
+    wait(&mut s, 5.0);
+    assert!(s.clients[b].phys.pos.distance(home) < 1.0, "the drone stays: {}", s.clients[b].phys.pos.distance(home));
+    let ship = s.world.rigid.get(s.ships[0].body).unwrap().clone();
+    assert!(ship.pos.distance(from) > 5.0 && s.ships[0].riders.contains_key("bob"), "{} m, {:?}", ship.pos.distance(from), s.ships[0].riders);
+    assert!(ship.aboard(ship.to_local(s.body_at(b))), "seen aboard");
+    s.drop_avatar(b, None);
+    assert!(ship.aboard(ship.to_local(s.clients[b].phys.pos)), "back aboard: {:?}", ship.to_local(s.clients[b].phys.pos));
+    // again, and the ship breaks
+    wait(&mut s, 0.5);
+    s.go_through(b, k);
+    assert!(s.clients[b].avatar.is_some());
+    let at = s.world.rigid.get(s.ships[0].body).unwrap().pos;
+    s.wreck(0, 60.0, DVec3::ZERO, &mut Vec::new());
+    assert!(s.clients[b].phys.pos.distance(home) < 1.0, "the drone is not thrown");
+    s.drop_avatar(b, None);
+    assert!(s.clients[b].phys.pos.distance(at) < 200.0, "{}", s.clients[b].phys.pos.distance(at));
+}

@@ -88,13 +88,17 @@ impl Server {
         // (with no camera drone anywhere it calls a player drone)
         if self.drones.docks.is_empty() {
             let mut free = self.avatars.iter().filter(|a| a.1.is_none()).map(|a| *a.0);
-            if let Some(k) = free.clone().find(|k| k.0 != at.body).or_else(|| free.next()) {
+            // (one its robots hold before one they do not: that one says what it lacks)
+            let held = free.clone().filter(|k| self.pad_covered(*k)).collect::<Vec<_>>();
+            if let Some(k) = held.iter().find(|k| k.0 != at.body).or(held.first()).copied().or_else(|| free.next()) {
                 return self.go_through(i, k);
             }
         }
         let free: Vec<PileKey> = self.drones.docks.iter().filter(|(_, c)| c.pilot.is_none_or(|p| p == id)).map(|d| *d.0).collect();
         let why = if self.elec.share(key(at)) < WORKS {
             "The drone console is dark: it needs 150 W by wire"
+        } else if self.drones.docks.is_empty() && !self.avatars.is_empty() {
+            "Every player drone is in use"
         } else if self.drones.docks.is_empty() {
             "No drone answers: place a drone dock or a player drone at a base, on this planet or another"
         } else if free.is_empty() {
@@ -123,7 +127,9 @@ impl Server {
         if c.vitals.dead.is_some() || c.spectator || c.busy(tick, 2) {
             return;
         }
-        let (me, at) = (c.player.id, c.phys.pos);
+        let me = c.player.id;
+        // (who works through a player drone: from where their body is, let go of only for another)
+        let at = self.body_at(i);
         let Some((k, pilot)) = self.drones.docks.iter().find(|d| Self::drone_id(d.0) == id).map(|d| (*d.0, d.1.pilot)) else { return };
         let near = drone::consoles(&self.world, at);
         let lit = near.iter().find(|b| self.elec.share(key(**b)) >= WORKS).copied();
@@ -136,6 +142,7 @@ impl Server {
         } else if self.drones.docks[&k].battery <= 0.0 {
             "Its battery is empty"
         } else if lit.is_some() || self.relayed(k.0) {
+            self.drop_avatar(i, None);
             return self.link_drone(i, lit, k);
         } else if near.is_empty() {
             "Stand by a drone console, or send up a relay satellite"

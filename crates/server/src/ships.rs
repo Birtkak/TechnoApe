@@ -1621,7 +1621,7 @@ impl Server {
             let mut s = self.ships[k].clone();
             let mut aboard: Vec<(usize, u32, DVec3, DVec3)> = {
                 let r = body.shape().radius + phys::HEIGHT + 1.0;
-                self.clients.iter().enumerate().filter(|(_, c)| !c.spectator && c.seat.is_none() && c.phys.pos.distance(body.pos) < r).map(|(i, c)| (i, body.id, body.to_local(c.phys.pos), body.rot.inverse() * c.phys.fwd)).collect()
+                self.clients.iter().enumerate().filter(|(_, c)| !c.spectator && c.avatar.is_none() && c.seat.is_none() && c.phys.pos.distance(body.pos) < r).map(|(i, c)| (i, body.id, body.to_local(c.phys.pos), body.rot.inverse() * c.phys.fwd)).collect()
             };
             let (was, going) = (body.rot, s.flight.v);
             if !on.is_empty() {
