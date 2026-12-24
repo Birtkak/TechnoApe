@@ -40,7 +40,7 @@ Two rules keep the ages from becoming a list:
 | **Steam** | bare hands, flint, fire, copper, bronze | shafts and cogs, the first machines that work alone, iron and steel, the first generator, the first circuit |
 | **Electric** | wires, generators, machines in lines | ore processed by a factory, chemistry, big power, silicon, the Compute Box |
 | **Compute** | the Compute Box on a screen | logic in the factory, the box built into machines, everything the rocket needs |
-| **Space** | the rocket | orbit, the satellite, a ship, Luna visited and lived on, fusion, Mars, Mercury (Venus beside the way), robots, the space elevator |
+| **Space** | the rocket | orbit, the satellite, a ship, Luna visited and lived on, the space elevator, Mars, Mercury (Venus beside the way), robots, Jupiter's moons, fusion |
 
 - No hours per age (ADR 0482): how long an age takes is found by playing, and changed when the developer
   says it is too slow or too easy.
@@ -165,9 +165,24 @@ is ready made), power that is not only solar, water dug from buried ice, nickel 
 ### Venus, Mercury and the robots (built 2026-12-22, numbers are drafts)
 - **Venus** (ADR 0567), a side trip: 92 bar of CO2 at 460 C, air that is simulated and not a backdrop. Her peaks carry metal frost: lead, and bismuth for
   superconducting tape. The hard suit lasts about 20 minutes. A kerosene ship can land there but not leave.
-- **Mercury** (ADR 0568 to 0570), which needs the fusion engine: no air, 346 C at noon and -184 C at night. The solar furnace gets hot
+- **Mercury** (ADR 0568 to 0570): no air, 346 C at noon and -184 C at night. The solar furnace gets hot
   enough for samarium only there, and samarium and cobalt make the magnet a robot needs.
 - **Flying robots** (ADR 0576) carry between chests, build from a plan, clear and repair, 32 m round a station.
+
+### A factory on every world (built 2026-12-24, a draft)
+The developer's vision: dedicated factories on the main worlds, whose end products come together on the huge ship and give fusion, which reaches past Jupiter. The order is Luna, the
+elevator's yard, Mars and Mercury, a huge ship on methane to Callisto and Ganymede, fusion, beyond. Each of the six main worlds has a puzzle and a reward that helps every other one:
+
+| World | Puzzle | Reward |
+|---|---|---|
+| Terra | smog over a works | the space elevator |
+| Luna | nothing burns | superconducting cable that loses nothing |
+| Mars | dust storms | a rocket that carries nearly twice as much |
+| Mercury | smelt while the sun is up, stored power by night | magnet motors: machines half as fast again |
+| Callisto | hardly any sun | iridium drills, twice as fast |
+| Ganymede | heavy ice melts where it is warm | fusion |
+
+Every other world is there to see and for shortcuts. Decision: `docs/decisions/items-and-crafting.md`, "A factory on every world".
 
 ### The space elevator (built 2026-12-22, a draft; ADR 0577, 0616)
 It is what you need to start making huge spaceships and stations (the developer, 2026-12-23): they are built in the yard at its top and never land.

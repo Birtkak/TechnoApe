@@ -1208,11 +1208,29 @@ beside it (packed among others, in a wall) draws the air at rest of its place, i
 name check): it is electric in reality, its fuel only a stand-in for the electrical energy booked, so it runs on Luna
 until it is wired.
 
+### A factory on every world, brought together for fusion (draft, 2026-12-24)
+The developer's calls: factories on some of the worlds, their end products brought together on the huge ship (or a world of choice) for fusion; one fusion engine about five
+times the 840 raw things it was; the fusion power plant waits for Jupiter's moons too, Lunar Armour stays early; Venus is a shortcut nobody needs; a puzzle and a reward
+for each of the six main worlds (Terra, Luna, Mars, Mercury, Callisto, Ganymede), the rest to see; no shattered planet. What follows is Claude's, all numbers to be played.
+- **The engine core**: 8 drive cores (64 fusion casings, 64 samarium-cobalt magnets, 64 superconducting tape each), 2 nozzles and 16 injectors with iridium tips: 3,747 raw
+  things of Luna, Mercury and Callisto. The **fusion cell** is 32 helium-3 and 32 deuterium and nothing else, so nothing burns before Ganymede.
+- **Machines aboard huge ships** (`crates/server/src/works.rs`): the hull is one network; a machine goes on with the work it was last given, out of the ship's chests and into them.
+  A cargo catcher aboard takes throws from the world it is over. Small ships run none.
+- **Mars, the methane rocket**: `engine::orbit::POD_METHANE`, 16 stacks against 9: with the rocket and the pod the 18 slots of a gantry and a pad, so it needs a clear pad. Its
+  empty hull travels as the last of the flight's cargo: no save or wire format changed. Down with no pad it is lost, as any rocket.
+- **Mercury, the magnet motor** (block 3350): a wired machine with one on a face works 1.5 times as fast for 1.5 times the power, mining drills and diggers too, aboard as on the ground.
+  More than one do no more. Not machines on a shaft, a fire or the sun, nor what has no work to hurry (pumps, stations, a mass driver).
+- **Callisto, the iridium mining drill** (block 3351 to 3354): twice as fast for twice the power. The quarry and the borers take a magnet motor instead.
+- **Ganymede, heavy ice melts** (`Server::melt_ice`): a piece off every stack each 10 s where it is over 0 C. A fridge with power or liquid nitrogen keeps it; the hold of a ship is
+  warm, so deuterium is what flies. On belts, loose, in a machine and in a pod it keeps (shortcuts).
+Alternatives rejected: rewards as upgrades in a menu (a thing you make and place says itself what it does); one rocket for all with a methane tank in it (the slots would not hold the load).
+Block ids 3350 to 3369 are set aside for this. Open: every number, once played.
+
 ### Jupiter's moons: iridium, deuterium, europium, sulfur and power from her field (ADR 0648, 2026-12-23)
 Claude's choices of the night, all taste defaults; block ids 3600 to 3699. No new multiblock (the developer, 2026-12-23).
 - **Callisto**: `shocked iron`, 8 to 26 m under the ringed basins' pale floors; acid leaves 1 iridium of 4 rubble.
 - **Ganymede**: `heavy ice` in pockets under the dark ground; the `isotope column` (40 kW, takes iridium to build) gives 8 deuterium a block, and
-  32 fill a fusion cell, half of helium-3's 64.
+  32 with 32 helium-3 fill a fusion cell (since 2026-12-24 the only way).
 - **Europa**: the `ice borer` (30 kW, a digger that takes ice alone, 3 by 3 and 64 down) opens the sea; `vent sulfide` in the rock of its floor and walls gives europium.
 - The `belt suit` (space suit, lead, plastic, 2 europium): `shield` 40 g/cm2, 93 % of the belts, air for 30 minutes.
 - **Io**: sulfur from the ground, acid with no galena; the `flux mast` (iridium and superconducting tape), a dynamo of the giant's field by the cube of the

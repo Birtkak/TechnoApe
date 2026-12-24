@@ -1036,3 +1036,38 @@ fn machines_work_aboard_a_huge_ship() {
     let geared = in_ten(&mut s);
     assert!((geared as f64 / plain as f64 - 1.5).abs() < 0.3, "{plain} then {geared}");
 }
+
+/// What a huge ship's works cost a tick: forty presses with a press's work each.
+#[test]
+#[ignore = "a measurement: run with --ignored --nocapture"]
+fn cost_of_works_aboard() {
+    let (mut s, _l, _, id) = in_orbit();
+    s.clients[0].aired = true;
+    let helm = build(&mut s, id, 100, 20, 12);
+    let r = s.world.rigid.get_mut(id).unwrap();
+    for k in 0..40 {
+        r.set_cell(helm + IVec3::new(k + 2, 2, 0), BLOCKS.id("hydraulic press"));
+        r.set_cell(helm + IVec3::new(k + 2, 3, 0), BLOCKS.id("battery rack"));
+    }
+    s.world.rigid.changed(id);
+    let p = s.world.rigid.get(id).unwrap().to_world(helm.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02));
+    s.put(0, p, DVec3::X);
+    s.touch(0, id, helm);
+    run(&mut s, 3.0);
+    let r = s.world.rigid.get(s.ships[0].body).unwrap();
+    let at = |m: &str| r.cells.iter().enumerate().filter(|x| *x.1 == BLOCKS.id(m)).map(|(k, _)| IVec3::new(k as i32 % r.dims.x, k as i32 / r.dims.x % r.dims.y, k as i32 / r.dims.x / r.dims.y)).collect::<Vec<_>>();
+    let (presses, packs) = (at("hydraulic press"), at("battery rack"));
+    s.ships[0].charge = packs.iter().map(|c| (*c, 1.0e7)).collect();
+    let ingot = ITEMS.named("copper ingot").unwrap();
+    s.ships[0].furnaces = presses.iter().map(|c| (*c, { let mut f = engine::furnace::Furnace::default(); f.slots[engine::furnace::IN] = Some(Stack::new(ingot, 64)); f })).collect();
+    let mut worst = 0.0f64;
+    s.tick -= s.tick % 4;
+    let t = std::time::Instant::now();
+    for _ in 0..200 {
+        s.tick += 4;
+        let t = std::time::Instant::now();
+        s.works_aboard();
+        worst = worst.max(t.elapsed().as_secs_f64());
+    }
+    println!("{} presses: {:.3} ms a step of four ticks, {:.3} at the most", presses.len(), t.elapsed().as_secs_f64() * 5.0, worst * 1000.0);
+}

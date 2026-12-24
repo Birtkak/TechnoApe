@@ -8,6 +8,7 @@ use crate::same::Same;
 use crate::blocks::{AIR, BLOCKS};
 use crate::rigid::Rigid;
 use crate::trim::{Trim, SWING};
+use crate::world::World;
 use glam::{DQuat, DVec3, IVec3};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -481,6 +482,23 @@ impl Crossing {
         let p1 = p0 + out * (d * 0.35) + DVec3::Z.reject_from(out).normalize_or(out.any_orthonormal_vector()) * (d * 0.1);
         let p2 = b + (p1 - b).normalize_or(DVec3::Z) * (radius + CLEAR);
         p0 * ((1.0 - k) * (1.0 - k)) + p1 * (2.0 * k * (1.0 - k)) + p2 * (k * k)
+    }
+
+    /// Where it is after `s` seconds on its way to another body, over whose ground it ends `CLEAR` and `over` up: `at`, bent round every body
+    /// in its way (from outside, a planet lies before half of its moons; through one, its crew was left behind in its ground).
+    pub fn way(&self, world: &World, s: f64, over: f64) -> DVec3 {
+        let centre = |b: usize| world.pose(b, world.time).centre;
+        let (from, to) = (self.from as usize, self.to as usize);
+        let at = |s: f64| self.at(s, centre(from), centre(to), world.bodies[to].radius + over);
+        let (start, end) = (at(0.0), at(self.all));
+        world.bodies.iter().enumerate().fold(at(s), |p, (b, body)| {
+            let (c, r) = (centre(b), body.radius);
+            // (nothing is moved as far out as the way's own ends are, so it begins and ends where it did)
+            let far = (2.0 * (r + CLEAR)).min(start.distance(c)).min(end.distance(c));
+            let least = (r + CLEAR).min((r + far) * 0.5);
+            let d = p.distance(c);
+            if d >= far { p } else { c + (p - c).normalize_or(DVec3::Z) * (least + d * (far - least) / far) }
+        })
     }
 
     /// Where it is after `s` seconds on its way round one body with its middle at `a`, to `goal`: never lower than its lower end. Near the
@@ -1019,6 +1037,32 @@ mod tests {
         assert!((at(180.0).distance(goal(180.0)) - 2100.0 - CLEAR).abs() < 1.0);
         assert!(at(0.05).distance(at(0.0)) < 1.0 && at(180.0).distance(at(179.95)) < 3.0, "slow at both ends");
         assert_eq!((c.burnt(0.0), c.burnt(90.0), c.burnt(180.0)), (0.0, 0.5, 1.0));
+    }
+
+    /// From any world to any other, at several times and from every side of the first, a ship passes through none.
+    #[test]
+    fn a_crossing_passes_through_no_world() {
+        let n = crate::bodies::NEW_TERRA;
+        let mut w = World::with_grid(n, crate::bodies::moon_columns(n), 3, None, None, 0.0, crate::world::GENERATION);
+        let mut bent = 0;
+        for time in [0.0, 5000.0, 77_000.0] {
+            w.time = time;
+            let at: Vec<(DVec3, f64)> = (0..w.bodies.len()).map(|b| (w.pose(b, w.time).centre, w.bodies[b].radius)).collect();
+            for (from, to) in (0..at.len()).flat_map(|a| (0..at.len()).map(move |b| (a, b))).filter(|(a, b)| a != b) {
+                for off in [DVec3::X, DVec3::NEG_Y] {
+                    let c = Crossing { from: from as u16, to: to as u16, off: off * (at[from].1 + CLEAR), gone: 0.0, all: 600.0 };
+                    let plain = |s: f64| c.at(s, at[from].0, at[to].0, at[to].1);
+                    let ways: Vec<DVec3> = (0..=600).map(|k| c.way(&w, k as f64, 0.0)).collect();
+                    assert!(ways[0].distance(plain(0.0)) < 1e-3 && ways[600].distance(plain(600.0)) < 1e-3, "{from} to {to} begins and ends where it did");
+                    for (k, p) in ways.iter().enumerate() {
+                        let hit = |p: DVec3| (0..at.len()).find(|b| p.distance(at[*b].0) < at[*b].1 + crate::world::AMP);
+                        bent += hit(plain(k as f64)).is_some() as usize;
+                        assert!(hit(*p).is_none(), "{from} to {to} at {time}, {} s: through {:?}", k, hit(*p).map(|b| &w.bodies[b].name));
+                    }
+                }
+            }
+        }
+        assert!(bent > 0, "some of them would have");
     }
 
     /// Legs under the hull and a ladder down its side fold away and come down as they were; a ladder that stands on a floor, a single leg, and

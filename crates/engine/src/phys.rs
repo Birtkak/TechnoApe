@@ -122,11 +122,14 @@ pub struct Player {
     /// struct's bytes, so herd files and recordings from before read: it rides `ToClient::You`.
     #[serde(skip)]
     pub push: DVec3,
+    /// The ship it floats beside over the air (`afloat`): the server says which, on `ToClient::You` as the push.
+    #[serde(skip)]
+    pub beside: Option<u32>,
 }
 
 impl Player {
     pub fn at(pos: DVec3, fwd: DVec3) -> Player {
-        Player { pos, vel: DVec3::ZERO, fwd, on_ground: false, up: DVec3::ZERO, push: DVec3::ZERO }
+        Player { pos, vel: DVec3::ZERO, fwd, on_ground: false, up: DVec3::ZERO, push: DVec3::ZERO, beside: None }
     }
     /// The body's up, or `gravity_up` before the first step has set it.
     pub fn body_up(&self, gravity_up: DVec3) -> DVec3 {
@@ -340,6 +343,40 @@ pub fn carried(world: &World, b: &crate::rigid::Rigid, pos: DVec3, feet: DVec3, 
     }
     // (nor a pole line in the way, [draft]: carried into one it would hold the rider)
     (!in_ground(world, to) && !world.lines.hits(world, to, WIDTH * 0.5, HEIGHT)).then(|| (to, tangent(b.rot * look, up(world, to), fwd)))
+}
+
+/// Who floats beside a ship over the air goes with it this far from its hull, m, and comes to it this near.
+pub const BESIDE: f64 = 150.0;
+pub const COMES_BY: f64 = 30.0;
+/// A body moved further than this in a tick, m, is told in another frame, not flown.
+const REFRAMED: f64 = 1000.0;
+
+/// Whether one with its feet at `p` floats free over the air: in or on no ship, yard, station or other large body.
+pub fn afloat(world: &World, p: DVec3) -> bool {
+    // (one box about it and a storey more: whoever jumps in the station is still in it)
+    let in_it = |b: &crate::rigid::Rigid| b.loose.is_none() && b.cells.len() >= 64 && b.pos.distance(p) < b.dims.as_dvec3().length() + 4.0 && {
+        let l = b.to_local(p);
+        l.cmpgt(DVec3::splat(-1.0)).all() && l.cmplt(b.dims.as_dvec3() + DVec3::new(1.0, 1.0, 3.0)).all()
+    };
+    world.altitude(p) > crate::world::AIR_TOP_M && world.rigid.deck(p).is_none() && world.frames.holds(p).is_none() && !world.rigid.list.iter().filter(|b| !world.rigid.decks.contains(&b.id)).any(in_it)
+}
+
+/// How far `p` is from the hull of `b`, about, m.
+pub fn off_hull(b: &crate::rigid::Rigid, p: DVec3) -> f64 {
+    b.pos.distance(p) - b.dims.as_dvec3().length() * 0.5
+}
+
+/// Player `p`, floating beside ship `b`, taken along by its move since it stood at `was`; server and prediction agree. By its walk alone it would lose the
+/// ship's speed and be left behind. (Shortcut: it goes along when the ship's engines push too.)
+pub fn along(p: &mut Player, was: (DVec3, DQuat), b: &crate::rigid::Rigid) {
+    let off = p.pos - was.0;
+    // (its own turning swings nobody round it; another frame's axes turn all)
+    if b.pos.distance(was.0) > REFRAMED {
+        let q = b.rot * was.1.inverse();
+        (p.pos, p.fwd, p.up) = (b.pos + q * off, q * p.fwd, q * p.up);
+    } else {
+        p.pos = b.pos + off;
+    }
 }
 
 /// `blocked` by the ground (and a gas body's metal, deep under its clouds) alone, not by rigid bodies.
@@ -1173,6 +1210,10 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
                 let want = JET_RISE * ((JET_TOP - h) / JET_FADE).clamp(0.0, 1.0);
                 v_up += (pull + ((want - v_up) * 6.0).clamp(-pull, JET_PUSH)) * dt;
             }
+            // floating beside a ship, both falling alike: at rest beside it, jump and the down key go up and down
+            if !ladder && !p.on_ground && p.beside.is_some() {
+                v_up = (inp.jump as i32 - inp.down as i32) as f64 * WALK;
+            }
             // a geyser's gas (ADR 0649) drags an ape up towards its own speed, and holds nobody down
             // (which body is asked only in a world that has geysers at all)
             if !ladder && world.bodies.iter().any(|b| !b.jets.is_empty()) {
@@ -1300,8 +1341,8 @@ mod tests {
     /// Herd files and recordings hold `Player`s by position (postcard): the push must not change their layout.
     #[test]
     fn a_push_is_not_written_with_the_body() {
-        let still = Player { pos: DVec3::X, vel: DVec3::Y, fwd: DVec3::Z, on_ground: true, up: DVec3::X, push: DVec3::ZERO };
-        let pushed = Player { push: DVec3::X, ..still };
+        let still = Player { pos: DVec3::X, vel: DVec3::Y, fwd: DVec3::Z, on_ground: true, up: DVec3::X, push: DVec3::ZERO, beside: None };
+        let pushed = Player { push: DVec3::X, beside: Some(3), ..still };
         assert_eq!(postcard::to_stdvec(&pushed).unwrap(), postcard::to_stdvec(&still).unwrap());
         let old = postcard::to_stdvec(&(still.pos, still.vel, still.fwd, still.on_ground, still.up)).unwrap();
         assert_eq!(postcard::from_bytes::<Player>(&old).unwrap(), still);
