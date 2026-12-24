@@ -154,7 +154,7 @@ fn render(s: &Scene, bank: &Arc<Bank>, tracks: &[music::Track], solo: Option<&st
         // (from its middle: a piece begins with a breath)
         let from = (40.0 * music::RATE) as usize;
         let clip = Clip { data: left[from..].into(), rate: music::RATE, right: Some(right[from..].into()) };
-        tx.send(Msg::Clip { clip, reach: 1.0, bus: Bus::Music, gain: music::GAIN, rel: None, dull: 0.0 }).unwrap();
+        tx.send(Msg::Clip { clip, reach: 1.0, near: 4.0, bus: Bus::Music, gain: music::GAIN, rel: None, dull: 0.0 }).unwrap();
     }
     let mut due: Vec<(f32, u8, &Play)> = s.play.iter().flat_map(|p| (0..p.n).map(move |k| (p.t + p.every * k as f32, k as u8, p))).collect();
     due.sort_by(|a, b| a.0.total_cmp(&b.0));

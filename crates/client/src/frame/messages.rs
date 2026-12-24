@@ -267,7 +267,7 @@ impl App {
                             if v != Vec3::ZERO {
                                 self.fx.play(fx::id("cargo shot"), &fx::At { v: v * SHOT_V, p: a.p + v * 0.6, ..a }.flung());
                                 self.audio.play("cable.melt", p, 1.0, 0.7, false);
-                                self.audio.play("boiler.burst", p, 0.6, 1.8, false);
+                                self.audio.play("driver.shot", p, 0.6, 1.8, false);
                             } else {
                                 self.fx.play(fx::id("cargo caught"), &fx::At { p: a.p + a.axes[0] * 6.0, ..a });
                                 self.audio.play("land", p, 1.0, 0.7, false);

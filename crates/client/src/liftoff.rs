@@ -213,7 +213,9 @@ impl App {
         // (its engines catch as the last seconds begin)
         if let Told::Count { body, left: LIT_S } = t {
             if let Some(s) = self.rigid.get(&body) {
-                self.audio.play("ship.ignite", Some(s.pose(Instant::now()).0), 1.0, 1.0, false);
+                // (in its own cabin through the hull, where no air carries it)
+                let aboard = self.aboard.is_some_and(|a| a.0 == body);
+                self.audio.play("ship.ignite", Some(s.pose(Instant::now()).0), 1.0, 1.0, aboard);
             }
         }
         if let Some((row, pitch)) = self.liftoff.told(t, Instant::now()) {

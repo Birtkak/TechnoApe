@@ -184,6 +184,8 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         let on: Vec<bool> = r.chain_toml.iter().map(chain::Step::is_on).collect();
         let mut on = on.into_iter();
         r.chain.retain(|_| on.next().unwrap());
+        let mut on = r.polish_toml.iter().map(chain::Step::is_on);
+        r.polish.retain(|_| on.next().unwrap());
         if r.loops > 0.0 && r.chain.iter().chain(&r.polish).any(|s| matches!(s.name(), "trim" | "fade")) {
             return Err(bad("a loop's chain has no trim or fade (it goes round)"));
         }
@@ -849,7 +851,7 @@ pub enum Msg {
     Hold { row: u16, gain: f32, dull: f32 },
     Levels { master: f32, bus: [f32; 4] },
     /// Samples that are no row (the Studio's audition): played once as a row of this reach and bus would be.
-    Clip { clip: Clip, reach: f32, bus: Bus, gain: f32, rel: Option<[f32; 3]>, dull: f32 },
+    Clip { clip: Clip, reach: f32, near: f32, bus: Bus, gain: f32, rel: Option<[f32; 3]>, dull: f32 },
     /// Every one-shot playing fades out (the Studio's Stop, and its next audition).
     Hush,
     /// The music playing fades out over some seconds (the title is back, or `/music` starts another piece).
@@ -1103,10 +1105,10 @@ impl Mixer {
                 let from = From { row: Some(row), reach: r.reach, near: r.near, bus: r.bus, duck: r.duck };
                 self.start(c[take as usize % c.len()].clone(), from, gain * r.level(), pitch, rel, dull);
             }
-            Msg::Clip { clip, reach, bus, gain, rel, dull } => {
+            Msg::Clip { clip, reach, near, bus, gain, rel, dull } => {
                 // samples with a right side of their own (a piece of music) are heard as they are, a side an ear
                 let wide = clip.right.is_some();
-                if self.start(clip, From { row: None, reach, near: near(), bus, duck: 0.0 }, gain, 1.0, rel, dull) && wide {
+                if self.start(clip, From { row: None, reach, near, bus, duck: 0.0 }, gain, 1.0, rel, dull) && wide {
                     self.voices.last_mut().unwrap().width = 1.0;
                 }
             }
@@ -1121,7 +1123,12 @@ impl Mixer {
             }
             Msg::Bank(b) => {
                 for k in 0..self.voices.len() {
-                    let Some(row) = self.voices[k].held else { continue };
+                    let Some(row) = self.voices[k].held else {
+                        // (one that plays out is counted by its row's new place)
+                        let name = self.voices[k].row.map(|r| &self.bank.rows[r as usize].name);
+                        self.voices[k].row = name.and_then(|n| b.rows.iter().position(|r| r.name == *n)).map(|j| j as u16);
+                        continue;
+                    };
                     let name = &self.bank.rows[row as usize].name;
                     let (now, room) = (b.rows.iter().position(|r| r.name == *name), self.voices.len() < VOICES);
                     let v = &mut self.voices[k];
@@ -1166,17 +1173,23 @@ impl Mixer {
         if gain < 0.001 {
             return false;
         }
-        // (of one row only so many at once: then the quietest of them makes room)
-        let alike = from.row.is_some() && self.voices.iter().filter(|v| v.held.is_none() && v.row == from.row).count() >= ALIKE;
-        if alike || self.voices.len() == VOICES {
-            // the quietest one-shot makes room, unless this one is quieter still
-            let quiet = self.voices.iter().enumerate().filter(|(_, v)| v.held.is_none() && (!alike || v.row == from.row)).map(|(k, v)| (k, v.level)).min_by(|a, b| a.1.total_cmp(&b.1));
-            match quiet {
-                Some((k, level)) if level < gain => drop(self.voices.swap_remove(k)),
+        // (of one row only so many at once: then the one least heard now fades, unless this one is quieter still)
+        let alike = |v: &Voice| v.held.is_none() && v.row.is_some() && v.row == from.row;
+        if self.voices.iter().filter(|v| alike(v)).count() >= ALIKE {
+            match self.voices.iter_mut().filter(|v| alike(v)).min_by(|a, b| a.heard.total_cmp(&b.heard)) {
+                Some(v) if v.heard < gain => (v.want, v.row, v.ease) = (0.0, None, 0.3 * EASE),
                 _ => return false,
             }
         }
-        let v = Voice { step: (c.rate / self.rate * pitch) as f64, clip: c, at: 0.0, pan, lag, level: gain, want: gain, lp: self.lp(dull), z: [0.0; 2], bus: from.bus as usize, row: from.row, duck: from.duck, heard: 0.0, held: None, wrap: false, width: 0.0, ease: EASE };
+        if self.voices.len() == VOICES {
+            // the quietest one-shot makes room (one that fades first), unless this one is quieter still
+            let quiet = self.voices.iter().enumerate().filter(|(_, v)| v.held.is_none()).map(|(k, v)| (k, v.want)).min_by(|a, b| a.1.total_cmp(&b.1));
+            match quiet {
+                Some((k, want)) if want < gain => drop(self.voices.swap_remove(k)),
+                _ => return false,
+            }
+        }
+        let v = Voice { step: (c.rate / self.rate * pitch) as f64, clip: c, at: 0.0, pan, lag, level: gain, want: gain, lp: self.lp(dull), z: [0.0; 2], bus: from.bus as usize, row: from.row, duck: from.duck, heard: gain, held: None, wrap: false, width: 0.0, ease: EASE };
         self.voices.push(v);
         true
     }
@@ -1203,7 +1216,7 @@ impl Mixer {
         for (f, b) in out.chunks_exact_mut(2).enumerate() {
             let g = from + (to - from) * (f + 1) as f32 / frames as f32;
             // a loud moment is held under the ceiling as a whole, so it stays clean; what is past it before the grip has closed is bent
-            self.top = (self.top * fall).max(b[0].abs().max(b[1].abs()) * g);
+            self.top = (self.top * fall).max(b[0].abs().max(b[1].abs()) * g).clamp(1e-6, 100.0);
             let want = if self.top > CEIL { CEIL / self.top } else { 1.0 };
             self.grip += (want - self.grip) * if want < self.grip { tighten } else { loosen };
             b.iter_mut().for_each(|s| *s = bend(*s * g * self.grip));
@@ -1611,9 +1624,10 @@ impl Audio {
 
     /// Studio: plays samples at `RATE` (`distance` metres ahead, 0 in head; `bus`; gone at `reach`; `dull` 0..1).
     /// shortcut: caves duller only until cave reverb (sound.md); `reverb` step meanwhile.
-    pub fn audition(&mut self, samples: &[f32], bus: Bus, distance: f32, reach: f32, dull: f32) {
+    pub fn audition(&mut self, samples: &[f32], row: Option<&Row>, distance: f32, dull: f32) {
         let rel = (distance > 0.0).then_some([0.0, 0.0, distance]);
-        let _ = self.tx.send(Msg::Clip { clip: Clip { data: samples.into(), rate: RATE, right: None }, reach, bus, gain: 1.0, rel, dull });
+        let (reach, near, bus, gain) = row.map_or((reach(), near(), Bus::World, 1.0), |r| (r.reach, r.near, r.bus, r.level()));
+        let _ = self.tx.send(Msg::Clip { clip: Clip { data: samples.into(), rate: RATE, right: None }, reach, near, bus, gain, rel, dull });
     }
 
     /// The world's music, each frame: `place` while in a world, None on the title and where nobody listens. A due piece is
@@ -1638,7 +1652,7 @@ impl Audio {
                     self.music_kept.push(piece.clone());
                     let [left, right] = piece;
                     let clip = Clip { data: left, rate: music::RATE, right: Some(right) };
-                    let _ = self.tx.send(Msg::Clip { clip, reach: 1.0, bus: Bus::Music, gain: music::GAIN, rel: None, dull: 0.0 });
+                    let _ = self.tx.send(Msg::Clip { clip, reach: 1.0, near: near(), bus: Bus::Music, gain: music::GAIN, rel: None, dull: 0.0 });
                     (self.music_made, self.music_on) = (None, true);
                 }
                 Err(mpsc::TryRecvError::Disconnected) => self.music_made = None,
@@ -2197,9 +2211,17 @@ mod tests {
         }
         tx.send(Msg::Play { row: row(&rows, "dial.alarm"), take: 0, gain: 0.05, pitch: 1.0, rel: None, dull: 0.0 }).unwrap();
         heard(&mut m, 0.01);
-        assert_eq!(m.voices.len(), ALIKE + 1);
+        assert_eq!(m.voices.iter().filter(|v| v.row == Some(row(&rows, "hammer.strike"))).count(), ALIKE);
+        assert!(m.voices.len() <= VOICES && m.voices.iter().any(|v| v.row == Some(row(&rows, "dial.alarm"))), "no room for the alarm");
         let least = m.voices.iter().filter(|v| v.row == Some(row(&rows, "hammer.strike"))).map(|v| v.level).fold(f32::MAX, f32::min);
         assert!(least >= 0.43, "a quieter one kept its voice: {least}");
+        // a rumble a second (a quake) lets its oldest fade: no step where it goes
+        let (tx, mut m, rows) = mixer();
+        for _ in 0..10 {
+            tx.send(Msg::Play { row: row(&rows, "eruption"), take: 0, gain: 0.5, pitch: 0.7, rel: None, dull: 0.0 }).unwrap();
+            let b = heard(&mut m, 1.0);
+            assert!(b.windows(3).all(|w| (w[2] - w[0]).abs() < 0.05), "it clicks");
+        }
     }
 
     /// What is huge carries: at forty metres a burst has lost some 8 dB, a footstep of the same reach would have lost 20.
@@ -2456,7 +2478,7 @@ mod tests {
     fn music_has_two_sides_and_fades_away() {
         let (tx, mut m, _) = mixer();
         let side = |x: f32| -> Arc<[f32]> { vec![x; 24000 * 20].into() };
-        tx.send(Msg::Clip { clip: Clip { data: side(0.2), rate: music::RATE, right: Some(side(-0.1)) }, reach: 1.0, bus: Bus::Music, gain: 0.6, rel: None, dull: 0.0 }).unwrap();
+        tx.send(Msg::Clip { clip: Clip { data: side(0.2), rate: music::RATE, right: Some(side(-0.1)) }, reach: 1.0, near: 4.0, bus: Bus::Music, gain: 0.6, rel: None, dull: 0.0 }).unwrap();
         let mut b = vec![0.0; 2 * 48000];
         m.mix(&mut b);
         let (l, r) = (b[2 * 40000], b[2 * 40000 + 1]);
@@ -2700,7 +2722,7 @@ spread = { pitch = 1.0, echo = { mix = 0.2 } }
     #[test]
     fn a_hush_stops_an_audition_at_once() {
         let (tx, mut m, _) = mixer();
-        tx.send(Msg::Clip { clip: Clip { data: vec![0.5f32; RATE as usize * 8].into(), rate: RATE, right: None }, reach: 24.0, bus: Bus::World, gain: 1.0, rel: None, dull: 0.0 }).unwrap();
+        tx.send(Msg::Clip { clip: Clip { data: vec![0.5f32; RATE as usize * 8].into(), rate: RATE, right: None }, reach: 24.0, near: 4.0, bus: Bus::World, gain: 1.0, rel: None, dull: 0.0 }).unwrap();
         let mut b = vec![0.0f32; 960];
         m.mix(&mut b);
         assert!(energy(&b, 0) > 0.01);
@@ -2811,7 +2833,7 @@ spread = { pitch = 1.0, echo = { mix = 0.2 } }
         a.tx = tx;
         let clip: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.05).sin()).collect();
         let mut hear = |d: f32| {
-            a.audition(&clip, Bus::World, d, 24.0, 0.0);
+            a.audition(&clip, None, d, 0.0);
             let mut b = vec![0.0f32; 2 * 9600];
             m.mix(&mut b);
             energy(&b, 0)

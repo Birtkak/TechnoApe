@@ -1359,6 +1359,17 @@ duck = 9
 from = [{ base = "base.thud" }, { base = "base.crack", gain = 0.9 }, { base = "base.whoosh", gain = 0.9, delay = 0.05 }, { base = "base.ring", gain = 0.5, delay = 0.12 }]
 chain = [{ pitch = -9 }, { drive = 4 }, { lowpass = 3000 }, { reverb = 0.8, damping = 0.5, mix = 0.35 }]
 
+# a mass driver's shot (played higher): the boiler's burst as it was, short and no big moment, for it comes again and again
+[[sound]]
+name = "driver.shot"
+bus = "world"
+reach = 160
+gain = 1.0
+variants = 2
+pitch = 0.05
+from = [{ base = "base.thud" }, { base = "base.crack", gain = 0.9 }, { base = "base.whoosh", gain = 0.9, delay = 0.05 }, { base = "base.ring", gain = 0.5, delay = 0.12 }]
+chain = [{ pitch = -9 }, { lowpass = 3000 }]
+
 # a ship that breaks on the ground (`Event::Crash`): the blow, then metal that tears and settles; heard far off
 [[sound]]
 name = "ship.crash"
