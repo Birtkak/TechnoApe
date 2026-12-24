@@ -783,6 +783,15 @@ heat = 1085
 seconds = 2
 crucible = true
 
+# (gold gravel was good for nothing, while a pick set to Gold names the nearest bed of it first)
+[[melt]]
+name = "gold from gravel"
+in = ["gold gravel", 1]
+out = ["gold nugget", 1]
+heat = 1064
+seconds = 2
+crucible = true
+
 [[melt]]
 name = "copper from malachite"
 in = ["malachite rubble", 1]
@@ -1047,12 +1056,12 @@ out = ["bronze hoe head", 1]
 heat = 950
 seconds = 5
 
-# Clothes (ADR 0298): leather scraped from a hide with a flint knife (kept, worn a use), by hand; the cap, shirt and
+# Clothes (ADR 0298): leather scraped from a hide with any knife (kept, worn a use), by hand; the cap, shirt and
 # pants of nine-cell patterns at the workbench, the boots by hand; fibre's of plant fibre, leather's of leather.
 [[recipe]]
 name = "leather"
 grid = ["K", "H"]
-key = { K = "flint knife", H = "hide" }
+key = { K = ["flint knife", "copper knife", "bronze knife", "iron knife", "steel knife"], H = "hide" }
 keep = "K"
 out = ["leather", 2]
 
@@ -4833,6 +4842,15 @@ machine = "hydraulic press"
 [[melt]]
 name = "crush a diamond"
 in = ["diamond", 1]
+out = ["industrial diamond", 16]
+heat = 1
+seconds = 20
+machine = "crusher"
+
+# (what digging it in survival gives: the block alone could not be had)
+[[melt]]
+name = "crush diamond rubble"
+in = ["diamond rubble", 1]
 out = ["industrial diamond", 16]
 heat = 1
 seconds = 20

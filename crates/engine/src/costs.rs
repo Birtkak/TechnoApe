@@ -293,6 +293,21 @@ mod tests {
         assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 
+    /// Every ore of the home world is good for something once dug (a pick set to Gold led to gold gravel, which no recipe took), and its
+    /// tooltip, in the ground and as rubble, says what it is.
+    #[test]
+    fn every_ore_at_home_is_of_use_and_says_what_it_is() {
+        let used: HashSet<u16> = RECIPES.rows.iter().flat_map(|r| r.cells.iter().flatten().flatten().copied()).chain(RECIPES.works.iter().flat_map(|w| w.inputs().map(|i| i.0))).collect();
+        // (the oil field's rock is no ore to dig: a derrick pumps it)
+        for k in crate::ore::MINERALS.kinds.iter().filter(|k| k.body == 0 && !k.gives.is_empty() && k.gives != "oil") {
+            let d = BLOCKS.get(k.block).unwrap();
+            let got = crate::edit::yields(d.id).map_or(d.rubble.or(d.drops).unwrap_or(d.id), |y| y.0);
+            assert!(used.contains(&got), "{}: no recipe takes {}", k.name, ITEMS.name(got));
+            assert!(!ITEMS.tip(d.id).is_empty() && !ITEMS.tip(got).is_empty(), "{}: {} or {} has no tip", k.name, d.name, ITEMS.name(got));
+        }
+        assert_eq!(ITEMS.tip(id("galena rubble")), ITEMS.tip(id("galena")), "rubble says what its rock says");
+    }
+
     /// What of `i` is missing: each way to it, and what that way lacks.
     fn lacks(i: u16, have: &HashSet<u16>, late: &HashSet<u16>) -> String {
         let no = |v: &mut dyn Iterator<Item = u16>| v.filter(|x| !have.contains(x)).map(|x| ITEMS.name(x).to_string()).collect::<Vec<_>>().join(", ");

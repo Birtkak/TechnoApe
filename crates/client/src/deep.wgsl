@@ -6,9 +6,9 @@
 const DP_STEPS: i32 = 84;
 const DP_WRAP: f32 = 16384.0;
 
-// how much of the sun's light is left `z` m under the cloud tops, by colour: blue goes first (deep.rs `light` is the same)
+// how much of the sun's light is left `z` m under the cloud tops, by colour (deep.rs `light` is the same)
 fn dp_light(z: f32) -> vec3f {
-    return exp(-max(z, 0.0) * vec3f(0.00055, 0.00080, 0.00135));
+    return exp(-max(z, 0.0) * u.deep[11].rgb);
 }
 
 // the gas's own glow `z` m down (deep.rs `ember` is the same): none under some 350 C
@@ -22,8 +22,8 @@ fn dp_haze(z: f32) -> f32 {
     return select(min(exp(z / 900.0) / 2600.0, 0.008), exp(z / 380.0) / 2600.0, z < 0.0);
 }
 fn dp_air(z: f32) -> vec3f {
-    let brown = mix(vec3f(0.60, 0.72, 0.88), vec3f(0.86, 0.72, 0.52), smoothstep(-700.0, 250.0, z));
-    return mix(brown, vec3f(0.80, 0.56, 0.36), smoothstep(500.0, 1600.0, z));
+    let top = mix(u.deep[12].rgb, u.deep[13].rgb, smoothstep(-700.0, 250.0, z));
+    return mix(top, u.deep[14].rgb, smoothstep(500.0, 1600.0, z));
 }
 
 // how high deck k's cloud stands over the height `h` (0 at its foot, 1 at its top) at `at` (the gas's own drifting axes), of the
@@ -142,6 +142,11 @@ fn deep_look(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
     if (dist <= 0.0 && murk_ball(b, h2, rr - 170.0).y > 0.0) {
         let z = max(rr - length(d * t - ctr), 0.0);
         behind = mix(dp_air(z) * dp_light(z) * (0.015 + 0.985 * smoothstep(-0.12, 0.25, dot(normalize(d * t - ctr), sun))) * 0.62 + dp_ember(z), c, disc);
+    } else if (dist <= 0.0 && t < end - 1.0 && tr >= 0.01) {
+        // (level through a deck's gaps the steps run out before the air does: the rest is its haze; not over the disc)
+        let z = rr - length(d * t - ctr);
+        let day = 0.015 + 0.985 * smoothstep(-0.12, 0.25, dot(normalize(d * t - ctr), sun));
+        behind = mix(c, dp_air(z) * dp_light(z) * day * 0.62, (1.0 - exp(-dp_haze(z) * (end - t))) * (1.0 - disc));
     }
     return mix(c, l + tr * behind, u.deep[3].w);
 }

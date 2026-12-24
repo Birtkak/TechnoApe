@@ -679,7 +679,7 @@ impl Run {
         let down = top - self.w().block_at(self.b.pos + self.up() * 0.1).pos.z;
         let off = self.at(b);
         println!("{{\"t\":{:.0},\"shaft_m\":{down},\"ore_below_m\":{:.1},\"ore_beside_m\":{:.1}}}", self.secs(), -off.dot(self.up()), off.reject_from(self.up()).length());
-        // all the ore an arm reaches, nearest first
+        // all the ore an arm reaches, nearest first (the shaft stops up to 3.5 m over it: four or five cells under the eye)
         let rubble = BLOCKS.get(block).and_then(|d| d.rubble);
         for _ in 0..60 {
             if self.have(item) >= n {
@@ -687,7 +687,7 @@ impl Run {
             }
             let w = self.w();
             let eye = w.block_at(self.b.pos + self.up() * 1.2);
-            let near = (-4..=4).flat_map(|x| (-4..=4).flat_map(move |y| (-3..=3).map(move |z| IVec3::new(x, y, z)))).map(|d| Block { pos: eye.pos + d, ..eye }).filter(|&c| (w.block(c) == block || Some(w.block(c)) == rubble) && !self.done.contains(&c) && w.block_centre(c).distance(self.b.pos) < 4.5).min_by(|a, b| w.block_centre(*a).distance(self.b.pos).total_cmp(&w.block_centre(*b).distance(self.b.pos)));
+            let near = (-4..=4).flat_map(|x| (-4..=4).flat_map(move |y| (-5..=3).map(move |z| IVec3::new(x, y, z)))).map(|d| Block { pos: eye.pos + d, ..eye }).filter(|&c| (w.block(c) == block || Some(w.block(c)) == rubble) && !self.done.contains(&c) && w.block_centre(c).distance(self.b.pos) < 4.5).min_by(|a, b| w.block_centre(*a).distance(self.b.pos).total_cmp(&w.block_centre(*b).distance(self.b.pos)));
             let Some(c) = near else { break };
             self.done.insert(c);
             self.dive();
