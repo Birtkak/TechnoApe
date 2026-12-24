@@ -819,7 +819,7 @@ mod tests {
         for ms in [0u64, 20, 50, 3000] {
             let then = now + std::time::Duration::from_millis(ms);
             let (pos, _) = s.pose(then);
-            let bits = hole_bits(&w, &s, pos, then, &[hole], Some((hole, 0.1)), ms as f64 / 1000.0);
+            let bits = hole_bits(&w, &s, pos, then, &[hole], &[], Some((hole, 0.1)), ms as f64 / 1000.0);
             assert_eq!(bits.len() as u32, DRAWN_IN + THROWN);
             for b in &bits {
                 assert_eq!(b.body, EYE_SLOT as u32);
@@ -828,7 +828,7 @@ mod tests {
                 assert!((-1.6..0.7).contains(&p.x) && p.y.abs() < 1.5 && p.z.abs() < 1.5, "{p} at {ms} ms");
             }
         }
-        assert!(hole_bits(&w, &s, at, now, &[], Some((hole, THROWN_S + 0.1)), 9.0).is_empty());
+        assert!(hole_bits(&w, &s, at, now, &[], &[], Some((hole, THROWN_S + 0.1)), 9.0).is_empty());
     }
 
     /// An engine's fire is one stream without a gap, thins to its end, and lies along the ground it meets.
