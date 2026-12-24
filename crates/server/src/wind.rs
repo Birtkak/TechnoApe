@@ -384,6 +384,10 @@ impl Server {
     /// with a wooden shaft behind it (in the nacelle's tail), a hub, and two straight blades of `DEMO_ARM`, up and down, its disc square
     /// to the look; set turning; what was done. Refused where anything stands in its place (it never overwrites, the review).
     pub(super) fn demo_windmill(&mut self, i: usize, changed: &mut Vec<(Block, u16)>) -> String {
+        // (its tower goes down to the ground: from orbit there is none, and no cells to build in)
+        if self.world.altitude(self.clients[i].phys.pos) > engine::world::AMP + engine::world::BUILD_HEADROOM {
+            return "too high up: stand near the ground first".into();
+        }
         let (bearing, put) = self.demo_plan(i);
         if put.iter().any(|(b, _)| self.world.block(*b) != AIR) {
             return "no room for a wind turbine 14 m ahead: its nacelle, hub and blades need open air (turn to an open view)".into();

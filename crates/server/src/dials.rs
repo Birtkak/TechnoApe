@@ -249,7 +249,7 @@ impl Server {
                 Some(ships::Airs::Good) => luna::oxygen_share(s.cargo_of(|c| engine::ship::is_air(b.cell(c)))),
                 _ => self.fit_air(b.pos),
             }),
-            to: Some(s.to.unwrap_or(self.world.nearest(b.pos) as u16)),
+            to: Some(s.to.unwrap_or(self.world.near(b.pos) as u16)),
         })
     }
 

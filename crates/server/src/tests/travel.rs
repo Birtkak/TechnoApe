@@ -44,6 +44,26 @@ fn erupt_between_two_worlds_answers() {
     }
 }
 
+/// Far over a world, still in its frame, there are no cells to put a wind turbine in: /windmill says so (it stopped the server).
+#[test]
+fn windmill_far_over_a_world_answers() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    l.send(ToServer::Chat("/playmode creative".into()));
+    s.tick();
+    let x = |i: usize| s.world.pose(i, s.world.time).centre;
+    let (p, f) = s.world.locate(x(0).lerp(x(1), 0.5));
+    assert_eq!(f, 0, "half way to Luna is still Terra's");
+    s.put(0, p, DVec3::X);
+    drain(&l);
+    l.send(ToServer::Chat("/windmill".into()));
+    s.tick();
+    assert!(drain(&l).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("too high up"))));
+}
+
 /// /goto x,y,z (bugs/2026-11-25_20-15-07, a click on a place in the chat): creative stands on Terra's ground
 /// over that direction; survival stays.
 #[test]

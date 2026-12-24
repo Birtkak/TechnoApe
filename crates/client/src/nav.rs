@@ -329,7 +329,7 @@ pub fn phase_name(elong: f64) -> &'static str {
 /// should not say spring anymore").
 pub fn space_line(w: &engine::world::World, p: DVec3) -> Option<String> {
     let far = w.altitude(p);
-    let name = &w.bodies[w.nearest(p)].name;
+    let name = &w.bodies[w.near(p)].name;
     match far {
         h if h <= engine::world::AIR_TOP_M => None,
         // (farther off than some ten bodies' widths it is over none)
