@@ -502,7 +502,10 @@ fn a_huge_ship_flies_to_luna_and_back_to_its_yard() {
     assert!(s.world.nearest(p) == luna && s.ships[0].cross.is_none() && !s.ships[0].landing, "{:?}", chat(&l));
     run(&mut s, 60.0);
     let p = s.world.rigid.get(s.ships[0].body).unwrap().pos;
-    assert!(s.world.nearest(p) == luna && s.world.altitude(p) > 2000.0, "{} m up", s.world.altitude(p));
+    assert!(s.world.nearest(p) == luna && (2000.0..4000.0).contains(&s.world.altitude(p)), "{} m up", s.world.altitude(p));
+    let fuel = s.ships[0].flight.fuel;
+    run(&mut s, 60.0);
+    assert!(s.ships[0].flight.fuel == fuel && s.ships[0].flight.burn == 0.0, "it goes round with its engines off");
     // home
     l.send(ToServer::Bound(Some(ship::STATION)));
     let mut t = 0.0;
@@ -548,6 +551,76 @@ fn a_huge_ship_stays_with_the_smallest_moon() {
         let (f, up) = at(&s);
         assert!(f == to && up > 0.0 && up < 1000.0, "{} {up:.0} m up", s.world.bodies[f].name);
     }
+}
+
+/// Just over the air it goes round as any ship does, engines off, and nobody holds it up: too slow, it comes down. With nobody at its helm the computer
+/// then brings it into an orbit that stays; one that has no propellant left lies on the air's end.
+#[test]
+fn a_huge_ship_orbits_just_over_the_air() {
+    let (mut s, l, _, id) = in_orbit();
+    s.clients[0].aired = true;
+    let helm = build(&mut s, id, 64, 20, 12);
+    let p = s.world.rigid.get(id).unwrap().to_world(helm.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02));
+    s.put(0, p, DVec3::X);
+    s.touch(0, id, helm);
+    run(&mut s, 3.0);
+    let ship = s.ships[0].body;
+    // `share` of the speed a circle takes, `high` m over the datum, going east
+    let throw = |s: &mut Server, high: f64, share: f64| {
+        let (c, r) = (s.world.bodies[0].centre, s.world.bodies[0].radius);
+        let d = DVec3::new(0.6, 0.8, 0.0);
+        let p = c + d * (r + high);
+        let own = crate::ships::turning(&s.world, 0).cross(p - c);
+        let east = DVec3::Z.cross(d);
+        let b = s.world.rigid.get_mut(ship).unwrap();
+        (b.pos, b.rot) = (p, glam::DQuat::from_rotation_arc(DVec3::Z, d));
+        let g = s.world.gravity(p).length();
+        (s.ships[0].dock, s.ships[0].to) = (Dock::Away, None);
+        s.ships[0].flight.v = east * (g * (r + high)).sqrt() * share - own;
+    };
+    let high = |s: &Server| s.world.altitude(s.world.rigid.get(ship).unwrap().pos);
+    let round = |s: &Server| s.path(s.world.rigid.get(ship).unwrap().pos, s.ships[0].flight.v).is_some_and(|p| p.stays());
+    // a circle at 1.8 km, a quarter of an hour, on no propellant
+    throw(&mut s, 1800.0, 1.0);
+    let fuel = s.ships[0].flight.fuel;
+    run(&mut s, 900.0);
+    println!("after a quarter of an hour {:.0} m up: {:?}", high(&s), chat(&l));
+    assert!((1700.0..1900.0).contains(&high(&s)) && round(&s) && s.ships[0].flight.fuel == fuel);
+    // too slow, its pilot aboard with no key held: it falls as far as the air, and is told
+    throw(&mut s, 2200.0, 0.5);
+    run(&mut s, 60.0);
+    let told = chat(&l);
+    println!("too slow: {:.0} m up: {told:?}", high(&s));
+    assert!((1450.0..1700.0).contains(&high(&s)) && told.iter().any(|t| t.starts_with("The air starts here")), "{told:?}");
+    // nobody at the helm: up and round
+    s.ships[0].pilot = None;
+    s.clients[0].rides = false;
+    let strong = s.ships[0].craft.thrust;
+    let heavy = s.ships[0].craft.dry * s.world.surface_g(0);
+    println!("its engines push {:.2} times its weight", strong / heavy);
+    // (the last with engines that push less than it weighs: a yard in orbit lets such ships go)
+    for (h, share, push) in [(high(&s), 0.5, strong), (2500.0, 0.0, strong), (6000.0, 0.7, strong), (2500.0, 0.2, heavy * 0.6)] {
+        throw(&mut s, h, share);
+        s.ships[0].craft.thrust = push;
+        s.ships[0].flight.fuel = s.ships[0].craft.tank;
+        let fuel = s.ships[0].flight.fuel;
+        run(&mut s, if push < heavy { 400.0 } else { 120.0 });
+        println!("from {h:.0} m at {share}: {:.0} m up, {:.1} % of its propellant used", high(&s), (fuel - s.ships[0].flight.fuel) / s.ships[0].craft.tank * 100.0);
+        let low = s.path(s.world.rigid.get(ship).unwrap().pos, s.ships[0].flight.v).unwrap().low;
+        assert!(round(&s) && s.ships[0].flight.burn == 0.0 && low > 1600.0, "{low} {:?}", chat(&l));
+    }
+    // a trip begins from where it lies, with those engines too
+    throw(&mut s, 1520.0, 0.0);
+    s.ships[0].to = Some(s.world.find("Luna").unwrap() as u16);
+    run(&mut s, 1.0);
+    assert!(s.ships[0].cross.is_some(), "{:?}", chat(&l));
+    (s.ships[0].cross, s.ships[0].to) = (None, None);
+    s.ships[0].craft.thrust = strong;
+    // empty it cannot, and lies on the air's end
+    s.ships[0].flight.fuel = 0.0;
+    throw(&mut s, 2500.0, 0.2);
+    run(&mut s, 120.0);
+    assert!((1400.0..1700.0).contains(&high(&s)), "{}", high(&s));
 }
 
 /// Each stage makes the berth longer, and what was built there stays where it was.

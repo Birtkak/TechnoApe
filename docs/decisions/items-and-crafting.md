@@ -3168,7 +3168,7 @@ ships stay in orbit". Pods between pads (0577) stay possible. `server::yard` hol
   A thing too heavy for one trip goes up in parts, over as many trips' time.
 - **Blocks are built on a body one cell at a time** (`ToClient::Cells`), as sending the whole of it took 344 kB at 90,000 blocks. Multiblocks form there.
 - **A cockpit makes a ship** of all that touches it, however big: it is cut out of the yard and docks where it was built. Without one it stays, a station.
-- **Too big to land** (over 4,096 blocks or 63 m): it circles, in air no lower than 10 km, and no autopilot brings it down. It goes back to its own yard,
+- **Too big to land** (over 4,096 blocks or 63 m): it circles, no lower than where the air ends (its orbit: the entry "Huge ships fly the orbits all ships fly"), and no autopilot brings it down. It goes back to its own yard,
   fills up from the store, and is set down as blocks to be changed. What its chests held is kept.
 - Yards, and ships over 4,096 blocks or 64 m, have no contact points: they hold who walks on them and touch nothing else.
 - A station is built up to 7 m round the frame, so that the yard's box always has room for the longest berth. Anchors stand 64 m apart, as their yards do not
@@ -3222,3 +3222,12 @@ The arms, gangways, tower, hub, braces and wings round a yard were pictures one 
 - **Walking into a part climbs it**, as a ladder does, and an edge overhead is gone round. No ladders had to be painted, and nobody is stuck under an arm.
 - Only players meet it, and not one aboard a ship: ships pass through and take their passengers along, as dropped things and robots do; blocks may be set in it, and what moves by the clock (cranes, trolleys, the elevator's ring stations) is not solid.
 Rejected: blocks for the frame (some hundred thousand more in the yard's body, and none of its slanted arms); physics bodies (they would have to be held in orbit, and hit ships as they leave).
+
+### Huge ships fly the orbits all ships fly (ADR [number at merge], 2026-12-24)
+A ship too big to land kept 10 km up over a world with air and no air braked it there, from before the air had an end. The air ends at 1,500 m now, so it needs no rules of its own.
+- **It goes round as low as any ship:** the autopilot ends its way 3,000 m up, as a small ship's; by hand it goes as low as 1,500 m, engines off, for as long as it likes. Too slow, it falls.
+- **With nobody at the helm the computer catches a fall:** it brings the ship to a path that stays 150 m or more over the air, on its own propellant, then shuts the engines off. A small
+  ship lands by itself then; this one cannot. It pushes sideways first and lets the air's end bear the ship, so engines that push less than the ship weighs do too.
+- **The end of the air is its floor** and those aboard are told. Without propellant it lies there; it does not crash. *Shortcut:* breaking up a hull of 65,000 blocks and its crater wait for a cheaper way.
+- Over a small moon close to its planet (Phobos) the ring stays lower, as that moon holds nothing further out.
+Rejected: a decaying orbit in thin air (nobody could leave a ship in orbit, which is what the developer chose for them).

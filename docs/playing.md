@@ -860,6 +860,7 @@ ordinary and `play` builds have no hooks at all.
   your head; Ctrl or your sneak key goes down). The cranes and their hooks are not solid.
 - Use a cockpit in the yard and all that holds on to it is a ship, docked where it was built. Jump casts off. What has no cockpit stays: a
   station. A ship too big for the ground (over 4,096 blocks, or over 63 m) never lands: from the "Where to?" screen (`M`) it flies into orbit round another body, or back to its yard.
+  By hand it goes as low as 1.5 km, where the air starts. Leave the helm while it falls and the computer brings it back into orbit, as long as it has fuel.
 - Docked at its yard a ship fills its tanks from the store (canisters or fusion cells). "Shipyard" on that screen then sets it down as blocks, to repair it or build it bigger.
 - **Build a ship from a plan** (ADR 0626): use a `building plan` on a cockpit in the berth and the whole ship is saved on it, up to 65,536 blocks. Use the drawn
   plan on the berth and the cranes build that ship across the middle of it, where there is room nearest to where you point: you see the finished ship through, and robots bring
