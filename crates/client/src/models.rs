@@ -3136,7 +3136,7 @@ impl Models {
         let mut rag_poses: std::collections::BTreeMap<(usize, usize), Vec<Mat4>> = std::collections::BTreeMap::new();
         // the rovers (ADR 0627) on their wheels, along z: each wheel on its spring, rolled and steered, the lamps gone while they are off
         for s in &self.rovers {
-            let (Some(m), Some(&(cam, turn))) = (by_name(engine::rover::ITEM), cams.get(s.body)) else { continue };
+            let (Some(m), Some(&(cam, turn))) = (by_name(engine::rover::KINDS[s.kind as usize].item), cams.get(s.body)) else { continue };
             if (s.at - cam).length() > NEAR_M {
                 continue;
             }

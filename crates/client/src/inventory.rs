@@ -2578,7 +2578,7 @@ impl App {
             Screen::Creative => "CREATIVE".to_string(),
             Screen::Inventory => "INVENTORY".to_string(),
             _ if self.store_aboard.is_some() => self.store_aboard.and_then(|a| BLOCKS.get(a.1)).map_or("CHEST".into(), |d| d.name.to_uppercase()),
-            _ if self.chest.as_ref().is_some_and(|c| engine::rover::of_rack(c.0).is_some()) => "ROVER".to_string(),
+            _ if self.chest.as_ref().is_some_and(|c| engine::rover::of_rack(c.0).is_some()) => self.chest.as_ref().and_then(|c| self.rover_named(engine::rover::of_rack(c.0)?)).unwrap_or("Rover").to_uppercase(),
             _ if self.store.is_some() => "YARD STORE".to_string(),
             _ => self.open_block().and_then(|b| BLOCKS.get(self.world.block(b))).map_or("BLOCK".into(), |d| d.name.to_uppercase()),
         };

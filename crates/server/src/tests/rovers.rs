@@ -69,7 +69,7 @@ fn drive(s: &mut Server, l: &L, id: u32, mut at: Drive, stick: Stick, secs: f64)
     at
 }
 
-const GO: Stick = Stick { go: 1.0, left: 0.0, brake: false, empty: false };
+const GO: Stick = Stick { go: 1.0, left: 0.0, rise: 0.0, brake: false, empty: false };
 
 /// Put down, got into by two and driven, its friend going along; a jump, a way through a wall and a stranger's word are not taken; got
 /// out of beside it, and taken up with what its battery lost.
@@ -270,7 +270,7 @@ fn a_rover_goes_along_in_a_ship() {
     let used = Stack { payload: 100, ..Stack::new(item(), 1) };
     s.clients[1].slots[0] = Some(used);
     // (set in by hand: the test's cabin is smaller than a player would take one in)
-    s.load_rovers(&[crate::rovers::RoverFile { id: 5, at, battery: 500.0, lamp: false, aboard: None, rack: vec![] }]);
+    s.load_rovers(&[crate::rovers::RoverFile { id: 5, at, battery: 500.0, lamp: false, aboard: None, rack: vec![] }], &[]);
     l[0].send(ToServer::Use(helm));
     s.tick();
     assert_eq!(s.ships.len(), 1);
@@ -305,7 +305,7 @@ fn cost_of_rovers() {
     let (mut s, l, mid) = floor(1);
     let base = Drive::at(&s.world, s.world.block_centre(mid), s.clients[0].phys.fwd);
     let files: Vec<_> = (0..64).map(|k| rover_file(k + 1, Drive { pos: s.world.block_centre(Block { pos: mid.pos + IVec3::new(k as i32 % 8 * 4 - 16, k as i32 / 8 * 4 - 16, 0), ..mid }), ..base })).collect();
-    s.load_rovers(&files);
+    s.load_rovers(&files, &[]);
     let mut time = |name: &str, s: &mut Server| {
         let t = std::time::Instant::now();
         for _ in 0..200 {

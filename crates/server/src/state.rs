@@ -475,7 +475,7 @@ impl Server {
         let hung = s.hung();
         s.world.set_frames(&hung);
         s.load_cranes(&save.cranes);
-        s.load_rovers(&save.rovers);
+        s.load_rovers(&save.rovers, &save.crafts);
         s.load_carried(&save.carried);
         s.load_aims(&save.aims);
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
@@ -690,6 +690,7 @@ impl Server {
             carried: self.carried_file(),
             aims: self.aims_file(),
             weight: self.weigh_file(),
+            crafts: self.crafts_file(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {
@@ -857,7 +858,7 @@ impl Server {
         // the rovers (ADR 0627), alike
         let rovers = self.rovers_file();
         if !rovers.is_empty() {
-            h = fnv(h, &postcard::to_allocvec(&rovers).unwrap());
+            h = fnv(h, &postcard::to_allocvec(&(rovers, self.crafts_file())).unwrap());
         }
         let carried = self.carried_file();
         if !carried.is_empty() {

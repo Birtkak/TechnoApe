@@ -2,13 +2,73 @@
 //! it needs no air; a panel on its roof fills that slowly in the sun and a rover charger fast, and an empty one still crawls, so nobody
 //! is stranded. Its four wheels roll over a step of one block as over a ramp, and the ground holds it as hard as the pull there does: it slides
 //! and hops farther on a moon. The driver's client drives it (`step`) and tells the server, which holds it to its speed and to the open
-//! cells (`clear`, `server::rovers`).
+//! cells (`clear`, `server::rovers`). Other craft are rovers of another kind (`KINDS`): the same seats, crate, battery and orders, and a way to
+//! move of their own (`dive`).
 use crate::blocks::BLOCKS;
 use crate::phys;
 use crate::same::{self, Same};
 use crate::world::{Block, World, BLOCK};
 use glam::{DVec3, IVec3};
 use serde::{Deserialize, Serialize};
+
+/// What sets one kind of craft apart from another.
+pub struct Kind {
+    /// The item, and the model it is drawn as.
+    pub item: &'static str,
+    /// Its name over the crosshair, and its crate's window.
+    pub name: &'static str,
+    /// The fastest it moves, m/s, and the metres a full battery takes it.
+    pub fast: f64,
+    pub range: f64,
+    /// Where its two sit, the driver first: right of its middle, over its foot, ahead, m.
+    pub seats: [[f64; 3]; 2],
+    /// Half its width, its height and half its length to aim at, m, and how far back of its middle its crate starts.
+    pub hull: [f64; 3],
+    pub rack: f64,
+    /// A step of `d` seconds: moves it, and gives the metres its motors drove it and how hard it struck something, m/s.
+    pub step: fn(&World, &mut Drive, Stick, f64) -> (f64, f64),
+    /// Where one put down at the cell middle `at` stands, its nose along `fwd`; None: no room or the wrong place.
+    pub put: fn(&World, DVec3, DVec3) -> Option<Drive>,
+    /// Whether its middle can go from one place to another (the server's look at its driver's word).
+    pub clear: fn(&World, DVec3, DVec3) -> bool,
+    /// It rolls on wheels: a fall is no driving, and going up needs ground near under it.
+    pub rolls: bool,
+    /// It is put down on the liquid looked at too.
+    pub floats: bool,
+    /// It is shut and has air for who sits in it; the depth its hull holds, m under the top of a sea under ice (`depths`).
+    pub hold: Option<f64>,
+    /// Why there is no room for one.
+    pub no_room: &'static str,
+}
+
+/// Every kind; a craft's kind is its place here on the wire, and its item's name in a save.
+pub static KINDS: [Kind; 1] = [
+    Kind {
+        item: ITEM,
+        name: "Rover",
+        fast: FAST,
+        range: RANGE,
+        seats: SEATS,
+        hull: [0.9, 1.95, 1.5],
+        rack: -0.35,
+        step,
+        put: |w, at, fwd| {
+            let up = phys::up(w, at);
+            let d = Drive::at(w, at - up * 0.45, fwd);
+            fits(w, d.pos, d.fwd).then_some(d)
+        },
+        clear,
+        rolls: true,
+        floats: false,
+        hold: None,
+        no_room: "No room for a rover here: it is three blocks long and two wide",
+    },
+];
+
+/// The kind of craft `item` is.
+pub fn kind_of(item: u16) -> Option<u8> {
+    KINDS.iter().position(|k| crate::items::ITEMS.named(k.item) == Some(item)).map(|k| k as u8)
+}
 
 /// The item, and the model it is drawn as.
 pub const ITEM: &str = "rover";
@@ -71,11 +131,12 @@ pub struct Drive {
     pub on: bool,
 }
 
-/// What its driver's keys ask: ahead (back below 0), to the left, the brake, and whether its battery is empty.
+/// What its driver's keys ask: ahead (back below 0), to the left, up (down below 0; a rover has none), the brake, and whether its battery is empty.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Stick {
     pub go: f64,
     pub left: f64,
+    pub rise: f64,
     pub brake: bool,
     pub empty: bool,
 }
@@ -98,6 +159,8 @@ pub enum Order {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Seen {
     pub id: u32,
+    /// Which of `KINDS` it is.
+    pub kind: u8,
     pub at: Drive,
     /// Who sits in `SEATS`, by player.
     pub seats: [Option<u32>; 2],
@@ -118,6 +181,25 @@ pub fn rack(id: u32) -> Block {
     Block { body: 0, face: 0, pos: IVec3::new(id as i32, 0, RACKS) }
 }
 const RACKS: i32 = -9000;
+
+/// The first cell of liquid a look from `eye` along `fwd` meets within `reach` m, nothing solid before it: where a craft that floats is put down.
+pub fn liquid_aimed(w: &World, eye: DVec3, fwd: DVec3, reach: f64) -> Option<Block> {
+    let mut last = None;
+    for k in 0..(reach / 0.1) as usize {
+        let b = w.block_at(eye + fwd * (0.1 * k as f64));
+        if last == Some(b) {
+            continue;
+        }
+        last = Some(b);
+        if solid(w, b) {
+            return None;
+        }
+        if w.fluid_surface(w.block_centre(b)).is_some() {
+            return Some(b);
+        }
+    }
+    None
+}
 
 /// The rover whose rack cell `b` is: the very cell, since a client may name any.
 pub fn of_rack(b: Block) -> Option<u32> {
@@ -343,11 +425,11 @@ pub fn wheels(w: &World, d: &Drive) -> [f64; 4] {
     })
 }
 
-/// What the roof's panel gives a rover standing in the sun: metres of driving a second.
-pub fn sunned(w: &World, d: &Drive) -> f64 {
+/// What the roof's panel gives a craft of kind `k` standing in the sun: metres of driving a second.
+pub fn sunned(w: &World, d: &Drive, k: &Kind) -> f64 {
     let b = w.block_at(d.pos + d.up * 1.5);
     let (flux, high, seen) = crate::power::sunlight(w, b);
-    if seen && high > 0.0 { RANGE / SUN_S * (flux / crate::world::S0 * high).min(4.0) } else { 0.0 }
+    if seen && high > 0.0 { k.range / SUN_S * (flux / crate::world::S0 * high).min(4.0) } else { 0.0 }
 }
 
 #[cfg(test)]
@@ -390,7 +472,7 @@ mod tests {
         })
     }
 
-    const GO: Stick = Stick { go: 1.0, left: 0.0, brake: false, empty: false };
+    const GO: Stick = Stick { go: 1.0, left: 0.0, rise: 0.0, brake: false, empty: false };
 
     #[test]
     fn it_speeds_up_brakes_and_stands() {
