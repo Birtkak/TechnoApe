@@ -785,8 +785,8 @@ patches = [["frost", 0.12]]
 # salt from the sea, turned red-brown by the giant's rays
 [[biome]]
 name = "red ridge"
-top = "stained ice"
-band = "stained ice"
+top = "brown ice"
+band = "brown ice"
 rock = "hard ice"
 patches = [["hard ice", 0.1]]
 
@@ -801,8 +801,8 @@ patches = [["hard ice", 0.2]]
 # the shell broken up and frozen in again, sea salt through it
 [[biome]]
 name = "chaos ice"
-top = "stained ice"
-band = "stained ice"
+top = "brown ice"
+band = "brown ice"
 rock = "hard ice"
 patches = [["hard ice", 0.3]]
 
@@ -812,7 +812,7 @@ name = "ice raft"
 top = "hard ice"
 band = "hard ice"
 rock = "hard ice"
-patches = [["stained ice", 0.08]]
+patches = [["brown ice", 0.08]]
 
 # the poles' frost, and what a young crater threw out
 [[biome]]

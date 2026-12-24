@@ -12049,29 +12049,29 @@ rgb = "#dee6ec"
 ramp = "hard ice"
 
 [[colour]]
-name = "stained ice dark"
+name = "brown ice dark"
 rgb = "#583c2d"
-ramp = "stained ice"
+ramp = "brown ice"
 
 [[colour]]
-name = "stained ice shade"
+name = "brown ice shade"
 rgb = "#74503c"
-ramp = "stained ice"
+ramp = "brown ice"
 
 [[colour]]
-name = "stained ice"
+name = "brown ice"
 rgb = "#8e6149"
-ramp = "stained ice"
+ramp = "brown ice"
 
 [[colour]]
-name = "stained ice lit"
+name = "brown ice lit"
 rgb = "#9f7965"
-ramp = "stained ice"
+ramp = "brown ice"
 
 [[colour]]
-name = "stained ice light"
+name = "brown ice light"
 rgb = "#b39585"
-ramp = "stained ice"
+ramp = "brown ice"
 
 [[colour]]
 name = "serpentinite dark"

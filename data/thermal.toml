@@ -71,7 +71,7 @@ blocks = ["snow", "frost", "sulfur frost", "pink frost", "geyser soot"]
 name = "ice"
 conduct = 2.24
 capacity = 1.93e6
-blocks = ["ice", "dusty ice", "hard ice", "stained ice", "old dark ice", "heavy ice", "nitrogen ice", "grey ice", "burnt ice", "ammonia ice", "methane ice"]
+blocks = ["ice", "dusty ice", "hard ice", "brown ice", "old dark ice", "heavy ice", "nitrogen ice", "grey ice", "burnt ice", "ammonia ice", "methane ice"]
 
 # Wood across the grain at 12 % moisture: 0.10-0.17 W/(m K), 1.7 kJ/(kg K) at some 600 kg/m3 (Wood Handbook,
 # FPL-GTR-190, chapter 4).

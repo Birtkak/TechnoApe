@@ -31,7 +31,7 @@ const ICE_BORER: Shape = Shape { cells: 9 * 64, cell: |i| (1 + i % 3, i / 3 % 3 
 
 /// Whether block `m` is ice or frost, of any of the icy worlds.
 fn ice(m: u16) -> bool {
-    static ICES: std::sync::LazyLock<Vec<u16>> = std::sync::LazyLock::new(|| ["ice", "dusty ice", "frost", "hard ice", "stained ice", "old dark ice", "grey ice", "heavy ice", "nitrogen ice", "burnt ice", "ammonia ice"].map(|n| BLOCKS.id(n)).to_vec());
+    static ICES: std::sync::LazyLock<Vec<u16>> = std::sync::LazyLock::new(|| ["ice", "dusty ice", "frost", "hard ice", "brown ice", "old dark ice", "grey ice", "heavy ice", "nitrogen ice", "burnt ice", "ammonia ice"].map(|n| BLOCKS.id(n)).to_vec());
     ICES.contains(&m)
 }
 

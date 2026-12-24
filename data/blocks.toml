@@ -8114,7 +8114,7 @@ amount = 0.3
 # Ice with the salt of a sea in it, red-brown where the giant's rays have been at it.
 [[block]]
 id = 3611
-name = "stained ice"
+name = "brown ice"
 hardness = 2.2
 tool = "pick"
 loose = true
