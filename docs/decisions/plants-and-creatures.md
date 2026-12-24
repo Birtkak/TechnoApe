@@ -796,9 +796,15 @@ clump of the four `flowers` has some 80. They took their share from the short gr
 stays what it was, and half the share of `flowers` went back to it: a temperate forest's undergrowth is 318 faces per 100
 columns, was 440; grassland 958, was 1,145. They grow in every world, on ground nobody has changed: the undergrowth is worked out, not saved.
 Ten things to forage (chanterelle, porcini, morel, puffball; raspberries, blueberries, cranberries, strawberries, prickly
-pears, pineapple), `wild` rows as the crops' are, back the next year, eaten as they are. Dishes wait for the lore.
+pears, pineapple), `wild` rows as the crops' are, eaten as they are. Dishes wait for the lore.
 A plant's plane is one face, not two back to back: the pipeline draws it from both sides, so the second was drawn over the
 first.
+
+### Berries and mushrooms are back in days (ADR 0655, 2026-12-24)
+What was picked of the berries, mushrooms and ground fruits (`regrow = "days"` in `data/clutter.toml`) is back after a mean of two
+game days, as fruit is, while its season lasts: a year is some 472 days in a new full-size world, so "the next year" was never.
+Out of season a picked place waits. Wild crops, twigs, leaves and cave fungus keep the year. The server forgets the taken mark and
+says so in `Taken`, so neither the save nor the wire changes form. A default to judge.
 
 ## No longer holds
 

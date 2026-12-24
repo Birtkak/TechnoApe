@@ -15,6 +15,10 @@ const SAPLING_ONE_IN: u64 = 20;
 pub(super) const SAPLING_S: f64 = 2400.0;
 /// The mean seconds fruit picked off a tree takes to grow back (a taste default: two days).
 pub(super) const FRUIT_S: f64 = 2.0 * engine::sky::DAY;
+/// The mean seconds a berry bush or mushroom picked (`clutter::Row::soon`) takes to be back (a taste default: as fruit).
+pub(super) const FORAGE_S: f64 = FRUIT_S;
+/// The most picked places asked for what grows there in one look: each may build a height tile.
+const FORAGE_ASKED: usize = 8;
 /// Fruit waits out air colder than this, C.
 const FRUIT_AIR: f64 = 5.0;
 /// How far `/grow` alone reaches for saplings, m.
@@ -214,6 +218,23 @@ impl Server {
             self.world.set_block(b, f.ripe);
             changed.push((b, f.ripe));
             self.events.push(Event::Edit { at: b, was: m, now: f.ripe, by: None });
+        }
+    }
+
+    /// Each place something was picked up, `passed` looks of `farm::EVERY_S` on: a bush or mushroom (`clutter::Row::soon`) is
+    /// back by a share of `EVERY_S / FORAGE_S` a look, in its season only; the rest wait for the year.
+    pub(super) fn regrow(&mut self, passed: u64) {
+        let now = self.tick0.wrapping_add(self.tick);
+        let share = (engine::farm::EVERY_S * passed as f64 / FORAGE_S).min(1.0);
+        // (the roll first: what grows there is the dear question; under a warp the lowest rolls are asked, any place's turn alike)
+        let mut asked: Vec<(f64, Block)> = self.taken.keys().map(|k| unkey(*k)).map(|b| (engine::farm::roll(self.seed as u64, b, now), b)).filter(|a| a.0 < share).collect();
+        asked.sort_by(|a, b| a.0.total_cmp(&b.0));
+        asked.truncate(FORAGE_ASKED);
+        for (_, b) in asked {
+            if engine::clutter::pickup_at(&self.world, b, self.world.time).is_some_and(|t| engine::clutter::CLUTTER[t.row].soon) {
+                self.taken.remove(&key(b));
+                self.taken_changed.push((b, engine::clutter::BACK));
+            }
         }
     }
 

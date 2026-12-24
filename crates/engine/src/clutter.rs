@@ -90,6 +90,8 @@ pub struct Row {
     pub seasons: u8,
     /// A pick-up taken comes back the next year (absent: never, a stone).
     pub regrow: bool,
+    /// And sooner, some days after it was taken, while its season lasts: the server says when (`BACK`).
+    pub soon: bool,
     /// a plant's crossed planes (2 to 4); 0 for a model
     pub planes: u8,
     /// a plant's other paintings `<name>.<look>.png` and the parts of the year (`part`, a bit each) they show in
@@ -113,7 +115,7 @@ pub struct Row {
 }
 
 /// Reads and checks the rows: names unique, ground blocks and items that exist, at least one of what a row gives,
-/// seasons by name, `regrow` "year" on a pick-up only.
+/// seasons by name, `regrow` "year" or "days" on a pick-up only.
 pub fn parse(text: &str) -> Result<Vec<Row>, String> {
     let f: Raw = toml::from_str(text).map_err(|e| e.to_string())?;
     let mut out: Vec<Row> = Vec::new();
@@ -134,10 +136,11 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         for s in &r.season {
             seasons |= 1 << SEASONS.iter().position(|n| n == s).ok_or(format!("{who}: no season '{s}'"))?;
         }
-        let regrow = match (r.regrow.as_deref(), r.kind) {
-            (None, _) => false,
-            (Some("year"), Kind::Pickup) => true,
-            _ => return Err(format!("{who}: regrow is \"year\", on a pick-up")),
+        let (regrow, soon) = match (r.regrow.as_deref(), r.kind) {
+            (None, _) => (false, false),
+            (Some("year"), Kind::Pickup) => (true, false),
+            (Some("days"), Kind::Pickup) => (true, true),
+            _ => return Err(format!("{who}: regrow is \"year\" or \"days\", on a pick-up")),
         };
         if r.water.is_some_and(|w| !(1..=WATER_MAX).contains(&w)) {
             return Err(format!("{who}: water is 1 to {WATER_MAX} columns"));
@@ -177,7 +180,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             }
             looks.push((n.clone(), m));
         }
-        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, regrow, planes, looks, wades: r.wades, water: r.water, over, least, wild: r.wild, glow: r.glow, cave: r.cave });
+        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, regrow, soon, planes, looks, wades: r.wades, water: r.water, over, least, wild: r.wild, glow: r.glow, cave: r.cave });
     }
     Ok(out)
 }
@@ -497,6 +500,9 @@ pub fn year(t: f64, year: f64) -> u32 {
 pub fn stamp(t: f64, y: f64) -> (i64, u32) {
     ((t / y * 8.0).floor() as i64, year(t, y))
 }
+
+/// Said in place of a year in `net::ToClient::Taken`: what was taken there has grown back.
+pub const BACK: u32 = u32::MAX;
 
 /// Whether a thing taken in year `taken` (None: never taken) lies there in year `now`.
 pub fn lies(row: &Row, taken: Option<u32>, now: u32) -> bool {
