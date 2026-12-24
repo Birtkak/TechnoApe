@@ -395,13 +395,13 @@ pub(crate) fn systems_of_slow(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System
 }
 
 /// Whether a body can have caves at all: it has rock by province, or a kind names it.
-fn cavernous(b: &Body) -> bool {
+pub fn cavernous(b: &Body) -> bool {
     b.rock_field() || CAVES.kinds.iter().any(|k| k.whole() && walked(b, k))
 }
 
 /// Whether a kind is made on this body: (a kind's index seeds it: a row made in other generations keeps its place
 /// in the file); each kind on its own body, and a karst, cut down to the water table, only where there is water (a sea).
-fn walked(b: &Body, kind: &Kind) -> bool {
+pub fn walked(b: &Body, kind: &Kind) -> bool {
     let here = if kind.whole() { b.map().is_some() && kind.bodies.iter().any(|&r| crate::bodies::BODIES[r].name == b.name) } else { b.rock_field() && kind.bodies[0] == b.rock_body() };
     (kind.generations[0]..=kind.generations[1]).contains(&b.gen) && here && !(matches!(kind.shape, Shape::Karst | Shape::Sea) && b.sea.is_none())
 }

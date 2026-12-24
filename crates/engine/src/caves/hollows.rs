@@ -355,7 +355,7 @@ fn crack(p: &mut Probe, kind: &Kind, rng: &mut Rng, i: f64, j: f64) -> Option<Ca
     // the bridged stretches
     let period = 2.0 * (30.0 + 40.0 * rng.f());
     let phase = rng.f() * period;
-    let bridged = |s: usize| (s as f64 + phase).rem_euclid(period) > period * kind.open && g[s] - f[s] > 13.0;
+    let bridged = |s: usize| (s as f64 + phase).rem_euclid(period) > period * kind.open && g[s] - f[s] > 9.5;
     for (s, &(x, y, a)) in line.iter().enumerate() {
         if s % 2 == 0 {
             c.axis.push(DVec3::new(x, y, f[s]));
@@ -379,7 +379,7 @@ fn crack(p: &mut Probe, kind: &Kind, rng: &mut Rng, i: f64, j: f64) -> Option<Ca
             let lo = if e <= foot { f[s] } else { f[s] + down * ((e - foot) / (top - foot).max(0.5)).powi_same(2) };
             if roofed {
                 // under a bridge it narrows upward too
-                let hi = (g[s] - 6.0).min(f[s] + 3.0 + (down - 9.0).max(0.0) * (1.0 - (e / top).powi_same(2)));
+                let hi = (g[s] - (down * 0.46).clamp(COVER + 0.2, 6.0)).min(f[s] + 3.0 + (down - 9.0).max(0.0) * (1.0 - (e / top).powi_same(2)));
                 if hi - lo >= 2.0 {
                     c.cut(q, lo, hi, false);
                 }
