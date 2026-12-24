@@ -112,7 +112,7 @@ impl Server {
         let (_, turn, mid) = self.clamp_for(s, b, h).ok()?;
         let hb = self.world.rigid.get(h.body)?;
         let (at, rot) = (hb.to_world(mid), (hb.rot * turn).normalize());
-        Some(Berth { over: self.world.nearest(hb.pos), at, rot, turn: rot, clear: 0.0, off: at + hb.rot * DVec3::Z * ARRIVE })
+        Some(Berth { over: self.world.near(hb.pos), at, rot, turn: rot, clear: 0.0, off: at + hb.rot * DVec3::Z * ARRIVE })
     }
 
     /// The propellant for `kind` engines that huge ship `h` has to give, kg: over what it keeps of its own, and in its chests.
@@ -160,7 +160,7 @@ impl Server {
             return Err(Not::new("Under way", "Wait until that ship is there."));
         }
         self.clamp_for(s, b, h)?;
-        let (kind, here, over) = (kind_of(&b.cells), self.world.nearest(b.pos), self.world.nearest(hb.pos));
+        let (kind, here, over) = (kind_of(&b.cells), self.world.near(b.pos), self.world.near(hb.pos));
         let far = if here == over { Some(0.0) } else { ships::trip(&self.world, &b.cells, here, over, s.craft.orbit) };
         let Some(far) = far else { return Err(Not::new("Too far", "Needs better engines.")) };
         let near = b.pos.distance(hb.pos) < 500.0;
