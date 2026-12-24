@@ -421,7 +421,11 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
         let m = smog_look(normalize(point_at(px, 1.0)), gb.w);
         c = c * m.a + m.rgb;
     }
-    if (u.deep[0].w > 0.0) { c = deep_look(normalize(point_at(px, 1.0)), gb.w, c, vec2f(px)); }
+    if (u.deep[0].w > 0.0) {
+        // (its rings, where they stand before its air, are drawn in the sky: shader_sky_fx.wgsl `fs_sky` leaves how much here)
+        let before = select(textureLoad(albedo_t, px, 0).r, 0.0, gb.w > 0.0);
+        if (before < 1.0) { c = mix(deep_look(normalize(point_at(px, 1.0)), gb.w, c, vec2f(px)), c, before); }
+    }
     if (u.jets[0].x > 0.0) {
         let j = plume_look(normalize(point_at(px, 1.0)), gb.w, fract(52.9829189 * fract(dot(vec2f(px), vec2f(0.06711056, 0.00583715)))));
         c = c * j.a + j.rgb;

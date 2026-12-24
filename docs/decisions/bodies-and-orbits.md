@@ -1177,6 +1177,8 @@ The developer: "make rings and dust rings look better". Looks alone, in every wo
   that does not sees them stream by. Each is the same for everyone, by the world's seed and its number.
 - The sun stands 15 degrees over the rings at least (as before): the real ones go dark for years at an equinox. At the equinox itself, where
   every new world begins, both faces are half lit; before, both were dark, and stayed so for hours of play.
+- A gas planet's near air is laid over the finished sky, rings and all; so the sky leaves in the albedo's red how much of the rings stands before that air,
+  and the air is left out there (`GiantSeen::before`, post.wgsl).
 - Rejected: a picture painted once and laid over them (it blurs from near); rocks out to where the sheet ends (hundreds of thousands).
 - Open: a moon behind the rings is drawn over them, for they are part of the sky; how strong the spokes and the glow of the dust are is a taste call.
 

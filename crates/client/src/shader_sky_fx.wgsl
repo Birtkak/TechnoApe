@@ -57,7 +57,9 @@ fn fs_sky(i: SkyOut) -> GOut {
         c = c * (1.0 - gi[k].a) + gi[k].l + g.sky.rgb * g.stars[0].w * gi[k].a;
     }
     o.direct = vec4f(dithered(c, i.clip.xy), 1.0);
+    // (how much of its rings stands before the nearest giant's air: post.wgsl lays that air over the sky, and not over them)
     o.albedo = vec4f(0.0);
+    if (giants > 0u) { o.albedo.r = gi[giants - 1u].before; }
     o.gbuf = vec2u(0u);
     return o;
 }
@@ -484,7 +486,8 @@ fn gi_bands(i: u32, q: vec3f, rr: f32, cell: f32) -> vec3f {
 }
 
 // what a pixel shows of a giant and its rings: their light, how much of what is behind they hide, how far off the nearer is
-struct GiantSeen { l: vec3f, a: f32, t: f32 };
+// (`before`: how much of its rings stands nearer than its air)
+struct GiantSeen { l: vec3f, a: f32, t: f32, before: f32 };
 
 // one number a ringlet's place, and those numbers as an uneven line: level with short slopes between, as ringlets lie
 fn rg_hash(i: i32, k: u32) -> f32 {
@@ -656,7 +659,7 @@ fn ring_spokes(i: u32, k: u32, r: f32, turns: f32, q: vec3f, s: vec3f) -> f32 {
 // giant i's flat rings along d, from `o` (the camera from its middle) in its own frame, radii `rr` m: seen from their lit side what they
 // scatter back, from the dark one what comes through them, so there a thick ring is dark and a thin one glows
 fn gi_rings(i: u32, o: vec3f, d: vec3f, s: vec3f, rr: f32, px: f32) -> GiantSeen {
-    var out = GiantSeen(vec3f(0.0), 0.0, 1e30);
+    var out = GiantSeen(vec3f(0.0), 0.0, 1e30, 0.0);
     let t = -o.z / select(d.z, 1e-7, abs(d.z) < 1e-7);
     if (t <= 0.0) { return out; }
     let p = o + d * t;
@@ -700,7 +703,7 @@ fn gi_rings(i: u32, o: vec3f, d: vec3f, s: vec3f, rr: f32, px: f32) -> GiantSeen
     let away = acos(clamp(-c, -1.0, 1.0));
     let spot = 1.0 + 0.55 * exp(-away * 22.0) + 0.25 * exp(-away * 3.5);
     // (a little gets through even the thickest, from grain to grain)
-    var l = vec3f(mix(1.2 * through + 0.05 * a, 1.2 * back * spot + a * flash * 4.0, lit_side));
+    var l = vec3f(mix(1.5 * through + 0.06 * a, 1.5 * back * spot + a * flash * 4.0, lit_side));
     l += a * exp(-tau * 6.0) * 1.6 * dust_glow(c);
     // the fingers of dust: dark against the ice, bright before the sun
     let much = g.giants[i].ring_more[e.k].z;
@@ -759,7 +762,7 @@ fn giant(i: u32, d: vec3f, px: f32) -> GiantSeen {
     let rr = gb.ctr.w;
     // into its frame (the rotation's columns are its axes in the camera's); its rings lie round its equator
     let m = mat3x3f(gb.rot0.xyz, gb.rot1.xyz, gb.rot2.xyz);
-    var ring = GiantSeen(vec3f(0.0), 0.0, 1e30);
+    var ring = GiantSeen(vec3f(0.0), 0.0, 1e30, 0.0);
     // (in its clouds there is no disc: what is round the camera is drawn there, not in the sky)
     if (dot(c, c) <= rr * rr) { return ring; }
     let ringed = g.giants[i].look.z > 0.0;
@@ -776,9 +779,10 @@ fn giant(i: u32, d: vec3f, px: f32) -> GiantSeen {
         dust = gi_dust(i, -c * m, d * m, ls0 * m, rr, px, ends) * at.z;
         ring.a *= at.z;
         ring.l *= at.z;
+        if (ring.t < b - sqrt(max(rr * rr - h2, 0.0))) { ring.before = ring.a; }
     }
     // (the dust hides nothing: its light goes over whatever is there)
-    let alone = GiantSeen(ring.l + dust, ring.a, ring.t);
+    let alone = GiantSeen(ring.l + dust, ring.a, ring.t, ring.before);
     if (b <= 0.0) { return alone; }
     // the limb smoothed over a pixel, the disc faded in from its point (`disc_share`)
     let cov = clamp(0.5 - (sqrt(h2) - rr) / (b * px), 0.0, 1.0) * at.z;
@@ -823,8 +827,8 @@ fn giant(i: u32, d: vec3f, px: f32) -> GiantSeen {
         let oval = exp(-pow((al - at.w) / 0.02, 2.0)) * (0.6 + 0.4 * vnoise(qb * 40.0));
         col += g.giants[i].glow.rgb * oval * glow * 0.25 * (1.0 - smoothstep(-0.1, 0.05, mu));
     }
-    if (ring.t < t) { return GiantSeen(dust + ring.l + col * cov * (1.0 - ring.a), 1.0 - (1.0 - ring.a) * (1.0 - cov), ring.t); }
-    return GiantSeen(dust + col * cov + ring.l * (1.0 - cov), 1.0 - (1.0 - ring.a) * (1.0 - cov), t);
+    if (ring.t < t) { return GiantSeen(dust + ring.l + col * cov * (1.0 - ring.a), 1.0 - (1.0 - ring.a) * (1.0 - cov), ring.t, ring.before); }
+    return GiantSeen(dust + col * cov + ring.l * (1.0 - cov), 1.0 - (1.0 - ring.a) * (1.0 - cov), t, ring.before);
 }
 
 // ---- effects (ADR 0031, crates/client/src/fx.rs) ----
