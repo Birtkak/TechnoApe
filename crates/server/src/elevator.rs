@@ -186,7 +186,7 @@ impl Server {
             return "an elevator out of nothing is creative's: /playmode creative first".into();
         }
         let p = self.clients[i].phys.pos;
-        let body = self.world.nearest(p);
+        let body = self.world.near(p);
         let t = match Tether::of(&self.world, body) {
             Ok(t) => t,
             Err(e) => return e,
