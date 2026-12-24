@@ -155,6 +155,59 @@ fn an_older_world_keeps_its_ground() {
     );
 }
 
+/// Every body's caves, to the last bit of their numbers.
+fn caves(gen: u8) -> Vec<String> {
+    let w = World::baked_warp(1536, 384, 7, 0.0, gen);
+    w.bodies
+        .iter()
+        .filter(|b| !b.caves.is_empty())
+        .map(|b| {
+            let mut h = std::hash::DefaultHasher::new();
+            format!("{:?}", b.caves).hash(&mut h);
+            format!("{} {} {:016x}", b.name, b.caves.len(), h.finish())
+        })
+        .collect()
+}
+
+/// A world from before the other worlds' great caves (`world::LANDMARKS`) keeps the caves it was made with, on every body.
+#[test]
+fn an_older_world_keeps_its_caves() {
+    let now = caves(engine::world::LANDMARKS - 1);
+    assert_eq!(now, OLD_CAVES, "{now:#?}");
+}
+const OLD_CAVES: [&str; 5] = [
+    "Terra 12797 8d3e0d27e2a6f44f",
+    "Mars 173 25181947ad2a20bb",
+    "Mercury 1305 4e594052233515c0",
+    "Io 62 4eee13707db56f46",
+    "Europa 155 39cbda07a02dd2a8",
+];
+
+/// A new world's, the same on every system (see `a_new_world_is_the_same_on_every_system`).
+#[test]
+fn a_new_worlds_caves_are_the_same_on_every_system() {
+    let now = caves(engine::world::GENERATION);
+    assert_eq!(now, NEW_CAVES, "{now:#?}");
+}
+const NEW_CAVES: [&str; 16] = [
+    "Terra 12797 8d3e0d27e2a6f44f",
+    "Luna 5712 0d9dbdb3aff0b40e",
+    "Mars 8923 69430dd1c1539015",
+    "Venus 36585 fbd1069122fc2f36",
+    "Mercury 1305 4e594052233515c0",
+    "Io 62 4eee13707db56f46",
+    "Europa 1352 7d106beb214f1ddf",
+    "Ganymede 9175 e2979d9f476ec2b5",
+    "Rhea 5100 e4a2b929a9c04457",
+    "Titan 28288 da90560a0eb8a8fa",
+    "Iapetus 5315 f0e1d7dc5cb34025",
+    "Ariel 3578 f9e4fae11344f2e5",
+    "Titania 3441 1a9baf7b204ea2ee",
+    "Oberon 5965 69ff28739770b4f8",
+    "Triton 5465 f00b6cf4577ce94f",
+    "Pluto 181 64f36fe3479b8da6",
+];
+
 /// A world from before the plumes (`world::PLUMES`) keeps the Venus it was made with.
 #[test]
 fn an_older_world_keeps_its_venus() {

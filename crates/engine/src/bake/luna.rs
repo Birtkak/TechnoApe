@@ -1136,7 +1136,7 @@ mod tests {
         assert!(!sys.is_empty(), "lava tubes in her maria");
         let basalt = crate::blocks::BLOCKS.id("mare basalt");
         for s in &sys {
-            assert_eq!(crate::caves::CAVES.kinds[s.kind as usize].body, luna);
+            assert_eq!(crate::caves::CAVES.kinds[s.kind as usize].bodies, [luna]);
             // the passage's balls (the shafts of its skylights come after them)
             for c in &s.balls[..s.axis.len()] {
                 for (i, j, z) in crate::caves::cells(b, c) {

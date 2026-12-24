@@ -11,6 +11,8 @@ use serde::Deserialize;
 
 use std::sync::LazyLock;
 
+mod hollows;
+
 /// Candidate start every this many columns in each direction: some three limestone systems a square kilometre of basin.
 const SPACING: i32 = 384;
 /// Caves keep this far from a face's seam (a ball is cut there, `col_caves`), columns. Nothing keeps off the spawn (the developer,
@@ -48,6 +50,18 @@ pub enum Shape {
     Joint,
     /// The halls of a sea under ice (`bake::crusts::sea_under`): wide, all at one depth, running into each other, full.
     Under,
+    /// The other worlds' (`hollows`): a wide lava tube with fallen stretches, a crack in ice or rock, halls in a row, a net of passages.
+    Flow,
+    Crack,
+    Vault,
+    Maze,
+}
+
+impl Shape {
+    /// Whether it is one of `hollows`'.
+    fn drawn(self) -> bool {
+        matches!(self, Shape::Flow | Shape::Crack | Shape::Vault | Shape::Maze)
+    }
 }
 
 #[derive(Deserialize)]
@@ -55,8 +69,12 @@ pub enum Shape {
 struct RawKind {
     name: String,
     shape: Shape,
+    #[serde(default)]
     hosts: Vec<String>,
+    #[serde(default)]
     provinces: Vec<String>,
+    #[serde(default)]
+    bodies: Vec<String>,
     depth: [f64; 2],
     spacing: i32,
     chance: f64,
@@ -111,8 +129,15 @@ pub struct Kind {
     pub shaft: [f64; 2],
     /// The share of level-0 footprints over it that look for a place for a lake (`world::pools`).
     pub lake: f64,
-    /// The `data/bodies.toml` row its provinces are of (`rock::Province::body`): made on that body only.
-    pub body: usize,
+    /// The `data/bodies.toml` rows it is made on: the one its provinces are of (`rock::Province::body`), or those it names itself.
+    pub bodies: Vec<usize>,
+}
+
+impl Kind {
+    /// Whether it is cut anywhere on its bodies, whatever the rock.
+    fn whole(&self) -> bool {
+        self.provinces.is_empty()
+    }
 }
 
 pub struct Kinds {
@@ -136,15 +161,27 @@ impl Kinds {
             for p in &k.provinces {
                 provinces.push(crate::bake::rock::NAMES.iter().position(|n| n == p).ok_or(format!("kind '{name}': no province '{p}' (data/rocks.toml)"))? as u8);
             }
-            if hosts.is_empty() || provinces.is_empty() {
+            let whole = !k.bodies.is_empty();
+            if whole && !(k.shape.drawn() && hosts.is_empty() && provinces.is_empty()) {
+                return Err(format!("kind '{name}': only a flow, crack, vault or maze names bodies, and then no hosts and no provinces"));
+            }
+            if !whole && (hosts.is_empty() || provinces.is_empty()) {
                 return Err(format!("kind '{name}': at least one host and one province"));
             }
-            let body = ROCKS.provinces[provinces[0] as usize].body;
-            if provinces.iter().any(|&p| ROCKS.provinces[p as usize].body != body) {
-                return Err(format!("kind '{name}': its provinces are one body's"));
-            }            let range = |what: &str, v: [f64; 2], lo: f64, hi: f64| if lo <= v[0] && v[0] <= v[1] && v[1] <= hi { Ok(()) } else { Err(format!("kind '{name}': {what} {v:?}: least <= most, within {lo}..{hi}")) };
+            let mut bodies = Vec::new();
+            for b in &k.bodies {
+                bodies.push(crate::bodies::BODIES.iter().position(|r| &r.name == b).ok_or(format!("kind '{name}': no body '{b}' (data/bodies.toml)"))?);
+            }
+            if let Some(&p) = provinces.first() {
+                let body = ROCKS.provinces[p as usize].body;
+                if provinces.iter().any(|&p| ROCKS.provinces[p as usize].body != body) {
+                    return Err(format!("kind '{name}': its provinces are one body's"));
+                }
+                bodies.push(body);
+            }
+            let range = |what: &str, v: [f64; 2], lo: f64, hi: f64| if lo <= v[0] && v[0] <= v[1] && v[1] <= hi { Ok(()) } else { Err(format!("kind '{name}': {what} {v:?}: least <= most, within {lo}..{hi}")) };
             range("depth", k.depth, 0.0, crate::world::DEEP)?;
-            range("width", k.width, 0.5, if k.shape == Shape::Under { 60.0 } else { 20.0 })?;
+            range("width", k.width, 0.5, if k.shape == Shape::Under { 60.0 } else if k.shape == Shape::Flow { 32.0 } else { 20.0 })?;
             range("height", k.height, 1.0, k.depth[1] - k.depth[0])?;
             // a cave of fewer than MIN_RUN balls is not made: a tube's are a metre apart, a fissure's half a metre
             let least = match k.shape {
@@ -158,7 +195,7 @@ impl Kinds {
             }
             let tube = [k.skylight, k.trench, k.branch, k.slope];
             let karst = [k.hall, k.hall_height, k.sinkhole, k.shaft];
-            if k.shape != Shape::Karst && karst.iter().any(|v| v.is_some()) {
+            if k.shape != Shape::Karst && !k.shape.drawn() && karst.iter().any(|v| v.is_some()) {
                 return Err(format!("kind '{name}': hall, hall_height, sinkhole and shaft are only a karst's"));
             }
             let (mut hall, mut hall_height, mut sinkhole, mut shaft) = ([0.0; 2], [0.0; 2], [0.0; 2], [0.0; 2]);
@@ -194,6 +231,25 @@ impl Kinds {
                     (hall, hall_height, sinkhole, shaft) = (h, hh, sk, sh);
                     (s, 0.0, b, 0.0, 0.0)
                 }
+                Shape::Flow | Shape::Crack | Shape::Vault | Shape::Maze => {
+                    let halls = k.shape != Shape::Flow;
+                    if k.trench.is_some() || k.branch.is_some() || k.sinkhole.is_some() || k.slope.is_some() != (k.shape == Shape::Maze) || k.hall.is_some() != halls || k.hall_height.is_some() != halls || k.open.is_some() != halls || k.shaft.is_some() != matches!(k.shape, Shape::Vault | Shape::Maze) || k.skylight.is_some() != (k.shape != Shape::Vault) {
+                        return Err(format!("kind '{name}': a flow has skylight; a crack skylight, open, hall and hall_height; a vault open, hall, hall_height and shaft; a maze all these and slope"));
+                    }
+                    let (s, l, o) = (k.skylight.unwrap_or(0.0), k.slope.unwrap_or(0.0), k.open.unwrap_or(0.0));
+                    if k.skylight.is_some() && !(8.0..=2000.0).contains(&s) || !(0.0..=8.0).contains(&l) || !(0.0..=1.0).contains(&o) {
+                        return Err(format!("kind '{name}': skylight 8..2000 m, slope 0..8 m, open 0..1"));
+                    }
+                    if halls {
+                        range("hall", k.hall.unwrap(), 4.0, 50.0)?;
+                        range("hall_height", k.hall_height.unwrap(), 3.0, 30.0)?;
+                    }
+                    if let Some(v) = k.shaft {
+                        range("shaft", v, 2.0, 20.0)?;
+                    }
+                    (hall, hall_height, shaft) = (k.hall.unwrap_or_default(), k.hall_height.unwrap_or_default(), k.shaft.unwrap_or_default());
+                    (s, 0.0, 0.0, l, o)
+                }
                 Shape::Sea | Shape::Hill | Shape::Joint | Shape::Under => {
                     if tube.iter().any(|v| v.is_some()) || k.open.is_some() {
                         let what = match k.shape {
@@ -215,11 +271,11 @@ impl Kinds {
             if !(0.0..=1.0).contains(&lake) {
                 return Err(format!("kind '{name}': lake 0..1"));
             }
-            kinds.push(Kind { name: k.name, shape: k.shape, hosts, provinces, depth: k.depth, spacing: k.spacing, chance: k.chance, width: k.width, height: k.height, length: k.length, generations, skylight, trench, branch, slope, open, hall, hall_height, sinkhole, shaft, lake, body });
+            kinds.push(Kind { name: k.name, shape: k.shape, hosts, provinces, depth: k.depth, spacing: k.spacing, chance: k.chance, width: k.width, height: k.height, length: k.length, generations, skylight, trench, branch, slope, open, hall, hall_height, sinkhole, shaft, lake, bodies });
         }
-        // a kind's starts are seeded with 4 bits of its index (`systems_of`)
-        if kinds.len() > 16 {
-            return Err(format!("{} kinds: at most 16", kinds.len()));
+        // (`Cave::kind` is a byte, its last a plain ball's)
+        if kinds.len() > Cave::BALL as usize {
+            return Err(format!("{} kinds: at most {}", kinds.len(), Cave::BALL));
         }
         Ok(Kinds { kinds })
     }
@@ -250,7 +306,7 @@ pub fn systems(b: &Body, seed: u64) -> Vec<System> {
 
 /// `systems` of these kinds.
 pub fn systems_of(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System> {
-    if !b.rock_field() {
+    if !cavernous(b) {
         return Vec::new();
     }
     use rayon::prelude::*;
@@ -326,7 +382,7 @@ fn start_bounds(b: &Body, kinds: &[Kind]) -> Option<Reach> {
 /// `systems_of` as it was walked before, one face after the other into one list.
 #[cfg(test)]
 pub(crate) fn systems_of_slow(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System> {
-    if !b.rock_field() {
+    if !cavernous(b) {
         return Vec::new();
     }
     let mut out = Vec::new();
@@ -338,16 +394,25 @@ pub(crate) fn systems_of_slow(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System
     apart(out, kinds)
 }
 
+/// Whether a body can have caves at all: it has rock by province, or a kind names it.
+fn cavernous(b: &Body) -> bool {
+    b.rock_field() || CAVES.kinds.iter().any(|k| k.whole() && walked(b, k))
+}
+
 /// Whether a kind is made on this body: (a kind's index seeds it: a row made in other generations keeps its place
 /// in the file); each kind on its own body, and a karst, cut down to the water table, only where there is water (a sea).
 fn walked(b: &Body, kind: &Kind) -> bool {
-    (kind.generations[0]..=kind.generations[1]).contains(&b.gen) && kind.body == b.rock_body() && !(matches!(kind.shape, Shape::Karst | Shape::Sea) && b.sea.is_none())
+    let here = if kind.whole() { b.map().is_some() && kind.bodies.iter().any(|&r| crate::bodies::BODIES[r].name == b.name) } else { b.rock_field() && kind.bodies[0] == b.rock_body() };
+    (kind.generations[0]..=kind.generations[1]).contains(&b.gen) && here && !(matches!(kind.shape, Shape::Karst | Shape::Sea) && b.sea.is_none())
 }
 
 /// Kind k's systems on one face, after `out`'s; `slow` checks a ball as before (`Probe::fits_slow`, the tests').
 #[allow(clippy::too_many_arguments)]
 fn walk_face(b: &Body, seed: u64, k: usize, kind: &Kind, face: u8, bounds: Option<&Reach>, slow: bool, out: &mut Vec<System>) {
     let mut probe = Probe::new(b, face, bounds, slow);
+    if kind.shape.drawn() {
+        probe.vents = vents_on(b, face);
+    }
     for cy in 0..b.n / kind.spacing {
         for cx in 0..b.n / kind.spacing {
             walk_start(&mut probe, seed, k, kind, cx, cy, out);
@@ -361,13 +426,15 @@ const BAND_ROWS: i32 = 8;
 /// The walk from one start, the one of its kind's square (cx, cy) on the probe's face.
 fn walk_start(probe: &mut Probe, seed: u64, k: usize, kind: &Kind, cx: i32, cy: i32, out: &mut Vec<System>) {
     let (face, s) = (probe.face, kind.spacing);
-    let mut rng = Rng(seed ^ 0xca5e_4b1d ^ (k as u64) << 60 ^ (face as u64) << 52 ^ (cx as u64) << 26 ^ cy as u64);
+    // (the first sixteen kinds are told apart by the top four bits; the later ones by a number of their own too)
+    let more = (k as u64 >> 4).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let mut rng = Rng(seed ^ more ^ 0xca5e_4b1d ^ (k as u64) << 60 ^ (face as u64) << 52 ^ (cx as u64) << 26 ^ cy as u64);
     let (i, j) = ((cx * s) as f64 + rng.f() * s as f64, (cy * s) as f64 + rng.f() * s as f64);
     if rng.f() >= kind.chance || probe.off(i, j, 0.0) || probe.refuses(kind.shape, i, j, kind.height[0]) {
         return;
     }
     // (a tube and a karst start in their provinces; a fissure looks for a border first, a joint cave for high ground)
-    if !matches!(kind.shape, Shape::Fissure | Shape::Joint) && !kind.provinces.contains(&probe.rock(i as i32, j as i32).province) {
+    if !matches!(kind.shape, Shape::Fissure | Shape::Joint) && !kind.whole() && !kind.provinces.contains(&probe.rock(i as i32, j as i32).province) {
         return;
     }
     match kind.shape {
@@ -378,6 +445,7 @@ fn walk_start(probe: &mut Probe, seed: u64, k: usize, kind: &Kind, cx: i32, cy: 
         Shape::Hill => hill_cave(probe, kind, k as u8, &mut rng, i, j, out),
         Shape::Joint => joint_cave(probe, kind, k as u8, &mut rng, i, j, out),
         Shape::Under => sea_under(probe, kind, k as u8, &mut rng, i, j, out),
+        Shape::Flow | Shape::Crack | Shape::Vault | Shape::Maze => hollows::make(probe, kind, k as u8, &mut rng, i, j, out),
     }
     // a column's rock and ground are asked again only near the next start
     if probe.cols.len() > 1 << 16 {
@@ -411,8 +479,19 @@ struct Probe<'a> {
     /// The next karst passage's number in `axes`, and the highest kept there.
     next: usize,
     kept: Option<usize>,
+    /// The radius of the lakes that lie in all of the ground under one level (`bake::crusts::lakes`), and the face's vents (`vents_on`):
+    /// asked by `hollows` alone.
+    shore: Option<f64>,
+    vents: Vec<(f64, f64)>,
     /// Check a ball cell by cell as before (`fits_slow`): the tests' reference walk.
     slow: bool,
+}
+
+/// Where on `face` a geyser or a volcano of the body breaks out, in columns.
+fn vents_on(b: &Body, face: u8) -> Vec<(f64, f64)> {
+    let Some(map) = b.map() else { return Vec::new() };
+    let all = crate::geysers::of_map(map).into_iter().map(|j| j.mouth).chain(crate::vents::of(map).into_iter().map(|v| v.dir));
+    all.map(|d| b.locate(d)).filter(|q| q.0 == face as usize).map(|q| (q.1, q.2)).collect()
 }
 
 /// The cells of `Probe::axes`, columns.
@@ -443,7 +522,7 @@ const BAND: f64 = 4.0;
 
 impl<'a> Probe<'a> {
     fn new(b: &'a Body, face: u8, bounds: Option<&'a Reach>, slow: bool) -> Probe<'a> {
-        Probe { b, face, cols: FxMap::default(), bounds, axes: FxMap::default(), widest: 0.0, tables: FxMap::default(), next: 0, kept: None, slow }
+        Probe { b, face, cols: FxMap::default(), bounds, axes: FxMap::default(), widest: 0.0, tables: FxMap::default(), next: 0, kept: None, shore: b.map().and_then(|m| crate::bake::crusts::lakes(m.version)).map(|l| b.radius + l.1), vents: Vec::new(), slow }
     }
     /// Column (i, j)'s rock, ground radius, and whether generated water stands over its ground.
     fn col(&mut self, i: i32, j: i32) -> (Rock, f64, bool) {
@@ -1480,6 +1559,8 @@ mod tests {
         let w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
         assert!(w.bodies[0].mantle > 0);
         let mut dense = CAVES.kinds.clone();
+        // (the other worlds' drawn kinds, all after these, have tests of their own: `hollows`)
+        dense.retain(|k| !k.shape.drawn());
         dense.iter_mut().for_each(|k| k.spacing = 24);
         let luna = &w.bodies[1];
         let balls: [Vec<Cave>; 2] = [make(&w.bodies[0], w.bodies[0].baked_seed().unwrap()), systems_of(luna, luna.baked_seed().unwrap(), &dense).into_iter().flat_map(|s| s.balls).collect()];
@@ -1586,12 +1667,14 @@ mod tests {
     #[test]
     fn the_caves_file_loads_and_a_broken_one_is_refused_and_says_why() {
         let k = &CAVES.kinds;
-        assert_eq!(k.iter().map(|k| (k.name.as_str(), k.shape, k.generations)).collect::<Vec<_>>(), [("lava tube", Shape::Tube, [1, 1]), ("fissure", Shape::Fissure, [1, 255]), ("lava tube", Shape::Tube, [2, 255]), ("karst", Shape::Karst, [3, 255]), ("lunar lava tube", Shape::Tube, [4, 255]), ("sea cave", Shape::Sea, [19, 255]), ("karst cave", Shape::Hill, [20, 255]), ("lava cave", Shape::Hill, [20, 255]), ("rock shelter", Shape::Hill, [20, 255]), ("joint cave", Shape::Joint, [32, 255]), ("martian lava tube", Shape::Tube, [5, 255]), ("mercurian lava tube", Shape::Tube, [35, 255]), ("ice sea", Shape::Under, [1, 255])]);
+        // (the other worlds' come after all of these)
+        assert!(k[13..].iter().all(|k| k.shape.drawn() && k.generations == [crate::world::LANDMARKS, 255]));
+        assert_eq!(k[..13].iter().map(|k| (k.name.as_str(), k.shape, k.generations)).collect::<Vec<_>>(), [("lava tube", Shape::Tube, [1, 1]), ("fissure", Shape::Fissure, [1, 255]), ("lava tube", Shape::Tube, [2, 255]), ("karst", Shape::Karst, [3, 255]), ("lunar lava tube", Shape::Tube, [4, 255]), ("sea cave", Shape::Sea, [19, 255]), ("karst cave", Shape::Hill, [20, 255]), ("lava cave", Shape::Hill, [20, 255]), ("rock shelter", Shape::Hill, [20, 255]), ("joint cave", Shape::Joint, [32, 255]), ("martian lava tube", Shape::Tube, [5, 255]), ("mercurian lava tube", Shape::Tube, [35, 255]), ("ice sea", Shape::Under, [1, 255])]);
         // Luna's (0166-luna-ore-and-caves): her mare basalt, her body's; every other kind the home's
         let luna = crate::bodies::moon(&crate::bodies::BODIES).unwrap();
-        assert_eq!((k[4].hosts.clone(), k[4].provinces.clone(), k[4].body), (vec![crate::blocks::BLOCKS.id("mare basalt")], vec![crate::bake::rock::LUNA_MARE], luna));
-        assert_eq!((k[10].body, k[10].provinces.clone()), (crate::bodies::find("mars").unwrap(), vec![crate::bake::rock::MARS_LAVA]));
-        assert!(k.iter().enumerate().all(|(i, k)| i == 4 || i == 10 || ["mercurian lava tube", "ice sea"].contains(&k.name.as_str()) || k.body == 0));
+        assert_eq!((k[4].hosts.clone(), k[4].provinces.clone(), k[4].bodies[0]), (vec![crate::blocks::BLOCKS.id("mare basalt")], vec![crate::bake::rock::LUNA_MARE], luna));
+        assert_eq!((k[10].bodies[0], k[10].provinces.clone()), (crate::bodies::find("mars").unwrap(), vec![crate::bake::rock::MARS_LAVA]));
+        assert!(k.iter().enumerate().all(|(i, k)| i == 4 || i == 10 || ["mercurian lava tube", "ice sea"].contains(&k.name.as_str()) || k.shape.drawn() || k.bodies == [0]));
         let skylit = include_str!("../../../data/caves.toml").replace("shape = \"sea\"", "shape = \"sea\"
 skylight = 50.0");
         assert!(Kinds::parse(&skylit).err().unwrap().contains("a sea cave has no skylight"));
@@ -1625,13 +1708,19 @@ skylight = 50.0");
             let e = Kinds::parse(&good.replacen(from, to, 1)).err().unwrap_or_else(|| panic!("{from} -> {to} loads"));
             assert!(e.contains(says), "{from} -> {to}: {e}");
         }
-        // A kind's seed keeps 4 bits for it: 16 kinds at most.
+        // the drawn kinds' own rows
+        let whole = &good[good.find("[[kind]]\nname = \"sponge\"").unwrap()..];
+        let whole = &whole[..whole[1..].find("[[kind]]").unwrap() + 1];
+        for (from, to) in [("bodies = [\"Hyperion\"]", "bodies = [\"Hyperian\"]"), ("bodies = [\"Hyperion\"]", "")] {
+            assert!(whole.contains(from) && Kinds::parse(&good.replacen(whole, &whole.replacen(from, to, 1), 1)).is_err(), "{to} loads");
+        }
+        // A cave's kind is a byte, `Cave::BALL` of it taken.
         let fissure = &good[good.find("[[kind]]\nname = \"fissure\"").unwrap()..];
         let fissure = &fissure[..fissure.find("\n#").unwrap() + 1];
-        let many = good.clone() + &fissure.repeat(17 - CAVES.kinds.len());
-        let e = Kinds::parse(&many).err().expect("17 kinds load");
-        assert!(e.contains("at most 16"), "{e}");
-        assert!(Kinds::parse(&(good.clone() + &fissure.repeat(16 - CAVES.kinds.len()))).is_ok(), "16 kinds are refused");
+        let many = good.clone() + &fissure.repeat(Cave::BALL as usize + 1 - CAVES.kinds.len());
+        let e = Kinds::parse(&many).err().expect("too many kinds load");
+        assert!(e.contains("at most 255"), "{e}");
+        assert!(Kinds::parse(&(good.clone() + &fissure.repeat(Cave::BALL as usize - CAVES.kinds.len()))).is_ok(), "255 kinds are refused");
     }
 }
 
@@ -1663,7 +1752,7 @@ pub fn mouth_stats(b: &Body, sys: &[System]) -> MouthStats {
 
 /// Every cave of a baked planet, in a fixed order.
 pub fn make(b: &Body, seed: u64) -> Vec<Cave> {
-    if !b.rock_field() {
+    if !cavernous(b) {
         return Vec::new();
     }
     let mut out = Vec::new();
@@ -1718,7 +1807,7 @@ pub const CACHE_VERSION: u32 = 6;
 /// load, measured 2026-12-06 at 250 s on the pool). A cache, not a format: any mismatch of map, generation, data or
 /// code walks again.
 pub fn make_cached(b: &Body, seed: u64) -> Vec<Cave> {
-    if !b.rock_field() {
+    if !cavernous(b) {
         return Vec::new();
     }
     let Some(map_hash) = b.map().map(|m| m.hash) else { return make(b, seed) };

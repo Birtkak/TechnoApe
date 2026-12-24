@@ -134,7 +134,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = RISING_SEA;
+pub const GENERATION: u8 = LANDMARKS;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -198,6 +198,8 @@ pub const CAVE_LAKES: u8 = 38;
 pub const RISING_SEA: u8 = 39;
 /// The generation of bodies that pull with the mass they have left (`weight`), one with `RISING_SEA`.
 pub const COUNTED_MASS: u8 = 39;
+/// The generation of the ground of the moons that were plain hills, and of the caves of the other worlds (`caves::hollows`).
+pub const LANDMARKS: u8 = 40;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {

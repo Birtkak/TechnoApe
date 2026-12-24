@@ -258,3 +258,423 @@ chance = 0.9
 width = [24.0, 40.0]
 height = [13.0, 20.0]
 length = [60.0, 140.0]
+
+# The caves of the other worlds, from generation 40 (crates/engine/src/caves/hollows.rs; the developer, 2026-12-24: "and caves,lava tubes
+# etc.."). Every one has a way down one walks: a slope of rubble or the shallow end of a crack. Four shapes:
+# "flow": a great lava tube, as wide as low gravity lets a roof stand, its roof fallen in every `skylight` metres or so over a stretch
+#   where the rubble climbs one wall to the ground.
+# "crack": ice or rock pulled apart, `height` deep at its deepest, `width` at the ground, `open` the share of it not roofed over;
+#   halls (`hall`, `hall_height`) lead off its foot some `skylight` metres apart.
+# "vault": a ramp to halls in a row with passages of `width` and `height` between, the roof of `open` of them fallen in, `shaft` across.
+# "maze": a net of passages `skylight` metres apart over a square `length` wide, `open` of its crossings with a shaft to the sky,
+#   their floors up to `slope` metres higher or lower; over 1.5 they follow the ground, as the pores of a sponge.
+# `bodies` in place of `hosts` and `provinces`: anywhere on those worlds, in whatever their ground is made of.
+# Luna: her tubes may be hundreds of metres wide; radar saw one under a pit in her Sea of Tranquility.
+[[kind]]
+name = "great lunar tube"
+shape = "flow"
+hosts = ["mare basalt"]
+provinces = ["mare"]
+depth = [5.0, 32.0]
+spacing = 200
+chance = 0.7
+width = [15.0, 24.0]
+height = [9.0, 14.0]
+length = [180.0, 520.0]
+generations = [40, 255]
+skylight = 110.0
+
+[[kind]]
+name = "lunar pit"
+shape = "vault"
+hosts = ["anorthosite", "kreep"]
+provinces = ["highland crust", "kreep terrane"]
+depth = [6.0, 34.0]
+spacing = 420
+chance = 0.6
+width = [4.5, 6.0]
+height = [3.6, 4.6]
+length = [40.0, 110.0]
+generations = [40, 255]
+open = 0.7
+hall = [16.0, 34.0]
+hall_height = [9.0, 17.0]
+shaft = [7.0, 15.0]
+
+# Mars: the pits on the flanks of her volcanoes open into tubes; her layered poles hold hollows the thaw left; her lake beds are
+# gypsum, where water once grew crystals longer than a man (Naica, on Terra).
+[[kind]]
+name = "great martian tube"
+shape = "flow"
+hosts = ["basalt"]
+provinces = ["volcanic rise"]
+depth = [7.0, 36.0]
+spacing = 340
+chance = 0.8
+width = [14.0, 22.0]
+height = [8.0, 13.0]
+length = [200.0, 600.0]
+generations = [40, 255]
+skylight = 120.0
+
+[[kind]]
+name = "martian ice cave"
+shape = "vault"
+hosts = ["dusty ice"]
+provinces = ["polar layers"]
+depth = [5.0, 30.0]
+spacing = 260
+chance = 0.8
+width = [4.0, 6.0]
+height = [3.4, 4.4]
+length = [60.0, 150.0]
+generations = [40, 255]
+open = 0.25
+hall = [12.0, 26.0]
+hall_height = [6.0, 11.0]
+shaft = [4.0, 8.0]
+
+[[kind]]
+name = "gypsum cave"
+shape = "vault"
+hosts = ["gypsum"]
+provinces = ["dry lakes"]
+depth = [6.0, 34.0]
+spacing = 200
+chance = 0.9
+width = [4.0, 5.5]
+height = [3.4, 4.4]
+length = [50.0, 130.0]
+generations = [40, 255]
+open = 0.15
+hall = [12.0, 24.0]
+hall_height = [7.0, 13.0]
+shaft = [4.0, 7.0]
+
+# Venus: the widest tubes of any world, under her shields and the floods round them.
+[[kind]]
+name = "great venusian tube"
+shape = "flow"
+hosts = ["ropy lava", "basalt"]
+provinces = ["shield volcano", "lava plains"]
+depth = [6.0, 40.0]
+spacing = 1000
+chance = 0.7
+width = [20.0, 30.0]
+height = [10.0, 16.0]
+length = [260.0, 800.0]
+generations = [40, 255]
+skylight = 150.0
+
+# Mercury: tubes under her plains, and the bright hollows, where the sun boils sulfides out of the rock and leaves it full of holes.
+[[kind]]
+name = "great mercurian tube"
+shape = "flow"
+hosts = ["boninite"]
+provinces = ["mercury plains"]
+depth = [5.0, 30.0]
+spacing = 300
+chance = 0.6
+width = [13.0, 20.0]
+height = [8.0, 12.0]
+length = [180.0, 500.0]
+generations = [40, 255]
+skylight = 120.0
+
+[[kind]]
+name = "hollow warren"
+shape = "maze"
+hosts = ["enstatite"]
+provinces = ["hollow field"]
+depth = [5.0, 22.0]
+spacing = 180
+chance = 0.8
+width = [3.6, 5.4]
+height = [3.2, 4.4]
+length = [60.0, 110.0]
+generations = [40, 255]
+skylight = 17.0
+slope = 2.4
+open = 0.3
+hall = [8.0, 14.0]
+hall_height = [4.5, 7.0]
+shaft = [4.0, 8.0]
+
+# Io: tubes under the black flows by her lava lakes, hot still; and halls in her beds of sulfur, melted out from below.
+[[kind]]
+name = "ionian lava tube"
+shape = "flow"
+hosts = ["ropy lava", "komatiite", "peridotite"]
+provinces = ["lava pits"]
+depth = [5.0, 30.0]
+spacing = 150
+chance = 0.8
+width = [10.0, 17.0]
+height = [7.0, 11.0]
+length = [120.0, 420.0]
+generations = [40, 255]
+skylight = 90.0
+
+[[kind]]
+name = "sulfur cave"
+shape = "vault"
+hosts = ["sulfur rock"]
+provinces = ["sulfur beds"]
+depth = [5.0, 30.0]
+spacing = 300
+chance = 0.8
+width = [4.0, 6.0]
+height = [3.4, 4.6]
+length = [50.0, 140.0]
+generations = [40, 255]
+open = 0.3
+hall = [12.0, 26.0]
+hall_height = [6.0, 12.0]
+shaft = [5.0, 10.0]
+
+# The icy moons: their crusts froze from the outside in, swelled and split. Europa's cracks open and close with every turn round Jupiter;
+# they stop well over her sea.
+[[kind]]
+name = "europan crack"
+shape = "crack"
+hosts = ["hard ice"]
+provinces = ["ice shell"]
+depth = [5.0, 40.0]
+spacing = 230
+chance = 0.7
+width = [6.0, 10.0]
+height = [11.0, 19.0]
+length = [150.0, 420.0]
+generations = [40, 255]
+skylight = 45.0
+open = 0.6
+hall = [9.0, 18.0]
+hall_height = [4.0, 7.0]
+
+[[kind]]
+name = "ganymede rift"
+shape = "crack"
+hosts = ["grey ice"]
+provinces = ["torn bright ice"]
+depth = [5.0, 50.0]
+spacing = 330
+chance = 0.7
+width = [8.0, 13.0]
+height = [24.0, 38.0]
+length = [200.0, 520.0]
+generations = [40, 255]
+skylight = 55.0
+open = 0.7
+hall = [10.0, 22.0]
+hall_height = [6.0, 11.0]
+
+# Callisto's ice turns to vapour round her crater rims and leaves the dust: hollows nobody warmed.
+[[kind]]
+name = "callisto hollow"
+shape = "vault"
+hosts = ["dusty ice", "ice"]
+provinces = ["dirty ice", "ringed basin"]
+depth = [5.0, 34.0]
+spacing = 400
+chance = 0.7
+width = [4.0, 6.0]
+height = [3.4, 4.6]
+length = [60.0, 150.0]
+generations = [40, 255]
+open = 0.45
+hall = [14.0, 30.0]
+hall_height = [7.0, 13.0]
+shaft = [6.0, 12.0]
+
+# Titan: methane rain dissolves her tar and wears her ice, as water does limestone: whole mazes of passages, level where the liquid
+# stood. And tubes of a lava that was water.
+[[kind]]
+name = "titan maze"
+shape = "maze"
+hosts = ["soot crust", "stained ice", "ice"]
+provinces = ["titan ice crust", "soot beds"]
+depth = [5.0, 24.0]
+spacing = 600
+chance = 0.8
+width = [4.0, 6.5]
+height = [3.6, 5.0]
+length = [90.0, 170.0]
+generations = [40, 255]
+skylight = 22.0
+slope = 0.3
+open = 0.12
+hall = [11.0, 20.0]
+hall_height = [6.0, 9.0]
+shaft = [5.0, 10.0]
+
+[[kind]]
+name = "cold lava tube"
+shape = "flow"
+hosts = ["stained ice", "ammonia ice"]
+provinces = ["cold lava"]
+depth = [5.0, 30.0]
+spacing = 200
+chance = 0.8
+width = [11.0, 18.0]
+height = [7.0, 11.0]
+length = [120.0, 420.0]
+generations = [40, 255]
+skylight = 90.0
+
+# Pluto: pits where the nitrogen of her heart turned to gas from below; deep cracks in the water ice round it.
+[[kind]]
+name = "nitrogen hollow"
+shape = "vault"
+hosts = ["nitrogen ice", "ice"]
+provinces = ["heart ice"]
+depth = [5.0, 30.0]
+spacing = 200
+chance = 0.9
+width = [4.5, 6.5]
+height = [3.6, 5.0]
+length = [50.0, 130.0]
+generations = [40, 255]
+open = 0.6
+hall = [14.0, 30.0]
+hall_height = [7.0, 12.0]
+shaft = [7.0, 14.0]
+
+[[kind]]
+name = "pluto crack"
+shape = "crack"
+hosts = ["grey ice", "ice", "methane ice"]
+provinces = ["pluto crust", "blade ice"]
+depth = [5.0, 46.0]
+spacing = 300
+chance = 0.8
+width = [6.0, 11.0]
+height = [20.0, 34.0]
+length = [150.0, 420.0]
+generations = [40, 255]
+skylight = 50.0
+open = 0.6
+hall = [9.0, 20.0]
+hall_height = [5.0, 10.0]
+
+[[kind]]
+name = "charon crack"
+shape = "crack"
+hosts = ["grey ice", "ice"]
+provinces = ["charon crust", "canyon ice bed"]
+depth = [5.0, 50.0]
+spacing = 200
+chance = 0.7
+width = [7.0, 12.0]
+height = [22.0, 38.0]
+length = [150.0, 460.0]
+generations = [40, 255]
+skylight = 50.0
+open = 0.65
+hall = [9.0, 20.0]
+hall_height = [5.0, 10.0]
+
+# Ceres: brine came up through her and dried; the chambers it left are lined with soda.
+[[kind]]
+name = "brine cave"
+shape = "vault"
+hosts = ["white soda", "dark clay", "wet rock", "ice"]
+provinces = ["ceres crust", "brine chimney"]
+depth = [5.0, 34.0]
+spacing = 200
+chance = 0.8
+width = [4.0, 5.5]
+height = [3.4, 4.4]
+length = [50.0, 130.0]
+generations = [40, 255]
+open = 0.3
+hall = [12.0, 24.0]
+hall_height = [6.0, 12.0]
+shaft = [5.0, 9.0]
+
+# Moons that are ice all through, whole or in one crust.
+[[kind]]
+name = "ice crack"
+shape = "crack"
+bodies = ["Enceladus", "Tethys", "Dione", "Rhea", "Miranda", "Ariel", "Titania", "Triton"]
+depth = [5.0, 50.0]
+spacing = 240
+chance = 0.7
+width = [6.0, 12.0]
+height = [18.0, 36.0]
+length = [140.0, 420.0]
+generations = [40, 255]
+skylight = 48.0
+open = 0.62
+hall = [9.0, 20.0]
+hall_height = [5.0, 10.0]
+
+[[kind]]
+name = "ice hollow"
+shape = "vault"
+bodies = ["Mimas", "Iapetus", "Umbriel", "Oberon", "Triton"]
+depth = [5.0, 32.0]
+spacing = 240
+chance = 0.7
+width = [4.0, 6.0]
+height = [3.4, 4.6]
+length = [50.0, 130.0]
+generations = [40, 255]
+open = 0.4
+hall = [12.0, 28.0]
+hall_height = [6.0, 12.0]
+shaft = [5.0, 11.0]
+
+# Hyperion is a sponge: nearly half of it is holes. Mars's moons and the other small ones are heaps of blocks with room between them.
+[[kind]]
+name = "sponge"
+shape = "maze"
+bodies = ["Hyperion"]
+depth = [5.0, 30.0]
+spacing = 66
+chance = 1.0
+width = [5.0, 8.0]
+height = [4.0, 6.5]
+length = [80.0, 120.0]
+generations = [40, 255]
+skylight = 20.0
+slope = 6.0
+open = 0.4
+hall = [9.0, 15.0]
+hall_height = [6.0, 10.0]
+shaft = [5.0, 9.0]
+
+[[kind]]
+name = "rubble cave"
+shape = "maze"
+bodies = ["Phoebe", "Proteus", "Nereid"]
+depth = [5.0, 22.0]
+spacing = 90
+chance = 0.8
+width = [3.6, 5.5]
+height = [3.2, 4.6]
+length = [34.0, 60.0]
+generations = [40, 255]
+skylight = 15.0
+slope = 4.0
+open = 0.2
+hall = [7.0, 13.0]
+hall_height = [4.5, 8.0]
+shaft = [4.0, 6.0]
+
+[[kind]]
+name = "rubble hole"
+shape = "maze"
+bodies = ["Phobos", "Deimos", "Amalthea", "Puck"]
+depth = [4.5, 10.0]
+spacing = 24
+chance = 1.0
+width = [3.6, 5.5]
+height = [3.2, 4.6]
+length = [28.0, 45.0]
+generations = [40, 255]
+skylight = 11.0
+slope = 4.0
+open = 0.2
+hall = [7.0, 13.0]
+hall_height = [4.5, 8.0]
+shaft = [4.0, 6.0]
