@@ -161,9 +161,11 @@ impl App {
         let wind = deep.map_or(wind, |a| crate::deep::wind(&a, self.me.vel));
         if let Some((a, d)) = deep.and_then(|a| Some((a, self.world.rows[a.body].deep.as_ref()?))) {
             for far in self.deep.thunder(wt, d, a.over, a.rage) {
-                self.audio.play("thunder", None, (1.5 - far / 1500.0).clamp(0.2, 1.3) as f32, 1.0, false);
-                if a.rage > 0.0 && far < 500.0 {
-                    self.audio.play("thunder.near", None, (1.3 - far / 600.0) as f32, 1.0, false);
+                // (a near bolt rolls by itself: the far one's roll under it only half, or a storm's many melt into one roar)
+                let near = a.rage > 0.0 && far < 500.0;
+                self.audio.play("thunder", None, (1.5 - far / 1500.0).clamp(0.2, 1.3) as f32 * if near { 0.5 } else { 1.0 }, 1.0, false);
+                if near {
+                    self.audio.play("thunder.near", None, audio::close_strike(far), 1.0, false);
                 }
             }
         }
