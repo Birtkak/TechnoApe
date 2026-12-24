@@ -93,6 +93,9 @@ impl Server {
         if let Some(d) = due {
             self.meteoroid_comes(k, d);
         }
+        if !self.ships[k].hurts.holes.is_empty() {
+            self.ships[k].trip.leaked += self.leaks(&self.ships[k], &self.ships[k].cabin) * dt;
+        }
         let mut struck = None;
         if let Some(c) = self.ships[k].hurts.coming {
             if !watched {
@@ -236,7 +239,8 @@ impl Server {
     pub(super) fn tinker(&mut self, i: usize, k: usize, at: IVec3) -> bool {
         let Some(n) = self.ships[k].hurts.faults.iter().position(|f| f.at == at.to_array()) else { return false };
         if self.clients[i].seat.is_some() {
-            return false;
+            self.clients[i].link.send(ToClient::Notice(Notice::new(Tone::Care, "danger", "Get up first", "Then right click it to mend it")));
+            return true;
         }
         let c = &mut self.clients[i];
         if c.busy(self.tick, 3) {

@@ -264,3 +264,63 @@ fn the_telescope_aboard_finds_ores_ahead() {
     assert_eq!(s.findings.len(), 2, "{:?}", chat(&l[0]));
     assert!(s.findings.iter().all(|f| f.at.body == 1 && f.by == "star telescope" && !f.ores.is_empty()));
 }
+
+/// A pod walled in on every side, in a ship that has lost its air: who lies in it still gets up, over the pods to the nearest floor.
+#[test]
+fn a_pod_between_others_lets_go_without_air() {
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 4000.0);
+    let pods = both_lie(&mut s, &l);
+    run(&mut s, 0.5);
+    let side = |s: &mut Server| {
+        // (every open cell beside the first pod's two halves, on its own level)
+        let b = s.world.rigid.get(s.ships[0].body).unwrap();
+        let halves = [pods[0], pods[0] + IVec3::Y, pods[0] - IVec3::Y].into_iter().filter(|c| engine::voyage::is_pod(b.cell(*c)));
+        let open: Vec<IVec3> = halves.flat_map(|c| [IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y].map(|d| c + d)).filter(|c| b.cell(*c) == AIR).collect();
+        open.into_iter().for_each(|c| set(s, c, "sleeping pod foot 1"));
+    };
+    side(&mut s);
+    for c in s.ships[0].chests.iter_mut() {
+        c.1.iter_mut().for_each(|x| *x = None);
+    }
+    run(&mut s, 1.5);
+    assert!(s.ships[0].cabin.is_empty(), "no air");
+    stand_up(&mut s, &l[0]);
+    let c = &s.clients[0];
+    let b = s.world.rigid.get(s.ships[0].body).unwrap();
+    assert!(c.berth.is_none() && c.seat.is_none() && b.aboard(b.to_local(c.phys.pos)), "{:?} at {}: {:?}", c.berth, b.to_local(c.phys.pos), chat(&l[0]));
+}
+
+/// A bed out in the open takes no crop from the hand; one dug up in flight gives its crop to who dug it.
+#[test]
+fn a_garden_bed_keeps_no_crop_it_can_not_grow() {
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 40_000.0);
+    let potato = ITEMS.named("potato").unwrap();
+    s.clients[1].slots = vec![None; items::SLOTS];
+    s.clients[1].slots[0] = Some(Stack::new(potato, 2));
+    let top = {
+        let k = &s.ships[0];
+        let b = s.world.rigid.get(k.body).unwrap();
+        // (the ship's topmost block that bob reaches)
+        (0..b.cells.len() as i32).map(|n| IVec3::new(n % b.dims.x, n / b.dims.x % b.dims.y, n / (b.dims.x * b.dims.y))).filter(|c| c.z == b.dims.z - 1 && b.cell(*c) != AIR).min_by(|p, q| p.distance_squared(k.helm).cmp(&q.distance_squared(k.helm))).unwrap()
+    };
+    set(&mut s, top, "garden bed");
+    assert!(s.garden(1, 0, top));
+    assert_eq!(items::count(&s.clients[1].slots, potato), 2, "{:?}", chat(&l[1]));
+    let bed = cell(&s, -1, -1, 0);
+    set(&mut s, bed, "garden bed");
+    run(&mut s, 0.5);
+    touch(&s, &l[1], bed);
+    run(&mut s, 0.5);
+    assert_eq!(items::count(&s.clients[1].slots, potato), 1);
+    let id = s.ships[0].body;
+    for _ in 0..60 {
+        if s.world.rigid.get(id).unwrap().cell(bed) == AIR {
+            break;
+        }
+        l[1].send(ToServer::Body { seq: 0, id, at: bed.to_array(), material: AIR });
+        run(&mut s, 0.1);
+    }
+    let b = s.world.rigid.get(id).unwrap();
+    assert_eq!((b.cell(bed), b.cell(bed + IVec3::Z)), (AIR, AIR), "{:?}", chat(&l[1]));
+    assert_eq!(items::count(&s.clients[1].slots, potato), 2);
+}

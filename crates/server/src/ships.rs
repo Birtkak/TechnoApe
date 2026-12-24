@@ -737,13 +737,20 @@ impl Server {
         let within = |p: &&DVec3| self.world.rigid.deck(mid).is_none_or(|b| b.aboard(b.to_local(**p)));
         let inside = open.iter().find(|p| floor(p) && near(p) && within(p)).or_else(|| open.iter().find(|p| near(p) && within(p)));
         let inside = inside.or_else(|| open.iter().find(|p| floor(p) && near(p))).or_else(|| open.iter().find(near)).copied();
-        // (nothing beside it, a pod between others: the nearest place in the same cabin)
+        // (nothing beside it, a pod between others: the nearest place to stand on the way out over them, air or not)
         let inside = inside.or_else(|| {
             let b = self.world.rigid.deck(mid)?;
-            let s = self.ships.iter().find(|s| s.body == b.id)?;
-            let mut v: Vec<DVec3> = s.cabin.iter().filter(|c| b.solid(**c - IVec3::Z)).map(|c| b.to_world(c.as_dvec3() + DVec3::new(0.5, 0.5, 0.01))).filter(|p| !phys::blocked(&self.world, *p)).collect();
-            v.sort_by(|p, q| p.distance(mid).total_cmp(&q.distance(mid)));
-            v.first().copied()
+            let from = b.to_local(mid).floor().as_ivec3();
+            let (mut seen, mut todo) = (HashSet::from([from]), VecDeque::from([from]));
+            while let Some(c) = todo.pop_front() {
+                let p = b.to_world(c.as_dvec3() + DVec3::new(0.5, 0.5, 0.01));
+                if !b.solid(c) && b.solid(c - IVec3::Z) && !phys::blocked(&self.world, p) {
+                    return Some(p);
+                }
+                let inside = |n: &IVec3| n.cmpge(IVec3::ZERO).all() && n.cmplt(b.dims).all();
+                todo.extend(engine::pipes::FACES.map(|d| c + d).into_iter().filter(|n| inside(n) && (!b.solid(*n) || engine::voyage::is_pod(b.cell(*n))) && seen.insert(*n)));
+            }
+            None
         });
         let under_way = || self.world.rigid.deck(mid).is_some_and(|b| self.ships.iter().any(|s| s.body == b.id && s.flew && s.still == 0.0 && s.dock == Dock::Away));
         if inside.is_none() && self.clients[i].rides && self.clients[i].vitals.dead.is_none() && under_way() {
@@ -1865,7 +1872,7 @@ impl Server {
             }
             let inside = self.clients.iter().filter(|c| c.vitals.dead.is_none() && !c.creative && !c.spectator && breathes(body, &cells, c.phys.pos)).count();
             let new = if full { 0 } else { cells.difference(&was).count() };
-            let kg = new as f64 * luna::FILL_KG + if breath { inside as f64 * luna::BREATH_KG * luna::BREATH_S as f64 } else { 0.0 } + self.leaks(&self.ships[k], &cells) * self.ships[k].trip.pace;
+            let kg = new as f64 * luna::FILL_KG + if breath { inside as f64 * luna::BREATH_KG * luna::BREATH_S as f64 } else { 0.0 } + if self.ships[k].hurts.holes.is_empty() || self.leaks(&self.ships[k], &cells) > 0.0 { std::mem::take(&mut s.trip.leaked) } else { 0.0 };
             let Some(moved) = luna::draw_oxygen(slots, kg) else {
                 airs = if airs == Airs::Good { airs } else { Airs::Dry };
                 continue;
@@ -1876,6 +1883,7 @@ impl Server {
             airs = Airs::Good;
             s.cabin.extend(cells);
         }
+        s.trip.leaked = 0.0;
         if s.chests.iter().all(|c| !ship::is_air(body.cell(c.0))) {
             airs = Airs::Dry;
         }
@@ -2487,7 +2495,8 @@ impl Server {
         let s = &self.ships[k];
         if let (Some(c), Some(to), true) = (s.cross, s.cross.map(|c| s.to.unwrap_or(c.to)), self.tick.is_multiple_of(TICK_HZ as u64)) {
             let word = ToClient::Voyage { to, eta: ((c.all - c.gone) / s.hurts.slow()) as f32, pace: s.trip.pace as f32, pods: s.trip.pods };
-            self.clients.iter().filter(|c| s.riders.contains_key(&c.player.name)).for_each(|c| c.link.send(word.clone()));
+            // (those in a small ship that stands on it are on the same way)
+            self.hands(k).into_iter().for_each(|i| self.clients[i].link.send(word.clone()));
         }
         let (Some(c), Some(b)) = (s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)), self.world.rigid.get(s.body)) else { return };
         if !self.tick.is_multiple_of(TICK_HZ as u64 / 4) {

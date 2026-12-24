@@ -20,7 +20,19 @@ pub(crate) struct Mount {
     /// One aboard a ship in flight: the ship's body and the telescope's cell in it (`at` says nothing then).
     pub aboard: Option<(u32, glam::IVec3)>,
     pub held: Option<Instant>,
-    pub sky: Option<glam::DQuat>,
+    /// The body whose frame the eye was in last frame, and its turn then.
+    pub sky: Option<(usize, glam::DQuat)>,
+    /// Aboard: how far the mouse has moved the look from the middle of the world ahead, radians to the left and up.
+    pub off: [f64; 2],
+}
+
+/// The look from a ship `off` beside `to`, the way to the world ahead, and the up of the view: `side`, a way across the ship, so the view does
+/// not spin when that world stands right over the ship or under it.
+pub(crate) fn beside(to: DVec3, side: DVec3, off: [f64; 2]) -> (DVec3, DVec3) {
+    let up = (side - to * side.dot(to)).try_normalize().unwrap_or_else(|| to.any_orthonormal_vector());
+    let look = glam::DQuat::from_axis_angle(up, off[0]) * to;
+    let tip = glam::DQuat::from_axis_angle(look.cross(up), off[1]);
+    (tip * look, tip * up)
 }
 
 /// The clock drive: the look `look` (unit vector in shared coordinates of the body turned from `was` to `now`, `up` the
@@ -35,7 +47,7 @@ pub(crate) fn drive(was: glam::DQuat, now: glam::DQuat, look: DVec3, up: DVec3) 
 impl App {
     /// The place button on star telescope `b`: the view goes through it, and Luna's map is asked for if it is not in.
     pub(crate) fn mount_use(&mut self, b: Block) {
-        self.look_through(Mount { at: b, aboard: None, held: None, sky: None });
+        self.look_through(Mount { at: b, aboard: None, held: None, sky: None, off: [0.0; 2] });
     }
 
     /// The star telescope aimed at in a ship in flight, within reach.
@@ -47,7 +59,21 @@ impl App {
 
     /// The place button on that one: what the ship is bound for is searched for ores through it (`crates/server/src/voyage.rs`).
     pub(crate) fn mount_aboard(&mut self, id: u32, c: glam::IVec3) {
-        self.look_through(Mount { at: self.world.block_at(self.me.pos), aboard: Some((id, c)), held: None, sky: None });
+        self.look_through(Mount { at: self.world.block_at(self.me.pos), aboard: Some((id, c)), held: None, sky: None, off: [0.0; 2] });
+    }
+
+    /// The ship whose telescope is looked through: it is not drawn, floor and walls are not in the way.
+    pub(crate) fn scoped(&self) -> Option<u32> {
+        self.mount.and_then(|m| m.aboard).map(|a| a.0)
+    }
+
+    /// Looked through one aboard a ship on its way: the look and the view's up from `eye`, held on the world ahead as the ship moves and turns.
+    pub(crate) fn mount_look(&self, eye: DVec3) -> Option<(DVec3, DVec3)> {
+        let m = self.mount?;
+        let ship = self.world.rigid.get(m.aboard?.0)?;
+        let to = engine::ship::Goal::of(self.voyage?.0).body().map(|b| b as usize).filter(|b| *b < self.world.bodies.len())?;
+        let way = (self.world.place(to, self.world.frame_at(eye)).1 - eye).normalize();
+        Some(beside(way, ship.rot * DVec3::X, m.off))
     }
 
     /// The view comes back from the telescope.
@@ -174,6 +200,17 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, vp: &glam::Mat4, eye: DVec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The world ahead is in the middle wherever it stands from the ship, over it, under it or beside, and the mouse moves the look off it.
+    #[test]
+    fn the_look_from_a_ship_stays_on_the_world_ahead() {
+        for to in [DVec3::Z, -DVec3::Z, DVec3::Y, DVec3::X] {
+            let (look, up) = beside(to, DVec3::X, [0.0; 2]);
+            assert!(look.distance(to) < 1e-9 && look.dot(up).abs() < 1e-9 && (up.length() - 1.0).abs() < 1e-9, "{to}");
+            let (moved, tipped) = beside(to, DVec3::X, [0.01, 0.02]);
+            assert!((moved.dot(up.cross(look)) - 0.01).abs() < 1e-3 && (moved.dot(up) - 0.02).abs() < 1e-3 && moved.dot(tipped).abs() < 1e-9, "{to}");
+        }
+    }
 
     /// The clock drive keeps a look on the same point of the sky as the body turns under it: a star due east on the
     /// horizon at the equator, the body a quarter turn on, is overhead; the pole star stays put on the north horizon.

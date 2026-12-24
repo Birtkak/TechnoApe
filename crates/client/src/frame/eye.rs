@@ -37,6 +37,14 @@ impl App {
             let sens = 0.0025 * self.settings.get(S::Sensitivity) * zs / (self.zoom * self.scope.map_or(1.0, |s| s.zoom));
             let my = if self.settings.on(S::InvertY) { -my } else { my };
             // the look is the player's own and turns in the steps, so no frame change makes it mean another way
+            // (a telescope aboard moves off the world ahead, `App::mount_look`)
+            let (mx, my) = match self.mount.as_mut().filter(|m| m.aboard.is_some() && self.voyage.is_some()) {
+                Some(m) => {
+                    m.off = [m.off[0] - mx * sens, m.off[1] - my * sens].map(|o| o.clamp(-1.5, 1.5));
+                    (0.0, 0.0)
+                }
+                None => (mx, my),
+            };
             self.turn -= mx * sens;
             // flight is creative's, a spectator's always (ADR 0202) and a suit's drive's while its helium-3 lasts, which the ground under the
             // feet ends; the server holds to that too
@@ -226,9 +234,16 @@ impl App {
                 let now = self.world.pose(on, self.world.time).rot;
                 let h = DQuat::from_axis_angle(up, self.turn) * phys::tangent(self.me.fwd, up, self.me.fwd);
                 let look = DQuat::from_axis_angle(h.cross(up).normalize(), self.pitch) * h;
-                let (yaw, pitch) = crate::telescope::drive(m.sky.replace(now).unwrap_or(now), now, look, up);
+                // (another body's frame has a turn of its own)
+                let was = m.sky.replace((on, now)).filter(|s| s.0 == on).map_or(now, |s| s.1);
+                let (yaw, pitch) = crate::telescope::drive(was, now, look, up);
                 self.turn += yaw;
                 self.pitch = pitch.clamp(-1.55, 1.55);
+            }
+            let scope = self.mount_look(pos + up * self.eye_h());
+            if let Some((look, _)) = scope {
+                let (f, d) = (phys::tangent(self.me.fwd, up, self.me.fwd), phys::tangent(look, up, self.me.fwd));
+                (self.turn, self.pitch) = (f.cross(d).dot(up).atan2(f.dot(d)), look.dot(up).clamp(-1.0, 1.0).asin());
             }
             let fwd = DQuat::from_axis_angle(up, self.turn) * phys::tangent(self.me.fwd, up, self.me.fwd);
             let tilt = DQuat::from_axis_angle(fwd.cross(up).normalize(), self.tilt);
@@ -252,7 +267,9 @@ impl App {
                 }
                 None => (pos, up, look),
             };
-            let own = self.pov(Pose { pos: pos + up * self.eye_h(), fwd: look, up });
+            let pos = pos + up * self.eye_h();
+            let (look, up) = scope.unwrap_or((look, up));
+            let own = self.pov(Pose { pos, fwd: look, up });
             self.photo_fly(dt, &own);
             self.drone_fly(dt).unwrap_or(own)
         } else if let Some(v) = &self.view {

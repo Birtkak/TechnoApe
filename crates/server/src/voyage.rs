@@ -20,6 +20,8 @@ pub(super) struct Trip {
     pub(super) step: f64,
     /// Of those aboard who are in the game, how many lie in a pod, and all.
     pub(super) pods: [u8; 2],
+    /// Oxygen gone through the holes in its hull since its life support last ran, kg.
+    pub(super) leaked: f64,
     /// Its own seconds since the garden was last looked at.
     grown: f64,
     /// Told why the crew in their pods does not sleep.
@@ -28,7 +30,7 @@ pub(super) struct Trip {
 
 impl Default for Trip {
     fn default() -> Trip {
-        Trip { pace: 1.0, step: 0.0, pods: [0, 0], grown: 0.0, told: false }
+        Trip { pace: 1.0, step: 0.0, pods: [0, 0], leaked: 0.0, grown: 0.0, told: false }
     }
 }
 
@@ -64,6 +66,12 @@ impl Server {
         self.dt * self.ships[k].trip.pace
     }
 
+    /// The way ship `s` is on between two worlds: its own, or that of the ship it stands on.
+    fn crossing(&self, s: &Ship) -> Option<ship::Crossing> {
+        let on = s.aboard.and_then(|a| self.ships.iter().find(|h| h.body == a.host)).unwrap_or(s);
+        on.cross.filter(|c| c.from != c.to)
+    }
+
     /// Client i's place button on cell `at` of ship k: a free seat or bed taken, its own let go. True when that was what the press did.
     pub(super) fn sit_aboard(&mut self, i: usize, k: usize, at: IVec3) -> bool {
         let s = &self.ships[k];
@@ -85,7 +93,7 @@ impl Server {
             return true;
         }
         let pod = voyage::is_pod(b.cell(at));
-        let crossing = s.cross.is_some_and(|c| c.from != c.to);
+        let crossing = self.crossing(s).is_some();
         let c = &mut self.clients[i];
         c.berth = Some(Lies { body: s.body, at, free: false });
         c.rides = true;
@@ -137,7 +145,7 @@ impl Server {
     }
 
     /// Those who are in the game aboard ship k, and aboard a small one that stands on it.
-    fn hands(&self, k: usize) -> Vec<usize> {
+    pub(super) fn hands(&self, k: usize) -> Vec<usize> {
         let id = self.ships[k].body;
         let on = |c: &Client| self.ships.iter().filter(|s| s.body == id || s.aboard.is_some_and(|a| a.host == id)).any(|s| s.riders.contains_key(&c.player.name));
         self.clients.iter().enumerate().filter(|(_, c)| c.vitals.dead.is_none() && !c.spectator && on(c)).map(|(i, _)| i).collect()
@@ -152,14 +160,23 @@ impl Server {
     /// hands or the end is near. (Who is logged off does not wake the others: nothing breaks or strikes then either.)
     pub(super) fn sleep_away(&mut self, k: usize) {
         let s = &self.ships[k];
+        let id = s.body;
+        if s.aboard.is_some_and(|a| self.ships.iter().any(|h| h.body == a.host)) {
+            // (it goes by the time of the ship it stands on, set below)
+            return;
+        }
         let Some(c) = s.cross.filter(|c| c.from != c.to) else {
-            (self.ships[k].trip.pace, self.ships[k].trip.pods, self.ships[k].trip.told) = (1.0, [0, 0], false);
+            for s in self.ships.iter_mut().filter(|s| s.body == id || s.aboard.is_some_and(|a| a.host == id)) {
+                (s.trip.pace, s.trip.pods, s.trip.told) = (1.0, [0, 0], false);
+            }
             return;
         };
         let crew = self.hands(k);
         let lie = crew.iter().filter(|i| self.in_pod(**i)).count();
         let (was, all) = (s.trip.pace, !crew.is_empty() && lie == crew.len());
-        let wakes = self.wakes(k).or_else(|| (s.craft.air && s.airs.is_some_and(|a| a != Airs::Good)).then_some(("No sleep without air", "Give the life support an oxygen tank")));
+        // (looked at only when it matters, and in the ships that stand on this one too)
+        let airless = |s: &Ship| s.craft.air && s.airs.is_some_and(|a| a != Airs::Good) && s.riders.keys().any(|n| crew.iter().any(|i| self.clients[*i].player.name == *n));
+        let wakes = if all { self.wakes(k) } else { None }.or_else(|| (all && self.ships.iter().filter(|s| s.body == id || s.aboard.is_some_and(|a| a.host == id)).any(airless)).then_some(("No sleep without air", "Give the life support an oxygen tank")));
         // (its goal's ground is still being made: a crew that slept on would be there before it)
         let to = if all && wakes.is_none() && self.world.loaded(c.to as usize) { voyage::asleep(&c) } else { 1.0 };
         let pace = voyage::ramp(was, to, self.dt);
@@ -173,7 +190,11 @@ impl Server {
         }
         let t = &mut self.ships[k].trip;
         t.told = all && (t.told || wakes.is_some());
-        (t.pace, t.pods) = (pace, [lie, crew.len()].map(|n| n.min(255) as u8));
+        let pods = [lie, crew.len()].map(|n| n.min(255) as u8);
+        (t.pace, t.pods) = (pace, pods);
+        for s in self.ships.iter_mut().filter(|s| s.aboard.is_some_and(|a| a.host == id)) {
+            (s.trip.pace, s.trip.pods) = (pace, pods);
+        }
     }
 
     fn tell_crew(&self, crew: &[usize], tone: Tone, title: &str, todo: &str) {
@@ -234,6 +255,11 @@ impl Server {
                 c.link.send(card(Tone::Care, "Nothing grows here yet", "Take a potato or another crop in your hand to plant it"));
                 return true;
             };
+            // (in the open nothing would ever come of it, and over the ship's topmost blocks there is no cell to plant in)
+            if !self.ships[k].cabin.contains(&over) {
+                c.link.send(card(Tone::Care, "No air over this bed", "Crops grow in a closed cabin with life support"));
+                return true;
+            }
             if !c.creative {
                 items::take(&mut c.slots, st.item, 1);
                 c.inv_dirty = true;
@@ -289,7 +315,7 @@ impl Server {
     pub(super) fn sighted(&self, i: usize, g: &Gazes) -> Option<(usize, DVec3, f64)> {
         let c = &self.clients[i];
         let s = self.ships.iter().find(|s| s.body == g.body)?;
-        let cross = s.cross.filter(|c| c.from != c.to)?;
+        let cross = self.crossing(s)?;
         let b = self.world.rigid.get(g.body)?;
         let near = b.to_world(g.at.as_dvec3() + 0.5).distance(c.phys.pos) <= items::BENCH_REACH;
         if !near || b.cell(g.at) != *voyage::TELESCOPE_ID || c.vitals.dead.is_some() || c.spectator || !self.world.loaded(cross.to as usize) {
@@ -306,9 +332,13 @@ impl Server {
         self.world.rigid.get(s.body).is_some_and(|b| s.chests.iter().any(|c| engine::robots::is_station(b.cell(c.0)) && items::count(&c.1, builder) > 0))
     }
 
-    /// Whether another life support of ship `s` than the one in cell `but` runs, with oxygen in it.
+    /// Whether another life support of ship `s` than the one in cell `but` runs, with oxygen in it, and keeps the same rooms in air.
     pub(super) fn spare_air(&self, s: &Ship, but: [i32; 3]) -> bool {
         let broken = |c: IVec3| s.hurts.faults.iter().any(|f| f.at == c.to_array());
-        self.world.rigid.get(s.body).is_some_and(|b| s.chests.iter().any(|c| ship::is_air(b.cell(c.0)) && c.0.to_array() != but && !broken(c.0) && luna::has_oxygen(&c.1)))
+        self.world.rigid.get(s.body).is_some_and(|b| {
+            let rooms = ship::cabin(b, IVec3::from_array(but), luna::ROOM_MAX);
+            let mut left = s.chests.iter().filter(|c| ship::is_air(b.cell(c.0)) && c.0.to_array() != but && !broken(c.0) && luna::has_oxygen(&c.1));
+            left.any(|c| rooms.is_subset(&ship::cabin(b, c.0, luna::ROOM_MAX)))
+        })
     }
 }

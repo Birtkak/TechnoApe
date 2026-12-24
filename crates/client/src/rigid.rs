@@ -262,11 +262,11 @@ pub(crate) fn far_out(world: &World, eye: DVec3) -> Option<(usize, DVec3)> {
 }
 
 /// Every drawn block of the bodies near `me` as a particle cube, but those drawn as their model (`scale`: a model's by its name; `modelled`).
-pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: Instant, scale: &dyn Fn(&str) -> Option<f32>) -> Vec<FxGpu> {
+pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: Instant, but: Option<u32>, scale: &dyn Fn(&str) -> Option<f32>) -> Vec<FxGpu> {
     let mut out = Vec::new();
     let far = far_out(world, me);
     // (a loose stack is drawn as its stack, `loose`)
-    for s in seen.values().filter(|s| s.body.loose.is_none()) {
+    for s in seen.values().filter(|s| s.body.loose.is_none() && but != Some(s.body.id)) {
         let (pos, rot) = s.pose(now);
         if pos.distance(me) > drawn(s) {
             continue;
@@ -384,11 +384,11 @@ fn hole_bits(world: &World, s: &Seen, me: DVec3, now: Instant, holes: &[IVec3], 
 /// The blocks of the bodies near `me` that have a model (a windmill's blades and hub), as their model in a pile's place (`scale`: the
 /// scale a model of that name lies at, None for one not drawn), turned with the body: a blade in a row as its piece of one joined blade
 /// (`models::blade_piece`), the rest as placed. The rest of a body's blocks are `cubes`.
-/// `but`: a body's cell not drawn, the telescope looked through.
+/// `but`: a body not drawn, the ship whose telescope is looked through (it stands out of its hull).
 /// shortcut: a body's model blocks are as many models as cells; a ship of them wants its own mesh.
-pub(crate) fn modelled(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: Instant, but: Option<(u32, IVec3)>, scale: &dyn Fn(&str) -> Option<f32>) -> Vec<crate::piles::Lying> {
+pub(crate) fn modelled(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: Instant, but: Option<u32>, scale: &dyn Fn(&str) -> Option<f32>) -> Vec<crate::piles::Lying> {
     let mut out = Vec::new();
-    for s in seen.values().filter(|s| s.body.loose.is_none()) {
+    for s in seen.values().filter(|s| s.body.loose.is_none() && but != Some(s.body.id)) {
         let (pos, rot) = s.pose(now);
         if pos.distance(me) > drawn(s) {
             continue;
@@ -397,7 +397,7 @@ pub(crate) fn modelled(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now
         let centre = world.bodies[bi].centre;
         let com = s.body.shape.as_ref().expect("made in Seen::new").com;
         for (&(c, name, axes, turn, on), sc) in s.models.iter().zip(s.scales(scale).iter()) {
-            let Some(sc) = sc.filter(|_| but != Some((s.body.id, c))) else { continue };
+            let Some(sc) = sc else { continue };
             let turn = if name == BLADES { s.spin } else { turn };
             let axes = axes.map(|a| rot * a);
             let p = pos + rot * (c.as_dvec3() + 0.5 - com) - axes[0] * 0.5 - centre;
@@ -493,9 +493,9 @@ impl App {
     pub(crate) fn lay_rigid(&mut self) {
         let now = self.posed_at;
         let models = &self.models;
-        let cubes = cubes(&self.world, &self.rigid, self.view_at(), now, &|n| models.lying_scale(n));
+        let cubes = cubes(&self.world, &self.rigid, self.view_at(), now, self.scoped(), &|n| models.lying_scale(n));
         self.fx.lay(cubes);
-        if let Some((d, _)) = &self.danger {
+        if let Some((d, _)) = self.danger.as_ref().filter(|d| self.scoped() != Some(d.0.body)) {
             let holes: Vec<IVec3> = if self.leaking() { d.holes.iter().map(|h| IVec3::from_array(*h)).collect() } else { Vec::new() };
             let struck = self.hull_struck.map(|(c, at)| (c, now.saturating_duration_since(at).as_secs_f64()));
             let bits = self.rigid.get(&d.body).map(|s| hole_bits(&self.world, s, self.view_at(), now, &holes, &d.faults, struck, self.start.elapsed().as_secs_f64()));
@@ -898,7 +898,7 @@ mod tests {
         let t0 = Instant::now();
         let mut seen = BTreeMap::new();
         take(&w, &mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![], loose: vec![] }, t0);
-        let got: Vec<_> = cubes(&w, &seen, p, t0, &|_| None).iter().map(|q| (q.info & JOINED_BIT != 0).then_some(q.b >> 26)).collect();
+        let got: Vec<_> = cubes(&w, &seen, p, t0, None, &|_| None).iter().map(|q| (q.info & JOINED_BIT != 0).then_some(q.b >> 26)).collect();
         assert_eq!(got, [Some(1), Some(3), Some(2), None], "+x, both, -x, and stone joins nothing");
     }
 
@@ -912,7 +912,7 @@ mod tests {
         let t0 = Instant::now();
         let mut seen = BTreeMap::new();
         take(&w, &mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![], loose: vec![] }, t0);
-        assert_eq!(cubes(&w, &seen, p, t0, &|_| None).len(), 26, "the middle of a 3-cube is hidden");
+        assert_eq!(cubes(&w, &seen, p, t0, None, &|_| None).len(), 26, "the middle of a 3-cube is hidden");
         take(&w, &mut seen, ToClient::Rigid { full: vec![], poses: vec![(0, (p + DVec3::X).to_array(), DQuat::IDENTITY.to_array())], gone: vec![], loose: vec![] }, t0);
         let half = t0 + std::time::Duration::from_secs_f64(0.5 / engine::net::TICK_HZ);
         assert!((seen[&0].pose(half).0 - (p + DVec3::X * 0.5)).length() < 1e-6, "half way at half a tick (a Duration is whole nanoseconds)");
@@ -931,7 +931,7 @@ mod tests {
         let t0 = Instant::now();
         let mut seen = BTreeMap::new();
         take(&w, &mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![], loose: vec![] }, t0);
-        let drawn = |scale: &dyn Fn(&str) -> Option<f32>| (cubes(&w, &seen, p, t0, scale).len(), modelled(&w, &seen, p, t0, None, scale).len());
+        let drawn = |scale: &dyn Fn(&str) -> Option<f32>| (cubes(&w, &seen, p, t0, None, scale).len(), modelled(&w, &seen, p, t0, None, scale).len());
         assert_eq!(drawn(&|_| None), (1, 0), "a cube meanwhile");
         assert_eq!(drawn(&|_| Some(1.0)), (0, 1));
     }
@@ -959,7 +959,7 @@ mod tests {
         let t = Instant::now();
         let mut k = 0;
         for _ in 0..n {
-            k += cubes(&w, &seen, p, t0, &find).len() + modelled(&w, &seen, p, t0, None, &find).len();
+            k += cubes(&w, &seen, p, t0, None, &find).len() + modelled(&w, &seen, p, t0, None, &find).len();
         }
         println!("rotor draw: {:.2} us a frame ({k})", t.elapsed().as_secs_f64() * 1e6 / n as f64);
     }

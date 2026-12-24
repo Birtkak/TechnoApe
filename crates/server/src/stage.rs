@@ -93,7 +93,9 @@ impl Server {
             (s.to, s.cross) = (Some(to as u16), Some(ship::Crossing { from: near as u16, to: to as u16, off, gone: OUT_S.min(all / 4.0), all }));
             s.flight.fuel = s.craft.tank;
             if let Some(n) = unit {
-                items::give(&mut s.chests[n].1, Stack::new(ITEMS.named("oxygen tank").expect("an item"), 1));
+                let tank = ITEMS.named("oxygen tank").expect("an item");
+                let left = items::give(&mut s.chests[n].1, Stack::new(tank, 1));
+                *self.item_made.entry(tank).or_default() += 1 - left as i64;
             }
             self.sit_helm(i, k);
             return format!("on the way to {}: the down key gets you up", self.world.rows[to].name);
