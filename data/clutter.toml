@@ -886,7 +886,7 @@ name = "hot vent"
 kind = "pickup"
 gives = ["vent sulfide", 1]
 on = ["hard ice", "brown ice", "serpentinite", "gabbro", "vent sulfide"]
-cave = { at = "floor", way = "heart", share = 1.0, tall = 2, light = [1.0, 0.56, 0.26], rooted = true, wet = true, bodies = ["Europa"] }
+cave = { at = "floor", way = "heart", share = 1.0, tall = 2, light = [1.0, 0.68, 0.4], rooted = true, wet = true, bodies = ["Europa"] }
 
 [[clutter]]
 name = "small vent"

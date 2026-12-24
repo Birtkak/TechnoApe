@@ -692,7 +692,7 @@ impl App {
         let held = (self.drone.is_none() && hand_shown(self.run == "play", self.hammer, false, self.home(), self.menu) && cf < self.world.bodies.len())
             .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u16, eye.pos, eye.fwd, eye.up))).flatten().or_else(|| self.drone_lamp(cf, &eye));
         let others_held = crate::gpu::others_lamps(&self.world, &self.globe.others, self.globe.id);
-        let others: Vec<_> = others_held.iter().map(|o| o.1).chain(self.rover_lamps()).collect();
+        let others: Vec<_> = others_held.iter().map(|o| o.1).chain(self.rover_lamps()).chain(self.ocean.lamps()).collect();
         // a held lamp's rays pass through its holder's body (ADR 0119): its place in the proxies plus one
         let holders: Vec<(DVec3, f32)> = held.iter().map(|h| (h.1, crate::proxy::holder(&proxies, self.globe.id))).chain(others_held.iter().map(|o| (o.1 .1, crate::proxy::holder(&proxies, o.0)))).collect();
         // (`lamps=0`: none, to measure what they cost)

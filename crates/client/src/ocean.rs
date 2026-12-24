@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 /// The fog per metre in that water, far clearer than Terra's, and the light that comes down into it.
 pub(crate) const FOG: f32 = 0.034;
-pub(crate) const LIGHT: f32 = 0.05;
+pub(crate) const LIGHT: f32 = 0.10;
 
 /// The edge of the cells of water a creature each may live in, m, how many of them round the eye are looked at, and how many are judged a frame.
 const CELL: f64 = 6.0;
@@ -73,6 +73,7 @@ pub(crate) struct Ocean {
     /// The creatures' cells judged so far: the middle of one with room for it.
     homes: HashMap<IVec3, Option<DVec3>>,
     pub show: Vec<Swimmer>,
+    glows: Vec<(u16, DVec3, [f32; 3])>,
     pass: Option<Pass>,
     /// The turn it last came or was let go by.
     last: u64,
@@ -172,6 +173,7 @@ impl App {
         let eye = self.cam.0;
         let b = self.world.frame_at(eye);
         self.ocean.show.clear();
+        self.ocean.glows.clear();
         let deep = if b == engine::world::INERTIAL { None } else { depths::at(&self.world, eye) };
         let Some(deep) = deep else {
             if !self.ocean.homes.is_empty() {
@@ -225,6 +227,7 @@ impl App {
             o.homes.clear();
         }
         o.show.extend(show);
+        o.glow(eye);
         // a call now and then from one of them, none while they hide
         let s = (t / 7.0) as u64;
         if s != o.call {
@@ -327,7 +330,24 @@ impl App {
     }
 }
 
+/// The light a jelly throws on the rock and the water's things round it, and how many of them do, the nearest first (more in one place cost, and
+/// end in hard lines).
+const GLOW: [f32; 3] = [0.10, 0.34, 0.42];
+const GLOWS: usize = 3;
+
 impl Ocean {
+    /// The lights of the jellies nearest to the eye.
+    pub(crate) fn lamps(&self) -> Vec<(u16, DVec3, [f32; 3])> {
+        self.glows.clone()
+    }
+
+    /// Which jellies give light to an eye at `eye`.
+    fn glow(&mut self, eye: DVec3) {
+        let mut near: Vec<&Swimmer> = self.show.iter().filter(|s| s.model == "lantern jelly").collect();
+        near.sort_by(|a, b| a.at.distance_squared(eye).total_cmp(&b.at.distance_squared(eye)));
+        self.glows = near.iter().take(GLOWS).map(|s| (s.body as u16, s.at - s.axes[1] * 0.3, GLOW)).collect();
+    }
+
     /// The seconds since the last frame as the world runs, none in a jump of its clock.
     fn passed(&mut self, t: f64) -> f64 {
         (t - std::mem::replace(&mut self.clock, t)).clamp(0.0, 0.1)

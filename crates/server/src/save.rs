@@ -9,7 +9,7 @@ use engine::world::Block;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-// The flags' bits, 31 down, and what is left: 12 to 14 are free.
+// The flags' bits, 31 down, and what is left: 13 and 14 are free.
 // A branch takes the lowest free one and strikes it here.
 
 /// A save of 21 or older holds a world of a generation no longer played (ADR 0470): refused unread, by its version.
@@ -82,7 +82,7 @@ const AIMS_BIT: u32 = 1 << 11;
 /// The flags' bit that says what the bodies' edits weigh (ADR 0661 a body's mass counts what is dug) follows those places.
 const WEIGHT_BIT: u32 = 1 << 1;
 /// The flags' bit that says which of the rovers are other craft (`rover::KINDS`) follows what the edits weigh.
-const CRAFTS_BIT: u32 = 1 << 0;
+const CRAFTS_BIT: u32 = 1 << 12;
 
 /// A save of this version (27, and 26).
 /// `Save<[u8; 2]>` is 25, `Save<[u8; 2], ()>` 24, `Save<[u8; 1], ()>` 23, `Save<(), ()>` 22 (`()` is no bytes).
