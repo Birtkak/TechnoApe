@@ -1165,6 +1165,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         berth: None,
         dozed: 0.0,
         helm: None,
+        track: None,
+        track_due: false,
         danger: None,
         hull_struck: None,
         leak_at: Instant::now(),

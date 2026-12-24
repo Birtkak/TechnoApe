@@ -215,6 +215,9 @@ pub(crate) struct App {
     /// The ship this player flies ([draft]): its instruments as last told; and the body it stands or sits in, moving, with when it last
     /// moved it: the view goes along with that body as it is drawn (`frame/eye.rs`).
     pub(crate) helm: Option<engine::ship::Helm>,
+    /// The way that ship goes, kept from one word of its helm to the next; and whether a word came that has its place still to come.
+    pub(crate) track: Option<crate::path::Track>,
+    pub(crate) track_due: bool,
     /// What ails the ship this player is aboard, as last told, and when (`ToClient::Danger`, ADR 0610).
     pub(crate) danger: Option<(engine::dangers::Told, Instant)>,
     /// The cell of its hull struck last, and when.

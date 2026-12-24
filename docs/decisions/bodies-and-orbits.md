@@ -1099,8 +1099,10 @@ The developer, 2026-12-24, on the film of a trip to Luna: "Make ships look nicer
 
 One of the proposals for flight (2026-12-23), to which the developer said "all of them". `client::path`, over 1,500 m, from the pilot's seat only:
 
-- A dotted line, green where the way comes round and stays; where it comes down it is amber, its last quarter red, with a red cross where it strikes. That one is drawn over the turning
+- A line, green where the way comes round and stays; where it comes down it is amber, its last quarter red, with a red cross where it strikes. That one is drawn over the turning
   ground, so the cross stands still on the place. The client reckons it from the ship's speed; nothing new on the wire. Terrain is not looked at: it strikes at the sea's level.
+- 2026-12-24, the developer on a film: "jittery and unclear". It was a row of dots, drawn from a speed told four times a second. Now the client carries that speed on between two words
+  (`Track`) and begins the line where the ship is drawn; the line is solid, the ring where to burn stands between its points, and the highest, lowest and strike point and the goal have names.
 
 ### A ship lands on the place its pilot picked (ADR 0641, 2026-12-23)
 
