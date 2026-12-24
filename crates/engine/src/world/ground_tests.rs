@@ -754,3 +754,140 @@ fn a_melted_planet_cools_from_its_peaks_down() {
         }
     }
 }
+
+/// Lakes in the caves (`pools`), from `CAVE_LAKES` on: each stands in rock on every side and under it, under a roof, just under
+/// the floor round it; no two touch; none in an older world, whose caves are as they were.
+#[test]
+fn a_caves_lake_stands_in_rock() {
+    let t = std::time::Instant::now();
+    let w = World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, CAVE_LAKES);
+    let new = t.elapsed();
+    let old = World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, SAME_MATHS);
+    println!("built in {new:?} with lakes, {:?} without", t.elapsed() - new);
+    let (b, o) = (&w.bodies[0], &old.bodies[0]);
+    assert_eq!(o.pool_columns().count(), 0);
+    let all: std::collections::BTreeSet<_> = b.pool_columns().collect();
+    let kinds: std::collections::BTreeMap<&str, usize> = all.iter().fold(Default::default(), |mut m, &(f, i, j, _, level)| {
+        let k = b.caves.iter().find(|c| c.face == f && c.span(i, j).is_some_and(|s| (s.0..s.1).contains(&(level + 1)))).unwrap();
+        *m.entry(crate::caves::CAVES.kinds[k.kind as usize].name.as_str()).or_default() += 1;
+        m
+    });
+    println!("{} columns of lake in {kinds:?}", all.len());
+    assert!(all.len() > 200, "{}", all.len());
+    let mut deepest = 0;
+    for &(f, i, j, lo, level) in &all {
+        let hollow = |b: &Body, i: i32, j: i32, z: i32| b.generated(f, IVec3::new(i, j, z)) == AIR;
+        deepest = deepest.max(level - lo);
+        assert_eq!(w.ground().generated_other(Col::new(0, f, i, j)), vec![(lo as i64 * U, level as i64 * U - U / 8, 0, crate::fluids::WATER)]);
+        assert!(!hollow(b, i, j, lo - 1) && (lo..level + 2).all(|z| hollow(b, i, j, z)), "({f}, {i}, {j}) {lo}..{level}");
+        assert!((lo..level).all(|z| !hollow(o, i, j, z)), "dug in rock");
+        for (a, c) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            match b.pool(f, i + a, j + c) {
+                Some(p) => assert_eq!(p.1, level, "one water"),
+                None => assert!((lo..level).all(|z| !hollow(b, i + a, j + c, z)), "({f}, {i}, {j}) runs out over ({a}, {c})"),
+            }
+        }
+    }
+    assert!((2..=4).contains(&deepest), "{deepest}");
+    // the chunks hold what the cells say, in a pit's own footprint and beside it
+    for &(f, i, j, lo, level) in all.iter().step_by(17) {
+        for z in [lo, level - 1] {
+            for (a, c) in [(0, 0), (CS, 0), (0, -CS)] {
+                let key = Key { body: 0, face: f, level: 0, pos: IVec3::new(i + a, j + c, z).div_euclid(IVec3::splat(CS)) };
+                let base = key.pos * CS - 1;
+                let gen = generate_raw(b, key, &[]);
+                for p in [IVec3::new(i, j, z), IVec3::new(i + 1, j, z), IVec3::new(i, j - 1, z)] {
+                    let q = p - base;
+                    if q.min_element() >= 0 && q.max_element() < P as i32 {
+                        let got = match &gen {
+                            Gen::Cells(c) => c[pidx(q.x as usize, q.y as usize, q.z as usize)] != 0,
+                            Gen::Solid => true,
+                            Gen::Empty => false,
+                        };
+                        assert_eq!(got, b.generated(f, p) != AIR, "{p} in {key:?}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A lake lies still: stored by a block set beside it, it is what generation gave, moves nothing and goes back to sleep; a
+/// hole dug through its bank lets it run out.
+#[test]
+fn a_caves_lake_lies_still_until_its_bank_is_dug() {
+    let mut w = World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, CAVE_LAKES);
+    let all: std::collections::BTreeSet<_> = w.bodies[0].pool_columns().collect();
+    let &(f, i, j, _, level) = all.iter().find(|p| p.4 - p.3 >= 2).unwrap();
+    let c = Col::new(0, f, i, j);
+    assert_eq!((w.water.stored(), w.water.awake()), (0, 0), "nothing kept for it");
+    let held = |w: &World| -> i64 { w.water.all().iter().filter(|x| all.iter().any(|p| (p.0, p.1, p.2) == (x.0.face(), x.0.i(), x.0.j()))).flat_map(|x| x.1.iter()).map(|n| n.2).sum() };
+    {
+        let World { bodies, edits, water, time, .. } = &mut w;
+        water.materialize(&Solid::at(bodies, edits, *time), c);
+    }
+    w.water.wake_col(c);
+    let before = held(&w);
+    assert!(before > 0);
+    for _ in 0..120 {
+        second(&mut w);
+    }
+    let top = w.water.surface_at(&w.ground(), c, level as f64 - 1.5).unwrap();
+    println!("{} nodes stored, {} awake, {before} to {} units, surface {:.3} under its banks", w.water.stored(), w.water.awake(), held(&w), level as f64 - top);
+    assert!((top - (level as f64 - 0.125)).abs() < 0.01, "{top}");
+    assert_eq!(w.water.awake(), 0, "asleep");
+    // a trench through the bank and down
+    let bank = (1..40).map(|k| i + k).find(|&x| w.bodies[0].pool(f, x, j).is_none()).unwrap();
+    for x in bank..bank + 3 {
+        for z in level - 4..level {
+            let b = Block { body: 0, face: f, pos: IVec3::new(x, j, z) };
+            w.set_block(b, AIR);
+            w.regap(b);
+        }
+    }
+    for _ in 0..60 {
+        second(&mut w);
+    }
+    let low = w.water.surface_at(&w.ground(), c, level as f64 - 1.5).unwrap_or(0.0);
+    assert!(low < top - 0.02, "it ran into the trench: {low} from {top}");
+}
+
+/// An impact that cuts the rock over a lake drains the whole of it, not the columns it cut alone; one far off nothing.
+#[test]
+fn a_crater_over_a_lake_drains_all_of_it() {
+    let mut w = World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, CAVE_LAKES);
+    let all: std::collections::BTreeSet<_> = w.bodies[0].pool_columns().collect();
+    let b = &w.bodies[0];
+    // the middle of one some 6 to 14 m down
+    let &(f, i, j, _, level) = all.iter().find(|p| (6..14).contains(&(b.first_air(b.col_height(p.0, p.1, p.2)) - p.4))).unwrap();
+    let lake: Vec<Col> = all.iter().filter(|p| p.0 == f && p.4 == level && (p.1 - i).abs() < 24 && (p.2 - j).abs() < 24).map(|p| Col::new(0, p.0, p.1, p.2)).collect();
+    let (dir, far) = (b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5), -b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5));
+    let wet = |w: &World| lake.iter().filter(|&&c| !w.ground().generated_other(c).is_empty()).count();
+    assert_eq!(wet(&w), lake.len());
+    w.add_scar(0, Scar { dir: far, radius: 60.0, depth: 20.0, rim: 0.0 });
+    assert_eq!(wet(&w), lake.len(), "one round the planet");
+    w.add_scar(0, Scar { dir, radius: 60.0, depth: 20.0, rim: 0.0 });
+    assert_eq!(wet(&w), 0, "of {}", lake.len());
+}
+
+/// The mesh lays each lake's surface once, at its level, marked as a cave's (no wind's waves on it).
+#[test]
+fn a_caves_lake_is_drawn_at_its_level() {
+    let w = World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, CAVE_LAKES);
+    let b = &w.bodies[0];
+    let all: std::collections::BTreeSet<_> = b.pool_columns().collect();
+    let &(f, i, j, _, level) = all.iter().next().unwrap();
+    let key = Key { body: 0, face: f, level: 0, pos: IVec3::new(i, j, level - 1).div_euclid(IVec3::splat(CS)) };
+    let mut laid = std::collections::BTreeSet::new();
+    for [lo, hi] in cave_quads(b, key, &[], &generate_raw(b, key, &[])) {
+        assert_eq!((lo >> 28, hi >> 30), (5, 1), "a cave's");
+        let at = (hi & !super::water::CAVE) as i64 + key.pos.z as i64 * CS as i64 * U;
+        for (x, y) in (0..=(lo >> 18 & 31)).flat_map(|x| (0..=(lo >> 23 & 31)).map(move |y| (x, y))) {
+            let c = (key.pos.x * CS + (lo & 63) as i32 + x as i32, key.pos.y * CS + (lo >> 6 & 63) as i32 + y as i32);
+            assert_eq!(Some(at), b.pool(f, c.0, c.1).map(|p| p.1 as i64 * U - U / 8));
+            assert!(laid.insert(c), "laid twice: {c:?}");
+        }
+    }
+    let here = all.iter().filter(|p| p.0 == f && Key { body: 0, face: f, level: 0, pos: IVec3::new(p.1, p.2, p.4 - 1).div_euclid(IVec3::splat(CS)) } == key).count();
+    assert_eq!(laid.len(), here);
+}

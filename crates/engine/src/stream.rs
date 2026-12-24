@@ -1285,7 +1285,9 @@ impl Streamer {
                 crate::mesh::leaves_onto(m, &t.leaf, &t.g);
             }
             if let (Gen::Cells(c), Some(m)) = (&gen, mesh.as_mut()) {
-                let q = crate::clutter::quads(body, k, c, &edits, &still, sky_t, vegetation, &taken);
+                // (the caves' first: the low plants come last)
+                let mut q = crate::grotto::quads(body, k, &edits, &still, crate::clutter::year(sky_t, body.year), &taken);
+                q.extend(crate::clutter::quads(body, k, c, &edits, &still, sky_t, vegetation, &taken));
                 m.still = q.len() as u32;
                 m.low = q.iter().rev().take_while(|q| still.low(q)).count() as u32;
                 m.quads.extend(q);

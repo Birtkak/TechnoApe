@@ -64,13 +64,13 @@ impl Body {
     /// The water generation puts in column (i, j)'s caves (ADR 0190): each cave whose floor lies under the table holds
     /// water up to it, a closed one full with the pressure share that gives its head the table's (`liquid::K`), an open
     /// one up to the table. As `lava_col`: (bottom, top, units under pressure, kind). None in a column of open water or
-    /// lava, or from generation `world::DEEP_TABLE`, where caves are dry and water seeps from the rock (`seep`),
+    /// lava, or from generation `world::DEEP_TABLE`, where caves are dry but for their lakes (`pools`) and water seeps from the rock (`seep`),
     /// but for the halls of a sea under ice (`sea_under`), full to that sea's head.
     pub fn ground_water_col(&self, face: u8, i: i32, j: i32) -> Vec<(i64, i64, i64, u8)> {
         // (a sea under ice fills its halls in every world: nothing seeps through ice)
         let sea = self.sea_under();
         if sea.is_none() && self.gen >= super::DEEP_TABLE {
-            return Vec::new();
+            return self.pool_water(face, i, j);
         }
         let caves = self.col_caves(face, i, j);
         if caves.is_empty() {

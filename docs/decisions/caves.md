@@ -143,7 +143,7 @@ sinkhole = [9.0, 18.0]; shaft = [3.0, 5.0]
   within 1.5 m of it); the main passage is the first in `System::axis` up to its first jump of 1.5 m or more; a spring
   is where the main passage's lowest end is nearest a valley wall; what lies below the table is solid limestone now.
   [0161]
-- Not done: water in it, dripstone and rubble, marble karst, sinkholes without a passage, larger halls where rock is
+- Not done: running water in it, rubble, marble karst, sinkholes without a passage, larger halls where rock is
   thin. [0161]
 - Next kinds in order proposed: sea caves (cliffs on the sea, cut at sea level), magma (chambers under arcs and
   rifts: needs lava as a liquid), deep caverns (the mantle's: geodes, gas, aquifers). [0159]
@@ -264,6 +264,28 @@ fissures only on the border between two provinces, so a kilometre round a spawn 
 - The kinds of `caves.toml` run on another body without a mantle; a karst needs a sea and is not made on Luna;
   Luna's `caves::water_table` is minus infinity (dry to the bottom). [0166]
 - Cost: Luna's world build 0.04 s at generation 3 against 0.72-0.85 s at 4 (the tube walk). [0166]
+
+## What grows in caves, and their lakes (ADR 0643, 2026-12-23)
+The developer's yes to "prettier caves: crystals, stalactites, glowing fungus and small underground lakes". The rest is
+Claude's choice, for the developer to judge in the game.
+- **Growth is clutter** (`grotto.rs`, rows of `data/clutter.toml` with a `cave` table: `at` floor, roof or wall, `way`,
+  `share`, `deep`, `bodies`): a pure function of the seed, drawn in the chunk's mesh, taken by a click, only what was taken
+  is saved. So **every world shows it, old ones too**, and the server steps nothing.
+- By the rock it stands on: stalactites and stalagmites in limestone and marble, under the same drip (bands of columns
+  where water comes through); lava drips from basalt roofs; quartz and amethyst, calcite, and olivine on Luna, Mars and
+  Mercury, one pocket a 32 m footprint at most; glowing fungus on Terra's cave floors and low walls, one patch a
+  footprint at most. Nothing in a hollow open to the sky, in a volcano's, under water, or alive off Terra.
+- **One lamp a patch**, its great fungus: a surface traces its three strongest lamps, and where more reach it their light ends
+  in a line. The small ones only glow themselves. Taking the great one puts the patch's light out.
+- Crystals and fungus are picked up as blocks to put in a wall or on a shelf (ids 4050 to 4054); no recipe takes them yet.
+  Dripstone gives a loose stone. Fungus grows back in a year; stone does not.
+- **Lakes** (`world/pools.rs`), from generation `CAVE_LAKES` on, so **new worlds only**: a pit of 1 to 4 m dug in the level floor
+  of a karst, karst, joint or sea cave (`lake` of `data/caves.toml`), its water 1/8 m under the floor round it. Every side is
+  rock at the water's height, so it lies at rest as generated: nothing is stored and nothing stepped until somebody digs
+  into it, then it runs as any water. Not fed by the ground water, so one bailed out stays empty. This is the exception to
+  "caves made dry" (0461). The caves themselves are as the generation before left them, to the bit.
+  The wind's waves are kept off their surface (`water::CAVE`), but not yet off one woken by a dig near a coast.
+- Not done: a lake across a face's seam, drips that fall and sound, life in the lakes, underground rivers.
 
 ## Cost
 - A planet load's cave walk on the 4 km planet: 0.14 s (generation 1 before review) -> 0.30 -> 0.73 (generation 2)

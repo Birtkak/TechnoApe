@@ -12482,3 +12482,153 @@ ramp = "wet rock"
 name = "wet rock lightest"
 rgb = "#7c7063"
 ramp = "wet rock"
+
+[[colour]]
+name = "foxfire dark"
+rgb = "#0d3b3a"
+ramp = "foxfire"
+
+[[colour]]
+name = "foxfire shade"
+rgb = "#14605a"
+ramp = "foxfire"
+
+[[colour]]
+name = "foxfire r3"
+rgb = "#1f9483"
+ramp = "foxfire"
+
+[[colour]]
+name = "foxfire r4"
+rgb = "#35c9a8"
+ramp = "foxfire"
+
+[[colour]]
+name = "foxfire lit"
+rgb = "#74efc9"
+ramp = "foxfire"
+
+[[colour]]
+name = "foxfire light"
+rgb = "#c4ffe6"
+ramp = "foxfire"
+
+[[colour]]
+name = "amethyst dark"
+rgb = "#2a1546"
+ramp = "amethyst"
+
+[[colour]]
+name = "amethyst shade"
+rgb = "#47256f"
+ramp = "amethyst"
+
+[[colour]]
+name = "amethyst r3"
+rgb = "#6b3a9e"
+ramp = "amethyst"
+
+[[colour]]
+name = "amethyst r4"
+rgb = "#945fc8"
+ramp = "amethyst"
+
+[[colour]]
+name = "amethyst lit"
+rgb = "#bd92e6"
+ramp = "amethyst"
+
+[[colour]]
+name = "amethyst light"
+rgb = "#e6d0fb"
+ramp = "amethyst"
+
+[[colour]]
+name = "rock crystal dark"
+rgb = "#5d6b80"
+ramp = "rock crystal"
+
+[[colour]]
+name = "rock crystal shade"
+rgb = "#8496ab"
+ramp = "rock crystal"
+
+[[colour]]
+name = "rock crystal r3"
+rgb = "#a9bccd"
+ramp = "rock crystal"
+
+[[colour]]
+name = "rock crystal r4"
+rgb = "#cad9e4"
+ramp = "rock crystal"
+
+[[colour]]
+name = "rock crystal lit"
+rgb = "#e4eef4"
+ramp = "rock crystal"
+
+[[colour]]
+name = "rock crystal light"
+rgb = "#f9fdff"
+ramp = "rock crystal"
+
+[[colour]]
+name = "honey calcite dark"
+rgb = "#5c3310"
+ramp = "honey calcite"
+
+[[colour]]
+name = "honey calcite shade"
+rgb = "#8a5218"
+ramp = "honey calcite"
+
+[[colour]]
+name = "honey calcite r3"
+rgb = "#bd7a22"
+ramp = "honey calcite"
+
+[[colour]]
+name = "honey calcite r4"
+rgb = "#e2a23b"
+ramp = "honey calcite"
+
+[[colour]]
+name = "honey calcite lit"
+rgb = "#f5c86c"
+ramp = "honey calcite"
+
+[[colour]]
+name = "honey calcite light"
+rgb = "#ffebb4"
+ramp = "honey calcite"
+
+[[colour]]
+name = "olivine dark"
+rgb = "#26380f"
+ramp = "olivine"
+
+[[colour]]
+name = "olivine shade"
+rgb = "#3f5a16"
+ramp = "olivine"
+
+[[colour]]
+name = "olivine r3"
+rgb = "#5f8421"
+ramp = "olivine"
+
+[[colour]]
+name = "olivine r4"
+rgb = "#87ad35"
+ramp = "olivine"
+
+[[colour]]
+name = "olivine lit"
+rgb = "#b2d160"
+ramp = "olivine"
+
+[[colour]]
+name = "olivine light"
+rgb = "#def0a6"
+ramp = "olivine"

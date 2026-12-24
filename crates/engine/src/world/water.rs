@@ -301,6 +301,10 @@ fn river_corner(at: [Option<(f64, f64)>; 4], own: f64, s: f64) -> (f64, f64, u32
     if max - min > s { (own, f64::MIN, flow) } else { (sum / n, lo, flow) }
 }
 
+/// The bit of a cave water quad's level that says it lies under a roof: the wind's waves are not drawn on it.
+/// shortcut: stored water (one woken by a dig) has no such bit, so near a coast it takes the sea's waves.
+pub const CAVE: u32 = 1 << 30;
+
 /// The surface of generation's water in caves under the table (ADR 0190) in level-0 chunk `key`, after the rivers'
 /// quads: kind 5, as a lake's (flat, merged), one a column whose cave water's top lies in the chunk in an open cell;
 /// a cave full to its roof shows none. Columns in a `wet` tile are the client's water mesh's.
@@ -353,7 +357,7 @@ pub fn cave_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]
                     code[v * n + u] = None;
                 }
             }
-            out.push([x as u32 | (y as u32) << 6 | z << 12 | ((w - 1) as u32) << 18 | ((h - 1) as u32) << 23 | 5 << 28, cd]);
+            out.push([x as u32 | (y as u32) << 6 | z << 12 | ((w - 1) as u32) << 18 | ((h - 1) as u32) << 23 | 5 << 28, cd | CAVE]);
             x += w;
         }
     }
