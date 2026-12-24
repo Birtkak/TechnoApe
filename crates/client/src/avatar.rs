@@ -66,11 +66,11 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, lw: f32, lh: f32) {
     if !app.world.loaded(w.pad.body as usize) {
         mid(paint, lh / 2.0 + 30.0, "Waiting for the picture", ink);
     } else if at_end(&w.posts, app.me.pos) {
-        mid(paint, lh / 2.0 + 44.0, "End of robot coverage: build a robot station to go on", [1.0, 0.78, 0.35, 1.0]);
+        mid(paint, lh / 2.0 + 44.0, "End of robot coverage: a station here takes you farther", [1.0, 0.78, 0.35, 1.0]);
     }
     let age = w.since.elapsed().as_secs_f32();
     if age < KEYS_S {
-        let s = format!("{} and {} fly up and down, {} is fast, {} leaves the drone", app.settings.key_text(Act::Jump), app.settings.key_text(Act::Down), app.settings.key_text(Act::Sprint), app.settings.key_text(Act::Match));
+        let s = crate::guide::keyed("{jump} up   {down} down   {sprint} fast   {match_speed} leave the drone", &app.settings);
         mid(paint, lh - 210.0, &s, [1.0, 1.0, 1.0, 0.9 * (KEYS_S - age).min(1.0)]);
     }
 }

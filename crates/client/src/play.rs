@@ -3766,7 +3766,7 @@ impl App {
             hud::danger(&mut p, d, at.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32(), self.helm.is_some());
             rects.extend(p.out);
         }
-        if !title && !self.creative && !self.spectator {
+        if !title && !self.creative && !self.spectator && self.avatar.is_none() {
             // health and hunger over the hotbar (ADR 0040): survival's, and how it is told from creative
             let mut p = hud::Paint::new(lw, lh);
             // the body told at the screen's edge, under the bars: hurt, a dark red that beats with the heart; the core
