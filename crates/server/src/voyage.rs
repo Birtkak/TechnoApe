@@ -6,6 +6,7 @@
 use super::*;
 use crate::ships::{gaze, Airs, Ship};
 use engine::farm;
+use engine::notice::{Notice, Tone};
 use engine::ship;
 use engine::voyage::{self, Berth, VOYAGE};
 use glam::IVec3;
@@ -49,9 +50,9 @@ pub(super) struct Gazes {
     told: bool,
 }
 
-/// What a player is told of something that just happened: what is the matter, and what to do about it.
-pub(super) fn card(title: &str, line: &str) -> ToClient {
-    ToClient::Chat(format!("{title}: {line}"))
+/// A card on the trip, its crew or its garden: a new one takes the place of the last.
+fn card(tone: Tone, title: &str, todo: &str) -> ToClient {
+    ToClient::Notice(Notice::new(tone, "voyage", title, todo))
 }
 
 /// How far from the sight, on the world ahead, an ore body is still found, radians.
@@ -80,7 +81,7 @@ impl Server {
         }
         let taken = self.clients.iter().filter_map(|c| c.berth).any(|l| l.body == s.body && Berth::of(b, l.at, s.flip).is_some_and(|o| o.seat == berth.seat));
         if taken {
-            self.clients[i].link.send(card("Somebody is in it", "Take another one"));
+            self.clients[i].link.send(card(Tone::Care, "Somebody is in it", "Take another one"));
             return true;
         }
         let pod = voyage::is_pod(b.cell(at));
@@ -90,7 +91,7 @@ impl Server {
         c.rides = true;
         c.link.send(ToClient::Berth(Some(berth)));
         if pod && !crossing {
-            c.link.send(card("The pod waits for the trip", "Between two worlds it makes the time go by quickly"));
+            c.link.send(card(Tone::Info, "The pod waits for the trip", "Between two worlds it makes the time go by quickly"));
         }
         self.hold_berths(k);
         true
@@ -164,19 +165,19 @@ impl Server {
         let pace = voyage::ramp(was, to, self.dt);
         let near = c.all - c.gone <= VOYAGE.pods.wake_s;
         if was == 1.0 && pace > 1.0 {
-            self.tell_crew(&crew, "Everybody sleeps", "The trip goes by quickly now");
+            self.tell_crew(&crew, Tone::Good, "Everybody sleeps", "The trip goes by quickly now");
         } else if was > 1.0 && pace == 1.0 && near {
-            self.tell_crew(&crew, "Good morning", &format!("{} is right ahead", self.world.rows[c.to as usize].name));
+            self.tell_crew(&crew, Tone::Info, "Good morning", &format!("{} is right ahead", self.world.rows[c.to as usize].name));
         } else if let Some(why) = wakes.filter(|_| all && !s.trip.told) {
-            self.tell_crew(&crew, why.0, why.1);
+            self.tell_crew(&crew, Tone::Care, why.0, why.1);
         }
         let t = &mut self.ships[k].trip;
         t.told = all && (t.told || wakes.is_some());
         (t.pace, t.pods) = (pace, [lie, crew.len()].map(|n| n.min(255) as u8));
     }
 
-    fn tell_crew(&self, crew: &[usize], title: &str, line: &str) {
-        crew.iter().for_each(|i| self.clients[*i].link.send(card(title, line)));
+    fn tell_crew(&self, crew: &[usize], tone: Tone, title: &str, todo: &str) {
+        crew.iter().for_each(|i| self.clients[*i].link.send(card(tone, title, todo)));
     }
 
     /// The garden beds of ship k, looked at every `farm::EVERY_S` of its own time: what grows on one in the cabin's air is so much further.
@@ -211,7 +212,7 @@ impl Server {
         let c = &mut self.clients[i];
         let set = if let Some((item, stage, crop)) = farm::crop_of(m) {
             if stage + 1 < crop.stages.len() {
-                c.link.send(card("It is still growing", "Pick it when it is ripe: it is sown again by itself"));
+                c.link.send(card(Tone::Info, "It is still growing", "Pick it when it is ripe: it is sown again by itself"));
                 return true;
             }
             // (one of them goes back into the soil)
@@ -230,7 +231,7 @@ impl Server {
         } else {
             let held = c.slots.get(c.hand as usize).copied().flatten().filter(|s| ITEMS.get(s.item).is_some_and(|d| d.crop.is_some()));
             let Some(st) = held else {
-                c.link.send(card("Nothing grows here yet", "Take a potato or another crop in your hand to plant it"));
+                c.link.send(card(Tone::Care, "Nothing grows here yet", "Take a potato or another crop in your hand to plant it"));
                 return true;
             };
             if !c.creative {
@@ -273,9 +274,9 @@ impl Server {
             // (some lie where a hole over them finds nothing: the next one then)
             let found = near.into_iter().take(8).find(|o| self.tell_ore(to as u16, o.1, "star telescope"));
             let line = match found {
-                Some((_, _, kind)) => Some(card(&format!("Found: {}", engine::ore::MINERALS.kinds[kind as usize].name), "It is on your map now")),
+                Some((_, _, kind)) => Some(card(Tone::Good, &format!("Found: {}", engine::ore::MINERALS.kinds[kind as usize].name), "It is on your map now")),
                 None if g.told => None,
-                None => Some(card("Nothing more to see here", "Look at another side, or again when you are nearer")),
+                None => Some(card(Tone::Info, "Nothing more to see here", "Look at another side, or again when you are nearer")),
             };
             let c = &mut self.clients[i];
             c.gazes = Some(Gazes { held: 0.0, told: found.is_none(), ..g });

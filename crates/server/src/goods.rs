@@ -3,6 +3,7 @@
 //!   its top cell, or the holder over that. Each cell holds goods as a chest does, so a belt behind the top one takes them on (`chutes`).
 //! - The silo holds one kind of thing, `SILO` of it, in the first of its chest's slots.
 //! - The automatic switch, a wire while closed, opens and closes by what it hangs on: a holder's stock, or a battery's charge.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::furnace::OUTS;
 use engine::power::{Kind, MACHINES};
@@ -117,7 +118,7 @@ impl Server {
         };
         let line = line.unwrap_or_else(|| slots[0].map_or("the silo is empty".into(), |s| format!("in the silo: {} {}, room for {}", s.n, ITEMS.name(s.item), SILO - s.n)));
         c.inv_dirty = true;
-        c.link.send(ToClient::Chat(line));
+        c.tell(Notice::told(Tone::Info, "goods", &line));
         if slots[0].is_some() { self.chests.insert(key(at), slots) } else { self.chests.remove(&key(at)) };
         self.piles_changed.push(at);
     }
@@ -236,6 +237,6 @@ impl Server {
         } else {
             format!("it opens when the {what} behind it is full, and closes when that is half empty; use a thing on it to count that alone")
         };
-        self.clients[i].link.send(ToClient::Chat(line));
+        self.clients[i].tell(Notice::told(Tone::Info, "goods", &line));
     }
 }

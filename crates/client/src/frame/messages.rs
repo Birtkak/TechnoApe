@@ -394,17 +394,11 @@ impl App {
                 Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
                 Recv::Msg(ToClient::FarSky { body, t, air }) => self.far_sky.take(body, t, air),
                 Recv::Msg(ToClient::QuietVents(v)) => self.world.quiet = v.into_iter().collect(),
-                // a prospecting strike's answer (ADR 0138): a line an ore, and the knock rings higher the nearer the nearest; its
-                // way shows on the compass in the ore's colour for `PROSPECT_WAY_S` (ADR 0242)
+                // a prospecting strike's answer (ADR 0138): a card with the way there (`notices`), and the knock rings higher the nearer the nearest
                 Recv::Msg(ToClient::Prospect { ore, reach, finds }) => {
-                    let until = self.start.elapsed().as_secs_f64() + crate::play::PROSPECT_WAY_S;
-                    let colour = |e: &str| engine::ore::SOUGHT.iter().find(|s| s.gives == e).map_or([1.0, 0.72, 0.25], |s| s.colour);
-                    self.prospect_way = finds.first().and_then(|f| Some((f.way?.0 as f64, until, colour(&f.ore))));
                     let off = finds.first().map(|f| f.way.map_or(0.0, |w| w.1 as f32).hypot(f.down as f32) / reach.max(1) as f32);
                     self.audio.play("knap", Some(self.struck_at), 1.0, off.map_or(0.85, |d| 1.5 - 0.4 * d.min(1.0)), false);
-                    for line in prospect_lines(&ore, reach, &finds) {
-                        self.chat_line(line);
-                    }
+                    self.prospected(&ore, reach, &finds);
                 }
                 // Furnace window and fires (ADR 0141): the model's `working` state plays while burning.
                 Recv::Msg(ToClient::Furnace { at, f }) => {
@@ -739,6 +733,12 @@ impl App {
                         eprintln!("[technoape] data: the server's rows refused, the rows before stay: {e}");
                     }
                 }
+                Recv::Msg(ToClient::Needs { at, why }) => {
+                    if self.sensed.cable == Some(at) {
+                        self.world.told_needs = why.map(|(w, item)| (at, w, item));
+                    }
+                }
+                Recv::Msg(ToClient::Notice(n)) => self.notice(n),
                 Recv::Msg(ToClient::Chat(text)) => {
                     for line in text.lines() {
                         // (with stderr kept in F1's ring, `chat_line` puts it there already)

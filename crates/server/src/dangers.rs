@@ -5,6 +5,7 @@
 //! Nothing of it comes to a ship while anyone aboard is logged off, nor to one that flies with nobody (`watched`): what was on its way
 //! then misses, and what leaks waits.
 //! shortcut: down on the ground the holes are closed for nothing; carry them in the grid's blocks when landed ships should need repairs.
+use engine::notice::{Notice, Tone};
 use super::*;
 use crate::ships::Ship;
 use engine::dangers::{self as dg, Broken, Fault, Told, DANGERS};
@@ -123,8 +124,7 @@ impl Server {
         let Some((aim, (at, out))) = self.world.rigid.get(s.body).zip(d.0.aim(&s.shell)).and_then(|(b, aim)| Some((aim, d.0.struck(b, aim)?))) else { return };
         let n = dg::side(out, s.nose);
         self.ships[k].hurts.coming = Some(Coming { m: d.0, left: d.1, aim, side: n, at });
-        let side = dg::SIDES[n as usize];
-        self.tell_aboard(&self.ships[k], &format!("Meteoroid! It strikes the {side} in {:.0} s: get away from there and shut the doors.", d.1));
+        // (the warning over the view says where, when and what to do: no card says it too)
         self.tell_dangers(k, None);
     }
 
@@ -146,7 +146,6 @@ impl Server {
             self.ships[k].hurts.holes.insert(at.to_array());
         }
         self.ships[k].hurts.short = false;
-        self.tell_aboard(&self.ships[k], &format!("The {name} has a hole and leaks air: use a hull patch on it, or shut a door."));
         // (who stands there is hurt, and lives; only those aboard were warned)
         let riders = &self.ships[k].riders;
         for c in self.clients.iter_mut().filter(|c| riders.contains_key(&c.player.name) && !c.creative && !c.spectator && c.vitals.dead.is_none() && c.phys.pos.distance(mid) < DANGERS.meteoroid.near_m) {
@@ -228,14 +227,7 @@ impl Server {
             }
         };
         let Some(at) = from.get(n.pick(from.len(), 7)).copied() else { return };
-        let robot = self.has_robot(s);
-        let title = match what {
-            Broken::Coolant => "Coolant leak: the ship slows",
-            Broken::Short if self.spare_air(s, at.to_array()) => "Short circuit: the spare runs",
-            Broken::Short => "Short circuit: the air runs out",
-        };
-        let how = if robot { "Your builder robot mends it".to_string() } else { format!("Repair it by hand; a {} is quicker", what.part()) };
-        self.card_aboard(s, title, &how);
+        // (no card: what is broken stands on the screen with what to do until it is mended, `hud::danger`)
         self.ships[k].hurts.faults.push(Fault { at: at.to_array(), what, work: f.by_hand, age: 0.0 });
         self.tell_dangers(k, None);
     }
@@ -275,7 +267,7 @@ impl Server {
     /// Those aboard ship `s` told of something that just happened to it.
     fn card_aboard(&self, s: &Ship, title: &str, line: &str) {
         for c in self.clients.iter().filter(|c| s.pilot == Some(c.player.id) || s.riders.contains_key(&c.player.name)) {
-            c.link.send(crate::voyage::card(title, line));
+            c.link.send(ToClient::Notice(Notice::new(Tone::Good, "danger", title, line)));
         }
     }
 
@@ -331,7 +323,7 @@ impl Server {
             return true;
         }
         if !has {
-            c.link.send(ToClient::Chat("An air leak: it takes a hull patch (rubber and a hull panel).".into()));
+            c.tell(Notice::new(Tone::Bad, "leak", "Air leaks out here", "Use a hull patch on it: rubber and a hull panel"));
             return true;
         }
         if !c.creative && items::take(&mut c.slots, *dg::PATCH_ID, 1) {

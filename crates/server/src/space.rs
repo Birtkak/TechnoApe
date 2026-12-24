@@ -4,6 +4,7 @@
 //! `Flight` to another body with its cargo, which lands when its time is up, whoever is looking. Satellites work by the clock: one
 //! surveys, one warns, one beams power to rectennas (`beam`); mission control's panel says what flies and what a gantry still lacks.
 //! Kept beside the save as `<save>.space`. shortcut: not recorded, as the prospecting drills are not.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::instruments::{Panel, Sheet};
 use engine::orbit::{self, Does, Orbit, Payload, Sat, Shape, Way, SEEN_BLOCKS};
@@ -334,7 +335,7 @@ impl Server {
         let (down, up): (Vec<Sat>, Vec<Sat>) = std::mem::take(&mut self.space.kept.sats).into_iter().partition(|s| s.until <= now);
         self.space.kept.sats = up;
         for s in &down {
-            self.say(format!("The {} is out of fuel and burnt up: launch another", orbit::of(s.kind).name));
+            self.announce(Notice::new(Tone::Care, "satellite", format!("The {} burnt up", orbit::of(s.kind).name), "It ran out of fuel. Launch another"));
         }
         if !down.is_empty() {
             self.tell_satellites(None);
@@ -562,7 +563,7 @@ impl Server {
         }
         if let Ready::Lacks(_, why) = self.ready(b) {
             let (from, to) = (&self.world.bodies[b.body as usize].name, &self.world.bodies[self.bound_for(b) as usize].name);
-            self.say(format!("The cargo route from {from} to {to} has stopped. It needs: {}", why.join("; ")));
+            self.announce(Notice::new(Tone::Care, format!("route:{from}:{to}"), format!("{from} to {to} has stopped"), format!("It needs {}", why.join(", "))));
         }
     }
 
@@ -570,7 +571,7 @@ impl Server {
     pub(super) fn near(&self, b: Block, line: &str) {
         let at = self.world.block_centre(b);
         for c in self.clients.iter().filter(|c| c.phys.pos.distance(at) < 200.0) {
-            c.link.send(ToClient::Chat(line.into()));
+            c.tell(Notice::told(Tone::Info, "gantry", line));
         }
     }
 
@@ -679,7 +680,7 @@ impl Server {
         if p.kind == Does::Supply && self.pad_for(b, self.bound_for(b)).is_some() {
             self.near(b, &line);
         } else {
-            self.say(line);
+            self.announce(Notice::told(Tone::Info, "launch", &line));
         }
     }
 
@@ -924,12 +925,12 @@ impl Server {
             }
             if f.kind == Does::Station {
                 let line = self.dock(f.gantry);
-                self.say(line);
+                self.announce(Notice::told(Tone::Info, "launch", &line));
                 continue;
             }
             if f.kind == Does::Fuel {
                 let line = self.dock_tanker(f.gantry.body, &f.cargo);
-                self.say(line);
+                self.announce(Notice::told(Tone::Info, "launch", &line));
                 // (with a landing pad on the ground the rocket and the tanker come home to fly again)
                 if let Some(pad) = self.pad_on(f.to) {
                     for i in [Some(orbit::of(Does::Fuel).item), ITEMS.named(orbit::ROCKET)].into_iter().flatten() {
@@ -972,7 +973,7 @@ impl Server {
                     }
                 }
                 self.lay(over(f.gantry, 1), over_n, (0, 0));
-                self.say(format!("A capsule is home at the launch gantry with {n} {what}"));
+                self.announce(Notice::new(Tone::Good, "launch", "A capsule is home", format!("It lies at the launch gantry with {n} {what}")));
                 continue;
             }
             let beacon = self.beacon(f.to);
@@ -980,7 +981,7 @@ impl Server {
             // (a pad taken away while a pod was on its way, and no beacon: beside the gantry's own side of that body is as good as any)
             let near = beacon.map_or_else(|| self.landing_site(i), |b| self.world.block_centre(b));
             let Some(at) = self.free_ground(i, near) else {
-                self.say(format!("No level ground to land on near the probe on {name}: the {} was lost", self.called(orbit::of(f.kind), f.to)));
+                self.announce(Notice::new(Tone::Bad, "launch", format!("The {} was lost", self.called(orbit::of(f.kind), f.to)), format!("No level ground by the probe on {name}")));
                 continue;
             };
             let m = BLOCKS.id(if f.kind == Does::Probe { "luna probe lander" } else { "landed pod" });
@@ -998,13 +999,13 @@ impl Server {
                 let p = orbit::of(Does::Probe);
                 let secs = self.leg(p, f.to, f.gantry.body).map_or(p.trip, |l| l.0);
                 self.space.kept.flights.push(Flight { kind: Does::Probe, gantry: f.gantry, to: f.gantry.body, lands: now + secs, cargo });
-                self.say(format!("The {name} probe stands: {ores} ore bodies are on the map, its samples are home in {}", span(secs)));
+                self.announce(Notice::new(Tone::Good, "launch", format!("The {name} probe has landed"), format!("{ores} ores are on the map. Samples home in {}", span(secs))));
             } else {
                 for s in &f.cargo {
                     self.book(s.item, s.n as i64);
                 }
                 self.chests.insert(key(at), f.cargo.into_iter().map(Some).chain(std::iter::repeat(None)).take(items::CHEST_SLOTS).collect());
-                self.say(format!("A supply pod is down on {name}{}", if beacon.is_some() { ", beside the probe" } else { "" }));
+                self.announce(Notice::new(Tone::Good, "launch", format!("A supply pod is on {name}"), if beacon.is_some() { "It stands beside the probe" } else { "" }));
             }
         }
     }

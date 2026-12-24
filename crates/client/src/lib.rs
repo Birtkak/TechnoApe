@@ -52,9 +52,11 @@ mod pov;
 mod proxy;
 mod play;
 mod nav;
+mod notices;
 mod sights;
 mod rt;
 mod settings;
+mod sea_cull;
 mod sharp;
 mod site;
 mod settings_ui;
@@ -1130,7 +1132,6 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         hand_sent: None,
         struck: f64::MIN,
         struck_at: glam::DVec3::ZERO,
-        prospect_way: None,
         held_name: (usize::MAX, Instant::now()),
         vote: None,
         vote_btns: [[0.0; 4]; 2],
@@ -1317,6 +1318,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         cap_prev: false,
         title_note: None,
         chat: Vec::new(),
+        notices: Default::default(),
         typing: None,
         chat_scroll: 0,
         chat_rows: Vec::new(),

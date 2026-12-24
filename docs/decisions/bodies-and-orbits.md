@@ -972,7 +972,7 @@ large window, a telescope that maps the ores ahead) and pods that skip the wait.
 - The star telescope finds ore bodies of the world ahead as a survey satellite does (`Server::tell_ore`), the largest first; one that a hole would find nothing of is passed over.
 - The "large window" is no new block: `ship window`s side by side lose the bars between them.
 - Other players aboard one's own ship are drawn by their place in it: by their place in the world they trailed behind a ship at hundreds of metres a second.
-- Formats: `ToClient::Berth`, `ToServer::Sight` (last variants), `ToClient::Voyage` with the pace and the pods, `dangers::Told.faults`; PROTOCOL 0x7A_003B. Saved: the faults, behind bit 0 of
+- Formats: `ToClient::Berth`, `ToServer::Sight` (last variants), `ToClient::Voyage` with the pace and the pods, `dangers::Told.faults`; PROTOCOL 0x7A_003C. Saved: the faults, behind bit 0 of
   the flags. Block ids 3580 to 3589.
 Claude's defaults, for the developer to judge: every number in `data/voyage.toml` and `[fault]` in `data/dangers.toml`.
 

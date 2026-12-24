@@ -34,7 +34,7 @@ pub(crate) struct App {
     pub(crate) rt: Option<rt::Rt>,
     pub(crate) slots: ChunkSlots,
     /// Largest sea-quad side per mesh, from any quad on (`gpu::sea_runs`), by buffer place: how coarse far sea may be.
-    pub(crate) sea_big: std::collections::HashMap<u32, Vec<(u32, u8)>>,
+    pub(crate) sea_big: std::collections::HashMap<u32, Vec<crate::gpu::SeaRun>>,
     /// The bounce light (ADR 0022).
     pub(crate) gi: Option<gi::Gi>,
     pub(crate) world: World,
@@ -145,8 +145,6 @@ pub(crate) struct App {
     pub(crate) struck: f64,
     /// Where the last prospecting strike fell: its answer's knock plays there (ADR 0138).
     pub(crate) struck_at: glam::DVec3,
-    /// The last prospecting answer's way (degrees east of north), until when the compass shows it (ADR 0242), and its ore's colour.
-    pub(crate) prospect_way: Option<(f64, f64, [f32; 3])>,
     /// Effects (ADR 0031): particle pool and those drawn; held block's dip (from `start`; HUD fallback cube).
     pub(crate) fx: fx::Fx,
     /// The voxel models and this frame's draws of them (ADR 0047).
@@ -477,7 +475,9 @@ pub(crate) struct App {
     /// Title line under the name: why a join was refused or failed (bugs/2026-11-30_18-48-24-crash).
     pub(crate) title_note: Option<String>,
     /// The chat (ADR 0023): its lines with when they came, and the line being typed (T, or / for a command).
-    pub(crate) chat: Vec<(Instant, String)>,
+    pub(crate) chat: Vec<(Instant, String, bool)>,
+    /// The cards of what just happened (`notices`).
+    pub(crate) notices: crate::notices::Notices,
     pub(crate) typing: Option<String>,
     /// While the chat is open (bugs/2026-11-25_19-51-24): rows the wheel scrolled back, and the rows drawn last
     /// frame (box, line in `chat`) for a click on a place; whether the cursor is free now (None: not set yet).

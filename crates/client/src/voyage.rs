@@ -34,6 +34,19 @@ impl App {
         }
     }
 
+    /// The look on the nearest block of a ship in flight whose name begins with `name`.
+    pub(crate) fn look_aboard(&mut self, name: &str) {
+        let up = phys::up(&self.world, self.me.pos);
+        let eye = self.me.pos + up * self.eye_h();
+        let near = self.world.rigid.decks.iter().filter_map(|id| self.world.rigid.get(*id)).flat_map(|b| {
+            let (d, n) = (b.dims, b.cells.len() as i32);
+            (0..n).map(move |k| IVec3::new(k % d.x, k / d.x % d.y, k / (d.x * d.y))).filter(move |c| BLOCKS.get(b.cell(*c)).is_some_and(|m| m.name.starts_with(name))).map(move |c| b.to_world(c.as_dvec3() + DVec3::new(0.5, 0.5, 0.3)))
+        });
+        let Some(to) = near.min_by(|a, b| a.distance(eye).total_cmp(&b.distance(eye))).map(|p| (p - eye).normalize()) else { return self.note(format!("no {name} aboard")) };
+        let (f, d) = (phys::tangent(self.me.fwd, up, self.me.fwd), phys::tangent(to, up, self.me.fwd));
+        (self.turn, self.pitch) = (f.cross(d).dot(up).atan2(f.dot(d)), to.dot(up).clamp(-1.0, 1.0).asin());
+    }
+
     /// Whether this player lies in a sleeping pod of a ship.
     fn in_pod(&self) -> bool {
         self.berth.is_some_and(|b| self.world.rigid.get(b.body).is_some_and(|r| is_pod(r.cell(IVec3::from_array(b.cell)))))

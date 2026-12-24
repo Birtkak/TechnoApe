@@ -189,7 +189,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   metres ahead (40 if left out) now, as a storm's strike would, and says what it met. Film it: `run=play save=0 time=900 seconds=40
   acts="1:say:/weather storm" gif=out/storm.gif`.
 - The sea follows its water (a new world's, generation 39 on): `/sea 3` in creative brings the water for it to stand 3 m over where it first stood, `/sea
-  -5` takes it away, `/sea 0` sets it back, `/sea` says where it stands. It moves by itself, some three minutes for 3 m, and the chat warns first; low
+  -5` takes it away, `/sea 0` sets it back, `/sea` says where it stands. It moves by itself, some three minutes for 3 m, and a card warns first; low
   ground floods, shut rooms stay dry. `sea=3` starts a run with it there, to look at.
 - Sky sights: `/weather fog`, `/weather hail` and `/weather rainbow` (stand with your back to a low sun) bring them at once, `/weather auto`
   lets them come by themselves; F10 has "A comet, the next bright one" and "A night of shooting stars". Pictures: `fog=0..1`,
@@ -488,7 +488,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `data/fluids.toml` (oil, liquid nitrogen, ...). Shift and right click with a bucket that holds a liquid on the cell beside a pipe or
   tank pours it into that line, filling it no higher than the cell it is poured at (what does not fit stays in the bucket); right
   click with an empty or part full bucket there scoops from the line. A line that holds one liquid refuses another ("the line holds
-  oil: drain it before water goes in", in the chat): scoop it dry and it takes any. A liquid hotter than the line takes is refused too:
+  oil: drain it before water goes in", on a card): scoop it dry and it takes any. A liquid hotter than the line takes is refused too:
   a copper pipe (bare, lagged, clear, a radiator) to 250 °C, a steel tank or a boiler's inlet to 450 °C, so lava and molten metals stay
   out of copper; a pipe that would join two lines of two liquids, or a copper pipe onto a line too hot for it, is not laid. A liquid's
   pressure is its head times its density (oil presses 0.85 of water); a viscous one runs slower. Pumps lift only water and steam is
@@ -536,7 +536,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - What uses the planet's gravity ([draft]): the `gravity rail` (6 steel ingots round a bronze ingot, `["S S", "SBS", "S S"]`, make 16) lies and turns as the rail does, straight or up a
   block only; a cart on it falls by the true pull and loses nothing, so along a straight tunnel between two points (a chord through the rock, deepest in its middle) a
   cart let go at one end coasts to near the other with no power in pi sqrt(R / g) (44 s on the 4 km Terra, 63 s on the 8 km one). The `gravimeter` (`["PGP", "WSW", "PPP"]`:
-  steel plates, glass, copper wire, a steel ingot): placed, the place button on it says in chat the pull there, the planet's mean and the difference in mm/s2 (dense ore
+  steel plates, glass, copper wire, a steel ingot): placed, the place button on it says on a card the pull there, the planet's mean and the difference in mm/s2 (dense ore
   under it reads more, soil and caves less) and which way the ground pulls most; move it and read again. The `balloon` (`["RRR", "RFR", "FSF"]`: rubber, plant fibre, sand):
   placed, the place button on it with a `hydrogen tank` in hand fills it (the tank comes back empty) and you stand in its basket; it climbs to where the air holds it (about
   1 km up, under the 1,500 m where breath ends) and drifts with the wind; back vents hydrogen to come down, forward lets its 10 kg of ballast go to climb; its box says height, pressure and temperature every
@@ -759,8 +759,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - **Cargo routes:** a **landing pad** (a chest) on the other body takes the supply pod with its rocket whole, so both can fly again: the way back costs
   propellant alone. A gantry and a pad on Terra and on Luna, belts from pad to gantry, and goods go round by themselves. A
   rocket fed by belts leaves when it is full, or after five minutes with what it has; closed by hand it goes at once. A full pad holds the
-  next rocket on the ground until there is room. A route with no launch for 15 minutes says in
-  the chat what it is missing.
+  next rocket on the ground until there is room. A route with no launch for 15 minutes says on
+  a card what it is missing.
 - **Other planets:** **Fly somewhere else** on a gantry's card lists the worlds a carrier rocket reaches from there, the nearest first, with the time; click one. To begin with
   it is the moon (Mars: 20 min and 48 canisters). Send a probe
   first, or build a landing pad there. Give each destination a gantry of its own.
@@ -857,7 +857,7 @@ ordinary and `play` builds have no hooks at all.
 - **Cost:** none without the feature. With it and no GUI: a connection check (a lap also a small allocation, freed) a zone, about 50 a frame and tick. Connected: well under a
   microsecond a zone, and the GUI's memory grows with the capture.
 - The inventory's mouse (ADR 0529, Minecraft's with Mouse Tweaks): a click lifts a stack and puts it, on another item it swaps and that one is held; right click half, put one; a left drag spreads, a right drag gives one a slot and one more each time over it; shift-click sends a stack across, shift held with the button down every slot passed; the wheel over a slot sends one across (down) or brings one back (up; into a crafting cell from the pack); two quick clicks gather; Q over a slot drops one of it (Sprint held: the stack); a hotbar key over a slot swaps. Off-screen: `point_slot:k`, `press`, `rpress`, `release`, `sclick`, `wheel:1` / `wheel:-1`.
-- Prospecting: a pick or hammer in hand shows over the hotbar what it looks for; Shift and the wheel change it (acts `seek:up`, `seek:down`): any ore, or one of those that form on this body and the tool is good enough for (`data/prospecting.toml`). The choice is kept in the settings file (`prospect_for`). A strike on bare rock answers a line an ore, in the ore's colour, nearest first: `Iron 200m EAST, 21m DOWN`, from where you stand; `Iron 21m DOWN` when you stand over it; `(under water)` for a patch in a lake bed. Any names the three nearest ores and always iron and tin; one ore alone names its nearest patch at the ground and its nearest deep vein. It hears 80 times the tool's range (flint 1,280 m). The nearest's exact way stays on the compass 30 s. The gravimeter's line says what its reading means and where to set it down next.
+- Prospecting: a pick or hammer in hand shows over the hotbar what it looks for; Shift and the wheel change it (acts `seek:up`, `seek:down`): any ore, or one of those that form on this body and the tool is good enough for (`data/prospecting.toml`). The choice is kept in the settings file (`prospect_for`). A strike on bare rock answers on a card at the bottom left, a line an ore, in the ore's colour, nearest first: `Iron 200m EAST, 21m DOWN`, with an arrow and a distance that follow you as you walk; `Iron 21m DOWN` when you stand over it; `(under water)` for a patch in a lake bed. Any names the three nearest ores and always iron and tin; one ore alone names its nearest patch at the ground and its nearest deep vein. It hears 80 times the tool's range (flint 1,280 m). The nearest's exact way stays on the compass as long as you go there (20 s, or up to five minutes). The gravimeter's line says what its reading means and where to set it down next.
 
 ## The space elevator ([draft])
 - Build the anchor within 10 degrees of the equator (on Luna: of the middle of her near side): 7 x 7 x 3 `anchor footing`, with a `space
@@ -879,7 +879,7 @@ ordinary and `play` builds have no hooks at all.
 - Docked at its yard a ship fills its tanks from the store (canisters or fusion cells). "Shipyard" on that screen then sets it down as blocks, to repair it or build it bigger.
 - **Build a ship from a plan** (ADR 0626): use a `building plan` on a cockpit in the berth and the whole ship is saved on it, up to 65,536 blocks. Use the drawn
   plan on the berth and the cranes build that ship across the middle of it, where there is room nearest to where you point: you see the finished ship through, and robots bring
-  its blocks from the store. What the store lacks comes up by itself once it lies in the elevator's hold; the chat and the control desk say what that is. The cranes put down 4 blocks
+  its blocks from the store. What the store lacks comes up by itself once it lies in the elevator's hold; a card and the control desk say what that is. The cranes put down 4 blocks
   a second at the first stage and 16 at the last, and one more for each `builder robot` in the yard's store (32 at most). Pointed at a ship that lost blocks, its plan makes it
   whole again. A drawn plan used on the control desk stops the cranes. A ship saved on the ground can be built in the yard too, and in creative it costs nothing.
 - **A small ship on a big one** (ADR 0628): put a `docking clamp` on top of the hull of a ship that is too big to land, with room over it. At the helm of a small ship

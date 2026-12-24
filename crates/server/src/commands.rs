@@ -695,7 +695,12 @@ impl Server {
         self.world.time
     }
 
-    /// One line to everyone's chat.
+    /// A card on everyone's screen.
+    pub(super) fn announce(&self, n: engine::notice::Notice) {
+        self.clients.iter().for_each(|c| c.tell(n.clone()));
+    }
+
+    /// One line to everyone's chat: a player's words, or who comes, goes, sleeps or dies. News of the world is a card (`announce`).
     pub(super) fn say(&self, line: String) {
         for c in &self.clients {
             c.link.send(ToClient::Chat(line.clone()));

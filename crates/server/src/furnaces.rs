@@ -1,4 +1,5 @@
 //! Server: furnaces in the world (ADR 0141): their slots, fires and work, stepped every tick.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::furnace::Furnace;
 use engine::recipes::{mass, RECIPES};
@@ -123,7 +124,7 @@ impl Server {
         let c = &mut self.clients[i];
         if c.fire_said == 0 || self.tick >= c.fire_said + 3 * TICK_HZ as u64 {
             c.fire_said = self.tick.max(1);
-            c.link.send(ToClient::Chat(why.into()));
+            c.tell(Notice::told(Tone::Care, "fire", why));
         }
     }
 

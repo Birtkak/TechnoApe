@@ -14,6 +14,8 @@ pub(super) struct Lists {
     pub sea_args: Vec<DrawIndexed>,
     /// How far each of `sea_args` is.
     pub sea_dist: Vec<f32>,
+    /// The layers the water of each lies between.
+    pub sea_span: Vec<[f32; 2]>,
     pub insts: Vec<rt::Inst>,
     pub nquads: u64,
     /// How many of `args` ask for their light texels, and how many have a depth prepass of their own.
@@ -28,6 +30,7 @@ impl App {
         let mut args: Vec<(f32, DrawIndexed)> = Vec::with_capacity(draws.len());
         let mut sea_args: Vec<DrawIndexed> = Vec::new();
         let mut sea_dist: Vec<f32> = Vec::new();
+        let mut sea_span: Vec<[f32; 2]> = Vec::new();
         let mut cut_args: Vec<(f32, DrawIndexed)> = Vec::new();
         let mut fluff_args: Vec<(f32, DrawIndexed)> = Vec::new();
         let mut glass_args: Vec<(f32, DrawIndexed)> = Vec::new();
@@ -100,6 +103,10 @@ impl App {
                 let big = self.sea_big.get(&d.off).map_or(32, |r| crate::gpu::sea_big(r, d.len - d.water));
                 let (start, n) = crate::gpu::sea_grid(d.dist, px, self.world.bodies[k.body as usize].radius, k.level, big);
                 sea_dist.push(d.dist);
+                // (a layer over a coarse cell's top, where that is solid)
+                let span = self.sea_big.get(&d.off).map_or([0, 33], |r| crate::gpu::sea_span(r, d.len - d.water));
+                let layer = |cells: i8| (base[2] + ((cells as i32) << k.level)) as f32;
+                sea_span.push([layer(span[0]), layer(span[1]) + 1.0]);
                 // (a chunk's 32^3 cells never hold QUAD_INDEX sea quads)
                 debug_assert!(d.water <= QUAD_INDEX);
                 let pieces = crate::gpu::sea_pieces(start, n, k.level, big);
@@ -125,7 +132,7 @@ impl App {
         let glass_args: Vec<DrawIndexed> = glass_args.into_iter().map(|a| a.1).skip(far).collect();
         still_args.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         let still_args: Vec<DrawIndexed> = still_args.into_iter().map(|a| a.1).take(MAX_CHUNKS).collect();
-        Lists { table, args, cut_args, fluff_args, glass_args, still_args, sea_args, sea_dist, insts, nquads, asks, pre }
+        Lists { table, args, cut_args, fluff_args, glass_args, still_args, sea_args, sea_dist, sea_span, insts, nquads, asks, pre }
     }
 }
 
