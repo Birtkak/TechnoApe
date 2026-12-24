@@ -411,9 +411,11 @@ fn ground_seen(world: &World, pos: DVec3, mut seen: Option<&mut Vec<(Block, bool
 /// points 0.3 m apart across, 0.45 m up: a turned edge may poke between by a few cm.
 pub fn in_a_body(world: &World, pos: DVec3) -> bool {
     // (a shipyard's frame is as solid as its floor, `yardframe`)
-    if world.frames.hits(pos) {
-        return true;
-    }
+    world.in_frame(pos) || in_a_ship(world, pos)
+}
+
+/// `in_a_body` without the shipyards' frames.
+fn in_a_ship(world: &World, pos: DVec3) -> bool {
     // (a loose stack, ADR 0341, is walked through and over: it is taken by walking to it, and never bars the way)
     let mut near = world.rigid.list.iter().filter(|b| b.loose.is_none() && b.shape.as_ref().is_some_and(|s| (b.pos - pos).length_squared() < (s.radius + HEIGHT + 1.0).powi_same(2))).peekable();
     if near.peek().is_none() {
@@ -486,6 +488,11 @@ fn slide(world: &World, pos: &mut DVec3, d: DVec3) -> bool {
     let lines = |p: DVec3| world.lines.clearance(world, p, WIDTH * 0.5, HEIGHT);
     let now = lines(*pos);
     if now < 0.0 && !in_ground(world, *pos + d) && !in_a_body(world, *pos + d) && lines(*pos + d) >= now {
+        *pos += d;
+        return false;
+    }
+    // nor does a shipyard's frame, whose new parts may come where one floats: deep in one, every way is free of it
+    if world.in_frame(*pos) && !in_ground(world, *pos + d) && !in_a_ship(world, *pos + d) && lines(*pos + d) >= now.min(0.0) {
         *pos += d;
         return false;
     }
@@ -992,7 +999,7 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     // (on the ground only: Shift in the air keeps the air move whole; on a ladder it is the way down)
     let crouch = crouches(inp, sub) && p.on_ground && hook.is_none();
     // (a shipyard's frame is climbed by walking into it, and round an edge over the head: `yardframe`)
-    let grips = !flying && !on_ladder(world, p.pos) && world.frames.climbs(p.pos, fwd, up);
+    let grips = !flying && !on_ladder(world, p.pos) && world.frames.climbs(p.pos, fwd, up) && !(p.on_ground && !world.frames.hits(p.pos + fwd * 0.2)) && !world.on_ship(p.pos);
     let ladder = !flying && (grips || on_ladder(world, p.pos));
     let under_edge = grips && world.frames.hits(p.pos + up * 0.1);
     if flying {

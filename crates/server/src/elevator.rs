@@ -308,7 +308,7 @@ impl Server {
     }
 
     /// Every tether that hangs, for the clients to draw.
-    fn hung(&self) -> Vec<tether::Hung> {
+    pub(super) fn hung(&self) -> Vec<tether::Hung> {
         let cabin = |b: Block| self.lifters.rides.iter().find(|r| r.at == b).map(|r| tether::Cabin { rider: r.rider, from: r.from.to_array(), up: r.up, speed: if r.down { -r.speed } else { r.speed } });
         let up = self.lifters.list.iter().filter(|e| e.1.stage > 0);
         up.map(|(k, e)| (unkey(*k), k, e.stage)).map(|(at, k, stage)| tether::Hung { at, stage, sent: self.lifters.sent.get(k).copied().unwrap_or(0), cabin: cabin(at) }).collect()

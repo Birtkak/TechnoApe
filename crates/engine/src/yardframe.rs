@@ -142,6 +142,8 @@ impl Slab {
 #[derive(Clone, Debug)]
 struct Frame {
     of: (Block, i32),
+    /// A point in its porch's plates: the body that has it is the yard, every other a ship.
+    porch: DVec3,
     up: DVec3,
     ball: (DVec3, f64),
     parts: Vec<((DVec3, f64), Vec<Slab>)>,
@@ -153,6 +155,10 @@ fn ball(slabs: &[Slab]) -> (DVec3, f64) {
     let (lo, hi) = slabs.iter().fold((DVec3::MAX, DVec3::MIN), |(a, b), s| (a.min(s.mid - reach(s)), b.max(s.mid + reach(s))));
     let mid = (lo + hi) * 0.5;
     (mid, slabs.iter().map(|s| s.mid.distance(mid) + s.r).fold(0.0, f64::max))
+}
+
+fn porch(y: &Yard) -> DVec3 {
+    y.middle + y.along * (YARD_PORCH as f64 * 0.5) - y.up * 0.5
 }
 
 impl Frame {
@@ -167,7 +173,7 @@ impl Frame {
         let parts: Vec<_> = all.into_iter().map(|s| (ball(&s), s)).collect();
         // (the tall thin tower apart, the ball is the yard's)
         let far = parts.iter().map(|p| p.0 .0.distance(y.middle) + p.0 .1).fold(0.0, f64::max);
-        Frame { of, up: y.up, ball: (y.middle, far), parts }
+        Frame { of, porch: porch(y), up: y.up, ball: (y.middle, far), parts }
     }
 }
 
@@ -203,7 +209,8 @@ impl Frames {
         if self.0.is_empty() {
             return None;
         }
-        self.met(pos, crate::phys::WIDTH + 0.6, crate::phys::HEIGHT).or_else(|| self.0.iter().find_map(|f| self.met(pos - f.up * HOLDS, crate::phys::WIDTH, HOLDS)))
+        // (and a hand over the head: whoever goes back under an edge to get round it)
+        self.met(pos, crate::phys::WIDTH + 0.6, crate::phys::HEIGHT + 0.25).or_else(|| self.0.iter().find_map(|f| self.met(pos - f.up * HOLDS, crate::phys::WIDTH, HOLDS)))
     }
 
     /// Whether one at `pos` who looks along `fwd` (level) has a part before the hands or over the head to climb by.
@@ -213,15 +220,25 @@ impl Frames {
 }
 
 impl World {
+    /// Whether a player with its feet at `pos` is in a yard's frame. One aboard a ship never is: the ship passes through the frame and takes them along.
+    pub fn in_frame(&self, pos: DVec3) -> bool {
+        self.frames.hits(pos) && !self.on_ship(pos)
+    }
+
+    /// Whether `pos` is aboard a body that is no yard.
+    pub fn on_ship(&self, pos: DVec3) -> bool {
+        self.rigid.deck(pos).is_some_and(|b| !self.frames.0.iter().any(|f| { let l = b.to_local(f.porch); l.cmpge(DVec3::ZERO).all() && l.cmplt(b.dims.as_dvec3()).all() }))
+    }
+
     /// The yards that hang now: only what changed is made anew.
     pub fn set_frames(&mut self, hung: &[Hung]) {
         let now: Vec<(Block, i32)> = hung.iter().filter(|h| h.fits() && (h.at.body as usize) < self.bodies.len()).map(|h| (h.at, RULES.stages[h.stage as usize - 1].yard)).collect();
-        if now.len() == self.frames.0.len() && now.iter().zip(&self.frames.0).all(|(n, f)| *n == f.of) {
-            return;
-        }
         let frames = now.into_iter().filter_map(|of| {
             let t = Tether::of(self, of.0.body as usize).ok()?;
-            Some(self.frames.0.iter().find(|f| f.of == of).cloned().unwrap_or_else(|| Frame::new(of, &tether::yard(self, of.0, t.balance))))
+            let y = tether::yard(self, of.0, t.balance);
+            // (its place too: an anchor taken apart hangs its yard elsewhere)
+            let same = self.frames.0.iter().find(|f| f.of == of && f.porch.distance_squared(porch(&y)) < 1e-6);
+            Some(same.cloned().unwrap_or_else(|| Frame::new(of, &y)))
         }).collect();
         self.frames = Frames(frames);
     }

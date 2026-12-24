@@ -742,6 +742,30 @@ fn the_yards_frame_is_walked_and_climbed() {
         stood += 1;
     }
     assert_eq!(stood, 3);
+    // one deep in a part (it came where they floated) walks out of it
+    let mut p = Player::at(tower + y.up * 12.0, across);
+    assert!((0..=16).all(|k| s.world.in_frame(p.pos + y.up * (0.25 * k as f64))));
+    for _ in 0..(20.0 / phys::DT) as usize {
+        phys::step(&s.world, &mut p, &Input { mv: [0.0, 1.0], fwd: across.as_vec3().to_array(), ..Default::default() }, phys::DT);
+    }
+    assert!(!phys::blocked(&s.world, p.pos), "{:?}", p.pos - tower);
+    // a ship goes through the frame, and so does who stands on it
+    let (stone, dims) = (BLOCKS.id("stone"), glam::IVec3::new(9, 9, 1));
+    let rot = glam::DQuat::from_mat3(&glam::DMat3::from_cols(y.along, y.up.cross(y.along), y.up));
+    let deck = tower + y.up * 12.0;
+    let mut cells = vec![stone; 81];
+    cells[0] = BLOCKS.id("cockpit");
+    let id = s.world.rigid.spawn(dims, cells, deck, rot, true);
+    s.world.rigid.get_mut(id).unwrap().shape();
+    s.world.rigid.decks.push(id);
+    let feet = deck + y.up * 0.51;
+    assert!(s.world.frames.hits(feet));
+    assert!(s.world.on_ship(feet), "aboard");
+    assert!(!phys::blocked(&s.world, feet));
+    let mut p = Player::at(feet, across);
+    (0..120).for_each(|_| { phys::step(&s.world, &mut p, &Input { fwd: across.as_vec3().to_array(), ..Default::default() }, phys::DT); });
+    assert!(p.pos.distance(feet) < 0.1, "{}", p.pos.distance(feet));
+    s.world.rigid.decks.retain(|d| *d != id);
     // the berth and what is built round it stay free
     for x in 0..long as i32 {
         for w in [-20.0, 0.0, 20.0] {
