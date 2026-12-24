@@ -1229,7 +1229,7 @@ seconds=8
         let fired = RECIPES.work_making(id("crucible")).unwrap();
         assert!(fired.input == (id("raw crucible"), 1) && !fired.crucible && fired.heat <= RECIPES.furnace(id("campfire")).unwrap().top);
         // (the induction furnace has its own pot: a machine's work wants none)
-        assert!(RECIPES.works.iter().all(|w| w.crucible == (w.mould.is_some() || w.machine.is_none() && ["copper ingot", "copper nugget", "tin ingot", "bronze ingot", "lead ingot", "solder"].iter().any(|&n| w.out.0 == id(n)))));
+        assert!(RECIPES.works.iter().all(|w| w.crucible == (w.mould.is_some() || w.machine.is_none() && ["copper ingot", "copper nugget", "gold nugget", "tin ingot", "bronze ingot", "lead ingot", "solder"].iter().any(|&n| w.out.0 == id(n)))));
         // ADR 0323: a mould a shape, of clay raw (the small ones by hand, the pick's arch and the saw's row at a
         // bench), fired at a campfire's heat into the mould
         let campfire = RECIPES.furnace(id("campfire")).unwrap().top;
