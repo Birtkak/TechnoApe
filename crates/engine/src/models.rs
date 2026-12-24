@@ -391,11 +391,13 @@ impl Model {
         let (shift, turn) = clip.map_or((Vec3::ZERO, Vec3::ZERO), |c| sample(c, &p.name, t));
         let pivot = Vec3::from(p.pivot);
         let turn = (turn + Vec3::from(p.turn)) * (std::f32::consts::PI / 180.0);
-        let local = Mat4::from_translation(Vec3::from(p.at.map(|v| v as f32)) + pivot + shift)
-            * Mat4::from_rotation_z(turn.z)
-            * Mat4::from_rotation_y(turn.y)
-            * Mat4::from_rotation_x(turn.x)
-            * Mat4::from_translation(-pivot);
+        let at = Vec3::from(p.at.map(|v| v as f32)) + shift;
+        // (most parts are not turned)
+        let local = if turn == Vec3::ZERO {
+            Mat4::from_translation(at)
+        } else {
+            Mat4::from_translation(at + pivot) * Mat4::from_rotation_z(turn.z) * Mat4::from_rotation_y(turn.y) * Mat4::from_rotation_x(turn.x) * Mat4::from_translation(-pivot)
+        };
         let m = match self.up[i] {
             Some(k) => self.place(k, clip, t, out) * local,
             None => local,
@@ -639,15 +641,23 @@ impl Model {
 
 /// A part's move and turn at t in a clip: held before its first key and after its last, eased between.
 pub fn sample(c: &Clip, part: &str, t: f32) -> (Vec3, Vec3) {
-    let mut keys: Vec<&Key> = c.key.iter().filter(|k| k.part == part).collect();
-    keys.sort_by(|a, b| a.t.total_cmp(&b.t));
-    let val = |k: &Key| (Vec3::from(k.shift), Vec3::from(k.turn));
-    let Some(first) = keys.first() else { return (Vec3::ZERO, Vec3::ZERO) };
-    let Some(n) = keys.iter().position(|k| k.t > t) else { return val(keys.last().unwrap()) };
-    if n == 0 {
-        return val(first);
+    // (the last key up to t and the first past it, with no list made: a factory asks some 10,000 times a frame)
+    let (mut a, mut b): (Option<&Key>, Option<&Key>) = (None, None);
+    for k in c.key.iter().filter(|k| k.part == part) {
+        if k.t > t {
+            if b.is_none_or(|b| k.t < b.t) {
+                b = Some(k);
+            }
+        } else if a.is_none_or(|a| k.t >= a.t) {
+            a = Some(k);
+        }
     }
-    let (a, b) = (keys[n - 1], keys[n]);
+    let val = |k: &Key| (Vec3::from(k.shift), Vec3::from(k.turn));
+    let (a, b) = match (a, b) {
+        (Some(a), Some(b)) => (a, b),
+        (Some(k), None) | (None, Some(k)) => return val(k),
+        (None, None) => return (Vec3::ZERO, Vec3::ZERO),
+    };
     let f = (t - a.t) / (b.t - a.t);
     let f = match a.ease {
         Ease::Linear => f,
@@ -893,6 +903,34 @@ pub fn mesh(part: &Part) -> Vec<Quad> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `sample` finds the keys that a list of the part's keys in order would give, in any order and with two at one time.
+    #[test]
+    fn a_sample_is_what_the_sorted_keys_give() {
+        let slow = |c: &Clip, part: &str, t: f32| {
+            let mut keys: Vec<&Key> = c.key.iter().filter(|k| k.part == part).collect();
+            keys.sort_by(|a, b| a.t.total_cmp(&b.t));
+            let val = |k: &Key| (Vec3::from(k.shift), Vec3::from(k.turn));
+            let Some(n) = keys.iter().position(|k| k.t > t) else { return keys.last().map_or((Vec3::ZERO, Vec3::ZERO), |k| val(k)) };
+            if n == 0 {
+                return val(keys[0]);
+            }
+            let (a, b) = (keys[n - 1], keys[n]);
+            let f = (t - a.t) / (b.t - a.t);
+            let f = [f, f * f * (3.0 - 2.0 * f), 0.0][a.ease as usize];
+            (val(a).0.lerp(val(b).0, f), val(a).1.lerp(val(b).1, f))
+        };
+        assert_eq!([Ease::Linear, Ease::Smooth, Ease::Step].map(|e| e as usize), [0, 1, 2]);
+        let key = |k: usize, part: &str, t: f32| Key { part: part.into(), t, shift: [k as f32, 0.0, 1.0], turn: [0.0, 10.0 * k as f32, 0.0], ease: [Ease::Linear, Ease::Smooth, Ease::Step][k % 3] };
+        let times = [0.5, 2.0, 1.0, 1.0, 0.5, 3.0, 2.0, 1.5];
+        let c = Clip { name: "c".into(), length: 3.0, looping: false, key: times.iter().enumerate().flat_map(|(k, t)| [key(k, "a", *t), key(k + 3, "b", 3.0 - t)]).collect() };
+        for part in ["a", "b", "none"] {
+            for k in 0..70 {
+                let t = k as f32 * 0.05;
+                assert_eq!(sample(&c, part, t), slow(&c, part, t), "{part} at {t}");
+            }
+        }
+    }
 
     fn palette() -> Palette {
         Palette::parse("[[colour]]\nname = \"stone\"\nrgb = \"#808080\"\n\n[[colour]]\nname = \"copper\"\nrgb = \"#b87333\"\n").unwrap()

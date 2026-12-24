@@ -2826,7 +2826,8 @@ impl Models {
                 run.prev = ct;
             }
             let ci = s.clip.as_deref().and_then(|c| l.model.clips.iter().position(|k| k.name == c)).or_else(|| l.model.clips.iter().position(|c| c.name == "idle"));
-            let poses = l.model.pose(ci.map(|c| l.model.clips[c].name.as_str()), ct as f32);
+            // (only for one with a point asked for: most of a factory's have none)
+            let poses = std::cell::OnceCell::new();
             // (the shown model's cells in the view's square frame, as it is drawn)
             let [o, x, y, z] = if self.spec.is_some() && self.cells.contains(&b) { view_axes(world, b) } else { cell_axes(world, b) };
             let lean = lean(world, b);
@@ -2834,7 +2835,7 @@ impl Models {
                 let p = lean.transform_point3(FLOOR + (p - FLOOR) * l.scale);
                 o + x * p.x as f64 + y * p.y as f64 + z * p.z as f64
             };
-            let point = |n: Option<&str>| place(n.and_then(|n| l.model.point_at(&poses, n)).unwrap_or(FLOOR));
+            let point = |n: Option<&str>| place(n.and_then(|n| l.model.point_at(poses.get_or_init(|| l.model.pose(ci.map(|c| l.model.clips[c].name.as_str()), ct as f32)), n)).unwrap_or(FLOOR));
             let body = &world.bodies[b.body as usize];
             let floor = body.layer_r(b.pos.z as f64);
             let at = |p: DVec3| crate::fx::At::point(b.body, p - body.centre, DVec3::ZERO, floor);
