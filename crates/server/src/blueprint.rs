@@ -453,7 +453,7 @@ impl Server {
         if act.cells.iter().any(|c| !self.avatar_reaches(i, c.0)) {
             let h = self.bots.marks.hands.entry(id).or_default();
             if undo { h.undo.push(act) } else { h.redo.push(act) }
-            return self.plan_says(i, "Some of it is out of robot coverage", "Leave the drone, or fly nearer first");
+            return self.plan_says(i, "Out of robot coverage", "Leave the drone, or fly nearer first");
         }
         // (a cell someone changed since is left as it is now)
         let cells: Vec<(Block, Goal)> = act.cells.into_iter().filter(|(b, _, to)| self.goal_of(*b).block == *to).map(|(b, g, _)| (b, g)).collect();

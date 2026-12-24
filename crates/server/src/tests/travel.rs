@@ -200,7 +200,7 @@ fn a_creative_player_sees_every_layer() {
         l.send(ToServer::Chat(m.into()));
         l.send(ToServer::Input(Input { fly: 1.0, ..Input::default() }));
         wait(s, 1.0);
-        drain(&l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("\n")
+        drain(&l).into_iter().filter_map(|m| m.told()).collect::<Vec<_>>().join("\n")
     };
     said(&mut s, "/playmode survival");
     assert!(said(&mut s, "/goto jupiter -7900").contains("creative's") && said(&mut s, "/goto jupiter storm").contains("creative's"));
