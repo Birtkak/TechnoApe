@@ -3223,7 +3223,7 @@ The arms, gangways, tower, hub, braces and wings round a yard were pictures one 
 - Only players meet it, and not one aboard a ship: ships pass through and take their passengers along, as dropped things and robots do; blocks may be set in it, and what moves by the clock (cranes, trolleys, the elevator's ring stations) is not solid.
 Rejected: blocks for the frame (some hundred thousand more in the yard's body, and none of its slanted arms); physics bodies (they would have to be held in orbit, and hit ships as they leave).
 
-### Huge ships fly the orbits all ships fly (ADR [number at merge], 2026-12-24)
+### Huge ships fly the orbits all ships fly (ADR 0662, 2026-12-24)
 A ship too big to land kept 10 km up over a world with air and no air braked it there, from before the air had an end. The air ends at 1,500 m now, so it needs no rules of its own.
 - **It goes round as low as any ship:** the autopilot ends its way 3,000 m up, as a small ship's; by hand it goes as low as 1,500 m, engines off, for as long as it likes. Too slow, it falls.
 - **With nobody at the helm the computer catches a fall:** it brings the ship to a path that stays 150 m or more over the air, on its own propellant, then shuts the engines off. A small
