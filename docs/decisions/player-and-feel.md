@@ -1152,7 +1152,7 @@ The developer: "every system to become more clear and concise that helps the pla
 - **Prospecting** answers on one card: an arrow that turns as you do, and the distance counted down as you walk; the choice of ore is as before (0600).
   The compass keeps the way as long as the card is followed, five minutes at most.
 - **A lift-off** speaks on its own panel only; those out of its hearing get one card.
-- Wire: `ToClient::Notice`, `ToClient::Needs`; PROTOCOL 0x7A_003A.
+- Wire: `ToClient::Notice`, `ToClient::Needs`; PROTOCOL 0x7A_003B.
 - Alternatives rejected: a new screen of messages (the developer wants one map and few screens); shorter chat lines (they still push away what players say).
 
 ### One map for all that is far away (ADR 0608, 2026-12-23)
