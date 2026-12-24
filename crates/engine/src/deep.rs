@@ -281,7 +281,7 @@ impl Deep {
     /// How the great storm rages at `d` `depth` m under the cloud tops, 0 to 1: a wall of racing cloud round a calmer eye, from
     /// just over the tops to under the thunder clouds.
     pub fn rage(&self, d: DVec3, depth: f64) -> f64 {
-        let ease = |x: f64| x.clamp(0.0, 1.0).powi(2) * (3.0 - 2.0 * x.clamp(0.0, 1.0));
+        let ease = |x: f64| x.clamp(0.0, 1.0).powi_same(2) * (3.0 - 2.0 * x.clamp(0.0, 1.0));
         let foot = self.deck.last().map_or(0.0, |k| k.to);
         let deep = ease((depth + RAGE_OVER) / RAGE_OVER) * (1.0 - ease((depth - foot) / RAGE_UNDER));
         if deep <= 0.0 {
@@ -374,7 +374,7 @@ impl World {
     pub fn storm_way(&self, b: usize) -> Option<DVec3> {
         let s = self.rows.get(b)?.deep.as_ref()?.storm?;
         let (lon, lat) = (s.at[0].to_radians() + self.gas_turn(b).1, (s.at[1] + 0.7 * s.half[1]).to_radians());
-        Some(DVec3::new(lon.cos() * lat.cos(), lon.sin() * lat.cos(), lat.sin()))
+        Some(DVec3::new(lon.cos_same() * lat.cos_same(), lon.sin_same() * lat.cos_same(), lat.sin_same()))
     }
 
     /// How far from the middle of gas body `b` nothing sinks any deeper, m: its row's bed, or where its gas is pressed to liquid metal
@@ -402,7 +402,7 @@ impl World {
 
     /// How far the bed under `p` turns in `dt` s, if `p` is on a gas planet's bed: its body, and radians about its pole (its frame stands still).
     pub fn bed_turn(&self, p: DVec3, dt: f64) -> Option<(usize, f64)> {
-        let i = (0..self.bodies.len()).find(|&i| self.bodies[i].gas && (p - self.bodies[i].centre).length_squared() < (self.gas_floor(i) + 0.1).powi(2))?;
+        let i = (0..self.bodies.len()).find(|&i| self.bodies[i].gas && (p - self.bodies[i].centre).length_squared() < (self.gas_floor(i) + 0.1).powi_same(2))?;
         self.rows.get(i)?.deep.as_ref()?;
         Some((i, self.gas_turn(i).0 * dt))
     }
@@ -439,7 +439,7 @@ mod tests {
     }
     /// A place `over` m over Jupiter's cloud tops at a latitude in degrees.
     fn place(w: &World, lat: f64, over: f64) -> DVec3 {
-        let (s, c) = lat.to_radians().sin_cos();
+        let (s, c) = lat.to_radians().sin_cos_same();
         w.bodies[J].centre + DVec3::new(c * 0.6, c * 0.8, s) * (w.bodies[J].radius + over)
     }
 
