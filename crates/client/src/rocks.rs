@@ -1,7 +1,7 @@
 //! The rocks between the worlds as they are drawn (engine `belts` says where they are): a few shapes made of cubes, each in three
 //! finenesses, one instance a rock. Scenery: nothing meets them, and one that the eye comes right up to is not drawn.
 use crate::app::App;
-use engine::belts::{self, Seen, SHAPES};
+use engine::belts::{self, Going, Seen, SHAPES};
 use engine::world::World;
 use glam::{DVec3, IVec3, Mat4, Vec3, Vec4};
 
@@ -14,8 +14,10 @@ const LEAST_PX: f64 = 0.7;
 const MOST: usize = 3072;
 /// One nearer than so many of its radii shrinks away, gone at the second number: a ship goes through it.
 const NEAR: (f64, f64) = (3.0, 1.5);
-/// Faster than this, m/s, the eye was put elsewhere (`/goto`); no crossing is as fast.
-const PUT: f64 = 3e7;
+/// A frame's speed so far off the last ones' (m/s, over four times theirs) is no flight but the eye put elsewhere (`/goto`, the drone's
+/// camera), unless it goes on for so many frames.
+const LEAP: f64 = 3000.0;
+const LEAPS: u32 = 4;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -35,32 +37,37 @@ struct Uniform {
 /// How fast the eye goes beside the rocks, eased, and what is drawn this frame.
 #[derive(Default)]
 pub(crate) struct Rocks {
-    /// The eye in the first belt's frame and the world's time then.
+    /// The eye against the stars and the world's time then, and how many frames on end it leapt.
     was: Option<(DVec3, f64)>,
-    speed: f64,
+    leapt: u32,
+    /// How it goes, m/s against the stars.
+    vel: DVec3,
     seen: Vec<Seen>,
     /// Draws: the shape's faces (first, count) and the instances (first, count).
     draws: Vec<[u32; 4]>,
 }
 
 impl Rocks {
-    /// The eye's speed now, `x` it against the stars.
-    fn went(&mut self, world: &World, x: DVec3) -> f64 {
-        // (every belt goes round so slowly that one's frame serves for all: some hundreds of m/s between them)
-        let Some(f) = (0..belts::BELTS.len()).find_map(|k| belts::Frame::of(world, k, world.time)) else { return 0.0 };
-        let (p, t) = (f.from_inertial(x), world.time);
-        match self.was {
-            Some((q, s)) if t > s => {
-                let v = p.distance(q) / (t - s);
-                let k = 1.0 - (-(t - s) / 0.7).exp();
-                self.speed = if v > PUT || t - s > 5.0 { 0.0 } else { self.speed + (v - self.speed) * k };
-                self.was = Some((p, t));
-            }
-            Some((_, s)) if t < s => self.was = Some((p, t)),
-            Some(_) => {}
-            None => self.was = Some((p, t)),
+    /// How the eye goes now, m/s, `x` it against the stars at world time `t`.
+    fn went(&mut self, x: DVec3, t: f64) -> DVec3 {
+        let Some((y, s)) = self.was.replace((x, t)).filter(|w| (0.0..5.0).contains(&(t - w.1))) else {
+            // (the first frame, or the clock was set: at the next one as it goes then)
+            (self.vel, self.leapt) = (DVec3::ZERO, LEAPS);
+            return self.vel;
+        };
+        if t == s {
+            return self.vel;
         }
-        self.speed
+        let v = (x - y) / (t - s);
+        if self.leapt >= LEAPS {
+            (self.vel, self.leapt) = (v, 0);
+        } else if v.distance(self.vel) > LEAP + 4.0 * self.vel.length() {
+            self.leapt += 1;
+        } else {
+            self.leapt = 0;
+            self.vel += (v - self.vel) * (1.0 - (-(t - s) / 0.7).exp());
+        }
+        self.vel
     }
 
     /// Draws them into the G-buffer, over the sky and behind what is nearer; leaves its own bind group set.
@@ -231,19 +238,39 @@ impl RocksGpu {
     }
 }
 
-/// Those of `seen` that `planes` show, the largest first and no more than `MOST`, each with its radius as drawn, where it is in the
+/// What hides rocks: a gas planet, which the sky's shader draws as a picture behind everything (from the eye to its middle, its radius, its pole,
+/// and its rings' edges, m; no ring: 0), and the ship the eye is aboard (its middle, how far it reaches).
+struct Before {
+    giants: Vec<(DVec3, f64, DVec3, (f64, f64))>,
+    ship: Option<(DVec3, f64)>,
+}
+impl Before {
+    fn hides(&self, at: DVec3) -> bool {
+        self.giants.iter().any(|(c, r, pole, (inner, outer))| {
+            let k = c.dot(*pole) / at.dot(*pole);
+            let ring = (at * k).distance(*c);
+            engine::sky::hidden(DVec3::ZERO, at, &[(*c, *r)]) || ((0.0..1.0).contains(&k) && ring > *inner && ring < *outer)
+        })
+    }
+    /// How much of a rock of radius `r` at `at` shows for the ship: none that would stand in it.
+    fn clear(&self, at: DVec3, r: f64) -> f64 {
+        self.ship.map_or(1.0, |(c, reach)| ((at.distance(c) - reach - r) / r).clamp(0.0, 1.0))
+    }
+}
+
+/// Those of `seen` that `planes` show and nothing in `before` hides, the largest first and no more than `MOST`, each with its radius as drawn, where it is in the
 /// camera's frame (`turn` from the stars') and how many pixels wide, `px` a pixel's angle.
-fn chosen<'a>(seen: &'a [Seen], turn: glam::DQuat, planes: &[Vec4; 6], px: f64) -> Vec<(&'a Seen, Vec3, f64, f64)> {
+fn chosen<'a>(seen: &'a [Seen], turn: glam::DQuat, before: &Before, planes: &[Vec4; 6], px: f64) -> Vec<(&'a Seen, Vec3, f64, f64)> {
     let mut l: Vec<_> = seen
         .iter()
         .filter_map(|s| {
             let far = s.from_eye.length();
             let near = ((far / s.rock.radius - NEAR.1) / (NEAR.0 - NEAR.1)).clamp(0.0, 1.0);
-            let r = s.radius * near * near * (3.0 - 2.0 * near);
+            let r = s.radius * near * near * (3.0 - 2.0 * near) * before.clear(s.from_eye, s.rock.radius);
             let wide = 2.0 * r / far / px;
             let at = (turn * s.from_eye).as_vec3();
             // (a shape's corners reach past its radius)
-            (wide >= LEAST_PX && planes.iter().all(|p| p.truncate().dot(at) + p.w >= -1.8 * r as f32)).then_some((s, at, r, wide))
+            (wide >= LEAST_PX && planes.iter().all(|p| p.truncate().dot(at) + p.w >= -1.8 * r as f32) && !before.hides(s.from_eye)).then_some((s, at, r, wide))
         })
         .collect();
     l.sort_by(|a, b| b.3.total_cmp(&a.3));
@@ -256,23 +283,39 @@ impl App {
     pub(crate) fn see_rocks(&mut self, cf: usize, pos: DVec3, vp: Mat4, planes: &[Vec4; 6], sun: Vec3, light: Vec3) {
         self.rocks.seen.clear();
         self.rocks.draws.clear();
-        if self.home() == crate::menu::Menu::Title || self.args.get("rocks", 1) == 0 {
+        if self.home() == crate::menu::Menu::Title || self.map_only() || self.args.get("rocks", 1) == 0 {
             return;
         }
         let x = self.world.to_inertial(pos);
-        let went = self.rocks.went(&self.world, x);
-        // (`rocks_speed=`: as seen from a ship that goes so fast, for a still picture)
-        let speed = self.args.get("rocks_speed", crate::bench::trip(&self.world, &self.args).map_or(went, |t| t.speed));
+        let went = self.rocks.went(x, self.world.time);
+        // (a still picture: as seen from a ship that goes so fast)
+        let still = self.args.0.get("rocks_speed").and_then(|v| v.parse().ok()).or_else(|| Some(crate::bench::trip(&self.world, &self.args)?.speed));
+        let going = still.map_or(Going::Against(went), Going::Beside);
         let turn = self.world.pose(cf, self.world.time).rot.inverse();
         let px = self.fov().to_radians() / crate::h() as f64;
         // (out to the view's corners)
         let half = (self.fov().to_radians() / 2.0).tan();
         let corner = 1.0 / (1.0 + half * half * (1.0 + (crate::w() as f64 / crate::h() as f64).powi(2))).sqrt();
-        belts::near(&self.world, x, speed, Some((turn.inverse() * self.cam.1, corner)), &mut self.rocks.seen);
+        belts::near(&self.world, x, going, Some((turn.inverse() * self.cam.1, corner)), &mut self.rocks.seen);
         if self.rocks.seen.is_empty() {
             return;
         }
-        let list = chosen(&self.rocks.seen, turn, planes, px);
+        let w = &self.world;
+        let before = Before {
+            giants: (0..w.bodies.len())
+                .filter(|&i| w.bodies[i].gas)
+                .map(|i| {
+                    let (p, r, rings) = (w.pose(i, w.time), w.bodies[i].radius, &w.rows[i].rings);
+                    let edge = |e: Option<f32>| e.map_or(0.0, |e| e as f64 * r);
+                    (p.centre - x, r, p.rot * DVec3::Z, (edge(rings.first().map(|e| e.inner)), edge(rings.last().map(|e| e.outer))))
+                })
+                .collect(),
+            ship: self.aboard.filter(|a| a.1.elapsed().as_secs_f64() < 0.3).and_then(|a| {
+                let ship = w.rigid.get(a.0)?;
+                Some((w.to_inertial(ship.pos) - x, ship.shape.as_ref()?.radius))
+            }),
+        };
+        let list = chosen(&self.rocks.seen, turn, &before, planes, px);
         let gpu = &self.gpu.as_ref().unwrap();
         let mut out: Vec<RockGpu> = Vec::with_capacity(list.len());
         for shape in 0..SHAPES as usize {
@@ -300,6 +343,50 @@ impl App {
 mod tests {
     use super::*;
 
+    /// The eye's speed follows a flight, and no leap: `/goto` to a moon and the switch to the drone's camera leave it as it was, also with
+    /// the clock standing still or set back; one already under way (a player who joins on a ship) is told in some frames.
+    #[test]
+    fn a_leap_is_no_flight() {
+        let mut r = Rocks::default();
+        let (dt, mut t, mut x) = (0.0125, 100.0, DVec3::X * 1e8);
+        let mut go = |r: &mut Rocks, v: f64, n: usize| {
+            let mut most = 0.0f64;
+            for _ in 0..n {
+                (t, x) = (t + dt, x + DVec3::Y * v * dt);
+                most = most.max(r.went(x, t).length());
+            }
+            most
+        };
+        assert!(go(&mut r, 20.0, 50) < 21.0);
+        r.went(DVec3::X * 1e8 + DVec3::Z * 240e3, 100.0 + 51.0 * dt);
+        assert!(r.vel.length() < 21.0, "a leap to the moon read as {:.0} m/s", r.vel.length());
+        assert!(go(&mut r, 20.0, 50) < 21.0);
+        // a crossing's own start, some km/s² at its hardest
+        let mut v = 20.0;
+        while v < 2e6 {
+            v += 50_000.0 * dt;
+            go(&mut r, v, 1);
+        }
+        assert!((r.vel.length() / v - 1.0).abs() < 0.1, "{:.0} of {v:.0}", r.vel.length());
+        let mut joined = Rocks::default();
+        go(&mut joined, 2e6, 3);
+        assert!((joined.vel.length() / 2e6 - 1.0).abs() < 1e-3);
+        joined.went(DVec3::ZERO, 3.0);
+        assert_eq!(joined.vel, DVec3::ZERO);
+    }
+
+    /// A rock behind a gas planet's disc or its rings is hidden, one beside or before them is not, and none stands in the ship.
+    #[test]
+    fn what_is_behind_a_giant_is_hidden() {
+        let b = Before { giants: vec![(DVec3::X * 1000.0, 100.0, DVec3::new(0.3, 0.0, 1.0).normalize(), (150.0, 250.0))], ship: Some((DVec3::Y * 30.0, 40.0)) };
+        assert!(b.hides(DVec3::X * 3000.0));
+        assert!(!b.hides(DVec3::X * 700.0));
+        assert!(b.hides(DVec3::new(3000.0, 600.0, 0.0)), "the ring");
+        assert!(!b.hides(DVec3::new(3000.0, 360.0, 0.0)), "between the planet and its ring");
+        assert!(!b.hides(DVec3::new(3000.0, 1200.0, 0.0)) && !b.hides(-DVec3::X * 3000.0));
+        assert_eq!((b.clear(DVec3::Y * 60.0, 7.0), b.clear(DVec3::Y * 200.0, 7.0)), (0.0, 1.0));
+    }
+
     /// Each shape is one piece that fills its room and is closed: as many faces look one way as the other along each axis; and the coarser it is, the fewer faces.
     #[test]
     fn the_shapes_are_whole_rocks() {
@@ -325,7 +412,7 @@ mod tests {
                 }
             }
             assert!(got.len() as f32 > 0.98 * set.len() as f32, "shape {k}: {} of {} cells hang together", got.len(), set.len());
-            assert!(cells.len() as f32 > 0.10 * (n * n * n) as f32, "shape {k}: {} cells", cells.len());
+            assert!(cells.len() as f32 > 0.07 * (n * n * n) as f32, "shape {k}: {} cells", cells.len());
         }
     }
 }

@@ -1048,7 +1048,8 @@ A crossing goes at up to thousands of km/s, where a rock of a real size (up to 3
 So rocks stand in classes, each four times as large and as far apart as the one before, and what shows is the class that passes slowly enough to
 be watched: aboard a fast ship rocks of many km, beside a slow one those really there. In empty space nothing tells the two apart.
 Rejected: only real sizes (flashes, seen in the numbers); rocks that travel along with the ship (no place of their own to mine).
-Open: they cast no shadow, and the drone and the telescope see them as the eye does.
+Open: a ship that keeps pace with a belt far from any world may see its rocks smear a little while the picture is built up over frames; they cast no
+shadow; the drone and the telescope see them as the eye does.
 
 ## No longer holds
 

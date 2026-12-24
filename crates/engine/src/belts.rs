@@ -6,7 +6,7 @@
 //! what is really there, seen while a ship is slow. A crossing goes at up to some thousands of km/s, where a rock of a real
 //! size is gone within one picture: there the classes above it show in their place, as many times larger and farther apart as the
 //! ship is fast, so they pass as slowly as rocks beside a slow ship. In the empty space between the worlds nothing tells the two apart.
-use crate::same::{turn_z, Same};
+use crate::same::{turn, turn_z, Same};
 use crate::world::{World, INERTIAL};
 use glam::{DQuat, DVec3, I64Vec3};
 use serde::Deserialize;
@@ -102,7 +102,7 @@ pub struct Rock {
 impl Rock {
     /// How it lies at world time `t`, in its belt's frame.
     pub fn turn(&self, t: f64) -> DQuat {
-        DQuat::from_axis_angle(self.axis, (self.spin * t).rem_euclid(TAU)) * self.lay
+        turn(self.axis, (self.spin * t).rem_euclid(TAU)) * self.lay
     }
 }
 
@@ -225,9 +225,32 @@ pub struct Seen {
     pub radius: f64,
 }
 
-/// The rocks round `eye` (against the stars) now, for one who goes at `speed` m/s beside them, into `out`; with `look` (a way and the
+/// How the one who looks goes: so fast beside the rocks of whatever belt, m/s, or against the stars, m/s: each belt goes round the sun at
+/// a rate of its own, so beside Pluto one hovers among its rocks and goes past Ceres's by kilometres a second.
+#[derive(Clone, Copy, Debug)]
+pub enum Going {
+    Beside(f64),
+    Against(DVec3),
+}
+
+impl Going {
+    /// How fast beside belt `k`'s rocks at `eye`, m/s.
+    fn past(self, world: &World, k: usize, eye: DVec3) -> f64 {
+        match self {
+            Going::Beside(v) => v,
+            Going::Against(v) => {
+                let h = 0.5;
+                let (Some(now), Some(a), Some(b)) = (Frame::of(world, k, world.time), Frame::of(world, k, world.time - h), Frame::of(world, k, world.time + h)) else { return 0.0 };
+                let p = now.from_inertial(eye);
+                v.distance((b.to_inertial(p) - a.to_inertial(p)) / (2.0 * h))
+            }
+        }
+    }
+}
+
+/// The rocks round `eye` (against the stars) now, for one who goes as `going` says, into `out`; with `look` (a way and the
 /// cosine of how far to its sides is seen) at least all of those in that view.
-pub fn near(world: &World, eye: DVec3, speed: f64, look: Option<(DVec3, f64)>, out: &mut Vec<Seen>) {
+pub fn near(world: &World, eye: DVec3, going: Going, look: Option<(DVec3, f64)>, out: &mut Vec<Seen>) {
     let (t, home, seed) = (world.time, world.sky.sun_dist, world.seed());
     // the worlds about, each with its moons' room, which is free of rocks: they go round in it, and the ships with them
     let widest = room_of(CLASSES - 1) * REACH;
@@ -242,13 +265,15 @@ pub fn near(world: &World, eye: DVec3, speed: f64, look: Option<(DVec3, f64)>, o
     for (k, row) in BELTS.iter().enumerate() {
         let Some(f) = Frame::of(world, k, t) else { continue };
         let me = f.from_inertial(eye);
+        let speed = going.past(world, k, eye);
         let look = look.map(|(d, c)| (f.rot.inverse() * d, c));
         for class in 0..CLASSES {
             let shown = shows(class, row.largest, speed);
             let side = room_of(class);
             // (none in reach: the eye is that far inside the sun's side of it, or outside it)
             let (r, reach) = (me.x.hypot_same(me.y), side * REACH);
-            if shown < 0.02 || r + reach < row.inner * home || r - reach > row.outer * home {
+            // (nor where all of it is some world's own room, as on Terra's ground)
+            if shown < 0.02 || clear.iter().any(|(c, r)| c.length() + reach < *r) || r + reach < row.inner * home || r - reach > row.outer * home {
                 continue;
             }
             let mid = (me / side).floor().as_i64vec3();
@@ -293,7 +318,7 @@ mod tests {
     }
     fn seen(w: &World, eye: DVec3, speed: f64) -> Vec<Seen> {
         let mut out = Vec::new();
-        near(w, eye, speed, None, &mut out);
+        near(w, eye, Going::Beside(speed), None, &mut out);
         out
     }
     /// A place `r` home distances out in belt `k`, `deg` along from its body.
@@ -348,6 +373,22 @@ mod tests {
         assert!(a.iter().all(|s| rock(2, w.sky.sun_dist, s.rock.id).is_none_or(|r| r.at != s.rock.at)));
     }
 
+    /// One who keeps pace with a world out there, as a ship beside it or a player on it does, stands still among that belt's rocks: Pluto's
+    /// belt goes round far slower than Ceres's.
+    #[test]
+    fn beside_its_world_a_belt_stands_still() {
+        let w = world();
+        for (k, row) in BELTS.iter().enumerate() {
+            let b = w.rows.iter().position(|r| r.name == row.around).unwrap();
+            let at = |t: f64| w.pose(b, t).centre;
+            let v = (at(w.time + 0.1) - at(w.time - 0.1)) / 0.2;
+            let past = Going::Against(v).past(&w, k, at(w.time) + DVec3::Z * 5000.0);
+            assert!(past < 0.1, "{}: {past} m/s", row.name);
+            let fast = Going::Against(v + DVec3::Z * 3000.0).past(&w, k, at(w.time));
+            assert!((fast - 3000.0).abs() < 1.0, "{}: {fast} m/s", row.name);
+        }
+    }
+
     /// Asked for a view alone, every rock in it is there, and most of the others are not looked at.
     #[test]
     fn a_view_has_all_of_its_rocks() {
@@ -356,7 +397,7 @@ mod tests {
         for (d, v) in [(DVec3::X, 0.0), (DVec3::new(-0.3, 0.5, 0.8).normalize(), 3e5), (-DVec3::Y, 3e6)] {
             let all = seen(&w, eye, v);
             let mut some = Vec::new();
-            near(&w, eye, v, Some((d, 0.6)), &mut some);
+            near(&w, eye, Going::Beside(v), Some((d, 0.6)), &mut some);
             let ids: std::collections::HashSet<Id> = some.iter().map(|s| s.rock.id).collect();
             assert!(all.iter().filter(|s| s.from_eye.dot(d) > s.from_eye.length() * 0.6).all(|s| ids.contains(&s.rock.id)));
             assert!(some.len() * 2 < all.len(), "{} of {}", some.len(), all.len());
@@ -432,7 +473,7 @@ mod tests {
             let t = std::time::Instant::now();
             for _ in 0..50 {
                 out.clear();
-                near(&w, eye, v, Some((DVec3::X, 0.6)), &mut out);
+                near(&w, eye, Going::Beside(v), Some((DVec3::X, 0.6)), &mut out);
             }
             println!("{r} home distances out at {v:.0} m/s: {:.3} ms, {} rocks", t.elapsed().as_secs_f64() * 20.0, out.len());
         }
