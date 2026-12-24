@@ -577,6 +577,8 @@ fn ambient(day: f32) -> vec3f {
 // the light on a surface of body `body` at p (from the camera) with normal n
 const LAMP_R: f32 = 24.0;
 const LAMP_RAYS: u32 = 3u;
+// the share of a point's direct light under which a lamp gets no shadow rays: in a base by day, most of them
+const LAMP_FAINT: f32 = 0.02;
 // a shadow ray goes to the lamp's block, not its middle (`lamp_target`), and stops this far short of it, so
 // the lamp never shadows itself
 const LAMP_STOP: f32 = 0.01;
@@ -737,7 +739,10 @@ fn used_bits(w: u32) -> u32 {
 
 fn light(p: vec3f, n: vec3f, body: u32) -> Light { return light_by(p, n, n, body); }
 // the same, the sun's light by a normal of its own, sn (gas, which the sun shines through)
+// how much of the sun `light_by`'s last point sees past what stands before it, no cloud, sunset or eclipse in it; -1 not asked
+var<private> sun_open: f32 = -1.0;
 fn light_by(p: vec3f, n: vec3f, sn: vec3f, body: u32) -> Light {
+    sun_open = -1.0;
     let up = normalize(p - g.bodies[body].ctr.xyz);
     let sd = normalize(g.sun_pos.xyz - p);
     // eclipses: every other body's sphere over the sun's disc; what a body with air hides of it comes round
@@ -772,7 +777,8 @@ fn light_by(p: vec3f, n: vec3f, sn: vec3f, body: u32) -> Light {
     // (the sunset's fade lowered by the horizon's dip at this height; the own sphere's cover takes the rest)
     let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * sunset_at(up, sd, body, dip);
     if (ndl > 0.0 && occ > 0.0 && max(ecl, copper) > 0.0) {
-        var seen = occ * sun_seen(p, sn, sd, g.sun_pos.w / length(g.sun_pos.xyz - p), body);
+        sun_open = sun_seen(p, sn, sd, g.sun_pos.w / length(g.sun_pos.xyz - p), body);
+        var seen = occ * sun_open;
         // the planet's clouds (ADR 0076), where the sun is not already hidden
         if (body == 0u && seen > 0.0 && g.cloud.y > 0.0) {
             let b0 = g.bodies[0];
@@ -859,8 +865,16 @@ fn light_by(p: vec3f, n: vec3f, sn: vec3f, body: u32) -> Light {
     var seen_n = 0.0;
     var seen_v = 0.0;
     var lamp = vec3f(0.0);
+    // a lamp that gives next to none of the light here gets no rays, as those in `rest`: its shadow would not show.
+    // (against the light found so far, as a stronger lamp may be hidden; the strongest only when all together are faint)
+    let w = vec3f(0.3, 0.5, 0.2);
+    let none = topw[0] + topw[1] + topw[2] + dot(rest, w) < 2.0 * LAMP_FAINT * dot(o.l, w);
     for (var k = 0u; k < LAMP_RAYS; k++) {
         if (top[k] == NONE) { continue; }
+        if (topw[k] < LAMP_FAINT * dot(o.l + lamp, w) && (k > 0u || none)) {
+            rest += topl[k];
+            continue;
+        }
         // a held lamp's rays pass through its holder's body (ADR 0119)
         let keep = skip_proxy;
         let lw = lamps[top[k]].col.w;
@@ -871,7 +885,8 @@ fn light_by(p: vec3f, n: vec3f, sn: vec3f, body: u32) -> Light {
         seen_n += 1.0;
         seen_v += vis;
     }
-    if (seen_n > 0.0) { lamp += rest * (seen_v / seen_n); }
+    // (by a sun that outshines them all: half, between lit and hidden)
+    lamp += rest * select(0.5, seen_v / max(seen_n, 1.0), seen_n > 0.0);
     o.l += lamp_knee(lamp);
     return o;
 }

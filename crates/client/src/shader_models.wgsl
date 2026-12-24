@@ -439,7 +439,10 @@ fn fs_model(i: FxOut) -> GOut {
     let away = 1.0 - max(dot(n, sd), 0.0);
     // only where the sun reaches the spot (one ray, the face turned to it): none in a cave, under a roof or behind a cliff
     var fill = vec3f(0.0);
-    if (l.day > 0.0 && away > 0.0) {
+    if (sun_open >= 0.0) {
+        // (a face that looks to the sun: `light` has found how much of it comes here)
+        fill = sun_on(i.body) * l.day * 0.2 * away * sun_open;
+    } else if (l.day > 0.0 && away > 0.0) {
         // (one ray, not the soft shadow's two to four: a fill needs no soft edge)
         let soft = one_ray;
         one_ray = true;

@@ -919,7 +919,7 @@ fn every_slotted_body_packs_its_own_slot() {
     assert!(include_str!("shader_water.wgsl").contains("u32(wv.z) + face"));
     // every packer of a particle's or a piece's body word packs `slot_word` (or, far out, `rigid::EYE_SLOT`)
     // (models.rs packs each model's once, for all its pieces)
-    assert!(include_str!("models.rs").contains("(k, *x * sc(*s), crate::fx::slot_word("));
+    assert!(include_str!("models.rs").contains("(k, x, crate::fx::slot_word("));
     for (name, src) in [("fx.rs", include_str!("fx.rs")), ("piles.rs", include_str!("piles.rs")), ("rigid.rs", include_str!("rigid.rs")), ("models.rs", include_str!("models.rs"))] {
         let src = src.replace("\r\n", "\n");
         let lits: Vec<&str> = src.match_indices("FxGpu { p:").chain(src.match_indices("Piece { x:")).map(|(i, _)| &src[i..i + src[i..].find(" }").unwrap()]).collect();

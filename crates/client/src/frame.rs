@@ -329,6 +329,8 @@ impl App {
         let vp = Mat4::from_translation(Vec3::new(jit_ndc[0], jit_ndc[1], 0.0)) * vp;
         // (Telescope zoom: body drawn by screen size, `View::lod_dist`; set zoom not eased, so walked once.)
         self.models.planes = Some(view.planes);
+        // (`model_far=0`: every machine by all its pixels, to compare)
+        self.models.pixel = if self.args.get("model_far", 1) == 1 { 2.0 * (self.fov() as f32 * 0.5).to_radians().tan() / sh() as f32 } else { 0.0 };
         view.zoom = if self.run == "play" && self.looking { self.glass } else { 1.0 };
         let mut draws: Vec<DrawChunk> = Vec::new();
         let mut reqs = Vec::new();

@@ -68,9 +68,14 @@ pub struct Loaded {
     /// The connected looks: for each of `quads`, the side (a bit of `LINKS`) that must be joined for it to be drawn, or
     /// with `OPEN` must not be (`shows`), or several sides at once (`WHEN`); 0 always drawn (a missing entry too).
     pub links: Vec<u16>,
+    /// `quads` for far off, by twice and four times larger pixels (`coarse`): a placed machine's alone, else none.
+    pub far: [Vec<Vec<[u32; 4]>>; FAR],
     /// Where a machine's signal light sits on it (`glints::perch`).
     pub perch: Option<Vec3>,
 }
+
+/// How many sets of larger pixels a machine has.
+const FAR: usize = 2;
 
 /// Connected sides (`engine::links`): a part named so and its children draw only while the neighbour on that side (at
 /// turn 0) is joined, bit 1 << its place; `open` instead of `link` draws only while not joined (`OPEN`).
@@ -390,7 +395,7 @@ impl Loaded {
         }
         let links = (0..quads.len()).map(|k| link_of(&model, if k < model.parts.len() { k } else { boxes[k - model.parts.len()].0 })).collect();
         let perch = crate::glints::perch(&model);
-        Loaded { perch, name, model, life, quads, scale: 1.0, boxes, bounds, pictures: [None, None], rest: Default::default(), paint: None, links }
+        Loaded { perch, name, model, life, quads, scale: 1.0, boxes, bounds, pictures: [None, None], rest: Default::default(), paint: None, links, far: Default::default() }
     }
 }
 
@@ -1191,25 +1196,128 @@ pub fn pack(q: &Quad, rgb: [u8; 3]) -> [u32; 4] {
     ]
 }
 
+/// Takes the pixels off a placed machine's boxes that lie wholly inside another box of the same part, which moves with it: no eye
+/// sees them. A box whose rest would take more quads (calm ones, cut up) keeps all.
+fn bury(l: &mut Loaded) {
+    // (a tool's and a liquid's boxes move apart, as `lay_as` has it)
+    let apart = moves_apart(&l.name);
+    let n = l.model.parts.len();
+    let lone = |p: usize| apart || [WATER, "steam"].contains(&l.model.parts[p].name.as_str());
+    // each box's size when it is whole, a full painted face on all six sides: only such a one hides what is in it
+    let whole: Vec<Option<Vec3>> = l.quads[n..]
+        .iter()
+        .map(|qs| {
+            let (mut hi, mut area) = ([0u32; 3], 0);
+            for q in qs {
+                let a = (q[0] >> 18 & 7) as usize / 2;
+                let mut ext = [1; 3];
+                (ext[(a + 1) % 3], ext[(a + 2) % 3]) = (q[1] & 63, q[1] >> 6 & 63);
+                hi = [0, 1, 2].map(|k| hi[k].max((q[0] >> (6 * k) & 63) + ext[k]));
+                area += ext[(a + 1) % 3] * ext[(a + 2) % 3];
+            }
+            (area > 0 && area == 2 * (hi[0] * hi[1] + hi[1] * hi[2] + hi[2] * hi[0])).then(|| Vec3::from(hi.map(|v| v as f32)))
+        })
+        .collect();
+    for k in 0..l.boxes.len() {
+        let (part, f) = l.boxes[k];
+        if lone(part) {
+            continue;
+        }
+        let over: Vec<(Mat4, Vec3)> = (0..l.boxes.len()).filter(|&j| j != k && l.boxes[j].0 == part && l.boxes[j].1.determinant().abs() > 1e-9).filter_map(|j| Some((l.boxes[j].1.inverse() * f, whole[j]?))).collect();
+        let mut open = Vec::new();
+        for q in &l.quads[n + k] {
+            let (dir, rgba) = ((q[0] >> 18 & 7) as usize, q[2].to_le_bytes());
+            let a = dir / 2;
+            for (i, j) in (0..q[1] >> 6 & 63).flat_map(|j| (0..q[1] & 63).map(move |i| (i, j))) {
+                let mut at = [q[0] & 63, q[0] >> 6 & 63, q[0] >> 12 & 63];
+                at[(a + 1) % 3] += i;
+                at[(a + 2) % 3] += j;
+                // (its four corners, a hair before its face: a box is convex, so with them in it the pixel is)
+                let corner = |c: usize| {
+                    let mut p = Vec3::from(at.map(|v| v as f32));
+                    p[a] += if dir % 2 == 0 { 1.01 } else { -0.01 };
+                    p[(a + 1) % 3] += [0.01, 0.99][c & 1];
+                    p[(a + 2) % 3] += [0.01, 0.99][c >> 1];
+                    p
+                };
+                let hidden = over.iter().any(|(m, hi)| (0..4).all(|c| { let p = m.transform_point3(corner(c)); p.cmpge(Vec3::ZERO).all() && p.cmple(*hi).all() }));
+                if !hidden {
+                    open.push((Quad { at: at.map(|v| v as u8), dir: dir as u8, w: 1, h: 1, colour: 0 }, [rgba[0], rgba[1], rgba[2]]));
+                }
+            }
+        }
+        let open = engine::models::Bx::merged(open);
+        if open.len() < l.quads[n + k].len() {
+            l.quads[n + k] = open.iter().map(|(q, c)| pack(q, *c)).collect();
+        }
+    }
+}
+
+/// Whether the boxes of model `name` move one by one: a tool's, worn back at its head.
+fn moves_apart(name: &str) -> bool {
+    engine::items::ITEMS.named(name).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some())
+}
+
+/// A painted box's quads (`pack`) for far off, where `by` of its pixels a side are one of the screen's or less: each block of
+/// `by` x `by` pixels one quad in their mean colour, so a hall of machines is a fraction of the faces and their noise does not
+/// shimmer. A block with a hole or a stepped edge keeps its own pixels, in the mean colour: no outline moves.
+fn coarse(quads: &[[u32; 4]], by: u32) -> Vec<[u32; 4]> {
+    let mut blocks: std::collections::BTreeMap<[u32; 4], Vec<([u32; 2], [u8; 4])>> = Default::default();
+    for q in quads {
+        let at = [q[0] & 63, q[0] >> 6 & 63, q[0] >> 12 & 63];
+        let dir = q[0] >> 18 & 7;
+        let a = dir as usize / 2;
+        for (i, j) in (0..q[1] >> 6 & 63).flat_map(|j| (0..q[1] & 63).map(move |i| (i, j))) {
+            let (u, v) = (at[(a + 1) % 3] + i, at[(a + 2) % 3] + j);
+            blocks.entry([dir, at[a], v / by, u / by]).or_default().push(([u, v], q[2].to_le_bytes()));
+        }
+    }
+    let mut out = Vec::with_capacity(blocks.len());
+    for ([dir, d, _, _], px) in blocks {
+        let n = px.len() as u32;
+        // (in steps of 4 of 255, which no eye tells apart, so calm blocks still merge)
+        let mean = [0, 1, 2].map(|c| ((px.iter().map(|p| p.1[c] as u32).sum::<u32>() / n + 2) / 4 * 4).min(255) as u8);
+        let lo = [0, 1].map(|k| px.iter().map(|p| p.0[k]).min().unwrap());
+        let hi = [0, 1].map(|k| px.iter().map(|p| p.0[k]).max().unwrap() + 1);
+        let quad = |[u, v]: [u32; 2], w: u32, h: u32| {
+            let a = dir as usize / 2;
+            let mut at = [0; 3];
+            (at[a], at[(a + 1) % 3], at[(a + 2) % 3]) = (d as u8, u as u8, v as u8);
+            (Quad { at, dir: dir as u8, w: w as u8, h: h as u8, colour: 0 }, mean)
+        };
+        if (hi[0] - lo[0]) * (hi[1] - lo[1]) == n {
+            out.push(quad(lo, hi[0] - lo[0], hi[1] - lo[1]));
+        } else {
+            out.extend(px.iter().map(|p| quad(p.0, 1, 1)));
+        }
+    }
+    engine::models::Bx::merged(out).iter().map(|(q, c)| pack(q, *c)).collect()
+}
+
 /// A model as the GPU has it from quad `at` on: the first quad and count of each of `l.quads`, and the words there. The painted boxes of a part
 /// move together, so they are one piece: the first box has all their quads, the others none. A quad of another box has in its last word
 /// where, from the piece's first quad, that box's frame stands (3 rows of f32, from its pixels to the first box's), as `vs_model` reads it.
 /// A tool's and a pipe's own boxes move apart (`worn`, `bore`, `sloshed`) and stay pieces of their own.
 fn lay(l: &Loaded, at: u32) -> (Vec<(u32, u32)>, Vec<[u32; 4]>) {
+    lay_as(l, &l.quads, at)
+}
+
+/// `lay` with `quads` in the place of its own (`Loaded::far`).
+fn lay_as(l: &Loaded, quads: &[Vec<[u32; 4]>], at: u32) -> (Vec<(u32, u32)>, Vec<[u32; 4]>) {
     let n = l.model.parts.len();
-    let apart = engine::items::ITEMS.named(&l.name).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
-    let (mut parts, mut words) = (Vec::with_capacity(l.quads.len()), Vec::new());
+    let apart = moves_apart(&l.name);
+    let (mut parts, mut words) = (Vec::with_capacity(quads.len()), Vec::new());
     let mut k = 0;
-    while k < l.quads.len() {
+    while k < quads.len() {
         let q0 = words.len();
-        words.extend_from_slice(&l.quads[k]);
+        words.extend_from_slice(&quads[k]);
         let part = k.checked_sub(n).map(|b| l.boxes[b].0);
         let one = part.filter(|&p| !apart && ![WATER, "steam"].contains(&l.model.parts[p].name.as_str()));
         let run = one.map_or(1, |p| l.boxes[k - n..].iter().take_while(|b| b.0 == p).count());
         let mut frames = Vec::new();
         for j in k + 1..k + run {
-            frames.push((words.len(), l.quads[j].len(), l.boxes[k - n].1.as_dmat4().inverse() * l.boxes[j - n].1.as_dmat4()));
-            words.extend_from_slice(&l.quads[j]);
+            frames.push((words.len(), quads[j].len(), l.boxes[k - n].1.as_dmat4().inverse() * l.boxes[j - n].1.as_dmat4()));
+            words.extend_from_slice(&quads[j]);
         }
         parts.push((at + q0 as u32, (words.len() - q0) as u32));
         parts.extend((1..run).map(|_| (at + q0 as u32, 0)));
@@ -2153,6 +2261,10 @@ pub struct Models {
     pub hidden: Option<Block>,
     /// The view's planes, camera-relative (inside where the dot is 0 or more): only what may show is drawn. None: all.
     pub planes: Option<[glam::Vec4; 6]>,
+    /// How wide a pixel of the scene is 1 m ahead, m: past where a machine's pixels are less, it is drawn by its `far` ones. 0: never.
+    pub pixel: f32,
+    /// Where `Loaded::far` lies in the GPU's quads, by model as `list` has them (as its parts): none where it has none.
+    far: Vec<[Vec<(u32, u32)>; FAR]>,
     blown: f64,
     rx: Receiver<Vec<Loaded>>,
     /// Dressed looks made on a worker (`dressed`, ADR 0300), the names asked for, and the model buffer's quads in use,
@@ -2305,6 +2417,13 @@ impl Models {
                 creature_walk(&mut l, spec, &rows);
             }
             animal_clips(&mut l, &rows);
+            let placed: std::collections::HashSet<String> = (1..=u16::MAX).filter_map(|id| BLOCKS.get(id)?.model.clone()).collect();
+            for l in l.iter_mut().filter(|l| !l.boxes.is_empty() && placed.contains(&l.name)) {
+                bury(l);
+                let n = l.model.parts.len();
+                // (a part's voxels, four times a painting's pixels, stay as they are)
+                l.far = [2, 4].map(|by| l.quads.iter().enumerate().map(|(k, q)| if k < n { q.clone() } else { coarse(q, by) }).collect());
+            }
             let any = !l.is_empty();
             (l, any)
         });
@@ -2370,6 +2489,8 @@ impl Models {
             lifted: Vec::new(),
             hidden: None,
             planes: None,
+            pixel: 0.0,
+            far: Vec::new(),
             blown: 0.0,
             hand_fx: Default::default(),
             held: Vec::new(),
@@ -2667,6 +2788,25 @@ impl Models {
             quads.extend(words);
             self.list.push((l, parts));
         }
+        let own = quads.len();
+        self.far.clear();
+        for (l, _) in &mut self.list {
+            let start = quads.len();
+            let far = std::mem::take(&mut l.far).map(|q| {
+                let (parts, words) = lay_as(l, &q, quads.len() as u32);
+                // (a tenth of the room kept for dressed looks and what is held; with no room it is drawn by its own)
+                if (quads.len() + words.len()) * 10 > MAX_MQUADS * 9 {
+                    return Vec::new();
+                }
+                quads.extend(words);
+                parts
+            });
+            // (both sets or none)
+            if far.iter().any(Vec::is_empty) {
+                quads.truncate(start);
+            }
+            self.far.push(far);
+        }
         if !quads.is_empty() {
             queue.write_buffer(buf, 0, bytemuck::cast_slice(&quads));
         }
@@ -2676,7 +2816,7 @@ impl Models {
         self.looks.sort();
         self.reloaded = true;
         self.gen += 1;
-        eprintln!("[technoape] models: {} loaded, {} quads", self.list.len(), quads.len());
+        eprintln!("[technoape] models: {} loaded, {} quads, {} more for far off", self.list.len(), own, quads.len() - own);
         self.sync_held(queue, buf);
     }
 
@@ -3600,9 +3740,20 @@ impl Models {
                     Rc::new(p)
                 })
                 .collect();
+            // (which of its sets of quads each is drawn by: 0 its own, else the first of `far`'s whose pixels the screen's still hide)
+            let far = self.far.get(m).filter(|f| self.pixel > 0.0 && f.iter().all(|p| p.len() == parts.len()));
+            let level = |k: usize, x: &Mat4| {
+                if far.is_none() || [held, held_off].contains(&Some((m, k))) {
+                    return 0;
+                }
+                let long = x.x_axis.length().max(x.y_axis.length()).max(x.z_axis.length());
+                // (how far ahead, not how far off: a thing at the view's edge is drawn larger)
+                let off = x.transform_point3(mid).dot(eye.1.as_vec3()) - 0.5 * l.bounds[0].distance(l.bounds[1]) * long;
+                (1..=FAR).rev().find(|k| (1 << k) as f32 * engine::models::PIXEL * long <= self.pixel * off).unwrap_or(0)
+            };
             // each one's own words, looked up once and not once a part: (its place, its frame, its body's word, `_p`, its water's
-            // tint, whether it burns, whether a part of it can be shown as nothing)
-            let each: Vec<(usize, Mat4, u32, [u32; 2], u32, bool, bool)> = list
+            // tint, whether it burns, whether a part of it can be shown as nothing, its set of quads), a set after the other
+            let mut each: Vec<(usize, Mat4, u32, [u32; 2], u32, bool, bool, usize)> = list
                 .iter()
                 .enumerate()
                 .filter(|(k, _)| seen[*k])
@@ -3614,33 +3765,46 @@ impl Models {
                     // (bit 0: the first person's view model, drawn in front of the world; bit 1 a fire or a light, `BURNS`; bits 8-15 its red flash, 16-23 its cracks; vs_model)
                     let look = mine as u32 | flashes.get(&at).copied().unwrap_or(0) << 8 | cracked.get(&at).copied().unwrap_or(0) << 16;
                     let tint = bores.get(&at).map_or(0, |s| s.tint);
-                    (k, *x * sc(*s), crate::fx::slot_word(on(*body as usize) as u16), [hand, look], tint, alight.get(&at).is_some_and(|a| a.0), shown_by.contains_key(&at))
+                    let x = *x * sc(*s);
+                    (k, x, crate::fx::slot_word(on(*body as usize) as u16), [hand, look], tint, alight.get(&at).is_some_and(|a| a.0), shown_by.contains_key(&at), level(k, &x))
                 })
                 .collect();
+            each.sort_by_key(|e| e.7);
             for (pi, (q0, nq)) in parts.iter().enumerate() {
                 if *nq == 0 {
                     continue;
                 }
-                let first = self.pieces.len() as u32;
+                let mut first = self.pieces.len() as u32;
+                let mut set = (0, *q0, *nq);
                 // (a clear pipe's water part tinted by its liquid, bits 24-31, `tint_of`)
                 let water = l.model.parts.get(owner(pi)).is_some_and(|p| p.name == WATER);
                 let fire = l.model.parts.get(owner(pi)).is_some_and(|p| p.name == FIRE);
                 let lit = fire || l.model.parts.get(owner(pi)).is_some_and(|p| p.name == GLOW);
-                for &(k, ref x, own_slot, [hand, look], tint, burns, blank) in &each {
+                for &(k, ref x, own_slot, [hand, look], tint, burns, blank, level) in &each {
                     if !shown(pi, k) || blank && poses[k][pi] == Mat4::ZERO || fire && !burns {
                         continue;
                     }
+                    if level != set.0 {
+                        let count = self.pieces.len() as u32 - first;
+                        if count > 0 {
+                            self.draws.push(Draw { quads: set.2, first, count });
+                        }
+                        first += count;
+                        let (q0, nq) = far.unwrap()[level - 1][pi];
+                        set = (level, q0, nq);
+                    }
                     let r = (*x * poses[k][pi]).transpose();
                     let look = look | lit as u32 * BURNS | if water { tint << 24 } else { 0 };
-                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: own_slot, _p: [hand, look] });
+                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: set.1, body: own_slot, _p: [hand, look] });
                 }
+                // (the bare arm's model is no machine: all by its own quads)
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {
                     let r = (x * rest[pi]).transpose();
                     self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(on(cf) as u16), _p: [self.hand, 1] });
                 }
                 let count = self.pieces.len() as u32 - first;
                 if count > 0 {
-                    self.draws.push(Draw { quads: *nq, first, count });
+                    self.draws.push(Draw { quads: set.2, first, count });
                 }
             }
         }
@@ -4092,7 +4256,7 @@ pub(crate) mod tests {
         }
         let (model, life) = parse_life("furnace.toml", &text, &p, &|_| true, &|_| true).unwrap();
         assert_eq!(life.states.iter().find(|s| s.name == "working").unwrap().effects.is_empty(), !effects);
-        Loaded { perch: None, name: "furnace".into(), model, life, quads: Vec::new(), scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![] }
+        Loaded { perch: None, name: "furnace".into(), model, life, quads: Vec::new(), scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![], far: Default::default() }
     }
 
     /// The interface is one rigid item, so in hand and in its picture it is centred with its front to the eye (ADR 0455); and only a
@@ -4299,7 +4463,7 @@ pub(crate) mod tests {
         let cell = w.block_at(b.spawn * (b.height(b.spawn) + 0.1));
         let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
         let parts = (0..model.parts.len()).map(|_| (0, 1)).collect();
-        m.list = vec![(Loaded { perch: None, name: "boar".into(), quads: vec![Vec::new(); model.parts.len()], model, life, scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![] }, parts)];
+        m.list = vec![(Loaded { perch: None, name: "boar".into(), quads: vec![Vec::new(); model.parts.len()], model, life, scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![], far: Default::default() }, parts)];
         for (bad, why) in [("ape", "no creature 'ape'"), ("boar:fast", "metres a second")] {
             let e = m.spawn_from(bad, row, cell).unwrap_err();
             assert!(e.contains(why), "{bad}: {e}");
@@ -5054,6 +5218,91 @@ want {want:?}");
         m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(hand(1.0, engine::hand::Swing::Place, (0.0, 0.0), [0.0; 2], 1.0)), &[], &mut fx, &mut audio);
         let swung = at(&m);
         assert!(swung.dot(up.as_vec3()) > hold.dot(up.as_vec3()) + 0.02, "a place lifts the block: {swung} against {hold}");
+    }
+
+    /// Larger pixels cover the very pixels the small ones do, a step in an outline and a hole too, in their mean colour, and are fewer.
+    #[test]
+    fn larger_pixels_cover_what_the_small_ones_do() {
+        let texels = |qs: &[[u32; 4]]| {
+            let mut out = std::collections::BTreeMap::new();
+            for q in qs {
+                let a = (q[0] >> 18 & 7) as usize / 2;
+                for (i, j) in (0..q[1] >> 6 & 63).flat_map(|j| (0..q[1] & 63).map(move |i| (i, j))) {
+                    let mut at = [q[0] & 63, q[0] >> 6 & 63, q[0] >> 12 & 63];
+                    at[(a + 1) % 3] += i;
+                    at[(a + 2) % 3] += j;
+                    assert_eq!(out.insert((q[0] >> 18 & 7, at), q[2].to_le_bytes()), None, "a pixel drawn twice");
+                }
+            }
+            out
+        };
+        let px = |u: u32, v: u32, c: u8| [u | v << 6 | 4 << 18, 1 | 1 << 6, u32::from_le_bytes([c, 0, 100, 255]), 0];
+        // 5 x 4 with a hole, +z: the block with the hole keeps its three pixels
+        let small: Vec<_> = (0..20).filter(|k| *k != 6).map(|k| px(k % 5, k / 5, 40 * (k % 2) as u8)).collect();
+        let large = coarse(&small, 2);
+        let (s, g) = (texels(&small), texels(&large));
+        assert!(s.keys().eq(g.keys()) && large.len() < small.len() / 2 + 2, "{} of {}", large.len(), small.len());
+        assert_eq!(g[&(4, [2, 2, 0])], [20, 0, 100, 255], "the mean of its four");
+        let mut n = [0; 3];
+        for name in ["steel boiler", "assembler", "chute", "steam turbine"] {
+            for (k, q) in shipped(name).quads.iter().enumerate().filter(|(_, q)| !q.is_empty()) {
+                n[0] += q.len();
+                for (at, by) in [(1, 2), (2, 4)] {
+                    let far = coarse(q, by);
+                    n[at] += far.len();
+                    assert!(texels(q).keys().eq(texels(&far).keys()), "{name}, box {k} by {by}");
+                }
+            }
+        }
+        println!("quads: {n:?}");
+        assert!(n[2] * 3 < n[0] * 2, "{n:?}");
+    }
+
+    /// A machine's buried pixels go and no other: each one gone is inside a whole box of its part, checked on finer points of it,
+    /// and a two-box part keeps all but where they meet.
+    #[test]
+    fn only_pixels_inside_another_box_are_buried() {
+        let pixels = |l: &Loaded| {
+            let n = l.model.parts.len();
+            let mut out = std::collections::BTreeSet::new();
+            for (k, q) in l.quads.iter().enumerate().skip(n).flat_map(|(k, qs)| qs.iter().map(move |q| (k - n, q))) {
+                let a = (q[0] >> 18 & 7) as usize / 2;
+                for (i, j) in (0..q[1] >> 6 & 63).flat_map(|j| (0..q[1] & 63).map(move |i| (i, j))) {
+                    let mut at = [q[0] & 63, q[0] >> 6 & 63, q[0] >> 12 & 63];
+                    at[(a + 1) % 3] += i;
+                    at[(a + 2) % 3] += j;
+                    out.insert((k, q[0] >> 18 & 7, at));
+                }
+            }
+            out
+        };
+        for name in ["steel boiler", "assembler", "rocket works", "ball mill", "conveyor", "clear pipe"] {
+            let old = shipped(name);
+            let mut new = old.clone();
+            bury(&mut new);
+            let (o, w) = (pixels(&old), pixels(&new));
+            assert!(w.is_subset(&o), "{name}: no pixel is made");
+            let size: Vec<Vec3> = (0..old.boxes.len()).map(|k| o.iter().filter(|p| p.0 == k).fold(Vec3::ZERO, |m, p| m.max(Vec3::from(p.2.map(|v| v as f32 + 1.0))))).collect();
+            let mut gone = 0;
+            for (k, dir, at) in o.difference(&w) {
+                let a = *dir as usize / 2;
+                gone += 1;
+                let within = (0..old.boxes.len()).filter(|j| j != k && old.boxes[*j].0 == old.boxes[*k].0).any(|j| {
+                    let m = old.boxes[j].1.inverse() * old.boxes[*k].1;
+                    (0..25).all(|s| {
+                        let mut p = Vec3::from(at.map(|v| v as f32));
+                        p[a] += if dir % 2 == 0 { 1.0 } else { 0.0 };
+                        p[(a + 1) % 3] += (s % 5) as f32 / 4.0;
+                        p[(a + 2) % 3] += (s / 5) as f32 / 4.0;
+                        let p = m.transform_point3(p);
+                        p.cmpge(Vec3::splat(-0.03)).all() && p.cmple(size[j] + 0.03).all()
+                    })
+                });
+                assert!(within, "{name}: box {k}'s pixel {at:?} facing {dir} shows");
+            }
+            println!("{name}: {gone} of {} pixels buried, {} quads of {}", o.len(), new.quads.iter().map(Vec::len).sum::<usize>(), old.quads.iter().map(Vec::len).sum::<usize>());
+            assert!(gone > 0 || name == "clear pipe", "{name}");
+        }
     }
 
     /// A part's painted boxes laid as one piece draw every corner where each box's own piece did, in its colour, and a machine takes a
