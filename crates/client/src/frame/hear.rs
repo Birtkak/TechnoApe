@@ -193,6 +193,8 @@ impl App {
         self.audio.hold("underwater", underwater * air);
         // ship engines near (ADR 0635)
         self.audio.hold("ship.engine", if title { 0.0 } else { self.liftoff.roar * air.max(hull) });
+        // (and the air round one that comes in fast, `entry`: through its hull too)
+        self.audio.hold("ship.entry", if title { 0.0 } else { self.liftoff.entry * air.max(hull) });
         self.audio.hold("rover.drive", if title { 0.0 } else { self.rover_hum(p.pos, air) });
         self.audio.hold("airship.burner", if title { 0.0 } else { self.blaze * air });
         self.audio.hold("rustle", if under { 0.0 } else { crate::ambience::rustle(near.plants, blow as f32, air) * crate::ambience::shelter(room) });

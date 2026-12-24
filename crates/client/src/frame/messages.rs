@@ -200,6 +200,7 @@ impl App {
                     let r = self.airships.entry(body).or_default();
                     (r.burn, r.turned) = (burn.min(8) as f32 / 8.0, turned);
                 }
+                Recv::Msg(ToClient::Burns(v)) => self.burns.extend(v.into_iter().map(|(id, b)| (id, b.min(8) as f32 / 8.0))),
                 Recv::Msg(ToClient::LiftOff(t)) => self.told_liftoff(t),
                 Recv::Msg(ToClient::Danger(d)) => self.endangered(d),
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),

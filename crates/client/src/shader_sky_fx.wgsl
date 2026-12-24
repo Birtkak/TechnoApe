@@ -843,6 +843,13 @@ fn fx_out(i: FxOut, col: vec3f, l: vec3f) -> GOut {
         o.albedo = vec4f(0.0, 0.0, 0.0, gb_alpha(body));
         return o;
     }
+    if (look == 0u && ((i.info >> 14u) & 1u) == 1u && (i.info >> 24u) != 0u) {
+        // a hull's block the air has heated (entry.rs `ember`): red hot whatever it is made of, its pattern still in it
+        let hot = f32(i.info >> 24u) / 32.0;
+        o.direct = vec4f(col * l + vec3f(1.0, 0.16 + 0.05 * hot, 0.02) * hot * (0.55 + 0.9 * dot(col, vec3f(0.33))), 1.0);
+        o.albedo = vec4f(col, gb_alpha(body));
+        return o;
+    }
     // a glowing particle (ADR 0050) adds its own light, glow = info >> 24 over 32
     o.direct = vec4f(col * (l + f32(i.info >> 24u) / 32.0), 1.0);
     o.albedo = vec4f(col, gb_alpha(body));

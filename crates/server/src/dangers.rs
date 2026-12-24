@@ -56,7 +56,7 @@ pub(super) fn aboard(ships: &[Ship], world: &World, eye: DVec3) -> Option<([f64;
 
 impl Server {
     /// Whether everyone aboard ship `s` is in the game, and someone is. (One with no name can't come back to it, so isn't waited for.)
-    fn watched(&self, s: &Ship) -> bool {
+    pub(super) fn watched(&self, s: &Ship) -> bool {
         let here = |n: &String| self.clients.iter().any(|c| c.player.name == *n);
         s.riders.keys().any(here) && s.riders.keys().all(|n| n.is_empty() || here(n))
     }

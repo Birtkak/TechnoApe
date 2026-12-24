@@ -1476,6 +1476,33 @@ look = "square"
 face = "puff"
 gradient = [[0.0, "lamp light"], [0.06, "marble"], [1.0, "stone light"]]
 
+# What comes into the air fast ([draft], crates/client/src/entry.rs): the colours of its fire from the white hot air before it to the end of its tail (laid as
+# cubes each frame, as an engine's), and the smoke it leaves hanging
+[[effect]]
+name = "entry fire"
+count = 1
+life = [0.1, 0.1]
+size = [1.0, 1.0]
+look = "square"
+gradient = [[0.0, "lamp light"], [0.1, "fire light"], [0.22, "fire lit"], [0.48, "fire"], [1.0, "fire shade"]]
+glow = 1.4
+
+[[effect]]
+name = "entry smoke"
+count = 1
+start = "point"
+speed = [0.3, 1.5]
+gravity = 0.0
+drag = 1.0
+wind = 0.4
+life = [4.0, 6.0]
+size = [2.6, 3.6]
+size_curve = [[0.0, 0.5], [0.3, 1.0], [1.0, 2.2]]
+shrink = 0.2
+look = "square"
+face = "puff"
+gradient = [[0.0, "copper light"], [0.15, "stone lit"], [1.0, "stone light"]]
+
 # a rover's back wheels on dry loose ground (ADR 0627): its own grains thrown up behind
 [[effect]]
 name = "wheel dust"

@@ -2094,7 +2094,7 @@ fn a_ship_draws_its_legs_up_and_lands_on_them() {
 /// `/stage` puts its player straight into a flight: one that goes round, one that comes down, one turned by hand; and lets a ship crash ahead of who looks on.
 #[test]
 fn a_flight_and_a_crash_are_staged() {
-    for what in ["orbit", "fall", "hand", "crash"] {
+    for what in ["orbit", "fall", "hand", "entry", "crash", "streak", "huge"] {
         let (tx, rx) = channel();
         let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
         let (l, sv) = local();
@@ -2128,8 +2128,24 @@ fn a_flight_and_a_crash_are_staged() {
             assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].seat.is_none());
             continue;
         }
+        if ["streak", "huge"].contains(&what) {
+            // (it comes in hot, and down)
+            let (mut hot, up) = (0.0f64, phys::up(&s.world, s.clients[0].phys.pos));
+            for _ in 0..500 {
+                let ship = s.ships.first().map(|x| (x.body, x.flight.v));
+                hot = ship.and_then(|(id, v)| Some(engine::entry::heat(s.world.air_rho(s.world.rigid.get(id)?.pos), v, up))).map_or(hot, |h| hot.max(h));
+                s.tick();
+            }
+            let bangs = drain(&l).iter().map(|m| if let ToClient::Events(e) = m { e.iter().filter(|e| matches!(e, engine::events::Event::Crash { .. })).count() } else { 0 }).sum::<usize>();
+            assert!(hot > 0.25 && s.ships.is_empty() && bangs >= if what == "huge" { 5 } else { 1 }, "{what}: {hot} {bangs}");
+            continue;
+        }
         run(&mut s, 2.0);
         let h = drain(&l).into_iter().rev().find_map(|m| if let ToClient::Helm(Some(h)) = m { Some(h) } else { None }).expect("at the helm");
+        if what == "entry" {
+            assert!(h.high < 1700.0 && h.speed > 60.0, "{h:?}");
+            continue;
+        }
         assert_eq!((h.path.unwrap().stays(), h.steer.is_some()), (what == "orbit", what == "hand"), "{what}: {h:?}");
     }
 }

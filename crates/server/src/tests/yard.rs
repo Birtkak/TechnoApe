@@ -616,11 +616,82 @@ fn a_huge_ship_orbits_just_over_the_air() {
     assert!(s.ships[0].cross.is_some(), "{:?}", chat(&l));
     (s.ships[0].cross, s.ships[0].to) = (None, None);
     s.ships[0].craft.thrust = strong;
-    // empty it cannot, and lies on the air's end
+    // empty it cannot; with someone aboard who is out of the game it lies on the air's end, slowed for nobody
     s.ships[0].flight.fuel = 0.0;
+    s.ships[0].riders.insert("away".into(), DVec3::ONE);
     throw(&mut s, 2500.0, 0.2);
-    run(&mut s, 120.0);
-    assert!((1400.0..1700.0).contains(&high(&s)), "{}", high(&s));
+    let whole = s.clients[0].vitals.health;
+    for _ in 0..2400 {
+        s.ships[0].riders.insert("away".into(), DVec3::ONE);
+        s.tick();
+    }
+    assert!((1400.0..1700.0).contains(&high(&s)) && s.clients[0].vitals.health == whole, "{}", high(&s));
+}
+
+/// A huge ship with empty tanks that falls out of its orbit goes on down into the air, where it breaks up ([draft], the developer, 2026-12-24): who is aboard is
+/// told in time, stands on the ground clear of it unhurt, and its pieces come down each with its own bang and hole, no block of it lost. On an airless
+/// moon it breaks at the ground.
+#[test]
+fn a_huge_ship_with_empty_tanks_breaks_up() {
+    for body in ["Terra", "Luna"] {
+        let (mut s, l, _, id) = in_orbit();
+        s.clients[0].aired = true;
+        let helm = build(&mut s, id, 64, 20, 12);
+        let p = s.world.rigid.get(id).unwrap().to_world(helm.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02));
+        s.put(0, p, DVec3::X);
+        s.touch(0, id, helm);
+        run(&mut s, 3.0);
+        let ship = s.ships[0].body;
+        let on = s.world.find(body).unwrap();
+        let (c, r) = (s.world.bodies[on].centre, s.world.bodies[on].radius);
+        let d = DVec3::new(0.6, 0.8, 0.0);
+        let helm = s.ships[0].helm;
+        let top = s.ring(on).0 + 200.0;
+        let b = s.world.rigid.get_mut(ship).unwrap();
+        (b.pos, b.rot) = (c + d * (r + top), glam::DQuat::from_rotation_arc(DVec3::Z, d));
+        let blocks = b.cells.iter().filter(|m| **m != AIR).count();
+        let seat = b.to_world(helm.as_dvec3() + DVec3::splat(0.5));
+        s.clients[0].phys.pos = seat;
+        // (the moon's ground comes in off a worker; until then the ship waits)
+        while !s.world.loaded(on) {
+            s.tick();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        (s.ships[0].dock, s.ships[0].to, s.ships[0].flight.fuel) = (Dock::Away, None, 0.0);
+        // (slower across than keeps a ship up over the small moon)
+        s.ships[0].flight.v = DVec3::Z.cross(d) * 5.0 - d * 60.0;
+        drain(&l);
+        let (mut told, mut bangs, mut slow, mut torn) = (Vec::new(), Vec::new(), 0.0f64, None);
+        for t in 0..1600 {
+            let t0 = std::time::Instant::now();
+            s.tick();
+            if let (true, Some(b)) = (t % 200 == 0, s.world.rigid.get(ship)) {
+                println!("{body}: {t}: {:.0} m up, {:?}", s.world.altitude(b.pos), s.ships.first().map(|s| s.flight.v.length()));
+            }
+            slow = slow.max(t0.elapsed().as_secs_f64() * 1000.0);
+            if torn.is_none() && s.ships.is_empty() {
+                torn = Some(t);
+                println!("{body}: broke after {:.0} s, tick {:.0} ms, {} pieces", t as f64 / TICK_HZ, t0.elapsed().as_secs_f64() * 1000.0, s.world.rigid.list.iter().filter(|b| b.debris).count());
+            }
+            for m in drain(&l) {
+                match m {
+                    ToClient::Events(e) => bangs.extend(e.into_iter().filter_map(|e| if let engine::events::Event::Crash { at, speed, .. } = e { Some((t, s.world.altitude(s.world.block_centre(at)).round(), speed.round())) } else { None })),
+                    m => told.extend(m.told()),
+                }
+            }
+        }
+        println!("{body}: {told:?}\nbangs {bangs:?}, slowest tick {slow:.0} ms");
+        assert!(torn.is_some() && told.iter().any(|t| t.contains("falling")), "{told:?}");
+        assert!(told.iter().any(|t| t.contains("broke into")), "{told:?}");
+        let me = &s.clients[0];
+        assert!(me.vitals.dead.is_none() && !phys::blocked(&s.world, me.phys.pos) && s.world.altitude(me.phys.pos) < 420.0, "{:?} {:.0}", me.vitals.dead, s.world.altitude(me.phys.pos));
+        assert!(bangs.len() > if body == "Terra" { 4 } else { 0 } && s.shards.is_empty(), "{bangs:?}");
+        // (what fell into a hole's rim or on another's edge drops as its item)
+        let hull = BLOCKS.id("ship hull");
+        let lies = s.world.edits.iter().flat_map(|e| e.1.values()).filter(|m| **m == hull).count() + s.world.rigid.list.iter().filter(|b| b.debris).flat_map(|b| &b.cells).filter(|m| **m == hull).count();
+        println!("{body}: {lies} hull blocks of {blocks} blocks lie there");
+        assert!(lies * 100 > blocks * 95, "{lies} of {blocks}");
+    }
 }
 
 /// Each stage makes the berth longer, and what was built there stays where it was.

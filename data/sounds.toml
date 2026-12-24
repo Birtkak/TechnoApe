@@ -1789,6 +1789,21 @@ layer = [
 ]
 chain = [{ drive = 3.0 }, { tremolo = 11.0, depth = 0.25 }, { lowpass = 2600 }]
 
+# the air round a ship that comes in fast ([draft], entry.rs), held by how hot it is: deeper than its engines, with a rush over it that flutters
+[[sound]]
+name = "ship.entry"
+bus = "world"
+loop = 7.0
+gain = 1.0
+reach = 1
+layer = [
+  { wave = "noise", freq = [48, 48], q = 0.7 },
+  { wave = "noise", freq = [130, 130], q = 0.6, gain = 0.8 },
+  { wave = "noise", freq = [520, 520], q = 0.6, gain = 0.35 },
+  { wave = "noise", freq = [1500, 1500], q = 0.6, gain = 0.12 },
+]
+chain = [{ drive = 2.5 }, { tremolo = 6.5, depth = 0.3 }, { lowpass = 2200 }]
+
 # the monolith's voice, held near it: two high notes a hair apart that beat slowly against each other, and a drone under them
 [[sound]]
 name = "monolith.hum"

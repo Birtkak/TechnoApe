@@ -18,8 +18,9 @@ const DRAWN: f64 = 256.0;
 const ROCKET_DRAWN: f64 = 2500.0;
 
 /// How far off body `s` is drawn, m.
-fn drawn(s: &Seen) -> f64 {
-    if s.far { ROCKET_DRAWN } else { DRAWN + s.body.dims.max_element() as f64 }
+pub(crate) fn drawn(s: &Seen) -> f64 {
+    // (what burns as it falls, a piece of a ship that broke up, as far as a ship)
+    if s.far || s.hot.heat > 0.0 { ROCKET_DRAWN } else { DRAWN + s.body.dims.max_element() as f64 }
 }
 /// A block of a body drawn turned by the body (shader_sky_fx.wgsl `vs_fx`, `fx_colour`).
 pub(crate) const BODY_BIT: u32 = 1 << 14;
@@ -52,6 +53,10 @@ pub(crate) struct Seen {
     far: bool,
     pub yard: bool,
     trail: Option<&'static str>,
+    /// How hard its engines burn as drawn, 0 to 1: up to what the server tells (`ToClient::Burns`) in a moment.
+    lit: f32,
+    /// How it burns in the air it falls through (`entry`).
+    pub(crate) hot: crate::entry::Hot,
 }
 
 type Model = (IVec3, &'static str, [DVec3; 3], f32, u8);
@@ -127,7 +132,7 @@ impl Seen {
                 }
             }
         }
-        let mut s = Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now, far: false, yard: false, trail: None, floats: false, spin: 0.0 };
+        let mut s = Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now, far: false, yard: false, trail: None, floats: false, spin: 0.0, lit: 0.0, hot: Default::default() };
         s.note();
         s
     }
@@ -182,6 +187,25 @@ impl Seen {
             let _ = self.scales.set(v.clone());
         }
         v.into()
+    }
+
+    /// Those drawn as cubes, not as a model.
+    pub(crate) fn plates(&self) -> impl Iterator<Item = IVec3> + '_ {
+        self.shell.iter().filter(|c| c.2.is_none()).map(|c| c.0)
+    }
+
+    /// The cells of it that are drawn.
+    pub(crate) fn cells(&self) -> impl ExactSizeIterator<Item = IVec3> + '_ {
+        self.shell.iter().map(|c| c.0)
+    }
+
+    pub(crate) fn floats(&self) -> bool {
+        self.floats
+    }
+
+    /// How fast it goes, m/s, by its last tick; still when there has been no news of it for `still` s.
+    pub(crate) fn speed(&self, now: Instant, still: f32) -> DVec3 {
+        if now.saturating_duration_since(self.at).as_secs_f32() > still { DVec3::ZERO } else { (self.body.pos - self.was.0) * engine::net::TICK_HZ }
     }
 
     /// The pose drawn at `now`: from the last tick's toward this one's over a tick.
@@ -240,7 +264,7 @@ pub(crate) fn set(world: &mut World, seen: &mut BTreeMap<u32, Seen>, told: &[(u3
 
 /// The body a thing at `pos` turned `rot` is drawn on, and both in that body's own frame: out between two bodies (a ship on its way,
 /// [draft]) a place is told in the inertial frame, and the renderer hangs every particle on a body.
-fn on_body(world: &World, pos: DVec3, rot: DQuat) -> (usize, DVec3, DQuat) {
+pub(crate) fn on_body(world: &World, pos: DVec3, rot: DQuat) -> (usize, DVec3, DQuat) {
     let (f, bi) = (world.frame_at(pos), world.nearest(pos));
     if f == bi {
         return (bi, pos, rot);
@@ -283,7 +307,7 @@ pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
                 continue;
             }
             let wp = pos + rot * (c.as_dvec3() + 0.5 - com);
-            let mut info = fx::block_bits(m) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
+            let mut info = fx::block_bits(m) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT | s.hot.ember(&s.body, com, c);
             let mut seed = (s.body.id.wrapping_mul(0x9e37_79b9)) ^ (c.x as u32) ^ (c.y as u32).rotate_left(10) ^ (c.z as u32).rotate_left(20);
             if let Some(sides) = met(&s.body, c, m) {
                 info |= JOINED_BIT;
@@ -568,8 +592,8 @@ impl App {
         self.danger.as_ref().is_some_and(|d| matches!(d.0.air, engine::dangers::Air::Lasts(_)))
     }
 
-    /// The fire under the engines of the ships in flight ([draft]) and the smoke and dust it blows about: this player's own by its throttle,
-    /// another's while it moves (its throttle is not told); none on the long glide between bodies.
+    /// The fire under the engines of the ships in flight ([draft]) and the smoke and dust it blows about, by how hard each burns as the server tells it
+    /// (`ToClient::Burns`): none under one that drifts, or whose tanks are empty.
     fn exhaust(&mut self, now: Instant) {
         (self.liftoff.roar, self.blaze) = (0.0, 0.0);
         let dt = std::mem::replace(&mut self.blades_at, now);
@@ -579,13 +603,20 @@ impl App {
             r.on(dt);
             rigid.get_mut(id).map(|s| s.spin = r.spin).is_some()
         });
-        if self.world.rigid.decks.is_empty() {
-            return;
-        }
         // (the flames every frame; the smoke a few times a second and large: a billow near the eye costs 0.07 ms of GPU, 300 took 20)
         let puff = self.exhaust_at.elapsed().as_secs_f32() >= PUFFS;
         if puff {
             self.exhaust_at = now;
+        }
+        self.entries(now, dt, puff);
+        let rigid = &mut self.rigid;
+        self.burns.retain(|id, _| rigid.contains_key(id));
+        for s in rigid.values_mut() {
+            let to = self.burns.get(&s.body.id).copied().unwrap_or(0.0);
+            s.lit += (to - s.lit).clamp(-dt / LIGHT_S, dt / LIGHT_S);
+        }
+        if self.world.rigid.decks.is_empty() {
+            return;
         }
         let t = self.start.elapsed().as_secs_f32() % 1000.0;
         let far_from = far_out(&self.world, self.view_at());
@@ -620,16 +651,7 @@ impl App {
                 continue;
             }
             let v = (s.body.pos - s.was.0) * engine::net::TICK_HZ;
-            // (how hard they burn, 0 to 1: a hovering ship's fire is shorter)
-            let burn = match self.helm.filter(|h| h.body == s.body.id) {
-                Some(h) if h.burn > 0 => 0.4 + 0.6 * (h.burn as f32 / 100.0).min(1.0),
-                None if (0.05..1500.0).contains(&v.length()) => 1.0,
-                // (on its pad, by the count everyone near is told)
-                _ => match self.liftoff.lit(s.body.id, now) {
-                    l if l > 0.0 => 0.4 + 0.6 * l,
-                    _ => 0.0,
-                },
-            };
+            let burn = flames(s.lit.max(self.liftoff.lit(s.body.id, now)));
             let off = pos.distance(self.view_at());
             self.liftoff.roar = self.liftoff.roar.max(crate::liftoff::roar(burn, off));
             if burn == 0.0 || off > drawn(s) {
@@ -711,23 +733,31 @@ const BLAZE_M: f64 = 6.0;
 /// How long an engine's fire is, by its bell's radius.
 const PLUME: f64 = 20.0;
 /// Seconds between two puffs of a ship's smoke.
-const PUFFS: f32 = 0.28;
+pub(crate) const PUFFS: f32 = 0.28;
+/// Seconds an engine takes from nothing to its whole fire, and back.
+const LIGHT_S: f32 = 0.35;
+
+/// How long the fire of an engine is that gives `share` of its thrust, 0 to 1: a hovering ship's is shorter, the smallest still a flame, and one that
+/// gives none has none.
+fn flames(share: f32) -> f32 {
+    if share > 0.0 { 0.4 + 0.6 * share.min(1.0) } else { 0.0 }
+}
 /// How many ships' smoke is made at once.
 const SMOKY: usize = 1;
 /// How brightly it lights what is round it, for each metre of its bell's radius.
-const LIT: f32 = 9.0;
+pub(crate) const LIT: f32 = 9.0;
 
 /// A cube of an engine's fire: where from the bell's mouth (z up the ship), its edge, its turn about the ship's axis and how burnt out it is, 0 to 1.
-struct Flame {
-    at: Vec3,
-    size: f32,
-    turn: f32,
-    age: f32,
+pub(crate) struct Flame {
+    pub at: Vec3,
+    pub size: f32,
+    pub turn: f32,
+    pub age: f32,
 }
 
 impl Flame {
     /// It drawn in the colours of `row`: of a fire at `p` turned `rot`, its place told from `origin` on slot `body`.
-    fn cube(&self, row: &fx::Row, p: DVec3, rot: DQuat, origin: DVec3, body: u32) -> FxGpu {
+    pub(crate) fn cube(&self, row: &fx::Row, p: DVec3, rot: DQuat, origin: DVec3, body: u32) -> FxGpu {
         let (axis, angle) = (rot * DQuat::from_rotation_z(self.turn as f64)).to_axis_angle();
         let col = fx::gradient_at(&row.grad, self.age).map(|x| (x.clamp(0.0, 1.0) * 255.0).round() as u32);
         let glow = ((row.glow * (1.0 - 0.6 * self.age) * 32.0) as u32).min(255);
@@ -808,6 +838,13 @@ mod tests {
     }
 
     /// An engine's fire is one stream without a gap, thins to its end, and lies along the ground it meets.
+    /// A ship that drifts, however fast, has no fire; one that hovers has some; and the server's word goes with its body.
+    #[test]
+    fn only_engines_that_burn_have_fire() {
+        assert_eq!((flames(0.0), flames(1.0)), (0.0, 1.0));
+        assert!(flames(0.125) > 0.4 && flames(0.125) < flames(0.5));
+    }
+
     #[test]
     fn a_plume_is_whole_and_does_not_go_into_the_ground() {
         for t in [0.0, 0.37, 5000.1] {

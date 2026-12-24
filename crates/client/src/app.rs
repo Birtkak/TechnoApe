@@ -225,6 +225,8 @@ pub(crate) struct App {
     pub(crate) launches: crate::launches::Launches,
     /// The airships near as the server last told them (`ToClient::Airship`), and how far round their propellers are.
     pub(crate) airships: std::collections::BTreeMap<u32, crate::rigid::Runs>,
+    /// How hard the engines of the ships in flight burn, 0 to 1, by their bodies (`ToClient::Burns`).
+    pub(crate) burns: std::collections::BTreeMap<u32, f32>,
     /// How loud the airships' burners are where this player is, 0 to 1.
     pub(crate) blaze: f32,
     pub(crate) blades_at: std::time::Instant,
