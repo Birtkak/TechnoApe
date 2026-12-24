@@ -265,7 +265,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Quakes ([draft], 2026-12-24): 16 worlds shake (Terra, Luna, Mars, Venus, Mercury, Io, Europa, Ganymede, Enceladus, Dione, Titan, Miranda, Ariel, Triton,
   Pluto, Phobos), every 12 to 75 minutes somewhere on each. On the ground the view shakes, it rumbles and a line says what it was; the map marks where for ten
   minutes. They harm nothing. `/quake` says when and where the next is, `/quake go` (creative) takes you there and says how to bring it on.
-  Rings on the map of a new world (generation 39) also mark faults ("fault": the ground slips a few metres about every two hours, five times) and "cracking
+  Rings on the map of a new world (generation 40) also mark faults ("fault": the ground slips a few metres about every two hours, five times) and "cracking
   ice" (it tears further open about hourly, three times). `/erupt` and `/erupt go` find these too, until they have gone all they go. Check: `cargo test -p server faults`.
 - Auroras of other worlds and thin hazes: Jupiter, Saturn, Uranus, Neptune and Ganymede round their magnetic poles, Io over its whole night, Mars in a solar
   storm. `sunstorm=0..1` blows one for the picture; `run=stand body=3 over=magnet,75 eye=2000 pitch=10` stands under Jupiter's at midnight. Pluto's and Triton's haze:

@@ -930,7 +930,6 @@ mod tests {
         }
     }
 
-    /// From `world::LIVELY` on Mars leans as the real one does and its moons stay over its equator, Phoebe and Nereid have days of their own and
     /// The worlds that glow and those that have a thin haze; each kind for its reason: `field` needs one, `always` a giant's belts, `storm` neither.
     #[test]
     fn the_worlds_that_glow_have_a_reason_to() {
@@ -951,6 +950,7 @@ mod tests {
         }
     }
 
+    /// From `world::LIVELY` on Mars leans as the real one does and its moons stay over its equator, Phoebe and Nereid have days of their own and
     /// Hyperion tumbles; an older world keeps the sky it had, and every other body its own in both.
     #[test]
     fn each_world_turns_as_the_real_one_from_its_generation_on() {

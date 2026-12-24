@@ -6,7 +6,7 @@
 # off the strongest is felt, m along the ground; a weaker one less far. `lasts_s`: how long it takes to die away to a third: dry, cold
 # rock rings on and on (the Moon's, 10 minutes and more), wet and warm rock swallows it.
 # `slips` and `cracks`: how many places a map has where the ground drops along a fault, or the ice tears open, and `slip_m` and `crack_m` how
-# deep the ground goes each time. They are marked on the map from the start, only in worlds from generation 39 on
+# deep the ground goes each time. They are marked on the map from the start, only in worlds from generation 40 on
 # (`world::LIVELY`), and nothing outside their marks is ever harmed.
 
 # plates that push and slide: its quakes come mostly near its volcanoes, where one plate dives under another. No marks: nothing built at home is harmed

@@ -24,7 +24,7 @@
 # `faces` in its place: the moon (a row below) it always turns the same side to; its day is that moon's month.
 # `colour`: its point of light's when its disc is under a pixel (sky.rs `point_light`; grey if left out).
 # `saying`: a few words of what it is, the first line of its card on the map (left out: none).
-# `[body.later]`: how it turns in worlds of generation 39 (`world::LIVELY`) on, where it stood upright or kept one side to its planet
+# `[body.later]`: how it turns in worlds of generation 40 (`world::LIVELY`) on, where it stood upright or kept one side to its planet
 # before: its `tilt` as above; a moon's own `day`; `tumble` = [degrees its axis leans, days in which that goes round].
 # `magnet`: how far its magnetic poles stand off the poles it turns on, degrees (its auroras lie round them; 0 if left out).
 # `[body.aurora]` and `[body.haze]`: what its thin air shows (bodies.rs `Aurora`, `Haze`; drawn by the client alone, aurora.rs): `when` its light comes,
@@ -139,7 +139,7 @@ iron = 0.5
 heat = 1.0
 # a basaltic crust, a mantle richer in iron than Terra's, a core of iron with much sulphur
 density = [2900.0, 3500.0, 6700.0]
-# her real lean, a little more than Terra's, so she has seasons (worlds from generation 39 on; upright before)
+# her real lean, a little more than Terra's, so she has seasons (worlds from generation 40 on; upright before)
 [body.later]
 tilt = 25.2
 

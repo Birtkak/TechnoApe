@@ -1042,7 +1042,7 @@ truth so it can be seen. Neptune: deep blue, a dark spot at 20 degrees south, th
 The developer, 2026-12-24: "make all moons and planets also get their relevant atmospheres, tectonics actions, magnetic field, rotation etc".
 Damage stays where the map marks it from the start (their rule for Venus). The numbers are defaults to be judged.
 
-- **Turning** (`[body.later]`, worlds of generation 39 on, `world::LIVELY`; older ones keep their sky): Mars leans 25.2 degrees and has
+- **Turning** (`[body.later]`, worlds of generation 40 on, `world::LIVELY`; older ones keep their sky): Mars leans 25.2 degrees and has
   seasons; Hyperion turns in 3.5 days on an axis that goes round itself in 5.66, so no two days are alike; Phoebe (0.387) and Nereid
   (0.483) turn on their own. All other moons kept one side to their planet already, as the real ones do, and Venus, Mercury, Saturn, Uranus,
   Neptune, Pluto and Charon turned as they should. A moon with its own day balances a tether by that day; over a tumbling one none can hang.
@@ -1050,7 +1050,7 @@ Damage stays where the map marks it from the start (their rule for Venus). The n
   three near its faults; nothing saved or sent, no work for the server, and **they harm nothing**. The client shakes the view, rumbles,
   says one line and marks the place on the map for ten minutes. Dry cold rock rings for minutes (Luna), warm or wet rock for seconds.
   The dead worlds (Callisto, Mimas, Tethys, Rhea, Iapetus, the small rocks) stay still.
-- **Faults and cracking ice** (`vents::Kind::Slips`, `Cracks`; generation 39 on): marked areas of 60 and 46 m as the vents' are, on the
+- **Faults and cracking ice** (`vents::Kind::Slips`, `Cracks`; generation 40 on): marked areas of 60 and 46 m as the vents' are, on the
   steepest and the evenest ground. A fault drops 2 to 3 m about every two hours, five times in all; ice tears open in a line of six pits, two at
   a time, about hourly. Then the place is still. Nothing outside a mark moves. Terra has none.
 - **Auroras** (`[body.aurora]`, client aurora.rs): drawn for the world the camera is at, round its magnetic poles (`magnet`: Jupiter's stand 10 degrees off

@@ -1119,7 +1119,7 @@ fn a_column_with_many_edits_has_its_blocks_gaps() {
     }
 }
 
-/// The worlds that turn on their own from generation 39 on are flown to, stood on and lit as any: a ship's place and speed go into their
+/// The worlds that turn on their own from generation 40 on are flown to, stood on and lit as any: a ship's place and speed go into their
 /// frame and back unchanged, what stands there turns with them, and panels see the sun rise and set.
 #[test]
 fn a_world_that_turns_on_its_own_is_landed_on_and_lit() {
