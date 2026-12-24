@@ -19,4 +19,5 @@ The gains in `scenes.toml` are copied by hand from the client's code: change the
 ## Where things belong (2026-12-24)
 In LUFS, as heard at the head: beds (breeze, cave, crickets) -45 to -30, footsteps some -38, one machine near -32 to -40,
 an animal at ten metres -40, music -32, alarms -30 to -22, a big moment -11 or so and 10 to 20 over what it breaks into.
-A long roar (engines from the seat) stays at -12. A sound whose number in brackets is under -4 can't be made out.
+A long roar (engines from the seat) stays at -12, and the great storm of a gas planet, the loudest place of all, at -13 with
+thunder over it. A sound whose number in brackets is under -4 can't be made out.

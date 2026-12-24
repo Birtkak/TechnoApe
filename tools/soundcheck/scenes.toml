@@ -239,6 +239,7 @@ hold = [
   { row = "wind", at = [[0, 0.95]] },
   { row = "wind.storm", at = [[0, 1]] },
   { row = "wind.deep", at = [[0, 0.45]] },
+  { row = "hail", at = [[0, 0.8]] },
 ]
 play = [
   { row = "thunder", t = 5, gain = 1.3 },

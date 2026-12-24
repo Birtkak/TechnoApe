@@ -2090,7 +2090,7 @@ loop = 24.0
 gain = 1.6
 reach = 1
 width = 0.9
-mix = -5
+mix = 2
 layer = [
   { wave = "air", freq = [55, 240], q = 0.6, rate = 0.45, depth = 0.6, wander = 0.8, gain = 1.2 },
   { wave = "air", freq = [180, 900], q = 1.0, rate = 0.4, depth = 0.9, wander = 1.0, gain = 0.7 },
@@ -2105,6 +2105,7 @@ name = "thunder.near"
 bus = "world"
 gain = 1.1
 variants = 3
+mix = 4
 duck = 8
 layer = [
   { wave = "noise", freq = [5200, 700], q = 0.7, attack = 0.001, decay = 0.16, gain = 1.0 },
