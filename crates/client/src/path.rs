@@ -196,6 +196,26 @@ fn end(dots: &[DVec3], sign: f64) -> Option<DVec3> {
     Some(if s < 0.0 { dots[k].lerp(dots[k - 1], -s / l) } else { dots[k].lerp(dots[k + 1], s / m) })
 }
 
+/// Whether the way from `a` to `b` goes through a box of `size` with its corner at nought, both outside it.
+fn through(a: DVec3, b: DVec3, size: DVec3) -> bool {
+    if a.cmpge(DVec3::ZERO).all() && a.cmple(size).all() {
+        return false;
+    }
+    let (mut from, mut to) = (0.0f64, 1.0f64);
+    for k in 0..3 {
+        let d = b[k] - a[k];
+        if d.abs() < 1e-9 {
+            if a[k] < 0.0 || a[k] > size[k] {
+                return false;
+            }
+            continue;
+        }
+        let (s, t) = ((0.0 - a[k]) / d, (size[k] - a[k]) / d);
+        (from, to) = (from.max(s.min(t)), to.min(s.max(t)));
+    }
+    from < to
+}
+
 /// A height as a pilot reads it.
 fn high(m: f64) -> String {
     if m >= 10_000.0 { format!("{:.0} km", m / 1000.0) } else { format!("{:.1} km", m / 1000.0) }
@@ -240,7 +260,12 @@ pub(crate) fn draw(app: &App, p: &mut Paint, vp: &Mat4, eye: DVec3) {
     let round = if path.round > 0.0 && long > 0.0 { std::f64::consts::TAU * (long.powi(3) / t.mu).sqrt() } else { AHEAD };
     let (dots, falls) = way(x, v, t.mu, b.radius, round, t.turns);
     let n = dots.len();
-    let hidden = |at: DVec3| engine::sky::hidden(eye, at, &[(b.centre, b.radius * 0.99)]);
+    // (behind the ship as well, seen from outside: drawn over the hull it seemed to come towards the eye)
+    let (at, rot) = ship.pose(app.posed_at);
+    let (size, com) = (ship.body.dims.as_dvec3(), ship.body.shape.as_ref().map_or(ship.body.dims.as_dvec3() / 2.0, |s| s.com));
+    let own = |p: DVec3| rot.inverse() * (p - at) + com;
+    let from = own(eye);
+    let hidden = |at: DVec3| engine::sky::hidden(eye, at, &[(b.centre, b.radius * 0.99)]) || through(from, own(at), size);
     // (a piece that goes out of sight ends right there, at the body's edge or the picture's: ended at a point it hopped as they went by)
     let shown = |at: DVec3| Some(clip(at)).filter(|c| c.w > 0.01 && c.x.abs() < 2.0 * c.w && c.y.abs() < 2.0 * c.w && !hidden(at)).map(px);
     let at: Vec<_> = dots.iter().map(|d| (b.centre + *d, shown(b.centre + *d))).collect();
@@ -289,7 +314,8 @@ pub(crate) fn draw(app: &App, p: &mut Paint, vp: &Mat4, eye: DVec3) {
     // where to burn: told in the strip too, with how long yet
     if let Some((x, y)) = mark.filter(|_| path.stays()).and_then(|at| towards(&dots, at)).and_then(on_it) {
         ring(p, (x, y), 15.0, CYAN);
-        p.text(x + 26.0, y - 9.0, "Burn here", CYAN);
+        let left = h.mark.map_or(0.0, |m| m.left);
+        p.text(x + 26.0, y - 9.0, &format!("Burn here in {}", crate::ways::clock(left)), CYAN);
     }
     // its ends, where nothing else is asked of the pilot
     if h.mark.is_none() && path.high.is_finite() && (path.high - path.low) as f64 > APART {
@@ -405,5 +431,17 @@ mod tests {
             assert!(at.distance(DVec3::X * low) < 15.0, "{back}: {at}");
         }
         assert_eq!((high(2500.0), high(23_400.0)), ("2.5 km".to_string(), "23 km".to_string()));
+    }
+
+    /// The line is hidden by the hull it goes on behind, not from the seat inside it nor beside it.
+    #[test]
+    fn the_hull_hides_what_is_behind_it() {
+        let size = DVec3::new(9.0, 9.0, 16.0);
+        let mid = size / 2.0;
+        let behind = mid + DVec3::X * 40.0;
+        assert!(through(mid - DVec3::X * 40.0, behind, size));
+        assert!(!through(mid, behind, size), "from the seat");
+        assert!(!through(mid - DVec3::X * 40.0 + DVec3::Y * 30.0, behind + DVec3::Y * 30.0, size), "past it");
+        assert!(!through(mid - DVec3::X * 40.0, mid - DVec3::X * 20.0, size), "before it");
     }
 }
