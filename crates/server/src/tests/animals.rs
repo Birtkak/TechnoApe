@@ -202,6 +202,33 @@ fn a_blow_knocks_back_the_one_it_hits() {
     assert!(thrown > 0.8, "the player is thrown {thrown} m off the wolf");
 }
 
+/// A player whose game still loads, which has not said yet where it is, is not bitten; the same wolf bites it once it has.
+#[test]
+fn a_player_still_loading_is_not_bitten() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::hello("ape".into()));
+    for _ in 0..20 {
+        s.tick();
+    }
+    let mut charged = |s: &mut Server| {
+        s.herds.remove_where(|_| true);
+        let feet = s.clients[0].phys.pos;
+        let d = (feet - s.world.bodies[0].centre).normalize();
+        let fwd = phys::tangent(DVec3::X, d, DVec3::Y);
+        let wolf = s.herds.add(&s.world, "wolf", (d + fwd / s.world.bodies[0].radius).normalize(), -fwd, s.herds.clock).unwrap();
+        s.herds.strike(&s.world, wolf, 1, feet, s.herds.clock);
+        for _ in 0..60 {
+            s.tick();
+        }
+        s.clients[0].vitals.health
+    };
+    assert_eq!(charged(&mut s), vitals::MAX, "bitten while it loads");
+    l.send(ToServer::Input(Input::default()));
+    s.tick();
+    assert!(charged(&mut s) < vitals::MAX - 1, "bitten once it plays");
+}
+
 /// Fish (the developer, 2026-11-29): a killed fish leaves its row's `meat_item`, raw fish, not raw meat.
 #[test]
 fn a_killed_fish_leaves_raw_fish() {

@@ -918,7 +918,7 @@ impl Limits {
     pub const TCP: Limits = Limits { ping: std::time::Duration::from_secs(5), silent: std::time::Duration::from_secs(30), in_max: 4096, out_max: 128 << 20 };
     /// A player's end: 65,536 messages in. The server sends 40 a second to one player alone and some 70 to two (measured
     /// 2026-12-25), and a game takes none from its welcome to its first frame: a first start after an update makes the graphics
-    /// pipelines anew, over a minute, and 4096 closed the link after one. This is 15 minutes; the queue itself takes some MB.
+    /// pipelines anew, over a minute, and 4096 closed the link after one. This is 15 minutes; the queue itself takes under 32 MB, and what is in the messages comes on top.
     pub const JOIN: Limits = Limits { in_max: 1 << 16, ..Limits::TCP };
 }
 

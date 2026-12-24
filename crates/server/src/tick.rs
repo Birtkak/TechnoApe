@@ -1010,9 +1010,10 @@ impl Server {
         for w in self.clients.iter().filter_map(|c| c.watching()).filter(|w| self.world.frame_at(*w) == 0) {
             self.herds.wake(&self.world, w, t);
         }
-        // a charging biter's bites (ADR 0211): `players` is `herd_players`'s order; only the living in survival
+        // a charging biter's bites (ADR 0211): `players` is `herd_players`'s order; only the living in survival, and none
+        // whose game still loads (`falls_told`)
         let who: Vec<usize> = (0..self.clients.len()).filter(|&i| !self.clients[i].spectator && self.world.frame_at(self.clients[i].phys.pos) == 0).collect();
-        let prey: Vec<bool> = who.iter().map(|&i| !self.clients[i].creative && self.clients[i].avatar.is_none() && self.clients[i].vitals.dead.is_none()).collect();
+        let prey: Vec<bool> = who.iter().map(|&i| self.clients[i].falls_told && !self.clients[i].creative && self.clients[i].avatar.is_none() && self.clients[i].vitals.dead.is_none()).collect();
         let bites = self.herds.tick_with(&self.world, &players, &prey, t, steps as f64 * phys::DT);
         for (k, kind, from) in bites {
             let (what, n) = (self.herds.kinds[kind as usize].name.clone(), self.herds.kinds[kind as usize].bite);
