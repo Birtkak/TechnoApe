@@ -119,7 +119,7 @@ impl Server {
         if what == "streak" {
             // (from one side to the other, steeply down)
             let way = (ahead.cross(up) * 0.75 - up * 0.65).normalize();
-            b.pos = feet + ahead * STREAK.0 + up * STREAK.1 - ahead.cross(up) * 500.0;
+            b.pos = feet + ahead * STREAK.0 + up * STREAK.1 - ahead.cross(up) * 740.0;
             s.flight.v = way * speed;
             self.put(i, feet, look);
             self.clients[i].link.send(ToClient::Helm(None));
