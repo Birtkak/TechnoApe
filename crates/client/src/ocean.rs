@@ -11,8 +11,8 @@ use glam::{DVec3, IVec3};
 use std::collections::HashMap;
 
 /// The fog per metre in that water, far clearer than Terra's, and the light that comes down into it.
-pub(crate) const FOG: f32 = 0.034;
-pub(crate) const LIGHT: f32 = 0.10;
+pub(crate) const FOG: f32 = 0.020;
+pub(crate) const LIGHT: f32 = 0.025;
 
 /// The edge of the cells of water a creature each may live in, m, how many of them round the eye are looked at, and how many are judged a frame.
 const CELL: f64 = 6.0;
@@ -20,6 +20,16 @@ const CELLS: i32 = 6;
 const JUDGED: usize = 24;
 /// The share of the cells of water with a creature in them.
 const LIVES: f32 = 0.42;
+/// Far off hang great jellies, seen as a light and little more: the edge of their cells, m, how many cells round the eye, the share with one.
+const HANG: f64 = 17.0;
+const HANGS: i32 = 7;
+const HANGING: f32 = 0.17;
+/// Their cells round the eye, the nearest first.
+static ROUND: std::sync::LazyLock<Vec<IVec3>> = std::sync::LazyLock::new(|| {
+    let mut v: Vec<IVec3> = (-HANGS..=HANGS).flat_map(|x| (-HANGS..=HANGS).flat_map(move |y| (-HANGS..=HANGS).map(move |z| IVec3::new(x, y, z)))).filter(|d| d.length_squared() <= HANGS * HANGS).collect();
+    v.sort_by_key(|d| d.length_squared());
+    v
+});
 /// How near the eye they let it come, m.
 const SHY: f64 = 4.5;
 /// Sparks a second round the eye, and how far from it, m.
@@ -43,6 +53,26 @@ const APART: f64 = 2.5;
 const SIZE: f32 = 2.7;
 /// The small lights go out this near it, m.
 const HUSH: f64 = 60.0;
+
+/// The beams and the glows in the water drawn at once (post.wgsl `SEA_BEAMS`).
+const BEAMS: usize = 4;
+const HALOS: usize = 26;
+
+/// A film's way: `a,r,u;a,r,u;..`, metres ahead, right and up of where it begins, and where a share `s` of it one is, smoothly through them all.
+pub(crate) fn way(spec: &str, s: f64) -> Option<DVec3> {
+    let p: Vec<DVec3> = spec.split(';').filter_map(|q| {
+        let v: Vec<f64> = q.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        (v.len() == 3).then(|| DVec3::new(v[0], v[1], v[2]))
+    }).collect();
+    let last = p.len().checked_sub(1).filter(|n| *n > 0)?;
+    let x = s.clamp(0.0, 1.0) * last as f64;
+    let k = (x as usize).min(last - 1);
+    let f = x - k as f64;
+    let at = |i: isize| if i < 0 { p[0] * 2.0 - p[1] } else if i as usize > last { p[last] * 2.0 - p[last - 1] } else { p[i as usize] };
+    let k = k as isize;
+    let (a, b, c, d) = (at(k - 1), at(k), at(k + 1), at(k + 2));
+    Some(0.5 * (2.0 * b + (c - a) * f + (2.0 * a - 5.0 * b + 4.0 * c - d) * f * f + (3.0 * b - a - 3.0 * c + d) * f * f * f))
+}
 
 /// A creature, or a length of one, to draw.
 #[derive(Clone, Copy, Debug)]
@@ -72,6 +102,10 @@ struct Pass {
 pub(crate) struct Ocean {
     /// The creatures' cells judged so far: the middle of one with room for it.
     homes: HashMap<IVec3, Option<DVec3>>,
+    /// The same of the great jellies' cells.
+    hangs: HashMap<IVec3, Option<DVec3>>,
+    /// The seconds to the hull's next groan.
+    groan: f64,
     pub show: Vec<Swimmer>,
     glows: Vec<(u16, DVec3, [f32; 3])>,
     pass: Option<Pass>,
@@ -82,6 +116,8 @@ pub(crate) struct Ocean {
     puffs: f64,
     vents: Vec<DVec3>,
     looked: usize,
+    /// The footprint that look goes round: it stays while one swims on.
+    round: Option<Block>,
     found: Vec<DVec3>,
     /// The second a small one last called in.
     call: u64,
@@ -192,8 +228,6 @@ impl App {
         // the small ones, the nearest cells first judged
         let o = &mut self.ocean;
         let c = (eye / CELL).floor().as_ivec3();
-        // (all at once as one comes into the water: a millisecond or two, once)
-        let most = if o.homes.is_empty() { 160 } else { JUDGED };
         let (mut judged, mut show) = (0, Vec::new());
         for x in -CELLS..=CELLS {
             for y in -CELLS..=CELLS {
@@ -205,7 +239,7 @@ impl App {
                     }
                     let home = match o.homes.get(&(c + d)) {
                         Some(x) => *x,
-                        None if judged < most => {
+                        None if judged < JUDGED => {
                             judged += 1;
                             let p = ((c + d).as_dvec3() + 0.5) * CELL;
                             let home = free(&self.world, p, 2.2).then_some(p);
@@ -219,12 +253,53 @@ impl App {
                     if hush.is_some_and(|(at, k)| p.distance(at.lerp(eye, 0.35)) < HUSH && unit(mix(h ^ 77)) < k as f32) {
                         continue;
                     }
+                    let first = show.len();
                     creatures(p, phys::up(&self.world, p), h, t, b, eye, &mut show);
+                    // (they come up out of the dark, not all at once at the last cell)
+                    let near = ((CELL * CELLS as f64 - p.distance(eye)) / 9.0).clamp(0.02, 1.0) as f32;
+                    show[first..].iter_mut().for_each(|s| s.size *= near);
                 }
             }
         }
         if o.homes.len() > 1 << 13 {
             o.homes.clear();
+        }
+        // the great ones far off, that show how far the dark goes on
+        let c = (eye / HANG).floor().as_ivec3();
+        // (a dozen a frame, the nearest first: all of them within half a second)
+        let mut judged = 0;
+        for &d in ROUND.iter() {
+            let h = hash(c + d, b as u64 + 0x6ea7);
+            if unit(h) >= HANGING {
+                continue;
+            }
+            let home = match o.hangs.get(&(c + d)) {
+                Some(x) => *x,
+                None if judged < 12 => {
+                    judged += 1;
+                    let p = ((c + d).as_dvec3() + 0.5) * HANG;
+                    let home = free(&self.world, p, 5.0).then_some(p);
+                    o.hangs.insert(c + d, home);
+                    home
+                }
+                None => None,
+            };
+            let Some(p) = home else { continue };
+            if hush.is_some_and(|(at, k)| p.distance(at.lerp(eye, 0.35)) < 1.5 * HUSH && unit(mix(h ^ 77)) < k as f32) {
+                continue;
+            }
+            let up = phys::up(&self.world, p);
+            let (a, beat) = (unit(mix(h ^ 3)) as f64 * 6.3, (t * 0.5 + unit(mix(h ^ 4)) as f64 * 6.3).sin());
+            let at = p + up * (2.0 * (t * 0.05 + a).sin() + 0.3 * beat);
+            // (out of the way of one who swims up to it)
+            let off = at - eye;
+            let at = at + off.normalize_or(up) * (9.0 - off.length()).max(0.0);
+            let near = ((HANG * HANGS as f64 - off.length()) / 25.0).clamp(0.02, 1.0) as f32;
+            let size = (2.2 + 2.6 * unit(mix(h ^ 5)) + 0.12 * beat as f32) * near;
+            show.push(Swimmer { model: "lantern jelly", body: b, at, axes: facing(up, up.any_orthonormal_vector()), size, lit: true });
+        }
+        if o.hangs.len() > 1 << 13 {
+            o.hangs.clear();
         }
         o.show.extend(show);
         o.glow(eye);
@@ -250,6 +325,7 @@ impl App {
                 self.fx.play_named("sea spark", &fx::At::point(b as u16, p - centre, up * 0.05 * r(4), 40.0));
             }
         }
+        self.groans(deep, dt);
         self.vents_near(b, eye);
         self.ocean.puffs += PUFFS * dt;
         if self.ocean.puffs >= 1.0 {
@@ -260,10 +336,63 @@ impl App {
         }
     }
 
+    /// The hull of the craft one sits in groans, the oftener the nearer it is to what it holds, and in the great deep any hull does.
+    fn groans(&mut self, deep: f64, dt: f64) {
+        let holds = self.rover_in().and_then(|(id, _)| self.rover_holds(id));
+        let Some(holds) = holds.filter(|h| deep > 0.55 * h || deep > 70.0) else { return };
+        let k = (deep / holds).max(deep / 260.0).clamp(0.3, 1.0);
+        self.ocean.groan -= dt;
+        if self.ocean.groan <= 0.0 {
+            let u = unit(mix((self.world.time * 100.0) as u64)) as f64;
+            self.ocean.groan = (5.0 + 16.0 * (1.0 - k)) * (0.6 + 0.8 * u);
+            self.audio.play("hull.groan", None, (0.35 + 0.65 * k * k) as f32, (1.12 - 0.25 * u) as f32, false);
+        }
+    }
+
+    /// How loud the deep is to an eye in that sea, 0 to 1: nothing under the ice, all of it at the bottom of a trench.
+    pub(crate) fn deep_hum(&self, eye: DVec3) -> f32 {
+        depths::at(&self.world, eye).map_or(0.0, |d| ((d - 15.0) / 110.0).clamp(0.0, 1.0) as f32)
+    }
+
+    /// The beams and the glows in that water, as post.wgsl takes them (`sea_lit`, `sea_glow`; in `Post::jets`, whose geysers no eye under water
+    /// sees): up to `BEAMS` lamps of diving crafts and in hands, each as far as the rock before it, then the lit creatures and the vents nearest to the eye.
+    pub(crate) fn sea_lights(&self, hands: &[((u16, DVec3, [f32; 3]), DVec3)], eye: DVec3, m: glam::DMat3) -> crate::gi::Jets {
+        let mut out = [[0.0; 4]; 65];
+        let v = |p: DVec3, w: f32| (m * p).as_vec3().extend(w).to_array();
+        let near = |p: &DVec3| p.distance_squared(eye);
+        let mut beams: Vec<(DVec3, DVec3, [f32; 3])> = self.rover_beams();
+        beams.extend(hands.iter().map(|(h, fwd)| (h.1, fwd.normalize_or(DVec3::X), h.2.map(|c| c * 0.45))));
+        beams.retain(|b| near(&b.0) < 150.0 * 150.0);
+        beams.sort_by(|a, b| near(&a.0).total_cmp(&near(&b.0)));
+        beams.truncate(BEAMS);
+        for (k, (at, dir, l)) in beams.iter().enumerate() {
+            let far = (0..55).map(f64::from).find(|d| BLOCKS.solid(self.world.block(self.world.block_at(*at + *dir * *d)))).unwrap_or(55.0);
+            out[1 + 3 * k] = v(*at - eye, far as f32);
+            out[2 + 3 * k] = v(*dir, 0.0);
+            out[3 + 3 * k] = [l[0], l[1], l[2], 0.0];
+        }
+        // (taken to the models by now: figures.rs)
+        let jelly = self.models.swimmers.iter().filter(|s| s.lit && s.model == "lantern jelly").map(|s| (s.at - s.axes[1] * 0.2 * s.size as f64, 0.05 * s.size * s.size.sqrt(), GLOW));
+        // (from the edge of where they are looked for they come up slowly)
+        let vents = self.ocean.vents.iter().map(|p| (*p, 0.9 * ((135.0 - p.distance(eye)) / 45.0).clamp(0.01, 1.0) as f32, [0.9, 0.34, 0.10]));
+        let mut glows: Vec<_> = jelly.chain(vents).collect();
+        // (the nearest, a strong one as if nearer)
+        glows.sort_by(|a, b| (near(&a.0) / a.1 as f64).total_cmp(&(near(&b.0) / b.1 as f64)));
+        glows.truncate(HALOS);
+        let from = 1 + 3 * BEAMS;
+        for (k, (at, s, l)) in glows.iter().enumerate() {
+            out[from + 2 * k] = v(*at - eye, *s);
+            out[from + 1 + 2 * k] = [l[0], l[1], l[2], 0.0];
+        }
+        out[0][2] = beams.len() as f32;
+        out[0][3] = glows.len() as f32;
+        out
+    }
+
     /// The hot vents round the eye, one footprint of the ground a frame.
     fn vents_near(&mut self, b: usize, eye: DVec3) {
-        const R: i32 = 2;
-        let at = self.world.block_at(eye);
+        const R: i32 = 4;
+        let at = *self.ocean.round.get_or_insert_with(|| self.world.block_at(eye));
         let side = 2 * R + 1;
         let n = self.ocean.looked as i32;
         let (x, y) = (at.pos.x.div_euclid(CS) + n % side - R, at.pos.y.div_euclid(CS) + n / side - R);
@@ -277,6 +406,7 @@ impl App {
         self.ocean.looked += 1;
         if self.ocean.looked as i32 >= side * side {
             self.ocean.looked = 0;
+            self.ocean.round = None;
             self.ocean.vents = std::mem::take(&mut self.ocean.found);
         }
     }
@@ -285,7 +415,7 @@ impl App {
     fn large_one(&mut self, b: usize, eye: DVec3, up: DVec3, deep: f64, dt: f64) {
         let t = self.world.time;
         let turn = (t / COMES_S) as u64;
-        if self.ocean.pass.is_none() && (turn != self.ocean.last || self.ocean.film) {
+        if self.ocean.pass.is_none() && (turn != self.ocean.last && !self.args.0.contains_key("deep") || self.ocean.film) {
             let h = mix(turn ^ 0xdee9);
             let film = std::mem::take(&mut self.ocean.film);
             // (from somewhere in its turn on; what there is to see is asked once)
@@ -371,6 +501,13 @@ mod tests {
                 assert!(s.axes.iter().all(|a| (a.length() - 1.0).abs() < 1e-6) && s.axes[0].cross(s.axes[1]).distance(s.axes[2]) < 1e-6);
             }
         }
+    }
+
+    #[test]
+    fn a_way_goes_through_its_points() {
+        let w = "0,0,0; 10,0,0;10,5,-8";
+        assert_eq!([0.0, 0.5, 1.0].map(|s| way(w, s).unwrap()), [DVec3::ZERO, DVec3::X * 10.0, DVec3::new(10.0, 5.0, -8.0)]);
+        assert!(way(w, 0.25).unwrap().distance(DVec3::X * 5.0) < 1.5 && way("", 0.5).is_none() && way("1,2,3", 0.5).is_none());
     }
 
     #[test]

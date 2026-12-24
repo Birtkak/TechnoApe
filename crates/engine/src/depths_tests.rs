@@ -37,7 +37,11 @@ fn the_trenches_go_down_past_every_hull_but_nacre() {
     let deepest = depth.iter().copied().fold(0.0, f64::max);
     let past = |m: f64| depth.iter().filter(|d| **d > m).count();
     eprintln!("Europa: {} halls, {} domes of trench, {} past 40 m, {} past 80 m, the deepest {deepest:.0} m", b.caves.len() - trench.len(), trench.len(), past(STEEL_M), past(TITANIUM_M));
-    assert!(trench.len() >= 30 && past(STEEL_M) >= 10 && past(TITANIUM_M) >= 3 && deepest < 125.0);
+    assert!(trench.len() >= 30 && past(STEEL_M) >= 10 && past(TITANIUM_M) >= 10 && (120.0..=DEEPEST + 1.0).contains(&deepest));
+    // ledges between the two hulls' depths, for the pearl shells there; and a chasm no lamp reaches across: 80 m wide and as high, more than one long
+    assert!(depth.iter().filter(|d| (45.0..TITANIUM_M).contains(*d)).count() >= 6, "ledges");
+    let huge: Vec<_> = trench.iter().filter(|c| c.r > 40.0 && c.h > 60.0).collect();
+    assert!(huge.iter().any(|a| huge.iter().filter(|c| c.face == a.face && (c.at - a.at).truncate().length() < 150.0).count() >= 3), "a chasm: {}", huge.len());
     // full of water all the way up its drop, and warm enough to stay it
     for c in trench.iter().step_by(5) {
         let (x, y) = (c.at.x as i32, c.at.y as i32);
@@ -159,6 +163,26 @@ fn ocean_views() {
                 println!("{} body={i} at={:.6},{:.6},{:.6} eye={:.2} yaw={turn} # {:.0} m deep", ["hall", "trench"][deep], d.x, d.y, d.z, (eye - b.centre).length() - b.top(d), at(w, eye).unwrap());
                 break;
             }
+        }
+    }
+    // and the chasms: from over the second ledge towards the first dome past it, where the other domes lie from there
+    let trench: Vec<_> = b.caves.iter().filter(|c| crate::caves::CAVES.kinds.get(c.kind as usize).is_some_and(|k| k.shape == crate::caves::Shape::Abyss)).collect();
+    let flat = |a: &crate::world::Cave, c: &crate::world::Cave| (a.at - c.at).truncate().length();
+    for a in trench.iter().filter(|c| c.h == 25.0 && (60.0..75.0).contains(&(b.sea_under().unwrap() - b.layer_r(c.at.z)))) {
+        let mut near: Vec<_> = trench.iter().filter(|c| c.r > 40.0 && c.face == a.face && flat(a, c) < 400.0).collect();
+        near.sort_by(|c, d| flat(a, c).total_cmp(&flat(a, d)));
+        let Some(c) = near.first() else { continue };
+        let place = |c: &crate::world::Cave| w.block_centre(Block { body: *i as u16, face: c.face, pos: IVec3::new(c.at.x as i32, c.at.y as i32, c.at.z as i32 + 2) });
+        let eye = place(a);
+        let up = phys::up(w, eye);
+        let r = (if up.y.abs() > 0.9 { DVec3::Z } else { DVec3::Y }).reject_from(up).normalize();
+        let head = (place(c) - eye).reject_from(up).normalize();
+        let d = (eye - b.centre).normalize();
+        println!("chasm body={i} at={:.6},{:.6},{:.6} eye={:.2} yaw={:.1} # {:.0} m deep", d.x, d.y, d.z, (eye - b.centre).length() - b.top(d), head.dot(up.cross(r)).atan2(head.dot(r)).to_degrees(), at(w, eye).unwrap());
+        for c in near.iter().take(9) {
+            let p = place(c) - eye;
+            let vent = crate::grotto::vent_of(w, *i, c.face, (c.at.x as i32).div_euclid(32), (c.at.y as i32).div_euclid(32));
+            println!("    ahead {:.0} right {:.0} up {:.0}, r {:.0} high {:.0} vent {}", p.dot(head), p.dot(head.cross(up)), p.dot(up), c.r, c.h, vent.is_some());
         }
     }
 }
