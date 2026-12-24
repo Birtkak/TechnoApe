@@ -3,7 +3,7 @@
 // own light; nobody has seen any of it, so how it looks is made up. A short march along the view ray, as one sees some hundred
 // metres here, and one walk through a grid of cells for the drops and gems.
 
-const LO_STEPS: i32 = 28;
+const LO_STEPS: i32 = 18;
 // a drop or a gem to a cell of so many metres, at most, and how many cells a ray looks through
 const LO_CELL: f32 = 32.0;
 const LO_CELLS: i32 = 22;
@@ -29,7 +29,7 @@ fn lo_stuff(k: i32, p: vec3f, z: f32, t: f32, time: f32, was: ptr<function, vec2
     let glow = u.deep[at + 2].rgb;
     let fine = u.deep[at + 3].rgb;
     let flow = vec3f(0.31, -0.23, 0.17);
-    let near = smoothstep(500.0, 80.0, t);
+    let near = smoothstep(260.0, 60.0, t);
     let a = cl_puff(p / 4096.0 + lo_gone(flow * 5.0 / 4096.0, time) + vec3f(0.0, 0.0, z / 9000.0));
     let b = cl_puff(p / 2048.0 - lo_gone(flow * 7.0 / 2048.0, time) + vec3f(a.y, a.x, -a.x) * 0.55);
     let c = cl_puff(p / 512.0 + lo_gone(flow * 9.0 / 512.0, time) + vec3f(b.x, -b.x, b.y) * 0.5 + vec3f(0.0, z / 5000.0, 0.0));
@@ -41,8 +41,9 @@ fn lo_stuff(k: i32, p: vec3f, z: f32, t: f32, time: f32, was: ptr<function, vec2
     let sheet = share.x;
     let other = share.y;
     // and is drawn out up and down in rays
-    let ray = 0.35 + 1.1 * smoothstep(0.35, 0.75, c.y) * mix(1.0, smoothstep(0.25, 0.75, cl_puff(p / 128.0 + a.x).x) * 1.6, near);
-    let tall = smoothstep(0.25, 0.70, cl_puff(p / 3000.0 + vec3f(z / 700.0 - time * 0.01, z / 1100.0, 0.3)).x);
+    var ray = 0.35 + 1.1 * smoothstep(0.35, 0.75, c.y);
+    if (near > 0.0) { ray = mix(ray, 0.35 + 1.1 * smoothstep(0.35, 0.75, c.y) * smoothstep(0.25, 0.75, cl_puff(p / 128.0 + a.x).x) * 1.6, near); }
+    let tall = 0.5 + 0.5 * sin(z / 170.0 + (a.y + b.x) * 14.0 + time * 0.062831853);
     let hem = sheet * ray * (0.25 + tall) + 0.6 * other * ray * (1.1 - tall);
     let haze = 0.10 * smoothstep(0.35, 0.7, a.x) + 0.05 * b.y;
     return vec4f(dark + glow * haze + (glow * 2.1 + fine * 1.2 * sheet * sheet * ray) * hem, 1.0 + 1.6 * hem);
@@ -98,12 +99,13 @@ fn lo_rain(k: i32, d: vec3f, far: f32, time: f32) -> LowHit {
         if (t > far) { break; }
         // (the noise's tile is a whole number of cells, so the grid starts again unseen)
         let wrapped = vec3i(cell - floor(cell * LO_CELL / DP_WRAP) * DP_WRAP / LO_CELL);
-        let h = vec4f(murk_hash(wrapped), murk_hash(wrapped + vec3i(911, 37, 5)), murk_hash(wrapped + vec3i(13, 701, 59)), murk_hash(wrapped + vec3i(71, 3, 877)));
-        if (h.w < 0.62) {
+        let some = murk_hash(wrapped + vec3i(71, 3, 877));
+        if (some < 0.62) {
+            let h = vec3f(murk_hash(wrapped), murk_hash(wrapped + vec3i(911, 37, 5)), murk_hash(wrapped + vec3i(13, 701, 59)));
             // (a few large gems, many small)
             var size = select(0.10 + 0.22 * h.x, 0.45 + 2.6 * pow(h.y, 5.0), gems);
             let tall = select(5.0 + 6.0 * h.z, 0.0, gems);
-            let mid = (cell + 0.5 + (h.xyz - 0.5) * (1.0 - 2.0 * (size + tall) / LO_CELL)) * LO_CELL - q;
+            let mid = (cell + 0.5 + (h - 0.5) * (1.0 - 2.0 * (size + tall) / LO_CELL)) * LO_CELL - q;
             if (!gems) {
                 // a drop with its trail over it: how near the ray comes to that line, wide enough to be seen far off
                 let gu = dot(g, up);
@@ -261,7 +263,7 @@ fn low_look(d: vec3f, dist: f32, c: vec3f, dither: f32) -> vec3f {
     _ = lo_stuff(max(here - 1, 0), p0, z0, 0.0, time, &line_over);
     for (var i = 0; i < LO_STEPS; i++) {
         if (tr < 0.015 || t >= end) { break; }
-        var dt = min(7.0 + 0.12 * t, 90.0);
+        var dt = min(9.0 + 0.20 * t, 170.0);
         if (i == 0) { dt *= 0.7 + 0.3 * dither; }
         dt = min(dt, end - t + 0.01);
         let x = t + dt;

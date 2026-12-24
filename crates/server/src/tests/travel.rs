@@ -766,6 +766,94 @@ fn a_jump_on_every_world_comes_down_again() {
     });
 }
 
+/// From every world with ground, at its true size, a ship rises to where its trip begins; with nobody at its helm it comes down from
+/// there on the side of its planet, stands as blocks, and lifts off again. (Over the smallest moons their planet pulls harder than they
+/// do well under that height; and a ship's flat floor stands in the blocks beside it where the ground curves.)
+#[test]
+fn a_ship_leaves_every_world_and_lands_on_it() {
+    let n = engine::bodies::NEW_TERRA;
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(n, engine::bodies::moon_columns(n), 3, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+    let bad = std::cell::RefCell::new(Vec::new());
+    visit(s, tx, |s, c, i| {
+        let name = s.world.bodies[i].name.clone();
+        let secs = |t: usize| t / engine::net::TICK_HZ as usize;
+        let high = |s: &Server| s.ships.first().and_then(|k| s.world.rigid.get(k.body)).map_or(0.0, |b| s.world.altitude(b.pos));
+        let mut wrong = |s: &Server, what: &str| {
+            let said: Vec<String> = drain(c).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+            bad.borrow_mut().push(format!("{name}: {what}, {:.0} m up, {said:?}", high(s)));
+        };
+        // the player at the helm of the ship that stands there
+        let board = |s: &mut Server| {
+            let helm = s.snapshot().edits.iter().rfind(|e| e.0.body as usize == i && engine::ship::is_helm(e.1)).map(|e| e.0);
+            if let Some(helm) = helm {
+                let beside = s.world.block_centre(Block { pos: helm.pos - glam::IVec3::X, ..helm });
+                s.put(0, beside - phys::up(&s.world, beside) * 0.49, DVec3::X);
+                c.send(ToServer::Use(helm));
+                s.tick();
+            }
+            s.ships.len() == 1
+        };
+        // bound for Terra, till it is `m` up or its crossing begins, s
+        let rise = |s: &mut Server, m: f64| {
+            c.send(ToServer::Bound(Some(0)));
+            let mut t = 0;
+            while s.ships[0].cross.is_none() && high(s) < m && secs(t) < 90 {
+                s.tick();
+                t += 1;
+            }
+            (s.ships[0].cross.is_some() || high(s) >= m).then(|| secs(t))
+        };
+        drain(c);
+        s.put(0, s.world.bodies[i].stand_point(DVec3::new(0.2, 0.1, 0.97).normalize()), DVec3::X);
+        (0..20).for_each(|_| s.tick());
+        c.send(ToServer::Chat("/structure fusion-ship".into()));
+        (0..40).for_each(|_| s.tick());
+        if !board(s) {
+            return wrong(s, "no ship to board");
+        }
+        let up = rise(s, f64::MAX);
+        if up.is_none() {
+            wrong(s, "it never left");
+        }
+        // the trip is off and its helm empty, up there
+        let parent = s.world.bodies[i].parent;
+        let side = if parent == engine::world::INERTIAL { DVec3::X } else { (s.world.from_inertial(i, s.world.pose(parent, s.world.time).centre) - s.world.bodies[i].centre).normalize() };
+        let k = &mut s.ships[0];
+        (k.cross, k.to, k.landing, k.pilot, k.flight.v) = (None, None, true, None, DVec3::ZERO);
+        let id = k.body;
+        let at = s.world.bodies[i].centre + side * (s.world.bodies[i].radius + engine::ship::CLEAR);
+        let b = s.world.rigid.get_mut(id).unwrap();
+        let by = at - std::mem::replace(&mut b.pos, at);
+        s.clients[0].phys.pos += by;
+        let mut t = 0;
+        while !s.ships.is_empty() && secs(t) < 90 {
+            s.tick();
+            t += 1;
+        }
+        // (where the ground is too uneven for its blocks it stands as it came)
+        if s.ships.first().is_some_and(|k| k.still == 0.0) {
+            wrong(s, "it never landed");
+        } else {
+            if s.ships.is_empty() {
+                board(s);
+            } else {
+                s.sit_helm(0, 0);
+            }
+            if s.ships.len() != 1 || rise(s, 100.0).is_none() {
+                wrong(s, "it never left again");
+            }
+        }
+        println!("{name}: up in {up:?} s, down in {} s", secs(t));
+        s.ships.clear();
+        s.world.rigid.list.clear();
+        s.clients[0].rides = false;
+    });
+    let bad = bad.into_inner();
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
 /// Sends one player to every body of `s` in turn and, once it stands there, does `then` with the body's number.
 fn visit(mut s: Server, tx: std::sync::mpsc::Sender<Link<ToClient, ToServer>>, then: impl Fn(&mut Server, &Link<ToServer, ToClient>, usize)) {
     assert_eq!(s.world.bodies.len(), ALL);

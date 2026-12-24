@@ -92,14 +92,14 @@ fn deep_high(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
     var l = vec3f(0.0);
     var was = -2;
     for (var i = 0; i < DP_STEPS; i++) {
-        if (tr < 0.01 || t >= end) { break; }
+        if (tr < 0.03 || t >= end) { break; }
         let z0 = rr - length(d * (t + 0.05) - ctr);
         var k = -1;
         for (var j = 0; j < decks; j++) {
             if (z0 >= u.deep[4 + 2 * j].x && z0 < u.deep[4 + 2 * j].y) { k = j; }
         }
         let next = min(dp_next(b, h2, t), end);
-        var dt = min(5.0 + 0.034 * t, 50.0);
+        var dt = min(7.0 + 0.05 * t, 90.0);
         if (k < 0) { dt = select(150.0 + 0.35 * t, 14.0 + 0.05 * t, z0 > 2400.0); }
         if (k != was) { dt *= 0.25 + 0.75 * dither; }
         was = k;
@@ -133,8 +133,12 @@ fn deep_high(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
             if (cl > 0.002) {
                 let own = u.deep[5 + 2 * k].rgb;
                 // its sunny side: the heap is lower towards the sun, or it stands in its own shade
-                let shade = dp_heap(k, h + 60.0 * mu / (deck.y - deck.x), q + sun_at * 60.0);
-                let side = mix(clamp(0.72 + 0.9 * (heap - shade) + 0.35 * (cl - 0.6), 0.28, 1.35), 0.85, smoothstep(1500.0, 5000.0, t));
+                // (far off, or behind much of it already, it is one tone)
+                var side = 0.85;
+                if (t < 5000.0 && tr > 0.12) {
+                    let shade = dp_heap(k, h + 60.0 * mu / (deck.y - deck.x), q + sun_at * 60.0);
+                    side = mix(clamp(0.72 + 0.9 * (heap - shade) + 0.35 * (cl - 0.6), 0.28, 1.35), 0.85, max(smoothstep(1500.0, 5000.0, t), smoothstep(0.3, 0.12, tr)));
+                }
                 let body = side * (0.45 + 0.55 * h);
                 var col = own * light * body * 1.25;
                 if (k == 0) { col = mix(col, c * (0.35 + 1.05 * body), disc); }
