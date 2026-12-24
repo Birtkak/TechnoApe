@@ -18,11 +18,13 @@ const COVER: f64 = 4.5;
 /// The fewest columns a system has, and the share of its floor one must be able to walk from the way in.
 const LEAST: usize = 120;
 const WALKED: f64 = 0.5;
+/// And from its first door alone, this share.
+const FIRST: f64 = 1.0 / 3.0;
 /// Head room, layers.
 const ROOM: i32 = 2;
 /// Clear of a lake's shore, and of a geyser's or a volcano's vent, metres.
 const SHORE: f64 = 3.0;
-const VENT: f64 = 60.0;
+pub(super) const VENT: f64 = 60.0;
 
 /// One column: its floor's and roof's radius; `sky`: open over the floor.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -108,6 +110,12 @@ impl Probe<'_> {
         if self.off(x, y, 0.0) || self.flooded(i, j) {
             return false;
         }
+        // (a floor under a lake's level needs rock between the two)
+        if let Some(s) = self.shore.filter(|&s| lo < s + 1.0) {
+            if (-1..=1).flat_map(|a| (-1..=1).map(move |d| (i + 3 * a, j + 3 * d))).any(|(x, y)| self.ground(x, y) < s) {
+                return false;
+            }
+        }
         let ground = self.ground(i, j);
         if self.shore.is_some_and(|s| ground < s + SHORE) || lo < self.b.layer_r(3.0) || self.b.sea_under().is_some_and(|s| lo < s + SHORE) {
             return false;
@@ -138,11 +146,11 @@ pub(super) fn make(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: 
 /// The system of a drawing: what its rock allows, in whole layers, as far as it hangs together with its door.
 fn settle(p: &mut Probe, kind: &Kind, k: u8, c: Carve) -> Option<System> {
     let b = p.b;
-    let vents: Vec<(f64, f64)> = p.vents.clone();
+    let vents: Vec<(f64, f64, f64)> = p.vents.clone();
     let mut cols: BTreeMap<(i32, i32), (i32, i32, bool)> = BTreeMap::new();
     for (&(i, j), cut) in &c.cols {
         let ground = p.ground(i, j);
-        if vents.iter().any(|v| (v.0 - i as f64).hypot_same(v.1 - j as f64) < VENT) {
+        if vents.iter().any(|v| (v.0 - i as f64).hypot_same(v.1 - j as f64) < v.2) {
             continue;
         }
         // (a thin roof is no roof: it fell in)
@@ -154,6 +162,12 @@ fn settle(p: &mut Probe, kind: &Kind, k: u8, c: Carve) -> Option<System> {
         }
         let (lo, hi) = (b.layer_of(cut.lo).round() as i32, b.layer_of(hi).round() as i32);
         if lo < top && (hi - lo >= ROOM || sky && hi > lo) {
+            // (an earlier cave there: into it on a level, or well over or under it; else rock is left between)
+            if let Some(o) = p.dug.get(&(i, j)) {
+                if (o.0 - lo).abs() > 1 && lo - o.1 < 3 && o.0 - hi < 3 {
+                    continue;
+                }
+            }
             cols.insert((i, j), (lo, hi, sky));
         }
     }
@@ -209,7 +223,15 @@ fn settle(p: &mut Probe, kind: &Kind, k: u8, c: Carve) -> Option<System> {
             seen.extend(part);
         }
     }
-    let first = best?.1;
+    let (most, first) = best?;
+    if (most as f64) < FIRST * floor as f64 {
+        return None;
+    }
+    for q in &air {
+        let (lo, hi, _) = cols[q];
+        let o = p.dug.entry(*q).or_insert((lo, hi));
+        *o = (o.0.min(lo), o.1.max(hi));
+    }
     let face = p.face;
     let ball = |(i, j): (i32, i32)| {
         let (lo, hi, _) = cols[&(i, j)];
@@ -355,7 +377,7 @@ fn crack(p: &mut Probe, kind: &Kind, rng: &mut Rng, i: f64, j: f64) -> Option<Ca
     // the bridged stretches
     let period = 2.0 * (30.0 + 40.0 * rng.f());
     let phase = rng.f() * period;
-    let bridged = |s: usize| (s as f64 + phase).rem_euclid(period) > period * kind.open && g[s] - f[s] > 13.0;
+    let bridged = |s: usize| (s as f64 + phase).rem_euclid(period) > period * kind.open && g[s] - f[s] > 9.5;
     for (s, &(x, y, a)) in line.iter().enumerate() {
         if s % 2 == 0 {
             c.axis.push(DVec3::new(x, y, f[s]));
@@ -379,7 +401,7 @@ fn crack(p: &mut Probe, kind: &Kind, rng: &mut Rng, i: f64, j: f64) -> Option<Ca
             let lo = if e <= foot { f[s] } else { f[s] + down * ((e - foot) / (top - foot).max(0.5)).powi_same(2) };
             if roofed {
                 // under a bridge it narrows upward too
-                let hi = (g[s] - 6.0).min(f[s] + 3.0 + (down - 9.0).max(0.0) * (1.0 - (e / top).powi_same(2)));
+                let hi = (g[s] - (down * 0.46).clamp(COVER + 0.2, 6.0)).min(f[s] + 3.0 + (down - 9.0).max(0.0) * (1.0 - (e / top).powi_same(2)));
                 if hi - lo >= 2.0 {
                     c.cut(q, lo, hi, false);
                 }

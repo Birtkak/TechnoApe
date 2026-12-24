@@ -94,10 +94,11 @@ Extends ADR 0063's limestone systems and lava tubes. Each kind is cut only in th
 | Magma | under volcanic provinces, deep | chambers and lava lakes; heat source and hazard | |
 | Faults and fissures | hard rock at province borders | narrow, tall cracks along the fault | **made** (`data/caves.toml`): slots 1-2 m wide, 10-60 m tall along borders, some open at the surface |
 | Sea caves | cliffs at the sea | cut by the surf at sea level, overhangs | |
+| Other worlds' | each by its own rock and ice | great tubes with fallen-in roofs, cracks in ice, halls, mazes, a sponge | **made** from generation 40 ([draft] in `docs/decisions/caves.md`; `caves/hollows.rs`) |
 | Deep caverns | the mantle, rare | crystal geodes, gas pockets, flooded aquifers | |
 
 The kinds are rows of `data/caves.toml` (hosts, provinces, depth window, how many, shape, the worlds'
-`generations`); only a planet with the mantle gets them.
+`generations`); a planet with the mantle gets them, and the other worlds their own (`bodies`).
 
 Granite and the old shields keep almost none.
 

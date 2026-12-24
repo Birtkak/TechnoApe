@@ -398,13 +398,13 @@ pub(crate) fn systems_of_slow(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System
 }
 
 /// Whether a body can have caves at all: it has rock by province, or a kind names it.
-fn cavernous(b: &Body) -> bool {
+pub fn cavernous(b: &Body) -> bool {
     b.rock_field() || CAVES.kinds.iter().any(|k| k.whole() && walked(b, k))
 }
 
 /// Whether a kind is made on this body: (a kind's index seeds it: a row made in other generations keeps its place
 /// in the file); each kind on its own body, and a karst, cut down to the water table, only where there is water (a sea).
-fn walked(b: &Body, kind: &Kind) -> bool {
+pub fn walked(b: &Body, kind: &Kind) -> bool {
     let here = if kind.whole() { b.map().is_some() && kind.bodies.iter().any(|&r| crate::bodies::BODIES[r].name == b.name) } else { b.rock_field() && kind.bodies[0] == b.rock_body() };
     (kind.generations[0]..=kind.generations[1]).contains(&b.gen) && here && !(matches!(kind.shape, Shape::Karst | Shape::Sea) && b.sea.is_none())
 }
@@ -486,16 +486,20 @@ struct Probe<'a> {
     /// The radius of the lakes that lie in all of the ground under one level (`bake::crusts::lakes`), and the face's vents (`vents_on`):
     /// asked by `hollows` alone.
     shore: Option<f64>,
-    vents: Vec<(f64, f64)>,
+    vents: Vec<(f64, f64, f64)>,
+    /// The columns the walk has dug so far, floor and roof layer: `hollows` keeps a later system off an earlier one's.
+    dug: FxMap<(i32, i32), (i32, i32)>,
     /// Check a ball cell by cell as before (`fits_slow`): the tests' reference walk.
     slow: bool,
 }
 
-/// Where on `face` a geyser or a volcano of the body breaks out, in columns.
-fn vents_on(b: &Body, face: u8) -> Vec<(f64, f64)> {
+/// Where on `face` a geyser or a volcano of the body breaks out, in columns, and how far round it nothing is dug: a volcano's
+/// foot holds its own hollows alone (`Body::with_map` drops any other).
+fn vents_on(b: &Body, face: u8) -> Vec<(f64, f64, f64)> {
     let Some(map) = b.map() else { return Vec::new() };
     let all = crate::geysers::of_map(map).into_iter().map(|j| j.mouth).chain(crate::vents::of(map).into_iter().map(|v| v.dir));
-    all.map(|d| b.locate(d)).filter(|q| q.0 == face as usize).map(|q| (q.1, q.2)).collect()
+    let feet = b.craters().iter().filter(|c| c.face == face).map(|c| (c.at.0, c.at.1, hollows::VENT.max(c.v.radius as f64 + 4.0)));
+    all.map(|d| b.locate(d)).filter(|q| q.0 == face as usize).map(|q| (q.1, q.2, hollows::VENT)).chain(feet).collect()
 }
 
 /// The cells of `Probe::axes`, columns.
@@ -526,7 +530,7 @@ const BAND: f64 = 4.0;
 
 impl<'a> Probe<'a> {
     fn new(b: &'a Body, face: u8, bounds: Option<&'a Reach>, slow: bool) -> Probe<'a> {
-        Probe { b, face, cols: FxMap::default(), bounds, axes: FxMap::default(), widest: 0.0, tables: FxMap::default(), next: 0, kept: None, shore: b.map().and_then(|m| crate::bake::crusts::lakes(m.version)).map(|l| b.radius + l.1), vents: Vec::new(), slow }
+        Probe { b, face, cols: FxMap::default(), bounds, axes: FxMap::default(), widest: 0.0, tables: FxMap::default(), next: 0, kept: None, shore: b.map().and_then(|m| crate::bake::crusts::lakes(m.version)).map(|l| b.radius + l.1), vents: Vec::new(), dug: FxMap::default(), slow }
     }
     /// Column (i, j)'s rock, ground radius, and whether generated water stands over its ground.
     fn col(&mut self, i: i32, j: i32) -> (Rock, f64, bool) {
@@ -1321,6 +1325,9 @@ fn abyss(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f6
 fn apart(mut all: Vec<System>, kinds: &[Kind]) -> Vec<System> {
     let cell = |c: &Cave| (c.face, (c.at.x / 32.0).floor() as i32, (c.at.y / 32.0).floor() as i32);
     let joint = |s: &System| kinds[s.kind as usize].shape == Shape::Joint;
+    if !all.iter().any(joint) {
+        return all;
+    }
     let mut near: FxMap<(u8, i32, i32), Vec<Cave>> = FxMap::default();
     for c in all.iter().filter(|s| !joint(s)).flat_map(|s| &s.balls) {
         near.entry(cell(c)).or_default().push(*c);
