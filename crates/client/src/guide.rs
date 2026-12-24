@@ -755,7 +755,9 @@ impl App {
     /// Enter in the journal's or the guides' search: the first it found opens.
     pub(crate) fn find_first(&mut self) {
         self.search_on = false;
-        if self.menu == Some(Menu::Book) {
+        if self.menu == Some(Menu::Prints) {
+            self.prints_enter();
+        } else if self.menu == Some(Menu::Book) {
             if let Some(&k) = self.book.found().first() {
                 self.book.find.clear();
                 self.book_go(k);

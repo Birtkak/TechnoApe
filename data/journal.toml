@@ -2014,6 +2014,16 @@ known_by = ["have:electric rail", "have:station rail"]
 group = "machines"
 
 [[entry]]
+name = "blueprints"
+at = [6, 8]
+age = "steam"
+title = "Blueprints"
+question = "It works. Do you want ten of them?"
+text = "Press Ctrl+C and click two corners of what you built: the copy is in your hand, its settings with it. R turns it, F mirrors it, a click lays it out as ghosts. Walk up to a ghost and press place to build it, or leave them to builder robots. Ctrl+Z takes it back. L keeps your blueprints in books and has every block as a ghost. Ctrl+U over old machines lays out the better kind."
+icon = "assembler"
+group = "machines"
+
+[[entry]]
 name = "cargo-robots"
 main = true
 at = [5, 0]
@@ -2033,7 +2043,7 @@ points_at = ["space-elevator"]
 age = "Mercury"
 title = "Builder robots"
 question = "You built it once. Must you build it twice?"
-text = "Use a building plan on two corners of what you built, then on open ground. Builder robots set the blocks out of supply chests, and put back what a fire or an impact takes. A clearing plan marks what must go."
+text = "Put builder robots in a robot station. They build the ghosts you lay out with a blueprint (Ctrl+C) out of supply chests, swap old machines for better ones (Ctrl+U), and put back what a fire or an impact takes. Ctrl+X marks what must go."
 known_by = ["have:builder robot", "have:building plan"]
 group = "machines"
 

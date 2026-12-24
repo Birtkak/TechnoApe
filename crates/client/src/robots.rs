@@ -73,6 +73,14 @@ impl Robots {
         }
     }
 
+    /// What is laid out at `b`.
+    pub(crate) fn laid_at(&self, b: Block) -> Option<u16> {
+        self.plans.get(b)
+    }
+    pub(crate) fn none_laid(&self) -> bool {
+        self.plans.0.is_empty()
+    }
+
     /// The robots near `me`, and what they carry.
     fn shown(&self, w: &World, me: DVec3, models: &Models) -> (Vec<Lying>, Vec<FxGpu>) {
         let (mut lying, mut cubes) = (Vec::new(), Vec::new());
@@ -125,6 +133,13 @@ impl App {
         let (w, me) = (&self.world, self.me.pos);
         let (lying, mut cubes) = self.robots.shown(w, me, &self.models);
         let go = self.robots.plans.near(w, me).filter(|p| p.1 == AIR);
+        // what is to be swapped: the new block, small, over the old
+        let swaps = self.robots.plans.near(w, me).filter(|p| p.1 != AIR && w.block(p.0) != AIR && robots::planned(w.block(p.0)) != p.1);
+        for (b, m) in swaps.take(GHOSTS) {
+            let info = fx::block_bits(engine::items::ITEMS.look(robots::made_of(m))) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
+            let (a, code) = fx::cell_code(fx::gpu_cell(w, Block { pos: b.pos + glam::IVec3::Z, ..b }));
+            cubes.push(FxGpu { p: [0.0, 0.0, MARK_M * 1.5 - 0.5], size: MARK_M * 1.5, info, angle: 0.0, a, b: code, body: fx::slot_word(b.body) });
+        }
         // shortcut: a block to go under another shows no mark of its own: the top one's stands for it
         let red = BLOCKS.id("red dust");
         // (looked at a few times over: most of a deep volume lies under its top)
@@ -142,6 +157,8 @@ impl App {
         let (w, me, models) = (&self.world, self.me.pos, &self.models);
         let near = self.robots.plans.near(w, me).filter(|(b, m)| *m != AIR && w.block(*b) == AIR);
         let set: Vec<(Block, u16, Holds)> = near.take(GHOSTS).map(|(b, m)| (b, m, Holds::Nothing)).collect();
+        // (and what the blueprint in hand would lay out)
+        let set: Vec<(Block, u16, Holds)> = set.into_iter().chain(self.print_ghosts().iter().copied()).collect();
         crate::piles::planned(w, &set, &|n| models.lying_scale(n))
     }
 

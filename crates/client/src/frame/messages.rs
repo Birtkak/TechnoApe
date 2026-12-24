@@ -683,6 +683,8 @@ impl App {
                     }
                 }
                 // a body lighter or heavier by what was dug: it pulls so
+                // what this player copied, in hand now
+                Recv::Msg(ToClient::Plan(p)) => self.print_copied(p),
                 Recv::Msg(ToClient::Mass { body, kg }) => {
                     if let Some(b) = self.world.bodies.get(body as usize) {
                         b.set_gone(kg);

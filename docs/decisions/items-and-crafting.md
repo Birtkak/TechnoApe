@@ -3110,6 +3110,24 @@ saved: a load starts its 5 s again. No save, protocol or map version changes.
 - Seen on the PC, 2026-12-23: robots of stations side by side flew as one long box, so each flies in one of six lanes by its number,
   1.5 m apart (`robots::lane`), and is back over the cell at its ends. At night a ghost lights itself, with a blue sheen (`ghost_lit`).
 
+### Blueprints: copy, books, ghosts of any block, upgrades [draft, 2026-12-24]
+- The developer, 2026-12-24: "a super nice robust blueprint system like factorio so it's actually useable"; "add the blueprint book"; a
+  ghost of a belt also when "there are no belts nearby"; upgrading old belts and machines in one sweep. The rest are taste defaults.
+- **A blueprint is no item.** It is cells with what they are set to (`engine::blueprint`), kept by the client in `blueprints.txt`, for every
+  world, and shared as a line of text (`TAB1`, deflated postcard in base 64, block names inside, so it outlives new ids). The robots' drawn
+  plans stay as they are.
+- **The server copies and lays out**, on the robots' plans (0576): the same ghosts, filled by hand or by robots; no robot is needed. It
+  remembers beside them what a ghost is to be set to, which stand over an old block, lines to string, and each player's last 32 steps.
+  Saved behind bit 13 (the steps are not).
+- What is in the way stays, unless Shift is held; natural rock always stays, or robots would mine it for a plan. At most 128 blocks a side
+  and 32,768 blocks, laid from within 64 m.
+- **An upgrade is a plan over a standing block**: a robot (or a hand) swaps it in place, and what is in it and how it is set stays.
+  `data/upgrades.toml` holds the ladders; a test asks that the better kind does all the plainer one does.
+- Turning goes with the cube face's grid: a blueprint lies on one face of a world, never over its edge. On a slope what is in the ground
+  is told as in the way. A mirrored sorter sends to its other side.
+- Not copied: cut pieces, the upper half of two-block things (it comes with the lower).
+- Keys: Ctrl with C, X, V, Z, Y, U as in any program and L for the window, only while not running (Ctrl is the sprint).
+
 ### The space elevator: the sink between spaceships and a Dyson swarm [0577, 2026-12-22]
 The developer asked for a resource sink there; that sets one planet-scale build at this milestone, as 0301 left open. Which build it
 is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` its physics, `server::elevator` its rules.
