@@ -186,7 +186,7 @@ impl Server {
         };
         // (the plan used while part of this ship is gone makes it whole where it stands)
         self.remember(k, Slip { plan, turn: 0, at: from, free: false, on: false });
-        format!("The ship is saved on the plan: {}. Use the plan on an empty berth, and the cranes build it again.", listed(need))
+        format!("Ship saved on the plan. Use it on an empty berth to build it again. It takes {}", listed(need))
     }
 
     /// Yard `k` remembers where `slip` stands.
@@ -262,7 +262,7 @@ impl Server {
             *n = n.saturating_sub(held(&slots, *item));
         }
         need.retain(|_, n| *n > 0);
-        let lacks = if need.is_empty() { "The yard's store has all of it.".into() } else { format!("Put this in the elevator's hold, and it comes up by itself: {}.", listed(need)) };
+        let lacks = if need.is_empty() { "The yard's store has all of it.".into() } else { format!("Put in the elevator's hold: {}.", listed(need)) };
         Ok(format!("{begun}: {n} blocks to go. {lacks}"))
     }
 
@@ -283,10 +283,10 @@ impl Server {
 
     /// The cranes of yard `k` leave off: what they built stays.
     pub(super) fn stop_cranes(&mut self, k: PileKey) -> String {
-        let Some(Cranes { slip, n, .. }) = self.lifters.cranes.remove(&k) else { return "The cranes stand still. Use a drawn plan on the berth, and they build its ship.".into() };
+        let Some(Cranes { slip, n, .. }) = self.lifters.cranes.remove(&k) else { return "The cranes stand still. Use a drawn plan on the berth.".into() };
         self.remember(k, Slip { on: false, ..slip });
         self.cranes_still(k);
-        format!("The cranes stop: {n} blocks were still to go. The same plan used on the berth again goes on with it.")
+        format!("The cranes stop. {n} blocks to go: use the plan on the berth to go on.")
     }
 
     fn cranes_still(&self, k: PileKey) {
@@ -441,8 +441,8 @@ impl Server {
             // (what somebody put in the way, or the hull that stood there, is not the plan's)
             let r = self.world.rigid.get(id)?;
             let wrong = self.bots.drawn.get(&c.slip.plan).map_or(0, |p| cells(p, c.slip.turn, c.slip.at).iter().filter(|w| robots::planned(r.cell(o + w.0)) != w.1).count());
-            let but = if wrong > 0 { format!(" {wrong} are left out: something else stands there.") } else { String::new() };
-            return Some(format!("The cranes have built the ship: {} blocks.{but} Its cockpit takes it out of the yard.", c.of - wrong.min(c.of)));
+            let but = if wrong > 0 { format!(" {wrong} of {} blocks left out: something stood there.", c.of) } else { String::new() };
+            return Some(format!("The ship is built.{but} Fly it out from its cockpit."));
         }
         if n == 0 { self.cranes_wait(k, c) } else { None }
     }

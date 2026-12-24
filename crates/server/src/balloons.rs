@@ -197,7 +197,7 @@ impl Server {
                 if self.world.time - b.said >= REPORT_S {
                     self.balloons[k].said = self.world.time;
                     let b0 = &self.world.bodies[self.world.block_at(p).body as usize];
-                    let line = report(&air, (p - b0.centre).length() - b0.sea.map_or(b0.radius, |s| b0.layer_r(s)), v.dot(up), &f);
+                    let line = report((p - b0.centre).length() - b0.sea.map_or(b0.radius, |s| b0.layer_r(s)), v.dot(up), &f);
                     if let Some(c) = self.clients.iter().find(|c| Some(c.player.id) == rider_id) {
                         c.tell(Notice::told(Tone::Info, "balloon", &line));
                     }
@@ -259,7 +259,7 @@ impl Server {
         let p = self.world.block_centre(at);
         let line = engine::gravimeter::read(&self.world, &mut self.grav, at).line(p - self.world.bodies[at.body as usize].centre, engine::phys::up(&self.world, p));
         if let Some(c) = self.clients.iter().find(|c| c.player.id == id) {
-            c.tell(Notice::told(Tone::Info, "balloon", &line));
+            c.tell(Notice::told(Tone::Info, "gravimeter", &line));
         }
     }
 
@@ -300,17 +300,8 @@ impl Server {
     }
 }
 
-/// The instrument box's line: height, pressure, temperature, the climb, and what it has left.
-fn report(air: &engine::balloon::Air, height: f64, climb: f64, f: &Flight) -> String {
-    format!(
-        "Balloon: {:.0} m up, {:.1} kPa, {:.1} C, air {:.3} kg/m3; {} {:.1} m/s; hydrogen {:.1} kg, ballast {:.0} kg",
-        height,
-        air.pa / 1000.0,
-        air.t,
-        air.rho,
-        if climb >= 0.0 { "climbing" } else { "sinking" },
-        climb.abs(),
-        f.gas,
-        f.ballast
-    )
+/// The instrument box's line: height and climb, and what it has left.
+fn report(height: f64, climb: f64, f: &Flight) -> String {
+    let way = if climb >= 0.0 { "climbing" } else { "sinking" };
+    format!("Balloon {height:.0} m up. It is {way} {:.1} m/s, hydrogen {:.0} kg, ballast {:.0} kg", climb.abs(), f.gas, f.ballast)
 }

@@ -668,8 +668,8 @@ fn a_meteorite_falls_by_itself_clear_of_homes_and_is_told_to_those_who_saw_it() 
     let c = s.world.bodies[0].centre;
     for k in 0..2 {
         let eye = s.clients[k].phys.pos + phys::up(&s.world, s.clients[k].phys.pos) * phys::EYE;
-        assert!(said(k).iter().filter(|t| t.starts_with("a meteorite fell ")).all(|t| t.contains(&mf::way(c, eye, at))), "ape{k}: {:?}", said(k));
+        assert!(said(k).iter().filter(|t| t.starts_with("A meteorite fell")).all(|t| t.contains(&mf::way(c, eye, at))), "ape{k}: {:?}", said(k));
     }
     // (the two stand on opposite sides: one of them has it over the horizon)
-    assert!((0..2).any(|k| said(k).iter().any(|t| t.starts_with("a meteorite fell "))), "nobody saw it: {:?} {:?}", said(0), said(1));
+    assert!((0..2).any(|k| said(k).iter().any(|t| t.starts_with("A meteorite fell"))), "nobody saw it: {:?} {:?}", said(0), said(1));
 }

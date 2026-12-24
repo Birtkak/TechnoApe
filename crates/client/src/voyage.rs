@@ -43,7 +43,9 @@ impl App {
             (0..n).map(move |k| IVec3::new(k % d.x, k / d.x % d.y, k / (d.x * d.y))).filter(move |c| BLOCKS.get(b.cell(*c)).is_some_and(|m| m.name.starts_with(name))).map(move |c| b.to_world(c.as_dvec3() + DVec3::new(0.5, 0.5, 0.3)))
         });
         let ahead = self.voyage.filter(|_| name == "ahead").and_then(|v| engine::ship::Goal::of(v.0).body()).map(|b| self.world.place(b as usize, self.world.frame_at(eye)).1);
-        let Some(to) = ahead.or(near.min_by(|a, b| a.distance(eye).total_cmp(&b.distance(eye)))).map(|p| (p - eye).normalize()) else { return self.note(format!("no {name} aboard")) };
+        // (one with something in front of it only when none is in sight)
+        let hid = |p: DVec3| self.world.rigid.aim(eye, (p - eye).normalize(), 8.0).is_some_and(|h| h.1 < p.distance(eye) - 0.9);
+        let Some(to) = ahead.or(near.min_by(|a, b| hid(*a).cmp(&hid(*b)).then(a.distance(eye).total_cmp(&b.distance(eye))))).map(|p| (p - eye).normalize()) else { return self.note(format!("no {name} aboard")) };
         let (f, d) = (phys::tangent(self.me.fwd, up, self.me.fwd), phys::tangent(to, up, self.me.fwd));
         (self.turn, self.pitch) = (f.cross(d).dot(up).atan2(f.dot(d)), to.dot(up).clamp(-1.0, 1.0).asin());
     }

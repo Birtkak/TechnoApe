@@ -459,7 +459,7 @@ impl App {
             return;
         }
         if !self.globe_charted(b, d) {
-            self.note("That land is not charted yet: go and see it first".into());
+            self.notice(engine::notice::Notice::new(engine::notice::Tone::Care, "map", "That land is not charted yet", "Go and see it first"));
             return;
         }
         let body = &self.world.bodies[b];
@@ -805,7 +805,7 @@ impl App {
     pub(crate) fn globe_busy(&self) -> Option<Vec<places::Line>> {
         let h = self.helm.filter(|h| h.eta > 0.0)?;
         let name = |b: usize| self.world.rows.get(b).map_or(String::new(), |r| r.name.clone());
-        Some(vec![line(Sign::Do, ways::doing(&h, &name(self.world.nearest(self.me.pos)), |b| name(b as usize)), WHITE), line(Sign::Time, ways::clock(h.eta), WHITE)])
+        Some(vec![line(Sign::Do, ways::doing(&h, &name(self.world.near(self.me.pos)), |b| name(b as usize)), WHITE), line(Sign::Time, ways::clock(h.eta), WHITE)])
     }
 
     /// The card's words and key about a trip to `to` with the ship flown; `without`: what is said with none.
@@ -887,7 +887,7 @@ impl App {
                 let at = self.me.pos;
                 let body = self.world.frame_at(at);
                 if body == INERTIAL {
-                    self.note("No waypoints out in space yet: land somewhere first".into());
+                    self.notice(engine::notice::Notice::new(engine::notice::Tone::Care, "waypoint", "No waypoints in space", "Land somewhere first"));
                 } else {
                     self.drop_waypoint(body, at - self.world.bodies[body].centre);
                     self.open_new_waypoint();

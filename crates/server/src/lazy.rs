@@ -102,8 +102,7 @@ impl Server {
                 if (p - w.bodies[b].centre).length() < w.bodies[b].radius + engine::world::AMP + phys::HOLD_M.max(2.0 * self.clients[ci].phys.vel.length() * phys::DT) {
                     let to = self.spawn();
                     self.put(ci, to, DVec3::X);
-                    let line = format!("{}'s ground cannot be loaded: back to the spawn", self.world.bodies[b].name);
-                    self.clients[ci].link.send(ToClient::Chat(line));
+                    self.clients[ci].tell(Notice::new(Tone::Bad, "world", "You are back at the spawn", format!("{}'s ground cannot be loaded", self.world.bodies[b].name)));
                 }
             }
         }
@@ -190,7 +189,8 @@ impl Server {
         self.loads.gotos.retain(|(id, to)| {
             let Some(b) = late(to) else { return true };
             if let Some(c) = clients.iter_mut().find(|c| c.player.id == *id) {
-                c.tell(Notice::told(Tone::Info, "world", &not_made(&world.bodies[b].name)));
+                // (an answer to what was typed: in the chat)
+                c.link.send(ToClient::Chat(not_made(&world.bodies[b].name)));
             }
             false
         });

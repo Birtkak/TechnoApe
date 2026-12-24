@@ -187,7 +187,7 @@ impl Server {
             return "an elevator out of nothing is creative's: /playmode creative first".into();
         }
         let p = self.clients[i].phys.pos;
-        let body = self.world.nearest(p);
+        let body = self.world.near(p);
         let t = match Tether::of(&self.world, body) {
             Ok(t) => t,
             Err(e) => return e,
@@ -607,10 +607,7 @@ impl Server {
                     let c = &mut self.clients[i];
                     r.stood = Some(0.0);
                     r.speed = 0.0;
-                    if !suited {
-                        c.tell(Notice::new(Tone::Care, "elevator", "No air outside", "Come back in a space suit to build here"));
-                    }
-                    c.tell(Notice::new(Tone::Info, "elevator", "You float here", "The cabin goes down in two minutes"));
+                    c.tell(if suited { Notice::new(Tone::Info, "elevator", "Jump to let go", "Stay near: the cabin goes down in two minutes") } else { Notice::new(Tone::Bad, "elevator", "No air outside: stay in", "Come back in a space suit. It goes down in two minutes") });
                 }
             }
             let p = seat(r);

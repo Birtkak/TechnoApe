@@ -47,7 +47,7 @@ impl Why {
     pub fn needs(self, item: Option<&str>) -> String {
         match (self, item) {
             (Why::NoPower, _) => "Needs power: bring a cable from a generator".into(),
-            (Why::Slow, _) => "Needs more power than its cable brings".into(),
+            (Why::Slow, _) => "Needs more power: a second generator or thicker cable".into(),
             (Why::NoShaft, _) => "Needs a turning shaft or a cable with power".into(),
             (Why::NoFuel, _) => "Needs fuel".into(),
             (Why::NotLit, _) => "Needs lighting: use a bow drill on it".into(),
@@ -64,7 +64,7 @@ impl Why {
             (Why::NoSun, _) => "Needs more sun".into(),
             (Why::NoMethane, _) => "Needs to touch liquid methane".into(),
             (Why::NoGeyser, _) => "Needs to stand on a geyser".into(),
-            (Why::Done, _) => "Needs a new spot: nothing is left to dig here".into(),
+            (Why::Done, _) => "Needs a new spot: nothing is left here".into(),
         }
     }
 }

@@ -152,8 +152,8 @@ fn commands_complete_to_known_words() {
     for _ in 0..full.len().div_ceil(MSGS_PER_TICK) {
         s.tick();
     }
-    // (a ship start's probe lands on Luna meanwhile, and says so: that answers no line)
-    let answers: Vec<String> = drain(&links[0]).into_iter().filter_map(|m| m.told()).filter(|t| !t.starts_with("The Luna probe stands")).collect();
+    // (a ship start's probe lands on Luna meanwhile, told on a card: that answers no line)
+    let answers: Vec<String> = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
     assert_eq!(answers.len(), full.len(), "{answers:?}");
     for (l, a) in full.iter().zip(&answers) {
         assert!(!["unknown command", "no play mode", "no block", "not a", "no fluid"].iter().any(|bad| a.starts_with(bad)), "{l}: {a}");

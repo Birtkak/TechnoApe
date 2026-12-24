@@ -337,7 +337,7 @@ fn rockets_fly_a_route_between_landing_pads() {
         s.gantry(key(b));
     }
     let said: Vec<String> = drain(&l[0]).into_iter().filter_map(|m| m.told()).collect();
-    assert!(said.iter().filter(|t| t.contains("to Luna has stopped. It needs: A payload")).count() == 1, "{said:?}");
+    assert!(said.iter().filter(|t| t.contains("to Luna. It lacks: a payload")).count() == 1, "{said:?}");
     // seven stacks free is no room for the next
     fill(&mut s, far, &[("steel plate", 1); 11]);
     fill(&mut s, b, &load);

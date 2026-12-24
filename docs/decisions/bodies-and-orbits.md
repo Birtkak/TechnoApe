@@ -945,7 +945,7 @@ cockpit" and "cant really fly since i cant controll yaw and pitch. Add some opti
 - A ship in an orbit that stays keeps to it when its pilot gets up.
 - **Over the air a ship waits for who gets out** (2026-12-24, filmed: up from an open cockpit the ship flew home at once and was out of sight in seconds). On any path it
   goes on with its engines off while a living player is within 1 km; with match speed on it holds its place while it has 30 % of its tanks. It lands by itself when it reaches the
-  air, when braking cannot wait, a minute after everybody has gone, or when its pilot picked a landing on the map.
+  air, when braking cannot wait, a minute after everybody has gone (in an orbit that stays, not while somebody who left the server was aboard), or when its pilot picked a landing on the map.
 - **Who got out of a ship over the air floats along with it** up to 150 m off (`phys::along`), and so does who comes within 30 m of one with an empty helm: at rest beside it, the walk keys move
   round it, jump and the down key up and down. As it sets out or lands they are taken in, and who leaves the server out there is found aboard. The walk stops every sideways speed at once, so without this the waiting ship still left them. It carries them when its engines push too. *Dropped: keeping one's own
   speed, true to nature: nobody without a jet suit would get back in.*
@@ -972,7 +972,11 @@ large window, a telescope that maps the ores ahead) and pods that skip the wait.
 - The star telescope finds ore bodies of the world ahead as a survey satellite does (`Server::tell_ore`), the largest first; one that a hole would find nothing of is passed over.
 - The "large window" is no new block: `ship window`s side by side lose the bars between them.
 - Other players aboard one's own ship are drawn by their place in it: by their place in the world they trailed behind a ship at hundreds of metres a second.
-- Formats: `ToClient::Berth`, `ToServer::Sight` (last variants), `ToClient::Voyage` with the pace and the pods, `dangers::Told.faults`; PROTOCOL 0x7A_003C. Saved: the faults, behind bit 0 of
+- The telescope aboard starts on the world ahead, holds on it as the ship turns, and does not draw the ship round it: that world stands over the ship on the first half and under
+  its floor on the second, so aimed by hand it was behind a floor or a wall. A sight within half a degree counts, for it is a dot at the start.
+- A small ship standing on a huge one goes by that one's time, and its crew counts among those who must lie down.
+- Whoever is aboard changes frames with the ship, never by themselves (`phys::step`): a few metres from its middle they crossed a small moon's border a tick before it and were left behind.
+- Formats: `ToClient::Berth`, `ToServer::Sight` (last variants), `ToClient::Voyage` with the pace and the pods, `dangers::Told.faults`; PROTOCOL 0x7A_003C. Saved: the faults, behind bit 14 of
   the flags. Block ids 3580 to 3589.
 Claude's defaults, for the developer to judge: every number in `data/voyage.toml` and `[fault]` in `data/dangers.toml`.
 

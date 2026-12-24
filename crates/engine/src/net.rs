@@ -741,6 +741,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Boilers(v) => v.iter().all(|(b, water, used)| ok(b) && *water <= 100 && *used <= 100),
         ToClient::Cable { at, flow, limit, loss, heat, leak } => ok(at) && [flow, limit, loss, leak].iter().all(|x| x.is_finite() && **x >= 0.0) && *heat <= 100,
         ToClient::Unedit(v) | ToClient::Rooms(v) => v.iter().all(ok),
+        ToClient::Needs { at, .. } => ok(at),
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
         ToClient::Dials { ships, walls } => ships.iter().all(|s| s.1.is_none_or(|r| r.fits())) && walls.iter().all(|(b, v)| ok(b) && v.is_none_or(|v| v.0.is_finite())),
         ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),

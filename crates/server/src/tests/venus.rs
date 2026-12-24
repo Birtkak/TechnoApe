@@ -138,7 +138,7 @@ fn a_vent_burns_its_own_area_and_no_more() {
         (said, s.world.vent_now(b, k).unwrap().1, s.world.block(inside), s.world.block(outside), s.world.bodies[b].melts().iter().filter(|m| m.dir == v.dir).count(), s.world.bodies[b].scars().iter().filter(|p| v.far(p.dir, body.radius) < v.reach).count())
     };
     let quiet = run(e.start - WARN_S - 5.0, 2);
-    assert!(quiet.0.iter().any(|l| l.starts_with("Vent area")), "{quiet:?}");
+    assert!(quiet.0.iter().any(|l| l.starts_with("Lava comes up here")), "{quiet:?}");
     assert_eq!((quiet.1, quiet.2, quiet.3), (Phase::Quiet, steel, steel));
     let stirs = run(e.start - WARN_S + 1.0, 2);
     assert!(stirs.1 == Phase::Stirs && stirs.0.iter().any(|l| l.contains("erupts in 29")), "{stirs:?}");

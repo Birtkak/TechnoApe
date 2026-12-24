@@ -153,7 +153,7 @@ impl Server {
                     c.link.send(ToClient::Helm(None));
                 }
                 (c.seat, c.rides) = (None, false);
-                c.tell(Notice::new(Tone::Bad, "ship", format!("The ship broke in {parts}"), "Its cargo lies in the wreck"));
+                c.tell(Notice::new(Tone::Bad, "ship", format!("The ship broke into {parts} parts"), "Its cargo lies in the wreck"));
                 if c.vitals.dead.is_none() {
                     (c.phys.pos, c.phys.vel) = (p, DVec3::ZERO);
                     phys::onto_ground(&self.world, &mut c.phys);

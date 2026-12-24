@@ -271,14 +271,10 @@ fn a_pod_between_others_lets_go_without_air() {
     let (mut s, l, _tx) = crossing(&["ann", "bob"], 4000.0);
     let pods = both_lie(&mut s, &l);
     run(&mut s, 0.5);
-    let side = |s: &mut Server| {
-        // (every open cell beside the first pod's two halves, on its own level)
-        let b = s.world.rigid.get(s.ships[0].body).unwrap();
-        let halves = [pods[0], pods[0] + IVec3::Y, pods[0] - IVec3::Y].into_iter().filter(|c| engine::voyage::is_pod(b.cell(*c)));
-        let open: Vec<IVec3> = halves.flat_map(|c| [IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y].map(|d| c + d)).filter(|c| b.cell(*c) == AIR).collect();
-        open.into_iter().for_each(|c| set(s, c, "sleeping pod foot 1"));
-    };
-    side(&mut s);
+    // (what is open beside the first pod's foot is walled up: the floor left is beside its head)
+    let b = s.world.rigid.get(s.ships[0].body).unwrap();
+    let open: Vec<IVec3> = [IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y].map(|d| pods[0] + d).into_iter().filter(|c| b.cell(*c) == AIR).collect();
+    open.into_iter().for_each(|c| set(&mut s, c, "ship hull"));
     for c in s.ships[0].chests.iter_mut() {
         c.1.iter_mut().for_each(|x| *x = None);
     }
@@ -323,4 +319,24 @@ fn a_garden_bed_keeps_no_crop_it_can_not_grow() {
     let b = s.world.rigid.get(id).unwrap();
     assert_eq!((b.cell(bed), b.cell(bed + IVec3::Z)), (AIR, AIR), "{:?}", chat(&l[1]));
     assert_eq!(items::count(&s.clients[1].slots, potato), 2);
+}
+
+/// What a ship's crew, faults and garden cost a tick (docs/perf-debt.md).
+#[test]
+#[ignore]
+fn voyage_cost() {
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 40_000.0);
+    let time = |s: &mut Server, what: &str| {
+        let t = std::time::Instant::now();
+        for _ in 0..200 {
+            s.ships(&mut Vec::new());
+        }
+        println!("{what}: {:.3} ms a tick", t.elapsed().as_secs_f64() * 5.0);
+    };
+    time(&mut s, "awake");
+    both_lie(&mut s, &l);
+    run(&mut s, 0.5);
+    time(&mut s, "in pods");
+    s.breaks(0, &Strain { at: 0.0, roll: 0.0, seed: 9 }, Some(Broken::Short));
+    time(&mut s, "in pods, a fault");
 }

@@ -112,7 +112,7 @@ fn a_meteoroid_is_told_leaks_and_is_patched() {
     let touch = ToServer::Touch { id: s.ships[0].body, at: hole.to_array() };
     l[1].send(touch.clone());
     run(&mut s, 0.5);
-    assert!(chat(&l[1]).iter().any(|t| t.contains("it takes a hull patch")) && s.ships[0].hurts.holes.len() == 1);
+    assert!(chat(&l[1]).iter().any(|t| t.contains("Use a hull patch")) && s.ships[0].hurts.holes.len() == 1);
     s.clients[1].slots[4] = Some(Stack::new(*dg::PATCH_ID, 2));
     l[1].send(touch);
     run(&mut s, 1.5);
@@ -164,7 +164,7 @@ fn an_unpatched_leak_empties_the_tank() {
     assert!(s.clients[0].aired && chat(&l[0]).iter().filter(|t| t.contains("Oxygen for under a minute")).count() == 1);
     s.clients[0].creative = true;
     run(&mut s, 15.0);
-    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.contains("life support needs an oxygen tank")));
+    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.contains("Life support needs an oxygen tank")));
 }
 
 /// Someone aboard logged off: what was coming misses, the crossing's own never come, and a leak waits for them.
@@ -186,7 +186,7 @@ fn nothing_strikes_while_someone_aboard_is_logged_off() {
     run(&mut s, met[0] - c.gone + 5.0);
     assert_eq!(s.ships[0].hurts.holes.len(), 1);
     assert!(left - oxygen(&s) < 1.0, "only ann's breath: {}", left - oxygen(&s));
-    assert!(!chat(&l[0]).iter().any(|t| t.contains("Meteoroid!")));
+    assert!(!drain(&l[0]).iter().any(|m| matches!(m, ToClient::Danger(Some(d)) if d.coming.is_some())));
     // everyone gone, nor then
     l.clear();
     let left = oxygen(&s);
@@ -200,7 +200,7 @@ fn nothing_strikes_while_someone_aboard_is_logged_off() {
     assert!(oxygen(&s) < left);
     assert!(!chat(&l[1]).iter().any(|t| t.contains("Meteoroid!")));
     run(&mut s, 1.0);
-    assert!(chat(&l[1]).iter().any(|t| t.contains("Meteoroid!")));
+    assert!(drain(&l[1]).iter().any(|m| matches!(m, ToClient::Danger(Some(d)) if d.coming.is_some())));
 }
 
 /// A builder robot in a station aboard patches with what a chest there holds; without a patch it waits.

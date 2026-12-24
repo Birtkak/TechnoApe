@@ -28,7 +28,7 @@ def strip(at):
 def tub(k, z, long):
     """The pod's tub from `z` on: plinth, floor, pad, and walls that lean out to a steel rail."""
     k.box((4, 0, z), (24, 3, long), FRAME, 2)
-    k.box((2, 3, z), (28, 3, long), SHELL, 5, side=strip(1))
+    k.box((3.5, 3, z), (25, 3, long), SHELL, 5, side=strip(1))
     k.box((4, 6, z), (24, 2, long), PAD, 4, top=quilted)
     for x in (0.5, 28.5):
         k.box((x, 5, z), (3, 7, long), SHELL, 6)
@@ -37,7 +37,7 @@ def tub(k, z, long):
 
 def foot(k):
     tub(k, 0, 32)
-    k.box((1, 3, -0.02), (30, 10, 3), SHELL, 6, front=lambda f: f.rect(8, 4, f.w - 16, 2, LIGHT, 5))
+    k.box((1, 2.9, -0.02), (30, 10, 3), SHELL, 6, front=lambda f: f.rect(8, 4, f.w - 16, 2, LIGHT, 5))
     # the lid, slid open over the feet
     for n, (y, x, w) in enumerate(((13, 1, 30), (15, 4, 24), (17, 9, 14))):
         k.box((x, y, 1 + n), (w, 2, 17 - n), SHELL, 6 - n % 2, top=lambda f: f.rect(3, 3, f.w - 6, f.h - 6, "water rich", 5))
@@ -47,20 +47,20 @@ def head(k):
     tub(k, 0, 32)
     k.box((7, 8, 21), (18, 2, 8), "white petal rich", 7)
     # the hood behind the head, a screen in it
-    k.box((1, 3, 29), (30, 16, 3), SHELL, 6, front=lambda f: (f.rect(9, 3, 12, 6, "water rich", 2), f.rect(10, 5, 4, 1, LIGHT, 5), f.rect(10, 7, 8, 1, LIGHT, 4)))
-    k.box((3, 19, 27), (26, 2, 5), SHELL, 5, foot=lambda f: f.rect(3, 2, f.w - 6, 1, LIGHT, 5))
+    k.box((1, 2.9, 29.02), (30, 16, 3), SHELL, 6, front=lambda f: (f.rect(9, 3, 12, 6, "water rich", 2), f.rect(10, 5, 4, 1, LIGHT, 5), f.rect(10, 7, 8, 1, LIGHT, 4)))
+    k.box((3, 18.85, 27), (26, 2, 5), SHELL, 5, foot=lambda f: f.rect(3, 2, f.w - 6, 1, LIGHT, 5))
     for x in (0.6, 28.4):
         k.box((x, 13, 26), (3, 6, 5), FRAME, 5)
 
 
 def small(k):
     """Both halves as the thing in hand, half as large."""
-    k.box((9, 3, 1), (14, 3, 30), SHELL, 5, side=strip(1))
+    k.box((9, 3, 1.5), (14, 3, 29), SHELL, 5, side=strip(1))
     k.box((10, 6, 2), (12, 1, 28), PAD, 4, top=quilted)
     for x in (8, 22):
         k.box((x, 5, 1), (2, 4, 30), SHELL, 6)
     k.box((9, 9, 2), (14, 2, 9), SHELL, 6, top=lambda f: f.rect(2, 2, f.w - 4, f.h - 4, "water rich", 5))
-    k.box((8.5, 5, 29), (15, 8, 2), SHELL, 6, front=lambda f: f.rect(4, 2, 7, 3, "water rich", 2))
+    k.box((8.5, 4.9, 29.25), (15, 8, 2), SHELL, 6, front=lambda f: f.rect(4, 2, 7, 3, "water rich", 2))
 
 
 def garden(k):
@@ -78,8 +78,8 @@ def garden(k):
             for x in range(f.w):
                 f.set(x, y, "dirt", 0 + k.rnd.choice((0, 1, 1, 2)) if x % 8 else 0)
     k.box((0, 0, 0), (32, 30, 32), SHELL, 5, side=side)
-    k.box((2, 29.9, 2), (28, 2, 28), "dirt", 1, top=soil)
-    for at, size in (((0, 29.95, 0), (32, 2, 2)), ((0, 29.95, 30), (32, 2, 2)), ((0, 29.95, 2), (2, 2, 28)), ((30, 29.95, 2), (2, 2, 28))):
+    k.box((2, 29.95, 2), (28, 2, 28), "dirt", 1, top=soil)
+    for at, size in (((0, 30, 0), (32, 2, 2)), ((0, 30, 30), (32, 2, 2)), ((0, 30, 2), (2, 2, 28)), ((30, 30, 2), (2, 2, 28))):
         k.box(at, size, FRAME, 5)
 
 

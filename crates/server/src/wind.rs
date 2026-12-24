@@ -178,17 +178,21 @@ pub(super) struct Mill {
 impl Server {
     /// The place button on a windmill bearing: its blades gathered into a turning body, or a turning one stopped; told to the user.
     pub(super) fn use_bearing(&mut self, i: usize, at: Block, changed: &mut Vec<(Block, u16)>) {
+        let mut tone = Tone::Info;
         let line = match self.mills.iter().position(|m| m.bearing == at) {
             Some(k) => {
                 let moved = self.stop_mill(k, changed);
                 if moved > 0 { format!("the windmill stops; {moved} blocks found their place taken and were set beside it") } else { "the windmill stops".into() }
             }
             None => match self.start_mill(at, changed) {
-                Ok(m) => format!("the windmill turns: {} blades sweep {:.1} m across, {:.0} W at its best in the wind along it now", m.blades, m.radius * 2.0, power(m.wind.0, m.wind.1, m.wind.2, m.radius, m.blades)),
-                Err(e) => e,
+                Ok(m) => format!("the windmill turns: {} blades, {:.0} W in the wind there is now", m.blades, power(m.wind.0, m.wind.1, m.wind.2, m.radius, m.blades)),
+                Err(e) => {
+                    tone = Tone::Care;
+                    e
+                }
             },
         };
-        self.clients[i].tell(Notice::told(Tone::Info, "windmill", &line));
+        self.clients[i].tell(Notice::told(tone, "windmill", &line));
     }
 
     /// The rotor in front of the bearing at `at` on side `front` (one end of its axle), as grid steps from it: from the cell on that end,
@@ -385,6 +389,10 @@ impl Server {
     /// with a wooden shaft behind it (in the nacelle's tail), a hub, and two straight blades of `DEMO_ARM`, up and down, its disc square
     /// to the look; set turning; what was done. Refused where anything stands in its place (it never overwrites, the review).
     pub(super) fn demo_windmill(&mut self, i: usize, changed: &mut Vec<(Block, u16)>) -> String {
+        // (its tower goes down to the ground: from orbit there is none, and no cells to build in)
+        if self.world.altitude(self.clients[i].phys.pos) > engine::world::AMP + engine::world::BUILD_HEADROOM - (DEMO_UP + DEMO_ARM) as f64 {
+            return "too high up: stand near the ground first".into();
+        }
         let (bearing, put) = self.demo_plan(i);
         if put.iter().any(|(b, _)| self.world.block(*b) != AIR) {
             return "no room for a wind turbine 14 m ahead: its nacelle, hub and blades need open air (turn to an open view)".into();

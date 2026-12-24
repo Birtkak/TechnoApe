@@ -64,7 +64,7 @@ const ELEVATORS_BIT: u32 = 1 << 10;
 /// The flags' bit that says the holes in the ships' hulls (ADR 0610, `dangers`) follow the elevators.
 const HOLES_BIT: u32 = 1 << 9;
 /// The flags' bit that says what is broken aboard the ships in flight (`dangers`) follows what the bodies' edits weigh.
-const FAULTS_BIT: u32 = 1;
+const FAULTS_BIT: u32 = 1 << 14;
 /// The flags' bit that says the airships' bags (ADR 0612) follow the space elevators.
 const AIRSHIPS_BIT: u32 = 1 << 8;
 /// The flags' bit that says the old belts' ends still without their funnel (ADR 0613) follow the elevators.

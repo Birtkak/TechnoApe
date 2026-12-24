@@ -3,7 +3,8 @@
 //! answers to commands, and who comes and goes.
 use serde::{Deserialize, Serialize};
 
-/// The letters a title and what to do may have: a card is read at a glance (a test holds what the code writes to it).
+/// The letters a title and what to do may have: a card is read at a glance (a test holds the cards written out in the server to it; one made of
+/// names and lists may run on, to four lines).
 pub const TITLE: usize = 32;
 pub const TODO: usize = 60;
 
@@ -47,6 +48,11 @@ impl Notice {
         Notice { tone, about: about.into(), title: title.into(), todo: todo.into() }
     }
 
+    /// How long its card stays, s: longer to read more.
+    pub fn stays(&self) -> f32 {
+        self.tone.stays() + self.todo.chars().count().saturating_sub(TODO) as f32 / 12.0
+    }
+
     /// The whole of it on one line, for the opened chat, the log and a report.
     pub fn line(&self) -> String {
         if self.todo.is_empty() { self.title.clone() } else { format!("{}. {}", self.title, self.todo) }
@@ -61,9 +67,10 @@ fn clean(s: &str) -> String {
 }
 
 impl Notice {
-    /// A card of a line made elsewhere: its first sentence, or what stands before a colon, over the rest of it.
+    /// A card of a line made elsewhere: its first sentence, or if that is long for a title what stands before a colon, over the rest of it.
     pub fn told(tone: Tone, about: impl Into<String>, line: &str) -> Notice {
-        let cut = [". ", ": ", "; "].iter().filter_map(|s| line.find(s)).min();
+        let cut = line.find(". ").filter(|k| line[..*k].chars().count() <= TITLE);
+        let cut = cut.or_else(|| [". ", ": ", "; "].iter().filter_map(|s| line.find(s)).min());
         let (title, todo) = cut.map_or((line, ""), |k| (&line[..k], &line[k + 2..]));
         Notice::new(tone, about, clean(title), clean(todo))
     }
@@ -80,6 +87,8 @@ mod tests {
         assert_eq!(told("the line is full of oil"), two("The line is full of oil", ""));
         assert_eq!(told("Too low to fly by hand: the computer flies."), two("Too low to fly by hand", "The computer flies"));
         assert_eq!(told("Docked. No fuel here, it has 3.5 %. Bring some."), two("Docked", "No fuel here, it has 3.5 %. Bring some"));
+        assert_eq!(told("Luna: No map yet. Launch a luna probe first."), two("Luna: No map yet", "Launch a luna probe first"));
+        assert_eq!(told("No air: life support needs an oxygen tank. Wear a suit."), two("No air", "Life support needs an oxygen tank. Wear a suit"));
         assert_eq!(told(""), two("", ""));
     }
 }

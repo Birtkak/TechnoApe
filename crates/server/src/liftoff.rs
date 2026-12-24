@@ -178,7 +178,7 @@ impl Server {
     /// The checklist of ship `s`, which stands with its `body`.
     fn checklist(&self, s: &Ship, body: &Rigid) -> Vec<Check> {
         let world = &self.world;
-        let here = world.nearest(body.pos);
+        let here = world.near(body.pos);
         let crew = self.crew(s);
         let mut list = vec![
             Check::new("Destination", Go::Go, s.to.map_or("none picked: you fly it yourself, or pick a world with the map key".into(), |t| self.goal(t))),
@@ -266,7 +266,7 @@ impl Server {
                     self.tell_near(body, Told::Count { body: s.body, left });
                     if self.news(s, body) && !std::mem::replace(&mut s.launch.said, true) {
                         s.launch.loud = true;
-                        self.tell_far(body, Notice::new(Tone::Info, "liftoff", format!("Lift-off from {} soon", self.world.rows[self.world.nearest(body.pos)].name), format!("In {left} s, with {} aboard", self.crew_names(s))));
+                        self.tell_far(body, Notice::new(Tone::Info, "liftoff", format!("Lift-off from {} soon", self.world.rows[self.world.near(body.pos)].name), format!("In {left} s, with {} aboard", self.crew_names(s))));
                     }
                 }
                 _ => {}
@@ -306,7 +306,7 @@ impl Server {
         if let Some(c) = pilot {
             c.link.send(ToClient::LiftOff(Told::List(Vec::new())));
         }
-        let from = &self.world.rows[self.world.nearest(body.pos)].name;
+        let from = &self.world.rows[self.world.near(body.pos)].name;
         let way = s.to.map_or(String::new(), |t| format!(" for {}", self.goal(t)));
         let line = format!("{} left {from}{way}{}", self.crew_names(s), if s.launch.first { " on the ship's first flight" } else { "" });
         let off = Told::Off { body: s.body, line: line.clone() };
@@ -320,7 +320,7 @@ impl Server {
 
     /// Whether ship `s`'s lift-off is everyone's business: its first, or a trip to another body.
     fn news(&self, s: &Ship, body: &Rigid) -> bool {
-        s.launch.first || self.leaves(s, self.world.nearest(body.pos))
+        s.launch.first || self.leaves(s, self.world.near(body.pos))
     }
 
     /// Whether ship `s`'s autopilot is to take it away from body `here`: to another, or up to the space station.

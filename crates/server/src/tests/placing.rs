@@ -618,7 +618,7 @@ fn a_mirror_places_the_other_side_too() {
     l.send(ToServer::Edit { seq: 4, shape: Shape::one(at(3, 1)), material: slope(0), put: None });
     s.tick();
     let got = drain(l);
-    assert!(chats(&got).iter().any(|t| t.starts_with("Mirror: no more")), "{got:?}");
+    assert!(chats(&got).iter().any(|t| t.starts_with("Mirror: one side only")), "{got:?}");
     assert_eq!((s.world.block(at(3, -1)), left(&s)), (AIR, 0));
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     l.send(ToServer::Mirror(None));
