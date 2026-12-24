@@ -122,10 +122,17 @@ impl World {
     }
     /// The one `ahead` windows on.
     pub fn quake_in(&self, b: usize, ahead: u64) -> Option<(&'static Row, Quake)> {
+        self.quake_of(b, |k| Some(k + ahead))
+    }
+    /// The one of the window before; None in the first.
+    pub fn quake_before(&self, b: usize) -> Option<(&'static Row, Quake)> {
+        self.quake_of(b, |k| k.checked_sub(1))
+    }
+    fn quake_of(&self, b: usize, window: impl Fn(u64) -> Option<u64>) -> Option<(&'static Row, Quake)> {
         let body = self.bodies.get(b)?;
         let row = row(&body.name)?;
         let seed = body.map()?.seed as u64;
-        Some((row, row.quake(seed, (self.time.max(0.0) / row.every_s) as u64 + ahead, body.faults())))
+        Some((row, row.quake(seed, window((self.time.max(0.0) / row.every_s) as u64)?, body.faults())))
     }
     /// How hard the ground shakes under `p` now, 0 to 1.
     pub fn shakes(&self, p: DVec3) -> f64 {

@@ -7,6 +7,8 @@ use glam::DVec3;
 
 /// The least shaking a player is told of; weaker ones only stir the view.
 const TOLD: f64 = 0.04;
+/// How high over the ground, m, one still stands on it: the deck of a ship in flight does not shake.
+const STANDS_M: f64 = 60.0;
 /// How long the map marks where one was, s, and how long its rings run out over the ground.
 const MARKED_S: f64 = 600.0;
 const RUNS_S: f64 = 20.0;
@@ -15,9 +17,10 @@ const PALE: [f32; 3] = [1.0, 0.86, 0.5];
 /// What a player is told of a quake that shakes them `felt` (0 to 1).
 fn told(row: &Row, felt: f64) -> String {
     let name = &row.name;
+    let a = if name.starts_with(['a', 'e', 'i', 'o', 'u']) { "An" } else { "A" };
     match felt {
         f if f < 0.12 => format!("A weak {name}: the ground trembles"),
-        f if f < 0.3 => format!("A {name}: the ground shakes"),
+        f if f < 0.3 => format!("{a} {name}: the ground shakes"),
         _ => format!("A strong {name}: hold on"),
     }
 }
@@ -42,6 +45,11 @@ impl App {
             return;
         }
         let shakes = self.world.shakes(self.me.pos);
+        let body = &self.world.bodies[b];
+        let rel = self.me.pos - body.centre;
+        if shakes <= 0.0 || rel.length() - body.height(rel.normalize_or(DVec3::Z)) > STANDS_M {
+            return;
+        }
         self.tremor = self.tremor.max(shakes as f32);
         let Some((row, q)) = self.world.quake_now(b).filter(|_| shakes > 0.02) else { return };
         if self.quake_at.1 != q.start && t - q.start > 2.0 && shakes > TOLD {
@@ -64,7 +72,12 @@ impl App {
     /// Where the looked-at body last shook: rings that run out from it while it goes, then a mark that says how long ago.
     pub(crate) fn quake_draw(&self, p: &mut hud::Paint, at: &dyn Fn(DVec3) -> Option<(f32, f32)>) {
         let b = self.globe.body;
-        let Some((row, q)) = self.world.quake_now(b) else { return };
+        // (this window's, or the one before while that is still to come)
+        let Some((row, mut q)) = self.world.quake_now(b) else { return };
+        if q.start > self.world.time {
+            let Some((_, was)) = self.world.quake_before(b) else { return };
+            q = was;
+        }
         let ago = self.world.time - q.start;
         let Some(name) = mark(row, ago) else { return };
         let r = self.world.bodies[b].radius;
@@ -106,6 +119,7 @@ mod tests {
     fn it_is_named_by_how_hard_it_shakes_and_how_long_ago() {
         let row = engine::quakes::row("Luna").unwrap();
         assert_eq!([0.05, 0.2, 0.5].map(|f| told(row, f)), ["A weak moonquake: the ground trembles", "A moonquake: the ground shakes", "A strong moonquake: hold on"]);
+        assert!(told(engine::quakes::row("Terra").unwrap(), 0.2).starts_with("An earthquake"));
         assert_eq!([-1.0, 5.0, 200.0, 601.0].map(|a| mark(row, a)), [None, Some("moonquake, now".into()), Some("moonquake, 3 min ago".into()), None]);
     }
 

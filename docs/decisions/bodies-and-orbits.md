@@ -677,15 +677,15 @@ Replaces: 0067; 0236's stage 2; 0245's tide term; 0181's tides.
   gone with the sun above about 3 degrees under the horizon, whole by about 9 degrees) and per point by the sun's
   height there. **Under the sea level** none is drawn (the G-buffer holds no water). **With the clouds off** it still
   draws. [0164]
-- **Not in view, not drawn** (`frame::aurora_seen`): each oval's band is cut into 48 pieces, bounded by a sphere; a
+- **Not in view, not drawn** (`aurora::seen`): each oval's band is cut into 48 pieces, bounded by a sphere; a
   piece counts only if over the sea's horizon, where its sun is down (`au_glow` 0.05) and in the frustum; none counts:
   the brightness sent is 0 and the pass skips the march. Conservative by construction. [0164]
 - **`field=x`** (the game) scales the home's field for this run: held to 0..10; anything not a finite number reads as
   1 (`frame::field_scale`, the one reader). The scaled value is in F3 (World, Field: the value, the oval's latitude
   and brightness) and the run's JSON line (`field`). [0164]
 - **Left for later:** the four costs of a weak field in `deep-world.md` (compasses wander under 75 %, sun storms
-  under 50 %, air and water leak under 25 %, field-driven machines); tilted magnetic poles and an oval skewed to the
-  night side; solar storms; the aurora of a body other than the home (only body 0 is drawn); its sound. [0164]
+  under 50 %, air and water leak under 25 %, field-driven machines); an oval skewed to the night side; its sound. [0164] (Tilted poles,
+  solar storms and other worlds' auroras: built, "Every world turns, quakes and glows" below.)
 - **Cost:** GPU p50 +1.9 to 2.0 ms where the oval fills half the screen at night (`docs/perf-debt.md`); none by day
   or at `field=0`. [0164]
 
@@ -1030,6 +1030,33 @@ Uranus: a pale, nearly even haze, on its side, with six narrow dark rings at the
 truth so it can be seen. Neptune: deep blue, a dark spot at 20 degrees south, three faint rings. Both have the real air of Jupiter's entry
 (`[body.deep]`): 1 bar at -197 and -201 C at the cloud tops, Neptune's equator blowing at 400 m/s, the fastest wind there is. Trips: Neptune 30 minutes by fusion and
 12 by antimatter (the developer's); Uranus 25 and 10 (a guess); a moon takes as long as its planet.
+
+### Every world turns, quakes and glows as the real one does ([draft], 2026-12-24)
+
+The developer, 2026-12-24: "make all moons and planets also get their relevant atmospheres, tectonics actions, magnetic field, rotation etc".
+Damage stays where the map marks it from the start (their rule for Venus). The numbers are defaults to be judged.
+
+- **Turning** (`[body.later]`, worlds of generation 39 on, `world::LIVELY`; older ones keep their sky): Mars leans 25.2 degrees and has
+  seasons; Hyperion turns in 3.5 days on an axis that goes round itself in 5.66, so no two days are alike; Phoebe (0.387) and Nereid
+  (0.483) turn on their own. All other moons kept one side to their planet already, as the real ones do, and Venus, Mercury, Saturn, Uranus,
+  Neptune, Pluto and Charon turned as they should. A moon with its own day balances a tether by that day; over a tumbling one none can hang.
+- **Quakes** (`data/quakes.toml`, engine `quakes`): 16 worlds shake, each in windows of its own from its map's seed and the world's clock, two in
+  three near its faults; nothing saved or sent, no work for the server, and **they harm nothing**. The client shakes the view, rumbles,
+  says one line and marks the place on the map for ten minutes. Dry cold rock rings for minutes (Luna), warm or wet rock for seconds.
+  The dead worlds (Callisto, Mimas, Tethys, Rhea, Iapetus, the small rocks) stay still.
+- **Faults and cracking ice** (`vents::Kind::Slips`, `Cracks`; generation 39 on): marked areas of 60 and 46 m as the vents' are, on the
+  steepest and the evenest ground. A fault drops 2 to 3 m about every two hours, five times in all; ice tears open in a line of six pits, two at
+  a time, about hourly. Then the place is still. Nothing outside a mark moves. Terra has none.
+- **Auroras** (`[body.aurora]`, client aurora.rs): drawn for the world the camera is at, round its magnetic poles (`magnet`: Jupiter's stand 10 degrees off
+  its own, Uranus's 59, Neptune's 47), Jupiter and Saturn pink to violet, Uranus and Neptune blue, Ganymede red; Io glows over its whole night, and
+  Mars, with no field, in a solar storm alone. From farther than 1.6 radii a giant shows the ring its disc had. A solar storm (0185's
+  schedule) makes the ovals up to 45 % wider and 2.3 times as bright, the home's too; **its calm night is unchanged**. This ends 0164's
+  "left for later" of tilted poles, storms and other bodies' auroras.
+- **Thin hazes** (`[body.haze]`): Pluto's, blue and layered, and Triton's: light along the horizon and round the edge, most against the sun; the stars
+  stay. Seen only, no air to breathe.
+- **On its card on the map** a world says its day, what its ground does and what glows in its sky, in at most three short lines.
+- **Rejected:** quakes that damage what is built (the marks could not cover a whole world), and tides (the developer: none, 0540).
+- **Open taste calls:** how often and how hard each world shakes, the auroras' colours and brightness, how thick Pluto's haze looks.
 
 ## No longer holds
 

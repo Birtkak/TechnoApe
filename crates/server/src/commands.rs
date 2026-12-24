@@ -1143,9 +1143,9 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     let at = phys::open_ground(&self.world, at).unwrap_or(at);
                     let look = v.dir - off;
                     self.put(i, at, look);
-                    return format!("at the ring of the next of {n} marked areas: {} that {} {when}", v.kind.words()[0], v.kind.words()[1]);
+                    return format!("at the ring of the next of {n} marked areas ({}): it {} {when}", v.kind.words()[0], v.kind.words()[1]);
                 }
-                format!("of {n} marked areas the next is a {} that {} {when}, at {:.3},{:.3},{:.3}: `/erupt go` takes you to its ring", v.kind.words()[0], v.kind.words()[1], v.dir.x, v.dir.y, v.dir.z)
+                format!("of {n} marked areas the next ({}) {} {when}, at {:.3},{:.3},{:.3}: `/erupt go` takes you to its ring", v.kind.words()[0], v.kind.words()[1], v.dir.x, v.dir.y, v.dir.z)
             }
             Some("erupt") => match self.world.force_eruption(self.clients[i].phys.pos) {
                 Some(k) => {

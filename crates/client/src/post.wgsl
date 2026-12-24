@@ -930,7 +930,7 @@ fn au_glow(q: vec3f, dt: f32) -> vec3f {
         let e = (r - sea - u.aur[1].w) / (u.aur[2].w - u.aur[1].w);
         let hr = u.aur[6].z / 3600.0 * AU_TAU;
         let wave = 0.65 + 0.35 * sin(up.x * 5.0 + 9.0 * hr + 2.0 * sin(up.z * 4.0 - 5.0 * hr)) * sin(up.y * 6.0 - 7.0 * hr);
-        return mix(u.aur[4].rgb, u.aur[5].rgb, smoothstep(0.2, 0.9, e)) * smoothstep(0.0, 0.08, e) * exp(-e * 2.2) * wave * night * 0.09 / cell;
+        return mix(u.aur[4].rgb, u.aur[5].rgb, smoothstep(0.2, 0.9, e)) * smoothstep(0.0, 0.08, e) * exp(-e * 2.2) * wave * night * 0.07;
     }
     let south = up.z < 0.0;
     let al = acos(min(abs(up.z), 1.0));

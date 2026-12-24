@@ -217,11 +217,11 @@ impl Tether {
     }
 }
 
-/// The way out of body `i` its tether's foot should stand nearest to: any on its equator (None) for one that spins, the middle of the
+/// The way out of body `i` its tether's foot should stand nearest to: any on its equator (None) for one that spins, a moon with a day of its own too, the middle of the
 /// face a moon keeps to its planet.
 pub fn foot(w: &World, i: usize) -> Option<DVec3> {
     // (a moon's pose has its -x to its parent, `Sky::circle`)
-    w.bodies.get(i).filter(|b| b.parent != INERTIAL).map(|_| DVec3::NEG_X)
+    w.bodies.get(i).filter(|b| b.parent != INERTIAL && b.day == 0.0).map(|_| DVec3::NEG_X)
 }
 
 /// How far from where a tether may stand the way `up` is on body `i`, degrees from the equator or a moon's middle, and the way along the
