@@ -162,6 +162,32 @@ The developer's call: "also make jupiter a real atmosphere now too". Every numbe
   lightning and thunder; daylight that goes blue first; from some 350 C the gas glows itself. The top deck wears the band's colour it is in.
 - **Not built:** anything to harvest or to stand on in the clouds, the core, and radiation belts.
 
+### Saturn, her rings and her seven round moons [draft, 2026-12-23]
+The developer's call: "for sure i want all the planets and moons from the solar system added". What each moon is and holds is Claude's
+choice, to be judged in play. No save or protocol change; the moons' maps are new with generation 38.
+- **Saturn** has Cassini's pale bands and rings (C, B, the Cassini gap, A with Encke's), their shadow on her and hers on them. She has
+  no ground; her air is `[body.deep]` with her own numbers, winds to 380 m/s at the equator.
+- **Each moon is told by one thing** (`bake/saturn.rs`, `bake/titan.rs`): Mimas by the crater Herschel, Tethys by Ithaca's canyon, Dione
+  by her white cliffs, Rhea by craters on craters, Iapetus by one black and one white half and the wall round his equator. Those five are
+  places to see and to dig ice; only Titan and Enceladus have something that is nowhere else.
+- **Enceladus** has four cracks at the south pole and twelve jets in them, which blow 62 s in every 90. Every side knows them from the
+  map (`geysers::of_map`). They are drawn, as Triton's geysers now are (`plume.wgsl`, `jets=0` compares), from the ground and from space.
+  **The plume catcher** on a jet's mouth fills tanks with water by the jet's own blow; it needs no wire.
+- **Titan** has air one and a half times Terra's, without oxygen, at -180 C: so nothing burns there and there is no fuel in the air, though
+  the seas are fuel. Dunes of soot at the equator, seas and canyons of liquid methane at the north pole, labyrinths, a cold volcano. One
+  lands on the beach of the greatest sea.
+  - **Her sky** is `murk` as Venus's, tuned (`TITAN`): an even orange haze one sees 520 m through, a closed deck at 560 to 980 m.
+  - **Methane rain** (`methane.rs`): showers that drift with the wind, worked out from the clock alone, falling at 1.8 m/s in big
+    drops. They wet nothing and harm nobody.
+  - **The methane pump** stands beside a lake or a sea, takes 1.5 kW and fills tanks. The sea is not used up.
+  - **Plastic from soot:** a block of soot sand gives 8 plastic in the chemical reactor, with no oil.
+  - **Wings** (`phys::soar`): lift and drag of 6 m2 in the air where one is. On Titan an ape climbs by flapping; on Terra they only
+    glide; with no air they do nothing.
+- **A machine may name the one kind of place it works in** (`stands` in `[[furnace]]`: `methane`, `geyser`); elsewhere it stands idle and
+  its window says why.
+- **Not built:** ruins or crashed probes (the developer: "not yet since its all kinda lore depedent"), life, the sea under
+  Enceladus's ice, the small moons.
+
 ### Venus, a hot planet with live air [0567, 2026-12-22]
 The developer's call: Venus as a world to stand on, her air real (Jupiter's stayed faked until 2026-12-23). Generation 34 adds her as the last row
 of `data/bodies.toml`; worlds made before load without her, unchanged. No save or protocol change.
@@ -917,6 +943,15 @@ dial on a wall its one number, once a second. Nothing is saved: it is read anew.
 - The air dial aboard shows the oxygen left in the life support while the cabin holds its air, and else whether the air outside can be breathed.
 - A dial can keep one rule out of a few of its kind (`dials::rules`): ring, or open or shut the doors that touch it. No wires and no numbers to type; what wants a wire hangs an automatic switch on the dial. The
   rule is kept as a sign's text is, so the save has no new format and it flies along with a ship. It acts as its number passes the mark, never on what already held at a load or a landing.
+
+### A ship's gear folds away, and its blocks can be mined in flight (ADR 0634, 2026-12-23)
+The developer asked for legs and ladder that draw in, and to mine a ship under way (reports 2026-12-23_20-13-20, _20-23-25, _20-17-40).
+- From 80 m over the land the lowest run of legs, or of one ladder, in each column with nothing of the ship under it becomes its twins: the top
+  `folded <name>`, the rest `stowed <name>` (nothing to see, not solid, same mass, drops its own block). Under 50 m, and 2 s earlier for its sinking speed, they come
+  back. By itself, no key: a leg left in would be a crash. A ladder standing on a floor inside stays. They change at once, with no motion shown.
+- A ship in flight can be mined, all but its cockpit and what `fitted` needs (the last engine, the last tank); placing stays refused, for the
+  hull was gathered as it stood. Weight, thrust, tanks, trim and hull are worked out again; a chest's goods go to who mined it.
+- Who steps off in free flight keeps the ship's velocity. During a crossing nobody can be left between two frames: they are put beside the cockpit.
 
 ### Triton's geysers are jets every side knows from the map [draft, 2026-12-23]
 `engine::geysers`: a `Jet` is a mouth, a lean with the wind, a height, a gas speed and a rhythm (30 s of blowing in every 75, each its

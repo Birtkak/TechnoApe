@@ -2,14 +2,14 @@
 # a transformer and a lamp at the far end. The guide draws no line between the poles.
 title = "Power lines"
 group = "Electricity"
-of = ["transformer", "wooden power pole", "steel power pole", "line coil", "porcelain insulator"]
+of = ["pole transformer", "wooden power pole", "steel power pole", "line coil", "porcelain insulator"]
 size = [9, 5, 3]
 floor = "grass"
 
 [[step]]
 text = "A transformer (100 kW) on a network steps it up to 11 kV for a long line."
-place = [{ at = [0, 0, 1], block = "copper cable" }, { at = [1, 0, 1], block = "transformer" }]
-callout = [{ at = [1, 0, 1], text = "transformer" }]
+place = [{ at = [0, 0, 1], block = "copper cable" }, { at = [1, 0, 1], block = "pole transformer" }]
+callout = [{ at = [1, 0, 1], text = "pole transformer" }]
 
 [[step]]
 text = "Place a power pole touching it. Wooden poles reach 24 m, steel ones 48 m."
@@ -18,8 +18,8 @@ callout = [{ at = [2, 0, 1], text = "24 m" }]
 
 [[step]]
 text = "Place the next pole within reach, and a second transformer at the far end to step it back down."
-place = [{ at = [6, 0, 1], block = "wooden power pole" }, { at = [7, 0, 1], block = "transformer" }, { at = [8, 0, 1], block = "electric lamp lit" }]
-callout = [{ at = [7, 0, 1], text = "transformer" }]
+place = [{ at = [6, 0, 1], block = "wooden power pole" }, { at = [7, 0, 1], block = "pole transformer" }, { at = [8, 0, 1], block = "electric lamp lit" }]
+callout = [{ at = [7, 0, 1], text = "pole transformer" }]
 
 [[step]]
 text = "Right click one pole with a line coil, then the next: one coil a span. Only strung poles are joined."

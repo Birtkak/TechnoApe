@@ -1214,6 +1214,9 @@ pub(crate) struct Globals {
     pub(crate) gas2: [f32; 4],
     /// The gas giants drawn this frame, the farthest first (step 6a, shader_sky_fx.wgsl `giant`).
     pub(crate) giants: [GiantGpu; MAX_GIANTS],
+    /// The haze and closed deck of the nearest world that has them (frame.rs `murk_gpu`): the water is drawn over the composite, which lays
+    /// them on the ground.
+    pub(crate) murk: [[f32; 4]; 6],
     /// The wind seas (ADR 0255, water.rs `Sea`), by slot: x its surface gravity, m/s^2, y its cells a face edge, z its
     /// first layer in `waves_tex` (ADR 0359: `Sea::place`'s block), w 1 once a cell came and it holds a block (0: a flat sea).
     pub(crate) waves: [[f32; 4]; MAX_BODIES],

@@ -3339,12 +3339,18 @@ impl App {
         if def.driven || def.powered {
             // (a solar furnace works while it is hot enough for what is in it)
             let sun = def.suns > 0.0;
-            let turns = if sun { want.map_or(f.heat > 100.0, |w| f.heat >= w.heat) } else { self.furnace.as_ref().is_some_and(|(b, _)| self.world.turning.contains_key(b)) };
+            let place = def.stands.zip(self.furnace.as_ref()).map(|(p, (b, _))| (p, p.drive(&self.world, *b)));
+            let turns = if sun { want.map_or(f.heat > 100.0, |w| f.heat >= w.heat) } else if let Some((engine::recipes::Stands::Geyser, d)) = place { d.is_some_and(|d| d > 0.0) } else { self.furnace.as_ref().is_some_and(|(b, _)| self.world.turning.contains_key(b)) };
             let (ax, ay, aw) = (j[0] + SIZE + 12.0, i[1] + SIZE / 2.0, l.out[0] - 22.0 - (j[0] + SIZE + 12.0));
             p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);
             let done = want.map_or(0.0, |w| (f.work / w.secs).clamp(0.0, 1.0));
             p.rect(ax, ay - 2.0, aw * done, 4.0, [0.85, 0.75, 0.5, 0.95], 0);
             let (doing, c) = match (want, turns) {
+                (Some(_), _) if matches!(place, Some((_, None))) => (match def.stands {
+                    Some(engine::recipes::Stands::Methane) => "Must touch liquid methane",
+                    _ => "Must stand on a geyser's mouth",
+                }.to_string(), [1.0, 0.55, 0.45, 1.0]),
+                (Some(_), false) if matches!(place, Some((engine::recipes::Stands::Geyser, _))) => ("Waits for the next jet".to_string(), [1.0, 0.7, 0.35, 1.0]),
                 (Some(w), false) if sun => (format!("{:.0} °C, needs {:.0} °C", f.heat, w.heat), [1.0, 0.7, 0.35, 1.0]),
                 // (heated by wire: its heat first)
                 (Some(w), true) if def.powered && f.heat < w.heat => (format!("Heating to {:.0} °C", w.heat), [1.0, 0.7, 0.35, 1.0]),
@@ -3807,6 +3813,23 @@ fn glyph(p: &mut hud::Paint, x: f32, y: f32, k: usize, c: [f32; 4], cell: f32) {
             p.rect(x + i as f32 * cell, y + j as f32 * cell, cell, cell, c, 0);
         }
     }
+}
+
+/// A search field in `b` holding `q`; `on`: what is marked in it while it takes the keys.
+pub(crate) fn search_field(p: &mut hud::Paint, b: [f32; 4], q: &str, on: Option<hud::Marks>) {
+    p.rect(b[0], b[1], b[2], b[3], [0.01, 0.03, 0.06, 1.0], 0);
+    edge(p, b, if on.is_some() { CYAN } else { [1.0, 1.0, 1.0, 0.16] });
+    let (x, y) = (b[0] + 8.0, b[1] + ((b[3] - 8.0 * hud::PX) / 2.0).floor());
+    if q.is_empty() && on.is_none() {
+        return p.text_px(x, y, "Search...", [0.58, 0.66, 0.74, 1.0], hud::PX);
+    }
+    // (its end, where more is typed than fits)
+    let (n, room) = (q.chars().count(), ((b[2] - 16.0) / (hud::ADV * hud::PX)) as usize);
+    let from = (n + 1).saturating_sub(room);
+    if let Some(m) = on {
+        hud::field_marks(p, x, y, hud::PX, &(from..n).collect::<Vec<_>>(), from, usize::MAX, m);
+    }
+    p.text_px(x, y, &q.chars().skip(from).collect::<String>(), [1.0; 4], hud::PX);
 }
 
 pub(crate) fn edge(p: &mut hud::Paint, b: [f32; 4], c: [f32; 4]) {

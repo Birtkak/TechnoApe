@@ -242,6 +242,22 @@ impl ApplicationHandler for App {
                     }
                     return;
                 }
+                // the journal's and the guides' search, while it takes the keys: Enter opens the first it found, Esc lets it go
+                if self.search_on && matches!(self.menu, Some(Menu::Book | Menu::Guide)) && state == ElementState::Pressed {
+                    match code {
+                        KeyCode::Escape => self.act("unfocus"),
+                        KeyCode::Enter | KeyCode::NumpadEnter => self.find_first(),
+                        KeyCode::F3 => self.act("f3"),
+                        KeyCode::F9 => self.act("f9"),
+                        _ if field_key.is_some() => self.act(field_key.as_deref().unwrap()),
+                        _ => {
+                            if let Some(t) = text.filter(|t| !t.is_empty() && !t.chars().any(char::is_control)) {
+                                self.act(&format!("type:{t}"));
+                            }
+                        }
+                    }
+                    return;
+                }
                 // the guide's key (ADR 0239): held over a thing opens its guide, in a guide it closes it (not while
                 // creative's search tab types)
                 // (in the world the key's other actions still go through `bind_event`)
@@ -964,7 +980,16 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     el.set_control_flow(ControlFlow::Poll);
     let lines_on = run == "play" && args.s("lines", "") == "stdin";
     let (acts, creative, shot) = (parse_acts(&args.s("acts", "")), run != "play", args.0.get("shot").cloned());
-    let time0 = args.get("time", if run == "orbit" { orbit_start(&world) } else { 0.0 });
+    // stops=file: one load, a picture at each of its lines (`bench::Stop`); the first line's place before anything reads `args`
+    let stops = args.0.get("stops").map(|f| bench::stops(&std::fs::read_to_string(f).unwrap_or_else(|e| panic!("stops={f}: {e}")))).unwrap_or_default();
+    if let Some(s) = stops.front() {
+        s.put(&mut args);
+        args.0.entry("shot".into()).or_insert_with(|| "out/stops.png".into());
+    }
+    let begin = args.get("time", 0.0);
+    bench::over(&world, &mut args, begin);
+    let time0 = args.0.get("sun").and_then(|d| d.parse().ok()).map_or_else(|| args.get("time", if run == "orbit" { orbit_start(&world) } else { 0.0 }), |d| bench::sun_time(&world, &args, d));
+    bench::over(&world, &mut args, time0);
     let server_at = args.0.get("connect").map_or("on this machine".to_string(), |a| a.clone());
     // effects play in play and their own benchmark; elsewhere only with fx=1, so pictures repeat (ADR 0031)
     let fx = {
@@ -1017,6 +1042,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     let splash: Option<Option<Instant>> = (args.get("splash", 0) == 1).then_some(None);
     let mut app = App {
         time0,
+        stops,
         args,
         gpu: None,
         rt: None,
@@ -1137,6 +1163,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         hooks: Default::default(),
         hook: None,
         person: 0,
+        before_helm: None,
         seen: Default::default(),
         strode: 0.0,
         worn: Default::default(),

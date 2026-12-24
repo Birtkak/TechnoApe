@@ -1,0 +1,125 @@
+# methane pump (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a squat pump on skids with a hose either side
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 4.0]
+size = [4, 3, 24]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [24.0, 0.0, 4.0]
+size = [4, 3, 24]
+uv = [144, 0]
+
+[[part.boxes]]
+at = [5.0, 3.0, 5.0]
+size = [22, 15, 22]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [12.0, 6.0, 4.0]
+size = [8, 9, 2]
+uv = [120, 37]
+
+[[part.boxes]]
+at = [0.0, 5.0, 14.5]
+size = [5, 8, 3]
+uv = [140, 37]
+
+[[part.boxes]]
+at = [0.015, 5.0, 14.5]
+size = [5, 8, 3]
+turn = [45.0, 0.0, 0.0]
+uv = [156, 37]
+
+[[part.boxes]]
+at = [0.03, 5.0, 14.5]
+size = [5, 8, 3]
+turn = [90.0, 0.0, 0.0]
+uv = [172, 37]
+
+[[part.boxes]]
+at = [0.045, 5.0, 14.5]
+size = [5, 8, 3]
+turn = [135.0, 0.0, 0.0]
+uv = [188, 37]
+
+[[part.boxes]]
+at = [27.0, 5.0, 14.5]
+size = [5, 8, 3]
+uv = [204, 37]
+
+[[part.boxes]]
+at = [27.015, 5.0, 14.5]
+size = [5, 8, 3]
+turn = [45.0, 0.0, 0.0]
+uv = [220, 37]
+
+[[part.boxes]]
+at = [27.03, 5.0, 14.5]
+size = [5, 8, 3]
+turn = [90.0, 0.0, 0.0]
+uv = [236, 37]
+
+[[part.boxes]]
+at = [27.045, 5.0, 14.5]
+size = [5, 8, 3]
+turn = [135.0, 0.0, 0.0]
+uv = [0, 52]
+
+[[part.boxes]]
+at = [9.0, 18.0, 13.0]
+size = [14, 9, 6]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [9.0, 18.015, 13.0]
+size = [14, 9, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 37]
+
+[[part.boxes]]
+at = [9.0, 18.03, 13.0]
+size = [14, 9, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [40, 37]
+
+[[part.boxes]]
+at = [9.0, 18.045, 13.0]
+size = [14, 9, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [80, 37]
+
+[[part.boxes]]
+at = [12.0, 27.0, 14.5]
+size = [8, 3, 3]
+uv = [36, 52]
+
+[[part.boxes]]
+at = [12.0, 27.015, 14.5]
+size = [8, 3, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [58, 52]
+
+[[part.boxes]]
+at = [12.0, 27.03, 14.5]
+size = [8, 3, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [80, 52]
+
+[[part.boxes]]
+at = [12.0, 27.045, 14.5]
+size = [8, 3, 3]
+turn = [0.0, 135.0, 0.0]
+uv = [102, 52]
+
+[[part.boxes]]
+at = [6.0, 18.0, 6.0]
+size = [5, 2, 5]
+uv = [16, 52]

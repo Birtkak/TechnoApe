@@ -1089,8 +1089,9 @@ impl Server {
         if c.vitals.dead.is_some() || c.spectator || b.to_world(at.as_dvec3() + 0.5).distance(c.phys.pos) > REACH || BLOCKS.get(m).is_none() {
             return false;
         }
-        if self.ships.iter().any(|s| s.body == id) {
-            c.link.send(ToClient::Chat("land first: a ship is built and changed on the ground".into()));
+        let ship = self.ships.iter().position(|s| s.body == id);
+        if let Some(why) = ship.and_then(|k| self.ship_forbids(k, at, m)) {
+            c.link.send(ToClient::Chat(why.into()));
             return false;
         }
         if let Some(why) = self.yard_forbids(id, at, m) {
@@ -1194,6 +1195,9 @@ impl Server {
         let rigid = &mut self.world.rigid;
         if rigid.get(id).is_none_or(|b| b.cells.iter().all(|m| *m == AIR)) {
             rigid.changed(id);
+        }
+        if let Some(k) = ship {
+            self.refit(i, k);
         }
         true
     }

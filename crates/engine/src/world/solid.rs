@@ -216,6 +216,9 @@ impl Ground for Solid<'_> {
     }
     fn generated_other(&self, c: Col) -> Vec<(i64, i64, i64, u8)> {
         let b = &self.bodies[c.body() as usize];
+        if b.lakes.is_some() {
+            return b.lake_col(c.face(), c.i(), c.j());
+        }
         let mut out = b.lava_col(c.face(), c.i(), c.j());
         if out.is_empty() {
             out = b.melt_sea_col(c.face(), c.i(), c.j());

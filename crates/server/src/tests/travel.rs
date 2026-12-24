@@ -667,6 +667,10 @@ fn visit(mut s: Server, tx: std::sync::mpsc::Sender<Link<ToClient, ToServer>>, t
     c.send(ToServer::Chat("/playmode creative".into()));
     s.tick();
     for i in 1..ALL {
+        if s.world.rows[i].deep.is_some() {
+            // (a giant with real air has nothing to stand on: `deep`)
+            continue;
+        }
         let name = s.world.bodies[i].name.clone();
         c.send(ToServer::Chat(format!("/goto {}", name.to_lowercase())));
         let t0 = std::time::Instant::now();

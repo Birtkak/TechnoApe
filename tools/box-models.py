@@ -1114,6 +1114,41 @@ def rover_charger(k):
     k.box((19.4, 5, 8.6), (6, 2, 3), "ember rich", 3)
 
 
+def methane_pump(k):
+    # a squat steel body on skids, a glass sight tube with the amber liquid, hoses out of both sides and a frosted head
+    k.box((4, 0, 4), (4, 3, 24), DARK, 2)
+    k.box((24, 0, 4), (4, 3, 24), DARK, 2)
+    k.box((5, 3, 5), (22, 15, 22), IRON, 4, 0.02, side=lambda f: f.frame(IRON, 4))
+    k.box((12, 6, 4), (8, 9, 2), "terracotta rich", 4)
+    for x in (-1, 27):
+        k.drum((x if x > 0 else 0, 9, 16), (5, 8), "x", "copper rich" if "copper rich" in RAMPS else "copper", 3)
+    k.drum((16, 18, 16), (9, 14), "y", STEEL, 5)
+    k.drum((16, 27, 16), (3, 8), "y", DARK, 3)
+    k.box((6, 18, 6), (5, 2, 5), "yellow petal rich", 3)
+
+
+def plume_catcher(k):
+    # a wide cold hood over the mouth on four legs, fins round it, a drum for what has frozen to it on top
+    for x in (3, 26):
+        for z in (3, 26):
+            k.box((x, 0, z), (3, 10, 3), DARK, 3)
+    k.box((1, 9, 1), (30, 3, 30), STEEL, 6, side=lambda f: f.louvres(0, 0, f.w, f.h, STEEL, 5, 2))
+    k.box((4, 12, 4), (24, 4, 24), STEEL, 5)
+    k.box((7, 16, 7), (18, 3, 18), STEEL, 4)
+    k.drum((16, 19, 16), (10, 14), "y", "alumina rich", 5)
+    k.drum((16, 29, 16), (3, 6), "y", "copper", 2)
+
+
+def wings(k):
+    # amber film on aluminium ribs, folded either side of a harness
+    k.box((13, 6, 14), (6, 18, 3), "leather" if "leather" in RAMPS else DARK, 2)
+    for side in (-1, 1):
+        for q in range(3):
+            x = 16 + side * (3 + 4 * q)
+            k.box((x - 2, 5 - q, 15 + 0.2 * q), (4, 21 + 2 * q, 1), "stained ice", 2, turn=[0.0, 0.0, side * -4.0 * q])
+            k.box((x + side * 1.7 - 0.5, 4 - q, 14.8 + 0.2 * q), (1, 23 + 2 * q, 2), "alumina rich", 5, turn=[0.0, 0.0, side * -4.0 * q])
+
+
 MODELS = {
     "sulfur": ("a heap of yellow powder, crystals in it", heap("sulfur", 3, ("sulfur frost", 3))),
     "europium": ("a pale soft metal bar, a rosy light on it", ingot("alumina rich", 4, ("red petal rich", 5))),
@@ -1124,6 +1159,9 @@ MODELS = {
     "isotope column": ("a tall hooped steel tower, copper pipes up its back, a violet glass in front", column),
     "rover": ("a white buggy with two red seats, a solar panel for a roof and a crate on its back, facing +z", rover),
     "rover charger": ("a white post with a green screen, an orange cable coiled at its side", rover_charger),
+    "methane pump": ("a squat pump on skids with a hose either side", methane_pump),
+    "plume catcher": ("a wide cold hood on four legs under a drum", plume_catcher),
+    "wings": ("amber film on light ribs, folded on a harness", wings),
     "airship wheel": ("a bench with red cushions behind a ship's wheel, a lantern at its side", airwheel),
     "balloon burner": ("a copper firebox in a brass frame, a flame in its horns", burner),
     "airship engine": ("a small boiler lying down, its firebox lit, a cylinder and a red flywheel", airengine),

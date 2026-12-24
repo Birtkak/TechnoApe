@@ -562,7 +562,7 @@ pub fn gate(inp: Input, hunger: f64, creative: bool) -> Input {
 /// A dead player's input: the look stays, nothing moves it. The server steps a dead player with this and
 /// so does its client, so the two stay together.
 pub fn still(inp: Input) -> Input {
-    Input { mv: [0.0, 0.0], jump: false, fly: 0.0, down: false, turn: 0.0, tilt: 0.0, roll: 0.0, fwd: [0.0; 3], sprint: false, jet: false, hook: None, ..inp }
+    Input { mv: [0.0, 0.0], jump: false, fly: 0.0, down: false, turn: 0.0, tilt: 0.0, roll: 0.0, fwd: [0.0; 3], sprint: false, jet: false, wings: 0.0, hook: None, ..inp }
 }
 
 /// A sleeping place (needs.md "What death costs"): a bed of leaves with a fire in one of the 26 cells round it, where
@@ -1038,7 +1038,7 @@ mod tests {
 
     #[test]
     fn a_dead_player_s_input_moves_nothing() {
-        let inp = Input { mv: [1.0, 0.5], jump: true, fly: 30.0, down: true, turn: 0.3, tilt: 0.1, roll: 0.1, fwd: [1.0, 0.0, 0.0], pitch: 0.4, t: 7.0, sprint: true, jet: true, hook: None };
+        let inp = Input { mv: [1.0, 0.5], jump: true, fly: 30.0, down: true, turn: 0.3, tilt: 0.1, roll: 0.1, fwd: [1.0, 0.0, 0.0], pitch: 0.4, t: 7.0, sprint: true, jet: true, wings: 9.0, hook: None };
         assert_eq!(still(inp), Input { pitch: 0.4, t: 7.0, ..Default::default() });
     }
 

@@ -1841,7 +1841,7 @@ fn drive(c: &mut Client, world: &World, inp: Input) -> Input {
 /// The step's input with the jetpack `c` wears (ADR 0402), the step's steam taken out of it when it or the grapple gun's hook will
 /// pull: creative uses none.
 fn jet(c: &mut Client, world: &World, inp: Input) -> Input {
-    let inp = Input { jet: items::jets(&c.slots), ..inp };
+    let inp = Input { jet: items::jets(&c.slots), wings: items::wings(&c.slots), ..inp };
     if c.seat.is_some() {
         return inp;
     }

@@ -3208,3 +3208,9 @@ Huge ships stay in orbit (the developer, 2026-12-23), so without this their crew
   tanks fill nobody. Who stands on the small ship is taken along by that one alone.
 - Saved behind flag bit 2, a new tail; the wire changes with the goal's new code only.
 Rejected: a hangar inside the hull (a door 6 m wide to fly through by hand, and blocks round a moving ship to hit); one body made of the two (65,000 cells copied at each landing).
+
+### Metal chests, a dev generator, and one name a transformer (ADR 0636, 2026-12-23)
+- `copper chest`, `iron chest` and `steel chest` (ids 3510 to 3512, 8 plates round a wooden one) hold 18 slots as the wooden chest does: `CHEST_SLOTS` is one number for every
+  chest, belt and save. They differ in that they do not burn. Open: more room for the dearer ones.
+- `dev generator` (3513): 10 MW steady, in creative and by `/give` only; no recipe.
+- `transformer` is now `pole transformer` (`was` keeps saves and commands): beside the `grid transformer` nobody could tell which was which.

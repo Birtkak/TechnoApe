@@ -2371,10 +2371,10 @@ out = ["circuit breaker", 1]
 # The transformer and the power poles ([draft]): a transformer is coils of copper wire on a core of steel plate, porcelain bushings
 # on its top; a pole a log or steel plate, a crossarm of porcelain insulators and the copper of its line.
 [[recipe]]
-name = "transformer"
+name = "pole transformer"
 grid = ["IWI", "SWS", "SSS"]
 key = { I = "porcelain insulator", W = "copper wire", S = "steel plate" }
-out = ["transformer", 1]
+out = ["pole transformer", 1]
 
 # The line coil ([draft]): two coils of copper wire wound on a reel of sticks.
 [[recipe]]
@@ -4746,7 +4746,7 @@ out = ["busway", 4]
 [[recipe]]
 name = "grid transformer"
 grid = ["IUI", "TUT", "SSS"]
-key = { I = "porcelain insulator", U = "refined copper", T = "transformer", S = "steel plate" }
+key = { I = "porcelain insulator", U = "refined copper", T = "pole transformer", S = "steel plate" }
 out = ["grid transformer", 1]
 
 [[recipe]]
@@ -5305,6 +5305,71 @@ grid = [" I ", "TBT", "PWP"]
 key = { I = "iridium", T = "superconducting tape", B = "bus bar", P = "steel plate", W = "copper wire" }
 out = ["flux mast", 1]
 
+# Saturn's moons ([draft]). Titan's lakes are liquid methane, there to be pumped: 25 kmol, 400 kg, just under a cubic metre.
+# shortcut: a lake does not get lower by it.
+[[recipe]]
+name = "methane pump"
+grid = ["SPS", "CEC", "SPS"]
+key = { S = "steel plate", P = "copper pipe", C = "copper cable", E = "electric pump" }
+out = ["methane pump", 1]
+
+[[furnace]]
+block = "methane pump"
+top = 60
+rise = 40
+fall = 20
+powered = true
+stands = "methane"
+
+[[melt]]
+name = "methane from a lake"
+in = ["empty tank", 1]
+out = ["methane tank", 1]
+heat = 40
+seconds = 10
+machine = "methane pump"
+air = { CH4 = 25.0 }
+
+# Enceladus throws her sea out through her jets: a hood on the mouth gathers what freezes to it, 900 kg a tank.
+[[recipe]]
+name = "plume catcher"
+grid = ["AAA", "ARA", "S S"]
+key = { A = "aluminium plate", R = "radiator", S = "steel plate" }
+out = ["plume catcher", 1]
+
+[[furnace]]
+block = "plume catcher"
+top = 60
+rise = 40
+fall = 20
+powered = true
+stands = "geyser"
+
+[[melt]]
+name = "water from a jet"
+in = ["empty tank", 1]
+out = ["water tank", 1]
+heat = 40
+seconds = 12
+machine = "plume catcher"
+air = { H2O = 50.0 }
+
+# Titan's soot is tar already (tholin: carbon, hydrogen and nitrogen); cracked, it is plastic with no oil well.
+[[melt]]
+name = "plastic from soot"
+in = ["soot sand", 1]
+out = ["plastic", 8]
+heat = 500
+seconds = 20
+machine = "chemical reactor"
+
+# Wings of plastic film on aluminium ribs.
+[[recipe]]
+name = "wings"
+grid = ["PAP", "PLP", "P P"]
+key = { P = "plastic", A = "aluminium plate", L = "leather" }
+out = ["wings", 1]
+
 # The machines of Neptune's and Uranus's moons ([draft]): a steam turbine in titanium, which stays tough at -235 C, on the magnets that need
 # no current; and a radiator with Miranda's ammonia sealed in it.
 [[recipe]]
@@ -5337,3 +5402,22 @@ name = "docking clamp"
 grid = ["HMH", "SCS", "SSS"]
 key = { H = "hull panel", M = "electric motor", C = "circuit board", S = "steel plate" }
 out = ["docking clamp", 1]
+
+# The metal chests (ADR 0636): eight plates round a wooden one.
+[[recipe]]
+name = "copper chest"
+grid = ["PPP", "PCP", "PPP"]
+key = { C = "chest", P = "copper plate" }
+out = ["copper chest", 1]
+
+[[recipe]]
+name = "iron chest"
+grid = ["PPP", "PCP", "PPP"]
+key = { C = "chest", P = "iron plate" }
+out = ["iron chest", 1]
+
+[[recipe]]
+name = "steel chest"
+grid = ["PPP", "PCP", "PPP"]
+key = { C = "chest", P = "steel plate" }
+out = ["steel chest", 1]

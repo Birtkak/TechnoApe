@@ -764,6 +764,46 @@ shrink = 0.3
 look = "debris"
 spin = 9.0
 
+# Titan's rain: drops of methane a centimetre wide that sink slowly through thick air (weather.rs `Fall::methane`)
+[[effect]]
+name = "methane.rain"
+count = 1
+start = "point"
+gravity = 0.0
+ground = "die"
+life = [7.0, 7.0]
+size = [0.05, 0.075]
+look = "square"
+face = "flight"
+colour = [0.86, 0.70, 0.46]
+then = "methane.splash"
+
+[[effect]]
+name = "methane.rain.sea"
+count = 1
+start = "point"
+gravity = 0.0
+ground = "die"
+life = [7.0, 7.0]
+size = [0.05, 0.075]
+look = "square"
+face = "flight"
+colour = [0.86, 0.70, 0.46]
+then = "methane.splash"
+
+[[effect]]
+name = "methane.splash"
+count = 3
+start = "point"
+speed = [0.3, 0.7]
+up = 1.0
+gravity = 0.14
+ground = "die"
+life = [0.6, 0.9]
+size = [0.03, 0.045]
+look = "square"
+colour = [0.90, 0.76, 0.54]
+
 # a snowflake (falling at gravity's pull over its drag, about 1.6 m/s): drifting down with the wind and a little noise, lying a moment where it lands
 [[effect]]
 name = "snow"

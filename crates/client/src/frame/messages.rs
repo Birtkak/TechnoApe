@@ -183,6 +183,14 @@ impl App {
                     if h.is_none() && self.helm.is_some() {
                         self.liftoff.left_helm();
                         self.ways.list.clear();
+                        // (out of the seat the view is what it was)
+                        if let Some(p) = self.before_helm.take() {
+                            self.person = p;
+                        }
+                    }
+                    // the whole ship is in view from its seat (bugs/2026-12-23_20-16-32); F5 still turns it
+                    if h.is_some() && self.helm.is_none() {
+                        self.before_helm = Some(std::mem::replace(&mut self.person, 1));
                     }
                     self.helm = h;
                 }

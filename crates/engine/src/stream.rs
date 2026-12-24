@@ -2,7 +2,7 @@
 use crate::same::Same;
 use crate::mesh::{mesh_cracked, Mesh};
 use crate::liquid::{Col, TILE};
-use crate::world::{cave_quads, fold, generate_raw, lava_quads, metal_quads, pidx, skirt, river_quads, sea_quads, Block, Bounds, Facing, FxMap, Gen, Key, World, CS, P};
+use crate::world::{cave_quads, fold, generate_raw, lake_quads, lava_quads, metal_quads, pidx, skirt, river_quads, sea_quads, Block, Bounds, Facing, FxMap, Gen, Key, World, CS, P};
 use glam::{DQuat, DVec3, IVec3, Vec4};
 use crate::clutter::Still;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -1292,6 +1292,7 @@ impl Streamer {
             }
             let mut sea = sea_quads(body, k, &wet, &gen);
             sea.extend(lava_quads(body, k, &wet, &gen));
+            sea.extend(lake_quads(body, k, &wet, &gen));
             sea.extend(river_quads(body, k, &wet, &gen));
             sea.extend(cave_quads(body, k, &wet, &gen));
             sea.extend(metal_quads(body, k, &gen));

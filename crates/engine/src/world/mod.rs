@@ -488,6 +488,8 @@ pub struct Body {
     tiles: HeightCache,
     /// Its geysers (`geysers`): where its map has them, set with it.
     pub jets: Arc<[crate::geysers::Jet]>,
+    /// What fills all of its ground under a level (Titan's methane, `bake::crusts::lakes`): the level as a layer coordinate and the fluid.
+    pub lakes: Option<(f64, u8)>,
     /// The home's tower (`monolith`), from `MONOLITH` on.
     pub monolith: Option<Monolith>,
     /// Impacts too wide for blocks (ADR 0351): the ground lowered in a bowl and raised in a rim round each

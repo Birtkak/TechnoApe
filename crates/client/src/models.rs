@@ -270,6 +270,9 @@ fn bore(m: &Model, joined: u8, seen: Seen) -> Vec<(usize, Mat4)> {
 
 /// The first-person item in hand drawn this much larger than its size (a figure's in its fist keeps its size).
 const IN_HAND: f64 = 1.5;
+/// A model longer than the first in cells is drawn as long as the second in hand (`Loaded::hand_m`).
+const HAND_CELLS: f32 = 1.5;
+const HAND_LONG: f32 = 0.6;
 /// A block in hand is drawn as a cube of its own painting, `held:<block>` (2026-12-06): generated only for the
 /// block held, so the models' quads hold a cube or two, not one for every block.
 pub const HELD: &str = "held:";
@@ -296,14 +299,21 @@ impl Loaded {
         (s, lay, [a.min(b), a.max(b)])
     }
 
+    /// The size of its cell in a hand, m: its file's, or `ITEM_M`, less for a model of several blocks (a chip fab, 4 m wide, filled the
+    /// view: bugs/2026-12-23_19-45-05).
+    fn hand_m(&self) -> f32 {
+        let long = (self.bounds[1] - self.bounds[0]).max_element();
+        self.model.item.unwrap_or(engine::models::ITEM_M * if long > HAND_CELLS { HAND_LONG / long } else { 1.0 })
+    }
+
     /// In-hand cell placement: a painted model by its rest bounds' middle (a flint lies low, under the screen's edge);
     /// a flat one tipped 60 degrees to show its top; a voxel model by its cell as before (ADR 0114).
     pub fn held(&self) -> Mat4 {
-        if !self.painted_item() {
-            return Mat4::IDENTITY;
-        }
         let [lo, hi] = self.bounds;
         let d = hi - lo;
+        if !self.painted_item() && d.max_element() <= HAND_CELLS {
+            return Mat4::IDENTITY;
+        }
         // flat: under 0.4 of its width (flint 0.34, the stick 0.15; the loose stone, a lump, 0.49 is not)
         let tip = if d.y < 0.4 * d.x.max(d.z) { Mat4::from_rotation_x(60f32.to_radians()) } else { Mat4::IDENTITY };
         // (a machine's interface has its front toward -z, as the one who places it sees it, ADR 0455: turned to the eye)
@@ -428,6 +438,24 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
         let stuff = if metal.is_some() { 2 } else { usize::from(d.name.starts_with("leather")) };
         let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], STEEL, LUNAR, COMPOSITE][m]);
         // a pack is drawn as its own model (`pack_on`); the look wears its straps, each piece on what stands furthest out there
+        // wings (`phys::soar`): film on ribs, spread a little either side of the back
+        if k == 4 && d.wings > 0.0 {
+            let Some(pi) = model.parts.iter().position(|p| p.name == "body") else { continue };
+            let from = add.len();
+            let Some(b) = model.parts[pi].boxes.first().cloned() else { continue };
+            let (mid, z) = (b.at[0] + b.size[0] as f32 / 2.0, b.at[2] - 1.3);
+            for side in [-1.0f32, 1.0] {
+                for q in 0..4 {
+                    // (each strip of film a little lower and further back than the one before it)
+                    let (x, y, back) = (mid + side * (3.6 + 5.0 * q as f32), b.at[1] + 5.0 - 1.7 * q as f32, z - 0.53 * q as f32);
+                    add.push((pi, engine::models::Bx { at: [x - 2.5, y, back], size: [5, 14, 1], turn: [0.0; 3], uv: [0, 0] }, [206, 150, 72], 0));
+                    add.push((pi, engine::models::Bx { at: [x + side * 2.5 - 0.5, y - 1.0, back - 0.27], size: [1, 16, 1], turn: [0.0; 3], uv: [0, 0] }, [150, 156, 164], 2));
+                }
+            }
+            add.push((pi, engine::models::Bx { at: [mid - 2.0, b.at[1] + 4.0, z - 0.41], size: [4, 12, 1], turn: [0.0; 3], uv: [0, 0] }, [104, 116, 130], 3));
+            trimmed.push(from..add.len());
+            continue;
+        }
         if k == 4 && d.steam.is_none() {
             let from = add.len();
             straps(&model, &mut add);
@@ -936,7 +964,7 @@ fn in_fist(l: &Loaded, side: usize, swing: f32) -> Mat4 {
     let corners = (0..8).map(|k| x.transform_point3(Vec3::new(if k & 1 == 0 { a.x } else { b.x }, if k & 2 == 0 { a.y } else { b.y }, if k & 4 == 0 { a.z } else { b.z })));
     let [lo, hi] = corners.fold([Vec3::MAX, Vec3::MIN], |[p, q], v| [p.min(v), q.max(v)]);
     let (mid, d) = ((lo + hi) * 0.5, hi - lo);
-    let s = l.model.item.unwrap_or(engine::models::ITEM_M) * HELD_M;
+    let s = l.hand_m() * HELD_M;
     let (grip, lean) = if barrelled(name) {
         // (the hand at its back end, under it)
         (Vec3::new(mid.x, lo.y + d.y * 0.35, lo.z + d.z * 0.25), 0.0)
@@ -3211,7 +3239,7 @@ impl Models {
                     // a block's cube, drawn from its painting and turned to show its top and two sides
                     let is_block = l.name.starts_with(HELD);
                     // first person only, IN_HAND times its size (bugs/2026-11-29_08-13-09: "make items bigger in hand")
-                    let s = l.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
+                    let s = l.hand_m() as f64 * IN_HAND;
                     // a tool lower and further right, clear of the view (bugs/2026-11-30_18-41-07), at its size
                     let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
                     let (side, low) = if is_block { BLOCK_HOLD } else if tool { TOOL_HOLD } else { ITEM_HOLD };
@@ -3255,7 +3283,7 @@ impl Models {
             let k = engine::hand::HAND.now();
             let l = &self.list[m].0;
             let is_block = l.name.starts_with(HELD);
-            let s = l.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
+            let s = l.hand_m() as f64 * IN_HAND;
             let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
             let (side, low) = if is_block { BLOCK_HOLD } else if tool { TOOL_HOLD } else { ITEM_HOLD };
             let o = fwd * 0.8 - right * side - up * low - (right + up - fwd) * (s * 0.5);
@@ -3334,6 +3362,10 @@ impl Models {
             }
             inst[m].push((idle, t, laid(p, how), p.body as u32, 1.0));
         }
+        // (between two bodies it is lit as on the nearest: a frame that is no body's has no slot, and what stood in it was not
+        // drawn, bugs/2026-12-23_20-03-09)
+        let near = world.nearest(eye.0);
+        let on = |b: usize| if b < world.bodies.len() { b } else { near };
         for (m, list) in inst.iter().enumerate() {
             let bare = bare.filter(|b| b.0 == m);
             if list.is_empty() && bare.is_none() {
@@ -3453,11 +3485,11 @@ impl Models {
                     // (a clear pipe's water part tinted by its liquid, bits 24-31, `tint_of`)
                     let tint = bores.get(&(m, k)).filter(|_| l.model.parts.get(owner(pi)).is_some_and(|p| p.name == WATER)).map_or(0, |s| s.tint);
                     let look = mine as u32 | lit as u32 * BURNS | flashes.get(&(m, k)).copied().unwrap_or(0) << 8 | cracked.get(&(m, k)).copied().unwrap_or(0) << 16 | tint << 24;
-                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(*body as u16), _p: [hand, look] });
+                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(on(*body as usize) as u16), _p: [hand, look] });
                 }
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {
                     let r = (x * rest[pi]).transpose();
-                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(cf as u16), _p: [self.hand, 1] });
+                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(on(cf) as u16), _p: [self.hand, 1] });
                 }
                 let count = self.pieces.len() as u32 - first;
                 if count > 0 {
@@ -3971,7 +4003,7 @@ pub(crate) mod tests {
         assert_eq!(of(&m, cell).as_deref(), Some("open"));
         m.lid(&w, Some(other), 9.0);
         assert_eq!((of(&m, cell).as_deref(), of(&m, other)), (Some("shut"), None), "a fridge has no lid");
-        for n in ["chest", "storage chest", "supply chest", "request chest"] {
+        for n in ["chest", "copper chest", "iron chest", "steel chest", "storage chest", "supply chest", "request chest"] {
             let l = shipped(n);
             let tip = |clip: &str, t: f32| l.model.pose(Some(clip), t)[1].transform_point3(Vec3::new(4.0, 5.0, 1.0));
             assert!(tip("open", 9.0).y > tip("open", 0.0).y + 0.3, "{n}: its front goes up");
@@ -4511,7 +4543,10 @@ voxels = \"a\"
             let png = painting_of(&model, std::fs::read(dir.join(format!("{name}.png"))).ok(), &pal).unwrap();
             let l = Loaded::new(name.into(), model, life, png.as_ref());
             let h = l.held();
-            if !l.painted_item() {
+            if (l.bounds[1] - l.bounds[0]).max_element() > HAND_CELLS {
+                // (longer than a hand holds: about its middle, and smaller)
+                assert!(h.transform_point3((l.bounds[0] + l.bounds[1]) * 0.5).distance(Vec3::splat(0.5)) < 1e-4 && l.hand_m() < engine::models::ITEM_M, "{name}");
+            } else if !l.painted_item() {
                 assert_eq!(h, Mat4::IDENTITY, "{name}: a voxel model or a painted figure is held by its cell as on main");
             } else if h.y_axis.y < 0.99 {
                 tipped.push(name);

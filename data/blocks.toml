@@ -6638,7 +6638,8 @@ amount = 0.25
 # touch only to a transformer or another pole. Their models stand taller than their cell (a pole's wire hangs 4.4 m over its cell).
 [[block]]
 id = 1600
-name = "transformer"
+name = "pole transformer"
+was = ["transformer"]
 model = "transformer"
 tip = ["Steps 240 V up to a pole line's 11 kV, and back down", "Up to 100 kW through it"]
 hardness = 3.0
@@ -9859,6 +9860,107 @@ size = 2
 amount = 0.35
 contrast = 0.6
 
+# The ground of Saturn's moons ([draft], ids 3700 to 3799; bake/titan.rs, saturn.rs). Soot sand: grains of the tar that sunlight makes
+# of the methane high in Titan's air; they fall, stick together, and the wind heaps them into dunes.
+[[block]]
+id = 3700
+name = "soot sand"
+tip = ["Tar grains from Titan's haze", "Cracks into plastic"]
+density = 1000
+hardness = 0.6
+tool = "shovel"
+loose = true
+falls = true
+sound = "dust"
+colour = [0.30, 0.19, 0.11]
+pattern = "speckle"
+colour2 = [0.21, 0.13, 0.08]
+colour3 = [0.42, 0.27, 0.14]
+size = 1
+amount = 0.3
+
+# Soot crust: the same tar as it fell, damp with methane and set, Titan's orange ground.
+[[block]]
+id = 3701
+name = "soot crust"
+density = 1000
+hardness = 0.9
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.62, 0.41, 0.19]
+pattern = "speckle"
+colour2 = [0.50, 0.32, 0.15]
+colour3 = [0.74, 0.53, 0.28]
+size = 2
+amount = 0.35
+contrast = 0.7
+
+# Stained ice: water ice at -179 C, as hard as rock, yellowed by the haze: Titan's bedrock and her pebbles.
+[[block]]
+id = 3702
+name = "stained ice"
+density = 940
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.74, 0.62, 0.45]
+pattern = "speckle"
+colour2 = [0.60, 0.48, 0.33]
+colour3 = [0.88, 0.80, 0.66]
+size = 3
+amount = 0.35
+contrast = 0.6
+
+# Lake crust: what a drying methane lake leaves round its shore, a pale rim as salt round a salt lake.
+[[block]]
+id = 3703
+name = "lake crust"
+density = 1100
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "dust"
+colour = [0.84, 0.74, 0.56]
+pattern = "speckle"
+colour2 = [0.72, 0.60, 0.42]
+colour3 = [0.94, 0.88, 0.74]
+size = 2
+amount = 0.3
+contrast = 0.5
+
+# The methane pump: a steel box with its hose over the side. Where a face of it touches a methane lake it fills empty tanks, by wire
+# (data/recipes.toml `stands`, data/power.toml).
+[[block]]
+id = 3720
+name = "methane pump"
+model = "methane pump"
+tip = ["Fills empty tanks with liquid methane", "yellow: One side must touch a methane lake"]
+window = "crucible"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.78, 0.52, 0.22]
+colour2 = [0.40, 0.42, 0.45]
+pattern = "bricks"
+
+# The plume catcher: a cold hood on a geyser's mouth that the jet's ice sticks to. The jet itself drives it, no wire.
+[[block]]
+id = 3721
+name = "plume catcher"
+model = "plume catcher"
+tip = ["Fills empty tanks with water from an ice jet", "yellow: Must stand on a geyser's mouth, needs no power"]
+window = "crucible"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.70, 0.80, 0.88]
+colour2 = [0.36, 0.44, 0.52]
+pattern = "bricks"
+
 # The geyser turbine ([draft], ids 3810 on are the machines of Neptune's and Uranus's moons): set in a geyser's mouth it turns by the gas,
 # day and night (`server::geysers`).
 [[block]]
@@ -10021,3 +10123,185 @@ sound = "metal"
 colour = [0.30, 0.33, 0.38]
 colour2 = [0.95, 0.72, 0.16]
 pattern = "frame"
+
+# The metal chests (ADR 0636, bugs/2026-12-23_20-12-31): the wooden chest of plates, which no fire burns; they hold as much, 18 slots.
+# shortcut: every chest holds `items::CHEST_SLOTS`; give a holder its own number of slots when a larger one is wanted.
+[[block]]
+id = 3510
+name = "copper chest"
+model = "copper chest"
+window = "chest"
+tip = ["Holds as much as a wooden chest, and does not burn"]
+hardness = 2.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.42, 0.28]
+colour2 = [0.42, 0.22, 0.14]
+pattern = "frame"
+metal = 0.3
+
+[[block]]
+id = 3511
+name = "iron chest"
+model = "iron chest"
+window = "chest"
+tip = ["Holds as much as a wooden chest, and does not burn"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.55, 0.56, 0.58]
+colour2 = [0.3, 0.3, 0.32]
+pattern = "frame"
+metal = 0.3
+
+[[block]]
+id = 3512
+name = "steel chest"
+model = "steel chest"
+window = "chest"
+tip = ["Holds as much as a wooden chest, and does not burn"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.4, 0.45, 0.52]
+colour2 = [0.22, 0.25, 0.3]
+pattern = "frame"
+metal = 0.3
+
+# The dev generator (ADR 0636, bugs/2026-12-23_20-26-55): power for trying things in creative, 10 MW for nothing; no recipe makes it.
+[[block]]
+id = 3513
+name = "dev generator"
+tip = ["For creative: 10 MW, always", "yellow: Touch it with a machine or a cable"]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.95, 0.35, 0.75]
+colour2 = [0.12, 0.10, 0.16]
+pattern = "frame"
+light = [0.8, 0.25, 0.6]
+
+# A ship's landing legs and the ladders hanging under it, drawn up while it flies (`ship::draw_gear`): a column's topmost block as `folded`, the
+# rest of it as `stowed`; each drops the block it is of. None is ever placed.
+
+[[block]]
+id = 3514
+name = "folded landing leg"
+model = "folded landing leg"
+solid = false
+drops = "landing leg"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+metal = 0.4
+colour = [0.62, 0.64, 0.67]
+colour2 = [0.3, 0.31, 0.33]
+pattern = "frame"
+
+[[block]]
+id = 3515
+name = "folded iron ladder"
+model = "folded iron ladder"
+solid = false
+see = "cutout"
+drops = "iron ladder"
+climb = true
+turns = [3516, 3517, 3518]
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.6
+colour = [0.42, 0.42, 0.44]
+colour2 = [0.26, 0.26, 0.28]
+pattern = "plain"
+
+[[block]]
+id = 3519
+name = "folded ladder"
+model = "folded ladder"
+solid = false
+see = "cutout"
+drops = "ladder"
+climb = true
+turns = [3520, 3521, 3522]
+loose = true
+sound = "wood"
+colour = [0.55, 0.4, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+burns = 30.0
+catches = 0.1
+
+[[block]]
+id = 3523
+name = "stowed landing leg"
+model = "stowed gear"
+solid = false
+drops = "landing leg"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+metal = 0.4
+colour = [0.62, 0.64, 0.67]
+colour2 = [0.3, 0.31, 0.33]
+pattern = "frame"
+
+[[block]]
+id = 3524
+name = "stowed landing foot"
+model = "stowed gear"
+solid = false
+drops = "landing foot"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+metal = 0.4
+colour = [0.62, 0.64, 0.67]
+colour2 = [0.3, 0.31, 0.33]
+pattern = "frame"
+
+[[block]]
+id = 3525
+name = "stowed iron ladder"
+model = "stowed gear"
+solid = false
+see = "cutout"
+drops = "iron ladder"
+climb = true
+turns = [3526, 3527, 3528]
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.6
+colour = [0.42, 0.42, 0.44]
+colour2 = [0.26, 0.26, 0.28]
+pattern = "plain"
+
+[[block]]
+id = 3529
+name = "stowed ladder"
+model = "stowed gear"
+solid = false
+see = "cutout"
+drops = "ladder"
+climb = true
+turns = [3530, 3531, 3532]
+loose = true
+sound = "wood"
+colour = [0.55, 0.4, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+burns = 30.0
+catches = 0.1

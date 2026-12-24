@@ -404,6 +404,34 @@ fold = [8.0, 90.0]
 heat = 0.02
 caves = "none"
 
+# Titan's (crates/engine/src/bake/titan.rs `CRUST`), read from its map's kinds: water ice for rock.
+[[province]]
+name = "titan ice crust"
+about = "Titan's bedrock is water ice, as hard as stone at -179 C, under a skin of soot that has rained out of the haze."
+body = "Titan"
+layers = [["soot crust", 3.0], ["stained ice", 40.0], ["ice", 0.0]]
+fold = [6.0, 160.0]
+heat = 0.02
+caves = "none"
+
+[[province]]
+name = "soot beds"
+about = "Soot and tar from the haze, blown and washed together into thick beds. The methane lakes lie on them."
+body = "Titan"
+layers = [["soot sand", 8.0], ["soot crust", 18.0], ["stained ice", 0.0]]
+fold = [4.0, 200.0]
+heat = 0.02
+caves = "none"
+
+[[province]]
+name = "cold lava"
+about = "A volcano whose lava was water, thick with ammonia, that froze as it flowed."
+body = "Titan"
+layers = [["stained ice", 14.0], ["ammonia ice", 8.0], ["stained ice", 0.0]]
+fold = [8.0, 90.0]
+heat = 0.04
+caves = "none"
+
 # Pluto's, Charon's and Ceres's (crates/engine/src/bake/dwarfs.rs), then Mars's moons' (bake/rubble.rs)
 [[province]]
 name = "pluto crust"

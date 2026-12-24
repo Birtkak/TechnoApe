@@ -76,6 +76,10 @@ impl App {
                 self.fall.drops(&mut self.fx, &self.world, p.pos, &a, self.settings.at(S::Rain), dt as f32);
             } else {
                 self.fx.wind = Vec3::ZERO;
+                let hard = engine::methane::rain(&self.world, p.pos);
+                if hard > 0.0 {
+                    self.fall.methane(&mut self.fx, &self.world, p.pos, hard, self.settings.at(S::Rain), dt as f32);
+                }
             }
             self.whirlwinds(p, dt as f32);
             self.burning.step(&mut self.fx, &self.world, p.pos, self.start.elapsed().as_secs_f64());
@@ -245,8 +249,13 @@ impl App {
             let (feet, fwd, speed) = s.at(now);
             s.strode += speed * dt;
             let body = self.world.frame_at(feet);
-            let (Some(b), Some(cam)) = (self.world.bodies.get(body), cams.get(body)) else { continue };
-            if feet.distance(cam.0) > 128.0 {
+            // (between two bodies, in the frame of none: from the camera itself)
+            let cam = match cams.get(body) {
+                Some(c) => c.0,
+                None if cf == body => p.pos,
+                None => continue,
+            };
+            if feet.distance(cam) > 128.0 {
                 continue;
             }
             use engine::net::{gesture, Mover};
@@ -262,9 +271,9 @@ impl App {
                 id: o.id,
                 look: look(o.id, &o.name),
                 body,
-                at: feet - cam.0,
+                at: feet - cam,
                 fwd,
-                up: (feet - b.centre).normalize_or(DVec3::Z),
+                up: self.world.up_at(feet),
                 clip,
                 t,
                 pass: crate::proxy::holder(&proxies, o.id) as u32,

@@ -812,6 +812,9 @@ Alternative not built: the sun's rays in a compute pass of their own, which woul
 land's pixel shader (switching rays off saves 7.3 ms, skipping them 2).
 (Only the ground and players cast traced shadows, so nothing else can trail its own.)
 
+### Metal mirrors less than half as strongly (ADR 0637, 2026-12-23)
+The developer's call (report 2026-12-23_19-46-12): `METAL_MIRRORS` 0.45 scales every block's `metal` where the shader mirrors.
+
 ## No longer holds
 
 - A broken body's small pieces drawn as one mesh each [0368]: no planet breaks since 0404.

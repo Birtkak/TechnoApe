@@ -215,7 +215,7 @@ impl App {
         self.settled_at = if visible { self.settled_at.or(Some(Instant::now())) } else { None };
         let held = self.run == "play" && self.shot.is_none() && self.settled_at.is_some_and(|t| t.elapsed().as_secs_f64() > 2.0);
         let ready = visible && (held || self.streamer.idle());
-        let cap = if self.shot.is_some() { 180.0 } else { 60.0 };
+        let cap = if self.shot.is_some() { self.args.get("wait", 180.0) } else { 60.0 };
         if ready || el > cap {
             eprintln!(
                 "[technoape] loaded in {:.2} s{}, {} chunks, {} quads, {} visible missing",

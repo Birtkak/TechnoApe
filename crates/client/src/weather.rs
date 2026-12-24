@@ -461,7 +461,19 @@ impl Fall {
     /// This frame's drops or flakes round world point `eye` on the planet (body 0) under the air `here`, at
     /// `level` of the Rain setting (0: none).
     pub fn drops(&mut self, fx: &mut crate::fx::Fx, world: &engine::world::World, eye: DVec3, here: &engine::weather::Here, level: usize, dt: f32) {
-        let b = &world.bodies[0];
+        self.fall_on(0, fx, world, eye, here, level, dt);
+    }
+
+    /// This frame's drops of methane on the world of lakes the eye is on, `hard` of a shower's most (`engine::methane::rain`):
+    /// few, great and slow.
+    pub fn methane(&mut self, fx: &mut crate::fx::Fx, world: &engine::world::World, eye: DVec3, hard: f64, level: usize, dt: f32) {
+        let here = engine::weather::Here { temp: 1.0, rain: 6.0 * hard as f32, cover: 1.0, wind: [0.0, 0.0] };
+        self.fall_on(world.frame_at(eye), fx, world, eye, &here, level, dt);
+    }
+
+    fn fall_on(&mut self, bi: usize, fx: &mut crate::fx::Fx, world: &engine::world::World, eye: DVec3, here: &engine::weather::Here, level: usize, dt: f32) {
+        let b = &world.bodies[bi];
+        let lake = b.lakes.map(|l| b.layer_r(l.0));
         let rel = eye - b.centre;
         let up = rel.normalize();
         let snow = here.temp < 0.0;
@@ -473,6 +485,7 @@ impl Fall {
         }
         self.acc = (self.acc + rate * dt).min(200.0);
         let (speed, height, radius) = if snow { (1.6, 6.0, 14.0) } else { (9.0, RAIN_UP, 20.0) };
+        let (speed, height) = if lake.is_some() { (engine::methane::FALLS, 6.0) } else { (speed, height) };
         let wind = wind_at(up, here.wind);
         let s = up.any_orthonormal_vector();
         let t = up.cross(s);
@@ -501,7 +514,7 @@ impl Fall {
             if k < 1.0 && self.rnd() >= k {
                 continue;
             }
-            let Some(mut at) = crate::fx::At::falling(world, 0, land + up * h - wind * (h / speed), wind - up * speed) else {
+            let Some(mut at) = crate::fx::At::falling(world, bi as u16, land + up * h - wind * (h / speed), wind - up * speed) else {
                 self.open -= self.open * 0.01;
                 continue;
             };
@@ -515,7 +528,8 @@ impl Fall {
                 self.open += (open as u8 as f32 - self.open) * 0.02;
             }
             // over water it lands on the surface, not the bed
-            let name = match world.water_surface(b.centre + land.normalize() * (at.floor as f64 + 0.1)) {
+            let top = lake.or_else(|| world.water_surface(b.centre + land.normalize() * (at.floor as f64 + 0.1)));
+            let name = match top {
                 Some(w) if w > at.floor as f64 => {
                     (at.floor, at.col) = (w as f32, crate::fx::Column::NONE);
                     sea_row

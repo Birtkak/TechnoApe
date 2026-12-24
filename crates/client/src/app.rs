@@ -95,6 +95,8 @@ pub(crate) struct App {
     pub(crate) run: String,
     /// World time at run start: `time=` seconds, default 0 (9 am at spawn); `orbit_start` for orbit (ADR 0022).
     pub(crate) time0: f64,
+    /// The places a `stops=` run has yet to photograph, the one it is at first (`bench::next_stop`).
+    pub(crate) stops: std::collections::VecDeque<bench::Stop>,
     pub(crate) start: Instant,
     pub(crate) loaded_at: Option<Instant>,
     /// When the view's chunks were first all in; the load's short grace starts here (the turn-around guarantee).
@@ -271,6 +273,8 @@ pub(crate) struct App {
     pub(crate) photo_said: (std::sync::mpsc::Sender<String>, std::sync::mpsc::Receiver<String>),
     /// What this player's body does for others to see (ADR 0625).
     pub(crate) gestures: crate::gestures::Gestures,
+    /// The `person` before the player sat at a helm, for when it gets up.
+    pub(crate) before_helm: Option<u8>,
     /// Other players as rosters tell them, by id (ADR 0209); and this player's total metres walked on ground.
     pub(crate) seen: std::collections::BTreeMap<u32, crate::looks::Seen>,
     pub(crate) strode: f64,

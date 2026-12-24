@@ -369,7 +369,7 @@ mod tests {
     #[test]
     fn nowhere_else_has_it() {
         let w = world();
-        for i in (0..w.bodies.len()).filter(|&i| crate::bodies::BODIES[i].deep.is_none()) {
+        for i in (0..w.bodies.len()).filter(|&i| w.rows[i].deep.is_none()) {
             assert_eq!(w.deep_at(w.bodies[i].centre + DVec3::Y * w.bodies[i].radius), None);
         }
         assert_eq!(w.deep_at(place(&w, 0.0, 1501.0)), None);

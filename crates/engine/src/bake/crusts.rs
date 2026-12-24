@@ -72,17 +72,9 @@ pub const CRUSTS: &[Crust] = &[
         province: super::ganymede::province,
         bake: |o| super::ganymede::run(o.stages, o.seed, o.n, o.age, o.high).0,
     },
-    super::triton::CRUST,
-    super::miranda::CRUST,
-    super::outer::ARIEL,
-    super::outer::UMBRIEL,
-    super::outer::TITANIA,
-    super::outer::OBERON,
-    super::dwarfs::PLUTO,
-    super::dwarfs::CHARON,
-    super::dwarfs::CERES,
-    super::rubble::PHOBOS,
-    super::rubble::DEIMOS,
+    super::triton::CRUST, super::miranda::CRUST, super::outer::ARIEL, super::outer::UMBRIEL, super::outer::TITANIA, super::outer::OBERON,
+    super::titan::CRUST, super::saturn::MIMAS, super::saturn::ENCELADUS, super::saturn::TETHYS, super::saturn::DIONE, super::saturn::RHEA, super::saturn::IAPETUS,
+    super::dwarfs::PLUTO, super::dwarfs::CHARON, super::dwarfs::CERES, super::rubble::PHOBOS, super::rubble::DEIMOS,
 ];
 
 /// The entry of a map's version.
@@ -96,6 +88,12 @@ pub fn named(name: &str) -> Option<&'static Crust> {
 /// Whether `version` is a map of one of them.
 pub fn is(version: u32) -> bool {
     of(version).is_some()
+}
+
+/// The lakes of the world of a map's version: the fluid (`data/fluids.toml`) that lies in all of its ground under a level, m over the
+/// datum. Terra's sea is not one of them.
+pub fn lakes(version: u32) -> Option<(&'static str, f64)> {
+    super::titan::is(version).then_some(("methane", super::titan::LEVEL))
 }
 
 /// The year's mean temperature of the ground on a map of `version`, C: an airless body has no climate to say it, and

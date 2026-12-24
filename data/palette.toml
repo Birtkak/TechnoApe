@@ -12244,6 +12244,96 @@ rgb = "#f0d5cb"
 ramp = "pink frost"
 
 [[colour]]
+name = "soot sand dark"
+rgb = "#2c1c11"
+ramp = "soot sand"
+
+[[colour]]
+name = "soot sand shade"
+rgb = "#3a2616"
+ramp = "soot sand"
+
+[[colour]]
+name = "soot sand"
+rgb = "#49301b"
+ramp = "soot sand"
+
+[[colour]]
+name = "soot sand light"
+rgb = "#5a3c21"
+ramp = "soot sand"
+
+[[colour]]
+name = "soot crust dark"
+rgb = "#6b431d"
+ramp = "soot crust"
+
+[[colour]]
+name = "soot crust shade"
+rgb = "#7f5123"
+ramp = "soot crust"
+
+[[colour]]
+name = "soot crust"
+rgb = "#94612b"
+ramp = "soot crust"
+
+[[colour]]
+name = "soot crust light"
+rgb = "#a97335"
+ramp = "soot crust"
+
+[[colour]]
+name = "soot crust bright"
+rgb = "#bb8745"
+ramp = "soot crust"
+
+[[colour]]
+name = "stained ice dark"
+rgb = "#8f7450"
+ramp = "stained ice"
+
+[[colour]]
+name = "stained ice shade"
+rgb = "#a98c62"
+ramp = "stained ice"
+
+[[colour]]
+name = "stained ice"
+rgb = "#bfa277"
+ramp = "stained ice"
+
+[[colour]]
+name = "stained ice light"
+rgb = "#d0b78f"
+ramp = "stained ice"
+
+[[colour]]
+name = "stained ice bright"
+rgb = "#e0ceab"
+ramp = "stained ice"
+
+[[colour]]
+name = "lake crust dark"
+rgb = "#b0966a"
+ramp = "lake crust"
+
+[[colour]]
+name = "lake crust shade"
+rgb = "#c6ad7f"
+ramp = "lake crust"
+
+[[colour]]
+name = "lake crust"
+rgb = "#d8c296"
+ramp = "lake crust"
+
+[[colour]]
+name = "lake crust light"
+rgb = "#e6d5b0"
+ramp = "lake crust"
+
+[[colour]]
 name = "red tholin darkest"
 rgb = "#3c1a14"
 ramp = "red tholin"
