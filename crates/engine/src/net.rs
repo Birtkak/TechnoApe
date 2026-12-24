@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0039;
+pub const PROTOCOL: u32 = 0x7A_003A;
 
 impl ToServer {
     /// This build's first message.
@@ -693,6 +693,8 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
     match m {
         ToClient::Edits(v) => v.iter().all(|(b, m)| ok(b) && crate::blocks::BLOCKS.get(*m).is_some()),
         ToClient::Taken(v) => v.iter().all(|(b, _)| ok(b)),
+        // (a craft of a kind this build has: it is a place in a table)
+        ToClient::Rovers { seen, .. } => seen.iter().all(|s| (s.kind as usize) < crate::rover::KINDS.len()),
         ToClient::Piles(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Fires(v) | ToClient::Pots(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Belts { all, changed } => {
