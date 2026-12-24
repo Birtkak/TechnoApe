@@ -145,7 +145,9 @@ pub fn put(w: &World, at: DVec3, fwd: DVec3) -> Option<Drive> {
         }
     }
     all.sort_by(|a, b| a.length_squared().total_cmp(&b.length_squared()));
-    let fits = |d: &&DVec3| caught(w, at + **d, up) == 0;
+    // (never through a wall or a floor: open all the way from the cell looked at)
+    let way = |d: DVec3| (1..=6).all(|k| !BLOCKS.solid(w.block(w.block_at(at + (d + up * 1.1) * (k as f64 / 6.0)))));
+    let fits = |d: &&DVec3| way(**d) && caught(w, at + **d, up) == 0;
     let hangs = all.iter().filter(|d| wet(w, at + **d + up * 1.2)).find(fits);
     let d = hangs.or_else(|| all.iter().filter(|d| BLOCKS.solid(w.block(w.block_at(at + **d - up * 0.6)))).find(fits))?;
     Some(Drive::at(w, at + *d, fwd))

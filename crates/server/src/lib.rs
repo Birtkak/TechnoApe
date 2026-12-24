@@ -511,6 +511,8 @@ struct Client {
     aired: bool,
     /// Told that the water is near what its suit holds (`engine::depths`).
     pressed: bool,
+    /// Until this tick a second press gets out of a craft too deep for the suit (`rovers`).
+    leaps: u64,
     /// Sinking in a gas planet's air: the last deck of cloud it was told of, and whether its suit creaks (`tick::deeper`).
     deep: Option<(Option<usize>, bool)>,
     /// The tick it last used a cockpit on the ground or a fuel tank ([draft], `ships`): walking a hull is work, so twice a second at most.

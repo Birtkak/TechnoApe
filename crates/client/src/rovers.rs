@@ -165,7 +165,7 @@ impl App {
         let still = self.menu.is_some() || self.typing.is_some();
         let empty = self.rovers.near.get(&id).is_some_and(|n| n.seen.empty);
         let row = self.rovers.near.get(&id).map_or(&r::KINDS[0], row);
-        let stick = if still { Stick::default() } else { Stick { go: k(Act::Forward) - k(Act::Back) + self.act_walk as i32 as f64, left: k(Act::Left) - k(Act::Right) + self.rovers.film, rise: k(Act::Jump) - k(Act::Down), brake: self.settings.held(&self.keys, Act::Jump) || self.act_jump, empty } };
+        let stick = if still { Stick::default() } else { Stick { go: k(Act::Forward) - k(Act::Back) + self.act_walk as i32 as f64, left: k(Act::Left) - k(Act::Right) + self.rovers.film, rise: k(Act::Jump) + self.act_jump as i32 as f64 - k(Act::Down), brake: self.settings.held(&self.keys, Act::Jump) || self.act_jump, empty } };
         if !still && row.rolls && self.settings.held(&self.keys, Act::Down) {
             self.rover_out();
         }
@@ -193,7 +193,7 @@ impl App {
             }
             if m.told.elapsed().as_secs_f64() >= TELL_S {
                 m.told = Instant::now();
-                self.link.send(ToServer::Rover(Order::Drive { id, at: m.now, lamp: m.lamp }));
+                self.link.send(ToServer::Rover(Order::Drive { id, at: m.now, lamp: m.lamp, up: stick.rise > 0.0 }));
             }
         }
         let Some((seat, way, _, _)) = self.rover_sits(self.globe.id) else { return };

@@ -2177,7 +2177,7 @@ chain = [{ vibrato = 7, depth = 0.5 }, { lowpass = 1800 }, { reverb = 0.85, damp
 [[sound]]
 name = "sea.deep"
 bus = "world"
-reach = 220
+reach = 200
 gain = 0.8
 variants = 3
 pitch = 0.06

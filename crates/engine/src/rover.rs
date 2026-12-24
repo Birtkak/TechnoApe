@@ -174,9 +174,9 @@ pub enum Order {
     Open(u32),
     /// Taken up as an item, its rack empty and nobody in it.
     Take(u32),
-    /// Out of it, or (the driver's word) where it is now and its lamps.
+    /// Out of it, or (the driver's word) where it is now, its lamps, and whether it is steered up.
     Leave,
-    Drive { id: u32, at: Drive, lamp: bool },
+    Drive { id: u32, at: Drive, lamp: bool, up: bool },
 }
 
 /// A rover as a client sees it.

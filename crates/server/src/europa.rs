@@ -2,6 +2,7 @@
 //! dry, the holes an icequake closes (`engine::quakes`), and the way up a diving craft melts.
 use super::*;
 use engine::{depths, grotto, rover};
+use engine::same::Same;
 
 /// How near a vent its turbine stands, blocks, and how long a look for it holds, s.
 const REACH: i32 = 2;
@@ -75,9 +76,6 @@ impl Server {
 
     /// Where the ice shakes hard, what was dug through it to the sea closes, unless something built stands by it.
     pub(super) fn close_holes(&mut self, changed: &mut Vec<(Block, u16)>) {
-        if !self.tick.is_multiple_of(TICK_HZ as u64) {
-            return;
-        }
         for bi in 0..self.world.bodies.len() {
             let Some(level) = self.world.bodies[bi].sea_under().filter(|_| self.world.loaded(bi)) else { continue };
             let Some((row, q)) = self.world.quake_now(bi) else { continue };
@@ -86,9 +84,17 @@ impl Server {
             }
             let w = &self.world;
             let near = |p: DVec3, far: f64| self.clients.iter().map(|c| c.phys.pos).chain(self.rovers.list.iter().map(|r| r.at.pos)).any(|o| o.distance_squared(p) < far * far);
-            let built = |b: Block| w.edit(b).is_some_and(|m| BLOCKS.solid(m) && !is_shell(m));
+            // (whatever was set there, a ladder or a cable too)
+            let built = |b: Block| w.edit(b).is_some_and(|m| m != AIR && m != w.generated_block(b));
+            let body = &w.bodies[bi];
+            // (a chunk at a time, one in `TICK_HZ` a tick, and only those that shake)
+            let shaken = |k: &engine::world::Key| {
+                let mid = k.pos * engine::world::CS + engine::world::CS / 2;
+                let far = body.dir(k.face as usize, mid.x as f64, mid.y as f64).dot(q.dir).clamp(-1.0, 1.0).acos_same() * body.radius;
+                (k.pos.x as i64 * 7 + k.pos.y as i64 * 3 + k.pos.z as i64 + self.tick as i64).rem_euclid(TICK_HZ as i64) == 0 && row.felt(&q, far, w.time) >= CLOSES
+            };
             let mut fills = Vec::new();
-            for (k, cells) in w.edits.iter().filter(|(k, _)| k.body as usize == bi) {
+            for (k, cells) in w.edits.iter().filter(|(k, _)| k.body as usize == bi && shaken(k)) {
                 for (&pos, _) in cells.iter().filter(|(_, m)| **m == AIR) {
                     let b = Block { body: k.body, face: k.face, pos };
                     // (the roll first: the rock is the dear part)
@@ -98,7 +104,7 @@ impl Server {
                     }
                     let ice = w.generated_block(b);
                     let mid = w.block_centre(b);
-                    if !is_shell(ice) || w.shakes(mid) < CLOSES || near(mid, SPARES) {
+                    if !is_shell(ice) || near(mid, SPARES) || w.rooms.contains(&b) {
                         continue;
                     }
                     // (it grows in from the walls)
@@ -117,7 +123,7 @@ impl Server {
             }
             // (the order of a map is none of the world's)
             fills.sort_unstable_by_key(|f| (f.0.face, f.0.pos.x, f.0.pos.y, f.0.pos.z));
-            if self.sealed != q.start {
+            if self.sealed != q.start && fills.iter().any(|f| near(f.2, 150.0)) {
                 self.sealed = q.start;
                 for c in self.clients.iter().filter(|c| fills.iter().any(|f| f.2.distance(c.phys.pos) < 150.0)) {
                     c.link.send(ToClient::Chat("Your hole in the ice is closing. Line it with blocks to keep it open.".into()));
@@ -130,20 +136,26 @@ impl Server {
         }
     }
 
-    /// A diving craft with someone at its wheel that leans on the ice over it melts its way up, three by three, a block at a time; as far as the sea goes.
+    /// Whether a craft may melt `b`: the shell's own ice, not one somebody set, nor the wall of a room.
+    fn thaws(&self, b: Block) -> bool {
+        let m = self.world.block(b);
+        is_shell(m) && self.world.edit(b).is_none_or(|e| e == self.world.generated_block(b)) && !engine::pipes::FACES.iter().any(|d| self.world.rooms.contains(&Block { pos: b.pos + *d, ..b }))
+    }
+
+    /// A diving craft steered up against the ice over it melts its way up, three by three, a block at a time; as far as the sea goes.
     pub(super) fn melt_up(&mut self, changed: &mut Vec<(Block, u16)>) {
         if !self.tick.is_multiple_of(TICK_HZ as u64) {
             return;
         }
         for k in 0..self.rovers.list.len() {
             let r = &self.rovers.list[k];
-            let dives = r.row().hold.is_some() && r.aboard.is_none() && r.seats[0].is_some() && r.battery > 0.0;
+            let dives = r.row().hold.is_some() && r.aboard.is_none() && r.seats[0].is_some() && r.rises && r.battery > 0.0;
             let up = phys::up(&self.world, r.at.pos);
             let over = self.world.block_at(r.at.pos + up * (rover::KINDS[r.kind as usize].hull[1] + 0.35));
             let level = self.world.bodies[over.body as usize].sea_under();
             let under = level.is_some_and(|l| self.world.bodies[over.body as usize].layer_r(over.pos.z as f64) < l);
             let ice: Vec<Block> = if dives && under && depths::at(&self.world, r.at.pos + up).is_some() {
-                (0..9).map(|n| Block { pos: over.pos + glam::IVec3::new(n % 3 - 1, n / 3 - 1, 0), ..over }).filter(|b| is_shell(self.world.block(*b))).collect()
+                (0..9).map(|n| Block { pos: over.pos + glam::IVec3::new(n % 3 - 1, n / 3 - 1, 0), ..over }).filter(|b| self.exists(*b) && self.thaws(*b)).collect()
             } else {
                 Vec::new()
             };

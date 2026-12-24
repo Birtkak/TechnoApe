@@ -301,6 +301,7 @@ impl Server {
                 aboard: None,
                 aired: false,
                 pressed: false,
+                leaps: 0,
                 deep: None,
                 helm_used: 0,
                 fire_said: 0,

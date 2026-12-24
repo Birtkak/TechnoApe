@@ -13,6 +13,8 @@ const WORKS: f32 = 0.2;
 const PUT_BACK: u64 = 5;
 /// Ticks a rover at rest waits between two looks at the ground under it.
 const LOOK: u64 = 20;
+/// Ticks a second press to get out too deep counts within.
+const SURE: u64 = 4 * TICK_HZ as u64;
 /// A driver who says nothing this many ticks has let go of the wheel.
 const SILENT: u64 = 20;
 /// This many ticks unmoved it rests.
@@ -47,11 +49,13 @@ pub(super) struct Rover {
     creaks: bool,
     /// Seconds it has leant on the ice over it (`europa::melt_up`).
     pub(super) leans: u8,
+    /// Its driver steers it up.
+    pub(super) rises: bool,
 }
 
 impl Rover {
     pub(super) fn new(id: u32, kind: u8, at: Drive, battery: f64) -> Rover {
-        Rover { id, kind, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::KINDS[kind as usize].fast, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0, strain: 0.0, creaks: false, leans: 0 }
+        Rover { id, kind, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::KINDS[kind as usize].fast, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0, strain: 0.0, creaks: false, leans: 0, rises: false }
     }
 
     pub(super) fn row(&self) -> &'static Kind {
@@ -224,23 +228,36 @@ impl Server {
             }
             Order::Leave => {
                 if let Some(k) = self.rovers.list.iter().position(|r| r.seats.contains(&Some(me))) {
+                    // (out of a craft deeper than one's suit holds: asked for twice)
+                    let c = &self.clients[i];
+                    let depth = if self.rovers.list[k].aboard.is_none() { depths::at(&self.world, c.phys.pos) } else { None };
+                    let holds = items::suit_worn(&c.slots).map_or(0.0, |s| depths::holds(s.1.holds));
+                    if !c.creative && depth.is_some_and(|d| d > holds) && self.tick >= c.leaps {
+                        let c = &mut self.clients[i];
+                        c.leaps = self.tick + SURE;
+                        c.link.send(ToClient::Chat("The water out there would crush you. Press again to get out all the same.".into()));
+                        return;
+                    }
                     self.leave_rover(i, k);
                 }
             }
-            Order::Drive { id, at, lamp } => {
+            Order::Drive { id, at, lamp, up: rises } => {
                 let Some(k) = self.rovers.list.iter().position(|r| r.id == id && r.seats[0] == Some(me) && r.aboard.is_none()) else { return };
                 let tick = self.tick;
                 let r = &mut self.rovers.list[k];
-                (r.heard, r.lamp) = (tick, lamp);
+                (r.heard, r.lamp, r.rises) = (tick, lamp, rises);
                 // (a fall is no driving; going up needs ground near under it)
                 let up = phys::up(&self.world, r.at.pos);
                 let went = at.pos - r.at.pos;
                 let row = r.row();
-                let far = if row.rolls { went.reject_from(up).length().hypot(went.dot(up).max(0.0)) } else { went.length() };
-                let held = || !row.rolls || went.dot(up) < 0.05 || [0.3, 1.3, 2.3].iter().any(|d| BLOCKS.solid(self.world.block(self.world.block_at(at.pos - up * *d))));
+                // (one that swims goes any way it likes; out of the water it falls, or drags itself over what it stands on)
+                let swims = !row.rolls && self.world.fluid_surface(r.at.pos + up * 0.9).is_some();
+                let side = went.reject_from(up).length();
+                let far = if swims { went.length() } else if row.rolls { side.hypot(went.dot(up).max(0.0)) } else { side * (depths::FAST / depths::DRAGS) + went.dot(up).max(0.0) * 50.0 };
+                let held = || swims || !row.rolls && went.dot(up) < 0.0 || went.dot(up) < 0.05 || [0.3, 1.3, 2.3].iter().any(|d| BLOCKS.solid(self.world.block(self.world.block_at(at.pos - up * *d))));
                 if at.sound() && far <= r.allow && held() && self.world.frame_at(at.pos) == self.world.frame_at(r.at.pos) && (row.clear)(&self.world, r.at.pos, at.pos) {
                     r.allow -= far;
-                    r.battery = (r.battery - far).max(0.0);
+                    r.battery = (r.battery - if row.rolls || swims { far } else { side }).max(0.0);
                     r.at = at;
                 } else if tick >= r.back + PUT_BACK {
                     r.at.vel = DVec3::ZERO;

@@ -63,7 +63,7 @@ fn drive(s: &mut Server, l: &L, id: u32, mut at: Drive, stick: Stick, secs: f64)
         for _ in 0..3 {
             rover::step(&s.world, &mut at, stick, 1.0 / (3.0 * TICK_HZ));
         }
-        l.send(ToServer::Rover(Order::Drive { id, at, lamp: true }));
+        l.send(ToServer::Rover(Order::Drive { id, at, lamp: true, up: false }));
         s.tick();
     }
     at
@@ -104,10 +104,10 @@ fn a_rover_is_put_down_driven_and_taken_up() {
     // the friend does not drive, and nobody jumps
     let put = s.rovers.list[0].put;
     let far = Drive { pos: here.pos + here.fwd * 60.0, ..here };
-    l[1].send(ToServer::Rover(Order::Drive { id: r.id, at, lamp: false }));
+    l[1].send(ToServer::Rover(Order::Drive { id: r.id, at, lamp: false, up: false }));
     s.tick();
     assert!(s.rovers.list[0].lamp && s.rovers.list[0].put == put);
-    l[0].send(ToServer::Rover(Order::Drive { id: r.id, at: far, lamp: false }));
+    l[0].send(ToServer::Rover(Order::Drive { id: r.id, at: far, lamp: false, up: false }));
     s.tick();
     assert!(s.rovers.list[0].put != put && s.rovers.list[0].at.pos.distance(here.pos) < 1.0, "put back");
     // out, beside it, and the lamps off so it is seen

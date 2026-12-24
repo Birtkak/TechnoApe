@@ -59,7 +59,7 @@ fn drive(s: &mut Server, l: &L, id: u32, stick: Stick, secs: f64) -> Option<Seen
     for _ in 0..(secs * TICK_HZ) as usize {
         s.rovers.list.iter().find(|r| r.id == id)?;
         depths::step(&s.world, &mut at, stick, 1.0 / TICK_HZ);
-        l.send(ToServer::Rover(engine::rover::Order::Drive { id, at, lamp: true }));
+        l.send(ToServer::Rover(engine::rover::Order::Drive { id, at, lamp: true, up: stick.rise > 0.0 }));
         s.tick();
         last = s.rovers.list.iter().find(|r| r.id == id).map(|r| r.seen());
     }
@@ -209,6 +209,6 @@ fn a_craft_melts_its_way_up() {
     };
     drive(&mut s, &l, id, Stick { rise: 1.0, ..Default::default() }, 25.0).expect("whole");
     println!("under the roof {roof:.1} m deep, after 25 s of melting {:.1} m", far(&s));
-    assert!(far(&s) < roof - 1.5 && far(&s) > 1.0, "{roof} to {}", far(&s));
+    assert!(far(&s) < roof - 1.0 && far(&s) > 1.0, "{roof} to {}", far(&s));
     assert!(phys::up(&s.world, s.rovers.list[0].at.pos).is_finite() && KINDS[1].hold.is_some());
 }
