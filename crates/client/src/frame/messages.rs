@@ -162,7 +162,8 @@ impl App {
                     }
                     // (as of the moment this frame's eye was worked out at, aboard a ship by its pose then: some ms later the hull is tens of
                     // metres on, at a crossing's speed)
-                    crate::rigid::take(&self.world, &mut self.rigid, m, self.posed_at)
+                    crate::rigid::take(&self.world, &mut self.rigid, m, self.posed_at);
+                    self.track_told();
                 }
                 Recv::Msg(ToClient::Seat(s)) => {
                     let s = s.map(|(a, b)| (DVec3::from_array(a), DVec3::from_array(b)));
@@ -197,6 +198,7 @@ impl App {
                         self.before_helm = Some(std::mem::replace(&mut self.person, 1));
                     }
                     self.helm = h;
+                    self.track_due = h.is_some();
                 }
                 Recv::Msg(ToClient::Ways(v)) => self.ways.list = v,
                 Recv::Msg(ToClient::Site(t)) => self.site_told(t),

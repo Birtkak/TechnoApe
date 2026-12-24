@@ -85,6 +85,8 @@ struct UiOut {
     @location(0) uv: vec2f,
     @location(1) colour: vec4f,
     @location(2) @interpolate(flat) glyph: u32,
+    // its height in clip space
+    @location(3) @interpolate(flat) tall: f32,
 };
 
 @vertex
@@ -97,6 +99,7 @@ fn ui_vs(@builtin(vertex_index) vi: u32, r: Rect) -> UiOut {
     o.uv = uv;
     o.colour = r.colour;
     o.glyph = r.glyph;
+    o.tall = r.xy.w - r.xy.y;
     return o;
 }
 
@@ -240,6 +243,22 @@ fn globe_px(frag: vec2f) -> vec4f {
 
 @fragment
 fn ui_fs(i: UiOut) -> @location(0) vec4f {
+    let size = 1.0 / max(vec2f(fwidth(i.uv.x), fwidth(i.uv.y)), vec2f(1e-9));
+    // a line from corner to corner, up to the right (202) or down (203), its edges soft (hud.rs `line`): over the low byte half its width, in
+    // 2^-20ths of the screen's height; the corners stand twice that in from the rectangle's
+    if ((i.glyph & 255u) == 202u || (i.glyph & 255u) == 203u) {
+        let half = f32(i.glyph >> 8u) / 1048576.0 * 2.0 * size.y / i.tall;
+        var p = i.uv * size;
+        if ((i.glyph & 255u) == 203u) { p.y = size.y - p.y; }
+        let d = size - 4.0 * half;
+        let q = p - 2.0 * half;
+        let long = max(length(d), 1e-6);
+        // (each end belongs to one of the two that meet there: no spot twice as bright)
+        let t = dot(q, d) / long;
+        if (t < 0.0 || t >= long) { discard; }
+        let off = abs(q.x * d.y - q.y * d.x) / long;
+        return vec4f(i.colour.rgb, i.colour.a * clamp(half + 0.5 - off, 0.0, 1.0));
+    }
     if (i.glyph == 200u) {
         return globe_px(i.clip.xy);
     }

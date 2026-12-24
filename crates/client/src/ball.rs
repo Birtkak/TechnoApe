@@ -12,7 +12,7 @@ const AMBER: [f32; 4] = [1.0, 0.72, 0.2, 1.0];
 const DARK: [f32; 4] = [0.05, 0.07, 0.1, 0.88];
 /// The ball's radius and the height of one of its rows, px.
 const R: f32 = 56.0;
-const ROW: f32 = 4.0;
+const ROW: f32 = 2.0;
 /// A hold's tile, wide and high, and the space between two.
 const TILE: f32 = 74.0;
 const HIGH: f32 = 46.0;
@@ -20,7 +20,7 @@ const GAP: f32 = 4.0;
 /// The ball's foot over the screen's: clear of the health and hunger bars and the core's sign over them.
 const FOOT: f32 = 172.0;
 /// How high over the screen's foot the ball and its words end, and how far they reach to a side.
-const TOP: f32 = FOOT + 2.0 * R + 24.0;
+const TOP: f32 = FOOT + 2.0 * R + 28.0;
 const WIDE: f32 = R + 16.0;
 /// The holds' foot: they stand where the hotbar does, which a hand-flown ship puts away, as its number keys are theirs.
 const HOLDS_FOOT: f32 = 22.0;
@@ -94,9 +94,9 @@ fn draw(p: &mut Paint, hold: Option<Hold>, rot: DQuat, nose: DVec3, v: DVec3, up
         };
         let (mut from, mut x) = (-half, -half);
         while x < half {
-            let next = x + 2.0;
-            if next >= half || is_sky(next + 1.0) != is_sky(from + 1.0) {
-                p.rect(cx + from, cy + y - ROW / 2.0, next - from, ROW, if is_sky(from + 1.0) { SKY } else { GROUND }, 0);
+            let next = x + 1.0;
+            if next >= half || is_sky(next + 0.5) != is_sky(from + 0.5) {
+                p.rect(cx + from, cy + y - ROW / 2.0, next - from, ROW, if is_sky(from + 0.5) { SKY } else { GROUND }, 0);
                 from = next;
             }
             x = next;
@@ -116,7 +116,10 @@ fn draw(p: &mut Paint, hold: Option<Hold>, rot: DQuat, nose: DVec3, v: DVec3, up
         p.rect(cx + x, cy - 2.0, w, 4.0, AMBER, 0);
     }
     let name = hold.map_or(ITSELF, |h| h.name());
-    p.text(((p.w - hud::text_width(name)) / 2.0).round(), cy - R - LINE, name, LINE_C);
+    // (on a plate: over the engines' fire it could not be read)
+    let (nw, y) = (hud::text_width(name), cy - R - LINE);
+    p.rect(((p.w - nw) / 2.0).round() - 8.0, y - 4.0, nw + 14.0, LINE + 1.0, DARK, 0);
+    p.text(((p.w - nw) / 2.0).round(), y, name, LINE_C);
     for (k, h) in HOLDS.iter().enumerate() {
         let (x, y) = (x0 + k as f32 * (TILE + GAP), y1 - HIGH);
         if Some(*h) == hold {
@@ -151,7 +154,10 @@ impl App {
         let Some((h, hold)) = self.helm.as_ref().and_then(|h| Some((h, h.steer?))) else { return };
         let Some(b) = self.world.rigid.get(h.body) else { return };
         let hold = (crate::ways::by_hand(h) && h.leg.is_none()).then_some(hold);
-        draw(p, hold, b.rot, DVec3::from_array(h.nose), DVec3::from_array(h.way.map(f64::from)), self.world.up_at(b.pos));
+        // (as the ship is drawn, and its speed with it: told four times a second, the signs shook)
+        let (at, rot) = self.rigid.get(&h.body).map_or((b.pos, b.rot), |s| s.pose(self.posed_at));
+        let v = self.track_way(h.body).unwrap_or(DVec3::from_array(h.way.map(f64::from)));
+        draw(p, hold, rot, DVec3::from_array(h.nose), v, self.world.up_at(at));
     }
 }
 
@@ -174,7 +180,7 @@ mod tests {
                 let (top, foot) = p.out.iter().fold((f32::MAX, 0.0f32), |(a, b), r| (a.min((1.0 - r.xy[3]) / 2.0 * h), b.max((1.0 - r.xy[1]) / 2.0 * h)));
                 assert!(top >= crate::ways::UNDER_STRIP && foot <= h - HOLDS_FOOT + 2.5, "{w} x {h}: {top} to {foot}");
                 assert!(top >= h - TOP, "the chat ends over it: {top} of {h}");
-                assert!(p.out.len() < 400, "{}", p.out.len());
+                assert!(p.out.len() < 600, "{}", p.out.len());
             }
         }
         assert!(HOLDS.iter().all(|h| sign(*h).0.iter().all(|r| r.len() == 7) && hud::text_width(h.name()) < 260.0));
