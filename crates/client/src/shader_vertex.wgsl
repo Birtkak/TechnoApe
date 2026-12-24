@@ -33,6 +33,8 @@ struct Body {
 struct Giant {
     at: vec4f, look: vec4f, wind: vec4f, storm: vec4f, eye: vec4f, arms: vec4f, collar: vec4f,
     bands: array<vec4f, 16>, rings: array<vec4f, 12>, ring_col: array<vec4f, 12>,
+    // its northern magnetic pole in its axes, and its aurora's colour
+    pole: vec4f, glow: vec4f,
 };
 struct Globals {
     view_proj: mat4x4f,
