@@ -90,10 +90,8 @@ impl App {
         // a body loaded on approach that is not in yet: its map alone, on the worker, once it is looked at
         let b = self.globe.body;
         if self.menu == Some(Menu::Globe) && !self.globe.asked.get(b).is_none_or(|a| *a) {
-            if let Some(l) = self.world.lazy.get(b).and_then(Option::as_ref).filter(|l| !l.loaded) {
-                let body = &self.world.bodies[b];
-                let (row, seed, n, hash) = (self.world.rows[b].clone(), l.seed, body.n, l.hash);
-                self.globe.ask_with(b, move || row.bake.as_ref()?.for_hash(seed, n, hash));
+            if let Some(map) = self.world.later_map(b) {
+                self.globe.ask_with(b, map);
             }
         }
         // the focused body's picture in the mode shown, again as the air's columns land in a live one (Terra's sky alone)

@@ -602,7 +602,7 @@ impl Server {
                     Recv::Msg(ToServer::Choose { at, cast }) => self.choose(i, at, cast),
                     Recv::Msg(ToServer::Sprints { .. } | ToServer::Sprint(..)) => unreachable!("unpacked above"),
                     // each map once a connection: asked again while (or after) it goes, the ask is ignored
-                    Recv::Msg(ToServer::Map(h)) if self.clients[i].maps.contains(&h) => {}
+                    Recv::Msg(ToServer::Map(h)) if h == engine::world::UNMADE || self.clients[i].maps.contains(&h) => {}
                     Recv::Msg(ToServer::Map(h)) => {
                         if (0..self.world.bodies.len()).any(|b| !self.world.loaded(b) && self.world.map_hash(b) == Some(h)) {
                             // a body not in yet: sent once it is (`lazy.rs`); marked asked, so asks again are ignored

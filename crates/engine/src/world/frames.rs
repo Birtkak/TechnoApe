@@ -25,7 +25,7 @@ impl World {
     pub fn baked_lazy(planet_n: i32, moon_n: i32, seed: i32, warp: f64, gen: u8, lazy: bool) -> Self {
         let rows = crate::bodies::of(gen);
         let t = std::time::Instant::now();
-        let todo = crate::bodies::sizes(rows, planet_n, moon_n).into_iter().zip(rows).filter_map(|(n, r)| Some((r.bake.clone()?, seed, n))).collect();
+        let todo = crate::bodies::sizes(rows, planet_n, moon_n).into_iter().zip(rows).enumerate().filter(|(i, _)| !(lazy && unmade_row(rows, *i))).filter_map(|(_, (n, r))| Some((r.bake.clone()?, seed, n))).collect();
         let maps = crate::bodies::get_all(todo, gen);
         if std::env::var_os("WORLD_LAPS").is_some() {
             eprintln!("[world] the maps read side by side: {:.2} s", t.elapsed().as_secs_f64());
@@ -64,9 +64,10 @@ impl World {
         let list = crate::bodies::sizes(rows, planet_n, moon_n)
             .into_iter()
             .enumerate()
-            .map(|(i, n)| (n, if i == 0 { map.clone() } else if Some(i) == moon { luna.clone() } else { map.as_ref().and_then(|_| Some(rows[i].bake.as_ref()?.get_at(seed, n, gen))) }))
+            .map(|(i, n)| (n, if lazy && unmade_row(rows, i) { None } else if i == 0 { map.clone() } else if Some(i) == moon { luna.clone() } else { map.as_ref().and_then(|_| Some(rows[i].bake.as_ref()?.get_at(seed, n, gen))) }))
             .enumerate()
             .map(|(i, (n, m))| match m {
+                None if lazy && map.is_some() && unmade_row(rows, i) => (n, Source::Later(UNMADE)),
                 Some(m) if lazy && lazy_row(rows, i) => (n, Source::Later(m.hash)),
                 m => (n, Source::Now(m)),
             })
@@ -246,11 +247,11 @@ impl World {
     /// build bakes another map than the hash's; the body then stays a stub.
     pub fn loader(&self, i: usize) -> Option<impl FnOnce() -> Result<Body, String> + Send + 'static> {
         let l = self.lazy.get(i).and_then(Option::as_ref).filter(|l| !l.loaded)?;
-        let (row, seed, n, hash) = (self.rows[i].clone(), l.seed, self.bodies[i].n, l.hash);
+        let (name, version, seed) = (self.rows[i].name.clone(), self.rows[i].bake.as_ref().expect("a lazy body has a bake").version(), l.seed);
+        let map = self.later_map(i)?;
         let (build, ledger) = (self.builder(i)?, self.ore_left.is_some());
         Some(move || {
-            let bake = row.bake.as_ref().expect("a lazy body has a bake");
-            let map = bake.for_hash(seed, n, hash).ok_or_else(|| format!("this world was played on another map of {} of seed {seed} (map version {}): it stays out of reach", row.name, bake.version()))?;
+            let map = map().ok_or_else(|| format!("this world was played on another map of {name} of seed {seed} (map version {version}): it stays out of reach"))?;
             // (the walk's ceiling made here, off the frame thread: a few tens of ms on the 4 km planet)
             let b = build(map);
             b.ceiling();
@@ -259,6 +260,14 @@ impl World {
             }
             Ok(b)
         })
+    }
+    /// What gets the map of body `i`, not loaded yet, from memory or the disk, else bakes it: the one of its hash (None when this build
+    /// bakes another), or for one nobody has made yet (`UNMADE`) the one its world's generation bakes.
+    pub fn later_map(&self, i: usize) -> Option<impl FnOnce() -> Option<Arc<Map>> + Send + 'static> {
+        let l = self.lazy.get(i).and_then(Option::as_ref).filter(|l| !l.loaded)?;
+        let (bake, seed, hash) = (self.rows[i].bake.clone()?, l.seed, l.hash);
+        let (n, gen) = (self.bodies[i].n, self.bodies[i].gen);
+        Some(move || if hash == UNMADE { Some(bake.get_at(seed, n, gen)) } else { bake.for_hash(seed, n, hash) })
     }
     /// `loader`'s second half: body `i` built on `map`.
     pub fn builder(&self, i: usize) -> Option<impl FnOnce(Arc<Map>) -> Body + Send + 'static> {
@@ -270,7 +279,9 @@ impl World {
     pub fn put(&mut self, i: usize, body: impl Into<Arc<Body>>) {
         let body = body.into();
         let l = self.lazy[i].as_mut().expect("a lazy body");
-        assert!(body.map().is_some_and(|m| m.hash == l.hash), "the body of its hash");
+        let hash = body.map().expect("a body on its map").hash;
+        assert!(l.hash == UNMADE || l.hash == hash, "the body of its hash");
+        l.hash = hash;
         l.loaded = true;
         // (the scars made while it was a stub, ADR 0351)
         for s in self.bodies[i].scars() {
@@ -738,6 +749,16 @@ impl Body {
 /// gas body has no ground to load.
 pub fn lazy_row(rows: &[Row], i: usize) -> bool {
     crate::bodies::moon(rows).is_some_and(|m| i > m) && !rows[i].gas() && rows[i].bake.is_some()
+}
+
+/// The hash of a map nobody has made yet (`unmade_row`): in a save and the welcome too, until its body first comes in.
+pub const UNMADE: u64 = 0;
+
+/// Whether a new world leaves row i's map for when something first wants it (a ship on its way, a /goto, the map screen): thirty of the
+/// bodies `PLANETS` brought took longer to bake than all else in a new world. Every peer bakes the same map of the seed
+/// (`crate::same`), so a peer told `UNMADE` makes its own.
+pub fn unmade_row(rows: &[Row], i: usize) -> bool {
+    rows[i].since >= PLANETS && lazy_row(rows, i)
 }
 
 /// A number no other world of this process has had (`World::id`).

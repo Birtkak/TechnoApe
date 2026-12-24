@@ -2271,7 +2271,7 @@ question = "It has a heart. You can see it from orbit."
 text = "A fusion ship takes 33 minutes to get here. The sun is only the brightest star, and it is -230 C. The heart is a sea of frozen air, and the mountains on its shore are blocks of ice as hard as rock. Charon hangs over one side and never moves."
 known_by = ["at:Pluto"]
 icon = "nitrogen ice"
-points_at = ["methane-ice", "charon-landing"]
+points_at = ["methane-ice", "red-tholin", "charon-landing"]
 group = "space"
 
 [[entry]]
