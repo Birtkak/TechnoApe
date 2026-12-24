@@ -403,7 +403,7 @@ mod tests {
         assert!(r.on, "a flat floor holds it");
         let went = r.pos;
         drive(&w, &mut r, Stick { brake: true, ..Default::default() }, 1.5);
-        assert!(r.speed() == 0.0 && (3.0..12.0).contains(&r.pos.distance(went)), "stood after {} m", r.pos.distance(went));
+        assert!(r.speed().abs() < 1e-6 && (3.0..12.0).contains(&r.pos.distance(went)), "stood after {} m", r.pos.distance(went));
         let still = r.pos;
         drive(&w, &mut r, Stick::default(), 5.0);
         assert!(r.pos.distance(still) < 0.01 && r.pos.distance(start) > 10.0, "it stays");

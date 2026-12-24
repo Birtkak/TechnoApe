@@ -63,7 +63,7 @@ pub fn size_of(row: &engine::bodies::Row) -> Option<(usize, usize)> {
 
 /// Where each row's picture and seen bits lie in the buffer: the head, every mask in row order (one run, written at
 /// once), the map's blocks (`sharp`), then every picture in row order; and the length of the head and the masks, u32s: the buffer begins so and
-/// grows to each picture as it comes (`Gpu::globe_room`; all of them are 84 MB, Terra's and Luna's 42).
+/// grows to each picture as it comes (`Gpu::globe_room`; up to Pluto's it is 183 MB, Terra's and Luna's 42).
 pub fn layout(rows: &[engine::bodies::Row]) -> (Vec<Option<Slot>>, usize) {
     let sizes: Vec<Option<(usize, usize)>> = rows.iter().map(size_of).collect();
     let mut at = HEAD;
