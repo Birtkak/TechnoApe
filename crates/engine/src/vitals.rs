@@ -562,7 +562,7 @@ pub fn gate(inp: Input, hunger: f64, creative: bool) -> Input {
 /// A dead player's input: the look stays, nothing moves it. The server steps a dead player with this and
 /// so does its client, so the two stay together.
 pub fn still(inp: Input) -> Input {
-    Input { mv: [0.0, 0.0], jump: false, fly: 0.0, down: false, turn: 0.0, tilt: 0.0, roll: 0.0, fwd: [0.0; 3], sprint: false, jet: false, hook: None, ..inp }
+    Input { mv: [0.0, 0.0], jump: false, fly: 0.0, down: false, turn: 0.0, tilt: 0.0, roll: 0.0, fwd: [0.0; 3], sprint: false, jet: false, wings: 0.0, hook: None, ..inp }
 }
 
 /// A sleeping place (needs.md "What death costs"): a bed of leaves with a fire in one of the 26 cells round it, where

@@ -518,6 +518,7 @@ impl App {
             gas: [-1.0, 0.0, 0.0, 0.0],
             gas2: [0.0; 4],
             giants: [bytemuck::Zeroable::zeroed(); crate::gpu::MAX_GIANTS],
+            murk: [[0.0; 4]; 6],
             // by slot, each body's own layers (`Sea::place`, ADR 0359)
             kept: bytemuck::Zeroable::zeroed(),
             waves: std::array::from_fn(|s| {
@@ -595,6 +596,7 @@ impl App {
                 let foot = if body_dist[i] < 2000.0 && self.world.loaded(i) { murk_foot(b.radius, (cams[i].0 - b.centre).normalize(), |d| b.top(d)) as f32 } else { 0.0 };
                 [ctrs[i], q.to_array(), [c.x, c.y, c.z, if fog == 0.0 { m.takes(open) } else { 0.0 }], [m.deck.0, m.deck.1, m.thin, if self.shot.is_some() { 0.0 } else { wt.rem_euclid(36000.0) as f32 }], [foot, m.top.x, m.top.y, m.top.z], [m.heaped, 0.0, 0.0, 0.0]]
             });
+        g.murk = murk_gpu;
         // a gas planet's air and clouds, near and in them (deep.wgsl); `deep=0`: only its disc, to compare
         let deep_gpu = (0..self.world.bodies.len())
             .filter(|&i| !title && i == cf && self.world.bodies[i].gas && self.args.get("deep", 1) != 0)
