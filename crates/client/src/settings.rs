@@ -192,16 +192,26 @@ impl Bind {
             Bind::Mouse(2) => "Right click".into(),
             Bind::Mouse(3) => "Middle click".into(),
             Bind::Mouse(n) => format!("Mouse {n}"),
-            // (as a keyboard has it: a hint said "ShiftLeft: get up and walk about")
-            Bind::Key(KeyCode::ShiftLeft) => "Shift".into(),
-            Bind::Key(KeyCode::ShiftRight) => "Right Shift".into(),
-            Bind::Key(KeyCode::ControlLeft) => "Ctrl".into(),
-            Bind::Key(KeyCode::ControlRight) => "Right Ctrl".into(),
-            Bind::Key(KeyCode::AltLeft) => "Alt".into(),
-            Bind::Key(KeyCode::AltRight) => "Right Alt".into(),
             Bind::Key(_) => {
                 let n = self.name();
-                ["Key", "Digit", "Arrow"].iter().find_map(|w| n.strip_prefix(w)).map_or(n.clone(), |s| s.to_string())
+                // the words on the keys themselves, as other games write them; the left one of a pair is the one meant
+                match n.as_str() {
+                    "ShiftLeft" => "Shift".into(),
+                    "ShiftRight" => "Right Shift".into(),
+                    "ControlLeft" => "Ctrl".into(),
+                    "ControlRight" => "Right Ctrl".into(),
+                    "AltLeft" => "Alt".into(),
+                    "AltRight" => "Right Alt".into(),
+                    "PageUp" => "Page Up".into(),
+                    "PageDown" => "Page Down".into(),
+                    "CapsLock" => "Caps Lock".into(),
+                    "BracketLeft" => "[".into(),
+                    "BracketRight" => "]".into(),
+                    _ => match n.strip_prefix("Arrow") {
+                        Some(way) => format!("{way} arrow"),
+                        None => n.strip_prefix("Key").or(n.strip_prefix("Digit")).unwrap_or(&n).to_string(),
+                    },
+                }
             }
         }
     }
@@ -828,7 +838,7 @@ mod tests {
     #[test]
     fn keys_are_called_as_on_a_keyboard() {
         let label = |c| Bind::Key(c).label();
-        assert_eq!([label(KeyCode::ShiftLeft), label(KeyCode::ControlRight), label(KeyCode::ArrowUp), label(KeyCode::KeyT)], ["Shift", "Right Ctrl", "Up", "T"]);
+        assert_eq!([label(KeyCode::ShiftLeft), label(KeyCode::ControlRight), label(KeyCode::ArrowUp), label(KeyCode::KeyT)], ["Shift", "Right Ctrl", "Up arrow", "T"]);
         let mut all: Vec<String> = CODES.iter().map(|c| label(c.0)).collect();
         all.sort();
         all.dedup();
@@ -867,6 +877,17 @@ mod tests {
 
 
     /// The aimed-at outline (bugs/2026-11-30_19-45-27): the rainbow, moving or still, or plain black.
+    #[test]
+    fn a_key_is_named_as_players_know_it_and_no_two_alike() {
+        let named = |c| Bind::Key(c).label();
+        assert_eq!((named(KeyCode::ShiftLeft), named(KeyCode::ControlLeft), named(KeyCode::ArrowUp)), ("Shift".into(), "Ctrl".into(), "Up arrow".into()));
+        assert_eq!((named(KeyCode::KeyM), named(KeyCode::Digit2), named(KeyCode::Space)), ("M".into(), "2".into(), "Space".into()));
+        let mut all: Vec<String> = CODES.iter().map(|c| named(c.0)).collect();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), CODES.len(), "two keys share a name");
+    }
+
     #[test]
     fn the_outline_is_the_rainbow_or_plain_black() {
         let mut s = Settings::default();

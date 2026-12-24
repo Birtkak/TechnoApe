@@ -54,8 +54,12 @@ fn draw_sign(p: &mut Paint, h: Hold, x: f32, y: f32, px: f32, dim: f32) {
     }
 }
 
+/// Over the ball while the ship flies itself: to another world, into its orbit, down to land.
+const ITSELF: &str = "Computer flies";
+
 /// The ball, the holds under it and the held one's name over it, for a ship at `rot` going at `v`, its cockpit looking `nose` in its own cells.
-fn draw(p: &mut Paint, hold: Hold, rot: DQuat, nose: DVec3, v: DVec3, up: DVec3) {
+/// `hold` is None while its computer flies: nothing is held then, and the holds are dimmed.
+fn draw(p: &mut Paint, hold: Option<Hold>, rot: DQuat, nose: DVec3, v: DVec3, up: DVec3) {
     let wide = HOLDS.len() as f32 * (TILE + GAP) - GAP;
     let (x0, y1) = (((p.w - wide) / 2.0).round(), p.h - HOLDS_FOOT);
     let (cx, cy) = ((p.w / 2.0).round(), p.h - FOOT - R);
@@ -93,15 +97,15 @@ fn draw(p: &mut Paint, hold: Hold, rot: DQuat, nose: DVec3, v: DVec3, up: DVec3)
     for (x, w) in [(-22.0, 14.0), (8.0, 14.0), (-2.0, 4.0)] {
         p.rect(cx + x, cy - 2.0, w, 4.0, AMBER, 0);
     }
-    let name = hold.name();
+    let name = hold.map_or(ITSELF, |h| h.name());
     p.text(((p.w - hud::text_width(name)) / 2.0).round(), cy - R - LINE, name, LINE_C);
     for (k, h) in HOLDS.iter().enumerate() {
         let (x, y) = (x0 + k as f32 * (TILE + GAP), y1 - TILE);
-        if *h == hold {
+        if Some(*h) == hold {
             p.rect(x - 2.0, y - 2.0, TILE + 4.0, TILE + 4.0, CYAN, 0);
         }
         p.rect(x, y, TILE, TILE, DARK, 0);
-        draw_sign(p, *h, x + TILE - 12.0, y + TILE / 2.0, 2.0, if *h == Hold::Still || h.way(v, up).is_some() { 1.0 } else { 0.35 });
+        draw_sign(p, *h, x + TILE - 12.0, y + TILE / 2.0, 2.0, if hold.is_some() && (*h == Hold::Still || h.way(v, up).is_some()) { 1.0 } else { 0.35 });
         p.text(x + 2.0, y + 2.0, &(k + 1).to_string(), LINE_C);
     }
 }
@@ -115,6 +119,7 @@ impl App {
     pub(crate) fn ball_draw(&self, p: &mut Paint) {
         let Some((h, hold)) = self.helm.as_ref().and_then(|h| Some((h, h.steer?))) else { return };
         let Some(b) = self.world.rigid.get(h.body) else { return };
+        let hold = (crate::ways::by_hand(h) && h.leg.is_none()).then_some(hold);
         draw(p, hold, b.rot, DVec3::from_array(h.nose), DVec3::from_array(h.way.map(f64::from)), self.world.up_at(b.pos));
     }
 }
@@ -133,7 +138,7 @@ mod tests {
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
             for (rot, sky) in [(DQuat::IDENTITY, 1.0), (DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2), 0.5), (DQuat::from_rotation_x(std::f64::consts::PI), 0.0)] {
                 let mut p = Paint::new(w, h);
-                draw(&mut p, Hold::Retrograde, rot, DVec3::X, DVec3::new(30.0, 80.0, 5.0), DVec3::Z);
+                draw(&mut p, Some(Hold::Retrograde), rot, DVec3::X, DVec3::new(30.0, 80.0, 5.0), DVec3::Z);
                 assert!((share(&p) - sky).abs() < 0.03, "{rot}: {}", share(&p));
                 let (top, foot) = p.out.iter().fold((f32::MAX, 0.0f32), |(a, b), r| (a.min((1.0 - r.xy[3]) / 2.0 * h), b.max((1.0 - r.xy[1]) / 2.0 * h)));
                 assert!(top >= crate::ways::UNDER_STRIP && foot <= h - HOLDS_FOOT + 2.5, "{w} x {h}: {top} to {foot}");
@@ -141,6 +146,18 @@ mod tests {
             }
         }
         assert!(HOLDS.iter().all(|h| sign(*h).0.iter().all(|r| r.len() == 7) && hud::text_width(h.name()) < 260.0));
+        assert!(hud::text_width(ITSELF) < 260.0);
+    }
+
+    /// While the computer flies no hold is lit: it said "Prograde" while the ship braked the other way.
+    #[test]
+    fn no_hold_is_lit_while_the_computer_flies() {
+        let lit = |hold| {
+            let mut p = Paint::new(1280.0, 720.0);
+            draw(&mut p, hold, DQuat::IDENTITY, DVec3::X, DVec3::new(30.0, 80.0, 5.0), DVec3::Z);
+            p.out.iter().filter(|r| r.colour == CYAN && r.glyph == 0 && (r.xy[2] - r.xy[0]) / 2.0 * 1280.0 > TILE).count()
+        };
+        assert_eq!((lit(Some(Hold::Prograde)), lit(None)), (1, 0));
     }
 
     /// Seen without the game: `BALL=file.ppm` draws it over a dark ground, tipped over a third of a turn.
@@ -149,7 +166,7 @@ mod tests {
         let Ok(to) = std::env::var("BALL") else { return };
         let (w, h) = (400usize, 420usize);
         let mut p = Paint::new(w as f32, h as f32);
-        draw(&mut p, Hold::Retrograde, DQuat::from_rotation_y(1.9) * DQuat::from_rotation_z(0.4), DVec3::X, DVec3::new(-60.0, 20.0, 25.0), DVec3::Z);
+        draw(&mut p, Some(Hold::Retrograde), DQuat::from_rotation_y(1.9) * DQuat::from_rotation_z(0.4), DVec3::X, DVec3::new(-60.0, 20.0, 25.0), DVec3::Z);
         let mut px = vec![[0.12f32, 0.14, 0.18]; w * h];
         for r in p.out.iter().filter(|r| r.glyph == 0) {
             let (x0, x1) = ((r.xy[0] + 1.0) / 2.0 * w as f32, (r.xy[2] + 1.0) / 2.0 * w as f32);
