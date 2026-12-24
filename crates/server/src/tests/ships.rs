@@ -1969,6 +1969,9 @@ fn a_flight_and_a_crash_are_staged() {
         s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
         let (_, air) = on_land(&s);
         s.clients[0].phys.pos = s.world.block_centre(air);
+        // (in survival its tanks would be empty: nothing is built)
+        s.clients[0].creative = false;
+        assert!(s.stage(0, what, None, &mut Vec::new()).contains("creative") && s.ships.is_empty());
         l.send(ToServer::Chat("/playmode creative".into()));
         run(&mut s, 0.2);
         drain(&l);
@@ -1980,11 +1983,13 @@ fn a_flight_and_a_crash_are_staged() {
         if what == "crash" {
             run(&mut s, 5.0);
             let struck = drain(&l).iter().find_map(|m| match m {
-                ToClient::Events(e) => e.iter().find_map(|e| if let engine::events::Event::Crash { at, .. } = e { Some(*at) } else { None }),
+                ToClient::Events(e) => e.iter().find_map(|e| if let engine::events::Event::Crash { at, speed, .. } = e { Some((*at, *speed)) } else { None }),
                 _ => None,
             });
             // (where the player looks, clear of the pad it was built on)
-            let (c, at) = (&s.clients[0].phys, s.world.block_centre(struck.unwrap_or_else(|| panic!("no crash: {lines:?}"))));
+            let (at, speed) = struck.unwrap_or_else(|| panic!("no crash: {lines:?}"));
+            assert!((speed - 45.0).abs() < 4.0, "{speed} m/s");
+            let (c, at) = (&s.clients[0].phys, s.world.block_centre(at));
             assert!(s.ships.is_empty() && (at - c.pos).normalize().dot(c.fwd) > 0.8 && (25.0..70.0).contains(&at.distance(c.pos)), "{at} from {} looking {}", c.pos, c.fwd);
             assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].seat.is_none());
             continue;

@@ -5,7 +5,7 @@ use engine::ship;
 
 /// How high the flights begin, m over the ground's datum: over the air, where the path is drawn.
 const HIGH: f64 = 2200.0;
-/// The crash: how far ahead of who looks on, how high it begins, m, and how fast it strikes when nothing is said, m/s.
+/// The crash: how far ahead of who looks on, from how high at most, m, and how fast it strikes when nothing is said, m/s.
 const AHEAD: f64 = 45.0;
 const DROP: f64 = 60.0;
 /// How far behind them it is built, m.
@@ -13,7 +13,7 @@ const BEHIND: f64 = 40.0;
 const HARD: f64 = 45.0;
 
 impl Server {
-    /// `/stage orbit`, `fall` or `hand` puts client i in the ready-made ship's seat up there; `crash` [m/s] lets one fall ahead of it.
+    /// `/stage orbit`, `fall` or `hand` puts client i (in creative) in the ready-made ship's seat up there; `crash` [m/s] lets one fall ahead of it.
     pub(super) fn stage(&mut self, i: usize, what: &str, speed: Option<&str>, changed: &mut Vec<(Block, u16)>) -> String {
         const USAGE: &str = "usage: /stage orbit, fall or hand   in a ship over the air; /stage crash [m/s]   one that falls ahead of you";
         let speed = match speed.map(|s| s.parse::<f64>()) {
@@ -25,6 +25,10 @@ impl Server {
             return USAGE.into();
         }
         let c = &self.clients[i];
+        if !c.creative {
+            // (it is built from nothing, its tanks full)
+            return "/stage is creative's: /playmode creative first".into();
+        }
         if c.vitals.dead.is_some() || c.seat.is_some() || c.spectator {
             return "stand on the ground first, alive".into();
         }
@@ -52,6 +56,7 @@ impl Server {
         };
         let mid = self.world.bodies[near].centre;
         let body = self.ships[k].body;
+        let g = self.world.gravity(feet).length().max(0.1);
         let Some(b) = self.world.rigid.get_mut(body) else { return "the ship did not fly".into() };
         let ahead = phys::tangent(look, up, DVec3::X);
         let s = &mut self.ships[k];
@@ -59,10 +64,12 @@ impl Server {
         if what == "crash" {
             s.pilot = None;
             s.flight.fuel = 0.0;
-            // (thrown ahead and down: it slides on as it strikes)
-            let way = (ahead.cross(up) * 0.5 - up).normalize();
-            b.pos = feet + ahead * AHEAD + up * DROP - way.reject_from(up) * DROP / way.dot(-up);
-            s.flight.v = way * speed;
+            // (thrown down and across the view: it slides on as it strikes, going down at `speed` with what its fall adds)
+            let side = ahead.cross(up) * speed * 0.4;
+            let drop = DROP.min(speed * speed / (2.0 * g));
+            let first = (speed * speed - 2.0 * g * drop).max(0.0).sqrt();
+            b.pos = feet + ahead * AHEAD + up * (drop + b.dims.z as f64 / 2.0) - side * (speed - first) / g;
+            s.flight.v = side - up * first;
             self.put(i, feet, look);
             self.clients[i].link.send(ToClient::Helm(None));
             return format!("it strikes ahead of you at some {speed:.0} m/s");

@@ -3720,6 +3720,10 @@ impl App {
         if self.helm.is_some() && !title {
             let mut p = hud::Paint::new(lw, lh);
             self.strip_draw(&mut p);
+            if self.steers() && self.drone.is_none() {
+                // (X matches the speed of what is looked at)
+                hud::crosshair(&mut p);
+            }
             self.ball_draw(&mut p);
             rects.extend(p.out);
         } else if let Some((to, eta, told)) = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3 && !title) {
