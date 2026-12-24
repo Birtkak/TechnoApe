@@ -51,6 +51,9 @@ impl Body {
     }
 }
 
+/// How many of the last edits `World::edited_since` can name.
+const EDITS_KEPT: usize = 1024;
+
 impl World {
     /// The block of the nearest body that holds world point p.
     pub fn block_at(&self, p: DVec3) -> Block {
@@ -487,12 +490,28 @@ impl World {
         }
         v
     }
+    /// The cells edited since `seen` (0, 0 at first), and the mark to ask with the next time: for one who keeps what he works out of
+    /// the placed blocks. None: all of them may have changed (another world, new block rows, more edits than are remembered).
+    pub fn edited_since(&self, seen: (u64, u64)) -> (Option<impl Iterator<Item = Block> + '_>, (u64, u64)) {
+        let (n, last) = &self.edit_log;
+        let new = n.checked_sub(seen.1).filter(|new| seen.0 == self.id && *new <= last.len() as u64);
+        (new.map(|new| last.iter().rev().take(new as usize).copied()), (self.id, *n))
+    }
+    fn log_edit(&mut self, b: Block) {
+        let (n, last) = &mut self.edit_log;
+        *n += 1;
+        if last.len() == EDITS_KEPT {
+            last.pop_front();
+        }
+        last.push_back(b);
+    }
     pub fn set_block(&mut self, b: Block, m: u16) {
         // gas has no blocks (step 6a): nothing is placed or dug there; nor on a closed floor (a save's edit from before
         // is dropped, so its hole closes)
         if self.bodies[b.body as usize].gas || self.closed_floor(b) {
             return;
         }
+        self.log_edit(b);
         self.tally(b, m);
         let old = self.edits.entry(b.chunk()).or_default().insert(b.pos, m);
         self.touched.insert(b.chunk());
@@ -540,6 +559,8 @@ impl World {
             self.lights_rev += 1;
         }
         self.models = models;
+        self.edit_log.0 += 1;
+        self.edit_log.1.clear();
         self.refresh_poles();
     }
     /// Puts back what `edit` returned: an edit, or (None) the generated block with no edit recorded.
@@ -558,6 +579,7 @@ impl World {
                         self.edits.remove(&k);
                     }
                     if old.is_some() {
+                        self.log_edit(b);
                         if let Some(w) = &mut self.weigh {
                             w.edited(b, old, None, &self.cuts);
                         }

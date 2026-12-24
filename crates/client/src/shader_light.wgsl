@@ -577,8 +577,8 @@ fn ambient(day: f32) -> vec3f {
 // the light on a surface of body `body` at p (from the camera) with normal n
 const LAMP_R: f32 = 24.0;
 const LAMP_RAYS: u32 = 3u;
-// the share of a point's direct light under which a lamp gets no shadow rays: in a base by day, most of them
-const LAMP_FAINT: f32 = 0.02;
+// the share of a point's direct light under which lamps, all together, get no shadow rays: in a base by day, most of them
+const LAMP_FAINT: f32 = 0.04;
 // a shadow ray goes to the lamp's block, not its middle (`lamp_target`), and stops this far short of it, so
 // the lamp never shadows itself
 const LAMP_STOP: f32 = 0.01;
@@ -865,16 +865,16 @@ fn light_by(p: vec3f, n: vec3f, sn: vec3f, body: u32) -> Light {
     var seen_n = 0.0;
     var seen_v = 0.0;
     var lamp = vec3f(0.0);
-    // a lamp that gives next to none of the light here gets no rays, as those in `rest`: its shadow would not show.
-    // (against the light found so far, as a stronger lamp may be hidden; the strongest only when all together are faint)
+    // from the lamp on where all that is left gives next to none of the light found so far, no more rays: as those in `rest`
     let w = vec3f(0.3, 0.5, 0.2);
-    let none = topw[0] + topw[1] + topw[2] + dot(rest, w) < 2.0 * LAMP_FAINT * dot(o.l, w);
+    var left = dot(rest, w) + topw[0] + topw[1] + topw[2];
     for (var k = 0u; k < LAMP_RAYS; k++) {
         if (top[k] == NONE) { continue; }
-        if (topw[k] < LAMP_FAINT * dot(o.l + lamp, w) && (k > 0u || none)) {
+        if (left < LAMP_FAINT * dot(o.l + lamp, w)) {
             rest += topl[k];
             continue;
         }
+        left -= topw[k];
         // a held lamp's rays pass through its holder's body (ADR 0119)
         let keep = skip_proxy;
         let lw = lamps[top[k]].col.w;

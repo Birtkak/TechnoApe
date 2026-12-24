@@ -2348,8 +2348,9 @@ pub struct Models {
     heat: std::collections::HashMap<Block, f32>,
     /// What the gauges of the near boilers show, bar: it eases to their heat's pressure.
     gauges: std::collections::HashMap<Block, f32>,
-    /// The axes of the machines' cells (`kept_axes`).
-    axes: engine::world::FxMap<Block, [DVec3; 4]>,
+    /// How every placed model stands (`Stand`), and the models and edits it was worked out with.
+    stands: engine::world::FxMap<Block, Stand>,
+    stands_seen: (u64, (u64, u64)),
     /// Where the needles of the dials in view stand (ADR 0615).
     needles: crate::dials::Needles,
     /// The Studio's view: the shown model's heat, C (`show_heat`).
@@ -2498,7 +2499,8 @@ impl Models {
             lamps: Vec::new(),
             heat: std::collections::HashMap::new(),
             gauges: Default::default(),
-            axes: Default::default(),
+            stands: Default::default(),
+            stands_seen: Default::default(),
             needles: Default::default(),
             spec_heat: 0.0,
             pots: Default::default(),
@@ -2931,8 +2933,6 @@ impl Models {
             names.entry(&l.name).or_insert(m);
         }
         let by_name = |n: &str| names.get(n).copied();
-        // (which of the states a placed model plays by itself each has: `placed`, `wind`, `vane`, `over fire`)
-        let own: Vec<[bool; 4]> = self.list.iter().map(|(l, _)| [PLACED, WIND, VANE, OVER_FIRE].map(|n| l.life.states.iter().any(|s| s.name == n))).collect();
         // the models asked into a state: (cell, model, state, clock)
         // (the states borrowed, never a String per cell per frame)
         let mut asked: Vec<(Block, usize, &str, f64)> = Vec::new();
@@ -2988,25 +2988,26 @@ impl Models {
                 asked.push((*b, m, "working", t));
             }
         }
-        // a placed model with a state `placed` plays it while near and asked into no other (a torch's flame, ADR
-        // 0117); a flame under water or without oxygen is out (`World::flame_out`)
+        // A placed model with a state `placed` plays it while near and asked into no other (a torch's flame, ADR 0117); a flame under
+        // water or without oxygen is out (`World::flame_out`). What the world moves (ADR 0419): cloth and chimes play `wind` on the
+        // wind's clock (family 4); a `vane` is held at the clip time turning it into the wind; a chimney cap plays `over fire` while
+        // something works under it (family 6). Near ones only; none with `placed` or asked into another.
+        // (by the block's row, looked up once a frame: most placed models have none of the four)
+        let mut own: engine::world::FxMap<u16, Option<(usize, [bool; 4])>> = Default::default();
         for (b, id) in &world.models {
-            let Some(d) = BLOCKS.get(*id).filter(|_| !self.states.contains_key(b)) else { continue };
-            let Some(m) = d.model.as_deref().and_then(by_name).filter(|m| own[*m][0]) else { continue };
-            let c = world.block_centre(*b);
-            if (c - cams[b.body as usize].0).length() < NEAR_M && !(d.flame && world.flame_out(*b)) {
-                asked.push((*b, m, PLACED, t));
+            let of = || {
+                let m = by_name(BLOCKS.get(*id)?.model.as_deref()?)?;
+                let has = [PLACED, WIND, VANE, OVER_FIRE].map(|n| self.list[m].0.life.states.iter().any(|s| s.name == n));
+                has.contains(&true).then_some((m, has))
+            };
+            let Some((m, [placed, wind, vane, over])) = *own.entry(*id).or_insert_with(of) else { continue };
+            if self.states.contains_key(b) || (world.block_centre(*b) - cams[b.body as usize].0).length() >= NEAR_M {
+                continue;
             }
-        }
-        // What the world moves (ADR 0419): cloth and chimes play `wind` on the wind's clock (family 4); a `vane` is
-        // held at the clip time turning it into the wind; a chimney cap plays `over fire` while something works under
-        // it (family 6). Near ones only; none with `placed` or asked into another.
-        for (b, id) in &world.models {
-            let Some(d) = BLOCKS.get(*id).filter(|_| !self.states.contains_key(b)) else { continue };
-            let Some(m) = d.model.as_deref().and_then(by_name) else { continue };
-            let [placed, wind, vane, over] = own[m];
-            // (states first: most placed models have none, and a cell's centre isn't free; family 6 review)
-            if placed || !(wind || vane || over) || (world.block_centre(*b) - cams[b.body as usize].0).length() >= NEAR_M {
+            if placed {
+                if !(BLOCKS.get(*id).is_some_and(|d| d.flame) && world.flame_out(*b)) {
+                    asked.push((*b, m, PLACED, t));
+                }
                 continue;
             }
             // (each a little out of step with its neighbour, by its cell)
@@ -3019,12 +3020,9 @@ impl Models {
                 asked.push((*b, m, OVER_FIRE, t));
             }
         }
-        // (cells whose machine is gone: all looked up again)
-        if self.axes.len() > 2 * world.models.len() + 64 {
-            self.axes.clear();
-        }
+        forget_changed(&mut self.stands, &mut self.stands_seen, self.gen, world);
         // each one's clip and time, for the drawing below
-        let mut posed: std::collections::HashMap<Block, (Option<usize>, f64)> = Default::default();
+        let mut posed: engine::world::FxMap<Block, (Option<usize>, f64)> = Default::default();
         let mut held: Vec<(String, f32)> = Vec::new();
         for (b, m, st, clock) in asked {
             let l = &self.list[m].0;
@@ -3052,8 +3050,10 @@ impl Models {
             // (only for one with a point asked for: most of a factory's have none)
             let poses = std::cell::OnceCell::new();
             // (the shown model's cells in the view's square frame, as it is drawn)
-            let [o, x, y, z] = if self.spec.is_some() && self.cells.contains(&b) { view_axes(world, b) } else { kept_axes(&mut self.axes, world, b) };
-            let lean = lean(world, b);
+            let stand = world.models.get(&b).map(|id| *self.stands.entry(b).or_insert_with(|| Stand::of(world, b, *id, &by_name)));
+            let shown = self.spec.is_some() && self.cells.contains(&b);
+            let [o, x, y, z] = if shown { view_axes(world, b) } else { stand.map_or_else(|| cell_axes(world, b), |s| s.axes_in(world, b)) };
+            let lean = stand.and_then(|s| s.lean).unwrap_or_else(|| lean(world, b));
             let place = |p: Vec3| {
                 let p = lean.transform_point3(FLOOR + (p - FLOOR) * l.scale);
                 o + x * p.x as f64 + y * p.y as f64 + z * p.z as f64
@@ -3162,25 +3162,28 @@ impl Models {
         self.needles.tidy();
         self.bores.retain(|b, _| world.models.get(b).is_some_and(|id| engine::pipes::is_clear(*id)));
         for (b, id) in world.models.iter().filter(|(b, _)| self.hidden != Some(**b)) {
+            // (one too far to be drawn is not worked out)
+            if beyond(b, NEAR_M) || !self.stands.contains_key(b) && off(b) > NEAR_M + 2.0 {
+                continue;
+            }
+            let s = *self.stands.entry(*b).or_insert_with(|| Stand::of(world, *b, *id, &by_name));
             let crack = self.cracks.get(b).map(|k| (k * 255.0) as u32 & 255).filter(|k| *k > 0);
             // a piece (ADR 0420): its own model at scale 2 when it is built, else the row's plain one
             if let Some(m) = Some(*id).filter(|id| engine::cut::is(*id)).and_then(|id| by_name(&format!("{HELD}{CUT}{id}"))) {
-                let x = frame_of(kept_axes(&mut self.axes, world, *b), cams, *b);
+                let x = frame_of(s.axes_in(world, *b), cams, *b);
                 if (x.w_axis.truncate().length() as f64) < NEAR_M {
                     crack.map(|k| cracked.insert((m, inst[m].len()), k));
                     inst[m].push((idle(m), t, x, b.body as u32, 2.0));
                 }
                 continue;
             }
-            // (a windmill blade in a row is its piece of one joined blade)
-            let piece = blade_look(world, *b, *id).map(|p| p.0);
-            let Some(m) = piece.or_else(|| BLOCKS.get(*id).and_then(|d| d.model.as_deref())).and_then(by_name) else { continue };
-            let x = frame_of(kept_axes(&mut self.axes, world, *b), cams, *b);
+            let Some(m) = s.model else { continue };
+            let x = frame_of(s.axes_in(world, *b), cams, *b);
             if (x.w_axis.truncate().length() as f64) < NEAR_M {
-                let x = x * lean(world, *b) * self.lifted.iter().find(|l| l.0 == *b).map_or(Mat4::IDENTITY, |l| Mat4::from_translation(Vec3::Y * l.1));
+                let x = x * s.lean.unwrap_or_else(|| lean(world, *b)) * self.lifted.iter().find(|l| l.0 == *b).map_or(Mat4::IDENTITY, |l| Mat4::from_translation(Vec3::Y * l.1));
                 let (c, t) = posed.get(b).copied().unwrap_or((idle(m), t));
                 if self.list[m].0.links.iter().any(|&l| l != 0) {
-                    let on = linked_sides(world, *b, *id);
+                    let on = s.on;
                     joined.insert((m, inst[m].len()), on);
                     if engine::pipes::is_clear(*id) {
                         // what the server last told of it (once a second): the level eases there, the water moves on at its speed
@@ -3747,8 +3750,10 @@ impl Models {
                     return 0;
                 }
                 let long = x.x_axis.length().max(x.y_axis.length()).max(x.z_axis.length());
-                // (how far ahead, not how far off: a thing at the view's edge is drawn larger)
-                let off = x.transform_point3(mid).dot(eye.1.as_vec3()) - 0.5 * l.bounds[0].distance(l.bounds[1]) * long;
+                // (how far ahead, not how far off, and less by its angle off the middle: a thing at the view's edge is drawn larger)
+                let to = x.transform_point3(mid);
+                let ahead = to.dot(eye.1.as_vec3());
+                let off = ahead * (ahead / to.length().max(1e-3)) - 0.5 * l.bounds[0].distance(l.bounds[1]) * long;
                 (1..=FAR).rev().find(|k| (1 << k) as f32 * engine::models::PIXEL * long <= self.pixel * off).unwrap_or(0)
             };
             // each one's own words, looked up once and not once a part: (its place, its frame, its body's word, `_p`, its water's
@@ -4034,16 +4039,48 @@ pub(crate) fn view_axes(world: &World, b: Block) -> [DVec3; 4] {
     [o + (cx + cz) * 0.5 - (x + z) * 0.5, x, y, z]
 }
 
-/// `cell_axes`, kept in `kept` from its body's centre: a cell never moves on its body, and its corners cost some fifteen
-/// tangents and powers, for thousands of machines a frame.
-fn kept_axes(kept: &mut engine::world::FxMap<Block, [DVec3; 4]>, world: &World, b: Block) -> [DVec3; 4] {
-    let c = world.bodies[b.body as usize].centre;
-    let [o, x, y, z] = *kept.entry(b).or_insert_with(|| {
-        let [o, x, y, z] = cell_axes(world, b);
-        [o - c, x, y, z]
-    });
-    [c + o, x, y, z]
+/// What a placed model's cell and the six beside it settle, kept as it costs some fifteen tangents and powers and a dozen look-ups for
+/// thousands of machines a frame: its model's place in the list, its cell's axes from its body's centre, its
+/// turn in the cell (none kept for one that hangs: what holds it may be generated ground) and its joined sides.
+#[derive(Clone, Copy)]
+struct Stand {
+    model: Option<usize>,
+    axes: [DVec3; 4],
+    lean: Option<Mat4>,
+    on: u8,
 }
+
+impl Stand {
+    fn of(world: &World, b: Block, id: u16, by_name: &impl Fn(&str) -> Option<usize>) -> Stand {
+        let [o, x, y, z] = cell_axes(world, b);
+        let d = BLOCKS.get(id);
+        // (a windmill blade in a row is its piece of one joined blade)
+        let model = blade_look(world, b, id).map(|p| p.0).or_else(|| d.and_then(|d| d.model.as_deref())).and_then(by_name);
+        let lean = (!d.is_some_and(|d| d.hangs)).then(|| lean(world, b));
+        Stand { model, axes: [o - world.bodies[b.body as usize].centre, x, y, z], lean, on: linked_sides(world, b, id) }
+    }
+
+    fn axes_in(&self, world: &World, b: Block) -> [DVec3; 4] {
+        let [o, x, y, z] = self.axes;
+        [world.bodies[b.body as usize].centre + o, x, y, z]
+    }
+}
+
+/// Drops the stands that an edit since `seen` may have changed, its own cell's and those beside it; all of them for another set of
+/// models (`gen`).
+fn forget_changed(stands: &mut engine::world::FxMap<Block, Stand>, seen: &mut (u64, (u64, u64)), gen: u64, world: &World) {
+    let (edited, now) = world.edited_since(seen.1);
+    match edited.filter(|_| seen.0 == gen) {
+        Some(cells) => cells.for_each(|b| {
+            for d in LINKS.iter().map(|l| glam::IVec3::from(l.1)).chain([glam::IVec3::ZERO]) {
+                stands.remove(&Block { pos: b.pos + d, ..b });
+            }
+        }),
+        None => stands.clear(),
+    }
+    *seen = (gen, now);
+}
+
 /// Axes (`cell_axes`, `view_axes`) as a frame in the camera's.
 fn frame_of([o, x, y, z]: [DVec3; 4], cams: &[(DVec3, DMat3)], b: Block) -> Mat4 {
     let (cam, turn) = cams[b.body as usize];
@@ -4959,21 +4996,48 @@ voxels = \"a\"
         (low, span, long)
     }
 
-    /// A cell's kept axes are its own, the second time too and after its body has moved.
+    /// A placed machine's kept stand is what is worked out anew, through blocks placed, changed and dug beside it, an edit put back,
+    /// more edits at once than are remembered, another set of models and another world, on a body that moves.
     #[test]
-    fn a_cells_kept_axes_are_its_own() {
+    fn a_kept_stand_is_the_one_worked_out_anew() {
+        let id = |n: &str| BLOCKS.id(n);
+        let kinds = [id("fuel tank"), id("chute"), id("windmill blade"), id("windmill hub"), id("wooden shaft"), id("crusher"), id("conveyor"), id("torch"), id("granite"), engine::blocks::AIR];
         let mut w = World::new(768, 256, 1);
-        let mut kept = Default::default();
-        for d in [DVec3::Y, DVec3::new(0.3, 1.0, 0.7).normalize()] {
-            let b = w.air_over_ground(0, d);
-            for _ in 0..2 {
-                std::sync::Arc::get_mut(&mut std::sync::Arc::make_mut(&mut w.bodies)[0]).expect("one owner").centre += DVec3::new(100.0, -7.0, 3.0);
-                for (a, b) in kept_axes(&mut kept, &w, b).into_iter().zip(cell_axes(&w, b)) {
-                    assert!(a.distance(b) < 1e-9, "{a} for {b}");
-                }
+        let from = w.air_over_ground(0, DVec3::Y);
+        let by_name = |n: &str| Some(n.len());
+        let (mut stands, mut seen) = (Default::default(), Default::default());
+        let mut rng = 7u64;
+        let mut roll = |n: usize| {
+            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (rng >> 33) as usize % n
+        };
+        let (mut kept, mut joined) = (0, 0);
+        for step in 0..400 {
+            for _ in 0..if step % 100 == 50 { 1500 } else { 1 + roll(3) } {
+                let b = Block { pos: from.pos + glam::IVec3::new(roll(4) as i32, roll(4) as i32, roll(3) as i32), ..from };
+                if roll(8) == 0 { w.put_edit(b, None) } else { w.set_block(b, kinds[roll(kinds.len())]) }
+            }
+            if step % 70 == 30 {
+                w.refresh_defs();
+            }
+            if step == 300 {
+                let mut other = World::new(768, 256, 1);
+                w.models.iter().skip(3).for_each(|(b, m)| other.set_block(*b, *m));
+                w = other;
+            }
+            std::sync::Arc::get_mut(&mut std::sync::Arc::make_mut(&mut w.bodies)[0]).expect("one owner").centre += DVec3::new(100.0, -7.0, 3.0);
+            forget_changed(&mut stands, &mut seen, (step / 150) as u64, &w);
+            kept += stands.len();
+            assert!(stands.keys().all(|b| w.models.contains_key(b)), "step {step}: one of a machine that is gone");
+            for (b, id) in &w.models {
+                let s = *stands.entry(*b).or_insert_with(|| Stand::of(&w, *b, *id, &by_name));
+                let new = Stand::of(&w, *b, *id, &by_name);
+                assert_eq!((s.model, s.lean, s.on), (new.model, new.lean, new.on), "step {step}, {b:?}");
+                assert!(s.axes_in(&w, *b).iter().zip(cell_axes(&w, *b)).all(|(a, b)| a.distance(b) < 1e-9), "step {step}, {b:?}");
+                joined += (s.on != 0) as usize;
             }
         }
-        assert_eq!(kept.len(), 2);
+        assert!(kept > 2000 && joined > 500, "{kept} kept, {joined} joined");
     }
 
     /// The Studio overlay draws in square metres about its eye, so the camera and shown model frame must be square too,
