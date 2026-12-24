@@ -823,10 +823,9 @@ pub(crate) fn wear(s: engine::items::Stack) -> Option<f32> {
     Some(engine::items::left(Some(s))? as f32 / uses as f32)
 }
 
-/// A battery pack's charge left, 0..1, for the bar on its slot ([draft]); None for any other stack.
+/// A battery pack's or a suit's charge left, 0..1, for the bar on its slot ([draft]); None for any other stack.
 pub(crate) fn charge(s: engine::items::Stack) -> Option<f32> {
-    let full = engine::items::ITEMS.get(s.item)?.battery?;
-    Some((engine::items::charge_left(s)? / full) as f32)
+    Some(engine::items::battery_share(s)? as f32)
 }
 
 /// The next of `all` after `set`, or the one before (`back`), round by None (any ore).

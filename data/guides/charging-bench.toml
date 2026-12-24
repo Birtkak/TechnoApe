@@ -11,7 +11,7 @@ place = [{ at = [1, 0, 1], block = "charging bench" }]
 callout = [{ at = [1, 0, 1], from = ["lead-acid battery"], to = ["battery pack"] }]
 
 [[step]]
-text = "Wire the charging bench and put packs in it: they fill at 1 kW, empty to full in 5 minutes."
+text = "Wire the charging bench and put packs or a space suit in it: they fill at 1 kW, a pack in 5 minutes."
 place = [{ at = [0, 0, 1], block = "copper cable" }]
 state = [{ at = [1, 0, 1], state = "working" }]
 callout = [{ at = [1, 0, 1], from = ["battery pack"], text = "1 kW" }]

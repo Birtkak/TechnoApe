@@ -644,7 +644,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   cuts anything metal (machines, metal blocks, cables, rails) loose: each 2.5 times a steel tool's speed, drawing 500 W, 2 kW and 1 kW for
   the dig's seconds. With every pack empty the tool digs as a bare hand. The pack's slot shows its charge as a bar, its tooltip in kJ. The
   `charging bench` (`["WMW", "PPP", "P P"]`: copper cable, electric motor, steel plates) has a chest's slots: packs put in it fill at 1 kW
-  while it has power (5 minutes empty to full), and it draws nothing when they are full. `/give electric_drill`, `/give battery_pack`.
+  while it has power (5 minutes empty to full), and it draws nothing when they are full. A space suit put in it fills its battery too (4 minutes; the lunar armour runs on helium-3). `/give electric_drill`, `/give battery_pack`.
   Off-screen: `acts="1:say:/give electric drill,1:say:/give battery pack,2:pitch:-60,3:L,9:l"`.
   Check: `cargo test -p engine electric_drill battery_pack`, `cargo test -p server charging_bench electric_drill`.
 - The `aluminium smelter` and the `arc furnace` are multiblocks ([draft], ADR 0506), built as the steel boiler is: hold the interface and its

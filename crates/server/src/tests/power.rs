@@ -1411,6 +1411,41 @@ fn a_charging_bench_fills_a_pack_only_while_powered() {
     assert_eq!(s.elec.share(key(bench)), 0.0, "a full pack: no work");
 }
 
+/// The charging bench fills a suit's battery as it does a pack, leaves its air as it was, and draws nothing for a full one or for armour that runs on
+/// helium-3; an open window is sent it by the kilojoule.
+#[test]
+fn a_charging_bench_fills_a_space_suit() {
+    use engine::items::{suit_left, suit_payload, CHEST_SLOTS, ITEMS};
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let suit = |n: &str| ITEMS.get(id(n)).unwrap().suit.unwrap();
+    let row = suit("space suit");
+    let with = |st: Stack| {
+        let (mut s, l) = server_with(1);
+        let bench = *machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (1, 0, 0, "charging bench")]).last().unwrap();
+        s.chests.insert(key(bench), { let mut v = vec![None; CHEST_SLOTS]; v[0] = Some(st); v });
+        (s, l, bench)
+    };
+    let (mut s, l, bench) = with(Stack { payload: suit_payload(&row, 300.0, 0.0), ..Stack::new(id("space suit"), 1) });
+    wait(&mut s, 10.0);
+    let (air, charge) = suit_left(&row, s.chests[&key(bench)][0].unwrap().payload);
+    assert!((7_000.0..=11_000.0).contains(&charge), "{charge} J in 10 s at 1 kW");
+    assert!((air - 300.0).abs() < 0.01, "its air is the liquefier's: {air}");
+    // (the window: sent about once a second, not each step)
+    s.clients[0].phys.pos = s.world.block_centre(bench);
+    s.clients[0].chest = Some(bench);
+    s.tick();
+    drain(&l[0]);
+    wait(&mut s, 5.0);
+    let sent = drain(&l[0]).iter().filter(|m| matches!(m, ToClient::Chest { .. })).count();
+    assert!((3..=7).contains(&sent), "{sent} in 5 s");
+    let armour = suit("lunar armour");
+    for (what, st) in [("full", Stack::new(id("space suit"), 1)), ("helium", Stack { payload: suit_payload(&armour, 0.0, 0.0), ..Stack::new(id("lunar armour"), 1) })] {
+        let (mut s, _l, bench) = with(st);
+        wait(&mut s, 3.0);
+        assert_eq!((s.elec.share(key(bench)), s.chests[&key(bench)][0].unwrap().payload), (0.0, st.payload), "{what}: no work");
+    }
+}
+
 /// [draft] The review of the charging bench: on a weak network, under half a joule a step, a pack still fills over time, and never by more
 /// than the bench was given; an open window is sent the bench's slots when a pack's whole kilojoules change, not each joule.
 #[test]

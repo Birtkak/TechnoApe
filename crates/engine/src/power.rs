@@ -154,7 +154,7 @@ pub enum Does {
     Heat,
     /// Pushes the air behind it out of its front (the vent fan).
     Vent,
-    /// Fills the battery packs in its slots (the charging bench, [draft]); it draws only while one is short of full.
+    /// Fills the battery packs and suits in its slots (the charging bench, [draft]); it draws only while one is short of full.
     Charge,
     /// Turns its own belt (the conveyor and the sorter, `belt`, ADR 0559): it runs, and draws, always.
     Carry,

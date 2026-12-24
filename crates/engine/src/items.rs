@@ -293,16 +293,6 @@ pub fn suit_worn(slots: &[Slot]) -> Option<(usize, Suit)> {
     slots.get(k).copied().flatten().and_then(|s| ITEMS.get(s.item)?.suit).map(|s| (k, s))
 }
 
-/// Charge hook (sun panels, base power): up to `j` J into the worn suit's battery; returns the J taken.
-pub fn charge(slots: &mut [Slot], j: f64) -> f64 {
-    let Some((k, s)) = suit_worn(slots).filter(|(_, s)| s.drive.is_none()) else { return 0.0 };
-    let st = slots[k].as_mut().unwrap();
-    let (air, have) = suit_left(&s, st.payload);
-    let took = j.max(0.0).min(s.battery_j - have);
-    st.payload = suit_payload(&s, air, have + took);
-    took
-}
-
 /// The worn suit's tank filled from the oxygen tank in slot `hand` (its row's `breathes`): what the suit lacks drawn
 /// from what is left in the tank (its payload the grams drawn), and a tank drawn dry is its empty one. Returns the kg
 /// moved and whether the tank emptied; None without a suit worn and short of air, or a tank with some in hand.
@@ -661,6 +651,40 @@ pub fn charge_pack(s: &mut Stack, j: f64) -> f64 {
     let moved = if j >= 0.0 { j.min(full - left).floor() } else { -(-j).min(left).ceil() };
     s.payload = (full - left - moved) as u64;
     moved
+}
+
+/// The suit stack `s` is, while its battery is one that power fills (the lunar armour runs on helium-3, `refuel`).
+fn wired_suit(s: Stack) -> Option<Suit> {
+    ITEMS.get(s.item)?.suit.filter(|x| x.drive.is_none())
+}
+
+/// How full the battery a charging bench can fill in `s` is, 0 to 1: a pack's or a suit's; None for any other stack.
+pub fn battery_share(s: Stack) -> Option<f64> {
+    match wired_suit(s) {
+        Some(x) => Some(suit_left(&x, s.payload).1 / x.battery_j),
+        None => Some(charge_left(s)? / ITEMS.get(s.item)?.battery?),
+    }
+}
+
+/// Up to `j` J from a charging bench into the pack or the suit `s`, never past full: the joules it took.
+pub fn charge(s: &mut Stack, j: f64) -> f64 {
+    let Some(x) = wired_suit(*s) else { return charge_pack(s, j) };
+    let (air, have) = suit_left(&x, s.payload);
+    let took = j.max(0.0).min(x.battery_j - have);
+    s.payload = suit_payload(&x, air, have + took);
+    took
+}
+
+/// `s` with its battery's charge told to the kilojoule: what an open window need be sent again for.
+pub fn by_the_kilojoule(s: Stack) -> Stack {
+    match wired_suit(s) {
+        Some(x) => {
+            let (air, have) = suit_left(&x, s.payload);
+            Stack { payload: suit_payload(&x, air, (have / 1000.0).floor() * 1000.0), ..s }
+        }
+        None if charge_left(s).is_some() => Stack { payload: s.payload / 1000, ..s },
+        None => s,
+    }
 }
 
 /// The battery pack a battery tool draws on ([draft]): the first with charge left in the hotbar, the ape's rows or the offhand.
@@ -1664,7 +1688,7 @@ mod tests {
             n += 1;
         }
         assert!((599..=601).contains(&n), "{n} s");
-        assert_eq!(charge(&mut s, 1e6), 0.0, "no battery");
+        assert_eq!(charge(s[WEAR_AT + 1].as_mut().unwrap(), 1e6), 0.0, "no battery");
         s[0] = it("helium-3", 40);
         assert_eq!((refuel(&mut s, 0), s[0]), (Some(40), None));
         s[0] = it("helium-3", 40);
