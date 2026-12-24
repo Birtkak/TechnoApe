@@ -204,7 +204,7 @@ fn bakemap(path: &str, body: &str, seed: i32, n: Option<i32>, out: Option<&Strin
     }
     if let Some(c) = planet.crust {
         let t = Instant::now();
-        let map = (c.bake)(&engine::bake::crusts::Order { stages: &bake.0, seed: seed.wrapping_add(planet.salt), n, age: planet.age, high: planet.high });
+        let map = (c.bake)(&engine::bake::crusts::Order { stages: &bake.0, seed: seed.wrapping_add(planet.salt), n, age: planet.age, high: planet.high, version: c.version });
         let prefix = out.cloned().unwrap_or_else(|| format!("out/{}-seed-{seed}", body.to_lowercase()));
         let pictures = engine::bake::pictures::crust(&map, c, &prefix);
         let first = engine::bake::crusts::first(c.version);

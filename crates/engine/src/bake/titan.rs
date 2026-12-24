@@ -378,7 +378,7 @@ mod tests {
     #[test]
     fn the_map_has_her_landforms() {
         for seed in [1, 2] {
-            let m = bake(&Order { stages: &STAGES, seed, n: 1536, age: 0.05, high: 0.03 });
+            let m = bake(&Order { stages: &STAGES, seed, n: 1536, age: 0.05, high: 0.03, version: VERSION });
             let g = Grid::new(m.m as usize, m.radius());
             let (mut kinds, mut wet, mut all) = ([0f64; 6], [0f64; 3], 0.0);
             for c in 0..g.n() {

@@ -36,6 +36,7 @@
 # moon): its orbit's lean off that equator (2 if left out). Either over 90: it turns, or goes round, the other way.
 # `[body.old]`: its `iron`, `density` and `weight_g` (the pull its rock was weighed with) in the worlds before real
 # gravity (generation 8, ADR 0180), where they were not its own. `sun_density` (the home's row): the sun's, kg/m3.
+# `hills`: the worlds before this generation have it as hills of the seed's noise, without its `stages` (`bodies::of`).
 # `crust`: the world's own bake, by its name in crates/engine/src/bake/crusts.rs (with `stages`, from "crust" on, and
 # `age`); none: the bake its kind, air and stages say.
 # `[body.clouds]` (a gas body's; left out: even clouds of its `colour`): its cloud tops' look: `bands` 2 to 16 colours from the south pole to the north; `torn`
@@ -176,6 +177,8 @@ cp = 11600.0
 # its jets, from south to north (Cassini, 2000; the narrow ones near the poles left out): how fast the air goes east
 winds = [[-90.0, 0.0], [-70.0, 15.0], [-60.0, 35.0], [-52.0, 5.0], [-43.0, 40.0], [-39.0, -5.0], [-33.0, 30.0], [-27.0, 45.0], [-19.5, -60.0], [-7.0, 135.0], [0.0, 80.0], [7.0, 105.0], [17.5, -25.0], [23.7, 150.0], [31.0, -30.0], [35.0, 30.0], [39.0, -20.0], [48.0, 30.0], [56.0, -10.0], [66.0, 25.0], [90.0, 0.0]]
 gust = 14.0
+# its clear gas: blue where it is thin, tan among the clouds, browner with depth, as it takes blue light first
+hue = { high = [0.60, 0.72, 0.88], mid = [0.86, 0.72, 0.52], low = [0.80, 0.56, 0.36], sky = [0.62, 0.50, 0.36], takes = [0.00055, 0.00080, 0.00135] }
 # the great red storm (the shader's oval is at the same place)
 storm = { at = [57.2958, -22.0], half = [9.17, 5.16], wind = 120.0 }
 
@@ -372,6 +375,9 @@ parent = "Jupiter"
 since = 38
 size = 76.0
 orbit = 1.7
+stages = ["crust", "impacts"]
+crust = "amalthea"
+hills = 40
 generator = "hills"
 ground = ["red dust", "mars regolith", "basalt"]
 air = false
@@ -407,6 +413,8 @@ molar = 0.0022
 cp = 11300.0
 winds = [[-90.0, 0.0], [-72.0, 80.0], [-65.0, 0.0], [-58.0, 90.0], [-49.0, 5.0], [-41.0, 110.0], [-35.0, 15.0], [-25.0, 120.0], [-10.0, 330.0], [0.0, 380.0], [10.0, 330.0], [25.0, 120.0], [35.0, 0.0], [42.0, 120.0], [50.0, 10.0], [60.0, 100.0], [69.0, 0.0], [76.0, 100.0], [83.0, 10.0], [90.0, 0.0]]
 gust = 10.0
+# its clear gas: Jupiter's colours
+hue = { high = [0.60, 0.72, 0.88], mid = [0.86, 0.72, 0.52], low = [0.80, 0.56, 0.36], sky = [0.62, 0.50, 0.36], takes = [0.00055, 0.00080, 0.00135] }
 
 [[body.deep.deck]]
 name = "ammonia ice"
@@ -650,6 +658,9 @@ since = 38
 size = 31.0
 orbit = 18.0
 incline = 1.0
+stages = ["crust", "impacts"]
+crust = "hyperion"
+hills = 40
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false
@@ -668,6 +679,9 @@ since = 38
 size = 45.0
 orbit = 40.0
 incline = 175.0
+stages = ["crust", "impacts"]
+crust = "phoebe"
+hills = 40
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false
@@ -703,6 +717,8 @@ molar = 0.0026
 cp = 10200.0
 winds = [[-90.0, 0.0], [-75.0, 80.0], [-60.0, 200.0], [-40.0, 120.0], [-20.0, 0.0], [0.0, -60.0], [20.0, 0.0], [40.0, 130.0], [60.0, 240.0], [75.0, 90.0], [90.0, 0.0]]
 gust = 8.0
+# its clear gas: the methane in it takes red light first, and leaves pale blue-green
+hue = { high = [0.52, 0.78, 0.92], mid = [0.48, 0.78, 0.84], low = [0.26, 0.56, 0.64], sky = [0.30, 0.49, 0.54], takes = [0.00125, 0.00078, 0.00066] }
 
 [[body.deep.deck]]
 name = "methane ice"
@@ -880,6 +896,9 @@ since = 38
 size = 79.0
 orbit = 3.4
 incline = 0.5
+stages = ["crust", "impacts"]
+crust = "puck"
+hills = 40
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false
@@ -915,6 +934,8 @@ molar = 0.0026
 cp = 10200.0
 winds = [[-90.0, 0.0], [-80.0, 120.0], [-70.0, 250.0], [-55.0, 40.0], [-40.0, -140.0], [-20.0, -330.0], [0.0, -400.0], [20.0, -330.0], [40.0, -140.0], [55.0, 40.0], [70.0, 250.0], [80.0, 120.0], [90.0, 0.0]]
 gust = 18.0
+# its clear gas: methane's blue, deeper than that of Uranus
+hue = { high = [0.34, 0.56, 0.95], mid = [0.17, 0.36, 0.80], low = [0.08, 0.20, 0.56], sky = [0.12, 0.25, 0.54], takes = [0.00135, 0.00088, 0.00056] }
 # the great dark spot (the shader's oval is at the same place)
 storm = { at = [40.0, -20.0], half = [11.0, 4.6], wind = 300.0 }
 
@@ -1004,6 +1025,9 @@ since = 38
 size = 19.2
 orbit = 4.8
 incline = 0.5
+stages = ["crust", "impacts"]
+crust = "proteus"
+hills = 40
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false
@@ -1022,6 +1046,9 @@ since = 38
 size = 25.0
 orbit = 30.0
 incline = 27.0
+stages = ["crust", "impacts"]
+crust = "nereid"
+hills = 40
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false

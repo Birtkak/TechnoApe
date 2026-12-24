@@ -198,7 +198,9 @@ pub const CAVE_LAKES: u8 = 38;
 pub const RISING_SEA: u8 = 39;
 /// The generation of bodies that pull with the mass they have left (`weight`), one with `RISING_SEA`.
 pub const COUNTED_MASS: u8 = 39;
-/// The generation of the ground of the moons that were plain hills, and of the caves of the other worlds (`caves::hollows`).
+/// The generation of the small moons' own ground (`bake::small`; hills of noise before, `bodies::Row::hills`), Callisto's spires
+/// (`bake::icy`), Rhea's cliffs, and formations of ice and stone standing on the airless worlds (`biomes::Shape::stone`);
+/// and the caves of the other worlds (`caves::hollows`).
 pub const LANDMARKS: u8 = 40;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.

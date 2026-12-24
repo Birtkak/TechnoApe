@@ -245,7 +245,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `1` Luna), `look=Mars` (or `look=Terra`, `look=Luna`) faces that body's centre from where you stand; `report=1`
   prints a `mars` section (its kinds' shares, heights, the tubes its map marks). Its ground loads when you near
   it (from a pixel across, on a thread of its own): `/goto mars` says "going to Mars: its ground is loading" and
-  takes you there when it is in; flying in, you are held where you are, your speed kept, 600 m over its mean ground
+  takes you there when it is in (a far world nobody has been to is made first, some seconds: "making Pluto for the first
+  time: you go there in a few seconds"; over a minute, "Pluto isn't made yet: try again in a couple of minutes", and the
+  making goes on); flying in, you are held where you are, your speed kept, 600 m over its mean ground
   (200 over the highest any ground can be) until it is; nothing can be dug, placed or dropped there before. A ground
   that cannot be loaded sends you back to the spawn and /goto says so.
   `run=approach` (`run=leave`) films the way in from 3,000 km to 2 m over its day side (and out), `body=` another.
@@ -782,6 +784,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Many pictures of one load: `run=stand stops=<file> shot=out/x.png`, a line a picture: `name body=17 at=x,y,z eye=4 pitch=-4 yaw=90 sun=30
   settle=6`; what a line leaves out stays as before. `sun=` picks the time by the sun's height; `over=saturn,14,90` picks the place, where that
   world stands 14 degrees up.
+
+## The small moons and the icy ones ([draft])
+
+- New worlds only (generation 40). `/goto hyperion`, `/goto amalthea`, `phoebe`, `puck`, `proteus`, `nereid`: each has ground of its own now. `/goto callisto` comes down near
+  a field of ice spires.
+- Look for ice arches, boulders, stone tables, crystals and frost blades on the icy moons of Jupiter, Saturn and Uranus.
 
 ## Starting a playtest at any age ([draft])
 

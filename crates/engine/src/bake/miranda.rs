@@ -118,7 +118,7 @@ mod tests {
     #[test]
     fn miranda_has_its_coronae_and_its_great_cliff() {
         for seed in [1, 2] {
-            let m = bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Ice], seed, n: 768, age: 1.0, high: 0.0 });
+            let m = bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Ice], seed, n: 768, age: 1.0, high: 0.0, version: CRUST.version });
             let g = Grid::bare(m.m as usize, m.radius());
             let kind = |d: DVec3| m.biome[g.locate(d) as usize] - first(CRUST.version);
             let share: Vec<f64> = (0..5).map(|k| m.biome.iter().filter(|&&b| b == first(CRUST.version) + k).count() as f64 / m.biome.len() as f64).collect();
