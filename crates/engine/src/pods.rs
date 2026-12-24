@@ -19,6 +19,8 @@ const OVER: f64 = 0.7;
 const BURNS_S: f64 = 9.0;
 /// The speeds, m/s, at which thick air begins to glow round it and at which it is all fire.
 const GLOWS: (f64, f64) = (120.0, 500.0);
+/// How many times as high as the air that can be breathed the air goes that still glows.
+const THIN: f64 = 4.0;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub enum What {
@@ -111,7 +113,9 @@ impl Away {
         };
         let at = place(left);
         let v = if left <= 0.0 { DVec3::ZERO } else { (place((left - 0.05).max(0.0)) - place(left + 0.05)) / (0.05 + left.min(0.05)) };
-        let air = w.air_share(self.pad.body as usize, at.length()).sqrt();
+        // (the air that can be breathed ends 1.5 km up: what is over it, too thin for anything else, is what glows)
+        let low = w.bodies[self.pad.body as usize].radius;
+        let air = w.air_share(self.pad.body as usize, low + (at.length() - low) / THIN).sqrt();
         let burn = if left <= 0.0 { 0.0 } else { ((BURNS_S - left) / 1.5).clamp(0.0, 1.0) * (left / 1.2 + 0.3).min(1.0) };
         Some(Falling { at: c + at, v, burn, heat: ((v.length() - GLOWS.0) / (GLOWS.1 - GLOWS.0)).clamp(0.0, 1.0) * air })
     }
@@ -176,7 +180,7 @@ mod tests {
             let high = (a.falls(&w, FALL_S - 0.01, None).unwrap().at - b.centre).length() - b.radius;
             assert!((SKY_M - 50.0..SKY_M + 50.0).contains(&high), "{high}");
             let hot = (0..350).map(|k| a.falls(&w, k as f64 * 0.1, None).unwrap().heat).fold(0.0, f64::max);
-            assert!(if body == 0 { (0.2..=1.0).contains(&hot) } else { hot == 0.0 }, "{body}: {hot}");
+            assert!(if body == 0 { (0.6..=1.0).contains(&hot) } else { hot == 0.0 }, "{body}: {hot}");
         }
         let lift = Away { what: What::Lift, from: Some(anchor), pad: anchor, secs: 100.0, left: 100.0 };
         assert!((0..100).all(|k| lift.falls(&w, k as f64, None).is_none()) && lift.lets_go(20_000.0, 27_000.0) == 20_000.0);

@@ -410,6 +410,11 @@ of their 16 px namesakes (not in `hd/`: `check=1` reads the top folder). Still c
 - The developer's own `gravel.png` (2026-11-15) and the three ore gravels made from it are redrawn too, on the developer's yes
   (2026-12-22).
 - A joining block (`joins`) reads its frame from inside at 32 px too (`shader.wgsl`, `fi`).
+- Rougher since 2026-12-24 (the developer missed the darker, noisier look of before): the metals, casings and walls, planks, sandstone,
+  limestone and marble have grain, scratches and dark stains over their shapes. No rust spots on metal ("the small rust splatches on the
+  metals not"); copper and bronze have only a soft green tinge at the edges. Ship hulls, tank plate and the engine frame stay clean.
+  A plain casing's streaks are mirrored where it joins (`grain`), so they are short, with no blot whose mirror image would show; a
+  banded one is drawn out there, so the rows next to its frame hold only wide runs.
 - The script that painted them is not kept (the developer's call of 2026-12-20: the Studio edits the files).
 Replaces: 0084's 16 px for blocks that are not flora, and its shapes per material below, for these files.
 

@@ -86,7 +86,14 @@ impl App {
                         if s.hit == Some(now) && m.id != self.globe.id && self.world.frame_at(self.me.pos) == 0 {
                             self.audio.play("hurt", Some(DVec3::from_array(m.pos)), 1.0, 1.0, false);
                         }
-                        self.seen.insert(m.id, s);
+                        // (aboard this player's ship it is drawn where it is in there: both go hundreds of metres a second between two worlds)
+                        let was = self.seen.get(&m.id).and_then(|s| s.deck);
+                        let deck = self.aboard.filter(|a| a.1.elapsed().as_secs_f64() < 0.3).and_then(|a| Some((a.0, self.world.rigid.get(a.0)?))).and_then(|(id, b)| {
+                            let p = b.to_local(DVec3::from_array(m.pos));
+                            let inside = p.cmpgt(DVec3::splat(-1.0)).all() && p.cmplt(b.dims.as_dvec3() + 1.0).all();
+                            inside.then(|| (id, was.filter(|w| w.0 == id).map_or(p, |w| w.2), p))
+                        });
+                        self.seen.insert(m.id, crate::looks::Seen { deck, ..s });
                     }
                 }
                 Recv::Msg(ToClient::Looks(v)) => self.worn = v.into_iter().collect(),
@@ -162,8 +169,8 @@ impl App {
                     let was = self.seat.is_some();
                     (self.seat, self.seat_told) = (s.filter(|_| self.got_out.is_none()), s);
                     // just lain down on a bed: the look turned along it, head to feet, and up at the sky, and the sleep
-                    // panel open (only once the server has laid the ape down; it closes when the ape gets up)
-                    if let (false, Some(d), Some((at, _))) = (was, self.lies(), s) {
+                    // panel open (only once the server has laid the ape down; it closes when the ape gets up; a ship's bed has its own word: `berthed`)
+                    if let (false, Some(d), Some((at, _)), None) = (was, self.lies(), s, self.berth) {
                         let up = phys::up(&self.world, at);
                         let f = phys::tangent(self.me.fwd, up, self.me.fwd);
                         self.turn += f.cross(d).dot(up).atan2(f.dot(d));
@@ -264,7 +271,7 @@ impl App {
                             if v != Vec3::ZERO {
                                 self.throws.push(crate::pods::Throw::out(*at, v.as_dvec3()));
                                 self.audio.play("cable.melt", p, 1.0, 0.7, false);
-                                self.audio.play("boiler.burst", p, 0.6, 1.8, false);
+                                self.audio.play("driver.shot", p, 0.6, 1.8, false);
                             } else {
                                 self.throws.push(crate::pods::Throw::into(*at));
                             }
@@ -324,7 +331,7 @@ impl App {
                                 self.fx.start_scaled("impact fireball", &here, 0.6, fire);
                             }
                             let loud = crate::liftoff::crash_loud(*speed, far);
-                            self.audio.play("boiler.burst", Some(self.world.block_centre(*at)), 1.0, 0.7, false);
+                            self.audio.play("ship.crash", Some(self.world.block_centre(*at)), 0.5 + 0.5 * (*speed / 60.0).min(1.0), 1.0, false);
                             self.audio.play("thunder", None, loud, 0.6, false);
                             self.liftoff.crashed(loud, Instant::now());
                         }
@@ -453,7 +460,8 @@ impl App {
                 }
                 // the ship a yard's cranes build (ADR 0626)
                 Recv::Msg(ToClient::Slipway { body, lo, dims, cells }) => self.slips.told(body, lo, dims, cells),
-                Recv::Msg(ToClient::Voyage { to, eta }) => self.voyage = Some((to, eta, Instant::now())),
+                Recv::Msg(ToClient::Voyage { to, eta, pace, pods }) => self.voyage = Some((to, eta, Instant::now(), pace, pods)),
+                Recv::Msg(ToClient::Berth(b)) => self.berthed(b),
                 // a yard's store (ADR 0616): its chest's window, which stands in no cell here
                 Recv::Msg(ToClient::Opened { at, by, aboard }) => {
                     if self.menu.is_none() {

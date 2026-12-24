@@ -341,6 +341,23 @@ fn made(item: u16) -> bool {
     RECIPES.making(item).is_some() || RECIPES.work_making(item).is_some()
 }
 
+/// Where `item` is made, for the goal card: "By hand", "At a workbench", or in the coolest fire or the machine that does it.
+fn station(item: u16) -> Option<String> {
+    use crate::inventory::{cat_of, catalysts, Card, Cat};
+    let grid = RECIPES.making(item).and_then(|r| RECIPES.rows.iter().position(|x| std::ptr::eq(x, r))).map(Card::Craft);
+    let cat = cat_of(grid.or_else(|| RECIPES.works.iter().position(|w| w.out.0 == item).map(Card::Work))?);
+    let at = |i: &u16| {
+        // (a large machine by its name, not its interface block's)
+        let n = ITEMS.name(*i).trim_end_matches(" interface");
+        format!("{} {n}", if n.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" })
+    };
+    Some(match cat {
+        Cat::Hand => "By hand".into(),
+        Cat::Bench => "At a workbench".into(),
+        c => format!("In {}", at(catalysts(c).first()?)),
+    })
+}
+
 /// Journal entry for `item`: one showing it or making/finding it, else one seeking it, else its recipe page.
 pub(crate) fn entry_of(item: u16) -> Option<usize> {
     let es = &JOURNAL.entries;
@@ -1325,11 +1342,13 @@ pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -
         (_, false) => e.bring.iter().map(|&(i, n)| (i, n as u32, held(i))).collect(),
         _ => things(e).0.first().map_or(Vec::new(), |i| needs(*i, held)),
     };
+    // (where its first thing is made, the one whose things the row counts)
+    let at = if need.is_empty() || !e.bring.is_empty() { None } else { things(e).0.first().and_then(|i| station(*i)) };
     let ready = !need.is_empty() && need.iter().all(|n| n.2 >= n.1);
     if ready {
         line = line.replacen("Make", "Ready", 1);
     }
-    let (w, h) = (CARD.0, CARD.1 + if need.is_empty() { 0.0 } else { 30.0 });
+    let (w, h) = (CARD.0, CARD.1 + if need.is_empty() { 0.0 } else { 30.0 } + if at.is_some() { LINE_H } else { 0.0 });
     let (x, y) = (p.w - w - 12.0, 124.0);
     let accent = if done { DONE } else { rim(e) };
     hud::glass(p, x, y, w, h);
@@ -1352,6 +1371,10 @@ pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -
     }
     p.text_px(tx, y + 7.0 + LINE_H, &fit(&title, cols), [1.0; 4], TEXT);
     p.text_px(tx, y + 7.0 + 2.0 * LINE_H, &fit(&line, cols), if ready { DONE } else { [0.76, 0.81, 0.88, 1.0] }, TEXT);
+    let row = y + CARD.1 + if at.is_some() { LINE_H } else { 0.0 };
+    if let Some(at) = &at {
+        p.text_px(x + 14.0, y + CARD.1 - 4.0, &fit(at, ((w - 24.0) / (hud::ADV * TEXT)).floor() as usize), [0.76, 0.81, 0.88, 1.0], TEXT);
+    }
     // what it takes: each thing's picture, how many are held of how many
     let mut cx = x + 14.0;
     for &(item, n, have) in &need {
@@ -1361,8 +1384,8 @@ pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -
         if cx + 28.0 + tw > x + w - 8.0 {
             break;
         }
-        look(p, item, cx, y + CARD.1 - 4.0, 24.0);
-        p.text_px(cx + 28.0, y + CARD.1, &s, if have >= n { DONE } else { [1.0; 4] }, TEXT);
+        look(p, item, cx, row - 4.0, 24.0);
+        p.text_px(cx + 28.0, row, &s, if have >= n { DONE } else { [1.0; 4] }, TEXT);
         cx += 28.0 + tw + 14.0;
     }
     let (n, of) = b.main_done();
@@ -1492,7 +1515,7 @@ mod tests {
         for (k, e) in JOURNAL.entries.iter().enumerate().filter(|(_, e)| world(&e.age).is_some() && e.at[1] < 100) {
             assert!(JOURNAL.entries.iter().any(|f| f.points_at.contains(&k)), "{}: nothing leads to it", e.name);
         }
-        assert!(LEADS[at("silicon")].0.contains(&at("luna-landing")) && LEADS[at("mars-landing")].0.contains(&at("fusion-engine")));
+        assert!(LEADS[at("silicon")].0.contains(&at("luna-landing")) && LEADS[at("mars-landing")].0.contains(&at("huge-ship")));
         let mut b = Book::default();
         b.select(at("mars-landing"));
         let mut l = layout(1280.0, 720.0).with_worlds();
@@ -1889,7 +1912,11 @@ mod tests {
             (r[3], pictures)
         };
         assert_eq!(b.card().unwrap().3, "Make: workbench");
-        assert_eq!(draw(&b, 0), (CARD.1 + 30.0, none.len()), "a row of what it takes");
+        assert_eq!(station(item("glass")).as_deref(), Some("In a bloomery"));
+        assert_eq!(station(item("crucible")).as_deref(), Some("In a campfire"));
+        assert_eq!(station(item("iron pick")).as_deref(), Some("At a workbench"));
+        assert_eq!(station(item("flint")), None);
+        assert_eq!(draw(&b, 0), (CARD.1 + 30.0 + LINE_H, none.len()), "where it is made, and a row of what it takes");
         b.pin = None;
         assert_eq!(draw(&b, 0), (CARD.1, 0), "flint is found: no row");
     }

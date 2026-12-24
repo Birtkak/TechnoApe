@@ -2131,3 +2131,46 @@ licence = "CC0"
 author = "BigSoundBank"
 title = "Jumping on grass 1"
 id = "1839"
+
+# Close lightning, worked out from how a bolt bangs (tools/make-thunder.py, 2026-12-24): no recording in it.
+[[credit]]
+name = "thunder.near.wav"
+source = "tools/make-thunder.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "thunder.near.1.wav"
+source = "tools/make-thunder.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "thunder.near.2.wav"
+source = "tools/make-thunder.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "thunder.near.3.wav"
+source = "tools/make-thunder.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "thunder.near.4.wav"
+source = "tools/make-thunder.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "thunder.near.5.wav"
+source = "tools/make-thunder.py"
+licence = "own"
+author = ""
+title = ""

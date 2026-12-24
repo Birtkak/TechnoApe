@@ -93,6 +93,15 @@ pub(crate) fn pose(run: &str, t: f64, w: &World, speed: f64, alt: f64, warm: f64
         // stand: at=x,y,z picks the spot (a direction from the centre of body= 0 Terra or 1 Luna), yaw and pitch
         // turn the head; look=terra or look=luna looks at that body's centre instead (ADR 0070)
         _ => {
+            // `trip=Terra,Jupiter,300`: aboard a ship on its way between the two instead
+            if let Some(t) = trip(w, a) {
+                let (yaw, pitch) = (a.get("yaw", 0f64).to_radians(), a.get("pitch", 0f64).to_radians());
+                let up = DVec3::Z.reject_from(t.way).normalize_or(t.way.any_orthonormal_vector());
+                let fwd = (t.way * yaw.cos() + up.cross(t.way) * yaw.sin()) * pitch.cos() + up * pitch.sin();
+                let (pos, f) = w.locate(t.at);
+                let back = w.pose(f, w.time).rot.inverse();
+                return Pose { pos, fwd: back * fwd, up: back * up };
+            }
             // (a bad at= ends the run with its reason before this: `stand_at`)
             let up = crate::stand_at(a).unwrap_or(DVec3::Y);
             let i = a.get("body", 0usize).min(w.bodies.len() - 1);
@@ -149,6 +158,27 @@ pub(crate) fn pose(run: &str, t: f64, w: &World, speed: f64, alt: f64, warm: f64
             Pose { pos, fwd, up }
         }
     }
+}
+
+/// A ship on its way as `trip=<from>,<to>,<seconds into the crossing>[,<engine>]` says (the engine `fusion` if left out): where it is against
+/// the stars, the way it goes, and how fast, m/s.
+pub(crate) struct Trip {
+    pub at: DVec3,
+    pub way: DVec3,
+    pub speed: f64,
+}
+
+pub(crate) fn trip(w: &World, a: &Args) -> Option<Trip> {
+    let spec = a.0.get("trip")?;
+    let v: Vec<&str> = spec.split(',').collect();
+    let [from, to] = [0, 1].map(|k| v.get(k).and_then(|n| w.rows.iter().position(|r| r.name.eq_ignore_ascii_case(n))));
+    let (from, to, s) = (from?, to?, v.get(2)?.parse::<f64>().ok()?);
+    let all = engine::ship::crossing(v.get(3).unwrap_or(&"fusion"), &w.rows[from].name, &w.rows[to].name, &w.rows[0].name, false)?;
+    let up = (w.sky.sun(w.time) - w.pose(from, w.time).centre).normalize();
+    let c = engine::ship::Crossing { from: from as u16, to: to as u16, off: up * (w.bodies[from].radius + engine::ship::CLEAR), gone: 0.0, all };
+    let at = |s: f64| c.way(w, s, engine::ship::CLEAR);
+    let went = at(s + 0.05) - at(s - 0.05);
+    Some(Trip { at: at(s), way: went.normalize_or(up), speed: went.length() / 0.1 })
 }
 
 /// film=file: every frame whole, `film_fps=` a second (30). The frame thread copies a tick's frame (frame.rs, ADR 0228)

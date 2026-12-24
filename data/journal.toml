@@ -940,6 +940,16 @@ at = [6, 4]
 points_at = ["machine-works"]
 
 [[entry]]
+name = "fast-conveyor"
+age = "electric"
+title = "Faster belts"
+question = "The belt is full and the machines still wait?"
+text = "A fast conveyor brings twice as much: 32 items a second for 30 W. Make it of the conveyors you have. Press Ctrl+U and click two corners of an old line: robots swap it while it runs, or you do by hand. Sorters keep up by themselves. A line is as fast as its slowest belt."
+known_by = ["have:fast conveyor"]
+group = "machines"
+at = [5, 4]
+
+[[entry]]
 name = "machine-works"
 age = "electric"
 title = "The machine works"
@@ -1073,7 +1083,7 @@ name = "weather-station"
 age = "electric"
 title = "Weather station"
 question = "Will it rain on the harvest, and where does the smoke go?"
-text = "Set a weather station in the open and right click it: the air's heat, its pressure and whether that is falling, the wind, the rain of the last hour and the smog over you. A glass falling a hectopascal in three hours means rain is coming. Cable it to a Compute Box's network and its screen shows it too. Smog comes from what you burn: wood and coal smoke most, charcoal, coke and diesel little. Wind carries it off, rain washes it out, and it dirties a chip fab's air."
+text = "Set a weather station in the open and right-click it for the wind, the rain, the air's pressure and the smog. Pressure that falls means rain is coming. On one network with a Compute Box, its screen shows it too. Smog comes from what you burn: wood and coal smoke most. Wind carries it off and rain washes it out; it spoils a chip fab's air."
 known_by = ["have:weather station"]
 group = "machines"
 at = [0, 5]
@@ -1083,7 +1093,7 @@ name = "geothermal-well"
 age = "electric"
 title = "Geothermal well"
 question = "The deep rock is hot. Can its heat raise steam?"
-text = "A drill head on a turning shaft bores a cased well straight down, a metre at a time, until the rock is hot enough or it is 512 m deep. Rifts and the ground round volcanoes are hot nearest the top. Take the drill up and set a well head on the bore: water by pipe goes down, steam comes up and turns its shaft as a steel boiler's does. Rock under 100 C gives nothing, 250 C its full 300 kW of heat. The rock really cools as the well draws on it, so its steam fades over days: drill the next well a little way off."
+text = "Put a drill head on a turning shaft: it bores a well straight down until the rock is hot, at most 512 m. Near rifts and volcanoes the heat is close to the top. Then swap the drill head for a well head. Pipe water in, and the steam turns its shaft as a steel boiler does. Under 100 C the well gives nothing, at 250 C the most. It cools over days: drill the next one a little way off."
 known_by = ["have:drill head", "have:well head"]
 group = "power"
 at = [1, 5]
@@ -1093,7 +1103,7 @@ name = "air-liquefier"
 age = "electric"
 title = "Air liquefier"
 question = "What is the air made of, and can it be poured?"
-text = "The air liquefier draws in the planet's own air, cools it past where nitrogen, argon and oxygen boil and runs each off into its tank: about four parts nitrogen to one of oxygen and a trace of argon, as the air holds them. It takes 20 kW. Use an empty bucket on it for its fullest tank. Left out in the warm a bucket of it boils away within a day; in a fridge, liquid nitrogen keeps the fridge cold with no power at all. The air it takes is gone from the planet's air."
+text = "Give it 20 kW and it pours the air into three tanks: nitrogen, oxygen and a little argon. Use an empty bucket on it to take from the fullest tank. In the warm a bucket boils away within a day, so keep it in a fridge; liquid nitrogen keeps the fridge cold with no power."
 known_by = ["have:air liquefier"]
 group = "machines"
 at = [2, 5]
@@ -1480,11 +1490,22 @@ name = "space-dangers"
 age = "space"
 title = "Dangers on the way"
 question = "Out here a grain of rock is faster than any bullet. What stands between you and it?"
-text = "A meteoroid is told 30 seconds ahead, with the side it strikes. A hole in the cabin leaks its oxygen: use a hull patch on it, or keep a robot station aboard with a builder robot and patches. Meteor shields outside the hull take the blow. In a solar storm, wait between full tanks or behind two walls."
+text = "A meteoroid is told 30 seconds ahead, with the side it strikes. A hole in the cabin leaks its oxygen: use a hull patch on it, or keep a robot station aboard with a builder robot and patches. Meteor shields outside the hull take the blow. Something may break on a long trip: right click it until it is mended. More engines than the ship needs leak less. In a solar storm, wait between full tanks or behind two walls."
 known_by = ["have:hull patch", "have:meteor shield"]
+points_at = ["long-flight"]
 bring = [["hull patch", 4], ["space suit", 1], ["oxygen tank", 1]]
 group = "space"
 at = [3, 4]
+
+[[entry]]
+name = "long-flight"
+age = "space"
+title = "Life on a long flight"
+question = "Forty minutes to Jupiter. What do you do until then?"
+text = "Put a sleeping pod in the cabin for everyone aboard. When all lie in one, the trip goes by in about a minute. A garden bed grows a crop on the way. Right click a star telescope and hold left click on the world ahead: the ores it finds are on your map when you land. Ship windows side by side make one large window."
+known_by = ["have:sleeping pod", "have:garden bed"]
+group = "space"
+at = [4, 4]
 
 [[entry]]
 name = "luna-landing"
@@ -2662,7 +2683,8 @@ age = "electric"
 title = "Heat and fresh air"
 question = "It freezes at night, and smoke hangs under the roof."
 text = "An electric heater warms the room it stands in, 2000 W. A vent fan set in a wall blows the air behind it out of its front, smoke and heat too, 200 W. Cable them in."
-known_by = ["have:electric heater", "have:vent fan"]
+known_by = ["have:electric heater"]
+explains = ["vent fan"]
 group = "machines"
 
 [[entry]]

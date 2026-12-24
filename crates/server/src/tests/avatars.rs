@@ -155,6 +155,19 @@ fn a_drone_flies_where_the_robots_do() {
     assert!((end.distance(mid) - REACH_M).abs() < 0.1, "{} m from the station", end.distance(mid));
     // (what a robot does not reach is not its to work on)
     assert!(s.avatar_reaches(0, station) && !s.avatar_reaches(0, s.world.block_at(mid + up * (REACH_M + 2.0))));
+    // (nor is a blueprint laid out past it: a mast that reaches out of it goes up as far as they come)
+    use engine::blueprint::{Blueprint, Cell, Order as Plan};
+    let mast = Blueprint::of("Mast", (0..30).map(|z| Cell { at: [0, 0, z], block: BLOCKS.id("planks"), sets: None }).collect(), Vec::new());
+    let foot = s.world.block_at(mid + up * (REACH_M - 10.0));
+    l.send(ToServer::Plan(Plan::Hold(mast)));
+    l.send(ToServer::Plan(Plan::Stamp { to: foot, turn: 0, flip: false, lift: 0, force: false }));
+    wait(&mut s, 1.0);
+    // (a layer is higher than 1 m up there on so small a world: what they reach is asked, not counted)
+    let cells: Vec<Block> = (0..30).map(|z| Block { pos: foot.pos + glam::IVec3::new(0, 0, z), ..foot }).collect();
+    let laid: Vec<bool> = cells.iter().map(|b| s.bots.plans.contains_key(&key(*b)) || s.world.block(*b) != AIR).collect();
+    let near: Vec<bool> = cells.iter().map(|b| s.world.block_centre(*b).distance(mid) <= REACH_M).collect();
+    assert_eq!(laid, near);
+    assert!(laid[0] && !laid[29], "{laid:?}");
     put(&mut s, &[(station, "air")]);
     drain(&l);
     wait(&mut s, 1.5);

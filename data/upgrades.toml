@@ -3,6 +3,7 @@
 # most, both stand in one cell and turn alike, and the better machine makes all that the plainer one does (a test says so).
 ladder = [
     ["chest", "copper chest", "iron chest", "steel chest"],
+    ["conveyor", "fast conveyor"],
     ["assembler", "industrial assembler"],
     ["copper cable", "thick cable", "refined cable", "superconducting cable"],
     ["wooden power pole", "steel power pole"],

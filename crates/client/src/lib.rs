@@ -33,6 +33,7 @@ mod globe;
 mod carts;
 mod robots;
 mod blueprint;
+mod rocks;
 mod cranes;
 mod cutter;
 mod grapple;
@@ -97,6 +98,7 @@ mod water;
 #[cfg(test)]
 mod ui_fit;
 mod places;
+mod voyage;
 mod ways;
 mod weather;
 
@@ -1157,6 +1159,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         seat_told: None,
         store_aboard: None,
         voyage: None,
+        berth: None,
+        dozed: 0.0,
         helm: None,
         danger: None,
         hull_struck: None,
@@ -1224,6 +1228,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pending: Default::default(),
         hold: edit::Hold::default(),
         dig_hit: 0.0,
+        tool_told: Default::default(),
         dig_on: None,
         repeat: None,
         scoop: None,
@@ -1281,6 +1286,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sky: Default::default(),
         far_sky: Default::default(),
         fall: Default::default(),
+        rocks: Default::default(),
         deep: Default::default(),
         burning: Default::default(),
         vitals: (engine::vitals::MAX, engine::vitals::MAX),

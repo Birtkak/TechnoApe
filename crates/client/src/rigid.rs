@@ -262,11 +262,11 @@ pub(crate) fn far_out(world: &World, eye: DVec3) -> Option<(usize, DVec3)> {
 }
 
 /// Every drawn block of the bodies near `me` as a particle cube, but those drawn as their model (`scale`: a model's by its name; `modelled`).
-pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: Instant, scale: &dyn Fn(&str) -> Option<f32>) -> Vec<FxGpu> {
+pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: Instant, but: Option<u32>, scale: &dyn Fn(&str) -> Option<f32>) -> Vec<FxGpu> {
     let mut out = Vec::new();
     let far = far_out(world, me);
     // (a loose stack is drawn as its stack, `loose`)
-    for s in seen.values().filter(|s| s.body.loose.is_none()) {
+    for s in seen.values().filter(|s| s.body.loose.is_none() && but != Some(s.body.id)) {
         let (pos, rot) = s.pose(now);
         if pos.distance(me) > drawn(s) {
             continue;
@@ -317,13 +317,15 @@ const THROWN_S: f64 = 1.2;
 /// The air's way out of ship `s` by its `holes`, seen by the dust that goes with it, and the splinters of the cell `struck` so many seconds
 /// ago, flying in: small bits told as the ship's blocks are (`cubes`), at `t` seconds of the clock. (No particles of `fx`: those move in
 /// the frame of a planet, which a ship leaves by kilometres a second.)
-fn hole_bits(world: &World, s: &Seen, me: DVec3, now: Instant, holes: &[IVec3], struck: Option<(IVec3, f64)>, t: f64) -> Vec<FxGpu> {
+#[allow(clippy::too_many_arguments)]
+fn hole_bits(world: &World, s: &Seen, me: DVec3, now: Instant, holes: &[IVec3], faults: &[engine::dangers::Fault], struck: Option<(IVec3, f64)>, t: f64) -> Vec<FxGpu> {
     let (pos, rot) = s.pose(now);
     let (bi, pos, rot) = on_body(world, pos, rot);
     let (from, eye_or_slot) = far_out(world, me).filter(|f| f.0 == bi).map_or((DVec3::ZERO, fx::slot_word(bi as u16)), |f| (f.1, EYE_SLOT as u32));
     let centre = world.bodies[bi].centre + from;
     let com = s.body.shape.as_ref().expect("made in Seen::new").com;
     let (dust, metal) = (engine::blocks::BLOCKS.id("snow"), engine::blocks::BLOCKS.id("ship hull"));
+    let spark = engine::blocks::BLOCKS.id("electric lamp");
     let rnd = |k: u32, c: IVec3| {
         let h = (k.wrapping_mul(0x9e37_79b9) ^ (c.x as u32) ^ (c.y as u32).rotate_left(10) ^ (c.z as u32).rotate_left(20)).wrapping_mul(0x85eb_ca6b);
         ((h ^ h >> 15).wrapping_mul(0xc2b2_ae35) >> 8) as f64 / (1u32 << 24) as f64
@@ -352,6 +354,22 @@ fn hole_bits(world: &World, s: &Seen, me: DVec3, now: Instant, holes: &[IVec3], 
             bit(c, k, d * (0.5 + REACH * left) + spread(k, c, d) * 0.7 * left, 0.02 + 0.03 * left, dust);
         }
     }
+    // steam out of a wall whose coolant leaks, and sparks off wiring, a shower of them every second or so
+    for f in faults {
+        let c = IVec3::from_array(f.at);
+        let Some(d) = inward(c) else { continue };
+        for k in 0..DRAWN_IN {
+            let x = (t * 0.9 + rnd(k + 4000, c)).fract();
+            if f.what == engine::dangers::Broken::Coolant {
+                bit(c, k, d * (0.5 + 1.2 * x) + spread(k, c, d) * 0.6 * x + DVec3::Z * 0.4 * x * x, 0.03 + 0.09 * x, dust);
+            } else {
+                let x = (t * 0.8).fract() * 2.5;
+                if x < 1.0 {
+                    bit(c, k, d * (0.5 + 0.8 * x * rnd(k + 5000, c)) + spread(k, c, d) * 0.9 * x - DVec3::Z * 0.7 * x * x, 0.035 * (1.0 - x), spark);
+                }
+            }
+        }
+    }
     if let Some((c, ago)) = struck.filter(|s| s.1 < THROWN_S) {
         if let Some(d) = inward(c) {
             for k in 0..THROWN {
@@ -366,10 +384,11 @@ fn hole_bits(world: &World, s: &Seen, me: DVec3, now: Instant, holes: &[IVec3], 
 /// The blocks of the bodies near `me` that have a model (a windmill's blades and hub), as their model in a pile's place (`scale`: the
 /// scale a model of that name lies at, None for one not drawn), turned with the body: a blade in a row as its piece of one joined blade
 /// (`models::blade_piece`), the rest as placed. The rest of a body's blocks are `cubes`.
+/// `but`: a body not drawn, the ship whose telescope is looked through (it stands out of its hull).
 /// shortcut: a body's model blocks are as many models as cells; a ship of them wants its own mesh.
-pub(crate) fn modelled(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: Instant, scale: &dyn Fn(&str) -> Option<f32>) -> Vec<crate::piles::Lying> {
+pub(crate) fn modelled(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: Instant, but: Option<u32>, scale: &dyn Fn(&str) -> Option<f32>) -> Vec<crate::piles::Lying> {
     let mut out = Vec::new();
-    for s in seen.values().filter(|s| s.body.loose.is_none()) {
+    for s in seen.values().filter(|s| s.body.loose.is_none() && but != Some(s.body.id)) {
         let (pos, rot) = s.pose(now);
         if pos.distance(me) > drawn(s) {
             continue;
@@ -474,12 +493,12 @@ impl App {
     pub(crate) fn lay_rigid(&mut self) {
         let now = self.posed_at;
         let models = &self.models;
-        let cubes = cubes(&self.world, &self.rigid, self.view_at(), now, &|n| models.lying_scale(n));
+        let cubes = cubes(&self.world, &self.rigid, self.view_at(), now, self.scoped(), &|n| models.lying_scale(n));
         self.fx.lay(cubes);
-        if let Some((d, _)) = &self.danger {
+        if let Some((d, _)) = self.danger.as_ref().filter(|d| self.scoped() != Some(d.0.body)) {
             let holes: Vec<IVec3> = if self.leaking() { d.holes.iter().map(|h| IVec3::from_array(*h)).collect() } else { Vec::new() };
             let struck = self.hull_struck.map(|(c, at)| (c, now.saturating_duration_since(at).as_secs_f64()));
-            let bits = self.rigid.get(&d.body).map(|s| hole_bits(&self.world, s, self.view_at(), now, &holes, struck, self.start.elapsed().as_secs_f64()));
+            let bits = self.rigid.get(&d.body).map(|s| hole_bits(&self.world, s, self.view_at(), now, &holes, &d.faults, struck, self.start.elapsed().as_secs_f64()));
             self.fx.lay(bits.into_iter().flatten());
         }
         // a hot lava bomb glows and trails smoke (data/effects.toml `lava bomb`) until it cools or is gone, and a climbing rocket has its
@@ -533,6 +552,11 @@ impl App {
         if d.as_ref().is_none_or(|d| d.coming.is_none()) {
             self.danger_beep = 0;
         }
+        // (something new broke)
+        let had = self.danger.as_ref().map_or(0, |d| d.0.faults.len());
+        if d.as_ref().is_some_and(|d| d.faults.len() > had) {
+            self.audio.play("ship.alarm", None, 1.0, 1.0, true);
+        }
         self.danger = d.map(|d| (d, Instant::now()));
     }
 
@@ -541,11 +565,13 @@ impl App {
         self.danger.as_ref().is_some_and(|(d, _)| d.body == id && d.holes.contains(&c.to_array()))
     }
 
-    /// The holes in the hull this player is aboard and the cell a meteoroid is on its way to (true), and where the middle of each is.
-    pub(crate) fn holes_seen(&self) -> Vec<(IVec3, DVec3, bool)> {
+    /// The holes in the hull this player is aboard, the cell a meteoroid is on its way to and what is broken, and where the middle of each is.
+    pub(crate) fn holes_seen(&self) -> Vec<(IVec3, DVec3, crate::hud::Mark)> {
+        use crate::hud::Mark;
         let Some((d, _)) = &self.danger else { return Vec::new() };
         let Some(b) = self.world.rigid.get(d.body) else { return Vec::new() };
-        d.holes.iter().map(|h| (*h, false)).chain(d.coming.map(|c| (c.2, true))).map(|(h, coming)| (IVec3::from_array(h), coming)).map(|(c, coming)| (c, b.to_world(c.as_dvec3() + 0.5), coming)).collect()
+        let marks = d.holes.iter().map(|h| (*h, Mark::Hole)).chain(d.coming.map(|c| (c.2, Mark::Coming))).chain(d.faults.iter().map(|f| (f.at, Mark::Fault(*f))));
+        marks.map(|(h, m)| (IVec3::from_array(h), m)).map(|(c, m)| (c, b.to_world(c.as_dvec3() + 0.5), m)).collect()
     }
 
     /// The hiss of the cabin's air at its holes, once a second; and a beep for each of a meteoroid's last ten seconds, and one as it is told.
@@ -796,7 +822,7 @@ mod tests {
         for ms in [0u64, 20, 50, 3000] {
             let then = now + std::time::Duration::from_millis(ms);
             let (pos, _) = s.pose(then);
-            let bits = hole_bits(&w, &s, pos, then, &[hole], Some((hole, 0.1)), ms as f64 / 1000.0);
+            let bits = hole_bits(&w, &s, pos, then, &[hole], &[], Some((hole, 0.1)), ms as f64 / 1000.0);
             assert_eq!(bits.len() as u32, DRAWN_IN + THROWN);
             for b in &bits {
                 assert_eq!(b.body, EYE_SLOT as u32);
@@ -805,7 +831,7 @@ mod tests {
                 assert!((-1.6..0.7).contains(&p.x) && p.y.abs() < 1.5 && p.z.abs() < 1.5, "{p} at {ms} ms");
             }
         }
-        assert!(hole_bits(&w, &s, at, now, &[], Some((hole, THROWN_S + 0.1)), 9.0).is_empty());
+        assert!(hole_bits(&w, &s, at, now, &[], &[], Some((hole, THROWN_S + 0.1)), 9.0).is_empty());
     }
 
     /// An engine's fire is one stream without a gap, thins to its end, and lies along the ground it meets.
@@ -875,7 +901,7 @@ mod tests {
         let t0 = Instant::now();
         let mut seen = BTreeMap::new();
         take(&w, &mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![], loose: vec![] }, t0);
-        let got: Vec<_> = cubes(&w, &seen, p, t0, &|_| None).iter().map(|q| (q.info & JOINED_BIT != 0).then_some(q.b >> 26)).collect();
+        let got: Vec<_> = cubes(&w, &seen, p, t0, None, &|_| None).iter().map(|q| (q.info & JOINED_BIT != 0).then_some(q.b >> 26)).collect();
         assert_eq!(got, [Some(1), Some(3), Some(2), None], "+x, both, -x, and stone joins nothing");
     }
 
@@ -889,7 +915,7 @@ mod tests {
         let t0 = Instant::now();
         let mut seen = BTreeMap::new();
         take(&w, &mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![], loose: vec![] }, t0);
-        assert_eq!(cubes(&w, &seen, p, t0, &|_| None).len(), 26, "the middle of a 3-cube is hidden");
+        assert_eq!(cubes(&w, &seen, p, t0, None, &|_| None).len(), 26, "the middle of a 3-cube is hidden");
         take(&w, &mut seen, ToClient::Rigid { full: vec![], poses: vec![(0, (p + DVec3::X).to_array(), DQuat::IDENTITY.to_array())], gone: vec![], loose: vec![] }, t0);
         let half = t0 + std::time::Duration::from_secs_f64(0.5 / engine::net::TICK_HZ);
         assert!((seen[&0].pose(half).0 - (p + DVec3::X * 0.5)).length() < 1e-6, "half way at half a tick (a Duration is whole nanoseconds)");
@@ -908,7 +934,7 @@ mod tests {
         let t0 = Instant::now();
         let mut seen = BTreeMap::new();
         take(&w, &mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![], loose: vec![] }, t0);
-        let drawn = |scale: &dyn Fn(&str) -> Option<f32>| (cubes(&w, &seen, p, t0, scale).len(), modelled(&w, &seen, p, t0, scale).len());
+        let drawn = |scale: &dyn Fn(&str) -> Option<f32>| (cubes(&w, &seen, p, t0, None, scale).len(), modelled(&w, &seen, p, t0, None, scale).len());
         assert_eq!(drawn(&|_| None), (1, 0), "a cube meanwhile");
         assert_eq!(drawn(&|_| Some(1.0)), (0, 1));
     }
@@ -936,7 +962,7 @@ mod tests {
         let t = Instant::now();
         let mut k = 0;
         for _ in 0..n {
-            k += cubes(&w, &seen, p, t0, &find).len() + modelled(&w, &seen, p, t0, &find).len();
+            k += cubes(&w, &seen, p, t0, None, &find).len() + modelled(&w, &seen, p, t0, None, &find).len();
         }
         println!("rotor draw: {:.2} us a frame ({k})", t.elapsed().as_secs_f64() * 1e6 / n as f64);
     }

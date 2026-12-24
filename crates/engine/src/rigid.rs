@@ -1259,7 +1259,7 @@ impl Bodies {
                 let lift = if b.loose.is_some() { densest * b.sh().volume * b.sh().inv_mass } else { 0.0 };
                 // (a gas planet's air takes a stack along, at most to its own speed)
                 let wind = if b.loose.is_some() { world.deep_at(b.pos).map_or(0.0, |a| (a.vel - b.v).length()) } else { 0.0 };
-                (MAX_PUSH + 1.2 * crate::belt::MOST + (2.0 + lift) * world.gravity(b.pos).length() * DT + wind) * DT
+                (MAX_PUSH + 1.2 * crate::belt::FAST + (2.0 + lift) * world.gravity(b.pos).length() * DT + wind) * DT
             })
             .collect();
         let mut reach: Vec<f64> = (0..n).map(|i| speed[i] * DT + slack[i]).collect();

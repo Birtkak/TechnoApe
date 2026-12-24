@@ -477,6 +477,7 @@ impl Server {
         s.balloons = save.balloons.iter().filter(|b| s.world.rigid.get(b.0).is_some()).map(|&(body, flight, ridden)| balloons::Balloon::saved(body, flight, ridden)).collect();
         s.load_ships(&save.ships);
         s.load_holes(&save.holes);
+        s.load_faults(&save.faults);
         s.load_airships(&save.airships);
         s.load_yards(&save.yards);
         // (their frames before anyone steps: a client has them as it joins)
@@ -693,6 +694,7 @@ impl Server {
             balloons: self.balloons_file(),
             ships: self.ships_file(),
             holes: self.holes_file(),
+            faults: self.faults_file(),
             airships: self.airships_file(),
             spans: self.span_list(),
             elevators: self.elevators_file(),
@@ -848,6 +850,10 @@ impl Server {
         let holes = self.holes_file();
         if !holes.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&holes).unwrap());
+        }
+        let faults = self.faults_file();
+        if !faults.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&faults).unwrap());
         }
         // the works ([draft]): the rock the wells cooled, the liquefiers' tanks; a world without any keeps its hashes
         let works = self.works_file();
