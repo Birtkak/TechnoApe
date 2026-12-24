@@ -5,7 +5,9 @@ impl App {
     /// The player moved by the mouse and the keys, or a run's own path: where the eye is, before the camera behind it.
     pub(super) fn eye(&mut self, tick: Tick, keep: bool, path: Path) -> Pose {
         let Tick { dt, t, .. } = tick;
-        self.posed_at = Instant::now();
+        // (a film made a frame at a time has a clock of its own, or everything eased would be at its end in every frame)
+        let film = self.args.0.contains_key("film") && self.args.get("film_step", 0) == 1;
+        self.posed_at = self.loaded_at.filter(|_| film).map_or_else(Instant::now, |l| l + Duration::from_secs_f64(t));
         let Path { q, warm, speed, alt } = path;
         // (a camera drone flown takes the mouse and the keys, [draft]: `drone`)
         // (and so does the camera of photo mode)

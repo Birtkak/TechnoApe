@@ -14,6 +14,7 @@ use std::time::Instant;
 
 /// Bodies farther than this are not drawn, m.
 const DRAWN: f64 = 256.0;
+const TICK_S: f64 = 1.0 / engine::net::TICK_HZ;
 /// A rocket's or a ship's ([draft]), seen all the way up.
 const ROCKET_DRAWN: f64 = 2500.0;
 
@@ -43,8 +44,10 @@ pub(crate) struct Seen {
     models: Vec<(IVec3, &'static str, [DVec3; 3], f32, u8)>,
     /// Each of `models`' scale as the renderer draws it (None: no such model, drawn as a cube), looked up once they are loaded.
     scales: std::cell::OnceCell<Vec<Option<f32>>>,
+    /// The pose it is eased from, since when, and how long that takes, s: a tick, and what the last one still had to go when the news came.
     was: (DVec3, DQuat),
     at: Instant,
+    span: f64,
     /// An airship (ADR 0612), and how far round its propellers are, radians.
     floats: bool,
     spin: f32,
@@ -132,7 +135,7 @@ impl Seen {
                 }
             }
         }
-        let mut s = Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now, far: false, yard: false, trail: None, floats: false, spin: 0.0, lit: 0.0, hot: Default::default() };
+        let mut s = Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now, span: 0.0, far: false, yard: false, trail: None, floats: false, spin: 0.0, lit: 0.0, hot: Default::default() };
         s.note();
         s
     }
@@ -205,12 +208,17 @@ impl Seen {
 
     /// How fast it goes, m/s, by its last tick; still when there has been no news of it for `still` s.
     pub(crate) fn speed(&self, now: Instant, still: f32) -> DVec3 {
-        if now.saturating_duration_since(self.at).as_secs_f32() > still { DVec3::ZERO } else { (self.body.pos - self.was.0) * engine::net::TICK_HZ }
+        if now.saturating_duration_since(self.at).as_secs_f32() > still { DVec3::ZERO } else { self.pace() }
     }
 
-    /// The pose drawn at `now`: from the last tick's toward this one's over a tick.
+    /// How fast it is drawn going, m/s.
+    fn pace(&self) -> DVec3 {
+        if self.span > 0.0 { (self.body.pos - self.was.0) / self.span } else { DVec3::ZERO }
+    }
+
+    /// The pose drawn at `now`: from the last tick's toward this one's over `span`.
     pub fn pose(&self, now: Instant) -> (DVec3, DQuat) {
-        let k = (now.duration_since(self.at).as_secs_f64() * engine::net::TICK_HZ).clamp(0.0, 1.0);
+        let k = if self.span > 0.0 { (now.duration_since(self.at).as_secs_f64() / self.span).clamp(0.0, 1.0) } else { 1.0 };
         (self.was.0.lerp(self.body.pos, k), self.was.1.slerp(self.body.rot, k))
     }
 }
@@ -223,7 +231,11 @@ pub(crate) fn take(world: &World, seen: &mut BTreeMap<u32, Seen>, m: ToClient, n
     }
     for (id, p, q) in poses {
         if let Some(s) = seen.get_mut(&id) {
+            // (news comes a frame early or late: what the last ease still had to go is added, or the ship runs fast and slow by turns. A little
+            // less each time, so it is drawn no later than it must be)
+            let left = (s.span - now.saturating_duration_since(s.at).as_secs_f64()).max(0.0);
             s.was = s.pose(now);
+            s.span = (0.95 * left).min(TICK_S) + TICK_S;
             // (into another body's frame the place is told in others: no easing over what is no way at all. A crossing's own tick may be km)
             let to = DVec3::from_array(p);
             if s.was.0.distance(to) > 1000.0 && world.frame_at(s.body.pos) != world.frame_at(to) {
@@ -677,7 +689,7 @@ impl App {
                 }
                 continue;
             }
-            let v = (s.body.pos - s.was.0) * engine::net::TICK_HZ;
+            let v = s.pace();
             let burn = flames(s.lit.max(self.liftoff.lit(s.body.id, now)));
             let off = pos.distance(self.view_at());
             self.liftoff.roar = self.liftoff.roar.max(crate::liftoff::roar(burn, off));
@@ -1002,6 +1014,32 @@ mod tests {
             k += cubes(&w, &seen, p, t0, None, &find).len() + modelled(&w, &seen, p, t0, None, &find).len();
         }
         println!("rotor draw: {:.2} us a frame ({k})", t.elapsed().as_secs_f64() * 1e6 / n as f64);
+    }
+
+    /// A ship going evenly is drawn going evenly, though its news comes in a frame early or late (frames of 1/60 s, ticks of 1/20 s that come up to
+    /// 12 ms late): it went up to a third too fast and too slow by turns, and the sky and its path shook with it.
+    #[test]
+    fn a_ship_is_drawn_going_evenly_though_its_news_does_not_come_so() {
+        let w = World::new(256, 32, 1);
+        let mut bodies = engine::rigid::Bodies::default();
+        let id = bodies.spawn(IVec3::ONE, vec![engine::blocks::BLOCKS.id("ship hull")], DVec3::ZERO, DQuat::IDENTITY, false);
+        let t0 = Instant::now();
+        let mut seen = BTreeMap::from([(id, Seen::new(bodies.get(id).unwrap().clone(), t0))]);
+        let (mut told, mut last, mut most) = (0u32, 0.0f64, 0.0f64);
+        for f in 0..600u32 {
+            let t = f as f64 / 60.0;
+            let now = t0 + std::time::Duration::from_secs_f64(t);
+            let x = seen[&id].pose(now).0.x;
+            if t > 2.0 {
+                most = most.max(((x - last) * 60.0 / 360.0 - 1.0).abs());
+            }
+            last = x;
+            while (told + 1) as f64 / 20.0 + (told * 7 % 13) as f64 * 1e-3 <= t {
+                told += 1;
+                take(&w, &mut seen, ToClient::Rigid { full: vec![], poses: vec![(id, [360.0 * told as f64 / 20.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0])], gone: vec![], loose: vec![] }, now);
+            }
+        }
+        assert!(most < 0.1, "{:.0} % off its even pace", most * 100.0);
     }
 
     /// News taken in after the frame's eye was worked out leaves a body, that frame, where the eye had it, however fast it goes.

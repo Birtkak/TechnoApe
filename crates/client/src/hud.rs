@@ -218,6 +218,14 @@ impl Paint {
         self.out.push(Rect { xy: [x0, y0, x1, y1], colour, glyph });
     }
 
+    /// A line `wide` thick from `a` to `b`, its edges soft, so one that moves a little does not jump a pixel (overlay.wgsl `ui_fs`).
+    pub fn line(&mut self, a: (f32, f32), b: (f32, f32), wide: f32, colour: [f32; 4]) {
+        let (x0, x1, y0, y1) = (a.0.min(b.0), a.0.max(b.0), a.1.min(b.1), a.1.max(b.1));
+        let up = (b.0 - a.0) * (b.1 - a.1) <= 0.0;
+        let half = ((wide / 2.0 / self.h * 1_048_576.0) as u32).min(0xff_ffff) << 8;
+        self.rect(x0 - wide, y0 - wide, x1 - x0 + 2.0 * wide, y1 - y0 + 2.0 * wide, colour, half | if up { 202 } else { 203 });
+    }
+
     /// One line of text with its top-left at (x, y) and a shadow under it; anything but printable ASCII
     /// shows as '?'.
     pub fn text(&mut self, x: f32, y: f32, s: &str, colour: [f32; 4]) {
