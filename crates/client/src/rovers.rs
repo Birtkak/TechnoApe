@@ -363,12 +363,12 @@ impl App {
             });
         }
         self.rovers.near = near;
-        out.extend(self.film_craft());
+        out.extend(self.film_dive());
         out
     }
 
     /// A film's diving craft (`craft=ahead,right,up;..`, as `path=` from where the eye stands at the start), its lamps lit.
-    fn film_craft(&self) -> Option<Shown> {
+    fn film_dive(&self) -> Option<Shown> {
         let spec = self.args.s("craft", "");
         let s = crate::bench::move_share(self.world.time - self.time0, self.args.get("warmup", 0.0), self.args.get("length", 1.0), self.args.get("ease", 0) == 1);
         crate::ocean::way(&spec, s)?;
