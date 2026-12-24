@@ -165,7 +165,7 @@ fn a_console_says_why_it_shows_nothing() {
     let (mut s, l, console, _) = base(0);
     s.use_console(0, console);
     let said = |l: &Link<ToServer, ToClient>, w: &str| drain(l).iter().any(|m| m.told().is_some_and(|t| t.contains(w)));
-    assert!(said(&l, "No camera drone"));
+    assert!(said(&l, "No drone yet"));
     let wheel = Block { pos: console.pos + glam::IVec3::X, ..console };
     put(&mut s, &[(wheel, "air")]);
     for _ in 0..90 {

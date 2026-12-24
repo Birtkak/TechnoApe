@@ -764,6 +764,8 @@ pub enum What {
     Station,
     /// A dock's camera drone (ADR 0658, `drone`): its battery, percent in steps of five, and whether it hangs over its dock.
     Drone { battery: u8, home: bool },
+    /// A player drone (`avatar`): whether it hangs over its pad, and whether a robot station reaches that.
+    Avatar { home: bool, covered: bool },
 }
 
 /// One thing the map shows wherever it is, loaded for the client or not (`net::ToClient::Places`).

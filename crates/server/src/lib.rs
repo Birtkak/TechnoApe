@@ -56,6 +56,7 @@ mod carts;
 mod dials;
 mod diggers;
 mod drills;
+mod avatars;
 mod drones;
 mod instruments;
 mod oil;
@@ -295,8 +296,11 @@ impl Client {
     }
 }
 
-/// What a save keeps of a connected player.
+/// What a save keeps of a connected player; of one who works through a player drone, of that drone (their body lies in `Server::absent`).
 fn saved(c: &Client) -> Saved {
+    if let Some(a) = &c.avatar {
+        return avatars::kept(c, a);
+    }
     Saved { name: c.player.name.clone(), pos: c.aboard.or(c.seat.map(|s| s.1)).filter(|p| p.is_finite()).unwrap_or(c.phys.pos).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
 }
 
@@ -381,6 +385,8 @@ struct Client {
     watch: Option<DVec3>,
     /// The camera drone it flies ([draft], `drones`): a watch point too, in any mode. Not saved.
     drone: Option<drones::Flown>,
+    /// The player drone it works through ([draft], `avatars`): this client is then the drone, its own body kept in `Server::absent`.
+    avatar: Option<avatars::Worn>,
     /// The cable cell it looks at (`ToServer::Look`, ADR 0443), and the reading it was last sent of it (`ToClient::Cable`).
     look: Option<Block>,
     /// The pole line it looks at ([draft], `ToServer::LookSpan`): its look is then the first pole, read as that span.
@@ -800,6 +806,8 @@ pub struct Server {
     rooms_full: std::collections::HashSet<PileKey>,
     /// The drone docks and their camera drones ([draft], `drones`): found as the crops are.
     drones: drones::Drones,
+    /// The player drones' pads and who works through each (`avatars`).
+    avatars: BTreeMap<PileKey, Option<u32>>,
     /// The rovers, and the chargers that fill them (ADR 0627, `rovers`).
     rovers: rovers::Rovers,
     /// What the sun last reached in each working solar furnace and the tick it was looked at ([draft], `furnaces::sun_drive`; not saved).

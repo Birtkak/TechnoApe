@@ -119,11 +119,6 @@ impl App {
         }
     }
 
-    /// The player drone nearest to `at` on its body entered; false: none stands there. (The drone's own thread brings it: until then there is none.)
-    fn fly_drone_at(&mut self, _at: Block) -> bool {
-        false
-    }
-
     /// alarm:<body> and alarm:<body>:<item> (acts=): an alarm shown that no factory gave, for pictures.
     pub(crate) fn alarm_shown(&mut self, what: &str) {
         let (body, item) = what.split_once(':').unwrap_or((what, ""));

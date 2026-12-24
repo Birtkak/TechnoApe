@@ -19,6 +19,7 @@ pub mod airship;
 pub mod alarms;
 pub mod atmos;
 pub mod attitude;
+pub mod avatar;
 pub mod bake;
 pub mod balloon;
 pub mod prof;

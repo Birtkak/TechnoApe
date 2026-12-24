@@ -163,7 +163,7 @@ the spot by the **sabatier reactor**, so a ship need not carry its way home. Wha
 is ready made), power that is not only solar, water dug from buried ice, nickel from Luna for the reactor.
 
 ### Venus, Mercury and the robots (built 2026-12-22, numbers are drafts)
-- **Venus** (ADR 0567), a side trip: 92 bar of CO2 at 460 C, air that is simulated and not a backdrop. Her peaks carry metal frost: lead, and bismuth for
+- **Venus** (ADR 0567), a side trip (her bismuth also makes the player drone, [draft]): 92 bar of CO2 at 460 C, air that is simulated and not a backdrop. Her peaks carry metal frost: lead, and bismuth for
   superconducting tape. The hard suit lasts about 20 minutes. A kerosene ship can land there but not leave.
 - **Mercury** (ADR 0568 to 0570): no air, 346 C at noon and -184 C at night. The solar furnace gets hot
   enough for samarium only there, and samarium and cobalt make the magnet a robot needs.

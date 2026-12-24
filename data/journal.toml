@@ -1807,6 +1807,17 @@ title = "Metal frost"
 question = "Why are the tops of Venus's mountains white?"
 text = "Lead and bismuth boil out of her hot lowlands and settle on the heights, where it is a little cooler. Wash metal frost for lead, or roast it at 700 C for bismuth, which bakes onto copper as superconducting tape."
 known_by = ["have:metal frost", "have:bismuth ingot"]
+points_at = ["player-drone"]
+group = "space"
+
+[[entry]]
+name = "player-drone"
+at = [3, 0]
+age = "Venus"
+title = "Player drone"
+question = "A belt broke on another world. Must you fly all the way back to mend it?"
+text = "Four bismuth ingots from Venus make a player drone. Place one at each base, within 32 m of a robot station. At a powered drone console, or from anywhere with a relay satellite over that world, pick it on the map and take control: you mine, build and work machines there as if you stood there. It flies only where your robots reach, and keeps what it carries. Press X to leave it."
+known_by = ["have:player drone"]
 group = "space"
 
 [[entry]]

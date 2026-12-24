@@ -504,8 +504,10 @@ pub enum ToClient {
     Signal(crate::signal::Told),
     /// What stands still because a switch says so, from now (true) or no longer: all on join, then as it changes.
     Held(Vec<(Block, bool)>),
-    /// What this player copied, in its hand now ([draft], `blueprint`). Last variant.
+    /// What this player copied, in its hand now ([draft], `blueprint`).
     Plan(crate::blueprint::Blueprint),
+    /// The player drone this player works through from now on, or its coverage anew ([draft], `avatar`); none: their own body again. Last variant.
+    Avatar(Option<crate::avatar::Told>),
 }
 
 impl ToClient {

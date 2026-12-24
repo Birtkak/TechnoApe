@@ -163,14 +163,15 @@ fn short(need: &BTreeMap<u16, u32>) -> String {
 }
 
 impl Server {
-    /// Where client i works from: its own feet. ([draft]: a drone's, for one who steers a drone.)
+    /// Where client i works from: its own feet, or those of the player drone it works through (`avatars`).
     fn works_at(&self, i: usize) -> DVec3 {
         self.clients[i].phys.pos
     }
 
-    /// Whether client i may lay out or change cell `b`: on a world that is there, within a blueprint's reach.
+    /// Whether client i may lay out or change cell `b`: on a world that is there, within a blueprint's reach, and
+    /// of a player drone's robots.
     fn may_plan(&self, i: usize, b: Block, far: f64) -> bool {
-        self.exists(b) && self.world.loaded(b.body as usize) && self.world.block_centre(b).distance(self.works_at(i)) <= far
+        self.avatar_reaches(i, b) && self.exists(b) && self.world.loaded(b.body as usize) && self.world.block_centre(b).distance(self.works_at(i)) <= far
     }
 
     /// Told to client i: what happened, and what to do about it.

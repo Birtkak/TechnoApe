@@ -504,6 +504,7 @@ impl App {
                 Recv::Msg(ToClient::Carts { seen, gone }) => self.told_carts(seen, gone),
                 Recv::Msg(ToClient::Drone(t)) => self.told_drone(t),
                 Recv::Msg(ToClient::Drones(v)) => self.told_drones(v),
+                Recv::Msg(ToClient::Avatar(t)) => self.told_avatar(t),
                 Recv::Msg(ToClient::Rovers { seen, gone }) => self.told_rovers(seen, gone),
                 // the flying robots ([draft])
                 Recv::Msg(ToClient::Robots { seen, gone, plans }) => self.robots.told(&self.world, seen, gone, plans),

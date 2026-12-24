@@ -800,6 +800,12 @@ impl Server {
         let block_named = |name: &str| BLOCKS.placeable().find(|d| d.name.eq_ignore_ascii_case(name));
         let blocks = || BLOCKS.placeable().map(|d| d.name.as_str()).collect::<Vec<&str>>().join(", ");
         let verb = w.first().map(|s| s.to_lowercase());
+        // (what moves or changes the player themselves is done to them, not to the drone they work through)
+        if matches!(verb.as_deref(), Some("goto" | "playmode" | "gamemode" | "start" | "stage" | "sleep" | "windmill" | "hurt" | "heal" | "feed"))
+            && !matches!(&w[..], ["playmode" | "gamemode"] | ["sleep", "yes"])
+        {
+            self.drop_avatar(i, None);
+        }
         // a spectator acts on nothing (ADR 0202): no blocks, no structures, nothing given
         if self.clients[i].spectator && matches!(verb.as_deref(), Some("give" | "place" | "structure" | "elevator" | "grow" | "sign" | "windmill" | "stage")) {
             return "a spectator changes nothing: /playmode survival or creative first".into();

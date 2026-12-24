@@ -1742,7 +1742,7 @@ impl Server {
             let mut s = self.ships[k].clone();
             let mut aboard: Vec<(usize, u32, DVec3, DVec3)> = {
                 let r = body.shape().radius + phys::HEIGHT + 1.0;
-                self.clients.iter().enumerate().filter(|(_, c)| !c.spectator && c.seat.is_none() && c.phys.pos.distance(body.pos) < r).map(|(i, c)| (i, body.id, body.to_local(c.phys.pos), body.rot.inverse() * c.phys.fwd)).collect()
+                self.clients.iter().enumerate().filter(|(_, c)| !c.spectator && c.avatar.is_none() && c.seat.is_none() && c.phys.pos.distance(body.pos) < r).map(|(i, c)| (i, body.id, body.to_local(c.phys.pos), body.rot.inverse() * c.phys.fwd)).collect()
             };
             let (was, going, place) = (body.rot, s.flight.v, (body.pos, body.rot));
             if !on.is_empty() {
@@ -1772,7 +1772,8 @@ impl Server {
                     c.phys.vel -= v;
                 }
             }
-            for c in &self.clients {
+            // (who works through a player drone left their body aboard: it stays in the list, as one who left the server)
+            for c in self.clients.iter().filter(|c| c.avatar.is_none()) {
                 match aboard.iter().find(|a| self.clients[a.0].player.id == c.player.id && body.aboard(a.2)) {
                     _ if s.pilot == Some(c.player.id) => s.riders.insert(c.player.name.clone(), s.helm.as_dvec3() + 0.5),
                     Some(a) => s.riders.insert(c.player.name.clone(), a.2),
@@ -1804,7 +1805,7 @@ impl Server {
                 for i in ids {
                     let c = &mut self.clients[i];
                     let name = c.player.name.clone();
-                    if !c.creative && c.vitals.hurt(vitals::impact_damage(knock), || format!("{name} crashed at {knock:.0} m/s")) {
+                    if !c.creative && c.avatar.is_none() && c.vitals.hurt(vitals::impact_damage(knock), || format!("{name} crashed at {knock:.0} m/s")) {
                         let line = c.vitals.dead.clone();
                         self.died(&line.unwrap_or_default());
                     }

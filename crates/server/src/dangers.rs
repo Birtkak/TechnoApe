@@ -124,7 +124,7 @@ impl Server {
         self.ships[k].hurts.short = false;
         // (who stands there is hurt, and lives; only those aboard were warned)
         let riders = &self.ships[k].riders;
-        for c in self.clients.iter_mut().filter(|c| riders.contains_key(&c.player.name) && !c.creative && !c.spectator && c.vitals.dead.is_none() && c.phys.pos.distance(mid) < DANGERS.meteoroid.near_m) {
+        for c in self.clients.iter_mut().filter(|c| riders.contains_key(&c.player.name) && !c.creative && c.avatar.is_none() && !c.spectator && c.vitals.dead.is_none() && c.phys.pos.distance(mid) < DANGERS.meteoroid.near_m) {
             let most = c.vitals.health.saturating_sub(1).min(DANGERS.meteoroid.hurts);
             c.vitals.hurt(most, String::new);
         }
