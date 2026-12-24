@@ -1492,7 +1492,7 @@ mod tests {
         for (k, e) in JOURNAL.entries.iter().enumerate().filter(|(_, e)| world(&e.age).is_some() && e.at[1] < 100) {
             assert!(JOURNAL.entries.iter().any(|f| f.points_at.contains(&k)), "{}: nothing leads to it", e.name);
         }
-        assert!(LEADS[at("silicon")].0.contains(&at("luna-landing")) && LEADS[at("mars-landing")].0.contains(&at("fusion-engine")));
+        assert!(LEADS[at("silicon")].0.contains(&at("luna-landing")) && LEADS[at("mars-landing")].0.contains(&at("huge-ship")));
         let mut b = Book::default();
         b.select(at("mars-landing"));
         let mut l = layout(1280.0, 720.0).with_worlds();
