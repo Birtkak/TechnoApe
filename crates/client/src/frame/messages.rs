@@ -324,7 +324,7 @@ impl App {
                                 self.fx.start_scaled("impact fireball", &here, 0.6, fire);
                             }
                             let loud = crate::liftoff::crash_loud(*speed, far);
-                            self.audio.play("boiler.burst", Some(self.world.block_centre(*at)), 1.0, 0.7, false);
+                            self.audio.play("ship.crash", Some(self.world.block_centre(*at)), 0.5 + 0.5 * (*speed / 60.0).min(1.0), 1.0, false);
                             self.audio.play("thunder", None, loud, 0.6, false);
                             self.liftoff.crashed(loud, Instant::now());
                         }

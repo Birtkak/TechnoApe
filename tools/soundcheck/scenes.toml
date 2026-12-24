@@ -1,0 +1,354 @@
+# What soundcheck plays: moments of the game, each as the client's code would send it to the mixer (the gains are
+# those of frame/hear.rs, ambience.rs, liftoff.rs, quakes.rs, ...). `hold`: a row that goes round, its loudness over time.
+# `play`: a row once, `at` metres right, up and ahead of the head. `big`: what must stand out here.
+
+[[scene]]
+name = "meadow"
+say = "A walk through a meadow in the morning"
+seconds = 20
+music = "terra"
+hold = [
+  { row = "breeze", at = [[0, 0.03], [8, 0.06], [16, 0.03]] },
+  { row = "rustle", at = [[0, 0.1], [8, 0.18], [16, 0.1]] },
+]
+play = [
+  { row = "step.grass", t = 1, every = 0.42, n = 40, at = [0, -1.6, 0] },
+  { row = "bird", t = 1.5, every = 2.3, n = 8, at = [8, 5, 14] },
+  { row = "bird", t = 2.8, every = 3.1, n = 5, at = [-14, 4, 6] },
+  { row = "goat.bleat", t = 5, every = 7, n = 2, at = [-8, 0, 9] },
+  { row = "deer.call", t = 9, at = [12, 0, 12] },
+  { row = "duck.quack", t = 14, every = 1.2, n = 3, at = [9, -1, 10] },
+]
+
+[[scene]]
+name = "night"
+say = "A camp fire at night, with a wolf far off"
+seconds = 18
+hold = [
+  { row = "breeze", at = [[0, 0.02]] },
+  { row = "crickets", at = [[0, 0.5]] },
+  { row = "fire", at = [[0, 0.5]] },
+]
+play = [
+  { row = "owl", t = 3, at = [-20, 6, 25] },
+  { row = "wolf.howl", t = 7, at = [30, 0, 30] },
+  { row = "wolf.growl", t = 13, at = [5, 0, 8] },
+  { row = "step.dirt", t = 14, every = 0.36, n = 9, at = [0, -1.6, 0] },
+  { row = "hurt", t = 16.5 },
+]
+
+[[scene]]
+name = "thunderstorm"
+say = "A thunderstorm: a far strike, then one close by"
+seconds = 20
+big = "thunder"
+hold = [
+  { row = "breeze", at = [[0, 0.3], [6, 0.36], [20, 0.3]] },
+  { row = "wind", at = [[0, 0.05], [6, 0.15], [12, 0.1], [20, 0.05]] },
+  { row = "rain", at = [[0, 0.8]] },
+  { row = "rustle", at = [[0, 0.37]] },
+]
+play = [
+  { row = "step.grass", t = 1, every = 0.42, n = 40, at = [0, -1.6, 0] },
+  { row = "thunder", t = 4, gain = 0.55 },
+  { row = "thunder", t = 11, gain = 1.4 },
+  { row = "thunder.near", t = 11, gain = 0.8 },
+]
+
+[[scene]]
+name = "cave"
+say = "Digging in a cave"
+seconds = 20
+room = [0.8, 8]
+hold = [{ row = "cave", at = [[0, 0.37]] }, { row = "lava", at = [[0, 0.1]] }]
+play = [
+  { row = "cave.drip", t = 0.7, every = 2.9, n = 7, at = [3, 0, 4] },
+  { row = "dig.stone", t = 3, every = 0.3, n = 5, gain = 0.45, pitch = 1.3, at = [0, 0, 2] },
+  { row = "dig.stone", t = 4.6, at = [0, 0, 2] },
+  { row = "pickup", t = 5.1 },
+  { row = "dig.stone", t = 6, every = 0.3, n = 5, gain = 0.45, pitch = 1.3, at = [0, 0, 2] },
+  { row = "dig.stone", t = 7.6, at = [0, 0, 2] },
+  { row = "step.stone", t = 9, every = 0.42, n = 10, at = [0, -1.6, 0] },
+  { row = "cave.stone", t = 14, at = [-6, 1, 9] },
+  { row = "place.stone", t = 16, every = 0.6, n = 3, at = [0, 0, 2] },
+]
+
+[[scene]]
+name = "factory"
+say = "Inside a running factory"
+seconds = 20
+room = [0.3, 10]
+music = "terra"
+hold = [
+  { row = "furnace.burn", at = [[0, 0.6]] },
+  { row = "boiler.run", at = [[0, 0.5]] },
+  { row = "gear.creak", at = [[0, 0.5]] },
+  { row = "gear.whir", at = [[0, 0.5]] },
+  { row = "crusher.grind", at = [[0, 0.5]] },
+  { row = "saw.whine", at = [[0, 0.4]] },
+  { row = "pump.chug", at = [[0, 0.4]] },
+  { row = "dynamo.hum", at = [[0, 0.5]] },
+  { row = "digger", at = [[0, 0.4]] },
+]
+play = [
+  { row = "steam.chuff", t = 0.5, every = 0.7, n = 27, at = [4, 0, 5] },
+  { row = "hammer.strike", t = 1, every = 1.3, n = 14, at = [-6, 0, 4] },
+  { row = "cart.clack", t = 2, every = 2.2, n = 8, at = [-3, -1, 8] },
+  { row = "step.metal", t = 6, every = 0.42, n = 14, at = [0, -1.6, 0] },
+  { row = "ui.done", t = 9 },
+  { row = "dial.alarm", t = 13, every = 1, n = 5, at = [6, 0, 8] },
+  { row = "hurt", t = 18.5 },
+]
+
+[[scene]]
+name = "boiler"
+say = "A boiler bursts in the factory"
+seconds = 12
+big = "boiler.burst"
+room = [0.3, 10]
+hold = [
+  { row = "furnace.burn", at = [[0, 0.6]] },
+  { row = "boiler.run", at = [[0, 0.5], [5, 0.5], [5.05, 0]] },
+  { row = "gear.creak", at = [[0, 0.5]] },
+  { row = "gear.whir", at = [[0, 0.5]] },
+  { row = "crusher.grind", at = [[0, 0.5]] },
+  { row = "pump.chug", at = [[0, 0.4]] },
+  { row = "dynamo.hum", at = [[0, 0.5]] },
+]
+play = [
+  { row = "steam.chuff", t = 0.5, every = 0.7, n = 7, at = [4, 0, 5] },
+  { row = "hammer.strike", t = 1, every = 1.3, n = 8, at = [-6, 0, 4] },
+  { row = "boiler.burst", t = 5, at = [5, 0, 10] },
+]
+
+[[scene]]
+name = "liftoff"
+say = "Lift-off, from the pilot's seat"
+seconds = 24
+big = "ship.engine"
+hold = [
+  { row = "breeze", at = [[0, 0.03]] },
+  { row = "ship.engine", at = [[0, 0], [8, 0], [11, 1], [24, 1]] },
+]
+play = [
+  { row = "bird", t = 0.6, every = 2.5, n = 3, at = [8, 5, 14] },
+  { row = "count.tick", t = 1, every = 1, n = 7 },
+  { row = "ship.ignite", t = 8, at = [0, -10, 0] },
+  { row = "count.tick", t = 8, every = 1, n = 3, pitch = 1.5 },
+  { row = "count.go", t = 11 },
+]
+
+[[scene]]
+name = "liftoff-watched"
+say = "Lift-off, watched from a hundred metres"
+seconds = 24
+big = "ship.engine"
+hold = [
+  { row = "breeze", at = [[0, 0.03]] },
+  { row = "ship.engine", at = [[0, 0], [8, 0], [11, 0.44], [14, 0.44], [24, 0.18]] },
+]
+play = [
+  { row = "bird", t = 0.6, every = 2.5, n = 9, at = [8, 5, 14] },
+  { row = "count.tick", t = 1, every = 1, n = 7 },
+  { row = "ship.ignite", t = 8, at = [20, 0, 98] },
+  { row = "count.tick", t = 8, every = 1, n = 3, pitch = 1.5 },
+  { row = "count.go", t = 11 },
+  { row = "step.grass", t = 13, every = 0.42, n = 10, at = [0, -1.6, 0] },
+]
+
+[[scene]]
+name = "crash"
+say = "A ship comes down fast and crashes forty metres away"
+seconds = 14
+big = "ship.crash"
+hold = [
+  { row = "breeze", at = [[0, 0.05]] },
+  { row = "ship.engine", at = [[0, 0.17], [4.9, 0.74], [5, 0]] },
+]
+play = [
+  { row = "bird", t = 0.6, every = 2.5, n = 5, at = [8, 5, 14] },
+  { row = "ship.crash", t = 5, at = [10, 0, 38] },
+  { row = "thunder", t = 5, pitch = 0.6 },
+]
+
+[[scene]]
+name = "quake"
+say = "The ground quakes while you walk"
+seconds = 18
+big = "eruption"
+hold = [
+  { row = "breeze", at = [[0, 0.05]] },
+  { row = "rustle", at = [[0, 0.1]] },
+]
+play = [
+  { row = "bird", t = 0.6, every = 2.5, n = 7, at = [8, 5, 14] },
+  { row = "step.grass", t = 1, every = 0.42, n = 38, at = [0, -1.6, 0] },
+  { row = "eruption", t = 4, every = 1, n = 2, gain = 0.5, pitch = 0.7 },
+  { row = "eruption", t = 6, every = 1, n = 4, gain = 1.0, pitch = 0.7 },
+  { row = "eruption", t = 10, every = 1, n = 3, gain = 0.5, pitch = 0.7 },
+]
+
+[[scene]]
+name = "eruption"
+say = "A vent erupts close by"
+seconds = 18
+big = "eruption"
+hold = [
+  { row = "breeze", at = [[0, 0.05]] },
+  { row = "lava", at = [[0, 0.1], [5, 0.1], [7, 0.45]] },
+]
+play = [
+  { row = "eruption", t = 3, every = 1, n = 3, gain = 0.4, pitch = 0.75 },
+  { row = "eruption", t = 6, every = 1, n = 10, gain = 1.2 },
+  { row = "step.stone", t = 1, every = 0.36, n = 40, at = [0, -1.6, 0] },
+]
+
+[[scene]]
+name = "meteorite"
+say = "A meteorite strikes"
+seconds = 14
+big = "thunder"
+hold = [{ row = "breeze", at = [[0, 0.05]] }, { row = "crickets", at = [[0, 0.5]] }]
+play = [
+  { row = "eruption", t = 5, gain = 1.4, pitch = 0.7 },
+  { row = "thunder", t = 5, gain = 1.2, pitch = 0.8 },
+]
+
+[[scene]]
+name = "ship"
+say = "Aboard a ship in space: a meteoroid holes the hull"
+seconds = 22
+big = "boiler.burst"
+room = [0.9, 3]
+music = "space"
+hold = [{ row = "ship.engine", at = [[0, 0.2], [12, 0.2], [13, 0]] }]
+play = [
+  { row = "ship.alarm", t = 3, every = 1, n = 7, gain = 0.63, dull = 0.75 },
+  { row = "boiler.burst", t = 10, pitch = 0.8, gain = 0.63, dull = 0.75 },
+  { row = "dig.metal", t = 10, pitch = 0.6, gain = 0.63, dull = 0.75 },
+  { row = "ship.leak", t = 11, every = 1, n = 10, gain = 0.63, dull = 0.75 },
+  { row = "step.metal", t = 14, every = 0.36, n = 16, gain = 0.63, dull = 0.75, at = [0, -1.6, 0] },
+]
+
+[[scene]]
+name = "great-storm"
+say = "In the great storm of a gas planet"
+seconds = 20
+big = "thunder.near"
+hold = [
+  { row = "wind", at = [[0, 0.95]] },
+  { row = "wind.storm", at = [[0, 1]] },
+  { row = "wind.deep", at = [[0, 0.45]] },
+]
+play = [
+  { row = "thunder", t = 5, gain = 1.3 },
+  { row = "thunder.near", t = 5, gain = 1.1 },
+  { row = "thunder", t = 12, gain = 0.8 },
+  { row = "ship.alarm", t = 14, every = 1, n = 4 },
+]
+
+[[scene]]
+name = "river"
+say = "Along a river, past a waterfall"
+seconds = 18
+hold = [
+  { row = "breeze", at = [[0, 0.04]] },
+  { row = "water.flow", at = [[0, 0.3], [6, 0.55], [18, 0.4]] },
+  { row = "water.fall", at = [[0, 0], [6, 0.1], [12, 0.6], [18, 0.2]] },
+  { row = "rustle", at = [[0, 0.1]] },
+]
+play = [
+  { row = "step.gravel", t = 1, every = 0.42, n = 38, at = [0, -1.6, 0] },
+  { row = "bird", t = 1.5, every = 2.6, n = 6, at = [8, 5, 14] },
+  { row = "frog.croak", t = 4, every = 5, n = 3, at = [5, -1, 6] },
+  { row = "heron.croak", t = 8, at = [-9, 2, 14] },
+  { row = "splash", t = 15 },
+]
+
+[[scene]]
+name = "europa"
+say = "Under Europa's ice, and something large is near"
+seconds = 22
+big = "sea.deep"
+hold = [{ row = "underwater", at = [[0, 0.6]], dull = 0.8 }]
+play = [
+  { row = "sea.call", t = 2, every = 5, n = 2, gain = 0.8, dull = 0.8, at = [10, 2, 14] },
+  { row = "sea.deep", t = 11, dull = 0.8, at = [-20, -10, 55] },
+  { row = "ice.creak", t = 18, dull = 0.8, at = [6, 14, 6] },
+]
+
+[[scene]]
+name = "luna"
+say = "A walk on Luna in a suit"
+seconds = 18
+music = "luna"
+hold = [{ row = "suit.air", at = [[0, 0.5]] }]
+play = [
+  { row = "step.dust", t = 1, every = 0.6, n = 26, gain = 0.5, dull = 1, at = [0, -1.6, 0] },
+  { row = "rock.settle", t = 8, gain = 0.5, dull = 1, at = [4, -1.6, 8] },
+  { row = "jet", t = 13, every = 0.2, n = 10 },
+]
+
+[[scene]]
+name = "hall"
+say = "A hall with a hundred machines"
+seconds = 16
+room = [0.4, 18]
+hold = [
+  { row = "furnace.burn", at = [[0, 0.7]] },
+  { row = "dynamo.hum", at = [[0, 0.7]] },
+  { row = "crusher.grind", at = [[0, 0.7]] },
+  { row = "gear.whir", at = [[0, 0.7]] },
+]
+play = [
+  { row = "hammer.strike", t = 0.0, every = 1.3, n = 11, at = [-11, 0, -7] },
+  { row = "steam.chuff", t = 0.0, every = 0.7, n = 21, at = [-11, 0, -7] },
+  { row = "hammer.strike", t = 0.03, every = 1.3, n = 11, at = [-4, 0, -2] },
+  { row = "steam.chuff", t = 0.03, every = 0.7, n = 21, at = [-4, 0, -2] },
+  { row = "hammer.strike", t = 0.06, every = 1.3, n = 11, at = [3, 0, 3] },
+  { row = "steam.chuff", t = 0.06, every = 0.7, n = 21, at = [3, 0, 3] },
+  { row = "hammer.strike", t = 0.09, every = 1.3, n = 11, at = [10, 0, 8] },
+  { row = "steam.chuff", t = 0.09, every = 0.7, n = 21, at = [10, 0, 8] },
+  { row = "hammer.strike", t = 0.12, every = 1.3, n = 11, at = [-6, 0, -4] },
+  { row = "steam.chuff", t = 0.12, every = 0.7, n = 21, at = [-6, 0, -4] },
+  { row = "hammer.strike", t = 0.15, every = 1.3, n = 11, at = [1, 0, 1] },
+  { row = "steam.chuff", t = 0.15, every = 0.7, n = 21, at = [1, 0, 1] },
+  { row = "hammer.strike", t = 0.18, every = 1.3, n = 11, at = [8, 0, 6] },
+  { row = "steam.chuff", t = 0.18, every = 0.7, n = 21, at = [8, 0, 6] },
+  { row = "hammer.strike", t = 0.21, every = 1.3, n = 11, at = [-8, 0, -6] },
+  { row = "steam.chuff", t = 0.21, every = 0.7, n = 21, at = [-8, 0, -6] },
+  { row = "hammer.strike", t = 0.24, every = 1.3, n = 11, at = [-1, 0, -1] },
+  { row = "steam.chuff", t = 0.24, every = 0.7, n = 21, at = [-1, 0, -1] },
+  { row = "hammer.strike", t = 0.27, every = 1.3, n = 11, at = [6, 0, 4] },
+  { row = "steam.chuff", t = 0.27, every = 0.7, n = 21, at = [6, 0, 4] },
+  { row = "hammer.strike", t = 0.3, every = 1.3, n = 11, at = [-10, 0, 9] },
+  { row = "steam.chuff", t = 0.3, every = 0.7, n = 21, at = [-10, 0, 9] },
+  { row = "hammer.strike", t = 0.33, every = 1.3, n = 11, at = [-3, 0, -3] },
+  { row = "steam.chuff", t = 0.33, every = 0.7, n = 21, at = [-3, 0, -3] },
+  { row = "hammer.strike", t = 0.36, every = 1.3, n = 11, at = [4, 0, 2] },
+  { row = "steam.chuff", t = 0.36, every = 0.7, n = 21, at = [4, 0, 2] },
+  { row = "hammer.strike", t = 0.39, every = 1.3, n = 11, at = [11, 0, 7] },
+  { row = "steam.chuff", t = 0.39, every = 0.7, n = 21, at = [11, 0, 7] },
+  { row = "hammer.strike", t = 0.42, every = 1.3, n = 11, at = [-5, 0, -5] },
+  { row = "steam.chuff", t = 0.42, every = 0.7, n = 21, at = [-5, 0, -5] },
+  { row = "hammer.strike", t = 0.45, every = 1.3, n = 11, at = [2, 0, 0] },
+  { row = "steam.chuff", t = 0.45, every = 0.7, n = 21, at = [2, 0, 0] },
+  { row = "hammer.strike", t = 0.48, every = 1.3, n = 11, at = [9, 0, 5] },
+  { row = "steam.chuff", t = 0.48, every = 0.7, n = 21, at = [9, 0, 5] },
+  { row = "hammer.strike", t = 0.51, every = 1.3, n = 11, at = [-7, 0, -7] },
+  { row = "steam.chuff", t = 0.51, every = 0.7, n = 21, at = [-7, 0, -7] },
+  { row = "hammer.strike", t = 0.54, every = 1.3, n = 11, at = [0, 0, -2] },
+  { row = "steam.chuff", t = 0.54, every = 0.7, n = 21, at = [0, 0, -2] },
+  { row = "hammer.strike", t = 0.57, every = 1.3, n = 11, at = [7, 0, 3] },
+  { row = "steam.chuff", t = 0.57, every = 0.7, n = 21, at = [7, 0, 3] },
+  { row = "hammer.strike", t = 0.6, every = 1.3, n = 11, at = [-9, 0, 8] },
+  { row = "steam.chuff", t = 0.6, every = 0.7, n = 21, at = [-9, 0, 8] },
+  { row = "hammer.strike", t = 0.63, every = 1.3, n = 11, at = [-2, 0, -4] },
+  { row = "steam.chuff", t = 0.63, every = 0.7, n = 21, at = [-2, 0, -4] },
+  { row = "hammer.strike", t = 0.66, every = 1.3, n = 11, at = [5, 0, 1] },
+  { row = "steam.chuff", t = 0.66, every = 0.7, n = 21, at = [5, 0, 1] },
+  { row = "hammer.strike", t = 0.69, every = 1.3, n = 11, at = [-11, 0, 6] },
+  { row = "steam.chuff", t = 0.69, every = 0.7, n = 21, at = [-11, 0, 6] },
+  { row = "step.metal", t = 2, every = 0.42, n = 30, at = [0, -1.6, 0] },
+  { row = "dial.alarm", t = 9, every = 1, n = 5, at = [6, 0, 8] },
+]

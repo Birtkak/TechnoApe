@@ -210,6 +210,12 @@ pub(crate) fn shake(loud: f32, t: f64) -> [f64; 2] {
 
 impl App {
     pub(crate) fn told_liftoff(&mut self, t: Told) {
+        // (its engines catch as the last seconds begin)
+        if let Told::Count { body, left: LIT_S } = t {
+            if let Some(s) = self.rigid.get(&body) {
+                self.audio.play("ship.ignite", Some(s.pose(Instant::now()).0), 1.0, 1.0, false);
+            }
+        }
         if let Some((row, pitch)) = self.liftoff.told(t, Instant::now()) {
             self.audio.play(row, None, 1.0, pitch, false);
         }
