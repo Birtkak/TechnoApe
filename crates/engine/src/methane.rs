@@ -41,11 +41,8 @@ pub fn shower(seed: u64, d: DVec3, r: f64, t: f64) -> f64 {
 
 /// How hard it rains methane at `p` (shared coordinates): 0 on every world without lakes of it.
 pub fn rain(w: &World, p: DVec3) -> f64 {
-    let bi = w.frame_at(p);
-    let b = &w.bodies[bi];
-    if b.lakes.is_none() || !b.air {
-        return 0.0;
-    }
+    // (between two worlds it is in the frame of none)
+    let Some(b) = w.bodies.get(w.frame_at(p)).filter(|b| b.lakes.is_some() && b.air) else { return 0.0 };
     let r = p - b.centre;
     // (it falls from haze some 600 m up)
     if r.length() > b.radius + 600.0 { 0.0 } else { shower(w.bodies[0].baked_seed().unwrap_or(0), r.normalize(), b.radius, w.time) }
@@ -77,5 +74,13 @@ mod tests {
         let share = n / (60.0 * dirs.len() as f64);
         assert!((0.05..0.4).contains(&share), "{share} of the world is wet");
         assert!(pole / 0.23 > 3.0 * belt / 0.5, "poles {pole}, belt {belt}");
+    }
+    /// Between two worlds, in no world's frame, there is no rain (and no crash: bugs/2026-12-24_04-18-49-crash).
+    #[test]
+    fn no_rain_between_the_worlds() {
+        let w = World::new(64, 32, 5);
+        let far = w.bodies[0].centre + DVec3::Y * 1e7;
+        assert_eq!(w.frame_at(far), crate::world::INERTIAL);
+        assert_eq!(rain(&w, far), 0.0);
     }
 }
