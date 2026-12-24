@@ -18,6 +18,10 @@ fn told(l: &L) -> String {
 
 /// `ships::built`'s ship hanging 300 m under the clouds of Uranus with player 0 on its roof, a craft of kind `k` in hand.
 fn at_uranus(k: usize) -> (Server, L, usize) {
+    at_giant("uranus", k)
+}
+
+fn at_giant(name: &str, k: usize) -> (Server, L, usize) {
     let (tx, rx) = channel();
     let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
     let (l, sv) = local();
@@ -33,7 +37,7 @@ fn at_uranus(k: usize) -> (Server, L, usize) {
     l.send(ToServer::Input(Input { jump: true, ..Default::default() }));
     run(&mut s, 3.0);
     l.send(ToServer::Input(Input::default()));
-    let uranus = s.world.find("uranus").unwrap();
+    let uranus = s.world.find(name).unwrap();
     let way = DVec3::new(0.8, 0.5, 0.3).normalize();
     let p = s.world.bodies[uranus].centre + way * (s.world.bodies[uranus].radius - 300.0);
     let v = s.world.deep_at(p).unwrap().vel;
@@ -157,10 +161,11 @@ fn a_weaker_hull_is_crushed_in_the_seas() {
     assert!(s.rovers.list.is_empty() && s.clients[0].vitals.dead.is_some(), "{}", told(&l));
 }
 
-/// Who left the server in its craft deep down sits in it again when back.
+/// Who left the server in its craft deep down sits in it again when back, on Jupiter too, whose air goes far faster than any rover may; one who only fell
+/// there does not.
 #[test]
 fn one_who_comes_back_sits_in_the_craft_again() {
-    let (mut s, l, _) = at_uranus(7);
+    let (mut s, l, _) = at_giant("jupiter", 7);
     let fwd = out(&s);
     l.send(ToServer::Rover(Order::Launch { fwd }));
     s.tick();
@@ -169,12 +174,52 @@ fn one_who_comes_back_sits_in_the_craft_again() {
     s.tick();
     s.clients[0].creative = false;
     steer(&mut s, &l, id, -100, 60.0);
-    let save = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    assert!(s.rovers.list[0].at.vel.length() > 200.0);
+    let mut save = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
     let (tx, rx) = channel();
+    let other = save.players[0].clone();
+    save.players.push(crate::save::Saved { name: "faller".into(), pos: (DVec3::from_array(other.pos) + DVec3::X * 40.0).to_array(), ..other });
     let mut back = Server::from_save(save, rx);
     let (l, sv) = local();
     tx.send(sv).unwrap();
     l.send(ToServer::hello("ape".into()));
     run(&mut back, 3.0);
     assert!(back.clients[0].rides && back.rovers.list[0].seats[0] == Some(back.clients[0].player.id) && back.clients[0].vitals.dead.is_none(), "{}", told(&l));
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("faller".into()));
+    run(&mut back, 0.5);
+    assert!(!back.clients[1].rides);
+}
+
+/// A craft hung under a ship's side is not left in the ground the ship lands on, and one in its hold is not got into on the way.
+#[test]
+fn a_hung_craft_is_set_down_where_it_fits() {
+    let (mut s, l, _) = at_uranus(7);
+    let fwd = out(&s);
+    l.send(ToServer::Rover(Order::Launch { fwd }));
+    s.tick();
+    let (ship, d) = s.rovers.list[0].aboard.unwrap();
+    // (its foot three blocks under the middle of the hull's floor, where the pad's rock is)
+    let (_, air) = on_land(&s);
+    let ground = Block { pos: air.pos - glam::IVec3::Z * 4, ..air };
+    let low = s.world.block_centre(ground);
+    for (x, y, z) in (-3..=3).flat_map(|x| (-3..=3).flat_map(move |y| (-1..=3).map(move |z| (x, y, z)))) {
+        s.world.set_block(Block { pos: ground.pos + glam::IVec3::new(x, y, z), ..ground }, BLOCKS.id("stone"));
+    }
+    s.rovers.list[0].aboard = Some((ship, d));
+    s.unload_rovers(ship, |_| low, glam::DQuat::IDENTITY);
+    let at = s.rovers.list[0].at.pos;
+    assert!(s.rovers.list[0].aboard.is_none() && depths::fits(&s.world, at) && (3.0..12.0).contains(&at.distance(low)), "{} m up", at.distance(low));
+    // in the hold
+    let b = s.world.rigid.get(ship).unwrap();
+    let inside = engine::rover::Drive { pos: DVec3::new(2.5, 2.5, 2.0), up: DVec3::Z, fwd: DVec3::X, vel: DVec3::ZERO, steer: 0.0, on: true };
+    let there = inside.out_of(b);
+    let r = &mut s.rovers.list[0];
+    (r.aboard, r.at) = (Some((ship, inside)), there);
+    let id = r.id;
+    on_roof(&mut s);
+    l.send(ToServer::Rover(Order::Ride(id)));
+    s.tick();
+    assert!(!s.clients[0].rides && s.rovers.list[0].aboard.is_some(), "{}", told(&l));
 }

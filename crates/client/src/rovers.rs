@@ -19,7 +19,7 @@ const HEARD: f64 = 40.0;
 /// A rover near.
 pub(crate) struct Near {
     seen: Seen,
-    /// Where it was drawn when it was last told of, and when that was.
+    /// Where it was drawn when it was last told of, and when that was (`App::posed_at`, as the ships: side by side they are drawn at one moment).
     from: Drive,
     at: Instant,
     /// Where it was drawn last frame, how fast it goes now (m/s, drawn), and the metres its wheels rolled.
@@ -123,7 +123,7 @@ impl App {
             // (the air of a gas planet carries it some 20 m a tick)
             let from = drawn.filter(|d| s.aboard.is_none() && d.pos.distance(s.at.pos) < LEAP + 3.0 * s.at.vel.length() / engine::net::TICK_HZ).unwrap_or(s.at);
             let (last, speed, rolled) = was.map_or((from.pos, 0.0, 0.0), |n| (n.last, n.speed, n.rolled));
-            self.rovers.near.insert(s.id, Near { seen: s, from, at: Instant::now(), last, speed, rolled });
+            self.rovers.near.insert(s.id, Near { seen: s, from, at: self.posed_at, last, speed, rolled });
             if s.seats[0] == me && s.aboard.is_none() && !flown(&self.world, &s) {
                 if self.rovers.mine.as_ref().is_none_or(|m| m.id != s.id || m.put != s.put) {
                     self.rovers.mine = Some(Mine { id: s.id, now: s.at, prev: s.at, debt: 0.0, lamp: s.lamp, put: s.put, told: Instant::now(), dust: 0.0 });
@@ -145,7 +145,7 @@ impl App {
             let com = s.body.shape.as_ref().map_or(DVec3::ZERO, |s| s.com);
             return Some(n.seen.at.moved(at + rot * (n.seen.at.pos - com), rot));
         }
-        Some(between(&n.from, &n.seen.at, (n.at.elapsed().as_secs_f64() * engine::net::TICK_HZ).min(1.0)))
+        Some(between(&n.from, &n.seen.at, (self.posed_at.duration_since(n.at).as_secs_f64() * engine::net::TICK_HZ).min(1.0)))
     }
 
     /// The rover this player sits in, and in which seat.
@@ -299,7 +299,8 @@ impl App {
     /// Whether the craft in hand is one that dives, and this player in a gas planet's air.
     fn rover_launches(&self) -> bool {
         let kind = self.inv.get(self.slot).copied().flatten().and_then(|s| r::kind_of(s.item));
-        self.dead.is_none() && !self.hammer && self.seat.is_none() && kind.is_some_and(|k| r::KINDS[k as usize].hold.is_some()) && depths::in_gas(&self.world, self.me.pos)
+        let open = self.aim.is_none() && self.aim_body.is_none() && self.aim_thing.is_none();
+        open && self.dead.is_none() && !self.hammer && self.seat.is_none() && kind.is_some_and(|k| r::KINDS[k as usize].hold.is_some()) && depths::in_gas(&self.world, self.me.pos)
     }
 
     /// Each frame: the rover looked at within reach, nothing before it.
@@ -388,6 +389,8 @@ impl App {
             let (right, up, ahead) = d.axes();
             let went = d.pos - n.last;
             n.last = d.pos;
+            // (in a gas planet by its own way through the air)
+            let went = if flown(&self.world, &n.seen) { depths::own(&self.world, &n.seen.at) * dt } else { went };
             let went = if went.length() > LEAP || n.seen.aboard.is_some() { 0.0 } else { went.dot(ahead) };
             n.rolled += went;
             n.speed += (went / dt.max(1e-3) - n.speed) * (dt * 8.0).min(1.0);

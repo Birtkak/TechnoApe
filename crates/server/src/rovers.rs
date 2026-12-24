@@ -66,11 +66,16 @@ pub(super) struct Rover {
     caught: f64,
     catches: bool,
     full: u64,
+    /// The tick its riders last asked out; the names of the two in it, and of who left the server from it (not saved: a craft nobody moved is found
+    /// where its rider was).
+    asked: u64,
+    names: [String; 2],
+    left: Vec<String>,
 }
 
 impl Rover {
     pub(super) fn new(id: u32, kind: u8, at: Drive, battery: f64) -> Rover {
-        Rover { id, kind, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::KINDS[kind as usize].fast, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0, strain: 0.0, creaks: false, leans: 0, rises: false, stick: Stick::default(), caught: 0.0, catches: false, full: 0 }
+        Rover { id, kind, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::KINDS[kind as usize].fast, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0, strain: 0.0, creaks: false, leans: 0, rises: false, stick: Stick::default(), caught: 0.0, catches: false, full: 0, asked: 0, names: Default::default(), left: Vec::new() }
     }
 
     pub(super) fn row(&self) -> &'static Kind {
@@ -220,6 +225,8 @@ impl Server {
                     "It is lashed down while the ship flies"
                 } else if let Some(free) = r.seats.iter().position(|s| s.is_none()) {
                     r.seats[free] = Some(me);
+                    r.names[free] = self.clients[i].player.name.clone();
+                    r.left.retain(|n| *n != r.names[free]);
                     (r.still, r.allow, r.heard) = (0, 0.0, self.tick);
                     self.clients[i].rides = true;
                     return self.seat_rover(k);
@@ -248,6 +255,14 @@ impl Server {
             }
             Order::Leave => {
                 if let Some(k) = self.rovers.list.iter().position(|r| r.seats.contains(&Some(me))) {
+                    // (a look over a ship's cells is not for every message of a client that sends many)
+                    if self.rovers.list[k].row().hold.is_some() && depths::in_gas(&self.world, self.rovers.list[k].at.pos) {
+                        let r = &mut self.rovers.list[k];
+                        if self.tick < r.asked + PUT_BACK {
+                            return;
+                        }
+                        r.asked = self.tick;
+                    }
                     if self.hang_rover(i, k) {
                         return;
                     }
@@ -358,6 +373,10 @@ impl Server {
                 let there = |id: u32| self.clients.iter().any(|c| c.player.id == id && c.rides && c.seat.is_some() && !c.spectator && c.vitals.dead.is_none());
                 if self.rovers.list[k].seats[s].is_some_and(|id| !there(id)) {
                     let gone = self.rovers.list[k].seats[s].take();
+                    if !self.clients.iter().any(|c| Some(c.player.id) == gone) {
+                        let r = &mut self.rovers.list[k];
+                        r.left.push(std::mem::take(&mut r.names[s]));
+                    }
                     // (dead or taken elsewhere: no seat goes with them)
                     self.clients.iter_mut().filter(|c| Some(c.player.id) == gone).for_each(|c| (c.seat, c.rides) = (None, false));
                 }
@@ -464,7 +483,12 @@ impl Server {
     /// Whether craft k hangs on a ship in a gas planet's air, outside it.
     fn hangs(&self, k: usize) -> bool {
         let r = &self.rovers.list[k];
-        r.aboard.is_some() && r.row().hold.is_some() && self.world.deep_at(r.at.pos).is_some_and(|a| a.over < depths::GAS_TOP)
+        let Some(b) = r.aboard.and_then(|a| self.world.rigid.get(a.0)) else { return false };
+        // (one carried in a hold has a wall most ways it looks, one outside the hull on a side or two)
+        let mid = b.to_local(r.at.pos + r.at.up * 1.1).floor().as_ivec3();
+        let most = b.dims.max_element();
+        let walls = engine::pipes::FACES.iter().filter(|d| (1..most).any(|k| b.solid(mid + **d * k))).count();
+        r.row().hold.is_some() && walls < 5 && self.world.deep_at(r.at.pos).is_some_and(|a| a.over < depths::GAS_TOP)
     }
 
     /// The craft in client i's hand let go into the gas ahead of it, looking along `fwd`: hung on the ship it is by, or adrift.
@@ -490,7 +514,7 @@ impl Server {
         }
         self.rovers.next += 1;
         let mut r = Rover::new(self.rovers.next, kind, d, row.range - used);
-        r.aboard = depths::by_ship(&self.world, d.pos).and_then(|s| Some((s, d.inside(self.world.rigid.get(s)?))));
+        r.aboard = depths::by_ship(&self.world, d.pos).and_then(|s| Some((s, Drive { vel: DVec3::ZERO, ..d }.inside(self.world.rigid.get(s)?))));
         self.rovers.list.push(r);
         self.clients[i].swing = self.clients[i].swing.wrapping_add(1);
     }
@@ -515,6 +539,9 @@ impl Server {
                     }
                     let foot = b.to_world(c.as_dvec3() + DVec3::new(0.5, 0.5, 0.02));
                     let far = (c.as_dvec3() + 0.5).distance(l);
+                    if best.as_ref().is_some_and(|b| b.0.0 == 0 && far >= b.0.1) {
+                        continue;
+                    }
                     let kind = if self.ship_air(foot + r.at.up) { 0 } else if (z + 2..b.dims.z).any(|z| b.solid(glam::IVec3::new(x, y, z))) { 1 } else { 2 };
                     if best.as_ref().is_none_or(|b| (kind, far) < b.0) && !phys::blocked(&self.world, foot) {
                         best = Some(((kind, far), foot));
@@ -522,8 +549,11 @@ impl Server {
                 }
             }
         }
-        let Some((_, foot)) = best else { return false };
-        let to = (b.id, r.at.inside(b));
+        let Some((_, foot)) = best else {
+            self.clients[i].tell(Notice::new(Tone::Care, "rover", "No place to stand there", "Swim along the ship, nearer to its cabin"));
+            return true;
+        };
+        let to = (b.id, Drive { vel: DVec3::ZERO, ..r.at }.inside(b));
         let r = &mut self.rovers.list[k];
         (r.aboard, r.still) = (Some(to), 0);
         let riders = std::mem::take(&mut r.seats);
@@ -537,21 +567,25 @@ impl Server {
         true
     }
 
-    /// Client i, back on the server in the sea or the gas it dived in, sits in its craft again: the one where it was, else the nearest in that planet.
+    /// Client i, back on the server in the sea or the gas it dived in, sits in its craft again: the one it left by, wherever a friend took it, or the one
+    /// where it was.
     pub(super) fn ride_again(&mut self, i: usize) {
-        let p = self.clients[i].phys.pos;
-        let gas = self.world.deep_at(p).map(|a| a.body);
-        let me = self.clients[i].player.id;
-        let free = |r: &Rover| r.row().hold.is_some() && r.aboard.is_none() && r.seats.contains(&None);
-        let near = |r: &Rover| r.at.pos.distance(p) < 3.0 || gas.is_some() && self.world.deep_at(r.at.pos).map(|a| a.body) == gas;
-        let found = (0..self.rovers.list.len()).filter(|k| free(&self.rovers.list[*k]) && near(&self.rovers.list[*k])).min_by(|a, b| {
-            let far = |k: usize| self.rovers.list[k].at.pos.distance(p);
-            far(*a).total_cmp(&far(*b))
-        });
-        let Some(k) = found.filter(|_| self.clients[i].seat.is_none() && self.clients[i].vitals.dead.is_none() && self.world.rigid.deck(p).is_none() && (gas.is_some() || depths::at(&self.world, p).is_some())) else { return };
+        let c = &self.clients[i];
+        let (p, me, name) = (c.phys.pos, c.player.id, &c.player.name);
+        let dived = self.world.deep_at(p).is_some() || depths::at(&self.world, p).is_some();
+        if !dived || c.seat.is_some() || c.spectator || c.vitals.dead.is_some() || self.ships.iter().any(|s| s.riders.contains_key(name)) {
+            return;
+        }
+        let free = |r: &&Rover| r.row().hold.is_some() && r.aboard.is_none() && r.seats.contains(&None);
+        let all = || self.rovers.list.iter().filter(free);
+        let found = all().find(|r| r.left.contains(name)).or_else(|| all().find(|r| r.at.pos.distance(p) < 3.0)).map(|r| r.id);
+        let Some(k) = found.and_then(|id| self.rovers.list.iter().position(|r| r.id == id)) else { return };
+        let name = name.clone();
         let r = &mut self.rovers.list[k];
         let s = r.seats.iter().position(|s| s.is_none()).expect("a free seat");
         r.seats[s] = Some(me);
+        r.left.retain(|n| *n != name);
+        r.names[s] = name;
         (r.still, r.allow, r.heard) = (0, 0.0, self.tick);
         self.clients[i].rides = true;
         self.seat_rover(k);
@@ -647,6 +681,12 @@ impl Server {
             // (a hair over the floor it stood on: the grid's layers are not a metre exactly)
             r.at = Drive { pos: at.pos + at.up * 0.05, ..at };
             r.still = 0;
+            // (one that hung outside the hull where there is ground now: up to where it fits, on the ship if need be)
+            if r.row().hold.is_some() {
+                let up = phys::up(&self.world, r.at.pos);
+                let fits = (0..160).map(|h| r.at.pos + up * (h as f64 * 0.25)).find(|p| depths::fits(&self.world, *p));
+                r.at.pos = fits.unwrap_or(r.at.pos);
+            }
         }
     }
 
@@ -727,7 +767,10 @@ impl Server {
         for r in f {
             let kind = crafts.iter().find(|c| c.0 == r.id).and_then(|c| rover::KINDS.iter().position(|k| k.item == c.1)).unwrap_or(0) as u8;
             let range = rover::KINDS[kind as usize].range;
-            if !r.at.sound() || !(0.0..).contains(&r.battery) || r.id == 0 || r.id > i32::MAX as u32 || self.rovers.list.iter().any(|o| o.id == r.id) {
+            // (in a gas planet the air's own speed is no fault)
+            let gas = r.at.vel.is_finite() && rover::KINDS[kind as usize].hold.is_some() && depths::in_gas(&self.world, r.at.pos);
+            let whole = r.at.sound() || gas && Drive { vel: DVec3::ZERO, ..r.at }.sound();
+            if !whole || !(0.0..).contains(&r.battery) || r.id == 0 || r.id > i32::MAX as u32 || self.rovers.list.iter().any(|o| o.id == r.id) {
                 continue;
             }
             let aboard = r.aboard.filter(|a| a.1.sound() && self.world.rigid.get(a.0).is_some());

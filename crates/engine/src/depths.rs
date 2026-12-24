@@ -126,6 +126,11 @@ fn caught(w: &World, pos: DVec3, up: DVec3) -> usize {
     n
 }
 
+/// Whether a craft whose foot is at `pos` is in no block.
+pub fn fits(w: &World, pos: DVec3) -> bool {
+    caught(w, pos, phys::up(w, pos)) == 0
+}
+
 /// `dt` seconds of a diving craft: as `rover::step`.
 pub fn step(w: &World, r: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
     let (up, g) = phys::pull(w, r.pos);
