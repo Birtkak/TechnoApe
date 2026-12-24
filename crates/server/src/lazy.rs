@@ -3,6 +3,7 @@
 //! a factory there works on with nobody near, [draft]): then its ground is built on a thread of its
 //! own (never the tick, never the global pool) and put in at the start of the tick it is done, a tick the
 //! recording keeps (`Ev::Body`) so a replay puts it in at the same one. The server never lets one go again.
+use engine::notice::{Notice, Tone};
 use super::*;
 
 /// How long a /goto waits for a world being made, ticks: past it the player is told to try again, while the making goes on.
@@ -189,7 +190,7 @@ impl Server {
         self.loads.gotos.retain(|(id, to)| {
             let Some(b) = late(to) else { return true };
             if let Some(c) = clients.iter_mut().find(|c| c.player.id == *id) {
-                c.link.send(ToClient::Chat(not_made(&world.bodies[b].name)));
+                c.tell(Notice::told(Tone::Info, "world", &not_made(&world.bodies[b].name)));
             }
             false
         });
@@ -273,7 +274,7 @@ impl Server {
             c.inv_dirty = true;
         }
         if !std::mem::replace(told, true) {
-            c.link.send(ToClient::Chat(format!("{}'s ground is not in yet: nothing there can be changed", self.world.bodies[b].name)));
+            c.tell(Notice::new(Tone::Care, "world", format!("{} is still being made", self.world.bodies[b].name), "You cannot build there yet"));
         }
         true
     }

@@ -1139,6 +1139,22 @@ Amended by 0533: the list is back as the waypoint menu, opened from the map and 
 one and edits them, and the list adds New waypoint here (at your feet). And by One map (below): Edit and Delete stand on the
 waypoint's card, and the map's own list has the waypoints in place of the key to the menu.
 
+### One way to tell the player something ([draft], 2026-12-24)
+
+The developer: "every system to become more clear and concise that helps the player on what to do", since players of this game cannot search for a guide;
+"all the text for launch and prospecting gets dropped in the chat cluttered". Every text has one place, listed in
+[`../design/telling.md`](../design/telling.md):
+
+- **The chat** is for what players type, answers to commands, who joins or leaves, deaths and sleep. Nothing else writes to it.
+- **A card** (`engine::notice::Notice`, bottom left, three at most, 7 to 14 s) tells what just happened or why a press was refused: a title of at most 32
+  letters and one line of at most 60 on what to do. A card about the same subject replaces the old one. The opened chat keeps them to read back.
+- **The look-at panel** says what a machine that stands still needs next (`factory::Why::needs`), in the words the factory overview counts by.
+- **Prospecting** answers on one card: an arrow that turns as you do, and the distance counted down as you walk; the choice of ore is as before (0600).
+  The compass keeps the way as long as the card is followed, five minutes at most.
+- **A lift-off** speaks on its own panel only; those out of its hearing get one card.
+- Wire: `ToClient::Notice`, `ToClient::Needs`; PROTOCOL 0x7A_003A.
+- Alternatives rejected: a new screen of messages (the developer wants one map and few screens); shorter chat lines (they still push away what players say).
+
 ### One map for all that is far away (ADR 0608, 2026-12-23)
 
 The developer: "our map will be a screen with lots of usecases so the players doesn't need 10 million interfaces", and yes to "all of them" of the

@@ -1,5 +1,6 @@
 //! Server: the vents (`engine::vents`): their eruptions' lava laid, what stands in it burnt, the ground fallen in, those near warned.
 //! Nothing outside a vent's marked area is touched.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::vents::{Phase, Vent, DROPS, WARN_S};
 
@@ -33,7 +34,7 @@ impl Server {
                         for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == b) {
                             let far = v.far((c.phys.pos - self.world.bodies[b].centre).normalize_or_zero(), r);
                             if far < TOLD_M {
-                                c.link.send(ToClient::Chat(warning(&v, far, secs)));
+                                c.tell(warning(&v, far, secs));
                             }
                         }
                     }
@@ -65,8 +66,8 @@ impl Server {
         for c in &mut self.clients {
             let at = self.world.vent_at(c.phys.pos).map(|(b, k, _)| (b, k));
             if let Some((b, k)) = at.filter(|_| at != c.vent && !c.spectator) {
-                let what = if self.world.vents(b)[k].sinks { "Sinking crust: about every two hours the ground drops here and lava floods it" } else { "Vent area: lava comes up here about once an hour and burns what is built" };
-                c.link.send(ToClient::Chat(format!("{what}. Outside its ring on the map every building is safe")));
+                let what = if self.world.vents(b)[k].sinks { "The crust sinks here at times" } else { "Lava comes up here at times" };
+                c.tell(Notice::new(Tone::Care, "vent", what, "Build outside the ring on the map"));
             }
             c.vent = at;
         }
@@ -110,18 +111,15 @@ impl Server {
         for c in &mut self.clients {
             c.link.send(ToClient::Scars(vec![(b as u16, s)]));
             if !v.sinks && self.world.frame_at(c.phys.pos) == b && v.far((c.phys.pos - body.centre).normalize_or_zero(), body.radius) < TOLD_M {
-                c.link.send(ToClient::Chat("The emptied vent falls in".into()));
+                c.tell(Notice::new(Tone::Bad, "vent", "The emptied vent falls in", ""));
             }
         }
     }
 }
 
 /// What a player `far` m from vent `v` is told as it stirs, `secs` s ahead.
-fn warning(v: &Vent, far: f64, secs: f64) -> String {
-    match (v.sinks, far < v.reach) {
-        (false, true) => format!("The ground shakes: this vent erupts in {secs:.0} s. Leave its marked area"),
-        (false, false) => format!("The ground shakes: a vent {far:.0} m from here erupts in {secs:.0} s. You are safe outside its marked area"),
-        (true, true) => format!("The ground groans: the crust here sinks away in {secs:.0} s. Leave the marked area"),
-        (true, false) => format!("The ground groans: {far:.0} m from here the crust sinks away in {secs:.0} s. You are safe outside its marked area"),
-    }
+fn warning(v: &Vent, far: f64, secs: f64) -> Notice {
+    let what = if v.sinks { "The crust sinks" } else { "A vent erupts" };
+    let (tone, todo) = if far < v.reach { (Tone::Bad, "Leave its ring on the map now".to_string()) } else { (Tone::Info, format!("{far:.0} m from here. You are safe")) };
+    Notice::new(tone, "vent", format!("{what} in {secs:.0} s"), todo)
 }

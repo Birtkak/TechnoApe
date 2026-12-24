@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0039;
+pub const PROTOCOL: u32 = 0x7A_003A;
 
 impl ToServer {
     /// This build's first message.
@@ -484,8 +484,24 @@ pub enum ToClient {
     Launches(crate::launches::Overview),
     /// Body `body`'s sea stands `steps` over its rest (ADR 0660 a sea that rises with its water, `world::tide`).
     Tide { body: u16, steps: i32 },
-    /// Body `body`'s edits weigh `kg` over its generated ground (ADR 0661 a body's mass counts what is dug, `world::weight`). Last variant.
+    /// Body `body`'s edits weigh `kg` over its generated ground (ADR 0661 a body's mass counts what is dug, `world::weight`).
     Mass { body: u16, kg: i64 },
+    /// Something happened, or a press did nothing: a card on the screen (`notice`), never a line of the chat.
+    Notice(crate::notice::Notice),
+    /// Why the machine this player looks at (`ToServer::Look`) stands still and the item it is about (0: none), None while it works; to
+    /// that player only, as it changes. Last variant.
+    Needs { at: Block, why: Option<(crate::factory::Why, u16)> },
+}
+
+impl ToClient {
+    /// The words this shows its player, whether as a line of the chat or as a card.
+    pub fn told(&self) -> Option<String> {
+        match self {
+            ToClient::Chat(t) => Some(t.clone()),
+            ToClient::Notice(n) => Some(n.line()),
+            _ => None,
+        }
+    }
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world

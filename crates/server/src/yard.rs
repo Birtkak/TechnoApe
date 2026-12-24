@@ -5,6 +5,7 @@
 //! Its store is a chest kept under a cell of the elevator's column, asking as a pod pad does: the elevator keeps up to `ASKS` stacks of each thing
 //! in it, whoever builds takes from it, and the ships' fuel comes out of it.
 //! shortcut: machines do not work in a yard, as aboard a station: a rigid body's cells are only blocks. What a ship's chests held waits for it.
+use engine::notice::{Notice, Tone};
 use super::*;
 use crate::ships::{bring, fitted, Moored, Ship};
 use engine::blocks::AIR;
@@ -197,7 +198,7 @@ impl Server {
             let (to, look) = (r.to_world(o.as_dvec3() + STAND), r.rot * DVec3::X);
             for i in fell {
                 self.put(i, to, look);
-                self.clients[i].link.send(ToClient::Chat("Your line draws you back to the yard.".into()));
+                self.clients[i].tell(Notice::new(Tone::Info, "yard", "Back to the yard", "Your safety line pulls you in"));
             }
         }
     }
@@ -307,7 +308,7 @@ impl Server {
         // (a building plan or a drawn one in hand: `cranes`)
         if let Some(line) = self.plan_in_yard(i, k, at) {
             if !line.is_empty() {
-                self.clients[i].link.send(ToClient::Chat(line));
+                self.clients[i].tell(Notice::told(Tone::Info, "yard", &line));
             }
             return true;
         }
@@ -346,7 +347,7 @@ impl Server {
             }
         };
         if let Some(line) = line {
-            self.clients[i].link.send(ToClient::Chat(line));
+            self.clients[i].tell(Notice::told(Tone::Info, "yard", &line));
         }
         true
     }
@@ -490,15 +491,15 @@ impl Server {
         kept.retain(|l| l.fuel > 0.0 || !l.chests.is_empty() || !l.furnaces.is_empty() || !l.charge.is_empty());
         self.ships.push(s);
         self.sit_helm(i, self.ships.len() - 1);
-        let more = if craft.orbit { "It is too big to land: it stays in orbit, and a small ship takes you down." } else { "It is light enough to land." };
-        let air = if craft.air { "" } else { " No life support aboard: keep your space suit on." };
-        Ok(format!("Aboard: {} blocks, {:.0} t. {more}{air} The tanks fill from the yard's store. Map key: fly somewhere, or set it down again to build on. Jump: cast off.", blocks.len(), craft.dry / 1000.0))
+        let more = if craft.orbit { "Too big to land: it stays in orbit." } else { "It can land." };
+        let air = if craft.air { "" } else { " No air aboard: keep your suit on." };
+        Ok(format!("You are aboard. {more}{air}"))
     }
 
     /// Ship k, docked in its place in its yard, set down there as part of it, to build on; client i is its pilot.
     pub(super) fn lay_up(&mut self, i: usize, k: usize) {
         if let Err(why) = self.set_down(i, k) {
-            self.clients[i].link.send(ToClient::Chat(why.into()));
+            self.clients[i].tell(Notice::told(Tone::Care, "yard", why));
         }
     }
 
@@ -556,7 +557,7 @@ impl Server {
         self.world.rigid.decks.retain(|d| *d != s.body);
         self.ships.remove(k);
         self.stand_by(i, seat);
-        self.clients[i].link.send(ToClient::Chat("Set down in the yard: build on it, and use the cockpit to take it out again.".into()));
+        self.clients[i].tell(Notice::new(Tone::Good, "yard", "The ship is in the yard", "Build on it. Its cockpit takes it out again"));
         Ok(())
     }
 

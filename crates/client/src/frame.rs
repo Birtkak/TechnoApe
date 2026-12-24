@@ -1470,16 +1470,6 @@ pub(crate) fn aurora_seen(planes: &[Vec4; 6], ctr: Vec3, rot: [Vec3; 3], sun: Ve
     false
 }
 
-/// A prospecting strike's answer (`ToClient::Prospect`), a chat line an ore ("Iron 200m EAST, 21m DOWN", `ore::Find::text`, drawn in
-/// the ore's own colour: `hud::chat_colour`); with nothing within `reach` m, that, and what to do.
-pub(crate) fn prospect_lines(ore: &str, reach: u32, finds: &[engine::ore::Find]) -> Vec<String> {
-    if finds.is_empty() {
-        let name = engine::ore::SOUGHT.iter().find(|s| s.gives == ore).map_or("ore".to_string(), |s| s.name.to_lowercase());
-        return vec![format!("No {name} within {reach}m. Walk on and strike again.")];
-    }
-    finds.iter().map(|f| f.text()).collect()
-}
-
 /// The sky's colour and the light's shares under dust of optical depth `tau` overhead (ADR 0339): (the sky,
 /// the sun's direct light, the sky's light). The sun's beam keeps exp(-tau); the sky's light, scattered on down through
 /// the dust, keeps exp(-tau / 2) and turns a brown grey of the sky's own brightness as the dust thickens.
@@ -1708,15 +1698,6 @@ mod tests {
         assert!(!super::view_complete(1, 0, 11), "a visible chunk still pending");
         assert!(!super::view_complete(0, 1, 11), "a ray-tracing build pending");
         assert!(!super::view_complete(0, 0, 10), "before the first walk");
-    }
-
-    #[test]
-    fn a_prospect_says_metres_and_ways() {
-        let find = |ore: &str, way, down| engine::ore::Find { ore: ore.into(), way, down, wet: false };
-        let two = [find("iron", Some((92, 200)), 21), find("coal", None, 9)];
-        assert_eq!(super::prospect_lines("", 1280, &two), ["Iron 200m EAST, 21m DOWN", "Coal 9m DOWN"]);
-        assert_eq!(super::prospect_lines("iron", 1280, &[]), ["No iron within 1280m. Walk on and strike again."]);
-        assert_eq!(super::prospect_lines("", 1280, &[]), ["No ore within 1280m. Walk on and strike again."]);
     }
 
     use super::*;

@@ -53,7 +53,7 @@ fn io_burns_a_space_suit_through_and_not_a_belt_suit() {
         s.clients[0].rad_rate * engine::sky::DAY
     };
     let (thin, thick) = (rate(&mut s, "space suit"), rate(&mut s, "belt suit"));
-    let told = drain(&c).into_iter().filter(|m| matches!(m, ToClient::Chat(t) if t.contains("radiation belts"))).count();
+    let told = drain(&c).into_iter().filter(|m| m.told().is_some_and(|t| t.contains("Deadly radiation here"))).count();
     println!("Io, mSv a day: {thin:.0} in a space suit, {thick:.0} in a belt suit; told {told} times");
     assert!(thin > 2000.0 && thick < 0.15 * thin, "{thin} {thick}");
     assert_eq!(told, 1);

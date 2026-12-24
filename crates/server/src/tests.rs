@@ -314,7 +314,7 @@ fn vitals_of(got: &[ToClient]) -> Vec<(u8, u8, Option<String>)> {
 }
 
 fn chats(got: &[ToClient]) -> Vec<String> {
-    got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t.clone()) } else { None }).collect()
+    got.iter().filter_map(|m| m.told()).collect()
 }
 
 /// The crucible's tests (ADR 0141): `n` survival players on land beside a campfire two cells off

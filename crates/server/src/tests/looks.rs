@@ -138,7 +138,7 @@ fn look_sets_refuses_and_lists() {
     let say = |s: &mut Server, l: &Link<ToServer, ToClient>, t: &str| {
         l.send(ToServer::Chat(t.into()));
         s.tick();
-        drain(l).into_iter().filter_map(|m| if let ToClient::Chat(c) = m { Some(c) } else { None }).collect::<Vec<_>>().join("\n")
+        drain(l).into_iter().filter_map(|m| m.told()).collect::<Vec<_>>().join("\n")
     };
     let a = id(&s, "anna");
     let answer = say(&mut s, &anna, "/look");
@@ -303,6 +303,6 @@ fn players_lists_who_is_online() {
     drain(&anna);
     anna.send(ToServer::Chat("/players".into()));
     s.tick();
-    let answer = drain(&anna).into_iter().filter_map(|m| if let ToClient::Chat(c) = m { Some(c) } else { None }).collect::<Vec<_>>().join("\n");
+    let answer = drain(&anna).into_iter().filter_map(|m| m.told()).collect::<Vec<_>>().join("\n");
     assert!(answer.contains("2 online") && answer.contains("anna") && answer.contains("bo"), "{answer}");
 }

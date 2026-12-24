@@ -5,6 +5,7 @@
 //! Down on the ground with nobody aboard it packs back into its block where the basket stands. Every cell of it, basket and
 //! envelope, meets the land. Saved with the world (`Save::balloons`): loaded with a rider aboard, it hangs where it was until
 //! someone stands at its basket (its rider, back where the save put them), who is put back aboard; loaded empty, it comes down.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::balloon::Flight;
 use engine::recipes::mass;
@@ -77,7 +78,7 @@ impl Server {
         let tank = ITEMS.named(TANK).expect("the hydrogen tank is an item");
         let held = c.slots.get(k).copied().flatten().filter(|s| s.item == tank);
         if held.is_none() && !c.creative {
-            c.link.send(ToClient::Chat("the balloon needs a hydrogen tank in hand to fill it".into()));
+            c.tell(Notice::new(Tone::Care, "balloon", "The balloon is empty", "Use it with a hydrogen tank in hand"));
             return;
         }
         // room for it first: the body where it would stand, refused if a cell of it is in the land
@@ -91,7 +92,7 @@ impl Server {
         if self.meets(&body, phys::up(&self.world, floor), DVec3::ZERO) {
             self.world.rigid.remove(id);
             self.world.set_block(at, BLOCKS.id("balloon"));
-            self.clients[i].link.send(ToClient::Chat("no room to fill the balloon: it needs 9 x 9 x 12 m clear over it".into()));
+            self.clients[i].tell(Notice::new(Tone::Care, "balloon", "No room to fill the balloon", "Clear 9 by 9 blocks, 12 high"));
             return;
         }
         let c = &self.clients[i];
@@ -198,7 +199,7 @@ impl Server {
                     let b0 = &self.world.bodies[self.world.block_at(p).body as usize];
                     let line = report(&air, (p - b0.centre).length() - b0.sea.map_or(b0.radius, |s| b0.layer_r(s)), v.dot(up), &f);
                     if let Some(c) = self.clients.iter().find(|c| Some(c.player.id) == rider_id) {
-                        c.link.send(ToClient::Chat(line));
+                        c.tell(Notice::told(Tone::Info, "balloon", &line));
                     }
                 }
             }
@@ -258,7 +259,7 @@ impl Server {
         let p = self.world.block_centre(at);
         let line = engine::gravimeter::read(&self.world, &mut self.grav, at).line(p - self.world.bodies[at.body as usize].centre, engine::phys::up(&self.world, p));
         if let Some(c) = self.clients.iter().find(|c| c.player.id == id) {
-            c.link.send(ToClient::Chat(line));
+            c.tell(Notice::told(Tone::Info, "balloon", &line));
         }
     }
 

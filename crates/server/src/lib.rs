@@ -276,6 +276,11 @@ fn looks_listed(dir: &std::path::Path) -> Vec<String> {
 }
 
 impl Client {
+    /// A card on this player's screen (`engine::notice`); the chat is for what players type and the answers to commands.
+    pub(crate) fn tell(&self, n: engine::notice::Notice) {
+        self.link.send(ToClient::Notice(n));
+    }
+
     /// Whether it asked for something dear less than `ticks` ago; if not, it does now. A hand is never this fast, a changed client can be.
     fn busy(&mut self, now: u64, ticks: u64) -> bool {
         let busy = now < self.busy_to;
@@ -379,6 +384,8 @@ struct Client {
     told_cable: Option<(f32, f32, f32, u8, f32)>,
     /// A machine's reading it was last sent of its look (`ToClient::Gauge`, [draft]).
     told_gauge: Option<engine::cooling::Gauge>,
+    /// Why the machine it looks at stands still, as last sent (`ToClient::Needs`).
+    told_needs: Option<(engine::factory::Why, u16)>,
     /// The screen whose panel it has open ([draft], `ToClient::Screen`).
     screen: Option<Block>,
     /// The factory overview it has open (ADR 0592, `ToServer::Factory`): on which body, None the nearest; and the tick it was last told.
