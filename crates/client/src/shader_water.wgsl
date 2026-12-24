@@ -527,6 +527,8 @@ fn under_murk(rel: vec3f, c: vec4f) -> vec4f {
     let far = length(rel);
     let eye = length(ctr);
     let at = length(rel - ctr);
+    // (another world's water: Terra's was tinted by the nearest such air, Venus's orange, from millions of metres off)
+    if (at > ground + g.murk[3].y) { return c; }
     // (metres of the way that lie over the deck's foot, and in the deck)
     let climb = max(eye - at, 0.1);
     let over = far * clamp((eye - ground - g.murk[3].x) / climb, 0.0, 1.0);
