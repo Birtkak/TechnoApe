@@ -36,8 +36,33 @@ impl State {
     }
 }
 
-/// The ages an entry may belong to (docs/design/progression.md).
+/// The ages an entry may belong to (docs/design/progression.md); past the last, landing on Luna, each world has a part of its own (`world`).
 pub const AGES: [&str; 4] = ["steam", "electric", "compute", "space"];
+
+/// The world an entry's `age` names, when it is no age but a body's own part of the journal: its row in data/bodies.toml.
+pub fn world(age: &str) -> Option<usize> {
+    BODIES.iter().position(|b| b.name == age)
+}
+
+/// How far on an entry's `age` is: the ages in order, then the worlds' parts together (the file's order tells them apart); None: recipes.
+pub fn rank(age: &str) -> Option<usize> {
+    AGES.iter().position(|a| *a == age).or(world(age).map(|_| AGES.len()))
+}
+
+/// The bodies as they are listed: the planets from the sun outwards, each with its moons after it, nearest first.
+pub fn worlds() -> Vec<usize> {
+    let far = |b: usize| match (BODIES[b].sun, BODIES[b].orbit) {
+        // (the sun's distance is told in the body's own radii)
+        (Some(s), _) => s / BODIES[b].size.unwrap_or(1.0),
+        (_, o) => o.map_or(0.0, |o| o.0),
+    };
+    let round = |p: Option<usize>| {
+        let mut v: Vec<usize> = (0..BODIES.len()).filter(|&b| BODIES[b].parent == p).collect();
+        v.sort_by(|&a, &b| far(a).total_cmp(&far(b)));
+        v
+    };
+    round(None).into_iter().flat_map(|p| std::iter::once(p).chain(round(Some(p)))).collect()
+}
 
 /// What raises an entry, resolved at load.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -230,7 +255,7 @@ fn ticked_at(entries: &[Entry]) -> HashMap<Place, Vec<usize>> {
 }
 
 impl Journal {
-    /// Reads and checks the entries: names unique, an age of `AGES`, words in every text, every trigger of a
+    /// Reads and checks the entries: names unique, an age of `AGES` or a body's name, words in every text, every trigger of a
     /// kind built so far naming a block or item there is, every `points_at` another entry, a `group` one of the
     /// file's, an `icon` a block or item, and an `at` a cell no other entry of its age stands on.
     pub fn parse(text: &str, items: &Items) -> Result<Journal, String> {
@@ -258,8 +283,8 @@ impl Journal {
             if r.name.is_empty() || index(&r.name) != Some(k) {
                 return Err(at("a name, used once".into()));
             }
-            if !AGES.contains(&r.age.as_str()) {
-                return Err(at(format!("age '{}' is none of {}", r.age, AGES.join(", "))));
+            if rank(&r.age).is_none() {
+                return Err(at(format!("age '{}' is none of {}, nor a body of data/bodies.toml", r.age, AGES.join(", "))));
             }
             if [&r.title, &r.question, &r.text].iter().any(|s| s.trim().is_empty()) {
                 return Err(at("a title, a question and a text".into()));
@@ -547,12 +572,32 @@ mod tests {
         assert_eq!(j.entries.iter().map(|e| e.main).collect::<Vec<_>>(), [true, false]);
         let j = &*JOURNAL;
         let main = |n: &str| j.entries[j.index(n).unwrap_or_else(|| panic!("no entry {n}"))].main;
-        assert!(main("flint") && main("circuit") && !main("crusher") && !main("chest"));
+        assert!(main("flint") && main("circuit") && main("crusher") && !main("sawmill") && !main("chest"));
         assert!(j.entries.iter().filter(|e| e.age == "recipes").all(|e| !e.main));
         for (k, e) in j.entries.iter().enumerate().filter(|(_, e)| e.main) {
             let from: Vec<&Entry> = j.entries.iter().filter(|f| f.points_at.contains(&k)).collect();
             assert!(from.is_empty() || from.iter().any(|f| f.main), "{}: led to by optional entries only", e.name);
         }
+    }
+
+    /// The Space Age ends with the landing on Luna; past it each world has a part of its own (the developer's report 39, 2026-12-23), which
+    /// a landing there or a thing made for it begins.
+    #[test]
+    fn space_ends_on_luna_and_each_world_has_its_part() {
+        let j = &*JOURNAL;
+        let landing = j.index("luna-landing").unwrap();
+        assert_eq!((rank("steam"), rank("space"), rank("Luna"), rank("Mars"), rank("recipes")), (Some(0), Some(3), Some(4), Some(4), None));
+        assert!(j.entries.iter().filter(|e| e.main && e.age == "space").all(|e| j.index(&e.name).unwrap() <= landing), "Space ends on Luna");
+        assert!(j.entries[landing + 1..].iter().filter(|e| e.main).all(|e| world(&e.age).is_some()), "and the worlds follow");
+        for e in j.entries.iter().filter(|e| e.name != "luna-landing") {
+            if let Some(Place::Body(b)) = e.place() {
+                assert_eq!(world(&e.age), Some(b), "{} stands in its world's part", e.name);
+            }
+        }
+        let names: Vec<&str> = worlds().into_iter().map(|b| BODIES[b].name.as_str()).collect();
+        assert_eq!(names.len(), BODIES.len());
+        let at = |n: &str| names.iter().position(|x| *x == n).unwrap();
+        assert!(at("Mercury") < at("Venus") && at("Venus") < at("Terra") && at("Terra") + 1 == at("Luna") && at("Luna") < at("Mars") && at("Mars") < at("Jupiter"), "{names:?}");
     }
 
     /// A line on a map crosses no node (the book's `wire`): an entry leads to one of its age in its own column

@@ -51,19 +51,21 @@ The full plan, with dates and the decision behind each step, is in
 | **The Monolith** | A dark tower 1,000 m tall near the start of every new world, carved with signs that glow · nothing can dig it or get in |
 | **The deep world** | Mantle and liquid metal core · gravity and pressure from each body's mass · rock that forms by pressure and heat · lava tubes, fissures and karst caves by rock |
 | **Volcanoes and impacts** | Living volcanoes whose lava runs and freezes · meteorites from pebbles to planet killers, with craters by the real scaling law |
-| **Fluids, heat and air** | Water, lava, oil and molten metals as one counted system · ground water, snow and ice · each body's own air, breathed, burnt and warmed · radiation and solar storms |
+| **Fluids, heat and air** | Water, lava, oil and molten metals as one counted system · ground water, snow and ice · each body's own air, breathed, burnt and warmed, and thinner with height until breath, fire and sound fail · radiation and solar storms |
 | **Finding ore** | Set a pick or hammer to the ore you want and strike rock: it answers "Iron 200m EAST, 21m DOWN" · a prospecting drill, a gravimeter and a survey satellite for what lies deeper |
 | **Survival** | Digging along a rock's own cracks, rubble and falling roofs · hunger, breath, body temperature, clothes and armour · farming, fish, cooking · building and decoration blocks, and any shape cut from a block |
 | **The Steam Age** | Flint, fire, copper, bronze, iron and steel · boilers, shafts, cogs and pipes · rails and carts · a steam jetpack, drill and grapple gun · the first circuit |
-| **The Electric age** | Generators, cables that lose power and melt, pole lines · machines in lines, assemblers, belts and sorters · a machine works whose parts the bigger machines need · chemistry, oil, aluminium · silicon to chips to the Compute Box · quarries, silos and trains that run themselves · power up to a uranium reactor |
+| **The Electric age** | Generators, cables that lose power and melt, pole lines · machines in lines, assemblers, belts, sorters and funnels · a machine works whose parts the bigger machines need · chemistry, oil, aluminium · silicon to chips to the Compute Box · quarries, silos and trains that run themselves · power up to a uranium reactor |
 | **The Compute age** | Batch machines and the rocket works · thirty rocket parts, from turbine blades to the engine core |
-| **Orbit** | Unmanned rockets · survey, mapping, weather, relay and power satellites · a space station to live in, where ships dock and refuel · cargo routes between worlds · ships that stay in orbit with their engines off |
-| **Spaceships** | Built of blocks in any shape, flown by hand or by autopilot · fuel tanks that join into bigger ones, a loader that fills them from belts · a checklist and a countdown before lift-off · kerosene and fusion engines, life support, airlock hatches · Luna in 5 minutes, Mars in 20, Jupiter in 15 on fusion |
-| **Across worlds** | A camera drone to look round a far base · factories that run while nobody is there · flying robots that carry, build and repair · a space elevator built in five stages |
-| **Map and HUD** | A globe of each world with its terrain, waypoints and your own builds · a minimap · a Factory view: what is made and used a minute, and which machines stand still and why |
+| **Orbit** | Unmanned rockets · survey, mapping, weather, relay and power satellites, on orbits of any shape · a space station to live in, where ships dock and refuel · cargo routes between worlds · ships that stay in orbit with their engines off |
+| **Spaceships** | Built of blocks in any shape, flown by hand or by autopilot · fuel tanks that join into bigger ones, a loader that fills them from belts · a checklist and a countdown before lift-off · a check of the ship's balance, side thrusters, a landing view, cockpit dials, saved ships · kerosene and fusion engines, life support, airlock hatches · Luna in 5 minutes, Mars in 20, Jupiter in 15 on fusion |
+| **Danger in space** | Meteoroids, hull leaks to patch and solar storms, always with a warning and never while someone aboard is logged off |
+| **Airships** | A bag of cloth in any shape over a burner, with a deck of blocks under it · propellers to steer · hydrogen, which lifts better and burns |
+| **Across worlds** | A camera drone to look round a far base · factories that run while nobody is there · flying robots that carry, build and repair · a space elevator built in five stages, with a shipyard at the top for ships too big to ever land |
+| **Map and HUD** | One map for all that is far away: every world as a globe, down to single blocks, with your ships, builds, waypoints and trips · a minimap · a Factory view: what is made and used a minute, and which machines stand still and why |
 | **The journal** | A quest book with a page for everything, ticked off as you go, and one main path from flint to the space elevator |
-| **Multiplayer** | Authoritative dedicated server · client prediction · scripted bots · recordings that replay to the same state · saves of what changed |
-| **Tools** | The Studio for textures, models, effects and sounds · a gate of tests, a 50-bot soak, a speed guard and fixed viewpoints · playtests that start at any age (`/start`) · bug and idea reports written in the game (F9) |
+| **Multiplayer** | Authoritative dedicated server · the same world from one seed on Windows and Linux · client prediction · scripted bots · recordings that replay to the same state · saves of what changed |
+| **Tools** | The Studio for textures, models, effects and sounds · a gate of tests, a 50-bot soak, a speed guard and fixed viewpoints · playtests that start at any age, or in a huge factory (`/start`) · bug and idea reports written in the game (F9) |
 
 ### The worlds
 
@@ -81,17 +83,19 @@ The Monolith, Venus and Mercury are only in worlds made since then.
 
 ### In work
 
-Written, and waiting to be checked and merged:
+Being built, or waiting to be checked and merged:
 
-- [ ] **Danger in space:** meteoroids, hull leaks to patch, and solar storms, always with a warning
-- [ ] **Building and flying better ships:** a check of the ship's balance, side thrusters, saved ships, cockpit dials
-- [ ] **Airships:** a bag of cloth over a burner, with a deck of blocks under it
-- [ ] **One map** for all that is far away, and satellites on orbits of any shape
-- [ ] **Funnels** between chests and belts
-- [ ] **New ape models** and movement
-- [ ] **Thin air that counts:** breath, fire and sound fade with height
-- [ ] **The same world from one seed** on Windows and Linux
-- [ ] **Big factories:** a huge one to test speed on, and a thousand robots drawn in a fifth of the time
+- [ ] **The whole solar system:** every planet and every round moon as a world, with a few of the small ones
+- [ ] **Gas giants you can sink into:** Jupiter's air real all the way down, with winds, storms and lightning
+- [ ] **A restless Venus:** eruptions, plumes and sinking crust, with the dangerous vents marked on the map
+- [ ] **More life on Terra:** seventeen more animals, with birds that fly
+- [ ] **Music** for every world, and the sounds of each place
+- [ ] **A rover** for two, for Luna and Mars
+- [ ] **The shipyard's cranes** build a whole ship from a saved plan
+- [ ] **Flying by hand**, walking about during a long flight, and ships that break and leave a crater when they crash
+- [ ] **Smog** from what burns
+- [ ] **Waving, pointing and sitting**, and a photo mode
+- [ ] **Casings that join** into one smooth wall
 
 Still to be seen running: the camera drone in flight, docking at the station, a storm on Mars and the trips to other
 planets have so far only been tested by machine.
@@ -101,11 +105,11 @@ planets have so far only been tested by machine.
 - [ ] **Pace and balance:** a playthrough from bare hands to the first rocket, aimed at about 20 hours
 - [ ] **Speed:** winning back frame time, over forests first
 - [ ] **More ways to find ore:** the pan, and a core drill with a survey you can turn in 3D
-- [ ] **A world that reacts:** waterfalls on rivers, a sea that rises with its water, smog from what burns
+- [ ] **A world that reacts:** waterfalls on rivers, a sea that rises with its water
 - [ ] **A Dyson swarm**, the next giant build after the space elevator
 - [ ] **Antimatter engines**, the last rung of the fuel ladder
 - [ ] **Two more star systems**, with nothing faster than light before the way to the last one
-- [ ] **Later:** hostile creatures, blasting, more bodies
+- [ ] **Later:** hostile creatures, blasting
 
 ### The ages
 

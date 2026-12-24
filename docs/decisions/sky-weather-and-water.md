@@ -1091,6 +1091,28 @@ Open: the developer's look at it in play; from orbit at small windows the cells'
   200 m). A later strike's flash keeps the latest; thunder's queue clears on a clock jump. The lightning's height is
   the slab's base (`CL_BASE`) [0076, 0105].
 
+### Morning fog, rainbows, hail, whirlwinds, comets and shooting stars (ADR 0633, 2026-12-23)
+Six things to see, asked for by the developer (the list; the numbers are defaults they have not judged). Each comes from the
+live air or a real orbit, none hurts, breaks or moves anything, and none is saved.
+- **Fog** (`engine::mist`): thick where the air is damp, the night cooled the ground under a clear sky and the wind is still; it
+  grows from sunset, is thickest at sunrise and is burnt off by the time the sun stands 26 degrees up (where the winter
+  noon sun stays under that, it thins over the afternoon). On the 6144 planet some
+  11 % of mornings in a forest, 7 % on grass, 23 to 30 % at a coast, half in the highlands, 1 % in a desert. The server works it
+  out for each player's place (`weather::Here::fog`); the client lays it on the country's mean height (whole up to 12 m over
+  it, thinner by e every 16 m), so it fills valleys and hills stand out of it. Drawn in closed form in a full-screen pass (`post.wgsl
+  fs_veil`) that runs only in fog or under a rainbow; with volumetric fog on, 0.6 of it goes into that march for the shafts.
+- **Rainbow**: 42 degrees round the point across from the sun (the second at 52, turned about), when the sun shines where you stand and
+  rain falls on the far side, so only while the sun is under 42 degrees.
+- **Hail**: bursts inside a strong warm downpour (`weather::hail`); it bounces and rattles, and does no harm.
+- **Whirlwinds** (`engine::whirl`): thin dust columns on hot dry still ground, on Terra and Mars, each from the seed and the clock,
+  so all players see the same one. A sight only.
+- **Comets** (`data/comets.toml`, `engine::comets`): five, by Kepler's laws on long ellipses on the sky's clock; blue gas tail
+  straight from the sun, yellow dust tail lagging. No bodies to land on. On a new world (a year of 472 days) the first
+  stands in the sky from the second week, the great one from day 128, then one every few months, each for some weeks.
+- **Shooting stars**: one now and then on any night, many on two nights of every forty (a dozen showers a year), the same for all players.
+`/weather fog`, `hail` and `rainbow` force the first three; F10 goes to the next bright comet and the next night of shooting stars.
+Pictures: `fog=0..1`, `bow=0..1`, `whirls=1`, `comet=0`, `look=sun|bow|comet|streak`.
+
 ## Light snapped to texels [0108]
 
 - **Where.** `terrain_lit` (every block face, cutout blocks and the crowns' fluff cards) takes its direct light at
@@ -1283,6 +1305,15 @@ What a player has charted (every body's seen mask, `globe::State::bytes`, about 
 OR'd into the client's masks (bugs/2026-11-30_20-01-19: a remote server's survival player lost its map on a rejoin).
 The client's own `<save>.seen` stays for a local world. At most 1 MiB a message is kept.
 Replaces: 0077's "a client joined with `connect=` ... lasts a session there".
+
+### The map tells another planet's air (ADR 0619, 2026-12-23)
+The Wind, Rain and Heat pictures show the live air of the planet looked at, not Terra's alone (the developer, 2026-12-23: Venus read
+"no air"). The client asks (`ToServer::FarSky`) and is sent every column at each step of the grid (`ToClient::FarSky`: wind in mm/s,
+heat in tenths of a degree, as a `Cell`'s bytes hold neither Venus's 0.1 m/s nor her 460 C). It is the air a player there stands
+in, or, with nobody there, one the server works out for the map from the planet's map alone, its ground not loaded, and drops when nobody
+looks (`skies::Shown`). The ramps stretch over what that air spans. "No air" is said only of a body without `[body.gases]`.
+Mars has such an air now (`Params::thin`, about 3 m/s in the mean), for the map alone: nothing on her ground feels it, her map is unchanged.
+Open: her dust storms do not strengthen it.
 
 ### The map's picture four times finer [0315, 2026-11-30]
 Each body's picture is `globe::DETAIL` = 4 times finer each way than its seen mask (Terra 4096 x 2048, about 12 m a
@@ -1603,13 +1634,13 @@ readout (docs/perf-debt.md).
 Open: a cell off only in heat or pressure is not sent, so it reads the air at rest's pressure.
 
 ### Dust aloft dims the sunlight: an impact winter [0339, 2026-12-01]
-- **The air grid's `dirt` is fine dust, 1 kg a unit** (`air::KG_PER_DIRT`): a cell holds `CELL_MAX` (2^28) units,
-  2.7e8 kg, so 1e10 kg spread over the 4 km planet's upper cells is a thousandth of what they hold; a loft into a full
+- **The air grid's `dirt` is fine dust, 1/16 kg a unit** (`air::KG_PER_DIRT`; 1 kg until smoke came, 2026-12-23): a cell holds `CELL_MAX` (2^28) units,
+  1.7e7 kg, so 1e10 kg spread over the 4 km planet's upper cells is a fiftieth of what they hold; a loft into a full
   cell lays no more there (`Air::loft_dirt` returns what it laid; `dirt_total` grows by exactly that).
 - **Optical depth from the column's dust**: tau = kg/m^2 x 3000 m^2/kg (`air::DUST_EXT`, 3 m^2/g: accumulation-mode
   dust and soot, Seinfeld and Pandis ch. 15). The ground's sunlight is times exp(-tau) in `sun_ground` and `skip`, so the
   ground cools under it (a test planet's land 2 K and more colder after a day at tau 60). Shortcuts: what the dust takes
-  in is not given to the upper air; the slant path at a low sun is not longer; no settling by weight, only rain's washout
+  in is not given to the upper air; the slant path at a low sun is not longer; no settling by weight up high, only rain's washout
   (a micron grain falls some 100 m a day; the rain is what clears the low air).
 - **Lofting** (`Weather::loft_dust(at, kg, reach_m)`, `Weather::loft_vapour(at, kg, reach_m)`): into the upper two layers
   of the columns within reach of `at`, weighted 1 - distance / reach, whole units by largest remainders (a thin dust a unit here and there, not piled on the nearest column: 100 kg on one 96 m column is already tau 33); queued and laid when the grid is next
@@ -1748,6 +1779,32 @@ server's; a rod by height alone (the rolling sphere decides the rest, the rod's 
 Open: a struck network without a breaker takes no harm yet (machines are not damaged); columns across a face's edge are not
 searched; strikes fall only round players; a struck network
   with no breaker and machines take no harm.
+
+### What burns smokes, and much of it is smog (ADR 0632, 2026-12-23)
+The developer's call (2026-11-30, `docs/design/reactive-world.md` stage 3). It holds in every world, older ones too: it changes
+the air and what is seen, never a block.
+- **Smoke by fuel:** `smoke` in `data/recipes.toml`'s fuels, grams of fine smoke a MJ burned: wood 0.5, tinder and fibre 0.6, coal
+  0.4, charcoal and coke 0.06, naphtha 0.08, diesel and kerosene 0.05, a uranium rod none. A furnace's fuel is counted times
+  `atmos::DAY_PACE` (48): a works runs at real rates and its days are 48 times shorter, so it smokes a day's smoke in a game day.
+  A block on fire smokes at real pace (`fire::HRR`, once a second).
+- **Where it goes:** `Weather::smoke` keeps kilograms by column until the grid is handed to its worker, then whole units
+  (`KG_PER_DIRT`, now 1/16 kg) go into the column's lowest layer of the `dirt` that volcanoes and impacts already loft: the wind
+  carries it, rain washes it down, it dims and cools the ground under it. Terra's only: no other weather is stepped.
+- **It thins:** the two lower layers lose it over `SETTLE_S` (3,600 s), and over `CLOT_S` (200 s) the more its depth passes
+  `CLOT_TAU` (1.6), as thick smoke clots and falls; both only by the share of the column's dust that lies low, so an impact's winter
+  lasts. Over a 4 km planet's works, optical depth: 0.08 MW of coal 0.08, 0.5 MW 0.15,
+  4 MW 0.7, 40 MW 2.6 (6.3 without the clotting).
+- **What it does already:** the sun dims, the weather station reads hazy from 0.1 and thick from 0.5, and a chip fab's air is dirtier.
+- **Its look** (`smog.wgsl`, client): a brown haze within 85 m or so of the ground, marched in 12 steps up to 3 km through the smoke
+  the clients get anyway, and a brown dome from outside. Not marched where none is near; it fades from 2 to 3 km up and from 4 to 16 m under the ground. `smog=0` turns it off to compare.
+- A save from before reads its volcanic dust as a sixteenth of what it was.
+- Only what the fuel slot loses counts as burnt, for the smoke and now for the air's oxygen too: a sawmill's logs and a coke oven's
+  coal were counted as fires before.
+- No save, protocol or generation change.
+Alternatives rejected: smoke cells near the ground carried into the grid (they are followed only near players, and a factory is
+mostly far from them); no pace (a large works would need 40 days to show).
+Open: a save loses the last seconds' smoke (under a unit a column and what waited for the grid's worker); a closed room by a works is as hazy as the open; smoke harms no one's breath or crops; no filter or scrubber; water and glass are not hazed; rockets and ships leave none; the
+look is judged on a flat test world only.
 
 ## No longer holds
 

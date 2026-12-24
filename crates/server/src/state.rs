@@ -90,6 +90,7 @@ impl Server {
             air0: weather.as_ref().map_or(0, |w| w.ledger()),
             weather,
             airs: Vec::new(),
+            shown_airs: Default::default(),
             seas,
             world,
             seed,
@@ -101,6 +102,7 @@ impl Server {
             tick0: 0,
             storm_phase: None,
             dust_phase: Default::default(),
+            vent_phase: Default::default(),
             sleep_vote: None,
             sleeping: None,
             warp: 1,
@@ -119,6 +121,7 @@ impl Server {
             pours: Vec::new(),
             water_skipped: 0,
             air_ready: false,
+            airs_told: false,
             save_owed: false,
             water_bytes: 0,
             tiles: FxMap::default(),
@@ -183,6 +186,7 @@ impl Server {
             pipes: Default::default(),
             drills: Default::default(),
             drones: Default::default(),
+            rovers: Default::default(),
             ins: Default::default(),
             dials: Default::default(),
             oil: Default::default(),
@@ -329,6 +333,7 @@ impl Server {
         s.note_space(&save.edits);
         s.note_loaders(&save.edits);
         s.note_drones(&save.edits);
+        s.note_rovers(&save.edits);
         s.note_bases(&save.edits);
         s.note_robots(&save.edits);
         s.restore_robots(&save.robots);
@@ -384,6 +389,7 @@ impl Server {
         for &(b, m) in save.melts.iter().filter(|m| (m.0 as usize) < n && m.1.dir.is_normalized()) {
             s.world.set_melt(b as usize, m);
         }
+        s.world.quiet = save.quiet.iter().cloned().collect();
         for &(b, sc) in &save.scars {
             if (b as usize) < s.world.bodies.len() {
                 s.world.add_scar(b as usize, sc);
@@ -452,6 +458,9 @@ impl Server {
         s.load_holes(&save.holes);
         s.load_airships(&save.airships);
         s.load_yards(&save.yards);
+        s.load_cranes(&save.cranes);
+        s.load_rovers(&save.rovers);
+        s.load_carried(&save.carried);
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
         // ground), and those the water slowed sink on (ADR 0396); a lava bomb keeps to the solver
         let bomb = engine::blocks::BLOCKS.id("lava bomb");
@@ -622,7 +631,7 @@ impl Server {
             reaches: (self.world.water.rained, self.world.water.reach_extra.iter().map(|(&a, &x)| (a, x)).chain((self.world.water.poured != 0).then_some((engine::liquid::POURED, self.world.water.poured))).collect()),
             // after `air`: its `state` takes a job in flight back, which `pending` then names
             rain: (self.world.water.rain_held.iter().map(|(&a, &x)| (a, x)).collect(), self.weather.as_ref().and_then(|w| w.pending(self.tick)), self.world.water.steps),
-            held: save::Held { items: ITEMS.table(), piles: self.piles.iter().map(|(k, p)| (unkey(*k), p.slots.clone())).chain(self.chests.iter().map(|(k, c)| (unkey(*k), c.clone()))).collect(), taken: self.taken.iter().map(|(k, y)| (unkey(*k), *y)).collect(), furnaces: self.furnaces.iter().map(|(k, f)| (unkey(*k), f.clone())).collect() },
+            held: save::Held { items: ITEMS.table(), piles: self.piles.iter().map(|(k, p)| (unkey(*k), p.slots.clone())).chain(self.chests.iter().filter(|(k, _)| engine::rover::of_rack(unkey(**k)).is_none()).map(|(k, c)| (unkey(*k), c.clone()))).collect(), taken: self.taken.iter().map(|(k, y)| (unkey(*k), *y)).collect(), furnaces: self.furnaces.iter().map(|(k, f)| (unkey(*k), f.clone())).collect() },
             gen: self.world.bodies[0].gen,
             dev_heat: {
                 let mut cells: Vec<(Block, f64)> = self.dev_heat.iter().map(|(b, e)| (*b, *e)).collect();
@@ -658,6 +667,10 @@ impl Server {
             elevators: self.elevators_file(),
             old_ends: self.old_ends.iter().map(|o| (unkey(o.0), o.1)).collect(),
             yards: self.yards_file(),
+            quiet: self.world.quiet.clone().into_iter().collect(),
+            cranes: self.cranes_file(),
+            rovers: self.rovers_file(),
+            carried: self.carried_file(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {
@@ -814,6 +827,22 @@ impl Server {
         let yards = self.yards_file();
         if yards != crate::yard::YardsFile::default() {
             h = fnv(h, &postcard::to_allocvec(&yards).unwrap());
+        }
+        if !self.world.quiet.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&self.world.quiet).unwrap());
+        }
+        let cranes = self.cranes_file();
+        if !cranes.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&cranes).unwrap());
+        }
+        // the rovers (ADR 0627), alike
+        let rovers = self.rovers_file();
+        if !rovers.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&rovers).unwrap());
+        }
+        let carried = self.carried_file();
+        if !carried.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&carried).unwrap());
         }
         let lifters = self.elevators_file();
         if lifters != crate::elevator::Saves::default() {

@@ -181,8 +181,10 @@ pub const MONOLITH: u8 = 36;
 /// The generation of maths that rounds the same on every system (`crate::same`): a seed's maps are the same bytes on Windows
 /// and Linux (Terra's version 25, every other body's next one). Earlier worlds keep the maps their own system's maths baked.
 pub const SAME_MATHS: u8 = 37;
-/// The generation of small lakes on the floors of the home's caves (`pools`); every map and cave as at `SAME_MATHS`.
-pub const CAVE_LAKES: u8 = 38;
+/// The generation of the plumes under Venus's crust (`bake::venus`): every other body's ground as at `SAME_MATHS`.
+pub const PLUMES: u8 = 38;
+/// The generation of small lakes on the floors of the home's caves (`pools`); every map and cave as at `PLUMES`.
+pub const CAVE_LAKES: u8 = 39;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -418,7 +420,7 @@ pub struct Body {
     pub air: bool,
     /// A gas body (its row's `kind`, step 6a): no blocks. Its grid's numbers are only its radius's; every cell
     /// is air and takes no edit (`World::block`, `set_block`), its surface is its cloud tops (`height`), nothing
-    /// streams it, and the cloud tops hold a player (phys `blocked`).
+    /// streams it, and under its cloud tops is air (deep.rs) down to `World::gas_floor`.
     pub gas: bool,
     /// An icy body (its row's `kind`): its core is rock, not metal (`rock`'s floor).
     pub icy: bool,
@@ -515,6 +517,8 @@ struct Baked {
     flow_cut: Vec<f32>,
     /// Its map's volcanoes in the grid (`Body::craters`; a map of version 9 on).
     craters: Vec<Crater>,
+    /// The marked places where its crust erupts (`vents`).
+    vents: Vec<crate::vents::Vent>,
     seed: u64,
 }
 
@@ -1044,6 +1048,8 @@ pub struct World {
     /// The rigid bodies (ADR 0226): the server's own, stepped each tick; a client's as the server last told it
     /// (`Bodies::news`). Players stand on them and aim at them (bugs/2026-11-26_14-51-04).
     pub rigid: crate::rigid::Bodies,
+    /// The places, by body, whose vents never erupt (`vents`): someone had built there before there were marks. A body in it has been judged.
+    pub quiet: std::collections::BTreeMap<u16, Vec<[f64; 3]>>,
     /// Fall lakes being stored a few columns a tick (`World::work_falls`, ADR 0236 stage 1): the server's.
     pub(crate) fall_jobs: Vec<falls::FallJob>,
 }

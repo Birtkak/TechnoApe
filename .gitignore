@@ -33,6 +33,8 @@ saves/
 # Bug reports from F9 (ADR 0023)
 /bugs/
 /clips/
+# (F2 and photo mode)
+/screenshots/
 
 # The developer's builds (tools/playtest.sh)
 /build/

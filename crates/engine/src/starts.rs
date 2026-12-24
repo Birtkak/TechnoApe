@@ -2,7 +2,7 @@
 //! ape would have by then, and the camp they stand in (`Start::camp`), laid out here and set in the world by the server's `/start`.
 use crate::blocks::{AIR, BLOCKS};
 use crate::items::{self, Slot, Stack, CHEST_SLOTS, HOTBAR, ITEMS, ROWS_AT, SLOTS};
-use crate::journal::{Trigger, AGES, JOURNAL};
+use crate::journal::{Trigger, JOURNAL};
 use crate::recipes::RECIPES;
 use crate::structures::Structure;
 use glam::IVec3;
@@ -194,7 +194,7 @@ fn start(r: &Row, all: &[Row]) -> Result<Start, String> {
         None => Vec::new(),
         Some(n) => {
             let to = JOURNAL.index(n).ok_or(format!("done_to '{n}' is no entry of the journal"))?;
-            let age = |k: usize| AGES.iter().position(|a| *a == JOURNAL.entries[k].age);
+            let age = |k: usize| crate::journal::rank(&JOURNAL.entries[k].age);
             (0..JOURNAL.entries.len()).filter(|&k| k == to || JOURNAL.entries[k].main && age(k).is_some() && (age(k) < age(to) || age(k) == age(to) && k < to)).collect()
         }
     };

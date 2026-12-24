@@ -898,7 +898,7 @@ pub(crate) const fn look_bits(look: u32) -> u32 {
 }
 
 /// A particle as the shader reads it (`FxP` in shader_sky_fx.wgsl), 36 bytes: where, its edge now, the block
-/// (`block_bits`) | look << 12 (`look_bits`) | a rigid body's block << 14 (`rigid::BODY_BIT`) | face << 16 | texture << 18 | an offset in cells << 19 | glow << 24,
+/// (`block_bits`) | look << 12 (`look_bits`) | a rigid body's block << 14 (`rigid::BODY_BIT`), its sides told in `b` << 15 (`rigid::JOINED_BIT`) | face << 16 | texture << 18 | an offset in cells << 19 | glow << 24,
 /// its turn (a billow's share of life gone), `a`, `b` as `P` has them, and its body's slot (`slot_word`; ADR 0359: was a lane of 4 bits in info).
 /// (Nine words, no vec3 among them: the shader's array stride is 36, not 48.)
 #[repr(C)]

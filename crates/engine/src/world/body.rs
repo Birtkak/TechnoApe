@@ -131,7 +131,7 @@ impl Body {
                 v[((1.0 - f.share as f64) * 4095.0).round() as usize]
             })
             .collect();
-        self.baked = Some(Box::new(Baked { seed: map.seed as u32 as u64, map: map.clone(), detail, jitter, fold, flow_cut, craters: Vec::new(), spots: Default::default(), levels: Default::default() }));
+        self.baked = Some(Box::new(Baked { seed: map.seed as u32 as u64, map: map.clone(), detail, jitter, fold, flow_cut, craters: Vec::new(), vents: crate::vents::of(&map), spots: Default::default(), levels: Default::default() }));
         // WORLD_LAPS=1: the parts of a body's build, as the bake's BAKE_LAPS does for a map
         let laps = std::env::var_os("WORLD_LAPS").is_some();
         let mut t = std::time::Instant::now();
@@ -496,6 +496,10 @@ impl Body {
         let p = self.dir(face, i as f64 + 0.5, j as f64 + 0.5) * self.radius;
         b.jitter.get_noise_3d((p.x * 24.0 / w) as f32 + k, (p.y * 24.0 / w) as f32 - k, (p.z * 24.0 / w) as f32 + 2.0 * k) as f64
     }
+    /// The marked places where its crust erupts (`World::vents` leaves out the home's).
+    pub(crate) fn vents(&self) -> &[crate::vents::Vent] {
+        self.baked.as_ref().map_or(&[], |b| &b.vents)
+    }
     /// The scars on it (ADR 0351).
     pub fn scars(&self) -> Vec<Scar> {
         self.scars.read().unwrap_or_else(|e| e.into_inner()).iter().map(|s| s.0).collect()
@@ -513,7 +517,9 @@ impl Body {
         let before = if self.baked.is_some() { self.height_unscarred(f, i, j, s.dir, 0) } else { self.height(s.dir) - self.scar_offset(s.dir) };
         let dry = self.sea.is_some_and(|sea| before > self.layer_r(sea));
         self.scars.write().unwrap_or_else(|e| e.into_inner()).push((s, dry));
-        self.reshaped(|_, _, _, _| true);
+        // (only what lies within its blanket: a vent's ground sinks again and again, and the whole planet's heights made anew each time
+        // would hold whoever plays on it)
+        self.reshaped(self.ring(s.dir, 0.0, 3.0 * s.radius.max(1.0)));
     }
     /// The ground impacts melted.
     pub fn melts(&self) -> Vec<Melt> {
@@ -529,6 +535,9 @@ impl Body {
         let mut v = self.melts.write().unwrap_or_else(|e| e.into_inner());
         let mut from = 0.0;
         let taken = v.iter().any(|o| o.born > m.born && !o.done(self.radius) && o.reach >= self.radius * std::f64::consts::PI);
+        // (one a younger sheet, still hot, lies wholly over: in singleplayer the client hears of an old sheet's last stage after the server, on
+        // this same body, dropped it below)
+        let gone = v.iter().any(|o| o.born > m.born && !o.done(self.radius) && self.covers(o, &m));
         match v.iter_mut().find(|o| o.dir == m.dir && o.born == m.born) {
             Some(o) if o.reach >= m.reach && o.stage >= m.stage => return,
             Some(o) => {
@@ -542,8 +551,11 @@ impl Body {
             // one a younger whole melt took, told late (a cold one takes none: after the clock is set back a new strike is
             // the older by its hour)
             None if taken => return,
+            None if gone => return,
             None => v.push(m),
         }
+        // (vents erupt for as long as the world runs: what a younger sheet lies wholly over is gone, once cold)
+        v.retain(|o| o.born >= m.born || !o.done(self.radius) || o.is_whole(self.radius) || !self.covers(&m, o));
         if whole {
             // (those before it in the list: a younger one lies on it)
             let k = v.iter().position(|o| *o == m).unwrap_or(0);
@@ -555,13 +567,22 @@ impl Body {
             return;
         }
         // only what lies on the ring that changed: the whole planet's heights made again held the server a second a step
+        self.reshaped(self.ring(m.dir, from, m.reach));
+    }
+    /// Whether melted ground `a` lies over all of `b`. (A centimetre's grace: two sheets of one place are some 1e-8 rad apart by the
+    /// rounding of their directions' product.)
+    fn covers(&self, a: &Melt, b: &Melt) -> bool {
+        a.dir.dot(b.dir).clamp(-1.0, 1.0).acos_same() * self.radius + b.reach <= a.reach + 0.01
+    }
+    /// Whether tile (face, level, x, y) has any ground from `from` to `to` m round unit direction `up`.
+    fn ring(&self, up: DVec3, from: f64, to: f64) -> impl Fn(u8, u8, i32, i32) -> bool + '_ {
         let size = self.radius * std::f64::consts::FRAC_PI_2 / self.n as f64;
-        self.reshaped(|face, level, x, y| {
+        move |face, level, x, y| {
             let (s, half) = ((1 << level) as f64, CS as f64 / 2.0);
             let d = self.dir(face as usize, (x as f64 * CS as f64 + half) * s, (y as f64 * CS as f64 + half) * s);
-            let (far, rad) = (d.dot(m.dir).clamp(-1.0, 1.0).acos_same() * self.radius, 2.5 * (half + 2.0) * s * size + 16.0);
-            far < m.reach + rad && far > from - rad
-        });
+            let (far, rad) = (d.dot(up).clamp(-1.0, 1.0).acos_same() * self.radius, 2.5 * (half + 2.0) * s * size + 16.0);
+            far < to + rad && far > from - rad
+        }
     }
     /// The melt over unit direction `d`, the last strike's there; None where none melted it.
     pub fn melt(&self, d: DVec3) -> Option<Melt> {
