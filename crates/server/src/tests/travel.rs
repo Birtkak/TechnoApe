@@ -327,6 +327,27 @@ fn goto_a_world_slow_to_make_says_to_try_again() {
     assert_eq!(s.world.frame_at(s.clients[0].phys.pos), pluto);
 }
 
+/// Gone somewhere else while a world is being made, a player isn't pulled off to it when it is in.
+#[test]
+fn the_last_goto_counts() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
+    let pluto = engine::bodies::find("pluto").unwrap();
+    s.loads.replaying = true;
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    c.send(ToServer::Input(Input::default()));
+    s.tick();
+    for to in ["pluto", "luna"] {
+        c.send(ToServer::Chat(format!("/goto {to}")));
+        s.tick();
+    }
+    s.loads.replay.push(pluto);
+    s.tick();
+    assert!(s.world.loaded(pluto));
+    assert_eq!(s.world.frame_at(s.clients[0].phys.pos), 1, "on Luna still");
+}
+
 /// Step 6b review: with Mars's map on no disk its loader bakes it, and the bake runs on rayon's global pool; the
 /// ticks still never wait for it (the pool held through five of them), and Mars comes in once the pool is free.
 #[test]

@@ -966,6 +966,7 @@ impl Server {
                     // (`/goto x,y,z h`: h metres over that ground, to watch a whole body from space)
                     let over = w.get(2).and_then(|h| h.parse::<f64>().ok()).filter(|h| (0.0..=1e6).contains(h)).unwrap_or(0.0);
                     let at = at + d * over;
+                    self.goto_off(i);
                     self.put(i, at, d.any_orthonormal_vector());
                     return format!("gone to {:.3},{:.3},{:.3} on {}", d.x, d.y, d.z, self.world.bodies[0].name);
                 }
@@ -989,11 +990,13 @@ impl Server {
                     let mid = b.dir(m.face as usize, m.i as f64, m.j as f64);
                     let d = b.dir(m.face as usize, m.i as f64 + 90.0, m.j as f64 + 30.0);
                     let at = b.stand_point(d);
+                    self.goto_off(i);
                     self.put(i, at, phys::tangent(mid - d, d, mid));
                     return "gone to the monolith".into();
                 }
                 match self.goto(&to) {
                     Some((p, look)) => {
+                        self.goto_off(i);
                         self.put(i, p, look);
                         format!("gone to {}", self.world.find(&to).map_or("the sun", |b| self.world.bodies[b].name.as_str()))
                     }

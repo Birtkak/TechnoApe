@@ -175,6 +175,12 @@ impl Server {
         }
     }
 
+    /// Client i went elsewhere by /goto: the one it still waited for is off.
+    pub(super) fn goto_off(&mut self, i: usize) {
+        let id = self.clients[i].player.id;
+        self.loads.gotos.retain(|g| g.0 != id);
+    }
+
     /// The /goto's whose world takes too long stop waiting, told so; its loader goes on.
     fn give_up(&mut self) {
         let (world, asked, tick) = (&self.world, &self.loads.asked, self.tick);
