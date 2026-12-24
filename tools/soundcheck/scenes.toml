@@ -51,7 +51,7 @@ hold = [
 play = [
   { row = "step.grass", t = 1, every = 0.42, n = 40, at = [0, -1.6, 0] },
   { row = "thunder", t = 4, gain = 0.55 },
-  { row = "thunder", t = 11, gain = 1.4 },
+  { row = "thunder", t = 11, gain = 0.8 },
   { row = "thunder.near", t = 11, gain = 0.5 },
 ]
 
@@ -242,7 +242,7 @@ hold = [
   { row = "hail", at = [[0, 0.8]] },
 ]
 play = [
-  { row = "thunder", t = 5, gain = 0.65 },
+  { row = "thunder", t = 5, gain = 0.31 },
   { row = "thunder.near", t = 5, gain = 1.0 },
   { row = "thunder", t = 12, gain = 0.8 },
   { row = "ship.alarm", t = 14, every = 1, n = 4 },

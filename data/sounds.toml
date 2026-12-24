@@ -2099,15 +2099,15 @@ layer = [
 ]
 chain = [{ highpass = 35 }, { lowpass = 3200, q = 0.6 }]
 
-# a stroke that lands near: the crack, then the claps and the roll. Six bolts worked out by tools/make-thunder.py; the layers
-# only stand in where data/sounds/ is missing.
+# a stroke that lands near: the crack, then the claps and the roll. Four takes of two recorded strikes, cut by
+# tools/cut-thunder.py; the layers only stand in where data/sounds/ is missing.
 [[sound]]
 name = "thunder.near"
 bus = "world"
 gain = 1.1
-variants = 6
+variants = 4
 pitch = 0.08
-mix = 2.5
+mix = 0
 duck = 8
 layer = [
   { wave = "noise", freq = [5200, 700], q = 0.7, attack = 0.001, decay = 0.16, gain = 1.0 },

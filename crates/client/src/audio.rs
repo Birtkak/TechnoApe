@@ -303,6 +303,12 @@ pub fn close_strike(far: f64) -> f32 {
     (120.0 / far.max(1.0)).powf(0.8).clamp(0.3, 1.4) as f32
 }
 
+/// How much of the far thunder's roll (the row `thunder`) goes under a bolt `far` metres off: all from 500 m, hardly any near,
+/// as a near one's takes roll by themselves, and a storm's many would melt into one roar.
+pub fn far_roll(far: f64) -> f32 {
+    (far / 500.0).clamp(0.0, 1.0) as f32
+}
+
 /// A splash (row `splash`) for feet sinking into water at `sink` metres a second: none for stepping in, louder and
 /// lower the faster. `(gain, pitch)`. Heard rain at `rain` mm an hour, 0 to 1 (`rain_level`: soft below a downpour).
 pub fn rain_level(rain: f32) -> f32 {
@@ -2059,6 +2065,7 @@ mod tests {
         let all: Vec<f32> = [0.0, 60.0, 120.0, 250.0, 499.0].map(close_strike).to_vec();
         assert!(all.windows(2).all(|w| w[0] >= w[1]) && all[0] <= 1.4 && (all[2] - 1.0).abs() < 1e-6, "{all:?}");
         assert!(all[2] > all[3] * 1.7 && all[4] >= 0.3, "{all:?}");
+        assert!(far_roll(50.0) < 0.2 && far_roll(500.0) == 1.0 && far_roll(3000.0) == 1.0);
     }
 
     #[test]
