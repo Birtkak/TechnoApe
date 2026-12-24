@@ -258,7 +258,10 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             }
             // a crop (ADR 0285): how far it has grown, the air it grows in and its best seasons
             if let Some((_, stage, c)) = engine::farm::crop_of(m) {
-                note += &if stage + 1 == c.stages.len() { "Ripe, ".to_string() } else { format!("Stage {}/{}, ", stage + 1, c.stages.len()) };
+                let ripe = stage + 1 == c.stages.len();
+                let air = w.block_temp(b, live) as f32;
+                note += if ripe { "" } else if air < c.air[0] { "Needs warmer weather to grow, " } else if air > c.air[1] { "Needs cooler weather to grow, " } else { "" };
+                note += &if ripe { "Ripe, ".to_string() } else { format!("Stage {}/{}, ", stage + 1, c.stages.len()) };
                 let seasons: Vec<&str> = engine::sky::SEASONS.iter().enumerate().filter(|(k, _)| c.seasons >> k & 1 == 1).map(|(_, s)| *s).collect();
                 note += &format!("Grows {}..{} °C, Best {}, ", c.air[0], c.air[1], seasons.join("/"));
             }
@@ -571,7 +574,7 @@ impl App {
         self.world.meter = self.inv.get(self.slot).copied().flatten().is_some_and(|s| engine::items::ITEMS.named("multimeter") == Some(s.item));
         let meter = self.world.meter;
         // (and a machine's own reading, [draft]: its casing's heat, its vacuum, a chip fab's air; a fab's body reads as the fab)
-        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body") || engine::recipes::RECIPES.furnace(m).is_some() || engine::boiler::formed(m) || engine::multiblocks::formed(m).is_some();
+        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. } | engine::power::Kind::Dynamo { .. } | engine::power::Kind::Panel { .. })) || matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Load { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body") || engine::recipes::RECIPES.furnace(m).is_some() || engine::boiler::formed(m) || engine::multiblocks::formed(m).is_some();
         let cable = self.aim.map(|(b, _)| b).filter(|b| read(self.world.block(*b)) || engine::power::MACHINES.of(self.world.block(*b)).is_some_and(|m| meter || matches!(m.kind, engine::power::Kind::Wire { .. })));
         // (a pole line, [draft]: read as its own span, the reading told at its first pole)
         let cable = self.aim_line.map(|l| l.0).or(cable);
@@ -3379,6 +3382,21 @@ impl App {
         }
     }
 
+    /// A tool that will not do for blocks `cells` says so as the dig begins, not when a block is gone for nothing: a loss before slow work, that
+    /// one once for each kind of tool, and no card twice in `WARN_S`.
+    fn warn_tool(&mut self, cells: &[u16], now: f64) {
+        const WARN_S: f64 = 10.0;
+        let held = engine::items::tool(self.inv.get(self.slot).copied().flatten());
+        let defs = || cells.iter().filter_map(|m| BLOCKS.get(*m));
+        let spent = engine::items::spent(&self.inv, self.slot).filter(|_| defs().any(|d| held.is_some_and(|t| t.fits(d))));
+        let n = spent.or_else(|| defs().filter_map(|d| engine::edit::wrong_tool(d, self.hand_tool())).min_by_key(|n| n.tone != engine::notice::Tone::Care));
+        let Some(n) = n else { return };
+        let last = self.tool_told.insert(n.title.clone(), now);
+        if last.is_none_or(|t| n.tone == engine::notice::Tone::Care && now - t > WARN_S) {
+            self.notice(n);
+        }
+    }
+
     pub(crate) fn body_dig_step(&mut self, now: f64) {
         let Some((id, _, hit, _)) = self.aim_body.filter(|_| self.body_held && !self.creative) else {
             self.body_dig = None;
@@ -3393,6 +3411,10 @@ impl App {
         self.link.send(ToServer::Body { seq, id, at: hit.to_array(), material: AIR });
         // (finished, or at once when shorter than the network's allowance: nothing more until the aim moves on)
         let done = begun.is_some() || need <= engine::edit::DIG_LAG_S as f64;
+        if !done {
+            let m = self.world.rigid.get(id).map_or(AIR, |b| b.cell(hit));
+            self.warn_tool(&[m], now);
+        }
         self.body_dig = Some((id, hit, if done { f64::INFINITY } else { now }));
         self.swung(now, engine::hand::Swing::Dig);
     }
@@ -3443,6 +3465,10 @@ impl App {
             }
             self.link.send(ToServer::Dig(want));
             self.dig_hit = now - HIT_S;
+            if let Some(s) = want {
+                let cells: Vec<u16> = s.cells().map(|c| self.world.block(c)).collect();
+                self.warn_tool(&cells, now);
+            }
         }
         let Some(s) = want else { return };
         if now - self.dig_hit >= HIT_S {

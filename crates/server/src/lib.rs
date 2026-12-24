@@ -537,6 +537,8 @@ struct Client {
     aired: bool,
     /// Told that the water is near what its suit holds (`engine::depths`).
     pressed: bool,
+    /// What it was last told of its body (`vitals::Unwell`). Not saved.
+    unwell: vitals::Unwell,
     /// Until this tick a second press gets out of a craft too deep for the suit (`rovers`).
     leaps: u64,
     /// Sinking in a gas planet's air: the last deck of cloud it was told of, and whether its suit creaks (`tick::deeper`).

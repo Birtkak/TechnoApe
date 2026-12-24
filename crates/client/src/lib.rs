@@ -1225,6 +1225,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pending: Default::default(),
         hold: edit::Hold::default(),
         dig_hit: 0.0,
+        tool_told: Default::default(),
         dig_on: None,
         repeat: None,
         scoop: None,
