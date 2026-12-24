@@ -787,7 +787,8 @@ fn the_yards_frame_is_walked_and_climbed() {
     let deck = tower + y.up * 12.0;
     let mut cells = vec![stone; 81];
     cells[0] = BLOCKS.id("cockpit");
-    let id = s.world.rigid.spawn(dims, cells, deck, rot, true);
+    // (a ship, not a wreck: debris has no deck)
+    let id = s.world.rigid.spawn(dims, cells, deck, rot, false);
     s.world.rigid.get_mut(id).unwrap().shape();
     s.world.rigid.decks.push(id);
     let feet = deck + y.up * 0.51;

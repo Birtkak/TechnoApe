@@ -2395,7 +2395,8 @@ impl Server {
     pub(super) fn load_aims(&mut self, f: &[(u32, u16, DVec3)]) {
         for (id, b, dir) in f {
             // (a damaged save's: no such place)
-            let dir = dir.try_normalize().filter(|_| (*b as usize) < self.world.bodies.len());
+            // (one that has its length is kept to the bit: made one again its last digit may turn, and the loaded world would be another)
+            let dir = if dir.is_normalized() { Some(*dir) } else { dir.try_normalize() }.filter(|_| (*b as usize) < self.world.bodies.len());
             if let Some(s) = self.ships.iter_mut().find(|s| s.body == *id) {
                 s.aim = dir.map(|d| (*b, d));
             }
