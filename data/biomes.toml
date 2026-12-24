@@ -1142,7 +1142,7 @@ top = "grey ice"
 band = "grey ice"
 rock = "ice"
 patches = [["ice", 0.12]]
-plants = [["ice boulder", 0.007]]
+plants = [["ice boulder", 0.006], ["frost blades", 0.006]]
 
 [[biome]]
 name = "ariel canyon floor"
@@ -1165,7 +1165,7 @@ name = "umbriel dark plain"
 top = "burnt ice"
 band = "burnt ice"
 rock = "ice"
-plants = [["dark boulder", 0.008]]
+plants = [["dark boulder", 0.007], ["ice crystals", 0.007]]
 
 [[biome]]
 name = "umbriel old basin"
@@ -1188,7 +1188,7 @@ top = "grey ice"
 band = "grey ice"
 rock = "ice"
 patches = [["burnt ice", 0.08]]
-plants = [["ice boulder", 0.007]]
+plants = [["ice boulder", 0.007], ["ice arch", 0.005]]
 
 [[biome]]
 name = "titania canyon"
@@ -1211,7 +1211,7 @@ top = "grey ice"
 band = "grey ice"
 rock = "ice"
 patches = [["burnt ice", 0.25]]
-plants = [["dusty boulder", 0.007]]
+plants = [["dusty boulder", 0.007], ["ice spire", 0.005]]
 
 [[biome]]
 name = "oberon dark floor"
@@ -1326,7 +1326,7 @@ top = "dusty ice"
 band = "ice"
 rock = "ice"
 patches = [["ice", 0.35]]
-plants = [["ice boulder", 0.008]]
+plants = [["ice boulder", 0.007], ["frost blades", 0.006]]
 
 [[biome]]
 name = "odysseus floor"
@@ -1350,7 +1350,7 @@ top = "ice"
 band = "grey ice"
 rock = "ice"
 patches = [["grey ice", 0.4]]
-plants = [["ice boulder", 0.007]]
+plants = [["ice boulder", 0.007], ["ice spire", 0.004]]
 
 [[biome]]
 name = "dione dark plain"
@@ -1374,7 +1374,7 @@ top = "grey ice"
 band = "grey ice"
 rock = "ice"
 patches = [["dusty ice", 0.2]]
-plants = [["ice boulder", 0.008]]
+plants = [["ice boulder", 0.007], ["frost blades", 0.007]]
 
 [[biome]]
 name = "rhea old basin"
@@ -1398,7 +1398,7 @@ top = "dusty ice"
 band = "ice"
 rock = "ice"
 patches = [["ice", 0.3]]
-plants = [["ice table", 0.012]]
+plants = [["ice table", 0.01], ["ice spire", 0.005]]
 
 [[biome]]
 name = "iapetus dark ground"
@@ -1656,8 +1656,8 @@ name = "puck dark ground"
 top = "burnt ice"
 band = "burnt ice"
 rock = "ice"
-patches = [["dark lag", 0.12]]
-plants = [["dark boulder", 0.012]]
+patches = [["dark lag", 0.12], ["ice", 0.05]]
+plants = [["ice crystals", 0.012], ["dark boulder", 0.01]]
 
 [[biome]]
 name = "puck ring dust"
@@ -1665,7 +1665,7 @@ top = "hard ice"
 band = "burnt ice"
 rock = "ice"
 patches = [["burnt ice", 0.3], ["ice", 0.25]]
-plants = [["ice table", 0.02]]
+plants = [["ice table", 0.02], ["frost blades", 0.02]]
 
 [[biome]]
 name = "puck crater ice"
@@ -1673,7 +1673,7 @@ top = "frost"
 band = "ice"
 rock = "ice"
 patches = [["ice", 0.4]]
-plants = [["ice crystals", 0.05]]
+plants = [["ice crystals", 0.07]]
 
 
 # Proteus's
@@ -1709,7 +1709,7 @@ top = "grey ice"
 band = "grey ice"
 rock = "ice"
 patches = [["frost", 0.12], ["dusty ice", 0.1]]
-plants = [["ice boulder", 0.01]]
+plants = [["ice boulder", 0.009], ["ice arch", 0.005]]
 
 [[biome]]
 name = "nereid crack"

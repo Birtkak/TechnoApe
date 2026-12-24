@@ -593,7 +593,8 @@ impl Body {
         // the leaves a covered cell names by their place (`cover` below)
         let leaves: Vec<u16> = if avg && level > 0 { BLOCKS.cutouts().collect() } else { Vec::new() };
         // the wood of the trees a far cell counts (`counted` below)
-        let trunks: Vec<u16> = if avg && level > 0 && level < FLAT_CANOPY { ROWS.plants.iter().flat_map(|p| [p.trunk, p.stone, p.cap]).filter(|&m| m != 0).collect() } else { Vec::new() };
+        // (a formation's block stands on worlds without a sea alone: on Terra ice is a frozen river)
+        let trunks: Vec<u16> = if avg && level > 0 && level < FLAT_CANOPY { ROWS.plants.iter().flat_map(|p| if self.sea.is_some() { [p.trunk, 0, 0] } else { [p.trunk, p.stone, p.cap] }).filter(|&m| m != 0).collect() } else { Vec::new() };
         let mixes = if avg && level >= FLAT_CANOPY { ROWS.far_patches() } else { Vec::new() };
         let s = (1i32 << level) as f64;
         let nl = self.n >> level;
