@@ -784,7 +784,7 @@ pub fn file_at(stages: &[Stage], seed: i32, n: i32, p: &Planet, gen: u8) -> Path
 }
 fn file_v(stages: &[Stage], seed: i32, n: i32, p: &Planet, v: u32) -> PathBuf {
     // every input the bake reads: an icy body's ice also reads the sun's height (a planet's tag as before)
-    let key = match p.crust.map(|_| p.high).or(p.icy).or(p.airless).map(|high| if v == version(p) { high } else { p.was }) {
+    let key = match p.crust.map(|_| p.high).or(p.icy).or(p.airless).map(|high| if super::same_maths(v) { high } else { p.was }) {
         Some(high) => format!("{stages:?} {:?} {:016x}", p.age, high.to_bits()),
         None => format!("{stages:?} {:?}", p.age),
     };
@@ -812,12 +812,17 @@ fn version_at(p: &Planet, gen: u8) -> u32 {
         before(p)
     } else if gen < crate::world::PLUMES && p.hot {
         super::venus::BEFORE_PLUMES
+    } else if gen < crate::world::LANDMARKS && p.icy.is_some() {
+        super::icy::BEFORE_SPIRES
+    } else if gen < crate::world::LANDMARKS && p.crust.is_some() {
+        before(p)
     } else {
         version(p)
     }
 }
 /// Every version of this planet's maps that a world may stand on, the newest first.
 fn versions(p: &Planet) -> Vec<u32> {
+    // (a crust of the table has at most one before its own, and no other body's lies between)
     (before(p)..=version(p)).rev().collect()
 }
 /// Whether `v` is the version of this planet's maps, now or before.
@@ -827,7 +832,8 @@ pub fn makes(p: &Planet, v: u32) -> bool {
 fn before(p: &Planet) -> u32 {
     // (the table's worlds are all younger than `world::SAME_MATHS`)
     match p {
-        _ if p.crust.is_some() => version(p),
+        _ if p.crust.is_some() => super::crusts::before(version(p)),
+        _ if p.icy.is_some() => super::icy::BEFORE_SAME,
         _ if p.hot => super::venus::BEFORE_SAME,
         _ => version(p) - 1,
     }
@@ -858,10 +864,10 @@ fn get_v(stages: &[Stage], seed: i32, n: i32, p: &Planet, v: u32) -> Arc<Map> {
         m
     };
     if let Some(c) = p.crust {
-        return keep(stages, seed, n, p, of_seed((c.bake)(&super::crusts::Order { stages, seed: own, n, age: p.age, high: p.high })));
+        return keep(stages, seed, n, p, of_seed((c.bake)(&super::crusts::Order { stages, seed: own, n, age: p.age, high: p.high, version: v })));
     }
     let bake = |p: &Planet| match (p.icy, p.airless) {
-        (Some(high), _) => super::icy::run(stages, own, n, high).0,
+        (Some(high), _) => super::icy::run_v(stages, own, n, high, v).0,
         (None, Some(high)) => super::mercury::run(stages, own, n, p.age, high).0,
         (None, None) if p.hot => super::venus::run_v(stages, own, n, p.age, v).0,
         (None, None) => run(stages, own, n, p.age).0,
