@@ -132,7 +132,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = CAVE_LAKES;
+pub const GENERATION: u8 = PLUMES;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -183,8 +183,9 @@ pub const MONOLITH: u8 = 36;
 pub const SAME_MATHS: u8 = 37;
 /// The generation of the plumes under Venus's crust (`bake::venus`): every other body's ground as at `SAME_MATHS`.
 pub const PLUMES: u8 = 38;
-/// The generation of small lakes on the floors of the home's caves (`pools`); every map and cave as at `PLUMES`.
-pub const CAVE_LAKES: u8 = 39;
+/// The generation of small lakes on the floors of the home's caves (`pools`); every map and cave as without them. It shares
+/// the number with `PLUMES`: they came the same night.
+pub const CAVE_LAKES: u8 = 38;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {

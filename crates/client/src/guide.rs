@@ -51,6 +51,8 @@ pub struct State {
     pub last: usize,
     /// How far the list is scrolled, UI pixels.
     pub scroll: f32,
+    /// What is typed in the list's search: only the guides it finds are listed.
+    pub find: String,
     /// The diorama's picture, drawn off the frame thread.
     pub pic: std::cell::RefCell<Pic>,
 }
@@ -196,7 +198,7 @@ impl Default for State {
         for e in errs {
             eprintln!("guide refused: {e}");
         }
-        State { guides: guides.into(), open: None, hold: None, hovered: Default::default(), last: 0, scroll: 0.0, pic: Default::default() }
+        State { guides: guides.into(), open: None, hold: None, hovered: Default::default(), last: 0, scroll: 0.0, find: String::new(), pic: Default::default() }
     }
 }
 
@@ -620,6 +622,7 @@ fn fit(g: &Guide, pitch: f32, w: f32, h: f32, looks: &Looks) -> (f32, Vec3) {
 pub struct Layout {
     pub panel: [f32; 4],
     pub list: [f32; 4],
+    pub find: [f32; 4],
     pub pic: [f32; 4],
     pub text: (f32, f32, usize),
     pub marks: Vec<[f32; 4]>,
@@ -646,6 +649,7 @@ pub fn layout(lw: f32, lh: f32, steps: usize) -> Layout {
     });
     Layout {
         panel: [x, y, w, h],
+        find: [x + 132.0, y + 10.0, LIST_W - 140.0, 28.0],
         list: [x + 8.0, y + TITLE_H, LIST_W - 8.0, h - TITLE_H - PAD],
         pic: [sx, y + TITLE_H, sw, ph],
         text: (sx, my + 22.0, (sw / (hud::ADV * hud::PX)) as usize),
@@ -666,10 +670,13 @@ pub enum Row {
     Guide(usize),
 }
 
-/// The list's lines, unscrolled: each one's top and height in the list, and how tall they all are.
-pub fn rows(guides: &Guides) -> (Vec<(f32, f32, Row)>, f32) {
+/// The list's lines, unscrolled: each one's top and height in the list, and how tall they all are. Those of the guides whose title, or
+/// a thing they are about, has `find` in its name.
+pub fn rows(guides: &Guides, find: &str) -> (Vec<(f32, f32, Row)>, f32) {
+    let find = find.trim().to_lowercase();
+    let has = |s: &str| s.to_lowercase().contains(&find);
     let (mut out, mut y, mut group) = (Vec::new(), 0.0, None);
-    for (k, g) in guides.0.iter().enumerate() {
+    for (k, g) in guides.0.iter().enumerate().filter(|(_, g)| has(&g.title) || g.of.iter().any(|n| has(n))) {
         if group != Some(g.group) {
             group = Some(g.group);
             out.push((y, HEAD_H, Row::Head(g.group)));
@@ -739,6 +746,29 @@ fn row_shown(l: &Layout, scroll: f32, top: f32, h: f32) -> bool {
 }
 
 impl App {
+    /// What is marked in the search `q` while it takes the keys (the journal's, the guides').
+    pub(crate) fn search_marks(&self, q: &str) -> Option<hud::Marks> {
+        let blink = (self.start.elapsed().as_millis() / 500).is_multiple_of(2);
+        (self.search_on && !self.texting()).then(|| self.field.marks(q, blink))
+    }
+
+    /// Enter in the journal's or the guides' search: the first it found opens.
+    pub(crate) fn find_first(&mut self) {
+        self.search_on = false;
+        if self.menu == Some(Menu::Book) {
+            if let Some(&k) = self.book.found().first() {
+                self.book.find.clear();
+                self.book_go(k);
+            }
+        } else if !self.guide.find.is_empty() {
+            let first = rows(&self.guide.guides, &self.guide.find).0.into_iter().find_map(|r| if let Row::Guide(k) = r.2 { Some(k) } else { None });
+            if let Some(k) = first {
+                let name = self.guide.guides.0[k].name.clone();
+                self.guide_open(&name);
+            }
+        }
+    }
+
     /// The guide key went down or up (ADR 0239): in a guide it closes it; elsewhere holding it opens one.
     pub(crate) fn guide_key(&mut self, down: bool) {
         if down && self.menu == Some(Menu::Guide) {
@@ -796,7 +826,7 @@ impl App {
             return;
         }
         // (a window made larger holds more of the list)
-        let most = (rows(&self.guide.guides).1 - self.guide_layout().list[3]).max(0.0);
+        let most = (rows(&self.guide.guides, &self.guide.find).1 - self.guide_layout().list[3]).max(0.0);
         self.guide.scroll = self.guide.scroll.min(most);
         let Some(o) = self.guide.open.as_mut() else { return };
         let g = &self.guide.guides.0[o.guide];
@@ -830,9 +860,12 @@ impl App {
         self.guide.open = Some(Open { guide: k, step: 0, t: 0.0, paused: false, yaw: 35.0, pitch: 32.0, zoom: 1.0, drag: None, back, last: Instant::now(), clock: 0.0 });
         self.guide.last = k;
         self.set_menu(Some(Menu::Guide));
-        // its row in sight
+        // its row in sight (one opened by its own thing, not found by what was typed: the search is over)
         let l = self.guide_layout();
-        if let Some(&(y, h, _)) = rows(&self.guide.guides).0.iter().find(|r| r.2 == Row::Guide(k)) {
+        if !rows(&self.guide.guides, &self.guide.find).0.iter().any(|r| r.2 == Row::Guide(k)) {
+            self.guide.find.clear();
+        }
+        if let Some(&(y, h, _)) = rows(&self.guide.guides, &self.guide.find).0.iter().find(|r| r.2 == Row::Guide(k)) {
             self.guide.scroll = self.guide.scroll.min(y - HEAD_H).max(y + h - l.list[3]).max(0.0);
         }
     }
@@ -848,7 +881,7 @@ impl App {
             return None;
         }
         let y = at.1 - l.list[1] + self.guide.scroll;
-        rows(&self.guide.guides).0.into_iter().find_map(|(top, h, r)| match r {
+        rows(&self.guide.guides, &self.guide.find).0.into_iter().find_map(|(top, h, r)| match r {
             // (only a row that is drawn: whole in the list)
             Row::Guide(k) if y >= top && y < top + h && row_shown(l, self.guide.scroll, top, h) => Some(k),
             _ => None,
@@ -859,7 +892,7 @@ impl App {
     pub(crate) fn guide_wheel(&mut self, d: i32) {
         let l = self.guide_layout();
         if inside(l.list, self.pointer) {
-            let most = (rows(&self.guide.guides).1 - l.list[3]).max(0.0);
+            let most = (rows(&self.guide.guides, &self.guide.find).1 - l.list[3]).max(0.0);
             self.guide.scroll = (self.guide.scroll + d as f32 * 2.0 * ROW_H).clamp(0.0, most);
         } else {
             self.guide_act(if d < 0 { "zoom:1.15" } else { "zoom:0.87" });
@@ -918,6 +951,10 @@ impl App {
         let (l, at) = (self.guide_layout(), self.pointer);
         if inside(l.close, at) {
             return self.guide_close();
+        }
+        self.search_on = inside(l.find, at);
+        if self.search_on {
+            return;
         }
         if let Some(k) = self.guide_row(&l, at) {
             let name = self.guide.guides.0[k].name.clone();
@@ -1092,8 +1129,9 @@ impl App {
         let [x, y, w, h] = l.list;
         hud::cut(p, l.panel[0], l.panel[1], LIST_W, l.panel[3], [0.0, 0.0, 0.0, 0.28]);
         p.text_px(x + 10.0, l.panel[1] + 12.0, "Ponder", GOLD, hud::PX * 1.5);
+        crate::inventory::search_field(p, l.find, &self.guide.find, self.search_marks(&self.guide.find));
         let over = self.guide_row(l, self.pointer);
-        let (rows, all) = rows(&self.guide.guides);
+        let (rows, all) = rows(&self.guide.guides, &self.guide.find);
         for (top, rh, row) in rows {
             let ry = y + top - self.guide.scroll;
             // (a row only whole: nothing clips at the list's ends)
@@ -1117,6 +1155,9 @@ impl App {
                     p.text(x + 34.0, ry + 6.0, &g.title, if k == open { GOLD } else { WHITE });
                 }
             }
+        }
+        if all == 0.0 {
+            p.text(x + 10.0, y + 9.0, "Nothing found", DIM);
         }
         // a thumb where there is more than fits
         if all > h {
@@ -1192,10 +1233,16 @@ mod tests {
     #[test]
     fn the_list_has_every_guide_once_under_its_group() {
         let gs = loaded();
-        let (rows, all) = rows(&gs);
+        let (rows, all) = rows(&gs, "");
         assert_eq!(rows.iter().filter(|r| matches!(r.2, Row::Guide(_))).count(), gs.0.len());
         assert_eq!(rows.iter().filter(|r| matches!(r.2, Row::Head(_))).count(), GROUPS.len(), "each group once");
         assert!(rows.windows(2).all(|w| w[0].0 + w[0].1 == w[1].0) && rows.last().map(|r| r.0 + r.1) == Some(all));
+        // searched: by title or by a thing a guide is about, under its own group's head alone
+        let named = |find: &str| super::rows(&gs, find).0.iter().filter_map(|r| if let Row::Guide(k) = r.2 { Some(gs.0[k].title.clone()) } else { None }).collect::<Vec<_>>();
+        assert_eq!(named("POWER li"), ["Power lines"]);
+        assert!(named("line coil").contains(&"Power lines".to_string()));
+        assert_eq!(super::rows(&gs, "power li").0.len(), 2);
+        assert_eq!(super::rows(&gs, "no such thing"), (vec![], 0.0));
     }
 
     #[test]
