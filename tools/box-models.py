@@ -1241,6 +1241,12 @@ def nacre(k):
         k.box((x, 0.4 + 2.1 * q, z), (w, 2, d), "glint rich", 5, turn=[4.0 * q - 3.0, 31.0 * q, 5.0 - 5.0 * q], every=shine)
 
 
+def black_ice(k):
+    """Three black shards, each with an edge that still glows."""
+    for x, z, h, a in ((9, 14, 17, -14), (17, 17, 23, 8), (22, 11, 13, 21)):
+        k.box((x - 3, 0, z - 3), (7, h, 6), "coal lump rich", 2, 0.3, turn=[0.0, float(a * 2), float(a)], side=lambda f: (f.frame("coal lump rich", 4, 1), f.rect(1, 1, 1, f.h - 2, "ember rich", 6)), front=lambda f: (f.frame("coal lump rich", 4, 1), f.rect(f.w - 2, 1, 1, f.h - 2, "ember rich", 6)))
+
+
 def nacre_plate(k):
     """A plate of titanium under a sheet of nacre."""
     k.item = 0.4
@@ -1575,6 +1581,10 @@ MODELS = {
     "diving craft": ("a round yellow diving craft with two seats under a cage of ribs, a fan on each side, facing +z", diver("yellow petal rich", 4, "coal lump rich", 2, IRON, 4)),
     "titanium diving craft": ("the same in white titanium with an orange belt", diver("alumina rich", 5, "ember rich", 4, STEEL, 5)),
     "nacre diving craft": ("the same in mother-of-pearl with a violet belt", diver("glint rich", 5, "heavy ice", 5, "bronze rich", 5)),
+    "iridium diving craft": ("the same in dark bright iridium with a red belt", diver("coal lump rich", 5, "ember rich", 3, "glint rich", 6)),
+    "magnet diving craft": ("the same in blue steel with copper coils round it", diver("indigo rich", 4, "bronze rich", 6, COPPER, 5)),
+    "diamond diving craft": ("the same in clear pale diamond with a gold belt", diver("heavy ice", 6, "yellow petal rich", 5, "glint rich", 7)),
+    "black ice": ("three black shards, hot along their edges", black_ice),
     "rover charger": ("a white post with a green screen, an orange cable coiled at its side", rover_charger),
     "methane pump": ("a squat pump on skids with a hose either side", methane_pump),
     "fuel works": ("a steel body with a white and an amber drum on top and four orange canisters it fills in front (-z)", fuel_works),

@@ -5532,6 +5532,24 @@ key = { N = "nacre plate", D = "titanium diving craft" }
 out = ["nacre diving craft", 1]
 
 [[recipe]]
+name = "iridium diving craft"
+grid = ["III", "IDI", "III"]
+key = { I = "iridium", D = "nacre diving craft" }
+out = ["iridium diving craft", 1]
+
+[[recipe]]
+name = "magnet diving craft"
+grid = ["MSM", "MDM", "MSM"]
+key = { M = "samarium-cobalt magnet", S = "superconducting tape", D = "iridium diving craft" }
+out = ["magnet diving craft", 1]
+
+[[recipe]]
+name = "diamond diving craft"
+grid = ["XXX", "XDX", "XXX"]
+key = { X = "diamond", D = "magnet diving craft" }
+out = ["diamond diving craft", 1]
+
+[[recipe]]
 name = "nacre hull"
 grid = ["HHH", "HNH", "HHH"]
 key = { N = "nacre plate", H = "ship hull" }

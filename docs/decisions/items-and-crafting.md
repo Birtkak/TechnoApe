@@ -3299,6 +3299,21 @@ A ship too big to land kept 10 km up over a world with air and no air braked it 
 - Over a small moon close to its planet (Phobos) the ring stays lower, as that moon holds nothing further out.
 Rejected: a decaying orbit in thin air (nobody could leave a ship in orbit, which is what the developer chose for them).
 
+### Diving into the gas planets in a craft made stronger ([draft], 2026-12-24)
+The developer chose how a survival player reaches the layers under the gas planets' clouds: "A diving craft you make stronger", Europa's craft with a tougher hull per layer, each from another world's metal,
+Uranus's black ice as the last dive. `engine::depths` (`fly`, `press`), `server::rovers`, `deep::Gift`.
+- **Three more kinds**, each built round the one before: iridium (Callisto) 0.95 million bar, samarium-cobalt magnets with superconducting tape (Mercury, Luna) 2.4 million, diamond every bottom. Nacre
+  holds 5,000 bar. So on all four planets a hull ends where a layer does (a test). They creak 250 m before that and are crushed some 5 s past it. Which metal opens what is Claude's choice.
+- **The server moves a craft in a gas planet**, from its driver's keys (`Order::Steer`). The air carries it at some 400 m/s: a place told by a client would be 20 m old, and never beside its ship. So the
+  driver sees it a tick behind, as it sees its ship. In a sea the driver's client moves it as before.
+- **It hangs on a ship** it is let go from or got out of within 9 m of, outside, and is got into from 14 m, through the hull too: no ship needs a hole of 3 by 3. Its riders stand up in the ship's air. The
+  ship fills its battery. *Shortcut:* that takes no fuel.
+- **Faster there** than in the sea, 35 m/s down and 25 ahead, and a metre costs a tenth of the battery: the core is 12 km down.
+- **A layer or a bed may give something** (`gives` in data/bodies.toml): diamonds in the rain, `black ice` off the bed, one every 6 and 8 s into the crate of a craft with somebody in it. Black ice has no
+  use yet: how antimatter is made is the developer's to decide.
+- **Who left the server deep down** sits in the nearest free craft in that planet again when back, or in the one beside it in a sea.
+Rejected: a door for craft in the ship's hull (every ship would need one); the craft lost for good when its rider dies of the ship drifting off (it hangs instead).
+
 ### Europa's living sea: craft that dive, vents, and one thing nobody sees ([draft], 2026-12-24)
 The developer asked for more to do on Europa and approved the list: a diving craft and pressure, an underwater base at a hot vent, life on Europa ("the small life you can see quite a lot, and then a huge
 thing hidden in the shadows you never see"), and holes that close. She stays optional; her reward is the strongest hulls. `engine::depths`, `server::europa`, `client::ocean`.

@@ -475,6 +475,9 @@ impl App {
         let sky_c = sky_c + Vec3::new(0.30, 0.065, 0.014) * ember * air;
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
         let fill = sky_c * 0.35 + Vec3::splat(0.01);
+        // (with the bounce on it is only the light of a gas planet's deep layers, which no ray meets: post.wgsl)
+        let fill = if crate::settings::bounce_on(&self.settings) { Vec3::ZERO } else { fill };
+        let fill = gas_air.map_or(fill, |(deep, a)| fill.max(crate::deep::fill(deep, &a)));
         // Air: horizon colour (as `sky_colour` in shader.wgsl) for far ground to fade into, a third of the way by 1 km;
         // bounce half again as strong in air, so open-sky shadows keep colour and caves stay dark (`NIGHT_GLOW` in
         // `sky_colour`).
@@ -628,9 +631,10 @@ impl App {
             });
         g.murk = murk_gpu;
         // a gas planet's air and clouds, near and in them (deep.wgsl); `deep=0`: only its disc, to compare
+        let shut = self.dives();
         let deep_gpu = (0..self.world.bodies.len())
             .filter(|&i| !title && i == cf && self.world.bodies[i].gas && self.args.get("deep", 1) != 0)
-            .map(|i| self.deep.gpu(&self.world, i, cams[i].0, cams[i].1, Vec3::new(ctrs[i][0], ctrs[i][1], ctrs[i][2])))
+            .map(|i| self.deep.gpu(&self.world, i, cams[i].0, cams[i].1, Vec3::new(ctrs[i][0], ctrs[i][1], ctrs[i][2]), shut))
             .next()
             .unwrap_or([[0.0; 4]; std::mem::size_of::<crate::deep::Gpu>() / 16]);
         let veil = self.veil([ctrs[0][0], ctrs[0][1], ctrs[0][2]], fogged, if fog == 0.0 { bow } else { 0.0 }, haze, sun_light, sun_h);

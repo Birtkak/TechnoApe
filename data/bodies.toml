@@ -1024,6 +1024,7 @@ see = 430.0
 dark = [0.006, 0.026, 0.040]
 glow = [0.14, 0.52, 0.62]
 fine = [0.80, 1.0, 0.98]
+gives = { item = "diamond", seconds = 6.0 }
 
 [body.deep.bed]
 name = "hot black ice"
@@ -1034,6 +1035,7 @@ t = 4700.0
 rho = 3000.0
 colour = [0.010, 0.013, 0.016]
 seam = [1.0, 0.46, 0.12]
+gives = { item = "black ice", seconds = 8.0 }
 
 # its cloud tops: a haze of methane, next to even, paler over the pole that has the sun
 [body.clouds]
@@ -1349,6 +1351,7 @@ see = 400.0
 dark = [0.012, 0.010, 0.060]
 glow = [0.26, 0.24, 0.90]
 fine = [0.86, 0.92, 1.0]
+gives = { item = "diamond", seconds = 6.0 }
 
 [body.deep.bed]
 name = "hot black ice"
@@ -1359,6 +1362,7 @@ t = 5200.0
 rho = 3200.0
 colour = [0.010, 0.010, 0.020]
 seam = [0.62, 0.30, 1.0]
+gives = { item = "black ice", seconds = 8.0 }
 
 # its cloud tops: deep blue in belts, with the great dark spot 20 degrees south, a paler rim round it
 [body.clouds]

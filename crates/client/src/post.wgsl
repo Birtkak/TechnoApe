@@ -389,6 +389,8 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
         }
         let bounce = select(textureLoad(bounce_t, min(px / 2, hs - 1), 0).rgb, sum / ws, ws > 1e-4);
         c += textureLoad(albedo_t, px, 0).rgb * bounce * (1.0 + u.amb.x);
+        // (the deep layers of a gas planet shine from every side, which no ray meets; nothing in `tune` over them: `deep::fill`)
+        if (u.deep[0].w > 0.0) { c += textureLoad(albedo_t, px, 0).rgb * u.tune.rgb; }
     }
     // a lightning flash (ADR 0076) lights everything at once, the sky a little
     if (u.sky_amb.w > 0.0) {

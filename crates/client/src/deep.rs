@@ -89,7 +89,19 @@ pub fn sky(sky: Vec3, (sun, amb, grey): (f32, f32, f32), day: f32, deep: &Deep, 
     let left = light(hue, -air.over);
     let own = Vec3::from(hue.sky) * left * (0.03 + 0.97 * day) + shine(deep, -air.over, air.t) * 0.7;
     let to = |a: f32, b: f32| a + (b - a) * k;
-    (sky.lerp(own, k), to(sun, 0.35 * left.y * left.y), to(amb, 0.75 * left.y), grey.max(k))
+    // (far under the sun's light it is the layers' own that falls on what is there)
+    (sky.lerp(own, k), to(sun, 0.35 * left.y * left.y), to(amb, (0.75 * left.y).max(glows(deep, air))), grey.max(k))
+}
+
+/// How far the eye is in the layers that glow, 0 to 1.
+fn glows(deep: &Deep, air: &Here) -> f32 {
+    deep.layer_at(-air.over).map_or(0.0, |(k, x)| if k > 0 { 1.0 } else { x as f32 })
+}
+
+/// The flat light on what stands in the layers: their own colour, half of it, and enough to see a hull and a hand by however dark they are.
+pub fn fill(deep: &Deep, air: &Here) -> Vec3 {
+    let c = shine(deep, -air.over, air.t);
+    (c / c.max_element().max(1e-3)).lerp(Vec3::ONE, 0.5) * 0.24 * glows(deep, air)
 }
 
 /// The stroke of lightning in the thunder clouds under way at time `t`: its number, when it struck, and where, m east and north of
@@ -183,7 +195,7 @@ pub fn shaken(cam: crate::bench::Pose, by: [f64; 3], scale: f64) -> crate::bench
 impl Look {
     /// The shader's numbers (deep.wgsl `u.deep`) for the gas planet nearest the eye at `eye` (a place in its frame), whose axes the camera's
     /// `cam` turns into; all 0 with none near. `ctr`: its middle from the camera. `sky`: whether a sun's own light is wanted.
-    pub fn gpu(&mut self, w: &World, body: usize, eye: DVec3, cam: DMat3, ctr: Vec3) -> Gpu {
+    pub fn gpu(&mut self, w: &World, body: usize, eye: DVec3, cam: DMat3, ctr: Vec3, shut: bool) -> Gpu {
         let mut out: Gpu = [[0.0; 4]; STORM + 2];
         let Some(deep) = w.rows.get(body).and_then(|r| r.deep.as_ref()) else { return out };
         let b = &w.bodies[body];
@@ -259,8 +271,8 @@ impl Look {
             }
         }
         let wind = (cam * along).as_vec3();
-        // (no hail in a ship's cabin)
-        out[12][3] = if rage > 0.0 && w.in_a_hull(eye) { HAIL_HULL } else { HAIL_NEAR };
+        // (no hail in a ship's cabin, or in a diving craft: `shut`)
+        out[12][3] = if rage > 0.0 && (shut || w.in_a_hull(eye)) { HAIL_HULL } else { HAIL_NEAR };
         out[STORM] = [wind.x, wind.y, wind.z, rage as f32];
         out[STORM + 1] = [self.raced.x as f32, self.raced.y as f32, self.raced.z as f32, 0.0];
         if let Some((n, since, at)) = self.struck(w.time, deep, over) {
@@ -357,8 +369,12 @@ mod tests {
             let (deep, body) = (w.rows[b].deep.as_ref().unwrap(), &w.bodies[b]);
             for (k, l) in deep.layer.iter().enumerate() {
                 assert!(shine(deep, l.from, l.t).distance(Vec3::from(l.glow) * 0.8) < 1e-4, "{name} {}", l.name);
+                let (own, _, amb, _) = sky(Vec3::ZERO, (1.0, 1.0, 0.0), 0.0, deep, &Here { t: l.t, ..here(-l.from) });
+                assert!(amb > 0.7 && own.max_element() > 0.3 * Vec3::from(l.glow).max_element(), "{name} {}: a craft in it is lit by it, by night too", l.name);
+                let flat = fill(deep, &Here { t: l.t, ..here(-l.from) });
+                assert!(flat.min_element() > 0.1 && flat.max_element() < 0.3, "{name} {}: {flat}", l.name);
                 let eye = body.centre + DVec3::X * (body.radius - l.from);
-                let out = Look::default().gpu(&w, b, eye, DMat3::IDENTITY, (body.centre - eye).as_vec3());
+                let out = Look::default().gpu(&w, b, eye, DMat3::IDENTITY, (body.centre - eye).as_vec3(), false);
                 assert_eq!((out[LOW][3], out[LOW + 3 + 4 * k][0]), (deep.layer.len() as f32, l.from as f32), "{name}");
                 assert_eq!(out[LOW + 1][3], (body.radius - w.gas_floor(b)) as f32);
             }
@@ -454,16 +470,16 @@ mod tests {
         let mut eye = w.bodies[b].centre + DVec3::X * (w.bodies[b].radius - 300.0);
         let mut l = Look::default();
         let ctr = |w: &World, eye: DVec3| (w.bodies[b].centre - eye).as_vec3();
-        let first = l.gpu(&w, b, eye, DMat3::IDENTITY, ctr(&w, eye))[2];
+        let first = l.gpu(&w, b, eye, DMat3::IDENTITY, ctr(&w, eye), false)[2];
         for _ in 0..60 {
             eye += w.deep_at(eye).unwrap().vel / 60.0;
             w.time += 1.0 / 60.0;
-            l.gpu(&w, b, eye, DMat3::IDENTITY, ctr(&w, eye));
+            l.gpu(&w, b, eye, DMat3::IDENTITY, ctr(&w, eye), false);
         }
-        let now = l.gpu(&w, b, eye, DMat3::IDENTITY, ctr(&w, eye))[2];
+        let now = l.gpu(&w, b, eye, DMat3::IDENTITY, ctr(&w, eye), false)[2];
         assert!((0..3).all(|k| (now[k] - first[k]).abs() < 2.0), "{first:?} {now:?}");
         w.time += 1.0;
-        let still = l.gpu(&w, b, eye, DMat3::IDENTITY, ctr(&w, eye))[2];
+        let still = l.gpu(&w, b, eye, DMat3::IDENTITY, ctr(&w, eye), false)[2];
         assert!((0..3).map(|k| (still[k] - now[k]).powi(2)).sum::<f32>().sqrt() > 50.0);
     }
 }

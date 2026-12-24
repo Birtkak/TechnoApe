@@ -64,6 +64,14 @@ pub struct Deep {
     pub bed: Option<Bed>,
 }
 
+/// What a diving craft catches in a layer or breaks off the bed: an item, one in so many seconds.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Gift {
+    pub item: String,
+    pub seconds: f64,
+}
+
 /// The most layers under the clouds.
 pub const LAYERS: usize = 3;
 
@@ -88,6 +96,8 @@ pub struct Layer {
     pub dark: [f32; 3],
     pub glow: [f32; 3],
     pub fine: [f32; 3],
+    /// What a diving craft catches there.
+    pub gives: Option<Gift>,
 }
 
 /// How a layer is drawn (client low.wgsl).
@@ -118,6 +128,8 @@ pub struct Bed {
     /// Its colour and what glows in its cracks, linear.
     pub colour: [f32; 3],
     pub seam: [f32; 3],
+    /// What a diving craft that rests on it breaks off.
+    pub gives: Option<Gift>,
 }
 
 /// The colours of a gas planet's clear gas, linear red, green and blue (client deep.wgsl).
@@ -203,6 +215,7 @@ impl Deep {
         ok("up to three layers, and a bed under them", self.layer.len() <= LAYERS && (self.layer.is_empty() || self.bed.is_some()))?;
         ok("a layer comes on under the one before and the clouds", self.layer.iter().all(|l| l.ease > 0.0 && l.see > 0.0) && self.layer.first().is_none_or(|l| l.from - l.ease >= last) && self.layer.windows(2).all(|l| l[1].from - l[1].ease >= l[0].from))?;
         ok("the bed is under every layer", self.bed.as_ref().is_none_or(|b| b.at > self.layer.last().map_or(last, |l| l.from)))?;
+        ok("a gift takes some time", self.layer.iter().filter_map(|l| l.gives.as_ref()).chain(self.bed.iter().filter_map(|b| b.gives.as_ref())).all(|g| g.seconds >= 1.0 && !g.item.is_empty()))?;
         ok("layers and bed have names, and colours of 0 to 1", self.layer.iter().map(|l| (&l.name, [l.dark, l.glow, l.fine])).chain(self.bed.iter().map(|b| (&b.name, [b.colour, b.seam, b.seam]))).all(|(n, c)| !n.is_empty() && c.iter().flatten().all(|c| (0.0..=1.0).contains(c))))?;
         let down: Vec<_> = self.layer.iter().map(|l| (l.from, l.pa, l.t, l.rho)).chain(self.bed.iter().map(|b| (b.at, b.pa, b.t, b.rho))).collect();
         ok("with depth it presses harder and is hotter and heavier", down.iter().all(|a| a.0.is_finite() && a.1 > self.pa && a.2 > self.t && a.3 > 0.0) && down.windows(2).all(|a| a[0].1 < a[1].1 && a[0].2 < a[1].2 && a[0].3 < a[1].3))
@@ -256,6 +269,28 @@ impl Deep {
     pub fn depth(&self, pa: f64, g: f64) -> f64 {
         let k0 = self.t + T0K;
         (k0 * (pa / self.pa).max(1e-9).powf_same(R_GAS / (self.cp * self.molar)) - k0) / self.lapse(g)
+    }
+
+    /// `depth` in its layers too, whose pressures are the row's own: how deep it presses `pa`, m; endless for more than its bed has.
+    pub fn depth_of(&self, pa: f64, g: f64) -> f64 {
+        let last = self.bed.as_ref().map(|b| b.at).or(self.layer.last().map(|l| l.from)).unwrap_or(0.0);
+        if self.layer.is_empty() || pa <= self.at(-self.layer[0].from + self.layer[0].ease, g).0 {
+            return self.depth(pa, g);
+        }
+        if pa > self.at(-last, g).0 {
+            return f64::INFINITY;
+        }
+        let (mut lo, mut hi) = (0.0, last);
+        for _ in 0..40 {
+            let mid = 0.5 * (lo + hi);
+            if self.at(-mid, g).0 < pa { lo = mid } else { hi = mid }
+        }
+        hi
+    }
+
+    /// What a craft there catches, `depth` m under the cloud tops: off the bed on which it `rests`, or in a layer that is all there.
+    pub fn gives(&self, depth: f64, rests: bool) -> Option<&Gift> {
+        if rests { self.bed.as_ref()?.gives.as_ref() } else { self.layer_at(depth).filter(|l| l.1 > 0.6).and_then(|l| self.layer[l.0].gives.as_ref()) }
     }
 
     /// The bands' wind towards the east at sine of latitude `z`, m/s at the cloud tops.
