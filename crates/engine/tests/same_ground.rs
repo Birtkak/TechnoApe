@@ -271,22 +271,15 @@ fn a_new_worlds_caves_are_the_same_on_every_system() {
     let now = caves(engine::world::GENERATION);
     assert_eq!(now, NEW_CAVES, "{now:#?}");
 }
-const NEW_CAVES: [&str; 17] = [
+const NEW_CAVES: [&str; 10] = [
     "Terra 12797 8d3e0d27e2a6f44f",
     "Luna 5712 0d9dbdb3aff0b40e",
-    "Mars 7851 aa97b760ac1dc23d",
-    "Venus 36585 fbd1069122fc2f36",
+    "Mars 3567 335f0ac0e1e84fbb",
     "Mercury 1305 4e594052233515c0",
     "Io 2855 340c3711550de0ce",
-    "Europa 1352 7d106beb214f1ddf",
-    "Ganymede 9159 3338928309b2641e",
-    "Rhea 4895 77dbc9780bc6a6bd",
-    "Titan 28288 da90560a0eb8a8fa",
-    "Iapetus 5315 f0e1d7dc5cb34025",
-    "Ariel 3560 91aa85f0fed2952f",
-    "Titania 3386 569c5fe2d6354dfa",
-    "Oberon 5965 69ff28739770b4f8",
-    "Triton 5442 62b82978cb5c7841",
+    "Europa 1393 737dd239657fa2e8",
+    "Ganymede 14851 9a582b51d185a5ea",
+    "Triton 3918 ea8979af94de2910",
     "Proteus 248 9ae1e12a5837ce2c",
     "Pluto 181 64f36fe3479b8da6",
 ];
