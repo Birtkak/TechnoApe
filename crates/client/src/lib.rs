@@ -10,6 +10,7 @@ pub mod audio;
 mod bench;
 mod alarms;
 mod ambience;
+mod flame;
 mod glints;
 mod falls;
 mod ball;
@@ -1332,6 +1333,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         prints: Default::default(),
         ambience: Default::default(),
         glints: Default::default(),
+        flames: Default::default(),
         watch: Default::default(),
         turned: Default::default(),
         watch_t: 0.0,

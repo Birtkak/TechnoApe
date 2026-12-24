@@ -556,6 +556,7 @@ impl App {
         }
         if !in_lava {
             self.glints.points(&mut rp);
+            self.flames.draw(&gpu.device, &mut rp, tgbuf);
         }
         if !under {
             sky(&mut rp);

@@ -3,7 +3,8 @@
 //! drawn by `models` (`tethers::shown`, `packs`).
 use crate::app::App;
 use crate::fx;
-use crate::rigid::{far_out, on_body, plume, Flame, EYE_SLOT};
+use crate::flame::{Burner, Fire};
+use crate::rigid::{far_out, on_body, Flame, EYE_SLOT};
 use engine::world::{Block, World};
 use glam::{DQuat, DVec3, IVec3, Vec3};
 use std::time::Instant;
@@ -105,7 +106,7 @@ impl App {
         // (heard as it touches down: the frame its time ran out)
         let dt = now.duration_since(std::mem::replace(&mut self.falls_at, now)).as_secs_f64();
         let row = |fx: &fx::Fx, n: &str| fx.set.rows.iter().find(|r| r.name == n).cloned();
-        let (Some(hot), Some(jet)) = (row(&self.fx, "exhaust flame"), row(&self.fx, "large exhaust flame")) else { return };
+        let Some(hot) = row(&self.fx, "exhaust flame") else { return };
         let mut lamps = Vec::new();
         let mut dust = Vec::new();
         for (k, (a, f, left)) in falling.iter().take(STREAKS).enumerate() {
@@ -143,8 +144,11 @@ impl App {
             let pad = self.world.block_centre(a.pad) + up * 0.5;
             let open = (f.at - pad).dot(up).max(0.0);
             let air = self.world.air_share(body, (f.at - c).length()) as f32;
-            fire.extend(plume(r, f.burn as f32, open as f32, air, (t % 1000.0) as f32, a.pad.pos.x as u32 * 31 + a.pad.pos.y as u32).map(|p| p.cube(&jet, f.at, rot, c, slot)));
-            lamps.push((body as u16, f.at - up * (open * 0.5).min(1.0), fx::gradient_at(&jet.grad, 0.4).map(|x| x * 6.0 * f.burn as f32)));
+            let jet = Burner::of(&self.fx.set, "large exhaust flame");
+            if let Some(by) = &jet {
+                self.flames.burn(&Fire { r, burn: f.burn as f32, open: open as f32, air, seed: a.pad.pos.x as u32 * 31 + a.pad.pos.y as u32 }, by, f.at, rot, c, slot);
+            }
+            lamps.push((body as u16, f.at - up * (open * 0.5).min(1.0), jet.map_or([0.0; 3], |j| j.colour(0.4, air)).map(|x| x * 6.0 * f.burn as f32)));
             if open < 14.0 && (t / PUFF_S).floor() != ((t - dt) / PUFF_S).floor() {
                 let w = (t / PUFF_S).floor() * 2.399_963;
                 let (x, y) = up.any_orthonormal_pair();

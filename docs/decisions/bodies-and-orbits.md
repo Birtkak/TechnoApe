@@ -1085,6 +1085,16 @@ The developer, 2026-12-24, to a list with both ("ships glow entering air", "true
   With propellant, or while someone aboard is out of the game, the air's end bears it as before.
   This amends the huge ships' orbits: "the air's end is a floor, a huge ship never crashes" holds only with fuel.
 
+### Engine fire is a jet of gas, and the ready-made ships have fins, plates and tiles [[draft], 2026-12-24]
+
+The developer, 2026-12-24, on the film of a trip to Luna: "Make ships look nicer and the fire from the engine too". The looks are taste defaults, not judged yet:
+
+- **One jet an engine, marched on the graphics card** (`client::flame`, flame.wgsl) in place of a stream of solid cubes: white hot at the bell, orange and torn at its edge, with the bright knots of a jet squeezed by
+  the air; over the ground it spreads as a sheet. With no air it opens into a wide pale blue veil (rows `thin ...` of data/effects.toml). It goes by the same truth as before: throttle, ground, air. Cargo pods and airships' burners use it too.
+  *Dropped: smaller or more cubes: they stay solid, and cost the processor.*
+- **Hull skins** are painted by `tools/ship-paint.py`: plates with seams and soot, heat shield tiles, a nose with an orange stripe and a tiled tip. No new blocks.
+- **The first and the large ready-made ship stand on three fins** of plain hull blocks, none on the ladder's side; they weigh a little and do nothing else.
+
 ### The pilot sees in the sky where the ship goes with its engines off (ADR 0642, 2026-12-23)
 
 One of the proposals for flight (2026-12-23), to which the developer said "all of them". `client::path`, over 1,500 m, from the pilot's seat only:

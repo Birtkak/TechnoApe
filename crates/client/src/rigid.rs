@@ -4,6 +4,7 @@
 //! shader_sky_fx.wgsl), its block's whole texture on every face.
 //! shortcut: particles cast no shadow and are not in the traced scene; a body's own mesh when ships need it.
 use crate::app::App;
+use crate::flame::{Burner, Fire, LONG};
 use crate::fx::{self, FxGpu};
 use engine::net::ToClient;
 use engine::rigid::Rigid;
@@ -623,6 +624,7 @@ impl App {
     /// (`ToClient::Burns`): none under one that drifts, or whose tanks are empty.
     fn exhaust(&mut self, now: Instant) {
         (self.liftoff.roar, self.blaze) = (0.0, 0.0);
+        self.flames.clear();
         let dt = std::mem::replace(&mut self.blades_at, now);
         let dt = now.duration_since(dt).as_secs_f32().min(0.1);
         let rigid = &mut self.rigid;
@@ -647,7 +649,6 @@ impl App {
         }
         let t = self.start.elapsed().as_secs_f32() % 1000.0;
         let far_from = far_out(&self.world, self.view_at());
-        let mut fire = Vec::new();
         // (however many ships burn, no more smoke than `SMOKY` of them would make: they take turns)
         let turn = (t / PUFFS) as usize;
         let turns = self.smoking.div_ceil(SMOKY).max(1);
@@ -664,13 +665,15 @@ impl App {
                     let from = far_from.filter(|f| f.0 == bi);
                     let origin = self.world.bodies[bi].centre + from.map_or(DVec3::ZERO, |f| f.1);
                     let com = s.body.shape.as_ref().expect("made in Seen::new").com;
-                    let row = self.fx.set.rows.iter().find(|r| r.name == "exhaust flame");
+                    let by = Burner::of(&self.fx.set, "exhaust flame");
                     let mut lamps = Vec::new();
                     for (c, ..) in s.shell.iter().filter(|c| engine::airship::AIRSHIPS.of(c.1).is_some_and(|p| p.heats > 0.0)) {
                         let p = pos + rot * (c.as_dvec3() + DVec3::new(0.5, 0.5, 0.75) - com);
-                        let Some(row) = row else { continue };
-                        fire.extend(plume(BURNER_R, 0.35 + 0.65 * burn, f32::INFINITY, 1.0, t, c.x as u32 * 31 + c.y as u32).map(|f| Flame { at: -f.at, ..f }).map(|f| f.cube(row, p, rot, origin, from.map_or(fx::slot_word(bi as u16), |_| EYE_SLOT as u32))));
-                        let glow = fx::gradient_at(&row.grad, 0.4).map(|x| x * LIT * BURNER_R * (0.4 + burn));
+                        let Some(by) = &by else { continue };
+                        let f = Fire { r: BURNER_R, burn: 0.35 + 0.65 * burn, open: f32::INFINITY, air: 1.0, seed: c.x as u32 * 31 + c.y as u32 };
+                        // (up)
+                        self.flames.burn(&f, by, p, rot * DQuat::from_rotation_x(std::f64::consts::PI), origin, from.map_or(fx::slot_word(bi as u16), |_| EYE_SLOT as u32));
+                        let glow = by.colour(0.4, 1.0).map(|x| x * LIT * BURNER_R * (0.4 + burn));
                         lamps.push((bi as u16, p + rot * DVec3::Z, glow));
                     }
                     lamps.into_iter().for_each(|l| self.fx.lamp(l));
@@ -712,20 +715,19 @@ impl App {
                 let p = pos + rot * (c.as_dvec3() + DVec3::new(0.5, 0.5, 0.05) - com);
                 (mid, n) = (mid + p, n + 1.0);
                 // how far under it the ground is
-                let far = kind.1 as f64 * PLUME * burn as f64;
+                let far = (kind.1 * LONG * burn) as f64;
                 let open = under(p, far).map_or(f32::INFINITY, |h| h as f32);
                 near = near.min(open);
-                let Some(row) = self.fx.set.rows.iter().find(|r| r.name == kind.0) else { continue };
-                for f in plume(kind.1, burn, open, air, t, c.x as u32 * 31 + c.y as u32) {
-                    fire.push(f.cube(row, p, rot, body.centre + from, eye_or_slot));
-                }
+                let Some(by) = Burner::of(&self.fx.set, kind.0) else { continue };
+                let f = Fire { r: kind.1, burn, open, air, seed: c.x as u32 * 31 + c.y as u32 };
+                self.flames.burn(&f, &by, p, rot, body.centre + from, eye_or_slot);
             }
             if n == 0.0 {
                 continue;
             }
             let (mid, r) = (mid / n, kind.1);
-            if let Some(row) = self.fx.set.rows.iter().find(|r| r.name == kind.0) {
-                let c = fx::gradient_at(&row.grad, 0.4).map(|x| x * LIT * r * burn * (n as f32).sqrt());
+            if let Some(by) = Burner::of(&self.fx.set, kind.0) {
+                let c = by.colour(0.2, air).map(|x| x * LIT * r * burn * (n as f32).sqrt());
                 self.fx.lamp((bi as u16, mid + down * (2.0 * r).min(near - 0.5).max(0.1) as f64, c));
             }
             self.smoking += 1;
@@ -736,7 +738,7 @@ impl App {
             let k = 1.5 * r * (n as f32).sqrt();
             // (with the ground nearer than the fire's end, the blast is its smoke)
             if kind.0 != "fusion flame" && near.is_infinite() && air > 0.1 {
-                let at = fx::At::point(bi as u16, mid + down * ((r * burn) as f64 * PLUME * 0.95) - body.centre, v + down * 22.0, 0.0);
+                let at = fx::At::point(bi as u16, mid + down * ((r * burn * LONG) as f64 * 0.95) - body.centre, v + down * 22.0, 0.0);
                 self.fx.play_scaled("exhaust smoke", &at, k);
             }
             // near the ground it blows outward over it
@@ -750,15 +752,12 @@ impl App {
             let at = fx::At::point(bi as u16, ground + out * (1.5 * k as f64) - body.centre, out * (9.0 + 7.0 * k as f64) * (1.0 - 0.6 * h / reach), (ground - body.centre).length() - 0.5);
             self.fx.play_scaled("exhaust blast", &at, k * (1.0 - 0.5 * (h / reach) as f32));
         }
-        self.fx.lay(fire);
     }
 }
 
 /// An airship's burner: its mouth's radius, m, and how near it is heard whole, m.
 const BURNER_R: f32 = 0.13;
 const BLAZE_M: f64 = 6.0;
-/// How long an engine's fire is, by its bell's radius.
-const PLUME: f64 = 20.0;
 /// Seconds between two puffs of a ship's smoke.
 pub(crate) const PUFFS: f32 = 0.28;
 /// Seconds an engine takes from nothing to its whole fire, and back.
@@ -774,7 +773,7 @@ const SMOKY: usize = 1;
 /// How brightly it lights what is round it, for each metre of its bell's radius.
 pub(crate) const LIT: f32 = 9.0;
 
-/// A cube of an engine's fire: where from the bell's mouth (z up the ship), its edge, its turn about the ship's axis and how burnt out it is, 0 to 1.
+/// A cube of fire: where from its middle (z up the ship), its edge, its turn about the ship's axis and how burnt out it is, 0 to 1.
 pub(crate) struct Flame {
     pub(crate) at: Vec3,
     pub(crate) size: f32,
@@ -798,38 +797,6 @@ impl Flame {
             body,
         }
     }
-}
-
-/// The fire of an engine whose bell is `r` m in radius, burning `burn` (0 to 1) of its thrust, at time `t` s, the ground `open` m under it: a stream of cubes that swells and pinches as a rocket's
-/// jet does, frays at its edge and tapers out, and over the ground turns outward along it.
-/// `air` is the share of the air there (`World::air_share`): with none to hold it in, the jet opens into a wide cone that thins out.
-pub(crate) fn plume(r: f32, burn: f32, open: f32, air: f32, t: f32, seed: u32) -> impl Iterator<Item = Flame> {
-    use std::f32::consts::TAU;
-    let (len, step, flow) = (r * burn * PLUME as f32, r * 0.4, t * 45.0);
-    let first = (flow / step).floor();
-    let rnd = move |i: u32, k: u32| {
-        let h = (i ^ seed.wrapping_mul(0x9e37_79b9)).wrapping_mul(0x85eb_ca6b).wrapping_add(k.wrapping_mul(0xc2b2_ae35));
-        ((h ^ h >> 15).wrapping_mul(0x2c1b_3c6d) >> 12 & 1023) as f32 / 1023.0
-    };
-    (0..(len / step) as i32).flat_map(move |n| {
-        // (each cube keeps its numbers as it streams down)
-        let i = (first as i64 - n as i64) as u32;
-        let z = n as f32 * step + flow - first * step;
-        (0..3u32).filter_map(move |k| {
-            let q = (z / len + if k > 0 { 0.12 } else { 0.0 }) * (0.85 + 0.3 * rnd(i, 7));
-            // (in a vacuum fewer and fewer of them the further out)
-            if q >= 1.0 || rnd(i, k + 41) < (1.0 - air) * q.sqrt() {
-                return None;
-            }
-            let wide = r * 1.5 * (1.0 + 0.22 * (z / (4.0 * r) * TAU).cos()) * (1.0 - q).powf(0.6);
-            let turn = rnd(i, k + 1) * TAU;
-            let (off, size) = if k == 0 { (wide * 0.1, wide * (0.9 + 0.2 * rnd(i, 9))) } else { (wide * (0.45 + 0.25 * rnd(i, k + 11)), wide * (0.25 + 0.3 * rnd(i, k + 21))) };
-            let (off, size) = (off + (1.0 - air) * z * if k == 0 { 0.12 * rnd(i, 51) } else { 0.15 + 0.35 * rnd(i, k + 51) }, size * (1.0 - 0.4 * (1.0 - air) * q));
-            let past = (z - open).max(0.0);
-            let out = Vec3::new(turn.cos(), turn.sin(), 0.0) * (off + past);
-            Some(Flame { at: out - Vec3::Z * (z.min(open) - if past > 0.0 { size * 0.3 } else { 0.0 }), size: size * if past > 0.0 { 0.7 } else { 1.0 }, turn: turn * 1.7, age: (q + 0.25 * (rnd(i, k + 31) - 0.5)).clamp(0.0, 1.0) })
-        })
-    })
 }
 
 #[cfg(test)]
@@ -869,21 +836,6 @@ mod tests {
     fn only_engines_that_burn_have_fire() {
         assert_eq!((flames(0.0), flames(1.0)), (0.0, 1.0));
         assert!(flames(0.125) > 0.4 && flames(0.125) < flames(0.5));
-    }
-
-    /// An engine's fire is one stream without a gap, thins to its end, and lies along the ground it meets.
-    #[test]
-    fn a_plume_is_whole_and_does_not_go_into_the_ground() {
-        for t in [0.0, 0.37, 5000.1] {
-            let core: Vec<Flame> = plume(1.3, 1.0, f32::INFINITY, 1.0, t, 5).filter(|f| f.at.truncate().length() < 0.3).collect();
-            // (its last quarter frays)
-            assert!(core.windows(2).filter(|w| w[1].at.z > -19.0).all(|w| w[0].at.z - w[1].at.z < w[0].size.max(w[1].size)), "a gap at {t}");
-            assert!(core.last().unwrap().at.z < -18.0 && core.last().unwrap().size < 0.7 * core[0].size);
-            assert!(plume(1.3, 1.0, 4.0, 1.0, t, 5).all(|f| f.at.z >= -4.01) && plume(1.3, 1.0, 4.0, 1.0, t, 5).any(|f| f.at.truncate().length() > 6.0));
-            let wide = |air| plume(1.3, 1.0, f32::INFINITY, air, t, 5).fold((0.0f32, 0), |a, f| (a.0.max(f.at.truncate().length()), a.1 + 1));
-            assert!(wide(0.0).0 > 2.5 * wide(1.0).0 && wide(0.0).1 < wide(1.0).1, "in a vacuum it opens wide and thins: {:?} {:?}", wide(0.0), wide(1.0));
-            assert!(plume(1.3, 0.4, f32::INFINITY, 1.0, t, 5).all(|f| f.at.z > -11.0), "a throttled engine's fire is shorter");
-        }
     }
 
     /// A ship halfway between two bodies is drawn on the nearer one, at the place it is.

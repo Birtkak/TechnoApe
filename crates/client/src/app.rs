@@ -472,6 +472,8 @@ pub(crate) struct App {
     /// Birds, crickets and the ground they live on (ADR 0268).
     /// The lights seen from far and the machines' signal lights.
     pub(crate) glints: crate::glints::Glints,
+    /// The fire of what burns its engines ([draft]).
+    pub(crate) flames: crate::flame::Flames,
     pub(crate) ambience: crate::ambience::Ambience,
     /// Each near animal's neck turned after this player, eased (ADR 0269).
     pub(crate) watch: std::collections::HashMap<u32, (f32, glam::DVec3)>,
