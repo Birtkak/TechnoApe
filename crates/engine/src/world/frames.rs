@@ -623,6 +623,11 @@ impl World {
         let i = (0..self.bodies.len()).min_by(|a, b| far(*a).total_cmp(&far(*b))).unwrap_or(0);
         (i, self.from_inertial(i, x) - self.bodies[i].centre)
     }
+    /// The body p is at, or really nearest to between them (`whereabouts`).
+    pub fn near(&self, p: DVec3) -> usize {
+        self.whereabouts(p).0
+    }
+    /// The body whose grid p lies nearest to in the shared coordinates: for cells. Where something is, between two bodies too, is `near`.
     pub fn nearest(&self, p: DVec3) -> usize {
         let mut best = 0;
         let mut bd = f64::MAX;
