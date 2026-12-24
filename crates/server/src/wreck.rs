@@ -2,6 +2,7 @@
 //! ship should also break on its weakpoitns"): it breaks where it is weakest (`engine::breakup`) into pieces that tumble as rubble does and lie as blocks
 //! once they rest, so all of it can be dug up and built again; what its chests and machines held lies about; its propellant goes up. The ground gets the
 //! crater a mass at that speed makes (`engine::impact`), a small one at most.
+use engine::notice::{Notice, Tone};
 use super::ships::Ship;
 use super::*;
 use engine::blocks::{AIR, BLOCKS};
@@ -147,12 +148,16 @@ impl Server {
                 }
                 p += up;
             }
-            if let Some(c) = self.clients.iter_mut().find(|c| c.player.name == *name) {
+            // (who works through a player drone is thrown clear with their body, not with the drone)
+            if let Some(c) = self.clients.iter().find(|c| c.player.name == *name && c.avatar.is_some()) {
+                c.link.send(ToClient::Chat(format!("The ship broke into {parts} pieces.")));
+            }
+            if let Some(c) = self.clients.iter_mut().find(|c| c.player.name == *name && c.avatar.is_none()) {
                 if c.rides {
                     c.link.send(ToClient::Helm(None));
                 }
                 (c.seat, c.rides) = (None, false);
-                c.link.send(ToClient::Chat(format!("The ship broke into {parts} pieces.")));
+                c.tell(Notice::new(Tone::Bad, "ship", format!("The ship broke into {parts} parts"), "Its cargo lies in the wreck"));
                 if c.vitals.dead.is_none() {
                     (c.phys.pos, c.phys.vel) = (p, DVec3::ZERO);
                     phys::onto_ground(&self.world, &mut c.phys);

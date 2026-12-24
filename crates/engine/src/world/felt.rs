@@ -453,6 +453,8 @@ impl World {
         let lon = |d: DVec3| d.y.atan2_same(d.x);
         let turned = (lon(to_sun) - lon(sun_at(self.time + 60.0)) + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
         let day = std::f64::consts::TAU / (turned.abs() / 60.0).max(1e-12);
+        // (one that tumbles has no steady day: its spin's, or a table would be solved anew every hour)
+        let day = if self.bodies[bi].tumble.is_some() { self.bodies[bi].day.abs() } else { day };
         use crate::interior::{HEAT_PACE, LIGHT};
         Dust { to_sun: to_sun.normalize(), sign: turned.signum(), s, cycle: crate::regolith::cycle(bi, s, day * HEAT_PACE * LIGHT, wait) }
     }

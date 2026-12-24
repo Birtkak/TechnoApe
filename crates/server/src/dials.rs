@@ -1,5 +1,6 @@
 //! Server: what the dials show (ADR 0615, `engine::dials`): four times a second the numbers of everything in flight that has one aboard, once a second each
 //! dial's on a wall; told to everyone when they change.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::dials::{self, Kind as Dial, Reading};
 use engine::liquid::Ground;
@@ -122,7 +123,7 @@ impl Server {
         // (a rule just set acts at once if it holds already)
         self.dials.kept.insert(Place::Wall(key(at)), Kept::default());
         match slots { Some(s) => self.chests.insert(key(at), s), None => self.chests.remove(&key(at)) };
-        self.clients[i].link.send(ToClient::Chat(line));
+        self.clients[i].tell(Notice::told(Tone::Info, "dial", &line));
         true
     }
 
@@ -138,7 +139,7 @@ impl Server {
         has.map(|h| s.chests.remove(h));
         s.chests.extend(slots.map(|v| (at, v)));
         self.dials.kept.insert(Place::Aboard(s.body, at.to_array()), Kept::default());
-        self.clients[i].link.send(ToClient::Chat(line));
+        self.clients[i].tell(Notice::told(Tone::Info, "dial", &line));
         true
     }
 
@@ -166,7 +167,7 @@ impl Server {
             if begins && rule.act == dials::Act::Alarm {
                 k.rings = dials::RINGS;
                 let line = format!("Alarm: {} {}", self.alarm_of(at, d), rule.mark(d));
-                self.to_near(p, ToClient::Chat(line));
+                self.to_near(p, ToClient::Notice(Notice::told(Tone::Bad, format!("alarm:{at:?}"), &line)));
             } else if begins || k.owes && now {
                 // (someone in the doorway: again next second, until it has moved once)
                 k.owes = !self.swing_beside(at, rule.act == dials::Act::Open, changed);

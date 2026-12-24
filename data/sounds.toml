@@ -1957,6 +1957,35 @@ layer = [
 ]
 chain = [{ highpass = 35 }, { lowpass = 520, q = 0.6 }]
 
+# the great storm of a gas planet, heard from in it: a roar with howls that rise and fall over it, over the wind's own
+[[sound]]
+name = "wind.storm"
+bus = "world"
+loop = 24.0
+gain = 1.6
+reach = 1
+width = 0.9
+layer = [
+  { wave = "air", freq = [55, 240], q = 0.6, rate = 0.45, depth = 0.6, wander = 0.8, gain = 1.2 },
+  { wave = "air", freq = [180, 900], q = 1.0, rate = 0.4, depth = 0.9, wander = 1.0, gain = 0.7 },
+  { wave = "air", freq = [380, 1100], q = 9.0, rate = 0.3, depth = 1.0, wander = 1.0, gain = 0.35 },
+  { wave = "air", freq = [700, 1900], q = 7.0, rate = 0.5, depth = 1.0, wander = 1.0, gain = 0.12 },
+]
+chain = [{ highpass = 35 }, { lowpass = 3200, q = 0.6 }]
+
+# a stroke that lands near: the crack before the roll
+[[sound]]
+name = "thunder.near"
+bus = "world"
+gain = 1.1
+variants = 3
+layer = [
+  { wave = "noise", freq = [5200, 700], q = 0.7, attack = 0.001, decay = 0.16, gain = 1.0 },
+  { wave = "noise", freq = [900, 120], q = 0.7, attack = 0.004, decay = 1.1, gain = 0.9 },
+  { wave = "sine", freq = [70, 32], attack = 0.01, decay = 1.6, gain = 0.8 },
+]
+chain = [{ lowpass = 6500 }]
+
 # the suit's own air, all there is to hear where nothing else is: a soft fan that breathes a little
 [[sound]]
 name = "suit.air"
@@ -2159,3 +2188,32 @@ layer = [
   { wave = "noise", freq = [1100, 700], q = 1.5, attack = 0.02, decay = 0.4, gain = 0.7 },
 ]
 chain = [{ tremolo = 40, depth = 0.7 }, { lowpass = 2200 }, { reverb = 0.45, damping = 0.5, mix = 0.18 }]
+
+# Under Europa's ice (crates/client/src/ocean.rs): small calls near by, and one that is neither small nor near.
+[[sound]]
+name = "sea.call"
+bus = "world"
+reach = 40
+gain = 0.16
+variants = 5
+pitch = 0.2
+layer = [
+  { wave = "sine", freq = [820, 1240], attack = 0.05, decay = 0.5, gain = 0.6 },
+  { wave = "sine", freq = [1240, 700], attack = 0.05, decay = 0.7, gain = 0.5, delay = 0.42 },
+]
+chain = [{ vibrato = 7, depth = 0.5 }, { lowpass = 1800 }, { reverb = 0.85, damping = 0.4, mix = 0.5 }]
+
+[[sound]]
+name = "sea.deep"
+bus = "world"
+reach = 200
+gain = 0.8
+variants = 3
+pitch = 0.06
+layer = [
+  { wave = "triangle", freq = [58, 34], attack = 0.9, decay = 4.0, gain = 1.0 },
+  { wave = "triangle", freq = [87, 49], attack = 1.0, decay = 4.0, gain = 0.5, delay = 0.3 },
+  { wave = "noise", freq = [160, 70], q = 3.0, attack = 1.0, decay = 4.0, gain = 0.5 },
+  { wave = "sine", freq = [116, 210], attack = 1.0, decay = 3.0, gain = 0.22, delay = 1.0 },
+]
+chain = [{ vibrato = 0.7, depth = 0.8 }, { tremolo = 5, depth = 0.25 }, { lowpass = 420 }, { reverb = 0.95, damping = 0.3, mix = 0.5 }]

@@ -5,6 +5,7 @@
 //! Nothing of it comes to a ship while anyone aboard is logged off, nor to one that flies with nobody (`watched`): what was on its way
 //! then misses, and what leaks waits.
 //! shortcut: down on the ground the holes are closed for nothing; carry them in the grid's blocks when landed ships should need repairs.
+use engine::notice::{Notice, Tone};
 use super::*;
 use crate::ships::Ship;
 use engine::dangers::{self as dg, Told, DANGERS};
@@ -79,7 +80,7 @@ impl Server {
         if let Some(c) = self.ships[k].hurts.coming {
             if !watched {
                 self.ships[k].hurts.coming = None;
-                self.tell_aboard(&self.ships[k], "Someone logged off: the meteoroid passes by.");
+                self.tell_aboard(&self.ships[k], Tone::Info, "hull", "Someone logged off: the meteoroid passes by.");
             } else if c.left > self.dt {
                 self.ships[k].hurts.coming = Some(Coming { left: c.left - self.dt, ..c });
             } else {
@@ -99,8 +100,7 @@ impl Server {
         let Some((aim, (at, out))) = self.world.rigid.get(s.body).zip(d.0.aim(&s.shell)).and_then(|(b, aim)| Some((aim, d.0.struck(b, aim)?))) else { return };
         let n = dg::side(out, s.nose);
         self.ships[k].hurts.coming = Some(Coming { m: d.0, left: d.1, aim, side: n, at });
-        let side = dg::SIDES[n as usize];
-        self.tell_aboard(&self.ships[k], &format!("Meteoroid! It strikes the {side} in {:.0} s: get away from there and shut the doors.", d.1));
+        // (the warning over the view says where, when and what to do: no card says it too)
         self.tell_dangers(k, None);
     }
 
@@ -112,20 +112,19 @@ impl Server {
         let block = b.cell(at);
         let name = BLOCKS.get(block).map_or("hull", |d| d.name.as_str()).to_string();
         let mid = b.to_world(at.as_dvec3() + 0.5);
-        let holed = block != *dg::SHIELD_ID && engine::pipes::FACES.iter().any(|d| s.cabin.contains(&(at + *d)));
+        let holed = ![*dg::SHIELD_ID, *dg::NACRE_ID].contains(&block) && engine::pipes::FACES.iter().any(|d| s.cabin.contains(&(at + *d)));
         if !holed {
-            let line = if block == *dg::SHIELD_ID { "The meteor shield broke the meteoroid up.".into() } else { format!("The meteoroid hit the {name} outside the cabin: no leak.") };
-            self.tell_aboard(s, &line);
+            let line = if block == *dg::SHIELD_ID { "The meteor shield broke the meteoroid up.".into() } else if block == *dg::NACRE_ID { "The meteoroid bounced off the nacre hull.".into() } else { format!("The meteoroid hit the {name} outside the cabin: no leak.") };
+            self.tell_aboard(s, Tone::Info, "hull", &line);
             return Some(at);
         }
         if s.hurts.holes.len() < DANGERS.leak.most {
             self.ships[k].hurts.holes.insert(at.to_array());
         }
         self.ships[k].hurts.short = false;
-        self.tell_aboard(&self.ships[k], &format!("The {name} has a hole and leaks air: use a hull patch on it, or shut a door."));
         // (who stands there is hurt, and lives; only those aboard were warned)
         let riders = &self.ships[k].riders;
-        for c in self.clients.iter_mut().filter(|c| riders.contains_key(&c.player.name) && !c.creative && !c.spectator && c.vitals.dead.is_none() && c.phys.pos.distance(mid) < DANGERS.meteoroid.near_m) {
+        for c in self.clients.iter_mut().filter(|c| riders.contains_key(&c.player.name) && !c.creative && c.avatar.is_none() && !c.spectator && c.vitals.dead.is_none() && c.phys.pos.distance(mid) < DANGERS.meteoroid.near_m) {
             let most = c.vitals.health.saturating_sub(1).min(DANGERS.meteoroid.hurts);
             c.vitals.hurt(most, String::new);
         }
@@ -174,7 +173,7 @@ impl Server {
             1 => "one more to go".into(),
             n => format!("{n} more to go"),
         };
-        self.tell_aboard(&self.ships[k], &format!("{who} patched a hole: {more}."));
+        self.tell_aboard(&self.ships[k], Tone::Good, "hull", &format!("{who} patched a hole: {more}."));
         self.tell_dangers(k, None);
     }
 
@@ -195,7 +194,7 @@ impl Server {
             return true;
         }
         if !has {
-            c.link.send(ToClient::Chat("An air leak: it takes a hull patch (rubber and a hull panel).".into()));
+            c.tell(Notice::new(Tone::Bad, "leak", "Air leaks out here", "Use a hull patch on it: rubber and a hull panel"));
             return true;
         }
         if !c.creative && items::take(&mut c.slots, *dg::PATCH_ID, 1) {
@@ -252,7 +251,7 @@ impl Server {
         }
         let short = matches!(air, dg::Air::Lasts(t) if t < 60.0) && !s.hurts.short;
         if short {
-            self.tell_aboard(s, "Oxygen for under a minute: patch the hull or put a space suit on.");
+            self.tell_aboard(s, Tone::Bad, "air", "Oxygen for under a minute: patch the hull or put a space suit on.");
         }
         let h = &mut self.ships[k].hurts;
         h.short |= short;
@@ -265,7 +264,7 @@ impl Server {
             c.link.send(ToClient::Danger(None));
         }
         if !s.hurts.holes.is_empty() {
-            self.tell_aboard(s, "Landed: the hull is whole again.");
+            self.tell_aboard(s, Tone::Good, "hull", "Landed: the hull is whole again.");
         }
     }
 

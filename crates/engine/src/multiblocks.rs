@@ -226,6 +226,11 @@ pub fn heart(m: u16) -> Option<(&'static Pattern, usize, bool)> {
     MULTIBLOCKS.hearts.get(&m).map(|&(k, t, f)| (&MULTIBLOCKS.rows[k], t, f))
 }
 
+/// The block formed block `m` was placed as.
+pub fn placed(m: u16) -> Option<u16> {
+    MULTIBLOCKS.formed.get(&m).map(|f| f.1)
+}
+
 /// The pattern formed block `m` (its heart or any other piece) is of.
 pub fn formed(m: u16) -> Option<&'static Pattern> {
     MULTIBLOCKS.formed.get(&m).map(|f| &MULTIBLOCKS.rows[f.0])

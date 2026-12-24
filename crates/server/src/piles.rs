@@ -1,4 +1,5 @@
 //! Server: digs, strikes, edits, rubble, piles and moving items.
+use engine::notice::{Notice, Tone};
 use super::*;
 use super::water::water_in;
 use engine::recipes::mass;
@@ -73,7 +74,7 @@ impl Server {
         // shortcut: a cut piece's other half is another piece, which the one in hand does not pay for
         if engine::cut::is(m) {
             if !self.clients[i].busy(self.tick, 40) {
-                self.clients[i].link.send(ToClient::Chat("Mirror: cut pieces go down on one side only.".into()));
+                self.clients[i].tell(Notice::new(Tone::Care, "mirror", "Mirror: one side only", "Cut pieces are not mirrored"));
             }
             return;
         }
@@ -81,13 +82,18 @@ impl Server {
         let from = self.world.block_centre(Block { pos: (other.min + other.max) / 2, ..first });
         let short = !self.clients[i].creative && items::count(&self.clients[i].slots, m) < (other.size().x * other.size().y * other.size().z) as u32;
         if !self.edit_from(i, &other, m, put, from, changed) && short && !self.clients[i].busy(self.tick, 40) {
-            self.clients[i].link.send(ToClient::Chat("Mirror: no more of it for the other side.".into()));
+            self.clients[i].tell(Notice::new(Tone::Care, "mirror", "Mirror: one side only", "You have no more of this block"));
         }
     }
 
     /// `edit` reached from point `from`.
     fn edit_from(&mut self, i: usize, shape: &Shape, m: u16, put: Option<u16>, from: DVec3, changed: &mut Vec<(Block, u16)>) -> bool {
         if self.clients[i].vitals.dead.is_some() || !self.valid_shape(shape, m, from) {
+            return false;
+        }
+        // (a player drone works where its robots reach, no farther)
+        if !shape.cells().all(|b| self.avatar_reaches(i, b)) {
+            self.out_of_reach(i);
             return false;
         }
         // a dig of one cell with snow in eighths on it takes the snow, not the block (ADR 0189)
@@ -496,9 +502,8 @@ impl Server {
             self.events.push(Event::Craft { recipe: r.name.clone(), n: made, by: c.player.id });
         }
         if first {
-            let name = if c.player.name.is_empty() { "?" } else { &c.player.name };
-            let line = format!("{name} made the first circuit. The Steam Age is over.");
-            self.say(line);
+            let name = if c.player.name.is_empty() { "?".to_string() } else { c.player.name.clone() };
+            self.announce(Notice::new(Tone::Good, "age", "The Steam Age is over", format!("{name} made the first circuit")));
         }
     }
 
@@ -564,7 +569,7 @@ impl Server {
         let c = &mut self.clients[i];
         let k = c.hand as usize;
         match (c.slots[k], (0..n).find(|j| slots[*j].is_none())) {
-            (Some(st), Some(j)) => {
+            (Some(st), Some(j)) if !items::fixed(Some(st)) => {
                 slots[j] = Some(Stack { n: 1, ..st });
                 c.slots[k] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
             }
@@ -590,6 +595,10 @@ impl Server {
 
     pub(super) fn use_block(&mut self, i: usize, at: Block, changed: &mut Vec<(Block, u16)>) {
         if !self.exists(at) {
+            return;
+        }
+        // a player drone's pad: worked through from beside it; and a drone sits on nothing and flies nothing (`avatars`)
+        if self.use_avatar(i, at) {
             return;
         }
         // a power pole with the line coil or a pick in hand ([draft])
@@ -620,11 +629,11 @@ impl Server {
             }
             return;
         }
-        // a silo, an automatic switch ([draft]: `goods`)
-        if crate::goods::is_silo(self.world.block(at)) || crate::goods::auto(self.world.block(at)).is_some() {
+        // a silo ([draft]: `goods`), an automatic switch's page (`signals`)
+        if crate::goods::is_silo(self.world.block(at)) || engine::signal::of(self.world.block(at)).is_some() {
             let c = &self.clients[i];
             if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
-                if crate::goods::is_silo(self.world.block(at)) { self.use_silo(i, at) } else { self.use_auto(i, at) }
+                if crate::goods::is_silo(self.world.block(at)) { self.use_silo(i, at) } else { self.use_signal(i, at) }
             }
             return;
         }
@@ -673,8 +682,8 @@ impl Server {
                     if home {
                         c.marks.home = Some(at);
                     }
-                    let line = if home { "you will wake here: /sleep <hours> to sleep (1 to 24)" } else { "lying down: /sleep <hours> to sleep (1 to 24); no room to stand on it, so not Home" };
-                    c.link.send(ToClient::Chat(line.into()));
+                    let line = if home { "This is your home now: you wake here if you die" } else { "This is not your home: leave room to stand on the bed" };
+                    c.tell(Notice::told(Tone::Info, "home", line));
                 }
             }
             return;
@@ -730,17 +739,17 @@ impl Server {
             (c.chest, c.sent_chest) = (Some(at), None);
             if engine::ship::is_loader(self.world.block(at)) {
                 let line = self.loader_line(at);
-                self.clients[i].link.send(ToClient::Chat(line));
+                self.clients[i].tell(Notice::told(Tone::Info, "fuel loader", &line));
             }
-        } else if near && leaves && c.vitals.dead.is_none() && c.marks.home != Some(at) {
+        } else if near && leaves && c.avatar.is_none() && c.vitals.dead.is_none() && c.marks.home != Some(at) {
             // a sleeping place claimed (needs.md): a respawn wakes it here while it stands
             let answer = if bed {
                 c.marks.home = Some(at);
-                "you will wake here"
+                "This is your home now: you wake here if you die"
             } else {
-                "no sleeping place: leaves with a torch beside them, room to stand on them, out of the water and in sight"
+                "You cannot sleep here: put a torch beside the leaves and leave room to stand"
             };
-            c.link.send(ToClient::Chat(answer.into()));
+            c.tell(Notice::told(Tone::Info, "home", answer));
         }
     }
 
@@ -782,7 +791,7 @@ impl Server {
     /// leave): its window closes and every cell goes into the usable slots, what does not fit at its feet.
     pub(super) fn uncraft(&mut self, i: usize) {
         let c = &mut self.clients[i];
-        (c.bench, c.furnace, c.chest, c.cutter, c.screen) = (None, None, None, None, None);
+        (c.bench, c.furnace, c.chest, c.cutter, c.screen, c.signal) = (None, None, None, None, None, None);
         let cells: Vec<Stack> = c.slots[items::CRAFT_AT..items::WEAR_AT].iter_mut().filter_map(Option::take).collect();
         if cells.is_empty() {
             return;
@@ -813,7 +822,7 @@ impl Server {
             return;
         }
         let world = &self.world;
-        let mut heads: Vec<(Block, &mut Client)> = self.clients.iter_mut().filter(|c| !c.creative && !c.spectator && c.vitals.dead.is_none())
+        let mut heads: Vec<(Block, &mut Client)> = self.clients.iter_mut().filter(|c| !c.creative && !c.spectator && c.avatar.is_none() && c.vitals.dead.is_none())
             .map(|c| (world.block_at(c.phys.pos + phys::up(world, c.phys.pos) * phys::EYE), c)).collect();
         for &(b, m) in &rocks {
             for (eye, c) in heads.iter_mut() {
@@ -1034,13 +1043,16 @@ impl Server {
         use engine::clutter::{Kind, CLUTTER, VEGETATION};
         let c = &self.clients[i];
         let t = self.world.time;
-        if c.vitals.dead.is_some() || !self.exists(at) || self.world.block_centre(at).distance(c.phys.pos) > REACH {
+        if c.vitals.dead.is_some() || !self.exists(at) || self.world.block_centre(at).distance(c.phys.pos) > REACH || !self.avatar_reaches(i, at) {
             return false;
         }
         let year = engine::clutter::year(t, self.world.sky.year);
         let lies = |b: Block, th: &engine::clutter::Thing| engine::clutter::lies(&CLUTTER[th.row], self.taken.get(&key(b)).copied(), year);
         let Some(th) = engine::clutter::thing_at(&self.world, at, t, VEGETATION[VEGETATION.len() - 1], false, lies) else { return false };
         let row = &CLUTTER[th.row];
+        if row.cave.as_ref().is_some_and(|c| c.rooted) {
+            return false;
+        }
         // what it gives, an item that exists, or nothing is taken or cut (a plant is never cut for nothing); a
         // pick-up that gives nothing (fallen leaves) is only broken
         if row.gives.is_some() {
@@ -1097,11 +1109,11 @@ impl Server {
         }
         let ship = self.ships.iter().position(|s| s.body == id);
         if let Some(why) = ship.and_then(|k| self.ship_forbids(k, at, m)) {
-            c.link.send(ToClient::Chat(why.into()));
+            c.tell(Notice::told(Tone::Care, "ship", why));
             return false;
         }
         if let Some(why) = self.yard_forbids(id, at, m) {
-            c.link.send(ToClient::Chat(why.into()));
+            c.tell(Notice::told(Tone::Care, "ship", why));
             return false;
         }
         // (turned with the look, as on the ground)
@@ -1230,7 +1242,7 @@ impl Server {
     /// bugs/2026-11-26_14-45-48): laid as a pile, not retaken while it stands there (`Client::laid`, `pick_up`).
     fn put_down(&mut self, i: usize, k: usize, at: Block, n: u16) -> bool {
         let c = &self.clients[i];
-        let Some(st) = c.slots.get(k).copied().flatten().filter(|st| k < items::HOTBAR && n > 0 && n <= st.n) else { return false };
+        let Some(st) = c.slots.get(k).copied().flatten().filter(|st| !items::fixed(Some(*st)) && k < items::HOTBAR && n > 0 && n <= st.n) else { return false };
         if c.vitals.dead.is_some() || !self.exists(at) || BLOCKS.solid(self.world.block(at)) || self.world.block_centre(at).distance(c.phys.pos) > PILE_REACH {
             return false;
         }
@@ -1271,7 +1283,7 @@ impl Server {
         let slots_of = |s: &Server, h: Holder| match h {
             Holder::Ape => Some(s.clients[i].slots.clone()),
             Holder::Pile(b) => s.piles.get(&key(b)).map(|p| p.slots.clone()),
-            Holder::Furnace(b) => Some(s.furnace_slots(b)),
+            Holder::Furnace(b) => Some(s.furnace_held(i, b).slots),
             Holder::Chest(b) => Some(s.chest_slots(i, b)),
             _ => None,
         };
@@ -1309,7 +1321,7 @@ impl Server {
             }
             (_, Holder::Grid | Holder::Ground) => {
                 let Some(s) = a.as_mut().and_then(|a| a.get_mut(fi)) else { return false };
-                let Some(st) = s.filter(|st| n > 0 && n <= st.n) else { return false };
+                let Some(st) = s.filter(|st| n > 0 && n <= st.n && !items::fixed(Some(*st))) else { return false };
                 *s = Some(Stack { n: st.n - n, ..st }).filter(|o| o.n > 0);
                 if to.0 == Holder::Grid {
                     made.push((st.item, -(n as i64)));
@@ -1335,7 +1347,10 @@ impl Server {
         // a furnace keeps its slots' rules too: fuel, mould, nothing put into what comes out
         let fits = |h: Holder, s: &Option<Vec<Slot>>| match h {
             Holder::Ape => s.as_ref().is_none_or(|s| items::ape_fits(s)),
-            Holder::Furnace(fb) => s.as_ref().is_none_or(|s| engine::recipes::RECIPES.furnace(self.world.block(fb)).is_some_and(|d| engine::furnace::fits(s, &self.furnace_slots(fb), &engine::recipes::RECIPES, d, self.furnaces.get(&key(fb)).map_or(&None, |f| &f.choice)))),
+            Holder::Furnace(fb) => s.as_ref().is_none_or(|s| self.furnace_at(i, fb).is_some_and(|d| {
+                let f = self.furnace_held(i, fb);
+                engine::furnace::fits(s, &f.slots, &engine::recipes::RECIPES, d, &f.choice)
+            })),
             _ => true,
         };
         if !fits(from.0, &a) || !fits(to.0, &b) {
@@ -1357,7 +1372,16 @@ impl Server {
                     }
                     self.piles_changed.push(c);
                 }
-                Holder::Furnace(fb) => self.furnaces.entry(key(fb)).or_default().slots = s,
+                Holder::Furnace(fb) => {
+                    let mut f = self.furnace_held(i, fb);
+                    // (a machine aboard fetches no more of what is taken out of it by hand: `works`)
+                    if from.0 == h && engine::furnace::INS.contains(&fi) && self.furnace_at(i, fb).is_some_and(|d| !d.assembles) {
+                        f.choice = None;
+                    }
+                    f.slots = s;
+                    self.alarms.touched(key(fb));
+                    self.set_furnace(i, fb, f);
+                }
                 Holder::Chest(cb) => self.set_chest_slots(i, cb, s),
                 _ => {}
             }

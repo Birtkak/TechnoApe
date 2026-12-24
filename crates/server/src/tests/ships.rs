@@ -60,8 +60,14 @@ fn run(s: &mut Server, seconds: f64) {
     }
 }
 
+/// What the checklist says is wrong with the ship.
+fn faults(l: &Link<ToServer, ToClient>) -> Vec<String> {
+    let lists = drain(l).into_iter().filter_map(|m| if let ToClient::LiftOff(engine::liftoff::Told::List(v)) = m { Some(v) } else { None });
+    lists.flatten().filter(|c| c.go == engine::liftoff::Go::No).map(|c| c.say).collect()
+}
+
 fn chat(l: &Link<ToServer, ToClient>) -> Vec<String> {
-    drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect()
+    drain(l).into_iter().filter_map(|m| m.told()).collect()
 }
 
 /// It lifts off as one body with the block round its pilot, one standing in its cabin goes along on its floor, and let down it stands as
@@ -70,6 +76,12 @@ fn chat(l: &Link<ToServer, ToClient>) -> Vec<String> {
 fn a_ship_lifts_off_with_all_aboard_and_lands_as_blocks() {
     let (mut s, l) = server_with(2);
     let helm = built(&mut s);
+    // (a switch by the chest, linked to that and to something that stays: the first link turns with the ship, the other ends)
+    let sw = Block { pos: helm.pos + IVec3::new(-2, 0, 0), ..helm };
+    s.world.set_block(sw, BLOCKS.id("automatic switch 3"));
+    let mut set = engine::signal::Signal { starts: true, ..Default::default() };
+    assert!(set.link(IVec3::new(0, -1, 0)) && set.link(IVec3::new(0, 20, 0)));
+    s.chests.insert(key(sw), set.slots());
     let n = blocks(&s);
     chat(&l[0]);
     l[0].send(ToServer::Use(helm));
@@ -112,6 +124,9 @@ fn a_ship_lifts_off_with_all_aboard_and_lands_as_blocks() {
     assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].seat.is_none());
     let kept: Vec<_> = s.chests.values().filter_map(|c| c[3]).collect();
     assert_eq!(kept.iter().map(|x| x.n).collect::<Vec<_>>(), [7]);
+    let (at, set) = s.chests.iter().map(|(k, v)| (unkey(*k), v)).find(|c| engine::signal::of(s.world.block(c.0)).is_some()).map(|(b, v)| (b, engine::signal::Signal::read(v))).expect("its switch");
+    assert!(set.starts && set.links.len() == 1);
+    assert_eq!(BLOCKS.get(s.world.block(Block { pos: at.pos + set.links[0], ..at })).unwrap().name, "chest");
     assert!(!phys::blocked(&s.world, s.clients[1].phys.pos), "nobody stands in a wall");
 }
 
@@ -422,7 +437,7 @@ fn a_pilot_turns_the_ship_by_hand_and_holds_retrograde() {
     }
     println!("fell at {fell:.0} m/s");
     assert!(s.ships[0].steer.is_none() && fell > 50.0, "{fell}");
-    assert!(chat(l).iter().any(|c| c.contains("the computer")));
+    assert!(chat(l).iter().any(|c| c.contains("The computer")));
     l.send(ToServer::Input(Input { down: true, ..Default::default() }));
     run(&mut s, 60.0);
     assert!(s.clients[0].vitals.dead.is_none() && s.ships.first().is_none_or(|x| x.flight.v.length() < 6.0));
@@ -554,7 +569,7 @@ fn a_ship_keeps_its_people_and_its_charge_and_lands_without_its_pilot() {
     chat(&ann);
     ann.send(ToServer::Use(helm));
     s.tick();
-    let said = chat(&ann);
+    let said = faults(&ann);
     assert!(s.ships.is_empty() && said.iter().any(|t| t.contains("at most 64 m")), "{said:?}");
     for c in &beam {
         s.world.set_block(*c, AIR);
@@ -677,7 +692,7 @@ fn large_parts_form_fill_and_fly() {
     chat(&l[0]);
     l[0].send(ToServer::Use(helm));
     s.tick();
-    let lines = chat(&l[0]);
+    let lines = faults(&l[0]);
     assert!(s.ships.is_empty() && lines.iter().any(|t| t.contains("not all aboard")), "{lines:?}");
     s.world.set_block(b(IVec3::new(1, 1, -1)), id("launch pad"));
     run(&mut s, 0.6);
@@ -736,7 +751,7 @@ fn life_support_keeps_the_cabin_in_flight() {
     l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
     run(&mut s, 3.0);
     let lines = chat(&l[0]);
-    assert!(s.clients[0].aired && lines.iter().any(|t| t.contains("15 m3 are fit")), "{lines:?}");
+    assert!(s.clients[0].aired && lines.iter().any(|t| t.contains("The cabin has air")), "{lines:?}");
     // one who is not creative breathes: half a kilogram in 20 minutes
     s.clients[0].creative = false;
     let left = |s: &Server| s.ships[0].chests.iter().find_map(|c| c.1.first().copied().flatten().filter(|t| ITEMS.name(t.item) == "oxygen tank")).unwrap().payload;
@@ -829,7 +844,7 @@ fn a_fusion_ship_reaches_jupiter() {
     chat(&l);
     l.send(ToServer::Use(helm));
     s.tick();
-    assert!(s.ships.is_empty() && chat(&l).iter().any(|t| t.contains("two kinds")));
+    assert!(s.ships.is_empty() && faults(&l).iter().any(|t| t.contains("two kinds")));
     s.world.set_block(tank, AIR);
     run(&mut s, 0.6);
     l.send(ToServer::Use(helm));
@@ -1079,8 +1094,8 @@ fn a_ship_held_down_says_so() {
     l[0].send(jump(true));
     run(&mut s, FIRST_S as f64 + 2.0);
     let up = s.world.altitude(s.clients[0].phys.pos) - from;
-    let lines = chat(&l[0]);
-    assert!(up < 0.5 && lines.iter().filter(|t| t.contains("No go") && t.contains("over the ship")).count() == 1, "{up} {lines:?}");
+    let lines: Vec<String> = drain(&l[0]).into_iter().filter_map(|m| if let ToClient::LiftOff(engine::liftoff::Told::Stopped { why, .. }) = m { Some(why) } else { None }).collect();
+    assert!(up < 0.5 && lines.iter().filter(|t| t.contains("over the ship")).count() == 1, "{up} {lines:?}");
     s.world.set_block(over, AIR);
     l[0].send(jump(false));
     run(&mut s, 0.5);
@@ -1092,7 +1107,7 @@ fn a_ship_held_down_says_so() {
     s.ships[0].launch = Default::default();
     run(&mut s, 2.0);
     let lines = chat(&l[0]);
-    assert!(s.world.altitude(s.clients[0].phys.pos) - from < 2.5 && lines.iter().filter(|t| t.contains("holds the ship down")).count() == 1, "{lines:?}");
+    assert!(s.world.altitude(s.clients[0].phys.pos) - from < 2.5 && lines.iter().filter(|t| t.contains("Something holds the ship down")).count() == 1, "{lines:?}");
     s.world.set_block(over, AIR);
     run(&mut s, 3.0);
     assert!(s.world.altitude(s.clients[0].phys.pos) - from > 5.0);
@@ -1196,7 +1211,7 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
     let kerosene = |s: &Server| s.space.kept.fuel.get("chemical").copied().unwrap_or(0.0);
     s.space.kept.fuel.insert("chemical".into(), 80_000.0);
     let lines = fly_to(&mut s, &l, helm, 0.85, ship::STATION);
-    assert!(lines.iter().any(|t| t == "Space station: 2 min."), "{lines:?}");
+    assert!(lines.iter().any(|t| t == "Space station. 2 min"), "{lines:?}");
     let mut t = 0.0;
     while s.ships[0].dock != Dock::Full && t < 300.0 {
         run(&mut s, 1.0);
@@ -1241,7 +1256,7 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
     assert!(burnt > 0.15 * ship.craft.tank && burnt < ship.craft.tank, "what it was short of and what the climb burnt: {burnt}");
     let lines = chat(&l);
     assert!(lines.iter().any(|t| t.contains("tanks full")), "{lines:?}");
-    assert!(lines.iter().any(|t| t.starts_with("Lift-off!") && t.contains("left Terra for the space station")), "{lines:?}");
+    assert!(lines.iter().all(|t| !t.contains("ift-off")), "{lines:?}");
     // a foot on the stick does not cast it off
     l.send(ToServer::Input(Input { mv: [1.0, 0.0], ..Default::default() }));
     run(&mut s, 1.0);
@@ -1418,7 +1433,7 @@ fn a_trip_too_long_for_the_tanks_stops_at_the_station() {
     let (mut s, l, helm, _) = by_station("ship");
     let venus = s.world.rows.iter().position(|r| r.name == "Venus").unwrap();
     let lines = fly_to(&mut s, &l, helm, 1.0, venus as u16);
-    assert!(lines.iter().any(|t| t == "Venus: Stop has no fuel. Launch a fuel tanker."), "{lines:?}");
+    assert!(lines.iter().any(|t| t == "Venus: No fuel at station. Launch a fuel tanker"), "{lines:?}");
     s.space.kept.fuel.insert("chemical".into(), 80_000.0);
     run(&mut s, 0.5);
     l.send(ToServer::Bound(Some(venus as u16)));
@@ -1876,7 +1891,7 @@ fn a_ship_is_saved_on_a_plan_and_built_again_on_another_pad() {
     l[0].send(ToServer::Strike(pad(0, 0)));
     s.tick();
     let said = chat(&l[0]);
-    assert!(said.iter().any(|t| t.starts_with(&format!("Laid out: {n} blocks.")) && t.contains("you still need") && t.contains("ship hull")), "{said:?}");
+    assert!(said.iter().any(|t| t.starts_with(&format!("Laid out: {n} blocks.")) && t.contains("ou still need") && t.contains("ship hull")), "{said:?}");
     assert_eq!(s.bots.plans.len(), n);
     s.clients[0].creative = true;
     let mut want: Vec<_> = s.bots.plans.iter().map(|(k, w)| (unkey(*k), w.block)).collect();
@@ -1939,7 +1954,7 @@ fn a_pilot_is_told_of_a_world_in_a_few_words() {
     ways(&mut s, &l);
     l.send(ToServer::Bound(Some(0)));
     s.tick();
-    assert!(chat(&l).iter().any(|c| c == "Landing on Terra."));
+    assert!(chat(&l).iter().any(|c| c == "Landing on Terra"));
 }
 
 /// Out of the hatch in flight (bugs/2026-12-23_20-17-40): between two worlds back beside the cockpit, else on with the ship's speed.
@@ -2097,7 +2112,7 @@ fn a_flight_and_a_crash_are_staged() {
         l.send(ToServer::Chat(format!("/stage {what}")));
         run(&mut s, 0.3);
         let told = drain(&l);
-        let lines: Vec<&str> = told.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t.as_str()) } else { None }).collect();
+        let lines: Vec<String> = told.iter().filter_map(|m| m.told()).collect();
         assert_eq!(s.ships.len(), 1, "{what}: {lines:?}");
         if what == "crash" {
             run(&mut s, 5.0);

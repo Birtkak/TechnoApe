@@ -111,8 +111,8 @@ impl Server {
             } else {
                 self.funnels.remove(&key(b));
             }
-            // (and the automatic switches: `goods`)
-            if crate::goods::auto(m).is_some() {
+            // (and the automatic switches: `signals`)
+            if engine::signal::of(m).is_some() {
                 self.autos.insert(key(b));
             }
         }
@@ -437,6 +437,10 @@ impl Server {
             .collect();
         let mut takers = Vec::new();
         for k in &self.funnels {
+            // (one a signal holds lets all by, and gives nothing)
+            if self.told_to_wait(*k) {
+                continue;
+            }
             let Some(f) = self.served(unkey(*k)) else { continue };
             let Some((at, on)) = f.belt.filter(|b| self.world.turning.contains_key(&b.0)) else { continue };
             let Some(d) = runs(self.world.block(at)) else { continue };
@@ -563,7 +567,7 @@ impl Server {
         // (a funnel with no belt but a holder before it passes as a chute does)
         // (most stand on a belt: those are passed over at the first look)
         let on_belt = |b: Block| runs(self.world.block(Block { pos: b.pos - glam::IVec3::Z, ..b })).is_some();
-        let alone = self.funnels.iter().map(|k| unkey(*k)).filter(|b| self.world.loaded(b.body as usize) && !on_belt(*b));
+        let alone = self.funnels.iter().filter(|k| !self.told_to_wait(**k)).map(|k| unkey(*k)).filter(|b| self.world.loaded(b.body as usize) && !on_belt(*b));
         let between: Vec<Served> = alone.filter_map(|b| self.served(b).filter(|f| f.belt.is_none())).collect();
         for f in between {
             let Some(back) = f.holders[0] else { continue };
@@ -586,6 +590,10 @@ impl Server {
             let up = Block { pos: b.pos + glam::IVec3::Z, ..b };
             // (only the run's top chute passes; the rest are its trough)
             if self.world.block(up) == chute {
+                continue;
+            }
+            // (a signal at any chute of the run stops it)
+            if !self.signals.held.is_empty() && (0..RUN as i32).map(|d| Block { pos: b.pos - glam::IVec3::Z * d, ..b }).take_while(|c| self.world.block(*c) == chute).any(|c| self.told_to_wait(key(c))) {
                 continue;
             }
             self.pass(up, self.down_chutes(b));
@@ -674,9 +682,9 @@ impl Server {
     }
 
     /// Whether belts and chutes may bring one more of `one` to `to`, that holds `slots`: a launch gantry takes no more of each thing than its
-    /// share, or a belt of rockets leaves its propellant no slot.
+    /// share, or a belt of rockets leaves its propellant no slot; of what a switch on it counts, that many stacks.
     fn shared(&self, to: Block, slots: &[Slot], one: Stack) -> bool {
-        crate::space::gantry_stacks(self.world.block(to), slots, one.item).is_none_or(|most| slots.iter().flatten().filter(|s| s.item == one.item && s.n >= ITEMS.stack(one.item)).count() < most)
+        crate::space::gantry_stacks(self.world.block(to), slots, one.item).map(|most| self.cargo_most(key(to), one.item).unwrap_or(most)).is_none_or(|most| slots.iter().flatten().filter(|s| s.item == one.item && s.n >= ITEMS.stack(one.item)).count() < most)
     }
 
     /// The slots of the holder at `to` with `one` put in by a belt, a chute or a machine, or None where it does not fit.

@@ -17,7 +17,7 @@ fn a_body_falls_debris_snaps_into_the_grid_and_a_build_is_saved() {
         s.tick();
     }
     let got = drain(&links[0]);
-    let said: Vec<&String> = got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+    let said: Vec<String> = got.iter().filter_map(|m| m.told()).collect();
     assert!(said.iter().any(|t| t.starts_with("body 0: 1x1x1 stone")) && said.iter().any(|t| t.contains("usage: /body")), "{said:?}");
     assert!(said.iter().any(|t| t.contains("/body is creative's")), "survival makes no blocks from nothing: {said:?}");
     let rigid: Vec<_> = got.iter().filter_map(|m| if let ToClient::Rigid { full, poses, gone, .. } = m { Some((full.clone(), poses.clone(), gone.clone())) } else { None }).collect();
@@ -49,7 +49,7 @@ fn a_meteorite_strikes_digs_its_crater_and_throws_ejecta() {
         s.tick();
     }
     let got = drain(&links[0]);
-    let said: Vec<&String> = got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+    let said: Vec<String> = got.iter().filter_map(|m| m.told()).collect();
     assert!(said.iter().any(|t| t.contains("/meteor is a playtest's")), "survival makes no iron from nothing: {said:?}");
     assert!(said.iter().any(|t| t.contains("usage: /meteor")), "{said:?}");
     assert!(said.iter().any(|t| t.starts_with("meteorite: 1.9 m of meteoric iron")), "{said:?}");
@@ -229,7 +229,7 @@ fn a_slow_meteorite_rests_whole_a_faster_one_crushes_a_pit() {
         }
         assert!(s.meteors.is_empty());
         let got = [first, drain(&links[0])].concat();
-        let said: Vec<&String> = got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+        let said: Vec<String> = got.iter().filter_map(|m| m.told()).collect();
         let events: Vec<Event> = got.iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
         assert!(!events.iter().any(|e| matches!(e, Event::Impact { .. })), "{speed} m/s: no blast");
         // (a body still, or at rest laid in the grid as a block of iron-nickel near where it met the ground)
@@ -296,7 +296,7 @@ fn a_wide_crater_is_dug_on_a_worker_and_forms_over_ticks() {
     }
     let off = last.iter().filter(|(b, m)| s.world.block(**b) != **m).count();
     assert!(off * 1000 < all.len(), "{off} of {} cells not as dug", all.len());
-    let said: Vec<String> = drain(&c).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+    let said: Vec<String> = drain(&c).into_iter().filter_map(|m| m.told()).collect();
     assert!(said.iter().any(|t| t.starts_with("meteorite struck")), "{said:?}");
 }
 
@@ -339,7 +339,7 @@ fn a_player_in_space_is_on_no_body_for_the_destroyer_and_its_ice() {
     drain(l);
     l.send(ToServer::Chat("/meteor destroyer".into()));
     s.tick();
-    assert!(drain(l).iter().any(|m| matches!(m, ToClient::Chat(c) if c.contains("stand on a body"))));
+    assert!(drain(l).iter().any(|m| m.told().is_some_and(|c| c.contains("stand on a body"))));
     assert!(s.meteors.is_empty());
     // in survival the ice is looked at every AIR_EVERY ticks
     s.clients[0].creative = false;
@@ -651,7 +651,7 @@ fn a_meteorite_falls_by_itself_clear_of_homes_and_is_told_to_those_who_saw_it() 
     assert!(s.meteors.is_empty(), "it never struck");
     let iron = BLOCKS.id("meteoric iron");
     let got: Vec<Vec<ToClient>> = links.iter().map(drain).collect();
-    let said = |k: usize| got[k].iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t.clone()) } else { None }).collect::<Vec<_>>();
+    let said = |k: usize| got[k].iter().filter_map(|m| m.told()).collect::<Vec<_>>();
     let edits: Vec<(Block, u16)> = got.iter().flatten().filter_map(|m| if let ToClient::Edits(v) = m { Some(v.clone()) } else { None }).flatten().collect();
     // (a small one's one cell of it may be taenite, `meteorites::RARE`)
     let taenite = BLOCKS.id("taenite");
@@ -668,8 +668,8 @@ fn a_meteorite_falls_by_itself_clear_of_homes_and_is_told_to_those_who_saw_it() 
     let c = s.world.bodies[0].centre;
     for k in 0..2 {
         let eye = s.clients[k].phys.pos + phys::up(&s.world, s.clients[k].phys.pos) * phys::EYE;
-        assert!(said(k).iter().filter(|t| t.starts_with("a meteorite fell ")).all(|t| t.contains(&mf::way(c, eye, at))), "ape{k}: {:?}", said(k));
+        assert!(said(k).iter().filter(|t| t.starts_with("A meteorite fell")).all(|t| t.contains(&mf::way(c, eye, at))), "ape{k}: {:?}", said(k));
     }
     // (the two stand on opposite sides: one of them has it over the horizon)
-    assert!((0..2).any(|k| said(k).iter().any(|t| t.starts_with("a meteorite fell "))), "nobody saw it: {:?} {:?}", said(0), said(1));
+    assert!((0..2).any(|k| said(k).iter().any(|t| t.starts_with("A meteorite fell"))), "nobody saw it: {:?} {:?}", said(0), said(1));
 }

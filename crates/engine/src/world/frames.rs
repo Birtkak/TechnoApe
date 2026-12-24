@@ -173,6 +173,7 @@ impl World {
             told_boilers: Default::default(),
             told_cable: None,
             told_gauge: None,
+            told_needs: None,
             meter: false,
             turning: Default::default(),
             belts: Default::default(),
@@ -436,7 +437,11 @@ impl World {
         match (f, b.parent) {
             (0, _) => self.sky.planet(t),
             (_, INERTIAL) => self.sky.round_sun(b.orbit, b.period, b.day, b.lean, t),
-            (_, p) => self.sky.circle(self.pose_worked(p, t).centre, b.orbit, b.period, b.lean, t),
+            (_, p) => {
+                let at = self.sky.circle(self.pose_worked(p, t).centre, b.orbit, b.period, b.lean, t);
+                // (a moon with a day of its own)
+                if b.day == 0.0 { at } else { crate::sky::Pose { rot: self.sky.free(b.day, b.tumble, t), ..at } }
+            }
         }
     }
     /// The local sun time on body `f` at body-frame direction `up` at time t, hours 0 to 24: 12 when Sol stands due
@@ -674,7 +679,7 @@ fn make_body_now(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies:
     let mut b = Body::new(at, n, seed + i as i32);
     (b.name, b.air, b.ground, b.warp, b.gas, b.icy) = (row.name.clone(), row.air, row.ground, warp, row.gas(), row.makeup.kind == crate::bodies::Kind::Icy);
     b.parent = row.parent.unwrap_or(INERTIAL);
-    b.lean = crate::bodies::lean(rows, i);
+    b.lean = crate::bodies::lean(rows, i, gen);
     let own = Interior::new(row.makeup_at(gen), b.radius, 0.0, first).mass;
     // a moon `orbit` radii of its parent out (Luna 60, the Moon's), never nearer than orbit_min, once
     // a month by Kepler's law against the home's first moon's, by the root of the home's mean density over
@@ -718,6 +723,11 @@ fn make_body_now(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies:
     // client (frame.rs `far_lights`), so its pose stays still until that angle is read from here
     if row.parent.is_none() && !row.home && !row.gas() {
         b.day = row.turns.map_or(row.day.map_or(0.0, |d| crate::sky::period_in(d.abs() * crate::sky::DAY, repeat) * d.signum()), |k| b.period / k);
+    }
+    if let Some(d) = row.own_day(gen) {
+        let whole = |d: f64| crate::sky::period_in(d.abs() * crate::sky::DAY, repeat) * d.signum();
+        b.day = whole(d);
+        b.tumble = row.later.and_then(|l| l.tumble).map(|[a, d]| [a.to_radians(), whole(d)]);
     }
     b.year = if i == 0 { b.period } else { bodies[0].period };
     b.interior = Interior::new(row.makeup_at(gen), b.radius, spin, first);

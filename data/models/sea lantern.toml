@@ -1,0 +1,196 @@
+# sea lantern (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# violet lamps on thin stalks
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.5, 0.0, 15.5]
+size = [1, 20, 1]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [12.5, 22.5, 14.0]
+size = [7, 7, 4]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [12.5, 22.515, 14.0]
+size = [7, 7, 4]
+turn = [0.0, 60.0, 0.0]
+uv = [34, 0]
+
+[[part.boxes]]
+at = [12.5, 22.53, 14.0]
+size = [7, 7, 4]
+turn = [0.0, 120.0, 0.0]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [15.0, 20.0, 15.0]
+size = [2, 6, 2]
+uv = [82, 0]
+
+[[part.boxes]]
+at = [18.401, 15.0, 16.727]
+size = [1, 5, 1]
+uv = [186, 0]
+
+[[part.boxes]]
+at = [14.276, 15.0, 18.402]
+size = [1, 5, 1]
+uv = [190, 0]
+
+[[part.boxes]]
+at = [12.597, 15.0, 14.278]
+size = [1, 5, 1]
+uv = [194, 0]
+
+[[part.boxes]]
+at = [16.72, 15.0, 12.596]
+size = [1, 5, 1]
+uv = [198, 0]
+
+[[part.boxes]]
+at = [8.5, 0.0, 19.5]
+size = [1, 12, 1]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [6.5, 13.5, 18.5]
+size = [5, 5, 3]
+uv = [90, 0]
+
+[[part.boxes]]
+at = [6.5, 13.515, 18.5]
+size = [5, 5, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [106, 0]
+
+[[part.boxes]]
+at = [6.5, 13.53, 18.5]
+size = [5, 5, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [122, 0]
+
+[[part.boxes]]
+at = [8.0, 12.0, 19.0]
+size = [2, 4, 2]
+uv = [202, 0]
+
+[[part.boxes]]
+at = [10.572, 7.0, 20.376]
+size = [1, 5, 1]
+uv = [210, 0]
+
+[[part.boxes]]
+at = [7.625, 7.0, 21.573]
+size = [1, 5, 1]
+uv = [214, 0]
+
+[[part.boxes]]
+at = [6.426, 7.0, 18.627]
+size = [1, 5, 1]
+uv = [218, 0]
+
+[[part.boxes]]
+at = [9.371, 7.0, 17.426]
+size = [1, 5, 1]
+uv = [222, 0]
+
+[[part.boxes]]
+at = [21.5, 0.0, 10.5]
+size = [1, 14, 1]
+uv = [4, 0]
+
+[[part.boxes]]
+at = [19.5, 15.5, 9.5]
+size = [5, 5, 3]
+uv = [138, 0]
+
+[[part.boxes]]
+at = [19.5, 15.515, 9.5]
+size = [5, 5, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [154, 0]
+
+[[part.boxes]]
+at = [19.5, 15.53, 9.5]
+size = [5, 5, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [170, 0]
+
+[[part.boxes]]
+at = [21.0, 14.0, 10.0]
+size = [2, 4, 2]
+uv = [226, 0]
+
+[[part.boxes]]
+at = [23.572, 9.0, 11.376]
+size = [1, 5, 1]
+uv = [234, 0]
+
+[[part.boxes]]
+at = [20.625, 9.0, 12.573]
+size = [1, 5, 1]
+uv = [238, 0]
+
+[[part.boxes]]
+at = [19.426, 9.0, 9.627]
+size = [1, 5, 1]
+uv = [242, 0]
+
+[[part.boxes]]
+at = [22.371, 9.0, 8.426]
+size = [1, 5, 1]
+uv = [246, 0]
+
+[[part.boxes]]
+at = [20.5, 0.0, 22.5]
+size = [1, 8, 1]
+uv = [78, 0]
+
+[[part.boxes]]
+at = [19.0, 9.0, 22.0]
+size = [4, 4, 2]
+uv = [0, 21]
+
+[[part.boxes]]
+at = [19.0, 9.015, 22.0]
+size = [4, 4, 2]
+turn = [0.0, 60.0, 0.0]
+uv = [12, 21]
+
+[[part.boxes]]
+at = [19.0, 9.03, 22.0]
+size = [4, 4, 2]
+turn = [0.0, 120.0, 0.0]
+uv = [24, 21]
+
+[[part.boxes]]
+at = [20.0, 8.0, 22.013]
+size = [2, 3, 2]
+uv = [52, 21]
+
+[[part.boxes]]
+at = [22.158, 3.0, 23.201]
+size = [1, 5, 1]
+uv = [36, 21]
+
+[[part.boxes]]
+at = [19.8, 3.0, 24.158]
+size = [1, 5, 1]
+uv = [40, 21]
+
+[[part.boxes]]
+at = [18.841, 3.0, 21.802]
+size = [1, 5, 1]
+uv = [44, 21]
+
+[[part.boxes]]
+at = [21.197, 3.0, 20.84]
+size = [1, 5, 1]
+uv = [48, 21]

@@ -126,7 +126,7 @@ fn a_respawn_wakes_at_the_claimed_sleeping_place_while_it_stands_else_at_the_spa
     s.world.set_block(torch, BLOCKS.id("torch"));
     let joined = drain(l);
     assert!(marks_of(&joined).is_none(), "no empty marks on join");
-    let said = |got: &[ToClient], what: &str| got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.starts_with(what)));
+    let said = |got: &[ToClient], what: &str| got.iter().any(|m| m.told().is_some_and(|t| t.starts_with(what)));
     // the review: through a wall it is no claim
     let wall: Vec<Block> = (-1..=1).flat_map(|j| (0..4).map(move |z| glam::IVec3::new(2, j, z))).map(at).collect();
     let stone = BLOCKS.id("stone");
@@ -136,7 +136,7 @@ fn a_respawn_wakes_at_the_claimed_sleeping_place_while_it_stands_else_at_the_spa
     l.send(ToServer::Use(bed));
     s.tick();
     let got = drain(l);
-    assert!(said(&got, "no sleeping place") && marks_of(&got).is_none() && s.clients[0].marks.home.is_none(), "not through a wall");
+    assert!(said(&got, "You cannot sleep here") && marks_of(&got).is_none() && s.clients[0].marks.home.is_none(), "not through a wall");
     for &c in &wall {
         s.world.set_block(c, AIR);
     }
@@ -144,7 +144,7 @@ fn a_respawn_wakes_at_the_claimed_sleeping_place_while_it_stands_else_at_the_spa
         l.send(ToServer::Use(bed));
         s.tick();
         let got = drain(l);
-        assert!(said(&got, "you will wake here"), "claimed");
+        assert!(said(&got, "This is your home now"), "claimed");
         assert_eq!(marks_of(&got).map(|m| m.1), Some(Some(bed)));
     };
     claim(&mut s);
@@ -342,7 +342,7 @@ fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
         s.world.set_block(Block { pos: bed.pos + glam::IVec3::new(di, dj, dl), ..bed }, AIR);
     }
     s.world.set_block(bed, BLOCKS.id("bed"));
-    let said = |l: &Link<ToServer, ToClient>, what: &str| drain(l).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains(what)));
+    let said = |l: &Link<ToServer, ToClient>, what: &str| drain(l).iter().any(|m| m.told().is_some_and(|t| t.contains(what)));
     links[1].send(ToServer::Chat("/sleep 8".into()));
     s.tick();
     assert!(said(&links[1], "lie on a bed"), "off a bed");

@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn triton_has_its_melon_skin_its_cap_and_its_geysers() {
         for seed in [1, 2] {
-            let m = bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Ice], seed, n: 1312, age: 1.0, high: 0.0 });
+            let m = bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Ice], seed, n: 1312, age: 1.0, high: 0.0, version: CRUST.version });
             let g = Grid::new(m.m as usize, m.radius());
             let kind = |d: DVec3| m.biome[g.locate(d) as usize] - first(CRUST.version);
             let h = |d: DVec3| m.h[g.locate(d) as usize];

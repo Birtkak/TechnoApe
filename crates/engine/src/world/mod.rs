@@ -134,7 +134,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = RISING_SEA;
+pub const GENERATION: u8 = LIVELY;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -198,6 +198,14 @@ pub const CAVE_LAKES: u8 = 38;
 pub const RISING_SEA: u8 = 39;
 /// The generation of bodies that pull with the mass they have left (`weight`), one with `RISING_SEA`.
 pub const COUNTED_MASS: u8 = 39;
+/// The generation of the small moons' own ground (`bake::small`; hills of noise before, `bodies::Row::hills`), Callisto's spires
+/// (`bake::icy`), Rhea's cliffs, and formations of ice and stone standing on the airless worlds (`biomes::Shape::stone`);
+/// and the caves of the other worlds (`caves::hollows`), with the trenches under Europa's sea (`caves::Shape::Abyss`).
+pub const LANDMARKS: u8 = 40;
+/// The generation of worlds that turn, lean and crack as the real ones (the developer, 2026-12-24: "all moons and planets also get
+/// their relevant atmospheres, tectonics actions, magnetic field, rotation etc"): `bodies::Later`, and the
+/// marked faults (`vents::faults`). Every body's ground as at `PLANETS`.
+pub const LIVELY: u8 = 40;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -449,6 +457,8 @@ pub struct Body {
     /// Its turn in seconds, a whole fraction of `sky::PERIOD`, for one that circles the sun and is not home, from
     /// its row's `day` (0: it does not turn; the giant's bands turn in the client, so its pose does not).
     pub day: f64,
+    /// For a moon with a `day` of its own that tumbles (`sky::Sky::free`): how far the axis it turns on leans, radians, and the seconds in which that goes round.
+    pub tumble: Option<[f64; 2]>,
     /// How far its axis leans, radians, on one that circles the sun and is not home (its row's `tilt`); a moon's: the lean
     /// of the plane it circles in, off the ecliptic (`sky::INCLINATION`, or its row's `incline` off its tilted planet).
     pub lean: f64,
@@ -522,6 +532,8 @@ pub struct Body {
 }
 
 struct Baked {
+    /// `Body::faults`.
+    faults: Vec<DVec3>,
     map: Arc<Map>,
     /// `candidate` by (face, cx, cy), for lookups without a cached tile (the server's physics builds none);
     /// past `SPOTS` it is emptied.
@@ -539,6 +551,9 @@ struct Baked {
     craters: Vec<Crater>,
     /// The marked places where its crust erupts (`vents`).
     vents: Vec<crate::vents::Vent>,
+    /// The valleys that flood and how high its lakes' waves run, each read off the map when first asked for (`floods`, `swell`).
+    floods: std::sync::OnceLock<crate::floods::Floods>,
+    swell: std::sync::OnceLock<Option<crate::swell::Swell>>,
     seed: u64,
 }
 
@@ -565,14 +580,14 @@ pub struct Foot {
     pub z: i32,
 }
 
-pub(crate) fn mix(mut x: u64) -> u64 {
+pub fn mix(mut x: u64) -> u64 {
     x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
     x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
     x ^ (x >> 31)
 }
 
 /// A number in 0..1 from a hash.
-pub(crate) fn unit(h: u64) -> f32 {
+pub fn unit(h: u64) -> f32 {
     (h >> 40) as f32 / (1u64 << 24) as f32
 }
 
@@ -928,6 +943,8 @@ static BED: std::sync::LazyLock<[u16; 5]> =
     std::sync::LazyLock::new(|| ["sand", "clay", "mud", "gravel", "dirt"].map(|n| BLOCKS.id(n)));
 /// Melted ground's blocks (`Body::melt_ground`): the magma, the crust with glowing cracks, the cold rock.
 static MOLTEN: std::sync::LazyLock<[u16; 3]> = std::sync::LazyLock::new(|| ["magma", "glowing crust", "basalt"].map(|n| BLOCKS.id(n)));
+/// The same where it is ice that melts (`Body::cold_melt`): slush, a crust of it over what still runs, the bedrock.
+static SLUSH: std::sync::LazyLock<[u16; 3]> = std::sync::LazyLock::new(|| ["ice slush", "slush crust", "stained ice"].map(|n| BLOCKS.id(n)));
 static GEN: std::sync::LazyLock<[u16; 3]> =
     std::sync::LazyLock::new(|| [BLOCKS.id("grass"), BLOCKS.id("dirt"), BLOCKS.id("stone")]);
 
@@ -985,6 +1002,11 @@ pub const AIR_WHOLE_M: f64 = 800.0;
 pub fn air_left(high: f64) -> f64 {
     let k = ((AIR_TOP_M - high) / (AIR_TOP_M - AIR_WHOLE_M)).clamp(0.0, 1.0);
     k * k * (3.0 - 2.0 * k)
+}
+
+/// Every whole place from `a` to `b`, both with.
+pub(crate) fn boxed(a: IVec3, b: IVec3) -> impl Iterator<Item = IVec3> {
+    (a.z..=b.z).flat_map(move |z| (a.y..=b.y).flat_map(move |y| (a.x..=b.x).map(move |x| IVec3::new(x, y, z))))
 }
 
 impl World {
@@ -1058,6 +1080,8 @@ pub struct World {
     pub meter: bool,
     /// The machine this client looks at, as the server last read it (`ToClient::Gauge`, [draft]); forgotten when the look leaves it.
     pub told_gauge: Option<(Block, crate::cooling::Gauge)>,
+    /// Why it stands still and the item that is about (`ToClient::Needs`); forgotten with it.
+    pub told_needs: Option<(Block, crate::factory::Why, u16)>,
     /// The shafts' parts that turn, and how fast (`shaft::level`), the same on the server and its clients.
     pub turning: FxMap<Block, u8>,
     /// What lies on the conveyors: the server's, and a client's copy of what is near it.

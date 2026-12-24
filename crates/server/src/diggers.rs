@@ -31,7 +31,7 @@ const ICE_BORER: Shape = Shape { cells: 9 * 64, cell: |i| (1 + i % 3, i / 3 % 3 
 
 /// Whether block `m` is ice or frost, of any of the icy worlds.
 fn ice(m: u16) -> bool {
-    static ICES: std::sync::LazyLock<Vec<u16>> = std::sync::LazyLock::new(|| ["ice", "dusty ice", "frost", "hard ice", "brown ice", "old dark ice", "grey ice", "heavy ice", "nitrogen ice", "burnt ice", "ammonia ice"].map(|n| BLOCKS.id(n)).to_vec());
+    static ICES: std::sync::LazyLock<Vec<u16>> = std::sync::LazyLock::new(|| ["ice", "dusty ice", "frost", "hard ice", "brown ice", "old dark ice", "grey ice", "heavy ice", "nitrogen ice", "burnt ice", "ammonia ice", "stained ice", "ice slush", "slush crust"].map(|n| BLOCKS.id(n)).to_vec());
     ICES.contains(&m)
 }
 
@@ -122,7 +122,7 @@ impl Server {
             let share = self.elec.share(k);
             let (Some(s), Some(d)) = (shape(self.world.block(b)), self.diggers.get(&k).copied()) else { continue };
             let Some((c, m)) = self.dig_cell(b, s, d.next).and_then(|c| Some((c, self.digs(c, s)?))) else { continue };
-            let secs = d.secs + self.dt as f32 * share;
+            let secs = d.secs + self.dt as f32 * share * self.geared(b);
             let takes = BLOCKS.get(m).map_or(0.0, |d| d.hardness) / s.speed;
             if secs < takes || !self.dig_next(b) {
                 self.diggers.insert(k, Dig { secs: secs.min(takes), ..d });
@@ -136,6 +136,7 @@ impl Server {
             // (booked as a hand's dig books what it takes)
             *self.item_made.entry(item).or_default() += n as i64;
             self.factory.note(self.tick, k, &[(item, n as i64)]);
+            self.alarms.made(self.tick, k, &[(item, n as i64)]);
             let behind = self.behind(b);
             let left = self.fill(self.down_chutes(behind), Stack::new(item, n));
             if left > 0 {

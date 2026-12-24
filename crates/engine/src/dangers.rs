@@ -67,6 +67,8 @@ pub static DANGERS: LazyLock<Dangers> = LazyLock::new(|| Dangers::parse(include_
 
 /// The block that stops a meteoroid and takes no hole.
 pub const SHIELD: &str = "meteor shield";
+/// The hull no meteoroid goes through (`data/blocks.toml`).
+pub static NACRE_ID: LazyLock<u16> = LazyLock::new(|| crate::blocks::BLOCKS.id("nacre hull"));
 pub static SHIELD_ID: LazyLock<u16> = LazyLock::new(|| crate::blocks::BLOCKS.id(SHIELD));
 /// The item that closes a hole.
 pub const PATCH: &str = "hull patch";

@@ -365,75 +365,122 @@ fn gi_oval(lon: f32, lat: f32, at: vec2f, ab: vec2f) -> vec2f {
     return vec2f(length(v), atan2(v.y, v.x));
 }
 
-// the cloud tops' colour at unit point q of the giant's frame (turned with its day), radius rr m, cells `cell` m
+// how fast the clouds go east at `y` of the bands (0 at the south pole, one a band), m/s: the row's own winds (frame.rs `giant_gpu`)
+fn gi_wind(i: u32, y: f32, last: u32) -> f32 {
+    let x = clamp(y - 0.5, 0.0, f32(last));
+    let k = u32(x);
+    return mix(g.giants[i].bands[k].w, g.giants[i].bands[min(k + 1u, last)].w, fract(x));
+}
+
+// the eddies at `q`, a place in noise that is drawn out along the flow, down to cells of `cell` of the giant's radii: x the large ones,
+// which tear the bands, y the threads between them, z the finest the cells show, each some -0.5 to 0.5. A fetch of the clouds' noise is three
+// octaves, and each is bent by the one before
+fn gi_eddies(q: vec3f, cell: f32) -> vec3f {
+    let a = cl_puff(q) - 0.5;
+    let b = cl_puff(q * 3.7 + vec3f(a.x * 0.35, -a.x * 0.3, a.x * 0.5)) - 0.5;
+    var e = vec3f(a.x * 0.75 + b.x * 0.25, b.x * 0.7 + a.x * 0.3, 0.0);
+    let k = smoothstep(0.012, 0.004, cell);
+    if (k > 0.0) {
+        let c = cl_puff(q * 17.0 + vec3f(b.x * 0.9, -b.x * 0.7, b.x * 1.1)) - 0.5;
+        e += vec3f(0.0, c.x * 0.22, c.x * 0.7 + c.y * 0.3) * k;
+        let l = smoothstep(0.0016, 0.0006, cell);
+        if (l > 0.0) {
+            let d = cl_puff(q * 97.0 + vec3f(c.x * 0.9, -c.x * 0.7, c.x * 1.1)) - 0.5;
+            e += vec3f(0.0, d.x * 0.12, d.x * 0.45 + d.y * 0.3) * l;
+        }
+    }
+    return e;
+}
+
+// the cloud tops' colour at unit point q of the giant's frame (turned with its day), radius rr m, cells `cell` m. The eddies are carried by
+// the winds a ship there feels (engine deep.rs): along the bands, each at its own speed, round the great storm and past it on either
+// side. Carried for ever they would be drawn out to threads, so there are two sets, each carried for `GI_CARRY` s and made anew
+// while the other is at its strongest
+const GI_CARRY: f32 = 240.0;
 fn gi_bands(i: u32, q: vec3f, rr: f32, cell: f32) -> vec3f {
     let last = u32(g.giants[i].look.y) - 1u;
+    let n_bands = f32(last + 1u);
     let wind = g.giants[i].wind;
-    let qc = (floor(q * rr / cell) + 0.5) * cell;
-    let u = normalize(qc);
-    // turbulence from an eighth of the radius down to the cell, its eddies drawn out along the bands (the
-    // pole's axis taken three times finer)
-    let oct = clamp(log2(rr / 8.0 / cell), 1.0, 14.0);
-    let st = qc * vec3f(1.0, 1.0, 3.0);
-    var n = 0.0;
-    var fine = 0.0;
-    var amp = 0.5;
-    var f = 8.0 / rr;
-    // the last five octaves at full weight (a few cells to a few dozen): what the screen shows close up
-    var near = 0.0;
-    var a2 = 1.0;
-    for (var k = 0.0; k < oct; k += 1.0) {
-        // each octave warped by the ones before it: the shear tears the edges into curls
-        let v = vnoise(st * f + vec3f(n * 2.5, -n * 1.7, 0.0)) - 0.5;
-        n += amp * v;
-        if (k >= 2.0) { fine += amp * v; }
-        if (k >= oct - 5.0) { near += a2 * v; a2 *= 0.6; }
-        f *= 2.0;
-        amp *= 0.58;
-    }
-    // that detail fades in as the cell shrinks against the radius (cells under some 180 m, a few radii out none)
-    near *= clamp((log2(rr / cell) - 8.0) / 2.5, 0.0, 1.0);
+    let u = normalize((floor(q * rr / cell) + 0.5) * cell);
     let lat = asin(clamp(u.z, -1.0, 1.0));
     let lon = atan2(u.y, u.x);
-    // the bands, even in the sine of latitude (wide at the equator, narrow to the poles), their edges torn, close
-    // up down to a few dozen cells
-    let y = clamp((u.z + 0.11 * wind.x * n + near * wind.y * cell * 40.0 / rr + 1.0) * 0.5 * f32(last + 1u), 0.0, f32(last) + 0.999);
+    // near the great storm: `s` in its own half sizes, and the latitude the bands have there, parted round it
+    let storm = g.giants[i].storm;
+    var s = vec2f(1e3, 0.0);
+    var way = lat;
+    if (storm.z > 0.0) {
+        s = gi_oval(lon, lat, storm.xy, storm.zw);
+        way = storm.y + (lat - storm.y) * (1.0 - smoothstep(4.5, 1.0, s.x) / max(s.x * s.x, 1.0));
+    }
+    // (the storm's own noise goes over into the bands' in its collar)
+    let outer = smoothstep(1.05, 1.35, s.x);
+    let here = (sin(way) + 1.0) * 0.5 * n_bands;
+    let east = gi_wind(i, here, last) / (rr * max(cos(way), 0.15));
+    // (the storm's wind as engine `Deep::wind` has it: fastest at its rim, still in its eye)
+    let round = g.giants[i].collar.w / (rr * sqrt(storm.z * storm.w) + 1.0) * s.x * exp(1.0 - s.x * s.x);
+    var e = vec3f(0.0);
+    var sum = 0.0;
+    for (var j = 0; j < 2; j++) {
+        let clock = g.giants[i].eye.w + 0.5 * f32(j);
+        let since = (fract(clock) - 0.5) * GI_CARRY;
+        let full = 1.0 - abs(2.0 * fract(clock) - 1.0);
+        // (the clock starts again at 256, for both sets at once)
+        let made = (floor(clock) % 256.0) * vec3f(0.37, 0.61, 0.23) + f32(j) * 0.29;
+        if (outer > 0.0) {
+            // (threads along the wind: five times as long as they are wide)
+            let to = lon - east * since;
+            let p = vec3f(cos(to) * cos(way), sin(to) * cos(way), sin(way) * 5.0) * 1.1;
+            e += full * outer * gi_eddies(p + made, cell / rr);
+        }
+        if (outer < 1.0) {
+            let to = s.y - round * since;
+            e += full * (1.0 - outer) * gi_eddies(vec3f(cos(to) * 0.16, sin(to) * 0.16, s.x * 0.55) + made, cell / rr);
+        }
+        sum += full * full;
+    }
+    e /= sqrt(sum * (outer * outer + (1.0 - outer) * (1.0 - outer)));
+    // (past the storm's west side its wake: the air it threw up)
+    let behind = vec2f((fract((storm.x - lon) / 6.2831853 + 0.5) - 0.5) * 6.2831853 / max(storm.z, 0.01) - 2.6, (lat - storm.y) / max(storm.w, 0.01) - 0.9);
+    let wake = select(0.0, exp(-behind.x * behind.x / 2.2 - behind.y * behind.y / 0.5), storm.z > 0.0);
+    let torn = wind.x * (1.0 + 1.2 * wake);
+    let shade = wind.y * (1.0 + 0.8 * wake);
+    // the bands, even in the sine of latitude (wide at the equator, narrow to the poles), their edges torn
+    let y = clamp((sin(way) + (0.085 * e.x + 0.02 * e.y) * torn + 1.0) * 0.5 * n_bands, 0.0, f32(last) + 0.999);
     let k = u32(floor(y));
     let next = g.giants[i].bands[min(k + 1u, last)].rgb;
-    var col = mix(g.giants[i].bands[k].rgb, next, smoothstep(0.78, 1.0, fract(y)));
+    let edge = smoothstep(0.6, 1.0, fract(y));
+    var col = mix(g.giants[i].bands[k].rgb, next, edge);
     // the jet round the north pole at 78 degrees, a polygon (Saturn's hexagon): a dark eye in a darker cap in a pale rim
     if (wind.z > 0.0 && lat > 1.15) {
         let side = 6.2831853 / wind.z;
         let around = (fract(lon / side) - 0.5) * side;
-        let e = (1.5707963 - lat) * cos(around) / cos(0.5 * side) / 0.21 + 0.25 * n * wind.x;
-        col *= mix(1.0, 0.72, smoothstep(1.02, 0.94, e)) * mix(1.0, 0.55, smoothstep(0.16, 0.08, e));
-        col = mix(col, vec3f(0.95, 0.90, 0.76), 0.45 * smoothstep(0.10, 0.03, abs(e - 1.05)));
+        let e6 = (1.5707963 - lat) * cos(around) / cos(0.5 * side) / 0.21 + 0.25 * e.x * wind.x;
+        col *= mix(1.0, 0.72, smoothstep(1.02, 0.94, e6)) * mix(1.0, 0.55, smoothstep(0.16, 0.08, e6));
+        col = mix(col, vec3f(0.95, 0.90, 0.76), 0.45 * smoothstep(0.10, 0.03, abs(e6 - 1.05)));
     }
-    // the great storm: an oval in a pale collar, its clouds wound round it
-    let storm = g.giants[i].storm;
-    if (storm.z > 0.0) {
-        let s = gi_oval(lon, lat, storm.xy, storm.zw);
-        if (s.x < 1.6) {
-            // two arms wound inward, a darker eye
-            let arm = smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(s.x * 14.0 - s.y * 2.0 + fine * 9.0));
-            let inner = mix(g.giants[i].eye.rgb, g.giants[i].arms.rgb, arm) * mix(0.8, 1.0, smoothstep(0.1, 0.5, s.x));
-            col = mix(col, g.giants[i].collar.rgb, smoothstep(1.6, 1.2, s.x + n * 0.5));
-            col = mix(col, inner, smoothstep(1.05, 0.85, s.x + n * 0.4));
-        }
+    // streaks of the next band's colour drawn into each one
+    col = mix(col, mix(next, g.giants[i].bands[min(k + 2u, last)].rgb, edge), smoothstep(0.02, 0.42, e.y) * 0.5 * shade);
+    // the great storm in a pale collar: arms wound inward, turning with its wind, to a darker eye
+    if (s.x < 1.7) {
+        let arm = smoothstep(0.15, 0.85, 0.5 + 0.5 * sin(s.x * 13.0 + (s.y - g.giants[i].arms.w) * 2.0 + e.x * 3.5 + e.y * 2.0));
+        var inner = mix(g.giants[i].eye.rgb, g.giants[i].arms.rgb, clamp(arm * 0.85 + e.y * 0.6, 0.0, 1.0));
+        inner *= mix(0.62, 1.0, smoothstep(0.05, 0.45, s.x)) * (1.0 + 0.45 * e.z * smoothstep(1.1, 0.7, s.x));
+        let rim = s.x + e.x * 0.16;
+        col = mix(col, g.giants[i].collar.rgb * (1.0 + 0.3 * e.y), smoothstep(1.55, 1.16, rim) * 0.9);
+        col = mix(col, inner, smoothstep(1.06, 0.93, rim));
     }
-    // a string of white ovals at its row's latitude
+    // a string of white ovals at its row's latitude, carried by the wind there
     let ol = g.giants[i].look.w;
     if (ol < 8.0) {
-        let wl = floor(lon / 0.7);
-        let w = gi_oval(lon, lat, vec2f((wl + 0.5) * 0.7, ol), vec2f(0.05, 0.03));
-        col = mix(col, vec3f(0.96, 0.94, 0.90), smoothstep(1.0, 0.7, w.x + n * 0.6) * step(0.5, hash4(vec3i(i32(wl), 17, 5)).x));
+        let gap = 6.2831853 / 9.0;
+        let to = lon - wind.w;
+        let wl = floor(to / gap);
+        let w = gi_oval(to, lat, vec2f((wl + 0.5) * gap, ol), vec2f(0.05, 0.03));
+        let on = step(0.5, hash4(vec3i((i32(wl) + 18) % 9, 17, 5)).x);
+        col = mix(col, vec3f(0.96, 0.94, 0.90) * (0.86 + 0.14 * smoothstep(0.2, 0.6, w.x)), smoothstep(1.0, 0.75, w.x + e.x * 0.25) * on);
     }
-    // streaks of the next band's colour drawn into each one, and the eddies' light and shade
-    let sk = smoothstep(0.08, 0.2, fine) * 0.45 * wind.y;
-    col = mix(col, next, sk);
-    // close up: small eddies' light and shade, and thin streaks of the next band along the flow
-    col = mix(col, next, smoothstep(0.25, 0.45, near) * 0.5 * wind.y);
-    return col * (0.82 + 0.9 * fine * wind.y) * (1.0 + 0.35 * near * wind.y);
+    // the eddies' light and shade
+    return max(col * (1.0 + (0.38 * e.y + 0.24 * e.z) * shade), vec3f(0.0));
 }
 
 // what a pixel shows of a giant and its rings: their light, how much of what is behind they hide, how far off the nearer is
@@ -554,7 +601,7 @@ fn giant(i: u32, d: vec3f, px: f32) -> GiantSeen {
     // a pixel's width on the cloud tops, longer where they are seen slant
     let v = max(dot(n, -d), 0.0);
     let foot = t * px / max(v, 0.08);
-    let cell = exp2(max(ceil(log2(foot * 2.0)), 0.0));
+    let cell = exp2(max(ceil(log2(foot)), 0.0));
     let alb = gi_bands(i, q, rr, cell);
     // the sun from that point; a soft terminator (a deep air scatters past it) and a darker limb
     let ls = normalize(g.sun_pos.xyz - (c + p));
@@ -568,12 +615,12 @@ fn giant(i: u32, d: vec3f, px: f32) -> GiantSeen {
         if (up > 0.0) { lit *= 0.12 + 0.88 * exp(-ring_at(i, length(qb.xy + lb.xy * up), max(foot / rr, 0.004)).w / max(abs(lb.z), 0.1)); }
     }
     var col = alb * lit * limb * g.sun_col.rgb * 1.9;
-    // the aurora: a ring round either pole at the oval's colatitude, on the night side
+    // the aurora: a ring round either magnetic pole at the oval's colatitude, on the night side
     let glow = g.giants[i].look.x;
     if (glow > 0.0) {
-        let al = acos(min(abs(qb.z), 1.0));
-        let oval = exp(-pow((al - at.w) / 0.012, 2.0)) * (0.6 + 0.4 * vnoise(qb * 40.0));
-        col += vec3f(0.25, 1.0, 0.5) * oval * glow * 0.25 * (1.0 - smoothstep(-0.1, 0.05, mu));
+        let al = acos(min(abs(dot(qb, g.giants[i].pole.xyz)), 1.0));
+        let oval = exp(-pow((al - at.w) / 0.02, 2.0)) * (0.6 + 0.4 * vnoise(qb * 40.0));
+        col += g.giants[i].glow.rgb * oval * glow * 0.25 * (1.0 - smoothstep(-0.1, 0.05, mu));
     }
     if (ring.t < t) { return GiantSeen(ring.l + col * cov * (1.0 - ring.a), 1.0 - (1.0 - ring.a) * (1.0 - cov), ring.t); }
     return GiantSeen(col * cov + ring.l * (1.0 - cov), 1.0 - (1.0 - ring.a) * (1.0 - cov), t);

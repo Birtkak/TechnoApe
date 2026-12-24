@@ -2184,10 +2184,12 @@ pub struct Models {
     pub tethers: crate::tethers::Tethers,
     /// The carts this frame (ADR 0402): the body, an ore cart or not, where on the track and which way, in its frame, and its wheels' turns.
     pub carts: Vec<(usize, bool, DVec3, DVec3, f64)>,
-    /// The camera drones in sight ([draft]): the body, its middle and the way it faces.
-    pub drones: Vec<(usize, DVec3, DVec3)>,
+    /// The camera drones in sight ([draft]): the body, its middle, the way it faces, and whether it is a player drone.
+    pub drones: Vec<(usize, DVec3, DVec3, bool)>,
     /// The rovers in sight (ADR 0627).
     pub rovers: Vec<crate::rovers::Shown>,
+    /// What swims near by under Europa's ice.
+    pub swimmers: Vec<crate::ocean::Swimmer>,
     /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
     /// in its frame (x its right, y up, z its look; from its feet), by (a figure, id).
     pub corpses: Vec<Corpse>,
@@ -2328,6 +2330,7 @@ impl Models {
             carts: Vec::new(),
             drones: Vec::new(),
             rovers: Vec::new(),
+            swimmers: Vec::new(),
             corpses: Vec::new(),
             corpse_mids: Default::default(),
             rags: Default::default(),
@@ -3136,8 +3139,8 @@ impl Models {
             inst[m].push((roll, turns.rem_euclid(1.0), f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, 0.0, -0.5)), body as u32, 1.0));
         }
         // the camera drones ([draft]), hung in the air, along z
-        for &(body, at, z) in &self.drones {
-            let (Some(m), Some(&(cam, turn))) = (by_name(engine::drone::MODEL), cams.get(body)) else { continue };
+        for &(body, at, z, player) in &self.drones {
+            let (Some(m), Some(&(cam, turn))) = (by_name(if player { engine::avatar::MODEL } else { engine::drone::MODEL }), cams.get(body)) else { continue };
             if (at - cam).length() > NEAR_M {
                 continue;
             }
@@ -3151,7 +3154,7 @@ impl Models {
         let mut rag_poses: std::collections::BTreeMap<(usize, usize), Vec<Mat4>> = std::collections::BTreeMap::new();
         // the rovers (ADR 0627) on their wheels, along z: each wheel on its spring, rolled and steered, the lamps gone while they are off
         for s in &self.rovers {
-            let (Some(m), Some(&(cam, turn))) = (by_name(engine::rover::ITEM), cams.get(s.body)) else { continue };
+            let (Some(m), Some(&(cam, turn))) = (by_name(engine::rover::KINDS[s.kind as usize].item), cams.get(s.body)) else { continue };
             if (s.at - cam).length() > NEAR_M {
                 continue;
             }
@@ -3159,6 +3162,18 @@ impl Models {
             let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), y.extend(0.0), z.extend(0.0), (s.at - cam).extend(1.0));
             rag_poses.insert((m, inst[m].len()), rover_pose(&self.list[m].0.model, s));
             inst[m].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, 0.0, -0.5)), s.body as u32, 1.0));
+        }
+        for s in &self.swimmers {
+            let (Some(m), Some(&(cam, turn))) = (by_name(s.model), cams.get(s.body)) else { continue };
+            let [x, y, z] = s.axes;
+            let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), y.extend(0.0), z.extend(0.0), (s.at - cam).extend(1.0));
+            if !s.lit {
+                let model = &self.list[m].0.model;
+                let mut poses = model.pose(None, 0.0);
+                poses.iter_mut().zip(&model.parts).filter(|p| p.1.name == GLOW).for_each(|p| *p.0 *= Mat4::from_scale(Vec3::ZERO));
+                rag_poses.insert((m, inst[m].len()), poses);
+            }
+            inst[m].push((None, 0.0, f.as_mat4() * Mat4::from_scale(Vec3::splat(s.size)) * Mat4::from_translation(Vec3::splat(-0.5)), s.body as u32, 1.0));
         }
         self.corpse_mids.clear();
         // (a fall ahead of its body's time is an earlier death of the same one: it starts again)

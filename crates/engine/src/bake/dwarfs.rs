@@ -349,7 +349,7 @@ mod tests {
     }
     impl Seen {
         fn new(c: &Crust, seed: i32, n: i32) -> Seen {
-            let m = (c.bake)(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Ice], seed, n, age: 1.0, high: 0.0 });
+            let m = (c.bake)(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Ice], seed, n, age: 1.0, high: 0.0, version: c.version });
             Seen { g: Grid::bare(m.m as usize, m.radius()), first: first(c.version), m }
         }
         fn kind(&self, d: DVec3) -> u8 {

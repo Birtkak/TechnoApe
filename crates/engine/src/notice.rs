@@ -1,0 +1,94 @@
+//! A notice: how the game tells a player that something happened, or why a press did nothing (docs/design/telling.md). The client shows it
+//! as a card with what is the matter over what to do about it (crates/client/src/notices.rs). The chat is left to what players type,
+//! answers to commands, and who comes and goes.
+use serde::{Deserialize, Serialize};
+
+/// The letters a title and what to do may have: a card is read at a glance (a test holds the cards written out in the server to it; one made of
+/// names and lists may run on, to four lines).
+pub const TITLE: usize = 32;
+pub const TODO: usize = 60;
+
+/// How bad it is: the card's colour, and how long it stays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Tone {
+    /// News that asks nothing.
+    Info,
+    /// It worked.
+    Good,
+    /// Something the player asked for did not happen, or needs a look.
+    Care,
+    /// Something is lost or about to hurt.
+    Bad,
+}
+
+impl Tone {
+    /// How long a card stays, s.
+    pub fn stays(self) -> f32 {
+        match self {
+            Tone::Info | Tone::Good => 7.0,
+            Tone::Care => 10.0,
+            Tone::Bad => 14.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Notice {
+    pub tone: Tone,
+    /// What it is about ("ship", "alarm:mars-power"): a new notice about the same replaces the card of the one before.
+    pub about: String,
+    /// What is the matter.
+    pub title: String,
+    /// What to do about it; empty: nothing.
+    pub todo: String,
+}
+
+impl Notice {
+    pub fn new(tone: Tone, about: impl Into<String>, title: impl Into<String>, todo: impl Into<String>) -> Notice {
+        Notice { tone, about: about.into(), title: title.into(), todo: todo.into() }
+    }
+
+    /// How long its card stays, s: longer to read more.
+    pub fn stays(&self) -> f32 {
+        self.tone.stays() + self.todo.chars().count().saturating_sub(TODO) as f32 / 12.0
+    }
+
+    /// The whole of it on one line, for the opened chat, the log and a report.
+    pub fn line(&self) -> String {
+        if self.todo.is_empty() { self.title.clone() } else { format!("{}. {}", self.title, self.todo) }
+    }
+}
+
+/// `s` with its first letter large and no full stop at its end.
+fn clean(s: &str) -> String {
+    let s = s.trim().trim_end_matches(['.', ',', ';', ':']);
+    let mut c = s.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+}
+
+impl Notice {
+    /// A card of a line made elsewhere: its first sentence, or if that is long for a title what stands before a colon, over the rest of it.
+    pub fn told(tone: Tone, about: impl Into<String>, line: &str) -> Notice {
+        let cut = line.find(". ").filter(|k| line[..*k].chars().count() <= TITLE);
+        let cut = cut.or_else(|| [". ", ": ", "; "].iter().filter_map(|s| line.find(s)).min());
+        let (title, todo) = cut.map_or((line, ""), |k| (&line[..k], &line[k + 2..]));
+        Notice::new(tone, about, clean(title), clean(todo))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_is_cut_into_what_is_the_matter_and_what_to_do() {
+        let told = |s| { let n = Notice::told(Tone::Care, "x", s); (n.title, n.todo) };
+        let two = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(told("the line is full of oil"), two("The line is full of oil", ""));
+        assert_eq!(told("Too low to fly by hand: the computer flies."), two("Too low to fly by hand", "The computer flies"));
+        assert_eq!(told("Docked. No fuel here, it has 3.5 %. Bring some."), two("Docked", "No fuel here, it has 3.5 %. Bring some"));
+        assert_eq!(told("Luna: No map yet. Launch a luna probe first."), two("Luna: No map yet", "Launch a luna probe first"));
+        assert_eq!(told("No air: life support needs an oxygen tank. Wear a suit."), two("No air", "Life support needs an oxygen tank. Wear a suit"));
+        assert_eq!(told(""), two("", ""));
+    }
+}

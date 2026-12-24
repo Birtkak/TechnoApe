@@ -1,0 +1,118 @@
+# player drone (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a low striped pad, a lit ring and an orange cross on it, clamps and a small mast
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 2.0]
+size = [28, 3, 28]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.513, 2.613, 13.013]
+size = [23, 3, 6]
+uv = [158, 0]
+
+[[part.boxes]]
+at = [4.526, 2.641, 13.026]
+size = [23, 3, 6]
+turn = [0.0, 30.0, 0.0]
+uv = [0, 31]
+
+[[part.boxes]]
+at = [4.539, 2.669, 13.039]
+size = [23, 3, 6]
+turn = [0.0, 60.0, 0.0]
+uv = [58, 31]
+
+[[part.boxes]]
+at = [4.552, 2.697, 13.052]
+size = [23, 3, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [116, 31]
+
+[[part.boxes]]
+at = [4.565, 2.725, 13.065]
+size = [23, 3, 6]
+turn = [0.0, 120.0, 0.0]
+uv = [174, 31]
+
+[[part.boxes]]
+at = [4.578, 2.753, 13.078]
+size = [23, 3, 6]
+turn = [0.0, 150.0, 0.0]
+uv = [0, 40]
+
+[[part.boxes]]
+at = [8.591, 5.291, 14.091]
+size = [15, 1, 4]
+uv = [106, 40]
+
+[[part.boxes]]
+at = [8.604, 5.319, 14.104]
+size = [15, 1, 4]
+turn = [0.0, 30.0, 0.0]
+uv = [144, 40]
+
+[[part.boxes]]
+at = [8.617, 5.347, 14.117]
+size = [15, 1, 4]
+turn = [0.0, 60.0, 0.0]
+uv = [182, 40]
+
+[[part.boxes]]
+at = [8.63, 5.375, 14.13]
+size = [15, 1, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 49]
+
+[[part.boxes]]
+at = [8.643, 5.403, 14.143]
+size = [15, 1, 4]
+turn = [0.0, 120.0, 0.0]
+uv = [38, 49]
+
+[[part.boxes]]
+at = [8.656, 5.431, 14.156]
+size = [15, 1, 4]
+turn = [0.0, 150.0, 0.0]
+uv = [76, 49]
+
+[[part.boxes]]
+at = [14.669, 6.069, 9.169]
+size = [3, 1, 14]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [9.182, 6.112, 14.682]
+size = [14, 1, 3]
+uv = [114, 49]
+
+[[part.boxes]]
+at = [3.395, 3.195, 3.395]
+size = [4, 5, 4]
+uv = [58, 40]
+
+[[part.boxes]]
+at = [25.008, 3.208, 3.408]
+size = [4, 5, 4]
+uv = [74, 40]
+
+[[part.boxes]]
+at = [3.421, 3.221, 25.021]
+size = [4, 5, 4]
+uv = [90, 40]
+
+[[part.boxes]]
+at = [25.634, 3.234, 25.634]
+size = [3, 11, 3]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [26.147, 13.847, 26.147]
+size = [2, 2, 2]
+uv = [148, 49]

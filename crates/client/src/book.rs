@@ -346,6 +346,7 @@ pub(crate) fn entry_of(item: u16) -> Option<usize> {
     let es = &JOURNAL.entries;
     es.iter()
         .position(|e| e.age != "recipes" && (e.icon == Some(item) || things(e).0.contains(&item)))
+        .or_else(|| es.iter().position(|e| e.explains.contains(&item)))
         .or_else(|| es.iter().position(|e| things(e).1.contains(&item)))
         .or_else(|| es.iter().position(|e| e.icon == Some(item)))
 }

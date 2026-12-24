@@ -205,8 +205,10 @@ pub fn made_of(m: u16) -> u16 {
     BLOCKS.get(base).and_then(|d| d.drops).unwrap_or(base)
 }
 
-/// Block `m` as a plan says it: the block that goes down for it, turned as it is; a lit lamp dark, an open door shut.
+/// Block `m` as a plan says it: the block that goes down for it, turned as it is; a lit lamp dark, an open door shut, a wall
+/// of a formed machine the casing it was.
 pub fn planned(m: u16) -> u16 {
+    let m = crate::multiblocks::placed(m).unwrap_or(m);
     let (base, item) = (turned_of(m), made_of(m));
     if base == item { m } else { twin(item, item, BLOCKS.get(m).map_or(0, |d| d.turn)) }
 }

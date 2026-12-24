@@ -87,7 +87,7 @@ fn a_line_of_oil_refuses_water_until_it_is_drained() {
     s.clients[0].slots[k] = Some(water);
     assert!(!s.bucket(0, at(air, 0), false), "water is refused");
     assert_eq!((s.clients[0].slots[k], in_line(&s, air)), (Some(water), U / 2), "nothing moved");
-    assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("holds oil"))), "told why");
+    assert!(drain(&l[0]).iter().any(|m| m.told().is_some_and(|t| t.contains("holds oil"))), "told why");
     // scooped out
     s.clients[0].slots[k] = Some(Stack::new(ITEMS.named("bucket").unwrap(), 1));
     assert!(s.bucket(0, at(air, 0), true), "scooped");
@@ -109,7 +109,7 @@ fn a_copper_pipe_refuses_a_hot_liquid() {
     let k = holding(&mut s, at(air, -1), bucket_of(tin, U, 300.0));
     assert!(!s.bucket(0, at(air, 0), false), "refused");
     assert_eq!(s.pipes.net.units(at(air, 1)), Some(0));
-    assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("too hot"))), "told why");
+    assert!(drain(&l[0]).iter().any(|m| m.told().is_some_and(|t| t.contains("too hot"))), "told why");
     // a tank alone, further on
     laid(&mut s, &[(at(air, 8), "pressure tank")]);
     s.clients[0].phys.pos = s.world.block_centre(at(air, 6));

@@ -275,7 +275,7 @@ fn a_sign_is_written_cleaned_told_and_kept() {
     drain(l);
     l.send(ToServer::Chat("/sign |".into()));
     s.tick();
-    assert!(drain(l).iter().any(|m| matches!(m, ToClient::Chat(t) if t == "the sign is wiped")));
+    assert!(drain(l).iter().any(|m| m.told().is_some_and(|t| t == "the sign is wiped")));
     assert_eq!(s.sign(ahead), Some(Default::default()));
     l.send(ToServer::Chat("/sign Mine".into()));
     s.tick();

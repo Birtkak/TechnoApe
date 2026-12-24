@@ -14,9 +14,6 @@ const LEAP: f64 = 6.0;
 const LAMP: [f32; 3] = [2.2, 2.0, 1.65];
 /// How far its motors are heard, m.
 const HEARD: f64 = 40.0;
-/// Half its width, its height and half its length to aim at, m; and how far back of its middle its crate starts.
-const BOX: [f64; 3] = [0.9, 1.95, 1.5];
-const CRATE: f64 = -0.35;
 
 /// A rover near.
 pub(crate) struct Near {
@@ -55,11 +52,15 @@ pub(crate) struct Rovers {
     film: f64,
     /// The one looked at, and whether at its crate.
     aim: Option<(u32, bool)>,
+    /// The liquid looked at with a craft that floats in hand.
+    wet: Option<Block>,
 }
 
 /// A rover to draw: its body, middle on the ground, axes (left, up, ahead), each wheel's place on its spring (m), how far they rolled and
 /// are turned (rad), and whether its lamps are lit.
 pub struct Shown {
+    /// Which of `engine::rover::KINDS` it is.
+    pub kind: u8,
     pub body: usize,
     pub at: DVec3,
     pub axes: [DVec3; 3],
@@ -69,28 +70,32 @@ pub struct Shown {
     pub lamp: bool,
 }
 
+fn row(n: &Near) -> &'static r::Kind {
+    &r::KINDS[n.seen.kind as usize]
+}
+
 fn between(a: &Drive, b: &Drive, k: f64) -> Drive {
     Drive { pos: a.pos.lerp(b.pos, k), vel: b.vel, fwd: a.fwd.lerp(b.fwd, k).normalize_or(b.fwd), up: a.up.lerp(b.up, k).normalize_or(b.up), steer: a.steer + (b.steer - a.steer) * k, on: b.on }
 }
 
-/// Where a look from `eye` along `fwd` meets the rover `d`: how far, and whether on its crate.
-fn hit(d: &Drive, eye: DVec3, fwd: DVec3) -> Option<(f64, bool)> {
+/// Where a look from `eye` along `fwd` meets the craft `d` of kind `k`: how far, and whether on its crate.
+fn hit(k: &r::Kind, d: &Drive, eye: DVec3, fwd: DVec3) -> Option<(f64, bool)> {
     let (right, up, ahead) = d.axes();
     let to = |v: DVec3| DVec3::new(v.dot(right), v.dot(up), v.dot(ahead));
     let (o, v) = (to(eye - d.pos), to(fwd));
-    let (lo, hi) = (DVec3::new(-BOX[0], 0.0, -BOX[2]), DVec3::new(BOX[0], BOX[1], BOX[2]));
+    let (lo, hi) = (DVec3::new(-k.hull[0], 0.0, -k.hull[2]), DVec3::from(k.hull));
     let (mut near, mut far) = (0.0f64, f64::MAX);
-    for k in 0..3 {
-        if v[k].abs() < 1e-9 {
-            if o[k] < lo[k] || o[k] > hi[k] {
+    for i in 0..3 {
+        if v[i].abs() < 1e-9 {
+            if o[i] < lo[i] || o[i] > hi[i] {
                 return None;
             }
             continue;
         }
-        let (a, b) = ((lo[k] - o[k]) / v[k], (hi[k] - o[k]) / v[k]);
+        let (a, b) = ((lo[i] - o[i]) / v[i], (hi[i] - o[i]) / v[i]);
         (near, far) = (near.max(a.min(b)), far.min(a.max(b)));
     }
-    (near <= far).then(|| (near, (o + v * near).z < CRATE))
+    (near <= far).then(|| (near, (o + v * near).z < k.rack))
 }
 
 impl App {
@@ -145,7 +150,7 @@ impl App {
     pub(crate) fn rover_sits(&self, player: u32) -> Option<(DVec3, DVec3, DVec3, bool)> {
         let (n, k) = self.rover_seat(player)?;
         let d = self.rover_at(n)?;
-        Some((d.point(r::SEATS[k]), d.axes().2, d.up, k == 0))
+        Some((d.point(row(n).seats[k]), d.axes().2, d.up, k == 0))
     }
 
     /// Each frame: this player's rover driven on by the keys and told to the server; the player where its seat is drawn, its look
@@ -159,8 +164,9 @@ impl App {
         let k = |a: Act| self.settings.held(&self.keys, a) as i32 as f64;
         let still = self.menu.is_some() || self.typing.is_some();
         let empty = self.rovers.near.get(&id).is_some_and(|n| n.seen.empty);
-        let stick = if still { Stick::default() } else { Stick { go: k(Act::Forward) - k(Act::Back) + self.act_walk as i32 as f64, left: k(Act::Left) - k(Act::Right) + self.rovers.film, brake: self.settings.held(&self.keys, Act::Jump) || self.act_jump, empty } };
-        if !still && self.settings.held(&self.keys, Act::Down) {
+        let row = self.rovers.near.get(&id).map_or(&r::KINDS[0], row);
+        let stick = if still { Stick::default() } else { Stick { go: k(Act::Forward) - k(Act::Back) + self.act_walk as i32 as f64, left: k(Act::Left) - k(Act::Right) + self.rovers.film, rise: k(Act::Jump) + self.act_jump as i32 as f64 - k(Act::Down), brake: self.settings.held(&self.keys, Act::Jump) || self.act_jump, empty } };
+        if !still && row.rolls && self.settings.held(&self.keys, Act::Down) {
             self.rover_out();
         }
         let (mut knock, mut dust) = (None, None);
@@ -171,12 +177,12 @@ impl App {
                 m.prev = m.now;
                 let up = phys::up(&self.world, m.now.pos);
                 let (fell, flew) = (-m.now.vel.dot(up), !m.now.on);
-                let struck = r::step(&self.world, &mut m.now, stick, phys::DT).1;
+                let struck = (row.step)(&self.world, &mut m.now, stick, phys::DT).1;
                 let hard = struck.max(if flew && m.now.on { fell } else { 0.0 });
                 if hard > 1.5 {
                     knock = Some(hard);
                 }
-                if m.now.on {
+                if m.now.on && row.rolls {
                     m.dust += m.now.speed().abs() * phys::DT;
                 }
             }
@@ -187,7 +193,7 @@ impl App {
             }
             if m.told.elapsed().as_secs_f64() >= TELL_S {
                 m.told = Instant::now();
-                self.link.send(ToServer::Rover(Order::Drive { id, at: m.now, lamp: m.lamp }));
+                self.link.send(ToServer::Rover(Order::Drive { id, at: m.now, lamp: m.lamp, up: stick.rise > 0.0 }));
             }
         }
         let Some((seat, way, _, _)) = self.rover_sits(self.globe.id) else { return };
@@ -218,6 +224,11 @@ impl App {
         }
     }
 
+    /// Whether this player sits in a craft that dives.
+    pub(crate) fn dives(&self) -> bool {
+        self.rover_in().and_then(|m| self.rovers.near.get(&m.0)).is_some_and(|n| row(n).hold.is_some())
+    }
+
     /// The buttons in a rover, or on one looked at, or with one in hand (`put`: the uses that go first have passed); false: not its.
     pub(crate) fn rover_act(&mut self, a: &str) -> bool {
         if self.menu.is_some() || self.typing.is_some() {
@@ -230,6 +241,12 @@ impl App {
         if self.rover_in().is_some() {
             match a {
                 "R" => self.rover_out(),
+                // (a diving craft's claws take what grows down there)
+                "L" if self.aim_thing.is_some() => {
+                    if let Some((b, _)) = self.aim_thing {
+                        self.take(b);
+                    }
+                }
                 "L" => {
                     if let Some(m) = self.rovers.mine.as_mut() {
                         m.lamp = !m.lamp;
@@ -254,26 +271,36 @@ impl App {
         } else {
             let hits = self.rovers.near.values().filter_map(|n| {
                 let d = self.rover_at(n)?;
-                let (t, c) = hit(&d, eye, fwd)?;
+                let (t, c) = hit(row(n), &d, eye, fwd)?;
                 (t < before.min(engine::items::BENCH_REACH) && d.pos.distance(self.me.pos) <= engine::items::BENCH_REACH).then_some((t, n.seen.id, c))
             });
             hits.min_by(|a, b| a.0.total_cmp(&b.0)).map(|x| (x.1, x.2))
         };
         self.rovers.aim = aim;
+        // (with one that floats in hand: the liquid looked at)
+        let floats = !idle && self.inv.get(self.slot).copied().flatten().and_then(|s| r::kind_of(s.item)).is_some_and(|k| r::KINDS[k as usize].floats);
+        self.rovers.wet = if floats { r::liquid_aimed(&self.world, eye, fwd, engine::items::BENCH_REACH + 1.0) } else { None };
     }
 
     /// What is written over the rover looked at.
     pub(crate) fn rover_name(&self) -> Option<String> {
         let (id, crate_) = self.rovers.aim?;
         let n = self.rovers.near.get(&id)?;
-        Some(if crate_ { "Rover's crate".into() } else { format!("Rover, battery {}%", n.seen.battery) })
+        let name = row(n).name;
+        Some(if crate_ { format!("{name}'s crate") } else { format!("{name}, battery {}%", n.seen.battery) })
+    }
+
+    /// What kind of craft rover `id` is, by name.
+    pub(crate) fn rover_named(&self, id: u32) -> Option<&'static str> {
+        self.rovers.near.get(&id).map(|n| row(n).name)
     }
 
     /// The block looked at with a rover in hand: it goes on it.
     pub(crate) fn rover_goes(&self) -> Option<Block> {
-        let (hit, _) = self.aim.filter(|_| self.dead.is_none() && !self.hammer)?;
-        let item = self.inv.get(self.slot).copied().flatten()?.item;
-        (engine::items::ITEMS.named(r::ITEM) == Some(item) && self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH + 1.0).then_some(hit)
+        let kind = r::kind_of(self.inv.get(self.slot).copied().flatten()?.item).filter(|_| self.dead.is_none() && !self.hammer)?;
+        let reach = engine::items::BENCH_REACH + 1.0;
+        let hit = self.rovers.wet.filter(|_| r::KINDS[kind as usize].floats).or(self.aim.map(|a| a.0))?;
+        (self.world.block_centre(hit).distance(self.me.pos) <= reach).then_some(hit)
     }
 
     /// The rover in hand put on the block `b`.
@@ -285,6 +312,27 @@ impl App {
         }
         self.link.send(ToServer::Strike(b));
         self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
+    }
+
+    /// A picture's craft (`run=stand craft=<item>,<m ahead>`): lying there as it does after two seconds at rest.
+    pub(crate) fn film_craft(&mut self, eye: &Pose) {
+        let Some((name, far)) = self.args.0.get("craft").and_then(|c| c.split_once(',')).and_then(|(n, m)| Some((n.to_string(), m.parse::<f64>().ok()?))) else { return };
+        let Some(kind) = r::KINDS.iter().position(|k| k.item == name) else { return };
+        let up = phys::up(&self.world, eye.pos);
+        let ahead = phys::tangent(eye.fwd, up, eye.fwd);
+        let body = &self.world.bodies[self.world.frame_at(eye.pos)];
+        let d = (eye.pos + ahead * far - body.centre).normalize();
+        // (on the ground there, or on the liquid over it)
+        let at = body.centre + d * body.height(d);
+        let top = body.lakes.map_or(0.0, |l| body.layer_r(l.0) + self.world.heave(self.world.frame_at(eye.pos), d));
+        let at = body.centre + d * (at - body.centre).length().max(top);
+        let nose = (ahead + ahead.cross(up) * 0.9).normalize();
+        let Some(mut now) = (r::KINDS[kind].put)(&self.world, at, nose) else { return };
+        for _ in 0..120 {
+            (r::KINDS[kind].step)(&self.world, &mut now, Stick::default(), 1.0 / 60.0);
+        }
+        let seen = Seen { id: 1, kind: kind as u8, at: now, seats: [None; 2], battery: 100, empty: false, filling: false, lamp: true, strain: 0, put: 0, aboard: None };
+        self.rovers.near.insert(1, Near { seen, from: now, at: Instant::now(), last: now.pos, speed: 0.0, rolled: 0.0 });
     }
 
     /// The rovers to draw (`Models::rovers`), their wheels rolled on by the way they went since the last frame.
@@ -302,10 +350,11 @@ impl App {
             n.speed += (went / dt.max(1e-3) - n.speed) * (dt * 8.0).min(1.0);
             let mine = self.rovers.mine.as_ref().filter(|m| m.id == n.seen.id);
             out.push(Shown {
+                kind: n.seen.kind,
                 body: self.world.frame_at(d.pos),
                 at: d.pos,
                 axes: [-right, up, ahead],
-                wheels: if n.seen.aboard.is_some() { [0.0; 4] } else { r::wheels(&self.world, &d).map(|h| h as f32) },
+                wheels: if n.seen.aboard.is_some() || !row(n).rolls { [0.0; 4] } else { r::wheels(&self.world, &d).map(|h| h as f32) },
                 rolled: (n.rolled / r::WHEEL).rem_euclid(std::f64::consts::TAU) as f32,
                 steer: d.steer as f32,
                 lamp: mine.map_or(n.seen.lamp, |m| m.lamp),
@@ -330,7 +379,7 @@ impl App {
         let mine = self.rover_in().map(|m| m.0);
         let one = |n: &Near| {
             let far = (1.0 - n.last.distance(ear) / HEARD).max(0.0) as f32;
-            let pace = (n.speed.abs() / r::FAST).min(1.0) as f32;
+            let pace = (n.speed.abs() / row(n).fast).min(1.0) as f32;
             pace.sqrt() * far * far * if mine == Some(n.seen.id) { air.max(0.5) } else { air }
         };
         self.rovers.near.values().map(one).fold(0.0, f32::max)
@@ -356,13 +405,47 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint) {
     paint.text_px(bx + bw + 14.0, y + 8.0, &say, [0.92, 0.96, 1.0, 1.0], hud::SMALL);
     let mid = |paint: &mut hud::Paint, y: f32, s: &str, c: [f32; 4]| paint.text_px(cx - hud::text_width(s) / 2.0, y, s, c, hud::SMALL);
     if n.seen.empty {
-        mid(paint, y - 20.0, "It still crawls. The sun fills it, or a rover charger.", [1.0, 0.85, 0.7, 0.95]);
+        let s = if row(n).floats { "It drops its ballast and rises. A rover charger fills it." } else { "It still crawls. The sun fills it, or a rover charger." };
+        mid(paint, y - 20.0, s, [1.0, 0.85, 0.7, 0.95]);
+    }
+    if let Some(hold) = row(n).hold {
+        depth_gauge(app, paint, hold, n.seen.strain as f32 / 100.0);
     }
     let age = app.rovers.since.map_or(f32::MAX, |t| t.elapsed().as_secs_f32());
     if age < 10.0 {
         let c = [1.0, 1.0, 1.0, 0.85 * (10.0 - age).min(1.0)];
-        let s = if seat == 0 { "Walk keys drive   Jump: brake   Left click: lamps   Right click: get out" } else { "Right click: get out" };
+        let s = if seat == 0 && row(n).floats { "Walk keys swim   Jump: up   Crouch: down   Left click: lamps, or take   Right click: get out" } else if seat == 0 { "Walk keys drive   Jump: brake   Left click: lamps   Right click: get out" } else { "Right click: get out" };
         mid(paint, y - 40.0, s, c);
+    }
+}
+
+/// How deep a diving craft is on a scale of what its hull holds, left of the middle: green, amber where it creaks, red and blinking past it.
+fn depth_gauge(app: &App, paint: &mut hud::Paint, hold: f64, strain: f32) {
+    use engine::depths;
+    let depth = depths::at(&app.world, app.me.pos + engine::phys::up(&app.world, app.me.pos) * 0.5).unwrap_or(0.0);
+    let (x, h) = (paint.w / 2.0 - 260.0, 190.0);
+    let y = paint.h / 2.0 - h / 2.0;
+    // (the strongest hull goes deeper than any place there is: its scale ends at the floor of the deepest trench)
+    let most = (hold * 1.25).min(150.0);
+    let at = |d: f64| y + h * (d / most).min(1.0) as f32;
+    hud::glass(paint, x - 8.0, y - 26.0, 86.0, h + 38.0);
+    paint.rect(x, y, 6.0, h, [0.10, 0.14, 0.19, 0.95], 0);
+    let creaks = hold * depths::CREAKS;
+    paint.rect(x, y, 6.0, at(creaks) - y, [0.20, 0.52, 0.46, 0.9], 0);
+    if hold < most {
+        paint.rect(x, at(creaks), 6.0, at(hold) - at(creaks), [0.86, 0.62, 0.20, 0.95], 0);
+        paint.rect(x, at(hold), 6.0, y + h - at(hold), [0.80, 0.20, 0.16, 0.95], 0);
+        paint.text_px(x + 14.0, at(hold) - 5.0, &format!("{hold:.0}"), [0.95, 0.55, 0.45, 0.95], hud::SMALL);
+    }
+    let blink = depth <= hold || app.start.elapsed().as_millis() / 250 % 2 == 0;
+    let ink = if depth > hold { [1.0, 0.34, 0.26, 1.0] } else if depth > creaks { [1.0, 0.80, 0.38, 1.0] } else { [0.92, 0.96, 1.0, 1.0] };
+    paint.rect(x - 3.0, at(depth) - 1.0, 12.0, 3.0, ink, 0);
+    if blink {
+        paint.text_px(x, y - 19.0, &format!("{depth:.0} m deep"), ink, hud::SMALL);
+    }
+    if depth > hold {
+        let s = if strain > 0.5 { "The hull is giving way! Go up" } else { "Too deep for this hull. Go up" };
+        paint.text_px(paint.w / 2.0 - hud::text_width(s) / 2.0, paint.h / 2.0 + 60.0, s, ink, hud::SMALL);
     }
 }
 
@@ -370,9 +453,9 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint) {
 fn the_look_finds_a_rover_and_its_crate() {
     let d = Drive { pos: DVec3::ZERO, vel: DVec3::ZERO, fwd: DVec3::X, up: DVec3::Z, steer: 0.0, on: true };
     let eye = DVec3::new(0.8, 3.0, 1.4);
-    let (t, c) = hit(&d, eye, DVec3::new(0.0, -1.0, -0.2).normalize()).expect("from the side at its nose");
+    let (t, c) = hit(&r::KINDS[0], &d, eye, DVec3::new(0.0, -1.0, -0.2).normalize()).expect("from the side at its nose");
     assert!((2.0..2.3).contains(&t) && !c);
     let behind = DVec3::new(-3.5, 0.0, 1.4);
-    assert_eq!(hit(&d, behind, DVec3::new(1.0, 0.0, -0.2).normalize()).map(|h| h.1), Some(true), "its crate from behind");
-    assert!(hit(&d, eye, DVec3::Y).is_none() && hit(&d, eye, DVec3::Z).is_none());
+    assert_eq!(hit(&r::KINDS[0], &d, behind, DVec3::new(1.0, 0.0, -0.2).normalize()).map(|h| h.1), Some(true), "its crate from behind");
+    assert!(hit(&r::KINDS[0], &d, eye, DVec3::Y).is_none() && hit(&r::KINDS[0], &d, eye, DVec3::Z).is_none());
 }

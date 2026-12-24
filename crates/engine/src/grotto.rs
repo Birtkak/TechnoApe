@@ -47,6 +47,15 @@ pub struct Cave {
     /// Metres under the ground at least.
     #[serde(default)]
     pub deep: f64,
+    /// It grows under water, and only there; the other rows only where it is dry.
+    #[serde(default)]
+    pub wet: bool,
+    /// Metres under the level of the sea beneath its body's ice (`Body::sea_under`) at least: only for a `wet` one.
+    #[serde(default)]
+    pub under: f64,
+    /// Part of the rock: no hand takes it, only digging out what it stands on (a hot vent).
+    #[serde(default)]
+    pub rooted: bool,
     /// The bodies it is found on, names of data/bodies.toml; all when left out.
     #[serde(default)]
     pub bodies: Vec<String>,
@@ -83,6 +92,9 @@ impl Cave {
         }
         if self.way == Way::Drip && self.at == At::Wall || self.way == Way::Heart && self.at != At::Floor {
             return Err("a drip hangs from the roof or stands under one, a heart stands on the floor".into());
+        }
+        if self.under != 0.0 && !(self.wet && (0.0..=200.0).contains(&self.under)) {
+            return Err("`under` is a wet row's, 0 to 200 m".into());
         }
         if (self.way == Way::Heart) != (self.light != [0.0; 3]) || self.light.iter().any(|c| !(0.0..=1.0).contains(c)) {
             return Err("a heart, and only a heart, gives light, 0 to 1".into());
@@ -215,7 +227,7 @@ impl Body {
     }
 
     /// What grows in the caves of column (i, j) of `face`, as generated; nothing in a hollow open to the sky, in a volcano's
-    /// or on a floor under water.
+    /// and under water only what grows there (`Cave::wet`).
     pub fn grown(&self, face: u8, i: i32, j: i32) -> Vec<Grown> {
         let mut out = Vec::new();
         let (caves, Some(seed)) = (self.col_caves(face, i, j), self.baked_seed()) else { return out };
@@ -228,6 +240,8 @@ impl Body {
         let wet = |z: i32| water.iter().any(|w| w.3 == WATER && (w.0..w.1).contains(&(z as i64 * U)));
         let spots = self.grotto_spots(seed, face, i.div_euclid(CS), j.div_euclid(CS));
         let seep = seepage(seed, face, i, j);
+        let sea = self.sea_under();
+        let suits = |c: &Cave, z: i32| c.wet == wet(z) && (c.under == 0.0 || sea.is_some_and(|s| s - self.layer_r(z as f64) >= c.under));
         let far = |s: IVec3, z: i32| (s - IVec3::new(i, j, z)).as_dvec3().length();
         for &(lo, hi) in caves {
             if hi >= top || lo < 1 {
@@ -238,8 +252,8 @@ impl Body {
             let rock = |p: IVec3| self.generated(face, p);
             let mut put = |at: IVec3, on: IVec3, got: Option<(usize, &'static Cave)>, h: u64, wall: Option<(i32, i32)>| {
                 let Some((row, c)) = got else { return false };
-                // (a long one leaves room to walk under it; none grows under water)
-                if c.tall > 1 && hi - lo < 5 || wet(at.z) || out.iter().any(|g: &Grown| g.at == at) {
+                // (a long one leaves room to walk under it)
+                if c.tall > 1 && hi - lo < 5 || out.iter().any(|g: &Grown| g.at == at) {
                     return false;
                 }
                 out.push(Grown { at, on, th: thing(row, h, wall) });
@@ -252,9 +266,9 @@ impl Body {
                 let k = (1.0 - (d / PATCH_R).powi_same(2)) as f32;
                 let way = if s == cell(lo) { Way::Heart } else { Way::Patch };
                 let k = if way == Way::Heart { 1.0 } else { k };
-                put(cell(lo), cell(lo - 1), choose(self, h, k, deep(lo), || rock(cell(lo - 1)), |c| c.way == way && c.at == At::Floor), mix(h ^ 9), None);
+                put(cell(lo), cell(lo - 1), choose(self, h, k, deep(lo), || rock(cell(lo - 1)), |c| c.way == way && c.at == At::Floor && suits(c, lo)), mix(h ^ 9), None);
                 for z in lo..hi.min(lo + 3) {
-                    self.on_walls(seed ^ 0xf8, face, cell(z), k, deep(z), Way::Patch, &mut put);
+                    self.on_walls(seed ^ 0xf8, face, cell(z), k, deep(z), &|c| c.way == Way::Patch && suits(c, z), &mut put);
                 }
             }
             // a pocket: every face of rock in its ball
@@ -268,19 +282,19 @@ impl Body {
                     for (at, side) in [(At::Floor, -1), (At::Roof, 1)] {
                         if z == if side < 0 { lo } else { hi - 1 } {
                             let on = cell(z + side);
-                            put(cell(z), on, choose(self, mix(h ^ side as u64), k, deep(z), || rock(on), |c| c.way == Way::Pocket && c.at == at), mix(h ^ 9), None);
+                            put(cell(z), on, choose(self, mix(h ^ side as u64), k, deep(z), || rock(on), |c| c.way == Way::Pocket && c.at == at && suits(c, z)), mix(h ^ 9), None);
                         }
                     }
-                    self.on_walls(seed ^ 0xc5, face, cell(z), k, deep(z), Way::Pocket, &mut put);
+                    self.on_walls(seed ^ 0xc5, face, cell(z), k, deep(z), &|c| c.way == Way::Pocket && suits(c, z), &mut put);
                 }
             }
             // drips: from the roof, and what they built under them on the floor
             if hi - lo >= 2 && seep > 0.0 {
                 let h = hash(seed ^ 0xd1, face, cell(lo));
-                let roof = choose(self, h, seep, deep(hi - 1), || rock(cell(hi)), |c| c.way == Way::Drip && c.at == At::Roof);
+                let roof = choose(self, h, seep, deep(hi - 1), || rock(cell(hi)), |c| c.way == Way::Drip && c.at == At::Roof && suits(c, hi - 1));
                 if put(cell(hi - 1), cell(hi), roof, mix(h ^ 9), None) && hi - lo >= 3 {
                     let g = mix(h ^ 0xf1);
-                    put(cell(lo), cell(lo - 1), choose(self, g, 1.0, deep(lo), || rock(cell(lo - 1)), |c| c.way == Way::Drip && c.at == At::Floor), mix(g ^ 9), None);
+                    put(cell(lo), cell(lo - 1), choose(self, g, 1.0, deep(lo), || rock(cell(lo - 1)), |c| c.way == Way::Drip && c.at == At::Floor && suits(c, lo)), mix(g ^ 9), None);
                 }
             }
         }
@@ -289,7 +303,7 @@ impl Body {
 
     /// What stands out of the wall into cell `p`, asked of its first side with one.
     #[allow(clippy::too_many_arguments)]
-    fn on_walls(&self, seed: u64, face: u8, p: IVec3, k: f32, deep: f64, way: Way, put: &mut impl FnMut(IVec3, IVec3, Option<(usize, &'static Cave)>, u64, Option<(i32, i32)>) -> bool) {
+    fn on_walls(&self, seed: u64, face: u8, p: IVec3, k: f32, deep: f64, ask: &dyn Fn(&Cave) -> bool, put: &mut impl FnMut(IVec3, IVec3, Option<(usize, &'static Cave)>, u64, Option<(i32, i32)>) -> bool) {
         let h = hash(seed, face, p);
         for n in 0..4 {
             let (di, dj) = [(1, 0), (0, -1), (-1, 0), (0, 1)][((h >> 50) as usize + n) % 4];
@@ -297,7 +311,7 @@ impl Body {
             if self.col_caves(face, on.x, on.y).iter().any(|&(lo, hi)| (lo..hi).contains(&p.z)) {
                 continue;
             }
-            put(p, on, choose(self, h, k, deep, || self.generated(face, on), |c| c.way == way && c.at == At::Wall), mix(h ^ 9), Some((di, dj)));
+            put(p, on, choose(self, h, k, deep, || self.generated(face, on), |c| c.at == At::Wall && ask(c)), mix(h ^ 9), Some((di, dj)));
             return;
         }
     }
@@ -311,6 +325,38 @@ pub fn at(world: &World, b: Block) -> Option<Thing> {
     }
     let g = body.kept_grown(b.face, b.pos.x, b.pos.y).iter().copied().find(|g| g.at == b.pos)?;
     g.cells().all(|p| world.edit(Block { pos: p, ..b }).is_none()).then_some(g.th)
+}
+
+/// The hot vent (the row that is `rooted`) nearest to `b` within `r` cells of it on its body, itself in reach of its foot or its mouth.
+pub fn vent_by(world: &World, b: Block, r: i32) -> Option<Block> {
+    let body = world.bodies.get(b.body as usize)?;
+    body.sea_under()?;
+    let n = body.n as i32;
+    let mut near: Option<(i32, Block)> = None;
+    for di in -r..=r {
+        for dj in -r..=r {
+            let (i, j) = (b.pos.x + di, b.pos.y + dj);
+            if !(0..n).contains(&i) || !(0..n).contains(&j) || body.col_caves(b.face, i, j).is_empty() {
+                continue;
+            }
+            for g in body.kept_grown(b.face, i, j).iter().filter(|g| g.cave().rooted) {
+                let d = g.at - b.pos;
+                let far = di.abs().max(dj.abs()).max(if d.z < 0 { (-d.z - 1).max(0) } else { d.z });
+                if far <= r && near.is_none_or(|n| far < n.0) && g.cells().all(|p| world.edit(Block { pos: p, ..b }).is_none()) {
+                    near = Some((far, Block { pos: g.at, ..b }));
+                }
+            }
+        }
+    }
+    near.map(|n| n.1)
+}
+
+/// The hot vent of footprint (x, y) (32 x 32 columns) of `face` of body `body`, as generated: the cell of its foot.
+pub fn vent_of(world: &World, body: usize, face: u8, x: i32, y: i32) -> Option<IVec3> {
+    let b = world.bodies.get(body)?;
+    b.sea_under()?;
+    let s = b.grotto_spots(b.baked_seed()?, face, x, y)[1]?;
+    b.kept_grown(face, s.x, s.y).iter().find(|g| g.cave().rooted).map(|g| g.at)
 }
 
 /// The still quads of what grows in the caves of level-0 chunk `key` (`clutter::quads`' ground is the surface's): `edits`,

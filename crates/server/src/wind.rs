@@ -15,6 +15,7 @@
 //! A running mill is saved as its body (a debris body, with the world's bodies) and found again after a load by its bearing in the body's
 //! own empty cell; one no bearing claims falls and settles back into blocks as debris does.
 //! shortcut: the body passes through what is in its way; nothing in front of it (a building, another mill) takes any of its wind.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::blocks::{AIR, BLOCKS};
 use glam::{DQuat, IVec3};
@@ -177,17 +178,21 @@ pub(super) struct Mill {
 impl Server {
     /// The place button on a windmill bearing: its blades gathered into a turning body, or a turning one stopped; told to the user.
     pub(super) fn use_bearing(&mut self, i: usize, at: Block, changed: &mut Vec<(Block, u16)>) {
+        let mut tone = Tone::Info;
         let line = match self.mills.iter().position(|m| m.bearing == at) {
             Some(k) => {
                 let moved = self.stop_mill(k, changed);
                 if moved > 0 { format!("the windmill stops; {moved} blocks found their place taken and were set beside it") } else { "the windmill stops".into() }
             }
             None => match self.start_mill(at, changed) {
-                Ok(m) => format!("the windmill turns: {} blades sweep {:.1} m across, {:.0} W at its best in the wind along it now", m.blades, m.radius * 2.0, power(m.wind.0, m.wind.1, m.wind.2, m.radius, m.blades)),
-                Err(e) => e,
+                Ok(m) => format!("the windmill turns: {} blades, {:.0} W in the wind there is now", m.blades, power(m.wind.0, m.wind.1, m.wind.2, m.radius, m.blades)),
+                Err(e) => {
+                    tone = Tone::Care;
+                    e
+                }
             },
         };
-        self.clients[i].link.send(ToClient::Chat(line));
+        self.clients[i].tell(Notice::told(tone, "windmill", &line));
     }
 
     /// The rotor in front of the bearing at `at` on side `front` (one end of its axle), as grid steps from it: from the cell on that end,

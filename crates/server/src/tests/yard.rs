@@ -32,7 +32,7 @@ fn run(s: &mut Server, seconds: f64) {
 }
 
 fn chat(l: &Link<ToServer, ToClient>) -> Vec<String> {
-    drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect()
+    drain(l).into_iter().filter_map(|m| m.told()).collect()
 }
 
 fn count(b: &Rigid, n: &str) -> usize {
@@ -94,7 +94,7 @@ fn the_cranes_build_a_ship_from_a_plan() {
     drain(&l);
     s.touch(0, id, helm);
     let said = chat(&l);
-    assert!(said.iter().any(|t| t.starts_with("The ship is saved")), "{said:?}");
+    assert!(said.iter().any(|t| t.starts_with("Ship saved on the plan")), "{said:?}");
     let plan = s.clients[0].slots[0].unwrap();
     assert_eq!(robots::tool(plan), Some(robots::Tool::Lay));
     assert_eq!(s.bots.drawn[&plan.payload].cells.len(), ship.len());
@@ -117,8 +117,8 @@ fn the_cranes_build_a_ship_from_a_plan() {
     s.clients[0].phys.pos = r.to_world(floor.as_dvec3() + DVec3::new(0.5, 0.5, 1.02));
     s.touch(0, id, floor);
     let got = drain(&l);
-    let said: Vec<String> = got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t.clone()) } else { None }).collect();
-    assert!(said.iter().any(|t| t.starts_with("The cranes build this ship") && t.contains("Put this in the elevator's hold")), "{said:?}");
+    let said: Vec<String> = got.iter().filter_map(|m| m.told()).collect();
+    assert!(said.iter().any(|t| t.starts_with("The cranes build this ship") && t.contains("Put in the elevator's hold")), "{said:?}");
     let told = got.iter().find_map(|m| if let ToClient::Slipway { body, dims, cells, .. } = m { Some((*body, *dims, cells.iter().filter(|m| **m != AIR).count())) } else { None });
     assert_eq!(told, Some((id, [24, 9, 9], ship.len())));
     // nothing in the store: nothing is built, and they say so once
@@ -148,7 +148,7 @@ fn the_cranes_build_a_ship_from_a_plan() {
         }
     }
     let said = chat(&l);
-    assert!(said.iter().any(|t| t.starts_with("The cranes have built the ship")), "{said:?} {:?} hold {:?} pods {:?} store {:?} need {need:?}", s.cranes_left(k), s.chests[&k].iter().flatten().collect::<Vec<_>>(), s.lifters.pods, s.chests.iter().filter(|c| *c.0 != k).collect::<Vec<_>>());
+    assert!(said.iter().any(|t| t.starts_with("The ship is built")), "{said:?} {:?} hold {:?} pods {:?} store {:?} need {need:?}", s.cranes_left(k), s.chests[&k].iter().flatten().collect::<Vec<_>>(), s.lifters.pods, s.chests.iter().filter(|c| *c.0 != k).collect::<Vec<_>>());
     let r = s.world.rigid.get(id).unwrap().clone();
     assert_eq!(r.cells.iter().filter(|m| **m != AIR).count(), before + ship.len());
     let store = s.chests[&key(Block { pos: IVec3::new(at.pos.x, at.pos.y, s.world.bodies[0].layers - 1), ..at })].clone();
@@ -339,7 +339,7 @@ fn the_cranes_keep_ships_apart_and_refuse_what_makes_no_ship() {
     s.lay_in_yard(0, k, 1, 0, helms[0].x).unwrap();
     run(&mut s, 2.0);
     let said = chat(&l);
-    assert!(said.iter().any(|t| t.contains("11 blocks. 1 are left out")), "{said:?}");
+    assert!(said.iter().any(|t| t.starts_with("The ship is built. 1 of 12 blocks left out")), "{said:?}");
     // the store's slots are the plan's while the cranes build
     let other: Vec<Slot> = (0..items::CHEST_SLOTS).map(|j| (j < 6).then(|| Stack::new(BLOCKS.id("steel") + j as u16, 1))).collect();
     s.clients[0].creative = false;
@@ -885,4 +885,226 @@ fn the_yards_frame_is_walked_and_climbed() {
     let q = y.middle + y.along * 30.0 + y.up * 1.5;
     let n = (0..10_000).filter(|_| s.world.frames.hits(q) || s.world.frames.holds(q).is_some()).count();
     println!("{:.2} us a look over the berth ({n})", t0.elapsed().as_secs_f64() * 100.0);
+}
+
+/// On kerosene a huge ship reaches Jupiter's moons and no small one does (the developer, 2026-12-24): it takes methane tanks for the way there and
+/// back in its chests, is told how many it lacks, and burns half of them as it sets out.
+#[test]
+fn a_huge_ship_reaches_jupiter_on_methane() {
+    let (mut s, l, _, id) = in_orbit();
+    s.clients[0].aired = true;
+    let helm = build(&mut s, id, 64, 20, 12);
+    // its fusion engines changed for kerosene ones, its walls for tanks, and chests behind the cockpit
+    let (swap, chest) = ([("fusion ship engine", "large ship engine"), ("fusion ship engine frame", "large ship engine frame")].map(|(a, b)| (BLOCKS.id(a), BLOCKS.id(b))), BLOCKS.id("chest"));
+    let r = s.world.rigid.get_mut(id).unwrap();
+    for m in &mut r.cells {
+        *m = swap.iter().find(|w| w.0 == *m).map_or(*m, |w| w.1);
+    }
+    let o = IVec3::new(7, 2, 4);
+    for (x, y, z) in (1..7).flat_map(|w| (1..19).flat_map(move |y| (1..11).map(move |z| (w * 8, y, z)))) {
+        r.set_cell(o + IVec3::new(x, y, z), BLOCKS.id("fuel tank"));
+    }
+    let chests: Vec<IVec3> = (0..8).map(|k| helm + IVec3::new(0, 2 + k, 0)).collect();
+    for c in &chests {
+        r.set_cell(*c, chest);
+    }
+    let com = r.shape().com;
+    r.shape = None;
+    let now = r.shape().com;
+    r.pos += r.rot * (now - com);
+    s.world.rigid.changed(id);
+    let p = s.world.rigid.get(id).unwrap().to_world(helm.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02));
+    s.put(0, p, DVec3::X);
+    s.touch(0, id, helm);
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
+    run(&mut s, 3.0);
+    let far = ship::far("chemical", "Terra", "Ganymede").unwrap();
+    let each = far.takes(s.ships[0].craft.dry) as usize;
+    println!("{:.0} t dry, {:.0} t of fuel, {each} methane tanks a way", s.ships[0].craft.dry / 1000.0, s.ships[0].craft.tank / 1000.0);
+    s.clients[0].creative = false;
+    let at = |s: &Server, n: &str| s.world.rows.iter().position(|r| r.name == n).unwrap();
+    let (moon, mars) = (at(&s, "Ganymede"), at(&s, "Mars"));
+    let plan = |s: &Server, t: usize| s.to_body(&s.ships[0], s.world.rigid.get(s.ships[0].body).unwrap(), t, None, false);
+    let why = |p: Result<crate::ships::Plan, crate::ships::Not>| p.map(|p| p.short).map_err(|n| (n.short, n.say));
+    assert!(plan(&s, mars).is_ok());
+    assert_eq!(why(plan(&s, moon)), Err(("No methane".into(), format!("Bring {} more methane tanks.", each * 2))));
+    let tank = ITEMS.named("methane tank").unwrap();
+    let slots = |s: &Server, n: &str| s.ships[0].cargo().flatten().flatten().filter(|x| ITEMS.name(x.item) == n).count();
+    // (nobody opened its chests, so they hold nothing yet)
+    let b = s.world.rigid.get(s.ships[0].body).unwrap();
+    let d = b.dims;
+    let at = (0..b.cells.len() as i32).filter(|k| b.cells[*k as usize] == chest).map(|k| IVec3::new(k % d.x, k / d.x % d.y, k / d.x / d.y));
+    let mut load: Vec<_> = at.map(|c| (c, vec![None; items::CHEST_SLOTS])).collect();
+    load.iter_mut().flat_map(|c| &mut c.1).take(each * 2).for_each(|x| *x = Some(Stack::new(tank, 1)));
+    s.ships[0].chests = load;
+    *s.item_made.entry(tank).or_default() += each as i64 * 2;
+    assert_eq!(slots(&s, "methane tank"), each * 2);
+    assert_eq!(why(plan(&s, moon)), Ok("40 min".into()));
+    // a small one on the same engines does not
+    s.ships[0].craft.orbit = false;
+    assert_eq!(why(plan(&s, moon)), Err(("Too far".into(), "Needs better engines.".into())));
+    s.ships[0].craft.orbit = true;
+    l.send(ToServer::Bound(Some(moon as u16)));
+    run(&mut s, 60.0);
+    assert!(s.ships[0].cross.is_some_and(|c| c.to as usize == moon), "{:?}", chat(&l));
+    assert_eq!((slots(&s, "methane tank"), slots(&s, "empty tank")), (each, each));
+}
+
+/// A press aboard a huge ship runs off its batteries and does again what was started in it, out of the ship's chests and back into them, until
+/// what goes in is taken out by hand; without power it stands; and a cargo catcher aboard takes what the world under it throws up.
+#[test]
+fn machines_work_aboard_a_huge_ship() {
+    use engine::items::Holder;
+    let (mut s, l, _, id) = in_orbit();
+    s.clients[0].aired = true;
+    let helm = build(&mut s, id, 100, 20, 12);
+    let [press, pack, chest, catcher] = [IVec3::new(0, 2, 0), IVec3::new(0, 3, 0), IVec3::new(0, 1, 0), IVec3::new(0, 4, 0)].map(|d| helm + d);
+    let r = s.world.rigid.get_mut(id).unwrap();
+    for (c, m) in [(press, "hydraulic press"), (pack, "battery rack"), (chest, "chest"), (catcher, "cargo catcher")] {
+        r.set_cell(c, BLOCKS.id(m));
+    }
+    s.world.rigid.changed(id);
+    let p = s.world.rigid.get(id).unwrap().to_world(helm.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02));
+    s.put(0, p, DVec3::X);
+    s.touch(0, id, helm);
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
+    run(&mut s, 2.0);
+    let ship = s.ships[0].body;
+    let r = s.world.rigid.get(ship).unwrap();
+    let at = |m: &str| {
+        let k = r.cells.iter().position(|x| *x == BLOCKS.id(m)).unwrap() as i32;
+        IVec3::new(k % r.dims.x, k / r.dims.x % r.dims.y, k / r.dims.x / r.dims.y)
+    };
+    let (press, pack, chest) = (at("hydraulic press"), at("battery rack"), at("chest"));
+    assert!(press.x > 45, "well along a ship of a hundred metres: {press}");
+    let item = |n: &str| ITEMS.named(n).unwrap();
+    let (ingot, plate) = (item("copper ingot"), item("copper plate"));
+    s.ships[0].chests = vec![(chest, vec![Some(Stack::new(ingot, 40)); 1].into_iter().chain(vec![None; items::CHEST_SLOTS - 1]).collect())];
+    *s.item_made.entry(ingot).or_default() += 48;
+    s.clients[0].slots[0] = Some(Stack::new(ingot, 8));
+    s.clients[0].creative = false;
+    let count = |s: &Server, i: u16| s.ships[0].cargo().flatten().flatten().filter(|x| x.item == i).map(|x| x.n).sum::<u16>();
+    // its window opens and takes the ingots; with no power nothing comes of them
+    s.clients[0].seat = None;
+    let feet = s.world.rigid.get(ship).unwrap().to_world(press.as_dvec3() + DVec3::new(-1.0, 0.5, 0.02));
+    s.put(0, feet, DVec3::X);
+    s.ships[0].charge.clear();
+    drain(&l);
+    s.touch(0, ship, press);
+    let told = drain(&l);
+    let name = told.iter().find_map(|m| if let ToClient::Opened { at, aboard: Some((_, m)), .. } = m { (*m == BLOCKS.id("hydraulic press")).then_some(*at) } else { None }).expect("it opens");
+    assert!(told.iter().all(|m| engine::net::fits(&s.world, m)));
+    assert_eq!(engine::ship::aboard_of(&s.world, ship, name), Some(press));
+    assert!(s.items(0, (Holder::Ape, 0), (Holder::Furnace(name), engine::furnace::IN as u16), 8));
+    run(&mut s, 6.0);
+    assert_eq!(count(&s, plate), 0);
+    // with its battery full it presses those and then what the chest holds, but for the last lot, taken out by hand
+    s.ships[0].charge = vec![(pack, 1.0e7)];
+    run(&mut s, 5.0);
+    assert!(count(&s, plate) >= 8 && s.ships[0].chests[0].1.iter().flatten().any(|x| x.item == plate), "{:?}", s.ships[0].chests);
+    assert!(s.ships[0].charge[0].1 < 1.0e7 && s.ships[0].charge[0].1 > 9.0e6, "{:?}", s.ships[0].charge);
+    let f = s.furnace_held(0, name);
+    assert_eq!(f.slots[engine::furnace::IN].map(|x| (x.item, x.n)), Some((ingot, 8)), "fetched by itself: {f:?}");
+    assert!(drain(&l).iter().any(|m| matches!(m, ToClient::Furnace { at, .. } if *at == name)) && s.clients[0].furnace == Some(name));
+    assert!(s.items(0, (Holder::Furnace(name), engine::furnace::IN as u16), (Holder::Ape, 0), 8));
+    let had = count(&s, plate);
+    run(&mut s, 6.0);
+    assert_eq!((count(&s, plate), count(&s, ingot)), (had, 40 - had), "it stands until it is started again");
+    assert!(s.items(0, (Holder::Ape, 0), (Holder::Furnace(name), engine::furnace::IN as u16), 8));
+    run(&mut s, 30.0);
+    assert_eq!((count(&s, plate), count(&s, ingot)), (48, 0));
+    // thrown up from the ground under it, and from another world not
+    let here = s.world.nearest(s.world.rigid.get(ship).unwrap().pos);
+    let rod = Stack::new(item("steel ingot"), 20);
+    assert_eq!((s.caught_aboard(here, rod), s.caught_aboard(here + 1, rod)), (0, 20));
+    assert_eq!(count(&s, rod.item), 20);
+    s.ships[0].charge.clear();
+    run(&mut s, 1.0);
+    assert_eq!(s.caught_aboard(here, rod), 20, "no power, no catch");
+    // a work that leaves its container empty goes on too: the empty one into the chest, a half full one left alone
+    s.world.rigid.get_mut(ship).unwrap().set_cell(press, BLOCKS.id("chemical reactor"));
+    s.world.rigid.changed(ship);
+    s.ships[0].furnaces.clear();
+    let (tank, lox, can) = (item("methane tank"), item("oxygen tank"), item("empty canister"));
+    let two = |i: u16, n: u16| [Some(Stack::new(i, n)); 2];
+    let hold: Vec<Slot> = two(tank, 1).into_iter().chain(two(lox, 1)).chain(two(can, ITEMS.stack(can).min(16))).collect();
+    s.ships[0].chests = vec![(chest, hold.into_iter().chain(vec![None; items::CHEST_SLOTS - 6]).collect())];
+    let mut f = engine::furnace::Furnace::default();
+    f.choice = engine::recipes::RECIPES.works.iter().find(|w| w.input.0 == tank && w.inputs().any(|p| p.0 == can)).map(|w| w.name.clone());
+    s.ships[0].furnaces.push((press, f));
+    s.ships[0].charge = vec![(pack, 1.0e7)];
+    run(&mut s, 60.0);
+    assert_eq!((count(&s, item("propellant canister")), count(&s, item("empty tank")), count(&s, tank)), (32, 4, 0), "{:?}", s.ships[0].furnaces);
+    s.world.rigid.get_mut(ship).unwrap().set_cell(press, BLOCKS.id("hydraulic press"));
+    s.world.rigid.changed(ship);
+    s.ships[0].furnaces = vec![(press, { let mut f = engine::furnace::Furnace::default(); f.choice = engine::recipes::RECIPES.works.iter().find(|w| w.input.0 == ingot && w.machine == Some(BLOCKS.id("hydraulic press"))).map(|w| w.name.clone()); f })];
+    // a magnet motor beside it drives it half as fast again, as on the ground
+    let mut in_ten = |s: &mut Server| {
+        s.ships[0].charge = vec![(pack, 1.0e7)];
+        s.ships[0].chests[0].1 = vec![Some(Stack::new(ingot, 64)), Some(Stack::new(ingot, 64))].into_iter().chain(vec![None; items::CHEST_SLOTS - 2]).collect();
+        run(s, 4.0);
+        let had = count(s, plate);
+        run(s, 20.0);
+        count(s, plate) - had
+    };
+    let plain = in_ten(&mut s);
+    s.world.rigid.get_mut(ship).unwrap().set_cell(press + IVec3::Z, BLOCKS.id("magnet motor"));
+    s.world.rigid.changed(ship);
+    let geared = in_ten(&mut s);
+    assert!((geared as f64 / plain as f64 - 1.5).abs() < 0.3, "{plain} then {geared}");
+    // a switch on the chest, linked to the press, stops it at the stack it counts, and it goes on once there is room
+    let m = BLOCKS.id("automatic switch");
+    assert_eq!(engine::signal::of(m), Some(true));
+    let sw = chest - crate::signals::back_step(m);
+    assert_eq!(s.world.rigid.get(ship).unwrap().cell(sw), engine::blocks::AIR);
+    let mut set = engine::signal::Signal::default();
+    assert!(set.count(plate, 1) && set.link(press - sw));
+    s.world.rigid.get_mut(ship).unwrap().set_cell(sw, m);
+    s.world.rigid.changed(ship);
+    s.ships[0].chests.push((sw, set.slots()));
+    s.ships[0].charge = vec![(pack, 1.0e7)];
+    s.ships[0].chests[0].1 = vec![Some(Stack::new(ingot, 64)); 3].into_iter().chain(vec![None; items::CHEST_SLOTS - 3]).collect();
+    run(&mut s, 120.0);
+    let full = count(&s, plate);
+    assert!((ITEMS.stack(plate)..ITEMS.stack(plate) + 8).contains(&full) && count(&s, ingot) > 0, "{full} plates");
+    for x in s.ships[0].chests.iter_mut().find(|x| x.0 == chest).unwrap().1.iter_mut().filter(|x| x.is_some_and(|x| x.item == plate)) {
+        *x = None;
+    }
+    run(&mut s, 20.0);
+    assert!(count(&s, plate) > 0, "there is room again");
+}
+
+/// What a huge ship's works cost a tick: forty presses with a press's work each.
+#[test]
+#[ignore = "a measurement: run with --ignored --nocapture"]
+fn cost_of_works_aboard() {
+    let (mut s, _l, _, id) = in_orbit();
+    s.clients[0].aired = true;
+    let helm = build(&mut s, id, 100, 20, 12);
+    let r = s.world.rigid.get_mut(id).unwrap();
+    for k in 0..40 {
+        r.set_cell(helm + IVec3::new(k + 2, 2, 0), BLOCKS.id("hydraulic press"));
+        r.set_cell(helm + IVec3::new(k + 2, 3, 0), BLOCKS.id("battery rack"));
+    }
+    s.world.rigid.changed(id);
+    let p = s.world.rigid.get(id).unwrap().to_world(helm.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02));
+    s.put(0, p, DVec3::X);
+    s.touch(0, id, helm);
+    run(&mut s, 3.0);
+    let r = s.world.rigid.get(s.ships[0].body).unwrap();
+    let at = |m: &str| r.cells.iter().enumerate().filter(|x| *x.1 == BLOCKS.id(m)).map(|(k, _)| IVec3::new(k as i32 % r.dims.x, k as i32 / r.dims.x % r.dims.y, k as i32 / r.dims.x / r.dims.y)).collect::<Vec<_>>();
+    let (presses, packs) = (at("hydraulic press"), at("battery rack"));
+    s.ships[0].charge = packs.iter().map(|c| (*c, 1.0e7)).collect();
+    let ingot = ITEMS.named("copper ingot").unwrap();
+    s.ships[0].furnaces = presses.iter().map(|c| (*c, { let mut f = engine::furnace::Furnace::default(); f.slots[engine::furnace::IN] = Some(Stack::new(ingot, 64)); f })).collect();
+    let mut worst = 0.0f64;
+    s.tick -= s.tick % 4;
+    let t = std::time::Instant::now();
+    for _ in 0..200 {
+        s.tick += 4;
+        let t = std::time::Instant::now();
+        s.works_aboard();
+        worst = worst.max(t.elapsed().as_secs_f64());
+    }
+    println!("{} presses: {:.3} ms a step of four ticks, {:.3} at the most", presses.len(), t.elapsed().as_secs_f64() * 5.0, worst * 1000.0);
 }

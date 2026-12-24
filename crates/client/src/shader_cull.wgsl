@@ -10,6 +10,8 @@
 const CULL_TILE: u32 = 16u;
 // the highest `sea_wave` can be, m: Hs capped at 1.65, over 24 components in step
 const CULL_WAVE: f32 = 3.0;
+// the same on a world of slow giant waves and floods, m: engine `swell::MOST` and `floods::MOST` together
+const CULL_SWELL: f32 = 10.0;
 
 @compute @workgroup_size(8, 8)
 fn cull_far(@builtin(global_invocation_id) id: vec3u) {
@@ -36,7 +38,7 @@ fn cull_sea(@builtin(global_invocation_id) id: vec3u) {
     // under it as its waves reach and the ground curves between two points
     let r = b.r0 * exp(span.y * b.lnq);
     let step = cells / 4.0 * 1.1 * r * b.theta * 1.5;
-    let more = (CULL_WAVE + step * step / (4.0 * r)) / (r * b.lnq);
+    let more = (select(CULL_WAVE, CULL_SWELL, g.swell.z == f32(bi)) + step * step / (4.0 * r)) / (r * b.lnq);
     var lo = vec2f(1e9);
     var hi = vec2f(-1e9);
     var near = 1e9;

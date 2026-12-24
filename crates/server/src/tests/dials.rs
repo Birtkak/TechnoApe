@@ -116,21 +116,21 @@ fn a_gauge_rings_as_the_tank_runs_low() {
     (s.clients[0].phys.pos, s.clients[0].player.pos) = (p, p.to_array());
     let heard = |l: &Link<ToServer, ToClient>| {
         let all = drain(l);
-        (all.iter().filter(|m| matches!(m, ToClient::Alarm(_))).count(), all.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t.clone()) } else { None }).collect::<Vec<_>>())
+        (all.iter().filter(|m| matches!(m, ToClient::Alarm(_))).count(), all.iter().filter_map(|m| m.told()).collect::<Vec<_>>())
     };
     heard(&l[0]);
     l[0].send(ToServer::Use(at(0)));
     run(&mut s, 2.1);
     let (rings, lines) = heard(&l[0]);
-    assert!(rings == 0 && lines.iter().any(|t| t.contains("Alarm under 20%")), "{rings} {lines:?}");
+    assert!(rings == 0 && lines.iter().any(|t| t.contains("larm under 20%")), "{rings} {lines:?}");
     s.tanks.insert(key(at(1)), kg * 0.1);
     run(&mut s, 12.0);
     let (rings, lines) = heard(&l[0]);
-    assert_eq!((rings, lines), (engine::dials::RINGS as usize, vec!["Alarm: fuel tank under 20%".to_string()]));
-    assert_eq!(crate::goods::auto(s.world.block(at(-1))), Some(true), "the switch on it closed");
+    assert_eq!((rings, lines), (engine::dials::RINGS as usize, vec!["Alarm. Fuel tank under 20%".to_string()]));
+    assert_eq!(engine::signal::of(s.world.block(at(-1))), Some(true), "the switch on it closed");
     s.tanks.insert(key(at(1)), kg);
     run(&mut s, 2.1);
-    assert_eq!(crate::goods::auto(s.world.block(at(-1))), Some(false));
+    assert_eq!(engine::signal::of(s.world.block(at(-1))), Some(false));
     // the rule is saved with the world, as a sign's text is, and the save loads
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
     assert_eq!(back.chests.get(&key(at(0))), s.chests.get(&key(at(0))));
@@ -165,7 +165,7 @@ fn a_dial_aboard_shuts_the_hatch_beside_it() {
         l[1].send(ToServer::Touch { id, at: c.to_array() });
         run(&mut s, 1.1);
     }
-    assert!(drain(&l[1]).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("Shuts the doors"))));
+    assert!(drain(&l[1]).iter().any(|m| m.told().is_some_and(|t| t.contains("Shuts the doors"))));
     assert!(find(&s, open).is_some(), "low down it stays open");
     // (the hand finds the dial, though one walks through it)
     let b = s.world.rigid.get(id).unwrap();

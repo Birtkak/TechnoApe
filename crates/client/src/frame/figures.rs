@@ -133,7 +133,9 @@ impl App {
     /// The models (ADR 0047): this frame's pieces; the bodies whose bounce light goes along with them.
     pub(super) fn draw_models(&mut self, tick: Tick, eye: &Pose, p: &Pose, up: DVec3, cf: usize, cams: &[(DVec3, glam::DMat3)], proxies: &[crate::proxy::Proxy]) -> Vec<crate::gi::Mover> {
         let Tick { dt, measuring, .. } = tick;
+        self.film_craft(p);
         self.models.rovers = self.rovers_shown(dt);
+        self.models.swimmers = std::mem::take(&mut self.ocean.show);
         let gpu = self.gpu.as_ref().unwrap();
         // The models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table"); a spectator has
         // no hand (ADR 0202); a grapple gun whose hook is out is drawn without it.
@@ -391,7 +393,7 @@ impl App {
         } else {
             // Where the camera is drawn (eased between physics steps), not the last raw place, else the shadow trails a
             // step behind in fast flight (review of ADR 0119); the dead cast none (ADR 0231).
-            let me = (self.run == "play" && self.home() != Menu::Title && self.dead.is_none() && self.watched_id().is_none() && self.drone.is_none()).then(|| {
+            let me = (self.run == "play" && self.home() != Menu::Title && self.dead.is_none() && self.watched_id().is_none() && self.drone.is_none() && self.avatar.is_none()).then(|| {
                 let feet = eye.pos - eye.up * self.eye_h();
                 (self.globe.id, feet, crate::watch::facing(&self.turned, self.globe.id, self.world.frame_at(feet), eye.fwd))
             });
