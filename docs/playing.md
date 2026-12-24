@@ -187,6 +187,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   a tall thing to strike, and sets alight what burns round it. `/strike [m]` (creative or spectator) strikes the ground m
   metres ahead (40 if left out) now, as a storm's strike would, and says what it met. Film it: `run=play save=0 time=900 seconds=40
   acts="1:say:/weather storm" gif=out/storm.gif`.
+- The sea follows its water (a new world's, generation 39 on): `/sea 3` in creative brings the water for it to stand 3 m over where it first stood, `/sea
+  -5` takes it away, `/sea 0` sets it back, `/sea` says where it stands. It moves by itself, some three minutes for 3 m, and the chat warns first; low
+  ground floods, shut rooms stay dry. `sea=3` starts a run with it there, to look at.
 - Sky sights: `/weather fog`, `/weather hail` and `/weather rainbow` (stand with your back to a low sun) bring them at once, `/weather auto`
   lets them come by themselves; F10 has "A comet, the next bright one" and "A night of shooting stars". Pictures: `fog=0..1`,
   `bow=0..1`, `whirls=1`, `comet=0`, and `look=sun`, `bow` or `comet` for a `run=stand`.

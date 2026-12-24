@@ -1215,6 +1215,18 @@ impl Liquids {
         self.coarse_at.1.retain(|c, _| c.body() != body);
         self.edges.clear(); self.edge_dirty.clear();
     }
+    /// The tiles of `body` with stored columns, sorted.
+    pub fn tiles_of(&self, body: u16) -> Vec<Col> {
+        let mut v: Vec<Col> = self.tiles.keys().copied().filter(|t| t.body() == body).collect();
+        v.sort_unstable();
+        v
+    }
+    /// The stored columns of `body` with a floor under `top` (units), sorted: those a sea up to there may reach.
+    pub fn reached(&self, body: u16, top: i64) -> Vec<Col> {
+        let mut v: Vec<Col> = self.cols.iter().filter(|(c, ids)| c.body() == body && ids.iter().any(|&a| (self.nodes[a as usize].floor as i64) * U < top)).map(|(&c, _)| c).collect();
+        v.sort_unstable();
+        v
+    }
     pub fn stored(&self) -> usize {
         self.cols.len()
     }
@@ -2521,7 +2533,7 @@ impl Liquids {
     }
 
     /// Column `c` stored, its gaps the terrain's now.
-    fn regapped(&mut self, g: &impl Ground, c: Col) {
+    pub(crate) fn regapped(&mut self, g: &impl Ground, c: Col) {
         self.materialize(g, c);
         let mut have: Vec<(i32, i32)> = self.cols[&c].iter().map(|&i| &self.nodes[i as usize]).map(|n| (n.floor, n.ceil)).collect();
         have.dedup();

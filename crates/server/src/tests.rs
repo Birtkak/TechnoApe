@@ -44,6 +44,7 @@ mod crowd;
 mod pipe_liquids;
 mod ticks;
 mod falling;
+mod tide;
 mod weather;
 mod joining;
 mod animals;

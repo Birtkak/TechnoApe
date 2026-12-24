@@ -422,6 +422,11 @@ impl Bot {
                         }
                     }
                 }
+                Recv::Msg(ToClient::Tide { body, steps }) => {
+                    if let Some(w) = self.world.as_mut().filter(|w| (body as usize) < w.bodies.len()) {
+                        w.set_tide(body as usize, steps);
+                    }
+                }
                 Recv::Msg(ToClient::Edits(v)) => {
                     if let Some(w) = self.world.as_mut() {
                         for (b, m) in v {

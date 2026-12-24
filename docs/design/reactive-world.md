@@ -37,6 +37,7 @@ directions, everywhere, and that what players do reaches the coarse scale.
 ## Stages, in the order to build
 
 ### 1. The sea rises with its water (small)
+**Built 2026-12-24** (sky-weather-and-water.md, "A sea that rises with its water"), but for a dry body's first sea. The plan as it was:
 - The bake keeps, per body, a table of **sea volume against level** (the land's hypsometry). The level is read
   from `Air::sea` through it.
 - Stored water's `vapour` (films, boil, sublimation) is handed to the air cell above it, and open stored

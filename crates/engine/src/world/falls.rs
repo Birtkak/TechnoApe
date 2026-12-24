@@ -33,7 +33,7 @@ impl World {
             for di in (-FALL_REACH..=FALL_REACH).step_by(FALL_STEP) {
                 for dj in (-FALL_REACH..=FALL_REACH).step_by(FALL_STEP) {
                     let (f, i, j) = fold(face, i0 + di, j0 + dj, b.n);
-                    let Some((top, acct, _)) = b.water_at(f as u8, i, j) else { continue };
+                    let Some((top, acct, _)) = b.rest_water_at(f as u8, i, j) else { continue };
                     if self.water.falls.contains_key(&acct) || found.iter().any(|x| x.0 == acct) || !map.lines.reaches.get(acct as usize).is_some_and(|r| r.lake) {
                         continue;
                     }
@@ -197,7 +197,7 @@ impl Body {
             let d = lip.normalize();
             // (a crater or a melt took its river: none falls)
             let (f, x, y) = self.locate((lip - along).normalize());
-            if self.scar_epoch() != 0 && !self.water_at(f as u8, x as i32, y as i32).is_some_and(|w| w.0 > self.first_air(self.col_height(f as u8, x as i32, y as i32)) as f64) {
+            if self.struck() && !self.water_at(f as u8, x as i32, y as i32).is_some_and(|w| w.0 > self.first_air(self.col_height(f as u8, x as i32, y as i32)) as f64) {
                 continue;
             }
             out.push(FallSite { at: d * (self.radius - SEA_DEPTH + g.wl[0] as f64), high: g.falls() as f64, tiles });

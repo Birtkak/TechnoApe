@@ -22,7 +22,7 @@ fn merge_cap(body: &Body, level: u8) -> usize {
 /// Generate the padded cell grid of a chunk: x, y, z = column i, column j, layer.
 /// The cell (at chunk `key`'s level) that holds the sea's mean surface, if it is in this chunk.
 pub fn sea_cell(body: &Body, key: Key) -> Option<i32> {
-    level_cell(body.sea?, key)
+    level_cell(body.sea_level()?, key)
 }
 /// The cell (at chunk `key`'s level) that holds layer coordinate `level`, if it is in this chunk.
 fn level_cell(level: f64, key: Key) -> Option<i32> {
@@ -40,7 +40,7 @@ pub fn sea_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]>
     let inland = inland_near(body, key).is_some();
     let half = (1i32 << key.level) / 2;
     let over = |ci: i32, cj: i32| inland && body.water_at(key.face, ci + half, cj + half).is_some_and(|w| w.1 != crate::liquid::SEA);
-    level_quads(body, key, wet, gen, body.sea, |ci, cj| body.sea_top(key.face, ci, cj).is_some() && !over(ci, cj), |solid, _| (4, solid as u32))
+    level_quads(body, key, wet, gen, body.sea_level(), |ci, cj| body.sea_top(key.face, ci, cj).is_some() && !over(ci, cj), |solid, _| (4, solid as u32))
 }
 
 /// The open lava a melt left in the low ground of chunk `key` (`Body::lava_sea`), as `sea_quads` lays the sea: kind 6
@@ -67,7 +67,9 @@ pub fn lake_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]
 fn level_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen, level: Option<f64>, holds: impl Fn(i32, i32) -> bool, code: impl Fn(bool, u32) -> (u32, u32)) -> Vec<[u32; 2]> {
     let Some((level, cz)) = level.and_then(|l| Some((l, level_cell(l, key)?))) else { return Vec::new() };
     let s = 1i32 << key.level;
-    let r = body.layer_r(level);
+    // (a column's lowest cell is air where its ground stands under that cell's middle, `first_air`: there the level lies over it, however
+    // low in the cell it is. The sea at rest lies over the middle)
+    let r = body.layer_r(if key.level == 0 { level.max(cz as f64 + 0.5) } else { level });
     let base = key.base();
     let n = CS as usize;
     let zl = (cz - key.pos.z * CS) as usize;
@@ -188,7 +190,7 @@ pub fn river_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2
                     if !(0..body.n).contains(&ci) || !(0..body.n).contains(&cj) {
                         return None;
                     }
-                    body.water_at(key.face, ci, cj).filter(|w| w.1 != crate::liquid::SEA).map(|w| w.0)
+                    body.land_water(key.face, ci, cj).map(|w| w.0)
                 })
                 .collect(),
         );
@@ -206,7 +208,9 @@ pub fn river_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2
     // can differ from the next chunk's by THICK; read that chunk's cells when it shows
     let drawn: Vec<Option<(f64, f64)>> = (0..m * m)
         .map(|k| {
-            let l = lv[k]?;
+            // (the levels kept are the rivers' own: where the sea stands over one now, the water is the sea's)
+            let at = |a: usize, b: i32| b + (a as i32 - 1) * s + s / 2;
+            let l = lv[k].filter(|&l| !body.sea_level().is_some_and(|z| z >= l) || body.sea_top(key.face, at(k % m, base.x), at(k / m, base.y)).is_none())?;
             let cz = (l / s as f64).floor() as i32;
             let solid = |cz: i32| match gen {
                 Gen::Cells(c) => usize::try_from(cz - key.pos.z * CS + 1).is_ok_and(|z| z < P && c[pidx(k % m, k / m, z)] != 0),
@@ -368,7 +372,7 @@ pub fn cave_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]
 /// lake's level in it. When the tile turns wet or dry they are meshed again (`Streamer::touch_tile`).
 pub fn water_keys(body: &Body, t: Col) -> Vec<Key> {
     // the sea's chunks (`sea_cell`)
-    let mut tops: Vec<f64> = body.sea.into_iter().chain(body.lava_top()).chain(body.lakes.map(|l| l.0)).collect();
+    let mut tops: Vec<f64> = body.sea_level().into_iter().chain(body.lava_top()).chain(body.lakes.map(|l| l.0)).collect();
     for j in t.j() * TILE..(t.j() + 1) * TILE {
         for i in t.i() * TILE..(t.i() + 1) * TILE {
             if let Some((top, acct, _)) = body.water_at(t.face(), i, j) {

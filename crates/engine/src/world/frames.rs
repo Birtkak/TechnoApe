@@ -291,6 +291,7 @@ impl World {
         for m in self.bodies[i].melts() {
             body.set_melt(m);
         }
+        body.set_tide(self.bodies[i].tide());
         let at = self.ore_base(i);
         self.id = next_id();
         Arc::make_mut(&mut self.bodies)[i] = body;
@@ -323,6 +324,7 @@ impl World {
         for s in scars.into_iter().skip(stub.scars().len()) {
             stub.add_scar(s);
         }
+        stub.set_tide(self.bodies[i].tide());
         self.id = next_id();
         Arc::make_mut(&mut self.bodies)[i] = stub;
         self.water.forget_generated(i as u16);

@@ -54,6 +54,8 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Weather: storm", "/weather storm"),
     ("Weather: snow", "/weather snow"),
     ("Weather: the air's own again", "/weather auto"),
+    ("Sea: it rises 3 m", "/sea 3"),
+    ("Sea: back to where it stood", "/sea 0"),
     ("Dust: the sky over you goes dark", "/dust 1e7"),
     ("Fire: what burns within 8 m is set alight", "/ignite 8"),
     ("Give: dev laser", "/give dev laser 1"),

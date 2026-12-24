@@ -20,7 +20,7 @@ impl Body {
             }
             if -depth > PLANT_TOP {
                 // (only a sheet of ice or crust on the sea is that far over its floor)
-                let sheet = self.lava_top().or(self.sea).is_some_and(|s| s.floor() as i32 == pos.z);
+                let sheet = self.lava_top().or(self.sea_level()).is_some_and(|s| s.floor() as i32 == pos.z);
                 return if sheet { self.ice_sheet(face as usize, pos.x, pos.y).map_or(AIR, |p| p.1) } else { AIR };
             }
             return self.col_plants(face, pos.x, pos.y).iter().find(|p| p.0 == pos.z).map_or(AIR, |p| p.1);

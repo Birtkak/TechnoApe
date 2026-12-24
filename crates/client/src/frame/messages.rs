@@ -656,6 +656,24 @@ impl App {
                         }
                     }
                 }
+                // the sea at another level: drawn at it at once, and the chunks of the layer it left and the one it is in meshed again
+                Recv::Msg(ToClient::Tide { body, steps }) => {
+                    if let Some(rest) = self.world.bodies.get(body as usize).and_then(|b| b.sea) {
+                        // (the server's own body stands there, or further, already)
+                        if self.own_server {
+                            self.world.water.forget_generated(body);
+                        } else {
+                            self.world.set_tide(body as usize, steps);
+                        }
+                        let was = self.tides.insert(body, steps).unwrap_or(0);
+                        let level = |k: i32| rest + k as f64 / engine::world::tide::STEPS_A_LAYER as f64;
+                        self.streamer.touch_sea(body, level(was), level(steps));
+                        self.resea = self.world.water.tiles_of(body);
+                        if body == 0 && level(was).floor() != level(steps).floor() {
+                            self.falls.ground_changed();
+                        }
+                    }
+                }
                 // furnaces holding a crucible (ADR 0325): drawn standing in the fire
                 Recv::Msg(ToClient::Pots(v)) => {
                     for (b, on) in v {
@@ -729,6 +747,8 @@ impl App {
                 }
             }
         }
+        // (a harbour's tiles spread over the frames: some 0.1 ms each)
+        wet_tiles.extend(self.resea.split_off(self.resea.len().saturating_sub(8)));
         wet_tiles.sort_unstable();
         wet_tiles.dedup();
         self.water.update(&self.world, &wet_tiles, self.start.elapsed().as_secs_f32());

@@ -468,7 +468,7 @@ impl<'a> Probe<'a> {
         if let Some(w) = c.wet {
             return w;
         }
-        let wet = b.water_at(f, i, j).is_some_and(|w| match (b.layer_r(w.0), c.ground) {
+        let wet = b.rest_water_at(f, i, j).is_some_and(|w| match (b.layer_r(w.0), c.ground) {
             (top, Some(g)) => top > g,
             (top, None) => !b.ground_reaches(o, f as usize, x, y, top),
         });
@@ -543,7 +543,7 @@ impl<'a> Probe<'a> {
     /// round it: any water, but for a sea cave only water whose surface stands over `lo`.
     fn drains(&mut self, i: i32, j: i32, lo: i32, kind: &Kind) -> bool {
         let (b, f) = (self.b, self.face);
-        (-1..=1).any(|a| (-1..=1).any(|d| self.flooded(i + a, j + d) && (kind.shape != Shape::Sea || b.water_at(f, i + a, j + d).is_some_and(|w| w.0 > lo as f64))))
+        (-1..=1).any(|a| (-1..=1).any(|d| self.flooded(i + a, j + d) && (kind.shape != Shape::Sea || b.rest_water_at(f, i + a, j + d).is_some_and(|w| w.0 > lo as f64))))
     }
     /// `fits` cell by cell, as it was.
     #[cfg(test)]
