@@ -785,7 +785,7 @@ kind = "wire"
 copper = 600.0
 carries = 300000.0
 
-# Jupiter's moons ([draft]). The flux mast: a dynamo with no shaft, its watts by the giant's field that sweeps over it (`server::jupiter`): all of them on
+# Jupiter's moons (ADR 0648). The flux mast: a dynamo with no shaft, its watts by the giant's field that sweeps over it (`server::jupiter`): all of them on
 # Io, some 19 kW on Europa, 6 on Ganymede, 2 on Callisto, and less or more by the giant's own field; none with no giant near.
 [[machine]]
 block = "flux mast"
@@ -809,7 +809,7 @@ block = "methane pump"
 kind = "use"
 watts = 1500.0
 
-# The geyser turbine ([draft]): a dynamo with no shaft, turned by the share of a geyser it stands on (`server::geysers`); its casing keeps gas
+# The geyser turbine (ADR 0652): a dynamo with no shaft, turned by the share of a geyser it stands on (`server::geysers`); its casing keeps gas
 # enough to turn through the geyser's rests. 200 kW, a steam plant's, with no fuel (a taste default).
 [[machine]]
 block = "geyser turbine"

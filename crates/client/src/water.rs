@@ -78,6 +78,8 @@ pub struct WaterMesh {
     rng: u32,
     /// Volcano lava-lake tiles (`Body::lava_tiles`), meshed as stored ones are; None until the home's ground is in.
     lava: Option<Vec<Col>>,
+    /// The tiles of the rivers' falls near the eye (`falls::Falls`), meshed as stored ones are.
+    falls: std::collections::BTreeMap<Col, Surfaces>,
     /// The coarse copies of far tiles (ADR 0250, `ToClient::FarWater`), meshed: one top a cell, drawn while the tile is
     /// not held whole.
     far: FxMap<Col, Vec<WQuad>>,
@@ -91,13 +93,18 @@ impl WaterMesh {
     /// Tiles `ts` arrived (already in `world.water`): their surfaces move from what is shown now, and they
     /// and their neighbours are meshed again.
     pub fn update(&mut self, world: &World, ts: &[Col], now: f32) {
+        self.update_with(world, ts, now, FxMap::default());
+    }
+
+    /// `update`, what generation puts in some columns known already.
+    fn update_with(&mut self, world: &World, ts: &[Col], now: f32, known: Surfaces) {
         if ts.is_empty() {
             return;
         }
         let g = world.ground();
         // what generation's water is in the dry columns the meshes look at: asked once an update (uncached heights
         // beside a scar's pool, 67 ms a frame; docs/perf-debt.md)
-        let memo = std::cell::RefCell::new(FxMap::default());
+        let memo = std::cell::RefCell::new(known);
         let mut again: Vec<Col> = Vec::new();
         for &t in ts {
             let wet = self.shown(world, t);
@@ -120,8 +127,8 @@ impl WaterMesh {
                         }
                     }
                 }
-                match (wet, surface_in(&memo, world, &g, c)) {
-                    (true, Some((h, f, top))) => {
+                match wet.then(|| surface_in(&memo, world, &g, c)).flatten() {
+                    Some((h, f, top)) => {
                         let shown = self.surf.get(&c).map(|&(p, q, t0, _, _)| shown(p, q, t0, now));
                         self.surf.insert(c, (shown.unwrap_or(if held { f } else { h }), h, now, f, top));
                     }
@@ -136,6 +143,10 @@ impl WaterMesh {
         // a tile with as many quads as before is rewritten in place and only its range uploaded; else all is
         // rebuilt (the reference)
         let mut rebuild = false;
+        // (a fall's tile meshed again beside water that moves: its dry columns are known)
+        for s in again.iter().filter_map(|t| self.falls.get(t)) {
+            memo.borrow_mut().extend(s.iter().filter(|x| world.water.column(*x.0).is_none()));
+        }
         for t in again {
             let q = if self.shown(world, t) {
                 self.meshed += 1;
@@ -229,9 +240,25 @@ impl WaterMesh {
         }
     }
 
-    /// Whether tile t is meshed: it holds stored fluid or a lava lake.
+    /// Tile `t` of a river's fall is drawn from now on, `s` what generation puts in it and round it (`surfaces_round`).
+    pub fn show_fall(&mut self, world: &World, t: Col, s: Surfaces, now: f32) {
+        // (a column stored since it was looked up shows what it holds)
+        let known = s.iter().filter(|x| world.water.column(*x.0).is_none()).map(|(c, s)| (*c, *s)).collect();
+        self.falls.insert(t, s);
+        self.update_with(world, &[t], now, known);
+    }
+
+    /// It is not, the eye far off.
+    pub fn hide_fall(&mut self, world: &World, t: Col, now: f32) {
+        if self.falls.remove(&t).is_some() {
+            self.update(world, &[t], now);
+        }
+    }
+
+    /// Whether tile t is meshed: it holds stored fluid, a lava lake or a river's fall.
     fn shown(&self, world: &World, t: Col) -> bool {
-        world.water.wet(t) || self.lava.as_ref().is_some_and(|l| l.binary_search(&t).is_ok())
+        // (a fall whose tile the server told a coarse copy of was touched: that is what stands there)
+        world.water.wet(t) || self.falls.contains_key(&t) && !self.far.contains_key(&t) || self.lava.as_ref().is_some_and(|l| l.binary_search(&t).is_ok())
     }
 
     fn mesh(&self, world: &World, t: Col, memo: &Memo, now: f32) -> Vec<WQuad> {
@@ -255,7 +282,7 @@ impl WaterMesh {
                 continue;
             }
             let Some(w) = near.wet(x, y, 1) else { continue };
-            let info = info | glow(world, &g, c);
+            let info = info | if self.falls.contains_key(&t) && world.water.column(c).is_none() { 0 } else { glow(world, &g, c) };
             let quad = |part: i32, kind: u32, prev, cur, slope, flow| WQuad { i: i | part << 24, j: col_j(j, slot), info: info | kind << 7, t0: now, prev, cur, slope, flow };
             if near.level(x, y) {
                 out.push(quad(0, 0, [w.0; 4], [w.0; 4], [0; 4], [0; 4]));
@@ -649,7 +676,25 @@ fn surface(world: &World, g: &impl engine::liquid::Ground, c: Col) -> Option<(f3
 }
 
 /// `surface` of the columns an update asked already.
-type Memo = std::cell::RefCell<FxMap<Col, Option<(f32, f32, f32)>>>;
+type Memo = std::cell::RefCell<Surfaces>;
+pub type Surfaces = FxMap<Col, Option<(f32, f32, f32)>>;
+
+/// What generation puts in tile t's columns and the two round it (`Near`), edits aside: water an edit touches is stored.
+pub fn surfaces_round(bodies: &[std::sync::Arc<engine::world::Body>], time: f64, t: Col) -> Surfaces {
+    use engine::liquid::Ground;
+    let edits = FxMap::default();
+    let g = engine::world::Solid::at(bodies, &edits, time);
+    let n = bodies[t.body() as usize].n;
+    let mut out = Surfaces::default();
+    for (i, j) in (-2..TILE + 2).flat_map(|y| (-2..TILE + 2).map(move |x| (t.i() * TILE + x, t.j() * TILE + y))) {
+        if (0..n).contains(&i) && (0..n).contains(&j) {
+            let c = Col::new(t.body(), t.face(), i, j);
+            let (lo, hi) = g.generated(c);
+            out.insert(c, (lo < hi).then_some((hi as f32 / U as f32, lo as f32 / U as f32, f32::MAX)));
+        }
+    }
+    out
+}
 
 /// `surface`, asked once an update (`Memo`).
 fn surface_in(memo: &Memo, world: &World, g: &impl engine::liquid::Ground, c: Col) -> Option<(f32, f32, f32)> {

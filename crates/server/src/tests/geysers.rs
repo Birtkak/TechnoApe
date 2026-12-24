@@ -1,4 +1,4 @@
-//! [draft] The machines of Neptune's and Uranus's moons: the geyser turbine (`server::geysers`) and the ammonia radiator (`cooling`).
+//! ADR 0652 The machines of Neptune's and Uranus's moons: the geyser turbine (`server::geysers`) and the ammonia radiator (`cooling`).
 use super::power::machines_at;
 use engine::furnace::{Furnace, IN, OUT};
 use super::*;

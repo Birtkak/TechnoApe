@@ -8,6 +8,7 @@ mod app;
 pub mod audio;
 mod bench;
 mod ambience;
+mod falls;
 mod ball;
 mod path;
 mod watch;
@@ -1260,6 +1261,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         ate_at: f64::NEG_INFINITY,
         dead: None,
         water: water::WaterMesh::default(),
+        falls: Default::default(),
         sea: water::Sea::default(),
         wquad_n: 0,
         wquad_opaque: false,

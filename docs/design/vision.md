@@ -11,7 +11,7 @@ dig into it, build factories on it, and fly up to orbit and on to its moon and t
 - **Planets you can hold in your head.** Terra is 4 km in radius (ADR 0021): you can walk around it in under
   two hours, see its curve, and reach space by climbing. One planet and its moon first, **Terra** and **Luna** (ADR 0026: each simulated once when the world is
   made, `worldgen.md`); by 2026-12-23 a small solar system to land on: Mars, Venus, Mercury and Callisto, and Jupiter to circle
-  (ADR 0174, 0176, 0565, 0567, 0568); since the night after, every planet and round moon of the solar system ([draft] solar-system).
+  (ADR 0174, 0176, 0565, 0567, 0568); since the night after, every planet and round moon of the solar system (ADR 0654).
 - **Building and automation with depth.** Minecraft-style building; machines, conveyors, pipes and power with
   depth: multi-stage processing, real choices, factories that grow. Content is designed fresh for
   planets (ADR 0002).

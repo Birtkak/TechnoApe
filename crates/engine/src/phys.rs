@@ -670,7 +670,7 @@ pub fn jetting(world: &World, p: &Player, inp: &Input) -> Option<f64> {
     over_ground(world, p.pos, up, JET_TOP)
 }
 
-/// Wings ([draft], made for Titan): worn on the back and spread while jump is held in the air. Nothing names a world: the air's
+/// Wings (ADR 0653, made for Titan): worn on the back and spread while jump is held in the air. Nothing names a world: the air's
 /// density and the pull say what they can do. On Titan, four times Terra's air and a seventh of her pull, an ape's arms keep
 /// them up for good; on Terra they only glide, some 13 m along for each down; in a vacuum they do nothing.
 /// An ape with its suit and wings, kg.
@@ -1149,7 +1149,7 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
                 let want = JET_RISE * ((JET_TOP - h) / JET_FADE).clamp(0.0, 1.0);
                 v_up += (pull + ((want - v_up) * 6.0).clamp(-pull, JET_PUSH)) * dt;
             }
-            // a geyser's gas ([draft]) drags an ape up towards its own speed, and holds nobody down
+            // a geyser's gas (ADR 0649) drags an ape up towards its own speed, and holds nobody down
             // (which body is asked only in a world that has geysers at all)
             if !ladder && world.bodies.iter().any(|b| !b.jets.is_empty()) {
                 let near = &world.bodies[world.nearest(p.pos)];
@@ -1310,7 +1310,7 @@ mod tests {
         assert!(height(&p) < 10.0, "{:.2}", height(&p));
     }
 
-    /// A geyser ([draft]) throws an ape standing on its mouth high up while it blows, more than any jump, and lets them down when
+    /// A geyser (ADR 0649) throws an ape standing on its mouth high up while it blows, more than any jump, and lets them down when
     /// it stops; one beside it feels nothing.
     #[test]
     fn a_geyser_carries_an_ape_up_and_lets_them_down() {

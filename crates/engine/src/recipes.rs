@@ -239,7 +239,7 @@ pub struct FurnaceDef {
     pub burns: Vec<u16>,
 }
 
-/// A place a machine must stand in to work ([draft], Saturn's moons).
+/// A place a machine must stand in to work (ADR 0653, Saturn's moons).
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Stands {

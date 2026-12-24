@@ -62,7 +62,7 @@ pub fn geysers(seed: i32) -> [Geyser; GEYSERS] {
     out.try_into().unwrap()
 }
 
-/// What each of them blows (`geysers`, [draft]): 30 s in every 75, its gas some 160 m up and leaning with the wind. The real ones'
+/// What each of them blows (`geysers`, ADR 0649): 30 s in every 75, its gas some 160 m up and leaning with the wind. The real ones'
 /// plumes stand 8 km high; a world a five-hundredth as wide has them this much lower.
 pub fn jets(seed: i32) -> Vec<Jet> {
     let mut rng = Rng::new(seed as u32 as u64 ^ 0x6a65_7473);

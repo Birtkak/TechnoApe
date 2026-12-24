@@ -108,7 +108,7 @@ const LOCKED: [&str; 61] = [
     "Ceres 30 18df0d879a036f0e",
     "Phobos 30 fafc2682133cd897",
     "Deimos 30 b3c8375b83f35be3",
-    "Terra map 25 88eb0a3b4857586d",
+    "Terra map 26 c60f55c35471d8be",
     "Luna map 105 a38e4e203c100510",
     "Mars map 203 385e821f2edc43b2",
     "Callisto map 302 7183b9bcd1d51110",
@@ -161,6 +161,15 @@ fn an_older_world_keeps_its_venus() {
     let w = World::baked_warp(1536, 384, 7, 0.0, engine::world::SAME_MATHS);
     let m = w.bodies.iter().find(|b| b.name == "Venus").unwrap().map().unwrap();
     assert_eq!((m.version, format!("{:016x}", m.hash)), (402, "64c9c8e6e98be301".into()));
+}
+
+/// A world from before the steep rivers fell (`bake::BEFORE_FALLS`) keeps the Terra map it was made with, and no river of it falls.
+#[test]
+fn an_older_world_keeps_its_rivers() {
+    let w = World::baked_warp(1536, 384, 7, 0.0, engine::world::SAME_MATHS);
+    let m = w.bodies[0].map().unwrap();
+    assert_eq!((m.version, format!("{:016x}", m.hash)), (25, "88eb0a3b4857586d".into()));
+    assert!(w.bodies[0].fall_sites(0).is_empty());
 }
 
 /// Terra's and Luna's ground, locked at what it was before the night of 2026-12-22 (tag before-night-2026-12-22). A change meant to

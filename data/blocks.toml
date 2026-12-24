@@ -9697,7 +9697,7 @@ colour = [0.55, 0.40, 0.24]
 colour2 = [0.80, 0.46, 0.27]
 pattern = "frame"
 
-# Callisto's ore ([draft]): the iron of what struck her basins out, shocked and mixed into the ice under them; it holds a little iridium.
+# Callisto's ore (ADR 0648): the iron of what struck her basins out, shocked and mixed into the ice under them; it holds a little iridium.
 [[block]]
 id = 3624
 name = "shocked iron"
@@ -9715,7 +9715,7 @@ size = 2
 amount = 0.4
 metal = 0.5
 
-# The machines of Jupiter's moons ([draft]; data/power.toml, crates/server/src/jupiter.rs). The isotope column parts heavy hydrogen from heavy ice.
+# The machines of Jupiter's moons (ADR 0648; data/power.toml, crates/server/src/jupiter.rs). The isotope column parts heavy hydrogen from heavy ice.
 [[block]]
 id = 3630
 name = "isotope column"
@@ -9762,7 +9762,7 @@ colour2 = [0.72, 0.42, 0.26]
 pattern = "plain"
 metal = 0.4
 
-# The ground of Triton and of Uranus's moons ([draft], ids 3800 to 3899; bake/triton.rs, miranda.rs, outer.rs). Nitrogen ice: what Triton's
+# The ground of Triton and of Uranus's moons (ADR 0651, ids 3800 to 3899; bake/triton.rs, miranda.rs, outer.rs). Nitrogen ice: what Triton's
 # air and snow are made of, at -235 C: clear, soft, a breath of pink.
 [[block]]
 id = 3800
@@ -9860,7 +9860,7 @@ size = 2
 amount = 0.35
 contrast = 0.6
 
-# The ground of Saturn's moons ([draft], ids 3700 to 3799; bake/titan.rs, saturn.rs). Soot sand: grains of the tar that sunlight makes
+# The ground of Saturn's moons (ADR 0653, ids 3700 to 3799; bake/titan.rs, saturn.rs). Soot sand: grains of the tar that sunlight makes
 # of the methane high in Titan's air; they fall, stick together, and the wind heaps them into dunes.
 [[block]]
 id = 3700
@@ -9961,7 +9961,7 @@ colour = [0.70, 0.80, 0.88]
 colour2 = [0.36, 0.44, 0.52]
 pattern = "bricks"
 
-# The geyser turbine ([draft], ids 3810 on are the machines of Neptune's and Uranus's moons): set in a geyser's mouth it turns by the gas,
+# The geyser turbine (ADR 0652, ids 3810 on are the machines of Neptune's and Uranus's moons): set in a geyser's mouth it turns by the gas,
 # day and night (`server::geysers`).
 [[block]]
 id = 3810
@@ -9977,7 +9977,7 @@ colour2 = [0.73, 0.44, 0.27]
 pattern = "frame"
 metal = 0.5
 
-# The ammonia radiator ([draft]): ammonia sealed in a finned pipe boils where it is hot and rains back where it is cold, so it carries off
+# The ammonia radiator (ADR 0652): ammonia sealed in a finned pipe boils where it is hot and rains back where it is cold, so it carries off
 # a machine's heat with no water and no pump (`server::cooling`).
 [[block]]
 id = 3811
@@ -9993,7 +9993,7 @@ colour2 = [0.73, 0.44, 0.27]
 pattern = "rings"
 metal = 0.5
 
-# The ground of Pluto, Charon, Ceres and Mars's moons ([draft], ids 3950 to 3999; bake/dwarfs.rs, bake/rubble.rs). Red tholin: tar
+# The ground of Pluto, Charon, Ceres and Mars's moons (ADR 0654, ids 3950 to 3999; bake/dwarfs.rs, bake/rubble.rs). Red tholin: tar
 # the sun makes of methane, fallen as dust over what lies there.
 [[block]]
 id = 3950

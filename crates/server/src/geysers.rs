@@ -1,4 +1,4 @@
-//! [draft] Server: the geyser turbine, which stands in a geyser's mouth (`engine::geysers`) and turns by its gas. Its casing keeps enough
+//! ADR 0652 Server: the geyser turbine, which stands in a geyser's mouth (`engine::geysers`) and turns by its gas. Its casing keeps enough
 //! of it to turn through the geyser's rests, so its power is steady.
 use super::*;
 

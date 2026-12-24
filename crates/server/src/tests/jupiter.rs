@@ -1,4 +1,4 @@
-//! [draft] Jupiter's moons: the belts and the suit against them, the flux mast, the ice borer.
+//! ADR 0648 Jupiter's moons: the belts and the suit against them, the flux mast, the ice borer.
 use super::power::machines_at;
 use super::*;
 use engine::items::{self, Stack, ITEMS};

@@ -2522,7 +2522,7 @@ stack = 16
 look = "aluminium"
 tip = ["Closes a hole a meteoroid made in a ship", "yellow: Place button on the hole, from inside", "yellow: A robot station aboard with a builder robot does it by itself"]
 
-# Jupiter's moons ([draft]): Io's sulfur, Europa's europium, Ganymede's deuterium, Callisto's iridium, and the suit the inner ones ask for.
+# Jupiter's moons (ADR 0648): Io's sulfur, Europa's europium, Ganymede's deuterium, Callisto's iridium, and the suit the inner ones ask for.
 [[item]]
 name = "sulfur"
 mass = 1.0

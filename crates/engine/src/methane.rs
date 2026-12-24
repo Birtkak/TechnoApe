@@ -1,4 +1,4 @@
-//! Titan's rain ([draft]): showers of methane that come and go by a schedule of the seed and the world's clock alone, as the dust
+//! Titan's rain (ADR 0653): showers of methane that come and go by a schedule of the seed and the world's clock alone, as the dust
 //! storms' (`duststorm`), so the client works it out with no word on the wire. A few hang over her at any time, most of them
 //! by the poles, where her seas lie. The drops are great and slow: her pull is weak and her air thick.
 use crate::same::Same;

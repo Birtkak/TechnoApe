@@ -1208,8 +1208,8 @@ beside it (packed among others, in a wall) draws the air at rest of its place, i
 name check): it is electric in reality, its fuel only a stand-in for the electrical energy booked, so it runs on Luna
 until it is wired.
 
-### Jupiter's moons: iridium, deuterium, europium, sulfur and power from her field [draft, jupiters-moons, 2026-12-23]
-Claude's choices of the night, all `[draft]`; block ids 3600 to 3699. No new multiblock (the developer, 2026-12-23).
+### Jupiter's moons: iridium, deuterium, europium, sulfur and power from her field (ADR 0648, 2026-12-23)
+Claude's choices of the night, all taste defaults; block ids 3600 to 3699. No new multiblock (the developer, 2026-12-23).
 - **Callisto**: `shocked iron`, 8 to 26 m under the ringed basins' pale floors; acid leaves 1 iridium of 4 rubble.
 - **Ganymede**: `heavy ice` in pockets under the dark ground; the `isotope column` (40 kW, takes iridium to build) gives 8 deuterium a block, and
   32 fill a fusion cell, half of helium-3's 64.
@@ -2890,7 +2890,7 @@ workbench. Two rows that some grid could match are refused at load, arrangements
 Alternatives rejected: a `shapeless` flag a row (every new row would have to remember it).
 With it: a nugget stacks to 64 (was 16); plant fibre burns, half a tinder (1.4 MJ, 400 C).
 
-### Triton gives power and Miranda gives cooling [draft, 2026-12-23]
+### Triton gives power and Miranda gives cooling (ADR 0652, 2026-12-23)
 Each is one block to place, no multiblock. The **geyser turbine** (3810) gives 200 kW without a pause, for no fuel, on the floor of a
 geyser's mouth (within 3 m of its axis), and nothing elsewhere; turbines on one geyser share its gas. **Ammonia ice** (3805), in lenses 5
 to 12 m under Miranda's coronae, makes the **ammonia radiator** (3811): against a machine's side it carries the casing's heat to the air

@@ -874,7 +874,7 @@ out = ["glass", 3]
 heat = 1400
 seconds = 12
 
-# Glass with Ceres's soda in place of the limestone ([draft]): soda melts sand at some 1000 C (the glass before Rome's; it weathers, not followed).
+# Glass with Ceres's soda in place of the limestone (ADR 0654): soda melts sand at some 1000 C (the glass before Rome's; it weathers, not followed).
 [[melt]]
 name = "glass with soda"
 in = ["sand", 4]
@@ -4321,7 +4321,7 @@ heat = 100
 seconds = 30
 energy = 3.005e8
 
-# Wet rock ([draft], Mars's moons and Ceres): a tenth of its 2000 kg is water held in its clay, let go past 600 C: four of them, 44 kmol,
+# Wet rock (ADR 0654, Mars's moons and Ceres): a tenth of its 2000 kg is water held in its clay, let go past 600 C: four of them, 44 kmol,
 # taken as a tank. Heated dry first, so far more energy than ice asks.
 [[melt]]
 name = "water from wet rock"
@@ -4332,7 +4332,7 @@ heat = 600
 seconds = 60
 energy = 5.0e9
 
-# Methane ice ([draft], Pluto): 424 kg of it in a block, melted into a tank (0.94 kJ/mol of fusion, and warmed from -230 C).
+# Methane ice (ADR 0654, Pluto): 424 kg of it in a block, melted into a tank (0.94 kJ/mol of fusion, and warmed from -230 C).
 [[melt]]
 name = "methane from ice"
 in = ["methane ice", 1]
@@ -5211,7 +5211,7 @@ grid = ["PVP", "TRT", "PVP"]
 key = { P = "copper plate", V = "copper pipe", T = "pressure tank", R = "rubber" }
 out = ["hydrogen valve", 1]
 
-# Jupiter's moons ([draft]; play amounts, ADR 0490). Callisto's shocked iron, let through by acid: the iridium stays behind.
+# Jupiter's moons (ADR 0648; play amounts, ADR 0490). Callisto's shocked iron, let through by acid: the iridium stays behind.
 [[melt]]
 name = "iridium from shocked iron"
 in = ["shocked iron rubble", 4]
@@ -5305,7 +5305,7 @@ grid = [" I ", "TBT", "PWP"]
 key = { I = "iridium", T = "superconducting tape", B = "bus bar", P = "steel plate", W = "copper wire" }
 out = ["flux mast", 1]
 
-# Saturn's moons ([draft]). Titan's lakes are liquid methane, there to be pumped: 25 kmol, 400 kg, just under a cubic metre.
+# Saturn's moons (ADR 0653). Titan's lakes are liquid methane, there to be pumped: 25 kmol, 400 kg, just under a cubic metre.
 # shortcut: a lake does not get lower by it.
 [[recipe]]
 name = "methane pump"
@@ -5370,7 +5370,7 @@ grid = ["PAP", "PLP", "P P"]
 key = { P = "plastic", A = "aluminium plate", L = "leather" }
 out = ["wings", 1]
 
-# The machines of Neptune's and Uranus's moons ([draft]): a steam turbine in titanium, which stays tough at -235 C, on the magnets that need
+# The machines of Neptune's and Uranus's moons (ADR 0652): a steam turbine in titanium, which stays tough at -235 C, on the magnets that need
 # no current; and a radiator with Miranda's ammonia sealed in it.
 [[recipe]]
 name = "geyser turbine"

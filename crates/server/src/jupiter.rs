@@ -1,4 +1,4 @@
-//! What works by a giant's field and in its moons' ice ([draft], data/power.toml): the flux mast, which makes power of the field that sweeps over it
+//! What works by a giant's field and in its moons' ice (ADR 0648, data/power.toml): the flux mast, which makes power of the field that sweeps over it
 //! (`engine::radiation::flux`). The ice borer is a digger (`diggers`), the isotope column a machine by its recipes alone.
 use super::*;
 

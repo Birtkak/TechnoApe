@@ -162,7 +162,7 @@ The developer's call: "also make jupiter a real atmosphere now too". Every numbe
   lightning and thunder; daylight that goes blue first; from some 350 C the gas glows itself. The top deck wears the band's colour it is in.
 - **Not built:** anything to harvest or to stand on in the clouds, the core, and radiation belts.
 
-### Saturn, her rings and her seven round moons [draft, 2026-12-23]
+### Saturn, her rings and her seven round moons (ADR 0653, 2026-12-23)
 The developer's call: "for sure i want all the planets and moons from the solar system added". What each moon is and holds is Claude's
 choice, to be judged in play. No save or protocol change; the moons' maps are new with generation 38.
 - **Saturn** has Cassini's pale bands and rings (C, B, the Cassini gap, A with Encke's), their shadow on her and hers on them. She has
@@ -575,7 +575,7 @@ mercury". Everything below is Claude's choice in the night session, open to tast
 - **`/goto mercury` lands at dawn**, the sun 3 degrees up: under a high sun a suited player dies in a minute.
 - Trip times proposed for data/ships.toml (the approved table's rule, Mars 20/8/3): chemical 20 min, fusion 8, antimatter 3.
 
-### Jupiter's great moons are worlds after her outermost, and her belts are the ladder in [draft, jupiters-moons, 2026-12-23]
+### Jupiter's great moons are worlds after her outermost, and her belts are the ladder in (ADR 0646, 2026-12-23)
 
 The developer, 2026-12-23: "For sure i want all the planets and moons from the solar system added". What each moon holds is Claude's
 choice of the night, open to taste.
@@ -845,7 +845,7 @@ of it again, and the autopilot says so before the trip, but flies.
   behind it and a bank of it over the ground. In Venus's air it looks as on Terra: Claude's pick, open.
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
 
-### Every planet and every known moon is a world of its own [draft solar-system, 2026-12-23]
+### Every planet and every known moon is a world of its own (ADR 0654, 2026-12-23)
 
 The developer: "For sure i want all the planets and moons from the solar system added". World generation 38 (`world::PLANETS`) adds 30 rows to `data/bodies.toml`:
 Saturn, Uranus, Neptune, Pluto and Ceres, every round moon (Io, Europa, Ganymede; Mimas, Enceladus, Tethys, Dione, Rhea, Titan, Iapetus; Miranda, Ariel, Umbriel, Titania,
@@ -996,7 +996,7 @@ The developer asked for legs and ladder that draw in, and to mine a ship under w
   hull was gathered as it stood. Weight, thrust, tanks, trim and hull are worked out again; a chest's goods go to who mined it.
 - Who steps off in free flight keeps the ship's velocity. During a crossing nobody can be left between two frames: they are put beside the cockpit.
 
-### Triton's geysers are jets every side knows from the map [draft, 2026-12-23]
+### Triton's geysers are jets every side knows from the map (ADR 0649, 2026-12-23)
 `engine::geysers`: a `Jet` is a mouth, a lean with the wind, a height, a gas speed and a rhythm (30 s of blowing in every 75, each its
 own phase). A body has its jets from its map's version and its bake's seed (`geysers::of_map`, a line a world), so the server, the client
 and the drawn plume agree and nothing goes on the wire. The gas drags an ape up toward its own speed (24 to 30 m/s at the mouth, none
@@ -1004,7 +1004,7 @@ at 130 to 190 m) and never holds one down. All numbers are taste defaults.
 Open: the jets push apes and animals, not ships, dropped items or things in flight, and a lid built over a mouth does not stop one. The gas is
 drawn, as Saturn's ice jets are, from the same list (`plume.wgsl`).
 
-### Uranus and Neptune have air and no ground, their moons are for landing [draft, 2026-12-23]
+### Uranus and Neptune have air and no ground, their moons are for landing (ADR 0650, 2026-12-23)
 Uranus: a pale, nearly even haze, on its side, with six narrow dark rings at the real ones' places, each some ten times as wide as in
 truth so it can be seen. Neptune: deep blue, a dark spot at 20 degrees south, three faint rings. Both have the real air of Jupiter's entry
 (`[body.deep]`): 1 bar at -197 and -201 C at the cloud tops, Neptune's equator blowing at 400 m/s, the fastest wind there is. Trips: Neptune 30 minutes by fusion and

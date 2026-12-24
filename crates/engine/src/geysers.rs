@@ -1,4 +1,4 @@
-//! Geysers ([draft]): jets of gas out of a world's ground, each with a rhythm of its own. One stands where its world's bake dug
+//! Geysers (ADR 0649): jets of gas out of a world's ground, each with a rhythm of its own. One stands where its world's bake dug
 //! its mouth (`of_map`, a line a world), known from the map alone, so the server, the client and the drawn jet agree without a
 //! word on the wire. The gas carries an ape up (`phys`), and a geyser turbine on the mouth turns by it (`server::power`).
 use crate::bake::{crusts, saturn, triton, Map};

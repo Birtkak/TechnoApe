@@ -1115,7 +1115,7 @@ band = "ice"
 rock = "ice"
 patches = [["grey ice", 0.2]]
 
-# Titan's ([draft], bake/titan.rs) and the smaller moons' of Saturn (bake/saturn.rs), in the order of `bake::crusts::CRUSTS`.
+# Titan's (ADR 0653, bake/titan.rs) and the smaller moons' of Saturn (bake/saturn.rs), in the order of `bake::crusts::CRUSTS`.
 [[biome]]
 name = "soot plain"
 top = "soot crust"

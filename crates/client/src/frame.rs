@@ -391,6 +391,7 @@ impl App {
         let (of_slot, moved) = crate::gpu::set_slots(&body_dist);
         self.water.reslot(&moved);
         let lists = self.draw_lists(&p, &view, &draws, &moved);
+        self.near_falls(p.pos);
         self.load_water();
         lap!("table");
         self.draw_fx(tick, &p, &of_slot);

@@ -93,7 +93,7 @@ pub(super) fn fab_part(m: u16) -> bool {
     is_fab(m) || is_body(m)
 }
 
-/// An ammonia radiator ([draft]): on a machine's face it carries the casing's heat straight to the air or the sky.
+/// An ammonia radiator (ADR 0652): on a machine's face it carries the casing's heat straight to the air or the sky.
 fn is_ammonia(m: u16) -> bool {
     named(m) == "ammonia radiator"
 }

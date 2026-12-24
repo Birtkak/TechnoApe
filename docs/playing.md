@@ -274,7 +274,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   of its two ringed basins, frost at the poles; nothing grows. In worlds of generation 38 on, shocked iron (iridium) lies 8 to
   26 m under those pale floors. `run=stand body=4 at=-1,0,0
   look=jupiter` stands under the giant (`at=1,0,0` the far side); `report=1` prints a `callisto` section.
-- Jupiter's other great moons ([draft], block ids 3600 up; worlds of generation 38 on): `/goto io`, `/goto europa`, `/goto ganymede`. Her radiation
+- Jupiter's other great moons (ADR 0646, block ids 3600 up; worlds of generation 38 on): `/goto io`, `/goto europa`, `/goto ganymede`. Her radiation
   belts give 7,000 mSv a day in the open on Io (sick in 5 minutes, dead in 20), 1,300 on Europa, 130 on Ganymede: two metres of ice or rock, or the belt
   suit, stop them. An ice borer on Europa's broken ground (30 kW, a chest behind it) reaches the sea some 10 m down; the shaft fills and freezes over.
   A flux mast makes 60 kW on Io from Jupiter's field, a third on Europa, a tenth on Ganymede. An isotope column (40 kW) makes 8 deuterium of a heavy ice.
@@ -344,7 +344,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   coil, where there is no air and eight blocks before the far end are open: it throws what is put in its interface, a stack every ten seconds, into
   a wired `cargo catcher` (2 kW) on another world. `/give mass_driver_interface`, `/give driver_coil 8`, `/give cargo_catcher`.
   Check: `cargo test -p server tests::luna`.
-- Uranus, Neptune and their moons ([draft], block ids 3800 up; worlds of generation 38 on; `/goto triton`, `/goto miranda`, `/goto uranus` ...). Triton: a geyser
+- Uranus, Neptune and their moons (ADR 0650, block ids 3800 up; worlds of generation 38 on; `/goto triton`, `/goto miranda`, `/goto uranus` ...). Triton: a geyser
   at the dark end of each soot streak on the southern cap blows 30 s in every 75; stand in its mouth to ride it. A `geyser turbine` (`["TCT", "MSM", "TCT"]`: titanium
   plate, copper pipe, samarium-cobalt magnet, steam turbine) on the mouth's floor gives 200 kW. Miranda: a cliff of over 300 m, and `ammonia ice` under the ringed fields;
   six aluminium plates, two copper pipes and one ammonia ice make 2 `ammonia radiator`, which cool a machine they touch with no water.
@@ -765,7 +765,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Repair: what a fire, an impact or a melt takes within a station's reach is laid out to be built again by itself.
 - `/robots` says how the networks stand; `/robots cancel` drops all work laid out.
 
-## Saturn's moons ([draft])
+## Saturn's moons (ADR 0653)
 
 - `/goto titan`, `/goto enceladus` and the rest land there. Titan's air is thick but has no oxygen: wear a suit.
 - **Wings** (`/give wings`), worn on the back: jump, then hold jump in the air to glide where you look; forward flaps and climbs. On Titan

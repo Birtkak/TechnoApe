@@ -507,7 +507,7 @@ impl Server {
                         // (a flux mast by the giant's field that sweeps over it: `jupiter`)
                         } else if crate::jupiter::is_mast(m) {
                             self.mast(b)
-                        // (a geyser turbine by its share of the geyser it stands on, [draft]: `geysers`)
+                        // (a geyser turbine by its share of the geyser it stands on, ADR 0652: `geysers`)
                         } else if crate::geysers::is_turbine(m) {
                             self.geyser_share(b)
                         } else if boilers.is_empty() {
