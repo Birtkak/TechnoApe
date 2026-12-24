@@ -51,9 +51,11 @@ pub const SHAPES: [(&str, Shape); 5] = [
     ("Stretched, longest over here", Shape { low: 1800.0, high: 12_000.0, tilt: 60.0, linger: true }),
 ];
 
-/// What mission control's buttons turn, as `ToServer::Choose` names them.
+/// What the map's keys turn of a gantry's satellites' orbit, by their place here (`launches::Set::Knob`).
 pub const KNOBS: [&str; 5] = ["path", "low", "high", "tilt", "linger"];
-/// The id of the satellite that is not up but planned: its orbit, told to the one who sets it (`ToClient::Satellites`).
+/// The least ore body a survey satellite makes out from its own height, blocks.
+pub const SEEN_BLOCKS: u32 = 1000;
+/// The id of the satellite that is not up but planned: its orbit, told to the one who looks at its gantry (`launches::Overview::plan`).
 pub const PLANNED: u32 = 0;
 
 /// The heights a satellite can have over body `i`: clear of its air and its peaks, and well within its reach.

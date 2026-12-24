@@ -44,6 +44,11 @@ fn found_by(f: &Finding) -> String {
 /// The sun's colour on the map.
 const SUN: [f32; 3] = [1.0, 0.86, 0.45];
 
+/// Whether a place is a camera drone.
+fn drone(p: &engine::ship::Place) -> bool {
+    matches!(p.what, What::Drone { .. })
+}
+
 impl App {
     /// Every frame of play: marks what the player sees, starts and takes the pictures of the bodies whose maps are
     /// in, works out edited columns under a budget, and while the map is open hands the GPU its view and masks.
@@ -215,11 +220,11 @@ impl App {
         self.set_menu(Some(Menu::Globe));
     }
 
-    /// The views there are now: Travel only once there is something to travel with or to (ADR 0608).
+    /// The views there are now: Travel only once there is something to travel with or to (ADR 0608), Launches once there is a gantry or anything that one sent up.
     fn globe_views(&self) -> Vec<View> {
         let g = &self.globe;
-        let travels = self.creative || self.goes_places() || !g.sats.is_empty() || !g.places.is_empty() || (1..self.world.bodies.len()).contains(&self.world.frame_at(self.me.pos));
-        View::ALL.into_iter().filter(|v| travels || *v != View::Travel).collect()
+        let travels = self.creative || self.goes_places() || g.places.iter().any(|p| !drone(p)) || (1..self.world.bodies.len()).contains(&self.world.frame_at(self.me.pos));
+        View::ALL.into_iter().filter(|v| (travels || *v != View::Travel) && (*v != View::Launches || self.has_launches())).collect()
     }
 
     /// The map in view `v`: its first picture, no ore alone, no card.
@@ -347,7 +352,7 @@ impl App {
         let (x, y) = (self.pointer.0 as f64, self.pointer.1 as f64);
         let far = |rel: DVec3| g.at(b, &g.view, rel).map(|(px, py)| (px - x).hypot(py - y)).filter(|d| *d < 12.0);
         // (every satellite is drawn, and those of a kind share a row)
-        let sats = g.sats.iter().filter(|s| g.page == View::Travel && s.orbit.body as usize == b).map(|s| (Pick::Sats(s.kind), s.orbit.at(&self.world, self.world.time) - self.world.bodies[b].centre));
+        let sats = g.sats.iter().filter(|s| g.page == View::Launches && s.id != engine::orbit::PLANNED && s.orbit.body as usize == b).map(|s| (Pick::Sats(s.kind), s.orbit.at(&self.world, self.world.time) - self.world.bodies[b].centre));
         let rows = self.globe_things(b).into_iter().filter(|r| !matches!(r.pick, Pick::Finding(_) | Pick::Sats(_) | Pick::You)).filter_map(|r| Some((r.pick, r.at?)));
         rows.chain(sats).filter_map(|(p, rel)| Some((p, far(rel)?))).min_by(|a, b| a.1.total_cmp(&b.1)).map(|p| p.0)
     }
@@ -392,6 +397,7 @@ impl App {
             let d = self.globe_dots();
             match globe::system_click(&d[..self.world.bodies.len()], self.globe.body, self.pointer.0 as f64, self.pointer.1 as f64, MARKS_PX) {
                 globe::SystemClick::Globe => {}
+                globe::SystemClick::Focus(k) if self.launches_chosen(k) => return,
                 globe::SystemClick::Focus(k) => {
                     let (was, zoom) = (self.world.bodies[self.globe.body].radius, self.globe.zoom);
                     self.globe_focus(k, false);
@@ -475,15 +481,21 @@ impl App {
         if g.page != View::Ore {
             out.extend(self.marks.iter().filter(|m| m.body == b).map(|m| row(Pick::Mark(m.colour), m.name.clone(), far(m.rel), (nav::colour(m.colour), m.icon), m.rel)));
         }
-        if matches!(g.page, View::Land | View::Travel) {
-            out.extend(g.places.iter().filter(|p| p.body as usize == b && (travel && !self.yarded() || p.what != What::Station)).map(|p| self.globe_place(p)));
+        if g.page == View::Launches {
+            out.extend(self.launches_things(b));
         }
+        if matches!(g.page, View::Land | View::Travel) {
+            out.extend(g.places.iter().filter(|p| p.body as usize == b && (travel && !self.yarded() || p.what != What::Station) && !(travel && drone(p))).map(|p| self.globe_place(p)));
+        }
+        out.extend(g.places.iter().filter(|p| p.body as usize == b && self.launches_place(p.what)).map(|p| self.globe_place(p)));
         if travel {
             if let Some((_, rel)) = self.site_spot().filter(|s| s.0 == b) {
                 out.push(row(Pick::Site, crate::site::NAME.into(), far(rel), ([GREEN[0], GREEN[1], GREEN[2]], 1), rel));
             }
+        }
+        if g.page == View::Launches {
             for pay in engine::orbit::PAYLOADS.iter() {
-                let mut up = g.sats.iter().filter(|s| s.kind == pay.kind && s.orbit.body as usize == b);
+                let mut up = g.sats.iter().filter(|s| s.kind == pay.kind && s.orbit.body as usize == b && s.id != engine::orbit::PLANNED);
                 if let Some(s) = up.next() {
                     let n = 1 + up.count();
                     out.push(row(Pick::Sats(pay.kind), pay.name.clone(), if n > 1 { format!("x{n}") } else { String::new() }, (ORBITS, 2), s.orbit.at(w, w.time) - w.bodies[b].centre));
@@ -520,6 +532,7 @@ impl App {
         let rel = glam::IVec3::from_array(p.at).as_dvec3();
         let (name, icon) = match p.pilot.as_str() {
             _ if p.what == What::Station => (STATION_NAME.to_string(), 1),
+            _ if drone(p) => (self.drone_name(p), 2),
             "" => ("Ship".into(), 0),
             _ if self.globe_mine(p) => ("Your ship".into(), 0),
             name => (format!("Ship, {name}"), 0),
@@ -527,9 +540,34 @@ impl App {
         let note = match p.what {
             What::Flies => "flying".into(),
             What::Docked => "docked".into(),
+            What::Drone { .. } if !p.pilot.is_empty() => "in use".into(),
+            What::Drone { battery, .. } if battery < 100 => format!("{battery} %"),
             _ => self.far_from(p.body as usize, rel).map_or(String::new(), nav::far_text),
         };
         Row { pick: Pick::Place(p.id), name, note: (note, GREY), icon: Some((SHIP, icon)), depth: 1, at: Some(rel) }
+    }
+
+    /// The name of drone `p`, numbered on its world as its console does.
+    fn drone_name(&self, p: &engine::ship::Place) -> String {
+        let n = self.globe.places.iter().filter(|o| drone(o) && o.body == p.body).position(|o| o.id == p.id).unwrap_or(0) + 1;
+        format!("Camera drone {n}")
+    }
+
+    /// The card of drone `p`: where it is, its battery, and its view for who can have it.
+    fn drone_card(&self, p: &engine::ship::Place, there: String) -> Option<Card> {
+        let What::Drone { battery, home } = p.what else { return None };
+        let mut lines = vec![line(Sign::Spot, if home { "At its dock" } else { "Away from its dock" }, WHITE), line(Sign::Fuel, format!("Battery {battery} %"), if battery > 20 { GREEN } else { AMBER })];
+        let mut acts = Vec::new();
+        if !p.pilot.is_empty() {
+            lines.push(line(Sign::Ape, p.pilot.clone(), WHITE));
+        } else if self.relayed(p.body) || self.globe.console {
+            acts.push((Act::Look, "Look through it".to_string()));
+        } else {
+            lines.push(line(Sign::Warn, "Go to a drone console to use it", AMBER));
+            lines.push(line(Sign::Do, "Or send up a relay satellite", WHITE));
+        }
+        lines.push(line(Sign::Do, there, GREY));
+        Some(Card { title: self.drone_name(p), lines, acts, pic: None })
     }
 
     /// Where a thing of the map is: its world, and from that world's centre. A satellite of a kind: one over the world looked at, if there is.
@@ -544,6 +582,8 @@ impl App {
             Pick::Waypoint(k) => self.waypoints.get(k).and_then(|p| on(p.body, p.rel)),
             Pick::Finding(at) => w.bodies.get(at.body as usize).map(|b| (at.body as usize, w.block_centre(at) - b.centre)),
             Pick::Place(id) => g.places.iter().find(|p| p.id == id).and_then(|p| on(p.body as usize, glam::IVec3::from_array(p.at).as_dvec3())),
+            Pick::Gantry(b) | Pick::Pad(b) => self.launches_spot(b),
+            Pick::Flight(..) => None,
             Pick::Sats(kind) => {
                 let s = g.sats.iter().filter(|s| s.kind == kind).min_by_key(|s| s.orbit.body as usize != g.body)?;
                 w.bodies.get(s.orbit.body as usize).map(|b| (s.orbit.body as usize, s.orbit.at(w, w.time) - b.centre))
@@ -579,10 +619,14 @@ impl App {
         // each world's name, and how many players are on it when any are
         let on = globe::players_on(w, &g.others, g.id);
         let mut rows = Vec::new();
-        for (b, depth) in self.globe_order() {
+        let order = self.globe_order();
+        let goals = if g.page == View::Launches { self.launches_goals(order.clone()) } else { None };
+        // (a destination being picked, the list has the worlds in reach alone)
+        for (b, depth) in order.into_iter().filter(|_| goals.is_none()) {
             let name = if on[b].is_empty() { w.bodies[b].name.clone() } else { format!("{} ({})", w.bodies[b].name, on[b].len()) };
             let ships = g.places.iter().filter(|p| p.body as usize == b && p.what != What::Station).count();
             let note = match (g.page, ships) {
+                (View::Launches, _) => self.launches_note(b),
                 (View::Travel, _) if self.goes_places() => self.globe_note(b as u16).unwrap_or_default(),
                 (View::Travel, 1) => ("1 ship".into(), GREY),
                 (View::Travel, n) if n > 1 => (format!("{n} ships"), GREY),
@@ -596,6 +640,7 @@ impl App {
                 Row { depth: depth + 1, note, ..r }
             }));
         }
+        rows.extend(goals.into_iter().flatten());
         // (a pilot is told what a station takes while there is none)
         if let Some(note) = self.globe_note(STATION).filter(|_| g.page == View::Travel && (self.yarded() || !g.places.iter().any(|p| p.id == STATION_ID))) {
             rows.push(Row { pick: Pick::Place(STATION_ID), name: self.port_name().into(), note, icon: Some((SHIP, 1)), depth: 0, at: None });
@@ -614,7 +659,13 @@ impl App {
         let act = |a: Act, s: &str| (a, s.to_string());
         // (at a ship's helm a place has a key that lands there)
         let land = |b: usize| if g.page == View::Travel && self.site_key(b) { vec![act(Act::Land, "Land here")] } else { Vec::new() };
+        let launches = g.page == View::Launches;
         match g.picked {
+            // (while a destination is picked, and of what this view alone has)
+            None | Some(Pick::Gantry(_) | Pick::Pad(_) | Pick::Flight(..)) if launches => self.launches_card(),
+            Some(Pick::World(_)) if launches => self.launches_card(),
+            Some(Pick::Gantry(_) | Pick::Pad(_) | Pick::Flight(..)) => None,
+            Some(Pick::Place(STATION_ID)) if launches => Some(Card { title: self.port_name().into(), lines: self.launches_station(), acts: Vec::new(), pic: Some(0) }),
             None if self.goes_places() && g.page == View::Travel => Some(Card { title: "Where to?".into(), lines: self.globe_busy().unwrap_or(vec![line(Sign::Bare, "Pick a world", WHITE)]), ..Default::default() }),
             None | Some(Pick::You) => None,
             Some(Pick::Site) => {
@@ -643,6 +694,9 @@ impl App {
             Some(Pick::Place(id)) => {
                 let p = g.places.iter().find(|p| p.id == id)?;
                 let there = far(p.body as usize, glam::IVec3::from_array(p.at).as_dvec3());
+                if drone(p) {
+                    return self.drone_card(p, there);
+                }
                 let on = w.bodies.get(p.body as usize).map_or("", |b| b.name.as_str());
                 let does = match p.what {
                     What::Docked => "Docked".to_string(),
@@ -683,8 +737,8 @@ impl App {
             }
             Some(Pick::Sats(kind)) => {
                 let pay = engine::orbit::of(kind);
-                let n = g.sats.iter().filter(|s| s.kind == kind && s.orbit.body as usize == g.body).count();
-                (n > 0).then(|| Card { title: pay.name.clone(), lines: vec![line(Sign::Bare, pay.brief.as_str(), WHITE)], ..Default::default() })
+                let n = g.sats.iter().filter(|s| s.kind == kind && s.orbit.body as usize == g.body && s.id != engine::orbit::PLANNED).count();
+                (n > 0).then(|| Card { title: pay.name.clone(), lines: std::iter::once(line(Sign::Bare, pay.brief.as_str(), WHITE)).chain(self.launches_until(kind, g.body)).collect(), ..Default::default() })
             }
         }
     }
@@ -732,6 +786,9 @@ impl App {
     /// A row of the list clicked: a world's globe, or the globe turned to a thing on it and its card.
     fn globe_go(&mut self, pick: Pick) {
         if let Pick::World(b) = pick {
+            if self.launches_chosen(b) {
+                return;
+            }
             self.globe_focus(b, false);
             self.globe.picked = (self.globe.page == View::Travel).then_some(pick);
             // (the last world's things leave the list: what is clicked stays on it)
@@ -792,6 +849,8 @@ impl App {
                 self.set_menu(None);
             }
             (Act::Land, Some(pick)) => self.site_go(pick),
+            (Act::Look, Some(Pick::Place(id))) => self.link.send(ToServer::Drone(engine::drone::Order::Look(id))),
+            (Act::Choose | Act::Back | Act::Knob(_) | Act::Now | Act::Pause | Act::Pad, _) => self.launches_do(a),
             (Act::Edit, Some(Pick::Waypoint(k))) => {
                 self.waypoint_from_list = false;
                 self.set_menu(Some(Menu::Waypoint(k)));
@@ -1008,6 +1067,9 @@ impl App {
         if !sys && g.asked[b] && !g.got[b] {
             p.text(v.cx as f32 - hud::text_width("drawing the map...") / 2.0, v.cy as f32, "drawing the map...", [1.0, 1.0, 1.0, 0.9]);
         }
+        if sys {
+            self.launches_draw(p, |i| dots.get(i).map(|d| (d.x as f32, d.y as f32)));
+        }
         // a mark sits on the ground the shader draws, its relief included
         let at = |rel: DVec3| g.at(b, &v, rel).map(|(x, y)| (x as f32, y as f32));
         let marks = v.r >= MARKS_PX;
@@ -1028,7 +1090,7 @@ impl App {
         }
         // the ground each satellite passes over in its next round (ADR 0611): dots a second or more apart, so far apart where it is fast, fading ahead
         // of it; the one planned at mission control in orange, three rounds of it
-        for s in g.sats.iter().rev().filter(|s| s.orbit.body as usize == b && marks && (g.page == View::Travel || s.id == engine::orbit::PLANNED)).take(TRACKS) {
+        for s in g.sats.iter().rev().filter(|s| s.orbit.body as usize == b && marks && (g.page == View::Launches)).take(TRACKS) {
             let planned = s.id == engine::orbit::PLANNED;
             let (n, rounds) = if planned { (360, 3.0) } else { (120, 1.0) };
             let c = if planned { [1.0, 0.62, 0.2] } else { [0.55, 0.78, 1.0] };
@@ -1042,7 +1104,7 @@ impl App {
             }
         }
         // the satellites over this side of the body ([draft]): a small blue square with its two wings, and its name
-        for s in g.sats.iter().filter(|s| s.orbit.body as usize == b && marks && (g.page == View::Travel || s.id == engine::orbit::PLANNED)) {
+        for s in g.sats.iter().filter(|s| s.orbit.body as usize == b && marks && (g.page == View::Launches)) {
             if let Some((x, y)) = at(s.orbit.at(w, if s.id == engine::orbit::PLANNED { s.up } else { w.time }) - body.centre) {
                 p.rect(x - 7.0, y - 2.0, 14.0, 4.0, [0.20, 0.38, 0.72, 1.0], 0);
                 p.rect(x - 2.0, y - 3.0, 4.0, 6.0, [0.95, 0.78, 0.25, 1.0], 0);
@@ -1055,6 +1117,7 @@ impl App {
         self.site_draw(p, s, GLYPH_DISC, at);
         let here = |r: &&Row| match r.pick {
             Pick::Mark(_) => true,
+            Pick::Gantry(at) | Pick::Pad(at) => at.body as usize == b,
             Pick::Place(id) => g.places.iter().any(|p| p.id == id && p.body as usize == b),
             _ => false,
         };

@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0038;
+pub const PROTOCOL: u32 = 0x7A_0039;
 
 impl ToServer {
     /// This build's first message.
@@ -126,8 +126,6 @@ pub enum ToServer {
     Close,
     /// The grid recipe the assembler at `at` makes (`Recipes::assembly`'s name), or none ([draft]; it was a furnace's cast, ADR 0141):
     /// alive, within `items::BENCH_REACH`, an assembler there. Answered by its `Furnace`, and the slots of what it gave back.
-    /// None on mission control (ADR 0611, the satellites): its gantry's next destination; one of `orbit::KNOBS`: its satellites' orbit, one step on.
-    /// Answered by its `Screen`, an orbit by `Satellites` too, with the one planned (`orbit::PLANNED`).
     Choose { at: Block, cast: Option<String> },
     /// Eat food in hand (ADR 0210): alive, survival, a `feeds` item, not full. Answered by `Vitals`, `Inventory`.
     Eat,
@@ -194,8 +192,12 @@ pub enum ToServer {
     /// The pilot turns the ship by hand ([draft], `attitude`), what its computer holds it along meanwhile; None: the computer flies it upright.
     Steer(Option<crate::attitude::Hold>),
     /// The pilot picks the place where the autopilot comes down ([draft], `site`): on a body by its row, `dir` from its middle. Flies there with `go`, else
-    /// it asks what that takes (`ToClient::Site`). Last variant.
+    /// it asks what that takes (`ToClient::Site`).
     Land { body: u16, dir: [f64; 3], go: bool },
+    /// The map's Launches view opens, with the gantry looked at, or closes ([draft], `launches`): answered by `ToClient::Launches`, then once a second.
+    Launches { open: bool, at: Option<Block> },
+    /// Something set at a launch gantry from there. Last variant.
+    Gantry(Block, crate::launches::Set),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -445,8 +447,10 @@ pub enum ToClient {
     Alarm([f64; 3]),
     /// Where the ship this player walks about in is on its way to (a `Goal`'s code) and the seconds left ([draft]), once a second.
     Voyage { to: u16, eta: f32 },
-    /// Of the landing place the pilot picked ([draft], `site`): where the ship comes down, or what the way to a place asked about takes. Last variant.
+    /// Of the landing place the pilot picked ([draft], `site`): where the ship comes down, or what the way to a place asked about takes.
     Site(crate::site::Told),
+    /// The launch gantries and what flies from them (`ToServer::Launches`). Last variant.
+    Launches(crate::launches::Overview),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -689,6 +693,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Alarm(p) => p.iter().all(|x| x.is_finite()),
         ToClient::Danger(d) => d.as_ref().is_none_or(|d| d.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } => true,
+        ToClient::Launches(o) => o.fits(world.bodies.len()) && o.gantries.iter().flat_map(|g| std::iter::once(&g.at).chain(&g.pad)).chain(o.pads.iter().map(|p| &p.at)).chain(o.flights.iter().map(|f| &f.from)).all(ok),
         ToClient::Site(t) => match t {
             crate::site::Told::Aim(a) => a.is_none_or(|(b, d)| (b as usize) < world.bodies.len() && glam::DVec3::from_array(d).is_normalized()),
             crate::site::Told::Way(..) => true,

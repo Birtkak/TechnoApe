@@ -222,6 +222,9 @@ impl Server {
                 screen: None,
                 factory: None,
                 factory_told: 0,
+                launches: None,
+                launches_told: 0,
+                launches_due: false,
                 slots: items::ape(),
                 water: 0,
                 tiles: FxMap::default(),
@@ -596,6 +599,8 @@ impl Server {
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
+                    Recv::Msg(ToServer::Launches { open, at }) => self.see_launches(i, open, at.filter(|b| self.exists(*b))),
+                    Recv::Msg(ToServer::Gantry(at, set)) => self.set_gantry(i, at, set),
                     Recv::Msg(ToServer::Factory { open, body }) => self.see_factory(i, open, body),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
@@ -874,6 +879,7 @@ impl Server {
         self.tell_cables();
         self.tell_screens();
         self.factory();
+        self.launches();
         lap.mark("power");
         self.note_pipes(&changed);
         self.note_instruments(&changed);

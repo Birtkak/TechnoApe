@@ -3444,6 +3444,7 @@ impl App {
         }
         self.globe_frame();
         self.factory_frame();
+        self.launches_frame();
         // lines=stdin: each line as if typed and sent; a line being typed, the place in lines sent before, and those
         // lines are kept. A field being edited (a waypoint's name) makes lines wait; four a frame at most.
         for _ in 0..4 {

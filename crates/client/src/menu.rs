@@ -109,8 +109,6 @@ pub(crate) const NW_MODE: usize = 6;
 /// Land: as baked, or the flat world (`world::FLAT`) for tests and views.
 pub(crate) const NW_LAND: usize = 7;
 pub(crate) const NW_CREATE: usize = 8;
-/// Mission control's buttons (ADR 0611), each with what it asks for (`ToServer::Choose`; none: the next destination).
-pub(crate) const CONTROL: [(&str, Option<&str>); 6] = [("Next destination", None), ("Satellite path", Some("path")), ("Low point", Some("low")), ("High point", Some("high")), ("Tilt", Some("tilt")), ("Turn it round", Some("linger"))];
 const NW_HEADS: [usize; 3] = [0, 3, 5];
 /// What a size is called, and its colour (`hud::TINTS`): the larger, the warmer.
 const SIZE_WORDS: [(&str, u8); 2] = [("Terra", 6), ("giant Terra", 7)];
@@ -618,13 +616,6 @@ impl App {
         Vec::new()
     }
 
-    /// The mission control whose panel is open and lit: it sets its gantry's destination.
-    fn at_control(&self) -> Option<Block> {
-        let (at, r) = self.screen.as_ref()?;
-        let lit = r.as_ref().is_ok_and(|r| r.panels.iter().any(|p| matches!(p, engine::instruments::Panel::Space(_))));
-        (r.as_ref().is_ok_and(|r| r.own) && lit).then_some(*at)
-    }
-
     /// The drill's page, each row with its tone: the save button, the ores, the rock, Back; Back alone until the hole is done.
     fn drill_rows(&self) -> Vec<(String, u8)> {
         let Some((_, _, Some(f), saved)) = &self.drill else { return vec![("Back".into(), 0)] };
@@ -681,7 +672,7 @@ impl App {
             Some(Menu::Sleep) => vec![s.row_text(S::SleepHours), "Sleep".into(), "Back".into()],
             Some(Menu::Lost) => vec!["To the title".into()],
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
-            Some(Menu::Screen) => if self.at_control().is_some() { CONTROL.iter().map(|r| r.0.to_string()).chain(["Back".into()]).collect() } else { vec!["Back".into()] },
+            Some(Menu::Screen) => vec!["Back".into()],
             Some(Menu::Globe) => self.globe_items(),
             Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Credits".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoints) => {
@@ -1058,10 +1049,6 @@ impl App {
             }
             (Some(Menu::Playtest), _) => self.set_menu(None),
             (Some(Menu::Drill), k) if k + 1 == self.drill_rows().len() => self.set_menu(None),
-            (Some(Menu::Screen), k) if k < CONTROL.len() && self.at_control().is_some() => {
-                let at = self.at_control().expect("just seen");
-                self.link.send(ToServer::Choose { at, cast: CONTROL[k].1.map(String::from) });
-            }
             (Some(Menu::Screen), _) => self.set_menu(None),
             (Some(Menu::Drill), 0) => {
                 if let Some((at, _, _, saved @ false)) = &mut self.drill {

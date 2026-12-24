@@ -16,9 +16,9 @@ const TOLD_EVERY: u64 = 2;
 
 /// A dock's drone: where it hangs (none: over its dock) and how it looks, its battery's seconds, the player who flies it.
 pub(super) struct Craft {
-    at: Option<(DVec3, DVec3, f32)>,
+    pub(super) at: Option<(DVec3, DVec3, f32)>,
     pub(super) battery: f64,
-    pilot: Option<u32>,
+    pub(super) pilot: Option<u32>,
 }
 
 /// The docks and what is remembered of them.
@@ -34,7 +34,8 @@ pub(super) struct Drones {
 /// A drone being flown, its pilot's side.
 #[derive(Clone, Copy)]
 pub(super) struct Flown {
-    console: Block,
+    /// None: looked through from the map over a relay satellite.
+    pub(super) console: Option<Block>,
     pub(super) dock: Block,
     pub(super) pos: DVec3,
     /// Metres it may still move now: grows by its top speed.
@@ -68,7 +69,7 @@ impl Server {
     }
 
     /// Where the drone of dock `k` is and looks.
-    fn craft_at(&self, k: PileKey) -> (DVec3, DVec3, f32) {
+    pub(super) fn craft_at(&self, k: PileKey) -> (DVec3, DVec3, f32) {
         let dock = unkey(k);
         self.drones.docks.get(&k).and_then(|c| c.at).unwrap_or_else(|| {
             let p = drone::home(&self.world, dock);
@@ -94,13 +95,46 @@ impl Server {
         } else {
             let last = self.drones.last.get(&key(at)).filter(|k| free.contains(k)).copied();
             let to = last.or_else(|| free.iter().find(|k| k.0 != at.body).copied()).unwrap_or(free[0]);
-            return self.link_drone(i, at, to);
+            return self.link_drone(i, Some(at), to);
         };
         c.link.send(ToClient::Chat(why.into()));
     }
 
-    /// Client i flies the drone of dock `k` from console `at`.
-    fn link_drone(&mut self, i: usize, at: Block, k: PileKey) {
+    /// The number dock `k` has on the map (`ship::Place::id`).
+    pub(super) fn drone_id(k: &PileKey) -> u64 {
+        // (one bit off what a ship's helm in the same cell would have)
+        engine::world::fnv(engine::world::FNV0, &postcard::to_allocvec(k).unwrap()) >> 2 | 1 << 62
+    }
+
+    /// Client i looks from the map through the drone that is place `id` there: at a drone console with power, or from anywhere with a relay satellite over the
+    /// drone's world; or is told why not.
+    fn look_through(&mut self, i: usize, id: u64) {
+        let (tick, c) = (self.tick, &mut self.clients[i]);
+        if c.vitals.dead.is_some() || c.spectator || c.busy(tick, 2) {
+            return;
+        }
+        let (me, at) = (c.player.id, c.phys.pos);
+        let Some((k, pilot)) = self.drones.docks.iter().find(|d| Self::drone_id(d.0) == id).map(|d| (*d.0, d.1.pilot)) else { return };
+        let near = drone::consoles(&self.world, at);
+        let lit = near.iter().find(|b| self.elec.share(key(**b)) >= WORKS).copied();
+        let why = if pilot.is_some_and(|p| p != me) {
+            "Somebody else looks through it"
+        } else if self.ships.iter().any(|s| s.pilot == Some(me)) {
+            "Leave the helm first"
+        } else if self.drones.docks[&k].battery <= 0.0 {
+            "Its battery is empty"
+        } else if lit.is_some() || self.relayed(k.0) {
+            return self.link_drone(i, lit, k);
+        } else if near.is_empty() {
+            "Stand by a drone console, or send up a relay satellite"
+        } else {
+            "The drone console is dark: it needs 150 W by wire"
+        };
+        self.clients[i].link.send(ToClient::Chat(why.into()));
+    }
+
+    /// Client i flies the drone of dock `k` from console `at`, or over a relay satellite.
+    fn link_drone(&mut self, i: usize, at: Option<Block>, k: PileKey) {
         let id = self.clients[i].player.id;
         for c in self.drones.docks.values_mut().filter(|c| c.pilot == Some(id)) {
             c.pilot = None;
@@ -120,7 +154,9 @@ impl Server {
             battery: (craft.battery / drone::BATTERY_S) as f32,
         };
         self.drones.docks.get_mut(&k).expect("a dock").pilot = Some(id);
-        self.drones.last.insert(key(at), k);
+        if let Some(at) = at {
+            self.drones.last.insert(key(at), k);
+        }
         let c = &mut self.clients[i];
         c.drone = Some(Flown { console: at, dock: unkey(k), pos, allow: 0.0, put: 0, health: c.vitals.health });
         c.link.send(ToClient::Drone(Told::Link(feed)));
@@ -138,13 +174,17 @@ impl Server {
 
     /// What client i, a pilot, asks of its drone.
     pub(super) fn drone_order(&mut self, i: usize, o: Order) {
+        if let Order::Look(id) = o {
+            return self.look_through(i, id);
+        }
         let Some(f) = self.clients[i].drone else { return };
         let k = key(f.dock);
         match o {
             Order::Leave => self.drop_drone(i, None),
+            Order::Look(_) => {}
             Order::Next(on) => {
                 let id = self.clients[i].player.id;
-                let free: Vec<PileKey> = self.drones.docks.iter().filter(|(_, c)| c.pilot.is_none_or(|p| p == id)).map(|d| *d.0).collect();
+                let free: Vec<PileKey> = self.drones.docks.iter().filter(|(_, c)| c.pilot.is_none_or(|p| p == id)).map(|d| *d.0).filter(|d| f.console.is_some() || self.relayed(d.0)).collect();
                 let n = free.len();
                 if let Some(now) = free.iter().position(|d| *d == k).filter(|_| n > 1) {
                     self.link_drone(i, f.console, free[(now + if on { 1 } else { n - 1 }) % n]);
@@ -206,10 +246,12 @@ impl Server {
             let why = if c.vitals.dead.is_some() || c.spectator {
                 Some("")
             } else if c.vitals.health < f.health {
-                Some("You are being hurt: back at the console")
-            } else if !console(self.world.block(f.console)) || self.world.block_centre(f.console).distance(c.phys.pos) > items::BENCH_REACH {
+                Some("You are being hurt: these are your own eyes")
+            } else if f.console.is_none() && !self.relayed(k.0) {
+                Some("No relay satellite over it any more")
+            } else if f.console.is_some_and(|b| !console(self.world.block(b)) || self.world.block_centre(b).distance(c.phys.pos) > items::BENCH_REACH) {
                 Some("Away from the drone console")
-            } else if self.elec.share(key(f.console)) < WORKS {
+            } else if f.console.is_some_and(|b| self.elec.share(key(b)) < WORKS) {
                 Some("The drone console lost its power")
             } else if !self.drones.docks.contains_key(&k) {
                 Some("The drone's dock is gone")

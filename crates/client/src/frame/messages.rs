@@ -419,7 +419,11 @@ impl App {
                 }
                 // a screen used ([draft]): its panel opens; once a second after, its reading while it is open
                 Recv::Msg(ToClient::Screen { at, open, reading }) => {
-                    if open && self.menu.is_none() {
+                    // (mission control is on the map: its readings here are not asked for)
+                    if open && self.menu.is_none() && BLOCKS.get(self.world.block(at)).is_some_and(|d| d.name.starts_with("mission control")) {
+                        self.link.send(ToServer::Close);
+                        self.launches_open(at);
+                    } else if open && self.menu.is_none() {
                         self.screen = Some((at, reading));
                         self.set_menu(Some(Menu::Screen));
                     } else if self.menu == Some(Menu::Screen) && self.screen.as_ref().is_some_and(|s| s.0 == at) {
@@ -431,6 +435,7 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Satellites(v)) => self.globe.sats = v,
+                Recv::Msg(ToClient::Launches(o)) => self.launches_told(o),
                 Recv::Msg(ToClient::Places(v)) => self.globe.places = v,
                 // single blocks of a big build set (ADR 0616, a yard in orbit): in the physics' copy, then as drawn
                 Recv::Msg(ToClient::Cells(v)) => {

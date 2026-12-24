@@ -703,7 +703,7 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
   time. The rocket seen is a rigid body the solver leaves alone. No windows: a flight takes its row's `trip` whatever the planets do.
 - **Formats:** PROTOCOL 0x7A_002A (`ToClient::Satellites`, `Panel::Space`). The save is not raised: `<save>.space` stands beside it, a missing one is
   an empty sky. Block ids 2700 to 2716. `<save>.space` is version 3 (the station, then each planet's
-  probe and the gantries' destinations, after the rest; 1 and 2 still read). The destination button is `ToServer::Choose` with no name.
+  probe and the gantries' destinations, after the rest; 1 and 2 still read). (Its button is the map's now: player-and-feel.md, "Mission control is a view of the map".)
 - Not done: satellites are not recorded in replays.
 
 ### Orbits of any shape, picked at mission control (ADR 0611, 2026-12-23)
@@ -720,8 +720,8 @@ satellite on a stable orbit may be worked out by a formula instead of simulated.
 - Every orbit is over the air (1,800 m at the least on a body with air, 600 m on one without). Survey and mapping satellites went at 900 and 1,500 m;
   they go at 1,800 and 2,400 m now, and one in a save is lifted.
 - A ship's helm shows `ship::Path`: its low and high point, or the sideways speed it lacks. The landing computer brakes only a fall that does not clear the ground.
-- **Formats:** PROTOCOL 0x7A_0030. `<save>.space` version 5: orbits carry `ecc`, the shapes come last; older ones still read. The buttons are `ToServer::Choose`
-  with a name of `orbit::KNOBS`; the planned orbit is a satellite of id 0 told to whoever set it.
+- **Formats:** PROTOCOL 0x7A_0030. `<save>.space` version 5: orbits carry `ecc`, the shapes come last; older ones still read. (Its buttons are the map's now:
+  player-and-feel.md, "Mission control is a view of the map".) The planned orbit is a satellite of id 0.
 - The station stays on its orbit over one place: it is a build in the world's own frame.
 
 ### Spaceships built of blocks, and how long a trip takes [0572, 2026-12-22]

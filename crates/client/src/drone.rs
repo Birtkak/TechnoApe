@@ -42,9 +42,11 @@ impl Near {
     }
 }
 
-/// Whether a relay satellite works over `body` (the server's `relayed`, from the satellites it told).
-fn relayed(app: &App, body: u16) -> bool {
-    app.globe.sats.iter().any(|s| s.id != engine::orbit::PLANNED && s.kind == engine::orbit::Does::Relay && s.orbit.body == body)
+impl App {
+    /// Whether a relay satellite works over `body` (the server's `relayed`, from the satellites it told).
+    pub(crate) fn relayed(&self, body: u16) -> bool {
+        self.globe.sats.iter().any(|s| s.id != engine::orbit::PLANNED && s.kind == engine::orbit::Does::Relay && s.orbit.body == body)
+    }
 }
 
 fn key(b: Block) -> (u16, u8, i32, i32, i32) {
@@ -127,7 +129,7 @@ impl App {
         let dock = self.drone.as_ref()?.feed.dock;
         // (its body's ground not in yet, it waits: nothing is solid there)
         let ready = self.world.loaded(dock.body as usize);
-        let reach = d::reach(relayed(self, dock.body));
+        let reach = d::reach(self.relayed(dock.body));
         let v = self.drone.as_mut()?;
         if ready {
             d::step(&self.world, dock, &mut v.flight, stick, reach, dt.min(0.1));

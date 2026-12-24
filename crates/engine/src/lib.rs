@@ -63,6 +63,7 @@ pub mod interior;
 pub mod items;
 pub mod journal;
 pub mod landing;
+pub mod launches;
 pub mod liftoff;
 pub mod lightning;
 pub mod lines;

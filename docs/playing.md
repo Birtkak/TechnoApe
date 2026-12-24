@@ -76,7 +76,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   relay satellite over that planet), stops at blocks, and flies 15 minutes on a
   charge; left, it hangs where it was, and a dock with 200 W charges it, wherever it hangs, in under four. Your body stays at the console: harm, a step
   away or the power gone brings you back. It looks and flies only, it touches nothing. Others see it. Off-screen: `/give drone dock`,
-  `/give drone console`, `/goto luna`.
+  `/give drone console`, `/goto luna`. The map's Land view lists every drone: **Look through it** on its card works at a drone
+  console with power, and from anywhere once a relay satellite is over the drone's world.
 - A flat-world scene of pipes, cables, clear pipe states or boiler parts, framed and scored (a sheet with only grass fails rather than
   passing): `python -I tools/scene_shot.py --scene pipes --out out/scene-pipes.png`, `--scene clear` for a 3 x 3
   window patch, `--scene clearline` for a clear line between copper caps, `--gif out/scene-pipes.gif` for the game's clip, `--model "copper pipe"` for one model, `--close` or
@@ -684,8 +685,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 
 ## Satellites and flights to Luna
 
-- Build a **launch gantry** under open sky, and **mission control** (200 W by wire) within 96 m of it. Use mission control to see what a launch still
-  lacks, what is in orbit and what is on its way.
+- Build a **launch gantry** under open sky, and **mission control** (200 W by wire) within 96 m of it. Use mission control: the map opens in its **Launches** view,
+  with every gantry and landing pad, what a gantry still lacks, what flies and what is in orbit. **Stop its launches** holds a gantry's rockets back, **Land on any
+  pad** picks the landing pad when there are more. Zoomed out, lines show the cargo routes and dots what flies along them. The map key shows the same from anywhere.
+- A gantry is set on its card there: at its lit mission control, or from anywhere once a **relay satellite** is over that world.
 - Put a carrier rocket, propellant canisters and one payload in the gantry (by hand, chute or belt) and close it: it launches after ten
   seconds. Open it again to stop the count.
 - Payloads: survey, mapping, weather, relay and power satellite (the last needs a **rectenna** on the ground), luna probe, and after a probe has landed, supply pod
@@ -700,10 +703,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   is enough. Docked, `Step inside` on the station's card takes you inside, and the yellow hatch leads back to the ship. Mission control shows the station's fuel. `/give fuel_tanker`. In
   creative a docked ship fills up for nothing. Check: `cargo test -p server station`, `cargo test -p server tanker`.
 - **Orbits:** each satellite has its own path (survey and mapping low over the poles, the others over one place on the equator), and mission control can
-  set another for its gantry. **Satellite path** goes through the ready-made ones: over the poles, tilted, round the equator, stretched with its lowest or
-  its longest part over here, and back to the satellite's own. **Low point**, **High point** and **Tilt** change one thing a step at a time, **Turn it
-  round** swaps the low and the high end. The window says how much of the ground it can see, its speed, how long a round takes and the
-  canisters it burns (higher takes more). The map (M) shows the ground it will pass over in orange, and where every satellite goes next in blue. Low sees small ore bodies
+  set another for its gantry. With the satellite in the gantry, **Another path** on its card goes through the ready-made ones: over the poles, tilted, round the equator, stretched with its lowest or
+  its longest part over here, and back to the satellite's own. **Low point**, **High point** and **Tilt** change one thing a step at a time, **Slowest over here** swaps the low and the high end. The card says how much of the ground it can see, how long a round takes and the
+  smallest ore body it finds; mission control says when the canisters are too few (higher takes more). The map (M) shows the ground it will pass over in orange, and where every satellite goes next in blue. Low sees small ore bodies
   in a narrow strip; high sees a wide strip but only the large ones. Check: `cargo test -p server tests::space`, `cargo test -p engine orbit::`.
 - A **lab capsule** is back after 10 minutes with 8 crystals for each module of the station; they make crystal solar panels (45 %, a plain one is 20 %).
 - **Cargo routes:** a **landing pad** (a chest) on the other body takes the supply pod with its rocket whole, so both can fly again: the way back costs
@@ -711,8 +713,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   rocket fed by belts leaves when it is full, or after five minutes with what it has; closed by hand it goes at once. A full pad holds the
   next rocket on the ground until there is room. A route with no launch for 15 minutes says in
   the chat what it is missing.
-- **Other planets:** the **Next destination** button in mission control's window sets where its gantry's pods and probes fly: the moon to begin with, then each
-  planet a carrier rocket reaches (Mars: 20 min and 48 canisters). The window shows the trip, the propellant and every route's last launch. Send a probe
+- **Other planets:** **Fly somewhere else** on a gantry's card lists the worlds a carrier rocket reaches from there, with the time and the fuel; click one. To begin with
+  it is the moon (Mars: 20 min and 48 canisters). Send a probe
   first, or build a landing pad there. Give each destination a gantry of its own.
 - To try it at once in creative: place the three blocks, then `/give carrier_rocket`, `/give propellant_canister 8` and `/give survey_satellite`.
 - Trains by wire ([draft]): an `electric rail` (200 W) pulls a cart to 14 m/s and passes its current to the rail beside it; one every 20 blocks keeps a

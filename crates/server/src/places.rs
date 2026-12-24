@@ -1,10 +1,10 @@
-//! What the map lists wherever it is (ADR 0608, docs/design/navigation.md, "One map"): the ships, standing, flying or docked, and the space
-//! station. Told to everyone, as the ground they are on may not be loaded for them.
+//! What the map lists wherever it is (ADR 0608, docs/design/navigation.md, "One map"): the ships, standing, flying or docked, the space
+//! station and the camera drones. Told to everyone, as the ground they are on may not be loaded for them.
 use super::*;
 use engine::ship::{Dock, Place, What};
 
 impl Server {
-    /// The ships and the station now, in an order that stays.
+    /// The ships, the station and the drones now, in an order that stays.
     pub(super) fn places(&self) -> Vec<Place> {
         let place = |id: u64, what: What, p: DVec3, pilot: String| {
             let (body, rel) = self.world.whereabouts(p);
@@ -27,6 +27,11 @@ impl Server {
             // (a cell is one of a face's columns and a layer: its hash is its number)
             let id = engine::world::fnv(engine::world::FNV0, &postcard::to_allocvec(k).unwrap()) | 1 << 63;
             v.push(place(id, What::Stands, self.world.block_centre(b), String::new()));
+        }
+        for (k, d) in &self.drones.docks {
+            let battery = ((d.battery / engine::drone::BATTERY_S * 20.0).ceil() * 5.0).clamp(0.0, 100.0) as u8;
+            let pilot = d.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)).map_or(String::new(), |c| c.player.name.clone());
+            v.push(place(Self::drone_id(k), What::Drone { battery, home: d.at.is_none() }, self.craft_at(*k).0, pilot));
         }
         v
     }

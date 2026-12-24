@@ -5,7 +5,7 @@ use engine::instruments::Panel;
 use engine::orbit::{self, Does};
 
 /// A server with a gantry on the land under open sky, `load` in it, and its player.
-fn pad(load: &[(&str, u16)]) -> (Server, Vec<Link<ToServer, ToClient>>, Block) {
+pub(super) fn pad(load: &[(&str, u16)]) -> (Server, Vec<Link<ToServer, ToClient>>, Block) {
     let (mut s, l) = server_with(1);
     let (_, b) = on_land(&s);
     let b = Block { pos: b.pos + glam::IVec3::new(6, 6, 6), ..b };
@@ -14,20 +14,20 @@ fn pad(load: &[(&str, u16)]) -> (Server, Vec<Link<ToServer, ToClient>>, Block) {
     (s, l, b)
 }
 
-fn put(s: &mut Server, b: Block, name: &str) {
+pub(super) fn put(s: &mut Server, b: Block, name: &str) {
     let e = [(b, BLOCKS.id(name))];
     s.world.set_block(b, e[0].1);
     s.note_power(&e);
     s.note_space(&e);
 }
 
-fn fill(s: &mut Server, b: Block, load: &[(&str, u16)]) {
+pub(super) fn fill(s: &mut Server, b: Block, load: &[(&str, u16)]) {
     let mut v: Vec<Slot> = load.iter().map(|(n, k)| Some(Stack::new(ITEMS.named(n).unwrap_or_else(|| panic!("{n}")), *k))).collect();
     v.resize(items::CHEST_SLOTS, None);
     s.chests.insert(key(b), v);
 }
 
-fn secs(s: &mut Server, n: usize) {
+pub(super) fn secs(s: &mut Server, n: usize) {
     for _ in 0..n * TICK_HZ as usize {
         s.tick();
     }
@@ -120,7 +120,7 @@ fn a_gantry_says_what_it_lacks_and_waits() {
     s.gantry(key(b));
     assert!(s.space.kept.sats.is_empty() && rows(&s, c).contains("Close the gantry"), "{}", rows(&s, c));
     fill(&mut s, b, &[("supply pod", 1)]);
-    assert!(rows(&s, c).contains("first, or a landing pad there"), "{}", rows(&s, c));
+    assert!(rows(&s, c).contains("A probe or a landing pad on Luna"), "{}", rows(&s, c));
 }
 
 /// A power satellite over a rectenna's side gives it its share, two rectennas
@@ -351,7 +351,7 @@ fn rockets_fly_a_route_between_landing_pads() {
 }
 
 /// Mission control's orbit buttons: the paths by name and back to the satellite's own, then its heights and tilt step by step; the panel says
-/// what each gives, the one who sets it is told the path planned, and what is launched flies it. It is in the save; an older file's circles too.
+/// what each gives, the one who looks at the gantry is told the path planned, and what is launched flies it. It is in the save; an older file's circles too.
 #[test]
 fn an_orbit_is_picked_at_mission_control_and_flown() {
     let (mut s, l, b) = pad(&[]);
@@ -365,27 +365,24 @@ fn an_orbit_is_picked_at_mission_control_and_flown() {
     let k = key(b);
     assert!(rows(&s, c).contains("the satellite's own"), "{}", rows(&s, c));
     for (name, shape) in orbit::SHAPES {
-        s.turn_knob(0, c, "path");
+        s.turn_knob(b, "path");
         assert_eq!(s.space.kept.shapes[&k], shape.fit(&s.world, 0));
         assert!(rows(&s, c).contains(&format!("Path: {name}")), "{}", rows(&s, c));
     }
-    s.turn_knob(0, c, "path");
+    s.turn_knob(b, "path");
     assert!(s.space.kept.shapes.is_empty());
     for _ in 0..2 {
-        s.turn_knob(0, c, "high");
+        s.turn_knob(b, "high");
     }
-    s.turn_knob(0, c, "tilt");
-    s.turn_knob(0, c, "tilt");
-    s.turn_knob(0, c, "nonsense");
+    s.turn_knob(b, "tilt");
+    s.turn_knob(b, "tilt");
+    s.turn_knob(b, "nonsense");
     let set = s.space.kept.shapes[&k];
     assert!(set.high > set.low && set.tilt == 15.0, "{set:?}");
-    let plan = drain(&l[0]).into_iter().filter_map(|m| if let ToClient::Satellites(v) = m { v.last().copied() } else { None }).last().expect("told");
+    drain(&l[0]);
+    s.see_launches(0, true, Some(b));
+    let plan = drain(&l[0]).into_iter().filter_map(|m| if let ToClient::Launches(o) = m { o.plan } else { None }).last().expect("told");
     assert!(plan.id == orbit::PLANNED && (plan.orbit.ends(&s.world).1 - set.high).abs() < 1.0);
-    // out of reach it does nothing
-    let here = std::mem::replace(&mut s.clients[0].phys.pos, DVec3::ZERO);
-    s.turn_knob(0, c, "tilt");
-    assert_eq!(s.space.kept.shapes[&k], set);
-    s.clients[0].phys.pos = here;
     // dug up, it is forgotten with its gantry
     let again = s.space.kept.shapes.clone();
     s.note_space(&[(b, AIR)]);
@@ -419,7 +416,7 @@ fn an_orbit_is_picked_at_mission_control_and_flown() {
     assert!((k.sats[0].orbit.ends(&s.world).0 - p.height).abs() < 1.0 && k.sats[0].orbit.from == o.from);
 }
 
-/// Mission control's button sets where its gantry flies: from Terra to Luna, on to each planet in reach and round again, never to a gas body or home. A probe
+/// A gantry is set to fly to any world in reach, never to a gas body or home. A probe
 /// for Mars takes the longer trip and the larger load, lands there, and pods follow it; the setting and both probes are in the save.
 #[test]
 fn a_gantry_set_to_mars_flies_there() {
@@ -431,13 +428,16 @@ fn a_gantry_set_to_mars_flies_there() {
     s.restore_charges(&[(f, 9.0e6)]);
     secs(&mut s, 2);
     s.clients[0].phys.pos = s.world.block_centre(c) + phys::up(&s.world, s.world.block_centre(c)) * 1.5;
-    let next = |s: &mut Server| {
-        s.next_course(0, c);
-        s.world.bodies[s.space.kept.bound[&key(b)] as usize].name.clone()
-    };
-    let round: Vec<String> = (0..8).map(|_| next(&mut s)).take_while(|n| n != "Luna").collect();
-    assert!(round.iter().any(|n| n == "Mars") && !round.iter().any(|n| ["Terra", "Jupiter", "Callisto"].contains(&n.as_str())), "{round:?}");
-    while next(&mut s) != "Mars" {}
+    s.see_launches(0, true, Some(b));
+    let goals: Vec<String> = drain(&l[0]).into_iter().filter_map(|m| if let ToClient::Launches(o) = m { Some(o.goals) } else { None }).last().unwrap().iter().map(|g| s.world.bodies[g.to as usize].name.clone()).collect();
+    assert!(["Luna", "Mars"].iter().all(|n| goals.iter().any(|g| g == n)) && !goals.iter().any(|n| ["Terra", "Jupiter", "Callisto"].contains(&n.as_str())), "{goals:?}");
+    let mars = s.world.bodies.iter().position(|b| b.name == "Mars").unwrap() as u16;
+    s.aim_gantry(b, mars);
+    // (nor home, nor to a body of gas)
+    for to in [0, s.world.bodies.iter().position(|b| b.gas).unwrap() as u16, 9999] {
+        s.aim_gantry(b, to);
+    }
+    assert_eq!(s.space.kept.bound[&key(b)], mars);
     assert!(rows(&s, c).contains("fly to Mars: 20 min, 48 canisters"), "{}", rows(&s, c));
     drain(&l[0]);
     s.space.kept.probe = Some(Block { body: 1, ..b });

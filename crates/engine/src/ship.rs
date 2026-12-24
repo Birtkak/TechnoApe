@@ -633,6 +633,8 @@ pub enum What {
     Flies,
     Docked,
     Station,
+    /// A dock's camera drone ([draft], `drone`): its battery, percent in steps of five, and whether it hangs over its dock.
+    Drone { battery: u8, home: bool },
 }
 
 /// One thing the map shows wherever it is, loaded for the client or not (`net::ToClient::Places`).
@@ -644,7 +646,7 @@ pub struct Place {
     /// The body it is at and where from that body's centre, in its frame, whole metres.
     pub body: u16,
     pub at: [i32; 3],
-    /// Who flies it; empty for nobody.
+    /// Who flies it; empty for nobody (a drone: who looks through it).
     pub pilot: String,
 }
 
