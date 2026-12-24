@@ -43,7 +43,7 @@ pub struct Kind {
 }
 
 /// Every kind; a craft's kind is its place here on the wire, and its item's name in a save.
-pub static KINDS: [Kind; 4] = [
+pub static KINDS: [Kind; 5] = [
     Kind {
         item: ITEM,
         name: "Rover",
@@ -67,6 +67,22 @@ pub static KINDS: [Kind; 4] = [
     diver("diving craft", "Diving craft", depths::STEEL_M),
     diver("titanium diving craft", "Titanium diving craft", depths::TITANIUM_M),
     diver("nacre diving craft", "Nacre diving craft", depths::NACRE_M),
+    Kind {
+        item: crate::boat::ITEM,
+        name: "Boat",
+        fast: crate::boat::FAST,
+        range: crate::boat::RANGE,
+        seats: crate::boat::SEATS,
+        hull: [1.0, 1.7, 2.4],
+        rack: -1.45,
+        step: crate::boat::step,
+        put: crate::boat::put,
+        clear: crate::boat::clear,
+        rolls: false,
+        floats: true,
+        hold: None,
+        no_room: "Put a boat down on a sea or a lake, where five blocks by two are free",
+    },
 ];
 
 /// A diving craft (`depths`), alike but for its hull.
@@ -278,7 +294,7 @@ impl Drive {
 
 /// The height of the ground over the level of `p`, m: the top of the first solid cell from `CLIMB` over it down. None: a wall there. Nothing within
 /// reach: that far down.
-fn ground(w: &World, p: DVec3, up: DVec3) -> Option<f64> {
+pub(crate) fn ground(w: &World, p: DVec3, up: DVec3) -> Option<f64> {
     let top = w.block_at(p + up * CLIMB);
     if solid(w, top) {
         return None;
@@ -298,7 +314,7 @@ fn ground(w: &World, p: DVec3, up: DVec3) -> Option<f64> {
     Some(body.layer_r((top.pos.z - DROP) as f64) - r)
 }
 
-fn solid(w: &World, b: Block) -> bool {
+pub(crate) fn solid(w: &World, b: Block) -> bool {
     BLOCKS.solid(w.block(b))
 }
 

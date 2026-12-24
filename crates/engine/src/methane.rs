@@ -45,7 +45,11 @@ pub fn rain(w: &World, p: DVec3) -> f64 {
     let Some(b) = w.bodies.get(w.frame_at(p)).filter(|b| b.lakes.is_some() && b.air) else { return 0.0 };
     let r = p - b.centre;
     // (it falls from haze some 600 m up)
-    if r.length() > b.radius + 600.0 { 0.0 } else { shower(w.bodies[0].baked_seed().unwrap_or(0), r.normalize(), b.radius, w.time) }
+    if r.length() > b.radius + 600.0 {
+        return 0.0;
+    }
+    // (the storm that fills a valley, `floods`, over the showers)
+    shower(w.bodies[0].baked_seed().unwrap_or(0), r.normalize(), b.radius, w.time).max(w.flood_rain(w.frame_at(p), r.normalize()))
 }
 
 #[cfg(test)]

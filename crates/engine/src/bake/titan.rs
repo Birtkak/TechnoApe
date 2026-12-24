@@ -48,7 +48,7 @@ const DUNES: u8 = 1;
 const ICE: u8 = 2;
 const MAZE: u8 = 3;
 const SHORE: u8 = 4;
-const COLD: u8 = 5;
+pub const COLD: u8 = 5;
 pub const KINDS: [(&str, [u8; 3]); 6] = [
     ("soot plain", [168, 112, 52]),
     ("dune sea", [84, 54, 30]),

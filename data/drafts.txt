@@ -1941,6 +1941,8 @@ data/textures/ammonia ice.png
 data/textures/soot sand.png
 data/textures/soot crust.png
 data/textures/stained ice.png
+data/textures/ice slush.png
+data/textures/slush crust.png
 data/textures/lake crust.png
 data/models/methane pump.toml
 data/models/methane pump.png
@@ -2208,3 +2210,9 @@ data/models/nacre.png
 data/models/nacre plate.toml
 data/models/nacre plate.png
 data/textures/nacre hull.png
+data/models/boat.toml
+data/models/boat.png
+data/models/fuel works.toml
+data/models/fuel works.png
+data/models/plastic works.toml
+data/models/plastic works.png

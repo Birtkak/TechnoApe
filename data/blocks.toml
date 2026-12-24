@@ -10005,6 +10005,71 @@ size = 2
 amount = 0.3
 contrast = 0.5
 
+# What Titan's ice volcanoes spit (engine vents.rs): water and ammonia from under her ice, a slush that sets within minutes: running,
+# then under a crust, then stained ice. Dark blue and white, the one cold colour in an orange world. Shovelled up it is ice again.
+[[block]]
+id = 3704
+name = "ice slush"
+tip = ["Spat by Titan's ice volcanoes", "Sets into ice within minutes"]
+density = 980
+hardness = 0.5
+tool = "shovel"
+drops = "ice"
+loose = true
+sound = "dust"
+colour = [0.46, 0.62, 0.74]
+pattern = "speckle"
+colour2 = [0.28, 0.44, 0.58]
+colour3 = [0.84, 0.92, 0.96]
+size = 3
+amount = 0.45
+
+[[block]]
+id = 3705
+name = "slush crust"
+density = 940
+hardness = 1.5
+tool = "pick"
+drops = "ice"
+loose = true
+sound = "glass"
+colour = [0.70, 0.76, 0.78]
+pattern = "speckle"
+colour2 = [0.42, 0.56, 0.66]
+colour3 = [0.90, 0.92, 0.90]
+size = 2
+amount = 0.4
+
+# Titan's factory, each one block: the fuel works, whose hose drinks a methane lake while it splits ice for the oxygen, and the plastic works,
+# a cracker for soot sand (data/recipes.toml, data/power.toml).
+[[block]]
+id = 3706
+name = "fuel works"
+model = "fuel works"
+tip = ["Fills 16 rocket fuel canisters at a time", "Needs ice and empty canisters", "yellow: One side must touch a methane lake"]
+window = "crucible"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.78, 0.52, 0.22]
+colour2 = [0.40, 0.42, 0.45]
+pattern = "bricks"
+
+[[block]]
+id = 3707
+name = "plastic works"
+model = "plastic works"
+tip = ["Turns soot sand into plastic by the load", "Eight times as fast as a chemical reactor"]
+window = "crucible"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.41, 0.19]
+colour2 = [0.40, 0.42, 0.45]
+pattern = "bricks"
+
 # The methane pump: a steel box with its hose over the side. Where a face of it touches a methane lake it fills empty tanks, by wire
 # (data/recipes.toml `stands`, data/power.toml).
 [[block]]

@@ -1153,6 +1153,34 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 }
                 format!("the next {} strikes in {s:.0} s, {much} % strong, at {:.3},{:.3},{:.3}: `/quake go` takes you there", row.name, d.x, d.y, d.z)
             }
+            // (Titan's floods go by the clock too, `engine::floods`)
+            Some("flood") => {
+                let b = self.world.frame_at(self.clients[i].phys.pos);
+                let seed = self.world.bodies.get(b).and_then(|b| b.map()).map_or(0, |m| m.seed as u64);
+                let t = self.world.time;
+                let due = (0..self.world.valleys(b).len()).filter_map(|k| {
+                    let (f, with) = (self.world.flood_now(b, k)?, self.world.valleys(b)[k].with);
+                    let done = f.phase(t) >= engine::floods::Phase::Drains;
+                    Some((k, if done { engine::floods::flood(seed, with, t + engine::floods::EVERY_S).start } else { f.start } - t))
+                });
+                let Some((k, s)) = due.min_by(|a, b| a.1.total_cmp(&b.1)) else { return "no valley floods here: Titan's do".into() };
+                let (v, body) = (&self.world.valleys(b)[k], &self.world.bodies[b]);
+                let when = if s > 0.0 { format!("in {s:.0} s") } else { "now".into() };
+                if w.get(1) != Some(&"go") {
+                    return format!("of {} valleys the next to flood is at {:.3},{:.3},{:.3}, {when}: `/flood go` takes you to its bank", self.world.valleys(b).len(), v.mid.x, v.mid.y, v.mid.z);
+                }
+                if !self.clients[i].creative {
+                    return "going to a valley is creative's: /playmode creative first".into();
+                }
+                // (on the marks' edge, the highest place of those near the river's middle)
+                let near = v.edge.iter().copied().min_by(|a, b| a.distance(v.mid).total_cmp(&b.distance(v.mid))).unwrap_or(v.mid);
+                let at = v.edge.iter().copied().filter(|e| e.distance(near) * body.radius < 60.0).max_by(|a, b| body.height(*a).total_cmp(&body.height(*b))).unwrap_or(near);
+                let look = v.mid - at;
+                let at = body.stand_point(at);
+                let at = phys::open_ground(&self.world, at).unwrap_or(at);
+                self.put(i, at, look);
+                format!("on the bank of the next valley to flood, {when}")
+            }
             // (another world's vents go by the clock: where the next one is due, and when)
             Some("erupt") if self.world.frame_at(self.clients[i].phys.pos) == engine::world::INERTIAL => "you are between two worlds: nothing erupts here".into(),
             Some("erupt") if self.world.frame_at(self.clients[i].phys.pos) != 0 => {

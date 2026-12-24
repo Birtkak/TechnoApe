@@ -2431,7 +2431,7 @@ text = "Titan's air is thicker than at home, but it holds no oxygen and it is -1
 known_by = ["at:Titan"]
 icon = "soot sand"
 bring = [["space suit", 1], ["oxygen tank", 4]]
-points_at = ["methane-pump", "soot-plastic"]
+points_at = ["methane-pump", "soot-plastic", "titan-boat"]
 group = "space"
 at = [0, 0]
 
@@ -2442,8 +2442,19 @@ title = "A sea of fuel"
 question = "A whole sea of methane lies here, for nothing. How do you get it into a tank?"
 text = "Stand a methane pump beside a lake or a sea and give it power. It fills an empty tank with liquid methane every 10 seconds, enough to fuel any ship that burns it. The sea never runs dry."
 known_by = ["have:methane pump"]
+points_at = ["fuel-works"]
 group = "machines"
 at = [1, 0]
+
+[[entry]]
+name = "fuel-works"
+age = "Titan"
+title = "Fuel for a fleet"
+question = "One tank at a time fuels one ship. What if you fly twenty?"
+text = "A fuel works stands beside a lake as the pump does. Give it power by thick cable, ice and empty canisters and it fills 16 rocket fuel canisters every 12 seconds. Dig the ice with an ice borer, press the canisters from plastic, and let belts carry it all. The canisters fuel rockets and ships, here and on any world you send them to."
+known_by = ["have:fuel works"]
+group = "machines"
+at = [2, 0]
 
 [[entry]]
 name = "soot-plastic"
@@ -2452,7 +2463,7 @@ title = "Plastic from soot"
 question = "The dunes are made of something like tar. What is tar good for?"
 text = "Dig soot sand from the dunes and heat it in a chemical reactor. One block gives 8 plastic, with no oil and no refinery."
 known_by = ["have:soot sand"]
-points_at = ["wings"]
+points_at = ["wings", "plastic-works"]
 group = "metal"
 at = [1, 1]
 
@@ -2465,6 +2476,49 @@ text = "Stretch plastic over aluminium ribs. Wear the wings on your back, jump a
 known_by = ["have:wings"]
 group = "gear"
 at = [2, 1]
+
+[[entry]]
+name = "plastic-works"
+age = "Titan"
+title = "Plastic by the load"
+question = "The dunes go on and on. How do you eat a whole one?"
+text = "A regolith harvester strips the dunes by itself. A plastic works turns 2 blocks of soot sand into 32 plastic every 10 seconds: twice as much from each block as a chemical reactor, and eight times as fast. Press some of it into empty canisters for the fuel works."
+known_by = ["have:plastic works"]
+group = "machines"
+at = [2, 2]
+
+[[entry]]
+name = "titan-boat"
+age = "Titan"
+title = "Out on the methane sea"
+question = "There are islands out there. How do you reach them?"
+text = "Craft a boat, look at the sea and place it. It takes two people and a crate of 27 stacks, and it runs on a battery that a rover charger on the shore fills. Titan pulls so weakly that her waves grow as high as a house and pass as slowly as a cloud. They are no danger to you or the boat. Further from the shore they grow higher."
+known_by = ["have:boat"]
+points_at = ["flood-valley"]
+group = "space"
+at = [0, 1]
+
+[[entry]]
+name = "flood-valley"
+age = "Titan"
+title = "When the rivers rise"
+question = "A flat valley by the river looks a fine place to build. Why is it so clean?"
+text = "Every river valley floods about once in two hours. First a storm gathers over it for five minutes, then the river rises up to six blocks, stands for a few minutes and drains away. Machines, belts and wires under it are washed loose and float; walls and floors stay. Blue dots on the map show how far each valley floods. Build outside them, or high above the river."
+icon = "bucket"
+known_by = ["at:Titan"]
+points_at = ["ice-volcano"]
+group = "space"
+at = [0, 2]
+
+[[entry]]
+name = "ice-volcano"
+age = "Titan"
+title = "A volcano of ice"
+question = "Ice is Titan's rock. So what is her lava?"
+text = "Slush: water and ammonia from deep under the ice. Red dots on the map mark each ice volcano's area. About once an hour it shakes, then spits slush that runs downhill and buries what is built there, and sets into ice within minutes. Slush burns nothing, and shovelled up it is clean ice for your fuel works."
+known_by = ["have:ice slush"]
+group = "space"
+at = [0, 3]
 
 # Mars's moons, Ceres, Pluto and Charon (ADR 0654). All optional: nothing on the main path needs them.
 [[entry]]

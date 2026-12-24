@@ -67,7 +67,7 @@ impl App {
                 let at = fx::At::cell(&self.world, self.world.air_over_ground(b, v.dir), 0);
                 let size = (v.reach / 60.0).clamp(0.6, 2.5) as f32;
                 // (no ash cloud hangs where there is no air to hold it)
-                let rows: &[&str] = if air { &["eruption"] } else { &["lava fountain", "eruption glow"] };
+                let rows: &[&str] = if self.world.ice_vents(b) { &["slush eruption"] } else if air { &["eruption"] } else { &["lava fountain", "eruption glow"] };
                 for row in rows {
                     self.fx.start_scaled(row, &at, 1.2, size);
                 }
@@ -80,6 +80,7 @@ impl App {
         let (b, k, _) = self.world.vent_at(self.me.pos)?;
         let now = self.world.vent_now(b, k)?.1;
         let [quiet, stirs, goes] = match self.world.vents(b)[k].kind {
+            Kind::Lava if self.world.ice_vents(b) => ["ice volcano", "ice volcano: about to erupt", "ice volcano: spitting slush"],
             Kind::Lava => ["vent area", "vent area: about to erupt", "vent area: erupting"],
             Kind::Sinks => ["sinking crust", "sinking crust: about to drop", "sinking crust: dropping"],
             Kind::Slips(_) => ["fault", "fault: about to slip", "fault: slipping"],
@@ -110,7 +111,7 @@ impl App {
             }
             p.rect(x - 3.0, y - 3.0, 6.0, 6.0, [0.0, 0.0, 0.0, 0.8], 0);
             p.rect(x - 2.0, y - 2.0, 4.0, 4.0, [RED[0], RED[1], RED[2], 1.0], 0);
-            let [what, does, doing] = v.kind.words();
+            let [what, does, doing] = if v.kind == Kind::Lava && self.world.ice_vents(b) { ["ice volcano", "erupts", "spitting slush"] } else { v.kind.words() };
             let name = match now {
                 Phase::Stirs => format!("{what}, {does} in {:.0} s", e.start - self.world.time),
                 Phase::Erupts(_) => format!("{what}, {doing}"),

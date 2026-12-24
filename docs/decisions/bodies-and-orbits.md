@@ -212,6 +212,26 @@ choice, to be judged in play. No save or protocol change; the moons' maps are ne
 - **Not built:** ruins or crashed probes (the developer: "not yet since its all kinda lore depedent"), life, the sea under
   Enceladus's ice, the small moons.
 
+### Titan's waves, floods, ice volcanoes and works [draft, 2026-12-24]
+The developer's call: a boat, slow giant waves and islands, storms that flood the river valleys "so you choose carefully where you build", ice
+volcanoes that spit slush, a plastics and fuel factory for a whole fleet; Titan stays optional. The numbers are taste defaults, to be judged in
+play. Nothing new is saved or sent but the block ids (3704 to 3707) and the boat's item: all of it is worked out from the map and the clock,
+by the server and each client alike, on every world that has Titan.
+- **Waves** (`engine::swell`): four long trains, their pace from her weak pull, up to 4 m high where the sea is 300 m wide and more, none by a
+  shore. They are the liquid's own surface (`World::fluid_surface`), so a swimmer, a boat and the drawn sea agree.
+- **Floods** (`engine::floods`): a channel narrower than some 50 m that meets the open sea is a valley; the low ground nearest to it is marked on
+  the map. Once in 7200 s its storm gathers for 300 s, the river rises 3.5 to 6 m in 120 s, stands 240 s, drains in 300 s. The surface slopes to
+  the sea's level over 130 m at the mouths; valleys whose grounds meet flood together.
+- **What it does:** machines, belts, wires, chests and doors under it are washed loose and float with what they hold; whole and cut blocks,
+  multiblocks and a landed ship with all aboard stand. Never outside the marks, and never in a valley somebody had built, dug or parked in before the marks came (`World::quiet`, as the vents).
+- **Ice volcanoes** (`vents::ice_vents`): the baked cold patches are vents with slush for lava, no bombs, no crust sinking. It buries builds,
+  burns nothing, sets to slush crust and is shovelled up as ice.
+- **The boat** (`engine::boat`): a craft of `rover::KINDS`, 16 m/s, 16 km a battery, charged by a rover charger.
+- **The fuel works** (one block, `stands = "methane"`): 16 propellant canisters in 12 s from a block of ice, its hydrogen let go. **The plastic
+  works**: 32 plastic from 2 soot sand in 10 s, twice the reactor's yield. Canisters press from plastic too, so a fleet needs no aluminium.
+- Rejected: the flood as stored water (a valley is 20,000 columns, and it would drain into every hole for good).
+- shortcut: a flood nobody has the ground loaded for harms nothing, as an eruption's lava.
+
 ### Venus, a hot planet with live air [0567, 2026-12-22]
 The developer's call: Venus as a world to stand on, her air real (Jupiter's stayed faked until 2026-12-23). Generation 34 adds her as the last row
 of `data/bodies.toml`; worlds made before load without her, unchanged. No save or protocol change.

@@ -90,6 +90,7 @@ mod upscale;
 mod aurora;
 mod quakes;
 mod vents;
+mod floods;
 mod view;
 mod water;
 #[cfg(test)]

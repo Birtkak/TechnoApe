@@ -47,6 +47,7 @@ mod saves;
 mod crowd;
 mod pipe_liquids;
 mod ticks;
+mod titan;
 mod falling;
 mod faults;
 mod tide;

@@ -530,6 +530,46 @@ gradient = [[0.0, "lamp light"], [0.4, "copper light"], [1.0, "copper dark"]]
 glow = 3.0
 noise = { strength = 1.5, scale = 2.0, speed = 1.0 }
 
+# an ice volcano (engine vents.rs `ice_vents`): slush thrown up, slow to come down in a weak pull, and the frost that boils off it
+[[effect]]
+name = "slush fountain"
+rate = 21
+start = "cone"
+angle = 16
+speed = [7.0, 14.0]
+gravity = 0.35
+drag = 0.15
+ground = "die"
+life = [3.0, 6.0]
+size = [0.35, 0.95]
+look = "square"
+gradient = [[0.0, "ice slush white"], [0.5, "ice slush light"], [1.0, "ice slush shade"]]
+spin = 2.0
+
+[[effect]]
+name = "slush mist"
+rate = 9
+start = "box"
+box = [6.0, 1.0, 6.0]
+speed = [0.4, 1.6]
+up = 5.0
+gravity = 0.0
+rise = 1.2
+spread = 1.4
+drag = 0.3
+life = [7.0, 11.0]
+size = [6.0, 11.0]
+size_curve = [[0.0, 0.5], [0.3, 1.3], [1.0, 3.5]]
+shrink = 0.1
+look = "square"
+face = "puff"
+gradient = [[0.0, "ice slush white"], [1.0, "ice slush light"]]
+noise = { strength = 1.6, scale = 8.0, speed = 0.3 }
+
+[[group]]
+name = "slush eruption"
+rows = ["slush mist", "slush fountain"]
+
 [[group]]
 name = "eruption"
 rows = ["ash plume", "lava fountain", "eruption glow"]

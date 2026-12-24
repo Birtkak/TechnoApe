@@ -101,6 +101,7 @@ mod cranes;
 mod starts;
 mod lightning;
 mod vents;
+mod floods;
 mod tide;
 mod weight;
 pub use replay::*;
@@ -476,6 +477,8 @@ struct Client {
     crust: Option<(Block, u32)>,
     /// The vent whose area it is in, by body and vent (`run_vents`): told as it comes in.
     vent: Option<(usize, usize)>,
+    /// The valley that floods on whose ground it is, by body and valley (`run_floods`): told as it comes in.
+    valley: Option<(usize, usize)>,
     sent_rad: Option<(u32, u32, Option<(bool, u32)>)>,
     /// What a giant's radiation belts give in the open where the player is, mSv a second (`radiation::belts`, once a second), and whether they
     /// were told of them.
@@ -597,6 +600,8 @@ pub struct Server {
     dust_phase: HashMap<usize, u32>,
     /// Each vent's eruption and its phase when last looked at, by body and vent (`run_vents`).
     vent_phase: HashMap<(usize, usize), (u64, engine::vents::Phase)>,
+    /// Each valley's flood and its phase, the same way (`run_floods`).
+    flood_phase: HashMap<(usize, usize), (u64, engine::floods::Phase)>,
     /// A sleep asked for on a bed (`/sleep`): its hours, the asker's id and the ids of the players who said yes.
     /// It ends when the asker leaves the bed; a new /sleep replaces it.
     sleep_vote: Option<(u32, u32, Vec<u32>)>,

@@ -107,6 +107,7 @@ impl Server {
             storm_phase: None,
             dust_phase: Default::default(),
             vent_phase: Default::default(),
+            flood_phase: Default::default(),
             sleep_vote: None,
             sleeping: None,
             warp: 1,

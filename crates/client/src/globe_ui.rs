@@ -1184,6 +1184,7 @@ impl App {
         if marks {
             self.vents_draw(p, &at);
             self.quake_draw(p, &at);
+            self.floods_draw(p, &at);
         }
         // the other players on this body, small and white with their names
         for o in &g.others {

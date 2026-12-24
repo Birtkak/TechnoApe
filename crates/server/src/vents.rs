@@ -18,7 +18,7 @@ impl Server {
             return;
         }
         for b in 1..self.world.bodies.len() {
-            if self.world.loaded(b) && !self.world.vents(b).is_empty() && !self.world.quiet.contains_key(&(b as u16)) {
+            if self.world.loaded(b) && !(self.world.vents(b).is_empty() && self.world.valleys(b).is_empty()) && !self.world.quiet.contains_key(&(b as u16)) {
                 self.judge_vents(b);
             }
             for k in 0..if self.world.loaded(b) { self.world.vents(b).len() } else { 0 } {
@@ -30,11 +30,12 @@ impl Server {
                 match now {
                     Phase::Stirs if was != now => {
                         let r = self.world.bodies[b].radius;
+                        let ice = self.world.ice_vents(b);
                         let secs = (e.start - self.world.time).min(WARN_S).max(0.0);
                         for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == b) {
                             let far = v.far((c.phys.pos - self.world.bodies[b].centre).normalize_or_zero(), r);
                             if far < TOLD_M {
-                                c.tell(warning(&v, far, secs));
+                                c.tell(warning(&v, ice, far, secs));
                             }
                         }
                     }
@@ -67,6 +68,7 @@ impl Server {
             let at = self.world.vent_at(c.phys.pos).map(|(b, k, _)| (b, k));
             if let Some((b, k)) = at.filter(|_| at != c.vent && !c.spectator) {
                 let what = match self.world.vents(b)[k].kind {
+                    Kind::Lava if self.world.ice_vents(b) => "An ice volcano: slush comes up here at times",
                     Kind::Lava => "Lava comes up here at times",
                     Kind::Sinks => "The crust sinks here at times",
                     Kind::Slips(_) => "The ground slips here at times",
@@ -91,7 +93,8 @@ impl Server {
         for d in cells.chain(parked).map(|p| (p - body.centre).normalize_or_zero()) {
             vents.iter().zip(&mut quiet).for_each(|(v, q)| *q |= v.far(d, body.radius) < v.reach + 8.0);
         }
-        let quiet: Vec<[f64; 3]> = vents.iter().zip(quiet).filter(|q| q.1).map(|q| q.0.dir.to_array()).collect();
+        let mut quiet: Vec<[f64; 3]> = vents.iter().zip(quiet).filter(|q| q.1).map(|q| q.0.dir.to_array()).collect();
+        quiet.extend(self.judge_floods(b));
         let told = !quiet.is_empty();
         self.world.quiet.insert(b as u16, quiet);
         if told {
@@ -123,13 +126,14 @@ impl Server {
 }
 
 /// What a player `far` m from vent `v` is told as it stirs, `secs` s ahead.
-fn warning(v: &Vent, far: f64, secs: f64) -> Notice {
+fn warning(v: &Vent, ice: bool, far: f64, secs: f64) -> Notice {
     let what = match v.kind {
+        Kind::Lava if ice => "An ice volcano erupts",
         Kind::Lava => "A vent erupts",
         Kind::Sinks => "The crust sinks",
         Kind::Slips(_) => "The ground slips",
         Kind::Cracks(_) => "The ice cracks open",
     };
     let (tone, todo) = if far < v.reach { (Tone::Bad, "Leave its ring on the map now".to_string()) } else { (Tone::Info, format!("{far:.0} m from here. You are safe")) };
-    Notice::new(tone, "vent", format!("{what} in {secs:.0} s"), todo)
+    Notice::new(tone, "vent", if secs < 100.0 { format!("{what} in {secs:.0} s") } else { format!("{what} in {:.0} minutes", (secs / 60.0).ceil()) }, todo)
 }

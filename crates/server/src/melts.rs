@@ -64,7 +64,7 @@ impl Server {
     /// builds; save `forming` if met.
     pub(super) fn burn_builds(&mut self, hit: Block, up: DVec3, from: f64, to: f64) {
         let b = self.world.bodies[hit.body as usize].clone();
-        let rock = BLOCKS.id("basalt");
+        let rock = b.molten()[2];
         let mut edits = Vec::new();
         for (k, cells) in self.world.edits.iter().filter(|(k, _)| k.body == hit.body) {
             // a chunk off the ring is passed over whole (a chunk's diagonal and the grid's stretch: 2 chunks either side)

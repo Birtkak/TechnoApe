@@ -18,6 +18,8 @@ const LOOK: u64 = 20;
 const SURE: u64 = 4 * TICK_HZ as u64;
 /// A driver who says nothing this many ticks has let go of the wheel.
 const SILENT: u64 = 20;
+/// How near a player must be for a boat nobody drives to ride the waves, m.
+const AFLOAT_M: f64 = 200.0;
 /// This many ticks unmoved it rests.
 const REST: u32 = 20;
 
@@ -254,8 +256,10 @@ impl Server {
                 // (one that swims goes any way it likes; out of the water it falls, or drags itself over what it stands on)
                 let swims = !row.rolls && self.world.fluid_surface(r.at.pos + up * 0.9).is_some();
                 let side = went.reject_from(up).length();
-                let far = if swims { went.length() } else if row.rolls { side.hypot(went.dot(up).max(0.0)) } else { side * (depths::FAST / depths::DRAGS) + went.dot(up).max(0.0) * 50.0 };
-                let held = || swims || !row.rolls && went.dot(up) < 0.0 || went.dot(up) < 0.05 || [0.3, 1.3, 2.3].iter().any(|d| BLOCKS.solid(self.world.block(self.world.block_at(at.pos - up * *d))));
+                // (nor is a boat lifted and let down by waves)
+                let boat = !row.rolls && row.hold.is_none();
+                let far = if boat { side } else if swims { went.length() } else if row.rolls { side.hypot(went.dot(up).max(0.0)) } else { side * (depths::FAST / depths::DRAGS) + went.dot(up).max(0.0) * 50.0 };
+                let held = || boat || swims || !row.rolls && went.dot(up) < 0.0 || went.dot(up) < 0.05 || [0.3, 1.3, 2.3].iter().any(|d| BLOCKS.solid(self.world.block(self.world.block_at(at.pos - up * *d))));
                 if at.sound() && far <= r.allow && held() && self.world.frame_at(at.pos) == self.world.frame_at(r.at.pos) && (row.clear)(&self.world, r.at.pos, at.pos) {
                     r.allow -= far;
                     r.battery = (r.battery - if row.rolls || swims { far } else { side }).max(0.0);
@@ -347,10 +351,13 @@ impl Server {
             r.pace = if r.empty { (r.pace - rover::ROLL * dt).max(rover::CRAWL) } else { row.fast };
             r.allow = (r.allow + r.pace * 1.4 * dt).min(r.pace.max(rover::CRAWL * 2.0) * rover::SLACK_S);
             let driven = r.seats[0].is_some() && self.tick < r.heard + SILENT;
-            if !driven && (r.still < REST || self.tick.wrapping_add(r.id as u64).is_multiple_of(LOOK)) {
+            // (one afloat is never still: it rides the waves where somebody may see it)
+            let seen = !row.floats || self.clients.iter().any(|c| c.phys.pos.distance(r.at.pos) < AFLOAT_M);
+            if !driven && seen && (r.still < REST || self.tick.wrapping_add(r.id as u64).is_multiple_of(LOOK)) {
                 let was = r.at.pos;
-                for _ in 0..3 {
-                    (row.step)(&self.world, &mut r.at, Stick { brake: true, empty: r.empty, ..Default::default() }, dt / 3.0);
+                let n = if row.floats { 1 } else { 3 };
+                for _ in 0..n {
+                    (row.step)(&self.world, &mut r.at, Stick { brake: true, empty: r.empty, ..Default::default() }, dt / n as f64);
                 }
                 r.still = if r.at.pos.distance(was) < 1e-4 { (r.still + 1).min(REST) } else { 0 };
             }
@@ -517,11 +524,11 @@ impl Server {
         for r in f {
             let kind = crafts.iter().find(|c| c.0 == r.id).and_then(|c| rover::KINDS.iter().position(|k| k.item == c.1)).unwrap_or(0) as u8;
             let range = rover::KINDS[kind as usize].range;
-            if !r.at.sound() || !(0.0..=range).contains(&r.battery) || r.id == 0 || r.id > i32::MAX as u32 || self.rovers.list.iter().any(|o| o.id == r.id) {
+            if !r.at.sound() || !(0.0..).contains(&r.battery) || r.id == 0 || r.id > i32::MAX as u32 || self.rovers.list.iter().any(|o| o.id == r.id) {
                 continue;
             }
             let aboard = r.aboard.filter(|a| a.1.sound() && self.world.rigid.get(a.0).is_some());
-            self.rovers.list.push(Rover { lamp: r.lamp, aboard, ..Rover::new(r.id, kind, r.at, r.battery) });
+            self.rovers.list.push(Rover { lamp: r.lamp, aboard, ..Rover::new(r.id, kind, r.at, r.battery.min(range)) });
             if r.rack.iter().any(Option::is_some) {
                 let mut slots = r.rack.clone();
                 slots.resize(items::CHEST_SLOTS, None);
