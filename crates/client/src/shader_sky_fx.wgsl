@@ -700,7 +700,7 @@ fn gi_rings(i: u32, o: vec3f, d: vec3f, s: vec3f, rr: f32, px: f32) -> GiantSeen
     let away = acos(clamp(-c, -1.0, 1.0));
     let spot = 1.0 + 0.55 * exp(-away * 22.0) + 0.25 * exp(-away * 3.5);
     // (a little gets through even the thickest, from grain to grain)
-    var l = vec3f(mix(1.2 * through + 0.05 * a, 2.5 * back * spot + a * flash * 5.0, lit_side));
+    var l = vec3f(mix(1.2 * through + 0.05 * a, 1.2 * back * spot + a * flash * 4.0, lit_side));
     l += a * exp(-tau * 6.0) * 1.6 * dust_glow(c);
     // the fingers of dust: dark against the ice, bright before the sun
     let much = g.giants[i].ring_more[e.k].z;
@@ -708,7 +708,7 @@ fn gi_rings(i: u32, o: vec3f, d: vec3f, s: vec3f, rr: f32, px: f32) -> GiantSeen
         let sp = much * ring_spokes(i, e.k, r, turns, q, s);
         l = l * (1.0 - 0.42 * sp * smoothstep(0.5, -0.3, c)) + sp * 0.5 * dust_glow(c);
     }
-    l = mix(l, vec3f(a * (0.5 + 24.0 * dust_glow(c))), e.dust);
+    l = mix(l, vec3f(a * (0.5 + 14.0 * dust_glow(c))), e.dust);
     // the planet's shadow over them; its own night side shines on them a little
     l *= 0.012 + 0.988 * ring_sun(q, s);
     out.l = col * l * g.sun_col.rgb * there;
@@ -748,7 +748,7 @@ fn gi_dust(i: u32, o: vec3f, d: vec3f, s: vec3f, rr: f32, px: f32, far: f32) -> 
         }
         l += g.giants[i].ring_col[k].rgb * sum * step * e.z / (1.77 * thick) * 1.875;
     }
-    return l * (0.5 + 24.0 * dust_glow(dot(d, s))) * g.sun_col.rgb;
+    return l * (0.5 + 14.0 * dust_glow(dot(d, s))) * g.sun_col.rgb;
 }
 
 // giant i along d (`g.giants`): its cloud tops and its rings, the nearer over the other

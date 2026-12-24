@@ -127,7 +127,7 @@ pub fn near(world: &World, eye: DVec3, going: Going, look: Option<(DVec3, f64)>,
                             if along >= 0.0 { 1.0 } else { smooth(0.985, 1.015, (at - s * along).length() / big) }
                         };
                         // (rocks.wgsl's light is for asteroids dark as coal)
-                        let shade = (0.40 * (0.75 + 0.5 * dice.next()) * (0.04 + 0.96 * sun)) as f32;
+                        let shade = (0.70 * (0.75 + 0.5 * dice.next()) * (0.04 + 0.96 * sun)) as f32;
                         let rock = Rock {
                             id: Id { belt: RING, class: class as u8, room: I64Vec3::new((b as i64) << 32 | k, slot, layer) },
                             at,

@@ -64,8 +64,9 @@ fn fs_rock(i: Out) -> GOut {
     // lit as a round rock whose cubes still show: its skin's own way for the most, each face's for the rest
     let lit = max(dot(i.skin, r.sun.xyz), 0.0) * 0.7 + max(dot(i.normal, r.sun.xyz), 0.0) * 0.3;
     var o: GOut;
+    // (a ring's ice has light from all the ice round it, also on its dark side)
     // (the bounce light is left out, albedo 0: nothing stands near it; the stars' light keeps its dark side off black)
-    o.direct = vec4f(i.col * i.shade * (r.light.rgb * lit + r.light.w), 1.0);
+    o.direct = vec4f(i.col * i.shade * (r.light.rgb * (lit + 0.16 * step(1e-6, i.flash.w)) + r.light.w), 1.0);
     o.albedo = vec4f(0.0, 0.0, 0.0, 1.0);
     // clean ice: each cube's face a little mirror of its own tilt, white where it throws the sun at the eye
     if (i.flash.w > 0.0 && lit > 0.0) {
