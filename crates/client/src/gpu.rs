@@ -1547,6 +1547,8 @@ pub(crate) struct Gpu {
     pub(crate) capture: Option<wgpu::Buffer>,
     pub(crate) adapter_name: String,
     pub(crate) backend: String,
+    /// The rocks between the worlds.
+    pub(crate) rocks: crate::rocks::RocksGpu,
 }
 
 /// The compiled pipelines kept on disk between runs (`cache/pipelines-<adapter>.bin`): the driver's own disk cache
@@ -2722,6 +2724,7 @@ impl Gpu {
         });
         // (after the sea's: the same fragment shader, from the cache)
         let water_pipeline = liquid("vs_water", "fs_water", None, false, GreaterEqual);
+        let rocks = crate::rocks::RocksGpu::new(&device, &queue, pc);
         let up = crate::upscale::Upscale::new(&maker, format, pc);
         let fsr = Default::default();
         let dlss = crate::dlss::Kept::new(&adapter);
@@ -2780,6 +2783,7 @@ impl Gpu {
             far_buf,
             ecl_buf,
             fx_pipeline,
+            rocks,
             shade_pipeline,
             mquads,
             mpieces,

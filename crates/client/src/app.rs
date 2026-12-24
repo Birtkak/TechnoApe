@@ -387,6 +387,8 @@ pub(crate) struct App {
     pub(crate) far_sky: crate::globe::FarSky,
     /// Rain and snow round the camera, lightning and thunder (ADR 0076).
     pub(crate) fall: crate::weather::Fall,
+    /// The rocks between the worlds, as the last frame saw them.
+    pub(crate) rocks: crate::rocks::Rocks,
     /// The clouds of a gas planet round the camera, their lightning and thunder.
     pub(crate) deep: crate::deep::Look,
     /// The flames on the burning cells nearest the camera (fire that spreads, ADR 0286).
