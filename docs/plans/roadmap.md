@@ -248,6 +248,9 @@ chiselling, voltage tiers but the pole line's, AI players except as play-testing
 - **The developer's direction past the elevator** (2026-12-22): a **Dyson swarm**, then **antimatter**, the last rung of the fuel ladder:
   Mars in 3 minutes, Jupiter in 6, a future Neptune in 12 (30 on fusion). What makes the antimatter is the developer's to work
   out (2026-12-23): do not assume the swarm does.
+- **Hot black ice from Uranus and Neptune** (the developer, 2026-12-24: yes, for a later build): superionic ice, water squeezed so hard deep
+  inside them that it stays solid at thousands of degrees, and black. A late-game material. Both are only air in the game, and a ship stops long before
+  anything solid. Open: what it is for, and how it is got. *Suggested, not chosen:* a probe lowered on a very long cable, or a huge press on Terra.
 - **Two more star systems** (`lore.md`): Alpha Centauri, then the Indigenti's star. Nothing goes faster than light before the way to
   that third system, which is the full endgame (the developer, 2026-12-22).
 
