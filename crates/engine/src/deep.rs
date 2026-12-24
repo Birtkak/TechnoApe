@@ -45,8 +45,24 @@ pub struct Deep {
     pub gust: f64,
     /// Its great storm, if it has one.
     pub storm: Option<Storm>,
+    /// The colours of its clear gas.
+    pub hue: Hue,
     /// Its decks of cloud, the highest first.
     pub deck: Vec<Deck>,
+}
+
+/// The colours of a gas planet's clear gas, linear red, green and blue (client deep.wgsl).
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Hue {
+    /// What it gives back of the light: high over the clouds, among the top ones, and from some 1,600 m down.
+    pub high: [f32; 3],
+    pub mid: [f32; 3],
+    pub low: [f32; 3],
+    /// The sky's round one who is in it.
+    pub sky: [f32; 3],
+    /// How much of the sunlight it takes a metre of depth: what it takes least is the light left far down.
+    pub takes: [f32; 3],
 }
 
 /// A storm that never ends: an oval that turns with the planet, its winds round it.
@@ -101,6 +117,8 @@ impl Deep {
         let ok = |what: &str, good: bool| if good { Ok(()) } else { Err(format!("deep: {what}")) };
         let all = [self.pa, self.t, self.molar, self.cp].into_iter().chain(self.deck.iter().flat_map(|d| [d.from, d.to, d.thick as f64])).chain(self.storm.iter().flat_map(|s| [s.at[0], s.at[1], s.half[0], s.half[1]]));
         ok("every number is finite", all.into_iter().all(f64::is_finite))?;
+        ok("a hue's colours are 0 to 1", [self.hue.high, self.hue.mid, self.hue.low, self.hue.sky].iter().flatten().all(|c| (0.0..=1.0).contains(c)))?;
+        ok("a hue takes 0 to 0.1 of the light a metre", self.hue.takes.iter().all(|c| (0.0..=0.1).contains(c)))?;
         ok("pa, molar and cp are over 0", self.pa > 0.0 && self.molar > 0.0 && self.cp > 0.0)?;
         ok("t is over absolute zero, C", self.t > -T0K)?;
         ok("cp is more than the gas constant over its molar mass", self.cp * self.molar > R_GAS)?;

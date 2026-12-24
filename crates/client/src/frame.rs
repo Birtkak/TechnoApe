@@ -467,8 +467,8 @@ impl App {
         // under an air so thick that its cloud never opens (Venus's): an orange sky, no sun in it, the land gone in it soon
         let (sky_c, dust_sun, dust_sky, grey) = thick.unwrap_or(&VENUS).sky(sky_c, (dust_sun, dust_sky, grey), day, murk);
         // in a gas planet's clouds: ever browner and darker with depth, until the gas glows itself
-        let gas_air = self.world.deep_at(p.pos).filter(|_| !title);
-        let (sky_c, dust_sun, dust_sky, grey) = gas_air.map_or((sky_c, dust_sun, dust_sky, grey), |a| crate::deep::sky(sky_c, (dust_sun, dust_sky, grey), day, &a));
+        let gas_air = self.world.deep_at(p.pos).filter(|_| !title).and_then(|a| Some((self.world.rows[a.body].deep.as_ref()?.hue, a)));
+        let (sky_c, dust_sun, dust_sky, grey) = gas_air.map_or((sky_c, dust_sun, dust_sky, grey), |(hue, a)| crate::deep::sky(sky_c, (dust_sun, dust_sky, grey), day, &hue, &a));
         let sky_c = sky_c + Vec3::new(0.30, 0.065, 0.014) * ember * air;
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
         let fill = sky_c * 0.35 + Vec3::splat(0.01);
@@ -609,7 +609,7 @@ impl App {
             .filter(|&i| !title && i == cf && self.world.bodies[i].gas && self.args.get("deep", 1) != 0)
             .map(|i| self.deep.gpu(&self.world, i, cams[i].0, cams[i].1, Vec3::new(ctrs[i][0], ctrs[i][1], ctrs[i][2])))
             .next()
-            .unwrap_or([[0.0; 4]; 12]);
+            .unwrap_or([[0.0; 4]; 15]);
         let veil = self.veil([ctrs[0][0], ctrs[0][1], ctrs[0][2]], fogged, if fog == 0.0 { bow } else { 0.0 }, haze, sun_light, sun_h);
         // the monolith's light in the air round it (post.wgsl `aura`), stronger as the sky darkens; `aura=0`: none, to compare
         let aura = self.world.monolith_line().filter(|_| fog == 0.0 && self.args.get("aura", 1) != 0).map_or([[0.0; 4]; 4], |(foot, top)| {
