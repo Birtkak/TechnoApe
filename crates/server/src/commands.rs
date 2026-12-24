@@ -1098,6 +1098,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 format!("{n} blocks set alight within {r} m")
             }
             // (another world's vents go by the clock: where the next one is due, and when)
+            Some("erupt") if self.world.frame_at(self.clients[i].phys.pos) == engine::world::INERTIAL => "you are between two worlds: nothing erupts here".into(),
             Some("erupt") if self.world.frame_at(self.clients[i].phys.pos) != 0 => {
                 let b = self.world.frame_at(self.clients[i].phys.pos);
                 let due = (0..self.world.vents(b).len()).filter_map(|k| Some((k, self.world.vent_now(b, k)?.0))).map(|(k, e)| {
