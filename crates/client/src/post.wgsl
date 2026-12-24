@@ -62,7 +62,7 @@ struct Post {
     // the stroke of lightning, from the camera, and its light
     // and the colours of its clear gas: what it takes of the light a metre of depth, and what it gives back high over the clouds, among
     // the top ones, and far down
-    deep: array<vec4f, 30>,
+    deep: array<vec4f, 32>,
     // the jets of the nearest world's geysers (plume.wgsl)
     jets: array<vec4f, 65>,
     // the air's veil (ADR 0633, frame.rs `veil`): the planet's centre from the camera and the radius the

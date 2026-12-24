@@ -181,6 +181,9 @@ fun of this game will be exploring new worlds and enjoying the alien looks". Eve
   them, sparks along the lines where currents meet, and the bed is blocky ground with glowing cracks. Each planet has its own colours.
 - **The bands and the great storm move** (`gi_bands`): the disc's eddies ride the same winds as the air, in two sets that fade into each other every 240 s, so nothing
   is drawn out to threads; the storm turns in some two minutes at its rim, and the bands part round it.
+- **In the great storm it rages** (`Deep::rage`; the developer judges whether it is intense enough): whoever hangs in it is carried along, so nothing seemed to
+  move. Now short hard gusts throw him about, torn cloud and hail overtake him at 85 m/s, forked lightning strikes within 280 m about every 1.5 s, the
+  view shakes and rolls up to 5 degrees, and it howls. Its eye is calmer. `/goto jupiter storm` goes there.
 - **Not built:** black ice, diamonds or metal as things to take home, and anything that lives or stands down there.
 
 ### Saturn, her rings and her seven round moons (ADR 0653, 2026-12-23)

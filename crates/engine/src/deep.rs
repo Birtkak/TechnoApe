@@ -31,6 +31,9 @@ pub const HULL_PA: f64 = 1.0e6;
 /// How much faster the bands blow deep down than at the cloud tops (the Galileo probe met a wind that doubled in its first 60 km),
 /// and at what depth, m.
 const DEEPER: (f64, f64) = (0.6, 1500.0);
+/// How far over the cloud tops the great storm begins to rage, and how far under the lowest clouds it is over, m.
+const RAGE_OVER: f64 = 150.0;
+const RAGE_UNDER: f64 = 600.0;
 /// The share of the winds left where the gas is pressed to a liquid.
 const STILL: f64 = 0.04;
 
@@ -176,6 +179,8 @@ pub struct Here {
     pub vel: DVec3,
     /// The share it takes things along by: 1 in the thick of it, 0 where it ends.
     pub share: f64,
+    /// How the planet's great storm rages here: 1 where its winds are fastest, 0 out of it (`Deep::rage`).
+    pub rage: f64,
 }
 
 impl Deep {
@@ -265,6 +270,29 @@ impl Deep {
         }
     }
 
+    /// Where `d` (a unit, in axes that turn with the planet) lies in its great storm: from the storm's middle, in its half widths and heights.
+    fn in_storm(&self, d: DVec3) -> Option<(Storm, DVec2, DVec2)> {
+        let s = self.storm?;
+        let (at, half) = (DVec2::from(s.at) * TAU / 360.0, DVec2::from(s.half) * TAU / 360.0);
+        let turn = (d.y.atan2_same(d.x) - at.x) / TAU;
+        Some((s, half, DVec2::new((turn - turn.round()) * TAU * at.y.cos_same(), d.z.clamp(-1.0, 1.0).asin_same() - at.y) / half))
+    }
+
+    /// How the great storm rages at `d` `depth` m under the cloud tops, 0 to 1: a wall of racing cloud round a calmer eye, from
+    /// just over the tops to under the thunder clouds.
+    pub fn rage(&self, d: DVec3, depth: f64) -> f64 {
+        let ease = |x: f64| x.clamp(0.0, 1.0).powi(2) * (3.0 - 2.0 * x.clamp(0.0, 1.0));
+        let foot = self.deck.last().map_or(0.0, |k| k.to);
+        let deep = ease((depth + RAGE_OVER) / RAGE_OVER) * (1.0 - ease((depth - foot) / RAGE_UNDER));
+        if deep <= 0.0 {
+            return 0.0;
+        }
+        self.in_storm(d).map_or(0.0, |(_, _, x)| {
+            let s = x.length();
+            deep * (0.3 + 0.7 * ease(s / 0.35)) * (1.0 - ease((s - 1.0) / 0.5))
+        })
+    }
+
     /// The wind at `d` (from the planet's middle, a unit, in axes that turn with it), `depth` m under the cloud tops, `r` m from the middle,
     /// at time `t`: against the planet's own turning, in those axes, m/s.
     pub fn wind(&self, d: DVec3, r: f64, depth: f64, t: f64) -> DVec3 {
@@ -274,10 +302,7 @@ impl Deep {
         let thick = self.layer.first().map_or(0.0, |l| ((depth - l.from) / l.ease + 1.0).clamp(0.0, 1.0));
         let calm = 1.0 - (1.0 - STILL) * thick * thick * (3.0 - 2.0 * thick);
         let mut v = east * self.band(d.z) * (1.0 + DEEPER.0 * (depth / DEEPER.1).clamp(0.0, 1.0));
-        if let Some(s) = self.storm {
-            let (at, half) = (DVec2::from(s.at) * TAU / 360.0, DVec2::from(s.half) * TAU / 360.0);
-            let turn = (d.y.atan2_same(d.x) - at.x) / TAU;
-            let x = DVec2::new((turn - turn.round()) * TAU * at.y.cos_same(), d.z.clamp(-1.0, 1.0).asin_same() - at.y) / half;
+        if let Some((s, half, x)) = self.in_storm(d) {
             // (fastest where its rim is, still in its eye, gone two of its widths out)
             let s2 = x.length_squared();
             if s2 < 9.0 {
@@ -291,10 +316,18 @@ impl Deep {
         let p = d * r;
         let storms = self.deck.iter().find(|k| k.lightning).map_or(0.0, |k| 1.0 - ((depth - 0.5 * (k.from + k.to)) / (k.to - k.from)).abs().min(1.0));
         let v = v * calm;
-        let gust = calm * self.gust * (0.4 + 0.6 * storms) * (depth / 150.0 + 0.6).clamp(0.0, 1.0);
+        let rage = self.rage(d, depth);
+        let gust = calm * self.gust * (0.4 + 0.6 * storms + rage) * (depth / 150.0 + 0.6).clamp(0.0, 1.0);
         let wave = |a: DVec3, metres: f64, secs: f64, from: f64| (TAU * (p.dot(a) / metres + t / secs + from)).sin_same();
         let (a, b, c) = (wave(DVec3::new(0.6, 0.8, 0.0), 710.0, 37.0, 0.0), wave(DVec3::new(-0.48, 0.36, 0.8), 430.0, 23.0, 0.3), wave(DVec3::new(0.64, -0.48, 0.6), 270.0, 13.0, 0.7));
-        v + (d * (0.6 * a + 0.4 * c) + east * (0.5 * b + 0.3 * c) + north * (0.5 * b - 0.3 * a)) * gust
+        // (in the great storm short hard ones on top, which throw one about)
+        let hit = if rage > 0.0 {
+            let (e, f) = (wave(DVec3::new(0.8, 0.0, 0.6), 130.0, 4.1, 0.1), wave(DVec3::new(0.0, 0.6, -0.8), 90.0, 2.7, 0.6));
+            (d * (e * f) + east * (0.6 * f) + north * (0.6 * e)) * (rage * self.gust)
+        } else {
+            DVec3::ZERO
+        };
+        v + (d * (0.6 * a + 0.4 * c) + east * (0.5 * b + 0.3 * c) + north * (0.5 * b - 0.3 * a)) * gust + hit
     }
 
     /// The speed `v` of a thing in this air after `dt` s of its drag, if the air of `rho` kg/m3 moves at `air`: `cda` m2 of it against `kg`.
@@ -325,15 +358,23 @@ impl World {
             let (s, c) = a.sin_cos_same();
             DVec3::new(v.x * c - v.y * s, v.x * s + v.y * c, v.z)
         };
-        let wind = to(deep.wind(to(d, -a), r, -over, self.time), a);
+        let turned = to(d, -a);
+        let wind = to(deep.wind(turned, r, -over, self.time), a);
         let share = crate::world::air_left(over);
-        Some(Here { body, over, pa, t, rho, vel: DVec3::Z.cross(p - b.centre) * spin + wind, share })
+        Some(Here { body, over, pa, t, rho, vel: DVec3::Z.cross(p - b.centre) * spin + wind, share, rage: deep.rage(turned, -over) })
     }
 
     /// How fast gas body `b` turns, rad/s, and how far it has turned now (its row's `day`; its frame stands still, `Body::day`).
     pub fn gas_turn(&self, b: usize) -> (f64, f64) {
         let Some(day) = self.rows.get(b).and_then(|r| r.day).map(|d| d * crate::sky::DAY) else { return (0.0, 0.0) };
         (TAU / day, (TAU * self.time.rem_euclid(self.sky.repeat) / day).rem_euclid(TAU))
+    }
+
+    /// The way from the middle of gas body `b` to where its great storm rages most now (a unit, in its frame); None without one.
+    pub fn storm_way(&self, b: usize) -> Option<DVec3> {
+        let s = self.rows.get(b)?.deep.as_ref()?.storm?;
+        let (lon, lat) = (s.at[0].to_radians() + self.gas_turn(b).1, (s.at[1] + 0.7 * s.half[1]).to_radians());
+        Some(DVec3::new(lon.cos() * lat.cos(), lon.sin() * lat.cos(), lat.sin()))
     }
 
     /// How far from the middle of gas body `b` nothing sinks any deeper, m: its row's bed, or where its gas is pressed to liquid metal
@@ -457,6 +498,13 @@ mod tests {
             d.wind(u, 46_000.0, 0.0, 0.0).dot(DVec3::Z.cross(u).normalize())
         };
         assert!(v(s.half[1]) < -60.0 && v(-s.half[1]) > 60.0, "{} {}", v(s.half[1]), v(-s.half[1]));
+        // it rages in the storm, most out from its eye, and nowhere else
+        let rage = |dlat: f64, depth: f64| {
+            let (lon, lat) = (s.at[0].to_radians(), (s.at[1] + dlat).to_radians());
+            d.rage(DVec3::new(lon.cos() * lat.cos(), lon.sin() * lat.cos(), lat.sin()), depth)
+        };
+        assert!(rage(0.7 * s.half[1], 100.0) > 0.99 && rage(0.0, 100.0) < 0.35);
+        assert_eq!((rage(2.0 * s.half[1], 100.0), rage(0.7 * s.half[1], -500.0), rage(0.7 * s.half[1], 5000.0)), (0.0, 0.0, 0.0));
         // and nowhere is it more than a storm
         for k in 0..4000 {
             let u = DVec3::new((k as f64 * 1.7).sin(), (k as f64 * 2.3).cos(), (k as f64 * 0.013).sin()).normalize();

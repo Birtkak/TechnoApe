@@ -14,11 +14,21 @@ const WRAP: f64 = 16384.0;
 const STROKE_S: f64 = 1.3;
 const STROKES: f64 = 0.4;
 const STROKE_M: f64 = 1400.0;
+/// The same in a planet's great storm, all round and near.
+const RAGE_S: f64 = 0.9;
+const RAGES: f64 = 0.62;
+const RAGE_M: f64 = 280.0;
+const RAGES_FROM: f64 = 0.25;
 const SOUND: f64 = 900.0;
 
 /// `u.deep`'s rows: the air's, and from `LOW` on what is under the clouds (low.wgsl), four to a layer after its first three.
-pub type Gpu = [[f32; 4]; LOW + 3 + 4 * LAYERS];
+pub type Gpu = [[f32; 4]; STORM + 2];
 const LOW: usize = 15;
+/// The great storm round the eye (deep.wgsl `dp_race`): which way it blows and how it rages, and how far it has gone by.
+const STORM: usize = LOW + 3 + 4 * LAYERS;
+/// How fast its torn cloud and hail pass one who is carried along in it, m/s, and the tile its noise starts again after, m (`RC_WRAP`).
+const RACE: f64 = 85.0;
+const RACE_WRAP: f64 = 8192.0;
 /// How fast the drops and gems fall down there, m/s.
 const FALLS: (f64, f64) = (14.0, 5.0);
 /// The layers' clock starts again after so many seconds (low.wgsl `LO_CLOCK`: unseen but in how a gem lies).
@@ -32,6 +42,8 @@ pub struct Look {
     was: Option<(DVec3, f64)>,
     /// How far what falls under the clouds has fallen, m up from where it is now.
     fell: DVec3,
+    /// How far the great storm has gone by, m along its wind, up and aside.
+    raced: DVec3,
     /// The stroke last heard.
     heard: i64,
     /// Thunder to come: the clock then, and how far off it struck, m.
@@ -75,16 +87,17 @@ pub fn sky(sky: Vec3, (sun, amb, grey): (f32, f32, f32), day: f32, deep: &Deep, 
 
 /// The stroke of lightning in the thunder clouds under way at time `t`: its number, when it struck, and where, m east and north of
 /// the eye and 0 to 1 up its deck.
-fn stroke(t: f64) -> Option<(i64, f64, [f64; 3])> {
-    let n = (t / STROKE_S).floor();
+fn stroke(t: f64, rage: bool) -> Option<(i64, f64, [f64; 3])> {
+    let (every, share, most) = if rage { (RAGE_S, RAGES, RAGE_M) } else { (STROKE_S, STROKES, STROKE_M) };
+    let n = (t / every).floor();
     let h = |k: u64| {
         let mut z = (n as i64 as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15).wrapping_add(k.wrapping_mul(0xbf58_476d_1ce4_e5b9));
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
         ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
     };
-    let (r, a) = ((h(2) * 0.95 + 0.05).sqrt() * STROKE_M, h(3) * std::f64::consts::TAU);
-    (h(1) < STROKES).then(|| (n as i64, n * STROKE_S, [r * a.cos(), r * a.sin(), 0.25 + 0.5 * h(4)]))
+    let (r, a) = ((h(2) * 0.95 + 0.05).sqrt() * most, h(3) * std::f64::consts::TAU);
+    (h(1) < share).then(|| (n as i64, n * every, [r * a.cos(), r * a.sin(), 0.25 + 0.5 * h(4)]))
 }
 
 /// A stroke's flicker `s` seconds after it struck, 0 to 1.
@@ -95,14 +108,32 @@ fn flicker(s: f64) -> f32 {
 /// How loud the wind is in the ears of one who goes at `v` through `air`, 0 to 1: a whisper hanging in it, a howl falling through it.
 pub fn wind(air: &Here, v: DVec3) -> f32 {
     let past = (v - air.vel).length();
-    ((0.10 + past / 55.0) * air.share).min(1.0) as f32
+    ((0.10 + past / 55.0).max(0.95 * air.rage) * air.share).min(1.0) as f32
+}
+
+/// How the great storm shakes the head of one in it at time `t`, degrees of yaw, pitch and roll: slow heaves of the gusts and a fast
+/// tremble in them.
+pub fn buffet(rage: f64, t: f64) -> [f64; 3] {
+    let w = |s: f64, from: f64| (std::f64::consts::TAU * (t / s + from)).sin();
+    let gust = 0.35 + 0.65 * (0.5 + 0.3 * w(5.3, 0.0) + 0.2 * w(2.9, 0.4));
+    let k = rage * gust;
+    let fast = |a: f64, b: f64| 0.6 * w(a, 0.1) + 0.4 * w(b, 0.7);
+    [k * (0.9 * w(1.7, 0.2) + 0.28 * fast(0.093, 0.061)), k * (0.8 * w(1.3, 0.5) + 0.34 * fast(0.083, 0.057)), k * (3.6 * w(2.3, 0.0) + 1.6 * w(1.1, 0.3) + 0.4 * fast(0.11, 0.071))]
+}
+
+/// `cam` turned by `buffet`'s degrees, times `scale`.
+pub fn shaken(cam: crate::bench::Pose, by: [f64; 3], scale: f64) -> crate::bench::Pose {
+    let side = cam.fwd.cross(cam.up).normalize_or(DVec3::X);
+    let q = |a: DVec3, deg: f64| DQuat::from_axis_angle(a, (deg * scale).to_radians());
+    let turn = q(cam.up, by[0]) * q(side, by[1]) * q(cam.fwd.normalize_or(DVec3::X), by[2]);
+    crate::bench::Pose { fwd: turn * cam.fwd, up: turn * cam.up, ..cam }
 }
 
 impl Look {
     /// The shader's numbers (deep.wgsl `u.deep`) for the gas planet nearest the eye at `eye` (a place in its frame), whose axes the camera's
     /// `cam` turns into; all 0 with none near. `ctr`: its middle from the camera. `sky`: whether a sun's own light is wanted.
     pub fn gpu(&mut self, w: &World, body: usize, eye: DVec3, cam: DMat3, ctr: Vec3) -> Gpu {
-        let mut out: Gpu = [[0.0; 4]; LOW + 3 + 4 * LAYERS];
+        let mut out: Gpu = [[0.0; 4]; STORM + 2];
         let Some(deep) = w.rows.get(body).and_then(|r| r.deep.as_ref()) else { return out };
         let b = &w.bodies[body];
         let over = (eye - b.centre).length() - b.radius;
@@ -113,10 +144,19 @@ impl Look {
         // the clouds drift with the air at the eye: the noise is anchored to that, not to the stars
         let (spin, turned) = w.gas_turn(body);
         let up = (eye - b.centre).normalize_or(DVec3::Z);
-        let air = w.deep_at(eye).map_or_else(|| DVec3::Z.cross(eye - b.centre) * spin, |a| a.vel);
+        let here = w.deep_at(eye);
+        let air = here.map_or_else(|| DVec3::Z.cross(eye - b.centre) * spin, |a| a.vel);
+        // (what blows round with the planet is no wind)
+        let own = air - DVec3::Z.cross(eye - b.centre) * spin;
+        let along = (own - up * own.dot(up)).normalize_or(DVec3::Z.cross(up).normalize_or(DVec3::X));
+        let aside = up.cross(along);
+        let rage = here.map_or(0.0, |a| a.rage);
         let unturn = DMat3::from_rotation_z(-turned);
         if let Some((p, t)) = self.was.filter(|(p, t)| p.distance(eye) < 3000.0 && (0.0..2.0).contains(&(w.time - t))) {
-            self.at += unturn * ((eye - p) - air * (w.time - t));
+            let past = (eye - p) - air * (w.time - t);
+            self.at += unturn * past;
+            let gone = DVec3::new(past.dot(along) - RACE * (w.time - t), past.dot(up), past.dot(aside));
+            self.raced = (self.raced + gone).rem_euclid(DVec3::splat(RACE_WRAP));
             self.at = self.at.rem_euclid(DVec3::splat(WRAP));
             let gems = deep.layer_at(-over).is_some_and(|l| deep.layer[l.0].looks == Looks::Gems);
             let down = if gems { FALLS.1 } else { FALLS.0 } * (w.time - t);
@@ -125,6 +165,7 @@ impl Look {
             // (from its place, so a picture of one place is one picture)
             self.at = (unturn * (eye - b.centre)).rem_euclid(DVec3::splat(WRAP));
             self.fell = DVec3::ZERO;
+            self.raced = DVec3::ZERO;
         }
         self.was = Some((eye, w.time));
         let to_gas = DQuat::from_mat3(&(unturn * cam.transpose())).as_quat();
@@ -138,9 +179,13 @@ impl Look {
             let y = (up.z * 0.5 + 0.5) * c.bands.len() as f64;
             Vec3::from(c.bands[(y as usize).min(c.bands.len() - 1)])
         });
+        let storm = w.rows[body].clouds.as_ref().and_then(|c| c.storm.as_ref()).map(|s| Vec3::from(s.arms));
+        let red = deep.rage(unturn * up, 0.0) as f32;
         for (k, d) in deep.deck.iter().enumerate() {
             let col = Vec3::from(d.colour);
             let col = band.filter(|_| k == 0).map_or(col, |b| col.lerp(b, 0.6));
+            // (over and in the great storm the storm's own)
+            let col = storm.map_or(col, |s| col.lerp(s, 0.75 * red));
             out[4 + 2 * k] = [d.from as f32, d.to as f32, 1.0 / d.thick, d.cover];
             out[5 + 2 * k] = [col.x, col.y, col.z, 0.0];
         }
@@ -160,7 +205,12 @@ impl Look {
                 low[6 + 4 * k] = own(l.fine, 0.0);
             }
         }
-        if let Some((_, since, at)) = self.struck(w.time, deep, over) {
+        let wind = (cam * along).as_vec3();
+        out[STORM] = [wind.x, wind.y, wind.z, rage as f32];
+        out[STORM + 1] = [self.raced.x as f32, self.raced.y as f32, self.raced.z as f32, 0.0];
+        if let Some((n, since, at)) = self.struck(w.time, deep, over, rage) {
+            // (the bolt's own shape)
+            out[STORM + 1][3] = (n.rem_euclid(4096)) as f32;
             let east = DVec3::Z.cross(up).normalize_or(DVec3::X);
             let p = east * at[0] + up.cross(east) * at[1] + up * at[2];
             let p = (cam * p).as_vec3();
@@ -170,15 +220,19 @@ impl Look {
     }
 
     /// The stroke seen at time `t` from `over` m over the cloud tops: its number, the seconds since, and where it is from the eye, m east, north and up.
-    fn struck(&self, t: f64, deep: &Deep, over: f64) -> Option<(i64, f64, [f64; 3])> {
+    /// In the great storm (`rage`) it is all round, and level with the eye.
+    fn struck(&self, t: f64, deep: &Deep, over: f64, rage: f64) -> Option<(i64, f64, [f64; 3])> {
         let d = deep.deck.iter().find(|d| d.lightning)?;
-        let (n, at, p) = stroke(t)?;
+        let (n, at, p) = stroke(t, rage > RAGES_FROM)?;
+        if rage > RAGES_FROM {
+            return Some((n, t - at, [p[0], p[1], 160.0 * p[2] - 60.0]));
+        }
         (over < 600.0).then(|| (n, t - at, [p[0], p[1], -(d.to + (d.from - d.to) * p[2]) - over]))
     }
 
     /// The thunder due now, each how far off it struck, m.
-    pub fn thunder(&mut self, t: f64, deep: &Deep, over: f64) -> Vec<f64> {
-        if let Some((n, since, p)) = self.struck(t, deep, over).filter(|s| s.0 != self.heard) {
+    pub fn thunder(&mut self, t: f64, deep: &Deep, over: f64, rage: f64) -> Vec<f64> {
+        if let Some((n, since, p)) = self.struck(t, deep, over, rage).filter(|s| s.0 != self.heard) {
             self.heard = n;
             let far = DVec3::from(p).length();
             self.thunder.push((t - since + far / SOUND, far));
@@ -199,7 +253,7 @@ mod tests {
     }
     fn here(over: f64) -> Here {
         let (pa, t, rho) = deep().at(over, 48.75);
-        Here { body: 3, over, pa, t, rho, vel: DVec3::X * 400.0, share: engine::world::air_left(over) }
+        Here { body: 3, over, pa, t, rho, vel: DVec3::X * 400.0, share: engine::world::air_left(over), rage: 0.0 }
     }
 
     #[test]
@@ -259,16 +313,16 @@ mod tests {
         let mut last = -1;
         for k in 0..60 * 120 {
             let t = 1000.0 + k as f64 / 60.0;
-            if let Some((n, since, p)) = l.struck(t, d, -700.0) {
+            if let Some((n, since, p)) = l.struck(t, d, -700.0, 0.0) {
                 assert!((0.0..STROKE_S).contains(&since) && p[2] < 0.0 && DVec3::from(p).length() < 2000.0);
                 flashes += (n != last) as i32;
                 last = n;
             }
-            heard.extend(l.thunder(t, d, -700.0));
+            heard.extend(l.thunder(t, d, -700.0, 0.0));
         }
         assert!((20..60).contains(&flashes), "{flashes} in two minutes");
         assert!((heard.len() as i32 - flashes).abs() <= 2, "{} heard of {flashes}", heard.len());
-        assert!(l.struck(1000.0, d, 5000.0).is_none(), "none seen from space");
+        assert!(l.struck(1000.0, d, 5000.0, 0.0).is_none(), "none seen from space");
     }
 
     #[test]
@@ -276,6 +330,11 @@ mod tests {
         let a = here(-500.0);
         assert!(wind(&a, a.vel) < 0.15 && wind(&a, a.vel - DVec3::Y * 40.0) > 0.7);
         assert_eq!(wind(&here(1500.0), DVec3::ZERO), 0.0);
+        // but in the great storm it howls round one who hangs in it, and shakes the head, never far
+        assert!(wind(&Here { rage: 1.0, ..a }, a.vel) > 0.9);
+        assert_eq!(buffet(0.0, 7.0), [0.0; 3]);
+        let most = (0..6000).map(|k| buffet(1.0, k as f64 / 60.0)).fold([0.0f64; 3], |m, b| [0, 1, 2].map(|i| m[i].max(b[i].abs())));
+        assert!(most[0] < 1.5 && most[1] < 1.5 && (2.0..6.5).contains(&most[2]), "{most:?}");
     }
 
     /// The clouds stay put round an eye that drifts with the air, and go by one that does not.
