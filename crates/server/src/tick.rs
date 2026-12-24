@@ -243,6 +243,7 @@ impl Server {
                 input: None,
                 queue: VecDeque::new(),
                 acked: 0,
+                falls_told: false,
                 credit: 0,
                 creative: false,
                 spectator: false,
@@ -363,6 +364,10 @@ impl Server {
             // the recorder logs what is handled, at the tick it is handled, so a replay meets the same cap
             for _ in 0..MSGS_PER_TICK {
                 let r = self.clients[i].link.try_recv();
+                if !self.clients[i].falls_told && matches!(r, Recv::Msg(ToServer::Move { .. } | ToServer::Input(_) | ToServer::Steps { .. })) {
+                    self.clients[i].falls_told = true;
+                    self.tell_sky(i);
+                }
                 let (tick, id) = (self.tick, self.clients[i].player.id);
                 match &r {
                     Recv::Msg(m) => {
@@ -1264,11 +1269,13 @@ impl Server {
         self.fuel_loaders();
         self.show_silos();
         self.elevators();
+        self.rockets_in();
         lap.mark("chests_chutes");
         // a sleeping body whose water came or went wakes to float or fall (ADR 0341)
         if self.tick.is_multiple_of(TICK_HZ as u64) {
             let mut rigid = std::mem::take(&mut self.world.rigid);
             rigid.wake_wet(&self.world);
+            rigid.wake_blown(&self.world);
             self.world.rigid = rigid;
         }
         self.pick_up();
@@ -1710,7 +1717,8 @@ impl Server {
             let sees = |e: &Event| match e {
                 Event::Edit { .. } | Event::Fall { .. } => true,
                 // a meteorite's fireball and its impact are seen as far (bugs/2026-11-29_15-27-54)
-                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Meteoroid { at, .. } | Event::Impact { at, .. } | Event::Strike { at, .. } | Event::Crash { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
+                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Meteoroid { at, .. } | Event::Impact { at, .. } | Event::Strike { at, .. } | Event::Crash { at, .. } | Event::Shot { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
+                Event::Aboard { ship, .. } => self.world.rigid.get(*ship).is_some_and(|b| c.near(b.pos, engine::events::ERUPT_SEEN)),
                 _ if e.by() == Some(c.player.id) => true,
                 _ => match e.cell() {
                     Some(b) => near(self.world.block_centre(b)),

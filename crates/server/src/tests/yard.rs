@@ -1018,6 +1018,8 @@ fn machines_work_aboard_a_huge_ship() {
     let rod = Stack::new(item("steel ingot"), 20);
     assert_eq!((s.caught_aboard(here, rod), s.caught_aboard(here + 1, rod)), (0, 20));
     assert_eq!(count(&s, rod.item), 20);
+    // (and seen coming up to the ship)
+    assert_eq!(s.events.iter().filter(|e| matches!(e, Event::Aboard { ship: b, .. } if *b == ship)).count(), 1, "{:?}", s.events);
     s.ships[0].charge.clear();
     run(&mut s, 1.0);
     assert_eq!(s.caught_aboard(here, rod), 20, "no power, no catch");

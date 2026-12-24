@@ -215,6 +215,7 @@ impl Server {
             rooms_full: Default::default(),
             shots: Default::default(),
             lifters: Default::default(),
+            aways: Default::default(),
             findings: Vec::new(),
             carts: Vec::new(),
             cart_next: 0,

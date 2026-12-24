@@ -47,6 +47,7 @@ mod farm;
 mod roles;
 mod furnaces;
 mod goods;
+mod pods;
 mod power;
 mod shafts;
 mod signals;
@@ -374,6 +375,8 @@ struct Client {
     /// `Steps` not taken yet, by number; the number of the last one taken; how many steps it may take now.
     queue: VecDeque<(u32, Input)>,
     acked: u32,
+    /// Whether it was told what is on its way down (`pods`): once its own world stands, at its first word on where it is.
+    falls_told: bool,
     credit: i32,
     /// Creative counts nothing; survival digs into piles and places from its slots (ADR 0014, 0074).
     creative: bool,
@@ -807,6 +810,8 @@ pub struct Server {
     drills: BTreeMap<PileKey, drills::Drill>,
     /// The space elevators, the pod pads, the pods under way and the cabins on their tethers ([draft], `elevator`).
     lifters: elevator::Elevators,
+    /// The pods and rockets on their way to a pad, as the clients draw them ([draft], `pods`; not saved).
+    aways: pods::Sky,
     /// The regolith harvesters' place in their squares ([draft], `luna`; not saved).
     strips: HashMap<PileKey, luna::Strip>,
     /// The carts that stand in a station rail, by id ([draft], `carts`).

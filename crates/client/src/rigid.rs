@@ -240,7 +240,7 @@ pub(crate) fn set(world: &mut World, seen: &mut BTreeMap<u32, Seen>, told: &[(u3
 
 /// The body a thing at `pos` turned `rot` is drawn on, and both in that body's own frame: out between two bodies (a ship on its way,
 /// [draft]) a place is told in the inertial frame, and the renderer hangs every particle on a body.
-fn on_body(world: &World, pos: DVec3, rot: DQuat) -> (usize, DVec3, DQuat) {
+pub(crate) fn on_body(world: &World, pos: DVec3, rot: DQuat) -> (usize, DVec3, DQuat) {
     let (f, bi) = (world.frame_at(pos), world.nearest(pos));
     if f == bi {
         return (bi, pos, rot);
@@ -534,6 +534,7 @@ impl App {
             }
         }
         self.exhaust(now);
+        self.falls(now);
         self.vents_play();
         self.quakes_play();
         self.ocean_play();
@@ -744,16 +745,16 @@ const SMOKY: usize = 1;
 const LIT: f32 = 9.0;
 
 /// A cube of an engine's fire: where from the bell's mouth (z up the ship), its edge, its turn about the ship's axis and how burnt out it is, 0 to 1.
-struct Flame {
-    at: Vec3,
-    size: f32,
-    turn: f32,
-    age: f32,
+pub(crate) struct Flame {
+    pub(crate) at: Vec3,
+    pub(crate) size: f32,
+    pub(crate) turn: f32,
+    pub(crate) age: f32,
 }
 
 impl Flame {
     /// It drawn in the colours of `row`: of a fire at `p` turned `rot`, its place told from `origin` on slot `body`.
-    fn cube(&self, row: &fx::Row, p: DVec3, rot: DQuat, origin: DVec3, body: u32) -> FxGpu {
+    pub(crate) fn cube(&self, row: &fx::Row, p: DVec3, rot: DQuat, origin: DVec3, body: u32) -> FxGpu {
         let (axis, angle) = (rot * DQuat::from_rotation_z(self.turn as f64)).to_axis_angle();
         let col = fx::gradient_at(&row.grad, self.age).map(|x| (x.clamp(0.0, 1.0) * 255.0).round() as u32);
         let glow = ((row.glow * (1.0 - 0.6 * self.age) * 32.0) as u32).min(255);
@@ -772,7 +773,7 @@ impl Flame {
 /// The fire of an engine whose bell is `r` m in radius, burning `burn` (0 to 1) of its thrust, at time `t` s, the ground `open` m under it: a stream of cubes that swells and pinches as a rocket's
 /// jet does, frays at its edge and tapers out, and over the ground turns outward along it.
 /// `air` is the share of the air there (`World::air_share`): with none to hold it in, the jet opens into a wide cone that thins out.
-fn plume(r: f32, burn: f32, open: f32, air: f32, t: f32, seed: u32) -> impl Iterator<Item = Flame> {
+pub(crate) fn plume(r: f32, burn: f32, open: f32, air: f32, t: f32, seed: u32) -> impl Iterator<Item = Flame> {
     use std::f32::consts::TAU;
     let (len, step, flow) = (r * burn * PLUME as f32, r * 0.4, t * 45.0);
     let first = (flow / step).floor();

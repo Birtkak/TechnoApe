@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0041;
+pub const PROTOCOL: u32 = 0x7A_0042;
 
 impl ToServer {
     /// This build's first message.
@@ -512,8 +512,11 @@ pub enum ToClient {
     Plan(crate::blueprint::Blueprint),
     /// The player drone this player works through from now on, or its coverage anew ([draft], `avatar`); none: their own body again.
     Avatar(Option<crate::avatar::Told>),
-    /// The seat or bed of a ship in flight this player is in (`voyage::Berth`); none: up again. Last variant.
+    /// The seat or bed of a ship in flight this player is in (`voyage::Berth`); none: up again.
     Berth(Option<crate::voyage::Berth>),
+    /// The pods and rockets that set out for a pad, to be drawn on their way ([draft], `pods`): each once as it leaves, to everyone, and all under
+    /// way on join. Last variant.
+    Aways(Vec<crate::pods::Away>),
 }
 
 impl ToClient {
@@ -788,6 +791,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } => true,
         ToClient::Signal(t) => ok(&t.at) && t.full.is_finite() && t.set.goods.iter().map(|g| g.0).chain(t.has.iter().copied()).all(|i| crate::items::ITEMS.known(i)),
         ToClient::Held(v) => v.iter().all(|h| ok(&h.0)),
+        ToClient::Aways(v) => v.iter().all(|a| ok(&a.pad) && a.from.as_ref().is_none_or(ok) && a.fits()),
         ToClient::Launches(o) => o.fits(world.bodies.len()) && o.gantries.iter().flat_map(|g| std::iter::once(&g.at).chain(&g.pad)).chain(o.pads.iter().map(|p| &p.at)).chain(o.flights.iter().map(|f| &f.from)).all(ok),
         ToClient::Site(t) => match t {
             crate::site::Told::Aim(a) => a.is_none_or(|(b, d)| (b as usize) < world.bodies.len() && glam::DVec3::from_array(d).is_normalized()),

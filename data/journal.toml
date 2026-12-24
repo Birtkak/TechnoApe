@@ -1669,7 +1669,7 @@ at = [1, 0]
 age = "Terra"
 title = "Pods and pads"
 question = "The yard hangs. What fills its store?"
-text = "Put one of each thing you want in the yard's store, fill the anchor's hold with them and wire it: the climbers bring them up. A drawn plan of a ship used in the yard asks for its blocks by itself, and the cranes build it. From its second stage it also slings cargo pods to a pod pad on another world, with no fuel. A docking clamp on a huge ship's hull carries a small ship along, to fly down with."
+text = "Put one of each thing you want in the yard's store, fill the anchor's hold with them and wire it: the climbers bring them up. A drawn plan of a ship used in the yard asks for its blocks by itself, and the cranes build it. A pod pad on the ground asks the same way: look up, its pod falls out of the sky a minute later. From its second stage the elevator also slings pods to other worlds, with no fuel. A docking clamp on a huge ship's hull carries a small ship along, to fly down with."
 known_by = ["have:pod pad", "have:cargo pod"]
 group = "space"
 
@@ -2403,7 +2403,7 @@ name = "geysers"
 age = "Triton"
 title = "Geysers"
 question = "Something blows soot over the snow, always the same way. From where?"
-text = "At the head of each dark streak a geyser blows nitrogen gas for 30 seconds, then rests for 45. Stand in its mouth and it carries you over 100 m up. Lean out of the column to come down, and mind the landing."
+text = "At the head of each dark streak a geyser blows nitrogen gas for 30 seconds, then rests for 45. Stand in its mouth and it throws you over 100 m up and out to the side. It throws loose things, rovers and small ships as well, so land beside it."
 known_by = ["have:geyser soot"]
 points_at = ["geyser-turbine"]
 group = "space"

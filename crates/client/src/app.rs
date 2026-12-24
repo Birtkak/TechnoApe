@@ -243,6 +243,9 @@ pub(crate) struct App {
     pub(crate) beside: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).
     pub(crate) exhaust_at: Instant,
+    /// The packs mass drivers throw, on their way, and when `falls` last drew ([draft], `pods`).
+    pub(crate) throws: Vec<crate::pods::Throw>,
+    pub(crate) falls_at: Instant,
     /// The lift-offs told of ([0586], `liftoff`).
     pub(crate) liftoff: crate::liftoff::LiftOff,
     /// How hard a vent shakes the ground underfoot (0 to 1), and the world's second its vents were last played (`vents_play`).

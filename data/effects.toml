@@ -1378,37 +1378,6 @@ noise = { strength = 0.8, scale = 5.0, speed = 0.4 }
 name = "rocket exhaust"
 rows = ["rocket flame", "rocket smoke"]
 
-# a mass driver's pack off its rail, straight away till it is a speck (its speed the client's `SHOT_V`)
-[[effect]]
-name = "cargo shot"
-count = 1
-start = "point"
-speed = [0.0, 0.0]
-gravity = 0.0
-ground = "none"
-life = [5.0, 5.0]
-size = [0.9, 0.9]
-shrink = 0.1
-look = "model"
-model = "supply pod"
-face = "flight"
-
-# and one coming down into the cargo catcher, from 6 m over it
-[[effect]]
-name = "cargo caught"
-count = 1
-start = "point"
-speed = [0.0, 0.0]
-gravity = 1.0
-ground = "none"
-life = [1.0, 1.0]
-size = [0.7, 0.7]
-shrink = 0.1
-look = "model"
-model = "supply pod"
-face = "tumble"
-spin = 0.5
-
 # A ship's engines ([draft], crates/client/src/rigid.rs `exhaust`). A flame's row gives only the colours along it, from the bell to its end, and its
 # glow: the fire is laid as cubes each frame (`plume`), so its other numbers do nothing.
 [[effect]]

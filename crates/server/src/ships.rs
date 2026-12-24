@@ -11,6 +11,7 @@ use engine::notice::{Notice, Tone};
 use super::*;
 use engine::blocks::{AIR, BLOCKS};
 use engine::airship;
+use engine::geysers;
 use engine::attitude::{self, Hands, Hold};
 use engine::rigid::{cell_turn, Rigid};
 use engine::ship::{self, Around, Beside, Can, Craft, Crossing, Dock, Flight, Goal, Helm, Stick, Way, SHIPS};
@@ -2131,6 +2132,16 @@ impl Server {
         }
         // standing, with nothing asked of it, it stays down
         let rest = s.still > 0.0 && s.to.is_none() && stick.is_none_or(|k| k.rise <= 0.0);
+        // a geyser under it that can lift it: blowing it throws the ship (`thrown`: the gas's velocity and its weight on this hull), resting it waits for the next blow
+        let mass = s.craft.dry + s.flight.fuel;
+        let lifts = |j: &geysers::Jet, up_m: f64, gas: f64| 0.5 * geysers::RHO * j.share(s.craft.area, up_m) * ship::CD * s.craft.area * gas * gas > mass * pull.length();
+        let on_mouth = rest && world.mouth_under(p, r + geysers::ON_M).is_some_and(|(j, at)| lifts(j, j.place(at).1, j.full(at)));
+        let thrown = world.jet_at(p).filter(|_| s.cross.is_none()).map(|(j, at)| (j.flow(at, world.time), geysers::RHO * j.share(s.craft.area, j.place(at).1), lifts(j, j.place(at).1, j.gas(at, world.time))));
+        if rest && thrown.is_some_and(|t| t.2) && pilot.is_none() && !floats {
+            // (nobody at the helm: the computer brings it down again)
+            s.landing = true;
+        }
+        let rest = rest && !thrown.is_some_and(|t| t.2);
         // the ground under its keel
         let keel = s.shell.iter().map(|c| (body.to_world(*c) - p).dot(up)).fold(0.0, f64::min) - 0.5;
         // (one too big to land circles there as over a giant, and goes no lower than where the air ends)
@@ -2169,7 +2180,10 @@ impl Server {
         // (the turning's push across its way as a turn of its velocity, half before the step and half after: added as a push it wound every
         // orbit up or down by 100 m in a quarter of an hour)
         let veer = if free { DQuat::from_scaled_axis(-w * dt) } else { DQuat::IDENTITY };
-        let a = Around { g: pull + spin, up, high: if s.to.is_some() || s.landing { 0.0 } else { high }, ground, rho: air.as_ref().map_or(0.0, |a| a.rho), wind: air.map_or(DVec3::ZERO, |a| a.wind), round: self.path(p, s.flight.v).is_some_and(|p| p.stays()), rot: body.rot };
+        let (rho, wind) = air.map_or((0.0, DVec3::ZERO), |a| (a.rho, a.wind));
+        // (the geyser's gas for the air where it is the thicker of the two)
+        let (rho, wind) = thrown.filter(|t| t.1 > rho).map_or((rho, wind), |t| (t.1, t.0));
+        let a = Around { g: pull + spin, up, high: if s.to.is_some() || s.landing { 0.0 } else { high }, ground, rho, wind, round: self.path(p, s.flight.v).is_some_and(|p| p.stays()), rot: body.rot };
         // (the velocity its directions go by: against the stars where it flies free, as its path)
         let way = s.flight.v + if free { w.cross(from) } else { DVec3::ZERO };
         if s.steer.is_some() {
@@ -2252,8 +2266,12 @@ impl Server {
         if rest {
             self.used_up(&made);
             (s.flight.v, s.flight.burn) = (DVec3::ZERO, 0.0);
-            // (on a giant's clouds it lies, never as blocks)
-            s.still += if gas { 0.0 } else { dt };
+            // (on a giant's clouds it lies, never as blocks, nor on a geyser's mouth, whose next blow throws it)
+            s.still += if gas || on_mouth { 0.0 } else { dt };
+            if on_mouth && !s.told {
+                s.told = true;
+                self.tell_aboard(s, Tone::Care, "ship", "You stand on a geyser. Its next blow throws the ship: move off it");
+            }
             return 0.0;
         }
         s.flight.v = veer * s.flight.v;

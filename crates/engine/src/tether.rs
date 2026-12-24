@@ -238,13 +238,12 @@ pub fn off(w: &World, i: usize, up: DVec3) -> (f64, DVec3) {
 /// A climber's speed on the ribbon, and the cabin's at its fastest, m/s.
 pub const CLIMBS: f64 = 150.0;
 
-/// A tether that hangs, as a client draws it: its anchor's cell, the stages up, how many pods it has sent since the server started (one
-/// more: a climber leaves the ground now) and its cabin when that is under way.
+/// A tether that hangs, as a client draws it: its anchor's cell, the stages up, and its cabin when that is under
+/// way (what else climbs it: `pods::Away`).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Hung {
     pub at: Block,
     pub stage: u8,
-    pub sent: u32,
     pub cabin: Option<Cabin>,
 }
 

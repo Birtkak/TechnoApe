@@ -7,11 +7,12 @@
 //! The tether is kept by its anchor's cell: an anchor taken apart stops, and goes on where it was when it is whole again.
 use engine::notice::{Notice, Tone};
 use super::*;
+use engine::pods::{self, Away, What};
 use engine::tether::{self, Reach, Tether, RULES};
 
 /// How long a pod is on its way, s ([draft], play times: the real way to another planet takes days of play): down to its own body, between
 /// a planet and its moon or two moons of one, and to any other.
-const DOWN_S: f64 = 60.0;
+const DOWN_S: f64 = pods::CLIMB_S + pods::FALL_S;
 const MOON_S: f64 = 8.0 * 60.0;
 const FAR_S: f64 = 30.0 * 60.0;
 /// The stacks of a thing a pad fills up to, less when it asks for many kinds (`asks`).
@@ -70,8 +71,7 @@ pub(super) struct Elevators {
     pub(super) cranes: BTreeMap<PileKey, crate::cranes::Cranes>,
     /// The ships of plans each yard remembers.
     pub(super) slips: BTreeMap<PileKey, Vec<crate::cranes::Slip>>,
-    /// The pods each has sent since the server started, and what the clients were last told of the tethers.
-    sent: BTreeMap<PileKey, u32>,
+    /// What the clients were last told of the tethers.
     told: Vec<tether::Hung>,
 }
 
@@ -146,6 +146,10 @@ impl Server {
             }
         }
         self.lifters.pods = saved.1.iter().filter(|p| self.exists(p.0) && p.1.is_finite()).cloned().collect();
+        // (seen again on their way: one for a yard's store has no fall)
+        let falls = self.lifters.pods.iter().filter(|p| p.1 > 0.0 && self.lifters.pads.contains(&key(p.0)));
+        let list: Vec<_> = falls.map(|p| (Away { what: What::Pod, from: None, pad: p.0, secs: p.1, left: p.1 }, self.tick + (p.1 * TICK_HZ) as u64)).collect();
+        self.aways.list.extend(list);
     }
 
     pub(super) fn elevators_file(&self) -> Saves {
@@ -312,7 +316,7 @@ impl Server {
     pub(super) fn hung(&self) -> Vec<tether::Hung> {
         let cabin = |b: Block| self.lifters.rides.iter().find(|r| r.at == b).map(|r| tether::Cabin { rider: r.rider, from: r.from.to_array(), up: r.up, speed: if r.down { -r.speed } else { r.speed } });
         let up = self.lifters.list.iter().filter(|e| e.1.stage > 0);
-        up.map(|(k, e)| (unkey(*k), k, e.stage)).map(|(at, k, stage)| tether::Hung { at, stage, sent: self.lifters.sent.get(k).copied().unwrap_or(0), cabin: cabin(at) }).collect()
+        up.map(|(k, e)| (unkey(*k), e.stage)).map(|(at, stage)| tether::Hung { at, stage, cabin: cabin(at) }).collect()
     }
 
     /// Client i, joining, is told of the tethers that hang.
@@ -452,7 +456,8 @@ impl Server {
         let e = self.lifters.list.get_mut(&k).unwrap();
         e.charge -= RULES.lift_j(t, kg);
         e.wait = stage.every * (kg / stage.load).ceil().max(1.0);
-        *self.lifters.sent.entry(k).or_default() += 1;
+        let what = if self.is_store(pad) { What::Lift } else { What::Pod };
+        self.set_out(Away { what, from: Some(b), pad, secs, left: secs });
         self.lifters.pods.push((pad, secs, take));
     }
 

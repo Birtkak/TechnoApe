@@ -1,9 +1,6 @@
 //! The server's messages, taken each frame.
 use super::*;
 
-/// How fast a mass driver's pack is drawn leaving, m/s (`Event::Shot`): quick, and still followed by eye.
-const SHOT_V: f32 = 90.0;
-
 impl App {
     /// Everything the server sent since the last frame, and this client's own move sent back; false when the game ended or
     /// started again with it.
@@ -272,13 +269,16 @@ impl App {
                             let v = Vec3::from(*dir);
                             self.fx.play(fx::id("sparks"), &a);
                             if v != Vec3::ZERO {
-                                self.fx.play(fx::id("cargo shot"), &fx::At { v: v * SHOT_V, p: a.p + v * 0.6, ..a }.flung());
+                                self.throws.push(crate::pods::Throw::out(*at, v.as_dvec3()));
                                 self.audio.play("cable.melt", p, 1.0, 0.7, false);
                                 self.audio.play("driver.shot", p, 0.6, 1.8, false);
                             } else {
-                                self.fx.play(fx::id("cargo caught"), &fx::At { p: a.p + a.axes[0] * 6.0, ..a });
-                                self.audio.play("land", p, 1.0, 0.7, false);
+                                self.throws.push(crate::pods::Throw::into(*at));
                             }
+                        }
+                        // and one a ship overhead caught
+                        if let engine::events::Event::Aboard { ship, at } = e {
+                            self.throws.push(crate::pods::Throw::aboard(*ship, *at));
                         }
                         // lightning ([draft]): its bolt from the clouds, a flash over the land and thunder as late as it is far
                         if let engine::events::Event::Strike { at, from } = e {
@@ -483,6 +483,7 @@ impl App {
                     self.world.set_frames(&v);
                     self.models.tethers.told(v, std::time::Instant::now());
                 }
+                Recv::Msg(ToClient::Aways(v)) => self.models.tethers.away(v, std::time::Instant::now()),
                 Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),
                 // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
                 Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
