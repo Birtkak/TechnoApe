@@ -299,6 +299,92 @@ fold = [10.0, 160.0]
 heat = 0.05
 caves = "none"
 
+# Callisto's, in worlds of generation 38 on: ice and dust to the bottom of the crust.
+[[province]]
+name = "dirty ice"
+about = "Callisto's old crust: ice full of dust, as it came together. No heat ever sorted it."
+body = "Callisto"
+layers = [["dusty ice", 66.0], ["ice", 0.0]]
+fold = [4.0, 300.0]
+heat = 0.02
+caves = "none"
+
+[[province]]
+name = "ringed basin"
+about = "The pale floor of a basin in rings. What struck here broke through the ice, and its iron is still in it."
+body = "Callisto"
+layers = [["dusty ice", 48.0], ["ice", 0.0]]
+fold = [3.0, 200.0]
+heat = 0.02
+caves = "none"
+
+# Io's (crates/engine/src/bake/io.rs `province`), read from its map's kinds. What its giant's tide melts comes up again and again: lava hotter than
+# any Terra has had for billions of years (komatiite, rich in magnesium), and sulfur, which the vents throw and the cold lays down.
+[[province]]
+name = "sulfur beds"
+about = "Sulfur that Io's volcanoes threw up and the cold laid down, layer on layer, over old lava."
+body = "Io"
+layers = [["sulfur rock", 48.0], ["komatiite", 60.0], ["peridotite", 0.0]]
+fold = [5.0, 260.0]
+heat = 0.6
+caves = "none"
+
+[[province]]
+name = "lava pits"
+about = "Io's great pits and the black flows that run out of them. The lava under them has never gone cold."
+body = "Io"
+layers = [["ropy lava", 52.0], ["komatiite", 60.0], ["peridotite", 0.0]]
+fold = [2.0, 300.0]
+heat = 1.0
+caves = "none"
+
+[[province]]
+name = "tipped crust"
+about = "Slabs of Io's crust, broken loose under the weight of new lava and tipped up into mountains."
+body = "Io"
+layers = [["komatiite", 0.0]]
+fold = [2.0, 300.0]
+heat = 0.4
+caves = "none"
+
+# Europa's (bake/europa.rs `province`): a shell of ice over a sea, on a floor of rock the sea water has turned to serpentinite.
+[[province]]
+name = "ice shell"
+about = "Europa's shell: ice as cold and hard as rock. Under it lies a sea, too deep to dig to here."
+body = "Europa"
+layers = [["hard ice", 84.0], ["serpentinite", 40.0], ["gabbro", 0.0]]
+fold = [3.0, 300.0]
+heat = 0.02
+caves = "none"
+
+[[province]]
+name = "thin ice"
+about = "Broken ground where Europa's ice is thin. The sea lies under it, and warm vents build chimneys on its floor."
+body = "Europa"
+layers = [["hard ice", 54.0], ["serpentinite", 48.0], ["gabbro", 0.0]]
+fold = [2.0, 120.0]
+heat = 0.05
+caves = "none"
+
+# Ganymede's (bake/ganymede.rs `province`): ice all the way down to a core of rock.
+[[province]]
+name = "old dark ice"
+about = "Ganymede's oldest ground: ice full of dust. In four billion years its light water has gone, and heavy ice is left in it."
+body = "Ganymede"
+layers = [["old dark ice", 60.0], ["grey ice", 0.0]]
+fold = [4.0, 300.0]
+heat = 0.02
+caves = "none"
+
+[[province]]
+name = "torn bright ice"
+about = "Clean ice that came up where Ganymede's old crust was pulled apart, in grooves for kilometres."
+body = "Ganymede"
+layers = [["grey ice", 0.0]]
+fold = [3.0, 300.0]
+heat = 0.02
+caves = "none"
+
 # Miranda's (crates/engine/src/bake/miranda.rs `CRUST`), read from its map's kinds: water ice as hard as rock all the way down.
 [[province]]
 name = "miranda crust"

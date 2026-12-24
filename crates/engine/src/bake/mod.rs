@@ -10,7 +10,11 @@ pub mod climate;
 pub mod crusts;
 pub mod dwarfs;
 pub mod grid;
+pub mod europa;
+pub mod ganymede;
 pub mod icy;
+pub mod io;
+pub mod jovian;
 pub mod land;
 mod lanes;
 pub mod life;
@@ -751,7 +755,7 @@ pub fn part(stage: &'static str, f: f32) {
 
 /// Whether a map of version `v` was baked with maths that rounds the same on every system (`world::SAME_MATHS`).
 fn same_maths(v: u32) -> bool {
-    [VERSION, luna::VERSION, mars::VERSION, icy::VERSION, venus::VERSION, mercury::VERSION].contains(&v) || crusts::is(v)
+    [VERSION, luna::VERSION, mars::VERSION, icy::VERSION, venus::VERSION, venus::BEFORE_PLUMES, mercury::VERSION].contains(&v) || crusts::is(v)
 }
 
 /// The map of version `v`, from before `world::SAME_MATHS`, that `f` bakes: with the system's own maths, as it was.

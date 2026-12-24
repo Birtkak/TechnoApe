@@ -19,6 +19,9 @@ pub(super) struct Scene<'a> {
     pub deep: crate::deep::Gpu,
     pub aura: [[f32; 4]; 4],
     pub jets: crate::gi::Jets,
+    pub veil: [[f32; 4]; 4],
+    /// The gas's own fog: `vfog` with the morning fog in it.
+    pub gas_fog: Option<[[f32; 4]; 3]>,
     pub clouds_on: bool,
     pub clouds_seen: bool,
     pub aurora_on: bool,
@@ -356,10 +359,10 @@ impl App {
         }
         // the gas's light, once a billow, and its shadows (ADR 0400)
         if !gas.is_empty() {
-            gi.gas_lit(&gpu.queue, enc, &gpu.bind, vfog, tune.2, flash, gas.clone());
+            gi.gas_lit(&gpu.queue, enc, &gpu.bind, s.gas_fog, tune.2, flash, gas.clone());
         }
         stamp(enc, 3);
-        gi.record(&gpu.queue, enc, vp, p.pos, cf, self.shot.is_some(), s.movers, jit, tune, cl, atmo, s.murk, s.aura, s.deep, s.jets, &mut |e, k| stamp(e, 4 + k));
+        gi.record(&gpu.queue, enc, vp, p.pos, cf, self.shot.is_some(), s.movers, jit, tune, cl, atmo, s.murk, s.aura, s.deep, s.jets, s.veil, &mut |e, k| stamp(e, 4 + k));
         if let Some(f) = vfog {
             gi.fog_march(&gpu.queue, enc, f, &gpu.bind);
         }
@@ -531,9 +534,15 @@ impl App {
         if !under {
             sky(&mut rp);
         }
+        if s.veil[1][3] > 0.0 || s.veil[2][3] > 0.0 {
+            gi.veil_up(&mut rp);
+            rp.set_bind_group(0, &gpu.bind, &[]);
+        }
         sc_cut!(6);
         // the blocks still to place, seen through ([draft]): both kinds' depth, then both their colours, so the nearest shows alone
-        for k in 0..2 {
+        // (not in photo mode, nor the gas's boxes and the outline)
+        let bare = self.photo.is_some();
+        for k in 0..if bare { 0 } else { 2 } {
             if self.plan_n > 0 {
                 rp.set_pipeline(&gpu.plan_pipelines[0][k]);
                 rp.draw(0..36, self.fx_n - self.shade_n - self.plan_n..self.fx_n - self.shade_n);
@@ -552,7 +561,7 @@ impl App {
         if !gas.is_empty() {
             gi.gas(&mut rp, false, gas);
         }
-        if self.gas_n > 0 {
+        if self.gas_n > 0 && !bare {
             rp.set_pipeline(&gpu.gas_pipeline);
             rp.set_vertex_buffer(0, gpu.gas_buf.borrow().slice(..));
             rp.draw(0..self.gas_n, 4..5); // the middle of ghost_vs's nine: no pixel offset
@@ -568,7 +577,7 @@ impl App {
         rp.set_bind_group(0, &gpu.bind, &[]);
         // hud=0: a film's frames without the outline, the HUD and the menus
         let hud = self.args.get("hud", 1) == 1;
-        if self.ghost_n > 0 && hud {
+        if self.ghost_n > 0 && hud && self.photo.is_none() {
             // (without an upscaler this is still the pass whose clouds and gas had groups of their own)
             rp.set_bind_group(0, &gpu.bind, &[]);
             rp.set_pipeline(&gpu.ghost_pipeline);

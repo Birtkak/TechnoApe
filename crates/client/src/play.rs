@@ -24,6 +24,8 @@ pub(crate) const PLAYTEST: &[(&str, sights::Event)] = {
         ("Luna waning gibbous", Phase(5)),
         ("Luna at last quarter", Phase(6)),
         ("Luna a waning crescent", Phase(7)),
+        ("A comet, the next bright one", Comet),
+        ("A night of shooting stars", Shower),
     ]
 };
 
@@ -518,6 +520,9 @@ impl App {
         let live = self.air.map(|a| a.temp as f64);
         let pile = pile_aimed(&self.world, &self.piles, p.pos, p.fwd);
         let body = felt_point(&self.world, p.pos, self.eye_h());
+        // (a rover's own two look at the way ahead, not at what they pass)
+        let pile = pile.filter(|_| self.rover_in().is_none());
+        let rides = self.rover_in().is_some();
         let s = &mut self.sensed;
         if s.rays.is_some_and(|(at, _)| at.distance(body) > RESTART_M) {
             s.rays = None;
@@ -571,7 +576,7 @@ impl App {
                     item: Some(st.item),
                     model: None,
                 }),
-                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none()).map(|l| looked(&self.world, l, live)),
+                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none() && !rides).map(|l| looked(&self.world, l, live)),
             };
             s.at = Some((Instant::now(), key));
         }
@@ -1173,9 +1178,9 @@ pub(crate) fn third_person(solid: impl Fn(DVec3) -> bool, eye: &Pose, person: u8
 }
 
 impl App {
-    /// Whether the view is from outside the player (F5, ADR 0208): in play, not as a spectator (no body, ADR 0202).
+    /// Whether the view is from outside the player (F5, ADR 0208; photo mode): in play, not as a spectator (no body, ADR 0202).
     pub(crate) fn third(&self) -> bool {
-        self.run == "play" && self.person != 0 && !self.spectator && self.drone.is_none()
+        self.run == "play" && (self.person != 0 || self.photo.is_some()) && !self.spectator && self.drone.is_none()
     }
 
     /// The camera for the eye `eye`: the eye itself, or in third person behind or ahead of the head. Aiming,
@@ -1184,19 +1189,14 @@ impl App {
         if let Some(s) = self.scope {
             return scope_eye(eye, s);
         }
+        if let Some(p) = &self.photo {
+            return p.pose(eye);
+        }
         if !self.third() {
             return *eye;
         }
-        let w = &self.world;
-        // (this player's own seat is no wall: lain on a bed the eye is in its cell, and the camera would stay in the head)
-        let mine = self.seat.map(|(s, _)| w.block_at(s));
-        let solid = |p: DVec3| {
-            let b = w.block_at(p);
-            b.pos.z >= 0 && BLOCKS.solid(w.block(b)) && Some(b) != mine
-        };
         // (from a ship's helm the whole ship is in view, [draft])
-        let ship = self.helm.and_then(|h| Some(w.rigid.get(h.body)?.dims.as_dvec3().length() * 1.6 + CAM_REACH));
-        third_person(solid, eye, self.person, ship.unwrap_or(CAM_REACH))
+        third_person(self.solid_to_camera(), eye, self.person, self.camera_reach(CAM_REACH))
     }
 }
 
@@ -1271,7 +1271,11 @@ impl App {
     /// slot; m:dx:dy turns the look.
     pub(crate) fn act(&mut self, a: &str) {
         // a camera drone flown ([draft]) takes the buttons and the wheel
-        if self.drone_act(a) {
+        if self.drone_act(a) || self.photo_act(a) || self.gesture_act(a) {
+            return;
+        }
+        // (a rover sat in or looked at, ADR 0627: `rovers`)
+        if self.rover_act(a) {
             return;
         }
         match a {
@@ -1342,6 +1346,17 @@ impl App {
             }
             // (a nav table aboard, ADR 0614)
             "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| d.window.as_deref() == Some("map"))) => self.act("map"),
+            // a building plan in hand used on a yard in orbit (ADR 0626): on a cockpit it draws the ship, on the berth its cranes build it
+            "R" if self.yard_plan().is_some() => {
+                let (id, hit) = self.yard_plan().unwrap();
+                if self.hand_sent != Some(self.slot) {
+                    self.link.send(ToServer::Hand(self.slot as u8));
+                    self.hand_sent = Some(self.slot);
+                }
+                self.link.send(ToServer::Touch { id, at: hit.to_array() });
+                self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
+                self.audio.play("ui.pick", None, 1.0, 1.0, false);
+            }
             // (and a hole a meteoroid made in its hull, `dangers`)
             "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.holed(id, hit) || self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::airship::is_fed(d.id) || engine::ship::is_yards(d.id) || !self.shift && self.rigid.get(&id).is_some_and(|s| s.yard) && (d.window.as_deref() == Some("chest") || engine::recipes::RECIPES.furnace(d.id).is_some()) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()))) => {
                 let (id, _, hit, _) = self.aim_body.unwrap();
@@ -1373,6 +1388,7 @@ impl App {
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
             }
             "R" if self.use_target().is_some() => self.use_block(),
+            "R" if self.rover_goes().is_some() => self.put_rover(self.rover_goes().unwrap()),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
             "L" if self.aim_animal.is_some() => {
                 self.link.send(ToServer::Hit(self.aim_animal.unwrap()));
@@ -1673,6 +1689,9 @@ impl App {
                     self.note("A clip is still being saved".into());
                 }
             }
+            // the screen as it is to screenshots/, and the camera to walk round with first (ADR 0625, `photo`)
+            "screenshot" => self.photo_grab = true,
+            "photo" => self.photo_start(),
             // first person, from behind, from the front (ADR 0208)
             "f5" => self.person = (self.person + 1) % 3,
             // . and , step the time warp ten times up or down (the server's /timewarp answers)
@@ -2035,6 +2054,8 @@ impl App {
         let lead = if e == (sights::Event::Solar { body: 0, kind: sights::Cover::Total }) { 20.0 } else { 0.0 };
         let what = match e {
             sights::Event::Phase(_) => format!("{:.0}% lit", s.share * 100.0),
+            sights::Event::Comet => engine::comets::brightest(&w.sky, w.pose(0, s.t).centre, DVec3::ZERO, s.t).map_or(String::new(), |c| engine::comets::COMETS[c.row].name.clone()),
+            sights::Event::Shower => "they come from where you look".into(),
             sights::Event::Lunar { .. } => format!("{:.0} of 5 points of her disc in the umbra", s.share * 5.0),
             _ => format!("{:.1}% of Sol hidden from the eye", share * 100.0),
         };
@@ -2257,7 +2278,7 @@ impl App {
 
     /// The field of view drawn now, in degrees: the setting's, widened by a sprint, narrowed by the zoom.
     pub(crate) fn fov(&self) -> f64 {
-        2.0 * (((self.settings.get(S::Fov) + self.sprint_fov).to_radians() / 2.0).tan() / self.zoom).atan().to_degrees()
+        2.0 * (((self.settings.get(S::Fov) + self.sprint_fov).to_radians() / 2.0).tan() / (self.zoom * self.photo.as_ref().map_or(1.0, |p| p.zoom))).atan().to_degrees()
     }
 
     /// A text is being written (the chat or the bug report's form), or F9 waits for its frame: keys and the
@@ -2351,9 +2372,16 @@ impl App {
                 }
                 return;
             }
+            // /music [track] plays a track of data/music.toml now (alone: this world's), for the developer's ears
+            if let Some(n) = line.strip_prefix("/music").filter(|n| n.is_empty() || n.starts_with(' ')) {
+                let said = self.audio.music_now(n.trim(), crate::audio::music::Place::of(&self.world, self.me.pos));
+                self.note(said);
+                return;
+            }
             // /spawn <creature>[:speed] stands a row of data/creatures.toml walking in place three metres ahead
             // (the way the body faces), in the first air there: the developer's preview (ADR 0053)
-            if let Some(n) = line.strip_prefix("/spawn").filter(|n| n.is_empty() || n.starts_with(' ')) {
+            // (`/spawn <creature> live` is the server's: a real one)
+            if let Some(n) = line.strip_prefix("/spawn").filter(|n| (n.is_empty() || n.starts_with(' ')) && !n.trim_end().ends_with(" live")) {
                 let mut cell = self.world.block_at(self.me.pos + self.me.fwd * 3.0);
                 for _ in 0..8 {
                     if !Shape::one(cell).fits(&self.world) || !BLOCKS.solid(self.world.block(cell)) {
@@ -2749,7 +2777,7 @@ impl App {
     /// The eye's height over the feet: lower seated (ADR 0216), just over the mattress lain on a bed, a little lower
     /// crouched (ADR 0307).
     pub(crate) fn eye_h(&self) -> f64 {
-        self.seat.map_or(phys::EYE - self.crouch_eye, |(s, _)| phys::seat_eye(&self.world, s))
+        self.seat.map_or(phys::EYE - self.crouch_eye - self.gestures.low, |(s, _)| phys::seat_eye(&self.world, s))
     }
 
     /// Lain on a bed: the way from its head to its feet (`phys::lie_dir`).
@@ -3105,6 +3133,15 @@ impl App {
         self.hand_tool().zip(BLOCKS.get(m)).is_some_and(|(t, d)| t.powered() && t.fits(d))
     }
 
+    /// Lets go of what the mouse buttons hold, whose release will not be seen: creative's held dig or place would go on every quarter second.
+    pub(crate) fn hands_off(&mut self) {
+        (self.repeat, self.scoop, self.eating) = (None, None, false);
+        (self.dig_on, self.held, self.looking, self.picking) = (None, None, false, None);
+        self.let_go();
+        self.dev.firing = false;
+        (self.body_held, self.body_dig) = (false, None);
+    }
+
     /// One swing of the hand (ADR 0115): a dig, a place, a strike, a pick-up, a drop, each hit of a held dig; the
     /// action's own numbers are `data/hand.toml`'s (a place pushes, a strike chops quick, a drop flicks out), and
     /// the block drawn in hand dips on it too (ADR 0031, the HUD's fallback cube). A new one starts it over.
@@ -3112,6 +3149,7 @@ impl App {
         // (a drill pushes at whatever it is held to, and never chops)
         let drills = kind == engine::hand::Swing::Dig && engine::items::tool_at(&self.inv, self.slot).is_some_and(|t| t.powered());
         let kind = if drills { engine::hand::Swing::Drill } else { kind };
+        self.gestures.hands();
         self.swing = (kind, now);
         self.dip = fx::Track { tween: fx::Tween::new(now, engine::hand::HAND.motion(kind).seconds, fx::Curve::Pulse), from: [0.0; 2], to: [-46.0, 60.0] };
     }
@@ -3195,7 +3233,10 @@ impl App {
         let on: Vec<_> = if self.spectator || !self.spawned {
             Vec::new()
         } else {
-            poses.iter().filter_map(|(id, _, _)| self.world.rigid.get(*id)).map(|b| (b.id, b.to_local(p), b.rot.inverse() * self.me.fwd)).collect()
+            // (the smallest first: a ship that stands on another takes its own along, `server::carried`)
+            let mut near: Vec<_> = poses.iter().filter_map(|(id, _, _)| self.world.rigid.get(*id)).collect();
+            near.sort_by_key(|b| b.cells.len());
+            near.into_iter().map(|b| (b.id, b.to_local(p), b.rot.inverse() * self.me.fwd)).collect()
         };
         self.world.rigid.news(full, poses, gone);
         // the pilot is where its ship's seat is now ([draft]); the look is its own
@@ -3447,6 +3488,7 @@ impl App {
         while let Ok(l) = self.bug_said.1.try_recv() {
             self.note(l);
         }
+        self.photo_told();
         // the state a crash's report shows, once a second: F3's lines and the chat's tail
         let now = self.start.elapsed().as_secs_f64();
         if now - self.crash_noted >= 1.0 {
@@ -3467,8 +3509,8 @@ impl App {
         // a spectator aims at nothing: no outline, no look-at panel (it passes through blocks, ADR 0202)
         // (nor does a camera drone's pilot, whose hands are on the console)
         // (nor a ship's pilot, whose hands are on the sticks, [draft])
-        // (nor the dead: the outline stood behind the death screen)
-        let idle = self.spectator || self.drone.is_some() || self.helm.is_some() || self.dead.is_some();
+        // (nor the dead: the outline stood behind the death screen; nor in photo mode)
+        let idle = self.photo.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() || self.rover_in().is_some();
         self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
@@ -3483,10 +3525,11 @@ impl App {
             self.aim = None;
         }
         self.aim_animal = if idle || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
+        self.rover_aimed(p.pos, p.fwd, idle);
         self.aim_cart = if idle { None } else { self.cart_aimed(p.pos, p.fwd) };
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
-        let thing = if self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
+        let thing = if self.rover_in().is_some() || self.photo.is_some() || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
         self.aim_thing = thing.filter(|(b, th)| self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
         let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());
@@ -3756,7 +3799,9 @@ impl App {
                     }
                     (self.ground_label.0, self.ground_label.1) = (col, name);
                 }
-                if let Some(n) = self.ground_label.1 {
+                if let Some(n) = self.vent_ground() {
+                    hud::ground_tag(&mut paint, n, 1.0);
+                } else if let Some(n) = self.ground_label.1 {
                     hud::ground_tag(&mut paint, n, self.ground_label.2.elapsed().as_secs_f32() / 0.4);
                 }
             }
@@ -3786,57 +3831,13 @@ impl App {
                     hud::nametag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), &o.name);
                 }
             }
-            // the satellites and the space station crossing the sky ([draft]): points of light, a name by the one looked at
-            let station = engine::blocks::BLOCKS.id("docking hatch");
-            let up_there = self.globe.sats.iter().filter(|s| s.orbit.body as usize == on && s.id != engine::orbit::PLANNED).map(|s| (s.orbit.at(&self.world, self.world.time), engine::orbit::of(s.kind).name.as_str(), 2.0f32));
-            let builds = self.rigid.values().filter(|s| s.body.cells.contains(&station)).map(|s| (s.pose(now).0, "space station", 4.0));
-            for (at, name, px) in up_there.chain(builds) {
-                let to = at - eye;
-                let (far, dir) = (to.length(), to.normalize());
-                let clip = vp * dir.as_vec3().extend(1.0);
-                // (hidden by the planet, a hill or a roof)
-                if self.world.frame_at(eye) != on || on == engine::world::INERTIAL || far < 200.0 || clip.w < 0.01 || clip.x.abs() > clip.w || clip.y.abs() > clip.w {
-                    continue;
-                }
-                let b = &self.world.bodies[on];
-                if engine::sky::hidden(eye, at, &[(b.centre, b.radius * 0.995)]) || !engine::power::sees(&self.world, self.world.block_at(eye), dir) {
-                    continue;
-                }
-                let (x, y) = ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh);
-                paint.rect(x - px / 2.0, y - px / 2.0, px, px, [1.0, 0.97, 0.88, 0.9], 0);
-                if dir.dot(fwd) > 0.999 {
-                    paint.text_px(x + 8.0, y - 6.0, name, [0.85, 0.92, 1.0, 0.9], hud::SMALL);
-                }
-            }
+            self.sky_lights(&mut paint, &vp, &Pose { pos: eye, fwd, up: cam_up }, true);
             // a star telescope's marks: its reticle, Luna's ground, the meteorites coming in ([draft])
             crate::telescope::draw(self, &mut paint, &vp, eye, fwd, lw, lh);
             // a camera drone's: its name, battery and signal ([draft])
             crate::drone::draw(self, &mut paint, lw, lh);
-            // the signs' text (ADR 0419, family 4): each character a rectangle between its square's projected corners,
-            // so a line narrows as its board turns away; none behind a wall, fading out toward 16 m
-            // shortcut: flat on the 2D layer, so no keystone on a board seen from above or below, and the hand and
-            // glass never cover it; a texture on the board when that is seen
-            for (b, slots) in self.piles.iter().filter(|(b, _)| self.world.frame_at(self.world.block_centre(**b)) == on && self.world.block_centre(**b).distance(eye) < SIGN_FAR) {
-                let quads = crate::piles::written(&self.world, *b, slots, eye);
-                let Some(first) = quads.first() else { continue };
-                let steps = (first.1.distance(eye) / 0.4) as usize;
-                let wall = |k: usize| {
-                    let c = self.world.block_at(eye + (first.1 - eye) * (k as f64 / steps as f64));
-                    c != *b && engine::blocks::BLOCKS.opaque(self.world.block(c))
-                };
-                if (1..steps).any(wall) {
-                    continue;
-                }
-                let ink = [0.1, 0.07, 0.04, (2.0 - 2.0 * (first.1.distance(eye) / SIGN_FAR) as f32).clamp(0.0, 0.95)];
-                for (ch, a, c) in quads {
-                    let (pa, pc) = (vp * (a - eye).as_vec3().extend(1.0), vp * (c - eye).as_vec3().extend(1.0));
-                    let to = |p: glam::Vec4| ((p.x / p.w * 0.5 + 0.5) * lw, (0.5 - p.y / p.w * 0.5) * lh);
-                    let ((x0, y1), (x1, y0)) = (to(pa), to(pc));
-                    if pa.w > 0.05 && pc.w > 0.05 && x1 - x0 > 1.0 && y1 - y0 > 2.0 {
-                        paint.rect(x0, y0, x1 - x0, y1 - y0, ink, hud::glyph(ch));
-                    }
-                }
-            }
+            crate::rovers::draw(self, &mut paint);
+            self.signs(&mut paint, &vp, eye);
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
             let mut here = here;
             here.sort_by(|a, b| a.1.distance_squared(eye).total_cmp(&b.1.distance_squared(eye)));
@@ -3875,6 +3876,8 @@ impl App {
         let creature = self.aim_animal.and_then(|id| self.animals.get(&id)).and_then(|(a, _, _)| Some((a.hurt, self.kind_info.get(a.kind as usize)?)));
         if let (Some((hurt, (name, max))), None, false) = (creature, self.menu, self.f3 || title) {
             hud::looking_at_creature(&mut paint, &capital(name), creature_health(hurt, *max), *max, label_y);
+        } else if let (Some(name), None, false) = (self.rover_name(), self.menu, self.f3 || title) {
+            hud::looking_at_creature(&mut paint, &name, 0, 0, label_y);
         } else if let (Some(name), None, false) = (self.cart_name(), self.menu, self.f3 || title) {
             hud::looking_at_creature(&mut paint, name, 0, 0, label_y);
         } else if let (Some(l), None, false) = (&self.sensed.looked, self.menu, self.f3 || title) {
@@ -3969,6 +3972,9 @@ impl App {
             let s = format!("{} {:.0} m/s", if self.spectator { "Spectator, flying" } else { "Flying" }, self.fly_speed.min(most));
             // over the hotbar's right end (hud::layer: its pane ends 268 px right of the middle)
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 110.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
+        }
+        if !title {
+            self.gesture_draw(&mut paint);
         }
         self.minimap_draw(&mut paint, p.fwd);
         if self.menu == Some(Menu::Globe) {
@@ -4121,6 +4127,11 @@ impl App {
         if let Some(b) = &self.bug {
             hud::bug_form(&mut paint, self.bug_about, b, self.field.marks(b, caret));
         }
+        // photo mode: none of it
+        if self.photo.is_some() {
+            rects.clear();
+            paint = self.photo_layer(p);
+        }
         // (a guide's picture goes among the menu's rects, which come after the HUD's)
         match &mut self.guide.pic.get_mut().place {
             Some(_) if self.menu != Some(Menu::Guide) => self.guide.pic.get_mut().place = None,
@@ -4142,6 +4153,64 @@ impl App {
         if title != self.title {
             gpu.window.set_title(&title);
             self.title = title;
+        }
+    }
+
+    /// The lights that cross the sky, as the view `vp` from `cam` has them; `names`: the one looked at is named.
+    pub(crate) fn sky_lights(&self, paint: &mut hud::Paint, vp: &glam::Mat4, cam: &Pose, names: bool) {
+        let (eye, fwd) = (cam.pos, cam.fwd);
+        // the satellites and the space station crossing the sky (ADR 0611): points of light, a name by the one looked at
+        let (now, on, (lw, lh)) = (Instant::now(), self.world.frame_at(eye), (paint.w, paint.h));
+        let station = engine::blocks::BLOCKS.id("docking hatch");
+        let up_there = self.globe.sats.iter().filter(|s| s.orbit.body as usize == on && s.id != engine::orbit::PLANNED).map(|s| (s.orbit.at(&self.world, self.world.time), engine::orbit::of(s.kind).name.as_str(), 2.0f32));
+        let builds = self.rigid.values().filter(|s| s.body.cells.contains(&station)).map(|s| (s.pose(now).0, "space station", 4.0));
+        for (at, name, px) in up_there.chain(builds) {
+            let to = at - eye;
+            let (far, dir) = (to.length(), to.normalize());
+            let clip = vp * dir.as_vec3().extend(1.0);
+            // (hidden by the planet, a hill or a roof)
+            if self.world.frame_at(eye) != on || on == engine::world::INERTIAL || far < 200.0 || clip.w < 0.01 || clip.x.abs() > clip.w || clip.y.abs() > clip.w {
+                continue;
+            }
+            let b = &self.world.bodies[on];
+            if engine::sky::hidden(eye, at, &[(b.centre, b.radius * 0.995)]) || !engine::power::sees(&self.world, self.world.block_at(eye), dir) {
+                continue;
+            }
+            let (x, y) = ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh);
+            paint.rect(x - px / 2.0, y - px / 2.0, px, px, [1.0, 0.97, 0.88, 0.9], 0);
+            if names && dir.dot(fwd) > 0.999 {
+                paint.text_px(x + 8.0, y - 6.0, name, [0.85, 0.92, 1.0, 0.9], hud::SMALL);
+            }
+        }
+    }
+
+    /// The text on the signs near, as the view `vp` from `eye` has them.
+    pub(crate) fn signs(&self, paint: &mut hud::Paint, vp: &glam::Mat4, eye: DVec3) {
+        // the signs' text (ADR 0419, family 4): each character a rectangle between its square's projected corners,
+        // so a line narrows as its board turns away; none behind a wall, fading out toward 16 m
+        // shortcut: flat on the 2D layer, so no keystone on a board seen from above or below, and the hand and
+        // glass never cover it; a texture on the board when that is seen
+        let (on, (lw, lh)) = (self.world.frame_at(eye), (paint.w, paint.h));
+        for (b, slots) in self.piles.iter().filter(|(b, _)| self.world.frame_at(self.world.block_centre(**b)) == on && self.world.block_centre(**b).distance(eye) < SIGN_FAR) {
+            let quads = crate::piles::written(&self.world, *b, slots, eye);
+            let Some(first) = quads.first() else { continue };
+            let steps = (first.1.distance(eye) / 0.4) as usize;
+            let wall = |k: usize| {
+                let c = self.world.block_at(eye + (first.1 - eye) * (k as f64 / steps as f64));
+                c != *b && engine::blocks::BLOCKS.opaque(self.world.block(c))
+            };
+            if (1..steps).any(wall) {
+                continue;
+            }
+            let ink = [0.1, 0.07, 0.04, (2.0 - 2.0 * (first.1.distance(eye) / SIGN_FAR) as f32).clamp(0.0, 0.95)];
+            for (ch, a, c) in quads {
+                let (pa, pc) = (vp * (a - eye).as_vec3().extend(1.0), vp * (c - eye).as_vec3().extend(1.0));
+                let to = |p: glam::Vec4| ((p.x / p.w * 0.5 + 0.5) * lw, (0.5 - p.y / p.w * 0.5) * lh);
+                let ((x0, y1), (x1, y0)) = (to(pa), to(pc));
+                if pa.w > 0.05 && pc.w > 0.05 && x1 - x0 > 1.0 && y1 - y0 > 2.0 {
+                    paint.rect(x0, y0, x1 - x0, y1 - y0, ink, hud::glyph(ch));
+                }
+            }
         }
     }
 
@@ -4177,7 +4246,7 @@ impl App {
         }
         self.skipped = 0;
         // (the faster the player, the more lost steps move it; in a cart it is drawn where the cart is: `ride`)
-        let jump = self.rides().is_none() && is_jump(off.length(), self.me.vel.length().max(me.vel.length()));
+        let jump = self.rides().is_none() && self.rover_in().is_none() && is_jump(off.length(), self.me.vel.length().max(me.vel.length()));
         if jump {
             // a teleport (/goto, a respawn): the look is the server's, in the frame it lands in, level; the
             // steps not answered yet only turn it (an F10 row's jump tilts up to its sight)

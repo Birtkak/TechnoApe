@@ -36,6 +36,18 @@ fn murk_ball(b: f32, h2: f32, r: f32) -> vec2f {
     return vec2f(b - sqrt(q), b + sqrt(q));
 }
 
+// The thin haze between the low one and the deck's foot, a metre: what is far off in it, the deck's underside and the land alike, goes
+// into one tone, so the two meet at the horizon without an edge.
+const MURK_VEIL = 1.0 / 650.0;
+
+// an octave of the deck's noise of wavelength `l`, gone to its mean where a step or a pixel (`foot`, m) spans most of a wave: far off
+// and at a slant it would show as grain and torn streaks
+fn murk_octave(p: vec3f, l: f32, foot: f32) -> f32 {
+    let k = 1.0 - smoothstep(0.2, 0.75, foot / l);
+    if (k <= 0.0) { return 0.5; }
+    return mix(0.5, murk_noise(p / l), k);
+}
+
 // the haze's optical depth from `a` to `b` metres along the ray, both under the deck
 fn murk_depth(d: vec3f, a: f32, b: f32) -> f32 {
     if (b <= a) { return 0.0; }
@@ -45,7 +57,7 @@ fn murk_depth(d: vec3f, a: f32, b: f32) -> f32 {
     let hb = max(length(d * b - u.murk[0].xyz) - foot, 0.0) / sh;
     // (its density at the middle of a level stretch, the mean between the two heights on a slope)
     let mean = select((exp(-ha) - exp(-hb)) / (hb - ha), exp(-0.5 * (ha + hb)), abs(hb - ha) < 0.02);
-    return u.murk[2].w * mean * (b - a);
+    return (u.murk[2].w * mean + MURK_VEIL) * (b - a);
 }
 
 // how much of the sun's day is at x (from the camera): the deck is lit past the edge of night a little
@@ -97,8 +109,11 @@ fn murk_look(d: vec3f, dist: f32) -> vec4f {
             let at = murk_turn(u.murk[1], x - ctr);
             // streets of cloud drawn out along the wind (round the axis), billows, and wisps near the eye
             let wind = vec3f(at.xy, at.z * 3.5) + vec3f(u.murk[3].w * 1.5, 0.0, 0.0);
-            let big = murk_noise(wind / 900.0) * 0.65 + murk_noise(wind / 330.0) * 0.35;
-            let n = 0.5 + u.murk[5].x * (big * 0.55 + murk_noise(at / 90.0) * 0.28 + murk_noise(at / 31.0) * 0.17 - 0.5);
+            // (what one sample stands for: its step, and a few pixels of the sheet at the slant it is seen at)
+            let slant = max(abs(dot(d, (x - ctr) / r)), 0.04);
+            let foot = max(dt * 0.6, (a + t.y) * 0.004 / slant);
+            let big = murk_octave(wind, 900.0, foot) * 0.65 + murk_octave(wind, 330.0, foot) * 0.35;
+            let n = 0.5 + u.murk[5].x * (big * 0.55 + murk_octave(at, 90.0, foot) * 0.28 + murk_octave(at, 31.0, foot) * 0.17 - 0.5);
             // its top and its foot are uneven, its middle closed
             let body = smoothstep(0.0, 0.16, h) * smoothstep(0.0, 0.3, 1.0 - h - (1.0 - n) * 0.55);
             let s = exp(-0.055 * body * (0.35 + 1.3 * n) * dt);
@@ -106,7 +121,8 @@ fn murk_look(d: vec3f, dist: f32) -> vec4f {
             let lit = smoothstep(0.08, 0.42, h + (n - 0.5) * 0.12);
             let day = murk_day(x);
             let cream = u.murk[4].yzw * (0.72 + 0.42 * big) * (0.02 + 0.98 * day);
-            let c = mix(glow * (0.3 + 1.4 * smoothstep(0.25, 0.75, n)), cream, lit);
+            // (from below soft swells, no dark holes: the light comes through a closed deck from everywhere)
+            let c = mix(glow * (0.6 + 0.8 * smoothstep(0.2, 0.8, n)), cream, lit);
             l += tr * c * (1.0 - s);
             tr *= s;
         }

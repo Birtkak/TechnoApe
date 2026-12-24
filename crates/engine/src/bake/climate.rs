@@ -34,6 +34,9 @@ pub struct Climate {
     /// Titan's (`Climate::cold`): its air runs by `Params::cold`. Not in the bytes either.
     #[serde(skip)]
     pub cold: bool,
+    /// A planet's under thin air (`Climate::thin`): its air runs by `Params::thin`.
+    #[serde(skip)]
+    pub thin: bool,
 }
 
 impl Climate {
@@ -53,13 +56,17 @@ impl Climate {
     /// The climate of a planet under thick air (`bake::venus`), radius `r`, over its map's ground (`h` on `fine`): dry, one
     /// heat from pole to pole but for a few degrees, `HOT_STEPS` steps of its own wind run in.
     pub fn hot(r: f64, fine: &Grid, h: &[f32]) -> Climate {
-        Climate { hot: true, ..Climate::steady(r, fine, h, Params::hot()) }
+        Climate { hot: true, ..Climate::dry(r, fine, h, Params::hot()) }
     }
     /// The climate of a moon under cold thick air (`bake::titan`), as `hot`: some -179 C from pole to pole.
     pub fn cold(r: f64, fine: &Grid, h: &[f32]) -> Climate {
-        Climate { cold: true, ..Climate::steady(r, fine, h, Params::cold()) }
+        Climate { cold: true, ..Climate::dry(r, fine, h, Params::cold()) }
     }
-    fn steady(r: f64, fine: &Grid, h: &[f32], params: Params) -> Climate {
+    /// The climate of a planet under thin air (Mars), as `hot`. In no map: worked out from its ground when its wind is asked for.
+    pub fn thin(r: f64, fine: &Grid, h: &[f32]) -> Climate {
+        Climate { thin: true, ..Climate::dry(r, fine, h, Params::thin()) }
+    }
+    fn dry(r: f64, fine: &Grid, h: &[f32], p: Params) -> Climate {
         let m = super::life::air_cells(fine.m as f64 * 8.0, super::life::LifeParams::default().air_cell_m, 1).0;
         let g = Grid::new(m, r);
         let mut sum = vec![(0f64, 0u32); g.n()];
@@ -69,13 +76,13 @@ impl Climate {
         }
         let ground: Vec<f32> = sum.iter().map(|s| (s.0 / s.1.max(1) as f64) as f32).collect();
         let n = g.n();
-        let mut a = Air::new(m, r, ground.clone(), vec![0.0; n], params);
+        let mut a = Air::new(m, r, ground.clone(), vec![0.0; n], p);
         for _ in 0..HOT_STEPS {
             a.step(crate::weather::DT);
         }
         a.t = 0.0;
         let theta = (0..n).map(|c| a.theta[c * super::air::LAYERS]).collect();
-        Climate { m: m as u32, r, ground, water: vec![0.0; n], theta, swing: vec![0.0; n], rain: vec![0.0; n], state: a.state(), forces: true, hot: false, cold: false }
+        Climate { m: m as u32, r, ground, water: vec![0.0; n], theta, swing: vec![0.0; n], rain: vec![0.0; n], state: a.state(), forces: true, hot: false, cold: false, thin: false }
     }
     /// The constants its air runs by.
     pub fn params(&self) -> Params {
@@ -83,7 +90,10 @@ impl Climate {
             Params::hot()
         } else if self.cold {
             Params::cold()
-        } else { Params { momentum: self.forces, ..Params::default() }
+        } else if self.thin {
+            Params::thin()
+        } else {
+            Params { momentum: self.forces, ..Params::default() }
         }
     }
     /// The air columns' grid.

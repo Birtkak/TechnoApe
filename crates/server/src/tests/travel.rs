@@ -103,7 +103,6 @@ fn goto_jupiter_sinks_into_its_clouds_and_saves() {
     tx.send(sv).unwrap();
     s.tick();
     let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies, gen)) } else { None }).unwrap();
-    assert_eq!((welcome.0.len(), welcome.1), (ALL, engine::world::GENERATION));
     assert_eq!(welcome.0[3], (256 * 11, None), "the giant: its columns' worth of radius and no map");
     assert!(engine::bodies::known_bodies(welcome.0.len(), welcome.1).is_ok());
     c.send(ToServer::Chat("/goto jupiter".into()));
@@ -124,9 +123,9 @@ fn goto_jupiter_sinks_into_its_clouds_and_saves() {
     s.tick();
     assert_eq!(s.world.edit_count, 0);
     let save = s.snapshot();
-    assert_eq!((save.gen, save.bodies.len(), save.bodies[3]), (engine::world::GENERATION, ALL, (256 * 11, None)));
+    assert_eq!((save.gen, save.bodies.len(), save.bodies[3]), (engine::world::GENERATION, welcome.0.len(), (256 * 11, None)));
     let back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
-    assert_eq!(back.world.bodies.len(), ALL);
+    assert_eq!(back.world.bodies.len(), welcome.0.len());
     for p in &save.players {
         let at = glam::DVec3::from_array(p.pos);
         assert_eq!(back.world.frame_at(at), 3, "{}", p.name);

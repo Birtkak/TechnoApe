@@ -172,6 +172,9 @@ pub struct Suit {
     /// Cooler draw, W per kelvin over `vitals::SUIT_COOL`, holding the body while charged (0: it has none).
     #[serde(default)]
     pub cooler: f64,
+    /// What its shell stops of radiation, g/cm2 (`radiation::rate`; 0: next to nothing, as cloth does).
+    #[serde(default)]
+    pub shield: f64,
     /// It runs on helium-3 instead of a battery (`Drive`), and flies.
     #[serde(default)]
     pub drive: Option<Drive>,
@@ -760,9 +763,9 @@ impl Items {
             }
             // a suit is worn on the chest, its numbers over 0
             if let Some(s) = &r.suit {
-                let ok = [s.air_s, s.air_kg, s.battery_j, s.heater, s.holds].iter().all(|v| *v > 0.0 && v.is_finite()) && (-50.0..=50.0).contains(&s.warm) && s.cooler >= 0.0 && s.cooler.is_finite();
+                let ok = [s.air_s, s.air_kg, s.battery_j, s.heater, s.holds].iter().all(|v| *v > 0.0 && v.is_finite()) && (-50.0..=50.0).contains(&s.warm) && s.cooler >= 0.0 && s.cooler.is_finite() && (0.0..=200.0).contains(&s.shield);
                 if !ok || wear != Some(1) {
-                    return Err(format!("item '{}': a suit is worn on the chest, its air_s, air_kg, battery_j, heater and holds over 0, its cooler 0 or more, warm -50 to 50 C", r.name));
+                    return Err(format!("item '{}': a suit is worn on the chest, its air_s, air_kg, battery_j, heater and holds over 0, its cooler 0 or more, its shield 0 to 200 g/cm2, warm -50 to 50 C", r.name));
                 }
                 // (its speed is one a wall or the ground stops without harm: `vitals::SAFE_FALL`)
                 if s.drive.is_some_and(|d| d.helium == 0 || !(d.speed > 0.0 && crate::vitals::impact_damage(d.speed) == 0) || !(d.watts > 0.0) || !(d.ceiling > 0.0)) {

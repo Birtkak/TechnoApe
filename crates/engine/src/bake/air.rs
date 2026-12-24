@@ -23,10 +23,20 @@ pub const LAYERS: usize = 4;
 /// grams of water in one unit (1/4096 of a 1 m block)
 pub const G_PER_UNIT: f64 = 1.0e6 / 4096.0;
 pub const DAY: f64 = crate::sky::DAY;
-/// kg of fine dust in one unit of `dirt` (ADR 0339): a cell holds at most `CELL_MAX` units, 2.7e8 kg, so 1e10 kg
-/// spread over a 4 km planet's 27,648 upper cells is some 3.6e5 a cell, a thousandth of what one can hold; a kilogram
-/// over one of its columns (128 m a side) is already an optical depth of 0.2.
-pub const KG_PER_DIRT: f64 = 1.0;
+/// kg of fine dust in one unit of `dirt` (ADR 0339): a cell holds at most `CELL_MAX` units, 1.7e7 kg, so 1e10 kg
+/// spread over a 4 km planet's 27,648 upper cells is some 3.6e5 a cell, a fiftieth of what one can hold; a kilogram
+/// over one of its columns (128 m a side) is already an optical depth of 0.2, so a unit is a sixteenth: smoke is carried on
+/// by the wind in whole units, and in kilograms a chimney's stood still over it (`lay_smoke`). (Until 2026-12-23 a unit was
+/// 1 kg: a save's dust from before that is a sixteenth of what it was.)
+pub const KG_PER_DIRT: f64 = 1.0 / 16.0;
+/// Seconds in which the smoke near the ground (the two lower layers) settles to 1/e where no rain washes it down: half a day of
+/// a fine smoke's week on the day clock. Dust thrown higher stays up until it rains: what sinks from there into the lower layers settles
+/// (and clots) only by the share of the column's dust that lies low, else an impact's winter drained away through them.
+pub const SETTLE_S: f64 = 3600.0;
+/// Thick smoke clots, its grains meeting as often as there are more of them, and falls out faster: at an optical depth of `CLOT_TAU`
+/// near the ground 1/e of it in `CLOT_S` seconds, by the square of its depth. So the worst works darkens its day, never to night.
+pub const CLOT_TAU: f64 = 1.6;
+pub const CLOT_S: f64 = 200.0;
 /// Mass extinction coefficient of fine (about 1 um) silicate dust and soot: 3 m^2/g, accumulation mode (Seinfeld and
 /// Pandis ch. 15; Toon et al. 1997); a column's optical depth is its dust's kg/m^2 times this.
 pub const DUST_EXT: f64 = 3000.0;
@@ -257,6 +267,35 @@ impl Params {
             g: 2.7,
             // a day of 16 of Terra's
             spin: (std::f64::consts::TAU / (16.0 * crate::sky::DAY)) as f32,
+            ..Params::default()
+        }
+    }
+
+    /// A planet under a wisp of carbon dioxide (Mars): dry, its ground hot by day and bitter by night, since next to nothing
+    /// of the sun's heat goes into the air. Its air holds a hundredth of the heat of Terra's by the metre, so the day's sun
+    /// drives its winds. shortcut: one such air, its numbers written here, as `hot`'s.
+    pub fn thin() -> Params {
+        Params {
+            // (1.5 AU: 1361 / 1.5^2; the outgoing heat so that the equator's mean sun balances near -50 C, the poles near -100)
+            s0: 605.0,
+            olr_a: 215.0,
+            olr_b: 2.0,
+            rest: -63.0,
+            // (loose dust, which holds little heat)
+            cap_land: 3.0e3,
+            // (0.015 kg/m3 of CO2 at 750 J/(kg K); by the metre, compressed as Terra's 400 is for her 1200)
+            cap_air: 4.0,
+            exchange: 1.0,
+            // (so thin that it sheds its heat in minutes, stirs right up by day, and is pushed three times as hard: some 3 m/s in the
+            // mean, as the landers measured)
+            relax_up: 1.0 / 300.0,
+            convect: 1.0 / 60.0,
+            push_scale: 3.0 * Params::default().push_scale,
+            sat0: 0.0,
+            soil_m: 0.0,
+            t0: 210.0,
+            g: 7.4,
+            spin: (std::f64::consts::TAU / (1.0275 * crate::sky::DAY)) as f32,
             ..Params::default()
         }
     }
@@ -747,16 +786,17 @@ impl Air {
         if !s.t.is_finite() || !s.theta.iter().chain(&s.wind).chain(&s.tg).all(|v| v.is_finite()) {
             return Err("an air state with a value that is not a number".into());
         }
-        // water and dirt a cell holds, units: what a step's sums of a column and its neighbours keep in a u32
+        // water a cell holds, units: what a step's sums of a column and its neighbours keep in a u32
         // (a column of Terra's soil holds some 13 million)
-        if s.vap.iter().chain(&s.cloud).chain(&s.dirt).chain(&s.soil).chain(&s.snow).chain(&s.dirt_down).any(|&x| x > CELL_MAX) {
-            return Err("an air state holding more water or dirt than a cell can".into());
+        if s.vap.iter().chain(&s.cloud).chain(&s.soil).chain(&s.snow).any(|&x| x > CELL_MAX) {
+            return Err("an air state holding more water than a cell can".into());
         }
         self.t = s.t;
         self.theta.clone_from(&s.theta);
         self.vap.clone_from(&s.vap);
         self.cloud.clone_from(&s.cloud);
-        self.dirt.clone_from(&s.dirt);
+        // (dust past that is cut off: no reason to lose the weather)
+        self.dirt = s.dirt.iter().map(|&x| x.min(CELL_MAX)).collect();
         if self.p.momentum {
             self.vel.clone_from(&s.wind);
             self.draw();
@@ -766,7 +806,7 @@ impl Air {
         self.tg.clone_from(&s.tg);
         self.soil.clone_from(&s.soil);
         self.snow.clone_from(&s.snow);
-        self.dirt_down.clone_from(&s.dirt_down);
+        self.dirt_down = s.dirt_down.iter().map(|&x| x.min(CELL_MAX)).collect();
         self.sea = s.sea;
         Ok(())
     }
@@ -885,6 +925,35 @@ impl Air {
     pub fn loft_dirt(&mut self, at: DVec3, kg: f64, reach_m: f64) -> u64 {
         let spread = self.spread(at, kg / KG_PER_DIRT, reach_m);
         put(&mut self.dirt, &spread)
+    }
+
+    /// Lays `units` of smoke into column c's surface layer, what a chimney gives (`Weather::smoke`), at most what the cell holds.
+    pub fn lay_smoke(&mut self, c: usize, units: u32) {
+        let x = &mut self.dirt[c * LAYERS];
+        *x = x.saturating_add(units).min(CELL_MAX);
+    }
+
+    /// `dt` seconds of the smoke near the ground settling onto it (`SETTLE_S`), in whole units: a part of a unit goes by chance,
+    /// the same on every run (else the last few units over a dry place never left). `dirt_total` stays. The live grid's alone.
+    pub fn settle_smoke(&mut self, dt: f32) {
+        let turn = (self.t / dt as f64) as u64;
+        for (c, (d, down)) in self.dirt.chunks_exact_mut(LAYERS).zip(&mut self.dirt_down).enumerate() {
+            let low = d[0] as u64 + d[1] as u64;
+            if low == 0 {
+                continue;
+            }
+            let share = low as f64 / (low + d[2] as u64 + d[3] as u64) as f64;
+            let tau = share * low as f64 * KG_PER_DIRT / self.area[c] as f64 * DUST_EXT;
+            let rate = (dt as f64 * (share / SETTLE_S + (tau / CLOT_TAU).powi(2) / CLOT_S)).min(0.5);
+            for (k, x) in d[..2].iter_mut().enumerate().filter(|(_, x)| **x > 0) {
+                let gone = *x as f64 * rate;
+                let mut h = (turn.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ ((c * LAYERS + k) as u64)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                h = (h ^ (h >> 31)).wrapping_mul(0x94D0_49BB_1331_11EB);
+                let whole = (gone + (h >> 40) as f64 / (1u64 << 24) as f64) as u32;
+                *x -= whole.min(*x);
+                *down = down.saturating_add(whole).min(CELL_MAX);
+            }
+        }
     }
 
     /// As `loft_dirt` for `kg` of water vapour: the ledger grows by exactly the units it returns.
@@ -1925,7 +1994,7 @@ impl Air {
                 rain += r;
                 let wash = (di[k] as f64 * (p.washout * dt).min(1.0) as f64) as u32;
                 di[k] -= wash;
-                *down += wash;
+                *down = down.saturating_add(wash);
             }
             v[k] = vv as u32;
             cl[k] = cc as u32;
@@ -2419,6 +2488,46 @@ mod tests {
         println!("air_passes us a step: {}", us.join(", "));
     }
 
+    /// Smoke over the 4 km planet, printed: how thick it stands over works of a few sizes and downwind, and what a step costs with
+    /// it and without.
+    #[test]
+    #[ignore]
+    fn smoke_over_a_works() {
+        let planet = 6144;
+        let r = planet as f64 / (2.0 * std::f64::consts::PI / 3.0).sqrt();
+        let m = planet / 128;
+        let (ground, water) = test_world(m, r);
+        let mut start = Air::new(m, r, ground, water, Params { momentum: true, ..Params::default() });
+        for _ in 0..400 {
+            start.step(10.0);
+        }
+        let land: Vec<usize> = (0..start.n).filter(|&c| start.water[c] == 0.0 && start.dir[c].z.abs() < 0.8).step_by(701).take(5).collect();
+        for mw in [0.0, 0.075, 0.5, 4.0, 40.0] {
+            let mut a = Air::new(m, r, start.ground.clone(), start.water.clone(), start.p.clone());
+            a.restore(&start.state()).unwrap();
+            let kg = crate::atmos::smoke_kg(mw * 1e6 * 10.0, 0.4) * crate::atmos::DAY_PACE / KG_PER_DIRT;
+            let (mut over, mut owed, mut secs) = (0.0, 0.0, 0.0);
+            for i in 0..720 {
+                owed += kg;
+                for &c in &land {
+                    a.lay_smoke(c, owed as u32);
+                }
+                owed = owed.fract();
+                let t0 = std::time::Instant::now();
+                a.step(10.0);
+                a.settle_smoke(10.0);
+                secs += t0.elapsed().as_secs_f64();
+                if i >= 360 {
+                    over += land.iter().map(|&c| a.tau(c) as f64).sum::<f64>() / land.len() as f64 / 360.0;
+                }
+            }
+            let mut all: Vec<f32> = (0..a.n).map(|c| a.tau(c)).collect();
+            all.sort_by(f32::total_cmp);
+            let wide = |x: f32| all.iter().filter(|&&t| t > x).count() / land.len();
+            println!("{mw} MW: optical depth {over:.3} over it, columns over 0.05 {}, 0.2 {}, 0.5 {}, worst {:.2}; {:.0} us a step", wide(0.05), wide(0.2), wide(0.5), all[all.len() - 1], secs * 1e6 / 720.0);
+        }
+    }
+
     /// The air's pressure at a column's ground (liquids.md "Gases", step 6): the body's own air thinned by its own
     /// scale height over the ground.
     #[test]
@@ -2501,14 +2610,49 @@ mod tests {
         let land: Vec<usize> = (0..clear.n).filter(|&c| clear.water[c] == 0.0).collect();
         let mean = |a: &Air| land.iter().map(|&c| a.tg[c] as f64).sum::<f64>() / land.len() as f64;
         assert!(mean(&dusty) < mean(&clear) - 2.0, "the land under dust {:.2} C, under a clear sky {:.2} C", mean(&dusty), mean(&clear));
-        // a thin dust stays thin: 100 kg over the planet is a unit here and there, not 100 on one column
+        // the live grid's settling takes little of what was thrown high (an impact's winter lasts)
+        let mut settled = small();
+        settled.loft_dirt(DVec3::X, 2.5e5, 1e5);
+        for _ in 0..(DAY / 10.0) as usize {
+            settled.step(10.0);
+            settled.settle_smoke(10.0);
+        }
+        let aloft = |a: &Air| a.dirt.iter().map(|&x| x as f64).sum::<f64>();
+        println!("aloft after a day: {:.0} without settling, {:.0} with it, of {laid}", aloft(&dusty), aloft(&settled));
+        assert!(aloft(&settled) > 0.8 * aloft(&dusty));
+        // a thin dust stays thin: 100 units over the planet is a unit here and there, not 100 on one column
         let mut thin = small();
-        assert_eq!(thin.loft_dirt(DVec3::X, 100.0, 1e5), 100);
+        assert_eq!(thin.loft_dirt(DVec3::X, 100.0 * KG_PER_DIRT, 1e5), 100);
         assert!((0..thin.n).all(|c| thin.dirt[c * LAYERS..c * LAYERS + LAYERS].iter().sum::<u32>() <= 1));
         // a cell never takes more than it can hold: the rest is not laid
         let mut full = small();
         let laid = full.loft_dirt(DVec3::Y, 1e12, 1.0);
         assert_eq!(laid, 2 * CELL_MAX as u64, "one column's two upper cells, full");
+    }
+
+    /// Smoke laid by a chimney near the ground is all counted, thins to nothing once the chimney stops, and blows on: the columns
+    /// beside it have some of it while it burns.
+    #[test]
+    fn smoke_blows_on_and_settles_when_the_fire_is_out() {
+        let mut a = small();
+        let c = a.n / 3;
+        let mut laid = 0u128;
+        let mut wide = 0;
+        for i in 0..6 * 360 {
+            if i < 360 {
+                a.lay_smoke(c, 16);
+                laid += 16;
+            }
+            a.step(10.0);
+            a.settle_smoke(10.0);
+            assert_eq!(a.dirt_total(), laid, "step {i}");
+            if i == 359 {
+                wide = (0..a.n).filter(|&c| a.tau(c) > 0.0).count();
+            }
+        }
+        assert!(wide > 3, "over {wide} columns after an hour");
+        let up: u32 = (0..a.n).map(|c| a.dirt[c * LAYERS] + a.dirt[c * LAYERS + 1]).sum();
+        assert!((up as u128) < laid / 50, "{up} of {laid} still near the ground after 5 h");
     }
 
     /// Every column has four edges (the corners too), and a flow that is the same

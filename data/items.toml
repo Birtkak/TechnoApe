@@ -32,7 +32,7 @@ hidden = [
 ]
 
 [tabs]
-tools = ["battery pack", "bucket", "water bucket", "steel bucket", "telescope", "star telescope", "grapple gun", "minecart", "ore cart", "dev laser", "dev heat gun"]
+tools = ["battery pack", "bucket", "water bucket", "steel bucket", "telescope", "star telescope", "grapple gun", "minecart", "ore cart", "rover", "dev laser", "dev heat gun"]
 nature = ["fire"]
 ores = ["meteoric iron", "taenite"]
 rocks = [
@@ -62,7 +62,7 @@ decoration = [
 ]
 lights = ["electric lamp"]
 machines = [
-    "launch pad", "fuel loader", "cockpit", "ship engine", "side thruster", "gauge", "height dial", "speed dial", "air dial", "horizon ball", "nav table", "fuel tank", "ship hull", "ship hull slope", "ship hull overhang", "ship hull edge", "ship hull corner", "dark ship hull", "dark ship hull edge", "landing leg", "landing foot", "ship nose", "large ship nose", "ship window", "large ship engine interface", "fusion ship engine interface", "engine frame", "ship life support", "meteor shield", "airlock hatch",
+    "launch pad", "fuel loader", "cockpit", "ship engine", "side thruster", "gauge", "height dial", "speed dial", "air dial", "horizon ball", "nav table", "fuel tank", "rover charger", "ship hull", "ship hull slope", "ship hull overhang", "ship hull edge", "ship hull corner", "dark ship hull", "dark ship hull edge", "landing leg", "landing foot", "ship nose", "large ship nose", "ship window", "large ship engine interface", "fusion ship engine interface", "engine frame", "ship life support", "meteor shield", "airlock hatch",
     "workbench", "blockcutter", "campfire", "crucible", "bloomery", "bellows", "blast furnace", "water wheel",
     "wooden shaft", "gearbox", "clutch", "step gear", "flywheel", "crusher", "sawmill", "trip hammer", "wire drawer",
     "chute", "funnel", "conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "steam turbine", "vent fan", "windmill bearing", "windmill blade", "windmill hub", "white steel",
@@ -80,7 +80,8 @@ machines = [
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
     "sabatier reactor interface", "air intake", "habitat air unit", "drone dock", "drone console", "driver coil", "mass driver interface", "cargo catcher",
-    "space elevator interface", "anchor footing", "elevator desk", "elevator cabin", "pod pad", "machine works interface",
+    "space elevator interface", "anchor footing", "elevator desk", "elevator cabin", "pod pad", "machine works interface", "docking clamp",
+    "isotope column", "ice borer", "flux mast",
 ]
 
 [[item]]
@@ -2516,3 +2517,49 @@ mass = 1.25
 stack = 16
 look = "aluminium"
 tip = ["Closes a hole a meteoroid made in a ship", "yellow: Place button on the hole, from inside", "yellow: A robot station aboard with a builder robot does it by itself"]
+
+# Jupiter's moons ([draft]): Io's sulfur, Europa's europium, Ganymede's deuterium, Callisto's iridium, and the suit the inner ones ask for.
+[[item]]
+name = "sulfur"
+mass = 1.0
+density = 2070
+look = "sulfur ground"
+tip = ["Melted out of Io's yellow ground", "yellow: With a water bucket it makes sulfuric acid"]
+
+[[item]]
+name = "iridium"
+mass = 1.0
+density = 22560
+look = "aluminium"
+tip = ["The heaviest metal, brought by what struck Callisto", "yellow: For the isotope column and the flux mast"]
+
+[[item]]
+name = "europium"
+mass = 1.0
+density = 5260
+look = "aluminium"
+tip = ["A soft rare metal from the vents under Europa's ice", "yellow: It stops radiation: for the belt suit"]
+
+[[item]]
+name = "deuterium"
+mass = 0.1
+density = 162
+look = "heavy ice"
+tip = ["Heavy hydrogen out of Ganymede's violet ice", "gold: 32 fill a fusion cell"]
+
+# `shield`: what it holds off of a giant's belts and the sky's rays, g/cm2, on top of the air and roof over its wearer (crates/engine/src/radiation.rs).
+[[item]]
+name = "belt suit"
+stack = 1
+look = "lead"
+wear = "chest"
+warmth = 10.0
+suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 480000.0, heater = 1.0, warm = 20.0, holds = 2.0e6, shield = 40.0 }
+tip = ["blue: Lead and europium: keeps Jupiter's radiation out", "yellow: Wear it to walk on Europa and Io", "yellow: Air for 30 minutes, filled from an oxygen tank in hand"]
+
+# The rover (ADR 0627, `engine::rover`): put down with the place button, taken up with its battery as it was.
+[[item]]
+name = "rover"
+stack = 1
+look = "aluminium"
+tip = ["Drives two people over any world, and needs no air", "Carries 27 stacks on its back", "Fills its battery in the sun, or fast at a rover charger", "yellow: Place it, then use it to get in"]

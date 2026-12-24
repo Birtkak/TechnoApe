@@ -49,7 +49,8 @@ name = "lunar regolith"
 conduct = 0.01
 capacity = 1.37e6
 blocks = ["regolith", "mare regolith", "fresh regolith", "dark lag",
-    "mercury regolith", "hollow dust", "red glass beads", "red tholin", "white soda", "moonlet dust", "dark clay"]
+    "mercury regolith", "hollow dust", "red glass beads", "sulfur ground", "red sulfur", "dark sulfur",
+    "red tholin", "white soda", "moonlet dust", "dark clay"]
 
 # Martian soil: InSight's HP3, 0.039 W/(m K), 1211 kg/m3 x 630 J/(kg K) (Grott et al. 2021).
 [[class]]
@@ -63,14 +64,14 @@ blocks = ["mars regolith", "red dust"]
 name = "snow"
 conduct = 0.08
 capacity = 0.21e6
-blocks = ["snow", "frost", "pink frost", "geyser soot"]
+blocks = ["snow", "frost", "sulfur frost", "pink frost", "geyser soot"]
 
 # Ice at 0 C: Oke table 2.1.
 [[class]]
 name = "ice"
 conduct = 2.24
 capacity = 1.93e6
-blocks = ["ice", "dusty ice", "nitrogen ice", "grey ice", "burnt ice", "ammonia ice", "stained ice", "lake crust", "methane ice"]
+blocks = ["ice", "dusty ice", "hard ice", "brown ice", "old dark ice", "heavy ice", "nitrogen ice", "grey ice", "burnt ice", "ammonia ice", "stained ice", "lake crust", "methane ice"]
 
 # Wood across the grain at 12 % moisture: 0.10-0.17 W/(m K), 1.7 kJ/(kg K) at some 600 kg/m3 (Wood Handbook,
 # FPL-GTR-190, chapter 4).

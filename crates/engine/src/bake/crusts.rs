@@ -45,6 +45,33 @@ pub const FROM: u32 = 600;
 /// The worlds. Versions: 600 to 699 Jupiter's moons, 700 to 799 Saturn's, 800 to 899 Uranus's and Neptune's, 900 to 999
 /// the rest.
 pub const CRUSTS: &[Crust] = &[
+    Crust {
+        name: "io",
+        body: "Io",
+        version: super::io::VERSION,
+        kinds: &super::io::KINDS,
+        provinces: &super::io::PROVINCES,
+        province: super::io::province,
+        bake: |o| super::io::run(o.stages, o.seed, o.n, o.age, o.high).0,
+    },
+    Crust {
+        name: "europa",
+        body: "Europa",
+        version: super::europa::VERSION,
+        kinds: &super::europa::KINDS,
+        provinces: &super::europa::PROVINCES,
+        province: super::europa::province,
+        bake: |o| super::europa::run(o.stages, o.seed, o.n, o.age, o.high).0,
+    },
+    Crust {
+        name: "ganymede",
+        body: "Ganymede",
+        version: super::ganymede::VERSION,
+        kinds: &super::ganymede::KINDS,
+        provinces: &super::ganymede::PROVINCES,
+        province: super::ganymede::province,
+        bake: |o| super::ganymede::run(o.stages, o.seed, o.n, o.age, o.high).0,
+    },
     super::triton::CRUST, super::miranda::CRUST, super::outer::ARIEL, super::outer::UMBRIEL, super::outer::TITANIA, super::outer::OBERON,
     super::titan::CRUST, super::saturn::MIMAS, super::saturn::ENCELADUS, super::saturn::TETHYS, super::saturn::DIONE, super::saturn::RHEA, super::saturn::IAPETUS,
     super::dwarfs::PLUTO, super::dwarfs::CHARON, super::dwarfs::CERES, super::rubble::PHOBOS, super::rubble::DEIMOS,
@@ -67,6 +94,22 @@ pub fn is(version: u32) -> bool {
 /// datum. Terra's sea is not one of them.
 pub fn lakes(version: u32) -> Option<(&'static str, f64)> {
     super::titan::is(version).then_some(("methane", super::titan::LEVEL))
+}
+
+/// The year's mean temperature of the ground on a map of `version`, C: an airless body has no climate to say it, and
+/// neither lava nor water under ice can rest at a heat nobody knows (`Body::heat`). None: no fluid of its own there.
+pub fn ground_c(version: u32) -> Option<f32> {
+    use super::{europa, ganymede, io};
+    match version {
+        io::VERSION => Some(io::GROUND_C),
+        europa::VERSION => Some(europa::GROUND_C),
+        ganymede::VERSION => Some(ganymede::GROUND_C),
+        _ => None,
+    }
+}
+/// The level of the sea under the ice on a map of `version`, m over the datum; None: no sea.
+pub fn sea_under(version: u32) -> Option<f64> {
+    (version == super::europa::VERSION).then_some(super::europa::SEA)
 }
 
 /// The id of the first of the kinds of the entry of `version`.
@@ -146,9 +189,10 @@ mod tests {
     /// own refused, its heights in the world's columns.
     #[test]
     fn every_entrys_map_is_its_own_and_reads_back() {
-        for c in CRUSTS {
+        // (96: a moon of the server tests' and the soak's small worlds)
+        for (c, n) in CRUSTS.iter().flat_map(|c| [(c, 384), (c, 96)]) {
             let stages = crate::bodies::BODIES.iter().find(|r| r.name == c.body).and_then(|r| r.bake.as_ref()).map_or(vec![Stage::Crust, Stage::Impacts, Stage::Ice], |b| b.0.clone());
-            let order = Order { stages: &stages, seed: 7, n: 384, age: 1.0, high: 0.03 };
+            let order = Order { stages: &stages, seed: 7, n, age: 1.0, high: 0.03 };
             let (a, b) = ((c.bake)(&order), (c.bake)(&order));
             assert_eq!((a.version, a.hash), (c.version, b.hash), "{}: the same twice", c.name);
             assert!(a.biome.iter().all(|&k| c.has(k)), "{}: a kind that is not its own", c.name);

@@ -1098,15 +1098,13 @@ impl Server {
             return false;
         }
         // (turned with the look, as on the ground)
-        let m = if m == AIR { AIR } else { edit::facing_aboard(m, b.rot.inverse() * c.phys.fwd) };
-        let paid = BLOCKS.get(m).map_or(m, |d| if d.lie { d.drops.unwrap_or(m) } else { d.upright() });
+        // (in a yard as the plan its cranes build has it there)
+        let planned = self.slip_at(id, at, m);
+        let m = if m == AIR { AIR } else { planned.unwrap_or_else(|| edit::facing_aboard(m, b.rot.inverse() * c.phys.fwd)) };
+        let paid = if let Some(m) = planned { engine::robots::made_of(m) } else { BLOCKS.get(m).map_or(m, |d| if d.lie { d.drops.unwrap_or(m) } else { d.upright() }) };
         let old = b.cell(at);
         // the other half of a door or a bed goes with it
-        let other = BLOCKS.get(if m == AIR { old } else { m }).and_then(|d| {
-            let (s, half) = d.above.map(|a| (1, a)).or(d.below.map(|u| (-1, u)))?;
-            let step = if d.lie { glam::IVec3::new(edit::TURNS[d.turn as usize][0], edit::TURNS[d.turn as usize][1], 0) } else { glam::IVec3::Z };
-            Some((at + step * s, half))
-        });
+        let other = crate::cranes::other_half(at, if m == AIR { old } else { m });
         if m != AIR && other.is_some_and(|o| b.cell(o.0) != AIR || self.yard_forbids(id, o.0, m).is_some()) {
             return false;
         }
@@ -1192,12 +1190,22 @@ impl Server {
                 touched.push(o - o.min(glam::IVec3::ZERO));
             }
         }
-        // the machines of many blocks it completes or breaks (a large engine, a large tank)
+        self.settle_aboard(id, touched, Some(old));
+        let rigid = &mut self.world.rigid;
+        if rigid.get(id).is_none_or(|b| b.cells.iter().all(|m| *m == AIR)) {
+            rigid.changed(id);
+        }
+        true
+    }
+
+    /// The machines of many blocks that cells `touched` of body `id` complete or break (a large engine, a large tank). `old`: what the first of them
+    /// was, when it was one alone.
+    pub(super) fn settle_aboard(&mut self, id: u32, touched: Vec<glam::IVec3>, old: Option<u16>) {
         for (n, at) in touched.into_iter().enumerate() {
             let Some(b) = self.world.rigid.get(id) else { break };
             let cells = |c: glam::IVec3| b.cell(c);
             // (a heart just dug leaves its pieces to be parted)
-            let dug = n == 0 && engine::multiblocks::heart(old).is_some();
+            let dug = n == 0 && old.is_some_and(|m| engine::multiblocks::heart(m).is_some());
             let hearts: BTreeSet<[i32; 3]> = engine::multiblocks::reach().iter().map(|d| at - *d).filter(|h| engine::multiblocks::heart(cells(*h)).is_some()).chain(dug.then_some(at)).map(|h| h.to_array()).collect();
             for h in hearts {
                 let set = self.world.rigid.get(id).map_or(Vec::new(), |b| engine::multiblocks::settle_in(&|c| b.cell(c), h.into()));
@@ -1206,11 +1214,6 @@ impl Server {
                 self.world.rigid.set_cells(id, &set);
             }
         }
-        let rigid = &mut self.world.rigid;
-        if rigid.get(id).is_none_or(|b| b.cells.iter().all(|m| *m == AIR)) {
-            rigid.changed(id);
-        }
-        true
     }
 
     /// Client `i` puts `n` of hotbar slot `k` down in air cell `at` within `PILE_REACH` (place button on a non-block,

@@ -184,6 +184,8 @@ pub const SAME_MATHS: u8 = 37;
 /// thirty more bodies, some with a least pull (`Makeup::pull`), a lean (`Row::tilt`) or an orbit of their own; and a
 /// moon's sphere of influence holds the space a ship uses round it (`World::soi`). The ground of the rest as before.
 pub const PLANETS: u8 = 38;
+/// The generation of the plumes under Venus's crust (`bake::venus`): every other body's ground as at `SAME_MATHS`.
+pub const PLUMES: u8 = 38;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -515,6 +517,8 @@ struct Baked {
     flow_cut: Vec<f32>,
     /// Its map's volcanoes in the grid (`Body::craters`; a map of version 9 on).
     craters: Vec<Crater>,
+    /// The marked places where its crust erupts (`vents`).
+    vents: Vec<crate::vents::Vent>,
     seed: u64,
 }
 
@@ -1044,6 +1048,8 @@ pub struct World {
     /// The rigid bodies (ADR 0226): the server's own, stepped each tick; a client's as the server last told it
     /// (`Bodies::news`). Players stand on them and aim at them (bugs/2026-11-26_14-51-04).
     pub rigid: crate::rigid::Bodies,
+    /// The places, by body, whose vents never erupt (`vents`): someone had built there before there were marks. A body in it has been judged.
+    pub quiet: std::collections::BTreeMap<u16, Vec<[f64; 3]>>,
     /// Fall lakes being stored a few columns a tick (`World::work_falls`, ADR 0236 stage 1): the server's.
     pub(crate) fall_jobs: Vec<falls::FallJob>,
 }

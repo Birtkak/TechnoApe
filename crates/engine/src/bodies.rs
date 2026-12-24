@@ -583,7 +583,12 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         }
         if let Some(s) = &r.stages {
             // (a crust of the table reads its own list, so a moon's may hold what a planet's may)
-            crate::bake::check(s, parent.is_some() && r.crust.is_none()).map_err(|e| format!("body '{}': {e}", r.name))?;
+            // and may leave out 'impacts', where lava buries every crater (Io): checked as if they were in it
+            let mut list = s.clone();
+            if r.crust.is_some() && list.first() == Some(&Stage::Crust) && !list.contains(&Stage::Impacts) {
+                list.insert(1, Stage::Impacts);
+            }
+            crate::bake::check(&list, parent.is_some() && r.crust.is_none()).map_err(|e| format!("body '{}': {e}", r.name))?;
         }
         // an icy body's crust (`bake::icy`, step 6c): Luna's stages on ice, with no lava to flood it
         let icy = r.kind == Kind::Icy && r.stages.is_some() && r.crust.is_none();

@@ -534,71 +534,86 @@ powered = true
 # A furnace lights the next one only while it has something to work (an open fire always), and only once lit: a cold
 # one waits for a spark, the bow drill's (ADR 0283).
 # (plant fibre: tinder is two of them, bugs/2026-12-23_13-48-04)
+# `smoke`: grams of fine smoke a MJ gives, what hangs over a works as smog (`Weather::smoke`): an open wood fire's 0.5, an old boiler's
+# coal 0.4, charcoal's and coke's little, an engine's oils less still. Left out (a uranium rod), none.
 [[fuel]]
 item = "plant fibre"
 energy = 1.4e6
 heat = 400
+smoke = 0.6
 
 [[fuel]]
 item = "tinder"
 energy = 2.8e6
 heat = 400
+smoke = 0.6
 
 [[fuel]]
 item = "twig"
 energy = 7.4e6
 heat = 700
+smoke = 0.5
 
 [[fuel]]
 item = "stick"
 energy = 2.3e6
 heat = 700
+smoke = 0.5
 
 [[fuel]]
 item = "log"
 energy = 37.0e6
 heat = 1150
+smoke = 0.5
 
 [[fuel]]
 item = "birch log"
 energy = 37.0e6
 heat = 1150
+smoke = 0.5
 
 [[fuel]]
 item = "oak log"
 energy = 37.0e6
 heat = 1150
+smoke = 0.5
 
 [[fuel]]
 item = "pine log"
 energy = 37.0e6
 heat = 1150
+smoke = 0.5
 
 [[fuel]]
 item = "willow log"
 energy = 37.0e6
 heat = 1150
+smoke = 0.5
 
 [[fuel]]
 item = "palm log"
 energy = 37.0e6
 heat = 1150
+smoke = 0.5
 
 [[fuel]]
 item = "rubber log"
 energy = 37.0e6
 heat = 1150
+smoke = 0.5
 
 [[fuel]]
 item = "coal lump"
 energy = 60.0e6
 heat = 1300
+smoke = 0.4
 
 # Charcoal (ADR 0284): the one fuel past the bloomery's 1400 C.
 [[fuel]]
 item = "charcoal"
 energy = 17.5e6
 heat = 1450
+smoke = 0.06
 
 # Coke (ADR 0475): a coal lump's 675 kg leaves about 70 % of it in the oven, 470 kg at 29 MJ/kg, 13.6 GJ: 45 MJ, so no coke gives
 # more heat than its coal. The one fuel a blown blast furnace makes steel on.
@@ -606,6 +621,7 @@ heat = 1450
 item = "coke"
 energy = 45.0e6
 heat = 1515
+smoke = 0.06
 
 # Melts: `in` = [item, n] in the input slot becomes `out` after `seconds` at `heat` (C) or more; no two melts
 # of one input. `crucible = true`: only in a crucible in a fire (ADR 0324: the metals), as every cast. Copper melts at 1085. shortcut: one ore rubble makes one ingot; a crusher later gives more.
@@ -1254,7 +1270,7 @@ out = ["wooden shaft", 2]
 [[recipe]]
 name = "crusher"
 grid = ["PCP", "P P", "SSS"]
-key = { P = "planks", C = "copper ingot", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone"] }
+key = { P = "planks", C = "copper ingot", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone", "peridotite rubble", "sulfur rock rubble", "komatiite rubble", "serpentinite rubble"] }
 out = ["crusher", 1]
 
 [[recipe]]
@@ -1309,7 +1325,7 @@ out = ["bellows", 1]
 [[recipe]]
 name = "blast furnace"
 grid = ["ISI", "SBS", "SSS"]
-key = { I = "iron plate", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone"], B = "bloomery" }
+key = { I = "iron plate", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone", "peridotite rubble", "sulfur rock rubble", "komatiite rubble", "serpentinite rubble"], B = "bloomery" }
 out = ["blast furnace", 1]
 
 # Holes filled and shared parts (ADR 0402). The packs, each made round the one before; iron's hoe and the steel tools as iron's.
@@ -1465,7 +1481,7 @@ out = ["copper boots", 1]
 [[recipe]]
 name = "portable boiler"
 grid = [" B ", "BKB", "SSS"]
-key = { B = "bronze ingot", K = "bucket", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone"] }
+key = { B = "bronze ingot", K = "bucket", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone", "peridotite rubble", "sulfur rock rubble", "komatiite rubble", "serpentinite rubble"] }
 out = ["portable boiler", 1]
 
 # Its fire: the water gets up steam in about 20 s and stays at 180 C (10 bar). A grate burning about 17 kg of wood an
@@ -3202,11 +3218,13 @@ out = ["asphalt", 3]
 item = "naphtha"
 energy = 200.0e6
 heat = 1300
+smoke = 0.08
 
 [[fuel]]
 item = "diesel"
 energy = 225.0e6
 heat = 1300
+smoke = 0.05
 
 # The lightning rod ([draft], `engine::lightning`): three copper ingots drawn into two rods, stacked into a mast.
 [[recipe]]
@@ -4564,7 +4582,7 @@ out = ["cargo catcher", 1]
 [[recipe]]
 name = "launch pad"
 grid = ["SSS", "SPS", "SSS"]
-key = { S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone"], P = "steel plate" }
+key = { S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone", "peridotite rubble", "sulfur rock rubble", "komatiite rubble", "serpentinite rubble"], P = "steel plate" }
 out = ["launch pad", 8]
 
 [[recipe]]
@@ -4674,6 +4692,7 @@ burns = ["uranium rod"]
 item = "kerosene"
 energy = 210.0e6
 heat = 1300
+smoke = 0.05
 
 [[fuel]]
 item = "uranium rod"
@@ -5192,6 +5211,100 @@ grid = ["PVP", "TRT", "PVP"]
 key = { P = "copper plate", V = "copper pipe", T = "pressure tank", R = "rubber" }
 out = ["hydrogen valve", 1]
 
+# Jupiter's moons ([draft]; play amounts, ADR 0490). Callisto's shocked iron, let through by acid: the iridium stays behind.
+[[melt]]
+name = "iridium from shocked iron"
+in = ["shocked iron rubble", 4]
+with = ["sulfuric acid", 1]
+out = [["iridium", 1], ["iron ingot", 2]]
+heat = 250
+seconds = 30
+machine = "chemical reactor"
+
+# Ganymede's heavy ice, split and parted over an iridium catalyst: deuterium for a fusion cell in half helium-3's number.
+[[recipe]]
+name = "isotope column"
+grid = ["PIP", "GTG", "PEP"]
+key = { P = "steel plate", I = "iridium", G = "blown glass", T = "welded pressure tank", E = "electrolyser" }
+out = ["isotope column", 1]
+
+[[furnace]]
+block = "isotope column"
+top = 200
+rise = 20
+fall = 10
+powered = true
+
+[[melt]]
+name = "deuterium from heavy ice"
+in = ["heavy ice", 1]
+out = ["deuterium", 8]
+heat = 100
+seconds = 10
+machine = "isotope column"
+
+[[melt]]
+name = "fill a fusion cell with deuterium"
+in = ["empty fusion cell", 1]
+with = ["deuterium", 32]
+out = ["fusion cell", 1]
+heat = 1
+seconds = 10
+machine = "chemical reactor"
+
+# The way down to Europa's sea, and what its vents leave.
+[[recipe]]
+name = "ice borer"
+grid = ["SMS", "HCH", "WDW"]
+key = { S = "steel shaft", M = "electric motor", H = "electric heater", C = "mining drill", W = "welded plate", D = "diamond drill bit" }
+out = ["ice borer", 1]
+
+[[melt]]
+name = "europium from vent sulfide"
+in = ["vent sulfide rubble", 4]
+with = ["sulfuric acid", 1]
+out = [["europium", 2], ["copper ingot", 2]]
+heat = 250
+seconds = 30
+machine = "chemical reactor"
+
+[[recipe]]
+name = "belt suit"
+grid = ["LGL", "ESE", "LPL"]
+key = { L = "lead plate", G = "glass", E = "europium", S = "space suit", P = "plastic" }
+out = ["belt suit", 1]
+
+# Io: sulfur melts at 115 C and runs out of its ash; in water, burnt, it is acid with no galena.
+[[melt]]
+name = "sulfur from sulfur ground"
+in = ["sulfur ground", 4]
+out = ["sulfur", 3]
+heat = 120
+seconds = 8
+
+[[melt]]
+name = "sulfur from sulfur rock"
+in = ["sulfur rock rubble", 2]
+out = ["sulfur", 3]
+heat = 120
+seconds = 8
+
+[[melt]]
+name = "sulfuric acid from sulfur"
+in = ["water bucket", 1]
+leaves = "bucket"
+with = ["sulfur", 8]
+out = ["sulfuric acid", 2]
+heat = 450
+seconds = 20
+machine = "chemical reactor"
+
+[[recipe]]
+name = "flux mast"
+grid = [" I ", "TBT", "PWP"]
+key = { I = "iridium", T = "superconducting tape", B = "bus bar", P = "steel plate", W = "copper wire" }
+out = ["flux mast", 1]
+
 # Saturn's moons ([draft]). Titan's lakes are liquid methane, there to be pumped: 25 kmol, 400 kg, just under a cubic metre.
 # shortcut: a lake does not get lower by it.
 [[recipe]]
@@ -5270,3 +5383,22 @@ name = "ammonia radiator"
 grid = ["AAA", "CIC", "AAA"]
 key = { A = "aluminium plate", C = "copper pipe", I = "ammonia ice" }
 out = ["ammonia radiator", 2]
+
+# The rover (ADR 0627): a tube frame round a battery and a drive unit, a solar panel for a roof; and the post that fills it.
+[[recipe]]
+name = "rover"
+grid = ["TPT", "ABA", "RDR"]
+key = { T = "duralumin tube", P = "solar panel", A = "aluminium plate", B = "nickel-iron battery", R = "rubber", D = "drive unit" }
+out = ["rover", 1]
+
+[[recipe]]
+name = "rover charger"
+grid = ["AWA", "PCP", " P "]
+key = { A = "aluminium plate", W = "copper wire", C = "circuit board", P = "steel plate" }
+out = ["rover charger", 1]
+
+[[recipe]]
+name = "docking clamp"
+grid = ["HMH", "SCS", "SSS"]
+key = { H = "hull panel", M = "electric motor", C = "circuit board", S = "steel plate" }
+out = ["docking clamp", 1]

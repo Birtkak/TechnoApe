@@ -142,7 +142,7 @@ two, bit for bit. Mars's row moved from `data/drafts/bodies-mars.toml` (deleted)
 - **Costs** (play build, seed 1, 4 km planet; `docs/perf-debt.md`): Mars's bake 3.1 s once; the world with its map
   kept 1.7 s against 1.5 s with two bodies; standing on Mars RAM 1.8-2.1 GB, VRAM 1.08 GB; on Terra VRAM 1.34 GB.
 
-### A gas giant's air is real, all the way down [draft, 2026-12-23]
+### A gas giant's air is real, all the way down (ADR 0629, 2026-12-23)
 The developer's call: "also make jupiter a real atmosphere now too". Every number and rule under it is Claude's, to be judged in play.
 - **A row's `[body.deep]`** (engine `deep.rs`; any gas body's, so Saturn, Uranus and Neptune need numbers only): pressure and heat
   at the cloud tops, the gas's molar mass and heat capacity, winds by latitude, gusts, a storm, decks of cloud. Worked out from the
@@ -574,6 +574,22 @@ mercury". Everything below is Claude's choice in the night session, open to tast
   ground it is the mean of the two: 41 C at the equator, 16 at 45 degrees, -16 at 65. A base at middle latitudes is mild.
 - **`/goto mercury` lands at dawn**, the sun 3 degrees up: under a high sun a suited player dies in a minute.
 - Trip times proposed for data/ships.toml (the approved table's rule, Mars 20/8/3): chemical 20 min, fusion 8, antimatter 3.
+
+### Jupiter's great moons are worlds after her outermost, and her belts are the ladder in [draft, jupiters-moons, 2026-12-23]
+
+The developer, 2026-12-23: "For sure i want all the planets and moons from the solar system added". What each moon holds is Claude's
+choice of the night, open to taste.
+
+- **Radiation belts** (`data/radiation.toml` `belt_*`, `radiation::belts`): any gas body with a field of its own has them, by the square of its
+  field, falling with distance in its radii. Round Jupiter 7,000 mSv a day in the open on Io, 1,300 on Europa, 130 on Ganymede, 4 on Callisto (the
+  real 36,000, 5,400, 80 and 0.1, squeezed so that Io is hard and not hopeless). Air, rock, ice, a ship's hull and a suit's `shield` (g/cm2) stop
+  them as they stop a solar storm. A player is told once on the way in. Saturn, Uranus and Neptune have
+  theirs by the same rule: weak but on their innermost moons (some 700 mSv a day on Puck).
+- **So the moons are a ladder**, from the outermost in: Callisto in a space suit; Ganymede for some days of play; Europa dug in, or in the `belt suit`;
+  Io in the belt suit alone. Each holds what the next one asks for (items-and-crafting, "Jupiter's moons").
+- **Ganymede alone has a field** of its own, a tenth of Terra's, from her part molten core; it turns a tenth of the belts away.
+- Nothing here names a body in code but the ore of Callisto, whose older worlds must keep their ground.
+Open: every number, once played.
 
 ## The sky's clock
 

@@ -70,15 +70,23 @@ const LOCKED: [&str; 12] = [
     "Luna 120 700561fcf6cdc244",
     "Mars 480 fb926d8b445a5767",
     "Callisto 120 bc199ee6f9f17e0d",
-    "Venus 1920 76bd27920d51b94f",
+    "Venus 1920 4c0a09bbeeb4b1ad",
     "Mercury 270 0e41142f815659d9",
     "Terra map 25 88eb0a3b4857586d",
     "Luna map 105 a38e4e203c100510",
     "Mars map 203 385e821f2edc43b2",
     "Callisto map 302 7183b9bcd1d51110",
-    "Venus map 402 64c9c8e6e98be301",
+    "Venus map 403 32b5aee5e5621a30",
     "Mercury map 502 ec55cb2389e904b8",
 ];
+
+/// A world from before the plumes (`world::PLUMES`) keeps the Venus it was made with.
+#[test]
+fn an_older_world_keeps_its_venus() {
+    let w = World::baked_warp(1536, 384, 7, 0.0, engine::world::SAME_MATHS);
+    let m = w.bodies.iter().find(|b| b.name == "Venus").unwrap().map().unwrap();
+    assert_eq!((m.version, format!("{:016x}", m.hash)), (402, "64c9c8e6e98be301".into()));
+}
 
 /// Terra's and Luna's ground, locked at what it was before the night of 2026-12-22 (tag before-night-2026-12-22). A change meant to
 /// move their ground raises the generation instead (a world made before keeps its own). On Windows alone: a map from before

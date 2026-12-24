@@ -796,6 +796,13 @@ impl Bodies {
         }
     }
 
+    /// Wakes every sleeping body within `r` m of `at`: the ground under them went without a block changed (a scar).
+    pub fn wake_round(&mut self, at: DVec3, r: f64) {
+        for b in self.list.iter_mut().filter(|b| b.asleep && b.pos.distance(at) < r) {
+            (b.asleep, b.idle, self.settled) = (false, 0.0, false);
+        }
+    }
+
     /// Wakes every sleeping body whose being in a liquid changed since it fell asleep (a flood came, its water
     /// drained). The server asks it once a second: it asks the water of every sleeping body.
     pub fn wake_wet(&mut self, world: &World) {
@@ -1665,8 +1672,9 @@ impl Bodies {
     }
 
     /// The ship `p` is in or on ([draft]): within its box, a block of it under the feet.
+    /// The smallest, where a ship stands on another.
     pub fn deck(&self, p: DVec3) -> Option<&Rigid> {
-        self.decks.iter().filter_map(|id| self.get(*id)).find(|b| b.aboard(b.to_local(p)))
+        self.decks.iter().filter_map(|id| self.get(*id)).filter(|b| b.aboard(b.to_local(p))).min_by_key(|b| b.cells.len())
     }
 
     /// Cell `c` of body `id` set to `m`, told as that one cell (`ToClient::Cells`); false where `Rigid::set_cell` is.
