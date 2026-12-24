@@ -2,6 +2,7 @@
 //! map as it does the station, comes in from above, is held on a clamp and goes wherever the huge one goes, its tanks filled from there. Jump,
 //! or another goal, takes it off again.
 //! shortcut: what stands on a huge ship weighs nothing for its engines, and on its way in a small one passes through whatever is there.
+use engine::notice::Tone;
 use super::ships::{bring, kind_of, minutes, Berth, Not, Plan, Ship};
 use super::*;
 use engine::rigid::Rigid;
@@ -119,7 +120,7 @@ impl Server {
     pub(super) fn host_fuel(&self, host: u32, kind: &str) -> f64 {
         let Some((h, hb)) = self.ships.iter().find(|h| h.body == host).zip(self.world.rigid.get(host)) else { return 0.0 };
         // (what it burns on its way to another world is its own)
-        let own = if h.cross.is_none() && kind_of(&hb.cells) == kind { (h.flight.fuel - h.craft.tank * KEEPS).max(0.0) } else { 0.0 };
+        let own = if h.cross.is_none() && h.auto.is_none() && kind_of(&hb.cells) == kind { (h.flight.fuel - h.craft.tank * KEEPS).max(0.0) } else { 0.0 };
         let fuels = SHIPS.fuel.iter().filter(|f| f.engine == kind).filter_map(|f| Some((ITEMS.named(&f.item)?, f.kg)));
         own + fuels.map(|(item, kg)| h.chests.iter().flat_map(|c| c.1.iter().flatten()).filter(|x| x.item == item).map(|x| x.n as f64 * kg).sum::<f64>()).sum::<f64>()
     }
@@ -128,7 +129,7 @@ impl Server {
     fn take_host_fuel(&mut self, host: u32, kind: &str, kg: f64) -> f64 {
         let same = self.world.rigid.get(host).is_some_and(|b| kind_of(&b.cells) == kind);
         let Some(h) = self.ships.iter_mut().find(|h| h.body == host) else { return 0.0 };
-        let mut got = if same && h.cross.is_none() { (h.flight.fuel - h.craft.tank * KEEPS).clamp(0.0, kg) } else { 0.0 };
+        let mut got = if same && h.cross.is_none() && h.auto.is_none() { (h.flight.fuel - h.craft.tank * KEEPS).clamp(0.0, kg) } else { 0.0 };
         h.flight.fuel -= got;
         for f in SHIPS.fuel.iter().filter(|f| f.engine == kind) {
             let Some(item) = ITEMS.named(&f.item) else { continue };
@@ -161,7 +162,7 @@ impl Server {
         }
         self.clamp_for(s, b, h)?;
         let (kind, here, over) = (kind_of(&b.cells), self.world.near(b.pos), self.world.near(hb.pos));
-        let far = if here == over { Some(0.0) } else { ships::trip(&self.world, &b.cells, here, over) };
+        let far = if here == over { Some(0.0) } else { ships::trip(&self.world, &b.cells, here, over, s.craft.orbit) };
         let Some(far) = far else { return Err(Not::new("Too far", "Needs better engines.")) };
         let near = b.pos.distance(hb.pos) < 500.0;
         let need = if near { 0.0 } else { self.cost_up(&s.craft, s.craft.dry + s.flight.fuel, b.pos, over, hb.pos) };
@@ -215,7 +216,7 @@ impl Server {
             // (nobody at the helm: it lands by itself)
             (s.to, s.landing) = (None, s.pilot.is_none());
         }
-        self.tell_aboard(s, line);
+        self.tell_aboard(s, Tone::Info, "ship", line);
     }
 
     /// Ship `s` with its `body` a tick on while a huge ship holds it, `rise` its pilot's jump: it goes where that one goes, comes down on its clamp or
@@ -230,12 +231,12 @@ impl Server {
         let goal = s.to.map(Goal::of);
         // off it: a jump, or a goal elsewhere once the tanks are as full as they get; between two bodies nothing leaves
         let on = goal != Some(Goal::host(a.host)) && !(matches!(goal, Some(Goal::Via(_))) && matches!(a.fuel, Dock::Away | Dock::Filling));
-        if h.cross.is_none() {
+        if h.cross.is_none() && h.auto.is_none() {
             a.leaves |= rise || on;
         } else {
             // (one on its way off comes down again, and where it was to go is asked anew over there)
             if on || a.leaves || rise && self.tick.is_multiple_of(TICK_HZ as u64) {
-                self.tell_aboard(s, "The big ship is under way: this ship stays on it until it is there.");
+                self.tell_aboard(s, Tone::Info, "ship", "The big ship is under way: this ship stays on it until it is there.");
             }
             (a.leaves, s.to, s.landing) = (false, Some(Goal::host(a.host).code()), false);
         }
@@ -284,13 +285,13 @@ impl Server {
                 Dock::Full => "Docked on the big ship, tanks full. Jump casts off.".into(),
                 _ => format!("Docked on the big ship. {} Jump casts off.", FUEL_THERE[(kind != ship::CHEMICAL) as usize]),
             };
-            self.tell_aboard(s, &line);
+            self.tell_aboard(s, Tone::Info, "ship", &line);
         }
         let Some(Goal::Via(t)) = s.to.map(Goal::of).filter(|_| fuel != Dock::Filling) else { return true };
         // (as asked now: that ship may have given less than was reckoned on)
         s.to = Some(Goal::host(a.host).code());
         let line = s.bind(&self.world.rows[t as usize].name, self.to_body(s, body, t as usize, s.aim.filter(|a| a.0 == t).map(|a| a.1), creative));
-        self.tell_aboard(s, &line);
+        self.tell_aboard(s, Tone::Info, "ship", &line);
         true
     }
 

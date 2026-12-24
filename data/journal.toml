@@ -21,6 +21,8 @@
 # entry to each it `points_at`: place them so a line crosses no other node (leading right, or along a column).
 # `main = true` puts an entry on its age's main path (ADR 0408): a gold frame in the book, and a gold line between
 # two of them. The others are optional, framed in grey. A main entry should be led to by a main one.
+# `explains = ["<item>", ...]`: more blocks and items the text is about that tick nothing. G held on one opens this page. Every machine must be
+# in some page's `explains`, `known_by` or `icon` (a test).
 # `ends` and `begins` (together, the ages' names as shown): done in play, the entry ends that age and begins the next, and a pop-up
 # says so in the middle of the screen ([draft]; once per ape and world, as the ticks are kept).
 
@@ -361,6 +363,17 @@ main = true
 at = [5, 7]
 
 [[entry]]
+name = "crusher"
+age = "steam"
+title = "The crusher"
+question = "Can a stone give more metal than a fire gets out of it?"
+text = "Drive a crusher with a shaft. It turns 3 ore rubble into 4 crushed ore, which smelts into more ingots. Battery acid is made of crushed galena later on."
+known_by = ["have:crusher"]
+group = "machines"
+main = true
+at = [5, 9]
+
+[[entry]]
 name = "pressure-gear"
 age = "steam"
 title = "Pipes, gauges and pumps"
@@ -413,7 +426,7 @@ name = "blast-furnace"
 age = "steam"
 title = "Blast furnace and steel"
 question = "Iron will not melt in a bloomery. A harder wind?"
-text = "Add driven bellows to a bloomery shell. Set your pick to Coal and bake what you find in a bloomery for coke; coke and iron ingots make steel at 1540 C, one ingot in 12 seconds. Let it run while you do something else."
+text = "Add driven bellows to a bloomery shell. Set your pick to Coal and bake what you find in a bloomery for coke; coke and iron ingots make steel at 1540 C, one ingot in 6 seconds. Let it run while you do something else."
 known_by = ["have:blast furnace", "have:steel ingot", "have:coke"]
 points_at = ["steel-tools", "steel-boiler"]
 group = "metal"
@@ -634,17 +647,6 @@ group = "machines"
 at = [5, 8]
 
 [[entry]]
-name = "crusher"
-age = "steam"
-title = "The crusher"
-question = "Can a stone give more metal than a fire gets out of it?"
-text = "Drive a crusher with a shaft. It turns 3 ore rubble into 4 crushed ore, which smelts into more ingots. Battery acid is made of crushed galena later on."
-known_by = ["have:crusher"]
-group = "machines"
-main = true
-at = [5, 9]
-
-[[entry]]
 name = "chute-conveyor"
 age = "steam"
 title = "Chutes, belts and funnels"
@@ -680,7 +682,7 @@ name = "airship-propellers"
 age = "steam"
 title = "Steering an airship"
 question = "The wind never blows where you are going. Can steam push instead?"
-text = "Stand airship propellers on the deck, looking the way the wheel looks, and an airship engine beside them. One engine turns two propellers on wood or coal. Now forward and back push it, left and right turn it. Later an electric motor and batteries do the same without fire."
+text = "Stand airship propellers on the deck, looking the way the wheel looks, and an airship engine beside them. One engine turns two propellers on wood or coal. Now forward and back push it, left and right turn it. Later an electric motor and batteries do the same without fire. With a hydrogen valve in place of the burner it needs no fuel to stay up, but then keep every fire off that deck."
 known_by = ["have:airship propeller", "have:airship engine"]
 group = "gear"
 at = [7, 2]
@@ -778,9 +780,9 @@ name = "lead-acid-battery"
 age = "electric"
 title = "Lead-acid battery"
 question = "A flywheel is heavy iron. Could lead and acid hold the power instead?"
-text = "Roast 2 crushed galena over a water bucket in a chemical reactor for sulfuric acid. Beat lead plates on a trip hammer and seal them with the acid in glass: a battery stores 2.9 kWh."
+text = "Roast 2 crushed galena over a water bucket in a chemical reactor for sulfuric acid. Beat lead plates on a trip hammer and seal them with the acid in glass: a battery stores 2.9 kWh. The crusher, sawmill, trip hammer and wire drawer run on cable now too."
 known_by = ["have:lead-acid battery", "have:sulfuric acid", "have:lead plate"]
-points_at = ["ore-washer"]
+points_at = ["ore-washer", "aluminium"]
 group = "power"
 main = true
 at = [2, 1]
@@ -799,12 +801,11 @@ name = "ore-washer"
 age = "electric"
 title = "Ore washer"
 question = "The crusher's ore is half clay. What if the clay were washed away?"
-text = "Feed it crushed ore: 2 crushed give 3 concentrates, and each smelts like crushed ore. The crusher, sawmill, trip hammer and wire drawer run on cable now too."
+text = "Feed it crushed ore: 2 crushed give 3 concentrates, and each smelts like crushed ore. You can do without it for now: a centrifuge gives even more metal, for more power."
 known_by = ["have:ore washer", "have:copper concentrate", "have:tin concentrate", "have:iron concentrate", "have:lead concentrate"]
-points_at = ["centrifuge", "aluminium"]
+points_at = ["centrifuge"]
 group = "machines"
-main = true
-at = [3, 1]
+at = [3, 0]
 
 [[entry]]
 name = "centrifuge"
@@ -881,9 +882,10 @@ name = "aluminium"
 age = "electric"
 title = "Aluminium"
 question = "Red bauxite holds a light metal no fire can free."
-text = "Set a bronze pick to Aluminium: bauxite lies just under the ground. Crush it and wash it in the ore washer for alumina. Set it to Fluorite too, a purple crystal deep down. Crush that and cook 2 with 2 sulfuric acid and 1 alumina in a chemical reactor for cryolite. Build 23 bus casings round the smelter's interface and give it 100 kW: three diesel generators on two bus bars. It turns 8 alumina, 8 coke and 1 cryolite into 32 ingots."
+text = "Set a bronze pick to Aluminium: bauxite lies just under the ground. Crush it and heat it in a chemical reactor for alumina. Set it to Fluorite too, a purple crystal deep down. Crush that and cook 2 with 2 sulfuric acid and 1 alumina in a chemical reactor for cryolite. Build 23 bus casings round the smelter's interface and give it 100 kW: three diesel generators on two bus bars. It turns 8 alumina, 8 coke and 1 cryolite into 32 ingots."
 known_by = ["have:aluminium ingot", "have:alumina", "have:crushed bauxite", "have:aluminium plate", "have:cryolite", "have:crushed fluorite"]
 points_at = ["crystal-puller"]
+explains = ["aluminium smelter interface"]
 group = "metal"
 main = true
 at = [4, 1]
@@ -935,6 +937,16 @@ group = "machines"
 main = true
 at = [6, 4]
 points_at = ["machine-works"]
+
+[[entry]]
+name = "fast-conveyor"
+age = "electric"
+title = "Faster belts"
+question = "The belt is full and the machines still wait?"
+text = "A fast conveyor brings twice as much: 32 items a second for 30 W. Make it of the conveyors you have. Press Ctrl+U and click two corners of an old line: robots swap it while it runs, or you do by hand. Sorters keep up by themselves. A line is as fast as its slowest belt."
+known_by = ["have:fast conveyor"]
+group = "machines"
+at = [5, 4]
 
 [[entry]]
 name = "machine-works"
@@ -1057,20 +1069,11 @@ known_by = ["have:gravity rail"]
 group = "machines"
 
 [[entry]]
-name = "balloon"
-age = "electric"
-title = "Hydrogen balloon"
-question = "Hydrogen is far lighter than air. How high would a bag of it carry you?"
-text = "Place the balloon, hold a hydrogen tank and use it to fill and board it. It climbs until the thin air holds it; back vents gas to come down, forward drops ballast to climb. Its box reports height, pressure and temperature. An airship can float on hydrogen too: a hydrogen valve in place of its burner needs no fuel to stay up, but keep every fire off that deck."
-known_by = ["have:balloon"]
-group = "space"
-
-[[entry]]
 name = "weather-station"
 age = "electric"
 title = "Weather station"
 question = "Will it rain on the harvest, and where does the smoke go?"
-text = "Set a weather station in the open and right click it: the air's heat, its pressure and whether that is falling, the wind, the rain of the last hour and the smog over you. A glass falling a hectopascal in three hours means rain is coming. Cable it to a Compute Box's network and its screen shows it too. Smog comes from what you burn: wood and coal smoke most, charcoal, coke and diesel little. Wind carries it off, rain washes it out, and it dirties a chip fab's air."
+text = "Set a weather station in the open and right-click it for the wind, the rain, the air's pressure and the smog. Pressure that falls means rain is coming. On one network with a Compute Box, its screen shows it too. Smog comes from what you burn: wood and coal smoke most. Wind carries it off and rain washes it out; it spoils a chip fab's air."
 known_by = ["have:weather station"]
 group = "machines"
 at = [0, 5]
@@ -1080,7 +1083,7 @@ name = "geothermal-well"
 age = "electric"
 title = "Geothermal well"
 question = "The deep rock is hot. Can its heat raise steam?"
-text = "A drill head on a turning shaft bores a cased well straight down, a metre at a time, until the rock is hot enough or it is 512 m deep. Rifts and the ground round volcanoes are hot nearest the top. Take the drill up and set a well head on the bore: water by pipe goes down, steam comes up and turns its shaft as a steel boiler's does. Rock under 100 C gives nothing, 250 C its full 300 kW of heat. The rock really cools as the well draws on it, so its steam fades over days: drill the next well a little way off."
+text = "Put a drill head on a turning shaft: it bores a well straight down until the rock is hot, at most 512 m. Near rifts and volcanoes the heat is close to the top. Then swap the drill head for a well head. Pipe water in, and the steam turns its shaft as a steel boiler does. Under 100 C the well gives nothing, at 250 C the most. It cools over days: drill the next one a little way off."
 known_by = ["have:drill head", "have:well head"]
 group = "power"
 at = [1, 5]
@@ -1090,7 +1093,7 @@ name = "air-liquefier"
 age = "electric"
 title = "Air liquefier"
 question = "What is the air made of, and can it be poured?"
-text = "The air liquefier draws in the planet's own air, cools it past where nitrogen, argon and oxygen boil and runs each off into its tank: about four parts nitrogen to one of oxygen and a trace of argon, as the air holds them. It takes 20 kW. Use an empty bucket on it for its fullest tank. Left out in the warm a bucket of it boils away within a day; in a fridge, liquid nitrogen keeps the fridge cold with no power at all. The air it takes is gone from the planet's air."
+text = "Give it 20 kW and it pours the air into three tanks: nitrogen, oxygen and a little argon. Use an empty bucket on it to take from the fullest tank. In the warm a bucket boils away within a day, so keep it in a fridge; liquid nitrogen keeps the fridge cold with no power."
 known_by = ["have:air liquefier"]
 group = "machines"
 at = [2, 5]
@@ -1163,7 +1166,7 @@ name = "battery-tools"
 age = "electric"
 title = "Battery tools"
 question = "A tool with its own motor?"
-text = "A battery pack (a lead-acid battery, copper wire and steel plates) holds 300 kJ; carry it anywhere and the tool in hand draws on it. The electric drill digs stone and ore, the chainsaw wood, the angle grinder metal, each 2.5 times a steel tool's speed. A charging bench on a network fills packs at 1 kW."
+text = "A battery pack (a lead-acid battery, copper wire and steel plates) holds 300 kJ; carry it anywhere and the tool in hand draws on it. The electric drill digs stone and ore, the chainsaw wood, the angle grinder metal, each 2.5 times a steel tool's speed. A charging bench on a network fills packs and space suits at 1 kW."
 known_by = ["have:battery pack", "have:electric drill", "have:chainsaw", "have:angle grinder", "have:charging bench"]
 group = "gear"
 at = [3, 5]
@@ -1390,6 +1393,7 @@ title = "Satellites"
 question = "What can see the whole planet at once?"
 text = "A survey satellite marks ore on the map, a mapping satellite uncovers it, a weather satellite warns of meteorites and solar storms, and a power satellite beams 15 kW to a rectenna on its side of the planet, day and night. Each works until its tanks are empty. Mission control sets the path: low sees little ore bodies in a narrow strip, high a wide strip and only big ones."
 known_by = ["have:survey satellite", "have:mapping satellite", "have:weather satellite", "have:power satellite", "have:relay satellite"]
+explains = ["mission control", "rectenna"]
 group = "space"
 at = [0, 2]
 main = true
@@ -1402,6 +1406,7 @@ title = "Space station"
 question = "Can you live where nothing holds you up?"
 text = "Launch a station module with a rocket: it stays in the sky over your gantry, with air inside. Each next module makes it longer. The yellow hatch in the floor takes you home. Lab capsules bring back crystals for better solar panels."
 known_by = ["have:station module", "have:space-grown crystal"]
+explains = ["crystal solar panel"]
 group = "space"
 at = [1, 2]
 main = true
@@ -1422,7 +1427,7 @@ name = "space-suit"
 age = "space"
 title = "Space suit"
 question = "Where there is no air, what do you breathe?"
-text = "Wear the space suit in the Chest slot to breathe in vacuum. Right-click with an oxygen tank to refill it."
+text = "Wear the space suit in the Chest slot to breathe in vacuum. Right-click with an oxygen tank to refill it. Put it in a charging bench to fill its battery, which keeps you warm."
 known_by = ["have:space suit"]
 points_at = ["first-flight"]
 group = "space"
@@ -1464,21 +1469,43 @@ title = "A ship of your own"
 question = "The rocket flies without you. What would carry you, and all you bring?"
 text = "The rocket works builds the engine, the cockpit and the fuel tanks. Start small: its Ponder page builds a ship with you that reaches Luna and comes home, with a cockpit, 1 engine, 23 tanks and 38 hull on launch pads. Fill it with 92 propellant canisters. Sit in the cockpit, press the map key (M), pick Luna, press Fly here and hold on."
 known_by = ["have:cockpit", "have:ship engine", "have:fuel tank"]
-points_at = ["luna-landing", "space-dangers"]
+points_at = ["luna-landing", "space-dangers", "by-hand"]
+explains = ["large fuel tank interface"]
 group = "space"
 main = true
 at = [3, 3]
+
+[[entry]]
+name = "by-hand"
+age = "space"
+title = "Fly there by hand"
+question = "The computer burns on the side of Terra away from Luna. Why there?"
+text = "Going round, a push forward counts most on the far side: it stretches your circle until it reaches the other world. Pick a world, let the ship climb into orbit and press Y. The goal stays marked. Press 2 to face forward, wait for the ring in the sky and burn there until it says enough. The world catches you, and you land."
+known_by = ["have:cockpit"]
+group = "space"
+at = [4, 3]
 
 [[entry]]
 name = "space-dangers"
 age = "space"
 title = "Dangers on the way"
 question = "Out here a grain of rock is faster than any bullet. What stands between you and it?"
-text = "A meteoroid is told 30 seconds ahead, with the side it strikes. A hole in the cabin leaks its oxygen: use a hull patch on it, or keep a robot station aboard with a builder robot and patches. Meteor shields outside the hull take the blow. In a solar storm, wait between full tanks or behind two walls."
+text = "A meteoroid is told 30 seconds ahead, with the side it strikes. A hole in the cabin leaks its oxygen: use a hull patch on it, or keep a robot station aboard with a builder robot and patches. Meteor shields outside the hull take the blow. Something may break on a long trip: right click it until it is mended. More engines than the ship needs leak less. In a solar storm, wait between full tanks or behind two walls."
 known_by = ["have:hull patch", "have:meteor shield"]
+points_at = ["long-flight"]
 bring = [["hull patch", 4], ["space suit", 1], ["oxygen tank", 1]]
 group = "space"
 at = [3, 4]
+
+[[entry]]
+name = "long-flight"
+age = "space"
+title = "Life on a long flight"
+question = "Forty minutes to Jupiter. What do you do until then?"
+text = "Put a sleeping pod in the cabin for everyone aboard. When all lie in one, the trip goes by in about a minute. A garden bed grows a crop on the way. Right click a star telescope and hold left click on the world ahead: the ores it finds are on your map when you land. Ship windows side by side make one large window."
+known_by = ["have:sleeping pod", "have:garden bed"]
+group = "space"
+at = [4, 4]
 
 [[entry]]
 name = "luna-landing"
@@ -1535,7 +1562,7 @@ name = "rare-earth-magnet"
 age = "Luna"
 title = "Rare earth magnet"
 question = "Pocket rock on Luna holds metals that pull."
-text = "Smelt merrillite for rare-earth oxide. Combine it with 2 iron ingots at 1100 C to make a magnet: for solar trackers, the fusion reactor and a ship's fusion engine."
+text = "Smelt merrillite for rare-earth oxide. Combine it with 2 iron ingots at 1100 C to make a magnet: for solar trackers and the fusion reactor."
 known_by = ["have:rare earth oxide", "have:thorium oxide", "have:rare earth magnet"]
 points_at = ["thorium-reactor", "superconductors"]
 group = "metal"
@@ -1547,7 +1574,7 @@ name = "helium-3"
 age = "Luna"
 title = "Helium-3"
 question = "The solar wind left something in the dust."
-text = "Heat Luna mare regolith in a bloomery at 700 C to extract helium-3, the fuel of the fusion reactor."
+text = "Heat Luna mare regolith in a bloomery at 700 C to extract helium-3, one half of what a fusion reactor burns. The other half lies much further out."
 known_by = ["have:helium-3"]
 points_at = ["regolith-harvester"]
 group = "space"
@@ -1583,7 +1610,7 @@ title = "Helium extractor"
 question = "A bloomery bakes one block at a time, and no fire burns on Luna."
 text = "The helium extractor (15,000 W) bakes 8 mare regolith into 8 helium-3 in 8 seconds. It works in a vacuum: free on Luna, a vacuum pump against it at home. Plain regolith it bakes into sintered regolith, to build with."
 known_by = ["have:helium extractor", "have:sintered regolith"]
-points_at = ["fusion-reactor"]
+points_at = ["space-elevator"]
 group = "machines"
 main = true
 at = [2, 4]
@@ -1608,7 +1635,7 @@ known_by = ["have:titanium ingot", "have:titanium plate", "have:titanium plating
 group = "metal"
 main = true
 at = [1, 3]
-points_at = ["magnetic-nozzle", "fusion-reactor", "lunar-armour", "mass-driver"]
+points_at = ["space-elevator", "lunar-armour", "mass-driver"]
 
 [[entry]]
 name = "superconductors"
@@ -1617,60 +1644,46 @@ title = "Superconductors"
 question = "A cable that loses nothing would carry anything."
 text = "Bake 2 rare earth oxide onto a copper ingot at 900 C for superconducting tape. Tape and rubber or plastic make superconducting cable: 10 MW in one line, with next to no loss."
 known_by = ["have:superconducting tape", "have:superconducting cable"]
-points_at = ["fusion-reactor"]
+points_at = ["space-elevator"]
 group = "power"
 main = true
 at = [1, 5]
 
 [[entry]]
-name = "fusion-reactor"
-age = "Luna"
-title = "Fusion reactor"
-question = "The sun runs on this. Could you build a small one?"
-text = "Fill titanium fusion cells with 64 helium-3 each in a chemical reactor. Build 74 fusion casings round a fusion reactor interface, 5 by 5 by 3: up to 2 MW, a cell every ten minutes. Lead it off by superconducting cable."
-noticed_by = ["have:fusion casing", "have:fusion cell", "have:empty fusion cell"]
-known_by = ["have:fusion reactor interface"]
-points_at = ["fusion-drive"]
-group = "power"
+name = "space-elevator"
 main = true
-at = [3, 4]
+at = [0, 0]
+age = "Terra"
+title = "Space elevator"
+question = "The biggest ships could never lift off. Where would you build them?"
+text = "Terra is small and turns fast, so a steel ribbon let down from orbit would hold its own weight. Build the anchor on the equator: 146 anchor footings, 7 by 7 by 3, round a space elevator interface, a desk and a cabin among them. Fed tether spools, it hangs a yard in orbit. Ride up in a suit: huge ships and stations are built there."
+known_by = ["have:space elevator interface", "have:anchor footing", "have:tether spool", "have:tether deployer", "have:climber car"]
+points_at = ["pod-pads"]
+group = "space"
 
 [[entry]]
-name = "magnetic-nozzle"
-age = "Luna"
-title = "Magnetic nozzle"
-question = "What nozzle holds a flame hotter than the Sun?"
-text = "Wind superconducting tape round titanium for field coils. The rocket works sets 16 coils in titanium plate and graphite: a nozzle the flame never touches. An autoclave makes radiator panels, for the heat."
-known_by = ["have:field coil", "have:magnetic nozzle", "have:radiator panel"]
-points_at = ["fusion-engine"]
-group = "space"
-at = [3, 3]
+name = "pod-pads"
+points_at = ["huge-ship", "hard-suit"]
 main = true
+at = [1, 0]
+age = "Terra"
+title = "Pods and pads"
+question = "The yard hangs. What fills its store?"
+text = "Put one of each thing you want in the yard's store, fill the anchor's hold with them and wire it: the climbers bring them up. A drawn plan of a ship used in the yard asks for its blocks by itself, and the cranes build it. A pod pad on the ground asks the same way: look up, its pod falls out of the sky a minute later. From its second stage the elevator also slings pods to other worlds, with no fuel. A docking clamp on a huge ship's hull carries a small ship along, to fly down with."
+known_by = ["have:pod pad", "have:cargo pod"]
+group = "space"
 
 [[entry]]
-name = "fusion-drive"
-age = "Luna"
-known_by = ["have:fusion drive core"]
+name = "huge-ship"
+age = "Terra"
+title = "A huge ship"
+question = "Three worlds make parts for you now. Where do they come together?"
+text = "Build a huge ship in the yard, with chests, machines, panels and batteries inside. Its whole hull carries power, so it needs no cables. Start a machine once: it goes on by itself, out of the ship's chests and back into them. A cargo catcher aboard takes what a mass driver on the world below throws up."
+known_by = ["have:large ship engine interface"]
+points_at = ["mars-landing", "mirror-suit"]
 group = "space"
 main = true
-at = [4, 4]
-title = "Fusion drive core"
-points_at = ["fusion-engine"]
-question = "Can the reactor's flame be held in a ring small enough to fly?"
-text = "In the rocket works build 64 fusion casings, 32 rare earth magnets and 64 superconducting tape into a fusion drive core. An engine takes two."
-
-[[entry]]
-name = "fusion-engine"
-age = "Luna"
-group = "space"
-at = [4, 3]
-main = true
-title = "The fusion engine"
-question = "The same flame, with one end open?"
-known_by = ["have:fusion engine core"]
-noticed_by = ["have:plasma injector"]
-points_at = ["mars-landing", "hard-suit", "ceres-landing", "callisto-landing", "titan-landing", "enceladus-landing", "triton-landing", "miranda-landing", "pluto-landing"]
-text = "In the rocket works join two fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core, and build your ship's fusion engine on it. It burns fusion cells: Luna in 2 minutes instead of 5, Mars in 8 instead of 20, and it is the only engine that reaches Mercury."
+at = [2, 0]
 
 [[entry]]
 name = "mars-landing"
@@ -1714,13 +1727,25 @@ main = true
 
 [[entry]]
 name = "methalox"
+points_at = ["methane-rocket", "callisto-landing"]
+main = true
 age = "Mars"
 title = "Methalox"
 question = "Hydrogen leaks out of every tank. What stays put?"
-text = "Strap a methane tank to an oxygen tank for methalox propellant. One run of the sabatier reactor gives one of each. A chemical reactor puts the pair into 16 empty canisters instead: propellant a rocket takes, with no oil and no coal, and both tanks back."
+text = "Strap a methane tank to an oxygen tank for methalox propellant. One run of the sabatier reactor gives one of each. A chemical reactor puts the pair into 16 empty canisters instead: propellant a rocket takes, with no oil and no coal, and both tanks back. A huge ship takes the methane tanks themselves along, for the long way to Jupiter."
 known_by = ["have:methane tank", "have:methalox propellant"]
 group = "space"
 at = [3, 2]
+
+[[entry]]
+name = "methane-rocket"
+age = "Mars"
+title = "Methane rocket"
+question = "Nine stacks a flight. Is that all a rocket can lift?"
+text = "Refit a carrier rocket with 2 solid booster charges into a methane rocket, and fill it in a chemical reactor with a methane tank and an oxygen tank. It carries 16 stacks in a supply pod and burns no canisters. It needs a clear landing pad, and lands on it empty: fill it there again."
+known_by = ["have:empty methane rocket", "have:methane rocket"]
+group = "space"
+at = [4, 2]
 
 [[entry]]
 name = "dust-storms"
@@ -1757,7 +1782,7 @@ name = "lunar-armour"
 age = "Luna"
 title = "Lunar armour"
 question = "Could a suit carry you, too?"
-text = "Titanium plates, superconducting tape and a fusion cell round a space suit make lunar armour. Jump twice to fly, up to 10 m/s and 400 m high, for ten minutes. Right-click with helium-3 to fill it again, with an oxygen tank for its air."
+text = "Titanium plates, superconducting tape and helium-3 round a space suit make lunar armour. Jump twice to fly, up to 10 m/s and 400 m high, for ten minutes. Right-click with helium-3 to fill it again, with an oxygen tank for its air."
 known_by = ["have:lunar armour"]
 group = "space"
 at = [2, 1]
@@ -1803,6 +1828,17 @@ title = "Metal frost"
 question = "Why are the tops of Venus's mountains white?"
 text = "Lead and bismuth boil out of her hot lowlands and settle on the heights, where it is a little cooler. Wash metal frost for lead, or roast it at 700 C for bismuth, which bakes onto copper as superconducting tape."
 known_by = ["have:metal frost", "have:bismuth ingot"]
+points_at = ["player-drone"]
+group = "space"
+
+[[entry]]
+name = "player-drone"
+at = [3, 0]
+age = "Venus"
+title = "Player drone"
+question = "A belt broke on another world. Must you fly all the way back to mend it?"
+text = "Four bismuth ingots from Venus make a player drone. Place one at each base, within 32 m of a robot station. At a powered drone console, or from anywhere with a relay satellite over that world, pick it on the map and take control: you mine, build and work machines there as if you stood there. It flies only where your robots reach, and keeps what it carries. Press X to leave it."
+known_by = ["have:player drone"]
 group = "space"
 
 [[entry]]
@@ -1857,15 +1893,25 @@ group = "metal"
 
 [[entry]]
 name = "samarium-cobalt-magnet"
-points_at = ["cargo-robots"]
+points_at = ["magnet-motor", "cargo-robots", "callisto-landing"]
 main = true
 at = [4, 0]
 age = "Mercury"
 title = "Samarium-cobalt magnet"
 question = "A small motor that is strong enough to fly?"
-text = "Sinter 1 samarium and 2 cobalt at 1150 C, in any fire that reaches it, for 2 magnets. Robots are built round them."
+text = "Sinter 1 samarium and 2 cobalt at 1150 C, in any fire that reaches it, for 2 magnets. Robots are built round them, and one day a fusion engine: bring home a lot."
 known_by = ["have:samarium-cobalt magnet"]
 group = "metal"
+
+[[entry]]
+name = "magnet-motor"
+age = "Mercury"
+title = "Magnet motor"
+question = "What if a machine could borrow a second motor?"
+text = "Set 4 samarium-cobalt magnets round an electric motor. Placed against a wired machine, on any world, it makes that machine work half as fast again for half as much more power. A big machine takes it on its interface. One is enough."
+known_by = ["have:magnet motor"]
+group = "machines"
+at = [5, 1]
 
 [[entry]]
 name = "solar-dish"
@@ -1980,7 +2026,7 @@ at = [8, 4]
 age = "electric"
 title = "A factory that stops itself"
 question = "Who turns the machines off when the chest is full?"
-text = "Hang an automatic switch on a chest and lead the machine's cable through it: it cuts the power when the chest is full and gives it back at half. Use a thing on it to count that alone, one for each stack. Hung on a battery, it joins a backup generator only when the charge runs low."
+text = "Hang an automatic switch on a chest and right click it. Pick Link and click the machines and belts that fill the chest: they stop when it is full and go on at half. Pick what it counts if one thing matters. Hung on a launch gantry, it sends the rocket off once its cargo is complete. Hung on a battery with a generator's cable through it, it joins that only when the charge runs low."
 known_by = ["have:automatic switch"]
 group = "power"
 
@@ -2014,6 +2060,16 @@ known_by = ["have:electric rail", "have:station rail"]
 group = "machines"
 
 [[entry]]
+name = "blueprints"
+at = [6, 8]
+age = "steam"
+title = "Blueprints"
+question = "It works. Do you want ten of them?"
+text = "Press Ctrl+C and click two corners of what you built: the copy is in your hand, its settings with it. R turns it, F mirrors it, a click lays it out as ghosts. Walk up to a ghost and press place to build it, or leave them to builder robots. Ctrl+Z takes it back. L keeps your blueprints in books and has every block as a ghost. Ctrl+U over old machines lays out the better kind."
+icon = "assembler"
+group = "machines"
+
+[[entry]]
 name = "cargo-robots"
 main = true
 at = [5, 0]
@@ -2029,54 +2085,21 @@ group = "machines"
 name = "builder-robots"
 main = true
 at = [6, 0]
-points_at = ["space-elevator"]
 age = "Mercury"
 title = "Builder robots"
 question = "You built it once. Must you build it twice?"
-text = "Use a building plan on two corners of what you built, then on open ground. Builder robots set the blocks out of supply chests, and put back what a fire or an impact takes. A clearing plan marks what must go."
+text = "Put builder robots in a robot station. They build the ghosts you lay out with a blueprint (Ctrl+C) out of supply chests, swap old machines for better ones (Ctrl+U), and put back what a fire or an impact takes. Ctrl+X marks what must go."
 known_by = ["have:builder robot", "have:building plan"]
 group = "machines"
-
-[[entry]]
-name = "space-elevator"
-main = true
-at = [0, 0]
-age = "Terra"
-title = "Space elevator"
-question = "The biggest ships could never lift off. Where would you build them?"
-text = "Terra is small and turns fast, so a steel ribbon let down from orbit would hold its own weight. Build the anchor on the equator: 146 anchor footings, 7 by 7 by 3, round a space elevator interface, a desk and a cabin among them. Fed tether spools, it hangs a yard in orbit. Ride up in a suit: huge ships and stations are built there."
-known_by = ["have:space elevator interface", "have:anchor footing", "have:tether spool", "have:tether deployer", "have:climber car"]
-points_at = ["pod-pads"]
-group = "space"
-
-[[entry]]
-name = "pod-pads"
-main = true
-at = [1, 0]
-age = "Terra"
-title = "Pods and pads"
-question = "The yard hangs. What fills its store?"
-text = "Put one of each thing you want in the yard's store, fill the anchor's hold with them and wire it: the climbers bring them up. A drawn plan of a ship used in the yard asks for its blocks by itself, and the cranes build it. From its second stage it also slings cargo pods to a pod pad on another world, with no fuel. A docking clamp on a huge ship's hull carries a small ship along, to fly down with."
-known_by = ["have:pod pad", "have:cargo pod"]
-group = "space"
-
-# The fuel loader ([draft], `server::loader`).
-[[entry]]
-name = "fuel-loader"
-age = "space"
-title = "A pad that fuels the ship"
-question = "Filling a ship takes stack after stack by hand. Could the factory do it?"
-text = "Stand a fuel loader against the edge of the launch pad. Belts and chutes bring it propellant canisters, or fusion cells for a fusion engine, and it fills every tank over the pad by itself. A belt that starts at it carries the empty canisters back to be filled again. Open it to see how full the ship is."
-known_by = ["have:fuel loader"]
-group = "space"
 
 # Jupiter's moons (ADR 0648), from the outermost in: each hands over what the next one asks for.
 [[entry]]
 name = "callisto-landing"
+main = true
 age = "Callisto"
 title = "Land on Callisto"
 question = "Four worlds circle Jupiter. Which one lets you land in peace?"
-text = "Callisto is the outermost of Jupiter's great moons: 15 minutes with a fusion engine. Jupiter's radiation does not reach this far, so a space suit is enough. Look for a pale floor inside rings of troughs: something huge fell there."
+text = "Callisto is the outermost of Jupiter's great moons. A huge ship gets there in 40 minutes with methane tanks in its chests, for there and back; a small ship needs a fusion engine. Jupiter's radiation does not reach this far, so a space suit is enough. Look for a pale floor inside rings of troughs: something huge fell there."
 known_by = ["at:Callisto"]
 icon = "dusty ice"
 bring = [["space suit", 1], ["oxygen tank", 4]]
@@ -2086,17 +2109,29 @@ at = [0, 0]
 
 [[entry]]
 name = "shocked-iron"
+main = true
 age = "Callisto"
 title = "Shocked iron"
 question = "What fell here did not all turn to vapour. What is left of it?"
-text = "Lumps of shocked iron lie 8 to 26 m under the pale floors of the ringed basins. Set a prospecting tool to iridium to find them. Break the rubble down with sulfuric acid in a chemical reactor: 4 rubble give 1 iridium."
+text = "Lumps of shocked iron lie 8 to 26 m under the pale floors of the ringed basins. Set a prospecting tool to iridium to find them. Break the rubble down with sulfuric acid in a chemical reactor: 4 rubble give 1 iridium. An engine that burns the sun's own fire needs 64."
 known_by = ["have:iridium"]
-points_at = ["isotope-column", "flux-mast"]
+points_at = ["iridium-drill", "ganymede-landing", "isotope-column", "flux-mast"]
 group = "metal"
 at = [1, 0]
 
 [[entry]]
+name = "iridium-drill"
+age = "Callisto"
+title = "Iridium drill"
+question = "Which head wears out last?"
+text = "Put 5 iridium and an electric motor on a mining drill: it digs twice as fast, for 8000 W. A magnet motor beside it makes it faster still. Hardly any sun gets here, so bring power that needs none."
+known_by = ["have:iridium mining drill"]
+group = "machines"
+at = [2, 1]
+
+[[entry]]
 name = "ganymede-landing"
+main = true
 age = "Ganymede"
 title = "Land on Ganymede"
 question = "The largest moon there is has a magnet inside. What does it keep out?"
@@ -2110,10 +2145,11 @@ at = [0, 0]
 
 [[entry]]
 name = "heavy-ice"
+main = true
 age = "Ganymede"
 title = "Heavy ice"
 question = "Some of the ice sinks in water. Why?"
-text = "Violet heavy ice lies in pockets 5 to 14 m under Ganymede's dark ground. Its hydrogen is deuterium, twice as heavy as the common kind. A pick takes it."
+text = "Violet heavy ice lies in pockets 5 to 14 m under Ganymede's dark ground. Its hydrogen is deuterium, twice as heavy as the common kind. A pick takes it. It melts away where it is above freezing, in a pack or a chest: keep it out in the cold, in a fridge with power, or make deuterium of it right here."
 known_by = ["have:heavy ice"]
 points_at = ["isotope-column"]
 group = "metal"
@@ -2121,13 +2157,76 @@ at = [1, 0]
 
 [[entry]]
 name = "isotope-column"
+points_at = ["fusion-reactor", "magnetic-nozzle"]
+main = true
 age = "Ganymede"
 title = "Isotope column"
-question = "Luna's dust fills a fusion cell with 64 helium-3. Could half as much do?"
-text = "An isotope column (40,000 W) turns 1 heavy ice into 8 deuterium in 10 seconds, over a plate of iridium. In a chemical reactor 32 deuterium fill an empty fusion cell."
+question = "Luna gave you half of a fusion cell. Is this the other half?"
+text = "An isotope column (40,000 W) turns 1 heavy ice into 8 deuterium in 10 seconds, over a plate of iridium. In a chemical reactor 32 deuterium and 32 helium-3 fill an empty fusion cell."
 known_by = ["have:isotope column"]
 group = "machines"
 at = [2, 0]
+
+[[entry]]
+name = "fusion-reactor"
+age = "Ganymede"
+title = "Fusion reactor"
+question = "The sun runs on this. Could you build a small one?"
+text = "Fill titanium fusion cells with 32 helium-3 from Luna and 32 deuterium from Ganymede in a chemical reactor. Build 74 fusion casings round a fusion reactor interface, 5 by 5 by 3: up to 2 MW, a cell every ten minutes. Lead it off by superconducting cable."
+noticed_by = ["have:fusion casing", "have:fusion cell", "have:empty fusion cell"]
+known_by = ["have:fusion reactor interface"]
+points_at = ["fusion-drive"]
+group = "power"
+main = true
+at = [3, 1]
+
+[[entry]]
+name = "magnetic-nozzle"
+age = "Ganymede"
+title = "Magnetic nozzle"
+question = "What nozzle holds a flame hotter than the Sun?"
+text = "Wind superconducting tape round titanium for field coils. The rocket works sets 16 coils in titanium plate and Mercury's sulfide ceramic: a nozzle the flame never touches. An engine takes two. An autoclave makes radiator panels, for the heat."
+known_by = ["have:field coil", "have:magnetic nozzle", "have:radiator panel"]
+points_at = ["fusion-engine"]
+group = "space"
+at = [3, 0]
+main = true
+
+[[entry]]
+name = "fusion-drive"
+age = "Ganymede"
+known_by = ["have:fusion drive core"]
+group = "space"
+main = true
+at = [4, 1]
+title = "Fusion drive core"
+points_at = ["fusion-engine"]
+question = "Can the reactor's flame be held in a ring small enough to fly?"
+text = "In the rocket works build 64 fusion casings, 64 samarium-cobalt magnets from Mercury and 64 superconducting tape into a fusion drive core. An engine takes eight."
+
+[[entry]]
+name = "fusion-engine"
+age = "Ganymede"
+explains = ["fusion ship engine interface"]
+group = "space"
+at = [5, 0]
+main = true
+title = "The fusion engine"
+question = "The same flame, with one end open?"
+known_by = ["have:fusion engine core"]
+noticed_by = ["have:plasma injector"]
+points_at = ["ceres-landing", "titan-landing", "enceladus-landing", "triton-landing", "miranda-landing", "pluto-landing"]
+text = "In the rocket works join 8 fusion drive cores, 2 magnetic nozzles and 16 plasma injectors, drilled with Callisto's iridium, into a fusion engine core. Build your ship's fusion engine on it. It burns fusion cells: Mars in 8 minutes instead of 20, and it reaches Saturn and all the worlds beyond."
+
+# The fuel loader ([draft], `server::loader`).
+[[entry]]
+name = "fuel-loader"
+age = "space"
+title = "A pad that fuels the ship"
+question = "Filling a ship takes stack after stack by hand. Could the factory do it?"
+text = "Stand a fuel loader against the edge of the launch pad. Belts and chutes bring it propellant canisters, or fusion cells for a fusion engine, and it fills every tank over the pad by itself. A belt that starts at it carries the empty canisters back to be filled again. Open it to see how full the ship is."
+known_by = ["have:fuel loader"]
+group = "space"
 
 [[entry]]
 name = "europa-landing"
@@ -2149,7 +2248,7 @@ title = "Ice borer"
 question = "There is a sea under your feet. How do you get to it?"
 text = "Set an ice borer (30,000 W) on the broken ground, a chest behind it. It melts a shaft of 3 by 3 straight down, up to 64 m, through ice only. When it breaks into the sea the water rises in the shaft and freezes over at the top: step in quickly, or melt your way back."
 known_by = ["have:ice borer"]
-points_at = ["vent-sulfide"]
+points_at = ["vent-sulfide", "diving-craft"]
 group = "machines"
 at = [1, 0]
 
@@ -2174,6 +2273,50 @@ known_by = ["have:belt suit"]
 points_at = ["io-landing"]
 group = "gear"
 at = [3, 0]
+
+# Europa's sea (crates/engine/src/depths.rs, crates/server/src/europa.rs).
+[[entry]]
+name = "diving-craft"
+age = "Europa"
+title = "Diving craft"
+question = "You found a sea with no top and no shore. Who swims it first?"
+text = "Lower a diving craft down a hole of 3 by 3 and get in; a friend can take the other seat, and there is air for both. Jump goes up, crouch goes down, and its claws take what you look at. Mind the scale at your left: past the amber the steel hull creaks, past 40 m the sea crushes it. Hold it up against the ice and it melts its way up."
+known_by = ["have:diving craft"]
+points_at = ["hot-vent", "nacre"]
+group = "gear"
+at = [1, 1]
+
+[[entry]]
+name = "hot-vent"
+age = "Europa"
+title = "A base by the hot vent"
+question = "Black smoke rises from the floor of the sea, and things crowd round it to keep warm. Would you?"
+text = "Set a vent turbine within 2 blocks of a black chimney: it makes 300,000 W, day and night, and turbines at one vent share. Build a closed room beside it with a habitat air unit in its wall and an oxygen tank in the unit. The unit pumps the room dry and fills it with air. Go in and out by two doors, one always shut."
+known_by = ["have:vent turbine"]
+points_at = ["ice-closes"]
+group = "machines"
+at = [2, 1]
+
+[[entry]]
+name = "ice-closes"
+age = "Europa"
+title = "The ice closes"
+question = "The ice over your head creaks and shifts. Will the way out still be there?"
+text = "When an icequake shakes Europa hard, holes dug through her ice grow shut. Line the walls of your hole with blocks of any kind and it stays open. If you are caught below, press the diving craft up against the ice until it melts, or dig from a ladder."
+known_by = ["at:Europa", "have:diving craft"]
+group = "space"
+at = [3, 1]
+
+[[entry]]
+name = "nacre"
+age = "Europa"
+title = "Mother-of-pearl"
+question = "Some shells down there are crushed by nothing. What are they made of?"
+text = "Shafts in the floors of the wide halls lead to ledges, and past the ledges the floor falls away into the black. Pearl shells grow round the vents deeper than 45 m, so put titanium plating round your diving craft first: it holds to 80 m. Nacre pressed on titanium holds at any depth, and nacre hull is the one ship's wall no meteoroid gets through. The biggest shells lie at the very bottom, with your lamps the only light. If the small lights go out, stay calm and stay still."
+known_by = ["have:nacre"]
+points_at = ["gas-dive"]
+group = "metal"
+at = [1, 2]
 
 [[entry]]
 name = "io-landing"
@@ -2261,7 +2404,7 @@ name = "geysers"
 age = "Triton"
 title = "Geysers"
 question = "Something blows soot over the snow, always the same way. From where?"
-text = "At the head of each dark streak a geyser blows nitrogen gas for 30 seconds, then rests for 45. Stand in its mouth and it carries you over 100 m up. Lean out of the column to come down, and mind the landing."
+text = "At the head of each dark streak a geyser blows nitrogen gas for 30 seconds, then rests for 45. Stand in its mouth and it throws you over 100 m up and out to the side. It throws loose things, rovers and small ships as well, so land beside it."
 known_by = ["have:geyser soot"]
 points_at = ["geyser-turbine"]
 group = "space"
@@ -2275,6 +2418,63 @@ question = "All that gas, and nobody asks it to work. What could it turn?"
 text = "Build a steam turbine into titanium plate, with samarium-cobalt magnets, and set it on the floor of a geyser's mouth: 200 kW, day and night, no fuel. Turbines on one geyser share its gas, so give each its own."
 known_by = ["have:geyser turbine"]
 group = "power"
+at = [2, 0]
+
+# The dives into the gas planets ([draft]): Europa's diving craft made stronger, hull by hull.
+[[entry]]
+name = "gas-dive"
+age = "Jupiter"
+title = "Dive into Jupiter"
+question = "Your ship dares go no deeper, and something glows far below. Who goes to look?"
+text = "Bring Europa's nacre diving craft. Fly down into the clouds, stand in your ship's open door or on its roof, look out at the gas and use the craft: it hangs on your ship. Get in: crouch dives, jump climbs. Mind the scale at your left, and leave battery for the way up. Come back within 9 m of your ship and get out: you stand aboard, and the ship fills the battery."
+known_by = ["have:nacre diving craft"]
+icon = "nacre diving craft"
+bring = [["nacre diving craft", 1]]
+points_at = ["glowing-seas"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "glowing-seas"
+age = "Jupiter"
+title = "The glowing seas"
+question = "Down there the gas is as thick as a sea, and no surface tells you when you are in it. What holds that?"
+text = "Lay eight bars of Callisto's iridium round the nacre diving craft. It holds in the glowing seas of every gas planet, down to where it begins to rain: helium on Jupiter and Saturn, diamonds on Uranus and Neptune."
+known_by = ["have:iridium diving craft"]
+points_at = ["diamond-rain"]
+group = "gear"
+at = [1, 0]
+
+[[entry]]
+name = "diamond-rain"
+age = "Uranus"
+title = "Diamond rain"
+question = "It rains diamonds down there, on nobody. Who holds up a crate?"
+text = "Six of Mercury's samarium-cobalt magnets and two superconducting tapes round the iridium craft make a field that turns the hot rain away. Stay in the diamond rain of Uranus or Neptune: every few seconds one falls into the crate."
+known_by = ["have:magnet diving craft"]
+points_at = ["last-hull"]
+group = "gear"
+at = [0, 0]
+
+[[entry]]
+name = "last-hull"
+age = "Uranus"
+title = "The last hull"
+question = "You have a crate full of the hardest thing there is. What would you build of it?"
+text = "Eight diamonds round the magnet craft make a hull that nothing crushes. Now every bottom is open: the liquid metal of Jupiter and Saturn, their cores, and the black ice under Uranus and Neptune."
+known_by = ["have:diamond diving craft"]
+points_at = ["black-ice"]
+group = "gear"
+at = [1, 0]
+
+[[entry]]
+name = "black-ice"
+age = "Uranus"
+title = "Hot black ice"
+question = "Ice that is black, and hotter than lava. How can that be?"
+text = "At the bottom of Uranus and Neptune water is pressed so hard that it is solid at thousands of degrees. Set the diamond craft down on it and wait: its claws break a piece into the crate every few seconds. Nobody knows yet what it is good for."
+known_by = ["have:black ice"]
+group = "metal"
 at = [2, 0]
 
 # The worlds of Saturn (ADR 0653).
@@ -2310,7 +2510,7 @@ text = "Titan's air is thicker than at home, but it holds no oxygen and it is -1
 known_by = ["at:Titan"]
 icon = "soot sand"
 bring = [["space suit", 1], ["oxygen tank", 4]]
-points_at = ["methane-pump", "soot-plastic"]
+points_at = ["methane-pump", "soot-plastic", "titan-boat"]
 group = "space"
 at = [0, 0]
 
@@ -2321,8 +2521,19 @@ title = "A sea of fuel"
 question = "A whole sea of methane lies here, for nothing. How do you get it into a tank?"
 text = "Stand a methane pump beside a lake or a sea and give it power. It fills an empty tank with liquid methane every 10 seconds, enough to fuel any ship that burns it. The sea never runs dry."
 known_by = ["have:methane pump"]
+points_at = ["fuel-works"]
 group = "machines"
 at = [1, 0]
+
+[[entry]]
+name = "fuel-works"
+age = "Titan"
+title = "Fuel for a fleet"
+question = "One tank at a time fuels one ship. What if you fly twenty?"
+text = "A fuel works stands beside a lake as the pump does. Give it power by thick cable, ice and empty canisters and it fills 16 rocket fuel canisters every 12 seconds. Dig the ice with an ice borer, press the canisters from plastic, and let belts carry it all. The canisters fuel rockets and ships, here and on any world you send them to."
+known_by = ["have:fuel works"]
+group = "machines"
+at = [2, 0]
 
 [[entry]]
 name = "soot-plastic"
@@ -2331,7 +2542,7 @@ title = "Plastic from soot"
 question = "The dunes are made of something like tar. What is tar good for?"
 text = "Dig soot sand from the dunes and heat it in a chemical reactor. One block gives 8 plastic, with no oil and no refinery."
 known_by = ["have:soot sand"]
-points_at = ["wings"]
+points_at = ["wings", "plastic-works"]
 group = "metal"
 at = [1, 1]
 
@@ -2344,6 +2555,49 @@ text = "Stretch plastic over aluminium ribs. Wear the wings on your back, jump a
 known_by = ["have:wings"]
 group = "gear"
 at = [2, 1]
+
+[[entry]]
+name = "plastic-works"
+age = "Titan"
+title = "Plastic by the load"
+question = "The dunes go on and on. How do you eat a whole one?"
+text = "A regolith harvester strips the dunes by itself. A plastic works turns 2 blocks of soot sand into 32 plastic every 10 seconds: twice as much from each block as a chemical reactor, and eight times as fast. Press some of it into empty canisters for the fuel works."
+known_by = ["have:plastic works"]
+group = "machines"
+at = [2, 2]
+
+[[entry]]
+name = "titan-boat"
+age = "Titan"
+title = "Out on the methane sea"
+question = "There are islands out there. How do you reach them?"
+text = "Craft a boat, look at the sea and place it. It takes two people and a crate of 27 stacks, and it runs on a battery that a rover charger on the shore fills. Titan pulls so weakly that her waves grow as high as a house and pass as slowly as a cloud. They are no danger to you or the boat. Further from the shore they grow higher."
+known_by = ["have:boat"]
+points_at = ["flood-valley"]
+group = "space"
+at = [0, 1]
+
+[[entry]]
+name = "flood-valley"
+age = "Titan"
+title = "When the rivers rise"
+question = "A flat valley by the river looks a fine place to build. Why is it so clean?"
+text = "Every river valley floods about once in two hours. First a storm gathers over it for five minutes, then the river rises up to six blocks, stands for a few minutes and drains away. Machines, belts and wires under it are washed loose and float; walls and floors stay. Blue dots on the map show how far each valley floods. Build outside them, or high above the river."
+icon = "bucket"
+known_by = ["at:Titan"]
+points_at = ["ice-volcano"]
+group = "space"
+at = [0, 2]
+
+[[entry]]
+name = "ice-volcano"
+age = "Titan"
+title = "A volcano of ice"
+question = "Ice is Titan's rock. So what is her lava?"
+text = "Slush: water and ammonia from deep under the ice. Red dots on the map mark each ice volcano's area. About once an hour it shakes, then spits slush that runs downhill and buries what is built there, and sets into ice within minutes. Slush burns nothing, and shovelled up it is clean ice for your fuel works."
+known_by = ["have:ice slush"]
+group = "space"
+at = [0, 3]
 
 # Mars's moons, Ceres, Pluto and Charon (ADR 0654). All optional: nothing on the main path needs them.
 [[entry]]
@@ -2385,7 +2639,7 @@ age = "Ceres"
 at = [0, 0]
 title = "Land on Ceres"
 question = "A world between Mars and Jupiter, black as coal, with a light on it. Who left it on?"
-text = "Nobody: it is salt. Ceres is the largest of the asteroids, and only a fusion ship gets there, in 11 minutes. Look for the wide crater with the bright floor, and for the one mountain that stands alone."
+text = "Nobody: it is salt. Ceres is the largest of the asteroids, and a fusion ship gets there in 11 minutes, a huge ship on methane in 30. Look for the wide crater with the bright floor, and for the one mountain that stands alone."
 known_by = ["at:Ceres"]
 icon = "dark clay"
 points_at = ["white-soda"]
@@ -2452,4 +2706,68 @@ title = "Wheels for other worlds"
 question = "Luna and Mars are wide, and a suit is slow. How do you get round?"
 text = "Craft a rover and put it down where three by two blocks are free. Use it to get in; a friend can take the other seat, and the crate on its back holds 27 stacks. It drives up one block, not two. The panel on its roof fills the battery in the sun, slowly, and a rover charger fills it in a minute and a half. Empty its crate to take it up again and carry it in a ship."
 known_by = ["have:rover", "have:rover charger"]
+group = "space"
+
+[[entry]]
+name = "electric-furnace"
+age = "electric"
+title = "Electric furnace"
+question = "Could a furnace run without coal?"
+text = "Bring a cable to it and put the ore in: it heats by wire, without fuel or lighting. It takes 3000 W and does all a bloomery does. Steel still needs the blast furnace."
+known_by = ["have:electric furnace"]
+group = "machines"
+
+[[entry]]
+name = "electric-motor"
+age = "electric"
+title = "Electric motor"
+question = "Could a wire turn a shaft?"
+text = "Put a motor at the end of a line of shafts and cable it in. One turns a crusher, the bellows and a conveyor at once, with no boiler near. It takes 1000 W while there is work."
+known_by = ["have:electric motor"]
+group = "power"
+
+[[entry]]
+name = "switch-and-breaker"
+age = "electric"
+title = "Switch and breaker"
+question = "One machine too many, and the cable burns. What stops that?"
+text = "Set a switch in a cable and right click it to cut the power behind it. A circuit breaker cuts it by itself above 20 kW: take a machine off the line, then right click it to set it again. It saves thick cable. Copper cable burns above 3600 W, so put fewer machines on that."
+known_by = ["have:switch", "have:circuit breaker"]
+group = "power"
+
+[[entry]]
+name = "heat-and-fresh-air"
+age = "electric"
+title = "Heat and fresh air"
+question = "It freezes at night, and smoke hangs under the roof."
+text = "An electric heater warms the room it stands in, 2000 W. A vent fan set in a wall blows the air behind it out of its front, smoke and heat too, 200 W. Cable them in."
+known_by = ["have:electric heater"]
+explains = ["vent fan"]
+group = "machines"
+
+[[entry]]
+name = "lift"
+age = "electric"
+title = "Lift"
+question = "Ladders are slow, and the mine goes deep."
+text = "Dig a shaft one block wide, put the lift at its foot and cable it in there. Use it to step on: it rides to the next floor up, or down when there is none. A floor is a solid block beside the shaft with room to stand. It takes 3000 W while it rides."
+known_by = ["have:lift"]
+group = "machines"
+
+[[entry]]
+name = "sorter"
+age = "electric"
+title = "Sorter"
+question = "Everything comes down one belt. Who sorts it?"
+text = "Put a sorter in a belt and use it with an item in hand: that item goes off its left side, the rest goes straight on. Set to nothing it shares what comes between the two ways, so a line of them feeds a row of machines."
+known_by = ["have:sorter"]
+group = "machines"
+
+[[entry]]
+name = "large-ship-engine"
+age = "space"
+title = "Large ship engine"
+question = "A big ship needs dozens of engines. Is there a bigger one?"
+text = "Its interface and engine frames come from the rocket works. Set the interface under your hull and fill the outline it shows with 26 frames, the top joined to the hull. One pushes as nine small engines do. Keep what burns away from under it."
+known_by = ["have:large ship engine interface", "have:engine frame"]
 group = "space"

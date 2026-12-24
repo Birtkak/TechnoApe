@@ -1,0 +1,26 @@
+# black ice (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# three black shards, hot along their edges
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 0.0, 11.0]
+size = [7, 17, 6]
+turn = [0.0, -28.0, -14.0]
+uv = [26, 0]
+
+[[part.boxes]]
+at = [14.0, 0.0, 14.0]
+size = [7, 23, 6]
+turn = [0.0, 16.0, 8.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [19.0, 0.0, 8.0]
+size = [7, 13, 6]
+turn = [0.0, 42.0, 21.0]
+uv = [52, 0]

@@ -18,9 +18,12 @@ mod fire;
 mod farm;
 mod devtools;
 mod factory;
+mod alarms;
+mod lights;
 mod power;
 mod lightning;
 mod dangers;
+mod voyage;
 mod radiation;
 mod machines;
 mod elevator;
@@ -29,12 +32,15 @@ mod instruments;
 mod bigpower;
 mod diggers;
 mod goods;
+mod signals;
 mod funnels;
 mod oil;
 mod cooling;
 mod luna;
 mod mars;
 mod jupiter;
+mod dives;
+mod europa;
 mod mercury;
 mod geysers;
 mod wind;
@@ -44,7 +50,9 @@ mod saves;
 mod crowd;
 mod pipe_liquids;
 mod ticks;
+mod titan;
 mod falling;
+mod faults;
 mod tide;
 mod weight;
 mod weather;
@@ -60,12 +68,15 @@ mod travel;
 mod venus;
 mod harm;
 mod dying;
+mod telling;
 mod crucible;
 mod meteorites;
 mod space;
+mod avatars;
 mod drones;
 mod rovers;
 mod robots;
+mod blueprints;
 mod route;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
@@ -314,7 +325,7 @@ fn vitals_of(got: &[ToClient]) -> Vec<(u8, u8, Option<String>)> {
 }
 
 fn chats(got: &[ToClient]) -> Vec<String> {
-    got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t.clone()) } else { None }).collect()
+    got.iter().filter_map(|m| m.told()).collect()
 }
 
 /// The crucible's tests (ADR 0141): `n` survival players on land beside a campfire two cells off

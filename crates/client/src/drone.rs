@@ -32,6 +32,8 @@ pub(crate) struct View {
 pub(crate) struct Near {
     from: (DVec3, DVec3),
     to: (DVec3, DVec3),
+    /// A player drone.
+    player: bool,
     at: Instant,
 }
 
@@ -66,7 +68,8 @@ impl App {
         match t {
             Told::Link(feed) => {
                 // (another way of seeing far, or a menu, left; a shape or a dig held, let go)
-                (self.scope, self.mount, self.looking, self.zoomed, self.held) = (None, None, false, false, None);
+                self.mount_leave();
+                (self.scope, self.looking, self.zoomed, self.held) = (None, false, false, None);
                 if self.menu.is_some() {
                     self.set_menu(None);
                 }
@@ -89,7 +92,7 @@ impl App {
             Told::Off(why) => {
                 self.drone = None;
                 if let Some(why) = why {
-                    self.note(why);
+                    self.notice(engine::notice::Notice::told(engine::notice::Tone::Care, "drone", &why));
                 }
             }
         }
@@ -102,7 +105,7 @@ impl App {
             let to = (DVec3::from_array(s.pos), DVec3::from_array(s.fwd.map(f64::from)));
             // (one that jumped, sent home, is there at once)
             let from = was.remove(&key(s.dock)).map(|n| n.now()).filter(|f| f.0.distance(to.0) < 8.0).unwrap_or(to);
-            self.drones.insert(key(s.dock), Near { from, to, at: Instant::now() });
+            self.drones.insert(key(s.dock), Near { from, to, player: s.player, at: Instant::now() });
         }
     }
 
@@ -175,9 +178,9 @@ impl App {
         on.then(|| (cf as u16, eye.pos + eye.fwd * 0.4, LAMP))
     }
 
-    /// The drones near the view for `Models::frame`: the body, the middle, the way it faces.
-    pub(crate) fn drones_shown(&self) -> Vec<(usize, DVec3, DVec3)> {
-        self.drones.iter().map(|(k, n)| (k.0 as usize, n.now())).map(|(b, (p, f))| (b, p, f)).collect()
+    /// The drones near the view for `Models::frame`: the body, the middle, the way it faces, and whether it is a player drone.
+    pub(crate) fn drones_shown(&self) -> Vec<(usize, DVec3, DVec3, bool)> {
+        self.drones.iter().map(|(k, n)| (k.0 as usize, n.now(), n.player)).map(|(b, (p, f), w)| (b, p, f, w)).collect()
     }
 }
 

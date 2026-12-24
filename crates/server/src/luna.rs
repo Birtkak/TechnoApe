@@ -63,7 +63,7 @@ pub(super) fn is_harvester(m: u16) -> bool {
 
 /// The dusts a harvester's buckets lift: loose, no rock among them.
 fn dust(m: u16) -> bool {
-    ["regolith", "mare regolith", "fresh regolith", "mars regolith", "mercury regolith", "hollow dust"].iter().any(|n| BLOCKS.id(n) == m)
+    ["regolith", "mare regolith", "fresh regolith", "mars regolith", "mercury regolith", "hollow dust", "soot sand"].iter().any(|n| BLOCKS.id(n) == m)
 }
 
 /// Whether `m` is a habitat air unit.
@@ -211,6 +211,7 @@ impl Server {
             // (booked as a hand's dig books what it takes)
             *self.item_made.entry(item).or_default() += 1;
             self.factory.note(self.tick, k, &[(item, 1)]);
+            self.alarms.made(self.tick, k, &[(item, 1)]);
             let behind = self.behind(b);
             let left = self.fill(self.down_chutes(behind), Stack::new(item, 1));
             if left > 0 {
@@ -349,7 +350,8 @@ impl Server {
                 continue;
             }
             let Some((i, all)) = self.chests.get(&k).and_then(|c| c.iter().enumerate().find_map(|(i, s)| Some((i, (*s)?)))) else { continue };
-            let mut left = all.n;
+            // (a ship over this very world first: it came for it, `works`)
+            let mut left = self.caught_aboard(unkey(k).body as usize, all);
             for &(to, _) in on.iter().filter(|c| !c.1 && c.0.0 != k.0) {
                 if left > 0 && self.elec.share(to) > 0.5 {
                     let was = std::mem::replace(&mut left, 0);

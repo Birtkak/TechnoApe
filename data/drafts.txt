@@ -696,6 +696,8 @@ data/models/step gear.toml
 data/models/step gear.png
 data/models/conveyor.toml
 data/models/conveyor.png
+data/models/fast conveyor.toml
+data/models/fast conveyor.png
 data/models/rail.toml
 data/models/rail.png
 data/models/rail curve.toml
@@ -1941,6 +1943,8 @@ data/textures/ammonia ice.png
 data/textures/soot sand.png
 data/textures/soot crust.png
 data/textures/stained ice.png
+data/textures/ice slush.png
+data/textures/slush crust.png
 data/textures/lake crust.png
 data/models/methane pump.toml
 data/models/methane pump.png
@@ -2101,3 +2105,132 @@ data/models/banana plant sapling.toml
 data/textures/hd/banana leaves.png
 data/models/date palm sapling.toml
 data/textures/hd/date leaves.png
+data/models/spinel crystals.toml
+data/models/spinel crystals.png
+data/models/spinel crystals.1.toml
+data/models/spinel crystals.1.png
+data/models/sulfur crystals.toml
+data/models/sulfur crystals.png
+data/models/sulfur crystals.1.toml
+data/models/sulfur crystals.1.png
+data/models/frost crystals.toml
+data/models/frost crystals.png
+data/models/frost crystals.1.toml
+data/models/frost crystals.1.png
+data/models/soda crystals.toml
+data/models/soda crystals.png
+data/models/soda crystals.1.toml
+data/models/soda crystals.1.png
+data/models/tholin crystals.toml
+data/models/tholin crystals.png
+data/models/tholin crystals.1.toml
+data/models/tholin crystals.1.png
+data/models/galena crystals.toml
+data/models/galena crystals.png
+data/models/galena crystals.1.toml
+data/models/galena crystals.1.png
+data/models/gypsum crystals.toml
+data/models/gypsum crystals.png
+data/models/gypsum crystals.1.toml
+data/models/gypsum crystals.1.png
+data/models/great gypsum crystals.toml
+data/models/great gypsum crystals.png
+data/models/great gypsum crystals.1.toml
+data/models/great gypsum crystals.1.png
+data/models/glowing ice.toml
+data/models/glowing ice.png
+data/models/glowing ice.1.toml
+data/models/glowing ice.1.png
+data/models/great glowing ice.toml
+data/models/great glowing ice.png
+data/models/ember crust.toml
+data/models/ember crust.png
+data/models/ember crust.1.toml
+data/models/ember crust.1.png
+data/models/great ember crust.toml
+data/models/great ember crust.png
+data/models/icicle.toml
+data/models/icicle.png
+data/models/icicle.1.toml
+data/models/icicle.1.png
+data/models/long icicle.toml
+data/models/long icicle.png
+data/models/tar drip.toml
+data/models/tar drip.png
+data/models/tar drip.1.toml
+data/models/tar drip.1.png
+data/models/magnet motor.toml
+data/models/magnet motor.png
+data/models/iridium mining drill.toml
+data/models/iridium mining drill.png
+data/models/methane rocket.toml
+data/models/methane rocket.png
+data/models/empty methane rocket.toml
+data/models/empty methane rocket.png
+data/models/player drone.toml
+data/models/player drone.png
+data/models/player drone body.toml
+data/models/player drone body.png
+data/models/drone arm.toml
+data/models/drone arm.png
+data/models/diving craft.toml
+data/models/diving craft.png
+data/models/titanium diving craft.toml
+data/models/titanium diving craft.png
+data/models/nacre diving craft.toml
+data/models/nacre diving craft.png
+data/models/hot vent.toml
+data/models/hot vent.png
+data/models/small vent.toml
+data/models/small vent.png
+data/models/tube worms.toml
+data/models/tube worms.png
+data/models/glow mat.toml
+data/models/glow mat.png
+data/models/sea lantern.toml
+data/models/sea lantern.png
+data/models/pearl shell.toml
+data/models/pearl shell.png
+data/models/great pearl shell.toml
+data/models/great pearl shell.png
+data/models/vent turbine.toml
+data/models/vent turbine.png
+data/models/lantern jelly.toml
+data/models/lantern jelly.png
+data/models/glass fish.toml
+data/models/glass fish.png
+data/models/comb jelly.toml
+data/models/comb jelly.png
+data/models/deep one head.toml
+data/models/deep one head.png
+data/models/deep one body.toml
+data/models/deep one body.png
+data/models/deep one tail.toml
+data/models/deep one tail.png
+data/models/nacre.toml
+data/models/nacre.png
+data/models/nacre plate.toml
+data/models/nacre plate.png
+data/textures/nacre hull.png
+data/models/boat.toml
+data/models/boat.png
+data/models/fuel works.toml
+data/models/fuel works.png
+data/models/plastic works.toml
+data/models/plastic works.png
+data/models/iridium diving craft.toml
+data/models/iridium diving craft.png
+data/models/magnet diving craft.toml
+data/models/magnet diving craft.png
+data/models/diamond diving craft.toml
+data/models/diamond diving craft.png
+data/models/black ice.toml
+data/models/black ice.png
+data/models/sleeping pod foot.toml
+data/models/sleeping pod foot.png
+data/models/sleeping pod head.toml
+data/models/sleeping pod head.png
+data/models/sleeping pod.toml
+data/models/sleeping pod.png
+data/models/garden bed.toml
+data/models/garden bed.png

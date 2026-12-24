@@ -15,6 +15,8 @@ use std::sync::{mpsc, Arc, Mutex};
 pub const RATE: f32 = 48000.0;
 /// The most voices at once; past it the quietest one-shot goes.
 pub const VOICES: usize = 32;
+/// The most plays of one row at once: past it more of the same (a hall of hammers) is only louder, and takes the voices of all else.
+pub const ALIKE: usize = 6;
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
@@ -97,6 +99,15 @@ pub struct Row {
     /// Seconds of a sound that goes round; 0 for one that plays once.
     #[serde(default, rename = "loop")]
     pub loops: f32,
+    /// How much the mix turns it up or down, dB: its place among the others. `gain` is the sound's own.
+    #[serde(default)]
+    pub mix: f32,
+    /// Metres at which it is half as loud as at the head: a small thing's 4, a bursting boiler's some 30.
+    #[serde(default = "near")]
+    pub near: f32,
+    /// How far it turns the world and the music down while it is loud, dB. What does is never turned down itself.
+    #[serde(default)]
+    pub duck: f32,
     #[serde(default)]
     pub layer: Vec<Layer>,
     /// Made from other sounds instead of layers (ADR 0048): rows by name, or recordings in data/sounds/base/.
@@ -106,11 +117,23 @@ pub struct Row {
     chain_toml: Vec<toml::Table>,
     #[serde(default, rename = "spread")]
     spread_toml: toml::Table,
+    /// The chain of its recordings, if it has any (`chain` is for what is made in code).
+    #[serde(default, rename = "polish")]
+    polish_toml: Vec<toml::Table>,
     /// The changes made to every take in turn, and how far each take's numbers stray (read by `parse`).
     #[serde(skip)]
     pub chain: Vec<chain::Step>,
     #[serde(skip)]
     pub spread: Vec<chain::Spread>,
+    #[serde(skip)]
+    pub polish: Vec<chain::Step>,
+}
+
+impl Row {
+    /// `mix` as a factor.
+    fn level(&self) -> f32 {
+        10f32.powf(self.mix / 20.0)
+    }
 }
 
 /// One sound a row is made from: a row's name, or a recording `data/sounds/base/<base>.wav`.
@@ -135,6 +158,9 @@ fn attack() -> f32 {
 fn reach() -> f32 {
     24.0
 }
+fn near() -> f32 {
+    4.0
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -149,6 +175,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         let name = r.name.clone();
         let bad = |what: &str| format!("sound '{name}': {what}");
         r.chain = r.chain_toml.iter().map(chain::Step::parse).collect::<Result<_, _>>().map_err(|e| bad(&e))?;
+        r.polish = r.polish_toml.iter().map(chain::Step::parse).collect::<Result<_, _>>().map_err(|e| bad(&e))?;
         r.spread = chain::parse_spread(&r.spread_toml).map_err(|e| bad(&e))?;
         if r.spread.iter().any(|p| !r.chain.iter().any(|s| s.kind == p.step)) {
             return Err(bad("a spread on a step its chain does not have"));
@@ -157,7 +184,9 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         let on: Vec<bool> = r.chain_toml.iter().map(chain::Step::is_on).collect();
         let mut on = on.into_iter();
         r.chain.retain(|_| on.next().unwrap());
-        if r.loops > 0.0 && r.chain.iter().any(|s| matches!(s.name(), "trim" | "fade")) {
+        let mut on = r.polish_toml.iter().map(chain::Step::is_on);
+        r.polish.retain(|_| on.next().unwrap());
+        if r.loops > 0.0 && r.chain.iter().chain(&r.polish).any(|s| matches!(s.name(), "trim" | "fade")) {
             return Err(bad("a loop's chain has no trim or fade (it goes round)"));
         }
         if r.from.iter().any(|b| !(0.0..=2.0).contains(&b.gain) || !(0.0..=10.0).contains(&b.delay) || (r.loops > 0.0 && b.delay >= r.loops)) {
@@ -193,6 +222,9 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         }
         if !(0.0..=2.0).contains(&r.gain) || !(1.0..=200.0).contains(&r.reach) || !(0.0..=0.5).contains(&r.pitch) || !(r.loops == 0.0 || (0.5..=60.0).contains(&r.loops)) {
             return bad("gain 0..2, reach 1..200, pitch 0..0.5, loop 0.5..60 or none");
+        }
+        if !(-24.0..=12.0).contains(&r.mix) || !(1.0..=100.0).contains(&r.near) || !(0.0..=18.0).contains(&r.duck) {
+            return bad("mix -24..12 dB, near 1..100 m, duck 0..18 dB");
         }
         if !(0.0..=1.0).contains(&r.width) || (r.width > 0.0 && (r.loops == 0.0 || r.layer.is_empty())) {
             return bad("width 0..1, and a wide row is a loop of layers (`from` bases carry no second side)");
@@ -263,6 +295,18 @@ pub fn wind_mix(level: f32) -> (f32, f32) {
     } else {
         (level * a.cos(), level * a.sin())
     }
+}
+
+/// How loud a bolt `far` metres off cracks (the row `thunder.near`): 1 at 120 m, 1.4 within 80, half at 285,
+/// so that among many the closest stand out.
+pub fn close_strike(far: f64) -> f32 {
+    (120.0 / far.max(1.0)).powf(0.8).clamp(0.3, 1.4) as f32
+}
+
+/// How much of the far thunder's roll (the row `thunder`) goes under a bolt `far` metres off: all from 500 m, hardly any near,
+/// as a near one's takes roll by themselves, and a storm's many would melt into one roar.
+pub fn far_roll(far: f64) -> f32 {
+    (far / 500.0).clamp(0.0, 1.0) as f32
 }
 
 /// A splash (row `splash`) for feet sinking into water at `sink` metres a second: none for stepping in, louder and
@@ -593,9 +637,43 @@ fn takes_files(dir: Option<&Path>, name: &str) -> Vec<std::path::PathBuf> {
     dir.into_iter().flat_map(|d| std::iter::once(format!("{name}.wav")).chain((1..=8).map(|k| format!("{name}.{k}.wav"))).map(move |n| d.join(n))).filter(|p| p.exists()).collect()
 }
 
-/// The recordings in `files` as takes at `gain`; those that do not read are named in `errors`.
-fn recorded(files: &[std::path::PathBuf], gain: f32, errors: &mut Vec<String>) -> Vec<Clip> {
-    files.iter().filter_map(|p| wav(p).map_err(|e| errors.push(format!("sound {}: {e}", p.display()))).ok()).map(|c| Clip { data: c.data.iter().map(|s| s * gain).collect(), rate: c.rate, right: None }).collect()
+/// The recordings in `files` as row `r`'s takes, at its gain and through its `polish`; those that do not read are named in `errors`.
+fn recorded(files: &[std::path::PathBuf], r: &Row, errors: &mut Vec<String>) -> Vec<Clip> {
+    let clips = files.iter().filter_map(|p| wav(p).map_err(|e| errors.push(format!("sound {}: {e}", p.display()))).ok());
+    clips
+        .map(|c| {
+            if r.polish.is_empty() {
+                return Clip { data: c.data.iter().map(|s| s * r.gain).collect(), rate: c.rate, right: None };
+            }
+            // (the steps are for `RATE`; as loud a loudest sample after them as before, so `gain` means what it did)
+            let x = if c.rate == RATE { c.data.to_vec() } else { chain::resample(&c.data, c.rate / RATE) };
+            let peak = |x: &[f32]| x.iter().fold(1e-9f32, |m, s| m.max(s.abs()));
+            let was = peak(&x);
+            let mut x = if r.loops > 0.0 { round(&x, &r.polish) } else { r.polish.iter().fold(x, chain::apply) };
+            let k = r.gain * was / peak(&x);
+            x.iter_mut().for_each(|s| *s *= k);
+            Clip { data: x.into(), rate: RATE, right: None }
+        })
+        .collect()
+}
+
+/// A loop through `steps`: three laps go through, so a lap's end rings into the next; the middle lap is kept, its tail
+/// faded into its head (straight line, not two as in `render`; equal power, else 3 dB louder).
+fn round(x: &[f32], steps: &[chain::Step]) -> Vec<f32> {
+    let period = steps.iter().fold(x.len() as f32, |p, s| match s.name() {
+        "speed" => p / s.n[0],
+        "stretch" => p * s.n[0],
+        _ => p,
+    }) as usize;
+    let y = steps.iter().fold(x.repeat(3), chain::apply);
+    let mut seg = y[period.min(y.len())..(2 * period + (0.1 * RATE) as usize).min(y.len())].to_vec();
+    let fade = seg.len().saturating_sub(period).min(period / 4);
+    for i in 0..fade {
+        let w = i as f32 / fade as f32;
+        seg[i] = seg[i] * w + seg[period + i] * (1.0 - w);
+    }
+    seg.truncate(period);
+    seg
 }
 
 /// A file's time and length, so a change to it is seen.
@@ -660,7 +738,7 @@ impl Bank {
                     clips[k] = Some(o.clone());
                     continue;
                 }
-                let recorded = recorded(&files, r.gain, &mut errors);
+                let recorded = recorded(&files, r, &mut errors);
                 let takes = if !recorded.is_empty() {
                     recorded
                 } else {
@@ -737,25 +815,7 @@ fn make(r: &Row, skip: Option<usize>, base: &dyn Fn(&str) -> Option<(Vec<Clip>, 
             // a skipped step draws nothing, as a step written off (left out by `parse`) does
             let steps: Vec<chain::Step> = r.chain.iter().enumerate().filter(|(i, _)| Some(*i) != skip).map(|(_, s)| s.spread(&r.spread, &mut || rand(&mut seed) * 2.0 - 1.0)).collect();
             if lap > 0 {
-                // Three laps through the chain, so a lap's end rings into the next; the middle lap is kept, its tail
-                // faded into its head (straight line, not two as in `render`; equal power, else 3 dB louder).
-                let period = steps.iter().fold(lap as f32, |p, s| match s.name() {
-                    "speed" => p / s.n[0],
-                    "stretch" => p * s.n[0],
-                    _ => p,
-                }) as usize;
-                let mut y = x.repeat(3);
-                for s in &steps {
-                    y = chain::apply(y, s);
-                }
-                let mut seg = y[period.min(y.len())..(2 * period + (0.1 * RATE) as usize).min(y.len())].to_vec();
-                let fade = seg.len().saturating_sub(period).min(period / 4);
-                for i in 0..fade {
-                    let w = i as f32 / fade as f32;
-                    seg[i] = seg[i] * w + seg[period + i] * (1.0 - w);
-                }
-                seg.truncate(period);
-                x = seg;
+                x = round(&x, &steps);
             } else {
                 for s in &steps {
                     x = chain::apply(x, s);
@@ -777,7 +837,7 @@ fn make(r: &Row, skip: Option<usize>, base: &dyn Fn(&str) -> Option<(Vec<Clip>, 
 /// one chain step off. Recorded rows give their recordings at `RATE` and gain.
 pub fn render_row(bank: &Bank, r: &Row, skip: Option<usize>) -> Result<Vec<Vec<f32>>, String> {
     let mut errors = Vec::new();
-    let takes = recorded(&takes_files(bank.dir.as_deref(), &r.name), r.gain, &mut errors);
+    let takes = recorded(&takes_files(bank.dir.as_deref(), &r.name), r, &mut errors);
     if let Some(e) = errors.pop() {
         return Err(e);
     }
@@ -803,7 +863,7 @@ pub enum Msg {
     Hold { row: u16, gain: f32, dull: f32 },
     Levels { master: f32, bus: [f32; 4] },
     /// Samples that are no row (the Studio's audition): played once as a row of this reach and bus would be.
-    Clip { clip: Clip, reach: f32, bus: Bus, gain: f32, rel: Option<[f32; 3]>, dull: f32 },
+    Clip { clip: Clip, reach: f32, near: f32, bus: Bus, gain: f32, rel: Option<[f32; 3]>, dull: f32 },
     /// Every one-shot playing fades out (the Studio's Stop, and its next audition).
     Hush,
     /// The music playing fades out over some seconds (the title is back, or `/music` starts another piece).
@@ -955,6 +1015,11 @@ struct Voice {
     lp: f32,
     z: [f32; 2],
     bus: usize,
+    /// The row it plays; none for samples that are no row (music, the Studio's).
+    row: Option<u16>,
+    /// How far it turns the rest down when loud (`Row::duck`), and how loud it has been of late.
+    duck: f32,
+    heard: f32,
     held: Option<u16>,
     /// It goes round (held, or a held row's old take fading out after a reload).
     wrap: bool,
@@ -962,6 +1027,15 @@ struct Voice {
     width: f32,
     /// How fast `level` goes to `want`, a share a frame (`EASE`; the music's fade is slower).
     ease: f32,
+}
+
+/// What a one-shot voice starts from: its row's numbers, or those of samples that are no row.
+struct From {
+    row: Option<u16>,
+    reach: f32,
+    near: f32,
+    bus: Bus,
+    duck: f32,
 }
 
 /// A change of loudness takes some 20 ms: no click.
@@ -978,12 +1052,43 @@ pub struct Mixer {
     room: Reverb,
     /// What the world's sounds send the reverb this buffer, mono.
     send: Vec<f32>,
+    /// How loud all that a big moment turns down is now, and is going to be.
+    under: (f32, f32),
+    /// The last stage's grip: the loudest of late, and the gain that keeps it under `CEIL`.
+    top: f32,
+    grip: f32,
+    /// For tools/soundcheck: only this row (None: the music) comes out, though all of them play on and turn each other down.
+    pub solo: Option<Option<u16>>,
+}
+
+/// Frames worked out at a time: what turns what down is looked at this often.
+const STRETCH: usize = 480;
+/// What turns others down begins to at this loudness (mean of its samples squared, rooted) and does so fully at that one: heard
+/// from afar it hardly does.
+const DUCK_FROM: f32 = 0.02;
+const DUCK_FULL: f32 = 0.12;
+/// The loudest the sum is let through as it is.
+const CEIL: f32 = 0.8;
+
+/// The share of a row's `duck` that a voice of loudness `heard` uses, by the ear's measure (dB).
+fn ducks(heard: f32) -> f32 {
+    ((heard / DUCK_FROM).max(1e-6).ln() / (DUCK_FULL / DUCK_FROM).ln()).clamp(0.0, 1.0)
+}
+
+/// One sample under `CEIL` as it is, over it bent towards 1 and never past.
+fn bend(x: f32) -> f32 {
+    let over = x.abs() - CEIL;
+    if over <= 0.0 {
+        x
+    } else {
+        (CEIL + (1.0 - CEIL) * (over / (1.0 - CEIL)).tanh()).copysign(x)
+    }
 }
 
 impl Mixer {
     pub fn new(rx: mpsc::Receiver<Msg>, bank: Arc<Bank>, rate: f32, stats: Arc<Stats>) -> Mixer {
         stats.rate.store(rate as u32, Relaxed);
-        Mixer { rx, bank, rate, voices: Vec::with_capacity(VOICES), master: (1.0, 1.0), bus: [1.0; 4], stats, room: Reverb::new(rate), send: Vec::with_capacity(16384) }
+        Mixer { rx, bank, rate, voices: Vec::with_capacity(VOICES), master: (1.0, 1.0), bus: [1.0; 4], stats, room: Reverb::new(rate), send: Vec::with_capacity(STRETCH), under: (1.0, 1.0), top: 0.0, grip: 1.0, solo: None }
     }
 
     /// The low-pass's weight for a dullness of 0 (open) to 1 (800 Hz).
@@ -997,23 +1102,25 @@ impl Mixer {
             Msg::Levels { master, bus } => (self.master.1, self.bus) = (master, bus),
             Msg::Hold { row, gain, dull } => {
                 let lp = self.lp(dull);
+                let gain = gain * self.bank.rows.get(row as usize).map_or(1.0, Row::level);
                 if let Some(k) = self.voices.iter().position(|v| v.held == Some(row)) {
                     (self.voices[k].want, self.voices[k].lp) = (gain, lp);
                 } else if let (Some(c), true) = (self.bank.clips.get(row as usize).and_then(|c| c.first()), gain > 0.0 && self.voices.len() < VOICES) {
                     let bus = self.bank.rows[row as usize].bus as usize;
-                    let width = self.bank.rows[row as usize].width;
-                    self.voices.push(Voice { clip: c.clone(), at: 0.0, step: (c.rate / self.rate) as f64, pan: [0.707; 2], lag: [0.0; 2], level: 0.0, want: gain, lp, z: [0.0; 2], bus, held: Some(row), wrap: true, width, ease: EASE });
+                    let (width, duck) = (self.bank.rows[row as usize].width, self.bank.rows[row as usize].duck);
+                    self.voices.push(Voice { clip: c.clone(), at: 0.0, step: (c.rate / self.rate) as f64, pan: [0.707; 2], lag: [0.0; 2], level: 0.0, want: gain, lp, z: [0.0; 2], bus, row: Some(row), duck, heard: 0.0, held: Some(row), wrap: true, width, ease: EASE });
                 }
             }
             Msg::Play { row, take, gain, pitch, rel, dull } => {
                 let Some(r) = self.bank.rows.get(row as usize) else { return };
                 let c = &self.bank.clips[row as usize];
-                self.start(c[take as usize % c.len()].clone(), r.reach, r.bus, gain, pitch, rel, dull);
+                let from = From { row: Some(row), reach: r.reach, near: r.near, bus: r.bus, duck: r.duck };
+                self.start(c[take as usize % c.len()].clone(), from, gain * r.level(), pitch, rel, dull);
             }
-            Msg::Clip { clip, reach, bus, gain, rel, dull } => {
+            Msg::Clip { clip, reach, near, bus, gain, rel, dull } => {
                 // samples with a right side of their own (a piece of music) are heard as they are, a side an ear
                 let wide = clip.right.is_some();
-                if self.start(clip, reach, bus, gain, 1.0, rel, dull) && wide {
+                if self.start(clip, From { row: None, reach, near, bus, duck: 0.0 }, gain, 1.0, rel, dull) && wide {
                     self.voices.last_mut().unwrap().width = 1.0;
                 }
             }
@@ -1028,10 +1135,18 @@ impl Mixer {
             }
             Msg::Bank(b) => {
                 for k in 0..self.voices.len() {
-                    let Some(row) = self.voices[k].held else { continue };
+                    let Some(row) = self.voices[k].held else {
+                        // (one that plays out is counted by its row's new place)
+                        let name = self.voices[k].row.map(|r| &self.bank.rows[r as usize].name);
+                        self.voices[k].row = name.and_then(|n| b.rows.iter().position(|r| r.name == *n)).map(|j| j as u16);
+                        continue;
+                    };
                     let name = &self.bank.rows[row as usize].name;
                     let (now, room) = (b.rows.iter().position(|r| r.name == *name), self.voices.len() < VOICES);
                     let v = &mut self.voices[k];
+                    if let Some(j) = now {
+                        (v.row, v.duck) = (Some(j as u16), b.rows[j].duck);
+                    }
                     match now.map(|j| (j, &b.clips[j][0])) {
                         Some((j, c)) if Arc::ptr_eq(&c.data, &v.clip.data) => {
                             v.held = Some(j as u16);
@@ -1054,15 +1169,14 @@ impl Mixer {
     }
 
     /// A one-shot voice for a take: where it is and how far, as `Msg::Play` says. False: too quiet to have one.
-    #[allow(clippy::too_many_arguments)]
-    fn start(&mut self, c: Clip, reach: f32, bus: Bus, gain: f32, pitch: f32, rel: Option<[f32; 3]>, dull: f32) -> bool {
+    fn start(&mut self, c: Clip, from: From, gain: f32, pitch: f32, rel: Option<[f32; 3]>, dull: f32) -> bool {
         let (mut pan, mut lag, mut gain, mut dull) = ([0.707; 2], [0.0; 2], gain, dull);
         if let Some(rel) = rel {
             let d = (rel[0] * rel[0] + rel[1] * rel[1] + rel[2] * rel[2]).sqrt().max(0.01);
             let (x, z) = (rel[0] / d, rel[2] / d);
             // quieter with distance and gone at the row's reach; left and right by where it is
             // around the head, the far ear up to 0.6 ms late; duller behind
-            gain *= (1.0 - d / reach).max(0.0) / (1.0 + d * 0.25);
+            gain *= (1.0 - d / from.reach).max(0.0) / (1.0 + d / from.near);
             let a = (x + 1.0) * std::f32::consts::FRAC_PI_4;
             pan = [a.cos(), a.sin()];
             lag = [(x.max(0.0) * 0.0006 * c.rate) as f64, ((-x).max(0.0) * 0.0006 * c.rate) as f64];
@@ -1071,15 +1185,23 @@ impl Mixer {
         if gain < 0.001 {
             return false;
         }
-        if self.voices.len() == VOICES {
-            // the quietest one-shot makes room, unless this one is quieter still
-            let quiet = self.voices.iter().enumerate().filter(|(_, v)| v.held.is_none()).map(|(k, v)| (k, v.level)).min_by(|a, b| a.1.total_cmp(&b.1));
-            match quiet {
-                Some((k, level)) if level < gain => drop(self.voices.swap_remove(k)),
+        // (of one row only so many at once: then the one least heard now fades, unless this one is quieter still)
+        let alike = |v: &Voice| v.held.is_none() && v.row.is_some() && v.row == from.row;
+        if self.voices.iter().filter(|v| alike(v)).count() >= ALIKE {
+            match self.voices.iter_mut().filter(|v| alike(v)).min_by(|a, b| a.heard.total_cmp(&b.heard)) {
+                Some(v) if v.heard < gain => (v.want, v.row, v.ease) = (0.0, None, 0.3 * EASE),
                 _ => return false,
             }
         }
-        let v = Voice { step: (c.rate / self.rate * pitch) as f64, clip: c, at: 0.0, pan, lag, level: gain, want: gain, lp: self.lp(dull), z: [0.0; 2], bus: bus as usize, held: None, wrap: false, width: 0.0, ease: EASE };
+        if self.voices.len() == VOICES {
+            // the quietest one-shot makes room (one that fades first), unless this one is quieter still
+            let quiet = self.voices.iter().enumerate().filter(|(_, v)| v.held.is_none()).map(|(k, v)| (k, v.want)).min_by(|a, b| a.1.total_cmp(&b.1));
+            match quiet {
+                Some((k, want)) if want < gain => drop(self.voices.swap_remove(k)),
+                _ => return false,
+            }
+        }
+        let v = Voice { step: (c.rate / self.rate * pitch) as f64, clip: c, at: 0.0, pan, lag, level: gain, want: gain, lp: self.lp(dull), z: [0.0; 2], bus: from.bus as usize, row: from.row, duck: from.duck, heard: gain, held: None, wrap: false, width: 0.0, ease: EASE };
         self.voices.push(v);
         true
     }
@@ -1098,7 +1220,34 @@ impl Mixer {
             }
         }
         out.fill(0.0);
+        out.chunks_mut(2 * STRETCH).for_each(|b| self.stretch(b));
+        // the master eases over the buffer (a mute never clicks)
         let frames = out.len() / 2;
+        let (from, to) = self.master;
+        let (fall, tighten, loosen) = (1.0 - 1.0 / (0.15 * self.rate), 1.0 - (-1.0 / (0.0007 * self.rate)).exp(), 1.0 - (-1.0 / (0.3 * self.rate)).exp());
+        for (f, b) in out.chunks_exact_mut(2).enumerate() {
+            let g = from + (to - from) * (f + 1) as f32 / frames as f32;
+            // a loud moment is held under the ceiling as a whole, so it stays clean; what is past it before the grip has closed is bent
+            self.top = (self.top * fall).max(b[0].abs().max(b[1].abs()) * g).clamp(1e-6, 100.0);
+            let want = if self.top > CEIL { CEIL / self.top } else { 1.0 };
+            self.grip += (want - self.grip) * if want < self.grip { tighten } else { loosen };
+            b.iter_mut().for_each(|s| *s = bend(*s * g * self.grip));
+        }
+        self.master.0 = to;
+        self.stats.voices_peak.fetch_max(self.voices.len() as u32, Relaxed);
+        self.stats.mix_us_max.fetch_max(t0.elapsed().as_micros() as u32, Relaxed);
+    }
+
+    /// Adds the next `STRETCH` frames at the most of every voice to `out`, before the volume and the ceiling.
+    fn stretch(&mut self, out: &mut [f32]) {
+        let frames = out.len() / 2;
+        // what the big ones of the last stretch leave the others; down in some 30 ms, back up in half a second
+        let down = self.voices.iter().filter(|v| v.duck > 0.0).map(|v| v.duck * ducks(v.heard)).fold(0.0, f32::max);
+        let was = self.under.0;
+        self.under.1 = 10f32.powf(-down / 20.0);
+        let (secs, slow) = (frames as f32 / self.rate, if self.under.1 < was { 0.03 } else { 0.5 });
+        self.under.0 += (self.under.1 - was) * (1.0 - (-secs / slow).exp());
+        let under = (was, (self.under.0 - was) / frames as f32);
         let wet = !self.room.idle();
         self.send.clear();
         self.send.resize(if wet { frames } else { 0 }, 0.0);
@@ -1123,8 +1272,12 @@ impl Mixer {
             };
             // the world's sounds and the steps are in the cave; the interface and the music are in the head
             let send = wet && v.bus <= Bus::Steps as usize;
+            let ducked = v.duck == 0.0 && v.bus != Bus::Ui as usize;
+            let out_of = self.solo.is_none_or(|s| s == v.row);
+            let mut sum = 0.0f32;
             for f in 0..frames {
                 v.level += (v.want - v.level) * v.ease;
+                let loud = v.level * bus * if ducked { under.0 + under.1 * f as f32 } else { 1.0 };
                 for e in 0..2 {
                     let p = v.at - v.lag[e];
                     let a = sample(d, p);
@@ -1134,7 +1287,11 @@ impl Mixer {
                         a
                     };
                     v.z[e] += v.lp * (s - v.z[e]);
-                    let s = v.z[e] * v.pan[e] * v.level * bus;
+                    let s = v.z[e] * v.pan[e] * loud;
+                    sum += s * s;
+                    if !out_of {
+                        continue;
+                    }
                     out[2 * f + e] += s;
                     if send {
                         self.send[f] += s * 0.5;
@@ -1145,6 +1302,7 @@ impl Mixer {
                     v.at -= n as f64;
                 }
             }
+            v.heard = (sum / frames as f32).sqrt().max(v.heard * (-secs / 0.25).exp());
         }
         // A one-shot is done when its later ear has heard its end (a faded held row frees its voice).
         self.voices.retain(|v| (v.want > 0.0 || v.level > 1e-4) && (v.wrap || v.at - v.lag[0].max(v.lag[1]) < v.clip.data.len() as f64));
@@ -1152,16 +1310,6 @@ impl Mixer {
             let [l, r] = self.room.tick(*x);
             (out[2 * f], out[2 * f + 1]) = (out[2 * f] + l, out[2 * f + 1] + r);
         }
-        // the master eases over the buffer (a mute never clicks); tanh keeps a loud moment from clipping
-        let (from, to) = self.master;
-        for f in 0..frames {
-            let g = from + (to - from) * (f + 1) as f32 / frames as f32;
-            out[2 * f] = (out[2 * f] * g).tanh();
-            out[2 * f + 1] = (out[2 * f + 1] * g).tanh();
-        }
-        self.master.0 = to;
-        self.stats.voices_peak.fetch_max(self.voices.len() as u32, Relaxed);
-        self.stats.mix_us_max.fetch_max(t0.elapsed().as_micros() as u32, Relaxed);
     }
 }
 
@@ -1488,9 +1636,10 @@ impl Audio {
 
     /// Studio: plays samples at `RATE` (`distance` metres ahead, 0 in head; `bus`; gone at `reach`; `dull` 0..1).
     /// shortcut: caves duller only until cave reverb (sound.md); `reverb` step meanwhile.
-    pub fn audition(&mut self, samples: &[f32], bus: Bus, distance: f32, reach: f32, dull: f32) {
+    pub fn audition(&mut self, samples: &[f32], row: Option<&Row>, distance: f32, dull: f32) {
         let rel = (distance > 0.0).then_some([0.0, 0.0, distance]);
-        let _ = self.tx.send(Msg::Clip { clip: Clip { data: samples.into(), rate: RATE, right: None }, reach, bus, gain: 1.0, rel, dull });
+        let (reach, near, bus, gain) = row.map_or((reach(), near(), Bus::World, 1.0), |r| (r.reach, r.near, r.bus, r.level()));
+        let _ = self.tx.send(Msg::Clip { clip: Clip { data: samples.into(), rate: RATE, right: None }, reach, near, bus, gain, rel, dull });
     }
 
     /// The world's music, each frame: `place` while in a world, None on the title and where nobody listens. A due piece is
@@ -1515,7 +1664,7 @@ impl Audio {
                     self.music_kept.push(piece.clone());
                     let [left, right] = piece;
                     let clip = Clip { data: left, rate: music::RATE, right: Some(right) };
-                    let _ = self.tx.send(Msg::Clip { clip, reach: 1.0, bus: Bus::Music, gain: music::GAIN, rel: None, dull: 0.0 });
+                    let _ = self.tx.send(Msg::Clip { clip, reach: 1.0, near: near(), bus: Bus::Music, gain: music::GAIN, rel: None, dull: 0.0 });
                     (self.music_made, self.music_on) = (None, true);
                 }
                 Err(mpsc::TryRecvError::Disconnected) => self.music_made = None,
@@ -1880,7 +2029,7 @@ mod tests {
             let peak = a.iter().fold(0.0f32, |m, s| m.max(s.abs()));
             let rms = (a.iter().map(|s| s * s).sum::<f32>() / a.len() as f32).sqrt();
             // (a chain may lower a take's loudest sample, never raise it past the row's gain)
-            assert!(((peak - r.gain).abs() < 1e-3 || (!r.chain.is_empty() && peak < r.gain)) && peak <= 2.0, // 2: the most a row's gain may be (the mixer's tanh keeps it from clipping)
+            assert!(((peak - r.gain).abs() < 1e-3 || (!r.chain.is_empty() && peak < r.gain)) && peak <= 2.0, // 2: the most a row's gain may be (the mixer's last stage keeps it from clipping)
                 "{}: peak {peak}", r.name);
             assert!(rms > 0.01 * r.gain, "{}: all but silent, rms {rms}", r.name);
             assert!(a.len() as f32 / RATE <= 60.0, "{}: {} s", r.name, a.len() as f32 / RATE);
@@ -1910,6 +2059,15 @@ mod tests {
     }
 
     /// ADR 0048: bases and chains change nothing for the rows made before them, sample for sample.
+    /// Of a storm's many bolts the nearest stand out, and none is louder than a row may play.
+    #[test]
+    fn a_nearer_bolt_cracks_louder() {
+        let all: Vec<f32> = [0.0, 60.0, 120.0, 250.0, 499.0].map(close_strike).to_vec();
+        assert!(all.windows(2).all(|w| w[0] >= w[1]) && all[0] <= 1.4 && (all[2] - 1.0).abs() < 1e-6, "{all:?}");
+        assert!(all[2] > all[3] * 1.7 && all[4] >= 0.3, "{all:?}");
+        assert!(far_roll(50.0) < 0.2 && far_roll(500.0) == 1.0 && far_roll(3000.0) == 1.0);
+    }
+
     #[test]
     fn the_old_rows_sound_as_before() {
         let bank = test_bank();
@@ -1978,7 +2136,10 @@ mod tests {
     #[test]
     fn the_voices_are_capped_and_the_levels_hold() {
         let (tx, mut m, rows) = mixer();
-        let play = |tx: &mpsc::Sender<Msg>, gain| tx.send(Msg::Play { row: row(&rows, "dig.dirt"), take: 0, gain, pitch: 1.0, rel: None, dull: 0.0 }).unwrap();
+        // (of eight rows in turn: one row has only `ALIKE` voices)
+        let turn = std::cell::Cell::new(0);
+        let some = ["dig.dirt", "dig.stone", "dig.wood", "dig.metal", "dig.glass", "dig.grass", "dig.gravel", "dig.plant"];
+        let play = |tx: &mpsc::Sender<Msg>, gain| tx.send(Msg::Play { row: row(&rows, some[turn.replace((turn.get() + 1) % 8)]), take: 0, gain, pitch: 1.0, rel: None, dull: 0.0 }).unwrap();
         for _ in 0..40 {
             play(&tx, 0.5);
         }
@@ -2002,6 +2163,124 @@ mod tests {
         tx.send(Msg::Play { row: row(&rows, "ui.click"), take: 0, gain: 1.0, pitch: 1.0, rel: None, dull: 0.0 }).unwrap();
         m.mix(&mut b);
         assert!(energy(&b, 0) > 0.0);
+    }
+
+    fn heard(m: &mut Mixer, secs: f32) -> Vec<f32> {
+        let mut b = vec![0.0f32; 2 * (secs * RATE) as usize];
+        m.mix(&mut b);
+        b
+    }
+
+    /// 2026-12-24: a boiler that burst was barely louder than the factory round it. A big moment turns the rest down while it is
+    /// loud, far off hardly, and never the interface or another that does the same.
+    #[test]
+    fn a_big_moment_turns_the_rest_down_and_lets_go() {
+        let (tx, mut m, rows) = mixer();
+        let hum = row(&rows, "boiler.run");
+        tx.send(Msg::Hold { row: hum, gain: 1.0, dull: 0.0 }).unwrap();
+        m.solo = Some(Some(hum));
+        heard(&mut m, 4.0);
+        // (each a whole round of the hum, so its own swells are the same in both)
+        let before = energy(&heard(&mut m, 4.0), 0);
+        let burst = |rel| tx.send(Msg::Play { row: row(&rows, "boiler.burst"), take: 0, gain: 1.0, pitch: 1.0, rel, dull: 0.0 }).unwrap();
+        burst(None);
+        let first = heard(&mut m, 0.5);
+        assert!(m.under.0 < 0.45, "the hum is left {}", m.under.0);
+        assert!(first.windows(4).all(|w| (w[2] - w[0]).abs() < 0.2), "it clicks");
+        heard(&mut m, 7.5);
+        assert!((energy(&heard(&mut m, 4.0), 0) / before - 1.0).abs() < 0.05, "it does not come back");
+        burst(Some([0.0, 0.0, 150.0]));
+        heard(&mut m, 0.5);
+        assert!(m.under.0 > 0.9, "far off it turns the hum down to {}", m.under.0);
+        // what must be heard through one is not turned down: the count, an alarm, the interface
+        for name in ["dial.alarm", "ship.alarm", "count.tick", "count.go", "hurt", "ui.click"] {
+            let (tx, mut m, rows) = mixer();
+            m.solo = Some(Some(row(&rows, name)));
+            let play = |name| tx.send(Msg::Play { row: row(&rows, name), take: 0, gain: 1.0, pitch: 1.0, rel: None, dull: 0.0 }).unwrap();
+            play(name);
+            let alone = energy(&heard(&mut m, 1.0), 0);
+            play("boiler.burst");
+            heard(&mut m, 0.2);
+            play(name);
+            assert!((energy(&heard(&mut m, 1.0), 0) / alone - 1.0).abs() < 0.1, "{name} is turned down");
+        }
+    }
+
+    /// The loudest of the game (a strike of a meteorite in a storm) is held under the ceiling as a whole; quiet sound is left alone.
+    #[test]
+    fn a_loud_sum_is_held_not_crushed() {
+        assert_eq!(bend(0.5), 0.5);
+        assert!(bend(5.0) <= 1.0 && bend(-5.0) >= -1.0 && bend(0.9) > 0.88);
+        let (tx, mut m, rows) = mixer();
+        for name in ["thunder", "thunder.near", "eruption", "ship.crash"] {
+            tx.send(Msg::Play { row: row(&rows, name), take: 0, gain: 1.4, pitch: 1.0, rel: None, dull: 0.0 }).unwrap();
+        }
+        let b = heard(&mut m, 2.0);
+        assert!(b.iter().all(|s| s.abs() <= 1.0));
+        let bent = b.iter().filter(|s| s.abs() > CEIL + 0.02).count() as f32 / b.len() as f32;
+        assert!(m.top > 0.0 && bent < 0.01, "{bent} of it is bent");
+        heard(&mut m, 9.0);
+        assert!(m.grip > 0.99, "it never lets go: {}", m.grip);
+    }
+
+    /// A hall of hammers is no wall of sound: so many of a row at once, the loudest of them, and room for others.
+    #[test]
+    fn many_of_a_kind_take_only_so_many_voices() {
+        let (tx, mut m, rows) = mixer();
+        for k in 0..40 {
+            tx.send(Msg::Play { row: row(&rows, "hammer.strike"), take: 0, gain: 0.1 + k as f32 / 100.0, pitch: 1.0, rel: None, dull: 0.0 }).unwrap();
+        }
+        tx.send(Msg::Play { row: row(&rows, "dial.alarm"), take: 0, gain: 0.05, pitch: 1.0, rel: None, dull: 0.0 }).unwrap();
+        heard(&mut m, 0.01);
+        assert_eq!(m.voices.iter().filter(|v| v.row == Some(row(&rows, "hammer.strike"))).count(), ALIKE);
+        assert!(m.voices.len() <= VOICES && m.voices.iter().any(|v| v.row == Some(row(&rows, "dial.alarm"))), "no room for the alarm");
+        let least = m.voices.iter().filter(|v| v.row == Some(row(&rows, "hammer.strike"))).map(|v| v.level).fold(f32::MAX, f32::min);
+        assert!(least >= 0.43, "a quieter one kept its voice: {least}");
+        // a rumble a second (a quake) lets its oldest fade: no step where it goes
+        let (tx, mut m, rows) = mixer();
+        for _ in 0..10 {
+            tx.send(Msg::Play { row: row(&rows, "eruption"), take: 0, gain: 0.5, pitch: 0.7, rel: None, dull: 0.0 }).unwrap();
+            let b = heard(&mut m, 1.0);
+            assert!(b.windows(3).all(|w| (w[2] - w[0]).abs() < 0.05), "it clicks");
+        }
+    }
+
+    /// What is huge carries: at forty metres a burst has lost some 8 dB, a footstep of the same reach would have lost 20.
+    #[test]
+    fn a_huge_sound_carries() {
+        let at = |near: f32| {
+            let (tx, mut m, rows) = mixer();
+            let mut bank = Bank::build(Vec::new(), None, None).0;
+            let k = row(&rows, "boiler.burst") as usize;
+            (bank.rows, bank.clips) = (vec![Row { near, ..rows[k].clone() }], vec![m.bank.clips[k].clone()]);
+            tx.send(Msg::Bank(Arc::new(bank))).unwrap();
+            tx.send(Msg::Play { row: 0, take: 0, gain: 1.0, pitch: 1.0, rel: Some([0.0, 0.0, 40.0]), dull: 0.0 }).unwrap();
+            energy(&heard(&mut m, 1.0), 0)
+        };
+        assert!(at(30.0) > 10.0 * at(4.0));
+    }
+
+    /// A row's `polish` goes over its recordings: as loud a loudest sample, the rumble gone, a loop still without a seam.
+    #[test]
+    fn a_recording_is_polished() {
+        let dir = std::env::temp_dir().join(format!("technoape-polish-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let n = RATE as usize;
+        let mut w = hound::WavWriter::create(dir.join("r.wav"), hound::WavSpec { channels: 1, sample_rate: RATE as u32, bits_per_sample: 32, sample_format: hound::SampleFormat::Float }).unwrap();
+        (0..n).for_each(|i| w.write_sample(0.4 * (std::f32::consts::TAU * 30.0 * i as f32 / RATE).sin() + 0.1 * (std::f32::consts::TAU * 1000.0 * i as f32 / RATE).sin()).unwrap());
+        w.finalize().unwrap();
+        let made = |polish: &str| {
+            let rows = parse(&format!("[[sound]]\nname='r'\nbus='world'\nloop=1.0\ngain=0.5\n{polish}layer=[{{ wave='sine', freq=[100,100] }}]\n")).unwrap();
+            Bank::load(rows, Some(&dir)).clips[0][0].data.to_vec()
+        };
+        let (raw, clean) = (made(""), made("polish=[{ highpass = 300 }]\n"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!((peak(&raw) - peak(&clean)).abs() < 1e-3 && raw.len() == clean.len());
+        assert!(above(&raw, 300.0) < 0.1 && above(&clean, 300.0) > 0.7, "{} {}", above(&raw, 300.0), above(&clean, 300.0));
+        let step = clean.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        assert!((clean[0] - clean[clean.len() - 1]).abs() <= 1.01 * step, "a seam");
+        assert!(parse("[[sound]]\nname='r'\nbus='world'\nloop=1.0\npolish=[{ fade = 0.1 }]\nlayer=[{ wave='sine', freq=[100,100] }]\n").is_err());
     }
 
     /// ADR 0054: the rays tell an open field from a small cave and a small cave from a hall.
@@ -2220,7 +2499,7 @@ mod tests {
     fn music_has_two_sides_and_fades_away() {
         let (tx, mut m, _) = mixer();
         let side = |x: f32| -> Arc<[f32]> { vec![x; 24000 * 20].into() };
-        tx.send(Msg::Clip { clip: Clip { data: side(0.2), rate: music::RATE, right: Some(side(-0.1)) }, reach: 1.0, bus: Bus::Music, gain: 0.6, rel: None, dull: 0.0 }).unwrap();
+        tx.send(Msg::Clip { clip: Clip { data: side(0.2), rate: music::RATE, right: Some(side(-0.1)) }, reach: 1.0, near: 4.0, bus: Bus::Music, gain: 0.6, rel: None, dull: 0.0 }).unwrap();
         let mut b = vec![0.0; 2 * 48000];
         m.mix(&mut b);
         let (l, r) = (b[2 * 40000], b[2 * 40000 + 1]);
@@ -2464,7 +2743,7 @@ spread = { pitch = 1.0, echo = { mix = 0.2 } }
     #[test]
     fn a_hush_stops_an_audition_at_once() {
         let (tx, mut m, _) = mixer();
-        tx.send(Msg::Clip { clip: Clip { data: vec![0.5f32; RATE as usize * 8].into(), rate: RATE, right: None }, reach: 24.0, bus: Bus::World, gain: 1.0, rel: None, dull: 0.0 }).unwrap();
+        tx.send(Msg::Clip { clip: Clip { data: vec![0.5f32; RATE as usize * 8].into(), rate: RATE, right: None }, reach: 24.0, near: 4.0, bus: Bus::World, gain: 1.0, rel: None, dull: 0.0 }).unwrap();
         let mut b = vec![0.0f32; 960];
         m.mix(&mut b);
         assert!(energy(&b, 0) > 0.01);
@@ -2575,7 +2854,7 @@ spread = { pitch = 1.0, echo = { mix = 0.2 } }
         a.tx = tx;
         let clip: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.05).sin()).collect();
         let mut hear = |d: f32| {
-            a.audition(&clip, Bus::World, d, 24.0, 0.0);
+            a.audition(&clip, None, d, 0.0);
             let mut b = vec![0.0f32; 2 * 9600];
             m.mix(&mut b);
             energy(&b, 0)

@@ -547,6 +547,14 @@ impl Sea {
         s.dirty = true;
     }
 
+    /// The slow waves of a world of lakes (engine `swell`), which no server sends: its share of their height in place of a wind sea's.
+    pub fn swell(&mut self, body: usize, s: &engine::swell::Swell) {
+        if self.m(body) == 0 {
+            let cells: Vec<(u32, [u8; 3])> = s.cells.iter().enumerate().map(|(k, h)| (k as u32, [*h, 0, 0])).collect();
+            self.take(body, s.m as usize, &cells);
+        }
+    }
+
     /// Body `body`'s cells a face edge (0: none came).
     pub fn m(&self, body: usize) -> usize {
         self.bodies.get(body).map_or(0, |s| s.m)

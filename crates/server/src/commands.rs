@@ -675,7 +675,10 @@ impl Server {
                     let d = (s * up.sin() + side * up.cos()).normalize();
                     // (into a gas planet's air from over its clouds: time to look at them)
                     let over = if w.rows[i].deep.is_some() { d * OVER_CLOUDS } else { DVec3::ZERO };
-                    Some((w.bodies[i].stand_point(d) + over, s))
+                    let at = w.bodies[i].stand_point(d) + over;
+                    // (on top of a boulder or an ice spire that stands there, not in it)
+                    let at = if w.bodies[i].gen >= engine::world::LANDMARKS && phys::blocked(w, at) { phys::open_ground(w, at).unwrap_or(at) } else { at };
+                    Some((at, s))
                 }
             },
         }
@@ -695,7 +698,12 @@ impl Server {
         self.world.time
     }
 
-    /// One line to everyone's chat.
+    /// A card on everyone's screen.
+    pub(super) fn announce(&self, n: engine::notice::Notice) {
+        self.clients.iter().for_each(|c| c.tell(n.clone()));
+    }
+
+    /// One line to everyone's chat: a player's words, or who comes, goes, sleeps or dies. News of the world is a card (`announce`).
     pub(super) fn say(&self, line: String) {
         for c in &self.clients {
             c.link.send(ToClient::Chat(line.clone()));
@@ -795,6 +803,12 @@ impl Server {
         let block_named = |name: &str| BLOCKS.placeable().find(|d| d.name.eq_ignore_ascii_case(name));
         let blocks = || BLOCKS.placeable().map(|d| d.name.as_str()).collect::<Vec<&str>>().join(", ");
         let verb = w.first().map(|s| s.to_lowercase());
+        // (what moves or changes the player themselves is done to them, not to the drone they work through)
+        if matches!(verb.as_deref(), Some("goto" | "playmode" | "gamemode" | "start" | "stage" | "sleep" | "windmill" | "hurt" | "heal" | "feed"))
+            && !matches!(&w[..], ["playmode" | "gamemode"] | ["sleep", "yes"])
+        {
+            self.drop_avatar(i, None);
+        }
         // a spectator acts on nothing (ADR 0202): no blocks, no structures, nothing given
         if self.clients[i].spectator && matches!(verb.as_deref(), Some("give" | "place" | "structure" | "elevator" | "grow" | "sign" | "windmill" | "stage")) {
             return "a spectator changes nothing: /playmode survival or creative first".into();
@@ -996,6 +1010,26 @@ impl Server {
                 }
                 match self.goto(&to) {
                     Some((p, look)) => {
+                        // (`/goto jupiter -5000`: that many metres over a gas planet's cloud tops, under them less than 0, to its bed)
+                        let deep = self.world.find(&to).filter(|&b| self.world.rows.get(b).is_some_and(|r| r.deep.is_some()));
+                        // (`/goto jupiter storm`: in the thick of its great storm)
+                        if let Some((b, d)) = deep.filter(|_| w.get(2) == Some(&"storm")).and_then(|b| Some((b, self.world.storm_way(b)?))) {
+                            if !self.clients[i].creative && !self.clients[i].spectator {
+                                return "going into the storm is creative's: /playmode creative first".into();
+                            }
+                            let up = self.world.bodies[b].centre + d * (self.world.bodies[b].radius - 100.0);
+                            self.goto_off(i);
+                            self.put(i, up, DVec3::Z.cross(d));
+                            return format!("in the great storm of {}", self.world.bodies[b].name);
+                        }
+                        let p = match (deep, w.get(2).and_then(|h| h.parse::<f64>().ok()).filter(|h| h.abs() <= 1e6)) {
+                            (Some(_), Some(_)) if !self.clients[i].creative && !self.clients[i].spectator => return "going that deep is creative's: /playmode creative first".into(),
+                            (Some(b), Some(h)) => {
+                                let mid = self.world.bodies[b].centre;
+                                mid + (p - mid).normalize() * (self.world.bodies[b].radius + h).max(self.world.gas_floor(b) + 1.0)
+                            }
+                            _ => p,
+                        };
                         self.goto_off(i);
                         self.put(i, p, look);
                         format!("gone to {}", self.world.find(&to).map_or("the sun", |b| self.world.bodies[b].name.as_str()))
@@ -1099,6 +1133,54 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 }
                 format!("{n} blocks set alight within {r} m")
             }
+            // (the quakes go by the clock too: when and where the next one is)
+            Some("quake") => {
+                let b = self.world.frame_at(self.clients[i].phys.pos);
+                if b == engine::world::INERTIAL {
+                    return "you are between two worlds: nothing quakes here".into();
+                }
+                let next = [0, 1].into_iter().filter_map(|k| self.world.quake_in(b, k)).find(|(_, q)| q.start > self.world.time);
+                let Some((row, q)) = next else { return format!("{} is a dead world: it never quakes", self.world.bodies[b].name) };
+                let (s, much, d) = (q.start - self.world.time, (q.strength * 100.0).round(), q.dir);
+                if w.get(1) == Some(&"go") {
+                    if !self.clients[i].creative {
+                        return "going to a quake is creative's: /playmode creative first".into();
+                    }
+                    let at = self.world.bodies[b].stand_point(d);
+                    let at = phys::open_ground(&self.world, at).unwrap_or(at);
+                    self.put(i, at, d.any_orthonormal_vector());
+                    return format!("here the next {} strikes in {s:.0} s, {much} % strong: `/time add {:.0}` brings it on", row.name, (s - 5.0).max(0.0));
+                }
+                format!("the next {} strikes in {s:.0} s, {much} % strong, at {:.3},{:.3},{:.3}: `/quake go` takes you there", row.name, d.x, d.y, d.z)
+            }
+            // (Titan's floods go by the clock too, `engine::floods`)
+            Some("flood") => {
+                let b = self.world.frame_at(self.clients[i].phys.pos);
+                let seed = self.world.bodies.get(b).and_then(|b| b.map()).map_or(0, |m| m.seed as u64);
+                let t = self.world.time;
+                let due = (0..self.world.valleys(b).len()).filter_map(|k| {
+                    let (f, with) = (self.world.flood_now(b, k)?, self.world.valleys(b)[k].with);
+                    let done = f.phase(t) >= engine::floods::Phase::Drains;
+                    Some((k, if done { engine::floods::flood(seed, with, t + engine::floods::EVERY_S).start } else { f.start } - t))
+                });
+                let Some((k, s)) = due.min_by(|a, b| a.1.total_cmp(&b.1)) else { return "no valley floods here: Titan's do".into() };
+                let (v, body) = (&self.world.valleys(b)[k], &self.world.bodies[b]);
+                let when = if s > 0.0 { format!("in {s:.0} s") } else { "now".into() };
+                if w.get(1) != Some(&"go") {
+                    return format!("of {} valleys the next to flood is at {:.3},{:.3},{:.3}, {when}: `/flood go` takes you to its bank", self.world.valleys(b).len(), v.mid.x, v.mid.y, v.mid.z);
+                }
+                if !self.clients[i].creative {
+                    return "going to a valley is creative's: /playmode creative first".into();
+                }
+                // (on the marks' edge, the highest place of those near the river's middle)
+                let near = v.edge.iter().copied().min_by(|a, b| a.distance(v.mid).total_cmp(&b.distance(v.mid))).unwrap_or(v.mid);
+                let at = v.edge.iter().copied().filter(|e| e.distance(near) * body.radius < 60.0).max_by(|a, b| body.height(*a).total_cmp(&body.height(*b))).unwrap_or(near);
+                let look = v.mid - at;
+                let at = body.stand_point(at);
+                let at = phys::open_ground(&self.world, at).unwrap_or(at);
+                self.put(i, at, look);
+                format!("on the bank of the next valley to flood, {when}")
+            }
             // (another world's vents go by the clock: where the next one is due, and when)
             Some("erupt") if self.world.frame_at(self.clients[i].phys.pos) == engine::world::INERTIAL => "you are between two worlds: nothing erupts here".into(),
             Some("erupt") if self.world.frame_at(self.clients[i].phys.pos) != 0 => {
@@ -1108,7 +1190,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     let next = if ends > self.world.time { e.start } else { self.world.vents(b)[k].eruption(self.world.bodies[b].map().map_or(0, |m| m.seed as u64), k, self.world.time + self.world.vents(b)[k].every()).start };
                     (k, next - self.world.time)
                 });
-                let Some((k, s)) = due.min_by(|a, b| a.1.total_cmp(&b.1)) else { return format!("{} has no vents", self.world.bodies[b].name) };
+                let Some((k, s)) = due.min_by(|a, b| a.1.total_cmp(&b.1)) else { return format!("{} has no vents, faults or cracking ice", self.world.bodies[b].name) };
                 let (v, n, when) = (self.world.vents(b)[k], self.world.vents(b).len(), if s > 0.0 { format!("in {s:.0} s") } else { "now".into() });
                 if w.get(1) == Some(&"go") {
                     if !self.clients[i].creative {
@@ -1123,9 +1205,9 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     let at = phys::open_ground(&self.world, at).unwrap_or(at);
                     let look = v.dir - off;
                     self.put(i, at, look);
-                    return format!("at the ring of the next of {n} vents to erupt, {when}");
+                    return format!("at the ring of the next of {n} marked areas ({}): it {} {when}", v.kind.words()[0], v.kind.words()[1]);
                 }
-                format!("of {n} vents the next to erupt is at {:.3},{:.3},{:.3}, {when}: `/erupt go` takes you to its ring", v.dir.x, v.dir.y, v.dir.z)
+                format!("of {n} marked areas the next ({}) {} {when}, at {:.3},{:.3},{:.3}: `/erupt go` takes you to its ring", v.kind.words()[0], v.kind.words()[1], v.dir.x, v.dir.y, v.dir.z)
             }
             Some("erupt") => match self.world.force_eruption(self.clients[i].phys.pos) {
                 Some(k) => {
@@ -1215,6 +1297,23 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let warn = engine::dangers::DANGERS.meteoroid.warn_s;
                 self.meteoroid_comes(k, (engine::dangers::Meteoroid { at: 0.0, seed }, warn));
                 format!("a meteoroid is on its way: {warn:.0} s")
+            }
+            Some("shipfault") => {
+                // something broken aboard, to be tried (`dangers`): what the asker names, or either
+                let c = &self.clients[i];
+                if !c.creative && !c.spectator {
+                    return "/shipfault is a playtest's: /playmode creative first".into();
+                }
+                let what = match w.get(1).copied() {
+                    None => None,
+                    Some("coolant") => Some(engine::dangers::Broken::Coolant),
+                    Some("short") => Some(engine::dangers::Broken::Short),
+                    Some(_) => return "usage: /shipfault [coolant, short]".into(),
+                };
+                let Some(k) = self.ships.iter().position(|s| s.riders.contains_key(&c.player.name) && !s.launch.stands()) else { return "you are in no ship in flight".into() };
+                let (was, seed) = (self.ships[k].hurts.faults.len(), self.tick0.wrapping_add(self.tick).wrapping_mul(0x9e37_79b9_7f4a_7c15));
+                self.breaks(k, &engine::dangers::Strain { at: 0.0, roll: 0.0, seed }, what);
+                if self.ships[k].hurts.faults.len() > was { "something broke".into() } else { "nothing here can break: it takes a closed cabin with life support, and two faults are the most".into() }
             }
             Some("strike") => {
                 // lightning ([draft]) on the ground `m` metres ahead (40 if left out): what it meets, as a storm's would

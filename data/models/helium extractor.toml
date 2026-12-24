@@ -263,3 +263,20 @@ uv = [206, 35]
 at = [3.0, 2.0, 31.0]
 size = [26, 1, 1]
 uv = [0, 51]
+
+
+# working: while its signal light is green (tools/model-motion.py)
+[[state]]
+name = "working"
+effects = [{ effect = "steam wisp", point = "work 1" }]
+light = { point = "work 2", colour = "ember glow", strength = 0.7 }
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [4, 6.75, 4]
+
+[[point]]
+name = "work 2"
+part = "body"
+at = [4, 3.5, -0.5]

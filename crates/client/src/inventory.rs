@@ -1115,10 +1115,10 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer, the vacuum pump, the two
     // boilers, and the Electric age's ore washer, centrifuge, arc furnace, crystal puller, chip fab, chemical reactor, arc welder, lathe, milling
     // machine, assembler, aluminium smelter and refinery column, and the rocket parts' hydraulic press, extruder, machining centre, autoclave,
-    // industrial assembler, cryocooler, ball mill, flotation cell, induction furnace and rocket works, the machine works, Mars's Sabatier reactor, and the methane pump and plume catcher of Saturn's moons, and the isotope column of Jupiter's, which run only their own works,
+    // industrial assembler, cryocooler, ball mill, flotation cell, induction furnace and rocket works, the machine works, Mars's Sabatier reactor, and the methane pump and plume catcher of Saturn's moons, the fuel works and plastic works of Titan, and the isotope column of Jupiter's, which run only their own works,
     // and the three generators, which run none)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block) || engine::boiler::formed(f.block)).count();
-    assert!(machines == 41 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 43 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     // (and in batches in the induction furnace, a machine)
     let induction = Cat::Machine(RECIPES.furnaces.iter().position(|f| f.block == id("induction furnace")).unwrap());
     // (and beside europium from Europa's vent sulfide, ADR 0648)
@@ -1675,7 +1675,7 @@ impl App {
 
     /// The open furnace's row (`recipes::FurnaceDef`).
     fn furnace_def(&self) -> Option<&'static engine::recipes::FurnaceDef> {
-        RECIPES.furnace(self.world.block(self.furnace.as_ref()?.0))
+        RECIPES.furnace(self.store_block(self.furnace.as_ref()?.0))
     }
 
     /// The rows the grid or the viewer scrolls by at most.
@@ -2578,7 +2578,7 @@ impl App {
             Screen::Creative => "CREATIVE".to_string(),
             Screen::Inventory => "INVENTORY".to_string(),
             _ if self.store_aboard.is_some() => self.store_aboard.and_then(|a| BLOCKS.get(a.1)).map_or("CHEST".into(), |d| d.name.to_uppercase()),
-            _ if self.chest.as_ref().is_some_and(|c| engine::rover::of_rack(c.0).is_some()) => "ROVER".to_string(),
+            _ if self.chest.as_ref().is_some_and(|c| engine::rover::of_rack(c.0).is_some()) => self.chest.as_ref().and_then(|c| self.rover_named(engine::rover::of_rack(c.0)?)).unwrap_or("Rover").to_uppercase(),
             _ if self.store.is_some() => "YARD STORE".to_string(),
             _ => self.open_block().and_then(|b| BLOCKS.get(self.world.block(b))).map_or("BLOCK".into(), |d| d.name.to_uppercase()),
         };
@@ -3868,6 +3868,11 @@ fn tip(h: Holder, s: Stack) -> Option<String> {
     }
     if let (Some(full), Some(left)) = (ITEMS.get(s.item).and_then(|d| d.battery), items::charge_left(s)) {
         return Some(format!("Charge: {:.0} / {:.0} kJ", left / 1000.0, full / 1000.0));
+    }
+    if let Some(x) = ITEMS.get(s.item).and_then(|d| d.suit) {
+        let (air, charge) = items::suit_left(&x, s.payload);
+        let runs = if x.drive.is_some() { "helium-3" } else { "battery" };
+        return Some(format!("Air {:.0} %, {runs} {:.0} %", air / x.air_s * 100.0, charge / x.battery_j * 100.0));
     }
     if let Some(g) = ITEMS.get(s.item).and_then(|d| d.steam) {
         return Some(format!("Steam left: {:.0} of {:.0} s", g.left(s.payload) * g.seconds, g.seconds));

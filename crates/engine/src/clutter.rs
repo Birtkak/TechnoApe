@@ -749,7 +749,7 @@ pub const SHRUB: u32 = 2;
 /// The meadow ground's painting (`data/plants/meadow ground.png`, three 32 px tiles): never drawn as a face,
 /// always face 0, the grass tops take it where the plants have thinned (ADR 0091).
 pub const MEADOW: u32 = 4;
-/// A model whose bright green-blue texels give their own light (a row's `glow`: a cave's fungus).
+/// A model whose bright green-blue or orange texels give their own light (a row's `glow`: a cave's fungus, embers).
 pub const GLOW: u32 = 8;
 /// A plant's painting's pixels a metre: 32, finer than a block's 16 so a blade reads (the developer's call of
 /// 2026-11-13; its size is its painting's, a column's painting 32 px wide so neighbours merge).
@@ -1536,7 +1536,8 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         assert_eq!(s.faces[0][12], 96 | 32 << 16, "three tiles of 32 x 32");
         let mean = s.faces[0][14].to_le_bytes();
         assert!(mean[3] == 255 && mean[1] > mean[0] && mean[1] > mean[2], "the meadow ground's mean is green: {mean:?}");
-        assert!(s.faces.len() < 8000, "{} faces", s.faces.len());
+        // (64 bytes each on the GPU; a quad names one of 65,536)
+        assert!(s.faces.len() < 12000, "{} faces", s.faces.len());
         // in the cell's metres: every corner within a block of the cell (a plant up to 2.5 m high), none of them
         // in pixels or voxels
         // (what grows in a cave hangs or leans into the next cell: up to two)

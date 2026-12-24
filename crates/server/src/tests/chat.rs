@@ -7,7 +7,7 @@ fn chat_reaches_everyone_and_commands_answer_their_sender() {
     links[1].send(ToServer::hello("bot".into()));
     s.tick();
     let chat = |l: &Link<ToServer, ToClient>| -> Vec<String> {
-        drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect()
+        drain(l).into_iter().filter_map(|m| m.told()).collect()
     };
     assert!(chat(&links[1]).contains(&"ape joined".to_string()));
     chat(&links[0]);
@@ -64,7 +64,7 @@ fn time_set_noon_is_noon_where_the_player_stands() {
         s.clients[0].phys.pos = centre + up * (radius + 30.0);
         links[0].send(ToServer::Chat("/time set noon".into()));
         s.tick();
-        let said: Vec<String> = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+        let said: Vec<String> = drain(&links[0]).into_iter().filter_map(|m| m.told()).collect();
         assert!(said.iter().any(|l| l.starts_with(&format!("time set to 12:00 here on {name}"))), "{said:?}");
         let h = s.world.local_hour(body, s.world.time, up);
         assert!((h - 12.0).abs() < 0.1, "on {name} it is {h:.2} after noon was set");
@@ -105,7 +105,7 @@ fn heat_warms_and_cools_the_whole_planet() {
     let said = |s: &mut Server, line: &str| {
         c.send(ToServer::Chat(line.into()));
         s.tick();
-        drain(&c).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("\n")
+        drain(&c).into_iter().filter_map(|m| m.told()).collect::<Vec<_>>().join("\n")
     };
     assert!(said(&mut s, "/heat").contains("the planet's air is as the sun leaves it"), "no heat laid on at first");
     assert!(said(&mut s, "/heat +20").contains("20 K warmer"));
@@ -152,8 +152,8 @@ fn commands_complete_to_known_words() {
     for _ in 0..full.len().div_ceil(MSGS_PER_TICK) {
         s.tick();
     }
-    // (a ship start's probe lands on Luna meanwhile, and says so: that answers no line)
-    let answers: Vec<String> = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).filter(|t| !t.starts_with("The Luna probe stands")).collect();
+    // (a ship start's probe lands on Luna meanwhile, told on a card: that answers no line)
+    let answers: Vec<String> = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
     assert_eq!(answers.len(), full.len(), "{answers:?}");
     for (l, a) in full.iter().zip(&answers) {
         assert!(!["unknown command", "no play mode", "no block", "not a", "no fluid"].iter().any(|bad| a.starts_with(bad)), "{l}: {a}");
@@ -224,7 +224,7 @@ fn only_an_operator_runs_the_creative_commands_and_the_ops_are_kept() {
     l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     s.tick();
-    let said = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("\n");
+    let said = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| m.told()).collect::<Vec<_>>().join("\n");
     drain(l);
     l.send(ToServer::Chat("/playmode creative".into()));
     l.send(ToServer::Chat("/give stick 5".into()));

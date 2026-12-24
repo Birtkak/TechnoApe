@@ -33,6 +33,11 @@ impl Server {
             let pilot = d.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)).map_or(String::new(), |c| c.player.name.clone());
             v.push(place(Self::drone_id(k), What::Drone { battery, home: d.at.is_none() }, self.craft_at(*k).0, pilot));
         }
+        for (k, pilot) in &self.avatars {
+            let pilot = pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)).map_or(String::new(), |c| c.player.name.clone());
+            let (at, away) = self.avatar_at(*k);
+            v.push(place(Self::drone_id(k), What::Avatar { home: !away, covered: self.pad_covered(*k) }, at, pilot));
+        }
         v
     }
 

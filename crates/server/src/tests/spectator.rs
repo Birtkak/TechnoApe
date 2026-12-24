@@ -105,7 +105,7 @@ fn a_spectator_ends_its_dig_and_is_refused_the_world_commands() {
     l.send(ToServer::Chat("/structure hut".into()));
     s.tick();
     assert!(!s.clients[0].creative, "creative is not turned on under it");
-    let said: Vec<String> = drain(l).into_iter().filter_map(|m| if let ToClient::Chat(c) = m { Some(c) } else { None }).collect();
+    let said: Vec<String> = drain(l).into_iter().filter_map(|m| m.told()).collect();
     assert_eq!(said.iter().filter(|c| c.starts_with("a spectator")).count(), 2, "{said:?}");
     assert_eq!(s.world.edit_count, edits);
 }
@@ -219,7 +219,7 @@ fn leaving_spectator_inside_rock_comes_out_above_ground() {
     l.send(ToServer::Chat("/playmode".into()));
     l.send(ToServer::Chat("/playmode ghost".into()));
     s.tick();
-    let said: Vec<String> = drain(l).into_iter().filter_map(|m| if let ToClient::Chat(c) = m { Some(c) } else { None }).collect();
+    let said: Vec<String> = drain(l).into_iter().filter_map(|m| m.told()).collect();
     assert!(said.iter().any(|c| c.starts_with("you play in survival mode") && c.contains("spectator")), "{said:?}");
     assert!(said.iter().any(|c| c.starts_with("no play mode 'ghost'")), "{said:?}");
 }

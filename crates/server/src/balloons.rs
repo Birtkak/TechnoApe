@@ -5,6 +5,7 @@
 //! Down on the ground with nobody aboard it packs back into its block where the basket stands. Every cell of it, basket and
 //! envelope, meets the land. Saved with the world (`Save::balloons`): loaded with a rider aboard, it hangs where it was until
 //! someone stands at its basket (its rider, back where the save put them), who is put back aboard; loaded empty, it comes down.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::balloon::Flight;
 use engine::recipes::mass;
@@ -77,7 +78,7 @@ impl Server {
         let tank = ITEMS.named(TANK).expect("the hydrogen tank is an item");
         let held = c.slots.get(k).copied().flatten().filter(|s| s.item == tank);
         if held.is_none() && !c.creative {
-            c.link.send(ToClient::Chat("the balloon needs a hydrogen tank in hand to fill it".into()));
+            c.tell(Notice::new(Tone::Care, "balloon", "The balloon is empty", "Use it with a hydrogen tank in hand"));
             return;
         }
         // room for it first: the body where it would stand, refused if a cell of it is in the land
@@ -91,7 +92,7 @@ impl Server {
         if self.meets(&body, phys::up(&self.world, floor), DVec3::ZERO) {
             self.world.rigid.remove(id);
             self.world.set_block(at, BLOCKS.id("balloon"));
-            self.clients[i].link.send(ToClient::Chat("no room to fill the balloon: it needs 9 x 9 x 12 m clear over it".into()));
+            self.clients[i].tell(Notice::new(Tone::Care, "balloon", "No room to fill the balloon", "Clear 9 by 9 blocks, 12 high"));
             return;
         }
         let c = &self.clients[i];
@@ -138,7 +139,7 @@ impl Server {
             // loaded with its rider aboard: held still until whoever stands at its basket, not seated, boards it
             if self.balloons[k].waits {
                 let deck = body.to_world(DECK);
-                let Some(id) = self.clients.iter().find(|c| c.seat.is_none() && !c.spectator && c.vitals.dead.is_none() && c.phys.pos.distance(deck) < 1.5).map(|c| c.player.id) else {
+                let Some(id) = self.clients.iter().find(|c| c.seat.is_none() && !c.spectator && c.avatar.is_none() && c.vitals.dead.is_none() && c.phys.pos.distance(deck) < 1.5).map(|c| c.player.id) else {
                     k += 1;
                     continue;
                 };
@@ -196,9 +197,9 @@ impl Server {
                 if self.world.time - b.said >= REPORT_S {
                     self.balloons[k].said = self.world.time;
                     let b0 = &self.world.bodies[self.world.block_at(p).body as usize];
-                    let line = report(&air, (p - b0.centre).length() - b0.sea.map_or(b0.radius, |s| b0.layer_r(s)), v.dot(up), &f);
+                    let line = report((p - b0.centre).length() - b0.sea.map_or(b0.radius, |s| b0.layer_r(s)), v.dot(up), &f);
                     if let Some(c) = self.clients.iter().find(|c| Some(c.player.id) == rider_id) {
-                        c.link.send(ToClient::Chat(line));
+                        c.tell(Notice::told(Tone::Info, "balloon", &line));
                     }
                 }
             }
@@ -258,7 +259,7 @@ impl Server {
         let p = self.world.block_centre(at);
         let line = engine::gravimeter::read(&self.world, &mut self.grav, at).line(p - self.world.bodies[at.body as usize].centre, engine::phys::up(&self.world, p));
         if let Some(c) = self.clients.iter().find(|c| c.player.id == id) {
-            c.link.send(ToClient::Chat(line));
+            c.tell(Notice::told(Tone::Info, "gravimeter", &line));
         }
     }
 
@@ -299,17 +300,8 @@ impl Server {
     }
 }
 
-/// The instrument box's line: height, pressure, temperature, the climb, and what it has left.
-fn report(air: &engine::balloon::Air, height: f64, climb: f64, f: &Flight) -> String {
-    format!(
-        "Balloon: {:.0} m up, {:.1} kPa, {:.1} C, air {:.3} kg/m3; {} {:.1} m/s; hydrogen {:.1} kg, ballast {:.0} kg",
-        height,
-        air.pa / 1000.0,
-        air.t,
-        air.rho,
-        if climb >= 0.0 { "climbing" } else { "sinking" },
-        climb.abs(),
-        f.gas,
-        f.ballast
-    )
+/// The instrument box's line: height and climb, and what it has left.
+fn report(height: f64, climb: f64, f: &Flight) -> String {
+    let way = if climb >= 0.0 { "climbing" } else { "sinking" };
+    format!("Balloon {height:.0} m up. It is {way} {:.1} m/s, hydrogen {:.0} kg, ballast {:.0} kg", climb.abs(), f.gas, f.ballast)
 }

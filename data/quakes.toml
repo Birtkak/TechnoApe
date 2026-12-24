@@ -1,0 +1,170 @@
+# The living crusts (crates/engine/src/quakes.rs): which worlds shake, and where their ground slips or their ice cracks. A schedule of each
+# map's seed and the world's clock alone, as the dust storms', so the server and every client know it without a word.
+# `body`: the row of data/bodies.toml; one left out is dead and still (Callisto, Mimas, Tethys, Rhea, Iapetus, the small rocks).
+# `name`: what a player is told it was. One quake in each window of `every_s` seconds of the world's clock, at a time and a place from the
+# seed. `strength`: the weakest and the strongest there are, 0 to 1 (0.5 is a vent erupting underfoot); most are weak. `reach_m`: how far
+# off the strongest is felt, m along the ground; a weaker one less far. `lasts_s`: how long it takes to die away to a third: dry, cold
+# rock rings on and on (the Moon's, 10 minutes and more), wet and warm rock swallows it.
+# `slips` and `cracks`: how many places a map has where the ground drops along a fault, or the ice tears open, and `slip_m` and `crack_m` how
+# deep the ground goes each time. They are marked on the map from the start, only in worlds from generation 40 on
+# (`world::LIVELY`), and nothing outside their marks is ever harmed.
+
+# plates that push and slide: its quakes come mostly near its volcanoes, where one plate dives under another. No marks: nothing built at home is harmed
+[[quake]]
+body = "Terra"
+name = "earthquake"
+every_s = 2400.0
+strength = [0.08, 0.6]
+reach_m = 6000.0
+lasts_s = 9.0
+
+# the Apollo seismometers': a few strong shallow ones a year, thousands of deep ones by the tide, and they ring; young cliffs where she shrinks
+[[quake]]
+body = "Luna"
+name = "moonquake"
+every_s = 2700.0
+strength = [0.05, 0.45]
+reach_m = 3600.0
+lasts_s = 45.0
+slips = 5
+slip_m = 2.0
+
+# InSight's: most from the young cracks beside the great volcanoes
+[[quake]]
+body = "Mars"
+name = "marsquake"
+every_s = 2400.0
+strength = [0.05, 0.4]
+reach_m = 4500.0
+lasts_s = 25.0
+slips = 6
+slip_m = 2.5
+
+[[quake]]
+body = "Venus"
+name = "venusquake"
+every_s = 1800.0
+strength = [0.08, 0.5]
+reach_m = 5000.0
+lasts_s = 10.0
+
+# it shrinks as its great core cools, and its crust shoves over itself in long cliffs
+[[quake]]
+body = "Mercury"
+name = "quake"
+every_s = 2700.0
+strength = [0.05, 0.4]
+reach_m = 4000.0
+lasts_s = 35.0
+slips = 7
+slip_m = 3.0
+
+# Jupiter kneads it: never quiet for long
+[[quake]]
+body = "Io"
+name = "quake"
+every_s = 700.0
+strength = [0.1, 0.55]
+reach_m = 3500.0
+lasts_s = 8.0
+
+# the tide bends its shell of ice each time it goes round, and the ice tears
+[[quake]]
+body = "Europa"
+name = "icequake"
+every_s = 900.0
+strength = [0.06, 0.45]
+reach_m = 2800.0
+lasts_s = 16.0
+cracks = 9
+crack_m = 6.0
+
+[[quake]]
+body = "Ganymede"
+name = "icequake"
+every_s = 3600.0
+strength = [0.05, 0.3]
+reach_m = 3500.0
+lasts_s = 18.0
+slips = 4
+slip_m = 2.0
+
+# the four stripes at its south pole open and close with Saturn's tide
+[[quake]]
+body = "Enceladus"
+name = "icequake"
+every_s = 800.0
+strength = [0.06, 0.4]
+reach_m = 1000.0
+lasts_s = 10.0
+cracks = 5
+crack_m = 6.0
+
+[[quake]]
+body = "Dione"
+name = "icequake"
+every_s = 4500.0
+strength = [0.05, 0.25]
+reach_m = 1500.0
+lasts_s = 18.0
+cracks = 3
+crack_m = 5.0
+
+[[quake]]
+body = "Titan"
+name = "icequake"
+every_s = 3600.0
+strength = [0.05, 0.3]
+reach_m = 3500.0
+lasts_s = 12.0
+
+[[quake]]
+body = "Miranda"
+name = "icequake"
+every_s = 3600.0
+strength = [0.05, 0.3]
+reach_m = 1400.0
+lasts_s = 18.0
+slips = 3
+slip_m = 3.0
+
+[[quake]]
+body = "Ariel"
+name = "icequake"
+every_s = 4500.0
+strength = [0.05, 0.25]
+reach_m = 1700.0
+lasts_s = 18.0
+cracks = 3
+crack_m = 5.0
+
+# Neptune pulls it slowly in, and warms it by it
+[[quake]]
+body = "Triton"
+name = "icequake"
+every_s = 1800.0
+strength = [0.05, 0.35]
+reach_m = 2300.0
+lasts_s = 14.0
+cracks = 5
+crack_m = 5.0
+
+# the ice of its heart turns over like slow soup
+[[quake]]
+body = "Pluto"
+name = "icequake"
+every_s = 3600.0
+strength = [0.05, 0.3]
+reach_m = 2000.0
+lasts_s = 16.0
+cracks = 4
+crack_m = 5.0
+
+# Mars's tide stretches it, a little more each year, until it breaks: its grooves are the first cracks
+[[quake]]
+body = "Phobos"
+name = "quake"
+every_s = 1500.0
+strength = [0.04, 0.2]
+reach_m = 400.0
+lasts_s = 12.0

@@ -18,6 +18,8 @@ pub struct Order<'a> {
     pub age: f64,
     /// The sun's height over its equator at most, rad (`bodies::Planet::high`).
     pub high: f64,
+    /// The version of the map it makes: its entry's, or the one before it (`OLDER`).
+    pub version: u32,
 }
 
 /// One world's crust.
@@ -75,10 +77,31 @@ pub const CRUSTS: &[Crust] = &[
     super::triton::CRUST, super::miranda::CRUST, super::outer::ARIEL, super::outer::UMBRIEL, super::outer::TITANIA, super::outer::OBERON,
     super::titan::CRUST, super::saturn::MIMAS, super::saturn::ENCELADUS, super::saturn::TETHYS, super::saturn::DIONE, super::saturn::RHEA, super::saturn::IAPETUS,
     super::dwarfs::PLUTO, super::dwarfs::CHARON, super::dwarfs::CERES, super::rubble::PHOBOS, super::rubble::DEIMOS,
+    super::small::AMALTHEA, super::small::HYPERION, super::small::PHOEBE, super::small::PUCK, super::small::PROTEUS, super::small::NEREID,
 ];
+
+/// Entries whose bake changed: (the version now, the one of the worlds before `world::LANDMARKS`). The kinds are the same.
+pub const OLDER: [(u32, u32); 1] = [(super::saturn::RHEA.version, super::saturn::RHEA_BEFORE)];
+
+/// The version of the maps of an entry (its version `now`) in worlds before `world::LANDMARKS`.
+pub fn before(now: u32) -> u32 {
+    OLDER.iter().find(|o| o.0 == now).map_or(now, |o| o.1)
+}
+/// The entry's version of a map of `version`, now or before.
+const fn now(version: u32) -> u32 {
+    let mut k = 0;
+    while k < OLDER.len() {
+        if OLDER[k].1 == version {
+            return OLDER[k].0;
+        }
+        k += 1;
+    }
+    version
+}
 
 /// The entry of a map's version.
 pub fn of(version: u32) -> Option<&'static Crust> {
+    let version = now(version);
     CRUSTS.iter().find(|c| c.version == version)
 }
 /// The entry a row's `crust` names.
@@ -114,6 +137,7 @@ pub fn sea_under(version: u32) -> Option<f64> {
 
 /// The id of the first of the kinds of the entry of `version`.
 pub const fn first(version: u32) -> u8 {
+    let version = now(version);
     let (mut k, mut id) = (0, super::mercury::FIRST as usize + super::mercury::KINDS.len());
     while k < CRUSTS.len() && CRUSTS[k].version != version {
         id += CRUSTS[k].kinds.len();
@@ -124,6 +148,7 @@ pub const fn first(version: u32) -> u8 {
 }
 /// The id of the first of the provinces of the entry of `version`.
 pub const fn first_province(version: u32) -> u8 {
+    let version = now(version);
     let (mut k, mut id) = (0, super::rock::OWN.len());
     while k < CRUSTS.len() && CRUSTS[k].version != version {
         id += CRUSTS[k].provinces.len();
@@ -192,7 +217,7 @@ mod tests {
         // (96: a moon of the server tests' and the soak's small worlds)
         for (c, n) in CRUSTS.iter().flat_map(|c| [(c, 384), (c, 96)]) {
             let stages = crate::bodies::BODIES.iter().find(|r| r.name == c.body).and_then(|r| r.bake.as_ref()).map_or(vec![Stage::Crust, Stage::Impacts, Stage::Ice], |b| b.0.clone());
-            let order = Order { stages: &stages, seed: 7, n, age: 1.0, high: 0.03 };
+            let order = Order { stages: &stages, seed: 7, n, age: 1.0, high: 0.03, version: c.version };
             let (a, b) = ((c.bake)(&order), (c.bake)(&order));
             assert_eq!((a.version, a.hash), (c.version, b.hash), "{}: the same twice", c.name);
             assert!(a.biome.iter().all(|&k| c.has(k)), "{}: a kind that is not its own", c.name);

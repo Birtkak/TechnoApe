@@ -15,7 +15,7 @@ fn animals_reach_the_player_near_them_and_keep_beside_the_save() {
         s.tick();
     }
     let got = drain(&links[0]);
-    let said: Vec<&String> = got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+    let said: Vec<String> = got.iter().filter_map(|m| m.told()).collect();
     assert!(said.iter().any(|t| t.starts_with("a deer")) && said.iter().any(|t| t.contains("no creature 'unicorn'")), "{said:?}");
     let kinds = got.iter().find_map(|m| if let ToClient::Kinds(k) = m { Some(k.clone()) } else { None }).expect("kinds on join");
     let seen: Vec<engine::net::Animal> = got.iter().filter_map(|m| if let ToClient::Animals { seen, .. } = m { Some(seen.clone()) } else { None }).flatten().collect();

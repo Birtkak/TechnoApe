@@ -28,52 +28,6 @@ size = [8, 9, 2]
 uv = [120, 37]
 
 [[part.boxes]]
-at = [0.0, 5.0, 14.5]
-size = [5, 8, 3]
-uv = [140, 37]
-
-[[part.boxes]]
-at = [0.015, 5.0, 14.5]
-size = [5, 8, 3]
-turn = [45.0, 0.0, 0.0]
-uv = [156, 37]
-
-[[part.boxes]]
-at = [0.03, 5.0, 14.5]
-size = [5, 8, 3]
-turn = [90.0, 0.0, 0.0]
-uv = [172, 37]
-
-[[part.boxes]]
-at = [0.045, 5.0, 14.5]
-size = [5, 8, 3]
-turn = [135.0, 0.0, 0.0]
-uv = [188, 37]
-
-[[part.boxes]]
-at = [27.0, 5.0, 14.5]
-size = [5, 8, 3]
-uv = [204, 37]
-
-[[part.boxes]]
-at = [27.015, 5.0, 14.5]
-size = [5, 8, 3]
-turn = [45.0, 0.0, 0.0]
-uv = [220, 37]
-
-[[part.boxes]]
-at = [27.03, 5.0, 14.5]
-size = [5, 8, 3]
-turn = [90.0, 0.0, 0.0]
-uv = [236, 37]
-
-[[part.boxes]]
-at = [27.045, 5.0, 14.5]
-size = [5, 8, 3]
-turn = [135.0, 0.0, 0.0]
-uv = [0, 52]
-
-[[part.boxes]]
 at = [9.0, 18.0, 13.0]
 size = [14, 9, 6]
 uv = [200, 0]
@@ -123,3 +77,80 @@ uv = [102, 52]
 at = [6.0, 18.0, 6.0]
 size = [5, 2, 5]
 uv = [16, 52]
+
+[[part]]
+name = "wheels"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4, 2.25, 4]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 5.0, 14.5]
+size = [5, 8, 3]
+uv = [140, 37]
+
+[[part.boxes]]
+at = [0.015, 5.0, 14.5]
+size = [5, 8, 3]
+turn = [45.0, 0.0, 0.0]
+uv = [156, 37]
+
+[[part.boxes]]
+at = [0.03, 5.0, 14.5]
+size = [5, 8, 3]
+turn = [90.0, 0.0, 0.0]
+uv = [172, 37]
+
+[[part.boxes]]
+at = [0.045, 5.0, 14.5]
+size = [5, 8, 3]
+turn = [135.0, 0.0, 0.0]
+uv = [188, 37]
+
+[[part.boxes]]
+at = [27.0, 5.0, 14.5]
+size = [5, 8, 3]
+uv = [204, 37]
+
+[[part.boxes]]
+at = [27.015, 5.0, 14.5]
+size = [5, 8, 3]
+turn = [45.0, 0.0, 0.0]
+uv = [220, 37]
+
+[[part.boxes]]
+at = [27.03, 5.0, 14.5]
+size = [5, 8, 3]
+turn = [90.0, 0.0, 0.0]
+uv = [236, 37]
+
+[[part.boxes]]
+at = [27.045, 5.0, 14.5]
+size = [5, 8, 3]
+turn = [135.0, 0.0, 0.0]
+uv = [0, 52]
+
+# working: while its signal light is green (tools/model-motion.py)
+[[clip]]
+name = "turn"
+length = 1.2
+loop = true
+key = [
+  { part = "wheels", t = 0, turn = [0, 0, 0] },
+  { part = "wheels", t = 0.3, turn = [90, 0, 0] },
+  { part = "wheels", t = 0.6, turn = [180, 0, 0] },
+  { part = "wheels", t = 0.9, turn = [270, 0, 0] },
+  { part = "wheels", t = 1.2, turn = [360, 0, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+effects = [{ effect = "steam wisp", point = "work 1" }]
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [4, 7.75, 4]

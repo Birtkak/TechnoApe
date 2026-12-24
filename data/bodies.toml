@@ -24,6 +24,12 @@
 # `faces` in its place: the moon (a row below) it always turns the same side to; its day is that moon's month.
 # `colour`: its point of light's when its disc is under a pixel (sky.rs `point_light`; grey if left out).
 # `saying`: a few words of what it is, the first line of its card on the map (left out: none).
+# `[body.later]`: how it turns in worlds of generation 40 (`world::LIVELY`) on, where it stood upright or kept one side to its planet
+# before: its `tilt` as above; a moon's own `day`; `tumble` = [degrees its axis leans, days in which that goes round].
+# `magnet`: how far its magnetic poles stand off the poles it turns on, degrees (its auroras lie round them; 0 if left out).
+# `[body.aurora]` and `[body.haze]`: what its thin air shows (bodies.rs `Aurora`, `Haze`; drawn by the client alone, aurora.rs): `when` its light comes,
+# by its own "field", "always" (its giant's belts rain on it) or in a "storm" of the sun; `from` and `to` how high it stands, in the body's radii;
+# a haze's `high` how far up it thins to a third, in radii too, and `much` how thick it looks along the ground.
 # What a body is made of (planet-model.md; its interior, crates/engine/src/interior.rs, is derived from these and
 # its radius): `kind` rocky, icy or gas (a gas row has no `ground`, `generator` or `stages`, and its `iron`, `heat`
 # and `density` are its conducting fluid's, as its row says; an icy row's are a rock core's under ice and rock, and
@@ -36,12 +42,15 @@
 # moon): its orbit's lean off that equator (2 if left out). Either over 90: it turns, or goes round, the other way.
 # `[body.old]`: its `iron`, `density` and `weight_g` (the pull its rock was weighed with) in the worlds before real
 # gravity (generation 8, ADR 0180), where they were not its own. `sun_density` (the home's row): the sun's, kg/m3.
+# `hills`: the worlds before this generation have it as hills of the seed's noise, without its `stages` (`bodies::of`).
 # `crust`: the world's own bake, by its name in crates/engine/src/bake/crusts.rs (with `stages`, from "crust" on, and
 # `age`); none: the bake its kind, air and stages say.
 # `[body.clouds]` (a gas body's; left out: even clouds of its `colour`): its cloud tops' look: `bands` 2 to 16 colours from the south pole to the north; `torn`
 # and `eddies` how much the wind tears and shades them (1 is Jupiter's); `ovals` a latitude for a row of white ovals; `polygon` the sides of
 # its north pole's jet; `storm` its great storm (`bodies::Storm`). `[[body.rings]]` (a gas body's): one a ring, from the inside
-# out: `inner` and `outer` in its radii, `depth` how much light it stops (its optical depth), `colour`, `grain` 0 even to 1 all ringlets.
+# out: `inner` and `outer` in its radii, `depth` how much light it stops (its optical depth), `colour`, `grain` 0 even to 1 all ringlets;
+# `dust` the share of it that is fine dust (soft edges, a glow before the sun), `thick` half its thickness in radii (0 flat; a cloud of dust, which
+# may lie over the others), `clumps` how unevenly it lies along its way, `spokes` how strong the dark fingers over it are, each 0 to 1.
 # `falls`: meteorites that fall on it by themselves in a year of the home's ([draft] the meteorite falls; 0 if left out:
 # none). The home's alone are made today (crates/server/src/tick.rs `sky_falls`).
 
@@ -133,6 +142,9 @@ iron = 0.5
 heat = 1.0
 # a basaltic crust, a mantle richer in iron than Terra's, a core of iron with much sulphur
 density = [2900.0, 3500.0, 6700.0]
+# her real lean, a little more than Terra's, so she has seasons (worlds from generation 40 on; upright before)
+[body.later]
+tilt = 25.2
 
 # its air (the real one's at the datum, Viking and Curiosity): nearly all CO2, 0.6 % of Terra's pressure, under the
 # triple point of water, so ice there goes straight to vapour; its scale height follows from its mix and pull
@@ -140,11 +152,20 @@ density = [2900.0, 3500.0, 6700.0]
 pa = 610.0
 mix = { co2 = 0.953, n2 = 0.026, ar = 0.019, o2 = 0.002 }
 
+# no field turns the sun's storms away, so while one blows its whole night glows (MAVEN, 2014 and 2024)
+[body.aurora]
+when = "storm"
+low = [0.25, 0.9, 0.45]
+high = [0.5, 0.35, 0.8]
+from = 0.06
+to = 0.14
+bright = 0.8
+
 # The gas giant (planet-model.md "Gas planets", step 6a; the working name is the developer's to change), in the
 # worlds of generation 6 on. Its size is a real giant's (the developer, 2026-11-18): 11 Terra radii (about 47 km)
 # and about 300 Terra masses, so 2.5 times her pull at the cloud tops. Gas has no blocks: no ground, generator,
 # stages or grid; the sky's shader draws it (shader_sky_fx.wgsl `giant`), and near and in its clouds deep.wgsl. Its air is
-# real all the way down (`[body.deep]`, crates/engine/src/deep.rs): nothing holds a player but the metal at its bottom.
+# real all the way down (`[body.deep]`, crates/engine/src/deep.rs): nothing holds a player but the bed at its bottom.
 [[body]]
 name = "Jupiter"
 parent = "sun"
@@ -165,6 +186,8 @@ heat = 0.9
 # the molecular gas's, again, and the fluid's (the core reckoned at the fluid's): a mean of 1114 kg/m3 (the real
 # one's 1326), so 300.7 Terra masses in 11 radii
 density = [500.0, 500.0, 1700.0]
+# its magnetic poles stand off the poles it turns on (Juno)
+magnet = 10.3
 
 # its air (the Galileo probe's, 1995): 1 bar at -108 C at the cloud tops, hydrogen with a seventh of helium, no oxygen in it.
 # A gas planet's alone, and any gas planet's: Saturn, Uranus and Neptune need only their own numbers here.
@@ -208,16 +231,107 @@ thick = 30.0
 cover = 0.55
 lightning = true
 
+# under the clouds (heights squeezed as its air's; pressures and heat as models of its inside have them, Juno's years; the looks are the
+# game's own, as nobody has seen any of it): gas thickens to liquid with no surface, helium drops out of it, then the pressure
+# takes the electrons off the hydrogen and it is a metal, whose currents are the planet's magnetic field
+[[body.deep.layer]]
+name = "liquid hydrogen"
+tells = "The gas is as thick as a sea now, and there was never a surface."
+looks = "liquid"
+from = 5600.0
+ease = 1500.0
+pa = 5.0e8
+t = 1900.0
+rho = 90.0
+see = 420.0
+dark = [0.075, 0.018, 0.010]
+glow = [1.00, 0.36, 0.09]
+fine = [1.0, 0.72, 0.32]
+
+[[body.deep.layer]]
+name = "helium rain"
+tells = "Helium no longer mixes with the hydrogen: it falls out as rain."
+looks = "drops"
+from = 7800.0
+ease = 900.0
+pa = 1.0e11
+t = 4800.0
+rho = 650.0
+see = 300.0
+dark = [0.14, 0.035, 0.030]
+glow = [1.00, 0.44, 0.20]
+fine = [1.0, 0.86, 0.55]
+
+[[body.deep.layer]]
+name = "metallic hydrogen"
+tells = "Pressed this hard, hydrogen is a liquid metal. Its currents make the planet's magnetic field."
+looks = "metal"
+from = 9900.0
+ease = 900.0
+pa = 2.0e11
+t = 6500.0
+rho = 1100.0
+see = 260.0
+dark = [0.055, 0.050, 0.075]
+glow = [0.86, 0.80, 0.92]
+fine = [0.55, 0.62, 1.0]
+
+[body.deep.bed]
+name = "the core"
+tells = "Rock and ice, slowly dissolving in liquid metal. Nothing sinks deeper."
+at = 12400.0
+pa = 4.0e12
+t = 19700.0
+rho = 6000.0
+colour = [0.10, 0.055, 0.050]
+seam = [1.0, 0.70, 0.36]
+
 # its cloud tops: belts and zones of ochre, cream and rust, the great storm 22 degrees south and white ovals at 33
 [body.clouds]
 bands = [
-  [0.40, 0.38, 0.37], [0.52, 0.47, 0.42], [0.66, 0.51, 0.35], [0.88, 0.82, 0.69],
-  [0.63, 0.40, 0.25], [0.92, 0.86, 0.73], [0.55, 0.33, 0.21], [0.95, 0.90, 0.78],
-  [0.90, 0.79, 0.60], [0.50, 0.30, 0.20], [0.93, 0.87, 0.74], [0.66, 0.46, 0.30],
-  [0.86, 0.78, 0.64], [0.60, 0.48, 0.36], [0.51, 0.47, 0.42], [0.40, 0.38, 0.37],
+  [0.22, 0.21, 0.22], [0.33, 0.28, 0.25], [0.50, 0.35, 0.22], [0.78, 0.68, 0.52],
+  [0.46, 0.23, 0.11], [0.84, 0.74, 0.58], [0.38, 0.17, 0.08], [0.88, 0.80, 0.64],
+  [0.80, 0.63, 0.42], [0.34, 0.15, 0.07], [0.86, 0.76, 0.58], [0.52, 0.30, 0.16],
+  [0.74, 0.62, 0.45], [0.44, 0.31, 0.20], [0.33, 0.28, 0.25], [0.22, 0.21, 0.22],
 ]
 ovals = -33.0
-storm = { at = [57.3, -22.0], size = [9.17, 5.16], eye = [0.80, 0.38, 0.22], arms = [0.55, 0.22, 0.14], collar = [0.95, 0.90, 0.82] }
+storm = { at = [57.3, -22.0], size = [9.17, 5.16], eye = [0.46, 0.17, 0.10], arms = [0.72, 0.40, 0.26], collar = [0.82, 0.74, 0.60] }
+
+# its rings, all dust, so they show before the sun or edge-on: the halo, the thin main ring within Amalthea's way, and the gossamer clouds its
+# little moons shed
+[[body.rings]]
+inner = 1.02
+outer = 1.52
+depth = 0.004
+colour = [0.80, 0.58, 0.42]
+dust = 1.0
+thick = 0.035
+
+[[body.rings]]
+inner = 1.5
+outer = 1.62
+depth = 0.012
+colour = [0.85, 0.62, 0.46]
+grain = 0.35
+dust = 1.0
+
+[[body.rings]]
+inner = 1.6
+outer = 2.7
+depth = 0.0014
+colour = [0.80, 0.60, 0.48]
+dust = 1.0
+thick = 0.03
+
+# hydrogen's light: pink-violet, the strongest of any planet's
+[body.aurora]
+when = "field"
+low = [0.95, 0.35, 0.75]
+high = [0.4, 0.3, 1.2]
+from = 0.012
+to = 0.05
+colat = 15.0
+bright = 0.8
 
 # The giant's icy moon (planet-model.md step 6c; the working name is the developer's to change), in the worlds of
 # generation 7 on: an old, dark, heavily cratered world of ice and rock, airless, its face to the giant, which hangs
@@ -331,6 +445,15 @@ iron = 0.5
 heat = 1.0
 density = [2800.0, 3300.0, 5150.0]
 
+# seen in Jupiter's shadow: its thin sulphur air glows as the belts rain on it, green low and red high (Galileo, 1998)
+[body.aurora]
+when = "always"
+low = [0.25, 0.8, 0.55]
+high = [0.9, 0.25, 0.2]
+from = 0.015
+to = 0.1
+bright = 0.5
+
 # a shell of ice over an ocean
 [[body]]
 name = "Europa"
@@ -366,6 +489,17 @@ kind = "icy"
 iron = 0.5
 heat = 0.9
 density = [950.0, 1650.0, 3950.0]
+magnet = 4.4
+
+# round the poles of its own small field, in a breath of oxygen: red (Hubble, 1996)
+[body.aurora]
+when = "field"
+low = [0.35, 0.55, 0.9]
+high = [1.1, 0.22, 0.25]
+from = 0.03
+to = 0.1
+colat = 45.0
+bright = 3.0
 
 # a red lump of ice inside Io's orbit
 [[body]]
@@ -374,6 +508,9 @@ parent = "Jupiter"
 since = 38
 size = 76.0
 orbit = 1.7
+stages = ["crust", "impacts"]
+crust = "amalthea"
+hills = 40
 generator = "hills"
 ground = ["red dust", "mars regolith", "basalt"]
 air = false
@@ -437,6 +574,60 @@ thick = 30.0
 cover = 0.55
 lightning = true
 
+# under the clouds, as Jupiter's but with a weaker pull: the metal lies deeper, and far more helium rains out over it, whose fall is much of
+# the heat the planet still gives off
+[[body.deep.layer]]
+name = "liquid hydrogen"
+tells = "The gas is as thick as a sea now, and there was never a surface."
+looks = "liquid"
+from = 5200.0
+ease = 1700.0
+pa = 5.0e8
+t = 1700.0
+rho = 85.0
+see = 520.0
+dark = [0.085, 0.036, 0.006]
+glow = [1.00, 0.56, 0.12]
+fine = [1.0, 0.88, 0.50]
+
+[[body.deep.layer]]
+name = "helium rain"
+tells = "A downpour of helium. Its fall keeps Saturn warm."
+looks = "drops"
+from = 7500.0
+ease = 900.0
+pa = 1.0e11
+t = 4700.0
+rho = 700.0
+see = 380.0
+dark = [0.130, 0.062, 0.018]
+glow = [1.00, 0.66, 0.26]
+fine = [1.0, 0.95, 0.78]
+
+[[body.deep.layer]]
+name = "metallic hydrogen"
+tells = "Pressed this hard, hydrogen is a liquid metal. Its currents make the planet's magnetic field."
+looks = "metal"
+from = 10400.0
+ease = 900.0
+pa = 2.5e11
+t = 6000.0
+rho = 1150.0
+see = 240.0
+dark = [0.080, 0.050, 0.030]
+glow = [1.00, 0.80, 0.52]
+fine = [1.0, 0.60, 0.72]
+
+[body.deep.bed]
+name = "the core"
+tells = "Rock and ice, slowly dissolving in liquid metal. Nothing sinks deeper."
+at = 12600.0
+pa = 1.0e12
+t = 11700.0
+rho = 5000.0
+colour = [0.12, 0.085, 0.050]
+seam = [1.0, 0.84, 0.52]
+
 # its cloud tops: soft butterscotch bands under a haze, hardly torn, and the hexagon round the north pole
 [body.clouds]
 bands = [
@@ -449,58 +640,111 @@ torn = 0.22
 eddies = 0.3
 polygon = 6
 
-# its rings as they are, D, C, B, the Cassini Division, A up to the Encke Gap, A past it, F, G and the wide, thin E that Enceladus's jets feed
+# its rings as they are: D's dust, the grey C with the Colombo and the Maxwell Gap in it, the thick, bright B with its spokes, the Cassini
+# Division behind the Huygens Gap, A with the Encke and the Keeler Gap, the clumped thread of F, dust, G, and the wide cloud of E that Enceladus's jets feed
 [[body.rings]]
 inner = 1.11
 outer = 1.236
-depth = 0.02
-colour = [0.55, 0.50, 0.44]
-grain = 1.0
+depth = 0.012
+colour = [0.60, 0.56, 0.52]
+grain = 0.8
+dust = 0.8
+
 [[body.rings]]
 inner = 1.239
-outer = 1.527
+outer = 1.29
+depth = 0.09
+colour = [0.60, 0.56, 0.51]
+grain = 0.8
+
+[[body.rings]]
+inner = 1.294
+outer = 1.45
 depth = 0.12
-colour = [0.62, 0.56, 0.48]
+colour = [0.60, 0.56, 0.51]
+grain = 1.0
+
+[[body.rings]]
+inner = 1.455
+outer = 1.527
+depth = 0.16
+colour = [0.66, 0.61, 0.54]
 grain = 0.9
+
 [[body.rings]]
 inner = 1.527
 outer = 1.951
-depth = 1.9
-colour = [0.95, 0.87, 0.74]
-grain = 0.75
+depth = 1.7
+colour = [0.98, 0.89, 0.75]
+grain = 0.6
+spokes = 0.6
+
 [[body.rings]]
-inner = 1.951
+inner = 1.957
 outer = 2.027
-depth = 0.10
-colour = [0.62, 0.57, 0.50]
-grain = 1.0
+depth = 0.1
+colour = [0.62, 0.58, 0.52]
+grain = 0.9
+
 [[body.rings]]
 inner = 2.027
 outer = 2.2142
-depth = 0.65
-colour = [0.88, 0.81, 0.70]
+depth = 0.62
+colour = [0.74, 0.69, 0.62]
 grain = 0.35
+
 [[body.rings]]
 inner = 2.2196
-outer = 2.2690
-depth = 0.6
-colour = [0.88, 0.81, 0.70]
+outer = 2.2645
+depth = 0.55
+colour = [0.74, 0.69, 0.62]
 grain = 0.3
+
 [[body.rings]]
-inner = 2.324
-outer = 2.330
-depth = 0.15
-colour = [0.90, 0.86, 0.80]
+inner = 2.2665
+outer = 2.269
+depth = 0.5
+colour = [0.74, 0.69, 0.62]
+
 [[body.rings]]
-inner = 2.76
-outer = 2.90
-depth = 0.004
+inner = 2.322
+outer = 2.332
+depth = 0.16
+colour = [0.90, 0.87, 0.82]
+dust = 0.7
+clumps = 0.8
+
+[[body.rings]]
+inner = 2.45
+outer = 2.6
+depth = 0.002
 colour = [0.75, 0.78, 0.82]
+dust = 1.0
+
 [[body.rings]]
-inner = 3.6
-outer = 4.6
-depth = 0.003
-colour = [0.70, 0.82, 1.0]
+inner = 2.74
+outer = 2.92
+depth = 0.007
+colour = [0.75, 0.79, 0.85]
+dust = 1.0
+
+[[body.rings]]
+inner = 3.0
+outer = 5.6
+depth = 0.006
+colour = [0.62, 0.78, 1.00]
+dust = 1.0
+thick = 0.07
+
+# pink at the foot, violet at the top, round poles that are its own to a hundredth of a degree (Cassini)
+[body.aurora]
+when = "field"
+low = [1.0, 0.35, 0.6]
+high = [0.6, 0.3, 1.1]
+from = 0.012
+to = 0.05
+colat = 16.0
+bright = 0.8
 
 # one crater a third as wide as the moon
 [[body]]
@@ -654,6 +898,9 @@ since = 38
 size = 31.0
 orbit = 18.0
 incline = 1.0
+stages = ["crust", "impacts"]
+crust = "hyperion"
+hills = 40
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false
@@ -663,6 +910,10 @@ iron = 0.4
 heat = 0.0
 density = [500.0, 540.0, 580.0]
 pull = 1.5
+# the one moon that tumbles: it turns once in some three and a half days about an axis that wanders itself
+[body.later]
+day = 3.5
+tumble = [61.0, 5.66]
 
 # a dark stray that goes round the wrong way
 [[body]]
@@ -672,6 +923,9 @@ since = 38
 size = 45.0
 orbit = 40.0
 incline = 175.0
+stages = ["crust", "impacts"]
+crust = "phoebe"
+hills = 40
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false
@@ -681,6 +935,9 @@ iron = 0.5
 heat = 0.0
 density = [1300.0, 1550.0, 2250.0]
 pull = 1.5
+# caught from far out, so it never came to keep one side to Saturn: a day of 9.3 hours
+[body.later]
+day = 0.387
 
 # 4 Terra radii, lying on its side: each pole has the sun for half of its year
 [[body]]
@@ -697,6 +954,8 @@ kind = "gas"
 iron = 0.8
 heat = 0.9
 density = [500.0, 900.0, 1650.0]
+# its field lies as skewed again as the planet itself: its auroras come nowhere near its poles (Voyager 2)
+magnet = 59.0
 
 # its air: 1 bar at -197 C at the cloud tops, hydrogen with helium and methane, which takes the red out of the light. The slowest winds of
 # the four: backward at the equator, forward towards the poles (Voyager 2, 1986; Keck)
@@ -735,48 +994,157 @@ thick = 30.0
 cover = 0.55
 lightning = true
 
+# under the clouds (pressures and heat as models of its inside have them; the looks are the game's own): the gas thickens to a hot sea of water,
+# ammonia and methane that carries current; the pressure takes the methane apart, and its carbon falls as diamonds onto ice
+# that is black and hot, its oxygen a crystal its hydrogen runs through (made in a laboratory in 2019)
+[[body.deep.layer]]
+name = "hot water and ammonia"
+tells = "The gas has thickened to a hot sea, and there was never a surface."
+looks = "liquid"
+from = 3500.0
+ease = 1200.0
+pa = 1.0e10
+t = 2000.0
+rho = 900.0
+see = 560.0
+dark = [0.004, 0.036, 0.040]
+glow = [0.16, 0.86, 0.72]
+fine = [0.62, 1.0, 0.86]
+
+[[body.deep.layer]]
+name = "diamond rain"
+tells = "The pressure takes methane apart. Its carbon falls as diamonds."
+looks = "gems"
+from = 4600.0
+ease = 600.0
+pa = 1.5e11
+t = 3500.0
+rho = 2000.0
+see = 430.0
+dark = [0.006, 0.026, 0.040]
+glow = [0.14, 0.52, 0.62]
+fine = [0.80, 1.0, 0.98]
+gives = { item = "diamond", seconds = 6.0 }
+
+[body.deep.bed]
+name = "hot black ice"
+tells = "Water, pressed until it is black, hot and solid. Nothing sinks deeper."
+at = 5800.0
+pa = 3.0e11
+t = 4700.0
+rho = 3000.0
+colour = [0.010, 0.013, 0.016]
+seam = [1.0, 0.46, 0.12]
+gives = { item = "black ice", seconds = 8.0 }
+
 # its cloud tops: a haze of methane, next to even, paler over the pole that has the sun
 [body.clouds]
 bands = [[0.60, 0.84, 0.89], [0.64, 0.87, 0.91], [0.67, 0.89, 0.93], [0.69, 0.90, 0.94], [0.73, 0.92, 0.94], [0.82, 0.95, 0.96]]
 torn = 0.12
 eddies = 0.08
 
-# its rings: narrow, and dark as coal; the real ones' places, each wide enough here to see (the outer one the brightest)
+# its rings: narrow, dark as coal, each wide enough here to see (the outer one the brightest), with sheets of dust between them that only show
+# before the sun, and two faint ones farther out, the outer blue as the real one is
+[[body.rings]]
+inner = 1.5
+outer = 1.63
+depth = 0.004
+colour = [0.42, 0.40, 0.40]
+grain = 1.0
+dust = 1.0
+
 [[body.rings]]
 inner = 1.637
 outer = 1.643
 depth = 0.5
-colour = [0.14, 0.13, 0.13]
+colour = [0.17, 0.15, 0.15]
+
+[[body.rings]]
+inner = 1.65
+outer = 1.745
+depth = 0.01
+colour = [0.42, 0.40, 0.40]
+grain = 1.0
+dust = 1.0
 
 [[body.rings]]
 inner = 1.747
 outer = 1.753
 depth = 0.6
-colour = [0.14, 0.13, 0.13]
+colour = [0.17, 0.15, 0.15]
+
+[[body.rings]]
+inner = 1.756
+outer = 1.78
+depth = 0.014
+colour = [0.42, 0.40, 0.40]
+grain = 1.0
+dust = 1.0
 
 [[body.rings]]
 inner = 1.783
 outer = 1.792
 depth = 0.6
-colour = [0.14, 0.13, 0.13]
+colour = [0.17, 0.15, 0.15]
+
+[[body.rings]]
+inner = 1.797
+outer = 1.856
+depth = 0.012
+colour = [0.42, 0.40, 0.40]
+grain = 1.0
+dust = 1.0
 
 [[body.rings]]
 inner = 1.859
 outer = 1.864
 depth = 0.8
-colour = [0.14, 0.13, 0.13]
+colour = [0.17, 0.15, 0.15]
 
 [[body.rings]]
 inner = 1.888
 outer = 1.895
 depth = 0.7
-colour = [0.14, 0.13, 0.13]
+colour = [0.17, 0.15, 0.15]
+
+[[body.rings]]
+inner = 1.898
+outer = 1.985
+depth = 0.016
+colour = [0.42, 0.40, 0.40]
+grain = 1.0
+dust = 1.0
 
 [[body.rings]]
 inner = 1.992
 outer = 2.012
 depth = 1.6
-colour = [0.14, 0.13, 0.13]
+colour = [0.21, 0.20, 0.20]
+grain = 0.4
+
+[[body.rings]]
+inner = 2.55
+outer = 2.75
+depth = 0.004
+colour = [0.62, 0.46, 0.38]
+dust = 1.0
+
+[[body.rings]]
+inner = 3.35
+outer = 4.05
+depth = 0.004
+colour = [0.36, 0.56, 1.00]
+dust = 1.0
+
+# round magnetic poles far off its own: spots by its middle, blue-violet
+[body.aurora]
+when = "field"
+low = [0.35, 0.75, 1.0]
+high = [0.5, 0.3, 1.1]
+from = 0.012
+to = 0.05
+colat = 22.0
+bright = 0.45
 
 # cliffs far too high for so small a moon
 [[body]]
@@ -886,6 +1254,9 @@ since = 38
 size = 79.0
 orbit = 3.4
 incline = 0.5
+stages = ["crust", "impacts"]
+crust = "puck"
+hills = 40
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false
@@ -911,6 +1282,7 @@ kind = "gas"
 iron = 0.8
 heat = 0.9
 density = [500.0, 1100.0, 2150.0]
+magnet = 47.0
 
 # its air: 1 bar at -201 C at the cloud tops, as Uranus's. The fastest winds there are: 400 m/s backward round the equator, and a dark
 # storm in the south (Voyager 2, 1989)
@@ -951,6 +1323,47 @@ thick = 30.0
 cover = 0.60
 lightning = true
 
+# under the clouds, as on Uranus, but hotter and with more diamonds: a deep blue sea, and black ice whose cracks glow violet
+[[body.deep.layer]]
+name = "hot water and ammonia"
+tells = "The gas has thickened to a hot sea, and there was never a surface."
+looks = "liquid"
+from = 3300.0
+ease = 1000.0
+pa = 1.0e10
+t = 2200.0
+rho = 950.0
+see = 480.0
+dark = [0.004, 0.010, 0.060]
+glow = [0.10, 0.34, 1.00]
+fine = [0.46, 0.74, 1.0]
+
+[[body.deep.layer]]
+name = "diamond rain"
+tells = "The pressure takes methane apart. Its carbon falls as diamonds."
+looks = "gems"
+from = 4300.0
+ease = 600.0
+pa = 1.5e11
+t = 3900.0
+rho = 2100.0
+see = 400.0
+dark = [0.012, 0.010, 0.060]
+glow = [0.26, 0.24, 0.90]
+fine = [0.86, 0.92, 1.0]
+gives = { item = "diamond", seconds = 6.0 }
+
+[body.deep.bed]
+name = "hot black ice"
+tells = "Water, pressed until it is black, hot and solid. Nothing sinks deeper."
+at = 5400.0
+pa = 3.5e11
+t = 5200.0
+rho = 3200.0
+colour = [0.010, 0.010, 0.020]
+seam = [0.62, 0.30, 1.0]
+gives = { item = "black ice", seconds = 8.0 }
+
 # its cloud tops: deep blue in belts, with the great dark spot 20 degrees south, a paler rim round it
 [body.clouds]
 bands = [
@@ -962,24 +1375,53 @@ eddies = 0.35
 ovals = -42.0
 storm = { at = [40.0, -20.0], size = [11.0, 4.6], eye = [0.08, 0.15, 0.44], arms = [0.11, 0.21, 0.56], collar = [0.32, 0.52, 0.92] }
 
-# its rings: three, thinner still than those of Uranus
+# its rings: dark and reddish, more than half of them dust: the wide Galle, Le Verrier, the thin sheet of Lassell out to Arago, and Adams, whose
+# dust lies in bright arcs
 [[body.rings]]
-inner = 1.69
-outer = 1.71
-depth = 0.05
-colour = [0.20, 0.17, 0.16]
+inner = 1.64
+outer = 1.76
+depth = 0.006
+colour = [0.55, 0.42, 0.36]
+dust = 1.0
 
 [[body.rings]]
 inner = 2.147
 outer = 2.155
 depth = 0.15
-colour = [0.20, 0.17, 0.16]
+colour = [0.30, 0.24, 0.21]
+dust = 0.6
 
 [[body.rings]]
-inner = 2.538
-outer = 2.547
+inner = 2.16
+outer = 2.305
+depth = 0.004
+colour = [0.55, 0.42, 0.36]
+grain = 0.5
+dust = 1.0
+
+[[body.rings]]
+inner = 2.306
+outer = 2.316
+depth = 0.03
+colour = [0.30, 0.24, 0.21]
+dust = 0.7
+
+[[body.rings]]
+inner = 2.536
+outer = 2.549
 depth = 0.25
-colour = [0.20, 0.17, 0.16]
+colour = [0.40, 0.31, 0.27]
+dust = 0.6
+clumps = 1.0
+
+[body.aurora]
+when = "field"
+low = [0.3, 0.6, 1.1]
+high = [0.45, 0.25, 1.1]
+from = 0.012
+to = 0.05
+colat = 24.0
+bright = 0.4
 
 # caught from farther out, so it goes round the wrong way: geysers of nitrogen, 1.4 Pa of air
 [[body]]
@@ -1004,6 +1446,12 @@ density = [940.0, 1350.0, 3420.0]
 pa = 1.4
 mix = { n2 = 1.0 }
 
+# a thin haze low over the ice, what the sun makes of its methane (Voyager 2, 1989)
+[body.haze]
+colour = [0.62, 0.8, 1.0]
+high = 0.012
+much = 0.17
+
 # a dark, boxy moon close in
 [[body]]
 name = "Proteus"
@@ -1012,6 +1460,9 @@ since = 38
 size = 19.2
 orbit = 4.8
 incline = 0.5
+stages = ["crust", "impacts"]
+crust = "proteus"
+hills = 40
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false
@@ -1030,6 +1481,9 @@ since = 38
 size = 25.0
 orbit = 30.0
 incline = 27.0
+stages = ["crust", "impacts"]
+crust = "nereid"
+hills = 40
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false
@@ -1039,6 +1493,9 @@ iron = 0.5
 heat = 0.0
 density = [900.0, 1200.0, 2000.0]
 pull = 1.5
+# too far out for Neptune to have slowed it: a day of 11.6 hours
+[body.later]
+day = 0.483
 
 # the far dwarf, with a pale heart of frozen nitrogen: 1 Pa of air, on its side as Uranus is
 [[body]]
@@ -1064,6 +1521,13 @@ density = [940.0, 1200.0, 3110.0]
 [body.gases]
 pa = 1.0
 mix = { n2 = 1.0 }
+
+# blue, in some twenty thin layers far up: New Horizons looked back at it against the sun, 2015
+[body.haze]
+colour = [0.38, 0.62, 1.0]
+high = 0.035
+layers = 14
+much = 0.6
 
 # half as wide as Pluto itself
 [[body]]

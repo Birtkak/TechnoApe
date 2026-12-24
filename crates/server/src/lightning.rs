@@ -121,7 +121,7 @@ impl Server {
         let c = &mut self.clients[k];
         let name = if c.player.name.is_empty() { "?".to_string() } else { c.player.name.clone() };
         c.inv_dirty = true;
-        if c.vitals.hurt(items::armoured(&c.slots, HURT, &mut c.kept), || format!("{name} was struck by lightning")) {
+        if c.avatar.is_none() && c.vitals.hurt(items::armoured(&c.slots, HURT, &mut c.kept), || format!("{name} was struck by lightning")) {
             if let Some(line) = c.vitals.dead.clone() {
                 self.died(&line);
                 self.say(line);

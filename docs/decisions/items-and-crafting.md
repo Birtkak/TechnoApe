@@ -1192,7 +1192,7 @@ air does the air outside harm nothing (an empty suit is no gas mask); its heater
 (`vitals::suit_power_draw`) and while charged the core feels at least `warm`. It does not cool: over `warm` the heat
 comes through (shortcut: a real suit's water sublimator, when Luna's day or lava asks for it).
 An oxygen tank in hand, the place button, fills it while the suit lacks air (`items::refill`, the tank's grams drawn; dry, its empty tank).
-`items::charge` is the hook for power (the sun's panels). No suit: the 30-second breath rule stays. HUD: O2 and BAT
+The charging bench fills it (`items::charge`, 2026-12-24). No suit: the 30-second breath rule stays. HUD: O2 and BAT
 bars right of the core's sign, from the worn stack's payload (no wire change).
 Taste defaults, the developer may change: sublimation at the real energy balance; a tank 20 minutes (`air_s` 1200);
 a battery one Luna hour of her night (1200 s at -180 C felt: 240 kJ at 1 W/K to 20 C); the suit's warmth 10 C.
@@ -1208,11 +1208,29 @@ beside it (packed among others, in a wall) draws the air at rest of its place, i
 name check): it is electric in reality, its fuel only a stand-in for the electrical energy booked, so it runs on Luna
 until it is wired.
 
+### A factory on every world, brought together for fusion (draft, 2026-12-24)
+The developer's calls: factories on some of the worlds, their end products brought together on the huge ship (or a world of choice) for fusion; one fusion engine about five
+times the 840 raw things it was; the fusion power plant waits for Jupiter's moons too, Lunar Armour stays early; Venus is a shortcut nobody needs; a puzzle and a reward
+for each of the six main worlds (Terra, Luna, Mars, Mercury, Callisto, Ganymede), the rest to see; no shattered planet. What follows is Claude's, all numbers to be played.
+- **The engine core**: 8 drive cores (64 fusion casings, 64 samarium-cobalt magnets, 64 superconducting tape each), 2 nozzles and 16 injectors with iridium tips: 3,747 raw
+  things of Luna, Mercury and Callisto. The **fusion cell** is 32 helium-3 and 32 deuterium and nothing else, so nothing burns before Ganymede.
+- **Machines aboard huge ships** (`crates/server/src/works.rs`): the hull is one network; a machine goes on with the work it was last given, out of the ship's chests and into them.
+  A cargo catcher aboard takes throws from the world it is over. Small ships run none.
+- **Mars, the methane rocket**: `engine::orbit::POD_METHANE`, 16 stacks against 9: with the rocket and the pod the 18 slots of a gantry and a pad, so it needs a clear pad. Its
+  empty hull travels as the last of the flight's cargo: no save or wire format changed. Down with no pad it is lost, as any rocket.
+- **Mercury, the magnet motor** (block 3350): a wired machine with one on a face works 1.5 times as fast for 1.5 times the power, mining drills and diggers too, aboard as on the ground.
+  More than one do no more. Not machines on a shaft, a fire or the sun, nor what has no work to hurry (pumps, stations, a mass driver).
+- **Callisto, the iridium mining drill** (block 3351 to 3354): twice as fast for twice the power. The quarry and the borers take a magnet motor instead.
+- **Ganymede, heavy ice melts** (`Server::melt_ice`): a piece off every stack each 10 s where it is over 0 C. A fridge with power or liquid nitrogen keeps it; the hold of a ship is
+  warm, so deuterium is what flies. On belts, loose, in a machine and in a pod it keeps (shortcuts).
+Alternatives rejected: rewards as upgrades in a menu (a thing you make and place says itself what it does); one rocket for all with a methane tank in it (the slots would not hold the load).
+Block ids 3350 to 3369 are set aside for this. Open: every number, once played.
+
 ### Jupiter's moons: iridium, deuterium, europium, sulfur and power from her field (ADR 0648, 2026-12-23)
 Claude's choices of the night, all taste defaults; block ids 3600 to 3699. No new multiblock (the developer, 2026-12-23).
 - **Callisto**: `shocked iron`, 8 to 26 m under the ringed basins' pale floors; acid leaves 1 iridium of 4 rubble.
 - **Ganymede**: `heavy ice` in pockets under the dark ground; the `isotope column` (40 kW, takes iridium to build) gives 8 deuterium a block, and
-  32 fill a fusion cell, half of helium-3's 64.
+  32 with 32 helium-3 fill a fusion cell (since 2026-12-24 the only way).
 - **Europa**: the `ice borer` (30 kW, a digger that takes ice alone, 3 by 3 and 64 down) opens the sea; `vent sulfide` in the rock of its floor and walls gives europium.
 - The `belt suit` (space suit, lead, plastic, 2 europium): `shield` 40 g/cm2, 93 % of the belts, air for 30 minutes.
 - **Io**: sulfur from the ground, acid with no galena; the `flux mast` (iridium and superconducting tape), a dynamo of the giant's field by the cube of the
@@ -2027,7 +2045,7 @@ conveyor's load of 8 every 2 seconds (0402) and the sorter's look at bodies that
 - Clients step the same code and are told only what is put on, taken off or let past, and all within 80 m every two seconds.
   Saves keep the items by cell (a tail of its own; older saves load, their stacks still loose).
 Alternatives rejected: one list a run (`networks.md`: cheaper for a full line, but every edit splits or joins lists); a shaft of bigger
-stacks (more items a body, still bodies). Open: faster belts, belts up a slope, underground belts.
+stacks (more items a body, still bodies). Open: belts up a slope, underground belts (faster belts: the fast conveyor, draft, 2026-12-24).
 
 ### The assembler makes grid recipes by itself [0555, 2026-12-22]
 The developer's call: the middle of the game scales as Factorio does, assemblers first. One block, 2 kW by wire (taste default), makes
@@ -2793,6 +2811,9 @@ The developer's pick (2026-12-18); the numbers are taste defaults.
   0.1 s and 200 J with the chainsaw, a steel block 1.25 s and 1250 J with the grinder: about 1300 granite blocks a pack.
 - `charging bench` (block 1660): a chest's window and a `use` of 1 kW with `does = "charge"`: it draws only while a pack in its slots
   is short of full, and what it gets at its network's share fills them, the first first (`server::power`).
+- A space suit's battery is filled at the same bench ([draft], 2026-12-24; until then nothing filled it, and an empty suit had to be made anew). Its air stays the
+  oxygen tank's, and the lunar armour helium-3's. Rejected: a worn suit filling by itself near base power (it hides where the charge comes from). The default is
+  Claude's, not judged by the developer yet.
 - In hand they shake as the steam drill does (the `drill` swing of `data/hand.toml`) and sound its `drill`; no steam puff.
 Alternatives rejected: the pack clipped into the tool (a swap is then a craft or a key, and a tool's payload already counts its wear);
 a pack worn in the back slot as steam is (it would take the pack's place).
@@ -3089,6 +3110,22 @@ Step 2 of `docs/plans/electric-to-space.md` (blocks 3028-3047). What holds:
 - A silo's things lie in the first of its chest slots, up to 8192 in one stack; the wire and the save hold it as a chest's.
 - The automatic switch is two blocks, closed (a `wire`) and open (no machine), as the knife switch is; it is set with things, one for each stack.
 
+### A switch stops what it is linked to [draft, 2026-12-24]
+The developer: "Simple signals. A machine or belt stops when a chest is full, or a rocket leaves when its cargo is complete." Nothing to program, for one who never met Factorio's
+circuits. What holds:
+- No new block: the automatic switch has a page (`client::signals`) and links, made by right clicking the machines. While it is open, what it is linked to stands still
+  (`server::signals`, `told_to_wait`); it is still a wire while closed. One rule: stop when full, go on at half; or the other way round, run once full, until empty.
+- It counts up to 6 kinds, 1 to 16 stacks each; none: all the holder has room for. The kind with the least there decides.
+- At most 22 links, each at most 64 m along any axis, on one cube face: a belt stopped stops all behind it. Fires, generators, lamps and lifts are no links.
+- On a launch gantry the supply rocket or tanker stays until the cargo counted is complete and then leaves at once; belts bring only the stacks counted. With nothing counted it leaves
+  as without a switch. The rocket's own parts and propellant are never counted, and links stop only once nothing else is lacking: one belt may bring both.
+- A switch on nothing holds nothing. A link from a ship to what is not aboard ends as it lands.
+- The settings lie in the chest slots under the switch, in stacks no player can have (`engine::signal::is_mark`, taken for text by `signs::is_text`), so saves and ships
+  carry them (`signal::kept`, `signal::mapped`); robots' plans carry no settings yet, the blueprint system is to use the same two. No save version; an older switch's real stacks are read as counts. Protocol 0x7A_003A.
+- Aboard a ship under way no switch is turned over and nothing asks one yet; `signal::held` is there for the machines of huge ships.
+Rejected: numbers, comparisons and wires of their own colour (Factorio's circuits); a new sensor block (ids are short).
+Open: the developer has not judged the words of the page, half as the mark to go on, or 64 m.
+
 ### Rails by wire [0575, 2026-12-22]
 Step 4 of `docs/plans/electric-to-space.md` (blocks 3048-3055). The electric and the station rail are driven rails (`engine::rail::driven`), told apart
 from the shaft's by `wired`; the server tells `rail::step` how fast each pulls a cart, or that it holds it (`server::carts`). A station's wait is not
@@ -3109,6 +3146,36 @@ saved: a load starts its 5 s again. No save, protocol or map version changes.
   two rounds of four shapes, is a cube with two lit eyes and a rotor on each corner), and the ghosts, a plan's and a multiblock's, "more see trough": 40 % opaque, the nearest face alone, over the finished frame.
 - Seen on the PC, 2026-12-23: robots of stations side by side flew as one long box, so each flies in one of six lanes by its number,
   1.5 m apart (`robots::lane`), and is back over the cell at its ends. At night a ghost lights itself, with a blue sheen (`ghost_lit`).
+
+### A faster belt: the fast conveyor [draft, 2026-12-24]
+Not the developer's call but Claude's, to be judged: the sweep that upgrades had no better belt to put down.
+- One better belt, not a ladder of three: 4 m/s, 32 items a second on two lanes, twice the conveyor's (taste default). It costs 30 W, a
+  conveyor and rubber, steel and a share of a motor each, so it comes with the Electric Age's rubber and pays where a line is full.
+- **A sorter keeps the pace of the belt that feeds it**, round a corner too and through other sorters (sixteen at most); funnels are as quick as the belt under
+  them. So a fast line needs no fast sorter, no fast funnel and only four block ids (435 to 438).
+- The pace is a power level more on the block (`belt::quick`), so clients, saves and the wire hold nothing new.
+- An item moves up to 0.2 m a tick there, near the gap between two items, so ends and gates act a tick ahead and a loader sets its item
+  close behind the last one; else a fast belt brings 20 a second, not 32.
+Alternatives rejected: a faster conveyor for all (nothing to work towards); a fast sorter and funnel of their own (12 ids, one more thing to
+swap). Open: belts up a slope, underground belts.
+
+### Blueprints: copy, books, ghosts of any block, upgrades [draft, 2026-12-24]
+- The developer, 2026-12-24: "a super nice robust blueprint system like factorio so it's actually useable"; "add the blueprint book"; a
+  ghost of a belt also when "there are no belts nearby"; upgrading old belts and machines in one sweep. The rest are taste defaults.
+- **A blueprint is no item.** It is cells with what they are set to (`engine::blueprint`), kept by the client in `blueprints.txt`, for every
+  world, and shared as a line of text (`TAB1`, deflated postcard in base 64, block names inside, so it outlives new ids). The robots' drawn
+  plans stay as they are.
+- **The server copies and lays out**, on the robots' plans (0576): the same ghosts, filled by hand or by robots; no robot is needed. It
+  remembers beside them what a ghost is to be set to, which stand over an old block, lines to string, and each player's last 32 steps.
+  Saved as a named part, "blueprints" (the steps are not).
+- What is in the way stays, unless Shift is held; natural rock always stays, or robots would mine it for a plan. At most 128 blocks a side
+  and 32,768 blocks, laid from within 64 m.
+- **An upgrade is a plan over a standing block**: a robot (or a hand) swaps it in place, and what is in it and how it is set stays.
+  `data/upgrades.toml` holds the ladders; a test asks that the better kind does all the plainer one does.
+- Turning goes with the cube face's grid: a blueprint lies on one face of a world, never over its edge. On a slope what is in the ground
+  is told as in the way. A mirrored sorter sends to its other side.
+- Not copied: cut pieces, the upper half of two-block things (it comes with the lower).
+- Keys: Ctrl with C, X, V, Z, Y, U as in any program and L for the window, only while not running (Ctrl is the sprint).
 
 ### The space elevator: the sink between spaceships and a Dyson swarm [0577, 2026-12-22]
 The developer asked for a resource sink there; that sets one planet-scale build at this milestone, as 0301 left open. Which build it
@@ -3231,3 +3298,48 @@ A ship too big to land kept 10 km up over a world with air and no air braked it 
 - **The end of the air is its floor** and those aboard are told. Without propellant it lies there; it does not crash. *Shortcut:* breaking up a hull of 65,000 blocks and its crater wait for a cheaper way.
 - Over a small moon close to its planet (Phobos) the ring stays lower, as that moon holds nothing further out.
 Rejected: a decaying orbit in thin air (nobody could leave a ship in orbit, which is what the developer chose for them).
+
+### Diving into the gas planets in a craft made stronger ([draft], 2026-12-24)
+The developer chose how a survival player reaches the layers under the gas planets' clouds: "A diving craft you make stronger", Europa's craft with a tougher hull per layer, each from another world's metal,
+Uranus's black ice as the last dive. `engine::depths` (`fly`, `press`), `server::rovers`, `deep::Gift`.
+- **Three more kinds**, each built round the one before: iridium (Callisto) 0.95 million bar, samarium-cobalt magnets with superconducting tape (Mercury, Luna) 2.4 million, diamond every bottom. Nacre
+  holds 5,000 bar. So on all four planets a hull ends where a layer does (a test). They creak 250 m before that and are crushed some 5 s past it. Which metal opens what is Claude's choice.
+- **The server moves a craft in a gas planet**, from its driver's keys (`Order::Steer`). The air carries it at some 400 m/s: a place told by a client would be 20 m old, and never beside its ship. So the
+  driver sees it a tick behind, as it sees its ship. In a sea the driver's client moves it as before.
+- **It hangs on a ship** it is let go from or got out of within 9 m of, outside, and is got into from 14 m, through the hull too: no ship needs a hole of 3 by 3. Its riders stand up in the ship's air. The
+  ship fills its battery. *Shortcut:* that takes no fuel.
+- **Faster there** than in the sea, 35 m/s down and 25 ahead, and a metre costs a tenth of the battery: the core is 12 km down.
+- **A layer or a bed may give something** (`gives` in data/bodies.toml): diamonds in the rain, `black ice` off the bed, one every 6 and 8 s into the crate of a craft with somebody in it. Black ice has no
+  use yet: how antimatter is made is the developer's to decide.
+- **Who left the server deep down** sits in the nearest free craft in that planet again when back, or in the one beside it in a sea.
+Rejected: a door for craft in the ship's hull (every ship would need one); the craft lost for good when its rider dies of the ship drifting off (it hangs instead).
+
+### Europa's living sea: craft that dive, vents, and one thing nobody sees ([draft], 2026-12-24)
+The developer asked for more to do on Europa and approved the list: a diving craft and pressure, an underwater base at a hot vent, life on Europa ("the small life you can see quite a lot, and then a huge
+thing hidden in the shadows you never see"), and holes that close. She stays optional; her reward is the strongest hulls. `engine::depths`, `server::europa`, `client::ocean`.
+- **A craft that dives is a rover of another kind** (`rover::KINDS`): the same item, seats, crate, battery, driver's client and save, with its own step. Saves name kinds by item (`CRAFTS_BIT`), so a
+  row may move. Three hulls: steel 40 m, titanium 80, nacre any depth. Past its depth it creaks, then is crushed with who is in it, in 2 to 10 s.
+- **A metre of that sea presses 0.8 bar**, as eighty of the real one do: the sea is 170 m deep here. A space suit's 20 bar are 25 m, so every hall that was open before stays open on foot.
+- **Trenches** (`caves::Shape::Abyss`): a drop in the floor of a hall of their own, two ledges at some 50 and 70 m (the second has the shells a titanium hull reaches), and past
+  their edge a chasm: domes 85 to 115 m wide and 80 to 130 high whose floors fall away in cliffs to 170 m. Generation 40, new worlds only. The first trenches (30 to 50 m wide, 118 deep) read as
+  tunnels: the developer missed "a impressive dark world".
+- **It is dark there, and what shines is seen from afar**: next to no light of the water's own (`ocean::LIGHT`), clear water (`FOG`), and light drawn in the water itself (post.wgsl `sea_glow`): a
+  diving craft's searchlight and a lamp held in the hand are beams that light what they fall on (`sea_lit`, no shadows), jellies and vents have a glow round them. Great jellies hang up to 120 m off,
+  so one sees how far it goes. A drone grows with depth; the hull one sits in groans near its limit, any hull below 70 m.
+- **What grows on the vents is clutter** (`grotto`, `wet`, `under`, `rooted`), so nothing is stored or stepped. Pearl shells need 45 m of depth and give nacre again each year.
+- **A `vent turbine`** makes 300 kW within 2 blocks of a vent, shared. **A room** an air unit keeps is pumped dry, 4 blocks of water a second.
+- **Holes close** where an icequake shakes over 0.15: dug cells above the sea fill from their walls, 12 in 100 a second. A solid block within 2 cells holds them open, and none closes within 3 m of a
+  player or craft. A craft that leans on the ice melts three by three over it, so nobody is shut in.
+- **The life is drawn by each client alone**, from place and clock: nothing on the wire, nothing can be hurt. The large one passes 26 m off at the nearest, some once in five minutes below 34 m, once the
+  small lights near it have gone out. It harms nothing and no text names it.
+- **Nacre hull** (id 3642, vent turbine 3641): a ship's wall no meteoroid goes through.
+Rejected: a creature the server steps (it would be met, fought and seen, which is what the developer did not want); pressure that wears a hull down for good (repairs far from home, no choice in it).
+
+### Shorter waits, one flying bag, no needed washer ([draft], 2026-12-24)
+The developer's calls, from a list of what felt slow or double in the game ("Do all 4"):
+- Firing, smelting and casting in a fire (58 rows of `data/recipes.toml`: moulds, charcoal, copper, tin, iron, lead, gold gravel, glass, coke, steel, bronze,
+  solder, every cast, crushed ores and concentrates) take half the seconds they did, so half the fuel; an electric furnace, which runs the same rows, gains as much. Food, porcelain and what machines make are as they were.
+- The hydrogen balloon has no recipe and no journal page: an airship does the same and steers, on hydrogen too (`hydrogen valve`). The block, its flight and its
+  saves stay, so a world that holds one keeps it working; `/give balloon` still gives one.
+- The ore washer is off the main path. `alumina` is made in the chemical reactor as well (2 crushed bauxite to 3 at 160 C, 15 s); the washer's own row stays for
+  worlds that leach in one. The battery's page points on to aluminium.

@@ -1,4 +1,5 @@
 //! The bodies' masses follow what is dug and built (ADR 0661 a body's mass counts what is dug, `engine::world::weight`).
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::world::weight::Weigh;
 
@@ -27,7 +28,7 @@ impl Server {
             }
             let cent = |x: f64| (x * 100.0).round();
             if cent(now) != cent(was) {
-                self.say(format!("{} now has {:.0} % of the mass it began with, and pulls that much", b.name, now * 100.0));
+                self.announce(Notice::new(Tone::Info, "mass", format!("{} pulls {} now", b.name, if now < was { "less" } else { "more" }), format!("It has {:.0} % of the mass it began with", now * 100.0)));
             }
         }
     }

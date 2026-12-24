@@ -410,3 +410,25 @@ uv = [56, 32]
 at = [13.0, 93.5, 13.0]
 size = [6, 12, 6]
 uv = [92, 32]
+
+
+# working: while its signal light is green (tools/model-motion.py)
+[[clip]]
+name = "turn"
+length = 2.4
+loop = true
+key = [
+  { part = "body", t = 0, turn = [0, 0, 0] },
+  { part = "body", t = 2.4, turn = [0, 0, 0] },
+]
+event = [{ t = 0.3, effect = "sparks", point = "work 1" }, { t = 1.5, effect = "sparks", point = "work 1" }, { t = 1.8, effect = "sparks", point = "work 1" }]
+
+[[state]]
+name = "working"
+clip = "turn"
+light = { point = "work 1", colour = "blue lamp light", strength = 0.8 }
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [4, 24.875, 4]

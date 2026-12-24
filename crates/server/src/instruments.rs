@@ -68,6 +68,9 @@ fn liquids() -> [Option<u8>; 3] {
     ins::LIQUIDS.map(|n| f.kind(n))
 }
 
+/// The seconds a piece of heavy ice takes to melt off its stack.
+const MELT_S: u64 = 10;
+
 impl Server {
     /// Works a save held [draft]: well rock and tanks kept after `note_instruments`; stale tanks dropped.
     pub(super) fn restore_works(&mut self, edits: &[(Block, u16)], works: &crate::save::Works) {
@@ -360,6 +363,53 @@ impl Server {
         }
     }
 
+    /// Every `MELT_S`: a stack of heavy ice where it is over freezing loses a piece, its water run off ([draft]; the developer, 2026-12-24: Ganymede's
+    /// puzzle). In a fridge with power or liquid nitrogen it keeps; the hold of a ship is warm, and has no fridge that works.
+    /// shortcut: on belts, loose, in a machine and in a rocket's pod it keeps
+    pub(super) fn melt_ice(&mut self) {
+        if !self.tick.is_multiple_of(MELT_S * TICK_HZ as u64) {
+            return;
+        }
+        static ICE: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("heavy ice"));
+        let has = |v: &[Slot]| v.iter().flatten().any(|s| s.item == *ICE);
+        let melt = |v: &mut [Slot]| {
+            let mut n = 0;
+            for slot in v.iter_mut().filter(|s| s.is_some_and(|s| s.item == *ICE)) {
+                n += 1;
+                *slot = slot.filter(|s| s.n > 1).map(|s| Stack { n: s.n - 1, ..s });
+            }
+            n
+        };
+        // (aboard a ship it is as warm as in her hold)
+        let warm = |s: &Server, p: DVec3| super::dangers::aboard(&s.ships, &s.world, p).is_some() || s.air_c(s.world.block_at(p)) > 0.0;
+        let mut gone = 0;
+        for i in 0..self.clients.len() {
+            if has(&self.clients[i].slots) && !self.clients[i].creative && warm(self, self.clients[i].phys.pos) {
+                gone += melt(&mut self.clients[i].slots);
+                self.clients[i].inv_dirty = true;
+            }
+        }
+        let fridge = BLOCKS.id("fridge");
+        // (a world no one is on stands still: its fridges can't be seen)
+        for k in self.chests.iter().filter(|c| has(c.1) && self.world.loaded(unkey(*c.0).body as usize)).map(|c| *c.0).collect::<Vec<_>>() {
+            let b = unkey(k);
+            let kept = self.world.block(b) == fridge && (self.elec.cools(k) || self.fridge_cold(b));
+            if !kept && self.air_c(b) > 0.0 {
+                gone += melt(self.chests.get_mut(&k).unwrap());
+            }
+        }
+        for k in self.piles.iter().filter(|p| has(&p.1.slots) && self.world.loaded(unkey(*p.0).body as usize)).map(|p| *p.0).collect::<Vec<_>>() {
+            if self.air_c(unkey(k)) > 0.0 {
+                gone += melt(&mut self.piles.get_mut(&k).unwrap().slots);
+            }
+        }
+        gone += self.ships.iter_mut().flat_map(|s| s.chests.iter_mut()).map(|c| melt(&mut c.1)).sum::<i64>();
+        if gone > 0 {
+            *self.item_made.entry(*ICE).or_default() -= gone;
+            *self.matter_out.entry("melted").or_default() += engine::recipes::mass(*ICE) * gone as f64;
+        }
+    }
+
     /// Whether the fridge at `b` holds liquid nitrogen (then it draws nothing; oxygen or argon alone don't).
     pub(super) fn fridge_cold(&self, b: Block) -> bool {
         let n2 = liquids()[0];
@@ -440,7 +490,7 @@ impl Server {
 /// A bucket of a cold liquid (one of the liquefier's): its tank's index and the units it holds; None for anything else.
 fn cold(st: Stack) -> Option<(u8, usize, i64)> {
     // (most stacks hold no fluid: asked first, so a walk over every stack is cheap)
-    if st.payload == 0 {
+    if st.payload == 0 || engine::signs::is_text(&st) {
         return None;
     }
     let (kind, units, _) = ITEMS.held_fluid(st)?;

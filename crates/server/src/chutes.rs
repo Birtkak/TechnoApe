@@ -111,8 +111,8 @@ impl Server {
             } else {
                 self.funnels.remove(&key(b));
             }
-            // (and the automatic switches: `goods`)
-            if crate::goods::auto(m).is_some() {
+            // (and the automatic switches: `signals`)
+            if engine::signal::of(m).is_some() {
                 self.autos.insert(key(b));
             }
         }
@@ -320,7 +320,8 @@ impl Server {
             for l in loaders.iter_mut().filter(|l| !l.idle) {
                 for lane in (0..2).filter(|k| l.lane.is_none_or(|l| l == *k)) {
                     // (asked before anything leaves the holder)
-                    if !belts.room(l.at, lane, l.s) {
+                    let at = belts.start(&self.world, l.at, lane, l.s, (1.0 / TICK_HZ) as f32);
+                    if !belts.room(l.at, lane, at) {
                         continue;
                     }
                     let Some(s) = l.from.into_iter().flatten().find_map(|c| self.draw_of(c, 1, l.to, l.may.as_deref())) else {
@@ -330,7 +331,7 @@ impl Server {
                     if let Some(p) = l.may.iter_mut().flatten().find(|p| p.0 == s.item) {
                         p.1 -= 1;
                     }
-                    did.put(&mut belts, l.at, lane, Item::new(s, l.s, l.side));
+                    did.put(&mut belts, l.at, lane, Item::new(s, at, l.side));
                 }
             }
             self.loaders = loaders;
@@ -356,10 +357,13 @@ impl Server {
         };
         for &aside in ways {
             let went = if !aside {
-                // (room for it past the middle, before the one ahead)
-                s.k == 0 || belts.cells[&s.at][s.lane][s.k - 1].s >= GATE + GAP
+                // (room for it past the middle, before the one ahead; on a fast belt it is asked for before the middle, and one ahead that moves makes room)
+                let clear = if s.full { GATE } else { i.s.min(GATE) } + GAP - 1e-3;
+                s.k == 0 || belts.cells[&s.at][s.lane][s.k - 1].s >= clear
             } else if let Some((from, lane)) = belt {
-                did.put(belts, side, lane.unwrap_or(s.lane), Item::new(i.stack, 0.0, from))
+                let lane = lane.unwrap_or(s.lane);
+                let at = belts.start(&self.world, side, lane, 0.0, (1.0 / TICK_HZ) as f32);
+                did.put(belts, side, lane, Item::new(i.stack, at, from))
             } else {
                 holder.is_some_and(|h| self.fill(h, i.stack) == 0)
             };
@@ -437,13 +441,19 @@ impl Server {
             .collect();
         let mut takers = Vec::new();
         for k in &self.funnels {
+            // (one a signal holds lets all by, and gives nothing)
+            if self.told_to_wait(*k) {
+                continue;
+            }
             let Some(f) = self.served(unkey(*k)) else { continue };
             let Some((at, on)) = f.belt.filter(|b| self.world.turning.contains_key(&b.0)) else { continue };
             let Some(d) = runs(self.world.block(at)) else { continue };
             let gate = self.shows(at) > 0;
             if f.fills {
                 // (off the end of the belt that runs into it; else as it comes by)
-                let s = if gate || on || d != f.back { GATE } else { END };
+                // (on a fast one a step before its end, as `Belts::step` asks there)
+                let soon = if engine::belt::quick(&self.world, at) { (engine::belt::FAST / TICK_HZ) as f32 } else { 0.0 };
+                let s = if gate || on || d != f.back { GATE } else { END - soon };
                 takers.push(Taker { at, s, gate, to: f.holders, full: Vec::new() });
                 continue;
             }
@@ -563,7 +573,7 @@ impl Server {
         // (a funnel with no belt but a holder before it passes as a chute does)
         // (most stand on a belt: those are passed over at the first look)
         let on_belt = |b: Block| runs(self.world.block(Block { pos: b.pos - glam::IVec3::Z, ..b })).is_some();
-        let alone = self.funnels.iter().map(|k| unkey(*k)).filter(|b| self.world.loaded(b.body as usize) && !on_belt(*b));
+        let alone = self.funnels.iter().filter(|k| !self.told_to_wait(**k)).map(|k| unkey(*k)).filter(|b| self.world.loaded(b.body as usize) && !on_belt(*b));
         let between: Vec<Served> = alone.filter_map(|b| self.served(b).filter(|f| f.belt.is_none())).collect();
         for f in between {
             let Some(back) = f.holders[0] else { continue };
@@ -586,6 +596,10 @@ impl Server {
             let up = Block { pos: b.pos + glam::IVec3::Z, ..b };
             // (only the run's top chute passes; the rest are its trough)
             if self.world.block(up) == chute {
+                continue;
+            }
+            // (a signal at any chute of the run stops it)
+            if !self.signals.held.is_empty() && (0..RUN as i32).map(|d| Block { pos: b.pos - glam::IVec3::Z * d, ..b }).take_while(|c| self.world.block(*c) == chute).any(|c| self.told_to_wait(key(c))) {
                 continue;
             }
             self.pass(up, self.down_chutes(b));
@@ -674,9 +688,9 @@ impl Server {
     }
 
     /// Whether belts and chutes may bring one more of `one` to `to`, that holds `slots`: a launch gantry takes no more of each thing than its
-    /// share, or a belt of rockets leaves its propellant no slot.
+    /// share, or a belt of rockets leaves its propellant no slot; of what a switch on it counts, that many stacks.
     fn shared(&self, to: Block, slots: &[Slot], one: Stack) -> bool {
-        crate::space::gantry_stacks(self.world.block(to), slots, one.item).is_none_or(|most| slots.iter().flatten().filter(|s| s.item == one.item && s.n >= ITEMS.stack(one.item)).count() < most)
+        crate::space::gantry_stacks(self.world.block(to), slots, one.item).map(|most| self.cargo_most(key(to), one.item).unwrap_or(most)).is_none_or(|most| slots.iter().flatten().filter(|s| s.item == one.item && s.n >= ITEMS.stack(one.item)).count() < most)
     }
 
     /// The slots of the holder at `to` with `one` put in by a belt, a chute or a machine, or None where it does not fit.

@@ -48,7 +48,7 @@ const DUNES: u8 = 1;
 const ICE: u8 = 2;
 const MAZE: u8 = 3;
 const SHORE: u8 = 4;
-const COLD: u8 = 5;
+pub const COLD: u8 = 5;
 pub const KINDS: [(&str, [u8; 3]); 6] = [
     ("soot plain", [168, 112, 52]),
     ("dune sea", [84, 54, 30]),
@@ -378,7 +378,7 @@ mod tests {
     #[test]
     fn the_map_has_her_landforms() {
         for seed in [1, 2] {
-            let m = bake(&Order { stages: &STAGES, seed, n: 1536, age: 0.05, high: 0.03 });
+            let m = bake(&Order { stages: &STAGES, seed, n: 1536, age: 0.05, high: 0.03, version: VERSION });
             let g = Grid::new(m.m as usize, m.radius());
             let (mut kinds, mut wet, mut all) = ([0f64; 6], [0f64; 3], 0.0);
             for c in 0..g.n() {

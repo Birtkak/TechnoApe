@@ -29,11 +29,24 @@ pub enum Why {
     NoVacuum,
     WrongAir,
     NoSun,
-    /// Not in the one kind of place it works in (`recipes::Stands`): no methane touches it, no geyser is under it.
+    /// Not in the one kind of place it works in (`recipes::Stands`): no methane touches it, no geyser is under it, no hot vent by it.
     NoMethane,
     NoGeyser,
+    NoVent,
     /// A drill or a digger with nothing left to dig.
     Done,
+    /// A signal ([draft], `signal`) tells it to stand still: no trouble, it has done enough for now.
+    Held,
+    // The rest only the one looked at says (`Server::by_hand`): what a hand feeds or joins is no trouble of a factory's.
+    /// A dynamo, bellows or a pump on a line with no engine.
+    NoTurn,
+    /// Metal to cast and no mould; `item`: too little of it, no use in this, not whole (a bucket part full).
+    NoMould,
+    More,
+    Wrong,
+    Part,
+    /// Too little oxygen for a fire.
+    NoAir,
 }
 
 impl Why {
@@ -41,6 +54,63 @@ impl Why {
     pub fn shared(self) -> bool {
         matches!(self, Why::NoPower | Why::Slow | Why::NoSun)
     }
+
+    /// It stands still because enough was made, or a signal says so: no trouble, and no alarm (`alarms`).
+    pub fn rests(self) -> bool {
+        matches!(self, Why::Full | Why::Held)
+    }
+
+    /// What its signal light shows for this.
+    pub fn sign(self) -> Sign {
+        match self {
+            Why::NoInput | Why::Full | Why::Held | Why::NoRecipe | Why::NoSun | Why::Slow => Sign::Waits,
+            _ => Sign::Stuck,
+        }
+    }
+
+    /// What the machine needs next, for the panel of the one looked at; `item`: what it waits for or is full of, where that is known.
+    /// (No commas: the panel parts its readings by them.)
+    pub fn needs(self, item: Option<&str>) -> String {
+        match (self, item) {
+            (Why::NoPower, _) => "Needs power: bring a cable from a generator".into(),
+            (Why::Slow, _) => "Needs more power: a second generator or thicker cable".into(),
+            (Why::NoShaft, _) => "Needs a turning shaft or a cable with power".into(),
+            (Why::NoFuel, _) => "Needs fuel".into(),
+            (Why::NotLit, _) => "Needs lighting: use a bow drill on it".into(),
+            (Why::NoWater, _) => "Needs water: bring a pipe".into(),
+            (Why::Cold, Some(i)) => format!("Needs a hotter fire: burn {i}"),
+            (Why::Cold, None) => "Needs a hotter fire: drive bellows beside it".into(),
+            (Why::NoInput, Some(i)) => format!("Needs {i}"),
+            (Why::NoInput, None) => "Needs something to work on".into(),
+            (Why::Full, Some(i)) => format!("Needs emptying: it is full of {i}"),
+            (Why::Full, None) => "Needs emptying: it is full".into(),
+            (Why::NoRecipe, _) => "Needs a recipe: open it and pick one".into(),
+            (Why::Hot, _) => "Needs cooling: a pipe with water on its side".into(),
+            (Why::NoVacuum, _) => "Needs a vacuum pump".into(),
+            (Why::WrongAir, _) => "Needs other air than this world has".into(),
+            (Why::NoSun, _) => "Needs more sun".into(),
+            (Why::NoMethane, _) => "Needs to touch liquid methane".into(),
+            (Why::NoGeyser, _) => "Needs to stand on a geyser".into(),
+            (Why::NoVent, _) => "Needs a hot vent within two blocks: follow the smoke in Europa's sea".into(),
+            (Why::Done, _) => "Needs a new spot: nothing is left to dig here".into(),
+            (Why::NoTurn, _) => "Needs turning: join its shaft to an engine".into(),
+            (Why::NoMould, _) => "Needs a mould to cast this in".into(),
+            (Why::More, i) => format!("Needs more {}", i.unwrap_or("of it")),
+            (Why::Wrong, i) => format!("Needs clearing: {} is no use in it", i.unwrap_or("what lies in it")),
+            (Why::Part, i) => format!("Needs a full {}", i.unwrap_or("one")),
+            (Why::NoAir, _) => "Needs air with more oxygen: nothing burns here".into(),
+            (Why::Held, _) => "Waits: a switch tells it to stand still".into(),
+        }
+    }
+}
+
+/// What the light on a machine shows, the same on every machine ([draft], one light language): green and still, it works; amber and slowly
+/// breathing, it waits its turn (for goods, room, a recipe, the sun, more power); red and blinking, it is stuck until someone comes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Sign {
+    Works,
+    Waits,
+    Stuck,
 }
 
 /// The share of its power under which a machine at work is `Why::Slow`.

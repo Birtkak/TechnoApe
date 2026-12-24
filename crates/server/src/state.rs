@@ -107,6 +107,7 @@ impl Server {
             storm_phase: None,
             dust_phase: Default::default(),
             vent_phase: Default::default(),
+            flood_phase: Default::default(),
             sleep_vote: None,
             sleeping: None,
             warp: 1,
@@ -122,6 +123,7 @@ impl Server {
             regions: None,
             made: 0,
             removed: 0,
+            sealed: f64::NEG_INFINITY,
             pours: Vec::new(),
             water_skipped: 0,
             air_ready: false,
@@ -167,6 +169,8 @@ impl Server {
             item_made: BTreeMap::new(),
             worked: None,
             factory: Default::default(),
+            alarms: Default::default(),
+            lights: Default::default(),
             matter_out: BTreeMap::new(),
             taken: BTreeMap::new(),
             taken_changed: Vec::new(),
@@ -191,6 +195,7 @@ impl Server {
             pipes: Default::default(),
             drills: Default::default(),
             drones: Default::default(),
+            avatars: Default::default(),
             rovers: Default::default(),
             ins: Default::default(),
             dials: Default::default(),
@@ -204,11 +209,14 @@ impl Server {
             diggers: Default::default(),
             silos: Default::default(),
             autos: Default::default(),
+            signals: Default::default(),
             rooms: Default::default(),
             suns: Default::default(),
+            gears: Default::default(),
             rooms_full: Default::default(),
             shots: Default::default(),
             lifters: Default::default(),
+            aways: Default::default(),
             findings: Vec::new(),
             carts: Vec::new(),
             cart_next: 0,
@@ -219,6 +227,8 @@ impl Server {
             ships: Vec::new(),
             sites: BTreeMap::new(),
             bags: BTreeMap::new(),
+            burns: BTreeMap::new(),
+            shards: Vec::new(),
             moored: BTreeMap::new(),
             tanks: BTreeMap::new(),
             flown: BTreeSet::new(),
@@ -342,10 +352,11 @@ impl Server {
         s.note_space(&save.edits);
         s.note_loaders(&save.edits);
         s.note_drones(&save.edits);
+        s.avatars = save.edits.iter().filter(|e| crate::avatars::is_pad(e.1)).map(|e| (key(e.0), None)).collect();
         s.note_rovers(&save.edits);
         s.note_bases(&save.edits);
         s.note_robots(&save.edits);
-        s.restore_robots(&save.robots);
+        s.restore_robots(&save.robots, &save.marks);
         s.restore_elevators(&save.edits, &save.elevators);
         // a multiblock that forms as it loads is a part and a furnace as one formed in play is
         let mut formed = save.edits.iter().filter(|e| engine::multiblocks::heart(e.1).is_some()).copied().collect();
@@ -469,15 +480,17 @@ impl Server {
         s.balloons = save.balloons.iter().filter(|b| s.world.rigid.get(b.0).is_some()).map(|&(body, flight, ridden)| balloons::Balloon::saved(body, flight, ridden)).collect();
         s.load_ships(&save.ships);
         s.load_holes(&save.holes);
+        s.load_faults(&save.faults);
         s.load_airships(&save.airships);
         s.load_yards(&save.yards);
         // (their frames before anyone steps: a client has them as it joins)
         let hung = s.hung();
         s.world.set_frames(&hung);
         s.load_cranes(&save.cranes);
-        s.load_rovers(&save.rovers);
+        s.load_rovers(&save.rovers, &save.crafts);
         s.load_carried(&save.carried);
         s.load_aims(&save.aims);
+        s.load_ends(&save.ends);
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
         // ground), and those the water slowed sink on (ADR 0396); a lava bomb keeps to the solver
         let bomb = engine::blocks::BLOCKS.id("lava bomb");
@@ -577,6 +590,7 @@ impl Server {
         // the dev heat gun's heat (ADR 0361 amended), kept under the world as loaded
         s.dev_heat = save.dev_heat.0.iter().copied().collect();
         s.dev_owed = save.dev_heat.1.iter().copied().collect();
+        s.restore_alarms(&save.alarms);
         s.loaded = Some(save);
         s
     }
@@ -628,7 +642,12 @@ impl Server {
         let edits = Vec::new();
         let mut players = self.absent.clone();
         for c in self.clients.iter().filter(|c| !c.player.name.is_empty()) {
-            players.insert(c.player.name.clone(), saved_in(c, &self.world));
+            let s = saved_in(c, &self.world);
+            players.insert(s.name.clone(), s);
+            // (the body of one who works through a player drone lies among the absent; what its player learnt goes with it)
+            if let Some(b) = players.get_mut(&c.player.name).filter(|_| c.avatar.is_some()) {
+                b.journal = engine::journal::JOURNAL.saved(&c.journal);
+            }
         }
         Save {
             version: save::VERSION,
@@ -679,6 +698,7 @@ impl Server {
             balloons: self.balloons_file(),
             ships: self.ships_file(),
             holes: self.holes_file(),
+            faults: self.faults_file(),
             airships: self.airships_file(),
             spans: self.span_list(),
             elevators: self.elevators_file(),
@@ -690,6 +710,9 @@ impl Server {
             carried: self.carried_file(),
             aims: self.aims_file(),
             weight: self.weigh_file(),
+            alarms: self.alarms_file(),
+            crafts: self.crafts_file(),
+            ends: self.ends_file(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {
@@ -699,6 +722,7 @@ impl Server {
                 v
             },
             robots: self.bots.save(self.tick),
+            marks: self.bots.marks.save(),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }
@@ -832,6 +856,10 @@ impl Server {
         if !holes.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&holes).unwrap());
         }
+        let faults = self.faults_file();
+        if !faults.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&faults).unwrap());
+        }
         // the works ([draft]): the rock the wells cooled, the liquefiers' tanks; a world without any keeps its hashes
         let works = self.works_file();
         if works != crate::save::Works::default() {
@@ -857,7 +885,7 @@ impl Server {
         // the rovers (ADR 0627), alike
         let rovers = self.rovers_file();
         if !rovers.is_empty() {
-            h = fnv(h, &postcard::to_allocvec(&rovers).unwrap());
+            h = fnv(h, &postcard::to_allocvec(&(rovers, self.crafts_file())).unwrap());
         }
         let carried = self.carried_file();
         if !carried.is_empty() {
@@ -867,6 +895,10 @@ impl Server {
         let aims = self.aims_file();
         if !aims.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&aims).unwrap());
+        }
+        let ends = self.ends_file();
+        if !ends.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&ends).unwrap());
         }
         let lifters = self.elevators_file();
         if lifters != crate::elevator::Saves::default() {

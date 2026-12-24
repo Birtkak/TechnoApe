@@ -69,7 +69,7 @@ fn a_windmill_turns_its_shaft_in_the_wind_and_settles_back_when_stopped() {
     let ax = if BLOCKS.get(s.world.block(bearing)).unwrap().turn == 0 { glam::IVec3::X } else { glam::IVec3::Y };
     let front = Block { pos: bearing.pos + ax, ..bearing };
     s.use_bearing(0, bearing, &mut Vec::new());
-    assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Chat(c) if c.starts_with("the windmill turns: 16 blades"))));
+    assert!(drain(&l[0]).iter().any(|m| m.told().is_some_and(|c| c.starts_with("The windmill turns. 16 blades"))));
     assert_eq!(s.world.block(front), AIR, "its hub is in the body");
     let id = s.mills[0].body;
     let rot0 = s.world.rigid.get(id).unwrap().rot;

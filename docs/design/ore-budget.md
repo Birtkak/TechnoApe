@@ -27,6 +27,9 @@ like every other body; so do the caves and every other thing generated. The dist
 rings gave; at generation 2 they are what a seed happens to give (seed 1, 4 km planet: tin 959 m, bog iron 309,
 banded iron 4,451, coal 1,672, lead 206).
 
+From generation 41 (the developer, 2026-12-24) the first tin vein and bog iron have a ring again (150 to 500 m) and the first lead
+pocket one of 200 to 700 m, wider where its rock is not there.
+
 Since 2026-12-18 (the developer: "every ore and cave and biome ... is purely completely random", only copper loosely
 near) nothing is kept off the spawn either: no ore keep-out, no cave keep-out; copper gravel's ring under 150 m
 is the one rule left. So that no one is stuck looking for an ore in a playtest, the kinds the ages need were made

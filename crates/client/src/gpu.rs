@@ -166,7 +166,9 @@ pub(crate) fn sea_runs(q: &[[u32; 2]]) -> Vec<SeaRun> {
         let [lo, hi] = match w[0] >> 28 {
             13 => [z - 2, z + 2],
             5 if w[1] >> 30 == 1 => told((w[1] & 0x3fff_ffff) as i32),
-            5 | 6 | 12 | 14 => told(w[1] as i32),
+            // (a lake's in 24 bits, the valley it lies in over them, engine `lake_word`)
+            12 => told((w[1] << 8) as i32 >> 8),
+            5 | 6 | 14 => told(w[1] as i32),
             _ => [z - 1, z],
         }
         .map(|c| c.clamp(-100, 100) as i8);
@@ -844,6 +846,18 @@ fn refl_share_sets_the_shader_and_falls_back_without_subgroups() {
     assert!(plain.contains("const REFL_SHARE: u32 = 0u;") && !plain.contains("quadSwap"));
 }
 
+/// The shader's slow waves and floods are the engine's (`engine::swell`, `engine::floods`): what floats lies on what is drawn.
+#[test]
+fn the_slow_waves_and_floods_are_the_engines() {
+    let w = include_str!("shader_water.wgsl");
+    let rows = engine::swell::TRAINS.map(|t| format!("vec4f({:.2}, {:.1}, {:.2}, {:.1})", t[0], t[1], t[2], t[3])).join(", ");
+    assert!(w.contains(&format!("array<vec4f, 4>({rows})")), "{rows}");
+    assert!(w.contains(&format!("smoothstep(b.w, b.w + {:.1}, far)", engine::floods::SLOPE_M)));
+    assert!(include_str!("shader_vertex.wgsl").contains(&format!("const FLOODS: u32 = {}u;", 2 * engine::floods::VALLEYS)));
+    // (what the cull lets them reach)
+    assert!(include_str!("shader_cull.wgsl").contains(&format!("const CULL_SWELL: f32 = {:.1};", engine::swell::MOST + engine::floods::MOST)));
+}
+
 /// A wind sea's bands move at its own body's gravity (ADR 0255): the band loop's counter is not the body, so the
 /// deep-water speed is read once before it (it was `g.waves[bi].x` inside, the band's number standing for the body:
 /// Terra's bands 1-3 ran at other bodies' gravity, 0 for one without a sea).
@@ -942,7 +956,7 @@ fn a_body_past_fifteen_survives_every_packer_and_shader() {
     assert!(vertex.contains("bodies: array<Body, MAX_BODIES>,") && vertex.contains("far: array<vec4f, MAX_BODIES>,") && vertex.contains("eclipse: array<vec4u, 4>,"));
     assert!(include_str!("overlay.wgsl").contains(&format!("bodies: array<Body, {MAX_BODIES}>,")), "overlay.wgsl's copy of the globals");
     let (bands, rings) = (engine::bodies::BANDS, engine::bodies::RINGS);
-    assert!(vertex.contains(&format!("giants: array<Giant, {MAX_GIANTS}>,")) && vertex.contains(&format!("bands: array<vec4f, {bands}>, rings: array<vec4f, {rings}>, ring_col: array<vec4f, {rings}>,")), "a giant's arrays");
+    assert!(vertex.contains(&format!("giants: array<Giant, {MAX_GIANTS}>,")) && vertex.contains(&format!("bands: array<vec4f, {bands}>, rings: array<vec4f, {rings}>, ring_col: array<vec4f, {rings}>, ring_more: array<vec4f, {rings}>,")), "a giant's arrays");
     // (wgpu's default uniform binding, which the device asks for)
     assert!(std::mem::size_of::<Globals>().is_multiple_of(16) && std::mem::size_of::<Globals>() <= 65536, "{}", std::mem::size_of::<Globals>());
     let all = [vertex, include_str!("shader_light.wgsl"), include_str!("shader.wgsl"), include_str!("shader_water.wgsl"), include_str!("shader_sky_fx.wgsl"), include_str!("shader_models.wgsl"), include_str!("post.wgsl")];
@@ -1252,6 +1266,11 @@ pub(crate) struct Globals {
     /// The wind seas (ADR 0255, water.rs `Sea`), by slot: x its surface gravity, m/s^2, y its cells a face edge, z its
     /// first layer in `waves_tex` (ADR 0359: `Sea::place`'s block), w 1 once a cell came and it holds a block (0: a flat sea).
     pub(crate) waves: [[f32; 4]; MAX_BODIES],
+    /// The slow waves of the nearest world of lakes (engine `swell`): x the height they run to now, m, y its radius, m, z its slot (-1:
+    /// none), w the world's clock of the hour, s (a shot's too, so that what floats lies on them); and what stands in its valleys (engine
+    /// `floods`), two rows each: xyz its mouths in the body's frame, w how far it has risen and how far from a mouth it stays level, m.
+    pub(crate) swell: [f32; 4],
+    pub(crate) floods: [[f32; 4]; 2 * engine::floods::VALLEYS],
     /// The comet (ADR 0633, engine `comets`), directions in the camera's frame: xyz its head, w its brightness (0: none); the
     /// ends of its thin and its broad tail; a shooting star's head, w its brightness, and its trail's end.
     pub(crate) comet: [[f32; 4]; 5],
@@ -1273,17 +1292,27 @@ pub(crate) struct GiantGpu {
     pub(crate) at: [f32; 4],
     /// Its aurora's brightness, how many bands and how many rings it has, and its ovals' latitude (radians; 9: none).
     pub(crate) look: [f32; 4],
-    /// How torn its bands are, how strong its eddies, the sides of its north pole's jet, 0.
+    /// How torn its bands are, how strong its eddies, the sides of its north pole's jet, how far its ovals have drifted (radians).
     pub(crate) wind: [f32; 4],
-    /// Its great storm: longitude, latitude, half its length and height, radians (0: none), and its colours.
+    /// Its great storm: longitude, latitude, half its length and height, radians (0: none), and its colours. In their
+    /// w: the clouds' clock (fresh eddies a whole number), how far the arms have turned (radians), its wind in m/s.
     pub(crate) storm: [f32; 4],
     pub(crate) eye: [f32; 4],
     pub(crate) arms: [f32; 4],
     pub(crate) collar: [f32; 4],
+    /// Its bands' colours, w the wind to the east in their middles, m/s.
     pub(crate) bands: [[f32; 4]; engine::bodies::BANDS],
-    /// Its rings: inner and outer radius over its own, optical depth, grain; and their colours.
+    /// Its rings: inner and outer radius over its own, optical depth, grain; their colours, w the share of fine dust; and half their
+    /// thickness in radii, how clumped, how strong their spokes, how far the clumps have gone round (turns).
     pub(crate) rings: [[f32; 4]; engine::bodies::RINGS],
     pub(crate) ring_col: [[f32; 4]; engine::bodies::RINGS],
+    pub(crate) ring_more: [[f32; 4]; engine::bodies::RINGS],
+    /// Its northern magnetic pole in its axes, which its aurora lies round, w how many of its rings are thick (they stand first), and that light's colour.
+    pub(crate) pole: [f32; 4],
+    pub(crate) glow: [f32; 4],
+    /// How its rings go round: turns a second at its own radius, the clock (s, to `RING_CLOCK`), how strongly they light its night, and
+    /// the outer edge of the flat ones in its radii.
+    pub(crate) ring_go: [f32; 4],
 }
 /// The balls whose shade is traced anew each frame (`Globals::sk_balls`).
 pub(crate) const SK_BALLS: usize = 8;
@@ -1523,6 +1552,8 @@ pub(crate) struct Gpu {
     pub(crate) capture: Option<wgpu::Buffer>,
     pub(crate) adapter_name: String,
     pub(crate) backend: String,
+    /// The rocks between the worlds.
+    pub(crate) rocks: crate::rocks::RocksGpu,
 }
 
 /// The compiled pipelines kept on disk between runs (`cache/pipelines-<adapter>.bin`): the driver's own disk cache
@@ -2243,11 +2274,13 @@ impl Gpu {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D3,
-            format: wgpu::TextureFormat::Rg8Unorm,
+            // (halves, not bytes: between bytes a sampler may give bytes, and what stands near is then in steps)
+            format: wgpu::TextureFormat::Rg16Float,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        queue.write_texture(noise_tex.as_image_copy(), &crate::weather::cloud_noise(), wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(n * 2), rows_per_image: Some(n) }, size);
+        let noise: Vec<u16> = crate::weather::cloud_noise().into_iter().map(crate::weather::half_of).collect();
+        queue.write_texture(noise_tex.as_image_copy(), bytemuck::cast_slice(&noise), wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(n * 4), rows_per_image: Some(n) }, size);
         let cloud_noise = noise_tex.create_view(&Default::default());
         let warp_view = warp_view(&device, &queue);
         let sea_blocks = (device.limits().max_texture_array_layers / 6).min(SEA_BLOCKS_MAX);
@@ -2698,6 +2731,7 @@ impl Gpu {
         });
         // (after the sea's: the same fragment shader, from the cache)
         let water_pipeline = liquid("vs_water", "fs_water", None, false, GreaterEqual);
+        let rocks = crate::rocks::RocksGpu::new(&device, &queue, pc);
         let up = crate::upscale::Upscale::new(&maker, format, pc);
         let fsr = Default::default();
         let dlss = crate::dlss::Kept::new(&adapter);
@@ -2756,6 +2790,7 @@ impl Gpu {
             far_buf,
             ecl_buf,
             fx_pipeline,
+            rocks,
             shade_pipeline,
             mquads,
             mpieces,
@@ -3058,6 +3093,8 @@ mod sea_grid_tests {
             (of(5, 0, 1 << 30 | 9 * 4096), [9, 9]),
             (of(5, 0, -4097i32 as u32), [-2, -1]),
             (of(12, 0, 3 * 4096 + 5), [3, 4]),
+            (of(12, 0, 1 << 30 | 2 << 24 | 3 * 4096 + 5), [3, 4]),
+            (of(12, 0, 2 << 24 | (-4097i32 as u32 & 0xff_ffff)), [-2, -1]),
             (of(13, 5, 0), [3, 7]),
         ] {
             assert_eq!(sea_span(&sea_runs(&q), 0), span, "{q:x?}");

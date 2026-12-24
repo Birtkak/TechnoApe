@@ -1,0 +1,33 @@
+# How the game tells the player something
+
+**Status:** in the game. The rule for every system, old and new. Decision: "One way to tell the player something" in
+[`../decisions/player-and-feel.md`](../decisions/player-and-feel.md).
+
+Players of a small game cannot look up a guide, so each system says itself what to do next. Every text has one place:
+
+| What is told | Where | Code |
+|---|---|---|
+| What players type, answers to commands, who joins or leaves, deaths, sleep | The chat | `Server::say`, `ToClient::Chat` |
+| Something just happened, or a press was refused | A card at the bottom left | `engine::notice::Notice`, `Client::tell` (one player), `Server::announce` (all) |
+| Why a machine stands still | The panel of the machine looked at, as what it needs next | `engine::factory::Why::needs` |
+| The player's own body: hunger, cold, heat, bad air, a suit running empty, radiation | A card before it hurts, and one as it turns deadly | `engine::vitals::Unwell`, `Harm::says` |
+| A tool that will not do | A card as the dig begins | `engine::edit::wrong_tool` |
+| What to do next | The goal card at the right: the journal's next entry, where the thing is made and what it takes | `client::book::card` |
+| Something far away, or an overview | A view, a row or a card on the map; never a new screen | [`navigation.md`](navigation.md) |
+| How something works | A page of the journal, and a Ponder guide where it has to be built | `data/journal.toml`, [`journal.md`](journal.md) |
+| A big moment, or a list that stays (a lift-off, a hull leak) | Its own panel, and then no card about the same | `client::liftoff`, `hud::danger` |
+
+## A card
+
+- **Title:** what is the matter, 32 letters at most. **Below it:** what to do, one line of 60 letters at most.
+  Leave the second line out when there is nothing to do.
+- Plain words, and no number the player cannot act on (no thrust, no tonnes).
+- `about` is a word for its subject. A new card about the same replaces the old one, so a held key or a retry never piles cards up.
+- `Tone`: `Info`, `Good`, `Care` (refused, or something needs you), `Bad` (danger). Danger stays longest.
+- At most three show at once. All of them can be read back in the opened chat (T).
+
+## A new system ships with
+
+1. A reason from `Why` for every way its machine can stand still, or a new one with its words in `Why::needs`.
+2. A journal page (or its things on a page there is), and a guide if it is built from several blocks.
+3. No line of its own in the chat.

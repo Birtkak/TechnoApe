@@ -143,6 +143,8 @@ pub struct Entry {
     pub age_over: Option<(String, String)>,
     /// What to have along or built before it, and how many: the page's and the goal card's list ("BRING"). Gates nothing.
     pub bring: Vec<(u16, u16)>,
+    /// Further blocks and items its text is about, which tick nothing: the guide key on one opens this page ([draft]).
+    pub explains: Vec<u16>,
 }
 
 impl Entry {
@@ -165,7 +167,7 @@ pub struct Group {
 }
 
 /// Columns of the shelf the entries without a place of their own stand on.
-pub const SHELF: i32 = 10;
+pub const SHELF: i32 = 12;
 
 /// Unplaced entries (`at` below zero) go on the shelf: rows of `SHELF` under their age's, in list order.
 fn shelve(entries: &mut [Entry]) {
@@ -208,6 +210,8 @@ struct Row {
     begins: Option<String>,
     #[serde(default)]
     bring: Vec<(String, u16)>,
+    #[serde(default)]
+    explains: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -306,6 +310,7 @@ impl Journal {
                 }),
             };
             let bring = r.bring.iter().map(|(n, k)| items.named(n).filter(|_| *k > 0).map(|i| (i, *k)).ok_or(at(format!("bring '{n}': an item or block there is, one or more")))).collect::<Result<_, _>>()?;
+            let explains = r.explains.iter().map(|n| items.named(n).ok_or(at(format!("explains '{n}': data/items.toml has no block or item of that name")))).collect::<Result<_, _>>()?;
             if let Some(p) = r.at {
                 if p[0] < 0 || p[1] < 0 {
                     return Err(at(format!("at {p:?}: a column and a row from 0")));
@@ -314,7 +319,7 @@ impl Journal {
                     return Err(at(format!("at {p:?}: '{}' stands there", o.name)));
                 }
             }
-            entries.push(Entry { name: r.name.clone(), was: r.was.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]), main: r.main, age_over, bring });
+            entries.push(Entry { name: r.name.clone(), was: r.was.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]), main: r.main, age_over, bring, explains });
         }
         shelve(&mut entries);
         Ok(Journal { have: ticked_by(&entries), at: ticked_at(&entries), entries, groups: f.group })
@@ -387,7 +392,7 @@ impl Journal {
                 at: [-1, -1],
                 main: false,
                 age_over: None,
-                bring: Vec::new(),
+                bring: Vec::new(), explains: Vec::new(),
             });
         }
         shelve(&mut self.entries);
@@ -456,6 +461,27 @@ mod tests {
     fn the_file_loads() {
         let j = &*JOURNAL;
         assert!(j.entries.len() >= 5, "a handful of entries");
+    }
+
+    /// No machine stands there unexplained (the developer: nobody can look this game up): each has a page of the file's, not only its recipe's.
+    #[test]
+    fn every_machine_has_a_page() {
+        let j = &*JOURNAL;
+        let told: std::collections::HashSet<u16> = (j.entries.iter().filter(|e| e.age != "recipes"))
+            .flat_map(|e| e.explains.iter().copied().chain(e.icon).chain(e.known_by.iter().filter_map(|t| if let Trigger::Have(i) = t { Some(*i) } else { None })))
+            .collect();
+        let name = |m: u16| ITEMS.name(m).to_string();
+        let mut machines: Vec<String> = crate::recipes::RECIPES.furnaces.iter().map(|f| f.block).chain(crate::power::MACHINES.rows.iter().map(|m| m.block)).map(name).collect();
+        // (a machine of many blocks by the block that is placed for it)
+        machines.extend(crate::multiblocks::MULTIBLOCKS.rows.iter().map(|p| format!("{} interface", p.name)).filter(|n| ITEMS.named(n).is_some()));
+        machines.sort();
+        machines.dedup();
+        // a formed or lit twin is explained by the block that is placed
+        let formed = |n: &str| crate::multiblocks::MULTIBLOCKS.named(n).is_some();
+        let placed = |n: &str| ITEMS.named(n).filter(|i| BLOCKS.get(*i).is_none_or(|d| d.drops.is_none_or(|x| x == *i)));
+        // (a developer's tool is nobody's to look up)
+        let bare: Vec<&String> = machines.iter().filter(|n| !formed(n) && !n.starts_with("dev ")).filter(|n| placed(n).is_some_and(|i| !told.contains(&i))).collect();
+        assert!(bare.is_empty(), "no journal page explains {bare:?}: add them to `explains` of the page that does");
     }
 
     /// Every made item has its recipe's page after the file's entries: the workbench's names its inputs and

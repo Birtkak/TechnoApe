@@ -1,9 +1,6 @@
 //! The server's messages, taken each frame.
 use super::*;
 
-/// How fast a mass driver's pack is drawn leaving, m/s (`Event::Shot`): quick, and still followed by eye.
-const SHOT_V: f32 = 90.0;
-
 impl App {
     /// Everything the server sent since the last frame, and this client's own move sent back; false when the game ended or
     /// started again with it.
@@ -89,7 +86,14 @@ impl App {
                         if s.hit == Some(now) && m.id != self.globe.id && self.world.frame_at(self.me.pos) == 0 {
                             self.audio.play("hurt", Some(DVec3::from_array(m.pos)), 1.0, 1.0, false);
                         }
-                        self.seen.insert(m.id, s);
+                        // (aboard this player's ship it is drawn where it is in there: both go hundreds of metres a second between two worlds)
+                        let was = self.seen.get(&m.id).and_then(|s| s.deck);
+                        let deck = self.aboard.filter(|a| a.1.elapsed().as_secs_f64() < 0.3).and_then(|a| Some((a.0, self.world.rigid.get(a.0)?))).and_then(|(id, b)| {
+                            let p = b.to_local(DVec3::from_array(m.pos));
+                            let inside = p.cmpgt(DVec3::splat(-1.0)).all() && p.cmplt(b.dims.as_dvec3() + 1.0).all();
+                            inside.then(|| (id, was.filter(|w| w.0 == id).map_or(p, |w| w.2), p))
+                        });
+                        self.seen.insert(m.id, crate::looks::Seen { deck, ..s });
                     }
                 }
                 Recv::Msg(ToClient::Looks(v)) => self.worn = v.into_iter().collect(),
@@ -165,8 +169,8 @@ impl App {
                     let was = self.seat.is_some();
                     (self.seat, self.seat_told) = (s.filter(|_| self.got_out.is_none()), s);
                     // just lain down on a bed: the look turned along it, head to feet, and up at the sky, and the sleep
-                    // panel open (only once the server has laid the ape down; it closes when the ape gets up)
-                    if let (false, Some(d), Some((at, _))) = (was, self.lies(), s) {
+                    // panel open (only once the server has laid the ape down; it closes when the ape gets up; a ship's bed has its own word: `berthed`)
+                    if let (false, Some(d), Some((at, _)), None) = (was, self.lies(), s, self.berth) {
                         let up = phys::up(&self.world, at);
                         let f = phys::tangent(self.me.fwd, up, self.me.fwd);
                         self.turn += f.cross(d).dot(up).atan2(f.dot(d));
@@ -200,6 +204,7 @@ impl App {
                     let r = self.airships.entry(body).or_default();
                     (r.burn, r.turned) = (burn.min(8) as f32 / 8.0, turned);
                 }
+                Recv::Msg(ToClient::Burns(v)) => self.burns.extend(v.into_iter().map(|(id, b)| (id, b.min(8) as f32 / 8.0))),
                 Recv::Msg(ToClient::LiftOff(t)) => self.told_liftoff(t),
                 Recv::Msg(ToClient::Danger(d)) => self.endangered(d),
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
@@ -265,13 +270,16 @@ impl App {
                             let v = Vec3::from(*dir);
                             self.fx.play(fx::id("sparks"), &a);
                             if v != Vec3::ZERO {
-                                self.fx.play(fx::id("cargo shot"), &fx::At { v: v * SHOT_V, p: a.p + v * 0.6, ..a }.flung());
+                                self.throws.push(crate::pods::Throw::out(*at, v.as_dvec3()));
                                 self.audio.play("cable.melt", p, 1.0, 0.7, false);
-                                self.audio.play("boiler.burst", p, 0.6, 1.8, false);
+                                self.audio.play("driver.shot", p, 0.6, 1.8, false);
                             } else {
-                                self.fx.play(fx::id("cargo caught"), &fx::At { p: a.p + a.axes[0] * 6.0, ..a });
-                                self.audio.play("land", p, 1.0, 0.7, false);
+                                self.throws.push(crate::pods::Throw::into(*at));
                             }
+                        }
+                        // and one a ship overhead caught
+                        if let engine::events::Event::Aboard { ship, at } = e {
+                            self.throws.push(crate::pods::Throw::aboard(*ship, *at));
                         }
                         // lightning ([draft]): its bolt from the clouds, a flash over the land and thunder as late as it is far
                         if let engine::events::Event::Strike { at, from } = e {
@@ -324,7 +332,7 @@ impl App {
                                 self.fx.start_scaled("impact fireball", &here, 0.6, fire);
                             }
                             let loud = crate::liftoff::crash_loud(*speed, far);
-                            self.audio.play("boiler.burst", Some(self.world.block_centre(*at)), 1.0, 0.7, false);
+                            self.audio.play("ship.crash", Some(self.world.block_centre(*at)), 0.5 + 0.5 * (*speed / 60.0).min(1.0), 1.0, false);
                             self.audio.play("thunder", None, loud, 0.6, false);
                             self.liftoff.crashed(loud, Instant::now());
                         }
@@ -387,17 +395,11 @@ impl App {
                 Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
                 Recv::Msg(ToClient::FarSky { body, t, air }) => self.far_sky.take(body, t, air),
                 Recv::Msg(ToClient::QuietVents(v)) => self.world.quiet = v.into_iter().collect(),
-                // a prospecting strike's answer (ADR 0138): a line an ore, and the knock rings higher the nearer the nearest; its
-                // way shows on the compass in the ore's colour for `PROSPECT_WAY_S` (ADR 0242)
+                // a prospecting strike's answer (ADR 0138): a card with the way there (`notices`), and the knock rings higher the nearer the nearest
                 Recv::Msg(ToClient::Prospect { ore, reach, finds }) => {
-                    let until = self.start.elapsed().as_secs_f64() + crate::play::PROSPECT_WAY_S;
-                    let colour = |e: &str| engine::ore::SOUGHT.iter().find(|s| s.gives == e).map_or([1.0, 0.72, 0.25], |s| s.colour);
-                    self.prospect_way = finds.first().and_then(|f| Some((f.way?.0 as f64, until, colour(&f.ore))));
                     let off = finds.first().map(|f| f.way.map_or(0.0, |w| w.1 as f32).hypot(f.down as f32) / reach.max(1) as f32);
                     self.audio.play("knap", Some(self.struck_at), 1.0, off.map_or(0.85, |d| 1.5 - 0.4 * d.min(1.0)), false);
-                    for line in prospect_lines(&ore, reach, &finds) {
-                        self.chat_line(line);
-                    }
+                    self.prospected(&ore, reach, &finds);
                 }
                 // Furnace window and fires (ADR 0141): the model's `working` state plays while burning.
                 Recv::Msg(ToClient::Furnace { at, f }) => {
@@ -427,6 +429,11 @@ impl App {
                         self.set_menu(Some(Menu::Drill));
                     }
                 }
+                // an automatic switch's page, and what the switches hold ([draft], `signals`)
+                Recv::Msg(ToClient::Signal(t)) => self.signal_told(t),
+                Recv::Msg(ToClient::Held(news)) => for (b, held) in news {
+                    if held { self.signals.held.insert(b) } else { self.signals.held.remove(&b) };
+                },
                 // a screen used ([draft]): its panel opens; once a second after, its reading while it is open
                 Recv::Msg(ToClient::Screen { at, open, reading }) => {
                     // (mission control is on the map: its readings here are not asked for)
@@ -454,12 +461,15 @@ impl App {
                 }
                 // the ship a yard's cranes build (ADR 0626)
                 Recv::Msg(ToClient::Slipway { body, lo, dims, cells }) => self.slips.told(body, lo, dims, cells),
-                Recv::Msg(ToClient::Voyage { to, eta }) => self.voyage = Some((to, eta, Instant::now())),
+                Recv::Msg(ToClient::Voyage { to, eta, pace, pods }) => self.voyage = Some((to, eta, Instant::now(), pace, pods)),
+                Recv::Msg(ToClient::Berth(b)) => self.berthed(b),
                 // a yard's store (ADR 0616): its chest's window, which stands in no cell here
                 Recv::Msg(ToClient::Opened { at, by, aboard }) => {
                     if self.menu.is_none() {
                         if aboard.is_some_and(|a| BLOCKS.get(a.1).is_some_and(|d| d.window.as_deref() == Some("workbench"))) {
                             self.bench = Some(at);
+                        } else if aboard.is_some_and(|a| engine::recipes::RECIPES.furnace(a.1).is_some()) {
+                            self.furnace = Some((at, Default::default()));
                         } else {
                             self.chest = Some((at, vec![None; engine::items::CHEST_SLOTS]));
                         }
@@ -469,10 +479,16 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
+                Recv::Msg(ToClient::Signs(v)) => {
+                    v.iter().for_each(|(b, s)| self.models.set_at_work(*b, *s == Some(engine::factory::Sign::Works)));
+                    self.glints.told(v);
+                }
+                Recv::Msg(ToClient::Alarms(v)) => self.alarms.list = v,
                 Recv::Msg(ToClient::Tethers(v)) => {
                     self.world.set_frames(&v);
                     self.models.tethers.told(v, std::time::Instant::now());
                 }
+                Recv::Msg(ToClient::Aways(v)) => self.models.tethers.away(v, std::time::Instant::now()),
                 Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),
                 // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
                 Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
@@ -502,6 +518,7 @@ impl App {
                 Recv::Msg(ToClient::Carts { seen, gone }) => self.told_carts(seen, gone),
                 Recv::Msg(ToClient::Drone(t)) => self.told_drone(t),
                 Recv::Msg(ToClient::Drones(v)) => self.told_drones(v),
+                Recv::Msg(ToClient::Avatar(t)) => self.told_avatar(t),
                 Recv::Msg(ToClient::Rovers { seen, gone }) => self.told_rovers(seen, gone),
                 // the flying robots ([draft])
                 Recv::Msg(ToClient::Robots { seen, gone, plans }) => self.robots.told(&self.world, seen, gone, plans),
@@ -683,6 +700,8 @@ impl App {
                     }
                 }
                 // a body lighter or heavier by what was dug: it pulls so
+                // what this player copied, in hand now
+                Recv::Msg(ToClient::Plan(p)) => self.print_copied(p),
                 Recv::Msg(ToClient::Mass { body, kg }) => {
                     if let Some(b) = self.world.bodies.get(body as usize) {
                         b.set_gone(kg);
@@ -731,6 +750,12 @@ impl App {
                         eprintln!("[technoape] data: the server's rows refused, the rows before stay: {e}");
                     }
                 }
+                Recv::Msg(ToClient::Needs { at, why }) => {
+                    if self.sensed.cable == Some(at) {
+                        self.world.told_needs = why.map(|(w, item)| (at, w, item));
+                    }
+                }
+                Recv::Msg(ToClient::Notice(n)) => self.notice(n),
                 Recv::Msg(ToClient::Chat(text)) => {
                     for line in text.lines() {
                         // (with stderr kept in F1's ring, `chat_line` puts it there already)

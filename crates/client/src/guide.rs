@@ -755,7 +755,9 @@ impl App {
     /// Enter in the journal's or the guides' search: the first it found opens.
     pub(crate) fn find_first(&mut self) {
         self.search_on = false;
-        if self.menu == Some(Menu::Book) {
+        if self.menu == Some(Menu::Prints) {
+            self.prints_enter();
+        } else if self.menu == Some(Menu::Book) {
             if let Some(&k) = self.book.found().first() {
                 self.book.find.clear();
                 self.book_go(k);
@@ -819,8 +821,18 @@ impl App {
         }
         if self.guide_holding().is_some_and(|f| f >= 1.0) {
             self.guide.hold = None;
-            let name = self.guide_target().and_then(|t| self.guide.guides.of(&t).map(|g| g.name.clone()));
-            self.guide_open(&name.unwrap_or_default());
+            let target = self.guide_target();
+            let name = target.as_ref().and_then(|t| self.guide.guides.of(t).map(|g| g.name.clone()));
+            // (looked at in the world, a thing with no guide opens its page of the journal)
+            let page = target.filter(|_| name.is_none() && self.menu.is_none()).and_then(|t| engine::items::ITEMS.named(&t)).and_then(crate::book::entry_of);
+            match page {
+                Some(k) => {
+                    self.set_menu(Some(Menu::Book));
+                    self.book.drag = None;
+                    self.book_go(k);
+                }
+                None => self.guide_open(&name.unwrap_or_default()),
+            }
         }
         if self.guide.open.is_none() {
             return;
@@ -1182,8 +1194,12 @@ impl App {
             return None;
         }
         self.guide.guides.of(engine::items::ITEMS.name(item))?;
-        let key = settings::ACTS.iter().position(|d| d.key == "guide").and_then(|k| self.settings.binds[k].iter().flatten().next().map(|b| b.label()))?;
-        Some(format!("Hold {key} to ponder"))
+        Some(format!("Hold {} to ponder", self.guide_key_name()?))
+    }
+
+    /// The guide key's name, if it has one.
+    pub(crate) fn guide_key_name(&self) -> Option<String> {
+        settings::ACTS.iter().position(|d| d.key == "guide").and_then(|k| self.settings.binds[k].iter().flatten().next().map(|b| b.label()))
     }
 }
 

@@ -123,7 +123,7 @@ fn a_patch_is_lit_by_its_heart_alone() {
 /// A model drawn standing is turned, never mirrored: a roof's hangs from the top of its cell, a wall's stands out of +x.
 #[test]
 fn a_standing_model_hangs_and_leans_out() {
-    let cave = |at: At| Cave { at, way: Way::Pocket, share: 1.0, tall: 1, deep: 0.0, bodies: vec![], light: [0.0; 3], model: Some("x".into()) };
+    let cave = |at: At| Cave { at, way: Way::Pocket, share: 1.0, tall: 1, deep: 0.0, bodies: vec![], light: [0.0; 3], wet: false, under: 0.0, rooted: false, model: Some("x".into()) };
     let v = glam::Vec3::new;
     // a face at the foot, edges along x and up
     let face = vec![([v(0.5, 0.0, 0.5), v(0.1, 0.0, 0.0), v(0.0, 0.4, 0.0)], [0, 0, 1, 1])];

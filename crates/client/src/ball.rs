@@ -13,11 +13,15 @@ const DARK: [f32; 4] = [0.05, 0.07, 0.1, 0.88];
 /// The ball's radius and the height of one of its rows, px.
 const R: f32 = 56.0;
 const ROW: f32 = 4.0;
-/// A hold's tile and the space between two.
-const TILE: f32 = 34.0;
+/// A hold's tile, wide and high, and the space between two.
+const TILE: f32 = 74.0;
+const HIGH: f32 = 46.0;
 const GAP: f32 = 4.0;
 /// The ball's foot over the screen's: clear of the health and hunger bars and the core's sign over them.
 const FOOT: f32 = 172.0;
+/// How high over the screen's foot the ball and its words end, and how far they reach to a side.
+const TOP: f32 = FOOT + 2.0 * R + 24.0;
+const WIDE: f32 = R + 16.0;
 /// The holds' foot: they stand where the hotbar does, which a hand-flown ship puts away, as its number keys are theirs.
 const HOLDS_FOOT: f32 = 22.0;
 
@@ -32,6 +36,20 @@ fn sign(h: Hold) -> ([&'static str; 7], [f32; 4]) {
         Hold::RadialIn => (["...#...", "...#...", ".......", "##.#.##", ".......", "...#...", "...#..."], blue),
         Hold::Normal => (["...#...", "..#.#..", "..#.#..", ".#...#.", ".#.#.#.", "#.....#", "#######"], pink),
         Hold::Antinormal => (["#######", "#.....#", ".#.#.#.", ".#...#.", "..#.#..", "..#.#..", "...#..."], pink),
+    }
+}
+
+/// A hold in a word of the way it looks along the flight: under its sign, for who does not know what "antinormal" is (the developer's list of
+/// 2026-12-24, number 6). The name other games give it stands over the ball.
+fn word(h: Hold) -> &'static str {
+    match h {
+        Hold::Still => "Still",
+        Hold::Prograde => "Ahead",
+        Hold::Retrograde => "Back",
+        Hold::RadialOut => "Up",
+        Hold::RadialIn => "Down",
+        Hold::Normal => "Left",
+        Hold::Antinormal => "Right",
     }
 }
 
@@ -54,8 +72,12 @@ fn draw_sign(p: &mut Paint, h: Hold, x: f32, y: f32, px: f32, dim: f32) {
     }
 }
 
+/// Over the ball while the ship flies itself: to another world, into its orbit, down to land.
+const ITSELF: &str = "Computer flies";
+
 /// The ball, the holds under it and the held one's name over it, for a ship at `rot` going at `v`, its cockpit looking `nose` in its own cells.
-fn draw(p: &mut Paint, hold: Hold, rot: DQuat, nose: DVec3, v: DVec3, up: DVec3) {
+/// `hold` is None while its computer flies: nothing is held then, and the holds are dimmed.
+fn draw(p: &mut Paint, hold: Option<Hold>, rot: DQuat, nose: DVec3, v: DVec3, up: DVec3) {
     let wide = HOLDS.len() as f32 * (TILE + GAP) - GAP;
     let (x0, y1) = (((p.w - wide) / 2.0).round(), p.h - HOLDS_FOOT);
     let (cx, cy) = ((p.w / 2.0).round(), p.h - FOOT - R);
@@ -93,17 +115,25 @@ fn draw(p: &mut Paint, hold: Hold, rot: DQuat, nose: DVec3, v: DVec3, up: DVec3)
     for (x, w) in [(-22.0, 14.0), (8.0, 14.0), (-2.0, 4.0)] {
         p.rect(cx + x, cy - 2.0, w, 4.0, AMBER, 0);
     }
-    let name = hold.name();
+    let name = hold.map_or(ITSELF, |h| h.name());
     p.text(((p.w - hud::text_width(name)) / 2.0).round(), cy - R - LINE, name, LINE_C);
     for (k, h) in HOLDS.iter().enumerate() {
-        let (x, y) = (x0 + k as f32 * (TILE + GAP), y1 - TILE);
-        if *h == hold {
-            p.rect(x - 2.0, y - 2.0, TILE + 4.0, TILE + 4.0, CYAN, 0);
+        let (x, y) = (x0 + k as f32 * (TILE + GAP), y1 - HIGH);
+        if Some(*h) == hold {
+            p.rect(x - 2.0, y - 2.0, TILE + 4.0, HIGH + 4.0, CYAN, 0);
         }
-        p.rect(x, y, TILE, TILE, DARK, 0);
-        draw_sign(p, *h, x + TILE - 12.0, y + TILE / 2.0, 2.0, if *h == Hold::Still || h.way(v, up).is_some() { 1.0 } else { 0.35 });
-        p.text(x + 2.0, y + 2.0, &(k + 1).to_string(), LINE_C);
+        p.rect(x, y, TILE, HIGH, DARK, 0);
+        let dim = if hold.is_some() && (*h == Hold::Still || h.way(v, up).is_some()) { 1.0 } else { 0.35 };
+        draw_sign(p, *h, x + TILE / 2.0, y + 13.0, 2.0, dim);
+        p.text(x + 4.0, y + 4.0, &(k + 1).to_string(), LINE_C);
+        let w = word(*h);
+        p.text((x + (TILE - hud::text_width(w)) / 2.0).round(), y + HIGH - 20.0, w, [LINE_C[0], LINE_C[1], LINE_C[2], LINE_C[3] * dim.max(0.5)]);
     }
+}
+
+/// Whether text from the left that ends at `right` comes under the ball on a screen `w` px wide.
+fn reaches(w: f32, right: f32) -> bool {
+    w / 2.0 - WIDE - 8.0 < right
 }
 
 impl App {
@@ -112,9 +142,15 @@ impl App {
         self.helm.is_some_and(|h| h.steer.is_some())
     }
 
+    /// How high the closed chat must end to stay off the ball on a screen `w` px wide: on a narrow one it ran over it.
+    pub(crate) fn ball_lift(&self, w: f32) -> Option<f32> {
+        (self.steers() && reaches(w, crate::hud::chat_right())).then_some(crate::hud::chat_over(TOP + 8.0))
+    }
+
     pub(crate) fn ball_draw(&self, p: &mut Paint) {
         let Some((h, hold)) = self.helm.as_ref().and_then(|h| Some((h, h.steer?))) else { return };
         let Some(b) = self.world.rigid.get(h.body) else { return };
+        let hold = (crate::ways::by_hand(h) && h.leg.is_none()).then_some(hold);
         draw(p, hold, b.rot, DVec3::from_array(h.nose), DVec3::from_array(h.way.map(f64::from)), self.world.up_at(b.pos));
     }
 }
@@ -133,14 +169,34 @@ mod tests {
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
             for (rot, sky) in [(DQuat::IDENTITY, 1.0), (DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2), 0.5), (DQuat::from_rotation_x(std::f64::consts::PI), 0.0)] {
                 let mut p = Paint::new(w, h);
-                draw(&mut p, Hold::Retrograde, rot, DVec3::X, DVec3::new(30.0, 80.0, 5.0), DVec3::Z);
+                draw(&mut p, Some(Hold::Retrograde), rot, DVec3::X, DVec3::new(30.0, 80.0, 5.0), DVec3::Z);
                 assert!((share(&p) - sky).abs() < 0.03, "{rot}: {}", share(&p));
                 let (top, foot) = p.out.iter().fold((f32::MAX, 0.0f32), |(a, b), r| (a.min((1.0 - r.xy[3]) / 2.0 * h), b.max((1.0 - r.xy[1]) / 2.0 * h)));
                 assert!(top >= crate::ways::UNDER_STRIP && foot <= h - HOLDS_FOOT + 2.5, "{w} x {h}: {top} to {foot}");
+                assert!(top >= h - TOP, "the chat ends over it: {top} of {h}");
                 assert!(p.out.len() < 400, "{}", p.out.len());
             }
         }
         assert!(HOLDS.iter().all(|h| sign(*h).0.iter().all(|r| r.len() == 7) && hud::text_width(h.name()) < 260.0));
+        assert!(hud::text_width(ITSELF) < 260.0);
+        assert!(HOLDS.iter().all(|h| hud::text_width(word(*h)) <= TILE - 8.0));
+        // the words say where each looks: flying ahead (x) with up over one (z), y is to the left
+        for (h, way) in [(Hold::Prograde, DVec3::X), (Hold::Retrograde, -DVec3::X), (Hold::RadialOut, DVec3::Z), (Hold::RadialIn, -DVec3::Z), (Hold::Normal, DVec3::Y), (Hold::Antinormal, -DVec3::Y)] {
+            assert!(h.way(DVec3::X * 80.0, DVec3::Z).unwrap().distance(way) < 1e-9, "{}", word(h));
+        }
+        // the chat ran over it at 1280, and has room beside it at 1920
+        assert!(reaches(1280.0, hud::chat_right()) && !reaches(1920.0, hud::chat_right()));
+    }
+
+    /// While the computer flies no hold is lit: it said "Prograde" while the ship braked the other way.
+    #[test]
+    fn no_hold_is_lit_while_the_computer_flies() {
+        let lit = |hold| {
+            let mut p = Paint::new(1280.0, 720.0);
+            draw(&mut p, hold, DQuat::IDENTITY, DVec3::X, DVec3::new(30.0, 80.0, 5.0), DVec3::Z);
+            p.out.iter().filter(|r| r.colour == CYAN && r.glyph == 0 && (r.xy[2] - r.xy[0]) / 2.0 * 1280.0 > TILE).count()
+        };
+        assert_eq!((lit(Some(Hold::Prograde)), lit(None)), (1, 0));
     }
 
     /// Seen without the game: `BALL=file.ppm` draws it over a dark ground, tipped over a third of a turn.
@@ -149,7 +205,7 @@ mod tests {
         let Ok(to) = std::env::var("BALL") else { return };
         let (w, h) = (400usize, 420usize);
         let mut p = Paint::new(w as f32, h as f32);
-        draw(&mut p, Hold::Retrograde, DQuat::from_rotation_y(1.9) * DQuat::from_rotation_z(0.4), DVec3::X, DVec3::new(-60.0, 20.0, 25.0), DVec3::Z);
+        draw(&mut p, Some(Hold::Retrograde), DQuat::from_rotation_y(1.9) * DQuat::from_rotation_z(0.4), DVec3::X, DVec3::new(-60.0, 20.0, 25.0), DVec3::Z);
         let mut px = vec![[0.12f32, 0.14, 0.18]; w * h];
         for r in p.out.iter().filter(|r| r.glyph == 0) {
             let (x0, x1) = ((r.xy[0] + 1.0) / 2.0 * w as f32, (r.xy[2] + 1.0) / 2.0 * w as f32);

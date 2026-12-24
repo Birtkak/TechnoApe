@@ -530,6 +530,46 @@ gradient = [[0.0, "lamp light"], [0.4, "copper light"], [1.0, "copper dark"]]
 glow = 3.0
 noise = { strength = 1.5, scale = 2.0, speed = 1.0 }
 
+# an ice volcano (engine vents.rs `ice_vents`): slush thrown up, slow to come down in a weak pull, and the frost that boils off it
+[[effect]]
+name = "slush fountain"
+rate = 21
+start = "cone"
+angle = 16
+speed = [7.0, 14.0]
+gravity = 0.35
+drag = 0.15
+ground = "die"
+life = [3.0, 6.0]
+size = [0.35, 0.95]
+look = "square"
+gradient = [[0.0, "ice slush white"], [0.5, "ice slush light"], [1.0, "ice slush shade"]]
+spin = 2.0
+
+[[effect]]
+name = "slush mist"
+rate = 9
+start = "box"
+box = [6.0, 1.0, 6.0]
+speed = [0.4, 1.6]
+up = 5.0
+gravity = 0.0
+rise = 1.2
+spread = 1.4
+drag = 0.3
+life = [7.0, 11.0]
+size = [6.0, 11.0]
+size_curve = [[0.0, 0.5], [0.3, 1.3], [1.0, 3.5]]
+shrink = 0.1
+look = "square"
+face = "puff"
+gradient = [[0.0, "ice slush white"], [1.0, "ice slush light"]]
+noise = { strength = 1.6, scale = 8.0, speed = 0.3 }
+
+[[group]]
+name = "slush eruption"
+rows = ["slush mist", "slush fountain"]
+
 [[group]]
 name = "eruption"
 rows = ["ash plume", "lava fountain", "eruption glow"]
@@ -1338,37 +1378,6 @@ noise = { strength = 0.8, scale = 5.0, speed = 0.4 }
 name = "rocket exhaust"
 rows = ["rocket flame", "rocket smoke"]
 
-# a mass driver's pack off its rail, straight away till it is a speck (its speed the client's `SHOT_V`)
-[[effect]]
-name = "cargo shot"
-count = 1
-start = "point"
-speed = [0.0, 0.0]
-gravity = 0.0
-ground = "none"
-life = [5.0, 5.0]
-size = [0.9, 0.9]
-shrink = 0.1
-look = "model"
-model = "supply pod"
-face = "flight"
-
-# and one coming down into the cargo catcher, from 6 m over it
-[[effect]]
-name = "cargo caught"
-count = 1
-start = "point"
-speed = [0.0, 0.0]
-gravity = 1.0
-ground = "none"
-life = [1.0, 1.0]
-size = [0.7, 0.7]
-shrink = 0.1
-look = "model"
-model = "supply pod"
-face = "tumble"
-spin = 0.5
-
 # A ship's engines ([draft], crates/client/src/rigid.rs `exhaust`). A flame's row gives only the colours along it, from the bell to its end, and its
 # glow: the fire is laid as cubes each frame (`plume`), so its other numbers do nothing.
 [[effect]]
@@ -1436,6 +1445,33 @@ look = "square"
 face = "puff"
 gradient = [[0.0, "lamp light"], [0.06, "marble"], [1.0, "stone light"]]
 
+# What comes into the air fast ([draft], crates/client/src/entry.rs): the colours of its fire from the white hot air before it to the end of its tail (laid as
+# cubes each frame, as an engine's), and the smoke it leaves hanging
+[[effect]]
+name = "entry fire"
+count = 1
+life = [0.1, 0.1]
+size = [1.0, 1.0]
+look = "square"
+gradient = [[0.0, "lamp light"], [0.1, "fire light"], [0.22, "fire lit"], [0.48, "fire"], [1.0, "fire shade"]]
+glow = 1.4
+
+[[effect]]
+name = "entry smoke"
+count = 1
+start = "point"
+speed = [0.3, 1.5]
+gravity = 0.0
+drag = 1.0
+wind = 0.4
+life = [4.0, 6.0]
+size = [2.6, 3.6]
+size_curve = [[0.0, 0.9], [0.3, 1.5], [1.0, 2.8]]
+shrink = 0.2
+look = "square"
+face = "puff"
+gradient = [[0.0, "copper light"], [0.15, "stone lit"], [1.0, "stone light"]]
+
 # a rover's back wheels on dry loose ground (ADR 0627): its own grains thrown up behind
 [[effect]]
 name = "wheel dust"
@@ -1452,3 +1488,114 @@ size = [0.03, 0.08]
 shrink = 0.5
 look = "debris"
 spin = 6.0
+
+# Under Europa's ice (crates/client/src/ocean.rs): the smallest life, a spark each, adrift round the eye, and the black smoke of a hot vent.
+[[effect]]
+name = "sea spark"
+count = 1
+start = "point"
+speed = [0.0, 0.25]
+gravity = 0.0
+drag = 0.5
+wind = 0.0
+ground = "stop"
+life = [4.0, 8.0]
+size = [0.02, 0.05]
+size_curve = [[0.0, 0.0], [0.3, 1.0], [0.8, 1.0], [1.0, 0.0]]
+noise = { strength = 0.25, scale = 3.0, speed = 0.15 }
+glow = 1.6
+look = "square"
+gradient = [[0.0, "glaze green r7"], [0.5, "heavy ice lit"], [1.0, "glaze green r6"]]
+
+[[effect]]
+name = "vent smoke"
+count = 1
+start = "cone"
+speed = [0.7, 1.2]
+angle = 14.0
+gravity = 0.0
+drag = 0.35
+rise = 0.25
+wind = 0.0
+ground = "stop"
+life = [4.0, 6.5]
+size = [0.28, 0.42]
+size_curve = [[0.0, 0.5], [0.3, 1.2], [1.0, 3.0]]
+noise = { strength = 0.3, scale = 1.6, speed = 0.3 }
+shrink = 0.2
+look = "square"
+face = "puff"
+gradient = [[0.0, "stone dark"], [1.0, "stone shade"]]
+
+# --- Machines at work ([draft] Machines that look alive; tools/model-motion.py says which plays which) ---
+# A diesel's exhaust: thin dark puffs, gone within some metres; not a chimney's column, there are many of them.
+[[effect]]
+name = "exhaust"
+rate = 5
+start = "point"
+speed = [0.0, 0.15]
+up = 1.4
+gravity = 0.0
+rise = 0.4
+spread = 0.12
+drag = 0.8
+wind = 0.25
+life = [1.2, 2.4]
+size = [0.08, 0.14]
+size_curve = [[0.0, 0.6], [0.5, 1.8], [1.0, 2.6]]
+shrink = 0.3
+look = "square"
+face = "puff"
+gradient = [[0.0, "coal lit"], [0.5, "basalt light"], [1.0, "stone"]]
+noise = { strength = 0.6, scale = 0.6, speed = 0.8 }
+
+# A joint made: a few white sparks that jump off it.
+[[effect]]
+name = "weld"
+count = 9
+start = "cone"
+angle = 65
+speed = [1.0, 2.4]
+drag = 0.4
+ground = "die"
+life = [0.25, 0.55]
+size = [0.014, 0.024]
+look = "square"
+face = "flight"
+gradient = [[0.0, "blue lamp light"], [0.3, "lamp light"], [1.0, "copper light"]]
+glow = 5.0
+
+# What a cutter takes off a turning bar: short bright curls that fall.
+[[effect]]
+name = "swarf"
+rate = 12
+start = "cone"
+angle = 40
+dir = [0.0, 0.5, -1.0]
+speed = [0.4, 1.0]
+gravity = 0.8
+drag = 0.8
+ground = "die"
+life = [0.4, 0.8]
+size = [0.014, 0.026]
+shrink = 0.3
+look = "square"
+gradient = [[0.0, "lamp light"], [0.25, "copper light"], [1.0, "copper"]]
+
+# A press lets its oil's pressure go as it opens.
+[[effect]]
+name = "press puff"
+count = 8
+start = "point"
+speed = [0.3, 0.8]
+gravity = 0.0
+rise = 0.4
+spread = 0.3
+drag = 2.0
+life = [0.4, 0.9]
+size = [0.05, 0.09]
+size_curve = [[0.0, 0.6], [1.0, 2.0]]
+shrink = 0.4
+look = "square"
+face = "puff"
+gradient = [[0.0, "snow light"], [1.0, "stone light"]]

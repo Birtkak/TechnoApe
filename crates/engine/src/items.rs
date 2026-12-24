@@ -3,6 +3,7 @@
 //! everything that holds things is one: the ape (the hotbar's 9, the worn pack's slot, the rows it opens) and
 //! a pile on the ground (4). One rule moves a stack between any two slots (`shift`), on the server and in the
 //! client's prediction alike.
+use crate::notice::{Notice, Tone};
 use crate::blocks::BLOCKS;
 use crate::world::Block;
 use serde::{Deserialize, Serialize};
@@ -292,16 +293,6 @@ pub fn suit_worn(slots: &[Slot]) -> Option<(usize, Suit)> {
     slots.get(k).copied().flatten().and_then(|s| ITEMS.get(s.item)?.suit).map(|s| (k, s))
 }
 
-/// Charge hook (sun panels, base power): up to `j` J into the worn suit's battery; returns the J taken.
-pub fn charge(slots: &mut [Slot], j: f64) -> f64 {
-    let Some((k, s)) = suit_worn(slots).filter(|(_, s)| s.drive.is_none()) else { return 0.0 };
-    let st = slots[k].as_mut().unwrap();
-    let (air, have) = suit_left(&s, st.payload);
-    let took = j.max(0.0).min(s.battery_j - have);
-    st.payload = suit_payload(&s, air, have + took);
-    took
-}
-
 /// The worn suit's tank filled from the oxygen tank in slot `hand` (its row's `breathes`): what the suit lacks drawn
 /// from what is left in the tank (its payload the grams drawn), and a tank drawn dry is its empty one. Returns the kg
 /// moved and whether the tank emptied; None without a suit worn and short of air, or a tank with some in hand.
@@ -457,6 +448,8 @@ pub const FIRE: &str = "fire";
 pub const SPARK: &str = "spark";
 /// The kind of a hoe (simple farming, ADR 0285): no block names it either; the place button tills with it.
 pub const HOE: &str = "hoe";
+/// The kind of a tool that digs what every kind digs (`Tool::kind` None).
+pub const ALL: &str = "all";
 /// The item a fire tool's light uses up.
 pub const TINDER: &str = "tinder";
 
@@ -601,6 +594,12 @@ pub fn hard_rock(d: &crate::blocks::Def) -> bool {
     d.tool.as_deref() == Some("pick") && !d.loose
 }
 
+/// Whether a stack is built into what holds it (the player drone's arm, `avatar`): it never leaves its slot, nor wears.
+pub fn fixed(s: Slot) -> bool {
+    static ARM: std::sync::LazyLock<Option<u16>> = std::sync::LazyLock::new(|| ITEMS.named(crate::avatar::ARM));
+    s.is_some_and(|s| Some(s.item) == *ARM)
+}
+
 /// The tool a stack is, if it is one.
 pub fn tool(s: Option<Stack>) -> Option<&'static Tool> {
     ITEMS.get(s?.item)?.tool.as_ref()
@@ -610,6 +609,13 @@ pub fn tool(s: Option<Stack>) -> Option<&'static Tool> {
 /// carried ([draft]), else it is as good as a bare hand.
 pub fn tool_at(slots: &[Slot], k: usize) -> Option<&'static Tool> {
     tool(slots.get(k).copied().flatten()).filter(|t| t.draws == 0.0 || steam_worn(slots).is_some_and(|s| s.1 > 0.0)).filter(|t| t.watts == 0.0 || pack_carried(slots).is_some())
+}
+
+/// What to tell of the powered tool in slot `k` that has nothing to run on (`tool_at` takes it for a bare hand); None: it runs, or needs nothing.
+pub fn spent(slots: &[Slot], k: usize) -> Option<Notice> {
+    let t = tool(slots.get(k).copied().flatten()).filter(|_| tool_at(slots, k).is_none())?;
+    let (title, todo) = if t.draws > 0.0 { ("The drill has no steam", "Wear a steam tank filled beside a running boiler") } else { ("The tool has no charge", "Carry a battery pack filled at a charging bench") };
+    Some(Notice::new(Tone::Care, "tool", title, todo))
 }
 
 /// What the blocks `dug` with `t` take: a steam tool's seconds of the steam worn a block, a battery tool's watts for each
@@ -647,6 +653,40 @@ pub fn charge_pack(s: &mut Stack, j: f64) -> f64 {
     moved
 }
 
+/// The suit stack `s` is, while its battery is one that power fills (the lunar armour runs on helium-3, `refuel`).
+fn wired_suit(s: Stack) -> Option<Suit> {
+    ITEMS.get(s.item)?.suit.filter(|x| x.drive.is_none())
+}
+
+/// How full the battery a charging bench can fill in `s` is, 0 to 1: a pack's or a suit's; None for any other stack.
+pub fn battery_share(s: Stack) -> Option<f64> {
+    match wired_suit(s) {
+        Some(x) => Some(suit_left(&x, s.payload).1 / x.battery_j),
+        None => Some(charge_left(s)? / ITEMS.get(s.item)?.battery?),
+    }
+}
+
+/// Up to `j` J from a charging bench into the pack or the suit `s`, never past full: the joules it took.
+pub fn charge(s: &mut Stack, j: f64) -> f64 {
+    let Some(x) = wired_suit(*s) else { return charge_pack(s, j) };
+    let (air, have) = suit_left(&x, s.payload);
+    let took = j.max(0.0).min(x.battery_j - have);
+    s.payload = suit_payload(&x, air, have + took);
+    took
+}
+
+/// `s` with its battery's charge told to the kilojoule: what an open window need be sent again for.
+pub fn by_the_kilojoule(s: Stack) -> Stack {
+    match wired_suit(s) {
+        Some(x) => {
+            let (air, have) = suit_left(&x, s.payload);
+            Stack { payload: suit_payload(&x, air, (have / 1000.0).floor() * 1000.0), ..s }
+        }
+        None if charge_left(s).is_some() => Stack { payload: s.payload / 1000, ..s },
+        None => s,
+    }
+}
+
 /// The battery pack a battery tool draws on ([draft]): the first with charge left in the hotbar, the ape's rows or the offhand.
 pub fn pack_carried(slots: &[Slot]) -> Option<usize> {
     usable(slots).chain([OFFHAND]).find(|&k| slots.get(k).copied().flatten().and_then(charge_left).is_some_and(|j| j > 0.0))
@@ -660,6 +700,10 @@ pub fn left(s: Option<Stack>) -> Option<u16> {
 /// One dig's wear on the tool in `slot`: true when that was its last and it is gone (ADR 0047), leaving in the
 /// slot one of what its row `leaves` (a metal tool's stick), else nothing; the caller's ledger counts both.
 pub fn wear(slot: &mut Slot) -> bool {
+    // (a drone's own arm does not wear)
+    if fixed(*slot) {
+        return false;
+    }
     let Some(s) = slot.as_mut().filter(|s| tool(Some(**s)).is_some()) else { return false };
     s.payload += 1;
     if left(Some(*s)) == Some(0) {
@@ -721,10 +765,10 @@ impl Items {
                 (None, None) => None,
                 (Some(kind), Some(head)) => {
                     let m = f.material.iter().find(|m| &m.name == head).ok_or(format!("item '{}': no material '{head}' for its head", r.name))?;
-                    if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == FIRE || kind == SPARK || kind == HOE) || r.stack != 1 {
-                        return Err(format!("item '{}': a tool is one of {:?}, \"{FIRE}\", \"{SPARK}\" or \"{HOE}\", and stacks by one", r.name, crate::blocks::TOOLS));
+                    if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == FIRE || kind == SPARK || kind == HOE || kind == ALL) || r.stack != 1 {
+                        return Err(format!("item '{}': a tool is one of {:?}, \"{FIRE}\", \"{SPARK}\", \"{HOE}\" or \"{ALL}\", and stacks by one", r.name, crate::blocks::TOOLS));
                     }
-                    Some(Tool { kind: Some(kind.clone()), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None, draws: m.draws, watts: m.watts, metal: m.metal })
+                    Some(Tool { kind: Some(kind.clone()).filter(|k| k != ALL), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None, draws: m.draws, watts: m.watts, metal: m.metal })
                 }
                 _ => return Err(format!("item '{}': a tool names both its kind and its head", r.name)),
             };
@@ -1048,6 +1092,9 @@ pub fn stacks(item: u16, n: u32) -> impl Iterator<Item = Stack> {
 /// same item as many as it has room for (the rest stay); a whole stack onto another item swaps the two. False
 /// when nothing moved: an empty `from`, `n` of 0 or more than it holds, a part onto another item, a full stack.
 pub fn rule(from: &mut Slot, to: &mut Slot, n: u16) -> bool {
+    if fixed(*from) || fixed(*to) {
+        return false;
+    }
     let Some(f) = *from else { return false };
     if n == 0 || n > f.n {
         return false;
@@ -1448,9 +1495,9 @@ mod tests {
             let reached = d.flame || tools.iter().any(|t| t.takes(d));
             assert!(reached != d.later, "{}: a tool takes it {reached}, later {}", d.name, d.later);
         }
-        // every tool is of one kind (ADR 0331: the hand axe, every kind at once, is gone), so none digs faster
+        // every tool but the player drone's own is of one kind (ADR 0331: the hand axe, every kind at once, is gone), so none digs faster
         // a block that names another kind; the first tools, of flint, are grade 1 and faster than hands
-        assert!(tools.iter().all(|t| t.kind.is_some()), "a tool of every kind");
+        assert!(ITEMS.defs.iter().filter(|d| d.name != crate::avatar::ARM).filter_map(|d| d.tool.as_ref()).all(|t| t.kind.is_some()), "a tool of every kind");
         assert!(ITEMS.named("hand axe").is_none());
         for n in ["flint pick", "flint axe", "flint shovel", "flint knife"] {
             let t = ITEMS.get(ITEMS.named(n).unwrap()).unwrap().tool.as_ref().unwrap();
@@ -1503,7 +1550,9 @@ mod tests {
         let mut s = vec![None; SLOTS];
         (s[0], s[1]) = (it("steam drill"), it("steel pick"));
         assert!(tool_at(&s, 0).is_none() && tool_at(&s, 1).is_some(), "no steam worn");
+        assert_eq!(spent(&s, 0).unwrap().title, "The drill has no steam", "and it is said");
         s[WORN] = it("steam tank");
+        assert!(spent(&s, 0).is_none() && spent(&s, 1).is_none());
         let (drill, pick) = (tool_at(&s, 0).unwrap(), tool_at(&s, 1).unwrap());
         let rubble = BLOCKS.get(BLOCKS.id("granite rubble")).unwrap();
         assert!(drill.fits(rubble) && !pick.fits(rubble) && !drill.fits(BLOCKS.get(BLOCKS.id("log")).unwrap()));
@@ -1639,7 +1688,7 @@ mod tests {
             n += 1;
         }
         assert!((599..=601).contains(&n), "{n} s");
-        assert_eq!(charge(&mut s, 1e6), 0.0, "no battery");
+        assert_eq!(charge(s[WEAR_AT + 1].as_mut().unwrap(), 1e6), 0.0, "no battery");
         s[0] = it("helium-3", 40);
         assert_eq!((refuel(&mut s, 0), s[0]), (Some(40), None));
         s[0] = it("helium-3", 40);

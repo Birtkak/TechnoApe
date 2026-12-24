@@ -3,6 +3,7 @@
 //! body loses when it hits something solid, in any direction, whatever the pull. Hunger falls with the
 //! player's own physics steps, faster walking and with every block dug. Full hunger heals, empty hunger
 //! hurts, to death (ADR 0210: food exists). The client only draws what the server sends.
+use crate::notice::{Notice, Tone};
 use crate::phys::{self, Input};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
@@ -99,7 +100,7 @@ impl Harm {
     pub fn death(self, name: &str) -> String {
         match self {
             Harm::Vacuum => format!("{name} boiled in the vacuum"),
-            Harm::Crush => format!("{name} was crushed by the air"),
+            Harm::Crush => format!("{name} was crushed by the pressure"),
             Harm::LowO2 => format!("{name} suffocated in thin air"),
             Harm::HighO2 => format!("{name} was poisoned by oxygen"),
             Harm::Co2 => format!("{name} choked on carbon dioxide"),
@@ -107,6 +108,24 @@ impl Harm {
             Harm::Smoke => format!("{name} choked on smoke"),
             Harm::Scald => format!("{name} was cooked by the air"),
             Harm::NoO2 => format!("{name} suffocated: no oxygen in that air"),
+        }
+    }
+
+    /// What the player it begins to hurt in air of `pa` is told: what is the matter, and what to do.
+    pub fn says(self, l: Level, pa: f64) -> (&'static str, &'static str) {
+        match self {
+            // (little oxygen in air as heavy as home's: a fire or a crowd used it up)
+            Harm::LowO2 if pa > 70e3 => ("The air here is used up", "Go outside, or let fresh air in"),
+            Harm::Vacuum => ("There is no air here", "Get inside, or put on a space suit"),
+            Harm::Crush => ("The pressure crushes you", "Get back up, or wear a suit that holds it"),
+            Harm::LowO2 if l == Level::Deadly => ("The air is too thin to live in", "Go lower, or put on a space suit"),
+            Harm::LowO2 => ("The air is thin: hard to breathe", "Go lower, or put on a space suit"),
+            Harm::NoO2 => ("There is no oxygen in this air", "Put on a space suit, or get inside"),
+            Harm::HighO2 => ("Too much oxygen in this air", "Go outside, or put on a space suit"),
+            Harm::Co2 => ("Stale air: you are choking", "Go outside, or open the room and let air in"),
+            Harm::Narcosis => ("The heavy air makes you drowsy", "Go higher up, or put on a space suit"),
+            Harm::Smoke => ("Smoke: you are choking", "Get out, then open the roof over the fire"),
+            Harm::Scald => ("The air burns your skin", "Get out of it, or wear a hard suit"),
         }
     }
 }
@@ -195,18 +214,95 @@ pub struct AirClock {
     /// How its heat burns the skin (`scald`), read with it.
     pub hot: Option<Level>,
     pub age: u32,
-    /// How thin the air was when its player was last told (`thin`).
-    pub told: Option<Level>,
+    /// How bad each harm was when its player was last told (`worse`), and the steps since it was that bad.
+    pub told: [Option<Level>; HARMS],
+    pub past: [u32; HARMS],
 }
 
+/// A harm gone or milder this long, s, is told again when it comes back: air round a mark does not repeat its card.
+const TOLD_S: f64 = 30.0;
+
 impl AirClock {
-    /// What to tell a player whose air has just grown thin, or deadly thin: health alone went down, unexplained.
-    pub fn thin(&mut self, harms: &[(Harm, Level)]) -> Option<&'static str> {
-        let none = harms.iter().any(|h| h.0 == Harm::NoO2);
-        let now = harms.iter().find(|h| matches!(h.0, Harm::LowO2 | Harm::NoO2)).map(|h| h.1);
-        let worse = now > self.told;
-        self.told = now;
-        now.filter(|_| worse).map(|l| if none { "There is no oxygen in this air" } else if l == Level::Deadly { "The air is too thin to live in" } else { "The air is thin: hard to breathe" })
+    /// The harm to tell a player of, whose air has just grown bad or worse: health alone went down, unexplained. Once a step. The worst of those
+    /// new, and none while a worse one goes on: they count as told with it.
+    pub fn worse(&mut self, harms: &[(Harm, Level)]) -> Option<(Harm, Level)> {
+        let worst = harms.iter().map(|h| h.1).max();
+        let mut new = None;
+        for k in 0..HARMS {
+            let now = harms.iter().find(|h| h.0 as usize == k).copied();
+            let level = now.map(|h| h.1);
+            if level >= self.told[k] {
+                if level > self.told[k] && new.is_none() && level == worst {
+                    new = now;
+                }
+                (self.told[k], self.past[k]) = (level, 0);
+            } else {
+                self.past[k] += 1;
+                if self.past[k] as f64 * phys::DT >= TOLD_S {
+                    (self.told[k], self.past[k]) = (level, 0);
+                }
+            }
+        }
+        new
+    }
+}
+
+/// What a body is told of itself before it dies of it: hunger, cold, heat, a suit running empty, radiation. Each once as it comes and once as it
+/// turns deadly, and again only after it was well past it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Unwell {
+    hunger: u8,
+    cold: u8,
+    hot: u8,
+    air: u8,
+    battery: u8,
+    rays: u8,
+}
+
+/// How a body stands (`Unwell::told`): hunger points, core C, the share left of the air and of the battery of the suit worn (each None while the body
+/// does not live from it: what was told stands), and the dose, mSv.
+#[derive(Clone, Copy, Debug)]
+pub struct State {
+    pub hunger: f64,
+    pub core: f64,
+    pub air: Option<f64>,
+    pub battery: Option<f64>,
+    pub msv: f64,
+}
+
+/// The core under which a body is told it grows cold, and over which hot, C: a degree or so before harm.
+const COLD_TOLD: f64 = 35.8;
+const HOT_TOLD: f64 = 39.0;
+
+impl Unwell {
+    pub fn told(&mut self, s: &State) -> Vec<Notice> {
+        // (how bad `v` is, bad when small: 0 to 2; it is better again only `gap` past a mark)
+        let low = |was: u8, v: f64, marks: [f64; 2], gap: f64| {
+            let past = |k: usize| v <= marks[k] + if was as usize > k { gap } else { 0.0 };
+            if past(1) { 2 } else if past(0) { 1 } else { 0 }
+        };
+        let mut out = Vec::new();
+        let mut step = |was: &mut u8, now: u8, about: &str, says: [(&str, &str); 2]| {
+            if now > *was {
+                let (title, todo) = says[now as usize - 1];
+                out.push(Notice::new(if now == 2 { Tone::Bad } else { Tone::Care }, about, title, todo));
+            }
+            *was = now;
+        };
+        let hunger = low(self.hunger, s.hunger, [SPRINT_FLOOR, 0.0], 1.0);
+        step(&mut self.hunger, hunger, "hunger", [("You are hungry", "Eat something: until then you cannot sprint"), ("You are starving", "Eat now, or you die")]);
+        let cold = low(self.cold, s.core, [COLD_TOLD, HYPO], 0.5);
+        step(&mut self.cold, cold, "cold", [("You are getting cold", "Stand by a fire, get indoors or wear warmer clothes"), ("You are freezing", "Get to a fire or indoors now, or you die")]);
+        let hot = low(self.hot, -s.core, [-HOT_TOLD, -STROKE], 0.5);
+        step(&mut self.hot, hot, "cold", [("You are getting too hot", "Find shade or water, and stay away from fire"), ("Heat stroke", "Get out of the heat now, or you die")]);
+        let air = s.air.map_or(self.air, |v| low(self.air, v, [0.25, 0.08], 0.05));
+        step(&mut self.air, air, "suit", [("A quarter of your air is left", "Right-click with an oxygen tank to fill the suit"), ("Your air is almost gone", "Fill it from an oxygen tank or get inside now")]);
+        let battery = s.battery.map_or(self.battery, |v| low(self.battery, v, [0.25, 0.001], 0.05));
+        step(&mut self.battery, battery, "battery", [("Your suit's battery runs low", "Turn back: empty, it no longer warms or cools you"), ("Your suit's battery is empty", "Get inside, and fill it at a charging bench")]);
+        let p = &*crate::radiation::RAD;
+        let rays = low(self.rays, -s.msv, [-0.7 * p.sick_msv, -p.sick_msv], 0.1 * p.sick_msv);
+        step(&mut self.rays, rays, "rays", [("Radiation builds up in you", "Get under 2 m of rock, and stay there for days"), ("You have radiation sickness", "Stay under 2 m of rock until it fades")]);
+        out
     }
 }
 
@@ -651,11 +747,59 @@ mod tests {
     }
 
     #[test]
-    fn thin_air_is_told_once_as_it_comes_and_once_as_it_turns_deadly() {
-        let (thin, dead) = ([(Harm::LowO2, Level::Hard)], [(Harm::LowO2, Level::Deadly)]);
+    fn bad_air_is_told_once_as_it_comes_and_once_as_it_turns_deadly() {
+        let (thin, dead, stale) = ((Harm::LowO2, Level::Hard), (Harm::LowO2, Level::Deadly), (Harm::Co2, Level::Hard));
         let mut k = AirClock::default();
-        let told: Vec<bool> = [&[][..], &thin, &thin, &dead, &dead, &thin, &[], &thin, &[(Harm::Co2, Level::Deadly)]].iter().map(|h| k.thin(h).is_some()).collect();
-        assert_eq!(told, [false, true, false, true, false, false, false, true, false]);
+        let told: Vec<Option<Harm>> = [&[][..], &[thin], &[thin], &[dead], &[dead, stale], &[thin, stale], &[], &[thin]].iter().map(|h| k.worse(h).map(|w| w.0)).collect();
+        assert_eq!(told, [None, Some(Harm::LowO2), None, Some(Harm::LowO2), None, None, None, None], "a milder one does not hide the deadly, and one that flickers is not told again");
+        for _ in 0..(TOLD_S / phys::DT) as usize + 1 {
+            assert_eq!(k.worse(&[]), None);
+        }
+        assert_eq!(k.worse(&[thin]), Some(thin), "gone for long, it is news again");
+        assert_eq!(AirClock::default().worse(&[stale, dead]).unwrap().0, Harm::LowO2, "the worst of two that come at once");
+    }
+
+    #[test]
+    fn a_body_is_told_what_it_lacks_before_it_dies_of_it() {
+        let well = State { hunger: 20.0, core: CORE, air: Some(1.0), battery: Some(1.0), msv: 0.0 };
+        let mut u = Unwell::default();
+        assert!(u.told(&well).is_empty());
+        let mut titles = |s: State| u.told(&s).into_iter().map(|n| n.title).collect::<Vec<_>>();
+        assert_eq!(titles(State { hunger: 6.0, ..well }), ["You are hungry"]);
+        assert!(titles(State { hunger: 5.0, ..well }).is_empty(), "said once");
+        assert_eq!(titles(State { hunger: 0.0, ..well }), ["You are starving"]);
+        assert!(titles(State { hunger: 5.0, ..well }).is_empty());
+        assert_eq!(titles(State { hunger: 0.0, ..well }), ["You are starving"], "a bite, and starving again");
+        assert!(titles(well).is_empty());
+        assert_eq!(titles(State { hunger: 6.0, ..well }), ["You are hungry"], "and again the next time");
+        assert_eq!(titles(State { core: 35.7, ..well }), ["You are getting cold"]);
+        assert!(titles(State { core: 36.0, ..well }).is_empty() && titles(State { core: 35.7, ..well }).is_empty(), "round the mark it is quiet");
+        assert_eq!(titles(State { core: HYPO - 0.1, ..well }), ["You are freezing"]);
+        assert_eq!(titles(State { core: STROKE + 0.1, ..well }), ["Heat stroke"]);
+        assert_eq!(titles(State { air: Some(0.2), ..well }), ["A quarter of your air is left"]);
+        assert_eq!(titles(State { air: Some(0.05), battery: Some(0.2), ..well }), ["Your air is almost gone", "Your suit's battery runs low"]);
+        assert!(titles(State { air: None, battery: None, ..well }).is_empty(), "not living from it");
+        assert!(titles(State { air: Some(0.05), battery: Some(0.2), ..well }).is_empty(), "and that is no news after");
+        assert_eq!(titles(State { msv: crate::radiation::RAD.sick_msv, ..well }), ["You have radiation sickness"]);
+    }
+
+    /// A card's words fit it (`notice::TITLE`, `notice::TODO`).
+    #[test]
+    fn what_a_body_is_told_fits_a_card() {
+        use crate::notice::{TITLE, TODO};
+        let fits = |t: &str, d: &str| assert!(t.chars().count() <= TITLE && d.chars().count() <= TODO, "{t} / {d}");
+        for h in [Harm::Vacuum, Harm::Crush, Harm::LowO2, Harm::HighO2, Harm::Co2, Harm::Narcosis, Harm::Smoke, Harm::Scald, Harm::NoO2] {
+            [(Level::Hard, 1e4), (Level::Deadly, 1e4), (Level::Hard, 1e5)].map(|(l, pa)| h.says(l, pa)).iter().for_each(|w| fits(w.0, w.1));
+        }
+        for k in [0.0, 1.0] {
+            let bad = |a: f64, b: f64| a + (b - a) * k;
+            for core in [bad(COLD_TOLD, HYPO), bad(HOT_TOLD, STROKE)] {
+                let s = State { hunger: bad(SPRINT_FLOOR, 0.0), core, air: Some(bad(0.25, 0.0)), battery: Some(bad(0.25, 0.0)), msv: crate::radiation::RAD.sick_msv * bad(0.7, 1.0) };
+                let v = Unwell::default().told(&s);
+                assert_eq!(v.len(), 5, "{v:?}");
+                v.iter().for_each(|n| fits(&n.title, &n.todo));
+            }
+        }
     }
 
     /// Radiation (`radiation`): under `sick_msv` no harm; over it a point each `sick_s`, over `deadly_msv` each
@@ -1142,12 +1286,11 @@ mod tests {
         // it heats, it does not cool: over its warm the heat comes through, charged or not
         assert_eq!(suit_step(&s, 0, false, Some(60.0), 1.0, 1.0).2, Some(60.0), "no free shield from the heat");
         assert_eq!(suit_step(&s, p, false, Some(-180.0), 1.0, 1.0).2, Some(-180.0), "flat: the cold bites");
-        // the charge hook (the sun's panels): back to full, and no more
+        // a charging bench: back to full, and no more
         let id = crate::items::ITEMS.named("space suit").unwrap();
-        let mut slots = crate::items::ape();
-        slots[crate::items::WEAR_AT + 1] = Some(crate::items::Stack { item: id, n: 1, payload: p });
-        assert!((crate::items::charge(&mut slots, 1e9) - s.battery_j).abs() < 1.0);
-        assert_eq!(crate::items::charge(&mut slots, 1.0), 0.0);
+        let mut worn = crate::items::Stack { item: id, n: 1, payload: p };
+        assert!((crate::items::charge(&mut worn, 1e9) - s.battery_j).abs() < 1.0);
+        assert_eq!(crate::items::charge(&mut worn, 1.0), 0.0);
     }
 
     /// The mirror suit ([draft]) holds the body at `SUIT_COOL` through Mercury's noon for a quarter of an hour, and warm through her

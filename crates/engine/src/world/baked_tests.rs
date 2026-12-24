@@ -1223,9 +1223,9 @@ fn karsts(sys: &[crate::caves::System]) -> Vec<&crate::caves::System> {
 fn terra_has_none_of_lunas_minerals_or_caves() {
     let [w3, w4] = [3, 4].map(|g| World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, g));
     let b = &w4.bodies[0];
-    assert!(crate::ore::MINERALS.kinds.iter().any(|k| k.body != 0) && crate::caves::CAVES.kinds.iter().any(|k| k.body != 0), "Luna's rows are there");
+    assert!(crate::ore::MINERALS.kinds.iter().any(|k| k.body != 0) && crate::caves::CAVES.kinds.iter().any(|k| k.bodies != [0]), "Luna's rows are there");
     assert!(!b.ores.is_empty() && b.ores.iter().all(|o| crate::ore::MINERALS.kinds[o.kind as usize].body == 0));
-    assert!(b.caves.iter().all(|c| c.kind == Cave::BALL || crate::caves::CAVES.kinds[c.kind as usize].body == 0));
+    assert!(b.caves.iter().all(|c| c.kind == Cave::BALL || crate::caves::CAVES.kinds[c.kind as usize].bodies == [0]));
     assert!(b.ores == w3.bodies[0].ores && b.caves == w3.bodies[0].caves, "Terra the same at generation 3 and 4");
 }
 
@@ -1433,7 +1433,7 @@ fn a_cave_kind_opens_only_its_host_rock_in_its_provinces() {
     w0.body_mut(0).set_caves(old);
     let b = &w.bodies[0];
     let kinds = &crate::caves::CAVES.kinds;
-    for (k, kind) in kinds.iter().enumerate().filter(|k| (k.1.generations[0]..=k.1.generations[1]).contains(&b.gen) && k.1.body == 0) {
+    for (k, kind) in kinds.iter().enumerate().filter(|k| (k.1.generations[0]..=k.1.generations[1]).contains(&b.gen) && k.1.bodies == [0]) {
         let n = sys.iter().filter(|s| s.kind as usize == k).count();
         assert!(n >= 3, "{}: {n} made on the 1536 planet", kind.name);
     }
@@ -1770,12 +1770,12 @@ fn every_skylight_is_open_to_the_sky_over_3_by_3_columns_with_no_plant() {
 
 /// Nothing is placed for where the spawn is but copper (the developer, 2026-11-18): other ore bodies
 /// lie where they lie whichever way the spawn is, while copper gravel has a body within 150 m of the spawn and deep
-/// copper one 1 to 3 km out.
+/// copper one 1 to 3 km out. From `CLOSE_ORES` the first tin, bog iron and lead follow it too (the developer, 2026-12-24).
 #[test]
 fn only_copper_is_placed_near_the_spawn() {
     use crate::ore::{place, MINERALS};
-    let at = |spawn: Option<DVec3>| {
-        let mut w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, GENERATION);
+    let at = |gen: u8, spawn: Option<DVec3>| {
+        let mut w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, gen);
         let b = &mut w.body_mut(0);
         if let Some(s) = spawn {
             b.spawn = s;
@@ -1784,10 +1784,15 @@ fn only_copper_is_placed_near_the_spawn() {
         (ores, b.spawn, b.radius)
     };
     let kinds = |gives: &[&str], ores: &[crate::ore::OreBody]| ores.iter().filter(|o| gives.contains(&MINERALS.kinds[o.kind as usize].gives.as_str())).copied().collect::<Vec<_>>();
+    let (a, spawn, _) = at(LIVELY, None);
+    let (b, _, _) = at(LIVELY, Some(-spawn));
     let others = ["tin", "iron", "coal", "lead"];
-    let (a, spawn, radius) = at(None);
-    let (b, _, _) = at(Some(-spawn));
-    assert_eq!(kinds(&others, &a), kinds(&others, &b), "tin, iron, coal and lead the same for two spawns");
+    assert_eq!(kinds(&others, &a), kinds(&others, &b), "tin, iron, coal and lead the same for two spawns in an older world");
+    let (a, spawn, radius) = at(GENERATION, None);
+    let (b, _, _) = at(GENERATION, Some(-spawn));
+    let others = ["coal", "gold", "aluminium"];
+    assert_eq!(kinds(&others, &a), kinds(&others, &b), "coal, gold and bauxite the same for two spawns");
+    assert_ne!(kinds(&["tin", "lead"], &a), kinds(&["tin", "lead"], &b), "tin and lead move with the spawn");
     // copper still follows the spawn: deep copper's first body in its ring from either (this planet has no
     // stream within 150 m of its spawn for the gravel; `report=1` on the 4 km planet shows it)
     let w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, GENERATION);

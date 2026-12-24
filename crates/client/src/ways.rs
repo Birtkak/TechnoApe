@@ -6,7 +6,7 @@ use crate::hud::{self, Paint, CYAN, LINE};
 use crate::places::AMBER;
 use engine::airship::Reading;
 use engine::net::ToServer;
-use engine::ship::{Beside, Can, Dock, Goal, Helm, Pad, Way, STATION};
+use engine::ship::{Beside, Can, Dock, Goal, Helm, Leg, Pad, Way, STATION};
 use std::cell::Cell;
 use std::path::Path;
 use std::time::Instant;
@@ -23,7 +23,7 @@ const NEAR_M: f32 = 400.0;
 /// A burner with fuel for less than this is called almost empty, s.
 const LEFT_S: f32 = 60.0;
 /// The strip's place and width: under the compass, clear of the lift-off's checklist and count (`liftoff.rs`).
-const STRIP_Y: f32 = 92.0;
+pub(crate) const STRIP_Y: f32 = 92.0;
 /// Where the next thing under the strip goes, at its tallest.
 pub(crate) const UNDER_STRIP: f32 = STRIP_Y + LINE * 2.0 + 36.0;
 const STRIP_W: f32 = 440.0;
@@ -73,7 +73,7 @@ pub(crate) fn clock(s: f32) -> String {
 }
 
 /// Whether its pilot flies it by hand.
-fn by_hand(h: &Helm) -> bool {
+pub(crate) fn by_hand(h: &Helm) -> bool {
     h.to.is_none() && !h.landing && h.dock == Dock::Away && h.pad == Pad::Off
 }
 
@@ -96,6 +96,16 @@ pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> Strin
         (Pad::Count, None) => return "Lifting off".into(),
         _ => {}
     }
+    // (the stages of a trip by way of an orbit; round the goal it is over that world already)
+    let there = || goal.map_or(here.to_string(), to);
+    match h.leg {
+        Some(Leg::Rise) => return "Climbing into orbit".into(),
+        Some(Leg::Round) => return format!("Waiting to burn for {}", there()),
+        Some(Leg::Burn) => return format!("Burning for {}", there()),
+        Some(Leg::Catch) => return format!("Braking into orbit round {here}"),
+        Some(Leg::Down) => return format!("Going round {here} once more"),
+        None => {}
+    }
     match (h.dock, goal) {
         (Dock::Filling, _) => on("Docked, filling up"),
         (Dock::Full, _) => on("Docked, tanks full"),
@@ -108,6 +118,7 @@ pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> Strin
             Some(Beside::Ground) => "Standing still over the ground".into(),
             Some(Beside::Station) => "Still beside the station".into(),
             Some(Beside::Ship) => "Keeping beside the other ship".into(),
+            None if h.mark.is_some() => format!("By hand to {}", h.mark.map_or(String::new(), |m| name(m.to))),
             None if h.steer.is_some() => "Manual flight".into(),
             None => "Flying".into(),
         },
@@ -122,9 +133,23 @@ fn advice(h: &Helm, [map, jump, still, down, turn]: [&str; 5]) -> (String, [f32;
         // (by hand the engines may well point down: the computer rights and brakes it)
         return (if h.steer.is_some() { format!("Falling fast: press {turn}") } else { format!("Falling fast: hold {jump}") }, RED);
     }
-    if h.eta > 0.0 {
+    if h.eta > 0.0 && h.leg.is_none() {
         // (between two bodies nothing can be asked of it: time to look round)
         return (format!("{down}: get up and walk about"), GREY);
+    }
+    match h.leg {
+        Some(Leg::Rise) => return ("Speed sideways keeps it up there".into(), GREY),
+        Some(Leg::Round | Leg::Burn) => return ("The burn is cheapest on the far side".into(), GREY),
+        Some(Leg::Catch) => return ("Engines first: it slows down".into(), GREY),
+        Some(Leg::Down) => return ("Next it comes down".into(), GREY),
+        None => {}
+    }
+    // (while it can still be done)
+    if h.last {
+        return ("Just enough fuel to land: land now".into(), RED);
+    }
+    if h.mark.is_some_and(|m| !m.enough) {
+        return ("Too little fuel to land there".into(), RED);
     }
     if share < LOW && h.dock == Dock::Away {
         return (match h.pad { Pad::Off if h.orbit => "Low fuel: back to the yard", Pad::Off => "Low fuel: land", _ => "Low fuel: fill up" }.into(), RED);
@@ -133,6 +158,14 @@ fn advice(h: &Helm, [map, jump, still, down, turn]: [&str; 5]) -> (String, [f32;
         return (format!("{jump}: burn   {down}: gently   {turn}: back"), GREY);
     }
     // (over the air, what its engines off would do: the one thing a pilot in space must know)
+    if let (Some(m), Some(o)) = (h.mark, h.path.filter(|o| by_hand(h) && o.stays())) {
+        let faster = m.more.max(0.0);
+        return match m.left > 0.0 {
+            true => (format!("Burn at the mark in {}", clock(m.left)), CYAN),
+            false if o.high.is_infinite() && faster <= 0.0 => ("Fast enough: engines off".into(), GREEN),
+            false => (format!("Burn now, forward: {faster:.0} m/s more"), GREEN),
+        };
+    }
     if let Some(o) = h.path.filter(|_| by_hand(h)) {
         return match o.stays() {
             true if o.high.is_infinite() => ("Fast enough to leave for good".into(), CYAN),
@@ -185,6 +218,17 @@ pub(crate) fn voyage(p: &mut Paint, to: u16, eta: f32, name: impl Fn(u16) -> Str
     hud::glass(p, x, STRIP_Y, w, LINE + 12.0);
     p.text(x + 14.0, STRIP_Y + 6.0, &state, WHITE);
     p.text(x + w - 14.0 - hud::text_width(&right), STRIP_Y + 6.0, &right, CYAN);
+}
+
+/// How high a line of a trip stands, with the gap under it.
+pub(crate) const TRIP_LINE: f32 = LINE + 16.0;
+
+/// One more `line` of a trip, at `y`.
+pub(crate) fn under(p: &mut Paint, line: &str, y: f32) {
+    let w = (hud::text_width(line) + 28.0).min(p.w - 8.0);
+    let x = ((p.w - w) / 2.0).round();
+    hud::glass(p, x, y, w, LINE + 12.0);
+    p.text(x + 14.0, y + 6.0, line, GREY);
 }
 
 /// What an airship does, the one thing its pilot has to know now and whether that is a warning, `jump` and `sink` its keys' names.
@@ -284,10 +328,14 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::ship::STATION;
+    use engine::ship::{Mark, STATION};
+
+    fn mark(left: f32, more: f32) -> Mark {
+        Mark { to: 1, left, at: [1.0, 0.0, 0.0], more, enough: true }
+    }
 
     fn helm() -> Helm {
-        Helm { body: 1, seat: [0.0; 3], fuel: 500.0, tank: 1000.0, high: 1200.0, climb: 0.0, speed: 0.0, lift: 2.0, burn: 0, path: None, to: None, landing: false, pad: Pad::Off, eta: 0.0, dock: Dock::Away, station: Some(0.0), bag: None, trim: None, beside: None, yard: false, orbit: false, steer: None, way: [0.0; 3], nose: [1.0, 0.0, 0.0] }
+        Helm { body: 1, seat: [0.0; 3], fuel: 500.0, tank: 1000.0, high: 1200.0, climb: 0.0, speed: 0.0, lift: 2.0, burn: 0, path: None, to: None, landing: false, pad: Pad::Off, eta: 0.0, leg: None, mark: None, last: false, dock: Dock::Away, station: Some(0.0), bag: None, trim: None, beside: None, yard: false, orbit: false, steer: None, way: [0.0; 3], nose: [1.0, 0.0, 0.0] }
     }
     fn name(b: u16) -> String {
         ["Terra", "Luna", "Mars"][b as usize].into()
@@ -308,6 +356,14 @@ mod tests {
         assert_eq!(say(Helm { to: Some(Goal::Via(2).code()), dock: Dock::Filling, ..helm() }), "Docked, filling up, then Mars");
         assert_eq!(say(Helm { to: Some(STATION), dock: Dock::Full, ..helm() }), "Docked, tanks full");
         assert_eq!(say(Helm { to: Some(STATION), yard: true, ..helm() }), "Flying to the yard");
+        // the stages of a trip
+        let at = |leg, to| say(Helm { leg: Some(leg), to, ..helm() });
+        assert_eq!(at(Leg::Rise, Some(1)), "Climbing into orbit");
+        assert_eq!(at(Leg::Round, Some(1)), "Waiting to burn for Luna");
+        assert_eq!(at(Leg::Burn, Some(1)), "Burning for Luna");
+        assert_eq!(at(Leg::Catch, None), "Braking into orbit round Terra");
+        assert_eq!(at(Leg::Down, None), "Going round Terra once more");
+        assert_eq!(say(Helm { mark: Some(mark(80.0, 300.0)), ..helm() }), "By hand to Luna");
     }
 
     /// One line of advice: a fall first, then the fuel; between two bodies how to get up; else the key.
@@ -328,6 +384,17 @@ mod tests {
         assert_eq!(say(Helm { path: path(40.0, 9000.0), ..helm() }), "40 m/s more sideways to stay up");
         assert_eq!(say(Helm { path: path(0.0, 9000.0), ..helm() }), "In orbit: it stays, engines off   X: match speed");
         assert_eq!(say(Helm { dock: Dock::Full, yard: true, ..helm() }), "M: fly on, or set it down");
+        // by hand to another world: into orbit first, then where and when to burn, and what it lacks
+        let to_luna = |left: f32, more: f32| Helm { mark: Some(mark(left, more)), path: path(0.0, 9000.0), ..helm() };
+        assert_eq!(say(Helm { path: path(40.0, 9000.0), ..to_luna(83.0, 300.0) }), "40 m/s more sideways to stay up");
+        assert_eq!(say(to_luna(83.0, 300.0)), "Burn at the mark in 1:23");
+        assert_eq!(say(to_luna(0.0, 240.4)), "Burn now, forward: 240 m/s more");
+        assert_eq!(say(Helm { path: path(0.0, f32::INFINITY), ..to_luna(0.0, -3.0) }), "Fast enough: engines off");
+        assert_eq!(say(Helm { mark: Some(Mark { enough: false, ..mark(83.0, 300.0) }), ..helm() }), "Too little fuel to land there");
+        assert_eq!(say(Helm { last: true, ..to_luna(0.0, 240.0) }), "Just enough fuel to land: land now");
+        for leg in [Leg::Rise, Leg::Round, Leg::Burn, Leg::Catch, Leg::Down] {
+            assert!(say(Helm { leg: Some(leg), eta: 40.0, ..helm() }).len() <= 40);
+        }
         assert_eq!(say(Helm { fuel: 10.0, yard: true, orbit: true, ..helm() }), "Low fuel: back to the yard");
     }
 

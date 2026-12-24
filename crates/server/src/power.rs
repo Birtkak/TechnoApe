@@ -5,6 +5,7 @@
 //! stores' charge (saved, ADR 0438).
 //! shortcut: the machines are found again among the edits, as the crops are. A machine on a body that never loads
 //! waits, left out of every network.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::power::{self, At, Kind, Store, MACHINES};
 use engine::recipes::RECIPES;
@@ -102,6 +103,8 @@ pub(super) struct Power {
     /// of its power each machine at work got.
     asked: BTreeMap<PileKey, f64>,
     shares: BTreeMap<PileKey, f32>,
+    /// The fridges that had power at the last step.
+    cold: BTreeSet<PileKey>,
     /// The networks of the machines on loaded bodies; None after an edit that adds, takes or changes one, a load, or a
     /// body coming in (`loaded`, how many were in at the last build).
     nets: Option<Vec<Net>>,
@@ -134,7 +137,7 @@ pub(super) struct Power {
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), masts: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new(), charge_rest: BTreeMap::new() }
+        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), masts: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), cold: BTreeSet::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new(), charge_rest: BTreeMap::new() }
     }
 }
 
@@ -152,6 +155,7 @@ impl Power {
         self.clear.remove(&k);
         self.asked.remove(&k);
         self.shares.remove(&k);
+        self.cold.remove(&k);
         self.charge_rest.remove(&k);
         self.screens.remove(&k);
     }
@@ -166,9 +170,19 @@ impl Power {
         self.shares.get(&k).copied().unwrap_or(0.0)
     }
 
+    /// Whether the fridge at cell k has power.
+    pub(super) fn cools(&self, k: PileKey) -> bool {
+        self.cold.contains(&k)
+    }
+
     /// The share of its power the machine at cell k got at the last step; None: it wanted none then.
     pub fn shares_at(&self, k: PileKey) -> Option<f32> {
         self.shares.get(&k).copied()
+    }
+
+    /// Whether the panel at cell k had no sun at its last look.
+    pub fn sunless(&self, k: PileKey) -> bool {
+        self.sun.get(&k).is_some_and(|w| *w <= 0.0)
     }
 
     /// Each network's reading at its last step, with its body.
@@ -445,6 +459,7 @@ impl Server {
                 At::Node(n) => n,
                 _ => 0,
             };
+            let fridge = BLOCKS.id("fridge");
             let (mut want, mut stores, mut lamps, mut panels) = (0.0, Vec::new(), Vec::new(), Vec::new());
             let (mut dynamos, mut works, mut full) = (Vec::new(), Vec::new(), 0.0);
             // (for a screen, [draft]: each user's want and each source's power by its row's block, W; a dynamo's at the share asked)
@@ -468,6 +483,10 @@ impl Server {
                     continue;
                 };
                 match row.kind {
+                    // (told to stand still by a signal: it asks nothing and gets nothing)
+                    Kind::Use { .. } if self.told_to_wait(key(b)) => {
+                        self.elec.shares.remove(&key(b));
+                    }
                     Kind::Panel { .. } => {
                         panels.push((node(i), b));
                         let w = match self.elec.sun.get(&key(b)) {
@@ -510,6 +529,9 @@ impl Server {
                         // (a geyser turbine by its share of the geyser it stands on, ADR 0652: `geysers`)
                         } else if crate::geysers::is_turbine(m) {
                             self.geyser_share(b)
+                        // (a vent turbine by its share of the hot vent it stands by: `europa`)
+                        } else if crate::europa::is_turbine(m) {
+                            self.vent_share(b)
                         } else if boilers.is_empty() {
                             self.shafts.drive(key(b)) as f64
                         } else {
@@ -533,7 +555,7 @@ impl Server {
                         let wants = RECIPES.furnace(m).is_some_and(|d| d.stands.is_none_or(|p| p.drive(&self.world, b).is_some()) && self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) || self.mine_next(b).is_some() || self.pump_serves(b) || crate::boilers::electric_pump(m) && self.pumps_now(b);
                         if motor(m) && self.shafts.busy(key(b)) || wants && self.shafts.drive(key(b)) < 1.0 {
                             // (a hot casing slows it, and one waiting on its vacuum draws nothing, [draft])
-                            let watts = watts * self.drawn_share(b, m);
+                            let watts = watts * self.drawn_share(b, m) * if RECIPES.furnace(m).is_some() || crate::drills::mine_way(m).is_some() { self.geared(b) as f64 } else { 1.0 };
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));
@@ -546,6 +568,7 @@ impl Server {
                     Kind::Use { watts, .. } if crate::luna::is_harvester(m) || crate::luna::is_driver(m) || crate::diggers::is_digger(m) => {
                         self.elec.shares.remove(&key(b));
                         if if crate::luna::is_driver(m) { self.shot_charges(b) } else if crate::luna::is_harvester(m) { self.strip_next(b) } else { self.dig_next(b) } {
+                            let watts = if crate::diggers::is_digger(m) { watts * self.geared(b) as f64 } else { watts };
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));
@@ -590,7 +613,7 @@ impl Server {
                         }
                     }
                     // a heater or a vent fan ([draft]): draws always on its network, as a machine at work (its `working` light);
-                    // a charging bench only while a pack in it is short of full
+                    // a charging bench only while a pack or a suit in it is short of full
                     Kind::Use { watts, .. } if row.does.is_some() => {
                         self.elec.shares.remove(&key(b));
                         if row.does != Some(power::Does::Charge) || self.charging(b) {
@@ -768,6 +791,10 @@ impl Server {
             }
             // a lamp dark, dim or lit by the share (ADR 0442)
             for (b, m, dark, lit) in lamps {
+                // (a fridge keeps ice by its share: `melt_ice`)
+                if m == fridge {
+                    if share > 0.0 { self.elec.cold.insert(key(b)) } else { self.elec.cold.remove(&key(b)) };
+                }
                 // (a turned one, a screen: judged as its row, and kept turned)
                 let (base, k) = turn_of(m);
                 let to = twin_of(lamp_block(share, base, dark, lit), k);
@@ -845,11 +872,11 @@ impl Server {
             // (its belt turns: `Server::shafts` tells it at its share)
             power::Does::Carry => {}
             power::Does::Charge => {
-                // (whole joules into the packs; the part of one left over waits for the next step, the review)
+                // (whole joules into a pack, any part into a suit; the part of one left over waits for the next step, the review)
                 let rest = self.elec.charge_rest.entry(key(b)).or_insert(0.0);
                 *rest += joules;
                 for st in self.chests.get_mut(&key(b)).into_iter().flatten().flatten() {
-                    *rest -= items::charge_pack(st, *rest);
+                    *rest -= items::charge(st, *rest);
                 }
                 // (full packs take nothing more: what is over a joule is lost, as a charger's heat)
                 *rest = rest.min(1.0);
@@ -858,9 +885,9 @@ impl Server {
         *kept = g.kept.map(std::cell::RefCell::into_inner).unwrap_or_default();
     }
 
-    /// Whether the charging bench at `b` holds a battery pack short of full ([draft]): it draws only then.
+    /// Whether the charging bench at `b` holds a battery pack or a suit short of full ([draft]): it draws only then.
     pub(super) fn charging(&self, b: Block) -> bool {
-        self.chests.get(&key(b)).is_some_and(|v| v.iter().flatten().any(|st| items::charge_left(*st).is_some_and(|j| Some(j) < ITEMS.get(st.item).and_then(|d| d.battery))))
+        self.chests.get(&key(b)).is_some_and(|v| v.iter().flatten().any(|st| items::battery_share(*st).is_some_and(|f| f < 1.0)))
     }
 
     /// Each run's heat over `secs` real seconds from the flows (ADR 0440), kept by its weak cell. Smoking is an event,
@@ -981,7 +1008,7 @@ impl Server {
         if at == c.look && c.look_span.is_none() || at.is_some_and(|b| !engine::edit::Shape::one(b).fits(&self.world)) {
             return;
         }
-        (c.look, c.look_span, c.told_cable, c.told_gauge) = (at, None, None, None);
+        (c.look, c.look_span, c.told_cable, c.told_gauge, c.told_needs) = (at, None, None, None, None);
         self.tell_cable(i);
     }
 
@@ -996,7 +1023,7 @@ impl Server {
             return;
         }
         let c = &mut self.clients[i];
-        (c.look, c.look_span, c.told_cable, c.told_gauge) = (Some(a), Some((a, b)), None, None);
+        (c.look, c.look_span, c.told_cable, c.told_gauge, c.told_needs) = (Some(a), Some((a, b)), None, None, None);
         self.tell_cable(i);
     }
 
@@ -1063,6 +1090,13 @@ impl Server {
                 c.told_gauge = Some(g);
                 c.link.send(ToClient::Gauge { at, gauge: g });
             }
+        }
+        // (why it stands still, as the factory overview has it)
+        let why = self.stands_still(at);
+        let c = &mut self.clients[i];
+        if c.told_needs != why {
+            c.told_needs = why;
+            c.link.send(ToClient::Needs { at, why });
         }
         // (a machine, [draft]: what the meter reads of it, its watts now against its rating)
         let Some((f, l, loss, h)) = self.cable_flow(at).or_else(|| self.machine_flow(at).map(|(f, l)| (f, l, 0.0, 0.0))) else { return };
@@ -1189,13 +1223,13 @@ impl Server {
         if held.is_some_and(|s| ITEMS.named(power::COIL) == Some(s.item)) {
             let line = match self.clients[i].strung.take() {
                 Some(from) if from != at && power::is_pole(self.world.block(from)) => self.string(i, from, at),
-                Some(from) if from == at => "the line let go".to_string(),
+                Some(from) if from == at => "You let go of the line".to_string(),
                 _ => {
                     self.clients[i].strung = Some(at);
-                    "a line from this pole: use the coil on the next".to_string()
+                    "The line starts here: use the coil on the next pole".to_string()
                 }
             };
-            self.clients[i].link.send(ToClient::Chat(line));
+            self.clients[i].tell(Notice::told(Tone::Info, "line", &line));
         } else if items::tool(held).is_some_and(|t| t.kind.as_deref() == Some("pick")) {
             let n = self.unstring(at);
             self.give_coils(Some(i), at, n);
@@ -1211,19 +1245,10 @@ impl Server {
             self.spans_changed();
             return "the line taken down".into();
         }
-        let reach = |p: Block| MACHINES.of(self.world.block(p)).and_then(|m| m.reach).unwrap_or(0.0);
-        let d = self.world.block_centre(a).distance(self.world.block_centre(b));
-        if a.body != b.body || !power::spannable(d, reach(a), reach(b)) {
-            return format!("too far: {d:.0} m, and these poles reach {:.0} m", reach(a).min(reach(b)));
-        }
-        // (the line passes through nothing solid: a hill or a building between, [draft], the developer, 2026-12-18)
-        if !engine::lines::clear(&self.world, a, b) {
-            return "blocked: the line would pass through the ground or a building".into();
-        }
-        // (nor through anyone: it would hold them, the review of 2026-12-18)
-        if self.holds_anyone(&engine::lines::span_pieces(&self.world, a, b)) {
-            return "in the way: someone stands where the line would hang".into();
-        }
+        let d = match self.span_fits(a, b) {
+            Ok(d) => d,
+            Err(why) => return why,
+        };
         // (in creative too: the coil comes back when the line comes down, so a free line would make one; the review, 2026-12-18)
         let c = &mut self.clients[i];
         let k = c.hand as usize;
@@ -1233,6 +1258,24 @@ impl Server {
         self.elec.spans.insert(pair);
         self.spans_changed();
         format!("strung: {d:.0} m of line")
+    }
+
+    /// How long a line between poles `a` and `b` would be, m, or why none can hang there.
+    pub(super) fn span_fits(&self, a: Block, b: Block) -> Result<f64, String> {
+        let reach = |p: Block| MACHINES.of(self.world.block(p)).and_then(|m| m.reach).unwrap_or(0.0);
+        let d = self.world.block_centre(a).distance(self.world.block_centre(b));
+        if a.body != b.body || !power::spannable(d, reach(a), reach(b)) {
+            return Err(format!("too far: {d:.0} m, and these poles reach {:.0} m", reach(a).min(reach(b))));
+        }
+        // (the line passes through nothing solid: a hill or a building between, [draft], the developer, 2026-12-18)
+        if !engine::lines::clear(&self.world, a, b) {
+            return Err("blocked: the line would pass through the ground or a building".into());
+        }
+        // (nor through anyone: it would hold them, the review of 2026-12-18)
+        if self.holds_anyone(&engine::lines::span_pieces(&self.world, a, b)) {
+            return Err("in the way: someone stands where the line would hang".into());
+        }
+        Ok(d)
     }
 
     /// Client i's place button on the line between poles `a` and `b` ([draft], `ToServer::UseSpan`): with the line coil or a pick in
@@ -1249,7 +1292,7 @@ impl Server {
         self.elec.spans.remove(&pair);
         self.give_coils(Some(i), b, 1);
         self.spans_changed();
-        self.clients[i].link.send(ToClient::Chat("the line taken down".into()));
+        self.clients[i].tell(Notice::new(Tone::Good, "line", "The line is taken down", ""));
     }
 
     /// Whether `pieces` of a pole line ([draft]) would meet a player's box (not a spectator's) or an animal's.
@@ -1308,7 +1351,7 @@ impl Server {
     }
 
     /// The lines changed ([draft]): the networks built again, every client told.
-    fn spans_changed(&mut self) {
+    pub(super) fn spans_changed(&mut self) {
         self.elec.nets = None;
         let v = self.span_list();
         self.world.set_spans(v.clone());

@@ -1,5 +1,6 @@
 //! The home's sea follows its water (ADR 0660 a sea that rises with its water, `engine::world::tide`): what melts, boils away or
 //! is brought in moves its level. A world of generation `RISING_SEA` on; an older one's sea keeps its level.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::liquid::U;
 use engine::world::tide::{Basin, STEPS_A_LAYER};
@@ -82,7 +83,7 @@ impl Server {
         if (end - t.told).abs() >= STEPS_A_LAYER / 2 {
             t.told = end;
             let (rising, side) = (end > now, if end >= 0 { "over" } else { "under" });
-            self.say(format!("the sea is {}: it goes to {} {side} where it first stood{}", if rising { "rising" } else { "falling" }, metres(end), if rising { ". Low ground by the shore floods, rooms that are shut stay dry" } else { "" }));
+            self.announce(Notice::new(if rising { Tone::Care } else { Tone::Info }, "sea", format!("The sea is {}", if rising { "rising" } else { "falling" }), format!("To {} {side} where it began{}", metres(end), if rising { ". Shut low rooms" } else { "" })));
         }
     }
 

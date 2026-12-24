@@ -5,23 +5,23 @@ use engine::dangers::{self as dg, Meteoroid, DANGERS};
 use engine::ship::Crossing;
 use glam::IVec3;
 
-/// The seconds after `crossing` no meteoroid of its own strikes in.
+/// The seconds after `crossing` no meteoroid of its own strikes in, and nothing breaks.
 const QUIET_S: f64 = 480.0;
 
-type L = Link<ToServer, ToClient>;
+pub(super) type L = Link<ToServer, ToClient>;
 
-fn run(s: &mut Server, seconds: f64) {
+pub(super) fn run(s: &mut Server, seconds: f64) {
     for _ in 0..(seconds * TICK_HZ).round() as usize {
         s.tick();
     }
 }
 
-fn chat(l: &L) -> Vec<String> {
-    drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect()
+pub(super) fn chat(l: &L) -> Vec<String> {
+    drain(l).into_iter().filter_map(|m| m.told()).collect()
 }
 
 /// `ships::built`'s ship with life support and `names` aboard as survival players, out between Terra and Luna with `all` seconds to go.
-fn crossing(names: &[&str], all: f64) -> (Server, Vec<L>, std::sync::mpsc::Sender<Link<ToClient, ToServer>>) {
+pub(super) fn crossing(names: &[&str], all: f64) -> (Server, Vec<L>, std::sync::mpsc::Sender<Link<ToClient, ToServer>>) {
     let (tx, rx) = channel();
     let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
     let l: Vec<L> = names.iter().map(|n| join(&mut s, &tx, n)).collect();
@@ -45,7 +45,10 @@ fn crossing(names: &[&str], all: f64) -> (Server, Vec<L>, std::sync::mpsc::Sende
     let off = s.world.to_inertial(p) - s.world.pose(0, s.world.time).centre;
     s.ships[0].to = Some(1);
     // (one on which nothing comes by itself for a while)
-    let c = (0..).map(|k| Crossing { from: 0, to: 1, off: off * (1.0 + k as f64 * 1e-9), gone: all * 0.45, all }).find(|c| dg::met(s.seed, c).all(|m| !(c.gone..c.gone + QUIET_S).contains(&m.at)));
+    let c = (0..).map(|k| Crossing { from: 0, to: 1, off: off * (1.0 + k as f64 * 1e-9), gone: all * 0.45, all }).find(|c| {
+        let quiet = |at: f64| !(c.gone..c.gone + QUIET_S).contains(&at);
+        dg::met(s.seed, c).all(|m| quiet(m.at)) && dg::strains(s.seed, c).all(|n| quiet(n.at) || n.roll >= DANGERS.fault.chance)
+    });
     s.ships[0].cross = c;
     run(&mut s, 2.0);
     assert!(s.clients.iter().all(|c| c.aired), "{:?}", s.ships[0].cabin);
@@ -54,7 +57,7 @@ fn crossing(names: &[&str], all: f64) -> (Server, Vec<L>, std::sync::mpsc::Sende
     (s, l, tx)
 }
 
-fn join(s: &mut Server, tx: &std::sync::mpsc::Sender<Link<ToClient, ToServer>>, name: &str) -> L {
+pub(super) fn join(s: &mut Server, tx: &std::sync::mpsc::Sender<Link<ToClient, ToServer>>, name: &str) -> L {
     let (c, sv) = local();
     tx.send(sv).unwrap();
     c.send(ToServer::hello(name.into()));
@@ -63,18 +66,18 @@ fn join(s: &mut Server, tx: &std::sync::mpsc::Sender<Link<ToClient, ToServer>>, 
 }
 
 /// A meteoroid that strikes a block that `wants` it to.
-fn aimed(s: &Server, wants: impl Fn(IVec3, u16) -> bool) -> Meteoroid {
+pub(super) fn aimed(s: &Server, wants: impl Fn(IVec3, u16) -> bool) -> Meteoroid {
     let k = &s.ships[0];
     let b = s.world.rigid.get(k.body).unwrap();
     (1..20_000).map(|n| Meteoroid { at: 0.0, seed: n * 0x9e37_79b9 }).find(|m| m.struck(b, m.aim(&k.shell).unwrap()).is_some_and(|(c, _)| wants(c, b.cell(c)))).expect("one strikes there")
 }
 
-fn cabin_wall(s: &Server) -> impl Fn(IVec3, u16) -> bool {
+pub(super) fn cabin_wall(s: &Server) -> impl Fn(IVec3, u16) -> bool {
     let cabin = s.ships[0].cabin.clone();
     move |c, m| m == BLOCKS.id("ship hull") && engine::pipes::FACES.iter().any(|d| cabin.contains(&(c + *d)))
 }
 
-fn oxygen(s: &Server) -> f64 {
+pub(super) fn oxygen(s: &Server) -> f64 {
     s.ships[0].chests.iter().map(|c| crate::luna::oxygen(&c.1)).sum()
 }
 
@@ -89,9 +92,9 @@ fn a_meteoroid_is_told_leaks_and_is_patched() {
     s.meteoroid_comes(0, (m, warn));
     run(&mut s, warn - 1.0);
     let got = drain(&l[1]);
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("Meteoroid!") && t.contains("in 30 s"))), "{got:?}");
     let told = got.iter().find_map(|m| if let ToClient::Danger(Some(d)) = m { d.coming } else { None }).expect("on the screen");
     assert!(told.1 > 20.0, "{told:?}");
+    assert!(got.iter().all(|m| m.told().is_none()), "the warning over the view says it all: {got:?}");
     assert!(s.ships[0].hurts.holes.is_empty(), "not before its time");
     let full = oxygen(&s);
     run(&mut s, 2.0);
@@ -109,13 +112,13 @@ fn a_meteoroid_is_told_leaks_and_is_patched() {
     let touch = ToServer::Touch { id: s.ships[0].body, at: hole.to_array() };
     l[1].send(touch.clone());
     run(&mut s, 0.5);
-    assert!(chat(&l[1]).iter().any(|t| t.contains("it takes a hull patch")) && s.ships[0].hurts.holes.len() == 1);
+    assert!(chat(&l[1]).iter().any(|t| t.contains("Use a hull patch")) && s.ships[0].hurts.holes.len() == 1);
     s.clients[1].slots[4] = Some(Stack::new(*dg::PATCH_ID, 2));
     l[1].send(touch);
     run(&mut s, 1.5);
     assert!(s.ships[0].hurts.holes.is_empty() && s.clients[1].slots[4].is_some_and(|p| p.n == 1));
     let got = drain(&l[0]);
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("bob patched a hole: the hull is whole again"))), "{got:?}");
+    assert!(got.iter().any(|m| m.told().is_some_and(|t| t.contains("ob patched a hole. The hull is whole again"))), "{got:?}");
     assert!(matches!(got.iter().rev().find(|m| matches!(m, ToClient::Danger(_))), Some(ToClient::Danger(None))), "told it is over");
     let left = oxygen(&s);
     run(&mut s, 5.0);
@@ -161,7 +164,7 @@ fn an_unpatched_leak_empties_the_tank() {
     assert!(s.clients[0].aired && chat(&l[0]).iter().filter(|t| t.contains("Oxygen for under a minute")).count() == 1);
     s.clients[0].creative = true;
     run(&mut s, 15.0);
-    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.contains("life support needs an oxygen tank")));
+    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.contains("Life support needs an oxygen tank")));
 }
 
 /// Someone aboard logged off: what was coming misses, the crossing's own never come, and a leak waits for them.
@@ -183,7 +186,7 @@ fn nothing_strikes_while_someone_aboard_is_logged_off() {
     run(&mut s, met[0] - c.gone + 5.0);
     assert_eq!(s.ships[0].hurts.holes.len(), 1);
     assert!(left - oxygen(&s) < 1.0, "only ann's breath: {}", left - oxygen(&s));
-    assert!(!chat(&l[0]).iter().any(|t| t.contains("Meteoroid!")));
+    assert!(!drain(&l[0]).iter().any(|m| matches!(m, ToClient::Danger(Some(d)) if d.coming.is_some())));
     // everyone gone, nor then
     l.clear();
     let left = oxygen(&s);
@@ -197,7 +200,7 @@ fn nothing_strikes_while_someone_aboard_is_logged_off() {
     assert!(oxygen(&s) < left);
     assert!(!chat(&l[1]).iter().any(|t| t.contains("Meteoroid!")));
     run(&mut s, 1.0);
-    assert!(chat(&l[1]).iter().any(|t| t.contains("Meteoroid!")));
+    assert!(drain(&l[1]).iter().any(|m| matches!(m, ToClient::Danger(Some(d)) if d.coming.is_some())));
 }
 
 /// A builder robot in a station aboard patches with what a chest there holds; without a patch it waits.
@@ -269,10 +272,10 @@ fn a_storm_comes_through_the_hull() {
     clock(&mut s, start - warn - 1.0);
     run(&mut s, 3.0);
     let said = chat(&l[0]);
-    assert!(said.iter().any(|t| t.contains("reaches the ship in") && t.contains("full tanks")), "{said:?} {:?} {:?} {:?}", s.clients[0].sky, s.clients[0].vitals, engine::radiation::storm(s.seed, s.world.time));
+    assert!(said.iter().any(|t| t.contains("Solar storm in") && t.contains("full tanks")), "{said:?} {:?} {:?} {:?}", s.clients[0].sky, s.clients[0].vitals, engine::radiation::storm(s.seed, s.world.time));
     clock(&mut s, start - 0.5);
     run(&mut s, 3.0);
-    assert!(chat(&l[0]).iter().any(|t| t.contains("The solar storm is here")));
+    assert!(chat(&l[0]).iter().any(|t| t.contains("Solar storm:")));
     assert_eq!(s.storm_ahead("One way.".into(), 300.0), "One way. Solar storm now.");
     assert_eq!(s.storm_ahead(String::new(), 300.0), "Solar storm now.");
     let on = s.clients[0].rad_rate;

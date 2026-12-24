@@ -155,7 +155,8 @@ impl App {
         if self.run != "play" || !self.spawned || self.dead.is_some() || self.drone.is_some() || self.menu.is_some() {
             return;
         }
-        (self.scope, self.mount, self.looking, self.zoomed) = (None, None, false, false);
+        self.mount_leave();
+        (self.scope, self.looking, self.zoomed) = (None, false, false);
         self.hands_off();
         self.guide.hold = None;
         self.link.send(ToServer::Dig(None));
@@ -182,7 +183,7 @@ impl App {
     pub(crate) fn photo_fly(&mut self, dt: f64, eye: &Pose) {
         let Some(mut p) = self.photo.take() else { return };
         if self.vitals.0 < p.health && !self.creative {
-            return self.note("Photo mode closed: you are being hurt".into());
+            return self.notice(engine::notice::Notice::new(engine::notice::Tone::Bad, "photo", "You are being hurt", "Photo mode closed"));
         }
         if self.dead.is_some() || self.drone.is_some() || self.menu.is_some() || self.world.frame_at(eye.pos) != p.frame {
             return;

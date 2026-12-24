@@ -89,12 +89,45 @@ fn sea_field(bi: u32, face: u32, gp: vec2f) -> vec4f {
     return vec4f(hs, max(hs / WAVE_STEEP, 1.0), select(vec2f(1.0, 0.0), normalize(d), length(d) > 0.01));
 }
 
+// The slow, giant waves of a world of lakes (engine swell.rs, whose numbers these are; a test holds them together): trains over
+// the whole ball at the speed of deep liquid under its pull, as high as the field lets them stand at each place.
+const SWELL = array<vec4f, 4>(vec4f(0.40, 170.0, 0.40, 0.3), vec4f(0.95, 118.0, 0.28, 2.1), vec4f(-0.25, 83.0, 0.19, 4.4), vec4f(1.55, 61.0, 0.13, 1.2));
+// at face point gp of body bi in its direction `up`, sampled `foot` metres apart: x the height, m, yzw its slope in the body's frame
+fn swell_at(bi: u32, face: u32, gp: vec2f, up: vec3f, foot: f32) -> vec4f {
+    if (g.swell.z != f32(bi)) { return vec4f(0.0); }
+    let high = sea_field(bi, face, gp).x / 10.2 * g.swell.x;
+    if (high <= 0.0) { return vec4f(0.0); }
+    var trains = SWELL;
+    var h = 0.0;
+    var slope = vec3f(0.0);
+    let grav = g.waves[bi].x;
+    for (var n = 0u; n < 4u; n++) {
+        let w = trains[n];
+        let k = 6.2831853 / w.y;
+        let om = round(sqrt(grav * k) * (3600.0 / 6.2831853)) * (6.2831853 / 3600.0);
+        let way = vec3f(cos(w.x), sin(w.x), 0.0);
+        let ph = k * g.swell.y * dot(up, way) - om * g.swell.w + w.w;
+        let a = w.z * (1.0 - smoothstep(0.2 * w.y, 0.5 * w.y, foot));
+        h += a * cos(ph);
+        slope -= a * k * sin(ph) * way;
+    }
+    return vec4f(h, slope - up * dot(slope, up)) * high;
+}
+// how far the lakes stand risen in valley `k` (from 1; 0 none) in direction `up`, m (engine floods.rs `Valley::share`, `SLOPE_M`)
+fn flood_at(k: u32, up: vec3f) -> f32 {
+    if (k == 0u || 2u * k > FLOODS) { return 0.0; }
+    let a = g.floods[2u * k - 2u];
+    let b = g.floods[2u * k - 1u];
+    let far = min(distance(up, a.xyz), distance(up, b.xyz)) * g.swell.y;
+    return a.w * smoothstep(b.w, b.w + 130.0, far);
+}
+
 // the wind sea at face point gp (columns) of body bi at time t, sampled `foot` metres apart (a pixel, or a mesh's
 // vertices; 0: every band), its surface at `layer`:
 // x its height (m), yz its slope along +i and +j (m a m)
 fn sea_wave(bi: u32, face: u32, gp: vec2f, layer: f32, t: f32, foot: f32) -> vec3f {
     let f = sea_field(bi, face, gp);
-    if (f.x <= 0.0) { return vec3f(0.0); }
+    if (f.x <= 0.0 || g.swell.z == f32(bi)) { return vec3f(0.0); }
     let b = g.bodies[bi];
     // a column's width at the surface, m
     let colw = b.r0 * exp(layer * b.lnq) * b.theta;
@@ -273,10 +306,14 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
         return o;
     }
     if (kind == 4u && (lo >> 31u) == 1u) {
-        // a lake of another fluid than water (world/water.rs lake_quads), its level over the chunk's base in 1/4096 cell; still: hardly
-        // a wave was ever seen on Titan's
-        let lake = f32(c.base.z) + f32(bitcast<i32>(q.y)) / 4096.0 * s;
-        var o = wout(bi, f.up, lake, f.up, 136u);
+        // a lake of another fluid than water (world/water.rs lake_quads: `lake_word`), its level over the chunk's base in 1/4096 cell, with its
+        // slow waves, and risen where a valley floods; the ground between two floods has none
+        let flood = flood_at((q.y >> 24u) & 63u, f.up);
+        if (flood <= 0.0 && ((q.y >> 30u) & 1u) == 1u) { var o: WOut; o.clip = vec4f(0.0, 0.0, -1.0, 1.0); return o; }
+        var lake = f32(c.base.z) + f32(bitcast<i32>(q.y << 8u) >> 8u) / 4096.0 * s;
+        let wave = swell_at(bi, c.info & 7u, gp, f.up, apart);
+        lake += (wave.x + flood) / (b.r0 * exp(lake * b.lnq) * b.lnq);
+        var o = wout(bi, f.up, lake, normalize(f.up - wave.yzw), 136u);
         o.flow = vec4f(METHANE, 0.0);
         o.grid = vec3f(gp, lake);
         o.face = c.info & 7u;
@@ -351,6 +388,8 @@ fn water_vert(vi: u32) -> WOut {
                     wv = 0.5 * wv + 0.25 * (sea_wave(bi, face, vec2f(lo.x, hi.y), z, g.water.x, 1.0).x + sea_wave(bi, face, vec2f(hi.x, lo.y), z, g.water.x, 1.0).x);
                 }
             }
+            // (or a world of lakes' slow waves)
+            if (g.swell.z == f32(bi)) { wv = swell_at(bi, face, vec2f(qi + du, qj + dv), frame_at(face, b, qi + du, qj + dv).up, 1.0).x; }
             z += wv / (b.r0 * exp(z * b.lnq) * b.lnq);
         }
     } else {

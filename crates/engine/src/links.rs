@@ -28,9 +28,11 @@ pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
     let pipe = crate::pipes::is_pipe(a) && (crate::pipes::is_cell(b) || pump(b) || boiler(b));
     // fuel tanks on any side, one tank of any size and shape (the developer, 2026-12-23)
     let tank = a == b && named(a, "fuel tank");
+    // ship windows side by side, one large window
+    let window = a == b && named(a, "ship window");
     // a funnel to the belt it stands on, and to the holder at its back (it reaches over to one a block lower)
     let funnel = crate::belt::funnel(a).is_some_and(|f| if d == -IVec3::Z { crate::belt::runs(b).is_some() } else { d == f.back && (crate::belt::holder(b) || crate::belt::stores(b) || crate::multiblocks::formed(b).is_some()) });
-    crate::shaft::linked(a, b, d) || funnel || tank || fence || carpet || cable || pipe || blown || d.z != 0 && chute(a) && chute(b) || d.z > 0 && blast(a).is_some() && chute(b)
+    crate::shaft::linked(a, b, d) || funnel || tank || window || fence || carpet || cable || pipe || blown || d.z != 0 && chute(a) && chute(b) || d.z > 0 && blast(a).is_some() && chute(b)
 }
 
 /// Quarter turns of block `id`'s model, `next` a grid step away: its row's; a shaft's load (the crusher, joined on four

@@ -2,7 +2,7 @@
 //! machines are looked over, once a second a body, only while a player has the overview open there.
 use super::*;
 use engine::factory::{Count, Overview, Stuck, Why, BUCKET_S, ROWS, SLOW, SPOTS};
-use engine::furnace::{Furnace, FUEL};
+use engine::furnace::{Furnace, Stuck as Lacks, FUEL};
 use engine::power::{Kind, MACHINES};
 use engine::recipes::{Stands, RECIPES};
 
@@ -46,8 +46,20 @@ pub(super) enum Does {
 
 /// Whether machine `m` of a network can be on the list: one that makes, burns to make power, or works by wire. Not a belt: a line of a
 /// thousand is no thousand machines, and one without power shows at the machines it feeds.
-fn counted(m: u16) -> bool {
+pub(super) fn counted(m: u16) -> bool {
     RECIPES.furnace(m).is_some_and(|d| !d.open) || matches!(MACHINES.of(m).map(|r| r.kind), Some(Kind::Use { .. })) && engine::belt::runs(m).is_none()
+}
+
+/// The fire a hand feeds and lights that block `m` is, but a steel boiler's; None: anything else.
+fn hand_fed(m: u16) -> Option<&'static engine::recipes::FurnaceDef> {
+    RECIPES.furnace(m).filter(|d| !d.driven && !d.powered && !d.generates && d.suns <= 0.0 && !luna::is_reactor(m) && !engine::boiler::formed(d.block))
+}
+
+/// How hot fire `f` gets on fuel `item` alone, C, its bellows at `blast`.
+fn heated(f: &Furnace, def: &engine::recipes::FurnaceDef, item: u16, blast: f32) -> f32 {
+    let mut slots = f.slots.clone();
+    slots[FUEL] = Some(engine::items::Stack::new(item, 1));
+    Furnace { slots, ..Furnace::default() }.reaches(def, &RECIPES, blast)
 }
 
 impl Server {
@@ -106,7 +118,8 @@ impl Server {
             }
         }
         o.stuck = stuck.into_values().map(|s| s.0).collect();
-        o.stuck.sort_by_key(|s| (std::cmp::Reverse(s.n), s.why, s.machine, s.item));
+        // (one a signal holds is no trouble: last)
+        o.stuck.sort_by_key(|s| (s.why == Why::Held, std::cmp::Reverse(s.n), s.why, s.machine, s.item));
         o.stuck.truncate(ROWS);
         if spots.len() > SPOTS {
             spots.select_nth_unstable_by(SPOTS, |a, b| a.0.total_cmp(&b.0));
@@ -132,10 +145,83 @@ impl Server {
         keys.into_iter().map(unkey).filter_map(|b| Some((b, self.does(b)?))).collect()
     }
 
+    /// Why the machine at `at` (any block of it) stands still, and the item that is about.
+    pub(super) fn stands_still(&self, at: Block) -> Option<(Why, u16)> {
+        let b = engine::multiblocks::of(&self.world, at).unwrap_or(at);
+        match self.does(b) {
+            Some(Does::Waits(Why::Held, _)) => Some((Why::Held, 0)),
+            _ if hand_fed(self.world.block(b)).is_some() => self.by_hand(b),
+            Some(Does::Waits(why, item)) => Some((why, item)),
+            Some(Does::Works) => None,
+            None => self.by_hand(b),
+        }
+    }
+
+    /// What a thing the overview leaves out needs when it is looked at: a fire (a campfire, a bloomery), in the order a hand puts it right; bellows, a
+    /// pump or a dynamo with no engine on its line; a panel in the shade. None: it goes, or it is none of these.
+    fn by_hand(&self, b: Block) -> Option<(Why, u16)> {
+        let (k, m) = (key(b), self.world.block(b));
+        let Some(def) = hand_fed(m) else {
+            return match (MACHINES.of(m).map(|r| r.kind), engine::shaft::SHAFTS.of(m).map(|p| p.kind)) {
+                _ if RECIPES.furnace(m).is_some() => None,
+                // (a boiler's own generator is the boiler's to tell)
+                (Some(Kind::Dynamo { .. }), Some(engine::shaft::Kind::Load { .. })) if engine::multiblocks::of(&self.world, b).is_some() => None,
+                (_, Some(engine::shaft::Kind::Load { .. })) => (!self.shafts.led(&self.world, b)).then_some((Why::NoTurn, 0)),
+                (Some(Kind::Panel { .. }), _) => self.elec.sunless(k).then_some((Why::NoSun, 0)),
+                _ => None,
+            };
+        };
+        let none = Furnace::default();
+        let f = self.furnaces.get(&k).unwrap_or(&none);
+        let Some(w) = f.wants(def, &RECIPES) else {
+            return match f.stuck(def, &RECIPES) {
+                // (a fire of its own warms, with nothing in it)
+                Lacks::Empty if def.open => self.unlit(b, def, f),
+                Lacks::Empty => Some((Why::NoInput, f.short_of(def, &RECIPES).unwrap_or(0))),
+                Lacks::Full => Some((Why::Full, f.full(def, &RECIPES).unwrap_or(0))),
+                Lacks::Mould => Some((Why::NoMould, 0)),
+                Lacks::Alien(i) => Some((Why::Wrong, i)),
+                Lacks::Apart | Lacks::Twice => Some((Why::Wrong, 0)),
+                Lacks::Part(i) => Some((Why::Part, i)),
+                Lacks::Short(v) => v.first().map(|&(i, _)| (if engine::furnace::INS.iter().any(|&s| f.slots[s].is_some_and(|s| s.item == i)) { Why::More } else { Why::NoInput }, i)),
+            };
+        };
+        let now = self.shafts.blast(&self.world, def, b);
+        // (an unlit fire's bellows stand still, and blow once it burns)
+        let blast = if f.burning() || !self.shafts.bellowed(&self.world, def, b) { now } else { 1.0 };
+        let with = |i: u16| heated(f, def, i, blast) >= w.heat;
+        if f.burning() && f.reaches(def, &RECIPES, now) >= w.heat {
+            return None;
+        }
+        match f.slots[FUEL] {
+            // (hot enough once the fuel before it has burnt off)
+            Some(s) if with(s.item) => self.unlit(b, def, f),
+            None if !f.burning() => Some((Why::NoFuel, 0)),
+            _ => {
+                let fuels = RECIPES.fuels.iter().filter(|x| def.fuel(&RECIPES, x.item).is_some() && with(x.item));
+                Some((Why::Cold, fuels.min_by(|a, b| a.heat.total_cmp(&b.heat)).map_or(0, |x| x.item)))
+            }
+        }
+    }
+
+    /// What the fire at `b`, with its work in it, lacks to burn; None: it does, or is hot still and lights by itself.
+    fn unlit(&self, b: Block, def: &engine::recipes::FurnaceDef, f: &Furnace) -> Option<(Why, u16)> {
+        let airless = || def.breathes(&RECIPES) && crate::fire::furnace_breath(&self.world, &self.world.ground(), &self.gas, b) < engine::fire::MIN_O2;
+        match () {
+            _ if f.burning() => None,
+            _ if f.slots[FUEL].is_none() => Some((Why::NoFuel, 0)),
+            _ if airless() => Some((Why::NoAir, 0)),
+            _ => (!f.lit()).then_some((Why::NotLit, 0)),
+        }
+    }
+
     /// How the machine at `b` does; None for a block that is none, or one with nothing asked of it.
-    fn does(&self, b: Block) -> Option<Does> {
+    pub(super) fn does(&self, b: Block) -> Option<Does> {
         use Does::{Waits, Works};
         let (k, m) = (key(b), self.world.block(b));
+        if self.told_to_wait(k) {
+            return Some(Waits(Why::Held, 0));
+        }
         let since = self.factory.since(self.tick, k);
         let lull = |w: Does| if since.is_some_and(|s| s <= LULL_S) { Works } else { w };
         // (none yet: it began to want power since the last step)
@@ -171,6 +257,8 @@ impl Server {
                     _ if !self.derrick_works(b) => Waits(Why::Done, 0),
                     _ => powered(share),
                 })
+            } else if crate::europa::is_turbine(m) {
+                Some(if engine::grotto::vent_by(&self.world, b, crate::europa::REACH).is_some() { Works } else { Waits(Why::NoVent, 0) })
             } else {
                 // any other by wire, while something is asked of it
                 share.filter(|_| counted(m)).map(|s| powered(Some(s)))
@@ -256,7 +344,7 @@ impl Server {
     }
 
     /// The share of what it asked that the network of the machine at `b` gave at the last step; None: it asked nothing.
-    fn net_share(&self, b: Block, m: u16) -> Option<f32> {
+    pub(super) fn net_share(&self, b: Block, m: u16) -> Option<f32> {
         let own = self.drawn_share(b, m);
         self.elec.shares_at(key(b))?;
         Some(if own > 0.0 { (self.cool.drawn.get(&key(b)).copied().unwrap_or(0.0) / own) as f32 } else { 1.0 })

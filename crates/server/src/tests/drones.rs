@@ -164,8 +164,8 @@ fn the_picture_ends_when_it_must() {
 fn a_console_says_why_it_shows_nothing() {
     let (mut s, l, console, _) = base(0);
     s.use_console(0, console);
-    let said = |l: &Link<ToServer, ToClient>, w: &str| drain(l).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains(w)));
-    assert!(said(&l, "No camera drone"));
+    let said = |l: &Link<ToServer, ToClient>, w: &str| drain(l).iter().any(|m| m.told().is_some_and(|t| t.contains(w)));
+    assert!(said(&l, "No drone yet"));
     let wheel = Block { pos: console.pos + glam::IVec3::X, ..console };
     put(&mut s, &[(wheel, "air")]);
     for _ in 0..90 {
@@ -202,7 +202,7 @@ fn a_drone_is_looked_through_from_the_map() {
     let up = phys::up(&s.world, s.clients[0].phys.pos);
     s.clients[0].phys.pos += up * 9.0;
     let said = look(&mut s, v[second].id);
-    assert!(s.clients[0].drone.is_none() && said.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("relay satellite"))), "{said:?}");
+    assert!(s.clients[0].drone.is_none() && said.iter().any(|m| m.told().is_some_and(|t| t.contains("relay satellite"))), "{said:?}");
     assert!(look(&mut s, 7).is_empty() || s.clients[0].drone.is_none());
     // a relay over Luna
     let orbit = engine::orbit::Orbit::polar(&s.world, 1, s.world.block_centre(docks[0]), 900.0, s.world.time);

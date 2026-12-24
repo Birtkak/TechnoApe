@@ -55,6 +55,11 @@ impl Server {
         BLOCKS.get(self.world.block(b)).is_some_and(|d| d.sign.is_some() || d.dial.is_some())
     }
 
+    /// Whether `slots` are what an automatic switch at `b` may have under it: its settings, or the one stack that was one before (`signal::Signal::read`).
+    fn switched(&self, b: Block, slots: &[Slot]) -> bool {
+        engine::signal::of(self.world.block(b)).is_some() && slots.iter().skip(1).flatten().all(engine::signal::is_mark)
+    }
+
     /// Every tick: a chest whose block is no chest any more (dug, replaced) lays what it held there, nothing lost;
     /// an open window is told its slots each tick they changed; one walked away from (or gone) closes.
     pub(super) fn chests(&mut self) {
@@ -70,7 +75,7 @@ impl Server {
         }
         // a cell that changed kind within a tick (the review of family 4): a sign's text is never a chest's or a
         // holder's things, and their things never a sign's text: the text goes, the things are laid down
-        let odd = |s: &Server, k: &PileKey, v: &Vec<Slot>| s.world.loaded(unkey(*k).body as usize) && v.iter().flatten().any(|st| engine::signs::is_text(st) != s.written(unkey(*k)));
+        let odd = |s: &Server, k: &PileKey, v: &Vec<Slot>| s.world.loaded(unkey(*k).body as usize) && v.iter().flatten().any(|st| engine::signs::is_text(st) != s.written(unkey(*k))) && !s.switched(unkey(*k), v);
         let mixed: Vec<PileKey> = self.chests.iter().filter(|(k, v)| odd(self, k, v)).map(|(k, _)| *k).collect();
         for k in mixed {
             let (text, things): (Vec<Stack>, Vec<Stack>) = self.chests.remove(&k).unwrap().into_iter().flatten().partition(engine::signs::is_text);
@@ -92,8 +97,8 @@ impl Server {
             }
             let slots = self.chest_slots(i, b);
             let c = &mut self.clients[i];
-            // (a battery pack charging in a bench is sent again when its whole kilojoules change, not each joule: the review)
-            let kj = |v: &[Slot]| -> Vec<Slot> { v.iter().map(|s| s.map(|s| Stack { payload: if items::charge_left(s).is_some() { s.payload / 1000 } else { s.payload }, ..s })).collect() };
+            // (a battery pack or a suit charging in a bench is sent again when its whole kilojoules change, not each joule: the review)
+            let kj = |v: &[Slot]| -> Vec<Slot> { v.iter().map(|s| s.map(items::by_the_kilojoule)).collect() };
             if c.sent_chest.as_ref().is_none_or(|sent| kj(sent) != kj(&slots)) {
                 c.link.send(ToClient::Chest { at: b, slots: slots.clone() });
                 c.sent_chest = Some(slots);

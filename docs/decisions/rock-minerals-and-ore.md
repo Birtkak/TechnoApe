@@ -476,3 +476,11 @@ Locked hashes (`technoape-server report=1 seed=1 planet=6144` `made_hash`):
 - 0063's "caves by rock" worms as the only limestone and tube generators: see `caves.md` (0159, 0160, 0161).
 - 0063's one exact 192 m crust floor for rock: replaced by 0158 on mantle worlds.
 - 0158's "f283474fb9f15012" as the generation-1 hash: replaced by 37b2d1b1006b66f7 once the cave kinds came (0159).
+
+### The first tin, iron and lead lie near the start ([draft], 2026-12-24)
+The developer's call ("iron, tin and lead closer to the start in new worlds"; it amends 0524 for these three): from generation 41 (`world::CLOSE_ORES`) the first
+tin vein and bog iron lie 150 to 500 m from the spawn and the first lead pocket 200 to 700 m (`near`, `near_since = 41` in `data/minerals.toml`). Where a
+kind's rock or biome is not found in its ring the ring doubles, up to eight times its reach: lead's limestone lies in basins alone. Every other
+body, and all of copper, coal and the rest, lies by its rock as before; the ground itself is generation 40's. An older world keeps its ores to the bit
+(`ore::tests::a_new_worlds_first_iron_tin_and_lead_lie_close`). A bot walked 13 km from bare hands to the first circuit in a generation 40 world, its lead 1.7 km out.
+Rejected: another way to choose the spawn (it is scored for its climate, water and gentle ground, and would move by kilometres).

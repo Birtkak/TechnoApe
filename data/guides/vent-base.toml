@@ -1,0 +1,39 @@
+# A base at a hot vent under Europa's ice ([draft]; crates/server/src/europa.rs, the turbine's row in data/power.toml). A chimney (the vent), the
+# turbine by it, a cable, and a closed room of glass and steel with an air unit in it.
+title = "Hot vent base"
+group = "Space"
+of = ["vent turbine"]
+size = [9, 4, 5]
+floor = "serpentinite"
+
+[[step]]
+text = "Under Europa's ice, look for black smoke: a hot vent. Dive there in a diving craft."
+place = [{ at = [1, 0, 2], to = [1, 1, 2], block = "vent sulfide" }]
+callout = [{ at = [1, 1, 2], text = "hot vent" }]
+
+[[step]]
+text = "Set a vent turbine within 2 blocks of it. It gives power day and night; two at one vent share it."
+place = [{ at = [2, 0, 2], block = "vent turbine" }]
+callout = [{ at = [2, 0, 2], text = "vent turbine" }]
+
+[[step]]
+text = "Run a cable to an air unit where a wall of your room will be. Put an oxygen tank in the unit."
+place = [{ at = [3, 0, 2], block = "copper cable" }, { at = [4, 0, 2], block = "habitat air unit" }]
+callout = [{ at = [4, 0, 2], from = ["oxygen tank"], text = "habitat air unit" }]
+
+[[step]]
+text = "Close the room beside it: walls and a roof, with no gap. The unit is a piece of the wall."
+place = [
+    { at = [4, 0, 0], to = [8, 2, 0], block = "steel" },
+    { at = [8, 0, 1], to = [8, 2, 4], block = "steel" },
+    { at = [4, 0, 1], to = [4, 2, 1], block = "steel" },
+    { at = [4, 1, 2], to = [4, 2, 2], block = "steel" },
+    { at = [4, 0, 3], to = [4, 2, 3], block = "steel" },
+    { at = [4, 0, 4], to = [7, 2, 4], block = "glass" },
+    { at = [5, 3, 1], to = [7, 3, 3], block = "glass" },
+]
+wait = 2.0
+
+[[step]]
+text = "The unit pumps the water out and fills the room with air. Go in by two doors, one always shut."
+highlight = [[4, 0, 2]]

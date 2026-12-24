@@ -5,12 +5,16 @@
 extern crate engine;
 
 mod app;
+mod avatar;
 pub mod audio;
 mod bench;
+mod alarms;
 mod ambience;
+mod glints;
 mod falls;
 mod ball;
 mod path;
+mod signals;
 mod watch;
 mod body;
 mod book;
@@ -18,6 +22,7 @@ mod clip;
 mod console;
 mod devtools;
 mod dials;
+mod entry;
 mod boot;
 mod deep;
 pub mod frame;
@@ -29,6 +34,8 @@ mod ground;
 mod globe;
 mod carts;
 mod robots;
+mod blueprint;
+mod rocks;
 mod cranes;
 mod cutter;
 mod grapple;
@@ -52,6 +59,7 @@ mod pov;
 mod proxy;
 mod play;
 mod nav;
+mod notices;
 mod sights;
 mod rt;
 mod settings;
@@ -68,6 +76,8 @@ mod report;
 mod telescope;
 mod drone;
 mod rovers;
+mod ocean;
+mod pods;
 mod tethers;
 mod launches;
 mod landing;
@@ -81,12 +91,16 @@ mod fsr;
 #[cfg_attr(not(feature = "dlss"), path = "dlss_off.rs")]
 mod dlss;
 mod upscale;
+mod aurora;
+mod quakes;
 mod vents;
+mod floods;
 mod view;
 mod water;
 #[cfg(test)]
 mod ui_fit;
 mod places;
+mod voyage;
 mod ways;
 mod weather;
 
@@ -249,7 +263,7 @@ impl ApplicationHandler for App {
                     return;
                 }
                 // the journal's and the guides' search, while it takes the keys: Enter opens the first it found, Esc lets it go
-                if self.search_on && matches!(self.menu, Some(Menu::Book | Menu::Guide)) && state == ElementState::Pressed {
+                if self.search_on && matches!(self.menu, Some(Menu::Book | Menu::Guide | Menu::Prints)) && state == ElementState::Pressed {
                     match code {
                         KeyCode::Escape => self.act("unfocus"),
                         KeyCode::Enter | KeyCode::NumpadEnter => self.find_first(),
@@ -327,6 +341,7 @@ impl ApplicationHandler for App {
                             c if !repeat && matches!(self.menu, Some(Menu::Globe)) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Map) => self.act("map"),
                             KeyCode::Space if self.menu == Some(Menu::Guide) => self.guide_act("pause"),
                             KeyCode::KeyR if self.menu == Some(Menu::Guide) => self.guide_act("again"),
+                            c if !repeat && self.menu == Some(Menu::Prints) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Prints) => self.act("prints"),
                             c if !repeat && self.menu == Some(Menu::Book) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Journal) => self.act("journal"),
                             _ => {}
                         }
@@ -346,6 +361,9 @@ impl ApplicationHandler for App {
                     // actions stay quiet for that press (ADR 0023; on a German board it is shift and 7)
                     let down = state == ElementState::Pressed;
                     let slash = down && !repeat && text.as_deref() == Some("/");
+                    if self.print_repeat(code, down, repeat) || down && !repeat && self.print_key(code, letter) {
+                        return;
+                    }
                     self.bind_event(Bind::Key(code), down, !slash);
                     if slash {
                         self.act("/");
@@ -1045,6 +1063,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         save_path.as_ref().map(|s| format!("{s}.seen")),
     );
     globe.id = my_id;
+    globe.gen = world.bodies[0].gen;
     // note=: a line the title shows as it opens (why a server refused the join)
     let note = args.0.get("note").cloned();
     let wind_arg = args.get("wind", 0.0f32);
@@ -1053,6 +1072,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     let mut app = App {
         time0,
         stops,
+        blue: blueprint::Prints::load(args.s("blueprints", "blueprints.txt").to_string()),
         args,
         gpu: None,
         rt: None,
@@ -1130,7 +1150,6 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         hand_sent: None,
         struck: f64::MIN,
         struck_at: glam::DVec3::ZERO,
-        prospect_way: None,
         held_name: (usize::MAX, Instant::now()),
         vote: None,
         vote_btns: [[0.0; 4]; 2],
@@ -1142,6 +1161,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         seat_told: None,
         store_aboard: None,
         voyage: None,
+        berth: None,
+        dozed: 0.0,
         helm: None,
         danger: None,
         hull_struck: None,
@@ -1150,18 +1171,23 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         ways: Default::default(),
         launches: Default::default(),
         airships: Default::default(),
+        burns: Default::default(),
         blaze: 0.0,
         blades_at: std::time::Instant::now(),
         shipcheck: Default::default(),
         landing: Default::default(),
         mirror: None,
+        print_eye: (DVec3::ZERO, DVec3::X),
         ghost_mirror: None,
         aboard: None,
         beside: None,
         exhaust_at: Instant::now(),
+        throws: Vec::new(),
+        falls_at: Instant::now(),
         liftoff: Default::default(),
         tremor: 0.0,
         vents_at: 0.0,
+        quake_at: (0.0, f64::MIN),
         smoking: 0,
         posed_at: Instant::now(),
         jetted: Vec::new(),
@@ -1205,6 +1231,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pending: Default::default(),
         hold: edit::Hold::default(),
         dig_hit: 0.0,
+        tool_told: Default::default(),
         dig_on: None,
         repeat: None,
         scoop: None,
@@ -1243,6 +1270,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         chest: None,
         store: None,
         drill: None,
+        signals: Default::default(),
         screen: None,
         cutter: None,
         designs: Vec::new(),
@@ -1261,6 +1289,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sky: Default::default(),
         far_sky: Default::default(),
         fall: Default::default(),
+        rocks: Default::default(),
         deep: Default::default(),
         burning: Default::default(),
         vitals: (engine::vitals::MAX, engine::vitals::MAX),
@@ -1302,6 +1331,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         breath_in: 0.0,
         prints: Default::default(),
         ambience: Default::default(),
+        glints: Default::default(),
         watch: Default::default(),
         turned: Default::default(),
         watch_t: 0.0,
@@ -1315,6 +1345,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         cap_prev: false,
         title_note: None,
         chat: Vec::new(),
+        notices: Default::default(),
         typing: None,
         chat_scroll: 0,
         chat_rows: Vec::new(),
@@ -1339,6 +1370,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         guide: Default::default(),
         globe,
         factory: Default::default(),
+        alarms: Default::default(),
         waypoint_file,
         waypoints_back: Menu::Pause,
         waypoint_from_list: false,
@@ -1403,8 +1435,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         scope: None,
         mount: None,
         drone: None,
+        avatar: None,
         drones: Default::default(),
         rovers: Default::default(),
+        ocean: Default::default(),
         watch_sent: None,
         dev: Default::default(),
         sprint_latch: false,

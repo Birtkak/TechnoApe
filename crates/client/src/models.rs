@@ -15,9 +15,10 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 
-/// The quads of every model at once, 16 bytes each (16 MB: 2 MB until the players' looks, ADR 0209, twenty painted
-/// figures; 8 MB until the machines' painted models, 2026-12-06, filled it past its 30 % to spare).
-pub const MAX_MQUADS: usize = 1 << 21;
+/// The quads of every model at once, 16 bytes each (64 MB: 2 MB until the players' looks, ADR 0209, twenty painted
+/// figures; 8 MB until the machines' painted models, 2026-12-06; 32 MB until Titan's boat and works, 2026-12-24,
+/// filled it past its 30 % to spare).
+pub const MAX_MQUADS: usize = 1 << 22;
 /// One transform per part of every model drawn in a frame, 64 bytes each (4 MB). (shortcut: every instance is
 /// posed on the frame thread, about 0.3 us each; pose on rayon or the GPU when thousands run at once, ADR 0047)
 pub const MAX_PIECES: usize = 1 << 16;
@@ -28,6 +29,8 @@ const POT_SCALE: f32 = 0.6;
 const POT_LIFT: f32 = 1.0 / 32.0;
 /// Cells with a model block are drawn this near the camera, metres.
 const NEAR_M: f64 = 128.0;
+/// The smoke and sparks of a machine at work go on this far, m; past it only its light is seen (`glints`).
+const SMOKE_M: f64 = 500.0;
 /// How long a chest's `shut` clip and its sound are given before it is at rest again, seconds (`Models::lid`).
 const LID_S: f64 = 0.5;
 
@@ -67,6 +70,8 @@ pub struct Loaded {
     pub links: Vec<u16>,
     /// `quads` for far off, by twice and four times larger pixels (`coarse`): a placed machine's alone, else none.
     pub far: [Vec<Vec<[u32; 4]>>; FAR],
+    /// Where a machine's signal light sits on it (`glints::perch`).
+    pub perch: Option<Vec3>,
 }
 
 /// How many sets of larger pixels a machine has.
@@ -275,6 +280,9 @@ fn bore(m: &Model, joined: u8, seen: Seen) -> Vec<(usize, Mat4)> {
 
 /// The first-person item in hand drawn this much larger than its size (a figure's in its fist keeps its size).
 const IN_HAND: f64 = 1.5;
+/// A tool in hand is drawn no larger than this, m of its cell: a pick at `IN_HAND` ran off the screen's right edge and behind the
+/// goal card (the developer's list of 2026-12-24, number 5).
+const TOOL_MOST: f64 = 0.7;
 /// A model longer than the first in cells is drawn as long as the second in hand (`Loaded::hand_m`).
 const HAND_CELLS: f32 = 1.5;
 const HAND_LONG: f32 = 0.6;
@@ -386,7 +394,8 @@ impl Loaded {
             bounds = [Vec3::ZERO; 2];
         }
         let links = (0..quads.len()).map(|k| link_of(&model, if k < model.parts.len() { k } else { boxes[k - model.parts.len()].0 })).collect();
-        Loaded { name, model, life, quads, scale: 1.0, boxes, bounds, pictures: [None, None], rest: Default::default(), paint: None, links, far: Default::default() }
+        let perch = crate::glints::perch(&model);
+        Loaded { perch, name, model, life, quads, scale: 1.0, boxes, bounds, pictures: [None, None], rest: Default::default(), paint: None, links, far: Default::default() }
     }
 }
 
@@ -1100,8 +1109,14 @@ fn glow_strength(c: f32) -> f32 {
 
 /// Where a tool is held, right and down of the eye (m), and any other item; further out than before to clear the
 /// middle of the view (the developer, 2026-12-01: "a small bit more to the side")
-const TOOL_HOLD: (f64, f64) = (0.62, 0.48);
+const TOOL_HOLD: (f64, f64) = (0.60, 0.56);
 const ITEM_HOLD: (f64, f64) = (0.50, 0.36);
+
+/// How large an item of `hand` m stands in the first person's hand, m.
+fn in_hand(hand: f64, tool: bool) -> f64 {
+    let s = hand * IN_HAND;
+    if tool { s.min(TOOL_MOST) } else { s }
+}
 
 /// The part of a bucket's model that is its water.
 const WATER: &str = "water";
@@ -2294,12 +2309,16 @@ pub struct Models {
     pub stand_spans: Vec<(Block, Block)>,
     /// The space elevators' tethers and what climbs them ([draft]).
     pub tethers: crate::tethers::Tethers,
+    /// The packs mass drivers throw, in flight ([draft], `pods`).
+    pub packs: Vec<crate::tethers::Shown>,
     /// The carts this frame (ADR 0402): the body, an ore cart or not, where on the track and which way, in its frame, and its wheels' turns.
     pub carts: Vec<(usize, bool, DVec3, DVec3, f64)>,
-    /// The camera drones in sight ([draft]): the body, its middle and the way it faces.
-    pub drones: Vec<(usize, DVec3, DVec3)>,
+    /// The camera drones in sight ([draft]): the body, its middle, the way it faces, and whether it is a player drone.
+    pub drones: Vec<(usize, DVec3, DVec3, bool)>,
     /// The rovers in sight (ADR 0627).
     pub rovers: Vec<crate::rovers::Shown>,
+    /// What swims near by under Europa's ice.
+    pub swimmers: Vec<crate::ocean::Swimmer>,
     /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
     /// in its frame (x its right, y up, z its look; from its feet), by (a figure, id).
     pub corpses: Vec<Corpse>,
@@ -2313,6 +2332,10 @@ pub struct Models {
     clip_state: State,
     /// Placed model cells asked into a state (`set_state`), and the states playing.
     states: std::collections::HashMap<Block, String>,
+    /// The machines at work by their signal light (`set_at_work`).
+    at_work: std::collections::HashSet<Block>,
+    /// The cells whose state changed since `Glints::step` took them, to ask for their light.
+    pub turned: Vec<Block>,
     runs: std::collections::HashMap<Block, Run>,
     /// The lasting effects of things held burning (a torch's flame): by hand (0 the hand, 1 the offhand, then two
     /// a figure: `2 + 2 * id + side`), each its `placed` state's effects (2026-12-01).
@@ -2444,17 +2467,21 @@ impl Models {
             poses: Default::default(),
             ropes: Vec::new(),
             tethers: Default::default(),
+            packs: Vec::new(),
             lines: Vec::new(),
             stand_spans: Vec::new(),
             carts: Vec::new(),
             drones: Vec::new(),
             rovers: Vec::new(),
+            swimmers: Vec::new(),
             corpses: Vec::new(),
             corpse_mids: Default::default(),
             rags: Default::default(),
             look: FIGURE.into(),
             looks: Vec::new(),
             states: Default::default(),
+            at_work: Default::default(),
+            turned: Vec::new(),
             runs: Default::default(),
             paces: Default::default(),
             paced: 0.0,
@@ -2516,10 +2543,15 @@ impl Models {
 
     /// Puts the model in cell `b` into a state (None: back to `idle`), from the next frame.
     pub fn set_state(&mut self, b: Block, state: Option<&str>) {
+        let same = self.states.get(&b).map(|s| s.as_str()) == state;
         match state {
-            Some(s) => self.states.insert(b, s.to_string()),
-            None => self.states.remove(&b),
-        };
+            Some(s) if !same => _ = self.states.insert(b, s.to_string()),
+            None => _ = self.states.remove(&b),
+            _ => {}
+        }
+        if !same {
+            self.turned.push(b);
+        }
     }
 
     /// The lid of the chest whose window is open (`at`, none: no window): up while it is, then shut, at `now` seconds
@@ -2563,6 +2595,14 @@ impl Models {
         });
     }
 
+    /// Whether the machine at `b` is at work by its signal light (`ToClient::Signs`): one no other message sets going (a reactor, a quarry, a
+    /// generator) plays its model's `working` by this.
+    pub fn set_at_work(&mut self, b: Block, on: bool) {
+        if if on { self.at_work.insert(b) } else { self.at_work.remove(&b) } {
+            self.turned.push(b);
+        }
+    }
+
     /// Whether the furnace at `b` holds a crucible (ADR 0325): it is drawn standing in the fire.
     pub fn set_pot(&mut self, b: Block, on: bool) {
         if on {
@@ -2600,6 +2640,15 @@ impl Models {
     /// The Studio's view: the shown model's heat, C (0: cold), which its pressure gauge shows.
     pub fn show_heat(&mut self, c: f32) {
         self.spec_heat = c;
+    }
+
+    /// The light the model at `b` gives in the state it is in, however far (a lit furnace, a machine at work that glows).
+    pub fn glow(&self, world: &World, b: Block) -> Option<[f32; 3]> {
+        let st = self.states.get(&b).map(|s| s.as_str()).or_else(|| self.at_work.contains(&b).then_some("working"))?;
+        let name = BLOCKS.get(*world.models.get(&b)?)?.model.as_deref()?;
+        let l = &self.list.iter().find(|(l, _)| l.name == name)?.0;
+        let s = l.life.states.iter().find(|s| s.name == st).or_else(|| l.life.states.iter().find(|s| s.name == "working"))?;
+        s.light.as_ref().map(|li| li.rgb.map(|v| v * li.strength))
     }
 
     /// This frame's lights of the models in a state: (body, place in the world, light).
@@ -2899,17 +2948,44 @@ impl Models {
                 asked.extend(self.cells.iter().enumerate().map(|(k, b)| (*b, m, "", t + k as f64 * 0.37)));
             }
         }
+        let off = |b: &Block| cams.get(b.body as usize).map_or(f64::MAX, |c| (world.block_centre(*b) - c.0).length());
+        // (a factory has them by the ten thousand: first by whole blocks, on the camera's own face, without a look at the world)
+        let eyes: Vec<Option<Block>> = cams.iter().enumerate().map(|(i, c)| world.loaded(i).then(|| world.block_at(c.0)).filter(|e| e.body as usize == i)).collect();
+        let beyond = |b: &Block, m: f64| match eyes.get(b.body as usize) {
+            Some(Some(e)) => e.face == b.face && (e.pos - b.pos).abs().max_element() as f64 > 2.0 * m,
+            _ => false,
+        };
         for (b, st) in &self.states {
+            if beyond(b, SMOKE_M) {
+                continue;
+            }
+            let far = off(b);
+            if far > SMOKE_M {
+                continue;
+            }
             // (a cube, with no model to draw, plays the states of the one of its own name: a formed boiler's top casing whistles)
             let model = match world.models.get(b) {
                 Some(id) => BLOCKS.get(*id).and_then(|d| d.model.as_deref()),
                 None => BLOCKS.get(world.block(*b)).map(|d| d.name.as_str()),
             };
             if let Some(m) = model.and_then(by_name) {
-                let has = self.list[m].0.life.states.iter().any(|s| &s.name == st);
+                let states = &self.list[m].0.life.states;
+                let s = states.iter().find(|s| &s.name == st);
+                let has = s.is_some();
+                // (too far for its parts to be drawn: only what smokes goes on)
+                if far > NEAR_M && s.or_else(|| states.iter().find(|s| s.name == "working")).is_none_or(|s| s.effects.is_empty()) {
+                    continue;
+                }
                 // (a part that stands, lit, and one a film sets turning, by the plain clock)
                 let clock = world.turning.get(b).map_or(t, |l| self.paces[*l as usize]);
                 asked.push((*b, m, if has { st.as_str() } else { "working" }, clock));
+            }
+        }
+        // a machine at work by its signal light alone, near
+        for b in self.at_work.iter().filter(|b| !beyond(b, NEAR_M) && !self.states.contains_key(b)) {
+            let Some(m) = world.models.get(b).and_then(|id| BLOCKS.get(*id)?.model.as_deref()).and_then(by_name) else { continue };
+            if self.list[m].0.life.states.iter().any(|s| s.name == "working") && off(b) < NEAR_M {
+                asked.push((*b, m, "working", t));
             }
         }
         // a placed model with a state `placed` plays it while near and asked into no other (a torch's flame, ADR
@@ -3267,7 +3343,7 @@ impl Models {
             inst[line].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, -0.5, 0.0)), body as u32, 1.0));
         }
         // the space elevators ([draft]): the ribbon in pieces, the climbers and the cabin on it
-        for (name, body, at, x, y, z) in self.tethers.shown(world, cams, std::time::Instant::now()) {
+        for (name, body, at, x, y, z) in self.tethers.shown(world, cams, std::time::Instant::now()).into_iter().chain(self.packs.iter().copied()) {
             let (Some(m), Some(&(cam, turn))) = (by_name(name), cams.get(body)) else { continue };
             let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), y.extend(0.0), z.extend(0.0), (at - cam).extend(1.0));
             inst[m].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, 0.0, -0.5)), body as u32, 1.0));
@@ -3284,8 +3360,8 @@ impl Models {
             inst[m].push((roll, turns.rem_euclid(1.0), f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, 0.0, -0.5)), body as u32, 1.0));
         }
         // the camera drones ([draft]), hung in the air, along z
-        for &(body, at, z) in &self.drones {
-            let (Some(m), Some(&(cam, turn))) = (by_name(engine::drone::MODEL), cams.get(body)) else { continue };
+        for &(body, at, z, player) in &self.drones {
+            let (Some(m), Some(&(cam, turn))) = (by_name(if player { engine::avatar::MODEL } else { engine::drone::MODEL }), cams.get(body)) else { continue };
             if (at - cam).length() > NEAR_M {
                 continue;
             }
@@ -3299,7 +3375,7 @@ impl Models {
         let mut rag_poses: std::collections::BTreeMap<(usize, usize), Vec<Mat4>> = std::collections::BTreeMap::new();
         // the rovers (ADR 0627) on their wheels, along z: each wheel on its spring, rolled and steered, the lamps gone while they are off
         for s in &self.rovers {
-            let (Some(m), Some(&(cam, turn))) = (by_name(engine::rover::ITEM), cams.get(s.body)) else { continue };
+            let (Some(m), Some(&(cam, turn))) = (by_name(engine::rover::KINDS[s.kind as usize].item), cams.get(s.body)) else { continue };
             if (s.at - cam).length() > NEAR_M {
                 continue;
             }
@@ -3307,6 +3383,18 @@ impl Models {
             let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), y.extend(0.0), z.extend(0.0), (s.at - cam).extend(1.0));
             rag_poses.insert((m, inst[m].len()), rover_pose(&self.list[m].0.model, s));
             inst[m].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, 0.0, -0.5)), s.body as u32, 1.0));
+        }
+        for s in &self.swimmers {
+            let (Some(m), Some(&(cam, turn))) = (by_name(s.model), cams.get(s.body)) else { continue };
+            let [x, y, z] = s.axes;
+            let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), y.extend(0.0), z.extend(0.0), (s.at - cam).extend(1.0));
+            if !s.lit {
+                let model = &self.list[m].0.model;
+                let mut poses = model.pose(None, 0.0);
+                poses.iter_mut().zip(&model.parts).filter(|p| p.1.name == GLOW).for_each(|p| *p.0 *= Mat4::from_scale(Vec3::ZERO));
+                rag_poses.insert((m, inst[m].len()), poses);
+            }
+            inst[m].push((None, 0.0, f.as_mat4() * Mat4::from_scale(Vec3::splat(s.size)) * Mat4::from_translation(Vec3::splat(-0.5)), s.body as u32, 1.0));
         }
         self.corpse_mids.clear();
         // (a fall ahead of its body's time is an earlier death of the same one: it starts again)
@@ -3408,9 +3496,9 @@ impl Models {
                     // a block's cube, drawn from its painting and turned to show its top and two sides
                     let is_block = l.name.starts_with(HELD);
                     // first person only, IN_HAND times its size (bugs/2026-11-29_08-13-09: "make items bigger in hand")
-                    let s = l.hand_m() as f64 * IN_HAND;
-                    // a tool lower and further right, clear of the view (bugs/2026-11-30_18-41-07), at its size
+                    // a tool lower and further right, clear of the view (bugs/2026-11-30_18-41-07), and no larger than `TOOL_MOST`
                     let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
+                    let s = in_hand(l.hand_m() as f64, tool);
                     let (side, low) = if is_block { BLOCK_HOLD } else if tool { TOOL_HOLD } else { ITEM_HOLD };
                     let o = fwd * 0.8 + right * side - up * low - (right + up - fwd) * (s * 0.5);
                     let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
@@ -3452,8 +3540,8 @@ impl Models {
             let k = engine::hand::HAND.now();
             let l = &self.list[m].0;
             let is_block = l.name.starts_with(HELD);
-            let s = l.hand_m() as f64 * IN_HAND;
             let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
+            let s = in_hand(l.hand_m() as f64, tool);
             let (side, low) = if is_block { BLOCK_HOLD } else if tool { TOOL_HOLD } else { ITEM_HOLD };
             let o = fwd * 0.8 - right * side - up * low - (right + up - fwd) * (s * 0.5);
             let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
@@ -4168,7 +4256,7 @@ pub(crate) mod tests {
         }
         let (model, life) = parse_life("furnace.toml", &text, &p, &|_| true, &|_| true).unwrap();
         assert_eq!(life.states.iter().find(|s| s.name == "working").unwrap().effects.is_empty(), !effects);
-        Loaded { name: "furnace".into(), model, life, quads: Vec::new(), scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![], far: Default::default() }
+        Loaded { perch: None, name: "furnace".into(), model, life, quads: Vec::new(), scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![], far: Default::default() }
     }
 
     /// The interface is one rigid item, so in hand and in its picture it is centred with its front to the eye (ADR 0455); and only a
@@ -4375,7 +4463,7 @@ pub(crate) mod tests {
         let cell = w.block_at(b.spawn * (b.height(b.spawn) + 0.1));
         let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
         let parts = (0..model.parts.len()).map(|_| (0, 1)).collect();
-        m.list = vec![(Loaded { name: "boar".into(), quads: vec![Vec::new(); model.parts.len()], model, life, scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![], far: Default::default() }, parts)];
+        m.list = vec![(Loaded { perch: None, name: "boar".into(), quads: vec![Vec::new(); model.parts.len()], model, life, scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![], far: Default::default() }, parts)];
         for (bad, why) in [("ape", "no creature 'ape'"), ("boar:fast", "metres a second")] {
             let e = m.spawn_from(bad, row, cell).unwrap_err();
             assert!(e.contains(why), "{bad}: {e}");

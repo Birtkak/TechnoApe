@@ -18,15 +18,16 @@ impl App {
         } else {
             (0.0, 0.0)
         };
+        // (the star telescope looked through is gone, or left behind)
+        if self.run == "play" && self.mount_gone() {
+            self.mount_leave();
+        }
         let a = &self.args;
         let p = if self.run == "play" {
             // the player: mouse turns the look, keys make the input, the shared physics moves the box here in
             // the same fixed steps as on the server, whose position wins when the two drift apart
             // C held: 3x zoom over ~0.1 s, to the telescope's set zoom; mouse slows to match. A menu takes the release
             // (bugs' review); a star telescope in use holds the look with no button (`telescope`).
-            if self.mount_gone() {
-                self.mount = None;
-            }
             self.looking = (self.looking && self.telescope_in_hand() || self.mount.is_some()) && self.menu.is_none();
             let want = if self.looking { self.glass } else if self.zoomed { ZOOM } else { 1.0 };
             self.zoom += (want - self.zoom) * (1.0 - (-dt / 0.04).exp());
@@ -36,10 +37,18 @@ impl App {
             let sens = 0.0025 * self.settings.get(S::Sensitivity) * zs / (self.zoom * self.scope.map_or(1.0, |s| s.zoom));
             let my = if self.settings.on(S::InvertY) { -my } else { my };
             // the look is the player's own and turns in the steps, so no frame change makes it mean another way
+            // (a telescope aboard moves off the world ahead, `App::mount_look`)
+            let (mx, my) = match self.mount.as_mut().filter(|m| m.aboard.is_some() && self.voyage.is_some()) {
+                Some(m) => {
+                    m.off = [m.off[0] - mx * sens, m.off[1] - my * sens].map(|o| o.clamp(-1.5, 1.5));
+                    (0.0, 0.0)
+                }
+                None => (mx, my),
+            };
             self.turn -= mx * sens;
             // flight is creative's, a spectator's always (ADR 0202) and a suit's drive's while its helium-3 lasts, which the ground under the
             // feet ends; the server holds to that too
-            self.flying = self.spectator || self.flying && (self.creative || !self.me.on_ground && engine::items::drives(&self.inv).is_some());
+            self.flying = self.spectator || self.avatar.is_some() || self.flying && (self.creative || !self.me.on_ground && engine::items::drives(&self.inv).is_some());
             if !self.spectator && self.seat.is_none() && phys::free(&self.world, &self.me, self.flying) {
                 // out here the mouse pitches the body itself, the head's tilt folded into it, and Q/E roll it
                 self.tilt += std::mem::take(&mut self.pitch) - my * sens;
@@ -68,6 +77,10 @@ impl App {
                 sprint: crate::play::sprinting(self.settings.at(S::SprintMode) == 1, self.settings.held(&self.keys, Act::Sprint), &mut self.sprint_latch, !self.flying && (auto || k(Act::Forward) > k(Act::Back))) && !self.flying,
                 ..Default::default()
             };
+            // (a player drone hovers, at one of its two speeds)
+            if self.avatar.is_some() {
+                inp.fly = if self.settings.held(&self.keys, Act::Sprint) { engine::avatar::FAST } else { engine::avatar::SPEED } as f32;
+            }
             // (looking through a star telescope the feet stay put)
             if self.mount.is_some() {
                 (inp.mv, inp.jump) = ([0.0; 2], false);
@@ -93,7 +106,7 @@ impl App {
                 }
                 // a suit's flight held and its helium-3 burnt as the server does (`tick::drive`).
                 // shortcut: the steps not answered yet are not taken off the server's word again, a tenth of a second at the very last
-                if !self.creative && !self.spectator && inp.fly > 0.0 {
+                if !self.creative && !self.spectator && self.avatar.is_none() && inp.fly > 0.0 {
                     let held = engine::items::flown(&self.world, &self.me, &self.inv, inp);
                     if held.fly > 0.0 && self.seat.is_none() {
                         engine::items::burn(&mut self.inv, phys::DT);
@@ -104,6 +117,9 @@ impl App {
                 inp.jet = engine::items::jets(&self.inv);
                 inp.wings = engine::items::wings(&self.inv);
                 inp.hook = self.hook_held(&inp);
+                if self.avatar.is_some() {
+                    inp = engine::avatar::steer(inp);
+                }
                 let jets = !self.spectator && self.seat.is_none() && phys::jetting(&self.world, &self.me, &inp).is_some();
                 let burns = (jets || phys::reeled(&self.world, &self.me, &inp)) && !self.creative;
                 if burns {
@@ -111,9 +127,12 @@ impl App {
                 }
                 let f0 = self.world.frame_at(self.me.pos);
                 let in_air = !self.me.on_ground;
-                let drains = !self.creative && !self.spectator && self.dead.is_none();
+                let drains = !self.creative && !self.spectator && self.avatar.is_none() && self.dead.is_none();
                 let rode = self.rides().is_some();
                 self.sprinted = crate::play::predict(&mut self.world, &mut self.me, &mut self.hunger, (self.creative, self.spectator), drains, &inp, &mut self.seat);
+                if let Some(a) = &self.avatar {
+                    engine::avatar::hold(&self.world, &a.posts, self.prev, &mut self.me);
+                }
                 if rode && self.seat.is_none() {
                     self.got_out = Some(self.next_step);
                 }
@@ -211,6 +230,7 @@ impl App {
             }
             self.input = inp;
             self.gesture_step(dt, &inp);
+            self.doze(dt);
             // The look turns each frame; position drawn between the last two physics steps, plus leftover correction.
             self.smooth *= (-dt / CORRECT_S).exp();
             self.ride();
@@ -224,9 +244,16 @@ impl App {
                 let now = self.world.pose(on, self.world.time).rot;
                 let h = DQuat::from_axis_angle(up, self.turn) * phys::tangent(self.me.fwd, up, self.me.fwd);
                 let look = DQuat::from_axis_angle(h.cross(up).normalize(), self.pitch) * h;
-                let (yaw, pitch) = crate::telescope::drive(m.sky.replace(now).unwrap_or(now), now, look, up);
+                // (another body's frame has a turn of its own)
+                let was = m.sky.replace((on, now)).filter(|s| s.0 == on).map_or(now, |s| s.1);
+                let (yaw, pitch) = crate::telescope::drive(was, now, look, up);
                 self.turn += yaw;
                 self.pitch = pitch.clamp(-1.55, 1.55);
+            }
+            let scope = self.mount_look(pos + up * self.eye_h());
+            if let Some((look, _)) = scope {
+                let (f, d) = (phys::tangent(self.me.fwd, up, self.me.fwd), phys::tangent(look, up, self.me.fwd));
+                (self.turn, self.pitch) = (f.cross(d).dot(up).atan2(f.dot(d)), look.dot(up).clamp(-1.0, 1.0).asin());
             }
             let fwd = DQuat::from_axis_angle(up, self.turn) * phys::tangent(self.me.fwd, up, self.me.fwd);
             let tilt = DQuat::from_axis_angle(fwd.cross(up).normalize(), self.tilt);
@@ -235,7 +262,7 @@ impl App {
             let look = DQuat::from_axis_angle(fwd.cross(up), self.pitch) * fwd;
             // aboard a ship under way ([draft]) the view goes with it as it is drawn, a tick behind and eased: the cabin stands still round it
             // (so does who floats beside one)
-            let deck = [self.aboard, self.beside].into_iter().flatten().filter(|a| a.1.elapsed().as_secs_f64() < 0.3).max_by_key(|a| a.1).and_then(|a| Some((self.rigid.get(&a.0)?, self.world.rigid.get(a.0)?)));
+            let deck = [self.aboard, self.beside].into_iter().flatten().filter(|_| self.rover_in().is_none()).filter(|a| a.1.elapsed().as_secs_f64() < 0.3).max_by_key(|a| a.1).and_then(|a| Some((self.rigid.get(&a.0)?, self.world.rigid.get(a.0)?)));
             let (pos, up, look) = match deck {
                 Some((s, b)) => {
                     let (at, rot) = s.pose(self.posed_at);
@@ -250,7 +277,9 @@ impl App {
                 }
                 None => (pos, up, look),
             };
-            let own = self.pov(Pose { pos: pos + up * self.eye_h(), fwd: look, up });
+            let pos = pos + up * self.eye_h();
+            let (look, up) = scope.unwrap_or((look, up));
+            let own = self.pov(Pose { pos, fwd: look, up });
             self.photo_fly(dt, &own);
             self.drone_fly(dt).unwrap_or(own)
         } else if let Some(v) = &self.view {

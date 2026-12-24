@@ -96,7 +96,10 @@ impl App {
             // (last: its contact shadows are the buffer's last quads, `shade_n` below)
             // (what lies on the conveyors, moved as the server moves it)
             let mut belts = std::mem::take(&mut self.world.belts);
-            belts.step(&self.world, (dt as f32).min(0.1));
+            // (in two halves on a slow frame: on a fast belt a step may be no longer than a `GAP`)
+            let dt = (dt as f32).min(0.1);
+            let n = (dt / 0.05).ceil();
+            (0..n as u32).for_each(|_| drop(belts.step(&self.world, dt / n)));
             self.world.belts = belts;
             self.lay_piles();
             let now = self.start.elapsed().as_secs_f64();
@@ -133,7 +136,9 @@ impl App {
     /// The models (ADR 0047): this frame's pieces; the bodies whose bounce light goes along with them.
     pub(super) fn draw_models(&mut self, tick: Tick, eye: &Pose, p: &Pose, up: DVec3, cf: usize, cams: &[(DVec3, glam::DMat3)], proxies: &[crate::proxy::Proxy]) -> Vec<crate::gi::Mover> {
         let Tick { dt, measuring, .. } = tick;
+        self.film_craft(p);
         self.models.rovers = self.rovers_shown(dt);
+        self.models.swimmers = std::mem::take(&mut self.ocean.show);
         let gpu = self.gpu.as_ref().unwrap();
         // The models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table"); a spectator has
         // no hand (ADR 0202); a grapple gun whose hook is out is drawn without it.
@@ -236,11 +241,13 @@ impl App {
             let held = self.inv.get(self.slot).copied().flatten().map(|s| crate::models::stack_name(s).into_owned());
             let pitch = eye.fwd.dot(eye.up).clamp(-1.0, 1.0).asin() as f32;
             // lain on a bed: on its back along it (the developer, 2026-11-28)
-            let ((feet, fwd), clip, lean, pitch) = match crate::looks::lain(&self.world, feet) {
+            let berth = self.rests_aboard(feet);
+            let chair = berth.is_some_and(|b| b.is_none()) || crate::looks::sat(&self.world, feet);
+            let ((feet, fwd), clip, lean, pitch) = match berth.flatten().or_else(|| crate::looks::lain(&self.world, feet)) {
                 Some(l) => (l, crate::looks::LIE, crate::looks::LIE_LEAN, 0.0),
                 None => ((feet, eye.fwd), clip, lean, pitch),
             };
-            let sits = crate::models::Sits::of(crate::looks::sat(&self.world, feet), self.gestures.on);
+            let sits = crate::models::Sits::of(chair, self.gestures.on);
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
@@ -252,9 +259,13 @@ impl App {
         let within = self.watched_id(); // (watch=: the view is in its head)
         for o in self.globe.others.iter().filter(|o| play && o.id != me && Some(o.id) != within) {
             // (a dead one lies as its body, ADR 0231)
+            let aboard = self.seen.get(&o.id).and_then(|s| self.seen_aboard(s, now));
             let Some(s) = self.seen.get_mut(&o.id).filter(|s| s.hurt < 255) else { continue };
             let (feet, fwd, speed) = s.at(now);
+            // (aboard this player's ship: as far as it walked in there, where the ship is drawn)
+            let (feet, speed) = aboard.unwrap_or((feet, speed));
             s.strode += speed * dt;
+            let s = *s;
             let body = self.world.frame_at(feet);
             // (between two bodies, in the frame of none: from the camera itself)
             let cam = match cams.get(body) {
@@ -269,11 +280,13 @@ impl App {
             let aloft = s.state & (Mover::GROUND | Mover::FLYING | Mover::SWIMMING) == 0;
             let state = s.state | if aloft && crate::looks::held_up(&self.world, feet) { Mover::GROUND } else { 0 };
             let (clip, t, lean) = crate::looks::clip_at(speed, state, s.strode, clock + o.id as f64 * 0.37);
-            let ((feet, fwd), clip, lean, pitch) = match crate::looks::lain(&self.world, feet) {
+            let berth = self.rests_aboard(feet);
+            let chair = berth.is_some_and(|b| b.is_none()) || crate::looks::sat(&self.world, feet);
+            let ((feet, fwd), clip, lean, pitch) = match berth.flatten().or_else(|| crate::looks::lain(&self.world, feet)) {
                 Some(l) => (l, crate::looks::LIE, crate::looks::LIE_LEAN, 0.0),
                 None => ((feet, fwd), clip, lean, s.pitch),
             };
-            let sits = crate::models::Sits::of(crate::looks::sat(&self.world, feet), s.gesture);
+            let sits = crate::models::Sits::of(chair, s.gesture);
             figures.push(crate::models::Figure {
                 id: o.id,
                 look: look(o.id, &o.name),
@@ -391,7 +404,7 @@ impl App {
         } else {
             // Where the camera is drawn (eased between physics steps), not the last raw place, else the shadow trails a
             // step behind in fast flight (review of ADR 0119); the dead cast none (ADR 0231).
-            let me = (self.run == "play" && self.home() != Menu::Title && self.dead.is_none() && self.watched_id().is_none() && self.drone.is_none()).then(|| {
+            let me = (self.run == "play" && self.home() != Menu::Title && self.dead.is_none() && self.watched_id().is_none() && self.drone.is_none() && self.avatar.is_none()).then(|| {
                 let feet = eye.pos - eye.up * self.eye_h();
                 (self.globe.id, feet, crate::watch::facing(&self.turned, self.globe.id, self.world.frame_at(feet), eye.fwd))
             });

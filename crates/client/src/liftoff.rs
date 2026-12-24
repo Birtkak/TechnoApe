@@ -39,6 +39,8 @@ pub(crate) struct LiftOff {
     shown: Option<(u32, Shown, Instant)>,
     /// How loud the engines of the ships nearby are here, 0 to 1 (`rigid::exhaust`, each frame).
     pub(crate) roar: f32,
+    /// How hard the air roars round what comes in fast near by, or round the ship this player is in, 0 to 1 (`entry`, each frame).
+    pub(crate) entry: f32,
     /// A crash near by: how hard it shook, and when.
     struck: Option<(f32, Instant)>,
 }
@@ -48,10 +50,10 @@ impl LiftOff {
         self.struck = Some((loud, now));
     }
 
-    /// How hard the view shakes: the engines near by, or a crash dying away.
+    /// How hard the view shakes: the engines near by, the air round a ship that comes in fast, or a crash dying away.
     pub(crate) fn shakes(&self, now: Instant) -> f32 {
         let struck = self.struck.map_or(0.0, |(loud, at)| loud * (1.0 - now.saturating_duration_since(at).as_secs_f32() / CRASH_S).max(0.0));
-        self.roar.max(struck)
+        self.roar.max(self.entry).max(struck)
     }
 
     /// How far the engines of ship `body` have come up while the pad still holds it, 0 to 1.
@@ -81,6 +83,9 @@ impl LiftOff {
                 Some(("count.tick", if left <= LIT_S { 1.5 } else { 1.0 }))
             }
             Told::Stopped { body, why } => {
+                // (a lift-off refused before any count: what is in the way, not that a count stopped)
+                let ran = matches!(&self.shown, Some((b, Shown::Count(_), t)) if *b == body && now.saturating_duration_since(*t).as_secs_f32() < COUNT_S);
+                let why = if ran { format!("Countdown stopped: {why}") } else { format!("Not ready. {why}") };
                 self.shown = Some((body, Shown::Stopped(why), now));
                 Some(("count.stop", 1.0))
             }
@@ -96,12 +101,16 @@ impl LiftOff {
         self.list = None;
     }
 
-    /// `start`: how the count is started, `down`: the key that stops it, for the line under the list.
-    fn draw(&self, p: &mut Paint, now: Instant, start: &str, down: &str) {
+    /// Whether the count of ship `own` runs (that of one beside it is told too): the ship is what one looks at then, so the lists over it give way.
+    pub(crate) fn counting(&self, own: Option<u32>, now: Instant) -> bool {
+        matches!(&self.shown, Some((body, Shown::Count(_), t)) if Some(*body) == own && now.saturating_duration_since(*t).as_secs_f32() < COUNT_S)
+    }
+
+    /// `own`: the ship one sits at the helm of, `start`: how the count is started, `down`: the key that stops it, for the line under the list.
+    fn draw(&self, p: &mut Paint, now: Instant, own: Option<u32>, start: &str, down: &str) {
         let since = |t: &Instant| now.saturating_duration_since(*t).as_secs_f32();
         if let Some((v, _)) = self.list.as_ref().filter(|l| since(&l.1) < LIST_S) {
-            let counting = matches!(&self.shown, Some((_, Shown::Count(_), t)) if since(t) < COUNT_S);
-            list(p, v, counting, start, down);
+            list(p, v, self.counting(own, now), start, down);
         }
         let Some((_, s, t)) = &self.shown else { return };
         let t = since(t);
@@ -117,7 +126,7 @@ impl LiftOff {
             Shown::Stopped(why) if t < STOP_S => {
                 let c = |c: [f32; 4]| [c[0], c[1], c[2], (STOP_S - t).min(1.0)];
                 centred(p, p.h * 0.3 - 20.0, "HOLD", c(RED), 5.0);
-                centred(p, p.h * 0.3 + 40.0, &format!("Countdown stopped: {why}"), c(WHITE), 2.0);
+                centred(p, p.h * 0.3 + 40.0, why, c(WHITE), 2.0);
             }
             Shown::Off(line) if t < OFF_S => {
                 let c = |c: [f32; 4]| [c[0], c[1], c[2], (OFF_S - t).min(1.0)];
@@ -138,17 +147,24 @@ fn centred(p: &mut Paint, y: f32, s: &str, c: [f32; 4], px: f32) {
     }
 }
 
+/// How far either side of the middle the count and its words reach, px.
+const COUNT_WIDE: f32 = 140.0;
+
+/// The checklist; while it counts down only what is not all right, clear of the count in the middle (it ran under the number and hid the ship).
 fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) {
-    let rows: Vec<(&Check, Vec<String>)> = v.iter().map(|c| (c, hud::wrap(&c.say, COLS))).collect();
+    let v: Vec<&Check> = v.iter().filter(|c| !counting || c.go != Go::Go).collect();
+    let name = v.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
+    let mark = hud::text_width("CHECK ");
+    let room = ((p.w / 2.0 - COUNT_WIDE - 16.0 - 24.0 - mark - name) / hud::text_width("n")).max(8.0) as usize;
+    let cols = if counting { COLS.min(room) } else { COLS };
+    let rows: Vec<(&Check, Vec<String>)> = v.iter().map(|c| (*c, hud::wrap(&c.say, cols))).collect();
     let foot = if v.iter().any(|c| c.go == Go::No) {
         ("NO GO: fix the red lines first".to_string(), RED)
     } else if counting {
-        (format!("Counting down. {down} stops it"), AMBER)
+        (format!("{down} stops it"), AMBER)
     } else {
         (format!("READY. {start}"), GREEN)
     };
-    let name = v.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
-    let mark = hud::text_width("CHECK ");
     let say = rows.iter().flat_map(|r| &r.1).map(|l| hud::text_width(l)).fold(0.0, f32::max);
     let w = (mark + name + say).max(hud::text_width(&foot.0)) + 24.0;
     let lines: usize = rows.iter().map(|r| r.1.len()).sum();
@@ -207,6 +223,14 @@ pub(crate) fn shake(loud: f32, t: f64) -> [f64; 2] {
 
 impl App {
     pub(crate) fn told_liftoff(&mut self, t: Told) {
+        // (its engines catch as the last seconds begin)
+        if let Told::Count { body, left: LIT_S } = t {
+            if let Some(s) = self.rigid.get(&body) {
+                // (in its own cabin through the hull, where no air carries it)
+                let aboard = self.aboard.is_some_and(|a| a.0 == body);
+                self.audio.play("ship.ignite", Some(s.pose(Instant::now()).0), 1.0, 1.0, aboard);
+            }
+        }
         if let Some((row, pitch)) = self.liftoff.told(t, Instant::now()) {
             self.audio.play(row, None, 1.0, pitch, false);
         }
@@ -214,7 +238,7 @@ impl App {
 
     pub(crate) fn liftoff_draw(&self, p: &mut Paint) {
         let key = |k: &str| crate::guide::keyed(k, &self.settings);
-        self.liftoff.draw(p, Instant::now(), &key("{jump} starts the countdown. {map}: pick a world"), &key("{down}"));
+        self.liftoff.draw(p, Instant::now(), self.helm.as_ref().map(|h| h.body), &key("{jump} starts the countdown. {map}: pick a world"), &key("{down}"));
     }
 }
 
@@ -236,6 +260,10 @@ mod tests {
         assert_eq!(l.lit(4, t + Duration::from_secs(9)), 0.0, "out of hearing of how it ended");
         l.told(Told::Stopped { body: 4, why: "x".into() }, t);
         assert_eq!(l.lit(4, t), 0.0);
+        assert_eq!(l.shown.as_ref().unwrap().1, Shown::Stopped("Countdown stopped: x".into()));
+        l.told(Told::Count { body: 4, left: 1 }, t);
+        l.told(Told::Stopped { body: 4, why: "x".into() }, t + Duration::from_secs(9));
+        assert_eq!(l.shown.as_ref().unwrap().1, Shown::Stopped("Not ready. x".into()), "its count was long over");
     }
 
     /// Whatever the list and the news say, it is drawn on the screen, at the smallest one too.
@@ -249,10 +277,30 @@ mod tests {
                 l.told(Told::List(v.clone()), t);
                 l.told(m, t);
                 let mut p = Paint::new(w, h);
-                l.draw(&mut p, t, "Space", "Left shift");
+                l.draw(&mut p, t, Some(1), "Space", "Left shift");
                 assert!(!p.out.is_empty() && p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c))), "{w} x {h}");
             }
         }
+    }
+
+    /// While it counts down the list gives way: only what is not all right, and clear of the number and its words.
+    #[test]
+    fn the_list_gives_way_to_the_count() {
+        let v: Vec<Check> = [Go::Go, Go::Care, Go::Go].iter().map(|g| Check::new("Life support", *g, "the cabin leaks: shut its hatches or mend its walls, or go in a suit with air for the trip")).collect();
+        let right = |counting: bool, v: &[Check]| {
+            let mut p = Paint::new(1280.0, 720.0);
+            list(&mut p, v, counting, "Space starts the countdown", "Shift");
+            (p.out.iter().map(|r| (r.xy[2] + 1.0) / 2.0 * 1280.0).fold(0.0, f32::max), p.out.len())
+        };
+        let (all, few) = (right(false, &v), right(true, &v));
+        assert!(few.1 < all.1 && few.0 <= 640.0 - COUNT_WIDE, "{all:?} {few:?}");
+        let none = right(true, &v[..1]);
+        assert!(none.1 > 0 && none.1 < few.1);
+        let (mut l, t) = (LiftOff::default(), Instant::now());
+        assert!(!l.counting(Some(4), t));
+        l.told(Told::Count { body: 4, left: 3 }, t);
+        assert!(l.counting(Some(4), t) && !l.counting(Some(4), t + Duration::from_secs(9)));
+        assert!(!l.counting(Some(5), t) && !l.counting(None, t), "the count of the ship beside it");
     }
 
     #[test]

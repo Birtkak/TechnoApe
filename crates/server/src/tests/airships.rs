@@ -64,7 +64,13 @@ fn run(s: &mut Server, seconds: f64) {
 }
 
 fn chat(l: &Link<ToServer, ToClient>) -> Vec<String> {
-    drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect()
+    drain(l).into_iter().filter_map(|m| m.told()).collect()
+}
+
+/// What the wheel's checklist says is wrong.
+fn faults(l: &Link<ToServer, ToClient>) -> String {
+    let lists = drain(l).into_iter().filter_map(|m| if let ToClient::LiftOff(engine::liftoff::Told::List(v)) = m { Some(v) } else { None });
+    lists.flatten().filter(|c| c.go == engine::liftoff::Go::No).map(|c| c.say).collect::<Vec<_>>().join(" ")
 }
 
 fn put_in(s: &mut Server, b: Block, name: &str, n: u16) {
@@ -165,7 +171,7 @@ fn it_says_why_it_cannot_fly() {
         l[0].send(ToServer::Use(wheel));
         s.tick();
         assert!(s.ships.is_empty());
-        chat(&l[0]).join(" ")
+        faults(&l[0])
     };
     let line = ask(&mut s);
     assert!(line.contains("burner is empty"), "{line}");
@@ -433,7 +439,7 @@ fn what_cannot_be_an_airship_is_told_so() {
     s.tanks.insert(key(at(wheel, IVec3::new(4, 0, 1))), 500.0);
     l[0].send(ToServer::Use(wheel));
     s.tick();
-    let line = chat(&l[0]).join(" ");
+    let line = faults(&l[0]);
     assert!(s.ships.is_empty() && line.contains("fuel tank aboard still holds"), "{line}");
     assert_eq!(s.tanks.values().sum::<f64>(), 500.0);
     s.world.set_block(at(wheel, IVec3::new(4, 0, 1)), AIR);
@@ -450,7 +456,7 @@ fn what_cannot_be_an_airship_is_told_so() {
     run(&mut s, 1.0);
     l[0].send(ToServer::Use(wheel));
     s.tick();
-    let line = chat(&l[0]).join(" ");
+    let line = faults(&l[0]);
     assert!(s.ships.is_empty() && line.contains("too big to fly"), "{line}");
 }
 

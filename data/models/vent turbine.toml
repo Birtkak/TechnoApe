@@ -1,0 +1,227 @@
+# vent turbine (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a white dome on four feet, a throat under it and bronze blades behind louvres
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 1.0]
+size = [6, 7, 6]
+uv = [168, 60]
+
+[[part.boxes]]
+at = [1.0, 0.0, 25.0]
+size = [6, 7, 6]
+uv = [192, 60]
+
+[[part.boxes]]
+at = [25.0, 0.0, 1.0]
+size = [6, 7, 6]
+uv = [216, 60]
+
+[[part.boxes]]
+at = [25.0, 0.0, 25.0]
+size = [6, 7, 6]
+uv = [0, 74]
+
+[[part.boxes]]
+at = [1.0, 13.0, 11.0]
+size = [30, 13, 10]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [1.0, 13.015, 11.0]
+size = [30, 13, 10]
+turn = [0.0, 36.0, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [1.0, 13.03, 11.0]
+size = [30, 13, 10]
+turn = [0.0, 72.0, 0.0]
+uv = [160, 0]
+
+[[part.boxes]]
+at = [1.0, 13.045, 11.0]
+size = [30, 13, 10]
+turn = [0.0, 108.0, 0.0]
+uv = [0, 23]
+
+[[part.boxes]]
+at = [1.0, 13.06, 11.0]
+size = [30, 13, 10]
+turn = [0.0, 144.0, 0.0]
+uv = [80, 23]
+
+[[part.boxes]]
+at = [0.0, 21.0, 11.013]
+size = [32, 4, 10]
+uv = [0, 46]
+
+[[part.boxes]]
+at = [0.0, 21.015, 11.0]
+size = [32, 4, 10]
+turn = [0.0, 36.0, 0.0]
+uv = [84, 46]
+
+[[part.boxes]]
+at = [0.0, 21.03, 11.0]
+size = [32, 4, 10]
+turn = [0.0, 72.0, 0.0]
+uv = [168, 46]
+
+[[part.boxes]]
+at = [0.0, 21.045, 11.0]
+size = [32, 4, 10]
+turn = [0.0, 108.0, 0.0]
+uv = [0, 60]
+
+[[part.boxes]]
+at = [0.0, 21.06, 11.0]
+size = [32, 4, 10]
+turn = [0.0, 144.0, 0.0]
+uv = [84, 60]
+
+[[part.boxes]]
+at = [5.0, 25.0, 12.5]
+size = [22, 5, 7]
+uv = [128, 87]
+
+[[part.boxes]]
+at = [5.0, 25.015, 12.5]
+size = [22, 5, 7]
+turn = [0.0, 36.0, 0.0]
+uv = [186, 87]
+
+[[part.boxes]]
+at = [5.0, 25.03, 12.5]
+size = [22, 5, 7]
+turn = [0.0, 72.0, 0.0]
+uv = [0, 99]
+
+[[part.boxes]]
+at = [5.0, 25.045, 12.5]
+size = [22, 5, 7]
+turn = [0.0, 108.0, 0.0]
+uv = [58, 99]
+
+[[part.boxes]]
+at = [5.0, 25.06, 12.5]
+size = [22, 5, 7]
+turn = [0.0, 144.0, 0.0]
+uv = [116, 99]
+
+[[part.boxes]]
+at = [10.0, 28.6, 13.5]
+size = [12, 3, 5]
+uv = [174, 99]
+
+[[part.boxes]]
+at = [10.0, 28.615, 13.5]
+size = [12, 3, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [208, 99]
+
+[[part.boxes]]
+at = [10.0, 28.63, 13.5]
+size = [12, 3, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 111]
+
+[[part.boxes]]
+at = [10.0, 28.645, 13.5]
+size = [12, 3, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [34, 111]
+
+[[part.boxes]]
+at = [3.0, 10.0, 15.0]
+size = [26, 6, 2]
+turn = [0.0, 9.0, 0.0]
+uv = [68, 111]
+
+[[part.boxes]]
+at = [3.0, 10.0, 15.0]
+size = [26, 6, 2]
+turn = [0.0, 54.0, 0.0]
+uv = [124, 111]
+
+[[part.boxes]]
+at = [3.0, 10.0, 15.0]
+size = [26, 6, 2]
+turn = [0.0, 99.0, 0.0]
+uv = [180, 111]
+
+[[part.boxes]]
+at = [3.0, 10.0, 15.0]
+size = [26, 6, 2]
+turn = [0.0, 144.0, 0.0]
+uv = [0, 119]
+
+[[part.boxes]]
+at = [11.0, 4.0, -0.4]
+size = [10, 12, 5]
+uv = [160, 23]
+
+[[part]]
+name = "blades"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4, 1.75, 4]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 5.0, 12.0]
+size = [24, 4, 8]
+uv = [24, 74]
+
+[[part.boxes]]
+at = [4.0, 5.015, 12.0]
+size = [24, 4, 8]
+turn = [0.0, 36.0, 0.0]
+uv = [88, 74]
+
+[[part.boxes]]
+at = [4.0, 5.03, 12.0]
+size = [24, 4, 8]
+turn = [0.0, 72.0, 0.0]
+uv = [152, 74]
+
+[[part.boxes]]
+at = [4.0, 5.045, 12.0]
+size = [24, 4, 8]
+turn = [0.0, 108.0, 0.0]
+uv = [0, 87]
+
+[[part.boxes]]
+at = [4.0, 5.06, 12.0]
+size = [24, 4, 8]
+turn = [0.0, 144.0, 0.0]
+uv = [64, 87]
+
+# working: while its signal light is green (tools/model-motion.py)
+[[clip]]
+name = "turn"
+length = 0.8
+loop = true
+key = [
+  { part = "blades", t = 0, turn = [0, 0, 0] },
+  { part = "blades", t = 0.2, turn = [0, 90, 0] },
+  { part = "blades", t = 0.4, turn = [0, 180, 0] },
+  { part = "blades", t = 0.6, turn = [0, 270, 0] },
+  { part = "blades", t = 0.8, turn = [0, 360, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+effects = [{ effect = "steam", point = "work 1" }]
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [4, 8, 4]

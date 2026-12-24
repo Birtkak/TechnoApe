@@ -28,8 +28,7 @@ struct Post {
     sun_col: vec4f,
     sky_amb: vec4f,
     cloud: vec4f,
-    // the aurora (0164-magnetic-field, frame.rs `aurora_post`): x the oval's colatitude from either spin pole,
-    // y its brightness (0: none), z the planet's sea radius, w the sky's clock in its hour, s
+    // y how bright an aurora is in view (0: none; `aur` has the rest), z the home's sea radius, w the sky's clock in its hour, s
     aurora: vec4f,
     // the scattered air (ADR 0342, atmo.wgsl): x the planet's sea radius (0: the flat fade of ADR 0030 instead),
     // y the overcast's share (that flat fade's under cloud), z how much of the debris ring is drawn (`ring`), w how high
@@ -62,13 +61,15 @@ struct Post {
     // the stroke of lightning, from the camera, and its light
     // and the colours of its clear gas: what it takes of the light a metre of depth, and what it gives back high over the clouds, among
     // the top ones, and far down
-    deep: array<vec4f, 15>,
-    // the jets of the nearest world's geysers (plume.wgsl)
+    deep: array<vec4f, 32>,
+    // the jets of the nearest world's geysers (plume.wgsl); in Europa's sea its lamps (`sea_lit`)
     jets: array<vec4f, 65>,
     // the air's veil (ADR 0633, frame.rs `veil`): the planet's centre from the camera and the radius the
     // fog lies on; the fog's colour and how much it takes a metre there (0: none); its scale height, how near it begins, m, the
     // clock it drifts by, and how bright a rainbow stands (0: none); the sun's light through the air, and the sea's radius
     veil: array<vec4f, 4>,
+    // the auroras and the thin haze of the world the camera is at (aurora.rs `Gpu`)
+    aur: array<vec4f, 10>,
 };
 
 @group(0) @binding(0) var<uniform> u: Post;
@@ -388,6 +389,8 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
         }
         let bounce = select(textureLoad(bounce_t, min(px / 2, hs - 1), 0).rgb, sum / ws, ws > 1e-4);
         c += textureLoad(albedo_t, px, 0).rgb * bounce * (1.0 + u.amb.x);
+        // (the deep layers of a gas planet shine from every side, which no ray meets; nothing in `tune` over them: `deep::fill`)
+        if (u.deep[0].w > 0.0) { c += textureLoad(albedo_t, px, 0).rgb * u.tune.rgb; }
     }
     // a lightning flash (ADR 0076) lights everything at once, the sky a little
     if (u.sky_amb.w > 0.0) {
@@ -420,12 +423,17 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
         let m = smog_look(normalize(point_at(px, 1.0)), gb.w);
         c = c * m.a + m.rgb;
     }
-    if (u.deep[0].w > 0.0) { c = deep_look(normalize(point_at(px, 1.0)), gb.w, c, vec2f(px)); }
+    if (u.deep[0].w > 0.0) {
+        // (its rings, where they stand before its air, are drawn in the sky: shader_sky_fx.wgsl `fs_sky` leaves how much here)
+        let before = select(textureLoad(albedo_t, px, 0).r, 0.0, gb.w > 0.0);
+        if (before < 1.0) { c = mix(deep_look(normalize(point_at(px, 1.0)), gb.w, c, vec2f(px)), c, before); }
+    }
     if (u.jets[0].x > 0.0) {
         let j = plume_look(normalize(point_at(px, 1.0)), gb.w, fract(52.9829189 * fract(dot(vec2f(px), vec2f(0.06711056, 0.00583715)))));
         c = c * j.a + j.rgb;
     }
     if (u.aura[0].w > 0.0) { c += aura(normalize(point_at(px, 1.0)), gb.w); }
+    if (u.jets[0].z > 0.0 && gb.w > 0.0) { c += textureLoad(albedo_t, px, 0).rgb * sea_lit(point_at(px, gb.w), gb.xyz); }
     if (u.amb.y != 0.0) {
         // under water (ADR 0071): the light dims and turns blue with distance; past what is drawn, the fog
         let d = select(1e4, gb.w, gb.w > 0.0);
@@ -438,10 +446,73 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
             c = mix(c * select(vec3f(0.55, 0.8, 0.9), vec3f(0.95, 0.7, 0.42), oil), select(WATER_FOG, vec3f(0.10, 0.055, 0.02), oil) * u.amb.z, 1.0 - exp(-d * u.amb.y));
         }
     }
+    if (u.jets[0].z + u.jets[0].w > 0.0 && u.amb.y > 0.0) {
+        c += sea_glow(normalize(point_at(px, 1.0)), select(200.0, gb.w, gb.w > 0.0), fract(52.9829189 * fract(dot(vec2f(px), vec2f(0.06711056, 0.00583715)))));
+    }
     c = shoulder(c);
     // the settings' brightness: a curve over the finished picture, 1 leaves it as it is
     if (u.tune.w != 1.0) { c = pow(c, vec3f(1.0 / u.tune.w)); }
     return vec4f(c, 1.0);
+}
+
+// The lamps in the sea under Europa's ice (client ocean.rs `sea_lights`), in `u.jets`: x stays 0 there, z how many beams, w how many glows; for each
+// beam where it starts from the camera and how far to the rock before it, whither, its light; then for each glow its place and strength, its colour.
+const SEA_BEAMS: u32 = 4u;
+// how much of a beam goes `l` (a unit's) off its axis `a`: a bright heart and a soft edge, about 17 degrees to its side
+fn sea_cone(l: vec3f, a: vec3f) -> f32 {
+    let x = dot(l, a);
+    return 0.75 * smoothstep(0.952, 0.975, x) + 0.6 * smoothstep(0.965, 0.998, x);
+}
+// how much of a beam is left `r` m on, whose middle meets the rock at `far`: its edge may go on by a slanting wall, but not through a floor.
+// (shortcut: it casts no shadows else)
+fn sea_ends(r: f32, far: f32) -> f32 { return smoothstep(1.7 * far + 9.0, 1.3 * far + 4.0, r); }
+// The beams' light on what stands at `p` with normal `n`
+fn sea_lit(p: vec3f, n: vec3f) -> vec3f {
+    var sum = vec3f(0.0);
+    for (var k = 0u; k < u32(u.jets[0].z); k++) {
+        let v = p - u.jets[1u + 3u * k].xyz;
+        let d = max(length(v), 0.3);
+        let l = v / d;
+        sum += u.jets[3u + 3u * k].rgb * sea_cone(l, u.jets[2u + 3u * k].xyz) * max(-dot(n, l), 0.0) * exp(-d * u.amb.y) / (1.0 + 0.003 * d * d) * sea_ends(d, u.jets[1u + 3u * k].w);
+    }
+    return sum;
+}
+// What the water itself sends back of them along the view ray `d` to what is seen at `dist`; `j` shifts the samples.
+fn sea_glow(d: vec3f, dist: f32, j: f32) -> vec3f {
+    var sum = vec3f(0.0);
+    for (var k = 0u; k < u32(u.jets[0].z); k++) {
+        let at = u.jets[1u + 3u * k].xyz;
+        // (where the ray is within 55 m of the lamp)
+        let m = dot(at, d);
+        let h2 = 55.0 * 55.0 - max(dot(at, at) - m * m, 0.0);
+        if (h2 <= 0.0) { continue; }
+        let t0 = max(m - sqrt(h2), 0.0);
+        let t1 = min(m + sqrt(h2), dist);
+        if (t1 <= t0) { continue; }
+        var s = 0.0;
+        // (steps of one angle seen from the lamp, so that they lie closest where it is brightest: its fall, 1 / (1 + 0.02 r2), is in their width)
+        let w = sqrt(max(dot(at, at) - m * m, 0.0) + 50.0);
+        let a0 = atan((t0 - m) / w);
+        let step = (atan((t1 - m) / w) - a0) / 24.0;
+        for (var i = 0; i < 24; i++) {
+            let t = m + w * tan(a0 + (f32(i) + j) * step);
+            let v = d * t - at;
+            let r = max(length(v), 0.2);
+            s += sea_cone(v / r, u.jets[2u + 3u * k].xyz) * exp(-(r + t) * u.amb.y) * smoothstep(55.0, 35.0, r) * sea_ends(r, u.jets[1u + 3u * k].w);
+        }
+        sum += u.jets[3u + 3u * k].rgb * vec3f(0.55, 0.9, 1.0) * s * step * 50.0 / w * 0.016;
+    }
+    for (var k = 0u; k < u32(u.jets[0].w); k++) {
+        let g = u.jets[1u + 3u * SEA_BEAMS + 2u * k];
+        let m = dot(g.xyz, d);
+        let h = sqrt(max(dot(g.xyz, g.xyz) - m * m, 0.0) + 0.12);
+        // (none of one behind the rock)
+        let seen = smoothstep(-3.0, -0.5, dist - m);
+        // a lamp's light over its distance squared, added up along the ray; most of it kept near, so that it stays dark between them
+        let s = (atan((dist - m) / h) + atan(m / h)) / h;
+        sum += u.jets[2u + 3u * SEA_BEAMS + 2u * k].rgb * g.w * seen * max(s, 0.0) * (0.6 * exp(-h / 3.5) + 0.4 * exp(-h / 24.0)) * exp(-max(m, 0.0) * u.amb.y);
+    }
+    return sum;
 }
 
 // Where the view ray `d` passes the monolith's middle line nearest: how far along the ray (x) and how far off it (y), m, and how far up
@@ -596,7 +667,7 @@ fn fs_clouds(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let dist = gload(gbuf, px).w;
     var an: f32;
     let cl = clouds(px, dir, dist, 0.0, &an);
-    return clouds_over(cl, aurora(px, dir, dist), ring(dir, dist));
+    return clouds_over(cl, aurora(px, dir, dist) + haze(px, dir, dist), ring(dir, dist));
 }
 
 // the clouds `cl` (premultiplied), the aurora's light and the ring `rg` (its colour and share) onto the screen: the aurora
@@ -871,20 +942,14 @@ fn fs_clouds_up(@builtin(position) pos: vec4f) -> @location(0) vec4f {
         }
     }
     let dir = normalize(point_at(px, 1.0));
-    return clouds_over(cl, aurora(px, dir, dist), ring(dir, dist));
+    return clouds_over(cl, aurora(px, dir, dist) + haze(px, dir, dist), ring(dir, dist));
 }
 
 // ---- the aurora (0164-magnetic-field) ----
-// Curtains of light in an oval round each spin pole, in a shell AU_LO to AU_HI over the sea: a curtain is a line
-// of rays AU_CELL wide along the oval, its folds drifting and its rays rippling by the sky's clock (whole turns an
-// hour, so the hour's wrap has no jump), green low and red-violet at the top, blocky as the clouds' cells are.
-// Light only: it adds to what is behind it and lights nothing. Seen where the sun is under its horizon.
-const AU_LO: f32 = 450.0;
-// (1150 until 2026-11-28: the developer found the curtains too tall and too bright)
-const AU_HI: f32 = 900.0;
-// the oval's half width, rad (4 degrees): its curtains fold within it
-const AU_BAND: f32 = 0.07;
-const AU_CELL: f32 = 6.0;
+// Curtains of light in an oval round each magnetic pole of the world here (`u.aur`, aurora.rs), in a shell over its sea or ground: a curtain is a
+// line of rays a cell wide along the oval, its folds drifting and its rays rippling by the sky's clock (whole turns an hour, so the hour's wrap has
+// no jump), one colour low and another at the top, blocky as the clouds' cells are. A world without a field of its own glows evenly
+// over its whole night instead. Light only: it adds to what is behind it and lights nothing. Seen where the sun is under its horizon.
 const AU_BIG: f32 = 1e9;
 const AU_TAU: f32 = 6.2831853;
 
@@ -922,28 +987,40 @@ fn au_hash(x: u32) -> f32 {
 // the light the curtains give at body-frame point q per metre of the ray; dt the ray's step (a curtain is drawn
 // no thinner than it, its light kept, so a far one does not break into grain)
 fn au_glow(q: vec3f, dt: f32) -> vec3f {
-    let sea = u.aurora.z;
+    let sea = u.aur[0].w;
+    let cell = u.aur[5].w;
     let r = length(q);
     let up = q / r;
+    let mu = dot(up, u.sun.xyz * mat3x3f(u.aur[1].xyz, u.aur[2].xyz, u.aur[3].xyz));
+    // only where the sun is under the horizon there: from orbit, the night side's (or where a giant hides it)
+    let night = max(1.0 - smoothstep(-0.12, 0.05, mu), u.aur[6].w);
+    if (night <= 0.0) { return vec3f(0.0); }
+    if (u.aur[4].w > 0.0) {
+        // the glow over all of it: thick at its foot, in slow wide waves
+        let e = (r - sea - u.aur[1].w) / (u.aur[2].w - u.aur[1].w);
+        let hr = u.aur[6].z / 3600.0 * AU_TAU;
+        let wave = 0.65 + 0.35 * sin(up.x * 5.0 + 9.0 * hr + 2.0 * sin(up.z * 4.0 - 5.0 * hr)) * sin(up.y * 6.0 - 7.0 * hr);
+        return mix(u.aur[4].rgb, u.aur[5].rgb, smoothstep(0.2, 0.9, e)) * smoothstep(0.0, 0.08, e) * exp(-e * 2.2) * wave * night * 0.07;
+    }
     let south = up.z < 0.0;
     let al = acos(min(abs(up.z), 1.0));
-    let thc = u.aurora.x;
-    let hr = u.aurora.w / 3600.0 * AU_TAU;
+    let thc = u.aur[6].x;
+    let hr = u.aur[6].z / 3600.0 * AU_TAU;
     // the oval in whole cells round it; a cell is a ray
-    let n = max(round(AU_TAU * max(sin(thc), 0.02) * sea / AU_CELL), 8.0);
+    let n = max(round(AU_TAU * max(sin(thc), 0.02) * sea / cell), 8.0);
     let ph = atan2(up.y, up.x) * select(1.0, -1.0, south) + select(0.0, 2.1, south);
     let c = min(floor(fract(ph / AU_TAU) * n), n - 1.0);
     let phq = (c + 0.5) / n * AU_TAU;
-    let hgt = (floor((r - sea) / AU_CELL) + 0.5) * AU_CELL;
-    let sig = max(9.0, dt * 0.6);
+    let hgt = (floor((r - sea) / cell) + 0.5) * cell;
+    let sig = max(1.5 * cell, dt * 0.6);
     var col = vec3f(0.0);
     for (var k = 0u; k < 2u; k++) {
         let fk = f32(k);
         // the curtain's line: folds of a few sizes drifting along the oval, a second curtain poleward of the first
-        let line = thc + AU_BAND * (0.3 * sin(3.0 * phq + 2.0 * hr + fk * 2.4) + 0.18 * sin(8.0 * phq - 5.0 * hr + 1.3 + fk) + 0.1 * sin(19.0 * phq + 11.0 * hr) - 0.35 * fk);
+        let line = thc + u.aur[3].w * (0.3 * sin(3.0 * phq + 2.0 * hr + fk * 2.4) + 0.18 * sin(8.0 * phq - 5.0 * hr + 1.3 + fk) + 0.1 * sin(19.0 * phq + 11.0 * hr) - 0.35 * fk);
         let dd = (al - line) * sea;
-        let dq = (floor(dd / AU_CELL) + 0.5) * AU_CELL;
-        let across = exp(-(dq / sig) * (dq / sig)) * 9.0 / sig;
+        let dq = (floor(dd / cell) + 0.5) * cell;
+        let across = exp(-(dq / sig) * (dq / sig)) * 1.5 * cell / sig;
         if (across < 0.01) { continue; }
         let id = u32(c) * 4u + k + select(0u, 2u, south);
         let h1 = au_hash(id);
@@ -951,8 +1028,8 @@ fn au_glow(q: vec3f, dt: f32) -> vec3f {
         let h3 = au_hash(id ^ 0xb5297a4du);
         // each ray's own height and lower edge; it brightens and fades on its own beat (52 to 120 s), and a wave
         // of light runs along the curtain
-        let base = AU_LO + floor(h2 * 5.0) * AU_CELL;
-        let top = AU_LO + (AU_HI - AU_LO) * (0.4 + 0.6 * h1);
+        let base = u.aur[1].w + floor(h2 * 5.0) * cell;
+        let top = u.aur[1].w + (u.aur[2].w - u.aur[1].w) * (0.4 + 0.6 * h1);
         let e = (hgt - base) / (top - base);
         if (e < 0.0 || e > 1.0) { continue; }
         let beat = 0.5 + 0.5 * sin(AU_TAU * h3 + hr * (30.0 + floor(h1 * 40.0)));
@@ -960,21 +1037,19 @@ fn au_glow(q: vec3f, dt: f32) -> vec3f {
         let ray = (0.25 + 0.75 * beat) * (0.55 + 0.45 * wave);
         // bright just over the sharp lower edge, fading up the ray
         let prof = (1.0 - exp(-e * 30.0)) * exp(-e * 1.6) * smoothstep(1.0, 0.8, e);
-        let hue = mix(vec3f(0.2, 1.0, 0.42), vec3f(1.1, 0.16, 0.6), smoothstep(0.35, 0.8, e));
+        let hue = mix(u.aur[4].rgb, u.aur[5].rgb, smoothstep(0.35, 0.8, e));
         col += hue * prof * ray * across * (1.0 - 0.4 * fk);
     }
-    // only where the sun is under the horizon there: from orbit, the night side's
-    let mu = dot(up, u.sun.xyz * mat3x3f(u.rot0.xyz, u.rot1.xyz, u.rot2.xyz));
-    return col * (1.0 - smoothstep(-0.12, 0.05, mu));
+    return col * night;
 }
 
 // the aurora's light between the camera and what a pixel shows `dist` metres away (0: the sky): the ray marched
 // only where it is in the shell and in the oval's band, from a point jittered per pixel
 fn aurora(px: vec2i, dir: vec3f, dist: f32) -> vec3f {
-    let sea = u.aurora.z;
-    if (u.aurora.y <= 0.0 || sea <= 0.0) { return vec3f(0.0); }
-    let m = mat3x3f(u.rot0.xyz, u.rot1.xyz, u.rot2.xyz);
-    let o = (-u.ctr.xyz) * m;
+    let sea = u.aur[0].w;
+    if (u.aur[6].y <= 0.0 || sea <= 0.0) { return vec3f(0.0); }
+    let m = mat3x3f(u.aur[1].xyz, u.aur[2].xyz, u.aur[3].xyz);
+    let o = (-u.aur[0].xyz) * m;
     // as the clouds: under the sea level the water hides it (the G-buffer has no water: it would show on its
     // surface); a camera in a cave under the sea level loses it too
     if (dot(o, o) < sea * sea) { return vec3f(0.0); }
@@ -984,7 +1059,7 @@ fn aurora(px: vec2i, dir: vec3f, dist: f32) -> vec3f {
     let b = dot(o, d);
     let hs = b * b - (dot(o, o) - sea * sea);
     if (hs > 0.0 && -b - sqrt(hs) > 0.0) { far = min(far, -b - sqrt(hs)); }
-    let r1 = sea + AU_HI;
+    let r1 = sea + u.aur[2].w;
     let h1 = b * b - (dot(o, o) - r1 * r1);
     if (h1 <= 0.0) { return vec3f(0.0); }
     let in_t = max(-b - sqrt(h1), 0.0);
@@ -992,15 +1067,15 @@ fn aurora(px: vec2i, dir: vec3f, dist: f32) -> vec3f {
     if (out_t <= in_t) { return vec3f(0.0); }
     // the shell: the outer sphere less the inner one
     var shell = array<vec2f, 2>(vec2f(in_t, out_t), vec2f(1.0, 0.0));
-    let r0 = sea + AU_LO;
+    let r0 = sea + u.aur[1].w;
     let h0 = b * b - (dot(o, o) - r0 * r0);
     if (h0 > 0.0) {
         shell[0] = vec2f(in_t, min(-b - sqrt(h0), out_t));
         shell[1] = vec2f(max(-b + sqrt(h0), in_t), out_t);
     }
     // the band: within its far edge of a pole, beyond its near edge (none near the pole when it reaches it)
-    let lo = max(u.aurora.x - AU_BAND, 0.0);
-    let hi = min(u.aurora.x + AU_BAND, 1.5707963);
+    let lo = max(u.aur[6].x - u.aur[3].w, 0.0);
+    let hi = min(u.aur[6].x + u.aur[3].w, 1.5707963);
     let inside = au_cone(o, d, cos(hi) * cos(hi), 1.0);
     let beyond = au_cone(o, d, cos(lo) * cos(lo), -1.0);
     let jit = fract(52.9829189 * fract(dot(vec2f(px), vec2f(0.06711056, 0.00583715))));
@@ -1011,7 +1086,7 @@ fn aurora(px: vec2i, dir: vec3f, dist: f32) -> vec3f {
                 let s = vec2f(max(shell[i].x, max(inside[j].x, beyond[k].x)), min(shell[i].y, min(inside[j].y, beyond[k].y)));
                 let len = s.y - s.x;
                 if (len <= 0.0) { continue; }
-                let n = clamp(ceil(len / 3.0), 1.0, 48.0);
+                let n = clamp(ceil(len / (0.5 * u.aur[5].w)), 1.0, 48.0);
                 let dt = len / n;
                 for (var t = 0.0; t < n; t += 1.0) {
                     col += au_glow(o + d * (s.x + (t + jit) * dt), dt) * dt;
@@ -1019,7 +1094,54 @@ fn aurora(px: vec2i, dir: vec3f, dist: f32) -> vec3f {
             }
         }
     }
-    return col * 0.02 * u.aurora.y;
+    return col * 0.02 * 6.0 / u.aur[5].w * u.aur[6].y;
+}
+
+// the thin haze of the world here (aurora.rs, `bodies::Haze`): what the sun lights of it along the ray, most looking towards the sun; a line of blue
+// round its edge from space, a pale band along the horizon from the ground, next to nothing overhead, so the stars stay
+fn haze(px: vec2i, dir: vec3f, dist: f32) -> vec3f {
+    let much = u.aur[8].w;
+    if (much <= 0.0) { return vec3f(0.0); }
+    let o = -u.aur[7].xyz;
+    let r = u.aur[7].w;
+    let high = u.aur[9].x;
+    let top = r + 6.0 * high;
+    let b = dot(o, dir);
+    let h1 = b * b - (dot(o, o) - top * top);
+    if (h1 <= 0.0) { return vec3f(0.0); }
+    var far = select(AU_BIG, dist, dist > 0.0);
+    // (the ground under the datum is the terrain's to hide; past the horizon the ball does)
+    let low = 0.97 * r;
+    let hs = b * b - (dot(o, o) - low * low);
+    if (hs > 0.0 && -b - sqrt(hs) > 0.0) { far = min(far, -b - sqrt(hs)); }
+    let a = max(-b - sqrt(h1), 0.0);
+    let z = min(-b + sqrt(h1), far);
+    if (z <= a) { return vec3f(0.0); }
+    let s = normalize(u.sun.xyz);
+    // closer steps round the ray's lowest point, where the haze is
+    let mid = clamp(-b, a, z);
+    let jit = fract(52.9829189 * fract(dot(vec2f(px), vec2f(0.06711056, 0.00583715))));
+    var sum = 0.0;
+    for (var k = 0; k < 2; k++) {
+        let len = select(z - mid, mid - a, k == 1);
+        let way = select(1.0, -1.0, k == 1);
+        if (len <= 0.0) { continue; }
+        for (var i = 0.0; i < 14.0; i += 1.0) {
+            let f = (i + jit) / 14.0;
+            let p = o + dir * (mid + way * len * f * f);
+            let up = max(length(p) - r, 0.0);
+            var rho = exp(-up / high);
+            if (u.aur[9].y > 0.0) { rho *= 0.7 + 0.6 * smoothstep(0.2, 0.9, 0.5 + 0.5 * sin(up / high * u.aur[9].y * 1.6)); }
+            // lit unless the world stands between it and the sun
+            let along = dot(p, s);
+            let lit = select(1.0, smoothstep(r - high, r + high, length(p - s * along)), along < 0.0);
+            sum += rho * lit * 2.0 * f * len / 14.0;
+        }
+    }
+    let toward = max(dot(dir, s), 0.0);
+    let phase = 0.4 + 0.5 * toward * toward + 1.4 * pow(toward, 12.0);
+    let l = u.aur[8].rgb * (1.0 - exp(-much * sum / sqrt(AU_TAU * r * high))) * phase;
+    return l;
 }
 
 // bright light rolls off above 0.8 instead of clipping; everything under it is left as it is

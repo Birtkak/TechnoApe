@@ -513,3 +513,57 @@ layers = [["moonlet dust", 26.0], ["wet rock", 0.0]]
 fold = [3.0, 50.0]
 heat = 0.0
 caves = "none"
+
+[[province]]
+name = "amalthea rubble"
+about = "Loose red stone over dark wet rock, with holes between: Amalthea weighs less than water. Io, further out, paints it with sulfur."
+body = "Amalthea"
+layers = [["red tholin", 20.0], ["wet rock", 0.0]]
+fold = [3.0, 60.0]
+heat = 0.0
+caves = "none"
+
+[[province]]
+name = "hyperion sponge"
+about = "Dirty ice that never packed down. Two fifths of Hyperion is empty space, so a crater here is a dent, not a hole blown out."
+body = "Hyperion"
+layers = [["dusty ice", 0.0]]
+fold = [3.0, 60.0]
+heat = 0.0
+caves = "none"
+
+[[province]]
+name = "phoebe crust"
+about = "Soot over clean ice. Phoebe came in from beyond Neptune and was caught, so it goes round Saturn the wrong way."
+body = "Phoebe"
+layers = [["dusty ice", 22.0], ["ice", 0.0]]
+fold = [4.0, 70.0]
+heat = 0.0
+caves = "none"
+
+[[province]]
+name = "puck ice"
+about = "Water ice darkened to the core by radiation, with cleaner ice further down."
+body = "Puck"
+layers = [["dusty ice", 16.0], ["ice", 0.0]]
+fold = [3.0, 60.0]
+heat = 0.0
+caves = "none"
+
+[[province]]
+name = "proteus ice"
+about = "Dark ice as hard as rock, just too small for its own weight to pull it round."
+body = "Proteus"
+layers = [["dusty ice", 30.0], ["ice", 0.0]]
+fold = [4.0, 120.0]
+heat = 0.0
+caves = "none"
+
+[[province]]
+name = "nereid ice"
+about = "Pale water ice, cracked. Near Neptune and far from it by turns, it is squeezed and let go on every round."
+body = "Nereid"
+layers = [["ice", 0.0]]
+fold = [4.0, 120.0]
+heat = 0.0
+caves = "none"

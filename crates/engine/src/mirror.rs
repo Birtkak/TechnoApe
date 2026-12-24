@@ -39,6 +39,12 @@ impl Mirror {
     /// Block `m` as the mirror shows it: the twin that faces the other way across the plane.
     pub fn block(&self, m: u16) -> u16 {
         let Some(d) = BLOCKS.get(m).filter(|_| has_turns(m)) else { return m };
+        // (a rail goes by where its ends come out: a curve joins two of the grid's ways)
+        if let Some(ends) = crate::rail::ends(m) {
+            let over = ends.map(|e| if self.axis == 0 { e.with_x(-e.x) } else { e.with_y(-e.y) });
+            let of = |e: [glam::IVec3; 2]| BLOCKS.placeable().find(|r| r.model == d.model && crate::rail::ends(r.id) == Some(e)).map(|r| r.id);
+            return of(over).or_else(|| of([over[1], over[0]])).unwrap_or(m);
+        }
         // (a corner of a hull lies between two of the grid's ways, so other twins change places)
         let t = match (d.diagonal, self.axis) {
             (true, 0) => (5 - d.turn) % 4,
@@ -95,5 +101,11 @@ mod tests {
             assert_eq!([0, 1, 2, 3].map(|k| over_j.block(t(k))), [t(3), t(2), t(1), t(0)], "{n}");
         }
         assert_eq!(over_i.block(id("ship hull")), id("ship hull"));
+        // a rail's ends come out where the mirror shows them
+        for r in BLOCKS.placeable().filter_map(|d| Some((d.id, crate::rail::ends(d.id)?))) {
+            let set = |e: [IVec3; 2]| std::collections::HashSet::from(e);
+            assert_eq!(set(crate::rail::ends(over_i.block(r.0)).unwrap()), set(r.1.map(|e| e.with_x(-e.x))), "{}", BLOCKS.get(r.0).unwrap().name);
+            assert_eq!(set(crate::rail::ends(over_j.block(r.0)).unwrap()), set(r.1.map(|e| e.with_y(-e.y))), "{}", BLOCKS.get(r.0).unwrap().name);
+        }
     }
 }

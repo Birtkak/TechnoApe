@@ -54,7 +54,7 @@ fn seen(l: &L) -> Vec<Seen> {
 }
 
 fn chat(l: &L) -> String {
-    drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("\n")
+    drain(l).into_iter().filter_map(|m| m.told()).collect::<Vec<_>>().join("\n")
 }
 
 /// A driver's client for `secs`: the server's own steps between its words, as `rovers.rs` of the client does. Where it is at the end.
@@ -63,13 +63,13 @@ fn drive(s: &mut Server, l: &L, id: u32, mut at: Drive, stick: Stick, secs: f64)
         for _ in 0..3 {
             rover::step(&s.world, &mut at, stick, 1.0 / (3.0 * TICK_HZ));
         }
-        l.send(ToServer::Rover(Order::Drive { id, at, lamp: true }));
+        l.send(ToServer::Rover(Order::Drive { id, at, lamp: true, up: false }));
         s.tick();
     }
     at
 }
 
-const GO: Stick = Stick { go: 1.0, left: 0.0, brake: false, empty: false };
+const GO: Stick = Stick { go: 1.0, left: 0.0, rise: 0.0, brake: false, empty: false };
 
 /// Put down, got into by two and driven, its friend going along; a jump, a way through a wall and a stranger's word are not taken; got
 /// out of beside it, and taken up with what its battery lost.
@@ -104,10 +104,10 @@ fn a_rover_is_put_down_driven_and_taken_up() {
     // the friend does not drive, and nobody jumps
     let put = s.rovers.list[0].put;
     let far = Drive { pos: here.pos + here.fwd * 60.0, ..here };
-    l[1].send(ToServer::Rover(Order::Drive { id: r.id, at, lamp: false }));
+    l[1].send(ToServer::Rover(Order::Drive { id: r.id, at, lamp: false, up: false }));
     s.tick();
     assert!(s.rovers.list[0].lamp && s.rovers.list[0].put == put);
-    l[0].send(ToServer::Rover(Order::Drive { id: r.id, at: far, lamp: false }));
+    l[0].send(ToServer::Rover(Order::Drive { id: r.id, at: far, lamp: false, up: false }));
     s.tick();
     assert!(s.rovers.list[0].put != put && s.rovers.list[0].at.pos.distance(here.pos) < 1.0, "put back");
     // out, beside it, and the lamps off so it is seen
@@ -270,7 +270,7 @@ fn a_rover_goes_along_in_a_ship() {
     let used = Stack { payload: 100, ..Stack::new(item(), 1) };
     s.clients[1].slots[0] = Some(used);
     // (set in by hand: the test's cabin is smaller than a player would take one in)
-    s.load_rovers(&[crate::rovers::RoverFile { id: 5, at, battery: 500.0, lamp: false, aboard: None, rack: vec![] }]);
+    s.load_rovers(&[crate::rovers::RoverFile { id: 5, at, battery: 500.0, lamp: false, aboard: None, rack: vec![] }], &[]);
     l[0].send(ToServer::Use(helm));
     s.tick();
     assert_eq!(s.ships.len(), 1);
@@ -305,7 +305,7 @@ fn cost_of_rovers() {
     let (mut s, l, mid) = floor(1);
     let base = Drive::at(&s.world, s.world.block_centre(mid), s.clients[0].phys.fwd);
     let files: Vec<_> = (0..64).map(|k| rover_file(k + 1, Drive { pos: s.world.block_centre(Block { pos: mid.pos + IVec3::new(k as i32 % 8 * 4 - 16, k as i32 / 8 * 4 - 16, 0), ..mid }), ..base })).collect();
-    s.load_rovers(&files);
+    s.load_rovers(&files, &[]);
     let mut time = |name: &str, s: &mut Server| {
         let t = std::time::Instant::now();
         for _ in 0..200 {
@@ -326,4 +326,48 @@ fn cost_of_rovers() {
 
 fn rover_file(id: u32, at: Drive) -> crate::rovers::RoverFile {
     crate::rovers::RoverFile { id, at, battery: 5000.0, lamp: false, aboard: None, rack: vec![] }
+}
+
+/// A geyser throws a rover, driven or not, and its driver's word is taken all the way up and down again.
+#[test]
+fn a_geyser_throws_a_rover() {
+    let (mut s, l, mid) = floor(1);
+    assert!(s.put_rover(0, under(mid)));
+    let (id, at) = (s.rovers.list[0].id, s.rovers.list[0].at);
+    let r = at.pos - s.world.bodies[0].centre;
+    let mouth = r.normalize();
+    let jet = engine::geysers::Jet { mouth, foot: r.length(), wind: mouth.any_orthonormal_vector(), lean: 0.06, wide: 6.5, flare: 0.12, high: 160.0, speed: 30.0, period: 75.0, blow: 20.0, phase: -s.world.time };
+    s.world.body_mut(0).jets = [jet].into();
+    let high = |s: &Server| jet.place(s.rovers.list[0].at.pos - s.world.bodies[0].centre).1;
+    let mut top = 0.0f64;
+    for _ in 0..24 {
+        run(&mut s, 0.5);
+        top = top.max(high(&s));
+    }
+    assert!(top > 15.0, "nobody in it: {top:.0} m");
+    // off its middle too, in the pull of a small world as well as here
+    let aside = r.normalize().any_orthonormal_vector();
+    (s.rovers.list[0].at, s.world.body_mut(0).jets) = (at, [engine::geysers::Jet { mouth: (r + aside * 3.5).normalize(), phase: -s.world.time, ..jet }].into());
+    (s.rovers.list[0].still, top) = (0, 0.0);
+    for _ in 0..24 {
+        run(&mut s, 0.5);
+        top = top.max(high(&s));
+    }
+    assert!(top > 2.0, "off its middle: {top:.0} m");
+    // with a driver at the wheel, whose client steps it alike
+    s.rovers.list[0].at = at;
+    s.world.body_mut(0).jets = [engine::geysers::Jet { phase: -s.world.time - 1.0, ..jet }].into();
+    let feet = s.world.block_centre(Block { pos: mid.pos + IVec3::new(0, 2, 0), ..mid });
+    s.clients[0].phys.pos = feet;
+    l[0].send(ToServer::Rover(Order::Ride(id)));
+    s.tick();
+    assert_eq!(s.rovers.list[0].seats[0], Some(s.clients[0].player.id));
+    let (mut there, mut top) = (s.rovers.list[0].at, 0.0f64);
+    let put = s.rovers.list[0].put;
+    for _ in 0..50 {
+        there = drive(&mut s, &l[0], id, there, Stick::default(), 0.5);
+        top = top.max(high(&s));
+    }
+    assert!(top > 15.0 && s.rovers.list[0].put == put, "driven: {top:.0} m, put back {} times", s.rovers.list[0].put.wrapping_sub(put));
+    assert!(s.rovers.list[0].at.pos.distance(there.pos) < 0.1);
 }

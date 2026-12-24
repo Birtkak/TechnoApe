@@ -1,0 +1,20 @@
+[package]
+name = "soundcheck"
+version = "0.1.0"
+edition = "2021"
+
+# (its own workspace: it needs no window and no GPU, so it builds on Linux where the client does not)
+[workspace]
+
+[dependencies]
+engine = { path = "../../crates/engine" }
+glam = { version = "0.34", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+cpal = "0.15"
+hound = "3"
+
+[profile.dev]
+opt-level = 2
+debug = false
+incremental = false

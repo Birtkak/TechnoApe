@@ -210,6 +210,22 @@ fn a_dig_at_the_middle_beats_placed_blocks_in_the_cell() {
     assert_eq!(far_cell(&w, 0, c, 2), AIR, "the dug middle shows");
 }
 
+/// A lamp alone at a coarse cell's middle does not turn the cell to a cube of lamp many metres wide: what else was placed there shows, or
+/// the air it hangs in. Its light is drawn from afar as a point (the client's `glints`).
+#[test]
+fn a_lamp_at_the_middle_is_no_great_white_cube() {
+    let (lamp, granite) = (BLOCKS.id("lamp"), BLOCKS.id("granite"));
+    let mut w = World::new(1536, 64, 1337);
+    w.open_far();
+    let c = IVec3::new(100, 96, air_at(&w, 100, 96) + 8).div_euclid(IVec3::splat(4));
+    w.set_block(Block { body: 0, face: 0, pos: c * 4 + 2 }, lamp);
+    assert_eq!(far_cell(&w, 0, c, 2), AIR);
+    for z in 0..4 {
+        w.set_block(Block { body: 0, face: 0, pos: c * 4 + IVec3::new(0, 0, z) }, granite);
+    }
+    assert_eq!(far_cell(&w, 0, c, 2), granite);
+}
+
 /// ADR 0109: a coarse cell of edge s shows placed blocks once it holds s of them: a 1-wide line does, one
 /// stray block (or s - 1) does not; glass never counts.
 #[test]
@@ -1116,5 +1132,45 @@ fn a_column_with_many_edits_has_its_blocks_gaps() {
     for z in floor - 55..floor + 55 {
         let open = gaps.iter().any(|&(lo, hi)| (lo..hi).contains(&z));
         assert_eq!(open, !BLOCKS.solid(w.block(at(z))), "layer {z} (floor {floor}): gaps {gaps:?}");
+    }
+}
+
+/// The worlds that turn on their own from generation 40 on are flown to, stood on and lit as any: a ship's place and speed go into their
+/// frame and back unchanged, what stands there turns with them, and panels see the sun rise and set.
+#[test]
+fn a_world_that_turns_on_its_own_is_landed_on_and_lit() {
+    let mut w = World::new(12288, 3328, 1);
+    for name in ["Hyperion", "Phoebe", "Nereid", "Mars"] {
+        let b = crate::bodies::find(name).unwrap();
+        let r = w.bodies[b].radius;
+        for t in [0.0, 5000.0, 777_777.0] {
+            w.time = t;
+            let me = w.pose(b, t);
+            // in from just outside its reach, at some speed that is not its own
+            let away = DVec3::new(0.3, -0.5, 0.8).normalize();
+            let (mut p, out) = w.locate(me.centre + away * w.soi(b) * 0.95);
+            assert_eq!(out, b, "{name}: its own frame there");
+            let real = |w: &World, p: DVec3, v: DVec3| {
+                let f = w.frame_at(p);
+                (w.to_inertial(p), w.pose(f, w.time).rot * v + w.frame_vel(f, p))
+            };
+            let mut v = DVec3::new(3.0, -20.0, 7.0);
+            p = w.bodies[b].centre + (p - w.bodies[b].centre) * 1.06;
+            let was = real(&w, p, v);
+            w.reframe(&mut p, &mut v).unwrap_or_else(|| panic!("{name}: out of its reach"));
+            assert_ne!(w.frame_at(p), b);
+            // (rounding and the half tenth of a second the frame's speed is measured over)
+            let now = real(&w, p, v);
+            assert!((now.0 - was.0).length() < 0.01 && (now.1 - was.1).length() < 0.01, "{name} at {t}: {was:?} {now:?}");
+            // what stands on it goes round with it at its day's speed, not wildly: no more than a turn a day
+            let stood = w.bodies[b].centre + DVec3::X * r;
+            let own = w.frame_vel(b, stood) - w.frame_vel(b, w.bodies[b].centre);
+            let most = std::f64::consts::TAU * r * (1.0 / w.bodies[b].day.abs() + w.bodies[b].tumble.map_or(0.0, |k| 1.0 / k[1]));
+            assert!(own.length() > 0.0 && own.length() <= most * 1.01, "{name}: {} of {most} m/s", own.length());
+        }
+        // the sun goes over a panel on its middle within two of its days, and under
+        let day = w.bodies[b].day.abs();
+        let high: Vec<f64> = (0..200).map(|k| crate::power::sun_at(&w, b, k as f64 * day / 100.0).0.dot(DVec3::X)).collect();
+        assert!(high.iter().any(|h| *h > 0.7) && high.iter().any(|h| *h < -0.7), "{name}");
     }
 }

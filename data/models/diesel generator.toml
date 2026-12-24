@@ -53,29 +53,6 @@ size = [3, 21, 20]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [28.2, 6.0, 13.0]
-size = [3, 14, 6]
-uv = [0, 41]
-
-[[part.boxes]]
-at = [28.215, 6.0, 13.0]
-size = [3, 14, 6]
-turn = [45.0, 0.0, 0.0]
-uv = [18, 41]
-
-[[part.boxes]]
-at = [28.23, 6.0, 13.0]
-size = [3, 14, 6]
-turn = [90.0, 0.0, 0.0]
-uv = [36, 41]
-
-[[part.boxes]]
-at = [28.245, 6.0, 13.0]
-size = [3, 14, 6]
-turn = [135.0, 0.0, 0.0]
-uv = [54, 41]
-
-[[part.boxes]]
 at = [6.1, 22.5, 14.4]
 size = [3, 9, 3]
 uv = [162, 61]
@@ -119,3 +96,57 @@ uv = [246, 61]
 at = [25.6, 7.1, 0.9]
 size = [2, 2, 1]
 uv = [0, 75]
+
+[[part]]
+name = "fan"
+parent = "body"
+at = [0, 0, 0]
+pivot = [7.5, 3.25, 4]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [28.2, 6.0, 13.0]
+size = [3, 14, 6]
+uv = [0, 41]
+
+[[part.boxes]]
+at = [28.215, 6.0, 13.0]
+size = [3, 14, 6]
+turn = [45.0, 0.0, 0.0]
+uv = [18, 41]
+
+[[part.boxes]]
+at = [28.23, 6.0, 13.0]
+size = [3, 14, 6]
+turn = [90.0, 0.0, 0.0]
+uv = [36, 41]
+
+[[part.boxes]]
+at = [28.245, 6.0, 13.0]
+size = [3, 14, 6]
+turn = [135.0, 0.0, 0.0]
+uv = [54, 41]
+
+# working: while its signal light is green (tools/model-motion.py)
+[[clip]]
+name = "turn"
+length = 0.6
+loop = true
+key = [
+  { part = "fan", t = 0, turn = [0, 0, 0] },
+  { part = "fan", t = 0.15, turn = [90, 0, 0] },
+  { part = "fan", t = 0.3, turn = [180, 0, 0] },
+  { part = "fan", t = 0.45, turn = [270, 0, 0] },
+  { part = "fan", t = 0.6, turn = [360, 0, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+effects = [{ effect = "exhaust", point = "work 1" }]
+
+[[point]]
+name = "work 1"
+part = "body"
+at = [1.9, 8, 4]

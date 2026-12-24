@@ -219,6 +219,11 @@ block = "mining drill"
 kind = "use"
 watts = 4000.0
 
+[[machine]]
+block = "iridium mining drill"
+kind = "use"
+watts = 8000.0
+
 # The electrolyser (ADR 0488: by wire, no fuel): 10 kW (taste default; a real aluminium pot line draws hundreds of kW),
 # heated by the share it gets toward its 1750 C.
 [[machine]]
@@ -287,7 +292,7 @@ kind = "use"
 watts = 200.0
 does = "vent"
 
-# The charging bench ([draft], battery tools): 1 kW, a fast tool charger's; `does = "charge"`: while a battery pack in its slots is
+# The charging bench ([draft], battery tools): 1 kW, a fast tool charger's; `does = "charge"`: while a battery pack or a suit in its slots is
 # short of full it draws, and what it draws at its network's share goes into its packs, the first first. A 300 kJ pack in 5 minutes.
 [[machine]]
 block = "charging bench"
@@ -442,6 +447,13 @@ does = "carry"
 block = "sorter"
 kind = "use"
 watts = 10.0
+does = "carry"
+
+# The fast conveyor: 4 m/s on its full share.
+[[machine]]
+block = "fast conveyor"
+kind = "use"
+watts = 30.0
 does = "carry"
 
 # Luna's industry ([draft], taste defaults). The regolith harvester: 8 kW while it has dust to strip and room for it. The helium
@@ -809,12 +821,31 @@ block = "methane pump"
 kind = "use"
 watts = 1500.0
 
+# Titan's two works (taste defaults): one runs on a thick cable (18 kW). The least the fuel works' oxygen costs, 1.2e10 J a make, is
+# thousands of times that: play power, as the electrolyser's.
+[[machine]]
+block = "fuel works"
+kind = "use"
+watts = 16000.0
+
+[[machine]]
+block = "plastic works"
+kind = "use"
+watts = 12000.0
+
 # The geyser turbine (ADR 0652): a dynamo with no shaft, turned by the share of a geyser it stands on (`server::geysers`); its casing keeps gas
 # enough to turn through the geyser's rests. 200 kW, a steam plant's, with no fuel (a taste default).
 [[machine]]
 block = "geyser turbine"
 kind = "dynamo"
 watts = 200000.0
+
+# The vent turbine: a dynamo with no shaft, turned by the hot water of a vent under Europa's ice it stands by (`server::vents_deep`). 300 kW with no
+# fuel (a taste default).
+[[machine]]
+block = "vent turbine"
+kind = "dynamo"
+watts = 300000.0
 
 # The rover's charger (ADR 0627, `server::rovers`): it draws only while a rover near it is not full (taste default).
 [[machine]]

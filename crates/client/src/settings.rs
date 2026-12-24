@@ -194,7 +194,40 @@ impl Bind {
             Bind::Mouse(n) => format!("Mouse {n}"),
             Bind::Key(_) => {
                 let n = self.name();
-                n.strip_prefix("Key").or(n.strip_prefix("Digit")).map_or(n.clone(), |s| s.to_string())
+                // the words on the keys themselves, as other games write them; the left one of a pair is the one meant
+                match n.as_str() {
+                    "ShiftLeft" => "Shift".into(),
+                    "ShiftRight" => "Right Shift".into(),
+                    "ControlLeft" => "Ctrl".into(),
+                    "ControlRight" => "Right Ctrl".into(),
+                    "AltLeft" => "Alt".into(),
+                    "AltRight" => "Right Alt".into(),
+                    "PageUp" => "Page Up".into(),
+                    "PageDown" => "Page Down".into(),
+                    "CapsLock" => "Caps Lock".into(),
+                    "BracketLeft" => "[".into(),
+                    "BracketRight" => "]".into(),
+                    "Minus" => "-".into(),
+                    "Equal" => "=".into(),
+                    "Backslash" => "\\".into(),
+                    "IntlBackslash" => "<".into(),
+                    "Semicolon" => ";".into(),
+                    "Quote" => "'".into(),
+                    "Backquote" => "`".into(),
+                    "Comma" => ",".into(),
+                    "Period" => ".".into(),
+                    "Slash" => "/".into(),
+                    "NumpadAdd" => "Num +".into(),
+                    "NumpadSubtract" => "Num -".into(),
+                    "NumpadMultiply" => "Num *".into(),
+                    "NumpadDivide" => "Num /".into(),
+                    "NumpadDecimal" => "Num .".into(),
+                    _ => match (n.strip_prefix("Arrow"), n.strip_prefix("Numpad")) {
+                        (Some(way), _) => format!("{way} arrow"),
+                        (_, Some(which)) => format!("Num {which}"),
+                        _ => n.strip_prefix("Key").or(n.strip_prefix("Digit")).unwrap_or(&n).to_string(),
+                    },
+                }
             }
         }
     }
@@ -240,8 +273,9 @@ acts! {
     Hammer "hammer" "Build hammer" k(KeyCode::KeyH), "h" "";
     Shape "shape" "Hammer shape" k(KeyCode::KeyB), "b" "";
     Mirror "mirror" "Mirror building" k(KeyCode::KeyN), "mirror" "";
+    Prints "blueprints" "Blueprints" k(KeyCode::KeyL), "prints" "";
     Inventory "inventory" "Inventory" k(KeyCode::Tab), "inventory" "";
-    Pick "pick" "Pick block (creative)" [Some(Bind::Mouse(3)), None], "pick" "";
+    Pick "pick" "Pick block, or its ghost" [Some(Bind::Mouse(3)), None], "pick" "";
     Drop "drop" "Drop one (Sprint: the stack)" k(KeyCode::KeyQ), "drop" "";
     Offhand "offhand" "Swap hand and offhand" k(KeyCode::KeyF), "offhand" "";
     Chat "chat" "Chat" k(KeyCode::KeyT), "t" "";
@@ -259,7 +293,7 @@ acts! {
     GasView "gas_overlay" "Gas overlay" k(KeyCode::F7), "gas" "";
     Map "map" "Globe map" k(KeyCode::KeyM), "map" "";
     Factory "factory" "Map: the factory" k(KeyCode::KeyP), "factory" "";
-    Match "match_speed" "Match speed (flying a ship)" k(KeyCode::KeyX), "match" "";
+    Match "match_speed" "Match speed, leave a drone" k(KeyCode::KeyX), "match" "";
     Manual "manual_flight" "Manual flight" k(KeyCode::KeyY), "manual" "";
     Journal "journal" "Journal" k(KeyCode::KeyJ), "journal" "";
     Guide "guide" "Ponder guide (on a thing)" k(KeyCode::KeyG), "" "";
@@ -312,7 +346,7 @@ pub enum Row {
 /// The keys page's groups, in order (bugs/2026-11-11_13-13-42); every action is in one.
 const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight, Act::Match, Act::Manual, Act::Emotes]),
-    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Inventory, Act::Pick, Act::Drop, Act::Offhand]),
+    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::Drop, Act::Offhand]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Marks, Act::Map, Act::Factory, Act::Journal, Act::Guide, Act::Overlay, Act::GasView, Act::Person, Act::Shot, Act::Photo]),
     ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Sort]),
@@ -846,6 +880,19 @@ mod tests {
         assert!(s.row_text(S::UiScale).ends_with("100%") && Settings::default().row_text(S::UiScale).ends_with("Auto"));
     }
 
+    /// Hints and the settings page name a key as a keyboard does, and no two alike.
+    #[test]
+    fn a_key_is_named_as_players_know_it_and_no_two_alike() {
+        let named = |c| Bind::Key(c).label();
+        assert_eq!((named(KeyCode::ShiftLeft), named(KeyCode::ControlLeft), named(KeyCode::ArrowUp)), ("Shift".into(), "Ctrl".into(), "Up arrow".into()));
+        assert_eq!((named(KeyCode::KeyM), named(KeyCode::Digit2), named(KeyCode::Space)), ("M".into(), "2".into(), "Space".into()));
+        assert_eq!((named(KeyCode::Semicolon), named(KeyCode::Numpad4), named(KeyCode::NumpadAdd)), (";".into(), "Num 4".into(), "Num +".into()));
+        let mut all: Vec<String> = CODES.iter().map(|c| named(c.0)).collect();
+        assert!(all.iter().all(|n| !["Left", "Right", "Quote", "Slash", "Numpad"].iter().any(|w| n.len() > w.len() && n.contains(w) && !n.contains(' '))), "{all:?}");
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), CODES.len(), "two keys share a name");
+    }
 
     /// The aimed-at outline (bugs/2026-11-30_19-45-27): the rainbow, moving or still, or plain black.
     #[test]

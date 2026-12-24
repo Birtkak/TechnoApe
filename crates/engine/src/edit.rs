@@ -2,6 +2,7 @@
 //! a dragged line, wall or floor are all boxes. `changes` is the one rule for what a box does, so the server
 //! applies it and the client predicts with it.
 use crate::blocks::{AIR, BLOCKS};
+use crate::notice::{Notice, Tone};
 use crate::world::{Block, World};
 use glam::{DVec3, IVec3};
 use serde::{Deserialize, Serialize};
@@ -119,6 +120,28 @@ pub const DIG_LAG_S: f32 = 0.15;
 /// Seconds a survival dig of one block `d` takes with `tool` in hand (`dig_time_with`; a rigid body's block too).
 pub fn block_time(d: &crate::blocks::Def, tool: Option<&crate::items::Tool>) -> f32 {
     tool.filter(|t| t.fits(d)).map_or(d.hardness, |t| d.hardness / t.speed)
+}
+
+/// A dig this long, s, with the wrong tool is worth a word on the right one.
+const SLOW_S: f32 = 5.0;
+
+/// What to tell a survival player who begins to dig a block `d` with `tool` in hand that will not do: it would break and give nothing (`Care`),
+/// or the right tool would be much faster (`Info`). None: it does, or it is as good as bare hands get.
+pub fn wrong_tool(d: &crate::blocks::Def, tool: Option<&crate::items::Tool>) -> Option<Notice> {
+    let kind = d.tool.as_deref().filter(|_| d.solid && !d.flame)?;
+    let gives = d.loose || d.yields.is_some() || d.rubble.is_some() || tool.is_some_and(|t| t.takes(d));
+    let a = |what: &str| format!("{} {what}", if what.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" });
+    if !gives {
+        let need = match d.grade {
+            0 | 1 => a(kind),
+            2 => a(&format!("copper {kind}")),
+            3 => a(&format!("iron {kind}")),
+            _ => return Some(Notice::new(Tone::Care, "tool", "No tool you can make takes this", "It breaks and gives you nothing")),
+        };
+        return Some(Notice::new(Tone::Care, "tool", format!("This needs {need}"), "With what you hold it breaks and gives you nothing"));
+    }
+    let slow = !tool.is_some_and(|t| t.fits(d)) && block_time(d, tool) >= SLOW_S;
+    slow.then(|| Notice::new(Tone::Info, "tool", format!("Slow work without {}", a(kind)), "Any of that kind is at least three times as fast"))
 }
 
 /// Seconds a half-dug shape keeps its progress after its player looks away or lets go (ADR 0034).
@@ -537,6 +560,26 @@ impl Predictor {
 
 #[cfg(test)]
 mod tests {
+
+    /// Before a block is dug for nothing, or by hand for ages, the player hears which tool it takes; never of a tool that does.
+    #[test]
+    fn the_wrong_tool_is_told_before_the_block_is_lost() {
+        use crate::items::ITEMS;
+        use crate::notice::{Tone, TITLE, TODO};
+        let tool = |n: &str| ITEMS.get(ITEMS.named(n).unwrap()).unwrap().tool.as_ref();
+        let says = |block: &str, t: Option<&str>| wrong_tool(BLOCKS.get(BLOCKS.id(block)).unwrap(), t.and_then(tool)).map(|n| (n.tone, n.title));
+        assert_eq!(says("meteoric iron", Some("flint pick")), Some((Tone::Care, "This needs an iron pick".into())));
+        assert_eq!(says("meteoric iron", Some("iron pick")), None);
+        assert_eq!(says("granite", None), Some((Tone::Info, "Slow work without a pick".into())), "it leaves its rubble, but takes long");
+        assert_eq!(says("granite", Some("flint pick")), None);
+        assert_eq!(says("dirt", None), None);
+        for d in BLOCKS.placeable() {
+            if let Some(n) = wrong_tool(d, None) {
+                assert!(n.title.chars().count() <= TITLE && n.todo.chars().count() <= TODO, "{}: {n:?}", d.name);
+            }
+        }
+    }
+
 
     /// A log lies along the side it is clicked onto and stands on a top, an underside or no block; a shaft runs out of
     /// the side clicked, and along the look on a top (the developer, 2026-12-06: as Minecraft). The look is level, as

@@ -1411,6 +1411,41 @@ fn a_charging_bench_fills_a_pack_only_while_powered() {
     assert_eq!(s.elec.share(key(bench)), 0.0, "a full pack: no work");
 }
 
+/// The charging bench fills a suit's battery as it does a pack, leaves its air as it was, and draws nothing for a full one or for armour that runs on
+/// helium-3; an open window is sent it by the kilojoule.
+#[test]
+fn a_charging_bench_fills_a_space_suit() {
+    use engine::items::{suit_left, suit_payload, CHEST_SLOTS, ITEMS};
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let suit = |n: &str| ITEMS.get(id(n)).unwrap().suit.unwrap();
+    let row = suit("space suit");
+    let with = |st: Stack| {
+        let (mut s, l) = server_with(1);
+        let bench = *machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (1, 0, 0, "charging bench")]).last().unwrap();
+        s.chests.insert(key(bench), { let mut v = vec![None; CHEST_SLOTS]; v[0] = Some(st); v });
+        (s, l, bench)
+    };
+    let (mut s, l, bench) = with(Stack { payload: suit_payload(&row, 300.0, 0.0), ..Stack::new(id("space suit"), 1) });
+    wait(&mut s, 10.0);
+    let (air, charge) = suit_left(&row, s.chests[&key(bench)][0].unwrap().payload);
+    assert!((7_000.0..=11_000.0).contains(&charge), "{charge} J in 10 s at 1 kW");
+    assert!((air - 300.0).abs() < 0.01, "its air is the liquefier's: {air}");
+    // (the window: sent about once a second, not each step)
+    s.clients[0].phys.pos = s.world.block_centre(bench);
+    s.clients[0].chest = Some(bench);
+    s.tick();
+    drain(&l[0]);
+    wait(&mut s, 5.0);
+    let sent = drain(&l[0]).iter().filter(|m| matches!(m, ToClient::Chest { .. })).count();
+    assert!((3..=7).contains(&sent), "{sent} in 5 s");
+    let armour = suit("lunar armour");
+    for (what, st) in [("full", Stack::new(id("space suit"), 1)), ("helium", Stack { payload: suit_payload(&armour, 0.0, 0.0), ..Stack::new(id("lunar armour"), 1) })] {
+        let (mut s, _l, bench) = with(st);
+        wait(&mut s, 3.0);
+        assert_eq!((s.elec.share(key(bench)), s.chests[&key(bench)][0].unwrap().payload), (0.0, st.payload), "{what}: no work");
+    }
+}
+
 /// [draft] The review of the charging bench: on a weak network, under half a joule a step, a pack still fills over time, and never by more
 /// than the bench was given; an open window is sent the bench's slots when a pack's whole kilojoules change, not each joule.
 #[test]
@@ -1772,4 +1807,61 @@ fn a_hydraulic_press_works_between_two_belts() {
     wait(&mut s, 60.0);
     let got: u16 = s.chests.get(&key(b[5])).into_iter().flatten().flatten().filter(|o| o.item == id("steel plate")).map(|o| o.n).sum();
     assert_eq!(got, 40, "{:?}", s.furnaces.get(&key(b[3])));
+}
+
+/// The developer, 2026-12-24: Mercury's reward. A magnet motor against a wired machine drives it half as fast again, for half as much more power;
+/// two do no more than one.
+#[test]
+fn a_magnet_motor_drives_a_machine_half_as_fast_again() {
+    use engine::furnace::{Furnace, IN};
+    // the seconds a press takes for six lots of copper, and its power
+    let run = |motors: usize| {
+        let (mut s, l) = server_with(1);
+        let mut put = vec![(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric flywheel"), (1, 0, 0, "hydraulic press")];
+        put.extend([(1, 0, 1, "magnet motor"), (2, 0, 0, "magnet motor")].into_iter().take(motors));
+        let b = machines_at(&mut s, &l[0], &put);
+        let ingot = ITEMS.named("copper ingot").unwrap();
+        s.furnaces.insert(key(b[2]), { let mut f = Furnace::default(); f.slots[IN] = Some(Stack::new(ingot, 48)); f });
+        let drawn = s.power_ledger().used;
+        let mut t = 0.0;
+        while s.furnaces[&key(b[2])].slots[IN].is_some() && t < 60.0 {
+            wait(&mut s, 0.25);
+            t += 0.25;
+        }
+        (t, (s.power_ledger().used - drawn) / t)
+    };
+    let (none, one, two) = (run(0), run(1), run(2));
+    assert!(none.0 < 60.0 && (none.0 / one.0 - 1.5).abs() < 0.1, "{none:?} {one:?}");
+    assert!((one.1 / none.1 - 1.5).abs() < 0.1, "{none:?} {one:?}");
+    assert_eq!(one.0, two.0);
+}
+
+/// The developer, 2026-12-24: Callisto's reward. An iridium mining drill digs twice as fast as a mining drill, and faster still with a magnet motor.
+#[test]
+fn an_iridium_mining_drill_digs_twice_as_fast() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![];
+    for (y, m) in [(0, "mining drill 2"), (6, "iridium mining drill 2"), (12, "iridium mining drill 2")] {
+        put.extend([(0, y, 0, m), (0, y + 1, 0, "electric flywheel"), (0, y + 2, 0, "electric flywheel"), (1, y, 0, "chest")]);
+        put.extend((1..=8).map(|x| (-x, y, 0, "stone")));
+    }
+    put.push((0, 11, 0, "magnet motor"));
+    let b = machines_at(&mut s, &l[0], &put);
+    let dug = |s: &Server, y: i32| put.iter().zip(&b).filter(|(p, b)| p.1 == y && p.0 < 0 && s.world.block(**b) == AIR).count();
+    // (from the first stone to the seventh)
+    let mut at = [(0.0, 0.0); 3];
+    for k in 1..=400 {
+        wait(&mut s, 0.1);
+        for (t, y) in at.iter_mut().zip([0, 6, 12]) {
+            let (now, n) = (k as f64 * 0.1, dug(&s, y));
+            if t.0 == 0.0 && n >= 1 {
+                t.0 = now;
+            }
+            if t.1 == 0.0 && n >= 7 {
+                t.1 = now;
+            }
+        }
+    }
+    let took = at.map(|t| t.1 - t.0);
+    assert!((took[0] / took[1] - 2.0).abs() < 0.25 && (took[0] / took[2] - 3.0).abs() < 0.4, "{took:?}");
 }

@@ -7,12 +7,15 @@
 //! At the space station (`station`) it docks: it is held beside it, its tanks are filled from the station's, and it is a stop on the way for a
 //! trip its own tanks do not reach (`Goal::Via`).
 //! shortcut: a ship's machines stand still in flight, and another ship or body in its way is passed through; the station has one berth.
+use engine::notice::{Notice, Tone};
 use super::*;
+use crate::autopilot;
 use engine::blocks::{AIR, BLOCKS};
 use engine::airship;
+use engine::geysers;
 use engine::attitude::{self, Hands, Hold};
 use engine::rigid::{cell_turn, Rigid};
-use engine::ship::{self, Around, Beside, Can, Craft, Crossing, Dock, Flight, Goal, Helm, Stick, Way, SHIPS};
+use engine::ship::{self, Around, Beside, Can, Craft, Crossing, Dock, Flight, Goal, Helm, Leg, Stick, Way, SHIPS};
 use engine::trim::Trim;
 use glam::{DQuat, IVec3};
 use std::collections::HashSet;
@@ -86,11 +89,18 @@ const HOLDS: f64 = 0.3;
 const SOON_S: f64 = 5.0;
 /// How far over the air's end the computer of a ship too big to land brings it before it only goes round, m.
 const OVER_AIR: f64 = 300.0;
+/// And this far under it one with empty tanks was falling before the world was loaded, m.
+const UNDER_AIR: f64 = 60.0;
 /// The seconds it takes to come to the speed that needs.
 const CATCH_S: f64 = 1.0;
+/// Of a huge ship's hull so many blocks feel for the ground as it falls.
+const FEELS: usize = 1500;
+/// Ticks between two tellings of how hard engines burn, and between two of all that burn (who has just come in).
+const BURNS_TOLD: u64 = TICK_HZ as u64 / 4;
+const BURNS_ALL: u64 = 2 * TICK_HZ as u64;
 
 /// The way client `c` looks, `up` being up where it is.
-fn gaze(c: &Client, up: DVec3) -> DVec3 {
+pub(super) fn gaze(c: &Client, up: DVec3) -> DVec3 {
     let level = phys::tangent(c.phys.fwd, up, c.phys.fwd);
     DQuat::from_axis_angle(level.cross(up).normalize_or(DVec3::X), c.last.pitch as f64) * level
 }
@@ -157,6 +167,11 @@ pub(super) struct Ship {
     pub(super) landing: bool,
     /// On its way between two bodies, or up to the space station and down again.
     pub(super) cross: Option<Crossing>,
+    /// How that crossing begins and ends (`autopilot`; None: straight up and down), and what the autopilot is at before and after it (not saved: found anew).
+    pub(super) ends: Option<engine::transfer::Ends>,
+    pub(super) auto: Option<autopilot::Auto>,
+    /// The world its pilot flies to by hand (not saved: then it lands there by itself).
+    pub(super) mark: Option<u16>,
     /// Whether it is docked at the station, and where a way down ends (neither saved: found anew; the map's pick sets it to None to have its new `aim` found).
     pub(super) dock: Dock,
     pub(super) spot: Option<DVec3>,
@@ -177,6 +192,9 @@ pub(super) struct Ship {
     /// Whether its computer is bringing it round (`catches`), and whether those aboard were told it is as low as it comes.
     caught: bool,
     sunk: bool,
+    /// Too big to land, its tanks empty, and on its way down into the air or onto an airless body faster than a hull bears ([draft]): nothing holds it any
+    /// more and it breaks up. Not saved: one found well under the air's end is one of these (`fly`).
+    pub(super) doomed: bool,
     /// Its pilot asked to get up and there is no room: told once a press of the key.
     cramped: bool,
     pub(super) still: f64,
@@ -195,7 +213,16 @@ pub(super) struct Ship {
     /// The huge ship it stands on (`carried`), and the cells of its own docking clamps.
     pub(super) aboard: Option<carried::Aboard>,
     pub(super) clamps: Vec<IVec3>,
+    /// What a huge one's machines do in flight (not saved).
+    pub(super) works: works::Works,
+    /// How its trip goes by (`voyage`).
+    pub(super) trip: voyage::Trip,
 }
+
+/// Climbing faster than this from a world too small to go round, engines on, a ship flown by hand leaves it, m/s.
+const LEAVES: f64 = 5.0;
+/// How much more than a landing takes is little, as a share of that.
+const LAST: f64 = 1.15;
 
 /// A ship's place in the yard it was built in: the yard's anchor, and its first cell's from the yard's corner.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -216,6 +243,11 @@ impl Ship {
             return format!("Landing on {name}.");
         }
         format!("{name}: {short}. {say}").trim_end().to_string()
+    }
+
+    /// Its pilot takes over: the world the autopilot was bound for stays marked.
+    fn keep_mark(&mut self) {
+        self.mark = self.to.filter(|t| matches!(Goal::of(*t), Goal::Body(_))).or(self.mark);
     }
 
     /// How its weight stands over its engines, for its pilot's drawing of it.
@@ -247,6 +279,8 @@ pub(super) enum Airs {
     Good,
     Leaks,
     Dry,
+    /// A short circuit stopped its last life support (`dangers`).
+    Broken,
 }
 
 /// A ship in flight as saved: its body, flight, cockpit cell, nose and flip, what its chests and furnaces hold, and its autopilot's goal.
@@ -323,11 +357,32 @@ fn breathes(body: &Rigid, cells: &HashSet<IVec3>, p: DVec3) -> bool {
 
 pub(super) const SIDES: [IVec3; 6] = [IVec3::X, IVec3::Y, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Y, IVec3::NEG_Z];
 
-/// How long a ship of the blocks `cells` crosses from body `a` to `b`, s: its slowest engine's. None: one of them does not reach it.
-pub(super) fn trip(world: &World, cells: &[u16], a: usize, b: usize) -> Option<f64> {
+/// How long a ship of the blocks `cells` crosses from body `a` to `b`, s: its slowest engine's. `huge`: it is too big to land
+/// (`Craft::orbit`). None: one of them does not reach it.
+pub(super) fn trip(world: &World, cells: &[u16], a: usize, b: usize, huge: bool) -> Option<f64> {
     let name = |i: usize| world.rows[i].name.as_str();
     let kinds: std::collections::BTreeSet<&str> = cells.iter().filter_map(|m| SHIPS.of(*m)).filter(|p| p.thrust > 0.0).map(|p| p.engine.as_str()).collect();
-    kinds.into_iter().map(|e| ship::crossing(e, name(a), name(b), name(0))).try_fold(0.0f64, |m, t| Some(m.max(t?)))
+    kinds.into_iter().map(|e| ship::crossing(e, name(a), name(b), name(0), huge)).try_fold(0.0f64, |m, t| Some(m.max(t?)))
+}
+
+/// Takes what ship `s` burns on a far way out of its chests, each `item` leaving what is left of it in its place; the items used and made. None:
+/// there are too few, and nothing is taken.
+fn burn_far(s: &mut Ship, f: &ship::Far) -> Option<[(u16, i64); 2]> {
+    let (item, left) = (ITEMS.named(&f.item)?, ITEMS.named(&f.leaves)?);
+    let want = f.takes(s.craft.dry) as usize;
+    let of = |x: &Slot| x.is_some_and(|x| x.item == item);
+    if s.chests.iter().flat_map(|c| &c.1).filter(|x| of(x)).count() < want {
+        return None;
+    }
+    // (one to a slot, as `Ships::parse` asks)
+    s.chests.iter_mut().flat_map(|c| &mut c.1).filter(|x| of(x)).take(want).for_each(|x| *x = Some(Stack::new(left, 1)));
+    Some([(item, -(want as i64)), (left, want as i64)])
+}
+
+/// Whether ship `s` holds what `burn_far` takes.
+fn holds_far(s: &Ship, f: &ship::Far) -> bool {
+    let item = ITEMS.named(&f.item);
+    s.chests.iter().flat_map(|c| &c.1).filter(|x| x.is_some_and(|x| Some(x.item) == item)).count() >= f.takes(s.craft.dry) as usize
 }
 
 /// The kind of engine a ship of the blocks `cells` flies on (it has one: `gather`).
@@ -402,7 +457,7 @@ impl Ship {
     pub(super) fn new(body: &Rigid, craft: Craft, fuel: f64, helm: IVec3, nose: DVec3, flip: bool) -> Ship {
         let shell = ship::shell(body);
         let (bow, craft) = (bow(&shell, nose), Craft { area: ship::area(body), trim: Trim::of(body, flip), ..craft });
-        Ship { body: body.id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, bow, asked: 0, helm, nose, flip, chests: Vec::new(), furnaces: Vec::new(), charge: Vec::new(), riders: BTreeMap::new(), to: None, landing: false, cross: None, dock: Dock::Away, spot: None, aim: None, flew: false, still: 0.0, told: false, drawn: false, held: false, cabin: HashSet::new(), airs: None, launch: Default::default(), hurts: Default::default(), beside: None, steer: None, spin: DVec3::ZERO, left: 0.0, caught: false, sunk: false, cramped: false, yard: None, aboard: None, clamps: if craft.orbit { carried::clamps(body) } else { Vec::new() } }
+        Ship { body: body.id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, bow, asked: 0, helm, nose, flip, chests: Vec::new(), furnaces: Vec::new(), charge: Vec::new(), riders: BTreeMap::new(), to: None, landing: false, cross: None, ends: None, auto: None, mark: None, dock: Dock::Away, spot: None, aim: None, flew: false, still: 0.0, told: false, drawn: false, held: false, cabin: HashSet::new(), airs: None, launch: Default::default(), hurts: Default::default(), beside: None, steer: None, spin: DVec3::ZERO, left: 0.0, caught: false, sunk: false, doomed: false, cramped: false, yard: None, aboard: None, clamps: if craft.orbit { carried::clamps(body) } else { Vec::new() }, works: Default::default(), trip: Default::default() }
     }
 }
 
@@ -479,18 +534,16 @@ impl Server {
             return;
         }
         self.clients[i].helm_used = now;
-        let line = match self.gather(i, at, changed) {
+        // (what it lacks and which keys fly it stand in the checklist: no card says it too)
+        match self.gather(i, at, changed) {
             Ok((k, ready)) => {
                 self.sit_helm(i, k);
-                let s = &self.ships[k];
-                ready.unwrap_or_else(|| format!("Jump: up. Down key: down and land. Map key: pick a world. Use the cockpit: get up.{}", if s.craft.air { "" } else { " No life support: wear a suit." }))
+                if let Some(line) = ready {
+                    self.clients[i].tell(Notice::told(Tone::Info, "ship", &line));
+                }
             }
-            Err(e) => {
-                self.tell_faults(i, at, &e);
-                format!("{}: {e}", if airship::is_wheel(self.world.block(at)) { "Airship" } else { "Cockpit" })
-            }
-        };
-        self.clients[i].link.send(ToClient::Chat(line));
+            Err(e) => self.tell_faults(i, at, &e),
+        }
     }
 
     /// The ship round the helm at `at`, and for an airship what its pilot is told; or why it cannot fly.
@@ -672,6 +725,7 @@ impl Server {
         }
         s.craft = craft;
         s.hurts.holes.retain(|h| b.solid(IVec3::from_array(*h)));
+        s.hurts.faults.retain(|f| b.solid(IVec3::from_array(f.at)));
         let gone = |c: &IVec3| b.cell(*c) == AIR;
         let mut out: Vec<Stack> = s.chests.iter().filter(|x| gone(&x.0)).flat_map(|x| x.1.iter().flatten().copied()).collect();
         out.extend(s.furnaces.iter().filter(|x| gone(&x.0)).flat_map(|x| x.1.slots.iter().flatten().copied()));
@@ -682,7 +736,7 @@ impl Server {
         s.charge.retain(|x| !gone(&x.0));
         let v = s.flight.v;
         if airless {
-            self.tell_aboard(&self.ships[k], "The life support is gone, and the cabin's air with it.");
+            self.tell_aboard(&self.ships[k], Tone::Bad, "air", "The life support is gone, and the cabin's air with it.");
         }
         let c = &mut self.clients[i];
         c.inv_dirty |= !out.is_empty();
@@ -732,18 +786,36 @@ impl Server {
         // (an open cockpit: beside the seat on the ship, not over its edge)
         let within = |p: &&DVec3| self.world.rigid.deck(mid).is_none_or(|b| b.aboard(b.to_local(**p)));
         let inside = open.iter().find(|p| floor(p) && near(p) && within(p)).or_else(|| open.iter().find(|p| near(p) && within(p)));
-        let inside = inside.or_else(|| open.iter().find(|p| floor(p) && near(p))).or_else(|| open.iter().find(near));
+        let inside = inside.or_else(|| open.iter().find(|p| floor(p) && near(p))).or_else(|| open.iter().find(near)).copied();
+        // (nothing beside it, a pod between others: the nearest place to stand on the way out over them, air or not)
+        let inside = inside.or_else(|| {
+            let b = self.world.rigid.deck(mid)?;
+            let from = b.to_local(mid).floor().as_ivec3();
+            let (mut seen, mut todo) = (HashSet::from([from]), VecDeque::from([from]));
+            while let Some(c) = todo.pop_front() {
+                let p = b.to_world(c.as_dvec3() + DVec3::new(0.5, 0.5, 0.01));
+                if !b.solid(c) && b.solid(c - IVec3::Z) && !phys::blocked(&self.world, p) {
+                    return Some(p);
+                }
+                let inside = |n: &IVec3| n.cmpge(IVec3::ZERO).all() && n.cmplt(b.dims).all();
+                todo.extend(engine::pipes::FACES.map(|d| c + d).into_iter().filter(|n| inside(n) && (!b.solid(*n) || engine::voyage::is_pod(b.cell(*n))) && seen.insert(*n)));
+            }
+            None
+        });
         let under_way = || self.world.rigid.deck(mid).is_some_and(|b| self.ships.iter().any(|s| s.body == b.id && s.flew && s.still == 0.0 && s.dock == Dock::Away));
         if inside.is_none() && self.clients[i].rides && self.clients[i].vitals.dead.is_none() && under_way() {
-            self.clients[i].link.send(ToClient::Chat("No room to stand beside the seat.".into()));
+            self.clients[i].tell(Notice::new(Tone::Care, "ship", "No room to get up", "Clear a block beside the seat"));
             return false;
         }
-        let to = inside.or_else(|| open.iter().find(floor)).or(open.first()).copied().unwrap_or(mid + up * 1.0);
+        let to = inside.or_else(|| open.iter().find(floor).or(open.first()).copied()).unwrap_or(mid + up * 1.0);
         let c = &mut self.clients[i];
         (c.seat, c.rides) = (None, false);
         (c.phys.pos, c.phys.vel) = (to, DVec3::ZERO);
         c.player.pos = to.to_array();
         c.link.send(ToClient::Helm(None));
+        if c.berth.take().is_some() {
+            c.link.send(ToClient::Berth(None));
+        }
         true
     }
 
@@ -787,7 +859,7 @@ impl Server {
         if c.vitals.dead.is_some() || c.spectator || mid.distance(c.phys.pos) > items::BENCH_REACH {
             return;
         }
-        if self.patch(i, k, at) {
+        if self.patch(i, k, at) || self.tinker(i, k, at) || self.sit_aboard(i, k, at) || self.garden(i, k, at) {
             return;
         }
         let (c, Some(body)) = (&self.clients[i], self.world.rigid.get(id)) else { return };
@@ -800,14 +872,14 @@ impl Server {
                     }
                     self.ships[k].pilot = None;
                     if self.bags.contains_key(&id) {
-                        let line = if self.ships[k].still > 0.0 { "nobody is at the wheel: the airship stands here as blocks" } else { "nobody is at the wheel: the airship hangs in the wind, and comes down when nobody is aboard" };
-                        self.clients[i].link.send(ToClient::Chat(line.into()));
+                        let line = if self.ships[k].still > 0.0 { "The airship stands here as blocks: you can build on it" } else { "Nobody is at the wheel: the airship drifts with the wind" };
+                        self.clients[i].tell(Notice::told(Tone::Info, "ship", line));
                     } else if self.ships[k].to.is_none() && !self.ships[k].launch.stands() {
                         let coasts = self.coasts(k);
                         let waits = self.waits(k);
                         self.ships[k].landing = !coasts && !waits;
                         let line = if self.ships[k].beside.is_some() && waits && self.ships[k].flight.fuel > self.ships[k].craft.tank * HOLDS { "The ship holds its place." } else if coasts { "The ship stays in orbit." } else if waits { "The ship drifts on, engines off." } else if self.world.bodies[self.world.near(mid)].gas { "The ship keeps circling." } else if self.catches(&self.ships[k], mid) { "The computer brings the ship into an orbit that stays." } else if self.ships[k].craft.orbit { "Nothing brings this ship back up: it falls as low as the air." } else { "The ship lands by itself." };
-                        self.clients[i].link.send(ToClient::Chat(line.into()));
+                        self.clients[i].tell(Notice::told(Tone::Info, "ship", line));
                     }
                 }
                 None if self.clients[i].seat.is_none() => {
@@ -834,8 +906,9 @@ impl Server {
                 c.bench = Some(b);
             }
             c.link.send(ToClient::Opened { at: b, by: (at.as_dvec3() + 0.5).to_array(), aboard: Some((id, m)) });
+        } else if self.open_aboard(i, k, at) {
         } else {
-            self.clients[i].link.send(ToClient::Chat("it works again when the ship has landed".into()));
+            self.clients[i].tell(Notice::new(Tone::Care, "ship", "It does not work in flight", "Land first"));
         }
     }
 
@@ -886,7 +959,7 @@ impl Server {
         let Some(k) = self.ships.iter().position(|s| s.pilot == Some(id) && !self.bags.contains_key(&s.body)) else { return };
         let s = &mut self.ships[k];
         let not = if s.cross.is_some() {
-            "Between two worlds the computer flies."
+            "The computer flies between worlds"
         } else if s.dock != Dock::Away {
             "Cast off first."
         } else if s.launch.pad() != ship::Pad::Off || s.launch.rising() {
@@ -894,12 +967,13 @@ impl Server {
         } else {
             s.steer = hold;
             if hold.is_some() {
+                s.keep_mark();
                 (s.to, s.landing, s.beside) = (None, false, None);
             }
             return;
         };
         if hold.is_some() {
-            c.link.send(ToClient::Chat(not.into()));
+            c.tell(Notice::told(Tone::Care, "ship", not));
         }
     }
 
@@ -923,7 +997,7 @@ impl Server {
         }
         if self.bags.contains_key(&self.ships[k].body) {
             if to.is_some() {
-                self.clients[i].link.send(ToClient::Chat("An airship has no autopilot: find a wind that goes your way, or push it with propellers.".into()));
+                self.clients[i].tell(Notice::new(Tone::Care, "ship", "An airship has no autopilot", "Find a wind your way, or use propellers"));
             }
             return;
         }
@@ -931,11 +1005,11 @@ impl Server {
         if let Some(c) = self.ships[k].cross {
             let goal = self.ships[k].to.map(Goal::of);
             let name = if matches!(goal, Some(Goal::Host(_))) { "Big ship" } else if goal.is_some_and(Goal::docks) && c.from == c.to { port(self.ships[k].yard) } else { self.world.rows[c.to as usize].name.as_str() };
-            self.clients[i].link.send(ToClient::Chat(format!("{name}: there in {:.0} s, no turning back.", c.all - c.gone)));
+            self.clients[i].tell(Notice::new(Tone::Info, "ship", format!("{name} in {:.0} s", c.all - c.gone), "There is no turning back"));
             return;
         }
-        if self.ships[k].aboard.is_some_and(|a| self.ships.iter().any(|h| h.body == a.host && h.cross.is_some())) {
-            self.clients[i].link.send(ToClient::Chat("The big ship is under way: wait until it is there.".into()));
+        if self.ships[k].aboard.is_some_and(|a| self.ships.iter().any(|h| h.body == a.host && (h.cross.is_some() || h.auto.is_some()))) {
+            self.clients[i].tell(Notice::new(Tone::Care, "ship", "The big ship is under way", "Wait until it is there"));
             return;
         }
         let here = self.world.near(p);
@@ -948,7 +1022,7 @@ impl Server {
                 None if was.is_some() => "Trip cancelled.".into(),
                 None => return,
             };
-            self.clients[i].link.send(ToClient::Chat(line));
+            self.clients[i].tell(Notice::told(Tone::Info, "ship", &line));
             return;
         }
         if self.ships[k].dock != Dock::Away && to == Some(ship::STATION) && self.ships[k].yard.is_some() {
@@ -990,12 +1064,12 @@ impl Server {
                 plan.map_or(String::new(), |plan| s.bind(&self.world.rows[t as usize].name, plan))
             }
             _ => {
-                (s.to, s.landing, s.aim) = (None, false, None);
+                (s.to, s.landing, s.aim, s.mark) = (None, false, None, None);
                 "Autopilot off: you fly.".to_string()
             }
         };
         self.ships[k] = s;
-        self.clients[i].link.send(ToClient::Chat(line));
+        self.clients[i].tell(Notice::told(Tone::Info, "ship", &line));
     }
 
     /// Where `p` is from the middle of body `b`, in that body's frame, whatever frame it is in itself.
@@ -1042,7 +1116,7 @@ impl Server {
 
     /// How low a ship too big to land comes over body `b`, where it goes round it, m over its datum: no lower than where the air ends, and as high as any
     /// ship's way there ends; both lower over a small moon close to its planet, whose own pull holds nothing further out (past half its Hill sphere).
-    fn ring(&self, b: usize) -> (f64, f64) {
+    pub(super) fn ring(&self, b: usize) -> (f64, f64) {
         let w = &self.world;
         let m = &w.bodies[b];
         let holds = if m.parent == engine::world::INERTIAL { f64::INFINITY } else { m.orbit * (m.interior.mass / (3.0 * w.bodies[m.parent].interior.mass)).cbrt() * 0.5 };
@@ -1058,7 +1132,7 @@ impl Server {
 
     /// The way and the share of its engines' most that bring ship `s`, at `p` over body `b`, into an orbit that stays: its speed across first, as the air's
     /// end bears it while it has too little (its engines may push less than it weighs), then up from there with what is left.
-    fn catch_burn(&self, s: &Ship, b: usize, p: DVec3) -> (DVec3, f64) {
+    pub(super) fn catch_burn(&self, s: &Ship, b: usize, p: DVec3) -> (DVec3, f64) {
         let from = p - self.world.bodies[b].centre;
         let (r, up) = (from.length(), from.normalize_or(DVec3::Z));
         let g = self.world.gravity(p).length();
@@ -1159,8 +1233,11 @@ impl Server {
         let (have, need) = (ship::reach(&s.craft, s.flight.fuel), self.cost_up(&s.craft, s.craft.dry + s.flight.fuel, p, over, at));
         let kind = kind_of(&b.cells);
         let here = self.world.near(p);
-        let far = if here == over { Some(0.0) } else { trip(&self.world, &b.cells, here, over) };
+        let far = if here == over { Some(0.0) } else { trip(&self.world, &b.cells, here, over, s.craft.orbit) };
         let Some(far) = far else { return Err(Not::new("Too far", "Needs better engines.")) };
+        if let Some(not) = self.far_lacks(s, kind, here, over).filter(|_| !creative) {
+            return Err(not);
+        }
         if have < need {
             return Err(Not::new("Too little fuel", Self::short(&s.craft, need)));
         }
@@ -1201,7 +1278,10 @@ impl Server {
             return Err(Not::new("No map yet", "Launch a luna probe first."));
         }
         // (the way down from the station is its hop; anywhere lower it just lands)
-        let time = if t == here { Some(ship::hop(kind) - if docked { 35.0 } else { 0.0 }) } else { trip(&self.world, &b.cells, here, t).map(|s| s + if dir.is_some() { ship::hop(kind) } else { 0.0 }) };
+        let time = if t == here { Some(ship::hop(kind) - if docked { 35.0 } else { 0.0 }) } else { trip(&self.world, &b.cells, here, t, s.craft.orbit).map(|s| s + if dir.is_some() { ship::hop(kind) } else { 0.0 }) };
+        if let Some(not) = self.far_lacks(s, kind, here, t).filter(|_| !creative) {
+            return Err(not);
+        }
         let throw = |from: DVec3| dir.map_or(0.0, |d| self.throw_cost(t, from, d) * SPARE);
         let Some(time) = time else { return Err(Not::new("Too far", "Needs better engines.")) };
         if t == here && !docked && dir.is_none() {
@@ -1230,19 +1310,19 @@ impl Server {
         if have < need {
             // by way of the station, when that takes it there
             let stop = self.berth(s, b).filter(|_| !docked && (!gas || y.is_some()) && t != here && (y.is_some() || !self.berth_taken(s.body)));
-            let stop = stop.map(|Berth { over, at, .. }| (over, at, self.cost_up(&s.craft, mass, p, over, at))).filter(|x| have >= x.2 && trip(&self.world, &b.cells, x.0, t).is_some());
-            if let Some((over, at, up)) = stop.filter(|x| x.0 == here || trip(&self.world, &b.cells, here, x.0).is_some()) {
+            let stop = stop.map(|Berth { over, at, .. }| (over, at, self.cost_up(&s.craft, mass, p, over, at))).filter(|x| have >= x.2 && trip(&self.world, &b.cells, x.0, t, s.craft.orbit).is_some());
+            if let Some((over, at, up)) = stop.filter(|x| x.0 == here || trip(&self.world, &b.cells, here, x.0, s.craft.orbit).is_some()) {
                 let left = mass * (-up / 1.2 / ve).exp() - s.craft.dry;
                 if reaches(topped(left), at) {
-                    let on = if over == t { ship::hop(kind) } else { trip(&self.world, &b.cells, over, t).unwrap_or(0.0) };
-                    let first = if over == here { 0.0 } else { trip(&self.world, &b.cells, here, over).unwrap_or(0.0) };
+                    let on = if over == t { ship::hop(kind) } else { trip(&self.world, &b.cells, over, t, s.craft.orbit).unwrap_or(0.0) };
+                    let first = if over == here { 0.0 } else { trip(&self.world, &b.cells, here, over, s.craft.orbit).unwrap_or(0.0) };
                     let secs = first + ship::hop(kind) + FILL_S + on;
                     let time = about(secs);
                     let say = if over == t { String::new() } else { back(leaves(s.craft.dry + topped(left), self.cost(&s.craft, s.craft.dry + topped(left), at, t) + throw(at))) };
                     return Ok(Plan { to: Some(Goal::Via(t as u16).code()), landing: false, short: format!("{time}, one stop"), say: self.storm_ahead(say, secs + 75.0) });
                 }
                 if reaches(s.craft.tank, at) {
-                    return Err(Not::new("Stop has no fuel", bring(y.is_some(), kind)));
+                    return Err(Not::new("No fuel at station", bring(y.is_some(), kind)));
                 }
             }
             let full = ship::reach(&s.craft, s.craft.tank);
@@ -1261,6 +1341,17 @@ impl Server {
             return Err(Not::new("Too little fuel", if want <= s.craft.tank && s.flight.fuel < s.craft.tank * 0.98 { "No way back. Fill the tanks." } else { "No way back: too few tanks." }));
         }
         Ok(Plan { to: Some(t as u16), landing: false, short: about(time), say: self.storm_ahead(if s.craft.orbit { "Too big to land: it circles.".into() } else if gas { "Circles only: no ground.".into() } else { back(left) }, time + 75.0) })
+    }
+
+    /// Why ship `s` on `kind` engines cannot leave body `here` for `t` on what its chests hold for the far way (`ship::Far`): to a planet where none
+    /// is made it takes the way back along. None: it can, or it needs nothing.
+    fn far_lacks(&self, s: &Ship, kind: &str, here: usize, t: usize) -> Option<Not> {
+        let name = |i: usize| self.world.rows[i].name.as_str();
+        let f = ship::far(kind, name(here), name(t))?;
+        let want = f.takes(s.craft.dry) * if f.reaches(name(t)) { 2 } else { 1 };
+        let item = ITEMS.named(&f.item)?;
+        let has = s.cargo_of(|_| true).flatten().flatten().filter(|x| x.item == item).map(|x| x.n as u32).sum::<u32>();
+        (has < want).then(|| Not::new(format!("No {}", f.item.trim_end_matches(" tank")).as_str(), format!("Bring {} more {}s.", want - has, f.item)))
     }
 
     /// The propellant ship `c` needs to come back from body `t` to `here`, kg. (Home is as far for a ship that left from the station: down to the
@@ -1282,7 +1373,7 @@ impl Server {
         let mass = c.dry + s.flight.fuel;
         let (mut back, mut there) = (Vec::new(), Vec::new());
         let engines: Vec<u16> = body.cells.iter().copied().filter(|m| SHIPS.of(*m).is_some_and(|p| p.thrust > 0.0)).collect();
-        for t in (0..self.world.bodies.len()).filter(|t| *t != here && trip(&self.world, &engines, here, *t).is_some()) {
+        for t in (0..self.world.bodies.len()).filter(|t| *t != here && trip(&self.world, &engines, here, *t, c.orbit).is_some()) {
             let need = self.cost(c, mass, body.pos, t);
             if ship::reach(c, s.flight.fuel) < need {
                 continue;
@@ -1335,7 +1426,7 @@ impl Server {
 
     /// Client i out of docked ship k's seat into the space station.
     fn step_over(&mut self, i: usize, k: usize) {
-        let line = match self.aboard() {
+        let (tone, line) = match self.aboard() {
             Some((to, look)) => {
                 // (it waits for its pilot, wherever it was to go on to)
                 (self.ships[k].pilot, self.ships[k].to, self.ships[k].aim) = (None, Some(ship::STATION), None);
@@ -1344,11 +1435,11 @@ impl Server {
                 let c = &mut self.clients[i];
                 (c.seat, c.rides) = (None, false);
                 c.link.send(ToClient::Helm(None));
-                "Aboard the station. The yellow hatch brings you back."
+                (Tone::Info, "Aboard the station. The yellow hatch brings you back.")
             }
-            None => "The station's hatch is gone: no way in.",
+            None => (Tone::Care, "The station's hatch is gone. No way in."),
         };
-        self.clients[i].link.send(ToClient::Chat(line.into()));
+        self.clients[i].tell(Notice::told(tone, "ship", line));
     }
 
     /// Whether the station's hatch leads client i into the ship docked there: one who came out of it. After a restart nobody is known to have:
@@ -1379,6 +1470,7 @@ impl Server {
     /// Ship `s` with its `body` near the station, a tick on: brought into its berth `b` and held there, and its tanks filled from the
     /// station's; full, or with nothing more to come, it goes on to where it is bound.
     fn moor(&mut self, s: &mut Ship, body: &mut Rigid, b: &Berth) {
+        (s.auto, s.ends) = (None, None);
         // it turns its nose to the station off it, then goes in, slower the nearer it is
         let turn = b.rot * body.rot.inverse();
         let turn = if turn.w < 0.0 { -turn } else { turn }.to_scaled_axis();
@@ -1430,19 +1522,19 @@ impl Server {
                 Dock::Full => "Docked, tanks full.".into(),
                 _ => format!("Docked. No fuel for this ship here, it has {share:.0} %. {}", bring(s.yard.is_some(), kind)),
             };
-            self.tell_aboard(s, &line);
+            self.tell_aboard(s, Tone::Info, "ship", &line);
         }
         let Some(Goal::Via(t)) = s.to.map(Goal::of).filter(|_| dock != Dock::Filling) else { return };
         // (as asked now: the station may have given less than was reckoned on)
         s.to = Some(ship::STATION);
         let line = s.bind(&self.world.rows[t as usize].name, self.to_body(s, body, t as usize, s.aim.filter(|a| a.0 == t).map(|a| a.1), creative));
-        self.tell_aboard(s, &line);
+        self.tell_aboard(s, Tone::Info, "ship", &line);
     }
 
-    /// A line to everyone aboard ship `s`.
-    pub(super) fn tell_aboard(&self, s: &Ship, line: &str) {
+    /// A card to everyone aboard ship `s`, about `about`.
+    pub(super) fn tell_aboard(&self, s: &Ship, tone: Tone, about: &str, line: &str) {
         for c in self.clients.iter().filter(|c| s.pilot == Some(c.player.id) || s.riders.contains_key(&c.player.name)) {
-            c.link.send(ToClient::Chat(line.into()));
+            c.tell(Notice::told(tone, about, line));
         }
     }
 
@@ -1572,7 +1664,7 @@ impl Server {
             }
             _ => format!("Fuel: {has:.0} of {whole:.0} kg{}", if has < whole - 1.0 { if kind == ship::CHEMICAL { ". Use a stack of propellant canisters on it to fill it" } else { ". Use fusion cells on it to fill it" } } else { ", full" }),
         };
-        self.clients[i].link.send(ToClient::Chat(line));
+        self.clients[i].tell(Notice::told(Tone::Info, "ship", &line));
     }
 
     /// `n` of `item`, the fuel `f`, already taken from who held it, poured into the standing `tanks` (each with what it holds at most), in their
@@ -1661,6 +1753,7 @@ impl Server {
     pub(super) fn ships(&mut self, changed: &mut Vec<(Block, u16)>) {
         // (a carried ship after the one that carries it: it stands where that one is now)
         self.ships.sort_by_key(|s| s.aboard.is_some());
+        self.loose_berths();
         // (who floated into a ship is aboard it from here on, before any ship moves: moved with it once)
         for c in self.clients.iter_mut().filter(|c| c.phys.beside.is_some()) {
             if let Some(d) = self.world.rigid.deck(c.phys.pos).map(|b| b.id) {
@@ -1677,6 +1770,7 @@ impl Server {
             let Some(at) = self.world.rigid.list.iter().position(|b| b.id == self.ships[k].body) else {
                 let mut s = self.ships.swap_remove(k);
                 s.hurts.holes.clear();
+                s.hurts.faults.clear();
                 self.healed(&s);
                 self.let_go_helm(s.pilot);
                 continue;
@@ -1708,7 +1802,7 @@ impl Server {
             let mut s = self.ships[k].clone();
             let mut aboard: Vec<(usize, u32, DVec3, DVec3)> = {
                 let r = body.shape().radius + phys::HEIGHT + 1.0;
-                self.clients.iter().enumerate().filter(|(_, c)| !c.spectator && c.seat.is_none() && c.phys.pos.distance(body.pos) < r).map(|(i, c)| (i, body.id, body.to_local(c.phys.pos), body.rot.inverse() * c.phys.fwd)).collect()
+                self.clients.iter().enumerate().filter(|(_, c)| !c.spectator && c.avatar.is_none() && c.seat.is_none() && c.phys.pos.distance(body.pos) < r).map(|(i, c)| (i, body.id, body.to_local(c.phys.pos), body.rot.inverse() * c.phys.fwd)).collect()
             };
             let (was, going, place) = (body.rot, s.flight.v, (body.pos, body.rot));
             if !on.is_empty() {
@@ -1738,9 +1832,12 @@ impl Server {
                     c.phys.vel -= v;
                 }
             }
-            for c in &self.clients {
+            // (who works through a player drone left their body aboard: it stays in the list, as one who left the server)
+            for c in self.clients.iter().filter(|c| c.avatar.is_none()) {
                 match aboard.iter().find(|a| self.clients[a.0].player.id == c.player.id && body.aboard(a.2)) {
                     _ if s.pilot == Some(c.player.id) => s.riders.insert(c.player.name.clone(), s.helm.as_dvec3() + 0.5),
+                    // (one in a seat or a bed aboard is held there, `voyage`)
+                    _ if c.berth.is_some_and(|b| b.body == s.body) => s.riders.insert(c.player.name.clone(), c.berth.map_or(DVec3::ZERO, |b| b.at.as_dvec3() + 0.5)),
                     Some(a) => s.riders.insert(c.player.name.clone(), a.2),
                     // (who leaves the server while floating beside it is found aboard: it goes on without them)
                     None if c.phys.beside == Some(s.body) => s.riders.insert(c.player.name.clone(), s.helm.as_dvec3() + 0.5),
@@ -1765,12 +1862,14 @@ impl Server {
             self.float_along(&mut s, place, &got_out, &mut out);
             out.sort_unstable();
             out.dedup();
-            if knock > SOFT {
-                let ids: Vec<usize> = struck.into_iter().chain(s.pilot.and_then(|p| self.clients.iter().position(|c| c.player.id == p))).collect();
+            // (who is in a huge ship that breaks at the ground is out before it: they were told, and stand clear of it)
+            if knock > SOFT && !s.doomed {
+                let lie = self.clients.iter().enumerate().filter(|(_, c)| c.berth.is_some_and(|b| b.body == s.body)).map(|(i, _)| i);
+                let ids: Vec<usize> = struck.into_iter().chain(lie).chain(s.pilot.and_then(|p| self.clients.iter().position(|c| c.player.id == p))).collect();
                 for i in ids {
                     let c = &mut self.clients[i];
                     let name = c.player.name.clone();
-                    if !c.creative && c.vitals.hurt(vitals::impact_damage(knock), || format!("{name} crashed at {knock:.0} m/s")) {
+                    if !c.creative && c.avatar.is_none() && c.vitals.hurt(vitals::impact_damage(knock), || format!("{name} crashed at {knock:.0} m/s")) {
                         let line = c.vitals.dead.clone();
                         self.died(&line.unwrap_or_default());
                     }
@@ -1782,12 +1881,20 @@ impl Server {
             let flown = s.pilot.is_some() && !s.landing && s.to.is_none();
             let soft = self.bags.contains_key(&s.body) || s.craft.orbit || self.world.rigid.get(s.body).is_none_or(|b| self.world.bodies[self.world.near(b.pos)].gas);
             let breaks = knock >= engine::breakup::BREAKS && !soft && (flown || s.flight.fuel <= 0.0);
+            // (one too big to land, falling: torn apart in the air once well down in it, else by the ground)
+            let torn = s.doomed && self.world.rigid.get(s.body).is_some_and(|b| self.world.altitude(b.pos) < engine::entry::TORN_M && self.world.air_rho(b.pos) > 0.0);
+            let breaks = breaks || s.doomed && knock > 0.0;
             self.ships[k] = s;
+            if torn {
+                self.tear(k, going);
+                continue;
+            }
             if breaks {
                 self.wreck(k, knock, going, changed);
                 continue;
             }
             self.hold_pilot(k, Some(was));
+            self.hold_berths(k);
             for i in out {
                 if let Some(mid) = self.world.rigid.get(self.ships[k].body).map(|b| b.to_world(self.ships[k].helm.as_dvec3() + 0.5)) {
                     let was = self.clients[i].phys.beside.take().is_some();
@@ -1796,7 +1903,7 @@ impl Server {
                         self.clients[i].phys.vel += self.ships[k].flight.v;
                         continue;
                     }
-                    self.clients[i].link.send(ToClient::Chat("Stay aboard: the ship would leave you behind.".into()));
+                    self.clients[i].tell(Notice::new(Tone::Care, "ship", "Stay aboard", "Between two worlds the ship would leave you behind"));
                 }
             }
             if settle && self.settle_ship(k, changed) {
@@ -1809,9 +1916,29 @@ impl Server {
             self.gear(k);
             self.air_ship(k);
             self.endanger(k);
+            self.grow_aboard(k);
+            self.sleep_away(k);
             self.airship_after(k);
             self.tell_helm(k);
             k += 1;
+        }
+        self.gaze_ahead();
+        self.tell_burns();
+    }
+
+    /// How hard the engines of every ship in flight burn, to everyone (`ToClient::Burns`): their fire shows and is heard only while they do. An airship's
+    /// burner is told by itself (`airship_after`).
+    pub(super) fn tell_burns(&mut self) {
+        if !self.tick.is_multiple_of(BURNS_TOLD) {
+            return;
+        }
+        let now: BTreeMap<u32, u8> = self.ships.iter().filter(|s| !self.bags.contains_key(&s.body)).map(|s| (s.body, (s.flight.burn * 8.0).ceil().clamp(0.0, 8.0) as u8)).filter(|b| b.1 > 0).collect();
+        let all = self.tick.is_multiple_of(BURNS_ALL);
+        let mut told: Vec<(u32, u8)> = now.iter().filter(|(k, v)| all || self.burns.get(k) != Some(v)).map(|(k, v)| (*k, *v)).collect();
+        told.extend(self.burns.keys().filter(|k| !now.contains_key(k)).map(|k| (*k, 0)));
+        self.burns = now;
+        if !told.is_empty() {
+            self.clients.iter().for_each(|c| c.link.send(ToClient::Burns(told.clone())));
         }
     }
 
@@ -1859,6 +1986,10 @@ impl Server {
             if open.peek().is_some() && open.all(|c| s.cabin.contains(&c)) {
                 continue;
             }
+            if s.hurts.burnt(*from) {
+                airs = if airs == Airs::Good { airs } else { Airs::Broken };
+                continue;
+            }
             if !luna::has_oxygen(slots) {
                 airs = if airs == Airs::Good { airs } else { Airs::Dry };
                 continue;
@@ -1869,7 +2000,7 @@ impl Server {
             }
             let inside = self.clients.iter().filter(|c| c.vitals.dead.is_none() && !c.creative && !c.spectator && breathes(body, &cells, c.phys.pos)).count();
             let new = if full { 0 } else { cells.difference(&was).count() };
-            let kg = new as f64 * luna::FILL_KG + if breath { inside as f64 * luna::BREATH_KG * luna::BREATH_S as f64 } else { 0.0 } + self.leaks(&self.ships[k], &cells);
+            let kg = new as f64 * luna::FILL_KG + if breath { inside as f64 * luna::BREATH_KG * luna::BREATH_S as f64 } else { 0.0 } + if self.ships[k].hurts.holes.is_empty() || self.leaks(&self.ships[k], &cells) > 0.0 { std::mem::take(&mut s.trip.leaked) } else { 0.0 };
             let Some(moved) = luna::draw_oxygen(slots, kg) else {
                 airs = if airs == Airs::Good { airs } else { Airs::Dry };
                 continue;
@@ -1880,19 +2011,21 @@ impl Server {
             airs = Airs::Good;
             s.cabin.extend(cells);
         }
+        s.trip.leaked = 0.0;
         if s.chests.iter().all(|c| !ship::is_air(body.cell(c.0))) {
             airs = Airs::Dry;
         }
         if s.airs != Some(airs) {
             s.airs = Some(airs);
             let line = match airs {
-                Airs::Good => format!("Life support: the cabin's {} m3 are fit to breathe.", s.cabin.len()),
-                Airs::Leaks => "No air: the cabin is open. Wear a suit.".into(),
-                Airs::Dry if s.craft.orbit => "No air: life support needs an oxygen tank from the yard's store. Wear a suit.".into(),
-                Airs::Dry => "No air: life support needs an oxygen tank. Wear a suit.".into(),
+                Airs::Good => "The cabin has air. You need no suit in here",
+                Airs::Leaks => "No air: the cabin is open. Wear a suit.",
+                Airs::Broken => "No air: the wiring burnt out. Mend it, or wear a suit.",
+                Airs::Dry if s.craft.orbit => "No air: life support needs an oxygen tank from the yard's store. Wear a suit.",
+                Airs::Dry => "No air: life support needs an oxygen tank. Wear a suit.",
             };
             for c in self.clients.iter().filter(|c| s.riders.contains_key(&c.player.name)) {
-                c.link.send(ToClient::Chat(line.clone()));
+                c.tell(Notice::told(if airs == Airs::Good { Tone::Good } else { Tone::Bad }, "air", line));
             }
         }
         self.ships[k] = s;
@@ -1942,7 +2075,7 @@ impl Server {
                 if let Some(m) = self.moored.remove(&key(*b)).filter(|m| m.kept.float.gas + m.kept.float.store > 1.0) {
                     let at = self.world.block_centre(*b);
                     let line = format!("Without its wheel the airship's bag lets go: {:.0} m3 of hydrogen is gone.", m.kept.float.gas + m.kept.float.store);
-                    self.clients.iter().filter(|c| c.phys.pos.distance(at) < 16.0).for_each(|c| c.link.send(ToClient::Chat(line.clone())));
+                    self.clients.iter().filter(|c| c.phys.pos.distance(at) < 16.0).for_each(|c| c.tell(Notice::told(Tone::Care, "ship", &line)));
                 }
             }
         }
@@ -2000,16 +2133,22 @@ impl Server {
         });
         // (docked, only jump or down casts off: a foot on the stick must not leave the station with its tanks half full)
         let moved = stick.is_some_and(|k| s.dock == Dock::Away && (k.fwd != 0.0 || k.right != 0.0) || k.rise != 0.0);
-        // a hand on the stick takes over from the autopilot
-        if moved && !s.launch.rising() && (s.to.is_some() || s.landing) {
+        // a hand on the stick takes over from the autopilot (not while the goal catches it: it would fly on for good)
+        let catch = s.auto.is_some_and(|a| a.leg == Leg::Catch);
+        if moved && !catch && !s.launch.rising() && (s.to.is_some() || s.landing) {
+            s.keep_mark();
             (s.to, s.landing, s.aim) = (None, false, None);
             if let Some(c) = pilot {
-                c.link.send(ToClient::Chat("Autopilot off: you fly.".into()));
+                let on = s.mark.filter(|t| *t as usize != near).map_or("The autopilot is off".into(), |t| format!("{} stays marked: burn at the mark", world.rows[t as usize].name));
+                c.tell(Notice::new(Tone::Info, "ship", "You fly now", on));
             }
         }
         // (the place it was to land on goes with its trip, whoever ended that)
         if s.to.is_none() && !s.landing {
             s.aim = None;
+        }
+        if pilot.is_none() || s.to.is_some() || s.landing || s.mark == Some(near as u16) {
+            s.mark = None;
         }
         // so does flying by hand with an empty seat or a trip
         if pilot.is_none() || s.to.is_some() || s.landing {
@@ -2023,7 +2162,7 @@ impl Server {
                 s.beside = None;
                 // (held its place on an empty seat until the tanks ran low)
                 if company && alone && high > ship::LOW {
-                    self.clients.iter().filter(|c| c.phys.pos.distance(p) < COMPANY).for_each(|c| c.link.send(ToClient::Chat("Low on fuel: the ship drifts on.".into())));
+                    self.clients.iter().filter(|c| c.phys.pos.distance(p) < COMPANY).for_each(|c| c.tell(Notice::new(Tone::Care, "ship", "Low on fuel", "The ship drifts on")));
                 }
             } else {
                 h.2 &= moved;
@@ -2046,24 +2185,54 @@ impl Server {
         // high over the ground it lands on, or bound for the station from under it: a crossing round this body
         let up_there = berth.as_ref().filter(|b| b.over == near && high >= clear);
         // (or picked to land elsewhere on it)
-        let aside = s.aim.is_some_and(|a| a.0 as usize == near && high > ship::CLEAR * 0.9 && self.aside(near, p, a.1) > BESIDE);
-        if up_there.is_some() || s.landing && !floats && !s.craft.orbit && !world.bodies[near].gas && (high > FAR_UP || aside) {
+        let aside = s.aim.is_some_and(|a| a.0 as usize == near && high > ship::CLEAR * 0.7 && self.aside(near, p, a.1) > BESIDE);
+        let caught = s.auto.is_some_and(|a| matches!(a.leg, Leg::Catch | Leg::Down));
+        if !caught && (up_there.is_some() || s.landing && !floats && !s.craft.orbit && !world.bodies[near].gas && (high > FAR_UP || aside)) {
             let off = world.to_inertial(p) - world.pose(near, world.time).centre;
             s.spot = up_there.is_none().then(|| {
                 let from_it = self.berth(s, body).is_some_and(|b| b.at.distance(p) < 2000.0);
                 self.lands_at(s.aim, near, p, r, from_it)
             });
             s.cross = Some(Crossing { from: near as u16, to: near as u16, off, gone: 0.0, all: ship::hop(kind_of(&body.cells)) });
+            (s.auto, s.ends) = (None, None);
             return 0.0;
         }
         // standing, with nothing asked of it, it stays down
         let rest = s.still > 0.0 && s.to.is_none() && stick.is_none_or(|k| k.rise <= 0.0);
+        // a geyser under it that can lift it: blowing it throws the ship (`thrown`: the gas's velocity and its weight on this hull), resting it waits for the next blow
+        let mass = s.craft.dry + s.flight.fuel;
+        let lifts = |j: &geysers::Jet, up_m: f64, gas: f64| 0.5 * geysers::RHO * j.share(s.craft.area, up_m) * ship::CD * s.craft.area * gas * gas > mass * pull.length();
+        let on_mouth = rest && world.mouth_under(p, r + geysers::ON_M).is_some_and(|(j, at)| lifts(j, j.place(at).1, j.full(at)));
+        let thrown = world.jet_at(p).filter(|_| s.cross.is_none()).map(|(j, at)| (j.flow(at, world.time), geysers::RHO * j.share(s.craft.area, j.place(at).1), lifts(j, j.place(at).1, j.gas(at, world.time))));
+        if rest && thrown.is_some_and(|t| t.2) && pilot.is_none() && !floats {
+            // (nobody at the helm: the computer brings it down again)
+            s.landing = true;
+        }
+        let rest = rest && !thrown.is_some_and(|t| t.2);
         // the ground under its keel
         let keel = s.shell.iter().map(|c| (body.to_world(*c) - p).dot(up)).fold(0.0, f64::min) - 0.5;
         // (one too big to land circles there as over a giant, and goes no lower than where the air ends)
         let in_gas = world.bodies[near].gas;
+        // (one whose tanks are empty and whose path ends in the air falls through that end and breaks up, as a small ship out of propellant does at the ground;
+        // it does not begin while someone aboard, or in a small ship on it, is out of the game, nor with nobody aboard: then the air's end bears it as before.
+        // One already well under that end was falling when the world was saved, and goes on)
+        let falls = -s.flight.v.dot(up);
+        let ends = s.craft.orbit && !in_gas && s.flight.fuel <= 0.0 && s.aboard.is_none();
+        let sure = falls >= engine::breakup::BREAKS && high < self.ring(near).0 + OVER_AIR && self.path(p, s.flight.v).is_none_or(|p| !p.stays());
+        let fell = high < self.ring(near).0 - UNDER_AIR;
+        if ends && !s.doomed && (sure || fell) && self.watched_all(s) {
+            s.doomed = true;
+            // (hundreds of blocks a metre of way would be asked: a part of its hull says where the ground is)
+            let every = s.shell.len().div_ceil(FEELS).max(1);
+            s.shell = s.shell.iter().copied().step_by(every).collect();
+            for s in self.ships.iter().filter(|o| o.aboard.is_some_and(|a| a.host == s.body)).chain([&*s]) {
+                self.tell_aboard(s, Tone::Bad, "depth", "The big ship is falling: its tanks are empty. Leave in a small ship if you can");
+            }
+        }
+        s.doomed &= ends;
         // (over a giant: as deep in its air as a hull holds, one that never lands not into it at all)
         let floor = match (s.craft.orbit, in_gas) {
+            _ if s.doomed => -1e9,
             (true, true) => engine::world::AIR_TOP_M,
             (true, false) => self.ring(near).0,
             (false, true) => world.hull_floor(near),
@@ -2096,7 +2265,10 @@ impl Server {
         // (the turning's push across its way as a turn of its velocity, half before the step and half after: added as a push it wound every
         // orbit up or down by 100 m in a quarter of an hour)
         let veer = if free { DQuat::from_scaled_axis(-w * dt) } else { DQuat::IDENTITY };
-        let a = Around { g: pull + spin, up, high: if s.to.is_some() || s.landing { 0.0 } else { high }, ground, rho: air.as_ref().map_or(0.0, |a| a.rho), wind: air.map_or(DVec3::ZERO, |a| a.wind), round: self.path(p, s.flight.v).is_some_and(|p| p.stays()), rot: body.rot };
+        let (rho, wind) = air.map_or((0.0, DVec3::ZERO), |a| (a.rho, a.wind));
+        // (the geyser's gas for the air where it is the thicker of the two)
+        let (rho, wind) = thrown.filter(|t| t.1 > rho).map_or((rho, wind), |t| (t.1, t.0));
+        let a = Around { g: pull + spin, up, high: if s.to.is_some() || s.landing { 0.0 } else { high }, ground, rho, wind, round: self.path(p, s.flight.v).is_some_and(|p| p.stays()), rot: body.rot };
         // (the velocity its directions go by: against the stars where it flies free, as its path)
         let way = s.flight.v + if free { w.cross(from) } else { DVec3::ZERO };
         if s.steer.is_some() {
@@ -2104,29 +2276,86 @@ impl Server {
             if low || s.flight.late(&s.craft, &a, 2.0) {
                 s.steer = None;
                 if let Some(c) = pilot {
-                    c.link.send(ToClient::Chat(if low { "Too low to fly by hand: the computer flies." } else { "Falling too fast: the computer brakes." }.into()));
+                    c.tell(Notice::told(Tone::Care, "ship", if low { "Too low to fly by hand: the computer flies." } else { "Falling too fast: the computer brakes." }));
                 }
             }
         }
+        // to another world by way of an orbit; caught there, round and down
+        let creative = pilot.is_some_and(|c| c.creative);
+        let far = |t: usize| ship::far(kind_of(&body.cells), &world.rows[near].name, &world.rows[t].name).filter(|_| !creative);
+        let over = goal.and_then(|t| if t.docks() { berth.as_ref().map(|b| b.over) } else { t.body().map(|b| b as usize) }).filter(|t| *t != near);
+        if over.is_none() && !caught {
+            (s.auto, s.ends) = (None, None);
+        }
+        let mut by_itself = if caught { self.caught(s, body, near) } else { None };
+        if let Some(t) = over.filter(|_| !caught && self.orbits(near, p)) {
+            // (without what a far way burns it does not leave: it goes on round)
+            if far(t).is_some_and(|f| !holds_far(s, f)) {
+                self.tell_aboard(s, Tone::Care, "ship", "Too few methane tanks: the trip is off.");
+                (s.to, s.auto) = (None, None);
+                return 0.0;
+            }
+            let trip = trip(world, &body.cells, near, t, s.craft.orbit).unwrap_or(600.0);
+            by_itself = Some(self.legs(s, body, (near, t), (ground, a.rho), trip));
+            if s.cross.is_some() {
+                self.leaves_far(s, far(t));
+                return 0.0;
+            }
+        }
+        // by hand to another world: off once its own way leads there; from one too small to go round its computer takes it from where crossings begin
+        if let Some(t) = s.mark.filter(|_| !caught) {
+            let way = trip(world, &body.cells, near, t as usize, s.craft.orbit).unwrap_or(600.0);
+            let f = far(t as usize);
+            if engine::transfer::rounds(world, near) {
+                // (the same: without it the ship only goes round wider)
+                if f.is_none_or(|f| holds_far(s, f)) {
+                    self.thrown(s, p, (near, t as usize), s.flight.burn, way);
+                }
+            } else if high >= clear && s.flight.burn > 0.0 && s.flight.v.dot(up) > LEAVES {
+                // (its engines still taking it away; not while it only hops about up there)
+                let plan = self.to_body(s, body, t as usize, None, pilot.is_some_and(|c| c.creative));
+                let line = s.bind(&world.rows[t as usize].name, plan);
+                (s.mark, s.steer) = (None, None);
+                self.tell_aboard(s, Tone::Info, "ship", &line);
+            }
+            if s.cross.is_some() {
+                self.leaves_far(s, f);
+                return 0.0;
+            }
+        }
         // clear of the ground, the autopilot's crossing begins
-        if let Some(t) = goal.filter(|_| high >= clear) {
+        if let Some(t) = goal.filter(|_| high >= clear && by_itself.is_none()) {
             // (to the station over another body it goes over that body first)
             let over = if t.docks() { berth.as_ref().map(|b| b.over as u16) } else { t.body() };
             let Some(t) = over else {
-                self.tell_aboard(s, gone(s));
+                self.tell_aboard(s, Tone::Info, "ship", gone(s));
                 (s.to, s.landing) = (None, true);
                 return 0.0;
             };
             // (a huge ship may have gone on to another world since: whether the engines and the tanks reach it there is asked again)
             if let Some(h) = s.to.and_then(|t| if let Goal::Host(n) = Goal::of(t) { self.host(n) } else { None }) {
                 if let Err(not) = self.to_host(s, h, false, body) {
-                    self.tell_aboard(s, &format!("Big ship: {}. {} The ship lands.", not.short, not.say));
+                    self.tell_aboard(s, Tone::Care, "ship", &format!("Big ship: {}. {} The ship lands.", not.short, not.say));
                     (s.to, s.landing) = (None, true);
                     return 0.0;
                 }
             }
             let off = world.to_inertial(p) - world.pose(near, world.time).centre;
-            s.cross = Some(Crossing { from: near as u16, to: t, off, gone: 0.0, all: if t as usize == near { ship::hop(kind_of(&body.cells)) } else { trip(world, &body.cells, near, t as usize).unwrap_or(600.0) } });
+            // (what a far way burns goes at its start; without it, since the plan was made, it stays)
+            let far = ship::far(kind_of(&body.cells), &world.rows[near].name, &world.rows[t as usize].name).filter(|_| !pilot.is_some_and(|c| c.creative));
+            if let Some(f) = far {
+                let Some(made) = burn_far(s, f) else {
+                    self.tell_aboard(s, Tone::Care, "ship", &format!("Too few {}s aboard: the ship stays here.", f.item));
+                    (s.to, s.landing) = (None, false);
+                    return 0.0;
+                };
+                self.used_up(&made);
+            }
+            let world = &self.world;
+            s.cross = Some(Crossing { from: near as u16, to: t, off, gone: 0.0, all: if t as usize == near { ship::hop(kind_of(&body.cells)) } else { trip(world, &body.cells, near, t as usize, s.craft.orbit).unwrap_or(600.0) } });
+            // (from a world too small to go round: straight up, and caught where it goes to)
+            s.ends = (t as usize != near).then(|| self.arrival(s, near, t as usize, world.time + s.cross.map_or(0.0, |c| c.all))).filter(|e| e.came != DVec3::ZERO);
+            s.auto = None;
             return 0.0;
         }
         // (one too big to land that would come down into the air, and nobody at its helm: the computer brings it round, until its low point is well over the air)
@@ -2144,11 +2373,11 @@ impl Server {
         if stick.is_none() && !s.landing && !floats && !gas && s.to.is_none() && high > ship::LOW * 0.9 {
             s.landing = true;
             for c in self.clients.iter().filter(|c| c.phys.pos.distance(p) < COMPANY) {
-                c.link.send(ToClient::Chat("The ship lands by itself.".into()));
+                c.tell(Notice::new(Tone::Info, "ship", "The ship lands by itself", ""));
             }
         }
-        let flown = if s.landing { None } else if s.to.is_some() { Some(Stick { rise: 1.0, look: up, ..Default::default() }) } else { stick };
-        let hands = pilot.filter(|_| s.steer.is_some()).map(|c| {
+        let flown = if by_itself.is_some() { by_itself } else if s.landing { None } else if s.to.is_some() { Some(Stick { rise: 1.0, look: up, ..Default::default() }) } else { stick };
+        let hands = pilot.filter(|_| s.steer.is_some() && !caught).map(|c| {
             let k = &c.last;
             let turn = |x: f32| x.clamp(-1.0, 1.0) as f64;
             (Hands { pitch: turn(k.mv[0]), yaw: turn(k.mv[1]), roll: turn(k.roll) }, if k.jump { 1.0 } else if k.down { attitude::GENTLE } else { 0.0 })
@@ -2168,8 +2397,12 @@ impl Server {
         if rest {
             self.used_up(&made);
             (s.flight.v, s.flight.burn) = (DVec3::ZERO, 0.0);
-            // (on a giant's clouds it lies, never as blocks)
-            s.still += if gas { 0.0 } else { dt };
+            // (on a giant's clouds it lies, never as blocks, nor on a geyser's mouth, whose next blow throws it)
+            s.still += if gas || on_mouth { 0.0 } else { dt };
+            if on_mouth && !s.told {
+                s.told = true;
+                self.tell_aboard(s, Tone::Care, "ship", "You stand on a geyser. Its next blow throws the ship: move off it");
+            }
             return 0.0;
         }
         s.flight.v = veer * s.flight.v;
@@ -2199,6 +2432,8 @@ impl Server {
                 *hold = Hold::Still;
             }
             attitude::turn(was, &mut s.spin, h, hold.way(way, up), s.nose, s.craft.trim.turns(s.craft.dry + s.flight.fuel), dt)
+        } else if let Some(want) = s.auto.and_then(|a| a.want) {
+            attitude::turn(was, &mut s.spin, Hands::default(), Some(want), s.nose, s.craft.trim.turns(s.craft.dry + s.flight.fuel), dt)
         } else {
             s.spin = DVec3::ZERO;
             (DQuat::from_axis_angle(up, rot.1) * DQuat::from_scaled_axis(rot.0) * was).normalize()
@@ -2210,8 +2445,10 @@ impl Server {
         let mut knock: f64 = 0.0;
         // (the sea bears it: it comes down on the water, not on its bed)
         // (as a giant's cloud tops bear whoever stands on them)
-        let clouds = |p: DVec3, d: DVec3| gas && d.dot(up) < 0.0 && world.altitude(p + d) + keel < floor;
-        let sea = |p: DVec3, d: DVec3| clouds(p, d) || d.dot(up) < 0.0 && world.water_surface(p + d + up * (keel + 0.5)).is_some() && world.water_surface(p + up * (keel + 0.5) - d).is_none();
+        // (level is not down, whatever the last digit says: else what goes level along the air's end is stopped dead)
+        let down = |d: DVec3| d.dot(up) < -1e-9;
+        let clouds = |p: DVec3, d: DVec3| gas && down(d) && world.altitude(p + d) + keel < floor;
+        let sea = |p: DVec3, d: DVec3| clouds(p, d) || down(d) && world.water_surface(p + d + up * (keel + 0.5)).is_some() && world.water_surface(p + up * (keel + 0.5) - d).is_none();
         let n = if land { (s.flight.v.length() * dt / 0.8).ceil().max(1.0) as usize } else { 1 };
         for _ in 0..n {
             let d = s.flight.v * (dt / n as f64);
@@ -2224,14 +2461,14 @@ impl Server {
             let rise = up * v.dot(up);
             let keep = [rise, v - rise, DVec3::ZERO].into_iter().find(|v| !self.hits(body, &s.shell, up, *v * (dt / n as f64)) && !sea(body.pos, *v * (dt / n as f64))).unwrap_or(DVec3::ZERO);
             // (a bag that the wind lays against a hill gives way: only how hard its deck comes down counts)
-            // (what stops it in a giant's air is ever thicker air, not a floor it strikes)
-            knock = knock.max(if in_gas { 0.0 } else if floats { (v - keep).dot(up).abs() } else { (v - keep).length() });
+            // (what stops it in a giant's air is ever thicker air, not a floor it strikes; nor is the air's end, that bears one too big to land)
+            knock = knock.max(if in_gas || s.craft.orbit && !s.doomed { 0.0 } else if floats { (v - keep).dot(up).abs() } else { (v - keep).length() });
             // (coming down, its deck holds on the ground, or it would slide before the wind for ever)
             let keep = if floats && v.dot(up) <= 0.0 && keep.dot(up).abs() < 1e-6 && flown.is_none_or(|k| k.rise < 0.0) { keep * (1.0 - GRIP * dt / n as f64 / keep.length().max(1e-9)).max(0.0) } else { keep };
             if v.dot(up) > 0.0 && keep.dot(up) < 1e-6 && !s.held {
                 s.held = true;
                 if let Some(c) = pilot {
-                    c.link.send(ToClient::Chat("Something holds the ship down: clear the blocks on or in it.".into()));
+                    c.tell(Notice::new(Tone::Care, "ship", "Something holds the ship down", "Clear the blocks on or in it"));
                 }
             }
             s.flight.v = keep;
@@ -2240,15 +2477,15 @@ impl Server {
         s.sunk &= high < floor + OVER_AIR;
         if s.craft.orbit && !in_gas && !a.round && !s.sunk && world.bodies[near].air && high < floor + 50.0 {
             s.sunk = true;
-            self.tell_aboard(s, "The air starts here: this ship is too big to go any lower");
+            self.tell_aboard(s, Tone::Care, "depth", "The air starts here: this ship is too big to go any lower");
         }
         if in_gas && !s.craft.orbit {
             let now = world.altitude(body.pos);
             let sank = |to: f64| now < to && high >= to;
             if sank(AIR_IN) && s.craft.thrust < (s.craft.dry + s.flight.fuel) * pull.length() * ENOUGH {
-                self.tell_aboard(s, &format!("{} pulls harder than these engines push: the ship is sinking", world.bodies[near].name));
+                self.tell_aboard(s, Tone::Bad, "depth", &format!("{} pulls harder than these engines push: the ship is sinking", world.bodies[near].name));
             } else if sank(floor + 150.0) {
-                self.tell_aboard(s, "The hull groans: it goes no deeper than this");
+                self.tell_aboard(s, Tone::Bad, "depth", "The hull groans: it goes no deeper than this");
             }
         }
         let down = s.flight.v.dot(up) <= 0.05 && s.flight.v.length() < 0.5 && land && (self.hits(body, &s.shell, up, -up * 0.12) || sea(body.pos, -up * 0.12));
@@ -2267,6 +2504,13 @@ impl Server {
         }
         (body.v, body.w, body.asleep, body.idle) = (s.flight.v, DVec3::ZERO, false, 0.0);
         knock
+    }
+
+    /// Ship `s` off on a far way: what `f` burns out of its chests, booked.
+    fn leaves_far(&mut self, s: &mut Ship, f: Option<&ship::Far>) {
+        if let Some(made) = f.and_then(|f| burn_far(s, f)) {
+            self.used_up(&made);
+        }
     }
 
     /// The items `made` a ship in flight used up (under 0) and was left with, booked.
@@ -2290,7 +2534,7 @@ impl Server {
         } else if docks {
             body.shape();
             let Some(berth) = self.goal_berth(s, body) else {
-                self.tell_aboard(s, gone(s));
+                self.tell_aboard(s, Tone::Info, "ship", gone(s));
                 (s.cross, s.to, s.landing) = (None, None, true);
                 return;
             };
@@ -2306,10 +2550,15 @@ impl Server {
         // (one that will circle a body with ground ends its way over the air)
         let circles = !docks && s.craft.orbit && !world.bodies[c.to as usize].gas;
         let over = if circles { self.ring(c.to as usize).1 - ship::CLEAR } else { 0.0 };
-        let at = |t: f64| if hop { c.round(t, world.pose(c.from as usize, world.time).centre, end, docks) } else { c.way(world, t, over) };
+        let at = |t: f64| if hop { c.round(t, world.pose(c.from as usize, world.time).centre, end, docks) } else { c.way(world, t, over, s.ends.as_ref()) };
         let was = c.gone;
-        let now = (was + self.dt).min(c.all);
-        let v = (at(now) - at(was)) / self.dt;
+        // (its own time, which its sleeping crew has faster, `voyage`; slower while its engines run hot)
+        let slow = s.hurts.slow();
+        let step = self.dt * s.trip.pace * slow;
+        let now = (was + step).min(c.all);
+        s.trip.step = now - was;
+        // (over a whole tick: the last may be a sliver of one)
+        let v = (at(now) - at((now - step).max(0.0))) / step.min(now).max(1e-9) * slow;
         let (f, x) = (world.frame_at(body.pos), world.locate(at(now)));
         let ((g, r), (gt, rt)) = (self.ball(c.from as usize), self.ball(c.to as usize));
         // (from higher up less: the station's gain)
@@ -2321,7 +2570,11 @@ impl Server {
                 ship::throw(g, r, (then.rot.inverse() * c.off).angle_between(now.rot.inverse() * (end - now.centre)))
             } * if self.thick(c.from as usize) { 1.0 } else { 2.0 });
             self.fall_cost(c.from as usize, from) + thrown
-        } else if hop { ship::lift(g, r, from, end.distance(world.pose(c.from as usize, world.time).centre)) } else { ship::escape(g, r, from) + ship::away(gt, rt) };
+        } else if hop { ship::lift(g, r, from, end.distance(world.pose(c.from as usize, world.time).centre)) } else {
+            // (what it burns to leave an orbit and to be caught in one it burns there, `autopilot`)
+            let ends = s.ends.unwrap_or_default();
+            (if ends.go == DVec3::ZERO { ship::escape(g, r, from) } else { 0.0 }) + if ends.came == DVec3::ZERO { ship::away(gt, rt) } else { 0.0 }
+        };
         let dv = cost * (c.burnt(now) - c.burnt(was));
         let mass = s.craft.dry + s.flight.fuel;
         s.flight.fuel = (s.flight.fuel - mass * (1.0 - (-dv * s.craft.flow / s.craft.thrust).exp())).max(0.0);
@@ -2330,27 +2583,51 @@ impl Server {
         body.rot = to * from * body.rot;
         body.pos = x.0;
         s.flight.v = to * v;
-        // (its floor to the goal over the second half: down is there when it lands)
-        let up = to * (at(now) - world.pose(if now * 2.0 < c.all { c.from } else { c.to } as usize, world.time).centre).normalize_or(DVec3::Z);
+        // (its floor to the goal over the second half: down is there when it lands; its engines ahead where it is to brake)
+        let brakes = s.ends.filter(|e| e.came != DVec3::ZERO && c.all - now < 25.0);
+        let up = if let Some(e) = brakes { to * e.came } else { to * (at(now) - world.pose(if now * 2.0 < c.all { c.from } else { c.to } as usize, world.time).centre).normalize_or(DVec3::Z) };
         body.rot = (DQuat::from_scaled_axis(DQuat::from_rotation_arc(body.rot * DVec3::Z, up).to_scaled_axis().clamp_length_max(0.1 * self.dt)) * body.rot).normalize();
         (body.v, body.w, body.asleep, body.idle) = (DVec3::ZERO, DVec3::ZERO, false, 0.0);
         c.gone = now;
         s.cross = Some(c);
-        if now >= c.all && docks {
+        if now >= c.all && docks && !autopilot::catches(&s.ends) {
             // (at its berth it is moored; over the station's body, the way up to it is next)
-            (s.cross, s.flight.v) = (None, DVec3::ZERO);
+            (s.cross, s.ends, s.flight.v) = (None, None, DVec3::ZERO);
+        } else if now >= c.all && autopilot::catches(&s.ends) {
+            // (as fast as it came: the goal is to catch it first)
+            // (flown by hand, its pilot has it back once it goes round there)
+            let by_hand = s.mark == Some(c.to) && s.pilot.is_some();
+            let lands = !docks && !circles && !by_hand && !world.bodies[c.to as usize].gas;
+            (s.cross, s.landing, s.spot, s.auto) = (None, lands, None, Some(autopilot::Auto::new(Leg::Catch, 0.0)));
+            s.flight.v -= turning(world, x.1).cross(body.pos - world.nominal(x.1));
+            if !docks {
+                s.to = None;
+            }
+            if by_hand && !circles && !world.bodies[c.to as usize].gas {
+                if let Some(p) = self.clients.iter().find(|p| Some(p.player.id) == s.pilot) {
+                    p.tell(Notice::new(Tone::Good, "ship", format!("{} catches the ship", world.rows[c.to as usize].name), "Once it is in orbit you fly again"));
+                }
+            } else if !lands && !docks {
+                self.tell_circles(s, c.to as usize, circles);
+            }
         } else if now >= c.all {
-            (s.cross, s.to, s.landing, s.flight.v, s.spot) = (None, None, true, DVec3::ZERO, None);
+            (s.cross, s.ends, s.to, s.landing, s.flight.v, s.spot) = (None, None, None, true, DVec3::ZERO, None);
             // a giant has no ground: the ship circles it, engines off, at the speed that takes against the stars
             if world.bodies[c.to as usize].gas || circles {
                 let (from, w) = (body.pos - world.nominal(x.1), turning(world, x.1));
                 let round = w.cross(from);
                 (s.landing, s.flight.v) = (false, round.try_normalize().unwrap_or(up.any_orthonormal_vector()) * (world.gravity(body.pos).length() * from.length()).sqrt() - round);
-                if let Some(p) = self.clients.iter().find(|p| Some(p.player.id) == s.pilot) {
-                    let (name, why) = (&world.rows[c.to as usize].name, if circles { "This ship is too big to land." } else if world.rows[c.to as usize].deep.is_some() { "No ground to land on, but you can fly down into its clouds." } else { "No ground to land on." });
-                    p.link.send(ToClient::Chat(format!("Circling {name}. {why}")));
-                }
+                self.tell_circles(s, c.to as usize, circles);
             }
+        }
+    }
+
+    /// The pilot of ship `s` told that it goes round body `to`, and why it does not land there (`big`: it is too big).
+    fn tell_circles(&self, s: &Ship, to: usize, big: bool) {
+        let (row, pilot) = (&self.world.rows[to], self.clients.iter().find(|p| Some(p.player.id) == s.pilot));
+        let why = if big { "This ship is too big to land." } else if row.deep.is_some() { "No ground to land on, but you can fly down into its clouds." } else { "No ground to land on." };
+        if let Some(p) = pilot {
+            p.tell(Notice::new(Tone::Info, "ship", format!("Circling {}", row.name), why));
         }
     }
 
@@ -2384,7 +2661,7 @@ impl Server {
             if !self.ships[k].told {
                 self.ships[k].told = true;
                 if let Some(c) = self.clients.iter().find(|c| Some(c.player.id) == s.pilot) {
-                    c.link.send(ToClient::Chat("Too uneven to stand here: get out, or lift off to flatter ground.".into()));
+                    c.tell(Notice::new(Tone::Care, "ship", "Too uneven to stand here", "Get out, or lift off to flatter ground"));
                 }
             }
             return false;
@@ -2392,6 +2669,7 @@ impl Server {
         // who stands in it stands where they stood in the grid's
         let riders: Vec<(usize, DVec3)> = self.clients.iter().enumerate().filter(|(_, c)| !c.spectator && c.seat.is_none()).map(|(i, c)| (i, body.to_local(c.phys.pos))).filter(|(_, l)| l.cmpge(DVec3::splat(-0.5)).all() && l.cmple(body.dims.as_dvec3() + 2.0).all()).collect();
         let pilot = s.pilot.and_then(|p| self.clients.iter().position(|c| c.player.id == p));
+        let lie: Vec<(usize, IVec3)> = self.clients.iter().enumerate().filter_map(|(i, c)| c.berth.filter(|b| b.body == s.body).map(|b| (i, b.at))).collect();
         self.healed(&s);
         self.world.rigid.remove(s.body);
         self.world.rigid.decks.retain(|d| *d != s.body);
@@ -2418,7 +2696,11 @@ impl Server {
             self.world.set_block(*b, m);
             changed.push((*b, m));
             if let Some(x) = s.chests.iter().find(|x| x.0 == *c) {
-                self.chests.insert(key(*b), x.1.clone());
+                // (a switch's links turn with the ship; one to what was not aboard ends: here something else stands there)
+                let aboard = |o: IVec3| IVec3::new(o.x, if s.flip { -o.y } else { o.y }, o.z);
+                let slots = engine::signal::kept(&x.1, |o| cells.iter().any(|(k, _)| *k == *c + aboard(o)));
+                let slots = engine::signal::mapped(&slots, |o| across(aboard(o)));
+                self.chests.insert(key(*b), slots);
             }
             if let Some(x) = s.furnaces.iter().find(|x| x.0 == *c) {
                 self.furnaces.insert(key(*b), x.1.clone());
@@ -2457,6 +2739,12 @@ impl Server {
             (c.phys.pos, c.phys.vel) = (to, DVec3::ZERO);
             c.player.pos = to.to_array();
         }
+        // who lay or sat in it is up, beside where that is now
+        for (i, l) in lie {
+            if let Some(b) = step(&self.world, helm, across(l - s.helm)) {
+                self.stand_by(i, self.world.block_centre(b));
+            }
+        }
         // the rovers lashed down in it stand where they stood
         let (mid, q) = (self.world.block_centre(helm), rot * DQuat::from_rotation_z(quarter as f64 * std::f64::consts::FRAC_PI_2));
         self.unload_rovers(s.body, |l| mid + q * (l - (s.helm.as_dvec3() + 0.5)), q);
@@ -2470,7 +2758,7 @@ impl Server {
         if let Some(i) = pilot {
             let name = self.world.rows[helm.body as usize].name.clone();
             self.stand_by(i, self.world.block_centre(helm));
-            self.clients[i].link.send(ToClient::Chat(format!("Landed on {name}.")));
+            self.clients[i].tell(Notice::new(Tone::Good, "ship", format!("Landed on {name}"), ""));
         }
         true
     }
@@ -2479,16 +2767,18 @@ impl Server {
     fn tell_helm(&self, k: usize) {
         let s = &self.ships[k];
         if let (Some(c), Some(to), true) = (s.cross, s.cross.map(|c| s.to.unwrap_or(c.to)), self.tick.is_multiple_of(TICK_HZ as u64)) {
-            let word = ToClient::Voyage { to, eta: (c.all - c.gone) as f32 };
-            self.clients.iter().filter(|c| Some(c.player.id) != s.pilot && s.riders.contains_key(&c.player.name)).for_each(|c| c.link.send(word.clone()));
+            let word = ToClient::Voyage { to, eta: ((c.all - c.gone) / s.hurts.slow()) as f32, pace: s.trip.pace as f32, pods: s.trip.pods };
+            // (those in a small ship that stands on it are on the same way)
+            self.hands(k).into_iter().for_each(|i| self.clients[i].link.send(word.clone()));
         }
         let (Some(c), Some(b)) = (s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)), self.world.rigid.get(s.body)) else { return };
         if !self.tick.is_multiple_of(TICK_HZ as u64 / 4) {
             return;
         }
-        let up = phys::up(&self.world, b.pos);
+        // (aboard, up is the way its floor points: what its height changes by is another)
+        let up = self.world.up_at(b.pos);
         let g = self.world.gravity(b.pos).length();
-        let eta = s.cross.map_or(0.0, |c| (c.all - c.gone) as f32);
+        let eta = s.cross.map_or(0.0, |c| ((c.all - c.gone) / s.hurts.slow()) as f32);
         let bag = self.bags.get(&s.body).map(|a| {
             let rho = self.air_at(b.pos).map_or(0.0, |a| a.rho);
             (a.reading(s, rho, self.free_fire(s)), a.rig.lifts(rho, a.rig.heats <= 0.0) / a.rig.kg.max(1.0))
@@ -2504,10 +2794,13 @@ impl Server {
             speed: (s.flight.v - self.world.deep_at(b.pos).map_or(DVec3::ZERO, |h| h.vel * h.share)).length() as f32,
             lift: bag.map_or(s.craft.thrust / ((s.craft.dry + s.flight.fuel) * g.max(0.01)), |b| b.1).min(99.0) as f32,
             burn: (s.flight.burn * 100.0) as u8,
-            to: s.to,
+            to: s.to.or(s.cross.filter(|c| c.from != c.to).map(|c| c.to)),
             landing: s.landing,
             pad: s.launch.pad(),
-            eta,
+            eta: s.auto.map_or(eta, |a| a.left as f32),
+            leg: s.auto.map(|a| a.leg),
+            mark: s.mark.or(s.to.filter(|_| s.auto.is_some_and(|a| a.leg == Leg::Round))).filter(|t| matches!(Goal::of(*t), Goal::Body(_))).and_then(|t| self.mark(s, b.pos, t as usize)),
+            last: self.last(s, b.pos),
             dock: s.aboard.map_or(s.dock, |a| a.fuel),
             station: s.yard.map_or(self.port().is_some(), |y| self.yard_turn(y.at).is_some()).then(|| self.stored(s.yard, kind_of(&b.cells)) as f32),
             yard: s.yard.is_some(),
@@ -2520,6 +2813,20 @@ impl Server {
             way: self.way_of(b.pos, s.flight.v).as_vec3().to_array(),
             nose: s.nose.to_array(),
         })));
+    }
+
+    /// Whether what ship `s` at `p`, over the air, has left only just lands it on the body it is over: a pilot is told while that can still be done.
+    pub(super) fn last(&self, s: &Ship, p: DVec3) -> bool {
+        let near = self.world.near(p);
+        let free = s.dock == Dock::Away && s.aboard.is_none() && s.cross.is_none() && s.auto.is_none() && !s.landing;
+        if !free || s.craft.orbit || self.world.bodies[near].gas || self.world.altitude(p) < ship::LOW {
+            return false;
+        }
+        // (what it goes and what its fall adds is braked by the air where there is enough of it)
+        let (thick, (g, r)) = (self.thick(near), self.ball(near));
+        let brakes = if thick { 0.0 } else { self.way_of(p, s.flight.v).length() + self.fall_cost(near, self.from_middle(near, p).length()) };
+        let down = ship::well(&s.craft, s.craft.dry + s.flight.fuel, g, self.air_at(self.world.bodies[near].centre + DVec3::Z * r).map_or(0.0, |a| a.rho), true);
+        ship::reach(&s.craft, s.flight.fuel) < (brakes + down) * LAST
     }
 
     /// How fast the ground's turning carries a thing at `p` against the stars, m/s.
@@ -2593,7 +2900,7 @@ impl Server {
             let flight = Flight { fuel: s.flight.fuel.clamp(0.0, craft.tank), ..s.flight };
             let shell = ship::shell(b);
             let bow = bow(&shell, s.nose);
-            self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell, bow, asked: 0, helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none() && s.riders.is_empty() && low, cross: s.cross, dock: Dock::Away, spot: None, aim: None, flew: true, still: 0.0, told: false, drawn: b.cells.iter().any(|m| ship::let_down(*m) != *m), held: false, beside: None, steer: None, spin: DVec3::ZERO, left: 0.0, caught: false, sunk: false, cramped: false, cabin: HashSet::new(), airs: Some(Airs::Good), launch: Default::default(), hurts: Default::default(), yard: None, aboard: None, clamps: carried::clamps(b) });
+            self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell, bow, asked: 0, helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none() && s.riders.is_empty() && low, cross: s.cross, ends: None, auto: None, mark: None, dock: Dock::Away, spot: None, aim: None, flew: true, still: 0.0, told: false, drawn: b.cells.iter().any(|m| ship::let_down(*m) != *m), held: false, beside: None, steer: None, spin: DVec3::ZERO, left: 0.0, caught: false, sunk: false, doomed: false, cramped: false, cabin: HashSet::new(), airs: Some(Airs::Good), launch: Default::default(), hurts: Default::default(), yard: None, aboard: None, clamps: carried::clamps(b), works: Default::default(), trip: Default::default() });
         }
     }
 }

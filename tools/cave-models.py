@@ -83,7 +83,7 @@ def bracket(k):
             k.box((32 - b - q * 0.15, y + q * 0.15, z - a / 2 + 2), (b, 2, a), GLOW, 3 - q % 2, foot=lambda f: f.rect(0, 0, f.w, f.h, GLOW, 5), top=lambda f: f.rect(0, 0, f.w, f.h, GLOW, 2) or f.rect(0, 0, 1, f.h, GLOW, 4))
 
 
-LIME, LAVA = ("limestone", 3), ("basalt", 3)
+LIME, LAVA, ICE, TAR = ("limestone", 3), ("basalt", 3), ("ice", 3), ("soot crust", 2)
 
 
 def drips(rock, *spires):
@@ -110,6 +110,28 @@ MODELS = {
 for name, ramp in (("amethyst", "amethyst"), ("quartz", "rock crystal"), ("calcite", "honey calcite"), ("olivine", "olivine")):
     MODELS[f"{name} crystals"] = (f"a cluster of {name}", crystals(ramp, 6, 19, 48))
     MODELS[f"{name} crystals.1"] = (f"a low, wide cluster of {name}", crystals(ramp, 7, 13, 62))
+
+# the other worlds': what their rock and ice grow in the dark
+for name, ramp, n, longest, spread in (("spinel", "spinel", 7, 13, 58), ("sulfur", "sulfur", 7, 17, 55), ("frost", "frost", 9, 14, 66), ("soda", "white soda", 8, 12, 60), ("tholin", "red tholin", 6, 15, 50), ("galena", "galena", 6, 9, 40)):
+    MODELS[f"{name} crystals"] = (f"a cluster of {name}", crystals(ramp, n, longest, spread))
+    MODELS[f"{name} crystals.1"] = (f"another cluster of {name}", crystals(ramp, n - 1, round(longest * 0.75), spread + 10))
+MODELS |= {
+    "gypsum crystals": ("blades of clear gypsum", crystals("gypsum", 6, 24, 40)),
+    "gypsum crystals.1": ("lower blades of gypsum", crystals("gypsum", 7, 18, 58)),
+    "great gypsum crystals": ("blades of gypsum as long as a man", crystals("gypsum", 5, 58, 30)),
+    "great gypsum crystals.1": ("leaning blades of gypsum", crystals("gypsum", 6, 48, 44)),
+    "glowing ice": ("shards of ice that give light", crystals("cold light", 7, 11, 60)),
+    "glowing ice.1": ("shards of ice that give light", crystals("cold light", 5, 8, 66)),
+    "great glowing ice": ("the heart of a patch of glowing ice", crystals("cold light", 8, 27, 46)),
+    "ember crust": ("lava that glows through the cracks of its skin", crystals("ember glow", 7, 7, 72)),
+    "ember crust.1": ("lava that glows through the cracks of its skin", crystals("ember glow", 5, 6, 76)),
+    "great ember crust": ("a mouth where the heat comes up", crystals("ember glow", 9, 15, 62)),
+    "icicle": ("an icicle, drawn standing", drips(ICE, (16, 15, ((6, 5), (8, 4), (8, 3), (6, 1))), (9, 20, ((4, 3), (6, 2), (5, 1))), (23, 11, ((3, 3), (5, 2))))),
+    "icicle.1": ("thin ones", drips(ICE, (12, 12, ((5, 3), (9, 2), (8, 1))), (20, 14, ((4, 4), (8, 3), (7, 2), (5, 1))), (15, 23, ((3, 3), (6, 1))))),
+    "long icicle": ("an icicle nearly two metres long, drawn standing", drips(ICE, (16, 16, ((8, 8), (12, 6), (13, 5), (12, 3), (12, 2))), (7, 11, ((6, 4), (10, 3), (9, 1))), (24, 22, ((5, 4), (9, 2), (8, 1))))),
+    "tar drip": ("tar that hangs in drops, drawn standing", drips(TAR, (15, 15, ((4, 6), (7, 4), (8, 2), (4, 4))), (23, 20, ((3, 5), (6, 2), (3, 3))), (9, 23, ((3, 4), (7, 2))))),
+    "tar drip.1": ("longer drops", drips(TAR, (17, 14, ((4, 7), (9, 4), (9, 2), (5, 5))), (8, 19, ((3, 5), (6, 2), (3, 3))))),
+}
 
 
 if __name__ == "__main__":
