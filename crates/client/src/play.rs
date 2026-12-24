@@ -3287,13 +3287,13 @@ impl App {
         };
         let was = self.helm.and_then(|h| self.world.rigid.get(h.body)).map(|b| b.rot);
         // (floating beside a ship over the air one goes along with it, as on the server)
-        let by = if self.spectator || !self.spawned || self.seat.is_some() { None } else { phys::beside(&self.world, p) }.filter(|id| poses.iter().any(|x| x.0 == *id));
-        let by = by.and_then(|id| Some((id, p - self.world.rigid.get(id)?.pos)));
+        let by = self.me.beside.filter(|id| !self.spectator && self.seat.is_none() && poses.iter().any(|x| x.0 == *id));
+        let by = by.and_then(|id| self.world.rigid.get(id)).map(|b| (b.id, (b.pos, b.rot)));
         self.world.rigid.news(full, poses, gone);
-        if let Some((to, id)) = by.and_then(|(id, off)| Some((self.world.rigid.get(id)?.pos + off, id))) {
+        if let Some((id, at, b)) = by.and_then(|(id, at)| Some((id, at, self.world.rigid.get(id)?))) {
+            phys::along(&mut self.me, at, b);
             self.beside = Some((id, Instant::now()));
-            self.prev += to - p;
-            self.me.pos = to;
+            self.prev += self.me.pos - p;
             return;
         }
         // the pilot is where its ship's seat is now ([draft]); the look is its own
