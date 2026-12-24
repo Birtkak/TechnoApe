@@ -199,8 +199,8 @@ by the server and each client alike, on every world that has Titan.
 - **Floods** (`engine::floods`): a channel narrower than some 50 m that meets the open sea is a valley; the low ground nearest to it is marked on
   the map. Once in 7200 s its storm gathers for 300 s, the river rises 3.5 to 6 m in 120 s, stands 240 s, drains in 300 s. The surface slopes to
   the sea's level over 130 m at the mouths; valleys whose grounds meet flood together.
-- **What it does:** machines, belts, wires, chests and doors under it are washed loose and float with what they hold; whole blocks and multiblocks
-  stand. Never outside the marks, and never in a valley somebody had built, dug or parked in before the marks came (`World::quiet`, as the vents).
+- **What it does:** machines, belts, wires, chests and doors under it are washed loose and float with what they hold; whole and cut blocks,
+  multiblocks and a landed ship with all aboard stand. Never outside the marks, and never in a valley somebody had built, dug or parked in before the marks came (`World::quiet`, as the vents).
 - **Ice volcanoes** (`vents::ice_vents`): the baked cold patches are vents with slush for lava, no bombs, no crust sinking. It buries builds,
   burns nothing, sets to slush crust and is shovelled up as ice.
 - **The boat** (`engine::boat`): a craft of `rover::KINDS`, 16 m/s, 16 km a battery, charged by a rover charger.

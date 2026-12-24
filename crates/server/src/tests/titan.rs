@@ -146,7 +146,7 @@ fn a_boat_sails_the_methane_sea() {
     let shore = DVec3::from_array(body.map().unwrap().spawn);
     let rest = body.layer_r(body.lakes.unwrap().0);
     let (a, b) = shore.any_orthonormal_pair();
-    let sea = (2..200).flat_map(|r| (0..32).map(move |k| (k as f64 / 32.0 * std::f64::consts::TAU, r as f64 * 3.0))).map(|(k, r)| (shore + (a * k.cos() + b * k.sin()) * (r / body.radius)).normalize()).find(|d| (0..8).all(|k| { let t = k as f64 * std::f64::consts::FRAC_PI_4; body.height((*d + (a * t.cos() + b * t.sin()) * (45.0 / body.radius)).normalize()) < rest - 4.0 })).expect("the sea by the landing place");
+    let sea = (2..200).flat_map(|r| (0..32).map(move |k| (k as f64 / 32.0 * std::f64::consts::TAU, r as f64 * 3.0))).map(|(k, r)| (shore + (a * k.cos() + b * k.sin()) * (r / body.radius)).normalize()).find(|d| (0..32).all(|k| { let t = k as f64 * std::f64::consts::FRAC_PI_4; body.height((*d + (a * t.cos() + b * t.sin()) * ((k / 8) as f64 * 15.0 / body.radius)).normalize()) < rest - 3.0 })).expect("the sea by the landing place");
     let on = s.world.block_at(body.centre + sea * (rest - 0.6));
     s.clients[0].phys.pos = body.centre + sea * (rest + 0.5) + a * 2.0;
     s.clients[0].slots[0] = Some(Stack::new(ITEMS.named(boat::ITEM).unwrap(), 1));
