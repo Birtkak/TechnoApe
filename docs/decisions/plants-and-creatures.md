@@ -778,7 +778,7 @@ where air is. Saplings are found as the crops are (on the list `grow` looks at; 
 Models: drafts, a stem and crossed sprigs in each leaves' green (`tools/paint_clutter.py`).
 Shortcuts: a tree grown by a face's edge is cut flat there; it grows in any season and heat.
 
-### Fruit trees (ADR 0645, 2026-12-23)
+### Fruit trees (ADR 0644, 2026-12-23)
 Six trees bear fruit eaten as it is: apple (temperate forest, grassland), cherry (temperate and montane forest), orange (dry
 scrub, dry forest, oasis), mango (savanna, dry and rain forest), banana plant (rain forest, swamp), date palm (oasis). The
 developer's call of 2026-12-23 ("all 6" to a list whose first was more plants, mushrooms, berries and fruit trees for each
