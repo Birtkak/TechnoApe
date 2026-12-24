@@ -1463,9 +1463,9 @@ mod tests {
             let reached = d.flame || tools.iter().any(|t| t.takes(d));
             assert!(reached != d.later, "{}: a tool takes it {reached}, later {}", d.name, d.later);
         }
-        // every tool is of one kind (ADR 0331: the hand axe, every kind at once, is gone), so none digs faster
+        // every tool but the player drone's own is of one kind (ADR 0331: the hand axe, every kind at once, is gone), so none digs faster
         // a block that names another kind; the first tools, of flint, are grade 1 and faster than hands
-        assert!(tools.iter().all(|t| t.kind.is_some()), "a tool of every kind");
+        assert!(ITEMS.defs.iter().filter(|d| d.name != crate::avatar::ARM).filter_map(|d| d.tool.as_ref()).all(|t| t.kind.is_some()), "a tool of every kind");
         assert!(ITEMS.named("hand axe").is_none());
         for n in ["flint pick", "flint axe", "flint shovel", "flint knife"] {
             let t = ITEMS.get(ITEMS.named(n).unwrap()).unwrap().tool.as_ref().unwrap();

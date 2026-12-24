@@ -259,7 +259,7 @@ acts! {
     GasView "gas_overlay" "Gas overlay" k(KeyCode::F7), "gas" "";
     Map "map" "Globe map" k(KeyCode::KeyM), "map" "";
     Factory "factory" "Map: the factory" k(KeyCode::KeyP), "factory" "";
-    Match "match_speed" "Match speed (ship), leave a drone" k(KeyCode::KeyX), "match" "";
+    Match "match_speed" "Match speed, leave a drone" k(KeyCode::KeyX), "match" "";
     Manual "manual_flight" "Manual flight" k(KeyCode::KeyY), "manual" "";
     Journal "journal" "Journal" k(KeyCode::KeyJ), "journal" "";
     Guide "guide" "Ponder guide (on a thing)" k(KeyCode::KeyG), "" "";

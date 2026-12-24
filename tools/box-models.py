@@ -1150,6 +1150,11 @@ def wings(k):
             k.box((x + side * 1.7 - 0.5, 4 - q, 14.8 + 0.2 * q), (1, 23 + 2 * q, 2), "alumina rich", 5, turn=[0.0, 0.0, side * -4.0 * q])
 
 
+def apart(k):
+    """No two boxes end in one plane (the engine's test): each a hair further out than the one before it."""
+    k.boxes = [([v + 0.013 * n for v in at], *rest) for n, (at, *rest) in enumerate(k.boxes)]
+
+
 def hover_body(k):
     """The player drone, facing +z: a cream hull with a wide dark visor, orange shoulders, four jet pods and two working arms."""
     hull, trim = "glint rich", "ember rich"
@@ -1176,6 +1181,7 @@ def hover_body(k):
     k.box((10, 13, 3.6), (12, 8, 4), DARK, 3, front=lambda f: (f.frame(DARK, 4, 1), f.louvres(3, 2, 6, 4, DARK, 3)))
     k.box((21, 24, 8.5), (1, 11, 1), DARK, 4)
     k.box((20.5, 34.6, 8), (2, 2, 2), trim, 5)
+    apart(k)
 
 
 def hover_pad(k):
@@ -1189,6 +1195,7 @@ def hover_pad(k):
         k.box((x, 3, z), (4, 5, 4), STEEL, 3, 0.02, top=lambda f: f.rect(1, 1, 2, 2, "ember rich", 5))
     k.box((25.4, 3, 25.4), (3, 11, 3), IRON, 3, 0.03, side=lambda f: f.rect(1, 2, 1, 6, "indigo rich", 6))
     k.box((25.9, 13.6, 25.9), (2, 2, 2), "indigo rich", 7)
+    apart(k)
 
 
 def hover_arm(k):
@@ -1197,6 +1204,7 @@ def hover_arm(k):
     k.box((13, 8.6, 13), (6, 12, 6), STEEL, 3, side=lambda f: f.rect(2, 1, 2, 9, DARK, 2))
     k.drum((16, 20, 16), (5, 12), "y", STEEL, 5, 5, side=lambda f: [f.rect(q, 0, 1, 2, DARK, 1) for q in range(0, f.w, 2)])
     k.drum((16, 24.8, 16), (6, 6), "y", "acid rich", 4, 4)
+    apart(k)
 
 
 MODELS = {
