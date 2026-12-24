@@ -987,6 +987,11 @@ pub fn air_left(high: f64) -> f64 {
     k * k * (3.0 - 2.0 * k)
 }
 
+/// Every whole place from `a` to `b`, both with.
+pub(crate) fn boxed(a: IVec3, b: IVec3) -> impl Iterator<Item = IVec3> {
+    (a.z..=b.z).flat_map(move |z| (a.y..=b.y).flat_map(move |y| (a.x..=b.x).map(move |x| IVec3::new(x, y, z))))
+}
+
 impl World {
     /// The share of the air there is for smoke to hang in and dust to drift in, 0 to 1, `r` m from the middle of body `b`: `air_left`, 0 on a
     /// body without air. A thin air (Mars's) counts as one: its dust blows.

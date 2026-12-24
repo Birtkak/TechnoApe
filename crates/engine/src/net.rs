@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0039;
+pub const PROTOCOL: u32 = 0x7A_003C;
 
 impl ToServer {
     /// This build's first message.
@@ -202,8 +202,10 @@ pub enum ToServer {
     Land { body: u16, dir: [f64; 3], go: bool },
     /// The map's Launches view opens, with the gantry looked at, or closes (ADR 0657, `launches`): answered by `ToClient::Launches`, then once a second.
     Launches { open: bool, at: Option<Block> },
-    /// Something set at a launch gantry from there. Last variant.
+    /// Something set at a launch gantry from there.
     Gantry(Block, crate::launches::Set),
+    /// Something done with a blueprint ([draft], `blueprint`). Last variant.
+    Plan(crate::blueprint::Order),
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -484,8 +486,10 @@ pub enum ToClient {
     Launches(crate::launches::Overview),
     /// Body `body`'s sea stands `steps` over its rest (ADR 0660 a sea that rises with its water, `world::tide`).
     Tide { body: u16, steps: i32 },
-    /// Body `body`'s edits weigh `kg` over its generated ground (ADR 0661 a body's mass counts what is dug, `world::weight`). Last variant.
+    /// Body `body`'s edits weigh `kg` over its generated ground (ADR 0661 a body's mass counts what is dug, `world::weight`).
     Mass { body: u16, kg: i64 },
+    /// What this player copied, in its hand now ([draft], `blueprint`). Last variant.
+    Plan(crate::blueprint::Blueprint),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world

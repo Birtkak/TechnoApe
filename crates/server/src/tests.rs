@@ -66,6 +66,7 @@ mod space;
 mod drones;
 mod rovers;
 mod robots;
+mod blueprints;
 mod route;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {

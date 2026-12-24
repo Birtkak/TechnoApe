@@ -113,9 +113,9 @@ impl Saved {
 
 /// Stations near enough to each other to be one, and the robot chests in reach of any of them, in key order.
 #[derive(Default, Debug)]
-struct Net {
+pub(super) struct Net {
     stations: Vec<(Block, DVec3)>,
-    chests: Vec<(Block, DVec3, Chest)>,
+    pub(super) chests: Vec<(Block, DVec3, Chest)>,
 }
 
 impl Net {
@@ -136,6 +136,8 @@ pub(super) struct Robots {
     /// The cells laid out, and the plans drawn on items, by number.
     pub(super) plans: BTreeMap<PileKey, Want>,
     pub(super) drawn: BTreeMap<u64, Plan>,
+    /// What goes with the cells laid out by blueprints (`blueprint`).
+    pub(super) marks: crate::blueprint::Marks,
     /// Each player's first corner, and whether to clear.
     corner: BTreeMap<u32, (Block, Tool)>,
     /// The networks; None after an edit to a station or chest, or a body coming in (`loaded`).
@@ -193,6 +195,7 @@ impl Robots {
 
     pub(super) fn unplan(&mut self, k: PileKey) {
         if self.plans.remove(&k).is_some() {
+            self.marks.freed(k);
             self.laid.push(k);
         }
     }
@@ -202,7 +205,9 @@ impl Robots {
             self.unplan(k);
         }
     }
-    fn plan(&mut self, k: PileKey, w: Want) {
+    pub(super) fn plan(&mut self, k: PileKey, w: Want) {
+        self.marks.over.remove(&k);
+        self.marks.sets.remove(&k);
         self.plans.insert(k, w);
         self.laid.push(k);
     }
@@ -285,7 +290,7 @@ impl Server {
     }
 
     /// The robots of a save, after its edits.
-    pub(super) fn restore_robots(&mut self, s: &Saved) {
+    pub(super) fn restore_robots(&mut self, s: &Saved, marks: &crate::blueprint::Saved) {
         let r = &mut self.bots;
         for (b, j) in &s.stations {
             if let Some(have) = r.stations.get_mut(&key(*b)) {
@@ -296,11 +301,12 @@ impl Server {
         r.air = s.robots.iter().map(|b| (b.id, Robot { start: 0, ticks: (b.ticks as u64).saturating_sub(b.start) as u32, ..b.clone() })).collect();
         r.plans = s.plans.iter().map(|(b, w)| (key(*b), w.clone())).collect();
         r.drawn = s.drawn.iter().cloned().collect();
+        r.marks.restore(marks);
         // (no robot sent out gets the number of one in the air)
         r.next = s.robots.iter().map(|b| b.id).fold(s.next, u32::max);
     }
 
-    fn robot_nets(&mut self) {
+    pub(super) fn robot_nets(&mut self) {
         let loaded = (0..self.world.bodies.len()).filter(|&i| self.world.loaded(i)).count();
         if self.bots.nets.is_some() && self.bots.loaded == loaded {
             return;
@@ -389,7 +395,7 @@ impl Server {
     }
 
     /// The network cell `b` is in reach of.
-    fn net_of(&self, b: Block) -> Option<&Net> {
+    pub(super) fn net_of(&self, b: Block) -> Option<&Net> {
         let p = self.world.block_centre(b);
         self.bots.nets.as_ref()?.iter().find(|n| n.reaches(b.body, p))
     }
@@ -431,7 +437,7 @@ impl Server {
     }
 
     /// Up to `n` alike `like` out of the chest at `at` (never a request chest's asks), one slot's kind of it.
-    fn robot_takes(&mut self, at: Block, like: Stack, n: u16) -> Option<Stack> {
+    pub(super) fn robot_takes(&mut self, at: Block, like: Stack, n: u16) -> Option<Stack> {
         let skip = robots::asks(self.world.block(at));
         let slots = self.chests.get_mut(&key(at))?;
         let mut got: Option<Stack> = None;
@@ -485,20 +491,23 @@ impl Server {
             Job::Build { mut cells } => {
                 let b = cells.remove(0);
                 let want = self.bots.plans.get(&key(b)).cloned().filter(|w| w.block != AIR);
-                if let Some(w) = want.filter(|w| self.can_set(b, w.block)) {
+                // (over what stands there only where a blueprint said so: that comes along home)
+                let over = self.bots.marks.over.contains(&key(b)) || self.world.block(b) == AIR;
+                if let Some(w) = want.filter(|_| over) {
                     let item = robots::made_of(w.block);
-                    if let Some(k) = r.cargo.iter().position(|s| s.item == item && s.n > 0) {
+                    let has = r.cargo.iter().position(|s| s.item == item && s.n > 0);
+                    if let Some((k, got)) = has.and_then(|k| Some((k, self.build_at(b, w.block, false, changed)?))) {
                         r.cargo[k].n -= 1;
-                        r.cargo.retain(|s| s.n > 0);
                         *self.item_made.entry(item).or_default() -= 1;
-                        self.robot_sets(b, w.block, changed);
+                        r.cargo.extend(got);
+                        r.cargo.retain(|s| s.n > 0);
                         if let (Some(c), Some(true)) = (&w.choice, RECIPES.furnace(w.block).map(|d| d.assembles)) {
                             self.furnaces.entry(key(b)).or_default().choice = Some(RECIPES.choice_now(c.clone())).filter(|c| RECIPES.assembly.contains_key(c));
                         }
                     }
                 }
                 match cells.first().copied() {
-                    Some(next) if !r.cargo.is_empty() => self.robot_flies(r, next, Job::Build { cells }),
+                    Some(next) if r.cargo.iter().any(|s| self.bots.plans.get(&key(next)).is_some_and(|w| robots::made_of(w.block) == s.item)) => self.robot_flies(r, next, Job::Build { cells }),
                     _ => self.homeward(r),
                 }
             }
@@ -541,7 +550,7 @@ impl Server {
     }
 
     /// Whether block `m` can go down in cell `b` now, by the rules a player's place keeps (`Server::edit`).
-    fn can_set(&mut self, b: Block, m: u16) -> bool {
+    pub(super) fn can_set(&mut self, b: Block, m: u16) -> bool {
         let w = &self.world;
         let clear = |b: Block| self.clients.iter().any(|c| !c.spectator && phys::holds(w, &c.phys, b));
         let cells = edit::changes(w, &Shape::one(b), m, clear);
@@ -556,7 +565,13 @@ impl Server {
         BLOCKS.get(m).is_none_or(|d| d.above.is_none()) || edit::other_half(w, b, m).is_some_and(|(o, _)| w.block(o) == AIR && !clear(o))
     }
 
-    fn robot_sets(&mut self, b: Block, m: u16, changed: &mut Vec<(Block, u16)>) {
+    /// Block `m` put in cell `b`, whose plan is done.
+    pub(super) fn robot_sets(&mut self, b: Block, m: u16, changed: &mut Vec<(Block, u16)>) {
+        self.robot_puts(b, m, changed);
+        self.bots.unplan(key(b));
+    }
+
+    pub(super) fn robot_puts(&mut self, b: Block, m: u16, changed: &mut Vec<(Block, u16)>) {
         let half = if m == AIR { edit::partner(&self.world, b, self.world.block(b)).map(|p| (p, AIR)) } else { edit::other_half(&self.world, b, m).filter(|_| BLOCKS.get(m).is_some_and(|d| d.above.is_some())) };
         for (c, m) in [(b, m)].into_iter().chain(half) {
             let was = self.world.block(c);
@@ -567,7 +582,6 @@ impl Server {
                 self.bots.took.push(c);
             }
         }
-        self.bots.unplan(key(b));
     }
 
     /// The block in cell `b` taken away: what a dig by the right tool would give.
@@ -577,6 +591,13 @@ impl Server {
             self.bots.unplan(key(b));
             return Vec::new();
         }
+        let out = self.robot_gets(b, old);
+        self.robot_sets(b, AIR, changed);
+        out
+    }
+
+    /// What block `old`, about to go from cell `b`, gives: as a dig by the right tool.
+    pub(super) fn robot_gets(&mut self, b: Block, old: u16) -> Vec<Stack> {
         let got = if let Some((item, n)) = edit::yields(old) {
             vec![item; n as usize]
         } else if crate::cooling::fab_part(old) {
@@ -585,7 +606,6 @@ impl Server {
         } else {
             engine::farm::drops(old, cell_hash(b, self.tick0.wrapping_add(self.tick))).unwrap_or_else(|| vec![BLOCKS.get(old).and_then(|d| d.drops).unwrap_or(old)])
         };
-        self.robot_sets(b, AIR, changed);
         let mut out: Vec<Stack> = Vec::new();
         for item in got {
             *self.item_made.entry(item).or_default() += 1;
@@ -774,7 +794,7 @@ impl Server {
             let Some(n) = nets.iter().position(|n| n.reaches(b.body, p)) else { continue };
             if want == AIR {
                 clear[n].push((b, p));
-            } else if now == AIR && self.can_set(b, want) {
+            } else if (now == AIR || self.bots.marks.over.contains(&k)) && self.can_swap(b, want) {
                 build[n].entry(robots::made_of(want)).or_default().push((b, p));
             }
         }
@@ -996,7 +1016,7 @@ impl Server {
     }
 
     /// Whether `n` more cells can be laid out or marked.
-    fn laid_room(&self, n: usize) -> Result<(), String> {
+    pub(super) fn laid_room(&self, n: usize) -> Result<(), String> {
         let had = self.bots.plans.len();
         if had + n <= LAID { Ok(()) } else { Err(format!("Too much is laid out already: {had} blocks wait for robots, at most {LAID}.")) }
     }

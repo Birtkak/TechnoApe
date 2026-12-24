@@ -636,6 +636,7 @@ impl Server {
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
                     Recv::Msg(ToServer::Launches { open, at }) => self.see_launches(i, open, at.filter(|b| self.exists(*b))),
+                    Recv::Msg(ToServer::Plan(o)) => self.blueprint(i, o, &mut changed),
                     Recv::Msg(ToServer::Gantry(at, set)) => self.set_gantry(i, at, set),
                     Recv::Msg(ToServer::Factory { open, body }) => self.see_factory(i, open, body),
                     Recv::Msg(ToServer::FarSky(b)) => (self.clients[i].far_sky, self.clients[i].far_told) = (b.map(usize::from).filter(|b| (1..self.world.bodies.len()).contains(b)), None),
@@ -819,6 +820,7 @@ impl Server {
         // the rockets fly by their own rule too, and the satellites work ([draft])
         self.space(&mut changed);
         // the flying robots' arrivals and errands ([draft])
+        self.blueprints(&mut changed);
         self.robots(&mut changed);
         self.gravimeters();
         lap.mark("burn_meteors");

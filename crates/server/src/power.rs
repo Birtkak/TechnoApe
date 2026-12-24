@@ -1211,19 +1211,10 @@ impl Server {
             self.spans_changed();
             return "the line taken down".into();
         }
-        let reach = |p: Block| MACHINES.of(self.world.block(p)).and_then(|m| m.reach).unwrap_or(0.0);
-        let d = self.world.block_centre(a).distance(self.world.block_centre(b));
-        if a.body != b.body || !power::spannable(d, reach(a), reach(b)) {
-            return format!("too far: {d:.0} m, and these poles reach {:.0} m", reach(a).min(reach(b)));
-        }
-        // (the line passes through nothing solid: a hill or a building between, [draft], the developer, 2026-12-18)
-        if !engine::lines::clear(&self.world, a, b) {
-            return "blocked: the line would pass through the ground or a building".into();
-        }
-        // (nor through anyone: it would hold them, the review of 2026-12-18)
-        if self.holds_anyone(&engine::lines::span_pieces(&self.world, a, b)) {
-            return "in the way: someone stands where the line would hang".into();
-        }
+        let d = match self.span_fits(a, b) {
+            Ok(d) => d,
+            Err(why) => return why,
+        };
         // (in creative too: the coil comes back when the line comes down, so a free line would make one; the review, 2026-12-18)
         let c = &mut self.clients[i];
         let k = c.hand as usize;
@@ -1233,6 +1224,24 @@ impl Server {
         self.elec.spans.insert(pair);
         self.spans_changed();
         format!("strung: {d:.0} m of line")
+    }
+
+    /// How long a line between poles `a` and `b` would be, m, or why none can hang there.
+    pub(super) fn span_fits(&self, a: Block, b: Block) -> Result<f64, String> {
+        let reach = |p: Block| MACHINES.of(self.world.block(p)).and_then(|m| m.reach).unwrap_or(0.0);
+        let d = self.world.block_centre(a).distance(self.world.block_centre(b));
+        if a.body != b.body || !power::spannable(d, reach(a), reach(b)) {
+            return Err(format!("too far: {d:.0} m, and these poles reach {:.0} m", reach(a).min(reach(b))));
+        }
+        // (the line passes through nothing solid: a hill or a building between, [draft], the developer, 2026-12-18)
+        if !engine::lines::clear(&self.world, a, b) {
+            return Err("blocked: the line would pass through the ground or a building".into());
+        }
+        // (nor through anyone: it would hold them, the review of 2026-12-18)
+        if self.holds_anyone(&engine::lines::span_pieces(&self.world, a, b)) {
+            return Err("in the way: someone stands where the line would hang".into());
+        }
+        Ok(d)
     }
 
     /// Client i's place button on the line between poles `a` and `b` ([draft], `ToServer::UseSpan`): with the line coil or a pick in
@@ -1308,7 +1317,7 @@ impl Server {
     }
 
     /// The lines changed ([draft]): the networks built again, every client told.
-    fn spans_changed(&mut self) {
+    pub(super) fn spans_changed(&mut self) {
         self.elec.nets = None;
         let v = self.span_list();
         self.world.set_spans(v.clone());
