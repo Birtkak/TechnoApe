@@ -322,11 +322,12 @@ mod tests {
         assert_eq!(crate::vents::of(io.map().unwrap()).len(), io.map().unwrap().volcanoes.len(), "and each of them erupts");
         // Europa's halls: under thin ice, full of water that is no ice though the ground is at -160 C, warm on their floors
         let eu = &w.bodies[at[1]];
-        let kind = |c: &&crate::world::Cave| crate::caves::CAVES.kinds[c.kind as usize].shape;
-        let seas: Vec<_> = eu.caves.iter().filter(|c| matches!(kind(c), crate::caves::Shape::Under | crate::caves::Shape::Abyss)).collect();
+        // (the dry cracks of her shell are caves too, with tests of their own)
+        let kind = |c: &&crate::world::Cave| crate::caves::CAVES.kinds.get(c.kind as usize).map(|k| k.shape);
+        let seas: Vec<_> = eu.caves.iter().filter(|c| matches!(kind(c), Some(crate::caves::Shape::Under | crate::caves::Shape::Abyss))).collect();
         assert!(seas.len() >= 40, "{} halls", seas.len());
         let mut roofs = Vec::new();
-        for c in seas.iter().filter(|c| kind(c) == crate::caves::Shape::Under) {
+        for c in seas.iter().filter(|c| kind(c) == Some(crate::caves::Shape::Under)) {
             let (f, i, j) = (c.face, c.at.x as i32, c.at.y as i32);
             let run = eu.ground_water_col(f, i, j);
             assert!(!run.is_empty() && run.iter().any(|r| r.2 > 0), "a dry hall: {c:?} {run:?}");

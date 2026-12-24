@@ -749,7 +749,7 @@ pub const SHRUB: u32 = 2;
 /// The meadow ground's painting (`data/plants/meadow ground.png`, three 32 px tiles): never drawn as a face,
 /// always face 0, the grass tops take it where the plants have thinned (ADR 0091).
 pub const MEADOW: u32 = 4;
-/// A model whose bright green-blue texels give their own light (a row's `glow`: a cave's fungus).
+/// A model whose bright green-blue or orange texels give their own light (a row's `glow`: a cave's fungus, embers).
 pub const GLOW: u32 = 8;
 /// A plant's painting's pixels a metre: 32, finer than a block's 16 so a blade reads (the developer's call of
 /// 2026-11-13; its size is its painting's, a column's painting 32 px wide so neighbours merge).
