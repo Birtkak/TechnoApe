@@ -182,11 +182,11 @@ pub(crate) fn roar(burn: f32, d: f64) -> f32 {
     burn * (LOUD_M / d.max(LOUD_M)) as f32
 }
 
-/// The scales of a crash's dust and of its fireball at `speed` m/s with `fuel` kg of propellant left (`effects.toml`'s rows are drawn for a cloud of 2 km
-/// and a fire of 100 m): some 40 m of dust at 25 m/s, a fire of 30 m from full tanks.
+/// The scales of a crash's dust and of its fireball at `speed` m/s with `fuel` kg of propellant left (`effects.toml`'s "impact
+/// dust" is a meteorite's few metres wide, its fire one of 100 m): the ship's own height in dust at 20 m/s, over the wreck at 60, a fire of 30 m from full tanks.
 pub(crate) fn crash_size(speed: f32, fuel: f32) -> (f32, f32) {
     let joules = fuel as f64 * PROPELLANT_J;
-    ((speed / 1250.0).clamp(0.015, 0.15), if fuel < 200.0 { 0.0 } else { (engine::impact::fireball_m(joules) / 100.0).clamp(0.03, 0.4) as f32 })
+    ((speed / 50.0).clamp(0.3, 1.5), if fuel < 200.0 { 0.0 } else { (engine::impact::fireball_m(joules) / 100.0).clamp(0.03, 0.4) as f32 })
 }
 /// What a kilogram of propellant gives off as it burns, J: kerosene with its oxygen.
 const PROPELLANT_J: f64 = 1e7;

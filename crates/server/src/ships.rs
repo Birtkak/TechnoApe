@@ -2357,6 +2357,12 @@ impl Server {
         })));
     }
 
+    /// How fast the ground's turning carries a thing at `p` against the stars, m/s.
+    pub(super) fn ship_frame(&self, p: DVec3) -> DVec3 {
+        let f = self.world.frame_at(p);
+        turning(&self.world, f).cross(p - self.world.nominal(f))
+    }
+
     #[cfg(test)]
     pub(super) fn path_speed(&self, k: usize) -> DVec3 {
         self.world.rigid.get(self.ships[k].body).map_or(DVec3::ZERO, |b| self.way_of(b.pos, self.ships[k].flight.v))

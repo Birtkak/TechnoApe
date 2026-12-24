@@ -319,7 +319,7 @@ impl App {
                             let here = fx::At::cell(&self.world, *at, 0).flung();
                             let (dust, fire) = crate::liftoff::crash_size(*speed, *fuel);
                             self.fx.throw_blocks(&here, 2.0 + speed / 25.0);
-                            self.fx.start_scaled("impact cloud", &here, 2.0, dust);
+                            self.fx.start_scaled("impact dust", &here, 1.0, dust);
                             if fire > 0.0 {
                                 self.fx.start_scaled("impact fireball", &here, 0.6, fire);
                             }

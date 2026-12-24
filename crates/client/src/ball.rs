@@ -1,5 +1,5 @@
 //! The ball of a pilot who flies by hand (ADR 0639, `engine::attitude`; bugs/2026-12-23_20-22), as KSP's: the sky and the ground round the ship with
-//! the way its engines push in the middle, the directions of its flight on it, and under it the holds with their number keys.
+//! the way its engines push in the middle, the directions of its flight on it, and at the screen's foot the holds with their number keys.
 use crate::app::App;
 use crate::hud::{self, Paint, CYAN, LINE};
 use engine::attitude::{ball, Hold, HOLDS};
@@ -16,8 +16,10 @@ const ROW: f32 = 4.0;
 /// A hold's tile and the space between two.
 const TILE: f32 = 34.0;
 const GAP: f32 = 4.0;
-/// Its foot over the screen's: clear of the hotbar and the bars over it.
-const FOOT: f32 = 150.0;
+/// The ball's foot over the screen's: clear of the health and hunger bars and the core's sign over them.
+const FOOT: f32 = 172.0;
+/// The holds' foot: they stand where the hotbar does, which a hand-flown ship puts away, as its number keys are theirs.
+const HOLDS_FOOT: f32 = 22.0;
 
 /// A hold's sign, seven dots square, and its colour: KSP's shapes and colours.
 fn sign(h: Hold) -> ([&'static str; 7], [f32; 4]) {
@@ -55,8 +57,8 @@ fn draw_sign(p: &mut Paint, h: Hold, x: f32, y: f32, px: f32, dim: f32) {
 /// The ball, the holds under it and the held one's name over it, for a ship at `rot` going at `v`, its cockpit looking `nose` in its own cells.
 fn draw(p: &mut Paint, hold: Hold, rot: DQuat, nose: DVec3, v: DVec3, up: DVec3) {
     let wide = HOLDS.len() as f32 * (TILE + GAP) - GAP;
-    let (x0, y1) = (((p.w - wide) / 2.0).round(), p.h - FOOT);
-    let (cx, cy) = ((p.w / 2.0).round(), y1 - TILE - GAP * 2.0 - R);
+    let (x0, y1) = (((p.w - wide) / 2.0).round(), p.h - HOLDS_FOOT);
+    let (cx, cy) = ((p.w / 2.0).round(), p.h - FOOT - R);
     let to = ball(rot, nose).transpose();
     let sky = to * up;
     // row by row: along each the sky begins or ends once or twice
@@ -134,7 +136,7 @@ mod tests {
                 draw(&mut p, Hold::Retrograde, rot, DVec3::X, DVec3::new(30.0, 80.0, 5.0), DVec3::Z);
                 assert!((share(&p) - sky).abs() < 0.03, "{rot}: {}", share(&p));
                 let (top, foot) = p.out.iter().fold((f32::MAX, 0.0f32), |(a, b), r| (a.min((1.0 - r.xy[3]) / 2.0 * h), b.max((1.0 - r.xy[1]) / 2.0 * h)));
-                assert!(top >= crate::ways::UNDER_STRIP && foot <= h - FOOT + 2.5, "{w} x {h}: {top} to {foot}");
+                assert!(top >= crate::ways::UNDER_STRIP && foot <= h - HOLDS_FOOT + 2.5, "{w} x {h}: {top} to {foot}");
                 assert!(p.out.len() < 400, "{}", p.out.len());
             }
         }

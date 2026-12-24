@@ -109,7 +109,7 @@ pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> Strin
             Some(Beside::Station) => "Still beside the station".into(),
             Some(Beside::Ship) => "Keeping beside the other ship".into(),
             None if h.steer.is_some() => "Manual flight".into(),
-            None => "Flying by hand".into(),
+            None => "Flying".into(),
         },
     }
 }
@@ -296,7 +296,7 @@ mod tests {
     #[test]
     fn the_strip_says_what_the_ship_does() {
         let say = |h: Helm| doing(&h, "Terra", name);
-        assert_eq!(say(helm()), "Flying by hand");
+        assert_eq!(say(helm()), "Flying");
         assert_eq!(say(Helm { beside: Some(Beside::Station), ..helm() }), "Still beside the station");
         assert_eq!(say(Helm { beside: Some(Beside::Station), landing: true, ..helm() }), "Landing on Terra");
         assert_eq!(say(Helm { landing: true, ..helm() }), "Landing on Terra");
