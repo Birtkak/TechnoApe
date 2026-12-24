@@ -282,7 +282,7 @@ fn fs_still(i: VOut) -> GOut {
         return o;
     }
     // a cave's fungus and glowing ice, and a hot world's embers: the bright green-blue or orange texels give their own light, as a block that gives light does (`terrain_lit`)
-    if ((f.flags & GLOW) != 0u && ((t.g > 0.3 && t.g > 1.3 * t.r) || (t.r > 0.6 && t.r > 4.0 * t.b))) {
+    if ((f.flags & GLOW) != 0u && ((t.g > 0.3 && t.g > 1.3 * t.r) || (t.r > 0.6 && t.r > 2.0 * t.b))) {
         return GOut(vec4f(t.rgb * 1.15, 1.0), vec4f(0.0, 0.0, 0.0, gb_alpha((chunks[i.ci].info >> 8u) & 255u)), gb_pack(normalize(i.normal), length(i.rel)));
     }
     return terrain_lit(i, t.rgb, -1.0);

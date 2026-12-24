@@ -104,6 +104,12 @@ impl Carve {
 
 /// The ground from a column's view, as `Probe` gives it.
 impl Probe<'_> {
+    /// The ground's radius at (i, j); past the face's edge, where nothing is dug, the edge's (a net of a small moon reaches further
+    /// than a map's cells fold).
+    fn over(&self, i: f64, j: f64) -> f64 {
+        let n = self.b.n as f64 - 1.0;
+        self.r(i.clamp(1.0, n), j.clamp(1.0, n))
+    }
     /// Whether a hollow may be dug in column (i, j) between radii `lo` and `hi`: its rock is the kind's, no seam, lake or vent by.
     fn takes(&mut self, i: i32, j: i32, lo: f64, hi: f64, kind: &Kind) -> bool {
         let (x, y) = (i as f64 + 0.5, j as f64 + 0.5);
@@ -149,6 +155,9 @@ fn settle(p: &mut Probe, kind: &Kind, k: u8, c: Carve) -> Option<System> {
     let vents: Vec<(f64, f64, f64)> = p.vents.clone();
     let mut cols: BTreeMap<(i32, i32), (i32, i32, bool)> = BTreeMap::new();
     for (&(i, j), cut) in &c.cols {
+        if p.off(i as f64 + 0.5, j as f64 + 0.5, 0.0) {
+            continue;
+        }
         let ground = p.ground(i, j);
         if vents.iter().any(|v| (v.0 - i as f64).hypot_same(v.1 - j as f64) < v.2) {
             continue;
@@ -293,7 +302,7 @@ fn flow(p: &mut Probe, kind: &Kind, rng: &mut Rng, i: f64, j: f64) -> Option<Car
     if (line.len() as f64) < run + 2.0 * w0 {
         return None;
     }
-    let mut f: Vec<f64> = line.iter().map(|q| p.r(q.0, q.1) - roof - h0).collect();
+    let mut f: Vec<f64> = line.iter().map(|q| p.over(q.0, q.1) - roof - h0).collect();
     eased(&mut f, 1.0);
     let mut c = Carve::new(rng, (line[0].0, line[0].1));
     let wide = |s: usize| w0 * (1.0 + 0.16 * (s as f64 / 33.0 + ph2).sin_same());
@@ -315,7 +324,7 @@ fn flow(p: &mut Probe, kind: &Kind, rng: &mut Rng, i: f64, j: f64) -> Option<Car
             let t = (s - s0) as f64 / (s1 - s0) as f64;
             let (nx, ny) = (-a.sin_same() * side, a.cos_same() * side);
             let r = wide(s) / 2.0 * (0.9 + 0.25 * (PI * t).sin_same());
-            let g = p.r(x, y);
+            let g = p.over(x, y);
             // (open from wall to wall in the middle, narrowing to its ends)
             for (q, _) in c.disc(x, y, r * (0.55 + 0.45 * (PI * t).sin_same()), 0.1) {
                 let e = (q.0 as f64 + 0.5 - x) * nx + (q.1 as f64 + 0.5 - y) * ny;
@@ -365,7 +374,7 @@ fn crack(p: &mut Probe, kind: &Kind, rng: &mut Rng, i: f64, j: f64) -> Option<Ca
         return None;
     }
     let ph = rng.f() * TAU;
-    let g: Vec<f64> = line.iter().map(|q| p.r(q.0, q.1)).collect();
+    let g: Vec<f64> = line.iter().map(|q| p.over(q.0, q.1)).collect();
     let mut f: Vec<f64> = (0..n).map(|s| {
         // (a sea under the ice stays under it)
         let most = p.b.sea_under().map_or(deep, |l| (g[s] - l - 2.0 * SHORE).clamp(0.0, deep));
@@ -436,11 +445,14 @@ fn way_in(p: &mut Probe, kind: &Kind, rng: &mut Rng, i: f64, j: f64, deep: f64) 
     for _ in 0..TRIES {
         let reach = kind.spacing as f64 * 0.4;
         let (i, j, any) = (i + (rng.f() * 2.0 - 1.0) * reach, j + (rng.f() * 2.0 - 1.0) * reach, rng.f() * TAU);
+        if p.off(i, j, 1.0) {
+            continue;
+        }
         let (gx, gy) = p.grad_over(i, j, FLANK);
         let a = if gx.hypot_same(gy) > 0.03 { gy.atan2_same(gx) } else { any };
         let run = deep / RAMP;
         let end = (i + run * a.cos_same(), j + run * a.sin_same());
-        if !p.off(i, j, 1.0) && !p.off(end.0, end.1, 1.0) && gx.hypot_same(gy) < 0.8 && (kind.whole() || p.host(end.0, end.1, deep, kind)) {
+        if !p.off(end.0, end.1, 1.0) && gx.hypot_same(gy) < 0.8 && (kind.whole() || p.host(end.0, end.1, deep, kind)) {
             return Some((i, j, a));
         }
     }
@@ -449,8 +461,8 @@ fn way_in(p: &mut Probe, kind: &Kind, rng: &mut Rng, i: f64, j: f64, deep: f64) 
 
 /// A ramp from the ground at (i, j) along `a` to `deep` under it, w wide and h high past its open mouth; where it ends and its floor.
 fn ramp(p: &mut Probe, c: &mut Carve, (i, j, a): (f64, f64, f64), deep: f64, w: f64, h: f64) -> (f64, f64, f64, f64) {
-    let (mut x, mut y, mut a1, mut f, mut s) = (i, j, a, p.r(i, j) - 0.8, 0.0);
-    while p.r(x, y) - f < deep && s < 3.0 * deep / RAMP {
+    let (mut x, mut y, mut a1, mut f, mut s) = (i, j, a, p.over(i, j) - 0.8, 0.0);
+    while p.over(x, y) - f < deep && s < 3.0 * deep / RAMP {
         c.passage(x, y, f, w * (1.0 + 0.5 * (1.0 - s / 12.0).max(0.0)), h);
         c.axis.push(DVec3::new(x, y, f));
         a1 = a + 0.5 * (s / 14.0).sin_same();
@@ -473,7 +485,7 @@ fn vault(p: &mut Probe, kind: &Kind, rng: &mut Rng, i: f64, j: f64) -> Option<Ca
         let mut gone = 0.0;
         while gone < len {
             // the hall, as big as its place allows
-            let (hw, hh) = (lerp(rng, kind.hall), lerp(rng, kind.hall_height).min(p.r(x, y) - f - COVER - 1.0));
+            let (hw, hh) = (lerp(rng, kind.hall), lerp(rng, kind.hall_height).min(p.over(x, y) - f - COVER - 1.0));
             let (hx, hy) = (x + a.cos_same() * hw / 2.0, y + a.sin_same() * hw / 2.0);
             for t in 0..=(hw / 2.0) as usize {
                 c.passage(x + a.cos_same() * t as f64, y + a.sin_same() * t as f64, f, w, h);
@@ -498,7 +510,7 @@ fn vault(p: &mut Probe, kind: &Kind, rng: &mut Rng, i: f64, j: f64) -> Option<Ca
             let b = a + (rng.f() - 0.5) * 1.4;
             (x, y) = (hx + b.cos_same() * hw * 0.42, hy + b.sin_same() * hw * 0.42);
             let gap = 8.0 + 14.0 * rng.f();
-            let to = (p.r(x + gap * b.cos_same(), y + gap * b.sin_same()) - deep).clamp(f - 0.3 * gap, f + 0.3 * gap);
+            let to = (p.over(x + gap * b.cos_same(), y + gap * b.sin_same()) - deep).clamp(f - 0.3 * gap, f + 0.3 * gap);
             let (f0, mut t) = (f, 0.0);
             while t < gap {
                 f = f0 + (to - f0) * t / gap;
@@ -535,7 +547,7 @@ fn maze(p: &mut Probe, kind: &Kind, rng: &mut Rng, i: f64, j: f64) -> Option<Car
                 let (s, t) = ((m as f64 + 2.0 * loose * dx) * cell, (n as f64 + 2.0 * loose * dy) * cell);
                 let (nx, ny) = (x + s * u.0 + t * v.0, y + s * u.1 + t * v.1);
                 // (level where the liquid stood; a sponge's pores follow its ground)
-                let level = if kind.slope > 1.5 { p.r(nx, ny) - deep } else { f };
+                let level = if kind.slope > 1.5 { p.over(nx, ny) - deep } else { f };
                 (nx, ny, level + 2.0 * kind.slope * dz)
             };
             nodes.insert((m, n), at);
@@ -567,7 +579,7 @@ fn maze(p: &mut Probe, kind: &Kind, rng: &mut Rng, i: f64, j: f64) -> Option<Car
         let (hw, hh) = (lerp(rng, kind.hall), lerp(rng, kind.hall_height));
         c.axis.push(DVec3::new(x, y, f));
         if at != (0, 0) && (hall || open) {
-            c.hall(x, y, f, hw, hh.min(p.r(x, y) - f - COVER));
+            c.hall(x, y, f, hw, hh.min(p.over(x, y) - f - COVER));
         }
         if at != (0, 0) && open {
             c.fallen(x, y, lerp(rng, kind.shaft) / 2.0, 1.5);
