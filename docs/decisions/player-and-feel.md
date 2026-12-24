@@ -483,8 +483,8 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 - An item's `warmth` (C) lowers the cold end of the comfortable band (`vitals::COMFORT` 10 C) while worn
   (`items::warmth`, the server each physics step): the fibre set 1 + 2.5 + 1.5 + 1 = 6, the leather set 2 + 5 + 3 +
   2 = 12 (felt -10 C in leather settles at 35.7 C, safe). The hot end does not move.
-- Hide: a killed animal leaves half its meat, rounded down, as hide (a deer 2, a hare none). Leather: a hide under a
-  flint knife (kept, worn a use), by hand, makes 2. Recipes (data/recipes.toml): cap `RRR / R R`, shirt or
+- Hide: a killed animal leaves half its meat, rounded down, as hide (a deer 2, a hare none). Leather: a hide under any
+  knife (until 2026-12-24 the flint one alone) (kept, worn a use), by hand, makes 2. Recipes (data/recipes.toml): cap `RRR / R R`, shirt or
   chestpiece `R R / RRR / RRR`, pants `RRR / R R / R R` at the workbench, boots `R R / R R` by hand.
 - The inventory: a 2 x 2 under the ape headed Clothes, an empty slot naming its part, the warmth beside it;
   shift-click sends clothes to their bare part.

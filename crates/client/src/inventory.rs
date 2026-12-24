@@ -3032,6 +3032,12 @@ impl App {
             let body = l.body;
             let s = if v.uses { "Used in no recipe yet".to_string() } else { cap(&source(item)) };
             p.text_px(body[0], body[1], &s, dim, small);
+            // and what its tooltip says of it: where it lies, how to find it
+            let cols = (body[2] / (hud::ADV * small)).floor().max(8.0) as usize;
+            let said = ITEMS.tip(item).iter().map(|t| items::tip_line(t)).flat_map(|(c, t)| hud::wrap(t, cols).into_iter().map(move |l| (c, l)));
+            for (k, (c, t)) in said.enumerate() {
+                p.text_px(body[0], body[1] + 24.0 + 18.0 * k as f32, &t, [c[0], c[1], c[2], 1.0], small);
+            }
             return;
         };
         // the catalysts down the left, on a faint inset
