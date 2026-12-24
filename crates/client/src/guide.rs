@@ -401,7 +401,7 @@ pub fn model_quads(m: &crate::models::Loaded) -> &[(Vec3, Vec3, Vec3, Vec3, [u8;
 }
 
 /// `model_quads` at `t` seconds into its clip `clip`, its `models::FIRE` with them while it burns.
-fn posed_quads(m: &crate::models::Loaded, clip: Option<&str>, t: f32, fire: bool) -> Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3], u16)> {
+pub(crate) fn posed_quads(m: &crate::models::Loaded, clip: Option<&str>, t: f32, fire: bool) -> Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3], u16)> {
     let rest = m.model.pose(clip, t);
     let mut out = Vec::new();
     for (k, qs) in m.quads.iter().enumerate() {

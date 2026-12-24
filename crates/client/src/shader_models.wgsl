@@ -276,6 +276,7 @@ fn fs_still(i: VOut) -> GOut {
         j.ao = 1.0;
         // (`tl_hash`'s lowest bit is always set)
         still_tag = ((tl_hash(vec4u(bitcast<vec3u>(c.base), cell | ((c.info & 7u) << 12u) | (i.dir << 15u))) >> 1u) << 24u) | 1u;
+        sk_late = true;
         let o = terrain_lit(j, col * mix(0.42, 1.0, clamp(up * 1.3, 0.0, 1.0)) * mix(0.82, 1.0, turn) * mix(0.8, 1.08, i.ao), -1.0);
         sk_keep(i.clip, still_tag);
         return o;

@@ -34,7 +34,7 @@ pub(crate) struct App {
     pub(crate) rt: Option<rt::Rt>,
     pub(crate) slots: ChunkSlots,
     /// Largest sea-quad side per mesh, from any quad on (`gpu::sea_runs`), by buffer place: how coarse far sea may be.
-    pub(crate) sea_big: std::collections::HashMap<u32, Vec<(u32, u8)>>,
+    pub(crate) sea_big: std::collections::HashMap<u32, Vec<crate::gpu::SeaRun>>,
     /// The bounce light (ADR 0022).
     pub(crate) gi: Option<gi::Gi>,
     pub(crate) world: World,
@@ -236,6 +236,8 @@ pub(crate) struct App {
     pub(crate) mirror: Option<engine::mirror::Mirror>,
     pub(crate) ghost_mirror: Option<engine::mirror::Mirror>,
     pub(crate) aboard: Option<(u32, Instant)>,
+    /// The ship floated beside (`phys::beside`), and when last.
+    pub(crate) beside: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).
     pub(crate) exhaust_at: Instant,
     /// The lift-offs told of ([0586], `liftoff`).
