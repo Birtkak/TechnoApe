@@ -10,14 +10,19 @@ pub fn body_hit(world: &World, eye: DVec3, dir: DVec3, b: usize) -> Option<DVec3
     if b == world.frame_at(eye) {
         return None;
     }
-    ahead_hit(world, eye, dir, b)
+    hit(world, eye, dir, b, 0.0)
 }
 
 /// A sight this far beside a world counts as on its edge, radians: at the start of a trip it is a dot no hand could hold a sight on.
 const BESIDE: f64 = 0.01;
 
-/// [`body_hit`], also on the body whose frame the eye is in: a ship on its way there is in it long before its end.
+/// [`body_hit`] with `BESIDE` to spare, also on the body whose frame the eye is in: a ship on its way there is in it long before its end.
 pub fn ahead_hit(world: &World, eye: DVec3, dir: DVec3, b: usize) -> Option<DVec3> {
+    hit(world, eye, dir, b, BESIDE)
+}
+
+/// Where on body `b` the line from `eye` along `dir` meets it, `spare` radians beside its edge the nearest it comes to it.
+fn hit(world: &World, eye: DVec3, dir: DVec3, b: usize, spare: f64) -> Option<DVec3> {
     let f = world.frame_at(eye);
     if b >= world.bodies.len() {
         return None;
@@ -29,8 +34,7 @@ pub fn ahead_hit(world: &World, eye: DVec3, dir: DVec3, b: usize) -> Option<DVec
     let disc = half * half - near;
     // (past its edge the nearest the line comes to it)
     let t = -half - disc.max(0.0).sqrt();
-    let beside = o.length() * BESIDE;
-    (t > 0.0 && (o + dir * t).length() <= r + beside).then(|| (rot.inverse() * (o + dir * t)).normalize())
+    (t > 0.0 && (disc >= 0.0 || (o + dir * t).length() <= r + o.length() * spare)).then(|| (rot.inverse() * (o + dir * t)).normalize())
 }
 
 /// What a telescope names at rock province `k`: "kreep terrane: thorium, ...", the minerals that form in it on
@@ -53,11 +57,12 @@ mod tests {
     #[test]
     fn a_sight_from_a_ship_need_not_be_exact() {
         let w = World::new(512, 32, 5);
+        let eye = w.bodies[0].centre + DVec3::Z * (w.bodies[0].radius + 2.0);
         let (_, c) = w.place(1, 0);
-        let eye = c + DVec3::X * w.bodies[1].radius * 5000.0;
-        let off = |a: f64| ahead_hit(&w, eye, DVec3::new(-a.cos(), a.sin(), 0.0), 1);
-        assert!(off(0.0).is_some() && off(0.008).is_some_and(|d| (d.length() - 1.0).abs() < 1e-9));
-        assert!(off(0.02).is_none() && off(std::f64::consts::PI).is_none());
+        let (to, r) = ((c - eye).normalize(), w.bodies[1].radius / (c - eye).length());
+        let off = |a: f64| ahead_hit(&w, eye, glam::DQuat::from_axis_angle(to.any_orthonormal_vector(), a) * to, 1);
+        assert!(off(0.0).is_some() && off(r + 0.008).is_some_and(|d| (d.length() - 1.0).abs() < 1e-9));
+        assert!(off(r + 0.02).is_none() && off(std::f64::consts::PI).is_none());
     }
 
     /// A sight aimed at Luna's middle meets her on the side facing the eye; one aimed beside her misses; the eye's
