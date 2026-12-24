@@ -375,7 +375,7 @@ impl crate::app::App {
         let [rise, aside] = crate::liftoff::shake(self.liftoff.shakes(std::time::Instant::now()).max(self.tremor), self.start.elapsed().as_secs_f64() % 1000.0).map(|x| x * scale.clamp(0.0, 1.0));
         // (a gas planet's great storm throws the head about)
         let rage = self.world.deep_at(eye.pos).map_or(0.0, |a| a.rage);
-        let rage = if rage > 0.0 && self.world.in_a_hull(eye.pos) { rage * crate::deep::HULL } else { rage };
+        let rage = if rage > 0.0 && (self.dives() || self.world.in_a_hull(eye.pos)) { rage * crate::deep::HULL } else { rage };
         let thrown = |p: crate::bench::Pose| if rage > 0.0 { crate::deep::shaken(p, crate::deep::buffet(rage, self.start.elapsed().as_secs_f64()), scale.clamp(0.0, 1.0)) } else { p };
         if self.third() || self.spectator {
             return thrown(crate::bench::Pose { pos: cam.pos + cam.up * rise + cam.fwd.cross(cam.up).normalize_or_zero() * aside, ..cam });

@@ -4,6 +4,7 @@
 //! crouch gets out.
 // shortcut: no light or shadow of a rover's own boxes in the traced scene, as the carts; add it to `proxy` when that is missed
 use super::*;
+use engine::depths;
 use engine::rover::{self as r, Drive, Order, Seen, Stick};
 
 /// How often the server is told where this player's is, seconds.
@@ -48,10 +49,15 @@ pub(crate) struct Rovers {
     way: Option<DVec3>,
     since: Option<Instant>,
     out: Option<Instant>,
+    /// In a gas planet, where the server moves it: when it was last told the keys, and the lamps as this player set them.
+    told: Option<Instant>,
+    lamp: Option<bool>,
     /// Steered by a film's script (`steer:<left>`).
     film: f64,
     /// The one looked at, and whether at its crate.
     aim: Option<(u32, bool)>,
+    /// Which way this player looks.
+    look: DVec3,
     /// The liquid looked at with a craft that floats in hand.
     wet: Option<Block>,
 }
@@ -68,6 +74,11 @@ pub struct Shown {
     pub rolled: f32,
     pub steer: f32,
     pub lamp: bool,
+}
+
+/// Whether the server moves this craft: one that dives in a gas planet.
+fn flown(w: &World, s: &Seen) -> bool {
+    r::KINDS[s.kind as usize].hold.is_some() && depths::in_gas(w, s.at.pos)
 }
 
 fn row(n: &Near) -> &'static r::Kind {
@@ -109,10 +120,11 @@ impl App {
         for s in seen {
             let was = self.rovers.near.get(&s.id);
             let drawn = was.and_then(|n| self.rover_at(n));
-            let from = drawn.filter(|d| s.aboard.is_none() && d.pos.distance(s.at.pos) < LEAP).unwrap_or(s.at);
+            // (the air of a gas planet carries it some 20 m a tick)
+            let from = drawn.filter(|d| s.aboard.is_none() && d.pos.distance(s.at.pos) < LEAP + 3.0 * s.at.vel.length() / engine::net::TICK_HZ).unwrap_or(s.at);
             let (last, speed, rolled) = was.map_or((from.pos, 0.0, 0.0), |n| (n.last, n.speed, n.rolled));
             self.rovers.near.insert(s.id, Near { seen: s, from, at: Instant::now(), last, speed, rolled });
-            if s.seats[0] == me && s.aboard.is_none() {
+            if s.seats[0] == me && s.aboard.is_none() && !flown(&self.world, &s) {
                 if self.rovers.mine.as_ref().is_none_or(|m| m.id != s.id || m.put != s.put) {
                     self.rovers.mine = Some(Mine { id: s.id, now: s.at, prev: s.at, debt: 0.0, lamp: s.lamp, put: s.put, told: Instant::now(), dust: 0.0 });
                 }
@@ -157,7 +169,7 @@ impl App {
     /// turned as far as the rover turned.
     pub(crate) fn rover_ride(&mut self, dt: f64) {
         let Some((id, _)) = self.rover_in() else {
-            (self.rovers.mine, self.rovers.way, self.rovers.since, self.rovers.out) = (None, None, None, None);
+            (self.rovers.mine, self.rovers.way, self.rovers.since, self.rovers.out, self.rovers.lamp) = (None, None, None, None, None);
             return;
         };
         self.rovers.since.get_or_insert_with(Instant::now);
@@ -168,6 +180,15 @@ impl App {
         let stick = if still { Stick::default() } else { Stick { go: k(Act::Forward) - k(Act::Back) + self.act_walk as i32 as f64, left: k(Act::Left) - k(Act::Right) + self.rovers.film, rise: k(Act::Jump) + self.act_jump as i32 as f64 - k(Act::Down), brake: self.settings.held(&self.keys, Act::Jump) || self.act_jump, empty } };
         if !still && row.rolls && self.settings.held(&self.keys, Act::Down) {
             self.rover_out();
+        }
+        if let Some(n) = self.rovers.near.get(&id).filter(|n| flown(&self.world, &n.seen) && n.seen.seats[0] == Some(self.globe.id)) {
+            self.rovers.mine = None;
+            let lamp = self.rovers.lamp.unwrap_or(n.seen.lamp);
+            if self.rovers.told.is_none_or(|t| t.elapsed().as_secs_f64() >= TELL_S) {
+                self.rovers.told = Some(Instant::now());
+                let part = |x: f64| (x.clamp(-1.0, 1.0) * 100.0) as i8;
+                self.link.send(ToServer::Rover(Order::Steer { id, go: part(stick.go), left: part(stick.left), rise: part(stick.rise), lamp }));
+            }
         }
         let (mut knock, mut dust) = (None, None);
         if let Some(m) = self.rovers.mine.as_mut().filter(|m| self.world.loaded(self.world.block_at(m.now.pos).body as usize)) {
@@ -250,6 +271,8 @@ impl App {
                 "L" => {
                     if let Some(m) = self.rovers.mine.as_mut() {
                         m.lamp = !m.lamp;
+                    } else if let Some(n) = self.rover_in().filter(|r| r.1 == 0).and_then(|r| self.rovers.near.get(&r.0)) {
+                        self.rovers.lamp = Some(!self.rovers.lamp.unwrap_or(n.seen.lamp));
                     }
                 }
                 "l" | "r" | "b" | "q" | "fly" => {}
@@ -257,10 +280,26 @@ impl App {
             }
             return true;
         }
+        // (one that dives in hand, over nothing but a gas planet: let go into the air ahead)
+        if a == "R" && self.rovers.aim.is_none() && self.rover_launches() {
+            if self.hand_sent != Some(self.slot) {
+                self.link.send(ToServer::Hand(self.slot as u8));
+                self.hand_sent = Some(self.slot);
+            }
+            self.link.send(ToServer::Rover(Order::Launch { fwd: self.rovers.look }));
+            self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
+            return true;
+        }
         let (Some((id, crate_)), "L" | "R") = (self.rovers.aim, a) else { return false };
         self.link.send(ToServer::Rover(if a == "L" { Order::Take(id) } else if crate_ { Order::Open(id) } else { Order::Ride(id) }));
         self.swung(self.start.elapsed().as_secs_f64(), if a == "L" { engine::hand::Swing::Strike } else { engine::hand::Swing::Place });
         true
+    }
+
+    /// Whether the craft in hand is one that dives, and this player in a gas planet's air.
+    fn rover_launches(&self) -> bool {
+        let kind = self.inv.get(self.slot).copied().flatten().and_then(|s| r::kind_of(s.item));
+        self.dead.is_none() && !self.hammer && self.seat.is_none() && kind.is_some_and(|k| r::KINDS[k as usize].hold.is_some()) && depths::in_gas(&self.world, self.me.pos)
     }
 
     /// Each frame: the rover looked at within reach, nothing before it.
@@ -272,11 +311,15 @@ impl App {
             let hits = self.rovers.near.values().filter_map(|n| {
                 let d = self.rover_at(n)?;
                 let (t, c) = hit(row(n), &d, eye, fwd)?;
-                (t < before.min(engine::items::BENCH_REACH) && d.pos.distance(self.me.pos) <= engine::items::BENCH_REACH).then_some((t, n.seen.id, c))
+                // (one that hangs on a ship from farther, and by where both are drawn)
+                let hangs = n.seen.aboard.is_some() && row(n).hold.is_some();
+                let reach = if hangs { depths::REACH } else { engine::items::BENCH_REACH };
+                (t < before.min(reach) && (hangs || d.pos.distance(self.me.pos) <= reach)).then_some((t, n.seen.id, c))
             });
             hits.min_by(|a, b| a.0.total_cmp(&b.0)).map(|x| (x.1, x.2))
         };
         self.rovers.aim = aim;
+        self.rovers.look = fwd;
         // (with one that floats in hand: the liquid looked at)
         let floats = !idle && self.inv.get(self.slot).copied().flatten().and_then(|s| r::kind_of(s.item)).is_some_and(|k| r::KINDS[k as usize].floats);
         self.rovers.wet = if floats { r::liquid_aimed(&self.world, eye, fwd, engine::items::BENCH_REACH + 1.0) } else { None };
@@ -421,16 +464,16 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint) {
 
 /// How deep a diving craft is on a scale of what its hull holds, left of the middle: green, amber where it creaks, red and blinking past it.
 fn depth_gauge(app: &App, paint: &mut hud::Paint, hold: f64, strain: f32) {
-    use engine::depths;
-    let depth = depths::at(&app.world, app.me.pos + engine::phys::up(&app.world, app.me.pos) * 0.5).unwrap_or(0.0);
+    let p = depths::press(&app.world, app.me.pos + engine::phys::up(&app.world, app.me.pos) * 0.5, hold);
+    let p = p.unwrap_or(depths::Press { depth: 0.0, hold, creaks: hold * depths::CREAKS, gives: hold, gas: None });
+    let (depth, hold, creaks) = (p.depth.max(0.0), p.hold, p.creaks);
     let (x, h) = (paint.w / 2.0 - 260.0, 190.0);
     let y = paint.h / 2.0 - h / 2.0;
-    // (the strongest hull goes deeper than any place there is: its scale ends at the floor of the deepest trench)
-    let most = (hold * 1.25).min(150.0);
-    let at = |d: f64| y + h * (d / most).min(1.0) as f32;
+    // (the strongest hulls go deeper than any place there is: their scale ends at the floor of the deepest trench, or at the planet's bed)
+    let most = (hold * 1.25).min(p.gas.map_or(150.0, |g| g.0));
+    let at = |d: f64| y + h * (d / most).clamp(0.0, 1.0) as f32;
     hud::glass(paint, x - 8.0, y - 26.0, 86.0, h + 38.0);
     paint.rect(x, y, 6.0, h, [0.10, 0.14, 0.19, 0.95], 0);
-    let creaks = hold * depths::CREAKS;
     paint.rect(x, y, 6.0, at(creaks) - y, [0.20, 0.52, 0.46, 0.9], 0);
     if hold < most {
         paint.rect(x, at(creaks), 6.0, at(hold) - at(creaks), [0.86, 0.62, 0.20, 0.95], 0);

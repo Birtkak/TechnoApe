@@ -2603,7 +2603,32 @@ tip = ["Its titanium hull holds to 80 m deep", "yellow: Shells with mother-of-pe
 name = "nacre diving craft"
 stack = 1
 look = "nacre hull"
-tip = ["Mother-of-pearl over titanium: no water is too deep for it", "purple: You are not alone down there"]
+tip = ["Mother-of-pearl over titanium: no water is too deep for it", "yellow: In a gas planet it holds down to the glowing seas"]
+
+# The three that dive deeper in a gas planet ([draft], `depths`), each built round the one before.
+[[item]]
+name = "iridium diving craft"
+stack = 1
+look = "aluminium"
+tip = ["Iridium over mother-of-pearl: it dives into the glowing seas of a gas planet", "yellow: It holds until the helium or the diamonds begin to rain"]
+
+[[item]]
+name = "magnet diving craft"
+stack = 1
+look = "iron"
+tip = ["Its field turns the hot rain of a gas planet away", "yellow: In the diamond rain of Uranus and Neptune its crate fills with diamonds"]
+
+[[item]]
+name = "diamond diving craft"
+stack = 1
+look = "diamond"
+tip = ["Nothing crushes it: it dives to the very bottom of a gas planet", "purple: The black ice of Uranus and Neptune is hot and solid. Rest on it and take some home"]
+
+[[item]]
+name = "black ice"
+mass = 2.0
+look = "coal"
+tip = ["Water, pressed until it is black, hot and solid", "purple: Off the floor of Uranus or Neptune, the last dive there is"]
 
 [[item]]
 name = "nacre"

@@ -12,7 +12,7 @@ type L = Link<ToServer, ToClient>;
 /// player over her landing place, and which body she is.
 fn on_titan() -> (Server, L, usize) {
     use engine::bake::{crusts::Order, titan, Stage};
-    let map = titan::bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Climate], seed: 1, n: 4864, age: 0.05, high: 0.03 });
+    let map = titan::bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Climate], seed: 1, n: 4864, age: 0.05, high: 0.03, version: titan::VERSION });
     let mut w = World::new(256, 64, 7);
     let mut b = engine::world::Body::new(w.bodies[1].centre, 4864, 1).with_map(std::sync::Arc::new(map));
     (b.interior.surface_g, b.air) = (1.35, true);
@@ -165,7 +165,7 @@ fn a_boat_sails_the_methane_sea() {
         }
         let (put, was) = (s.rovers.list[0].put, s.rovers.list[0].at);
         let ok = (boat::clear(&s.world, was.pos, d.pos), d.sound(), s.world.frame_at(d.pos));
-        l.send(ToServer::Rover(Order::Drive { id, at: d, lamp: false }));
+        l.send(ToServer::Rover(Order::Drive { id, at: d, lamp: false, up: false }));
         s.tick();
         let r = &s.rovers.list[0];
         assert_eq!(r.put, put, "refused: clear, sound, frame {ok:?}, {:.2} m on, {:.2} m up", was.pos.distance(d.pos), (d.pos - was.pos).dot(phys::up(&s.world, d.pos)));

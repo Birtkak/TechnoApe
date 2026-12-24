@@ -2398,6 +2398,63 @@ known_by = ["have:geyser turbine"]
 group = "power"
 at = [2, 0]
 
+# The dives into the gas planets ([draft]): Europa's diving craft made stronger, hull by hull.
+[[entry]]
+name = "gas-dive"
+age = "Jupiter"
+title = "Dive into Jupiter"
+question = "Your ship dares go no deeper, and something glows far below. Who goes to look?"
+text = "Bring Europa's nacre diving craft. Fly down into the clouds, stand in your ship's open door or on its roof, look out at the gas and use the craft: it hangs on your ship. Get in: crouch dives, jump climbs. Mind the scale at your left, and leave battery for the way up. Come back within 9 m of your ship and get out: you stand aboard, and the ship fills the battery."
+known_by = ["have:nacre diving craft"]
+icon = "nacre diving craft"
+bring = [["nacre diving craft", 1]]
+points_at = ["glowing-seas"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "glowing-seas"
+age = "Jupiter"
+title = "The glowing seas"
+question = "Down there the gas is as thick as a sea, and no surface tells you when you are in it. What holds that?"
+text = "Lay eight bars of Callisto's iridium round the nacre diving craft. It holds in the glowing seas of every gas planet, down to where it begins to rain: helium on Jupiter and Saturn, diamonds on Uranus and Neptune."
+known_by = ["have:iridium diving craft"]
+points_at = ["diamond-rain"]
+group = "gear"
+at = [1, 0]
+
+[[entry]]
+name = "diamond-rain"
+age = "Uranus"
+title = "Diamond rain"
+question = "It rains diamonds down there, on nobody. Who holds up a crate?"
+text = "Six of Mercury's samarium-cobalt magnets and two superconducting tapes round the iridium craft make a field that turns the hot rain away. Stay in the diamond rain of Uranus or Neptune: every few seconds one falls into the crate."
+known_by = ["have:magnet diving craft"]
+points_at = ["last-hull"]
+group = "gear"
+at = [0, 0]
+
+[[entry]]
+name = "last-hull"
+age = "Uranus"
+title = "The last hull"
+question = "You have a crate full of the hardest thing there is. What would you build of it?"
+text = "Eight diamonds round the magnet craft make a hull that nothing crushes. Now every bottom is open: the liquid metal of Jupiter and Saturn, their cores, and the black ice under Uranus and Neptune."
+known_by = ["have:diamond diving craft"]
+points_at = ["black-ice"]
+group = "gear"
+at = [1, 0]
+
+[[entry]]
+name = "black-ice"
+age = "Uranus"
+title = "Hot black ice"
+question = "Ice that is black, and hotter than lava. How can that be?"
+text = "At the bottom of Uranus and Neptune water is pressed so hard that it is solid at thousands of degrees. Set the diamond craft down on it and wait: its claws break a piece into the crate every few seconds. Nobody knows yet what it is good for."
+known_by = ["have:black ice"]
+group = "metal"
+at = [2, 0]
+
 # The worlds of Saturn (ADR 0653).
 [[entry]]
 name = "enceladus-landing"

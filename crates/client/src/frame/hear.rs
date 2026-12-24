@@ -173,7 +173,7 @@ impl App {
         let (breeze, wind) = audio::wind_mix((wind * loud).min(1.0));
         self.audio.hold("breeze", breeze);
         // (the great storm's own howl over it)
-        let storm = deep.map_or(0.0, |a| (a.rage * a.share * if a.rage > 0.0 && self.world.in_a_hull(p.pos) { crate::deep::HULL } else { 1.0 }) as f32);
+        let storm = deep.map_or(0.0, |a| (a.rage * a.share * if a.rage > 0.0 && (self.dives() || self.world.in_a_hull(p.pos)) { crate::deep::HULL } else { 1.0 }) as f32);
         self.audio.hold("wind.storm", storm);
         // the recorded wind a desert's in hot dry places (ADR 0447)
         let (wind, wind_dry) = crate::ambience::wind_dry(wind, if title { 0.0 } else { self.ambience.arid });
