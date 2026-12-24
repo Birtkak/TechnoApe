@@ -551,7 +551,7 @@ mod tests {
     /// Each world's card tells what is its own, in at most three short lines, true to its row.
     #[test]
     fn a_worlds_card_tells_what_it_is_like() {
-        let w = engine::world::World::new(12288, 3320, 1);
+        let w = engine::world::World::new(12288, 3328, 1);
         let all: Vec<(String, Vec<String>)> = (0..w.bodies.len()).map(|b| (w.bodies[b].name.clone(), nature(&w, b).into_iter().map(|l| l.text).collect())).collect();
         for (name, lines) in &all {
             println!("{name}: {lines:?}");
