@@ -148,7 +148,7 @@ fn the_cranes_build_a_ship_from_a_plan() {
         }
     }
     let said = chat(&l);
-    assert!(said.iter().any(|t| t.starts_with("The cranes have built the ship")), "{said:?} {:?} hold {:?} pods {:?} store {:?} need {need:?}", s.cranes_left(k), s.chests[&k].iter().flatten().collect::<Vec<_>>(), s.lifters.pods, s.chests.iter().filter(|c| *c.0 != k).collect::<Vec<_>>());
+    assert!(said.iter().any(|t| t.starts_with("The ship is built")), "{said:?} {:?} hold {:?} pods {:?} store {:?} need {need:?}", s.cranes_left(k), s.chests[&k].iter().flatten().collect::<Vec<_>>(), s.lifters.pods, s.chests.iter().filter(|c| *c.0 != k).collect::<Vec<_>>());
     let r = s.world.rigid.get(id).unwrap().clone();
     assert_eq!(r.cells.iter().filter(|m| **m != AIR).count(), before + ship.len());
     let store = s.chests[&key(Block { pos: IVec3::new(at.pos.x, at.pos.y, s.world.bodies[0].layers - 1), ..at })].clone();

@@ -695,7 +695,8 @@ fn panels_size(list: &[Section], px: f32) -> (f32, f32) {
 pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], pattern: u8, painted: [Option<&engine::textures::Pixels>; 2], picture: Option<&crate::sprite::Sprite>, note: &str, y: f32) {
     // Each comma-separated reading gets a little breathing room and its own tint, so machine readings scan as
     // distinct values instead of one run-on sentence. Long readings still wrap at word boundaries.
-    let cols = (((p.w - 80.0) / (ADV * PX)) as usize).clamp(8, 72);
+    // (no wider than clear of the goal's card at the right of a 1280 window)
+    let cols = (((p.w - 80.0) / (ADV * PX)) as usize).clamp(8, 40);
     let mut lines: Vec<Vec<(String, [f32; 4])>> = Vec::new();
     let mut used = 0usize;
     for part in note.split(", ").filter(|s| !s.is_empty()) {
