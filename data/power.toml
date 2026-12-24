@@ -292,7 +292,7 @@ kind = "use"
 watts = 200.0
 does = "vent"
 
-# The charging bench ([draft], battery tools): 1 kW, a fast tool charger's; `does = "charge"`: while a battery pack in its slots is
+# The charging bench ([draft], battery tools): 1 kW, a fast tool charger's; `does = "charge"`: while a battery pack or a suit in its slots is
 # short of full it draws, and what it draws at its network's share goes into its packs, the first first. A 300 kJ pack in 5 minutes.
 [[machine]]
 block = "charging bench"

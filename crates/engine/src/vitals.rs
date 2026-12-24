@@ -298,7 +298,7 @@ impl Unwell {
         let air = s.air.map_or(self.air, |v| low(self.air, v, [0.25, 0.08], 0.05));
         step(&mut self.air, air, "suit", [("A quarter of your air is left", "Right-click with an oxygen tank to fill the suit"), ("Your air is almost gone", "Fill it from an oxygen tank or get inside now")]);
         let battery = s.battery.map_or(self.battery, |v| low(self.battery, v, [0.25, 0.001], 0.05));
-        step(&mut self.battery, battery, "battery", [("Your suit's battery runs low", "Turn back: empty, it no longer warms or cools you"), ("Your suit's battery is empty", "Get inside now: it no longer warms or cools you")]);
+        step(&mut self.battery, battery, "battery", [("Your suit's battery runs low", "Turn back: empty, it no longer warms or cools you"), ("Your suit's battery is empty", "Get inside, and fill it at a charging bench")]);
         let p = &*crate::radiation::RAD;
         let rays = low(self.rays, -s.msv, [-0.7 * p.sick_msv, -p.sick_msv], 0.1 * p.sick_msv);
         step(&mut self.rays, rays, "rays", [("Radiation builds up in you", "Get under 2 m of rock, and stay there for days"), ("You have radiation sickness", "Stay under 2 m of rock until it fades")]);
@@ -1286,12 +1286,11 @@ mod tests {
         // it heats, it does not cool: over its warm the heat comes through, charged or not
         assert_eq!(suit_step(&s, 0, false, Some(60.0), 1.0, 1.0).2, Some(60.0), "no free shield from the heat");
         assert_eq!(suit_step(&s, p, false, Some(-180.0), 1.0, 1.0).2, Some(-180.0), "flat: the cold bites");
-        // the charge hook (the sun's panels): back to full, and no more
+        // a charging bench: back to full, and no more
         let id = crate::items::ITEMS.named("space suit").unwrap();
-        let mut slots = crate::items::ape();
-        slots[crate::items::WEAR_AT + 1] = Some(crate::items::Stack { item: id, n: 1, payload: p });
-        assert!((crate::items::charge(&mut slots, 1e9) - s.battery_j).abs() < 1.0);
-        assert_eq!(crate::items::charge(&mut slots, 1.0), 0.0);
+        let mut worn = crate::items::Stack { item: id, n: 1, payload: p };
+        assert!((crate::items::charge(&mut worn, 1e9) - s.battery_j).abs() < 1.0);
+        assert_eq!(crate::items::charge(&mut worn, 1.0), 0.0);
     }
 
     /// The mirror suit ([draft]) holds the body at `SUIT_COOL` through Mercury's noon for a quarter of an hour, and warm through her

@@ -1082,7 +1082,7 @@ look = "snow"
 wear = "chest"
 warmth = 10.0
 suit = { air_s = 1200.0, air_kg = 0.5, battery_j = 240000.0, heater = 1.0, warm = 20.0, holds = 2.0e6 }
-tip = ["blue: Air for 20 minutes, a heater for a Luna night hour", "yellow: Fill it from an oxygen tank in hand"]
+tip = ["blue: Air for 20 minutes, a heater for a Luna night hour", "yellow: Fill it from an oxygen tank in hand", "The charging bench fills its battery"]
 
 # The storm suit (Mars): the pressure suit with a screened fan over its filters, a second tank and a second battery.
 [[item]]
@@ -1092,7 +1092,7 @@ look = "amber glass"
 wear = "chest"
 warmth = 14.0
 suit = { air_s = 2400.0, air_kg = 1.0, battery_j = 480000.0, heater = 1.0, warm = 20.0, sealed = true }
-tip = ["blue: Air for 40 minutes, a heater for two Luna night hours", "yellow: Dust storms do not clog it", "Fill it from an oxygen tank in hand"]
+tip = ["blue: Air for 40 minutes, a heater for two Luna night hours", "yellow: Dust storms do not clog it", "Fill it from an oxygen tank in hand", "The charging bench fills its battery"]
 
 # Crushed ore (the first machines, ADR 0374, 0415): a crusher breaks three rubble blocks into
 # four sacks of it, each giving the ingot a whole rubble gave by hand.
@@ -2255,7 +2255,7 @@ look = "iron"
 wear = "chest"
 warmth = 10.0
 suit = { air_s = 1200.0, air_kg = 0.5, battery_j = 480000.0, heater = 1.0, warm = 20.0, holds = 1.2e7, cooler = 0.9 }
-tip = ["blue: Holds 120 bar and keeps you cool for 20 minutes", "yellow: The only suit that survives Venus"]
+tip = ["blue: Holds 120 bar and keeps you cool for 20 minutes", "yellow: The only suit that survives Venus", "The charging bench fills its battery"]
 
 # Bismuth from Venus's metal frost: the other metal of a superconducting tape (bismuth strontium calcium copper oxide).
 [[item]]
@@ -2304,7 +2304,7 @@ look = "aluminium"
 wear = "chest"
 warmth = 10.0
 suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 600000.0, heater = 1.0, warm = 20.0, cooler = 2.0 }
-tip = ["blue: Air for 30 minutes, cooling for 15 in Mercury's noon", "yellow: Fill it from an oxygen tank in hand"]
+tip = ["blue: Air for 30 minutes, cooling for 15 in Mercury's noon", "yellow: Fill it from an oxygen tank in hand", "The charging bench fills its battery"]
 
 # The reactor's fuel ([draft], docs/plans/electric-to-space.md): pitchblende crushed and leached to yellowcake, spun apart, sintered into pellets, and
 # sealed in a rod. A spent rod gives some of it back, and plutonium.
@@ -2577,7 +2577,7 @@ look = "lead"
 wear = "chest"
 warmth = 10.0
 suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 480000.0, heater = 1.0, warm = 20.0, holds = 2.0e6, shield = 40.0 }
-tip = ["blue: Lead and europium: keeps Jupiter's radiation out", "yellow: Wear it to walk on Europa and Io", "yellow: Air for 30 minutes, filled from an oxygen tank in hand"]
+tip = ["blue: Lead and europium: keeps Jupiter's radiation out", "yellow: Wear it to walk on Europa and Io", "yellow: Air for 30 minutes, filled from an oxygen tank in hand", "The charging bench fills its battery"]
 
 # The rover (ADR 0627, `engine::rover`): put down with the place button, taken up with its battery as it was.
 [[item]]

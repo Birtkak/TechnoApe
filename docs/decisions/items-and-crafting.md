@@ -1192,7 +1192,7 @@ air does the air outside harm nothing (an empty suit is no gas mask); its heater
 (`vitals::suit_power_draw`) and while charged the core feels at least `warm`. It does not cool: over `warm` the heat
 comes through (shortcut: a real suit's water sublimator, when Luna's day or lava asks for it).
 An oxygen tank in hand, the place button, fills it while the suit lacks air (`items::refill`, the tank's grams drawn; dry, its empty tank).
-`items::charge` is the hook for power (the sun's panels). No suit: the 30-second breath rule stays. HUD: O2 and BAT
+The charging bench fills it (`items::charge`, 2026-12-24). No suit: the 30-second breath rule stays. HUD: O2 and BAT
 bars right of the core's sign, from the worn stack's payload (no wire change).
 Taste defaults, the developer may change: sublimation at the real energy balance; a tank 20 minutes (`air_s` 1200);
 a battery one Luna hour of her night (1200 s at -180 C felt: 240 kJ at 1 W/K to 20 C); the suit's warmth 10 C.
@@ -2811,6 +2811,9 @@ The developer's pick (2026-12-18); the numbers are taste defaults.
   0.1 s and 200 J with the chainsaw, a steel block 1.25 s and 1250 J with the grinder: about 1300 granite blocks a pack.
 - `charging bench` (block 1660): a chest's window and a `use` of 1 kW with `does = "charge"`: it draws only while a pack in its slots
   is short of full, and what it gets at its network's share fills them, the first first (`server::power`).
+- A space suit's battery is filled at the same bench ([draft], 2026-12-24; until then nothing filled it, and an empty suit had to be made anew). Its air stays the
+  oxygen tank's, and the lunar armour helium-3's. Rejected: a worn suit filling by itself near base power (it hides where the charge comes from). The default is
+  Claude's, not judged by the developer yet.
 - In hand they shake as the steam drill does (the `drill` swing of `data/hand.toml`) and sound its `drill`; no steam puff.
 Alternatives rejected: the pack clipped into the tool (a swap is then a craft or a key, and a tool's payload already counts its wear);
 a pack worn in the back slot as steam is (it would take the pack's place).

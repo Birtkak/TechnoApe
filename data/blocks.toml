@@ -6792,7 +6792,7 @@ colour2 = [0.85, 0.50, 0.30]
 pattern = "frame"
 metal = 0.6
 
-# The charging bench ([draft], battery tools): a riveted steel bench by wire, a chest's window of slots; a battery pack put in it is
+# The charging bench ([draft], battery tools): a riveted steel bench by wire, a chest's window of slots; a battery pack or a suit put in it is
 # filled at its draw (data/power.toml `does = "charge"`), and it draws only while one in it is short of full.
 [[block]]
 id = 1660

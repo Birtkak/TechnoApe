@@ -97,8 +97,8 @@ impl Server {
             }
             let slots = self.chest_slots(i, b);
             let c = &mut self.clients[i];
-            // (a battery pack charging in a bench is sent again when its whole kilojoules change, not each joule: the review)
-            let kj = |v: &[Slot]| -> Vec<Slot> { v.iter().map(|s| s.map(|s| Stack { payload: if items::charge_left(s).is_some() { s.payload / 1000 } else { s.payload }, ..s })).collect() };
+            // (a battery pack or a suit charging in a bench is sent again when its whole kilojoules change, not each joule: the review)
+            let kj = |v: &[Slot]| -> Vec<Slot> { v.iter().map(|s| s.map(items::by_the_kilojoule)).collect() };
             if c.sent_chest.as_ref().is_none_or(|sent| kj(sent) != kj(&slots)) {
                 c.link.send(ToClient::Chest { at: b, slots: slots.clone() });
                 c.sent_chest = Some(slots);
