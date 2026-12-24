@@ -215,7 +215,7 @@ fn a_creative_player_sees_every_layer() {
         assert!((p.distance(w.bodies[uranus].centre) - w.gas_floor(uranus)).abs() < 5.0, "{mode}: on the ice");
         assert!(said(&mut s, "/goto jupiter storm").contains("the great storm of Jupiter"));
         let deep = s.world.deep_at(s.clients[0].phys.pos).unwrap();
-        assert!(deep.body == 3 && s.world.storm_way(3).unwrap().dot((s.clients[0].phys.pos - s.world.bodies[3].centre).normalize()) > 0.99, "{mode}: {deep:?}");
+        assert!(deep.body == 3 && deep.rage > 0.9 && s.world.storm_way(3).unwrap().dot((s.clients[0].phys.pos - s.world.bodies[3].centre).normalize()) > 0.99, "{mode}: {deep:?}");
         said(&mut s, "/goto jupiter");
     }
 }

@@ -19,6 +19,11 @@ const RAGE_S: f64 = 0.9;
 const RAGES: f64 = 0.62;
 const RAGE_M: f64 = 280.0;
 const RAGES_FROM: f64 = 0.25;
+/// How near the hail comes, m, and how near one in a ship.
+const HAIL_NEAR: f32 = 0.6;
+const HAIL_HULL: f32 = 14.0;
+/// How much of the great storm's howl and shaking comes into a ship.
+pub const HULL: f64 = 0.35;
 const SOUND: f64 = 900.0;
 
 /// `u.deep`'s rows: the air's, and from `LOW` on what is under the clouds (low.wgsl), four to a layer after its first three.
@@ -44,8 +49,10 @@ pub struct Look {
     fell: DVec3,
     /// How far the great storm has gone by, m along its wind, up and aside.
     raced: DVec3,
-    /// The stroke last heard.
-    heard: i64,
+    /// The stroke last heard, and whether it was the great storm's.
+    heard: (i64, bool),
+    /// Whether the lightning is the great storm's.
+    raging: bool,
     /// Thunder to come: the clock then, and how far off it struck, m.
     thunder: Vec<(f64, f64)>,
 }
@@ -146,11 +153,13 @@ impl Look {
         let up = (eye - b.centre).normalize_or(DVec3::Z);
         let here = w.deep_at(eye);
         let air = here.map_or_else(|| DVec3::Z.cross(eye - b.centre) * spin, |a| a.vel);
-        // (what blows round with the planet is no wind)
-        let own = air - DVec3::Z.cross(eye - b.centre) * spin;
-        let along = (own - up * own.dot(up)).normalize_or(DVec3::Z.cross(up).normalize_or(DVec3::X));
+        // (the steady wind's way: a gust would swing the whole storm round the eye, and in the middle of it there is hardly any)
+        let east = DVec3::Z.cross(up).normalize_or(DVec3::X);
+        let own = here.map_or(DVec3::ZERO, |a| a.flow) + east * 8.0;
+        let along = (own - up * own.dot(up)).normalize_or(east);
         let aside = up.cross(along);
         let rage = here.map_or(0.0, |a| a.rage);
+        self.season(w.time, rage);
         let unturn = DMat3::from_rotation_z(-turned);
         if let Some((p, t)) = self.was.filter(|(p, t)| p.distance(eye) < 3000.0 && (0.0..2.0).contains(&(w.time - t))) {
             let past = (eye - p) - air * (w.time - t);
@@ -206,9 +215,11 @@ impl Look {
             }
         }
         let wind = (cam * along).as_vec3();
+        // (no hail in a ship's cabin)
+        out[12][3] = if rage > 0.0 && w.in_a_hull(eye) { HAIL_HULL } else { HAIL_NEAR };
         out[STORM] = [wind.x, wind.y, wind.z, rage as f32];
         out[STORM + 1] = [self.raced.x as f32, self.raced.y as f32, self.raced.z as f32, 0.0];
-        if let Some((n, since, at)) = self.struck(w.time, deep, over, rage) {
+        if let Some((n, since, at)) = self.struck(w.time, deep, over) {
             // (the bolt's own shape)
             out[STORM + 1][3] = (n.rem_euclid(4096)) as f32;
             let east = DVec3::Z.cross(up).normalize_or(DVec3::X);
@@ -220,20 +231,28 @@ impl Look {
     }
 
     /// The stroke seen at time `t` from `over` m over the cloud tops: its number, the seconds since, and where it is from the eye, m east, north and up.
-    /// In the great storm (`rage`) it is all round, and level with the eye.
-    fn struck(&self, t: f64, deep: &Deep, over: f64, rage: f64) -> Option<(i64, f64, [f64; 3])> {
+    /// In the great storm it is all round, and level with the eye.
+    fn struck(&self, t: f64, deep: &Deep, over: f64) -> Option<(i64, f64, [f64; 3])> {
         let d = deep.deck.iter().find(|d| d.lightning)?;
-        let (n, at, p) = stroke(t, rage > RAGES_FROM)?;
-        if rage > RAGES_FROM {
+        let (n, at, p) = stroke(t, self.raging)?;
+        if self.raging {
             return Some((n, t - at, [p[0], p[1], 160.0 * p[2] - 60.0]));
         }
         (over < 600.0).then(|| (n, t - at, [p[0], p[1], -(d.to + (d.from - d.to) * p[2]) - over]))
     }
 
+    /// Whether the lightning at time `t` is the great storm's: it changes only between two strokes of both, so no flash is cut off.
+    fn season(&mut self, t: f64, rage: f64) {
+        if (rage > RAGES_FROM) != self.raging && [STROKE_S, RAGE_S].iter().all(|s| t.rem_euclid(*s) > 0.6) {
+            self.raging = !self.raging;
+        }
+    }
+
     /// The thunder due now, each how far off it struck, m.
     pub fn thunder(&mut self, t: f64, deep: &Deep, over: f64, rage: f64) -> Vec<f64> {
-        if let Some((n, since, p)) = self.struck(t, deep, over, rage).filter(|s| s.0 != self.heard) {
-            self.heard = n;
+        self.season(t, rage);
+        if let Some((n, since, p)) = self.struck(t, deep, over).filter(|s| (s.0, self.raging) != self.heard) {
+            self.heard = (n, self.raging);
             let far = DVec3::from(p).length();
             self.thunder.push((t - since + far / SOUND, far));
         }
@@ -253,7 +272,7 @@ mod tests {
     }
     fn here(over: f64) -> Here {
         let (pa, t, rho) = deep().at(over, 48.75);
-        Here { body: 3, over, pa, t, rho, vel: DVec3::X * 400.0, share: engine::world::air_left(over), rage: 0.0 }
+        Here { body: 3, over, pa, t, rho, vel: DVec3::X * 400.0, flow: DVec3::ZERO, share: engine::world::air_left(over), rage: 0.0 }
     }
 
     #[test]
@@ -308,12 +327,12 @@ mod tests {
 
     #[test]
     fn thunder_follows_its_flash() {
-        let (mut l, d) = (Look { heard: -1, ..Default::default() }, deep());
+        let (mut l, d) = (Look { heard: (-1, false), ..Default::default() }, deep());
         let (mut flashes, mut heard) = (0, Vec::new());
         let mut last = -1;
         for k in 0..60 * 120 {
             let t = 1000.0 + k as f64 / 60.0;
-            if let Some((n, since, p)) = l.struck(t, d, -700.0, 0.0) {
+            if let Some((n, since, p)) = l.struck(t, d, -700.0) {
                 assert!((0.0..STROKE_S).contains(&since) && p[2] < 0.0 && DVec3::from(p).length() < 2000.0);
                 flashes += (n != last) as i32;
                 last = n;
@@ -322,7 +341,27 @@ mod tests {
         }
         assert!((20..60).contains(&flashes), "{flashes} in two minutes");
         assert!((heard.len() as i32 - flashes).abs() <= 2, "{} heard of {flashes}", heard.len());
-        assert!(l.struck(1000.0, d, 5000.0, 0.0).is_none(), "none seen from space");
+        assert!(l.struck(1000.0, d, 5000.0).is_none(), "none seen from space");
+    }
+
+    /// Going in and out of the great storm cuts no flash off, and in it lightning strikes more often.
+    #[test]
+    fn its_lightning_changes_between_strokes() {
+        let (mut l, d) = (Look::default(), deep());
+        let (mut was, mut strokes) = (None, [0; 2]);
+        for k in 0..60 * 600 {
+            let t = k as f64 / 60.0;
+            let rage = ((t * 0.7).sin() > 0.0) as u8 as f64;
+            let raging = l.raging;
+            l.season(t, rage);
+            let now = l.struck(t, d, -700.0).map(|(n, since, p)| (n, since, p));
+            if raging != l.raging {
+                assert!([was, now].iter().flatten().all(|s| flicker(s.1) < 0.05), "a flash cut off at {t}");
+            }
+            strokes[l.raging as usize] += now.is_some_and(|s| s.1 < 1.0 / 60.0) as i32;
+            was = now;
+        }
+        assert!(strokes[1] > strokes[0] && strokes[0] > 20, "{strokes:?}");
     }
 
     #[test]
