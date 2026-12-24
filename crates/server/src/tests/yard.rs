@@ -727,3 +727,89 @@ fn cost_of_a_yard() {
     (0..400).for_each(|_| s.tick());
     println!("a tick with it under way: {:.2} ms", ms(t) / 400.0);
 }
+
+/// The yard's frame is solid (ADR 0659): boots hold to it, the tower beside the porch is climbed from its foot to the deck round its top, an arm
+/// is stood on, nobody is drawn back from it, there is air for the suit, and stepping off its edge one falls no further than a part under it holds.
+#[test]
+fn the_yards_frame_is_walked_and_climbed() {
+    use engine::phys::{self, Input, Player};
+    use engine::tether;
+    let (mut s, l, at, _) = in_orbit();
+    let t = tether::Tether::of(&s.world, at.body as usize).unwrap();
+    let y = tether::yard(&s.world, at, t.balance);
+    let across = y.up.cross(y.along);
+    let long = RULES.stages[0].yard as f64;
+    assert!(!s.world.frames.is_empty());
+    let parts = engine::yardframe::parts(&y, long);
+    let tower = parts.iter().find(|p| p.model == "yard tower").unwrap().at;
+    let over = |p: DVec3| (p - y.middle).dot(y.up);
+    // up the tower's outer side from any lane of it, W held: over its galleries' edges, and round the wide head's (on the berth's side a walk
+    // hangs from it: there one steers round)
+    for lane in -3..=3 {
+        let mut p = Player::at(tower + across * 14.0 + y.up * 3.85 + y.along * lane as f64, -across);
+        assert!(!phys::blocked(&s.world, p.pos), "on its walk's roof");
+        let mut top = 0.0f64;
+        for _ in 0..(60.0 / phys::DT) as usize {
+            phys::step(&s.world, &mut p, &Input { mv: [1.0, 0.0], fwd: (-across).as_vec3().to_array(), ..Default::default() }, phys::DT);
+            top = top.max(over(p.pos));
+        }
+        println!("lane {lane}: {top:.1} m up after a minute");
+        assert!(top > 38.0, "lane {lane}: {top}");
+    }
+    // stood on a deck or an arm it stays, a server's player too
+    let ribs: Vec<_> = parts.iter().filter(|p| p.model == "yard rib").collect();
+    assert_eq!(ribs.len(), 6);
+    let mut stood = 0;
+    for at in [tower + y.up * 45.0 - across * 6.0, ribs[0].at + ribs[0].way * 36.0 + y.up * 60.0, ribs[1].at + ribs[1].way * 38.0 + y.up * 60.0] {
+        // (down to the first part under it)
+        let Some(d) = (0..400).map(|k| k as f64 * 0.2).find(|d| phys::blocked(&s.world, at - y.up * *d)) else { continue };
+        let feet = at - y.up * (d - 0.25);
+        s.put(0, feet, y.along);
+        run(&mut s, 2.0);
+        let was = s.clients[0].phys.pos;
+        run(&mut s, 5.0);
+        let c = &s.clients[0];
+        assert!(c.phys.pos.distance(was) < 0.02 && was.distance(feet) < 3.0 && c.aired, "{:?}", chat(&l));
+        assert!(phys::up(&s.world, was).dot(y.up) > 0.9999);
+        stood += 1;
+    }
+    assert_eq!(stood, 3);
+    // one deep in a part (it came where they floated) walks out of it
+    let mut p = Player::at(tower + y.up * 12.0, across);
+    assert!((0..=16).all(|k| s.world.in_frame(p.pos + y.up * (0.25 * k as f64))));
+    for _ in 0..(20.0 / phys::DT) as usize {
+        phys::step(&s.world, &mut p, &Input { mv: [0.0, 1.0], fwd: across.as_vec3().to_array(), ..Default::default() }, phys::DT);
+    }
+    assert!(!phys::blocked(&s.world, p.pos), "{:?}", p.pos - tower);
+    // a ship goes through the frame, and so does who stands on it
+    let (stone, dims) = (BLOCKS.id("stone"), glam::IVec3::new(9, 9, 1));
+    let rot = glam::DQuat::from_mat3(&glam::DMat3::from_cols(y.along, y.up.cross(y.along), y.up));
+    let deck = tower + y.up * 12.0;
+    let mut cells = vec![stone; 81];
+    cells[0] = BLOCKS.id("cockpit");
+    // (a ship, not a wreck: debris has no deck)
+    let id = s.world.rigid.spawn(dims, cells, deck, rot, false);
+    s.world.rigid.get_mut(id).unwrap().shape();
+    s.world.rigid.decks.push(id);
+    let feet = deck + y.up * 0.51;
+    assert!(s.world.frames.hits(feet));
+    assert!(s.world.on_ship(feet), "aboard");
+    assert!(!phys::blocked(&s.world, feet));
+    let mut p = Player::at(feet, across);
+    (0..120).for_each(|_| { phys::step(&s.world, &mut p, &Input { fwd: across.as_vec3().to_array(), ..Default::default() }, phys::DT); });
+    assert!(p.pos.distance(feet) < 0.1, "{}", p.pos.distance(feet));
+    s.world.rigid.decks.retain(|d| *d != id);
+    // the berth and what is built round it stay free
+    for x in 0..long as i32 {
+        for w in [-20.0, 0.0, 20.0] {
+            for h in [2.0, 16.0, 30.0] {
+                let q = y.middle + y.along * (x as f64 + 7.5) + across * w + y.up * h;
+                assert!(!s.world.frames.hits(q), "{x} {w} {h}");
+            }
+        }
+    }
+    let t0 = std::time::Instant::now();
+    let q = y.middle + y.along * 30.0 + y.up * 1.5;
+    let n = (0..10_000).filter(|_| s.world.frames.hits(q) || s.world.frames.holds(q).is_some()).count();
+    println!("{:.2} us a look over the berth ({n})", t0.elapsed().as_secs_f64() * 100.0);
+}

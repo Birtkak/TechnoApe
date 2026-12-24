@@ -763,7 +763,9 @@ pub struct State {
     pub clicked: Option<((f32, f32), std::time::Instant)>,
     /// What the server's prospecting drills found (ADR 0475), and the only ore shown (`ore`; None: all).
     pub findings: Vec<Finding>,
-    /// The ships and the station as the server last told them (ADR 0608, `ToClient::Places`).
+    /// A drone console was in reach as the map opened.
+    pub(crate) console: bool,
+    /// The ships, the station and the camera drones as the server last told them (ADR 0608, `ToClient::Places`).
     pub places: Vec<engine::ship::Place>,
     /// The satellites up as the server last told them ([draft], `ToClient::Satellites`); where each is follows from the clock.
     pub sats: Vec<engine::orbit::Sat>,
@@ -819,6 +821,7 @@ impl State {
         let view = View { cx: 0.0, cy: 0.0, r: 1.0, lat: 0.0, lon: 0.0 };
         let n = rows.len();
         State {
+            console: false,
             slots,
             pictures: std::sync::mpsc::channel(),
             asked: vec![false; n],

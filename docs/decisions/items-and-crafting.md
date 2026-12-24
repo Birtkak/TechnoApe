@@ -3214,3 +3214,11 @@ Rejected: a hangar inside the hull (a door 6 m wide to fly through by hand, and 
   chest, belt and save. They differ in that they do not burn. Open: more room for the dearer ones.
 - `dev generator` (3513): 10 MW steady, in creative and by `/give` only; no recipe.
 - `transformer` is now `pole transformer` (`was` keeps saves and commands): beside the `grid transformer` nobody could tell which was which.
+
+### The yard's frame is solid (ADR 0659, 2026-12-24)
+The arms, gangways, tower, hub, braces and wings round a yard were pictures one walked through. `engine::yardframe`.
+- **The painted boxes are the walls:** the same `data/models/yard *.toml` that are drawn, turned as they are drawn, so what is seen is what is met and no second list has to be kept.
+- **Boots hold to it:** within 4 m over a part, or beside one, down is the yard's floor at full weight, and there is air for the suit. Nobody on it is drawn back to the yard.
+- **Walking into a part climbs it**, as a ladder does, and an edge overhead is gone round. No ladders had to be painted, and nobody is stuck under an arm.
+- Only players meet it, and not one aboard a ship: ships pass through and take their passengers along, as dropped things and robots do; blocks may be set in it, and what moves by the clock (cranes, trolleys, the elevator's ring stations) is not solid.
+Rejected: blocks for the frame (some hundred thousand more in the yard's body, and none of its slanted arms); physics bodies (they would have to be held in orbit, and hit ships as they leave).

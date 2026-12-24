@@ -39,6 +39,7 @@ mod commands;
 mod piles;
 mod chests;
 mod wreck;
+mod stage;
 mod cutter;
 mod factory;
 mod farm;
@@ -81,6 +82,7 @@ mod fire;
 mod tiles;
 mod water;
 mod melts;
+mod launches;
 mod leaves;
 mod replay;
 mod devtools;
@@ -380,6 +382,10 @@ struct Client {
     /// The factory overview it has open (ADR 0592, `ToServer::Factory`): on which body, None the nearest; and the tick it was last told.
     factory: Option<Option<u16>>,
     factory_told: u64,
+    /// The same of the launches (`launches`), and the gantry looked at.
+    launches: Option<Option<Block>>,
+    launches_told: u64,
+    launches_due: bool,
     /// The body whose air its map shows (`ToServer::FarSky`), and the world time of the air it was last sent.
     far_sky: Option<usize>,
     far_told: Option<f64>,

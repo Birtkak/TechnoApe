@@ -8,6 +8,7 @@ mod dials;
 mod ships;
 mod sites;
 mod airships;
+mod launches;
 mod liftoff;
 mod spectator;
 mod starts;

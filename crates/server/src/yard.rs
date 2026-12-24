@@ -193,7 +193,7 @@ impl Server {
                 let far = (l - l.clamp(DVec3::ZERO, r.dims.as_dvec3())).length();
                 l.z < o.z as f64 - UNDER && far < LOST || (ASIDE..LOST).contains(&far)
             };
-            let fell: Vec<usize> = (0..self.clients.len()).filter(|&i| { let c = &self.clients[i]; !c.spectator && !c.creative && c.vitals.dead.is_none() && c.seat.is_none() && !c.rides && off(c) && self.world.rigid.deck(c.phys.pos).is_none() }).collect();
+            let fell: Vec<usize> = (0..self.clients.len()).filter(|&i| { let c = &self.clients[i]; !c.spectator && !c.creative && c.vitals.dead.is_none() && c.seat.is_none() && !c.rides && off(c) && self.world.frames.holds(c.phys.pos).is_none() && self.world.rigid.deck(c.phys.pos).is_none() }).collect();
             let (to, look) = (r.to_world(o.as_dvec3() + STAND), r.rot * DVec3::X);
             for i in fell {
                 self.put(i, to, look);
@@ -204,7 +204,7 @@ impl Server {
 
     /// Whether whoever stands at `p` is on a yard's air: a hose from it feeds the suit.
     pub(super) fn yard_air(&self, p: DVec3) -> bool {
-        self.lifters.yards.values().any(|y| self.world.rigid.get(y.body).is_some_and(|b| { let l = b.to_local(p); l.cmpge(DVec3::splat(-UNDER)).all() && l.cmple(b.dims.as_dvec3() + UNDER).all() }))
+        self.world.frames.holds(p).is_some() || self.lifters.yards.values().any(|y| self.world.rigid.get(y.body).is_some_and(|b| { let l = b.to_local(p); l.cmpge(DVec3::splat(-UNDER)).all() && l.cmple(b.dims.as_dvec3() + UNDER).all() }))
     }
 
     /// Where one who comes up to the yard of the elevator at `b` stands, and which way they look.
