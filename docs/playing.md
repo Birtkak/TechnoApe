@@ -863,6 +863,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - **Ice volcanoes**: red dots, as Venus's vents, with slush for lava. `/erupt` and `/erupt go` work there.
 - **Fuel works** (beside a lake; ice and 16 empty canisters make 16 of rocket fuel) and **plastic works** (2 soot sand make 32 plastic).
 - `murk=0` leaves Titan's and Venus's haze out, `jets=0` the drawn jets and geysers.
+- Asteroids drift by on every long trip: thick between Mars and Jupiter and past Neptune, a few everywhere else. They are scenery: a ship goes through
+  them. Pictures: `run=stand trip=Terra,Jupiter,540 yaw=35` looks out of a fusion ship 540 s into that crossing (yaw 0: ahead); `rocks=0` leaves them
+  out, `rocks_speed=` shows them as from a ship that fast (m/s).
 - Many pictures of one load: `run=stand stops=<file> shot=out/x.png`, a line a picture: `name body=17 at=x,y,z eye=4 pitch=-4 yaw=90 sun=30
   settle=6`; what a line leaves out stays as before. `sun=` picks the time by the sun's height; `over=saturn,14,90` picks the place, where that
   world stands 14 degrees up (`over=sun,...` the sun, `over=magnet,75` the stand's own northern magnetic pole, the side counted from midnight); `over=saturn,14,sun`

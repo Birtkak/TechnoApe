@@ -123,7 +123,7 @@ impl App {
     /// Everything seen, into `enc`: the world unless the map covers it, then the screen.
     pub(super) fn draw_scene(&mut self, enc: &mut wgpu::CommandEncoder, ts: &Stamps, lists: &Lists, s: &Scene) {
         // the map covers the whole screen with its own picture: the world behind it is not drawn
-        let map_only = map_hides_world(self.menu, self.args.get("hud", 1) == 1, self.args.get("map_world", 0) != 0);
+        let map_only = self.map_only();
         let gas = self.fx_n..self.fx_n + if s.in_lava { 0 } else { self.gas_fx_n };
         if map_only {
             // the light's history would otherwise carry the world from before the map into its first frame after
@@ -331,6 +331,10 @@ impl App {
             models(&mut rp, &gpu.model_pipeline);
         } else {
             models(&mut rp, &gpu.model_pipeline_one);
+        }
+        // the rocks between the worlds, over the sky (`rocks=0`: none, to compare; it leaves its own bind group, so last)
+        if !bare {
+            self.rocks.draw(&mut rp, &gpu.rocks);
         }
         drop(rp);
         // the kept shadows this picture's strewn pixels asked for, traced for the next (`sk_trace`; none asked, no groups)

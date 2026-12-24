@@ -33,6 +33,7 @@ mod globe;
 mod carts;
 mod robots;
 mod blueprint;
+mod rocks;
 mod cranes;
 mod cutter;
 mod grapple;
@@ -1281,6 +1282,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sky: Default::default(),
         far_sky: Default::default(),
         fall: Default::default(),
+        rocks: Default::default(),
         deep: Default::default(),
         burning: Default::default(),
         vitals: (engine::vitals::MAX, engine::vitals::MAX),
