@@ -1095,9 +1095,9 @@ mix = { n2 = 1.0 }
 
 # a thin haze low over the ice, what the sun makes of its methane (Voyager 2, 1989)
 [body.haze]
-colour = [0.75, 0.88, 1.0]
+colour = [0.62, 0.8, 1.0]
 high = 0.012
-much = 0.3
+much = 0.17
 
 # a dark, boxy moon close in
 [[body]]
