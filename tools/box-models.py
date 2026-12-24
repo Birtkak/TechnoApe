@@ -971,7 +971,7 @@ def wings(k):
         for q in range(3):
             x = 16 + side * (3 + 4 * q)
             k.box((x - 2, 5 - q, 15 + 0.2 * q), (4, 21 + 2 * q, 1), "stained ice", 2, turn=[0.0, 0.0, side * -4.0 * q])
-            k.box((x + side * 1.5 - 0.5, 4 - q, 14.8 + 0.2 * q), (1, 23 + 2 * q, 2), "alumina rich", 5, turn=[0.0, 0.0, side * -4.0 * q])
+            k.box((x + side * 1.7 - 0.5, 4 - q, 14.8 + 0.2 * q), (1, 23 + 2 * q, 2), "alumina rich", 5, turn=[0.0, 0.0, side * -4.0 * q])
 
 
 MODELS = {

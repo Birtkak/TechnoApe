@@ -78,6 +78,8 @@ struct Globals {
     gas2: vec4f,
     // the gas giants, the farthest first (shader_sky_fx.wgsl `giant`)
     giants: array<Giant, 4>,
+    // the haze and closed deck of the nearest world that has them, as post.wgsl `murk` (shader_water.wgsl `under_murk`)
+    murk: array<vec4f, 6>,
     // the wind seas (ADR 0255, gpu.rs `Globals::waves`), by slot: x its gravity, y its cells a face edge, z its first
     // layer in `waves_t` (ADR 0359), w 1 once a cell came and it holds layers
     waves: array<vec4f, MAX_BODIES>,

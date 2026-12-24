@@ -510,6 +510,33 @@ fn luna_in(p: vec3f, d: vec3f, body: u32) -> vec3f {
 
 @fragment
 fn fs_water(i: WOut) -> @location(0) vec4f {
+    return under_murk(i.rel, water_look(i));
+}
+
+// what `c`, blended over the composite, is behind the haze and the closed deck of Titan's or Venus's air (murk.wgsl, which laid them on
+// the ground under it already): fainter by what they let through, so what lies there shows in its place.
+// shortcut: the deck as its mean, not its billows; no lake is seen through one
+fn under_murk(rel: vec3f, c: vec4f) -> vec4f {
+    if (g.murk[2].w <= 0.0) { return c; }
+    let ctr = g.murk[0].xyz;
+    let ground = g.murk[0].w;
+    let far = length(rel);
+    let eye = length(ctr);
+    let at = length(rel - ctr);
+    // (metres of the way that lie over the deck's foot, and in the deck)
+    let climb = max(eye - at, 0.1);
+    let over = far * clamp((eye - ground - g.murk[3].x) / climb, 0.0, 1.0);
+    let decked = min(over, far * (g.murk[3].y - g.murk[3].x) / climb);
+    let foot = ground + g.murk[4].x;
+    let ha = max(min(eye, ground + g.murk[3].x) - foot, 0.0) / g.murk[3].z;
+    let hb = max(at - foot, 0.0) / g.murk[3].z;
+    let mean = select((exp(-ha) - exp(-hb)) / (hb - ha), exp(-0.5 * (ha + hb)), abs(hb - ha) < 0.02);
+    let tr = exp(-g.murk[2].w * mean * (far - over) - 0.05 * decked);
+    let glow = g.murk[2].rgb * (0.88 + 0.4 * pow(max(dot(rel / max(far, 0.01), normalize(g.sun_pos.xyz)), 0.0), 3.0));
+    return vec4f(c.rgb + water_out(glow, 1.0).rgb * (1.0 - tr), c.a * tr);
+}
+
+fn water_look(i: WOut) -> vec4f {
     // a pixel's footprint on the water in metres, before any branch (derivatives need uniform control flow)
     let foot = max(length(fwidth(i.grid.xy)) * g.jit.z, 1e-4);
     if ((i.side & 4u) != 0u) {
