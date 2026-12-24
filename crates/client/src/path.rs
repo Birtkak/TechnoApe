@@ -266,7 +266,9 @@ pub(crate) fn draw(app: &App, p: &mut Paint, vp: &Mat4, eye: DVec3) {
     // (on a dark edge, or it is lost before the lit ground)
     for dark in [true, false] {
         for &(k, a, z) in &pieces {
-            let shows = ((dots[k].distance(x) - FROM) / (FULL - FROM)).clamp(0.0, 1.0) as f32;
+            // (come round again it ends well behind the ship: there a second line beside the first said nothing)
+            let (from, full) = if k > n / 2 { (FULL, 5.0 * FULL) } else { (FROM, FULL) };
+            let shows = ((dots[k].distance(x) - from) / (full - from)).clamp(0.0, 1.0) as f32;
             if shows <= 0.0 || a == z {
                 continue;
             }
