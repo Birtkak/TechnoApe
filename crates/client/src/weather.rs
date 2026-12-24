@@ -570,6 +570,10 @@ impl Fall {
             // shortcut: heard in the head (a row reaches 200 m at most), louder near; from the strike's way when
             // a row can reach kilometres
             audio.play("thunder", None, (1.6 - far / 1500.0).clamp(0.4, 1.5) as f32, 1.0, false);
+            // (close by it cracks before it rolls, as under a gas giant's clouds)
+            if far < 500.0 {
+                audio.play("thunder.near", None, (1.3 - far / 600.0) as f32, 1.0, false);
+            }
         }
         let since = now - self.flash.0;
         if !(0.0..0.7).contains(&since) {

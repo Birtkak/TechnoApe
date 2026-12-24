@@ -274,7 +274,7 @@ impl App {
                             if v != Vec3::ZERO {
                                 self.fx.play(fx::id("cargo shot"), &fx::At { v: v * SHOT_V, p: a.p + v * 0.6, ..a }.flung());
                                 self.audio.play("cable.melt", p, 1.0, 0.7, false);
-                                self.audio.play("boiler.burst", p, 0.6, 1.8, false);
+                                self.audio.play("driver.shot", p, 0.6, 1.8, false);
                             } else {
                                 self.fx.play(fx::id("cargo caught"), &fx::At { p: a.p + a.axes[0] * 6.0, ..a });
                                 self.audio.play("land", p, 1.0, 0.7, false);
@@ -331,7 +331,7 @@ impl App {
                                 self.fx.start_scaled("impact fireball", &here, 0.6, fire);
                             }
                             let loud = crate::liftoff::crash_loud(*speed, far);
-                            self.audio.play("boiler.burst", Some(self.world.block_centre(*at)), 1.0, 0.7, false);
+                            self.audio.play("ship.crash", Some(self.world.block_centre(*at)), 0.5 + 0.5 * (*speed / 60.0).min(1.0), 1.0, false);
                             self.audio.play("thunder", None, loud, 0.6, false);
                             self.liftoff.crashed(loud, Instant::now());
                         }

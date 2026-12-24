@@ -10,7 +10,7 @@ use crate::rows;
 use crate::shell::Flags;
 use crate::sound::{self, Card, Layer, Sound, STARTS};
 use crate::wall::Wall;
-use client::audio::{self, chain, chain::STEPS, Audio, Bank, Bus, Row, RATE};
+use client::audio::{self, chain, chain::STEPS, Audio, Bank, Row, RATE};
 use eframe::egui::{self, Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -795,10 +795,9 @@ impl Sounds {
             return;
         }
         let y = if self.in_cave { cave(x) } else { x.to_vec() };
-        let (bus, reach) = self.row.as_ref().map_or((Bus::World, 24.0), |r| (r.bus, r.reach));
         let a = self.audio.get_or_insert_with(Audio::for_audition);
         a.hush();
-        a.audition(&y, bus, self.distance, reach, if self.in_cave { 0.3 } else { 0.0 });
+        a.audition(&y, self.row.as_ref(), self.distance, if self.in_cave { 0.3 } else { 0.0 });
     }
     fn play(&mut self, app: &App) {
         if let Some(t) = self.takes.get(self.take).cloned() {
