@@ -2096,6 +2096,33 @@ fn a_ship_draws_its_legs_up_and_lands_on_them() {
     assert_eq!((legs("landing leg"), legs("landing foot"), legs("ladder")), (2, 2, 2));
 }
 
+/// `/stage pad` seats its player in a ship that is ready to go: a tap of jump, the count, and it climbs.
+#[test]
+fn a_ship_ready_to_lift_off_is_staged() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+    let (_, air) = on_land(&s);
+    s.clients[0].phys.pos = s.world.block_centre(air);
+    for line in ["/playmode creative", "/stage pad"] {
+        l.send(ToServer::Chat(line.into()));
+        run(&mut s, 0.3);
+    }
+    let up = |s: &Server| s.world.altitude(s.world.rigid.get(s.ships[0].body).unwrap().pos);
+    let ground = up(&s);
+    run(&mut s, 3.0);
+    assert!((up(&s) - ground).abs() < 0.5 && s.ships[0].pilot == Some(s.clients[0].player.id), "it waits for its pilot");
+    for jump in [true, false] {
+        l.send(ToServer::Input(Input { jump, ..Default::default() }));
+        run(&mut s, 0.3);
+    }
+    run(&mut s, 25.0);
+    assert!(up(&s) > ground + 15.0, "{} m from {ground}: {:?}", up(&s), drain(&l).iter().filter_map(|m| m.told()).collect::<Vec<_>>());
+}
+
 /// `/stage` puts its player straight into a flight: one that goes round, one that comes down, one turned by hand; and lets a ship crash ahead of who looks on.
 #[test]
 fn a_flight_and_a_crash_are_staged() {

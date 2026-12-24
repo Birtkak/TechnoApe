@@ -18,6 +18,9 @@ const TILE: f32 = 34.0;
 const GAP: f32 = 4.0;
 /// The ball's foot over the screen's: clear of the health and hunger bars and the core's sign over them.
 const FOOT: f32 = 172.0;
+/// How high over the screen's foot the ball and its words end, and how far they reach to a side.
+const TOP: f32 = FOOT + 2.0 * R + 24.0;
+const WIDE: f32 = R + 16.0;
 /// The holds' foot: they stand where the hotbar does, which a hand-flown ship puts away, as its number keys are theirs.
 const HOLDS_FOOT: f32 = 22.0;
 
@@ -110,10 +113,20 @@ fn draw(p: &mut Paint, hold: Option<Hold>, rot: DQuat, nose: DVec3, v: DVec3, up
     }
 }
 
+/// Whether text from the left that ends at `right` comes under the ball on a screen `w` px wide.
+fn reaches(w: f32, right: f32) -> bool {
+    w / 2.0 - WIDE - 8.0 < right
+}
+
 impl App {
     /// Whether this player turns a ship by hand.
     pub(crate) fn steers(&self) -> bool {
         self.helm.is_some_and(|h| h.steer.is_some())
+    }
+
+    /// How high the closed chat must end to stay off the ball on a screen `w` px wide: on a narrow one it ran over it.
+    pub(crate) fn ball_lift(&self, w: f32) -> Option<f32> {
+        (self.steers() && reaches(w, crate::hud::chat_right())).then_some(crate::hud::chat_over(TOP + 8.0))
     }
 
     pub(crate) fn ball_draw(&self, p: &mut Paint) {
@@ -142,11 +155,14 @@ mod tests {
                 assert!((share(&p) - sky).abs() < 0.03, "{rot}: {}", share(&p));
                 let (top, foot) = p.out.iter().fold((f32::MAX, 0.0f32), |(a, b), r| (a.min((1.0 - r.xy[3]) / 2.0 * h), b.max((1.0 - r.xy[1]) / 2.0 * h)));
                 assert!(top >= crate::ways::UNDER_STRIP && foot <= h - HOLDS_FOOT + 2.5, "{w} x {h}: {top} to {foot}");
+                assert!(top >= h - TOP, "the chat ends over it: {top} of {h}");
                 assert!(p.out.len() < 400, "{}", p.out.len());
             }
         }
         assert!(HOLDS.iter().all(|h| sign(*h).0.iter().all(|r| r.len() == 7) && hud::text_width(h.name()) < 260.0));
         assert!(hud::text_width(ITSELF) < 260.0);
+        // the chat ran over it at 1280, and has room beside it at 1920
+        assert!(reaches(1280.0, hud::chat_right()) && !reaches(1920.0, hud::chat_right()));
     }
 
     /// While the computer flies no hold is lit: it said "Prograde" while the ship braked the other way.

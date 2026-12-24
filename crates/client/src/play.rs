@@ -3925,6 +3925,7 @@ impl App {
             // (nor does it run under what the tool in hand looks for, on a narrow screen)
             let under = self.seeking().filter(|_| !self.looking && self.scope.is_none()).is_some_and(|(_, set)| sought(lw, set).2 - 8.0 < hud::chat_right());
             let lift = if under { lift.max(hud::chat_over(SOUGHT_UP + 8.0)) } else { lift };
+            let lift = self.ball_lift(lw).map_or(lift, |l| lift.max(l));
             (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll, lift);
         }
         // a vote, for a minute or till answered (bugs/2026-11-30_20-11-03)
