@@ -517,6 +517,7 @@ impl App {
         self.exhaust(now);
         self.vents_play();
         self.quakes_play();
+        self.ocean_play();
         self.leaks(now);
     }
 

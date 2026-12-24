@@ -2227,7 +2227,7 @@ title = "Ice borer"
 question = "There is a sea under your feet. How do you get to it?"
 text = "Set an ice borer (30,000 W) on the broken ground, a chest behind it. It melts a shaft of 3 by 3 straight down, up to 64 m, through ice only. When it breaks into the sea the water rises in the shaft and freezes over at the top: step in quickly, or melt your way back."
 known_by = ["have:ice borer"]
-points_at = ["vent-sulfide"]
+points_at = ["vent-sulfide", "diving-craft"]
 group = "machines"
 at = [1, 0]
 
@@ -2252,6 +2252,49 @@ known_by = ["have:belt suit"]
 points_at = ["io-landing"]
 group = "gear"
 at = [3, 0]
+
+# Europa's sea (crates/engine/src/depths.rs, crates/server/src/europa.rs).
+[[entry]]
+name = "diving-craft"
+age = "Europa"
+title = "Diving craft"
+question = "You found a sea with no top and no shore. Who swims it first?"
+text = "Lower a diving craft down a hole of 3 by 3 and get in; a friend can take the other seat, and there is air for both. Jump goes up, crouch goes down, and its claws take what you look at. Mind the scale at your left: past the amber the steel hull creaks, past 40 m the sea crushes it. Hold it up against the ice and it melts its way up."
+known_by = ["have:diving craft"]
+points_at = ["hot-vent", "nacre"]
+group = "gear"
+at = [1, 1]
+
+[[entry]]
+name = "hot-vent"
+age = "Europa"
+title = "A base by the hot vent"
+question = "Black smoke rises from the floor of the sea, and things crowd round it to keep warm. Would you?"
+text = "Set a vent turbine within 2 blocks of a black chimney: it makes 300,000 W, day and night, and turbines at one vent share. Build a closed room beside it with a habitat air unit in its wall and an oxygen tank in the unit. The unit pumps the room dry and fills it with air. Go in and out by two doors, one always shut."
+known_by = ["have:vent turbine"]
+points_at = ["ice-closes"]
+group = "machines"
+at = [2, 1]
+
+[[entry]]
+name = "ice-closes"
+age = "Europa"
+title = "The ice closes"
+question = "The ice over your head creaks and shifts. Will the way out still be there?"
+text = "When an icequake shakes Europa hard, holes dug through her ice grow shut. Line the walls of your hole with blocks of any kind and it stays open. If you are caught below, press the diving craft up against the ice until it melts, or dig from a ladder."
+known_by = ["at:Europa", "have:diving craft"]
+group = "space"
+at = [3, 1]
+
+[[entry]]
+name = "nacre"
+age = "Europa"
+title = "Mother-of-pearl"
+question = "Some shells down there are crushed by nothing. What are they made of?"
+text = "Trenches drop from the floors of the wide halls. Pearl shells grow round the vents deeper than 45 m, so put titanium plating round your diving craft first: it holds to 80 m. Nacre pressed on titanium holds at any depth, and nacre hull is the one ship's wall no meteoroid gets through. The biggest shells lie at the very bottom, with your lamps the only light. If the small lights go out, stay calm and stay still."
+known_by = ["have:nacre"]
+group = "metal"
+at = [1, 2]
 
 [[entry]]
 name = "io-landing"

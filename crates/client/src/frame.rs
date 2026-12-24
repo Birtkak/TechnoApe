@@ -221,20 +221,22 @@ impl App {
         // film= (bench.rs `Film`): a frame a tick of the film, so the frame thread waits for the next tick here
         let film_fps: f64 = a.get("film_fps", 30.0);
         let filming = a.0.contains_key("film") && self.loaded_at.is_some();
-        if let Some(l) = self.loaded_at.filter(|_| filming) {
+        // (film_step=1: every frame a tick, however long it took: an even film from a machine that is slow)
+        let stepped = filming && a.get("film_step", 0) == 1;
+        if let Some(l) = self.loaded_at.filter(|_| filming && !stepped) {
             let wait = (self.film_tick + 1) as f64 / film_fps - l.elapsed().as_secs_f64();
             if wait > 0.0 {
                 std::thread::sleep(Duration::from_secs_f64(wait));
             }
         }
         let now = Instant::now();
-        let dt = (now - self.last_frame).as_secs_f64();
+        let dt = if stepped { 1.0 / film_fps } else { (now - self.last_frame).as_secs_f64() };
         let between = self.frame_end.map_or(0.0, |e| (now - e).as_secs_f64());
         self.last_frame = now;
         let t = self.loaded_at.map(|l| (now - l).as_secs_f64()).unwrap_or(0.0);
         // (and the run's time is the tick's own, not when its frame came: the camera's moves are even)
         let t = if filming {
-            self.film_tick = (t * film_fps) as u64;
+            self.film_tick = if stepped { self.film_tick + 1 } else { (t * film_fps) as u64 };
             self.film_tick as f64 / film_fps
         } else {
             t
@@ -484,7 +486,8 @@ impl App {
         // surfaces from inside, glass, clouds, aurora are left out.
         let fog = eye_fog(&self.world, p.pos);
         let in_lava = fog < 0.0;
-        let deep_light = 0.04 + 0.96 * day;
+        // (no day comes through kilometres of ice)
+        let deep_light = if fog == crate::ocean::FOG { crate::ocean::LIGHT } else { 0.04 + 0.96 * day };
         let tune = (
             crate::settings::bounce_on(&self.settings),
             [fill.x, fill.y, fill.z, self.settings.get(S::Brightness) as f32],
@@ -689,7 +692,7 @@ impl App {
         let held = (self.drone.is_none() && self.avatar.is_none() && hand_shown(self.run == "play", self.hammer, false, self.home(), self.menu) && cf < self.world.bodies.len())
             .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u16, eye.pos, eye.fwd, eye.up))).flatten().or_else(|| self.drone_lamp(cf, &eye));
         let others_held = crate::gpu::others_lamps(&self.world, &self.globe.others, self.globe.id);
-        let others: Vec<_> = others_held.iter().map(|o| o.1).chain(self.rover_lamps()).collect();
+        let others: Vec<_> = others_held.iter().map(|o| o.1).chain(self.rover_lamps()).chain(self.ocean.lamps()).collect();
         // a held lamp's rays pass through its holder's body (ADR 0119): its place in the proxies plus one
         let holders: Vec<(DVec3, f32)> = held.iter().map(|h| (h.1, crate::proxy::holder(&proxies, self.globe.id))).chain(others_held.iter().map(|o| (o.1 .1, crate::proxy::holder(&proxies, o.0)))).collect();
         // (`lamps=0`: none, to measure what they cost)
@@ -1423,7 +1426,7 @@ pub(crate) fn eye_fog(world: &World, eye: DVec3) -> f32 {
     if world.lava_at(eye) {
         -LAVA_FOG
     } else if world.water_surface(eye).is_some() {
-        WATER_FOG
+        if engine::depths::at(world, eye).is_some() { crate::ocean::FOG } else { WATER_FOG }
     } else if world.fluid_at(eye).is_some_and(|k| engine::fluids::FLUIDS.kind("methane") == Some(k)) {
         METHANE_FOG
     } else {

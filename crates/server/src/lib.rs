@@ -64,6 +64,7 @@ mod cooling;
 mod wind;
 mod lifts;
 mod jupiter;
+mod europa;
 mod luna;
 mod elevator;
 mod balloons;
@@ -527,6 +528,10 @@ struct Client {
     aboard: Option<DVec3>,
     /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
     aired: bool,
+    /// Told that the water is near what its suit holds (`engine::depths`).
+    pressed: bool,
+    /// Until this tick a second press gets out of a craft too deep for the suit (`rovers`).
+    leaps: u64,
     /// Sinking in a gas planet's air: the last deck of cloud it was told of, and whether its suit creaks (`tick::deeper`).
     deep: Option<(Option<usize>, bool)>,
     /// The tick it last used a cockpit on the ground or a fuel tank ([draft], `ships`): walking a hull is work, so twice a second at most.
@@ -625,6 +630,8 @@ pub struct Server {
     /// Water creative put in and took out, in units: what flowing never changes (`water_ledger`).
     made: i64,
     removed: i64,
+    /// The start of the icequake whose closing holes players were told of (`europa`).
+    sealed: f64,
     /// Fluid poured from a bucket that is still falling (bug 2026-12-09: it was on the ground at once): the tick it
     /// lands, the cell poured into, its units and kind. Water in the air is booked as `removed` until it lands.
     /// shortcut: a save or a stop while it falls loses it (booked, so the ledger holds); kept in the save if that is felt

@@ -209,7 +209,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   viewpoint is the same picture however long its load took, and `flow=0` holds the local server's water still (no step, no fall), so a
   view's shore is too (all three on every line of `tests/views/views.txt`).
 - Filming (footage at the window's size, where `gif=` is a 480 px clip): `film=out/x.mp4` on any run (`film_fps=30`,
-  `film_from=S`, `film_enc="-c:v h264_nvenc ..."`, `ffmpeg=path`), `hud=0` without the outline, the HUD and the menus;
+  `film_from=S`, `film_step=1` for one frame a tick on a slow machine, `deep=S` for the large one under Europa's ice S seconds in, `film_enc="-c:v h264_nvenc ..."`, `ffmpeg=path`), `hud=0` without the outline, the HUD and the menus;
   a stand run's camera moves with `yaw2=`, `pitch2=`, `eye2=` (end values), `move=ahead,right` (metres) and `ease=1`.
   The run's last stderr line says how many frames it wrote and how many ticks had none. Film at 1920 x 1080.
 - The water's budget (ADR 0468): `technoape-server water_cap=60000`
@@ -298,6 +298,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   of its two ringed basins, frost at the poles; nothing grows. In worlds of generation 38 on, shocked iron (iridium) lies 8 to
   26 m under those pale floors. `run=stand body=4 at=-1,0,0
   look=jupiter` stands under the giant (`at=1,0,0` the far side); `report=1` prints a `callisto` section.
+- Europa's sea (worlds of generation 38 on; her trenches from 40): `/goto europa`, `/give diving craft` and put it in the water or down a hole of 3 by 3.
+  Walk keys swim, jump goes up, crouch down, left click takes what you look at or else switches the lamps, right click gets out. The steel hull holds
+  40 m, titanium 80, nacre any depth. A space suit holds 25 m, a hard suit 150. A `vent turbine` within 2 blocks of a hot vent makes 300 kW; a closed room
+  with a running `habitat air unit` is pumped dry. An icequake over 0.15 strong closes unlined holes near it. `acts=<s>:deep one` in a trench deeper than 34 m
+  makes the large one come by now; else about once in five minutes.
 - Jupiter's other great moons (ADR 0646, block ids 3600 up; worlds of generation 38 on): `/goto io`, `/goto europa`, `/goto ganymede`. Her radiation
   belts give 7,000 mSv a day in the open on Io (sick in 5 minutes, dead in 20), 1,300 on Europa, 130 on Ganymede: two metres of ice or rock, or the belt
   suit, stop them. An ice borer on Europa's broken ground (30 kW, a chest behind it) reaches the sea some 10 m down; the shaft fills and freezes over.

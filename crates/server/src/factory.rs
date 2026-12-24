@@ -184,6 +184,8 @@ impl Server {
                     _ if !self.derrick_works(b) => Waits(Why::Done, 0),
                     _ => powered(share),
                 })
+            } else if crate::europa::is_turbine(m) {
+                Some(if engine::grotto::vent_by(&self.world, b, crate::europa::REACH).is_some() { Works } else { Waits(Why::NoVent, 0) })
             } else {
                 // any other by wire, while something is asked of it
                 share.filter(|_| counted(m)).map(|s| powered(Some(s)))

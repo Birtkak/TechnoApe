@@ -2169,3 +2169,42 @@ data/models/player drone body.toml
 data/models/player drone body.png
 data/models/drone arm.toml
 data/models/drone arm.png
+data/models/diving craft.toml
+data/models/diving craft.png
+data/models/titanium diving craft.toml
+data/models/titanium diving craft.png
+data/models/nacre diving craft.toml
+data/models/nacre diving craft.png
+data/models/hot vent.toml
+data/models/hot vent.png
+data/models/small vent.toml
+data/models/small vent.png
+data/models/tube worms.toml
+data/models/tube worms.png
+data/models/glow mat.toml
+data/models/glow mat.png
+data/models/sea lantern.toml
+data/models/sea lantern.png
+data/models/pearl shell.toml
+data/models/pearl shell.png
+data/models/great pearl shell.toml
+data/models/great pearl shell.png
+data/models/vent turbine.toml
+data/models/vent turbine.png
+data/models/lantern jelly.toml
+data/models/lantern jelly.png
+data/models/glass fish.toml
+data/models/glass fish.png
+data/models/comb jelly.toml
+data/models/comb jelly.png
+data/models/deep one head.toml
+data/models/deep one head.png
+data/models/deep one body.toml
+data/models/deep one body.png
+data/models/deep one tail.toml
+data/models/deep one tail.png
+data/models/nacre.toml
+data/models/nacre.png
+data/models/nacre plate.toml
+data/models/nacre plate.png
+data/textures/nacre hull.png

@@ -200,7 +200,7 @@ pub const RISING_SEA: u8 = 39;
 pub const COUNTED_MASS: u8 = 39;
 /// The generation of the small moons' own ground (`bake::small`; hills of noise before, `bodies::Row::hills`), Callisto's spires
 /// (`bake::icy`), Rhea's cliffs, and formations of ice and stone standing on the airless worlds (`biomes::Shape::stone`);
-/// and the caves of the other worlds (`caves::hollows`).
+/// and the caves of the other worlds (`caves::hollows`), with the trenches under Europa's sea (`caves::Shape::Abyss`).
 pub const LANDMARKS: u8 = 40;
 /// The generation of worlds that turn, lean and crack as the real ones (the developer, 2026-12-24: "all moons and planets also get
 /// their relevant atmospheres, tectonics actions, magnetic field, rotation etc"): `bodies::Later`, and the
@@ -577,14 +577,14 @@ pub struct Foot {
     pub z: i32,
 }
 
-pub(crate) fn mix(mut x: u64) -> u64 {
+pub fn mix(mut x: u64) -> u64 {
     x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
     x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
     x ^ (x >> 31)
 }
 
 /// A number in 0..1 from a hash.
-pub(crate) fn unit(h: u64) -> f32 {
+pub fn unit(h: u64) -> f32 {
     (h >> 40) as f32 / (1u64 << 24) as f32
 }
 

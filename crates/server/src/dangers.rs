@@ -112,9 +112,9 @@ impl Server {
         let block = b.cell(at);
         let name = BLOCKS.get(block).map_or("hull", |d| d.name.as_str()).to_string();
         let mid = b.to_world(at.as_dvec3() + 0.5);
-        let holed = block != *dg::SHIELD_ID && engine::pipes::FACES.iter().any(|d| s.cabin.contains(&(at + *d)));
+        let holed = ![*dg::SHIELD_ID, *dg::NACRE_ID].contains(&block) && engine::pipes::FACES.iter().any(|d| s.cabin.contains(&(at + *d)));
         if !holed {
-            let line = if block == *dg::SHIELD_ID { "The meteor shield broke the meteoroid up.".into() } else { format!("The meteoroid hit the {name} outside the cabin: no leak.") };
+            let line = if block == *dg::SHIELD_ID { "The meteor shield broke the meteoroid up.".into() } else if block == *dg::NACRE_ID { "The meteoroid bounced off the nacre hull.".into() } else { format!("The meteoroid hit the {name} outside the cabin: no leak.") };
             self.tell_aboard(s, Tone::Info, "hull", &line);
             return Some(at);
         }

@@ -101,6 +101,7 @@ impl Alarm {
             Why::NoSun => "too little sun".into(),
             Why::NoMethane => "no liquid methane by it".into(),
             Why::NoGeyser => "no geyser under it".into(),
+            Why::NoVent => "no hot vent by it".into(),
             Why::Done => "nothing left to dig".into(),
             Why::Full | Why::Held => return None,
         })

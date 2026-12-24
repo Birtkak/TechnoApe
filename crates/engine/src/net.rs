@@ -726,6 +726,8 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
     match m {
         ToClient::Edits(v) => v.iter().all(|(b, m)| ok(b) && crate::blocks::BLOCKS.get(*m).is_some()),
         ToClient::Taken(v) => v.iter().all(|(b, _)| ok(b)),
+        // (a craft of a kind this build has: it is a place in a table)
+        ToClient::Rovers { seen, .. } => seen.iter().all(|s| (s.kind as usize) < crate::rover::KINDS.len()),
         ToClient::Piles(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Fires(v) | ToClient::Pots(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Belts { all, changed } => {

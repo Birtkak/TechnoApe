@@ -70,7 +70,7 @@ impl Server {
                     Kind::Lava => "Lava comes up here at times",
                     Kind::Sinks => "The crust sinks here at times",
                     Kind::Slips(_) => "The ground slips here at times",
-                    Kind::Cracks(_) => "The ice tears open here at times",
+                    Kind::Cracks(_) => "The ice cracks open here at times",
                 };
                 c.tell(Notice::new(Tone::Care, "vent", what, "Build outside the ring on the map"));
             }
@@ -128,7 +128,7 @@ fn warning(v: &Vent, far: f64, secs: f64) -> Notice {
         Kind::Lava => "A vent erupts",
         Kind::Sinks => "The crust sinks",
         Kind::Slips(_) => "The ground slips",
-        Kind::Cracks(_) => "The ice tears open",
+        Kind::Cracks(_) => "The ice cracks open",
     };
     let (tone, todo) = if far < v.reach { (Tone::Bad, "Leave its ring on the map now".to_string()) } else { (Tone::Info, format!("{far:.0} m from here. You are safe")) };
     Notice::new(tone, "vent", format!("{what} in {secs:.0} s"), todo)

@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 // The flags' bits, 31 down, and what is left: 12 to 14 are free. New parts take none: they go by name (`Save::named`).
-// A branch takes the lowest free one and strikes it here.
 
 /// A save of 21 or older holds a world of a generation no longer played (ADR 0470): refused unread, by its version.
 /// A save keeps the version it was read as until it is written again. 22 keeps every body's columns and map as a list
@@ -262,6 +261,9 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// What goes with the cells laid out by blueprints ([draft], `server::blueprint`), by name.
     #[serde(skip)]
     pub marks: crate::blueprint::Saved,
+    /// Which of the rovers are other craft, by id and item (`rover::KINDS`), by name.
+    #[serde(skip)]
+    pub crafts: Vec<(u32, String)>,
 }
 
 /// The heat each cube of rock has lost to wells, J, by its corner's key, and each air liquefier's tanks (nitrogen, oxygen, argon), units.
@@ -344,8 +346,8 @@ pub fn registry() -> Vec<(u16, String)> {
 impl<P, H> Save<P, H> {
     /// This save with `pieces` and `dev_heat` in place of its own (another version's layout).
     fn with<Q, D>(self, pieces: Q, dev_heat: D) -> Save<Q, D> {
-        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks } = self;
-        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks }
+        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts } = self;
+        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts }
     }
 }
 
@@ -933,6 +935,7 @@ impl<P, H> Save<P, H> {
         [
             part("alarms", &self.alarms),
             part("blueprints", &self.marks),
+            part("crafts", &self.crafts),
         ]
         .into_iter()
         .flatten()
@@ -952,6 +955,7 @@ impl Save {
             let got = match name.as_str() {
                 "alarms" => read(b, &mut self.alarms),
                 "blueprints" => read(b, &mut self.marks),
+                "crafts" => read(b, &mut self.crafts),
                 _ => Err("no part this build knows".into()),
             };
             if let Err(e) = got {

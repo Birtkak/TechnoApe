@@ -278,7 +278,7 @@ const NEW_CAVES: [&str; 17] = [
     "Venus 36585 fbd1069122fc2f36",
     "Mercury 1305 4e594052233515c0",
     "Io 2855 340c3711550de0ce",
-    "Europa 1352 7d106beb214f1ddf",
+    "Europa 1373 6af303d86c249344",
     "Ganymede 9159 3338928309b2641e",
     "Rhea 4895 77dbc9780bc6a6bd",
     "Titan 28288 da90560a0eb8a8fa",

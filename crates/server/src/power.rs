@@ -529,6 +529,9 @@ impl Server {
                         // (a geyser turbine by its share of the geyser it stands on, ADR 0652: `geysers`)
                         } else if crate::geysers::is_turbine(m) {
                             self.geyser_share(b)
+                        // (a vent turbine by its share of the hot vent it stands by: `europa`)
+                        } else if crate::europa::is_turbine(m) {
+                            self.vent_share(b)
                         } else if boilers.is_empty() {
                             self.shafts.drive(key(b)) as f64
                         } else {

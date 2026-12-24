@@ -1595,6 +1595,7 @@ impl App {
             // pitch:deg looks up or down, a scripted shot's aim (the mouse's look)
             a if a.starts_with("pitch:") => self.pitch = a[6..].parse::<f64>().map_or(self.pitch, |d| d.to_radians().clamp(-1.55, 1.55)),
             // the body turned by that many degrees (to the left), as the mouse turns it: a filmed walk aimed (ADR 0266)
+            "deep one" => self.ocean.film = true,
             a if a.starts_with("yaw:") => self.turn += a[4..].parse::<f64>().map_or(0.0, f64::to_radians),
             a if a.starts_with("scroll:") => self.scroll_by(a[7..].parse().unwrap_or(0)),
             a if a.starts_with("bind:") => self.bind_to(Bind::parse(&a[5..])),
@@ -2840,10 +2841,10 @@ impl App {
     pub(crate) fn fits(&self, th: &engine::clutter::Thing) -> bool {
         let row = &engine::clutter::CLUTTER[th.row];
         // (what a cut plant gives falls to the ground: bugs/2026-12-12_09-01-06)
-        row.kind == engine::clutter::Kind::Plant && row.item().is_some() || row.item().map_or(row.gives.is_none(), |(item, n)| {
+        !row.cave.as_ref().is_some_and(|c| c.rooted) && (row.kind == engine::clutter::Kind::Plant && row.item().is_some() || row.item().map_or(row.gives.is_none(), |(item, n)| {
             let mut slots = self.inv.clone();
             !engine::items::stacks(item, n as u32).any(|st| engine::items::give(&mut slots, st) > 0)
-        })
+        }))
     }
 
     /// A bucket in the hotbar slot in hand (ADR 0217): Some(true) an empty one, Some(false) a full one.
@@ -3631,7 +3632,7 @@ impl App {
         self.aim_cart = if idle { None } else { self.cart_aimed(p.pos, p.fwd) };
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
-        let thing = if self.blue.busy() || self.rover_in().is_some() || self.photo.is_some() || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
+        let thing = if self.blue.busy() || self.rover_in().is_some() && !self.dives() || self.photo.is_some() || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
         self.aim_thing = thing.filter(|(b, th)| self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
         let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());

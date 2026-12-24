@@ -821,6 +821,13 @@ block = "geyser turbine"
 kind = "dynamo"
 watts = 200000.0
 
+# The vent turbine: a dynamo with no shaft, turned by the hot water of a vent under Europa's ice it stands by (`server::vents_deep`). 300 kW with no
+# fuel (a taste default).
+[[machine]]
+block = "vent turbine"
+kind = "dynamo"
+watts = 300000.0
+
 # The rover's charger (ADR 0627, `server::rovers`): it draws only while a rover near it is not full (taste default).
 [[machine]]
 block = "rover charger"

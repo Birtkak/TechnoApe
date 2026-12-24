@@ -8204,6 +8204,39 @@ size = 2
 amount = 0.4
 metal = 0.2
 
+# Europa's sea (ids 3641 on): the turbine that sits by a hot vent (`server::vents_deep`), and a hull with mother-of-pearl over it, which no meteoroid
+# goes through (`server::dangers`).
+[[block]]
+id = 3641
+name = "vent turbine"
+model = "vent turbine"
+tip = ["Set it beside a hot vent under Europa's ice: 300 kW, day and night", "Turbines at one vent share its heat"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.78, 0.79, 0.80]
+colour2 = [0.73, 0.44, 0.27]
+pattern = "frame"
+metal = 0.5
+
+[[block]]
+id = 3642
+name = "nacre hull"
+tip = ["The strongest hull there is", "No meteoroid makes a hole in it", "As light as a ship hull"]
+hardness = 12.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.88, 0.86, 0.90]
+colour2 = [0.70, 0.74, 0.82]
+pattern = "tiles"
+metal = 0.0
+joins = true
+rim = 4
+grain = true
+
 # Ganymede's old crust: ice full of dust and clay.
 [[block]]
 id = 3620

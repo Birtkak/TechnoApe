@@ -73,6 +73,7 @@ mod report;
 mod telescope;
 mod drone;
 mod rovers;
+mod ocean;
 mod tethers;
 mod launches;
 mod landing;
@@ -1423,6 +1424,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         avatar: None,
         drones: Default::default(),
         rovers: Default::default(),
+        ocean: Default::default(),
         watch_sent: None,
         dev: Default::default(),
         sprint_latch: false,

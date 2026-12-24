@@ -533,7 +533,7 @@ impl Body {
         self.baked.as_ref().map_or(&[], |b| &b.vents)
     }
     /// The places its crust moves at (`quakes`): its marked areas, on the home its live volcanoes.
-    pub(crate) fn faults(&self) -> &[DVec3] {
+    pub fn faults(&self) -> &[DVec3] {
         self.baked.as_ref().map_or(&[], |b| &b.faults)
     }
     /// The scars on it (ADR 0351).
