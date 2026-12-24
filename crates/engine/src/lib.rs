@@ -26,6 +26,7 @@ pub mod blocks;
 pub mod breakup;
 pub mod bodies;
 pub mod belt;
+pub mod belts;
 pub mod boiler;
 pub mod caves;
 pub mod clutter;

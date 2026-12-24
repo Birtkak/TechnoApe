@@ -815,6 +815,8 @@ impl App {
             g.bodies[crate::rigid::EYE_SLOT] = b;
         }
         gpu.queue.write_buffer(&gpu.globals, 0, bytemuck::bytes_of(&g));
+        self.see_rocks(cf, p.pos, vp, &view.planes, sun, sun_light);
+        let gpu = self.gpu.as_ref().unwrap();
         self.slots.sweep(self.streamer.frame);
         lists.upload(gpu);
 

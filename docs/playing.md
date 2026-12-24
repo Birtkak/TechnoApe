@@ -781,6 +781,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   Enceladus's jets (south pole) fills empty tanks with water and needs no wire.
 - **Soot sand** from Titan's dunes gives plastic in the chemical reactor.
 - `murk=0` leaves Titan's and Venus's haze out, `jets=0` the drawn jets and geysers.
+- Asteroids drift by on every long trip: thick between Mars and Jupiter and past Neptune, a few everywhere else. They are scenery: a ship goes through
+  them. Pictures: `run=stand trip=Terra,Jupiter,540 yaw=35` looks out of a fusion ship 540 s into that crossing (yaw 0: ahead); `rocks=0` leaves them
+  out, `rocks_speed=` shows them as from a ship that fast (m/s).
 - Many pictures of one load: `run=stand stops=<file> shot=out/x.png`, a line a picture: `name body=17 at=x,y,z eye=4 pitch=-4 yaw=90 sun=30
   settle=6`; what a line leaves out stays as before. `sun=` picks the time by the sun's height; `over=saturn,14,90` picks the place, where that
   world stands 14 degrees up.

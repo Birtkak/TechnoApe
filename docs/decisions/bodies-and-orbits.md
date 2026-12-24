@@ -1037,6 +1037,19 @@ truth so it can be seen. Neptune: deep blue, a dark spot at 20 degrees south, th
 (`[body.deep]`): 1 bar at -197 and -201 C at the cloud tops, Neptune's equator blowing at 400 m/s, the fastest wind there is. Trips: Neptune 30 minutes by fusion and
 12 by antimatter (the developer's); Uranus 25 and 10 (a guess); a moon takes as long as its planet.
 
+### Rocks fill the space between the worlds, with places of their own ([draft], 2026-12-24)
+The developer's call: real belts of asteroids to fill out space, no names, no exact places, not on the map; mining "maybe, we will see".
+`data/belts.toml` (`engine::belts`) has the asteroid belt, Jupiter's two swarms, the Hildas, the Kuiper belt, and a few strays and centaurs, where
+the real ones are, in worlds that have the body each goes round with (generation 38 has them all). A rock's place, size, shape and turn follow from the world's
+seed and its number (`Id`: belt, class, room), so everyone sees the same one, nothing is saved or sent, and one can later be landed on or mined.
+Far denser than the real thing, or nobody would ever see one. Scenery: nothing meets them, one that the eye comes right up to shrinks away, and none
+stands nearer to a world than its moons and the ships round it go. The meteoroids that strike a ship (ADR 0610) are something else.
+A crossing goes at up to thousands of km/s, where a rock of a real size (up to 384 m in radius, 1.5 km past Neptune) is gone within one picture.
+So rocks stand in classes, each four times as large and as far apart as the one before, and what shows is the class that passes slowly enough to
+be watched: aboard a fast ship rocks of many km, beside a slow one those really there. In empty space nothing tells the two apart.
+Rejected: only real sizes (flashes, seen in the numbers); rocks that travel along with the ship (no place of their own to mine).
+Open: they cast no shadow, and the drone and the telescope see them as the eye does.
+
 ## No longer holds
 
 - (2026-12-23) The gas giant's cloud tops held a player and what was dropped as a floor (0174's step 6a), until the dive was built.

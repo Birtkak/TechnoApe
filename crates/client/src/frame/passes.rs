@@ -331,6 +331,10 @@ impl App {
         } else {
             models(&mut rp, &gpu.model_pipeline_one);
         }
+        // the rocks between the worlds, over the sky (`rocks=0`: none, to compare; it leaves its own bind group, so last)
+        if !bare {
+            self.rocks.draw(&mut rp, &gpu.rocks);
+        }
         drop(rp);
         // the kept shadows this picture's strewn pixels asked for, traced for the next (`sk_trace`; none asked, no groups)
         enc.copy_buffer_to_buffer(&gpu.sk_asks, 4, &gpu.sk_args, 0, 12);
