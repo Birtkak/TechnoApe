@@ -1515,7 +1515,7 @@ fn a_station_that_is_gone_or_empty_leaves_no_ship_stranded() {
     assert!(s.ships.is_empty() && s.clients[0].vitals.dead.is_none() && s.world.nearest(s.clients[0].phys.pos) == 0);
 }
 
-/// The ready-made ships stand even over their engines: they lose nothing of their handling.
+/// The ready-made ships stand even over their engines: they lose nothing of their handling. Nothing of their hull stays behind on the pad.
 #[test]
 fn the_ready_made_ships_stand_even() {
     for kind in ["ship", "large-ship", "fusion-ship"] {
@@ -1524,6 +1524,8 @@ fn the_ready_made_ships_stand_even() {
         s.tick();
         assert_eq!(s.ships.len(), 1, "{kind}: {:?}", chat(&l));
         let t = s.ships[0].craft.trim;
+        let left: Vec<_> = s.snapshot().edits.iter().filter(|e| BLOCKS.get(e.1).is_some_and(|d| d.name.contains("ship hull"))).map(|e| e.0.pos - helm.pos).collect();
+        assert!(left.is_empty(), "{kind} leaves {left:?}");
         assert!(t.even > 0.999, "{kind}: {t:?}");
     }
 }

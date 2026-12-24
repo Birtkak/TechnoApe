@@ -64,6 +64,14 @@ fn wide(j: Jet, z: f32) -> f32 {
 }
 // how wide the blast lies over the ground it strikes
 fn blast(j: Jet) -> f32 { return max(j.len - j.open, 0.0) * 0.75; }
+// how thick the blast is `rho` radii from under the jet, `n` (0 to 1) its noise
+fn thick(rho: f32, n: f32) -> f32 { return 0.45 + 0.16 * rho * (0.4 + 1.2 * n); }
+// the box along the jet: from over the mouth, more where the blast rises past it, to its end or a little into the ground (which is told by the block, so the
+// picture's own depth ends it)
+fn span(j: Jet) -> vec2f {
+    let up = select(0.6, max(0.6, 1.5 * thick(blast(j) * 0.7, 0.6) - j.open), j.len > j.open);
+    return vec2f(-up, min(j.len, j.open + 0.6 / j.r));
+}
 fn half(j: Jet) -> f32 {
     // (`taper` at its widest, and what is torn off)
     let w = wide(j, min(j.len, j.open)) * mix(1.25, 2.0, j.air);
@@ -97,8 +105,8 @@ fn flame_vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O
     if (side / 2u == 1u) { p = p.zxy; }
     if (side / 2u == 2u) { p = p.yzx; }
     let w = half(j);
-    let l = min(j.len, j.open);
-    let q = vec3f(p.xy * w, (p.z * 0.5 + 0.5) * (l + 0.6) - 0.6) * j.r;
+    let l = span(j);
+    let q = vec3f(p.xy * w, mix(l.x, l.y, p.z * 0.5 + 0.5)) * j.r;
     o.rel = o.at + o.x * q.x + o.y * q.y + o.z * q.z;
     o.clip = g.view_proj * vec4f(o.rel, 1.0);
     return o;
@@ -134,9 +142,9 @@ fn gas(j: Jet, p: vec3f) -> vec4f {
         let way = p.xy / max(rho, 0.1);
         let n = noise(vec3f(way * 2.2 + j.seed, rho * 0.35 - t * FLOW * 0.30)) * 0.6 + noise(vec3f(way * 5.0 - j.seed, rho * 0.9 - t * FLOW * 0.45)) * 0.4;
         let far = clamp(rho / max(out, 0.1), 0.0, 1.0);
-        let high = (j.open - p.z) / (0.45 + 0.16 * rho * (0.4 + 1.2 * n));
+        let high = (j.open - p.z) / thick(rho, n);
         let torn = 1.0 - far - 1.5 * (n - 0.30) * sqrt(far);
-        sheet = smoothstep(0.0, 0.45, torn) * exp(-high * high * 2.2) * min(out, 1.0) * 1.3;
+        sheet = smoothstep(0.0, 0.45, torn) * exp(-high * high * 2.2) * min(out, 1.0) * 1.3 * (1.0 - smoothstep(0.8, 1.0, rho / max(out, 0.1)));
         hot = clamp(torn * 1.1, 0.0, 1.0);
     }
     // the jet: frayed by gas torn off its edge, in tongues that run down it, longer and looser further out
@@ -154,10 +162,12 @@ fn gas(j: Jet, p: vec3f) -> vec4f {
     let cone = p.z * OPENS;
     let thin = mix(1.0 / (1.0 + 0.55 * cone * cone + 0.5 * cone), 1.0, j.air);
     let left = smoothstep(0.0, mix(0.9, 0.35, j.air), 1.0 - q - mix(0.35, 0.55, j.air) * max(fray, 0.0));
-    let d = body * left * thin;
+    // (over the mouth there is only the blast)
+    let mouth = step(-0.6, p.z);
+    let d = body * left * thin * mouth;
     // the heart: whole at the bell, gone halfway out; in it, in air, the bright knots of a jet squeezed by that
     let far = p.z / (j.len * mix(0.30, 0.55, j.air));
-    let heart = (1.0 - smoothstep(0.10, 0.75, rho / max(1.0 - far, 0.02) + fray * 0.35)) * step(far, 1.0) * mix(0.55, 1.0, j.air);
+    let heart = (1.0 - smoothstep(0.10, 0.75, rho / max(1.0 - far, 0.02) + fray * 0.35)) * step(far, 1.0) * mix(0.55, 1.0, j.air) * mouth;
     let k = fract(p.z / 2.6 - 0.55) - 0.5;
     let knot = exp(-k * k * 38.0 - rho * rho * 7.0) * j.air * exp(-p.z * 0.13) * step(1.0, p.z) * step(q, 0.8);
     // how hot: white at the heart, its own colour round that, darker where it is torn and at its end
@@ -178,10 +188,10 @@ fn flame_fs(o: Out) -> @location(0) vec4f {
     let e = (-o.at * m) / j.r;
     let d = v * m;
     let w = half(j);
-    let top = min(j.len, j.open);
+    let top = span(j);
     let inv = 1.0 / select(d, vec3f(1e-6), abs(d) < vec3f(1e-6));
-    let a = (vec3f(-w, -w, -0.6) - e) * inv;
-    let b = (vec3f(w, w, top) - e) * inv;
+    let a = (vec3f(-w, -w, top.x) - e) * inv;
+    let b = (vec3f(w, w, top.y) - e) * inv;
     var near = max(max(min(a.x, b.x), max(min(a.y, b.y), min(a.z, b.z))), 0.05 / j.r);
     var till = min(max(a.x, b.x), min(max(a.y, b.y), max(a.z, b.z)));
     // only the gas before what the pixel shows

@@ -1,20 +1,20 @@
 size = [15, 24, 14]
 anchor = [7, 0, 0]
 layers = """
-..ppppppppppp..
-..ppppppppppp..
-..ppppppppppp..
-..ppppppppppp..
-..ppppppppppp..
-..ppppppppppp..
-..ppppppppppp..
-..ppppppppppp..
-..ppppppppppp..
-..ppppppppppp..
-..ppppppppppp..
-..ppppppppppp..
-...............
-...............
+ppppppppppppppp
+ppppppppppppppp
+ppppppppppppppp
+ppppppppppppppp
+ppppppppppppppp
+ppppppppppppppp
+ppppppppppppppp
+ppppppppppppppp
+ppppppppppppppp
+ppppppppppppppp
+ppppppppppppppp
+ppppppppppppppp
+ppppppppppppppp
+ppppppppppppppp
 
 ...............
 .......r.......

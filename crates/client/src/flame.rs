@@ -38,16 +38,23 @@ impl Burner<'_> {
         Some(Burner { row: row(name)?, bare: row(&format!("thin {name}")) })
     }
 
-    /// Its colour `x` of the way from its heart to its edge, with `air` (0 to 1) round it.
+    /// Its colour `x` of the way from its heart to its edge, with `air` (`World::air_share`) round it.
     pub(crate) fn colour(&self, x: f32, air: f32) -> [f32; 3] {
+        let air = held(air);
         let (a, b) = (fx::gradient_at(&self.row.grad, x), fx::gradient_at(&self.bare.unwrap_or(self.row).grad, x));
         std::array::from_fn(|k| b[k] + (a[k] - b[k]) * air)
     }
 
     fn glow(&self, air: f32) -> f32 {
+        let air = held(air);
         let b = self.bare.unwrap_or(self.row).glow;
         b + (self.row.glow - b) * air
     }
+}
+
+/// How far a jet is held together by `air` round it, 0 to 1: a little does much already.
+fn held(air: f32) -> f32 {
+    air.clamp(0.0, 1.0).sqrt()
 }
 
 /// An engine's fire at one moment: its bell's radius, m; how hard it burns, 0 to 1; how far under its mouth the ground is, m; the share of the air
@@ -66,10 +73,8 @@ impl Fire {
         if self.burn <= 0.0 || self.r <= 0.0 || body == fx::NO_BODY {
             return None;
         }
-        // (a little air holds a jet together already)
-        let air = self.air.clamp(0.0, 1.0).sqrt();
         let c = |x: f32, w: f32| {
-            let [r, g, b] = by.colour(x, air);
+            let [r, g, b] = by.colour(x, self.air);
             [r, g, b, w]
         };
         Some(Jet {
@@ -77,13 +82,14 @@ impl Fire {
             body,
             dir: dir.as_vec3().normalize_or(Vec3::NEG_Z).to_array(),
             r: self.r,
-            len: LONG * self.burn,
+            // (with nothing to hold it, it is seen further out)
+            len: LONG * self.burn * (1.6 - 0.6 * held(self.air)),
             // (a mouth in the ground still shows a little)
             open: (self.open / self.r).clamp(0.3, 1e4),
-            air,
+            air: held(self.air),
             seed: (self.seed.wrapping_mul(0x9e37_79b9) >> 22) as f32 * 0.37,
             hot: c(0.0, 0.0),
-            mid: c(0.45, by.glow(air)),
+            mid: c(0.45, by.glow(self.air)),
             edge: c(1.0, 0.0),
         })
     }
@@ -93,6 +99,8 @@ impl Fire {
 #[derive(Default)]
 pub(crate) struct Flames {
     jets: Vec<(DVec3, Jet)>,
+    /// How many of them, the first, are over the planet's clouds (`arrange`).
+    over: usize,
     gpu: Option<Gpu>,
 }
 
@@ -104,11 +112,15 @@ struct Gpu {
     seen: wgpu::BindGroupLayout,
 }
 
-/// The nearest `MOST`, far to near: each is laid over those behind it.
-fn arrange(jets: &mut Vec<(DVec3, Jet)>, eye: DVec3) {
+/// The nearest `MOST`, far to near: each is laid over those behind it. Before them those over the clouds, whose radius is `deck` on slot `planet`: how many
+/// those are.
+fn arrange(jets: &mut Vec<(DVec3, Jet)>, eye: DVec3, planet: u32, deck: f32) -> usize {
     let off = |j: &(DVec3, Jet)| j.0.distance_squared(eye);
+    let over = |j: &(DVec3, Jet)| j.1.body != planet || Vec3::from(j.1.at).length() > deck;
     jets.sort_by(|a, b| off(b).total_cmp(&off(a)));
     jets.drain(..jets.len().saturating_sub(MOST));
+    jets.sort_by_key(|j| !over(j));
+    jets.partition_point(over)
 }
 
 impl Flames {
@@ -122,26 +134,34 @@ impl Flames {
         self.jets.extend(f.jet(by, p, rot * DVec3::NEG_Z, origin, body).map(|j| (p, j)));
     }
 
-    /// This frame's jets to the GPU, the clock and the haze (a metre) with them.
-    pub(crate) fn upload(&mut self, g: &crate::gpu::Gpu, eye: DVec3, clock: f32, haze: f32) {
+    /// This frame's jets to the GPU, the clock and the haze (a metre) with them. `eye` in the nearest body's frame, as their places are; `deck`: how far
+    /// from the planet's middle its clouds are.
+    pub(crate) fn upload(&mut self, g: &crate::gpu::Gpu, eye: DVec3, deck: f32, clock: f32, haze: f32) {
+        // (made in the first frames, not at the first lift-off: a pipeline takes many a frame to make)
+        let gpu = self.gpu.get_or_insert_with(|| Gpu::new(g));
         if self.jets.is_empty() {
             return;
         }
-        arrange(&mut self.jets, eye);
-        let gpu = self.gpu.get_or_insert_with(|| Gpu::new(g));
+        self.over = arrange(&mut self.jets, eye, fx::slot_word(0), deck);
         let all: Vec<Jet> = self.jets.iter().map(|j| j.1).collect();
         g.queue.write_buffer(&gpu.jets, 0, bytemuck::cast_slice(&all));
         g.queue.write_buffer(&gpu.view, 0, bytemuck::cast_slice(&[clock, haze, 0.0, 0.0]));
     }
 
-    /// Lays them over the picture; `gbuf`: how far what each pixel shows is (`Gi::targets`).
-    pub(crate) fn draw(&self, device: &wgpu::Device, rp: &mut wgpu::RenderPass, gbuf: &wgpu::TextureView) {
-        let Some(gpu) = self.gpu.as_ref().filter(|_| !self.jets.is_empty()) else { return };
+    /// Lays them over the picture: those over the clouds (`Some(true)`), the others, or all; `gbuf`: how far what each pixel shows is (`Gi::targets`).
+    pub(crate) fn draw(&self, device: &wgpu::Device, rp: &mut wgpu::RenderPass, gbuf: &wgpu::TextureView, over: Option<bool>) {
+        let (n, over_n) = (self.jets.len() as u32, self.over as u32);
+        let which = match over {
+            Some(true) => 0..over_n,
+            Some(false) => over_n..n,
+            None => 0..n,
+        };
+        let Some(gpu) = self.gpu.as_ref().filter(|_| !which.is_empty()) else { return };
         let seen = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("flame seen"), layout: &gpu.seen, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(gbuf) }] });
         rp.set_pipeline(&gpu.pipe);
         rp.set_bind_group(1, &gpu.group, &[]);
         rp.set_bind_group(2, &seen, &[]);
-        rp.draw(0..36, 0..self.jets.len() as u32);
+        rp.draw(0..36, which);
     }
 }
 
@@ -223,10 +243,14 @@ mod tests {
         for k in 0..MOST + 20 {
             f.burn(&fire(1.0, 9.0, 1.0), &Burner::of(set, "exhaust flame").unwrap(), DVec3::X * ((k * 37 % (MOST + 20)) as f64 + 1.0), DQuat::IDENTITY, DVec3::ZERO, 0);
         }
-        arrange(&mut f.jets, DVec3::ZERO);
+        assert_eq!(arrange(&mut f.jets, DVec3::ZERO, 0, 1e9), 0);
         let far: Vec<f64> = f.jets.iter().map(|j| j.0.x).collect();
         assert_eq!((far.len(), far[0], far[MOST - 1]), (MOST, MOST as f64, 1.0));
         assert!(far.is_sorted_by(|a, b| a > b));
+        // (those past the clouds, 50 m out, first, still far to near)
+        let over = arrange(&mut f.jets, DVec3::X * 200.0, 0, 50.0);
+        let at: Vec<f64> = f.jets.iter().map(|j| j.0.x).collect();
+        assert!(over == MOST - 50 && at[..over].iter().all(|x| *x > 50.0) && at[..over].is_sorted() && at[over..].is_sorted());
     }
 
     /// The shader reads what is written here.
