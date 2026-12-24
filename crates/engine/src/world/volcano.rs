@@ -82,7 +82,7 @@ impl Body {
                 }
                 let level = (floor + v.depth as f64 / 3.0).min(rim - 2.0);
                 let lake = (self.layer_of(level).floor() as i32).max(0);
-                // shortcut: a crater too shallow for its lake has no lava at all (the bake's crater is deep enough on
+                // shortcut: a crater too shallow for its lake has no lava at all (1 of 15 on Io under the 4 km Terra, 8 of 58 under the 8 km; Terra's crater is deep enough on
                 // every map seen), until the conduit's own top is drawn
                 let lake = (heat > 0.0 && lake > self.first_air(floor)).then_some(lake);
                 let up = self.dir(f, ci, cj);
