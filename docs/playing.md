@@ -757,8 +757,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   off with forward. Two that point at each other make a shuttle.
 - Digging, lifting and storing ([draft]; `docs/plans/electric-to-space.md`): the `quarry` (9 x 9, 48 deep, 40 kW) and the `tunnel borer` (3 x 3, 64 long, 30 kW) dig
   ahead of themselves into the chest or belt behind. `bucket elevator`s stacked lift what a belt brings to the top (wire at the lowest). A `silo` holds 8192 of one
-  thing: use a stack on it to put it in, anything else to take one. An `automatic switch` hangs on a chest, silo, machine or battery and cuts or joins the wire through
-  it; use it to hear what it waits for, with a thing in hand to count that alone. Check: `cargo test -p server goods`, `cargo test -p server diggers`.
+  thing: use a stack on it to put it in, anything else to take one. Check: `cargo test -p server goods`, `cargo test -p server diggers`.
+- Simple signals ([draft]): hang an `automatic switch` on a chest, silo, machine, battery, dial or launch gantry and right click it for its page. **Link** closes the page: right click each
+  machine, belt or funnel it should stop (again to let go; up to 22, 64 m off), Esc when done. They stop when what it hangs on is full and go on at half, or the other way round (run once full,
+  until empty). **Count** makes it wait for a thing: left click a stack more, right click one less, 0 takes it off. The wire through it is still cut and joined as well. On a launch gantry, count its cargo: the
+  supply rocket or tanker leaves when all of that is there and not before, and belts bring only that; with nothing counted it leaves as without a switch. What a switch stops says so when looked at and in the Factory view.
+  Check: `cargo test -p server signals::`, `cargo test -p engine signal::`.
 
 ## Flying robots
 

@@ -15,8 +15,9 @@ pub const MOST: u16 = 16;
 pub const LINKS: usize = 2 * (CHEST_SLOTS - LINKS_AT);
 pub const FAR: i32 = 64;
 
-/// The payload of a counted kind: no real stack's. Its item is the thing itself, so a save names it as it names every item.
-const COUNTED: u64 = 0x5167_6E61_6C00_0001;
+/// The payload of a counted kind, its low byte how many stacks: no real stack's. Its item is the thing itself, one of it (a load splits what is
+/// more than a stack), so a save names it as it names every item.
+const COUNTED: u64 = 0x5167_6E61_6C00_0000;
 /// The top 16 bits of the switch's own marks; under them the way it works, or two links of 24 bits.
 const WAY: u64 = 0x5157;
 const LINK: u64 = 0x514C;
@@ -32,9 +33,14 @@ pub fn of(m: u16) -> Option<bool> {
     if up == SWITCH.0 { Some(true) } else if up == SWITCH.1 { Some(false) } else { None }
 }
 
+/// How many stacks of its item the mark `s` counts.
+fn counted(s: &Stack) -> Option<u16> {
+    (s.payload & !0xFF == COUNTED).then_some((s.payload & 0xFF) as u16)
+}
+
 /// Whether a stack is one of a switch's settings, no thing to have.
 pub fn is_mark(s: &Stack) -> bool {
-    s.payload == COUNTED || s.item == SWITCH.0 && matches!(s.payload >> 48, WAY | LINK)
+    counted(s).is_some() || s.item == SWITCH.0 && matches!(s.payload >> 48, WAY | LINK)
 }
 
 /// What a switch is set to.
@@ -68,8 +74,8 @@ impl Signal {
     pub fn read(slots: &[Slot]) -> Signal {
         let mut s = Signal::default();
         for st in slots.iter().flatten() {
-            if !is_mark(st) || st.payload == COUNTED {
-                s.count(st.item, st.n);
+            if let Some(n) = counted(st).or((!is_mark(st)).then_some(st.n)) {
+                s.count(st.item, n);
             } else if st.payload >> 48 == WAY {
                 s.starts = st.payload & 1 == 1;
             } else {
@@ -86,7 +92,7 @@ impl Signal {
         let mut out: Vec<Slot> = vec![None; CHEST_SLOTS];
         let own = |payload| Some(Stack { item: SWITCH.0, n: 1, payload });
         for (k, &(item, n)) in self.goods.iter().take(GOODS).enumerate() {
-            out[k] = Some(Stack { item, n, payload: COUNTED });
+            out[k] = Some(Stack { item, n: 1, payload: COUNTED | n as u64 });
         }
         if self.starts {
             out[MODE_AT] = own(WAY << 48 | 1);
@@ -235,7 +241,7 @@ mod tests {
         assert!(!s.link(IVec3::new(1, 1, 1)), "no room for one more");
         let slots = s.slots();
         assert_eq!((slots.len(), Signal::read(&slots)), (CHEST_SLOTS, s.clone()));
-        assert!(slots.iter().flatten().all(|st| is_mark(st) && crate::signs::is_text(st)));
+        assert!(slots.iter().flatten().all(|st| st.n == 1 && is_mark(st) && crate::signs::is_text(st)));
         // an odd number of links too, and none at all
         s.links.truncate(3);
         assert_eq!(Signal::read(&s.slots()), s);

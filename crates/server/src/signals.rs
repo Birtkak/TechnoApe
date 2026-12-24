@@ -14,15 +14,15 @@ const HIGH: f64 = 0.9;
 /// How near a player stands to a switch to set it: as far as its links reach, for they are made at the machines.
 const SET_M: f64 = 1.8 * signal::FAR as f64;
 /// The kinds of thing offered to pick from.
-const HAS: usize = 8;
+const HAS: usize = items::CHEST_SLOTS;
 
 /// What the switches say, looked over once a second; not saved (the settings are, under each switch).
 #[derive(Default)]
 pub(super) struct Signals {
     /// What stands still because an open switch is linked to it.
     pub held: HashSet<PileKey>,
-    /// What the switch on a launch gantry waits for, by the gantry.
-    cargo: HashMap<PileKey, Signal>,
+    /// What the switches on a launch gantry count, by the gantry: one that counts nothing leaves its rockets alone.
+    cargo: HashMap<PileKey, Vec<Signal>>,
 }
 
 /// What a switch hangs on.
@@ -54,7 +54,7 @@ impl Server {
         engine::multiblocks::of(&self.world, c).unwrap_or(c)
     }
 
-    fn signal_at(&self, b: Block) -> Signal {
+    pub(super) fn signal_at(&self, b: Block) -> Signal {
         self.chests.get(&key(b)).map_or_else(Signal::default, |s| Signal::read(s))
     }
 
@@ -89,16 +89,18 @@ impl Server {
         Watched::Goods(full.min(1.0))
     }
 
-    /// Whether the switch at `b`, closed or not (`on`), is closed now. A battery is full at nine tenths and empty at a fifth; on a dial with a rule
-    /// (ADR 0615, `dials`) it is closed while that holds, or else while it does not; on nothing it stays as it is.
-    fn signal_wants(&self, b: Block, set: &Signal, on: bool) -> bool {
-        match self.waits_on(self.signal_back(b), set) {
-            Watched::Nothing => on,
+    /// Whether a switch hanging on `back`, closed or not (`on`), is closed now. A battery is full at nine tenths and empty at a fifth; on a dial with a rule
+    /// (ADR 0615, `dials`) it is closed while that holds, or else while it does not.
+    /// None: it watches nothing, and holds nothing.
+    fn signal_wants(&self, back: Block, set: &Signal, on: bool) -> Option<bool> {
+        Some(match self.waits_on(back, set) {
+            Watched::Nothing => return None,
             Watched::Dial(holds) => holds != set.starts,
             Watched::Battery(c) if set.starts => if on { c > LOW } else { c >= HIGH },
             Watched::Battery(c) => if on { c < HIGH } else { c <= LOW },
-            Watched::Goods(full) => set.runs(full, on),
-        }
+            // (what feeds a gantry its cargo may bring its propellant too: it is stopped with nothing else lacking)
+            Watched::Goods(full) => set.runs(full, on) || on && !set.starts && space::is_gantry(self.world.block(back)) && self.gantry_lacks(back),
+        })
     }
 
     /// Once a second each automatic switch opens or closes by what it hangs on: an edit; and what the open ones hold is gathered anew.
@@ -120,18 +122,18 @@ impl Server {
                 continue;
             };
             let set = self.signal_at(b);
-            let wants = self.signal_wants(b, &set, on);
-            if wants != on {
+            let back = self.signal_back(b);
+            let wants = self.signal_wants(back, &set, on);
+            if wants.is_some_and(|w| w != on) {
                 let to = m - if on { on_id } else { off_id } + if on { off_id } else { on_id };
                 self.world.set_block(b, to);
                 changed.push((b, to));
             }
-            if !wants {
-                now.held.extend(set.links.iter().map(|o| key(Block { pos: b.pos + *o, ..b })));
+            if wants == Some(false) {
+                now.held.extend(set.links.iter().map(|o| Block { pos: b.pos + *o, ..b }).filter(|c| self.exists(*c)).map(key));
             }
-            let back = self.signal_back(b);
-            if space::is_gantry(self.world.block(back)) {
-                now.cargo.insert(key(back), set);
+            if !set.goods.is_empty() && space::is_gantry(self.world.block(back)) {
+                now.cargo.entry(key(back)).or_default().push(set);
             }
         }
         // (a machine's look says why it stands: told as it changes)
@@ -179,7 +181,8 @@ impl Server {
         let mut has: Vec<u16> = slots.iter().flatten().filter(|s| !engine::signs::is_text(s)).map(|s| s.item).collect();
         has.sort_unstable();
         has.dedup();
-        has.retain(|i| !set.goods.iter().any(|g| g.0 == *i));
+        let gantry = space::is_gantry(m);
+        has.retain(|i| !set.goods.iter().any(|g| g.0 == *i) && !(gantry && engine::orbit::launch_part(*i)));
         has.truncate(HAS);
         let told = Told { at, on, set, full: (full * 100.0).floor() as f32 / 100.0, runs: signal::of(self.world.block(at)) == Some(true), has, opens: false };
         let c = &mut self.clients[i];
@@ -205,10 +208,14 @@ impl Server {
                 if !ITEMS.known(item) {
                     return;
                 }
+                let gantry = space::is_gantry(self.world.block(self.signal_back(at)));
                 let mut new = set.clone();
-                if !new.count(item, n) {
+                let sum = |s: &Signal| s.goods.iter().map(|g| g.1 as usize).sum::<usize>();
+                if gantry && n > 0 && engine::orbit::launch_part(item) {
+                    say = Some(("That is no cargo", "The rocket's own parts and propellant go in anyway".into()));
+                } else if !new.count(item, n) {
                     say = Some(("The switch counts enough", format!("{} kinds of thing at most: take one off first", signal::GOODS)));
-                } else if n > 0 && space::is_gantry(self.world.block(self.signal_back(at))) && new.goods.iter().map(|g| g.1 as usize).sum::<usize>() > space::POD {
+                } else if gantry && sum(&new) > space::POD.max(sum(&set)) {
                     say = Some(("Too much for one supply pod", format!("It carries {} stacks: count fewer", space::POD)));
                 } else {
                     set = new;
@@ -224,6 +231,9 @@ impl Server {
                 let step = to.pos - at.pos;
                 if (to.body, to.face) == (at.body, at.face) && set.links.contains(&step) {
                     set.links.retain(|o| *o != step);
+                } else if to == self.signal_back(at) && space::is_gantry(m) {
+                    // (it would keep the rocket there once its cargo is complete)
+                    say = Some(("Its rocket waits already", "Pick its cargo on the switch's page".into()));
                 } else if !signal::stops(m) {
                     let fire = RECIPES.furnace(m).is_some_and(|d| !d.powered && !d.driven && !d.generates);
                     say = Some(if fire { ("A fire cannot be stopped", "Link the belt or funnel that feeds it".into()) } else { ("A switch cannot stop this", "Link a machine, a belt, a funnel or a launch gantry".into()) });
@@ -252,10 +262,10 @@ impl Server {
         self.tell_signal(i, Some(false));
     }
 
-    /// Whether the switch on the gantry at `b` sees its cargo complete; None: no switch hangs there, or what flies has no cargo.
+    /// Whether every switch on the gantry at `b` that counts something sees that complete; None: none does, or what flies has no cargo.
     pub(super) fn cargo_complete(&self, b: Block, kind: engine::orbit::Does) -> Option<bool> {
         use engine::orbit::Does;
-        self.signals.cargo.get(&key(b)).filter(|_| matches!(kind, Does::Supply | Does::Fuel)).map(|set| matches!(self.waits_on(b, set), Watched::Goods(f) if f >= 1.0))
+        self.signals.cargo.get(&key(b)).filter(|_| matches!(kind, Does::Supply | Does::Fuel)).map(|sets| sets.iter().all(|set| matches!(self.waits_on(b, set), Watched::Goods(f) if f >= 1.0)))
     }
 
     /// Why a signal keeps the rocket with payload `kind` on the gantry at `b`; None: it does not.
@@ -266,17 +276,17 @@ impl Server {
         if self.cargo_complete(b, kind)? {
             return None;
         }
-        let set = &self.signals.cargo[&key(b)];
         let slots = self.chests.get(&key(b)).map_or(&[][..], |v| v);
-        let short: Vec<String> = set.goods.iter().filter_map(|&(item, n)| {
+        let short: Vec<String> = self.signals.cargo[&key(b)].iter().flat_map(|s| &s.goods).filter_map(|&(item, n)| {
             let (has, want) = (slots.iter().flatten().filter(|s| s.item == item).map(|s| s.n as u32).sum::<u32>(), n as u32 * ITEMS.stack(item) as u32);
             (has < want).then(|| format!("{} {has} of {want}", ITEMS.name(item)))
         }).collect();
-        Some(if short.is_empty() { self.gantry_full(b).map_or("A full load".into(), |(has, most)| format!("A full load: {has} of {most} stacks")) } else { format!("The rest of its cargo: {}", short.join(", ")) })
+        Some(format!("The rest of its cargo: {}", short.join(", ")))
     }
 
-    /// The most stacks of `item` belts bring to the gantry at `b`, where a switch there counts that.
+    /// The most stacks of `item` belts bring to the gantry at `b`, where a switch there counts its cargo: none of what is not counted.
     pub(super) fn cargo_most(&self, b: PileKey, item: u16) -> Option<usize> {
-        self.signals.cargo.get(&b)?.goods.iter().find(|g| g.0 == item).map(|g| g.1 as usize)
+        let sets = self.signals.cargo.get(&b).filter(|_| !engine::orbit::launch_part(item))?;
+        Some(sets.iter().flat_map(|s| &s.goods).filter(|g| g.0 == item).map(|g| g.1 as usize).max().unwrap_or(0))
     }
 }

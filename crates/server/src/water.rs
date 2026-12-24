@@ -66,7 +66,7 @@ impl Server {
         let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values()).chain(self.ships.iter().flat_map(|s| s.cargo())).chain(self.yard_cargo());
         let loose = self.world.rigid.list.iter().filter_map(|b| b.loose.map(|l| l.stack)).chain(self.world.belts.stacks()).chain(self.bots.stacks());
         let kind = engine::fluids::FLUIDS.now().kind(fluid);
-        slots.flatten().flatten().copied().chain(loose).filter_map(|st| ITEMS.held_fluid(st)).filter(|h| Some(h.0) == kind).map(|h| h.1).sum()
+        slots.flatten().flatten().copied().chain(loose).filter(|st| !engine::signs::is_text(st)).filter_map(|st| ITEMS.held_fluid(st)).filter(|h| Some(h.0) == kind).map(|h| h.1).sum()
     }
 
     /// The items' conservation law (ADR 0074, fundamentals 4.8): each item whose count over every player and

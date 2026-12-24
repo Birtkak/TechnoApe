@@ -1,0 +1,36 @@
+# Simple signals ([draft], `engine::signal`): an automatic switch on a chest and the machines it is linked to. A conveyor at turn 0 runs along +z.
+title = "Stop a line when a chest is full"
+group = "Machines"
+of = ["automatic switch"]
+size = [4, 2, 7]
+floor = "grass"
+
+[[step]]
+text = "A line that fills a chest runs on when the chest is full, and clogs. A switch can stop it in time."
+place = [
+    { at = [1, 0, 0], block = "chest" },
+    { at = [1, 1, 1], block = "funnel 2" },
+    { at = [1, 0, 1], to = [1, 0, 4], block = "conveyor" },
+    { at = [1, 1, 4], block = "funnel in" },
+    { at = [1, 0, 5], block = "chest" },
+]
+state = [
+    { at = [1, 0, 1], state = "working" },
+    { at = [1, 0, 2], state = "working" },
+    { at = [1, 0, 3], state = "working" },
+    { at = [1, 0, 4], state = "working" },
+]
+callout = [{ at = [1, 0, 5], text = "this one fills" }]
+
+[[step]]
+text = "Hang an automatic switch on the chest to watch. It needs no cable."
+place = [{ at = [1, 0, 6], block = "automatic switch 2" }]
+callout = [{ at = [1, 0, 6], text = "automatic switch" }]
+
+[[step]]
+text = "Right click it, pick Link, then right click the belts and machines to stop. Esc when done."
+callout = [{ at = [1, 0, 3], text = "linked" }]
+
+[[step]]
+text = "They stop when the chest is full and go on when half of it is gone. On its page you choose what it counts."
+callout = [{ at = [1, 0, 6], text = "right click for its page" }]

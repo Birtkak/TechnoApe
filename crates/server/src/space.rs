@@ -550,6 +550,11 @@ impl Server {
         !full && *n <= WAIT_S
     }
 
+    /// Whether the gantry at `b` waits for more than its cargo: a rocket, propellant, a pad.
+    pub(super) fn gantry_lacks(&self, b: Block) -> bool {
+        matches!(self.ready(b), Ready::Lacks(..))
+    }
+
     /// The full stacks of cargo in the gantry at `b`, or of fuel a tanker in it takes, and how many make a full load; None: no gantry.
     pub(super) fn gantry_full(&self, b: Block) -> Option<(usize, usize)> {
         if !is_gantry(self.world.block(b)) {

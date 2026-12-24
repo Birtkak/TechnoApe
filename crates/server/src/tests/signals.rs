@@ -175,6 +175,13 @@ fn a_saved_signal_still_holds() {
     wait(&mut t, 2.0);
     assert!(t.signals.held.contains(&key(b[2])));
     assert_eq!(Signal::read(&t.chests[&key(b[1])]), Signal::read(&s.chests[&key(b[1])]));
+    // (more stacks counted than the chest under it has slots, of things that don't stack)
+    let mut set = Signal { starts: true, ..Signal::default() };
+    assert!(ITEMS.stack(id("basket")) == 1 && set.count(id("basket"), 16) && set.count(id("hide pack"), 16) && set.link(IVec3::X));
+    s.chests.insert(key(b[1]), set.slots());
+    let t = Server::from_save(crate::save::Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(Signal::read(&t.chests[&key(b[1])]), set);
+    assert!(t.world.rigid.list.iter().all(|r| r.loose.is_none()), "nothing lies there");
 }
 
 /// A switch on a launch gantry: the rocket stays past its five minutes until the cargo it counts is there, says what is missing, and leaves then by
@@ -195,6 +202,11 @@ fn a_rocket_leaves_when_its_cargo_is_complete() {
     told(&l[0]);
     ask(&mut s, &l[0], sw, sw, Ask::Count(id("log"), 9));
     assert!(told(&l[0]).2.join("").contains("Too much for one supply pod"));
+    // (its own parts are no cargo, and it cannot be told to wait by the switch that sends it off)
+    ask(&mut s, &l[0], sw, sw, Ask::Count(id(orbit::FUEL), 1));
+    assert!(told(&l[0]).2.join("").contains("That is no cargo"));
+    ask(&mut s, &l[0], sw, sw, Ask::Link(b));
+    assert!(told(&l[0]).2.join("").contains("Its rocket waits already"));
     let n = |x: &str| ITEMS.stack(id(x));
     for x in ["supply pod", "carrier rocket"] {
         s.fill(b, Stack::new(id(x), 1));
@@ -214,6 +226,23 @@ fn a_rocket_leaves_when_its_cargo_is_complete() {
     // a switch elsewhere, linked, keeps the next one there
     s.signals.held.insert(key(b));
     assert_eq!(s.signal_lack(b, orbit::Does::Survey).as_deref(), Some("A switch holds its rockets back"));
+}
+
+/// The chest a full switch watched dug: what it held goes again, and its links can still be undone. Counts of things that don't stack are kept.
+#[test]
+fn a_switch_on_nothing_holds_nothing() {
+    let (mut s, l) = server_with(1);
+    let b = stand(&mut s, &l[0], &[(0, 0, 0, "chest"), (1, 0, 0, "automatic switch 2"), (3, 0, 0, "conveyor")]);
+    s.chests.insert(key(b[0]), vec![Some(Stack::new(id("dirt"), 1)); CHEST_SLOTS]);
+    ask(&mut s, &l[0], b[1], b[1], Ask::Link(b[2]));
+    wait(&mut s, 2.0);
+    assert!(s.told_to_wait(key(b[2])));
+    s.chests.remove(&key(b[0]));
+    s.world.set_block(b[0], AIR);
+    wait(&mut s, 2.0);
+    assert!(!s.told_to_wait(key(b[2])));
+    ask(&mut s, &l[0], b[1], b[1], Ask::Unlink);
+    assert!(s.signal_at(b[1]).links.is_empty());
 }
 
 /// What 200 switches with every link cost: `cargo test -p server --profile play signals_cost -- --ignored --nocapture`.
