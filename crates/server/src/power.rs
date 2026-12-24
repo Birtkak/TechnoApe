@@ -445,6 +445,7 @@ impl Server {
                 At::Node(n) => n,
                 _ => 0,
             };
+            let fridge = BLOCKS.id("fridge");
             let (mut want, mut stores, mut lamps, mut panels) = (0.0, Vec::new(), Vec::new(), Vec::new());
             let (mut dynamos, mut works, mut full) = (Vec::new(), Vec::new(), 0.0);
             // (for a screen, [draft]: each user's want and each source's power by its row's block, W; a dynamo's at the share asked)
@@ -533,7 +534,7 @@ impl Server {
                         let wants = RECIPES.furnace(m).is_some_and(|d| d.stands.is_none_or(|p| p.drive(&self.world, b).is_some()) && self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) || self.mine_next(b).is_some() || self.pump_serves(b) || crate::boilers::electric_pump(m) && self.pumps_now(b);
                         if motor(m) && self.shafts.busy(key(b)) || wants && self.shafts.drive(key(b)) < 1.0 {
                             // (a hot casing slows it, and one waiting on its vacuum draws nothing, [draft])
-                            let watts = watts * self.drawn_share(b, m);
+                            let watts = watts * self.drawn_share(b, m) * if motor(m) { 1.0 } else { self.geared(b) as f64 };
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));
@@ -546,6 +547,7 @@ impl Server {
                     Kind::Use { watts, .. } if crate::luna::is_harvester(m) || crate::luna::is_driver(m) || crate::diggers::is_digger(m) => {
                         self.elec.shares.remove(&key(b));
                         if if crate::luna::is_driver(m) { self.shot_charges(b) } else if crate::luna::is_harvester(m) { self.strip_next(b) } else { self.dig_next(b) } {
+                            let watts = if crate::diggers::is_digger(m) { watts * self.geared(b) as f64 } else { watts };
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));
@@ -768,6 +770,10 @@ impl Server {
             }
             // a lamp dark, dim or lit by the share (ADR 0442)
             for (b, m, dark, lit) in lamps {
+                // (a fridge keeps ice by its share: `melt_ice`)
+                if m == fridge {
+                    self.elec.shares.insert(key(b), share as f32);
+                }
                 // (a turned one, a screen: judged as its row, and kept turned)
                 let (base, k) = turn_of(m);
                 let to = twin_of(lamp_block(share, base, dark, lit), k);

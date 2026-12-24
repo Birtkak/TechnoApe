@@ -565,3 +565,43 @@ fn a_tanker_fills_the_stations_tanks() {
     k.check(&s.world);
     assert_eq!(k.fuel, [("chemical".to_string(), 80_000.0)].into());
 }
+
+/// The developer, 2026-12-24: Mars's reward. A methane rocket takes sixteen stacks and no canister; it lands empty on a pad that has room for all of it.
+#[test]
+fn a_methane_rocket_carries_sixteen_stacks_and_lands_empty() {
+    let (mut s, l, b) = pad(&[]);
+    let i = s.moon(0) as u16;
+    s.want_body(i as usize);
+    for _ in 0..200 {
+        s.tick();
+        if s.world.loaded(i as usize) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let site = s.landing_site(i as usize);
+    let there = s.free_ground(i as usize, site).expect("ground on Luna");
+    let far = Block { pos: there.pos + glam::IVec3::Z * 4, ..there };
+    put(&mut s, far, "landing pad");
+    let mut load = vec![("supply pod", 1), ("methane rocket", 1)];
+    load.extend([("steel plate", 7); 16]);
+    let count = |s: &Server, b: Block, n: &str| s.chests.get(&key(b)).map_or(0, |v| v.iter().flatten().filter(|x| x.item == ITEMS.named(n).unwrap()).map(|x| x.n).sum::<u16>());
+    let ledger = |s: &Server| s.item_made.get(&ITEMS.named("steel plate").unwrap()).copied().unwrap_or(0);
+    // a pad with one thing on it is no room for so much
+    fill(&mut s, b, &load);
+    fill(&mut s, far, &[("coal", 1)]);
+    s.space.hand.insert(key(b));
+    secs(&mut s, 13);
+    assert!(s.space.kept.flights.is_empty(), "it waits for a clear pad");
+    s.chests.remove(&key(far));
+    let had = ledger(&s);
+    secs(&mut s, 13);
+    assert_eq!(s.space.kept.flights.len(), 1, "{:?}", rows(&s, b));
+    assert!(s.chests.get(&key(b)).is_none_or(|v| v.iter().all(Option::is_none)), "all of it left");
+    let t = s.world.time;
+    s.space.kept.flights[0].lands = t;
+    secs(&mut s, 2);
+    assert_eq!((count(&s, far, "steel plate"), count(&s, far, "supply pod"), count(&s, far, "empty methane rocket"), count(&s, far, "methane rocket")), (112, 1, 1, 0));
+    assert_eq!(ledger(&s), had, "none made or lost on the way");
+    drop(l);
+}

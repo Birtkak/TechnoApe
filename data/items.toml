@@ -72,7 +72,7 @@ machines = [
     "chute", "funnel", "conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "steam turbine", "vent fan", "windmill bearing", "windmill blade", "windmill hub", "white steel",
     "pump", "electric pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "prospecting drill", "rail", "driven rail", "gravity rail", "dynamo",
     "bare wire", "copper cable", "thick cable", "refined cable", "bus bar", "solar panel", "solar tracker", "electric flywheel", "electrolyser", "dev generator",
-    "electric furnace", "electric motor", "sorter", "mining drill", "switch", "circuit breaker", "pole transformer", "wooden power pole", "steel power pole", "electric heater", "lift", "gravimeter", "balloon", "airship wheel", "balloon burner", "airship engine", "airship propeller", "hydrogen valve",
+    "electric furnace", "electric motor", "sorter", "mining drill", "iridium mining drill", "magnet motor", "switch", "circuit breaker", "pole transformer", "wooden power pole", "steel power pole", "electric heater", "lift", "gravimeter", "balloon", "airship wheel", "balloon burner", "airship engine", "airship propeller", "hydrogen valve",
     "lead-acid battery", "nickel-iron battery", "ore washer", "centrifuge", "arc furnace interface", "crystal puller", "chip fab", "compute box", "screen", "chemical reactor", "floodlight", "fridge", "electric oven",
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
     "milling machine", "steel shaft", "assembler", "robot station", "supply chest", "request chest", "storage chest", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
@@ -2680,3 +2680,18 @@ tip = ["Foraged food: restores 5 hunger"]
 mass = 0.3
 look = "clay"
 feeds = 5
+
+# Mars's reward ([draft]; the developer, 2026-12-24): a rocket that burns methane and carries nearly twice a carrier rocket's load, its fuel in it, so the
+# gantry's slots are free for cargo (crates/engine/src/orbit.rs `METHANE`).
+[[item]]
+name = "methane rocket"
+stack = 1
+mass = 6787.125
+look = "white steel"
+tip = ["Carries 16 stacks in a supply pod, a carrier rocket 9", "It holds its own fuel: no canisters", "yellow: Lands empty on a landing pad"]
+
+[[item]]
+name = "empty methane rocket"
+stack = 1
+look = "steel"
+tip = ["Fill it in a chemical reactor: a methane tank and an oxygen tank"]

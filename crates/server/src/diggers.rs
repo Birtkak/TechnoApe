@@ -122,7 +122,7 @@ impl Server {
             let share = self.elec.share(k);
             let (Some(s), Some(d)) = (shape(self.world.block(b)), self.diggers.get(&k).copied()) else { continue };
             let Some((c, m)) = self.dig_cell(b, s, d.next).and_then(|c| Some((c, self.digs(c, s)?))) else { continue };
-            let secs = d.secs + self.dt as f32 * share;
+            let secs = d.secs + self.dt as f32 * share * self.geared(b);
             let takes = BLOCKS.get(m).map_or(0.0, |d| d.hardness) / s.speed;
             if secs < takes || !self.dig_next(b) {
                 self.diggers.insert(k, Dig { secs: secs.min(takes), ..d });

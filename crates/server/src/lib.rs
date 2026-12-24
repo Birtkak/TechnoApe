@@ -788,6 +788,8 @@ pub struct Server {
     rovers: rovers::Rovers,
     /// What the sun last reached in each working solar furnace and the tick it was looked at ([draft], `furnaces::sun_drive`; not saved).
     suns: HashMap<PileKey, (u64, f32)>,
+    /// What a magnet motor does for each wired machine (`geared`), as last looked at (its tick).
+    gears: HashMap<PileKey, (u64, f32)>,
     /// [draft] The mass drivers' charge, s of full power (`luna::drivers`); not saved.
     shots: BTreeMap<PileKey, f32>,
     /// The mining drills' cell each digs now, its block and the seconds on it ([draft]). shortcut: not saved, a cell half dug starts again

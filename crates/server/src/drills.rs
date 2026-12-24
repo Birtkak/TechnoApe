@@ -109,12 +109,14 @@ impl Server {
         for k in at_work {
             let b = unkey(k);
             let Some((c, m)) = self.mine_next(b) else { continue };
+            // (an iridium head, and a magnet motor beside it)
+            let by = self.geared(b) * if is_iridium(self.world.block(b)) { IRIDIUM } else { 1.0 };
             // (seconds on another cell, or another block in it, start again: the review)
             let on = self.mining.entry(k).or_insert((c, m, 0.0));
             if (on.0, on.1) != (c, m) {
                 *on = (c, m, 0.0);
             }
-            on.2 += self.dt as f32 * self.elec.share(k);
+            on.2 += self.dt as f32 * self.elec.share(k) * by;
             if on.2 < BLOCKS.get(m).map_or(0.0, |d| d.hardness) / MINE_SPEED {
                 continue;
             }
@@ -270,12 +272,20 @@ const RING: [(i32, i32); 9] = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1),
 const MINE_GRADE: u8 = 3;
 const MINE_SPEED: f32 = 3.0;
 
+/// How much faster an iridium head digs (the developer, 2026-12-24).
+const IRIDIUM: f32 = 2.0;
+
+fn is_iridium(m: u16) -> bool {
+    static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("iridium mining drill"));
+    BLOCKS.get(m).is_some_and(|d| d.upright() == *ID)
+}
+
 /// The way mining drill `m`'s head faces (its model's +z, turned a half in its file: `edit::TURNS` by its turn, the look it was placed
 /// along); None for any other block.
 pub(super) fn mine_way(m: u16) -> Option<IVec3> {
     // (kept: asked of every working machine every tick, thousands of belts among them)
     static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("mining drill"));
-    let d = BLOCKS.get(m).filter(|d| d.upright() == *ID)?;
+    let d = BLOCKS.get(m).filter(|d| d.upright() == *ID || is_iridium(m))?;
     let t = engine::edit::TURNS[d.turn as usize];
     Some(IVec3::new(t[0], t[1], 0))
 }

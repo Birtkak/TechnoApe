@@ -5432,3 +5432,32 @@ name = "steel chest"
 grid = ["PPP", "PCP", "PPP"]
 key = { C = "chest", P = "steel plate" }
 out = ["steel chest", 1]
+
+# The rewards of three worlds' factories ([draft]; the developer, 2026-12-24): Mercury's magnets, Callisto's iridium, and Mars's methane and salt.
+[[recipe]]
+name = "magnet motor"
+grid = ["MCM", "CEC", "MCM"]
+key = { M = "samarium-cobalt magnet", C = "copper wire", E = "electric motor" }
+out = ["magnet motor", 1]
+
+[[recipe]]
+name = "iridium mining drill"
+grid = ["III", "IDI", " M "]
+key = { I = "iridium", D = "mining drill", M = "electric motor" }
+out = ["iridium mining drill", 1]
+
+[[recipe]]
+name = "empty methane rocket"
+grid = ["HTH", "BRB", "HEH"]
+key = { R = "carrier rocket", H = "hull panel", T = "tank section", B = "solid booster charge", E = "engine core" }
+out = ["empty methane rocket", 1]
+
+[[melt]]
+name = "fill a methane rocket"
+in = ["methane tank", 1]
+with = [["empty methane rocket", 1], ["oxygen tank", 1]]
+out = [["methane rocket", 1], ["empty tank", 1]]
+leaves = "empty tank"
+heat = 1
+seconds = 20
+machine = "chemical reactor"

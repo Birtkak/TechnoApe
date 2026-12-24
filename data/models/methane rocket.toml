@@ -1,0 +1,54 @@
+# methane rocket (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a small white rocket with red fins
+colours = ["hematite"]
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 6.0, 12.0]
+size = [8, 18, 8]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.0, 24.0, 13.0]
+size = [6, 3, 6]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [14.5, 27.0, 14.5]
+size = [3, 3, 3]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [13.0, 3.0, 13.0]
+size = [6, 3, 6]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [12.0, 1.0, 12.0]
+size = [8, 2, 8]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [9.0, 2.0, 15.5]
+size = [3, 6, 1]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [20.0, 2.0, 15.5]
+size = [3, 6, 1]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [15.5, 2.0, 9.0]
+size = [1, 6, 3]
+uv = [132, 0]
+
+[[part.boxes]]
+at = [15.5, 2.0, 20.0]
+size = [1, 6, 3]
+uv = [132, 0]

@@ -1700,7 +1700,7 @@ main = true
 
 [[entry]]
 name = "methalox"
-points_at = ["callisto-landing"]
+points_at = ["methane-rocket", "callisto-landing"]
 main = true
 age = "Mars"
 title = "Methalox"
@@ -1709,6 +1709,16 @@ text = "Strap a methane tank to an oxygen tank for methalox propellant. One run 
 known_by = ["have:methane tank", "have:methalox propellant"]
 group = "space"
 at = [3, 2]
+
+[[entry]]
+name = "methane-rocket"
+age = "Mars"
+title = "Methane rocket"
+question = "Nine stacks a flight. Is that all a rocket can lift?"
+text = "Refit a carrier rocket with 2 solid booster charges into a methane rocket, and fill it in a chemical reactor with a methane tank and an oxygen tank. It carries 16 stacks in a supply pod and burns no canisters. It needs a clear landing pad, and lands on it empty: fill it there again."
+known_by = ["have:empty methane rocket", "have:methane rocket"]
+group = "space"
+at = [4, 2]
 
 [[entry]]
 name = "dust-storms"
@@ -1845,7 +1855,7 @@ group = "metal"
 
 [[entry]]
 name = "samarium-cobalt-magnet"
-points_at = ["cargo-robots", "callisto-landing"]
+points_at = ["magnet-motor", "cargo-robots", "callisto-landing"]
 main = true
 at = [4, 0]
 age = "Mercury"
@@ -1854,6 +1864,16 @@ question = "A small motor that is strong enough to fly?"
 text = "Sinter 1 samarium and 2 cobalt at 1150 C, in any fire that reaches it, for 2 magnets. Robots are built round them, and one day a fusion engine: bring home a lot."
 known_by = ["have:samarium-cobalt magnet"]
 group = "metal"
+
+[[entry]]
+name = "magnet-motor"
+age = "Mercury"
+title = "Magnet motor"
+question = "What if a machine could borrow a second motor?"
+text = "Set 4 samarium-cobalt magnets round an electric motor. Placed against a wired machine, on any world, it makes that machine work half as fast again for half as much more power. A big machine takes it on its interface. One is enough."
+known_by = ["have:magnet motor"]
+group = "machines"
+at = [5, 1]
 
 [[entry]]
 name = "solar-dish"
@@ -2047,9 +2067,19 @@ title = "Shocked iron"
 question = "What fell here did not all turn to vapour. What is left of it?"
 text = "Lumps of shocked iron lie 8 to 26 m under the pale floors of the ringed basins. Set a prospecting tool to iridium to find them. Break the rubble down with sulfuric acid in a chemical reactor: 4 rubble give 1 iridium. An engine that burns the sun's own fire needs 64."
 known_by = ["have:iridium"]
-points_at = ["ganymede-landing", "isotope-column", "flux-mast"]
+points_at = ["iridium-drill", "ganymede-landing", "isotope-column", "flux-mast"]
 group = "metal"
 at = [1, 0]
+
+[[entry]]
+name = "iridium-drill"
+age = "Callisto"
+title = "Iridium drill"
+question = "Which head wears out last?"
+text = "Put 5 iridium and an electric motor on a mining drill: it digs twice as fast, for 8000 W. A magnet motor beside it makes it faster still. Hardly any sun gets here, so bring power that needs none."
+known_by = ["have:iridium mining drill"]
+group = "machines"
+at = [2, 1]
 
 [[entry]]
 name = "ganymede-landing"
@@ -2071,7 +2101,7 @@ main = true
 age = "Ganymede"
 title = "Heavy ice"
 question = "Some of the ice sinks in water. Why?"
-text = "Violet heavy ice lies in pockets 5 to 14 m under Ganymede's dark ground. Its hydrogen is deuterium, twice as heavy as the common kind. A pick takes it."
+text = "Violet heavy ice lies in pockets 5 to 14 m under Ganymede's dark ground. Its hydrogen is deuterium, twice as heavy as the common kind. A pick takes it. It melts away where it is above freezing, in a pack or a chest: keep it out in the cold, in a fridge with power, or make deuterium of it right here."
 known_by = ["have:heavy ice"]
 points_at = ["isotope-column"]
 group = "metal"

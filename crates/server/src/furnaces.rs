@@ -6,6 +6,13 @@ use engine::recipes::{mass, RECIPES};
 /// A furnace's fire breathes once in this many ticks, up to this heat, W.
 const BREATH: u64 = 5;
 const BREATH_W: f64 = 200_000.0;
+/// How much faster a wired machine works, and how much more it draws, with a magnet motor against it (the developer, 2026-12-24).
+pub(super) const GEARED: f32 = 1.5;
+
+pub(super) fn magnet_motor() -> u16 {
+    static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("magnet motor"));
+    *ID
+}
 
 impl Server {
     /// Whether a living client with its feet at `feet` reaches the furnace at `at`: a block that exists, a furnace
@@ -160,6 +167,18 @@ impl Server {
         }
     }
 
+    /// How fast the wired machine at `b` works for a magnet motor on one of its faces (a big one's on its interface): `GEARED`, or 1; looked at
+    /// again every second. More than one do no more.
+    pub(super) fn geared(&mut self, b: Block) -> f32 {
+        let k = key(b);
+        if let Some((_, by)) = self.gears.get(&k).filter(|g| self.tick < g.0 + TICK_HZ as u64) {
+            return *by;
+        }
+        let by = if engine::pipes::FACES.iter().any(|d| self.world.block(Block { pos: b.pos + *d, ..b }) == magnet_motor()) { GEARED } else { 1.0 };
+        self.gears.insert(k, (self.tick, by));
+        by
+    }
+
     /// What the sun reaches in the solar furnace at `b` (`FurnaceDef::sun_share`; 0 in shadow), looked at again every second.
     fn sun_drive(&mut self, b: Block, def: &engine::recipes::FurnaceDef) -> f32 {
         if let Some((at, share)) = self.suns.get(&key(b)) {
@@ -236,6 +255,8 @@ impl Server {
             };
             // (the catchers on one jet share what it throws)
             let share = if def.stands == Some(engine::recipes::Stands::Geyser) { self.catch_share(b, def.block) } else { 1.0 };
+            // (a shaft, the sun and a fire do no more for a motor beside them)
+            let geared = if (def.driven || def.powered) && burns.is_none() && self.elec.share(k) > 0.0 { self.geared(b) } else { 1.0 };
             // (a steel boiler's heat is its pressure: ADR 0402)
             let pressed = self.pressed(b, def);
             let def = pressed.as_ref().unwrap_or(def);
@@ -248,7 +269,7 @@ impl Server {
             let water = |f: &engine::furnace::Furnace| f.slots.iter().flatten().filter(|s| ITEMS.get(s.item).and_then(|d| d.full.as_ref()).is_some_and(|w| w.0 == "water")).map(|s| s.payload as i64).sum::<i64>();
             let before = water(f);
             let fuel = f.slots[engine::furnace::FUEL];
-            let moved = f.step(def, &RECIPES, dt * share, drive);
+            let moved = f.step(def, &RECIPES, dt * share * geared, drive);
             let burnt = burnt(fuel, f.slots[engine::furnace::FUEL]);
             let (lit, smoke) = (fuel_burnt(&burnt), smoke_of(&burnt));
             self.removed += before - water(f);

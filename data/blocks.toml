@@ -8207,6 +8207,7 @@ amount = 0.4
 [[block]]
 id = 3622
 name = "heavy ice"
+tip = ["Melts where it is above freezing", "A fridge with power keeps it, or make deuterium on the spot"]
 density = 1105
 hardness = 3.0
 tool = "pick"
@@ -10812,4 +10813,34 @@ hardness = 0.4
 loose = true
 sound = "glass"
 colour = [0.53, 0.68, 0.21]
+pattern = "plain"
+
+# What two worlds' factories give every other one ([draft]; the developer, 2026-12-24). Mercury's: a motor on samarium-cobalt magnets, set against
+# a wired machine, drives it half as fast again for half as much more power (crates/server/src/furnaces.rs `geared`).
+[[block]]
+id = 3350
+name = "magnet motor"
+model = "magnet motor"
+tip = ["Set it against a wired machine: it works half as fast again", "yellow: The machine draws half as much more power"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.42, 0.45, 0.52]
+colour2 = [0.75, 0.15, 0.15]
+pattern = "plain"
+
+# Callisto's: a mining drill with an iridium head, which digs twice as fast (crates/server/src/drills.rs).
+[[block]]
+id = 3351
+name = "iridium mining drill"
+model = "iridium mining drill"
+tip = ["Digs twice as fast as a mining drill", "8000 W by wire"]
+turns = [3352, 3353, 3354]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.66, 0.64, 0.72]
+colour2 = [0.55, 0.42, 0.70]
 pattern = "plain"

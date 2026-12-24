@@ -1021,4 +1021,18 @@ fn machines_work_aboard_a_huge_ship() {
     s.ships[0].charge.clear();
     run(&mut s, 1.0);
     assert_eq!(s.caught_aboard(here, rod), 20, "no power, no catch");
+    // a magnet motor beside it drives it half as fast again, as on the ground
+    let mut in_ten = |s: &mut Server| {
+        s.ships[0].charge = vec![(pack, 1.0e7)];
+        s.ships[0].chests[0].1 = vec![Some(Stack::new(ingot, 64)), Some(Stack::new(ingot, 64))].into_iter().chain(vec![None; items::CHEST_SLOTS - 2]).collect();
+        run(s, 4.0);
+        let had = count(s, plate);
+        run(s, 20.0);
+        count(s, plate) - had
+    };
+    let plain = in_ten(&mut s);
+    s.world.rigid.get_mut(ship).unwrap().set_cell(press + IVec3::Z, BLOCKS.id("magnet motor"));
+    s.world.rigid.changed(ship);
+    let geared = in_ten(&mut s);
+    assert!((geared as f64 / plain as f64 - 1.5).abs() < 0.3, "{plain} then {geared}");
 }

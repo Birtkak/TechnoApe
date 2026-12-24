@@ -333,6 +333,12 @@ impl Payload {
 /// The rocket every payload rides and what it burns.
 pub const ROCKET: &str = "carrier rocket";
 pub const FUEL: &str = "propellant canister";
+/// The rocket that carries a supply pod's cargo on methane it holds itself, no canister burnt, and what a landing pad gets back of it.
+pub const METHANE: &str = "methane rocket";
+pub const METHANE_SPENT: &str = "empty methane rocket";
+/// The stacks a supply pod carries on a carrier rocket, and on a methane one: with the rocket and the pod it fills a gantry and a landing pad.
+pub const POD: usize = 9;
+pub const POD_METHANE: usize = 16;
 /// What may stand in for some of it: a solid booster's charge, worth `BOOST` canisters, for up to half of a launch's fuel (the engine
 /// still needs its own to steer and to finish the climb).
 pub const BOOSTER: &str = "solid booster charge";
@@ -346,7 +352,7 @@ pub fn burns(fuel: u16, charges: u32) -> (u16, u16) {
 
 fn parse(text: &str, items: &Items) -> Result<(Vec<Payload>, Vec<Far>), String> {
     let f: File = toml::from_str(text).map_err(|e| e.to_string())?;
-    for n in [ROCKET, FUEL, BOOSTER] {
+    for n in [ROCKET, FUEL, BOOSTER, METHANE, METHANE_SPENT] {
         items.named(n).ok_or(format!("no item '{n}'"))?;
     }
     let mut rows: Vec<Payload> = Vec::new();

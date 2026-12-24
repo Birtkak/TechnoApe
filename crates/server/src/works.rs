@@ -201,7 +201,7 @@ impl Server {
         let (flux, cos) = sun(&self.world, body);
         let catchers = (cells.len() - stores) as f64;
         let (mut free, mut fired, mut want) = (0.0, 0.0, catchers * MACHINES.of(BLOCKS.id("cargo catcher")).map_or(0.0, |r| if let Kind::Use { watts, .. } = r.kind { watts } else { 0.0 }));
-        let mut busy: Vec<(usize, &'static FurnaceDef, bool)> = Vec::new();
+        let mut busy: Vec<(usize, &'static FurnaceDef, bool, f32)> = Vec::new();
         let mut packs: Vec<(IVec3, f64, f64)> = Vec::new();
         // (a cell changed since they were looked over waits for the next look)
         for &(c, m) in machines.iter().filter(|x| body.cell(x.0) == x.1) {
@@ -221,12 +221,15 @@ impl Server {
             }
             // (what works the air of a world has none here)
             let work = f.wants(def, &RECIPES).is_some_and(|w| w.air.is_empty());
+            // (a magnet motor against it, as on the ground)
+            let wired = matches!(row.kind, Kind::Use { .. });
+            let geared = if wired && engine::pipes::FACES.iter().any(|d| body.cell(c + *d) == furnaces::magnet_motor()) { furnaces::GEARED } else { 1.0 };
             match row.kind {
                 Kind::Dynamo { watts } => fired += watts * if def.generates { f.gives(def) } else { work as u8 as f64 },
-                Kind::Use { watts, .. } if work => want += watts,
+                Kind::Use { watts, .. } if work => want += watts * geared as f64,
                 _ => {}
             }
-            busy.push((j, def, work));
+            busy.push((j, def, work, geared));
         }
         // the sun first, then the reactors, then the batteries; what the sun gives over goes into them
         let short = (want - free).max(0.0);
@@ -251,12 +254,12 @@ impl Server {
         // they work, and what they make goes into the chests
         let mut on = BTreeSet::new();
         let water = |f: &Furnace| f.slots.iter().flatten().filter(|s| ITEMS.get(s.item).and_then(|d| d.full.as_ref()).is_some_and(|w| w.0 == "water")).map(|s| s.payload as i64).sum::<i64>();
-        for (j, def, work) in busy {
+        for (j, def, work, geared) in busy {
             let source = matches!(MACHINES.of(def.block).map(|r| r.kind), Some(Kind::Dynamo { .. }));
             let drive = if source { asked } else if work { share } else { 0.0 };
             let f = &mut furnaces[j].1;
             let (before, fuel) = (water(f), f.slots[FUEL]);
-            let moved = f.step(def, &RECIPES, dt as f32, drive as f32);
+            let moved = f.step(def, &RECIPES, dt as f32 * geared, drive as f32);
             self.removed += before - water(f);
             if f.doing.is_some() && !def.assembles && !def.generates {
                 f.choice = f.doing.clone();
