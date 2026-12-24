@@ -77,9 +77,13 @@ The full plan, with dates and the decision behind each step, is in
 | **Venus** | 92 bar of CO₂ at 460 °C | Metal frost on the peaks: lead, and bismuth for superconductors |
 | **Mercury** | No air, 346 °C at noon and -184 °C at night | Samarium and cobalt for the robots' magnets; a solar furnace |
 | **Jupiter and Callisto** | A gas giant to circle, and her icy moon to land on | The view, so far |
+| **Ceres** | A small dark world with patches of white soda | Soda that makes glass melt sooner, and water in the clay |
+| **Phobos and Deimos** | The two rocks that circle Mars, 200 m through | Wet rock: water, so fuel, right beside Mars |
+| **Pluto and Charon** | A heart of nitrogen ice, red highlands, and a moon that always hangs in the same place | Methane ice for rocket fuel |
+| **All the rest** | Saturn, Uranus, Neptune and every round moon, 37 bodies in all | Read the map |
 
 Most of the space part was built on 22 and 23 December 2026 and has hardly been played: expect its numbers to change.
-The Monolith, Venus and Mercury are only in worlds made since then.
+The Monolith, Venus, Mercury and the worlds under Callisto in this table are only in worlds made since then.
 
 ### In work
 

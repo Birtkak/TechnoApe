@@ -19,6 +19,8 @@
 # bamboo), bush (`leaves` only). `height`: [lowest, highest] in blocks; a tree is small, medium or large by
 # where its height falls in that range, and its crown is 2, 1 or 0 blocks narrower than `radius` (0..6).
 # `warm`: it grows only where the year's mean air is at least this, C (ADR 0092).
+# `bears`: a fruit tree: the share of its leaves that are `ripe <leaves>` (a palm's hang round its top); picked, they are
+# `unripe <leaves>` until the fruit is back. `since`: the world generation it grows wild from (older worlds never grow it).
 # The plant rows may be reordered; new ones go at the end (ADR 0092).
 
 [[plant]]
@@ -147,6 +149,80 @@ fork = 0.6
 limbs = 3
 warm = 20.0
 
+# The fruit trees, in worlds of generation 38 on (`since`): a biome lists them last, so no other tree moves. Their trunks
+# are the common log and the palm's.
+[[plant]]
+name = "apple tree"
+shape = "round"
+trunk = "log"
+leaves = "apple leaves"
+height = [5, 7]
+radius = 4
+fork = 0.4
+limbs = 3
+bears = 0.18
+since = 38
+
+[[plant]]
+name = "cherry tree"
+shape = "round"
+trunk = "log"
+leaves = "cherry leaves"
+height = [5, 8]
+radius = 4
+fork = 0.4
+limbs = 3
+bears = 0.18
+since = 38
+
+[[plant]]
+name = "orange tree"
+shape = "round"
+trunk = "log"
+leaves = "orange leaves"
+height = [5, 7]
+radius = 4
+fork = 0.35
+limbs = 3
+bears = 0.18
+since = 38
+warm = 12.0
+
+[[plant]]
+name = "mango tree"
+shape = "round"
+trunk = "log"
+leaves = "mango leaves"
+height = [6, 9]
+radius = 5
+fork = 0.45
+limbs = 4
+bears = 0.18
+since = 38
+warm = 18.0
+
+[[plant]]
+name = "banana plant"
+shape = "palm"
+trunk = "palm log"
+leaves = "banana leaves"
+height = [3, 5]
+radius = 4
+bears = 0.9
+since = 38
+warm = 18.0
+
+[[plant]]
+name = "date palm"
+shape = "palm"
+trunk = "palm log"
+leaves = "date leaves"
+height = [3, 5]
+radius = 4
+bears = 0.9
+since = 38
+warm = 15.0
+
 [[biome]]
 name = "ice"
 # an ice sheet under its snow, blue ice where the wind scours it bare (ADR 0107); the sea's sheet is ice
@@ -162,8 +238,8 @@ band = "dirt"
 rock = "stone"
 patches = [["gravel", 0.25]]
 plants = [["shrub", 0.03]]
-clutter = [["pebbles", 3], ["loose stone", 1.32], ["flint", 1.2], ["wild berries", 0.42], ["wild carrot", 0.007], ["wild turnip", 0.01]]
-undergrowth = [["short grass", 29.4], ["tall grass", 4.6], ["flowers", 5]]
+clutter = [["pebbles", 3], ["loose stone", 1.32], ["flint", 1.2], ["wild berries", 0.42], ["wild carrot", 0.007], ["wild turnip", 0.01], ["blueberry bush", 0.1], ["cranberry bush", 0.06]]
+undergrowth = [["short grass", 28.2], ["tall grass", 4.6], ["flowers", 2.5], ["arctic poppy", 1.2], ["heather", 1.5], ["cotton grass", 1]]
 
 [[biome]]
 name = "cold forest"
@@ -172,26 +248,26 @@ band = "dirt"
 rock = "stone"
 patches = [["snow", 0.15]]
 plants = [["spruce", 0.32], ["pine", 0.14], ["birch", 0.06], ["shrub", 0.05]]
-clutter = [["twigs", 4], ["pebbles", 1], ["twig", 1.4], ["loose stone", 1.25], ["mushroom", 1.05], ["wild berries", 0.28], ["flint", 1.2], ["wild carrot", 0.007], ["wild turnip", 0.01]]
-undergrowth = [["short grass", 30.0], ["fern", 15.0], ["tall grass", 8.0]]
+clutter = [["twigs", 4], ["pebbles", 1], ["twig", 1.4], ["loose stone", 1.25], ["mushroom", 1.05], ["wild berries", 0.28], ["flint", 1.2], ["wild carrot", 0.007], ["wild turnip", 0.01], ["blueberry bush", 0.14], ["raspberry bush", 0.05], ["chanterelle", 0.35], ["porcini", 0.3]]
+undergrowth = [["short grass", 28], ["fern", 15.0], ["tall grass", 8.0], ["fireweed", 1], ["wood anemone", 1]]
 
 [[biome]]
 name = "temperate forest"
 top = "grass"
 band = "dirt"
 rock = "stone"
-plants = [["broadleaf", 0.18], ["oak", 0.12], ["birch", 0.05], ["willow", 0.01], ["shrub", 0.10]]
-clutter = [["fallen leaves", 6], ["twigs", 4], ["pebbles", 1], ["twig", 1.4], ["loose stone", 1.39], ["mushroom", 0.84], ["wild berries", 0.35], ["flint", 1.2], ["wild potato", 0.01]]
-undergrowth = [["short grass", 28.5], ["fern", 13.2], ["tall grass", 10.9], ["flowers", 4], ["berry bush", 0.4]]
+plants = [["broadleaf", 0.18], ["oak", 0.12], ["birch", 0.05], ["willow", 0.01], ["shrub", 0.10], ["apple tree", 0.01], ["cherry tree", 0.008]]
+clutter = [["fallen leaves", 6], ["twigs", 4], ["pebbles", 1], ["twig", 1.4], ["loose stone", 1.39], ["mushroom", 0.84], ["wild berries", 0.35], ["flint", 1.2], ["wild potato", 0.01], ["raspberry bush", 0.12], ["strawberry plant", 0.12], ["chanterelle", 0.3], ["porcini", 0.35], ["morel", 0.3]]
+undergrowth = [["short grass", 23.8], ["fern", 13.2], ["tall grass", 10.9], ["flowers", 2], ["berry bush", 0.4], ["bluebell", 4], ["wood anemone", 2], ["foxglove", 0.7]]
 
 [[biome]]
 name = "grassland"
 top = "meadow grass"
 band = "dirt"
 rock = "stone"
-plants = [["broadleaf", 0.008], ["oak", 0.007], ["shrub", 0.04]]
-clutter = [["pebbles", 1], ["loose stone", 1.25], ["wild berries", 0.21], ["flint", 1.2], ["wild potato", 0.01], ["wild carrot", 0.007], ["wild pumpkin", 0.007]]
-undergrowth = [["tall grass", 49.0], ["short grass", 36.0], ["wild wheat", 8], ["flowers", 6], ["berry bush", 0.5]]
+plants = [["broadleaf", 0.008], ["oak", 0.007], ["shrub", 0.04], ["apple tree", 0.002]]
+clutter = [["pebbles", 1], ["loose stone", 1.25], ["wild berries", 0.21], ["flint", 1.2], ["wild potato", 0.01], ["wild carrot", 0.007], ["wild pumpkin", 0.007], ["strawberry plant", 0.06], ["puffball", 0.05]]
+undergrowth = [["tall grass", 49.0], ["short grass", 36], ["wild wheat", 8], ["flowers", 3], ["berry bush", 0.5], ["cornflower", 1.4], ["wild tulip", 1.2], ["sunflower", 0.4]]
 
 [[biome]]
 name = "dry scrub"
@@ -199,9 +275,9 @@ top = "scrub grass"
 band = "dirt"
 rock = "stone"
 patches = [["dirt", 0.1], ["gravel", 0.04]]
-plants = [["shrub", 0.2]]
-clutter = [["twigs", 3], ["pebbles", 4], ["twig", 0.56], ["loose stone", 1.6], ["flint", 1.2], ["wild corn", 0.01]]
-undergrowth = [["tall grass", 30], ["short grass", 22], ["wild wheat", 12]]
+plants = [["shrub", 0.2], ["orange tree", 0.01]]
+clutter = [["twigs", 3], ["pebbles", 4], ["twig", 0.56], ["loose stone", 1.6], ["flint", 1.2], ["wild corn", 0.01], ["prickly pear cactus", 0.1]]
+undergrowth = [["tall grass", 30], ["short grass", 20.9], ["wild wheat", 12], ["aloe", 0.5], ["wild tulip", 0.6]]
 
 [[biome]]
 name = "desert"
@@ -209,25 +285,26 @@ top = "sand"
 band = "sand"
 rock = "stone"
 plants = [["cactus", 0.03]]
-clutter = [["pebbles", 2], ["flint", 1.2], ["loose stone", 1.11]]
+clutter = [["pebbles", 2], ["flint", 1.2], ["loose stone", 1.11], ["prickly pear cactus", 0.08]]
+undergrowth = [["desert marigold", 0.8], ["aloe", 0.3]]
 
 [[biome]]
 name = "savanna"
 top = "savanna grass"
 band = "dirt"
 rock = "stone"
-plants = [["acacia", 0.04], ["shrub", 0.03]]
+plants = [["acacia", 0.04], ["shrub", 0.03], ["mango tree", 0.004]]
 clutter = [["twigs", 2], ["twig", 0.35], ["loose stone", 1.18], ["flint", 1.2], ["wild corn", 0.01]]
-undergrowth = [["tall grass", 40.9], ["short grass", 34.1], ["wild wheat", 12], ["flowers", 2]]
+undergrowth = [["tall grass", 40.9], ["short grass", 34.4], ["wild wheat", 12], ["flowers", 1], ["aloe", 0.4], ["sunflower", 0.3]]
 
 [[biome]]
 name = "rain forest"
 top = "jungle grass"
 band = "dirt"
 rock = "stone"
-plants = [["jungle tree", 0.30], ["rubber tree", 0.06], ["bamboo", 0.07], ["palm", 0.03], ["shrub", 0.2]]
-clutter = [["twigs", 5], ["twig", 1.75], ["mushroom", 1.05], ["loose stone", 0.9], ["flint", 1.2], ["wild pumpkin", 0.01]]
-undergrowth = [["fern", 35.0], ["short grass", 15.0]]
+plants = [["jungle tree", 0.30], ["rubber tree", 0.06], ["bamboo", 0.07], ["palm", 0.03], ["shrub", 0.2], ["mango tree", 0.015], ["banana plant", 0.05]]
+clutter = [["twigs", 5], ["twig", 1.75], ["mushroom", 1.05], ["loose stone", 0.9], ["flint", 1.2], ["wild pumpkin", 0.01], ["pineapple plant", 0.1]]
+undergrowth = [["fern", 35.0], ["short grass", 12], ["orchid", 1.6], ["hibiscus", 1.4]]
 
 [[biome]]
 name = "wetland"
@@ -237,7 +314,7 @@ rock = "stone"
 patches = [["marsh grass", 0.5]]
 plants = [["willow", 0.05], ["oak", 0.01], ["shrub", 0.05]]
 clutter = [["loose stone", 0.9], ["flint", 1.2]]
-undergrowth = [["reeds", 35.0], ["short grass", 20.0]]
+undergrowth = [["reeds", 35.0], ["short grass", 17.5], ["yellow iris", 2.5]]
 
 [[biome]]
 name = "alpine"
@@ -248,6 +325,7 @@ patches = [["stone", 0.25]]
 turf = ["tundra grass", 190.0]
 snow_over = 235.0
 clutter = [["pebbles", 3], ["loose stone", 0.9], ["flint", 1.2]]
+undergrowth = [["edelweiss", 0.8], ["gentian", 1]]
 
 [[biome]]
 name = "beach"
@@ -256,6 +334,7 @@ band = "sand"
 rock = "stone"
 plants = [["palm", 0.05]]
 clutter = [["pebbles", 3], ["loose stone", 0.9], ["flint", 1.8]]
+undergrowth = [["sea thrift", 0.4]]
 
 [[biome]]
 name = "shelf"
@@ -444,8 +523,8 @@ band = "dirt"
 rock = "stone"
 patches = [["marsh grass", 0.45], ["cold grass", 0.2]]
 plants = [["spruce", 0.04], ["shrub", 0.08]]
-clutter = [["twigs", 2], ["mushroom", 0.7], ["wild berries", 0.42], ["loose stone", 0.9], ["flint", 1.2]]
-undergrowth = [["reeds", 31.1], ["short grass", 25.5], ["berry bush", 0.4]]
+clutter = [["twigs", 2], ["mushroom", 0.7], ["wild berries", 0.42], ["loose stone", 0.9], ["flint", 1.2], ["cranberry bush", 0.16]]
+undergrowth = [["reeds", 31.1], ["short grass", 18.5], ["berry bush", 0.4], ["cotton grass", 4], ["heather", 3]]
 
 # a warm wetland: trees standing in mud and water
 [[biome]]
@@ -454,9 +533,9 @@ top = "mud"
 band = "clay"
 rock = "stone"
 patches = [["marsh grass", 0.3], ["jungle grass", 0.15]]
-plants = [["willow", 0.12], ["jungle tree", 0.06], ["shrub", 0.05]]
+plants = [["willow", 0.12], ["jungle tree", 0.06], ["shrub", 0.05], ["banana plant", 0.015]]
 clutter = [["twigs", 4], ["twig", 1.4], ["mushroom", 1.05], ["loose stone", 0.9], ["flint", 1.2]]
-undergrowth = [["reeds", 30.0], ["fern", 20.0], ["short grass", 10.0]]
+undergrowth = [["reeds", 30.0], ["fern", 20.0], ["short grass", 7.2], ["yellow iris", 2], ["orchid", 0.8]]
 
 # a warm salt coast: low trees on the shore's mud
 [[biome]]
@@ -476,9 +555,9 @@ top = "savanna grass"
 band = "dirt"
 rock = "stone"
 patches = [["scrub grass", 0.25], ["dirt", 0.05]]
-plants = [["acacia", 0.06], ["broadleaf", 0.08], ["bamboo", 0.02], ["shrub", 0.12]]
-clutter = [["fallen leaves", 4], ["twigs", 4], ["twig", 1.05], ["loose stone", 1.25], ["flint", 1.2], ["wild corn", 0.01]]
-undergrowth = [["tall grass", 30.0], ["short grass", 25.0], ["fern", 5.0]]
+plants = [["acacia", 0.06], ["broadleaf", 0.08], ["bamboo", 0.02], ["shrub", 0.12], ["orange tree", 0.012], ["mango tree", 0.01]]
+clutter = [["fallen leaves", 4], ["twigs", 4], ["twig", 1.05], ["loose stone", 1.25], ["flint", 1.2], ["wild corn", 0.01], ["pineapple plant", 0.04]]
+undergrowth = [["tall grass", 30.0], ["short grass", 23.9], ["fern", 5.0], ["hibiscus", 0.8], ["aloe", 0.3]]
 
 # cold and dry grass between the cold desert and the grassland
 [[biome]]
@@ -489,7 +568,7 @@ rock = "stone"
 patches = [["tundra grass", 0.2], ["dirt", 0.05]]
 plants = [["shrub", 0.04]]
 clutter = [["pebbles", 2], ["loose stone", 1.32], ["flint", 1.2], ["wild corn", 0.01]]
-undergrowth = [["tall grass", 41.5], ["short grass", 28.5], ["wild wheat", 15], ["flowers", 3]]
+undergrowth = [["tall grass", 41.5], ["short grass", 27.6], ["wild wheat", 15], ["flowers", 1.5], ["wild tulip", 1.8], ["cornflower", 0.6]]
 
 # the wettest mild ground: tall conifers, ferns and moss
 [[biome]]
@@ -499,8 +578,8 @@ band = "dirt"
 rock = "stone"
 patches = [["jungle grass", 0.2]]
 plants = [["spruce", 0.22], ["pine", 0.1], ["broadleaf", 0.06], ["shrub", 0.12]]
-clutter = [["fallen leaves", 3], ["twigs", 5], ["twig", 1.75], ["mushroom", 1.75], ["wild berries", 0.35], ["loose stone", 0.9], ["flint", 1.2], ["wild pumpkin", 0.01]]
-undergrowth = [["fern", 41.1], ["short grass", 15.0], ["berry bush", 0.4]]
+clutter = [["fallen leaves", 3], ["twigs", 5], ["twig", 1.75], ["mushroom", 1.75], ["wild berries", 0.35], ["loose stone", 0.9], ["flint", 1.2], ["wild pumpkin", 0.01], ["raspberry bush", 0.1], ["chanterelle", 0.4], ["morel", 0.25]]
+undergrowth = [["fern", 41.1], ["short grass", 12.4], ["berry bush", 0.4], ["wood anemone", 2], ["foxglove", 0.6]]
 
 # the cold forest's edge toward the tundra: stunted spruce far apart
 [[biome]]
@@ -510,8 +589,8 @@ band = "dirt"
 rock = "stone"
 patches = [["cold grass", 0.3], ["snow", 0.1]]
 plants = [["spruce", 0.08], ["birch", 0.03], ["shrub", 0.06]]
-clutter = [["twigs", 2], ["pebbles", 2], ["twig", 0.7], ["loose stone", 1.32], ["wild berries", 0.35], ["flint", 1.2], ["wild turnip", 0.01]]
-undergrowth = [["short grass", 31.4], ["tall grass", 4.2], ["berry bush", 0.4]]
+clutter = [["twigs", 2], ["pebbles", 2], ["twig", 0.7], ["loose stone", 1.32], ["wild berries", 0.35], ["flint", 1.2], ["wild turnip", 0.01], ["blueberry bush", 0.16], ["cranberry bush", 0.05]]
+undergrowth = [["short grass", 28.6], ["tall grass", 4.2], ["berry bush", 0.4], ["fireweed", 1.2], ["heather", 1.2], ["arctic poppy", 0.4]]
 
 # under the tree line in mild and warm lands: conifers on the slopes
 [[biome]]
@@ -520,9 +599,9 @@ top = "cold grass"
 band = "dirt"
 rock = "stone"
 patches = [["stone", 0.08], ["gravel", 0.04]]
-plants = [["spruce", 0.22], ["pine", 0.12], ["birch", 0.03], ["shrub", 0.05]]
-clutter = [["twigs", 3], ["pebbles", 2], ["twig", 1.05], ["loose stone", 1.46], ["mushroom", 0.7], ["flint", 1.2]]
-undergrowth = [["short grass", 25.0], ["fern", 10.0], ["tall grass", 4.0]]
+plants = [["spruce", 0.22], ["pine", 0.12], ["birch", 0.03], ["shrub", 0.05], ["cherry tree", 0.006]]
+clutter = [["twigs", 3], ["pebbles", 2], ["twig", 1.05], ["loose stone", 1.46], ["mushroom", 0.7], ["flint", 1.2], ["raspberry bush", 0.08], ["blueberry bush", 0.06], ["porcini", 0.3], ["morel", 0.2]]
+undergrowth = [["short grass", 23.5], ["fern", 10.0], ["tall grass", 4.0], ["gentian", 0.8], ["edelweiss", 0.3], ["foxglove", 0.4]]
 
 # green along a river through dry land
 [[biome]]
@@ -531,9 +610,9 @@ top = "grass"
 band = "dirt"
 rock = "stone"
 patches = [["jungle grass", 0.2], ["sand", 0.1]]
-plants = [["palm", 0.12], ["shrub", 0.08]]
+plants = [["palm", 0.12], ["shrub", 0.08], ["date palm", 0.06], ["orange tree", 0.01]]
 clutter = [["twigs", 2], ["twig", 0.7], ["pebbles", 1], ["wild berries", 0.28], ["loose stone", 0.9], ["flint", 1.2]]
-undergrowth = [["tall grass", 31.3], ["short grass", 23.2], ["reeds", 10.5], ["flowers", 3]]
+undergrowth = [["tall grass", 31.3], ["short grass", 23.6], ["reeds", 10.5], ["flowers", 1.5], ["hibiscus", 0.6], ["desert marigold", 0.5]]
 
 # a mild salt coast: mud flats under sea grass
 [[biome]]
@@ -544,7 +623,7 @@ rock = "stone"
 patches = [["marsh grass", 0.55], ["sand", 0.1]]
 plants = [["shrub", 0.03]]
 clutter = [["pebbles", 1], ["loose stone", 0.9], ["flint", 1.2]]
-undergrowth = [["reeds", 30.0], ["short grass", 15.0]]
+undergrowth = [["reeds", 30.0], ["short grass", 12.4], ["sea thrift", 2], ["yellow iris", 0.6]]
 
 # Luna's later kinds (ADR 0330), after Terra's later biomes: ids 47 to 50 (`luna::MORE`)
 # dark volcanic glass beads blown round a vent at a mare's edge
@@ -719,3 +798,650 @@ top = "ice"
 band = "ice"
 rock = "boninite"
 patches = [["dark lag", 0.45], ["frost", 0.2]]
+
+# sulfur dust from the vents, yellow, with frost in its hollows
+[[biome]]
+name = "sulfur plain"
+top = "sulfur ground"
+band = "sulfur ground"
+rock = "sulfur rock"
+patches = [["sulfur frost", 0.07]]
+
+# frozen sulfur dioxide, white
+[[biome]]
+name = "sulfur frost field"
+top = "sulfur frost"
+band = "sulfur ground"
+rock = "sulfur rock"
+patches = [["sulfur ground", 0.12]]
+
+# where a great plume's sulfur falls: chains of a few atoms, red until they turn yellow again
+[[biome]]
+name = "red plume ring"
+top = "red sulfur"
+band = "sulfur ground"
+rock = "sulfur rock"
+
+# the crust of a lava lake that has not moved for a while
+[[biome]]
+name = "patera floor"
+top = "ropy lava"
+band = "ropy lava"
+rock = "komatiite"
+
+# a flow so young no sulfur has covered it yet
+[[biome]]
+name = "black lava flow"
+top = "ropy lava"
+band = "ropy lava"
+rock = "komatiite"
+patches = [["sulfur ground", 0.06]]
+
+# bare rock, sulfur in its cracks
+[[biome]]
+name = "tilted mountain"
+top = "komatiite"
+band = "komatiite"
+rock = "komatiite"
+patches = [["sulfur ground", 0.25]]
+
+# sulfur the giant's rays have turned brown
+[[biome]]
+name = "dark polar sulfur"
+top = "dark sulfur"
+band = "sulfur ground"
+rock = "sulfur rock"
+patches = [["sulfur frost", 0.05]]
+
+# Europa: ice, clean and hard, a little frost on it
+[[biome]]
+name = "ridged ice plain"
+top = "hard ice"
+band = "hard ice"
+rock = "hard ice"
+patches = [["frost", 0.12]]
+
+# salt from the sea, turned red-brown by the giant's rays
+[[biome]]
+name = "red ridge"
+top = "brown ice"
+band = "brown ice"
+rock = "hard ice"
+patches = [["hard ice", 0.1]]
+
+# the shell pulled apart, new ice between
+[[biome]]
+name = "grey ice band"
+top = "ice"
+band = "ice"
+rock = "hard ice"
+patches = [["hard ice", 0.2]]
+
+# the shell broken up and frozen in again, sea salt through it
+[[biome]]
+name = "chaos ice"
+top = "brown ice"
+band = "brown ice"
+rock = "hard ice"
+patches = [["hard ice", 0.3]]
+
+# a piece of the old shell that drifted and tipped
+[[biome]]
+name = "ice raft"
+top = "hard ice"
+band = "hard ice"
+rock = "hard ice"
+patches = [["brown ice", 0.08]]
+
+# the poles' frost, and what a young crater threw out
+[[biome]]
+name = "clean white ice"
+top = "frost"
+band = "hard ice"
+rock = "hard ice"
+patches = [["hard ice", 0.15]]
+
+# Ganymede: dust the ice left as it went, over dirty ice
+[[biome]]
+name = "old dark ice ground"
+top = "dark lag"
+band = "old dark ice"
+rock = "old dark ice"
+patches = [["old dark ice", 0.35]]
+
+# ridge beside ridge of ice, dust in between
+[[biome]]
+name = "grooved ice"
+top = "grey ice"
+band = "grey ice"
+rock = "grey ice"
+patches = [["dusty ice", 0.2]]
+
+# slush that flooded a lane and froze
+[[biome]]
+name = "smooth ice lane"
+top = "grey ice"
+band = "grey ice"
+rock = "grey ice"
+patches = [["ice", 0.1]]
+
+# clean ice a crater threw out
+[[biome]]
+name = "bright rayed ice"
+top = "frost"
+band = "grey ice"
+rock = "grey ice"
+patches = [["grey ice", 0.2]]
+
+# an old crater the ice has let sink flat
+[[biome]]
+name = "pale ice scar"
+top = "dusty ice"
+band = "dusty ice"
+rock = "old dark ice"
+patches = [["old dark ice", 0.15]]
+
+# frost the giant's rays make of the ice, where the moon's own field lets them in
+[[biome]]
+name = "polar frost cap"
+top = "frost"
+band = "grey ice"
+rock = "grey ice"
+patches = [["grey ice", 0.3]]
+
+# Triton's (crates/engine/src/bake/triton.rs `CRUST`): frozen nitrogen over water ice as hard as rock
+# dimple beside dimple, where warm ice rose through the crust
+[[biome]]
+name = "melon skin"
+top = "nitrogen ice"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3], ["grey ice", 0.12]]
+
+# its smooth young plains and frozen lakes
+[[biome]]
+name = "nitrogen plain"
+top = "nitrogen ice"
+band = "nitrogen ice"
+rock = "ice"
+patches = [["pink frost", 0.12]]
+
+# the southern cap: nitrogen frost, pink with what the sun makes of the methane in it
+[[biome]]
+name = "pink cap"
+top = "pink frost"
+band = "nitrogen ice"
+rock = "ice"
+patches = [["nitrogen ice", 0.1]]
+
+# where a geyser's soot fell
+[[biome]]
+name = "geyser streak"
+top = "geyser soot"
+band = "nitrogen ice"
+rock = "ice"
+patches = [["pink frost", 0.22]]
+
+[[biome]]
+name = "geyser mouth"
+top = "geyser soot"
+band = "ice"
+rock = "ice"
+
+# clean water ice squeezed up along a crack
+[[biome]]
+name = "double ridge"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["nitrogen ice", 0.18]]
+
+# Miranda's (crates/engine/src/bake/miranda.rs `CRUST`)
+[[biome]]
+name = "miranda old ground"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["ice", 0.05]]
+
+# the bands round a corona: clean ice where a block of crust tipped up, dark dust between
+[[biome]]
+name = "corona ridge"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["grey ice", 0.15]]
+
+[[biome]]
+name = "corona groove"
+top = "burnt ice"
+band = "grey ice"
+rock = "ice"
+patches = [["grey ice", 0.3], ["ammonia ice", 0.015]]
+
+# the great cliff's face
+[[biome]]
+name = "great cliff"
+top = "ice"
+band = "ice"
+rock = "ice"
+
+# the rift's floor under it
+[[biome]]
+name = "ammonia frost"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["frost", 0.35], ["ammonia ice", 0.03]]
+
+# Uranus's four other round moons (crates/engine/src/bake/outer.rs)
+[[biome]]
+name = "ariel plain"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["ice", 0.12]]
+
+[[biome]]
+name = "ariel canyon floor"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["grey ice", 0.35]]
+
+[[biome]]
+name = "ariel bright crater"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.3]]
+
+[[biome]]
+name = "umbriel dark plain"
+top = "burnt ice"
+band = "burnt ice"
+rock = "ice"
+
+[[biome]]
+name = "umbriel old basin"
+top = "burnt ice"
+band = "grey ice"
+rock = "ice"
+patches = [["grey ice", 0.3]]
+
+[[biome]]
+name = "umbriel bright ring"
+top = "frost"
+band = "ice"
+rock = "ice"
+
+[[biome]]
+name = "titania plain"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["burnt ice", 0.08]]
+
+[[biome]]
+name = "titania canyon"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.3], ["grey ice", 0.1]]
+
+[[biome]]
+name = "titania bright crater"
+top = "ice"
+band = "ice"
+rock = "ice"
+
+[[biome]]
+name = "oberon plain"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["burnt ice", 0.25]]
+
+[[biome]]
+name = "oberon dark floor"
+top = "burnt ice"
+band = "burnt ice"
+rock = "ice"
+
+[[biome]]
+name = "oberon bright crater"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["grey ice", 0.2]]
+
+# Titan's (ADR 0653, bake/titan.rs) and the smaller moons' of Saturn (bake/saturn.rs), in the order of `bake::crusts::CRUSTS`.
+[[biome]]
+name = "soot plain"
+top = "soot crust"
+band = "soot crust"
+rock = "stained ice"
+patches = [["stained ice", 0.1], ["soot sand", 0.08]]
+
+[[biome]]
+name = "dune sea"
+top = "soot sand"
+band = "soot sand"
+rock = "stained ice"
+
+[[biome]]
+name = "ice hills"
+top = "stained ice"
+band = "stained ice"
+rock = "stained ice"
+patches = [["soot crust", 0.22]]
+
+[[biome]]
+name = "labyrinth"
+top = "soot crust"
+band = "soot crust"
+rock = "stained ice"
+patches = [["stained ice", 0.25]]
+
+[[biome]]
+name = "methane shore"
+top = "soot crust"
+band = "soot crust"
+rock = "stained ice"
+patches = [["lake crust", 0.3]]
+
+[[biome]]
+name = "cold volcano"
+top = "stained ice"
+band = "stained ice"
+rock = "stained ice"
+patches = [["ammonia ice", 0.12]]
+
+[[biome]]
+name = "mimas plain"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+[[biome]]
+name = "herschel floor"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.25]]
+
+[[biome]]
+name = "enceladus old ground"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.35]]
+
+[[biome]]
+name = "creased plain"
+top = "frost"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+[[biome]]
+name = "jet snow"
+top = "snow"
+band = "snow"
+rock = "ice"
+
+[[biome]]
+name = "tiger stripe"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["ammonia ice", 0.12]]
+
+[[biome]]
+name = "jet mouth"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["ammonia ice", 0.3]]
+
+[[biome]]
+name = "tethys plain"
+top = "dusty ice"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.35]]
+
+[[biome]]
+name = "odysseus floor"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.3]]
+
+[[biome]]
+name = "ithaca chasma"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["grey ice", 0.2]]
+
+[[biome]]
+name = "dione plain"
+top = "ice"
+band = "grey ice"
+rock = "ice"
+patches = [["grey ice", 0.4]]
+
+[[biome]]
+name = "dione dark plain"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["dusty ice", 0.15]]
+
+[[biome]]
+name = "bright cliffs"
+top = "frost"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+[[biome]]
+name = "rhea plain"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["dusty ice", 0.2]]
+
+[[biome]]
+name = "rhea old basin"
+top = "dusty ice"
+band = "grey ice"
+rock = "ice"
+patches = [["grey ice", 0.3]]
+
+[[biome]]
+name = "rhea bright rays"
+top = "frost"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+[[biome]]
+name = "iapetus bright ice"
+top = "dusty ice"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+[[biome]]
+name = "iapetus dark ground"
+top = "dark lag"
+band = "dark lag"
+rock = "ice"
+patches = [["burnt ice", 0.12]]
+
+[[biome]]
+name = "equator wall"
+top = "dark lag"
+band = "dusty ice"
+rock = "ice"
+patches = [["dusty ice", 0.25]]
+
+# Pluto's (crates/engine/src/bake/dwarfs.rs `PLUTO`): water ice as hard as rock, under frozen air and red tar
+# the old cratered ground, tan with what the sun has made of its methane
+[[biome]]
+name = "pluto plain"
+top = "dusty ice"
+band = "grey ice"
+rock = "ice"
+patches = [["red tholin", 0.12], ["frost", 0.1]]
+
+# the heart: nitrogen ice, slowly turning over
+[[biome]]
+name = "nitrogen heart"
+top = "nitrogen ice"
+band = "nitrogen ice"
+rock = "ice"
+
+# blocks of the planet's crust, tipped on end at the heart's shore, and the ice volcano
+[[biome]]
+name = "ice mountains"
+top = "grey ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.25], ["ice", 0.2]]
+
+# the belt of tar round the equator
+[[biome]]
+name = "red belt"
+top = "red tholin"
+band = "dusty ice"
+rock = "ice"
+patches = [["dusty ice", 0.06]]
+
+# blades of methane ice
+[[biome]]
+name = "ice blades"
+top = "methane ice"
+band = "methane ice"
+rock = "ice"
+patches = [["pink frost", 0.12]]
+
+# frost lying on the hills east of the heart
+[[biome]]
+name = "bright upland"
+top = "pink frost"
+band = "nitrogen ice"
+rock = "ice"
+patches = [["nitrogen ice", 0.25]]
+
+# Charon's (`CHARON`)
+[[biome]]
+name = "charon highland"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["dark lag", 0.12], ["ice", 0.08]]
+
+# the south, where ice came up as lava and lay level
+[[biome]]
+name = "charon plain"
+top = "grey ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.08]]
+
+# tar on the north pole, from methane blown over from Pluto
+[[biome]]
+name = "red pole"
+top = "red tholin"
+band = "grey ice"
+rock = "ice"
+patches = [["grey ice", 0.18]]
+
+# the canyons' floors and walls
+[[biome]]
+name = "canyon ice"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.3], ["grey ice", 0.2]]
+
+# a young crater and its rays
+[[biome]]
+name = "charon bright crater"
+top = "frost"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+# Ceres's (`CERES`)
+[[biome]]
+name = "ceres clay"
+top = "dark clay"
+band = "dark clay"
+rock = "wet rock"
+patches = [["wet rock", 0.07]]
+
+# where brine came up and dried
+[[biome]]
+name = "bright salt"
+top = "white soda"
+band = "white soda"
+rock = "ice"
+
+# the lone mountain, of salt and mud
+[[biome]]
+name = "salt dome"
+top = "dark clay"
+band = "white soda"
+rock = "ice"
+patches = [["white soda", 0.3]]
+
+# ground a young crater dug up, bluer and paler
+[[biome]]
+name = "ceres young crater"
+top = "wet rock"
+band = "dark clay"
+rock = "ice"
+patches = [["dark clay", 0.4], ["white soda", 0.03]]
+
+# floors near the poles the sun never reaches
+[[biome]]
+name = "ceres shadow ice"
+top = "frost"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.4]]
+
+# Mars's moons' (crates/engine/src/bake/rubble.rs)
+[[biome]]
+name = "phobos dust"
+top = "moonlet dust"
+band = "wet rock"
+rock = "wet rock"
+patches = [["wet rock", 0.12]]
+
+# round the great crater, dug up from deeper
+[[biome]]
+name = "stickney blue ground"
+top = "fresh regolith"
+band = "wet rock"
+rock = "wet rock"
+patches = [["wet rock", 0.15], ["moonlet dust", 0.2]]
+
+[[biome]]
+name = "deimos dust"
+top = "moonlet dust"
+band = "moonlet dust"
+rock = "wet rock"
+
+# where the dust has slid off a ridge
+[[biome]]
+name = "deimos pale streak"
+top = "fresh regolith"
+band = "moonlet dust"
+rock = "wet rock"
+patches = [["moonlet dust", 0.35]]

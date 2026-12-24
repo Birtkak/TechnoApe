@@ -202,7 +202,7 @@ things = [["propellant canister", 192]]
 
 [[start.chest]]
 label = "For Luna"
-things = [["oxygen tank", 4], ["regolith harvester", 1], ["helium extractor", 1], ["solar panel", 16], ["lead-acid battery", 4], ["thick cable", 64], ["cooked meat", 32]]
+things = [["oxygen tank", 4], ["regolith harvester", 1], ["helium extractor", 1], ["rover", 1], ["rover charger", 1], ["solar panel", 16], ["lead-acid battery", 4], ["thick cable", 64], ["cooked meat", 32]]
 
 [[start.chest]]
 label = "Launch"
@@ -229,7 +229,7 @@ things = [["propellant canister", 256]]
 
 [[start.chest]]
 label = "For Luna"
-things = [["oxygen tank", 4], ["regolith harvester", 1], ["helium extractor", 1], ["solar panel", 16], ["lead-acid battery", 4], ["thick cable", 64], ["cooked meat", 32]]
+things = [["oxygen tank", 4], ["regolith harvester", 1], ["helium extractor", 1], ["rover", 1], ["rover charger", 1], ["solar panel", 16], ["lead-acid battery", 4], ["thick cable", 64], ["cooked meat", 32]]
 
 [[start]]
 name = "factory"

@@ -236,7 +236,7 @@ Cutout leaf blocks (`see = "cutout"`) are drawn as cutout quads in two passes wi
   `engine::textures::decode_fine` keeps each fine variant as its four 16 x 16 quarters (top left, top right, bottom
   left, bottom right), so the texture buffer, its layers and `place` stay as they were; the face word's bit 14 marks
   it (`looks_of`); `paint_texel` reads it at 32 texels a metre (`face_xy` maps both grids). A fine face takes four
-  layers a variant of the 4096. The 32 px paintings live in `data/textures/hd/` and are read in place of their 16 px
+  layers a variant of the 16,384. The 32 px paintings live in `data/textures/hd/` and are read in place of their 16 px
   namesakes (`textures::HD`); the watcher looks one folder down. Fine paintings are lit 2 x 2 painting texels a light
   texel [0108]; the inventory shows a fine face's first variant halved to 16 x 16 [0113].
 - **Seasonal looks**: a season's painting is `data/textures/<block>@<season>.png` (spring, autumn, winter; the base is
@@ -504,7 +504,7 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
   around the spot, never on water, and (generation and drift) only where the animal's whole box is clear
   (`stand_clear`, `phys::blocked`); a spot that is not clear tries the next. `stand` itself is unchanged: `move_on`'s
   climb-out and `/spawn <creature> live` still use it [0083, 0100].
-- **Herds by biome** [0083]: grassland deer and hare; temperate forest deer and boar; cold forest deer and hare;
+- **Herds by biome** [0083] (seventeen more kinds since ADR 0630, 2026-12-23, below): grassland deer and hare; temperate forest deer and boar; cold forest deer and hare;
   savanna deer and boar; dry scrub hare and boar; tundra and alpine hare; rain forest and wetland boar. Shares 0.3,
   0.3, 0.25 a site. Deer (`data/models/deer.toml`) and hare (`hare.toml`) are quadruped drafts with voices
   `deer.call` and `hare.squeak` in `data/sounds.toml`; deer run at 7 m/s, hare at 6.
@@ -582,7 +582,7 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
 
 - Kinds per biome, shares, herd sizes, deer and hare looks, flee distance 10 m and speed 2.5 m/s, the drift's pace
   (an eighth of walk speed) and that it runs across nights: still the developer's to confirm [0083].
-- Hostile creatures; combat and hurting an animal, drops, breeding, taming; birds, fish and animals on Luna;
+- Hostile creatures; combat and hurting an animal, drops, breeding, taming; animals on Luna;
   footfall sounds on live animals; a collision box per kind; a herd's minds living on while nobody sees it; culling
   met sites the seed makes again empty (`shortcut:` in `Herds::to_bytes`); pens (a path or "enclosed" rule for the
   drift) [0083].
@@ -727,6 +727,37 @@ Open: a hard landing or a thump as a noise; a calmer kind (a boar) that only loo
   over its feet), generous for a fish; a fish in water shallower than 1.5 m (a block changed under it) is not swum;
   the herds' bytes name the new kind, so recordings made before hash their herds otherwise (as with every kind added).
 
+### Seventeen more animals, birds that fly and float (ADR 0630, 2026-12-23)
+- The developer asked for more animals (and no cooking, ruins or other lore things yet). Which kinds, where they live and every number
+  is Claude's default, to judge: only real, peaceful animals, on Terra only; none bites, what is hostile stays the developer's call.
+- **Kinds and lands** (`data/herds.toml`): goat (alpine, montane forest, dry scrub), bison (grassland, steppe), reindeer (tundra, forest
+  tundra), fox (temperate and cold forest, grassland), gazelle and zebra (savanna; gazelle in dry forest too), camel (desert, oasis),
+  tortoise (desert, dry scrub), penguin (ice), frog (wet lands, rain forest), crab (beach, mangrove, salt marsh), gull (coasts), duck
+  (wet lands, lakes), robin (mild and cold forests, grassland), parrot (rain forest, dry forest, mangrove), heron (wet lands), reef fish
+  (warm reef). Every land biome has animals now; ice, desert, beach, bog, mangrove and salt marsh had none.
+- **The new rows stand after the old ones**, so a site that made a land herd before makes the same one; they fill sites that were empty. (On
+  deep water a floater never takes the land roll, so fish keep theirs; but crabs, frogs or herons that find a shore beside it stand there
+  instead of the fish.) No generation gate: sites already met keep what they hold, as with fish. A kind may have more than one row (another share elsewhere); a
+  biome's shares add up to at most 1 (tested).
+- **A water row may name biomes** (amends 0299): then it is only for the water there (ducks on inland water, gulls on the shelf, reef
+  fish on the reef); it takes a creature that `swims` or `floats`.
+- **Birds** (`flies`, `beat`; `herds::fly`): scared, and in one wander of three, a bird takes wing: no gravity, up at 3 m/s to 9 m over the
+  ground (4 to 7 m for a wander), along its heading, turning where a block stands ahead; then it glides down at 2 m/s and lands on what
+  is under it, a tree's crown too, but never on deep water unless it `floats`, nor on lava:
+  there it goes home first, over a cliff if need be (so a land bird's home is always land). The same minds as every animal: no new state
+  in the save. On the wire a bird in the air has the `act` `herds::FLYING` (6, after the minds).
+- **Floating** (`floats`; `herds::float`): on water over 0.7 m deep it sits at the top and paddles, turning at the shore.
+- **The walk rig**: `hop` (frog, robin: all legs together, the body up by that many voxels once a cycle), and the clip `fly` (wings folded
+  along the body on the ground, swung out and beating in the air). A crab is a hexapod whose model faces its own left, so it goes sideways.
+- **Drawn no further than it can be seen**: an animal shows to 200 times its size, 128 m at most (a robin 50 m), so small ones in a wood
+  cost only near the player.
+- **Models** are drawn by `tools/paint_animals.py` (on `paint_figures.py`'s boxes), not by hand. **Voices** are eleven code-made rows of
+  `data/sounds.toml`; the robin uses `bird`, the reindeer `deer.call`; nobody has heard them yet. Meat is raw meat (reef fish: raw fish);
+  frog, robin and parrot leave nothing.
+- `/spawn <creature> live` reached only the client's preview, which refused it; it goes to the server now, two-word names too.
+- Open: a frozen sea counts as water (a robin crosses the ice, a penguin herd is on land ice only), birds that perch on purpose, nests and eggs, flocks that fly in a shape, recorded voices, ducks that walk from land into
+  the water without flying, a tortoise that hides instead of walking off, a collision box per kind (all have the ape's).
+
 ### Leaf decay [0413, 2026-12-09]
 The developer: "we will need leaf decay like mc". A cell turned to air beside leaves (a dig, a fall, a burn out) looks at the leaves
 joined to them; those with no wood (a tree's trunk block; planks and chests hold none) within `LEAF_REACH` (6) steps through leaves fall
@@ -746,6 +777,34 @@ minutes, a taste default), into its tree at once: its height and shape by the ce
 where air is. Saplings are found as the crops are (on the list `grow` looks at; a load finds them among the edits).
 Models: drafts, a stem and crossed sprigs in each leaves' green (`tools/paint_clutter.py`).
 Shortcuts: a tree grown by a face's edge is cut flat there; it grows in any season and heat.
+
+### Fruit trees (ADR 0644, 2026-12-23)
+Six trees bear fruit eaten as it is: apple (temperate forest, grassland), cherry (temperate and montane forest), orange (dry
+scrub, dry forest, oasis), mango (savanna, dry and rain forest), banana plant (rain forest, swamp), date palm (oasis). The
+developer's call of 2026-12-23 ("all 6" to a list whose first was more plants, mushrooms, berries and fruit trees for each
+landscape); every kind, place and number is a default to judge.
+A plant row with `bears` turns that share of its leaves (a palm's: those at its top) into `ripe <leaves>`. The place button on
+one, within reach and with no block to place in hand, puts its `yields` in the pack and leaves `unripe <leaves>`, ripe again after a mean of two game
+days, not in air under 5 C. Breaking ripe leaves gives the fruit too, and a felled tree drops it. The fruit is painted on the
+leaves, so it costs nothing more to draw. Ids 4000 to 4023; trunks are the common log and the palm's.
+`since` on a plant row is the world generation it grows wild from: generation 38 for these. A biome lists them last, so no
+other tree of any world moves; an older world has them only from saplings, which only `/give` and the creative screen hand out there.
+
+### Flowers, mushrooms and berries for each landscape (ADR 0645, 2026-12-23)
+Eighteen wild flowers, each in its own biomes and seasons (`data/clutter.toml`), drawn from models of 2 to 8 faces where a
+clump of the four `flowers` has some 80. They took their share from the short grass, so the cover
+stays what it was, and half the share of `flowers` went back to it: a temperate forest's undergrowth is 318 faces per 100
+columns, was 440; grassland 958, was 1,145. They grow in every world, on ground nobody has changed: the undergrowth is worked out, not saved.
+Ten things to forage (chanterelle, porcini, morel, puffball; raspberries, blueberries, cranberries, strawberries, prickly
+pears, pineapple), `wild` rows as the crops' are, eaten as they are. Dishes wait for the lore.
+A plant's plane is one face, not two back to back: the pipeline draws it from both sides, so the second was drawn over the
+first.
+
+### Berries and mushrooms are back in days (ADR 0655, 2026-12-24)
+What was picked of the berries, mushrooms and ground fruits (`regrow = "days"` in `data/clutter.toml`) is back after a mean of two
+game days, as fruit is, while its season lasts: a year is some 472 days in a new full-size world, so "the next year" was never.
+Out of season a picked place waits. Wild crops, twigs, leaves and cave fungus keep the year. The server forgets the taken mark and
+says so in `Taken`, so neither the save nor the wire changes form. A default to judge.
 
 ## No longer holds
 

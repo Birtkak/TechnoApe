@@ -46,6 +46,8 @@ directions, everywhere, and that what players do reaches the coarse scale.
 - Check: pour N units in a test, the level rises by the table's step; total water is constant over a year's run.
 
 ### 2. Waterfalls on rivers (the big one)
+**Built 2026-12-23** (bake-and-landforms.md, "Steep rivers fall"), without the band: the client draws the fall, the server stores water
+there only once it is touched. The plan as it was:
 - **The bake leaves drops.** A river crossing a cliff band or a hard rock's edge (ADR 0222, 0224) keeps a
   knickpoint instead of being smoothed to rapids: a step of 2 to 40 m by the rock and the river's size. New
   worlds only (a generation).
@@ -65,6 +67,8 @@ directions, everywhere, and that what players do reaches the coarse scale.
   planet's grid, a flow that changes, the look.
 
 ### 3. What burns and smelts reaches the air
+**Built 2026-12-23** (sky-weather-and-water.md, "What burns smokes, and much of it is smog"), straight into the air grid by the fuel burned, not by way
+of the near gas; the warming came earlier (ADR 0333). Left open: filters, harm to breath and crops. The plan as it was:
 - Fire, furnaces and later machines call `gas::release` (smoke, CO2, heat) into the near gas; what leaves the
   near store's top is booked into the air cell's `dirt` and a new `co2` amount.
 - **Smog** is `dirt` drawn: the haze and the sun's colour by the column's dirt; rain washes it out (built).

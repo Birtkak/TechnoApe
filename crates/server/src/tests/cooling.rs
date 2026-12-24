@@ -489,3 +489,37 @@ fn a_dug_pump_leaves_no_pressure_behind() {
     wait(&mut s, 3.0);
     assert!(s.cool.pa.is_empty(), "{:?}", s.cool.pa);
 }
+
+/// An ammonia radiator on a hot electrolyser's side carries its heat off with no water and no pipe, and it runs at full speed.
+#[test]
+fn an_ammonia_radiator_cools_a_machine_without_water() {
+    let mut s = baked();
+    let at = over_land(&s);
+    let mut cells = vec![(at(0, 0, 0), "electrolyser"), (at(0, 1, 0), "electric flywheel"), (at(0, 2, 0), "electric flywheel"), (at(0, 3, 0), "electric flywheel")];
+    cells.push((at(1, 0, 0), "ammonia radiator"));
+    put(&mut s, &cells);
+    let k = key(at(0, 0, 0));
+    for _ in 0..20 {
+        let f = s.furnaces.entry(k).or_default();
+        (f.slots[IN], f.slots[IN2], f.slots[OUT]) = (stack("sulfuric acid", 16), stack("copper ingot", 64), None);
+        wait(&mut s, 30.0);
+    }
+    let (t, drawn) = (s.cool.heat[&k], s.cool.drawn[&k]);
+    println!("one ammonia radiator: {t:.0} C, drawing {drawn:.2}");
+    assert!(t < co::HOT && drawn > 0.99, "{t} {drawn}");
+}
+
+/// It carries heat out alone: at Mercury's noon a cold casing with one on it warms no faster than a bare one.
+#[test]
+fn an_ammonia_radiator_lets_no_heat_in() {
+    let mut s = baked();
+    let at = over_land(&s);
+    put(&mut s, &[(at(0, 0, 0), "electrolyser"), (at(1, 0, 0), "ammonia radiator"), (at(8, 0, 0), "electrolyser")]);
+    let ks = [key(at(0, 0, 0)), key(at(8, 0, 0))];
+    for k in ks {
+        s.cool.heat.insert(k, -60.0);
+    }
+    wait(&mut s, 5.0);
+    let t = ks.map(|k| s.cool.heat[&k]);
+    assert!(t[0] > -60.0 && (t[0] - t[1]).abs() < 0.1, "{t:?}");
+}

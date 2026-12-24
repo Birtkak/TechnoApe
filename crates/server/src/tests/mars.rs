@@ -42,3 +42,57 @@ fn the_sabatier_reactor_works_marss_air_and_idles_in_terras() {
     let (out, methane, heat) = run(false);
     assert!(out.is_none() && !methane, "{out:?} {heat}");
 }
+
+/// The map's wind of another planet: asked for with nobody there, Mars's and Venus's airs are worked out and told, step by step, without
+/// their ground coming in or anything on them feeling it; Luna has none to tell of; and a map shut is told no more.
+#[test]
+fn a_map_is_told_the_air_of_another_planet() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    drain(&l);
+    let told = |s: &mut Server, name: &str, steps: usize| {
+        let b = engine::bodies::find(name).unwrap() as u16;
+        l.send(ToServer::FarSky(Some(b)));
+        let (t0, mut got) = (std::time::Instant::now(), Vec::new());
+        while got.len() < steps && t0.elapsed().as_secs() < 60 {
+            s.tick();
+            for m in drain(&l) {
+                assert!(engine::net::fits(&s.world, &m));
+                if let ToClient::FarSky { body, t, air } = m {
+                    assert_eq!(body, b);
+                    got.push((t, air));
+                }
+            }
+            if got.is_empty() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+        assert_eq!(got.len(), steps, "{name}");
+        assert!(got.windows(2).all(|w| w[1].0 > w[0].0), "{name}: later each time");
+        assert!(!s.world.loaded(b as usize) && s.airs.is_empty(), "{name}: its ground stays out");
+        let speed: Vec<f32> = got[steps - 1].1.iter().map(|c| c.decode().2).map(|w| w[0].hypot(w[1])).collect();
+        let temp: Vec<f32> = got[steps - 1].1.iter().map(|c| c.decode().4).collect();
+        let (mean, top) = (speed.iter().sum::<f32>() / speed.len() as f32, speed.iter().fold(0f32, |a, &b| a.max(b)));
+        let (lo, hi) = temp.iter().fold((f32::MAX, f32::MIN), |(a, b), &t| (a.min(t), b.max(t)));
+        println!("{name}: {} columns, wind mean {mean:.2} top {top:.2} m/s, {lo:.1} to {hi:.1} C", speed.len());
+        (mean, top, lo, hi)
+    };
+    let (mean, top, lo, hi) = told(&mut s, "mars", 40);
+    // (a world this small blows softer: 3 m/s in the mean on one of standard size)
+    assert!((1.0..8.0).contains(&mean) && top < 15.0, "Mars's wind: {mean} {top}");
+    assert!(lo > -140.0 && hi < 30.0 && lo < -60.0, "Mars's cold: {lo} {hi}");
+    let (mean, top, lo, hi) = told(&mut s, "venus", 3);
+    assert!(mean > 0.005 && top < 6.0 && lo > 420.0 && hi < 480.0, "Venus: {mean} {top} {lo} {hi}");
+    assert_eq!(s.shown_airs.airs.len(), 1, "only the one looked at runs");
+    for ask in [Some(1), Some(999), Some(0), None] {
+        l.send(ToServer::FarSky(ask));
+        for _ in 0..500 {
+            s.tick();
+        }
+        assert!(!drain(&l).iter().any(|m| matches!(m, ToClient::FarSky { .. })), "{ask:?}");
+        assert!(s.shown_airs.airs.is_empty());
+    }
+}

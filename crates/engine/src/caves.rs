@@ -46,6 +46,8 @@ pub enum Shape {
     Hill,
     /// A joint cave (ADR 0460): a walk-in ramp from open ground down to a winding passage with chambers.
     Joint,
+    /// The halls of a sea under ice (`bake::crusts::sea_under`): wide, all at one depth, running into each other, full.
+    Under,
 }
 
 #[derive(Deserialize)]
@@ -71,6 +73,7 @@ struct RawKind {
     hall_height: Option<[f64; 2]>,
     sinkhole: Option<[f64; 2]>,
     shaft: Option<[f64; 2]>,
+    lake: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -106,6 +109,8 @@ pub struct Kind {
     pub hall_height: [f64; 2],
     pub sinkhole: [f64; 2],
     pub shaft: [f64; 2],
+    /// The share of level-0 footprints over it that look for a place for a lake (`world::pools`).
+    pub lake: f64,
     /// The `data/bodies.toml` row its provinces are of (`rock::Province::body`): made on that body only.
     pub body: usize,
 }
@@ -139,7 +144,7 @@ impl Kinds {
                 return Err(format!("kind '{name}': its provinces are one body's"));
             }            let range = |what: &str, v: [f64; 2], lo: f64, hi: f64| if lo <= v[0] && v[0] <= v[1] && v[1] <= hi { Ok(()) } else { Err(format!("kind '{name}': {what} {v:?}: least <= most, within {lo}..{hi}")) };
             range("depth", k.depth, 0.0, crate::world::DEEP)?;
-            range("width", k.width, 0.5, 20.0)?;
+            range("width", k.width, 0.5, if k.shape == Shape::Under { 60.0 } else { 20.0 })?;
             range("height", k.height, 1.0, k.depth[1] - k.depth[0])?;
             // a cave of fewer than MIN_RUN balls is not made: a tube's are a metre apart, a fissure's half a metre
             let least = match k.shape {
@@ -189,11 +194,12 @@ impl Kinds {
                     (hall, hall_height, sinkhole, shaft) = (h, hh, sk, sh);
                     (s, 0.0, b, 0.0, 0.0)
                 }
-                Shape::Sea | Shape::Hill | Shape::Joint => {
+                Shape::Sea | Shape::Hill | Shape::Joint | Shape::Under => {
                     if tube.iter().any(|v| v.is_some()) || k.open.is_some() {
                         let what = match k.shape {
                             Shape::Sea => "a sea cave",
                             Shape::Joint => "a joint cave",
+                            Shape::Under => "a sea under ice",
                             _ => "a hillside cave",
                         };
                         return Err(format!("kind '{name}': {what} has no skylight, trench, branch, slope or open"));
@@ -205,7 +211,11 @@ impl Kinds {
             if generations[0] < 1 || generations[0] > generations[1] {
                 return Err(format!("kind '{name}': generations {generations:?}: least 1 or more, least <= most"));
             }
-            kinds.push(Kind { name: k.name, shape: k.shape, hosts, provinces, depth: k.depth, spacing: k.spacing, chance: k.chance, width: k.width, height: k.height, length: k.length, generations, skylight, trench, branch, slope, open, hall, hall_height, sinkhole, shaft, body });
+            let lake = k.lake.unwrap_or(0.0);
+            if !(0.0..=1.0).contains(&lake) {
+                return Err(format!("kind '{name}': lake 0..1"));
+            }
+            kinds.push(Kind { name: k.name, shape: k.shape, hosts, provinces, depth: k.depth, spacing: k.spacing, chance: k.chance, width: k.width, height: k.height, length: k.length, generations, skylight, trench, branch, slope, open, hall, hall_height, sinkhole, shaft, lake, body });
         }
         // a kind's starts are seeded with 4 bits of its index (`systems_of`)
         if kinds.len() > 16 {
@@ -367,6 +377,7 @@ fn walk_start(probe: &mut Probe, seed: u64, k: usize, kind: &Kind, cx: i32, cy: 
         Shape::Sea => sea_cave(probe, kind, k as u8, &mut rng, i, j, out),
         Shape::Hill => hill_cave(probe, kind, k as u8, &mut rng, i, j, out),
         Shape::Joint => joint_cave(probe, kind, k as u8, &mut rng, i, j, out),
+        Shape::Under => sea_under(probe, kind, k as u8, &mut rng, i, j, out),
     }
     // a column's rock and ground are asked again only near the next start
     if probe.cols.len() > 1 << 16 {
@@ -1148,6 +1159,38 @@ fn joint_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: f64, 
     out.push(System { kind: k, face: pf, mouths: vec![(axis[0], 0..m)], axis, openings: Vec::new(), balls, halls: Vec::new() });
 }
 
+/// Water stands this far over the roofs of the halls of a sea under ice at least, m: they are full, and a shaft bored into
+/// one lets the water up it.
+const UNDER_ROOF: f64 = 3.0;
+/// The halls of the sea under a shell of ice, from (i, j) on (Europa's; `bake::crusts::sea_under` its level): a winding row of
+/// wide flat-floored domes, every row's roof and floor at much the same height, so where rows cross they are one sea with
+/// pillars of ice and rock in it. A hall is left out where the ice over it is thinner than `depth[0]` or the rock is no host.
+fn sea_under(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, out: &mut Vec<System>) {
+    let b = p.b;
+    let Some(level) = b.sea_under() else { return };
+    let (mut a, len) = (rng.f() * std::f64::consts::TAU, lerp(rng, kind.length));
+    let (mut axis, mut balls, mut gone) = (Vec::new(), Vec::new(), 0.0);
+    while gone < len {
+        let (r, ht) = (lerp(rng, kind.width) / 2.0, lerp(rng, kind.height));
+        let f = level - UNDER_ROOF - ht;
+        let c = Cave { face: p.face, at: DVec3::new(i, j, b.layer_of(f) + 1.0), r, h: ht - 1.0, floor: 1.0, kind: k };
+        if p.off(i, j, r) {
+            break;
+        }
+        let cover = |p: &mut Probe| (0..8).map(|n| n as f64 / 8.0 * std::f64::consts::TAU).map(|t| p.r(i + 0.6 * r * t.cos_same(), j + 0.6 * r * t.sin_same())).fold(p.r(i, j), f64::min) - f - ht;
+        if cover(p) >= kind.depth[0] && p.r(i, j) - f <= kind.depth[1] && p.fits(&c, kind, false) {
+            axis.push(DVec3::new(i, j, f));
+            balls.push(c);
+        }
+        let step = 1.1 * r;
+        a += (rng.f() - 0.5) * 1.2;
+        (i, j, gone) = (i + step * a.cos_same(), j + step * a.sin_same(), gone + step);
+    }
+    if !balls.is_empty() {
+        out.push(System { kind: k, face: p.face, axis, openings: Vec::new(), balls, mouths: Vec::new(), halls: Vec::new() });
+    }
+}
+
 /// Systems without joint caves that come within `WALL` of another kind's cave (a passage breaking into a tall fissure
 /// or hall would end in an unclimbable drop); asked of the whole list in order.
 fn apart(mut all: Vec<System>, kinds: &[Kind]) -> Vec<System> {
@@ -1543,12 +1586,12 @@ mod tests {
     #[test]
     fn the_caves_file_loads_and_a_broken_one_is_refused_and_says_why() {
         let k = &CAVES.kinds;
-        assert_eq!(k.iter().map(|k| (k.name.as_str(), k.shape, k.generations)).collect::<Vec<_>>(), [("lava tube", Shape::Tube, [1, 1]), ("fissure", Shape::Fissure, [1, 255]), ("lava tube", Shape::Tube, [2, 255]), ("karst", Shape::Karst, [3, 255]), ("lunar lava tube", Shape::Tube, [4, 255]), ("sea cave", Shape::Sea, [19, 255]), ("karst cave", Shape::Hill, [20, 255]), ("lava cave", Shape::Hill, [20, 255]), ("rock shelter", Shape::Hill, [20, 255]), ("joint cave", Shape::Joint, [32, 255]), ("martian lava tube", Shape::Tube, [5, 255]), ("mercurian lava tube", Shape::Tube, [35, 255])]);
+        assert_eq!(k.iter().map(|k| (k.name.as_str(), k.shape, k.generations)).collect::<Vec<_>>(), [("lava tube", Shape::Tube, [1, 1]), ("fissure", Shape::Fissure, [1, 255]), ("lava tube", Shape::Tube, [2, 255]), ("karst", Shape::Karst, [3, 255]), ("lunar lava tube", Shape::Tube, [4, 255]), ("sea cave", Shape::Sea, [19, 255]), ("karst cave", Shape::Hill, [20, 255]), ("lava cave", Shape::Hill, [20, 255]), ("rock shelter", Shape::Hill, [20, 255]), ("joint cave", Shape::Joint, [32, 255]), ("martian lava tube", Shape::Tube, [5, 255]), ("mercurian lava tube", Shape::Tube, [35, 255]), ("ice sea", Shape::Under, [1, 255])]);
         // Luna's (0166-luna-ore-and-caves): her mare basalt, her body's; every other kind the home's
         let luna = crate::bodies::moon(&crate::bodies::BODIES).unwrap();
         assert_eq!((k[4].hosts.clone(), k[4].provinces.clone(), k[4].body), (vec![crate::blocks::BLOCKS.id("mare basalt")], vec![crate::bake::rock::LUNA_MARE], luna));
         assert_eq!((k[10].body, k[10].provinces.clone()), (crate::bodies::find("mars").unwrap(), vec![crate::bake::rock::MARS_LAVA]));
-        assert!(k.iter().enumerate().all(|(i, k)| i == 4 || i == 10 || k.name == "mercurian lava tube" || k.body == 0));
+        assert!(k.iter().enumerate().all(|(i, k)| i == 4 || i == 10 || ["mercurian lava tube", "ice sea"].contains(&k.name.as_str()) || k.body == 0));
         let skylit = include_str!("../../../data/caves.toml").replace("shape = \"sea\"", "shape = \"sea\"
 skylight = 50.0");
         assert!(Kinds::parse(&skylit).err().unwrap().contains("a sea cave has no skylight"));

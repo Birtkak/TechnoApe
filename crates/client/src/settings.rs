@@ -248,6 +248,9 @@ acts! {
     Command "command" "Command" k(KeyCode::Slash), "/" "";
     Overlay "overlay" "Numbers overlay" k(KeyCode::F3), "f3" "";
     Person "person" "Third person view" k(KeyCode::F5), "f5" "";
+    Emotes "emotes" "Emotes (hold)" k(KeyCode::KeyV), "emotes" "emotes-";
+    Shot "screenshot" "Screenshot" k(KeyCode::F2), "screenshot" "";
+    Photo "photo_mode" "Photo mode" k(KeyCode::F6), "photo" "";
     Bug "bug" "Report (bug, feel, idea)" k(KeyCode::F9), "f9" "";
     Clip "clip" "Save the last 30 s as a GIF" k(KeyCode::F8), "f8" "";
     WarpUp "warp_up" "Time warp faster" k(KeyCode::Period), "warp+" "";
@@ -257,6 +260,7 @@ acts! {
     Map "map" "Globe map" k(KeyCode::KeyM), "map" "";
     Factory "factory" "Map: the factory" k(KeyCode::KeyP), "factory" "";
     Match "match_speed" "Match speed (flying a ship)" k(KeyCode::KeyX), "match" "";
+    Manual "manual_flight" "Manual flight" k(KeyCode::KeyY), "manual" "";
     Journal "journal" "Journal" k(KeyCode::KeyJ), "journal" "";
     Guide "guide" "Ponder guide (on a thing)" k(KeyCode::KeyG), "" "";
     Recipes "recipes" "Item's recipes (inventory)" k(KeyCode::KeyR), "" "";
@@ -307,10 +311,10 @@ pub enum Row {
 
 /// The keys page's groups, in order (bugs/2026-11-11_13-13-42); every action is in one.
 const KEY_GROUPS: &[(&str, &[Act])] = &[
-    ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight, Act::Match]),
+    ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight, Act::Match, Act::Manual, Act::Emotes]),
     ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Inventory, Act::Pick, Act::Drop, Act::Offhand]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
-    ("Looking and finding", &[Act::Zoom, Act::Marks, Act::Map, Act::Factory, Act::Journal, Act::Guide, Act::Overlay, Act::GasView, Act::Person]),
+    ("Looking and finding", &[Act::Zoom, Act::Marks, Act::Map, Act::Factory, Act::Journal, Act::Guide, Act::Overlay, Act::GasView, Act::Person, Act::Shot, Act::Photo]),
     ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Sort]),
     ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Telescope, Act::Console]),
 ];
@@ -1056,7 +1060,7 @@ mod tests {
     fn there_is_no_bucket_tool_key() {
         assert!(ACTS.iter().all(|a| a.key != "bucket" && a.press != "v"));
         let s = Settings::default();
-        assert_eq!(s.acts_of(Bind::Key(KeyCode::KeyV)).count(), 0, "V is free");
+        assert_eq!(s.acts_of(Bind::Key(KeyCode::KeyV)).collect::<Vec<_>>(), [Act::Emotes], "V is the emotes' since");
     }
 
     /// Sprint (ADR 0118): held on Left Ctrl, in the moving group, rebound and kept in the file like any action.

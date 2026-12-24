@@ -1,0 +1,80 @@
+# long stalactite (a draft of Claude's, listed in data/drafts.txt; drawn by tools/cave-models.py), painted boxes at 32 px a metre:
+# dripstone nearly two metres long, drawn standing
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.5, 0.0, 9.5]
+size = [13, 8, 13]
+turn = [0.0, 50.936, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [11.0, 7.0, 11.0]
+size = [10, 11, 10]
+turn = [0.0, 74.943, 0.0]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [12.0, 17.0, 12.0]
+size = [8, 13, 8]
+turn = [0.0, 36.661, 0.0]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [13.0, 29.0, 13.0]
+size = [6, 12, 6]
+turn = [0.0, 69.727, 0.0]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [14.0, 40.0, 14.0]
+size = [4, 11, 4]
+turn = [0.0, 80.359, 0.0]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [15.0, 50.0, 15.0]
+size = [2, 9, 2]
+turn = [0.0, 51.755, 0.0]
+uv = [204, 0]
+
+[[part.boxes]]
+at = [4.0, 0.0, 8.0]
+size = [6, 6, 6]
+turn = [0.0, 12.118, 0.0]
+uv = [180, 0]
+
+[[part.boxes]]
+at = [5.0, 5.0, 9.0]
+size = [4, 9, 4]
+turn = [0.0, 30.064, 0.0]
+uv = [164, 0]
+
+[[part.boxes]]
+at = [6.0, 13.0, 10.0]
+size = [2, 8, 2]
+turn = [0.0, 55.054, 0.0]
+uv = [212, 0]
+
+[[part.boxes]]
+at = [21.5, 0.0, 19.5]
+size = [5, 5, 5]
+turn = [0.0, 21.834, 0.0]
+uv = [220, 0]
+
+[[part.boxes]]
+at = [22.5, 4.0, 20.5]
+size = [3, 7, 3]
+turn = [0.0, 87.484, 0.0]
+uv = [240, 0]
+
+[[part.boxes]]
+at = [23.0, 10.0, 21.0]
+size = [2, 6, 2]
+turn = [0.0, 89.416, 0.0]
+uv = [0, 21]

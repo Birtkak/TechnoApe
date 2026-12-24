@@ -8,9 +8,12 @@ impl App {
         self.posed_at = Instant::now();
         let Path { q, warm, speed, alt } = path;
         // (a camera drone flown takes the mouse and the keys, [draft]: `drone`)
-        let flown = self.drone.is_some();
+        // (and so does the camera of photo mode)
+        let flown = self.drone.is_some() || self.photo.is_some();
         let (mx, my) = if self.run == "play" {
             let mouse = std::mem::take(&mut self.mouse);
+            let mouse = self.gesture_look(mouse);
+            let mouse = self.photo_look(mouse);
             self.drone_look(mouse)
         } else {
             (0.0, 0.0)
@@ -46,6 +49,8 @@ impl App {
                 // (lain on a bed, the look goes no further down than a little under the level)
                 self.pitch = (self.pitch - my * sens).clamp(if self.lies().is_some() { -0.35 } else { -1.55 }, 1.55);
             }
+            // (a ship flown by hand rolls while they are held: the server turns it, `attitude`)
+            let rolls = (self.steers() && !flown) as i32 as f32 * (self.settings.held(&self.keys, Act::RollRight) as i32 - self.settings.held(&self.keys, Act::RollLeft) as i32) as f32;
             let k = |a: Act| self.settings.held(&self.keys, a) as i32 as f32;
             let auto = a.get("autowalk", 0) == 1;
             let mut inp = Input {
@@ -81,7 +86,7 @@ impl App {
             while self.debt >= phys::DT {
                 self.prev = self.me.pos;
                 inp.turn = std::mem::take(&mut self.turn) as f32;
-                (inp.tilt, inp.roll) = (std::mem::take(&mut self.tilt) as f32, std::mem::take(&mut self.roll) as f32);
+                (inp.tilt, inp.roll) = (std::mem::take(&mut self.tilt) as f32, std::mem::take(&mut self.roll) as f32 + rolls);
                 if self.dead.is_some() {
                     // the server steps a dead player so (ADR 0040): the prediction keeps with it
                     inp = engine::vitals::still(inp);
@@ -97,6 +102,7 @@ impl App {
                 }
                 // the jetpack's steam counted as the server counts it (`tick::jet`)
                 inp.jet = engine::items::jets(&self.inv);
+                inp.wings = engine::items::wings(&self.inv);
                 inp.hook = self.hook_held(&inp);
                 let jets = !self.spectator && self.seat.is_none() && phys::jetting(&self.world, &self.me, &inp).is_some();
                 let burns = (jets || phys::reeled(&self.world, &self.me, &inp)) && !self.creative;
@@ -204,9 +210,11 @@ impl App {
                 self.debt -= phys::DT;
             }
             self.input = inp;
+            self.gesture_step(dt, &inp);
             // The look turns each frame; position drawn between the last two physics steps, plus leftover correction.
             self.smooth *= (-dt / CORRECT_S).exp();
             self.ride();
+            self.rover_ride(dt);
             let pos = self.prev.lerp(self.me.pos, self.debt / phys::DT) + self.smooth;
             // Body as last stepped, with the next step's turn, tilt, roll shown now; head pitch over its horizon.
             let up = self.me.body_up(phys::up(&self.world, pos));
@@ -231,15 +239,18 @@ impl App {
                 Some((s, b)) => {
                     let (at, rot) = s.pose(self.posed_at);
                     let turn = rot * b.rot.inverse();
+                    // (the pilot's view tips with the hull as it is drawn; flown by hand it goes round with it too)
+                    let q = if self.steers() { turn } else { DQuat::from_rotation_arc(b.rot * DVec3::Z, rot * DVec3::Z) };
                     match self.helm {
                         // (the pilot: right where the seat is drawn, high enough to look over the console and the sill)
-                        Some(h) => (at + rot * (DVec3::from_array(h.seat) + DVec3::Z * 0.35 - b.shape.as_ref().map_or(DVec3::ZERO, |s| s.com)), up, look),
+                        Some(h) => (at + rot * (DVec3::from_array(h.seat) + DVec3::Z * 0.35 - b.shape.as_ref().map_or(DVec3::ZERO, |s| s.com)), q * up, q * look),
                         None => (at + turn * (pos - b.pos), turn * up, turn * look),
                     }
                 }
                 None => (pos, up, look),
             };
             let own = self.pov(Pose { pos: pos + up * self.eye_h(), fwd: look, up });
+            self.photo_fly(dt, &own);
             self.drone_fly(dt).unwrap_or(own)
         } else if let Some(v) = &self.view {
             v.pose(&self.world)

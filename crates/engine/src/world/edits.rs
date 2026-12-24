@@ -5,6 +5,52 @@ use super::*;
 /// 60 C burns skin in seconds); molten tin's 300 C and every melt over it.
 pub const BURNS_C: f64 = 200.0;
 
+impl Body {
+    /// The generated material of cell `pos` of `face` under a surface at radius `height` (its `col_height`).
+    pub fn generated_under(&self, face: u8, pos: IVec3, height: f64) -> u16 {
+        if let Some(m) = self.monolith_at(face, pos) {
+            return m;
+        }
+        let r = self.layer_r(pos.z as f64 + 0.5);
+        let depth = height - r;
+        if depth < 0.0 || self.gas {
+            // over the ground: a plant's block, or air (a crown can hang over lower ground: `PLANT_TOP`)
+            if self.baked.is_none() {
+                return AIR;
+            }
+            if -depth > PLANT_TOP {
+                // (only a sheet of ice or crust on the sea is that far over its floor)
+                let sheet = self.lava_top().or(self.sea).is_some_and(|s| s.floor() as i32 == pos.z);
+                return if sheet { self.ice_sheet(face as usize, pos.x, pos.y).map_or(AIR, |p| p.1) } else { AIR };
+            }
+            return self.col_plants(face, pos.x, pos.y).iter().find(|p| p.0 == pos.z).map_or(AIR, |p| p.1);
+        }
+        if self.col_caves(face, pos.x, pos.y).iter().any(|&(lo, hi)| (lo..hi).contains(&pos.z)) {
+            return AIR;
+        }
+        if let Some(k) = self.ore_at(face, pos.x, pos.y, pos.z, height) {
+            return self.ore_block(k);
+        }
+        let ground = self.col_ground(face, pos.x, pos.y, Some(height));
+        if pos.z < 0 {
+            return ground[2];
+        }
+        if depth >= 4.0 {
+            // under the band: the rock, by the rule the mesher's fill asks too, altered round a body (ADR 0095)
+            if let Some((k, g)) = self.halo_at(face, pos.x, pos.y, pos.z) {
+                return self.halo_block(k, g);
+            }
+            let r = r as f32;
+            return self.rock(self.col_rock(face, pos.x, pos.y), r, ground[2]);
+        }
+        material(depth, &ground)
+    }
+    /// The generated material of cell `pos` of `face`.
+    pub fn generated(&self, face: u8, pos: IVec3) -> u16 {
+        self.generated_under(face, pos, self.col_height(face, pos.x, pos.y))
+    }
+}
+
 impl World {
     /// The block of the nearest body that holds world point p.
     pub fn block_at(&self, p: DVec3) -> Block {
@@ -23,7 +69,7 @@ impl World {
         self.grid_in(self.nearest(p), p)
     }
     /// `grid_at` in body bi's grid (one known nearest: a felt ray's steps, `nearest` a walk over every body).
-    pub(super) fn grid_in(&self, bi: usize, p: DVec3) -> (usize, usize, DVec3) {
+    pub(crate) fn grid_in(&self, bi: usize, p: DVec3) -> (usize, usize, DVec3) {
         let b = &self.bodies[bi];
         let v = p - b.centre;
         let a = v.abs();
@@ -71,45 +117,9 @@ impl World {
     pub fn column_height(&self, b: Block) -> f64 {
         self.bodies[b.body as usize].kept_col_height(b.face, b.pos.x, b.pos.y)
     }
-    /// The generated material of block b under a surface at radius `height` (its `column_height`).
+    /// The generated material of block b under a surface at radius `height` (its `column_height`): `Body::generated_under`.
     pub fn generated_under(&self, b: Block, height: f64) -> u16 {
-        let body = &self.bodies[b.body as usize];
-        if let Some(m) = body.monolith_at(b.face, b.pos) {
-            return m;
-        }
-        let r = body.layer_r(b.pos.z as f64 + 0.5);
-        let depth = height - r;
-        if depth < 0.0 || body.gas {
-            // over the ground: a plant's block, or air (a crown can hang over lower ground: `PLANT_TOP`)
-            if body.baked.is_none() {
-                return AIR;
-            }
-            if -depth > PLANT_TOP {
-                // (only a sheet of ice or crust on the sea is that far over its floor)
-                let sheet = body.lava_top().or(body.sea).is_some_and(|s| s.floor() as i32 == b.pos.z);
-                return if sheet { body.ice_sheet(b.face as usize, b.pos.x, b.pos.y).map_or(AIR, |p| p.1) } else { AIR };
-            }
-            return body.col_plants(b.face, b.pos.x, b.pos.y).iter().find(|p| p.0 == b.pos.z).map_or(AIR, |p| p.1);
-        }
-        if body.col_caves(b.face, b.pos.x, b.pos.y).iter().any(|&(lo, hi)| (lo..hi).contains(&b.pos.z)) {
-            return AIR;
-        }
-        if let Some(k) = body.ore_at(b.face, b.pos.x, b.pos.y, b.pos.z, height) {
-            return body.ore_block(k);
-        }
-        let ground = body.col_ground(b.face, b.pos.x, b.pos.y, Some(height));
-        if b.pos.z < 0 {
-            return ground[2];
-        }
-        if depth >= 4.0 {
-            // under the band: the rock, by the rule the mesher's fill asks too, altered round a body (ADR 0095)
-            if let Some((k, g)) = body.halo_at(b.face, b.pos.x, b.pos.y, b.pos.z) {
-                return body.halo_block(k, g);
-            }
-            let r = r as f32;
-            return body.rock(body.col_rock(b.face, b.pos.x, b.pos.y), r, ground[2]);
-        }
-        material(depth, &ground)
+        self.bodies[b.body as usize].generated_under(b.face, b.pos, height)
     }
     /// Whether `generated_under` is solid, without asking rock or ore under the soil band (always solid): the
     /// physics' question, per cell.

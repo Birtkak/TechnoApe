@@ -1066,6 +1066,20 @@ layer = [
 ]
 chain = [{ lowpass = 950, q = 0.7 }, { gain = 1.15 }]
 
+# hail (ADR 0633): the rain's drops made hard and few, stones on stone and leaf
+[[sound]]
+name = "hail"
+bus = "world"
+gain = 0.6
+loop = 18.0
+width = 0.9
+layer = [
+  { wave = "drops", freq = [1200, 3600], q = 3.0, rate = 95, attack = 0.0005, decay = 0.012, depth = 0.25, vary = 0.6, gain = 1.0 },
+  { wave = "drops", freq = [2600, 6500], q = 4.0, rate = 60, attack = 0.0005, decay = 0.02, depth = 0.25, vary = 0.7, gain = 0.5 },
+  { wave = "drops", freq = [240, 700], q = 1.4, rate = 24, attack = 0.0008, decay = 0.03, depth = 0.2, vary = 0.6, gain = 0.6 },
+]
+chain = [{ highpass = 160 }, { lowpass = 9000, q = 0.7 }]
+
 [[sound]]
 name = "thunder"
 bus = "world"
@@ -1111,6 +1125,16 @@ gain = 1.0
 reach = 1
 from = [{ base = "base.hiss", gain = 0.3 }, { base = "base.drip", gain = 0.4, delay = 0.7 }]
 chain = [{ lowpass = 1800 }]
+
+# a waterfall near (`ambience::waterfall`): a river's own rush, deeper and fuller
+[[sound]]
+name = "water.fall"
+bus = "world"
+loop = 24.0
+gain = 1.0
+reach = 1
+from = [{ base = "base.hiss", gain = 0.6 }, { base = "base.rumble", gain = 0.5, delay = 0.9 }]
+chain = [{ lowpass = 2600 }]
 
 [[sound]]
 name = "water.calm"
@@ -1820,3 +1844,318 @@ layer = [
   { wave = "noise", freq = [1800, 1800], q = 0.6, gain = 0.15 },
 ]
 chain = [{ lowpass = 3000 }]
+
+# --- the sounds of a place (2026-12-23, ambience.rs "the sounds of each place") ---
+# lake ice, a glacier or an ice moon: a long low groan that sticks and slips
+[[sound]]
+name = "ice.creak"
+bus = "world"
+reach = 80
+gain = 0.55
+variants = 6
+pitch = 0.25
+layer = [
+  { wave = "triangle", freq = [215, 140], attack = 0.18, decay = 1.7 },
+  { wave = "sine", freq = [330, 235], attack = 0.12, decay = 1.3, delay = 0.12, gain = 0.6 },
+  { wave = "noise", freq = [700, 320], q = 3.0, attack = 0.15, decay = 1.1, gain = 0.45 },
+]
+chain = [{ tremolo = 17, depth = 0.8 }, { drive = 2.0 }, { lowpass = 1200 }, { reverb = 0.8, damping = 0.4, mix = 0.4 }]
+spread = { tremolo = 7, lowpass = 350 }
+
+# ice splitting far off: high sound runs ahead of low through a sheet, so it falls like a drop
+[[sound]]
+name = "ice.crack"
+bus = "world"
+reach = 80
+gain = 0.45
+variants = 5
+pitch = 0.2
+layer = [
+  { wave = "sine", freq = [2600, 170], attack = 0.002, decay = 0.4 },
+  { wave = "sine", freq = [1800, 110], attack = 0.004, decay = 0.6, delay = 0.03, gain = 0.7 },
+  { wave = "noise", freq = [1800, 500], q = 1.0, decay = 0.07, gain = 0.6 },
+]
+chain = [{ lowpass = 3200 }, { reverb = 0.9, damping = 0.5, mix = 0.45 }]
+spread = { lowpass = 800 }
+
+# rock that warms or cools with no air over it: a knock felt through the boots
+[[sound]]
+name = "rock.settle"
+bus = "world"
+reach = 40
+gain = 0.5
+variants = 5
+pitch = 0.25
+layer = [
+  { wave = "sine", freq = [88, 52], attack = 0.004, decay = 0.35 },
+  { wave = "noise", freq = [520, 240], q = 0.9, decay = 0.14, gain = 1.4 },
+  { wave = "noise", freq = [900, 500], q = 1.2, decay = 0.03, delay = 0.17, gain = 0.35 },
+]
+chain = [{ lowpass = 600 }, { reverb = 0.45, damping = 0.7, mix = 0.25 }]
+
+# a few pebbles come down somewhere in a cave
+[[sound]]
+name = "cave.stone"
+bus = "world"
+reach = 45
+gain = 0.35
+variants = 5
+pitch = 0.2
+layer = [
+  { wave = "noise", freq = [2300, 1700], q = 2.0, decay = 0.05 },
+  { wave = "noise", freq = [2900, 2100], q = 2.5, decay = 0.04, delay = 0.21, gain = 0.7 },
+  { wave = "noise", freq = [2000, 1500], q = 2.0, decay = 0.05, delay = 0.36, gain = 0.8 },
+  { wave = "noise", freq = [3100, 2400], q = 2.5, decay = 0.03, delay = 0.58, gain = 0.4 },
+  { wave = "noise", freq = [2600, 2000], q = 2.5, decay = 0.03, delay = 0.67, gain = 0.3 },
+]
+chain = [{ reverb = 0.8, damping = 0.4, mix = 0.5 }]
+spread = { reverb = { mix = 0.1 } }
+
+# an owl by night: one hoot, then three, the last one long
+[[sound]]
+name = "owl"
+bus = "world"
+reach = 90
+gain = 0.4
+variants = 4
+pitch = 0.08
+layer = [
+  { wave = "sine", freq = [365, 385], attack = 0.07, decay = 0.55 },
+  { wave = "sine", freq = [375, 380], attack = 0.04, decay = 0.25, delay = 0.62, gain = 0.6 },
+  { wave = "sine", freq = [378, 382], attack = 0.04, decay = 0.25, delay = 0.80, gain = 0.7 },
+  { wave = "sine", freq = [388, 355], attack = 0.09, decay = 1.3, delay = 1.0, gain = 1.0 },
+  { wave = "sine", freq = [776, 710], attack = 0.09, decay = 0.9, delay = 1.0, gain = 0.12 },
+]
+chain = [{ vibrato = 5.5, depth = 0.12 }, { lowpass = 1300 }, { reverb = 0.6, damping = 0.6, mix = 0.35 }]
+spread = { vibrato = 1 }
+
+# a wind with hardly any air in it (Mars): a faint hiss on the helmet, louder in a dust storm
+[[sound]]
+name = "wind.thin"
+bus = "world"
+loop = 24.0
+gain = 0.7
+reach = 1
+width = 0.85
+layer = [
+  { wave = "air", freq = [220, 900], q = 0.8, rate = 0.17, depth = 0.8, wander = 0.8, gain = 1.0 },
+  { wave = "air", freq = [600, 1500], q = 2.5, rate = 0.13, depth = 0.9, wander = 0.7, gain = 0.35 },
+]
+chain = [{ highpass = 160 }, { lowpass = 1500, q = 0.6 }]
+
+# a wind with a whole ocean of air in it (Venus, the cloud tops of a giant): slow, low and wide
+[[sound]]
+name = "wind.deep"
+bus = "world"
+loop = 24.0
+gain = 0.9
+reach = 1
+width = 0.85
+layer = [
+  { wave = "air", freq = [45, 200], q = 0.7, rate = 0.09, depth = 0.6, wander = 0.6, gain = 1.0 },
+  { wave = "air", freq = [90, 380], q = 1.1, rate = 0.13, depth = 0.7, wander = 0.8, gain = 0.6 },
+]
+chain = [{ highpass = 35 }, { lowpass = 520, q = 0.6 }]
+
+# the suit's own air, all there is to hear where nothing else is: a soft fan that breathes a little
+[[sound]]
+name = "suit.air"
+bus = "world"
+loop = 12.0
+gain = 0.3
+reach = 1
+layer = [
+  { wave = "air", freq = [180, 650], q = 0.7, rate = 0.17, depth = 0.35, wander = 0.2, gain = 1.0 },
+  { wave = "sine", freq = [117, 117], gain = 0.12 },
+  { wave = "sine", freq = [234, 234], gain = 0.04 },
+]
+chain = [{ lowpass = 900, q = 0.6 }]
+# The rover (ADR 0627): its motors' whine and tyres, louder and higher with its speed, and a knock as it meets a wall or lands.
+[[sound]]
+name = "rover.drive"
+bus = "world"
+loop = 4.0
+gain = 0.35
+reach = 1
+layer = [
+  { wave = "sine", freq = [190, 190], gain = 0.35 },
+  { wave = "sine", freq = [382, 382], gain = 0.16 },
+  { wave = "noise", freq = [320, 320], q = 0.8, gain = 0.7 },
+  { wave = "noise", freq = [1100, 1100], q = 0.7, gain = 0.14 },
+]
+chain = [{ lowpass = 2200 }]
+
+[[sound]]
+name = "rover.knock"
+bus = "world"
+reach = 32
+gain = 0.6
+variants = 3
+pitch = 0.08
+layer = [
+  { wave = "sine", freq = [120, 62], attack = 0.004, decay = 0.2 },
+  { wave = "noise", freq = [700, 350], q = 0.8, attack = 0.002, decay = 0.13, gain = 0.7 },
+  { wave = "noise", freq = [2600, 2000], q = 2.0, attack = 0.004, decay = 0.09, gain = 0.18 },
+]
+chain = [{ lowpass = 4000 }]
+
+# --- the animals of 2026-12-23 (data/creatures.toml, goat to heron): code-made, a recording of the same name may take a row's place.
+# A robin's call is the row `bird`, a reindeer's `deer.call`. ---
+[[sound]]
+name = "goat.bleat"
+bus = "world"
+reach = 36
+gain = 0.45
+variants = 4
+pitch = 0.1
+layer = [
+  { wave = "square", freq = [430, 380], attack = 0.05, decay = 0.9, gain = 0.6 },
+  { wave = "triangle", freq = [860, 760], attack = 0.05, decay = 0.8, gain = 0.4 },
+]
+chain = [{ tremolo = 9, depth = 0.6 }, { bandpass = 1300, q = 0.8 }, { lowpass = 2800 }, { reverb = 0.3, damping = 0.6, mix = 0.15 }]
+spread = { tremolo = 1.5 }
+
+[[sound]]
+name = "bison.low"
+bus = "world"
+reach = 48
+gain = 0.6
+variants = 3
+pitch = 0.1
+layer = [
+  { wave = "square", freq = [82, 62], attack = 0.12, decay = 1.3, gain = 0.6 },
+  { wave = "noise", freq = [240, 160], q = 1.6, attack = 0.1, decay = 1.1, gain = 0.7 },
+]
+chain = [{ tremolo = 22, depth = 0.4 }, { lowpass = 700 }, { reverb = 0.4, damping = 0.6, mix = 0.15 }]
+
+[[sound]]
+name = "fox.bark"
+bus = "world"
+reach = 48
+gain = 0.4
+variants = 3
+pitch = 0.08
+layer = [
+  { wave = "square", freq = [620, 420], attack = 0.01, decay = 0.16, gain = 0.5 },
+  { wave = "noise", freq = [1300, 900], q = 1.4, attack = 0.01, decay = 0.14, gain = 0.7 },
+  { wave = "square", freq = [640, 430], attack = 0.01, decay = 0.18, gain = 0.5, delay = 0.34 },
+  { wave = "noise", freq = [1300, 900], q = 1.4, attack = 0.01, decay = 0.16, gain = 0.7, delay = 0.34 },
+]
+chain = [{ lowpass = 2600 }, { reverb = 0.45, damping = 0.5, mix = 0.2 }]
+
+[[sound]]
+name = "zebra.bray"
+bus = "world"
+reach = 55
+gain = 0.42
+variants = 3
+pitch = 0.08
+layer = [
+  { wave = "square", freq = [520, 760], attack = 0.02, decay = 0.16, gain = 0.5, delay = 0.00 },
+  { wave = "noise", freq = [600, 420], q = 1.2, attack = 0.03, decay = 0.18, gain = 0.5, delay = 0.17 },
+  { wave = "square", freq = [550, 780], attack = 0.02, decay = 0.16, gain = 0.5, delay = 0.36 },
+  { wave = "noise", freq = [600, 420], q = 1.2, attack = 0.03, decay = 0.18, gain = 0.5, delay = 0.53 },
+  { wave = "square", freq = [580, 800], attack = 0.02, decay = 0.16, gain = 0.5, delay = 0.72 },
+  { wave = "noise", freq = [600, 420], q = 1.2, attack = 0.03, decay = 0.18, gain = 0.5, delay = 0.89 },
+]
+chain = [{ bandpass = 1100, q = 0.7 }, { lowpass = 2400 }, { reverb = 0.4, damping = 0.5, mix = 0.18 }]
+
+[[sound]]
+name = "camel.groan"
+bus = "world"
+reach = 40
+gain = 0.5
+variants = 3
+pitch = 0.1
+layer = [
+  { wave = "square", freq = [150, 105], attack = 0.15, decay = 1.5, gain = 0.6 },
+  { wave = "noise", freq = [420, 260], q = 1.8, attack = 0.15, decay = 1.3, gain = 0.6 },
+]
+chain = [{ tremolo = 15, depth = 0.55 }, { lowpass = 1000 }, { reverb = 0.3, damping = 0.6, mix = 0.12 }]
+spread = { tremolo = 3 }
+
+[[sound]]
+name = "penguin.bray"
+bus = "world"
+reach = 40
+gain = 0.4
+variants = 4
+pitch = 0.1
+layer = [
+  { wave = "square", freq = [300, 340], attack = 0.03, decay = 0.8, gain = 0.6 },
+  { wave = "square", freq = [316, 352], attack = 0.03, decay = 0.8, gain = 0.5 },
+]
+chain = [{ tremolo = 17, depth = 0.85 }, { bandpass = 1500, q = 0.7 }, { lowpass = 3000 }, { reverb = 0.35, damping = 0.4, mix = 0.18 }]
+spread = { tremolo = 3 }
+
+[[sound]]
+name = "frog.croak"
+bus = "world"
+reach = 28
+gain = 0.35
+variants = 4
+pitch = 0.14
+layer = [
+  { wave = "square", freq = [170, 210], attack = 0.02, decay = 0.4, gain = 0.6 },
+  { wave = "noise", freq = [900, 1100], q = 3.0, attack = 0.02, decay = 0.35, gain = 0.5 },
+]
+chain = [{ tremolo = 34, depth = 0.95 }, { bandpass = 900, q = 0.8 }, { lowpass = 2000 }, { reverb = 0.25, damping = 0.6, mix = 0.12 }]
+spread = { tremolo = 6 }
+
+[[sound]]
+name = "gull.cry"
+bus = "world"
+reach = 70
+gain = 0.35
+variants = 4
+pitch = 0.08
+layer = [
+  { wave = "triangle", freq = [1250, 1750], attack = 0.03, decay = 0.3, delay = 0 },
+  { wave = "triangle", freq = [1750, 1150], attack = 0.03, decay = 0.55, delay = 0.2 },
+  { wave = "triangle", freq = [1700, 1150], attack = 0.03, decay = 0.4, delay = 0.72 },
+  { wave = "triangle", freq = [1650, 1100], attack = 0.03, decay = 0.4, delay = 1.0 },
+]
+chain = [{ vibrato = 9, depth = 0.4 }, { highpass = 500 }, { reverb = 0.5, damping = 0.4, mix = 0.2 }]
+spread = { vibrato = 2 }
+
+[[sound]]
+name = "duck.quack"
+bus = "world"
+reach = 36
+gain = 0.38
+variants = 4
+pitch = 0.1
+layer = [
+  { wave = "square", freq = [330, 250], attack = 0.008, decay = 0.17, gain = 0.8, delay = 0.00 },
+  { wave = "square", freq = [318, 238], attack = 0.008, decay = 0.17, gain = 0.6, delay = 0.24 },
+  { wave = "square", freq = [306, 226], attack = 0.008, decay = 0.17, gain = 0.45, delay = 0.48 },
+]
+chain = [{ bandpass = 1250, q = 0.9 }, { drive = 2 }, { lowpass = 3000 }, { reverb = 0.25, damping = 0.6, mix = 0.12 }]
+
+[[sound]]
+name = "parrot.squawk"
+bus = "world"
+reach = 55
+gain = 0.35
+variants = 4
+pitch = 0.12
+layer = [
+  { wave = "square", freq = [900, 1300], attack = 0.01, decay = 0.28, gain = 0.5 },
+  { wave = "noise", freq = [2200, 2700], q = 2.5, attack = 0.01, decay = 0.26, gain = 0.7 },
+  { wave = "square", freq = [1250, 820], attack = 0.01, decay = 0.3, gain = 0.45, delay = 0.3 },
+  { wave = "noise", freq = [2700, 1900], q = 2.5, attack = 0.01, decay = 0.28, gain = 0.6, delay = 0.3 },
+]
+chain = [{ tremolo = 38, depth = 0.5 }, { lowpass = 4500 }, { reverb = 0.45, damping = 0.4, mix = 0.2 }]
+
+[[sound]]
+name = "heron.croak"
+bus = "world"
+reach = 55
+gain = 0.38
+variants = 3
+pitch = 0.1
+layer = [
+  { wave = "square", freq = [260, 190], attack = 0.02, decay = 0.4, gain = 0.6 },
+  { wave = "noise", freq = [1100, 700], q = 1.5, attack = 0.02, decay = 0.4, gain = 0.7 },
+]
+chain = [{ tremolo = 40, depth = 0.7 }, { lowpass = 2200 }, { reverb = 0.45, damping = 0.5, mix = 0.18 }]

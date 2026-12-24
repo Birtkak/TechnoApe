@@ -912,6 +912,20 @@ as Luna's are. Claude's choices, each a landform the real planet has, relief exa
   only the sun's own disc lights them).
 - Pictures: `technoape-server bakemap=data/bodies.toml body=Mercury seed=1`.
 
+### Io, Europa and Ganymede, each its own crust (ADR 0647, 2026-12-23)
+Three entries of `bake/crusts.rs` (maps 601, 621, 641; worlds of generation 38 on), on shared tools in `bake/jovian.rs`:
+- **Io** (`bake/io.rs`): plains of sulfur in low steps, single tipped slabs of mountain, 14 pits (paterae) with lakes of lava in the live ones, dark flows
+  out of them, red and white rings of what the plumes throw. No crater anywhere, as on the real one: `crust` may stand without `impacts` in a row that names
+  a crust of the table.
+- **Europa** (`bake/europa.rs`): ridged ice cut by double red ridges and grey bands, one young rayed crater, a ringed scar, and fields of **chaos**:
+  slabs of the old ice tipped and frozen into low rubble. Under the chaos alone the ice is thin (some 10 m) over halls of a sea (cave shape `under`,
+  `crusts::sea_under`): full of water at 1 C, its head 6 m under the rubble and 13 under the plains, so a shaft fills and freezes over by the rules of vacuum and
+  cold there already were.
+- **Ganymede** (`bake/ganymede.rs`): old dark ground broken up by lanes of bright ice in parallel grooves, one great smooth basin, rayed craters.
+- Callisto keeps her map. From generation 38 her ice has provinces (`rock::CALLISTO_*`), for ore under her ringed basins.
+Open: the globe's Rock view does not show Callisto's provinces (a map does not know its world's generation).
+Alternatives rejected: the sea all under the shell (10 km down on the real one; no player would see it).
+
 ## The huge planet's coarser bake
 
 ### 12 m cells and 24 fine erosion steps from 8 km up [0292, 2026-11-29]
@@ -1110,6 +1124,75 @@ ADR 0591, 2026-12-23. The developer: "let's also add THE MONOLITH as described i
 - **Cost** (`docs/perf-debt.md`): 0.3 s when a world is made, and next to nothing in the far view.
 - **Open:** the journal does not speak of it yet, the globe map does not mark it, and its light does not pulse as the trailer's
   does. `/goto monolith` (creative) goes to its foot.
+
+### Steep rivers fall (ADR 0656, 2026-12-23)
+The developer's call (2026-11-30, `docs/design/reactive-world.md` stage 2: waterfalls on rivers, on a cliff or a hard rock's edge).
+- **Where:** a run of at most `FALL_RUN` (5) map cells down which a river drops `FALL_DROP` (5 m) or more takes its whole drop at one
+  place, its upper end: the bed goes on to a lip `LIP` (0.4) along the first stretch, falls (3 to 40 m), and goes on at the run's
+  foot through a gorge with a slope of 1 in 20, a pool under the lip. Of seed 1337 on the 4 km planet: 180 falls, 132 of 5 m or more, five over
+  12 m, up to 12.5 m wide. A lake's outlet (ADR 0236 stores that fall) and the cells beside a lake are left as they were.
+- **New worlds only:** map version 26 with generation 38, one with the solar system's. A world of generation 37 or before keeps
+  version 25's rivers: nothing built beside a river moves or floods. A flat world's map holds to version 25: its save names it by a hash the
+  version is in.
+- **Who draws it:** the client (`falls.rs`): the tiles at a lip within 320 m of the eye go to the mesh stored water uses (its sheets,
+  foam and spray) and out of the chunks; farther off the chunks' own water slopes steeply there. Nothing goes over the wire. A crater or melt on Terra has every fall looked for again; a fall touched by
+  somebody shows as the server tells it, also from afar.
+- **The server** knows nothing of a fall until somebody digs, builds or pours at one; then its water there is stored like any
+  river's and trades with the coarse land. The lip of the highest fall of a 1 km planet dug 2 m deep: at most 42 columns stored and
+  21 awake, the ledger exact, no flood, at rest within half a minute.
+- **Its sound:** the held row `water.fall`, louder and farther (72 to 200 m) the higher the nearest fall.
+Alternatives rejected: a band of stored water at every fall near a player, as the prototype had it (some 440 columns awake a fall and player
+for a look the client can draw alone); a drop at the rock's own edges only (the map's cells are 8 m and more, a province's edge
+seldom crosses a river).
+Open: falls on bodies other than Terra; a frozen one still falls; no mist cloud at the foot beyond the spray; not timed on a graphics card.
+
+## Vents: marked places that erupt and fall in
+
+### Real damage, only inside marked areas (ADR 0620, 2026-12-23)
+The developer asked for frequent lava eruptions and vent collapses on Venus, and chose "real damage, only at marked vents": what stands in a
+vent's area may burn or fall in, building anywhere else is always safe, and the map shows the areas from the start. `engine::vents` holds it
+for any body but the home (Terra's volcanoes keep their chambers and flowing lava):
+- **Where:** `vents::of(map)`. The live volcanoes a map keeps (`Map::volcanoes`: Io's), else over Venus's shields and coronae, read off the
+  kinds of her map: so worlds made before have them too and no map changes.
+- **When:** a schedule of the map's seed and the clock, as the dust storms: each vent once an hour, some fifteen vents a world, so an
+  eruption every four or five minutes somewhere. The ground shakes 300 s ahead; lava comes for 100 s.
+- **What it does:** a glowing sheet (`world::Melt`, as an impact's) grown in five steps to 45 to 90 % of the area, crusted after 15 minutes
+  and cold after 90; what is built in it burns (`burn_ring`). After one eruption in three the ground falls in 20 s later: a pit
+  (`world::Scar`) of 0.3 of the area's radius, at most two a vent, as a pit stays for good. A cold sheet a younger one covers is dropped.
+- **No fluid is simulated**, as stored lava was dear (docs/perf-debt.md); its blobs come down inside the area by the body's gravity and sink.
+- **Without air** the client leaves out the ash and most of the sound; the lava still flies, higher the weaker the pull.
+- **Nothing built before the marks is harmed:** when a body with vents first comes in, each vent with anything built, dug or parked in its
+  area (and 8 m round it) is made quiet for good: not marked, never erupting (`World::quiet`, `Server::judge_vents`; saved behind
+  `QUIET_BIT`, told by `ToClient::QuietVents`). What is built in the others' areas later is at its builder's risk.
+- Client and server each work the schedule out from the clock.
+Claude's defaults, open to taste: the hour, the 300 s, the areas' sizes (24 to 170 m), the two pits.
+Not chosen: eruptions that could strike anywhere (the developer), lava as a fluid (cost), sites kept in the save (the map gives them).
+Shortcut: only a loaded body erupts, so a world nobody is near does not change.
+
+### Plumes decide where Venus's volcanoes stand (ADR 0621, 2026-12-23)
+The developer asked for plume tectonics on Venus. From generation 38 (`world::PLUMES`; her map version 403) `bake::venus` first lays five
+plume heads under the crust, clear of each other, and what stood by chance now follows from them:
+- three **young** ones hold up a broad rise (up to 62 m) each, a great shield over its middle, smaller ones between its rifts, and tear the
+  crust three ways; one rift of each runs toward the next young plume;
+- two **old** ones have cooled: a low swell with a sunk middle and the largest coronae;
+- the other coronae lie along the rifts and round the heads' edges.
+Older worlds keep their map: version 402 bakes on for generation 37 and 401 for those before (`mars::versions`). No other body's ground changes.
+
+### The crust's root peels off at the highlands' edges (ADR 0622, 2026-12-23)
+The developer asked for lithospheric delamination. At the edges of her three largest highlands (`vents::sinks`, read off the kinds) the bake
+of version 403 sags the ground in three ring faults to a flat floor; and in every world, older ones too, those places are marked areas
+("sinking crust") that act up every two hours: the ground drops three steps (`world::Scar`, at most six drops a place, as they stay), then
+lava floods what sank. Building there is at one's own risk, nowhere else, as with the vents.
+`Body::add_scar` drops only the heights within the scar's blanket now, not the whole body's.
+## The moons of Uranus and Neptune
+
+### Six crusts in the table, each after the real moon (ADR 0651, 2026-12-23)
+In `bake::crusts`, map versions 801 to 851, rows of `data/bodies.toml` naming them by `crust`. Triton (801, `bake::triton`): melon skin in
+the west, plains with stepped frozen lakes in the east, double ridges, a pink nitrogen cap in the south with 14 geysers, each a pit of
+7 m radius at the head of a soot streak 110 to 230 m long. Miranda (811, `bake::miranda`): three coronae of banded ridges and a cliff
+that falls more than 300 m, the highest there is. Ariel (821): bright, cut by canyons. Umbriel (831): dark and old, one bright ring.
+Titania (841): one great rift. Oberon (851): the oldest, dark crater floors, a tall peak (`bake::outer`).
+Block ids 3800 to 3805. No ruins or probes: such places wait for the lore.
 
 ## No longer holds
 

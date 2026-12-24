@@ -402,7 +402,7 @@ impl Body {
     /// The radius of the surface over direction d: the ground, or the sea over it.
     pub fn top(&self, d: DVec3) -> f64 {
         let h = self.height(d);
-        self.lava_top().or(self.sea).map_or(h, |s| h.max(self.layer_r(s)))
+        self.lava_top().or(self.sea).or(self.lakes.map(|l| l.0)).map_or(h, |s| h.max(self.layer_r(s)))
     }
     /// Root chunks per face edge.
     pub fn roots(&self) -> i32 {

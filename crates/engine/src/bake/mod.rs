@@ -7,8 +7,14 @@
 use crate::same::Same;
 pub mod air;
 pub mod climate;
+pub mod crusts;
+pub mod dwarfs;
 pub mod grid;
+pub mod europa;
+pub mod ganymede;
 pub mod icy;
+pub mod io;
+pub mod jovian;
 pub mod land;
 mod lanes;
 pub mod life;
@@ -16,11 +22,17 @@ pub mod luna;
 pub mod mars;
 pub mod venus;
 pub mod mercury;
+pub mod miranda;
+pub mod outer;
 pub mod pictures;
 pub mod rivers;
 pub mod rock;
+pub mod rubble;
 mod steps;
+pub mod triton;
+pub mod saturn;
 pub mod swamp;
+pub mod titan;
 pub mod ground;
 pub mod volcano;
 
@@ -53,10 +65,13 @@ use std::sync::{Arc, LazyLock, Mutex, Weak};
 /// swamp pools 1 to 4 m deep (`swamp`; generation 29 plays on 20: `Map::bake_v20`). 22: climate over half the year (ADR
 /// 0456, `land::Params::half_year`; generation 30 plays on 21: `Map::bake_v21`). 23: relief softened in desert patches
 /// before the water table (generation 31 plays on 22). 24: table solved coarse to fine (ADR 0465). 25: the same
-/// bake with maths that rounds the same on every system (`crate::same`; generations 33 to 36 play on 24: `Map::bake_v24`).
+/// bake with maths that rounds the same on every system (`crate::same`; generations 33 to 36 play on 24: `Map::bake_v24`). 26: the same bake, its steep rivers
+/// falling over a lip into a gorge (`rivers::falls`; generation 37 plays on 25: `Map::bake_v25`).
 /// 24 and older are baked with the system's own (`old`). Versions 1 to 17, and worlds before generation 27 on them, are
 /// dropped (ADR 0470).
-pub const VERSION: u32 = 25;
+pub const VERSION: u32 = 26;
+/// Terra's map before rivers fell in falls (`rivers::falls`): the same bake, its rivers' beds as they were.
+pub const BEFORE_FALLS: u32 = 25;
 
 /// Spawn's longitude reach from the +y meridian, radians (about 26 degrees: 9 am at world time 0 is then 7 to 11 am at
 /// the spawn). shortcut: until the sky's clock takes the spawn's own longitude (sky.rs).
@@ -140,6 +155,14 @@ impl Map {
     fn bake_old(seed: i32, n: i32, v: u32, p: &land::Params) -> Map {
         old_map(v, || run_with(&Stage::TERRA, seed, n, p, crate::world::year_of(n, crate::world::REAL)))
     }
+    /// The map of version 25, before its rivers fell in falls: the worlds of generation 37.
+    pub fn bake_v25(seed: i32, n: i32) -> Map {
+        // (the same land as 26: its map read back and relabelled, never baked twice)
+        let mut m = Map::from_bytes(&get(seed, n).to_bytes()).expect("a map of this version reads back");
+        m.version = BEFORE_FALLS;
+        m.finish(&m.to_bytes());
+        m
+    }
     /// The map of version 24, before maths that rounds the same everywhere: the worlds of generations 33 to 36.
     pub fn bake_v24(seed: i32, n: i32) -> Map {
         Map::bake_old(seed, n, 24, &land::Params::default())
@@ -209,7 +232,8 @@ impl Map {
     pub fn to_bytes(&self) -> Vec<u8> {
         match self.version {
             v if luna::is(v) || mars::is(v) => postcard::to_stdvec(&(self, &self.tubes)),
-            VERSION | 24 | 23 | 22 | 21 | 20 | 19 | 18 => postcard::to_stdvec(&(self, &self.volcanoes, &self.table, self.solve)),
+            v if crusts::is(v) => postcard::to_stdvec(&(self, &self.tubes, &self.volcanoes)),
+            VERSION | BEFORE_FALLS | 24 | 23 | 22 | 21 | 20 | 19 | 18 => postcard::to_stdvec(&(self, &self.volcanoes, &self.table, self.solve)),
             _ => postcard::to_stdvec(self),
         }
         .expect("a map serialises")
@@ -220,7 +244,7 @@ impl Map {
         let version = postcard::take_from_bytes::<u32>(b).map_err(|e| format!("not a map: {e}"))?.0;
         let mut m: Map = match version {
             v if icy::is(v) || mercury::is(v) || venus::is(v) => postcard::from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?,
-            VERSION | 24 | 23 | 22 | 21 | 20 | 19 | 18 => {
+            VERSION | BEFORE_FALLS | 24 | 23 | 22 | 21 | 20 | 19 | 18 => {
                 let (m, rest) = postcard::take_from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?;
                 let (volcanoes, rest) = postcard::take_from_bytes(rest).map_err(|e| format!("not a map's volcanoes: {e}"))?;
                 let (table, solve) = postcard::from_bytes(rest).map_err(|e| format!("not a map's water table: {e}"))?;
@@ -229,6 +253,11 @@ impl Map {
             v if luna::is(v) || mars::is(v) => {
                 let (m, rest) = postcard::take_from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?;
                 Map { tubes: postcard::from_bytes(rest).map_err(|e| format!("not a map's tubes: {e}"))?, ..m }
+            }
+            v if crusts::is(v) => {
+                let (m, rest) = postcard::take_from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?;
+                let (tubes, volcanoes) = postcard::from_bytes(rest).map_err(|e| format!("not a map's tubes and volcanoes: {e}"))?;
+                Map { tubes, volcanoes, ..m }
             }
             v => return Err(format!("a map of version {v} that does not read")),
         };
@@ -239,10 +268,10 @@ impl Map {
         }
         let cells = 6 * m.m as usize * m.m as usize;
         if let Some(c) = &mut m.climate {
-            (c.forces, c.hot) = (m.version < 100 || venus::is(m.version), venus::is(m.version));
+            (c.forces, c.hot, c.cold) = (m.version < 100 || venus::is(m.version) || titan::is(m.version), venus::is(m.version), titan::is(m.version));
             c.check()?;
         }
-        let known = (18..=VERSION).contains(&m.version) || luna::is(m.version) || mars::is(m.version) || icy::is(m.version) || mercury::is(m.version) || venus::is(m.version);
+        let known = (18..=VERSION).contains(&m.version) || luna::is(m.version) || mars::is(m.version) || icy::is(m.version) || mercury::is(m.version) || venus::is(m.version) || crusts::is(m.version);
         // a river drains into a neighbouring cell (bytes from a server: a far one would build a huge index)
         let mm = m.m as i32;
         let next_to = |r: &Reach| {
@@ -271,7 +300,7 @@ impl Map {
             v if venus::is(v) => m.biome.iter().all(|k| (venus::PLAIN..=venus::CRATER).contains(k)) && m.climate.is_some(),
             v if mercury::is(v) => m.biome.iter().all(|&k| k >= mercury::FIRST && ((k - mercury::FIRST) as usize) < mercury::KINDS.len()),
             v if icy::is(v) => m.biome.iter().all(|k| (icy::PLAIN..=icy::FROST).contains(k)) && m.tubes.is_empty(),
-            _ => true,
+            v => crusts::of(v).is_none_or(|c| m.biome.iter().all(|&k| c.has(k))),
         };
         if !known || bad || !rocks || !kinds || m.h.len() != cells || m.biome.len() != cells {
             return Err(format!("a map of version {} with {} cells, not {VERSION} and {cells}", m.version, m.h.len()));
@@ -403,7 +432,7 @@ impl Map {
     /// Whether it is an airless crust's map, Luna's, a planet's (Mars's, Venus's) or an icy body's: no sea on it.
     pub fn crust(&self) -> bool {
         let v = self.version;
-        luna::is(v) || mars::is(v) || icy::is(v) || venus::is(v) || mercury::is(v)
+        luna::is(v) || mars::is(v) || icy::is(v) || venus::is(v) || mercury::is(v) || crusts::is(v)
     }
     /// The rock province of the cell that holds face point (x, y), in cells; None on a map from before the rock.
     /// Mars's from her kinds (`mars::province`), Mercury's from its, Luna's from hers (`luna::province`; a world asks it from generation 4, `Body::rock_at`).
@@ -419,6 +448,9 @@ impl Map {
         }
         if mercury::is(self.version) {
             return Some(mercury::province(self.biome(face, x, y)));
+        }
+        if let Some(c) = crusts::of(self.version) {
+            return c.rock(self.biome(face, x, y));
         }
         if self.rock.is_empty() {
             return None;
@@ -734,7 +766,7 @@ pub fn part(stage: &'static str, f: f32) {
 
 /// Whether a map of version `v` was baked with maths that rounds the same on every system (`world::SAME_MATHS`).
 fn same_maths(v: u32) -> bool {
-    [VERSION, luna::VERSION, mars::VERSION, icy::VERSION, venus::VERSION, mercury::VERSION].contains(&v)
+    [VERSION, BEFORE_FALLS, luna::VERSION, mars::VERSION, icy::VERSION, venus::VERSION, venus::BEFORE_PLUMES, mercury::VERSION].contains(&v) || crusts::is(v)
 }
 
 /// The map of version `v`, from before `world::SAME_MATHS`, that `f` bakes: with the system's own maths, as it was.
@@ -816,9 +848,9 @@ pub fn file_at(seed: i32, n: i32, gen: u8) -> PathBuf {
 /// Terra's map version of a world of generation `gen` (`world::OLDEST` and newer: an older one is refused on loading,
 /// `world::known_generation`).
 pub fn version_at(gen: u8) -> u32 {
-    use crate::world::{DESERT_HILLS, ISLES, NESTED_WATER, SAME_MATHS, SCALED_LAND, SHORT_YEAR, SWAMPS};
+    use crate::world::{DESERT_HILLS, ISLES, NESTED_WATER, PLANETS, SAME_MATHS, SCALED_LAND, SHORT_YEAR, SWAMPS};
     assert!(gen >= crate::world::OLDEST, "{}", crate::world::known_generation(gen).unwrap_err());
-    if gen >= SAME_MATHS { VERSION } else if gen >= NESTED_WATER { 24 } else if gen >= DESERT_HILLS { 23 } else if gen >= SHORT_YEAR { 22 } else if gen >= SWAMPS { 21 } else if gen >= ISLES { 20 } else if gen >= SCALED_LAND { 19 } else { 18 }
+    if gen >= PLANETS { VERSION } else if gen >= SAME_MATHS { BEFORE_FALLS } else if gen >= NESTED_WATER { 24 } else if gen >= DESERT_HILLS { 23 } else if gen >= SHORT_YEAR { 22 } else if gen >= SWAMPS { 21 } else if gen >= ISLES { 20 } else if gen >= SCALED_LAND { 19 } else { 18 }
 }
 fn file_v(seed: i32, n: i32, v: u32) -> PathBuf {
     PathBuf::from(DIR).join(format!("seed-{seed}-planet-{n}-v{v}.map"))
@@ -827,7 +859,7 @@ fn file_v(seed: i32, n: i32, v: u32) -> PathBuf {
 /// The map of (seed, n) if it is in memory or on disk, and its hash is `hash` (any of this version, when
 /// None; a save that names one of an older kept version gets that too).
 pub fn find(seed: i32, n: i32, hash: Option<u64>) -> Option<Arc<Map>> {
-    find_in(seed, n, hash, if hash.is_some() { &[VERSION, 24, 23, 22, 21, 20, 19, 18, luna::VERSION, luna::BEFORE_SAME, luna::BEFORE_RIMS, luna::BEFORE_MORE] } else { &[VERSION] }).or_else(|| mars::find(seed, n, hash?))
+    find_in(seed, n, hash, if hash.is_some() { &[VERSION, BEFORE_FALLS, 24, 23, 22, 21, 20, 19, 18, luna::VERSION, luna::BEFORE_SAME, luna::BEFORE_RIMS, luna::BEFORE_MORE] } else { &[VERSION] }).or_else(|| mars::find(seed, n, hash?))
 }
 
 /// `find` among maps of these versions.
@@ -848,13 +880,22 @@ fn find_in(seed: i32, n: i32, hash: Option<u64>, versions: &[u32]) -> Option<Arc
 
 /// Keeps a map in memory and on disk (a failed write only costs the next start a bake).
 pub fn keep(map: Map) -> Arc<Map> {
-    if mars::is(map.version) || icy::is(map.version) || mercury::is(map.version) || venus::is(map.version) {
+    if mars::is(map.version) || icy::is(map.version) || mercury::is(map.version) || venus::is(map.version) || crusts::is(map.version) {
         return mars::keep_any(map);
     }
     write(&file_v(map.seed, map.n, map.version), &map);
     let m = Arc::new(map);
     LOADED.lock().unwrap().insert((m.seed, m.n, m.version), Arc::downgrade(&m));
     m
+}
+
+/// `keep` for a map a server sent of world body `body`: under that row's name, since worlds that share a bake tell theirs
+/// apart by nothing else.
+pub fn keep_for(map: Map, body: usize) -> Arc<Map> {
+    match crate::bodies::BODIES.get(body).and_then(|r| r.bake.as_ref()) {
+        Some(b) if b.makes(map.version) => mars::keep(&b.0, map.seed, map.n, b.2.as_ref().expect("it makes the version"), map),
+        _ => keep(map),
+    }
 }
 
 /// Writes a map's bytes to `path` through a temporary file (a failed write only costs the next start a bake).
@@ -886,11 +927,13 @@ pub fn for_hash(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
     if let Some(m) = find(seed, n, Some(hash)) {
         return Some(m);
     }
-    let f = flat(seed, n);
-    if f.hash == hash {
+    if let Some(f) = (18..=VERSION).rev().map(|v| flat_as(seed, n, v)).find(|f| f.hash == hash) {
         return Some(f);
     }
     if let Some(b) = try_version(seed, n, hash, "bake", Map::bake) {
+        return Some(b);
+    }
+    if let Some(b) = try_version(seed, n, hash, "bake_v25", Map::bake_v25) {
         return Some(b);
     }
     if let Some(b) = try_version(seed, n, hash, "bake_v24", Map::bake_v24) {
@@ -924,8 +967,11 @@ pub fn get_at(seed: i32, n: i32, gen: u8) -> Arc<Map> {
     if gen == crate::world::FLAT {
         return flat(seed, n);
     }
-    if gen >= crate::world::SAME_MATHS {
+    if gen >= crate::world::PLANETS {
         return get(seed, n);
+    }
+    if gen >= crate::world::SAME_MATHS {
+        return find_in(seed, n, None, &[BEFORE_FALLS]).unwrap_or_else(|| keep(Map::bake_v25(seed, n)));
     }
     if gen >= crate::world::NESTED_WATER {
         return find_in(seed, n, None, &[24]).unwrap_or_else(|| keep(Map::bake_v24(seed, n)));
@@ -983,6 +1029,17 @@ pub(crate) fn kept_for_tests(name: &str, bake: impl FnOnce() -> Map) -> Map {
 mod tests {
     use super::*;
 
+    /// A flat world's save names its map by a hash its version is in: one made under any version still finds it, and today's
+    /// stays that of the flat worlds made before the rivers fell.
+    #[test]
+    fn a_flat_worlds_map_is_found_whatever_version_it_was_made_under() {
+        assert_eq!(flat(7, 768).version, 25);
+        for v in 18..=VERSION {
+            let hash = flat_as(7, 768, v).hash;
+            assert!(for_hash(7, 768, hash).is_some_and(|m| m.flat && m.hash == hash), "version {v}");
+        }
+    }
+
     /// A load's parts map into the window set around them, and the bar never falls: caves' walks report inside the
     /// body's window (loading bar, bugs/2026-12-06: stuck on 0).
     #[test]
@@ -1015,7 +1072,7 @@ mod tests {
     /// is baked again on every start (the Tower, on a version 7 map, baked eleven maps a start; 2026-11-29).
     #[test]
     fn every_terra_version_reads_back_with_its_hash() {
-        for v in [VERSION, 24, 23, 22, 21, 20, 19, 18] {
+        for v in [VERSION, BEFORE_FALLS, 24, 23, 22, 21, 20, 19, 18] {
             let mut m = Map { version: v, ..small() };
             m.finish(&m.to_bytes());
             let back = Map::from_bytes(&m.to_bytes()).unwrap_or_else(|e| panic!("version {v}: {e}"));
@@ -1151,14 +1208,14 @@ mod tests {
     fn every_version_a_save_names_is_baked_back_without_its_file() {
         let (seed, n) = (-79, 256);
         let gone = || {
-            for v in [18, 19, 20, 21, 22, 23, 24, VERSION, luna::VERSION, luna::BEFORE_SAME] {
+            for v in [18, 19, 20, 21, 22, 23, 24, BEFORE_FALLS, VERSION, luna::VERSION, luna::BEFORE_SAME] {
                 let _ = std::fs::remove_file(file_v(seed, n, v));
                 LOADED.lock().unwrap().remove(&(seed, n, v));
             }
         };
         gone();
         // (19 before 18: up to 4 km 18 is 19's map relabelled, read from its file)
-        let layouts = [(VERSION, Map::bake(seed, n)), (24, Map::bake_v24(seed, n)), (23, Map::bake_v23(seed, n)), (22, Map::bake_v22(seed, n)), (21, Map::bake_v21(seed, n)), (20, Map::bake_v20(seed, n)), (19, Map::bake_v19(seed, n)), (18, Map::bake_v18(seed, n))]
+        let layouts = [(VERSION, Map::bake(seed, n)), (BEFORE_FALLS, Map::bake_v25(seed, n)), (24, Map::bake_v24(seed, n)), (23, Map::bake_v23(seed, n)), (22, Map::bake_v22(seed, n)), (21, Map::bake_v21(seed, n)), (20, Map::bake_v20(seed, n)), (19, Map::bake_v19(seed, n)), (18, Map::bake_v18(seed, n))]
             .map(|(v, m)| (v, m.hash));
         for (v, h) in layouts {
             gone();
@@ -1367,7 +1424,7 @@ mod tests {
     #[test]
     fn a_generations_map_is_kept_under_its_own_version() {
         use crate::world::*;
-        for (gen, v) in [(SAME_MATHS, VERSION), (NESTED_WATER, 24), (DESERT_HILLS, 23), (SHORT_YEAR, 22), (SWAMPS, 21), (ISLES, 20), (SCALED_LAND, 19), (WIDE_RIVERS, 18)] {
+        for (gen, v) in [(PLANETS, VERSION), (SAME_MATHS, BEFORE_FALLS), (NESTED_WATER, 24), (DESERT_HILLS, 23), (SHORT_YEAR, 22), (SWAMPS, 21), (ISLES, 20), (SCALED_LAND, 19), (WIDE_RIVERS, 18)] {
             let m = get_at(5, 256, gen);
             assert_eq!(m.version, v, "generation {gen}");
             assert!(file_at(5, 256, gen).to_str().unwrap().ends_with(&format!("-v{v}.map")), "{:?}", file_at(5, 256, gen));
@@ -1449,19 +1506,25 @@ mod probe {
 /// Flat Terra (`world::FLAT`): every cell `FLAT_M` over sea, grassland on basin rock, no river, lake, volcano, water
 /// table or climate; memory only (`LOADED`). shortcut: no climate, so plain air.
 pub fn flat(seed: i32, n: i32) -> Arc<Map> {
-    const KEY: u32 = u32::MAX;
-    if let Some(m) = LOADED.lock().unwrap().get(&(seed, n, KEY)).and_then(Weak::upgrade) {
+    // (its version is in its hash, which its saves name: held, as nothing of a flat map changes with `VERSION`)
+    flat_as(seed, n, BEFORE_FALLS)
+}
+
+/// The flat map with `version` in its bytes: a save made while it followed `VERSION` names that one's hash (`for_hash`).
+fn flat_as(seed: i32, n: i32, version: u32) -> Arc<Map> {
+    let key = u32::MAX - version;
+    if let Some(m) = LOADED.lock().unwrap().get(&(seed, n, key)).and_then(Weak::upgrade) {
         return m;
     }
     // (coarse: one height needs few cells, and the giant planet's would be a quarter of a gigabyte at the bake's)
     let m = (n / 32).max(4) as u32;
     let cells = 6 * (m * m) as usize;
-    let mut map = Map { version: VERSION, seed, n, m, h: vec![FLAT_M; cells], biome: vec![life::GRASSLAND; cells], rock: vec![rock::BASIN; cells], ..Map::empty() };
+    let mut map = Map { version, seed, n, m, h: vec![FLAT_M; cells], biome: vec![life::GRASSLAND; cells], rock: vec![rock::BASIN; cells], ..Map::empty() };
     map.finish(&map.to_bytes());
     map.rough = vec![0.0; cells];
     map.flat = true;
     let map = Arc::new(map);
-    LOADED.lock().unwrap().insert((seed, n, KEY), Arc::downgrade(&map));
+    LOADED.lock().unwrap().insert((seed, n, key), Arc::downgrade(&map));
     map
 }
 

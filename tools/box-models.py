@@ -80,6 +80,7 @@ class Face:
 class Kit:
     def __init__(self, name, what):
         self.name, self.what, self.boxes, self.item, self.away = name, what, [], None, False
+        self.tool = "tools/box-models.py"
         self.rnd = random.Random(zlib.crc32(name.encode()))
         # the part the boxes drawn from here on are of: "body", or "when ..." (crates/client/src/models.rs `WHEN`)
         self.part, self.parts = "body", []
@@ -133,7 +134,7 @@ class Kit:
             x, row = x + net.width, max(row, net.height)
         uv = {k: (a, b) for k, a, b in place}
         sheet = Image.new("RGBA", (256, y + row), (0, 0, 0, 0))
-        out = [f"# {self.name} (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:", f"# {self.what}",
+        out = [f"# {self.name} (a draft of Claude's, listed in data/drafts.txt; drawn by {self.tool}), painted boxes at 32 px a metre:", f"# {self.what}",
                "colours = []", *([f"item = {self.item}"] if self.item else [])]
         last = None
         for (at, size, turn, net), part in sorted(zip(self.boxes, self.parts), key=lambda b: self.parts.index(b[1])):
@@ -146,9 +147,9 @@ class Kit:
             if turn:
                 out.append(f"turn = [{', '.join(str(round(v, 3)) for v in turn)}]")
             out.append(f"uv = {list(uv[alike(net)])}")
-        base = ROOT / "data/models" / self.name
-        base.with_suffix(".toml").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
-        sheet.save(base.with_suffix(".png"))
+        # (not `with_suffix`: an alternate's name ends in ".1")
+        (ROOT / f"data/models/{self.name}.toml").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+        sheet.save(ROOT / f"data/models/{self.name}.png")
         drafts = ROOT / "data/drafts.txt"
         have = drafts.read_text(encoding="utf-8")
         for e in ("toml", "png"):
@@ -917,7 +918,11 @@ def horizon(k):
 
 
 WORLDS = {"terra": lambda h: ("limestone", 4) if abs(h) > 0.8 else ("grass", 1) if -0.2 < h < 0.5 else ("mandrill blue rich", 3), "luna": lambda h: ("regolith", 3), "mars": lambda h: ("terracotta rich", 3),
-          "jupiter": lambda h: ("sandstone", 3) if int(h * 6 + 9) % 2 else ("terracotta rich", 4), "callisto": lambda h: ("shale", 1), "venus": lambda h: ("yellow petal rich", 4), "mercury": lambda h: ("granite", 1), "station": lambda h: (STEEL, 4)}
+          "jupiter": lambda h: ("sandstone", 3) if int(h * 6 + 9) % 2 else ("terracotta rich", 4), "callisto": lambda h: ("shale", 1), "venus": lambda h: ("yellow petal rich", 4), "mercury": lambda h: ("granite", 1), "station": lambda h: (STEEL, 4),
+          "io": lambda h: ("yellow petal rich", 2) if abs(h) < 0.6 else ("ochre", 1), "titan": lambda h: ("ochre", 3), "saturn": lambda h: ("sandstone", 4) if int(h * 6 + 9) % 2 else ("sandstone", 3),
+          "uranus": lambda h: ("verdigris rich", 4), "neptune": lambda h: ("mandrill blue rich", 2), "pluto": lambda h: ("red tholin", 2) if -0.4 < h < 0 else ("limestone", 3),
+          # (the other moons share two: at this size they look alike; `LIKE` in crates/client/src/dials.rs says which)
+          "ice moon": lambda h: ("ice", 4), "small rock": lambda h: ("moonlet dust", 1)}
 
 
 def nav_table(k):
@@ -931,9 +936,233 @@ def nav_table(k):
         k.part = f"globe {name}"
         k.hinge[k.part] = (16, 24, 16)
         ball(k, (16, 24, 16), 6, of)
+        if name == "saturn":
+            k.drum((16, 23.5, 16), (1, 18), "y", "sandstone", 2, 3)
+
+
+def lump(ramp, i):
+    """A few broken lumps, for a thing dug up."""
+    def draw(k):
+        k.item = 0.4
+        for x, y, z, w, h in ((7, 0, 9, 10, 8), (16.5, 0, 12, 9, 6), (11, 0, 19, 7, 5), (12.5, 6.5, 12.5, 7, 6)):
+            k.box((x, y, z), (w, h, w), ramp, i, turn=[0.0, (23.0 * x) % 80, 0.0], every=lambda f: (f.rect(0, 0, f.w, 1, ramp, i + 1), f.set(f.w // 2, f.h // 2, ramp, i + 2)))
+    return draw
+
+
+def ingot(ramp, i, fleck):
+    def draw(k):
+        k.item = 0.4
+        k.box((7, 0, 11), (18, 5, 10), ramp, i - 1)
+        k.box((8.2, 4.9, 12.1), (16, 2, 8), ramp, i, top=lambda f: f.rect(3, 2, 10, 1, *fleck))
+    return draw
+
+
+def flask(ramp, i):
+    """A glass flask of a liquid in steel hoops, a valve on top."""
+    def draw(k):
+        k.item = 0.4
+        k.drum((16, 0, 16), (3, 13), "y", STEEL, 3)
+        k.drum((16, 2.8, 16.02), (13, 11), "y", ramp, i, 4, side=lambda f: f.rect(1, 1, 1, f.h - 2, "glint rich", 6))
+        k.drum((16, 8, 16), (2, 13), "y", STEEL, 5)
+        k.drum((16, 15.6, 16), (3, 12), "y", STEEL, 3)
+        k.box((14.5, 18.4, 14.5), (3, 4, 3), "bronze rich", 4)
+        k.box((12.5, 22, 15), (7, 1, 2), "red petal rich", 4)
+    return draw
+
+
+def mast(k):
+    """The flux mast: a lattice foot, a tall coil of tape, a ball of iridium at its tip."""
+    k.box((2, 0, 2), (28, 4, 28), DARK, 2, 0.02, side=lambda f: f.stripes(0, 0, f.w, 2))
+    for x, z in ((4, 4), (25, 4), (4, 25), (25, 25)):
+        k.box((x, 3.8, z), (3, 12, 3), STEEL, 3)
+        k.box((x - 0.5, 15.5, z - 0.5), (4, 2, 4), "bakelite rich", 3)
+    k.box((4.5, 12, 4.5), (23, 3, 23), STEEL, 4, side=lambda f: f.seams(5, STEEL, 1))
+    k.box((9, 3.9, 9), (14, 9, 14), IRON, 3, 0.02, front=lambda f: (f.rect(3, 2, 8, 3, "indigo rich", 6), f.rect(3, 6, 2, 1, "glaze green rich", 6)))
+    y = 14.8
+    for q in range(7):
+        k.drum((16, y, 16), (7, 11 - q), "y", COPPER if q % 2 else "indigo rich", 3, 4, side=lambda f: [f.rect(0, r, f.w, 1, DARK, 2) for r in range(1, f.h, 2)])
+        k.drum((16, y + 6.8, 16), (2, 14 - q), "y", "alumina rich", 5, 4)
+        y += 8.6
+    k.drum((16, y, 16), (22, 3), "y", STEEL, 5, 3)
+    k.box((11.5, y + 20, 11.5), (9, 9, 9), "glint rich", 4)
+    k.box((13, y + 18.5, 13), (6, 12, 6), "glint rich", 6)
+
+
+def iceborer(k):
+    """The ice borer: a derrick leaning over its hole, a hot crown at the end of its string, a drum of cable behind."""
+    k.away = True
+    k.box((3, 0, 6), (26, 4, 26), DARK, 2, 0.02, side=lambda f: f.stripes(2, 1, f.w - 4, 2))
+    k.box((5, 3.8, 18), (22, 13, 12), "alumina rich", 5, 0.01, side=lambda f: f.louvres(3, 3, max(1, f.w - 6), 6, DARK, 2), back=lambda f: (f.rect(3, 3, 7, 4, "indigo rich", 6), f.rect(13, 3, 2, 2, "red petal rich", 4), f.rect(17, 3, 2, 2, "glaze green rich", 6)))
+    k.drum((16, 21, 23), (18, 10), "x", IRON, 3, 4, side=lambda f: [f.rect(q, 0, 1, f.h, COPPER, 3) for q in range(0, f.w, 2)])
+    for x in (5, 24):
+        k.box((x, 3.7, 9), (3, 36, 3), "acid rich", 4, 0.02, turn=[-18.0, 0.0, 0.0])
+        k.box((x - 0.03 if x == 5 else x + 0.03, 15.97, 20.03), (3, 7, 5), STEEL, 3)
+    k.box((5, 35.5, -3.5), (22, 4, 5), "acid rich", 3, 0.02)
+    k.drum((14.5, 34, -1), (3, 8), "x", STEEL, 4, 4)
+    k.drum((16, 12, -8), (22, 5), "y", STEEL, 4, 3)
+    k.drum((16, 6, -8), (7, 14), "y", IRON, 3, 5)
+    k.drum((16, 3, -8.02), (4, 16), "y", "ember rich", 4, 5)
+    for q in range(6):
+        a = math.radians(60 * q)
+        k.box((16 + 6 * math.cos(a) - 1, 1, -8 + 6 * math.sin(a) - 1), (2, 3, 2), "indigo rich", 7)
+
+
+def column(k):
+    """The isotope column: a steel tower of plates in hoops, pipes up one side, a violet glass at its foot, a panel."""
+    k.box((2, 0, 2), (28, 5, 28), DARK, 2, 0.02)
+    k.drum((16, 4.8, 17), (46, 18), "y", STEEL, 4, 5, 0.01, side=lambda f: [f.rect(0, r, f.w, 1, STEEL, 2) for r in range(4, f.h, 6)])
+    for y in (8, 22, 36, 48):
+        k.drum((16, y, 17.02), (3, 20), "y", IRON, 3, 5)
+    k.drum((16, 50.7, 17), (4, 12), "y", STEEL, 5, 4)
+    for x in (5.5, 24):
+        k.drum((x + 1.5, 4.5, 26.5), (44, 3), "y", COPPER, 3, 3)
+        k.box((x + 0.03, 47.5, 20), (3, 3, 8), COPPER, 3)
+    k.box((8, 4.7, 2.8), (16, 15, 7), "alumina rich", 5, 0.01, front=lambda f: (f.frame("alumina rich", 3, 1, False), f.rect(3, 3, 6, 8, "heavy ice", 3), f.rect(4, 4, 1, 6, "heavy ice", 4), f.rect(11, 3, 2, 2, "glaze green rich", 6), f.rect(11, 7, 2, 2, "red petal rich", 3)))
+
+
+def rover(k):
+    """Three metres of buggy, its middle over the block's: white panels on a dark frame, a panel for a roof, a rack behind; it looks to +z.
+    The wheels ("wheel ...", ahead and to its left +z +x) and the steering wheel are parts the client turns (crates/client/src/rovers.rs)."""
+    k.item = 0.08
+    white, mark, frame_ = "alumina rich", "ember rich", IRON
+    # the tray and its two long rails, a bumper at each end
+    k.box((5, 11, -26), (22, 3, 84), DARK, 2, 0.02)
+    for x in (2.5, 26.5):
+        k.box((x, 9.4, -30), (3, 4, 92), frame_, 3, 0.03)
+    k.box((-3, 9.2, 60.2), (38, 5, 3), frame_, 4, 0.03, front=lambda f: f.stripes(0, 1, 7, 3), back=lambda f: (f.stripes(0, 1, 7, 3), f.stripes(f.w - 7, 1, 7, 3)))
+    k.box((-3, 9.2, -33.2), (38, 5, 3), frame_, 4, 0.03, front=lambda f: (f.stripes(0, 1, 7, 3), f.stripes(f.w - 7, 1, 7, 3)))
+    # the nose: a sloping deck with an orange stripe, a grille, two lamps in their rims
+    k.box((3, 14, 38), (26, 9, 21), white, 4, 0.01, top=lambda f: (f.frame(white, 4, 1), f.rect(4, 0, 4, f.h, mark, 4)), back=lambda f: (f.louvres(8, 2, 10, 5, DARK, 2),), side=lambda f: f.rect(0, f.h - 2, f.w, 1, frame_, 2))
+    k.box((4.4, 21.4, 36.6), (23, 4, 12), white, 3, turn=[24.0, 0.0, 0.0], top=lambda f: f.rect(3, 0, 4, f.h, mark, 4))
+    for x in (4.2, 22.2):
+        k.drum((x + 2.8, 18.6, 58.2), (3, 7), "z", DARK, 3, 4)
+    # two seats, red cushions on aluminium
+    for x in (-2.6, 18.6):
+        k.box((x, 14, 1), (15, 5, 15), STEEL, 3, 0.02)
+        k.box((x + 1, 18.4, 2.1), (13, 3, 14), "red petal rich", 2, top=lambda f: f.seams(4, "red petal rich", 1))
+        k.box((x + 1, 20.6, -1.2), (13, 17, 3), "red petal rich", 2, turn=[-9.0, 0.0, 0.0], back=lambda f: f.seams(4, "red petal rich", 1), front=lambda f: f.metal(STEEL, 3, 0.02))
+    # the battery between them, its green lamp, and the dashboard over the nose
+    k.box((13, 13.9, -4), (6, 9, 22), "yellow petal rich", 2, 0.02, top=lambda f: (f.rect(1, 2, 4, 5, DARK, 2), f.rect(2, 12, 2, 2, "glaze green rich", 7)))
+    k.box((0, 23, 33.4), (32, 5, 5), DARK, 3, front=lambda f: (f.rect(6, 1, 6, 3, "glaze green rich", 5), f.rect(14, 1, 2, 2, mark, 5), f.rect(18, 1, 9, 3, "indigo rich", 4)))
+    k.box((22.6, 20.4, 26.4), (2, 2, 10), frame_, 2, turn=[28.0, 0.0, 0.0])
+    # the cage and the panel it carries
+    for x in (-3.6, 33.6):
+        k.box((x, 13, -8), (2, 48, 2), white, 5)
+        k.box((x, 22, 33), (2, 40, 2), white, 5, turn=[-9.0, 0.0, 0.0])
+        k.box((x - 0.05, 59.05, -8.4), (2, 2, 40), white, 5)
+        k.box((x + 0.05, 12.95, -7.95), (2, 2, 46), frame_, 3)
+    for z in (-7.4, 28.6):
+        k.box((-3, 59.2, z), (38, 2, 2), white, 4)
+
+    def cells(f):
+        f.metal("indigo rich", 2)
+        for x in range(0, f.w, 7):
+            f.rect(x, 0, 1, f.h, STEEL, 5)
+        for y in range(0, f.h, 7):
+            f.rect(0, y, f.w, 1, STEEL, 4)
+        f.frame(STEEL, 5, 1, False)
+    k.box((-6.4, 61.2, -12.5), (45, 2, 48), STEEL, 4, top=cells, foot=lambda f: f.metal(white, 3))
+    # the rack: a crate in a low rail, two straps and two latches
+    k.box((3, 14, -28), (26, 5, 18), DARK, 2, 0.02)
+    k.box((1.6, 19, -30.2), (29, 15, 20), white, 4, 0.02, side=lambda f: (f.frame(frame_, 3, 1), f.rect(6, 0, 3, f.h, mark, 3), f.rect(f.w - 9, 0, 3, f.h, mark, 3)), top=lambda f: (f.frame(frame_, 3, 1), f.rect(6, 0, 3, f.h, mark, 3), f.rect(f.w - 9, 0, 3, f.h, mark, 3)), front=lambda f: (f.rect(0, 4, f.w, 1, DARK, 1), f.rect(12, 3, 5, 4, "bronze rich", 4)))
+    # a guard over each wheel, a whip aerial and a small dish
+    for x in (-13.4, 35.4):
+        for z in (-16, 48):
+            k.box((x, 30.2, z - 10.1), (10, 1, 20), white, 4, 0.02)
+            for d, a in ((-16.4, 32.0), (9.0, -32.0)):
+                k.box((x + 0.02, 27.2, z + d), (10, 1, 8), white, 3, 0.02, turn=[-a, 0.0, 0.0])
+            k.box((3.0 if x < 0 else 26.0, 27, z - 1), (3, 3, 3), frame_, 3)
+            k.box((-4 if x < 0 else 28, 28.6, z - 0.9), (8, 2, 2), frame_, 3)
+    k.box((-1.4, 62, -10), (1, 26, 1), DARK, 4)
+    k.box((-2.4, 87.6, -11), (3, 2, 3), "red petal rich", 4)
+    k.box((29, 62.8, 30), (2, 6, 2), DARK, 3)
+    k.drum((30, 69.4, 31.4), (2, 10), "z", "bronze rich", 5, 4)
+    k.box((29.5, 68.9, 33.2), (1, 1, 4), STEEL, 4)
+    # its lamps, lit (the client hides them while they are off)
+    k.part = "glow"
+    for x in (5, 23):
+        k.box((x, 16.6, 60.9), (4, 4, 1), "lamp", 4)
+    for x in (-1, 29):
+        k.box((x, 15, -31), (4, 3, 1), "red petal rich", 6)
+    k.part = "steer"
+    k.hinge["steer"] = (23.6, 26.4, 25.4)
+    for q in range(6):
+        a = math.radians(60 * q)
+        k.box((23.6 + 4.2 * math.cos(a) - 0.75, 26.4 + 4.2 * math.sin(a) - 2.5, 24.6), (1, 5, 1), DARK, 2, turn=[0.0, 0.0, 60.0 * q])
+    k.box((19.6, 25.9, 24.7), (8, 1, 1), DARK, 3)
+    # the wheels: a woven tyre with ribs round an open hub
+    for n, x, z in (("fl", 41.5, 48), ("fr", -9.5, 48), ("bl", 41.5, -16), ("br", -9.5, -16)):
+        k.part = f"wheel {n}"
+        k.hinge[k.part] = (x, 13.4, z)
+        k.drum((x - 4, 13.4, z), (8, 26), "x", DARK, 2, 8, 0.0, every=lambda f: [f.rect(0, y, f.w, 1, STEEL, 2) for y in range(1, f.h, 3)] if f.w > 6 and f.h < 10 else None)
+        out = x + (3.6 if x > 16 else -4.6)
+        k.drum((out, 13.4, z), (1, 17), "x", STEEL, 4, 5)
+        k.drum((out + (0.6 if x > 16 else -0.6), 13.4, z), (1, 7), "x", mark, 4, 4)
+        for a in (0, 60, 120):
+            k.box((out + (0.35 if x > 16 else -0.35), 12.4, z - 8), (1, 2, 16), DARK, 3, turn=[float(a), 0.0, 0.0])
+
+
+def rover_charger(k):
+    # a post on a hazard plinth, its cable coiled on a hook, a green screen and a socket; the front is -z
+    k.box((4, 0, 4), (24, 3, 24), DARK, 2, side=lambda f: f.stripes(0, 0, f.w, f.h))
+    k.box((8, 3, 9), (16, 24, 14), "alumina rich", 4, 0.02, every=frame(STEEL, 4, 1), front=lambda f: (f.rect(3, 3, 10, 6, DARK, 1), f.rect(4, 4, 8, 4, "glaze green rich", 5), f.rect(3, 12, 10, 2, "ember rich", 4)))
+    k.box((7, 27, 8), (18, 2, 16), STEEL, 4, 0.02)
+    k.box((12, 6, 7.2), (8, 6, 2), DARK, 2, front=lambda f: f.rect(2, 1, 4, 4, "bronze rich", 4))
+    k.box((13, 28.4, 13), (6, 3, 6), "glaze green rich", 6)
+    k.drum((25.6, 17, 16), (3, 13), "x", "ember rich", 3, 5)
+    k.drum((27.4, 17, 16), (3, 6), "x", DARK, 3, 4)
+    k.box((24.6, 4.9, 11), (2, 9, 2), "ember rich", 3)
+    k.box((19.4, 5, 8.6), (6, 2, 3), "ember rich", 3)
+
+
+def methane_pump(k):
+    # a squat steel body on skids, a glass sight tube with the amber liquid, hoses out of both sides and a frosted head
+    k.box((4, 0, 4), (4, 3, 24), DARK, 2)
+    k.box((24, 0, 4), (4, 3, 24), DARK, 2)
+    k.box((5, 3, 5), (22, 15, 22), IRON, 4, 0.02, side=lambda f: f.frame(IRON, 4))
+    k.box((12, 6, 4), (8, 9, 2), "terracotta rich", 4)
+    for x in (-1, 27):
+        k.drum((x if x > 0 else 0, 9, 16), (5, 8), "x", "copper rich" if "copper rich" in RAMPS else "copper", 3)
+    k.drum((16, 18, 16), (9, 14), "y", STEEL, 5)
+    k.drum((16, 27, 16), (3, 8), "y", DARK, 3)
+    k.box((6, 18, 6), (5, 2, 5), "yellow petal rich", 3)
+
+
+def plume_catcher(k):
+    # a wide cold hood over the mouth on four legs, fins round it, a drum for what has frozen to it on top
+    for x in (3, 26):
+        for z in (3, 26):
+            k.box((x, 0, z), (3, 10, 3), DARK, 3)
+    k.box((1, 9, 1), (30, 3, 30), STEEL, 6, side=lambda f: f.louvres(0, 0, f.w, f.h, STEEL, 5, 2))
+    k.box((4, 12, 4), (24, 4, 24), STEEL, 5)
+    k.box((7, 16, 7), (18, 3, 18), STEEL, 4)
+    k.drum((16, 19, 16), (10, 14), "y", "alumina rich", 5)
+    k.drum((16, 29, 16), (3, 6), "y", "copper", 2)
+
+
+def wings(k):
+    # amber film on aluminium ribs, folded either side of a harness
+    k.box((13, 6, 14), (6, 18, 3), "leather" if "leather" in RAMPS else DARK, 2)
+    for side in (-1, 1):
+        for q in range(3):
+            x = 16 + side * (3 + 4 * q)
+            k.box((x - 2, 5 - q, 15 + 0.2 * q), (4, 21 + 2 * q, 1), "stained ice", 2, turn=[0.0, 0.0, side * -4.0 * q])
+            k.box((x + side * 1.7 - 0.5, 4 - q, 14.8 + 0.2 * q), (1, 23 + 2 * q, 2), "alumina rich", 5, turn=[0.0, 0.0, side * -4.0 * q])
 
 
 MODELS = {
+    "sulfur": ("a heap of yellow powder, crystals in it", heap("sulfur", 3, ("sulfur frost", 3))),
+    "europium": ("a pale soft metal bar, a rosy light on it", ingot("alumina rich", 4, ("red petal rich", 5))),
+    "iridium": ("a small bright heavy bar", ingot("glint rich", 4, ("glint rich", 7))),
+    "deuterium": ("a hooped flask of heavy hydrogen, violet", flask("heavy ice", 3)),
+    "flux mast": ("a tall coil on a braced foot, a bright ball at its tip", mast),
+    "ice borer": ("a leaning yellow derrick with a glowing crown on its string", iceborer),
+    "isotope column": ("a tall hooped steel tower, copper pipes up its back, a violet glass in front", column),
+    "rover": ("a white buggy with two red seats, a solar panel for a roof and a crate on its back, facing +z", rover),
+    "rover charger": ("a white post with a green screen, an orange cable coiled at its side", rover_charger),
+    "methane pump": ("a squat pump on skids with a hose either side", methane_pump),
+    "plume catcher": ("a wide cold hood on four legs under a drum", plume_catcher),
+    "wings": ("amber film on light ribs, folded on a harness", wings),
     "airship wheel": ("a bench with red cushions behind a ship's wheel, a lantern at its side", airwheel),
     "balloon burner": ("a copper firebox in a brass frame, a flame in its horns", burner),
     "airship engine": ("a small boiler lying down, its firebox lit, a cylinder and a red flywheel", airengine),
@@ -985,6 +1214,7 @@ MODELS = {
 
 # Models that are another's shape in other colours: the model they are drawn from, what they are, and which ramp becomes which.
 TINTS = {
+    "belt suit": ("hard suit", "the hard suit's shape in lead, trimmed yellow", {"steel rich": "lead"}),
     "composite helmet": ("steel helmet", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich", "red petal rich": "acid rich"}),
     "composite chestplate": ("steel chestplate", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich"}),
     "composite leggings": ("steel leggings", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich"}),
@@ -1064,8 +1294,68 @@ def bolts(f):
             f.rect(x + 1, y + 1, 2, 2, LEAD, 1)
 
 
+def ground(ramp, blots, flecks=(), cracks=0, seam=None):
+    """Ground that tiles: soft blots of light and dark, `flecks` of other colours (ramp, step, how many, how large), `cracks` winding across it."""
+    def draw(f):
+        rnd, n = f.rnd, 32
+        far = lambda a, b: min(abs(a - b), n - abs(a - b))
+        spots = [(rnd.random() * n, rnd.random() * n, rnd.uniform(*blots), rnd.choice((-1, 1))) for _ in range(26)]
+        for y in range(n):
+            for x in range(n):
+                v = sum(s * max(0.0, 1 - math.hypot(far(x, a), far(y, b)) / r) for a, b, r, s in spots)
+                f.set(x, y, ramp, 2 + max(-1, min(1, round(v * 1.1 + rnd.uniform(-0.42, 0.42)))))
+        for _ in range(cracks):
+            x, y, a = rnd.random() * n, rnd.random() * n, rnd.random() * math.tau
+            for _ in range(rnd.randrange(12, 30)):
+                f.set(int(x) % n, int(y) % n, *(seam or (ramp, 0)))
+                f.set(int(x + 1) % n, int(y + 1) % n, ramp, 4)
+                a += rnd.uniform(-0.5, 0.5)
+                x, y = x + math.cos(a), y + math.sin(a)
+        for r, i, count, size in flecks:
+            for _ in range(count):
+                x, y = rnd.randrange(n), rnd.randrange(n)
+                for _ in range(size):
+                    f.set(x % n, y % n, r, i + rnd.choice((0, 0, 1)))
+                    x, y = x + rnd.choice((-1, 0, 1)), y + rnd.choice((-1, 0, 1))
+    return draw
+
+
+def blades(f):
+    """Komatiite: long crystal blades lying every way."""
+    ground("komatiite", (3, 7))(f)
+    for _ in range(26):
+        x, y, a = f.rnd.random() * 32, f.rnd.random() * 32, f.rnd.random() * math.tau
+        i = f.rnd.choice((0, 3, 4, 4))
+        for _ in range(f.rnd.randrange(6, 14)):
+            f.set(int(x) % 32, int(y) % 32, "komatiite", i)
+            x, y = x + math.cos(a), y + math.sin(a)
+
+
+def beds(f):
+    """Sulfur laid down layer on layer, ash between."""
+    ground("sulfur", (4, 9), [("dark sulfur", 1, 10, 3)])(f)
+    y = 3
+    while y < 31:
+        for x in range(32):
+            f.set(x, (y + (x // 11) % 2) % 32, "dark sulfur" if f.rnd.random() < 0.55 else "sulfur", 1)
+        y += f.rnd.choice((6, 7, 9))
+
+
 # Walls: 32 px, the same on every side.
 TEXTURES = {
+    "sulfur ground": ground("sulfur", (2, 6), [("sulfur frost", 2, 12, 2), ("dark sulfur", 2, 9, 2)]),
+    "sulfur frost": ground("sulfur frost", (4, 10), [("sulfur", 3, 7, 2)]),
+    "red sulfur": ground("red sulfur", (2, 6), [("sulfur", 1, 10, 2), ("dark sulfur", 0, 8, 2)]),
+    "dark sulfur": ground("dark sulfur", (2, 6), [("sulfur", 1, 7, 2), ("dark sulfur", 0, 9, 3)]),
+    "sulfur rock": beds,
+    "komatiite": blades,
+    "hard ice": ground("hard ice", (5, 12), [("hard ice", 4, 5, 2)], 3),
+    "brown ice": ground("brown ice", (3, 8), [("hard ice", 1, 9, 4), ("red sulfur", 0, 7, 3)], 3),
+    "serpentinite": ground("serpentinite", (3, 8), [("serpentinite", 4, 9, 4)], 5, ("grey ice", 1)),
+    "vent sulfide": ground("vent sulfide", (2, 6), [("acid rich", 3, 13, 3), ("sulfur frost", 2, 9, 3), ("verdigris rich", 2, 6, 2)]),
+    "old dark ice": ground("old dark ice", (3, 9), [("grey ice", 0, 9, 3), ("old dark ice", 0, 9, 3)], 2),
+    "heavy ice": ground("heavy ice", (4, 9), [("heavy ice", 4, 9, 3), ("hard ice", 3, 5, 2)], 3),
+    "shocked iron": ground("shocked iron", (3, 7), [("shocked iron", 4, 12, 4), ("old dark ice", 1, 12, 4)], 2),
     "balloon cloth": weave("cord rich", 6),
     "red balloon cloth": weave("red petal rich", 2),
     "black balloon cloth": weave("chip rich", 2),

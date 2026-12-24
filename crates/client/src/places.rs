@@ -60,6 +60,8 @@ pub enum Pick {
     /// A ship or the station (`ship::Place::id`).
     Place(u64),
     Sats(Does),
+    /// The place picked for a ship to land (`site`).
+    Site,
 }
 
 /// What a card's button does to the thing it is of.
@@ -68,6 +70,8 @@ pub enum Act {
     /// The ship flown is bound there (`ship::Way::to`), or no longer.
     Fly(u16),
     Stop,
+    /// The ship flown lands at the thing.
+    Land,
     Edit,
     Hide,
     Delete,
@@ -388,7 +392,7 @@ pub(crate) fn draw(p: &mut Paint, s: &Shown, sh: &Sheet, pointer: (f32, f32), on
         }
         let tint = match k.what {
             Button::Here => Some((GOLD, 3)),
-            Button::Act(Act::Fly(_)) => Some((GREEN, 0)),
+            Button::Act(Act::Fly(_) | Act::Land) => Some((GREEN, 0)),
             Button::Act(Act::Edit | Act::Mark) => Some((GREEN, 1)),
             Button::Act(Act::Delete | Act::Stop) => Some((RED, usize::MAX)),
             _ => None,

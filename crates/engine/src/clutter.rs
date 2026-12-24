@@ -70,6 +70,10 @@ struct RawRow {
     least: Option<u16>,
     #[serde(default)]
     wild: bool,
+    #[serde(default)]
+    glow: bool,
+    #[serde(default)]
+    cave: Option<crate::grotto::Cave>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -86,6 +90,8 @@ pub struct Row {
     pub seasons: u8,
     /// A pick-up taken comes back the next year (absent: never, a stone).
     pub regrow: bool,
+    /// And sooner, some days after it was taken, while its season lasts: the server says when (`BACK`).
+    pub soon: bool,
     /// a plant's crossed planes (2 to 4); 0 for a model
     pub planes: u8,
     /// a plant's other paintings `<name>.<look>.png` and the parts of the year (`part`, a bit each) they show in
@@ -102,10 +108,14 @@ pub struct Row {
     /// A wild crop (ADR 0285): rolled apart from the old rows, by a hash and at a rate of its own (`wild`), so
     /// adding one moves no other thing of any world.
     pub wild: bool,
+    /// Its bright texels give their own light (`GLOW`).
+    pub glow: bool,
+    /// It grows in caves, not on the ground (`grotto`).
+    pub cave: Option<crate::grotto::Cave>,
 }
 
 /// Reads and checks the rows: names unique, ground blocks and items that exist, at least one of what a row gives,
-/// seasons by name, `regrow` "year" on a pick-up only.
+/// seasons by name, `regrow` "year" or "days" on a pick-up only.
 pub fn parse(text: &str) -> Result<Vec<Row>, String> {
     let f: Raw = toml::from_str(text).map_err(|e| e.to_string())?;
     let mut out: Vec<Row> = Vec::new();
@@ -126,10 +136,11 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         for s in &r.season {
             seasons |= 1 << SEASONS.iter().position(|n| n == s).ok_or(format!("{who}: no season '{s}'"))?;
         }
-        let regrow = match (r.regrow.as_deref(), r.kind) {
-            (None, _) => false,
-            (Some("year"), Kind::Pickup) => true,
-            _ => return Err(format!("{who}: regrow is \"year\", on a pick-up")),
+        let (regrow, soon) = match (r.regrow.as_deref(), r.kind) {
+            (None, _) => (false, false),
+            (Some("year"), Kind::Pickup) => (true, false),
+            (Some("days"), Kind::Pickup) => (true, true),
+            _ => return Err(format!("{who}: regrow is \"year\" or \"days\", on a pick-up")),
         };
         if r.water.is_some_and(|w| !(1..=WATER_MAX).contains(&w)) {
             return Err(format!("{who}: water is 1 to {WATER_MAX} columns"));
@@ -155,6 +166,12 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         if r.wild && r.kind != Kind::Pickup {
             return Err(format!("{who}: wild is a pick-up's"));
         }
+        if let Some(c) = &r.cave {
+            c.check().map_err(|e| format!("{who}: {e}"))?;
+            if r.kind != Kind::Pickup || seasons != 15 || r.near.is_some() || r.water.is_some() || r.wild || !over.is_empty() {
+                return Err(format!("{who}: a cave's row is a pick-up of the whole year, with no near, water, over or wild"));
+            }
+        }
         let mut looks = Vec::new();
         for (n, parts) in &r.looks {
             let mut m = 0u8;
@@ -163,7 +180,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             }
             looks.push((n.clone(), m));
         }
-        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, regrow, planes, looks, wades: r.wades, water: r.water, over, least, wild: r.wild });
+        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, regrow, soon, planes, looks, wades: r.wades, water: r.water, over, least, wild: r.wild, glow: r.glow, cave: r.cave });
     }
     Ok(out)
 }
@@ -484,6 +501,9 @@ pub fn stamp(t: f64, y: f64) -> (i64, u32) {
     ((t / y * 8.0).floor() as i64, year(t, y))
 }
 
+/// Said in place of a year in `net::ToClient::Taken`: what was taken there has grown back.
+pub const BACK: u32 = u32::MAX;
+
 /// Whether a thing taken in year `taken` (None: never taken) lies there in year `now`.
 pub fn lies(row: &Row, taken: Option<u32>, now: u32) -> bool {
     taken.is_none_or(|y| row.regrow && y != now)
@@ -515,6 +535,9 @@ fn pick_in(c: &Column, b: Block) -> Option<Thing> {
 /// taken), else the plant that stands there (`stands`) at Vegetation `density`: every plant drawn is reached, the
 /// grass over fallen leaves once they are broken. `built` as `pickup`.
 pub fn thing_at(world: &World, b: Block, t: f64, density: f32, built: bool, lies: impl Fn(Block, &Thing) -> bool) -> Option<Thing> {
+    if let Some(th) = crate::grotto::at(world, b).filter(|th| lies(b, th)) {
+        return Some(th);
+    }
     let c = column(world, b, built, WADE)?;
     let season = season(c.0.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5), t, world.sky.year);
     let any = pick_in(&c, b);
@@ -670,7 +693,10 @@ pub fn aim_thing(world: &World, still: &Still, eye: glam::DVec3, dir: glam::DVec
         prev = Some(b);
         // the things of this cell and of its eight neighbours: a plant set off its middle overhangs the next
         // column (bugs/2026-11-29_08-11-23). shortcut: neighbours across a face's edge are not looked at
-        for n in (-1..=1).flat_map(|di| (-1..=1).map(move |dj| Block { pos: b.pos + IVec3::new(di, dj, 0), ..b })) {
+        // (and in a cave of the cells over and under it: a long stalactite hangs into the next one)
+        let caved = world.bodies.get(b.body as usize).is_some_and(|x| !x.col_caves(b.face, b.pos.x, b.pos.y).is_empty());
+        let long = [-1, 1].into_iter().filter(|_| caved).map(|dz| Block { pos: b.pos + IVec3::Z * dz, ..b });
+        for n in (-1..=1).flat_map(|di| (-1..=1).map(move |dj| Block { pos: b.pos + IVec3::new(di, dj, 0), ..b })).chain(long) {
             let Some(th) = thing_at(world, n, t, density, true, &lies) else { continue };
             if let Some(d) = thing_faces(world, still, n, &th).iter().filter_map(hits).reduce(f64::min) {
                 if best.as_ref().is_none_or(|x| d < x.0) {
@@ -723,6 +749,8 @@ pub const SHRUB: u32 = 2;
 /// The meadow ground's painting (`data/plants/meadow ground.png`, three 32 px tiles): never drawn as a face,
 /// always face 0, the grass tops take it where the plants have thinned (ADR 0091).
 pub const MEADOW: u32 = 4;
+/// A model whose bright green-blue texels give their own light (a row's `glow`: a cave's fungus).
+pub const GLOW: u32 = 8;
 /// A plant's painting's pixels a metre: 32, finer than a block's 16 so a blade reads (the developer's call of
 /// 2026-11-13; its size is its painting's, a column's painting 32 px wide so neighbours merge).
 pub const PLANT_PX: f32 = 32.0;
@@ -761,6 +789,21 @@ fn plant_cross(n: u8, w: u32, h: u32, size: f32, turn: f32) -> Vec<([glam::Vec3;
             ([glam::Vec3::new(0.5, 0.0, 0.5) + up - d * 0.5, d, -up], [0, 0, w, h])
         })
         .collect()
+}
+
+/// A plant model's faces, a card's once: a model's plane is two faces back to back, and a plant's face is drawn from both
+/// sides (`still_paint`), so the second would be drawn over the first, mirrored.
+fn one_sided(faces: Vec<([glam::Vec3; 3], [u32; 4])>) -> Vec<([glam::Vec3; 3], [u32; 4])> {
+    let mid = |v: &[glam::Vec3; 3]| v[0] + (v[1] + v[2]) * 0.5;
+    let mut out: Vec<([glam::Vec3; 3], [u32; 4])> = Vec::with_capacity(faces.len());
+    for f in faces {
+        // (two cards may cross at one middle: the back of one looks the other way)
+        let back = |l: &[glam::Vec3; 3]| l[1].cross(l[2]).normalize_or_zero().dot(f.0[1].cross(f.0[2]).normalize_or_zero()) < -0.99;
+        if out.last().is_none_or(|l| l.1 != f.1 || !back(&l.0) || mid(&l.0).distance(mid(&f.0)) > 1e-4) {
+            out.push(f);
+        }
+    }
+    out
 }
 
 /// The most faces the table holds: a still quad names its face in 16 bits.
@@ -837,7 +880,8 @@ impl Still {
                 continue;
             }
             for a in 0..=ALTERNATES {
-                let base = if a == 0 { r.name.clone() } else { format!("{}.{a}", r.name) };
+                let name = r.cave.as_ref().and_then(|c| c.model.as_ref()).unwrap_or(&r.name);
+                let base = if a == 0 { name.clone() } else { format!("{name}.{a}") };
                 let (toml, png) = (dir.join(format!("{base}.toml")), dir.join(format!("{base}.png")));
                 if a > 0 && !toml.exists() {
                     continue;
@@ -849,7 +893,13 @@ impl Still {
                     m.check_painting(&p)?;
                     Ok((m, p))
                 };
-                match read().and_then(|(m, p)| s.push(&base, &p, m.rest_faces(), if r.kind == Kind::Plant { PLANT } else { 0 })) {
+                let flags = if r.kind == Kind::Plant { PLANT } else { 0 } | if r.glow { GLOW } else { 0 };
+                let faces = |m: &Model| match &r.cave {
+                    Some(c) => c.turned(m.rest_faces()),
+                    None if r.kind == Kind::Plant => one_sided(m.rest_faces()),
+                    None => m.rest_faces(),
+                };
+                match read().and_then(|(m, p)| s.push(&base, &p, faces(&m), flags)) {
                     Ok(f) => alts.push(f),
                     Err(e) => bad.push(format!("data/models/{base}: {e}")),
                 }
@@ -1486,10 +1536,12 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         assert_eq!(s.faces[0][12], 96 | 32 << 16, "three tiles of 32 x 32");
         let mean = s.faces[0][14].to_le_bytes();
         assert!(mean[3] == 255 && mean[1] > mean[0] && mean[1] > mean[2], "the meadow ground's mean is green: {mean:?}");
-        assert!(s.faces.len() < 2000, "{} faces", s.faces.len());
+        assert!(s.faces.len() < 8000, "{} faces", s.faces.len());
         // in the cell's metres: every corner within a block of the cell (a plant up to 2.5 m high), none of them
         // in pixels or voxels
-        for f in &s.faces {
+        // (what grows in a cave hangs or leans into the next cell: up to two)
+        let cave = |k: u32| CLUTTER.iter().zip(&s.rows).any(|(r, alts)| r.cave.is_some() && alts.iter().any(|a| (a.0..a.0 + a.1).contains(&k)));
+        for (_, f) in s.faces.iter().enumerate().filter(|(k, _)| !cave(*k as u32)) {
             let o = [0, 1, 2].map(|k| f32::from_bits(f[k]));
             let top = if f[13] & PLANT != 0 { 2.5 } else { 1.5 };
             assert!(o.iter().all(|v| (-0.5..=top).contains(v)), "{o:?}");
@@ -1502,6 +1554,24 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
             // a shrub (four planes or more) is drawn wide and lopsided and reaches twice as far (ADR 0091)
             let shrub = s.faces[s.rows[r][0].0 as usize][13] & SHRUB != 0;
             assert_eq!(shrub, plant && row.planes >= 4, "{}", row.name);
+        }
+        // a plant's plane is one face, not two back to back (it is drawn from both sides), and the wild flowers of 2026-12-23
+        // stay cheap: no more faces than two tufts of grass
+        for (r, row) in CLUTTER.iter().enumerate().filter(|r| r.1.kind == Kind::Plant) {
+            for &(from, n) in &s.rows[r] {
+                let of = |i: usize| {
+                    let f = &s.faces[from as usize + i];
+                    let v = |k: usize| glam::Vec3::from([k, k + 1, k + 2].map(|k| f32::from_bits(f[k])));
+                    (v(0) + (v(4) + v(8)) * 0.5, v(4).cross(v(8)).normalize_or_zero())
+                };
+                let twice = (1..n as usize).any(|i| of(i).0.distance(of(i - 1).0) < 1e-4 && of(i).1.dot(of(i - 1).1) < -0.99);
+                println!("{}: {n} faces", row.name);
+                assert!(!twice, "{}: a plane drawn twice", row.name);
+            }
+        }
+        let flowers = CLUTTER.iter().position(|r| r.name == "bluebell").unwrap();
+        for (r, row) in CLUTTER.iter().enumerate().skip(flowers).filter(|r| r.1.kind == Kind::Plant) {
+            assert!(s.rows[r].iter().all(|a| a.1 <= 8), "{}: {:?}", row.name, s.rows[r]);
         }
         // the reeds are drawn from a model (2026-12-06): its boxes, no outlines and no darker inside
         let reeds = CLUTTER.iter().position(|r| r.name == "reeds").unwrap();
@@ -1577,7 +1647,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         let r = &parse(&row("looks = { fruit = [\"late summer\"], bloom = [\"spring\"] }\n")).unwrap()[0];
         assert_eq!(r.looks, vec![("bloom".to_string(), 0b11), ("fruit".to_string(), 0b1000)]);
         let plants: Vec<(&str, u8)> = CLUTTER.iter().filter(|r| r.kind == Kind::Plant).map(|r| (r.name.as_str(), r.seasons)).collect();
-        assert_eq!(plants, [("short grass", 0b111), ("tall grass", 0b111), ("fern", 0b111), ("reeds", 0b111), ("flowers", 0b11), ("berry bush", 0b111), ("wild wheat", 0b110)], "and the seasons each grows in, spring first");
+        assert_eq!(plants, [("short grass", 0b111), ("tall grass", 0b111), ("fern", 0b111), ("reeds", 0b111), ("flowers", 0b11), ("berry bush", 0b111), ("wild wheat", 0b110), ("bluebell", 0b1), ("wood anemone", 0b1), ("foxglove", 0b10), ("cornflower", 0b10), ("wild tulip", 0b1), ("sunflower", 0b110), ("heather", 0b110), ("arctic poppy", 0b11), ("cotton grass", 0b11), ("fireweed", 0b110), ("yellow iris", 0b11), ("sea thrift", 0b11), ("desert marigold", 0b101), ("aloe", 0b1111), ("hibiscus", 0b1111), ("orchid", 0b1111), ("edelweiss", 0b10), ("gentian", 0b110)], "and the seasons each grows in, spring first");
         // no fake clutter: every plant is cut for what it gives (`parse` refuses one that gives nothing)
         assert!(CLUTTER.iter().filter(|r| r.kind == Kind::Plant).all(|r| r.gives.is_some()), "a plant gives");
         assert!(CLUTTER.iter().any(|r| r.name == "wild berries"), "the berries are a pick-up");

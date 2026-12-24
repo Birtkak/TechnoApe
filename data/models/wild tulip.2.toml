@@ -1,0 +1,19 @@
+# A draft wild tulip.2 (listed in data/drafts.txt), painted by tools/paint_plants.py: pink cups.
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.0, 0.0, 16.0]
+size = [22, 18, 0]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 0.0, 16.0]
+size = [22, 18, 0]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 18]

@@ -139,6 +139,9 @@ struct Row {
     suit: Option<Suit>,
     /// Steam worn on the back, in the pack's slot (`Steam`).
     steam: Option<Steam>,
+    /// The area of the wings it is, m2, worn in the pack's slot (`phys::soar`); left out, none.
+    #[serde(default)]
+    wings: f32,
     /// A battery pack ([draft]): the joules it holds full (`charge_left`).
     battery: Option<f64>,
     #[serde(default)]
@@ -169,6 +172,9 @@ pub struct Suit {
     /// Cooler draw, W per kelvin over `vitals::SUIT_COOL`, holding the body while charged (0: it has none).
     #[serde(default)]
     pub cooler: f64,
+    /// What its shell stops of radiation, g/cm2 (`radiation::rate`; 0: next to nothing, as cloth does).
+    #[serde(default)]
+    pub shield: f64,
     /// It runs on helium-3 instead of a battery (`Drive`), and flies.
     #[serde(default)]
     pub drive: Option<Drive>,
@@ -230,7 +236,7 @@ pub fn seen_worn(slots: &[Slot]) -> [u16; 5] {
 /// The slot `item` is worn in: a piece of clothing's, or the back's for a pack and steam gear.
 pub fn worn_at(item: u16) -> Option<usize> {
     let d = ITEMS.get(item)?;
-    d.wear.map(|p| wear_slot(p as usize)).or((d.pack > 0 || d.steam.is_some()).then_some(WORN))
+    d.wear.map(|p| wear_slot(p as usize)).or((d.pack > 0 || d.steam.is_some() || d.wings > 0.0).then_some(WORN))
 }
 
 /// The slots the server told, on to the client's own time: less the steam of the `n` steps its jetpack pushed in that the server has not
@@ -244,6 +250,11 @@ pub fn jetted_since(told: &mut [Slot], n: usize) {
 /// A jetpack worn with steam in it (`phys::Input::jet`).
 pub fn jets(slots: &[Slot]) -> bool {
     steam_worn(slots).is_some_and(|(s, left)| s.jet && left > 0.0)
+}
+
+/// The area of the wings worn, m2 (`phys::Input::wings`); 0: none.
+pub fn wings(slots: &[Slot]) -> f32 {
+    slots.get(WORN).copied().flatten().and_then(|s| ITEMS.get(s.item)).map_or(0.0, |d| d.wings)
 }
 
 /// A grapple gun in slot `k`.
@@ -541,6 +552,8 @@ pub struct Def {
     pub suit: Option<Suit>,
     /// Steam worn on the back: how much, and whether it flies.
     pub steam: Option<Steam>,
+    /// The wings' area, m2 (0: it is no wings).
+    pub wings: f32,
     /// A grapple gun: the place button fires its hook (`phys::hooked`), on the steam worn.
     pub grapple: bool,
     /// A battery pack: the joules it holds full ([draft]).
@@ -700,6 +713,9 @@ impl Items {
             if r.pack != 0 && (![9, 18, 27].contains(&r.pack) || r.stack != 1) {
                 return Err(format!("item '{}': a pack opens 9, 18 or 27 slots and stacks by one", r.name));
             }
+            if r.wings != 0.0 && (!(0.5..=50.0).contains(&r.wings) || r.stack != 1 || r.pack > 0 || r.steam.is_some() || r.wear.is_some()) {
+                return Err(format!("item '{}': wings are 0.5 to 50 m2, stack by one and are no pack, steam gear or clothes", r.name));
+            }
             let look = block(&r.look).ok_or(format!("item '{}': no block '{}' to look like", r.name, r.look))?;
             let tool = match (&r.tool, &r.head) {
                 (None, None) => None,
@@ -747,16 +763,16 @@ impl Items {
             }
             // a suit is worn on the chest, its numbers over 0
             if let Some(s) = &r.suit {
-                let ok = [s.air_s, s.air_kg, s.battery_j, s.heater, s.holds].iter().all(|v| *v > 0.0 && v.is_finite()) && (-50.0..=50.0).contains(&s.warm) && s.cooler >= 0.0 && s.cooler.is_finite();
+                let ok = [s.air_s, s.air_kg, s.battery_j, s.heater, s.holds].iter().all(|v| *v > 0.0 && v.is_finite()) && (-50.0..=50.0).contains(&s.warm) && s.cooler >= 0.0 && s.cooler.is_finite() && (0.0..=200.0).contains(&s.shield);
                 if !ok || wear != Some(1) {
-                    return Err(format!("item '{}': a suit is worn on the chest, its air_s, air_kg, battery_j, heater and holds over 0, its cooler 0 or more, warm -50 to 50 C", r.name));
+                    return Err(format!("item '{}': a suit is worn on the chest, its air_s, air_kg, battery_j, heater and holds over 0, its cooler 0 or more, its shield 0 to 200 g/cm2, warm -50 to 50 C", r.name));
                 }
                 // (its speed is one a wall or the ground stops without harm: `vitals::SAFE_FALL`)
                 if s.drive.is_some_and(|d| d.helium == 0 || !(d.speed > 0.0 && crate::vitals::impact_damage(d.speed) == 0) || !(d.watts > 0.0) || !(d.ceiling > 0.0)) {
                     return Err(format!("item '{}': a drive takes helium, draws watts, has a ceiling and flies no faster than a hit without harm", r.name));
                 }
             }
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth, armour: r.armour, suit: r.suit, steam: r.steam, grapple: r.grapple, breathes: None, battery: r.battery });
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth, armour: r.armour, suit: r.suit, steam: r.steam, wings: r.wings, grapple: r.grapple, breathes: None, battery: r.battery });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 32.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {

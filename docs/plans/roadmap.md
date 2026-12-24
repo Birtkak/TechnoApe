@@ -214,8 +214,8 @@ The new graphics settings, DLSS, the credits page and the splash are merged (ADR
 **Still open from the plan of 2026-11-30**, agreed then and not built:
 - **Finding ore:** the pan, the prospecting pickaxe, the core drill and its 3D survey (`prospecting.md`, `core-drill.md`). A pick or hammer set to one ore (ADR 0600), the prospecting drill, the
   gravimeter and the survey satellite are built and do part of it.
-- **The reactive world** (`reactive-world.md`): a sea that rises with its water, waterfalls on rivers, smog from what burns, a
-  body's mass counted, terraforming. Burning already uses up the air's oxygen and its CO2 warms the planet (ADR 0333).
+- **The reactive world** (`reactive-world.md`): a sea that rises with its water, a body's mass
+  counted, terraforming. Smog from what burns and waterfalls on steep rivers are built (2026-12-23). Burning already uses up the air's oxygen and its CO2 warms the planet (ADR 0333).
 - **The calendar:** a 25-minute day and a 36-day year (today a day is 30 minutes and the year follows Kepler's law).
 
 **How a day goes** (agreed 2026-11-30): by day, GIFs and shots for taste calls and a bot that plays from bare hands and times each step; each
@@ -224,7 +224,7 @@ evening `build/` is handed over stable, played by a bot first, with a short note
 **Proposed, not decided:** machines that work aboard a ship or station.
 
 **Parked until a call:** blasting (`mining.md`); the attitude ball (`navigation.md` part 4; the autopilot does its job for now); felled trees and living plants (W7); sea caves and coastal cliffs; soil; glaciers and the
-ice sheet's thickness; vents and their rocks; Jupiter's real gas; what the hostile creatures are (waits on the story, `lore.md`).
+ice sheet's thickness; vents and their rocks; what the hostile creatures are (waits on the story, `lore.md`).
 
 **Dropped:** a megaproject for every age (ADR 0301: decided per milestone; the space elevator is the one so far, ADR 0577); fine cells and
 chiselling, voltage tiers but the pole line's, AI players except as play-testing bots (ADR 0303); the tiers LV to Exotic (ADR 0301); tides (ADR 0540).

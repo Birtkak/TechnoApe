@@ -3,7 +3,7 @@
 - **Status:** design and first build, 2026-11-12 (ADR 0083). Peaceful animals only: what the hostile creatures
   are is still the developer's open call (`open-questions.md`). The walk rig and the rows are ADR 0053.
 - **Later, not tonight:** combat and hurting an animal, drops (meat, hide), breeding and herds that grow,
-  taming, hostile creatures, birds, animals on Luna, footfall sounds on live animals, a sleep pose.
+  taming, hostile creatures, animals on Luna, footfall sounds on live animals, a sleep pose.
 
 ## One idea: a herd is computed until someone meets it
 The planet is cut into **sites** of 64 x 64 columns on each cube face. Whether a site has a herd, of which
@@ -46,10 +46,15 @@ A creature that `swims` lives in water at least 1.5 m deep: a `water` herd row p
 spot is such water, and it swims there without gravity, turning where the water gets shallow. Killed, it leaves
 its row's `meat_item` (raw fish).
 
+## Birds (2026-12-23)
+A creature that `flies` keeps the same minds. Fleeing, and in one wander of three, it is on the wing: up to 9 m over the ground (4 to 7 for
+a wander) along its heading, turning where something stands ahead. Any other mind lets it glide down and land, on a tree's crown too,
+not on deep water. One that `floats` (duck, gull) sits on deep water and paddles there. In the air it plays the clip `fly`.
+
 ## Spawning: `data/herds.toml`
 One row per herd kind: the creature, the biomes it lives in, its share of a site (the chance a site of that
-biome holds it) and its size. The noise land (no map, tests) counts as grassland. Never under the sea or in a
-lake: an animal whose spot is water is not made.
+biome holds it) and its size. A creature may have more than one row; a `water` row may name biomes, and is then only for the water there. The noise land (no map, tests) counts as grassland. Never under the sea or in a
+lake: an animal whose spot is water is not made, unless it swims or floats.
 
 ## On the wire
 - `ToClient::Kinds(names)` once on join: the creature names, by index.

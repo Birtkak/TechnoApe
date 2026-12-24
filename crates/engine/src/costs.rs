@@ -1,6 +1,7 @@
 //! What things really cost ([draft], the space age's balance): the raw materials behind any item, down every recipe and
 //! furnace work, and the worlds a player must have landed on before it can be made. Read by the tests that keep the
 //! journal's guide in an order that can be played, and by `cargo run -p engine --example costs`.
+use crate::bake::crusts::CRUSTS;
 use crate::blocks::BLOCKS;
 use crate::items::ITEMS;
 use crate::recipes::RECIPES;
@@ -60,6 +61,7 @@ fn foreign() -> HashMap<u16, BTreeSet<usize>> {
             33..=36 => body("Callisto"),
             53..=60 => body("Venus"),
             k if crate::bake::mercury::KINDS.contains(&b.name.as_str()) => body("Mercury"),
+            k if k <= u8::MAX as usize && CRUSTS.iter().any(|c| c.has(k as u8)) => CRUSTS.iter().find(|c| c.has(k as u8)).map_or(0, |c| body(c.body)),
             _ => 0,
         };
         for g in b.ground.iter().copied().chain(b.patches.iter().map(|p| p.0)) {
@@ -283,9 +285,11 @@ mod tests {
     #[test]
     fn every_recipe_can_be_made_somewhere() {
         // (what is found or made in another way than dug, by a recipe or in a fire)
-        let mut have: HashSet<u16> = ["berries", "cut block", "space-grown crystal", "spent uranium rod"].map(id).into();
+        let mut have: HashSet<u16> = ["berries", "cut block", "diamond", "iron pebble", "lead pebble", "raw fish", "space-grown crystal", "spent uranium rod", "tin pebble", "wheat grain"].map(id).into();
         grow(&mut have, &HashSet::new(), &HashMap::new());
-        let bad: Vec<String> = RECIPES.rows.iter().filter(|r| !have.contains(&r.out.0)).map(|r| lacks(r.out.0, &have, &HashSet::new())).collect();
+        let rows = RECIPES.rows.iter().filter_map(|r| Some((&r.name, r.cells.iter().flatten().find(|any| !any.iter().any(|i| have.contains(i)))?[0])));
+        let works = RECIPES.works.iter().filter_map(|w| Some((&w.name, w.inputs().map(|i| i.0).chain(w.mould).chain(w.machine).find(|i| !have.contains(i) && pieces(*i).is_none())?)));
+        let bad: Vec<String> = rows.chain(works).map(|(n, i)| format!("{n} asks for {}", ITEMS.name(i))).collect();
         assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 

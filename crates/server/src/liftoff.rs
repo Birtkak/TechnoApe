@@ -253,7 +253,7 @@ impl Server {
         if held {
             match no {
                 Some(no) if begin => {
-                    s.to = None;
+                    (s.to, s.aim) = (None, None);
                     if let Some(c) = pilot {
                         c.link.send(ToClient::Chat(format!("No go for lift-off. {no}")));
                     }
@@ -282,7 +282,7 @@ impl Server {
             no
         };
         if let Some(why) = stop {
-            (s.launch.phase, s.to) = (Phase::Held, None);
+            (s.launch.phase, s.to, s.aim) = (Phase::Held, None, None);
             if std::mem::take(&mut s.launch.loud) {
                 self.say(format!("Mission control: the countdown is stopped, {why}"));
             }
@@ -333,6 +333,7 @@ impl Server {
         match goal.body().and_then(|b| self.world.rows.get(b as usize)) {
             Some(r) if goal.docks() => format!("{}, by way of the space station", r.name),
             Some(r) => r.name.clone(),
+            None if matches!(goal, Goal::Host(_)) => "the big ship".into(),
             None => "the space station".into(),
         }
     }
@@ -354,7 +355,7 @@ pub(super) fn leave(s: &mut Ship, stick: Option<ship::Stick>, high: f64, dt: f64
     let Phase::Rising { from, secs } = s.launch.phase else { return stick };
     let let_go = stick.is_none_or(|k| k.rise < 0.0) && s.to.is_none();
     if !s.flew && (let_go || secs > STUCK_S) {
-        (s.launch.phase, s.launch.jumped, s.to) = (Phase::Held, true, None);
+        (s.launch.phase, s.launch.jumped, s.to, s.aim) = (Phase::Held, true, None, None);
         return stick;
     }
     if high - from > CLEAR_M || let_go || s.landing || s.flight.fuel <= 0.0 {

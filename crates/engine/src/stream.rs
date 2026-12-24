@@ -2,7 +2,7 @@
 use crate::same::Same;
 use crate::mesh::{mesh_cracked, Mesh};
 use crate::liquid::{Col, TILE};
-use crate::world::{cave_quads, fold, generate_raw, lava_quads, metal_quads, pidx, skirt, river_quads, sea_quads, Block, Bounds, Facing, FxMap, Gen, Key, World, CS, P};
+use crate::world::{cave_quads, fold, generate_raw, lake_quads, lava_quads, metal_quads, pidx, skirt, river_quads, sea_quads, Block, Bounds, Facing, FxMap, Gen, Key, World, CS, P};
 use glam::{DQuat, DVec3, IVec3, Vec4};
 use crate::clutter::Still;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -430,6 +430,8 @@ pub struct Streamer {
     pub taken: FxMap<Block, u32>,
     /// Cells level 0 meshes as air while the client draws their block gliding in (ADR 0101): few, a slump's.
     pub gliding: Vec<Block>,
+    /// Tiles of rivers' falls the client's water mesh draws, as those of stored water: the chunks up to level 4 leave their water out.
+    pub falls: std::collections::BTreeSet<Col>,
     /// Chunks the walks took off their stack, for the test of the empty leaves' shortcut.
     visits: u64,
     /// Walk every empty leaf one by one, as before the shortcut: the test's reference.
@@ -629,6 +631,7 @@ impl Streamer {
             clutter: (Arc::new(Still::default()), 0.0, (i64::MIN, 0), 1.0),
             taken: FxMap::default(),
             gliding: Vec::new(),
+            falls: Default::default(),
             visits: 0,
             slow_walk: false,
             ceiling: true,
@@ -1248,6 +1251,12 @@ impl Streamer {
         // tiles of stored water are the water mesh's; a coarse column lies within one tile up to level 4, and past
         // that a far chunk's sea covers them and a far tile's coarse copy is drawn over it (ADR 0250)
         let wet = if 1 << k.level <= TILE { world.water.wet_tiles(k.body, k.face, k.base().x, k.base().y, k.span()) } else { Vec::new() };
+        let (ti, tj, tn) = (k.base().x.div_euclid(TILE), k.base().y.div_euclid(TILE), (k.span() + TILE - 1) / TILE);
+        let falls = self.falls.iter().filter(|t| 1 << k.level <= TILE && (t.body(), t.face()) == (k.body, k.face) && (ti..ti + tn).contains(&t.i()) && (tj..tj + tn).contains(&t.j()));
+        let mut wet = wet;
+        wet.extend(falls);
+        wet.sort_unstable();
+        wet.dedup();
         let queued = Instant::now();
         let job: Job = Box::new(move || {
             crate::zone!("mesh job");
@@ -1285,13 +1294,16 @@ impl Streamer {
                 crate::mesh::leaves_onto(m, &t.leaf, &t.g);
             }
             if let (Gen::Cells(c), Some(m)) = (&gen, mesh.as_mut()) {
-                let q = crate::clutter::quads(body, k, c, &edits, &still, sky_t, vegetation, &taken);
+                // (the caves' first: the low plants come last)
+                let mut q = crate::grotto::quads(body, k, &edits, &still, crate::clutter::year(sky_t, body.year), &taken);
+                q.extend(crate::clutter::quads(body, k, c, &edits, &still, sky_t, vegetation, &taken));
                 m.still = q.len() as u32;
                 m.low = q.iter().rev().take_while(|q| still.low(q)).count() as u32;
                 m.quads.extend(q);
             }
             let mut sea = sea_quads(body, k, &wet, &gen);
             sea.extend(lava_quads(body, k, &wet, &gen));
+            sea.extend(lake_quads(body, k, &wet, &gen));
             sea.extend(river_quads(body, k, &wet, &gen));
             sea.extend(cave_quads(body, k, &wet, &gen));
             sea.extend(metal_quads(body, k, &gen));
@@ -1427,9 +1439,14 @@ impl Streamer {
         self.dirty = true;
     }
 
-    /// A pick-up in cell `b` was taken in `year` (ADR 0082): the chunks that show it are meshed again.
+    /// A pick-up in cell `b` was taken in `year` (ADR 0082), or has grown back (`clutter::BACK`): the chunks that show it are
+    /// meshed again.
     pub fn take(&mut self, world: &World, b: Block, year: u32) {
-        self.taken.insert(b, year);
+        if year == crate::clutter::BACK {
+            self.taken.remove(&b);
+        } else {
+            self.taken.insert(b, year);
+        }
         self.touch_block(world, Block { pos: b.pos - IVec3::Z, ..b });
     }
 

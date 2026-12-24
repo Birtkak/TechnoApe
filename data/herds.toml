@@ -36,3 +36,142 @@ creature = "wolf"
 biomes = ["temperate forest", "cold forest", "montane forest", "forest tundra", "tundra", "steppe"]
 share = 0.12
 size = [2, 3]
+
+# More animals (2026-12-23), out of what the rows above leave empty, so a land herd made before is made as it was. A kind may have
+# more than one row: another share in another land.
+[[herd]]
+creature = "goat"
+biomes = ["montane forest", "dry scrub"]
+share = 0.25
+size = [3, 5]
+
+[[herd]]
+creature = "goat"
+biomes = ["alpine"]
+share = 0.45
+size = [3, 6]
+
+[[herd]]
+creature = "bison"
+biomes = ["grassland"]
+share = 0.12
+size = [3, 6]
+
+[[herd]]
+creature = "bison"
+biomes = ["steppe"]
+share = 0.25
+size = [4, 8]
+
+[[herd]]
+creature = "reindeer"
+biomes = ["tundra", "forest tundra"]
+share = 0.25
+size = [4, 8]
+
+[[herd]]
+creature = "fox"
+biomes = ["temperate forest", "cold forest", "grassland"]
+share = 0.06
+size = [1, 2]
+
+[[herd]]
+creature = "gazelle"
+biomes = ["savanna", "dry forest"]
+share = 0.2
+size = [4, 8]
+
+[[herd]]
+creature = "zebra"
+biomes = ["savanna"]
+share = 0.18
+size = [3, 7]
+
+[[herd]]
+creature = "camel"
+biomes = ["desert", "oasis"]
+share = 0.2
+size = [2, 4]
+
+[[herd]]
+creature = "tortoise"
+biomes = ["desert", "dry scrub"]
+share = 0.12
+size = [1, 2]
+
+[[herd]]
+creature = "penguin"
+biomes = ["ice"]
+share = 0.3
+size = [5, 10]
+
+[[herd]]
+creature = "frog"
+biomes = ["wetland", "swamp", "bog", "rain forest"]
+share = 0.25
+size = [3, 6]
+
+[[herd]]
+creature = "frog"
+biomes = ["oasis", "mangrove", "temperate rain forest"]
+share = 0.12
+size = [2, 4]
+
+[[herd]]
+creature = "crab"
+biomes = ["beach", "mangrove", "salt marsh"]
+share = 0.35
+size = [3, 7]
+
+[[herd]]
+creature = "gull"
+biomes = ["beach", "salt marsh"]
+share = 0.3
+size = [3, 7]
+
+[[herd]]
+creature = "duck"
+biomes = ["wetland", "swamp", "bog", "oasis"]
+share = 0.2
+size = [3, 6]
+
+[[herd]]
+creature = "robin"
+biomes = ["temperate forest", "cold forest", "montane forest", "temperate rain forest", "grassland"]
+share = 0.18
+size = [2, 4]
+
+[[herd]]
+creature = "parrot"
+biomes = ["rain forest", "dry forest", "mangrove"]
+share = 0.25
+size = [2, 5]
+
+[[herd]]
+creature = "heron"
+biomes = ["wetland", "swamp", "bog", "mangrove", "salt marsh"]
+share = 0.15
+size = [1, 3]
+
+# On the water: ducks on the lakes, gulls along the coast, bright fish on the warm reefs. A water row that names biomes is only for the
+# water there.
+[[herd]]
+creature = "duck"
+water = true
+biomes = ["grassland", "temperate forest", "cold forest", "temperate rain forest", "wetland", "swamp", "bog", "steppe", "oasis"]
+share = 0.3
+size = [3, 7]
+
+[[herd]]
+creature = "gull"
+water = true
+biomes = ["shelf", "beach", "salt marsh"]
+share = 0.15
+size = [3, 6]
+
+[[herd]]
+creature = "reef fish"
+water = true
+biomes = ["warm reef"]
+share = 0.4
+size = [5, 10]

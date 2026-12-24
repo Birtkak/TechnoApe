@@ -4,8 +4,8 @@
 // texture_3d<f32>).
 //
 // The map is one texel per air column, CL_TEX texels a side: layers 0 to 5 the six faces' (cover, rain's
-// root share, wind east, wind north; the winds biased by a half), layers 6 to 11 their (lying snow, the air's
-// temperature + 128 / 255, the winds' low bytes). Its columns are laid as the engine's cube-sphere grid (`bake::grid`): column i
+// root share, wind east, wind north; the winds biased by a half), layers 6 to 11 their (lying snow, the
+// smoke in the air: smog.wgsl, the winds' low bytes). Its columns are laid as the engine's cube-sphere grid (`bake::grid`): column i
 // along a face's s axis, j along t, equal angles.
 //
 // The clouds are heaps of small cubes (2026-12-07): the air from CL_BASE up is cut in cubes CL_SUB across an air

@@ -82,7 +82,7 @@ impl Body {
                 }
                 let level = (floor + v.depth as f64 / 3.0).min(rim - 2.0);
                 let lake = (self.layer_of(level).floor() as i32).max(0);
-                // shortcut: a crater too shallow for its lake has no lava at all (the bake's crater is deep enough on
+                // shortcut: a crater too shallow for its lake has no lava at all (1 of 15 on Io under the 4 km Terra, 8 of 58 under the 8 km; Terra's crater is deep enough on
                 // every map seen), until the conduit's own top is drawn
                 let lake = (heat > 0.0 && lake > self.first_air(floor)).then_some(lake);
                 let up = self.dir(f, ci, cj);
@@ -218,6 +218,13 @@ impl Body {
             return Vec::new();
         }
         vec![(zs, top, 0, lava().0)]
+    }
+    /// The lake over column (face, i, j) (`Body::lakes`), as `lava_col` gives a crater's: its fluid from the column's ground up to the level,
+    /// wherever the ground lies under it.
+    pub fn lake_col(&self, face: u8, i: i32, j: i32) -> Vec<(i64, i64, i64, u8)> {
+        let Some((level, kind)) = self.lakes else { return Vec::new() };
+        let (zs, top) = (self.first_air(self.col_height(face, i, j)) as i64 * U, (level * U as f64) as i64);
+        if top <= zs { Vec::new() } else { vec![(zs, top, 0, kind)] }
     }
     /// The lava generation keeps in column (face, i, j), as `liquid::Ground::generated_other` gives it: in a live
     /// volcano's chamber and conduit and its crater's lake, where the heat there is over lava's freeze point. A closed
