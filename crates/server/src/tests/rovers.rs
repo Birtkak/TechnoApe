@@ -327,3 +327,47 @@ fn cost_of_rovers() {
 fn rover_file(id: u32, at: Drive) -> crate::rovers::RoverFile {
     crate::rovers::RoverFile { id, at, battery: 5000.0, lamp: false, aboard: None, rack: vec![] }
 }
+
+/// A geyser throws a rover, driven or not, and its driver's word is taken all the way up and down again.
+#[test]
+fn a_geyser_throws_a_rover() {
+    let (mut s, l, mid) = floor(1);
+    assert!(s.put_rover(0, under(mid)));
+    let (id, at) = (s.rovers.list[0].id, s.rovers.list[0].at);
+    let r = at.pos - s.world.bodies[0].centre;
+    let mouth = r.normalize();
+    let jet = engine::geysers::Jet { mouth, foot: r.length(), wind: mouth.any_orthonormal_vector(), lean: 0.06, wide: 6.5, flare: 0.12, high: 160.0, speed: 30.0, period: 75.0, blow: 20.0, phase: -s.world.time };
+    s.world.body_mut(0).jets = [jet].into();
+    let high = |s: &Server| jet.place(s.rovers.list[0].at.pos - s.world.bodies[0].centre).1;
+    let mut top = 0.0f64;
+    for _ in 0..24 {
+        run(&mut s, 0.5);
+        top = top.max(high(&s));
+    }
+    assert!(top > 15.0, "nobody in it: {top:.0} m");
+    // off its middle too, in the pull of a small world as well as here
+    let aside = r.normalize().any_orthonormal_vector();
+    (s.rovers.list[0].at, s.world.body_mut(0).jets) = (at, [engine::geysers::Jet { mouth: (r + aside * 3.5).normalize(), phase: -s.world.time, ..jet }].into());
+    (s.rovers.list[0].still, top) = (0, 0.0);
+    for _ in 0..24 {
+        run(&mut s, 0.5);
+        top = top.max(high(&s));
+    }
+    assert!(top > 2.0, "off its middle: {top:.0} m");
+    // with a driver at the wheel, whose client steps it alike
+    s.rovers.list[0].at = at;
+    s.world.body_mut(0).jets = [engine::geysers::Jet { phase: -s.world.time - 1.0, ..jet }].into();
+    let feet = s.world.block_centre(Block { pos: mid.pos + IVec3::new(0, 2, 0), ..mid });
+    s.clients[0].phys.pos = feet;
+    l[0].send(ToServer::Rover(Order::Ride(id)));
+    s.tick();
+    assert_eq!(s.rovers.list[0].seats[0], Some(s.clients[0].player.id));
+    let (mut there, mut top) = (s.rovers.list[0].at, 0.0f64);
+    let put = s.rovers.list[0].put;
+    for _ in 0..50 {
+        there = drive(&mut s, &l[0], id, there, Stick::default(), 0.5);
+        top = top.max(high(&s));
+    }
+    assert!(top > 15.0 && s.rovers.list[0].put == put, "driven: {top:.0} m, put back {} times", s.rovers.list[0].put.wrapping_sub(put));
+    assert!(s.rovers.list[0].at.pos.distance(there.pos) < 0.1);
+}

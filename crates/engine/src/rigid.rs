@@ -438,6 +438,12 @@ fn pull(b: &mut Rigid, world: &World, h: f64) {
         (b.v, b.w) = (b.v * keep, b.w * keep);
     }
     in_gas(b, world, h);
+    // a geyser throws a loose stack as it does an ape
+    if b.loose.is_some() {
+        if let Some((j, r)) = world.jet_at(b.pos) {
+            b.v = j.throw(r, b.v, world.time, h);
+        }
+    }
 }
 
 /// A gas body's air (deep.rs) brakes a loose stack that falls through it and carries it along; its floor holds it up.
@@ -840,6 +846,13 @@ impl Bodies {
             if (wetted(world, b).0 > 0.0) != b.wet {
                 (b.asleep, b.idle, self.settled) = (false, 0.0, false);
             }
+        }
+    }
+
+    /// Wakes the loose stacks asleep where a geyser blows now, to be thrown. The server asks it once a second.
+    pub fn wake_blown(&mut self, world: &World) {
+        for b in self.list.iter_mut().filter(|b| b.asleep && b.loose.is_some() && world.jet_at(b.pos).is_some()) {
+            (b.asleep, b.idle, self.settled) = (false, 0.0, false);
         }
     }
 

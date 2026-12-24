@@ -65,6 +65,9 @@ pub enum Event {
     /// A ship struck the ground at `at` at `speed` m/s and broke (ADR 0640, `breakup`), `fuel` kg of propellant going up with it: its bang, its
     /// dust and its flash, and the shake of who is near.
     Crash { at: Block, speed: f32, fuel: f32 },
+    /// The cargo catcher in cell `at` of the flying ship `ship` caught what a mass driver threw up from the world below ([draft], `works`): the pack
+    /// coming up to it.
+    Aboard { ship: u32, at: [i32; 3] },
 }
 
 impl Event {
@@ -73,7 +76,7 @@ impl Event {
         match self {
             Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } | Event::Killed { at, .. } | Event::Meteoroid { at, .. } | Event::Hook { at, .. } | Event::Burst { at } | Event::Cable { at, .. } | Event::Strike { at, .. } | Event::Shot { at, .. } | Event::Crash { at, .. } => Some(*at),
             Event::Fall { to, .. } => Some(*to),
-            Event::Worn { .. } | Event::Craft { .. } | Event::Died { .. } | Event::Jet { .. } => None,
+            Event::Worn { .. } | Event::Craft { .. } | Event::Died { .. } | Event::Jet { .. } | Event::Aboard { .. } => None,
         }
     }
     /// The player it happened to or who caused it.
@@ -81,7 +84,7 @@ impl Event {
         match self {
             Event::Edit { by, .. } => *by,
             Event::Worn { by, .. } | Event::Taken { by, .. } | Event::Craft { by, .. } | Event::Died { by } | Event::Jet { by } | Event::Laid { by, .. } | Event::Hook { by, .. } => Some(*by),
-            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Meteor { .. } | Event::Impact { .. } | Event::Killed { .. } | Event::Meteoroid { .. } | Event::Burst { .. } | Event::Cable { .. } | Event::Strike { .. } | Event::Shot { .. } | Event::Crash { .. } => None,
+            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Meteor { .. } | Event::Impact { .. } | Event::Killed { .. } | Event::Meteoroid { .. } | Event::Burst { .. } | Event::Cable { .. } | Event::Strike { .. } | Event::Shot { .. } | Event::Crash { .. } | Event::Aboard { .. } => None,
         }
     }
 }
@@ -125,6 +128,7 @@ mod tests {
             (Event::Cable { at, melted: true }, vec![17, 0, 2, 6, 7, 144, 3, 1]),
             (Event::Strike { at, from: [0.0; 3] }, [vec![18, 0, 2, 6, 7, 144, 3], vec![0; 12]].concat()),
             (Event::Shot { at, dir: [0.0; 3] }, [vec![19, 0, 2, 6, 7, 144, 3], vec![0; 12]].concat()),
+            (Event::Aboard { ship: 9, at: [1, -1, 0] }, vec![21, 9, 2, 1, 0]),
             (Event::Killed { id: 9, kind: 1, at, pos: [0.0; 3], fwd: [0.0; 3] }, [vec![12, 9, 1, 0, 2, 6, 7, 144, 3], vec![0; 36]].concat()),
         ];
         for (e, want) in cases {

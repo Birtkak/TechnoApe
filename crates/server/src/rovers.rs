@@ -8,6 +8,9 @@ use super::*;
 use engine::depths;
 use engine::rover::{self, Drive, Kind, Order, Seen, Stick};
 
+/// Ticks a rover is taken to be in the air after a geyser had it, and the metres a word from its driver may move it then ([draft]).
+const THROWN: u64 = 30 * TICK_HZ as u64;
+const THROWN_M: f64 = 60.0 / TICK_HZ;
 /// The share of its power a charger needs to work.
 const WORKS: f32 = 0.2;
 /// Ticks between two answers that put a rover back.
@@ -54,11 +57,13 @@ pub(super) struct Rover {
     pub(super) leans: u8,
     /// Its driver steers it up.
     pub(super) rises: bool,
+    /// Until which tick a geyser has it in the air.
+    thrown: u64,
 }
 
 impl Rover {
     pub(super) fn new(id: u32, kind: u8, at: Drive, battery: f64) -> Rover {
-        Rover { id, kind, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::KINDS[kind as usize].fast, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0, strain: 0.0, creaks: false, leans: 0, rises: false }
+        Rover { id, kind, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::KINDS[kind as usize].fast, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0, strain: 0.0, creaks: false, leans: 0, rises: false, thrown: 0 }
     }
 
     pub(super) fn row(&self) -> &'static Kind {
@@ -248,6 +253,7 @@ impl Server {
                 let Some(k) = self.rovers.list.iter().position(|r| r.id == id && r.seats[0] == Some(me) && r.aboard.is_none()) else { return };
                 let tick = self.tick;
                 let r = &mut self.rovers.list[k];
+                let since = tick.saturating_sub(r.heard).min(20);
                 (r.heard, r.lamp, r.rises) = (tick, lamp, rises);
                 // (a fall is no driving; going up needs ground near under it)
                 let up = phys::up(&self.world, r.at.pos);
@@ -258,12 +264,21 @@ impl Server {
                 let side = went.reject_from(up).length();
                 // (nor is a boat lifted and let down by waves)
                 let boat = !row.rolls && row.hold.is_none();
-                let far = if boat { side } else if swims { went.length() } else if row.rolls { side.hypot(went.dot(up).max(0.0)) } else { side * (depths::FAST / depths::DRAGS) + went.dot(up).max(0.0) * 50.0 };
-                let held = || boat || swims || !row.rolls && went.dot(up) < 0.0 || went.dot(up) < 0.05 || [0.3, 1.3, 2.3].iter().any(|d| BLOCKS.solid(self.world.block(self.world.block_at(at.pos - up * *d))));
+                // (a geyser throws it, by where it is and not where it says: no driving either, until it is down again)
+                let blown = self.world.jet_at(r.at.pos).is_some();
+                if blown {
+                    r.thrown = tick + THROWN;
+                }
+                let thrown = tick < r.thrown && went.length() < THROWN_M * (since + 2) as f64;
+                let far = if thrown { 0.0 } else if boat { side } else if swims { went.length() } else if row.rolls { side.hypot(went.dot(up).max(0.0)) } else { side * (depths::FAST / depths::DRAGS) + went.dot(up).max(0.0) * 50.0 };
+                let held = || thrown || boat || swims || !row.rolls && went.dot(up) < 0.0 || went.dot(up) < 0.05 || [0.3, 1.3, 2.3].iter().any(|d| BLOCKS.solid(self.world.block(self.world.block_at(at.pos - up * *d))));
                 if at.sound() && far <= r.allow && held() && self.world.frame_at(at.pos) == self.world.frame_at(r.at.pos) && (row.clear)(&self.world, r.at.pos, at.pos) {
                     r.allow -= far;
                     r.battery = (r.battery - if row.rolls || swims { far } else { side }).max(0.0);
                     r.at = at;
+                    if at.on && !blown {
+                        r.thrown = 0;
+                    }
                 } else if tick >= r.back + PUT_BACK {
                     r.at.vel = DVec3::ZERO;
                     (r.back, r.put) = (tick, r.put.wrapping_add(1));

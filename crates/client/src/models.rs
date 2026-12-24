@@ -2182,6 +2182,8 @@ pub struct Models {
     pub stand_spans: Vec<(Block, Block)>,
     /// The space elevators' tethers and what climbs them ([draft]).
     pub tethers: crate::tethers::Tethers,
+    /// The packs mass drivers throw, in flight ([draft], `pods`).
+    pub packs: Vec<crate::tethers::Shown>,
     /// The carts this frame (ADR 0402): the body, an ore cart or not, where on the track and which way, in its frame, and its wheels' turns.
     pub carts: Vec<(usize, bool, DVec3, DVec3, f64)>,
     /// The camera drones in sight ([draft]): the body, its middle, the way it faces, and whether it is a player drone.
@@ -2325,6 +2327,7 @@ impl Models {
             poses: Default::default(),
             ropes: Vec::new(),
             tethers: Default::default(),
+            packs: Vec::new(),
             lines: Vec::new(),
             stand_spans: Vec::new(),
             carts: Vec::new(),
@@ -3122,7 +3125,7 @@ impl Models {
             inst[line].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, -0.5, 0.0)), body as u32, 1.0));
         }
         // the space elevators ([draft]): the ribbon in pieces, the climbers and the cabin on it
-        for (name, body, at, x, y, z) in self.tethers.shown(world, cams, std::time::Instant::now()) {
+        for (name, body, at, x, y, z) in self.tethers.shown(world, cams, std::time::Instant::now()).into_iter().chain(self.packs.iter().copied()) {
             let (Some(m), Some(&(cam, turn))) = (by_name(name), cams.get(body)) else { continue };
             let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), y.extend(0.0), z.extend(0.0), (at - cam).extend(1.0));
             inst[m].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, 0.0, -0.5)), body as u32, 1.0));

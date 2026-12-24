@@ -93,6 +93,7 @@ pub mod notice;
 pub mod palette;
 pub mod phys;
 pub mod pipes;
+pub mod pods;
 pub mod power;
 pub mod links;
 pub mod shaft;

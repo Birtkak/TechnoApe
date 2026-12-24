@@ -1092,6 +1092,23 @@ at 130 to 190 m) and never holds one down. All numbers are taste defaults.
 Open: the jets push apes and animals, not ships, dropped items or things in flight, and a lid built over a mouth does not stop one. The gas is
 drawn, as Saturn's ice jets are, from the same list (`plume.wgsl`).
 
+### A geyser throws all that stands in it, and what falls from the sky is seen ([draft], 2026-12-24)
+The developer said yes to both: geysers that throw you and your things away, and pods from the elevator you can watch. The numbers are taste
+defaults, none judged in play.
+- **One rule for every geyser** (`Jet::flow`, on every world with a line in `geysers::of_map`: Triton and Enceladus today): the gas goes up its
+  leaning column and out of its side, so what rides off the middle comes down clear of the mouth. An ape goes along sideways only off the ground.
+  Loose stacks (woken by the blow, `wake_blown`) and rovers are dragged alike.
+- **Ships** feel the gas as air of 8 kg/m3 (`geysers::RHO`): on Triton it lifts some 70 t on 25 m2, and a huge ship stands. A ship that lands on a
+  mouth that can lift it does not turn into blocks there: its crew get a card, and the next blow throws it. A ship parked as blocks is a building,
+  and no geyser moves a building.
+- **Falling cargo** (`engine::pods`): the server says once that a pod or a rocket set out (`ToClient::Aways`), each client works out where it is
+  from the clock. For its own world the climber lets a pod go 25 s up (3,750 m), and it falls 35 s: round the world first, then straight down over
+  its pad, its engine burning the last 9 s. From another world it comes in from 9 km. Fast in air it glows, without air it carries a blinking light.
+  A supply rocket or a fuel tanker bound for a landing pad is seen the same way. How long a trip takes and what arrives did not change.
+- **Mass drivers**: their packs fly off with a spark, come down into the catcher, and come up from below into one aboard a huge ship
+  (`Event::Aboard`).
+- shortcut: a pod picks its landing pad when it is first seen, so one whose pad fills in its last half minute lands on another than it was drawn at.
+
 ### Uranus and Neptune have air and no ground, their moons are for landing (ADR 0650, 2026-12-23)
 Uranus: a pale, nearly even haze, on its side, with six narrow dark rings at the real ones' places, each some ten times as wide as in
 truth so it can be seen. Neptune: deep blue, a dark spot at 20 degrees south, three faint rings. Both have the real air of Jupiter's entry

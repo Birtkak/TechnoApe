@@ -74,6 +74,7 @@ mod telescope;
 mod drone;
 mod rovers;
 mod ocean;
+mod pods;
 mod tethers;
 mod launches;
 mod landing;
@@ -1174,6 +1175,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         aboard: None,
         beside: None,
         exhaust_at: Instant::now(),
+        throws: Vec::new(),
+        falls_at: Instant::now(),
         liftoff: Default::default(),
         tremor: 0.0,
         vents_at: 0.0,

@@ -1,5 +1,6 @@
 //! [draft] The space elevator (`server::elevator`): its stages, its pods, its cabin.
 use super::*;
+use engine::pods::{Away, What};
 use engine::tether::{self, Tether, RULES};
 
 /// The air over body 0's equator (`north` of it by so many degrees), and the cells from there.
@@ -120,7 +121,8 @@ fn an_anchor_far_from_the_equator_says_which_way_it_is() {
 /// made; what leaves the pad by belt leaves one behind, and the hold gives nothing back.
 #[test]
 fn pods_bring_a_pad_what_it_asks_for() {
-    let (mut s, _l) = server_with(1);
+    let (mut s, l) = server_with(1);
+    s.clients[0].falls_told = true;
     let at = high(&s, 0.0);
     anchor(&mut s, at);
     let pad = Block { pos: at.pos + glam::IVec3::new(-20, 0, 0), ..at };
@@ -140,6 +142,29 @@ fn pods_bring_a_pad_what_it_asks_for() {
     assert_eq!((s.lifters.pods.len(), count(&s, at, "iron ingot"), count(&s, at, "cargo pod"), of(&s)), (1, 64, 1, 193), "two stacks up");
     let left = s.lifters.pods[0].1;
     assert!(left > 20.0, "{left} s to go");
+    // everyone is told once that it set out, and who joins later how far it is
+    let away = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Aways(v) = m { Some(v) } else { None }).flatten().collect::<Vec<_>>();
+    assert_eq!(away(&l[0]), [Away { what: What::Pod, from: Some(at), pad, secs: 60.0, left: 60.0 }]);
+    wait(&mut s, 1.0);
+    // (once its world stands: at its first word, not while it loads)
+    s.clients[0].falls_told = false;
+    s.tick();
+    assert_eq!(away(&l[0]), []);
+    let here = s.clients[0].phys.pos.to_array();
+    for _ in 0..2 {
+        l[0].send(ToServer::Move { pos: here, fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+        s.tick();
+    }
+    let late = away(&l[0]);
+    assert!(late.len() == 1 && (56.0..60.0).contains(&late[0].left), "{late:?}");
+    let left = s.lifters.pods[0].1;
+    // and a world loaded again still knows of it
+    let saved = s.elevators_file();
+    s.aways.list.clear();
+    s.restore_elevators(&[], &saved);
+    s.tell_sky(0);
+    let again = away(&l[0]);
+    assert!(again.len() == 1 && again[0].pad == pad && (again[0].left - left).abs() < 0.1, "{again:?}");
     wait(&mut s, left as f32 - 2.0);
     assert_eq!(count(&s, pad, "iron ingot"), 1, "on its way");
     wait(&mut s, 4.0);

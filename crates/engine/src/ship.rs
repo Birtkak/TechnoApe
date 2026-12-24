@@ -217,7 +217,7 @@ pub const HARD: f64 = 30.0;
 /// The seconds the computer takes to come to an asked speed.
 const EASE: f64 = 0.7;
 /// A blunt hull's drag coefficient.
-const CD: f64 = 0.8;
+pub const CD: f64 = 0.8;
 /// The share of its spare thrust the landing computer counts on, so it starts to brake early.
 const SURE: f64 = 0.7;
 
