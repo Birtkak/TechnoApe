@@ -2213,6 +2213,8 @@ pub struct Models {
     heat: std::collections::HashMap<Block, f32>,
     /// What the gauges of the near boilers show, bar: it eases to their heat's pressure.
     gauges: std::collections::HashMap<Block, f32>,
+    /// The axes of the machines' cells (`kept_axes`).
+    axes: engine::world::FxMap<Block, [DVec3; 4]>,
     /// Where the needles of the dials in view stand (ADR 0615).
     needles: crate::dials::Needles,
     /// The Studio's view: the shown model's heat, C (`show_heat`).
@@ -2348,6 +2350,7 @@ impl Models {
             lamps: Vec::new(),
             heat: std::collections::HashMap::new(),
             gauges: Default::default(),
+            axes: Default::default(),
             needles: Default::default(),
             spec_heat: 0.0,
             pots: Default::default(),
@@ -2800,6 +2803,10 @@ impl Models {
                 asked.push((*b, m, OVER_FIRE, t));
             }
         }
+        // (cells whose machine is gone: all looked up again)
+        if self.axes.len() > 2 * world.models.len() + 64 {
+            self.axes.clear();
+        }
         // each one's clip and time, for the drawing below
         let mut posed: std::collections::HashMap<Block, (Option<usize>, f64)> = Default::default();
         let mut held: Vec<(String, f32)> = Vec::new();
@@ -2829,7 +2836,7 @@ impl Models {
             // (only for one with a point asked for: most of a factory's have none)
             let poses = std::cell::OnceCell::new();
             // (the shown model's cells in the view's square frame, as it is drawn)
-            let [o, x, y, z] = if self.spec.is_some() && self.cells.contains(&b) { view_axes(world, b) } else { cell_axes(world, b) };
+            let [o, x, y, z] = if self.spec.is_some() && self.cells.contains(&b) { view_axes(world, b) } else { kept_axes(&mut self.axes, world, b) };
             let lean = lean(world, b);
             let place = |p: Vec3| {
                 let p = lean.transform_point3(FLOOR + (p - FLOOR) * l.scale);
@@ -2942,7 +2949,7 @@ impl Models {
             let crack = self.cracks.get(b).map(|k| (k * 255.0) as u32 & 255).filter(|k| *k > 0);
             // a piece (ADR 0420): its own model at scale 2 when it is built, else the row's plain one
             if let Some(m) = Some(*id).filter(|id| engine::cut::is(*id)).and_then(|id| by_name(&format!("{HELD}{CUT}{id}"))) {
-                let x = cell_frame(world, cams, *b);
+                let x = frame_of(kept_axes(&mut self.axes, world, *b), cams, *b);
                 if (x.w_axis.truncate().length() as f64) < NEAR_M {
                     crack.map(|k| cracked.insert((m, inst[m].len()), k));
                     inst[m].push((idle(m), t, x, b.body as u32, 2.0));
@@ -2952,7 +2959,7 @@ impl Models {
             // (a windmill blade in a row is its piece of one joined blade)
             let piece = blade_look(world, *b, *id).map(|p| p.0);
             let Some(m) = piece.or_else(|| BLOCKS.get(*id).and_then(|d| d.model.as_deref())).and_then(by_name) else { continue };
-            let x = cell_frame(world, cams, *b);
+            let x = frame_of(kept_axes(&mut self.axes, world, *b), cams, *b);
             if (x.w_axis.truncate().length() as f64) < NEAR_M {
                 let x = x * lean(world, *b) * self.lifted.iter().find(|l| l.0 == *b).map_or(Mat4::IDENTITY, |l| Mat4::from_translation(Vec3::Y * l.1));
                 let (c, t) = posed.get(b).copied().unwrap_or((idle(m), t));
@@ -3775,9 +3782,15 @@ pub(crate) fn view_axes(world: &World, b: Block) -> [DVec3; 4] {
     [o + (cx + cz) * 0.5 - (x + z) * 0.5, x, y, z]
 }
 
-/// A cell's frame in the camera's (`cell_axes`), the corner at the cell's.
-fn cell_frame(world: &World, cams: &[(DVec3, DMat3)], b: Block) -> Mat4 {
-    frame_of(cell_axes(world, b), cams, b)
+/// `cell_axes`, kept in `kept` from its body's centre: a cell never moves on its body, and its corners cost some fifteen
+/// tangents and powers, for thousands of machines a frame.
+fn kept_axes(kept: &mut engine::world::FxMap<Block, [DVec3; 4]>, world: &World, b: Block) -> [DVec3; 4] {
+    let c = world.bodies[b.body as usize].centre;
+    let [o, x, y, z] = *kept.entry(b).or_insert_with(|| {
+        let [o, x, y, z] = cell_axes(world, b);
+        [o - c, x, y, z]
+    });
+    [c + o, x, y, z]
 }
 /// Axes (`cell_axes`, `view_axes`) as a frame in the camera's.
 fn frame_of([o, x, y, z]: [DVec3; 4], cams: &[(DVec3, DMat3)], b: Block) -> Mat4 {
@@ -4692,6 +4705,23 @@ voxels = \"a\"
         }
         let span = pts.iter().flat_map(|a| pts.iter().map(move |b| (*a - *b).length())).fold(0.0, f32::max);
         (low, span, long)
+    }
+
+    /// A cell's kept axes are its own, the second time too and after its body has moved.
+    #[test]
+    fn a_cells_kept_axes_are_its_own() {
+        let mut w = World::new(768, 256, 1);
+        let mut kept = Default::default();
+        for d in [DVec3::Y, DVec3::new(0.3, 1.0, 0.7).normalize()] {
+            let b = w.air_over_ground(0, d);
+            for _ in 0..2 {
+                std::sync::Arc::get_mut(&mut std::sync::Arc::make_mut(&mut w.bodies)[0]).expect("one owner").centre += DVec3::new(100.0, -7.0, 3.0);
+                for (a, b) in kept_axes(&mut kept, &w, b).into_iter().zip(cell_axes(&w, b)) {
+                    assert!(a.distance(b) < 1e-9, "{a} for {b}");
+                }
+            }
+        }
+        assert_eq!(kept.len(), 2);
     }
 
     /// The Studio overlay draws in square metres about its eye, so the camera and shown model frame must be square too,

@@ -1030,8 +1030,16 @@ key = [
         // a child follows its parent: the body moved, the door moves with it
         m.clips[0].key.push(Key { part: "body".into(), t: 0.0, shift: [0.0, 3.0, 0.0], turn: [0.0; 3], ease: Ease::Linear });
         near(at(&m, Some("work"), 0.0, 1, Vec3::ZERO), Vec3::new(2.0, 3.0, 0.0));
+        // turned or not, a part off its pivot lies where all its matrices put it
+        (m.parts[1].pivot, m.clips[0].key[0].shift) = ([0.5, 0.3, 0.7], [0.1, 0.2, 0.3]);
+        for turn in [[0.0; 3], [10.0, 20.0, 30.0]] {
+            m.parts[1].turn = turn;
+            let [x, y, z] = turn.map(f32::to_radians);
+            let pivot = Vec3::from(m.parts[1].pivot);
+            let all = Mat4::from_translation(Vec3::new(2.1, 3.2, 0.3) + pivot) * Mat4::from_rotation_z(z) * Mat4::from_rotation_y(y) * Mat4::from_rotation_x(x) * Mat4::from_translation(-pivot);
+            near(at(&m, Some("work"), 0.0, 1, Vec3::ONE), all.transform_point3(Vec3::ONE));
+        }
     }
-
 
     fn boxed(boxes: Vec<Bx>) -> Model {
         let text = "colours = [\"stone\"]\n[[part]]\nname = \"p\"\nbox = [1, 1, 1]\nvoxels = \".\"\n";
