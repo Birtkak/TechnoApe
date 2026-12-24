@@ -831,6 +831,11 @@ mod tests {
                 assert!(c >> c.trailing_zeros() <= 63, "{} under a {n} Terra: {c} chunks an edge, {} roots", r.name, c >> c.trailing_zeros());
             }
         }
+        // (110 chunks, twice 55, were half a million slots of Io, walked in 100 ms every frame: a new row picks a `size` that halves often)
+        for (i, r) in BODIES.iter().enumerate().filter(|(_, r)| r.since >= 38) {
+            let c = columns(i, 12288) / cs;
+            assert!(c >> c.trailing_zeros() <= 19, "{}: {c} chunks an edge, {} roots", r.name, c >> c.trailing_zeros());
+        }
         let was: Vec<i32> = (0..BODIES.len()).map(|i| columns(i, 12288)).collect();
         assert_eq!(was[..3], [12288, 3328, 6656], "the 8 km Terra's bodies as made before");
         assert_eq!(columns(2, 24576), 13312, "the giant's Mars: 13 x 32 chunks");
