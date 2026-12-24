@@ -498,10 +498,10 @@ mod tests {
         let w = World::new(256, 64, 7);
         let slots = |at| crate::net::ToClient::Chest { at, slots: vec![None; crate::items::CHEST_SLOTS] };
         for id in [1, 7, 100_000] {
-            assert!(crate::net::fits(&w, &crate::net::ToClient::Opened(rack(id), [0.0; 3])) && crate::net::fits(&w, &slots(rack(id))), "rover {id}");
+            assert!(crate::net::fits(&w, &crate::net::ToClient::Opened { at: rack(id), by: [0.0; 3], aboard: None }) && crate::net::fits(&w, &slots(rack(id))), "rover {id}");
         }
         let none = Block { body: 60000, ..rack(7) };
-        assert!(!crate::net::fits(&w, &crate::net::ToClient::Opened(none, [0.0; 3])) && !crate::net::fits(&w, &slots(none)));
+        assert!(!crate::net::fits(&w, &crate::net::ToClient::Opened { at: none, by: [0.0; 3], aboard: None }) && !crate::net::fits(&w, &slots(none)));
     }
 
     /// Asking the world for a rack's cell is no harm.

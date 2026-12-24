@@ -145,7 +145,7 @@ fn a_rack_keeps_its_things() {
     l[0].send(ToServer::Rover(Order::Open(id)));
     s.tick();
     let got = drain(&l[0]);
-    assert!(got.iter().any(|m| matches!(m, ToClient::Opened(b, _) if *b == rover::rack(id))));
+    assert!(got.iter().any(|m| matches!(m, ToClient::Opened { at: b, .. } if *b == rover::rack(id))));
     let mut slots = vec![None; items::CHEST_SLOTS];
     slots[2] = Some(Stack::new(ITEMS.named("iron plate").unwrap(), 9));
     s.chests.insert(key(rover::rack(id)), slots.clone());

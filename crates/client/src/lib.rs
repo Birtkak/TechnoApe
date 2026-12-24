@@ -8,6 +8,8 @@ mod app;
 pub mod audio;
 mod bench;
 mod ambience;
+mod ball;
+mod path;
 mod watch;
 mod body;
 mod book;
@@ -53,6 +55,7 @@ mod sights;
 mod rt;
 mod settings;
 mod sharp;
+mod site;
 mod settings_ui;
 pub mod sprite;
 mod sunkeep;
@@ -1130,6 +1133,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         spectator: false,
         seat: None,
         seat_told: None,
+        store_aboard: None,
+        voyage: None,
         helm: None,
         danger: None,
         hull_struck: None,

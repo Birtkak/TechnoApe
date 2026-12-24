@@ -38,6 +38,7 @@ mod tick;
 mod commands;
 mod piles;
 mod chests;
+mod wreck;
 mod cutter;
 mod factory;
 mod farm;
@@ -64,6 +65,7 @@ mod elevator;
 mod balloons;
 mod dangers;
 mod ships;
+mod sites;
 mod places;
 mod airships;
 mod liftoff;
@@ -506,6 +508,9 @@ struct Client {
     fire_said: u64,
     /// The plane this player builds on both sides of (ADR 0614, `mirror`; not saved).
     mirror: Option<engine::mirror::Mirror>,
+    /// The landing place it was last told its ship comes down on, and when it may ask what the way to one takes again (`sites`; neither saved).
+    site_told: Option<(u16, DVec3)>,
+    site_asked: u64,
     /// The tick before which it is not heard again on what costs the server a look round (`busy`).
     busy_to: u64,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
@@ -801,6 +806,8 @@ pub struct Server {
     balloons: Vec<balloons::Balloon>,
     /// The ships in flight ([draft], `ships`), the propellant in each tank that stands, kg, and the cockpits of ships that have flown.
     ships: Vec<ships::Ship>,
+    /// The looks for even ground where ships are to come down, by their bodies (`sites`).
+    sites: BTreeMap<u32, sites::Site>,
     tanks: BTreeMap<PileKey, f64>,
     flown: BTreeSet<PileKey>,
     /// The ships and the station as every client was last told them (`places`).

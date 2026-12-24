@@ -161,6 +161,11 @@ pub fn pull(world: &World, p: DVec3) -> (DVec3, f64) {
     (if s > 1e-12 { -g / s } else { world.up_at(p) }, s)
 }
 
+/// Local up at a point, whatever ship it is in.
+pub fn up_outside(world: &World, p: DVec3) -> DVec3 {
+    world.gravity(p).try_normalize().map_or_else(|| world.up_at(p), |g| -g)
+}
+
 /// Local up at a point: against the pull.
 pub fn up(world: &World, p: DVec3) -> DVec3 {
     pull(world, p).0
