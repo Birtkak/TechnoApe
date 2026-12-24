@@ -72,3 +72,39 @@ impl Falls {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Beside a fall its tiles come one by one, meshed and taken from the chunks, and go again far off; what a frame pays is
+    /// printed (docs/perf-debt.md).
+    #[test]
+    fn a_falls_tiles_come_near_it_and_go_far_off() {
+        let map = std::sync::Arc::new(engine::bake::Map::bake(5, 1536));
+        let world = World::with_grid(1536, 32, 5, Some(map), None, 0.0, engine::world::GENERATION);
+        let mut s = Streamer::new(&world, 1 << 20, engine::stream::Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 8 });
+        let (mut f, mut water) = (Falls::default(), WaterMesh::default());
+        f.sites = Some(world.bodies[0].fall_sites(0));
+        let site = f.sites.as_ref().unwrap().iter().max_by(|a, b| a.high.total_cmp(&b.high)).unwrap();
+        let (at, high, tiles) = (site.at, site.high, site.tiles.clone());
+        let (mut worst, mut n) = (0.0f64, 0);
+        while f.tiles.is_empty() || f.asked.is_some() {
+            let t0 = std::time::Instant::now();
+            f.step(&world, Some(at), &mut water, &mut s, 0.0);
+            worst = worst.max(t0.elapsed().as_secs_f64() * 1e3);
+            n += 1;
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            assert!(n < 20_000);
+        }
+        println!("{} tiles, {} quads; {n} frames, the longest {worst:.2} ms", f.tiles.len(), water.all.len());
+        assert_eq!(f.near.map(|n| n.1), Some(high));
+        assert!(tiles.iter().all(|t| s.falls.contains(t)) && !water.all.is_empty());
+        // (a sheet hangs from the lip to the pool)
+        let away = at * ((at.length() + 1000.0) / at.length());
+        for _ in 0..f.tiles.len() + 1 {
+            f.step(&world, Some(away), &mut water, &mut s, 1.0);
+        }
+        assert!(f.tiles.is_empty() && s.falls.is_empty() && water.all.is_empty());
+    }
+}

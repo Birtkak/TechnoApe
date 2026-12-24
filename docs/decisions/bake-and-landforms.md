@@ -1111,6 +1111,25 @@ ADR 0591, 2026-12-23. The developer: "let's also add THE MONOLITH as described i
 - **Open:** the journal does not speak of it yet, the globe map does not mark it, and its light does not pulse as the trailer's
   does. `/goto monolith` (creative) goes to its foot.
 
+### Steep rivers fall [draft, 2026-12-23]
+The developer's call (2026-11-30, `docs/design/reactive-world.md` stage 2: waterfalls on rivers, on a cliff or a hard rock's edge).
+- **Where:** a run of at most `FALL_RUN` (5) map cells down which a river drops `FALL_DROP` (5 m) or more takes its whole drop at one
+  place, its upper end: the bed goes on to a lip `LIP` (0.4) along the first stretch, falls (3 to 40 m), and goes on at the run's
+  foot through a gorge with a slope of 1 in 20, a pool under the lip. Of seed 1337 on the 4 km planet: 181 falls, 136 of 5 m or more, the highest
+  15 m, 4.5 to 12.5 m wide. A lake's outlet is left as it was (ADR 0236 stores that fall).
+- **New worlds only:** map version 26 with generation 38, one with the solar system's. A world of generation 37 or before keeps
+  version 25's rivers: nothing built beside a river moves or floods.
+- **Who draws it:** the client (`falls.rs`): the tiles at a lip within 320 m of the eye go to the mesh stored water uses (its sheets,
+  foam and spray) and out of the chunks; farther off the chunks' own water slopes steeply there. Nothing goes over the wire.
+- **The server** knows nothing of a fall until somebody digs, builds or pours at one; then its water there is stored like any
+  river's and trades with the coarse land. The lip of the highest fall of a 1 km planet dug 2 m deep: at most 42 columns stored and
+  21 awake, the ledger exact, no flood, at rest within half a minute.
+- **Its sound:** the held row `water.fall`, louder and farther (72 to 200 m) the higher the nearest fall.
+Alternatives rejected: a band of stored water at every fall near a player, as the prototype had it (some 440 columns awake a fall and player
+for a look the client can draw alone); a drop at the rock's own edges only (the map's cells are 8 m and more, a province's edge
+seldom crosses a river).
+Open: falls on bodies other than Terra; a frozen one still falls; no mist cloud at the foot beyond the spray; not timed on a graphics card.
+
 ## No longer holds
 
 - Replaced by 0470 (generations before 27 and Terra's maps 1 to 17 dropped), the "Versions on disk" lines that read:
