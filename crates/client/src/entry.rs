@@ -26,8 +26,8 @@ const RING: u32 = 16;
 const FAR: f32 = 60.0;
 const LARGER: f32 = 3.5;
 const FINEST: f32 = 0.45;
-/// Its smoke at one puff is so many billows at most, spread over the way since the last.
-const BILLOWS: usize = 4;
+/// Its smoke at one puff is so many billows at most, spread over the way since the last: from near, where each is dear, and from far, where it must draw a line.
+const BILLOWS: (usize, usize) = (4, 8);
 /// How deep behind its foremost block a hull glows, a share of its length and m at least, and how brightly at the
 /// most.
 const DEEP: (f32, f32) = (0.3, 4.0);
@@ -136,7 +136,7 @@ impl Hull {
                     return None;
                 }
                 let turn = (k as f32 + rnd(i, k + 100)) / ring as f32 * TAU;
-                let size = large * r.max(1.0) * (0.11 + 0.12 * rnd(i, k + 200)) * (1.0 - 0.6 * past) * if z < cap { 1.4 } else { 1.0 };
+                let size = large * r.max(1.0) * (0.13 + 0.12 * rnd(i, k + 200)) * (1.0 - 0.6 * past) * if z < cap { 1.4 } else { 1.0 };
                 let wide = self.wide(turn);
                 let off = if z < cap {
                     wide * (z / cap).sqrt()
@@ -148,8 +148,10 @@ impl Hull {
                 };
                 let burnt = if z < cap { 0.2 * z / cap } else if z < hull { 0.2 + 0.3 * (z - cap) / (hull - cap) } else { (0.45 + 0.75 * past).min(1.0) };
                 let age = (burnt + 0.3 * (1.0 - heat) + 0.2 * (rnd(i, k + 400) - 0.5)).clamp(0.0, 1.0);
+                // (off its ring, or they show as a lattice; away from the hull before and behind it)
+                let stray = step * rnd(i, k + 600) * if z < cap { 1.0 } else { -1.0 };
                 let (s, c) = turn.sin_cos();
-                Some(Flame { at: Vec3::new(c * off, s * off, self.front + cap + size * 0.5 - z), size, turn: turn * 1.7, age })
+                Some(Flame { at: Vec3::new(c * off, s * off, self.front + cap + size * 0.5 - z + stray), size, turn: turn * 1.7, age })
             })
         })
     }
@@ -218,7 +220,7 @@ impl App {
                 let k = (0.45 * r).clamp(0.6, BILLOW) * (0.5 + 0.5 * heat) * large.max(1.0);
                 // (one every few billows' width of the way since the last puff, so the trail has no holes)
                 let gone = s.speed(now, STILL_S).length() * crate::rigid::PUFFS as f64;
-                let n = ((gone / (5.0 * k as f64)).ceil() as usize).clamp(1, BILLOWS);
+                let n = ((gone / (3.0 * k as f64)).ceil() as usize).clamp(1, if large > 1.2 { BILLOWS.1 } else { BILLOWS.0 });
                 let end = pos - to * DVec3::Z * (hull.long(heat, large) * 0.6 - hull.front) as f64;
                 let ats = (0..n).map(|i| At::point(bi as u16, end - to * DVec3::Z * (gone * i as f64 / n as f64) - self.world.bodies[bi].centre, to * DVec3::Z * 12.0, 0.0));
                 smoke = Some((off, ats.collect(), k));
