@@ -202,7 +202,8 @@ fn lo_bed(q: vec3f, d: vec3f, up: vec3f, t: f32, time: f32) -> vec3f {
     let beat = 0.8 + 0.2 * sin(time * 0.62831853 + a * 20.0);
     let grain = murk_hash(vec3i(vec2i(block), side));
     // (near, the block's own specks, eight a metre, and its edge)
-    let close = smoothstep(26.0, 5.0, t);
+    // (while a pixel is smaller than a speck: seen flat along the ground that ends sooner)
+    let close = smoothstep(0.12, 0.03, t * 0.001 / max(dot(up, -d), 0.01));
     var speck = 0.5;
     var rim = 0.0;
     if (close > 0.0) {
@@ -232,7 +233,8 @@ fn lo_bed(q: vec3f, d: vec3f, up: vec3f, t: f32, time: f32) -> vec3f {
     // the core: floes of rock in a glare of metal
     let floe = smoothstep(0.46, 0.62, b.x * 0.62 + c.x * 0.28 + a * 0.10 + 0.05 * grain);
     // (its melt runs in slow threads, lighter and darker)
-    let run = cl_puff(p / 64.0 + vec3f(b.y, a, -b.y) * 0.5 + lo_gone(vec3f(0.31, -0.23, 0.17) * 0.6 / 64.0, time)).x;
+    var run = 0.0;
+    if (floe < 1.0) { run = cl_puff(p / 64.0 + vec3f(b.y, a, -b.y) * 0.5 + lo_gone(vec3f(0.31, -0.23, 0.17) * 0.6 / 64.0, time)).x; }
     let melt = seam * (0.45 + 0.7 * wide + 1.1 * smoothstep(0.35, 0.75, run)) * beat * (0.86 + 0.28 * speck) * (1.0 - 0.14 * rim);
     return mix(melt, (own * (0.5 + grain) + seam * 0.10) * (0.65 + 0.7 * speck) * (1.0 - 0.45 * rim), floe);
 }
