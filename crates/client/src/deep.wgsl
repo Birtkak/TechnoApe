@@ -73,7 +73,7 @@ fn deep_look(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
 // is seen to move is the torn cloud, the hail and the gusts that overtake him. Axes: along the wind, up, aside.
 const RC_WRAP: f32 = 8192.0;
 const RC_CELL: f32 = 8.0;
-const RC_CELLS: i32 = 14;
+const RC_CELLS: i32 = 11;
 
 // a ray or a place, from the camera, in the storm's axes
 fn rc_axes(v: vec3f) -> vec3f {
@@ -142,6 +142,9 @@ fn rc_hail(d: vec3f, far: f32) -> f32 {
 fn rc_bolt(d: vec3f) -> vec2f {
     let up = -normalize(u.deep[0].xyz);
     let mid = u.deep[10].xyz;
+    // (a ray that passes the line it stands on by more than it and its forks reach, or goes the other way, needs no look)
+    let by = cross(d, up);
+    if (abs(dot(mid, by)) > 210.0 * length(by) || dot(mid, d) < -240.0) { return vec2f(0.0, 1e9); }
     let n = i32(u.deep[31].w);
     let e = normalize(cross(up, mid + vec3f(0.01, 0.02, 0.0)));
     let f = cross(e, up);
@@ -201,17 +204,18 @@ fn deep_high(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
     var was = -2;
     let rage = u.deep[30].w;
     let fine = smoothstep(0.0, 0.2, rage);
+    let give_up = 0.03 + 0.03 * fine;
     var bolt = vec2f(0.0, 1e9);
     if (rage > 0.0 && u.deep[10].w > 0.01) { bolt = rc_bolt(d); }
     for (var i = 0; i < DP_STEPS; i++) {
-        if (tr < 0.03 || t >= end) { break; }
+        if (tr < give_up || t >= end) { break; }
         let z0 = rr - length(d * (t + 0.05) - ctr);
         var k = -1;
         for (var j = 0; j < decks; j++) {
             if (z0 >= u.deep[4 + 2 * j].x && z0 < u.deep[4 + 2 * j].y) { k = j; }
         }
         let next = min(dp_next(b, h2, t), end);
-        var dt = min(7.0 - 2.5 * fine + 0.05 * t, 90.0);
+        var dt = min(7.0 - 2.0 * fine + (0.05 + 0.03 * fine) * t, 90.0);
         if (k < 0) { dt = mix(select(150.0 + 0.35 * t, 14.0 + 0.05 * t, z0 > 2400.0), dt, fine * (1.0 - smoothstep(600.0, 900.0, t))); }
         if (k != was) { dt *= 0.25 + 0.75 * dither; }
         was = k;
@@ -219,7 +223,7 @@ fn deep_high(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
         // (a bolt burns through more of the cloud than anything else does)
         if (bolt.x > 0.0 && t + dt > bolt.y && bolt.y < end) {
             // (to nothing where the march gives up)
-            l += (pow(tr, 0.3) - 0.349) * 1.536 * vec3f(0.72, 0.80, 1.0) * bolt.x * u.deep[10].w * rage;
+            l += max(pow(tr, 0.3) - 0.43, 0.0) * 1.754 * vec3f(0.72, 0.80, 1.0) * bolt.x * u.deep[10].w * rage;
             bolt.x = 0.0;
         }
         let x = d * (t + 0.5 * dt) - ctr;
@@ -246,8 +250,14 @@ fn deep_high(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
             let q = u.deep[2].xyz + murk_turn(u.deep[1], d * (t + 0.5 * dt));
             let deck = u.deep[4 + 2 * k];
             let h = clamp((deck.y - z) / (deck.y - deck.x), 0.0, 1.0);
-            let heap = dp_heap(k, h, q);
-            let cl = dp_cloud(heap, h, q, t);
+            // (in the thick of the storm its own torn cloud hides the deck's near ones: they are not looked up)
+            let hid = smoothstep(0.4, 0.95, rage) * (1.0 - smoothstep(350.0, 600.0, t));
+            var heap = -1.0;
+            var cl = 0.0;
+            if (hid < 1.0) {
+                heap = dp_heap(k, h, q);
+                cl = dp_cloud(heap, h, q, t) * (1.0 - hid);
+            }
             if (cl > 0.002) {
                 let own = u.deep[5 + 2 * k].rgb;
                 // its sunny side: the heap is lower towards the sun, or it stands in its own shade
