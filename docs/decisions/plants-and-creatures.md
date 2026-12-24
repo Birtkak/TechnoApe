@@ -778,7 +778,7 @@ where air is. Saplings are found as the crops are (on the list `grow` looks at; 
 Models: drafts, a stem and crossed sprigs in each leaves' green (`tools/paint_clutter.py`).
 Shortcuts: a tree grown by a face's edge is cut flat there; it grows in any season and heat.
 
-### Fruit trees [draft, 2026-12-23]
+### Fruit trees (ADR 0644, 2026-12-23)
 Six trees bear fruit eaten as it is: apple (temperate forest, grassland), cherry (temperate and montane forest), orange (dry
 scrub, dry forest, oasis), mango (savanna, dry and rain forest), banana plant (rain forest, swamp), date palm (oasis). The
 developer's call of 2026-12-23 ("all 6" to a list whose first was more plants, mushrooms, berries and fruit trees for each
@@ -790,7 +790,7 @@ leaves, so it costs nothing more to draw. Ids 4000 to 4023; trunks are the commo
 `since` on a plant row is the world generation it grows wild from: generation 38 for these. A biome lists them last, so no
 other tree of any world moves; an older world has them only from saplings, which only `/give` and the creative screen hand out there.
 
-### Flowers, mushrooms and berries for each landscape [draft, 2026-12-23]
+### Flowers, mushrooms and berries for each landscape (ADR 0645, 2026-12-23)
 Eighteen wild flowers, each in its own biomes and seasons (`data/clutter.toml`), drawn from models of 2 to 8 faces where a
 clump of the four `flowers` has some 80. They took their share from the short grass, so the cover
 stays what it was, and half the share of `flowers` went back to it: a temperate forest's undergrowth is 318 faces per 100
