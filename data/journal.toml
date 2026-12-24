@@ -2324,6 +2324,7 @@ title = "Mother-of-pearl"
 question = "Some shells down there are crushed by nothing. What are they made of?"
 text = "Shafts in the floors of the wide halls lead to ledges, and past the ledges the floor falls away into the black. Pearl shells grow round the vents deeper than 45 m, so put titanium plating round your diving craft first: it holds to 80 m. Nacre pressed on titanium holds at any depth, and nacre hull is the one ship's wall no meteoroid gets through. The biggest shells lie at the very bottom, with your lamps the only light. If the small lights go out, stay calm and stay still."
 known_by = ["have:nacre"]
+points_at = ["gas-dive"]
 group = "metal"
 at = [1, 2]
 
