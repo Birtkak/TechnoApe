@@ -1157,7 +1157,7 @@ The developer: "every system to become more clear and concise that helps the pla
 - **A tool too weak for a block** says so as the dig begins (`edit::wrong_tool`), before the block is lost for nothing.
 - **A fire a hand feeds** (a campfire, a bloomery) names its next step alone, in the order a hand puts it right: the ore, the fuel hot enough by name, the bellows, the light.
 - **The goal card** says where the thing is made ("In a bloomery") over the row of what it takes.
-- Wire: `ToClient::Notice`, `ToClient::Needs`, seven more `Why`s at its end; PROTOCOL 0x7A_0041.
+- Wire: `ToClient::Notice`, `ToClient::Needs`, six more `Why`s at its end; PROTOCOL 0x7A_0041.
 - Alternatives rejected: a new screen of messages (the developer wants one map and few screens); shorter chat lines (they still push away what players say).
 
 ### One map for all that is far away (ADR 0608, 2026-12-23)
