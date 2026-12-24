@@ -1364,7 +1364,7 @@ impl Server {
             })
             .collect();
         for c in &self.clients {
-            if let Some(line) = dust.get(self.world.nearest(c.phys.pos)).and_then(Option::as_ref) {
+            if let Some(line) = dust.get(self.world.near(c.phys.pos)).and_then(Option::as_ref) {
                 c.tell(line.clone());
             }
         }
@@ -1397,7 +1397,7 @@ impl Server {
                     c.shade = radiation::shade(&self.world, eye, up);
                     c.glow = reactors.iter().map(|b| radiation::reactor(&self.world, eye, *b)).sum();
                     let was = c.sky[1] > 0.01;
-                    c.sky = radiation::sky(air, self.world.field(self.world.nearest(eye)));
+                    c.sky = radiation::sky(air, self.world.field(self.world.near(eye)));
                     c.belt = radiation::belts(&self.world, eye);
                     // (in a ship in flight what it weighs shields, and out between bodies nothing else does: `dangers`)
                     let hull = crate::dangers::aboard(&self.ships, &self.world, eye);
