@@ -159,7 +159,8 @@ Claude's, measured, and not yet judged by ear.
 - **The last stage holds the whole sum under 0.8** by a gain that closes in a millisecond and opens in 0.3 s; `tanh` only
   bends what slips past. Before, `tanh` over everything coloured every loud moment.
 - **New rows:** `ship.ignite` as the engines catch, three seconds before lift-off; `ship.crash` for a ship that breaks (was
-  the boiler's burst); a strike of lightning within 500 m also cracks (`thunder.near`). The engine's roar falls off
+  the boiler's burst); a strike of lightning within 500 m also cracks (`thunder.near`: six bolts worked out by `tools/make-thunder.py`, since
+  the developer asked for better lightning in Jupiter's storm; loudness by distance, `close_strike`). The engine's roar falls off
   slower with distance than the shake it gives the view.
 - shortcut: the duck looks at a voice every 480 frames, so it closes a hundredth of a second late.
 
