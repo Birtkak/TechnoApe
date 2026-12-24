@@ -89,7 +89,7 @@ impl Alarm {
             Why::NoInput if self.item != 0 => format!("it waits for {}", ITEMS.name(self.item)),
             Why::NoInput => "it has nothing to work on".into(),
             Why::NoPower | Why::Slow => "no power".into(),
-            Why::NoShaft => "nothing turns its machine".into(),
+            Why::NoShaft | Why::NoTurn => "nothing turns its machine".into(),
             Why::NoFuel => "out of fuel".into(),
             Why::NotLit => "it needs lighting".into(),
             Why::NoWater => "out of water".into(),

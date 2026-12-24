@@ -173,6 +173,8 @@ pub(crate) struct App {
     /// button held down when it last took a plant or broke a block at once, so it goes on (`play::dig_next`); other players' digs by id: shape, share done, gained, when told, last hit.
     pub(crate) hold: edit::Hold,
     pub(crate) dig_hit: f64,
+    /// The tools this player was told would make slow work short (`edit::wrong_tool`), by the card's title.
+    pub(crate) slow_told: std::collections::HashSet<String>,
     pub(crate) dig_on: Option<f64>,
     /// Creative's button held: dig (or place), and when it goes again.
     pub(crate) repeat: Option<(bool, f64)>,

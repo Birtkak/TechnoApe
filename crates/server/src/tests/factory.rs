@@ -22,6 +22,27 @@ fn holding(put: &[(usize, &str, u16)]) -> Furnace {
     f
 }
 
+/// Looked at, a fire a hand feeds says what to do next, a step at a time, and a dynamo nothing turns that it needs turning.
+#[test]
+fn a_first_fire_tells_the_next_step() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "bloomery"), (3, 0, 0, "campfire"), (6, 0, 0, "dynamo"), (9, 0, 0, "portable boiler")]);
+    let says = |s: &Server, k: usize| s.stands_still(b[k]).map(|(w, i)| w.needs((i != 0).then(|| ITEMS.name(i))));
+    assert_eq!(says(&s, 0).as_deref(), Some("Needs something to work on"));
+    assert_eq!(says(&s, 1).as_deref(), Some("Needs fuel"), "a campfire warms with nothing in it");
+    assert_eq!(says(&s, 2).as_deref(), Some("Needs turning: join its shaft to an engine"));
+    assert_eq!(says(&s, 3).as_deref(), Some("Needs water bucket"));
+    let mut put = |s: &mut Server, k: usize, f: Furnace| _ = s.furnaces.insert(key(b[k]), f);
+    put(&mut s, 0, holding(&[(IN, "bog iron", 5)]));
+    assert_eq!(says(&s, 0).as_deref(), Some("Needs fuel"));
+    put(&mut s, 0, holding(&[(IN, "bog iron", 5), (FUEL, "log", 5)]));
+    assert_eq!(says(&s, 0).as_deref(), Some("Needs a hotter fire: burn charcoal"));
+    put(&mut s, 0, holding(&[(IN, "bog iron", 5), (FUEL, "charcoal", 5)]));
+    assert_eq!(says(&s, 0).as_deref(), Some("Needs lighting: use a bow drill on it"));
+    put(&mut s, 0, Furnace { burn: 100.0, flame: 1300.0, heat: 1300.0, ..holding(&[(IN, "bog iron", 5), (FUEL, "charcoal", 5)]) });
+    assert_eq!(says(&s, 0), None, "at work");
+}
+
 /// Each machine says why it stands still, with the thing it waits for; the same reasons go to the player in rows.
 #[test]
 fn a_machine_tells_why_it_stands_still() {

@@ -37,6 +37,8 @@ pub enum Why {
     Done,
     /// A signal ([draft], `signal`) tells it to stand still: no trouble, it has done enough for now.
     Held,
+    /// A dynamo or a turbine that nothing turns (`Server::by_hand`: only the one looked at says so).
+    NoTurn,
 }
 
 impl Why {
@@ -60,7 +62,8 @@ impl Why {
             (Why::NoFuel, _) => "Needs fuel".into(),
             (Why::NotLit, _) => "Needs lighting: use a bow drill on it".into(),
             (Why::NoWater, _) => "Needs water: bring a pipe".into(),
-            (Why::Cold, _) => "Needs a hotter fire: better fuel or bellows".into(),
+            (Why::Cold, Some(i)) => format!("Needs a hotter fire: burn {i}"),
+            (Why::Cold, None) => "Needs a hotter fire: drive bellows beside it".into(),
             (Why::NoInput, Some(i)) => format!("Needs {i}"),
             (Why::NoInput, None) => "Needs something to work on".into(),
             (Why::Full, Some(i)) => format!("Needs emptying: it is full of {i}"),
@@ -74,6 +77,7 @@ impl Why {
             (Why::NoGeyser, _) => "Needs to stand on a geyser".into(),
             (Why::NoVent, _) => "Needs a hot vent within two blocks: follow the smoke in Europa's sea".into(),
             (Why::Done, _) => "Needs a new spot: nothing is left to dig here".into(),
+            (Why::NoTurn, _) => "Needs turning: join its shaft to an engine".into(),
             (Why::Held, _) => "Waits: a switch tells it to stand still".into(),
         }
     }

@@ -314,6 +314,7 @@ impl Server {
                 aboard: None,
                 aired: false,
                 pressed: false,
+                unwell: Default::default(),
                 leaps: 0,
                 deep: None,
                 helm_used: 0,
@@ -2093,8 +2094,8 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     if c.vitals.smother(&mut c.breath, under, name) {
         deaths.extend(c.vitals.dead.clone());
     }
-    if let Some(line) = c.air.thin(&harms).filter(|_| c.vitals.dead.is_none()) {
-        c.tell(Notice::told(Tone::Bad, "air", line));
+    if let Some((title, todo)) = c.air.worse(&harms).filter(|_| c.vitals.dead.is_none()).map(|(h, l)| h.says(l)) {
+        c.tell(Notice::new(Tone::Bad, "air", title, todo));
     }
     if c.vitals.breathe_air(&mut c.air, &harms, name) {
         deaths.extend(c.vitals.dead.clone());
@@ -2143,5 +2144,14 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     // (a sprint's drain only for a step that sprinted: not into a wall, not in the water; ADR 0118)
     if c.vitals.drain(vitals::rate(inp, sprinted), || format!("{name} starved")) {
         deaths.extend(c.vitals.dead.clone());
+    }
+    // (once a second: what its bars and signs show, in words, before it dies of it)
+    if c.air.age % TICK_HZ as u32 == 1 && c.vitals.dead.is_none() {
+        let suit = items::suit_worn(&c.slots).filter(|_| !aired).and_then(|(k, s)| Some((s, c.slots[k]?.payload))).map(|(s, p)| {
+            let (air, charge) = items::suit_left(&s, p);
+            (air / s.air_s, if s.battery_j > 0.0 && s.drive.is_none() { charge / s.battery_j } else { 1.0 })
+        });
+        let now = vitals::State { hunger: c.vitals.hunger, core: c.core.c, suit, msv: c.dose.msv };
+        c.unwell.told(&now).into_iter().for_each(|n| c.tell(n));
     }
 }

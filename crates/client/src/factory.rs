@@ -74,6 +74,7 @@ pub(crate) fn why(s: &Stuck) -> String {
         (Why::NoPower, _) => "no power".into(),
         (Why::Slow, _) => "slow: too little power".into(),
         (Why::NoShaft, _) => "no shaft or power".into(),
+        (Why::NoTurn, _) => "nothing turns it".into(),
         (Why::NoWater, _) => "out of water".into(),
         (Why::Cold, _) => "fire too cold for it".into(),
         (Why::NoFuel, _) => "out of fuel".into(),

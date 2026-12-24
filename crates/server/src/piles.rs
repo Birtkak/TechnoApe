@@ -198,6 +198,7 @@ impl Server {
                         // what a generated cell holds besides its block (ADR 0097: flint in gravel)
                         drops.extend(edit::held(&self.world, b, old));
                     } else if items::give(&mut slots, Stack::new(old, 1)) > 0 {
+                        c.tell(Notice::new(Tone::Care, "full", "You can carry no more", "Empty your pack into a chest, or wear a bigger one"));
                         return false;
                     } else {
                         taken.push(old);

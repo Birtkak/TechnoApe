@@ -136,10 +136,61 @@ impl Server {
     /// Why the machine at `at` (any block of it) stands still, and the item that is about.
     pub(super) fn stands_still(&self, at: Block) -> Option<(Why, u16)> {
         let b = engine::multiblocks::of(&self.world, at).unwrap_or(at);
-        match self.does(b)? {
-            Does::Waits(why, item) => Some((why, item)),
-            Does::Works => None,
+        match self.does(b) {
+            Some(Does::Waits(Why::Cold, _)) => Some((Why::Cold, self.hotter(b))),
+            Some(Does::Waits(why, item)) => Some((why, item)),
+            Some(Does::Works) => None,
+            None => self.by_hand(b),
         }
+    }
+
+    /// What a thing the overview leaves out needs when it is looked at: a fire a hand feeds (a campfire, a bloomery no belt reaches), a dynamo or
+    /// a shaft's machine that nothing turns, a panel in the shade. None: it goes, or it is none of these.
+    fn by_hand(&self, b: Block) -> Option<(Why, u16)> {
+        let (k, m) = (key(b), self.world.block(b));
+        let turns = |why: Why| (self.shafts.drive(k) <= 0.0).then_some((why, 0));
+        let Some(def) = RECIPES.furnace(m) else {
+            return match MACHINES.of(m).map(|r| r.kind) {
+                Some(Kind::Dynamo { .. }) => turns(Why::NoTurn),
+                Some(Kind::Panel { .. }) => self.elec.sunless(k).then_some((Why::NoSun, 0)),
+                Some(_) => None,
+                None => matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Load { .. })).then(|| turns(Why::NoShaft)).flatten(),
+            };
+        };
+        if def.driven || def.powered || def.generates {
+            return None;
+        }
+        let none = Furnace::default();
+        let f = self.furnaces.get(&k).unwrap_or(&none);
+        // (what is in it first, then its fuel, then the spark: the order a hand does it in; a fire of its own warms, with nothing in it)
+        if let Some(w) = f.wants(def, &RECIPES) {
+            if f.slots[FUEL].is_some() && f.reaches(def, &RECIPES, self.shafts.blast(&self.world, def, b)) < w.heat {
+                return Some((Why::Cold, self.hotter(b)));
+            }
+        } else if let Some(i) = f.full(def, &RECIPES) {
+            return Some((Why::Full, i));
+        } else if !def.open || engine::furnace::INS.iter().any(|&i| f.slots[i].is_some()) {
+            return Some((Why::NoInput, f.short_of(def, &RECIPES).unwrap_or(0)));
+        }
+        match () {
+            _ if f.burning() => None,
+            _ if f.slots[FUEL].is_none() => Some((Why::NoFuel, 0)),
+            _ => (!f.lit()).then_some((Why::NotLit, 0)),
+        }
+    }
+
+    /// The least fuel that would heat the work in the fire at `b` enough, as its bellows blow now; 0: none does without more wind.
+    fn hotter(&self, b: Block) -> u16 {
+        let Some((def, f)) = RECIPES.furnace(self.world.block(b)).zip(self.furnaces.get(&key(b))) else { return 0 };
+        let Some(w) = f.wants(def, &RECIPES) else { return 0 };
+        let blast = self.shafts.blast(&self.world, def, b);
+        let with = |i: u16| {
+            let mut slots = f.slots.clone();
+            slots[FUEL] = Some(engine::items::Stack::new(i, 1));
+            Furnace { slots, ..Furnace::default() }.reaches(def, &RECIPES, blast)
+        };
+        let fuels = RECIPES.fuels.iter().filter(|x| def.fuel(&RECIPES, x.item).is_some() && with(x.item) >= w.heat);
+        fuels.min_by(|a, b| a.heat.total_cmp(&b.heat)).map_or(0, |x| x.item)
     }
 
     /// How the machine at `b` does; None for a block that is none, or one with nothing asked of it.
