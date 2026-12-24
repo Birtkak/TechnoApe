@@ -1,5 +1,6 @@
 //! Coming into the air fast ([draft], the developer, 2026-12-24: "Your ship glows and trails fire when it comes in fast"): how hot the air makes what
 //! falls through it, the one law the picture, the sound and the shaking go by, and where a huge ship comes apart in it.
+use crate::same::Same;
 use crate::world::World;
 use glam::DVec3;
 
@@ -25,7 +26,7 @@ pub fn heat(rho: f64, v: DVec3, up: DVec3) -> f64 {
     if rho <= 0.0 || speed < 1.0 {
         return 0.0;
     }
-    let share = (speed * (rho / TERRA).powf(THICK) / WHOLE - FROM) / (1.0 - FROM);
+    let share = (speed * (rho / TERRA).powf_same(THICK) / WHOLE - FROM) / (1.0 - FROM);
     share.clamp(0.0, 1.0) * (1.0 - v.dot(up) / speed / CLIMBS).clamp(0.0, 1.0)
 }
 

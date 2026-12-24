@@ -28,11 +28,11 @@ const STREAK: (f64, f64, f64) = (260.0, 760.0, 240.0);
 const HUGE: (f64, f64, f64) = (330.0, 1280.0, 130.0);
 
 impl Server {
-    /// `/stage orbit`, `fall` or `hand` puts client i (in creative) in the ready-made ship's seat up there, `entry` as it comes in through the air, `burn`
+    /// `/stage pad` puts client i (in creative) in the ready-made ship's seat on its pad, `orbit`, `fall` or `hand` in it up there, `entry` as it comes in through the air, `burn`
     /// going round just before the place to burn for the next world, by hand, `auto` the same with the autopilot; `trip` [a world] in one with pods, a garden and a
     /// telescope aboard, on its way there; `crash` [m/s] lets one fall ahead of it, `streak` [m/s] burn across its sky, `huge` one too big to land break up there.
     pub(super) fn stage(&mut self, i: usize, what: &str, speed: Option<&str>, changed: &mut Vec<(Block, u16)>) -> String {
-        const USAGE: &str = "usage: /stage orbit, fall, hand, burn, auto or entry   in a ship high up; /stage trip [Mars]   on its way there; /stage crash or streak [m/s], or huge   one that comes down ahead of you";
+        const USAGE: &str = "usage: /stage pad   in a ship ready to lift off; /stage orbit, fall, hand, burn, auto or entry   in a ship high up; /stage trip [Mars]   on its way there; /stage crash or streak [m/s], or huge   one that comes down ahead of you";
         // (the world it goes to: Mars, a trip long enough for all there is to do on it)
         let to = (what == "trip").then(|| self.world.rows.iter().position(|r| r.name.eq_ignore_ascii_case(speed.unwrap_or("Mars"))));
         if to == Some(None) {
@@ -44,7 +44,7 @@ impl Server {
             Some(Ok(v)) if (1.0..=300.0).contains(&v) => v,
             _ => return USAGE.into(),
         };
-        if !["orbit", "fall", "hand", "burn", "auto", "trip", "entry", "crash", "streak", "huge"].contains(&what) {
+        if !["pad", "orbit", "fall", "hand", "burn", "auto", "trip", "entry", "crash", "streak", "huge"].contains(&what) {
             return USAGE.into();
         }
         let c = &self.clients[i];
@@ -81,6 +81,9 @@ impl Server {
             self.clients[i].phys.pos = feet;
             return "the ship did not fly".into();
         };
+        if what == "pad" {
+            return "on the pad: tap jump to start the count".into();
+        }
         let mid = self.world.bodies[near].centre;
         let body = self.ships[k].body;
         let g = self.world.gravity(feet).length().max(0.1);
@@ -119,7 +122,7 @@ impl Server {
         if what == "streak" {
             // (from one side to the other, steeply down)
             let way = (ahead.cross(up) * 0.75 - up * 0.65).normalize();
-            b.pos = feet + ahead * STREAK.0 + up * STREAK.1 - ahead.cross(up) * 500.0;
+            b.pos = feet + ahead * STREAK.0 + up * STREAK.1 - ahead.cross(up) * 740.0;
             s.flight.v = way * speed;
             self.put(i, feet, look);
             self.clients[i].link.send(ToClient::Helm(None));

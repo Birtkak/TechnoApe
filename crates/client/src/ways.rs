@@ -73,7 +73,7 @@ pub(crate) fn clock(s: f32) -> String {
 }
 
 /// Whether its pilot flies it by hand.
-fn by_hand(h: &Helm) -> bool {
+pub(crate) fn by_hand(h: &Helm) -> bool {
     h.to.is_none() && !h.landing && h.dock == Dock::Away && h.pad == Pad::Off
 }
 

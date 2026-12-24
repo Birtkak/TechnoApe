@@ -832,7 +832,7 @@ boxes the model already has, so no painting changes. No block, item or save bit 
 The developer asked for both (2026-12-24, "machines that look alive" and "factories at night"); the colours, beats, sizes and which part turns are Claude's picks, not yet judged.
 Alternatives rejected: a painted lamp in each model (cubes and multiblocks have no model to paint, and its state is not in the model); more traced lamps (their cost grows with
 their number near the camera).
-Open: the cost on the graphics card (docs/perf-debt.md); machines aboard ships show no light yet.
+Cost on the dev PC in the biggest factory: nothing measurable (docs/perf-debt.md). Open: machines aboard ships show no light yet.
 
 ## No longer holds
 

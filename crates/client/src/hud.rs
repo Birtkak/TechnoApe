@@ -356,6 +356,19 @@ fn chat_colour(line: &str) -> [f32; 3] {
     }
 }
 
+/// How high over the foot of the view the closed chat ends, px.
+const CHAT_FOOT: f32 = 128.0;
+
+/// Where the widest line of the closed chat ends, px from the left.
+pub fn chat_right() -> f32 {
+    4.0 + 22.0 + CHAT_COLS as f32 * ADV * PX
+}
+
+/// The lift (`chat`) that lets it end `up` px over the foot of the view.
+pub fn chat_over(up: f32) -> f32 {
+    up - CHAT_FOOT
+}
+
 /// The chat, bottom-left: `lines` (oldest first, with age in seconds), the newest at the bottom over the hotbar. While
 /// `typing` holds the line being written, the bar runs along the bottom with a caret and older lines show too;
 /// otherwise a line fades after CHAT_SECS. `hints`: the command line's completions from byte `at` of the typed line,
@@ -375,7 +388,7 @@ pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, marks: O
     let end = rows.len() - scroll;
     let rows = &rows[end.saturating_sub(keep)..end];
     let width = rows.iter().map(|r| text_width(&r.2)).fold(0.0, f32::max) + 22.0;
-    let bottom = p.h - 128.0 - if typing.is_some() { 0.0 } else { lift };
+    let bottom = p.h - CHAT_FOOT - if typing.is_some() { 0.0 } else { lift };
     let mut boxes = Vec::new();
     for (k, (a, c, r, line)) in rows.iter().rev().enumerate() {
         let y = bottom - (k + 1) as f32 * LINE;
@@ -3169,6 +3182,17 @@ pub(crate) mod tests {
         looking_at(&mut p, "steel boiler", [0.5; 3], [0.4; 3], 0, [None; 2], None, note, 100.0);
         let (lo, hi) = p.out.iter().fold((f32::MAX, f32::MIN), |a, r| (a.0.min(r.xy[0]), a.1.max(r.xy[2])));
         assert!(lo >= -1.0 && hi <= 1.0, "the panel spans {lo} to {hi}");
+    }
+
+    /// The closed chat lifted over what stands `up` px over the foot of the view ends there, and is nowhere wider than it says.
+    #[test]
+    fn the_chat_ends_over_what_it_is_lifted_over() {
+        let mut p = Paint::new(1280.0, 720.0);
+        chat(&mut p, &[(1.0, "word ".repeat(40).as_str())], None, None, 0, &[], None, 0, chat_over(185.0));
+        // (clip space, y up)
+        let foot = p.out.iter().map(|r| (1.0 - r.xy[1]) * 360.0).fold(0.0, f32::max);
+        let right = p.out.iter().map(|r| (r.xy[2] + 1.0) * 640.0).fold(0.0, f32::max);
+        assert!((500.0..=535.1).contains(&foot) && right <= chat_right() + 0.1, "{foot} {right}");
     }
 
     #[test]
