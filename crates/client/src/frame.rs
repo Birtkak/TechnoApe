@@ -428,7 +428,7 @@ impl App {
             .map(|i| ((x - self.world.pose(i, wt).centre).length() - self.world.bodies[i].radius, i))
             .fold((f64::MAX, 0), |a, b| if b.0 < a.0 { b } else { a });
         let air = engine::world::air_left(over_air) as f32;
-        let Heard { title, here, blow, t, wet, flash } = self.hear(dt, &p, cf, day, air, over_air);
+        let Heard { title, here, blow, t, wet, flash } = self.hear(dt, &p, eye.pos, cf, day, air, over_air);
         let air = sky_left(over_air);
         let fogged = self.fog_here(dt as f32, title || cf != 0, &p, here.fog);
         let bow = self.bow_here(dt as f32, title || cf != 0, &p, sun_at, day, air);

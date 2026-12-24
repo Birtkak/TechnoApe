@@ -75,8 +75,20 @@ impl App {
         }
     }
 
-    /// The sounds held and played round the head (docs/design/sound.md).
-    pub(super) fn hear(&mut self, dt: f64, p: &Pose, cf: usize, day: f32, air: f32, over_air: f64) -> Heard {
+    /// Whether a head at `eye` is in the shut cabin of a ship with life support, looked at twice a second.
+    fn in_cabin(&mut self, eye: DVec3) -> bool {
+        let Some(b) = self.aboard.filter(|a| a.1.elapsed().as_secs_f64() < 0.3).and_then(|a| self.world.rigid.get(a.0)) else { return false };
+        let now = self.start.elapsed().as_secs_f64();
+        if now >= self.ambience.cabin.0 {
+            let air = b.cells.iter().any(|m| engine::ship::is_air(*m));
+            let shut = air && !engine::ship::cabin(b, b.to_local(eye).floor().as_ivec3(), engine::ship::MOST).is_empty();
+            self.ambience.cabin = (now + 0.5, shut);
+        }
+        self.ambience.cabin.1
+    }
+
+    /// The sounds held and played round the camera `p`, the ape's own head at `head` (docs/design/sound.md).
+    pub(super) fn hear(&mut self, dt: f64, p: &Pose, head: DVec3, cf: usize, day: f32, air: f32, over_air: f64) -> Heard {
         let wt = self.world.time;
         // what the head hears (docs/design/sound.md): where it is, how much the air here carries (the
         // settings' "Sound in space"), dull under water; the volumes; and the wind, with height and speed
@@ -98,6 +110,8 @@ impl App {
         self.audio.levels(if listening { vol(S::Volume) } else { 0.0 }, [vol(S::VolWorld), vol(S::VolSteps), vol(S::VolUi), vol(S::VolMusic)]);
         // (the title has its music and no wind: bug reports 2026-11-11_12-53-31 and 12-55-41)
         let title = self.home() == Menu::Title;
+        // (in a vacuum only faintly, through the cabin's own air: bugs/2026-12-23_20-02-46)
+        let hull = if self.in_cabin(head) { 0.25 } else { 0.0 };
         // Weather at camera (ADR 0076): wind rises with speed; rain through open sky overhead, dulled under roofs.
         let here = self.air.filter(|_| !title).unwrap_or_default();
         let blow = here.wind[0].hypot(here.wind[1]) as f64;
@@ -170,8 +184,7 @@ impl App {
         self.audio.hold("water.calm", calm * air);
         self.audio.hold("lava", lava * air);
         self.audio.hold("underwater", underwater * air);
-        // ship engines near ([draft]); in a vacuum only through the hull of the one this player is aboard
-        let hull = if self.aboard.is_some_and(|a| a.1.elapsed().as_secs_f64() < 0.3) { 0.6 } else { 0.0 };
+        // ship engines near (ADR 0635)
         self.audio.hold("ship.engine", if title { 0.0 } else { self.liftoff.roar * air.max(hull) });
         self.audio.hold("rover.drive", if title { 0.0 } else { self.rover_hum(p.pos, air) });
         self.audio.hold("airship.burner", if title { 0.0 } else { self.blaze * air });

@@ -754,6 +754,9 @@ fn canopy_mix(i: VOut, ground: vec3f) -> vec3f {
     return mix(ground, leaf, f32(cover) / 15.0);
 }
 
+// how much of its row's metal a look mirrors (bugs/2026-12-23_19-46-12: "way too reflective"); the rest is lit as any block
+const METAL_MIRRORS: f32 = 0.45;
+
 fn terrain_texel(i: VOut) -> vec4f {
     let a = i.dir / 2u;
     let sgn = select(1.0, -1.0, (i.dir & 1u) == 1u);
@@ -1025,7 +1028,7 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
     // its own shade darkens its sunlit side too, so a plane facing the sun keeps the painting's greens
     if (((look.info >> 25u) & 1u) == 1u) { out *= i.ao; }
     var diffuse = 1.0;
-    let metal = f32((look.info >> 16u) & 255u) / 255.0;
+    let metal = f32((look.info >> 16u) & 255u) / 255.0 * METAL_MIRRORS;
     if (metal > 0.0 && (g.opt.x & 2u) == 0u) {
         // a metal mirrors what is around it, tinted by its colour, more so at a grazing angle
         let v = -normalize(i.rel);

@@ -67,7 +67,7 @@ pub fn holder(m: u16) -> bool {
 /// Whether block `m` only stores what is put in it: a chest of any kind, a fridge, a silo. A belt neither takes from one nor gives to one by itself,
 /// a funnel does (the developer, 2026-12-23); a machine beside a belt still takes and gives.
 pub fn stores(m: u16) -> bool {
-    static IDS: LazyLock<Vec<u16>> = LazyLock::new(|| ["chest", "supply chest", "request chest", "storage chest", "fridge", "silo"].map(|n| BLOCKS.id(n)).to_vec());
+    static IDS: LazyLock<Vec<u16>> = LazyLock::new(|| ["chest", "copper chest", "iron chest", "steel chest", "supply chest", "request chest", "storage chest", "fridge", "silo"].map(|n| BLOCKS.id(n)).to_vec());
     IDS.contains(&m)
 }
 

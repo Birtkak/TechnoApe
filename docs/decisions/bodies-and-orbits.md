@@ -880,6 +880,15 @@ dial on a wall its one number, once a second. Nothing is saved: it is read anew.
 - A dial can keep one rule out of a few of its kind (`dials::rules`): ring, or open or shut the doors that touch it. No wires and no numbers to type; what wants a wire hangs an automatic switch on the dial. The
   rule is kept as a sign's text is, so the save has no new format and it flies along with a ship. It acts as its number passes the mark, never on what already held at a load or a landing.
 
+### A ship's gear folds away, and its blocks can be mined in flight (ADR 0634, 2026-12-23)
+The developer asked for legs and ladder that draw in, and to mine a ship under way (reports 2026-12-23_20-13-20, _20-23-25, _20-17-40).
+- From 80 m over the land the lowest run of legs, or of one ladder, in each column with nothing of the ship under it becomes its twins: the top
+  `folded <name>`, the rest `stowed <name>` (nothing to see, not solid, same mass, drops its own block). Under 50 m, and 2 s earlier for its sinking speed, they come
+  back. By itself, no key: a leg left in would be a crash. A ladder standing on a floor inside stays. They change at once, with no motion shown.
+- A ship in flight can be mined, all but its cockpit and what `fitted` needs (the last engine, the last tank); placing stays refused, for the
+  hull was gathered as it stood. Weight, thrust, tanks, trim and hull are worked out again; a chest's goods go to who mined it.
+- Who steps off in free flight keeps the ship's velocity. During a crossing nobody can be left between two frames: they are put beside the cockpit.
+
 ## No longer holds
 
 - (2026-12-23) The gas giant's cloud tops held a player and what was dropped as a floor (0174's step 6a), until the dive was built.
