@@ -221,20 +221,22 @@ impl App {
         // film= (bench.rs `Film`): a frame a tick of the film, so the frame thread waits for the next tick here
         let film_fps: f64 = a.get("film_fps", 30.0);
         let filming = a.0.contains_key("film") && self.loaded_at.is_some();
-        if let Some(l) = self.loaded_at.filter(|_| filming) {
+        // (film_step=1: every frame a tick, however long it took: an even film from a machine that is slow)
+        let stepped = filming && a.get("film_step", 0) == 1;
+        if let Some(l) = self.loaded_at.filter(|_| filming && !stepped) {
             let wait = (self.film_tick + 1) as f64 / film_fps - l.elapsed().as_secs_f64();
             if wait > 0.0 {
                 std::thread::sleep(Duration::from_secs_f64(wait));
             }
         }
         let now = Instant::now();
-        let dt = (now - self.last_frame).as_secs_f64();
+        let dt = if stepped { 1.0 / film_fps } else { (now - self.last_frame).as_secs_f64() };
         let between = self.frame_end.map_or(0.0, |e| (now - e).as_secs_f64());
         self.last_frame = now;
         let t = self.loaded_at.map(|l| (now - l).as_secs_f64()).unwrap_or(0.0);
         // (and the run's time is the tick's own, not when its frame came: the camera's moves are even)
         let t = if filming {
-            self.film_tick = (t * film_fps) as u64;
+            self.film_tick = if stepped { self.film_tick + 1 } else { (t * film_fps) as u64 };
             self.film_tick as f64 / film_fps
         } else {
             t

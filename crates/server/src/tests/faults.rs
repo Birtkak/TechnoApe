@@ -52,7 +52,7 @@ fn goes_down_in_its_marks(name: &str, (n, moon): (i32, i32), kind: fn(Kind) -> b
     };
     stay(&mut s);
     (0..30).for_each(|_| s.tick());
-    let said: Vec<String> = drain(&c).into_iter().filter_map(|m| if let ToClient::Chat(l) = m { Some(l) } else { None }).collect();
+    let said: Vec<String> = drain(&c).into_iter().filter_map(|m| m.told()).collect();
     assert!(said.iter().any(|l| l.contains(word)), "{said:?}");
     assert_eq!((s.world.block(on), s.world.block(off)), (steel, steel), "nothing yet");
     for n in 1..=SPREADS {
@@ -67,7 +67,7 @@ fn goes_down_in_its_marks(name: &str, (n, moon): (i32, i32), kind: fn(Kind) -> b
     assert!(s.world.block(on) != steel && s.world.block(off) == steel);
     assert!(ring.iter().zip(&round).all(|(d, h)| now.height(*d) == *h), "the ground outside moved");
     assert!(now.melts().is_empty(), "no lava");
-    assert!(!drain(&c).iter().any(|m| matches!(m, ToClient::Chat(l) if l.contains("lava"))));
+    assert!(!drain(&c).iter().any(|m| matches!(m, ToClient::Notice(l) if l.line().contains("lava"))));
     // it goes on until it has gone all it goes: then it is neither marked nor warned of again
     for n in 0..v.pits() {
         assert!(s.world.vent_now(b, k).is_some() || n > 0, "spent after its first");
@@ -79,7 +79,7 @@ fn goes_down_in_its_marks(name: &str, (n, moon): (i32, i32), kind: fn(Kind) -> b
 
 #[test]
 fn a_fault_slips_in_its_marks_alone() {
-    goes_down_in_its_marks("luna", (256, 1024), |k| matches!(k, Kind::Slips(_)), "fault");
+    goes_down_in_its_marks("luna", (256, 1024), |k| matches!(k, Kind::Slips(_)), "slips");
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn a_quake_comes_when_it_is_said_and_harms_nothing() {
     c.send(ToServer::Chat("/quake go".into()));
     s.tick();
     let (_, q) = [0, 1].into_iter().filter_map(|k| s.world.quake_in(b, k)).find(|(_, q)| q.start > s.world.time).unwrap();
-    let said = drain(&c).into_iter().filter_map(|m| if let ToClient::Chat(l) = m { Some(l) } else { None }).last().unwrap();
+    let said = drain(&c).into_iter().filter_map(|m| m.told()).last().unwrap();
     assert!(said.contains("moonquake strikes in"), "{said}");
     let at = s.clients[0].phys.pos;
     assert!((at - s.world.bodies[b].centre).normalize().dot(q.dir) > 0.999);

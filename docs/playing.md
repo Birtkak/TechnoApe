@@ -199,7 +199,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   viewpoint is the same picture however long its load took, and `flow=0` holds the local server's water still (no step, no fall), so a
   view's shore is too (all three on every line of `tests/views/views.txt`).
 - Filming (footage at the window's size, where `gif=` is a 480 px clip): `film=out/x.mp4` on any run (`film_fps=30`,
-  `film_from=S`, `film_enc="-c:v h264_nvenc ..."`, `ffmpeg=path`), `hud=0` without the outline, the HUD and the menus;
+  `film_from=S`, `film_step=1` for one frame a tick on a slow machine, `deep=S` for the large one under Europa's ice S seconds in, `film_enc="-c:v h264_nvenc ..."`, `ffmpeg=path`), `hud=0` without the outline, the HUD and the menus;
   a stand run's camera moves with `yaw2=`, `pitch2=`, `eye2=` (end values), `move=ahead,right` (metres) and `ease=1`.
   The run's last stderr line says how many frames it wrote and how many ticks had none. Film at 1920 x 1080.
 - The water's budget (ADR 0468): `technoape-server water_cap=60000`

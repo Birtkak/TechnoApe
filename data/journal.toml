@@ -2183,20 +2183,20 @@ title = "Diving craft"
 question = "You found a sea with no top and no shore. Who swims it first?"
 text = "Lower a diving craft down a hole of 3 by 3 and get in; a friend can take the other seat, and there is air for both. Jump goes up, crouch goes down, and its claws take what you look at. Mind the scale at your left: past the amber the steel hull creaks, past 40 m the sea crushes it. Hold it up against the ice and it melts its way up."
 known_by = ["have:diving craft"]
-points_at = [1, 1]
+points_at = ["hot-vent", "nacre"]
 group = "gear"
-at = [0, 1]
+at = [1, 1]
 
 [[entry]]
 name = "hot-vent"
 age = "Europa"
 title = "A base by the hot vent"
 question = "Black smoke rises from the floor of the sea, and things crowd round it to keep warm. Would you?"
-text = "Set a vent turbine within 2 blocks of a black chimney: it makes 300,000 W, day and night, and turbines at one vent share. Build a closed room beside it with a habitat air unit in it. The unit pumps the room dry and fills it with air. Go in and out by two doors, one always shut."
+text = "Set a vent turbine within 2 blocks of a black chimney: it makes 300,000 W, day and night, and turbines at one vent share. Build a closed room beside it with a habitat air unit in its wall and an oxygen tank in the unit. The unit pumps the room dry and fills it with air. Go in and out by two doors, one always shut."
 known_by = ["have:vent turbine"]
-points_at = [2, 1]
+points_at = ["ice-closes"]
 group = "machines"
-at = [1, 1]
+at = [2, 1]
 
 [[entry]]
 name = "ice-closes"

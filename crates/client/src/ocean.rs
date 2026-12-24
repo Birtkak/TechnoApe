@@ -12,14 +12,14 @@ use std::collections::HashMap;
 
 /// The fog per metre in that water, far clearer than Terra's, and the light that comes down into it.
 pub(crate) const FOG: f32 = 0.034;
-pub(crate) const LIGHT: f32 = 0.012;
+pub(crate) const LIGHT: f32 = 0.05;
 
 /// The edge of the cells of water a creature each may live in, m, how many of them round the eye are looked at, and how many are judged a frame.
 const CELL: f64 = 6.0;
 const CELLS: i32 = 6;
 const JUDGED: usize = 24;
 /// The share of the cells of water with a creature in them.
-const LIVES: f32 = 0.3;
+const LIVES: f32 = 0.42;
 /// How near the eye they let it come, m.
 const SHY: f64 = 4.5;
 /// Sparks a second round the eye, and how far from it, m.
@@ -181,11 +181,17 @@ impl App {
         };
         let (t, dt) = (self.world.time, self.ocean.passed(self.world.time));
         let (up, centre) = (phys::up(&self.world, eye), self.world.bodies[b].centre);
+        // (`deep=S`: a filmed stand has it come by S seconds in)
+        if self.args.0.get("deep").and_then(|s| s.parse().ok()).is_some_and(|s: f64| (s..s + dt).contains(&(t - self.time0))) {
+            self.ocean.film = true;
+        }
         self.large_one(b, eye, up, deep, dt);
         let hush = self.ocean.pass.as_ref().map(|p| (p.from + p.way * (p.gone - 12.0), ((t - p.since) / 5.0).min((STAYS_S + 6.0 - (t - p.since)) / 6.0).clamp(0.0, 1.0)));
         // the small ones, the nearest cells first judged
         let o = &mut self.ocean;
         let c = (eye / CELL).floor().as_ivec3();
+        // (all at once as one comes into the water: a millisecond or two, once)
+        let most = if o.homes.is_empty() { 160 } else { JUDGED };
         let (mut judged, mut show) = (0, Vec::new());
         for x in -CELLS..=CELLS {
             for y in -CELLS..=CELLS {
@@ -197,7 +203,7 @@ impl App {
                     }
                     let home = match o.homes.get(&(c + d)) {
                         Some(x) => *x,
-                        None if judged < JUDGED => {
+                        None if judged < most => {
                             judged += 1;
                             let p = ((c + d).as_dvec3() + 0.5) * CELL;
                             let home = free(&self.world, p, 2.2).then_some(p);
