@@ -1058,6 +1058,8 @@ pub struct World {
     pub meter: bool,
     /// The machine this client looks at, as the server last read it (`ToClient::Gauge`, [draft]); forgotten when the look leaves it.
     pub told_gauge: Option<(Block, crate::cooling::Gauge)>,
+    /// Why it stands still and the item that is about (`ToClient::Needs`); forgotten with it.
+    pub told_needs: Option<(Block, crate::factory::Why, u16)>,
     /// The shafts' parts that turn, and how fast (`shaft::level`), the same on the server and its clients.
     pub turning: FxMap<Block, u8>,
     /// What lies on the conveyors: the server's, and a client's copy of what is near it.

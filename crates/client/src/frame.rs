@@ -326,6 +326,7 @@ impl App {
         let mut view = View::new(p.pos, frustum_planes(vp), &self.world);
         let vp = Mat4::from_translation(Vec3::new(jit_ndc[0], jit_ndc[1], 0.0)) * vp;
         // (Telescope zoom: body drawn by screen size, `View::lod_dist`; set zoom not eased, so walked once.)
+        self.models.planes = Some(view.planes);
         view.zoom = if self.run == "play" && self.looking { self.glass } else { 1.0 };
         let mut draws: Vec<DrawChunk> = Vec::new();
         let mut reqs = Vec::new();
@@ -899,6 +900,8 @@ impl App {
                 let half = u64::from(kept.size[2]) * u64::from(kept.size[3]) * 8;
                 enc.clear_buffer(&gpu.sk_buf, u64::from(kept.size[1]) * 8, Some(half));
             }
+            // (reset also with nothing kept, or the last list would be traced for ever)
+            gpu.queue.write_buffer(&gpu.sk_asks, 0, bytemuck::cast_slice(&[0u32, 0, 1, 1]));
         }
         // a larger TLAS, a new wind map for the plants, or a map's or wind seas' buffer that grew: bound before this frame's passes (ADR 0111)
         let swayed = self.gpu.as_mut().unwrap().take_sway();
@@ -1470,16 +1473,6 @@ pub(crate) fn aurora_seen(planes: &[Vec4; 6], ctr: Vec3, rot: [Vec3; 3], sun: Ve
     false
 }
 
-/// A prospecting strike's answer (`ToClient::Prospect`), a chat line an ore ("Iron 200m EAST, 21m DOWN", `ore::Find::text`, drawn in
-/// the ore's own colour: `hud::chat_colour`); with nothing within `reach` m, that, and what to do.
-pub(crate) fn prospect_lines(ore: &str, reach: u32, finds: &[engine::ore::Find]) -> Vec<String> {
-    if finds.is_empty() {
-        let name = engine::ore::SOUGHT.iter().find(|s| s.gives == ore).map_or("ore".to_string(), |s| s.name.to_lowercase());
-        return vec![format!("No {name} within {reach}m. Walk on and strike again.")];
-    }
-    finds.iter().map(|f| f.text()).collect()
-}
-
 /// The sky's colour and the light's shares under dust of optical depth `tau` overhead (ADR 0339): (the sky,
 /// the sun's direct light, the sky's light). The sun's beam keeps exp(-tau); the sky's light, scattered on down through
 /// the dust, keeps exp(-tau / 2) and turns a brown grey of the sky's own brightness as the dust thickens.
@@ -1708,15 +1701,6 @@ mod tests {
         assert!(!super::view_complete(1, 0, 11), "a visible chunk still pending");
         assert!(!super::view_complete(0, 1, 11), "a ray-tracing build pending");
         assert!(!super::view_complete(0, 0, 10), "before the first walk");
-    }
-
-    #[test]
-    fn a_prospect_says_metres_and_ways() {
-        let find = |ore: &str, way, down| engine::ore::Find { ore: ore.into(), way, down, wet: false };
-        let two = [find("iron", Some((92, 200)), 21), find("coal", None, 9)];
-        assert_eq!(super::prospect_lines("", 1280, &two), ["Iron 200m EAST, 21m DOWN", "Coal 9m DOWN"]);
-        assert_eq!(super::prospect_lines("iron", 1280, &[]), ["No iron within 1280m. Walk on and strike again."]);
-        assert_eq!(super::prospect_lines("", 1280, &[]), ["No ore within 1280m. Walk on and strike again."]);
     }
 
     use super::*;

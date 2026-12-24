@@ -1,4 +1,4 @@
-//! Alarms from far factories ([draft], `engine::alarms`): a new one is said once in the chat, and the factory's key then goes there; those that stand are
+//! Alarms from far factories ([draft], `engine::alarms`): a new one is said once on a card, and the factory's key then goes there; those that stand are
 //! rows under their worlds in the map's Factory view, where a click goes there and a right click lets one go.
 use crate::menu::Menu;
 use crate::places::{Pick, Row, View, RED};
@@ -7,6 +7,7 @@ use crate::App;
 use engine::alarms::{Alarm, What};
 use engine::factory::Why;
 use engine::net::ToServer;
+use engine::notice::{Notice, Tone, TODO};
 use engine::world::Block;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -37,9 +38,12 @@ fn night(a: &Alarm) -> bool {
 /// What is said of `new`, the first by name: a title, and a line on what is behind it, how many more there are and the `key` that goes there.
 fn say(new: &[Alarm], name: &str, key: Option<String>) -> Option<(String, String)> {
     let a = new.first()?;
-    let more = (new.len() > 1).then(|| format!("And {} more on the map.", new.len() - 1));
+    let more = (new.len() > 1).then(|| format!("And {} more.", new.len() - 1));
     let why = a.because().map(|w| w[..1].to_uppercase() + &w[1..] + ".");
-    Some((a.says(name), [why, more, key.map(|k| format!("{k}: go there"))].into_iter().flatten().collect::<Vec<_>>().join(" ")))
+    let line = |parts: [&Option<String>; 3]| parts.into_iter().flatten().map(String::as_str).collect::<Vec<_>>().join(" ");
+    let go = key.map(|k| format!("{k}: go there"));
+    let all = line([&why, &more, &go]);
+    Some((a.says(name), if all.chars().count() <= TODO { all } else { line([&None, &more, &go]) }))
 }
 
 impl State {
@@ -76,9 +80,8 @@ impl App {
             let key = self.settings.binds[Act::Factory as usize].iter().flatten().next().map(|b| b.label());
             let said = say(&new, name, key);
             state.call = Some((*a, now));
-            // (the thread "Make every system clear to players" makes a card for this: `notice`; until then the chat's news)
-            if let Some((title, line)) = said {
-                self.note(format!("{title}. {line}"));
+            if let Some((title, todo)) = said {
+                self.notice(Notice::new(Tone::Care, "alarm", title, todo));
             }
         }
         self.alarms = state;
@@ -193,7 +196,7 @@ mod tests {
         let p = Some("P".to_string());
         let two = |a: &str, b: &str| Some((a.to_string(), b.to_string()));
         assert_eq!(say(&[dark(1)], "Mars", p.clone()), two("Mars has no power", "A generator is out of fuel. P: go there"));
-        assert_eq!(say(&[dark(1), dark(2), dark(3)], "Mars", None), two("Mars has no power", "A generator is out of fuel. And 2 more on the map."));
+        assert_eq!(say(&[dark(1), dark(2), dark(3)], "Mars", None), two("Mars has no power", "A generator is out of fuel. And 2 more."));
         assert_eq!(say(&[Alarm { why: Why::NoPower, ..dark(1) }], "Mars", p), two("Mars has no power", "P: go there"));
         assert_eq!(say(&[], "Mars", None), None);
     }

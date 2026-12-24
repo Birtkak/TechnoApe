@@ -303,8 +303,12 @@ impl App {
         }
         if let Some((m, (x, y))) = self.factory.mark.as_ref().filter(|m| m.body == b).and_then(|m| Some((m, at(m.rel)?))) {
             hud::brackets(p, [x - 12.0, y - 12.0, 24.0, 24.0], 7.0, true, [1.0; 4]);
-            p.rect(x + 16.0, y - 9.0, hud::text_width(&m.name) + 8.0, 20.0, [0.0, 0.0, 0.0, 0.7], 0);
-            p.text(x + 20.0, y - 7.0, &m.name, INK);
+            // (what over why, in the middle under it: beside it the panel would lie over the words)
+            for (k, s) in m.name.splitn(2, ": ").enumerate() {
+                let (w, y) = (hud::text_width(s), y + 16.0 + 20.0 * k as f32);
+                p.rect(x - w / 2.0 - 4.0, y, w + 8.0, 20.0, [0.0, 0.0, 0.0, 0.7], 0);
+                p.text((x - w / 2.0).round(), y + 2.0, s, INK);
+            }
         }
     }
 

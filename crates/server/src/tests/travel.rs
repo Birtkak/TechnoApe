@@ -23,7 +23,7 @@ fn goto_takes_a_player_to_the_bodies_and_the_sun() {
     assert!((d - SUN_VIEW).abs() < 0.1, "{d} sun radii away");
     let got: Vec<ToClient> = drain(&links[0]);
     for line in ["gone to the sun", "gone to Luna", "gone to Terra"] {
-        assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t == line)), "{line}");
+        assert!(got.iter().any(|m| m.told().is_some_and(|t| t == line)), "{line}");
     }
 }
 
@@ -40,7 +40,7 @@ fn erupt_between_two_worlds_answers() {
     for to in ["/erupt", "/erupt go"] {
         links[0].send(ToServer::Chat(to.into()));
         s.tick();
-        assert!(drain(&links[0]).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("nothing erupts"))), "{to}");
+        assert!(drain(&links[0]).iter().any(|m| m.told().is_some_and(|t| t.contains("nothing erupts"))), "{to}");
     }
 }
 
@@ -65,8 +65,8 @@ fn goto_a_place_stands_creative_on_the_ground_there() {
     assert!((r.length() - b.top(r.normalize())).abs() < 3.0, "on the ground: {}", r.length() - b.top(r.normalize()));
     assert!(!phys::inside(&s.world, &s.clients[0].phys));
     let got: Vec<ToClient> = drain(&links[0]);
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.starts_with("going to a place is creative's"))));
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.starts_with("gone to ") && t.ends_with("on Terra"))));
+    assert!(got.iter().any(|m| m.told().is_some_and(|t| t.starts_with("going to a place is creative's"))));
+    assert!(got.iter().any(|m| m.told().is_some_and(|t| t.starts_with("gone to ") && t.ends_with("on Terra"))));
 }
 
 /// What is let go in the giant's air sinks out of sight and is gone, and a dead player is told; nothing is poured there.
@@ -98,7 +98,7 @@ fn a_death_in_the_giants_air_takes_its_things_down() {
     drain(&l);
     wait(&mut s, 80.0);
     assert_eq!(pile(&s), None);
-    assert!(drain(&l).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("sank into Jupiter"))));
+    assert!(drain(&l).iter().any(|m| m.told().is_some_and(|t| t.contains("It sank into Jupiter"))));
     assert_eq!(s.item_ledger(), [], "what sank is booked as gone");
     l.send(ToServer::Chat("/playmode creative".into()));
     l.send(ToServer::Chat("/goto jupiter".into()));
@@ -129,12 +129,12 @@ fn goto_jupiter_sinks_into_its_clouds_and_saves() {
     let first = over(&s);
     wait(&mut s, 2.0);
     let got = drain(&c);
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t == "gone to Jupiter")), "{got:?}");
+    assert!(got.iter().any(|m| m.told().is_some_and(|t| t == "gone to Jupiter")), "{got:?}");
     assert!((250.0..310.0).contains(&first) && over(&s) < first - 50.0 && !s.clients[0].phys.on_ground, "{first} to {}", over(&s));
     wait(&mut s, 10.0);
     assert!(over(&s) < 0.0, "in the clouds: {}", over(&s));
     let got = drain(&c);
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.starts_with("Clouds of ammonia ice"))));
+    assert!(got.iter().any(|m| m.told().is_some_and(|t| t.starts_with("Clouds of ammonia ice"))));
     // nothing to dig or place: /place under the feet does nothing
     c.send(ToServer::Chat("/place stone".into()));
     s.tick();
@@ -172,7 +172,7 @@ fn a_suit_says_how_deep_an_ape_gets() {
             t += 0.5;
             last = s.world.deep_at(s.clients[0].phys.pos).map_or(0.0, |a| a.pa / 1e5);
         }
-        println!("{suit:?}: {t} s, {last:.1} bar, {:?}; {:?}", s.clients[0].vitals.dead, drain(&l).iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t.clone()) } else { None }).collect::<Vec<_>>());
+        println!("{suit:?}: {t} s, {last:.1} bar, {:?}; {:?}", s.clients[0].vitals.dead, drain(&l).iter().filter_map(|m| m.told()).collect::<Vec<_>>());
         deep.push((t, last));
     }
     assert!(deep[0].0 < 30.0 && deep[0].1 < 3.0, "{deep:?}");
@@ -214,7 +214,7 @@ fn goto_mars_waits_for_its_ground_off_the_tick_and_replays() {
     let mut s = t.join().unwrap();
     assert!(ended, "a tick waited on the global pool while Mars loaded");
     let got = drain(&c);
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t == "going to Mars: its ground is loading")), "{got:?}");
+    assert!(got.iter().any(|m| m.told().is_some_and(|t| t == "going to Mars: its ground is loading")), "{got:?}");
     // (the ground loads on its own thread, not the gated pool: a fast load can land within these ticks and send the
     // player on, so "waits" holds only while Mars is still out)
     assert!(s.world.loaded(2) || s.clients[0].phys.pos.distance(before) < 1.0, "the player waits where it was");
@@ -229,7 +229,7 @@ fn goto_mars_waits_for_its_ground_off_the_tick_and_replays() {
     }
     // (a fast load sends "gone" within the first ticks, in the drain above)
     let got: Vec<_> = got.into_iter().chain(drain(&c)).collect();
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t == "gone to Mars")), "{got:?}");
+    assert!(got.iter().any(|m| m.told().is_some_and(|t| t == "gone to Mars")), "{got:?}");
     let (w, me) = (&s.world, s.clients[0].phys);
     let m = &w.bodies[2];
     let over = (me.pos - m.centre).length() - m.top((me.pos - m.centre).normalize());
@@ -262,7 +262,7 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     c.send(ToServer::Chat("/goto callisto".into()));
     s.tick();
     let got = drain(&c);
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t == "going to Callisto: its ground is loading")) || s.world.loaded(4), "{got:?}");
+    assert!(got.iter().any(|m| m.told().is_some_and(|t| t == "going to Callisto: its ground is loading")) || s.world.loaded(4), "{got:?}");
     let t0 = std::time::Instant::now();
     while !s.world.loaded(4) {
         assert!(t0.elapsed().as_secs() < 120, "the icy moon never came in");
@@ -273,7 +273,7 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
         s.tick();
     }
     let got = drain(&c);
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t == "gone to Callisto")), "{got:?}");
+    assert!(got.iter().any(|m| m.told().is_some_and(|t| t == "gone to Callisto")), "{got:?}");
     let (w, me) = (&s.world, s.clients[0].phys);
     let b = &w.bodies[4];
     let over = (me.pos - b.centre).length() - b.top((me.pos - b.centre).normalize());
@@ -301,7 +301,7 @@ fn goto_a_world_slow_to_make_says_to_try_again() {
     c.send(ToServer::Input(Input::default()));
     s.tick();
     let before = s.clients[0].phys.pos;
-    let said = |c: &Link<ToServer, ToClient>| drain(c).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>();
+    let said = |c: &Link<ToServer, ToClient>| drain(c).into_iter().filter_map(|m| m.told()).collect::<Vec<_>>();
     let late = "Pluto isn't made yet: try again in a couple of minutes";
     c.send(ToServer::Chat("/goto pluto".into()));
     s.tick();
@@ -414,12 +414,12 @@ fn a_body_that_cannot_be_loaded_lets_its_players_go() {
     for _ in 0..3 {
         s.tick();
     }
-    let said: Vec<String> = drain(&c).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+    let said: Vec<String> = drain(&c).into_iter().filter_map(|m| m.told()).collect();
     assert_eq!(s.world.frame_at(s.clients[0].phys.pos), 0, "back at the spawn, not held: {said:?}");
     assert!(s.loads.gotos.is_empty() && said.iter().filter(|t| t.contains("Mars's ground cannot be loaded")).count() >= 2, "{said:?}");
     c.send(ToServer::Chat("/goto mars".into()));
     s.tick();
-    let said: Vec<String> = drain(&c).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+    let said: Vec<String> = drain(&c).into_iter().filter_map(|m| m.told()).collect();
     assert!(said.iter().any(|t| t.contains("Mars's ground cannot be loaded")) && s.loads.gotos.is_empty(), "{said:?}");
     for _ in 0..60 {
         s.tick();
@@ -459,7 +459,7 @@ fn nothing_is_changed_on_a_body_not_in_yet() {
     for seq in 1..=5 {
         assert!(got.contains(&ToClient::Done { seq, ok: false }), "{seq} refused: {:?}", got.iter().filter(|m| matches!(m, ToClient::Done { .. })).collect::<Vec<_>>());
     }
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("Mars's ground is not in yet"))), "told why");
+    assert!(got.iter().any(|m| m.told().is_some_and(|t| t.contains("Mars is still being made"))), "told why");
     assert!(s.world.edits.keys().all(|k| k.body != 2) && s.piles.keys().all(|b| b.0 != 2), "nothing left on the stub");
 }
 
@@ -545,7 +545,7 @@ fn goto_knows_the_bodies_by_name_only() {
     }
     links[0].send(ToServer::Chat("/help".into()));
     s.tick();
-    let a: Vec<String> = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+    let a: Vec<String> = drain(&links[0]).into_iter().filter_map(|m| m.told()).collect();
     assert!(a[0].starts_with("usage: /goto") && a[1].starts_with("usage: /goto"), "{a:?}");
     assert!(!a.iter().any(|l| l.contains("planet") || l.contains("moon")), "{a:?}");
     // the usage names this world's bodies, the help Mars too (a new world's)
@@ -751,7 +751,7 @@ fn a_ship_leaves_every_world_and_lands_on_it() {
         let secs = |t: usize| t / engine::net::TICK_HZ as usize;
         let high = |s: &Server| s.ships.first().and_then(|k| s.world.rigid.get(k.body)).map_or(0.0, |b| s.world.altitude(b.pos));
         let mut wrong = |s: &Server, what: &str| {
-            let said: Vec<String> = drain(c).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+            let said: Vec<String> = drain(c).into_iter().filter_map(|m| m.told()).collect();
             bad.borrow_mut().push(format!("{name}: {what}, {:.0} m up, {said:?}", high(s)));
         };
         // the player at the helm of the ship that stands there

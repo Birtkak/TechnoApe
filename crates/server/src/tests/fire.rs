@@ -191,7 +191,7 @@ fn a_campfire_needs_oxygen_to_light_and_to_burn() {
     light(&mut s, l, 0, at, true);
     assert!(!furnace_of(&s, at).burning(), "no fire in Luna's vacuum: {:?}", furnace_of(&s, at));
     assert_eq!(items::count(&s.clients[0].slots, ITEMS.named("tinder").unwrap()), 1, "the tinder kept");
-    assert!(drain(l).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("oxygen"))), "the player is told why");
+    assert!(drain(l).iter().any(|m| m.told().is_some_and(|t| t.contains("oxygen"))), "the player is told why");
 
     // Terra: a campfire in a sealed pocket of stone lights, then chokes
     let (mut s, links, at, _) = at_crucible(1);
@@ -307,7 +307,7 @@ fn ignite_sets_alight_what_burns_near_the_player() {
     let said = |s: &mut Server, line: &str| {
         l.send(ToServer::Chat(line.into()));
         s.tick();
-        drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("
+        drain(l).into_iter().filter_map(|m| m.told()).collect::<Vec<_>>().join("
 ")
     };
     assert!(said(&mut s, "/ignite 99").contains("usage: /ignite"));
@@ -610,7 +610,7 @@ fn an_ape_dies_of_air_burnt_too_far() {
     }
     let why = s.clients[0].vitals.dead.clone().unwrap();
     assert!(why.ends_with("suffocated in thin air") || why.ends_with("choked on carbon dioxide"), "{why}");
-    assert!(drain(&links[0]).iter().any(|m| matches!(m, ToClient::Chat(l) if l.contains(&why))), "told");
+    assert!(drain(&links[0]).iter().any(|m| m.told().is_some_and(|l| l.contains(&why))), "told");
 }
 
 /// ADR 0335: an ape shut in a stone room with a log burning breathes the room's own air: the fire takes its oxygen and

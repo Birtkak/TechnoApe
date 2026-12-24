@@ -47,15 +47,16 @@ impl Alarm {
         (self.item == 0 || known(self.item)) && if let What::Stopped(i) = self.what { known(i) } else { true }
     }
 
-    /// The trouble in plain words, on the body called `name`: "Mars has no power", "Luna's titanium ingot stopped".
+    /// The trouble in plain words, on the body called `name`: "Mars has no power", "Luna's titanium ingot stopped"; without its body where that does not
+    /// fit a card's title.
     pub fn says(&self, name: &str) -> String {
-        match self.what {
+        let s = match self.what {
             What::Dark => format!("{name} has no power"),
-            What::Partly if self.n == 1 => format!("1 machine on {name} has no power"),
-            What::Partly => format!("{} machines on {name} have no power", self.n),
+            What::Partly => format!("{name}: {} without power", self.n),
             What::Weak => format!("{name} has too little power"),
             What::Stopped(i) => format!("{name}'s {} stopped", ITEMS.name(i)),
-        }
+        };
+        if s.chars().count() <= crate::notice::TITLE { s } else { self.short() }
     }
 
     /// The same where its body is named already, short enough for a row.
@@ -64,7 +65,10 @@ impl Alarm {
             What::Dark => "No power".into(),
             What::Partly => format!("{} without power", self.n),
             What::Weak => "Too little power".into(),
-            What::Stopped(i) => format!("{} stopped", ITEMS.name(i)),
+            What::Stopped(i) => {
+                let n = ITEMS.name(i);
+                n.chars().take(1).flat_map(char::to_uppercase).chain(n.chars().skip(1)).chain(" stopped".chars()).collect()
+            }
         }
     }
 
@@ -113,10 +117,14 @@ mod tests {
         let a = Alarm { body: 2, what: What::Dark, why: Why::NoFuel, item: 0, n: 9, at: Block { body: 2, face: 0, pos: glam::IVec3::ZERO } };
         assert_eq!((a.says("Mars"), a.because().unwrap()), ("Mars has no power".into(), "a generator is out of fuel".into()));
         let one = Alarm { what: What::Partly, why: Why::NoPower, n: 1, ..a };
-        assert_eq!((one.says("Mars"), one.because()), ("1 machine on Mars has no power".into(), None));
+        assert_eq!((one.says("Mars"), one.because()), ("Mars: 1 without power".into(), None));
         assert_eq!(one.id(), a.id(), "a body's power is one trouble");
         let t = Alarm { what: What::Stopped(i("iron ingot")), why: Why::NoInput, item: i("bog iron"), ..a };
         assert_eq!((t.says("Luna"), t.because().unwrap()), ("Luna's iron ingot stopped".into(), "it waits for bog iron".into()));
+        for i in crate::items::ITEMS.table() {
+            let t = Alarm { what: What::Stopped(i.0), ..a }.says("Callisto");
+            assert!(t.chars().count() <= crate::notice::TITLE + 8, "{t}");
+        }
         assert!(t.id() != a.id() && t.fits() && !Alarm { item: u16::MAX, ..t }.fits());
     }
 }

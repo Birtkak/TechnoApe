@@ -32,7 +32,7 @@ fn run(s: &mut Server, seconds: f64) {
 }
 
 fn chat(l: &Link<ToServer, ToClient>) -> Vec<String> {
-    drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect()
+    drain(l).into_iter().filter_map(|m| m.told()).collect()
 }
 
 fn count(b: &Rigid, n: &str) -> usize {
@@ -117,7 +117,7 @@ fn the_cranes_build_a_ship_from_a_plan() {
     s.clients[0].phys.pos = r.to_world(floor.as_dvec3() + DVec3::new(0.5, 0.5, 1.02));
     s.touch(0, id, floor);
     let got = drain(&l);
-    let said: Vec<String> = got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t.clone()) } else { None }).collect();
+    let said: Vec<String> = got.iter().filter_map(|m| m.told()).collect();
     assert!(said.iter().any(|t| t.starts_with("The cranes build this ship") && t.contains("Put this in the elevator's hold")), "{said:?}");
     let told = got.iter().find_map(|m| if let ToClient::Slipway { body, dims, cells, .. } = m { Some((*body, *dims, cells.iter().filter(|m| **m != AIR).count())) } else { None });
     assert_eq!(told, Some((id, [24, 9, 9], ship.len())));

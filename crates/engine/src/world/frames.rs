@@ -173,6 +173,7 @@ impl World {
             told_boilers: Default::default(),
             told_cable: None,
             told_gauge: None,
+            told_needs: None,
             meter: false,
             turning: Default::default(),
             belts: Default::default(),

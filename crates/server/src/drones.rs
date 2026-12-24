@@ -4,6 +4,7 @@
 //! gas and snow round it run, and the pilot's body stays where it is. A body with a dock is loaded from the start (`lazy.rs`), so
 //! the base there runs with nobody on it.
 //! shortcut: where each drone hangs and its battery are not saved: after a load each waits full over its dock.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::drone::{self, Feed, Order, Told};
 
@@ -87,9 +88,9 @@ impl Server {
         let id = c.player.id;
         let free: Vec<PileKey> = self.drones.docks.iter().filter(|(_, c)| c.pilot.is_none_or(|p| p == id)).map(|d| *d.0).collect();
         let why = if self.elec.share(key(at)) < WORKS {
-            "The drone console is dark: it needs 150 W by wire"
+            "The drone console has no power: it needs 150 W by wire"
         } else if self.drones.docks.is_empty() {
-            "No camera drone answers: place a drone dock at a base, on this planet or another"
+            "No camera drone yet: place a drone dock at a base"
         } else if free.is_empty() {
             "Every camera drone is being flown"
         } else {
@@ -97,7 +98,7 @@ impl Server {
             let to = last.or_else(|| free.iter().find(|k| k.0 != at.body).copied()).unwrap_or(free[0]);
             return self.link_drone(i, Some(at), to);
         };
-        c.link.send(ToClient::Chat(why.into()));
+        c.tell(Notice::told(Tone::Care, "drone", why));
     }
 
     /// The number dock `k` has on the map (`ship::Place::id`).
@@ -130,9 +131,9 @@ impl Server {
         } else if near.is_empty() {
             "Stand by a drone console, or send up a relay satellite"
         } else {
-            "The drone console is dark: it needs 150 W by wire"
+            "The drone console has no power: it needs 150 W by wire"
         };
-        self.clients[i].link.send(ToClient::Chat(why.into()));
+        self.clients[i].tell(Notice::told(Tone::Care, "drone", why));
     }
 
     /// Client i flies the drone of dock `k` from console `at`, or over a relay satellite.

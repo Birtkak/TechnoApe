@@ -542,7 +542,7 @@ impl Bot {
                 // radiation's dose and the storms (Luna features 5, 6): nothing a bot reports yet
                 Recv::Msg(ToClient::Radiation { .. } | ToClient::DevHot(_)) => {}
                 // shafts turning (the first machines): nothing a bot sees
-                Recv::Msg(ToClient::Turning(_) | ToClient::Drone(_) | ToClient::Drones(_) | ToClient::Rovers { .. } | ToClient::Belts { .. } | ToClient::Robots { .. } | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_) | ToClient::Drill { .. } | ToClient::Findings(_) | ToClient::Screen { .. } | ToClient::Gauge { .. } | ToClient::Dials { .. } | ToClient::Alarm(_)) => {}
+                Recv::Msg(ToClient::Turning(_) | ToClient::Drone(_) | ToClient::Drones(_) | ToClient::Rovers { .. } | ToClient::Belts { .. } | ToClient::Robots { .. } | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_) | ToClient::Drill { .. } | ToClient::Findings(_) | ToClient::Screen { .. } | ToClient::Gauge { .. } | ToClient::Needs { .. } | ToClient::Dials { .. } | ToClient::Alarm(_)) => {}
                 // the looked-at cable's reading (ADR 0443), for the next report
                 Recv::Msg(ToClient::Cable { flow, limit, loss, heat, .. }) => self.cable = Some((flow, limit, loss, heat)),
                 Recv::Msg(ToClient::Prospect { reach, finds, .. }) => {
@@ -552,6 +552,7 @@ impl Bot {
                     self.notes.push(format!("{{\"bot\":{:?},\"prospect\":[{}],\"reach\":{reach},\"way\":{way}}}", self.name, heard.join(",")));
                     self.asking = None;
                 }
+                Recv::Msg(ToClient::Notice(n)) => self.notes.push(format!("{{\"bot\":{:?},\"notice\":{:?}}}", self.name, n.line())),
                 Recv::Msg(ToClient::Chat(t)) => self.notes.push(format!("{{\"bot\":{:?},\"chat\":{t:?}}}", self.name)),
                 Recv::Msg(ToClient::Water(v)) => {
                     if let Some(w) = self.world.as_mut() {

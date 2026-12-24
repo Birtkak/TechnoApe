@@ -3,6 +3,7 @@
 //! put it down block by block from the lowest up, out of the yard's store, `Stage::cranes` a second and one more for each builder robot that lies in
 //! the store. What the store lacks the elevator brings by itself out of its hold, no more of it than the plan takes. In creative it costs nothing.
 //! shortcut: one plan at a time in a yard; the robots are drawn going to and fro by the client, and are no bodies here.
+use engine::notice::{Notice, Tone};
 use super::*;
 use crate::robots::{listed, Plan, Want};
 use crate::yard::{berths, corner, own, store, take};
@@ -367,7 +368,7 @@ impl Server {
                 let near: Vec<usize> = self.lifters.yards.get(&k).and_then(|y| self.world.rigid.get(y.body)).map_or(Vec::new(), |r| {
                     (0..self.clients.len()).filter(|&i| { let l = r.to_local(self.clients[i].phys.pos); (l - l.clamp(DVec3::ZERO, r.dims.as_dvec3())).length() < TOLD }).collect()
                 });
-                near.into_iter().for_each(|i| self.clients[i].link.send(ToClient::Chat(line.clone())));
+                near.into_iter().for_each(|i| self.clients[i].tell(Notice::told(Tone::Info, "cranes", &line)));
             }
         }
     }

@@ -5,6 +5,7 @@
 //! stores' charge (saved, ADR 0438).
 //! shortcut: the machines are found again among the edits, as the crops are. A machine on a body that never loads
 //! waits, left out of every network.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::power::{self, At, Kind, Store, MACHINES};
 use engine::recipes::RECIPES;
@@ -986,7 +987,7 @@ impl Server {
         if at == c.look && c.look_span.is_none() || at.is_some_and(|b| !engine::edit::Shape::one(b).fits(&self.world)) {
             return;
         }
-        (c.look, c.look_span, c.told_cable, c.told_gauge) = (at, None, None, None);
+        (c.look, c.look_span, c.told_cable, c.told_gauge, c.told_needs) = (at, None, None, None, None);
         self.tell_cable(i);
     }
 
@@ -1001,7 +1002,7 @@ impl Server {
             return;
         }
         let c = &mut self.clients[i];
-        (c.look, c.look_span, c.told_cable, c.told_gauge) = (Some(a), Some((a, b)), None, None);
+        (c.look, c.look_span, c.told_cable, c.told_gauge, c.told_needs) = (Some(a), Some((a, b)), None, None, None);
         self.tell_cable(i);
     }
 
@@ -1068,6 +1069,13 @@ impl Server {
                 c.told_gauge = Some(g);
                 c.link.send(ToClient::Gauge { at, gauge: g });
             }
+        }
+        // (why it stands still, as the factory overview has it)
+        let why = self.stands_still(at);
+        let c = &mut self.clients[i];
+        if c.told_needs != why {
+            c.told_needs = why;
+            c.link.send(ToClient::Needs { at, why });
         }
         // (a machine, [draft]: what the meter reads of it, its watts now against its rating)
         let Some((f, l, loss, h)) = self.cable_flow(at).or_else(|| self.machine_flow(at).map(|(f, l)| (f, l, 0.0, 0.0))) else { return };
@@ -1194,13 +1202,13 @@ impl Server {
         if held.is_some_and(|s| ITEMS.named(power::COIL) == Some(s.item)) {
             let line = match self.clients[i].strung.take() {
                 Some(from) if from != at && power::is_pole(self.world.block(from)) => self.string(i, from, at),
-                Some(from) if from == at => "the line let go".to_string(),
+                Some(from) if from == at => "You let go of the line".to_string(),
                 _ => {
                     self.clients[i].strung = Some(at);
-                    "a line from this pole: use the coil on the next".to_string()
+                    "The line starts here: use the coil on the next pole".to_string()
                 }
             };
-            self.clients[i].link.send(ToClient::Chat(line));
+            self.clients[i].tell(Notice::told(Tone::Info, "line", &line));
         } else if items::tool(held).is_some_and(|t| t.kind.as_deref() == Some("pick")) {
             let n = self.unstring(at);
             self.give_coils(Some(i), at, n);
@@ -1254,7 +1262,7 @@ impl Server {
         self.elec.spans.remove(&pair);
         self.give_coils(Some(i), b, 1);
         self.spans_changed();
-        self.clients[i].link.send(ToClient::Chat("the line taken down".into()));
+        self.clients[i].tell(Notice::new(Tone::Good, "line", "The line is taken down", ""));
     }
 
     /// Whether `pieces` of a pole line ([draft]) would meet a player's box (not a spectator's) or an animal's.

@@ -134,7 +134,7 @@ fn a_vent_burns_its_own_area_and_no_more() {
         let at = &s.world.bodies[b];
         s.clients[0].phys.pos = at.centre + v.dir * (at.height(v.dir) + 40.0);
         (0..secs * 20).for_each(|_| s.tick());
-        let said: Vec<String> = drain(&c).into_iter().filter_map(|m| if let ToClient::Chat(l) = m { Some(l) } else { None }).collect();
+        let said: Vec<String> = drain(&c).into_iter().filter_map(|m| m.told()).collect();
         (said, s.world.vent_now(b, k).unwrap().1, s.world.block(inside), s.world.block(outside), s.world.bodies[b].melts().iter().filter(|m| m.dir == v.dir).count(), s.world.bodies[b].scars().iter().filter(|p| v.far(p.dir, body.radius) < v.reach).count())
     };
     let quiet = run(e.start - WARN_S - 5.0, 2);

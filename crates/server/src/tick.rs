@@ -1,4 +1,5 @@
 //! Server: one tick of the world, and a player's health and hunger after its physics step.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::radiation;
 
@@ -36,8 +37,10 @@ fn morning_fog(world: &World, w: &engine::weather::Weather, d: DVec3) -> f32 {
 }
 
 /// Where to go in a solar storm, aboard a ship or on the ground.
-fn storm_cover(ship: bool) -> &'static str {
-    if ship { "hide between full tanks or two walls" } else { "get under rock, 2 m or more" }
+/// A solar storm that is `on`, `secs` more, or comes in that time: where to hide from it, aboard a `ship` or on the ground.
+fn solar(on: bool, ship: bool, secs: u32) -> Notice {
+    let todo = if ship { "Hide between full tanks or two walls" } else { "Get 2 m under rock" };
+    Notice::new(Tone::Bad, "storm", if on { format!("Solar storm: {secs} s left") } else { format!("Solar storm in {secs} s") }, todo)
 }
 
 impl Server {
@@ -248,6 +251,7 @@ impl Server {
                 look_span: None,
                 told_cable: None,
                 told_gauge: None,
+                told_needs: None,
                 screen: None,
                 factory: None,
                 factory_told: 0,
@@ -730,7 +734,7 @@ impl Server {
                 c.sent_seat = c.seat;
                 c.link.send(ToClient::Seat(c.seat.map(|(s, t)| (s.to_array(), t.to_array()))));
             }
-            c.link.send(ToClient::You { step: c.acked, me: c.phys, time: self.world.time, warp: self.warp as f64, hunger: c.vitals.hunger, push: c.phys.push });
+            c.link.send(ToClient::You { step: c.acked, me: c.phys, time: self.world.time, warp: self.warp as f64, hunger: c.vitals.hunger, push: c.phys.push, beside: c.phys.beside });
         }
         // a death is an event (`Died`), and so is the pile its respawn lays (`Laid`, the Respawn arm)
         // shortcut: neither has an effect or a sound yet; one each when the developer asks for them
@@ -1132,12 +1136,14 @@ impl Server {
                     let b = &self.world.bodies[0];
                     let c = &b.craters()[k];
                     let d = b.dir(c.face as usize, c.at.0, c.at.1);
-                    let at = format!("the volcano at {:.3},{:.3},{:.3}", d.x, d.y, d.z);
-                    self.say(match stage {
-                        engine::world::Stage::Stirs => format!("{at} stirs: its chamber is near bursting"),
-                        engine::world::Stage::Erupts => format!("{at} erupts"),
-                        engine::world::Stage::Ends => format!("{at} is quiet again"),
-                    });
+                    let (tone, what) = match stage {
+                        engine::world::Stage::Stirs => (Tone::Care, "A volcano is about to erupt"),
+                        engine::world::Stage::Erupts => (Tone::Bad, "A volcano erupts"),
+                        engine::world::Stage::Ends => (Tone::Info, "The volcano is quiet again"),
+                    };
+                    for c in self.clients.iter().filter(|c| self.world.frame_at(c.phys.pos) == 0) {
+                        c.tell(Notice::new(tone, "volcano", what, format!("{} of you", engine::meteorites::way(b.centre, c.phys.pos, b.centre + d * b.radius))));
+                    }
                 }
                 let b = &self.world.bodies[0];
                 for (k, c) in b.craters().iter().enumerate() {
@@ -1344,14 +1350,9 @@ impl Server {
         };
         // (a server started or loaded in a phase does not say it: it was said when it began)
         let changed = self.storm_phase.is_some_and(|was| was != phase);
-        let line = changed.then(|| match phase {
-            0 => "The solar storm has passed".to_string(),
-            1 => format!("A solar storm reaches every airless world in {} s: get under rock, 2 m or more", told.map_or(0, |t| t.1)),
-            _ => "The solar storm is here: stay under rock".to_string(),
-        });
         self.storm_phase = Some(phase);
         // Dust storms (`duststorm`): the same, told to each player on their body
-        let dust: Vec<Option<String>> = (0..self.world.bodies.len())
+        let dust: Vec<Option<Notice>> = (0..self.world.bodies.len())
             .map(|b| {
                 use engine::duststorm::Storm;
                 let now = match engine::duststorm::at(&self.world, b, self.world.time) {
@@ -1362,15 +1363,15 @@ impl Server {
                 let was = self.dust_phase.insert(b, now.min(2))?;
                 let name = &self.world.bodies[b].name;
                 (was != now.min(2)).then(|| match now {
-                    0 => format!("The dust storm on {name} has settled"),
-                    1 => format!("The dust storm on {name} is here: solar panels go dark, and a suit's filters clog out in it"),
-                    s => format!("A dust storm comes over {name} in {} s: get under a roof", s - 1),
+                    0 => Notice::new(Tone::Good, "dust", format!("{name}'s dust storm is over"), ""),
+                    1 => Notice::new(Tone::Care, "dust", "The dust storm is here", "Stay under a roof. Solar panels stand still"),
+                    s => Notice::new(Tone::Care, "dust", format!("Dust storm in {} s", s - 1), "Get under a roof"),
                 })
             })
             .collect();
         for c in &self.clients {
             if let Some(line) = dust.get(self.world.nearest(c.phys.pos)).and_then(Option::as_ref) {
-                c.link.send(ToClient::Chat(line.clone()));
+                c.tell(line.clone());
             }
         }
         let hour = engine::sky::DAY / 24.0;
@@ -1413,7 +1414,7 @@ impl Server {
                     }
                     // (come out to where the storm bites, it is told anew)
                     if let Some((on, secs)) = told.filter(|_| !was && c.sky[1] > 0.01 && !changed) {
-                        c.link.send(ToClient::Chat(if on { format!("A solar storm is on out here, {secs} s left: {}", storm_cover(c.in_hull)) } else { format!("A solar storm comes out here in {secs} s: {}", storm_cover(c.in_hull)) }));
+                        c.tell(solar(on, c.in_hull, secs));
                     }
                 }
                 let worn = items::suit_worn(&c.slots).map_or(0.0, |(_, s)| s.shield);
@@ -1421,7 +1422,7 @@ impl Server {
                 // (told once on the way in, by what the open would give; again only after leaving them)
                 let open = c.belt * c.sky[1] * engine::sky::DAY;
                 if open > BELT_TOLD && !c.in_belt {
-                    c.link.send(ToClient::Chat(format!("You are in a giant planet's radiation belts: {} mSv an hour in the open. Two metres of rock or ice stop them, and a belt suit most of them", (open / 24.0).round())));
+                    c.tell(Notice::new(Tone::Bad, "belts", "Deadly radiation here", "Dig 2 m under rock or ice, or wear a belt suit"));
                 }
                 c.in_belt = open > if c.in_belt { 0.5 * BELT_TOLD } else { BELT_TOLD };
                 if c.aired && !c.in_hull {
@@ -1429,12 +1430,11 @@ impl Server {
                 }
                 c.rad_rate += c.glow;
                 let storm = told.filter(|_| c.sky[1] > 0.01);
-                if let Some(line) = line.as_ref().filter(|_| c.sky[1] > 0.01) {
-                    c.link.send(ToClient::Chat(match (phase, told) {
-                        (1, Some((_, secs))) if c.in_hull => format!("A solar storm reaches the ship in {secs} s: {}", storm_cover(true)),
-                        (2, _) if c.in_hull => format!("The solar storm is here: {}", storm_cover(true)),
-                        _ => line.clone(),
-                    }));
+                if changed && c.sky[1] > 0.01 {
+                    c.tell(match told {
+                        Some((on, secs)) => solar(on, c.in_hull, secs),
+                        None => Notice::new(Tone::Good, "storm", "The solar storm is over", ""),
+                    });
                 }
                 let shown = ((c.dose.msv * 10.0).round() as u32, (c.rad_rate * hour * 10.0).round() as u32, storm);
                 // about once a second while it changes (the players spread over it), at once on a change of phase
@@ -1738,7 +1738,7 @@ impl Server {
             if mark != 0 && !told.contains(&mark) {
                 told.push(mark);
                 if let Some(c) = self.clients.iter().find(|c| super::piles::mark_of(&c.player.name) == mark) {
-                    c.link.send(ToClient::Chat(format!("What you carried sank into {}: it is gone", self.world.bodies[body as usize].name)));
+                    c.tell(Notice::new(Tone::Bad, "sank", "What you carried is gone", format!("It sank into {}", self.world.bodies[body as usize].name)));
                 }
             }
         }
@@ -1955,7 +1955,7 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
             let bare = !c.aired && c.aboard.is_none();
             let holds = items::suit_worn(&c.slots).filter(|_| bare).map(|s| s.1.holds);
             for line in deeper(&mut c.deep, world, &air, holds) {
-                c.link.send(ToClient::Chat(line));
+                c.tell(Notice::told(Tone::Care, "deep", &line));
             }
         } else {
             c.deep = None;
@@ -2003,7 +2003,7 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
         deaths.extend(c.vitals.dead.clone());
     }
     if let Some(line) = c.air.thin(&harms).filter(|_| c.vitals.dead.is_none()) {
-        c.link.send(ToClient::Chat(line.into()));
+        c.tell(Notice::told(Tone::Bad, "air", line));
     }
     if c.vitals.breathe_air(&mut c.air, &harms, name) {
         deaths.extend(c.vitals.dead.clone());

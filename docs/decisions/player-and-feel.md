@@ -1139,6 +1139,22 @@ Amended by 0533: the list is back as the waypoint menu, opened from the map and 
 one and edits them, and the list adds New waypoint here (at your feet). And by One map (below): Edit and Delete stand on the
 waypoint's card, and the map's own list has the waypoints in place of the key to the menu.
 
+### One way to tell the player something ([draft], 2026-12-24)
+
+The developer: "every system to become more clear and concise that helps the player on what to do", since players of this game cannot search for a guide;
+"all the text for launch and prospecting gets dropped in the chat cluttered". Every text has one place, listed in
+[`../design/telling.md`](../design/telling.md):
+
+- **The chat** is for what players type, answers to commands, who joins or leaves, deaths and sleep. Nothing else writes to it.
+- **A card** (`engine::notice::Notice`, bottom left, three at most, 7 to 14 s) tells what just happened or why a press was refused: a title of at most 32
+  letters and one line of at most 60 on what to do. A card about the same subject replaces the old one. The opened chat keeps them to read back.
+- **The look-at panel** says what a machine that stands still needs next (`factory::Why::needs`), in the words the factory overview counts by.
+- **Prospecting** answers on one card: an arrow that turns as you do, and the distance counted down as you walk; the choice of ore is as before (0600).
+  The compass keeps the way as long as the card is followed, five minutes at most.
+- **A lift-off** speaks on its own panel only; those out of its hearing get one card.
+- Wire: `ToClient::Notice`, `ToClient::Needs`; PROTOCOL 0x7A_003B.
+- Alternatives rejected: a new screen of messages (the developer wants one map and few screens); shorter chat lines (they still push away what players say).
+
 ### One map for all that is far away (ADR 0608, 2026-12-23)
 
 The developer: "our map will be a screen with lots of usecases so the players doesn't need 10 million interfaces", and yes to "all of them" of the
@@ -1516,9 +1532,9 @@ Calm by rule: one line a trouble, said once, and only its root. It is no screen 
   Full is no trouble (`Why::rests`); a mine with nothing left is.
 - **The root alone:** what waits for an item that stopped on the same body has no line, nor has anything on a body with no power; it begins its own time once that one runs. Five lines a body at most.
 - A line goes 30 s after its trouble. A right click on it lets it go until the thing has worked again (`ToServer::Hush`).
-- The client says a new one once, when its machine is on another body or over 300 m off, and not again within 15 minutes; a night on solar panels once a session. For 30 s the factory's key (P) then
+- The client says a new one once, as a card (`Notice`, `Tone::Care`), when its machine is on another body or over 300 m off, and not again within 15 minutes; a night on solar panels once a session. For 30 s the factory's key (P) then
   goes there: into the player drone standing there, else the map close over the machine, which is marked in the world.
-- PROTOCOL 0x7A_003A (`ToServer::Hush`, `ToClient::Alarms`). Saved behind the flags' bit 0: the steady makers, the machines that had power and what was let go of, so a
+- PROTOCOL 0x7A_003C (`ToServer::Hush`, `ToClient::Alarms`). Saved behind the flags' bit 0: the steady makers, the machines that had power and what was let go of, so a
   factory that stood still at the end of a session says so in the next.
 Open: a network switched off on purpose is told once, as any without power; machines aboard ships; an alarm across bodies names what is missing, not that the rocket with it did not come (the cargo route says that itself).
 

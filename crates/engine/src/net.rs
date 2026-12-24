@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_003A;
+pub const PROTOCOL: u32 = 0x7A_003C;
 
 impl ToServer {
     /// This build's first message.
@@ -276,7 +276,7 @@ pub enum ToClient {
     /// `hunger`: the server's, exactly, after that step (ADR 0118): the client predicts it across its later steps
     /// with the same drain, so it refuses a sprint at the step the server will.
     /// `push`: `Player::push`, which the player's own bytes leave out.
-    You { step: u32, me: crate::phys::Player, time: f64, warp: f64, hunger: f64, push: glam::DVec3 },
+    You { step: u32, me: crate::phys::Player, time: f64, warp: f64, hunger: f64, push: glam::DVec3, beside: Option<u32> },
     /// This player's mode, slots (`items::SLOTS`) and bucket water (`liquid::U` a block), sent on join, change and
     /// after every `Items`. shortcut: whole list (under 40 slots), not deltas.
     Inventory { creative: bool, slots: Vec<crate::items::Slot>, water: u32 },
@@ -489,8 +489,24 @@ pub enum ToClient {
     /// Body `body`'s edits weigh `kg` over its generated ground (ADR 0661 a body's mass counts what is dug, `world::weight`).
     Mass { body: u16, kg: i64 },
     /// What is wrong in the factories of all bodies ([draft], `alarms`), a body's own together, its power first: all on join when there is any, and all
-    /// again on a change. Last variant.
+    /// again on a change.
     Alarms(Vec<crate::alarms::Alarm>),
+    /// Something happened, or a press did nothing: a card on the screen (`notice`), never a line of the chat.
+    Notice(crate::notice::Notice),
+    /// Why the machine this player looks at (`ToServer::Look`) stands still and the item it is about (0: none), None while it works; to
+    /// that player only, as it changes. Last variant.
+    Needs { at: Block, why: Option<(crate::factory::Why, u16)> },
+}
+
+impl ToClient {
+    /// The words this shows its player, whether as a line of the chat or as a card.
+    pub fn told(&self) -> Option<String> {
+        match self {
+            ToClient::Chat(t) => Some(t.clone()),
+            ToClient::Notice(n) => Some(n.line()),
+            _ => None,
+        }
+    }
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world

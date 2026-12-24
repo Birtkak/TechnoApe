@@ -3,6 +3,7 @@
 //! holds is kept in `chests` under a cell of its own (`rover::rack`), and goes with it. One standing on a ship's floor as it lifts off is
 //! lashed down there: it goes along, and stands where it stood when the ship settles.
 //! shortcut: rovers, players and animals pass through one another.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::rover::{self, Drive, Order, Seen, Stick};
 
@@ -139,7 +140,7 @@ impl Server {
         let d = Drive::at(&self.world, mid - up * 0.45 + ahead * short - nose * 0.5, nose);
         let taken = self.rovers.list.iter().any(|r| r.at.pos.distance(d.pos) < 2.0 * rover::WIDE);
         if BLOCKS.solid(self.world.block(over)) || taken || !rover::fits(&self.world, d.pos, d.fwd) {
-            c.link.send(ToClient::Chat("No room for a rover here: it is three blocks long and two wide".into()));
+            c.tell(Notice::new(Tone::Care, "rover", "No room for a rover", "It needs 3 by 2 free blocks"));
             return true;
         }
         let used = (st.payload as f64).clamp(0.0, rover::RANGE);
@@ -184,7 +185,7 @@ impl Server {
                 } else {
                     "Both seats are taken"
                 };
-                self.clients[i].link.send(ToClient::Chat(say.into()));
+                self.clients[i].tell(Notice::told(Tone::Care, "rover", say));
             }
             Order::Open(id) => {
                 let Some(k) = near(self, id) else { return };
@@ -202,7 +203,7 @@ impl Server {
                 } else {
                     return self.take_rover(i, k);
                 };
-                self.clients[i].link.send(ToClient::Chat(say.into()));
+                self.clients[i].tell(Notice::told(Tone::Care, "rover", say));
             }
             Order::Leave => {
                 if let Some(k) = self.rovers.list.iter().position(|r| r.seats.contains(&Some(me))) {
