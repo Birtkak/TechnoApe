@@ -45,15 +45,23 @@ struct View {
 @group(0) @binding(0) var<uniform> g: Globals;
 @group(1) @binding(0) var<storage, read> jets: array<Jet>;
 @group(1) @binding(1) var<uniform> view: View;
+// numbers by chance, one a texel, over and over (flame.rs `grain`)
+@group(1) @binding(2) var grain: texture_3d<f32>;
+@group(1) @binding(3) var smooth_s: sampler;
 @group(2) @binding(0) var gbuf: texture_2d<u32>;
 
-// the cells' edge and the farthest step, in radii of the bell
+// the cells' edge, in radii of the bell; the most steps through the jet, and through the blast, which is wide and even
 const CELL: f32 = 0.2;
 const STEPS: f32 = 40.0;
+const FEW: f32 = 20.0;
 // how fast the gas goes, radii a second
 const FLOW: f32 = 46.0;
 // how much a jet in a vacuum opens, radii a radius
 const OPENS: f32 = 0.42;
+// `grain`'s texels a side
+const GRAIN: f32 = 64.0;
+// how many times its thickness over the ground the blast can still be seen
+const FADES: f32 = 1.5;
 
 fn turn(b: u32, v: vec3f) -> vec3f {
     return g.bodies[b].rot0.xyz * v.x + g.bodies[b].rot1.xyz * v.y + g.bodies[b].rot2.xyz * v.z;
@@ -112,21 +120,11 @@ fn flame_vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O
     return o;
 }
 
-fn hash(p: vec3f) -> f32 {
-    var q = vec3u(vec3i(p)) * vec3u(1597334673u, 3812015801u, 2798796415u);
-    var h = q.x ^ q.y ^ q.z;
-    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
-    return f32((h >> 8u) & 65535u) / 65535.0;
-}
-// smooth noise, 0 to 1
+// smooth noise, 0 to 1: the sampler mixes the eight numbers round `p`, the ease is put in its place between them
 fn noise(p: vec3f) -> f32 {
     let i = floor(p);
-    var f = p - i;
-    f = f * f * (3.0 - 2.0 * f);
-    let e = vec2f(0.0, 1.0);
-    let a = mix(mix(hash(i + e.xxx), hash(i + e.yxx), f.x), mix(hash(i + e.xyx), hash(i + e.yyx), f.x), f.y);
-    let b = mix(mix(hash(i + e.xxy), hash(i + e.yxy), f.x), mix(hash(i + e.xyy), hash(i + e.yyy), f.x), f.y);
-    return mix(a, b, f.z);
+    let f = p - i;
+    return textureSampleLevel(grain, smooth_s, (i + 0.5 + f * f * (3.0 - 2.0 * f)) / GRAIN, 0.0).r;
 }
 
 // the gas at `p`, in radii from the mouth: its light a radius, and how much it hides
@@ -137,46 +135,68 @@ fn gas(j: Jet, p: vec3f) -> vec4f {
     // the blast over the ground: a sheet that runs outward from under the jet and is torn as it goes
     var sheet = 0.0;
     var hot = 0.0;
-    if (j.len > j.open) {
-        let out = blast(j);
+    // (noise is what costs: none is asked for where the gas is nothing whatever it says)
+    let out = blast(j);
+    if (j.len > j.open && rho < out && j.open - p.z < FADES * thick(rho, 1.0)) {
         let way = p.xy / max(rho, 0.1);
-        let n = noise(vec3f(way * 2.2 + j.seed, rho * 0.35 - t * FLOW * 0.30)) * 0.6 + noise(vec3f(way * 5.0 - j.seed, rho * 0.9 - t * FLOW * 0.45)) * 0.4;
-        let far = clamp(rho / max(out, 0.1), 0.0, 1.0);
-        let high = (j.open - p.z) / thick(rho, n);
-        let torn = 1.0 - far - 1.5 * (n - 0.30) * sqrt(far);
-        sheet = smoothstep(0.0, 0.45, torn) * exp(-high * high * 2.2) * min(out, 1.0) * 1.3 * (1.0 - smoothstep(0.8, 1.0, rho / max(out, 0.1)));
-        hot = clamp(torn * 1.1, 0.0, 1.0);
+        let far = rho / out;
+        var n = noise(vec3f(way * 2.2 + j.seed, rho * 0.35 - t * FLOW * 0.30)) * 0.6;
+        // (the finer noise only where the coarse leaves gas for it)
+        if (1.0 - far > 1.5 * (n - 0.30) * sqrt(far) && j.open - p.z < FADES * thick(rho, n + 0.4)) {
+            n += noise(vec3f(way * 5.0 - j.seed, rho * 0.9 - t * FLOW * 0.45)) * 0.4;
+            let high = (j.open - p.z) / thick(rho, n);
+            let torn = 1.0 - far - 1.5 * (n - 0.30) * sqrt(far);
+            sheet = smoothstep(0.0, 0.45, torn) * exp(-high * high * 2.2) * min(out, 1.0) * 1.3 * (1.0 - smoothstep(0.8, 1.0, far));
+            hot = clamp(torn * 1.1, 0.0, 1.0);
+        }
+    }
+    var c = vec3f(0.0);
+    var hides = sheet * 0.6;
+    if (sheet > 0.0) {
+        c = mix(mix(j.edge.rgb, j.mid.rgb, smoothstep(0.1, 0.6, hot)), j.hot.rgb, smoothstep(0.55, 1.05, hot) * 0.8) * sheet * 1.4;
     }
     // the jet: frayed by gas torn off its edge, in tongues that run down it, longer and looser further out
     let w = wide(j, max(p.z, 0.0));
+    // in the air it swells, then narrows to its end, in a vacuum it only thins out
+    let taper = mix(1.0, (1.0 + 0.9 * q) * (1.0 - 0.7 * q * q * q), j.air);
+    let frays = mix(0.25, mix(1.0, 1.7, j.air), sqrt(clamp(q, 0.0, 1.0)));
+    // (over the mouth there is only the blast)
+    if (p.z < -0.6 || q > 1.0 || rho > w * taper * (1.0 + 0.45 * frays)) { return vec4f(c * j.mid.w * 0.5, hides); }
     let loose = mix(1.0 + 0.15 * p.z, 1.0 + 0.6 * q, j.air);
     let big = noise(vec3f(p.xy * 1.1 / loose + j.seed, (p.z - t * FLOW) * 0.26));
     let small = noise(vec3f(p.xy * 2.6 / loose - j.seed, (p.z - t * FLOW * 0.8) * 0.7));
     let n = big * 0.6 + small * 0.4;
-    let fray = mix(0.25, mix(1.0, 1.7, j.air), sqrt(clamp(q, 0.0, 1.0))) * (n - 0.45);
-    // in the air it swells, then narrows to its end, in a vacuum it only thins out
-    let taper = mix(1.0, (1.0 + 0.9 * q) * (1.0 - 0.7 * q * q * q), j.air);
+    let fray = frays * (n - 0.45);
     let x = rho / (w * taper) + fray;
     let body = 1.0 - smoothstep(0.30, 1.0, x);
     // the same gas over a wider and wider cone
     let cone = p.z * OPENS;
     let thin = mix(1.0 / (1.0 + 0.55 * cone * cone + 0.5 * cone), 1.0, j.air);
     let left = smoothstep(0.0, mix(0.9, 0.35, j.air), 1.0 - q - mix(0.35, 0.55, j.air) * max(fray, 0.0));
-    // (over the mouth there is only the blast)
-    let mouth = step(-0.6, p.z);
-    let d = body * left * thin * mouth;
+    let d = body * left * thin;
     // the heart: whole at the bell, gone halfway out; in it, in air, the bright knots of a jet squeezed by that
     let far = p.z / (j.len * mix(0.30, 0.55, j.air));
-    let heart = (1.0 - smoothstep(0.10, 0.75, rho / max(1.0 - far, 0.02) + fray * 0.35)) * step(far, 1.0) * mix(0.55, 1.0, j.air) * mouth;
+    let heart = (1.0 - smoothstep(0.10, 0.75, rho / max(1.0 - far, 0.02) + fray * 0.35)) * step(far, 1.0) * mix(0.55, 1.0, j.air);
     let k = fract(p.z / 2.6 - 0.55) - 0.5;
     let knot = exp(-k * k * 38.0 - rho * rho * 7.0) * j.air * exp(-p.z * 0.13) * step(1.0, p.z) * step(q, 0.8);
     // how hot: white at the heart, its own colour round that, darker where it is torn and at its end
     let warm = clamp(body * 1.25 - 0.75 * q * j.air - 0.35 * max(fray, 0.0) + 0.1, 0.0, 1.0);
-    var c = mix(j.edge.rgb, j.mid.rgb, smoothstep(0.05, 0.55, warm));
-    c = mix(c, j.hot.rgb, smoothstep(0.6, 1.05, warm) * 0.75 * j.air);
-    c = c * d * mix(0.85, 1.5, j.air) + j.hot.rgb * (heart * 4.0 + knot * 5.0);
-    c += mix(mix(j.edge.rgb, j.mid.rgb, smoothstep(0.1, 0.6, hot)), j.hot.rgb, smoothstep(0.55, 1.05, hot) * 0.8) * sheet * 1.4;
-    return vec4f(c * j.mid.w * 0.5, d * mix(0.25, 1.1, j.air) + heart * 0.9 + sheet * 0.6);
+    var own = mix(j.edge.rgb, j.mid.rgb, smoothstep(0.05, 0.55, warm));
+    own = mix(own, j.hot.rgb, smoothstep(0.6, 1.05, warm) * 0.75 * j.air);
+    c += own * d * mix(0.85, 1.5, j.air) + j.hot.rgb * (heart * 4.0 + knot * 5.0);
+    hides += d * mix(0.25, 1.1, j.air) + heart * 0.9;
+    return vec4f(c * j.mid.w * 0.5, hides);
+}
+
+// where a ray from `e` along `d` (in it: `inv`, one through it) is within `r` of the jet's line and between `lo` and `hi` along it: nowhere, the second is the
+// smaller
+fn within(e: vec3f, d: vec3f, inv: f32, r: f32, lo: f32, hi: f32) -> vec2f {
+    let a = max(dot(d.xy, d.xy), 1e-9);
+    let b = dot(e.xy, d.xy) / a;
+    let h = b * b - (dot(e.xy, e.xy) - r * r) / a;
+    if (h <= 0.0) { return vec2f(1e9, -1e9); }
+    let z = (vec2f(lo, hi) - e.z) * inv;
+    return vec2f(max(-b - sqrt(h), min(z.x, z.y)), min(-b + sqrt(h), max(z.x, z.y)));
 }
 
 @fragment
@@ -200,11 +220,25 @@ fn flame_fs(o: Out) -> @location(0) vec4f {
     if (near >= till) { discard; }
     // (each pixel starts elsewhere in its first step, or the steps show as shells)
     let ign = fract(52.9829189 * fract(dot(floor(o.clip.xy), vec2f(0.06711056, 0.00583715))));
-    let step = max((till - near) / STEPS, CELL * 0.8);
-    var s = near + step * ign;
+    let fine = max((till - near) / STEPS, CELL * 0.8);
+    let coarse = max((till - near) / FEW, CELL * 0.8);
+    // most of the box is empty: only the jet and the blast are walked through
+    let out = blast(j);
+    let tube = within(e, d, inv.z, wide(j, min(j.len, j.open)) * mix(1.25, 2.0, j.air), -0.6, top.y);
+    var walk = tube;
+    if (j.len > j.open) {
+        let low = within(e, d, inv.z, out, j.open - FADES * thick(out, 1.0), top.y);
+        walk = vec2f(min(tube.x, low.x), max(tube.y, low.y));
+    }
+    near = max(near, walk.x);
+    till = min(till, walk.y);
+    var s = near + select(coarse, fine, near >= tube.x && near < tube.y) * ign;
     var light = vec3f(0.0);
     var left = 1.0;
     for (var k = 0; k < 41 && s < till && left > 0.02; k++) {
+        // (into the jet each pixel comes at its own place again)
+        var step = select(coarse, fine, s >= tube.x && s < tube.y);
+        if (s < tube.x) { step = min(coarse, tube.x + fine * ign - s); }
         let p = (floor((e + d * s) / CELL) + 0.5) * CELL;
         let f = gas(j, p);
         light += f.rgb * left * step;

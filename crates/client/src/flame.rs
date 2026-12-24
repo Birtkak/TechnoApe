@@ -8,6 +8,23 @@ pub(crate) const MOST: usize = 96;
 /// How long an engine's fire is, by its bell's radius.
 pub(crate) const LONG: f32 = 20.0;
 
+/// How many numbers a side `grain` has (flame.wgsl `GRAIN`).
+const GRAIN: u32 = 64;
+
+/// The numbers flame.wgsl's noise is made of, one a texel. They are kept in a texture because the graphics card mixes the eight round a place in one read;
+/// working them out from the place took most of a frame beside a pad.
+fn grain() -> Vec<u8> {
+    let mut x = 0x9e37_79b9u32;
+    let next = |_| {
+        // xorshift32
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        (x >> 24) as u8
+    };
+    (0..GRAIN.pow(3)).map(next).collect()
+}
+
 /// flame.wgsl's `Jet`, field for field.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -171,7 +188,7 @@ impl Gpu {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("flame"), source: wgpu::ShaderSource::Wgsl(include_str!("flame.wgsl").into()) });
         let both = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let buffer = |binding, ty| wgpu::BindGroupLayoutEntry { binding, visibility: both, ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None }, count: None };
-        let own = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("flame"), entries: &[buffer(0, wgpu::BufferBindingType::Storage { read_only: true }), buffer(1, wgpu::BufferBindingType::Uniform)] });
+        let own = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("flame"), entries: &[buffer(0, wgpu::BufferBindingType::Storage { read_only: true }), buffer(1, wgpu::BufferBindingType::Uniform), wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None }, wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None }] });
         let seen = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("flame seen"),
             entries: &[wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Uint, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None }],
@@ -194,7 +211,13 @@ impl Gpu {
         let buf = |label, size, usage| device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage: usage | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let jets = buf("flame", (MOST * std::mem::size_of::<Jet>()) as u64, wgpu::BufferUsages::STORAGE);
         let view = buf("flame view", 16, wgpu::BufferUsages::UNIFORM);
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("flame"), layout: &own, entries: &[wgpu::BindGroupEntry { binding: 0, resource: jets.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: view.as_entire_binding() }] });
+        let size = wgpu::Extent3d { width: GRAIN, height: GRAIN, depth_or_array_layers: GRAIN };
+        let tex = device.create_texture(&wgpu::TextureDescriptor { label: Some("flame grain"), size, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D3, format: wgpu::TextureFormat::R8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
+        g.queue.write_texture(tex.as_image_copy(), &grain(), wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(GRAIN), rows_per_image: Some(GRAIN) }, size);
+        let grain = tex.create_view(&Default::default());
+        let (again, linear) = (wgpu::AddressMode::Repeat, wgpu::FilterMode::Linear);
+        let smooth = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("flame grain"), address_mode_u: again, address_mode_v: again, address_mode_w: again, mag_filter: linear, min_filter: linear, ..Default::default() });
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("flame"), layout: &own, entries: &[wgpu::BindGroupEntry { binding: 0, resource: jets.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: view.as_entire_binding() }, wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&grain) }, wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&smooth) }] });
         Gpu { pipe, jets, view, group, seen }
     }
 }
@@ -258,5 +281,20 @@ mod tests {
     fn a_jet_is_as_the_shader_has_it() {
         assert_eq!((std::mem::size_of::<Jet>(), std::mem::offset_of!(Jet, dir), std::mem::offset_of!(Jet, hot)), (96, 16, 48));
         assert!(include_str!("flame.wgsl").contains(&format!("array<Body, {}>", crate::gpu::MAX_BODIES)));
+        assert!(include_str!("flame.wgsl").contains(&format!("const GRAIN: f32 = {GRAIN}.0;")));
+    }
+
+    /// The noise has every number about as often, and no row of it is the next one's.
+    #[test]
+    fn the_grain_is_even() {
+        let g = grain();
+        let n = GRAIN as usize;
+        assert_eq!(g.len(), n * n * n);
+        let mid = g.iter().map(|x| *x as f64).sum::<f64>() / g.len() as f64;
+        assert!((mid - 127.5).abs() < 1.0, "{mid}");
+        for off in [1, n, n * n] {
+            let far = g.iter().zip(&g[off..]).map(|(a, b)| (*a as f64 - *b as f64).abs()).sum::<f64>() / (g.len() - off) as f64;
+            assert!((far - 85.0).abs() < 2.0, "{off}: {far}");
+        }
     }
 }
