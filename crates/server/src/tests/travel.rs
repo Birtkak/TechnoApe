@@ -27,6 +27,23 @@ fn goto_takes_a_player_to_the_bodies_and_the_sun() {
     }
 }
 
+/// Between two worlds a player is in no body's frame: /erupt answers there, and the server goes on.
+#[test]
+fn erupt_between_two_worlds_answers() {
+    let (mut s, links) = server_with(1);
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    s.tick();
+    let x = |i: usize| s.world.pose(i, s.world.time).centre;
+    let (p, f) = s.world.locate(x(0).lerp(x(2), 0.5));
+    assert_eq!(f, engine::world::INERTIAL);
+    s.put(0, p, DVec3::X);
+    for to in ["/erupt", "/erupt go"] {
+        links[0].send(ToServer::Chat(to.into()));
+        s.tick();
+        assert!(drain(&links[0]).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("nothing erupts"))), "{to}");
+    }
+}
+
 /// /goto x,y,z (bugs/2026-11-25_20-15-07, a click on a place in the chat): creative stands on Terra's ground
 /// over that direction; survival stays.
 #[test]
