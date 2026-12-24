@@ -459,7 +459,7 @@ impl App {
             return;
         }
         if !self.globe_charted(b, d) {
-            self.note("That land is not charted yet: go and see it first".into());
+            self.notice(engine::notice::Notice::new(engine::notice::Tone::Care, "map", "That land is not charted yet", "Go and see it first"));
             return;
         }
         let body = &self.world.bodies[b];
@@ -887,7 +887,7 @@ impl App {
                 let at = self.me.pos;
                 let body = self.world.frame_at(at);
                 if body == INERTIAL {
-                    self.note("No waypoints out in space yet: land somewhere first".into());
+                    self.notice(engine::notice::Notice::new(engine::notice::Tone::Care, "waypoint", "No waypoints in space", "Land somewhere first"));
                 } else {
                     self.drop_waypoint(body, at - self.world.bodies[body].centre);
                     self.open_new_waypoint();

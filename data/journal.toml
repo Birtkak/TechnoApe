@@ -21,6 +21,8 @@
 # entry to each it `points_at`: place them so a line crosses no other node (leading right, or along a column).
 # `main = true` puts an entry on its age's main path (ADR 0408): a gold frame in the book, and a gold line between
 # two of them. The others are optional, framed in grey. A main entry should be led to by a main one.
+# `explains = ["<item>", ...]`: more blocks and items the text is about that tick nothing. G held on one opens this page. Every machine must be
+# in some page's `explains`, `known_by` or `icon` (a test).
 # `ends` and `begins` (together, the ages' names as shown): done in play, the entry ends that age and begins the next, and a pop-up
 # says so in the middle of the screen ([draft]; once per ape and world, as the ticks are kept).
 
@@ -884,6 +886,7 @@ question = "Red bauxite holds a light metal no fire can free."
 text = "Set a bronze pick to Aluminium: bauxite lies just under the ground. Crush it and wash it in the ore washer for alumina. Set it to Fluorite too, a purple crystal deep down. Crush that and cook 2 with 2 sulfuric acid and 1 alumina in a chemical reactor for cryolite. Build 23 bus casings round the smelter's interface and give it 100 kW: three diesel generators on two bus bars. It turns 8 alumina, 8 coke and 1 cryolite into 32 ingots."
 known_by = ["have:aluminium ingot", "have:alumina", "have:crushed bauxite", "have:aluminium plate", "have:cryolite", "have:crushed fluorite"]
 points_at = ["crystal-puller"]
+explains = ["aluminium smelter interface"]
 group = "metal"
 main = true
 at = [4, 1]
@@ -1390,6 +1393,7 @@ title = "Satellites"
 question = "What can see the whole planet at once?"
 text = "A survey satellite marks ore on the map, a mapping satellite uncovers it, a weather satellite warns of meteorites and solar storms, and a power satellite beams 15 kW to a rectenna on its side of the planet, day and night. Each works until its tanks are empty. Mission control sets the path: low sees little ore bodies in a narrow strip, high a wide strip and only big ones."
 known_by = ["have:survey satellite", "have:mapping satellite", "have:weather satellite", "have:power satellite", "have:relay satellite"]
+explains = ["mission control", "rectenna"]
 group = "space"
 at = [0, 2]
 main = true
@@ -1402,6 +1406,7 @@ title = "Space station"
 question = "Can you live where nothing holds you up?"
 text = "Launch a station module with a rocket: it stays in the sky over your gantry, with air inside. Each next module makes it longer. The yellow hatch in the floor takes you home. Lab capsules bring back crystals for better solar panels."
 known_by = ["have:station module", "have:space-grown crystal"]
+explains = ["crystal solar panel"]
 group = "space"
 at = [1, 2]
 main = true
@@ -1465,6 +1470,7 @@ question = "The rocket flies without you. What would carry you, and all you brin
 text = "The rocket works builds the engine, the cockpit and the fuel tanks. Start small: its Ponder page builds a ship with you that reaches Luna and comes home, with a cockpit, 1 engine, 23 tanks and 38 hull on launch pads. Fill it with 92 propellant canisters. Sit in the cockpit, press the map key (M), pick Luna, press Fly here and hold on."
 known_by = ["have:cockpit", "have:ship engine", "have:fuel tank"]
 points_at = ["luna-landing", "space-dangers"]
+explains = ["large fuel tank interface"]
 group = "space"
 main = true
 at = [3, 3]
@@ -1662,6 +1668,7 @@ text = "In the rocket works build 64 fusion casings, 32 rare earth magnets and 6
 [[entry]]
 name = "fusion-engine"
 age = "Luna"
+explains = ["fusion ship engine interface"]
 group = "space"
 at = [4, 3]
 main = true
@@ -2452,4 +2459,67 @@ title = "Wheels for other worlds"
 question = "Luna and Mars are wide, and a suit is slow. How do you get round?"
 text = "Craft a rover and put it down where three by two blocks are free. Use it to get in; a friend can take the other seat, and the crate on its back holds 27 stacks. It drives up one block, not two. The panel on its roof fills the battery in the sun, slowly, and a rover charger fills it in a minute and a half. Empty its crate to take it up again and carry it in a ship."
 known_by = ["have:rover", "have:rover charger"]
+group = "space"
+
+[[entry]]
+name = "electric-furnace"
+age = "electric"
+title = "Electric furnace"
+question = "Could a furnace run without coal?"
+text = "Bring a cable to it and put the ore in: it heats by wire, without fuel or lighting. It takes 3000 W and does all a bloomery does. Steel still needs the blast furnace."
+known_by = ["have:electric furnace"]
+group = "machines"
+
+[[entry]]
+name = "electric-motor"
+age = "electric"
+title = "Electric motor"
+question = "Could a wire turn a shaft?"
+text = "Put a motor at the end of a line of shafts and cable it in. One turns a crusher, the bellows and a conveyor at once, with no boiler near. It takes 1000 W while there is work."
+known_by = ["have:electric motor"]
+group = "power"
+
+[[entry]]
+name = "switch-and-breaker"
+age = "electric"
+title = "Switch and breaker"
+question = "One machine too many, and the cable burns. What stops that?"
+text = "Set a switch in a cable and right click it to cut the power behind it. A circuit breaker cuts it by itself above 20 kW, before a thick cable burns: take something off the line, then right click it to set it again."
+known_by = ["have:switch", "have:circuit breaker"]
+group = "power"
+
+[[entry]]
+name = "heat-and-fresh-air"
+age = "electric"
+title = "Heat and fresh air"
+question = "It freezes at night, and smoke hangs under the roof."
+text = "An electric heater warms the room it stands in, 2000 W. A vent fan set in a wall blows the air behind it out of its front, smoke and heat too, 200 W. Cable them in."
+known_by = ["have:electric heater", "have:vent fan"]
+group = "machines"
+
+[[entry]]
+name = "lift"
+age = "electric"
+title = "Lift"
+question = "Ladders are slow, and the mine goes deep."
+text = "Dig a shaft one block wide, put the lift at its foot and cable it in there. Use it to step on: it rides to the next floor up, or down when there is none. A floor is a solid block beside the shaft with room to stand. It takes 3000 W while it rides."
+known_by = ["have:lift"]
+group = "machines"
+
+[[entry]]
+name = "sorter"
+age = "electric"
+title = "Sorter"
+question = "Everything comes down one belt. Who sorts it?"
+text = "Put a sorter in a belt and use it with an item in hand: that item goes off its left side, the rest goes straight on. Set to nothing it shares what comes between the two ways, so a line of them feeds a row of machines."
+known_by = ["have:sorter"]
+group = "machines"
+
+[[entry]]
+name = "large-ship-engine"
+age = "space"
+title = "Large ship engine"
+question = "A big ship needs dozens of engines. Is there a bigger one?"
+text = "Its interface and engine frames come from the rocket works. Set the interface under your hull and fill the outline it shows with 26 frames, the top joined to the hull. One pushes as nine small engines do. Keep what burns away from under it."
+known_by = ["have:large ship engine interface", "have:engine frame"]
 group = "space"

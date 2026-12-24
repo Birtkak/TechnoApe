@@ -184,7 +184,7 @@ impl Server {
                 if moved > 0 { format!("the windmill stops; {moved} blocks found their place taken and were set beside it") } else { "the windmill stops".into() }
             }
             None => match self.start_mill(at, changed) {
-                Ok(m) => format!("the windmill turns: {} blades sweep {:.1} m across, {:.0} W at its best in the wind along it now", m.blades, m.radius * 2.0, power(m.wind.0, m.wind.1, m.wind.2, m.radius, m.blades)),
+                Ok(m) => format!("the windmill turns: {} blades, {:.0} W in the wind there is now", m.blades, power(m.wind.0, m.wind.1, m.wind.2, m.radius, m.blades)),
                 Err(e) => e,
             },
         };

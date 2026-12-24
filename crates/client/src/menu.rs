@@ -997,7 +997,7 @@ impl App {
                     let at = self.me.pos;
                     let body = self.world.frame_at(at);
                     if body == engine::world::INERTIAL {
-                        self.note("No waypoints out in space yet: land somewhere first".into());
+                        self.notice(engine::notice::Notice::new(engine::notice::Tone::Care, "waypoint", "No waypoints in space", "Land somewhere first"));
                     } else {
                         let n = self.waypoints.len();
                         self.drop_waypoint(body, at - self.world.bodies[body].centre);
@@ -1316,7 +1316,7 @@ impl App {
             let w = self.waypoints.remove(k);
             // (the next one has its place in the list now)
             self.globe.picked = None;
-            self.note(format!("{} removed", w.name));
+            self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "waypoint", format!("{} removed", w.name), ""));
             self.save_waypoints();
         }
     }

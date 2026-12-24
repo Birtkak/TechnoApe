@@ -61,9 +61,10 @@ fn clean(s: &str) -> String {
 }
 
 impl Notice {
-    /// A card of a line made elsewhere: its first sentence, or what stands before a colon, over the rest of it.
+    /// A card of a line made elsewhere: its first sentence, or if that is long for a title what stands before a colon, over the rest of it.
     pub fn told(tone: Tone, about: impl Into<String>, line: &str) -> Notice {
-        let cut = [". ", ": ", "; "].iter().filter_map(|s| line.find(s)).min();
+        let cut = line.find(". ").filter(|k| line[..*k].chars().count() <= TITLE);
+        let cut = cut.or_else(|| [". ", ": ", "; "].iter().filter_map(|s| line.find(s)).min());
         let (title, todo) = cut.map_or((line, ""), |k| (&line[..k], &line[k + 2..]));
         Notice::new(tone, about, clean(title), clean(todo))
     }
@@ -80,6 +81,8 @@ mod tests {
         assert_eq!(told("the line is full of oil"), two("The line is full of oil", ""));
         assert_eq!(told("Too low to fly by hand: the computer flies."), two("Too low to fly by hand", "The computer flies"));
         assert_eq!(told("Docked. No fuel here, it has 3.5 %. Bring some."), two("Docked", "No fuel here, it has 3.5 %. Bring some"));
+        assert_eq!(told("Luna: No map yet. Launch a luna probe first."), two("Luna: No map yet", "Launch a luna probe first"));
+        assert_eq!(told("No air: life support needs an oxygen tank. Wear a suit."), two("No air", "Life support needs an oxygen tank. Wear a suit"));
         assert_eq!(told(""), two("", ""));
     }
 }

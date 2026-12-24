@@ -1656,7 +1656,7 @@ impl App {
                 let on = !self.settings.on(S::Marks);
                 self.settings.set(S::Marks, on as u8 as f64);
                 self.save_settings();
-                self.note(if on { "waypoints shown".into() } else { "waypoints hidden".into() });
+                self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "waypoints", if on { "Waypoints shown" } else { "Waypoints hidden" }, ""));
             }
             // F10: the playtest menu, opened or closed (bugs/2026-11-11_13-12-42)
             "f10" if !self.texting() => self.set_menu(match self.menu {
@@ -1684,7 +1684,7 @@ impl App {
             }
             "fly" if self.creative => self.flying = !self.flying,
             "fly" if engine::items::drives(&self.inv).is_some() => self.flying = !self.flying && !self.me.on_ground,
-            "fly" if engine::items::suit_worn(&self.inv).is_some_and(|(_, s)| s.drive.is_some()) => self.note("The lunar armour is out of helium-3: use some from your hand".into()),
+            "fly" if engine::items::suit_worn(&self.inv).is_some_and(|(_, s)| s.drive.is_some()) => self.notice(engine::notice::Notice::new(engine::notice::Tone::Care, "armour", "Out of helium-3", "Use some from your hand to fill the lunar armour")),
             // (without either, two quick jumps are just that: a line about flying in the chat was noise)
             "fly" => {}
             // Q drops one of the stack in hand on the ground, Ctrl+Q all of it (bugs/2026-11-29_15-07-59), as the
@@ -1732,7 +1732,7 @@ impl App {
             "f8" => {
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
                 if self.clips.as_ref().is_some_and(|c| !c.save(format!("clips/{}.gif", sys::utc_stamp(now)))) {
-                    self.note("A clip is still being saved".into());
+                    self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "clip", "A clip is still being saved", "Wait a moment"));
                 }
             }
             // the screen as it is to screenshots/, and the camera to walk round with first (ADR 0625, `photo`)
@@ -3991,16 +3991,19 @@ impl App {
                     edit::Look::Fluid(_, _) => None,
                 }
             });
+            // (a machine that stands still: where to read how it works)
+            let stuck = matches!(l.what, edit::Look::Block(hit) if self.world.told_needs.is_some_and(|n| n.0 == hit));
+            let note = self.guide_key().filter(|_| stuck).map_or(l.note.clone(), |k| format!("{}, Hold {k}: how it works", l.note));
             match l.what {
                 edit::Look::Block(hit) => {
                     let m = l.item.and_then(|i| engine::items::ITEMS.get(i)).map_or_else(|| edit::turned_of(self.world.block(hit)), |d| d.look);
                     if let Some(d) = BLOCKS.get(m) {
                         let (colour, side, pattern) = crate::gpu::shown(d, season);
                         let pt = crate::gpu::painting(d);
-                        hud::looking_at(&mut paint, &l.name, colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], picture, &l.note, label_y);
+                        hud::looking_at(&mut paint, &l.name, colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], picture, &note, label_y);
                     } else if let Some(s) = picture {
                         // a thing whose item shows as no block after all: its own picture in the panel
-                        hud::looking_at(&mut paint, &l.name, [0.5; 3], [0.35; 3], 0, [None; 2], Some(s), &l.note, label_y);
+                        hud::looking_at(&mut paint, &l.name, [0.5; 3], [0.35; 3], 0, [None; 2], Some(s), &note, label_y);
                     }
                 }
                 edit::Look::Fluid(_, k) => {

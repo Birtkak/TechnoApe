@@ -1235,7 +1235,7 @@ impl Server {
                     return Ok(Plan { to: Some(Goal::Via(t as u16).code()), landing: false, short: format!("{time}, one stop"), say: self.storm_ahead(say, secs + 75.0) });
                 }
                 if reaches(s.craft.tank, at) {
-                    return Err(Not::new("Stop has no fuel", bring(y.is_some(), kind)));
+                    return Err(Not::new("No fuel at the station", bring(y.is_some(), kind)));
                 }
             }
             let full = ship::reach(&s.craft, s.craft.tank);

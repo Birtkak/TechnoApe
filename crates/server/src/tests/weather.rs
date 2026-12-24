@@ -227,7 +227,7 @@ fn an_eruption_on_the_server_comes_the_same_to_the_tick_twice() {
         let mut log = Vec::new();
         for _ in 0..120 * TICK_HZ as usize {
             s.tick();
-            log.extend(drain(&l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some((s.tick, t)) } else { None }));
+            log.extend(drain(&l).into_iter().filter_map(|m| Some((s.tick, m.told()?))));
             log.push((s.tick, format!("{} {}", s.world.water.erupted, s.world.water.total_of(lava))));
         }
         (log, s.world.water.all(), s.world.water.erupted)
@@ -235,7 +235,7 @@ fn an_eruption_on_the_server_comes_the_same_to_the_tick_twice() {
     let (a, b) = (run(), run());
     let said: Vec<&(u64, String)> = a.0.iter().filter(|l| !l.1.starts_with(|c: char| c.is_ascii_digit())).collect();
     eprintln!("{said:?}, {} m3 poured", a.2 as f64 / U as f64);
-    assert!(said.iter().any(|l| l.1.contains("chamber is full")) && said.iter().any(|l| l.1.ends_with("erupts")) && said.iter().any(|l| l.1.ends_with("quiet again")), "{said:?}");
+    assert!(said.iter().any(|l| l.1.contains("chamber is full")) && said.iter().any(|l| l.1.starts_with("A volcano erupts")) && said.iter().any(|l| l.1.starts_with("The volcano is quiet again")), "{said:?}");
     assert!(a.2 > 10 * U, "lava poured: {}", a.2);
     assert!(a == b, "the same eruption twice");
 }

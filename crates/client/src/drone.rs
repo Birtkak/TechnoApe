@@ -89,7 +89,7 @@ impl App {
             Told::Off(why) => {
                 self.drone = None;
                 if let Some(why) = why {
-                    self.note(why);
+                    self.notice(engine::notice::Notice::told(engine::notice::Tone::Care, "drone", &why));
                 }
             }
         }

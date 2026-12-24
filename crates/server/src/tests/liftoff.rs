@@ -71,7 +71,7 @@ fn a_tap_of_jump_counts_down_and_everyone_hears_of_the_first_flight() {
     let rose = s.world.altitude(s.clients[0].phys.pos) - h0;
     assert!((25.0..80.0).contains(&rose) && s.ships[0].flight.v.length() < 0.5, "clear of the pad it waits for its pilot: {rose} m");
     let (t, chat) = told(&l[1]);
-    assert!(counts(&t).is_empty() && t.iter().any(|t| matches!(t, Told::Off { .. })) && chat.iter().any(|c| c.starts_with("Lift-off!")), "{t:?} {chat:?}");
+    assert!(counts(&t).is_empty() && t.iter().any(|t| matches!(t, Told::Off { .. })) && chat.iter().any(|c| c.starts_with("Lift-off from Terra")), "{t:?} {chat:?}");
     // down, and up again: a hop is no news
     l[0].send(keys(false, true));
     for _ in 0..120 {

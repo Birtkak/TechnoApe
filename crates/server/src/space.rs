@@ -563,7 +563,7 @@ impl Server {
         }
         if let Ready::Lacks(_, why) = self.ready(b) {
             let (from, to) = (&self.world.bodies[b.body as usize].name, &self.world.bodies[self.bound_for(b) as usize].name);
-            self.announce(Notice::new(Tone::Care, format!("route:{from}:{to}"), format!("{from} to {to} has stopped"), format!("It needs {}", why.join(", "))));
+            self.announce(Notice::new(Tone::Care, format!("route:{from}:{to}"), format!("{from} to {to} has stopped"), format!("It needs {}", why.join(", ").to_lowercase())));
         }
     }
 

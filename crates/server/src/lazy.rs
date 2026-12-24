@@ -190,7 +190,8 @@ impl Server {
         self.loads.gotos.retain(|(id, to)| {
             let Some(b) = late(to) else { return true };
             if let Some(c) = clients.iter_mut().find(|c| c.player.id == *id) {
-                c.tell(Notice::told(Tone::Info, "world", &not_made(&world.bodies[b].name)));
+                // (an answer to what was typed: in the chat)
+                c.link.send(ToClient::Chat(not_made(&world.bodies[b].name)));
             }
             false
         });
