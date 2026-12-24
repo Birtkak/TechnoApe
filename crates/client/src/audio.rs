@@ -526,7 +526,7 @@ pub struct Clip {
     pub right: Option<Arc<[f32]>>,
 }
 
-/// A recording as samples. shortcut: WAV only (16 or 24 bit, float); compressed when music arrives.
+/// A recording as samples. shortcut: WAV only (16 or 24 bit, float); compress them when they weigh too much.
 fn wav(path: &Path) -> Result<Clip, String> {
     let mut r = hound::WavReader::open(path).map_err(|e| e.to_string())?;
     let spec = r.spec();
@@ -806,6 +806,8 @@ pub enum Msg {
     Clip { clip: Clip, reach: f32, bus: Bus, gain: f32, rel: Option<[f32; 3]>, dull: f32 },
     /// Every one-shot playing fades out (the Studio's Stop, and its next audition).
     Hush,
+    /// The music playing fades out over some seconds (the title is back, or `/music` starts another piece).
+    MusicOff,
     /// The sounds made again (a reload): what plays on plays out, a held row's new take fades in over its old.
     Bank(Arc<Bank>),
     /// The place the head is in (`room`): how much of the cave's reverb (0..1) and how big it is (metres).
@@ -958,7 +960,12 @@ struct Voice {
     wrap: bool,
     /// How wide a held row stands (Row::width): 0 one take in the middle, 1 a second take in the other ear.
     width: f32,
+    /// How fast `level` goes to `want`, a share a frame (`EASE`; the music's fade is slower).
+    ease: f32,
 }
+
+/// A change of loudness takes some 20 ms: no click.
+const EASE: f32 = 0.001;
 
 pub struct Mixer {
     rx: mpsc::Receiver<Msg>,
@@ -995,7 +1002,7 @@ impl Mixer {
                 } else if let (Some(c), true) = (self.bank.clips.get(row as usize).and_then(|c| c.first()), gain > 0.0 && self.voices.len() < VOICES) {
                     let bus = self.bank.rows[row as usize].bus as usize;
                     let width = self.bank.rows[row as usize].width;
-                    self.voices.push(Voice { clip: c.clone(), at: 0.0, step: (c.rate / self.rate) as f64, pan: [0.707; 2], lag: [0.0; 2], level: 0.0, want: gain, lp, z: [0.0; 2], bus, held: Some(row), wrap: true, width });
+                    self.voices.push(Voice { clip: c.clone(), at: 0.0, step: (c.rate / self.rate) as f64, pan: [0.707; 2], lag: [0.0; 2], level: 0.0, want: gain, lp, z: [0.0; 2], bus, held: Some(row), wrap: true, width, ease: EASE });
                 }
             }
             Msg::Play { row, take, gain, pitch, rel, dull } => {
@@ -1003,7 +1010,17 @@ impl Mixer {
                 let c = &self.bank.clips[row as usize];
                 self.start(c[take as usize % c.len()].clone(), r.reach, r.bus, gain, pitch, rel, dull);
             }
-            Msg::Clip { clip, reach, bus, gain, rel, dull } => self.start(clip, reach, bus, gain, 1.0, rel, dull),
+            Msg::Clip { clip, reach, bus, gain, rel, dull } => {
+                // samples with a right side of their own (a piece of music) are heard as they are, a side an ear
+                let wide = clip.right.is_some();
+                if self.start(clip, reach, bus, gain, 1.0, rel, dull) && wide {
+                    self.voices.last_mut().unwrap().width = 1.0;
+                }
+            }
+            Msg::MusicOff => {
+                let slow = 1.0 / (1.5 * self.rate);
+                self.voices.iter_mut().filter(|v| v.held.is_none() && v.bus == Bus::Music as usize).for_each(|v| (v.want, v.ease) = (0.0, slow));
+            }
             Msg::Hush => self.voices.iter_mut().filter(|v| v.held.is_none()).for_each(|v| v.want = 0.0),
             Msg::Room { wet, size } => {
                 self.room.want = wet.clamp(0.0, 1.0);
@@ -1036,9 +1053,9 @@ impl Mixer {
         }
     }
 
-    /// A one-shot voice for a take: where it is and how far, as `Msg::Play` says.
+    /// A one-shot voice for a take: where it is and how far, as `Msg::Play` says. False: too quiet to have one.
     #[allow(clippy::too_many_arguments)]
-    fn start(&mut self, c: Clip, reach: f32, bus: Bus, gain: f32, pitch: f32, rel: Option<[f32; 3]>, dull: f32) {
+    fn start(&mut self, c: Clip, reach: f32, bus: Bus, gain: f32, pitch: f32, rel: Option<[f32; 3]>, dull: f32) -> bool {
         let (mut pan, mut lag, mut gain, mut dull) = ([0.707; 2], [0.0; 2], gain, dull);
         if let Some(rel) = rel {
             let d = (rel[0] * rel[0] + rel[1] * rel[1] + rel[2] * rel[2]).sqrt().max(0.01);
@@ -1052,18 +1069,19 @@ impl Mixer {
             dull = dull.max(-z * 0.5);
         }
         if gain < 0.001 {
-            return;
+            return false;
         }
         if self.voices.len() == VOICES {
             // the quietest one-shot makes room, unless this one is quieter still
             let quiet = self.voices.iter().enumerate().filter(|(_, v)| v.held.is_none()).map(|(k, v)| (k, v.level)).min_by(|a, b| a.1.total_cmp(&b.1));
             match quiet {
                 Some((k, level)) if level < gain => drop(self.voices.swap_remove(k)),
-                _ => return,
+                _ => return false,
             }
         }
-        let v = Voice { step: (c.rate / self.rate * pitch) as f64, clip: c, at: 0.0, pan, lag, level: gain, want: gain, lp: self.lp(dull), z: [0.0; 2], bus: bus as usize, held: None, wrap: false, width: 0.0 };
+        let v = Voice { step: (c.rate / self.rate * pitch) as f64, clip: c, at: 0.0, pan, lag, level: gain, want: gain, lp: self.lp(dull), z: [0.0; 2], bus: bus as usize, held: None, wrap: false, width: 0.0, ease: EASE };
         self.voices.push(v);
+        true
     }
 
     /// Fills `out` (left and right in turn) with the next stretch of sound.
@@ -1106,7 +1124,7 @@ impl Mixer {
             // the world's sounds and the steps are in the cave; the interface and the music are in the head
             let send = wet && v.bus <= Bus::Steps as usize;
             for f in 0..frames {
-                v.level += (v.want - v.level) * 0.001;
+                v.level += (v.want - v.level) * v.ease;
                 for e in 0..2 {
                     let p = v.at - v.lag[e];
                     let a = sample(d, p);
@@ -1251,6 +1269,9 @@ fn card(rx: mpsc::Receiver<Msg>, rows: Vec<Row>, mut seen: Vec<(std::path::PathB
     Ok(())
 }
 
+/// A piece of music, left and right (`music::Track::piece`).
+type Piece = [Arc<[f32]>; 2];
+
 /// A bank made on the card's thread, waiting for the game's side to pass it on.
 type Fresh = Arc<Mutex<Option<Arc<Bank>>>>;
 
@@ -1322,7 +1343,11 @@ pub struct Audio {
     /// The background music (`music`): when the next piece is due, counted from `music_t0`, and a piece being made.
     music_next: music::Schedule,
     music_t0: std::time::Instant,
-    music_made: Option<mpsc::Receiver<Arc<[f32]>>>,
+    music_made: Option<mpsc::Receiver<Piece>>,
+    /// A piece was sent to the mixer since the music was last told to stop.
+    music_on: bool,
+    /// The pieces the mixer has or had: let go here, never on the card's thread (some 30 MB each).
+    music_kept: Vec<Piece>,
 }
 
 impl Audio {
@@ -1335,7 +1360,7 @@ impl Audio {
             eprintln!("[technoape] {e}");
         }
         // the far end is dropped: until a card is opened the messages go nowhere
-        Audio { tx: mpsc::channel().0, rows, stats: Arc::default(), played: BTreeMap::new(), held: BTreeMap::new(), seed: 0x2F6E2B1, levels: (-1.0, [0.0; 4]), last: Vec::new(), ear: [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z], carry: 1.0, dull: 0.0, open: false, device: 0, fresh: Fresh::default(), retry: std::time::Instant::now(), missing: Default::default(), seen, room: (0.0, 0.0), room_at: None, room_us: 0, music_next: music::Schedule::new(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos())), music_t0: std::time::Instant::now(), music_made: None }
+        Audio { tx: mpsc::channel().0, rows, stats: Arc::default(), played: BTreeMap::new(), held: BTreeMap::new(), seed: 0x2F6E2B1, levels: (-1.0, [0.0; 4]), last: Vec::new(), ear: [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z], carry: 1.0, dull: 0.0, open: false, device: 0, fresh: Fresh::default(), retry: std::time::Instant::now(), missing: Default::default(), seen, room: (0.0, 0.0), room_at: None, room_us: 0, music_next: music::Schedule::new(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos())), music_t0: std::time::Instant::now(), music_made: None, music_on: false, music_kept: Vec::new() }
     }
 
     /// Cave reverb: four times a second, `room`'s rays from `ear` through `solid`; the mixer is told on a change. None
@@ -1468,32 +1493,87 @@ impl Audio {
         let _ = self.tx.send(Msg::Clip { clip: Clip { data: samples.into(), rate: RATE, right: None }, reach, bus, gain: 1.0, rel, dull });
     }
 
-    /// Background music, each frame: `on` while in a world. A due piece is made on a worker (a minute of samples),
-    /// played on the music bus once ready; no card: only counted (`played`'s "music").
-    pub fn music(&mut self, on: bool) {
+    /// The world's music, each frame: `place` while in a world, None on the title and where nobody listens. A due piece is
+    /// made on a worker (a second or two of one core) and played on the music bus once ready; no card: only counted
+    /// (`played`'s "music").
+    pub fn music(&mut self, place: Option<music::Place>) {
+        let t = self.music_t0.elapsed().as_secs_f64();
+        // a piece the mixer is done with is freed on a thread of its own
+        if let Some(k) = self.music_kept.iter().position(|p| p.iter().all(|s| Arc::strong_count(s) == 1)) {
+            let old = self.music_kept.swap_remove(k);
+            let _ = std::thread::Builder::new().name("music".into()).spawn(move || drop(old));
+        }
+        let Some(place) = place else {
+            // (the title and the boot don't count: the first piece comes a minute or two into the world)
+            self.music_next.next = self.music_next.next.max(t + music::FIRST.0);
+            self.music_off();
+            return;
+        };
         if let Some(rx) = &self.music_made {
             match rx.try_recv() {
-                Ok(s) => {
-                    let _ = self.tx.send(Msg::Clip { clip: Clip { data: s, rate: RATE, right: None }, reach: 1.0, bus: Bus::Music, gain: music::GAIN, rel: None, dull: 0.0 });
-                    self.music_made = None;
+                Ok(piece) => {
+                    self.music_kept.push(piece.clone());
+                    let [left, right] = piece;
+                    let clip = Clip { data: left, rate: music::RATE, right: Some(right) };
+                    let _ = self.tx.send(Msg::Clip { clip, reach: 1.0, bus: Bus::Music, gain: music::GAIN, rel: None, dull: 0.0 });
+                    (self.music_made, self.music_on) = (None, true);
                 }
                 Err(mpsc::TryRecvError::Disconnected) => self.music_made = None,
                 Err(mpsc::TryRecvError::Empty) => {}
             }
         }
-        let t = self.music_t0.elapsed().as_secs_f64();
-        if !on {
-            // (the title and the boot don't count: the first piece comes a minute or two into the world)
-            self.music_next.next = self.music_next.next.max(t + music::FIRST.0);
+        self.music_next.at(&place, t);
+        if let Some(seed) = self.music_next.tick(t) {
+            *self.played.entry("music".into()).or_default() += 1;
+            self.make_music(seed, move |tracks| {
+                let (t, moon) = music::pick(tracks, &place);
+                (t.clone(), moon)
+            });
+        }
+    }
+
+    /// Stops the music that plays, softly, and drops a piece on its way.
+    fn music_off(&mut self) {
+        self.music_made = None;
+        if std::mem::take(&mut self.music_on) {
+            let _ = self.tx.send(Msg::MusicOff);
+        }
+    }
+
+    /// Makes a piece of the track `which` picks, on its own thread: the file is read there too.
+    fn make_music(&mut self, seed: u32, which: impl FnOnce(&[music::Track]) -> (music::Track, Option<String>) + Send + 'static) {
+        if !self.open {
             return;
         }
-        let Some(seed) = self.music_next.tick(t) else { return };
-        *self.played.entry("music".into()).or_default() += 1;
-        if self.open {
-            let (tx, rx) = mpsc::channel();
-            let _ = std::thread::Builder::new().name("music".into()).spawn(move || _ = tx.send(Arc::from(music::piece(seed))));
-            self.music_made = Some(rx);
-        }
+        let (tx, rx) = mpsc::channel();
+        let file = rows_file().with_file_name("music.toml");
+        let _ = std::thread::Builder::new().name("music".into()).spawn(move || {
+            let (track, moon) = which(&music::tracks(&file));
+            let _ = tx.send(track.piece(seed, moon.as_deref()).map(Arc::from));
+        });
+        self.music_made = Some(rx);
+    }
+
+    /// `/music <track or world>`, for the developer's ears: that piece now, in place of what plays; nothing named: the
+    /// track of `here`. What to say about it.
+    pub fn music_now(&mut self, name: &str, here: music::Place) -> String {
+        let tracks = music::tracks(&rows_file().with_file_name("music.toml"));
+        let names = || tracks.iter().map(|t| t.name()).collect::<Vec<_>>().join(", ");
+        let (track, moon) = if name.is_empty() {
+            music::pick(&tracks, &here)
+        } else if let Some(t) = tracks.iter().find(|t| t.name().eq_ignore_ascii_case(name)) {
+            (t, None)
+        } else if let Some(p) = music::Place::named(name) {
+            music::pick(&tracks, &p)
+        } else {
+            return format!("No music '{name}'. There is {}.", names());
+        };
+        let (track, said) = (track.clone(), format!("Music: {}", track.name()));
+        self.music_off();
+        let t = self.music_t0.elapsed().as_secs_f64();
+        let seed = self.music_next.now(t);
+        self.make_music(seed, move |_| (track, moon));
+        said
     }
 
     /// The volume sliders, each 0..1; sent on when they change.
@@ -2133,6 +2213,25 @@ mod tests {
         assert_eq!(next_take(&mut seed, 1, 0), 0, "one take is all there is");
         // (xorshift's fixed point of all ones gives the largest number `rand` can: still a take there is)
         assert!(next_take(&mut 0xFFFF_FFFFu32.clone(), 4, 0) < 4 && next_take(&mut 0xFFFF_FF00u32.clone(), 2, 0) == 1);
+    }
+
+    /// A piece of music keeps its two sides apart, and goes in seconds when it is told to, not at once and not never.
+    #[test]
+    fn music_has_two_sides_and_fades_away() {
+        let (tx, mut m, _) = mixer();
+        let side = |x: f32| -> Arc<[f32]> { vec![x; 24000 * 20].into() };
+        tx.send(Msg::Clip { clip: Clip { data: side(0.2), rate: music::RATE, right: Some(side(-0.1)) }, reach: 1.0, bus: Bus::Music, gain: 0.6, rel: None, dull: 0.0 }).unwrap();
+        let mut b = vec![0.0; 2 * 48000];
+        m.mix(&mut b);
+        let (l, r) = (b[2 * 40000], b[2 * 40000 + 1]);
+        assert!(l > 0.05 && r < -0.025 && (l / r + 2.0).abs() < 0.05, "left {l}, right {r}");
+        tx.send(Msg::MusicOff).unwrap();
+        m.mix(&mut b);
+        assert!(b[2 * 24000] > 0.5 * l, "still there half a second on: {}", b[2 * 24000]);
+        for _ in 0..14 {
+            m.mix(&mut b);
+        }
+        assert!(m.voices.is_empty() && b.iter().all(|s| s.abs() < 1e-3), "gone after some fifteen seconds");
     }
 
     /// Bugs 2026-11-11_12-55-41: the title plays music, not wind. In a loop, a decaying layer is a note.

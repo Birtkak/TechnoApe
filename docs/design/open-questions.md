@@ -110,4 +110,4 @@ The space age was built in one night from the developer's asks; these choices in
 - **What makes antimatter:** the developer is working it out (2026-12-23); not the Dyson swarm by default.
 
 Decided 2026-12-23: ships refuel at the space station (built, ADR 0588), and space gets its dangers (solar storms, meteor hits, hull
-leaks; `docs/plans/roadmap.md`, "In work").
+leaks; built, ADR 0610).

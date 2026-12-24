@@ -298,7 +298,8 @@ impl Server {
 
     /// How fit the open air at `p` is to breathe: 1 fine, 0 deadly or none.
     fn fit_air(&self, p: DVec3) -> f32 {
-        if self.world.over_air(p) > engine::world::AIR_TOP_M {
+        // (a gas planet's has no oxygen anywhere)
+        if self.world.over_air(p) > engine::world::AIR_TOP_M || self.world.deep_at(p).is_some() {
             return 0.0;
         }
         let at = self.world.block_at(p);

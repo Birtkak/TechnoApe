@@ -8,15 +8,21 @@ use glam::DVec3;
 const WALK: f64 = 4.3;
 
 /// Bird calls a second round the head. Inputs: `day` sun light 0..1; `temp` C; `rain` mm/h; `life` growing ground
-/// about, 0..1; `air` carry; `room` closedness (`audio::room`, 1 in a cave).
-pub fn birds(day: f32, temp: f32, rain: f32, life: f32, air: f32, room: f32) -> f32 {
-    let chorus = day + 1.5 * 4.0 * day * (1.0 - day);
+/// about, 0..1; `air` carry; `room` closedness (`audio::room`, 1 in a cave); `morning`: the light is growing, when they
+/// sing three times as much as in the evening's half light.
+pub fn birds(day: f32, morning: bool, temp: f32, rain: f32, life: f32, air: f32, room: f32) -> f32 {
+    let chorus = day + if morning { 2.4 } else { 0.8 } * 4.0 * day * (1.0 - day);
     0.2 * chorus * ramp(temp, 0.0, 8.0) * dry(rain) * life * air * (1.0 - room.clamp(0.0, 1.0))
 }
 
 /// The crickets' loudness (the held row `crickets`): warm nights over growing ground.
 pub fn crickets(day: f32, temp: f32, rain: f32, life: f32, air: f32, room: f32) -> f32 {
     0.5 * (1.0 - ramp(day, 0.1, 0.5)) * ramp(temp, 10.0, 18.0) * dry(rain) * life * air * (1.0 - room.clamp(0.0, 1.0))
+}
+
+/// Owl calls a second (the row `owl`): one or two a minute on a dry night over growing ground, frost or no frost.
+pub fn owls(day: f32, temp: f32, rain: f32, life: f32, air: f32, room: f32) -> f32 {
+    0.025 * (1.0 - ramp(day, 0.02, 0.2)) * ramp(temp, -12.0, -4.0) * dry(rain) * life * air * (1.0 - room.clamp(0.0, 1.0))
 }
 
 /// The monolith's hum (the held row `monolith.hum`), `off` m from its nearest side: whole at its foot, gone 400 m off by day and
@@ -83,6 +89,8 @@ pub enum Cell {
     Air,
     /// grass, a plant or leaves: what the wind rustles
     Plant,
+    /// ice of any kind (`icy`)
+    Ice,
     /// still water (a lake, the sea)
     Calm,
     /// a river's water
@@ -97,11 +105,13 @@ pub struct Near {
     pub calm: f64,
     pub lava: f64,
     pub plants: f32,
+    /// The share of the look that is ice: about a half on a plain of it.
+    pub ice: f32,
 }
 
 impl Default for Near {
     fn default() -> Near {
-        Near { flow: f64::MAX, calm: f64::MAX, lava: f64::MAX, plants: 0.0 }
+        Near { flow: f64::MAX, calm: f64::MAX, lava: f64::MAX, plants: 0.0, ice: 0.0 }
     }
 }
 
@@ -116,17 +126,17 @@ const HEIGHTS: [f64; 4] = [1.0, -1.0, -2.5, -5.0];
 /// each, plants to 10 m. The game takes a ring a frame (`Scan`); this is its test reference.
 #[cfg(test)]
 pub fn near(eye: DVec3, up: DVec3, fwd: DVec3, cell: &dyn Fn(DVec3) -> Cell) -> Near {
-    let (mut n, mut plants, mut looked) = (Near::default(), 0u32, 0u32);
+    let (mut n, mut seen, mut looked) = (Near::default(), [0u32; 2], 0u32);
     for k in 0..RINGS.len() {
-        ring(k, eye, up, fwd, cell, &mut n, &mut plants, &mut looked);
+        ring(k, eye, up, fwd, cell, &mut n, &mut seen, &mut looked);
     }
-    n.plants = plants as f32 / looked as f32;
+    [n.plants, n.ice] = seen.map(|s| s as f32 / looked as f32);
     n
 }
 
 /// One ring of `near` (the k-th of `RINGS`) into what is found so far.
 #[allow(clippy::too_many_arguments)]
-fn ring(k: usize, eye: DVec3, up: DVec3, fwd: DVec3, cell: &dyn Fn(DVec3) -> Cell, n: &mut Near, plants: &mut u32, looked: &mut u32) {
+fn ring(k: usize, eye: DVec3, up: DVec3, fwd: DVec3, cell: &dyn Fn(DVec3) -> Cell, n: &mut Near, seen: &mut [u32; 2], looked: &mut u32) {
     let (fwd, side) = level(fwd, up);
     let r = RINGS[k];
     let dirs = if k == 0 { 1 } else { 12 };
@@ -141,11 +151,12 @@ fn ring(k: usize, eye: DVec3, up: DVec3, fwd: DVec3, cell: &dyn Fn(DVec3) -> Cel
                 Cell::Flow => n.flow = n.flow.min(d),
                 Cell::Calm => n.calm = n.calm.min(d),
                 Cell::Lava => n.lava = n.lava.min(d),
-                Cell::Plant | Cell::Air => {}
+                Cell::Plant | Cell::Ice | Cell::Air => {}
             }
             if r <= 10.0 {
                 *looked += 1;
-                *plants += (c == Cell::Plant) as u32;
+                seen[0] += (c == Cell::Plant) as u32;
+                seen[1] += (c == Cell::Ice) as u32;
             }
         }
     }
@@ -156,7 +167,8 @@ fn ring(k: usize, eye: DVec3, up: DVec3, fwd: DVec3, cell: &dyn Fn(DVec3) -> Cel
 pub struct Scan {
     ring: usize,
     n: Near,
-    plants: u32,
+    /// plants and ice
+    seen: [u32; 2],
     looked: u32,
 }
 
@@ -170,9 +182,10 @@ impl Scan {
         if self.ring == 0 {
             *self = Scan::default();
         }
-        ring(self.ring, eye, up, fwd, cell, &mut self.n, &mut self.plants, &mut self.looked);
+        ring(self.ring, eye, up, fwd, cell, &mut self.n, &mut self.seen, &mut self.looked);
         self.ring = (self.ring + 1) % RINGS.len();
-        (self.ring == 0).then(|| Near { plants: self.plants as f32 / self.looked as f32, ..self.n })
+        let [plants, ice] = self.seen.map(|s| s as f32 / self.looked as f32);
+        (self.ring == 0).then_some(Near { plants, ice, ..self.n })
     }
 }
 
@@ -219,6 +232,59 @@ pub fn cave(depth: f64, covered: bool, room: f32) -> f32 {
     0.4 * ramp(depth as f32, 3.0, 12.0) * (0.6 + 0.4 * room.clamp(0.0, 1.0))
 }
 
+// --- the sounds of each place (2026-12-23): ice that works, rock that cools, winds of other airs, the suit ---
+
+/// Whether block `id` is ice, by its name (`ice`, `dusty ice`, and whatever ice a new world brings).
+pub fn icy(id: u16) -> bool {
+    static ICY: std::sync::LazyLock<std::collections::HashSet<u16>> =
+        std::sync::LazyLock::new(|| (0..=u16::MAX).filter(|&k| engine::blocks::BLOCKS.get(k).is_some_and(|d| d.name.split(' ').any(|w| w == "ice"))).collect());
+    ICY.contains(&id)
+}
+
+/// How fast the sun is coming or going, 0 to 1, from its light `day`: ice and rock work while they warm and cool.
+fn turning(day: f32) -> f32 {
+    4.0 * day * (1.0 - day)
+}
+
+/// Creaks and cracks of ice a second (`Near::ice`): one or two a minute on open ice, three times as many as the sun comes and
+/// goes. Under a roof of other blocks no less: it comes through the ground.
+pub fn ice(share: f32, day: f32) -> f32 {
+    0.022 * ramp(share, 0.08, 0.35) * (1.0 + 2.0 * turning(day))
+}
+
+/// Knocks of rock a second on a world without air, whose ground takes the sun's whole heat and loses it: one in some
+/// three minutes, one in twenty seconds at sunrise and sunset.
+pub fn settling(day: f32, ice: f32) -> f32 {
+    (0.005 + 0.045 * turning(day)) * (1.0 - ramp(ice, 0.08, 0.35))
+}
+
+/// Pebbles a second that come down in a cave (`cave`, as for its drips): one in a minute and a half deep down.
+pub fn pebbles(cave: f32) -> f32 {
+    0.011 * ramp(cave, 0.1, 0.3)
+}
+
+/// The pressure of the air at the ground of body `b`, Pa: as it is now where that is known (the server's side), else its row's.
+pub fn pressure(w: &engine::world::World, b: usize) -> Option<f64> {
+    w.gases.get(b).copied().flatten().or(w.rows.get(b)?.gases).map(|g| g.pa)
+}
+
+/// The held winds of airs that are not the home's, `[wind.thin, wind.deep]`: `pa` its pressure at the ground (none: no air), `gas`
+/// a giant's cloud tops, `left` the share of it left at this height, `dust` how thick a dust storm is, 0 to 1. A world
+/// about as thick as the home's has the home's own wind.
+pub fn far_winds(pa: Option<f64>, gas: bool, left: f32, dust: f32) -> [f32; 2] {
+    match pa {
+        _ if gas => [0.0, 0.45 * left],
+        Some(p) if p > 1e6 => [0.0, 0.2 * left],
+        Some(p) if (50.0..2e4).contains(&p) => [(0.14 + 0.6 * dust.clamp(0.0, 1.0)) * left, 0.0],
+        _ => [0.0; 2],
+    }
+}
+
+/// The suit's own air (the held row `suit.air`), for one who wears it: what is left to hear as the air outside goes.
+pub fn suit(worn: bool, air: f32) -> f32 {
+    if worn { 0.5 * (1.0 - air.clamp(0.0, 1.0)) } else { 0.0 }
+}
+
 /// Whether `was` to `now` places a fire (ADR 0117 `flame`): then plays `torch.light` with the place sound.
 pub fn lit(was: u16, now: u16) -> bool {
     // (not the spreading fire's own block: a forest fire would whoosh a cell at a time, the review)
@@ -235,6 +301,15 @@ pub fn call_row<'a>(voice: &'a str, growl: &'a str, act: u8, has: impl Fn(&str) 
     }
 }
 
+/// The sounds that come now and then from somewhere round about (`Ambience::far`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Far {
+    Owl,
+    Ice,
+    Rock,
+    Pebbles,
+}
+
 /// What the ambience keeps between frames.
 #[derive(Default)]
 pub struct Ambience {
@@ -248,6 +323,13 @@ pub struct Ambience {
     pub felt_at: f64,
     /// seconds to the next cave drip
     drip_next: f64,
+    /// seconds to the next owl, creak or crack of ice, knock of rock, and pebbles in a cave (`Far`)
+    far_next: [f64; 4],
+    /// the light at the last look and whether it was growing (`morning`)
+    light: f32,
+    growing: bool,
+    /// Whether the head is in a ship's shut cabin, and when that is looked at again, seconds.
+    pub cabin: (f64, bool),
     /// steps taken with a lantern in hand (`rattle`)
     steps: u32,
     /// Last look (`near`), cave depth (`cave`), aridity (`arid`), time taken (seconds), longest take (microseconds).
@@ -282,13 +364,41 @@ impl Ambience {
         Some(ear + (fwd * a.cos() + side * a.sin()) * d + up * (2.0 + 6.0 * self.rnd()))
     }
 
-    /// Whether an event at `rate`/s falls this frame (exponential wait in `next`, max 30 s; none the frame it wakes).
+    /// Whether the light `day` is growing; as it was while it stands still (a noon, a night, a stopped clock).
+    pub fn morning(&mut self, day: f32) -> bool {
+        if (day - self.light).abs() > 0.002 {
+            self.growing = day > self.light;
+            self.light = day;
+        }
+        self.growing
+    }
+
+    /// Whether a sound of `kind` at `rate`/s falls this frame, and where: `from` to `to` m off on the level, `high` m up.
+    #[allow(clippy::too_many_arguments)]
+    pub fn far(&mut self, kind: Far, rate: f32, dt: f64, ear: DVec3, up: DVec3, fwd: DVec3, (from, to): (f64, f64), high: f64) -> Option<DVec3> {
+        let mut next = self.far_next[kind as usize];
+        let due = self.due(&mut next, rate, dt);
+        self.far_next[kind as usize] = next;
+        due.then(|| {
+            let a = self.rnd() * std::f64::consts::TAU;
+            let (fwd, side) = level(fwd, up);
+            ear + (fwd * a.cos() + side * a.sin()) * (from + (to - from) * self.rnd()) + up * high
+        })
+    }
+
+    /// One in three ice sounds is a crack, the others creak.
+    pub fn cracks(&mut self) -> bool {
+        self.rnd() < 1.0 / 3.0
+    }
+
+    /// Whether an event at `rate`/s falls this frame (exponential wait in `next`; none the frame it wakes).
     fn due(&mut self, next: &mut f64, rate: f32, dt: f64) -> bool {
         if !(rate > 0.001) {
             *next = 0.0;
             return false;
         }
-        *next = next.min(30.0) - dt;
+        // (a wait drawn at a trickle is cut short once the rate is up; one of a rare sound is left whole)
+        *next = next.min((4.0 / rate as f64).max(30.0)) - dt;
         if *next > 0.0 {
             return false;
         }
@@ -344,17 +454,80 @@ mod tests {
     #[test]
     fn birds_by_day_crickets_by_night() {
         // a mild dry day in a wood: birds, no crickets; a warm night: crickets, few birds
-        assert!(birds(1.0, 15.0, 0.0, 1.0, 1.0, 0.0) > 0.15);
+        assert!(birds(1.0, true, 15.0, 0.0, 1.0, 1.0, 0.0) > 0.15);
         assert!(crickets(1.0, 22.0, 0.0, 1.0, 1.0, 0.0) < 0.01);
         assert!(crickets(0.0, 22.0, 0.0, 1.0, 1.0, 0.0) > 0.4);
-        assert!(birds(0.0, 22.0, 0.0, 1.0, 1.0, 0.0) < 0.01);
+        assert!(birds(0.0, true, 22.0, 0.0, 1.0, 1.0, 0.0) < 0.01);
         // the dawn sings more than noon
-        assert!(birds(0.5, 15.0, 0.0, 1.0, 1.0, 0.0) > birds(1.0, 15.0, 0.0, 1.0, 1.0, 0.0));
+        assert!(birds(0.5, true, 15.0, 0.0, 1.0, 1.0, 0.0) > birds(1.0, true, 15.0, 0.0, 1.0, 1.0, 0.0));
+    }
+
+    #[test]
+    fn the_morning_sings_more_than_the_evening() {
+        assert!(birds(0.5, true, 15.0, 0.0, 1.0, 1.0, 0.0) > 1.9 * birds(0.5, false, 15.0, 0.0, 1.0, 1.0, 0.0));
+        let mut a = Ambience::default();
+        let day = |k: i32| (0.5 - 0.5 * (k as f32 / 100.0 * std::f32::consts::TAU).cos()).clamp(0.0, 1.0);
+        let grows: Vec<bool> = (0..100).map(|k| a.morning(day(k))).collect();
+        assert!(grows[10] && grows[45] && !grows[55] && !grows[95]);
+        assert!(!a.morning(day(99)) && !a.morning(day(99)), "a stopped clock keeps what it was");
+    }
+
+    #[test]
+    fn owls_by_night_over_growing_ground() {
+        assert!(owls(0.0, 8.0, 0.0, 1.0, 1.0, 0.0) > 0.02);
+        assert!(owls(0.0, -20.0, 0.0, 1.0, 1.0, 0.0) == 0.0 && owls(1.0, 8.0, 0.0, 1.0, 1.0, 0.0) == 0.0);
+        assert!(owls(0.0, 8.0, 0.0, 0.0, 1.0, 0.0) == 0.0 && owls(0.0, 8.0, 0.0, 1.0, 0.0, 0.0) == 0.0 && owls(0.0, 8.0, 0.0, 1.0, 1.0, 1.0) == 0.0);
+    }
+
+    #[test]
+    fn ice_works_and_airless_rock_knocks_as_the_sun_turns() {
+        assert!(icy(engine::blocks::BLOCKS.id("ice")) && icy(engine::blocks::BLOCKS.id("dusty ice")));
+        assert!(!icy(engine::blocks::BLOCKS.id("stone")) && !icy(engine::blocks::AIR));
+        let plain = look(|p| if p.z < 0.0 { Cell::Ice } else { Cell::Air });
+        assert!((0.4..0.6).contains(&plain.ice) && plain.plants == 0.0, "{plain:?}");
+        assert!(ice(plain.ice, 1.0) > 0.02 && ice(plain.ice, 0.5) > 2.5 * ice(plain.ice, 1.0));
+        assert_eq!(ice(0.02, 0.5), 0.0, "a block of it in a wall is quiet");
+        assert!(settling(0.5, 0.0) > 5.0 * settling(1.0, 0.0) && settling(0.0, 0.0) > 0.0);
+        assert_eq!(settling(0.5, plain.ice), 0.0, "ice has its own");
+    }
+
+    #[test]
+    fn other_airs_have_their_own_winds() {
+        // (a client's own world, which no server fills the air of)
+        let w = engine::world::World::new(768, 256, 1);
+        assert_eq!((pressure(&w, 0), pressure(&w, 1), pressure(&w, usize::MAX)), (Some(101325.0), None, None), "Terra, Luna, nowhere");
+        let [thin, deep] = far_winds(Some(610.0), false, 1.0, 0.0);
+        assert!(thin > 0.1 && deep == 0.0, "Mars: a hiss");
+        assert!(far_winds(Some(610.0), false, 1.0, 1.0)[0] > 4.0 * thin, "a dust storm");
+        assert!(far_winds(Some(9.2e6), false, 1.0, 0.0)[1] > 0.15, "Venus");
+        assert!(far_winds(None, true, 1.0, 0.0)[1] > 0.4, "a giant");
+        assert_eq!((far_winds(Some(101325.0), false, 1.0, 0.0), far_winds(None, false, 1.0, 0.0), far_winds(Some(610.0), false, 0.0, 1.0)), ([0.0; 2], [0.0; 2], [0.0; 2]), "Terra, Luna, high over Mars");
+        assert!(suit(true, 0.0) > 0.4 && suit(true, 1.0) == 0.0 && suit(false, 0.0) == 0.0);
+    }
+
+    #[test]
+    fn far_sounds_come_at_their_rate_from_where_they_should() {
+        let (ear, up, fwd) = (DVec3::new(0.0, 0.0, 100.0), DVec3::Z, DVec3::X);
+        let mut a = Ambience::default();
+        let mut n = 0;
+        for _ in 0..30 * 3600 {
+            if let Some(p) = a.far(Far::Ice, 0.05, 1.0 / 30.0, ear, up, fwd, (12.0, 50.0), -1.6) {
+                let d = p - ear;
+                assert!((11.99..=50.01).contains(&(d - up * d.z).length()) && (d.z + 1.6).abs() < 1e-9);
+                n += 1;
+            }
+        }
+        // 3,600 s at 0.05 a second
+        assert!((130..230).contains(&n), "{n}");
+        // a rare one is rare: 50 hours at one in 200 s (it came every 28 s: the review)
+        let n = (0..180_000).filter(|_| a.far(Far::Rock, 0.005, 1.0, ear, up, fwd, (3.0, 18.0), -1.6).is_some()).count();
+        assert!((800..1050).contains(&n), "{n}");
+        assert!((0..9000).all(|_| a.far(Far::Owl, 0.0, 1.0 / 30.0, ear, up, fwd, (25.0, 60.0), 6.0).is_none()));
     }
 
     #[test]
     fn quiet_in_rain_cold_caves_space_and_barren_ground() {
-        let day = |temp, rain, life, air, room| birds(1.0, temp, rain, life, air, room);
+        let day = |temp, rain, life, air, room| birds(1.0, false, temp, rain, life, air, room);
         assert!(day(15.0, 6.0, 1.0, 1.0, 0.0) < 0.01, "rain");
         assert!(day(-5.0, 0.0, 1.0, 1.0, 0.0) < 0.01, "cold");
         assert!(day(15.0, 0.0, 0.0, 1.0, 0.0) < 0.01, "rock and sand");

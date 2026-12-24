@@ -1,0 +1,409 @@
+# An animal (Claude's, listed in data/drafts.txt), drawn by tools/paint_animals.py: its parts for its row
+# of data/creatures.toml, facing +z. Format: docs/design/studio-tools.md "Models".
+# Painted boxes at 32 px a metre (ADR 0116); the voxels stay empty.
+colours = ["dirt dark"]
+
+[[part]]
+name = "body"
+parent = ""
+at = [2, 2, 1]
+pivot = [2.0, 1.0, 3.0]
+box = [4, 4, 6]
+voxels = """
+....
+....
+....
+....
+....
+....
+
+....
+....
+....
+....
+....
+....
+
+....
+....
+....
+....
+....
+....
+
+....
+....
+....
+....
+....
+....
+"""
+
+[[part.boxes]]
+at = [3.5, 3.0, 2.0]
+size = [9, 10, 20]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.0, 4.0, 13.94]
+size = [10, 10, 8]
+uv = [100, 0]
+
+[[part.boxes]]
+at = [6.5, 12.6, 1.94]
+size = [3, 1, 18]
+uv = [58, 0]
+
+[[part]]
+name = "neck"
+parent = "body"
+at = [1, 2, 4]
+pivot = [1.0, 0.5, 1.25]
+box = [2, 3, 3]
+voxels = """
+..
+..
+..
+
+..
+..
+..
+
+..
+..
+..
+"""
+
+[[part.boxes]]
+at = [1.0, 1.0, 3.5]
+size = [6, 10, 6]
+turn = [24.0, 0.0, 0.0]
+uv = [136, 0]
+
+[[part]]
+name = "head"
+parent = "neck"
+at = [-1, 0, 0]
+pivot = [2.0, 2.25, 1.75]
+box = [4, 5, 5]
+voxels = """
+....
+....
+....
+....
+....
+
+....
+....
+....
+....
+....
+
+....
+....
+....
+....
+....
+
+....
+....
+....
+....
+....
+
+....
+....
+....
+....
+....
+"""
+
+[[part.boxes]]
+at = [5.0, 8.0, 6.5]
+size = [6, 6, 7]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [5.5, 7.4, 12.6]
+size = [5, 5, 4]
+uv = [64, 30]
+
+[[part.boxes]]
+at = [7.0, 3.4, 13.0]
+size = [2, 5, 2]
+turn = [8.0, 0.0, 0.0]
+uv = [134, 30]
+
+[[part.boxes]]
+at = [10.4, 11.0, 10.6]
+size = [1, 2, 2]
+uv = [232, 30]
+
+[[part.boxes]]
+at = [4.6, 10.94, 10.54]
+size = [1, 2, 2]
+uv = [238, 30]
+
+[[part.boxes]]
+at = [10.2, 10.0, 7.4]
+size = [4, 2, 2]
+turn = [0.0, 0.0, -18.0]
+uv = [244, 30]
+
+[[part.boxes]]
+at = [1.8, 10.0, 7.34]
+size = [4, 2, 2]
+turn = [0.0, 0.0, 18.0]
+uv = [0, 43]
+
+[[part.boxes]]
+at = [8.8, 13.0, 6.9]
+size = [2, 6, 3]
+turn = [-24.0, 0.0, -8.0]
+uv = [82, 30]
+
+[[part.boxes]]
+at = [9.5, 16.8, 2.2]
+size = [2, 3, 6]
+turn = [-14.0, 0.0, -8.0]
+uv = [92, 30]
+
+[[part.boxes]]
+at = [9.8, 14.4, 0.8]
+size = [2, 5, 2]
+turn = [18.0, 0.0, -8.0]
+uv = [142, 30]
+
+[[part.boxes]]
+at = [5.2, 13.0, 6.9]
+size = [2, 6, 3]
+turn = [-24.0, 0.0, 8.0]
+uv = [108, 30]
+
+[[part.boxes]]
+at = [4.5, 16.8, 2.2]
+size = [2, 3, 6]
+turn = [-14.0, 0.0, 8.0]
+uv = [118, 30]
+
+[[part.boxes]]
+at = [4.2, 14.4, 0.8]
+size = [2, 5, 2]
+turn = [18.0, 0.0, 8.0]
+uv = [150, 30]
+
+[[part]]
+name = "leg_fl"
+parent = "body"
+at = [2, -1, 4]
+pivot = [0.757, 2.0, 0.782]
+box = [2, 3, 2]
+voxels = """
+..
+..
+
+..
+..
+
+..
+..
+"""
+
+[[part.boxes]]
+at = [1.03, 1.5, 1.13]
+size = [4, 9, 4]
+uv = [226, 0]
+
+[[part]]
+name = "shin_fl"
+parent = "leg_fl"
+at = [0, -2, 0]
+pivot = [0.757, 2.5, 0.782]
+box = [2, 3, 2]
+voxels = """
+..
+..
+
+..
+..
+
+..
+..
+"""
+
+[[part.boxes]]
+at = [1.53, 4.0, 1.63]
+size = [3, 7, 3]
+uv = [16, 30]
+
+[[part.boxes]]
+at = [1.03, 3.94, 1.43]
+size = [4, 2, 4]
+uv = [168, 30]
+
+[[part]]
+name = "leg_fr"
+parent = "body"
+at = [0, -1, 4]
+pivot = [1.243, 2.0, 0.782]
+box = [2, 3, 2]
+voxels = """
+..
+..
+
+..
+..
+
+..
+..
+"""
+
+[[part.boxes]]
+at = [2.97, 1.5, 1.13]
+size = [4, 9, 4]
+uv = [0, 30]
+
+[[part]]
+name = "shin_fr"
+parent = "leg_fr"
+at = [0, -2, 0]
+pivot = [1.243, 2.5, 0.782]
+box = [2, 3, 2]
+voxels = """
+..
+..
+
+..
+..
+
+..
+..
+"""
+
+[[part.boxes]]
+at = [3.47, 4.0, 1.63]
+size = [3, 7, 3]
+uv = [28, 30]
+
+[[part.boxes]]
+at = [2.97, 3.94, 1.43]
+size = [4, 2, 4]
+uv = [184, 30]
+
+[[part]]
+name = "leg_bl"
+parent = "body"
+at = [2, -1, 0]
+pivot = [0.757, 2.0, 1.282]
+box = [2, 3, 2]
+voxels = """
+..
+..
+
+..
+..
+
+..
+..
+"""
+
+[[part.boxes]]
+at = [0.53, 1.5, 2.63]
+size = [5, 9, 5]
+uv = [160, 0]
+
+[[part]]
+name = "shin_bl"
+parent = "leg_bl"
+at = [0, -2, 0]
+pivot = [0.757, 2.5, 1.282]
+box = [2, 3, 2]
+voxels = """
+..
+..
+
+..
+..
+
+..
+..
+"""
+
+[[part.boxes]]
+at = [1.53, 4.0, 3.63]
+size = [3, 7, 3]
+uv = [40, 30]
+
+[[part.boxes]]
+at = [1.03, 3.94, 3.43]
+size = [4, 2, 4]
+uv = [200, 30]
+
+[[part]]
+name = "leg_br"
+parent = "body"
+at = [0, -1, 0]
+pivot = [1.243, 2.0, 1.282]
+box = [2, 3, 2]
+voxels = """
+..
+..
+
+..
+..
+
+..
+..
+"""
+
+[[part.boxes]]
+at = [2.47, 1.5, 2.63]
+size = [5, 9, 5]
+uv = [180, 0]
+
+[[part]]
+name = "shin_br"
+parent = "leg_br"
+at = [0, -2, 0]
+pivot = [1.243, 2.5, 1.282]
+box = [2, 3, 2]
+voxels = """
+..
+..
+
+..
+..
+
+..
+..
+"""
+
+[[part.boxes]]
+at = [3.47, 4.0, 3.63]
+size = [3, 7, 3]
+uv = [52, 30]
+
+[[part.boxes]]
+at = [2.97, 3.94, 3.43]
+size = [4, 2, 4]
+uv = [216, 30]
+
+[[part]]
+name = "tail"
+parent = "body"
+at = [1, 2, 0]
+pivot = [1.0, 1.0, 0.5]
+box = [2, 3, 1]
+voxels = """
+..
+
+..
+
+..
+"""
+
+[[part.boxes]]
+at = [2.5, 3.4, 0.4]
+size = [3, 5, 2]
+turn = [-28.0, 0.0, 0.0]
+uv = [158, 30]

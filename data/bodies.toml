@@ -30,6 +30,10 @@
 # radius being 1 - heat of the core's; `density` the crust's rock, the mantle's and the core's metal, kg/m3.
 # `[body.old]`: its `iron`, `density` and `weight_g` (the pull its rock was weighed with) in the worlds before real
 # gravity (generation 8, ADR 0180), where they were not its own. `sun_density` (the home's row): the sun's, kg/m3.
+# `[body.clouds]` (a gas body's; left out: even clouds of its `colour`): its cloud tops' look: `bands` 2 to 16 colours from the south pole to the north; `torn`
+# and `eddies` how much the wind tears and shades them (1 is Jupiter's); `ovals` a latitude for a row of white ovals; `polygon` the sides of
+# its north pole's jet; `storm` its great storm (`bodies::Storm`). `[[body.rings]]` (a gas body's): one a ring, from the inside
+# out: `inner` and `outer` in its radii, `depth` how much light it stops (its optical depth), `colour`, `grain` 0 even to 1 all ringlets.
 # `falls`: meteorites that fall on it by themselves in a year of the home's ([draft] the meteorite falls; 0 if left out:
 # none). The home's alone are made today (crates/server/src/tick.rs `sky_falls`).
 
@@ -131,8 +135,8 @@ mix = { co2 = 0.953, n2 = 0.026, ar = 0.019, o2 = 0.002 }
 # The gas giant (planet-model.md "Gas planets", step 6a; the working name is the developer's to change), in the
 # worlds of generation 6 on. Its size is a real giant's (the developer, 2026-11-18): 11 Terra radii (about 47 km)
 # and about 300 Terra masses, so 2.5 times her pull at the cloud tops. Gas has no blocks: no ground, generator,
-# stages or grid; the sky's shader draws it (shader_sky_fx.wgsl `giant`). Below the cloud tops is not built: they
-# hold a player as a floor (phys `blocked`) until the dive's run.
+# stages or grid; the sky's shader draws it (shader_sky_fx.wgsl `giant`), and near and in its clouds deep.wgsl. Its air is
+# real all the way down (`[body.deep]`, crates/engine/src/deep.rs): nothing holds a player but the metal at its bottom.
 [[body]]
 name = "Jupiter"
 parent = "sun"
@@ -153,6 +157,57 @@ heat = 0.9
 # the molecular gas's, again, and the fluid's (the core reckoned at the fluid's): a mean of 1114 kg/m3 (the real
 # one's 1326), so 300.7 Terra masses in 11 radii
 density = [500.0, 500.0, 1700.0]
+
+# its air (the Galileo probe's, 1995): 1 bar at -108 C at the cloud tops, hydrogen with a seventh of helium, no oxygen in it.
+# A gas planet's alone, and any gas planet's: Saturn, Uranus and Neptune need only their own numbers here.
+[body.deep]
+pa = 100000.0
+t = -108.0
+molar = 0.0023
+cp = 11600.0
+# its jets, from south to north (Cassini, 2000; the narrow ones near the poles left out): how fast the air goes east
+winds = [[-90.0, 0.0], [-70.0, 15.0], [-60.0, 35.0], [-52.0, 5.0], [-43.0, 40.0], [-39.0, -5.0], [-33.0, 30.0], [-27.0, 45.0], [-19.5, -60.0], [-7.0, 135.0], [0.0, 80.0], [7.0, 105.0], [17.5, -25.0], [23.7, 150.0], [31.0, -30.0], [35.0, 30.0], [39.0, -20.0], [48.0, 30.0], [56.0, -10.0], [66.0, 25.0], [90.0, 0.0]]
+gust = 14.0
+# the great red storm (the shader's oval is at the same place)
+storm = { at = [57.2958, -22.0], half = [9.17, 5.16], wind = 120.0 }
+
+# its three clouds: ammonia ice at the top, ammonium hydrosulphide, which is what is brown, and water, whose thunderstorms
+# tower half a kilometre
+[[body.deep.deck]]
+name = "ammonia ice"
+from = -60.0
+to = 170.0
+colour = [0.93, 0.86, 0.74]
+thick = 38.0
+cover = 0.72
+
+[[body.deep.deck]]
+name = "ammonium hydrosulphide"
+from = 420.0
+to = 640.0
+colour = [0.60, 0.36, 0.19]
+thick = 32.0
+cover = 0.62
+
+[[body.deep.deck]]
+name = "water"
+from = 900.0
+to = 1450.0
+colour = [0.62, 0.66, 0.72]
+thick = 30.0
+cover = 0.55
+lightning = true
+
+# its cloud tops: belts and zones of ochre, cream and rust, the great storm 22 degrees south and white ovals at 33
+[body.clouds]
+bands = [
+  [0.40, 0.38, 0.37], [0.52, 0.47, 0.42], [0.66, 0.51, 0.35], [0.88, 0.82, 0.69],
+  [0.63, 0.40, 0.25], [0.92, 0.86, 0.73], [0.55, 0.33, 0.21], [0.95, 0.90, 0.78],
+  [0.90, 0.79, 0.60], [0.50, 0.30, 0.20], [0.93, 0.87, 0.74], [0.66, 0.46, 0.30],
+  [0.86, 0.78, 0.64], [0.60, 0.48, 0.36], [0.51, 0.47, 0.42], [0.40, 0.38, 0.37],
+]
+ovals = -33.0
+storm = { at = [57.3, -22.0], size = [9.17, 5.16], eye = [0.80, 0.38, 0.22], arms = [0.55, 0.22, 0.14], collar = [0.95, 0.90, 0.82] }
 
 # The giant's icy moon (planet-model.md step 6c; the working name is the developer's to change), in the worlds of
 # generation 7 on: an old, dark, heavily cratered world of ice and rock, airless, its face to the giant, which hangs

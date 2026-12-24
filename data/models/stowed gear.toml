@@ -1,0 +1,13 @@
+# stowed gear (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre, in the iron ladder's paint:
+# nothing to be seen of it: what is drawn up into the block over it
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.5, 31.5, 15.5]
+size = [1, 1, 1]
+uv = [44, 35]

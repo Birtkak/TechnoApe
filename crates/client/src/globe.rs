@@ -163,9 +163,9 @@ fn alpine_rgb(z: f32, slope: f32) -> [f32; 3] {
     mix(mix(TURF, SCREE, up(turf)), SNOW, up(snow))
 }
 
-pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mode, sky: Option<&[engine::weather::Cell]>, dust: Option<&engine::world::Dust>, scars: &Scars) -> (Vec<u32>, f64) {
+pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mode, sky: Option<&Live>, dust: Option<&engine::world::Dust>, scars: &Scars) -> (Vec<u32>, f64) {
     let (w, h) = size;
-    let air = if mode.live() { Fields::of(sky) } else { Fields(None) };
+    let air = if mode.live() { Fields::of(sky) } else { Fields::of(None) };
     let heights = if mode == Mode::Height { let (lo, hi) = height_range(map); height_stops(lo, hi, !map.crust()) } else { Vec::new() };
     let m = map.m as usize;
     let grid = Grid::bare(m, 1.0);
@@ -359,10 +359,41 @@ pub fn height_stops(lo: f32, hi: f32, sea: bool) -> Vec<(f32, [f32; 3])> {
     s
 }
 
-/// The server's air column over unit direction `d` (`ToClient::Sky`'s cells, the climate's grid), None before any came.
-pub fn sky_at(sky: &[engine::weather::Cell], d: DVec3) -> Option<engine::weather::Cell> {
+/// The server's air column over unit direction `d` (`ToClient::Sky`'s cells or another planet's, the climate's grid), None before any came.
+pub fn sky_at<T: Copy>(sky: &[T], d: DVec3) -> Option<T> {
     let m = ((sky.len() / 6) as f64).sqrt().round() as usize;
-    (m > 0 && 6 * m * m == sky.len()).then(|| sky[Grid::bare(m, 1.0).locate(d) as usize])
+    engine::weather::is_grid(sky.len()).then(|| sky[Grid::bare(m, 1.0).locate(d) as usize])
+}
+
+/// Another planet's air as last told (`ToClient::FarSky`), for the map alone.
+#[derive(Default)]
+pub struct FarSky {
+    /// the body asked for (`ToServer::FarSky`)
+    pub asked: Option<u16>,
+    body: usize,
+    t: f64,
+    air: std::sync::Arc<Vec<engine::weather::Column>>,
+    stops: Stops,
+}
+impl FarSky {
+    pub fn take(&mut self, body: u16, t: f64, air: Vec<engine::weather::Column>) {
+        *self = FarSky { asked: self.asked, body: body as usize, t, stops: Stops::of(&air), air: air.into() };
+    }
+    /// Body `b`'s columns, the world time they landed and their ramps, once they are in.
+    pub fn of(&self, b: usize) -> Option<(&std::sync::Arc<Vec<engine::weather::Column>>, f64, &Stops)> {
+        (self.body == b && !self.air.is_empty()).then_some((&self.air, self.t, &self.stops))
+    }
+}
+
+/// What the map says of the air of a body whose wind or rain it has none to show of, by the body's row.
+pub fn no_air(row: &engine::bodies::Row) -> String {
+    if row.makeup.kind == engine::bodies::Kind::Gas {
+        format!("{}'s winds are not known", row.name)
+    } else if row.gases.is_some() {
+        format!("reading the air of {}...", row.name)
+    } else {
+        format!("no air on {}", row.name)
+    }
 }
 
 /// The colour of the picture in `mode` at the texel over direction `d`, ground `z` metres over the sea, of cell `c`.
@@ -375,8 +406,8 @@ fn field_colour(mode: Mode, map: &Map, c: usize, z: f32, d: DVec3, air: &Fields,
         Mode::Height => return ramp(heights, z),
         Mode::Rock => return rock_at(map, c).map_or(NONE, |r| ROCK[(r as usize).min(ROCK.len() - 1)]),
         Mode::Heat if dust.is_some() => return ramp(&DUST_HEAT, dust.unwrap().at(d) as f32),
-        Mode::Heat => air.get(d, 0).or_else(|| map.climate.as_ref().zip(map.air.as_ref()).map(|(cl, g)| cl.theta_at(g, d))).map_or(NONE, |t| ramp(&HEAT, t - cool())),
-        Mode::Wind => air.get(d, 3).zip(air.get(d, 4)).map_or(NONE, |(e, n)| ramp(&WIND, e.hypot(n))),
+        Mode::Heat => air.get(d, 0).or_else(|| map.climate.as_ref().zip(map.air.as_ref()).map(|(cl, g)| cl.theta_at(g, d))).map_or(NONE, |t| ramp(&air.1.heat, t - cool())),
+        Mode::Wind => air.get(d, 3).zip(air.get(d, 4)).map_or(NONE, |(e, n)| ramp(&air.1.wind, e.hypot(n))),
         Mode::Rain => {
             let rain = air.get(d, 1).or_else(|| map.climate.as_ref().zip(map.air.as_ref()).map(|(cl, g)| cl.at(g, d).2 / 24.0));
             match (rain, air.get(d, 2).unwrap_or(0.0)) {
@@ -390,17 +421,70 @@ fn field_colour(mode: Mode, map: &Map, c: usize, z: f32, d: DVec3, air: &Fields,
     if z < 0.0 && !map.crust() { rgb.map(|v| v * 0.8) } else { rgb }
 }
 
-/// The live air's fields (temperature C, rain mm/h, cover, wind east and north m/s) on its own grid, decoded once.
-struct Fields(Option<(Grid, [Vec<f32>; 5])>);
+/// The live air a picture is made of.
+#[derive(Clone)]
+pub enum Live {
+    /// the home planet's columns (`ToClient::Sky`)
+    Home(Vec<engine::weather::Cell>),
+    /// another planet's (`ToClient::FarSky`)
+    Far(std::sync::Arc<Vec<engine::weather::Column>>),
+}
+impl Live {
+    fn decoded(&self) -> Vec<(f32, f32, [f32; 2], f32, f32)> {
+        match self {
+            Live::Home(v) => v.iter().map(|&c| engine::weather::decode(c)).collect(),
+            Live::Far(v) => v.iter().map(|c| c.decode()).collect(),
+        }
+    }
+    /// The ramps its heat and wind are drawn on.
+    fn stops(&self) -> Stops {
+        if let Live::Far(v) = self { Stops::of(v) } else { Stops::default() }
+    }
+}
+
+/// The ramps of an air's heat and wind: Terra's own, or stretched over what another planet's air spans, so that Venus's few degrees at
+/// 460 C and her winds of a few decimetres a second show as Terra's do. The legend reads the same ones.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stops {
+    pub heat: Vec<(f32, [f32; 3])>,
+    pub wind: Vec<(f32, [f32; 3])>,
+}
+impl Default for Stops {
+    fn default() -> Stops {
+        Stops { heat: HEAT.to_vec(), wind: WIND.to_vec() }
+    }
+}
+/// The tops a wind ramp may have, m/s: the least that holds the fastest wind, so it stays the same from one step of the air to the next.
+const WIND_TOPS: [f32; 7] = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 15.0];
+impl Stops {
+    pub fn of(v: &[engine::weather::Column]) -> Stops {
+        let mut s = Stops::default();
+        let (lo, hi) = v.iter().map(|c| c.temp as f32 / 10.0).fold((f32::MAX, f32::MIN), |(a, b), t| (a.min(t), b.max(t)));
+        let (first, last) = (HEAT[0].0, HEAT[HEAT.len() - 1].0);
+        if lo <= hi && (lo < first || hi > last) {
+            // (its high ground some 20 K under its datum's)
+            let (lo, hi) = (((lo - 20.0) / 10.0).floor() * 10.0, (hi / 10.0).ceil() * 10.0);
+            s.heat.iter_mut().for_each(|x| x.0 = lo + (x.0 - first) / (last - first) * (hi - lo));
+        }
+        let fast = v.iter().map(|c| (c.wind[0] as f32).hypot(c.wind[1] as f32) / 1000.0).fold(0.0, f32::max);
+        let top = WIND_TOPS.into_iter().find(|t| fast <= *t).unwrap_or(15.0);
+        s.wind.iter_mut().for_each(|x| x.0 *= top / 15.0);
+        s
+    }
+}
+
+/// The live air's fields (temperature C, rain mm/h, cover, wind east and north m/s) on its own grid, decoded once, and its ramps.
+struct Fields(Option<(Grid, [Vec<f32>; 5])>, Stops);
 impl Fields {
-    fn of(sky: Option<&[engine::weather::Cell]>) -> Fields {
+    fn of(sky: Option<&Live>) -> Fields {
+        let stops = sky.map(Live::stops).unwrap_or_default();
         Fields(sky.and_then(|s| {
-            let m = ((s.len() / 6) as f64).sqrt().round() as usize;
-            (m > 0 && 6 * m * m == s.len()).then(|| {
-                let d: Vec<_> = s.iter().map(|&c| engine::weather::decode(c)).collect();
+            let d = s.decoded();
+            let m = ((d.len() / 6) as f64).sqrt().round() as usize;
+            engine::weather::is_grid(d.len()).then(|| {
                 (Grid::new(m, 1.0), [d.iter().map(|x| x.4).collect(), d.iter().map(|x| x.1).collect(), d.iter().map(|x| x.0).collect(), d.iter().map(|x| x.2[0]).collect(), d.iter().map(|x| x.2[1]).collect()])
             })
-        }))
+        }), stops)
     }
     fn get(&self, d: DVec3, k: usize) -> Option<f32> {
         let (g, f) = self.0.as_ref()?;
@@ -596,6 +680,7 @@ struct Made {
     stamp: f64,
     pic: (Vec<u32>, f64),
     range: (f32, f32),
+    vents: Vec<engine::vents::Vent>,
     map: std::sync::Arc<Map>,
 }
 
@@ -625,6 +710,8 @@ pub struct State {
     /// Each body's map as its last picture was made from, so a body not loaded (its bake on the worker) is drawn
     /// again in another mode.
     pub maps: Vec<Option<std::sync::Arc<Map>>>,
+    /// Each body's vents (`engine::vents`), from that map: their areas are marked from the start, whatever was charted.
+    pub vents: Vec<Vec<engine::vents::Vent>>,
     /// Each body's whole air and liquids as the server last told them (`ToClient::Totals`, ADR 0333).
     pub totals: Vec<engine::atmos::Totals>,
     /// Each body's picture as its worker made it, without the edits (`stain`), and its relief: its heights (the top
@@ -728,6 +815,7 @@ impl State {
             busy: vec![false; n],
             range: vec![(0.0, 0.0); n],
             maps: vec![None; n],
+            vents: vec![Vec::new(); n],
             totals: Vec::new(),
             bare: vec![Vec::new(); n],
             relief: vec![0.0; n],
@@ -815,7 +903,7 @@ impl State {
         }
     }
     /// Makes body b's picture again in the mode shown (`stale`), from its map and the air's columns then.
-    pub fn redraw(&mut self, b: usize, map: std::sync::Arc<Map>, sky: Option<Vec<engine::weather::Cell>>, dust: Option<engine::world::Dust>, stamp: f64) {
+    pub fn redraw(&mut self, b: usize, map: std::sync::Arc<Map>, sky: Option<Live>, dust: Option<engine::world::Dust>, stamp: f64) {
         let mode = self.mode.picture();
         self.make(b, mode, sky, dust, if mode.live() { stamp } else { 0.0 }, move || Some(map));
     }
@@ -831,7 +919,7 @@ impl State {
             }
         }
     }
-    fn make(&mut self, b: usize, mode: Mode, sky: Option<Vec<engine::weather::Cell>>, dust: Option<engine::world::Dust>, stamp: f64, map: impl FnOnce() -> Option<std::sync::Arc<Map>> + Send + 'static) {
+    fn make(&mut self, b: usize, mode: Mode, sky: Option<Live>, dust: Option<engine::world::Dust>, stamp: f64, map: impl FnOnce() -> Option<std::sync::Arc<Map>> + Send + 'static) {
         let Some(Some(slot)) = self.slots.get(b) else { return };
         let (size, zero, cap, tx) = (slot.pic_size, self.zeros[b], self.caps[b], self.pictures.0.clone());
         let scars = self.scars[b].clone();
@@ -842,10 +930,10 @@ impl State {
             if let Some(map) = map() {
                 // on two threads of its own: the global pool is the stream's meshing (the review of the finer picture)
                 let pic = match rayon::ThreadPoolBuilder::new().num_threads(2).build() {
-                    Ok(pool) => pool.install(|| picture(&map, zero, size, cap, mode, sky.as_deref(), dust.as_ref(), &scars)),
-                    Err(_) => picture(&map, zero, size, cap, mode, sky.as_deref(), dust.as_ref(), &scars),
+                    Ok(pool) => pool.install(|| picture(&map, zero, size, cap, mode, sky.as_ref(), dust.as_ref(), &scars)),
+                    Err(_) => picture(&map, zero, size, cap, mode, sky.as_ref(), dust.as_ref(), &scars),
                 };
-                let _ = tx.send(Made { b, mode, stamp, pic, range: height_range(&map), map });
+                let _ = tx.send(Made { b, mode, stamp, pic, range: height_range(&map), vents: if b > 0 { engine::vents::of(&map) } else { Vec::new() }, map });
             }
         });
     }
@@ -888,8 +976,8 @@ impl State {
     }
     /// A finished picture, if one came: its body (its texels: `shown`).
     pub fn take(&mut self) -> Option<usize> {
-        let Made { b, mode, stamp, pic: (p, relief), range, map } = self.pictures.1.try_recv().ok()?;
-        self.maps[b] = Some(map);
+        let Made { b, mode, stamp, pic: (p, relief), range, vents, map } = self.pictures.1.try_recv().ok()?;
+        (self.maps[b], self.vents[b]) = (Some(map), vents);
         // (over one of its own mode it goes unseen: the ground is where it was)
         self.uploads.insert(b, (0, self.ready(b, mode)));
         (self.got[b], self.relief[b], self.bare[b]) = (true, relief, p);
@@ -1803,7 +1891,7 @@ mod tests {
         assert!(!g.stale(b, 0.0), "not asked again while one is on a worker");
         // the picture begun before the scar comes in
         let map = std::sync::Arc::new(Map::empty());
-        g.pictures.0.send(Made { b, mode: Mode::Terrain, stamp: 0.0, pic: (g.bare[b].clone(), 0.1), range: (0.0, 1.0), map }).unwrap();
+        g.pictures.0.send(Made { b, mode: Mode::Terrain, stamp: 0.0, pic: (g.bare[b].clone(), 0.1), range: (0.0, 1.0), vents: Vec::new(), map }).unwrap();
         assert!(g.take().is_some());
         assert!(g.stale(b, 0.0), "made again, with the scar");
     }
@@ -1892,7 +1980,7 @@ mod tests {
         let green = pack([60.0, 140.0, 50.0], 77);
         // a world whose texels at the equator are 10 m wide: 100 columns
         let map = std::sync::Arc::new(Map { n: (size.0 * 10 / 4) as i32, ..Map::empty() });
-        g.pictures.0.send(Made { b: 0, mode: Mode::Terrain, stamp: 0.0, pic: (vec![green; size.0 * size.1], 0.0), range: (0.0, 1.0), map }).unwrap();
+        g.pictures.0.send(Made { b: 0, mode: Mode::Terrain, stamp: 0.0, pic: (vec![green; size.0 * size.1], 0.0), range: (0.0, 1.0), vents: Vec::new(), map }).unwrap();
         assert_eq!(g.take(), Some(0));
         let k = size.1 / 2 * size.0 + 5;
         let (lat, lon) = texel_geo(5, size.1 / 2, size);
@@ -2234,7 +2322,7 @@ mod tests {
         let (here, there) = (texel(0.0, 0.0, size), texel(0.0, 180.0, size));
         let terrain = image(&map, DVec3::Y, size, 10.0);
         let rgb = |mode| {
-            let (img, relief) = picture(&map, DVec3::Y, size, 10.0, mode, Some(&sky), None, &Scars::default());
+            let (img, relief) = picture(&map, DVec3::Y, size, 10.0, mode, Some(&Live::Home(sky.clone())), None, &Scars::default());
             assert_eq!(relief, terrain.1, "{mode:?}: the same relief");
             assert!(img.iter().zip(&terrain.0).all(|(a, b)| a >> 24 == b >> 24), "{mode:?}: the same heights");
             let c = |k: usize| [img[k] & 255, img[k] >> 8 & 255, img[k] >> 16 & 255];
@@ -2265,6 +2353,35 @@ mod tests {
         let grey = pack(NONE, 1) & 0xff_ffff;
         assert_eq!((a[here] & 0xff_ffff, b[here] & 0xff_ffff), (grey, grey), "no climate on this map: the grey");
         assert_eq!(sky_at(&sky, dir(0.0, 0.0, DVec3::Y)), Some(sky[2 * 16]), "the column over a place");
-        assert_eq!(sky_at(&[], DVec3::X), None);
+        assert_eq!(sky_at::<engine::weather::Cell>(&[], DVec3::X), None);
+    }
+
+    /// Another planet's air on the map: her winds and heat on ramps stretched over what they span, the legend's too; and "no air" said of a
+    /// world without any alone.
+    #[test]
+    fn another_planets_air_shows_on_its_own_ramps() {
+        let col = |e: i16, temp: i16| engine::weather::Column { wind: [e, 0], temp, cover: 255, rain: 0 };
+        let mut air = vec![col(0, 4600); 6 * 16];
+        air[2 * 16..3 * 16].fill(col(400, 4680));
+        let s = Stops::of(&air);
+        assert_eq!((s.wind[4].0, s.heat[0].0, s.heat[6].0), (0.5, 440.0, 470.0), "{s:?}");
+        assert_eq!(Stops::of(&[col(12_000, 200)]), Stops::default(), "an air as Terra's: her ramps");
+        let mut map = Map { version: engine::bake::venus::VERSION, n: 64, m: 8, h: vec![0.0; 6 * 64], biome: vec![0; 6 * 64], ..Map::empty() };
+        map.h[0] = 1.0;
+        let size = (64, 32);
+        let (here, there) = (texel(0.0, 0.0, size), texel(0.0, 180.0, size));
+        for mode in [Mode::Wind, Mode::Heat] {
+            let img = picture(&map, DVec3::Y, size, 10.0, mode, Some(&Live::Far(air.clone().into())), None, &Scars::default()).0;
+            let c = |k: usize| [img[k] & 255, img[k] >> 8 & 255, img[k] >> 16 & 255];
+            assert!(c(here)[0] > c(there)[0] + 40, "{mode:?}: {:?} {:?}", c(here), c(there));
+        }
+        let mut far = FarSky { asked: Some(5), ..Default::default() };
+        assert!(far.of(5).is_none() && far.of(0).is_none());
+        far.take(5, 30.0, air);
+        assert!(far.asked == Some(5) && far.of(5).is_some_and(|f| f.1 == 30.0) && far.of(2).is_none());
+        let says = |name: &str| no_air(&engine::bodies::BODIES[engine::bodies::find(name).unwrap()]);
+        assert_eq!(says("luna"), "no air on Luna");
+        assert_eq!(says("mercury"), "no air on Mercury");
+        assert!(["mars", "venus", "jupiter"].iter().all(|n| !says(n).contains("no air")));
     }
 }

@@ -2576,6 +2576,7 @@ impl App {
             Screen::Creative => "CREATIVE".to_string(),
             Screen::Inventory => "INVENTORY".to_string(),
             _ if self.store_aboard.is_some() => self.store_aboard.and_then(|a| BLOCKS.get(a.1)).map_or("CHEST".into(), |d| d.name.to_uppercase()),
+            _ if self.chest.as_ref().is_some_and(|c| engine::rover::of_rack(c.0).is_some()) => "ROVER".to_string(),
             _ if self.store.is_some() => "YARD STORE".to_string(),
             _ => self.open_block().and_then(|b| BLOCKS.get(self.world.block(b))).map_or("BLOCK".into(), |d| d.name.to_uppercase()),
         };
@@ -3811,6 +3812,23 @@ fn glyph(p: &mut hud::Paint, x: f32, y: f32, k: usize, c: [f32; 4], cell: f32) {
             p.rect(x + i as f32 * cell, y + j as f32 * cell, cell, cell, c, 0);
         }
     }
+}
+
+/// A search field in `b` holding `q`; `on`: what is marked in it while it takes the keys.
+pub(crate) fn search_field(p: &mut hud::Paint, b: [f32; 4], q: &str, on: Option<hud::Marks>) {
+    p.rect(b[0], b[1], b[2], b[3], [0.01, 0.03, 0.06, 1.0], 0);
+    edge(p, b, if on.is_some() { CYAN } else { [1.0, 1.0, 1.0, 0.16] });
+    let (x, y) = (b[0] + 8.0, b[1] + ((b[3] - 8.0 * hud::PX) / 2.0).floor());
+    if q.is_empty() && on.is_none() {
+        return p.text_px(x, y, "Search...", [0.58, 0.66, 0.74, 1.0], hud::PX);
+    }
+    // (its end, where more is typed than fits)
+    let (n, room) = (q.chars().count(), ((b[2] - 16.0) / (hud::ADV * hud::PX)) as usize);
+    let from = (n + 1).saturating_sub(room);
+    if let Some(m) = on {
+        hud::field_marks(p, x, y, hud::PX, &(from..n).collect::<Vec<_>>(), from, usize::MAX, m);
+    }
+    p.text_px(x, y, &q.chars().skip(from).collect::<String>(), [1.0; 4], hud::PX);
 }
 
 pub(crate) fn edge(p: &mut hud::Paint, b: [f32; 4], c: [f32; 4]) {

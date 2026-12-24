@@ -18,14 +18,17 @@ mod console;
 mod devtools;
 mod dials;
 mod boot;
+mod deep;
 pub mod frame;
 mod factory;
 pub mod fx;
+mod gestures;
 mod gi;
 mod ground;
 mod globe;
 mod carts;
 mod robots;
+mod cranes;
 mod cutter;
 mod grapple;
 mod globe_ui;
@@ -39,6 +42,7 @@ mod maker;
 mod menu;
 mod minimap;
 pub mod models;
+mod photo;
 mod piles;
 mod ragdoll;
 mod rigid;
@@ -61,6 +65,7 @@ mod reconnect;
 mod report;
 mod telescope;
 mod drone;
+mod rovers;
 mod tethers;
 mod landing;
 mod liftoff;
@@ -73,6 +78,7 @@ mod fsr;
 #[cfg_attr(not(feature = "dlss"), path = "dlss_off.rs")]
 mod dlss;
 mod upscale;
+mod vents;
 mod view;
 mod water;
 #[cfg(test)]
@@ -210,6 +216,12 @@ impl ApplicationHandler for App {
                     _ => None,
                 };
                 let field_key = textedit::key_act(code, letter, self.ctrl, self.shift);
+                // a picture of any screen (ADR 0625), but while a key is chosen or its key types
+                let types = text.as_ref().is_some_and(|t| !t.chars().any(char::is_control));
+                if (self.menu.is_some() || self.texting()) && !types && self.rebind.is_none() && self.settings.acts_of(Bind::Key(code)).any(|a| a == settings::Act::Shot) {
+                    self.photo_grab |= state == ElementState::Pressed && !repeat && self.loaded_at.is_some();
+                    return;
+                }
                 if self.texting() {
                     // the chat's bar or the report's form takes the keys; Esc closes it
                     if state == ElementState::Pressed {
@@ -233,10 +245,26 @@ impl ApplicationHandler for App {
                     }
                     return;
                 }
+                // the journal's and the guides' search, while it takes the keys: Enter opens the first it found, Esc lets it go
+                if self.search_on && matches!(self.menu, Some(Menu::Book | Menu::Guide)) && state == ElementState::Pressed {
+                    match code {
+                        KeyCode::Escape => self.act("unfocus"),
+                        KeyCode::Enter | KeyCode::NumpadEnter => self.find_first(),
+                        KeyCode::F3 => self.act("f3"),
+                        KeyCode::F9 => self.act("f9"),
+                        _ if field_key.is_some() => self.act(field_key.as_deref().unwrap()),
+                        _ => {
+                            if let Some(t) = text.filter(|t| !t.is_empty() && !t.chars().any(char::is_control)) {
+                                self.act(&format!("type:{t}"));
+                            }
+                        }
+                    }
+                    return;
+                }
                 // the guide's key (ADR 0239): held over a thing opens its guide, in a guide it closes it (not while
                 // creative's search tab types)
                 // (in the world the key's other actions still go through `bind_event`)
-                if !repeat && self.settings.acts_of(Bind::Key(code)).any(|a| a == settings::Act::Guide) && !(self.menu == Some(Menu::Inventory) && self.search_on) && matches!(self.menu, None | Some(Menu::Inventory | Menu::Guide)) {
+                if !repeat && self.photo.is_none() && self.settings.acts_of(Bind::Key(code)).any(|a| a == settings::Act::Guide) && !(self.menu == Some(Menu::Inventory) && self.search_on) && matches!(self.menu, None | Some(Menu::Inventory | Menu::Guide)) {
                     self.guide_key(state == ElementState::Pressed);
                     if self.menu.is_some() {
                         return;
@@ -360,18 +388,11 @@ impl ApplicationHandler for App {
                     (self.inv_drag, self.inv_sweep) = (None, None);
                     self.book.drag = None;
                     self.guide.hold = None;
-                    // nor a button: creative's held dig or place would go on every quarter second
-                    self.repeat = None;
-                    (self.scoop, self.eating) = (None, false);
-                    self.dig_on = None;
-                    self.held = None;
-                    self.looking = false;
-                    self.let_go();
-                    self.dev.firing = false;
-                    (self.body_held, self.body_dig) = (false, None);
-                    // nor a zoom held, a pick-up, a slider or the dock dragged
+                    self.gestures.wheel = None;
+                    // nor a button, nor a zoom, a pick-up, a slider or the dock dragged
+                    self.hands_off();
                     self.zoomed &= self.settings.at(S::ZoomMode) == 1;
-                    (self.picking, self.drag, self.dock_drag) = (None, None, false);
+                    (self.drag, self.dock_drag) = (None, false);
                 }
                 // the pointer's hold is set again on coming back
                 if f {
@@ -1120,10 +1141,13 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         aboard: None,
         exhaust_at: Instant::now(),
         liftoff: Default::default(),
+        tremor: 0.0,
+        vents_at: 0.0,
         smoking: 0,
         posed_at: Instant::now(),
         jetted: Vec::new(),
         robots: Default::default(),
+        slips: Default::default(),
         carts: Default::default(),
         aim_cart: None,
         carts_late: Vec::new(),
@@ -1134,6 +1158,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         hooks: Default::default(),
         hook: None,
         person: 0,
+        before_helm: None,
         seen: Default::default(),
         strode: 0.0,
         worn: Default::default(),
@@ -1212,7 +1237,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         // `wind=<m/s>`: an east wind to film by on a world with no air (flat=1); a world with air sends its own
         air: Some(wind_arg).filter(|w| *w > 0.0).map(|w| engine::weather::Here { temp: 15.0, wind: [w, 0.0], ..Default::default() }),
         sky: Default::default(),
+        far_sky: Default::default(),
         fall: Default::default(),
+        deep: Default::default(),
         burning: Default::default(),
         vitals: (engine::vitals::MAX, engine::vitals::MAX),
         health_min: engine::vitals::MAX,
@@ -1311,6 +1338,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         bug_about: 0,
         bug_shot: None,
         bug_said: std::sync::mpsc::channel(),
+        photo: None,
+        photo_grab: false,
+        photo_said: std::sync::mpsc::channel(),
+        gestures: Default::default(),
         crash_noted: f64::NEG_INFINITY,
         beat: Some(watchdog).filter(|&s| s > 0.0).map(|s| engine::watchdog::watch(std::path::Path::new("bugs"), "client frame", Duration::from_secs_f64(s))),
         freeze,
@@ -1350,6 +1381,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         mount: None,
         drone: None,
         drones: Default::default(),
+        rovers: Default::default(),
         watch_sent: None,
         dev: Default::default(),
         sprint_latch: false,

@@ -23,7 +23,7 @@ fn eyes(world: &World, s: &Seen, now: Instant) -> Pose {
     let (feet, fwd, _) = s.at(now);
     let up = phys::up(world, feet);
     let fwd = phys::tangent(fwd, up, fwd);
-    let low = if s.state & Mover::CROUCH != 0 { phys::CROUCH_EYE } else { 0.0 };
+    let low = if s.state & Mover::CROUCH != 0 { phys::CROUCH_EYE } else if s.gesture & engine::net::gesture::SIT != 0 { phys::EYE - phys::SEAT_EYE } else { 0.0 };
     Pose { pos: feet + up * (phys::EYE - low), fwd: DQuat::from_axis_angle(fwd.cross(up), s.pitch_at(now) as f64) * fwd, up }
 }
 
@@ -80,7 +80,7 @@ mod tests {
         let up = phys::up(&w, feet);
         let side = up.any_orthonormal_vector();
         let (t0, ms) = (Instant::now(), Duration::from_millis);
-        let near = |x: f64, fwd: DVec3, pitch: f32| Mover { id: 7, pos: (feet + side * x).to_array(), fwd: fwd.as_vec3().to_array(), pitch, state: Mover::GROUND, swing: 0, hurt: 0 };
+        let near = |x: f64, fwd: DVec3, pitch: f32| Mover { id: 7, pos: (feet + side * x).to_array(), fwd: fwd.as_vec3().to_array(), pitch, state: Mover::GROUND, swing: 0, hurt: 0, gesture: 0 };
         let s = Seen::near(None, &near(0.0, side, -0.4), t0);
         let p = eyes(&w, &s, t0);
         assert!(p.pos.distance(feet + up * phys::EYE) < 1e-6, "at its eyes");

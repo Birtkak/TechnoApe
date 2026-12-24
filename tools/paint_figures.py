@@ -88,6 +88,8 @@ class Box:
 
 
 class Ape:
+    top = TOP
+
     def __init__(self, hip, legs, neck, ahead, shoulder, arms, elbow, knee):
         """Where it turns: heights of the hip, neck, shoulder, elbow and knee, how far out its legs and arms are, how far ahead its head."""
         self.parts, self.seed = {}, 0
@@ -151,7 +153,7 @@ class Ape:
             sheet.paste(im, uv[n, i])
         sheet.save(ROOT / f"data/models/{name}.png")
         num = lambda v: repr(round(float(v), 3))
-        out, corner = [TOP + 'colours = ["dirt dark"]\n'], {"": [0, 0, 0]}
+        out, corner = [self.top + 'colours = ["dirt dark"]\n'], {"": [0, 0, 0]}
         for n, p in self.parts.items():
             # the part's own grid of voxels round its boxes; the ape's middle is the cell's, 16 px in
             lo = [math.floor((min(b.at[a] for b in p["boxes"]) + (0, 16)[a != 1]) / 4) for a in range(3)]

@@ -24,6 +24,8 @@ pub(crate) const PLAYTEST: &[(&str, sights::Event)] = {
         ("Luna waning gibbous", Phase(5)),
         ("Luna at last quarter", Phase(6)),
         ("Luna a waning crescent", Phase(7)),
+        ("A comet, the next bright one", Comet),
+        ("A night of shooting stars", Shower),
     ]
 };
 
@@ -373,19 +375,43 @@ pub(crate) fn pile_aimed(world: &World, piles: &std::collections::HashMap<Block,
 /// The boxes a block with a model of its own is drawn in, in the cell of a one-cell shape (bugs/2026-12-06_15-05-21:
 /// the outline of an aimed coal torch was its whole cell, fifteen times the torch): a BlockCutter's piece its shape's
 /// boxes (`piece_boxes`), any other model its bounds at rest, the cell's own box past them (bugs/2026-12-09_19-17-37: a
-/// piece's and a decoration's outline did not fit it). None for a multi-cell shape or a model that is its cell's box.
-fn drawn_box(world: &World, models: &crate::models::Models, s: &Shape) -> Option<Vec<[glam::Vec3; 2]>> {
+/// piece's and a decoration's outline did not fit it), with the cell whose model it is (`drawn_by`). None for a multi-cell shape or a model that is its cell's box.
+fn drawn_box(world: &World, models: &crate::models::Models, s: &Shape) -> Option<(Block, Vec<[glam::Vec3; 2]>)> {
     if s.min != s.max {
         return None;
     }
     let b = Block { body: s.body, face: s.face, pos: s.min };
+    let b = drawn_by(world, models, b).unwrap_or(b);
     let id = world.models.get(&b).copied()?;
     if let Some(boxes) = piece_boxes(world, id) {
-        return Some(boxes);
+        return Some((b, boxes));
     }
-    let [lo, hi] = models.bounds(BLOCKS.get(id)?.model.as_deref()?)?;
+    let [lo, hi] = model_box(world, models, b)?;
     // (within a twentieth of the cell's own on every side: the cell's box)
-    (lo.abs().max_element().max((hi - glam::Vec3::ONE).abs().max_element()) > 0.05).then(|| vec![[lo, hi]])
+    (lo.abs().max_element().max((hi - glam::Vec3::ONE).abs().max_element()) > 0.05).then(|| (b, vec![[lo, hi]]))
+}
+
+/// The bounds of the model block `b` is drawn as, in its cell's metres.
+fn model_box(world: &World, models: &crate::models::Models, b: Block) -> Option<[glam::Vec3; 2]> {
+    models.bounds(BLOCKS.get(world.models.get(&b).copied()?)?.model.as_deref()?)
+}
+
+/// The cell whose model draws the machine of many blocks that `b` is a piece of (bugs/2026-12-23_19-45-26: a chip fab's outline was the
+/// speck its body's cells are drawn as); None for a block drawn by its own model.
+fn drawn_by(world: &World, models: &crate::models::Models, b: Block) -> Option<Block> {
+    let big = |h: &Block| model_box(world, models, *h).is_some_and(|[lo, hi]| (hi - lo).max_element() > 1.6);
+    if BLOCKS.get(world.block(b)).is_none_or(|d| d.name != "chip fab body") {
+        return engine::multiblocks::of(world, b).filter(|h| *h != b && big(h));
+    }
+    let fab = BLOCKS.id("chip fab");
+    let cells = (-4..=0).flat_map(|z| (-4..=4).flat_map(move |y| (-4..=4).map(move |x| glam::IVec3::new(x, y, z))));
+    cells.map(|d| Block { pos: b.pos + d, ..b }).filter(|h| world.models.get(h) == Some(&fab)).find(|h| {
+        let [o, sx, sy, sz] = crate::models::cell_axes(world, *h);
+        let d = world.block_centre(b) - o;
+        let at = glam::DVec3::new(d.dot(sx) / sx.length_squared(), d.dot(sy) / sy.length_squared(), d.dot(sz) / sz.length_squared()).as_vec3();
+        let at = crate::models::lean(world, *h).inverse().transform_point3(at);
+        model_box(world, models, *h).is_some_and(|[lo, hi]| at.cmpge(lo).all() && at.cmple(hi).all())
+    })
 }
 
 /// A BlockCutter's piece's boxes in its cell (ADR 0420): its shape turned as it lies, in small cubes of a sixteenth;
@@ -518,6 +544,9 @@ impl App {
         let live = self.air.map(|a| a.temp as f64);
         let pile = pile_aimed(&self.world, &self.piles, p.pos, p.fwd);
         let body = felt_point(&self.world, p.pos, self.eye_h());
+        // (a rover's own two look at the way ahead, not at what they pass)
+        let pile = pile.filter(|_| self.rover_in().is_none());
+        let rides = self.rover_in().is_some();
         let s = &mut self.sensed;
         if s.rays.is_some_and(|(at, _)| at.distance(body) > RESTART_M) {
             s.rays = None;
@@ -571,7 +600,7 @@ impl App {
                     item: Some(st.item),
                     model: None,
                 }),
-                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none()).map(|l| looked(&self.world, l, live)),
+                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none() && !rides).map(|l| looked(&self.world, l, live)),
             };
             s.at = Some((Instant::now(), key));
         }
@@ -922,7 +951,9 @@ fn f3_shows_a_few_rows_of_its_many() {
 /// thing that is no block, no tool, no food and no crop's seed (bugs/2026-11-29_15-24-53: those are eaten or planted).
 pub(crate) fn puts_down(st: engine::items::Stack) -> bool {
     let food = engine::items::ITEMS.get(st.item).is_some_and(|d| d.feeds > 0 || d.crop.is_some());
-    BLOCKS.get(st.item).is_none() && engine::items::tool(Some(st)).is_none() && !food
+    // (nor what a line is strung with: used on a transformer it lay on the ground beside it, bugs/2026-12-23_20-30-47)
+    let wire = [engine::power::COIL, "copper wire"].iter().any(|n| engine::items::ITEMS.named(n) == Some(st.item));
+    BLOCKS.get(st.item).is_none() && engine::items::tool(Some(st)).is_none() && !food && !wire
 }
 
 #[test]
@@ -934,6 +965,7 @@ fn food_and_seeds_are_not_put_down() {
     for n in ["potato", "carrot", "wheat grain", "bread", "berries", "raw meat", "cooked meat"] {
         assert!(!puts_down(st(n)), "{n}");
     }
+    assert!(!puts_down(st("line coil")) && !puts_down(st("copper wire")));
 }
 
 #[test]
@@ -1173,9 +1205,9 @@ pub(crate) fn third_person(solid: impl Fn(DVec3) -> bool, eye: &Pose, person: u8
 }
 
 impl App {
-    /// Whether the view is from outside the player (F5, ADR 0208): in play, not as a spectator (no body, ADR 0202).
+    /// Whether the view is from outside the player (F5, ADR 0208; photo mode): in play, not as a spectator (no body, ADR 0202).
     pub(crate) fn third(&self) -> bool {
-        self.run == "play" && self.person != 0 && !self.spectator && self.drone.is_none()
+        self.run == "play" && (self.person != 0 || self.photo.is_some()) && !self.spectator && self.drone.is_none()
     }
 
     /// The camera for the eye `eye`: the eye itself, or in third person behind or ahead of the head. Aiming,
@@ -1184,19 +1216,14 @@ impl App {
         if let Some(s) = self.scope {
             return scope_eye(eye, s);
         }
+        if let Some(p) = &self.photo {
+            return p.pose(eye);
+        }
         if !self.third() {
             return *eye;
         }
-        let w = &self.world;
-        // (this player's own seat is no wall: lain on a bed the eye is in its cell, and the camera would stay in the head)
-        let mine = self.seat.map(|(s, _)| w.block_at(s));
-        let solid = |p: DVec3| {
-            let b = w.block_at(p);
-            b.pos.z >= 0 && BLOCKS.solid(w.block(b)) && Some(b) != mine
-        };
         // (from a ship's helm the whole ship is in view, [draft])
-        let ship = self.helm.and_then(|h| Some(w.rigid.get(h.body)?.dims.as_dvec3().length() * 1.6 + CAM_REACH));
-        third_person(solid, eye, self.person, ship.unwrap_or(CAM_REACH))
+        third_person(self.solid_to_camera(), eye, self.person, self.camera_reach(CAM_REACH))
     }
 }
 
@@ -1271,7 +1298,11 @@ impl App {
     /// slot; m:dx:dy turns the look.
     pub(crate) fn act(&mut self, a: &str) {
         // a camera drone flown ([draft]) takes the buttons and the wheel
-        if self.drone_act(a) {
+        if self.drone_act(a) || self.photo_act(a) || self.gesture_act(a) {
+            return;
+        }
+        // (a rover sat in or looked at, ADR 0627: `rovers`)
+        if self.rover_act(a) {
             return;
         }
         match a {
@@ -1348,6 +1379,17 @@ impl App {
             }
             // (a nav table aboard, ADR 0614)
             "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| d.window.as_deref() == Some("map"))) => self.act("map"),
+            // a building plan in hand used on a yard in orbit (ADR 0626): on a cockpit it draws the ship, on the berth its cranes build it
+            "R" if self.yard_plan().is_some() => {
+                let (id, hit) = self.yard_plan().unwrap();
+                if self.hand_sent != Some(self.slot) {
+                    self.link.send(ToServer::Hand(self.slot as u8));
+                    self.hand_sent = Some(self.slot);
+                }
+                self.link.send(ToServer::Touch { id, at: hit.to_array() });
+                self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
+                self.audio.play("ui.pick", None, 1.0, 1.0, false);
+            }
             // (and a hole a meteoroid made in its hull, `dangers`)
             "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.holed(id, hit) || self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::airship::is_fed(d.id) || engine::ship::is_yards(d.id) || !self.shift && (self.rigid.get(&id).is_some_and(|s| s.yard) && engine::recipes::RECIPES.furnace(d.id).is_some() || self.world.rigid.decks.contains(&id) && matches!(d.window.as_deref(), Some("chest" | "workbench"))) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()))) => {
                 let (id, _, hit, _) = self.aim_body.unwrap();
@@ -1379,6 +1421,7 @@ impl App {
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
             }
             "R" if self.use_target().is_some() => self.use_block(),
+            "R" if self.rover_goes().is_some() => self.put_rover(self.rover_goes().unwrap()),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
             "L" if self.aim_animal.is_some() => {
                 self.link.send(ToServer::Hit(self.aim_animal.unwrap()));
@@ -1683,6 +1726,9 @@ impl App {
                     self.note("A clip is still being saved".into());
                 }
             }
+            // the screen as it is to screenshots/, and the camera to walk round with first (ADR 0625, `photo`)
+            "screenshot" => self.photo_grab = true,
+            "photo" => self.photo_start(),
             // first person, from behind, from the front (ADR 0208)
             "f5" => self.person = (self.person + 1) % 3,
             // . and , step the time warp ten times up or down (the server's /timewarp answers)
@@ -1972,6 +2018,12 @@ impl App {
             (9, &mut c.name, engine::cut::NAME, any)
         } else if self.search_on && self.menu == Some(Menu::Inventory) {
             (3, &mut self.inv_query, 24, any)
+        } else if self.search_on && self.menu == Some(Menu::Book) {
+            self.book.found_from = 0;
+            (10, &mut self.book.find, 24, any)
+        } else if self.search_on && self.menu == Some(Menu::Guide) {
+            self.guide.scroll = 0.0;
+            (11, &mut self.guide.find, 24, any)
         } else {
             return;
         };
@@ -2045,6 +2097,8 @@ impl App {
         let lead = if e == (sights::Event::Solar { body: 0, kind: sights::Cover::Total }) { 20.0 } else { 0.0 };
         let what = match e {
             sights::Event::Phase(_) => format!("{:.0}% lit", s.share * 100.0),
+            sights::Event::Comet => engine::comets::brightest(&w.sky, w.pose(0, s.t).centre, DVec3::ZERO, s.t).map_or(String::new(), |c| engine::comets::COMETS[c.row].name.clone()),
+            sights::Event::Shower => "they come from where you look".into(),
             sights::Event::Lunar { .. } => format!("{:.0} of 5 points of her disc in the umbra", s.share * 5.0),
             _ => format!("{:.1}% of Sol hidden from the eye", share * 100.0),
         };
@@ -2267,7 +2321,7 @@ impl App {
 
     /// The field of view drawn now, in degrees: the setting's, widened by a sprint, narrowed by the zoom.
     pub(crate) fn fov(&self) -> f64 {
-        2.0 * (((self.settings.get(S::Fov) + self.sprint_fov).to_radians() / 2.0).tan() / self.zoom).atan().to_degrees()
+        2.0 * (((self.settings.get(S::Fov) + self.sprint_fov).to_radians() / 2.0).tan() / (self.zoom * self.photo.as_ref().map_or(1.0, |p| p.zoom))).atan().to_degrees()
     }
 
     /// A text is being written (the chat or the bug report's form), or F9 waits for its frame: keys and the
@@ -2361,9 +2415,16 @@ impl App {
                 }
                 return;
             }
+            // /music [track] plays a track of data/music.toml now (alone: this world's), for the developer's ears
+            if let Some(n) = line.strip_prefix("/music").filter(|n| n.is_empty() || n.starts_with(' ')) {
+                let said = self.audio.music_now(n.trim(), crate::audio::music::Place::of(&self.world, self.me.pos));
+                self.note(said);
+                return;
+            }
             // /spawn <creature>[:speed] stands a row of data/creatures.toml walking in place three metres ahead
             // (the way the body faces), in the first air there: the developer's preview (ADR 0053)
-            if let Some(n) = line.strip_prefix("/spawn").filter(|n| n.is_empty() || n.starts_with(' ')) {
+            // (`/spawn <creature> live` is the server's: a real one)
+            if let Some(n) = line.strip_prefix("/spawn").filter(|n| (n.is_empty() || n.starts_with(' ')) && !n.trim_end().ends_with(" live")) {
                 let mut cell = self.world.block_at(self.me.pos + self.me.fwd * 3.0);
                 for _ in 0..8 {
                     if !Shape::one(cell).fits(&self.world) || !BLOCKS.solid(self.world.block(cell)) {
@@ -2511,7 +2572,7 @@ impl App {
                         ("XYZ", format!("{:.2} / {:.2} / {:.2} from the centre", rel.x, rel.y, rel.z), 0)
                     },
                     ("Height", if space { "no ground under you".into() } else { format!("{:.1} m over the ground{sea}", r - b.top(up)) }, 0),
-                    ("Feet in", if space { "no block".into() } else if b.gas { "gas: no blocks, the cloud tops hold you".into() } else { format!("face {} at {} {}, layer {}", blk.face, blk.pos.x, blk.pos.y, blk.pos.z) }, 0),
+                    ("Feet in", if space { "no block".into() } else if b.gas { self.world.deep_at(feet).map_or("gas: no blocks".into(), |a| format!("gas: {:.1} bar, {:.0} \u{b0}C, wind {:.0} m/s", a.pa / 1e5, a.t, (a.vel - DVec3::Z.cross(feet - b.centre) * w.gas_turn(bi).0).length())) } else { format!("face {} at {} {}, layer {}", blk.face, blk.pos.x, blk.pos.y, blk.pos.z) }, 0),
                     ("Facing", format!("yaw {yaw:.1}, pitch {pitch:.1}"), 0),
                     ("Looking at", look, 0),
                     ("Where", if space { "no latitude out here".into() } else { format!("{}, {:.0} m up", nav::geo_text(nav::geo(rel, self.meridian(bi))), r - b.radius) }, 0),
@@ -2759,7 +2820,7 @@ impl App {
     /// The eye's height over the feet: lower seated (ADR 0216), just over the mattress lain on a bed, a little lower
     /// crouched (ADR 0307).
     pub(crate) fn eye_h(&self) -> f64 {
-        self.seat.map_or(phys::EYE - self.crouch_eye, |(s, _)| phys::seat_eye(&self.world, s))
+        self.seat.map_or(phys::EYE - self.crouch_eye - self.gestures.low, |(s, _)| phys::seat_eye(&self.world, s))
     }
 
     /// Lain on a bed: the way from its head to its feet (`phys::lie_dir`).
@@ -3115,6 +3176,15 @@ impl App {
         self.hand_tool().zip(BLOCKS.get(m)).is_some_and(|(t, d)| t.powered() && t.fits(d))
     }
 
+    /// Lets go of what the mouse buttons hold, whose release will not be seen: creative's held dig or place would go on every quarter second.
+    pub(crate) fn hands_off(&mut self) {
+        (self.repeat, self.scoop, self.eating) = (None, None, false);
+        (self.dig_on, self.held, self.looking, self.picking) = (None, None, false, None);
+        self.let_go();
+        self.dev.firing = false;
+        (self.body_held, self.body_dig) = (false, None);
+    }
+
     /// One swing of the hand (ADR 0115): a dig, a place, a strike, a pick-up, a drop, each hit of a held dig; the
     /// action's own numbers are `data/hand.toml`'s (a place pushes, a strike chops quick, a drop flicks out), and
     /// the block drawn in hand dips on it too (ADR 0031, the HUD's fallback cube). A new one starts it over.
@@ -3122,6 +3192,7 @@ impl App {
         // (a drill pushes at whatever it is held to, and never chops)
         let drills = kind == engine::hand::Swing::Dig && engine::items::tool_at(&self.inv, self.slot).is_some_and(|t| t.powered());
         let kind = if drills { engine::hand::Swing::Drill } else { kind };
+        self.gestures.hands();
         self.swing = (kind, now);
         self.dip = fx::Track { tween: fx::Tween::new(now, engine::hand::HAND.motion(kind).seconds, fx::Curve::Pulse), from: [0.0; 2], to: [-46.0, 60.0] };
     }
@@ -3205,7 +3276,10 @@ impl App {
         let on: Vec<_> = if self.spectator || !self.spawned {
             Vec::new()
         } else {
-            poses.iter().filter_map(|(id, _, _)| self.world.rigid.get(*id)).map(|b| (b.id, b.to_local(p), b.rot.inverse() * self.me.fwd)).collect()
+            // (the smallest first: a ship that stands on another takes its own along, `server::carried`)
+            let mut near: Vec<_> = poses.iter().filter_map(|(id, _, _)| self.world.rigid.get(*id)).collect();
+            near.sort_by_key(|b| b.cells.len());
+            near.into_iter().map(|b| (b.id, b.to_local(p), b.rot.inverse() * self.me.fwd)).collect()
         };
         let was = self.helm.and_then(|h| self.world.rigid.get(h.body)).map(|b| b.rot);
         self.world.rigid.news(full, poses, gone);
@@ -3462,6 +3536,7 @@ impl App {
         while let Ok(l) = self.bug_said.1.try_recv() {
             self.note(l);
         }
+        self.photo_told();
         // the state a crash's report shows, once a second: F3's lines and the chat's tail
         let now = self.start.elapsed().as_secs_f64();
         if now - self.crash_noted >= 1.0 {
@@ -3482,8 +3557,8 @@ impl App {
         // a spectator aims at nothing: no outline, no look-at panel (it passes through blocks, ADR 0202)
         // (nor does a camera drone's pilot, whose hands are on the console)
         // (nor a ship's pilot, whose hands are on the sticks, [draft])
-        // (nor the dead: the outline stood behind the death screen)
-        let idle = self.spectator || self.drone.is_some() || self.helm.is_some() || self.dead.is_some();
+        // (nor the dead: the outline stood behind the death screen; nor in photo mode)
+        let idle = self.photo.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() || self.rover_in().is_some();
         self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
@@ -3498,10 +3573,11 @@ impl App {
             self.aim = None;
         }
         self.aim_animal = if idle || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
+        self.rover_aimed(p.pos, p.fwd, idle);
         self.aim_cart = if idle { None } else { self.cart_aimed(p.pos, p.fwd) };
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
-        let thing = if self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
+        let thing = if self.rover_in().is_some() || self.photo.is_some() || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
         self.aim_thing = thing.filter(|(b, th)| self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
         let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());
@@ -3568,7 +3644,7 @@ impl App {
             _ => None,
         });
         let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
-        if body.is_some() || line.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan || self.mirror != self.ghost_mirror {
+        if body.is_some() || line.is_some() || self.ghost_body || self.hammer || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan || self.mirror != self.ghost_mirror {
             self.ghost_mirror = self.mirror;
             (self.ghost_pile, self.ghost_slots) = (pile, slots);
             let colour = crate::settings::outline_colour(&self.settings);
@@ -3577,8 +3653,12 @@ impl App {
                 (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),
                 (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, crate::settings::outline_colour(&self.settings)),
                 (None, None) if pile.is_some() => pile.map(|b| hud::slab(&self.world, b, 0.4, crate::settings::outline_colour(&self.settings))).unwrap_or_default(),
+                // (with the build hammer the aimed block is outlined too: the box of what it would place, before it, read as the block's
+                // own, off its model, bugs/2026-12-23_19-53-04)
                 (None, None) => ghost
-                    .map(|(s, c)| {
+                    .into_iter()
+                    .chain(self.aim.filter(|_| self.hammer && self.held.is_none()).map(|(hit, _)| (Shape::one(hit), colour)))
+                    .flat_map(|(s, c)| {
                         // a block with snow in eighths on it: the outline is the snow's (ADR 0189)
                         let over = Block { body: s.body, face: s.face, pos: s.min + glam::IVec3::Z };
                         match self.world.snow.seen.get(&World::col(over)).filter(|l| s.min == s.max && l.z == over.pos.z) {
@@ -3586,12 +3666,12 @@ impl App {
                             // a block drawn as a model smaller than its cell (a torch, a shaft): the outline is the
                             // model's box, not the cell's (bugs/2026-12-06_15-05-21)
                             None => match drawn_box(&self.world, &self.models, &s) {
-                                Some(boxes) => boxes.into_iter().flat_map(|bounds| hud::model_ghost(&self.world, Block { body: s.body, face: s.face, pos: s.min }, bounds, c)).collect(),
+                                Some((b, boxes)) => boxes.into_iter().flat_map(|bounds| hud::model_ghost(&self.world, b, bounds, c)).collect(),
                                 None => hud::ghost(&self.world, &s, c),
                             },
                         }
                     })
-                    .unwrap_or_default(),
+                    .collect(),
             };
             verts.extend(plan.iter().flat_map(|(b, _, holds)| hud::ghost(&self.world, &Shape::one(*b), plan_colour(*holds))));
             verts.extend(self.mirror.iter().flat_map(|m| hud::mirror_ghost(&self.world, m)));
@@ -3778,7 +3858,9 @@ impl App {
                     }
                     (self.ground_label.0, self.ground_label.1) = (col, name);
                 }
-                if let Some(n) = self.ground_label.1 {
+                if let Some(n) = self.vent_ground() {
+                    hud::ground_tag(&mut paint, n, 1.0);
+                } else if let Some(n) = self.ground_label.1 {
                     hud::ground_tag(&mut paint, n, self.ground_label.2.elapsed().as_secs_f32() / 0.4);
                 }
             }
@@ -3808,59 +3890,15 @@ impl App {
                     hud::nametag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), &o.name);
                 }
             }
-            // the satellites and the space station crossing the sky ([draft]): points of light, a name by the one looked at
-            let station = engine::blocks::BLOCKS.id("docking hatch");
-            let up_there = self.globe.sats.iter().filter(|s| s.orbit.body as usize == on && s.id != engine::orbit::PLANNED).map(|s| (s.orbit.at(&self.world, self.world.time), engine::orbit::of(s.kind).name.as_str(), 2.0f32));
-            let builds = self.rigid.values().filter(|s| s.body.cells.contains(&station)).map(|s| (s.pose(now).0, "space station", 4.0));
-            for (at, name, px) in up_there.chain(builds) {
-                let to = at - eye;
-                let (far, dir) = (to.length(), to.normalize());
-                let clip = vp * dir.as_vec3().extend(1.0);
-                // (hidden by the planet, a hill or a roof)
-                if self.world.frame_at(eye) != on || on == engine::world::INERTIAL || far < 200.0 || clip.w < 0.01 || clip.x.abs() > clip.w || clip.y.abs() > clip.w {
-                    continue;
-                }
-                let b = &self.world.bodies[on];
-                if engine::sky::hidden(eye, at, &[(b.centre, b.radius * 0.995)]) || !engine::power::sees(&self.world, self.world.block_at(eye), dir) {
-                    continue;
-                }
-                let (x, y) = ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh);
-                paint.rect(x - px / 2.0, y - px / 2.0, px, px, [1.0, 0.97, 0.88, 0.9], 0);
-                if dir.dot(fwd) > 0.999 {
-                    paint.text_px(x + 8.0, y - 6.0, name, [0.85, 0.92, 1.0, 0.9], hud::SMALL);
-                }
-            }
+            self.sky_lights(&mut paint, &vp, &Pose { pos: eye, fwd, up: cam_up }, true);
             // where the ship flown goes with its engines off ([draft])
             crate::path::draw(self, &mut paint, &vp, eye);
             // a star telescope's marks: its reticle, Luna's ground, the meteorites coming in ([draft])
             crate::telescope::draw(self, &mut paint, &vp, eye, fwd, lw, lh);
             // a camera drone's: its name, battery and signal ([draft])
             crate::drone::draw(self, &mut paint, lw, lh);
-            // the signs' text (ADR 0419, family 4): each character a rectangle between its square's projected corners,
-            // so a line narrows as its board turns away; none behind a wall, fading out toward 16 m
-            // shortcut: flat on the 2D layer, so no keystone on a board seen from above or below, and the hand and
-            // glass never cover it; a texture on the board when that is seen
-            for (b, slots) in self.piles.iter().filter(|(b, _)| self.world.frame_at(self.world.block_centre(**b)) == on && self.world.block_centre(**b).distance(eye) < SIGN_FAR) {
-                let quads = crate::piles::written(&self.world, *b, slots, eye);
-                let Some(first) = quads.first() else { continue };
-                let steps = (first.1.distance(eye) / 0.4) as usize;
-                let wall = |k: usize| {
-                    let c = self.world.block_at(eye + (first.1 - eye) * (k as f64 / steps as f64));
-                    c != *b && engine::blocks::BLOCKS.opaque(self.world.block(c))
-                };
-                if (1..steps).any(wall) {
-                    continue;
-                }
-                let ink = [0.1, 0.07, 0.04, (2.0 - 2.0 * (first.1.distance(eye) / SIGN_FAR) as f32).clamp(0.0, 0.95)];
-                for (ch, a, c) in quads {
-                    let (pa, pc) = (vp * (a - eye).as_vec3().extend(1.0), vp * (c - eye).as_vec3().extend(1.0));
-                    let to = |p: glam::Vec4| ((p.x / p.w * 0.5 + 0.5) * lw, (0.5 - p.y / p.w * 0.5) * lh);
-                    let ((x0, y1), (x1, y0)) = (to(pa), to(pc));
-                    if pa.w > 0.05 && pc.w > 0.05 && x1 - x0 > 1.0 && y1 - y0 > 2.0 {
-                        paint.rect(x0, y0, x1 - x0, y1 - y0, ink, hud::glyph(ch));
-                    }
-                }
-            }
+            crate::rovers::draw(self, &mut paint);
+            self.signs(&mut paint, &vp, eye);
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
             let mut here = here;
             here.sort_by(|a, b| a.1.distance_squared(eye).total_cmp(&b.1.distance_squared(eye)));
@@ -3899,6 +3937,8 @@ impl App {
         let creature = self.aim_animal.and_then(|id| self.animals.get(&id)).and_then(|(a, _, _)| Some((a.hurt, self.kind_info.get(a.kind as usize)?)));
         if let (Some((hurt, (name, max))), None, false) = (creature, self.menu, self.f3 || title) {
             hud::looking_at_creature(&mut paint, &capital(name), creature_health(hurt, *max), *max, label_y);
+        } else if let (Some(name), None, false) = (self.rover_name(), self.menu, self.f3 || title) {
+            hud::looking_at_creature(&mut paint, &name, 0, 0, label_y);
         } else if let (Some(name), None, false) = (self.cart_name(), self.menu, self.f3 || title) {
             hud::looking_at_creature(&mut paint, name, 0, 0, label_y);
         } else if let (Some(l), None, false) = (&self.sensed.looked, self.menu, self.f3 || title) {
@@ -3993,6 +4033,9 @@ impl App {
             let s = format!("{} {:.0} m/s", if self.spectator { "Spectator, flying" } else { "Flying" }, self.fly_speed.min(most));
             // over the hotbar's right end (hud::layer: its pane ends 268 px right of the middle)
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 110.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
+        }
+        if !title {
+            self.gesture_draw(&mut paint);
         }
         self.minimap_draw(&mut paint, p.fwd);
         if self.menu == Some(Menu::Globe) {
@@ -4145,6 +4188,11 @@ impl App {
         if let Some(b) = &self.bug {
             hud::bug_form(&mut paint, self.bug_about, b, self.field.marks(b, caret));
         }
+        // photo mode: none of it
+        if self.photo.is_some() {
+            rects.clear();
+            paint = self.photo_layer(p);
+        }
         // (a guide's picture goes among the menu's rects, which come after the HUD's)
         match &mut self.guide.pic.get_mut().place {
             Some(_) if self.menu != Some(Menu::Guide) => self.guide.pic.get_mut().place = None,
@@ -4166,6 +4214,64 @@ impl App {
         if title != self.title {
             gpu.window.set_title(&title);
             self.title = title;
+        }
+    }
+
+    /// The lights that cross the sky, as the view `vp` from `cam` has them; `names`: the one looked at is named.
+    pub(crate) fn sky_lights(&self, paint: &mut hud::Paint, vp: &glam::Mat4, cam: &Pose, names: bool) {
+        let (eye, fwd) = (cam.pos, cam.fwd);
+        // the satellites and the space station crossing the sky (ADR 0611): points of light, a name by the one looked at
+        let (now, on, (lw, lh)) = (Instant::now(), self.world.frame_at(eye), (paint.w, paint.h));
+        let station = engine::blocks::BLOCKS.id("docking hatch");
+        let up_there = self.globe.sats.iter().filter(|s| s.orbit.body as usize == on && s.id != engine::orbit::PLANNED).map(|s| (s.orbit.at(&self.world, self.world.time), engine::orbit::of(s.kind).name.as_str(), 2.0f32));
+        let builds = self.rigid.values().filter(|s| s.body.cells.contains(&station)).map(|s| (s.pose(now).0, "space station", 4.0));
+        for (at, name, px) in up_there.chain(builds) {
+            let to = at - eye;
+            let (far, dir) = (to.length(), to.normalize());
+            let clip = vp * dir.as_vec3().extend(1.0);
+            // (hidden by the planet, a hill or a roof)
+            if self.world.frame_at(eye) != on || on == engine::world::INERTIAL || far < 200.0 || clip.w < 0.01 || clip.x.abs() > clip.w || clip.y.abs() > clip.w {
+                continue;
+            }
+            let b = &self.world.bodies[on];
+            if engine::sky::hidden(eye, at, &[(b.centre, b.radius * 0.995)]) || !engine::power::sees(&self.world, self.world.block_at(eye), dir) {
+                continue;
+            }
+            let (x, y) = ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh);
+            paint.rect(x - px / 2.0, y - px / 2.0, px, px, [1.0, 0.97, 0.88, 0.9], 0);
+            if names && dir.dot(fwd) > 0.999 {
+                paint.text_px(x + 8.0, y - 6.0, name, [0.85, 0.92, 1.0, 0.9], hud::SMALL);
+            }
+        }
+    }
+
+    /// The text on the signs near, as the view `vp` from `eye` has them.
+    pub(crate) fn signs(&self, paint: &mut hud::Paint, vp: &glam::Mat4, eye: DVec3) {
+        // the signs' text (ADR 0419, family 4): each character a rectangle between its square's projected corners,
+        // so a line narrows as its board turns away; none behind a wall, fading out toward 16 m
+        // shortcut: flat on the 2D layer, so no keystone on a board seen from above or below, and the hand and
+        // glass never cover it; a texture on the board when that is seen
+        let (on, (lw, lh)) = (self.world.frame_at(eye), (paint.w, paint.h));
+        for (b, slots) in self.piles.iter().filter(|(b, _)| self.world.frame_at(self.world.block_centre(**b)) == on && self.world.block_centre(**b).distance(eye) < SIGN_FAR) {
+            let quads = crate::piles::written(&self.world, *b, slots, eye);
+            let Some(first) = quads.first() else { continue };
+            let steps = (first.1.distance(eye) / 0.4) as usize;
+            let wall = |k: usize| {
+                let c = self.world.block_at(eye + (first.1 - eye) * (k as f64 / steps as f64));
+                c != *b && engine::blocks::BLOCKS.opaque(self.world.block(c))
+            };
+            if (1..steps).any(wall) {
+                continue;
+            }
+            let ink = [0.1, 0.07, 0.04, (2.0 - 2.0 * (first.1.distance(eye) / SIGN_FAR) as f32).clamp(0.0, 0.95)];
+            for (ch, a, c) in quads {
+                let (pa, pc) = (vp * (a - eye).as_vec3().extend(1.0), vp * (c - eye).as_vec3().extend(1.0));
+                let to = |p: glam::Vec4| ((p.x / p.w * 0.5 + 0.5) * lw, (0.5 - p.y / p.w * 0.5) * lh);
+                let ((x0, y1), (x1, y0)) = (to(pa), to(pc));
+                if pa.w > 0.05 && pc.w > 0.05 && x1 - x0 > 1.0 && y1 - y0 > 2.0 {
+                    paint.rect(x0, y0, x1 - x0, y1 - y0, ink, hud::glyph(ch));
+                }
+            }
         }
     }
 
@@ -4201,7 +4307,7 @@ impl App {
         }
         self.skipped = 0;
         // (the faster the player, the more lost steps move it; in a cart it is drawn where the cart is: `ride`)
-        let jump = self.rides().is_none() && is_jump(off.length(), self.me.vel.length().max(me.vel.length()));
+        let jump = self.rides().is_none() && self.rover_in().is_none() && is_jump(off.length(), self.me.vel.length().max(me.vel.length()));
         if jump {
             // a teleport (/goto, a respawn): the look is the server's, in the frame it lands in, level; the
             // steps not answered yet only turn it (an F10 row's jump tilts up to its sight)

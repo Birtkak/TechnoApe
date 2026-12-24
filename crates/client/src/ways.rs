@@ -88,6 +88,7 @@ pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> Strin
     let to = |b: Goal| match b {
         Goal::Body(b) | Goal::Via(b) => name(b),
         Goal::Station => port.into(),
+        Goal::Host(_) => "the big ship".into(),
     };
     match (h.pad, goal) {
         (Pad::Stands, _) => return format!("Standing on {here}"),
@@ -100,6 +101,7 @@ pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> Strin
         (Dock::Full, _) => on("Docked, tanks full"),
         (Dock::Dry, _) => "Docked, no fuel here".into(),
         (_, Some(Goal::Body(b))) => format!("Flying to {}", name(b)),
+        (_, Some(Goal::Host(_))) => "Flying to the big ship".into(),
         (_, Some(_)) => on(&format!("Flying to {port}")),
         _ if h.landing => format!("Landing on {here}"),
         _ => match h.beside {
@@ -141,7 +143,7 @@ fn advice(h: &Helm, [map, jump, still, down, turn]: [&str; 5]) -> (String, [f32;
     if by_hand(h) {
         return (if h.beside.is_some() { format!("{map}: worlds   {still}: let go   {turn}: manual") } else { format!("{map}: worlds   {still}: match speed   {turn}: manual") }, GREY);
     }
-    (format!("{map}: {}", match h.dock { Dock::Away => "pick a world", _ if h.yard => "fly on, or set it down", _ => "fly on, or step inside" }), GREY)
+    (format!("{map}: {}", match h.dock { Dock::Away => "pick a world", _ if matches!(h.to.map(Goal::of), Some(Goal::Host(_))) => "fly on, or jump to cast off", _ if h.yard => "fly on, or set it down", _ => "fly on, or step inside" }), GREY)
 }
 
 /// The pilot's strip, top middle: what the ship is doing and how long yet, its fuel as a bar, and one line of advice. Height and speed are shown
@@ -173,6 +175,7 @@ pub(crate) fn strip(p: &mut Paint, h: &Helm, here: &str, name: impl Fn(u16) -> S
 pub(crate) fn voyage(p: &mut Paint, to: u16, eta: f32, name: impl Fn(u16) -> String) {
     let state = match Goal::of(to) {
         Goal::Body(b) => format!("Flying to {}", name(b)),
+        Goal::Host(_) => "Flying to the big ship".into(),
         Goal::Station => "Flying to the station".into(),
         Goal::Via(b) => format!("Flying to the station, then {}", name(b)),
     };

@@ -223,6 +223,29 @@ footstep's gain follows the body's speed (`0.55 + 0.45 speed / 4.3`, 0.5 to 1.35
 `step.snow`. No new wire, no server: all from what the client already has (the sky's cell, the cave reverb).
 Open: birds by biome and species (one song everywhere for now); insects by day; rain on leaves or a roof.
 
+### Each place has its own sounds, through the ground where there is no air (ADR 0624, 2026-12-23)
+The developer said yes to "sounds of each place: birds in the morning, crickets at night, dripping caves, creaking ice on
+the moons". Birds sing `light + 9.6 light (1 - light)` in growing light and `light + 3.2 light (1 - light)` in fading light
+(times 0.2 a second, as 0268's other ramps). New rows, all made in code: `owl`, `ice.creak`, `ice.crack`, `rock.settle`,
+`cave.stone`, and the held `wind.thin`, `wind.deep`, `suit.air`. Ice is a cell of `ambience::near` by the block's name.
+With under 0.05 of the air left ice and rock play as `touch` (dull, half as loud), 4 to 20 m off, only on the ground
+and not aboard a ship. Rates, levels and the pressures that choose a wind are in `ambience.rs`.
+Replaces: 0268's one twilight chorus, the same at dawn and dusk.
+Open: heard by nobody yet; frogs and the calls of new birds belong to the animals that make them.
+
+## The worlds' music (`crates/client/src/audio/music.rs`, `data/music.toml`)
+
+### Every world has its own track, a score the game plays itself (ADR 0623, 2026-12-23)
+The developer asked for "a calm track per planet". A track is a row of `data/music.toml` (key, chords, two tunes, voices,
+room); the game makes a piece of it on a worker thread from a seed: stereo, 24 kHz, 100 to 180 s, 3 to 9 minutes of
+quiet between, `LOUD` 0.06 weighed over 150 Hz, `GAIN` 0.6 on the Music bus. The file is read again for every piece.
+A world finds its track by name in `worlds`; a moon without one borrows its planet's in its own key; the rest play the
+row with `other`; over a quarter of a radius up plays the row with `space`. The first arrival at a place in a session
+calls its track in 20 to 45 s.
+Alternatives rejected: recordings under a free licence (eleven of them would need a compressed format and a decoder, a
+credits line each, and would be the same every time); the one random tune for every world of before (2026-11-28).
+Open: nobody has heard it yet but by numbers; the tunes and how loud are for the developer's ears.
+
 ## Weather sounds (`crates/client/src/audio.rs`, `data/sounds.toml`)
 
 ### Weather textures: moving air, scattered drops, and a wide held loop [0380, 2026-12-06]
@@ -355,6 +378,9 @@ The look round is spread over nine frames, one ring each (`ambience::Scan`, ADR 
 Rejected: muffling more under water (already done); a whoosh for every cell of a spreading fire (a forest fire
 would hiss without end). Open: falling water that is not a river (stored water moving) is heard as calm; a
 hanging lantern swaying in the wind; all levels are taste defaults nobody has heard.
+
+### In a vacuum the engines sound only in a cabin (ADR 0635, 2026-12-23)
+`ship.engine` was 0.6 for anyone aboard in space. It is 0.25 in a shut cabin with life support (looked at twice a second) and silent anywhere else.
 
 ## The Studio's Sounds and Effects pages (`crates/studio`)
 - A save touches only its own row (`rows.rs`): a row runs from its `[[header]]` line to its last line of its own

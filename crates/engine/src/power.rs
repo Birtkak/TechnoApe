@@ -1018,7 +1018,8 @@ mod tests {
         // form placed of another, the motor stood up) as what it drops
         for r in &MACHINES.rows {
             let made = BLOCKS.get(r.block).and_then(|d| d.drops).unwrap_or(r.block);
-            assert!(RECIPES.rows.iter().any(|x| x.out.0 == made), "no recipe makes '{}'", BLOCKS.get(r.block).unwrap().name);
+            // (the dev generator is creative's alone)
+            assert!(r.block == id("dev generator") || RECIPES.rows.iter().any(|x| x.out.0 == made), "no recipe makes '{}'", BLOCKS.get(r.block).unwrap().name);
         }
     }
 
@@ -1341,9 +1342,9 @@ mod tests {
         thin.push((201, "electric lamp"));
         let thin = loss_over(&thin, &[], 3_000.0);
         // panel, transformer, pole | 200 m | pole, transformer, lamp; a pole every 20 m in the line's reach
-        let mut high = vec![(0, "solar panel"), (1, "transformer")];
+        let mut high = vec![(0, "solar panel"), (1, "pole transformer")];
         high.extend((0..=10).map(|k| (2 + 20 * k, "wooden power pole")));
-        high.extend([(203, "transformer"), (204, "electric lamp")]);
+        high.extend([(203, "pole transformer"), (204, "electric lamp")]);
         // strung pole to pole
         let spans: Vec<(usize, usize, f64)> = (2..12).map(|i| (i, i + 1, 20.0)).collect();
         let line = loss_over(&high, &spans, 10_000.0);
@@ -1359,7 +1360,7 @@ mod tests {
         let nets = |names: [&str; 3]| networks_of(&cells, &names.map(|n| MACHINES.of(id(n)).unwrap().kind), &[]).len();
         assert_eq!(nets(["electric lamp", "copper cable", "wooden power pole"]), 2);
         assert_eq!(nets(["electric lamp", "wooden power pole", "steel power pole"]), 2);
-        assert_eq!(nets(["copper cable", "transformer", "wooden power pole"]), 1);
+        assert_eq!(nets(["copper cable", "pole transformer", "wooden power pole"]), 1);
         assert_eq!(nets(["electric lamp", "copper cable", "thick cable"]), 1);
     }
 
@@ -1372,8 +1373,8 @@ mod tests {
         assert!(spannable(1.0, 24.0, 24.0) && spannable(2f64.sqrt(), 24.0, 24.0) && !spannable(0.0, 24.0, 24.0), "side by side, across a corner");
         let m = &*MACHINES;
         assert_eq!((m.of(id("wooden power pole")).and_then(|p| p.reach), m.of(id("steel power pole")).and_then(|p| p.reach)), (Some(24.0), Some(48.0)));
-        assert!(is_pole(id("steel power pole")) && !is_pole(id("transformer")) && !is_pole(id("copper cable")));
-        assert!(matches!(m.of(id("transformer")).map(|p| p.kind), Some(Kind::Wire { tier: Tier::Steps, .. })));
+        assert!(is_pole(id("steel power pole")) && !is_pole(id("pole transformer")) && !is_pole(id("copper cable")));
+        assert!(matches!(m.of(id("pole transformer")).map(|p| p.kind), Some(Kind::Wire { tier: Tier::Steps, .. })));
     }
 
     /// [draft] Two rows of poles side by side, each strung along itself, are two networks: touching poles join (a pole beside a pole),
@@ -1393,7 +1394,7 @@ mod tests {
     #[test]
     fn a_line_of_2000_poles_costs_what_perf_debt_says() {
         let mut at: Vec<(i32, i32, &str)> = (0..2000).map(|x| (x * 20, 0, "wooden power pole")).collect();
-        at.extend((0..200).map(|k| (k * 200, 1, "transformer")));
+        at.extend((0..200).map(|k| (k * 200, 1, "pole transformer")));
         let cells: Vec<Block> = at.iter().map(|&(x, y, _)| Block { body: 1, face: 0, pos: IVec3::new(x, y, 0) }).collect();
         let kinds: Vec<Kind> = at.iter().map(|a| MACHINES.of(id(a.2)).unwrap().kind).collect();
         let spans: Vec<(usize, usize, f64)> = (0..1999).map(|i| (i, i + 1, 20.0)).collect();

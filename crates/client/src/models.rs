@@ -270,6 +270,9 @@ fn bore(m: &Model, joined: u8, seen: Seen) -> Vec<(usize, Mat4)> {
 
 /// The first-person item in hand drawn this much larger than its size (a figure's in its fist keeps its size).
 const IN_HAND: f64 = 1.5;
+/// A model longer than the first in cells is drawn as long as the second in hand (`Loaded::hand_m`).
+const HAND_CELLS: f32 = 1.5;
+const HAND_LONG: f32 = 0.6;
 /// A block in hand is drawn as a cube of its own painting, `held:<block>` (2026-12-06): generated only for the
 /// block held, so the models' quads hold a cube or two, not one for every block.
 pub const HELD: &str = "held:";
@@ -296,14 +299,21 @@ impl Loaded {
         (s, lay, [a.min(b), a.max(b)])
     }
 
+    /// The size of its cell in a hand, m: its file's, or `ITEM_M`, less for a model of several blocks (a chip fab, 4 m wide, filled the
+    /// view: bugs/2026-12-23_19-45-05).
+    fn hand_m(&self) -> f32 {
+        let long = (self.bounds[1] - self.bounds[0]).max_element();
+        self.model.item.unwrap_or(engine::models::ITEM_M * if long > HAND_CELLS { HAND_LONG / long } else { 1.0 })
+    }
+
     /// In-hand cell placement: a painted model by its rest bounds' middle (a flint lies low, under the screen's edge);
     /// a flat one tipped 60 degrees to show its top; a voxel model by its cell as before (ADR 0114).
     pub fn held(&self) -> Mat4 {
-        if !self.painted_item() {
-            return Mat4::IDENTITY;
-        }
         let [lo, hi] = self.bounds;
         let d = hi - lo;
+        if !self.painted_item() && d.max_element() <= HAND_CELLS {
+            return Mat4::IDENTITY;
+        }
         // flat: under 0.4 of its width (flint 0.34, the stick 0.15; the loose stone, a lump, 0.49 is not)
         let tip = if d.y < 0.4 * d.x.max(d.z) { Mat4::from_rotation_x(60f32.to_radians()) } else { Mat4::IDENTITY };
         // (a machine's interface has its front toward -z, as the one who places it sees it, ADR 0455: turned to the eye)
@@ -936,7 +946,7 @@ fn in_fist(l: &Loaded, side: usize, swing: f32) -> Mat4 {
     let corners = (0..8).map(|k| x.transform_point3(Vec3::new(if k & 1 == 0 { a.x } else { b.x }, if k & 2 == 0 { a.y } else { b.y }, if k & 4 == 0 { a.z } else { b.z })));
     let [lo, hi] = corners.fold([Vec3::MAX, Vec3::MIN], |[p, q], v| [p.min(v), q.max(v)]);
     let (mid, d) = ((lo + hi) * 0.5, hi - lo);
-    let s = l.model.item.unwrap_or(engine::models::ITEM_M) * HELD_M;
+    let s = l.hand_m() * HELD_M;
     let (grip, lean) = if barrelled(name) {
         // (the hand at its back end, under it)
         (Vec3::new(mid.x, lo.y + d.y * 0.35, lo.z + d.z * 0.25), 0.0)
@@ -1421,6 +1431,25 @@ pub struct Figure {
     pub crouch: f32,
     /// Its head turned to its right, where it looks ahead of its body (radians; `watch::turn_to`).
     pub look_side: f32,
+    /// What its arm does (`net::gesture`'s wave or point), and what it sits on.
+    pub arm: u8,
+    pub sits: Option<Sits>,
+    /// It sits in a rover, `at` its seat; and whether it drives.
+    pub rides: Option<bool>,
+}
+
+/// What a figure sits on: its legs lie before it, or hang from a chair's edge. Its feet point is where it sits.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sits {
+    Ground,
+    Chair,
+}
+
+impl Sits {
+    /// On a chair or not, and its gesture.
+    pub fn of(chair: bool, gesture: u8) -> Option<Sits> {
+        if chair { Some(Sits::Chair) } else { (gesture & engine::net::gesture::SIT != 0).then_some(Sits::Ground) }
+    }
 }
 
 /// A crouching figure's lean forward over its hips, its legs kept upright (radians).
@@ -1671,8 +1700,41 @@ struct Act {
     crouch: f32,
     /// Something in its right and its left hand: that arm carries it before the body and hardly swings.
     hold: [bool; 2],
+    /// Sat in a rover, and whether it drives.
+    rides: Option<bool>,
     /// The pose it comes from, of its model's clips by their places: `Gait`.
     from: Option<Fade<usize>>,
+    /// What it does for others to see, and how far it has come to it.
+    pose: Pose,
+}
+
+/// A figure's gesture and seat, each eased in and out over `POSE_S`: what its arm does and what it sits on, their shares (0 to 1),
+/// and the seconds of the frame clock.
+#[derive(Clone, Copy, Debug, Default)]
+struct Pose {
+    arm: u8,
+    arm_k: f32,
+    sits: Option<Sits>,
+    sit_k: f32,
+    t: f64,
+}
+const POSE_S: f64 = 0.3;
+
+impl Pose {
+    /// The frame at `t` finds the figure doing `arm` on `sits`: another thing starts once the one before has eased out.
+    fn step(&mut self, arm: u8, sits: Option<Sits>, t: f64) {
+        let by = ((t - self.t).clamp(0.0, 0.1) / POSE_S) as f32;
+        self.t = t;
+        let ease = |k: f32, on: bool| (k + if on { by } else { -by }).clamp(0.0, 1.0);
+        if self.arm_k == 0.0 {
+            self.arm = arm;
+        }
+        if self.sit_k == 0.0 {
+            self.sits = sits;
+        }
+        self.arm_k = ease(self.arm_k, arm != 0 && self.arm == arm);
+        self.sit_k = ease(self.sit_k, sits.is_some() && self.sits == sits);
+    }
 }
 
 /// What a figure still shows of the clips it played before, oldest first: each its clip, time, and share over the ones before it;
@@ -1761,6 +1823,98 @@ fn carry(m: &Model, poses: &mut [Mat4], a: &Act) {
     }
 }
 
+/// The way from the shoulder of a waving arm, and from its elbow, x out from the body, y up, z ahead; how far the forearm goes to and
+/// fro, and how often a second.
+const WAVE_ARM: Vec3 = Vec3::new(0.8, 0.35, 0.3);
+const WAVE_FORE: Vec3 = Vec3::new(0.12, 1.0, 0.12);
+const WAVE_FAR: f32 = 0.5;
+const WAVE_HZ: f64 = 1.7;
+/// One that sits on the ground: its hips this high over it (a figure's voxels), its thighs up from level (degrees), its knees apart.
+const SIT_HIPS: f32 = 0.55;
+const SIT_THIGH: f32 = 32.0;
+const SIT_APART: f32 = 14.0;
+/// On a chair the shins hang, a little ahead of straight down (degrees).
+const CHAIR_SHIN: f32 = 8.0;
+
+/// A limb's turn that lays it (it hangs along its own -y at rest) along `d`, its sides kept level.
+fn along(d: Vec3) -> glam::Quat {
+    let y = -d.normalize_or(Vec3::NEG_Y);
+    let x = (Vec3::X - y * y.x).normalize_or(Vec3::X);
+    glam::Quat::from_mat3(&glam::Mat3::from_cols(x, y, x.cross(y)))
+}
+
+/// Where the elbow of a two-boned arm `a` and `b` long from `s` to `to` is, bent towards `pole`; the arm stretched out when `to` is too far.
+fn elbow(s: Vec3, to: Vec3, [a, b]: [f32; 2], pole: Vec3) -> Vec3 {
+    let d = (to - s).normalize_or(Vec3::NEG_Y);
+    let l = (to - s).length().clamp((a - b).abs() * 1.02, (a + b) * 0.98).max(1e-3);
+    let along = (a * a + l * l - b * b) / (2.0 * l);
+    s + d * along + (pole - d * pole.dot(d)).normalize_or(Vec3::NEG_Z) * (a * a - along * along).max(0.0).sqrt()
+}
+
+/// A figure that sits, and what its arm does (`Pose`), over the pose it has: each part of it eased.
+fn posed(m: &Model, poses: &mut [Mat4], a: &Act) {
+    use engine::net::gesture::{POINT, WAVE};
+    let Pose { arm, arm_k, sits, sit_k, t } = a.pose;
+    let smooth = |k: f32| k * k * (3.0 - 2.0 * k);
+    let part = |n: &str| m.parts.iter().position(|p| p.name == n);
+    let pivot = |i: usize| Vec3::from(m.parts[i].pivot);
+    let voxel = engine::models::VOXEL;
+    let put = |i: usize, at: Vec3, q: glam::Quat| Mat4::from_scale_rotation_translation(Vec3::splat(voxel), q, at) * Mat4::from_translation(-pivot(i));
+    let limbs = |arm: &str, fore: &str| Some((part(arm)?, part(fore)?));
+    // (an arm's two lengths, shoulder to elbow and elbow to the end of the hand)
+    let lengths = |i: usize, j: usize| {
+        let foot = m.parts[j].boxes.iter().map(|b| b.at[1]).fold(f32::MAX, f32::min).min(pivot(j).y * BOX_PX) / BOX_PX;
+        [(pivot(i) - pivot(j) - Vec3::from(m.parts[j].at.map(|v| v as f32))).length() * voxel, (pivot(j).y - foot) * voxel]
+    };
+    if let Some(on) = sits.filter(|_| sit_k > 0.0) {
+        let mut own = poses.to_vec();
+        let floor = m.pose(None, 0.0);
+        let (Some(l), Some(r)) = (limbs("leg_l", "shin_l"), limbs("leg_r", "shin_r")) else { return };
+        let foot = |j: usize| m.parts[j].boxes.iter().map(|b| b.at[1]).fold(f32::MAX, f32::min) / BOX_PX;
+        let ground = floor[l.1].transform_point3(Vec3::Y * foot(l.1)).y;
+        let hip = (own[l.0].transform_point3(pivot(l.0)).y + own[r.0].transform_point3(pivot(r.0)).y) * 0.5;
+        let down = Mat4::from_translation(Vec3::Y * (ground + SIT_HIPS * voxel - hip));
+        own.iter_mut().for_each(|p| *p = down * *p);
+        for ((i, j), side, names) in [(l, 1.0, ("arm_l", "fore_l")), (r, -1.0, (ARM, FORE))] {
+            let [thigh, shin] = lengths(i, j);
+            let at = own[i].transform_point3(pivot(i));
+            let turn = |down: f32| glam::Quat::from_rotation_y(side * SIT_APART.to_radians()) * glam::Quat::from_rotation_x(down - std::f32::consts::FRAC_PI_2);
+            let up = if on == Sits::Ground { SIT_THIGH } else { 0.0 }.to_radians();
+            let q = turn(-up);
+            let knee = at + q * Vec3::NEG_Y * thigh;
+            // (the heel on the ground, wherever the knee came to)
+            let q2 = turn(if on == Sits::Ground { ((knee.y - ground) / shin).clamp(0.0, 1.0).asin() } else { (90.0 - CHAIR_SHIN).to_radians() });
+            (own[i], own[j]) = (put(i, at, q), put(j, knee, q2));
+            // the arms round the knees, the hands before the shins (they are long: on the knees the elbows would stand out like wings), but for one
+            // that carries something
+            let Some((i, j)) = limbs(names.0, names.1).filter(|_| !a.hold[(side > 0.0) as usize]) else { continue };
+            let (s, long) = (own[i].transform_point3(pivot(i)), lengths(i, j));
+            let to = knee + (q2 * Vec3::new(-side * 0.3, -1.3, 1.3)) * voxel;
+            let e = elbow(s, to, long, Vec3::new(side, 0.0, -0.35));
+            (own[i], own[j]) = (put(i, s, along(e - s)), put(j, e, along(to - e)));
+        }
+        between(m, poses, &own, smooth(sit_k));
+    }
+    if arm != 0 && arm_k > 0.0 {
+        // (the right arm, unless that one alone has something in it)
+        let left = a.hold[0] && !a.hold[1];
+        let Some((i, j)) = (if left { limbs("arm_l", "fore_l") } else { limbs(ARM, FORE) }) else { return };
+        let side = Vec3::new(if left { 1.0 } else { -1.0 }, 1.0, 1.0);
+        let mut own = poses.to_vec();
+        let (s, long) = (own[i].transform_point3(pivot(i)), lengths(i, j));
+        let [d, d2] = if arm & WAVE != 0 {
+            let to = (t * WAVE_HZ * std::f64::consts::TAU).sin() as f32 * WAVE_FAR;
+            [WAVE_ARM * side, (WAVE_FORE + Vec3::X * to) * side]
+        } else {
+            debug_assert!(arm & POINT != 0);
+            [glam::Quat::from_rotation_y(a.look) * glam::Quat::from_rotation_x(-a.pitch) * Vec3::Z; 2]
+        };
+        own[i] = put(i, s, along(d));
+        own[j] = put(j, s + d.normalize() * long[0], along(d2));
+        between(m, poses, &own, smooth(arm_k));
+    }
+}
+
 /// The end of a figure's right hand in its arm's voxels at rest: under the middle of its forearm's first box.
 fn hand_foot(m: &Model) -> Vec3 {
     let find = |n: &str| m.parts.iter().position(|p| p.name == n);
@@ -1784,6 +1938,43 @@ fn fist(m: &Model, pose: &[Mat4], whole: Mat4, part: usize) -> Mat4 {
     Mat4::from_cols(x.extend(0.0), z.extend(0.0), (-y).extend(0.0), hand.transform_point3(at).extend(1.0))
 }
 
+/// A rover's parts as it is now: its model's "wheel fl" (ahead, left) and so on, "steer" and its lamps' `GLOW`.
+fn rover_pose(m: &Model, s: &crate::rovers::Shown) -> Vec<Mat4> {
+    let mut poses = m.pose(None, 0.0);
+    for (p, part) in poses.iter_mut().zip(&m.parts) {
+        let c = Vec3::from(part.pivot);
+        let own = match part.name.as_str() {
+            GLOW if !s.lamp => Mat4::from_scale(Vec3::ZERO),
+            "steer" => Mat4::from_rotation_z(-3.0 * s.steer),
+            n => match ["wheel fl", "wheel fr", "wheel bl", "wheel br"].iter().position(|w| *w == n) {
+                Some(k) => Mat4::from_translation(Vec3::Y * s.wheels[k] / VOXEL) * Mat4::from_rotation_y(if k < 2 { s.steer } else { 0.0 }) * Mat4::from_rotation_x(s.rolled),
+                None => continue,
+            },
+        };
+        *p = *p * Mat4::from_translation(c) * own * Mat4::from_translation(-c);
+    }
+    poses
+}
+
+/// A figure sat down: its thighs level, its shins down, and a driver's arms out to the wheel.
+fn riding(m: &Model, poses: &mut [Mat4], drives: bool) {
+    let part = |n: &str| m.parts.iter().position(|p| p.name == n);
+    for (upper, lower, up, down) in [("leg_l", "shin_l", -1.45, 1.25), ("leg_r", "shin_r", -1.45, 1.25), ("arm_l", "fore_l", -0.75, -0.35), (ARM, FORE, -0.75, -0.35)] {
+        let (Some(i), Some(j)) = (part(upper), part(lower)) else { continue };
+        let Some(root) = m.up[i].filter(|_| m.up[j] == Some(i) && (drives || upper.starts_with("leg"))) else { continue };
+        let about = |p: usize, was: Mat4, a: f32| {
+            let c = Vec3::from(m.parts[p].pivot);
+            Mat4::from_translation(was.transform_point3(c)) * Mat4::from_rotation_x(a) * Mat4::from_translation(-c)
+        };
+        let rest = [poses[root].inverse() * poses[i], poses[i].inverse() * poses[j]];
+        poses[i] = poses[root] * about(i, rest[0], up);
+        poses[j] = poses[i] * about(j, rest[1], down);
+    }
+}
+
+/// How far over its feet a figure's hips are, a share of its height: sat down it is drawn that much lower.
+const HIPS: f64 = 0.36;
+
 /// Figure pose with head pitched and right arm swung forward (ADR 0212), or carrying (`carry`), and so on (`Act`).
 fn tweak(m: &Model, poses: &mut [Mat4], a: &Act) {
     let Act { pitch, look, crouch, .. } = *a;
@@ -1799,6 +1990,9 @@ fn tweak(m: &Model, poses: &mut [Mat4], a: &Act) {
         if let Some(b) = was {
             between(m, poses, &b, left);
         }
+    }
+    if let Some(drives) = a.rides {
+        riding(m, poses, drives);
     }
     carry(m, poses, a);
     let mut turn = |i: Option<usize>, r: Mat4| {
@@ -1840,10 +2034,18 @@ fn tweak(m: &Model, poses: &mut [Mat4], a: &Act) {
             poses[i] = lean * poses[i];
         }
     }
+    posed(m, poses, a);
 }
 
-/// The clip each `herds::Mind` plays, by its number: stand, graze, wander, flee, sleep.
-pub const ACT_CLIPS: [&str; 6] = ["a.idle", "a.eat", "a.walk", "a.run", "a.idle", "a.run"];
+/// The clip each `herds::Mind` plays, by its number: stand, graze, wander, flee, sleep, charge; then a bird in the air
+/// (`herds::FLYING`).
+pub const ACT_CLIPS: [&str; 7] = ["a.idle", "a.eat", "a.walk", "a.run", "a.idle", "a.run", "a.fly"];
+
+/// How far an animal is drawn, m, for one `size` m at its widest: a small one no further than it is a few pixels (a robin 50 m,
+/// a hare the whole of `NEAR_M`), so a wood full of birds costs only the near ones.
+fn drawn_to(size: f32) -> f64 {
+    (size as f64 * 200.0).min(NEAR_M)
+}
 
 /// Every creature row's clips for live animals on its model (ADR 0083): `a.idle`, `a.eat`, `a.walk` at its walk
 /// speed and `a.run` at its run speed. A row the models refuse is skipped (its animals stand unanimated).
@@ -1867,8 +2069,8 @@ fn animal_clips(list: &mut [Loaded], text: &str) {
         if c.check(Some(&l.model), &|_| true).is_err() {
             continue;
         }
-        let mut clips = vec![engine::creatures::idle(&l.model, &c), engine::creatures::act(&l.model, &c, "eat"), engine::creatures::walk(&l.model, &c, c.walk_speed), engine::creatures::walk(&l.model, &c, c.run_speed), engine::creatures::act(&l.model, &c, "hurt")];
-        for (k, n) in clips.iter_mut().zip(["a.idle", "a.eat", "a.walk", "a.run", "a.hurt"]) {
+        let mut clips = vec![engine::creatures::idle(&l.model, &c), engine::creatures::act(&l.model, &c, "eat"), engine::creatures::walk(&l.model, &c, c.walk_speed), engine::creatures::walk(&l.model, &c, c.run_speed), engine::creatures::act(&l.model, &c, "hurt"), engine::creatures::act(&l.model, &c, "fly")];
+        for (k, n) in clips.iter_mut().zip(["a.idle", "a.eat", "a.walk", "a.run", "a.hurt", "a.fly"]) {
             k.name = n.into();
         }
         l.model.clips.retain(|k| !k.name.starts_with("a."));
@@ -1939,6 +2141,8 @@ pub struct Models {
     pub figures: Vec<Figure>,
     /// What each figure played last, by its player (`Gait`).
     gaits: std::collections::BTreeMap<u32, Gait>,
+    /// What each figure does for others to see and sits on, eased.
+    poses: std::collections::BTreeMap<u32, Pose>,
     /// The grapple guns' ropes this frame (ADR 0402): the body, and from where to where, in its frame.
     pub ropes: Vec<(usize, DVec3, DVec3)>,
     /// The power poles' lines this frame ([draft]): the body, and each straight piece of a sagging span from where to where, in its frame.
@@ -1951,6 +2155,8 @@ pub struct Models {
     pub carts: Vec<(usize, bool, DVec3, DVec3, f64)>,
     /// The camera drones in sight ([draft]): the body, its middle and the way it faces.
     pub drones: Vec<(usize, DVec3, DVec3)>,
+    /// The rovers in sight (ADR 0627).
+    pub rovers: Vec<crate::rovers::Shown>,
     /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
     /// in its frame (x its right, y up, z its look; from its feet), by (a figure, id).
     pub corpses: Vec<Corpse>,
@@ -2012,7 +2218,18 @@ pub struct Models {
     held_gen: u64,
 }
 
+/// How much of a player's height is left, `k` of the way to sitting.
+pub(crate) fn seated(k: f32) -> f32 {
+    1.0 - 0.3 * k
+}
+
 impl Models {
+    /// How much of a player's height its figure has, 1 but for one that sits: its shadow's body is the standing one's, pressed (proxy.rs).
+    // shortcut: its legs cast no shadow before it; a body of its own when that is missed
+    pub fn stature(&self, id: u32) -> f32 {
+        seated(self.poses.get(&id).map_or(0.0, |p| p.sit_k))
+    }
+
     pub fn new(a: &crate::Args) -> Models {
         let dir = std::path::PathBuf::from(a.s("models", "data/models"));
         // `creature=name[:speed]` (ADR 0053): that creature's model takes the walk its row makes, as clip `walk`
@@ -2072,12 +2289,14 @@ impl Models {
             bores: Default::default(),
             figures: Vec::new(),
             gaits: Default::default(),
+            poses: Default::default(),
             ropes: Vec::new(),
             tethers: Default::default(),
             lines: Vec::new(),
             stand_spans: Vec::new(),
             carts: Vec::new(),
             drones: Vec::new(),
+            rovers: Vec::new(),
             corpses: Vec::new(),
             corpse_mids: Default::default(),
             rags: Default::default(),
@@ -2749,7 +2968,8 @@ impl Models {
             let x = up.cross(z);
             let o = a.pos - (x + z) * 0.5;
             let (cam, turn) = cams[0];
-            if (o - cam).length() > NEAR_M {
+            let [lo, hi] = self.list[m].0.bounds;
+            if (o - cam).length() > drawn_to((hi - lo).max_element() * a.scale) {
                 continue;
             }
             let model = &self.list[m].0.model;
@@ -2778,13 +2998,15 @@ impl Models {
         // the things held this frame, for their flames: key (`hand_fx`), model, frame in the camera's, body
         let mut flames: Vec<(u64, usize, Mat4, usize)> = Vec::new();
         self.gaits.retain(|id, _| self.figures.iter().any(|g| g.id == *id));
+        self.poses.retain(|id, _| self.figures.iter().any(|g| g.id == *id));
         for g in &self.figures {
             let Some(m) = by_name(&g.look).or_else(|| by_name(FIGURE)) else { continue };
             let l = &self.list[m].0;
             let [lo, hi] = l.bounds;
             let z = (g.fwd - g.up * g.fwd.dot(g.up)).normalize_or(g.up.any_orthonormal_vector());
             let turn = cams.get(g.body).map_or(DMat3::IDENTITY, |c| c.1);
-            let f = DMat4::from_mat3(turn) * DMat4::from_cols(g.up.cross(z).extend(0.0), g.up.extend(0.0), z.extend(0.0), g.at.extend(1.0));
+            let at = g.at - if g.rides.is_some() { g.up * HIPS * engine::phys::HEIGHT } else { DVec3::ZERO };
+            let f = DMat4::from_mat3(turn) * DMat4::from_cols(g.up.cross(z).extend(0.0), g.up.extend(0.0), z.extend(0.0), at.extend(1.0));
             let fit = Mat4::from_scale(Vec3::splat(engine::phys::HEIGHT as f32 / (hi.y - lo.y).max(1e-3))) * Mat4::from_translation(-Vec3::new((lo.x + hi.x) * 0.5, lo.y, (lo.z + hi.z) * 0.5));
             // a swimmer lies forward about its middle
             let mid = Vec3::Y * (engine::phys::HEIGHT as f32 * 0.5);
@@ -2796,10 +3018,13 @@ impl Models {
             // from one clip into the next, no jump between them
             let gait = self.gaits.entry(g.id).or_insert(Gait { clip: name, t: gt as f32, at: t, past: [None; 3] });
             let from = gait.step(name, gt as f32, t).map(|(past, left)| (past.map(|p| p.and_then(|(n, t, k)| Some((find(n)?, t, k)))), left));
+            let pose = self.poses.entry(g.id).or_default();
+            pose.step(g.arm, g.sits, t);
+            let pose = *pose;
             // what it holds, when a model has its name or it is a block's cube: in its right hand, the offhand's in its left (ADR 0321)
             let in_hand = |n: &Option<String>| n.as_deref().and_then(|n| drawn(&self.list, n).or_else(|| drawn(&self.list, &format!("{HELD}{n}"))));
             let holds = [in_hand(&g.item), in_hand(&g.off)];
-            let act = Act { pass: g.pass, pitch: g.pitch, swing: g.swing, look: g.look_side, crouch: g.crouch, hold: holds.map(|h| h.is_some()), from };
+            let act = Act { pass: g.pass, pitch: g.pitch, swing: g.swing, look: g.look_side, crouch: g.crouch, rides: g.rides, hold: holds.map(|h| h.is_some()), from, pose };
             tweaks.insert((m, inst[m].len()), act);
             flashes.insert((m, inst[m].len()), flash(g.since));
             inst[m].push((clip, gt, whole, g.body as u32, 1.0));
@@ -2885,6 +3110,17 @@ impl Models {
         // the dead (ADR 0231, 0232): each a ragdoll in its own frame (x its right, y up, z its look, from its feet)
         // falling onto the ground as it is
         let mut rag_poses: std::collections::BTreeMap<(usize, usize), Vec<Mat4>> = std::collections::BTreeMap::new();
+        // the rovers (ADR 0627) on their wheels, along z: each wheel on its spring, rolled and steered, the lamps gone while they are off
+        for s in &self.rovers {
+            let (Some(m), Some(&(cam, turn))) = (by_name(engine::rover::ITEM), cams.get(s.body)) else { continue };
+            if (s.at - cam).length() > NEAR_M {
+                continue;
+            }
+            let [x, y, z] = s.axes;
+            let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), y.extend(0.0), z.extend(0.0), (s.at - cam).extend(1.0));
+            rag_poses.insert((m, inst[m].len()), rover_pose(&self.list[m].0.model, s));
+            inst[m].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, 0.0, -0.5)), s.body as u32, 1.0));
+        }
         self.corpse_mids.clear();
         // (a fall ahead of its body's time is an earlier death of the same one: it starts again)
         self.rags.retain(|k, r| self.corpses.iter().any(|c| (c.figure, c.id) == *k && r.t <= c.t + 0.1));
@@ -2985,7 +3221,7 @@ impl Models {
                     // a block's cube, drawn from its painting and turned to show its top and two sides
                     let is_block = l.name.starts_with(HELD);
                     // first person only, IN_HAND times its size (bugs/2026-11-29_08-13-09: "make items bigger in hand")
-                    let s = l.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
+                    let s = l.hand_m() as f64 * IN_HAND;
                     // a tool lower and further right, clear of the view (bugs/2026-11-30_18-41-07), at its size
                     let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
                     let (side, low) = if is_block { BLOCK_HOLD } else if tool { TOOL_HOLD } else { ITEM_HOLD };
@@ -3029,7 +3265,7 @@ impl Models {
             let k = engine::hand::HAND.now();
             let l = &self.list[m].0;
             let is_block = l.name.starts_with(HELD);
-            let s = l.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
+            let s = l.hand_m() as f64 * IN_HAND;
             let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
             let (side, low) = if is_block { BLOCK_HOLD } else if tool { TOOL_HOLD } else { ITEM_HOLD };
             let o = fwd * 0.8 - right * side - up * low - (right + up - fwd) * (s * 0.5);
@@ -3108,6 +3344,10 @@ impl Models {
             }
             inst[m].push((idle, t, laid(p, how), p.body as u32, 1.0));
         }
+        // (between two bodies it is lit as on the nearest: a frame that is no body's has no slot, and what stood in it was not
+        // drawn, bugs/2026-12-23_20-03-09)
+        let near = world.nearest(eye.0);
+        let on = |b: usize| if b < world.bodies.len() { b } else { near };
         for (m, list) in inst.iter().enumerate() {
             let bare = bare.filter(|b| b.0 == m);
             if list.is_empty() && bare.is_none() {
@@ -3227,11 +3467,11 @@ impl Models {
                     // (a clear pipe's water part tinted by its liquid, bits 24-31, `tint_of`)
                     let tint = bores.get(&(m, k)).filter(|_| l.model.parts.get(owner(pi)).is_some_and(|p| p.name == WATER)).map_or(0, |s| s.tint);
                     let look = mine as u32 | lit as u32 * BURNS | flashes.get(&(m, k)).copied().unwrap_or(0) << 8 | cracked.get(&(m, k)).copied().unwrap_or(0) << 16 | tint << 24;
-                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(*body as u16), _p: [hand, look] });
+                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(on(*body as usize) as u16), _p: [hand, look] });
                 }
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {
                     let r = (x * rest[pi]).transpose();
-                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(cf as u16), _p: [self.hand, 1] });
+                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(on(cf) as u16), _p: [self.hand, 1] });
                 }
                 let count = self.pieces.len() as u32 - first;
                 if count > 0 {
@@ -3745,7 +3985,7 @@ pub(crate) mod tests {
         assert_eq!(of(&m, cell).as_deref(), Some("open"));
         m.lid(&w, Some(other), 9.0);
         assert_eq!((of(&m, cell).as_deref(), of(&m, other)), (Some("shut"), None), "a fridge has no lid");
-        for n in ["chest", "storage chest", "supply chest", "request chest"] {
+        for n in ["chest", "copper chest", "iron chest", "steel chest", "storage chest", "supply chest", "request chest"] {
             let l = shipped(n);
             let tip = |clip: &str, t: f32| l.model.pose(Some(clip), t)[1].transform_point3(Vec3::new(4.0, 5.0, 1.0));
             assert!(tip("open", 9.0).y > tip("open", 0.0).y + 0.3, "{n}: its front goes up");
@@ -4285,7 +4525,10 @@ voxels = \"a\"
             let png = painting_of(&model, std::fs::read(dir.join(format!("{name}.png"))).ok(), &pal).unwrap();
             let l = Loaded::new(name.into(), model, life, png.as_ref());
             let h = l.held();
-            if !l.painted_item() {
+            if (l.bounds[1] - l.bounds[0]).max_element() > HAND_CELLS {
+                // (longer than a hand holds: about its middle, and smaller)
+                assert!(h.transform_point3((l.bounds[0] + l.bounds[1]) * 0.5).distance(Vec3::splat(0.5)) < 1e-4 && l.hand_m() < engine::models::ITEM_M, "{name}");
+            } else if !l.painted_item() {
                 assert_eq!(h, Mat4::IDENTITY, "{name}: a voxel model or a painted figure is held by its cell as on main");
             } else if h.y_axis.y < 0.99 {
                 tipped.push(name);
@@ -5249,6 +5492,73 @@ want {want:?}");
         assert!((p[fore] * rest[fore].inverse()).abs_diff_eq(p[arm] * rest[arm].inverse(), 1e-4), "the forearm with the arm");
     }
 
+    /// Every kind of ape waves over its shoulder, points where it looks and sits down on the ground with its feet on it, eased from how
+    /// it stands; the arm that carries something stays as it is.
+    #[test]
+    fn an_ape_waves_points_and_sits() {
+        use engine::net::gesture::{POINT, WAVE};
+        for look in ["ape chimp brown", "ape gorilla black", "ape orangutan ginger", "ape mandrill blue"] {
+            let l = shipped(look);
+            let part = |n: &str| l.model.parts.iter().position(|p| p.name == n).unwrap();
+            let rest = l.model.pose(None, 0.0);
+            let at = |a: Act| {
+                let mut p = rest.clone();
+                tweak(&l.model, &mut p, &a);
+                p
+            };
+            let pivot = |p: &[Mat4], n: &str| p[part(n)].transform_point3(Vec3::from(l.model.parts[part(n)].pivot));
+            let end = |p: &[Mat4], n: &str| {
+                let m = &l.model.parts[part(n)];
+                p[part(n)].transform_point3(Vec3::new(m.pivot[0], m.boxes.iter().map(|b| b.at[1]).fold(f32::MAX, f32::min) / BOX_PX, m.pivot[2]))
+            };
+            let arm = |arm: u8, arm_k: f32| Pose { arm, arm_k, ..Pose::default() };
+            let wave = at(Act { pose: arm(WAVE, 1.0), ..Act::default() });
+            assert!(end(&wave, "fore_r").y > pivot(&rest, "arm_r").y + 0.3, "{look}: the hand over the shoulder");
+            assert!(wave[part("fore_l")].abs_diff_eq(rest[part("fore_l")], 1e-4) && wave[part("shin_l")].abs_diff_eq(rest[part("shin_l")], 1e-4), "{look}: nothing else moves");
+            // with a tool in the right hand the left one waves
+            let tool = Act { hold: [true, false], ..Act::default() };
+            let (still, wave) = (at(tool), at(Act { pose: arm(WAVE, 1.0), ..tool }));
+            assert!(end(&wave, "fore_l").y > pivot(&rest, "arm_l").y + 0.3 && wave[part("fore_r")].abs_diff_eq(still[part("fore_r")], 1e-4), "{look}");
+            // pointing up and to its right
+            let point = at(Act { pose: arm(POINT, 1.0), pitch: 0.5, look: -0.6, ..Act::default() });
+            let way = (end(&point, "fore_r") - pivot(&point, "arm_r")).normalize();
+            let want = Vec3::new(-0.6f32.sin() * 0.5f32.cos(), 0.5f32.sin(), 0.6f32.cos() * 0.5f32.cos());
+            assert!(way.dot(want) > 0.99, "{look}: points {way}, looks {want}");
+            let sat = |sits, sit_k| at(Act { pose: Pose { sits: Some(sits), sit_k, ..Pose::default() }, ..Act::default() });
+            let (ground, chair) = (sat(Sits::Ground, 1.0), sat(Sits::Chair, 1.0));
+            let (hip, floor) = (pivot(&rest, "leg_l").y, end(&rest, "shin_l").y);
+            for foot in ["shin_l", "shin_r"] {
+                assert!((end(&ground, foot).y - floor).abs() < 0.03, "{look}: {} m off the ground", end(&ground, foot).y - floor);
+                assert!(end(&ground, foot).z > end(&rest, foot).z + 0.15, "{look}: its legs before it");
+                assert!(end(&chair, foot).y < floor - 0.1, "{look}: they hang from a chair");
+            }
+            assert!(pivot(&ground, "leg_l").y - floor < 0.1 && pivot(&ground, "arm_r").y < pivot(&rest, "arm_r").y - 0.1, "{look}: down");
+            let half = pivot(&sat(Sits::Ground, 0.5), "leg_l").y;
+            assert!(half < hip - 0.02 && half > pivot(&ground, "leg_l").y + 0.02, "{look}: half way down");
+        }
+    }
+
+    /// A gesture eases in and out, and the next one waits till the last is out.
+    #[test]
+    fn a_gesture_eases_into_the_next() {
+        let mut p = Pose::default();
+        let mut t = 0.0;
+        let mut go = |p: &mut Pose, arm: u8, sits, s: f64| {
+            for _ in 0..(s * 100.0) as usize {
+                t += 0.01;
+                p.step(arm, sits, t);
+            }
+        };
+        go(&mut p, 1, Some(Sits::Ground), POSE_S / 2.0);
+        assert!((0.3..0.7).contains(&p.arm_k) && (0.3..0.7).contains(&p.sit_k), "{p:?}");
+        go(&mut p, 1, Some(Sits::Ground), 1.0);
+        assert_eq!((p.arm_k, p.sit_k), (1.0, 1.0));
+        go(&mut p, 2, None, POSE_S / 2.0);
+        assert!(p.arm == 1 && p.arm_k < 1.0 && p.sits == Some(Sits::Ground), "the wave still sinks: {p:?}");
+        go(&mut p, 2, None, 1.0);
+        assert_eq!((p.arm, p.arm_k, p.sit_k), (2, 1.0, 0.0));
+    }
+
     /// ADR 0116: every model of `data/models` together stays under `MAX_MQUADS` with 30 % to spare.
     #[test]
     fn every_shipped_model_fits_the_quads_with_room_to_spare() {
@@ -5313,7 +5623,7 @@ mod figure_tests {
     /// One standing at x, its feet at 0, looking along +z.
     pub(super) fn one(look: &str, x: f64, wear: [u16; 5], item: Option<&str>) -> Figure {
         let pack = pack_seen(wear);
-        Figure { id: 1, look: dressed_name(look, wear), body: 0, at: DVec3::X * x, fwd: DVec3::Z, up: DVec3::Y, clip: crate::looks::IDLE, t: 0.0, pass: 0, pitch: 0.0, swing: 0.0, lean: 0.0, item: item.map(str::to_string), off: None, pack, hurt: 0, since: f32::MAX, crouch: 0.0, look_side: 0.0 }
+        Figure { id: 1, look: dressed_name(look, wear), body: 0, at: DVec3::X * x, fwd: DVec3::Z, up: DVec3::Y, clip: crate::looks::IDLE, t: 0.0, pass: 0, pitch: 0.0, swing: 0.0, lean: 0.0, item: item.map(str::to_string), off: None, pack, hurt: 0, since: f32::MAX, crouch: 0.0, look_side: 0.0, arm: 0, rides: None, sits: None }
     }
 
     /// The least and most corner of model `k`'s pieces drawn, m.

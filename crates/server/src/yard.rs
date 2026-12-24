@@ -15,7 +15,7 @@ use glam::{DMat3, DQuat, IVec3};
 use std::collections::HashSet;
 
 /// The desk, the cabin's door and the store on the porch, and where one who comes up stands, from the yard's corner.
-const DESK: IVec3 = IVec3::new(2, WIDE / 2 - 3, 1);
+pub(super) const DESK: IVec3 = tether::YARD_DESK;
 const DOOR: IVec3 = IVec3::new(2, WIDE / 2, 1);
 const STORE: IVec3 = IVec3::new(2, WIDE / 2 + 3, 1);
 const STAND: DVec3 = DVec3::new(4.5, WIDE as f64 / 2.0 + 0.5, 1.02);
@@ -27,7 +27,7 @@ const LOST: f64 = 400.0;
 /// every stage, however it is built on.
 const ROUND: i32 = 7;
 /// No cell of a save's yard is further from its corner than this.
-const FAR: i32 = 1024;
+pub(super) const FAR: i32 = 1024;
 
 /// What the ship set down in a yard held, by cell from the yard's corner: only blocks stand there.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -54,7 +54,7 @@ pub struct Yard {
 pub type YardsFile = (Vec<Yard>, Vec<(u32, Moored, bool)>);
 
 /// The block the yard itself has at `c` from its corner, with a berth of `long`; None: a place to build.
-fn own(c: IVec3, long: i32) -> Option<u16> {
+pub(super) fn own(c: IVec3, long: i32) -> Option<u16> {
     let id = |s: &str| BLOCKS.id(s);
     if !(0..PORCH + long).contains(&c.x) || !(0..WIDE).contains(&c.y) {
         return None;
@@ -86,21 +86,36 @@ fn near(c: IVec3) -> bool {
 }
 
 /// Whether `c` is in the berth, over its pads.
-fn berths(c: IVec3, long: i32) -> bool {
+pub(super) fn berths(c: IVec3, long: i32) -> bool {
     (PORCH..PORCH + long).contains(&c.x) && (1..=YARD_WIDE).contains(&c.y) && c.z >= 1
 }
 
 /// The yard's corner in its body's cells: the desk's cell less its place (what is built on may have moved it).
 static DESK_ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("elevator control desk"));
 
-fn corner(b: &Rigid) -> Option<IVec3> {
+pub(super) fn corner(b: &Rigid) -> Option<IVec3> {
     let k = b.cells.iter().position(|m| *m == *DESK_ID)? as i32;
     Some(IVec3::new(k % b.dims.x, k / b.dims.x % b.dims.y, k / (b.dims.x * b.dims.y)) - DESK)
 }
 
 /// The cell a yard's store is kept under: the top of the column its elevator's anchor stands in, where nothing is ever built.
-fn store(w: &World, at: Block) -> Block {
+pub(super) fn store(w: &World, at: Block) -> Block {
     Block { pos: IVec3::new(at.pos.x, at.pos.y, w.bodies[at.body as usize].layers - 1), ..at }
+}
+
+/// The ship the block in cell `at` of yard body `r` is of, its corner at `o`: what stands over the berth of `long` and is joined to it. (The pads
+/// themselves and what is beside them are no part of it.)
+pub(super) fn joined(r: &Rigid, o: IVec3, long: i32, at: IVec3) -> HashSet<IVec3> {
+    let mut ours = HashSet::from([at]);
+    let mut todo = vec![at];
+    while let Some(c) = todo.pop() {
+        for n in engine::pipes::FACES.map(|d| c + d) {
+            if r.cell(n) != AIR && berths(n - o, long) && own(n - o, long).is_none() && ours.insert(n) {
+                todo.push(n);
+            }
+        }
+    }
+    ours
 }
 
 impl Server {
@@ -289,6 +304,14 @@ impl Server {
             return true;
         }
         let (m, b) = (r.cell(at), unkey(k));
+        // (a building plan or a drawn one in hand: `cranes`)
+        if let Some(line) = self.plan_in_yard(i, k, at) {
+            if !line.is_empty() {
+                self.clients[i].link.send(ToClient::Chat(line));
+            }
+            return true;
+        }
+        let Some(r) = self.world.rigid.get(id) else { return true };
         let line = match at - o {
             DOOR => self.go_down(i, b).err(),
             STORE => {
@@ -303,7 +326,8 @@ impl Server {
             _ if ship::is_helm(m) => {
                 // (walking a hull is work: twice a second at most, as on the ground, `use_helm`)
                 let now = self.tick0.wrapping_add(self.tick);
-                if now.wrapping_sub(c.helm_used) < TICK_HZ as u64 / 2 && c.helm_used != 0 {
+                let used = self.clients[i].helm_used;
+                if now.wrapping_sub(used) < TICK_HZ as u64 / 2 && used != 0 {
                     return true;
                 }
                 self.clients[i].helm_used = now;
@@ -382,7 +406,7 @@ impl Server {
         let y = &self.lifters.yards[&k];
         let slots = self.chests.get(&key(store(&self.world, y.at)));
         let kinds = slots.map_or(0, |s| s.iter().flatten().map(|s| s.item).collect::<BTreeSet<_>>().len());
-        format!("The yard: ships up to {} m long, {YARD_WIDE} wide and {YARD_HIGH} high, of any weight. Its store keeps {kinds} things: put one of a thing in it, fill the elevator's hold below, and more comes up. Building takes from the store first. A cockpit takes its ship out of the yard.", y.long)
+        format!("The yard: ships up to {} m long, {YARD_WIDE} wide and {YARD_HIGH} high, of any weight. Its store keeps {kinds} things: put one of a thing in it, fill the elevator's hold below, and more comes up. Building takes from the store first. A cockpit takes its ship out of the yard. {}", y.long, self.cranes_say(k))
     }
 
     /// The ship round the cockpit in cell `at` of yard `k` taken out of it: a body of its own, docked in its place, client i in its seat.
@@ -393,16 +417,7 @@ impl Server {
         if !berths(at - o, y.long) {
             return Err("this one is not over the berth: what is built beside the berth is part of the station".into());
         }
-        // (what stands on the pads and is joined to it; the pads themselves and what is beside them stay)
-        let mut ours = HashSet::from([at]);
-        let mut todo = vec![at];
-        while let Some(c) = todo.pop() {
-            for n in engine::pipes::FACES.map(|d| c + d) {
-                if r.cell(n) != AIR && berths(n - o, y.long) && own(n - o, y.long).is_none() && ours.insert(n) {
-                    todo.push(n);
-                }
-            }
-        }
+        let ours = joined(r, o, y.long, at);
         let blocks: Vec<u16> = ours.iter().map(|c| r.cell(*c)).collect();
         if blocks.iter().filter(|m| ship::is_helm(**m)).count() > 1 {
             return Err("this ship has more than one cockpit: take one out".into());
@@ -418,6 +433,9 @@ impl Server {
             }
         }
         let (lo, hi) = ours.iter().fold((at, at), |(lo, hi), c| (lo.min(*c), hi.max(*c)));
+        if let Some(why) = self.cranes_hold(k, lo - o, hi - o) {
+            return Err(why);
+        }
         let dims = hi - lo + 1;
         let (mut craft, kind) = fitted(&blocks)?;
         // (the home's pull is the hardest a ship lands on and leaves again)
@@ -491,13 +509,20 @@ impl Server {
         let b = self.world.rigid.get(s.body).cloned().ok_or(GONE)?;
         let y = self.lifters.yards.get(&key(m.at)).map(|y| y.body).ok_or(GONE)?;
         let to = self.slip(m, &b).ok_or(GONE)?;
+        if self.carries(s.body) {
+            return Err("Ships stand on its docking clamps: fly them off first.");
+        }
         let r = self.world.rigid.get_mut(y).ok_or(GONE)?;
         if s.dock == Dock::Away || to.distance(b.pos) > 0.05 || b.rot.angle_between(r.rot) > 0.01 {
             return Err("It is still coming to rest in its berth: wait a moment.");
         }
+        // (the yard's floor holds no rover: `rovers`)
+        if self.rovers.list.iter().any(|r| r.aboard.is_some_and(|a| a.0 == s.body)) {
+            return Err("A rover stands aboard: take it up first.");
+        }
         let o = corner(r).ok_or(GONE)?;
         let all = (0..b.cells.len() as i32).map(|j| IVec3::new(j % b.dims.x, j / b.dims.x % b.dims.y, j / (b.dims.x * b.dims.y))).filter(|c| b.cell(*c) != AIR);
-        let cells: Vec<(IVec3, u16)> = all.map(|c| (o + m.place + c, b.cell(c))).collect();
+        let cells: Vec<(IVec3, u16)> = all.map(|c| (o + m.place + c, ship::let_down(b.cell(c)))).collect();
         if cells.iter().any(|c| r.cell(c.0) != AIR) {
             return Err("Something was built in this ship's place in the berth: take it away first.");
         }
@@ -590,7 +615,7 @@ fn spare(slots: &[Slot], item: u16) -> u32 {
     slots.iter().flatten().filter(|s| s.item == item).map(|s| s.n as u32).sum::<u32>().saturating_sub(1)
 }
 
-fn take(slots: &mut [Slot], item: u16, mut n: u32) {
+pub(super) fn take(slots: &mut [Slot], item: u16, mut n: u32) {
     for s in slots.iter_mut().rev().filter(|s| s.is_some_and(|s| s.item == item)) {
         let st = s.as_mut().expect("filtered");
         let k = (st.n as u32).min(n);
