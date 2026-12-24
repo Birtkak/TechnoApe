@@ -1,0 +1,55 @@
+# A draft aloe (listed in data/drafts.txt), painted by tools/paint_plants.py: a rosette of thick leaves under an orange spike.
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.34, 0.0, 20.76]
+size = [5, 13, 0]
+turn = [48.0, 10.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [18.04, 0.0, 17.65]
+size = [5, 13, 0]
+turn = [48.0, 70.0, 0.0]
+uv = [10, 0]
+
+[[part.boxes]]
+at = [17.2, 0.0, 12.9]
+size = [5, 13, 0]
+turn = [48.0, 130.0, 0.0]
+uv = [20, 0]
+
+[[part.boxes]]
+at = [12.66, 0.0, 11.24]
+size = [5, 13, 0]
+turn = [48.0, 190.0, 0.0]
+uv = [30, 0]
+
+[[part.boxes]]
+at = [8.96, 0.0, 14.35]
+size = [5, 13, 0]
+turn = [48.0, 250.0, 0.0]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [9.8, 0.0, 19.1]
+size = [5, 13, 0]
+turn = [48.0, 310.0, 0.0]
+uv = [50, 0]
+
+[[part.boxes]]
+at = [11.5, 0.0, 16.0]
+size = [9, 30, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [0, 13]
+
+[[part.boxes]]
+at = [11.5, 0.0, 16.0]
+size = [9, 30, 0]
+turn = [0.0, 110.0, 0.0]
+uv = [18, 13]

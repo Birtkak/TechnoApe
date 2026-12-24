@@ -19,6 +19,8 @@
 # bamboo), bush (`leaves` only). `height`: [lowest, highest] in blocks; a tree is small, medium or large by
 # where its height falls in that range, and its crown is 2, 1 or 0 blocks narrower than `radius` (0..6).
 # `warm`: it grows only where the year's mean air is at least this, C (ADR 0092).
+# `bears`: a fruit tree: the share of its leaves that are `ripe <leaves>` (a palm's hang round its top); picked, they are
+# `unripe <leaves>` until the fruit is back. `since`: the world generation it grows wild from (older worlds never grow it).
 # The plant rows may be reordered; new ones go at the end (ADR 0092).
 
 [[plant]]
@@ -147,6 +149,80 @@ fork = 0.6
 limbs = 3
 warm = 20.0
 
+# The fruit trees, in worlds of generation 38 on (`since`): a biome lists them last, so no other tree moves. Their trunks
+# are the common log and the palm's.
+[[plant]]
+name = "apple tree"
+shape = "round"
+trunk = "log"
+leaves = "apple leaves"
+height = [5, 7]
+radius = 4
+fork = 0.4
+limbs = 3
+bears = 0.18
+since = 38
+
+[[plant]]
+name = "cherry tree"
+shape = "round"
+trunk = "log"
+leaves = "cherry leaves"
+height = [5, 8]
+radius = 4
+fork = 0.4
+limbs = 3
+bears = 0.18
+since = 38
+
+[[plant]]
+name = "orange tree"
+shape = "round"
+trunk = "log"
+leaves = "orange leaves"
+height = [5, 7]
+radius = 4
+fork = 0.35
+limbs = 3
+bears = 0.18
+since = 38
+warm = 12.0
+
+[[plant]]
+name = "mango tree"
+shape = "round"
+trunk = "log"
+leaves = "mango leaves"
+height = [6, 9]
+radius = 5
+fork = 0.45
+limbs = 4
+bears = 0.18
+since = 38
+warm = 18.0
+
+[[plant]]
+name = "banana plant"
+shape = "palm"
+trunk = "palm log"
+leaves = "banana leaves"
+height = [3, 5]
+radius = 4
+bears = 0.9
+since = 38
+warm = 18.0
+
+[[plant]]
+name = "date palm"
+shape = "palm"
+trunk = "palm log"
+leaves = "date leaves"
+height = [3, 5]
+radius = 4
+bears = 0.9
+since = 38
+warm = 15.0
+
 [[biome]]
 name = "ice"
 # an ice sheet under its snow, blue ice where the wind scours it bare (ADR 0107); the sea's sheet is ice
@@ -162,8 +238,8 @@ band = "dirt"
 rock = "stone"
 patches = [["gravel", 0.25]]
 plants = [["shrub", 0.03]]
-clutter = [["pebbles", 3], ["loose stone", 1.32], ["flint", 1.2], ["wild berries", 0.42], ["wild carrot", 0.007], ["wild turnip", 0.01]]
-undergrowth = [["short grass", 29.4], ["tall grass", 4.6], ["flowers", 5]]
+clutter = [["pebbles", 3], ["loose stone", 1.32], ["flint", 1.2], ["wild berries", 0.42], ["wild carrot", 0.007], ["wild turnip", 0.01], ["blueberry bush", 0.1], ["cranberry bush", 0.06]]
+undergrowth = [["short grass", 28.2], ["tall grass", 4.6], ["flowers", 2.5], ["arctic poppy", 1.2], ["heather", 1.5], ["cotton grass", 1]]
 
 [[biome]]
 name = "cold forest"
@@ -172,26 +248,26 @@ band = "dirt"
 rock = "stone"
 patches = [["snow", 0.15]]
 plants = [["spruce", 0.32], ["pine", 0.14], ["birch", 0.06], ["shrub", 0.05]]
-clutter = [["twigs", 4], ["pebbles", 1], ["twig", 1.4], ["loose stone", 1.25], ["mushroom", 1.05], ["wild berries", 0.28], ["flint", 1.2], ["wild carrot", 0.007], ["wild turnip", 0.01]]
-undergrowth = [["short grass", 30.0], ["fern", 15.0], ["tall grass", 8.0]]
+clutter = [["twigs", 4], ["pebbles", 1], ["twig", 1.4], ["loose stone", 1.25], ["mushroom", 1.05], ["wild berries", 0.28], ["flint", 1.2], ["wild carrot", 0.007], ["wild turnip", 0.01], ["blueberry bush", 0.14], ["raspberry bush", 0.05], ["chanterelle", 0.35], ["porcini", 0.3]]
+undergrowth = [["short grass", 28], ["fern", 15.0], ["tall grass", 8.0], ["fireweed", 1], ["wood anemone", 1]]
 
 [[biome]]
 name = "temperate forest"
 top = "grass"
 band = "dirt"
 rock = "stone"
-plants = [["broadleaf", 0.18], ["oak", 0.12], ["birch", 0.05], ["willow", 0.01], ["shrub", 0.10]]
-clutter = [["fallen leaves", 6], ["twigs", 4], ["pebbles", 1], ["twig", 1.4], ["loose stone", 1.39], ["mushroom", 0.84], ["wild berries", 0.35], ["flint", 1.2], ["wild potato", 0.01]]
-undergrowth = [["short grass", 28.5], ["fern", 13.2], ["tall grass", 10.9], ["flowers", 4], ["berry bush", 0.4]]
+plants = [["broadleaf", 0.18], ["oak", 0.12], ["birch", 0.05], ["willow", 0.01], ["shrub", 0.10], ["apple tree", 0.01], ["cherry tree", 0.008]]
+clutter = [["fallen leaves", 6], ["twigs", 4], ["pebbles", 1], ["twig", 1.4], ["loose stone", 1.39], ["mushroom", 0.84], ["wild berries", 0.35], ["flint", 1.2], ["wild potato", 0.01], ["raspberry bush", 0.12], ["strawberry plant", 0.12], ["chanterelle", 0.3], ["porcini", 0.35], ["morel", 0.3]]
+undergrowth = [["short grass", 23.8], ["fern", 13.2], ["tall grass", 10.9], ["flowers", 2], ["berry bush", 0.4], ["bluebell", 4], ["wood anemone", 2], ["foxglove", 0.7]]
 
 [[biome]]
 name = "grassland"
 top = "meadow grass"
 band = "dirt"
 rock = "stone"
-plants = [["broadleaf", 0.008], ["oak", 0.007], ["shrub", 0.04]]
-clutter = [["pebbles", 1], ["loose stone", 1.25], ["wild berries", 0.21], ["flint", 1.2], ["wild potato", 0.01], ["wild carrot", 0.007], ["wild pumpkin", 0.007]]
-undergrowth = [["tall grass", 49.0], ["short grass", 36.0], ["wild wheat", 8], ["flowers", 6], ["berry bush", 0.5]]
+plants = [["broadleaf", 0.008], ["oak", 0.007], ["shrub", 0.04], ["apple tree", 0.002]]
+clutter = [["pebbles", 1], ["loose stone", 1.25], ["wild berries", 0.21], ["flint", 1.2], ["wild potato", 0.01], ["wild carrot", 0.007], ["wild pumpkin", 0.007], ["strawberry plant", 0.06], ["puffball", 0.05]]
+undergrowth = [["tall grass", 49.0], ["short grass", 36], ["wild wheat", 8], ["flowers", 3], ["berry bush", 0.5], ["cornflower", 1.4], ["wild tulip", 1.2], ["sunflower", 0.4]]
 
 [[biome]]
 name = "dry scrub"
@@ -199,9 +275,9 @@ top = "scrub grass"
 band = "dirt"
 rock = "stone"
 patches = [["dirt", 0.1], ["gravel", 0.04]]
-plants = [["shrub", 0.2]]
-clutter = [["twigs", 3], ["pebbles", 4], ["twig", 0.56], ["loose stone", 1.6], ["flint", 1.2], ["wild corn", 0.01]]
-undergrowth = [["tall grass", 30], ["short grass", 22], ["wild wheat", 12]]
+plants = [["shrub", 0.2], ["orange tree", 0.01]]
+clutter = [["twigs", 3], ["pebbles", 4], ["twig", 0.56], ["loose stone", 1.6], ["flint", 1.2], ["wild corn", 0.01], ["prickly pear cactus", 0.1]]
+undergrowth = [["tall grass", 30], ["short grass", 20.9], ["wild wheat", 12], ["aloe", 0.5], ["wild tulip", 0.6]]
 
 [[biome]]
 name = "desert"
@@ -209,25 +285,26 @@ top = "sand"
 band = "sand"
 rock = "stone"
 plants = [["cactus", 0.03]]
-clutter = [["pebbles", 2], ["flint", 1.2], ["loose stone", 1.11]]
+clutter = [["pebbles", 2], ["flint", 1.2], ["loose stone", 1.11], ["prickly pear cactus", 0.08]]
+undergrowth = [["desert marigold", 0.8], ["aloe", 0.3]]
 
 [[biome]]
 name = "savanna"
 top = "savanna grass"
 band = "dirt"
 rock = "stone"
-plants = [["acacia", 0.04], ["shrub", 0.03]]
+plants = [["acacia", 0.04], ["shrub", 0.03], ["mango tree", 0.004]]
 clutter = [["twigs", 2], ["twig", 0.35], ["loose stone", 1.18], ["flint", 1.2], ["wild corn", 0.01]]
-undergrowth = [["tall grass", 40.9], ["short grass", 34.1], ["wild wheat", 12], ["flowers", 2]]
+undergrowth = [["tall grass", 40.9], ["short grass", 34.4], ["wild wheat", 12], ["flowers", 1], ["aloe", 0.4], ["sunflower", 0.3]]
 
 [[biome]]
 name = "rain forest"
 top = "jungle grass"
 band = "dirt"
 rock = "stone"
-plants = [["jungle tree", 0.30], ["rubber tree", 0.06], ["bamboo", 0.07], ["palm", 0.03], ["shrub", 0.2]]
-clutter = [["twigs", 5], ["twig", 1.75], ["mushroom", 1.05], ["loose stone", 0.9], ["flint", 1.2], ["wild pumpkin", 0.01]]
-undergrowth = [["fern", 35.0], ["short grass", 15.0]]
+plants = [["jungle tree", 0.30], ["rubber tree", 0.06], ["bamboo", 0.07], ["palm", 0.03], ["shrub", 0.2], ["mango tree", 0.015], ["banana plant", 0.05]]
+clutter = [["twigs", 5], ["twig", 1.75], ["mushroom", 1.05], ["loose stone", 0.9], ["flint", 1.2], ["wild pumpkin", 0.01], ["pineapple plant", 0.1]]
+undergrowth = [["fern", 35.0], ["short grass", 12], ["orchid", 1.6], ["hibiscus", 1.4]]
 
 [[biome]]
 name = "wetland"
@@ -237,7 +314,7 @@ rock = "stone"
 patches = [["marsh grass", 0.5]]
 plants = [["willow", 0.05], ["oak", 0.01], ["shrub", 0.05]]
 clutter = [["loose stone", 0.9], ["flint", 1.2]]
-undergrowth = [["reeds", 35.0], ["short grass", 20.0]]
+undergrowth = [["reeds", 35.0], ["short grass", 17.5], ["yellow iris", 2.5]]
 
 [[biome]]
 name = "alpine"
@@ -248,6 +325,7 @@ patches = [["stone", 0.25]]
 turf = ["tundra grass", 190.0]
 snow_over = 235.0
 clutter = [["pebbles", 3], ["loose stone", 0.9], ["flint", 1.2]]
+undergrowth = [["edelweiss", 0.8], ["gentian", 1]]
 
 [[biome]]
 name = "beach"
@@ -256,6 +334,7 @@ band = "sand"
 rock = "stone"
 plants = [["palm", 0.05]]
 clutter = [["pebbles", 3], ["loose stone", 0.9], ["flint", 1.8]]
+undergrowth = [["sea thrift", 0.4]]
 
 [[biome]]
 name = "shelf"
@@ -444,8 +523,8 @@ band = "dirt"
 rock = "stone"
 patches = [["marsh grass", 0.45], ["cold grass", 0.2]]
 plants = [["spruce", 0.04], ["shrub", 0.08]]
-clutter = [["twigs", 2], ["mushroom", 0.7], ["wild berries", 0.42], ["loose stone", 0.9], ["flint", 1.2]]
-undergrowth = [["reeds", 31.1], ["short grass", 25.5], ["berry bush", 0.4]]
+clutter = [["twigs", 2], ["mushroom", 0.7], ["wild berries", 0.42], ["loose stone", 0.9], ["flint", 1.2], ["cranberry bush", 0.16]]
+undergrowth = [["reeds", 31.1], ["short grass", 18.5], ["berry bush", 0.4], ["cotton grass", 4], ["heather", 3]]
 
 # a warm wetland: trees standing in mud and water
 [[biome]]
@@ -454,9 +533,9 @@ top = "mud"
 band = "clay"
 rock = "stone"
 patches = [["marsh grass", 0.3], ["jungle grass", 0.15]]
-plants = [["willow", 0.12], ["jungle tree", 0.06], ["shrub", 0.05]]
+plants = [["willow", 0.12], ["jungle tree", 0.06], ["shrub", 0.05], ["banana plant", 0.015]]
 clutter = [["twigs", 4], ["twig", 1.4], ["mushroom", 1.05], ["loose stone", 0.9], ["flint", 1.2]]
-undergrowth = [["reeds", 30.0], ["fern", 20.0], ["short grass", 10.0]]
+undergrowth = [["reeds", 30.0], ["fern", 20.0], ["short grass", 7.2], ["yellow iris", 2], ["orchid", 0.8]]
 
 # a warm salt coast: low trees on the shore's mud
 [[biome]]
@@ -476,9 +555,9 @@ top = "savanna grass"
 band = "dirt"
 rock = "stone"
 patches = [["scrub grass", 0.25], ["dirt", 0.05]]
-plants = [["acacia", 0.06], ["broadleaf", 0.08], ["bamboo", 0.02], ["shrub", 0.12]]
-clutter = [["fallen leaves", 4], ["twigs", 4], ["twig", 1.05], ["loose stone", 1.25], ["flint", 1.2], ["wild corn", 0.01]]
-undergrowth = [["tall grass", 30.0], ["short grass", 25.0], ["fern", 5.0]]
+plants = [["acacia", 0.06], ["broadleaf", 0.08], ["bamboo", 0.02], ["shrub", 0.12], ["orange tree", 0.012], ["mango tree", 0.01]]
+clutter = [["fallen leaves", 4], ["twigs", 4], ["twig", 1.05], ["loose stone", 1.25], ["flint", 1.2], ["wild corn", 0.01], ["pineapple plant", 0.04]]
+undergrowth = [["tall grass", 30.0], ["short grass", 23.9], ["fern", 5.0], ["hibiscus", 0.8], ["aloe", 0.3]]
 
 # cold and dry grass between the cold desert and the grassland
 [[biome]]
@@ -489,7 +568,7 @@ rock = "stone"
 patches = [["tundra grass", 0.2], ["dirt", 0.05]]
 plants = [["shrub", 0.04]]
 clutter = [["pebbles", 2], ["loose stone", 1.32], ["flint", 1.2], ["wild corn", 0.01]]
-undergrowth = [["tall grass", 41.5], ["short grass", 28.5], ["wild wheat", 15], ["flowers", 3]]
+undergrowth = [["tall grass", 41.5], ["short grass", 27.6], ["wild wheat", 15], ["flowers", 1.5], ["wild tulip", 1.8], ["cornflower", 0.6]]
 
 # the wettest mild ground: tall conifers, ferns and moss
 [[biome]]
@@ -499,8 +578,8 @@ band = "dirt"
 rock = "stone"
 patches = [["jungle grass", 0.2]]
 plants = [["spruce", 0.22], ["pine", 0.1], ["broadleaf", 0.06], ["shrub", 0.12]]
-clutter = [["fallen leaves", 3], ["twigs", 5], ["twig", 1.75], ["mushroom", 1.75], ["wild berries", 0.35], ["loose stone", 0.9], ["flint", 1.2], ["wild pumpkin", 0.01]]
-undergrowth = [["fern", 41.1], ["short grass", 15.0], ["berry bush", 0.4]]
+clutter = [["fallen leaves", 3], ["twigs", 5], ["twig", 1.75], ["mushroom", 1.75], ["wild berries", 0.35], ["loose stone", 0.9], ["flint", 1.2], ["wild pumpkin", 0.01], ["raspberry bush", 0.1], ["chanterelle", 0.4], ["morel", 0.25]]
+undergrowth = [["fern", 41.1], ["short grass", 12.4], ["berry bush", 0.4], ["wood anemone", 2], ["foxglove", 0.6]]
 
 # the cold forest's edge toward the tundra: stunted spruce far apart
 [[biome]]
@@ -510,8 +589,8 @@ band = "dirt"
 rock = "stone"
 patches = [["cold grass", 0.3], ["snow", 0.1]]
 plants = [["spruce", 0.08], ["birch", 0.03], ["shrub", 0.06]]
-clutter = [["twigs", 2], ["pebbles", 2], ["twig", 0.7], ["loose stone", 1.32], ["wild berries", 0.35], ["flint", 1.2], ["wild turnip", 0.01]]
-undergrowth = [["short grass", 31.4], ["tall grass", 4.2], ["berry bush", 0.4]]
+clutter = [["twigs", 2], ["pebbles", 2], ["twig", 0.7], ["loose stone", 1.32], ["wild berries", 0.35], ["flint", 1.2], ["wild turnip", 0.01], ["blueberry bush", 0.16], ["cranberry bush", 0.05]]
+undergrowth = [["short grass", 28.6], ["tall grass", 4.2], ["berry bush", 0.4], ["fireweed", 1.2], ["heather", 1.2], ["arctic poppy", 0.4]]
 
 # under the tree line in mild and warm lands: conifers on the slopes
 [[biome]]
@@ -520,9 +599,9 @@ top = "cold grass"
 band = "dirt"
 rock = "stone"
 patches = [["stone", 0.08], ["gravel", 0.04]]
-plants = [["spruce", 0.22], ["pine", 0.12], ["birch", 0.03], ["shrub", 0.05]]
-clutter = [["twigs", 3], ["pebbles", 2], ["twig", 1.05], ["loose stone", 1.46], ["mushroom", 0.7], ["flint", 1.2]]
-undergrowth = [["short grass", 25.0], ["fern", 10.0], ["tall grass", 4.0]]
+plants = [["spruce", 0.22], ["pine", 0.12], ["birch", 0.03], ["shrub", 0.05], ["cherry tree", 0.006]]
+clutter = [["twigs", 3], ["pebbles", 2], ["twig", 1.05], ["loose stone", 1.46], ["mushroom", 0.7], ["flint", 1.2], ["raspberry bush", 0.08], ["blueberry bush", 0.06], ["porcini", 0.3], ["morel", 0.2]]
+undergrowth = [["short grass", 23.5], ["fern", 10.0], ["tall grass", 4.0], ["gentian", 0.8], ["edelweiss", 0.3], ["foxglove", 0.4]]
 
 # green along a river through dry land
 [[biome]]
@@ -531,9 +610,9 @@ top = "grass"
 band = "dirt"
 rock = "stone"
 patches = [["jungle grass", 0.2], ["sand", 0.1]]
-plants = [["palm", 0.12], ["shrub", 0.08]]
+plants = [["palm", 0.12], ["shrub", 0.08], ["date palm", 0.06], ["orange tree", 0.01]]
 clutter = [["twigs", 2], ["twig", 0.7], ["pebbles", 1], ["wild berries", 0.28], ["loose stone", 0.9], ["flint", 1.2]]
-undergrowth = [["tall grass", 31.3], ["short grass", 23.2], ["reeds", 10.5], ["flowers", 3]]
+undergrowth = [["tall grass", 31.3], ["short grass", 23.6], ["reeds", 10.5], ["flowers", 1.5], ["hibiscus", 0.6], ["desert marigold", 0.5]]
 
 # a mild salt coast: mud flats under sea grass
 [[biome]]
@@ -544,7 +623,7 @@ rock = "stone"
 patches = [["marsh grass", 0.55], ["sand", 0.1]]
 plants = [["shrub", 0.03]]
 clutter = [["pebbles", 1], ["loose stone", 0.9], ["flint", 1.2]]
-undergrowth = [["reeds", 30.0], ["short grass", 15.0]]
+undergrowth = [["reeds", 30.0], ["short grass", 12.4], ["sea thrift", 2], ["yellow iris", 0.6]]
 
 # Luna's later kinds (ADR 0330), after Terra's later biomes: ids 47 to 50 (`luna::MORE`)
 # dark volcanic glass beads blown round a vent at a mare's edge

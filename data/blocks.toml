@@ -10306,6 +10306,412 @@ pattern = "planks"
 burns = 30.0
 catches = 0.1
 
+# The fruit trees (data/biomes.toml `bears`): plain leaves, the ripe ones among them that give their fruit when picked or
+# broken, and the unripe ones a picked block stands as until its fruit is back (the server's leaves.rs). Their trunks are
+# the common log and the palm's. Paintings: tools/paint_plants.py.
+
+[[block]]
+id = 4000
+name = "apple leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.7, push = 0.35, light = 0.5 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.31, 0.54, 0.19]
+pattern = "leaves"
+[block.spring]
+colour = [0.62, 0.72, 0.50]
+[block.autumn]
+colour = [0.75, 0.56, 0.19]
+[block.winter]
+colour = [0.38, 0.28, 0.18]
+
+[[block]]
+id = 4001
+name = "ripe apple leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.7, push = 0.35, light = 0.5 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.31, 0.54, 0.19]
+pattern = "leaves"
+yields = ["apple", 1]
+tip = ["Place button picks the apples, and they grow back"]
+[block.spring]
+colour = [0.62, 0.72, 0.50]
+[block.autumn]
+colour = [0.75, 0.56, 0.19]
+[block.winter]
+colour = [0.38, 0.28, 0.18]
+
+[[block]]
+id = 4002
+name = "unripe apple leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.7, push = 0.35, light = 0.5 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.31, 0.54, 0.19]
+pattern = "leaves"
+drops = "apple leaves"
+[block.spring]
+colour = [0.62, 0.72, 0.50]
+[block.autumn]
+colour = [0.75, 0.56, 0.19]
+[block.winter]
+colour = [0.38, 0.28, 0.18]
+
+[[block]]
+id = 4003
+name = "apple tree sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "apple tree sapling"
+colour = [0.31, 0.54, 0.19]
+
+[[block]]
+id = 4004
+name = "cherry leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.5, push = 0.3, dense = 0.9, light = 0.6 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.25, 0.49, 0.21]
+pattern = "leaves"
+[block.spring]
+colour = [0.86, 0.68, 0.76]
+[block.autumn]
+colour = [0.77, 0.34, 0.16]
+[block.winter]
+colour = [0.38, 0.28, 0.18]
+
+[[block]]
+id = 4005
+name = "ripe cherry leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.5, push = 0.3, dense = 0.9, light = 0.6 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.25, 0.49, 0.21]
+pattern = "leaves"
+yields = ["cherries", 1]
+tip = ["Place button picks the cherries, and they grow back"]
+[block.spring]
+colour = [0.86, 0.68, 0.76]
+[block.autumn]
+colour = [0.77, 0.34, 0.16]
+[block.winter]
+colour = [0.38, 0.28, 0.18]
+
+[[block]]
+id = 4006
+name = "unripe cherry leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.5, push = 0.3, dense = 0.9, light = 0.6 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.25, 0.49, 0.21]
+pattern = "leaves"
+drops = "cherry leaves"
+[block.spring]
+colour = [0.86, 0.68, 0.76]
+[block.autumn]
+colour = [0.77, 0.34, 0.16]
+[block.winter]
+colour = [0.38, 0.28, 0.18]
+
+[[block]]
+id = 4007
+name = "cherry tree sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "cherry tree sapling"
+colour = [0.25, 0.49, 0.21]
+
+[[block]]
+id = 4008
+name = "orange leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.4, push = 0.3, light = 0.5 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.17, 0.43, 0.17]
+pattern = "leaves"
+
+[[block]]
+id = 4009
+name = "ripe orange leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.4, push = 0.3, light = 0.5 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.17, 0.43, 0.17]
+pattern = "leaves"
+yields = ["orange", 1]
+tip = ["Place button picks the oranges, and they grow back"]
+
+[[block]]
+id = 4010
+name = "unripe orange leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.4, push = 0.3, light = 0.5 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.17, 0.43, 0.17]
+pattern = "leaves"
+drops = "orange leaves"
+
+[[block]]
+id = 4011
+name = "orange tree sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "orange tree sapling"
+colour = [0.17, 0.43, 0.17]
+
+[[block]]
+id = 4012
+name = "mango leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.8, push = 0.35, dense = 0.9, light = 0.55 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.18, 0.44, 0.20]
+pattern = "leaves"
+
+[[block]]
+id = 4013
+name = "ripe mango leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.8, push = 0.35, dense = 0.9, light = 0.55 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.18, 0.44, 0.20]
+pattern = "leaves"
+yields = ["mango", 1]
+tip = ["Place button picks the mangoes, and they grow back"]
+
+[[block]]
+id = 4014
+name = "unripe mango leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.8, push = 0.35, dense = 0.9, light = 0.55 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.18, 0.44, 0.20]
+pattern = "leaves"
+drops = "mango leaves"
+
+[[block]]
+id = 4015
+name = "mango tree sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "mango tree sapling"
+colour = [0.18, 0.44, 0.20]
+
+[[block]]
+id = 4016
+name = "banana leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.8, push = 0.35, droop = 0.5, long = 2.4, light = 0.7 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.43, 0.71, 0.24]
+pattern = "leaves"
+
+[[block]]
+id = 4017
+name = "ripe banana leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.8, push = 0.35, droop = 0.5, long = 2.4, light = 0.7 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.43, 0.71, 0.24]
+pattern = "leaves"
+yields = ["banana", 1]
+tip = ["Place button picks the bananas, and they grow back"]
+
+[[block]]
+id = 4018
+name = "unripe banana leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.8, push = 0.35, droop = 0.5, long = 2.4, light = 0.7 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.43, 0.71, 0.24]
+pattern = "leaves"
+drops = "banana leaves"
+
+[[block]]
+id = 4019
+name = "banana plant sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "banana plant sapling"
+colour = [0.43, 0.71, 0.24]
+
+[[block]]
+id = 4020
+name = "date leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.2, push = 0.3, droop = 0.6, long = 3.0, light = 0.7 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.44, 0.56, 0.32]
+pattern = "leaves"
+
+[[block]]
+id = 4021
+name = "ripe date leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.2, push = 0.3, droop = 0.6, long = 3.0, light = 0.7 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.44, 0.56, 0.32]
+pattern = "leaves"
+yields = ["dates", 1]
+tip = ["Place button picks the dates, and they grow back"]
+
+[[block]]
+id = 4022
+name = "unripe date leaves"
+burns = 10.0
+catches = 0.3
+see = "cutout"
+fluff = { size = 1.2, push = 0.3, droop = 0.6, long = 3.0, light = 0.7 }
+hardness = 1.0
+tool = "axe"
+loose = true
+soft = true
+sound = "plant"
+colour = [0.44, 0.56, 0.32]
+pattern = "leaves"
+drops = "date leaves"
+
+[[block]]
+id = 4023
+name = "date palm sapling"
+solid = false
+loose = true
+hangs = true
+soft = true
+burns = 10.0
+catches = 0.3
+sound = "grass"
+model = "date palm sapling"
+colour = [0.44, 0.56, 0.32]
+
 # What is taken out of a cave (data/clutter.toml `cave`) stands anywhere as decoration (ADR 0643).
 [[block]]
 id = 4050

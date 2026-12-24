@@ -785,6 +785,21 @@ fn plant_cross(n: u8, w: u32, h: u32, size: f32, turn: f32) -> Vec<([glam::Vec3;
         .collect()
 }
 
+/// A plant model's faces, a card's once: a model's plane is two faces back to back, and a plant's face is drawn from both
+/// sides (`still_paint`), so the second would be drawn over the first, mirrored.
+fn one_sided(faces: Vec<([glam::Vec3; 3], [u32; 4])>) -> Vec<([glam::Vec3; 3], [u32; 4])> {
+    let mid = |v: &[glam::Vec3; 3]| v[0] + (v[1] + v[2]) * 0.5;
+    let mut out: Vec<([glam::Vec3; 3], [u32; 4])> = Vec::with_capacity(faces.len());
+    for f in faces {
+        // (two cards may cross at one middle: the back of one looks the other way)
+        let back = |l: &[glam::Vec3; 3]| l[1].cross(l[2]).normalize_or_zero().dot(f.0[1].cross(f.0[2]).normalize_or_zero()) < -0.99;
+        if out.last().is_none_or(|l| l.1 != f.1 || !back(&l.0) || mid(&l.0).distance(mid(&f.0)) > 1e-4) {
+            out.push(f);
+        }
+    }
+    out
+}
+
 /// The most faces the table holds: a still quad names its face in 16 bits.
 pub const MAX_FACES: usize = 1 << 16;
 
@@ -873,7 +888,12 @@ impl Still {
                     Ok((m, p))
                 };
                 let flags = if r.kind == Kind::Plant { PLANT } else { 0 } | if r.glow { GLOW } else { 0 };
-                match read().and_then(|(m, p)| s.push(&base, &p, r.cave.as_ref().map_or_else(|| m.rest_faces(), |c| c.turned(m.rest_faces())), flags)) {
+                let faces = |m: &Model| match &r.cave {
+                    Some(c) => c.turned(m.rest_faces()),
+                    None if r.kind == Kind::Plant => one_sided(m.rest_faces()),
+                    None => m.rest_faces(),
+                };
+                match read().and_then(|(m, p)| s.push(&base, &p, faces(&m), flags)) {
                     Ok(f) => alts.push(f),
                     Err(e) => bad.push(format!("data/models/{base}: {e}")),
                 }
@@ -1529,6 +1549,24 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
             let shrub = s.faces[s.rows[r][0].0 as usize][13] & SHRUB != 0;
             assert_eq!(shrub, plant && row.planes >= 4, "{}", row.name);
         }
+        // a plant's plane is one face, not two back to back (it is drawn from both sides), and the wild flowers of 2026-12-23
+        // stay cheap: no more faces than two tufts of grass
+        for (r, row) in CLUTTER.iter().enumerate().filter(|r| r.1.kind == Kind::Plant) {
+            for &(from, n) in &s.rows[r] {
+                let of = |i: usize| {
+                    let f = &s.faces[from as usize + i];
+                    let v = |k: usize| glam::Vec3::from([k, k + 1, k + 2].map(|k| f32::from_bits(f[k])));
+                    (v(0) + (v(4) + v(8)) * 0.5, v(4).cross(v(8)).normalize_or_zero())
+                };
+                let twice = (1..n as usize).any(|i| of(i).0.distance(of(i - 1).0) < 1e-4 && of(i).1.dot(of(i - 1).1) < -0.99);
+                println!("{}: {n} faces", row.name);
+                assert!(!twice, "{}: a plane drawn twice", row.name);
+            }
+        }
+        let flowers = CLUTTER.iter().position(|r| r.name == "bluebell").unwrap();
+        for (r, row) in CLUTTER.iter().enumerate().skip(flowers).filter(|r| r.1.kind == Kind::Plant) {
+            assert!(s.rows[r].iter().all(|a| a.1 <= 8), "{}: {:?}", row.name, s.rows[r]);
+        }
         // the reeds are drawn from a model (2026-12-06): its boxes, no outlines and no darker inside
         let reeds = CLUTTER.iter().position(|r| r.name == "reeds").unwrap();
         assert!(s.rows[reeds].len() == 1 && s.back[reeds].is_none() && s.rows[reeds][0].1 > 6, "reeds.toml's boxes: {:?}", s.rows[reeds]);
@@ -1603,7 +1641,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         let r = &parse(&row("looks = { fruit = [\"late summer\"], bloom = [\"spring\"] }\n")).unwrap()[0];
         assert_eq!(r.looks, vec![("bloom".to_string(), 0b11), ("fruit".to_string(), 0b1000)]);
         let plants: Vec<(&str, u8)> = CLUTTER.iter().filter(|r| r.kind == Kind::Plant).map(|r| (r.name.as_str(), r.seasons)).collect();
-        assert_eq!(plants, [("short grass", 0b111), ("tall grass", 0b111), ("fern", 0b111), ("reeds", 0b111), ("flowers", 0b11), ("berry bush", 0b111), ("wild wheat", 0b110)], "and the seasons each grows in, spring first");
+        assert_eq!(plants, [("short grass", 0b111), ("tall grass", 0b111), ("fern", 0b111), ("reeds", 0b111), ("flowers", 0b11), ("berry bush", 0b111), ("wild wheat", 0b110), ("bluebell", 0b1), ("wood anemone", 0b1), ("foxglove", 0b10), ("cornflower", 0b10), ("wild tulip", 0b1), ("sunflower", 0b110), ("heather", 0b110), ("arctic poppy", 0b11), ("cotton grass", 0b11), ("fireweed", 0b110), ("yellow iris", 0b11), ("sea thrift", 0b11), ("desert marigold", 0b101), ("aloe", 0b1111), ("hibiscus", 0b1111), ("orchid", 0b1111), ("edelweiss", 0b10), ("gentian", 0b110)], "and the seasons each grows in, spring first");
         // no fake clutter: every plant is cut for what it gives (`parse` refuses one that gives nothing)
         assert!(CLUTTER.iter().filter(|r| r.kind == Kind::Plant).all(|r| r.gives.is_some()), "a plant gives");
         assert!(CLUTTER.iter().any(|r| r.name == "wild berries"), "the berries are a pick-up");

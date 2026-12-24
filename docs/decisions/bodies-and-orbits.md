@@ -1001,8 +1001,8 @@ The developer asked for legs and ladder that draw in, and to mine a ship under w
 own phase). A body has its jets from its map's version and its bake's seed (`geysers::of_map`, a line a world), so the server, the client
 and the drawn plume agree and nothing goes on the wire. The gas drags an ape up toward its own speed (24 to 30 m/s at the mouth, none
 at 130 to 190 m) and never holds one down. All numbers are taste defaults.
-Open: the jets push apes and animals, not ships, dropped items or things in flight, and a lid built over a mouth does not stop one. The plume is drawn by
-the ice jets' effect of Saturn's moons, from the same list.
+Open: the jets push apes and animals, not ships, dropped items or things in flight, and a lid built over a mouth does not stop one. The gas is
+drawn, as Saturn's ice jets are, from the same list (`plume.wgsl`).
 
 ### Uranus and Neptune have air and no ground, their moons are for landing [draft, 2026-12-23]
 Uranus: a pale, nearly even haze, on its side, with six narrow dark rings at the real ones' places, each some ten times as wide as in

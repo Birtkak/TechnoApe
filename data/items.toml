@@ -45,6 +45,9 @@ plants = [
     "willow leaves", "palm leaves", "bamboo leaves", "rubber leaves", "shrub", "cactus", "coral", "spruce sapling",
     "broadleaf sapling", "jungle tree sapling", "acacia sapling", "birch sapling", "oak sapling", "pine sapling",
     "willow sapling", "palm sapling", "bamboo sapling", "rubber tree sapling",
+    "apple leaves", "cherry leaves", "orange leaves", "mango leaves", "banana leaves", "date leaves",
+    "ripe apple leaves", "ripe cherry leaves", "ripe orange leaves", "ripe mango leaves", "ripe banana leaves", "ripe date leaves",
+    "apple tree sapling", "cherry tree sapling", "orange tree sapling", "mango tree sapling", "banana plant sapling", "date palm sapling",
 ]
 building = [
     "planks", "glass", "green glass", "amber glass", "copper", "tin", "bronze", "iron", "steel", "lead", "nickel",
@@ -2564,3 +2567,116 @@ name = "rover"
 stack = 1
 look = "aluminium"
 tip = ["Drives two people over any world, and needs no air", "Carries 27 stacks on its back", "Fills its battery in the sun, or fast at a rover charger", "yellow: Place it, then use it to get in"]
+
+# Fruit from the trees and more to forage (data/clutter.toml), eaten as it is. Models: tools/paint_plants.py.
+[[item]]
+name = "apple"
+tip = ["Fruit: restores 3 hunger"]
+mass = 0.2
+look = "coral"
+feeds = 3
+
+[[item]]
+name = "cherries"
+tip = ["Fruit: restores 2 hunger"]
+mass = 0.05
+look = "coral"
+feeds = 2
+
+[[item]]
+name = "orange"
+tip = ["Fruit: restores 3 hunger"]
+mass = 0.2
+look = "coral"
+feeds = 3
+
+[[item]]
+name = "mango"
+tip = ["Fruit: restores 4 hunger"]
+mass = 0.3
+look = "coral"
+feeds = 4
+
+[[item]]
+name = "banana"
+tip = ["Fruit: restores 3 hunger"]
+mass = 0.15
+look = "coral"
+feeds = 3
+
+[[item]]
+name = "dates"
+tip = ["Fruit: restores 2 hunger"]
+mass = 0.05
+look = "dirt"
+feeds = 2
+
+[[item]]
+name = "raspberries"
+tip = ["Foraged food: restores 2 hunger"]
+mass = 0.05
+look = "coral"
+feeds = 2
+
+[[item]]
+name = "blueberries"
+tip = ["Foraged food: restores 2 hunger"]
+mass = 0.05
+look = "slate"
+feeds = 2
+
+[[item]]
+name = "cranberries"
+tip = ["Foraged food: restores 2 hunger"]
+mass = 0.05
+look = "coral"
+feeds = 2
+
+[[item]]
+name = "strawberries"
+tip = ["Foraged food: restores 2 hunger"]
+mass = 0.05
+look = "coral"
+feeds = 2
+
+[[item]]
+name = "prickly pears"
+tip = ["Foraged food: restores 3 hunger"]
+mass = 0.1
+look = "coral"
+feeds = 3
+
+[[item]]
+name = "pineapple"
+tip = ["Fruit: restores 5 hunger"]
+mass = 1.0
+look = "coral"
+feeds = 5
+
+[[item]]
+name = "chanterelle"
+tip = ["Foraged food: restores 3 hunger"]
+mass = 0.05
+look = "clay"
+feeds = 3
+
+[[item]]
+name = "porcini"
+tip = ["Foraged food: restores 4 hunger"]
+mass = 0.15
+look = "dirt"
+feeds = 4
+
+[[item]]
+name = "morel"
+tip = ["Foraged food: restores 3 hunger"]
+mass = 0.05
+look = "dirt"
+feeds = 3
+
+[[item]]
+name = "puffball"
+tip = ["Foraged food: restores 5 hunger"]
+mass = 0.3
+look = "clay"
+feeds = 5

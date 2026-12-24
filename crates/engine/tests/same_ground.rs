@@ -59,9 +59,8 @@ fn a_new_planet_leaves_the_other_worlds_ground_alone() {
 /// moved, so raise the generation, then write the new numbers here (from any system).
 #[test]
 fn a_new_world_is_the_same_on_every_system() {
-    let gen = engine::world::GENERATION;
-    let mut now: Vec<String> = ground(256, gen).iter().map(|b| format!("{} {} {:016x}", b.0, b.1, b.2)).collect();
-    let w = World::baked_warp(1536, 384, 7, 0.0, gen);
+    let w = World::baked_warp(1536, 384, 7, 0.0, engine::world::GENERATION);
+    let mut now = lines(engine::world::GENERATION);
     now.extend(w.bodies.iter().filter_map(|b| b.map().map(|m| format!("{} map {} {:016x}", b.name, m.version, m.hash))));
     // (the small world above has hardly a lake in its caves)
     let mut lakes: Vec<_> = w.bodies[0].pool_columns().collect();
@@ -71,8 +70,12 @@ fn a_new_world_is_the_same_on_every_system() {
     now.push(format!("Terra cave lakes {} {:016x}", lakes.len(), h.finish()));
     assert_eq!(now, LOCKED, "{now:#?}");
 }
+fn lines(gen: u8) -> Vec<String> {
+    ground(256, gen).iter().map(|b| format!("{} {} {:016x}", b.0, b.1, b.2)).collect()
+}
+
 const LOCKED: [&str; 61] = [
-    "Terra 1920 75c1719d5007cda1",
+    "Terra 1920 14ffb8aa6991ac9f",
     "Luna 120 700561fcf6cdc244",
     "Mars 480 fb926d8b445a5767",
     "Callisto 120 963c6921bb126150",
@@ -135,10 +138,10 @@ const LOCKED: [&str; 61] = [
     "Terra cave lakes 6692 8258734ef1a85ff2",
 ];
 
-/// A world from before the solar system (`world::PLANETS`) keeps its six worlds and their ground, block for block.
+/// A world from before the solar system (`world::PLANETS`) keeps its six worlds, their ground and their trees, block for block.
 #[test]
 fn an_older_world_keeps_its_ground() {
-    let now: Vec<String> = ground(256, engine::world::SAME_MATHS).iter().map(|b| format!("{} {} {:016x}", b.0, b.1, b.2)).collect();
+    let now = lines(engine::world::SAME_MATHS);
     assert_eq!(
         now,
         [
