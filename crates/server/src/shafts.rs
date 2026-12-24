@@ -242,7 +242,7 @@ impl Server {
         changed.extend(self.world.turning.keys().filter(|b| !self.shafts.speed.contains_key(&key(**b)) && self.elec.share(key(**b)) == 0.0 && !self.cool.drawn.get(&key(**b)).is_some_and(|d| *d > 0.0)).map(|b| (*b, 0)));
         let drawing: BTreeSet<PileKey> = self.elec.working().chain(self.drawing()).collect();
         // (a belt at the pace its power's share gives it, ADR 0559)
-        let paced = drawing.into_iter().filter(|k| !self.shafts.speed.contains_key(k)).map(|k| (unkey(k), if engine::belt::runs(self.world.block(unkey(k))).is_some() { engine::belt::level(self.elec.share(k), self.world.turning.get(&unkey(k)).copied().unwrap_or(0)) } else { shaft::LEVEL1 }));
+        let paced = drawing.into_iter().filter(|k| !self.shafts.speed.contains_key(k)).map(|k| (unkey(k), if engine::belt::runs(self.world.block(unkey(k))).is_some() { engine::belt::level(self.elec.share(k), self.world.turning.get(&unkey(k)).copied().unwrap_or(0), engine::belt::quick(&self.world, unkey(k))) } else { shaft::LEVEL1 }));
         changed.extend(paced.filter(|(b, l)| self.world.turning.get(b).copied().unwrap_or(0) != *l));
         if !changed.is_empty() {
             changed.sort_unstable_by_key(|c| key(c.0));

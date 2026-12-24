@@ -96,7 +96,10 @@ impl App {
             // (last: its contact shadows are the buffer's last quads, `shade_n` below)
             // (what lies on the conveyors, moved as the server moves it)
             let mut belts = std::mem::take(&mut self.world.belts);
-            belts.step(&self.world, (dt as f32).min(0.1));
+            // (in two halves on a slow frame: on a fast belt a step may be no longer than a `GAP`)
+            let dt = (dt as f32).min(0.1);
+            let n = (dt / 0.05).ceil();
+            (0..n as u32).for_each(|_| drop(belts.step(&self.world, dt / n)));
             self.world.belts = belts;
             self.lay_piles();
             let now = self.start.elapsed().as_secs_f64();

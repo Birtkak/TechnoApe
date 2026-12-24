@@ -937,6 +937,16 @@ at = [6, 4]
 points_at = ["machine-works"]
 
 [[entry]]
+name = "fast-conveyor"
+age = "electric"
+title = "Faster belts"
+question = "The belt is full and the machines still wait?"
+text = "A fast conveyor brings twice as much: 32 items a second for 30 W. Make it of the conveyors you have. Press Ctrl+U and click two corners of an old line: robots swap it while it runs, or you do by hand. Sorters keep up by themselves. A line is as fast as its slowest belt."
+known_by = ["have:fast conveyor"]
+group = "machines"
+at = [5, 4]
+
+[[entry]]
 name = "machine-works"
 age = "electric"
 title = "The machine works"

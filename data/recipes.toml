@@ -5439,3 +5439,10 @@ name = "steel chest"
 grid = ["PPP", "PCP", "PPP"]
 key = { C = "chest", P = "steel plate" }
 out = ["steel chest", 1]
+
+# The fast conveyor ([draft]): four conveyors on rubber belts, driven by one electric motor.
+[[recipe]]
+name = "fast conveyor"
+grid = ["CRC", "SMS", "CRC"]
+key = { C = "conveyor", R = "rubber", S = "steel plate", M = "electric motor" }
+out = ["fast conveyor", 4]

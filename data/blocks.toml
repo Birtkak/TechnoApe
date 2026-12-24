@@ -10813,3 +10813,18 @@ loose = true
 sound = "glass"
 colour = [0.53, 0.68, 0.21]
 pattern = "plain"
+
+# The fast conveyor ([draft]; crates/engine/src/belt.rs): twice the conveyor's pace. No sorter of its own: a sorter keeps up with the belt behind it.
+[[block]]
+id = 435
+name = "fast conveyor"
+model = "fast conveyor"
+tip = ["A belt twice as fast: 32 items a second", "Ctrl+U lays it over your old belts"]
+turns = [436, 437, 438]
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "metal"
+colour = [0.32, 0.33, 0.35]
+colour2 = [0.72, 0.47, 0.11]
+pattern = "planks"

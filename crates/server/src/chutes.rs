@@ -320,7 +320,8 @@ impl Server {
             for l in loaders.iter_mut().filter(|l| !l.idle) {
                 for lane in (0..2).filter(|k| l.lane.is_none_or(|l| l == *k)) {
                     // (asked before anything leaves the holder)
-                    if !belts.room(l.at, lane, l.s) {
+                    let at = belts.start(&self.world, l.at, lane, l.s, (1.0 / TICK_HZ) as f32);
+                    if !belts.room(l.at, lane, at) {
                         continue;
                     }
                     let Some(s) = l.from.into_iter().flatten().find_map(|c| self.draw_of(c, 1, l.to, l.may.as_deref())) else {
@@ -330,7 +331,7 @@ impl Server {
                     if let Some(p) = l.may.iter_mut().flatten().find(|p| p.0 == s.item) {
                         p.1 -= 1;
                     }
-                    did.put(&mut belts, l.at, lane, Item::new(s, l.s, l.side));
+                    did.put(&mut belts, l.at, lane, Item::new(s, at, l.side));
                 }
             }
             self.loaders = loaders;
@@ -356,10 +357,13 @@ impl Server {
         };
         for &aside in ways {
             let went = if !aside {
-                // (room for it past the middle, before the one ahead)
-                s.k == 0 || belts.cells[&s.at][s.lane][s.k - 1].s >= GATE + GAP
+                // (room for it past the middle, before the one ahead; on a fast belt it is asked for before the middle, and one ahead that moves makes room)
+                let clear = if s.full { GATE } else { i.s.min(GATE) } + GAP - 1e-3;
+                s.k == 0 || belts.cells[&s.at][s.lane][s.k - 1].s >= clear
             } else if let Some((from, lane)) = belt {
-                did.put(belts, side, lane.unwrap_or(s.lane), Item::new(i.stack, 0.0, from))
+                let lane = lane.unwrap_or(s.lane);
+                let at = belts.start(&self.world, side, lane, 0.0, (1.0 / TICK_HZ) as f32);
+                did.put(belts, side, lane, Item::new(i.stack, at, from))
             } else {
                 holder.is_some_and(|h| self.fill(h, i.stack) == 0)
             };
@@ -443,7 +447,9 @@ impl Server {
             let gate = self.shows(at) > 0;
             if f.fills {
                 // (off the end of the belt that runs into it; else as it comes by)
-                let s = if gate || on || d != f.back { GATE } else { END };
+                // (on a fast one a step before its end, as `Belts::step` asks there)
+                let soon = if engine::belt::quick(&self.world, at) { (engine::belt::FAST / TICK_HZ) as f32 } else { 0.0 };
+                let s = if gate || on || d != f.back { GATE } else { END - soon };
                 takers.push(Taker { at, s, gate, to: f.holders, full: Vec::new() });
                 continue;
             }
