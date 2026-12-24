@@ -430,6 +430,8 @@ pub struct Streamer {
     pub taken: FxMap<Block, u32>,
     /// Cells level 0 meshes as air while the client draws their block gliding in (ADR 0101): few, a slump's.
     pub gliding: Vec<Block>,
+    /// Tiles of rivers' falls the client's water mesh draws, as those of stored water: the chunks up to level 4 leave their water out.
+    pub falls: std::collections::BTreeSet<Col>,
     /// Chunks the walks took off their stack, for the test of the empty leaves' shortcut.
     visits: u64,
     /// Walk every empty leaf one by one, as before the shortcut: the test's reference.
@@ -629,6 +631,7 @@ impl Streamer {
             clutter: (Arc::new(Still::default()), 0.0, (i64::MIN, 0), 1.0),
             taken: FxMap::default(),
             gliding: Vec::new(),
+            falls: Default::default(),
             visits: 0,
             slow_walk: false,
             ceiling: true,
@@ -1248,6 +1251,12 @@ impl Streamer {
         // tiles of stored water are the water mesh's; a coarse column lies within one tile up to level 4, and past
         // that a far chunk's sea covers them and a far tile's coarse copy is drawn over it (ADR 0250)
         let wet = if 1 << k.level <= TILE { world.water.wet_tiles(k.body, k.face, k.base().x, k.base().y, k.span()) } else { Vec::new() };
+        let (ti, tj, tn) = (k.base().x.div_euclid(TILE), k.base().y.div_euclid(TILE), (k.span() + TILE - 1) / TILE);
+        let falls = self.falls.iter().filter(|t| 1 << k.level <= TILE && (t.body(), t.face()) == (k.body, k.face) && (ti..ti + tn).contains(&t.i()) && (tj..tj + tn).contains(&t.j()));
+        let mut wet = wet;
+        wet.extend(falls);
+        wet.sort_unstable();
+        wet.dedup();
         let queued = Instant::now();
         let job: Job = Box::new(move || {
             crate::zone!("mesh job");

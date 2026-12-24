@@ -32,7 +32,7 @@ mod edits;
 mod far;
 mod water;
 mod falls;
-pub use falls::FALL_WORK;
+pub use falls::{FallSite, FALL_WORK};
 pub use water::*;
 mod generate;
 pub use generate::*;

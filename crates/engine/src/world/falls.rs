@@ -168,6 +168,39 @@ impl World {
     }
 }
 
+/// A river's fall, as the client draws and sounds it.
+pub struct FallSite {
+    /// its lip at the river's middle, from the body's centre, and how high it is, m
+    pub at: DVec3,
+    pub high: f64,
+    /// the water tiles its lip lies in
+    pub tiles: Vec<Col>,
+}
+
+impl Body {
+    /// Every fall of this body's rivers that carries water (`bake::rivers`), as body `body`.
+    pub fn fall_sites(&self, body: u16) -> Vec<FallSite> {
+        let Some(map) = self.map() else { return Vec::new() };
+        let mut out = Vec::new();
+        for g in map.lines.segs.iter().filter(|g| g.falls() > 0.5 && g.fill[0] > 0.0) {
+            let along = (g.b - g.a).normalize();
+            let lip = g.a + (g.b - g.a) * g.lip as f64;
+            let across = along.cross(lip.normalize());
+            let hw = g.hw[0].max(g.hw[1]) as f64 + 1.0;
+            let mut tiles: Vec<Col> = Vec::new();
+            for (a, c) in [-2.0, -1.0, 0.0, 1.0, 2.0].into_iter().flat_map(|a| (0..=(2.0 * hw) as i32 + 1).map(move |c| (a, c as f64 - hw))) {
+                let (f, x, y) = self.locate((lip + along * a + across * c.min(hw)).normalize());
+                tiles.push(Col::new(body, f as u8, (x as i32).clamp(0, self.n - 1), (y as i32).clamp(0, self.n - 1)).tile());
+            }
+            tiles.sort_unstable();
+            tiles.dedup();
+            let d = lip.normalize();
+            out.push(FallSite { at: d * (self.radius - SEA_DEPTH + g.wl[0] as f64), high: g.falls() as f64, tiles });
+        }
+        out
+    }
+}
+
 /// A lake being stored (`World::store_fall`): its columns found by their neighbours (`bfs` of them looked round),
 /// then stored (`mat` of them), then its rivers woken.
 pub(crate) struct FallJob {

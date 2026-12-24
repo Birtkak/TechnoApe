@@ -116,6 +116,8 @@ impl App {
         let near = if title || cf != 0 { crate::ambience::Near::default() } else { self.ambience.near };
         let [flow, calm, lava, underwater] = crate::ambience::beds(&near, under);
         self.audio.hold("water.flow", flow * air);
+        let fall = self.falls.near.filter(|_| !title && !under && cf == 0).map_or(0.0, |(off, high)| crate::ambience::waterfall(off, high, air));
+        self.audio.hold("water.fall", fall);
         self.audio.hold("water.calm", calm * air);
         self.audio.hold("lava", lava * air);
         self.audio.hold("underwater", underwater * air);

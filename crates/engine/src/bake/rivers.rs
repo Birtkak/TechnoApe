@@ -762,7 +762,11 @@ mod tests {
         for &k in f.iter().take(12) {
             let g = &l.segs[k];
             let d = (g.a + (g.b - g.a) * 1.3).normalize();
-            println!("falls {:.1} m, {:.1} wide, {:.2} deep, flow {:.2}, len {:.1}: at={:.6},{:.6},{:.6}", g.falls(), 2.0 * g.hw[0], g.fill[0], map.rivers[k].flow, (g.b - g.a).length(), d.x, d.y, d.z);
+            // (the yaw `run=stand` looks back at the lip with)
+            let r = if d.y.abs() > 0.9 { DVec3::Z } else { DVec3::Y };
+            let (r, back) = ((r - d * r.dot(d)).normalize(), (g.a - g.b).normalize());
+            let yaw = r.cross(back).dot(d).atan2(r.dot(back)).to_degrees();
+            println!("falls {:.1} m, {:.1} wide, {:.2} deep, flow {:.2}, len {:.1}: at={:.6},{:.6},{:.6} yaw={yaw:.0}", g.falls(), 2.0 * g.hw[0], g.fill[0], map.rivers[k].flow, (g.b - g.a).length(), d.x, d.y, d.z);
         }
     }
 
