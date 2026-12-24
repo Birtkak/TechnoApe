@@ -489,7 +489,7 @@ impl Fall {
         let wind = wind_at(up, here.wind);
         let s = up.any_orthonormal_vector();
         let t = up.cross(s);
-        let sea = b.sea.map(|s| b.layer_r(s));
+        let sea = b.sea_level().map(|s| b.layer_r(s));
         let hail = engine::weather::hail(here.rain, here.temp, world.time) as f64;
         while self.acc >= 1.0 {
             self.acc -= 1.0;

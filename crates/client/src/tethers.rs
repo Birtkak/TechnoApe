@@ -17,7 +17,7 @@ const CABIN: &str = "elevator car";
 /// How many times its item's size a climber is, the cabin its model's metre, and the tower's pieces theirs.
 const CLIMBER_BIG: f64 = 5.0;
 const CABIN_BIG: f64 = 3.0;
-pub const BIG: f64 = 4.0;
+const BIG: f64 = engine::yardframe::BIG;
 /// A length of the tower, m; how far from the eye they are drawn as they are, plainer pieces past that; and the tower's width.
 const LENGTH: f64 = 12.0;
 const NEAR_M: f64 = 144.0;

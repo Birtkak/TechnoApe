@@ -81,6 +81,8 @@ impl Server {
             landed = std::mem::take(&mut w.landed);
             self.send_sky();
         }
+        self.follow_sea();
+        self.weigh();
         let landed_of = self.skies_tick();
         self.show_airs();
         lap.mark("weather");
@@ -144,6 +146,10 @@ impl Server {
             let scars: Vec<(u16, engine::world::Scar)> = (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect();
             if !scars.is_empty() {
                 link.send(ToClient::Scars(scars));
+            }
+            self.masses_now().into_iter().for_each(|m| link.send(m));
+            for (i, b) in self.world.bodies.iter().enumerate().filter(|(_, b)| b.tide() != 0) {
+                link.send(ToClient::Tide { body: i as u16, steps: b.tide() });
             }
             if !self.findings.is_empty() {
                 link.send(ToClient::Findings(self.findings.clone()));
@@ -242,6 +248,9 @@ impl Server {
                 screen: None,
                 factory: None,
                 factory_told: 0,
+                launches: None,
+                launches_told: 0,
+                launches_due: false,
                 far_sky: None,
                 far_told: None,
                 slots: items::ape(),
@@ -626,6 +635,8 @@ impl Server {
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
+                    Recv::Msg(ToServer::Launches { open, at }) => self.see_launches(i, open, at.filter(|b| self.exists(*b))),
+                    Recv::Msg(ToServer::Gantry(at, set)) => self.set_gantry(i, at, set),
                     Recv::Msg(ToServer::Factory { open, body }) => self.see_factory(i, open, body),
                     Recv::Msg(ToServer::FarSky(b)) => (self.clients[i].far_sky, self.clients[i].far_told) = (b.map(usize::from).filter(|b| (1..self.world.bodies.len()).contains(b)), None),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
@@ -910,6 +921,7 @@ impl Server {
         self.tell_cables();
         self.tell_screens();
         self.factory();
+        self.launches();
         lap.mark("power");
         self.note_pipes(&changed);
         self.note_instruments(&changed);

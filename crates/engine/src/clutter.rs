@@ -351,7 +351,7 @@ pub fn wet_or_over(body: &Body, face: u8, i: i32, j: i32, row: &Row) -> bool {
     }
     if let Some(r) = row.water {
         // water standing over the ground (`water_at` names the sea for every dry column too)
-        let wet = |i: i32, j: i32| body.open_water(face, i, j);
+        let wet = |i: i32, j: i32| body.rest_water_at(face, i, j).is_some_and(|w| w.0 > body.first_air(body.col_height(face, i, j)) as f64);
         if (-r..=r).flat_map(|a| (-r..=r).map(move |c| (i + a, j + c))).any(|(i, j)| (0..body.n).contains(&i) && (0..body.n).contains(&j) && wet(i, j)) {
             return true;
         }
@@ -466,7 +466,7 @@ fn ground_wet(body: &Body, tile: &HeightTile, face: u8, i: i32, j: i32, depth: f
     if body.sea.is_some_and(|s| z as f64 <= s) {
         return None;
     }
-    let w = body.water_at(face, i, j);
+    let w = body.rest_water_at(face, i, j);
     if w.is_some_and(|w| w.0 - z as f64 >= depth) {
         return None;
     }
@@ -567,7 +567,7 @@ fn column(world: &World, b: Block, built: bool, wade: f64) -> Option<Column<'_>>
         return None;
     }
     // (from generation 21 a lake's top is a whole layer: the cell at it is dry)
-    let wet = body.water_at(b.face, i, j).is_some_and(|w| (z as f64) < w.0);
+    let wet = body.rest_water_at(b.face, i, j).is_some_and(|w| (z as f64) < w.0);
     Some((body, seed, tile, top, biome, wet))
 }
 

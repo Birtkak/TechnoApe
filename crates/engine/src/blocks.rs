@@ -743,7 +743,7 @@ impl Registry {
                 if r.window.is_some() || r.burns > 0.0 || r.seat || r.lie || r.climb || r.turn > 0 || r.opens.is_some() || r.drops.is_some() || r.above.is_some() {
                     return Err(format!("block '{}': rubble is plain rock (no window, fire, seat, ladder or pair)", r.name));
                 }
-                defs[t as usize] = Some(Def { id: t, name, pattern: Pattern::Pebbles, size: 2, amount: 0.6, side: t, light: [0.0; 3], was: Vec::new(), hardness: RUBBLE_S, loose: true, falls: true, hangs: false, hung: false, flame: false, model: None, see: See::Opaque, seasons: None, stagger: 0.0, joins: false, rubble: None, rubble_of: Some(r.id), holds: None, tool: Some("shovel".into()), grade: 0, later: false, wood: false, fluff: None, bedding: 0.0, joints: 0, span: 0, tip: Vec::new(), ..def.clone() });
+                defs[t as usize] = Some(Def { id: t, name, pattern: Pattern::Pebbles, size: 2, amount: 0.6, side: t, light: [0.0; 3], was: Vec::new(), hardness: RUBBLE_S, loose: true, falls: true, hangs: false, hung: false, flame: false, model: None, see: See::Opaque, seasons: None, stagger: 0.0, joins: false, rubble: None, rubble_of: Some(r.id), holds: None, tool: Some("shovel".into()), grade: 0, later: false, wood: false, fluff: None, bedding: 0.0, joints: 0, span: 0, ..def.clone() });
             }
             if defs[r.id as usize].is_some() {
                 return Err(format!("block id {} is used twice", r.id));

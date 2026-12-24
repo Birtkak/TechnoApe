@@ -795,8 +795,29 @@ Limits: oil in a cave reflects the open sky (no rays of its own).
 - **Conservation.** `counted() = stored - generated + sea_extra` changes only when water is carried in or out. The
   server's ledger adds the buckets and what creative made or removed; it must be 0 and the soak checks it every
   tick. The save keeps stored columns, `sea_extra` and the ledger (save version 2; version 1 still loads) [0020].
-- Open (shortcut): the sea's level does not rise with what it takes in; revisit when the water cycle moves sea
-  water [0020].
+- The sea's level follows its water in worlds of generation 39 on ("A sea that rises with its water", below).
+
+### A sea that rises with its water (ADR 0660, 2026-12-24)
+The developer's call (2026-11-30, `docs/design/reactive-world.md` stage 1). Not the Moon's tide, which stays out [0020]: the level moves with
+the water the planet's sea holds.
+- **The level** is read from what the sea has gained since the map was baked (`Air::sea`) through the map's own basin (`world::tide::Basin`:
+  the water under every level, by an eighth of a layer). It goes there in steps of an eighth of a layer, an eighth of the way as each step
+  of the air lands (some ten seconds): three metres in about three minutes. It stays within three quarters of a step, so rain
+  and seasons never move it (measured: under 4 cm over three years, at +15 K and -25 K too). From -60 to +20 layers.
+- **What moves it:** a strike that boils a sea away and the rain that brings it back; `/sea <m>` in creative. An ape's buckets and pumps
+  are counted but far too small to see.
+- **No block changes** but the ice that floats on it: beds, plants, sills and caves go by the sea at rest (`Body::rest_water_at`), what is
+  drawn, swum in and simulated by the level (`Body::water_at`).
+- **What is built:** before it comes over a built-on column, that column is stored dry; the water then runs in through its openings, so a shut
+  room stays dry and an open one floods. Everybody is told in the chat before it moves by half a layer or more.
+- **New worlds only**, generation 39 (`RISING_SEA`), its ground as at 38: nothing built on a shore in an older world ever floods by this.
+- Saved without a new tail: its step among the reaches' water, as `POURED`. The wire: `ToClient::Tide` (protocol 0x7A_0039).
+Alternatives rejected: storing the ocean's cells (ten times the water budget, [0255]); a level per sea (the map's seas are one water in
+the air's account).
+- **Cost:** nothing while it stands. A step beside a base of 90,000 built-on columns on the shore: under 5 ms on any tick until the whole
+  base lies under water (docs/perf-debt.md).
+Open: where it passes a river's level within a layer the mouth is drawn at the last layer's until the next; low land behind a dike fills all the same, as every low column holds the sea; ice on land and dry worlds' first sea are not in it; the
+globe map keeps its first coast; the clouds and the air's heights go by the sea at rest.
 
 ## Water on the wire and in the client
 

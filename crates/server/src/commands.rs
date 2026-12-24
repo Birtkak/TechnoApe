@@ -796,7 +796,7 @@ impl Server {
         let blocks = || BLOCKS.placeable().map(|d| d.name.as_str()).collect::<Vec<&str>>().join(", ");
         let verb = w.first().map(|s| s.to_lowercase());
         // a spectator acts on nothing (ADR 0202): no blocks, no structures, nothing given
-        if self.clients[i].spectator && matches!(verb.as_deref(), Some("give" | "place" | "structure" | "elevator" | "grow" | "sign" | "windmill")) {
+        if self.clients[i].spectator && matches!(verb.as_deref(), Some("give" | "place" | "structure" | "elevator" | "grow" | "sign" | "windmill" | "stage")) {
             return "a spectator changes nothing: /playmode survival or creative first".into();
         }
         match verb.as_deref() {
@@ -1035,6 +1035,7 @@ impl Server {
                     _ => format!("not a heat: {v}\nusage: /heat <K>, -100 to 100"),
                 },
             },
+            Some("sea") => self.sea_command(w.get(1).copied()),
             Some("dust") => {
                 let at = (self.clients[i].phys.pos - self.world.bodies[0].centre).normalize_or(DVec3::Z);
                 let num = |k: usize, or: f64| w.get(k).map_or(Some(or), |v| v.parse::<f64>().ok().filter(|x| x.is_finite() && *x > 0.0));
@@ -1098,6 +1099,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 format!("{n} blocks set alight within {r} m")
             }
             // (another world's vents go by the clock: where the next one is due, and when)
+            Some("erupt") if self.world.frame_at(self.clients[i].phys.pos) == engine::world::INERTIAL => "you are between two worlds: nothing erupts here".into(),
             Some("erupt") if self.world.frame_at(self.clients[i].phys.pos) != 0 => {
                 let b = self.world.frame_at(self.clients[i].phys.pos);
                 let due = (0..self.world.vents(b).len()).filter_map(|k| Some((k, self.world.vent_now(b, k)?.0))).map(|(k, e)| {
@@ -1394,6 +1396,8 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
             }
             // the sample windmill ([draft], `wind`): built ahead and set turning
             Some("windmill") => self.demo_windmill(i, changed),
+            // a ship already in flight, or about to crash ([draft], `stage`)
+            Some("stage") => self.stage(i, w.get(1).copied().unwrap_or(""), w.get(2).copied(), changed),
             Some("place") => {
                 // bugs/2026-11-11_13-03-12: the last four words, when numbers, are F3's "Feet in" (face, i, j,
                 // layer) on the body the player is on; without them the block under the feet. Free, like /give.
@@ -1556,7 +1560,8 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
     /// of that column (`phys::open_ground`). The spawn as made is the same point as ever, to the bit.
     pub(super) fn spawn(&self) -> DVec3 {
         let at = self.world.bodies[0].spawn_point();
-        if phys::blocked(&self.world, at) { phys::open_ground(&self.world, at).unwrap_or(at) } else { at }
+        // (and where the sea has risen over it, on the water)
+        if phys::blocked(&self.world, at) || self.world.bodies[0].tide() > 0 && self.world.water_surface(at).is_some() { phys::open_ground(&self.world, at).unwrap_or(at) } else { at }
     }
 
     /// The server's clock in seconds: ticks, so a replay decides as the run did.

@@ -15,7 +15,7 @@ place = [
 callout = [{ at = [2, 0, 3], text = "interface" }, { at = [2, 0, 4], text = "20 kW" }]
 
 [[step]]
-text = "Set an assembler on reduction gears: 4 cut gears, 4 ball bearings and a true shaft each. No hand can make them."
+text = "Set an assembler on reduction gears: 4 cut gears, 2 ball bearings and a true shaft each. No hand can make them."
 place = [
     { at = [1, 0, 9], block = "chest" },
     { at = [1, 0, 8], block = "conveyor 2" },

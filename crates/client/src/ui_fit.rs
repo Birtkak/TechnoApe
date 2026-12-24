@@ -132,10 +132,10 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         let col = |n: usize| (0..n).map(|k| Section { graph: (k == 1).then(|| (vec![0.5; 120], 0.8)), ..f3() }).collect::<Vec<_>>();
         hud::panels(&mut p, &col(6), &col(4));
         check(&p, "F3");
-        // mission control (ADR 0611): its sheets at their longest beside its buttons, at every place the wheel gives
+        // an instrument's screen at its longest, as mission control's sheets (ADR 0611) beside it, beside its button, at every place the wheel gives
         let sheet = |n: usize| Section { title: "Orbit for the next satellite", rows: vec![("", "Makes out ore bodies of 1200 blocks and up at the low point, 3400 at the high one".into(), 0); n], graph: None };
         let sheets = [sheet(12), sheet(9), sheet(14), sheet(30), sheet(2)];
-        let items: Vec<String> = crate::menu::CONTROL.iter().map(|r| r.0.to_string()).chain(["Back".into()]).collect();
+        let items: Vec<String> = vec!["Back".into()];
         let left = hud::menu_boxes(lw, lh, &items, &[]).iter().map(|b| b[0] + b[2]).fold(0.0, f32::max);
         let mut first = 0;
         loop {

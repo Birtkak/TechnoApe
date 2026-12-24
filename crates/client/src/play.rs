@@ -54,6 +54,8 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Weather: storm", "/weather storm"),
     ("Weather: snow", "/weather snow"),
     ("Weather: the air's own again", "/weather auto"),
+    ("Sea: it rises 3 m", "/sea 3"),
+    ("Sea: back to where it stood", "/sea 0"),
     ("Dust: the sky over you goes dark", "/dust 1e7"),
     ("Fire: what burns within 8 m is set alight", "/ignite 8"),
     ("Give: dev laser", "/give dev laser 1"),
@@ -3520,6 +3522,7 @@ impl App {
         }
         self.globe_frame();
         self.factory_frame();
+        self.launches_frame();
         // lines=stdin: each line as if typed and sent; a line being typed, the place in lines sent before, and those
         // lines are kept. A field being edited (a waypoint's name) makes lines wait; four a frame at most.
         for _ in 0..4 {
@@ -3710,7 +3713,8 @@ impl App {
         }
         let shown = (2.5 - self.held_name.1.elapsed().as_secs_f32()).clamp(0.0, 0.5) * 2.0;
         let held = self.inv.get(self.slot).copied().flatten().map(|s| (engine::items::ITEMS.name(s.item).to_string(), shown));
-        let mut rects = if title || self.drone.is_some() { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
+        // (a ship turned by hand has its holds there, `ball`: the number keys are theirs)
+        let mut rects = if title || self.drone.is_some() || self.steers() { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
                 let k = if k == engine::items::HOTBAR { engine::items::OFFHAND } else { k };
                 if let Some(s) = self.inv.get(k).copied().flatten() {
                     self.look_of(p, s, x, y, size, season);
@@ -3719,6 +3723,10 @@ impl App {
         if self.helm.is_some() && !title {
             let mut p = hud::Paint::new(lw, lh);
             self.strip_draw(&mut p);
+            if self.steers() && self.drone.is_none() {
+                // (X matches the speed of what is looked at)
+                hud::crosshair(&mut p);
+            }
             self.ball_draw(&mut p);
             rects.extend(p.out);
         } else if let Some((to, eta, told)) = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3 && !title) {
@@ -3894,7 +3902,10 @@ impl App {
             }
             self.sky_lights(&mut paint, &vp, &Pose { pos: eye, fwd, up: cam_up }, true);
             // where the ship flown goes with its engines off (ADR 0642)
-            crate::path::draw(self, &mut paint, &vp, eye);
+            // (first of all, so that every readout stands over it)
+            let mut p = hud::Paint::new(lw, lh);
+            crate::path::draw(self, &mut p, &vp, eye);
+            rects.splice(0..0, p.out);
             // a star telescope's marks: its reticle, Luna's ground, the meteorites coming in ([draft])
             crate::telescope::draw(self, &mut paint, &vp, eye, fwd, lw, lh);
             // a camera drone's: its name, battery and signal ([draft])
@@ -3969,7 +3980,7 @@ impl App {
                 }
             }
         }
-        if !title && self.menu.is_none() && !self.f3 && self.typing.is_none() {
+        if !title && self.menu.is_none() && !self.f3 && self.typing.is_none() && !self.steers() {
             let has_offhand = self.inv.get(engine::items::OFFHAND).is_some_and(Option::is_some);
             if let Some((k, slot)) = hud::hotbar_hover(lw, lh, self.pointer, self.slot, has_offhand) {
                 let inv_slot = if k == 9 { engine::items::OFFHAND } else { k };
@@ -4446,7 +4457,7 @@ mod complete_tests {
         assert!(c.contains(&"boar".to_string()) && c.contains(&"ape".to_string()), "{c:?}");
         let f = |l: &str| complete_with(l, &s, &c);
         // the commands themselves, the engine's one list (/help's)
-        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "sign".into(), "structure".into(), "start".into(), "spawn".into(), "shiphit".into()]));
+        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "sign".into(), "structure".into(), "start".into(), "spawn".into(), "sea".into(), "shiphit".into()]));
         assert!(f("/").1.contains(&"spawn".to_string()) && f("/").1.contains(&"time".to_string()));
         assert_eq!(f("/structure "), (11, s.clone()));
         assert_eq!(f("/structure b"), (11, vec!["boulder".to_string(), "bush".into()]));

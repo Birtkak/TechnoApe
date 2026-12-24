@@ -275,7 +275,7 @@ impl Body {
                 let (mut lo, mut hi, mut dry) = (f64::MAX, f64::MIN, true);
                 for (di, dj) in (-2..=2).flat_map(|p| (-2..=2).map(move |q| (p * 24, q * 24))) {
                     let h = self.ground_r(f, (i + di) as f64 + 0.5, (j + dj) as f64 + 0.5);
-                    dry &= h > sea + 3.0 && self.water_at(f as u8, i + di, j + dj).is_none_or(|w| self.layer_r(w.0) < h);
+                    dry &= h > sea + 3.0 && self.rest_water_at(f as u8, i + di, j + dj).is_none_or(|w| self.layer_r(w.0) < h);
                     if !dry {
                         break;
                     }

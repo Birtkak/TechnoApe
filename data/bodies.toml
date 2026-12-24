@@ -23,6 +23,7 @@
 # `turns` in its place: how often it turns in one of its years (whole or half), a body the sun's tide holds in step.
 # `faces` in its place: the moon (a row below) it always turns the same side to; its day is that moon's month.
 # `colour`: its point of light's when its disc is under a pixel (sky.rs `point_light`; grey if left out).
+# `saying`: a few words of what it is, the first line of its card on the map (left out: none).
 # What a body is made of (planet-model.md; its interior, crates/engine/src/interior.rs, is derived from these and
 # its radius): `kind` rocky, icy or gas (a gas row has no `ground`, `generator` or `stages`, and its `iron`, `heat`
 # and `density` are its conducting fluid's, as its row says; an icy row's are a rock core's under ice and rock, and
@@ -1046,6 +1047,7 @@ generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
 air = false
 colour = [0.88, 0.74, 0.6]
+saying = "Our favourite DWARF planet"
 kind = "icy"
 iron = 0.7
 heat = 0.0

@@ -181,6 +181,9 @@ The developer's direction (2026-12-22):
    antimatter is open, the developer's to work out (2026-12-23); that the swarm makes it was proposed and turned down.
 3. **Alpha Centauri, then the Indigenti's star** (`lore.md`). Nothing flies faster than light before the way to that third system: full endgame.
 
+A material for this stretch, wanted for a later build (the developer, 2026-12-24): **hot black ice**, the superionic ice deep inside Uranus and Neptune. Its use
+and the way to get it are open (`docs/plans/roadmap.md`, "Later").
+
 The older ideas, from the longer game; none is planned, and fusion is since built:
 
 | Milestone | What it is | What it gives |

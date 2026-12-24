@@ -214,8 +214,8 @@ The new graphics settings, DLSS, the credits page and the splash are merged (ADR
 **Still open from the plan of 2026-11-30**, agreed then and not built:
 - **Finding ore:** the pan, the prospecting pickaxe, the core drill and its 3D survey (`prospecting.md`, `core-drill.md`). A pick or hammer set to one ore (ADR 0600), the prospecting drill, the
   gravimeter and the survey satellite are built and do part of it.
-- **The reactive world** (`reactive-world.md`): a sea that rises with its water, a body's mass
-  counted, terraforming. Smog from what burns and waterfalls on steep rivers are built (2026-12-23). Burning already uses up the air's oxygen and its CO2 warms the planet (ADR 0333).
+- **The reactive world** (`reactive-world.md`): terraforming.
+  Smog from what burns, waterfalls on steep rivers, a sea that rises with its water and a body's mass that counts what is dug are built (2026-12-24). Burning already uses up the air's oxygen and its CO2 warms the planet (ADR 0333).
 - **The calendar:** a 25-minute day and a 36-day year (today a day is 30 minutes and the year follows Kepler's law).
 
 **How a day goes** (agreed 2026-11-30): by day, GIFs and shots for taste calls and a bot that plays from bare hands and times each step; each
@@ -232,7 +232,7 @@ chiselling, voltage tiers but the pole line's, AI players except as play-testing
 ## Later
 - **On the material ledger** (opened by W4's ores, exact through every dig and build as the water's is):
   world miners that remove whole chunks; a planet scanner that tells how much copper a body still holds.
-  A finite sea whose level follows its water is `reactive-world.md` stage 1.
+  A finite sea whose level follows its water is built (`reactive-world.md` stage 1).
 - **A Linux client** (the developer, 2026-12-23: "in the future"). The world, the server and the bots run there already. A trial
   copy of the client built, started and drew a world on Linux on a software graphics driver, so the renderer (wgpu on Vulkan), sound
   and input need no rewrite. What is left:
@@ -248,6 +248,9 @@ chiselling, voltage tiers but the pole line's, AI players except as play-testing
 - **The developer's direction past the elevator** (2026-12-22): a **Dyson swarm**, then **antimatter**, the last rung of the fuel ladder:
   Mars in 3 minutes, Jupiter in 6, a future Neptune in 12 (30 on fusion). What makes the antimatter is the developer's to work
   out (2026-12-23): do not assume the swarm does.
+- **Hot black ice from Uranus and Neptune** (the developer, 2026-12-24: yes, for a later build): superionic ice, water squeezed so hard deep
+  inside them that it stays solid at thousands of degrees, and black. A late-game material. Both are only air in the game, and a ship stops long before
+  anything solid. Open: what it is for, and how it is got. *Suggested, not chosen:* a probe lowered on a very long cable, or a huge press on Terra.
 - **Two more star systems** (`lore.md`): Alpha Centauri, then the Indigenti's star. Nothing goes faster than light before the way to
   that third system, which is the full endgame (the developer, 2026-12-22).
 

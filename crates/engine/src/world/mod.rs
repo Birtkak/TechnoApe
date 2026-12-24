@@ -32,6 +32,8 @@ mod edits;
 mod far;
 mod water;
 mod falls;
+pub mod tide;
+pub mod weight;
 pub use falls::{FallSite, FALL_WORK};
 pub use water::*;
 mod generate;
@@ -132,7 +134,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = PLANETS;
+pub const GENERATION: u8 = RISING_SEA;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -192,6 +194,10 @@ pub const ORCHARDS: u8 = 38;
 /// The generation of small lakes on the floors of the home's caves (`pools`); every map and cave as without them. It shares
 /// the number with `PLUMES`: they came the same night.
 pub const CAVE_LAKES: u8 = 38;
+/// The generation of a sea that stands where its water puts it (`tide`): every body's ground as at `PLANETS`. In an older world the sea keeps its level.
+pub const RISING_SEA: u8 = 39;
+/// The generation of bodies that pull with the mass they have left (`weight`), one with `RISING_SEA`.
+pub const COUNTED_MASS: u8 = 39;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -759,9 +765,15 @@ impl Melt {
 struct HeightCache {
     map: std::sync::Mutex<FxMap<(u8, u8, i32, i32), (Arc<HeightTile>, u64)>>,
     tick: std::sync::atomic::AtomicU64,
-    /// How many scars the body has had (ADR 0351): a tile, plant spot or water level made while it changed is not
-    /// kept (it may have been made without the new scar); 0, none, the heights' fast path.
+    /// Moves with every scar and melt (ADR 0351), and as the sea's ice goes to another layer (`Body::set_tide`): a tile, plant spot or water
+    /// level made while it changed is not kept (it may have been made without the new scar).
     epoch: std::sync::atomic::AtomicU64,
+    /// Whether it has had a scar or a melt: not, the heights' fast path.
+    struck: std::sync::atomic::AtomicBool,
+    /// What its edits weigh over its generated ground, kg (`Body::mass_left`).
+    gone: std::sync::atomic::AtomicI64,
+    /// The sea's steps over its rest (`tide::STEPS_A_LAYER` a layer).
+    tide: std::sync::atomic::AtomicI32,
     /// The walk's ceiling (`Body::ceiling`), made when a streamer first asks; built tiles raise it.
     ceil: std::sync::OnceLock<Ceiling>,
     /// The blocks of each ore body as generated (`Body::ore_blocks`).
@@ -1011,6 +1023,8 @@ pub struct World {
     pub cuts: crate::cut::Cuts,
     /// The pole lines' solid parts ([draft], `lines`): the spans strung and every pole's post, bucketed.
     pub lines: crate::lines::Lines,
+    /// The shipyards' arms, towers and wings, solid (ADR 0659, `yardframe`).
+    pub frames: crate::yardframe::Frames,
     /// The furnaces' cells whose fire burns now (ADR 0251) and the cells of fire that spreads that burn (their blocks
     /// kept, `fire::Fires`): the server's from its furnaces and fires each tick, a client's from `ToClient::Fires`. An
     /// open one's flame, and a burning cell's, is what the felt temperature's rays see.
@@ -1056,6 +1070,8 @@ pub struct World {
     /// The ore left in each of the planet's bodies (ADR 0063), blocks, as edits change it: the server's, opened
     /// with `open_ledger` before any edit; None where nothing counts it (a client).
     pub ore_left: Option<Vec<i64>>,
+    /// The server's: what the edits weigh (`weight`). None on a client, and in an older world.
+    pub weigh: Option<weight::Weigh>,
     /// Per chunk of every level, the block each edited cell shows (ADR 0109), kept up to date per edit: what a
     /// mesh job reads, so the frame thread only hands it the shared maps. The client's, opened with `open_far`;
     /// None where nothing meshes far chunks (the server), and then level 0 reads the edits.
@@ -1276,3 +1292,5 @@ mod gravity_tests;
 mod ground_tests;
 #[cfg(test)]
 mod cycle_tests;
+#[cfg(test)]
+mod tide_tests;

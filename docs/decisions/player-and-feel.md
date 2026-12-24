@@ -483,8 +483,8 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 - An item's `warmth` (C) lowers the cold end of the comfortable band (`vitals::COMFORT` 10 C) while worn
   (`items::warmth`, the server each physics step): the fibre set 1 + 2.5 + 1.5 + 1 = 6, the leather set 2 + 5 + 3 +
   2 = 12 (felt -10 C in leather settles at 35.7 C, safe). The hot end does not move.
-- Hide: a killed animal leaves half its meat, rounded down, as hide (a deer 2, a hare none). Leather: a hide under a
-  flint knife (kept, worn a use), by hand, makes 2. Recipes (data/recipes.toml): cap `RRR / R R`, shirt or
+- Hide: a killed animal leaves half its meat, rounded down, as hide (a deer 2, a hare none). Leather: a hide under any
+  knife (until 2026-12-24 the flint one alone) (kept, worn a use), by hand, makes 2. Recipes (data/recipes.toml): cap `RRR / R R`, shirt or
   chestpiece `R R / RRR / RRR`, pants `RRR / R R / R R` at the workbench, boots `R R / R R` by hand.
 - The inventory: a 2 x 2 under the ape headed Clothes, an empty slot naming its part, the warmth beside it;
   shift-click sends clothes to their bare part.
@@ -1162,7 +1162,36 @@ view of the map or a card on it, not a screen of their own.
 - From the map things are looked at, not worked, for now; a relay satellite may open that later.
 - Words, boxes, drawing and clicks still have one order (0476): `places::sheet` makes the keys, and the rest goes by them.
 
-Still to come: mission control and cargo routes.
+Mission control followed as a view of its own, below; cargo routes and drones came with it.
+
+### Mission control is a view of the map (ADR 0657, 2026-12-24)
+
+One of the later steps the developer said yes to. The map has a sixth view, **Launches**: every launch gantry with its state, what flies, the satellites
+(moved here from Travel), the landing pads and the station. Mission control's own window is gone; using the block opens the map here with its gantry picked. The panel
+of the same text stays on the screens of instruments placed beside it.
+
+- **A gantry is set on its card**: another world, picked from a list of only those in reach, the nearest in time first, a moon with its planet's name (37 worlds, so no button that steps
+  through them), the satellite's orbit, launch now. A planned orbit is drawn on the globe while its gantry is picked.
+- **Who may set it**: a player at a lit mission control within 96 m of the gantry, or from anywhere with a relay satellite over that world. This is the rule
+  of the first step ("the map only looks at machines until a relay satellite"). The card says which of these is missing.
+- What a gantry lacks is a line each, at most four and 40 letters.
+- The view shows once a gantry stands, something flies or in creative; the map asks once as it opens. Server `launches.rs`, once a second to whoever looks; client
+  `launches.rs`; `ToServer::Launches`, `ToServer::Gantry`, `ToClient::Launches`. PROTOCOL 0x7A_0037. It replaces the
+  buttons of 0578 and 0611 (`ToServer::Choose`), not what they set.
+- **Left out of the map**, still on the screens beside mission control: each satellite's own height and time left (the card says when the first of a kind
+  runs out) and the speeds along an orbit.
+- **Cargo routes are its gantries**, not things of their own: a gantry that belts keep filled is a route. On its card a player stops its launches and lets them
+  go again (a full rocket then waits, and its lack is no news), and with two or more landing pads on the world it flies to, picks the pad. A picked pad that is
+  full is waited for; one dug up, or another world picked, and any pad will do again. Not picked: the one with the most room, as before. The system view
+  draws a dotted line for each pair of worlds with a route, amber when all of its routes are held up, and what flies as a dot along it.
+  `<save>.space` version 6: the gantries stopped and the pads picked come last; older ones still read.
+
+### A camera drone is found and looked through from the map (ADR 0658, 2026-12-24)
+
+The last of the approved map steps. The Land view lists every camera drone under its world with its battery and who uses it. **Look through it** on its card gives its view:
+at a drone console with power in reach, or from anywhere with a relay satellite over the drone's world, the rule of mission control. Without
+a console the wheel goes only through the drones a relay reaches, and the view ends when that satellite is gone. Not at a ship's helm. This adds to 0566 (the console works as
+it did). The drones are `ship::Place`s, told once a second to everyone, their battery in steps of 5 % so that a charging one is not news each second.
 
 ### A landing spot is picked on the map (ADR 0638, 2026-12-23)
 

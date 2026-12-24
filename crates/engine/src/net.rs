@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0036;
+pub const PROTOCOL: u32 = 0x7A_0039;
 
 impl ToServer {
     /// This build's first message.
@@ -126,8 +126,6 @@ pub enum ToServer {
     Close,
     /// The grid recipe the assembler at `at` makes (`Recipes::assembly`'s name), or none ([draft]; it was a furnace's cast, ADR 0141):
     /// alive, within `items::BENCH_REACH`, an assembler there. Answered by its `Furnace`, and the slots of what it gave back.
-    /// None on mission control (ADR 0611, the satellites): its gantry's next destination; one of `orbit::KNOBS`: its satellites' orbit, one step on.
-    /// Answered by its `Screen`, an orbit by `Satellites` too, with the one planned (`orbit::PLANNED`).
     Choose { at: Block, cast: Option<String> },
     /// Eat food in hand (ADR 0210): alive, survival, a `feeds` item, not full. Answered by `Vitals`, `Inventory`.
     Eat,
@@ -200,8 +198,12 @@ pub enum ToServer {
     /// The pilot turns the ship by hand (ADR 0639, `attitude`), what its computer holds it along meanwhile; None: the computer flies it upright.
     Steer(Option<crate::attitude::Hold>),
     /// The pilot picks the place where the autopilot comes down (ADR 0641, `site`): on a body by its row, `dir` from its middle. Flies there with `go`, else
-    /// it asks what that takes (`ToClient::Site`). Last variant.
+    /// it asks what that takes (`ToClient::Site`).
     Land { body: u16, dir: [f64; 3], go: bool },
+    /// The map's Launches view opens, with the gantry looked at, or closes (ADR 0657, `launches`): answered by `ToClient::Launches`, then once a second.
+    Launches { open: bool, at: Option<Block> },
+    /// Something set at a launch gantry from there. Last variant.
+    Gantry(Block, crate::launches::Set),
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -476,8 +478,14 @@ pub enum ToClient {
     Rovers { seen: Vec<crate::rover::Seen>, gone: Vec<u32> },
     /// Where the ship this player walks about in is on its way to (a `Goal`'s code) and the seconds left (ADR 0639), once a second.
     Voyage { to: u16, eta: f32 },
-    /// Of the landing place the pilot picked (ADR 0641, `site`): where the ship comes down, or what the way to a place asked about takes. Last variant.
+    /// Of the landing place the pilot picked (ADR 0641, `site`): where the ship comes down, or what the way to a place asked about takes.
     Site(crate::site::Told),
+    /// The launch gantries and what flies from them (`ToServer::Launches`).
+    Launches(crate::launches::Overview),
+    /// Body `body`'s sea stands `steps` over its rest (ADR 0660 a sea that rises with its water, `world::tide`).
+    Tide { body: u16, steps: i32 },
+    /// Body `body`'s edits weigh `kg` over its generated ground (ADR 0661 a body's mass counts what is dug, `world::weight`). Last variant.
+    Mass { body: u16, kg: i64 },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -724,6 +732,8 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
                 && cells.iter().all(|m| *m == 0 || crate::blocks::BLOCKS.get(*m).is_some())
         }
         ToClient::Opened { at, by, .. } => chest(at) && by.iter().all(|x| x.is_finite()),
+        ToClient::Tide { body, steps } => (*body as usize) < world.bodies.len() && (crate::world::tide::LOWEST..=crate::world::tide::HIGHEST).contains(&(steps / crate::world::tide::STEPS_A_LAYER)),
+        ToClient::Mass { body, .. } => (*body as usize) < world.bodies.len(),
         ToClient::Voyage { eta, .. } => eta.is_finite(),
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
@@ -732,6 +742,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::FarSky { body, t, air } => (*body as usize) < world.bodies.len() && t.is_finite() && crate::weather::is_grid(air.len()),
         ToClient::Danger(d) => d.as_ref().is_none_or(|d| d.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } => true,
+        ToClient::Launches(o) => o.fits(world.bodies.len()) && o.gantries.iter().flat_map(|g| std::iter::once(&g.at).chain(&g.pad)).chain(o.pads.iter().map(|p| &p.at)).chain(o.flights.iter().map(|f| &f.from)).all(ok),
         ToClient::Site(t) => match t {
             crate::site::Told::Aim(a) => a.is_none_or(|(b, d)| (b as usize) < world.bodies.len() && glam::DVec3::from_array(d).is_normalized()),
             crate::site::Told::Way(..) => true,
@@ -987,6 +998,8 @@ pub const HELP: &[&str] = &[
     "  /weather <what>      clear cloudy rain storm snow, or auto",
     "  /heat <K>            the whole world's air K warmer (or",
     "                       with a minus colder; 0 the sun's own)",
+    "  /sea <m>             the sea so far over (or with a minus",
+    "                       under) where it first stood",
     "  /fluid <name>        what creative's bucket pours (water,",
     "                       lava, oil: data/fluids.toml)",
     "  /body <n> [block]    an n-cube body (1 to 8) dropped ahead",
@@ -1467,7 +1480,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "start", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "fall", "shiphit", "meteor", "dust", "erupt", "ignite", "elevator", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
+        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "start", "spawn", "goto", "timewarp", "weather", "heat", "sea", "fluid", "body", "fall", "shiphit", "meteor", "dust", "erupt", "ignite", "elevator", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string(), "elevator".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));

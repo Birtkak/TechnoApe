@@ -319,7 +319,7 @@ impl App {
                             let here = fx::At::cell(&self.world, *at, 0).flung();
                             let (dust, fire) = crate::liftoff::crash_size(*speed, *fuel);
                             self.fx.throw_blocks(&here, 2.0 + speed / 25.0);
-                            self.fx.start_scaled("impact cloud", &here, 2.0, dust);
+                            self.fx.start_scaled("impact dust", &here, 1.0, dust);
                             if fire > 0.0 {
                                 self.fx.start_scaled("impact fireball", &here, 0.6, fire);
                             }
@@ -429,7 +429,11 @@ impl App {
                 }
                 // a screen used ([draft]): its panel opens; once a second after, its reading while it is open
                 Recv::Msg(ToClient::Screen { at, open, reading }) => {
-                    if open && self.menu.is_none() {
+                    // (mission control is on the map: its readings here are not asked for)
+                    if open && self.menu.is_none() && BLOCKS.get(self.world.block(at)).is_some_and(|d| d.name.starts_with("mission control")) {
+                        self.link.send(ToServer::Close);
+                        self.launches_open(at);
+                    } else if open && self.menu.is_none() {
                         self.screen = Some((at, reading));
                         self.set_menu(Some(Menu::Screen));
                     } else if self.menu == Some(Menu::Screen) && self.screen.as_ref().is_some_and(|s| s.0 == at) {
@@ -441,6 +445,7 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Satellites(v)) => self.globe.sats = v,
+                Recv::Msg(ToClient::Launches(o)) => self.launches_told(o),
                 Recv::Msg(ToClient::Places(v)) => self.globe.places = v,
                 // single blocks of a big build set (ADR 0616, a yard in orbit): in the physics' copy, then as drawn
                 Recv::Msg(ToClient::Cells(v)) => {
@@ -464,7 +469,10 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
-                Recv::Msg(ToClient::Tethers(v)) => self.models.tethers.told(v, std::time::Instant::now()),
+                Recv::Msg(ToClient::Tethers(v)) => {
+                    self.world.set_frames(&v);
+                    self.models.tethers.told(v, std::time::Instant::now());
+                }
                 Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),
                 // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
                 Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
@@ -656,6 +664,30 @@ impl App {
                         }
                     }
                 }
+                // the sea at another level: drawn at it at once, and the chunks of the layer it left and the one it is in meshed again
+                Recv::Msg(ToClient::Tide { body, steps }) => {
+                    if let Some(rest) = self.world.bodies.get(body as usize).and_then(|b| b.sea) {
+                        // (the server's own body stands there, or further, already)
+                        if self.own_server {
+                            self.world.water.forget_generated(body);
+                        } else {
+                            self.world.set_tide(body as usize, steps);
+                        }
+                        let was = self.tides.insert(body, steps).unwrap_or(0);
+                        let level = |k: i32| rest + k as f64 / engine::world::tide::STEPS_A_LAYER as f64;
+                        self.streamer.touch_sea(body, level(was), level(steps));
+                        self.resea = self.world.water.tiles_of(body);
+                        if body == 0 && level(was).floor() != level(steps).floor() {
+                            self.falls.ground_changed();
+                        }
+                    }
+                }
+                // a body lighter or heavier by what was dug: it pulls so
+                Recv::Msg(ToClient::Mass { body, kg }) => {
+                    if let Some(b) = self.world.bodies.get(body as usize) {
+                        b.set_gone(kg);
+                    }
+                }
                 // furnaces holding a crucible (ADR 0325): drawn standing in the fire
                 Recv::Msg(ToClient::Pots(v)) => {
                     for (b, on) in v {
@@ -729,6 +761,8 @@ impl App {
                 }
             }
         }
+        // (a harbour's tiles spread over the frames: some 0.1 ms each)
+        wet_tiles.extend(self.resea.split_off(self.resea.len().saturating_sub(8)));
         wet_tiles.sort_unstable();
         wet_tiles.dedup();
         self.water.update(&self.world, &wet_tiles, self.start.elapsed().as_secs_f32());

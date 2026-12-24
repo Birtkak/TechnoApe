@@ -223,6 +223,8 @@ pub(crate) struct App {
     pub(crate) leak_at: Instant,
     pub(crate) danger_beep: u32,
     pub(crate) ways: crate::ways::Ways,
+    /// The launch gantries and what flies, for the map (`launches`).
+    pub(crate) launches: crate::launches::Launches,
     /// The airships near as the server last told them (`ToClient::Airship`), and how far round their propellers are.
     pub(crate) airships: std::collections::BTreeMap<u32, crate::rigid::Runs>,
     /// How loud the airships' burners are where this player is, 0 to 1.
@@ -282,6 +284,12 @@ pub(crate) struct App {
     pub(crate) worn: std::collections::BTreeMap<u32, String>,
     /// F10 row's look up to sight (radians) and ask time; kept if the teleport lands within `play::SIGHT_S`.
     pub(crate) sight_pitch: Option<(f64, std::time::Instant)>,
+    /// Each body's sea as last told and laid here (`ToClient::Tide`): a singleplayer server has moved the body itself already.
+    pub(crate) tides: std::collections::BTreeMap<u16, i32>,
+    /// Its bodies are the server's own, on a thread of this process (`World::fresh`).
+    pub(crate) own_server: bool,
+    /// The water mesh's tiles still to be laid at a new sea level, a few a frame.
+    pub(crate) resea: Vec<engine::liquid::Col>,
     /// The melted ground by body as last told, so what is meshed again (`ToClient::Melts`).
     pub(crate) melted: Vec<(u16, engine::world::Melt)>,
     /// Puffs of the fire front laid so far (`fire_front`): where the next one goes.

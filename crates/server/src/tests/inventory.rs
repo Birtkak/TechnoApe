@@ -70,7 +70,10 @@ fn moves_follow_the_rule_and_a_refused_one_changes_nothing() {
     settle(&mut s, 2.0);
     let lie = loose_at(&s);
     let at = s.world.rigid.get(lie[0].0).unwrap().pos;
-    assert!(lie.len() == 1 && (1.0..6.0).contains(&at.distance(pole)) && lie[0].2 == Stack::new(stone, 10), "{at} from {pole}");
+    // (it rolls on down a slope: only the way across counts)
+    let up = phys::up(&s.world, pole);
+    let across = (at - pole - up * (at - pole).dot(up)).length();
+    assert!(lie.len() == 1 && (1.0..5.0).contains(&across) && lie[0].2 == Stack::new(stone, 10), "{at} from {pole}");
     assert!(s.item_ledger().is_empty());
     // a loose stack is no holder (ADR 0341): a move out of its cell from 6 m off is refused
     l.send(ToServer::Move { pos: (at + (at - s.world.bodies[0].centre).normalize() * 6.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });

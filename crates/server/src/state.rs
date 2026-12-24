@@ -82,6 +82,10 @@ impl Server {
             t = std::time::Instant::now();
         }
         let seas = Server::seas(&world, weather.as_ref());
+        let tide = tide::Tide::of(&world);
+        if world.bodies[0].gen >= engine::world::COUNTED_MASS {
+            world.weigh = Some(Default::default());
+        }
         engine::bake::report("the seas", 0.9);
         if laps {
             eprintln!("[world] the seas: {:.2} s", t.elapsed().as_secs_f64());
@@ -226,6 +230,7 @@ impl Server {
             pots: BTreeSet::new(),
             atmos: Vec::new(),
             sea_m3: Vec::new(),
+            tide,
             heats: BTreeMap::new(),
             gas: Default::default(),
             gas_sources: Vec::new(),
@@ -319,6 +324,8 @@ impl Server {
         for (b, m) in &save.edits {
             s.world.set_block(*b, *m);
         }
+        // (before anything below edits more)
+        s.restore_weigh(&save.weight);
         s.note_crops(&save.edits);
         s.note_power(&save.edits);
         s.rooms_full = s.elec.machines.iter().filter(|m| crate::luna::is_habitat(*m.1)).map(|m| *m.0).chain(save.edits.iter().filter(|e| engine::ship::is_air(e.1)).map(|e| key(e.0))).collect();
@@ -397,6 +404,10 @@ impl Server {
                 s.world.add_scar(b as usize, sc);
             }
         }
+        // where its sea stood, before the water that lies in it
+        if let Some(&(_, k)) = save.reaches.1.iter().find(|r| r.0 == tide::SAVED) {
+            s.world.set_tide(0, k as i32);
+        }
         let World { bodies, edits, water, time, .. } = &mut s.world;
         water.restore(&engine::world::Solid::at(bodies, edits, *time), &save.water);
         water.restore_gens(&save.water, &save.gens);
@@ -409,7 +420,7 @@ impl Server {
         water.aquifer = save.ground.2.iter().cloned().collect();
         (s.made, s.removed, water.sea_extra) = (save.made, save.removed, save.sea_extra);
         water.rained = save.reaches.0;
-        water.reach_extra = save.reaches.1.iter().copied().filter(|r| r.0 != engine::liquid::POURED).collect();
+        water.reach_extra = save.reaches.1.iter().copied().filter(|r| r.0 != engine::liquid::POURED && r.0 != tide::SAVED).collect();
         water.poured = save.reaches.1.iter().find(|r| r.0 == engine::liquid::POURED).map_or(0, |r| r.1);
         water.rain_held = save.rain.0.iter().copied().collect();
         water.steps = save.rain.2;
@@ -460,6 +471,9 @@ impl Server {
         s.load_holes(&save.holes);
         s.load_airships(&save.airships);
         s.load_yards(&save.yards);
+        // (their frames before anyone steps: a client has them as it joins)
+        let hung = s.hung();
+        s.world.set_frames(&hung);
         s.load_cranes(&save.cranes);
         s.load_rovers(&save.rovers);
         s.load_carried(&save.carried);
@@ -631,7 +645,7 @@ impl Server {
             tick: self.tick0.wrapping_add(self.tick),
             air: self.weather.as_ref().map(|w| w.state()),
             // (what the rivers poured, ADR 0236 stage 1, among them under a key no reach has: no new tail)
-            reaches: (self.world.water.rained, self.world.water.reach_extra.iter().map(|(&a, &x)| (a, x)).chain((self.world.water.poured != 0).then_some((engine::liquid::POURED, self.world.water.poured))).collect()),
+            reaches: (self.world.water.rained, self.world.water.reach_extra.iter().map(|(&a, &x)| (a, x)).chain((self.world.water.poured != 0).then_some((engine::liquid::POURED, self.world.water.poured))).chain(Some((tide::SAVED, self.world.bodies[0].tide() as i64)).filter(|t| t.1 != 0)).collect()),
             // after `air`: its `state` takes a job in flight back, which `pending` then names
             rain: (self.world.water.rain_held.iter().map(|(&a, &x)| (a, x)).collect(), self.weather.as_ref().and_then(|w| w.pending(self.tick)), self.world.water.steps),
             held: save::Held { items: ITEMS.table(), piles: self.piles.iter().map(|(k, p)| (unkey(*k), p.slots.clone())).chain(self.chests.iter().filter(|(k, _)| engine::rover::of_rack(unkey(**k)).is_none()).map(|(k, c)| (unkey(*k), c.clone()))).collect(), taken: self.taken.iter().map(|(k, y)| (unkey(*k), *y)).collect(), furnaces: self.furnaces.iter().map(|(k, f)| (unkey(*k), f.clone())).collect() },
@@ -675,6 +689,7 @@ impl Server {
             rovers: self.rovers_file(),
             carried: self.carried_file(),
             aims: self.aims_file(),
+            weight: self.weigh_file(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {

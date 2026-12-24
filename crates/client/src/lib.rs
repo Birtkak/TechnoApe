@@ -69,6 +69,7 @@ mod telescope;
 mod drone;
 mod rovers;
 mod tethers;
+mod launches;
 mod landing;
 mod liftoff;
 mod shipcheck;
@@ -673,6 +674,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                     // a new world of the newest generation, or `gen=`
                     None => Server::baked_warp(planet, moon, seed, 0.0, server::gen_arg(args.get("gen", -1), args.get("flat", 0)), accept_rx),
                 };
+                // sea=: its sea so many metres over where it first stood, or under with a minus, from the start
+                if let Some(m) = args.0.get("sea").and_then(|m| m.parse().ok()) {
+                    server.lay_sea(m);
+                }
                 server.autosave = save.clone().map(|p| (p.into(), 30 * TICK_HZ as u64));
                 server.live_data = true;
                 // creatures=0: herds with no rows, so no animal is ever made; the fixed viewpoints' animals stood
@@ -1143,6 +1148,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         leak_at: Instant::now(),
         danger_beep: 0,
         ways: Default::default(),
+        launches: Default::default(),
         airships: Default::default(),
         blaze: 0.0,
         blades_at: std::time::Instant::now(),
@@ -1176,6 +1182,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         worn: Default::default(),
         sight_pitch: None,
         front_n: 0,
+        tides: Default::default(),
+        own_server: local_server.is_some(),
+        resea: Vec::new(),
         melted: Vec::new(),
         meteors: Vec::new(),
         looks: Default::default(),

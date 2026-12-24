@@ -89,7 +89,7 @@ impl Body {
         let b = self.baked.as_ref()?;
         let map = &b.map;
         let (m, s) = (map.m as usize, map.m as f64 / self.n as f64);
-        if self.scar_epoch() != 0 || map.rough.is_empty() || s > 0.25 || m < 8 {
+        if self.struck() || map.rough.is_empty() || s > 0.25 || m < 8 {
             return None;
         }
         // a column's width in cells at the most the warp draws it out

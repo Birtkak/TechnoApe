@@ -422,6 +422,16 @@ impl Bot {
                         }
                     }
                 }
+                Recv::Msg(ToClient::Tide { body, steps }) => {
+                    if let Some(w) = self.world.as_mut().filter(|w| (body as usize) < w.bodies.len()) {
+                        w.set_tide(body as usize, steps);
+                    }
+                }
+                Recv::Msg(ToClient::Mass { body, kg }) => {
+                    if let Some(b) = self.world.as_ref().and_then(|w| w.bodies.get(body as usize)) {
+                        b.set_gone(kg);
+                    }
+                }
                 Recv::Msg(ToClient::Edits(v)) => {
                     if let Some(w) = self.world.as_mut() {
                         for (b, m) in v {
@@ -520,7 +530,7 @@ impl Bot {
                 // `say /playmode spectator` (ADR 0202): the server's word on it, in the report
                 Recv::Msg(ToClient::Spectator(on)) => self.spectator = on,
                 // a chair sat on (ADR 0216): the server holds it there, a bot needs no more
-                Recv::Msg(ToClient::Seat(_) | ToClient::Helm(_) | ToClient::Ways(_) | ToClient::Site(_) | ToClient::Danger(_) | ToClient::Places(_) | ToClient::Airship { .. }) => {}
+                Recv::Msg(ToClient::Seat(_) | ToClient::Helm(_) | ToClient::Ways(_) | ToClient::Site(_) | ToClient::Launches(_) | ToClient::Danger(_) | ToClient::Places(_) | ToClient::Airship { .. }) => {}
                 // bots stand clear of bodies for now (ADR 0226)
                 Recv::Msg(ToClient::Rigid { .. }) => {}
                 // a chest's window (lane C): `take`/`put` reach its slots by its cell, as a furnace's

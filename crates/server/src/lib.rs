@@ -39,6 +39,7 @@ mod commands;
 mod piles;
 mod chests;
 mod wreck;
+mod stage;
 mod cutter;
 mod factory;
 mod farm;
@@ -81,6 +82,7 @@ mod fire;
 mod tiles;
 mod water;
 mod melts;
+mod launches;
 mod leaves;
 mod replay;
 mod devtools;
@@ -93,6 +95,8 @@ mod cranes;
 mod starts;
 mod lightning;
 mod vents;
+mod tide;
+mod weight;
 pub use replay::*;
 
 /// Hash checkpoints in a recording: one a second.
@@ -380,6 +384,10 @@ struct Client {
     /// The factory overview it has open (ADR 0592, `ToServer::Factory`): on which body, None the nearest; and the tick it was last told.
     factory: Option<Option<u16>>,
     factory_told: u64,
+    /// The same of the launches (`launches`), and the gantry looked at.
+    launches: Option<Option<Block>>,
+    launches_told: u64,
+    launches_due: bool,
     /// The body whose air its map shows (`ToServer::FarSky`), and the world time of the air it was last sent.
     far_sky: Option<usize>,
     far_told: Option<f64>,
@@ -831,6 +839,8 @@ pub struct Server {
     pub atmos: Vec<Option<engine::atmos::Atmos>>,
     /// Each body's map's seas and lakes, m^3, once counted (`totals`; not saved).
     sea_m3: Vec<Option<f64>>,
+    /// The home's sea as it follows its water; None in a world whose sea keeps its level.
+    tide: Option<tide::Tide>,
     /// Each warm furnace's heat as everyone was last told it (`ToClient::Heats`), C in `net::HEAT_STEP`s.
     heats: BTreeMap<PileKey, u16>,
     /// The gas near the ground (ADR 0254), the lava surfaces near players that heat it (ADR 0257: the place over

@@ -727,6 +727,24 @@ Replaces: 0041's "Luna's day of one month (16 days)" and the hand-set `MONTH`, `
 generations before 8); 0067's 1 m tide (`TIDE_LUNA`, `TIDE_SUN`, `TIDE_HIGH`, kept for generations before 8);
 0162's Luna of Terra's numbers weighed by Terra's pull; 0176's month of a moon scaled from Luna's.
 
+### A body's mass counts what is dug (ADR 0661, 2026-12-24)
+The developer's call (2026-11-30, `docs/design/reactive-world.md` stage 4).
+- **The count:** every edit's block against the one generation put there, in kg by the blocks' own weights (`recipes::mass`; a turned block as the upright one, a cut piece by the share it keeps), kept per body by
+  the server (`world::weight::Weigh`). The body's pull is its first one times the share of its mass left, a hundredth at least: feet, falls,
+  ships, new orbits and the gravimeter all read it (`World::gravity`, `surface_g`, `mass`).
+- **Felt where it can be:** nothing a player digs shows on Terra; a moon of 40 m radius loses a hundredth for some three thousand blocks, one of 80 m
+  for some twenty thousand. Everybody is told in the chat at each hundredth.
+- **One pull on both sides:** the server goes by a new mass only when it moved by a ten thousandth, and tells it then (`ToClient::Mass`,
+  protocol 0x7A_0039). Not while cells still wait to be weighed: a crater's new rubble would count before the rock it took the place of.
+- **Sixty cells a tick** are weighed: what a cell held before is worked out from the ground, dear for a strike's fifteen thousand at once.
+- **New worlds only**, generation 39 (`COUNTED_MASS`): in an older world everything pulls as made. Saved by the flags' bit 1; a save of
+  generation 39 without it weighs its edits again (its cut pieces as nothing).
+Alternatives rejected: counting on every side (a client holds only the edits near it); booking by cause as matter does (each new way to dig
+would have to be booked).
+Open: what lies in chests, tanks and packs, and what loose ground weighs, is not counted; a strike's reshaped land weighs what it did, and blocks dug just before it, or put back
+after it, are weighed by the ground as it is then; a cell is a cubic metre whatever its
+depth; the bodies and satellites already on their ways keep their periods, and a tether its length.
+
 ### A field needs a churning core; Mars's core is liquid [0185, 2026-11-23]
 The developer: Mars has a liquid outer core (it does: the real one is molten, with at most a small solid centre) and
 basically no field. So liquid and spin are not enough. `Interior::field` is now liquid share x spin x **churn**, over
@@ -759,7 +777,7 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
   time. The rocket seen is a rigid body the solver leaves alone. No windows: a flight takes its row's `trip` whatever the planets do.
 - **Formats:** PROTOCOL 0x7A_002A (`ToClient::Satellites`, `Panel::Space`). The save is not raised: `<save>.space` stands beside it, a missing one is
   an empty sky. Block ids 2700 to 2716. `<save>.space` is version 3 (the station, then each planet's
-  probe and the gantries' destinations, after the rest; 1 and 2 still read). The destination button is `ToServer::Choose` with no name.
+  probe and the gantries' destinations, after the rest; 1 and 2 still read). (Its button is the map's now: player-and-feel.md, "Mission control is a view of the map".)
 - Not done: satellites are not recorded in replays.
 
 ### Orbits of any shape, picked at mission control (ADR 0611, 2026-12-23)
@@ -776,8 +794,8 @@ satellite on a stable orbit may be worked out by a formula instead of simulated.
 - Every orbit is over the air (1,800 m at the least on a body with air, 600 m on one without). Survey and mapping satellites went at 900 and 1,500 m;
   they go at 1,800 and 2,400 m now, and one in a save is lifted.
 - A ship's helm shows `ship::Path`: its low and high point, or the sideways speed it lacks. The landing computer brakes only a fall that does not clear the ground.
-- **Formats:** PROTOCOL 0x7A_0030. `<save>.space` version 5: orbits carry `ecc`, the shapes come last; older ones still read. The buttons are `ToServer::Choose`
-  with a name of `orbit::KNOBS`; the planned orbit is a satellite of id 0 told to whoever set it.
+- **Formats:** PROTOCOL 0x7A_0030. `<save>.space` version 5: orbits carry `ecc`, the shapes come last; older ones still read. (Its buttons are the map's now:
+  player-and-feel.md, "Mission control is a view of the map".) The planned orbit is a satellite of id 0.
 - The station stays on its orbit over one place: it is a build in the world's own frame.
 
 ### Spaceships built of blocks, and how long a trip takes [0572, 2026-12-22]

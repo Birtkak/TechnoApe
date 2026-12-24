@@ -316,41 +316,41 @@ tip = ["blue: Worn: 2 C warmer against the cold"]
 # (no mass: a ninth of the ingot's, from the grid that splits one)
 [[item]]
 name = "copper nugget"
-tip = ["A small copper sample; 9 make 1 copper ingot"]
+tip = ["A bit of copper: more lies in the ground near it", "yellow: Nine make an ingot"]
 stack = 64
 look = "copper"
 
 [[item]]
 name = "tin pebble"
-tip = ["Tin ore sample; smelt it to recover tin"]
+tip = ["Tin ore lying loose: a tin vein lies under it", "yellow: Four make an ingot in a crucible"]
 mass = 0.3
 stack = 16
 look = "cassiterite"
 
 [[item]]
 name = "iron pebble"
-tip = ["Iron ore sample for iron smelting"]
+tip = ["Iron ore lying loose: iron lies deep under it", "yellow: Four make an ingot in a bloomery"]
 mass = 0.3
 stack = 16
 look = "hematite"
 
 [[item]]
 name = "coal lump"
-tip = ["A lump of coal used as furnace fuel"]
+tip = ["Burns hotter than wood", "yellow: Baked in a bloomery it makes coke, for steel"]
 mass = 0.3
 stack = 16
 look = "coal"
 
 [[item]]
 name = "lead pebble"
-tip = ["Lead ore sample for lead smelting"]
+tip = ["Lead ore lying loose: lead lies deep under it", "yellow: Four make an ingot in a crucible"]
 mass = 0.3
 stack = 16
 look = "galena"
 
 [[item]]
 name = "gold nugget"
-tip = ["A small piece of native gold"]
+tip = ["Gold from gold quartz or gold gravel", "yellow: A chip fab bonds chips with it"]
 density = 19300
 mass = 0.05
 stack = 64
@@ -358,7 +358,7 @@ look = "gold quartz"
 
 [[item]]
 name = "pitchblende pebble"
-tip = ["Uranium ore sample"]
+tip = ["Uranium ore lying loose: more lies very deep under it"]
 mass = 0.3
 stack = 16
 look = "pitchblende"
@@ -376,7 +376,7 @@ prospect = 24
 
 [[item]]
 name = "copper ingot"
-tip = ["Crucible copper for casting tools and machinery"]
+tip = ["Cast in moulds it makes tools; with tin it makes bronze"]
 density = 8960
 mass = 1.0
 look = "copper"
@@ -530,7 +530,7 @@ leaves = "stick"
 # shortcut: bronze's items are drawn in copper's colours until their models are painted.
 [[item]]
 name = "tin ingot"
-tip = ["Refined tin; combine with copper to make bronze"]
+tip = ["One with three copper makes bronze"]
 density = 7290
 mass = 1.0
 look = "cassiterite"
@@ -544,7 +544,7 @@ prospect = 32
 
 [[item]]
 name = "bronze ingot"
-tip = ["Copper and tin alloy used for tools"]
+tip = ["Three copper and one tin, melted together", "yellow: Tools, cogs and the first boiler are made of it"]
 density = 8800
 mass = 1.0
 look = "copper"
@@ -819,7 +819,7 @@ draws = 0.1
 
 [[item]]
 name = "iron ingot"
-tip = ["Refined iron for making durable tools"]
+tip = ["From a bloomery on charcoal", "yellow: Hammered onto sticks it makes tools"]
 density = 7874
 mass = 1.0
 look = "hematite"
@@ -1036,7 +1036,7 @@ look = "hematite"
 # Molten regolith's silicon (SiO2 -> Si + O2 in the electrolyser), 12.5 kmol
 [[item]]
 name = "silicon"
-tip = ["Refined material used in advanced crafting"]
+tip = ["Quartz melted with coke in an arc furnace", "yellow: A crystal puller makes boules of it"]
 mass = 351.06
 look = "anorthosite"
 

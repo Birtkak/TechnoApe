@@ -1600,6 +1600,11 @@ impl Air {
             let w = me.water[c];
             let cap = w * p.cap_sea + (1.0 - w) * p.cap_land;
             let vl = &me.vol[c * LAYERS..c * LAYERS + LAYERS];
+            // (under a thick air the ground follows it within seconds, a thin air the ground: a substep longer than that takes the change
+            // at its end, or it swings wider each time until it is no number, as Venus's did)
+            let eased = |cap: f32, k: f32| if dt * k > cap { 1.0 + dt * k / cap } else { 1.0 };
+            let (cap, cap0) = (cap * eased(cap, p.exchange + p.olr_b), p.cap_air * me.thick[c * LAYERS]);
+            let cap0 = cap0 * eased(cap0, p.exchange);
             // (the dust's dimming as `sun_ground`'s, held over the jump)
             let clear = (-me.tau(c)).exp_same();
             let heat = |sd: &mut dyn Iterator<Item = f32>, laid: f32| {
@@ -1609,7 +1614,7 @@ impl Air {
                     let olr = (p.olr_a + p.olr_b * g) * (1.0 - p.cloud_trap * cover);
                     let h = p.exchange * (g - t[0]);
                     g = me.on_ice(c, g + dt * (s_abs - olr - h) / cap);
-                    t[0] += dt * h / (p.cap_air * me.thick[c * LAYERS]);
+                    t[0] += dt * h / cap0;
                     let re = balance(p, me.lat_sc[c], w, me.ice[c], sd) + laid;
                     for k in 1..LAYERS {
                         t[k] += (re + p.stable * k as f32 - t[k]) * (dt * p.relax_up);
@@ -2149,7 +2154,7 @@ impl Air {
     }
 }
 
-/// `Air::skip`'s substep, s: the ground's and the surface air's heat stay stable to about twice it.
+/// `Air::skip`'s substep, s: Terra's ground's and surface air's heat stay stable to about twice it (a planet's whose follow faster are eased).
 pub const SKIP_DT: f64 = 100.0;
 /// How much of a jump `Air::skip` runs, s: five of the upper air's relaxation times, after which the heat holds
 /// under a hundredth of where it started.

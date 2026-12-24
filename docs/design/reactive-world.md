@@ -19,7 +19,7 @@
 
 Real falling water exists only where a baked **lake** spills over 2 m, and then the whole lake is stored
 (lake 816: 33,820 nodes awake, 7 ms a step, over budget). Rivers are "rapids, no waterfalls". Fire puts nothing
-in the air. A body's mass is a constant of its data row; nothing counts what is dug away.
+in the air. A body's mass is a constant of its data row; nothing counted what is dug away until stage 4.
 
 ## The idea
 
@@ -37,6 +37,7 @@ directions, everywhere, and that what players do reaches the coarse scale.
 ## Stages, in the order to build
 
 ### 1. The sea rises with its water (small)
+**Built 2026-12-24** (sky-weather-and-water.md, "A sea that rises with its water"), but for a dry body's first sea. The plan as it was:
 - The bake keeps, per body, a table of **sea volume against level** (the land's hypsometry). The level is read
   from `Air::sea` through it.
 - Stored water's `vapour` (films, boil, sublimation) is handed to the air cell above it, and open stored
@@ -76,10 +77,10 @@ of the near gas; the warming came earlier (ADR 0333). Left open: filters, harm t
   warmer planet; ice and snow melt, the sea rises through stage 1.
 - Fire also needs the near gas's oxygen and uses it up (the lane of 2026-11-30 builds the rule).
 
-### 4. A body's mass is counted
+### 4. A body's mass is counted (built 2026-12-24, new worlds only: docs/decisions/bodies-and-orbits.md)
 - A per-body ledger of mass added and removed (`Server::matter_out` already books by cause). `Interior`'s
-  mass is the data row's less the ledger; the pull, and the orbits of its moons follow by ADR 0181.
-- By hand this changes nothing one can feel; it is for the late game's planet-eating machines.
+  mass is the data row's less the ledger; the pull follows by ADR 0181 (the orbits of its moons do not yet).
+- By hand this changes nothing one can feel on a planet, and on a small moon a hundredth after some three thousand blocks; it is for the late game's planet-eating machines.
 
 ### 5. Terraforming
 Not a system of its own: stages 1 to 4 are the levers (water, gases, heat), and the biome a column shows

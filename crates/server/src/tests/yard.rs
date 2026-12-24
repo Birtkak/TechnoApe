@@ -502,7 +502,10 @@ fn a_huge_ship_flies_to_luna_and_back_to_its_yard() {
     assert!(s.world.nearest(p) == luna && s.ships[0].cross.is_none() && !s.ships[0].landing, "{:?}", chat(&l));
     run(&mut s, 60.0);
     let p = s.world.rigid.get(s.ships[0].body).unwrap().pos;
-    assert!(s.world.nearest(p) == luna && s.world.altitude(p) > 2000.0, "{} m up", s.world.altitude(p));
+    assert!(s.world.nearest(p) == luna && (2000.0..4000.0).contains(&s.world.altitude(p)), "{} m up", s.world.altitude(p));
+    let fuel = s.ships[0].flight.fuel;
+    run(&mut s, 60.0);
+    assert!(s.ships[0].flight.fuel == fuel && s.ships[0].flight.burn == 0.0, "it goes round with its engines off");
     // home
     l.send(ToServer::Bound(Some(ship::STATION)));
     let mut t = 0.0;
@@ -548,6 +551,76 @@ fn a_huge_ship_stays_with_the_smallest_moon() {
         let (f, up) = at(&s);
         assert!(f == to && up > 0.0 && up < 1000.0, "{} {up:.0} m up", s.world.bodies[f].name);
     }
+}
+
+/// Just over the air it goes round as any ship does, engines off, and nobody holds it up: too slow, it comes down. With nobody at its helm the computer
+/// then brings it into an orbit that stays; one that has no propellant left lies on the air's end.
+#[test]
+fn a_huge_ship_orbits_just_over_the_air() {
+    let (mut s, l, _, id) = in_orbit();
+    s.clients[0].aired = true;
+    let helm = build(&mut s, id, 64, 20, 12);
+    let p = s.world.rigid.get(id).unwrap().to_world(helm.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02));
+    s.put(0, p, DVec3::X);
+    s.touch(0, id, helm);
+    run(&mut s, 3.0);
+    let ship = s.ships[0].body;
+    // `share` of the speed a circle takes, `high` m over the datum, going east
+    let throw = |s: &mut Server, high: f64, share: f64| {
+        let (c, r) = (s.world.bodies[0].centre, s.world.bodies[0].radius);
+        let d = DVec3::new(0.6, 0.8, 0.0);
+        let p = c + d * (r + high);
+        let own = crate::ships::turning(&s.world, 0).cross(p - c);
+        let east = DVec3::Z.cross(d);
+        let b = s.world.rigid.get_mut(ship).unwrap();
+        (b.pos, b.rot) = (p, glam::DQuat::from_rotation_arc(DVec3::Z, d));
+        let g = s.world.gravity(p).length();
+        (s.ships[0].dock, s.ships[0].to) = (Dock::Away, None);
+        s.ships[0].flight.v = east * (g * (r + high)).sqrt() * share - own;
+    };
+    let high = |s: &Server| s.world.altitude(s.world.rigid.get(ship).unwrap().pos);
+    let round = |s: &Server| s.path(s.world.rigid.get(ship).unwrap().pos, s.ships[0].flight.v).is_some_and(|p| p.stays());
+    // a circle at 1.8 km, a quarter of an hour, on no propellant
+    throw(&mut s, 1800.0, 1.0);
+    let fuel = s.ships[0].flight.fuel;
+    run(&mut s, 900.0);
+    println!("after a quarter of an hour {:.0} m up: {:?}", high(&s), chat(&l));
+    assert!((1700.0..1900.0).contains(&high(&s)) && round(&s) && s.ships[0].flight.fuel == fuel);
+    // too slow, its pilot aboard with no key held: it falls as far as the air, and is told
+    throw(&mut s, 2200.0, 0.5);
+    run(&mut s, 60.0);
+    let told = chat(&l);
+    println!("too slow: {:.0} m up: {told:?}", high(&s));
+    assert!((1450.0..1700.0).contains(&high(&s)) && told.iter().any(|t| t.starts_with("The air starts here")), "{told:?}");
+    // nobody at the helm: up and round
+    s.ships[0].pilot = None;
+    s.clients[0].rides = false;
+    let strong = s.ships[0].craft.thrust;
+    let heavy = s.ships[0].craft.dry * s.world.surface_g(0);
+    println!("its engines push {:.2} times its weight", strong / heavy);
+    // (the last with engines that push less than it weighs: a yard in orbit lets such ships go)
+    for (h, share, push) in [(high(&s), 0.5, strong), (2500.0, 0.0, strong), (6000.0, 0.7, strong), (2500.0, 0.2, heavy * 0.6)] {
+        throw(&mut s, h, share);
+        s.ships[0].craft.thrust = push;
+        s.ships[0].flight.fuel = s.ships[0].craft.tank;
+        let fuel = s.ships[0].flight.fuel;
+        run(&mut s, if push < heavy { 400.0 } else { 120.0 });
+        println!("from {h:.0} m at {share}: {:.0} m up, {:.1} % of its propellant used", high(&s), (fuel - s.ships[0].flight.fuel) / s.ships[0].craft.tank * 100.0);
+        let low = s.path(s.world.rigid.get(ship).unwrap().pos, s.ships[0].flight.v).unwrap().low;
+        assert!(round(&s) && s.ships[0].flight.burn == 0.0 && low > 1600.0, "{low} {:?}", chat(&l));
+    }
+    // a trip begins from where it lies, with those engines too
+    throw(&mut s, 1520.0, 0.0);
+    s.ships[0].to = Some(s.world.find("Luna").unwrap() as u16);
+    run(&mut s, 1.0);
+    assert!(s.ships[0].cross.is_some(), "{:?}", chat(&l));
+    (s.ships[0].cross, s.ships[0].to) = (None, None);
+    s.ships[0].craft.thrust = strong;
+    // empty it cannot, and lies on the air's end
+    s.ships[0].flight.fuel = 0.0;
+    throw(&mut s, 2500.0, 0.2);
+    run(&mut s, 120.0);
+    assert!((1400.0..1700.0).contains(&high(&s)), "{}", high(&s));
 }
 
 /// Each stage makes the berth longer, and what was built there stays where it was.
@@ -726,4 +799,90 @@ fn cost_of_a_yard() {
     let t = std::time::Instant::now();
     (0..400).for_each(|_| s.tick());
     println!("a tick with it under way: {:.2} ms", ms(t) / 400.0);
+}
+
+/// The yard's frame is solid (ADR 0659): boots hold to it, the tower beside the porch is climbed from its foot to the deck round its top, an arm
+/// is stood on, nobody is drawn back from it, there is air for the suit, and stepping off its edge one falls no further than a part under it holds.
+#[test]
+fn the_yards_frame_is_walked_and_climbed() {
+    use engine::phys::{self, Input, Player};
+    use engine::tether;
+    let (mut s, l, at, _) = in_orbit();
+    let t = tether::Tether::of(&s.world, at.body as usize).unwrap();
+    let y = tether::yard(&s.world, at, t.balance);
+    let across = y.up.cross(y.along);
+    let long = RULES.stages[0].yard as f64;
+    assert!(!s.world.frames.is_empty());
+    let parts = engine::yardframe::parts(&y, long);
+    let tower = parts.iter().find(|p| p.model == "yard tower").unwrap().at;
+    let over = |p: DVec3| (p - y.middle).dot(y.up);
+    // up the tower's outer side from any lane of it, W held: over its galleries' edges, and round the wide head's (on the berth's side a walk
+    // hangs from it: there one steers round)
+    for lane in -3..=3 {
+        let mut p = Player::at(tower + across * 14.0 + y.up * 3.85 + y.along * lane as f64, -across);
+        assert!(!phys::blocked(&s.world, p.pos), "on its walk's roof");
+        let mut top = 0.0f64;
+        for _ in 0..(60.0 / phys::DT) as usize {
+            phys::step(&s.world, &mut p, &Input { mv: [1.0, 0.0], fwd: (-across).as_vec3().to_array(), ..Default::default() }, phys::DT);
+            top = top.max(over(p.pos));
+        }
+        println!("lane {lane}: {top:.1} m up after a minute");
+        assert!(top > 38.0, "lane {lane}: {top}");
+    }
+    // stood on a deck or an arm it stays, a server's player too
+    let ribs: Vec<_> = parts.iter().filter(|p| p.model == "yard rib").collect();
+    assert_eq!(ribs.len(), 6);
+    let mut stood = 0;
+    for at in [tower + y.up * 45.0 - across * 6.0, ribs[0].at + ribs[0].way * 36.0 + y.up * 60.0, ribs[1].at + ribs[1].way * 38.0 + y.up * 60.0] {
+        // (down to the first part under it)
+        let Some(d) = (0..400).map(|k| k as f64 * 0.2).find(|d| phys::blocked(&s.world, at - y.up * *d)) else { continue };
+        let feet = at - y.up * (d - 0.25);
+        s.put(0, feet, y.along);
+        run(&mut s, 2.0);
+        let was = s.clients[0].phys.pos;
+        run(&mut s, 5.0);
+        let c = &s.clients[0];
+        assert!(c.phys.pos.distance(was) < 0.02 && was.distance(feet) < 3.0 && c.aired, "{:?}", chat(&l));
+        assert!(phys::up(&s.world, was).dot(y.up) > 0.9999);
+        stood += 1;
+    }
+    assert_eq!(stood, 3);
+    // one deep in a part (it came where they floated) walks out of it
+    let mut p = Player::at(tower + y.up * 12.0, across);
+    assert!((0..=16).all(|k| s.world.in_frame(p.pos + y.up * (0.25 * k as f64))));
+    for _ in 0..(20.0 / phys::DT) as usize {
+        phys::step(&s.world, &mut p, &Input { mv: [0.0, 1.0], fwd: across.as_vec3().to_array(), ..Default::default() }, phys::DT);
+    }
+    assert!(!phys::blocked(&s.world, p.pos), "{:?}", p.pos - tower);
+    // a ship goes through the frame, and so does who stands on it
+    let (stone, dims) = (BLOCKS.id("stone"), glam::IVec3::new(9, 9, 1));
+    let rot = glam::DQuat::from_mat3(&glam::DMat3::from_cols(y.along, y.up.cross(y.along), y.up));
+    let deck = tower + y.up * 12.0;
+    let mut cells = vec![stone; 81];
+    cells[0] = BLOCKS.id("cockpit");
+    // (a ship, not a wreck: debris has no deck)
+    let id = s.world.rigid.spawn(dims, cells, deck, rot, false);
+    s.world.rigid.get_mut(id).unwrap().shape();
+    s.world.rigid.decks.push(id);
+    let feet = deck + y.up * 0.51;
+    assert!(s.world.frames.hits(feet));
+    assert!(s.world.on_ship(feet), "aboard");
+    assert!(!phys::blocked(&s.world, feet));
+    let mut p = Player::at(feet, across);
+    (0..120).for_each(|_| { phys::step(&s.world, &mut p, &Input { fwd: across.as_vec3().to_array(), ..Default::default() }, phys::DT); });
+    assert!(p.pos.distance(feet) < 0.1, "{}", p.pos.distance(feet));
+    s.world.rigid.decks.retain(|d| *d != id);
+    // the berth and what is built round it stay free
+    for x in 0..long as i32 {
+        for w in [-20.0, 0.0, 20.0] {
+            for h in [2.0, 16.0, 30.0] {
+                let q = y.middle + y.along * (x as f64 + 7.5) + across * w + y.up * h;
+                assert!(!s.world.frames.hits(q), "{x} {w} {h}");
+            }
+        }
+    }
+    let t0 = std::time::Instant::now();
+    let q = y.middle + y.along * 30.0 + y.up * 1.5;
+    let n = (0..10_000).filter(|_| s.world.frames.hits(q) || s.world.frames.holds(q).is_some()).count();
+    println!("{:.2} us a look over the berth ({n})", t0.elapsed().as_secs_f64() * 100.0);
 }

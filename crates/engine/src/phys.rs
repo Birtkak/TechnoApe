@@ -156,6 +156,10 @@ pub fn pull(world: &World, p: DVec3) -> (DVec3, f64) {
             return (b.rot * DVec3::Z, G);
         }
     }
+    // (so do they to a shipyard's frame)
+    if let Some(up) = world.frames.holds(p) {
+        return (up, G);
+    }
     let g = world.gravity(p);
     let s = g.length();
     (if s > 1e-12 { -g / s } else { world.up_at(p) }, s)
@@ -414,6 +418,12 @@ fn ground_seen(world: &World, pos: DVec3, mut seen: Option<&mut Vec<(Block, bool
 /// True when the box at `pos` overlaps a solid block of a rigid body (ADR 0226; bugs/2026-11-26_14-51-04). shortcut:
 /// points 0.3 m apart across, 0.45 m up: a turned edge may poke between by a few cm.
 pub fn in_a_body(world: &World, pos: DVec3) -> bool {
+    // (a shipyard's frame is as solid as its floor, `yardframe`)
+    world.in_frame(pos) || in_a_ship(world, pos)
+}
+
+/// `in_a_body` without the shipyards' frames.
+fn in_a_ship(world: &World, pos: DVec3) -> bool {
     // (a loose stack, ADR 0341, is walked through and over: it is taken by walking to it, and never bars the way)
     let mut near = world.rigid.list.iter().filter(|b| b.loose.is_none() && b.shape.as_ref().is_some_and(|s| (b.pos - pos).length_squared() < (s.radius + HEIGHT + 1.0).powi_same(2))).peekable();
     if near.peek().is_none() {
@@ -486,6 +496,11 @@ fn slide(world: &World, pos: &mut DVec3, d: DVec3) -> bool {
     let lines = |p: DVec3| world.lines.clearance(world, p, WIDTH * 0.5, HEIGHT);
     let now = lines(*pos);
     if now < 0.0 && !in_ground(world, *pos + d) && !in_a_body(world, *pos + d) && lines(*pos + d) >= now {
+        *pos += d;
+        return false;
+    }
+    // nor does a shipyard's frame, whose new parts may come where one floats: deep in one, every way is free of it
+    if world.in_frame(*pos) && !in_ground(world, *pos + d) && !in_a_ship(world, *pos + d) && lines(*pos + d) >= now.min(0.0) {
         *pos += d;
         return false;
     }
@@ -1066,7 +1081,10 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     let look = fwd * (inp.pitch as f64).cos_same() + up * (inp.pitch as f64).sin_same();
     // (on the ground only: Shift in the air keeps the air move whole; on a ladder it is the way down)
     let crouch = crouches(inp, sub) && p.on_ground && hook.is_none();
-    let ladder = !flying && on_ladder(world, p.pos);
+    // (a shipyard's frame is climbed by walking into it, and round an edge over the head: `yardframe`)
+    let grips = !flying && !on_ladder(world, p.pos) && world.frames.climbs(p.pos, fwd, up) && !(p.on_ground && !world.frames.hits(p.pos + fwd * 0.2)) && !world.on_ship(p.pos);
+    let ladder = !flying && (grips || on_ladder(world, p.pos));
+    let under_edge = grips && world.frames.hits(p.pos + up * 0.1);
     if flying {
         // the move and up or down at the asked speed, nothing else
         let vert = inp.jump as i32 as f64 - inp.down as i32 as f64;
@@ -1078,6 +1096,12 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     } else if let Some(v) = hook {
         p.vel += (v - p.vel) * (12.0 * dt).min(1.0);
     } else {
+        // (back from the wall while it is over the head, then straight up past it)
+        let mv = match grips && mv.z > 0.0 {
+            true if under_edge => DVec3::new(mv.x, 0.0, -0.4),
+            true if !world.frames.hits(p.pos + fwd * 0.2) => DVec3::new(mv.x, 0.0, 0.0),
+            _ => mv,
+        };
         let dir = (right * mv.x + fwd * mv.z).clamp_length_max(1.0) * if crouch { CROUCH } else { 1.0 };
         // sprint (ADR 0118): the forward share of the walk, out of the water (wading to the shins still sprints)
         if inp.sprint && !crouch && sub < 0.3 && dir.dot(fwd) > 0.0 {
@@ -1122,7 +1146,7 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             let mut v_up = p.vel.dot(up) - pull * dt;
             if ladder {
                 // on a ladder no fall: the down key down, forward or jump up, neither held still
-                v_up = if inp.down { -LADDER } else if mv.z > 0.0 || inp.jump { LADDER } else { 0.0 };
+                v_up = if inp.down { -LADDER } else if mv.z > 0.0 || grips && inp.mv[0] > 0.0 || inp.jump { LADDER } else { 0.0 };
             } else if p.on_ground && inp.jump && sub < 0.3 {
                 v_up = JUMP;
             }
@@ -1201,7 +1225,7 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
                 // The floor can be in the way by a hair (up is the pull's, tilted off the grid's): the same move from
                 // SKIM higher, then down; a half-block step (a BlockCutter's slab or stairs, ADR 0420, or a low
                 // block, a bedroll) from STEP higher. A whole-block ledge still stops it.
-                let piece = || cells(world, was + h).any(|b| world.edit(b).is_some_and(|m| crate::cut::is(m) || low(m).is_some()));
+                let piece = || cells(world, was + h).any(|b| world.edit(b).is_some_and(|m| crate::cut::is(m) || low(m).is_some())) || world.frames.hits(was + h);
                 let lifted = [SKIM, STEP].into_iter().filter(|&lift| lift == SKIM || piece()).find_map(|lift| {
                     let mut q = was + up * lift;
                     (skim && !blocked(world, q) && !slide(world, &mut q, h)).then(|| {
