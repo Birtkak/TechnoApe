@@ -101,12 +101,16 @@ impl LiftOff {
         self.list = None;
     }
 
+    /// Whether a count runs: the ship is what one looks at then, so the lists over it give way.
+    pub(crate) fn counting(&self, now: Instant) -> bool {
+        matches!(&self.shown, Some((_, Shown::Count(_), t)) if now.saturating_duration_since(*t).as_secs_f32() < COUNT_S)
+    }
+
     /// `start`: how the count is started, `down`: the key that stops it, for the line under the list.
     fn draw(&self, p: &mut Paint, now: Instant, start: &str, down: &str) {
         let since = |t: &Instant| now.saturating_duration_since(*t).as_secs_f32();
         if let Some((v, _)) = self.list.as_ref().filter(|l| since(&l.1) < LIST_S) {
-            let counting = matches!(&self.shown, Some((_, Shown::Count(_), t)) if since(t) < COUNT_S);
-            list(p, v, counting, start, down);
+            list(p, v, self.counting(now), start, down);
         }
         let Some((_, s, t)) = &self.shown else { return };
         let t = since(t);
@@ -143,8 +147,17 @@ fn centred(p: &mut Paint, y: f32, s: &str, c: [f32; 4], px: f32) {
     }
 }
 
+/// How far either side of the middle the count and its words reach, px.
+const COUNT_WIDE: f32 = 140.0;
+
+/// The checklist; while it counts down only what is not all right, clear of the count in the middle (it ran under the number and hid the ship).
 fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) {
-    let rows: Vec<(&Check, Vec<String>)> = v.iter().map(|c| (c, hud::wrap(&c.say, COLS))).collect();
+    let v: Vec<&Check> = v.iter().filter(|c| !counting || c.go != Go::Go).collect();
+    let name = v.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
+    let mark = hud::text_width("CHECK ");
+    let room = ((p.w / 2.0 - COUNT_WIDE - 16.0 - 24.0 - mark - name) / hud::text_width("n")).max(12.0) as usize;
+    let cols = if counting { COLS.min(room) } else { COLS };
+    let rows: Vec<(&Check, Vec<String>)> = v.iter().map(|c| (*c, hud::wrap(&c.say, cols))).collect();
     let foot = if v.iter().any(|c| c.go == Go::No) {
         ("NO GO: fix the red lines first".to_string(), RED)
     } else if counting {
@@ -152,8 +165,6 @@ fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) {
     } else {
         (format!("READY. {start}"), GREEN)
     };
-    let name = v.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
-    let mark = hud::text_width("CHECK ");
     let say = rows.iter().flat_map(|r| &r.1).map(|l| hud::text_width(l)).fold(0.0, f32::max);
     let w = (mark + name + say).max(hud::text_width(&foot.0)) + 24.0;
     let lines: usize = rows.iter().map(|r| r.1.len()).sum();
@@ -270,6 +281,25 @@ mod tests {
                 assert!(!p.out.is_empty() && p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c))), "{w} x {h}");
             }
         }
+    }
+
+    /// While it counts down the list gives way: only what is not all right, and clear of the number and its words.
+    #[test]
+    fn the_list_gives_way_to_the_count() {
+        let v: Vec<Check> = [Go::Go, Go::Care, Go::Go].iter().map(|g| Check::new("Life support", *g, "the cabin leaks: shut its hatches or mend its walls, or go in a suit with air for the trip")).collect();
+        let right = |counting: bool, v: &[Check]| {
+            let mut p = Paint::new(1280.0, 720.0);
+            list(&mut p, v, counting, "Space starts the countdown", "Shift");
+            (p.out.iter().map(|r| (r.xy[2] + 1.0) / 2.0 * 1280.0).fold(0.0, f32::max), p.out.len())
+        };
+        let (all, few) = (right(false, &v), right(true, &v));
+        assert!(few.1 < all.1 && few.0 <= 640.0 - COUNT_WIDE, "{all:?} {few:?}");
+        let none = right(true, &v[..1]);
+        assert!(none.1 > 0 && none.1 < few.1);
+        let (mut l, t) = (LiftOff::default(), Instant::now());
+        assert!(!l.counting(t));
+        l.told(Told::Count { body: 4, left: 3 }, t);
+        assert!(l.counting(t) && !l.counting(t + Duration::from_secs(9)));
     }
 
     #[test]
