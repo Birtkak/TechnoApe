@@ -1,0 +1,34 @@
+# A draft apple (listed in data/drafts.txt), painted by tools/paint_plants.py: a red apple.
+colours = ["grass"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 1.5, 13.0]
+size = [12, 8, 6]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.0, 1.7, 10.0]
+size = [6, 8, 12]
+uv = [0, 14]
+
+[[part.boxes]]
+at = [13.2, 0.0, 13.2]
+size = [6, 11, 6]
+uv = [36, 14]
+
+[[part.boxes]]
+at = [15.5, 11.0, 15.5]
+size = [1, 3, 1]
+uv = [60, 14]
+
+[[part.boxes]]
+at = [16.0, 13.0, 14.5]
+size = [5, 0, 3]
+turn = [0.0, 25.0, 20.0]
+uv = [0, 34]

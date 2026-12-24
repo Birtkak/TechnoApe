@@ -1,0 +1,34 @@
+# A draft mango (listed in data/drafts.txt), painted by tools/paint_plants.py: a mango, red on one side.
+colours = ["grass"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 1.0, 13.0]
+size = [10, 12, 6]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.0, 1.2, 11.0]
+size = [6, 12, 10]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [13.2, 0.0, 13.2]
+size = [6, 14, 6]
+uv = [0, 22]
+
+[[part.boxes]]
+at = [15.5, 14.0, 15.5]
+size = [1, 3, 1]
+uv = [24, 22]
+
+[[part.boxes]]
+at = [16.0, 16.0, 14.5]
+size = [5, 0, 3]
+turn = [0.0, 25.0, 20.0]
+uv = [28, 22]

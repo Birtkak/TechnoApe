@@ -1,0 +1,76 @@
+# A draft pineapple plant (listed in data/drafts.txt), painted by tools/paint_plants.py: a pineapple in its rosette.
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.87, 0.0, 20.94]
+size = [4, 15, 0]
+turn = [42.0, 10.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [18.41, 0.0, 18.4]
+size = [4, 15, 0]
+turn = [42.0, 61.43, 0.0]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [18.62, 0.0, 14.05]
+size = [4, 15, 0]
+turn = [42.0, 112.86, 0.0]
+uv = [16, 0]
+
+[[part.boxes]]
+at = [15.36, 0.0, 11.17]
+size = [4, 15, 0]
+turn = [42.0, 164.29, 0.0]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [11.07, 0.0, 11.93]
+size = [4, 15, 0]
+turn = [42.0, 215.71, 0.0]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [8.99, 0.0, 15.75]
+size = [4, 15, 0]
+turn = [42.0, 267.14, 0.0]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [10.68, 0.0, 19.76]
+size = [4, 15, 0]
+turn = [42.0, 318.57, 0.0]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [13.0, 8.0, 13.0]
+size = [6, 9, 6]
+uv = [0, 15]
+
+[[part.boxes]]
+at = [12.0, 9.0, 13.5]
+size = [8, 7, 5]
+uv = [24, 15]
+
+[[part.boxes]]
+at = [13.5, 9.2, 12.0]
+size = [5, 7, 8]
+uv = [0, 30]
+
+[[part.boxes]]
+at = [10.5, 17.0, 16.0]
+size = [11, 7, 0]
+turn = [0.0, 30.0, 0.0]
+uv = [26, 30]
+
+[[part.boxes]]
+at = [10.5, 17.0, 16.0]
+size = [11, 7, 0]
+turn = [0.0, 120.0, 0.0]
+uv = [0, 45]

@@ -1196,7 +1196,7 @@ impl Body {
         }
         let d = self.dir(face, i as f64 + 0.5, j as f64 + 0.5);
         let row = &ROWS.biomes[self.biome_at(face, i as f64 + 0.5, j as f64 + 0.5, d)? as usize];
-        let plant = row.plant(roll)?;
+        let plant = row.plant(&ROWS.plants, roll, self.gen)?;
         let tree = ROWS.plants[plant].trunk != 0;
         if trees && !tree || clearing && tree {
             return None;

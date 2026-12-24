@@ -1,0 +1,25 @@
+# A draft sunflower (listed in data/drafts.txt), painted by tools/paint_plants.py: one broad head on a tall stem.
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 16.0]
+size = [24, 50, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 0.0, 16.0]
+size = [24, 50, 0]
+turn = [0.0, 110.0, 0.0]
+uv = [0, 50]
+
+[[part.boxes]]
+at = [7.5, 37.0, 18.0]
+size = [17, 17, 0]
+turn = [-28.0, 20.0, 0.0]
+uv = [0, 100]
