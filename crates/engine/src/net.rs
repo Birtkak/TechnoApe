@@ -276,7 +276,7 @@ pub enum ToClient {
     /// `hunger`: the server's, exactly, after that step (ADR 0118): the client predicts it across its later steps
     /// with the same drain, so it refuses a sprint at the step the server will.
     /// `push`: `Player::push`, which the player's own bytes leave out.
-    You { step: u32, me: crate::phys::Player, time: f64, warp: f64, hunger: f64, push: glam::DVec3 },
+    You { step: u32, me: crate::phys::Player, time: f64, warp: f64, hunger: f64, push: glam::DVec3, beside: Option<u32> },
     /// This player's mode, slots (`items::SLOTS`) and bucket water (`liquid::U` a block), sent on join, change and
     /// after every `Items`. shortcut: whole list (under 40 slots), not deltas.
     Inventory { creative: bool, slots: Vec<crate::items::Slot>, water: u32 },
