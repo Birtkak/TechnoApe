@@ -1536,15 +1536,18 @@ impl Server {
         left
     }
 
-    /// Whether ship `s`'s body moved by `shift` has a cell in a solid block.
+    /// Whether ship `s`'s body moved by `shift` has a cell in a solid block. Going straight up, what a cell stood in already does not hold it: the ground
+    /// curves and a ship's floor does not, so on a small world its edge stands in the blocks beside it as it leaves the grid.
     fn hits(&self, body: &Rigid, shell: &[DVec3], up: DVec3, shift: DVec3) -> bool {
         // (moved less than a block, only a cell with its front side open can meet what the one before it did not)
         let to = body.rot.inverse() * shift;
         let front = [IVec3::X, IVec3::Y, IVec3::Z].map(|a| a * to.dot(a.as_dvec3()).signum() as i32 * (to.dot(a.as_dvec3()).abs() > 1e-6) as i32);
+        // (a crown's leaves give way)
+        let solid = |p: DVec3| BLOCKS.get(self.world.block(self.world.block_at(p))).is_some_and(|d| d.solid && d.fluff.is_none());
+        let rises = shift.dot(up) > shift.length() * 0.999;
         shell.iter().filter(|c| shift == DVec3::ZERO || front.iter().any(|f| *f != IVec3::ZERO && !body.solid(c.floor().as_ivec3() + *f))).any(|c| {
-            let mid = body.to_world(*c) + shift;
-            // (a crown's leaves give way)
-            [-0.45, 0.45].iter().any(|h| BLOCKS.get(self.world.block(self.world.block_at(mid + up * *h))).is_some_and(|d| d.solid && d.fluff.is_none()))
+            let mid = body.to_world(*c);
+            [-0.45, 0.45].iter().any(|h| solid(mid + shift + up * *h) && !(rises && solid(mid + up * *h)))
         })
     }
 
@@ -1850,7 +1853,10 @@ impl Server {
         if floats {
             (s.to, s.landing) = (None, !self.manned(s));
         }
-        let (pull, up) = (world.gravity(p), phys::up(world, p));
+        // (over a small moon its planet pulls harder than it does, from under 500 m up: up is still away from its ground, or the ship came
+        // down towards the planet)
+        let (pull, out) = (world.gravity(p), world.up_at(p));
+        let up = if pull.dot(out) > -0.5 * pull.length() { out } else { phys::up(world, p) };
         let r = body.shape().radius;
         let stick = pilot.map(|c| {
             let i = &c.last;
