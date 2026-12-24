@@ -2,6 +2,13 @@
 use super::*;
 
 impl App {
+    /// The rivers' falls near the eye (`falls::Falls`).
+    pub(super) fn near_falls(&mut self, at: DVec3) {
+        let eye = (self.world.frame_at(at) == 0).then(|| at - self.world.bodies[0].centre);
+        let now = self.start.elapsed().as_secs_f32();
+        self.falls.step(&self.world, eye, &mut self.water, &mut self.streamer, now);
+    }
+
     /// The water's mesh to the GPU where it changed.
     pub(super) fn load_water(&mut self) {
         let gpu = self.gpu.as_ref().unwrap();
@@ -76,6 +83,10 @@ impl App {
                 self.fall.drops(&mut self.fx, &self.world, p.pos, &a, self.settings.at(S::Rain), dt as f32);
             } else {
                 self.fx.wind = Vec3::ZERO;
+                let hard = engine::methane::rain(&self.world, p.pos);
+                if hard > 0.0 {
+                    self.fall.methane(&mut self.fx, &self.world, p.pos, hard, self.settings.at(S::Rain), dt as f32);
+                }
             }
             self.whirlwinds(p, dt as f32);
             self.burning.step(&mut self.fx, &self.world, p.pos, self.start.elapsed().as_secs_f64());

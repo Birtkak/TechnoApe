@@ -79,6 +79,8 @@ impl Server {
             return;
         }
         self.grow_saplings(passed, changed);
+        self.ripen(passed, changed);
+        self.regrow(passed);
         if self.crops.is_empty() {
             return;
         }
@@ -113,6 +115,9 @@ impl Server {
             }
             if crate::leaves::sapling_of(m).is_some() {
                 self.saplings.insert(key(b));
+            }
+            if engine::biomes::ROWS.fruit_of(m).is_some_and(|f| f.unripe == m) {
+                self.unripe.insert(key(b));
             }
         }
     }

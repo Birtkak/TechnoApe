@@ -1,0 +1,25 @@
+# A draft raspberry bush (listed in data/drafts.txt), painted by tools/paint_plants.py: a bush hung with raspberries.
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 16.0]
+size = [32, 28, 0]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.0, 0.0, 16.0]
+size = [32, 28, 0]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [4.0, 17.36, 4.0]
+size = [24, 0, 24]
+turn = [5.0, 15.0, -4.0]
+uv = [0, 56]

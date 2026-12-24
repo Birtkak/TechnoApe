@@ -31,6 +31,9 @@ pub struct Climate {
     /// A hot planet's (`Climate::hot`): its air runs by `Params::hot`. Not in the bytes either.
     #[serde(skip)]
     pub hot: bool,
+    /// Titan's (`Climate::cold`): its air runs by `Params::cold`. Not in the bytes either.
+    #[serde(skip)]
+    pub cold: bool,
     /// A planet's under thin air (`Climate::thin`): its air runs by `Params::thin`.
     #[serde(skip)]
     pub thin: bool,
@@ -55,6 +58,10 @@ impl Climate {
     pub fn hot(r: f64, fine: &Grid, h: &[f32]) -> Climate {
         Climate { hot: true, ..Climate::dry(r, fine, h, Params::hot()) }
     }
+    /// The climate of a moon under cold thick air (`bake::titan`), as `hot`: some -179 C from pole to pole.
+    pub fn cold(r: f64, fine: &Grid, h: &[f32]) -> Climate {
+        Climate { cold: true, ..Climate::dry(r, fine, h, Params::cold()) }
+    }
     /// The climate of a planet under thin air (Mars), as `hot`. In no map: worked out from its ground when its wind is asked for.
     pub fn thin(r: f64, fine: &Grid, h: &[f32]) -> Climate {
         Climate { thin: true, ..Climate::dry(r, fine, h, Params::thin()) }
@@ -75,11 +82,19 @@ impl Climate {
         }
         a.t = 0.0;
         let theta = (0..n).map(|c| a.theta[c * super::air::LAYERS]).collect();
-        Climate { m: m as u32, r, ground, water: vec![0.0; n], theta, swing: vec![0.0; n], rain: vec![0.0; n], state: a.state(), forces: true, hot: false, thin: false }
+        Climate { m: m as u32, r, ground, water: vec![0.0; n], theta, swing: vec![0.0; n], rain: vec![0.0; n], state: a.state(), forces: true, hot: false, cold: false, thin: false }
     }
     /// The constants its air runs by.
     pub fn params(&self) -> Params {
-        if self.hot { Params::hot() } else if self.thin { Params::thin() } else { Params { momentum: self.forces, ..Params::default() } }
+        if self.hot {
+            Params::hot()
+        } else if self.cold {
+            Params::cold()
+        } else if self.thin {
+            Params::thin()
+        } else {
+            Params { momentum: self.forces, ..Params::default() }
+        }
     }
     /// The air columns' grid.
     pub fn grid(&self) -> Grid {

@@ -93,6 +93,8 @@ pub(super) struct Power {
     pub(super) machines: BTreeMap<PileKey, u16>,
     pub(super) stored: BTreeMap<PileKey, f64>,
     sun: HashMap<PileKey, f64>,
+    /// Each flux mast's share of its watts and the tick it is looked at again (`jupiter`).
+    pub(super) masts: HashMap<PileKey, (f64, u64)>,
     /// Each panel's shade at its last look while the sun was over its horizon: whether it saw the sun (a warped step
     /// takes it for the whole step rather than march every panel's ray at every sub-step).
     clear: HashMap<PileKey, bool>,
@@ -132,7 +134,7 @@ pub(super) struct Power {
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new(), charge_rest: BTreeMap::new() }
+        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), masts: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new(), charge_rest: BTreeMap::new() }
     }
 }
 
@@ -146,6 +148,7 @@ impl Power {
             self.ledger.spilled += j;
         }
         self.sun.remove(&k);
+        self.masts.remove(&k);
         self.clear.remove(&k);
         self.asked.remove(&k);
         self.shares.remove(&k);
@@ -501,6 +504,12 @@ impl Server {
                         // (a rectenna by the share of a power satellite's beam it gets, [draft]: `space`)
                         } else if crate::space::is_rectenna(m) {
                             self.beam(key(b))
+                        // (a flux mast by the giant's field that sweeps over it: `jupiter`)
+                        } else if crate::jupiter::is_mast(m) {
+                            self.mast(b)
+                        // (a geyser turbine by its share of the geyser it stands on, ADR 0652: `geysers`)
+                        } else if crate::geysers::is_turbine(m) {
+                            self.geyser_share(b)
                         } else if boilers.is_empty() {
                             self.shafts.drive(key(b)) as f64
                         } else {
@@ -521,7 +530,7 @@ impl Server {
                         self.elec.shares.remove(&key(b));
                         // (a shaft machine its shaft already turns at its full rate draws nothing by wire too: the review of ADR 0484)
                         // (a vacuum pump draws too while a machine beside it wants its vacuum, [draft]: `cooling`)
-                        let wants = RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) || self.mine_next(b).is_some() || self.pump_serves(b) || crate::boilers::electric_pump(m) && self.pumps_now(b);
+                        let wants = RECIPES.furnace(m).is_some_and(|d| d.stands.is_none_or(|p| p.drive(&self.world, b).is_some()) && self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) || self.mine_next(b).is_some() || self.pump_serves(b) || crate::boilers::electric_pump(m) && self.pumps_now(b);
                         if motor(m) && self.shafts.busy(key(b)) || wants && self.shafts.drive(key(b)) < 1.0 {
                             // (a hot casing slows it, and one waiting on its vacuum draws nothing, [draft])
                             let watts = watts * self.drawn_share(b, m);

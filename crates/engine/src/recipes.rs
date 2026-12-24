@@ -119,6 +119,8 @@ struct FurnaceRow {
     /// How many suns its mirrors gather (`FurnaceDef::suns`); left out, none: it is heated by wire.
     #[serde(default)]
     suns: f64,
+    /// Where alone it works (`FurnaceDef::stands`): "methane" or "geyser"; left out, anywhere.
+    stands: Option<Stands>,
     /// Makes the grid recipe chosen in it (`FurnaceDef::assembles`).
     #[serde(default)]
     assembles: bool,
@@ -221,6 +223,8 @@ pub struct FurnaceDef {
     /// Heated by sunlight in place of wire (the solar furnace, [draft]): how many times over its mirrors gather it; 0 none. A `powered`
     /// one whose `drive` is what the sun reaches there (`sun_heat`).
     pub suns: f64,
+    /// The one kind of place it works in (`Stands`); None: any.
+    pub stands: Option<Stands>,
     /// The assembler ([draft]): it works no melt or cast but the grid recipe chosen in it (`Furnace::choice`, `Recipes::assembly`).
     pub assembles: bool,
     /// Seconds of work a driven one does a second at its full rate: 1, the industrial assembler's 4.
@@ -233,6 +237,36 @@ pub struct FurnaceDef {
     pub generates: bool,
     /// The only fuels it burns; empty: any that is no other furnace's own.
     pub burns: Vec<u16>,
+}
+
+/// A place a machine must stand in to work (ADR 0653, Saturn's moons).
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Stands {
+    /// One of its six sides touches one of the methane lakes its world came with (Titan's): what a bucket poured is no lake.
+    Methane,
+    /// On a geyser's mouth, whose blow drives it in place of wire (`FurnaceDef::powered` without a row in data/power.toml).
+    Geyser,
+}
+
+impl Stands {
+    /// How hard the place at block `b` drives such a machine now, 0 to 1 (methane: 1); None: it is no such place.
+    pub fn drive(self, w: &crate::world::World, b: crate::world::Block) -> Option<f64> {
+        let at = w.block_centre(b);
+        match self {
+            Stands::Methane => {
+                let kind = crate::fluids::FLUIDS.kind("methane")?;
+                let (level, _) = w.bodies[b.body as usize].lakes.filter(|l| l.1 == kind)?;
+                let wet = |d: &glam::IVec3| ((b.pos.z + d.z) as f64) < level && w.fluid_at(w.block_centre(crate::world::Block { pos: b.pos + *d, ..b })) == Some(kind);
+                crate::pipes::FACES.iter().any(wet).then_some(1.0)
+            }
+            Stands::Geyser => {
+                let body = &w.bodies[b.body as usize];
+                let r = at - body.centre;
+                body.jets.iter().find(|j| j.under(r)).map(|j| j.blows(w.time))
+            }
+        }
+    }
 }
 
 impl FurnaceDef {
@@ -264,9 +298,10 @@ impl FurnaceDef {
 }
 
 impl Work {
-    /// Whether it can be worked in air of mix `mix` (`AIR`'s order; None: no air): every gas it takes is at least `BREATHES` of it.
+    /// Whether it can be worked in air of mix `mix` (`AIR`'s order; None: no air): every gas it takes is at least `BREATHES` of it
+    /// (what no air holds comes from the place its machine stands in, `FurnaceDef::stands`).
     pub fn breathes(&self, mix: Option<[f64; 4]>) -> bool {
-        self.air.iter().filter(|a| a.1 > 0.0).all(|(g, _)| mix.is_some_and(|m| AIR.iter().zip(m).any(|(n, x)| n == g && x >= BREATHES)))
+        self.air.iter().filter(|a| a.1 > 0.0 && AIR.contains(&a.0.as_str())).all(|(g, _)| mix.is_some_and(|m| AIR.iter().zip(m).any(|(n, x)| n == g && x >= BREATHES)))
     }
 
     /// Its inputs: `input`, `with`, `more`.
@@ -738,10 +773,15 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             return bad("energy is J, 0 or more");
         }
         // (a gas it takes is one of a body's air's; `elements` reads every one for the elements' and the mass's tests)
+        // (a machine that stands in one kind of place alone takes what is there: a lake's methane, a jet's water)
+        let stands = r.machine.as_ref().is_some_and(|m| f.furnace.iter().any(|x| x.block == *m && x.stands.is_some()));
         for (g, x) in &r.air {
-            if !x.is_finite() || *x == 0.0 || *x > 0.0 && !AIR.contains(&g.as_str()) || elements(&format!("1 {g}")).is_err() {
+            if !x.is_finite() || *x == 0.0 || *x > 0.0 && !AIR.contains(&g.as_str()) && !stands || elements(&format!("1 {g}")).is_err() {
                 return bad("air names gases by formula, kmol of each, one of the air's where it takes it");
             }
+        }
+        if stands && r.heat < 30.0 {
+            return bad("a machine that stands in one kind of place alone works at 30 C or more, or it would run on the air's own warmth anywhere");
         }
         if !r.air.is_empty() && (cast || machine.is_none() || !r.air.values().any(|x| *x > 0.0)) {
             return bad("air only on a machine's melt that takes some");
@@ -787,6 +827,9 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !(0.0..=10_000.0).contains(&r.suns) || r.suns > 0.0 && !r.powered {
             return Err(format!("{who}: suns 0 to 10,000, of a powered one only"));
         }
+        if r.stands.is_some() && !r.powered {
+            return Err(format!("{who}: stands, of a powered one only"));
+        }
         let burns = r.burns.iter().flatten().map(|n| item(&who, n).and_then(|i| fuels.iter().any(|x| x.item == i).then_some(i).ok_or(format!("{who}: burns '{n}', no fuel")))).collect::<Result<Vec<u16>, String>>()?;
         if r.generates && (r.driven || r.powered || r.assembles || r.open || r.crucible.is_some() || r.blast.is_some()) {
             return Err(format!("{who}: a generator is a closed fire and nothing else"));
@@ -806,7 +849,7 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             }
             None => None,
         };
-        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, hrr: r.hrr, driven: r.driven, powered: r.powered, suns: r.suns, assembles: r.assembles, speed, blast, generates: r.generates, burns });
+        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, hrr: r.hrr, driven: r.driven, powered: r.powered, suns: r.suns, stands: r.stands, assembles: r.assembles, speed, blast, generates: r.generates, burns });
     }
     Ok((works, fuels, furnaces))
 }
@@ -1476,7 +1519,7 @@ seconds=8
     #[test]
     fn the_reactor_breathes_carbon_dioxide_alone() {
         let mix = |n: &str| crate::bodies::BODIES.iter().find(|r| r.name == n).unwrap().gases.map(|g| g.mix);
-        let works: Vec<&Work> = RECIPES.works.iter().filter(|w| !w.air.is_empty()).collect();
+        let works: Vec<&Work> = RECIPES.works.iter().filter(|w| w.air.iter().any(|a| a.0 == "CO2")).collect();
         assert!(works.len() >= 2);
         for w in works {
             assert_eq!(["Mars", "Terra", "Luna"].map(|b| w.breathes(mix(b))), [true, false, false], "{}", w.name);

@@ -59,6 +59,7 @@ mod oil;
 mod cooling;
 mod wind;
 mod lifts;
+mod jupiter;
 mod luna;
 mod elevator;
 mod balloons;
@@ -73,6 +74,7 @@ mod chutes;
 mod robots;
 pub(crate) mod rovers;
 mod gas;
+mod geysers;
 mod atmos;
 mod skies;
 mod fire;
@@ -452,6 +454,10 @@ struct Client {
     /// The vent whose area it is in, by body and vent (`run_vents`): told as it comes in.
     vent: Option<(usize, usize)>,
     sent_rad: Option<(u32, u32, Option<(bool, u32)>)>,
+    /// What a giant's radiation belts give in the open where the player is, mSv a second (`radiation::belts`, once a second), and whether they
+    /// were told of them.
+    belt: f64,
+    in_belt: bool,
     /// Steps the feet have been in the liquid metal sea since it last took a point (not saved).
     burn: u32,
     /// Its death mark and sleeping place (draft death's cost), saved; what its client was last told of them.
@@ -728,6 +734,8 @@ pub struct Server {
     decaying: BTreeSet<PileKey>,
     /// Every sapling, by its cell, found as the crops are (`leaves.rs`).
     saplings: BTreeSet<PileKey>,
+    /// Every fruit tree's leaves waiting for their fruit, by cell, found the same way (`leaves.rs`).
+    unripe: BTreeSet<PileKey>,
     /// Every electric machine (`engine::power`), by its cell, found as the crops are; their networks, charge and
     /// ledger (`power::Power`).
     elec: power::Power,

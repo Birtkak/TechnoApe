@@ -164,6 +164,8 @@ fn wout(bi: u32, up: vec3f, layer: f32, normal: vec3f, side: u32) -> WOut {
 // opens between them (bug 2026-12-12_09-07-42).
 const SEA_SUB: u32 = 8u;
 const SEA_STRIDE: u32 = 2048u;
+// liquid methane's colour (data/fluids.toml has the same)
+const METHANE: vec3f = vec3f(0.16, 0.10, 0.05);
 
 @vertex
 fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) -> WOut {
@@ -268,6 +270,16 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
             // its flow changes from place to place, as stored water's (16); it churns as a river (64)
             o.side |= 80u;
         }
+        return o;
+    }
+    if (kind == 4u && (lo >> 31u) == 1u) {
+        // a lake of another fluid than water (world/water.rs lake_quads), its level over the chunk's base in 1/4096 cell; still: hardly
+        // a wave was ever seen on Titan's
+        let lake = f32(c.base.z) + f32(bitcast<i32>(q.y)) / 4096.0 * s;
+        var o = wout(bi, f.up, lake, f.up, 136u);
+        o.flow = vec4f(METHANE, 0.0);
+        o.grid = vec3f(gp, lake);
+        o.face = c.info & 7u;
         return o;
     }
     // a far coarse cell that holds the sea level but is solid: the water lies a layer over its top, or the
@@ -377,7 +389,9 @@ fn water_vert(vi: u32) -> WOut {
     // fluid than water in its own colour (oil: info bit 31, side bit 8, `tinted`)
     let glow = q.info >> 10u;
     let tint = (glow >> 21u) != 0u;
-    var o = wout(bi, f.up, z, normal, u32(!top) | select(select(0u, 6u, glow != 0u), 8u, tint));
+    // (a tinted fluid a rainbow film spreads on says so in the last bit of its blue, water.rs `look`)
+    let clear = tint && ((glow >> 14u) & 1u) == 0u;
+    var o = wout(bi, f.up, z, normal, u32(!top) | select(select(0u, 6u, glow != 0u), select(8u, 136u, clear), tint));
     o.flow = vec4f(vec3f(f32(glow & 127u), f32((glow >> 7u) & 127u), f32((glow >> 14u) & 127u)) * select(4.0 / 127.0, 1.0 / 127.0, tint), 0.0);
     o.grid = vec3f(qi + du, qj + dv, z);
     o.face = face;
@@ -500,6 +514,33 @@ fn luna_in(p: vec3f, d: vec3f, body: u32) -> vec3f {
 
 @fragment
 fn fs_water(i: WOut) -> @location(0) vec4f {
+    return under_murk(i.rel, water_look(i));
+}
+
+// what `c`, blended over the composite, is behind the haze and the closed deck of Titan's or Venus's air (murk.wgsl, which laid them on
+// the ground under it already): fainter by what they let through, so what lies there shows in its place.
+// shortcut: the deck as its mean, not its billows; no lake is seen through one
+fn under_murk(rel: vec3f, c: vec4f) -> vec4f {
+    if (g.murk[2].w <= 0.0) { return c; }
+    let ctr = g.murk[0].xyz;
+    let ground = g.murk[0].w;
+    let far = length(rel);
+    let eye = length(ctr);
+    let at = length(rel - ctr);
+    // (metres of the way that lie over the deck's foot, and in the deck)
+    let climb = max(eye - at, 0.1);
+    let over = far * clamp((eye - ground - g.murk[3].x) / climb, 0.0, 1.0);
+    let decked = min(over, far * (g.murk[3].y - g.murk[3].x) / climb);
+    let foot = ground + g.murk[4].x;
+    let ha = max(min(eye, ground + g.murk[3].x) - foot, 0.0) / g.murk[3].z;
+    let hb = max(at - foot, 0.0) / g.murk[3].z;
+    let mean = select((exp(-ha) - exp(-hb)) / (hb - ha), exp(-0.5 * (ha + hb)), abs(hb - ha) < 0.02);
+    let tr = exp(-g.murk[2].w * mean * (far - over) - 0.05 * decked);
+    let glow = g.murk[2].rgb * (0.88 + 0.4 * pow(max(dot(rel / max(far, 0.01), normalize(g.sun_pos.xyz)), 0.0), 3.0));
+    return vec4f(c.rgb + water_out(glow, 1.0).rgb * (1.0 - tr), c.a * tr);
+}
+
+fn water_look(i: WOut) -> vec4f {
     // a pixel's footprint on the water in metres, before any branch (derivatives need uniform control flow)
     let foot = max(length(fwidth(i.grid.xy)) * g.jit.z, 1e-4);
     if ((i.side & 4u) != 0u) {
@@ -771,7 +812,8 @@ fn tinted(i: WOut, foot: f32) -> vec4f {
     // where the film is thin enough to colour: patches, brightest at a slant (exaggerated over its few per cent of
     // the sky, as a slick on a puddle shows its bands from any angle)
     let spot = smoothstep(0.35, 0.75, wnoise(i.grid.xy * 0.22 - vec2f(0.011, 0.007) * t + 31.0));
-    let sheen = mix(0.08, 0.25, smoothstep(0.2, 0.9, 1.0 - cosv)) * spot * calm;
+    // (none on methane, side bit 128)
+    let sheen = select(mix(0.08, 0.25, smoothstep(0.2, 0.9, 1.0 - cosv)) * spot * calm, 0.0, (i.side & 128u) != 0u);
     let sky = sky_colour(r) + luna_in(i.rel, r, i.body);
     // (the film takes its share of what the Fresnel term leaves, so the sky's weight stays at or under 1)
     var col = i.flow.xyz * (l.l + ambient(l.day)) * (1.0 - fres) + sky * (fres + film * sheen * (1.0 - fres));

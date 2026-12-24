@@ -912,6 +912,20 @@ as Luna's are. Claude's choices, each a landform the real planet has, relief exa
   only the sun's own disc lights them).
 - Pictures: `technoape-server bakemap=data/bodies.toml body=Mercury seed=1`.
 
+### Io, Europa and Ganymede, each its own crust (ADR 0647, 2026-12-23)
+Three entries of `bake/crusts.rs` (maps 601, 621, 641; worlds of generation 38 on), on shared tools in `bake/jovian.rs`:
+- **Io** (`bake/io.rs`): plains of sulfur in low steps, single tipped slabs of mountain, 14 pits (paterae) with lakes of lava in the live ones, dark flows
+  out of them, red and white rings of what the plumes throw. No crater anywhere, as on the real one: `crust` may stand without `impacts` in a row that names
+  a crust of the table.
+- **Europa** (`bake/europa.rs`): ridged ice cut by double red ridges and grey bands, one young rayed crater, a ringed scar, and fields of **chaos**:
+  slabs of the old ice tipped and frozen into low rubble. Under the chaos alone the ice is thin (some 10 m) over halls of a sea (cave shape `under`,
+  `crusts::sea_under`): full of water at 1 C, its head 6 m under the rubble and 13 under the plains, so a shaft fills and freezes over by the rules of vacuum and
+  cold there already were.
+- **Ganymede** (`bake/ganymede.rs`): old dark ground broken up by lanes of bright ice in parallel grooves, one great smooth basin, rayed craters.
+- Callisto keeps her map. From generation 38 her ice has provinces (`rock::CALLISTO_*`), for ore under her ringed basins.
+Open: the globe's Rock view does not show Callisto's provinces (a map does not know its world's generation).
+Alternatives rejected: the sea all under the shell (10 km down on the real one; no player would see it).
+
 ## The huge planet's coarser bake
 
 ### 12 m cells and 24 fine erosion steps from 8 km up [0292, 2026-11-29]
@@ -1111,6 +1125,27 @@ ADR 0591, 2026-12-23. The developer: "let's also add THE MONOLITH as described i
 - **Open:** the journal does not speak of it yet, the globe map does not mark it, and its light does not pulse as the trailer's
   does. `/goto monolith` (creative) goes to its foot.
 
+### Steep rivers fall (ADR 0656, 2026-12-23)
+The developer's call (2026-11-30, `docs/design/reactive-world.md` stage 2: waterfalls on rivers, on a cliff or a hard rock's edge).
+- **Where:** a run of at most `FALL_RUN` (5) map cells down which a river drops `FALL_DROP` (5 m) or more takes its whole drop at one
+  place, its upper end: the bed goes on to a lip `LIP` (0.4) along the first stretch, falls (3 to 40 m), and goes on at the run's
+  foot through a gorge with a slope of 1 in 20, a pool under the lip. Of seed 1337 on the 4 km planet: 180 falls, 132 of 5 m or more, five over
+  12 m, up to 12.5 m wide. A lake's outlet (ADR 0236 stores that fall) and the cells beside a lake are left as they were.
+- **New worlds only:** map version 26 with generation 38, one with the solar system's. A world of generation 37 or before keeps
+  version 25's rivers: nothing built beside a river moves or floods. A flat world's map holds to version 25: its save names it by a hash the
+  version is in.
+- **Who draws it:** the client (`falls.rs`): the tiles at a lip within 320 m of the eye go to the mesh stored water uses (its sheets,
+  foam and spray) and out of the chunks; farther off the chunks' own water slopes steeply there. Nothing goes over the wire. A crater or melt on Terra has every fall looked for again; a fall touched by
+  somebody shows as the server tells it, also from afar.
+- **The server** knows nothing of a fall until somebody digs, builds or pours at one; then its water there is stored like any
+  river's and trades with the coarse land. The lip of the highest fall of a 1 km planet dug 2 m deep: at most 42 columns stored and
+  21 awake, the ledger exact, no flood, at rest within half a minute.
+- **Its sound:** the held row `water.fall`, louder and farther (72 to 200 m) the higher the nearest fall.
+Alternatives rejected: a band of stored water at every fall near a player, as the prototype had it (some 440 columns awake a fall and player
+for a look the client can draw alone); a drop at the rock's own edges only (the map's cells are 8 m and more, a province's edge
+seldom crosses a river).
+Open: falls on bodies other than Terra; a frozen one still falls; no mist cloud at the foot beyond the spray; not timed on a graphics card.
+
 ## Vents: marked places that erupt and fall in
 
 ### Real damage, only inside marked areas (ADR 0620, 2026-12-23)
@@ -1149,6 +1184,15 @@ of version 403 sags the ground in three ring faults to a flat floor; and in ever
 ("sinking crust") that act up every two hours: the ground drops three steps (`world::Scar`, at most six drops a place, as they stay), then
 lava floods what sank. Building there is at one's own risk, nowhere else, as with the vents.
 `Body::add_scar` drops only the heights within the scar's blanket now, not the whole body's.
+## The moons of Uranus and Neptune
+
+### Six crusts in the table, each after the real moon (ADR 0651, 2026-12-23)
+In `bake::crusts`, map versions 801 to 851, rows of `data/bodies.toml` naming them by `crust`. Triton (801, `bake::triton`): melon skin in
+the west, plains with stepped frozen lakes in the east, double ridges, a pink nitrogen cap in the south with 14 geysers, each a pit of
+7 m radius at the head of a soot streak 110 to 230 m long. Miranda (811, `bake::miranda`): three coronae of banded ridges and a cliff
+that falls more than 300 m, the highest there is. Ariel (821): bright, cut by canyons. Umbriel (831): dark and old, one bright ring.
+Titania (841): one great rift. Oberon (851): the oldest, dark crater floors, a tall peak (`bake::outer`).
+Block ids 3800 to 3805. No ruins or probes: such places wait for the lore.
 
 ## No longer holds
 

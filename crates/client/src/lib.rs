@@ -8,6 +8,7 @@ mod app;
 pub mod audio;
 mod bench;
 mod ambience;
+mod falls;
 mod ball;
 mod path;
 mod watch;
@@ -771,8 +772,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                 let world = match shared.take() {
                     Some(w) => w,
                     None => {
-                        let kept: Vec<_> = bodies.iter().enumerate().map(|(i, &(n, h))| h.filter(|_| !(local && engine::world::lazy_row(rows, i))).and_then(|h| engine::bake::find(seed, n, Some(h)))).collect();
-                        let missing = bodies.iter().zip(&kept).enumerate().any(|(i, (b, k))| b.1.is_some() && k.is_none() && !(local && engine::world::lazy_row(rows, i)));
+                        let kept: Vec<_> = bodies.iter().enumerate().map(|(i, &(n, h))| h.filter(|h| !(*h == engine::world::UNMADE || local && engine::world::lazy_row(rows, i))).and_then(|h| engine::bake::find(seed, n, Some(h)))).collect();
+                        let missing = bodies.iter().zip(&kept).enumerate().any(|(i, (b, k))| b.1.is_some_and(|h| h != engine::world::UNMADE) && k.is_none() && !(local && engine::world::lazy_row(rows, i)));
                         if args.0.contains_key("connect") && missing && run == "play" && args.get("joined", 0) != 1 {
                             // in play, a map to download comes in on the title screen, under its bar, which joins after it
                             // (once: the run it starts has joined=1 and fetches here if the map is still not kept)
@@ -792,12 +793,12 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                             .map(|(i, (&(n, h), k))| Ok(match h {
                                 Some(h) if engine::world::lazy_row(rows, i) => {
                                     // (a remote server's map not kept here comes now, is kept under its name and let go)
-                                    if k.is_none() && !local {
-                                        engine::net::fetch_map(&mut link, seed, n, h)?;
+                                    if k.is_none() && !local && h != engine::world::UNMADE {
+                                        engine::net::fetch_map(&mut link, i, seed, n, h)?;
                                     }
                                     (n, engine::world::Source::Later(h))
                                 }
-                                h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, seed, n, h), Ok)).transpose()?)),
+                                h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, i, seed, n, h), Ok)).transpose()?)),
                             }))
                             .collect::<Result<_, String>>();
                         let list = match list {
@@ -984,7 +985,16 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     el.set_control_flow(ControlFlow::Poll);
     let lines_on = run == "play" && args.s("lines", "") == "stdin";
     let (acts, creative, shot) = (parse_acts(&args.s("acts", "")), run != "play", args.0.get("shot").cloned());
-    let time0 = args.get("time", if run == "orbit" { orbit_start(&world) } else { 0.0 });
+    // stops=file: one load, a picture at each of its lines (`bench::Stop`); the first line's place before anything reads `args`
+    let stops = args.0.get("stops").map(|f| bench::stops(&std::fs::read_to_string(f).unwrap_or_else(|e| panic!("stops={f}: {e}")))).unwrap_or_default();
+    if let Some(s) = stops.front() {
+        s.put(&mut args);
+        args.0.entry("shot".into()).or_insert_with(|| "out/stops.png".into());
+    }
+    let begin = args.get("time", 0.0);
+    bench::over(&world, &mut args, begin);
+    let time0 = args.0.get("sun").and_then(|d| d.parse().ok()).map_or_else(|| args.get("time", if run == "orbit" { orbit_start(&world) } else { 0.0 }), |d| bench::sun_time(&world, &args, d));
+    bench::over(&world, &mut args, time0);
     let server_at = args.0.get("connect").map_or("on this machine".to_string(), |a| a.clone());
     // effects play in play and their own benchmark; elsewhere only with fx=1, so pictures repeat (ADR 0031)
     let fx = {
@@ -1037,6 +1047,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     let splash: Option<Option<Instant>> = (args.get("splash", 0) == 1).then_some(None);
     let mut app = App {
         time0,
+        stops,
         args,
         gpu: None,
         rt: None,
@@ -1252,6 +1263,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         ate_at: f64::NEG_INFINITY,
         dead: None,
         water: water::WaterMesh::default(),
+        falls: Default::default(),
         sea: water::Sea::default(),
         wquad_n: 0,
         wquad_opaque: false,

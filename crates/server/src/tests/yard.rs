@@ -518,6 +518,38 @@ fn a_huge_ship_flies_to_luna_and_back_to_its_yard() {
     assert!(s.world.rigid.get(id).unwrap().cells == whole.cells);
 }
 
+/// Its way ends over the smallest rock in the moon's own frame, and it goes on round it there: from as high as over Luna
+/// Phobos let it slide off to Mars.
+#[test]
+fn a_huge_ship_stays_with_the_smallest_moon() {
+    let (mut s, l, _, id) = in_orbit();
+    s.clients[0].aired = true;
+    let helm = build(&mut s, id, 64, 20, 12);
+    let p = s.world.rigid.get(id).unwrap().to_world(helm.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02));
+    s.put(0, p, DVec3::X);
+    s.touch(0, id, helm);
+    run(&mut s, 3.0);
+    let to = s.world.find("Phobos").unwrap();
+    l.send(ToServer::Bound(Some(to as u16)));
+    run(&mut s, 5.0);
+    assert!(s.ships[0].cross.is_some() || s.ships[0].to.is_some(), "{:?}", chat(&l));
+    let mut t = 0.0;
+    while (s.ships[0].cross.is_some() || s.ships[0].to.is_some()) && t < 600.0 {
+        run(&mut s, 5.0);
+        t += 5.0;
+    }
+    let at = |s: &Server| {
+        let p = s.world.rigid.get(s.ships[0].body).unwrap().pos;
+        (s.world.frame_at(p), s.world.altitude(p))
+    };
+    println!("there in {t} s: {:?}, {:?}", at(&s), chat(&l));
+    for _ in 0..10 {
+        run(&mut s, 30.0);
+        let (f, up) = at(&s);
+        assert!(f == to && up > 0.0 && up < 1000.0, "{} {up:.0} m up", s.world.bodies[f].name);
+    }
+}
+
 /// Each stage makes the berth longer, and what was built there stays where it was.
 #[test]
 fn a_yard_grows_with_its_elevator() {

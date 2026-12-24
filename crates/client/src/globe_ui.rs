@@ -101,10 +101,8 @@ impl App {
         // a body loaded on approach that is not in yet: its map alone, on the worker, once it is looked at
         let b = self.globe.body;
         if self.menu == Some(Menu::Globe) && !self.globe.asked.get(b).is_none_or(|a| *a) {
-            if let Some(l) = self.world.lazy.get(b).and_then(Option::as_ref).filter(|l| !l.loaded) {
-                let body = &self.world.bodies[b];
-                let (row, seed, n, hash) = (self.world.rows[b].clone(), l.seed, body.n, l.hash);
-                self.globe.ask_with(b, move || row.bake.as_ref()?.for_hash(seed, n, hash));
+            if let Some(map) = self.world.later_map(b) {
+                self.globe.ask_with(b, map);
             }
         }
         // the server is asked for the air of another planet while the map shows it
@@ -310,6 +308,8 @@ impl App {
                 let name = &a["globe:pick:".len()..];
                 match self.globe_shown().rows.into_iter().find(|r| if let Pick::World(b) = r.pick { self.world.bodies[b].name.eq_ignore_ascii_case(name) } else { r.name.eq_ignore_ascii_case(name) }) {
                     Some(r) => self.globe_go(r.pick),
+                    // (a moon behind its planet)
+                    None if self.world.bodies.iter().any(|b| b.name.eq_ignore_ascii_case(name)) => self.globe_go(Pick::World(self.world.bodies.iter().position(|b| b.name.eq_ignore_ascii_case(name)).unwrap())),
                     None => self.note(format!("no '{name}' in the map's list")),
                 }
             }
@@ -481,10 +481,24 @@ impl App {
         self.set_menu(Some(Menu::Waypoint(k)));
     }
 
-    /// The bodies in the buttons' order, each with how deep a moon it is: every body that circles the sun in row
-    /// order, its moons (and theirs) under it.
-    fn globe_order(&self) -> Vec<(usize, usize)> {
-        globe::order(&self.world.bodies.iter().map(|b| b.parent).collect::<Vec<_>>())
+    /// The bodies the list has rows for, in its order, each with how deep a moon it is and how many moons of its own wait behind it
+    /// (`globe::listed`). Kept beside the planet looked at's: a moon you or another player are on, the picked one, the one flown to, one
+    /// with a ship, a drone or, in the Launches view, a gantry or a landing pad.
+    fn globe_order(&self, on: &[Vec<String>]) -> Vec<(usize, usize, usize)> {
+        let w = &self.world;
+        let parents: Vec<usize> = w.bodies.iter().map(|b| b.parent).collect();
+        let mut keep: Vec<usize> = (0..parents.len()).filter(|&b| !on[b].is_empty()).chain([w.frame_at(self.me.pos)]).collect();
+        keep.extend(self.helm.and_then(|h| Goal::of(h.to?).body()).map(|b| b as usize));
+        keep.extend(if let Some(Pick::World(b)) = self.globe.picked { Some(b) } else { None });
+        // (and those with something of this view on them)
+        match self.globe.page {
+            View::Launches => keep.extend(self.launches_worlds()),
+            View::Land | View::Travel => keep.extend(self.globe.places.iter().filter(|p| p.what != What::Station && !(drone(p) && self.globe.page == View::Travel)).map(|p| p.body as usize)),
+            _ => {}
+        }
+        let shown = globe::listed(&parents, self.globe.body, &keep);
+        let hidden = |b: usize| (0..parents.len()).filter(|&i| parents[i] == b && !shown[i]).count();
+        globe::order(&w.bodies.iter().map(|b| (b.parent, b.orbit)).collect::<Vec<_>>()).into_iter().filter(|b| shown[b.0]).map(|(b, d)| (b, d, hidden(b))).collect()
     }
 
     /// What the list has of world `b` in this view, nearest first within a kind: you, home, the station and the ships, the satellites, the
@@ -643,10 +657,10 @@ impl App {
         // each world's name, and how many players are on it when any are
         let on = globe::players_on(w, &g.others, g.id);
         let mut rows = Vec::new();
-        let order = self.globe_order();
-        let goals = if g.page == View::Launches { self.launches_goals(order.clone()) } else { None };
+        let goals = if g.page == View::Launches { self.launches_goals() } else { None };
         // (a destination being picked, the list has the worlds in reach alone)
-        for (b, depth) in order.into_iter().filter(|_| goals.is_none()) {
+        let order = if goals.is_none() { self.globe_order(&on) } else { Vec::new() };
+        for (b, depth, moons) in order {
             let name = if on[b].is_empty() { w.bodies[b].name.clone() } else { format!("{} ({})", w.bodies[b].name, on[b].len()) };
             let ships = g.places.iter().filter(|p| p.body as usize == b && p.what != What::Station && !drone(p)).count();
             let note = match (g.page, ships) {
@@ -655,6 +669,13 @@ impl App {
                 (View::Travel, 1) => ("1 ship".into(), GREY),
                 (View::Travel, n) if n > 1 => (format!("{n} ships"), GREY),
                 _ => Default::default(),
+            };
+            // (its moons, one click away)
+            let note = match moons {
+                0 => note,
+                _ if !note.0.is_empty() => note,
+                1 => ("1 moon".into(), GREY),
+                n => (format!("{n} moons"), GREY),
             };
             rows.push(Row { pick: Pick::World(b), name, note, icon: None, depth, at: None });
             // (the station is always listed: a ship may go there from any world)
@@ -945,11 +966,12 @@ impl App {
                         let k = engine::bake::venus::province(engine::bake::venus::PLAIN) as usize;
                         k..k + 3
                     }
-                    Some(m) if engine::bake::mercury::is(m.version) => engine::bake::rock::MERCURY_CRUST as usize..engine::bake::rock::NAMES.len(),
+                    Some(m) if engine::bake::mercury::is(m.version) => engine::bake::rock::MERCURY_CRUST as usize..engine::bake::rock::MERCURY_JUMBLED as usize + 1,
+                    Some(m) if engine::bake::crusts::is(m.version) => engine::bake::crusts::of(m.version).map_or(0..0, |c| c.rocks()),
                     Some(m) if !m.rock.is_empty() => 0..6,
                     _ => 0..0,
                 };
-                let names = ids.clone().map(|k| (engine::bake::rock::NAMES[k].to_string(), globe::ROCK[k])).collect::<Vec<_>>();
+                let names = ids.clone().map(|k| (engine::bake::rock::NAMES[k].to_string(), globe::rock_colour(k))).collect::<Vec<_>>();
                 let names = if names.is_empty() { vec![("no provinces on this body".to_string(), globe::NONE)] } else { names };
                 ("Rock provinces", Vec::new(), "", names)
             }

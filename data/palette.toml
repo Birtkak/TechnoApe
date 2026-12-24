@@ -11899,6 +11899,591 @@ rgb = "#8ceaff"
 ramp = "monolith glow"
 
 [[colour]]
+name = "sulfur dark"
+rgb = "#7c6725"
+ramp = "sulfur"
+
+[[colour]]
+name = "sulfur shade"
+rgb = "#a48831"
+ramp = "sulfur"
+
+[[colour]]
+name = "sulfur"
+rgb = "#c8a63c"
+ramp = "sulfur"
+
+[[colour]]
+name = "sulfur lit"
+rgb = "#d0b45a"
+ramp = "sulfur"
+
+[[colour]]
+name = "sulfur light"
+rgb = "#dac37c"
+ramp = "sulfur"
+
+[[colour]]
+name = "sulfur frost dark"
+rgb = "#8d8a77"
+ramp = "sulfur frost"
+
+[[colour]]
+name = "sulfur frost shade"
+rgb = "#bbb79d"
+ramp = "sulfur frost"
+
+[[colour]]
+name = "sulfur frost"
+rgb = "#e4dfc0"
+ramp = "sulfur frost"
+
+[[colour]]
+name = "sulfur frost lit"
+rgb = "#e8e4ca"
+ramp = "sulfur frost"
+
+[[colour]]
+name = "sulfur frost light"
+rgb = "#edead5"
+ramp = "sulfur frost"
+
+[[colour]]
+name = "red sulfur dark"
+rgb = "#5f2715"
+ramp = "red sulfur"
+
+[[colour]]
+name = "red sulfur shade"
+rgb = "#7e341c"
+ramp = "red sulfur"
+
+[[colour]]
+name = "red sulfur"
+rgb = "#9a3f22"
+ramp = "red sulfur"
+
+[[colour]]
+name = "red sulfur lit"
+rgb = "#aa5d44"
+ramp = "red sulfur"
+
+[[colour]]
+name = "red sulfur light"
+rgb = "#bb7e6b"
+ramp = "red sulfur"
+
+[[colour]]
+name = "dark sulfur dark"
+rgb = "#432b18"
+ramp = "dark sulfur"
+
+[[colour]]
+name = "dark sulfur shade"
+rgb = "#593920"
+ramp = "dark sulfur"
+
+[[colour]]
+name = "dark sulfur"
+rgb = "#6c4627"
+ramp = "dark sulfur"
+
+[[colour]]
+name = "dark sulfur lit"
+rgb = "#836248"
+ramp = "dark sulfur"
+
+[[colour]]
+name = "dark sulfur light"
+rgb = "#9d836e"
+ramp = "dark sulfur"
+
+[[colour]]
+name = "komatiite dark"
+rgb = "#20221e"
+ramp = "komatiite"
+
+[[colour]]
+name = "komatiite shade"
+rgb = "#2b2d27"
+ramp = "komatiite"
+
+[[colour]]
+name = "komatiite"
+rgb = "#343730"
+ramp = "komatiite"
+
+[[colour]]
+name = "komatiite lit"
+rgb = "#535650"
+ramp = "komatiite"
+
+[[colour]]
+name = "komatiite light"
+rgb = "#777974"
+ramp = "komatiite"
+
+[[colour]]
+name = "hard ice dark"
+rgb = "#7f878d"
+ramp = "hard ice"
+
+[[colour]]
+name = "hard ice shade"
+rgb = "#a8b2ba"
+ramp = "hard ice"
+
+[[colour]]
+name = "hard ice"
+rgb = "#cdd9e3"
+ramp = "hard ice"
+
+[[colour]]
+name = "hard ice lit"
+rgb = "#d5dfe7"
+ramp = "hard ice"
+
+[[colour]]
+name = "hard ice light"
+rgb = "#dee6ec"
+ramp = "hard ice"
+
+[[colour]]
+name = "brown ice dark"
+rgb = "#583c2d"
+ramp = "brown ice"
+
+[[colour]]
+name = "brown ice shade"
+rgb = "#74503c"
+ramp = "brown ice"
+
+[[colour]]
+name = "brown ice"
+rgb = "#8e6149"
+ramp = "brown ice"
+
+[[colour]]
+name = "brown ice lit"
+rgb = "#9f7965"
+ramp = "brown ice"
+
+[[colour]]
+name = "brown ice light"
+rgb = "#b39585"
+ramp = "brown ice"
+
+[[colour]]
+name = "serpentinite dark"
+rgb = "#203228"
+ramp = "serpentinite"
+
+[[colour]]
+name = "serpentinite shade"
+rgb = "#2b4234"
+ramp = "serpentinite"
+
+[[colour]]
+name = "serpentinite"
+rgb = "#345040"
+ramp = "serpentinite"
+
+[[colour]]
+name = "serpentinite lit"
+rgb = "#536b5d"
+ramp = "serpentinite"
+
+[[colour]]
+name = "serpentinite light"
+rgb = "#778a7f"
+ramp = "serpentinite"
+
+[[colour]]
+name = "vent sulfide dark"
+rgb = "#28221d"
+ramp = "vent sulfide"
+
+[[colour]]
+name = "vent sulfide shade"
+rgb = "#342d27"
+ramp = "vent sulfide"
+
+[[colour]]
+name = "vent sulfide"
+rgb = "#40372f"
+ramp = "vent sulfide"
+
+[[colour]]
+name = "vent sulfide lit"
+rgb = "#5d564f"
+ramp = "vent sulfide"
+
+[[colour]]
+name = "vent sulfide light"
+rgb = "#7f7974"
+ramp = "vent sulfide"
+
+[[colour]]
+name = "old dark ice dark"
+rgb = "#302a25"
+ramp = "old dark ice"
+
+[[colour]]
+name = "old dark ice shade"
+rgb = "#3f3831"
+ramp = "old dark ice"
+
+[[colour]]
+name = "old dark ice"
+rgb = "#4d443c"
+ramp = "old dark ice"
+
+[[colour]]
+name = "old dark ice lit"
+rgb = "#68615a"
+ramp = "old dark ice"
+
+[[colour]]
+name = "old dark ice light"
+rgb = "#88827c"
+ramp = "old dark ice"
+
+[[colour]]
+name = "grey ice dark"
+rgb = "#636668"
+ramp = "grey ice"
+
+[[colour]]
+name = "grey ice shade"
+rgb = "#83868a"
+ramp = "grey ice"
+
+[[colour]]
+name = "grey ice"
+rgb = "#a0a4a8"
+ramp = "grey ice"
+
+[[colour]]
+name = "grey ice lit"
+rgb = "#afb2b5"
+ramp = "grey ice"
+
+[[colour]]
+name = "grey ice light"
+rgb = "#bfc2c5"
+ramp = "grey ice"
+
+[[colour]]
+name = "heavy ice dark"
+rgb = "#49476c"
+ramp = "heavy ice"
+
+[[colour]]
+name = "heavy ice shade"
+rgb = "#615d8f"
+ramp = "heavy ice"
+
+[[colour]]
+name = "heavy ice"
+rgb = "#7672ae"
+ramp = "heavy ice"
+
+[[colour]]
+name = "heavy ice lit"
+rgb = "#8b88ba"
+ramp = "heavy ice"
+
+[[colour]]
+name = "heavy ice light"
+rgb = "#a3a1c9"
+ramp = "heavy ice"
+
+[[colour]]
+name = "shocked iron dark"
+rgb = "#4e4c4a"
+ramp = "shocked iron"
+
+[[colour]]
+name = "shocked iron shade"
+rgb = "#666462"
+ramp = "shocked iron"
+
+[[colour]]
+name = "shocked iron"
+rgb = "#7d7a78"
+ramp = "shocked iron"
+
+[[colour]]
+name = "shocked iron lit"
+rgb = "#918e8d"
+ramp = "shocked iron"
+
+[[colour]]
+name = "shocked iron light"
+rgb = "#a8a6a5"
+ramp = "shocked iron"
+
+[[colour]]
+name = "pink frost dark"
+rgb = "#d8b0a8"
+ramp = "pink frost"
+
+[[colour]]
+name = "pink frost shade"
+rgb = "#e2beb4"
+ramp = "pink frost"
+
+[[colour]]
+name = "pink frost"
+rgb = "#eac9be"
+ramp = "pink frost"
+
+[[colour]]
+name = "pink frost light"
+rgb = "#f0d5cb"
+ramp = "pink frost"
+
+[[colour]]
+name = "soot sand dark"
+rgb = "#2c1c11"
+ramp = "soot sand"
+
+[[colour]]
+name = "soot sand shade"
+rgb = "#3a2616"
+ramp = "soot sand"
+
+[[colour]]
+name = "soot sand"
+rgb = "#49301b"
+ramp = "soot sand"
+
+[[colour]]
+name = "soot sand light"
+rgb = "#5a3c21"
+ramp = "soot sand"
+
+[[colour]]
+name = "soot crust dark"
+rgb = "#6b431d"
+ramp = "soot crust"
+
+[[colour]]
+name = "soot crust shade"
+rgb = "#7f5123"
+ramp = "soot crust"
+
+[[colour]]
+name = "soot crust"
+rgb = "#94612b"
+ramp = "soot crust"
+
+[[colour]]
+name = "soot crust light"
+rgb = "#a97335"
+ramp = "soot crust"
+
+[[colour]]
+name = "soot crust bright"
+rgb = "#bb8745"
+ramp = "soot crust"
+
+[[colour]]
+name = "stained ice dark"
+rgb = "#8f7450"
+ramp = "stained ice"
+
+[[colour]]
+name = "stained ice shade"
+rgb = "#a98c62"
+ramp = "stained ice"
+
+[[colour]]
+name = "stained ice"
+rgb = "#bfa277"
+ramp = "stained ice"
+
+[[colour]]
+name = "stained ice light"
+rgb = "#d0b78f"
+ramp = "stained ice"
+
+[[colour]]
+name = "stained ice bright"
+rgb = "#e0ceab"
+ramp = "stained ice"
+
+[[colour]]
+name = "lake crust dark"
+rgb = "#b0966a"
+ramp = "lake crust"
+
+[[colour]]
+name = "lake crust shade"
+rgb = "#c6ad7f"
+ramp = "lake crust"
+
+[[colour]]
+name = "lake crust"
+rgb = "#d8c296"
+ramp = "lake crust"
+
+[[colour]]
+name = "lake crust light"
+rgb = "#e6d5b0"
+ramp = "lake crust"
+
+[[colour]]
+name = "red tholin darkest"
+rgb = "#3c1a14"
+ramp = "red tholin"
+
+[[colour]]
+name = "red tholin dark"
+rgb = "#552419"
+ramp = "red tholin"
+
+[[colour]]
+name = "red tholin"
+rgb = "#6b3021"
+ramp = "red tholin"
+
+[[colour]]
+name = "red tholin light"
+rgb = "#82402b"
+ramp = "red tholin"
+
+[[colour]]
+name = "red tholin lightest"
+rgb = "#9a553a"
+ramp = "red tholin"
+
+[[colour]]
+name = "methane ice darkest"
+rgb = "#a89f84"
+ramp = "methane ice"
+
+[[colour]]
+name = "methane ice dark"
+rgb = "#c4bb9c"
+ramp = "methane ice"
+
+[[colour]]
+name = "methane ice"
+rgb = "#d8d0b2"
+ramp = "methane ice"
+
+[[colour]]
+name = "methane ice light"
+rgb = "#e8e2c8"
+ramp = "methane ice"
+
+[[colour]]
+name = "methane ice lightest"
+rgb = "#f6f2e0"
+ramp = "methane ice"
+
+[[colour]]
+name = "dark clay darkest"
+rgb = "#262423"
+ramp = "dark clay"
+
+[[colour]]
+name = "dark clay dark"
+rgb = "#322f2e"
+ramp = "dark clay"
+
+[[colour]]
+name = "dark clay"
+rgb = "#3d3a38"
+ramp = "dark clay"
+
+[[colour]]
+name = "dark clay light"
+rgb = "#4a4643"
+ramp = "dark clay"
+
+[[colour]]
+name = "dark clay lightest"
+rgb = "#5a5551"
+ramp = "dark clay"
+
+[[colour]]
+name = "white soda darkest"
+rgb = "#bdbbb2"
+ramp = "white soda"
+
+[[colour]]
+name = "white soda dark"
+rgb = "#d3d1c8"
+ramp = "white soda"
+
+[[colour]]
+name = "white soda"
+rgb = "#e4e3db"
+ramp = "white soda"
+
+[[colour]]
+name = "white soda light"
+rgb = "#f1f0ea"
+ramp = "white soda"
+
+[[colour]]
+name = "white soda lightest"
+rgb = "#fbfbf7"
+ramp = "white soda"
+
+[[colour]]
+name = "moonlet dust darkest"
+rgb = "#443a33"
+ramp = "moonlet dust"
+
+[[colour]]
+name = "moonlet dust dark"
+rgb = "#544840"
+ramp = "moonlet dust"
+
+[[colour]]
+name = "moonlet dust"
+rgb = "#64574d"
+ramp = "moonlet dust"
+
+[[colour]]
+name = "moonlet dust light"
+rgb = "#74665b"
+ramp = "moonlet dust"
+
+[[colour]]
+name = "moonlet dust lightest"
+rgb = "#87786b"
+ramp = "moonlet dust"
+
+[[colour]]
+name = "wet rock darkest"
+rgb = "#1a1817"
+ramp = "wet rock"
+
+[[colour]]
+name = "wet rock dark"
+rgb = "#262322"
+ramp = "wet rock"
+
+[[colour]]
+name = "wet rock"
+rgb = "#312e2c"
+ramp = "wet rock"
+
+[[colour]]
+name = "wet rock light"
+rgb = "#4c453f"
+ramp = "wet rock"
+
+[[colour]]
+name = "wet rock lightest"
+rgb = "#7c7063"
+ramp = "wet rock"
+
+[[colour]]
 name = "foxfire dark"
 rgb = "#0d3b3a"
 ramp = "foxfire"

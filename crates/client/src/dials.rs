@@ -14,6 +14,12 @@ const EASE: f32 = 4.0;
 /// A nav table's globes: a part each, named by its world after this.
 const GLOBE: &str = "globe ";
 
+/// The moons that share a globe, by its name: at a few pixels they look alike.
+const LIKE: [(&str, &[&str]); 2] = [
+    ("ice moon", &["europa", "ganymede", "mimas", "enceladus", "tethys", "dione", "rhea", "iapetus", "miranda", "ariel", "umbriel", "titania", "oberon", "triton", "charon"]),
+    ("small rock", &["amalthea", "hyperion", "phoebe", "puck", "proteus", "nereid", "ceres", "phobos", "deimos"]),
+];
+
 /// What a dial shows this frame.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Shows {
@@ -44,10 +50,15 @@ impl Needles {
     }
 }
 
+/// The globe that stands for the world `name` (lower case): its own, or the one it shares.
+fn looks(name: &str) -> &str {
+    LIKE.iter().find(|l| l.1.contains(&name)).map_or(name, |l| l.0)
+}
+
 /// The name of the part of the globe of `to`, a `ship::Goal`'s code.
 fn globe(w: &World, to: f32) -> String {
     let name = engine::ship::Goal::of(to as u16).body().map_or(if matches!(engine::ship::Goal::of(to as u16), engine::ship::Goal::Host(_)) { "big ship" } else { "station" }, |b| w.rows.get(b as usize).map_or("", |r| r.name.as_str()));
-    name.to_lowercase()
+    looks(&name.to_lowercase()).to_string()
 }
 
 fn key(of: impl Hash) -> u64 {
@@ -144,13 +155,13 @@ mod tests {
         }
     }
 
-    /// Every world there is and the station have their globe, and only that one is drawn.
+    /// Every world there is and the station have a globe, and only that one is drawn.
     #[test]
     fn a_nav_table_shows_the_one_globe_of_where_it_goes() {
         let (mut w, m) = (World::new(768, 256, 1), model("nav table"));
         let id = BLOCKS.id("nav table");
         for (k, row) in engine::bodies::BODIES.iter().enumerate() {
-            assert!(m.parts.iter().any(|p| p.name == format!("{GLOBE}{}", row.name.to_lowercase())), "{} ({k}) has a globe", row.name);
+            assert!(m.parts.iter().any(|p| p.name == format!("{GLOBE}{}", looks(&row.name.to_lowercase()))), "{} ({k}) has a globe", row.name);
         }
         w.told_dials.ships.insert(7, Reading { to: Some(engine::ship::STATION), ..Default::default() });
         let s = aboard(&w, 7, IVec3::ZERO, id, DVec3::Y, [DVec3::X, DVec3::Y, DVec3::Z]).unwrap();

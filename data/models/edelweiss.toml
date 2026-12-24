@@ -1,0 +1,37 @@
+# A draft edelweiss (listed in data/drafts.txt), painted by tools/paint_plants.py: woolly white stars.
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 0.0, 16.0]
+size = [20, 10, 0]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 0.0, 16.0]
+size = [20, 10, 0]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 10]
+
+[[part.boxes]]
+at = [16.5, 5.58, 6.5]
+size = [9, 0, 9]
+turn = [-5.5, 7.21, 16.76]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [11.61, 5.3, 11.39]
+size = [9, 0, 9]
+turn = [2.93, 14.99, -6.77]
+uv = [0, 29]
+
+[[part.boxes]]
+at = [16.52, 4.78, 16.52]
+size = [9, 0, 9]
+turn = [15.28, 3.97, 9.58]
+uv = [0, 38]

@@ -32,7 +32,7 @@ impl Body {
         // small bodies keep half their radius; the deep ground lies under the old floor, layer for layer
         let r0 = (radius - CRUST.min(radius * 0.5)) * (-lnq * deep_layers(n) as f64).exp_same();
         let layers = (((radius + AMP + BUILD_HEADROOM) / r0).ln_same() / lnq).ceil() as i32;
-        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), pools: Default::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), monolith: None, scars: Default::default(), melts: Default::default(), baked: None }
+        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, lean: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), pools: Default::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), jets: Default::default(), lakes: None, monolith: None, scars: Default::default(), melts: Default::default(), baked: None }
     }
     /// The body as it was before its map (step 6b): a stub of a body whose ground is not in, and what `World::loader`
     /// gives its map to, its noise made again of its seed `seed`. Only for a body not yet on a map (its land is none).
@@ -50,6 +50,8 @@ impl Body {
             ore_tiles: FxMap::default(),
             ore_z: Vec::new(),
             tiles: HeightCache::default(),
+            jets: Default::default(),
+            lakes: None,
             scars: Default::default(),
             melts: Default::default(),
             baked: None,
@@ -191,6 +193,10 @@ impl Body {
         if laps {
             eprintln!("[world]   {}: its ores: {:.2} s", self.name, t.elapsed().as_secs_f64());
         }
+        let mut jets = crate::geysers::of_map(&map);
+        jets.iter_mut().for_each(|j| j.foot = self.height(j.mouth));
+        self.jets = jets.into();
+        self.lakes = crate::bake::crusts::lakes(map.version).map(|(f, h)| (self.layer_of(self.radius + h), crate::fluids::FLUIDS.kind(f).expect("a lake's fluid (data/fluids.toml)")));
         // plants were looked at for the spawn before the caves were in
         self.baked.as_ref().unwrap().spots.lock().unwrap().clear();
         self.tiles.plants.lock().unwrap().clear();
@@ -204,15 +210,22 @@ impl Body {
     pub fn flat(&self) -> bool {
         self.map().is_some_and(|m| m.flat)
     }
+    /// Whether it is Callisto of a world of generation `PLANETS` on, whose ice holds ore (`bake::icy::province`): her older worlds are ice
+    /// alone, and so are the other moons her bake makes.
+    fn ringed(&self, m: &Map) -> bool {
+        self.gen >= super::PLANETS && crate::bake::icy::is(m.version) && self.name == "Callisto"
+    }
     /// Whether `rock_at` answers a province here: a map with a rock layer, Luna's (0165-bake-stages), Mars's or Mercury's. Without one no ore body or cave by rock is made.
     pub fn rock_field(&self) -> bool {
-        self.map().is_some_and(|m| !m.rock.is_empty() || crate::bake::luna::is(m.version) || crate::bake::mars::is(m.version) || crate::bake::venus::is(m.version) || crate::bake::mercury::is(m.version))
+        self.map().is_some_and(|m| self.ringed(m) || !m.rock.is_empty() || crate::bake::luna::is(m.version) || crate::bake::mars::is(m.version) || crate::bake::venus::is(m.version) || crate::bake::mercury::is(m.version) || crate::bake::crusts::of(m.version).is_some_and(|c| !c.provinces.is_empty()))
     }
     /// The row of `data/bodies.toml` whose provinces its rock field names (`Map::rock`): a mineral or cave kind is made
     /// only on the body its provinces are of.
     pub fn rock_body(&self) -> usize {
         match self.map() {
             Some(m) if crate::bake::luna::is(m.version) => crate::bodies::moon(&BODIES).unwrap_or(0),
+            // (more than one moon bakes on Callisto's ice)
+            Some(m) if crate::bake::icy::is(m.version) => BODIES.iter().position(|r| r.name == self.name).unwrap_or(0),
             // shortcut: the first row whose bake makes a map of this version; a second such row needs its index in the body
             Some(m) if m.version > crate::bake::VERSION => BODIES.iter().position(|r| r.bake.as_ref().is_some_and(|b| b.makes(m.version))).unwrap_or(0),
             _ => 0,
@@ -758,7 +771,7 @@ impl Body {
     /// The radius of ground `h` metres over the sea's datum, held within what the body's layers leave it.
     pub(super) fn held_ground(&self, b: &Baked, h: f64) -> f64 {
         // maps from before ADR 0105's peaks keep the clamp of AMP 140, so their worlds keep their ground to the bit
-        let amp = if (6..=crate::bake::VERSION).contains(&b.map.version) || crate::bake::mars::is(b.map.version) || crate::bake::venus::is(b.map.version) || crate::bake::mercury::is(b.map.version) { AMP } else { 140.0 };
+        let amp = if (6..=crate::bake::VERSION).contains(&b.map.version) || crate::bake::mars::is(b.map.version) || crate::bake::venus::is(b.map.version) || crate::bake::mercury::is(b.map.version) || crate::bake::crusts::is(b.map.version) { AMP } else { 140.0 };
         self.radius - SEA_DEPTH + h.clamp(-FLOOR, amp - SEA_DEPTH - 2.0 - TALLEST as f64)
     }
     /// What the coast's cliff adds to a column whose smooth ground stands `smooth` m over the sea, at map point (x, y),
@@ -907,6 +920,19 @@ impl Body {
     pub fn heat(&self, face: u8, i: i32, j: i32, z: f64) -> Option<f32> {
         self.heats(face, i, j, [z]).map(|[t]| t)
     }
+    /// The radius the water of a sea under this body's ice stands at (`bake::crusts::sea_under`); None: no such sea.
+    pub fn sea_under(&self) -> Option<f64> {
+        crate::bake::crusts::sea_under(self.map()?.version).map(|h| self.radius - SEA_DEPTH + h)
+    }
+    /// The heat at radius r under ground of radius `top` and heat `air` on a body with a sea under its ice, C: water just over
+    /// its freezing point up to the sea's level, and from there an even fall through the ice to the cold ground (steady
+    /// conduction through a shell). None on any other body.
+    fn under_ice(&self, air: f32, top: f64, r: f64) -> Option<f32> {
+        /// The sea's heat, C.
+        const SEA_C: f32 = 1.0;
+        let sea = self.sea_under()?;
+        Some(if r <= sea { SEA_C } else { SEA_C + (air - SEA_C) * ((r - sea) / (top - sea).max(1.0)).min(1.0) as f32 })
+    }
     /// The heat the minerals at layer z of column (face, i, j) formed at, C: `heat` without what a molten core adds.
     pub fn formed_heat(&self, face: u8, i: i32, j: i32, z: f64) -> Option<f32> {
         let (air, heat, h) = self.heat_part(face, i, j)?;
@@ -919,7 +945,7 @@ impl Body {
         let (air, heat, h) = self.heat_part(face, i, j)?;
         let h = self.rock_top(face, i, j, h);
         Some(zs.map(|z| {
-            let far = air + self.geotherm(heat, h, self.layer_r(z));
+            let far = self.under_ice(air, h, self.layer_r(z)).unwrap_or_else(|| air + self.geotherm(heat, h, self.layer_r(z)));
             if b.craters.is_empty() {
                 return far;
             }
@@ -958,7 +984,7 @@ impl Body {
         let (air, heat, h) = self.heat_part_made(face, i, j)?;
         let h = self.rock_top(face, i, j, h);
         Some(zs.map(|z| {
-            let far = air + self.geotherm(heat, h, self.layer_r(z));
+            let far = self.under_ice(air, h, self.layer_r(z)).unwrap_or_else(|| air + self.geotherm(heat, h, self.layer_r(z)));
             if b.craters.is_empty() {
                 return far;
             }
@@ -972,7 +998,7 @@ impl Body {
         let b = self.baked.as_ref()?;
         let s = b.map.m as f64 / self.n as f64;
         let (x, y) = self.map_xy(s, i as f64 + 0.5, j as f64 + 0.5);
-        let air = b.map.temp(face as usize, x, y)?;
+        let air = b.map.temp(face as usize, x, y).or_else(|| crate::bake::crusts::ground_c(b.map.version))?;
         let p = ROCKS.provinces.get(self.col_rock(face, i, j).province as usize)?;
         Some((air, p.heat, self.col_height(face, i, j)))
     }
@@ -985,7 +1011,7 @@ impl Body {
     /// `rock_at` from the column's `map_point` (a body that has rock).
     pub(super) fn rock_from(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, (_, _, mx, my): (f64, f64, f64, f64)) -> Rock {
         let s = b.map.m as f64 / self.n as f64;
-        let Some(p) = b.map.rock(face, mx, my) else { return Rock::NONE };
+        let Some(p) = b.map.rock(face, mx, my).or_else(|| self.ringed(&b.map).then(|| crate::bake::icy::province(b.map.biome(face, mx, my)))) else { return Rock::NONE };
         let [amp, width] = ROCKS.provinces[p as usize].fold;
         let q = d * (self.radius / width as f64);
         let wave = b.fold.get_noise_3d(q.x as f32, q.y as f32, q.z as f32);
@@ -1170,7 +1196,7 @@ impl Body {
         }
         let d = self.dir(face, i as f64 + 0.5, j as f64 + 0.5);
         let row = &ROWS.biomes[self.biome_at(face, i as f64 + 0.5, j as f64 + 0.5, d)? as usize];
-        let plant = row.plant(roll)?;
+        let plant = row.plant(&ROWS.plants, roll, self.gen)?;
         let tree = ROWS.plants[plant].trunk != 0;
         if trees && !tree || clearing && tree {
             return None;

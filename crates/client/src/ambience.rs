@@ -33,6 +33,13 @@ pub fn monolith(off: f64, day: f32, air: f32) -> f32 {
     k * k * air
 }
 
+/// A waterfall `high` m high, `off` m away (the held row `water.fall`): the higher the louder and the farther heard.
+pub fn waterfall(off: f64, high: f64, air: f32) -> f32 {
+    let far = 40.0 + 8.0 * high.min(20.0);
+    let k = (1.0 - off / far).clamp(0.0, 1.0) as f32;
+    (0.4 + 0.03 * high.min(20.0) as f32) * k * k * air
+}
+
 /// Gusts: 1 when calm, swinging round 1 as `blow` (m/s) rises; never under half or over half again. `t` seconds.
 pub fn gust(t: f64, blow: f32) -> f32 {
     let depth = (blow / 12.0).min(0.5);
@@ -441,6 +448,12 @@ impl Ambience {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_high_fall_is_heard_from_farther_than_a_low_one() {
+        assert!(waterfall(5.0, 15.0, 1.0) > waterfall(5.0, 4.0, 1.0) && waterfall(5.0, 4.0, 1.0) > 0.25);
+        assert!(waterfall(90.0, 15.0, 1.0) > 0.0 && waterfall(90.0, 4.0, 1.0) == 0.0 && waterfall(5.0, 15.0, 0.0) == 0.0);
+    }
 
     #[test]
     fn the_monolith_hums_louder_near_and_farther_by_night() {

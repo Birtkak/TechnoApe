@@ -25,14 +25,14 @@ pub use ceiling::Ceiling;
 mod solid;
 pub use solid::*;
 mod frames;
-pub use frames::lazy_row;
+pub use frames::{lazy_row, unmade_row, UNMADE};
 mod reach;
 pub(crate) use reach::Reach;
 mod edits;
 mod far;
 mod water;
 mod falls;
-pub use falls::FALL_WORK;
+pub use falls::{FallSite, FALL_WORK};
 pub use water::*;
 mod generate;
 pub use generate::*;
@@ -132,7 +132,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = PLUMES;
+pub const GENERATION: u8 = PLANETS;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -181,8 +181,14 @@ pub const MONOLITH: u8 = 36;
 /// The generation of maths that rounds the same on every system (`crate::same`): a seed's maps are the same bytes on Windows
 /// and Linux (Terra's version 25, every other body's next one). Earlier worlds keep the maps their own system's maths baked.
 pub const SAME_MATHS: u8 = 37;
+/// The generation of the whole solar system (the developer, 2026-12-23: "all the planets and moons from the solar system"):
+/// thirty more bodies, some with a least pull (`Makeup::pull`), a lean (`Row::tilt`) or an orbit of their own; and a
+/// moon's sphere of influence holds the space a ship uses round it (`World::soi`). The ground of the rest as before.
+pub const PLANETS: u8 = 38;
 /// The generation of the plumes under Venus's crust (`bake::venus`): every other body's ground as at `SAME_MATHS`.
 pub const PLUMES: u8 = 38;
+/// The generation fruit trees grow wild from (`since` in data/biomes.toml), one with `PLUMES` and the whole solar system: Terra's map and its other trees as at 37.
+pub const ORCHARDS: u8 = 38;
 /// The generation of small lakes on the floors of the home's caves (`pools`); every map and cave as without them. It shares
 /// the number with `PLUMES`: they came the same night.
 pub const CAVE_LAKES: u8 = 38;
@@ -437,6 +443,9 @@ pub struct Body {
     /// Its turn in seconds, a whole fraction of `sky::PERIOD`, for one that circles the sun and is not home, from
     /// its row's `day` (0: it does not turn; the giant's bands turn in the client, so its pose does not).
     pub day: f64,
+    /// How far its axis leans, radians, on one that circles the sun and is not home (its row's `tilt`); a moon's: the lean
+    /// of the plane it circles in, off the ecliptic (`sky::INCLINATION`, or its row's `incline` off its tilted planet).
+    pub lean: f64,
     pub centre: DVec3,
     /// Nominal surface radius: the mean block there is BLOCK wide.
     pub radius: f64,
@@ -491,6 +500,10 @@ pub struct Body {
     ore_z: Vec<(f64, f64)>,
     /// The column heights of chunk footprints, shared by every consumer (ADR 0025, E).
     tiles: HeightCache,
+    /// Its geysers (`geysers`): where its map has them, set with it.
+    pub jets: Arc<[crate::geysers::Jet]>,
+    /// What fills all of its ground under a level (Titan's methane, `bake::crusts::lakes`): the level as a layer coordinate and the fluid.
+    pub lakes: Option<(f64, u8)>,
     /// The home's tower (`monolith`), from `MONOLITH` on.
     pub monolith: Option<Monolith>,
     /// Impacts too wide for blocks (ADR 0351): the ground lowered in a bowl and raised in a rim round each
@@ -942,6 +955,8 @@ pub const MOON_AT: DVec3 = DVec3::new(1.0e7, 0.0, 0.0);
 /// A gas body's grid lies its index times this out instead (step 6a): its sphere of influence from its mass
 /// (`World::soi`, 7.5 Mm for the giant) would reach the grids MOON_AT apart.
 pub const GAS_AT: DVec3 = DVec3::new(1.0e8, 0.0, 0.0);
+/// Where the row of the grids of the bodies from generation `PLANETS` on starts (`frames::grid_at`).
+pub const ROW2_AT: DVec3 = DVec3::new(0.0, -1.0e9, 0.0);
 /// The inertial frame's origin (the sun's centre) in the shared coordinates: far enough that the sun's
 /// surroundings (/goto sun, some million km out at 23,500 planet radii) never fall in a body's frame.
 pub const INERTIAL_AT: DVec3 = DVec3::new(0.0, 0.0, -1.0e10);
@@ -969,6 +984,8 @@ impl World {
 }
 
 pub struct World {
+    /// Its own among this process's worlds, another once a body of it is changed: whose the poses `pose` keeps are.
+    id: u64,
     pub bodies: Arc<Vec<Arc<Body>>>,
     /// The rows its bodies were built of (`bodies::of` the generation's, a test's).
     pub rows: Vec<crate::bodies::Row>,

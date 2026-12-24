@@ -93,6 +93,11 @@ pub(super) fn fab_part(m: u16) -> bool {
     is_fab(m) || is_body(m)
 }
 
+/// An ammonia radiator (ADR 0652): on a machine's face it carries the casing's heat straight to the air or the sky.
+fn is_ammonia(m: u16) -> bool {
+    named(m) == "ammonia radiator"
+}
+
 /// The pressure a machine `m` must have to work, Pa; None for one that wants none.
 fn needs(m: u16) -> Option<f64> {
     match named(m) {
@@ -410,10 +415,13 @@ impl Server {
             let looped = needs_loop(m);
             let n = if looped { 1.0 } else { cells.len() as f64 };
             let seen = if looped { t - LOOP_AIR * (t - air) } else { air };
-            let outer = cells.iter().flat_map(|c| pipes::FACES.map(|d| Block { pos: c.pos + d, ..*c })).filter(|c| !cells.contains(c));
+            let outer: Vec<Block> = cells.iter().flat_map(|c| pipes::FACES.map(|d| Block { pos: c.pos + d, ..*c })).filter(|c| !cells.contains(c)).collect();
+            // (ammonia radiators: each a face held at the air's own heat, and like any heat pipe no way in for it; no more
+            // than keep the step steady)
+            let dry = if t <= air { 0 } else { outer.iter().filter(|c| is_ammonia(self.world.block(**c))).count().min(co::AMMONIA_MAX) };
             let ok = |c: &Block| !looped || looped_water.get_or_insert_with(|| self.pipes.net.joined(&sinks.iter().map(|s| s.0).collect::<Vec<_>>())).contains(c);
-            let water: Vec<(Block, f64)> = outer.filter(ok).filter_map(|c| Some((c, self.pipes.net.temp(c)? as f64))).collect();
-            let (t, took) = co::casing(t, seen, waste / n, &water.iter().map(|w| w.1).collect::<Vec<_>>(), dt);
+            let water: Vec<(Block, f64)> = outer.into_iter().filter(ok).filter_map(|c| Some((c, self.pipes.net.temp(c)? as f64))).collect();
+            let (t, took) = co::casing(t, seen, waste / n, &water.iter().map(|w| w.1).chain(std::iter::repeat_n(air, dry)).collect::<Vec<_>>(), dt);
             // (`casing` books the water's J against one cell's capacity; n cells share it)
             let t = t + took.iter().sum::<f64>() * (1.0 - 1.0 / n) / co::C_CASE;
             for ((c, _), j) in water.iter().zip(took) {

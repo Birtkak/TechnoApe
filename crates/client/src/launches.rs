@@ -315,16 +315,23 @@ impl App {
         }
     }
 
-    /// The worlds the gantry whose destination is picked reaches, in the list's order `order`; none: nothing is being picked.
-    pub(crate) fn launches_goals(&self, order: Vec<(usize, usize)>) -> Option<Vec<Row>> {
+    /// The worlds with a gantry or a landing pad.
+    pub(crate) fn launches_worlds(&self) -> Vec<usize> {
+        self.launches().map_or(Vec::new(), |o| o.gantries.iter().map(|g| g.at).chain(o.pads.iter().map(|p| p.at)).map(|b| b.body as usize).collect())
+    }
+
+    /// The worlds the gantry whose destination is picked reaches, the nearest in time first, a moon with its planet's name; none: nothing is being picked.
+    pub(crate) fn launches_goals(&self) -> Option<Vec<Row>> {
         let g = self.gantry(self.launches.choosing?)?;
         // (none until the server has looked at this one)
         let o = self.launches()?;
         let goals = if o.of == Some(g.at) { o.goals.as_slice() } else { &[] };
-        Some(order.into_iter().filter_map(|(b, _)| {
-            let to = goals.iter().find(|x| x.to as usize == b)?;
+        let mut goals: Vec<_> = goals.iter().filter(|x| (x.to as usize) < self.world.bodies.len()).collect();
+        goals.sort_by(|a, b| a.secs.total_cmp(&b.secs));
+        Some(goals.into_iter().map(|to| {
+            let b = to.to as usize;
             let note = if to.to == g.to { ("now".into(), hud::CYAN) } else { (format!("{}, {} fuel", ways::clock(to.secs), to.fuel), GREY) };
-            Some(Row { pick: Pick::World(b), name: self.world.bodies[b].name.clone(), note, icon: None, depth: 0, at: None })
+            Row { pick: Pick::World(b), name: far_name(&self.world, b), note, icon: None, depth: 0, at: None }
         }).collect())
     }
 

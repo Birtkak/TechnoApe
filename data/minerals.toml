@@ -349,3 +349,70 @@ host = "enstatite"
 halo = ["hollow dust"]
 halo_m = 1.0
 appended = true
+
+# The chimneys of the vents on Europa's sea floor (bake/europa.rs): sulfides of copper, zinc and iron that the hot water carried, and, as in
+# every such chimney, more europium than any other rock holds. In the rock under the thin ice, where the halls of the sea are cut.
+[[kind]]
+name = "vent chimney"
+block = "vent sulfide"
+gives = "europium"
+shape = "lump"
+count = 150
+blocks = 220
+depth = [22.0, 31.0]
+provinces = ["thin ice"]
+host = "serpentinite"
+appended = true
+
+# Heavy ice: water whose hydrogen is deuterium. Light water leaves ice a little faster than heavy, so ground that has lain open for four billion
+# years is left with more of it. Pockets a few metres under Ganymede's dark ground.
+[[kind]]
+name = "heavy ice pocket"
+block = "heavy ice"
+gives = "deuterium"
+shape = "lump"
+count = 90
+blocks = 300
+depth = [5.0, 14.0]
+provinces = ["old dark ice"]
+host = "old dark ice"
+appended = true
+
+# Callisto (worlds of generation 38 on): the iron of what struck her ringed basins out, in lumps under their pale floors. Iron from the sky holds
+# thousands of times the iridium a crust does.
+[[kind]]
+name = "shocked iron lump"
+block = "shocked iron"
+gives = "iridium"
+shape = "lump"
+count = 70
+blocks = 260
+depth = [8.0, 26.0]
+provinces = ["ringed basin"]
+appended = true
+
+# Ammonia ice: what kept Miranda's ice soft enough to well up (bake/miranda.rs): lenses a few metres under its coronae's bands.
+[[kind]]
+name = "ammonia lens"
+block = "ammonia ice"
+gives = "ammonia"
+shape = "lump"
+count = 14
+blocks = 500
+depth = [5.0, 12.0]
+provinces = ["corona ice"]
+host = "ice"
+appended = true
+
+# Ammonia in Charon's canyons (bake/dwarfs.rs): what kept the sea under its ice from freezing for so long.
+[[kind]]
+name = "canyon ammonia lens"
+block = "ammonia ice"
+gives = "ammonia"
+shape = "lump"
+count = 10
+blocks = 500
+depth = [5.0, 12.0]
+provinces = ["canyon ice bed"]
+host = "ice"
+appended = true

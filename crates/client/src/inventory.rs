@@ -1115,10 +1115,10 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer, the vacuum pump, the two
     // boilers, and the Electric age's ore washer, centrifuge, arc furnace, crystal puller, chip fab, chemical reactor, arc welder, lathe, milling
     // machine, assembler, aluminium smelter and refinery column, and the rocket parts' hydraulic press, extruder, machining centre, autoclave,
-    // industrial assembler, cryocooler, ball mill, flotation cell, induction furnace and rocket works, the machine works, and Mars's Sabatier reactor, which run only their own works,
+    // industrial assembler, cryocooler, ball mill, flotation cell, induction furnace and rocket works, the machine works, Mars's Sabatier reactor, and the methane pump and plume catcher of Saturn's moons, which run only their own works,
     // and the three generators, which run none)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block) || engine::boiler::formed(f.block)).count();
-    assert!(machines == 38 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 40 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     // (and in batches in the induction furnace, a machine)
     let induction = Cat::Machine(RECIPES.furnaces.iter().position(|f| f.block == id("induction furnace")).unwrap());
     let mut s = Shown::default();
@@ -3344,12 +3344,18 @@ impl App {
         if def.driven || def.powered {
             // (a solar furnace works while it is hot enough for what is in it)
             let sun = def.suns > 0.0;
-            let turns = if sun { want.map_or(f.heat > 100.0, |w| f.heat >= w.heat) } else { self.furnace.as_ref().is_some_and(|(b, _)| self.world.turning.contains_key(b)) };
+            let place = def.stands.zip(self.furnace.as_ref()).map(|(p, (b, _))| (p, p.drive(&self.world, *b)));
+            let turns = if sun { want.map_or(f.heat > 100.0, |w| f.heat >= w.heat) } else if let Some((engine::recipes::Stands::Geyser, d)) = place { d.is_some_and(|d| d > 0.0) } else { self.furnace.as_ref().is_some_and(|(b, _)| self.world.turning.contains_key(b)) };
             let (ax, ay, aw) = (j[0] + SIZE + 12.0, i[1] + SIZE / 2.0, l.out[0] - 22.0 - (j[0] + SIZE + 12.0));
             p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);
             let done = want.map_or(0.0, |w| (f.work / w.secs).clamp(0.0, 1.0));
             p.rect(ax, ay - 2.0, aw * done, 4.0, [0.85, 0.75, 0.5, 0.95], 0);
             let (doing, c) = match (want, turns) {
+                (Some(_), _) if matches!(place, Some((_, None))) => (match def.stands {
+                    Some(engine::recipes::Stands::Methane) => "Must touch liquid methane",
+                    _ => "Must stand on a geyser's mouth",
+                }.to_string(), [1.0, 0.55, 0.45, 1.0]),
+                (Some(_), false) if matches!(place, Some((engine::recipes::Stands::Geyser, _))) => ("Waits for the next jet".to_string(), [1.0, 0.7, 0.35, 1.0]),
                 (Some(w), false) if sun => (format!("{:.0} °C, needs {:.0} °C", f.heat, w.heat), [1.0, 0.7, 0.35, 1.0]),
                 // (heated by wire: its heat first)
                 (Some(w), true) if def.powered && f.heat < w.heat => (format!("Heating to {:.0} °C", w.heat), [1.0, 0.7, 0.35, 1.0]),

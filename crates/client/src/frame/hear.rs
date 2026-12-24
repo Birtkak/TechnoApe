@@ -181,6 +181,8 @@ impl App {
         let near = if !ground { crate::ambience::Near::default() } else { self.ambience.near };
         let [flow, calm, lava, underwater] = crate::ambience::beds(&near, under);
         self.audio.hold("water.flow", flow * air);
+        let fall = self.falls.near.filter(|_| !title && !under && cf == 0).map_or(0.0, |(off, high)| crate::ambience::waterfall(off, high, air));
+        self.audio.hold("water.fall", fall);
         self.audio.hold("water.calm", calm * air);
         self.audio.hold("lava", lava * air);
         self.audio.hold("underwater", underwater * air);
@@ -227,8 +229,11 @@ impl App {
         let wet = (audio::rain_level(here.rain) * loud).min(1.0) * air * cloud_k;
         let rain_on = self.settings.at(S::Rain) > 0 && here.temp >= 0.0 && here.rain >= 0.3;
         let open = self.fall.open;
-        self.audio.hold("rain", if rain_on { wet * open } else { 0.0 });
-        self.audio.hold("rain.in", if rain_on { wet * (1.0 - open) * 0.7 } else { 0.0 });
+        // (Titan's methane patters softer: slow drops)
+        let methane = if title || self.settings.at(S::Rain) == 0 { 0.0 } else { 0.45 * engine::methane::rain(&self.world, p.pos) as f32 * air };
+        let rains = if rain_on { wet } else { methane };
+        self.audio.hold("rain", rains * open);
+        self.audio.hold("rain.in", rains * (1.0 - open) * 0.7);
         // hail rattles, out in it and on a roof (ADR 0633)
         let hail = if rain_on && cf == 0 { engine::weather::hail(here.rain, here.temp, wt) * air * cloud_k } else { 0.0 };
         self.audio.hold("hail", hail * (0.35 + 0.65 * open));

@@ -59,9 +59,8 @@ fn a_new_planet_leaves_the_other_worlds_ground_alone() {
 /// moved, so raise the generation, then write the new numbers here (from any system).
 #[test]
 fn a_new_world_is_the_same_on_every_system() {
-    let gen = engine::world::GENERATION;
-    let mut now: Vec<String> = ground(256, gen).iter().map(|b| format!("{} {} {:016x}", b.0, b.1, b.2)).collect();
-    let w = World::baked_warp(1536, 384, 7, 0.0, gen);
+    let w = World::baked_warp(1536, 384, 7, 0.0, engine::world::GENERATION);
+    let mut now = lines(engine::world::GENERATION);
     now.extend(w.bodies.iter().filter_map(|b| b.map().map(|m| format!("{} map {} {:016x}", b.name, m.version, m.hash))));
     // (the small world above has hardly a lake in its caves)
     let mut lakes: Vec<_> = w.bodies[0].pool_columns().collect();
@@ -71,21 +70,90 @@ fn a_new_world_is_the_same_on_every_system() {
     now.push(format!("Terra cave lakes {} {:016x}", lakes.len(), h.finish()));
     assert_eq!(now, LOCKED, "{now:#?}");
 }
-const LOCKED: [&str; 13] = [
-    "Terra 1920 75c1719d5007cda1",
+fn lines(gen: u8) -> Vec<String> {
+    ground(256, gen).iter().map(|b| format!("{} {} {:016x}", b.0, b.1, b.2)).collect()
+}
+
+const LOCKED: [&str; 61] = [
+    "Terra 1920 14ffb8aa6991ac9f",
     "Luna 120 700561fcf6cdc244",
     "Mars 480 fb926d8b445a5767",
-    "Callisto 120 bc199ee6f9f17e0d",
+    "Callisto 120 963c6921bb126150",
     "Venus 1920 4c0a09bbeeb4b1ad",
     "Mercury 270 0e41142f815659d9",
-    "Terra map 25 88eb0a3b4857586d",
+    "Io 120 e0223eb3946ecf74",
+    "Europa 120 073647e0833f72c0",
+    "Ganymede 270 51a5cca6196f682c",
+    "Amalthea 30 4ac475232a8c651d",
+    "Mimas 30 ef3f1b77eabe6037",
+    "Enceladus 30 acb3f249e2a1b93b",
+    "Tethys 30 22a31772d42bfdec",
+    "Dione 30 a71a8d75b2824e4e",
+    "Rhea 30 29185def07b4c2c0",
+    "Titan 270 fd2175b86c893a05",
+    "Iapetus 30 29c55bd3c5d5039a",
+    "Hyperion 30 aad8269936e24353",
+    "Phoebe 30 c1cce9081b4ae73e",
+    "Miranda 30 c75cb23d64cff57d",
+    "Ariel 30 27b9ff0730362613",
+    "Umbriel 30 9dcb0a469d90d517",
+    "Titania 30 edcb8235653af936",
+    "Oberon 30 ddd4c692b7996223",
+    "Puck 30 b305d23fdd574944",
+    "Triton 120 248a766203dc497f",
+    "Proteus 30 208601893cf6b903",
+    "Nereid 30 eda2acbba266ed0b",
+    "Pluto 30 9bf50bd57870e766",
+    "Charon 30 17d48e7936fcb64a",
+    "Ceres 30 18df0d879a036f0e",
+    "Phobos 30 fafc2682133cd897",
+    "Deimos 30 b3c8375b83f35be3",
+    "Terra map 26 c60f55c35471d8be",
     "Luna map 105 a38e4e203c100510",
     "Mars map 203 385e821f2edc43b2",
     "Callisto map 302 7183b9bcd1d51110",
     "Venus map 403 32b5aee5e5621a30",
     "Mercury map 502 ec55cb2389e904b8",
+    "Io map 601 ef96fbbb3715e238",
+    "Europa map 621 a166c57e48773ead",
+    "Ganymede map 641 74f90dbc6a3b3ca5",
+    "Mimas map 711 852d6e528bbebc34",
+    "Enceladus map 721 0491836fff74d31e",
+    "Tethys map 731 8f4022fd6780a691",
+    "Dione map 741 1b0155a6929415f8",
+    "Rhea map 751 8d246e8bbcbf3c23",
+    "Titan map 701 8119a530a4b65757",
+    "Iapetus map 761 d042d1b7d7e7e727",
+    "Miranda map 811 ad691a9dcf9837ae",
+    "Ariel map 821 9f579748b4f6c8f8",
+    "Umbriel map 831 62a841b0d1c2b7b5",
+    "Titania map 841 e4dc9628cbb14ea3",
+    "Oberon map 851 10d711952c0e1b51",
+    "Triton map 801 2231e8dd47833c38",
+    "Pluto map 901 b287c1bc9fde3524",
+    "Charon map 911 f713b1f28eab39fe",
+    "Ceres map 921 06fc5644a0da166a",
+    "Phobos map 931 d0d108b8dc4b2154",
+    "Deimos map 941 4c6614ab9dac1fbb",
     "Terra cave lakes 6692 8258734ef1a85ff2",
 ];
+
+/// A world from before the solar system (`world::PLANETS`) keeps its six worlds, their ground and their trees, block for block.
+#[test]
+fn an_older_world_keeps_its_ground() {
+    let now = lines(engine::world::SAME_MATHS);
+    assert_eq!(
+        now,
+        [
+            "Terra 1920 75c1719d5007cda1",
+            "Luna 120 700561fcf6cdc244",
+            "Mars 480 fb926d8b445a5767",
+            "Callisto 120 bc199ee6f9f17e0d",
+            "Venus 1920 76bd27920d51b94f",
+            "Mercury 270 0e41142f815659d9",
+        ]
+    );
+}
 
 /// A world from before the plumes (`world::PLUMES`) keeps the Venus it was made with.
 #[test]
@@ -93,6 +161,15 @@ fn an_older_world_keeps_its_venus() {
     let w = World::baked_warp(1536, 384, 7, 0.0, engine::world::SAME_MATHS);
     let m = w.bodies.iter().find(|b| b.name == "Venus").unwrap().map().unwrap();
     assert_eq!((m.version, format!("{:016x}", m.hash)), (402, "64c9c8e6e98be301".into()));
+}
+
+/// A world from before the steep rivers fell (`bake::BEFORE_FALLS`) keeps the Terra map it was made with, and no river of it falls.
+#[test]
+fn an_older_world_keeps_its_rivers() {
+    let w = World::baked_warp(1536, 384, 7, 0.0, engine::world::SAME_MATHS);
+    let m = w.bodies[0].map().unwrap();
+    assert_eq!((m.version, format!("{:016x}", m.hash)), (25, "88eb0a3b4857586d".into()));
+    assert!(w.bodies[0].fall_sites(0).is_empty());
 }
 
 /// Terra's and Luna's ground, locked at what it was before the night of 2026-12-22 (tag before-night-2026-12-22). A change meant to
