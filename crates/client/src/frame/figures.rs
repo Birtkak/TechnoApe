@@ -41,6 +41,10 @@ impl App {
                 self.fall.drops(&mut self.fx, &self.world, p.pos, &a, self.settings.at(S::Rain), dt as f32);
             } else {
                 self.fx.wind = Vec3::ZERO;
+                let hard = engine::methane::rain(&self.world, p.pos);
+                if hard > 0.0 {
+                    self.fall.methane(&mut self.fx, &self.world, p.pos, hard, self.settings.at(S::Rain), dt as f32);
+                }
             }
             self.burning.step(&mut self.fx, &self.world, p.pos, self.start.elapsed().as_secs_f64());
             self.fx.step(&self.world, (dt as f32).min(0.1));

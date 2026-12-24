@@ -885,3 +885,334 @@ top = "ice"
 band = "ice"
 rock = "ice"
 patches = [["grey ice", 0.2]]
+
+# Titan's ([draft], bake/titan.rs) and the smaller moons' of Saturn (bake/saturn.rs), in the order of `bake::crusts::CRUSTS`.
+[[biome]]
+name = "soot plain"
+top = "soot crust"
+band = "soot crust"
+rock = "stained ice"
+patches = [["stained ice", 0.1], ["soot sand", 0.08]]
+
+[[biome]]
+name = "dune sea"
+top = "soot sand"
+band = "soot sand"
+rock = "stained ice"
+
+[[biome]]
+name = "ice hills"
+top = "stained ice"
+band = "stained ice"
+rock = "stained ice"
+patches = [["soot crust", 0.22]]
+
+[[biome]]
+name = "labyrinth"
+top = "soot crust"
+band = "soot crust"
+rock = "stained ice"
+patches = [["stained ice", 0.25]]
+
+[[biome]]
+name = "methane shore"
+top = "soot crust"
+band = "soot crust"
+rock = "stained ice"
+patches = [["lake crust", 0.3]]
+
+[[biome]]
+name = "cold volcano"
+top = "stained ice"
+band = "stained ice"
+rock = "stained ice"
+patches = [["ammonia ice", 0.12]]
+
+[[biome]]
+name = "mimas plain"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+[[biome]]
+name = "herschel floor"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.25]]
+
+[[biome]]
+name = "enceladus old ground"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.35]]
+
+[[biome]]
+name = "creased plain"
+top = "frost"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+[[biome]]
+name = "jet snow"
+top = "snow"
+band = "snow"
+rock = "ice"
+
+[[biome]]
+name = "tiger stripe"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["ammonia ice", 0.12]]
+
+[[biome]]
+name = "jet mouth"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["ammonia ice", 0.3]]
+
+[[biome]]
+name = "tethys plain"
+top = "dusty ice"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.35]]
+
+[[biome]]
+name = "odysseus floor"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.3]]
+
+[[biome]]
+name = "ithaca chasma"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["grey ice", 0.2]]
+
+[[biome]]
+name = "dione plain"
+top = "ice"
+band = "grey ice"
+rock = "ice"
+patches = [["grey ice", 0.4]]
+
+[[biome]]
+name = "dione dark plain"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["dusty ice", 0.15]]
+
+[[biome]]
+name = "bright cliffs"
+top = "frost"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+[[biome]]
+name = "rhea plain"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["dusty ice", 0.2]]
+
+[[biome]]
+name = "rhea old basin"
+top = "dusty ice"
+band = "grey ice"
+rock = "ice"
+patches = [["grey ice", 0.3]]
+
+[[biome]]
+name = "rhea bright rays"
+top = "frost"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+[[biome]]
+name = "iapetus bright ice"
+top = "dusty ice"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+[[biome]]
+name = "iapetus dark ground"
+top = "dark lag"
+band = "dark lag"
+rock = "ice"
+patches = [["burnt ice", 0.12]]
+
+[[biome]]
+name = "equator wall"
+top = "dark lag"
+band = "dusty ice"
+rock = "ice"
+patches = [["dusty ice", 0.25]]
+
+# Pluto's (crates/engine/src/bake/dwarfs.rs `PLUTO`): water ice as hard as rock, under frozen air and red tar
+# the old cratered ground, tan with what the sun has made of its methane
+[[biome]]
+name = "pluto plain"
+top = "dusty ice"
+band = "grey ice"
+rock = "ice"
+patches = [["red tholin", 0.12], ["frost", 0.1]]
+
+# the heart: nitrogen ice, slowly turning over
+[[biome]]
+name = "nitrogen heart"
+top = "nitrogen ice"
+band = "nitrogen ice"
+rock = "ice"
+
+# blocks of the planet's crust, tipped on end at the heart's shore, and the ice volcano
+[[biome]]
+name = "ice mountains"
+top = "grey ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.25], ["ice", 0.2]]
+
+# the belt of tar round the equator
+[[biome]]
+name = "red belt"
+top = "red tholin"
+band = "dusty ice"
+rock = "ice"
+patches = [["dusty ice", 0.06]]
+
+# blades of methane ice
+[[biome]]
+name = "ice blades"
+top = "methane ice"
+band = "methane ice"
+rock = "ice"
+patches = [["pink frost", 0.12]]
+
+# frost lying on the hills east of the heart
+[[biome]]
+name = "bright upland"
+top = "pink frost"
+band = "nitrogen ice"
+rock = "ice"
+patches = [["nitrogen ice", 0.25]]
+
+# Charon's (`CHARON`)
+[[biome]]
+name = "charon highland"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["dark lag", 0.12], ["ice", 0.08]]
+
+# the south, where ice came up as lava and lay level
+[[biome]]
+name = "charon plain"
+top = "grey ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.08]]
+
+# tar on the north pole, from methane blown over from Pluto
+[[biome]]
+name = "red pole"
+top = "red tholin"
+band = "grey ice"
+rock = "ice"
+patches = [["grey ice", 0.18]]
+
+# the canyons' floors and walls
+[[biome]]
+name = "canyon ice"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.3], ["grey ice", 0.2]]
+
+# a young crater and its rays
+[[biome]]
+name = "charon bright crater"
+top = "frost"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3]]
+
+# Ceres's (`CERES`)
+[[biome]]
+name = "ceres clay"
+top = "dark clay"
+band = "dark clay"
+rock = "wet rock"
+patches = [["wet rock", 0.07]]
+
+# where brine came up and dried
+[[biome]]
+name = "bright salt"
+top = "white soda"
+band = "white soda"
+rock = "ice"
+
+# the lone mountain, of salt and mud
+[[biome]]
+name = "salt dome"
+top = "dark clay"
+band = "white soda"
+rock = "ice"
+patches = [["white soda", 0.3]]
+
+# ground a young crater dug up, bluer and paler
+[[biome]]
+name = "ceres young crater"
+top = "wet rock"
+band = "dark clay"
+rock = "ice"
+patches = [["dark clay", 0.4], ["white soda", 0.03]]
+
+# floors near the poles the sun never reaches
+[[biome]]
+name = "ceres shadow ice"
+top = "frost"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.4]]
+
+# Mars's moons' (crates/engine/src/bake/rubble.rs)
+[[biome]]
+name = "phobos dust"
+top = "moonlet dust"
+band = "wet rock"
+rock = "wet rock"
+patches = [["wet rock", 0.12]]
+
+# round the great crater, dug up from deeper
+[[biome]]
+name = "stickney blue ground"
+top = "fresh regolith"
+band = "wet rock"
+rock = "wet rock"
+patches = [["wet rock", 0.15], ["moonlet dust", 0.2]]
+
+[[biome]]
+name = "deimos dust"
+top = "moonlet dust"
+band = "moonlet dust"
+rock = "wet rock"
+
+# where the dust has slid off a ridge
+[[biome]]
+name = "deimos pale streak"
+top = "fresh regolith"
+band = "moonlet dust"
+rock = "wet rock"
+patches = [["moonlet dust", 0.35]]

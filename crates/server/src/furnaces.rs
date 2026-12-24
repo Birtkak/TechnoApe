@@ -204,6 +204,14 @@ impl Server {
             let airs = RECIPES.works_of(Some(def.block)).any(|w| !w.air.is_empty());
             let mix = self.world.gases.get(b.body as usize).copied().flatten().or(self.world.rows[b.body as usize].gases).map(|a| a.mix);
             let drive = if airs && self.furnaces[&k].wants(def, &RECIPES).is_some_and(|w| !w.breathes(mix)) { 0.0 } else { drive };
+            // one that works in one kind of place alone (Titan's methane pump), or by a geyser's blow in place of wire
+            let drive = match def.stands.map(|p| (p, p.drive(&self.world, b))) {
+                Some((_, None)) => 0.0,
+                Some((engine::recipes::Stands::Geyser, Some(blow))) => blow as f32,
+                _ => drive,
+            };
+            // (the catchers on one jet share what it throws)
+            let share = if def.stands == Some(engine::recipes::Stands::Geyser) { self.catch_share(b, def.block) } else { 1.0 };
             // (a steel boiler's heat is its pressure: ADR 0402)
             let pressed = self.pressed(b, def);
             let def = pressed.as_ref().unwrap_or(def);
@@ -215,7 +223,7 @@ impl Server {
             // water a work takes out of a container leaves the world's water as steam: booked as removed
             let water = |f: &engine::furnace::Furnace| f.slots.iter().flatten().filter(|s| ITEMS.get(s.item).and_then(|d| d.full.as_ref()).is_some_and(|w| w.0 == "water")).map(|s| s.payload as i64).sum::<i64>();
             let before = water(f);
-            let moved = f.step(def, &RECIPES, dt, drive);
+            let moved = f.step(def, &RECIPES, dt * share, drive);
             let lit = fuel_burnt(&moved);
             self.removed += before - water(f);
             self.factory.note(self.tick, k, &moved);

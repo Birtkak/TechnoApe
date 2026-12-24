@@ -167,8 +167,11 @@ impl App {
         let wet = (audio::rain_level(here.rain) * loud).min(1.0) * air * cloud_k;
         let rain_on = self.settings.at(S::Rain) > 0 && here.temp >= 0.0 && here.rain >= 0.3;
         let open = self.fall.open;
-        self.audio.hold("rain", if rain_on { wet * open } else { 0.0 });
-        self.audio.hold("rain.in", if rain_on { wet * (1.0 - open) * 0.7 } else { 0.0 });
+        // (Titan's methane patters softer: slow drops)
+        let methane = if title || self.settings.at(S::Rain) == 0 { 0.0 } else { 0.45 * engine::methane::rain(&self.world, p.pos) as f32 * air };
+        let rains = if rain_on { wet } else { methane };
+        self.audio.hold("rain", rains * open);
+        self.audio.hold("rain.in", rains * (1.0 - open) * 0.7);
         let flash = if title || cf != 0 { 0.0 } else { self.fall.storm(wt, &mut self.audio) };
         let (menu_music, world_music) = music_voices(title, self.onscreen, self.args.0.contains_key("acts"));
         self.audio.hold("music.menu", if menu_music { 1.0 } else { 0.0 });

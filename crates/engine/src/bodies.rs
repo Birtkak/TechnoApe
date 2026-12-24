@@ -155,6 +155,7 @@ struct Raw {
     air: bool,
     day: Option<f64>,
     turns: Option<f64>,
+    faces: Option<String>,
     colour: Option<[f32; 3]>,
     orbit: Option<f64>,
     orbit_min: Option<f64>,
@@ -411,6 +412,8 @@ pub struct Row {
     /// How often it turns in one of its years, in place of `day`: a planet the sun's tide has locked into step (Mercury's
     /// 1.5: three turns in two years, so one noon to the next is two years). A whole or half number.
     pub turns: Option<f64>,
+    /// The moon (a row below) it always turns the same side to, in place of `day`: its day is that moon's month (Pluto's Charon).
+    pub faces: Option<usize>,
     /// How far its axis leans, degrees (a body that circles the sun and is not home): the axis is the ecliptic's north turned toward
     /// +y, as the home's is (`sky::Sky::planet`), and its moons circle in its equator's plane. Over 90: it turns the other way.
     pub tilt: f64,
@@ -467,7 +470,9 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
     }
     let mut seen: Vec<String> = Vec::new();
     let mut rows: Vec<Row> = Vec::new();
+    let mut faces = Vec::new();
     for (i, r) in f.body.into_iter().enumerate() {
+        faces.extend(r.faces.clone().map(|m| (i, m)));
         for w in std::iter::once(&r.name).chain(&r.words) {
             let w = w.to_lowercase();
             if w == "sun" || seen.contains(&w) {
@@ -644,7 +649,15 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             }
             d.check().map_err(|e| format!("body '{}': {e}", r.name))?;
         }
-        rows.push(Row { gases, deep: r.deep, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls, clouds: r.clouds, rings: r.rings });
+        rows.push(Row { gases, deep: r.deep, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, faces: None, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls, clouds: r.clouds, rings: r.rings });
+    }
+    for (i, name) in faces {
+        let m = rows.iter().position(|r| r.name == name && r.parent == Some(i));
+        let r = &mut rows[i];
+        if m.is_none() || r.home || r.parent.is_some() || r.day.is_some() || r.turns.is_some() {
+            return Err(format!("body '{}': faces '{name}': it is for a body that circles the sun, is not home, has no day or turns, and names a moon of its own", r.name));
+        }
+        r.faces = m;
     }
     if moon(&rows).is_none() {
         return Err(format!("body '{}': the home body needs a moon (its first sizes the sun)", rows[0].name));
@@ -750,7 +763,7 @@ mod tests {
     use super::*;
 
     /// A new world's making as the title's Create world bakes it (`get_all`), seconds and each map's hash: the 8 km
-    /// world of BAKE_SEED (BAKE_N= another size, BAKE_GEN= another generation; maps kept under crates/engine/saves/bakes)
+    /// world of BAKE_SEED (BAKE_N= another size, BAKE_GEN= another generation, BAKE_FROM= the first row; maps kept under crates/engine/saves/bakes)
     /// (BAKE_LAPS=1 cargo test -p engine --profile play --lib a_new_worlds_bake -- --ignored --nocapture).
     #[test]
     #[ignore]
@@ -758,12 +771,42 @@ mod tests {
         let env = |k: &str, d: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
         let (seed, n, gen) = (env("BAKE_SEED", 4242), env("BAKE_N", NEW_TERRA), env("BAKE_GEN", crate::world::GENERATION as i32) as u8);
         let rows = of(gen);
-        let todo: Vec<_> = sizes(rows, n, moon_columns(n)).into_iter().zip(rows).filter_map(|(k, r)| r.bake.clone().map(|b| (b, seed, k))).collect();
+        let todo: Vec<_> = sizes(rows, n, moon_columns(n)).into_iter().zip(rows).skip(env("BAKE_FROM", 0) as usize).filter_map(|(k, r)| r.bake.clone().map(|b| (b, seed, k))).collect();
         let t = std::time::Instant::now();
         let maps = get_all(todo, gen);
         eprintln!("[bake] a new world of seed {seed} planet {n} generation {gen}: {:.1} s", t.elapsed().as_secs_f64());
         for m in maps {
             eprintln!("[bake]   {} {} version {}: hash {:016x}", m.seed, m.n, m.version, m.hash);
+        }
+    }
+
+    /// Pluto and Charon keep the same side to each other: Charon hangs still in Pluto's sky, over the point the bake counts from
+    /// (`dwarfs::TO_CHARON`), and Pluto in Charon's.
+    #[test]
+    fn pluto_and_charon_look_at_each_other() {
+        let w = crate::world::World::new(256, 64, 1);
+        let (p, c) = (w.find("Pluto").unwrap(), w.find("Charon").unwrap());
+        assert_eq!(w.rows[p].faces, Some(c));
+        assert!(w.bodies[p].day > 0.0 && w.bodies[p].day == w.bodies[c].period);
+        for k in 0..9 {
+            let t = 12_345.0 * k as f64;
+            let (a, b) = (w.pose(p, t), w.pose(c, t));
+            let (up, down) = (a.rot.inverse() * (b.centre - a.centre).normalize(), b.rot.inverse() * (a.centre - b.centre).normalize());
+            assert!((up - crate::bake::dwarfs::TO_CHARON).length() < 1e-6 && (down + glam::DVec3::X).length() < 1e-6, "{t}: {up} {down}");
+        }
+        // (and so while its ground waits, and once it is loaded)
+        let mut l = crate::world::World::baked_lazy(256, 64, 1, 0.0, crate::world::PLANETS, true);
+        let month = l.bodies[c].period;
+        assert!(l.bodies[p].map().is_none() && l.bodies[p].day == month);
+        let ground = l.loader(p).expect("Pluto comes later")().unwrap();
+        l.put(p, ground);
+        assert!(l.bodies[p].map().is_some() && l.bodies[p].day == month);
+        l.unload(p);
+        assert!(l.bodies[p].map().is_none() && l.bodies[p].day == month);
+        // (a moon of another, or none, is refused)
+        let text = include_str!("../../../data/bodies.toml");
+        for to in ["Luna", "Pluto", "Nowhere"] {
+            assert!(parse(&text.replace("faces = \"Charon\"", &format!("faces = \"{to}\""))).unwrap_err().contains("'Pluto': faces"), "{to}");
         }
     }
 
@@ -885,7 +928,7 @@ mix = { xe = 1.0 }
         assert_eq!(moons("Uranus"), ["Puck", "Miranda", "Ariel", "Umbriel", "Titania", "Oberon"]);
         assert_eq!(moons("Neptune"), ["Proteus", "Triton", "Nereid"]);
         assert_eq!(moons("Pluto"), ["Charon"]);
-        for n in [NEW_TERRA, 24576] {
+        for n in [6144, NEW_TERRA, 24576] {
             let gen = crate::world::PLANETS;
             let list = sizes(&BODIES, n, moon_columns(n)).into_iter().map(|k| (k, None)).collect();
             let w = crate::world::World::of(&BODIES, list, 1, 0.0, gen);
@@ -894,6 +937,9 @@ mix = { xe = 1.0 }
                 assert!(w.surface_g(i) > 1.37, "{}: {}", b.name, w.surface_g(i));
                 assert_eq!((w.frame_at(at), w.locate(w.to_inertial(at)).1), (i, i), "{}'s ground is its own", b.name);
                 assert!(soi > 2.0 * b.radius + 2000.0, "{}: {soi:.0} m round {:.0}", b.name, b.radius);
+                // (a ship ends its crossing `CLEAR` up, one too big to land 500 m over that at all but the small ones: `Server::cross`)
+                let up = crate::ship::CLEAR + if b.radius < 2000.0 { 0.0 } else { 500.0 };
+                assert!(b.parent == crate::world::INERTIAL || soi > 1.1 * (b.radius + up), "{} of {n}: {soi:.0} m holds no arriving ship over {:.0}", b.name, b.radius);
                 for (k, o) in w.bodies.iter().enumerate().skip(i + 1) {
                     assert!((b.centre - o.centre).length() > 1.5 * (soi + w.soi(k)), "the grids of {} and {}", b.name, o.name);
                     if b.parent == o.parent && b.parent != crate::world::INERTIAL {
@@ -912,6 +958,9 @@ mix = { xe = 1.0 }
                     }
                 }
             }
+            // Phobos goes round Mars faster than Mars turns, so it rises in the west; Deimos hangs behind
+            let (mars, month) = (w.bodies[find("Mars").unwrap()].day, |k: &str| w.bodies[find(k).unwrap()].period);
+            assert!((n < NEW_TERRA || month("Phobos") < mars) && month("Deimos") > mars, "{} {} {mars}", month("Phobos"), month("Deimos"));
             // the three that go round the wrong way do (Triton and Phoebe by their orbit; Uranus's axis lies over)
             let goes = |name: &str| {
                 let i = find(name).unwrap();

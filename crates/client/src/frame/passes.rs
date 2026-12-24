@@ -15,9 +15,10 @@ pub(super) struct Scene<'a> {
     pub movers: &'a [crate::gi::Mover],
     pub cl: [[f32; 4]; 9],
     pub atmo: [[f32; 4]; 2],
-    pub murk: [[f32; 4]; 5],
+    pub murk: [[f32; 4]; 6],
     pub deep: crate::deep::Gpu,
     pub aura: [[f32; 4]; 4],
+    pub jets: crate::gi::Jets,
     pub clouds_on: bool,
     pub clouds_seen: bool,
     pub aurora_on: bool,
@@ -306,7 +307,7 @@ impl App {
             each(&mut rp, &gpu.pipeline, IND_LAND + lit as u64 * 20, &args[lit..]);
             // The sky, only where nothing drawn so far is nearer (depth 0, the pass's clear; cutouts' depth is
             // there already). Crack shots and the Studio's view with no background keep the plain clear colour.
-            if self.shot.is_none() {
+            if self.shot.is_none() || self.args.0.contains_key("stops") {
                 rp.set_pipeline(&gpu.sky_pipeline);
                 rp.draw(0..3, 0..1);
             }
@@ -358,7 +359,7 @@ impl App {
             gi.gas_lit(&gpu.queue, enc, &gpu.bind, vfog, tune.2, flash, gas.clone());
         }
         stamp(enc, 3);
-        gi.record(&gpu.queue, enc, vp, p.pos, cf, self.shot.is_some(), s.movers, jit, tune, cl, atmo, s.murk, s.aura, s.deep, &mut |e, k| stamp(e, 4 + k));
+        gi.record(&gpu.queue, enc, vp, p.pos, cf, self.shot.is_some(), s.movers, jit, tune, cl, atmo, s.murk, s.aura, s.deep, s.jets, &mut |e, k| stamp(e, 4 + k));
         if let Some(f) = vfog {
             gi.fog_march(&gpu.queue, enc, f, &gpu.bind);
         }

@@ -1668,7 +1668,7 @@ title = "The fusion engine"
 question = "The same flame, with one end open?"
 known_by = ["have:fusion engine core"]
 noticed_by = ["have:plasma injector"]
-points_at = ["mars-landing", "hard-suit", "triton-landing", "miranda-landing"]
+points_at = ["mars-landing", "hard-suit", "triton-landing", "miranda-landing", "titan-landing", "enceladus-landing", "ceres-landing", "pluto-landing"]
 text = "In the rocket works join two fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core, and build your ship's fusion engine on it. It burns fusion cells: Luna in 2 minutes instead of 5, Mars in 8 instead of 20, and it is the only engine that reaches Mercury."
 
 [[entry]]
@@ -1685,7 +1685,7 @@ main = true
 
 # Mars: the world after Luna.
 at = [0, 1]
-points_at = ["mars"]
+points_at = ["mars", "phobos-landing", "deimos-landing"]
 
 [[entry]]
 name = "mars"
@@ -2137,3 +2137,170 @@ text = "Build a steam turbine into titanium plate, with samarium-cobalt magnets,
 known_by = ["have:geyser turbine"]
 group = "power"
 at = [2, 0]
+
+# The worlds of Saturn ([draft]).
+[[entry]]
+name = "enceladus-landing"
+age = "Enceladus"
+title = "Land on Enceladus"
+question = "A small white moon shines brighter than all the others. What keeps it so clean?"
+text = "Enceladus circles just outside Saturn's rings, which stand over its ground like a bridge. Its north is old and full of craters, its middle young and creased. At the south pole four blue cracks lie side by side, and out of them the sea under the ice blows straight into space. You can see the jets from far off, best with the sun behind them."
+known_by = ["at:Enceladus"]
+icon = "ice"
+bring = [["space suit", 1], ["oxygen tank", 4]]
+points_at = ["plume-catcher"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "plume-catcher"
+age = "Enceladus"
+title = "Water from a jet"
+question = "The jets throw a sea away, night and day. Could you catch some?"
+text = "Set a plume catcher on the floor of a jet's mouth, down in a crack. The jet itself drives it, with no wire, and it fills an empty tank with clean water every 12 seconds. The jets blow for a minute, then rest for half of one. Step into a mouth yourself and you go up, and up."
+known_by = ["have:plume catcher"]
+group = "machines"
+at = [1, 0]
+
+[[entry]]
+name = "titan-landing"
+age = "Titan"
+title = "Land on Titan"
+question = "One moon hides under orange haze. What lies beneath it?"
+text = "Titan's air is thicker than at home, but it holds no oxygen and it is -180 C. Its rain, its rivers and its seas are liquid methane. You land on the beach of the greatest sea, in the north. Round the equator lies a belt of dark dunes, all soot that fell out of the sky. Nothing burns here: there is no oxygen for the fire."
+known_by = ["at:Titan"]
+icon = "soot sand"
+bring = [["space suit", 1], ["oxygen tank", 4]]
+points_at = ["methane-pump", "soot-plastic"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "methane-pump"
+age = "Titan"
+title = "A sea of fuel"
+question = "A whole sea of methane lies here, for nothing. How do you get it into a tank?"
+text = "Stand a methane pump beside a lake or a sea and give it power. It fills an empty tank with liquid methane every 10 seconds, enough to fuel any ship that burns it. The sea never runs dry."
+known_by = ["have:methane pump"]
+group = "machines"
+at = [1, 0]
+
+[[entry]]
+name = "soot-plastic"
+age = "Titan"
+title = "Plastic from soot"
+question = "The dunes are made of something like tar. What is tar good for?"
+text = "Dig soot sand from the dunes and heat it in a chemical reactor. One block gives 8 plastic, with no oil and no refinery."
+known_by = ["have:soot sand"]
+points_at = ["wings"]
+group = "metal"
+at = [1, 1]
+
+[[entry]]
+name = "wings"
+age = "Titan"
+title = "Wings"
+question = "The air is thick and you weigh almost nothing. So why walk?"
+text = "Stretch plastic over aluminium ribs. Wear the wings on your back, jump and hold jump: you glide where you look. Hold forward to flap and climb. On Titan you fly by your own strength. At home they only glide you down."
+known_by = ["have:wings"]
+group = "gear"
+at = [2, 1]
+
+# Mars's moons, Ceres, Pluto and Charon ([draft]). All optional: nothing on the main path needs them.
+[[entry]]
+name = "phobos-landing"
+age = "Phobos"
+at = [0, 0]
+title = "Land on Phobos"
+question = "A small dark rock hurries over the sky of Mars. What is it?"
+text = "A dark lump of rock 200 m through, all that is left of something bigger. It pulls little, so a jump takes you high. One crater is nearly half as wide as the moon itself: that hit almost broke it."
+known_by = ["at:Phobos"]
+icon = "moonlet dust"
+points_at = ["wet-rock"]
+group = "space"
+
+[[entry]]
+name = "wet-rock"
+age = "Phobos"
+at = [1, 0]
+title = "Wet rock"
+question = "Black rock, as dry as dust. Is it?"
+text = "A tenth of wet rock is water, held in its clay. Heat 4 of them with an empty tank to 600 C, in a furnace that needs no air, and the tank fills. An electrolyser splits the water into fuel for a ship, so Phobos can fill you up on the way home from Mars. Deimos and Ceres are made of it too."
+known_by = ["have:wet rock"]
+group = "metal"
+
+[[entry]]
+name = "deimos-landing"
+age = "Deimos"
+at = [0, 0]
+title = "Land on Deimos"
+question = "The small moon of Mars looks smooth. Where are its craters?"
+text = "Under its own dust. Deimos pulls so little that what an impact throws up falls back slowly, all over it. Walk to the south pole: half of it is one wide hollow. From here Mars fills more of the sky than Terra does over Luna."
+known_by = ["at:Deimos"]
+icon = "moonlet dust"
+group = "space"
+
+[[entry]]
+name = "ceres-landing"
+age = "Ceres"
+at = [0, 0]
+title = "Land on Ceres"
+question = "A world between Mars and Jupiter, black as coal, with a light on it. Who left it on?"
+text = "Nobody: it is salt. Ceres is the largest of the asteroids, and only a fusion ship gets there, in 11 minutes. Look for the wide crater with the bright floor, and for the one mountain that stands alone."
+known_by = ["at:Ceres"]
+icon = "dark clay"
+points_at = ["white-soda"]
+group = "space"
+
+[[entry]]
+name = "white-soda"
+age = "Ceres"
+at = [1, 0]
+title = "White soda"
+question = "What boils up from under the clay, and dries as white as snow?"
+text = "Salt water does: there is an old sea under the crust. What it leaves is soda. Glassmakers have always wanted it: 4 sand and 1 white soda melt into 3 glass at 1000 C instead of 1400."
+known_by = ["have:white soda"]
+group = "fire"
+
+[[entry]]
+name = "pluto-landing"
+age = "Pluto"
+at = [0, 0]
+title = "Land on Pluto"
+question = "It has a heart. You can see it from orbit."
+text = "A fusion ship takes 33 minutes to get here. The sun is only the brightest star, and it is -230 C. The heart is a sea of frozen air, and the mountains on its shore are blocks of ice as hard as rock. Charon hangs over one side and never moves."
+known_by = ["at:Pluto"]
+icon = "nitrogen ice"
+points_at = ["methane-ice", "charon-landing"]
+group = "space"
+
+[[entry]]
+name = "methane-ice"
+age = "Pluto"
+at = [1, 0]
+title = "Ice blades"
+question = "A field of knives, each taller than a house. Who sharpened them?"
+text = "The sun did, very slowly. The blades are methane ice, east of the heart. Melt 1 in a furnace with an empty tank and you have a methane tank, half of the fuel for a rocket. Ice gives the other half: melt it and split the water."
+known_by = ["have:methane ice"]
+group = "power"
+
+[[entry]]
+name = "red-tholin"
+age = "Pluto"
+at = [1, 1]
+title = "Red tar"
+question = "Snow that is red. What dyed it?"
+text = "Sunlight turns methane into tar, and it has been falling on Pluto for four billion years. It lies in a belt round the middle, and the wind has carried it as far as the north pole of Charon."
+known_by = ["have:red tholin"]
+group = "wood"
+
+[[entry]]
+name = "charon-landing"
+age = "Charon"
+at = [0, 0]
+title = "Land on Charon"
+question = "Pluto's moon is half as wide as Pluto. Which of the two goes round the other?"
+text = "Both do, and each always shows the other the same face. A sea under Charon's ice froze once, swelled and burst it open: walk the canyons, 100 m deep. Look for ammonia ice under their floors, and for the mountain that stands in a moat."
+known_by = ["at:Charon"]
+icon = "grey ice"
+group = "space"

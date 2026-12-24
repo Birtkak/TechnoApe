@@ -162,6 +162,32 @@ The developer's call: "also make jupiter a real atmosphere now too". Every numbe
   lightning and thunder; daylight that goes blue first; from some 350 C the gas glows itself. The top deck wears the band's colour it is in.
 - **Not built:** anything to harvest or to stand on in the clouds, the core, and radiation belts.
 
+### Saturn, her rings and her seven round moons [draft, 2026-12-23]
+The developer's call: "for sure i want all the planets and moons from the solar system added". What each moon is and holds is Claude's
+choice, to be judged in play. No save or protocol change; the moons' maps are new with generation 38.
+- **Saturn** has Cassini's pale bands and rings (C, B, the Cassini gap, A with Encke's), their shadow on her and hers on them. She has
+  no ground; her air is `[body.deep]` with her own numbers, winds to 380 m/s at the equator.
+- **Each moon is told by one thing** (`bake/saturn.rs`, `bake/titan.rs`): Mimas by the crater Herschel, Tethys by Ithaca's canyon, Dione
+  by her white cliffs, Rhea by craters on craters, Iapetus by one black and one white half and the wall round his equator. Those five are
+  places to see and to dig ice; only Titan and Enceladus have something that is nowhere else.
+- **Enceladus** has four cracks at the south pole and twelve jets in them, which blow 62 s in every 90. Every side knows them from the
+  map (`geysers::of_map`). They are drawn, as Triton's geysers now are (`plume.wgsl`, `jets=0` compares), from the ground and from space.
+  **The plume catcher** on a jet's mouth fills tanks with water by the jet's own blow; it needs no wire.
+- **Titan** has air one and a half times Terra's, without oxygen, at -180 C: so nothing burns there and there is no fuel in the air, though
+  the seas are fuel. Dunes of soot at the equator, seas and canyons of liquid methane at the north pole, labyrinths, a cold volcano. One
+  lands on the beach of the greatest sea.
+  - **Her sky** is `murk` as Venus's, tuned (`TITAN`): an even orange haze one sees 520 m through, a closed deck at 560 to 980 m.
+  - **Methane rain** (`methane.rs`): showers that drift with the wind, worked out from the clock alone, falling at 1.8 m/s in big
+    drops. They wet nothing and harm nobody.
+  - **The methane pump** stands beside a lake or a sea, takes 1.5 kW and fills tanks. The sea is not used up.
+  - **Plastic from soot:** a block of soot sand gives 8 plastic in the chemical reactor, with no oil.
+  - **Wings** (`phys::soar`): lift and drag of 6 m2 in the air where one is. On Titan an ape climbs by flapping; on Terra they only
+    glide; with no air they do nothing.
+- **A machine may name the one kind of place it works in** (`stands` in `[[furnace]]`: `methane`, `geyser`); elsewhere it stands idle and
+  its window says why.
+- **Not built:** ruins or crashed probes (the developer: "not yet since its all kinda lore depedent"), life, the sea under
+  Enceladus's ice, the small moons.
+
 ### Venus, a hot planet with live air [0567, 2026-12-22]
 The developer's call: Venus as a world to stand on, her air real (Jupiter's stayed faked until 2026-12-23). Generation 34 adds her as the last row
 of `data/bodies.toml`; worlds made before load without her, unchanged. No save or protocol change.
@@ -802,6 +828,26 @@ of it again, and the autopilot says so before the trip, but flies.
   a stream of glowing cubes 20 bell radii long, laid by the client each frame (it is not particles, so it has no gap at any speed), one lamp a ship, smoke
   behind it and a bank of it over the ground. In Venus's air it looks as on Terra: Claude's pick, open.
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
+
+### Every planet and every known moon is a world of its own [draft solar-system, 2026-12-23]
+
+The developer: "For sure i want all the planets and moons from the solar system added". World generation 38 (`world::PLANETS`) adds 30 rows to `data/bodies.toml`:
+Saturn, Uranus, Neptune, Pluto and Ceres, every round moon (Io, Europa, Ganymede; Mimas, Enceladus, Tethys, Dione, Rhea, Titan, Iapetus; Miranda, Ariel, Umbriel, Titania,
+Oberon; Triton; Charon) and the best known small ones (Amalthea, Hyperion, Phoebe, Puck, Proteus, Nereid, Phobos, Deimos). Older worlds keep their seven. Claude's reading:
+the hundreds of nameless rocks stay out. The rest here is Claude's too, for the developer to judge.
+
+- Sizes keep their real order against Terra, moons a little larger than real, so that each has ground to walk on. Phobos and Deimos are 176 m through: at their real size against Terra they would be 30 and 17.
+- Real tilts (`tilt`), real leans of the moons' orbits (`incline`), real days in Terra's days. Saturn's inner moons lean more than real, so that Saturn's rings are not always seen edge on.
+- `pull = 1.5`: the least a small world pulls, m/s2, where its own rock would give a few cm/s2. At 0.9 a jump took 17 s. Its mass follows, so its orbits and sphere stay whole.
+- The sphere of a small moon reaches at least 4 radii and 4,000 m up, but no more than a quarter of its orbit (`frames::soi`): room for a ship to arrive and circle. So Phobos, Deimos and Charon have a least distance (`orbit_min`), and Phobos circles at 3.4 Mars radii, not the real 2.8. A ship too big to land circles a small moon close to its planet low, two radii or so up: further out (half its Hill sphere) its pull holds nothing.
+- `faces`: Pluto turns once in Charon's month, so each hangs still in the other's sky, as in reality.
+- **Pluto, Charon, Ceres, Phobos and Deimos** have ground of their own (`bake/dwarfs.rs`, `bake/rubble.rs`), each with what the probes found: the nitrogen heart in its cells, ice mountains on
+  its west shore, methane blades and an ice volcano; Charon's canyons, its mountain in a moat and red pole; Ceres's bright salt and lone mountain; Phobos's great crater and grooves; Deimos under its dust.
+- What they give (ids 3950 to 3955): methane ice (a methane tank a block), wet rock (4 give a tank of water at 600 C: Phobos fills a ship up beside Mars), white soda (glass at 1000 C), and red tholin,
+  dark clay and moonlet dust to build with. No new machine, and nothing on the main path needs them.
+- Trips: the approved table of 0572 stands. A moon is as far as its planet; between a planet and its moons, or two of them, a trip takes what Luna takes from home (5, 2, 1 minutes). Ceres 11, Saturn 20,
+  Uranus 25 and Pluto 33 minutes on fusion (5, 8, 10, 13 on antimatter) are filled in between the approved ones.
+- The map's list goes from the sun outwards and opens the moons of the planet looked at alone; the other planets say how many they have. A moon with a player on it, picked or flown to, always shows.
 
 ### The air ends 1,500 m up for ships too [0585, 2026-12-23]
 

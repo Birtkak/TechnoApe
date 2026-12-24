@@ -54,6 +54,13 @@ pub fn lava_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]
     level_quads(body, key, wet, gen, Some(top), open, |solid, z| (14, if solid { z * FINE } else { ((top - key.base().z as f64) / s * FINE as f64) as u32 }))
 }
 
+/// The lakes of chunk `key` (`Body::lakes`, Titan's methane), as `lava_quads` lays a melt's: kind 4 with bit 31 set.
+pub fn lake_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]> {
+    let Some((top, _)) = body.lakes else { return Vec::new() };
+    let s = (1i32 << key.level) as f64;
+    level_quads(body, key, wet, gen, Some(top), |_, _| true, |solid, z| (12, if solid { z * FINE } else { ((top - key.base().z as f64) / s * FINE as f64) as u32 }))
+}
+
 /// The surface at layer `level` over the columns of chunk `key` that `holds` says (asked of a cell's first column) and
 /// whose ground is under it, in merged quads; `code` gives a quad's kind word and its second word from whether its cell is
 /// solid and the top of that cell in the chunk.
@@ -357,7 +364,7 @@ pub fn cave_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]
 /// lake's level in it. When the tile turns wet or dry they are meshed again (`Streamer::touch_tile`).
 pub fn water_keys(body: &Body, t: Col) -> Vec<Key> {
     // the sea's chunks (`sea_cell`)
-    let mut tops: Vec<f64> = body.sea.into_iter().chain(body.lava_top()).collect();
+    let mut tops: Vec<f64> = body.sea.into_iter().chain(body.lava_top()).chain(body.lakes.map(|l| l.0)).collect();
     for j in t.j() * TILE..(t.j() + 1) * TILE {
         for i in t.i() * TILE..(t.i() + 1) * TILE {
             if let Some((top, acct, _)) = body.water_at(t.face(), i, j) {

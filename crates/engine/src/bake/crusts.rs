@@ -44,7 +44,11 @@ pub const FROM: u32 = 600;
 
 /// The worlds. Versions: 600 to 699 Jupiter's moons, 700 to 799 Saturn's, 800 to 899 Uranus's and Neptune's, 900 to 999
 /// the rest.
-pub const CRUSTS: &[Crust] = &[super::triton::CRUST, super::miranda::CRUST, super::outer::ARIEL, super::outer::UMBRIEL, super::outer::TITANIA, super::outer::OBERON];
+pub const CRUSTS: &[Crust] = &[
+    super::triton::CRUST, super::miranda::CRUST, super::outer::ARIEL, super::outer::UMBRIEL, super::outer::TITANIA, super::outer::OBERON,
+    super::titan::CRUST, super::saturn::MIMAS, super::saturn::ENCELADUS, super::saturn::TETHYS, super::saturn::DIONE, super::saturn::RHEA, super::saturn::IAPETUS,
+    super::dwarfs::PLUTO, super::dwarfs::CHARON, super::dwarfs::CERES, super::rubble::PHOBOS, super::rubble::DEIMOS,
+];
 
 /// The entry of a map's version.
 pub fn of(version: u32) -> Option<&'static Crust> {
@@ -57,6 +61,12 @@ pub fn named(name: &str) -> Option<&'static Crust> {
 /// Whether `version` is a map of one of them.
 pub fn is(version: u32) -> bool {
     of(version).is_some()
+}
+
+/// The lakes of the world of a map's version: the fluid (`data/fluids.toml`) that lies in all of its ground under a level, m over the
+/// datum. Terra's sea is not one of them.
+pub fn lakes(version: u32) -> Option<(&'static str, f64)> {
+    super::titan::is(version).then_some(("methane", super::titan::LEVEL))
 }
 
 /// The id of the first of the kinds of the entry of `version`.

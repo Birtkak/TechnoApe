@@ -31,6 +31,9 @@ pub struct Climate {
     /// A hot planet's (`Climate::hot`): its air runs by `Params::hot`. Not in the bytes either.
     #[serde(skip)]
     pub hot: bool,
+    /// Titan's (`Climate::cold`): its air runs by `Params::cold`. Not in the bytes either.
+    #[serde(skip)]
+    pub cold: bool,
 }
 
 impl Climate {
@@ -50,6 +53,13 @@ impl Climate {
     /// The climate of a planet under thick air (`bake::venus`), radius `r`, over its map's ground (`h` on `fine`): dry, one
     /// heat from pole to pole but for a few degrees, `HOT_STEPS` steps of its own wind run in.
     pub fn hot(r: f64, fine: &Grid, h: &[f32]) -> Climate {
+        Climate { hot: true, ..Climate::steady(r, fine, h, Params::hot()) }
+    }
+    /// The climate of a moon under cold thick air (`bake::titan`), as `hot`: some -179 C from pole to pole.
+    pub fn cold(r: f64, fine: &Grid, h: &[f32]) -> Climate {
+        Climate { cold: true, ..Climate::steady(r, fine, h, Params::cold()) }
+    }
+    fn steady(r: f64, fine: &Grid, h: &[f32], params: Params) -> Climate {
         let m = super::life::air_cells(fine.m as f64 * 8.0, super::life::LifeParams::default().air_cell_m, 1).0;
         let g = Grid::new(m, r);
         let mut sum = vec![(0f64, 0u32); g.n()];
@@ -59,17 +69,22 @@ impl Climate {
         }
         let ground: Vec<f32> = sum.iter().map(|s| (s.0 / s.1.max(1) as f64) as f32).collect();
         let n = g.n();
-        let mut a = Air::new(m, r, ground.clone(), vec![0.0; n], Params::hot());
+        let mut a = Air::new(m, r, ground.clone(), vec![0.0; n], params);
         for _ in 0..HOT_STEPS {
             a.step(crate::weather::DT);
         }
         a.t = 0.0;
         let theta = (0..n).map(|c| a.theta[c * super::air::LAYERS]).collect();
-        Climate { m: m as u32, r, ground, water: vec![0.0; n], theta, swing: vec![0.0; n], rain: vec![0.0; n], state: a.state(), forces: true, hot: true }
+        Climate { m: m as u32, r, ground, water: vec![0.0; n], theta, swing: vec![0.0; n], rain: vec![0.0; n], state: a.state(), forces: true, hot: false, cold: false }
     }
     /// The constants its air runs by.
     pub fn params(&self) -> Params {
-        if self.hot { Params::hot() } else { Params { momentum: self.forces, ..Params::default() } }
+        if self.hot {
+            Params::hot()
+        } else if self.cold {
+            Params::cold()
+        } else { Params { momentum: self.forces, ..Params::default() }
+        }
     }
     /// The air columns' grid.
     pub fn grid(&self) -> Grid {

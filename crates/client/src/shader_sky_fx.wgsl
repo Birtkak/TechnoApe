@@ -448,8 +448,9 @@ fn gi_rings(i: u32, o: vec3f, d: vec3f, s: vec3f, rr: f32, px: f32) -> GiantSeen
     let mu0 = max(abs(s.z), 0.26);
     let a = 1.0 - exp(-e.w / mu);
     let back = mu0 / (mu + mu0) * (1.0 - exp(-e.w * (1.0 / mu + 1.0 / mu0)));
-    let dm = select(mu0 - mu, 0.004, abs(mu0 - mu) < 0.004);
-    let through = max(mu0 / dm * (exp(-e.w / mu0) - exp(-e.w / mu)), 0.0);
+    // (seen as slantwise as the sun falls: the limit of the same)
+    let same = abs(mu0 - mu) < 0.004;
+    let through = select(mu0 / select(mu0 - mu, 1.0, same) * (exp(-e.w / mu0) - exp(-e.w / mu)), e.w / mu0 * exp(-e.w / mu0), same);
     // (a little gets through even the thickest, from grain to grain)
     var l = select(1.1 * through + 0.08 * a, 2.4 * back, o.z * s.z > 0.0);
     // fine dust throws the light on: a thin ring before the sun shines
@@ -982,8 +983,10 @@ fn cs_puff(@builtin(global_invocation_id) id: vec3u) {
     if (g.water.y > 0.0) {
         // the eye under water
         let f = exp(-d * g.water.y);
-        air = air * vec3f(0.55, 0.8, 0.9) * f + WATER_FOG * g.water.z * (1.0 - f);
-        thru *= vec3f(0.55, 0.8, 0.9) * f;
+        let oil = g.water.y > 0.2; // (methane, frame.rs `METHANE_FOG`)
+        let dims = select(vec3f(0.55, 0.8, 0.9), vec3f(0.95, 0.7, 0.42), oil);
+        air = air * dims * f + select(WATER_FOG, vec3f(0.10, 0.055, 0.02), oil) * g.water.z * (1.0 - f);
+        thru *= dims * f;
     }
     puff_w[ii].air = air;
     puff_w[ii].thru = thru;

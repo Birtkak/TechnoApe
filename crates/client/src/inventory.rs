@@ -3338,12 +3338,18 @@ impl App {
         if def.driven || def.powered {
             // (a solar furnace works while it is hot enough for what is in it)
             let sun = def.suns > 0.0;
-            let turns = if sun { want.map_or(f.heat > 100.0, |w| f.heat >= w.heat) } else { self.furnace.as_ref().is_some_and(|(b, _)| self.world.turning.contains_key(b)) };
+            let place = def.stands.zip(self.furnace.as_ref()).map(|(p, (b, _))| (p, p.drive(&self.world, *b)));
+            let turns = if sun { want.map_or(f.heat > 100.0, |w| f.heat >= w.heat) } else if let Some((engine::recipes::Stands::Geyser, d)) = place { d.is_some_and(|d| d > 0.0) } else { self.furnace.as_ref().is_some_and(|(b, _)| self.world.turning.contains_key(b)) };
             let (ax, ay, aw) = (j[0] + SIZE + 12.0, i[1] + SIZE / 2.0, l.out[0] - 22.0 - (j[0] + SIZE + 12.0));
             p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);
             let done = want.map_or(0.0, |w| (f.work / w.secs).clamp(0.0, 1.0));
             p.rect(ax, ay - 2.0, aw * done, 4.0, [0.85, 0.75, 0.5, 0.95], 0);
             let (doing, c) = match (want, turns) {
+                (Some(_), _) if matches!(place, Some((_, None))) => (match def.stands {
+                    Some(engine::recipes::Stands::Methane) => "Must touch liquid methane",
+                    _ => "Must stand on a geyser's mouth",
+                }.to_string(), [1.0, 0.55, 0.45, 1.0]),
+                (Some(_), false) if matches!(place, Some((engine::recipes::Stands::Geyser, _))) => ("Waits for the next jet".to_string(), [1.0, 0.7, 0.35, 1.0]),
                 (Some(w), false) if sun => (format!("{:.0} °C, needs {:.0} °C", f.heat, w.heat), [1.0, 0.7, 0.35, 1.0]),
                 // (heated by wire: its heat first)
                 (Some(w), true) if def.powered && f.heat < w.heat => (format!("Heating to {:.0} °C", w.heat), [1.0, 0.7, 0.35, 1.0]),

@@ -858,6 +858,15 @@ out = ["glass", 3]
 heat = 1400
 seconds = 12
 
+# Glass with Ceres's soda in place of the limestone ([draft]): soda melts sand at some 1000 C (the glass before Rome's; it weathers, not followed).
+[[melt]]
+name = "glass with soda"
+in = ["sand", 4]
+with = ["white soda", 1]
+out = ["glass", 3]
+heat = 1000
+seconds = 12
+
 # Glass blown into bulbs (ADR 0402; shortcut: a block of glass is 2.5 t, what the bulbs do not weigh is lost).
 [[melt]]
 name = "blow glass"
@@ -1718,6 +1727,7 @@ seconds = 10
 "rocket propellant" = "50 H2 + 25 O2 + 2 tank"
 "methane tank" = "25 CH4 + 1 tank"
 "methalox propellant" = "25 CH4 + 25 O2 + 2 tank"
+"methane ice" = "25 CH4"
 
 # Steam on your back (ADR 0402): a pressure tank on leather straps with its gauge, and the jetpack: a second tank and two nozzles.
 [[recipe]]
@@ -2397,7 +2407,7 @@ out = ["catwalk", 4]
 [[recipe]]
 name = "hazard plate"
 grid = ["IC"]
-key = { I = "iron ingot", C = "coal" }
+key = { I = "iron ingot", C = "coal lump" }
 out = ["hazard plate", 2]
 
 [[recipe]]
@@ -4074,7 +4084,7 @@ machine = "cryocooler"
 [[recipe]]
 name = "launch gantry"
 grid = ["S S", "SMS", "PPP"]
-key = { S = "steel", M = "electric motor", P = "steel plate" }
+key = { S = "steel ingot", M = "electric motor", P = "steel plate" }
 out = ["launch gantry", 1]
 
 # The dials (ADR 0615): copper, glass and what each feels with.
@@ -4208,7 +4218,7 @@ out = ["crystal solar panel", 1]
 [[recipe]]
 name = "landing pad"
 grid = ["LWL", "SCS", "PPP"]
-key = { L = "landing strut", W = "wiring harness", S = "steel", C = "circuit board", P = "steel plate" }
+key = { L = "landing strut", W = "wiring harness", S = "steel ingot", C = "circuit board", P = "steel plate" }
 out = ["landing pad", 1]
 
 [[recipe]]
@@ -4292,6 +4302,27 @@ out = ["water tank", 1]
 heat = 100
 seconds = 30
 energy = 3.005e8
+
+# Wet rock ([draft], Mars's moons and Ceres): a tenth of its 2000 kg is water held in its clay, let go past 600 C: four of them, 44 kmol,
+# taken as a tank. Heated dry first, so far more energy than ice asks.
+[[melt]]
+name = "water from wet rock"
+in = ["wet rock", 4]
+with = ["empty tank", 1]
+out = ["water tank", 1]
+heat = 600
+seconds = 60
+energy = 5.0e9
+
+# Methane ice ([draft], Pluto): 424 kg of it in a block, melted into a tank (0.94 kJ/mol of fusion, and warmed from -230 C).
+[[melt]]
+name = "methane from ice"
+in = ["methane ice", 1]
+with = ["empty tank", 1]
+out = ["methane tank", 1]
+heat = 20
+seconds = 20
+energy = 1.0e8
 
 # Air and water into fuel: the water split, its hydrogen over nickel with the air's carbon dioxide (Sabatier's reaction, 4 H2 + CO2 ->
 # CH4 + 2 H2O), its water split again: CO2 + 2 H2O -> CH4 + 2 O2 in all, 890 kJ a mole of methane. A tank of water makes 25 kmol of
@@ -4569,7 +4600,7 @@ out = ["ship hull corner", 2]
 [[recipe]]
 name = "dark ship hull"
 grid = ["HH", "HC"]
-key = { H = "ship hull", C = "coal" }
+key = { H = "ship hull", C = "coal lump" }
 out = ["dark ship hull", 3]
 
 [[recipe]]
@@ -5074,7 +5105,7 @@ seconds = 40
 [[recipe]]
 name = "fuel loader"
 grid = ["PVP", "SMS", "PWP"]
-key = { P = "steel plate", V = "propellant valve", S = "steel", M = "drive unit", W = "wiring harness" }
+key = { P = "steel plate", V = "propellant valve", S = "steel ingot", M = "drive unit", W = "wiring harness" }
 out = ["fuel loader", 1]
 
 [[melt]]
@@ -5160,6 +5191,71 @@ name = "hydrogen valve"
 grid = ["PVP", "TRT", "PVP"]
 key = { P = "copper plate", V = "copper pipe", T = "pressure tank", R = "rubber" }
 out = ["hydrogen valve", 1]
+
+# Saturn's moons ([draft]). Titan's lakes are liquid methane, there to be pumped: 25 kmol, 400 kg, just under a cubic metre.
+# shortcut: a lake does not get lower by it.
+[[recipe]]
+name = "methane pump"
+grid = ["SPS", "CEC", "SPS"]
+key = { S = "steel plate", P = "copper pipe", C = "copper cable", E = "electric pump" }
+out = ["methane pump", 1]
+
+[[furnace]]
+block = "methane pump"
+top = 60
+rise = 40
+fall = 20
+powered = true
+stands = "methane"
+
+[[melt]]
+name = "methane from a lake"
+in = ["empty tank", 1]
+out = ["methane tank", 1]
+heat = 40
+seconds = 10
+machine = "methane pump"
+air = { CH4 = 25.0 }
+
+# Enceladus throws her sea out through her jets: a hood on the mouth gathers what freezes to it, 900 kg a tank.
+[[recipe]]
+name = "plume catcher"
+grid = ["AAA", "ARA", "S S"]
+key = { A = "aluminium plate", R = "radiator", S = "steel plate" }
+out = ["plume catcher", 1]
+
+[[furnace]]
+block = "plume catcher"
+top = 60
+rise = 40
+fall = 20
+powered = true
+stands = "geyser"
+
+[[melt]]
+name = "water from a jet"
+in = ["empty tank", 1]
+out = ["water tank", 1]
+heat = 40
+seconds = 12
+machine = "plume catcher"
+air = { H2O = 50.0 }
+
+# Titan's soot is tar already (tholin: carbon, hydrogen and nitrogen); cracked, it is plastic with no oil well.
+[[melt]]
+name = "plastic from soot"
+in = ["soot sand", 1]
+out = ["plastic", 8]
+heat = 500
+seconds = 20
+machine = "chemical reactor"
+
+# Wings of plastic film on aluminium ribs.
+[[recipe]]
+name = "wings"
+grid = ["PAP", "PLP", "P P"]
+key = { P = "plastic", A = "aluminium plate", L = "leather" }
+out = ["wings", 1]
 
 # The machines of Neptune's and Uranus's moons ([draft]): a steam turbine in titanium, which stays tough at -235 C, on the magnets that need
 # no current; and a radiator with Miranda's ammonia sealed in it.

@@ -76,7 +76,7 @@ machines = [
     "diesel generator", "steam plant interface", "uranium reactor interface", "battery rack", "grid transformer", "radioisotope generator", "quarry", "tunnel borer", "bucket elevator", "silo", "automatic switch", "electric rail", "station rail",
     "launch gantry", "mission control", "rectenna", "luna probe lander", "landed pod", "docking hatch", "crystal solar panel", "landing pad",
     "regolith harvester", "helium extractor", "shielded casing", "thorium reactor interface", "fusion casing", "fusion reactor interface", "superconducting cable",
-    "solar furnace", "solar dish", "geyser turbine", "ammonia radiator",
+    "solar furnace", "solar dish", "geyser turbine", "ammonia radiator", "methane pump", "plume catcher",
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
     "sabatier reactor interface", "air intake", "habitat air unit", "drone dock", "drone console", "driver coil", "mass driver interface", "cargo catcher",
@@ -1320,6 +1320,14 @@ stack = 1
 look = "iron"
 steam = { seconds = 12.0, jet = true }
 tip = ["Worn on the back: hold jump to fly", "Lifts 20 blocks over the ground below", "Fills beside a boiler with steam up"]
+
+# Wings (`phys::soar`): the air and the pull say how well they fly. 6 m2 of film.
+[[item]]
+name = "wings"
+stack = 1
+look = "amber glass"
+wings = 6.0
+tip = ["Worn on the back: hold jump in the air to fly", "Look where you want to go, forward to flap", "yellow: Best in thick air and weak gravity: Titan"]
 
 [[item]]
 name = "steam drill"

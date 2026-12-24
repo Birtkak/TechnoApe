@@ -1,4 +1,4 @@
-// The air of a world whose cloud never opens (Venus's; frame.rs `Murk`): a haze from the ground up that thins with height,
+// The air of a world whose cloud never opens (Venus's, Titan's; frame.rs `Murk`): a haze from the ground up that thins with height,
 // and a closed deck of cloud near `murk[3].x` to `murk[3].y` metres over the datum, seen from under it, from in it and from
 // space. Along the view ray in three parts, near to far: the haze in closed form (its density falls by e over `murk[3].z` m),
 // the deck marched through a few octaves of noise, the haze under it. rgb the light it adds, a what it lets through.
@@ -98,20 +98,20 @@ fn murk_look(d: vec3f, dist: f32) -> vec4f {
             // streets of cloud drawn out along the wind (round the axis), billows, and wisps near the eye
             let wind = vec3f(at.xy, at.z * 3.5) + vec3f(u.murk[3].w * 1.5, 0.0, 0.0);
             let big = murk_noise(wind / 900.0) * 0.65 + murk_noise(wind / 330.0) * 0.35;
-            let n = big * 0.55 + murk_noise(at / 90.0) * 0.28 + murk_noise(at / 31.0) * 0.17;
+            let n = 0.5 + u.murk[5].x * (big * 0.55 + murk_noise(at / 90.0) * 0.28 + murk_noise(at / 31.0) * 0.17 - 0.5);
             // its top and its foot are uneven, its middle closed
             let body = smoothstep(0.0, 0.16, h) * smoothstep(0.0, 0.3, 1.0 - h - (1.0 - n) * 0.55);
             let s = exp(-0.055 * body * (0.35 + 1.3 * n) * dt);
-            // cream where the sun reaches it, the haze's own orange from below
+            // its top's colour (`murk[4].yzw`) where the sun reaches it, the haze's own from below
             let lit = smoothstep(0.08, 0.42, h + (n - 0.5) * 0.12);
             let day = murk_day(x);
-            let cream = vec3f(0.98, 0.88, 0.66) * (0.72 + 0.42 * big) * (0.02 + 0.98 * day);
+            let cream = u.murk[4].yzw * (0.72 + 0.42 * big) * (0.02 + 0.98 * day);
             let c = mix(glow * (0.3 + 1.4 * smoothstep(0.25, 0.75, n)), cream, lit);
             l += tr * c * (1.0 - s);
             tr *= s;
         }
         if (way < z - a) {
-            l += tr * vec3f(0.98, 0.88, 0.66) * 0.9 * (0.02 + 0.98 * murk_day(d * z));
+            l += tr * u.murk[4].yzw * 0.9 * (0.02 + 0.98 * murk_day(d * z));
             tr = 0.0;
         }
     }

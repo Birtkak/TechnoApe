@@ -428,6 +428,24 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
         let stuff = if metal.is_some() { 2 } else { usize::from(d.name.starts_with("leather")) };
         let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], STEEL, LUNAR, COMPOSITE][m]);
         // a pack is drawn as its own model (`pack_on`); the look wears its straps, each piece on what stands furthest out there
+        // wings (`phys::soar`): film on ribs, spread a little either side of the back
+        if k == 4 && d.wings > 0.0 {
+            let Some(pi) = model.parts.iter().position(|p| p.name == "body") else { continue };
+            let from = add.len();
+            let Some(b) = model.parts[pi].boxes.first().cloned() else { continue };
+            let (mid, z) = (b.at[0] + b.size[0] as f32 / 2.0, b.at[2] - 1.3);
+            for side in [-1.0f32, 1.0] {
+                for q in 0..4 {
+                    // (each strip of film a little lower and further back than the one before it)
+                    let (x, y, back) = (mid + side * (3.6 + 5.0 * q as f32), b.at[1] + 5.0 - 1.7 * q as f32, z - 0.53 * q as f32);
+                    add.push((pi, engine::models::Bx { at: [x - 2.5, y, back], size: [5, 14, 1], turn: [0.0; 3], uv: [0, 0] }, [206, 150, 72], 0));
+                    add.push((pi, engine::models::Bx { at: [x + side * 2.5 - 0.5, y - 1.0, back - 0.27], size: [1, 16, 1], turn: [0.0; 3], uv: [0, 0] }, [150, 156, 164], 2));
+                }
+            }
+            add.push((pi, engine::models::Bx { at: [mid - 2.0, b.at[1] + 4.0, z - 0.41], size: [4, 12, 1], turn: [0.0; 3], uv: [0, 0] }, [104, 116, 130], 3));
+            trimmed.push(from..add.len());
+            continue;
+        }
         if k == 4 && d.steam.is_none() {
             let from = add.len();
             straps(&model, &mut add);

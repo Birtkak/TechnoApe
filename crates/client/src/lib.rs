@@ -960,7 +960,16 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     el.set_control_flow(ControlFlow::Poll);
     let lines_on = run == "play" && args.s("lines", "") == "stdin";
     let (acts, creative, shot) = (parse_acts(&args.s("acts", "")), run != "play", args.0.get("shot").cloned());
-    let time0 = args.get("time", if run == "orbit" { orbit_start(&world) } else { 0.0 });
+    // stops=file: one load, a picture at each of its lines (`bench::Stop`); the first line's place before anything reads `args`
+    let stops = args.0.get("stops").map(|f| bench::stops(&std::fs::read_to_string(f).unwrap_or_else(|e| panic!("stops={f}: {e}")))).unwrap_or_default();
+    if let Some(s) = stops.front() {
+        s.put(&mut args);
+        args.0.entry("shot".into()).or_insert_with(|| "out/stops.png".into());
+    }
+    let begin = args.get("time", 0.0);
+    bench::over(&world, &mut args, begin);
+    let time0 = args.0.get("sun").and_then(|d| d.parse().ok()).map_or_else(|| args.get("time", if run == "orbit" { orbit_start(&world) } else { 0.0 }), |d| bench::sun_time(&world, &args, d));
+    bench::over(&world, &mut args, time0);
     let server_at = args.0.get("connect").map_or("on this machine".to_string(), |a| a.clone());
     // effects play in play and their own benchmark; elsewhere only with fx=1, so pictures repeat (ADR 0031)
     let fx = {
@@ -1013,6 +1022,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     let splash: Option<Option<Instant>> = (args.get("splash", 0) == 1).then_some(None);
     let mut app = App {
         time0,
+        stops,
         args,
         gpu: None,
         rt: None,

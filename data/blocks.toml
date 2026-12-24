@@ -9533,6 +9533,107 @@ size = 2
 amount = 0.35
 contrast = 0.6
 
+# The ground of Saturn's moons ([draft], ids 3700 to 3799; bake/titan.rs, saturn.rs). Soot sand: grains of the tar that sunlight makes
+# of the methane high in Titan's air; they fall, stick together, and the wind heaps them into dunes.
+[[block]]
+id = 3700
+name = "soot sand"
+tip = ["Tar grains from Titan's haze", "Cracks into plastic"]
+density = 1000
+hardness = 0.6
+tool = "shovel"
+loose = true
+falls = true
+sound = "dust"
+colour = [0.30, 0.19, 0.11]
+pattern = "speckle"
+colour2 = [0.21, 0.13, 0.08]
+colour3 = [0.42, 0.27, 0.14]
+size = 1
+amount = 0.3
+
+# Soot crust: the same tar as it fell, damp with methane and set, Titan's orange ground.
+[[block]]
+id = 3701
+name = "soot crust"
+density = 1000
+hardness = 0.9
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.62, 0.41, 0.19]
+pattern = "speckle"
+colour2 = [0.50, 0.32, 0.15]
+colour3 = [0.74, 0.53, 0.28]
+size = 2
+amount = 0.35
+contrast = 0.7
+
+# Stained ice: water ice at -179 C, as hard as rock, yellowed by the haze: Titan's bedrock and her pebbles.
+[[block]]
+id = 3702
+name = "stained ice"
+density = 940
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.74, 0.62, 0.45]
+pattern = "speckle"
+colour2 = [0.60, 0.48, 0.33]
+colour3 = [0.88, 0.80, 0.66]
+size = 3
+amount = 0.35
+contrast = 0.6
+
+# Lake crust: what a drying methane lake leaves round its shore, a pale rim as salt round a salt lake.
+[[block]]
+id = 3703
+name = "lake crust"
+density = 1100
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "dust"
+colour = [0.84, 0.74, 0.56]
+pattern = "speckle"
+colour2 = [0.72, 0.60, 0.42]
+colour3 = [0.94, 0.88, 0.74]
+size = 2
+amount = 0.3
+contrast = 0.5
+
+# The methane pump: a steel box with its hose over the side. Where a face of it touches a methane lake it fills empty tanks, by wire
+# (data/recipes.toml `stands`, data/power.toml).
+[[block]]
+id = 3720
+name = "methane pump"
+model = "methane pump"
+tip = ["Fills empty tanks with liquid methane", "yellow: One side must touch a methane lake"]
+window = "crucible"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.78, 0.52, 0.22]
+colour2 = [0.40, 0.42, 0.45]
+pattern = "bricks"
+
+# The plume catcher: a cold hood on a geyser's mouth that the jet's ice sticks to. The jet itself drives it, no wire.
+[[block]]
+id = 3721
+name = "plume catcher"
+model = "plume catcher"
+tip = ["Fills empty tanks with water from an ice jet", "yellow: Must stand on a geyser's mouth, needs no power"]
+window = "crucible"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.70, 0.80, 0.88]
+colour2 = [0.36, 0.44, 0.52]
+pattern = "bricks"
+
 # The geyser turbine ([draft], ids 3810 on are the machines of Neptune's and Uranus's moons): set in a geyser's mouth it turns by the gas,
 # day and night (`server::geysers`).
 [[block]]
@@ -9564,3 +9665,106 @@ colour = [0.59, 0.82, 0.75]
 colour2 = [0.73, 0.44, 0.27]
 pattern = "rings"
 metal = 0.5
+
+# The ground of Pluto, Charon, Ceres and Mars's moons ([draft], ids 3950 to 3999; bake/dwarfs.rs, bake/rubble.rs). Red tholin: tar
+# the sun makes of methane, fallen as dust over what lies there.
+[[block]]
+id = 3950
+name = "red tholin"
+tip = ["Red tar dust: methane, baked by the sun"]
+density = 700
+hardness = 0.4
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.42, 0.22, 0.16]
+pattern = "speckle"
+colour2 = [0.30, 0.14, 0.11]
+colour3 = [0.56, 0.34, 0.25]
+size = 1
+amount = 0.3
+
+# Methane ice, Pluto's own resource: melted into a tank it is a rocket's fuel (data/recipes.toml).
+[[block]]
+id = 3951
+name = "methane ice"
+tip = ["Frozen methane, in blades taller than a house", "blue: Melt it into a tank for rocket fuel"]
+density = 500
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.86, 0.82, 0.70]
+pattern = "speckle"
+colour2 = [0.76, 0.78, 0.72]
+colour3 = [0.95, 0.93, 0.86]
+size = 3
+amount = 0.35
+contrast = 0.5
+
+# Dark clay: rock dust that ice water once turned to clay, black with carbon.
+[[block]]
+id = 3952
+name = "dark clay"
+density = 1300
+hardness = 0.6
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.27, 0.26, 0.25]
+pattern = "speckle"
+colour2 = [0.19, 0.18, 0.18]
+colour3 = [0.38, 0.37, 0.36]
+size = 2
+amount = 0.35
+
+# White soda: sodium carbonate, dried out of the brine that came up from under Ceres.
+[[block]]
+id = 3953
+name = "white soda"
+tip = ["Salt that brine from under Ceres left behind", "blue: Melts sand to glass at 1000 C"]
+density = 1600
+hardness = 0.8
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.92, 0.92, 0.89]
+pattern = "speckle"
+colour2 = [0.82, 0.82, 0.80]
+colour3 = [1.0, 1.0, 0.98]
+size = 2
+amount = 0.3
+contrast = 0.5
+
+# Moonlet dust: what a million small impacts have made of wet rock.
+[[block]]
+id = 3954
+name = "moonlet dust"
+density = 1100
+hardness = 0.4
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.42, 0.37, 0.33]
+pattern = "speckle"
+colour2 = [0.32, 0.28, 0.25]
+colour3 = [0.53, 0.48, 0.43]
+size = 1
+amount = 0.3
+
+# Wet rock: carbonaceous chondrite, a tenth of it water held in its clay. Heated, it lets the water go (data/recipes.toml).
+[[block]]
+id = 3955
+name = "wet rock"
+tip = ["Black rock with water locked in it", "blue: Heat it for water, close to Mars and Ceres"]
+density = 2000
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.22, 0.21, 0.20]
+pattern = "speckle"
+colour2 = [0.14, 0.13, 0.13]
+colour3 = [0.46, 0.42, 0.38]
+size = 2
+amount = 0.25
