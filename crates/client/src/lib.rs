@@ -192,7 +192,10 @@ impl ApplicationHandler for App {
             window.set_cursor_visible(false);
         }
         let cap: u32 = self.args.get("quad_cap_m", QUAD_CAP_M) * 1_000_000;
+        let t = Instant::now();
         let (gpu, rt, gi) = Gpu::new(window, &self.args, cap);
+        // (a first start after an update makes every pipeline anew)
+        eprintln!("[technoape] graphics ready in {:.1} s", t.elapsed().as_secs_f64());
         self.gpu = Some(gpu);
         self.rt = Some(rt);
         self.gi = Some(gi);
@@ -658,7 +661,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         let mut link: Link<ToServer, ToClient> = match args.0.get("connect") {
             Some(addr) => {
                 let addr = menu::server_addr(addr);
-                let link = std::net::TcpStream::connect(&addr).map_err(|e| e.to_string()).and_then(|s| net::tcp(s).map_err(|e| format!("{e:?}")));
+                let link = std::net::TcpStream::connect(&addr).map_err(|e| e.to_string()).and_then(|s| net::join(s).map_err(|e| format!("{e:?}")));
                 match link {
                     Ok(l) => l,
                     // a friend without Tailscale on clicked Multiplayer and the game closed (their crash.md, 2026-11-30)
