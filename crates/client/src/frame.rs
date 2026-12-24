@@ -900,6 +900,8 @@ impl App {
                 let half = u64::from(kept.size[2]) * u64::from(kept.size[3]) * 8;
                 enc.clear_buffer(&gpu.sk_buf, u64::from(kept.size[1]) * 8, Some(half));
             }
+            // (reset also with nothing kept, or the last list would be traced for ever)
+            gpu.queue.write_buffer(&gpu.sk_asks, 0, bytemuck::cast_slice(&[0u32, 0, 1, 1]));
         }
         // a larger TLAS, a new wind map for the plants, or a map's or wind seas' buffer that grew: bound before this frame's passes (ADR 0111)
         let swayed = self.gpu.as_mut().unwrap().take_sway();

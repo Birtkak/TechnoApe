@@ -332,6 +332,14 @@ impl App {
             models(&mut rp, &gpu.model_pipeline_one);
         }
         drop(rp);
+        // the kept shadows this picture's strewn pixels asked for, traced for the next (`sk_trace`; none asked, no groups)
+        enc.copy_buffer_to_buffer(&gpu.sk_asks, 4, &gpu.sk_args, 0, 12);
+        {
+            let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("kept shadows"), timestamp_writes: None });
+            cp.set_pipeline(&gpu.sk_pipeline);
+            cp.set_bind_group(0, &gpu.bind, &[]);
+            cp.dispatch_workgroups_indirect(&gpu.sk_args, 0);
+        }
         stamp(enc, 2);
         // the effects (ADR 0031): over the terrain into the same G-buffer, in a pass of their own to time it
         if self.fx_n > 0 {

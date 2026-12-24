@@ -27,6 +27,9 @@ pub(crate) fn scaled(n: u32, pct: u32) -> u32 {
 pub(crate) fn sk_buffer(device: &wgpu::Device) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor { label: Some("kept shadows"), size: sw() as u64 * sh() as u64 * 16, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false })
 }
+/// The pixels a frame may have their kept shadow traced for after it (shader_light.wgsl `sk_asks`), 32 bytes each; more
+/// keep what they took from beside them until it is their block's turn.
+pub(crate) const SK_ASKS: u64 = 1 << 19;
 /// The depth buffer at the scene's size.
 pub(crate) fn depth_view(device: &wgpu::Device) -> wgpu::TextureView {
     device
@@ -157,12 +160,15 @@ pub(crate) fn sea_runs(q: &[[u32; 2]]) -> Vec<SeaRun> {
         // (as vs_sea lays them: a sloped river's corners round the cell under its own, a level one's or a melt's height
         // told in 1/4096 cell, the sea's inside its cell)
         let z = (w[0] >> 12 & 63) as i32;
+        // (a cave's water, its two top bits 01, told without them; a level under the chunk's base is negative)
+        let told = |v: i32| [v >> 12, (v + 4095) >> 12];
         let [lo, hi] = match w[0] >> 28 {
             13 => [z - 2, z + 2],
-            5 | 6 | 14 => [(w[1] / 4096) as i32, w[1].div_ceil(4096) as i32],
+            5 if w[1] >> 30 == 1 => told((w[1] & 0x3fff_ffff) as i32),
+            5 | 6 | 12 | 14 => told(w[1] as i32),
             _ => [z - 1, z],
         }
-        .map(|c| c.min(100) as i8);
+        .map(|c| c.clamp(-100, 100) as i8);
         if side > big || lo < span[0] || hi > span[1] {
             big = big.max(side);
             span = [span[0].min(lo), span[1].max(hi)];
@@ -1485,6 +1491,10 @@ pub(crate) struct Gpu {
     pub(crate) lamp_cells: wgpu::Buffer,
     /// the light texels' table (ADR 0433): hashes (cleared each frame), slots, texels
     pub(crate) sk_buf: wgpu::Buffer,
+    pub(crate) sk_asks: wgpu::Buffer,
+    /// `sk_asks`' groups, copied out to run `sk_pipeline` by.
+    pub(crate) sk_args: wgpu::Buffer,
+    pub(crate) sk_pipeline: wgpu::ComputePipeline,
     pub(crate) tl_h: wgpu::Buffer,
     pub(crate) tl_idx: wgpu::Buffer,
     pub(crate) tl_ent: wgpu::Buffer,
@@ -1570,8 +1580,8 @@ const TEX_LAYERS: u32 = engine::textures::LAYERS;
 /// IDS a season). Terrain bind group: `b` the buffers: globals, quads, chunks, looks, water quads, lamps, lamp cells,
 /// effects, paintings, model quads, model pieces, globe, still faces, still paintings, far points.
 #[allow(clippy::too_many_arguments)]
-fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 20], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler, &wgpu::TextureView), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView, air: &AirTable) -> wgpu::BindGroup {
-    let [globals, quads, chunks, looks, wquads, lamps, lamp_cells, fx_buf, tex, mquads, mpieces, globe_buf, sfaces, spaint, far_buf, ecl_buf, tl_h, tl_idx, tl_ent, sk_buf] = b;
+fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 21], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler, &wgpu::TextureView), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView, air: &AirTable) -> wgpu::BindGroup {
+    let [globals, quads, chunks, looks, wquads, lamps, lamp_cells, fx_buf, tex, mquads, mpieces, globe_buf, sfaces, spaint, far_buf, ecl_buf, tl_h, tl_idx, tl_ent, sk_buf, sk_asks] = b;
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
         layout: bgl,
@@ -1607,6 +1617,7 @@ fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buff
             wgpu::BindGroupEntry { binding: 30, resource: tl_idx.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 31, resource: tl_ent.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 32, resource: sk_buf.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 33, resource: sk_asks.as_entire_binding() },
         ],
     })
 }
@@ -1762,7 +1773,7 @@ impl Gpu {
 
     /// The terrain's bind group again with a new TLAS (rt.rs `grew`, ADR 0111).
     pub(crate) fn rebind(&mut self, tlas: &wgpu::Tlas) {
-        let b = [&self.globals, &self.quads, &self.chunks, &self.looks, &self.wquads, &self.lamps, &self.lamp_cells, &self.fx_buf, &self.tex, &self.mquads, &self.mpieces, &self.globe_buf, &self.sfaces, &self.spaint, &self.far_buf, &self.ecl_buf, &self.tl_h, &self.tl_idx, &self.tl_ent, &self.sk_buf];
+        let b = [&self.globals, &self.quads, &self.chunks, &self.looks, &self.wquads, &self.lamps, &self.lamp_cells, &self.fx_buf, &self.tex, &self.mquads, &self.mpieces, &self.globe_buf, &self.sfaces, &self.spaint, &self.far_buf, &self.ecl_buf, &self.tl_h, &self.tl_idx, &self.tl_ent, &self.sk_buf, &self.sk_asks];
         self.bind = main_bind(&self.device, &self.bgl, b, tlas, (&self.sky_view, &self.sky_samp, &self.cloud_noise), &self.warp_view, (&self.sway_view, &self.sway_samp), &self.waves_view, &self.air);
     }
 }
@@ -2171,6 +2182,8 @@ impl Gpu {
         let tl_idx = buf("light texels' slots", TL_SLOTS as u64 * 4, U::STORAGE);
         let tl_ent = buf("light texels", (TL_TEXELS * TL_ENT_BYTES) as u64, U::STORAGE);
         let sk_buf = sk_buffer(&device);
+        let sk_asks = buf("shadows to trace", 16 + SK_ASKS * 32, U::STORAGE | U::COPY_DST | U::COPY_SRC);
+        let sk_args = buf("shadows' groups", 12, U::INDIRECT | U::COPY_DST);
         // the draws, in the regions IND_SEA .. IND_FLUFF
         let indirect = buf("indirect", IND_FLUFF + MAX_CHUNKS as u64 * 20, U::INDIRECT | U::COPY_DST | U::STORAGE);
         // the terrain's quads are drawn indexed (ADR 0103): quad q's corners are vertices 4q .. 4q + 3 (shader.wgsl
@@ -2374,11 +2387,12 @@ impl Gpu {
                 rw(31),
                 // the sun's shadows kept between frames (shader_light.wgsl `sk_find`)
                 rw(32),
+                rw(33),
             ],
         });
         let air = AirTable::new(&device, pc);
         let rt = rt::Rt::new(&device, &shader, &globals, &quads, &sfaces, &warp_view, MAX_CHUNKS as u32, pc);
-        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint, &far_buf, &ecl_buf, &tl_h, &tl_idx, &tl_ent, &sk_buf], &rt.tlas, (&sky_view, &sky_samp, &cloud_noise), &warp_view, (&sway_view, &sway_samp), &waves_view, &air);
+        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint, &far_buf, &ecl_buf, &tl_h, &tl_idx, &tl_ent, &sk_buf, &sk_asks], &rt.tlas, (&sky_view, &sky_samp, &cloud_noise), &warp_view, (&sway_view, &sway_samp), &waves_view, &air);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
             bind_group_layouts: &[Some(&bgl)],
@@ -2685,6 +2699,14 @@ impl Gpu {
         let fsr = Default::default();
         let dlss = crate::dlss::Kept::new(&adapter);
         gi.set_rebuild(&maker, &queue, &depth, up.as_ref(), &fsr, &dlss, pc);
+        let sk_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("sk_trace"),
+            layout: Some(&layout),
+            module: &shader,
+            entry_point: Some("sk_trace"),
+            compilation_options: Default::default(),
+            cache: pc,
+        });
         let sea_cull = crate::sea_cull::SeaCull::new(&device, &shader, &bgl, pc, &indirect, &depth);
         if let Some(p) = &pipes {
             p.save();
@@ -2755,6 +2777,9 @@ impl Gpu {
             lamps,
             lamp_cells,
             sk_buf,
+            sk_asks,
+            sk_args,
+            sk_pipeline,
             tl_h,
             tl_idx,
             tl_ent,
@@ -3018,6 +3043,25 @@ mod sea_grid_tests {
         }
         assert_eq!(runs.len(), 4, "only where the largest grows: {runs:?}");
         assert_eq!(sea_big(&sea_runs(&[]), 0), 1);
+    }
+
+    /// The heights a mesh's water is hidden by (`sea_cull.rs`): each kind's as vs_sea lays it, from any quad on.
+    #[test]
+    fn a_meshs_water_lies_in_its_span() {
+        let of = |kind: u32, z: u32, level: u32| [[kind << 28 | z << 12, level]];
+        for (q, span) in [
+            (of(0, 7, 0), [6, 7]),
+            (of(5, 0, 9 * 4096 + 1), [9, 10]),
+            (of(5, 0, 1 << 30 | 9 * 4096), [9, 9]),
+            (of(5, 0, -4097i32 as u32), [-2, -1]),
+            (of(12, 0, 3 * 4096 + 5), [3, 4]),
+            (of(13, 5, 0), [3, 7]),
+        ] {
+            assert_eq!(sea_span(&sea_runs(&q), 0), span, "{q:x?}");
+        }
+        let two = sea_runs(&[of(0, 30, 0)[0], of(0, 7, 0)[0]]);
+        assert_eq!((sea_span(&two, 0), sea_span(&two, 1)), ([6, 30], [6, 7]));
+        assert_eq!(sea_span(&[], 0), [0, 33], "not known: all of the chunk");
     }
 
     #[test]

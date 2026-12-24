@@ -299,6 +299,11 @@ impl Loaded {
         (s, lay, [a.min(b), a.max(b)])
     }
 
+    /// A ball that holds it whatever its clips do, in its cell's metres: round it at rest, three times as wide and 2 m more.
+    fn reach(&self) -> (Vec3, f32) {
+        ((self.bounds[0] + self.bounds[1]) * 0.5, self.bounds[0].distance(self.bounds[1]) * 1.5 + 2.0)
+    }
+
     /// The size of its cell in a hand, m: its file's, or `ITEM_M`, less for a model of several blocks (a chip fab, 4 m wide, filled the
     /// view: bugs/2026-12-23_19-45-05).
     fn hand_m(&self) -> f32 {
@@ -3382,17 +3387,17 @@ impl Models {
                 continue;
             }
             let (l, parts) = &self.list[m];
-            // those in the view: past it nothing of them shows (no ray meets a piece). A sphere round the model at rest,
-            // three times as wide and 2 m more for what its clips turn and move
-            let (mid, wide) = ((l.bounds[0] + l.bounds[1]) * 0.5, l.bounds[0].distance(l.bounds[1]) * 1.5);
+            // those in the view: past it nothing of them shows (no ray meets a piece)
+            let (mid, reach) = l.reach();
             let seen: Vec<bool> = list
                 .iter()
                 .enumerate()
                 .map(|(k, (_, _, x, _, s))| {
                     let x = *x * about_floor(*s);
                     let long = x.x_axis.length().max(x.y_axis.length()).max(x.z_axis.length());
-                    let (c, r) = (x.transform_point3(mid), (wide + 2.0) * long);
-                    [held, held_off].contains(&Some((m, k))) || self.planes.is_none_or(|v| v.iter().all(|p| p.truncate().dot(c) + p.w >= -r))
+                    let (c, r) = (x.transform_point3(mid), reach * long);
+                    // (nor one with a pose of its own, a fallen body: it may lie anywhere)
+                    [held, held_off].contains(&Some((m, k))) || rag_poses.contains_key(&(m, k)) || self.planes.is_none_or(|v| v.iter().all(|p| p.truncate().dot(c) + p.w >= -r))
                 })
                 .collect();
             // the bare arm: its part and the parts hung from it, at rest
@@ -5326,6 +5331,22 @@ want {want:?}");
                     }
                     if name == "step gear" && LINKS[k].0 == "link+z" {
                         assert_eq!(Some(d), engine::shaft::axis(id), "{row}: its arrow points to its fast end");
+                    }
+                }
+            }
+        }
+    }
+
+    /// No clip carries a part out of the ball its model is left out of the view by.
+    #[test]
+    fn every_clip_stays_in_its_models_reach() {
+        for (l, _) in &all_shipped().list {
+            let (mid, r) = l.reach();
+            for c in l.model.clips.iter().map(|c| Some(c.name.as_str())).chain([None]) {
+                for t in 0..40 {
+                    for (at, u, v, ..) in crate::guide::posed_quads(l, c, t as f32 * 0.13, true) {
+                        let far = [at, at + u, at + v, at + u + v].map(|p| p.distance(mid)).into_iter().fold(0.0, f32::max);
+                        assert!(far <= r, "{} in {c:?}: {far} m of {r}", l.name);
                     }
                 }
             }

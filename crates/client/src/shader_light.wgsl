@@ -219,14 +219,20 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
     let kept = sk_find(p, sd);
     sk_tag = 0u;
     if (kept != 0u) {
+        sk_p = p;
+        sk_n = n;
+        sk_body = body;
         sk_word = (kept & 0xfffffffu) | (g.sk.z << 28u);
         ray_tint = unpack4x8unorm(kept).rgb;
         return f32((kept >> 24u) & 15u) * 0.125;
     }
     // (in eighths: Fine shadows' eight rays, kept as traced; soft's quarters and sharp's whole are eighths too)
     let v = sun_rays(p, n, sd, ar, body);
-    sk_word = (pack4x8unorm(vec4f(ray_tint, 0.0)) & 0xffffffu) | (u32(round(v * 8.0)) << 24u) | (g.sk.z << 28u);
+    sk_word = sk_pack(v);
     return v;
+}
+fn sk_pack(v: f32) -> u32 {
+    return (pack4x8unorm(vec4f(ray_tint, 0.0)) & 0xffffffu) | (u32(round(v * 8.0)) << 24u) | (g.sk.z << 28u);
 }
 
 // ---- the sun's shadows kept between frames ----
@@ -237,6 +243,10 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
 // pixels missed one by one among swaying leaves cost all that was gained).
 // What moves or was just built (a player, an edited chunk: `g.sk_balls`) has its shade traced every frame.
 // A plant's pixel asks by its plane (`still_tag`), loose at any distance, as it sways.
+// A loose pixel of an entry point that keeps (`sk_late`) never traces where last frame has anything near it: it takes that
+// for this frame, its own answer of before or a neighbour's, and has its rays put on a list (`sk_asks`) that `sk_trace`
+// goes through after the picture, for the next one. Those pixels lie strewn, one or two in most groups of 32, and each
+// held up its whole group: most of what the plants' light cost.
 // sk_buf: two halves, last frame's and this one's, a pixel each: the tag (`sk_hash`); then the tint (24 bits), the sun's
 // share in eighths (4) and the frame's stamp (4). The half a frame writes is cleared first (frame.rs), so what it does
 // not draw (the sky, models, water) holds no answer of an older frame
@@ -248,8 +258,21 @@ var<private> sk_at: vec3f;
 var<private> sk_turn: bool = false;
 var<private> sk_loose: bool = false;
 var<private> sk_word: u32 = 0u;
+// set by the entry points that end in `sk_keep`; and whether this pixel's rays go on the list, from where
+var<private> sk_late: bool = false;
+var<private> sk_want: bool = false;
+var<private> sk_p: vec3f;
+var<private> sk_n: vec3f;
+var<private> sk_body: u32;
+// (px: where in sk_buf its answer goes; how: its body, `sun_soft` and `still_skip` in 255ths, a byte each)
+struct SkAsk { p: vec3f, n: u32, px: u32, how: u32, _a: u32, _b: u32 };
+// how many ask (more than the list holds keep what they took), and the groups `sk_trace` is run in (gpu.rs `SK_ASKS`)
+struct SkAsks { n: atomic<u32>, x: atomic<u32>, y: u32, z: u32, at: array<SkAsk> };
+@group(0) @binding(33) var<storage, read_write> sk_asks: SkAsks;
 fn sk_find(p: vec3f, sd: vec3f) -> u32 {
-    if (sk_turn || g.sk.x <= 1u) { return 0u; }
+    let late = sk_late && sk_loose;
+    if (sk_turn && !late || g.sk.x <= 1u) { return 0u; }
+    sk_want = sk_turn;
     let c = g.sk_vp * vec4f(sk_at, 1.0);
     if (c.w <= 0.0) { return 0u; }
     let q = vec2i(floor(vec2f(c.x / c.w + 1.0, 1.0 - c.y / c.w) * 0.5 * vec2f(g.sk_size.zw)));
@@ -267,12 +290,22 @@ fn sk_find(p: vec3f, sd: vec3f) -> u32 {
             had = (e.y >> 28u) == g.sk.y && (e.x >> 24u) == (sk_tag >> 24u);
         }
     }
+    // (none of its own: whatever the nearest that has one saw of the sun)
+    for (var k = 0u; k < 9u && !had && late; k++) {
+        let w = array<u32, 4>(1u, 0xffffffffu, g.sk_size.z, 0u - g.sk_size.z)[k & 3u];
+        e = sk_buf[min(at + select(w * (1u + (k - 1u) / 4u), 0u, k == 0u), arrayLength(&sk_buf) - 1u)];
+        had = (e.y >> 28u) == g.sk.y;
+        sk_want = true;
+    }
     if (!had) { return 0u; }
     for (var k = 0u; k < 8u && g.sk_balls[k].w > 0.0; k++) {
         let v = g.sk_balls[k].xyz - p;
         let t = max(dot(v, sd), 0.0);
         let o = v - sd * t;
-        if (dot(o, o) < g.sk_balls[k].w * g.sk_balls[k].w) { return 0u; }
+        if (dot(o, o) < g.sk_balls[k].w * g.sk_balls[k].w) {
+            if (!late) { return 0u; }
+            sk_want = true;
+        }
     }
     return e.y;
 }
@@ -299,7 +332,25 @@ fn sk_hash(gs: vec3f, f: u32) -> u32 {
 fn sk_keep(clip: vec4f, tag: u32) {
     if (g.sk.x == 0u || sk_word == 0u) { return; }
     let q = vec2u(clip.xy);
-    sk_buf[g.sk_size.y + q.y * g.sk_size.z + q.x] = vec2u(tag, sk_word);
+    let px = g.sk_size.y + q.y * g.sk_size.z + q.x;
+    sk_buf[px] = vec2u(tag, sk_word);
+    if (!sk_want) { return; }
+    let k = atomicAdd(&sk_asks.n, 1u);
+    if (k >= arrayLength(&sk_asks.at)) { return; }
+    let how = vec2u(round(vec2f(sun_soft, still_skip) * 255.0));
+    sk_asks.at[k] = SkAsk(sk_p, gb_pack(sk_n, 0.0).x, px, sk_body | (how.x << 8u) | (how.y << 16u), 0u, 0u);
+    atomicMax(&sk_asks.x, k / 64u + 1u);
+}
+// the listed rays, side by side
+@compute @workgroup_size(64)
+fn sk_trace(@builtin(global_invocation_id) id: vec3u) {
+    if (id.x >= min(atomicLoad(&sk_asks.n), arrayLength(&sk_asks.at))) { return; }
+    let a = sk_asks.at[id.x];
+    sun_soft = f32((a.how >> 8u) & 255u) / 255.0;
+    still_skip = f32((a.how >> 16u) & 255u) / 255.0;
+    let to = g.sun_pos.xyz - a.p;
+    let v = sun_rays(a.p, gb_normal(a.n), normalize(to), g.sun_pos.w / length(to), a.how & 255u);
+    sk_buf[a.px].y = sk_pack(v);
 }
 // ---- end of the kept shadows ----
 
