@@ -1910,7 +1910,7 @@ fn bars(pa: f64) -> String {
 fn sightsee(c: &mut Client, world: &World) {
     match world.deep_at(c.phys.pos) {
         Some(air) => deeper(&mut c.deep, world, &air, None).into_iter().for_each(|line| {
-            c.link.send(ToClient::Chat(line));
+            c.tell(Notice::told(Tone::Info, "deep", &line));
         }),
         None => c.deep = None,
     }

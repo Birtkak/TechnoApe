@@ -61,7 +61,7 @@ impl Server {
         for c in &mut self.clients {
             let at = self.world.valley_at(c.phys.pos);
             if at.is_some() && at != c.valley && !c.spectator {
-                c.tell(Notice::new(Tone::Care, "flood", "A river floods this valley at times", "Build outside its blue dots on the map"));
+                c.tell(Notice::new(Tone::Care, "flood:area", "A river floods this valley at times", "Build outside its blue dots on the map"));
             }
             c.valley = at;
         }

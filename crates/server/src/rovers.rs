@@ -18,6 +18,8 @@ const LOOK: u64 = 20;
 const SURE: u64 = 4 * TICK_HZ as u64;
 /// A driver who says nothing this many ticks has let go of the wheel.
 const SILENT: u64 = 20;
+/// The most a wave lifts a boat between two words of its driver, m.
+const WAVE_M: f64 = 2.0;
 /// How near a player must be for a boat nobody drives to ride the waves, m.
 const AFLOAT_M: f64 = 200.0;
 /// This many ticks unmoved it rests.
@@ -259,7 +261,7 @@ impl Server {
                 // (nor is a boat lifted and let down by waves)
                 let boat = !row.rolls && row.hold.is_none();
                 let far = if boat { side } else if swims { went.length() } else if row.rolls { side.hypot(went.dot(up).max(0.0)) } else { side * (depths::FAST / depths::DRAGS) + went.dot(up).max(0.0) * 50.0 };
-                let held = || boat || swims || !row.rolls && went.dot(up) < 0.0 || went.dot(up) < 0.05 || [0.3, 1.3, 2.3].iter().any(|d| BLOCKS.solid(self.world.block(self.world.block_at(at.pos - up * *d))));
+                let held = || boat && went.dot(up) < WAVE_M || swims || !row.rolls && went.dot(up) < 0.0 || went.dot(up) < 0.05 || [0.3, 1.3, 2.3].iter().any(|d| BLOCKS.solid(self.world.block(self.world.block_at(at.pos - up * *d))));
                 if at.sound() && far <= r.allow && held() && self.world.frame_at(at.pos) == self.world.frame_at(r.at.pos) && (row.clear)(&self.world, r.at.pos, at.pos) {
                     r.allow -= far;
                     r.battery = (r.battery - if row.rolls || swims { far } else { side }).max(0.0);

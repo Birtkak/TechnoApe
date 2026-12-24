@@ -143,6 +143,8 @@ struct Done {
     clear: usize,
     dropped: usize,
     blocked: usize,
+    /// Cells the robots of the player drone it was laid out through do not reach.
+    far: usize,
     need: BTreeMap<u16, u32>,
     before: Act,
 }
@@ -175,7 +177,6 @@ impl Server {
     }
 
     /// Told to client i: what happened, and what to do about it.
-    // shortcut: a line of chat until the cards of the thread "Make every system clear" are in (`engine::notice`)
     fn plan_says(&self, i: usize, title: &str, line: &str) {
         self.clients[i].tell(Notice::new(Tone::Care, "blueprint", title, line));
     }
@@ -345,6 +346,10 @@ impl Server {
         let mut d = Done::default();
         let mut quick = Vec::new();
         for (b, g) in cells {
+            if !self.avatar_reaches(i, b) {
+                d.far += 1;
+                continue;
+            }
             if !self.exists(b) || self.world.closed_floor(b) {
                 d.blocked += 1;
                 continue;
@@ -445,6 +450,11 @@ impl Server {
             if undo { h.undo.push(act) } else { h.redo.push(act) }
             return self.plan_says(i, "Too much is laid out", "Let robots build some of it first.");
         }
+        if act.cells.iter().any(|c| !self.avatar_reaches(i, c.0)) {
+            let h = self.bots.marks.hands.entry(id).or_default();
+            if undo { h.undo.push(act) } else { h.redo.push(act) }
+            return self.plan_says(i, "Some of it is out of robot coverage", "Leave the drone, or fly nearer first");
+        }
         // (a cell someone changed since is left as it is now)
         let cells: Vec<(Block, Goal)> = act.cells.into_iter().filter(|(b, _, to)| self.goal_of(*b).block == *to).map(|(b, g, _)| (b, g)).collect();
         let at: std::collections::HashSet<Block> = cells.iter().map(|c| c.0).collect();
@@ -518,9 +528,11 @@ impl Server {
 
     /// Tells client i what came of what it laid out, and keeps it to be taken back.
     fn report(&mut self, i: usize, d: Done, what: &str) {
-        let (n, blocked) = (d.laid.len(), d.blocked);
+        let (n, blocked, far) = (d.laid.len(), d.blocked, d.far);
         let missing = if self.clients[i].creative { BTreeMap::new() } else { self.missing(i, d.need, &d.laid) };
-        let line = if blocked > 0 {
+        let line = if far > 0 {
+            format!("{far} are out of robot coverage.")
+        } else if blocked > 0 {
             format!("{blocked} in the way. Shift+click builds over them.")
         } else if !missing.is_empty() {
             format!("Missing: {}", short(&missing))
@@ -529,6 +541,8 @@ impl Server {
         };
         // (a single ghost that went down is seen: nothing is said)
         if n == 1 && (blocked > 0 || missing.is_empty()) && what == "laid out" {
+        } else if n == 0 && far > 0 {
+            self.plan_says(i, "Out of robot coverage", "Build a robot station nearer first");
         } else if n == 0 && blocked > 0 {
             self.plan_says(i, "Something is in the way", "Shift+click builds over it. Rock has to be dug.");
         } else if n == 0 {
