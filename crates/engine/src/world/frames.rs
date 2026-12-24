@@ -155,6 +155,7 @@ impl World {
             time: 0.0,
             edits: FxMap::default(),
             edit_count: 0,
+            edit_log: Default::default(),
             touched: Default::default(),
             lights: FxMap::default(),
             lights_rev: 0,

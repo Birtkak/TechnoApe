@@ -1034,6 +1034,8 @@ pub struct World {
     /// Edits bucketed by level 0 chunk; value = material that replaces the generated one.
     pub edits: FxMap<Key, FxMap<IVec3, u16>>,
     pub edit_count: usize,
+    /// The cells last edited and how many edits there were in all (`edited_since`).
+    pub(crate) edit_log: (u64, std::collections::VecDeque<Block>),
     /// The chunks whose edits changed since the server's last save took them (incremental saves, ADR 0466): only
     /// those regions are written again.
     pub touched: std::collections::HashSet<Key, BuildHasherDefault<Fx>>,
