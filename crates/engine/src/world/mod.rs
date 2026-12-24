@@ -1134,9 +1134,10 @@ pub enum Source {
 fn far_counts(reg: &crate::blocks::Registry, m: u16) -> bool {
     reg.opaque(m) && reg.get(m).is_none_or(|d| d.model.is_none())
 }
-/// Whether an edit at a far cell's middle shows there, as before ADR 0109: a dig or any block but a model.
+/// Whether an edit at a far cell's middle shows there, as before ADR 0109: a dig or any block but a model, or a lamp (it would be a white cube
+/// as wide as the cell; lava, no solid, does show).
 fn far_mid(reg: &crate::blocks::Registry, m: u16) -> bool {
-    m == AIR || reg.get(m).is_none_or(|d| d.model.is_none())
+    m == AIR || reg.get(m).is_none_or(|d| d.model.is_none() && !(d.solid && d.light != [0.0; 3]))
 }
 
 /// The block each edited cell of one chunk shows, shared with the mesh jobs that read it (copied on write).
