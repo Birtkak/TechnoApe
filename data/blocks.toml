@@ -2946,6 +2946,7 @@ metal = 0.6
 [[block]]
 id = 373
 name = "boiler casing"
+grain = true
 hardness = 4.0
 tool = "pick"
 loose = true
