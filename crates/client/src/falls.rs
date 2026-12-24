@@ -21,13 +21,33 @@ pub struct Falls {
     /// The tiles drawn, or asked for (false).
     tiles: BTreeMap<Col, bool>,
     asked: Option<mpsc::Receiver<Vec<(Col, Surfaces)>>>,
+    /// Its ground changed (`ground_changed`).
+    stale: bool,
     /// The nearest fall: how far off, m, and how high.
     pub near: Option<(f64, f64)>,
 }
 
 impl Falls {
+    /// The home's ground changed under a scar or a melt: every fall is looked for again.
+    pub fn ground_changed(&mut self) {
+        self.stale = true;
+    }
+
+    fn hide(&self, world: &World, t: Col, water: &mut WaterMesh, streamer: &mut Streamer, now: f32) {
+        streamer.falls.remove(&t);
+        water.hide_fall(world, t, now);
+        streamer.touch_tile(world, t);
+    }
+
     /// Once a frame, `eye` in the home body's frame (None: elsewhere, nothing new is asked for).
     pub fn step(&mut self, world: &World, eye: Option<DVec3>, water: &mut WaterMesh, streamer: &mut Streamer, now: f32) {
+        if self.stale {
+            // one of its tiles a frame would leave water hanging in a new crater
+            for t in std::mem::take(&mut self.tiles).into_iter().filter(|t| t.1).map(|t| t.0) {
+                self.hide(world, t, water, streamer, now);
+            }
+            *self = Falls::default();
+        }
         if self.sites.is_none() {
             if self.finding.is_none() && world.loaded(0) {
                 let (tx, rx) = mpsc::channel();
@@ -36,6 +56,9 @@ impl Falls {
                 self.finding = Some(rx);
             }
             self.sites = self.finding.as_ref().and_then(|rx| rx.try_recv().ok());
+            if self.sites.is_some() {
+                self.finding = None;
+            }
         }
         let Some(sites) = &self.sites else { return };
         self.near = eye.and_then(|e| sites.iter().map(|s| ((s.at - e).length(), s.high)).min_by(|a, b| a.0.total_cmp(&b.0)));
@@ -54,9 +77,7 @@ impl Falls {
         let keep: std::collections::BTreeSet<Col> = within(FAR).flat_map(|s| s.tiles.iter().copied()).collect();
         if let Some(t) = self.tiles.keys().copied().find(|t| !keep.contains(t)) {
             if self.tiles.remove(&t) == Some(true) {
-                streamer.falls.remove(&t);
-                water.hide_fall(world, t, now);
-                streamer.touch_tile(world, t);
+                self.hide(world, t, water, streamer, now);
             }
         }
         if self.asked.is_none() {
@@ -103,8 +124,11 @@ mod tests {
         // (a sheet hangs from the lip to the pool)
         let away = at * ((at.length() + 1000.0) / at.length());
         for _ in 0..f.tiles.len() + 1 {
+            let t0 = std::time::Instant::now();
             f.step(&world, Some(away), &mut water, &mut s, 1.0);
+            worst = worst.max(t0.elapsed().as_secs_f64() * 1e3);
         }
+        println!("gone again, the longest frame {worst:.2} ms");
         assert!(f.tiles.is_empty() && s.falls.is_empty() && water.all.is_empty());
     }
 }

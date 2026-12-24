@@ -151,7 +151,8 @@ impl Map {
     }
     /// The map of version 25, before its rivers fell in falls: the worlds of generation 37.
     pub fn bake_v25(seed: i32, n: i32) -> Map {
-        let mut m = Map::bake(seed, n);
+        // (the same land as 26: its map read back and relabelled, never baked twice)
+        let mut m = Map::from_bytes(&get(seed, n).to_bytes()).expect("a map of this version reads back");
         m.version = BEFORE_FALLS;
         m.finish(&m.to_bytes());
         m
@@ -920,8 +921,7 @@ pub fn for_hash(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
     if let Some(m) = find(seed, n, Some(hash)) {
         return Some(m);
     }
-    let f = flat(seed, n);
-    if f.hash == hash {
+    if let Some(f) = (18..=VERSION).rev().map(|v| flat_as(seed, n, v)).find(|f| f.hash == hash) {
         return Some(f);
     }
     if let Some(b) = try_version(seed, n, hash, "bake", Map::bake) {
@@ -1022,6 +1022,17 @@ pub(crate) fn kept_for_tests(name: &str, bake: impl FnOnce() -> Map) -> Map {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A flat world's save names its map by a hash its version is in: one made under any version still finds it, and today's
+    /// stays that of the flat worlds made before the rivers fell.
+    #[test]
+    fn a_flat_worlds_map_is_found_whatever_version_it_was_made_under() {
+        assert_eq!(flat(7, 768).version, 25);
+        for v in 18..=VERSION {
+            let hash = flat_as(7, 768, v).hash;
+            assert!(for_hash(7, 768, hash).is_some_and(|m| m.flat && m.hash == hash), "version {v}");
+        }
+    }
 
     /// A load's parts map into the window set around them, and the bar never falls: caves' walks report inside the
     /// body's window (loading bar, bugs/2026-12-06: stuck on 0).
@@ -1489,19 +1500,25 @@ mod probe {
 /// Flat Terra (`world::FLAT`): every cell `FLAT_M` over sea, grassland on basin rock, no river, lake, volcano, water
 /// table or climate; memory only (`LOADED`). shortcut: no climate, so plain air.
 pub fn flat(seed: i32, n: i32) -> Arc<Map> {
-    const KEY: u32 = u32::MAX;
-    if let Some(m) = LOADED.lock().unwrap().get(&(seed, n, KEY)).and_then(Weak::upgrade) {
+    // (its version is in its hash, which its saves name: held, as nothing of a flat map changes with `VERSION`)
+    flat_as(seed, n, BEFORE_FALLS)
+}
+
+/// The flat map with `version` in its bytes: a save made while it followed `VERSION` names that one's hash (`for_hash`).
+fn flat_as(seed: i32, n: i32, version: u32) -> Arc<Map> {
+    let key = u32::MAX - version;
+    if let Some(m) = LOADED.lock().unwrap().get(&(seed, n, key)).and_then(Weak::upgrade) {
         return m;
     }
     // (coarse: one height needs few cells, and the giant planet's would be a quarter of a gigabyte at the bake's)
     let m = (n / 32).max(4) as u32;
     let cells = 6 * (m * m) as usize;
-    let mut map = Map { version: VERSION, seed, n, m, h: vec![FLAT_M; cells], biome: vec![life::GRASSLAND; cells], rock: vec![rock::BASIN; cells], ..Map::empty() };
+    let mut map = Map { version, seed, n, m, h: vec![FLAT_M; cells], biome: vec![life::GRASSLAND; cells], rock: vec![rock::BASIN; cells], ..Map::empty() };
     map.finish(&map.to_bytes());
     map.rough = vec![0.0; cells];
     map.flat = true;
     let map = Arc::new(map);
-    LOADED.lock().unwrap().insert((seed, n, KEY), Arc::downgrade(&map));
+    LOADED.lock().unwrap().insert((seed, n, key), Arc::downgrade(&map));
     map
 }
 

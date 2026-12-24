@@ -195,6 +195,11 @@ impl Body {
             tiles.sort_unstable();
             tiles.dedup();
             let d = lip.normalize();
+            // (a crater or a melt took its river: none falls)
+            let (f, x, y) = self.locate((lip - along).normalize());
+            if self.scar_epoch() != 0 && !self.water_at(f as u8, x as i32, y as i32).is_some_and(|w| w.0 > self.first_air(self.col_height(f as u8, x as i32, y as i32)) as f64) {
+                continue;
+            }
             out.push(FallSite { at: d * (self.radius - SEA_DEPTH + g.wl[0] as f64), high: g.falls() as f64, tiles });
         }
         out

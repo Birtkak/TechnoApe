@@ -1115,12 +1115,14 @@ ADR 0591, 2026-12-23. The developer: "let's also add THE MONOLITH as described i
 The developer's call (2026-11-30, `docs/design/reactive-world.md` stage 2: waterfalls on rivers, on a cliff or a hard rock's edge).
 - **Where:** a run of at most `FALL_RUN` (5) map cells down which a river drops `FALL_DROP` (5 m) or more takes its whole drop at one
   place, its upper end: the bed goes on to a lip `LIP` (0.4) along the first stretch, falls (3 to 40 m), and goes on at the run's
-  foot through a gorge with a slope of 1 in 20, a pool under the lip. Of seed 1337 on the 4 km planet: 181 falls, 136 of 5 m or more, the highest
-  15 m, 4.5 to 12.5 m wide. A lake's outlet is left as it was (ADR 0236 stores that fall).
+  foot through a gorge with a slope of 1 in 20, a pool under the lip. Of seed 1337 on the 4 km planet: 180 falls, 132 of 5 m or more, five over
+  12 m, up to 12.5 m wide. A lake's outlet (ADR 0236 stores that fall) and the cells beside a lake are left as they were.
 - **New worlds only:** map version 26 with generation 38, one with the solar system's. A world of generation 37 or before keeps
-  version 25's rivers: nothing built beside a river moves or floods.
+  version 25's rivers: nothing built beside a river moves or floods. A flat world's map holds to version 25: its save names it by a hash the
+  version is in.
 - **Who draws it:** the client (`falls.rs`): the tiles at a lip within 320 m of the eye go to the mesh stored water uses (its sheets,
-  foam and spray) and out of the chunks; farther off the chunks' own water slopes steeply there. Nothing goes over the wire.
+  foam and spray) and out of the chunks; farther off the chunks' own water slopes steeply there. Nothing goes over the wire. A crater or melt on Terra has every fall looked for again; a fall touched by
+  somebody shows as the server tells it, also from afar.
 - **The server** knows nothing of a fall until somebody digs, builds or pours at one; then its water there is stored like any
   river's and trades with the coarse land. The lip of the highest fall of a 1 km planet dug 2 m deep: at most 42 columns stored and
   21 awake, the ledger exact, no flood, at rest within half a minute.

@@ -589,6 +589,9 @@ impl App {
                             self.melted.retain(|o| Some(o.1) != was);
                             self.melted.push((b, m));
                             self.world.set_melt(b as usize, m);
+                            if b == 0 {
+                                self.falls.ground_changed();
+                            }
                             // (a planet that cooled a step: only where its ground turns)
                             let r = self.world.bodies[b as usize].radius;
                             match was.filter(|o| o.reach == m.reach && o.stage < m.stage && m.is_whole(r) && !m.done(r)) {
@@ -605,6 +608,9 @@ impl App {
                     for (b, s) in v {
                         if (b as usize) < self.world.bodies.len() {
                             self.world.add_scar(b as usize, s);
+                            if b == 0 {
+                                self.falls.ground_changed();
+                            }
                             self.streamer.touch_region(&self.world, b, s.dir, 3.0 * s.radius + 64.0);
                             let body = &self.world.bodies[b as usize];
                             self.globe.set_scars(b as usize, body.scars(), body.melts(), body.radius);

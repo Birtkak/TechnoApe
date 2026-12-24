@@ -79,7 +79,7 @@ pub struct WaterMesh {
     /// Volcano lava-lake tiles (`Body::lava_tiles`), meshed as stored ones are; None until the home's ground is in.
     lava: Option<Vec<Col>>,
     /// The tiles of the rivers' falls near the eye (`falls::Falls`), meshed as stored ones are.
-    falls: std::collections::BTreeSet<Col>,
+    falls: std::collections::BTreeMap<Col, Surfaces>,
     /// The coarse copies of far tiles (ADR 0250, `ToClient::FarWater`), meshed: one top a cell, drawn while the tile is
     /// not held whole.
     far: FxMap<Col, Vec<WQuad>>,
@@ -127,8 +127,8 @@ impl WaterMesh {
                         }
                     }
                 }
-                match (wet, surface_in(&memo, world, &g, c)) {
-                    (true, Some((h, f, top))) => {
+                match wet.then(|| surface_in(&memo, world, &g, c)).flatten() {
+                    Some((h, f, top)) => {
                         let shown = self.surf.get(&c).map(|&(p, q, t0, _, _)| shown(p, q, t0, now));
                         self.surf.insert(c, (shown.unwrap_or(if held { f } else { h }), h, now, f, top));
                     }
@@ -143,6 +143,10 @@ impl WaterMesh {
         // a tile with as many quads as before is rewritten in place and only its range uploaded; else all is
         // rebuilt (the reference)
         let mut rebuild = false;
+        // (a fall's tile meshed again beside water that moves: its dry columns are known)
+        for s in again.iter().filter_map(|t| self.falls.get(t)) {
+            memo.borrow_mut().extend(s.iter().filter(|x| world.water.column(*x.0).is_none()));
+        }
         for t in again {
             let q = if self.shown(world, t) {
                 self.meshed += 1;
@@ -238,22 +242,23 @@ impl WaterMesh {
 
     /// Tile `t` of a river's fall is drawn from now on, `s` what generation puts in it and round it (`surfaces_round`).
     pub fn show_fall(&mut self, world: &World, t: Col, s: Surfaces, now: f32) {
-        self.falls.insert(t);
         // (a column stored since it was looked up shows what it holds)
-        let s = s.into_iter().filter(|x| world.water.column(x.0).is_none()).collect();
-        self.update_with(world, &[t], now, s);
+        let known = s.iter().filter(|x| world.water.column(*x.0).is_none()).map(|(c, s)| (*c, *s)).collect();
+        self.falls.insert(t, s);
+        self.update_with(world, &[t], now, known);
     }
 
     /// It is not, the eye far off.
     pub fn hide_fall(&mut self, world: &World, t: Col, now: f32) {
-        if self.falls.remove(&t) {
+        if self.falls.remove(&t).is_some() {
             self.update(world, &[t], now);
         }
     }
 
     /// Whether tile t is meshed: it holds stored fluid, a lava lake or a river's fall.
     fn shown(&self, world: &World, t: Col) -> bool {
-        world.water.wet(t) || self.falls.contains(&t) || self.lava.as_ref().is_some_and(|l| l.binary_search(&t).is_ok())
+        // (a fall whose tile the server told a coarse copy of was touched: that is what stands there)
+        world.water.wet(t) || self.falls.contains_key(&t) && !self.far.contains_key(&t) || self.lava.as_ref().is_some_and(|l| l.binary_search(&t).is_ok())
     }
 
     fn mesh(&self, world: &World, t: Col, memo: &Memo, now: f32) -> Vec<WQuad> {
@@ -277,7 +282,7 @@ impl WaterMesh {
                 continue;
             }
             let Some(w) = near.wet(x, y, 1) else { continue };
-            let info = info | if self.falls.contains(&t) && world.water.column(c).is_none() { 0 } else { glow(world, &g, c) };
+            let info = info | if self.falls.contains_key(&t) && world.water.column(c).is_none() { 0 } else { glow(world, &g, c) };
             let quad = |part: i32, kind: u32, prev, cur, slope, flow| WQuad { i: i | part << 24, j: col_j(j, slot), info: info | kind << 7, t0: now, prev, cur, slope, flow };
             if near.level(x, y) {
                 out.push(quad(0, 0, [w.0; 4], [w.0; 4], [0; 4], [0; 4]));

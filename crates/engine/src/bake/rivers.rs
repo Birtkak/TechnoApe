@@ -362,35 +362,47 @@ impl Lines {
         let to = from + self.at[from..].partition_point(|e| e.0 == c);
         &self.at[from..to]
     }
+    /// The segments of the river under a fall whose lip p stands over, `NONE` past them: they cut nothing there and hold no water there,
+    /// or the round end of the lower bed would take the lip away. The stretch right under the lip always, one farther down only
+    /// where the falling one is nearer (a gorge that winds back keeps its own bed).
+    fn under_lip(&self, segs: impl Iterator<Item = u32>, p: DVec3) -> [u32; 4 * FALL_RUN] {
+        let (mut gone, mut n) = ([NONE; 4 * FALL_RUN], 0);
+        for f in segs {
+            let g = &self.segs[f as usize];
+            if g.lip > 1.0 {
+                continue;
+            }
+            let (t, d) = g.nearest(p);
+            if t > g.lip || d >= g.hw[0] + BANK {
+                continue;
+            }
+            let mut k = g.next;
+            for i in 0..FALL_RUN {
+                if k == NONE || n == gone.len() {
+                    break;
+                }
+                let s = &self.segs[k as usize];
+                if i == 0 || s.nearest(p).1 > d {
+                    (gone[n], n) = (k, n + 1);
+                }
+                k = s.next;
+            }
+        }
+        gone
+    }
     /// Cut at p (metres from centre, in map cell c) of `segs`, leaving out rivers narrower than `col_m`.
     pub fn cut_of(&self, segs: impl Iterator<Item = u32> + Clone, p: DVec3, col_m: f32) -> Option<Cut> {
         let mut cut = f32::INFINITY;
         let (mut best, mut floor) = (f32::INFINITY, f32::NEG_INFINITY);
-        // over a fall's lip the river under it cuts nothing: the round end of its bed would take the lip away
-        let (mut gone, mut n) = ([NONE; 4 * FALL_RUN], 0);
-        for f in segs.clone() {
-            let g = &self.segs[f as usize];
-            if g.lip <= 1.0 && {
-                let (t, d) = g.nearest(p);
-                t <= g.lip && d < g.hw[0] + BANK
-            } {
-                let mut k = g.next;
-                for _ in 0..FALL_RUN {
-                    if k != NONE && n < gone.len() {
-                        (gone[n], n) = (k, n + 1);
-                        k = self.segs[k as usize].next;
-                    }
-                }
-            }
-        }
-        for k in segs.clone() {
+        let gone = self.under_lip(segs.clone(), p);
+        for k in segs {
             let g = &self.segs[k as usize];
             if g.lake {
                 continue;
             }
             let (t, d) = g.nearest(p);
             let hw = g.hw[0] + (g.hw[1] - g.hw[0]) * t;
-            if gone[..n].contains(&k) || 2.0 * hw < col_m || d >= hw + BANK {
+            if gone.contains(&k) || 2.0 * hw < col_m || d >= hw + BANK {
                 continue;
             }
             let (bed, deep) = g.bed_at(t);
@@ -428,6 +440,16 @@ fn falls(map: &Map, node: &crate::world::FxMap<u32, usize>, level: &HashMap<u32,
             }
         }
     }
+    // (a lake's water reaches into the cells round it: none of them is lowered)
+    let m = map.m;
+    let shore = |k: usize| {
+        let c = map.rivers[k].cell;
+        let (f, i, j) = ((c / (m * m)) as usize, (c % m) as i32, (c / m % m) as i32);
+        (-1..=1).flat_map(|x| (-1..=1).map(move |y| (x, y))).any(|(x, y)| {
+            let (f, i, j) = fold(f, i + x, j + y, m as i32);
+            level.contains_key(&((f as u32 * m + j as u32) * m + i as u32))
+        })
+    };
     let mut in_run = vec![false; n];
     for j in 0..n {
         if in_run[j] {
@@ -441,7 +463,7 @@ fn falls(map: &Map, node: &crate::world::FxMap<u32, usize>, level: &HashMap<u32,
                 break;
             }
             run.push(up);
-            if spilt[up] {
+            if spilt[up] || shore(up) {
                 break;
             }
             k = up;
@@ -634,7 +656,7 @@ impl Map {
         self.holds_water() && self.lines.wet.get(c as usize / 64).is_some_and(|w| w & (1 << (c % 64)) != 0)
     }
     /// `water`, with the river segments to try given.
-    fn water_among(&self, face: usize, x: f64, y: f64, d: DVec3, segs: impl Iterator<Item = u32>) -> Option<Water> {
+    fn water_among(&self, face: usize, x: f64, y: f64, d: DVec3, segs: impl Iterator<Item = u32> + Clone) -> Option<Water> {
         if !self.holds_water() {
             return None;
         }
@@ -658,9 +680,10 @@ impl Map {
         // a river: the nearest line whose channel holds the point
         let p = d * self.radius();
         let mut near: Option<(f32, Water)> = None;
+        let gone = self.lines.under_lip(segs.clone(), p);
         for k in segs {
             let g = &self.lines.segs[k as usize];
-            if g.lake {
+            if g.lake || gone.contains(&k) {
                 continue;
             }
             let (t, dist) = g.nearest(p);

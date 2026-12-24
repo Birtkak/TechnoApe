@@ -139,6 +139,18 @@ fn a_fall_dug_at_runs_on_and_holds_its_ledger() {
     assert!(top(&w) < river + 1.0, "stored water stands at {:.2}, the river over the lip at {river:.2}", top(&w));
 }
 
+/// A crater dug where a river fell leaves no fall there, and the others as they were.
+#[test]
+fn a_crater_at_a_fall_ends_it() {
+    let (mut w, _, _) = cycle_world();
+    let was = w.bodies[0].fall_sites(0);
+    let at = was.iter().max_by(|a, b| a.high.total_cmp(&b.high)).unwrap().at;
+    w.add_scar(0, Scar { dir: at.normalize(), radius: 40.0, depth: 45.0, rim: 4.0 });
+    let left = w.bodies[0].fall_sites(0);
+    let near = |v: &[FallSite]| v.iter().filter(|s| (s.at - at).length() < 30.0).count();
+    assert!(near(&was) > 0 && near(&left) == 0 && left.len() + 4 >= was.len() && !left.is_empty(), "{} of {} left", left.len(), was.len());
+}
+
 /// A drained lake refills (ADR 0236 stage 3, the pace of 48x): the smallest lake with an outlet on the 1536 planet,
 /// stored, scooped dry (what was scooped booked to the sea, so the ledger holds), refills from the coarse land's rivers
 /// and the rain on it. `CYCLE_FILM=out/x.png` writes eight frames of its columns' depth, the last at the end.
