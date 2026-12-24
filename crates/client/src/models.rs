@@ -2210,6 +2210,8 @@ pub struct Models {
     states: std::collections::HashMap<Block, String>,
     /// The machines at work by their signal light (`set_at_work`).
     at_work: std::collections::HashSet<Block>,
+    /// The cells whose state changed since `Glints::step` took them, to ask for their light.
+    pub turned: Vec<Block>,
     runs: std::collections::HashMap<Block, Run>,
     /// The lasting effects of things held burning (a torch's flame): by hand (0 the hand, 1 the offhand, then two
     /// a figure: `2 + 2 * id + side`), each its `placed` state's effects (2026-12-01).
@@ -2345,6 +2347,7 @@ impl Models {
             looks: Vec::new(),
             states: Default::default(),
             at_work: Default::default(),
+            turned: Vec::new(),
             runs: Default::default(),
             paces: Default::default(),
             paced: 0.0,
@@ -2403,10 +2406,15 @@ impl Models {
 
     /// Puts the model in cell `b` into a state (None: back to `idle`), from the next frame.
     pub fn set_state(&mut self, b: Block, state: Option<&str>) {
+        let same = self.states.get(&b).map(|s| s.as_str()) == state;
         match state {
-            Some(s) => self.states.insert(b, s.to_string()),
-            None => self.states.remove(&b),
-        };
+            Some(s) if !same => _ = self.states.insert(b, s.to_string()),
+            None => _ = self.states.remove(&b),
+            _ => {}
+        }
+        if !same {
+            self.turned.push(b);
+        }
     }
 
     /// The lid of the chest whose window is open (`at`, none: no window): up while it is, then shut, at `now` seconds
@@ -2453,10 +2461,8 @@ impl Models {
     /// Whether the machine at `b` is at work by its signal light (`ToClient::Signs`): one no other message sets going (a reactor, a quarry, a
     /// generator) plays its model's `working` by this.
     pub fn set_at_work(&mut self, b: Block, on: bool) {
-        if on {
-            self.at_work.insert(b);
-        } else {
-            self.at_work.remove(&b);
+        if if on { self.at_work.insert(b) } else { self.at_work.remove(&b) } {
+            self.turned.push(b);
         }
     }
 
@@ -2499,19 +2505,13 @@ impl Models {
         self.spec_heat = c;
     }
 
-    /// The lights of all the models in a state, however far: the cell and its light (a lit furnace, a machine at work that glows).
-    pub fn burning(&self, world: &World) -> Vec<(Block, [f32; 3])> {
-        let by: HashMap<&str, &Loaded> = self.list.iter().map(|(l, _)| (l.name.as_str(), l)).collect();
-        let light = |b: &Block, st: &String| {
-            let l = by.get(BLOCKS.get(*world.models.get(b)?)?.model.as_deref()?)?;
-            let s = l.life.states.iter().find(|s| s.name == *st).or_else(|| l.life.states.iter().find(|s| s.name == "working"))?;
-            let li = s.light.as_ref()?;
-            Some((*b, li.rgb.map(|v| v * li.strength)))
-        };
-        let working = "working".to_string();
-        let mut v: Vec<_> = self.states.iter().filter_map(|(b, st)| light(b, st)).collect();
-        v.extend(self.at_work.iter().filter(|b| !self.states.contains_key(b)).filter_map(|b| light(b, &working)));
-        v
+    /// The light the model at `b` gives in the state it is in, however far (a lit furnace, a machine at work that glows).
+    pub fn glow(&self, world: &World, b: Block) -> Option<[f32; 3]> {
+        let st = self.states.get(&b).map(|s| s.as_str()).or_else(|| self.at_work.contains(&b).then_some("working"))?;
+        let name = BLOCKS.get(*world.models.get(&b)?)?.model.as_deref()?;
+        let l = &self.list.iter().find(|(l, _)| l.name == name)?.0;
+        let s = l.life.states.iter().find(|s| s.name == st).or_else(|| l.life.states.iter().find(|s| s.name == "working"))?;
+        s.light.as_ref().map(|li| li.rgb.map(|v| v * li.strength))
     }
 
     /// This frame's lights of the models in a state: (body, place in the world, light).
@@ -2793,7 +2793,16 @@ impl Models {
             }
         }
         let off = |b: &Block| cams.get(b.body as usize).map_or(f64::MAX, |c| (world.block_centre(*b) - c.0).length());
+        // (a factory has them by the ten thousand: first by whole blocks, on the camera's own face, without a look at the world)
+        let eyes: Vec<Option<Block>> = cams.iter().enumerate().map(|(i, c)| world.loaded(i).then(|| world.block_at(c.0)).filter(|e| e.body as usize == i)).collect();
+        let beyond = |b: &Block, m: f64| match eyes.get(b.body as usize) {
+            Some(Some(e)) => e.face == b.face && (e.pos - b.pos).abs().max_element() as f64 > 2.0 * m,
+            _ => false,
+        };
         for (b, st) in &self.states {
+            if beyond(b, SMOKE_M) {
+                continue;
+            }
             let far = off(b);
             if far > SMOKE_M {
                 continue;
@@ -2817,7 +2826,7 @@ impl Models {
             }
         }
         // a machine at work by its signal light alone, near
-        for b in self.at_work.iter().filter(|b| !self.states.contains_key(b)) {
+        for b in self.at_work.iter().filter(|b| !beyond(b, NEAR_M) && !self.states.contains_key(b)) {
             let Some(m) = world.models.get(b).and_then(|id| BLOCKS.get(*id)?.model.as_deref()).and_then(by_name) else { continue };
             if self.list[m].0.life.states.iter().any(|s| s.name == "working") && off(b) < NEAR_M {
                 asked.push((*b, m, "working", t));

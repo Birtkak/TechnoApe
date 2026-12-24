@@ -708,9 +708,10 @@ impl App {
             if self.glints.idle() {
                 self.glints.start(gpu);
             }
-            let models = &self.models;
-            self.glints.step(&self.world, &models.list, || models.burning(&self.world), &cams);
+            self.glints.step(&self.world, &mut self.models, &cams);
             self.glints.upload(&gpu.queue, !moved.is_empty(), t as f32 % 3600.0, tune.2[3].max(0.0) + tune.3[1].abs(), (self.fov() as f32).to_radians());
+        } else {
+            self.models.turned.clear();
         }
         // the lamps of the world, then the glowing lasting effects' and the models' states' (ADR 0050)
         let near: Vec<DVec3> = cams.iter().map(|c| c.0).collect();

@@ -33,8 +33,6 @@ MOVES = {
     "fuel works": dict(move=[turning("rolls", range(2, 10), X, (16, 8, 20), 1.6)], fx=[("steam wisp", (9, 30, 21))]),
     "vent turbine": dict(move=[turning("blades", range(4, 9), Y, (16, 7, 16), 0.8)], fx=[("steam", (16, 32, 16))]),
     "geyser turbine": dict(fx=[("steam", (16, 26, 16))]),
-    "fuel loader": dict(move=[turning("reel", range(12, 17), Z, (14, 11.5, 9.5), 2)]),
-    "life support unit": dict(move=[turning("fan", range(11, 15), Z, (21, 18, 14.4), 0.5)]),
     "steam plant": dict(fx=[("smoke", (8, 98, 80)), ("steam", (24, 98, 80))], light=((12, 24, -6), "ember glow", 0.8)),
     "helium extractor": dict(fx=[("steam wisp", (16, 27, 16))], light=((16, 14, -2), "ember glow", 0.7)),
     "plastic works": dict(fx=[("exhaust", (29, 29, 25))], light=((16, 12, -2), "ember glow", 0.7)),

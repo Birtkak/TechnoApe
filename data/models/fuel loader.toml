@@ -72,39 +72,6 @@ size = [4, 13, 4]
 uv = [212, 0]
 
 [[part.boxes]]
-at = [22.0, 6.0, 5.0]
-size = [5, 3, 5]
-uv = [76, 50]
-
-[[part.boxes]]
-at = [23.5, 6.6, 1.0]
-size = [2, 2, 5]
-uv = [112, 50]
-
-[[part.boxes]]
-at = [22.0, 11.0, 7.6]
-size = [6, 6, 2]
-uv = [96, 50]
-
-[[part.boxes]]
-at = [23.0, 12.0, 7.2]
-size = [4, 4, 1]
-uv = [136, 50]
-
-[[part.boxes]]
-at = [5.0, 15.0, 8.4]
-size = [2, 2, 1]
-uv = [162, 50]
-
-[[part]]
-name = "reel"
-parent = "body"
-at = [0, 0, 0]
-pivot = [3.5, 2.875, 2.375]
-box = [1, 1, 1]
-voxels = "."
-
-[[part.boxes]]
 at = [7.5, 9.0, 6.5]
 size = [13, 5, 6]
 uv = [176, 35]
@@ -132,19 +99,27 @@ at = [12.0, 9.5, 2.8]
 size = [4, 4, 1]
 uv = [126, 50]
 
-# working: while its signal light is green (tools/model-motion.py)
-[[clip]]
-name = "turn"
-length = 2
-loop = true
-key = [
-  { part = "reel", t = 0, turn = [0, 0, 0] },
-  { part = "reel", t = 0.5, turn = [0, 0, 90] },
-  { part = "reel", t = 1, turn = [0, 0, 180] },
-  { part = "reel", t = 1.5, turn = [0, 0, 270] },
-  { part = "reel", t = 2, turn = [0, 0, 360] },
-]
+[[part.boxes]]
+at = [22.0, 6.0, 5.0]
+size = [5, 3, 5]
+uv = [76, 50]
 
-[[state]]
-name = "working"
-clip = "turn"
+[[part.boxes]]
+at = [23.5, 6.6, 1.0]
+size = [2, 2, 5]
+uv = [112, 50]
+
+[[part.boxes]]
+at = [22.0, 11.0, 7.6]
+size = [6, 6, 2]
+uv = [96, 50]
+
+[[part.boxes]]
+at = [23.0, 12.0, 7.2]
+size = [4, 4, 1]
+uv = [136, 50]
+
+[[part.boxes]]
+at = [5.0, 15.0, 8.4]
+size = [2, 2, 1]
+uv = [162, 50]

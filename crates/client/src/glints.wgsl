@@ -131,7 +131,7 @@ fn pool_vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Po
     // (a lamp past the traced ones; a signal light has no traced light at any distance, and is lost in the picture at 70 m)
     let k = select(smoothstep(NEAR_M, TRACED_M, d) * (1.0 - smoothstep(320.0, 400.0, d)), 1.0 - smoothstep(45.0, 70.0, d), sign);
     o.col = l.col.rgb * k * beat(l) * exp(-d * view.v.y);
-    if (k <= 0.0 || is_a(l) == PANE) {
+    if (k <= 0.0 || is_a(l) == PANE || l.col.w == 0.0) {
         o.clip = vec4f(0.0, 0.0, 2.0, 1.0);
         return o;
     }
@@ -207,7 +207,7 @@ fn bulb_vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Bu
     let l = lights[i];
     var o: BulbOut;
     let p = place(l);
-    if (is_a(l) != SIGN || length(p) > 90.0) {
+    if (is_a(l) != SIGN || length(p) > 90.0 || l.col.w == 0.0) {
         o.clip = vec4f(0.0, 0.0, 2.0, 1.0);
         return o;
     }
@@ -283,7 +283,8 @@ fn glint_vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> G
         bright *= 1.0 - smoothstep(0.25, 0.5, dot(-p / max(d, 0.1), turn(l.what & 255u, normalize(l.at))));
     }
     bright *= exp(-min(d, 5000.0) * view.v.y);
-    if (max(bright.x, bright.y) < 0.004) {
+    // (none of a body without a slot: glints.rs `upload`)
+    if (max(bright.x, bright.y) < 0.004 || many == 0.0) {
         o.clip = vec4f(0.0, 0.0, 2.0, 1.0);
         return o;
     }

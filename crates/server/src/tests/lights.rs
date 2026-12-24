@@ -67,11 +67,17 @@ fn ten_thousand_lights_cost() {
     println!("10,000 machines: a tick {:.0} us, the one that begins a round {:.0} us; {} messages with nothing changed", us[30], us[59], told(&l[0]).1);
 }
 
-/// The blocks that carry a light, to see at a glance.
+/// Every machine set moving by its light (tools/model-motion.py) carries one, or its model would never play; what only keeps, warms or lights has none.
 #[test]
-#[ignore = "a list"]
-fn the_blocks_with_a_light() {
-    for d in BLOCKS.placeable().filter(|d| crate::lights::carries(BLOCKS.id(&d.name))) {
-        println!("LIT {} | {}", d.name, d.model.as_deref().unwrap_or("(cube)"));
+fn what_moves_by_its_light_carries_one() {
+    let tool = include_str!("../../../../tools/model-motion.py");
+    let table = &tool[tool.find("MOVES = {").unwrap()..tool.find("def number").unwrap()];
+    let names: Vec<&str> = table.lines().filter(|l| l.contains("\": dict(") && !l.contains("old=True")).map(|l| l.split('"').nth(1).unwrap()).collect();
+    assert!(names.len() > 15, "{names:?}");
+    // (a bucket elevator is a belt: the client turns it as one)
+    let dark: Vec<&&str> = names.iter().filter(|n| !crate::lights::carries(BLOCKS.id(n))).collect();
+    assert!(dark.is_empty(), "no light, so never at work: {dark:?}");
+    for n in ["lamp", "campfire", "chest", "copper cable", "conveyor", "solar panel", "electric heater"] {
+        assert!(!crate::lights::carries(BLOCKS.id(n)), "{n}");
     }
 }
