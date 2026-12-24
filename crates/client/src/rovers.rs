@@ -473,7 +473,7 @@ fn depth_gauge(app: &App, paint: &mut hud::Paint, hold: f64, strain: f32) {
     let (x, h) = (paint.w / 2.0 - 260.0, 190.0);
     let y = paint.h / 2.0 - h / 2.0;
     // (the strongest hulls go deeper than any place there is: their scale ends at the floor of the deepest trench, or at the planet's bed)
-    let most = (hold * 1.25).min(p.gas.map_or(150.0, |g| g.0));
+    let most = (hold * 1.25).min(p.gas.map_or(180.0, |g| g.0));
     let at = |d: f64| y + h * (d / most).clamp(0.0, 1.0) as f32;
     hud::glass(paint, x - 8.0, y - 26.0, 86.0, h + 38.0);
     paint.rect(x, y, 6.0, h, [0.10, 0.14, 0.19, 0.95], 0);
