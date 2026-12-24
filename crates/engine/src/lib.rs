@@ -125,6 +125,7 @@ pub mod thermal;
 pub mod trim;
 pub mod vents;
 pub mod vitals;
+pub mod voyage;
 pub mod warp;
 pub mod waves;
 pub mod weather;

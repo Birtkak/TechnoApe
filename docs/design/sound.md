@@ -40,6 +40,15 @@
 - **Caves and rooms** (*second cut*): a few rays from the listener measure how closed in the place is and
   how big; that sets one shared reverb. Behind a wall a sound is duller and quieter (one ray per voice).
 
+## The mix (2026-12-24)
+- **Every sound has a place.** Beds lie under the footsteps, a machine is one voice among others, an alarm is heard over all
+  of them, and a big moment (lift-off, a strike, a crash, a quake, a burst) is 10 to 20 dB over what it breaks into. The
+  places in numbers: `tools/soundcheck/README.md`.
+- **A big moment makes its own room:** while it is loud the world and the music go down some 8 dB (`duck`).
+- **A new sound:** give it a row, add the moment it belongs to in `tools/soundcheck/scenes.toml`, run soundcheck, and set
+  `mix` until it stands where the others of its kind do. A big one also gets `near` and `duck`, and something over 200 Hz,
+  or small speakers play nothing of it.
+
 ## Music (2026-12-23)
 - **Every world has its own calm track**, and open space has one. A piece takes two to three minutes, then 3 to 9
   minutes of quiet. The first comes a minute or two into the world, and the first landing on another world calls its

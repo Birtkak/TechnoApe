@@ -143,6 +143,27 @@ Sounds and Effects pages and sound import. What holds today. Numbers in brackets
 - shortcuts in the code: a sound's place is fixed against the head when it starts (moving sources need an update
   message); WAV only; a card that does not take floats stays silent [0032].
 
+## The mix: what turns what down (`crates/client/src/audio.rs`, `tools/soundcheck`)
+2026-12-24 [draft]. Asked by the developer (sounds that fit together, big moments that stand out); the numbers are
+Claude's, measured, and not yet judged by ear.
+- **Measured first.** `tools/soundcheck` plays scenes through the game's own mixer and says how loud each row is (LUFS)
+  and how far it stands over the rest in its best band. Found: a boiler that burst raised the factory's loudness by 1 dB;
+  a wreck 40 m off lay 13 dB under what drowned it; Europa's deep one 6 dB under the water; quakes and eruptions, nearly
+  all under 150 Hz, pressed the sum 3 dB into the last stage and were nothing on a small speaker; one hum covered the machines.
+- **Four numbers in a row of `sounds.toml`.** `mix` (dB): its place among the others, apart from `gain`, so a sound
+  judged by ear keeps its samples. `near`: metres at which it is half as loud, 4 as before; huge things carry. `duck`
+  (dB): how far it turns the world and the music down while it is loud, by its loudness at the ear, so far off hardly. What
+  ducks is never ducked: 1 marks what must be heard through (the count, being hurt). `polish`: a chain for recordings.
+  The interface is never ducked. The digs and places, the developer's picks, are left alone.
+- **At most 6 of a row at once** (`ALIKE`): a hall of hammers is no wall of sound and leaves voices for an alarm.
+- **The last stage holds the whole sum under 0.8** by a gain that closes in a millisecond and opens in 0.3 s; `tanh` only
+  bends what slips past. Before, `tanh` over everything coloured every loud moment.
+- **New rows:** `ship.ignite` as the engines catch, three seconds before lift-off; `ship.crash` for a ship that breaks (was
+  the boiler's burst); a strike of lightning within 500 m also cracks (`thunder.near`: six bolts worked out by `tools/make-thunder.py`, since
+  the developer asked for better lightning in Jupiter's storm; loudness by distance, `close_strike`). The engine's roar falls off
+  slower with distance than the shake it gives the view.
+- shortcut: the duck looks at a voice every 480 frames, so it closes a hundredth of a second late.
+
 ## Sound bases and chains (`crates/client/src/audio/chain.rs`)
 - A row has `layer` or `from` (bases by row name, else `data/sounds/base/<name>.wav`), and either may carry
   `chain` and `spread`. Steps are tables named by their key (`{ lowpass = 1200, q = 0.7 }`), checked against

@@ -449,6 +449,13 @@ kind = "use"
 watts = 10.0
 does = "carry"
 
+# The fast conveyor: 4 m/s on its full share.
+[[machine]]
+block = "fast conveyor"
+kind = "use"
+watts = 30.0
+does = "carry"
+
 # Luna's industry ([draft], taste defaults). The regolith harvester: 8 kW while it has dust to strip and room for it. The helium
 # extractor: 15 kW, its heat the share of the way to its 1200 C it gets.
 [[machine]]

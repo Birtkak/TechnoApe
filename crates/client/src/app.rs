@@ -173,6 +173,8 @@ pub(crate) struct App {
     /// button held down when it last took a plant or broke a block at once, so it goes on (`play::dig_next`); other players' digs by id: shape, share done, gained, when told, last hit.
     pub(crate) hold: edit::Hold,
     pub(crate) dig_hit: f64,
+    /// When this player was last told each thing of the tool in hand (`warn_tool`), by the card's title.
+    pub(crate) tool_told: std::collections::HashMap<String, f64>,
     pub(crate) dig_on: Option<f64>,
     /// Creative's button held: dig (or place), and when it goes again.
     pub(crate) repeat: Option<(bool, f64)>,
@@ -352,7 +354,11 @@ pub(crate) struct App {
     /// What is open is a chest or a workbench of a ship in flight (ADR 0639): the ship's body and the block, `store` in the body's cells.
     pub(crate) store_aboard: Option<(u32, u16)>,
     /// Where the ship this player walks about in goes, the seconds left, and when that was told (`ToClient::Voyage`).
-    pub(crate) voyage: Option<(u16, f32, Instant)>,
+    /// How fast the ship's time runs, and how many of those aboard lie in pods, follow it (`ToClient::Voyage`).
+    pub(crate) voyage: Option<(u16, f32, Instant, f32, [u8; 2])>,
+    /// The seat or bed of a ship in flight this player is in (`ToClient::Berth`), and how dark a sleeper's view is, 0 to 1.
+    pub(crate) berth: Option<engine::voyage::Berth>,
+    pub(crate) dozed: f32,
     /// The prospecting drill last used (ADR 0475): its cell, how it stands, what its hole found, and whether that is on the map.
     pub(crate) drill: Option<(Block, String, Option<engine::survey::Finding>, bool)>,
     /// The automatic switch set last and what the switches hold ([draft], `signals`).

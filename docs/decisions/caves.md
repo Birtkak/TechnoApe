@@ -301,7 +301,7 @@ to judge in the game.
 - **A floor and a roof a column** (`caves/hollows.rs`), not balls along a line: a fallen roof is a heap that one walks down. What does not fit its rock,
   lies by a lake, a vent or the sea, or does not hang together with a door is left out, and two of one kind meet on a level or keep 3 layers between; a roof is at least 3 layers. A test walks in at the first door of
   every system to at least a third of its floor, and asks a step of at most a block and two of headroom. Each column becomes one narrow ball, so digging, meshing and saves
-  see any cave. The price is memory: up to some half a million balls on Titan.
+  see any cave. The price is memory: up to 1.3 million balls, 71 MB, on a full-size Venus (`docs/perf-debt.md`).
 - A kind may name its worlds (`bodies = ["Hyperion"]`) where rock provinces do not tell them apart. A kind is a byte: 255 at most.
 - **Growth** as Terra's (`cave` rows of `data/clutter.toml`), by rock: glowing ice, frost and icicles in ice; sulfur and glowing crusts on
   Io; spinel on Luna; gypsum on Mars; soda on Ceres; tholin and tar drops on Titan; galena on Venus. Nothing alive, no recipe takes them. Ids 4055 to 4062.

@@ -187,11 +187,6 @@ impl Server {
         }
     }
 
-    /// The seconds that pass aboard ship `k` in a tick.
-    pub(super) fn ship_dt(&self, _k: usize) -> f64 {
-        self.dt
-    }
-
     fn work_ship(&mut self, k: usize, dt: f64) {
         let s = &mut self.ships[k];
         let Some(body) = self.world.rigid.get(s.body) else { return };

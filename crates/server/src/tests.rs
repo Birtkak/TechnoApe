@@ -22,6 +22,7 @@ mod alarms;
 mod power;
 mod lightning;
 mod dangers;
+mod voyage;
 mod radiation;
 mod machines;
 mod elevator;

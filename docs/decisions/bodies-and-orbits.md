@@ -183,7 +183,7 @@ fun of this game will be exploring new worlds and enjoying the alien looks". Eve
   is drawn out to threads; the storm turns in some two minutes at its rim, and the bands part round it.
 - **In the great storm it rages** (`Deep::rage`; the developer judges whether it is intense enough): whoever hangs in it is carried along, so nothing seemed to
   move. Now short hard gusts throw him about, torn cloud and hail overtake him at 85 m/s, forked lightning strikes within 280 m about every 1.5 s, the
-  view shakes and rolls up to 5 degrees, and it howls. Its eye is calmer. `/goto jupiter storm` goes there.
+  view shakes and rolls up to 5.5 degrees, and it howls; in a ship a third of that. Its eye is calmer. `/goto jupiter storm` goes there.
 - **Not built:** black ice, diamonds or metal as things to take home, and anything that lives or stands down there.
 
 ### Saturn, her rings and her seven round moons (ADR 0653, 2026-12-23)
@@ -1015,6 +1015,31 @@ cockpit" and "cant really fly since i cant controll yaw and pitch. Add some opti
   1,500 m, over the ground below. The pilot's view turns with the ship. The other way of flying stays the default.
 - The computer takes the ship back under 60 m and when two seconds later it could not stop it before the ground any more. So this amends ADR 0614's "the computer
   always keeps it upright": by hand it does not. *Dropped: letting a pilot crash by hand.* Out of propellant it still does.
+
+### Things to do on a long flight [draft, 2026-12-24]
+
+The developer, 2026-12-24: "For now we don't really got anything to do while in flight wich is boring"; of five ideas they chose trouble aboard to repair, life aboard (a garden, a
+large window, a telescope that maps the ores ahead) and pods that skip the wait. Not chosen: stops along the way, mining from the ship.
+
+- **A ship has a time of its own on a crossing** (`Server::ship_dt`): with everybody aboard in a `sleeping pod` it runs up to 100 times as fast, so any trip takes some 30 s, and the world's
+  clock does not change. Everything a ship does by itself on the way asks `ship_dt`: its way and propellant, leaks, repairs, meteoroids, its garden. Hunger and breath go by the clock.
+  *Rejected:* the night's sleep (`sleep_vote`), which turns the whole world on and would need everybody on the server in bed.
+- Everybody aboard must lie down; who is logged off does not count. They are woken 45 s before the end, and by what needs hands that no robot aboard sees to.
+- **Faults** (amends 0610's "kept out: damage to engines"): a crossing strains a ship at times fixed by the seed, as meteoroids come. A coolant leak halves the speed; a short circuit
+  stops a life support after two minutes. Never two things that kill at once: no fault takes health, and an unmended one costs time or the cabin's air. Landing mends all.
+- "A well-built ship has less of it": engines with twice the thrust the ship needs leak half as often, a second life support takes over, a builder robot mends.
+- Seats and beds work in any ship in flight (`voyage::Berth`): the player is held in the ship's cells and told so, for the world has no block there.
+- The garden bed is a block of soil that needs no water, sun or season, only air, so it also works in rooms on airless worlds.
+- The star telescope finds ore bodies of the world ahead as a survey satellite does (`Server::tell_ore`), the largest first; one that a hole would find nothing of is passed over.
+- The "large window" is no new block: `ship window`s side by side lose the bars between them.
+- Other players aboard one's own ship are drawn by their place in it: by their place in the world they trailed behind a ship at hundreds of metres a second.
+- The telescope aboard starts on the world ahead, holds on it as the ship turns, and does not draw the ship round it: that world stands over the ship on the first half and under
+  its floor on the second, so aimed by hand it was behind a floor or a wall. A sight within half a degree counts, for it is a dot at the start.
+- A small ship standing on a huge one goes by that one's time, and its crew counts among those who must lie down.
+- Whoever is aboard changes frames with the ship, never by themselves (`phys::step`): a few metres from its middle they crossed a small moon's border a tick before it and were left behind.
+- Formats: `ToClient::Berth`, `ToServer::Sight` (last variants), `ToClient::Voyage` with the pace and the pods, `dangers::Told.faults`; PROTOCOL 0x7A_003C. Saved: the faults, behind bit 14 of
+  the flags. Block ids 3580 to 3589.
+Claude's defaults, for the developer to judge: every number in `data/voyage.toml` and `[fault]` in `data/dangers.toml`.
 
 ### A ship that crashes breaks where it is weakest and leaves a crater (ADR 0640, 2026-12-23)
 

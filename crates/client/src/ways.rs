@@ -23,7 +23,7 @@ const NEAR_M: f32 = 400.0;
 /// A burner with fuel for less than this is called almost empty, s.
 const LEFT_S: f32 = 60.0;
 /// The strip's place and width: under the compass, clear of the lift-off's checklist and count (`liftoff.rs`).
-const STRIP_Y: f32 = 92.0;
+pub(crate) const STRIP_Y: f32 = 92.0;
 /// Where the next thing under the strip goes, at its tallest.
 pub(crate) const UNDER_STRIP: f32 = STRIP_Y + LINE * 2.0 + 36.0;
 const STRIP_W: f32 = 440.0;
@@ -185,6 +185,17 @@ pub(crate) fn voyage(p: &mut Paint, to: u16, eta: f32, name: impl Fn(u16) -> Str
     hud::glass(p, x, STRIP_Y, w, LINE + 12.0);
     p.text(x + 14.0, STRIP_Y + 6.0, &state, WHITE);
     p.text(x + w - 14.0 - hud::text_width(&right), STRIP_Y + 6.0, &right, CYAN);
+}
+
+/// How high a line of a trip stands, with the gap under it.
+pub(crate) const TRIP_LINE: f32 = LINE + 16.0;
+
+/// One more `line` of a trip, at `y`.
+pub(crate) fn under(p: &mut Paint, line: &str, y: f32) {
+    let w = (hud::text_width(line) + 28.0).min(p.w - 8.0);
+    let x = ((p.w - w) / 2.0).round();
+    hud::glass(p, x, y, w, LINE + 12.0);
+    p.text(x + 14.0, y + 6.0, line, GREY);
 }
 
 /// What an airship does, the one thing its pilot has to know now and whether that is a warning, `jump` and `sink` its keys' names.

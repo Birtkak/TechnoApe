@@ -102,6 +102,7 @@ mod starts;
 mod lightning;
 mod vents;
 mod floods;
+mod voyage;
 mod tide;
 mod weight;
 pub use replay::*;
@@ -527,12 +528,17 @@ struct Client {
     strung: Option<Block>,
     /// Its seat is a cart's (ADR 0402), which moves it.
     rides: bool,
+    /// The seat or bed of a ship in flight it is in (`voyage`), and the star telescope aboard it holds on the world ahead.
+    berth: Option<voyage::Lies>,
+    gazes: Option<voyage::Gazes>,
     /// In a space elevator's cabin ([draft], `elevator`), shut and heated: where it got in, and is saved. Not saved itself.
     aboard: Option<DVec3>,
     /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
     aired: bool,
     /// Told that the water is near what its suit holds (`engine::depths`).
     pressed: bool,
+    /// What it was last told of its body (`vitals::Unwell`). Not saved.
+    unwell: vitals::Unwell,
     /// Until this tick a second press gets out of a craft too deep for the suit (`rovers`).
     leaps: u64,
     /// Sinking in a gas planet's air: the last deck of cloud it was told of, and whether its suit creaks (`tick::deeper`).

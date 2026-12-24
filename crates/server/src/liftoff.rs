@@ -195,6 +195,7 @@ impl Server {
             _ if !s.craft.air => Check::new("Life support", bad, "none on the ship: wear a space suit with air in it"),
             Some(Airs::Good) => Check::new("Life support", Go::Go, "you can breathe in the cabin"),
             Some(Airs::Leaks) => Check::new("Life support", bad, "the cabin leaks air: close the hatches and any holes in the walls"),
+            Some(Airs::Broken) => Check::new("Life support", bad, "its wiring burnt out: mend it"),
             Some(Airs::Dry) => Check::new("Life support", bad, "no oxygen: put an oxygen tank in the ship life support"),
             None => Check::new("Life support", Go::Care, "filling the cabin with air: wait a moment"),
         });

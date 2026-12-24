@@ -181,7 +181,7 @@ fn find_card(p: &mut Paint, foot: f32, s: &Strike, from: DVec3, looks: f64, age:
         None if near.down > 0 => "Dig down here".to_string(),
         None => "It is right here".to_string(),
         Some(_) if s.one || age >= OTHERS_S => "Follow the arrow".to_string(),
-        Some(_) => format!("Follow the arrow. {seek}: pick an ore"),
+        Some(_) => format!("Follow the arrow. {seek}: one ore"),
     };
     let head = lines(&near.text(), room.min(40), ROWS);
     let todo = lines(&todo, room.min(40), ROWS);

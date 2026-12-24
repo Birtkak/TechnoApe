@@ -208,6 +208,9 @@ impl Server {
         if !self.exists(at) || c.vitals.dead.is_some() || c.spectator || signal::of(self.world.block(at)).is_none() || self.world.block_centre(at).distance(pos) > SET_M || self.clients[i].busy(self.tick, 2) {
             return;
         }
+        if !self.avatar_reaches(i, at) {
+            return self.out_of_reach(i);
+        }
         let mut set = self.signal_at(at);
         // (why not: what is the matter, and what to do about it)
         let mut say: Option<(&str, String)> = None;
@@ -235,6 +238,9 @@ impl Server {
             Ask::Link(to) => {
                 if !self.exists(to) || self.world.block_centre(to).distance(pos) > items::BENCH_REACH + 2.0 {
                     return;
+                }
+                if !self.avatar_reaches(i, to) {
+                    return self.out_of_reach(i);
                 }
                 let to = self.link_to(to);
                 let m = self.world.block(to);
