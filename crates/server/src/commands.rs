@@ -975,11 +975,9 @@ impl Server {
                 if let Some(b) = self.world.find(&to).filter(|b| self.loads.failed.contains(b)) {
                     return format!("{}'s ground cannot be loaded on this server (its map is not this build's)", self.world.bodies[b].name);
                 }
-                if self.world.find(&to).is_some_and(|b| b < self.world.bodies.len() && !self.world.loaded(b)) {
+                if let Some(b) = self.world.find(&to).filter(|&b| b < self.world.bodies.len() && !self.world.loaded(b)) {
                     // its ground comes in first (step 6b, `lazy.rs`): the player goes when it is in
-                    self.loads.gotos.retain(|g| g.0 != self.clients[i].player.id);
-                    self.loads.gotos.push((self.clients[i].player.id, to.clone()));
-                    return format!("going to {}: its ground is loading", self.world.bodies[self.world.find(&to).unwrap()].name);
+                    return self.goto_later(self.clients[i].player.id, b, to);
                 }
                 // (creative's: at its foot, looking up its side)
                 if to == "monolith" {

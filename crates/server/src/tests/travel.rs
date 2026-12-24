@@ -287,6 +287,46 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     assert_eq!(engine::bodies::find("callisto"), Some(4));
 }
 
+/// The developer, 2026-12-24, of a /goto to a world nobody has made yet: a wait is fine, "if it's a couple minutes u can just return an
+/// error world not created yet try again in a couple minutes".
+#[test]
+fn goto_a_world_slow_to_make_says_to_try_again() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
+    let pluto = engine::bodies::find("pluto").unwrap();
+    // (as a replay it starts no loader of its own: Pluto comes in when the test says so)
+    s.loads.replaying = true;
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    c.send(ToServer::Input(Input::default()));
+    s.tick();
+    let before = s.clients[0].phys.pos;
+    let said = |c: &Link<ToServer, ToClient>| drain(c).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>();
+    let late = "Pluto isn't made yet: try again in a couple of minutes";
+    c.send(ToServer::Chat("/goto pluto".into()));
+    s.tick();
+    let got = said(&c);
+    assert!(got.iter().any(|t| t == "making Pluto for the first time: you go there in a few seconds") && !got.iter().any(|t| t == late), "{got:?}");
+    // the minute passes: told once, and it waits no more
+    s.tick += crate::lazy::GOTO_WAIT;
+    s.tick();
+    s.tick();
+    assert_eq!(said(&c).iter().filter(|t| *t == late).count(), 1);
+    assert!(s.loads.gotos.is_empty());
+    // asked again while it is still being made: the same at once
+    c.send(ToServer::Chat("/goto pluto".into()));
+    s.tick();
+    assert_eq!(said(&c).iter().filter(|t| *t == late).count(), 1);
+    // made: nobody is moved who was told no, and the next /goto goes
+    s.loads.replay.push(pluto);
+    s.tick();
+    assert!(s.world.loaded(pluto) && s.world.frame_at(s.clients[0].phys.pos) == s.world.frame_at(before), "left where it was");
+    c.send(ToServer::Chat("/goto pluto".into()));
+    s.tick();
+    assert!(said(&c).iter().any(|t| t == "gone to Pluto"));
+    assert_eq!(s.world.frame_at(s.clients[0].phys.pos), pluto);
+}
+
 /// Step 6b review: with Mars's map on no disk its loader bakes it, and the bake runs on rayon's global pool; the
 /// ticks still never wait for it (the pool held through five of them), and Mars comes in once the pool is free.
 #[test]
