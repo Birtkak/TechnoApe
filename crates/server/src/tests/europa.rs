@@ -46,7 +46,9 @@ fn craft(s: &mut Server, k: usize, p: DVec3) -> u32 {
     let r = s.rovers.list.last_mut().unwrap();
     r.seats[0] = Some(me);
     s.clients[0].rides = true;
-    s.clients[0].phys.pos = at.pos;
+    let k = s.rovers.list.len() - 1;
+    s.rovers.list[k].heard = s.tick;
+    s.seat_rover(k);
     id
 }
 

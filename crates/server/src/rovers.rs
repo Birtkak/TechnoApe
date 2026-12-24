@@ -37,7 +37,7 @@ pub(super) struct Rover {
     /// The speed that grows by, m/s: a rover that ran out still rolls.
     pace: f64,
     pub(super) empty: bool,
-    heard: u64,
+    pub(super) heard: u64,
     back: u64,
     pub(super) put: u8,
     /// Ticks it has not moved.
@@ -277,7 +277,7 @@ impl Server {
     }
 
     /// Those in rover k's seats where the seats are now. (Nowhere to stand up to: jump brakes, `phys::sit`.)
-    fn seat_rover(&mut self, k: usize) {
+    pub(super) fn seat_rover(&mut self, k: usize) {
         let r = &self.rovers.list[k];
         for (who, at) in r.seats.iter().zip(r.row().seats) {
             let seat = r.at.point(at);
