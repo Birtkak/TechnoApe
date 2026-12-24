@@ -363,6 +363,17 @@ main = true
 at = [5, 7]
 
 [[entry]]
+name = "crusher"
+age = "steam"
+title = "The crusher"
+question = "Can a stone give more metal than a fire gets out of it?"
+text = "Drive a crusher with a shaft. It turns 3 ore rubble into 4 crushed ore, which smelts into more ingots. Battery acid is made of crushed galena later on."
+known_by = ["have:crusher"]
+group = "machines"
+main = true
+at = [5, 9]
+
+[[entry]]
 name = "pressure-gear"
 age = "steam"
 title = "Pipes, gauges and pumps"
@@ -415,7 +426,7 @@ name = "blast-furnace"
 age = "steam"
 title = "Blast furnace and steel"
 question = "Iron will not melt in a bloomery. A harder wind?"
-text = "Add driven bellows to a bloomery shell. Set your pick to Coal and bake what you find in a bloomery for coke; coke and iron ingots make steel at 1540 C, one ingot in 12 seconds. Let it run while you do something else."
+text = "Add driven bellows to a bloomery shell. Set your pick to Coal and bake what you find in a bloomery for coke; coke and iron ingots make steel at 1540 C, one ingot in 6 seconds. Let it run while you do something else."
 known_by = ["have:blast furnace", "have:steel ingot", "have:coke"]
 points_at = ["steel-tools", "steel-boiler"]
 group = "metal"
@@ -636,17 +647,6 @@ group = "machines"
 at = [5, 8]
 
 [[entry]]
-name = "crusher"
-age = "steam"
-title = "The crusher"
-question = "Can a stone give more metal than a fire gets out of it?"
-text = "Drive a crusher with a shaft. It turns 3 ore rubble into 4 crushed ore, which smelts into more ingots. Battery acid is made of crushed galena later on."
-known_by = ["have:crusher"]
-group = "machines"
-main = true
-at = [5, 9]
-
-[[entry]]
 name = "chute-conveyor"
 age = "steam"
 title = "Chutes, belts and funnels"
@@ -682,7 +682,7 @@ name = "airship-propellers"
 age = "steam"
 title = "Steering an airship"
 question = "The wind never blows where you are going. Can steam push instead?"
-text = "Stand airship propellers on the deck, looking the way the wheel looks, and an airship engine beside them. One engine turns two propellers on wood or coal. Now forward and back push it, left and right turn it. Later an electric motor and batteries do the same without fire."
+text = "Stand airship propellers on the deck, looking the way the wheel looks, and an airship engine beside them. One engine turns two propellers on wood or coal. Now forward and back push it, left and right turn it. Later an electric motor and batteries do the same without fire. With a hydrogen valve in place of the burner it needs no fuel to stay up, but then keep every fire off that deck."
 known_by = ["have:airship propeller", "have:airship engine"]
 group = "gear"
 at = [7, 2]
@@ -780,9 +780,9 @@ name = "lead-acid-battery"
 age = "electric"
 title = "Lead-acid battery"
 question = "A flywheel is heavy iron. Could lead and acid hold the power instead?"
-text = "Roast 2 crushed galena over a water bucket in a chemical reactor for sulfuric acid. Beat lead plates on a trip hammer and seal them with the acid in glass: a battery stores 2.9 kWh."
+text = "Roast 2 crushed galena over a water bucket in a chemical reactor for sulfuric acid. Beat lead plates on a trip hammer and seal them with the acid in glass: a battery stores 2.9 kWh. The crusher, sawmill, trip hammer and wire drawer run on cable now too."
 known_by = ["have:lead-acid battery", "have:sulfuric acid", "have:lead plate"]
-points_at = ["ore-washer"]
+points_at = ["ore-washer", "aluminium"]
 group = "power"
 main = true
 at = [2, 1]
@@ -801,12 +801,11 @@ name = "ore-washer"
 age = "electric"
 title = "Ore washer"
 question = "The crusher's ore is half clay. What if the clay were washed away?"
-text = "Feed it crushed ore: 2 crushed give 3 concentrates, and each smelts like crushed ore. The crusher, sawmill, trip hammer and wire drawer run on cable now too."
+text = "Feed it crushed ore: 2 crushed give 3 concentrates, and each smelts like crushed ore. You can do without it for now: a centrifuge gives even more metal, for more power."
 known_by = ["have:ore washer", "have:copper concentrate", "have:tin concentrate", "have:iron concentrate", "have:lead concentrate"]
-points_at = ["centrifuge", "aluminium"]
+points_at = ["centrifuge"]
 group = "machines"
-main = true
-at = [3, 1]
+at = [3, 0]
 
 [[entry]]
 name = "centrifuge"
@@ -883,7 +882,7 @@ name = "aluminium"
 age = "electric"
 title = "Aluminium"
 question = "Red bauxite holds a light metal no fire can free."
-text = "Set a bronze pick to Aluminium: bauxite lies just under the ground. Crush it and wash it in the ore washer for alumina. Set it to Fluorite too, a purple crystal deep down. Crush that and cook 2 with 2 sulfuric acid and 1 alumina in a chemical reactor for cryolite. Build 23 bus casings round the smelter's interface and give it 100 kW: three diesel generators on two bus bars. It turns 8 alumina, 8 coke and 1 cryolite into 32 ingots."
+text = "Set a bronze pick to Aluminium: bauxite lies just under the ground. Crush it and heat it in a chemical reactor for alumina. Set it to Fluorite too, a purple crystal deep down. Crush that and cook 2 with 2 sulfuric acid and 1 alumina in a chemical reactor for cryolite. Build 23 bus casings round the smelter's interface and give it 100 kW: three diesel generators on two bus bars. It turns 8 alumina, 8 coke and 1 cryolite into 32 ingots."
 known_by = ["have:aluminium ingot", "have:alumina", "have:crushed bauxite", "have:aluminium plate", "have:cryolite", "have:crushed fluorite"]
 points_at = ["crystal-puller"]
 explains = ["aluminium smelter interface"]
@@ -1068,15 +1067,6 @@ question = "A straight tunnel between two places dips through the rock. What wou
 text = "Dig a straight tunnel to a far point, deepest in the middle, and lay gravity rail along it. A minecart let go at one end falls and coasts up to the far end with no power, in the same time however long the tunnel."
 known_by = ["have:gravity rail"]
 group = "machines"
-
-[[entry]]
-name = "balloon"
-age = "electric"
-title = "Hydrogen balloon"
-question = "Hydrogen is far lighter than air. How high would a bag of it carry you?"
-text = "Place the balloon, hold a hydrogen tank and use it to fill and board it. It climbs until the thin air holds it; back vents gas to come down, forward drops ballast to climb. Its box reports height, pressure and temperature. An airship can float on hydrogen too: a hydrogen valve in place of its burner needs no fuel to stay up, but keep every fire off that deck."
-known_by = ["have:balloon"]
-group = "space"
 
 [[entry]]
 name = "weather-station"

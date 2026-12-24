@@ -61,7 +61,6 @@ const PLAN: &[(&str, &[(&str, f64)])] = &[
     ("electric-lamp", &[("electric lamp", 4.0)]),
     ("chemical-reactor", &[("chemical reactor", 1.0), ("steam turbine", 1.0), ("thick cable", 8.0)]),
     ("lead-acid-battery", &[("lead-acid battery", 1.0)]),
-    ("ore-washer", &[("ore washer", 1.0)]),
     ("mining-drill", &[("mining drill", 1.0)]),
     ("machine-shop", &[("lathe", 1.0), ("milling machine", 1.0), ("arc welder", 1.0)]),
     ("oil-derrick", &[("oil derrick", 1.0), ("bucket", 4.0)]),

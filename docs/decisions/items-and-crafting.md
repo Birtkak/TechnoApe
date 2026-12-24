@@ -3334,3 +3334,12 @@ thing hidden in the shadows you never see"), and holes that close. She stays opt
   small lights near it have gone out. It harms nothing and no text names it.
 - **Nacre hull** (id 3642, vent turbine 3641): a ship's wall no meteoroid goes through.
 Rejected: a creature the server steps (it would be met, fought and seen, which is what the developer did not want); pressure that wears a hull down for good (repairs far from home, no choice in it).
+
+### Shorter waits, one flying bag, no needed washer ([draft], 2026-12-24)
+The developer's calls, from a list of what felt slow or double in the game ("Do all 4"):
+- Firing, smelting and casting in a fire (58 rows of `data/recipes.toml`: moulds, charcoal, copper, tin, iron, lead, gold gravel, glass, coke, steel, bronze,
+  solder, every cast, crushed ores and concentrates) take half the seconds they did, so half the fuel; an electric furnace, which runs the same rows, gains as much. Food, porcelain and what machines make are as they were.
+- The hydrogen balloon has no recipe and no journal page: an airship does the same and steers, on hydrogen too (`hydrogen valve`). The block, its flight and its
+  saves stay, so a world that holds one keeps it working; `/give balloon` still gives one.
+- The ore washer is off the main path. `alumina` is made in the chemical reactor as well (2 crushed bauxite to 3 at 160 C, 15 s); the washer's own row stays for
+  worlds that leach in one. The battery's page points on to aluminium.

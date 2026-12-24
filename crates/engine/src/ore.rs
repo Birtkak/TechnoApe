@@ -73,6 +73,8 @@ struct RawKind {
     #[serde(default)]
     biomes: Vec<String>,
     near: Option<[f64; 2]>,
+    #[serde(default)]
+    near_since: u8,
     gravel: Option<String>,
     #[serde(default)]
     gossan: f64,
@@ -110,6 +112,8 @@ pub struct Kind {
     pub host: Option<u16>,
     pub biomes: Vec<u8>,
     pub near: Option<[f64; 2]>,
+    /// The generation of worlds its ring counts in (`world::CLOSE_ORES`); in an older one it lies by its rock alone.
+    pub near_since: u8,
     pub gravel: Option<usize>,
     pub gossan: f64,
     /// The altered rock around it (ADR 0095), outermost grade first; empty for none.
@@ -204,14 +208,14 @@ impl Minerals {
                 return Err(format!("kind '{}': a seal is over a host rock, a trap 0..1", r.name));
             }
             let seal = r.seal.as_ref().map(|h| block(&r.name, h)).transpose()?;
-                        kinds.push(Kind { name: r.name.clone(), block: block(&r.name, &r.block)?, gives: r.gives.clone(), shape: r.shape, count: r.count, blocks: r.blocks, depth: r.depth, provinces, host, biomes, near: r.near, gravel, gossan: r.gossan, halo, halo_m: r.halo_m, sample: r.sample.clone(), pressure: r.pressure, heat: r.heat, body, appended: r.appended, seal, trap: r.trap });
+                        kinds.push(Kind { name: r.name.clone(), block: block(&r.name, &r.block)?, gives: r.gives.clone(), shape: r.shape, count: r.count, blocks: r.blocks, depth: r.depth, provinces, host, biomes, near: r.near, near_since: r.near_since, gravel, gossan: r.gossan, halo, halo_m: r.halo_m, sample: r.sample.clone(), pressure: r.pressure, heat: r.heat, body, appended: r.appended, seal, trap: r.trap });
         }
         if kinds.iter().map(|k| &k.name).collect::<std::collections::BTreeSet<_>>().len() != kinds.len() {
             return Err("two kinds share a name".into());
         }
         // the gossan after the crust's kinds, before the deep ones: its index (in every body of it) is as before
         let gossan = kinds.iter().position(|k| k.deep()).unwrap_or(kinds.len());
-        kinds.insert(gossan, Kind { name: "gossan".into(), block: BLOCKS.id("gossan"), gives: String::new(), shape: Shape::Blanket, count: 0, blocks: 1, depth: [0.5, 0.5], provinces: Vec::new(), host: None, biomes: Vec::new(), near: None, gravel: None, gossan: 0.0, halo: Vec::new(), halo_m: 0.0, sample: None, pressure: None, heat: None, body: 0, appended: false, seal: None, trap: 0.0 });
+        kinds.insert(gossan, Kind { name: "gossan".into(), block: BLOCKS.id("gossan"), gives: String::new(), shape: Shape::Blanket, count: 0, blocks: 1, depth: [0.5, 0.5], provinces: Vec::new(), host: None, biomes: Vec::new(), near: None, near_since: 0, gravel: None, gossan: 0.0, halo: Vec::new(), halo_m: 0.0, sample: None, pressure: None, heat: None, body: 0, appended: false, seal: None, trap: 0.0 });
         Ok(Minerals { kinds, gossan })
     }
 }
@@ -429,13 +433,16 @@ fn place_with(b: &Body, seed: u64, minerals: &Minerals) -> Vec<OreBody> {
         let mut rng = Rng(seed ^ 0x0e0e ^ (k as u64) << 40);
         // the dry bed's own draws: the kind's own stream stays as it was, so the other kinds' bodies never follow the spawn
         let mut dry_rng = Rng(seed ^ 0xd7be ^ (k as u64) << 40);
-        let rings = kind.body == 0 && kind.near.is_some();
+        let near = kind.near.filter(|_| kind.body == 0 && b.gen >= kind.near_since);
+        let rings = near.is_some();
         let (a, w, h) = kind.shape.axes(kind.blocks as f64);
         let (mut placed, mut tries) = (0, 0);
         while placed < want && tries < want * 600 {
             tries += 1;
             // the first of a kind with a ring from the spawn in the ring, while it has tries
-            let ring = kind.near.filter(|_| placed == 0 && tries < 400 && kind.body == 0);
+            // (a ring of `CLOSE_ORES` widens where its rock is not found: lead's limestone lies in basins alone)
+            let wider = |[lo, hi]: [f64; 2]| if kind.near_since > 0 { [lo, hi * (1u32 << (tries / 100)) as f64] } else { [lo, hi] };
+            let ring = near.filter(|_| placed == 0 && tries < 400).map(wider);
             // a gravel kind keeps to the streams, but its first lies in its ring even where no stream runs there: an old,
             // dry stream bed (3 of 6 worlds of 8 km had no stream within 150 m of the spawn, 2026-12-15)
             let from = |r: &(usize, f64, f64, f64)| (r.1 - si).hypot_same(r.2 - sj);
@@ -1225,24 +1232,49 @@ mod tests {
         }
     }
 
-    /// [draft] Developer, 2026-12-18: every ore is random; only copper keeps a ring. With the spawn moved onto a lead
-    /// pocket, ringless kinds place the same bodies and caves are the same: no keep-out.
+    /// [draft] Developer, 2026-12-18: every ore is random; only copper keeps a ring (and since 2026-12-24 the first tin, bog iron and
+    /// lead of a new world). With the spawn moved onto a coal seam, ringless kinds place the same bodies and caves are the same: no keep-out.
     #[test]
-    fn only_coppers_ring_follows_the_spawn() {
+    fn only_the_rings_kinds_follow_the_spawn() {
         let mut w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
         let seed = w.bodies[0].baked_seed().unwrap();
         let ringless = |v: Vec<OreBody>| -> Vec<OreBody> { v.into_iter().filter(|o| o.kind as usize != MINERALS.gossan && MINERALS.kinds[o.kind as usize].near.is_none()).collect() };
         let before = ringless(place(&w.bodies[0], seed));
-        let lead = MINERALS.kinds.iter().position(|k| k.name == "lead pocket").unwrap() as u16;
-        let o = *before.iter().find(|o| o.kind == lead).expect("a lead pocket");
+        let coal = MINERALS.kinds.iter().position(|k| k.name == "coal seam").unwrap() as u16;
+        let o = *before.iter().find(|o| o.kind == coal).expect("a coal seam");
         let to = w.bodies[0].dir(o.face as usize, o.at.x, o.at.y);
         w.body_mut(0).spawn = to;
         let after = ringless(place(&w.bodies[0], seed));
-        assert_eq!(before, after, "the spawn moved onto a lead pocket moved no ringless body");
+        assert_eq!(before, after, "the spawn moved onto a coal seam moved no ringless body");
         let caves = crate::caves::make(&w.bodies[0], seed);
         w.body_mut(0).spawn = -to;
         assert_eq!(crate::caves::make(&w.bodies[0], seed), caves, "the caves with the spawn moved");
         let names: Vec<&str> = MINERALS.kinds.iter().filter(|k| k.near.is_some()).map(|k| k.name.as_str()).collect();
-        assert!(names.iter().all(|n| n.contains("copper")), "only copper keeps a ring: {names:?}");
+        assert_eq!(names, ["copper gravel", "deep copper", "tin vein", "bog iron", "lead pocket"], "the kinds with a ring");
+    }
+
+    /// The developer, 2026-12-24 ("iron, tin and lead closer to the start in new worlds"): a new world has its first of each within a
+    /// short walk (lead where its rock allows), nearer than a world of the generation before, whose ores stay where they were.
+    #[test]
+    fn a_new_worlds_first_iron_tin_and_lead_lie_close() {
+        let mut w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
+        let seed = w.bodies[0].baked_seed().unwrap();
+        let nearest = |b: &Body, ores: &[OreBody], name: &str| {
+            let k = MINERALS.kinds.iter().position(|k| k.name == name).unwrap();
+            ores.iter().filter(|o| o.kind as usize == k).map(|o| b.radius * b.dir(o.face as usize, o.at.x, o.at.y).angle_between(b.spawn)).fold(f64::MAX, f64::min)
+        };
+        let new = place(&w.bodies[0], seed);
+        w.body_mut(0).gen = crate::world::CLOSE_ORES - 1;
+        let old = place(&w.bodies[0], seed);
+        let text = include_str!("../../../data/minerals.toml").replace("\r\n", "\n");
+        let ringless: String = text.lines().map(|l| if l.starts_with("near_since") { String::new() } else { format!("{l}\n") }).collect();
+        let ringless = Minerals::parse(&ringless.replace("near = [150.0, 500.0]\n", "").replace("near = [200.0, 700.0]\n", "")).unwrap();
+        assert_eq!(old, place_with(&w.bodies[0], seed, &ringless), "an older world's ores are as without the rings");
+        let b = &w.bodies[0];
+        for (name, most) in [("tin vein", 560.0), ("bog iron", 560.0), ("lead pocket", 1500.0)] {
+            let (o, n) = (nearest(b, &old, name), nearest(b, &new, name));
+            eprintln!("{name}: {o:.0} m, now {n:.0} m");
+            assert!(n <= most, "{name} at {n:.0} m, before {o:.0}");
+        }
     }
 }

@@ -76,6 +76,15 @@ fn a_new_world_is_the_same_on_every_system() {
     assert_eq!(now, LOCKED, "{now:#?}");
 }
 
+/// A world from before the first ores lay near the start (`world::CLOSE_ORES`) keeps its ores where they were; all else is the same in both.
+#[test]
+fn an_older_world_keeps_its_ores() {
+    let mut old = LOCKED;
+    old[0] = "Terra 1920 14ffb8aa6991ac9f";
+    let now = whole(engine::world::LIVELY);
+    assert_eq!(now, old, "{now:#?}");
+}
+
 /// A world from before the small moons had their own ground (`world::LANDMARKS`) keeps every world as it was, block for block.
 #[test]
 fn an_older_world_keeps_its_moons() {
@@ -87,7 +96,7 @@ fn lines(gen: u8) -> Vec<String> {
 }
 
 const LOCKED: [&str; 67] = [
-    "Terra 1920 14ffb8aa6991ac9f",
+    "Terra 1920 38deabd6456f846a",
     "Luna 120 700561fcf6cdc244",
     "Mars 480 fb926d8b445a5767",
     "Callisto 120 3df9454768c33403",

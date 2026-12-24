@@ -1550,13 +1550,13 @@ mass = 15.0
 look = "galena"
 tip = ["Crushed lead ore washed clean", "Smelts into lead"]
 
-# Aluminium: bauxite crushed, its alumina leached out in the washer (Bayer's way, shortcut: its caustic liquor is not
+# Aluminium: bauxite crushed, its alumina leached out in the chemical reactor or the washer (Bayer's way, shortcut: its caustic liquor is not
 # followed), then split from its oxygen in the aluminium smelter on coke anodes (Hall and Heroult's; ADR 0506).
 [[item]]
 name = "crushed bauxite"
 mass = 30.0
 look = "bauxite"
-tip = ["Crushed aluminium ore", "An ore washer leaches its alumina"]
+tip = ["Crushed aluminium ore", "A chemical reactor makes alumina of it"]
 
 [[item]]
 name = "alumina"

@@ -275,6 +275,9 @@ fn bore(m: &Model, joined: u8, seen: Seen) -> Vec<(usize, Mat4)> {
 
 /// The first-person item in hand drawn this much larger than its size (a figure's in its fist keeps its size).
 const IN_HAND: f64 = 1.5;
+/// A tool in hand is drawn no larger than this, m of its cell: a pick at `IN_HAND` ran off the screen's right edge and behind the
+/// goal card (the developer's list of 2026-12-24, number 5).
+const TOOL_MOST: f64 = 0.7;
 /// A model longer than the first in cells is drawn as long as the second in hand (`Loaded::hand_m`).
 const HAND_CELLS: f32 = 1.5;
 const HAND_LONG: f32 = 0.6;
@@ -1101,8 +1104,14 @@ fn glow_strength(c: f32) -> f32 {
 
 /// Where a tool is held, right and down of the eye (m), and any other item; further out than before to clear the
 /// middle of the view (the developer, 2026-12-01: "a small bit more to the side")
-const TOOL_HOLD: (f64, f64) = (0.62, 0.48);
+const TOOL_HOLD: (f64, f64) = (0.60, 0.56);
 const ITEM_HOLD: (f64, f64) = (0.50, 0.36);
+
+/// How large an item of `hand` m stands in the first person's hand, m.
+fn in_hand(hand: f64, tool: bool) -> f64 {
+    let s = hand * IN_HAND;
+    if tool { s.min(TOOL_MOST) } else { s }
+}
 
 /// The part of a bucket's model that is its water.
 const WATER: &str = "water";
@@ -3339,9 +3348,9 @@ impl Models {
                     // a block's cube, drawn from its painting and turned to show its top and two sides
                     let is_block = l.name.starts_with(HELD);
                     // first person only, IN_HAND times its size (bugs/2026-11-29_08-13-09: "make items bigger in hand")
-                    let s = l.hand_m() as f64 * IN_HAND;
-                    // a tool lower and further right, clear of the view (bugs/2026-11-30_18-41-07), at its size
+                    // a tool lower and further right, clear of the view (bugs/2026-11-30_18-41-07), and no larger than `TOOL_MOST`
                     let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
+                    let s = in_hand(l.hand_m() as f64, tool);
                     let (side, low) = if is_block { BLOCK_HOLD } else if tool { TOOL_HOLD } else { ITEM_HOLD };
                     let o = fwd * 0.8 + right * side - up * low - (right + up - fwd) * (s * 0.5);
                     let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
@@ -3383,8 +3392,8 @@ impl Models {
             let k = engine::hand::HAND.now();
             let l = &self.list[m].0;
             let is_block = l.name.starts_with(HELD);
-            let s = l.hand_m() as f64 * IN_HAND;
             let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
+            let s = in_hand(l.hand_m() as f64, tool);
             let (side, low) = if is_block { BLOCK_HOLD } else if tool { TOOL_HOLD } else { ITEM_HOLD };
             let o = fwd * 0.8 - right * side - up * low - (right + up - fwd) * (s * 0.5);
             let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));

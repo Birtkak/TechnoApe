@@ -13,8 +13,9 @@ const DARK: [f32; 4] = [0.05, 0.07, 0.1, 0.88];
 /// The ball's radius and the height of one of its rows, px.
 const R: f32 = 56.0;
 const ROW: f32 = 4.0;
-/// A hold's tile and the space between two.
-const TILE: f32 = 34.0;
+/// A hold's tile, wide and high, and the space between two.
+const TILE: f32 = 74.0;
+const HIGH: f32 = 46.0;
 const GAP: f32 = 4.0;
 /// The ball's foot over the screen's: clear of the health and hunger bars and the core's sign over them.
 const FOOT: f32 = 172.0;
@@ -35,6 +36,20 @@ fn sign(h: Hold) -> ([&'static str; 7], [f32; 4]) {
         Hold::RadialIn => (["...#...", "...#...", ".......", "##.#.##", ".......", "...#...", "...#..."], blue),
         Hold::Normal => (["...#...", "..#.#..", "..#.#..", ".#...#.", ".#.#.#.", "#.....#", "#######"], pink),
         Hold::Antinormal => (["#######", "#.....#", ".#.#.#.", ".#...#.", "..#.#..", "..#.#..", "...#..."], pink),
+    }
+}
+
+/// A hold in a word of the way it looks along the flight: under its sign, for who does not know what "antinormal" is (the developer's list of
+/// 2026-12-24, number 6). The name other games give it stands over the ball.
+fn word(h: Hold) -> &'static str {
+    match h {
+        Hold::Still => "Still",
+        Hold::Prograde => "Ahead",
+        Hold::Retrograde => "Back",
+        Hold::RadialOut => "Up",
+        Hold::RadialIn => "Down",
+        Hold::Normal => "Left",
+        Hold::Antinormal => "Right",
     }
 }
 
@@ -103,13 +118,16 @@ fn draw(p: &mut Paint, hold: Option<Hold>, rot: DQuat, nose: DVec3, v: DVec3, up
     let name = hold.map_or(ITSELF, |h| h.name());
     p.text(((p.w - hud::text_width(name)) / 2.0).round(), cy - R - LINE, name, LINE_C);
     for (k, h) in HOLDS.iter().enumerate() {
-        let (x, y) = (x0 + k as f32 * (TILE + GAP), y1 - TILE);
+        let (x, y) = (x0 + k as f32 * (TILE + GAP), y1 - HIGH);
         if Some(*h) == hold {
-            p.rect(x - 2.0, y - 2.0, TILE + 4.0, TILE + 4.0, CYAN, 0);
+            p.rect(x - 2.0, y - 2.0, TILE + 4.0, HIGH + 4.0, CYAN, 0);
         }
-        p.rect(x, y, TILE, TILE, DARK, 0);
-        draw_sign(p, *h, x + TILE - 12.0, y + TILE / 2.0, 2.0, if hold.is_some() && (*h == Hold::Still || h.way(v, up).is_some()) { 1.0 } else { 0.35 });
-        p.text(x + 2.0, y + 2.0, &(k + 1).to_string(), LINE_C);
+        p.rect(x, y, TILE, HIGH, DARK, 0);
+        let dim = if hold.is_some() && (*h == Hold::Still || h.way(v, up).is_some()) { 1.0 } else { 0.35 };
+        draw_sign(p, *h, x + TILE / 2.0, y + 13.0, 2.0, dim);
+        p.text(x + 4.0, y + 4.0, &(k + 1).to_string(), LINE_C);
+        let w = word(*h);
+        p.text((x + (TILE - hud::text_width(w)) / 2.0).round(), y + HIGH - 20.0, w, [LINE_C[0], LINE_C[1], LINE_C[2], LINE_C[3] * dim.max(0.5)]);
     }
 }
 
@@ -161,6 +179,11 @@ mod tests {
         }
         assert!(HOLDS.iter().all(|h| sign(*h).0.iter().all(|r| r.len() == 7) && hud::text_width(h.name()) < 260.0));
         assert!(hud::text_width(ITSELF) < 260.0);
+        assert!(HOLDS.iter().all(|h| hud::text_width(word(*h)) <= TILE - 8.0));
+        // the words say where each looks: flying ahead (x) with up over one (z), y is to the left
+        for (h, way) in [(Hold::Prograde, DVec3::X), (Hold::Retrograde, -DVec3::X), (Hold::RadialOut, DVec3::Z), (Hold::RadialIn, -DVec3::Z), (Hold::Normal, DVec3::Y), (Hold::Antinormal, -DVec3::Y)] {
+            assert!(h.way(DVec3::X * 80.0, DVec3::Z).unwrap().distance(way) < 1e-9, "{}", word(h));
+        }
         // the chat ran over it at 1280, and has room beside it at 1920
         assert!(reaches(1280.0, hud::chat_right()) && !reaches(1920.0, hud::chat_right()));
     }
