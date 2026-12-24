@@ -283,6 +283,12 @@ pub fn block_in_hand(name: &str) -> bool {
 }
 /// A held block's cube's size in its cell, metres (it fills half of the cell the item scale is for).
 const BLOCK_M: f32 = 0.5;
+
+/// From a model's own cell to its place's floor, m: what lies loose by its bounds, on the floor and in the middle; a block of a ship as it
+/// stands in its cell (by its bounds a drawn up leg hung 0.7 m under its hull, and a ladder stood off its wall).
+fn put(block: bool, [a, b]: [Vec3; 2]) -> Vec3 {
+    if block { Vec3::new(-0.5, 0.0, -0.5) } else { Vec3::new(-(a.x + b.x) * 0.5, -a.y, -(a.z + b.z) * 0.5) }
+}
 /// Block in hand's place, right and down of the eye (m): further out than an item, its corner out of the view's middle.
 const BLOCK_HOLD: (f64, f64) = (0.55, 0.42);
 
@@ -3344,7 +3350,7 @@ impl Models {
             })
         }
         let laid = |p: &crate::piles::Lying, (s, lay, [a, b]): (f32, Mat4, [Vec3; 2])| {
-            let off = Vec3::new(-(a.x + b.x) * 0.5, -a.y, -(a.z + b.z) * 0.5);
+            let off = put(p.joined.is_some(), [a, b]);
             let (cam, turn) = cams[p.body as usize];
             let (up, x) = (p.axes[0].as_dvec3(), p.axes[1].as_dvec3());
             let o = world.bodies[p.body as usize].centre + p.p - cam;
@@ -4528,6 +4534,22 @@ voxels = \"a\"
         assert!(t.transform_point3(Vec3::splat(0.5)).abs_diff_eq(Vec3::splat(0.5), 1e-6), "turned about its cell's middle");
         assert_eq!(tool_turn("bronze shovel"), Mat4::IDENTITY, "a flat blade faces the eye");
         assert_eq!(tool_turn("flint"), Mat4::IDENTITY);
+    }
+
+    /// A ship's block is drawn where it stands in its cell, under the hull over it or on its wall; what lies loose, on the floor and in the middle.
+    #[test]
+    fn a_ships_block_stands_in_its_cell_as_placed() {
+        let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
+        let [leg, ladder] = ["folded landing leg", "ladder"].map(|name| {
+            let text = std::fs::read_to_string(dir.join(format!("{name}.toml"))).unwrap();
+            let (model, life) = parse_life(&format!("{name}.toml"), &text, &pal, &|_| true, &|_| true).unwrap();
+            let png = painting_of(&model, std::fs::read(dir.join(format!("{name}.png"))).ok(), &pal).unwrap();
+            Loaded::new(name.into(), model, life, png.as_ref()).bounds
+        });
+        assert!((put(true, leg).y + leg[1].y - 1.0).abs() < 0.01, "up against the hull: {leg:?}");
+        assert!(put(true, ladder).z + ladder[1].z > 0.45, "on its wall: {ladder:?}");
+        assert!((put(false, leg).y + leg[0].y).abs() < 1e-6 && (put(false, ladder).z + ladder[1].z) < 0.1);
     }
 
     /// Review of ADR 0114: of hand models, only flat ones (the stick; the flint until its 2026-12-06 lump) are tipped;
