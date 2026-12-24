@@ -989,7 +989,7 @@ name = "helium-3"
 mass = 0.000016
 density = 0.13
 look = "ice"
-tip = ["Helium-3 baked out of Luna's mare dust", "gold: 64 fill a fusion cell"]
+tip = ["Helium-3 baked out of Luna's mare dust", "gold: With deuterium it fills a fusion cell"]
 
 # Luna's water, air and suit ([number at merge, 2026-12-02]). Gases are kept in tanks: an empty tank is eight iron
 # ingots; a tank holds what a block of ice gives (50 kmol of water) or what that water splits into. Each one's mass
@@ -1910,16 +1910,16 @@ name = "fusion cell"
 mass = 1.001
 density = 4500
 look = "ice"
-tip = ["64 helium-3 under pressure", "gold: Fuel for the fusion reactor: 1.2 GJ of electricity"]
+tip = ["32 helium-3 and 32 deuterium under pressure", "gold: Fuel for the fusion reactor: 1.2 GJ of electricity"]
 
 # What a ship's fusion engine is built round ([draft]; the developer, 2026-12-22: Luna's helium-3 feeds the engine that opens the outer
 # planets). It burns fusion cells.
 [[item]]
 name = "fusion drive core"
 mass = 500
-stack = 4
+stack = 8
 look = "iron"
-tip = ["A ring of superconductors that holds a helium-3 flame", "gold: The heart of a ship's fusion engine", "yellow: Made in the rocket works"]
+tip = ["A ring of superconductors that holds a fusion flame", "gold: The heart of a ship's fusion engine", "yellow: Made in the rocket works"]
 
 # --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
 
@@ -2177,7 +2177,7 @@ name = "plasma injector"
 mass = 6
 stack = 16
 look = "iron"
-tip = ["Feeds helium-3 into a fusion flame", "yellow: Drilled in a machining centre"]
+tip = ["Feeds fuel into a fusion flame, its tip of iridium", "yellow: Drilled in a machining centre"]
 
 [[item]]
 name = "magnetic nozzle"
@@ -2191,7 +2191,7 @@ name = "fusion engine core"
 mass = 1000
 stack = 1
 look = "iron"
-tip = ["Two fusion drive cores with their nozzle and injectors", "gold: The next engine after kerosene: made in the rocket works"]
+tip = ["Eight fusion drive cores with nozzles and injectors", "gold: The next engine after kerosene: made in the rocket works"]
 
 [[item]]
 name = "radiator panel"
@@ -2285,14 +2285,14 @@ name = "samarium-cobalt magnet"
 mass = 1.5
 density = 8400
 look = "iron"
-tip = ["Strong, and still strong at 300 C", "gold: The motor of a robot is built round it"]
+tip = ["Strong, and still strong at 300 C", "gold: For robots and for a fusion drive core"]
 
 [[item]]
 name = "sulfide ceramic"
 mass = 0.5
 density = 2600
 look = "copper"
-tip = ["Hot on one side and cold on the other, it gives a current", "gold: The heart of a solar dish"]
+tip = ["Hot on one side and cold on the other, it gives a current", "gold: For a solar dish and a magnetic nozzle"]
 
 # The space suit under a skin of aluminium, a cooler and a battery in it: `cooler` W a kelvin felt over 28 C. Mercury's noon empties
 # it in about a quarter of an hour, her night in about an hour (taste defaults).
@@ -2535,7 +2535,7 @@ name = "iridium"
 mass = 1.0
 density = 22560
 look = "aluminium"
-tip = ["The heaviest metal, brought by what struck Callisto", "yellow: For the isotope column and the flux mast"]
+tip = ["The heaviest metal, brought by what struck Callisto", "yellow: For plasma injectors and the isotope column"]
 
 [[item]]
 name = "europium"
@@ -2549,7 +2549,7 @@ name = "deuterium"
 mass = 0.1
 density = 162
 look = "heavy ice"
-tip = ["Heavy hydrogen out of Ganymede's violet ice", "gold: 32 fill a fusion cell"]
+tip = ["Heavy hydrogen out of Ganymede's violet ice", "gold: With helium-3 it fills a fusion cell"]
 
 # `shield`: what it holds off of a giant's belts and the sky's rays, g/cm2, on top of the air and roof over its wearer (crates/engine/src/radiation.rs).
 [[item]]

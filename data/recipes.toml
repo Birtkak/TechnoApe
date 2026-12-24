@@ -3405,8 +3405,9 @@ heat = 1
 seconds = 60
 machine = "centrifuge"
 
-# The fusion reactor: helium-3 burnt with itself, which gives charged protons and helium and hardly a neutron, so its power is taken as
-# current straight from the plasma. shortcut: a real one is far hotter to light than deuterium's, and no start-up power is asked for.
+# The fusion reactor: helium-3 burnt with deuterium, one of each, which gives a charged proton and helium and few neutrons, so its power is
+# taken as current straight from the plasma. Luna has the one and Ganymede the other, so nothing burns before Jupiter's moons (the
+# developer, 2026-12-24). shortcut: no start-up power is asked for.
 [[recipe]]
 name = "empty fusion cell"
 grid = [" T ", "T T", " T "]
@@ -3416,7 +3417,7 @@ out = ["empty fusion cell", 4]
 [[melt]]
 name = "fill a fusion cell"
 in = ["empty fusion cell", 1]
-with = ["helium-3", 64]
+with = [["helium-3", 32], ["deuterium", 32]]
 out = ["fusion cell", 1]
 heat = 1
 seconds = 10
@@ -3450,11 +3451,12 @@ seconds = 600
 machine = "fusion reactor"
 
 # The heart of a ship's fusion engine ([draft]): the reactor's casings and magnets with an open end. Built in the rocket works, as the
-# chemical engine's core is, and half as dear again: the better engine is the bigger job (the space age's balance).
+# chemical engine's core is. Its magnets are Mercury's: a rare earth one goes soft in that heat, samarium-cobalt does not. A whole engine is
+# some five times the work of the first ones (the developer, 2026-12-24): what every world's factory makes comes together in it.
 [[melt]]
 name = "build fusion drive core"
 in = ["fusion casing", 64]
-with = [["rare earth magnet", 32], ["superconducting tape", 64]]
+with = [["samarium-cobalt magnet", 64], ["superconducting tape", 64]]
 out = ["fusion drive core", 1]
 heat = 1
 seconds = 120
@@ -4273,7 +4275,7 @@ out = ["field coil", 1]
 [[melt]]
 name = "drill plasma injector"
 in = ["titanium ingot", 4]
-with = ["injector plate", 1]
+with = [["injector plate", 1], ["iridium", 4]]
 out = ["plasma injector", 1]
 heat = 1
 seconds = 20
@@ -4282,7 +4284,7 @@ machine = "machining centre"
 [[melt]]
 name = "build magnetic nozzle"
 in = ["field coil", 16]
-with = [["titanium plate", 64], ["graphite", 32]]
+with = [["titanium plate", 64], ["sulfide ceramic", 64]]
 out = ["magnetic nozzle", 1]
 heat = 1
 seconds = 90
@@ -4290,8 +4292,8 @@ machine = "rocket works"
 
 [[melt]]
 name = "build fusion engine core"
-in = ["fusion drive core", 2]
-with = [["magnetic nozzle", 1], ["plasma injector", 8]]
+in = ["fusion drive core", 8]
+with = [["magnetic nozzle", 2], ["plasma injector", 16]]
 out = ["fusion engine core", 1]
 heat = 1
 seconds = 120
@@ -4433,11 +4435,11 @@ grid = ["AFA", "GHG", "APA"]
 key = { A = "aluminium plate", F = "air filter", G = "pressure gauge", H = "electric heater", P = "copper pipe" }
 out = ["habitat air unit", 1]
 
-# The lunar armour: superconducting coils hold its helium-3 flame, the fusion cell comes full, so the armour does too.
+# The lunar armour: superconducting coils hold its helium-3 flame, and it comes full. It stays early: no deuterium in it (the developer, 2026-12-24).
 [[recipe]]
 name = "lunar armour"
-grid = ["PSP", "SUS", "PFP"]
-key = { P = "titanium plate", S = "superconducting tape", U = "space suit", F = "fusion cell" }
+grid = ["PSP", "HUH", "PSP"]
+key = { P = "titanium plate", S = "superconducting tape", U = "space suit", H = "helium-3" }
 out = ["lunar armour", 1]
 
 # The camera drone ([draft]): the dock with its drone, an aluminium hull round a chip, a glass lens and a tank of gas for its jets, over a
@@ -5239,7 +5241,7 @@ heat = 250
 seconds = 30
 machine = "chemical reactor"
 
-# Ganymede's heavy ice, split and parted over an iridium catalyst: deuterium for a fusion cell in half helium-3's number.
+# Ganymede's heavy ice, split and parted over an iridium catalyst: deuterium, the other half of a fusion cell.
 [[recipe]]
 name = "isotope column"
 grid = ["PIP", "GTG", "PEP"]
@@ -5260,15 +5262,6 @@ out = ["deuterium", 8]
 heat = 100
 seconds = 10
 machine = "isotope column"
-
-[[melt]]
-name = "fill a fusion cell with deuterium"
-in = ["empty fusion cell", 1]
-with = ["deuterium", 32]
-out = ["fusion cell", 1]
-heat = 1
-seconds = 10
-machine = "chemical reactor"
 
 # The way down to Europa's sea, and what its vents leave.
 [[recipe]]

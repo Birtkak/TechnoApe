@@ -1535,7 +1535,7 @@ name = "rare-earth-magnet"
 age = "Luna"
 title = "Rare earth magnet"
 question = "Pocket rock on Luna holds metals that pull."
-text = "Smelt merrillite for rare-earth oxide. Combine it with 2 iron ingots at 1100 C to make a magnet: for solar trackers, the fusion reactor and a ship's fusion engine."
+text = "Smelt merrillite for rare-earth oxide. Combine it with 2 iron ingots at 1100 C to make a magnet: for solar trackers and the fusion reactor."
 known_by = ["have:rare earth oxide", "have:thorium oxide", "have:rare earth magnet"]
 points_at = ["thorium-reactor", "superconductors"]
 group = "metal"
@@ -1547,7 +1547,7 @@ name = "helium-3"
 age = "Luna"
 title = "Helium-3"
 question = "The solar wind left something in the dust."
-text = "Heat Luna mare regolith in a bloomery at 700 C to extract helium-3, the fuel of the fusion reactor."
+text = "Heat Luna mare regolith in a bloomery at 700 C to extract helium-3, one half of what a fusion reactor burns. The other half lies much further out."
 known_by = ["have:helium-3"]
 points_at = ["regolith-harvester"]
 group = "space"
@@ -1583,7 +1583,7 @@ title = "Helium extractor"
 question = "A bloomery bakes one block at a time, and no fire burns on Luna."
 text = "The helium extractor (15,000 W) bakes 8 mare regolith into 8 helium-3 in 8 seconds. It works in a vacuum: free on Luna, a vacuum pump against it at home. Plain regolith it bakes into sintered regolith, to build with."
 known_by = ["have:helium extractor", "have:sintered regolith"]
-points_at = ["fusion-reactor"]
+points_at = ["space-elevator"]
 group = "machines"
 main = true
 at = [2, 4]
@@ -1608,7 +1608,7 @@ known_by = ["have:titanium ingot", "have:titanium plate", "have:titanium plating
 group = "metal"
 main = true
 at = [1, 3]
-points_at = ["magnetic-nozzle", "fusion-reactor", "lunar-armour", "mass-driver"]
+points_at = ["space-elevator", "lunar-armour", "mass-driver"]
 
 [[entry]]
 name = "superconductors"
@@ -1617,60 +1617,46 @@ title = "Superconductors"
 question = "A cable that loses nothing would carry anything."
 text = "Bake 2 rare earth oxide onto a copper ingot at 900 C for superconducting tape. Tape and rubber or plastic make superconducting cable: 10 MW in one line, with next to no loss."
 known_by = ["have:superconducting tape", "have:superconducting cable"]
-points_at = ["fusion-reactor"]
+points_at = ["space-elevator"]
 group = "power"
 main = true
 at = [1, 5]
 
 [[entry]]
-name = "fusion-reactor"
-age = "Luna"
-title = "Fusion reactor"
-question = "The sun runs on this. Could you build a small one?"
-text = "Fill titanium fusion cells with 64 helium-3 each in a chemical reactor. Build 74 fusion casings round a fusion reactor interface, 5 by 5 by 3: up to 2 MW, a cell every ten minutes. Lead it off by superconducting cable."
-noticed_by = ["have:fusion casing", "have:fusion cell", "have:empty fusion cell"]
-known_by = ["have:fusion reactor interface"]
-points_at = ["fusion-drive"]
-group = "power"
+name = "space-elevator"
 main = true
-at = [3, 4]
+at = [0, 0]
+age = "Terra"
+title = "Space elevator"
+question = "The biggest ships could never lift off. Where would you build them?"
+text = "Terra is small and turns fast, so a steel ribbon let down from orbit would hold its own weight. Build the anchor on the equator: 146 anchor footings, 7 by 7 by 3, round a space elevator interface, a desk and a cabin among them. Fed tether spools, it hangs a yard in orbit. Ride up in a suit: huge ships and stations are built there."
+known_by = ["have:space elevator interface", "have:anchor footing", "have:tether spool", "have:tether deployer", "have:climber car"]
+points_at = ["pod-pads"]
+group = "space"
 
 [[entry]]
-name = "magnetic-nozzle"
-age = "Luna"
-title = "Magnetic nozzle"
-question = "What nozzle holds a flame hotter than the Sun?"
-text = "Wind superconducting tape round titanium for field coils. The rocket works sets 16 coils in titanium plate and graphite: a nozzle the flame never touches. An autoclave makes radiator panels, for the heat."
-known_by = ["have:field coil", "have:magnetic nozzle", "have:radiator panel"]
-points_at = ["fusion-engine"]
-group = "space"
-at = [3, 3]
+name = "pod-pads"
+points_at = ["huge-ship", "hard-suit"]
 main = true
+at = [1, 0]
+age = "Terra"
+title = "Pods and pads"
+question = "The yard hangs. What fills its store?"
+text = "Put one of each thing you want in the yard's store, fill the anchor's hold with them and wire it: the climbers bring them up. A drawn plan of a ship used in the yard asks for its blocks by itself, and the cranes build it. From its second stage it also slings cargo pods to a pod pad on another world, with no fuel. A docking clamp on a huge ship's hull carries a small ship along, to fly down with."
+known_by = ["have:pod pad", "have:cargo pod"]
+group = "space"
 
 [[entry]]
-name = "fusion-drive"
-age = "Luna"
-known_by = ["have:fusion drive core"]
+name = "huge-ship"
+age = "Terra"
+title = "A huge ship"
+question = "Three worlds make parts for you now. Where do they come together?"
+text = "Build a huge ship in the yard, with chests, machines, panels and batteries inside. Its whole hull carries power, so it needs no cables. Start a machine once: it goes on by itself, out of the ship's chests and back into them. A cargo catcher aboard takes what a mass driver on the world below throws up."
+known_by = ["have:large ship engine interface"]
+points_at = ["mars-landing", "mirror-suit"]
 group = "space"
 main = true
-at = [4, 4]
-title = "Fusion drive core"
-points_at = ["fusion-engine"]
-question = "Can the reactor's flame be held in a ring small enough to fly?"
-text = "In the rocket works build 64 fusion casings, 32 rare earth magnets and 64 superconducting tape into a fusion drive core. An engine takes two."
-
-[[entry]]
-name = "fusion-engine"
-age = "Luna"
-group = "space"
-at = [4, 3]
-main = true
-title = "The fusion engine"
-question = "The same flame, with one end open?"
-known_by = ["have:fusion engine core"]
-noticed_by = ["have:plasma injector"]
-points_at = ["mars-landing", "hard-suit", "ceres-landing", "callisto-landing", "titan-landing", "enceladus-landing", "triton-landing", "miranda-landing", "pluto-landing"]
-text = "In the rocket works join two fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core, and build your ship's fusion engine on it. It burns fusion cells: Luna in 2 minutes instead of 5, Mars in 8 instead of 20, and it reaches the far worlds."
+at = [2, 0]
 
 [[entry]]
 name = "mars-landing"
@@ -1714,10 +1700,12 @@ main = true
 
 [[entry]]
 name = "methalox"
+points_at = ["callisto-landing"]
+main = true
 age = "Mars"
 title = "Methalox"
 question = "Hydrogen leaks out of every tank. What stays put?"
-text = "Strap a methane tank to an oxygen tank for methalox propellant. One run of the sabatier reactor gives one of each. A chemical reactor puts the pair into 16 empty canisters instead: propellant a rocket takes, with no oil and no coal, and both tanks back."
+text = "Strap a methane tank to an oxygen tank for methalox propellant. One run of the sabatier reactor gives one of each. A chemical reactor puts the pair into 16 empty canisters instead: propellant a rocket takes, with no oil and no coal, and both tanks back. A huge ship takes the methane tanks themselves along, for the long way to Jupiter."
 known_by = ["have:methane tank", "have:methalox propellant"]
 group = "space"
 at = [3, 2]
@@ -1857,13 +1845,13 @@ group = "metal"
 
 [[entry]]
 name = "samarium-cobalt-magnet"
-points_at = ["cargo-robots"]
+points_at = ["cargo-robots", "callisto-landing"]
 main = true
 at = [4, 0]
 age = "Mercury"
 title = "Samarium-cobalt magnet"
 question = "A small motor that is strong enough to fly?"
-text = "Sinter 1 samarium and 2 cobalt at 1150 C, in any fire that reaches it, for 2 magnets. Robots are built round them."
+text = "Sinter 1 samarium and 2 cobalt at 1150 C, in any fire that reaches it, for 2 magnets. Robots are built round them, and one day a fusion engine: bring home a lot."
 known_by = ["have:samarium-cobalt magnet"]
 group = "metal"
 
@@ -2029,7 +2017,6 @@ group = "machines"
 name = "builder-robots"
 main = true
 at = [6, 0]
-points_at = ["space-elevator"]
 age = "Mercury"
 title = "Builder robots"
 question = "You built it once. Must you build it twice?"
@@ -2037,46 +2024,14 @@ text = "Use a building plan on two corners of what you built, then on open groun
 known_by = ["have:builder robot", "have:building plan"]
 group = "machines"
 
-[[entry]]
-name = "space-elevator"
-main = true
-at = [0, 0]
-age = "Terra"
-title = "Space elevator"
-question = "The biggest ships could never lift off. Where would you build them?"
-text = "Terra is small and turns fast, so a steel ribbon let down from orbit would hold its own weight. Build the anchor on the equator: 146 anchor footings, 7 by 7 by 3, round a space elevator interface, a desk and a cabin among them. Fed tether spools, it hangs a yard in orbit. Ride up in a suit: huge ships and stations are built there."
-known_by = ["have:space elevator interface", "have:anchor footing", "have:tether spool", "have:tether deployer", "have:climber car"]
-points_at = ["pod-pads"]
-group = "space"
-
-[[entry]]
-name = "pod-pads"
-main = true
-at = [1, 0]
-age = "Terra"
-title = "Pods and pads"
-question = "The yard hangs. What fills its store?"
-text = "Put one of each thing you want in the yard's store, fill the anchor's hold with them and wire it: the climbers bring them up. A drawn plan of a ship used in the yard asks for its blocks by itself, and the cranes build it. From its second stage it also slings cargo pods to a pod pad on another world, with no fuel. A docking clamp on a huge ship's hull carries a small ship along, to fly down with."
-known_by = ["have:pod pad", "have:cargo pod"]
-group = "space"
-
-# The fuel loader ([draft], `server::loader`).
-[[entry]]
-name = "fuel-loader"
-age = "space"
-title = "A pad that fuels the ship"
-question = "Filling a ship takes stack after stack by hand. Could the factory do it?"
-text = "Stand a fuel loader against the edge of the launch pad. Belts and chutes bring it propellant canisters, or fusion cells for a fusion engine, and it fills every tank over the pad by itself. A belt that starts at it carries the empty canisters back to be filled again. Open it to see how full the ship is."
-known_by = ["have:fuel loader"]
-group = "space"
-
 # Jupiter's moons (ADR 0648), from the outermost in: each hands over what the next one asks for.
 [[entry]]
 name = "callisto-landing"
+main = true
 age = "Callisto"
 title = "Land on Callisto"
 question = "Four worlds circle Jupiter. Which one lets you land in peace?"
-text = "Callisto is the outermost of Jupiter's great moons: 15 minutes with a fusion engine. Jupiter's radiation does not reach this far, so a space suit is enough. Look for a pale floor inside rings of troughs: something huge fell there."
+text = "Callisto is the outermost of Jupiter's great moons. A huge ship gets there in 40 minutes with methane tanks in its chests, for there and back; a small ship needs a fusion engine. Jupiter's radiation does not reach this far, so a space suit is enough. Look for a pale floor inside rings of troughs: something huge fell there."
 known_by = ["at:Callisto"]
 icon = "dusty ice"
 bring = [["space suit", 1], ["oxygen tank", 4]]
@@ -2086,17 +2041,19 @@ at = [0, 0]
 
 [[entry]]
 name = "shocked-iron"
+main = true
 age = "Callisto"
 title = "Shocked iron"
 question = "What fell here did not all turn to vapour. What is left of it?"
-text = "Lumps of shocked iron lie 8 to 26 m under the pale floors of the ringed basins. Set a prospecting tool to iridium to find them. Break the rubble down with sulfuric acid in a chemical reactor: 4 rubble give 1 iridium."
+text = "Lumps of shocked iron lie 8 to 26 m under the pale floors of the ringed basins. Set a prospecting tool to iridium to find them. Break the rubble down with sulfuric acid in a chemical reactor: 4 rubble give 1 iridium. An engine that burns the sun's own fire needs 64."
 known_by = ["have:iridium"]
-points_at = ["isotope-column", "flux-mast"]
+points_at = ["ganymede-landing", "isotope-column", "flux-mast"]
 group = "metal"
 at = [1, 0]
 
 [[entry]]
 name = "ganymede-landing"
+main = true
 age = "Ganymede"
 title = "Land on Ganymede"
 question = "The largest moon there is has a magnet inside. What does it keep out?"
@@ -2110,6 +2067,7 @@ at = [0, 0]
 
 [[entry]]
 name = "heavy-ice"
+main = true
 age = "Ganymede"
 title = "Heavy ice"
 question = "Some of the ice sinks in water. Why?"
@@ -2121,13 +2079,75 @@ at = [1, 0]
 
 [[entry]]
 name = "isotope-column"
+points_at = ["fusion-reactor", "magnetic-nozzle"]
+main = true
 age = "Ganymede"
 title = "Isotope column"
-question = "Luna's dust fills a fusion cell with 64 helium-3. Could half as much do?"
-text = "An isotope column (40,000 W) turns 1 heavy ice into 8 deuterium in 10 seconds, over a plate of iridium. In a chemical reactor 32 deuterium fill an empty fusion cell."
+question = "Luna gave you half of a fusion cell. Is this the other half?"
+text = "An isotope column (40,000 W) turns 1 heavy ice into 8 deuterium in 10 seconds, over a plate of iridium. In a chemical reactor 32 deuterium and 32 helium-3 fill an empty fusion cell."
 known_by = ["have:isotope column"]
 group = "machines"
 at = [2, 0]
+
+[[entry]]
+name = "fusion-reactor"
+age = "Ganymede"
+title = "Fusion reactor"
+question = "The sun runs on this. Could you build a small one?"
+text = "Fill titanium fusion cells with 32 helium-3 from Luna and 32 deuterium from Ganymede in a chemical reactor. Build 74 fusion casings round a fusion reactor interface, 5 by 5 by 3: up to 2 MW, a cell every ten minutes. Lead it off by superconducting cable."
+noticed_by = ["have:fusion casing", "have:fusion cell", "have:empty fusion cell"]
+known_by = ["have:fusion reactor interface"]
+points_at = ["fusion-drive"]
+group = "power"
+main = true
+at = [3, 1]
+
+[[entry]]
+name = "magnetic-nozzle"
+age = "Ganymede"
+title = "Magnetic nozzle"
+question = "What nozzle holds a flame hotter than the Sun?"
+text = "Wind superconducting tape round titanium for field coils. The rocket works sets 16 coils in titanium plate and Mercury's sulfide ceramic: a nozzle the flame never touches. An engine takes two. An autoclave makes radiator panels, for the heat."
+known_by = ["have:field coil", "have:magnetic nozzle", "have:radiator panel"]
+points_at = ["fusion-engine"]
+group = "space"
+at = [3, 0]
+main = true
+
+[[entry]]
+name = "fusion-drive"
+age = "Ganymede"
+known_by = ["have:fusion drive core"]
+group = "space"
+main = true
+at = [4, 1]
+title = "Fusion drive core"
+points_at = ["fusion-engine"]
+question = "Can the reactor's flame be held in a ring small enough to fly?"
+text = "In the rocket works build 64 fusion casings, 64 samarium-cobalt magnets from Mercury and 64 superconducting tape into a fusion drive core. An engine takes eight."
+
+[[entry]]
+name = "fusion-engine"
+age = "Ganymede"
+group = "space"
+at = [5, 0]
+main = true
+title = "The fusion engine"
+question = "The same flame, with one end open?"
+known_by = ["have:fusion engine core"]
+noticed_by = ["have:plasma injector"]
+points_at = ["ceres-landing", "titan-landing", "enceladus-landing", "triton-landing", "miranda-landing", "pluto-landing"]
+text = "In the rocket works join 8 fusion drive cores, 2 magnetic nozzles and 16 plasma injectors, drilled with Callisto's iridium, into a fusion engine core. Build your ship's fusion engine on it. It burns fusion cells: Mars in 8 minutes instead of 20, and it reaches Saturn and all the worlds beyond."
+
+# The fuel loader ([draft], `server::loader`).
+[[entry]]
+name = "fuel-loader"
+age = "space"
+title = "A pad that fuels the ship"
+question = "Filling a ship takes stack after stack by hand. Could the factory do it?"
+text = "Stand a fuel loader against the edge of the launch pad. Belts and chutes bring it propellant canisters, or fusion cells for a fusion engine, and it fills every tank over the pad by itself. A belt that starts at it carries the empty canisters back to be filled again. Open it to see how full the ship is."
+known_by = ["have:fuel loader"]
+group = "space"
 
 [[entry]]
 name = "europa-landing"
