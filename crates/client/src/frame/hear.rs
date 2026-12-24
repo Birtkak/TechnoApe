@@ -173,7 +173,8 @@ impl App {
         let (breeze, wind) = audio::wind_mix((wind * loud).min(1.0));
         self.audio.hold("breeze", breeze);
         // (the great storm's own howl over it)
-        self.audio.hold("wind.storm", deep.map_or(0.0, |a| (a.rage * a.share * if a.rage > 0.0 && self.world.in_a_hull(p.pos) { crate::deep::HULL } else { 1.0 }) as f32));
+        let storm = deep.map_or(0.0, |a| (a.rage * a.share * if a.rage > 0.0 && self.world.in_a_hull(p.pos) { crate::deep::HULL } else { 1.0 }) as f32);
+        self.audio.hold("wind.storm", storm);
         // the recorded wind a desert's in hot dry places (ADR 0447)
         let (wind, wind_dry) = crate::ambience::wind_dry(wind, if title { 0.0 } else { self.ambience.arid });
         self.audio.hold("wind", wind);
@@ -241,7 +242,8 @@ impl App {
         self.audio.hold("rain.in", rains * (1.0 - open) * 0.7);
         // hail rattles, out in it and on a roof (ADR 0633)
         let hail = if rain_on && cf == 0 { engine::weather::hail(here.rain, here.temp, wt) * air * cloud_k } else { 0.0 };
-        self.audio.hold("hail", hail * (0.35 + 0.65 * open));
+        // (and in a gas planet's great storm)
+        self.audio.hold("hail", (hail * (0.35 + 0.65 * open)).max(0.8 * storm));
         let flash = if title || cf != 0 { 0.0 } else { self.fall.storm(wt, &mut self.audio) };
         let (menu_music, world_music) = music_voices(title, self.onscreen, self.args.0.contains_key("acts"));
         self.audio.hold("music.menu", if menu_music { 1.0 } else { 0.0 });
