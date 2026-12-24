@@ -5,6 +5,9 @@
 //! recording keeps (`Ev::Body`) so a replay puts it in at the same one. The server never lets one go again.
 use super::*;
 
+/// How long a /goto waits for a world being made, ticks: past it the player is told to try again, while the making goes on.
+pub(crate) const GOTO_WAIT: u64 = 60 * TICK_HZ as u64;
+
 /// What the server waits on before a body is in: the loads running and what waits for them.
 #[derive(Default)]
 pub(crate) struct Loads {
@@ -18,6 +21,8 @@ pub(crate) struct Loads {
     pub(crate) failed: Vec<usize>,
     /// /goto's bound for a body not in yet: (player id, where to, as typed).
     pub(crate) gotos: Vec<(u32, String)>,
+    /// The tick a /goto first asked for each body not in yet (ticks, not the clock: a replay answers alike).
+    pub(crate) asked: BTreeMap<usize, u64>,
     /// Map downloads asked for a body not in yet: (player id, hash).
     pub(crate) maps: Vec<(u32, u64)>,
     /// Bodies the save has something running on (`note_bases`): loaded from the start.
@@ -30,6 +35,11 @@ pub(crate) struct Loads {
 fn runs(m: u16) -> bool {
     use engine::power::{Kind, MACHINES};
     MACHINES.of(m).is_some_and(|p| !matches!(p.kind, Kind::Wire { .. })) || engine::shaft::SHAFTS.of(m).is_some() || engine::recipes::RECIPES.furnace(m).is_some() || engine::farm::crop_of(m).is_some() || crate::leaves::sapling_of(m).is_some() || engine::biomes::ROWS.fruit_of(m).is_some_and(|f| f.unripe == m) || crate::space::flies(m) || engine::ship::is_loader(m)
+}
+
+/// What a /goto to a world still being made after `GOTO_WAIT` is told.
+fn not_made(name: &str) -> String {
+    format!("{name} isn't made yet: try again in a couple of minutes")
 }
 
 impl Server {
@@ -113,6 +123,7 @@ impl Server {
             self.want_body(i);
         }
         self.waiting_go_on();
+        self.give_up();
     }
 
     /// Starts building body i on a thread of its own, unless it is in, building, failed, or this is a replay.
@@ -146,6 +157,42 @@ impl Server {
             c.player.pos = c.phys.pos.to_array();
         }
         self.log(Ev::Body { tick: self.tick, body: i as u16 });
+    }
+
+    /// The answer to a /goto by player `id` to body `b`, not in yet: it waits and the player is moved when the ground is in (`lazy.rs`'s
+    /// head), or, asked for over `GOTO_WAIT` ago, is refused (the developer, 2026-12-24: "just return an error world not created yet").
+    pub(super) fn goto_later(&mut self, id: u32, b: usize, to: String) -> String {
+        self.loads.gotos.retain(|g| g.0 != id);
+        let name = &self.world.bodies[b].name;
+        if self.tick >= *self.loads.asked.entry(b).or_insert(self.tick) + GOTO_WAIT {
+            return not_made(name);
+        }
+        self.loads.gotos.push((id, to));
+        if self.world.map_hash(b) == Some(engine::world::UNMADE) {
+            format!("making {name} for the first time: you go there in a few seconds")
+        } else {
+            format!("going to {name}: its ground is loading")
+        }
+    }
+
+    /// Client i went elsewhere by /goto: the one it still waited for is off.
+    pub(super) fn goto_off(&mut self, i: usize) {
+        let id = self.clients[i].player.id;
+        self.loads.gotos.retain(|g| g.0 != id);
+    }
+
+    /// The /goto's whose world takes too long stop waiting, told so; its loader goes on.
+    fn give_up(&mut self) {
+        let (world, asked, tick) = (&self.world, &self.loads.asked, self.tick);
+        let late = |to: &str| engine::bodies::find(to).filter(|b| !world.loaded(*b) && asked.get(b).is_some_and(|t| tick >= t + GOTO_WAIT));
+        let clients = &mut self.clients;
+        self.loads.gotos.retain(|(id, to)| {
+            let Some(b) = late(to) else { return true };
+            if let Some(c) = clients.iter_mut().find(|c| c.player.id == *id) {
+                c.link.send(ToClient::Chat(not_made(&world.bodies[b].name)));
+            }
+            false
+        });
     }
 
     /// The /goto's and map downloads that waited for a body now in.

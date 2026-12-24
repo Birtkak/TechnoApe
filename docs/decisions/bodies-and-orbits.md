@@ -159,7 +159,8 @@ The developer's call: "also make jupiter a real atmosphere now too". Every numbe
   than break, so a careless dive is no lost ship. A ship too weak for the planet's pull is told so. Those that never land stay over the air.
 - **Dropped things** and a dead player's pile sink and are gone 400 m down (`LOST_M`), and the player is told.
 - **Its look** (`deep.wgsl`, `deep=0` compares): three decks in heaps with gaps, ammonia ice, brown ammonium hydrosulphide, and water with
-  lightning and thunder; daylight that goes blue first; from some 350 C the gas glows itself. The top deck wears the band's colour it is in.
+  lightning and thunder; the clear gas in the row's own `hue` (brown on Jupiter and Saturn, blue-green on Uranus,
+  deep blue on Neptune, 2026-12-24); from some 350 C the gas glows itself. The top deck wears the band's colour it is in.
 - **Not built:** anything to harvest or to stand on in the clouds, the core, and radiation belts.
 
 ### Saturn, her rings and her seven round moons (ADR 0653, 2026-12-23)
