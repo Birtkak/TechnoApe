@@ -737,6 +737,7 @@ impl App {
                     lines.push(line(Sign::Warn, "No ground to land on", AMBER));
                 }
                 lines.extend(self.globe_air(b));
+                lines.splice(0..0, w.rows.get(b).and_then(places::saying));
                 Some(Card { title: body.name.clone(), lines, acts, pic: Some(b + 1) })
             }
             Some(Pick::Place(STATION_ID)) => {
