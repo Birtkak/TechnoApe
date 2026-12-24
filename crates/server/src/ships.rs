@@ -1108,7 +1108,7 @@ impl Server {
     pub(super) fn cost_up(&self, c: &Craft, mass: f64, p: DVec3, b: usize, at: DVec3) -> f64 {
         let here = self.world.near(p);
         let ((g, r), (gb, rb)) = (self.ball(here), self.ball(b));
-        let high = at.distance(self.world.bodies[b].centre);
+        let high = self.from_middle(b, at).length();
         let from = self.from_middle(here, p).length().max(r + ship::CLEAR);
         let way = if here == b { ship::lift(g, r, from, high) } else { ship::escape(g, r, from) + ship::away(gb, rb) + ship::lift(gb, rb, rb + ship::CLEAR, high) };
         (self.climb_cost(c, mass, p) + way) * SPARE

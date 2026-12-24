@@ -385,7 +385,7 @@ impl Server {
     /// to the look; set turning; what was done. Refused where anything stands in its place (it never overwrites, the review).
     pub(super) fn demo_windmill(&mut self, i: usize, changed: &mut Vec<(Block, u16)>) -> String {
         // (its tower goes down to the ground: from orbit there is none, and no cells to build in)
-        if self.world.altitude(self.clients[i].phys.pos) > engine::world::AMP + engine::world::BUILD_HEADROOM {
+        if self.world.altitude(self.clients[i].phys.pos) > engine::world::AMP + engine::world::BUILD_HEADROOM - (DEMO_UP + DEMO_ARM) as f64 {
             return "too high up: stand near the ground first".into();
         }
         let (bearing, put) = self.demo_plan(i);
