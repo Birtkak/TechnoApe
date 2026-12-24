@@ -195,8 +195,13 @@ pub enum ToServer {
     FarSky(Option<u16>),
     /// What this player's body does for others to see (ADR 0625, `gesture`'s bits), or 0 no more: sent on a change, passed on in `Mover::gesture`.
     Gesture(u8),
-    /// What a player does with a rover (ADR 0627, `rover`): gets in or out, opens its rack, takes it up, or, its driver, where it is now. Last variant.
+    /// What a player does with a rover (ADR 0627, `rover`): gets in or out, opens its rack, takes it up, or, its driver, where it is now.
     Rover(crate::rover::Order),
+    /// The pilot turns the ship by hand (ADR 0639, `attitude`), what its computer holds it along meanwhile; None: the computer flies it upright.
+    Steer(Option<crate::attitude::Hold>),
+    /// The pilot picks the place where the autopilot comes down (ADR 0641, `site`): on a body by its row, `dir` from its middle. Flies there with `go`, else
+    /// it asks what that takes (`ToClient::Site`). Last variant.
+    Land { body: u16, dir: [f64; 3], go: bool },
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -433,8 +438,9 @@ pub enum ToClient {
     /// Single cells of rigid bodies set, in order (ADR 0616, a yard in orbit): the body, the cell in the box it had then, the block.
     Cells(Vec<(u32, [i32; 3], u16)>),
     /// The chest kept under this cell opened for this player (ADR 0616, a yard's store), and where the block that opens it stands: its window
-    /// opens, until the player is out of reach of there.
-    Opened(Block, [f64; 3]),
+    /// opens, until the player is out of reach of there. With `aboard` it is a chest or a workbench of a ship in flight (ADR 0639): the ship's body
+    /// and the block, `by` in the body's cells.
+    Opened { at: Block, by: [f64; 3], aboard: Option<(u32, u16)> },
     /// A ship's lift-off ([0586], `liftoff`): the checklist to its pilot, the count to those near, the news of it to everyone.
     LiftOff(crate::liftoff::Told),
     /// Where the ship this player flies can go ([0590], `ship::Way`), the space station first; none of it while it is on its way between two
@@ -466,8 +472,12 @@ pub enum ToClient {
     /// nothing goes; `lo` its first cell from the yard's corner. No cells: they build nothing. To everyone as it changes.
     Slipway { body: u32, lo: [i32; 3], dims: [i32; 3], cells: Vec<u16> },
     /// The rovers within `SEE` of this player that are new or changed, and those gone or out of sight (ADR 0627, `rover`). A driver's own is told
-    /// anew only as the server puts it back. Last variant.
+    /// anew only as the server puts it back.
     Rovers { seen: Vec<crate::rover::Seen>, gone: Vec<u32> },
+    /// Where the ship this player walks about in is on its way to (a `Goal`'s code) and the seconds left (ADR 0639), once a second.
+    Voyage { to: u16, eta: f32 },
+    /// Of the landing place the pilot picked (ADR 0641, `site`): where the ship comes down, or what the way to a place asked about takes. Last variant.
+    Site(crate::site::Told),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -713,7 +723,8 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
                 && (cells.is_empty() || d.cmpgt(glam::IVec3::ZERO).all() && d.x.max(d.y).max(d.z) <= 200 && cells.len() == (d.x * d.y * d.z) as usize)
                 && cells.iter().all(|m| *m == 0 || crate::blocks::BLOCKS.get(*m).is_some())
         }
-        ToClient::Opened(at, p) => chest(at) && p.iter().all(|x| x.is_finite()),
+        ToClient::Opened { at, by, .. } => chest(at) && by.iter().all(|x| x.is_finite()),
+        ToClient::Voyage { eta, .. } => eta.is_finite(),
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Alarm(p) => p.iter().all(|x| x.is_finite()),
@@ -721,6 +732,10 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::FarSky { body, t, air } => (*body as usize) < world.bodies.len() && t.is_finite() && crate::weather::is_grid(air.len()),
         ToClient::Danger(d) => d.as_ref().is_none_or(|d| d.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } => true,
+        ToClient::Site(t) => match t {
+            crate::site::Told::Aim(a) => a.is_none_or(|(b, d)| (b as usize) < world.bodies.len() && glam::DVec3::from_array(d).is_normalized()),
+            crate::site::Told::Way(..) => true,
+        },
         ToClient::Places(v) => v.iter().all(|p| (p.body as usize) < world.bodies.len()),
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
         ToClient::Rigid { full, loose, .. } => {

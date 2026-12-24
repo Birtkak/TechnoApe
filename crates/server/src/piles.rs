@@ -772,6 +772,9 @@ impl Server {
     /// Whether client i's workbench is open: it used one that is still there and within `BENCH_REACH`.
     pub(super) fn at_bench(&self, i: usize) -> bool {
         let c = &self.clients[i];
+        if let Some((k, at)) = c.bench.and_then(|b| self.aboard_at(b, c.phys.pos)) {
+            return self.window_aboard(k, at) == Some("workbench");
+        }
         c.bench.is_some_and(|b| BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("workbench")) && self.world.block_centre(b).distance(c.phys.pos) <= items::BENCH_REACH)
     }
 
@@ -1269,7 +1272,7 @@ impl Server {
             Holder::Ape => Some(s.clients[i].slots.clone()),
             Holder::Pile(b) => s.piles.get(&key(b)).map(|p| p.slots.clone()),
             Holder::Furnace(b) => Some(s.furnace_slots(b)),
-            Holder::Chest(b) => Some(s.chests.get(&key(b)).cloned().unwrap_or_else(|| vec![None; items::CHEST_SLOTS])),
+            Holder::Chest(b) => Some(s.chest_slots(i, b)),
             _ => None,
         };
         let (fi, ti) = (from.1 as usize, to.1 as usize);
@@ -1355,9 +1358,7 @@ impl Server {
                     self.piles_changed.push(c);
                 }
                 Holder::Furnace(fb) => self.furnaces.entry(key(fb)).or_default().slots = s,
-                // (an empty chest is kept by nothing: its block alone)
-                Holder::Chest(cb) if s.iter().all(Option::is_none) => drop(self.chests.remove(&key(cb))),
-                Holder::Chest(cb) => drop(self.chests.insert(key(cb), s)),
+                Holder::Chest(cb) => self.set_chest_slots(i, cb, s),
                 _ => {}
             }
         }

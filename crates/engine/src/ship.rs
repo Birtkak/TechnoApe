@@ -3,6 +3,7 @@
 //! `Flight::step`: real thrust, propellant burnt at the engines' exhaust speed, the pull of the bodies, the air's drag. The pilot flies by
 //! wire: near the ground the stick asks for a speed and the computer holds it against the pull; out in space forward burns along the look
 //! and nothing held coasts, and the computer brakes in time over a ground it falls to.
+use crate::attitude::Hold;
 use crate::same::Same;
 use crate::blocks::{AIR, BLOCKS};
 use crate::rigid::Rigid;
@@ -277,6 +278,8 @@ pub struct Stick {
     pub look: DVec3,
     /// The velocity its computer brings the ship to, whatever else is asked (match speed).
     pub hold: Option<DVec3>,
+    /// Flown by hand (`attitude`): the way its engines point and the share of their thrust they burn, whatever else is asked.
+    pub burn: Option<(DVec3, f64)>,
 }
 
 /// Where a ship is, as `Flight::step` needs it: the pull (m/s²), up, the height over the datum and over the ground right under it (m), the
@@ -457,6 +460,13 @@ pub fn lift(g: f64, r: f64, low: f64, high: f64) -> f64 {
     (2.0 * g * r * r * (1.0 / low.max(1.0) - 1.0 / high.max(1.0)).abs()).sqrt()
 }
 
+/// The least speed that throws something `turn` rad round a body of pull `g` and radius `r`, from its ground to its ground, m/s: what a hop to another place on
+/// the same body burns as it leaves, and again as it comes down where no air brakes it.
+pub fn throw(g: f64, r: f64, turn: f64) -> f64 {
+    let s = (turn / 2.0).clamp(0.0, std::f64::consts::FRAC_PI_2).sin();
+    (g * r * 2.0 * s / (1.0 + s)).sqrt()
+}
+
 /// How a ship stands at the space station.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Dock {
@@ -488,10 +498,12 @@ impl Flight {
     pub fn step(&mut self, c: &Craft, a: &Around, stick: Option<Stick>, dt: f64) {
         let mass = c.dry + self.fuel;
         let most = if self.fuel > 0.0 { c.thrust / mass } else { 0.0 };
-        let (down, pull) = (-self.v.dot(a.up), a.g.length());
-        // (the landing computer: at what the engines have to spare, it would not stop before the ground any more)
-        let spare = (most.min(HARD) - pull).max(0.0) * SURE;
-        let late = !a.round && down > cruise(a.ground) && down * down > 2.0 * spare * (a.ground - 20.0).max(1.0);
+        let pull = a.g.length();
+        if let Some((way, share)) = stick.and_then(|s| s.burn) {
+            let push = way * most.min(HARD + pull) * share.clamp(0.0, 1.0);
+            return self.pushed(c, a, push, mass, dt);
+        }
+        let (spare, late) = (self.spare(c, a), self.late(c, a, 0.0));
         // (held beside something, it still comes no faster to the ground than a landing does)
         let hold = stick.and_then(|s| s.hold).filter(|_| !late).map(|v| if a.high < LOW { v + a.up * (-(1.0 + a.ground.max(0.0) * 0.25) - v.dot(a.up)).max(0.0) } else { v });
         let want = if let Some(v) = hold {
@@ -528,7 +540,23 @@ impl Flight {
             let shed = if hold.is_none() && a.high >= LOW { if stick.is_some_and(|s| s.fwd < 0.0) { (self.v - a.up * self.v.dot(a.up)).length() } else { 0.0 } } else { rest.length() * EASE };
             across = ahead + if shed < SWING && most > 0.0 { rest.clamp_length_max(c.trim.across(a.rot.inverse() * rest, mass)) } else { rest };
         }
-        let push = lift + across.clamp_length_max(left);
+        self.pushed(c, a, lift + across.clamp_length_max(left), mass, dt);
+    }
+
+    /// What its engines have over its weight for the landing computer to brake with, m/s².
+    fn spare(&self, c: &Craft, a: &Around) -> f64 {
+        let most = if self.fuel > 0.0 { c.thrust / (c.dry + self.fuel) } else { 0.0 };
+        (most.min(HARD) - a.g.length()).max(0.0) * SURE
+    }
+
+    /// Whether it falls so fast that, begun `wait` seconds from now, what its engines have to spare would not stop it before the ground any more.
+    pub fn late(&self, c: &Craft, a: &Around, wait: f64) -> bool {
+        let down = -self.v.dot(a.up);
+        !a.round && down > cruise(a.ground) && down * down > 2.0 * self.spare(c, a) * (a.ground - 20.0 - down * wait).max(1.0)
+    }
+
+    /// `dt` seconds of its engines' `push`, m/s², the pull and the air on a ship weighing `mass`.
+    fn pushed(&mut self, c: &Craft, a: &Around, push: DVec3, mass: f64, dt: f64) {
         self.burn = if c.thrust > 0.0 { (push.length() * mass / c.thrust).min(1.0) } else { 0.0 };
         self.fuel = (self.fuel - self.burn * c.flow * dt).max(0.0);
         let rel = self.v - a.wind;
@@ -586,6 +614,25 @@ pub fn shell(b: &Rigid) -> Vec<DVec3> {
     let d = b.dims;
     let cells = (0..d.z).flat_map(move |z| (0..d.y).flat_map(move |y| (0..d.x).map(move |x| IVec3::new(x, y, z))));
     cells.filter(|&c| b.solid(c) && [IVec3::X, IVec3::Y, IVec3::Z].iter().any(|&a| !b.solid(c + a) || !b.solid(c - a))).map(|c| c.as_dvec3() + 0.5).collect()
+}
+
+/// The cell the things in cell `c` of a flying ship, body `id`, are named by on the wire (ADR 0639): in a layer of the first body where nothing
+/// is ever built, each ship's begun elsewhere in it. `aboard_of` is the way back.
+pub fn aboard_cell(w: &crate::world::World, id: u32, c: IVec3) -> crate::world::Block {
+    let n = w.bodies[0].n as i64;
+    let k = (c.x as i64 + 64 * (c.y as i64 + 64 * c.z as i64) + id as i64 * APART).rem_euclid(6 * n * n);
+    crate::world::Block { body: 0, face: (k / (n * n)) as u8, pos: IVec3::new((k % n) as i32, (k / n % n) as i32, w.bodies[0].layers - 2) }
+}
+const APART: i64 = 7919;
+
+/// The cell of ship `id` that `b` names, if it is one's name at all.
+pub fn aboard_of(w: &crate::world::World, id: u32, b: crate::world::Block) -> Option<IVec3> {
+    let n = w.bodies[0].n as i64;
+    if b.body != 0 || b.pos.z != w.bodies[0].layers - 2 {
+        return None;
+    }
+    let k = (b.face as i64 * n * n + b.pos.y as i64 * n + b.pos.x as i64 - id as i64 * APART).rem_euclid(6 * n * n);
+    (k < 64 * 64 * 64).then(|| IVec3::new((k % 64) as i32, (k / 64 % 64) as i32, (k / 4096) as i32))
 }
 
 /// Where a ship over `LOW` goes with its engines off: its low and its high point over the datum, m (the high one infinite when it is too fast
@@ -714,6 +761,11 @@ pub struct Helm {
     /// Its station is the yard in orbit it was built in, and whether it never lands (`Craft::orbit`).
     pub yard: bool,
     pub orbit: bool,
+    /// Flown by hand (`attitude`): what it holds, and the velocity that goes by, m/s: against the stars over `LOW`, else over the ground.
+    pub steer: Option<Hold>,
+    pub way: [f32; 3],
+    /// The way its cockpit looks, in its own cells.
+    pub nose: [f64; 3],
 }
 
 /// What match speed keeps a ship still beside: it stands still over the ground, or goes as the station or another ship goes.
@@ -727,6 +779,19 @@ pub enum Beside {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A cell aboard is named by a cell the wire takes, on a small world too, and found again from it.
+    #[test]
+    fn a_cell_aboard_is_named_and_found_again() {
+        let w = crate::world::World::with_grid(256, 32, 1, None, None, 0.0, crate::world::GENERATION);
+        for id in [1, 63, 200_000] {
+            for c in [IVec3::ZERO, IVec3::new(63, 63, 63), IVec3::new(5, 20, 41)] {
+                let b = aboard_cell(&w, id, c);
+                assert!(b.face < 6 && b.pos.x < 256 && b.pos.y < 256, "{b:?}");
+                assert_eq!(aboard_of(&w, id, b), Some(c));
+            }
+        }
+    }
 
     fn low(h: f64) -> Around {
         Around { g: DVec3::Z * -9.8, up: DVec3::Z, high: h, ground: h, rho: 1.2, wind: DVec3::ZERO, round: false, rot: DQuat::IDENTITY }

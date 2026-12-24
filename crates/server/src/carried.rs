@@ -289,7 +289,7 @@ impl Server {
         let Some(Goal::Via(t)) = s.to.map(Goal::of).filter(|_| fuel != Dock::Filling) else { return true };
         // (as asked now: that ship may have given less than was reckoned on)
         s.to = Some(Goal::host(a.host).code());
-        let line = s.bind(&self.world.rows[t as usize].name, self.to_body(s, body, t as usize, creative));
+        let line = s.bind(&self.world.rows[t as usize].name, self.to_body(s, body, t as usize, s.aim.filter(|a| a.0 == t).map(|a| a.1), creative));
         self.tell_aboard(s, &line);
         true
     }

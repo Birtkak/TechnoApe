@@ -740,6 +740,9 @@ pub struct State {
     pub wheel: f64,
     pub before: Option<crate::places::View>,
     pub picked: Option<crate::places::Pick>,
+    /// The place picked for the ship flown to land, and the one it flies to: the body, and the way there from its middle (`site`).
+    pub site: Option<crate::site::Site>,
+    pub aim: Option<(usize, DVec3)>,
     pub clicked: Option<((f32, f32), std::time::Instant)>,
     /// What the server's prospecting drills found (ADR 0475), and the only ore shown (`ore`; None: all).
     pub findings: Vec<Finding>,
@@ -828,6 +831,8 @@ impl State {
             wheel: 0.0,
             before: None,
             picked: None,
+            site: None,
+            aim: None,
             clicked: None,
             places: Vec::new(),
             findings: Vec::new(),

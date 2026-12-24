@@ -372,7 +372,7 @@ impl crate::app::App {
             }
         }
         // (the engines of a ship near and a vent about to erupt shake whoever is there, from behind too)
-        let [rise, aside] = crate::liftoff::shake(self.liftoff.roar.max(self.tremor), self.start.elapsed().as_secs_f64() % 1000.0).map(|x| x * scale.clamp(0.0, 1.0));
+        let [rise, aside] = crate::liftoff::shake(self.liftoff.shakes(std::time::Instant::now()).max(self.tremor), self.start.elapsed().as_secs_f64() % 1000.0).map(|x| x * scale.clamp(0.0, 1.0));
         if self.third() || self.spectator {
             return crate::bench::Pose { pos: cam.pos + cam.up * rise + cam.fwd.cross(cam.up).normalize_or_zero() * aside, ..cam };
         }

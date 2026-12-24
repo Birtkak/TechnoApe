@@ -53,6 +53,7 @@ impl App {
     /// Every frame of play: marks what the player sees, starts and takes the pictures of the bodies whose maps are
     /// in, works out edited columns under a budget, and while the map is open hands the GPU its view and masks.
     pub(crate) fn globe_frame(&mut self) {
+        self.site_frame();
         let on = self.world.frame_at(self.me.pos);
         // (marking costs 1 us walking, 1 ms from orbit: twice a second at the most, and only after a move)
         let due = self.globe.marked.is_none_or(|(t, at)| t.elapsed().as_secs_f64() > 0.5 && (at - self.me.pos).length() > 1.0);
@@ -225,6 +226,9 @@ impl App {
             self.globe.picked = h.to.map(Goal::of).map(|g| g.body().map_or(Pick::Place(STATION_ID), |b| Pick::World(b as usize)));
             if let Some(id) = h.to.and_then(|t| self.globe.places.iter().map(|p| p.id).find(|id| big_ship(*id) == Some(t))) {
                 self.globe.picked = Some(Pick::Place(id));
+            }
+            if self.site_bound() {
+                self.globe.picked = Some(Pick::Site);
             }
         } else {
             // (the view from before the helm, or the last one while there still is one)
@@ -426,8 +430,15 @@ impl App {
             return;
         }
         self.globe.picked = self.globe_mark_under().or_else(|| self.globe_finding_under().map(|f| Pick::Finding(f.at)));
+        // (at a ship's helm the ground itself is a place to land)
+        if self.globe.picked.is_none() && self.globe.page == View::Travel && !double {
+            let b = self.globe.body;
+            if let Some(d) = self.globe.pick(b, &self.globe.view, at.0 as f64, at.1 as f64).filter(|d| self.globe_charted(b, *d)) {
+                self.site_pick(b, d);
+            }
+        }
         // (a double click on anything but a waypoint makes none over it)
-        if !double || self.globe.picked.is_some_and(|p| !matches!(p, Pick::Waypoint(_))) {
+        if !double || self.globe.picked.is_some_and(|p| !matches!(p, Pick::Waypoint(_) | Pick::Site)) {
             return;
         }
         // (the next click begins anew)
@@ -437,16 +448,23 @@ impl App {
             return self.set_menu(Some(Menu::Waypoint(k)));
         }
         let b = self.globe.body;
-        let Some(Some(seen)) = self.globe.seen.get(b) else { return };
         let Some(d) = self.globe.pick(b, &self.globe.view, at.0 as f64, at.1 as f64) else { return };
-        let (lat, lon) = nav::geo(d, self.globe.zeros[b]);
-        if !self.creative && !seen.get(globe::texel(lat, lon, seen.size)) {
+        if !matches!(self.globe.seen.get(b), Some(Some(_))) {
+            return;
+        }
+        if !self.globe_charted(b, d) {
             self.note("That land is not charted yet: go and see it first".into());
             return;
         }
         let body = &self.world.bodies[b];
         self.drop_waypoint(b, body.stand_point(d) - body.centre);
         self.open_new_waypoint();
+    }
+
+    /// Whether the player has the land at `d` from body `b`'s middle on its map.
+    fn globe_charted(&self, b: usize, d: DVec3) -> bool {
+        let (lat, lon) = nav::geo(d, self.globe.zeros[b]);
+        self.creative || matches!(self.globe.seen.get(b), Some(Some(seen)) if seen.get(globe::texel(lat, lon, seen.size)))
     }
 
     /// The settings of the waypoint just made, picked on the map behind them.
@@ -484,6 +502,9 @@ impl App {
             out.extend(g.places.iter().filter(|p| p.body as usize == b && (travel && !self.yarded() || p.what != What::Station)).map(|p| self.globe_place(p)));
         }
         if travel {
+            if let Some((_, rel)) = self.site_spot().filter(|s| s.0 == b) {
+                out.push(row(Pick::Site, crate::site::NAME.into(), far(rel), ([GREEN[0], GREEN[1], GREEN[2]], 1), rel));
+            }
             for pay in engine::orbit::PAYLOADS.iter() {
                 let mut up = g.sats.iter().filter(|s| s.kind == pay.kind && s.orbit.body as usize == b);
                 if let Some(s) = up.next() {
@@ -536,12 +557,13 @@ impl App {
     }
 
     /// Where a thing of the map is: its world, and from that world's centre. A satellite of a kind: one over the world looked at, if there is.
-    fn globe_spot(&self, pick: Pick) -> Option<(usize, DVec3)> {
+    pub(crate) fn globe_spot(&self, pick: Pick) -> Option<(usize, DVec3)> {
         let (g, w) = (&self.globe, &self.world);
         let on = |b: usize, rel: DVec3| (b < w.bodies.len()).then_some((b, rel));
         match pick {
             Pick::World(_) => None,
             Pick::You => Some(w.whereabouts(self.me.pos)),
+            Pick::Site => self.site_spot(),
             Pick::Mark(k) => self.marks.iter().find(|m| m.colour == k).and_then(|m| on(m.body, m.rel)),
             Pick::Waypoint(k) => self.waypoints.get(k).and_then(|p| on(p.body, p.rel)),
             Pick::Finding(at) => w.bodies.get(at.body as usize).map(|b| (at.body as usize, w.block_centre(at) - b.centre)),
@@ -621,9 +643,18 @@ impl App {
         let (g, w) = (&self.globe, &self.world);
         let far = |body: usize, rel: DVec3| self.far_from(body, rel).map_or(String::new(), |m| format!("{} away", nav::far_text(m)));
         let act = |a: Act, s: &str| (a, s.to_string());
+        // (at a ship's helm a place has a key that lands there)
+        let land = |b: usize| if g.page == View::Travel && self.site_key(b) { vec![act(Act::Land, "Land here")] } else { Vec::new() };
         match g.picked {
             None if self.goes_places() && g.page == View::Travel => Some(Card { title: "Where to?".into(), lines: self.globe_busy().unwrap_or(vec![line(Sign::Bare, "Pick a world", WHITE)]), ..Default::default() }),
             None | Some(Pick::You) => None,
+            Some(Pick::Site) => {
+                let (b, rel) = self.site_spot()?;
+                let (mut lines, acts) = self.site_way();
+                lines.push(line(Sign::Do, far(b, rel), GREY));
+                lines.extend(self.site_line());
+                Some(Card { title: format!("{} on {}", crate::site::NAME, w.bodies[b].name), lines, acts, pic: None })
+            }
             Some(Pick::World(b)) => {
                 let (mut lines, acts) = self.globe_trip(b as u16, "Needs a ship");
                 let body = w.bodies.get(b)?;
@@ -659,13 +690,14 @@ impl App {
                     lines.extend(more);
                     return Some(Card { title: "Big ship".into(), lines, acts, pic: None });
                 }
-                let acts = if p.what == What::Stands { vec![act(Act::Mark, "Make a waypoint")] } else { Vec::new() };
+                let mut acts = if p.what == What::Stands && !self.globe_mine(p) { land(p.body as usize) } else { Vec::new() };
+                acts.extend((p.what == What::Stands).then(|| act(Act::Mark, "Make a waypoint")));
                 Some(Card { title: if self.globe_mine(p) { "Your ship" } else { "Ship" }.into(), lines, acts, pic: None })
             }
             Some(Pick::Mark(k)) => {
                 let m = self.marks.iter().find(|m| m.colour == k)?;
                 let what = if m.colour == nav::DEATH_K { "What you dropped lies here" } else { "You wake up here" };
-                Some(Card { title: m.name.clone(), lines: vec![line(Sign::Spot, what, WHITE), line(Sign::Do, far(m.body, m.rel), GREY)], ..Default::default() })
+                Some(Card { title: m.name.clone(), lines: vec![line(Sign::Spot, what, WHITE), line(Sign::Do, far(m.body, m.rel), GREY)], acts: land(m.body), pic: None })
             }
             Some(Pick::Waypoint(k)) => {
                 let p = self.waypoints.get(k)?;
@@ -673,7 +705,8 @@ impl App {
                 if p.hidden {
                     lines.push(line(Sign::Bare, "Hidden outside the map", GREY));
                 }
-                Some(Card { title: p.name.clone(), lines, acts: vec![act(Act::Edit, "Edit"), act(Act::Hide, if p.hidden { "Show it" } else { "Hide it" }), act(Act::Delete, "Delete")], pic: None })
+                let acts = land(p.body).into_iter().chain([act(Act::Edit, "Edit"), act(Act::Hide, if p.hidden { "Show it" } else { "Hide it" }), act(Act::Delete, "Delete")]).collect();
+                Some(Card { title: p.name.clone(), lines, acts, pic: None })
             }
             Some(Pick::Finding(at)) => {
                 let f = g.findings.iter().find(|f| f.at == at)?;
@@ -693,14 +726,14 @@ impl App {
     }
 
     /// What a ship between two worlds says, which nothing can be asked of.
-    fn globe_busy(&self) -> Option<Vec<places::Line>> {
+    pub(crate) fn globe_busy(&self) -> Option<Vec<places::Line>> {
         let h = self.helm.filter(|h| h.eta > 0.0)?;
         let name = |b: usize| self.world.rows.get(b).map_or(String::new(), |r| r.name.clone());
         Some(vec![line(Sign::Do, ways::doing(&h, &name(self.world.nearest(self.me.pos)), |b| name(b as usize)), WHITE), line(Sign::Time, ways::clock(h.eta), WHITE)])
     }
 
     /// The card's words and key about a trip to `to` with the ship flown; `without`: what is said with none.
-    fn globe_trip(&self, to: u16, without: &str) -> (Vec<places::Line>, Vec<(Act, String)>) {
+    pub(crate) fn globe_trip(&self, to: u16, without: &str) -> (Vec<places::Line>, Vec<(Act, String)>) {
         if !self.goes_places() {
             return (vec![line(Sign::Do, without, GREY)], Vec::new());
         }
@@ -794,6 +827,7 @@ impl App {
                 self.link.send(ToServer::Bound(if let Act::Fly(to) = a { Some(to) } else { None }));
                 self.set_menu(None);
             }
+            (Act::Land, Some(pick)) => self.site_go(pick),
             (Act::Edit, Some(Pick::Waypoint(k))) => {
                 self.waypoint_from_list = false;
                 self.set_menu(Some(Menu::Waypoint(k)));
@@ -1075,6 +1109,7 @@ impl App {
             }
         }
         // home, the ships and the station as the list has them (ADR 0608)
+        self.site_draw(p, s, GLYPH_DISC, at);
         let here = |r: &&Row| match r.pick {
             Pick::Mark(_) => true,
             Pick::Place(id) => g.places.iter().any(|p| p.id == id && p.body as usize == b),
