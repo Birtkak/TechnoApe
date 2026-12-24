@@ -532,8 +532,13 @@ impl Server {
         self.rovers.next += 1;
         let mut r = Rover::new(self.rovers.next, kind, d, row.range - used);
         r.aboard = depths::by_ship(&self.world, d.pos).and_then(|s| Some((s, Drive { vel: DVec3::ZERO, ..d }.inside(self.world.rigid.get(s)?))));
+        let (id, hangs) = (r.id, r.aboard.is_some());
         self.rovers.list.push(r);
         self.clients[i].swing = self.clients[i].swing.wrapping_add(1);
+        // (with no ship to hang on the wind has it away before anybody could climb in)
+        if !hangs {
+            self.rover_order(i, Order::Ride(id));
+        }
     }
 
     /// Client i out of craft k into the ship it swims by in a gas planet's air: the craft hangs there, both its riders stand aboard. False: no ship near.

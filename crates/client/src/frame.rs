@@ -475,6 +475,7 @@ impl App {
         let sky_c = sky_c + Vec3::new(0.30, 0.065, 0.014) * ember * air;
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
         let fill = sky_c * 0.35 + Vec3::splat(0.01);
+        let fill = gas_air.map_or(fill, |(deep, a)| fill.max(crate::deep::fill(deep, &a)));
         // Air: horizon colour (as `sky_colour` in shader.wgsl) for far ground to fade into, a third of the way by 1 km;
         // bounce half again as strong in air, so open-sky shadows keep colour and caves stay dark (`NIGHT_GLOW` in
         // `sky_colour`).

@@ -122,8 +122,9 @@ impl App {
         for s in seen {
             let was = self.rovers.near.get(&s.id);
             let drawn = was.and_then(|n| self.rover_at(n));
-            // (the air of a gas planet carries it some 20 m a tick)
-            let from = drawn.filter(|d| s.aboard.is_none() && d.pos.distance(s.at.pos) < LEAP + 3.0 * s.at.vel.length() / engine::net::TICK_HZ).unwrap_or(s.at);
+            // (the air of a gas planet carries it some 20 m a tick, and after a late frame it is seconds on)
+            let on = s.at.vel.length() * if flown(&self.world, &s) { 2.0 } else { 3.0 / engine::net::TICK_HZ };
+            let from = drawn.filter(|d| s.aboard.is_none() && d.pos.distance(s.at.pos) < LEAP + on).unwrap_or(s.at);
             let (last, speed, rolled) = was.map_or((from.pos, 0.0, 0.0), |n| (n.last, n.speed, n.rolled));
             self.rovers.near.insert(s.id, Near { seen: s, from, at: self.posed_at, last, speed, rolled });
             if s.seats[0] == me && s.aboard.is_none() && !flown(&self.world, &s) {

@@ -223,3 +223,20 @@ fn a_hung_craft_is_set_down_where_it_fits() {
     s.tick();
     assert!(!s.clients[0].rides && s.rovers.list[0].aboard.is_some(), "{}", told(&l));
 }
+
+/// Let go with no ship near, a craft would be off with the wind before its owner could climb in: it takes them in at once.
+#[test]
+fn one_let_go_far_from_a_ship_takes_its_owner_in() {
+    let (mut s, l, uranus) = at_uranus(7);
+    let b = &s.world.bodies[uranus];
+    let at = b.centre + DVec3::new(-0.6, 0.7, 0.2).normalize() * (b.radius - 4900.0);
+    s.clients[0].phys.pos = at;
+    let fwd = engine::phys::up(&s.world, at).any_orthonormal_vector();
+    l.send(ToServer::Rover(Order::Launch { fwd }));
+    s.tick();
+    assert_eq!(s.rovers.list.len(), 1, "{}", told(&l));
+    let r = &s.rovers.list[0];
+    assert!(r.aboard.is_none() && r.seats[0] == Some(s.clients[0].player.id) && s.clients[0].rides, "{:?}", r.seats);
+    run(&mut s, 3.0);
+    assert!(s.clients[0].phys.pos.distance(s.rovers.list[0].at.pos) < 3.0);
+}

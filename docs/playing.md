@@ -316,7 +316,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The gas planets' deep: `/give nacre diving craft`, then `iridium`, `magnet` and `diamond diving craft`. From your ship in the clouds look out at the gas and right click: the craft hangs on
   the ship, and one gets in from up to 14 m off. The same keys as in the sea; it sinks 35 m/s, so Jupiter's core is six minutes down. Nacre holds to the edge of the glowing seas, iridium in them, magnet in
   the rain, diamond everywhere. Right click within 9 m of the ship hangs it there again and stands you aboard; the ship fills its battery. In the diamond rain of Uranus and Neptune the crate fills with
-  diamonds, on their bed with `black ice`. Without a ship: `/goto uranus`, look down, right click, get in while you fall.
+  diamonds, on their bed with `black ice`. With no ship near you are in it at once: `/goto uranus -4900`, right click.
 - Jupiter's other great moons (ADR 0646, block ids 3600 up; worlds of generation 38 on): `/goto io`, `/goto europa`, `/goto ganymede`. Her radiation
   belts give 7,000 mSv a day in the open on Io (sick in 5 minutes, dead in 20), 1,300 on Europa, 130 on Ganymede: two metres of ice or rock, or the belt
   suit, stop them. An ice borer on Europa's broken ground (30 kW, a chest behind it) reaches the sea some 10 m down; the shaft fills and freezes over.
