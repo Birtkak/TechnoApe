@@ -789,7 +789,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - `Ctrl+Z` takes back what you laid out, `Ctrl+Y` lays it out again.
 - **The window** (`L`): keep, name, delete; books hold 64 each (`Shift`+wheel in hand turns the page); Copy text gives a line to send to a
   friend, Paste text takes one. They are kept in `blueprints.txt` beside the settings, for every world you play.
-- For films: `acts=` takes `prints`, `bp:copy`, `cut`, `clear`, `upgrade`, `down`, `paste`, `undo`, `redo`, `turn`, `flip`, `bp:ghost:<block>`.
+- For films: `acts=` takes `prints`, `bp:copy`, `cut`, `clear`, `upgrade`, `down`, `paste`, `undo`, `redo`, `turn`, `flip`, `bp:ghost:<block>`,
+  `bp:use:<n>` (the n-th kept, from 0).
 
 ## Saturn's moons (ADR 0653)
 

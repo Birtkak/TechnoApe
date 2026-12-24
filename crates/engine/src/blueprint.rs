@@ -47,9 +47,9 @@ impl Sets {
     }
 }
 
-/// Whether a setting is written in block `m`'s slots, as stacks that are no things (`signs::is_text`): a sign, a dial, an automatic switch.
+/// Whether a setting is written in block `m`'s slots, as stacks that are no things (`signs::is_text`): a sign, a dial.
 pub fn written(m: u16) -> bool {
-    BLOCKS.get(m).is_some_and(|d| d.sign.is_some() || d.name.starts_with("automatic switch")) || crate::dials::of(m).is_some()
+    BLOCKS.get(m).is_some_and(|d| d.sign.is_some()) || crate::dials::of(m).is_some()
 }
 
 /// How many of block `m`'s first slots hold things that set it (`Sets::items`).
@@ -264,6 +264,12 @@ pub fn better(m: u16, down: bool) -> Option<u16> {
     let to = *l.get(if down { k.checked_sub(1)? } else { k + 1 })?;
     let turn = BLOCKS.get(robots::planned(m)).map_or(0, |d| d.turn);
     Some(robots::twin(to, to, turn))
+}
+
+/// Whether what block `a` holds may stay as block `b` takes its place: the same block or one of the same ladder.
+pub fn akin(a: u16, b: u16) -> bool {
+    let (a, b) = (robots::made_of(a), robots::made_of(b));
+    a == b || LADDERS.iter().any(|l| l.contains(&a) && l.contains(&b))
 }
 
 /// What a text holds: a blueprint or a book of them.

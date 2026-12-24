@@ -39,21 +39,37 @@ pub(super) struct Hand {
     print: Option<Blueprint>,
     undo: Vec<Act>,
     redo: Vec<Act>,
+    /// The tick its orders so far are worked off by, at `PACE`.
+    until: f64,
 }
 
-/// Something still owed to a block: slots to be filled, and whether for nothing (creative).
-type Owed = (u16, Vec<(u8, Stack)>, bool);
+/// Something still owed to a block: slots to be filled, and who asked for them (`piles::mark_of`): out of their pack alone, or for nothing
+/// for one in creative (`FREE`).
+type Owed = (u16, Vec<(u8, Stack)>, u64);
+const FREE: u64 = 0;
+
+/// A pole line to be strung: its poles, who asked for it (as `Owed`), and how often it did not fit.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+struct Line {
+    ends: (Block, Block),
+    by: u64,
+    tries: u8,
+}
+
+/// The cells a player lays out or takes back in a tick on the long run, and for how many ticks ahead: hands work far under it.
+const PACE: f64 = 2048.0;
+const AHEAD: f64 = 32.0;
 
 /// What is known of laid-out cells beside the block each is to become.
 #[derive(Default)]
 pub(super) struct Marks {
     /// Cells where what stands is to be replaced.
     pub over: BTreeSet<PileKey>,
-    /// What each is to be set to once that block stands, and whether for nothing.
-    pub sets: BTreeMap<PileKey, (u16, Box<Sets>, bool)>,
+    /// What each is to be set to once that block stands, and who asked for it (as `Owed`).
+    pub sets: BTreeMap<PileKey, (u16, Box<Sets>, u64)>,
     owed: BTreeMap<PileKey, Owed>,
     /// Pole lines to be strung once both poles stand.
-    lines: Vec<(Block, Block)>,
+    lines: Vec<Line>,
     hands: BTreeMap<u32, Hand>,
     quick: VecDeque<(PileKey, u8)>,
     /// Cells no longer laid out: built, or let go.
@@ -64,9 +80,9 @@ pub(super) struct Marks {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct Saved {
     over: Vec<Block>,
-    sets: Vec<(Block, u16, Sets, bool)>,
-    owed: Vec<(Block, u16, Vec<(u8, Stack)>, bool)>,
-    lines: Vec<(Block, Block)>,
+    sets: Vec<(Block, u16, Sets, u64)>,
+    owed: Vec<(Block, u16, Vec<(u8, Stack)>, u64)>,
+    lines: Vec<Line>,
 }
 
 impl Saved {
@@ -80,7 +96,7 @@ impl Saved {
         self.over.retain(&on);
         self.sets.retain(|s| on(&s.0) && blueprint::sets_fit(s.1, &s.2));
         self.owed.retain(|o| on(&o.0) && blueprint::sets_fit(o.1, &Sets { items: o.2.clone(), ..Default::default() }));
-        self.lines.retain(|l| on(&l.0) && on(&l.1));
+        self.lines.retain(|l| on(&l.ends.0) && on(&l.ends.1));
     }
 }
 
@@ -161,6 +177,17 @@ impl Server {
             return;
         }
         let id = c.player.id;
+        // (the largest ones as fast as a hand asks for them; a flood of them is let go)
+        let now = self.tick as f64;
+        if self.bots.marks.hands.get(&id).is_some_and(|h| h.until > now + AHEAD) {
+            if matches!(o, Order::Hold(_)) {
+                self.bots.marks.hands.entry(id).or_default().print = None;
+            }
+            if !self.clients[i].busy(self.tick, TICK_HZ as u64) {
+                self.plan_says(i, "That was a lot at once", "Wait a second, then click again.");
+            }
+            return;
+        }
         match o {
             Order::Copy { a, b, cut } => {
                 let Some((a, b)) = self.plan_box(i, a, b) else { return };
@@ -173,12 +200,12 @@ impl Server {
                 self.clients[i].link.send(ToClient::Plan(p.clone()));
                 self.bots.marks.hands.entry(id).or_default().print = Some(p);
                 if cut {
-                    self.clear_box(i, a, b);
+                    self.clear_box(i, a, b, true);
                 }
             }
             Order::Clear { a, b } => {
                 if let Some((a, b)) = self.plan_box(i, a, b) {
-                    self.clear_box(i, a, b);
+                    self.clear_box(i, a, b, false);
                 }
             }
             Order::Upgrade { a, b, down } => {
@@ -187,9 +214,9 @@ impl Server {
                 }
             }
             Order::Hold(p) => {
-                if p.sound() {
-                    self.bots.marks.hands.entry(id).or_default().print = Some(p);
-                }
+                self.worked(i, p.cells.len());
+                // (one that is not: nothing is in hand then, not the one before)
+                self.bots.marks.hands.entry(id).or_default().print = Some(p).filter(|p| p.sound());
             }
             Order::Stamp { to, turn, flip, lift, force } => self.stamp(i, to, turn, flip, lift, force),
             Order::Fill(b) => self.fill_ghost(i, b, changed),
@@ -202,6 +229,12 @@ impl Server {
             }
             Order::Undo | Order::Redo => self.take_back(i, o == Order::Undo),
         }
+    }
+
+    /// Client i's orders took work for `n` cells.
+    fn worked(&mut self, i: usize, n: usize) {
+        let h = self.bots.marks.hands.entry(self.clients[i].player.id).or_default();
+        h.until = h.until.max(self.tick as f64) + n as f64 / PACE;
     }
 
     /// The box between two corners client i named, if it may: its low and its high corner.
@@ -239,9 +272,9 @@ impl Server {
         (!s.none() && blueprint::sets_fit(m, &s)).then(|| Box::new(s))
     }
 
-    /// What someone built in cell `b`, as a goal; nothing where only ground or nothing is.
+    /// What someone built in cell `b`, as a goal, also what no plan holds (gravel); nothing where only ground or nothing is.
     fn built_goal(&self, b: Block) -> Goal {
-        match self.world.edit(b).filter(|m| robots::holds(*m)) {
+        match self.world.edit(b).filter(|m| *m != AIR) {
             Some(m) => Goal { block: robots::planned(m), sets: self.sets_at(b, m) },
             None => NOTHING,
         }
@@ -262,12 +295,12 @@ impl Server {
     /// The pole lines strung or to be strung on any of `cells`.
     fn lines_on(&self, cells: &std::collections::HashSet<Block>) -> Vec<(Block, Block)> {
         let on = |l: &(Block, Block)| cells.contains(&l.0) || cells.contains(&l.1);
-        self.span_list().into_iter().chain(self.bots.marks.lines.iter().copied()).filter(on).collect()
+        self.span_list().into_iter().chain(self.bots.marks.lines.iter().map(|l| l.ends)).filter(on).collect()
     }
 
     /// What is built from `lo` to `hi`, and laid out there still to be built; None where there is nothing.
     pub(super) fn copied(&self, lo: Block, hi: Block) -> Option<Blueprint> {
-        let mut all: BTreeMap<PileKey, Goal> = self.world.built_between(lo, hi).into_iter().filter(|c| robots::holds(c.1)).map(|(b, m)| (key(b), Goal { block: robots::planned(m), sets: self.sets_at(b, m) })).collect();
+        let mut all: BTreeMap<PileKey, Goal> = self.world.built_between(lo, hi).into_iter().filter(|c| robots::holds(robots::planned(c.1))).map(|(b, m)| (key(b), Goal { block: robots::planned(m), sets: self.sets_at(b, m) })).collect();
         for k in self.plans_between(lo, hi) {
             all.insert(k, self.goal_of(unkey(k)));
         }
@@ -276,7 +309,7 @@ impl Server {
             return None;
         }
         let at: HashMap<Block, u32> = all.keys().enumerate().map(|(n, k)| (unkey(*k), n as u32)).collect();
-        let lines = self.span_list().into_iter().chain(self.bots.marks.lines.iter().copied()).filter_map(|(a, b)| Some((*at.get(&a)?, *at.get(&b)?))).collect();
+        let lines = self.span_list().into_iter().chain(self.bots.marks.lines.iter().map(|l| l.ends)).filter_map(|(a, b)| Some((*at.get(&a)?, *at.get(&b)?))).collect();
         let cells = all.into_iter().map(|(k, g)| Cell { at: (unkey(k).pos - lo.pos).to_array().map(|v| v as i16), block: g.block, sets: g.sets }).collect();
         let mut p = Blueprint::of("", cells, lines);
         p.name = blueprint::named(ITEMS.name(p.icon()));
@@ -286,7 +319,8 @@ impl Server {
     /// `cells` laid out for client i as their goals say, and `lines` strung once their poles stand. Where something else stands it stays, unless
     /// `force`: then it goes for it. shortcut: rock is never cleared for a blueprint, or robots would mine it by laying out over it.
     fn lay_cells(&mut self, i: usize, cells: Vec<(Block, Goal)>, lines: &[(Block, Block)], force: bool) -> Done {
-        let free = self.clients[i].creative;
+        let by = if self.clients[i].creative { FREE } else { piles::mark_of(&self.clients[i].player.name).max(1) };
+        self.worked(i, cells.len());
         let mut d = Done::default();
         let mut quick = Vec::new();
         for (b, g) in cells {
@@ -318,11 +352,15 @@ impl Server {
                 self.bots.unplan(k);
                 if before != g {
                     if let Some(s) = g.sets {
-                        self.set_as(b, g.block, *s, free);
+                        self.set_as(b, g.block, *s, by);
                     }
                     d.before.cells.push((b, before, g.block));
                 }
                 d.dropped += waited as usize;
+                continue;
+            }
+            if !robots::holds(g.block) {
+                // (gravel that stood here and is gone: no robot brings it back)
                 continue;
             }
             if was != AIR {
@@ -344,17 +382,17 @@ impl Server {
                 self.bots.marks.over.insert(k);
             }
             if let Some(s) = g.sets {
-                self.bots.marks.sets.insert(k, (g.block, s, free));
+                self.bots.marks.sets.insert(k, (g.block, s, by));
             }
             quick.push(k);
             d.laid.push(b);
             d.before.cells.push((b, before, g.block));
         }
         if !lines.is_empty() {
-            let known: std::collections::HashSet<(Block, Block)> = self.bots.marks.lines.iter().copied().collect();
-            self.bots.marks.lines.extend(lines.iter().filter(|l| !known.contains(l)));
+            let known: std::collections::HashSet<(Block, Block)> = self.bots.marks.lines.iter().map(|l| l.ends).collect();
+            self.bots.marks.lines.extend(lines.iter().filter(|l| !known.contains(l)).map(|l| Line { ends: *l, by, tries: 0 }));
         }
-        if free {
+        if by == FREE {
             // (what goes from the top, what comes from the bottom)
             quick.sort_by_key(|k| { let go = self.bots.plans[k].block == AIR; (!go, if go { -k.4 } else { k.4 }) });
             self.bots.marks.quick.extend(quick.into_iter().map(|k| (k, 0)));
@@ -380,11 +418,14 @@ impl Server {
         let Some(act) = (if undo { h.undo.pop() } else { h.redo.pop() }) else {
             return self.plan_says(i, if undo { "Nothing to undo" } else { "Nothing to redo" }, "");
         };
-        // (a cell someone changed since is left as it is now)
-        let cells: Vec<(Block, Goal)> = act.cells.into_iter().filter(|(b, _, to)| self.goal_of(*b).block == *to).map(|(b, g, _)| (b, g)).collect();
-        if self.laid_room(cells.len()).is_err() {
+        let new = act.cells.iter().filter(|c| !self.bots.plans.contains_key(&key(c.0))).count();
+        if self.laid_room(new).is_err() {
+            let h = self.bots.marks.hands.entry(id).or_default();
+            if undo { h.undo.push(act) } else { h.redo.push(act) }
             return self.plan_says(i, "Too much is laid out", "Let robots build some of it first.");
         }
+        // (a cell someone changed since is left as it is now)
+        let cells: Vec<(Block, Goal)> = act.cells.into_iter().filter(|(b, _, to)| self.goal_of(*b).block == *to).map(|(b, g, _)| (b, g)).collect();
         let at: std::collections::HashSet<Block> = cells.iter().map(|c| c.0).collect();
         let lines = self.lines_on(&at);
         let mut d = self.lay_cells(i, cells, &act.lines, true);
@@ -395,11 +436,12 @@ impl Server {
         self.plan_says(i, &format!("{}: {n} blocks", if undo { "Undone" } else { "Redone" }), "");
     }
 
-    /// All built or laid out from `lo` to `hi` to go.
-    fn clear_box(&mut self, i: usize, lo: Block, hi: Block) {
-        let mut cells: BTreeSet<PileKey> = self.world.built_between(lo, hi).into_iter().filter(|c| c.1 != AIR).map(|c| key(c.0)).collect();
+    /// All built or laid out from `lo` to `hi` to go; `copied`: only what the copy of it holds.
+    fn clear_box(&mut self, i: usize, lo: Block, hi: Block, copied: bool) {
+        let mut cells: BTreeSet<PileKey> = self.world.built_between(lo, hi).into_iter().filter(|c| c.1 != AIR && (!copied || robots::holds(robots::planned(c.1)))).map(|c| key(c.0)).collect();
         cells.extend(self.plans_between(lo, hi));
-        if self.laid_room(cells.len()).is_err() {
+        // (ghosts let go make room)
+        if self.laid_room(cells.iter().filter(|k| !self.bots.plans.contains_key(k)).count()).is_err() {
             return self.plan_says(i, "Too much is laid out", "Let robots build some of it first.");
         }
         let at: std::collections::HashSet<Block> = cells.iter().map(|k| unkey(*k)).collect();
@@ -555,6 +597,9 @@ impl Server {
         if was == AIR {
             return self.can_set(b, m);
         }
+        if self.pipes_join_badly(&[(b, m)]) {
+            return false;
+        }
         let halves = [was, m].iter().any(|m| BLOCKS.get(*m).is_some_and(|d| d.above.is_some() || d.below.is_some()));
         let w = &self.world;
         if w.closed_floor(b) || !halves && engine::fall::hangs_unheld(w, b, m) || engine::lines::pole(m) && self.holds_anyone(&engine::lines::pole_pieces(w, b)) {
@@ -580,10 +625,13 @@ impl Server {
             return None;
         }
         let got = if free { Vec::new() } else { self.robot_gets(b, was) };
-        if [was, m].iter().any(|m| BLOCKS.get(*m).is_some_and(|d| d.above.is_some() || d.below.is_some())) {
+        // (what it holds stays only in a block of the same kind; else it is laid down first, as from any that is broken, and the ghost waits a tick)
+        let holds = self.furnaces.contains_key(&key(b)) || self.chests.get(&key(b)).is_some_and(|v| v.iter().flatten().any(|s| !engine::signs::is_text(s)));
+        let spills = holds && !blueprint::akin(was, m);
+        if spills || [was, m].iter().any(|m| BLOCKS.get(*m).is_some_and(|d| d.above.is_some() || d.below.is_some())) {
             // (two cells: the old goes first. What finds no room then waits as a ghost)
             self.robot_puts(b, AIR, changed);
-            if !self.can_set(b, m) {
+            if spills || !self.can_set(b, m) {
                 // (the one that was to go in goes back with what stood there: the caller has paid for it)
                 let mut got = got;
                 if !free {
@@ -597,8 +645,8 @@ impl Server {
         Some(got)
     }
 
-    /// Block `m`, standing at `b`, set to `s`; the things in it are owed (`free`: for nothing).
-    fn set_as(&mut self, b: Block, m: u16, s: Sets, free: bool) {
+    /// Block `m`, standing at `b`, set to `s`; the things in it are owed, `by` whose pack.
+    fn set_as(&mut self, b: Block, m: u16, s: Sets, by: u64) {
         let k = key(b);
         if let Some(c) = s.make.filter(|_| RECIPES.furnace(m).is_some_and(|d| d.assembles)) {
             if let Some(c) = Some(RECIPES.choice_now(c)).filter(|c| RECIPES.assembly.contains_key(c)) {
@@ -606,8 +654,7 @@ impl Server {
             }
         }
         if !s.text.is_empty() {
-            let own = BLOCKS.get(m).is_some_and(|d| d.sign.is_some() || d.dial.is_some());
-            let item = if own { self.world.block(b) } else { BLOCKS.id("wooden sign") };
+            let item = self.world.block(b);
             let v = self.chests.entry(k).or_insert_with(|| vec![None; items::CHEST_SLOTS]);
             for (j, payload) in s.text {
                 if let Some(slot) = v.get_mut(j as usize).filter(|s| s.is_none_or(|s| engine::signs::is_text(&s))) {
@@ -617,22 +664,28 @@ impl Server {
             self.piles_changed.push(b);
         }
         if !s.items.is_empty() {
-            self.bots.marks.owed.insert(k, (m, s.items, free));
+            self.bots.marks.owed.insert(k, (m, s.items, by));
         }
     }
 
     /// The ghosts' tick: those of players in creative built, what is built set as it was copied, what is owed paid.
     pub(super) fn blueprints(&mut self, changed: &mut Vec<(Block, u16)>) {
+        let mut again = Vec::new();
         for _ in 0..QUICK {
             let Some((k, tries)) = self.bots.marks.quick.pop_front() else { break };
             let Some(want) = self.bots.plans.get(&k).map(|w| w.block) else { continue };
             let b = unkey(k);
             if want == AIR {
                 self.robot_sets(b, AIR, changed);
-            } else if (self.world.block(b) == AIR || self.bots.marks.over.contains(&k)) && self.build_at(b, want, true, changed).is_none() && tries < TRIES {
-                self.bots.marks.quick.push_back((k, tries + 1));
+            } else if self.world.block(b) == AIR || self.bots.marks.over.contains(&k) {
+                self.build_at(b, want, true, changed);
+                // (no room now, or what stood there goes first)
+                if tries < TRIES && self.bots.plans.contains_key(&k) {
+                    again.push((k, tries + 1));
+                }
             }
         }
+        self.bots.marks.quick.extend(again);
         for k in std::mem::take(&mut self.bots.marks.done) {
             if self.bots.plans.contains_key(&k) {
                 continue;
@@ -642,9 +695,9 @@ impl Server {
                 self.bots.marks.done.push(k);
                 continue;
             }
-            if let Some((m, s, free)) = self.bots.marks.sets.remove(&k) {
+            if let Some((m, s, by)) = self.bots.marks.sets.remove(&k) {
                 if robots::planned(self.world.block(b)) == m {
-                    self.set_as(b, m, *s, free);
+                    self.set_as(b, m, *s, by);
                 }
             }
         }
@@ -654,7 +707,7 @@ impl Server {
         }
     }
 
-    /// The things that say what a sorter, a switch or a request chest is for, out of the robots' chests or the pack of someone near.
+    /// The things that say what a sorter, a switch or a request chest is for, out of the robots' chests or the pack of who asked, while near.
     fn pay_owed(&mut self) {
         if self.bots.marks.owed.is_empty() {
             return;
@@ -669,7 +722,7 @@ impl Server {
             if !self.world.loaded(b.body as usize) {
                 continue;
             }
-            let Some((m, mut left, free)) = self.bots.marks.owed.remove(&k) else { continue };
+            let Some((m, mut left, by)) = self.bots.marks.owed.remove(&k) else { continue };
             if robots::planned(self.world.block(b)) != m {
                 continue;
             }
@@ -678,33 +731,32 @@ impl Server {
                 if !open {
                     return false;
                 }
-                let got = if free { *self.item_made.entry(s.item).or_default() += s.n as i64; Some(s) } else { self.one_of(b, s) };
+                let got = if by == FREE { *self.item_made.entry(s.item).or_default() += s.n as i64; Some(s) } else { self.one_of(b, s, by) };
                 let Some(got) = got else { return true };
                 self.chests.entry(k).or_insert_with(|| vec![None; items::CHEST_SLOTS])[j as usize] = Some(got);
                 self.piles_changed.push(b);
                 got.n < s.n
             });
             if !left.is_empty() {
-                self.bots.marks.owed.insert(k, (m, left, free));
+                self.bots.marks.owed.insert(k, (m, left, by));
             }
         }
     }
 
-    /// `s` taken for cell `b` out of a robots' chest, or the slots of a player near.
-    fn one_of(&mut self, b: Block, s: Stack) -> Option<Stack> {
+    /// `s` taken for cell `b` out of a robots' chest, or the slots of `by`, while near.
+    fn one_of(&mut self, b: Block, s: Stack, by: u64) -> Option<Stack> {
         for c in self.chests_for(b) {
             if let Some(got) = self.robot_takes(c, s, s.n) {
                 return Some(got);
             }
         }
         let p = self.world.block_centre(b);
-        for c in self.clients.iter_mut().filter(|c| !c.spectator && c.vitals.dead.is_none() && c.phys.pos.distance(p) <= REACH) {
-            if s.payload == 0 && items::take(&mut c.slots, s.item, s.n as u32) {
-                c.inv_dirty = true;
-                return Some(s);
-            }
-        }
-        None
+        let c = self.clients.iter_mut().find(|c| !c.spectator && c.vitals.dead.is_none() && c.phys.pos.distance(p) <= REACH && piles::mark_of(&c.player.name).max(1) == by)?;
+        // (one stack that is the very same: a full can is not an empty one)
+        let slot = c.slots.iter_mut().find(|t| t.is_some_and(|t| t.item == s.item && t.payload == s.payload && t.n >= s.n))?;
+        *slot = slot.map(|t| Stack { n: t.n - s.n, ..t }).filter(|t| t.n > 0);
+        c.inv_dirty = true;
+        Some(s)
     }
 
     /// The pole lines whose poles both stand.
@@ -715,26 +767,36 @@ impl Server {
         }
         self.robot_nets();
         let strung: std::collections::HashSet<(Block, Block)> = self.span_list().into_iter().flat_map(|l| [l, (l.1, l.0)]).collect();
-        let mut wait = Vec::new();
+        // (those looked at now go behind the rest, so none waits for ever)
+        let (mut wait, mut seen) = (Vec::new(), Vec::new());
         let (mut tried, mut strung_any) = (0, false);
-        for (a, b) in lines {
+        for l in lines {
+            let (a, b) = l.ends;
+            if tried >= PAID || !self.world.loaded(a.body as usize) {
+                wait.push(l);
+                continue;
+            }
             let ends = [a, b].map(|p| (engine::power::is_pole(self.world.block(p)), self.bots.plans.get(&key(p)).map(|w| engine::power::is_pole(w.block))));
             // (gone, or strung by hand meanwhile)
             if strung.contains(&(a, b)) || ends.iter().any(|(stands, laid)| laid.map_or(!stands, |pole| !pole)) {
                 continue;
             }
-            if ends.iter().any(|e| !e.0 || e.1.is_some()) || tried >= PAID {
-                wait.push((a, b));
+            if ends.iter().any(|e| !e.0 || e.1.is_some()) {
+                wait.push(l);
                 continue;
             }
             tried += 1;
             let Some(coil) = ITEMS.named(engine::power::COIL) else { continue };
-            let Ok(_) = self.span_fits(a, b) else { continue };
-            // (for nothing beside one in creative)
-            let p = self.world.block_centre(a);
-            if !self.clients.iter().any(|c| c.creative && c.phys.pos.distance(p) <= blueprint::REACH + SIDE as f64) {
-                if self.one_of(a, Stack::new(coil, 1)).is_none() {
-                    wait.push((a, b));
+            if self.span_fits(a, b).is_err() {
+                // (someone stands in it, a wall still to go: two minutes)
+                if l.tries < 240 {
+                    seen.push(Line { tries: l.tries + 1, ..l });
+                }
+                continue;
+            }
+            if l.by != FREE {
+                if self.one_of(a, Stack::new(coil, 1), l.by).is_none() {
+                    seen.push(l);
                     continue;
                 }
                 *self.item_made.entry(coil).or_default() -= 1;
@@ -742,7 +804,8 @@ impl Server {
             self.elec.spans.insert((key(a).min(key(b)), key(a).max(key(b))));
             strung_any = true;
         }
-        self.bots.marks.lines.extend(wait);
+        self.bots.marks.lines = wait;
+        self.bots.marks.lines.extend(seen);
         if strung_any {
             self.spans_changed();
         }

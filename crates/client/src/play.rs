@@ -3188,6 +3188,7 @@ impl App {
         (self.repeat, self.scoop, self.eating) = (None, None, false);
         (self.dig_on, self.held, self.looking, self.picking) = (None, None, false, None);
         self.let_go();
+        self.blue.let_go();
         self.dev.firing = false;
         (self.body_held, self.body_dig) = (false, None);
     }

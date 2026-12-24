@@ -348,7 +348,7 @@ impl ApplicationHandler for App {
                     // actions stay quiet for that press (ADR 0023; on a German board it is shift and 7)
                     let down = state == ElementState::Pressed;
                     let slash = down && !repeat && text.as_deref() == Some("/");
-                    if down && !repeat && self.print_key(code, letter) {
+                    if self.print_repeat(code, down, repeat) || down && !repeat && self.print_key(code, letter) {
                         return;
                     }
                     self.bind_event(Bind::Key(code), down, !slash);

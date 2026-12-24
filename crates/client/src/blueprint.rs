@@ -86,10 +86,17 @@ struct Hand {
     /// The blueprint as it was last turned and mirrored.
     turned: Option<(u8, bool, Blueprint)>,
     seen: Option<Seen>,
+    /// The next look, half done.
+    look: Option<Seen>,
 }
+
+/// Cells of the one in hand looked at in a frame: a big one takes some frames.
+const LOOKS: usize = 4096;
 
 /// Where the one in hand would stand, as last looked at.
 struct Seen {
+    /// Its cells looked at so far.
+    upto: usize,
     of: (Block, Option<Block>, u8, bool, i32, u16),
     at: f64,
     ghosts: Vec<(Block, u16, Holds)>,
@@ -156,12 +163,73 @@ pub(crate) struct Prints {
     /// The ghost looked at, and when the next is filled while the button is held.
     aimed: Option<(Block, u16)>,
     fill: Option<f64>,
+    /// The key that did something here and is still held: its repeats do nothing else.
+    key: Option<KeyCode>,
+    /// What the window shows of each blueprint, worked out once (`Facts`), by where its cells lie.
+    facts: std::cell::RefCell<std::collections::HashMap<(usize, usize), std::rc::Rc<Facts>>>,
     /// Outlines were drawn last frame.
     pub(crate) lined: bool,
     changed: bool,
 }
 
+/// What a blueprint comes to, for its row and its card.
+struct Facts {
+    size: IVec3,
+    icon: u16,
+    takes: Vec<(u16, u32)>,
+    /// From above: how many squares wide and high, and each run of one colour: its column, its row, its length.
+    wide: (i32, i32),
+    runs: Vec<(i32, i32, i32, [f32; 4])>,
+}
+
+impl Facts {
+    fn of(b: &Blueprint) -> Facts {
+        let s = b.size();
+        // (a very wide one by every other cell)
+        let by = s.x.max(s.y) / 64 + 1;
+        let wide = ((s.x - 1) / by + 1, (s.y - 1) / by + 1);
+        let mut top: std::collections::BTreeMap<(i32, i32), (i16, u16)> = Default::default();
+        for c in &b.cells {
+            let t = top.entry((c.at[1] as i32 / by, c.at[0] as i32 / by)).or_insert((c.at[2], c.block));
+            if c.at[2] >= t.0 {
+                *t = (c.at[2], c.block);
+            }
+        }
+        let mut runs: Vec<(i32, i32, i32, [f32; 4])> = Vec::new();
+        for ((y, x), (z, m)) in top {
+            // (the lower ones darker)
+            let k = (0.55 + 0.45 * (z as f32 + 1.0) / s.z as f32) * 1.15;
+            let c = BLOCKS.get(m).map_or([0.5; 3], |d| d.colour).map(|v| (v * k).min(1.0));
+            let c = [c[0], c[1], c[2], 1.0];
+            match runs.last_mut() {
+                // (a small one shows its single blocks)
+                Some(r) if wide.0.max(wide.1) > 48 && r.1 == y && r.0 + r.2 == x && r.3 == c => r.2 += 1,
+                _ => runs.push((x, y, 1, c)),
+            }
+        }
+        Facts { size: s, icon: b.icon(), takes: b.takes(), wide, runs }
+    }
+}
+
 impl Prints {
+    fn fact(&self, b: &Blueprint) -> std::rc::Rc<Facts> {
+        self.facts.borrow_mut().entry((b.cells.as_ptr() as usize, b.cells.len())).or_insert_with(|| Facts::of(b).into()).clone()
+    }
+
+    /// Something was kept, moved, named or taken away.
+    fn touch(&mut self) {
+        self.changed = true;
+        self.facts.borrow_mut().clear();
+    }
+
+    /// The button is up, or something else has the hands.
+    pub(crate) fn let_go(&mut self) {
+        self.fill = None;
+        if let Some(h) = self.hand.as_mut() {
+            h.drag = None;
+        }
+    }
+
     pub(crate) fn load(file: String) -> Prints {
         let (lib, odd) = Library::read(&std::fs::read_to_string(&file).unwrap_or_default());
         Prints { file, lib, odd, ..Default::default() }
@@ -200,7 +268,7 @@ impl Prints {
                 }
             }
         }
-        self.changed = true;
+        self.touch();
     }
     fn remove(&mut self, s: Sel) {
         match s {
@@ -213,7 +281,8 @@ impl Prints {
             }
             _ => {}
         }
-        (self.ui.sel, self.changed) = (None, true);
+        self.ui.sel = None;
+        self.touch();
     }
     /// `i` kept, the newest first; false when the shelf is full.
     fn keep(&mut self, i: Item) -> bool {
@@ -222,7 +291,8 @@ impl Prints {
             return false;
         }
         self.lib.items.insert(0, i);
-        (self.changed, self.ui.sel, self.ui.book) = (true, Some(Sel::Item(0)), None);
+        (self.ui.sel, self.ui.book) = (Some(Sel::Item(0)), None);
+        self.touch();
         true
     }
     /// The chosen blueprint into book `k`, or out of its book.
@@ -283,7 +353,7 @@ impl Prints {
 
 impl Hand {
     fn new(print: Blueprint, told: bool) -> Hand {
-        Hand { takes: print.takes(), print, turn: 0, flip: false, lift: 0, page: None, told, drag: None, turned: None, seen: None }
+        Hand { takes: print.takes(), print, turn: 0, flip: false, lift: 0, page: None, told, drag: None, turned: None, seen: None, look: None }
     }
 }
 
@@ -361,6 +431,9 @@ impl App {
             }
             return true;
         }
+        if a == "r" {
+            self.blue.fill = None;
+        }
         if self.menu.is_some() || self.texting() {
             return false;
         }
@@ -374,10 +447,6 @@ impl App {
                 ("R", Some(_)) if self.can_fill() => {
                     self.blue.fill = Some(now);
                     true
-                }
-                ("r", _) => {
-                    self.blue.fill = None;
-                    false
                 }
                 ("L", Some((b, _))) if self.world.block(b) == AIR => {
                     self.link.send(ToServer::Plan(Order::Drop(b)));
@@ -426,8 +495,18 @@ impl App {
             _ if code == KeyCode::Delete => "bp:clear",
             _ => return false,
         };
+        self.blue.key = Some(code);
         self.act(a);
         true
+    }
+
+    /// A key held on sends repeats, which the bindings take for a press of their own: those of a key that did something here stay quiet.
+    pub(crate) fn print_repeat(&mut self, code: KeyCode, down: bool, repeat: bool) -> bool {
+        let ours = self.blue.key == Some(code);
+        if ours && !(down && repeat) {
+            self.blue.key = None;
+        }
+        ours && down && repeat
     }
 
     fn print_tool(&mut self, what: &str) {
@@ -455,6 +534,10 @@ impl App {
                 _ => {}
             }
         }
+        // (one kept, for films: `bp:use:0`, the first in the window)
+        if let Some(k) = what.strip_prefix("use:").and_then(|k| k.parse().ok()) {
+            self.prints_take(Sel::Item(k));
+        }
         // (a block of any kind as a ghost, for films: `bp:ghost:conveyor`)
         if let Some(m) = what.strip_prefix("ghost:").and_then(|n| BLOCKS.placeable().find(|d| d.name == n)).map(|d| d.id) {
             self.take_print(Blueprint::one(m), false);
@@ -473,6 +556,7 @@ impl App {
     /// What this player copied, from the server.
     pub(crate) fn print_copied(&mut self, p: Blueprint) {
         self.blue.last = Some(p.clone());
+        self.blue.facts.borrow_mut().clear();
         self.take_print(p, true);
     }
 
@@ -608,7 +692,7 @@ impl App {
                 return busy;
             }
         };
-        if !robots::holds(m) {
+        if !robots::holds(robots::planned(m)) {
             return true;
         }
         let item = robots::made_of(m);
@@ -701,36 +785,41 @@ impl App {
         let one = self.blue.hand.as_ref().and_then(|h| h.print.single()).map(|m| self.print_way(m, to));
         let h = self.blue.hand.as_mut().expect("in hand");
         let of = (to, h.drag, h.turn, h.flip, h.lift, one.unwrap_or(0));
-        // (a big one is looked at less often as it is moved about: 32,768 cells ten times a second)
-        let wait = |s: &Seen| if s.of == of { FRESH } else { h.print.cells.len() as f64 * 3e-6 };
-        if h.seen.as_ref().is_some_and(|s| now - s.at < wait(s)) {
+        // (one half done goes on, where it was when it began: a big one follows the hand some frames behind)
+        let of = h.look.as_ref().map_or(of, |l| l.of);
+        let (to, one) = (of.0, one.map(|_| of.5));
+        if h.look.is_none() && h.seen.as_ref().is_some_and(|s| s.of == of && now - s.at < FRESH) {
             return;
         }
         let a_row;
         let (lo, p) = match one {
             Some(m) => {
-                let (lo, r) = row(m, h.drag.unwrap_or(to), to);
+                let (lo, r) = row(m, of.1.unwrap_or(to), to);
                 a_row = r;
-                (Block { pos: lo.pos + IVec3::Z * h.lift, ..lo }, &a_row)
+                (Block { pos: lo.pos + IVec3::Z * of.4, ..lo }, &a_row)
             }
             None => {
-                if h.turned.as_ref().is_none_or(|t| (t.0, t.1) != (h.turn, h.flip)) {
-                    h.turned = Some((h.turn, h.flip, h.print.turned(h.turn, h.flip)));
+                if h.turned.as_ref().is_none_or(|t| (t.0, t.1) != (of.2, of.3)) {
+                    h.turned = Some((of.2, of.3, h.print.turned(of.2, of.3)));
                 }
                 let p = &h.turned.as_ref().expect("just turned").2;
-                (p.corner(to, h.lift), p)
+                (p.corner(to, of.4), p)
             }
         };
         let w = &self.world;
         let body = &w.bodies[to.body as usize];
         let (n, layers) = (body.n, body.layers);
-        let (mut ghosts, mut wrong, mut blocked) = (Vec::new(), Vec::new(), 0);
-        for c in &p.cells {
+        let ends = (lo, Block { pos: lo.pos + p.size() - 1, ..lo });
+        let mut l = h.look.take().unwrap_or(Seen { of, at: now, upto: 0, ghosts: Vec::new(), wrong: Vec::new(), blocked: 0, ends });
+        let Seen { upto, ghosts, wrong, blocked, .. } = &mut l;
+        let from = *upto;
+        *upto = p.cells.len().min(from + LOOKS);
+        for c in &p.cells[from..*upto] {
             let b = Blueprint::place(lo, c);
             let on = (0..n).contains(&b.pos.x) && (0..n).contains(&b.pos.y) && (0..layers).contains(&b.pos.z);
             let was = if on { w.block(b) } else { AIR };
             if !on || was != AIR && robots::planned(was) != c.block && (BLOCKS.solid(was) || w.edit(b).is_some()) {
-                blocked += 1;
+                *blocked += 1;
                 if on {
                     wrong.push(b);
                 }
@@ -745,8 +834,13 @@ impl App {
         }
         wrong.sort_unstable_by_key(near);
         wrong.truncate(WRONG);
-        let ends = (lo, Block { pos: lo.pos + p.size() - 1, ..lo });
-        h.seen = Some(Seen { of, at: now, ghosts, wrong, blocked, ends });
+        // (shown whole, not growing)
+        if l.upto < p.cells.len() {
+            h.look = Some(l);
+        } else {
+            l.at = now;
+            h.seen = Some(l);
+        }
     }
 
     /// The ghosts of the one in hand, drawn with those laid out.
@@ -831,20 +925,18 @@ struct Layout {
     buttons: Vec<([f32; 4], Do, String, bool)>,
     list: [f32; 4],
     card: [f32; 4],
-    find: [f32; 4],
 }
 
 const ROW: f32 = 26.0;
 const SQUARE: f32 = 46.0;
 
-/// What the list shows: each row, its words, how much is in it.
-fn rows(p: &Prints) -> Vec<(Do, String, String)> {
-    let size = |b: &Blueprint| { let s = b.size(); format!("{} x {}", s.x, s.y) };
+/// What the list shows: each row, its words, and the blueprint in it, or how many a book has.
+fn rows(p: &Prints) -> Vec<(Do, String, Result<&Blueprint, String>)> {
     match p.ui.book.and_then(|k| Some((k, p.lib.items.get(k)?))) {
-        Some((k, i)) => [(Do::Back, format!("< {}", i.name()), String::new())].into_iter().chain(i.pages().iter().enumerate().map(|(j, b)| (Do::Row(Sel::Page(k, j)), b.name.clone(), size(b)))).collect(),
-        None => p.last.iter().map(|b| (Do::Row(Sel::Last), format!("Last copy: {}", b.name), size(b))).chain(p.lib.items.iter().enumerate().map(|(k, i)| match i {
-            Item::One(b) => (Do::Row(Sel::Item(k)), b.name.clone(), size(b)),
-            Item::Book(b) => (Do::Row(Sel::Item(k)), format!("[Book] {}", b.name), format!("{}", b.pages.len())),
+        Some((k, i)) => [(Do::Back, format!("< {}", i.name()), Err(String::new()))].into_iter().chain(i.pages().iter().enumerate().map(|(j, b)| (Do::Row(Sel::Page(k, j)), b.name.clone(), Ok(b)))).collect(),
+        None => p.last.iter().map(|b| (Do::Row(Sel::Last), format!("Last copy: {}", b.name), Ok(b))).chain(p.lib.items.iter().enumerate().map(|(k, i)| match i {
+            Item::One(b) => (Do::Row(Sel::Item(k)), b.name.clone(), Ok(b)),
+            Item::Book(b) => (Do::Row(Sel::Item(k)), format!("[Book] {}", b.name), Err(b.pages.len().to_string())),
         })).collect(),
     }
 }
@@ -871,7 +963,7 @@ fn layout(p: &Prints, lw: f32, lh: f32) -> Layout {
             buttons.push(([list[0] + (k % per) as f32 * SQUARE, list[1] + (k / per) as f32 * SQUARE, SQUARE - 4.0, SQUARE - 4.0], Do::Ghost(m), String::new(), false));
         }
         buttons.push((find, Do::Find, String::new(), false));
-        return Layout { panel: [x, y, w, h], buttons, list, card: [0.0; 4], find };
+        return Layout { panel: [x, y, w, h], buttons, list, card: [0.0; 4] };
     }
     let mut bx = x + 16.0;
     for (d, s) in [("copy", "Copy"), ("cut", "Cut"), ("upgrade", "Upgrade"), ("clear", "Take away"), ("undo", "Undo")] {
@@ -905,41 +997,18 @@ fn layout(p: &Prints, lw: f32, lh: f32) -> Layout {
         let on = matches!(d, Do::Row(s) if p.ui.sel == Some(s));
         buttons.push(([list[0], list[1] + k as f32 * ROW, list[2], ROW - 2.0], d, String::new(), on));
     }
-    Layout { panel: [x, y, w, h], buttons, list, card, find: [0.0; 4] }
+    Layout { panel: [x, y, w, h], buttons, list, card }
 }
 
-/// `b` from above in box `at`: each cell in its block's colour, the lower ones darker.
-fn picture(p: &mut Paint, b: &Blueprint, at: [f32; 4]) {
-    let s = b.size();
-    // (a very wide one by every other cell)
-    let by = (s.x.max(s.y) / 64 + 1).max(1);
-    let (nx, ny) = (s.x / by + 1, s.y / by + 1);
+/// `f`'s blueprint from above in box `at`.
+fn picture(p: &mut Paint, f: &Facts, at: [f32; 4]) {
+    let (nx, ny) = f.wide;
     let px = (at[2] / nx as f32).min(at[3] / ny as f32).min(16.0).floor().max(1.0);
     let (x0, y0) = (at[0] + ((at[2] - nx as f32 * px) / 2.0).floor(), at[1] + ((at[3] - ny as f32 * px) / 2.0).floor());
-    let mut top: std::collections::BTreeMap<(i32, i32), (i16, u16)> = Default::default();
-    // (bottom up: the last is the top)
-    for c in &b.cells {
-        top.insert((c.at[1] as i32 / by, c.at[0] as i32 / by), (c.at[2], c.block));
+    let gap = if px > 5.0 { 1.0 } else { 0.0 };
+    for (x, y, n, c) in &f.runs {
+        p.rect(x0 + *x as f32 * px, y0 + (ny - 1 - y) as f32 * px, *n as f32 * px - gap, px - gap, *c, 0);
     }
-    let mut run: Option<(i32, i32, i32, [f32; 4])> = None;
-    let mut lay = |r: Option<(i32, i32, i32, [f32; 4])>| {
-        if let Some((y, x, n, c)) = r {
-            p.rect(x0 + x as f32 * px, y0 + (ny - 1 - y) as f32 * px, n as f32 * px - if px > 5.0 { 1.0 } else { 0.0 }, px - if px > 5.0 { 1.0 } else { 0.0 }, c, 0);
-        }
-    };
-    for ((y, x), (z, m)) in top {
-        let k = (0.55 + 0.45 * (z as f32 + 1.0) / s.z as f32) * 1.15;
-        let c = BLOCKS.get(m).map_or([0.5; 3], |d| d.colour).map(|v| (v * k).min(1.0));
-        let c = [c[0], c[1], c[2], 1.0];
-        match &mut run {
-            Some(r) if px <= 5.0 && r.0 == y && r.1 + r.2 == x && r.3 == c => r.2 += 1,
-            _ => {
-                lay(run.take());
-                run = Some((y, x, 1, c));
-            }
-        }
-    }
-    lay(run);
 }
 
 impl App {
@@ -1118,14 +1187,18 @@ fn draw(b: &Prints, p: &mut Paint, pointer: (f32, f32), has: &dyn Fn(u16) -> boo
             }
             Do::Row(_) | Do::Back => {
                 p.rect(r[0], r[1], r[2], r[3], back, 0);
-                if let Some((d, s, n)) = list.iter().find(|q| q.0 == *d) {
-                    let item = match d { Do::Row(s) => b.print(*s).map(Blueprint::icon), _ => None };
-                    if let Some(i) = item {
-                        look(p, i, r[0] + 3.0, r[1] + 1.0, 22.0);
-                    }
+                if let Some((_, s, n)) = list.iter().find(|q| q.0 == *d) {
+                    let n = match n {
+                        Ok(one) => {
+                            let f = b.fact(one);
+                            look(p, f.icon, r[0] + 3.0, r[1] + 1.0, 22.0);
+                            format!("{} x {}", f.size.x, f.size.y)
+                        }
+                        Err(n) => n.clone(),
+                    };
                     let nw = n.chars().count() as f32 * adv;
                     p.text_px(r[0] + 32.0, r[1] + 5.0, &fit(s, r[2] - 48.0 - nw), if *on || lit { WHITE } else { DIM }, PX);
-                    p.text_px(r[0] + r[2] - nw - 6.0, r[1] + 5.0, n, DIM, PX);
+                    p.text_px(r[0] + r[2] - nw - 6.0, r[1] + 5.0, &n, DIM, PX);
                 }
             }
             _ => {
@@ -1148,13 +1221,13 @@ fn draw(b: &Prints, p: &mut Paint, pointer: (f32, f32), has: &dyn Fn(u16) -> boo
     }
     let [cx, cy, cw, ch] = l.card;
     if let Some(one) = b.ui.sel.and_then(|s| b.print(s)) {
-        let d = one.size();
+        let f = b.fact(one);
+        let (d, takes) = (f.size, &f.takes);
         p.text_px(cx + 8.0, cy + 32.0, &format!("{} x {} x {}, {} blocks", d.x, d.y, d.z, one.cells.len()), DIM, PX);
-        let takes = one.takes();
         let per = ((cw / 62.0) as usize).max(1);
         let lines = takes.len().min(2 * per).div_ceil(per);
         let top = cy + ch - lines as f32 * 48.0;
-        picture(p, one, [cx + 8.0, cy + 58.0, cw - 16.0, top - cy - 66.0]);
+        picture(p, &f, [cx + 8.0, cy + 58.0, cw - 16.0, top - cy - 66.0]);
         for (k, (item, n)) in takes.iter().take(2 * per).enumerate() {
             let (ix, iy) = (cx + 8.0 + (k % per) as f32 * 62.0, top + (k / per) as f32 * 48.0);
             look(p, *item, ix, iy, 28.0);
@@ -1163,7 +1236,7 @@ fn draw(b: &Prints, p: &mut Paint, pointer: (f32, f32), has: &dyn Fn(u16) -> boo
     } else if let Some(Item::Book(k)) = b.ui.sel.and_then(|s| b.get(s)) {
         p.text_px(cx + 8.0, cy + 32.0, &format!("{} blueprints", k.pages.len()), DIM, PX);
         for (j, one) in k.pages.iter().take(((ch - 60.0) / ROW) as usize).enumerate() {
-            look(p, one.icon(), cx + 8.0, cy + 58.0 + j as f32 * ROW, 22.0);
+            look(p, b.fact(one).icon, cx + 8.0, cy + 58.0 + j as f32 * ROW, 22.0);
             p.text_px(cx + 38.0, cy + 62.0 + j as f32 * ROW, &fit(&one.name, cw - 46.0), DIM, PX);
         }
     }

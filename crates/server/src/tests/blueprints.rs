@@ -319,3 +319,137 @@ fn the_biggest_blueprint_costs_no_long_tick() {
     assert_eq!(s.copied(lo, hi), None);
     assert!(most < if cfg!(debug_assertions) { 3000.0 } else { 100.0 }, "{most:.0} ms");
 }
+
+/// What a machine is to be set to comes out of the pack of who laid it out, never out of a neighbour's; and the very same thing, not a full can
+/// for an empty one.
+#[test]
+fn only_who_lays_it_out_pays() {
+    let (mut s, l) = server_with(2);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "request chest")]);
+    l.iter().for_each(|l| _ = l.send(ToServer::Creative(false)));
+    s.tick();
+    s.clients[1].phys.pos = s.clients[0].phys.pos;
+    empty_hands(&mut s, 0);
+    empty_hands(&mut s, 1);
+    let iron = ITEMS.named("iron ingot").unwrap();
+    s.clients[1].slots[0] = Some(Stack::new(iron, 20));
+    let mut p = Blueprint::one(BLOCKS.id("request chest"));
+    p.cells[0].sets = Some(Box::new(Sets { items: vec![(0, Stack::new(iron, 1))], ..Default::default() }));
+    order(&mut s, &l[0], Order::Hold(p));
+    stamp(&mut s, &l[0], b[0], 0, false);
+    s.clients[0].slots[0] = Some(Stack { payload: 7, ..Stack::new(iron, 1) });
+    wait(&mut s, 1.5);
+    let has = |s: &Server, i: usize| items::count(&s.clients[i].slots, iron);
+    assert_eq!((has(&s, 0), has(&s, 1)), (1, 20));
+    s.clients[0].slots[1] = Some(Stack::new(iron, 3));
+    wait(&mut s, 1.5);
+    assert_eq!((has(&s, 0), has(&s, 1), s.chests[&key(b[0])][0].map(|s| s.n)), (3, 20, Some(1)));
+}
+
+/// With as much laid out as there may be, ghosts can still be taken back; a step refused can be tried again.
+#[test]
+fn a_full_plan_can_be_taken_back() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "stone")]);
+    l[0].send(ToServer::Creative(false));
+    s.tick();
+    order(&mut s, &l[0], Order::Hold(wall("planks", 5)));
+    stamp(&mut s, &l[0], off(b[0], 2, 4, 1), 0, false);
+    assert_eq!(s.bots.plans.len(), 5);
+    let mut k = 0;
+    while s.laid_room(1).is_ok() {
+        s.bots.plan((b[0].body, (b[0].face + 1) % 6, k, 0, 0), crate::robots::Want { block: BLOCKS.id("planks"), choice: None });
+        k += 1;
+    }
+    let mine = |s: &Server| s.bots.plans.keys().filter(|k| k.1 == b[0].face).count();
+    order(&mut s, &l[0], Order::Undo);
+    assert_eq!(mine(&s), 0);
+    s.bots.plan((b[0].body, (b[0].face + 1) % 6, k, 0, 0), crate::robots::Want { block: BLOCKS.id("planks"), choice: None });
+    let said = order(&mut s, &l[0], Order::Redo);
+    assert!(said[0].starts_with("Too much is laid out"), "{said:?}");
+    s.bots.plans.retain(|k, _| k.1 == b[0].face);
+    order(&mut s, &l[0], Order::Redo);
+    assert_eq!(mine(&s), 5);
+}
+
+/// Another kind of holder over a full one: what was in it lies there, and is not shut into the new one.
+#[test]
+fn a_full_chest_is_emptied_before_another_kind_stands_there() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "chest"), (3, 0, 0, "chest")]);
+    for c in [b[0], b[1]] {
+        put(&mut s, c, 0, "iron ingot", 40);
+        put(&mut s, c, 7, "tin ingot", 5);
+    }
+    for (c, n) in [(b[0], "sorter"), (b[1], "request chest")] {
+        order(&mut s, &l[0], Order::Hold(wall(n, 1)));
+        stamp(&mut s, &l[0], c, 0, true);
+        wait(&mut s, 0.5);
+        assert_eq!(at(&s, c), n);
+        assert!(s.chests.get(&key(c)).is_none_or(|v| v.iter().all(Option::is_none)), "{n}");
+    }
+}
+
+/// Gravel is in no blueprint: a cut leaves it, and one marked to go stays when that is taken back.
+#[test]
+fn gravel_is_left_and_kept_by_an_undo() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "gravel"), (1, 0, 0, "planks")]);
+    l[0].send(ToServer::Creative(false));
+    s.tick();
+    order(&mut s, &l[0], Order::Copy { a: b[0], b: b[1], cut: true });
+    assert_eq!(s.bots.plans.keys().copied().collect::<Vec<_>>(), [key(b[1])]);
+    order(&mut s, &l[0], Order::Undo);
+    order(&mut s, &l[0], Order::Clear { a: b[0], b: b[1] });
+    assert_eq!(s.bots.plans.len(), 2);
+    order(&mut s, &l[0], Order::Undo);
+    assert_eq!((s.bots.plans.len(), at(&s, b[0])), (0, "gravel"));
+}
+
+/// One that cannot be held leaves nothing in hand; and a flood of large orders is let go, not worked through.
+#[test]
+fn a_refused_blueprint_and_a_flood_lay_nothing() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "stone")]);
+    l[0].send(ToServer::Creative(false));
+    s.tick();
+    order(&mut s, &l[0], Order::Hold(wall("planks", 3)));
+    order(&mut s, &l[0], Order::Hold(wall("cracked stone", 1)));
+    stamp(&mut s, &l[0], off(b[0], 0, 0, 1), 0, false);
+    assert!(s.bots.plans.is_empty());
+    let big = Blueprint::of("Big", (0..CELLS as i32).map(|k| Cell { at: [(k % 100) as i16, (k / 100 % 100) as i16, (k / 10000) as i16], block: BLOCKS.id("planks"), sets: None }).collect(), Vec::new());
+    order(&mut s, &l[0], Order::Hold(big));
+    for _ in 0..40 {
+        l[0].send(ToServer::Plan(Order::Stamp { to: off(b[0], 0, 0, 1), turn: 1, flip: false, lift: 0, force: false }));
+    }
+    let t = std::time::Instant::now();
+    s.tick();
+    eprintln!("a flood of 40 of the largest: {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
+    let until = s.tick;
+    wait(&mut s, 3.0);
+    drain(&l[0]);
+    assert!(s.tick > until);
+    let said = order(&mut s, &l[0], Order::Undo);
+    assert!(said[0].starts_with("Undone"), "worked again after a while: {said:?}");
+}
+
+/// A line that does not fit yet, as a wall stands between its poles, is strung once that is gone.
+#[test]
+fn a_line_waits_until_it_fits() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "wooden power pole"), (6, 0, 0, "wooden power pole")]);
+    assert!(s.span_fits(b[0], b[1]).is_ok());
+    let p = { s.elec.spans.insert((key(b[0]).min(key(b[1])), key(b[0]).max(key(b[1])))); s.copied(b[0], b[1]).unwrap() };
+    assert_eq!(p.lines.len(), 1);
+    let to = off(b[0], 0, 12, 0);
+    let walled: Vec<Block> = (0..12).flat_map(|z| (-1..2).map(move |y| (y, z))).map(|(y, z)| off(b[0], 3, 12 + y, z)).collect();
+    walled.iter().for_each(|c| s.world.set_block(*c, BLOCKS.id("stone")));
+    let mid = p.size();
+    order(&mut s, &l[0], Order::Hold(p));
+    stamp(&mut s, &l[0], off(to, (mid.x - 1) / 2, 0, 0), 0, false);
+    wait(&mut s, 2.0);
+    assert_eq!((at(&s, to), s.span_list().len()), ("wooden power pole", 1));
+    walled.iter().for_each(|c| s.world.set_block(*c, AIR));
+    wait(&mut s, 1.0);
+    assert_eq!(s.span_list().len(), 2);
+}
