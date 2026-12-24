@@ -1534,6 +1534,7 @@ Calm by rule: one line a trouble, said once, and only its root. It is no screen 
 - A line goes 30 s after its trouble. A right click on it lets it go until the thing has worked again (`ToServer::Hush`).
 - The client says a new one once, as a card (`Notice`, `Tone::Care`), when its machine is on another body or over 300 m off, and not again within 15 minutes; a night on solar panels once a session. For 30 s the factory's key (P) then
   goes there: into the player drone standing there, else the map close over the machine, which is marked in the world.
+- Cost with 10,000 machines on a cloud machine: 0.26 ms a look, one body every two seconds; 0.06 us a thing made (`ten_thousand_machines_alarms_cost`).
 - PROTOCOL 0x7A_003C (`ToServer::Hush`, `ToClient::Alarms`). Saved behind the flags' bit 0: the steady makers, the machines that had power and what was let go of, so a
   factory that stood still at the end of a session says so in the next.
 Open: a network switched off on purpose is told once, as any without power; machines aboard ships; an alarm across bodies names what is missing, not that the rocket with it did not come (the cargo route says that itself).
