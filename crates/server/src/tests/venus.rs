@@ -240,3 +240,45 @@ fn erupt_go_stands_you_at_the_ring() {
     assert!((3.0..9.0).contains(&near), "{near} m outside its ring");
     assert!(!engine::phys::blocked(&s.world, at));
 }
+
+/// Venus's air is a number still after her last visitor was away for a while, or the clock was set on: it was none, and a ship that flew
+/// into it lost its place, its crew with it.
+#[test]
+fn venus_air_outlasts_a_jump_of_the_clock() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
+    let v = engine::bodies::find("Venus").unwrap();
+    while !s.world.loaded(v) {
+        s.want_body(v);
+        s.tick();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::Input(Input::default()));
+    l.send(ToServer::Chat("/playmode creative".into()));
+    l.send(ToServer::Chat("/goto venus".into()));
+    wait(&mut s, 2.0);
+    let mean = |s: &Server| {
+        let w = s.skies().of(v).expect("her air runs");
+        (w.view().t, w.view().theta.iter().sum::<f32>() / w.view().theta.len() as f32, w.view().theta.iter().all(|t| (400.0..530.0).contains(t)))
+    };
+    let (_, first, _) = mean(&s);
+    assert!(first > 400.0);
+    for away in [true, false] {
+        l.send(ToServer::Chat(if away { "/goto terra" } else { "/time add 40000" }.into()));
+        wait(&mut s, 0.1);
+        if away {
+            // (ten minutes of the clock with nobody there)
+            l.send(ToServer::Chat("/time add 600".into()));
+            wait(&mut s, 0.1);
+            l.send(ToServer::Chat("/goto venus".into()));
+        }
+        wait(&mut s, 5.0);
+        let (t, now, sane) = mean(&s);
+        assert!(s.world.time - t < 200.0, "her air follows the clock: {t} of {}", s.world.time);
+        assert!(sane && (now - first).abs() < 10.0, "{first} C to {now} C");
+        let p = s.world.bodies[v].centre + DVec3::Y * (s.world.bodies[v].radius + 1000.0);
+        assert!(s.air_at(p).unwrap().rho > 1.0);
+    }
+}
