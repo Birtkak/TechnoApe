@@ -625,6 +625,9 @@ impl App {
                             self.melted.retain(|o| Some(o.1) != was);
                             self.melted.push((b, m));
                             self.world.set_melt(b as usize, m);
+                            if b == 0 {
+                                self.falls.ground_changed();
+                            }
                             // (those gone under a younger one: vents lay them for as long as the world runs)
                             let left = self.world.bodies[b as usize].melts();
                             self.melted.retain(|o| o.0 != b || o.1.born == m.born || left.iter().any(|l| l.dir == o.1.dir && l.born == o.1.born));
@@ -644,6 +647,9 @@ impl App {
                     for (b, s) in v {
                         if (b as usize) < self.world.bodies.len() {
                             self.world.add_scar(b as usize, s);
+                            if b == 0 {
+                                self.falls.ground_changed();
+                            }
                             self.streamer.touch_region(&self.world, b, s.dir, 3.0 * s.radius + 64.0);
                             let body = &self.world.bodies[b as usize];
                             self.globe.set_scars(b as usize, body.scars(), body.melts(), body.radius);
