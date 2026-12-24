@@ -48,6 +48,8 @@ pub enum Shape {
     Joint,
     /// The halls of a sea under ice (`bake::crusts::sea_under`): wide, all at one depth, running into each other, full.
     Under,
+    /// A trench under those halls: a drop out of the floor of one, and from its foot a canyon that winds down.
+    Abyss,
 }
 
 #[derive(Deserialize)]
@@ -144,7 +146,7 @@ impl Kinds {
                 return Err(format!("kind '{name}': its provinces are one body's"));
             }            let range = |what: &str, v: [f64; 2], lo: f64, hi: f64| if lo <= v[0] && v[0] <= v[1] && v[1] <= hi { Ok(()) } else { Err(format!("kind '{name}': {what} {v:?}: least <= most, within {lo}..{hi}")) };
             range("depth", k.depth, 0.0, crate::world::DEEP)?;
-            range("width", k.width, 0.5, if k.shape == Shape::Under { 60.0 } else { 20.0 })?;
+            range("width", k.width, 0.5, if matches!(k.shape, Shape::Under | Shape::Abyss) { 60.0 } else { 20.0 })?;
             range("height", k.height, 1.0, k.depth[1] - k.depth[0])?;
             // a cave of fewer than MIN_RUN balls is not made: a tube's are a metre apart, a fissure's half a metre
             let least = match k.shape {
@@ -194,12 +196,13 @@ impl Kinds {
                     (hall, hall_height, sinkhole, shaft) = (h, hh, sk, sh);
                     (s, 0.0, b, 0.0, 0.0)
                 }
-                Shape::Sea | Shape::Hill | Shape::Joint | Shape::Under => {
+                Shape::Sea | Shape::Hill | Shape::Joint | Shape::Under | Shape::Abyss => {
                     if tube.iter().any(|v| v.is_some()) || k.open.is_some() {
                         let what = match k.shape {
                             Shape::Sea => "a sea cave",
                             Shape::Joint => "a joint cave",
                             Shape::Under => "a sea under ice",
+                            Shape::Abyss => "a trench",
                             _ => "a hillside cave",
                         };
                         return Err(format!("kind '{name}': {what} has no skylight, trench, branch, slope or open"));
@@ -378,6 +381,7 @@ fn walk_start(probe: &mut Probe, seed: u64, k: usize, kind: &Kind, cx: i32, cy: 
         Shape::Hill => hill_cave(probe, kind, k as u8, &mut rng, i, j, out),
         Shape::Joint => joint_cave(probe, kind, k as u8, &mut rng, i, j, out),
         Shape::Under => sea_under(probe, kind, k as u8, &mut rng, i, j, out),
+        Shape::Abyss => abyss(probe, kind, k as u8, &mut rng, i, j, out),
     }
     // a column's rock and ground are asked again only near the next start
     if probe.cols.len() > 1 << 16 {
@@ -1188,6 +1192,48 @@ fn sea_under(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j
     }
     if !balls.is_empty() {
         out.push(System { kind: k, face: p.face, axis, openings: Vec::new(), balls, mouths: Vec::new(), halls: Vec::new() });
+    }
+}
+
+/// A trench under the halls of a sea under ice, from (i, j) on: a hall of its own, in its floor a drop `FALL` m deep, and from its foot
+/// a canyon whose floor steps down to `depth[1]` m under the sea's level, its roof well over it. Where the rock is no host it turns; one of fewer
+/// than `CANYON` domes is not made.
+fn abyss(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, out: &mut Vec<System>) {
+    const FALL: f64 = 24.0;
+    const CANYON: usize = 3;
+    let b = p.b;
+    let Some(level) = b.sea_under() else { return };
+    let dome = |face: u8, i: f64, j: f64, floor: f64, r: f64, high: f64| Cave { face, at: DVec3::new(i, j, b.layer_of(floor) + 1.0), r, h: high - 1.0, floor: 1.0, kind: k };
+    let face = p.face;
+    let hall = level - UNDER_ROOF - 16.0;
+    let top = dome(face, i, j, hall, 17.0, 16.0);
+    let cover = |p: &mut Probe, i: f64, j: f64| p.r(i, j) - (level - UNDER_ROOF) >= kind.depth[0];
+    // (the drop's dome is cut off by the hall's floor, half its height up: 12 m across there)
+    let drop = dome(face, i, j, hall - FALL, 13.0, FALL + 12.0);
+    if p.off(i, j, 17.0) || !cover(p, i, j) || !p.fits(&top, kind, false) || !p.fits(&drop, kind, false) {
+        return;
+    }
+    let (mut axis, mut balls) = (vec![DVec3::new(i, j, hall), DVec3::new(i, j, hall - FALL)], vec![top, drop]);
+    let (mut a, len, deepest) = (rng.f() * std::f64::consts::TAU, lerp(rng, kind.length), level - kind.depth[1]);
+    let (mut gone, mut floor) = (0.0, hall - FALL);
+    while gone < len {
+        let (r, high) = (lerp(rng, kind.width) / 2.0, lerp(rng, kind.height));
+        let down = (floor - 3.0 - 7.0 * rng.f()).max(deepest);
+        // (its roof stays rock: only the drop leads up)
+        let high = high.min(hall - 5.0 - down);
+        let step = 0.8 * r;
+        let next = (0..8).map(|n| a + if n % 2 == 0 { 1.0 } else { -1.0 } * ((n + 1) / 2) as f64 * 0.7).find_map(|t| {
+            let (x, y) = (i + step * t.cos_same(), j + step * t.sin_same());
+            let c = dome(face, x, y, down, r, high);
+            (!p.off(x, y, r) && p.fits(&c, kind, false)).then_some((t, x, y, c))
+        });
+        let Some((t, x, y, c)) = next else { break };
+        axis.push(DVec3::new(x, y, down));
+        balls.push(c);
+        (a, i, j, floor, gone) = (t + (rng.f() - 0.5) * 0.9, x, y, down, gone + step);
+    }
+    if balls.len() >= 2 + CANYON {
+        out.push(System { kind: k, face, axis, openings: Vec::new(), balls, mouths: Vec::new(), halls: Vec::new() });
     }
 }
 

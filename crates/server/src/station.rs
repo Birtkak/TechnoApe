@@ -258,7 +258,7 @@ impl Server {
         let any = self.space.kept.station.is_some() || !self.lifters.yards.is_empty() || !self.space.riding.is_empty() || !self.ships.is_empty();
         for i in 0..self.clients.len() {
             let c = &self.clients[i];
-            let aired = any && (self.space.riding.iter().any(|r| r.0 == c.player.id) || self.in_station(c.phys.pos).is_some_and(|s| s.0) || self.ship_air(c.phys.pos) || self.yard_air(c.phys.pos));
+            let aired = any && (self.space.riding.iter().any(|r| r.0 == c.player.id) || self.in_station(c.phys.pos).is_some_and(|s| s.0) || self.ship_air(c.phys.pos) || self.yard_air(c.phys.pos)) || self.dives(c);
             self.clients[i].aired = aired;
         }
     }

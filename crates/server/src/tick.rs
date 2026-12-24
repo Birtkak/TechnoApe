@@ -300,6 +300,7 @@ impl Server {
                 rides: false,
                 aboard: None,
                 aired: false,
+                pressed: false,
                 deep: None,
                 helm_used: 0,
                 fire_said: 0,
@@ -1934,6 +1935,19 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
         if let Some((top, kind)) = world.fluid_surface(eye) {
             let depth = (top - (eye - world.bodies[at.body as usize].centre).length()).max(0.0);
             pa += engine::fluids::FLUIDS.now().get(kind).density as f64 * engine::liquid::Ground::g(&g, col.body()) * depth;
+        }
+        // (the sea under a moon's ice presses as a far deeper one, `depths`)
+        if let Some(depth) = engine::depths::at(world, eye) {
+            pa += engine::depths::pa(depth);
+            // (a suit near its end says so, once a dive)
+            let holds = items::suit_worn(&c.slots).filter(|_| !c.aired).map(|s| engine::depths::holds(s.1.holds));
+            let near = holds.is_some_and(|h| depth > 0.8 * h);
+            if near && !c.pressed {
+                c.link.send(ToClient::Chat(format!("Your suit creaks. It holds {:.0} m of this water, no deeper.", holds.unwrap_or(0.0))));
+            }
+            c.pressed = near || c.pressed && holds.is_some_and(|h| depth > 0.6 * h);
+        } else {
+            c.pressed = false;
         }
         // (the near gas's own heat where it holds a cell, else the air's at rest: under a liquid neither scalds)
         let probe = gas.probe(col, at.pos.z);

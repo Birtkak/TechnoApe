@@ -5,6 +5,7 @@
 //! cells (`clear`, `server::rovers`). Other craft are rovers of another kind (`KINDS`): the same seats, crate, battery and orders, and a way to
 //! move of their own (`dive`).
 use crate::blocks::BLOCKS;
+use crate::depths;
 use crate::phys;
 use crate::same::{self, Same};
 use crate::world::{Block, World, BLOCK};
@@ -42,7 +43,7 @@ pub struct Kind {
 }
 
 /// Every kind; a craft's kind is its place here on the wire, and its item's name in a save.
-pub static KINDS: [Kind; 1] = [
+pub static KINDS: [Kind; 4] = [
     Kind {
         item: ITEM,
         name: "Rover",
@@ -63,7 +64,30 @@ pub static KINDS: [Kind; 1] = [
         hold: None,
         no_room: "No room for a rover here: it is three blocks long and two wide",
     },
+    diver("diving craft", "Diving craft", depths::STEEL_M),
+    diver("titanium diving craft", "Titanium diving craft", depths::TITANIUM_M),
+    diver("nacre diving craft", "Nacre diving craft", depths::NACRE_M),
 ];
+
+/// A diving craft (`depths`), alike but for its hull.
+const fn diver(item: &'static str, name: &'static str, hold: f64) -> Kind {
+    Kind {
+        item,
+        name,
+        fast: depths::FAST,
+        range: depths::RANGE,
+        seats: [[-0.36, 0.7, 0.15], [0.36, 0.7, 0.15]],
+        hull: [depths::WIDE, depths::HIGH, depths::WIDE],
+        rack: -0.7,
+        step: depths::step,
+        put: depths::put,
+        clear: depths::clear,
+        rolls: false,
+        floats: true,
+        hold: Some(hold),
+        no_room: "No room for a diving craft here: it needs a hole of three by three",
+    }
+}
 
 /// The kind of craft `item` is.
 pub fn kind_of(item: u16) -> Option<u8> {
@@ -172,6 +196,8 @@ pub struct Seen {
     pub lamp: bool,
     /// Counts the times the server put it back: a driver takes `at` when it goes up.
     pub put: u8,
+    /// How far its hull has given way under the water (`depths::strain`), percent.
+    pub strain: u8,
     /// The flying ship it stands in, whose cells `at` is told in then.
     pub aboard: Option<u32>,
 }

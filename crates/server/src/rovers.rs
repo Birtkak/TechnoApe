@@ -4,6 +4,7 @@
 //! lashed down there: it goes along, and stands where it stood when the ship settles.
 //! shortcut: rovers, players and animals pass through one another.
 use super::*;
+use engine::depths;
 use engine::rover::{self, Drive, Kind, Order, Seen, Stick};
 
 /// The share of its power a charger needs to work.
@@ -41,11 +42,14 @@ pub(super) struct Rover {
     pub(super) put: u8,
     /// Ticks it has not moved.
     pub(super) still: u32,
+    /// How far its hull has given way under the water, 1 and it is crushed (`depths::strain`); whether its two were told it creaks.
+    pub(super) strain: f64,
+    creaks: bool,
 }
 
 impl Rover {
     fn new(id: u32, kind: u8, at: Drive, battery: f64) -> Rover {
-        Rover { id, kind, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::KINDS[kind as usize].fast, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0 }
+        Rover { id, kind, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::KINDS[kind as usize].fast, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0, strain: 0.0, creaks: false }
     }
 
     pub(super) fn row(&self) -> &'static Kind {
@@ -65,6 +69,7 @@ impl Rover {
             filling: self.plugged || self.sun > 0.0 && self.battery < range,
             lamp: self.lamp,
             put: self.put,
+            strain: (self.strain * 100.0).clamp(0.0, 100.0) as u8,
             aboard: self.aboard.map(|a| a.0),
         }
     }
@@ -331,8 +336,60 @@ impl Server {
             }
             self.seat_rover(k);
         }
+        self.press_rovers(dt);
         self.fill_rovers();
         self.tell_rovers();
+    }
+
+    /// Whether client `c` sits in a craft with air of its own.
+    pub(super) fn dives(&self, c: &Client) -> bool {
+        c.rides && self.rovers.list.iter().any(|r| r.row().hold.is_some() && r.seats.contains(&Some(c.player.id)))
+    }
+
+    /// The water on the hulls of the craft that dive: one too deep creaks, gives way, and is crushed with who is in it.
+    fn press_rovers(&mut self, dt: f64) {
+        let mut crushed = Vec::new();
+        for (k, r) in self.rovers.list.iter_mut().enumerate() {
+            let Some(hold) = r.row().hold.filter(|_| r.aboard.is_none()) else { continue };
+            // (one nobody moves asks the water once a second)
+            if r.still >= REST && r.strain <= 0.0 && !self.tick.wrapping_add(r.id as u64).is_multiple_of(LOOK) {
+                continue;
+            }
+            let depth = depths::at(&self.world, r.at.pos + r.at.up * 1.1).unwrap_or(0.0);
+            r.strain = (r.strain + depths::strain(depth, hold) * dt).max(0.0);
+            let creaks = depth > hold * depths::CREAKS;
+            if creaks && !r.creaks {
+                let line = format!("The hull creaks. It holds {hold:.0} m of this water, no deeper.");
+                self.clients.iter().filter(|c| r.seats.contains(&Some(c.player.id))).for_each(|c| _ = c.link.send(ToClient::Chat(line.clone())));
+            }
+            // (told again only after it was well up)
+            r.creaks = creaks || r.creaks && depth > hold * (depths::CREAKS - 0.1);
+            if r.strain >= 1.0 {
+                crushed.push(k);
+            }
+        }
+        for k in crushed.into_iter().rev() {
+            self.crush_rover(k);
+        }
+    }
+
+    /// Craft k is crushed by the water: who sits in it dies, and what its crate held sinks to the floor.
+    fn crush_rover(&mut self, k: usize) {
+        let r = self.rovers.list.remove(k);
+        let at = self.world.block_at(r.at.pos + r.at.up * 1.1);
+        self.events.push(Event::Burst { at });
+        for id in r.seats.into_iter().flatten() {
+            let Some(c) = self.clients.iter_mut().find(|c| c.player.id == id) else { continue };
+            (c.seat, c.rides) = (None, false);
+            let name = c.player.name.clone();
+            if !c.creative && c.vitals.hurt(vitals::MAX, || format!("{name} was crushed in the deep")) {
+                let line = c.vitals.dead.clone();
+                self.died(&line.unwrap_or_default());
+            }
+        }
+        if let Some(left) = self.chests.remove(&key(rover::rack(r.id))) {
+            self.lay(at, left.into_iter().flatten().collect(), (0, 0));
+        }
     }
 
     /// Rover k lashed down in the ship on whose floor it stands, if that flies: who sits in it stands up beside it.
