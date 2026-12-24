@@ -106,34 +106,48 @@ impl Server {
         let (w, dt, p) = (&self.world, self.dt, body.pos);
         let high = w.altitude(p);
         let k = self.stands_to(s, p, near);
+        let stays = self.path(p, s.flight.v).is_some_and(|o| o.stays());
         let mut a = *s.auto.get_or_insert_with(|| {
             // (one that goes round already waits for its place at once; one cast off up there clears what it was docked at first)
-            let round = high > ship::LOW && (k.level.length() / k.round - 1.0).abs() < 0.2 && k.v.dot(k.up).abs() < 0.1 * k.round;
+            let round = stays && (k.level.length() / k.round - 1.0).abs() < 0.2;
             Auto::new(if round { Leg::Round } else { Leg::Rise }, if high > ship::LOW { high + if round { 0.0 } else { 300.0 } } else { PARK })
         });
+        if s.flight.fuel <= 0.0 && a.leg != Leg::Round {
+            return self.gives_up(s);
+        }
         a.secs += dt;
         a.all += dt;
+        // (pushed out of its orbit, or never quite in one: up again)
+        if a.leg == Leg::Round && !stays {
+            a.turn_to(Leg::Rise);
+        }
         let (way, far) = self.way_to(near, t, w.time + (trip - a.all).max(0.0));
         // (straight up and level: the push that holds it up while it goes slower than round)
         let held = (k.round * k.round - k.level.length_squared()) / k.r;
         // the way round: the one it goes, else the shorter one to the far side
         let ahead = if k.level.length() > 0.5 * k.round { k.level.normalize() } else { (-way).reject_from(k.up).try_normalize().unwrap_or(k.up.any_orthonormal_vector()) };
         let stick = match a.leg {
+            // (engines that push less than it weighs, of a ship too big to land: its speed across first, borne by the air's end)
+            Leg::Rise if s.craft.orbit && k.most < 1.3 * k.round * k.round / k.r && k.level.length() < k.round - 2.0 => {
+                let (way, share) = self.catch_burn(s, near, p);
+                a.want = way.try_normalize();
+                Stick { burn: Some((way, share)), ..Default::default() }
+            }
             Leg::Rise if high < ship::LOW => {
                 a.want = None;
                 let tip = if rho > THIN { 0.0 } else { ((ground - TIPS) / (ship::LOW - TIPS)).clamp(0.0, 1.0) };
                 Stick { rise: 1.0, fwd: tip, look: ahead, ..Default::default() }
             }
             Leg::Rise => {
+                if clear_of(&k, a.high <= PARK || high > a.high - 150.0) && stays {
+                    a.turn_to(Leg::Round);
+                }
                 let clear = a.high <= PARK || high > a.high - 150.0;
                 let climb = ((a.high - high) / 6.0).clamp(-30.0, ship::FASTEST);
                 let lift = (climb - k.v.dot(k.up)) + held;
                 let up = k.up * lift.clamp(-k.most, k.most);
                 let left = (k.most * k.most - up.length_squared()).max(0.0).sqrt();
                 let across = if clear { (ahead * k.round - k.level).clamp_length_max(left) } else { DVec3::ZERO };
-                if clear && (k.level.length() - k.round).abs() < 2.0 && k.v.dot(k.up).abs() < 5.0 || a.secs > 4.0 * BURN_S {
-                    a.turn_to(Leg::Round);
-                }
                 let push = up + across;
                 a.want = push.try_normalize();
                 Stick { burn: Some((push.normalize_or_zero(), push.length() / k.most.max(1e-9))), ..Default::default() }
@@ -158,7 +172,10 @@ impl Server {
                 let more = go * transfer::speed(mu(w, near), k.r, far, way.dot(k.up)) - k.v;
                 a.want = more.try_normalize();
                 let points = a.want.is_none_or(|n| (body.rot * DVec3::Z).dot(n) > TRUE.cos_same());
-                if more.length() <= k.most * dt || a.secs > BURN_S || k.most <= 0.0 {
+                if ship::reach(&s.craft, s.flight.fuel) < more.length() {
+                    return self.gives_up(s);
+                }
+                if more.length() <= k.most * dt || a.secs > BURN_S {
                     self.burnt_off(s, p, (near, t), (go, more), (trip + LIFT_S - TAIL_S - a.all).max(trip * CROSS).max(20.0));
                     return DRIFTS;
                 }
@@ -169,11 +186,18 @@ impl Server {
         stick
     }
 
+    /// Ship `s` has not enough to get there: it lands where it is, as far as what is left goes.
+    fn gives_up(&self, s: &mut Ship) -> Stick {
+        self.tell_aboard(s, "Too little fuel to go on: the trip is off.");
+        (s.to, s.landing, s.aim, s.auto) = (None, true, None, None);
+        DRIFTS
+    }
+
     /// Ship `s` at `p` off from its orbit round body `near` to `t`, `all` seconds, going level along `go` once `more` is added to its velocity.
     fn burnt_off(&self, s: &mut Ship, p: DVec3, (near, t): (usize, usize), (go, more): (DVec3, DVec3), all: f64) {
         let w = &self.world;
-        self.pay(s, more.length());
-        s.flight.v += more;
+        let share = self.pay(s, more.length());
+        s.flight.v += more * share;
         let rot = w.pose(near, w.time).rot;
         let ends = Ends { go: rot * go, ..self.arrival(s, near, t, w.time + all) };
         (s.cross, s.ends, s.auto) = (Some(Crossing { from: near as u16, to: t as u16, off: rot * (p - w.bodies[near].centre), gone: 0.0, all }), Some(ends), None);
@@ -223,6 +247,10 @@ impl Server {
         if level < LEVEL || k.level.length() < need * if burn > 0.0 { 1.0 } else { 1.0 - LACKS } {
             return;
         }
+        // (nothing left to mend it with: it goes where it goes)
+        if ship::reach(&s.craft, s.flight.fuel) < (go * need - k.v).length() {
+            return;
+        }
         self.burnt_off(s, p, (near, t), (go, go * need - k.v), (trip * BY_HAND).max(20.0));
     }
 
@@ -265,8 +293,8 @@ impl Server {
             a.want = more.try_normalize();
             let points = a.want.is_none_or(|n| (body.rot * DVec3::Z).dot(n) > TRUE.cos_same());
             if more.length() <= k.most * self.dt || a.secs > BURN_S || k.most <= 0.0 {
-                self.pay(s, more.length());
-                s.flight.v += more;
+                let share = self.pay(s, more.length());
+                s.flight.v += more * share;
                 a.turn_to(Leg::Down);
                 (a.want, a.left) = (None, ROUND_S);
                 s.ends = None;
@@ -282,10 +310,12 @@ impl Server {
         (!done).then_some(stick)
     }
 
-    /// The propellant of ship `s` that a change of speed of `dv` m/s takes, burnt.
-    pub(super) fn pay(&self, s: &mut Ship, dv: f64) {
+    /// The propellant of ship `s` that a change of speed of `dv` m/s takes, burnt; the share of it that its tanks held.
+    fn pay(&self, s: &mut Ship, dv: f64) -> f64 {
+        let has = ship::reach(&s.craft, s.flight.fuel);
         let mass = s.craft.dry + s.flight.fuel;
         s.flight.fuel = (s.flight.fuel - mass * (1.0 - (-dv * s.craft.flow / s.craft.thrust.max(1.0)).exp_same())).max(0.0);
+        if dv > has { has / dv } else { 1.0 }
     }
 
     /// The ends of the crossings under way, and of those just done and not caught yet, as saved: each ship's body's id with them.
@@ -298,11 +328,17 @@ impl Server {
         let whole = |e: &Ends| e.to.is_finite() && e.to.abs().max_element() < 1e9 && e.to.length() > 1.0 && [e.go, e.came].iter().all(|d| *d == DVec3::ZERO || d.is_normalized());
         for (id, e) in f.iter().filter(|e| whole(&e.1)) {
             if let Some(s) = self.ships.iter_mut().find(|s| s.body == *id) {
-                s.ends = Some(*e);
-                s.auto = s.cross.is_none().then(|| Auto::new(Leg::Catch, PARK));
+                let caught = s.cross.is_none() && e.came != DVec3::ZERO;
+                s.ends = Some(*e).filter(|_| s.cross.is_some() || caught);
+                s.auto = caught.then(|| Auto::new(Leg::Catch, PARK));
             }
         }
     }
+}
+
+/// Whether a ship standing so in its orbit, `there` as high as it is to be, goes as fast as round takes.
+fn clear_of(k: &Stand, there: bool) -> bool {
+    there && k.level.length() > k.round - 2.0 && k.v.dot(k.up).abs() < 5.0
 }
 
 /// Whether body `t` catches a ship in an orbit at the end of its way.

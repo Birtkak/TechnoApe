@@ -2081,7 +2081,7 @@ fn a_ship_draws_its_legs_up_and_lands_on_them() {
 /// `/stage` puts its player straight into a flight: one that goes round, one that comes down, one turned by hand; and lets a ship crash ahead of who looks on.
 #[test]
 fn a_flight_and_a_crash_are_staged() {
-    for what in ["orbit", "fall", "hand", "crash"] {
+    for what in ["orbit", "fall", "hand", "burn", "auto", "crash"] {
         let (tx, rx) = channel();
         let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
         let (l, sv) = local();
@@ -2117,7 +2117,8 @@ fn a_flight_and_a_crash_are_staged() {
         }
         run(&mut s, 2.0);
         let h = drain(&l).into_iter().rev().find_map(|m| if let ToClient::Helm(Some(h)) = m { Some(h) } else { None }).expect("at the helm");
-        assert_eq!((h.path.unwrap().stays(), h.steer.is_some()), (what == "orbit", what == "hand"), "{what}: {h:?}");
+        assert_eq!((h.path.unwrap().stays(), h.steer.is_some()), (["orbit", "burn", "auto"].contains(&what), ["hand", "burn"].contains(&what)), "{what}: {h:?}");
+        assert!(h.climb.abs() < 60.0 || what == "fall" || what == "hand", "{what}: {h:?}");
     }
 }
 
@@ -2525,4 +2526,80 @@ fn a_trip_goes_on_from_a_save_in_every_stage() {
         println!("from {leg:?}: down after {t} s");
         assert!(t < 400.0 && s.world.near(me.phys.pos) == luna && s.world.altitude(me.phys.pos) < 500.0 && me.vitals.dead.is_none(), "{leg:?}: {t} s, {:?}", chat(&l));
     }
+}
+
+/// A trip begun on a path that falls goes up into an orbit first; one changed halfway for a place here, or out of fuel, leaves nothing of itself behind.
+#[test]
+fn a_trip_begun_low_or_changed_halfway_is_flown_from_where_it_is() {
+    use engine::ship::Leg;
+    let (mut s, l, luna) = ship_for_luna();
+    s.ships[0].launch = Default::default();
+    let id = s.ships[0].body;
+    let r = s.world.bodies[0].radius;
+    let throw = |s: &mut Server, high: f64, share: f64| {
+        let mid = s.world.bodies[0].centre;
+        let up = (s.world.rigid.get(id).unwrap().pos - mid).normalize();
+        let p = mid + up * (r + high);
+        s.world.rigid.get_mut(id).unwrap().pos = p;
+        let round = (s.world.gravity(p).length() * (r + high)).sqrt();
+        s.ships[0].flight.v = up.any_orthonormal_vector() * round * share - s.ship_frame(p);
+        s.sit_helm(0, 0);
+    };
+    let leg = |s: &Server| s.ships[0].auto.map(|a| a.leg);
+    throw(&mut s, 1600.0, 0.85);
+    s.ships[0].to = Some(luna as u16);
+    s.tick();
+    assert_eq!(leg(&s), Some(Leg::Rise), "its path strikes the ground");
+    let mut low = f64::MAX;
+    for _ in 0..200 {
+        run(&mut s, 0.5);
+        low = low.min(s.world.altitude(s.world.rigid.get(id).unwrap().pos));
+        if leg(&s) == Some(Leg::Round) {
+            break;
+        }
+    }
+    println!("lowest {low:.0} m");
+    assert!(leg(&s) == Some(Leg::Round) && low > 1300.0, "{low} {:?}", s.ships[0].auto);
+    // landed here instead, by the map
+    l.send(ToServer::Bound(Some(0)));
+    s.tick();
+    s.tick();
+    assert!(s.ships[0].to.is_none() && s.ships[0].landing && leg(&s).is_none(), "{:?}", chat(&l));
+    // out of fuel as it is to burn
+    throw(&mut s, 2500.0, 1.0);
+    (s.ships[0].to, s.ships[0].landing, s.ships[0].cross) = (Some(luna as u16), false, None);
+    s.tick();
+    assert_eq!(leg(&s), Some(Leg::Round));
+    s.ships[0].flight.fuel = 0.0;
+    chat(&l);
+    for _ in 0..400 {
+        run(&mut s, 0.5);
+        if s.ships[0].to.is_none() {
+            break;
+        }
+    }
+    let told = chat(&l);
+    assert!(s.ships[0].cross.is_none_or(|c| c.to == 0) && told.iter().any(|t| t.contains("Too little fuel")), "{told:?}");
+}
+
+/// The pilot of a ship in orbit is told to land only when what is left just does it, and never at a dock.
+#[test]
+fn a_pilot_is_told_while_there_is_fuel_to_land() {
+    let (mut s, _l, _) = ship_for_luna();
+    s.ships[0].launch = Default::default();
+    let id = s.ships[0].body;
+    let mid = s.world.bodies[0].centre;
+    let p = mid + (s.world.rigid.get(id).unwrap().pos - mid).normalize() * (s.world.bodies[0].radius + 2500.0);
+    s.world.rigid.get_mut(id).unwrap().pos = p;
+    let last = |s: &Server| s.last(&s.ships[0], p);
+    assert!(!last(&s));
+    let tank = s.ships[0].craft.tank;
+    let share = (1..100).rev().find(|n| {
+        s.ships[0].flight.fuel = tank * *n as f64 / 100.0;
+        last(&s)
+    });
+    println!("told at {share:?} % of its tanks");
+    assert!(share.is_some_and(|n| (3..40).contains(&n)));
+    s.ships[0].dock = Dock::Filling;
+    assert!(!last(&s));
 }

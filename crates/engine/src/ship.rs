@@ -279,7 +279,7 @@ pub struct Stick {
     pub look: DVec3,
     /// The velocity its computer brings the ship to, whatever else is asked (match speed).
     pub hold: Option<DVec3>,
-    /// Flown by hand (`attitude`): the way its engines point and the share of their thrust they burn, whatever else is asked.
+    /// Flown by hand (`attitude`) or by the autopilot in an orbit: the way its engines point and the share of their thrust they burn, whatever else is asked.
     pub burn: Option<(DVec3, f64)>,
 }
 
@@ -416,8 +416,8 @@ pub fn hop(engine: &str) -> f64 {
 }
 
 /// A crossing on its way: from which body to which (the same one twice: between the ground and the space station over it, `round`), where it began from the first's middle (against the stars), and the seconds gone of all.
-/// No launch windows: it is a path between where both bodies are at each moment, not an orbit (the one thing about a ship that is not real, the developer, 2026-12-22: a
-/// real crossing on these engines takes hours; it stays far under light's speed), so nobody waits; what is burnt is what leaving and landing take.
+/// It follows the real curves out of the one orbit and into the other (`transfer`), on a faster clock: a real crossing on these engines takes hours, and that it
+/// takes minutes is the one thing about a ship that is not real (the developer, 2026-12-22); it stays far under light's speed.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Crossing {
     pub from: u16,
