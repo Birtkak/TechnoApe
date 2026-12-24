@@ -31,6 +31,7 @@ mod ground;
 mod globe;
 mod carts;
 mod robots;
+mod blueprint;
 mod cranes;
 mod cutter;
 mod grapple;
@@ -252,7 +253,7 @@ impl ApplicationHandler for App {
                     return;
                 }
                 // the journal's and the guides' search, while it takes the keys: Enter opens the first it found, Esc lets it go
-                if self.search_on && matches!(self.menu, Some(Menu::Book | Menu::Guide)) && state == ElementState::Pressed {
+                if self.search_on && matches!(self.menu, Some(Menu::Book | Menu::Guide | Menu::Prints)) && state == ElementState::Pressed {
                     match code {
                         KeyCode::Escape => self.act("unfocus"),
                         KeyCode::Enter | KeyCode::NumpadEnter => self.find_first(),
@@ -330,6 +331,7 @@ impl ApplicationHandler for App {
                             c if !repeat && matches!(self.menu, Some(Menu::Globe)) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Map) => self.act("map"),
                             KeyCode::Space if self.menu == Some(Menu::Guide) => self.guide_act("pause"),
                             KeyCode::KeyR if self.menu == Some(Menu::Guide) => self.guide_act("again"),
+                            c if !repeat && self.menu == Some(Menu::Prints) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Prints) => self.act("prints"),
                             c if !repeat && self.menu == Some(Menu::Book) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Journal) => self.act("journal"),
                             _ => {}
                         }
@@ -349,6 +351,9 @@ impl ApplicationHandler for App {
                     // actions stay quiet for that press (ADR 0023; on a German board it is shift and 7)
                     let down = state == ElementState::Pressed;
                     let slash = down && !repeat && text.as_deref() == Some("/");
+                    if self.print_repeat(code, down, repeat) || down && !repeat && self.print_key(code, letter) {
+                        return;
+                    }
                     self.bind_event(Bind::Key(code), down, !slash);
                     if slash {
                         self.act("/");
@@ -1056,6 +1061,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     let mut app = App {
         time0,
         stops,
+        blue: blueprint::Prints::load(args.s("blueprints", "blueprints.txt").to_string()),
         args,
         gpu: None,
         rt: None,
@@ -1157,6 +1163,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         shipcheck: Default::default(),
         landing: Default::default(),
         mirror: None,
+        print_eye: (DVec3::ZERO, DVec3::X),
         ghost_mirror: None,
         aboard: None,
         beside: None,

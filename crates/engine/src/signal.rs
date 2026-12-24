@@ -103,6 +103,11 @@ impl Signal {
         out
     }
 
+    /// Whether it can be a switch's: one from elsewhere (a blueprint) is trusted with nothing.
+    pub fn sound(&self) -> bool {
+        self.goods.len() <= GOODS && self.goods.iter().all(|g| crate::items::ITEMS.known(g.0) && (1..=MOST).contains(&g.1)) && self.links.len() <= LINKS && self.links.iter().all(|o| *o != IVec3::ZERO && reaches(*o))
+    }
+
     pub fn is_default(&self) -> bool {
         *self == Signal::default()
     }

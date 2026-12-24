@@ -648,6 +648,7 @@ impl Server {
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
                     Recv::Msg(ToServer::Launches { open, at }) => self.see_launches(i, open, at.filter(|b| self.exists(*b))),
                     Recv::Msg(ToServer::Signal(at, ask)) => self.set_signal(i, at, ask),
+                    Recv::Msg(ToServer::Plan(o)) => self.blueprint(i, o, &mut changed),
                     Recv::Msg(ToServer::Gantry(at, set)) => self.set_gantry(i, at, set),
                     Recv::Msg(ToServer::Hush(body, item)) => self.hush(body, item),
                     Recv::Msg(ToServer::Factory { open, body }) => self.see_factory(i, open, body),
@@ -833,6 +834,7 @@ impl Server {
         // the rockets fly by their own rule too, and the satellites work ([draft])
         self.space(&mut changed);
         // the flying robots' arrivals and errands ([draft])
+        self.blueprints(&mut changed);
         self.robots(&mut changed);
         self.gravimeters();
         lap.mark("burn_meteors");

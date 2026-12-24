@@ -1540,6 +1540,31 @@ pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
     out
 }
 
+/// The twelve edges of the box of cells from `lo` to `hi`, bent with the ground.
+pub fn box_ghost(world: &World, lo: engine::world::Block, hi: engine::world::Block, colour: [u8; 4]) -> Vec<GhostVert> {
+    let at = grid_point(world, lo.body, lo.face);
+    let v = |p: IVec3| GhostVert { pos: at(p), body: crate::gpu::gpu_body(lo.body) as u32, colour };
+    let (a, b) = (lo.pos, hi.pos + 1);
+    let mut out = Vec::new();
+    for k in 0..3 {
+        for side in 0..4 {
+            let mut p = a;
+            for (j, o) in [(k + 1) % 3, (k + 2) % 3].into_iter().enumerate() {
+                if side >> j & 1 == 1 {
+                    p[o] = b[o];
+                }
+            }
+            while p[k] < b[k] {
+                let mut q = p;
+                q[k] = (p[k] + 4).min(b[k]);
+                out.extend([v(p), v(q)]);
+                p = q;
+            }
+        }
+    }
+    out
+}
+
 /// The plane of a mirror (ADR 0614, `engine::mirror`): a frame and a few lines up it, 8 blocks either way of where it was set and up.
 pub fn mirror_ghost(world: &World, m: &engine::mirror::Mirror) -> Vec<GhostVert> {
     const HALF: i32 = 8;

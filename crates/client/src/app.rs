@@ -232,6 +232,9 @@ pub(crate) struct App {
     pub(crate) landing: crate::landing::Landing,
     /// The plane this player builds on both sides of (ADR 0614), and the one whose lines are drawn.
     pub(crate) mirror: Option<engine::mirror::Mirror>,
+    /// Blueprints: the one in hand, those kept, their window ([draft], `blueprint`); the eye and look they are held out by.
+    pub(crate) blue: crate::blueprint::Prints,
+    pub(crate) print_eye: (glam::DVec3, glam::DVec3),
     pub(crate) ghost_mirror: Option<engine::mirror::Mirror>,
     pub(crate) aboard: Option<(u32, Instant)>,
     /// The ship floated beside (`phys::beside`), and when last.

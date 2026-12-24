@@ -1313,7 +1313,7 @@ impl App {
     /// slot; m:dx:dy turns the look.
     pub(crate) fn act(&mut self, a: &str) {
         // a camera drone flown ([draft]) takes the buttons and the wheel
-        if self.drone_act(a) || self.photo_act(a) || self.gesture_act(a) || self.signal_act(a) {
+        if self.drone_act(a) || self.photo_act(a) || self.gesture_act(a) || self.print_act(a) || self.signal_act(a) {
             return;
         }
         // (a rover sat in or looked at, ADR 0627: `rovers`)
@@ -1841,7 +1841,7 @@ impl App {
             }
             "esc" => self.set_menu(match self.menu {
                 None => Some(Menu::Pause),
-                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Screen) => None,
+                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Screen) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
                 Some(Menu::Page(_) | Menu::Credits) => Some(self.home()),
@@ -2037,6 +2037,9 @@ impl App {
         } else if self.search_on && self.menu == Some(Menu::Book) {
             self.book.found_from = 0;
             (10, &mut self.book.find, 24, any)
+        } else if self.search_on && self.menu == Some(Menu::Prints) {
+            let Some(t) = self.blue.field() else { return };
+            (12, t, engine::blueprint::NAME, any)
         } else if self.search_on && self.menu == Some(Menu::Guide) {
             self.guide.scroll = 0.0;
             (11, &mut self.guide.find, 24, any)
@@ -3210,6 +3213,7 @@ impl App {
         (self.repeat, self.scoop, self.eating) = (None, None, false);
         (self.dig_on, self.held, self.looking, self.picking) = (None, None, false, None);
         self.let_go();
+        self.blue.let_go();
         self.dev.firing = false;
         (self.body_held, self.body_dig) = (false, None);
     }
@@ -3598,7 +3602,8 @@ impl App {
         // (nor does a camera drone's pilot, whose hands are on the console)
         // (nor a ship's pilot, whose hands are on the sticks, [draft])
         // (nor the dead: the outline stood behind the death screen; nor in photo mode)
-        let idle = self.photo.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() || self.rover_in().is_some();
+        self.print_frame(p.pos, p.fwd);
+        let idle = self.blue.busy() || self.photo.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() || self.rover_in().is_some();
         self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
@@ -3617,7 +3622,7 @@ impl App {
         self.aim_cart = if idle { None } else { self.cart_aimed(p.pos, p.fwd) };
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
-        let thing = if self.rover_in().is_some() || self.photo.is_some() || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
+        let thing = if self.blue.busy() || self.rover_in().is_some() || self.photo.is_some() || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
         self.aim_thing = thing.filter(|(b, th)| self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
         let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());
@@ -3673,6 +3678,8 @@ impl App {
             let other = m.shape(&Shape::one(before)).map(|s| Block { pos: s.min, ..before }).filter(|b| self.world.block(*b) == AIR);
             plan.extend(other.map(|b| (b, m.block(self.plan_at(before, item).unwrap_or_else(|| edit::facing(&self.world, before, item, self.me.fwd, side))), engine::multiblocks::Holds::Nothing)));
         }
+        let prints = self.print_lines();
+        let lined = std::mem::replace(&mut self.blue.lined, !prints.is_empty()) || !prints.is_empty();
         let gpu = self.gpu.as_ref().unwrap();
         // a rigid body's aimed block (bugs/2026-11-26_14-51-04): drawn each frame, the body may move
         let body = self.aim_body.and_then(|(id, _, hit, _)| self.world.rigid.get(id).map(|b| (b, hit)));
@@ -3684,7 +3691,7 @@ impl App {
             _ => None,
         });
         let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
-        if body.is_some() || line.is_some() || self.ghost_body || self.hammer || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan || self.mirror != self.ghost_mirror {
+        if lined || body.is_some() || line.is_some() || self.ghost_body || self.hammer || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan || self.mirror != self.ghost_mirror {
             self.ghost_mirror = self.mirror;
             (self.ghost_pile, self.ghost_slots) = (pile, slots);
             let colour = crate::settings::outline_colour(&self.settings);
@@ -3715,6 +3722,7 @@ impl App {
             };
             verts.extend(plan.iter().flat_map(|(b, _, holds)| hud::ghost(&self.world, &Shape::one(*b), plan_colour(*holds))));
             verts.extend(self.mirror.iter().flat_map(|m| hud::mirror_ghost(&self.world, m)));
+            verts.extend(prints);
             verts.truncate(hud::GHOST_MAX);
             gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));
             (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body, self.ghost_plan) = (verts.len() as u32, ghost, thing, body.is_some() || line.is_some(), plan);
@@ -3855,6 +3863,7 @@ impl App {
         if !title && self.menu.is_none() && !self.f3 {
             // the journal's goal, always in sight (ADR 0410)
             self.goal_draw(&mut paint, season);
+            self.print_draw(&mut paint, season);
             // each waypoint where it is now in the camera's frame (it may be on another body, or this one in
             // space), and its up there; those its view lets show from here, unless the marks are switched off
             let wd = &self.world;
@@ -4108,6 +4117,9 @@ impl App {
         } else if self.menu == Some(Menu::Book) {
             self.book_draw(&mut paint, season);
             self.menu_boxes.clear();
+        } else if self.menu == Some(Menu::Prints) {
+            self.prints_draw(&mut paint, season);
+            self.menu_boxes.clear();
         } else if self.menu == Some(Menu::Guide) {
             self.guide_draw(&mut paint, season);
             self.menu_boxes.clear();
@@ -4153,7 +4165,7 @@ impl App {
                 _ => "Compute Box".to_string(),
             };
             let (title, hint) = match m {
-                Menu::Inventory | Menu::Book | Menu::Guide | Menu::Console => unreachable!(),
+                Menu::Inventory | Menu::Book | Menu::Prints | Menu::Guide | Menu::Console => unreachable!(),
                 Menu::Dead => ("You died", cause.as_str()),
                 Menu::Title => ("TechnoApe", noted.as_str()),
                 Menu::Worlds => ("Singleplayer", "A world carries on from its save. Right click or Delete removes one."),

@@ -348,7 +348,7 @@ impl Server {
         s.note_rovers(&save.edits);
         s.note_bases(&save.edits);
         s.note_robots(&save.edits);
-        s.restore_robots(&save.robots);
+        s.restore_robots(&save.robots, &save.marks);
         s.restore_elevators(&save.edits, &save.elevators);
         // a multiblock that forms as it loads is a part and a furnace as one formed in play is
         let mut formed = save.edits.iter().filter(|e| engine::multiblocks::heart(e.1).is_some()).copied().collect();
@@ -704,6 +704,7 @@ impl Server {
                 v
             },
             robots: self.bots.save(self.tick),
+            marks: self.bots.marks.save(),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }

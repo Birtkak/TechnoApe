@@ -206,8 +206,10 @@ pub enum ToServer {
     Gantry(Block, crate::launches::Set),
     /// An alarm ([draft], `alarms`, by its `Alarm::id`) is not to be told of again until what it is about has worked once more.
     Hush(u16, u16),
-    /// Something set at an automatic switch ([draft], `signal`): answered by `ToClient::Signal`. Last variant.
+    /// Something set at an automatic switch ([draft], `signal`): answered by `ToClient::Signal`.
     Signal(Block, crate::signal::Ask),
+    /// Something done with a blueprint ([draft], `blueprint`). Last variant.
+    Plan(crate::blueprint::Order),
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -500,8 +502,10 @@ pub enum ToClient {
     Needs { at: Block, why: Option<(crate::factory::Why, u16)> },
     /// The automatic switch whose page this player opened ([draft], `signal`), and as it changes while they are near.
     Signal(crate::signal::Told),
-    /// What stands still because a switch says so, from now (true) or no longer: all on join, then as it changes. Last variant.
+    /// What stands still because a switch says so, from now (true) or no longer: all on join, then as it changes.
     Held(Vec<(Block, bool)>),
+    /// What this player copied, in its hand now ([draft], `blueprint`). Last variant.
+    Plan(crate::blueprint::Blueprint),
 }
 
 impl ToClient {

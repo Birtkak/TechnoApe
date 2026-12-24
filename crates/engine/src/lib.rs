@@ -24,6 +24,7 @@ pub mod balloon;
 pub mod prof;
 pub mod biomes;
 pub mod blocks;
+pub mod blueprint;
 pub mod breakup;
 pub mod bodies;
 pub mod belt;

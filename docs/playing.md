@@ -787,6 +787,26 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Repair: what a fire, an impact or a melt takes within a station's reach is laid out to be built again by itself.
 - `/robots` says how the networks stand; `/robots cancel` drops all work laid out.
 
+## Blueprints ([draft])
+
+- **Copy**: `Ctrl+C`, then two corners (click both, or press on one and let go on the other). The box takes in what stands on it; the wheel
+  makes it higher, `Shift`+wheel deeper; at most 128 blocks a side, 32,768 blocks. What machines are set to comes along: recipes, filters,
+  signs, request chests, power lines. The copy is in your hand at once.
+- **In your hand**: click lays it out as ghosts, `R` turns it (`Shift+R` back), `F` mirrors it, the wheel lifts it, `Esc` puts it away.
+  What is in the way has a red outline and stays; `Shift`+click builds over it (never over natural rock). `Ctrl+V`: the last copy again.
+- **Ghosts**: the place button on one builds it out of your pack (hold and sweep), the dig button lets it go. Builder robots in reach
+  build them by themselves and set the machines. In creative they stand at once.
+- **A ghost of any block**: `L`, All blocks, click one; or the pick button (middle mouse) on a block or ghost. Drag to lay a row; belts run
+  the way you drag, round one corner.
+- `Ctrl+X` copies and marks what stands there to go; `Delete` only marks it, and drops ghosts.
+- **Upgrade in one sweep**: `Ctrl+U` and two corners lays out the better kind of every machine there (`Ctrl+Shift+U` the plainer); a robot
+  swaps each in place, contents and settings kept. What is better than what: `data/upgrades.toml`.
+- `Ctrl+Z` takes back what you laid out, `Ctrl+Y` lays it out again.
+- **The window** (`L`): keep, name, delete; books hold 64 each (`Shift`+wheel in hand turns the page); Copy text gives a line to send to a
+  friend, Paste text takes one. They are kept in `blueprints.txt` beside the settings, for every world you play.
+- For films: `acts=` takes `prints`, `prints:blocks`, `bp:copy`, `cut`, `clear`, `upgrade`, `down`, `paste`, `undo`, `redo`, `turn`, `flip`, `bp:ghost:<block>`,
+  `bp:use:<n>` (the n-th kept, from 0).
+
 ## Saturn's moons (ADR 0653)
 
 - `/goto titan`, `/goto enceladus` and the rest land there. Titan's air is thick but has no oxygen: wear a suit.

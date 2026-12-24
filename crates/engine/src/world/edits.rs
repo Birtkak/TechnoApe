@@ -447,6 +447,17 @@ impl World {
         let body = &self.bodies[b.body as usize];
         b.pos.z == 0 && body.core.is_none() || body.monolith.is_some() && (body.monolith_at(b.face, b.pos).is_some() || b.pos.z >= body.built_to(b.face, b.pos.x, b.pos.y))
     }
+    /// The cells from `lo` to `hi` with an edit that left a block in them, in no order: by the edits' chunks, not by the cells.
+    pub fn built_between(&self, lo: Block, hi: Block) -> Vec<(Block, u16)> {
+        let (a, z) = (lo.chunk(), hi.chunk());
+        let mut v = Vec::new();
+        for (x, y, z) in (a.pos.z..=z.pos.z).flat_map(|k| (a.pos.y..=z.pos.y).flat_map(move |j| (a.pos.x..=z.pos.x).map(move |i| (i, j, k)))) {
+            let Some(c) = self.edits.get(&Key { pos: IVec3::new(x, y, z), ..a }) else { continue };
+            let inside = |p: &IVec3| p.cmpge(lo.pos).all() && p.cmple(hi.pos).all();
+            v.extend(c.iter().filter(|(p, m)| **m != AIR && inside(p)).map(|(p, m)| (Block { pos: *p, ..lo }, *m)));
+        }
+        v
+    }
     pub fn set_block(&mut self, b: Block, m: u16) {
         // gas has no blocks (step 6a): nothing is placed or dug there; nor on a closed floor (a save's edit from before
         // is dropped, so its hole closes)

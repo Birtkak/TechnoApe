@@ -424,6 +424,8 @@ pub(crate) enum Menu {
     Inventory,
     /// The journal's book (J, draft ADR journal-book, book.rs): its own screen, no buttons.
     Book,
+    /// The blueprints' window (L, blueprint.rs): its own screen, no buttons.
+    Prints,
     /// A guide (held G over a thing, ADR 0239, guide.rs): its own screen, no buttons.
     Guide,
     /// F1's console (ADR 0281, console.rs): the game's output, no buttons.
@@ -635,7 +637,7 @@ impl App {
     pub(crate) fn menu_items(&self) -> Vec<String> {
         let s = &self.settings;
         match self.menu {
-            None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Console) => Vec::new(),
+            None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Prints) | Some(Menu::Console) => Vec::new(),
             Some(Menu::Title) => vec!["Singleplayer".into(), self.tower.row().0, "Settings".into(), "Credits".into(), "Quit game".into()],
             Some(Menu::Credits) => credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.0.to_string()).chain(["Back".into()]).collect(),
             Some(Menu::Worlds) => {
@@ -794,6 +796,9 @@ impl App {
         if self.menu == Some(Menu::Book) {
             return self.book_click(back);
         }
+        if self.menu == Some(Menu::Prints) {
+            return self.prints_click();
+        }
         if self.menu == Some(Menu::Console) {
             return;
         }
@@ -934,6 +939,9 @@ impl App {
         }
         if self.menu == Some(Menu::Book) {
             return self.book_scroll(d);
+        }
+        if self.menu == Some(Menu::Prints) {
+            return self.prints_scroll(d);
         }
         if self.menu == Some(Menu::Console) {
             // (`scroll` counts lines up from the newest: the wheel up shows older ones)

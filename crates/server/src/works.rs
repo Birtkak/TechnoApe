@@ -203,8 +203,11 @@ impl Server {
         let (chests, furnaces, charge) = (&mut s.chests, &mut s.furnaces, &mut s.charge);
         // (a switch on a chest stops what it is linked to while that is full; under way it is not turned over, so it goes on as soon as there is room)
         let set = |c: IVec3| chests.iter().find(|x| x.0 == c).map_or(&[][..], |x| &x.1);
-        let held = engine::signal::held(switches.iter().map(|&(c, m)| (c, m, set(c))), |c, m, s| {
-            let back = c + signals::back_step(m);
+        // (a ship's cells may lie mirrored to the ground it was built on, which its blocks' ways and a switch's links still go by)
+        let aboard = |o: IVec3| if s.flip { o.with_y(-o.y) } else { o };
+        let set_there: Vec<(IVec3, u16, Vec<Slot>)> = switches.iter().map(|&(c, m)| (c, m, engine::signal::mapped(set(c), aboard))).collect();
+        let held = engine::signal::held(set_there.iter().map(|x| (x.0, x.1, &x.2[..])), |c, m, s| {
+            let back = c + aboard(signals::back_step(m));
             let slots = cells.contains(&back).then(|| set(back))?;
             Some(if s.goods.is_empty() { slots.iter().flatten().count() as f64 / items::CHEST_SLOTS as f64 } else { signals::counted(s, slots, false) })
         });

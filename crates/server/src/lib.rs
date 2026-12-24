@@ -75,6 +75,7 @@ mod liftoff;
 mod loader;
 mod chutes;
 mod robots;
+mod blueprint;
 pub(crate) mod rovers;
 mod gas;
 mod geysers;
