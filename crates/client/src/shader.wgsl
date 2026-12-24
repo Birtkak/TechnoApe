@@ -553,6 +553,7 @@ var<private> refl_quad_ok: bool = false;
 @early_depth_test(force)
 fn fs(i: VOut) -> GOut {
     refl_quad_ok = true;
+    sk_late = true;
     // (a rebuilt picture's pixel is the window's, not the scene's)
     let dx = dpdx(i.local) * g.jit.z;
     let dy = dpdy(i.local) * g.jit.z;
@@ -693,6 +694,7 @@ fn fs_cut_depth(i: VOut) -> GOut {
 @fragment
 @early_depth_test(force)
 fn fs_cut_lit(i: VOut) -> GOut {
+    sk_late = true;
     let o = terrain_lit(i, terrain_texel(i).rgb, foot(i.rel));
     sk_keep(i.clip, sk_mine);
     return o;
@@ -723,6 +725,7 @@ fn fs_fluff_depth(i: VOut) -> GOut {
 @fragment
 @early_depth_test(force)
 fn fs_fluff_lit(i: VOut) -> GOut {
+    sk_late = true;
     let o = terrain_lit(i, terrain_texel(i).rgb, foot(i.rel));
     sk_keep(i.clip, sk_mine);
     return o;
