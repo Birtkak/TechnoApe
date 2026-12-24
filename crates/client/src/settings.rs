@@ -192,9 +192,16 @@ impl Bind {
             Bind::Mouse(2) => "Right click".into(),
             Bind::Mouse(3) => "Middle click".into(),
             Bind::Mouse(n) => format!("Mouse {n}"),
+            // (as a keyboard has it: a hint said "ShiftLeft: get up and walk about")
+            Bind::Key(KeyCode::ShiftLeft) => "Shift".into(),
+            Bind::Key(KeyCode::ShiftRight) => "Right Shift".into(),
+            Bind::Key(KeyCode::ControlLeft) => "Ctrl".into(),
+            Bind::Key(KeyCode::ControlRight) => "Right Ctrl".into(),
+            Bind::Key(KeyCode::AltLeft) => "Alt".into(),
+            Bind::Key(KeyCode::AltRight) => "Right Alt".into(),
             Bind::Key(_) => {
                 let n = self.name();
-                n.strip_prefix("Key").or(n.strip_prefix("Digit")).map_or(n.clone(), |s| s.to_string())
+                ["Key", "Digit", "Arrow"].iter().find_map(|w| n.strip_prefix(w)).map_or(n.clone(), |s| s.to_string())
             }
         }
     }
@@ -817,6 +824,17 @@ mod tests {
 
     /// The sleep panel (the developer's queue, 2026-11-30): its slider is 1 to 24 hours a step, 8 at first and kept,
     /// and its Sleep sends what `/sleep <hours>` sends.
+    /// Hints and the settings page name a key as a keyboard does, and no two alike.
+    #[test]
+    fn keys_are_called_as_on_a_keyboard() {
+        let label = |c| Bind::Key(c).label();
+        assert_eq!([label(KeyCode::ShiftLeft), label(KeyCode::ControlRight), label(KeyCode::ArrowUp), label(KeyCode::KeyT)], ["Shift", "Right Ctrl", "Up", "T"]);
+        let mut all: Vec<String> = CODES.iter().map(|c| label(c.0)).collect();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), CODES.len());
+    }
+
     #[test]
     fn the_sleep_panel_s_slider_is_whole_hours_and_sends_the_command() {
         let mut s = Settings::default();
