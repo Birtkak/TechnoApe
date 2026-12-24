@@ -50,6 +50,14 @@ impl Why {
         matches!(self, Why::Full | Why::Held)
     }
 
+    /// What its signal light shows for this.
+    pub fn sign(self) -> Sign {
+        match self {
+            Why::NoInput | Why::Full | Why::Held | Why::NoRecipe | Why::NoSun | Why::Slow => Sign::Waits,
+            _ => Sign::Stuck,
+        }
+    }
+
     /// What the machine needs next, for the panel of the one looked at; `item`: what it waits for or is full of, where that is known.
     /// (No commas: the panel parts its readings by them.)
     pub fn needs(self, item: Option<&str>) -> String {
@@ -77,6 +85,15 @@ impl Why {
             (Why::Held, _) => "Waits: a switch tells it to stand still".into(),
         }
     }
+}
+
+/// What the light on a machine shows, the same on every machine ([draft], one light language): green and still, it works; amber and slowly
+/// breathing, it waits its turn (for goods, room, a recipe, the sun, more power); red and blinking, it is stuck until someone comes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Sign {
+    Works,
+    Waits,
+    Stuck,
 }
 
 /// The share of its power under which a machine at work is `Why::Slow`.

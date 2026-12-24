@@ -28,6 +28,8 @@ const POT_SCALE: f32 = 0.6;
 const POT_LIFT: f32 = 1.0 / 32.0;
 /// Cells with a model block are drawn this near the camera, metres.
 const NEAR_M: f64 = 128.0;
+/// The smoke and sparks of a machine at work go on this far, m; past it only its light is seen (`glints`).
+const SMOKE_M: f64 = 500.0;
 /// How long a chest's `shut` clip and its sound are given before it is at rest again, seconds (`Models::lid`).
 const LID_S: f64 = 0.5;
 
@@ -65,6 +67,8 @@ pub struct Loaded {
     /// The connected looks: for each of `quads`, the side (a bit of `LINKS`) that must be joined for it to be drawn, or
     /// with `OPEN` must not be (`shows`), or several sides at once (`WHEN`); 0 always drawn (a missing entry too).
     pub links: Vec<u16>,
+    /// Where a machine's signal light sits on it (`glints::perch`).
+    pub perch: Option<Vec3>,
 }
 
 /// Connected sides (`engine::links`): a part named so and its children draw only while the neighbour on that side (at
@@ -381,7 +385,8 @@ impl Loaded {
             bounds = [Vec3::ZERO; 2];
         }
         let links = (0..quads.len()).map(|k| link_of(&model, if k < model.parts.len() { k } else { boxes[k - model.parts.len()].0 })).collect();
-        Loaded { name, model, life, quads, scale: 1.0, boxes, bounds, pictures: [None, None], rest: Default::default(), paint: None, links }
+        let perch = crate::glints::perch(&model);
+        Loaded { perch, name, model, life, quads, scale: 1.0, boxes, bounds, pictures: [None, None], rest: Default::default(), paint: None, links }
     }
 }
 
@@ -2203,6 +2208,8 @@ pub struct Models {
     clip_state: State,
     /// Placed model cells asked into a state (`set_state`), and the states playing.
     states: std::collections::HashMap<Block, String>,
+    /// The machines at work by their signal light (`set_at_work`).
+    at_work: std::collections::HashSet<Block>,
     runs: std::collections::HashMap<Block, Run>,
     /// The lasting effects of things held burning (a torch's flame): by hand (0 the hand, 1 the offhand, then two
     /// a figure: `2 + 2 * id + side`), each its `placed` state's effects (2026-12-01).
@@ -2337,6 +2344,7 @@ impl Models {
             look: FIGURE.into(),
             looks: Vec::new(),
             states: Default::default(),
+            at_work: Default::default(),
             runs: Default::default(),
             paces: Default::default(),
             paced: 0.0,
@@ -2442,6 +2450,16 @@ impl Models {
         });
     }
 
+    /// Whether the machine at `b` is at work by its signal light (`ToClient::Signs`): one no other message sets going (a reactor, a quarry, a
+    /// generator) plays its model's `working` by this.
+    pub fn set_at_work(&mut self, b: Block, on: bool) {
+        if on {
+            self.at_work.insert(b);
+        } else {
+            self.at_work.remove(&b);
+        }
+    }
+
     /// Whether the furnace at `b` holds a crucible (ADR 0325): it is drawn standing in the fire.
     pub fn set_pot(&mut self, b: Block, on: bool) {
         if on {
@@ -2479,6 +2497,21 @@ impl Models {
     /// The Studio's view: the shown model's heat, C (0: cold), which its pressure gauge shows.
     pub fn show_heat(&mut self, c: f32) {
         self.spec_heat = c;
+    }
+
+    /// The lights of all the models in a state, however far: the cell and its light (a lit furnace, a machine at work that glows).
+    pub fn burning(&self, world: &World) -> Vec<(Block, [f32; 3])> {
+        let by: HashMap<&str, &Loaded> = self.list.iter().map(|(l, _)| (l.name.as_str(), l)).collect();
+        let light = |b: &Block, st: &String| {
+            let l = by.get(BLOCKS.get(*world.models.get(b)?)?.model.as_deref()?)?;
+            let s = l.life.states.iter().find(|s| s.name == *st).or_else(|| l.life.states.iter().find(|s| s.name == "working"))?;
+            let li = s.light.as_ref()?;
+            Some((*b, li.rgb.map(|v| v * li.strength)))
+        };
+        let working = "working".to_string();
+        let mut v: Vec<_> = self.states.iter().filter_map(|(b, st)| light(b, st)).collect();
+        v.extend(self.at_work.iter().filter(|b| !self.states.contains_key(b)).filter_map(|b| light(b, &working)));
+        v
     }
 
     /// This frame's lights of the models in a state: (body, place in the world, light).
@@ -2759,17 +2792,35 @@ impl Models {
                 asked.extend(self.cells.iter().enumerate().map(|(k, b)| (*b, m, "", t + k as f64 * 0.37)));
             }
         }
+        let off = |b: &Block| cams.get(b.body as usize).map_or(f64::MAX, |c| (world.block_centre(*b) - c.0).length());
         for (b, st) in &self.states {
+            let far = off(b);
+            if far > SMOKE_M {
+                continue;
+            }
             // (a cube, with no model to draw, plays the states of the one of its own name: a formed boiler's top casing whistles)
             let model = match world.models.get(b) {
                 Some(id) => BLOCKS.get(*id).and_then(|d| d.model.as_deref()),
                 None => BLOCKS.get(world.block(*b)).map(|d| d.name.as_str()),
             };
             if let Some(m) = model.and_then(by_name) {
-                let has = self.list[m].0.life.states.iter().any(|s| &s.name == st);
+                let states = &self.list[m].0.life.states;
+                let s = states.iter().find(|s| &s.name == st);
+                let has = s.is_some();
+                // (too far for its parts to be drawn: only what smokes goes on)
+                if far > NEAR_M && s.or_else(|| states.iter().find(|s| s.name == "working")).is_none_or(|s| s.effects.is_empty()) {
+                    continue;
+                }
                 // (a part that stands, lit, and one a film sets turning, by the plain clock)
                 let clock = world.turning.get(b).map_or(t, |l| self.paces[*l as usize]);
                 asked.push((*b, m, if has { st.as_str() } else { "working" }, clock));
+            }
+        }
+        // a machine at work by its signal light alone, near
+        for b in self.at_work.iter().filter(|b| !self.states.contains_key(b)) {
+            let Some(m) = world.models.get(b).and_then(|id| BLOCKS.get(*id)?.model.as_deref()).and_then(by_name) else { continue };
+            if self.list[m].0.life.states.iter().any(|s| s.name == "working") && off(b) < NEAR_M {
+                asked.push((*b, m, "working", t));
             }
         }
         // a placed model with a state `placed` plays it while near and asked into no other (a torch's flame, ADR
@@ -4005,7 +4056,7 @@ pub(crate) mod tests {
         }
         let (model, life) = parse_life("furnace.toml", &text, &p, &|_| true, &|_| true).unwrap();
         assert_eq!(life.states.iter().find(|s| s.name == "working").unwrap().effects.is_empty(), !effects);
-        Loaded { name: "furnace".into(), model, life, quads: Vec::new(), scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![] }
+        Loaded { perch: None, name: "furnace".into(), model, life, quads: Vec::new(), scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![] }
     }
 
     /// The interface is one rigid item, so in hand and in its picture it is centred with its front to the eye (ADR 0455); and only a
@@ -4212,7 +4263,7 @@ pub(crate) mod tests {
         let cell = w.block_at(b.spawn * (b.height(b.spawn) + 0.1));
         let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
         let parts = (0..model.parts.len()).map(|_| (0, 1)).collect();
-        m.list = vec![(Loaded { name: "boar".into(), quads: vec![Vec::new(); model.parts.len()], model, life, scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![] }, parts)];
+        m.list = vec![(Loaded { perch: None, name: "boar".into(), quads: vec![Vec::new(); model.parts.len()], model, life, scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![] }, parts)];
         for (bad, why) in [("ape", "no creature 'ape'"), ("boar:fast", "metres a second")] {
             let e = m.spawn_from(bad, row, cell).unwrap_err();
             assert!(e.contains(why), "{bad}: {e}");

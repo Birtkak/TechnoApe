@@ -459,6 +459,8 @@ impl App {
             clear(&mut rp, gpu.veil_pipelines.each_ref(), Some(self.fx.gas_far()));
         }
         sc(enc, 3);
+        let [_, talbedo, tgbuf] = gi.targets();
+        let thrown = if map_only || bare { None } else { self.glints.seen(&gpu.device, talbedo, tgbuf) };
         // the screen: direct and bounced light, then the water and the overlays over it; under a render scale
         // the scene's target, upscaled to the window before the overlays (ADR 0272)
         let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -508,6 +510,10 @@ impl App {
         if !map_only {
         gi.composite(&mut rp);
         rp.set_bind_group(0, &gpu.bind, &[]);
+        if let Some(seen) = &thrown {
+            self.glints.pools(&mut rp, seen);
+        }
+        self.glints.bulbs(&mut rp);
         let sky = |rp: &mut wgpu::RenderPass<'_>| {
             if clouds_seen || aurora_on || ring > 0.0 {
                 gi.clouds(rp, clouds_seen && clouds_half);
@@ -543,6 +549,9 @@ impl App {
         if vfog.is_some() {
             gi.fog_up(&mut rp);
             rp.set_bind_group(0, &gpu.bind, &[]);
+        }
+        if !in_lava {
+            self.glints.points(&mut rp);
         }
         if !under {
             sky(&mut rp);

@@ -1530,3 +1530,76 @@ shrink = 0.2
 look = "square"
 face = "puff"
 gradient = [[0.0, "stone dark"], [1.0, "stone shade"]]
+
+# --- Machines at work ([draft] Machines that look alive; tools/model-motion.py says which plays which) ---
+# A diesel's exhaust: thin dark puffs, gone within some metres; not a chimney's column, there are many of them.
+[[effect]]
+name = "exhaust"
+rate = 5
+start = "point"
+speed = [0.0, 0.15]
+up = 1.4
+gravity = 0.0
+rise = 0.4
+spread = 0.12
+drag = 0.8
+wind = 0.25
+life = [1.2, 2.4]
+size = [0.08, 0.14]
+size_curve = [[0.0, 0.6], [0.5, 1.8], [1.0, 2.6]]
+shrink = 0.3
+look = "square"
+face = "puff"
+gradient = [[0.0, "coal lit"], [0.5, "basalt light"], [1.0, "stone"]]
+noise = { strength = 0.6, scale = 0.6, speed = 0.8 }
+
+# A joint made: a few white sparks that jump off it.
+[[effect]]
+name = "weld"
+count = 9
+start = "cone"
+angle = 65
+speed = [1.0, 2.4]
+drag = 0.4
+ground = "die"
+life = [0.25, 0.55]
+size = [0.014, 0.024]
+look = "square"
+face = "flight"
+gradient = [[0.0, "blue lamp light"], [0.3, "lamp light"], [1.0, "copper light"]]
+glow = 5.0
+
+# What a cutter takes off a turning bar: short bright curls that fall.
+[[effect]]
+name = "swarf"
+rate = 12
+start = "cone"
+angle = 40
+dir = [0.0, 0.5, -1.0]
+speed = [0.4, 1.0]
+gravity = 0.8
+drag = 0.8
+ground = "die"
+life = [0.4, 0.8]
+size = [0.014, 0.026]
+shrink = 0.3
+look = "square"
+gradient = [[0.0, "lamp light"], [0.25, "copper light"], [1.0, "copper"]]
+
+# A press lets its oil's pressure go as it opens.
+[[effect]]
+name = "press puff"
+count = 8
+start = "point"
+speed = [0.3, 0.8]
+gravity = 0.0
+rise = 0.4
+spread = 0.3
+drag = 2.0
+life = [0.4, 0.9]
+size = [0.05, 0.09]
+size_curve = [[0.0, 0.6], [1.0, 2.0]]
+shrink = 0.4
+look = "square"
+face = "puff"
+gradient = [[0.0, "snow light"], [1.0, "stone light"]]

@@ -703,6 +703,15 @@ impl App {
             self.lamps.truncate([16, 64, MAX_LAMPS][self.settings.at(S::Lamps)]);
             self.lamps_at = (self.streamer.frame, ec);
         }
+        // the lights past those, and the machines' signal lights (`glints=0`: none, to compare)
+        if self.args.get("glints", 1) != 0 {
+            if self.glints.idle() {
+                self.glints.start(gpu);
+            }
+            let models = &self.models;
+            self.glints.step(&self.world, &models.list, || models.burning(&self.world), &cams);
+            self.glints.upload(&gpu.queue, !moved.is_empty(), t as f32 % 3600.0, tune.2[3].max(0.0) + tune.3[1].abs(), (self.fov() as f32).to_radians());
+        }
         // the lamps of the world, then the glowing lasting effects' and the models' states' (ADR 0050)
         let near: Vec<DVec3> = cams.iter().map(|c| c.0).collect();
         let cap = [16, 64, MAX_LAMPS][self.settings.at(S::Lamps)];

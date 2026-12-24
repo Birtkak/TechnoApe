@@ -19,6 +19,7 @@ mod farm;
 mod devtools;
 mod factory;
 mod alarms;
+mod lights;
 mod power;
 mod lightning;
 mod dangers;
