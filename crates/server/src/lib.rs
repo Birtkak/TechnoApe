@@ -39,6 +39,7 @@ mod commands;
 mod piles;
 mod chests;
 mod wreck;
+mod stage;
 mod cutter;
 mod factory;
 mod farm;
