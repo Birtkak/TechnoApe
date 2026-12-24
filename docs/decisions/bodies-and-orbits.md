@@ -161,7 +161,30 @@ The developer's call: "also make jupiter a real atmosphere now too". Every numbe
 - **Its look** (`deep.wgsl`, `deep=0` compares): three decks in heaps with gaps, ammonia ice, brown ammonium hydrosulphide, and water with
   lightning and thunder; the clear gas in the row's own `hue` (brown on Jupiter and Saturn, blue-green on Uranus,
   deep blue on Neptune, 2026-12-24); from some 350 C the gas glows itself. The top deck wears the band's colour it is in.
-- **Not built:** anything to harvest or to stand on in the clouds, the core, and radiation belts.
+- **Not built:** anything to harvest or to stand on in the clouds. (Its floor and what is under the clouds: the next entry.)
+
+### Under the clouds of a gas planet lie seas without a surface, rain, metal and black ice ([draft], 2026-12-24)
+The developer's call: "make atmospheric layers and liquid/solid states deeper down trough pressure like irl be there and look mighty pretty. half the
+fun of this game will be exploring new worlds and enjoying the alien looks". Every layer, number and look is Claude's, to be judged in play.
+- **`[[body.deep.layer]]` and `[body.deep.bed]`** (engine `deep.rs`): up to three layers under the decks and what nothing sinks through under
+  them, each with its depth, pressure, heat, density, how far one sees, its colours and a sentence for the player. From where the first comes on,
+  pressure, heat and density go evenly (in their logarithm) from one to the next, so there is no surface anywhere, as there is none in truth: past its
+  critical point a gas thickens to a liquid. Above it nothing changes: suits and ships hold as deep as before.
+- **Jupiter and Saturn:** liquid hydrogen, helium rain, metallic hydrogen, a core of rock and ice dissolving in it. **Uranus and Neptune:** hot
+  water with ammonia, diamond rain, and hot black (superionic) ice, which is solid ground. Pressures and heat are of the size models have (Juno for
+  Jupiter; Saturn's rain is thought to give much of its heat; black ice was made in a laboratory in 2019). Unsure in truth: whether the diamonds fall
+  as such, how deep the rain goes, and all of how it looks, as nobody has seen it: chosen for looks. The depths are squeezed far more than the air's.
+- **The jets end** where the gas is a liquid (4 % is left): under them the planet turns as one, as Juno's and Cassini's gravity readings have it.
+- **Who gets there:** creative players and spectators, by flying or `/goto jupiter -5000`. A spectator goes along with the air. The bed turns with its planet
+  and whoever stands on it. In survival all of it kills long before; how a survival player could go is a proposal, not decided.
+- **Its look** (`low.wgsl`): curtains of light hang in the seas, drops and gems fall in a grid that repeats unseen, the metal is folds that mirror the glow under
+  them, sparks along the lines where currents meet, and the bed is blocky ground with glowing cracks. Each planet has its own colours.
+- **The bands and the great storm move** (`gi_bands`): the disc's eddies ride the same winds as the air, in two sets that fade into each other every 240 s, so nothing
+  is drawn out to threads; the storm turns in some two minutes at its rim, and the bands part round it.
+- **In the great storm it rages** (`Deep::rage`; the developer judges whether it is intense enough): whoever hangs in it is carried along, so nothing seemed to
+  move. Now short hard gusts throw him about, torn cloud and hail overtake him at 85 m/s, forked lightning strikes within 280 m about every 1.5 s, the
+  view shakes and rolls up to 5 degrees, and it howls. Its eye is calmer. `/goto jupiter storm` goes there.
+- **Not built:** black ice, diamonds or metal as things to take home, and anything that lives or stands down there.
 
 ### Saturn, her rings and her seven round moons (ADR 0653, 2026-12-23)
 The developer's call: "for sure i want all the planets and moons from the solar system added". What each moon is and holds is Claude's

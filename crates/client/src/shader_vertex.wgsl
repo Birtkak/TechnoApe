@@ -28,7 +28,8 @@ struct Body {
 // radius; sun_col: its light through the air here, w the camera's body (`sun_on`); moon_col: the moon's light (rgb, w its body index); sky: the sky's colour here
 // a gas giant (gpu.rs `GiantGpu`): at x its body, y its bands' turn, z its disc's share, w its aurora's colatitude; look x the
 // aurora's brightness, y its bands, z its rings, w its white ovals' latitude (9: none); wind x how torn its bands are, y its
-// eddies' strength, z the sides of its north pole's jet; storm its longitude, latitude and half axes, radians (z 0: none);
+// eddies' strength, z the sides of its north pole's jet, w its ovals' drift; storm its longitude, latitude and half axes, radians (z 0: none); w of eye the
+// clouds' clock, of arms how far they have turned, of collar the storm's wind, of bands the wind to the east (m/s);
 // rings x inner and y outer radius over its own, z optical depth, w grain
 struct Giant {
     at: vec4f, look: vec4f, wind: vec4f, storm: vec4f, eye: vec4f, arms: vec4f, collar: vec4f,

@@ -1273,13 +1273,15 @@ pub(crate) struct GiantGpu {
     pub(crate) at: [f32; 4],
     /// Its aurora's brightness, how many bands and how many rings it has, and its ovals' latitude (radians; 9: none).
     pub(crate) look: [f32; 4],
-    /// How torn its bands are, how strong its eddies, the sides of its north pole's jet, 0.
+    /// How torn its bands are, how strong its eddies, the sides of its north pole's jet, how far its ovals have drifted (radians).
     pub(crate) wind: [f32; 4],
-    /// Its great storm: longitude, latitude, half its length and height, radians (0: none), and its colours.
+    /// Its great storm: longitude, latitude, half its length and height, radians (0: none), and its colours. In their
+    /// w: the clouds' clock (fresh eddies a whole number), how far the arms have turned (radians), its wind in m/s.
     pub(crate) storm: [f32; 4],
     pub(crate) eye: [f32; 4],
     pub(crate) arms: [f32; 4],
     pub(crate) collar: [f32; 4],
+    /// Its bands' colours, w the wind to the east in their middles, m/s.
     pub(crate) bands: [[f32; 4]; engine::bodies::BANDS],
     /// Its rings: inner and outer radius over its own, optical depth, grain; and their colours.
     pub(crate) rings: [[f32; 4]; engine::bodies::RINGS],
