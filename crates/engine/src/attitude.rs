@@ -79,13 +79,15 @@ pub fn turn(rot: DQuat, spin: &mut DVec3, hands: Hands, want: Option<DVec3>, nos
     let mut ask = (axis.cross(ahead) * hands.pitch + axis.cross(right) * hands.yaw - axis * hands.roll).clamp_length_max(1.0) * most;
     if let Some(w) = want {
         // (straight behind it, over its nose: any way round is as long)
-        let by = axis.angle_between(w);
+        let by = crate::same::angle(axis, w);
         let round = axis.cross(w).try_normalize().unwrap_or(axis.cross(ahead));
         // (as fast as still stops there)
         ask += round * (by / EASE * 0.5).min(most);
     }
     *spin += (ask - *spin) * (dt / EASE).min(1.0);
-    (DQuat::from_scaled_axis(*spin * dt) * rot).normalize()
+    let by = spin.length() * dt;
+    let step = if by > 0.0 { crate::same::turn(spin.normalize(), by) } else { DQuat::IDENTITY };
+    (step * rot).normalize()
 }
 
 /// The axes of a pilot's ball: right, up and out of it, to who looks along the axis of a ship at `rot` with the way the cockpit looks (`nose`) down.

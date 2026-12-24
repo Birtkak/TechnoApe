@@ -463,7 +463,7 @@ pub fn lift(g: f64, r: f64, low: f64, high: f64) -> f64 {
 /// The least speed that throws something `turn` rad round a body of pull `g` and radius `r`, from its ground to its ground, m/s: what a hop to another place on
 /// the same body burns as it leaves, and again as it comes down where no air brakes it.
 pub fn throw(g: f64, r: f64, turn: f64) -> f64 {
-    let s = (turn / 2.0).clamp(0.0, std::f64::consts::FRAC_PI_2).sin();
+    let s = (turn / 2.0).clamp(0.0, std::f64::consts::FRAC_PI_2).sin_same();
     (g * r * 2.0 * s / (1.0 + s)).sqrt()
 }
 

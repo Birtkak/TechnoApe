@@ -70,6 +70,10 @@ struct RawRow {
     least: Option<u16>,
     #[serde(default)]
     wild: bool,
+    #[serde(default)]
+    glow: bool,
+    #[serde(default)]
+    cave: Option<crate::grotto::Cave>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -102,6 +106,10 @@ pub struct Row {
     /// A wild crop (ADR 0285): rolled apart from the old rows, by a hash and at a rate of its own (`wild`), so
     /// adding one moves no other thing of any world.
     pub wild: bool,
+    /// Its bright texels give their own light (`GLOW`).
+    pub glow: bool,
+    /// It grows in caves, not on the ground (`grotto`).
+    pub cave: Option<crate::grotto::Cave>,
 }
 
 /// Reads and checks the rows: names unique, ground blocks and items that exist, at least one of what a row gives,
@@ -155,6 +163,12 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         if r.wild && r.kind != Kind::Pickup {
             return Err(format!("{who}: wild is a pick-up's"));
         }
+        if let Some(c) = &r.cave {
+            c.check().map_err(|e| format!("{who}: {e}"))?;
+            if r.kind != Kind::Pickup || seasons != 15 || r.near.is_some() || r.water.is_some() || r.wild || !over.is_empty() {
+                return Err(format!("{who}: a cave's row is a pick-up of the whole year, with no near, water, over or wild"));
+            }
+        }
         let mut looks = Vec::new();
         for (n, parts) in &r.looks {
             let mut m = 0u8;
@@ -163,7 +177,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             }
             looks.push((n.clone(), m));
         }
-        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, regrow, planes, looks, wades: r.wades, water: r.water, over, least, wild: r.wild });
+        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, regrow, planes, looks, wades: r.wades, water: r.water, over, least, wild: r.wild, glow: r.glow, cave: r.cave });
     }
     Ok(out)
 }
@@ -515,6 +529,9 @@ fn pick_in(c: &Column, b: Block) -> Option<Thing> {
 /// taken), else the plant that stands there (`stands`) at Vegetation `density`: every plant drawn is reached, the
 /// grass over fallen leaves once they are broken. `built` as `pickup`.
 pub fn thing_at(world: &World, b: Block, t: f64, density: f32, built: bool, lies: impl Fn(Block, &Thing) -> bool) -> Option<Thing> {
+    if let Some(th) = crate::grotto::at(world, b).filter(|th| lies(b, th)) {
+        return Some(th);
+    }
     let c = column(world, b, built, WADE)?;
     let season = season(c.0.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5), t, world.sky.year);
     let any = pick_in(&c, b);
@@ -670,7 +687,10 @@ pub fn aim_thing(world: &World, still: &Still, eye: glam::DVec3, dir: glam::DVec
         prev = Some(b);
         // the things of this cell and of its eight neighbours: a plant set off its middle overhangs the next
         // column (bugs/2026-11-29_08-11-23). shortcut: neighbours across a face's edge are not looked at
-        for n in (-1..=1).flat_map(|di| (-1..=1).map(move |dj| Block { pos: b.pos + IVec3::new(di, dj, 0), ..b })) {
+        // (and in a cave of the cells over and under it: a long stalactite hangs into the next one)
+        let caved = world.bodies.get(b.body as usize).is_some_and(|x| !x.col_caves(b.face, b.pos.x, b.pos.y).is_empty());
+        let long = [-1, 1].into_iter().filter(|_| caved).map(|dz| Block { pos: b.pos + IVec3::Z * dz, ..b });
+        for n in (-1..=1).flat_map(|di| (-1..=1).map(move |dj| Block { pos: b.pos + IVec3::new(di, dj, 0), ..b })).chain(long) {
             let Some(th) = thing_at(world, n, t, density, true, &lies) else { continue };
             if let Some(d) = thing_faces(world, still, n, &th).iter().filter_map(hits).reduce(f64::min) {
                 if best.as_ref().is_none_or(|x| d < x.0) {
@@ -723,6 +743,8 @@ pub const SHRUB: u32 = 2;
 /// The meadow ground's painting (`data/plants/meadow ground.png`, three 32 px tiles): never drawn as a face,
 /// always face 0, the grass tops take it where the plants have thinned (ADR 0091).
 pub const MEADOW: u32 = 4;
+/// A model whose bright green-blue texels give their own light (a row's `glow`: a cave's fungus).
+pub const GLOW: u32 = 8;
 /// A plant's painting's pixels a metre: 32, finer than a block's 16 so a blade reads (the developer's call of
 /// 2026-11-13; its size is its painting's, a column's painting 32 px wide so neighbours merge).
 pub const PLANT_PX: f32 = 32.0;
@@ -852,7 +874,8 @@ impl Still {
                 continue;
             }
             for a in 0..=ALTERNATES {
-                let base = if a == 0 { r.name.clone() } else { format!("{}.{a}", r.name) };
+                let name = r.cave.as_ref().and_then(|c| c.model.as_ref()).unwrap_or(&r.name);
+                let base = if a == 0 { name.clone() } else { format!("{name}.{a}") };
                 let (toml, png) = (dir.join(format!("{base}.toml")), dir.join(format!("{base}.png")));
                 if a > 0 && !toml.exists() {
                     continue;
@@ -864,7 +887,13 @@ impl Still {
                     m.check_painting(&p)?;
                     Ok((m, p))
                 };
-                match read().and_then(|(m, p)| s.push(&base, &p, if r.kind == Kind::Plant { one_sided(m.rest_faces()) } else { m.rest_faces() }, if r.kind == Kind::Plant { PLANT } else { 0 })) {
+                let flags = if r.kind == Kind::Plant { PLANT } else { 0 } | if r.glow { GLOW } else { 0 };
+                let faces = |m: &Model| match &r.cave {
+                    Some(c) => c.turned(m.rest_faces()),
+                    None if r.kind == Kind::Plant => one_sided(m.rest_faces()),
+                    None => m.rest_faces(),
+                };
+                match read().and_then(|(m, p)| s.push(&base, &p, faces(&m), flags)) {
                     Ok(f) => alts.push(f),
                     Err(e) => bad.push(format!("data/models/{base}: {e}")),
                 }
@@ -1501,10 +1530,12 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         assert_eq!(s.faces[0][12], 96 | 32 << 16, "three tiles of 32 x 32");
         let mean = s.faces[0][14].to_le_bytes();
         assert!(mean[3] == 255 && mean[1] > mean[0] && mean[1] > mean[2], "the meadow ground's mean is green: {mean:?}");
-        assert!(s.faces.len() < 2000, "{} faces", s.faces.len());
+        assert!(s.faces.len() < 8000, "{} faces", s.faces.len());
         // in the cell's metres: every corner within a block of the cell (a plant up to 2.5 m high), none of them
         // in pixels or voxels
-        for f in &s.faces {
+        // (what grows in a cave hangs or leans into the next cell: up to two)
+        let cave = |k: u32| CLUTTER.iter().zip(&s.rows).any(|(r, alts)| r.cave.is_some() && alts.iter().any(|a| (a.0..a.0 + a.1).contains(&k)));
+        for (_, f) in s.faces.iter().enumerate().filter(|(k, _)| !cave(*k as u32)) {
             let o = [0, 1, 2].map(|k| f32::from_bits(f[k]));
             let top = if f[13] & PLANT != 0 { 2.5 } else { 1.5 };
             assert!(o.iter().all(|v| (-0.5..=top).contains(v)), "{o:?}");

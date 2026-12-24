@@ -62,6 +62,12 @@ fn a_new_world_is_the_same_on_every_system() {
     let w = World::baked_warp(1536, 384, 7, 0.0, engine::world::GENERATION);
     let mut now = lines(engine::world::GENERATION);
     now.extend(w.bodies.iter().filter_map(|b| b.map().map(|m| format!("{} map {} {:016x}", b.name, m.version, m.hash))));
+    // (the small world above has hardly a lake in its caves)
+    let mut lakes: Vec<_> = w.bodies[0].pool_columns().collect();
+    lakes.sort_unstable();
+    let mut h = std::hash::DefaultHasher::new();
+    lakes.hash(&mut h);
+    now.push(format!("Terra cave lakes {} {:016x}", lakes.len(), h.finish()));
     assert_eq!(now, LOCKED, "{now:#?}");
 }
 
@@ -74,7 +80,7 @@ fn lines(gen: u8) -> Vec<String> {
 fn a_world_of_generation_37_is_as_it_was() {
     assert_eq!(lines(engine::world::SAME_MATHS), ["Terra 1920 75c1719d5007cda1", "Luna 120 700561fcf6cdc244", "Mars 480 fb926d8b445a5767", "Callisto 120 bc199ee6f9f17e0d", "Venus 1920 76bd27920d51b94f", "Mercury 270 0e41142f815659d9"]);
 }
-const LOCKED: [&str; 12] = [
+const LOCKED: [&str; 13] = [
     "Terra 1920 14ffb8aa6991ac9f",
     "Luna 120 700561fcf6cdc244",
     "Mars 480 fb926d8b445a5767",
@@ -87,6 +93,7 @@ const LOCKED: [&str; 12] = [
     "Callisto map 302 7183b9bcd1d51110",
     "Venus map 403 32b5aee5e5621a30",
     "Mercury map 502 ec55cb2389e904b8",
+    "Terra cave lakes 6692 8258734ef1a85ff2",
 ];
 
 /// A world from before the plumes (`world::PLUMES`) keeps the Venus it was made with.

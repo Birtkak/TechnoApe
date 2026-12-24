@@ -1,0 +1,92 @@
+# calcite crystals.1 (a draft of Claude's, listed in data/drafts.txt; drawn by tools/cave-models.py), painted boxes at 32 px a metre:
+# a low, wide cluster of calcite
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.941, 0.584, 13.638]
+size = [5, 13, 5]
+turn = [4.075, 72.574, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [15.456, 13.164, 14.8]
+size = [3, 3, 3]
+turn = [4.075, 72.574, 0.0]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [19.872, -1.344, 10.986]
+size = [3, 8, 3]
+turn = [59.069, 123.185, 0.0]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [24.534, 3.778, 9.592]
+size = [1, 3, 1]
+turn = [59.069, 123.185, 0.0]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [15.437, -0.005, 7.826]
+size = [3, 6, 3]
+turn = [37.027, 172.008, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [16.78, 4.768, 6.381]
+size = [1, 3, 1]
+turn = [37.027, 172.008, 0.0]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [9.414, -0.602, 10.993]
+size = [3, 6, 3]
+turn = [53.173, 235.413, 0.0]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [7.713, 3.356, 10.13]
+size = [1, 3, 1]
+turn = [53.173, 235.413, 0.0]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [9.167, -0.427, 18.563]
+size = [4, 7, 4]
+turn = [45.043, 313.357, 0.0]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [7.8, 4.823, 21.798]
+size = [2, 3, 2]
+turn = [45.043, 313.357, 0.0]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [16.837, -0.911, 21.037]
+size = [4, 9, 4]
+turn = [48.385, 381.955, 0.0]
+uv = [36, 0]
+
+[[part.boxes]]
+at = [19.402, 5.808, 25.92]
+size = [2, 3, 2]
+turn = [48.385, 381.955, 0.0]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [18.745, -0.139, 15.01]
+size = [4, 10, 4]
+turn = [31.549, 437.981, 0.0]
+uv = [20, 0]
+
+[[part.boxes]]
+at = [22.866, 8.559, 16.675]
+size = [2, 3, 2]
+turn = [31.549, 437.981, 0.0]
+uv = [116, 0]

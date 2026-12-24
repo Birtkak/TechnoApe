@@ -14,6 +14,12 @@
 # each year; left out, it never does).
 # `water`: it lies only within that many columns of water (a river, a lake, the sea; 1 to 8), or, with `over`,
 # over one of those rocks (the rock under the soil band); with neither, wherever its ground is (ADR 0097).
+# `cave`: it grows in caves instead (crates/engine/src/grotto.rs), and `on` is the rock it stands on (any when empty).
+# `at`: "floor", "roof" or "wall". `way`: "drip" (where water seeps through the roof, and on the floor under one), "pocket"
+# (one spot of crystals in some stretches of cave), "patch" (one spot of growth) or "heart" (the middle of a patch, with its
+# `light`). `share`: the chance at a place of its way, 0..1. `tall`: 2 when it reaches into the next cell. `deep`: metres under
+# the ground at least. `bodies`: where (every body when left out). `model`: drawn with that one, which stands on a floor,
+# turned to the roof or the wall. `glow`: its bright green-blue texels give their own light.
 
 [[clutter]]
 name = "fallen leaves"
@@ -254,6 +260,153 @@ name = "bitumen"
 kind = "pickup"
 gives = ["bitumen", 1]
 on = []
+
+# What grows in caves (ADR 0643, the developer 2026-12-23: "prettier caves"). Dripstone where water dissolves the rock.
+
+[[clutter]]
+name = "stalactite"
+kind = "pickup"
+gives = ["loose stone", 1]
+on = ["limestone", "marble"]
+cave = { at = "roof", way = "drip", share = 0.30, deep = 3.0, model = "stalactite" }
+
+[[clutter]]
+name = "long stalactite"
+kind = "pickup"
+gives = ["loose stone", 2]
+on = ["limestone", "marble"]
+cave = { at = "roof", way = "drip", share = 0.12, tall = 2, deep = 5.0, model = "long stalactite" }
+
+[[clutter]]
+name = "stalagmite"
+kind = "pickup"
+gives = ["loose stone", 1]
+on = ["limestone", "marble"]
+cave = { at = "floor", way = "drip", share = 0.55, deep = 3.0 }
+
+# Drops of lava that set as they hung: in the tubes it ran through, on every body with them.
+
+[[clutter]]
+name = "lava drip"
+kind = "pickup"
+gives = ["loose stone", 1]
+on = ["basalt", "mare basalt", "boninite", "ropy lava"]
+cave = { at = "roof", way = "drip", share = 0.22, model = "lava drip" }
+
+# Crystals in pockets, by the rock: quartz in hard rock, amethyst in lava, calcite in limestone; olivine on the other bodies.
+
+[[clutter]]
+name = "quartz crystals"
+kind = "pickup"
+gives = ["quartz crystals", 1]
+on = ["granite", "gneiss", "quartzite", "schist", "sandstone", "slate", "shale"]
+cave = { at = "floor", way = "pocket", share = 0.6 }
+
+[[clutter]]
+name = "roof quartz crystals"
+kind = "pickup"
+gives = ["quartz crystals", 1]
+on = ["granite", "gneiss", "quartzite", "schist", "sandstone", "slate", "shale"]
+cave = { at = "roof", way = "pocket", share = 0.6, model = "quartz crystals" }
+
+[[clutter]]
+name = "wall quartz crystals"
+kind = "pickup"
+gives = ["quartz crystals", 1]
+on = ["granite", "gneiss", "quartzite", "schist", "sandstone", "slate", "shale"]
+cave = { at = "wall", way = "pocket", share = 0.45, model = "quartz crystals" }
+
+[[clutter]]
+name = "amethyst crystals"
+kind = "pickup"
+gives = ["amethyst crystals", 1]
+on = ["basalt", "andesite", "tuff", "gabbro"]
+cave = { at = "floor", way = "pocket", share = 0.6, bodies = ["Terra"] }
+
+[[clutter]]
+name = "roof amethyst crystals"
+kind = "pickup"
+gives = ["amethyst crystals", 1]
+on = ["basalt", "andesite", "tuff", "gabbro"]
+cave = { at = "roof", way = "pocket", share = 0.6, bodies = ["Terra"], model = "amethyst crystals" }
+
+[[clutter]]
+name = "wall amethyst crystals"
+kind = "pickup"
+gives = ["amethyst crystals", 1]
+on = ["basalt", "andesite", "tuff", "gabbro"]
+cave = { at = "wall", way = "pocket", share = 0.45, bodies = ["Terra"], model = "amethyst crystals" }
+
+[[clutter]]
+name = "calcite crystals"
+kind = "pickup"
+gives = ["calcite crystals", 1]
+on = ["limestone", "marble"]
+cave = { at = "floor", way = "pocket", share = 0.6 }
+
+[[clutter]]
+name = "roof calcite crystals"
+kind = "pickup"
+gives = ["calcite crystals", 1]
+on = ["limestone", "marble"]
+cave = { at = "roof", way = "pocket", share = 0.6, model = "calcite crystals" }
+
+[[clutter]]
+name = "wall calcite crystals"
+kind = "pickup"
+gives = ["calcite crystals", 1]
+on = ["limestone", "marble"]
+cave = { at = "wall", way = "pocket", share = 0.45, model = "calcite crystals" }
+
+[[clutter]]
+name = "olivine crystals"
+kind = "pickup"
+gives = ["olivine crystals", 1]
+on = ["basalt", "gabbro", "mare basalt", "boninite", "ropy lava"]
+cave = { at = "floor", way = "pocket", share = 0.6, bodies = ["Luna", "Mars", "Mercury"] }
+
+[[clutter]]
+name = "roof olivine crystals"
+kind = "pickup"
+gives = ["olivine crystals", 1]
+on = ["basalt", "gabbro", "mare basalt", "boninite", "ropy lava"]
+cave = { at = "roof", way = "pocket", share = 0.6, bodies = ["Luna", "Mars", "Mercury"], model = "olivine crystals" }
+
+[[clutter]]
+name = "wall olivine crystals"
+kind = "pickup"
+gives = ["olivine crystals", 1]
+on = ["basalt", "gabbro", "mare basalt", "boninite", "ropy lava"]
+cave = { at = "wall", way = "pocket", share = 0.45, bodies = ["Luna", "Mars", "Mercury"], model = "olivine crystals" }
+
+# Fungus that glows, on any rock of Terra: a great one at a patch's heart lights it. It grows back each year.
+
+[[clutter]]
+name = "great glowing fungus"
+kind = "pickup"
+gives = ["glowing fungus", 3]
+on = []
+glow = true
+regrow = "year"
+cave = { at = "floor", way = "heart", share = 1.0, light = [0.11, 0.46, 0.36], bodies = ["Terra"] }
+
+[[clutter]]
+name = "glowing fungus"
+kind = "pickup"
+gives = ["glowing fungus", 1]
+on = []
+glow = true
+regrow = "year"
+cave = { at = "floor", way = "patch", share = 0.7, bodies = ["Terra"] }
+
+[[clutter]]
+name = "bracket fungus"
+kind = "pickup"
+gives = ["glowing fungus", 1]
+on = []
+glow = true
+regrow = "year"
+cave = { at = "wall", way = "patch", share = 0.4, bodies = ["Terra"] }
 
 # Wild flowers (2026-12-23), a few kinds to each landscape: two crossed cards of stems and some small ones for heads, a
 # tenth of what a clump of `flowers` costs to draw (tools/paint_plants.py). They took their share from the short grass.

@@ -60,6 +60,7 @@ building = [
 decoration = [
     "chair", "stool", "bench", "armchair", "table", "side table", "bookshelf", "rug", "bed", "fibre bedroll",
     "chest", "copper chest", "iron chest", "steel chest", "barrel", "open crate", "flower pot", "planter", "wall shelf", "display stand", "tool rack",
+    "quartz crystals", "amethyst crystals", "calcite crystals", "olivine crystals",
     "wooden sign", "wall sign", "hanging sign", "banner", "flag", "curtain", "bunting", "weathervane", "wind chimes",
     "pendulum clock",
 ]
