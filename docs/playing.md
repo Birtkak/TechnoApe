@@ -546,6 +546,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   behind its start (at its level or one up) puts items on it one by one, on two lanes (ADR 0556): 16 a second at full power; the machine or chute at its end
   takes what comes, and while it is full the line stands packed. A chest, a fridge or a silo gives and takes by a `funnel` alone (below). A belt run into another's side fills the lane on its side, so two feeders fill a lane each. Throw a
   stack on a turning belt and it goes on item by item. The place button on a belt takes what lies on that block; walking along it takes nothing.
+- The `fast conveyor` ([draft]; `["CRC", "SMS", "CRC"]`: 4 conveyors, 2 rubber, 2 steel plates, an electric motor make 4): a conveyor with a rubber belt and yellow cleats,
+  4 metres a second and 32 items a second at full power, 30 W by wire. It is laid, turned and fed as the conveyor is and joins with it; the slower of two in a row sets the
+  pace. A sorter it feeds keeps up with it; funnels do too. Ctrl+U over an old line swaps its belts for it and leaves what lies on them. `/give fast conveyor 64`.
+  Check: `cargo test -p engine a_fast_belt`, `cargo test -p server an_old_line_becomes_a_fast_one`.
 - The `funnel` (ADR 0613; `["PCP", " P "]`: 3 planks and a copper ingot make 2) moves things between a chest and a belt, no power of its own. Set it on the belt beside
   the chest (the chest at the belt's level or one up), or in line between the two: it finds the chest and the way by itself, out over a belt's start, in over its end.
   Its wide end takes and its narrow end gives, as the yellow arrows point; the place button on it turns the way round (with a block in hand that is placed). On a belt that

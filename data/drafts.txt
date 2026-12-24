@@ -696,6 +696,8 @@ data/models/step gear.toml
 data/models/step gear.png
 data/models/conveyor.toml
 data/models/conveyor.png
+data/models/fast conveyor.toml
+data/models/fast conveyor.png
 data/models/rail.toml
 data/models/rail.png
 data/models/rail curve.toml

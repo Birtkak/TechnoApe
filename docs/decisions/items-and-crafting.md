@@ -2045,7 +2045,7 @@ conveyor's load of 8 every 2 seconds (0402) and the sorter's look at bodies that
 - Clients step the same code and are told only what is put on, taken off or let past, and all within 80 m every two seconds.
   Saves keep the items by cell (a tail of its own; older saves load, their stacks still loose).
 Alternatives rejected: one list a run (`networks.md`: cheaper for a full line, but every edit splits or joins lists); a shaft of bigger
-stacks (more items a body, still bodies). Open: faster belts, belts up a slope, underground belts.
+stacks (more items a body, still bodies). Open: belts up a slope, underground belts (faster belts: the fast conveyor, draft, 2026-12-24).
 
 ### The assembler makes grid recipes by itself [0555, 2026-12-22]
 The developer's call: the middle of the game scales as Factorio does, assemblers first. One block, 2 kW by wire (taste default), makes
@@ -3143,6 +3143,18 @@ saved: a load starts its 5 s again. No save, protocol or map version changes.
   two rounds of four shapes, is a cube with two lit eyes and a rotor on each corner), and the ghosts, a plan's and a multiblock's, "more see trough": 40 % opaque, the nearest face alone, over the finished frame.
 - Seen on the PC, 2026-12-23: robots of stations side by side flew as one long box, so each flies in one of six lanes by its number,
   1.5 m apart (`robots::lane`), and is back over the cell at its ends. At night a ghost lights itself, with a blue sheen (`ghost_lit`).
+
+### A faster belt: the fast conveyor [draft, 2026-12-24]
+Not the developer's call but Claude's, to be judged: the sweep that upgrades had no better belt to put down.
+- One better belt, not a ladder of three: 4 m/s, 32 items a second on two lanes, twice the conveyor's (taste default). It costs 30 W, a
+  conveyor and rubber, steel and a share of a motor each, so it comes with the Electric Age's rubber and pays where a line is full.
+- **A sorter keeps the pace of the belt that feeds it**, round a corner too and through other sorters (sixteen at most); funnels are as quick as the belt under
+  them. So a fast line needs no fast sorter, no fast funnel and only four block ids (435 to 438).
+- The pace is a power level more on the block (`belt::quick`), so clients, saves and the wire hold nothing new.
+- An item moves up to 0.2 m a tick there, near the gap between two items, so ends and gates act a tick ahead and a loader sets its item
+  close behind the last one; else a fast belt brings 20 a second, not 32.
+Alternatives rejected: a faster conveyor for all (nothing to work towards); a fast sorter and funnel of their own (12 ids, one more thing to
+swap). Open: belts up a slope, underground belts.
 
 ### Blueprints: copy, books, ghosts of any block, upgrades [draft, 2026-12-24]
 - The developer, 2026-12-24: "a super nice robust blueprint system like factorio so it's actually useable"; "add the blueprint book"; a
