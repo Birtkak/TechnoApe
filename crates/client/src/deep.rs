@@ -1,6 +1,6 @@
 //! A gas planet's air as it is seen and heard from near and in it (deep.wgsl; the air itself is engine deep.rs): the numbers its
 //! shader takes, the light left at the eye, the lightning in its lowest clouds and its wind in the ears.
-use engine::deep::{Deep, Here};
+use engine::deep::{Deep, Here, Hue};
 use engine::world::World;
 use glam::{DMat3, DQuat, DVec3, Vec3};
 
@@ -16,7 +16,7 @@ const STROKES: f64 = 0.4;
 const STROKE_M: f64 = 1400.0;
 const SOUND: f64 = 900.0;
 
-pub type Gpu = [[f32; 4]; 12];
+pub type Gpu = [[f32; 4]; 15];
 
 /// What is kept from frame to frame.
 #[derive(Default)]
@@ -31,9 +31,8 @@ pub struct Look {
 }
 
 /// How much of the sun's light is left `z` m under the cloud tops (deep.wgsl `dp_light`).
-pub fn light(z: f64) -> Vec3 {
-    let z = z.max(0.0) as f32;
-    Vec3::new((-z * 0.00055).exp(), (-z * 0.00080).exp(), (-z * 0.00135).exp())
+pub fn light(hue: &Hue, z: f64) -> Vec3 {
+    (Vec3::from(hue.takes) * -z.max(0.0) as f32).exp()
 }
 
 /// The gas's own glow at `t` C (deep.wgsl `dp_ember`).
@@ -49,10 +48,10 @@ pub fn within(air: &Here) -> f32 {
 }
 
 /// The sky's colour, the sun's share and the sky light's share at the eye in the gas (as `frame::murky` gives Venus's).
-pub fn sky(sky: Vec3, (sun, amb, grey): (f32, f32, f32), day: f32, air: &Here) -> (Vec3, f32, f32, f32) {
+pub fn sky(sky: Vec3, (sun, amb, grey): (f32, f32, f32), day: f32, hue: &Hue, air: &Here) -> (Vec3, f32, f32, f32) {
     let k = within(air);
-    let left = light(-air.over);
-    let own = Vec3::new(0.62, 0.50, 0.36) * left * (0.03 + 0.97 * day) + ember(air.t) * 0.7;
+    let left = light(hue, -air.over);
+    let own = Vec3::from(hue.sky) * left * (0.03 + 0.97 * day) + ember(air.t) * 0.7;
     let to = |a: f32, b: f32| a + (b - a) * k;
     (sky.lerp(own, k), to(sun, 0.35 * left.y * left.y), to(amb, 0.75 * left.y), grey.max(k))
 }
@@ -86,7 +85,7 @@ impl Look {
     /// The shader's numbers (deep.wgsl `u.deep`) for the gas planet nearest the eye at `eye` (a place in its frame), whose axes the camera's
     /// `cam` turns into; all 0 with none near. `ctr`: its middle from the camera. `sky`: whether a sun's own light is wanted.
     pub fn gpu(&mut self, w: &World, body: usize, eye: DVec3, cam: DMat3, ctr: Vec3) -> Gpu {
-        let mut out = [[0.0; 4]; 12];
+        let mut out = [[0.0; 4]; 15];
         let Some(deep) = w.rows.get(body).and_then(|r| r.deep.as_ref()) else { return out };
         let b = &w.bodies[body];
         let over = (eye - b.centre).length() - b.radius;
@@ -124,6 +123,8 @@ impl Look {
             out[4 + 2 * k] = [d.from as f32, d.to as f32, 1.0 / d.thick, d.cover];
             out[5 + 2 * k] = [col.x, col.y, col.z, 0.0];
         }
+        let hue = |c: [f32; 3]| [c[0], c[1], c[2], 0.0];
+        [out[11], out[12], out[13], out[14]] = [hue(deep.hue.takes), hue(deep.hue.high), hue(deep.hue.mid), hue(deep.hue.low)];
         if let Some((_, since, at)) = self.struck(w.time, deep, over) {
             let east = DVec3::Z.cross(up).normalize_or(DVec3::X);
             let p = east * at[0] + up.cross(east) * at[1] + up * at[2];
@@ -168,14 +169,30 @@ mod tests {
 
     #[test]
     fn it_grows_dark_and_brown_and_then_glows() {
-        let day = |over: f64| sky(Vec3::ZERO, (1.0, 1.0, 0.0), 1.0, &here(over));
+        let day = |over: f64| sky(Vec3::ZERO, (1.0, 1.0, 0.0), 1.0, &deep().hue, &here(over));
         assert_eq!(day(500.0), (Vec3::ZERO, 1.0, 1.0, 0.0), "over the clouds the sky is space's");
         let all: Vec<_> = [-200.0, -800.0, -1600.0, -3000.0].map(day).into();
         assert!(all.windows(2).all(|w| w[1].0.y < w[0].0.y && w[1].1 < w[0].1 && w[1].2 < w[0].2), "{all:?}");
         assert!(all.iter().all(|s| s.0.x > s.0.y && s.0.y > s.0.z));
         // by night too it is light at the bottom, by its own heat
-        let night = |over: f64| sky(Vec3::ZERO, (1.0, 1.0, 0.0), 0.0, &here(over)).0;
+        let night = |over: f64| sky(Vec3::ZERO, (1.0, 1.0, 0.0), 0.0, &deep().hue, &here(over)).0;
         assert!(night(-9000.0).x > 0.5 && night(-1600.0).x < 0.02, "{} {}", night(-9000.0), night(-1600.0));
+    }
+
+    /// Each planet's air is its own colour, at every depth the sun reaches: not Jupiter's brown everywhere.
+    #[test]
+    fn neptune_and_uranus_are_blue_inside_too() {
+        for (name, blue) in [("Jupiter", false), ("Saturn", false), ("Uranus", true), ("Neptune", true)] {
+            let hue = &engine::bodies::BODIES.iter().find(|r| r.name == name).unwrap().deep.as_ref().unwrap().hue;
+            for z in [150.0, 600.0, 1200.0, 2000.0] {
+                let left = light(hue, z);
+                let (sky, ..) = sky(Vec3::ZERO, (1.0, 1.0, 0.0), 1.0, hue, &Here { t: 0.0, ..here(-z) });
+                for c in [sky, Vec3::from(hue.mid) * left, Vec3::from(hue.low) * left] {
+                    assert_eq!(c.z > c.y && c.y > c.x, blue, "{name} {z} m down: {c}");
+                    assert_eq!(c.x > c.y && c.y > c.z, !blue, "{name} {z} m down: {c}");
+                }
+            }
+        }
     }
 
     #[test]

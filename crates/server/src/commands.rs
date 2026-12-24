@@ -966,6 +966,7 @@ impl Server {
                     // (`/goto x,y,z h`: h metres over that ground, to watch a whole body from space)
                     let over = w.get(2).and_then(|h| h.parse::<f64>().ok()).filter(|h| (0.0..=1e6).contains(h)).unwrap_or(0.0);
                     let at = at + d * over;
+                    self.goto_off(i);
                     self.put(i, at, d.any_orthonormal_vector());
                     return format!("gone to {:.3},{:.3},{:.3} on {}", d.x, d.y, d.z, self.world.bodies[0].name);
                 }
@@ -975,11 +976,9 @@ impl Server {
                 if let Some(b) = self.world.find(&to).filter(|b| self.loads.failed.contains(b)) {
                     return format!("{}'s ground cannot be loaded on this server (its map is not this build's)", self.world.bodies[b].name);
                 }
-                if self.world.find(&to).is_some_and(|b| b < self.world.bodies.len() && !self.world.loaded(b)) {
+                if let Some(b) = self.world.find(&to).filter(|&b| b < self.world.bodies.len() && !self.world.loaded(b)) {
                     // its ground comes in first (step 6b, `lazy.rs`): the player goes when it is in
-                    self.loads.gotos.retain(|g| g.0 != self.clients[i].player.id);
-                    self.loads.gotos.push((self.clients[i].player.id, to.clone()));
-                    return format!("going to {}: its ground is loading", self.world.bodies[self.world.find(&to).unwrap()].name);
+                    return self.goto_later(self.clients[i].player.id, b, to);
                 }
                 // (creative's: at its foot, looking up its side)
                 if to == "monolith" {
@@ -991,11 +990,13 @@ impl Server {
                     let mid = b.dir(m.face as usize, m.i as f64, m.j as f64);
                     let d = b.dir(m.face as usize, m.i as f64 + 90.0, m.j as f64 + 30.0);
                     let at = b.stand_point(d);
+                    self.goto_off(i);
                     self.put(i, at, phys::tangent(mid - d, d, mid));
                     return "gone to the monolith".into();
                 }
                 match self.goto(&to) {
                     Some((p, look)) => {
+                        self.goto_off(i);
                         self.put(i, p, look);
                         format!("gone to {}", self.world.find(&to).map_or("the sun", |b| self.world.bodies[b].name.as_str()))
                     }

@@ -59,7 +59,9 @@ struct Post {
     // the heat at the cloud tops, C, and its rise a metre, the camera's height over them, m, and how far this look is faded in;
     // each deck's top and foot, m under the cloud tops, what it takes of the light a metre, its share of cloud; and its colour;
     // the stroke of lightning, from the camera, and its light
-    deep: array<vec4f, 12>,
+    // and the colours of its clear gas: what it takes of the light a metre of depth, and what it gives back high over the clouds, among
+    // the top ones, and far down
+    deep: array<vec4f, 15>,
     // the jets of the nearest world's geysers (plume.wgsl)
     jets: array<vec4f, 65>,
     // the air's veil (ADR 0633, frame.rs `veil`): the planet's centre from the camera and the radius the

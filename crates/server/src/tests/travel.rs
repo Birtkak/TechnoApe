@@ -287,6 +287,67 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     assert_eq!(engine::bodies::find("callisto"), Some(4));
 }
 
+/// The developer, 2026-12-24, of a /goto to a world nobody has made yet: a wait is fine, "if it's a couple minutes u can just return an
+/// error world not created yet try again in a couple minutes".
+#[test]
+fn goto_a_world_slow_to_make_says_to_try_again() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
+    let pluto = engine::bodies::find("pluto").unwrap();
+    // (as a replay it starts no loader of its own: Pluto comes in when the test says so)
+    s.loads.replaying = true;
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    c.send(ToServer::Input(Input::default()));
+    s.tick();
+    let before = s.clients[0].phys.pos;
+    let said = |c: &Link<ToServer, ToClient>| drain(c).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>();
+    let late = "Pluto isn't made yet: try again in a couple of minutes";
+    c.send(ToServer::Chat("/goto pluto".into()));
+    s.tick();
+    let got = said(&c);
+    assert!(got.iter().any(|t| t == "making Pluto for the first time: you go there in a few seconds") && !got.iter().any(|t| t == late), "{got:?}");
+    // the minute passes: told once, and it waits no more
+    s.tick += crate::lazy::GOTO_WAIT;
+    s.tick();
+    s.tick();
+    assert_eq!(said(&c).iter().filter(|t| *t == late).count(), 1);
+    assert!(s.loads.gotos.is_empty());
+    // asked again while it is still being made: the same at once
+    c.send(ToServer::Chat("/goto pluto".into()));
+    s.tick();
+    assert_eq!(said(&c).iter().filter(|t| *t == late).count(), 1);
+    // made: nobody is moved who was told no, and the next /goto goes
+    s.loads.replay.push(pluto);
+    s.tick();
+    assert!(s.world.loaded(pluto) && s.world.frame_at(s.clients[0].phys.pos) == s.world.frame_at(before), "left where it was");
+    c.send(ToServer::Chat("/goto pluto".into()));
+    s.tick();
+    assert!(said(&c).iter().any(|t| t == "gone to Pluto"));
+    assert_eq!(s.world.frame_at(s.clients[0].phys.pos), pluto);
+}
+
+/// Gone somewhere else while a world is being made, a player isn't pulled off to it when it is in.
+#[test]
+fn the_last_goto_counts() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
+    let pluto = engine::bodies::find("pluto").unwrap();
+    s.loads.replaying = true;
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    c.send(ToServer::Input(Input::default()));
+    s.tick();
+    for to in ["pluto", "luna"] {
+        c.send(ToServer::Chat(format!("/goto {to}")));
+        s.tick();
+    }
+    s.loads.replay.push(pluto);
+    s.tick();
+    assert!(s.world.loaded(pluto));
+    assert_eq!(s.world.frame_at(s.clients[0].phys.pos), 1, "on Luna still");
+}
+
 /// Step 6b review: with Mars's map on no disk its loader bakes it, and the bake runs on rayon's global pool; the
 /// ticks still never wait for it (the pool held through five of them), and Mars comes in once the pool is free.
 #[test]
@@ -673,6 +734,94 @@ fn a_jump_on_every_world_comes_down_again() {
         println!("{name}: {:.0} m in radius, a jump of {most:.1} m, {:.1} s", s.world.bodies[i].radius, ticks as f64 / engine::net::TICK_HZ);
         assert!((0.1..35.0).contains(&most), "{name}: a jump of {most} m");
     });
+}
+
+/// From every world with ground, at its true size, a ship rises to where its trip begins; with nobody at its helm it comes down from
+/// there on the side of its planet, stands as blocks, and lifts off again. (Over the smallest moons their planet pulls harder than they
+/// do well under that height; and a ship's flat floor stands in the blocks beside it where the ground curves.)
+#[test]
+fn a_ship_leaves_every_world_and_lands_on_it() {
+    let n = engine::bodies::NEW_TERRA;
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(n, engine::bodies::moon_columns(n), 3, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+    let bad = std::cell::RefCell::new(Vec::new());
+    visit(s, tx, |s, c, i| {
+        let name = s.world.bodies[i].name.clone();
+        let secs = |t: usize| t / engine::net::TICK_HZ as usize;
+        let high = |s: &Server| s.ships.first().and_then(|k| s.world.rigid.get(k.body)).map_or(0.0, |b| s.world.altitude(b.pos));
+        let mut wrong = |s: &Server, what: &str| {
+            let said: Vec<String> = drain(c).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+            bad.borrow_mut().push(format!("{name}: {what}, {:.0} m up, {said:?}", high(s)));
+        };
+        // the player at the helm of the ship that stands there
+        let board = |s: &mut Server| {
+            let helm = s.snapshot().edits.iter().rfind(|e| e.0.body as usize == i && engine::ship::is_helm(e.1)).map(|e| e.0);
+            if let Some(helm) = helm {
+                let beside = s.world.block_centre(Block { pos: helm.pos - glam::IVec3::X, ..helm });
+                s.put(0, beside - phys::up(&s.world, beside) * 0.49, DVec3::X);
+                c.send(ToServer::Use(helm));
+                s.tick();
+            }
+            s.ships.len() == 1
+        };
+        // bound for Terra, till it is `m` up or its crossing begins, s
+        let rise = |s: &mut Server, m: f64| {
+            c.send(ToServer::Bound(Some(0)));
+            let mut t = 0;
+            while s.ships[0].cross.is_none() && high(s) < m && secs(t) < 90 {
+                s.tick();
+                t += 1;
+            }
+            (s.ships[0].cross.is_some() || high(s) >= m).then(|| secs(t))
+        };
+        drain(c);
+        s.put(0, s.world.bodies[i].stand_point(DVec3::new(0.2, 0.1, 0.97).normalize()), DVec3::X);
+        (0..20).for_each(|_| s.tick());
+        c.send(ToServer::Chat("/structure fusion-ship".into()));
+        (0..40).for_each(|_| s.tick());
+        if !board(s) {
+            return wrong(s, "no ship to board");
+        }
+        let up = rise(s, f64::MAX);
+        if up.is_none() {
+            wrong(s, "it never left");
+        }
+        // the trip is off and its helm empty, up there
+        let parent = s.world.bodies[i].parent;
+        let side = if parent == engine::world::INERTIAL { DVec3::X } else { (s.world.from_inertial(i, s.world.pose(parent, s.world.time).centre) - s.world.bodies[i].centre).normalize() };
+        let k = &mut s.ships[0];
+        (k.cross, k.to, k.landing, k.pilot, k.flight.v) = (None, None, true, None, DVec3::ZERO);
+        let id = k.body;
+        let at = s.world.bodies[i].centre + side * (s.world.bodies[i].radius + engine::ship::CLEAR);
+        let b = s.world.rigid.get_mut(id).unwrap();
+        let by = at - std::mem::replace(&mut b.pos, at);
+        s.clients[0].phys.pos += by;
+        let mut t = 0;
+        while !s.ships.is_empty() && secs(t) < 90 {
+            s.tick();
+            t += 1;
+        }
+        // (where the ground is too uneven for its blocks it stands as it came)
+        if s.ships.first().is_some_and(|k| k.still == 0.0) {
+            wrong(s, "it never landed");
+        } else {
+            if s.ships.is_empty() {
+                board(s);
+            } else {
+                s.sit_helm(0, 0);
+            }
+            if s.ships.len() != 1 || rise(s, 100.0).is_none() {
+                wrong(s, "it never left again");
+            }
+        }
+        println!("{name}: up in {up:?} s, down in {} s", secs(t));
+        s.ships.clear();
+        s.world.rigid.list.clear();
+        s.clients[0].rides = false;
+    });
+    let bad = bad.into_inner();
+    assert!(bad.is_empty(), "{bad:#?}");
 }
 
 /// Sends one player to every body of `s` in turn and, once it stands there, does `then` with the body's number.
