@@ -168,30 +168,73 @@ fn lo_rain(k: i32, d: vec3f, far: f32, time: f32) -> LowHit {
     return LowHit(-1.0, vec3f(0.0), more);
 }
 
+// the way out through the place `at` (angles from its middle) on face `side` of the cube a planet's ground lies on
+fn lo_face(side: i32, at: vec2f) -> vec3f {
+    let m = tan(at);
+    let out = select(1.0, -1.0, side % 2 == 1);
+    if (side / 2 == 0) { return normalize(vec3f(out, m)); }
+    if (side / 2 == 1) { return normalize(vec3f(m.x, out, m.y)); }
+    return normalize(vec3f(m, out));
+}
+
 // the bed at `q` (in the planet's own axes: it lies still in them, whatever blows over it), seen along `d` where up is `up`, `t` m off
 fn lo_bed(q: vec3f, d: vec3f, up: vec3f, t: f32, time: f32) -> vec3f {
     let own = u.deep[16].rgb;
     let seam = u.deep[17].rgb;
     // (in blocks as all ground is, larger far off)
     let foot = exp2(max(ceil(log2(t * 0.004)), 0.0));
-    let p = (floor(q / foot) + 0.5) * foot;
+    // (on the cube's face the place lies on, as the blocks of all ground: square, not cut askew by the ball)
+    let w = abs(q);
+    let far = length(q);
+    var side = 0;
+    var on = vec2f(q.y, q.z) / w.x;
+    if (w.y >= w.x && w.y >= w.z) { side = 1; on = vec2f(q.x, q.z) / w.y; } else if (w.z >= w.x) { side = 2; on = vec2f(q.x, q.y) / w.z; }
+    side = side * 2 + i32(select(q.z, select(q.y, q.x, side == 0), side < 2) < 0.0);
+    // (as wide in the face's middle as at its rim)
+    let st = atan(on) * far;
+    let block = floor(st / foot);
+    let p = lo_face(side, (block + 0.5) * foot / far) * far;
     let a = cl_puff(p / 512.0).x;
     let b = cl_puff(p / 128.0 + a * 0.4);
     let c = cl_puff(p / 32.0 + b.x * 0.3);
     let wide = 1.0 - abs(2.0 * b.x - 1.0);
     let thin = 1.0 - abs(2.0 * c.x - 1.0);
     let beat = 0.8 + 0.2 * sin(time * 0.62831853 + a * 20.0);
-    let grain = murk_hash(vec3i(floor(q / foot)));
+    let grain = murk_hash(vec3i(vec2i(block), side));
+    // (near, the block's own specks, eight a metre, and its edge)
+    let close = smoothstep(26.0, 5.0, t);
+    var speck = 0.5;
+    var rim = 0.0;
+    if (close > 0.0) {
+        speck = mix(0.5, murk_hash(vec3i(vec2i(floor(st * 8.0)), side + 9)), close);
+        let e = abs(fract(st) - 0.5);
+        rim = close * smoothstep(0.455, 0.49, max(e.x, e.y));
+    }
     if (u.deep[17].w > 0.5) {
         // black ice: glass-dark slabs that mirror the glow over them, light in the cracks between
         let look = pow(1.0 - max(dot(up, -d), 0.0), 3.0);
         let slab = own * (0.6 + 1.6 * grain) + u.deep[18 + 4 * (i32(u.deep[15].w) - 1) + 2].rgb * (0.03 + 0.30 * look) * (0.5 + 0.8 * step(0.72, grain) + 0.4 * b.y);
         let crack = smoothstep(0.90, 0.985, wide) + 0.45 * smoothstep(0.93, 0.99, thin) * smoothstep(0.4, 0.8, wide);
-        return mix(slab, seam * 2.4 * beat, min(crack, 1.0)) + seam * 0.22 * smoothstep(0.62, 0.95, wide);
+        // (near, hairs of the same light through the slabs, and a glow in the ice round them)
+        var hair = 0.0;
+        var deep = 0.0;
+        if (close > 0.0) {
+            let f = lo_face(side, (floor(st * 8.0) + 0.5) / 8.0 / far) * far;
+            let h = cl_puff(f / 14.0 + b.x * 0.2);
+            let line = 1.0 - abs(2.0 * h.x - 1.0);
+            let some = close * smoothstep(0.35, 0.6, h.y * 0.5 + c.y * 0.5);
+            hair = some * smoothstep(0.93, 0.98, line);
+            deep = some * smoothstep(0.55, 0.95, line);
+        }
+        let ice = slab * (0.7 + 0.6 * speck) * (1.0 - 0.45 * rim) + seam * 0.16 * deep;
+        return mix(ice, seam * (2.1 + 0.6 * speck) * beat, min(crack + 0.75 * hair, 1.0)) + seam * 0.22 * smoothstep(0.62, 0.95, wide);
     }
     // the core: floes of rock in a glare of metal
     let floe = smoothstep(0.46, 0.62, b.x * 0.62 + c.x * 0.28 + a * 0.10 + 0.05 * grain);
-    return mix(seam * (1.0 + 0.7 * wide) * beat, own * (0.5 + grain) + seam * 0.10, floe);
+    // (its melt runs in slow threads, lighter and darker)
+    let run = cl_puff(p / 64.0 + vec3f(b.y, a, -b.y) * 0.5 + lo_gone(vec3f(0.31, -0.23, 0.17) * 0.6 / 64.0, time)).x;
+    let melt = seam * (0.45 + 0.7 * wide + 1.1 * smoothstep(0.35, 0.75, run)) * beat * (0.86 + 0.28 * speck) * (1.0 - 0.14 * rim);
+    return mix(melt, (own * (0.5 + grain) + seam * 0.10) * (0.65 + 0.7 * speck) * (1.0 - 0.45 * rim), floe);
 }
 
 // how much of what is under the clouds is seen from `z` m under their tops: 0 over it all, 1 in it
