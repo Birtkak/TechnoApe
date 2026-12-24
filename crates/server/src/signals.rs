@@ -35,6 +35,18 @@ enum Watched {
     Nothing,
 }
 
+/// The share there of what `set` counts in `slots`, of the kind with the least; of a machine (`furnace`) what comes out of it, not what waits in it.
+pub(super) fn counted(set: &Signal, slots: &[Slot], furnace: bool) -> f64 {
+    let there = |item: u16| slots.iter().enumerate().filter(|(k, _)| !furnace || OUTS.contains(k)).filter_map(|(_, s)| s.filter(|s| s.item == item)).map(|s| s.n as u32).sum::<u32>();
+    set.goods.iter().map(|&(item, n)| there(item) as f64 / (n as f64 * ITEMS.stack(item) as f64)).fold(f64::MAX, f64::min)
+}
+
+/// The step from a switch `m` to the cell at its back, which it hangs on.
+pub(super) fn back_step(m: u16) -> glam::IVec3 {
+    let t = engine::edit::TURNS[BLOCKS.get(m).map_or(0, |d| d.turn as usize) % 4];
+    glam::IVec3::new(t[0], t[1], 0)
+}
+
 impl Server {
     /// Whether a signal tells the machine, belt, funnel or gantry at `k` to stand still.
     pub(super) fn told_to_wait(&self, k: PileKey) -> bool {
@@ -49,8 +61,7 @@ impl Server {
 
     /// What the switch at `b` hangs on: the cell at its back.
     fn signal_back(&self, b: Block) -> Block {
-        let t = engine::edit::TURNS[BLOCKS.get(self.world.block(b)).map_or(0, |d| d.turn as usize) % 4];
-        let c = Block { pos: b.pos + glam::IVec3::new(t[0], t[1], 0), ..b };
+        let c = Block { pos: b.pos + back_step(self.world.block(b)), ..b };
         engine::multiblocks::of(&self.world, c).unwrap_or(c)
     }
 
@@ -74,9 +85,7 @@ impl Server {
         }
         let slots: &[Slot] = if furnace { self.furnaces.get(&key(back)).map_or(&[], |f| &f.slots) } else { self.chests.get(&key(back)).map_or(&[], |v| v) };
         let full = if !set.goods.is_empty() {
-            // (what comes out of a machine, not what waits in it)
-            let there = |item: u16| slots.iter().enumerate().filter(|(k, _)| !furnace || OUTS.contains(k)).filter_map(|(_, s)| s.filter(|s| s.item == item)).map(|s| s.n as u32).sum::<u32>();
-            set.goods.iter().map(|&(item, n)| there(item) as f64 / (n as f64 * ITEMS.stack(item) as f64)).fold(f64::MAX, f64::min)
+            counted(set, slots, furnace)
         } else if goods::is_silo(m) {
             slots.first().copied().flatten().map_or(0.0, |s| s.n as f64 / goods::SILO as f64)
         } else if furnace {
@@ -209,14 +218,15 @@ impl Server {
                     return;
                 }
                 let gantry = space::is_gantry(self.world.block(self.signal_back(at)));
+                let most = self.chests.get(&key(self.signal_back(at))).map_or(engine::orbit::POD, |v| space::pod_on(v));
                 let mut new = set.clone();
                 let sum = |s: &Signal| s.goods.iter().map(|g| g.1 as usize).sum::<usize>();
                 if gantry && n > 0 && engine::orbit::launch_part(item) {
                     say = Some(("That is no cargo", "The rocket's own parts and propellant go in anyway".into()));
                 } else if !new.count(item, n) {
                     say = Some(("The switch counts enough", format!("{} kinds of thing at most: take one off first", signal::GOODS)));
-                } else if gantry && sum(&new) > space::POD.max(sum(&set)) {
-                    say = Some(("Too much for one supply pod", format!("It carries {} stacks: count fewer", space::POD)));
+                } else if gantry && sum(&new) > most.max(sum(&set)) {
+                    say = Some(("Too much for one supply pod", format!("It carries {most} stacks: count fewer")));
                 } else {
                     set = new;
                 }

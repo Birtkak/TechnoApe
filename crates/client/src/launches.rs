@@ -111,9 +111,9 @@ fn card(w: &World, g: &Gantry, plan: Option<&Sat>, pads: &[&Pad], name: impl Fn(
     }
     if let (true, Some((secs, fuel))) = (travels(g), g.trip) {
         lines.push(line(Sign::Spot, format!("To {}, {}", name(g.to), ways::clock(secs)), WHITE));
-        lines.push(line(Sign::Fuel, format!("{fuel} canisters a launch"), GREY));
+        lines.push(line(Sign::Fuel, burns(fuel), GREY));
     } else if let Some(n) = g.burns {
-        lines.push(line(Sign::Fuel, format!("{n} canisters a launch"), GREY));
+        lines.push(line(Sign::Fuel, burns(n), GREY));
     }
     // (a satellite's own lines need the room)
     if let Some(r) = g.route.filter(|r| r.stopped || !holds_sat(g)) {
@@ -159,6 +159,11 @@ fn card(w: &World, g: &Gantry, plan: Option<&Sat>, pads: &[&Pad], name: impl Fn(
         }
     }
     (lines, keys)
+}
+
+/// What a launch burns: a methane rocket none.
+fn burns(n: u16) -> String {
+    if n == 0 { "Its rocket holds its own fuel".into() } else { format!("{n} canisters a launch") }
 }
 
 /// How landing pad `p` is doing, for its row.
@@ -361,7 +366,7 @@ impl App {
             }
             Some(Pick::Pad(b)) => {
                 let p = o.pads.iter().find(|p| p.at == b)?;
-                let mut lines = vec![if (p.free as usize) < LANDS { line(Sign::Warn, format!("Full: {} slots free", p.free), AMBER) } else { line(Sign::Spot, "Room for a rocket", GREEN) }];
+                let mut lines = vec![if (p.free as usize) < LANDS { line(Sign::Warn, format!("Full: {} slots free", p.free), AMBER) } else if (p.free as usize) < engine::items::CHEST_SLOTS { line(Sign::Spot, "Room for a carrier rocket", GREEN) } else { line(Sign::Spot, "Clear: room for any rocket", GREEN) }];
                 if p.coming > 0 {
                     lines.push(line(Sign::Time, format!("{} on the way", p.coming), GREY));
                 }

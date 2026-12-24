@@ -768,6 +768,7 @@ impl Server {
         self.harvesting(&mut changed);
         self.digging(&mut changed);
         self.auto_switches(&mut changed);
+        self.melt_ice();
         self.instruments(&mut changed);
         lap.mark("drills");
         // the dev tools' beams (ADR draft-dev-tools): the laser's and the heat gun's edits are the tick's
@@ -1230,6 +1231,7 @@ impl Server {
         lap.mark("pipes");
         self.shafts();
         lap.mark("shafts");
+        self.works_aboard();
         self.furnaces();
         lap.mark("furnaces");
         self.carts();

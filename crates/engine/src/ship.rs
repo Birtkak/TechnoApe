@@ -114,6 +114,9 @@ impl Ships {
         if let Some(t) = s.trip.iter().find(|t| t.minutes.values().any(|v| !(v.is_finite() && *v >= 0.5)) || t.minutes.keys().any(|n| crate::bodies::BODIES.iter().all(|r| r.name != *n))) {
             return Err(format!("the trips of '{}': known bodies, half a minute or more each", t.engine));
         }
+        if let Some(t) = s.trip.iter().find(|t| t.far.as_ref().is_some_and(|f| !(f.kg.is_finite() && f.kg > 0.0) || [&f.item, &f.leaves].iter().any(|n| crate::items::ITEMS.named(n).is_none_or(|i| crate::items::ITEMS.stack(i) != 1)) || f.minutes.iter().any(|(n, v)| !(v.is_finite() && *v >= 0.5) || t.minutes.contains_key(n) || crate::bodies::BODIES.iter().all(|r| r.name != *n || r.parent.is_some())))) {
+            return Err(format!("the far trips of '{}': planets it does not reach already, half a minute or more each, on items that lie one to a slot", t.engine));
+        }
         if let Some(t) = s.trip.iter().find(|t| !(t.station.is_finite() && t.station >= 0.5)) {
             return Err(format!("the trips of '{}': half a minute or more to the station", t.engine));
         }
@@ -333,6 +336,47 @@ pub struct Trip {
     pub moons: f64,
     /// Between the space station and the ground under it, either way.
     pub station: f64,
+    /// The planets only a huge ship reaches (`Craft::orbit`), and what that takes.
+    #[serde(default)]
+    pub far: Option<Far>,
+}
+
+/// The way of a huge ship to planets no small one reaches on the same engines (the developer, 2026-12-24): minutes as `Trip::minutes`, and the
+/// `item` it burns on the way out of its chests, one for each `kg` it weighs empty, each way; `leaves` is what is left of each.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Far {
+    pub minutes: std::collections::BTreeMap<String, f64>,
+    pub item: String,
+    pub kg: f64,
+    pub leaves: String,
+}
+
+impl Far {
+    /// How many of its items a ship of `dry` kg burns one way.
+    pub fn takes(&self, dry: f64) -> u32 {
+        (dry / self.kg).ceil() as u32
+    }
+    /// Whether the body named `n` is one of its planets, or a moon of one.
+    pub fn reaches(&self, n: &str) -> bool {
+        planet(n).is_some_and(|p| self.minutes.contains_key(p))
+    }
+}
+
+/// The planet the body named `n` circles, or itself.
+fn planet(n: &str) -> Option<&'static str> {
+    let mut r = crate::bodies::BODIES.iter().find(|r| r.name == n)?;
+    while let Some(p) = r.parent {
+        r = &crate::bodies::BODIES[p];
+    }
+    Some(r.name.as_str())
+}
+
+/// What a huge ship burns beside its propellant between the bodies named `a` and `b` on `engine`s; None: nothing.
+pub fn far(engine: &str, a: &str, b: &str) -> Option<&'static Far> {
+    let f = SHIPS.trip.iter().find(|t| t.engine == engine)?.far.as_ref()?;
+    let (x, y) = (planet(a)?, planet(b)?);
+    (x != y && [x, y].iter().any(|n| f.minutes.contains_key(*n))).then_some(f)
 }
 
 /// The code of the space station as a goal (`Goal`).
@@ -391,18 +435,12 @@ impl Goal {
 const ENDS_S: f64 = 75.0;
 
 /// The seconds a crossing from the body named `a` to `b` takes on `engine`s, `home` the home's name: the farther one's from home, a moon's its
-/// planet's where it has none of its own; between a planet and its moons, or two of them, the engine's `moons`. None: out of reach.
-pub fn crossing(engine: &str, a: &str, b: &str, home: &str) -> Option<f64> {
+/// planet's where it has none of its own; between a planet and its moons, or two of them, the engine's `moons`. `huge`: of a ship too big to land,
+/// which goes to its `far` ones too. None: out of reach.
+pub fn crossing(engine: &str, a: &str, b: &str, home: &str, huge: bool) -> Option<f64> {
     let row = SHIPS.trip.iter().find(|t| t.engine == engine)?;
-    // (the planet it circles, or itself)
-    let planet = |n: &str| {
-        let mut r = crate::bodies::BODIES.iter().find(|r| r.name == n)?;
-        while let Some(p) = r.parent {
-            r = &crate::bodies::BODIES[p];
-        }
-        Some(r.name.as_str())
-    };
-    let minutes = |n: &str| row.minutes.get(n).or_else(|| row.minutes.get(planet(n)?)).copied();
+    let far = row.far.as_ref().filter(|_| huge);
+    let minutes = |n: &str| row.minutes.get(n).or_else(|| row.minutes.get(planet(n)?)).or_else(|| far?.minutes.get(planet(n)?)).copied();
     let far = match (planet(a), planet(b)) {
         (Some(x), Some(y)) if x == y && x != home => row.moons,
         _ => [a, b].into_iter().filter(|n| *n != home).map(minutes).try_fold(0.0f64, |m, x| Some(m.max(x?)))?,
@@ -653,11 +691,16 @@ pub fn shell(b: &Rigid) -> Vec<DVec3> {
 /// The cell the things in cell `c` of a flying ship, body `id`, are named by on the wire (ADR 0639): in a layer of the first body where nothing
 /// is ever built, each ship's begun elsewhere in it. `aboard_of` is the way back.
 pub fn aboard_cell(w: &crate::world::World, id: u32, c: IVec3) -> crate::world::Block {
-    let n = w.bodies[0].n as i64;
-    let k = (c.x as i64 + 64 * (c.y as i64 + 64 * c.z as i64) + id as i64 * APART).rem_euclid(6 * n * n);
+    let (n, d) = (w.bodies[0].n as i64, box_of(w, id));
+    let k = (c.x as i64 + d.x * (c.y as i64 + d.y * c.z as i64) + id as i64 * APART).rem_euclid(6 * n * n);
     crate::world::Block { body: 0, face: (k / (n * n)) as u8, pos: IVec3::new((k % n) as i32, (k / n % n) as i32, w.bodies[0].layers - 2) }
 }
 const APART: i64 = 7919;
+
+/// The box of body `id` in cells (a huge ship's is well over a hundred long); of one not there, a small ship's at the most.
+fn box_of(w: &crate::world::World, id: u32) -> glam::I64Vec3 {
+    w.rigid.get(id).map_or(IVec3::splat(64), |r| r.dims).as_i64vec3()
+}
 
 /// The cell of ship `id` that `b` names, if it is one's name at all.
 pub fn aboard_of(w: &crate::world::World, id: u32, b: crate::world::Block) -> Option<IVec3> {
@@ -665,8 +708,9 @@ pub fn aboard_of(w: &crate::world::World, id: u32, b: crate::world::Block) -> Op
     if b.body != 0 || b.pos.z != w.bodies[0].layers - 2 {
         return None;
     }
+    let d = box_of(w, id);
     let k = (b.face as i64 * n * n + b.pos.y as i64 * n + b.pos.x as i64 - id as i64 * APART).rem_euclid(6 * n * n);
-    (k < 64 * 64 * 64).then(|| IVec3::new((k % 64) as i32, (k / 64 % 64) as i32, (k / 4096) as i32))
+    (k < d.x * d.y * d.z).then(|| IVec3::new((k % d.x) as i32, (k / d.x % d.y) as i32, (k / (d.x * d.y)) as i32))
 }
 
 /// Where a ship over `LOW` goes with its engines off: its low and its high point over the datum, m (the high one infinite when it is too fast
@@ -953,12 +997,19 @@ mod tests {
     /// The table the developer approved (2026-12-22), a moon as far as its planet, and a short hop between a planet and its moons.
     #[test]
     fn trips_take_what_the_table_says() {
-        let min = |e: &str, a: &str, b: &str| crossing(e, a, b, "Terra").map(|s| (s + ENDS_S) / 60.0);
+        let min = |e: &str, a: &str, b: &str| crossing(e, a, b, "Terra", false).map(|s| (s + ENDS_S) / 60.0);
         for (engine, table) in [("chemical", [Some(5.0), Some(20.0), None, None]), ("fusion", [Some(2.0), Some(8.0), Some(15.0), Some(30.0)]), ("antimatter", [Some(1.0), Some(3.0), Some(6.0), Some(12.0)])] {
             assert_eq!(["Luna", "Mars", "Jupiter", "Neptune"].map(|b| min(engine, "Terra", b)), table.map(|m| m.map(|m: f64| m.max(95.0 / 60.0))), "{engine}");
         }
         assert_eq!((min("chemical", "Terra", "Phobos"), min("chemical", "Phobos", "Terra"), min("fusion", "Mars", "Triton")), (Some(20.0), Some(20.0), Some(30.0)));
         assert_eq!((min("fusion", "Io", "Europa"), min("fusion", "Pluto", "Charon"), min("chemical", "Mars", "Deimos")), (Some(2.0), Some(2.0), Some(5.0)));
+        // Mercury takes no fusion; Jupiter does, but for a huge ship, which burns methane on the way there, and not between her moons
+        let huge = |a: &str, b: &str| crossing("chemical", a, b, "Terra", true).map(|s| (s + ENDS_S) / 60.0);
+        assert_eq!((min("chemical", "Terra", "Mercury"), min("chemical", "Terra", "Ganymede"), min("chemical", "Io", "Ganymede")), (Some(20.0), None, Some(5.0)));
+        assert_eq!((huge("Terra", "Ganymede"), huge("Jupiter", "Mars"), huge("Terra", "Mars"), huge("Terra", "Saturn")), (Some(40.0), Some(40.0), Some(20.0), None));
+        let burns = |a: &str, b: &str| far("chemical", a, b).map(|f| f.item.as_str());
+        assert_eq!((burns("Mars", "Callisto"), burns("Jupiter", "Terra"), burns("Callisto", "Io"), burns("Terra", "Mars")), (Some("methane tank"), Some("methane tank"), None, None));
+        assert!(far("fusion", "Terra", "Jupiter").is_none());
         // every world is in reach of a fusion ship, the farther from the sun beyond Mars the longer
         let mut far: Vec<(f64, f64)> = Vec::new();
         for b in crate::bodies::BODIES.iter().skip(1) {

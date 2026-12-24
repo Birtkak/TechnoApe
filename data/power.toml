@@ -219,6 +219,11 @@ block = "mining drill"
 kind = "use"
 watts = 4000.0
 
+[[machine]]
+block = "iridium mining drill"
+kind = "use"
+watts = 8000.0
+
 # The electrolyser (ADR 0488: by wire, no fuel): 10 kW (taste default; a real aluminium pot line draws hundreds of kW),
 # heated by the share it gets toward its 1750 C.
 [[machine]]

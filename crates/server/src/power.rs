@@ -103,6 +103,8 @@ pub(super) struct Power {
     /// of its power each machine at work got.
     asked: BTreeMap<PileKey, f64>,
     shares: BTreeMap<PileKey, f32>,
+    /// The fridges that had power at the last step.
+    cold: BTreeSet<PileKey>,
     /// The networks of the machines on loaded bodies; None after an edit that adds, takes or changes one, a load, or a
     /// body coming in (`loaded`, how many were in at the last build).
     nets: Option<Vec<Net>>,
@@ -135,7 +137,7 @@ pub(super) struct Power {
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), masts: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new(), charge_rest: BTreeMap::new() }
+        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), masts: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), cold: BTreeSet::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new(), charge_rest: BTreeMap::new() }
     }
 }
 
@@ -153,6 +155,7 @@ impl Power {
         self.clear.remove(&k);
         self.asked.remove(&k);
         self.shares.remove(&k);
+        self.cold.remove(&k);
         self.charge_rest.remove(&k);
         self.screens.remove(&k);
     }
@@ -165,6 +168,11 @@ impl Power {
     /// The share of its power the machine at cell k works at (0 with no work or no power): its furnace step's drive.
     pub fn share(&self, k: PileKey) -> f32 {
         self.shares.get(&k).copied().unwrap_or(0.0)
+    }
+
+    /// Whether the fridge at cell k has power.
+    pub(super) fn cools(&self, k: PileKey) -> bool {
+        self.cold.contains(&k)
     }
 
     /// The share of its power the machine at cell k got at the last step; None: it wanted none then.
@@ -451,6 +459,7 @@ impl Server {
                 At::Node(n) => n,
                 _ => 0,
             };
+            let fridge = BLOCKS.id("fridge");
             let (mut want, mut stores, mut lamps, mut panels) = (0.0, Vec::new(), Vec::new(), Vec::new());
             let (mut dynamos, mut works, mut full) = (Vec::new(), Vec::new(), 0.0);
             // (for a screen, [draft]: each user's want and each source's power by its row's block, W; a dynamo's at the share asked)
@@ -543,7 +552,7 @@ impl Server {
                         let wants = RECIPES.furnace(m).is_some_and(|d| d.stands.is_none_or(|p| p.drive(&self.world, b).is_some()) && self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) || self.mine_next(b).is_some() || self.pump_serves(b) || crate::boilers::electric_pump(m) && self.pumps_now(b);
                         if motor(m) && self.shafts.busy(key(b)) || wants && self.shafts.drive(key(b)) < 1.0 {
                             // (a hot casing slows it, and one waiting on its vacuum draws nothing, [draft])
-                            let watts = watts * self.drawn_share(b, m);
+                            let watts = watts * self.drawn_share(b, m) * if RECIPES.furnace(m).is_some() || crate::drills::mine_way(m).is_some() { self.geared(b) as f64 } else { 1.0 };
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));
@@ -556,6 +565,7 @@ impl Server {
                     Kind::Use { watts, .. } if crate::luna::is_harvester(m) || crate::luna::is_driver(m) || crate::diggers::is_digger(m) => {
                         self.elec.shares.remove(&key(b));
                         if if crate::luna::is_driver(m) { self.shot_charges(b) } else if crate::luna::is_harvester(m) { self.strip_next(b) } else { self.dig_next(b) } {
+                            let watts = if crate::diggers::is_digger(m) { watts * self.geared(b) as f64 } else { watts };
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));
@@ -778,6 +788,10 @@ impl Server {
             }
             // a lamp dark, dim or lit by the share (ADR 0442)
             for (b, m, dark, lit) in lamps {
+                // (a fridge keeps ice by its share: `melt_ice`)
+                if m == fridge {
+                    if share > 0.0 { self.elec.cold.insert(key(b)) } else { self.elec.cold.remove(&key(b)) };
+                }
                 // (a turned one, a screen: judged as its row, and kept turned)
                 let (base, k) = turn_of(m);
                 let to = twin_of(lamp_block(share, base, dark, lit), k);

@@ -208,6 +208,7 @@ impl Server {
             signals: Default::default(),
             rooms: Default::default(),
             suns: Default::default(),
+            gears: Default::default(),
             rooms_full: Default::default(),
             shots: Default::default(),
             lifters: Default::default(),

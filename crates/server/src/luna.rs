@@ -350,7 +350,8 @@ impl Server {
                 continue;
             }
             let Some((i, all)) = self.chests.get(&k).and_then(|c| c.iter().enumerate().find_map(|(i, s)| Some((i, (*s)?)))) else { continue };
-            let mut left = all.n;
+            // (a ship over this very world first: it came for it, `works`)
+            let mut left = self.caught_aboard(unkey(k).body as usize, all);
             for &(to, _) in on.iter().filter(|c| !c.1 && c.0.0 != k.0) {
                 if left > 0 && self.elec.share(to) > 0.5 {
                     let was = std::mem::replace(&mut left, 0);

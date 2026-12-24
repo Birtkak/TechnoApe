@@ -2155,3 +2155,11 @@ data/models/tar drip.toml
 data/models/tar drip.png
 data/models/tar drip.1.toml
 data/models/tar drip.1.png
+data/models/magnet motor.toml
+data/models/magnet motor.png
+data/models/iridium mining drill.toml
+data/models/iridium mining drill.png
+data/models/methane rocket.toml
+data/models/methane rocket.png
+data/models/empty methane rocket.toml
+data/models/empty methane rocket.png

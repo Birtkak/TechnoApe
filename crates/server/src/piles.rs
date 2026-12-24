@@ -1271,7 +1271,7 @@ impl Server {
         let slots_of = |s: &Server, h: Holder| match h {
             Holder::Ape => Some(s.clients[i].slots.clone()),
             Holder::Pile(b) => s.piles.get(&key(b)).map(|p| p.slots.clone()),
-            Holder::Furnace(b) => Some(s.furnace_slots(b)),
+            Holder::Furnace(b) => Some(s.furnace_held(i, b).slots),
             Holder::Chest(b) => Some(s.chest_slots(i, b)),
             _ => None,
         };
@@ -1335,7 +1335,10 @@ impl Server {
         // a furnace keeps its slots' rules too: fuel, mould, nothing put into what comes out
         let fits = |h: Holder, s: &Option<Vec<Slot>>| match h {
             Holder::Ape => s.as_ref().is_none_or(|s| items::ape_fits(s)),
-            Holder::Furnace(fb) => s.as_ref().is_none_or(|s| engine::recipes::RECIPES.furnace(self.world.block(fb)).is_some_and(|d| engine::furnace::fits(s, &self.furnace_slots(fb), &engine::recipes::RECIPES, d, self.furnaces.get(&key(fb)).map_or(&None, |f| &f.choice)))),
+            Holder::Furnace(fb) => s.as_ref().is_none_or(|s| self.furnace_at(i, fb).is_some_and(|d| {
+                let f = self.furnace_held(i, fb);
+                engine::furnace::fits(s, &f.slots, &engine::recipes::RECIPES, d, &f.choice)
+            })),
             _ => true,
         };
         if !fits(from.0, &a) || !fits(to.0, &b) {
@@ -1358,8 +1361,14 @@ impl Server {
                     self.piles_changed.push(c);
                 }
                 Holder::Furnace(fb) => {
+                    let mut f = self.furnace_held(i, fb);
+                    // (a machine aboard fetches no more of what is taken out of it by hand: `works`)
+                    if from.0 == h && engine::furnace::INS.contains(&fi) && self.furnace_at(i, fb).is_some_and(|d| !d.assembles) {
+                        f.choice = None;
+                    }
+                    f.slots = s;
                     self.alarms.touched(key(fb));
-                    self.furnaces.entry(key(fb)).or_default().slots = s;
+                    self.set_furnace(i, fb, f);
                 }
                 Holder::Chest(cb) => self.set_chest_slots(i, cb, s),
                 _ => {}

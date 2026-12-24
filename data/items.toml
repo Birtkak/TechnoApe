@@ -73,7 +73,7 @@ machines = [
     "chute", "funnel", "conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "steam turbine", "vent fan", "windmill bearing", "windmill blade", "windmill hub", "white steel",
     "pump", "electric pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "prospecting drill", "rail", "driven rail", "gravity rail", "dynamo",
     "bare wire", "copper cable", "thick cable", "refined cable", "bus bar", "solar panel", "solar tracker", "electric flywheel", "electrolyser", "dev generator",
-    "electric furnace", "electric motor", "sorter", "mining drill", "switch", "circuit breaker", "pole transformer", "wooden power pole", "steel power pole", "electric heater", "lift", "gravimeter", "balloon", "airship wheel", "balloon burner", "airship engine", "airship propeller", "hydrogen valve",
+    "electric furnace", "electric motor", "sorter", "mining drill", "iridium mining drill", "magnet motor", "switch", "circuit breaker", "pole transformer", "wooden power pole", "steel power pole", "electric heater", "lift", "gravimeter", "balloon", "airship wheel", "balloon burner", "airship engine", "airship propeller", "hydrogen valve",
     "lead-acid battery", "nickel-iron battery", "ore washer", "centrifuge", "arc furnace interface", "crystal puller", "chip fab", "compute box", "screen", "chemical reactor", "floodlight", "fridge", "electric oven",
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
     "milling machine", "steel shaft", "assembler", "robot station", "supply chest", "request chest", "storage chest", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
@@ -990,7 +990,7 @@ name = "helium-3"
 mass = 0.000016
 density = 0.13
 look = "ice"
-tip = ["Helium-3 baked out of Luna's mare dust", "gold: 64 fill a fusion cell"]
+tip = ["Helium-3 baked out of Luna's mare dust", "gold: With deuterium it fills a fusion cell"]
 
 # Luna's water, air and suit ([number at merge, 2026-12-02]). Gases are kept in tanks: an empty tank is eight iron
 # ingots; a tank holds what a block of ice gives (50 kmol of water) or what that water splits into. Each one's mass
@@ -1911,16 +1911,16 @@ name = "fusion cell"
 mass = 1.001
 density = 4500
 look = "ice"
-tip = ["64 helium-3 under pressure", "gold: Fuel for the fusion reactor: 1.2 GJ of electricity"]
+tip = ["32 helium-3 and 32 deuterium under pressure", "gold: Fuel for the fusion reactor: 1.2 GJ of electricity"]
 
 # What a ship's fusion engine is built round ([draft]; the developer, 2026-12-22: Luna's helium-3 feeds the engine that opens the outer
 # planets). It burns fusion cells.
 [[item]]
 name = "fusion drive core"
 mass = 500
-stack = 4
+stack = 8
 look = "iron"
-tip = ["A ring of superconductors that holds a helium-3 flame", "gold: The heart of a ship's fusion engine", "yellow: Made in the rocket works"]
+tip = ["A ring of superconductors that holds a fusion flame", "gold: The heart of a ship's fusion engine", "yellow: Made in the rocket works"]
 
 # --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
 
@@ -2178,7 +2178,7 @@ name = "plasma injector"
 mass = 6
 stack = 16
 look = "iron"
-tip = ["Feeds helium-3 into a fusion flame", "yellow: Drilled in a machining centre"]
+tip = ["Feeds fuel into a fusion flame, its tip of iridium", "yellow: Drilled in a machining centre"]
 
 [[item]]
 name = "magnetic nozzle"
@@ -2192,7 +2192,7 @@ name = "fusion engine core"
 mass = 1000
 stack = 1
 look = "iron"
-tip = ["Two fusion drive cores with their nozzle and injectors", "gold: The next engine after kerosene: made in the rocket works"]
+tip = ["Eight fusion drive cores with nozzles and injectors", "gold: The next engine after kerosene: made in the rocket works"]
 
 [[item]]
 name = "radiator panel"
@@ -2286,14 +2286,14 @@ name = "samarium-cobalt magnet"
 mass = 1.5
 density = 8400
 look = "iron"
-tip = ["Strong, and still strong at 300 C", "gold: The motor of a robot is built round it"]
+tip = ["Strong, and still strong at 300 C", "gold: For robots and for a fusion drive core"]
 
 [[item]]
 name = "sulfide ceramic"
 mass = 0.5
 density = 2600
 look = "copper"
-tip = ["Hot on one side and cold on the other, it gives a current", "gold: The heart of a solar dish"]
+tip = ["Hot on one side and cold on the other, it gives a current", "gold: For a solar dish and a magnetic nozzle"]
 
 # The space suit under a skin of aluminium, a cooler and a battery in it: `cooler` W a kelvin felt over 28 C. Mercury's noon empties
 # it in about a quarter of an hour, her night in about an hour (taste defaults).
@@ -2536,7 +2536,7 @@ name = "iridium"
 mass = 1.0
 density = 22560
 look = "aluminium"
-tip = ["The heaviest metal, brought by what struck Callisto", "yellow: For the isotope column and the flux mast"]
+tip = ["The heaviest metal, brought by what struck Callisto", "yellow: For plasma injectors and the isotope column"]
 
 [[item]]
 name = "europium"
@@ -2550,7 +2550,7 @@ name = "deuterium"
 mass = 0.1
 density = 162
 look = "heavy ice"
-tip = ["Heavy hydrogen out of Ganymede's violet ice", "gold: 32 fill a fusion cell"]
+tip = ["Heavy hydrogen out of Ganymede's violet ice", "gold: With helium-3 it fills a fusion cell"]
 
 # `shield`: what it holds off of a giant's belts and the sky's rays, g/cm2, on top of the air and roof over its wearer (crates/engine/src/radiation.rs).
 [[item]]
@@ -2681,3 +2681,18 @@ tip = ["Foraged food: restores 5 hunger"]
 mass = 0.3
 look = "clay"
 feeds = 5
+
+# Mars's reward ([draft]; the developer, 2026-12-24): a rocket that burns methane and carries nearly twice a carrier rocket's load, its fuel in it, so the
+# gantry's slots are free for cargo (crates/engine/src/orbit.rs `METHANE`).
+[[item]]
+name = "methane rocket"
+stack = 1
+mass = 6787.125
+look = "white steel"
+tip = ["Carries 16 stacks in a supply pod, a carrier rocket 9", "It holds its own fuel: no canisters", "yellow: Lands empty on a landing pad"]
+
+[[item]]
+name = "empty methane rocket"
+stack = 1
+look = "steel"
+tip = ["Fill it in a chemical reactor: a methane tank and an oxygen tank"]

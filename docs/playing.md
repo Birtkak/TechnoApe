@@ -343,17 +343,24 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `thorium fuel rod`: 4 thorium oxide, a pitchblende rubble and 2 steel plates in a chemical reactor. The `thorium reactor` is its interface in the
   middle of the front's bottom row of 26 `shielded casing`: up to 100 kW, water on its walls to keep it there. Titanium: 4 reduced ilmenite and an
   empty tank in the electrolyser. `superconducting tape`: 2 rare earth oxide and a copper ingot at 900 C; with rubber or plastic it is
-  `superconducting cable` (10 MW). The `fusion reactor`: its interface and 74 `fusion casing`, 5 x 5 x 3, up to 2 MW on `fusion cell`s (an empty cell
-  and 64 helium-3 in a chemical reactor). Quick look: `/give thorium_reactor_interface`, `/give shielded_casing 26`, `/give thorium_fuel_rod 4`.
+  `superconducting cable` (10 MW). The `fusion reactor`: its interface and 74 `fusion casing`, 5 x 5 x 3, up to 2 MW on `fusion cell`s (an empty cell,
+  32 helium-3 and 32 deuterium in a chemical reactor). Quick look: `/give thorium_reactor_interface`, `/give shielded_casing 26`, `/give thorium_fuel_rod 4`.
   `habitat air unit` (`["AFA", "GHG", "APA"]`: aluminium plate, air filter, pressure gauge, electric heater, copper pipe; 1 kW), inside a walled
   room or in its wall, with an oxygen tank in it: no suit needed, crops grow; an open door loses the air, two doors make an airlock.
-  `lunar armour` (chest slot; `["PSP", "SUS", "PFP"]`: titanium plate, superconducting tape, space suit, fusion cell): a space suit with 30
+  `lunar armour` (chest slot; `["PSP", "HUH", "PSP"]`: titanium plate, superconducting tape, helium-3, space suit): a space suit with 30
   minutes of air that flies: jump twice in the air to take off, again or touch the ground to stop, Space up, the Down key down; 10 m/s, 400 m over
   sea level, ten minutes on 64 helium-3 (the HE3 bar; also its heater's power). Right click with helium-3 fills it. `/give lunar_armour`.
   `mass driver`: its interface (titanium plate, `driver coil`, Compute Box, chest) and eight `driver coil`s in a straight line behind it, 100 kW at any
   coil, where there is no air and eight blocks before the far end are open: it throws what is put in its interface, a stack every ten seconds, into
   a wired `cargo catcher` (2 kW) on another world. `/give mass_driver_interface`, `/give driver_coil 8`, `/give cargo_catcher`.
   Check: `cargo test -p server tests::luna`.
+- A factory on every world ([draft]). A huge ship's machines run aboard: its wires are the hull, its power its batteries and dynamos; use a machine as on the
+  ground, and it goes on with the same work from the ship's chests and back into them, but for what you take out by hand. A wired `cargo catcher` aboard takes what a mass
+  driver throws up from the world under it. A huge ship crosses to Jupiter's moons in 40 minutes on `methane tank`s in its chests, for there and back.
+- What a world gives the others ([draft]). Mars: the `methane rocket` (refit a `carrier rocket`, fill it in a chemical reactor with a methane and an oxygen tank): 16 stacks
+  a supply pod instead of 9, no canisters, and it lands empty on a clear landing pad. Mercury: the `magnet motor`, against any wired machine (a big one's interface): half as fast
+  again for half as much more power. Callisto: the `iridium mining drill` (8 kW), twice as fast. Ganymede: `heavy ice` melts, a piece of a stack in ten seconds, where it is above
+  freezing; a `fridge` with power or liquid nitrogen keeps it, a ship's hold does not. `/give magnet_motor`, `/give iridium_mining_drill`, `/give methane_rocket`, `/give heavy_ice 16`.
 - Uranus, Neptune and their moons (ADR 0650, block ids 3800 up; worlds of generation 38 on; `/goto triton`, `/goto miranda`, `/goto uranus` ...). Triton: a geyser
   at the dark end of each soot streak on the southern cap blows 30 s in every 75; stand in its mouth to ride it. A `geyser turbine` (`["TCT", "MSM", "TCT"]`: titanium
   plate, copper pipe, samarium-cobalt magnet, steam turbine) on the mouth's floor gives 200 kW. Miranda: a cliff of over 300 m, and `ammonia ice` under the ringed fields;

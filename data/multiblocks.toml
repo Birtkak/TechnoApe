@@ -130,7 +130,7 @@ name = "fusion reactor"
 heart = "H"
 layers = ["CCCCC CCCCC HCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC"]
 guide = [
-    "Put fusion cells in its interface: each holds 64 helium-3 and burns ten minutes at full power, longer when less is asked.",
+    "Put fusion cells in its interface: each holds 32 helium-3 and 32 deuterium and burns ten minutes at full power, longer when less is asked.",
     "It gives up to 2 MW by wire at any of its walls. A bus bar melts at that: lead it off by superconducting cable.",
     "The empty cells come out at its interface. Fill them again in a chemical reactor.",
 ]

@@ -459,6 +459,8 @@ impl App {
                     if self.menu.is_none() {
                         if aboard.is_some_and(|a| BLOCKS.get(a.1).is_some_and(|d| d.window.as_deref() == Some("workbench"))) {
                             self.bench = Some(at);
+                        } else if aboard.is_some_and(|a| engine::recipes::RECIPES.furnace(a.1).is_some()) {
+                            self.furnace = Some((at, Default::default()));
                         } else {
                             self.chest = Some((at, vec![None; engine::items::CHEST_SLOTS]));
                         }

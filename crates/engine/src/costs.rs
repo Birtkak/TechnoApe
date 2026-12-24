@@ -248,6 +248,18 @@ mod tests {
         assert_eq!(worlds("fusion reactor"), ["Luna"], "a multiblock by its pieces");
     }
 
+    /// What every world's factory makes comes together in the fusion engine, at some five times the 840 raw things of the first one, and what it
+    /// and the reactor burn waits for Jupiter's moons; the lunar armour does not (the developer, 2026-12-24).
+    #[test]
+    fn fusion_takes_a_factory_on_every_world() {
+        let raw = COSTS.total(id("fusion ship engine interface"));
+        assert!((3500.0..4500.0).contains(&raw), "{raw:.0}");
+        let has = |n: &str, w: &[&str]| w.iter().for_each(|x| assert!(worlds(n).contains(x), "{n} needs {:?}, not {x}", worlds(n)));
+        has("fusion ship engine interface", &["Luna", "Mercury", "Callisto"]);
+        has("fusion cell", &["Luna", "Ganymede"]);
+        assert_eq!(worlds("lunar armour"), ["Luna"]);
+    }
+
     /// Nothing is made out of nothing round a loop of recipes: everything costs something.
     #[test]
     fn no_loop_of_recipes_makes_a_thing_cheaper_than_nothing() {
