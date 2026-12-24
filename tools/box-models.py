@@ -1311,7 +1311,7 @@ TEXTURES = {
     "sulfur rock": beds,
     "komatiite": blades,
     "hard ice": ground("hard ice", (5, 12), [("hard ice", 4, 5, 2)], 3),
-    "stained ice": ground("stained ice", (3, 8), [("hard ice", 1, 9, 4), ("red sulfur", 0, 7, 3)], 3),
+    "brown ice": ground("brown ice", (3, 8), [("hard ice", 1, 9, 4), ("red sulfur", 0, 7, 3)], 3),
     "serpentinite": ground("serpentinite", (3, 8), [("serpentinite", 4, 9, 4)], 5, ("grey ice", 1)),
     "vent sulfide": ground("vent sulfide", (2, 6), [("acid rich", 3, 13, 3), ("sulfur frost", 2, 9, 3), ("verdigris rich", 2, 6, 2)]),
     "old dark ice": ground("old dark ice", (3, 9), [("grey ice", 0, 9, 3), ("old dark ice", 0, 9, 3)], 2),

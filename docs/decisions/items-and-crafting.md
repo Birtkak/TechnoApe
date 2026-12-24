@@ -1356,7 +1356,7 @@ The developer: "time to add more rotation machinery", naming none; these two are
 - **The gearbox first, because shafts only ran straight**: shaft kind `gearbox`, joined on its four sides, at one speed with
   everything on the line. Its model never turns; an axle runs out to a side only where a shaft is joined there.
   Its look is the developer's picture of a clockwork cube: solid toothed wheels on every side and on top in an old
-  copper frame, an iron socket a side where a shaft goes in. A model may hold 192 boxes for it (`MAX_BOXES`, was 64).
+  copper frame, an iron socket a side where a shaft goes in. A model may hold 192 boxes for it (`MAX_BOXES`, was 64; 320 since the nav table shows a globe a world).
 - **The sawmill** is the crusher's pattern: a `driven` furnace row, a melt a kind of log, a load in `data/shafts.toml`. It
   gives the hand saw's 4 planks a log and no more: a plank weighs a quarter of a log, and no work may make matter
   (`recipes::masses`). What it saves is the saw's wear and the hands.

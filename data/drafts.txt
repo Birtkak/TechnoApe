@@ -1917,7 +1917,7 @@ data/textures/dark sulfur.png
 data/textures/sulfur rock.png
 data/textures/komatiite.png
 data/textures/hard ice.png
-data/textures/stained ice.png
+data/textures/brown ice.png
 data/textures/serpentinite.png
 data/textures/vent sulfide.png
 data/textures/old dark ice.png

@@ -112,7 +112,7 @@ fn an_ice_borer_melts_down_through_ice_and_leaves_rock() {
     let (mut s, l) = server_with(1);
     let mut put = vec![(0, 0, 0, "ice borer 2"), (1, 0, 0, "chest")];
     put.extend([(0, 1, 0, "electric flywheel"), (0, 2, 0, "electric flywheel"), (0, 3, 0, "electric flywheel"), (0, 4, 0, "electric flywheel")]);
-    put.extend([(-1, 0, 0, "hard ice"), (-2, 1, 0, "stained ice"), (-3, -1, 0, "ice"), (-1, -1, 0, "stone"), (-4, 0, 0, "ice")]);
+    put.extend([(-1, 0, 0, "hard ice"), (-2, 1, 0, "brown ice"), (-3, -1, 0, "ice"), (-1, -1, 0, "stone"), (-4, 0, 0, "ice")]);
     let b = machines_at(&mut s, &l[0], &put);
     let w: Vec<(Block, f64)> = b[2..6].iter().map(|b| (*b, 9.0e7)).collect();
     s.restore_charges(&w);

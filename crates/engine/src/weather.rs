@@ -184,7 +184,7 @@ pub fn hail(rain: f32, temp: f32, t: f64) -> f32 {
     let heavy = up(11.0, 20.0, rain) * up(3.0, 7.0, temp) * (1.0 - up(28.0, 34.0, temp));
     // (two slow waves out of step, on the hour's clock, so everyone's hail starts together)
     let t = t.rem_euclid(3600.0) * std::f64::consts::TAU;
-    let burst = ((t / 60.0).sin() + (t / 144.0 + 1.0).sin()) as f32;
+    let burst = ((t / 60.0).sin_same() + (t / 144.0 + 1.0).sin_same()) as f32;
     heavy * up(0.0, 0.5, burst)
 }
 
