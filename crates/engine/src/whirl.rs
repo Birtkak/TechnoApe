@@ -1,6 +1,7 @@
 //! Whirlwinds (ADR 0633): the dust devils of hot, dry, sunny ground, on Terra's deserts and
 //! Mars. A sight: they move no block, no machine and no player. Functions of the world's clock and the place alone, so
 //! every player sees the same ones; the client draws their dust (`client::weather`).
+use crate::same::Same;
 use crate::world::Body;
 use glam::DVec3;
 
@@ -77,9 +78,9 @@ pub fn round(b: &Body, seed: u64, at: DVec3, t: f64, fit: impl Fn(u8, i32, i32) 
         let (x, y) = (0.3 + 0.4 * rnd(), 0.3 + 0.4 * rnd());
         let (way, bend) = (rnd() * std::f64::consts::TAU, rnd() * 6.0);
         let walk = (age - 0.5) * life * 1.4 / CELL as f64;
-        let sway = 0.06 * (age * 9.0 + bend).sin();
+        let sway = 0.06 * (age * 9.0 + bend).sin_same();
         let c = |k: i32, v: f64| ((k as f64 + v) * CELL as f64).floor() as i32;
-        let (pi, pj) = ((x + walk * way.cos() - sway * way.sin()) * CELL as f64, (y + walk * way.sin() + sway * way.cos()) * CELL as f64);
+        let (pi, pj) = ((x + walk * way.cos_same() - sway * way.sin_same()) * CELL as f64, (y + walk * way.sin_same() + sway * way.cos_same()) * CELL as f64);
         let col = [c(ci, pi / CELL as f64), c(cj, pj / CELL as f64)];
         // (none past the face's edge)
         if col.iter().any(|&k| k < 0 || k >= b.n) {

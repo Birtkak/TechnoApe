@@ -944,7 +944,7 @@ impl Air {
             }
             let share = low as f64 / (low + d[2] as u64 + d[3] as u64) as f64;
             let tau = share * low as f64 * KG_PER_DIRT / self.area[c] as f64 * DUST_EXT;
-            let rate = (dt as f64 * (share / SETTLE_S + (tau / CLOT_TAU).powi(2) / CLOT_S)).min(0.5);
+            let rate = (dt as f64 * (share / SETTLE_S + (tau / CLOT_TAU).powi_same(2) / CLOT_S)).min(0.5);
             for (k, x) in d[..2].iter_mut().enumerate().filter(|(_, x)| **x > 0) {
                 let gone = *x as f64 * rate;
                 let mut h = (turn.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ ((c * LAYERS + k) as u64)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
