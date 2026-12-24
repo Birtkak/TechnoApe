@@ -37,8 +37,16 @@ pub enum Why {
     Done,
     /// A signal ([draft], `signal`) tells it to stand still: no trouble, it has done enough for now.
     Held,
-    /// A dynamo or a turbine that nothing turns (`Server::by_hand`: only the one looked at says so).
+    // The rest only the one looked at says (`Server::by_hand`): what a hand feeds or joins is no trouble of a factory's.
+    /// A dynamo, bellows or a pump on a line with no engine.
     NoTurn,
+    /// Metal to cast and no mould; `item`: too little of it, no use in this, not whole (a bucket part full).
+    NoMould,
+    More,
+    Wrong,
+    Part,
+    /// Too little oxygen for a fire.
+    NoAir,
 }
 
 impl Why {
@@ -78,6 +86,11 @@ impl Why {
             (Why::NoVent, _) => "Needs a hot vent within two blocks: follow the smoke in Europa's sea".into(),
             (Why::Done, _) => "Needs a new spot: nothing is left to dig here".into(),
             (Why::NoTurn, _) => "Needs turning: join its shaft to an engine".into(),
+            (Why::NoMould, _) => "Needs a mould to cast this in".into(),
+            (Why::More, i) => format!("Needs more {}", i.unwrap_or("of it")),
+            (Why::Wrong, i) => format!("Needs clearing: {} is no use in it", i.unwrap_or("what lies in it")),
+            (Why::Part, i) => format!("Needs a full {}", i.unwrap_or("one")),
+            (Why::NoAir, _) => "Needs air with more oxygen: nothing burns here".into(),
             (Why::Held, _) => "Waits: a switch tells it to stand still".into(),
         }
     }

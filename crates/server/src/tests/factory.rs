@@ -22,11 +22,32 @@ fn holding(put: &[(usize, &str, u16)]) -> Furnace {
     f
 }
 
+/// The shaft parts among `b` join their lines, as when a player sets them down.
+fn turn_with(s: &mut Server, b: &[Block]) {
+    let parts: Vec<(Block, u16)> = b.iter().map(|&b| (b, s.world.block(b))).collect();
+    s.note_shafts(&parts);
+}
+
+/// What makes power with no shaft of its own never asks for one, and what only a shaft turns never for a cable.
+#[test]
+fn only_what_a_shaft_turns_asks_for_turning() {
+    let (mut s, l) = server_with(1);
+    let on = [(0, 0, 0, "rectenna"), (3, 0, 0, "radioisotope generator"), (6, 0, 0, "flux mast"), (9, 0, 0, "bellows"), (12, 0, 0, "pump"), (0, 4, 0, "dynamo"), (1, 4, 0, "gearbox"), (2, 4, 0, "portable boiler")];
+    let b = machines_at(&mut s, &l[0], &on);
+    turn_with(&mut s, &b);
+    wait(&mut s, 1.0);
+    let why: Vec<_> = b[..5].iter().map(|b| s.stands_still(*b).map(|w| w.0)).collect();
+    assert_eq!(why, [None, None, None, Some(Why::NoTurn), Some(Why::NoTurn)]);
+    assert!(s.shafts.led(&s.world, b[7]) && !s.shafts.led(&s.world, b[3]), "a boiler leads its own line, bellows alone none");
+}
+
 /// Looked at, a fire a hand feeds says what to do next, a step at a time, and a dynamo nothing turns that it needs turning.
 #[test]
 fn a_first_fire_tells_the_next_step() {
     let (mut s, l) = server_with(1);
     let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "bloomery"), (3, 0, 0, "campfire"), (6, 0, 0, "dynamo"), (9, 0, 0, "portable boiler")]);
+    turn_with(&mut s, &b);
+    s.tick();
     let says = |s: &Server, k: usize| s.stands_still(b[k]).map(|(w, i)| w.needs((i != 0).then(|| ITEMS.name(i))));
     assert_eq!(says(&s, 0).as_deref(), Some("Needs something to work on"));
     assert_eq!(says(&s, 1).as_deref(), Some("Needs fuel"), "a campfire warms with nothing in it");
@@ -39,6 +60,15 @@ fn a_first_fire_tells_the_next_step() {
     assert_eq!(says(&s, 0).as_deref(), Some("Needs a hotter fire: burn charcoal"));
     put(&mut s, 0, holding(&[(IN, "bog iron", 5), (FUEL, "charcoal", 5)]));
     assert_eq!(says(&s, 0).as_deref(), Some("Needs lighting: use a bow drill on it"));
+    // (a log still burns: the charcoal under it comes next)
+    put(&mut s, 0, Furnace { burn: 100.0, flame: 1150.0, heat: 900.0, ..holding(&[(IN, "bog iron", 5), (FUEL, "charcoal", 5)]) });
+    assert_eq!(says(&s, 0), None);
+    put(&mut s, 0, holding(&[(IN, "iron pebble", 1), (FUEL, "charcoal", 5)]));
+    assert_eq!(says(&s, 0).as_deref(), Some("Needs more iron pebble"));
+    let mut cast = holding(&[(IN, "copper ingot", 2), (FUEL, "log", 5)]);
+    cast.slots[engine::furnace::CRUCIBLE] = Some(Stack::new(item("crucible"), 1));
+    put(&mut s, 1, cast);
+    assert_eq!(says(&s, 1).as_deref(), Some("Needs a mould to cast this in"));
     put(&mut s, 0, Furnace { burn: 100.0, flame: 1300.0, heat: 1300.0, ..holding(&[(IN, "bog iron", 5), (FUEL, "charcoal", 5)]) });
     assert_eq!(says(&s, 0), None, "at work");
 }

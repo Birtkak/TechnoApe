@@ -45,6 +45,17 @@ impl Shafts {
         self.busy.contains(&k)
     }
 
+    /// Whether an engine or a wheel is on the line of the part at `b`, turning it or not (yes too while the lines are being built again).
+    pub fn led(&self, world: &World, b: Block) -> bool {
+        let leads = |c: Block| SHAFTS.of(world.block(c)).is_some_and(|p| matches!(p.kind, Kind::Engine { .. } | Kind::Wheel { .. }));
+        self.nets.as_ref().is_none_or(|nets| nets.iter().find(|n| n.iter().any(|p| p.0 == b)).is_none_or(|n| n.iter().any(|p| leads(p.0))))
+    }
+
+    /// Whether bellows of the furnace `def` stand beside `b`, driven or not.
+    pub fn bellowed(&self, world: &World, def: &engine::recipes::FurnaceDef, b: Block) -> bool {
+        def.blast.is_some_and(|(by, _)| beside(b).into_iter().any(|n| world.block(n) == by))
+    }
+
     /// What blows the furnace `def` at `b`: the best share of its full rate of the bellows on its four sides.
     pub fn blast(&self, world: &World, def: &engine::recipes::FurnaceDef, b: Block) -> f32 {
         let Some((by, _)) = def.blast else { return 0.0 };

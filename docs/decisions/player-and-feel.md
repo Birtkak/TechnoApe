@@ -1152,7 +1152,12 @@ The developer: "every system to become more clear and concise that helps the pla
 - **Prospecting** answers on one card: an arrow that turns as you do, and the distance counted down as you walk; the choice of ore is as before (0600).
   The compass keeps the way as long as the card is followed, five minutes at most.
 - **A lift-off** speaks on its own panel only; those out of its hearing get one card.
-- Wire: `ToClient::Notice`, `ToClient::Needs`; PROTOCOL 0x7A_003B.
+- **The player's own body** (`vitals::Unwell`, `Harm::says`): hunger, cold, heat, bad air, radiation and a suit running empty each get a card before they hurt and
+  one as they turn deadly, not again within 30 s, and never a milder one over a deadly one.
+- **A tool too weak for a block** says so as the dig begins (`edit::wrong_tool`), before the block is lost for nothing.
+- **A fire a hand feeds** (a campfire, a bloomery) names its next step alone, in the order a hand puts it right: the ore, the fuel hot enough by name, the bellows, the light.
+- **The goal card** says where the thing is made ("In a bloomery") over the row of what it takes.
+- Wire: `ToClient::Notice`, `ToClient::Needs`, seven more `Why`s at its end; PROTOCOL 0x7A_0041.
 - Alternatives rejected: a new screen of messages (the developer wants one map and few screens); shorter chat lines (they still push away what players say).
 
 ### One map for all that is far away (ADR 0608, 2026-12-23)
