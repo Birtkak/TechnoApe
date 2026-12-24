@@ -1,5 +1,5 @@
 # Simple signals ([draft], `engine::signal`): an automatic switch on a chest and the machines it is linked to. A conveyor at turn 0 runs along +z.
-title = "Stop a line when a chest is full"
+title = "Stop when full"
 group = "Machines"
 of = ["automatic switch"]
 size = [4, 2, 7]
