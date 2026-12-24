@@ -406,7 +406,7 @@ fn wetted(world: &World, b: &Rigid) -> (f64, f64, DVec3) {
 }
 
 /// What the world does to an awake body in `h` seconds, contacts apart: its weight, the liquid it is in, a gas body's
-/// cloud tops.
+/// air.
 fn pull(b: &mut Rigid, world: &World, h: f64) {
     let g = world.gravity(b.pos);
     b.v += g * h;
@@ -419,16 +419,28 @@ fn pull(b: &mut Rigid, world: &World, h: f64) {
         let keep = 1.0 / (1.0 + LIQUID_DRAG * under * h);
         (b.v, b.w) = (b.v * keep, b.w * keep);
     }
-    // a gas body's cloud tops hold a loose stack up, as they hold a player (step 6a)
-    if b.loose.is_some() {
-        let body = &world.bodies[world.nearest(b.pos)];
-        let d = b.pos - body.centre;
-        let top = body.radius + b.sh().radius;
-        if body.gas && d.length() < top {
-            let up = d.normalize_or(DVec3::Z);
-            b.pos = body.centre + up * top;
-            b.v -= up * b.v.dot(up).min(0.0);
-        }
+    in_gas(b, world, h);
+}
+
+/// A gas body's air (deep.rs) brakes a loose stack that falls through it and carries it along; its floor holds it up.
+fn in_gas(b: &mut Rigid, world: &World, h: f64) {
+    if b.loose.is_none() {
+        return;
+    }
+    let i = world.nearest(b.pos);
+    let body = &world.bodies[i];
+    if !body.gas {
+        return;
+    }
+    if let Some(air) = world.deep_at(b.pos) {
+        b.v = air.brakes_stack(b.v, h);
+    }
+    let d = b.pos - body.centre;
+    let top = world.gas_floor(i) + b.sh().radius;
+    if d.length() < top {
+        let up = d.normalize_or(DVec3::Z);
+        b.pos = body.centre + up * top;
+        b.v -= up * b.v.dot(up).min(0.0);
     }
 }
 
@@ -784,6 +796,13 @@ impl Bodies {
         }
     }
 
+    /// Wakes every sleeping body within `r` m of `at`: the ground under them went without a block changed (a scar).
+    pub fn wake_round(&mut self, at: DVec3, r: f64) {
+        for b in self.list.iter_mut().filter(|b| b.asleep && b.pos.distance(at) < r) {
+            (b.asleep, b.idle, self.settled) = (false, 0.0, false);
+        }
+    }
+
     /// Wakes every sleeping body whose being in a liquid changed since it fell asleep (a flood came, its water
     /// drained). The server asks it once a second: it asks the water of every sleeping body.
     pub fn wake_wet(&mut self, world: &World) {
@@ -971,7 +990,7 @@ impl Bodies {
                 inside.insert((r.a, b));
             }
         }
-        // (a gas body's cloud tops move a stack before it is asked, `pull`)
+        // (a gas body's floor moves a stack before it is asked, `in_gas`)
         let gas = ground.world.bodies[ground.world.nearest(self.list[m[0]].pos)].gas;
         (touching > PACK || inside.len() > n, (!gas).then_some(raw))
     }
@@ -1188,7 +1207,7 @@ impl Bodies {
         let speed: Vec<f64> = self.list.iter().map(|b| if b.asleep { 0.0 } else { b.v.length() + b.w.length() * b.sh().radius }).collect();
         let densest = crate::fluids::FLUIDS.now().rows.iter().map(|f| f.density as f64).fold(0.0, f64::max);
         // What may speed a body up in the step, as distance: an overlap's push, a belt's top, gravity and a liquid's
-        // slope and lift; a sleeper moves only if struck. shortcut: a stack snapped onto a gas cloud top jumps
+        // slope and lift; a sleeper moves only if struck. shortcut: a stack snapped onto a gas body's floor jumps
         // unbounded; the next step's islands find the contact.
         let slack: Vec<f64> = self
             .list
@@ -1198,7 +1217,9 @@ impl Bodies {
                     return 0.0;
                 }
                 let lift = if b.loose.is_some() { densest * b.sh().volume * b.sh().inv_mass } else { 0.0 };
-                (MAX_PUSH + 1.2 * crate::belt::MOST + (2.0 + lift) * world.gravity(b.pos).length() * DT) * DT
+                // (a gas planet's air takes a stack along, at most to its own speed)
+                let wind = if b.loose.is_some() { world.deep_at(b.pos).map_or(0.0, |a| (a.vel - b.v).length()) } else { 0.0 };
+                (MAX_PUSH + 1.2 * crate::belt::MOST + (2.0 + lift) * world.gravity(b.pos).length() * DT + wind) * DT
             })
             .collect();
         let mut reach: Vec<f64> = (0..n).map(|i| speed[i] * DT + slack[i]).collect();
@@ -1884,18 +1905,7 @@ mod tests {
                         let keep = 1.0 / (1.0 + LIQUID_DRAG * under * h);
                         (b.v, b.w) = (b.v * keep, b.w * keep);
                     }
-                    // a gas body's cloud tops hold a loose stack up, as they hold a player (step 6a)
-                    if b.loose.is_some() {
-                        let bi = ground.world.nearest(b.pos);
-                        let body = &ground.world.bodies[bi];
-                        let d = b.pos - body.centre;
-                        let top = body.radius + b.sh().radius;
-                        if body.gas && d.length() < top {
-                            let up = d.normalize_or(DVec3::Z);
-                            b.pos = body.centre + up * top;
-                            b.v -= up * b.v.dot(up).min(0.0);
-                        }
-                    }
+                    in_gas(b, ground.world, h);
                 }
             }
             let mut raw = self.gather_ref(ground);

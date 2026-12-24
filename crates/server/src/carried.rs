@@ -1,4 +1,4 @@
-//! Small ships that stand on a huge one ([number at merge]): a ship too big to land has `docking clamp`s on its hull; a small ship picks it on the
+//! Small ships that stand on a huge one (ADR 0628): a ship too big to land has `docking clamp`s on its hull; a small ship picks it on the
 //! map as it does the station, comes in from above, is held on a clamp and goes wherever the huge one goes, its tanks filled from there. Jump,
 //! or another goal, takes it off again.
 //! shortcut: what stands on a huge ship weighs nothing for its engines, and on its way in a small one passes through whatever is there.

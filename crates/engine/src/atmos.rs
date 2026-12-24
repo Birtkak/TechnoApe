@@ -13,9 +13,19 @@ pub const K_PER_DOUBLING: f64 = 3.0;
 /// The share of a fuel's mass that is carbon, burnt to CO2. shortcut: dry wood's (about half) for every fuel; charcoal
 /// is nearer 0.9, a row's own share when fuels differ enough to matter.
 pub const FUEL_CARBON: f64 = 0.5;
+/// Game seconds of a real day's work in one: what smokes all day fouls the air at the day clock (`docs/design/reactive-world.md`,
+/// "Three clocks"), so a works' smoke is its real one times this. A wildfire is watched as it burns, at real speed: 1.
+pub const DAY_PACE: f64 = 86_400.0 / crate::sky::DAY;
+/// Grams of smoke a megajoule of burning wood gives, a wildfire's (Andreae 2019: 7 to 18 g of fine smoke a kg burnt).
+pub const WOOD_SMOKE: f64 = 0.5;
 const M_C: f64 = 0.012_011;
 /// Seconds between the server's `Totals` to everyone.
 pub const SEND_S: u64 = 5;
+
+/// kg of smoke from `joules` of a fuel that gives `g_mj` grams a megajoule (`recipes::Fuel::smoke`).
+pub fn smoke_kg(joules: f64, g_mj: f64) -> f64 {
+    joules * 1e-6 * g_mj * 1e-3
+}
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Atmos {

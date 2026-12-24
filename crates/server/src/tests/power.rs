@@ -1302,7 +1302,7 @@ fn a_bare_wire_leaks_in_rain_open_to_the_sky_and_not_under_a_roof() {
     s.world.set_block(Block { pos: b[4].pos + glam::IVec3::Z * 2, ..b[4] }, BLOCKS.id("stone"));
     wait(&mut s, 2.0);
     assert_eq!(s.leak_at(b[2]), 0.0, "no rain, no leak");
-    s.force = Some(engine::weather::Force { cover: 1.0, rain: 5.0, wind: 0.0, temp: None, snow: None });
+    s.force = Some(engine::weather::Force { cover: 1.0, rain: 5.0, wind: 0.0, temp: None, snow: None, fog: 0.0 });
     wait(&mut s, 3.0);
     let got: Vec<f64> = b[1..=5].iter().map(|c| s.leak_at(*c)).collect();
     eprintln!("in rain: {got:?} W");
@@ -1344,7 +1344,7 @@ fn wetness_coming_and_going_builds_the_graph_once() {
     put.push((7, 0, 0, "electric lamp"));
     let b = machines_at(&mut s, &l[0], &put);
     wait(&mut s, 2.0);
-    let rain = Some(engine::weather::Force { cover: 1.0, rain: 5.0, wind: 0.0, temp: None, snow: None });
+    let rain = Some(engine::weather::Force { cover: 1.0, rain: 5.0, wind: 0.0, temp: None, snow: None, fog: 0.0 });
     let built = s.elec.builds;
     s.force = rain;
     wait(&mut s, 1.0);
@@ -1367,7 +1367,7 @@ fn a_long_bare_run_in_rain_costs_what_perf_debt_says() {
     put.extend((0..19).map(|y| (1, y, 1, "bare wire")).filter(|c| c.1 % 2 == 1));
     put.push((0, 0, 1, "electric lamp"));
     let b = machines_at(&mut s, &l[0], &put);
-    s.force = Some(engine::weather::Force { cover: 1.0, rain: 5.0, wind: 0.0, temp: None, snow: None });
+    s.force = Some(engine::weather::Force { cover: 1.0, rain: 5.0, wind: 0.0, temp: None, snow: None, fog: 0.0 });
     wait(&mut s, 3.0);
     let wet = b.iter().filter(|c| s.leak_at(**c) > 0.0).count();
     let mut each = Vec::new();

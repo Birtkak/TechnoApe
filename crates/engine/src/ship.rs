@@ -145,7 +145,7 @@ static BY_ID: LazyLock<Vec<Option<u16>>> = LazyLock::new(|| (0..=u16::MAX).map(|
 /// The pad a ship is built on: what stands over its cells is the ship, and nothing beside it.
 pub const PAD: &str = "launch pad";
 pub static PAD_ID: LazyLock<u16> = LazyLock::new(|| BLOCKS.id(PAD));
-/// What a small ship stands on on a huge one's hull ([number at merge]).
+/// What a small ship stands on on a huge one's hull (ADR 0628).
 pub static CLAMP_ID: LazyLock<u16> = LazyLock::new(|| BLOCKS.id("docking clamp"));
 
 /// The chest that fills the tanks over the pad it stands beside with the fuel put into it.
@@ -340,7 +340,7 @@ pub enum Goal {
     Body(u16),
     Station,
     Via(u16),
-    /// A clamp on a huge ship ([number at merge], `server::carried`), by the last 14 bits of its body's number.
+    /// A clamp on a huge ship (ADR 0628, `server::carried`), by the last 14 bits of its body's number.
     Host(u16),
 }
 

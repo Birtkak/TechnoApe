@@ -71,7 +71,7 @@ fn foreign() -> HashMap<u16, BTreeSet<usize>> {
 }
 
 /// The pieces a formed multiblock is built of, by the item; None for any other block.
-fn pieces(block: u16) -> Option<Vec<(u16, f64)>> {
+pub fn pieces(block: u16) -> Option<Vec<(u16, f64)>> {
     let p = crate::multiblocks::formed(block)?;
     let mut v: Vec<(u16, f64)> = Vec::new();
     for (_, any) in p.cells(0) {
@@ -267,7 +267,7 @@ mod tests {
         let mut stuck = Vec::new();
         for (k, e) in path.iter().enumerate() {
             let late: HashSet<u16> = path[k + 1..].iter().flat_map(|e| named(e)).filter(|i| !path[..=k].iter().any(|e| named(e).contains(i))).collect();
-            grow(&mut have, &late);
+            grow(&mut have, &late, &foreign());
             let asks = named(e);
             if !asks.is_empty() && !asks.iter().any(|i| have.contains(i)) {
                 stuck.push(format!("{}: {:?}", e.name, asks.iter().map(|&i| lacks(i, &have, &late)).collect::<Vec<_>>()));
@@ -279,6 +279,18 @@ mod tests {
         }
     }
 
+    /// No recipe asks for a thing that cannot be had on any world.
+    #[test]
+    fn every_recipe_can_be_made_somewhere() {
+        // (what is found or made in another way than dug, by a recipe or in a fire)
+        let mut have: HashSet<u16> = ["berries", "cut block", "diamond", "iron pebble", "lead pebble", "raw fish", "space-grown crystal", "spent uranium rod", "tin pebble", "wheat grain"].map(id).into();
+        grow(&mut have, &HashSet::new(), &HashMap::new());
+        let rows = RECIPES.rows.iter().filter_map(|r| Some((&r.name, r.cells.iter().flatten().find(|any| !any.iter().any(|i| have.contains(i)))?[0])));
+        let works = RECIPES.works.iter().filter_map(|w| Some((&w.name, w.inputs().map(|i| i.0).chain(w.mould).chain(w.machine).find(|i| !have.contains(i) && pieces(*i).is_none())?)));
+        let bad: Vec<String> = rows.chain(works).map(|(n, i)| format!("{n} asks for {}", ITEMS.name(i))).collect();
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
     /// What of `i` is missing: each way to it, and what that way lacks.
     fn lacks(i: u16, have: &HashSet<u16>, late: &HashSet<u16>) -> String {
         let no = |v: &mut dyn Iterator<Item = u16>| v.filter(|x| !have.contains(x)).map(|x| ITEMS.name(x).to_string()).collect::<Vec<_>>().join(", ");
@@ -287,15 +299,16 @@ mod tests {
         format!("{}{} lacks [{}]", ITEMS.name(i), if late.contains(&i) { " (later)" } else { "" }, grid.chain(work).collect::<Vec<_>>().join(" | "))
     }
 
-    /// `have` and all that can be made of it, dug or found at home, without what is in `late`.
-    fn grow(have: &mut HashSet<u16>, late: &HashSet<u16>) {
-        let foreign = foreign();
+    /// `have` and all that can be made of it, dug or found, without what is in `late` or lies on a world of `foreign`.
+    fn grow(have: &mut HashSet<u16>, late: &HashSet<u16>, foreign: &HashMap<u16, BTreeSet<usize>>) {
         let made: HashSet<u16> = RECIPES.rows.iter().map(|r| r.out.0).chain(RECIPES.works.iter().flat_map(|w| w.outputs().map(|o| o.0))).collect();
+        let cast: Vec<&str> = crate::fluids::FLUIDS.rows.iter().filter(|f| f.name.starts_with("molten")).filter_map(|f| Some(f.freeze.as_ref()?.into.as_str())).collect();
         loop {
             let before = have.len();
             let had = |h: &HashSet<u16>, n: &str| h.contains(&id(n));
-            // the ground's: every block no recipe makes, with a tool that takes it
-            for d in BLOCKS.placeable().filter(|d| !made.contains(&d.id) && !foreign.contains_key(&d.id) && d.model.is_none() && !d.drops.is_some_and(|i| made.contains(&i))) {
+            // the ground's: every block no recipe makes, with a tool that takes it (a block a molten metal freezes into is no ground:
+            // the launch gantry took blocks of steel, which nothing makes)
+            for d in BLOCKS.placeable().filter(|d| !made.contains(&d.id) && !cast.contains(&d.name.as_str()) && !foreign.contains_key(&d.id) && d.model.is_none() && !d.drops.is_some_and(|i| made.contains(&i))) {
                 let tool = d.loose || d.tool.is_none() || have.iter().any(|t| ITEMS.get(*t).and_then(|t| t.tool.as_ref()).is_some_and(|t| t.kind == d.tool && t.grade >= d.grade));
                 if tool && !late.contains(&d.id) {
                     let (i, _) = crate::edit::yields(d.id).unwrap_or((d.rubble.or(d.drops).unwrap_or(d.id), 1));
@@ -337,7 +350,7 @@ mod tests {
                     }),
                 };
                 if place && w.mould.is_none_or(|m| have.contains(&m)) && w.inputs().all(|i| have.contains(&i.0)) {
-                    have.extend(w.outputs().map(|o| o.0).filter(|o| !late.contains(o)));
+                    have.extend(w.outputs().map(|o| o.0).chain(w.leaves).filter(|o| !late.contains(o)));
                 }
             }
             if have.len() == before {

@@ -1,4 +1,4 @@
-//! Client: the ship a yard's cranes build from a plan ([number at merge], `server::cranes`), seen through where it is still to go, and the robots that
+//! Client: the ship a yard's cranes build from a plan (ADR 0626, `server::cranes`), seen through where it is still to go, and the robots that
 //! carry its blocks to their places. The robots are drawn alone: the server says no more than which cells were set.
 use crate::fx::{self, FxGpu};
 use crate::piles::Lying;

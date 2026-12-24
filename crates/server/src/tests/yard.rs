@@ -163,7 +163,7 @@ fn the_cranes_build_a_ship_from_a_plan() {
     assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
 }
 
-/// A small ship stands on a huge one's docking clamp ([number at merge]): told why not without a clamp, there by itself from its map, down on the clamp nose to nose and no
+/// A small ship stands on a huge one's docking clamp (ADR 0628): told why not without a clamp, there by itself from its map, down on the clamp nose to nose and no
 /// cell in the hull, its tanks filled from the huge ship's, along with it to Luna, saved there, and off it and down to the ground.
 #[test]
 fn a_huge_ship_carries_a_small_one_to_luna() {

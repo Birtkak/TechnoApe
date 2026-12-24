@@ -1,4 +1,4 @@
-//! Server: a yard's cranes build a ship from a saved plan ([number at merge], over ADR 0616). A building plan used on a cockpit over the berth draws
+//! Server: a yard's cranes build a ship from a saved plan (ADR 0626, over ADR 0616). A building plan used on a cockpit over the berth draws
 //! that ship, however big; a drawn plan used on the yard lays its ship out in the berth, across the middle, where nothing stands; and the cranes
 //! put it down block by block from the lowest up, out of the yard's store, `Stage::cranes` a second and one more for each builder robot that lies in
 //! the store. What the store lacks the elevator brings by itself out of its hold, no more of it than the plan takes. In creative it costs nothing.

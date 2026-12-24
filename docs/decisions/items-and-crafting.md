@@ -2879,6 +2879,23 @@ workbench. Two rows that some grid could match are refused at load, arrangements
 Alternatives rejected: a `shapeless` flag a row (every new row would have to remember it).
 With it: a nugget stacks to 64 (was 16); plant fibre burns, half a tinder (1.4 MJ, 400 C).
 
+### A rover: one ready-made buggy, driven by its driver's client (ADR 0627, 2026-12-23)
+The developer said yes to "a small buggy, so you don't have to walk across Mars or Luna". The numbers and the shape are Claude's defaults, not judged yet.
+- **One item, no multiblock:** crafted, put down with the place button, taken up again with its battery as it was, its crate empty. Two seats (the driver
+  first), a crate of 27 slots on its back. It needs no air. `engine::rover` holds the driving and its numbers, `server::rovers` the rest.
+- **How it drives:** 15 m/s ahead, 5 back. It climbs a step of one block as a ramp (a smooth ramp in the world would need another terrain); two blocks stop
+  it, and so does lava. Its grip goes with the root of the pull, never under 0.45, so a moon is slippery but not ice; it hops 0.25 m at most off a ledge,
+  which is a longer flight on Luna.
+- **The driver's client drives** (`rover::step`, 60 a second) and tells the server 20 times a second, as the camera drone's pilot does: no lag at the wheel. The
+  server holds it to a rover's speed and to open cells and puts it back otherwise (`Seen::put`). One nobody drives is stepped by the server until it rests.
+- **Its battery is told in metres:** 12 km full. The panel on its roof fills it in 40 minutes of full sun, a `rover charger` (block 3490, 2 kW by wire) within
+  5 m in a minute and a half. An empty one crawls at 2.5 m/s, so nobody is stranded.
+- **In a ship** it stands lashed to the floor it was parked on from lift-off until the ship is blocks again; nobody rides it meanwhile.
+- **Saved** behind flag bit 3, a new tail (`RoverFile`, its crate with it, not among the chests). On the wire: `ToServer::Rover`, `ToClient::Rovers`, both last.
+Rejected: a rover built of blocks like a ship (no multiblocks for now, and a ship's body has no wheels); the server driving it by the keys (a tenth of a
+second late at the wheel); wheels with a rigid body's contacts (they catch on every block's edge).
+Open: rovers, players and animals pass through one another; no harm from a crash; its boxes cast no traced shadow.
+
 ## No longer holds
 - 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0559).
 - 0556's belt that fills or empties a chest it touches by itself: a funnel does (draft, 2026-12-23).
@@ -3141,7 +3158,7 @@ ships stay in orbit". Pods between pads (0577) stay possible. `server::yard` hol
 Rejected: ships built on the ground and lifted whole (the solver, and 0563's limits); a yard on the moving end past the balance height (it is flung outward).
 Open: a small ship carried by a huge one, which is the way down to a world; a second frame; two huge ships meeting. (Robots that build from a plan: the entry below.)
 
-### A yard's cranes build ships from plans (ADR [number at merge], 2026-12-24)
+### A yard's cranes build ships from plans (ADR 0626, 2026-12-24)
 The developer: "bots going around and placing and transporting stuff" in the yard, and plans for whole ships (0614). `server::cranes` holds the rules, `cranes` in
 `data/elevator.toml` the speed.
 - **The same two plans as on the ground.** A building plan used on a cockpit over the berth draws its ship, up to 65,536 blocks (4,096 on the ground); a drawn plan used on the
@@ -3160,7 +3177,7 @@ Rejected: ghosts in the world's grid as on the ground (a yard's cells are its bo
 robots' flights a second would be sent for a look).
 Open: the cranes drawn over the berth go on to and fro by the clock, not to the block they set.
 
-### Small ships stand on huge ones (ADR [number at merge], 2026-12-24)
+### Small ships stand on huge ones (ADR 0628, 2026-12-24)
 Huge ships stay in orbit (the developer, 2026-12-23), so without this their crew could not get down: the small ship had to fly to every world by itself, on its own tanks. `server::carried`.
 - **A `docking clamp`** (id 3315) on the hull is the place, one ship each; any number, up to 32 looked at. Only a ship too big to land carries, only one that lands is carried.
 - **Picked on the map like the station**, not flown by hand: `Goal::Host`, a third kind of goal, holds the last 14 bits of the huge ship's body number, over the bodies' and under the station's.
@@ -3170,7 +3187,7 @@ Huge ships stay in orbit (the developer, 2026-12-23), so without this their crew
 - **Fuel** comes out of the huge ship's tanks for the same kind of engines, down to a quarter, then out of its chests: one tanker fills the fleet.
 - **It leaves by a jump or by picking another goal**, never between two worlds: one on its way off as the huge ship sets out comes down again and stays, its goal dropped. While that ship is on its way its own
   tanks fill nobody. Who stands on the small ship is taken along by that one alone.
-- Saved behind flag bit 4, a new tail; the wire changes with the goal's new code only.
+- Saved behind flag bit 2, a new tail; the wire changes with the goal's new code only.
 Rejected: a hangar inside the hull (a door 6 m wide to fly through by hand, and blocks round a moving ship to hit); one body made of the two (65,000 cells copied at each landing).
 
 ### The yard's frame is solid (ADR [number at merge], 2026-12-24)

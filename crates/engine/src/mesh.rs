@@ -3,7 +3,8 @@
 //! Quad = 8 bytes: lo = x6 y6 z6 (w-1)5 (h-1)5 dir3, hi = block id's low 8 bits | ao8 << 8 | the id's high 4
 //! bits << 16 (`id_bits`, 12 bits in all, `blocks::IDS`): ambient occlusion at each
 //! corner, 2 bits (0 open .. 3 a corner shut in), corner (u, v) at bits 2 * (u + 2v) (ADR 0022); a joining
-//! block's face (lamps) has join4 << 24: the sides u-, u+, v-, v+ that meet the same block's open face (ADR 0085);
+//! block's face (lamps, casings) has join4 << 24: the sides u-, u+, v-, v+ that meet the same block's open face (ADR 0085), and
+//! corner4 << 20: the corners (u, v) at bits u + 2v whose two sides are joined and whose diagonal cell is not (level 0 only);
 //! a face of cracked rock has crack4 << 20: the sides u-, u+, v-, v+ that run along a crack (ADR 0094).
 use crate::world::{pidx, CS, P};
 
@@ -314,27 +315,31 @@ fn mesh_as(cells: &[u16; P * P * P], lattice: usize, cut: Cut, glass: bool, crac
                         let u = rows[v].trailing_zeros() as usize;
                         let m = mat(u, v, d);
                         let o = ao(u, v, d);
-                        // a joining block's face never merges: each knows its own sides
-                        let jm = is_in(joins_t, m);
+                        // a joining block's faces merge with those of the same sides alone (the middle of a wall). Not on
+                        // coarse levels, whose quads carry the leaves over them there; the shader draws it with no frame
+                        let jm = cutout && is_in(joins_t, m);
+                        let sides = |u: usize, v: usize| if jm { join_bits(raw.unwrap_or(cells), a, s, u, v, d, m, &hides) } else { 0 };
+                        let j = sides(u, v);
                         let ck = edges(u, v, d);
                         // a crack's edges win over a slope (both ride on bits 20-23)
                         let dr = if ck == 0 { drops(u, v, d) } else { 0 };
                         // a cutout block's face never merges either: each carries its own way to wood and its
                         // own fluff (ADR 0090); nor does a sloped one
-                        let merge = lattice > 1 && o == 0 && !jm && ck == 0 && dr == 0 && !(any_cut && is_in(cut_t, m));
+                        let merge = lattice > 1 && o == 0 && ck == 0 && dr == 0 && !(any_cut && is_in(cut_t, m));
                         // a merged quad has one occlusion per corner: only open faces merge
                         let open = |u: usize, v: usize| ao(u, v, d) == 0 && edges(u, v, d) == 0 && drops(u, v, d) == 0;
+                        let alike = |u: usize, v: usize| mat(u, v, d) == m && open(u, v) && sides(u, v) == j;
                         let mut w = 1;
                         if merge {
                             // never across a lattice line
-                            while u + w < 32 && !(u + w).is_multiple_of(lattice) && rows[v] >> (u + w) & 1 == 1 && mat(u + w, v, d) == m && open(u + w, v) {
+                            while u + w < 32 && !(u + w).is_multiple_of(lattice) && rows[v] >> (u + w) & 1 == 1 && alike(u + w, v) {
                                 w += 1;
                             }
                         }
                         let mask = (((1u64 << w) - 1) << u) as u32;
                         let mut h = 1;
                         if merge {
-                            while v + h < 32 && (v + h) % lattice != 0 && rows[v + h] & mask == mask && (u..u + w).all(|i| mat(i, v + h, d) == m && open(i, v + h)) {
+                            while v + h < 32 && (v + h) % lattice != 0 && rows[v + h] & mask == mask && (u..u + w).all(|i| alike(i, v + h)) {
                                 h += 1;
                             }
                         }
@@ -357,8 +362,8 @@ fn mesh_as(cells: &[u16; P * P * P], lattice: usize, cut: Cut, glass: bool, crac
                         } else {
                             dir
                         };
-                        // a joining block is never cutout nor bedded rock (`blocks::Registry::parse`): bits 24-27 are free
-                        let mut j = if jm { join_sides(raw.unwrap_or(cells), a, s, u, v, d, m, &hides) << 24 } else { 0 };
+                        // a joining block is never cutout nor bedded rock and does not fall (`blocks::Registry::parse`): bits 20-27 are free
+                        let mut j = j;
                         if g == 6 {
                             j |= twig_bits(root[match a { 0 => pidx(d + 1, u + 1, v + 1), 1 => pidx(v + 1, d + 1, u + 1), _ => pidx(u + 1, v + 1, d + 1) }], a) << 20;
                             // bit 25: it opens on air (the client's fluff grows there only)
@@ -538,11 +543,12 @@ fn twig_bits(r: u8, a: usize) -> u32 {
 }
 
 /// The sides of joining block `m`'s face at (u, v, d) of axis `a`, side `s` that meet the same block whose face
-/// there is drawn too (`hides`: the mesher's culling rule): u-, u+, v-, v+ as bits 0..3 (ADR 0085). Out of the mesher's loop: few blocks join.
+/// there is drawn too (`hides`: the mesher's culling rule): u-, u+, v-, v+ as bits 24-27 (ADR 0085); and the corners
+/// where a frame turns inward, both sides joined and the diagonal not, (u, v) at bits 20 + u + 2v. Out of the mesher's loop: few blocks join.
 #[cold]
 #[inline(never)]
 #[allow(clippy::too_many_arguments)]
-fn join_sides(cells: &[u16; P * P * P], a: usize, s: usize, u: usize, v: usize, d: usize, m: u16, hides: &dyn Fn(u16) -> bool) -> u32 {
+fn join_bits(cells: &[u16; P * P * P], a: usize, s: usize, u: usize, v: usize, d: usize, m: u16, hides: &dyn Fn(u16) -> bool) -> u32 {
     // padded coordinates: the face's cell is (u + 1, v + 1, d + 1), the cell in front of it fd
     let fd = if s == 0 { d + 2 } else { d };
     let cell = |u: usize, v: usize, d: usize| match a {
@@ -550,9 +556,11 @@ fn join_sides(cells: &[u16; P * P * P], a: usize, s: usize, u: usize, v: usize, 
         1 => cells[pidx(v, d, u)],
         _ => cells[pidx(u, v, d)],
     };
-    [(u, v + 1), (u + 2, v + 1), (u + 1, v), (u + 1, v + 2)].iter().enumerate()
-        .map(|(i, &(nu, nv))| ((cell(nu, nv, d + 1) == m && !hides(cell(nu, nv, fd))) as u32) << i)
-        .sum()
+    let same = |nu: usize, nv: usize| cell(nu, nv, d + 1) == m && !hides(cell(nu, nv, fd));
+    let on = [same(u, v + 1), same(u + 2, v + 1), same(u + 1, v), same(u + 1, v + 2)];
+    let sides: u32 = (0..4).map(|i| (on[i] as u32) << i).sum();
+    let corners: u32 = (0..4).map(|c| ((on[c & 1] && on[2 + (c >> 1)] && !same(u + 2 * (c & 1), v + 2 * (c >> 1))) as u32) << c).sum();
+    sides << 24 | corners << 20
 }
 
 #[cfg(test)]
@@ -777,7 +785,7 @@ mod tests {
     }
 
     /// ADR 0085: a joining block's face carries which in-plane neighbours are the same block with that face open (bits
-    /// 24-27: u-, u+, v-, v+), so the frame is drawn on the outer edge only; joining blocks never merge.
+    /// 24-27: u-, u+, v-, v+), so the frame is drawn on the outer edge only.
     #[test]
     fn lamps_know_their_neighbours_in_the_wall() {
         let b = &crate::blocks::BLOCKS;
@@ -789,7 +797,7 @@ mod tests {
         }
         c[pidx(8, 5, 5)] = stone;
         c[pidx(5, 5, 6)] = stone;
-        let m = mesh(&c, 8);
+        let m = mesh_cut(&c, 8, Cut::Shell, false);
         let mask = |cell: [usize; 3], dir: u32| {
             let q = m.quads.iter().find(|q| face_of(q).0 == cell && face_of(q).1 == dir).expect("face");
             q[1] >> 24
@@ -811,7 +819,7 @@ mod tests {
             c[pidx(10, y, 10)] = lamp;
         }
         c[pidx(9, 11, 10)] = glass;
-        let m = mesh_cut(&c, 8, Cut::Solid, true);
+        let m = mesh_cut(&c, 8, Cut::Shell, true);
         let mask = |cell: [usize; 3], dir: u32| {
             let q = m.quads.iter().find(|q| face_of(q).0 == cell && face_of(q).1 == dir).expect("face");
             q[1] >> 24
@@ -822,9 +830,45 @@ mod tests {
         // the same with the pane cleared by the skirts, held only by the cells before them
         let raw = c.clone();
         c[pidx(9, 11, 10)] = 0;
-        let m = mesh_cracked(&c, 8, Cut::Solid, true, None, &[], Some(&raw));
+        let m = mesh_cracked(&c, 8, Cut::Shell, true, None, &[], Some(&raw));
         let q = m.quads.iter().find(|q| face_of(q).0 == [9, 9, 9] && face_of(q).1 == 1).expect("face");
         assert_eq!(q[1] >> 24, 2);
+    }
+
+    /// A wall of casings with a notch: the frame's inner corner is told (bits 20-23) to the one face whose two sides are joined and
+    /// whose diagonal is open; the faces in the middle, all alike, are one quad; and the quads cover what one a face would. A coarse
+    /// level's carry none of it: its bits are the canopy's there (`leaves_onto`).
+    #[test]
+    fn a_wall_of_casings_turns_its_frame_inward_and_merges_its_middle() {
+        let casing = crate::blocks::BLOCKS.id("boiler casing");
+        let mut c = Box::new([0u16; P * P * P]);
+        // 6 by 6 on the lattice's first cell (x, z), one cell deep, without the one at x = 6, z = 6
+        for z in 1..7 {
+            for x in 1..7 {
+                c[pidx(x, 5, z)] = if (x, z) == (6, 6) { 0 } else { casing };
+            }
+        }
+        // each quad of the +y faces laid out cell by cell: (z, x) -> its bits
+        let faces = |m: &Mesh| {
+            let mut out = std::collections::BTreeMap::new();
+            for q in m.quads.iter().filter(|q| q[0] >> 28 & 7 == 2) {
+                for (w, h) in (0..=q[0] >> 18 & 31).flat_map(|w| (0..=q[0] >> 23 & 31).map(move |h| (w, h))) {
+                    assert_eq!(out.insert(((q[0] >> 12 & 63) + w, (q[0] & 63) + h), q[1] >> 20), None, "a face drawn twice");
+                }
+            }
+            out
+        };
+        let (one, merged) = (mesh_cut(&c, 1, Cut::Shell, false), mesh_cut(&c, 8, Cut::Shell, false));
+        assert_eq!(faces(&one), faces(&merged), "merged as one a face");
+        let f = faces(&one);
+        assert_eq!(f.len(), 35);
+        assert_eq!(f[&(4, 4)], 15 << 4 | 8, "the notch is over its u+ v+ corner");
+        assert_eq!(f[&(2, 2)], 15 << 4, "a middle one");
+        assert_eq!(f[&(0, 0)], (2 | 8) << 4, "the corner by the origin");
+        assert_eq!(f.values().filter(|b| **b & 15 != 0).count(), 1);
+        let n = |m: &Mesh| m.quads.iter().filter(|q| q[0] >> 28 & 7 == 2).count();
+        assert!(n(&one) == 35 && n(&merged) <= 14, "{} quads", n(&merged));
+        assert!(mesh(&c, 8).quads.iter().all(|q| q[1] >> 20 == 0), "a coarse level's");
     }
 
     /// ADR 0069: with cutout blocks a face is culled only against an opaque neighbour; without, the mesher is

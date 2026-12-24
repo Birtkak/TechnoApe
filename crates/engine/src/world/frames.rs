@@ -167,6 +167,7 @@ impl World {
             far: None,
             lazy,
             rigid: Default::default(),
+            quiet: Default::default(),
             fall_jobs: Vec::new(),
         }
     }
