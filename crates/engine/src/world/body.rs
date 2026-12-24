@@ -272,7 +272,15 @@ impl Body {
     /// against (`liquid::Ground::reach`), and for a river its flow per column of width, its surface's fall and the
     /// runoff it gathers. The sea is where no river or lake is, or where theirs would stand under it.
     pub fn water_at(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
-        let sea = self.sea_top(face, i, j).map(|s| (s, crate::liquid::SEA, None));
+        self.water_under(face, i, j, self.sea_level())
+    }
+    /// `water_at` with the sea at its rest, whatever its tide (`tide`): what the generated blocks go by (beds, sills, plants,
+    /// caves), so none changes as the sea moves.
+    pub fn rest_water_at(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
+        self.water_under(face, i, j, self.sea)
+    }
+    fn water_under(&self, face: u8, i: i32, j: i32, sea: Option<f64>) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
+        let sea = sea.filter(|_| !self.sea_gone(face, i, j)).map(|s| (s, crate::liquid::SEA, None));
         match self.land_water(face, i, j) {
             Some(w) if !sea.is_some_and(|s| s.0 >= w.0) => Some(w),
             _ => sea,
@@ -284,17 +292,17 @@ impl Body {
     }
     /// The sea's top over column (i, j), as a layer coordinate; None where none is generated.
     pub fn sea_top(&self, face: u8, i: i32, j: i32) -> Option<f64> {
-        let sea = self.sea?;
+        self.sea_level().filter(|_| !self.sea_gone(face, i, j))
+    }
+    /// Whether a strike keeps the sea out of column (i, j): its bowl, or its lava.
+    fn sea_gone(&self, face: u8, i: i32, j: i32) -> bool {
         let d = || self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5);
-        if self.scar_epoch() != 0 && (self.scar_dry(face, i, j) || self.lava_level(d()).is_some()) {
-            return None;
-        }
-        Some(sea)
+        self.sea.is_some() && self.struck() && (self.scar_dry(face, i, j) || self.lava_level(d()).is_some())
     }
     /// The sea a melt turned to lava over column (i, j) (ADR 0437): its level as a layer coordinate and how far it has
     /// cooled there; None where no melt took it or it has given it back. The caller asks whether its floor is under it.
     pub fn lava_sea(&self, face: u8, i: i32, j: i32) -> Option<(f64, u8)> {
-        if self.sea.is_none() || self.scar_epoch() == 0 {
+        if self.sea.is_none() || !self.struck() {
             return None;
         }
         // (the melt first: a scarred world with none asks no scar)
@@ -319,7 +327,7 @@ impl Body {
     }
     /// The highest level a melt's lava stands at now (`lava_level`), None where no melt holds any.
     pub fn lava_top(&self) -> Option<f64> {
-        let sea = self.sea.filter(|_| self.scar_epoch() != 0)?;
+        let sea = self.sea.filter(|_| self.struck())?;
         let v = self.melts.read().unwrap_or_else(|e| e.into_inner());
         v.iter().filter(|m| !m.done(self.radius)).map(|m| if m.is_whole(self.radius) { sea + LAVA_RISE } else { sea }).max_by(f64::total_cmp)
     }
@@ -338,7 +346,7 @@ impl Body {
     /// scar's middle decides for its whole bowl, its rim taken to hold the sea out; upgrade with the rim's lowest point
     /// against the sea.
     pub fn scar_dry(&self, face: u8, i: i32, j: i32) -> bool {
-        if self.scar_epoch() == 0 || self.sea.is_none() {
+        if !self.struck() || self.sea.is_none() {
             return false;
         }
         self.scars_offset(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5), true) < -1.0
@@ -427,7 +435,7 @@ impl Body {
     /// looked at; a lake at a seam may leak there.
     fn sill(&self, face: usize, i: i32, j: i32, h: f64) -> Option<(f64, bool)> {
         let b = self.baked.as_ref()?;
-        let wet = |i: i32, j: i32, h: f64| self.water_at(face as u8, i, j).filter(|w| w.0 > self.first_air(h) as f64);
+        let wet = |i: i32, j: i32, h: f64| self.rest_water_at(face as u8, i, j).filter(|w| w.0 > self.first_air(h) as f64);
         let (top, acct, _) = wet(i, j, h)?;
         if !b.map.lines.reaches.get(acct as usize).is_some_and(|r| r.lake) {
             return None;
@@ -475,7 +483,7 @@ impl Body {
         if (hi as f64) < h - (self.radius - SEA_DEPTH) + 1.0 {
             return None;
         }
-        if self.water_at(face as u8, i, j).is_some_and(|w| w.0 > self.first_air(h) as f64) {
+        if self.rest_water_at(face as u8, i, j).is_some_and(|w| w.0 > self.first_air(h) as f64) {
             return None;
         }
         for d in 1..=FACE_REACH {
@@ -599,7 +607,7 @@ impl Body {
     }
     /// The melt over unit direction `d`, the last strike's there; None where none melted it.
     pub fn melt(&self, d: DVec3) -> Option<Melt> {
-        if self.scar_epoch() == 0 {
+        if !self.struck() {
             return None;
         }
         let v = self.melts.read().unwrap_or_else(|e| e.into_inner());
@@ -615,7 +623,7 @@ impl Body {
     }
     /// How much of its whole surface still blazes (`Melt::blaze`), 0 on a planet never melted or gone cold.
     pub fn blaze(&self) -> f64 {
-        if self.scar_epoch() == 0 {
+        if !self.struck() {
             return 0.0;
         }
         self.melts.read().unwrap_or_else(|e| e.into_inner()).iter().map(|m| m.blaze(self.radius)).fold(0.0, f64::max)
@@ -676,6 +684,7 @@ impl Body {
         // before the scar in the new epoch; a part made before it is either dropped here or not kept, `heat_part`)
         // (what goes is freed after the locks: the frame thread's physics takes them per column. The heat, up to a million
         // columns, is taken whole rather than gone through)
+        self.tiles.struck.store(true, SeqCst);
         let _freed = {
             let mut m = self.tiles.map.lock().unwrap_or_else(|e| e.into_inner());
             self.tiles.epoch.fetch_add(1, SeqCst);
@@ -707,13 +716,17 @@ impl Body {
             std::mem::take(&mut *m)
         };
     }
+    /// Whether a scar or a melt was ever laid on it: none, the fast way.
+    pub(super) fn struck(&self) -> bool {
+        self.tiles.struck.load(std::sync::atomic::Ordering::SeqCst)
+    }
     /// The scars' epoch (`HeightCache::epoch`): read before making what a cache keeps, kept only if unchanged.
     pub(super) fn scar_epoch(&self) -> u64 {
         self.tiles.epoch.load(std::sync::atomic::Ordering::SeqCst)
     }
     /// What the scars add to the ground at unit direction `d`, m.
     pub fn scar_offset(&self, d: DVec3) -> f64 {
-        if self.scar_epoch() == 0 {
+        if !self.struck() {
             return 0.0;
         }
         self.scars_offset(d, false)
@@ -729,7 +742,7 @@ impl Body {
     /// Surface radius `h` at unit direction `d` with the scars on it, kept within the heights generation's
     /// early-outs know (`AMP` over and under the radius: a bowl no deeper).
     pub(super) fn scarred(&self, h: f64, d: DVec3) -> f64 {
-        if self.scar_epoch() == 0 {
+        if !self.struck() {
             return h;
         }
         (h + self.scar_offset(d)).clamp(self.radius - AMP + 8.0, self.radius + AMP - 8.0 - TALLEST as f64)
@@ -1125,7 +1138,7 @@ impl Body {
     fn bed(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, h: f64, biome: u8, ground: [u16; 3]) -> Option<[u16; 2]> {
         let [sand, clay, mud, gravel, dirt] = *BED;
         let soil = ground[1] == dirt;
-        let (top, reach, river) = self.water_at(face as u8, i.floor() as i32, j.floor() as i32)?;
+        let (top, reach, river) = self.rest_water_at(face as u8, i.floor() as i32, j.floor() as i32)?;
         let depth = self.layer_r(top) - h;
         if depth <= 0.0 {
             return None;
@@ -1217,7 +1230,7 @@ impl Body {
         }
         // nor in a river or a lake (W5)
         // (a lake's top is a whole layer: the cell at it is dry)
-        if self.water_at(face as u8, i, j).is_some_and(|w| (z as f64) < w.0) {
+        if self.rest_water_at(face as u8, i, j).is_some_and(|w| (z as f64) < w.0) {
             return None;
         }
         // nor in a volcano's crater, nor with its crown over it (a map of version 9 on): its lava lies in the gaps
@@ -1249,7 +1262,7 @@ impl Body {
         if p.trunk != 0 && p.radius >= 2 {
             let over = |di: i32, dj: i32| {
                 let (g, a, c) = fold(face, i + di, j + dj, self.n);
-                self.water_at(g as u8, a, c).is_some_and(|w| w.2.is_some())
+                self.rest_water_at(g as u8, a, c).is_some_and(|w| w.2.is_some())
             };
             let (r, s) = (p.radius, (p.radius * 7 + 5) / 10);
             for (di, dj) in [(r, 0), (-r, 0), (0, r), (0, -r), (s, s), (s, -s), (-s, s), (-s, -s)] {

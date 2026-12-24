@@ -675,7 +675,7 @@ pub fn prospect(w: &crate::world::World, body: u16, feet: DVec3, reach: f64, wan
         let d = o.distance_from(b, feet).max(least);
         let shallow = kind.shape.follows_ground();
         let (i, j) = (o.at.x as i32, o.at.y as i32);
-        let wet = shallow && b.water_at(o.face, i, j).is_some_and(|w| b.layer_r(w.0) > b.col_height(o.face, i, j));
+        let wet = shallow && b.rest_water_at(o.face, i, j).is_some_and(|w| b.layer_r(w.0) > b.col_height(o.face, i, j));
         if d <= reach {
             near.push((wet, d, shallow, o));
         }

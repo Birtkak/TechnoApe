@@ -20,7 +20,7 @@ impl Body {
             }
             if -depth > PLANT_TOP {
                 // (only a sheet of ice or crust on the sea is that far over its floor)
-                let sheet = self.lava_top().or(self.sea).is_some_and(|s| s.floor() as i32 == pos.z);
+                let sheet = self.lava_top().or(self.sea_level()).is_some_and(|s| s.floor() as i32 == pos.z);
                 return if sheet { self.ice_sheet(face as usize, pos.x, pos.y).map_or(AIR, |p| p.1) } else { AIR };
             }
             return self.col_plants(face, pos.x, pos.y).iter().find(|p| p.0 == pos.z).map_or(AIR, |p| p.1);
@@ -456,6 +456,9 @@ impl World {
         self.tally(b, m);
         let old = self.edits.entry(b.chunk()).or_default().insert(b.pos, m);
         self.touched.insert(b.chunk());
+        if let Some(w) = &mut self.weigh {
+            w.edited(b, old, Some(m), &self.cuts);
+        }
         if old.is_none() {
             self.edit_count += 1;
         }
@@ -515,6 +518,9 @@ impl World {
                         self.edits.remove(&k);
                     }
                     if old.is_some() {
+                        if let Some(w) = &mut self.weigh {
+                            w.edited(b, old, None, &self.cuts);
+                        }
                         self.touched.insert(k);
                         self.edit_count -= 1;
                         self.lights_rev += self.lights.remove(&b).is_some() as u64;

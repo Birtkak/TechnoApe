@@ -64,6 +64,9 @@ pub struct View {
     pub hash: u64,
     /// the job's wall time on its worker, ms (not in the hash)
     pub ms: f32,
+    /// What the open sea holds (`Air::sea`), units: read off the air as `aloft` is, not saved.
+    #[serde(skip)]
+    pub sea: i64,
 }
 
 impl View {
@@ -92,7 +95,7 @@ impl View {
         for v in &runoff {
             h = fnv(h, &v.to_le_bytes());
         }
-        View { t: a.t, theta, rain, cover, wind, aloft: Self::aloft(a), runoff, ledger: a.ledger(), hash: h, ms: 0.0 }
+        View { t: a.t, theta, rain, cover, wind, aloft: Self::aloft(a), runoff, ledger: a.ledger(), hash: h, ms: 0.0, sea: a.sea }
     }
 }
 
@@ -284,6 +287,8 @@ pub struct Weather {
     /// When a job lands, and (`Land::Ready`) the ticks jobs landed on since the caller last took them.
     pub landing: Land,
     pub landed: Vec<u64>,
+    /// How many jobs have landed since it was made or loaded.
+    pub landings: u64,
     grid: Grid,
     p: crate::bake::air::Params,
     job: Mutex<Option<Job>>,
@@ -319,6 +324,8 @@ pub struct Weather {
     carry: [f64; 2],
     /// Water units lofted from outside the grid (`loft_vapour`): `ledger` leaves them out, so it never changes.
     pub lofted: i128,
+    /// What the open sea held as the map was baked (`sea_gained`), units.
+    sea0: i64,
 }
 
 #[derive(Clone, Copy)]
@@ -359,7 +366,7 @@ impl Weather {
         let view = View::of(&a, vec![0; a.n], &vec![0; a.n], 0);
         let ledger = view.ledger;
         let (snow, has, humid, tau, low) = (snow_mm(&a), has(&a), humid(&a), tau(&a), a.surface_lows());
-        Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, ledger, snow, has, humid, heat: 0.0, greenhouse: 0.0, ash: 0.0, tau, low, lofts: Vec::new(), smoke: Default::default(), carry: [0.0; 2], lofted: 0 })
+        Ok(Weather { landing: Land::Due, landed: Vec::new(), landings: 0, grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, ledger, snow, has, humid, heat: 0.0, greenhouse: 0.0, ash: 0.0, tau, low, lofts: Vec::new(), smoke: Default::default(), carry: [0.0; 2], lofted: 0, sea0: c.state.sea })
     }
 
     /// The live air of a planet that is not the home, from its map's climate at world time `time`: its sun by its own `year`
@@ -431,6 +438,10 @@ impl Weather {
     /// `tick_owing` with the world's clock and snow, and in the water cycle the trade with its stored water at each landing
     /// (`liquid::Liquids::hand`, `take`, `own`): what the stored water gave the land goes into it, what the land ran into
     /// the stores the stored water owns is poured at their inlets, and the land is told which those are now.
+    /// The units the open sea has gained since its map was baked (negative: lost), as of the job last landed.
+    pub fn sea_gained(&self) -> i64 {
+        self.view.sea - self.sea0
+    }
     pub fn tick_world(&mut self, tick: u64, world: &mut crate::world::World) {
         let time = world.time;
         let mut owed = std::mem::take(&mut world.snow.owed);
@@ -454,6 +465,7 @@ impl Weather {
             let Some(Job::Idle(air)) = job.take() else { unreachable!() };
             // (its winds aloft are not saved: the job's air, which the save kept, gives them back)
             view.aloft = View::aloft(&air.air);
+            view.sea = air.air.sea;
             *job = Some(Job::Back { air, view, due: tick + left });
         }
         self
@@ -545,6 +557,7 @@ impl Weather {
             }
         };
         if ready.is_some() {
+            self.landings += 1;
             match &mut self.landing {
                 Land::Ready => self.landed.push(tick),
                 Land::Told(at) => {
@@ -587,6 +600,8 @@ impl Weather {
                 // the water cycle: the air and the land, less what the land handed the stored water (counted there)
                 self.ledger = sim.ledger();
             }
+            // (with what it was handed just now)
+            self.view.sea = sim.air.sea;
             *job = Some(Job::Idle(sim));
         }
         let Some(Job::Idle(mut sim)) = job.take() else { unreachable!("idle by now") };

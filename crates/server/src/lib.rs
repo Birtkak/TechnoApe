@@ -95,6 +95,8 @@ mod cranes;
 mod starts;
 mod lightning;
 mod vents;
+mod tide;
+mod weight;
 pub use replay::*;
 
 /// Hash checkpoints in a recording: one a second.
@@ -837,6 +839,8 @@ pub struct Server {
     pub atmos: Vec<Option<engine::atmos::Atmos>>,
     /// Each body's map's seas and lakes, m^3, once counted (`totals`; not saved).
     sea_m3: Vec<Option<f64>>,
+    /// The home's sea as it follows its water; None in a world whose sea keeps its level.
+    tide: Option<tide::Tide>,
     /// Each warm furnace's heat as everyone was last told it (`ToClient::Heats`), C in `net::HEAT_STEP`s.
     heats: BTreeMap<PileKey, u16>,
     /// The gas near the ground (ADR 0254), the lava surfaces near players that heat it (ADR 0257: the place over

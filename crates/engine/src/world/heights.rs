@@ -358,7 +358,7 @@ impl Body {
     /// The ground (`material`) of level-0 column (i, j) of a face: from its cached tile, else computed.
     /// `height`: the column's surface radius when the caller has it (`col_height`'s, to the bit).
     pub fn col_ground(&self, face: u8, i: i32, j: i32, height: Option<f64>) -> [u16; 3] {
-        if self.baked.is_none() && self.scar_epoch() == 0 {
+        if self.baked.is_none() && !self.struck() {
             return self.ground;
         }
         let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
@@ -402,7 +402,7 @@ impl Body {
     /// The radius of the surface over direction d: the ground, or the sea over it.
     pub fn top(&self, d: DVec3) -> f64 {
         let h = self.height(d);
-        self.lava_top().or(self.sea).or(self.lakes.map(|l| l.0)).map_or(h, |s| h.max(self.layer_r(s)))
+        self.lava_top().or(self.sea_level()).or(self.lakes.map(|l| l.0)).map_or(h, |s| h.max(self.layer_r(s)))
     }
     /// Root chunks per face edge.
     pub fn roots(&self) -> i32 {
@@ -426,7 +426,7 @@ impl Body {
         n
     }
 
-    /// Metres point `p` is over the sea level (none on a body without a sea).
+    /// Metres point `p` is over the sea level at rest, the air's own zero (none on a body without a sea).
     pub fn over_sea(&self, p: DVec3) -> Option<f64> {
         Some((p - self.centre).length() - self.layer_r(self.sea?))
     }
@@ -635,11 +635,11 @@ impl Body {
                 let d = if (f, fi, fj) == (face, ci, cj) && self.warp == 0.0 { self.dir_tan(face, ta[u], tb[v]) } else { self.dir(f, (fi as f64 + 0.5) * s, (fj as f64 + 0.5) * s) };
                 let hv = self.height_at(f, (fi as f64 + 0.5) * s, (fj as f64 + 0.5) * s, d, level);
                 // (the middle's water throws the cover away: a sea's cells take no points)
-                let water = if cover && self.baked.is_some() { self.water_at(f as u8, (fi << level) + q / 2, (fj << level) + q / 2) } else { None };
+                let (land, water) = if cover && self.baked.is_some() { let (i, j) = ((fi << level) + q / 2, (fj << level) + q / 2); (self.land_water(f as u8, i, j), self.rest_water_at(f as u8, i, j)) } else { (None, None) };
                 let wet = water.is_some_and(|w| w.0 > self.layer_of(hv));
                 // (`river_quads` reads them, up to level 6)
                 if cover && level <= 6 && (0..nl).contains(&ci) && (0..nl).contains(&cj) {
-                    levels[u + v * P] = water.filter(|w| w.1 != crate::liquid::SEA).map(|w| w.0);
+                    levels[u + v * P] = land.map(|w| w.0);
                 }
                 laid[u + v * P] = !wet && inside(ci) && inside(cj);
                 cols.push((f, fi, fj, d, hv, wet));
@@ -795,7 +795,7 @@ impl Body {
                         if let Some((z, m)) = tops.max_by_key(|o| o.0) {
                             let top = self.layer_r(z as f64 + 1.0);
                             // not where the coarse column's middle is under water: a lakeside crown would hide the lake
-                            let wet = self.water_at(f as u8, (fi << level) + q / 2, (fj << level) + q / 2).is_some_and(|w| w.0 > self.layer_of(hv));
+                            let wet = self.rest_water_at(f as u8, (fi << level) + q / 2, (fj << level) + q / 2).is_some_and(|w| w.0 > self.layer_of(hv));
                             if top > hv && !wet && level >= FLAT_CANOPY {
                                 // a crown is lower than these cells are tall: raised, each column rounded to a
                                 // cell over its ground or none, and a forest was a field of lone cubes from orbit

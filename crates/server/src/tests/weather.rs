@@ -165,7 +165,9 @@ fn poured_lavas_heat_survives_a_save_and_water_alone_writes_the_bytes_it_did() {
             assert!(snap.ground != save::GroundTail::default(), "the dug hole's water touched the aquifer");
             // (and its stored columns' generated shares, the tail after it: kept so a load counts the water as it was)
             assert_eq!(snap.gens.len(), snap.water.len(), "a generated share a stored column");
-            let snap = Save { ground: Default::default(), gens: Vec::new(), land: None, ..snap };
+            // (and what the hole's blocks weighed, a tail of its own)
+            assert_eq!(snap.weight.1.len(), 3, "the three dug cells wait to be weighed");
+            let snap = Save { ground: Default::default(), gens: Vec::new(), land: None, weight: Default::default(), ..snap };
             assert!(snap.heat == save::Heat::default() && snap.to_bytes() == postcard::to_allocvec(&snap).unwrap(), "water alone: the layout's bytes");
             continue;
         }

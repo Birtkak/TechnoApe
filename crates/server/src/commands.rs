@@ -1035,6 +1035,7 @@ impl Server {
                     _ => format!("not a heat: {v}\nusage: /heat <K>, -100 to 100"),
                 },
             },
+            Some("sea") => self.sea_command(w.get(1).copied()),
             Some("dust") => {
                 let at = (self.clients[i].phys.pos - self.world.bodies[0].centre).normalize_or(DVec3::Z);
                 let num = |k: usize, or: f64| w.get(k).map_or(Some(or), |v| v.parse::<f64>().ok().filter(|x| x.is_finite() && *x > 0.0));
@@ -1558,7 +1559,8 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
     /// of that column (`phys::open_ground`). The spawn as made is the same point as ever, to the bit.
     pub(super) fn spawn(&self) -> DVec3 {
         let at = self.world.bodies[0].spawn_point();
-        if phys::blocked(&self.world, at) { phys::open_ground(&self.world, at).unwrap_or(at) } else { at }
+        // (and where the sea has risen over it, on the water)
+        if phys::blocked(&self.world, at) || self.world.bodies[0].tide() > 0 && self.world.water_surface(at).is_some() { phys::open_ground(&self.world, at).unwrap_or(at) } else { at }
     }
 
     /// The server's clock in seconds: ticks, so a replay decides as the run did.

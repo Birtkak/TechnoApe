@@ -81,6 +81,8 @@ impl Server {
             landed = std::mem::take(&mut w.landed);
             self.send_sky();
         }
+        self.follow_sea();
+        self.weigh();
         let landed_of = self.skies_tick();
         self.show_airs();
         lap.mark("weather");
@@ -144,6 +146,10 @@ impl Server {
             let scars: Vec<(u16, engine::world::Scar)> = (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect();
             if !scars.is_empty() {
                 link.send(ToClient::Scars(scars));
+            }
+            self.masses_now().into_iter().for_each(|m| link.send(m));
+            for (i, b) in self.world.bodies.iter().enumerate().filter(|(_, b)| b.tide() != 0) {
+                link.send(ToClient::Tide { body: i as u16, steps: b.tide() });
             }
             if !self.findings.is_empty() {
                 link.send(ToClient::Findings(self.findings.clone()));

@@ -697,9 +697,11 @@ impl Streamer {
     fn in_band(&self, world: &World, k: Key) -> bool {
         let s = k.span();
         let b = &world.bodies[k.body as usize];
+        // (the ceiling is over the sea at rest)
+        let risen = if b.tide() > 0 { b.sea_level().map_or(i32::MIN, |l| l.ceil() as i32 + 1) } else { i32::MIN };
         k.pos.z * s < b.layers
             && (k.pos.z + 1) * s > 0
-            && (!self.ceiling || k.pos.z * s - (1 << k.level) <= b.ceiling().layer(k.face, k.level, k.pos.x, k.pos.y) || self.edited.contains(&k))
+            && (!self.ceiling || k.pos.z * s - (1 << k.level) <= b.ceiling().layer(k.face, k.level, k.pos.x, k.pos.y).max(risen) || self.edited.contains(&k))
     }
 
     /// `edited` made again if the edited chunks changed since.
@@ -1501,6 +1503,24 @@ impl Streamer {
         self.behind = true;
         for (k, sl) in self.slots.iter_mut().filter(|(k, _)| k.body == body) {
             if *asked.entry((k.level, k.pos.z)).or_insert_with(|| b.turns_in(m, was, k.base().z, k.base().z + k.span())) {
+                sl.want_v += 1;
+                self.touched.push(k);
+            }
+        }
+    }
+
+    /// Body `body`'s sea went from layer coordinate `was` to `now`: past a layer's edge the chunks round both get a new version (which columns
+    /// it covers is settled a layer at a time, `level_quads`; within one the shader lays the surface at its level).
+    pub fn touch_sea(&mut self, body: u16, was: f64, now: f64) {
+        let (lo, hi) = (was.min(now).floor() as i32, was.max(now).floor() as i32);
+        if lo == hi {
+            return;
+        }
+        self.behind = true;
+        for (k, sl) in self.slots.iter_mut().filter(|(k, _)| k.body == body) {
+            // (a cell more each way: the ice lies in the level's layer, and a chunk pads by a cell)
+            let (s, z) = (1i32 << k.level, k.base().z);
+            if z - s <= hi && z + k.span() + s > lo {
                 sl.want_v += 1;
                 self.touched.push(k);
             }

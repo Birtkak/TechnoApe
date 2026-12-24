@@ -54,6 +54,8 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Weather: storm", "/weather storm"),
     ("Weather: snow", "/weather snow"),
     ("Weather: the air's own again", "/weather auto"),
+    ("Sea: it rises 3 m", "/sea 3"),
+    ("Sea: back to where it stood", "/sea 0"),
     ("Dust: the sky over you goes dark", "/dust 1e7"),
     ("Fire: what burns within 8 m is set alight", "/ignite 8"),
     ("Give: dev laser", "/give dev laser 1"),
@@ -4455,7 +4457,7 @@ mod complete_tests {
         assert!(c.contains(&"boar".to_string()) && c.contains(&"ape".to_string()), "{c:?}");
         let f = |l: &str| complete_with(l, &s, &c);
         // the commands themselves, the engine's one list (/help's)
-        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "sign".into(), "structure".into(), "start".into(), "spawn".into(), "shiphit".into()]));
+        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "sign".into(), "structure".into(), "start".into(), "spawn".into(), "sea".into(), "shiphit".into()]));
         assert!(f("/").1.contains(&"spawn".to_string()) && f("/").1.contains(&"time".to_string()));
         assert_eq!(f("/structure "), (11, s.clone()));
         assert_eq!(f("/structure b"), (11, vec!["boulder".to_string(), "bush".into()]));

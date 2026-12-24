@@ -284,6 +284,12 @@ pub(crate) struct App {
     pub(crate) worn: std::collections::BTreeMap<u32, String>,
     /// F10 row's look up to sight (radians) and ask time; kept if the teleport lands within `play::SIGHT_S`.
     pub(crate) sight_pitch: Option<(f64, std::time::Instant)>,
+    /// Each body's sea as last told and laid here (`ToClient::Tide`): a singleplayer server has moved the body itself already.
+    pub(crate) tides: std::collections::BTreeMap<u16, i32>,
+    /// Its bodies are the server's own, on a thread of this process (`World::fresh`).
+    pub(crate) own_server: bool,
+    /// The water mesh's tiles still to be laid at a new sea level, a few a frame.
+    pub(crate) resea: Vec<engine::liquid::Col>,
     /// The melted ground by body as last told, so what is meshed again (`ToClient::Melts`).
     pub(crate) melted: Vec<(u16, engine::world::Melt)>,
     /// Puffs of the fire front laid so far (`fire_front`): where the next one goes.
