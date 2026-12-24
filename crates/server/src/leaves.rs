@@ -18,7 +18,7 @@ pub(super) const FRUIT_S: f64 = 2.0 * engine::sky::DAY;
 /// The mean seconds a berry bush or mushroom picked (`clutter::Row::soon`) takes to be back (a taste default: as fruit).
 pub(super) const FORAGE_S: f64 = FRUIT_S;
 /// The most picked places asked for what grows there in one look: each may build a height tile.
-const FORAGE_ASKED: usize = 16;
+const FORAGE_ASKED: usize = 8;
 /// Fruit waits out air colder than this, C.
 const FRUIT_AIR: f64 = 5.0;
 /// How far `/grow` alone reaches for saplings, m.
@@ -226,9 +226,11 @@ impl Server {
     pub(super) fn regrow(&mut self, passed: u64) {
         let now = self.tick0.wrapping_add(self.tick);
         let share = (engine::farm::EVERY_S * passed as f64 / FORAGE_S).min(1.0);
-        // (the roll first: what grows there is the dear question; what a long skip leaves unasked rolls again)
-        let asked: Vec<Block> = self.taken.keys().map(|k| unkey(*k)).filter(|b| engine::farm::roll(self.seed as u64, *b, now) < share).take(FORAGE_ASKED).collect();
-        for b in asked {
+        // (the roll first: what grows there is the dear question; under a warp the lowest rolls are asked, any place's turn alike)
+        let mut asked: Vec<(f64, Block)> = self.taken.keys().map(|k| unkey(*k)).map(|b| (engine::farm::roll(self.seed as u64, b, now), b)).filter(|a| a.0 < share).collect();
+        asked.sort_by(|a, b| a.0.total_cmp(&b.0));
+        asked.truncate(FORAGE_ASKED);
+        for (_, b) in asked {
             if engine::clutter::pickup_at(&self.world, b, self.world.time).is_some_and(|t| engine::clutter::CLUTTER[t.row].soon) {
                 self.taken.remove(&key(b));
                 self.taken_changed.push((b, engine::clutter::BACK));
