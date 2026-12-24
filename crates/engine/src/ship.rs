@@ -700,7 +700,7 @@ pub enum What {
     Flies,
     Docked,
     Station,
-    /// A dock's camera drone ([draft], `drone`): its battery, percent in steps of five, and whether it hangs over its dock.
+    /// A dock's camera drone (ADR 0658, `drone`): its battery, percent in steps of five, and whether it hangs over its dock.
     Drone { battery: u8, home: bool },
 }
 

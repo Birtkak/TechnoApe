@@ -1,4 +1,4 @@
-//! [draft] Mission control on the map (`server::launches`): what a player is told of the gantries, and who may set one.
+//! ADR 0657: Mission control on the map (`server::launches`): what a player is told of the gantries, and who may set one.
 use super::space::{fill, pad, put, secs};
 use super::*;
 use engine::launches::{Can, Overview, Set, State, BRIEF};

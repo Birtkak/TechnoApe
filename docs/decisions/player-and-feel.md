@@ -1164,19 +1164,19 @@ view of the map or a card on it, not a screen of their own.
 
 Mission control followed as a view of its own, below; cargo routes and drones came with it.
 
-### Mission control is a view of the map ([draft], 2026-12-24)
+### Mission control is a view of the map (ADR 0657, 2026-12-24)
 
 One of the later steps the developer said yes to. The map has a sixth view, **Launches**: every launch gantry with its state, what flies, the satellites
 (moved here from Travel), the landing pads and the station. Mission control's own window is gone; using the block opens the map here with its gantry picked. The panel
 of the same text stays on the screens of instruments placed beside it.
 
-- **A gantry is set on its card**: another world, picked from a list of only those in reach with their time and fuel (some 37 worlds, so no button that steps
+- **A gantry is set on its card**: another world, picked from a list of only those in reach, the nearest in time first, a moon with its planet's name (37 worlds, so no button that steps
   through them), the satellite's orbit, launch now. A planned orbit is drawn on the globe while its gantry is picked.
 - **Who may set it**: a player at a lit mission control within 96 m of the gantry, or from anywhere with a relay satellite over that world. This is the rule
   of the first step ("the map only looks at machines until a relay satellite"). The card says which of these is missing.
 - What a gantry lacks is a line each, at most four and 40 letters.
 - The view shows once a gantry stands, something flies or in creative; the map asks once as it opens. Server `launches.rs`, once a second to whoever looks; client
-  `launches.rs`; `ToServer::Launches`, `ToServer::Gantry`, `ToClient::Launches`. PROTOCOL 0x7A_0039. It replaces the
+  `launches.rs`; `ToServer::Launches`, `ToServer::Gantry`, `ToClient::Launches`. PROTOCOL 0x7A_0037. It replaces the
   buttons of 0578 and 0611 (`ToServer::Choose`), not what they set.
 - **Left out of the map**, still on the screens beside mission control: each satellite's own height and time left (the card says when the first of a kind
   runs out) and the speeds along an orbit.
@@ -1186,7 +1186,7 @@ of the same text stays on the screens of instruments placed beside it.
   draws a dotted line for each pair of worlds with a route, amber when all of its routes are held up, and what flies as a dot along it.
   `<save>.space` version 6: the gantries stopped and the pads picked come last; older ones still read.
 
-### A camera drone is found and looked through from the map ([draft], 2026-12-24)
+### A camera drone is found and looked through from the map (ADR 0658, 2026-12-24)
 
 The last of the approved map steps. The Land view lists every camera drone under its world with its battery and who uses it. **Look through it** on its card gives its view:
 at a drone console with power in reach, or from anywhere with a relay satellite over the drone's world, the rule of mission control. Without

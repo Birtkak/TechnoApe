@@ -469,7 +469,10 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
-                Recv::Msg(ToClient::Tethers(v)) => self.models.tethers.told(v, std::time::Instant::now()),
+                Recv::Msg(ToClient::Tethers(v)) => {
+                    self.world.set_frames(&v);
+                    self.models.tethers.told(v, std::time::Instant::now());
+                }
                 Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),
                 // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
                 Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),

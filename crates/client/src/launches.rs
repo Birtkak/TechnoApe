@@ -1,4 +1,4 @@
-//! Mission control on the map ([draft], the developer, 2026-12-23: one screen, so that players need no ten; `engine::launches`): the Launches view
+//! Mission control on the map (ADR 0657, the developer, 2026-12-23: one screen, so that players need no ten; `engine::launches`): the Launches view
 //! has every launch gantry, what flies and the satellites; a card says what a gantry lacks and sets where it flies. A mission control
 //! used in the world opens the map here, on its own gantry.
 use crate::app::App;
@@ -330,7 +330,7 @@ impl App {
         goals.sort_by(|a, b| a.secs.total_cmp(&b.secs));
         Some(goals.into_iter().map(|to| {
             let b = to.to as usize;
-            let note = if to.to == g.to { ("now".into(), hud::CYAN) } else { (format!("{}, {} fuel", ways::clock(to.secs), to.fuel), GREY) };
+            let note = if to.to == g.to { ("now".into(), hud::CYAN) } else { (ways::clock(to.secs), GREY) };
             Row { pick: Pick::World(b), name: far_name(&self.world, b), note, icon: None, depth: 0, at: None }
         }).collect())
     }
@@ -432,9 +432,32 @@ impl App {
     }
 }
 
+/// World `b`'s name in a list of all worlds: a moon's with its planet's, so that nobody has to know where Dione is.
+fn far_name(w: &World, b: usize) -> String {
+    let b = &w.bodies[b];
+    match w.bodies.get(b.parent) {
+        Some(p) => format!("{} ({})", b.name, p.name),
+        None => b.name.clone(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every world has its own name in the list of destinations, moons with their planet's, short enough for its row beside the longest trip.
+    #[test]
+    fn every_destination_is_told_apart_and_fits_its_row() {
+        let w = World::new(768, 64, 1);
+        let names: Vec<String> = (0..w.bodies.len()).map(|b| far_name(&w, b)).collect();
+        assert!(names.iter().any(|n| n == "Luna (Terra)") && names.iter().any(|n| n == "Mars"));
+        assert_eq!(names.iter().collect::<std::collections::BTreeSet<_>>().len(), names.len());
+        for n in &names {
+            // (the list in a narrow window is 336 wide, its row's edges 24 and the gap 8)
+            assert!(hud::text_width(n) + hud::text_width("33:00") <= 336.0 - 32.0, "{n}");
+        }
+    }
+
     use crate::places::{self, BRIEF, Shown};
     use engine::launches::Route;
 

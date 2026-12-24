@@ -1,4 +1,4 @@
-//! Mission control on the map ([draft], the developer, 2026-12-23: one screen, so that players need no ten): every launch gantry with what it holds, lacks
+//! Mission control on the map (ADR 0657, the developer, 2026-12-23: one screen, so that players need no ten): every launch gantry with what it holds, lacks
 //! and flies to, and every flight under way. The server works it out once a second for whoever has the view open (`ToClient::Launches`).
 use crate::orbit::{Does, Sat, Shape};
 use crate::world::Block;

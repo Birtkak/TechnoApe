@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0039;
+pub const PROTOCOL: u32 = 0x7A_0037;
 
 impl ToServer {
     /// This build's first message.
@@ -200,7 +200,7 @@ pub enum ToServer {
     /// The pilot picks the place where the autopilot comes down (ADR 0641, `site`): on a body by its row, `dir` from its middle. Flies there with `go`, else
     /// it asks what that takes (`ToClient::Site`).
     Land { body: u16, dir: [f64; 3], go: bool },
-    /// The map's Launches view opens, with the gantry looked at, or closes ([draft], `launches`): answered by `ToClient::Launches`, then once a second.
+    /// The map's Launches view opens, with the gantry looked at, or closes (ADR 0657, `launches`): answered by `ToClient::Launches`, then once a second.
     Launches { open: bool, at: Option<Block> },
     /// Something set at a launch gantry from there. Last variant.
     Gantry(Block, crate::launches::Set),

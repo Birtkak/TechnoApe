@@ -161,6 +161,7 @@ impl World {
             models: FxMap::default(),
             cuts: Default::default(),
             lines: Default::default(),
+            frames: Default::default(),
             fires: Default::default(),
             gases: Vec::new(),
             warm_air: Default::default(),

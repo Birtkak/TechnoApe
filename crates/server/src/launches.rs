@@ -1,4 +1,4 @@
-//! Server: mission control on the map ([draft], `engine::launches`, the developer, 2026-12-23): what every gantry holds, lacks and flies to, told once a second
+//! Server: mission control on the map (ADR 0657, `engine::launches`, the developer, 2026-12-23): what every gantry holds, lacks and flies to, told once a second
 //! to whoever looks, and set from there: by a player at a lit mission control beside it, or from anywhere once a relay satellite flies over its world.
 use super::*;
 use crate::space::{Ready, CONTROL_M, WAIT_S};
