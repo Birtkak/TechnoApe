@@ -5180,6 +5180,7 @@ pattern = "plain"
 [[block]]
 id = 779
 name = "vent fan"
+decor = true
 model = "vent fan"
 see = "cutout"
 turns = [780, 781, 782]

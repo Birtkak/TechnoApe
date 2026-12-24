@@ -2673,7 +2673,8 @@ age = "electric"
 title = "Heat and fresh air"
 question = "It freezes at night, and smoke hangs under the roof."
 text = "An electric heater warms the room it stands in, 2000 W. A vent fan set in a wall blows the air behind it out of its front, smoke and heat too, 200 W. Cable them in."
-known_by = ["have:electric heater", "have:vent fan"]
+known_by = ["have:electric heater"]
+explains = ["vent fan"]
 group = "machines"
 
 [[entry]]
