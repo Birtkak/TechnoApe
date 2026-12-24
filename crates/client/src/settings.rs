@@ -207,9 +207,25 @@ impl Bind {
                     "CapsLock" => "Caps Lock".into(),
                     "BracketLeft" => "[".into(),
                     "BracketRight" => "]".into(),
-                    _ => match n.strip_prefix("Arrow") {
-                        Some(way) => format!("{way} arrow"),
-                        None => n.strip_prefix("Key").or(n.strip_prefix("Digit")).unwrap_or(&n).to_string(),
+                    "Minus" => "-".into(),
+                    "Equal" => "=".into(),
+                    "Backslash" => "\\".into(),
+                    "IntlBackslash" => "<".into(),
+                    "Semicolon" => ";".into(),
+                    "Quote" => "'".into(),
+                    "Backquote" => "`".into(),
+                    "Comma" => ",".into(),
+                    "Period" => ".".into(),
+                    "Slash" => "/".into(),
+                    "NumpadAdd" => "Num +".into(),
+                    "NumpadSubtract" => "Num -".into(),
+                    "NumpadMultiply" => "Num *".into(),
+                    "NumpadDivide" => "Num /".into(),
+                    "NumpadDecimal" => "Num .".into(),
+                    _ => match (n.strip_prefix("Arrow"), n.strip_prefix("Numpad")) {
+                        (Some(way), _) => format!("{way} arrow"),
+                        (_, Some(which)) => format!("Num {which}"),
+                        _ => n.strip_prefix("Key").or(n.strip_prefix("Digit")).unwrap_or(&n).to_string(),
                     },
                 }
             }
@@ -834,17 +850,6 @@ mod tests {
 
     /// The sleep panel (the developer's queue, 2026-11-30): its slider is 1 to 24 hours a step, 8 at first and kept,
     /// and its Sleep sends what `/sleep <hours>` sends.
-    /// Hints and the settings page name a key as a keyboard does, and no two alike.
-    #[test]
-    fn keys_are_called_as_on_a_keyboard() {
-        let label = |c| Bind::Key(c).label();
-        assert_eq!([label(KeyCode::ShiftLeft), label(KeyCode::ControlRight), label(KeyCode::ArrowUp), label(KeyCode::KeyT)], ["Shift", "Right Ctrl", "Up arrow", "T"]);
-        let mut all: Vec<String> = CODES.iter().map(|c| label(c.0)).collect();
-        all.sort();
-        all.dedup();
-        assert_eq!(all.len(), CODES.len());
-    }
-
     #[test]
     fn the_sleep_panel_s_slider_is_whole_hours_and_sends_the_command() {
         let mut s = Settings::default();
@@ -875,19 +880,21 @@ mod tests {
         assert!(s.row_text(S::UiScale).ends_with("100%") && Settings::default().row_text(S::UiScale).ends_with("Auto"));
     }
 
-
-    /// The aimed-at outline (bugs/2026-11-30_19-45-27): the rainbow, moving or still, or plain black.
+    /// Hints and the settings page name a key as a keyboard does, and no two alike.
     #[test]
     fn a_key_is_named_as_players_know_it_and_no_two_alike() {
         let named = |c| Bind::Key(c).label();
         assert_eq!((named(KeyCode::ShiftLeft), named(KeyCode::ControlLeft), named(KeyCode::ArrowUp)), ("Shift".into(), "Ctrl".into(), "Up arrow".into()));
         assert_eq!((named(KeyCode::KeyM), named(KeyCode::Digit2), named(KeyCode::Space)), ("M".into(), "2".into(), "Space".into()));
+        assert_eq!((named(KeyCode::Semicolon), named(KeyCode::Numpad4), named(KeyCode::NumpadAdd)), (";".into(), "Num 4".into(), "Num +".into()));
         let mut all: Vec<String> = CODES.iter().map(|c| named(c.0)).collect();
+        assert!(all.iter().all(|n| !["Left", "Right", "Quote", "Slash", "Numpad"].iter().any(|w| n.len() > w.len() && n.contains(w) && !n.contains(' '))), "{all:?}");
         all.sort();
         all.dedup();
         assert_eq!(all.len(), CODES.len(), "two keys share a name");
     }
 
+    /// The aimed-at outline (bugs/2026-11-30_19-45-27): the rainbow, moving or still, or plain black.
     #[test]
     fn the_outline_is_the_rainbow_or_plain_black() {
         let mut s = Settings::default();

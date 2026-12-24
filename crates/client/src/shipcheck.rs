@@ -168,7 +168,7 @@ fn panel(p: &mut Paint, b: &Rigid, t: &Shown) {
 
 impl App {
     pub(crate) fn shipcheck_draw(&self, p: &mut Paint) {
-        let Some((h, t)) = self.helm.as_ref().filter(|h| h.pad != Pad::Off && !self.liftoff.counting(std::time::Instant::now())).and_then(|h| Some((h, h.trim?))) else { return };
+        let Some((h, t)) = self.helm.as_ref().filter(|h| h.pad != Pad::Off && !self.liftoff.counting(Some(h.body), std::time::Instant::now())).and_then(|h| Some((h, h.trim?))) else { return };
         let Some(b) = self.world.rigid.get(h.body) else { return };
         let (of, mut kept) = ((h.body, t, p.w, p.h), self.shipcheck.0.borrow_mut());
         if kept.as_ref().is_none_or(|k| k.0 != of) {
