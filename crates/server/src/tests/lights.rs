@@ -71,7 +71,7 @@ fn ten_thousand_lights_cost() {
 #[test]
 #[ignore = "a list"]
 fn the_blocks_with_a_light() {
-    for d in BLOCKS.all().filter(|d| crate::lights::carries(BLOCKS.id(&d.name))) {
+    for d in BLOCKS.placeable().filter(|d| crate::lights::carries(BLOCKS.id(&d.name))) {
         println!("LIT {} | {}", d.name, d.model.as_deref().unwrap_or("(cube)"));
     }
 }

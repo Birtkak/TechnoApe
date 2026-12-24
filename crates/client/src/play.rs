@@ -2717,6 +2717,7 @@ impl App {
                     ("Missing", format!("{} chunks, {} holes", d.streaming.0, d.streaming.1), if d.streaming.1 > 0 { 2 } else { 0 }),
                     ("Loading", format!("{} requests, {} jobs running", d.streaming.2, d.streaming.3), 0),
                     ("Lamps", format!("{} near", self.lamps.len()), 0),
+                    ("Signal lights", { let [g, a, r, far] = self.glints.counts(); format!("{g} at work, {a} wait, {r} stuck; {far} far lights drawn") }, 0),
                     ("Water", format!("{} quads", self.wquad_n), 0),
                     ("Edits", format!("{} applied", self.edits_applied), 0),
                 ],

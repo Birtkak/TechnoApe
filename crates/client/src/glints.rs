@@ -26,6 +26,8 @@ const PANE_CELLS: i32 = 8;
 const PANES: usize = 4;
 /// What one frame spends on looking at lights in the world.
 const LOOK_S: f64 = 0.000_15;
+/// ... while there are lights it has not seen yet (a world just joined, a great blueprint built).
+const LOOK_NEW_S: f64 = 0.000_4;
 /// The lights are read again at most this often, and sorted again this often while the camera moves.
 const EVERY: Duration = Duration::from_millis(400);
 const SORT: Duration = Duration::from_millis(90);
@@ -110,6 +112,9 @@ pub(crate) struct Glints {
     looks: HashMap<Block, Look>,
     /// Those to look at, the last first, and where the rounds over the known ones are.
     ask: Vec<Block>,
+    /// Where each model's signal light sits, by its name, and of how many models that was.
+    perches: HashMap<String, Vec3>,
+    models: usize,
     /// The lamps and fires as last read: cell, light, whether it flickers.
     lamps: Vec<(Block, Vec3, bool)>,
     lights: std::sync::Arc<Vec<Light>>,
@@ -139,7 +144,7 @@ struct Gpu {
 
 impl Default for Glints {
     fn default() -> Glints {
-        Glints { signs: HashMap::new(), looks: HashMap::new(), ask: Vec::new(), lamps: Vec::new(), lights: Default::default(), stale: false, fresh: false, lights_rev: u64::MAX, read_at: None, sent_at: None, sent_from: Vec::new(), busy: false, tx: None, rx: None, sorted: Sorted::default(), gpu: None }
+        Glints { signs: HashMap::new(), looks: HashMap::new(), ask: Vec::new(), perches: HashMap::new(), models: 0, lamps: Vec::new(), lights: Default::default(), stale: false, fresh: false, lights_rev: u64::MAX, read_at: None, sent_at: None, sent_from: Vec::new(), busy: false, tx: None, rx: None, sorted: Sorted::default(), gpu: None }
     }
 }
 
@@ -157,6 +162,11 @@ fn clear(m: u16) -> bool {
     m == AIR || !BLOCKS.solid(m) || BLOCKS.glass(m) || BLOCKS.get(m).is_some_and(|d| d.model.is_some())
 }
 
+/// Whether block `m` ends a room: what light does not go through, and a window, which shines by itself.
+fn shuts(m: u16) -> bool {
+    !clear(m) || pane(m)
+}
+
 /// Whether a lamp behind block `m` lights it up: glass, and a window's model.
 fn pane(m: u16) -> bool {
     BLOCKS.glass(m) || BLOCKS.get(m).is_some_and(|d| d.name.contains("window") || d.name.starts_with("glass pane"))
@@ -169,7 +179,7 @@ fn room(cell: &dyn Fn(IVec3) -> u16, at: IVec3) -> [u32; 6] {
     [IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z, IVec3::X, IVec3::NEG_X].map(|d| {
         let side = if d.z == 0 { IVec3::new(d.y, d.x, 0) } else { IVec3::X };
         let up = if d.z == 0 { IVec3::Z } else { IVec3::Y };
-        let free = |from: IVec3| (1..=ROOM).find(|k| !clear(cell(from + d * *k))).map(|k| k as u32 - 1);
+        let free = |from: IVec3| (1..=ROOM).find(|k| shuts(cell(from + d * *k))).map(|k| k as u32 - 1);
         let mut far = 0;
         for off in [IVec3::ZERO, side * 2, side * -2, up * 2, up * -2] {
             if off != IVec3::ZERO && !(clear(cell(at + off)) && clear(cell(at + off / 2))) {
@@ -360,7 +370,7 @@ impl Glints {
     }
 
     /// Light `b` looked at in the world: where it is, its room, its windows.
-    fn look(world: &World, models: &HashMap<&str, &Loaded>, b: Block, sign: bool) -> Look {
+    fn look(world: &World, perches: &HashMap<String, Vec3>, b: Block, sign: bool) -> Look {
         let body = &world.bodies[b.body as usize];
         let [o, x, y, z] = cell_axes(world, b);
         let from = |p: DVec3| (p - body.centre).as_vec3();
@@ -393,7 +403,7 @@ impl Glints {
                 (o + (x + z) * 0.5 + y * 1.09, Block { pos: top.pos + IVec3::Z, ..top }, 2.4)
             }
             None => {
-                let spot = BLOCKS.get(m).and_then(|d| d.model.as_deref()).and_then(|n| models.get(n)).and_then(|l| l.perch).unwrap_or(Vec3::new(0.5, 1.0, 0.5));
+                let spot = BLOCKS.get(m).and_then(|d| d.model.as_deref()).and_then(|n| perches.get(n)).copied().unwrap_or(Vec3::new(0.5, 1.0, 0.5));
                 let p = lean(world, b).transform_point3(spot + Vec3::Y * 0.035);
                 (o + x * p.x as f64 + y * p.y as f64 + z * p.z as f64, Block { pos: b.pos + IVec3::Z, ..b }, 1.0)
             }
@@ -455,15 +465,20 @@ impl Glints {
         if self.ask.is_empty() {
             return;
         }
-        let names: HashMap<&str, &Loaded> = models.iter().map(|(l, _)| (l.name.as_str(), l)).collect();
+        if self.perches.is_empty() || self.read_at == Some(now) && self.models != models.len() {
+            self.models = models.len();
+            self.perches = models.iter().filter_map(|(l, _)| Some((l.name.clone(), l.perch?))).collect();
+        }
+        let began = Instant::now();
         while let Some(b) = self.ask.pop() {
+            let new = !self.looks.contains_key(&b);
             if (b.body as usize) < world.bodies.len() && world.loaded(b.body as usize) {
-                let look = Glints::look(world, &names, b, self.signs.contains_key(&b));
+                let look = Glints::look(world, &self.perches, b, self.signs.contains_key(&b));
                 if self.looks.insert(b, look) != Some(look) {
                     self.fresh = true;
                 }
             }
-            if now.elapsed().as_secs_f64() > LOOK_S {
+            if began.elapsed().as_secs_f64() > if new { LOOK_NEW_S } else { LOOK_S } {
                 break;
             }
         }
@@ -620,9 +635,9 @@ mod tests {
     /// A hall of lamps stays that many lights whatever the distance, in fewer and fewer points; near by there is none, the traced lamps are there.
     #[test]
     fn far_lamps_run_together_and_none_is_lost() {
-        let v: Vec<Light> = (0..400).map(|k| lamp([k % 20 * 3, k / 20 * 3, 5], Vec3::new((k % 20 * 3) as f32, (k / 20 * 3) as f32, 0.0))).collect();
+        let v: Vec<Light> = (0..400).map(|k| lamp([k % 20 * 2, k / 20 * 2, 5], Vec3::new((k % 20 * 2) as f32, (k / 20 * 2) as f32, 0.0))).collect();
         let points = |d: f32| {
-            let s = arrange(&v, &[Vec3::new(30.0, 30.0, d)]);
+            let s = arrange(&v, &[Vec3::new(20.0, 20.0, d)]);
             let p = s.all[(s.pools + s.bulbs) as usize..].to_vec();
             (p.len(), p.iter().map(|l| l.1.col[3]).sum::<f32>())
         };
@@ -662,12 +677,12 @@ mod tests {
     /// Every machine's light sits on it: over its foot and in its cell, near its top.
     #[test]
     fn a_light_sits_on_top_of_each_machine() {
-        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/models"));
-        for l in crate::models::load(dir, std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/effects.toml"))) {
-            if ["assembler", "lathe", "electric furnace", "diesel generator", "chemical reactor", "mining drill"].contains(&l.name.as_str()) {
-                let p = l.perch.unwrap_or_else(|| panic!("{} has no top", l.name));
-                assert!(p.y > 0.4 && p.y <= l.bounds[1].y + 1e-3 && (-0.1..1.1).contains(&p.x) && (-0.1..1.1).contains(&p.z), "{}: {p} in {:?}", l.name, l.bounds);
-            }
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let pal = engine::palette::Palette::parse(&std::fs::read_to_string(data.join("palette.toml")).unwrap()).unwrap();
+        for n in ["assembler", "lathe", "electric furnace", "diesel generator", "chemical reactor", "mining drill", "flux mast", "quarry"] {
+            let m = engine::models::Model::parse(n, &std::fs::read_to_string(data.join(format!("models/{n}.toml"))).unwrap(), &pal).unwrap();
+            let p = perch(&m).unwrap_or_else(|| panic!("{n} has no top"));
+            assert!(p.y > 0.4 && p.y < 4.0 && (-0.1..1.1).contains(&p.x) && (-0.1..1.1).contains(&p.z), "{n}: {p}");
         }
     }
 

@@ -69,6 +69,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   of the planet work, which stand still and why, and what is made and used a minute; on the globe a red square on each that stands still.
   Click a row to see its nearest machine on the map and have it marked in the world until you are there. Another planet's factory:
   its row in the list. Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:0` clicks the first row.
+- Signal lights ([draft]): every machine has a small light on top. Green: it works. Amber, slowly breathing: it waits (nothing to do, or full). Red, blinking twice: it is stuck
+  (no power, a missing part, no water). By night they, your lamps, fires and lit windows are seen from the air and from orbit. `glints=0` on the command line leaves all
+  of them out, to compare; F3 counts them.
 - Alarms ([draft]): a factory far from you that loses its power, or stops making something it made by itself, says so once ("Mars has no power"); P within
   30 s goes there: into your player drone when one stands there, else to the map over the machine. What is still wrong stands in red under its world in the
   Factory view: click goes there, right click lets it go until it has worked again. Off-screen: `alarm:Mars,alarm:Luna:titanium ingot` shows two

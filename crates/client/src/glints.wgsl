@@ -189,7 +189,11 @@ fn pool_fs(o: PoolOut) -> @location(0) vec4f {
     let x = 1.0 - d2 / (o.reach * o.reach);
     // (as `lamp_light` falls off; a signal light's in its small reach)
     let fall = select(x * x * 2.0 / (1.0 + 0.1 * d2), x * x * 0.55 / (0.25 + d2), is_a(l) == SIGN);
-    let c3 = o.col * fall * ndl * kept * textureLoad(albedo, px, 0).rgb;
+    // (dark ground by night shows a lamp's own colour more than its grass's green: a share of it by brightness alone; and brighter than the traced
+    // ones, which have the light their walls throw back besides)
+    let own = textureLoad(albedo, px, 0).rgb;
+    let seen = mix(own, vec3f(dot(own, vec3f(0.3, 0.6, 0.1)) + 0.012), select(0.45, 0.0, is_a(l) == SIGN)) * select(4.0, 1.0, is_a(l) == SIGN);
+    let c3 = o.col * fall * ndl * kept * seen;
     return vec4f(c3 / (1.0 + 0.35 * max(c3.r, max(c3.g, c3.b))) * view.v.w, 0.0);
 }
 
@@ -250,25 +254,33 @@ fn glint_vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> G
     let night = dark(l);
     let px = 1.0 / (view.v.z * max(d, 0.1));
     let many = l.col.w;
+    // (the least sizes are a 900-line screen's)
+    let fine = clamp(view.size.y / 900.0, 0.8, 2.5);
     var core = 0.0;
     var glow = 0.0;
     var bright = vec2f(0.0);
     if (kind == SIGN) {
         // near, the bulb is there itself and has only a glow; far, a point that stays two pixels wide
-        core = clamp(0.06 * px * many, 1.0, 3.0);
-        glow = clamp(0.55 * px * many, 3.5, 90.0);
+        core = clamp(0.06 * px * many, 1.0 * fine, 3.0 * fine);
+        glow = clamp(0.55 * px * many, 3.5 * fine, 90.0 * fine);
         let far = 1.0 - smoothstep(700.0, 1100.0, d);
         bright = vec2f(smoothstep(25.0, 80.0, d) * mix(0.75, 1.0, night), mix(0.10, 0.42, night) * mix(1.0, 0.8, smoothstep(100.0, 700.0, d))) * far * beat(l);
     } else {
         let far = smoothstep(NEAR_M, TRACED_M + 8.0, d);
         // (many in one point: larger and brighter, not by their number but as the eye takes it)
         let k = 1.0 + 0.45 * log2(max(many, 1.0));
-        core = clamp(0.16 * px, 0.75, 2.5) * min(k, 1.0 + 0.18 * log2(max(many, 1.0)));
-        glow = clamp(1.5 * px, 3.0, 60.0) * min(k, 2.6);
+        // (past the thrown light the glow is the lit ground round it: a base from orbit is a warm patch with sparks in it)
+        let ground = smoothstep(250.0, 400.0, d);
+        core = clamp(0.2 * px, 1.0 * fine, 3.0 * fine) * min(k, 1.0 + 0.18 * log2(max(many, 1.0)));
+        glow = clamp(mix(2.4, 9.0, ground) * px, 6.0 * fine, 70.0 * fine) * min(k, 2.6);
         // (from orbit a base is a spark, a big one a small town's)
         let dim = 1.0 / (1.0 + d / 60000.0);
-        bright = vec2f(0.8, 0.26 * min(k, 2.0)) * far * night * sqrt(dim) * beat(l);
-        if (kind == PANE) { bright *= vec2f(0.55, 0.6); core = clamp(0.4 * px, 0.75, 14.0); }
+        bright = vec2f(0.95, 0.42 * min(k, 2.0)) * far * night * sqrt(dim) * beat(l);
+        if (kind == PANE) { bright *= vec2f(0.6, 0.8); core = clamp(0.45 * px, 1.0 * fine, 14.0 * fine); }
+    }
+    // (under a roof: not seen from over it, whatever the far land's coarse roof hides)
+    if (kind == LAMP && ((l.room >> 8u) & 15u) < 15u) {
+        bright *= 1.0 - smoothstep(0.25, 0.5, dot(-p / max(d, 0.1), turn(l.what & 255u, normalize(l.at))));
     }
     bright *= exp(-min(d, 5000.0) * view.v.y);
     if (max(bright.x, bright.y) < 0.004) {
