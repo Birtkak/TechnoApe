@@ -1450,7 +1450,10 @@ seconds=8
     #[test]
     fn no_recipe_needs_a_rock_that_digging_breaks() {
         let made = |i: u16| RECIPES.rows.iter().any(|r| r.out.0 == i) || RECIPES.works.iter().any(|w| w.out.0 == i);
-        let had = |i: u16| made(i) || crate::edit::dug(i, true) == crate::blocks::AIR;
+        // (a diving craft catches diamonds whole, `deep::Gift`)
+        let rows = crate::bodies::of(crate::world::GENERATION);
+        let caught = |i: u16| rows.iter().filter_map(|r| r.deep.as_ref()).any(|d| d.layer.iter().filter_map(|l| l.gives.as_ref()).chain(d.bed.iter().filter_map(|b| b.gives.as_ref())).any(|g| ITEMS.named(&g.item) == Some(i)));
+        let had = |i: u16| made(i) || caught(i) || crate::edit::dug(i, true) == crate::blocks::AIR;
         let stuck: Vec<&str> = RECIPES.rows.iter().filter(|r| r.cells.iter().flatten().any(|c| !c.iter().any(|&i| had(i)))).map(|r| r.name.as_str()).collect();
         assert!(stuck.is_empty(), "{stuck:?}");
     }

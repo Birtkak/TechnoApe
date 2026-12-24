@@ -251,3 +251,62 @@ fn the_liftoff_camps_loader_fills_its_ship() {
     let left: u32 = loaders.iter().flat_map(|b| s.chests[&key(*b)].iter().flatten()).filter(|x| ITEMS.name(x.item) == "propellant canister").map(|x| x.n as u32).sum();
     assert!(left > 0, "with some to spare: {line}");
 }
+
+/// The stretch from the first circuit to the first rocket, played by its machines: in the camps that stand ready with them, each machine is given
+/// what each of its works takes, by the rules a player's hand is held to (`furnace::fits`), and makes it, fed by the camp's own generators. Not
+/// the chip fab, which wants a vacuum pump and a room of filtered air the player builds round it (`tests::cooling`).
+#[test]
+fn the_camps_machines_do_every_work_of_theirs() {
+    use engine::furnace::{fits, Furnace, INS, OUTS};
+    use engine::recipes::RECIPES;
+    let mut bad = Vec::new();
+    let mut done = std::collections::HashSet::new();
+    for name in ["electric", "compute", "space"] {
+        let (mut s, _l, _) = started(name);
+        wait(&mut s, 2.0);
+        // each machine once, with its works to do; what it holds for the next and since when
+        let mut seen = std::collections::HashSet::new();
+        let mut jobs: Vec<(Block, u16, Vec<&engine::recipes::Work>, f32)> = Vec::new();
+        for (b, m) in s.snapshot().edits {
+            let own: Vec<_> = RECIPES.works.iter().filter(|w| w.machine == Some(m) && m != BLOCKS.id("chip fab") && !done.contains(&w.name)).collect();
+            if !own.is_empty() && RECIPES.furnace(m).is_some_and(|f| !f.assembles && !f.generates && f.driven) && seen.insert(m) {
+                jobs.push((b, m, own, -1.0));
+            }
+        }
+        for _ in 0..4000 {
+            for (b, m, own, since) in &mut jobs {
+                let Some(&w) = own.last() else { continue };
+                let (f, who) = (RECIPES.furnace(*m).unwrap(), &BLOCKS.get(*m).unwrap().name);
+                let share = s.elec.share(key(*b));
+                let at = s.furnaces.entry(key(*b)).or_default();
+                if *since < 0.0 {
+                    let empty = Furnace::default().slots;
+                    let mut slots = empty.clone();
+                    w.inputs().zip(INS).for_each(|((i, n), k)| slots[k] = Some(Stack::new(i, n)));
+                    if !fits(&slots, &empty, &RECIPES, f, &None) {
+                        bad.push(format!("{name}: the {who} refuses what '{}' takes", w.name));
+                        own.pop();
+                        continue;
+                    }
+                    (at.slots, *since) = (slots, 0.0);
+                } else if w.outputs().all(|(i, n)| OUTS.iter().filter_map(|&k| at.slots[k]).filter(|o| o.item == i).map(|o| o.n).sum::<u16>() >= n) {
+                    done.insert(w.name.clone());
+                    own.pop();
+                    *since = -1.0;
+                } else if *since > 120.0 + 6.0 * w.secs {
+                    bad.push(format!("{name}: the {who} never makes '{}': {:.0} C, power {share:.2}, {:.1} of {} s, {:?}", w.name, at.heat, at.work, w.secs, at.stuck(f, &RECIPES)));
+                    own.pop();
+                    *since = -1.0;
+                } else {
+                    *since += 1.0;
+                }
+            }
+            if jobs.iter().all(|j| j.2.is_empty()) {
+                break;
+            }
+            wait(&mut s, 1.0);
+        }
+    }
+    println!("{} works done", done.len());
+    assert!(bad.is_empty() && done.len() > 60, "{} done\n{}", done.len(), bad.join("\n"));
+}

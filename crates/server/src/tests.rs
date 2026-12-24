@@ -39,6 +39,7 @@ mod cooling;
 mod luna;
 mod mars;
 mod jupiter;
+mod dives;
 mod europa;
 mod mercury;
 mod geysers;

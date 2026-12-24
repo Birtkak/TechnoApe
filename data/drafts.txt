@@ -2218,6 +2218,14 @@ data/models/fuel works.toml
 data/models/fuel works.png
 data/models/plastic works.toml
 data/models/plastic works.png
+data/models/iridium diving craft.toml
+data/models/iridium diving craft.png
+data/models/magnet diving craft.toml
+data/models/magnet diving craft.png
+data/models/diamond diving craft.toml
+data/models/diamond diving craft.png
+data/models/black ice.toml
+data/models/black ice.png
 data/models/sleeping pod foot.toml
 data/models/sleeping pod foot.png
 data/models/sleeping pod head.toml

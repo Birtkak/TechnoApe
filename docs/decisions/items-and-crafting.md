@@ -3299,6 +3299,21 @@ A ship too big to land kept 10 km up over a world with air and no air braked it 
 - Over a small moon close to its planet (Phobos) the ring stays lower, as that moon holds nothing further out.
 Rejected: a decaying orbit in thin air (nobody could leave a ship in orbit, which is what the developer chose for them).
 
+### Diving into the gas planets in a craft made stronger ([draft], 2026-12-24)
+The developer chose how a survival player reaches the layers under the gas planets' clouds: "A diving craft you make stronger", Europa's craft with a tougher hull per layer, each from another world's metal,
+Uranus's black ice as the last dive. `engine::depths` (`fly`, `press`), `server::rovers`, `deep::Gift`.
+- **Three more kinds**, each built round the one before: iridium (Callisto) 0.95 million bar, samarium-cobalt magnets with superconducting tape (Mercury, Luna) 2.4 million, diamond every bottom. Nacre
+  holds 5,000 bar. So on all four planets a hull ends where a layer does (a test). They creak 250 m before that and are crushed some 5 s past it. Which metal opens what is Claude's choice.
+- **The server moves a craft in a gas planet**, from its driver's keys (`Order::Steer`). The air carries it at some 400 m/s: a place told by a client would be 20 m old, and never beside its ship. So the
+  driver sees it a tick behind, as it sees its ship. In a sea the driver's client moves it as before.
+- **It hangs on a ship** it is let go from or got out of within 9 m of, outside, and is got into from 14 m, through the hull too: no ship needs a hole of 3 by 3. Its riders stand up in the ship's air. The
+  ship fills its battery. *Shortcut:* that takes no fuel.
+- **Faster there** than in the sea, 35 m/s down and 25 ahead, and a metre costs a tenth of the battery: the core is 12 km down.
+- **A layer or a bed may give something** (`gives` in data/bodies.toml): diamonds in the rain, `black ice` off the bed, one every 6 and 8 s into the crate of a craft with somebody in it. Black ice has no
+  use yet: how antimatter is made is the developer's to decide.
+- **Who left the server deep down** sits in the nearest free craft in that planet again when back, or in the one beside it in a sea.
+Rejected: a door for craft in the ship's hull (every ship would need one); the craft lost for good when its rider dies of the ship drifting off (it hangs instead).
+
 ### Europa's living sea: craft that dive, vents, and one thing nobody sees ([draft], 2026-12-24)
 The developer asked for more to do on Europa and approved the list: a diving craft and pressure, an underwater base at a hot vent, life on Europa ("the small life you can see quite a lot, and then a huge
 thing hidden in the shadows you never see"), and holes that close. She stays optional; her reward is the strongest hulls. `engine::depths`, `server::europa`, `client::ocean`.
@@ -3319,3 +3334,12 @@ thing hidden in the shadows you never see"), and holes that close. She stays opt
   small lights near it have gone out. It harms nothing and no text names it.
 - **Nacre hull** (id 3642, vent turbine 3641): a ship's wall no meteoroid goes through.
 Rejected: a creature the server steps (it would be met, fought and seen, which is what the developer did not want); pressure that wears a hull down for good (repairs far from home, no choice in it).
+
+### Shorter waits, one flying bag, no needed washer ([draft], 2026-12-24)
+The developer's calls, from a list of what felt slow or double in the game ("Do all 4"):
+- Firing, smelting and casting in a fire (58 rows of `data/recipes.toml`: moulds, charcoal, copper, tin, iron, lead, gold gravel, glass, coke, steel, bronze,
+  solder, every cast, crushed ores and concentrates) take half the seconds they did, so half the fuel; an electric furnace, which runs the same rows, gains as much. Food, porcelain and what machines make are as they were.
+- The hydrogen balloon has no recipe and no journal page: an airship does the same and steers, on hydrogen too (`hydrogen valve`). The block, its flight and its
+  saves stay, so a world that holds one keeps it working; `/give balloon` still gives one.
+- The ore washer is off the main path. `alumina` is made in the chemical reactor as well (2 crushed bauxite to 3 at 160 C, 15 s); the washer's own row stays for
+  worlds that leach in one. The battery's page points on to aluminium.

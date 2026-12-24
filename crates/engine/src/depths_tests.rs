@@ -124,11 +124,12 @@ fn it_goes_down_a_shaft_of_three_by_three() {
 /// A hull gives way faster the deeper it is past what it holds, and comes back when it is up again; nacre goes everywhere.
 #[test]
 fn a_hull_gives_way_past_its_depth() {
-    assert!(strain(39.0, STEEL_M) < 0.0);
-    let secs = |d: f64| 1.0 / strain(d, STEEL_M);
+    let strain = |depth: f64| Press { depth, hold: STEEL_M, creaks: STEEL_M * CREAKS, gives: STEEL_M, gas: None }.strain();
+    assert!(strain(39.0) < 0.0);
+    let secs = |d: f64| 1.0 / strain(d);
     assert!((5.0..15.0).contains(&secs(44.0)) && secs(60.0) < 3.0, "{} s, {} s", secs(44.0), secs(60.0));
     let holds: Vec<f64> = KINDS.iter().filter_map(|k| k.hold).collect();
-    assert!(holds == [STEEL_M, TITANIUM_M, NACRE_M]);
+    assert!(holds == [STEEL_M, TITANIUM_M, NACRE_M, IRIDIUM_M, MAGNET_M, DIAMOND_M] && NACRE_M > 1000.0);
 }
 
 /// Places to stand and look at a hot vent, a pearl shell's hall and a trench, as `run=stand` arguments (seed 1, planet 6144).
@@ -185,4 +186,72 @@ fn ocean_views() {
             println!("    ahead {:.0} right {:.0} up {:.0}, r {:.0} high {:.0} vent {}", p.dot(head), p.dot(head.cross(up)), p.dot(up), c.r, c.h, vent.is_some());
         }
     }
+}
+
+/// A world whose gas planets have their layers, without a map, and gas planet `name`'s place in it.
+fn giant(name: &str) -> (World, usize) {
+    let rows = crate::bodies::of(GENERATION);
+    let at = rows.iter().position(|r| r.name == name).unwrap();
+    let list = (0..rows.len()).map(|i| (crate::bodies::columns(i, 6144), None)).collect();
+    (World::of(rows, list, 1, 0.0, GENERATION), at)
+}
+
+fn under(w: &World, i: usize, depth: f64) -> DVec3 {
+    let b = &w.bodies[i];
+    b.centre + DVec3::new(0.8, 0.5, 0.3).normalize() * (b.radius - depth)
+}
+
+/// Each hull ends where a layer of the gas planets begins, and the last one nowhere.
+#[test]
+fn each_hull_opens_a_layer_of_the_gas_planets() {
+    for name in ["Jupiter", "Saturn", "Uranus", "Neptune"] {
+        let (w, i) = giant(name);
+        let deep = w.rows[i].deep.as_ref().unwrap();
+        let to = |hold: f64| press(&w, under(&w, i, 2000.0), hold).unwrap().hold;
+        let [nacre, iridium, magnet, diamond] = [NACRE_M, IRIDIUM_M, MAGNET_M, DIAMOND_M].map(to);
+        let l = &deep.layer;
+        eprintln!("{name}: nacre {nacre:.0} m, iridium {iridium:.0}, magnet {magnet:.0}, bed {}", deep.bed.as_ref().unwrap().at);
+        assert!(to(TITANIUM_M) < nacre - 500.0 && nacre > l[0].from - l[0].ease && nacre <= l[0].from + 1.0, "{name}: nacre to the first glow");
+        assert!(iridium > l[0].from + 0.2 * (l[1].from - l[0].from) && iridium <= l[1].from, "{name}: iridium into the seas");
+        assert!(magnet > l[1].from + 300.0 && l.get(2).is_none_or(|m| magnet < m.from + 400.0) && magnet < deep.bed.as_ref().unwrap().at, "{name}: the magnets through the rain");
+        assert!(diamond.is_infinite());
+        // the gauge and the air agree
+        let p = press(&w, under(&w, i, iridium + 100.0), IRIDIUM_M).unwrap();
+        assert!((p.depth - iridium - 100.0).abs() < 1.0 && p.strain() > 0.0 && press(&w, under(&w, i, iridium - 100.0), IRIDIUM_M).unwrap().strain() < 0.0);
+    }
+}
+
+/// It goes with the air that carries it round the planet, sinks to the bed in minutes, stands there as that turns, climbs again to the clouds and no higher, and
+/// with an empty battery too.
+#[test]
+fn a_craft_swims_down_a_gas_planet_and_up_again() {
+    let (mut w, i) = giant("Uranus");
+    let dt = 1.0 / 20.0;
+    let from = under(&w, i, 200.0);
+    let mut r = Drive { vel: carried(&w, from), ..Drive::at(&w, from, DVec3::Z) };
+    let mut fly_for = |r: &mut Drive, s: Stick, secs: f64| {
+        let mut paid = 0.0;
+        for _ in 0..(secs / dt) as usize {
+            w.time += dt;
+            paid += fly(&w, r, s, dt).0;
+        }
+        paid
+    };
+    let depth = |r: &Drive| w_depth(r, i);
+    let (a, paid) = (r.pos, fly_for(&mut r, Stick::default(), 20.0));
+    assert!(paid == 0.0 && (r.pos - a).length() > 1000.0 && (depth(&r) - 200.0).abs() < 60.0, "it hangs in the wind: {} m, {} deep", (r.pos - a).length(), depth(&r));
+    let paid = fly_for(&mut r, Stick { rise: -1.0, ..Default::default() }, 200.0);
+    assert!(r.on && (depth(&r) - 5800.0).abs() < 1.0 && (5000.0..6500.0).contains(&paid), "{} m down, {paid} m paid", depth(&r));
+    let there = r.pos;
+    fly_for(&mut r, Stick::default(), 5.0);
+    assert!(r.on && (r.pos - there).length() > 100.0, "the bed takes it along");
+    fly_for(&mut r, Stick { go: 1.0, rise: 1.0, ..Default::default() }, 4.0);
+    assert!(!r.on);
+    fly_for(&mut r, Stick { empty: true, ..Default::default() }, 420.0);
+    assert!((-GAS_TOP - 20.0..=-GAS_TOP + 60.0).contains(&depth(&r)), "up by itself, over the clouds and no higher: {}", depth(&r));
+}
+
+fn w_depth(r: &Drive, i: usize) -> f64 {
+    let (w, _) = giant("Uranus");
+    w.bodies[i].radius - (r.pos - w.bodies[i].centre).length()
 }

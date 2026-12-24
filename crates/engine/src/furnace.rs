@@ -963,7 +963,7 @@ mod tests {
     fn bronze_needs_both_inputs_either_way_round_and_takes_exactly_three_and_one() {
         let (cu, sn, bz, log) = (id("copper ingot"), id("tin ingot"), id("bronze ingot"), id("oak log"));
         let w = RECIPES.works.iter().find(|w| w.out.0 == bz && w.mould.is_none()).expect("a bronze melt");
-        assert_eq!((w.input, w.with, w.out.1, w.heat, w.secs), ((cu, 3), Some((sn, 1)), 4, 1085.0, 12.0));
+        assert_eq!((w.input, w.with, w.out.1, w.heat, w.secs), ((cu, 3), Some((sn, 1)), 4, 1085.0, 6.0));
         for (a, b) in [(IN, IN2), (IN2, IN)] {
             let mut f = holding(&[(a, "copper ingot", 7), (b, "tin ingot", 1), (FUEL, "oak log", 1)]);
             let mut led = Ledger::new();
@@ -1004,7 +1004,7 @@ mod tests {
         let sn = id("tin ingot");
         for (n, k) in [("tin pebble", 4), ("tin gravel", 2), ("cassiterite rubble", 1)] {
             let w = RECIPES.works.iter().find(|w| w.input.0 == id(n)).unwrap_or_else(|| panic!("no melt of {n}"));
-            assert_eq!((w.input.1, w.with, w.out, w.heat, w.secs), (k, None, (sn, 1), 232.0, 4.0), "{n}");
+            assert_eq!((w.input.1, w.with, w.out, w.heat, w.secs), (k, None, (sn, 1), 232.0, 2.0), "{n}");
             let mut f = holding(&[(IN, n, k), (FUEL, "twig", 1)]);
             let mut led = Ledger::new();
             run(&mut f, 8.0, &mut led);

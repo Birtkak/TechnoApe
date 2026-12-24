@@ -567,7 +567,13 @@ impl Book {
         let g = goal?;
         let track = if self.pin == Some(g) { "TRACKED" } else { "GOAL" };
         if let Some(p) = es[g].place() {
-            return Some((g, track, es[g].title.clone(), p.goal()));
+            // (a title that is the goal itself is not said twice)
+            let line = match p.goal() {
+                l if l != es[g].title => l,
+                _ if es[g].bring.is_empty() => String::new(),
+                _ => "Take with you:".into(),
+            };
+            return Some((g, track, es[g].title.clone(), line));
         }
         let get = things(&es[g]).0;
         let names: Vec<&str> = get.iter().map(|i| ITEMS.name(*i)).collect();
@@ -1912,6 +1918,13 @@ mod tests {
             (r[3], pictures)
         };
         assert_eq!(b.card().unwrap().3, "Make: workbench");
+        // a landing's title says the goal itself: the line under it leads to what to pack
+        for e in ["luna-landing", "mars-landing"] {
+            b.track(k(e));
+            let (_, _, title, line) = b.card().unwrap();
+            assert_ne!(title, line, "{e}: said twice");
+        }
+        b.track(k("workbench"));
         assert_eq!(station(item("glass")).as_deref(), Some("In a bloomery"));
         assert_eq!(station(item("crucible")).as_deref(), Some("In a campfire"));
         assert_eq!(station(item("iron pick")).as_deref(), Some("At a workbench"));

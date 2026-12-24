@@ -129,13 +129,6 @@ grid = ["PGP", "WSW", "PPP"]
 key = { P = "steel plate", G = "glass", W = "copper wire", S = "steel ingot" }
 out = ["gravimeter", 1]
 
-# The hydrogen balloon ([draft]): an envelope of rubber (rubberised cloth, as the first hydrogen balloons'), a net of plant fibre, sand to let go.
-[[recipe]]
-name = "balloon"
-grid = ["RRR", "RFR", "FSF"]
-key = { R = "rubber", F = "plant fibre", S = "sand" }
-out = ["balloon", 1]
-
 # The lift ([draft]): a steel plate floor and frame, an electric motor for its hoist and copper wire to it.
 [[recipe]]
 name = "lift"
@@ -624,7 +617,8 @@ heat = 1515
 smoke = 0.06
 
 # Melts: `in` = [item, n] in the input slot becomes `out` after `seconds` at `heat` (C) or more; no two melts
-# of one input. `crucible = true`: only in a crucible in a fire (ADR 0324: the metals), as every cast. Copper melts at 1085. shortcut: one ore rubble makes one ingot; a crusher later gives more.
+# of one input. The first ages' firing, smelting and casting take half the time they did (the developer, 2026-12-24: the waits
+# beside a fire were the dull part); fires burn by the second, so they take half the fuel too, and an electric furnace runs them as fast. `crucible = true`: only in a crucible in a fire (ADR 0324: the metals), as every cast. Copper melts at 1085. shortcut: one ore rubble makes one ingot; a crusher later gives more.
 # Cooking (ADR 0251): any furnace whose heat reaches it, the cooking fire first.
 # Firing the raw moulds (ADR 0323) and the raw crucible (ADR 0324): 500 C, so a campfire's 600 C will do.
 [[melt]]
@@ -632,7 +626,7 @@ name = "fire crucible"
 in = ["raw crucible", 1]
 out = ["crucible", 1]
 heat = 500
-seconds = 30
+seconds = 15
 
 # The porcelain insulator ([draft]): clay fired to porcelain at 1250 C: a bloomery's or an electric furnace's heat, not a campfire's.
 [[melt]]
@@ -647,49 +641,49 @@ name = "fire pick head mould"
 in = ["raw pick head mould", 1]
 out = ["pick head mould", 1]
 heat = 500
-seconds = 15
+seconds = 7.5
 
 [[melt]]
 name = "fire axe head mould"
 in = ["raw axe head mould", 1]
 out = ["axe head mould", 1]
 heat = 500
-seconds = 15
+seconds = 7.5
 
 [[melt]]
 name = "fire shovel head mould"
 in = ["raw shovel head mould", 1]
 out = ["shovel head mould", 1]
 heat = 500
-seconds = 15
+seconds = 7.5
 
 [[melt]]
 name = "fire knife blade mould"
 in = ["raw knife blade mould", 1]
 out = ["knife blade mould", 1]
 heat = 500
-seconds = 15
+seconds = 7.5
 
 [[melt]]
 name = "fire hammer head mould"
 in = ["raw hammer head mould", 1]
 out = ["hammer head mould", 1]
 heat = 500
-seconds = 15
+seconds = 7.5
 
 [[melt]]
 name = "fire saw blade mould"
 in = ["raw saw blade mould", 1]
 out = ["saw blade mould", 1]
 heat = 500
-seconds = 15
+seconds = 7.5
 
 [[melt]]
 name = "fire hoe head mould"
 in = ["raw hoe head mould", 1]
 out = ["hoe head mould", 1]
 heat = 500
-seconds = 15
+seconds = 7.5
 
 [[melt]]
 name = "cooked meat"
@@ -721,49 +715,49 @@ name = "charcoal from log"
 in = ["log", 1]
 out = ["charcoal", 1]
 heat = 400
-seconds = 20
+seconds = 10
 
 [[melt]]
 name = "charcoal from birch log"
 in = ["birch log", 1]
 out = ["charcoal", 1]
 heat = 400
-seconds = 20
+seconds = 10
 
 [[melt]]
 name = "charcoal from oak log"
 in = ["oak log", 1]
 out = ["charcoal", 1]
 heat = 400
-seconds = 20
+seconds = 10
 
 [[melt]]
 name = "charcoal from pine log"
 in = ["pine log", 1]
 out = ["charcoal", 1]
 heat = 400
-seconds = 20
+seconds = 10
 
 [[melt]]
 name = "charcoal from willow log"
 in = ["willow log", 1]
 out = ["charcoal", 1]
 heat = 400
-seconds = 20
+seconds = 10
 
 [[melt]]
 name = "charcoal from palm log"
 in = ["palm log", 1]
 out = ["charcoal", 1]
 heat = 400
-seconds = 20
+seconds = 10
 
 [[melt]]
 name = "charcoal from rubber log"
 in = ["rubber log", 1]
 out = ["charcoal", 1]
 heat = 400
-seconds = 20
+seconds = 10
 
 # An ingot is nine nuggets (the developer, 2026-12-01): a copper gravel melts into one nugget, nine melt into an
 # ingot (or nine make one at the workbench, the grid's rows above).
@@ -772,7 +766,7 @@ name = "copper from nuggets"
 in = ["copper nugget", 9]
 out = ["copper ingot", 1]
 heat = 1085
-seconds = 8
+seconds = 4
 crucible = true
 
 [[melt]]
@@ -780,7 +774,7 @@ name = "copper from gravel"
 in = ["copper gravel", 1]
 out = ["copper nugget", 1]
 heat = 1085
-seconds = 2
+seconds = 1
 crucible = true
 
 # (gold gravel was good for nothing, while a pick set to Gold names the nearest bed of it first)
@@ -789,7 +783,7 @@ name = "gold from gravel"
 in = ["gold gravel", 1]
 out = ["gold nugget", 1]
 heat = 1064
-seconds = 2
+seconds = 1
 crucible = true
 
 [[melt]]
@@ -797,7 +791,7 @@ name = "copper from malachite"
 in = ["malachite rubble", 1]
 out = ["copper ingot", 1]
 heat = 1085
-seconds = 8
+seconds = 4
 crucible = true
 
 [[melt]]
@@ -805,7 +799,7 @@ name = "copper from chalcopyrite"
 in = ["chalcopyrite rubble", 1]
 out = ["copper ingot", 1]
 heat = 1085
-seconds = 8
+seconds = 4
 crucible = true
 
 # Tin melts at 232 (ADR 0142); its rubble is a dug cassiterite block's.
@@ -814,7 +808,7 @@ name = "tin from pebbles"
 in = ["tin pebble", 4]
 out = ["tin ingot", 1]
 heat = 232
-seconds = 4
+seconds = 2
 crucible = true
 
 [[melt]]
@@ -822,7 +816,7 @@ name = "tin from gravel"
 in = ["tin gravel", 2]
 out = ["tin ingot", 1]
 heat = 232
-seconds = 4
+seconds = 2
 crucible = true
 
 [[melt]]
@@ -830,7 +824,7 @@ name = "tin from cassiterite"
 in = ["cassiterite rubble", 1]
 out = ["tin ingot", 1]
 heat = 232
-seconds = 4
+seconds = 2
 crucible = true
 
 # Iron (ADR 0284): the bloomery's, at 1400 C (so on charcoal); ingots straight out, no bloom to hammer. As
@@ -840,14 +834,14 @@ name = "iron from bog iron"
 in = ["bog iron", 1]
 out = ["iron ingot", 1]
 heat = 1400
-seconds = 10
+seconds = 5
 
 [[melt]]
 name = "iron from hematite"
 in = ["hematite rubble", 1]
 out = ["iron ingot", 1]
 heat = 1400
-seconds = 10
+seconds = 5
 
 # Meteoric iron and taenite ([draft] the meteorite falls): a meteorite's metal is already iron, so a block of it gives
 # two ingots in the bloomery (a round play amount, ADR 0490). Taenite's nickel melts at 1455 C, past the bloomery: the
@@ -857,7 +851,7 @@ name = "iron from meteoric iron"
 in = ["meteoric iron", 1]
 out = ["iron ingot", 2]
 heat = 1400
-seconds = 12
+seconds = 6
 
 [[melt]]
 name = "nickel from taenite"
@@ -871,7 +865,7 @@ name = "iron from pebbles"
 in = ["iron pebble", 4]
 out = ["iron ingot", 1]
 heat = 1400
-seconds = 10
+seconds = 5
 
 # Glass (ADR 0399): sand, and limestone to make it melt lower and last, in the bloomery on charcoal. About soda-lime glass's
 # shares (shortcut: no soda); 8.6 t in, 7.5 t of glass out, the rest is the limestone's CO2 and slag.
@@ -881,7 +875,7 @@ in = ["sand", 4]
 with = ["limestone rubble", 1]
 out = ["glass", 3]
 heat = 1400
-seconds = 12
+seconds = 6
 
 # Glass with Ceres's soda in place of the limestone (ADR 0654): soda melts sand at some 1000 C (the glass before Rome's; it weathers, not followed).
 [[melt]]
@@ -890,7 +884,7 @@ in = ["sand", 4]
 with = ["white soda", 1]
 out = ["glass", 3]
 heat = 1000
-seconds = 12
+seconds = 6
 
 # Glass blown into bulbs (ADR 0402; shortcut: a block of glass is 2.5 t, what the bulbs do not weigh is lost).
 [[melt]]
@@ -898,7 +892,7 @@ name = "blow glass"
 in = ["glass", 1]
 out = ["blown glass", 8]
 heat = 1100
-seconds = 8
+seconds = 4
 
 # Coke (ADR 0475): coal baked without air, in any closed furnace that reaches 1000 C (a real coke oven's): the bloomery. The
 # campfire's 600 C does not, and its crucible takes only metals.
@@ -907,7 +901,7 @@ name = "coke"
 in = ["coal lump", 1]
 out = ["coke", 1]
 heat = 1000
-seconds = 10
+seconds = 5
 
 # Steel (ADR 0399): past iron's melting point (1538 C), so only in a blown blast furnace on coke (ADR 0475). One input, so a chute
 # can feed it (shortcut: no pig iron and no limestone; the coke it burns on gives the carbon).
@@ -916,7 +910,7 @@ name = "steel"
 in = ["iron ingot", 1]
 out = ["steel ingot", 1]
 heat = 1540
-seconds = 12
+seconds = 6
 
 # Alloys: `with` = [item, n] is a second input. Both are needed, one in each of the two input slots, either
 # order. A melt or cast of one input runs only while the other input slot is empty, so what runs is never in
@@ -927,7 +921,7 @@ in = ["copper ingot", 3]
 with = ["tin ingot", 1]
 out = ["bronze ingot", 4]
 heat = 1085
-seconds = 12
+seconds = 6
 crucible = true
 
 # Casts: `in` in the input slot, the `mould` in the mould slot (kept: moulds last forever). The mould is the shape
@@ -938,7 +932,7 @@ in = ["copper ingot", 2]
 mould = "pick head mould"
 out = ["copper pick head", 1]
 heat = 1085
-seconds = 5
+seconds = 2.5
 
 [[cast]]
 name = "cast axe head"
@@ -946,7 +940,7 @@ in = ["copper ingot", 2]
 mould = "axe head mould"
 out = ["copper axe head", 1]
 heat = 1085
-seconds = 5
+seconds = 2.5
 
 [[cast]]
 name = "cast shovel head"
@@ -954,7 +948,7 @@ in = ["copper ingot", 1]
 mould = "shovel head mould"
 out = ["copper shovel head", 1]
 heat = 1085
-seconds = 5
+seconds = 2.5
 
 [[cast]]
 name = "cast knife blade"
@@ -962,7 +956,7 @@ in = ["copper ingot", 1]
 mould = "knife blade mould"
 out = ["copper knife blade", 1]
 heat = 1085
-seconds = 5
+seconds = 2.5
 
 [[cast]]
 name = "cast hammer head"
@@ -970,7 +964,7 @@ in = ["copper ingot", 3]
 mould = "hammer head mould"
 out = ["copper hammer head", 1]
 heat = 1085
-seconds = 5
+seconds = 2.5
 
 [[cast]]
 name = "cast saw blade"
@@ -978,7 +972,7 @@ in = ["copper ingot", 2]
 mould = "saw blade mould"
 out = ["copper saw blade", 1]
 heat = 1085
-seconds = 5
+seconds = 2.5
 
 [[cast]]
 name = "cast bronze pick head"
@@ -986,7 +980,7 @@ in = ["bronze ingot", 2]
 mould = "pick head mould"
 out = ["bronze pick head", 1]
 heat = 950
-seconds = 5
+seconds = 2.5
 
 [[cast]]
 name = "cast bronze axe head"
@@ -994,7 +988,7 @@ in = ["bronze ingot", 2]
 mould = "axe head mould"
 out = ["bronze axe head", 1]
 heat = 950
-seconds = 5
+seconds = 2.5
 
 [[cast]]
 name = "cast bronze shovel head"
@@ -1002,7 +996,7 @@ in = ["bronze ingot", 1]
 mould = "shovel head mould"
 out = ["bronze shovel head", 1]
 heat = 950
-seconds = 5
+seconds = 2.5
 
 [[cast]]
 name = "cast bronze knife blade"
@@ -1010,7 +1004,7 @@ in = ["bronze ingot", 1]
 mould = "knife blade mould"
 out = ["bronze knife blade", 1]
 heat = 950
-seconds = 5
+seconds = 2.5
 
 [[cast]]
 name = "cast bronze hammer head"
@@ -1018,7 +1012,7 @@ in = ["bronze ingot", 3]
 mould = "hammer head mould"
 out = ["bronze hammer head", 1]
 heat = 950
-seconds = 5
+seconds = 2.5
 
 # Hoes (simple farming, ADR 0285): flint bound on a stick at the workbench as the other flint tools; copper and
 # bronze a head above a stick, the heads cast from one ingot.
@@ -1046,7 +1040,7 @@ in = ["copper ingot", 1]
 mould = "hoe head mould"
 out = ["copper hoe head", 1]
 heat = 1085
-seconds = 5
+seconds = 2.5
 
 [[cast]]
 name = "cast bronze hoe head"
@@ -1054,7 +1048,7 @@ in = ["bronze ingot", 1]
 mould = "hoe head mould"
 out = ["bronze hoe head", 1]
 heat = 950
-seconds = 5
+seconds = 2.5
 
 # Clothes (ADR 0298): leather scraped from a hide with any knife (kept, worn a use), by hand; the cap, shirt and
 # pants of nine-cell patterns at the workbench, the boots by hand; fibre's of plant fibre, leather's of leather.
@@ -1710,7 +1704,7 @@ name = "copper from crushed chalcopyrite"
 in = ["crushed chalcopyrite", 1]
 out = ["copper ingot", 1]
 heat = 1085
-seconds = 8
+seconds = 4
 crucible = true
 
 [[melt]]
@@ -1718,7 +1712,7 @@ name = "copper from crushed malachite"
 in = ["crushed malachite", 1]
 out = ["copper ingot", 1]
 heat = 1085
-seconds = 8
+seconds = 4
 crucible = true
 
 [[melt]]
@@ -1726,7 +1720,7 @@ name = "tin from crushed cassiterite"
 in = ["crushed cassiterite", 1]
 out = ["tin ingot", 1]
 heat = 232
-seconds = 4
+seconds = 2
 crucible = true
 
 [[melt]]
@@ -1734,7 +1728,7 @@ name = "iron from crushed hematite"
 in = ["crushed hematite", 1]
 out = ["iron ingot", 1]
 heat = 1400
-seconds = 10
+seconds = 5
 
 # What each item is or holds, kmol (`recipes::elements`): the tests hold every work above to its elements. A block of
 # ice is 917 kg, 50.9 kmol, taken as 50; ilmenite rubble as 948 kg of the mineral; regolith as its silica alone
@@ -1965,7 +1959,7 @@ name = "lead from pebbles"
 in = ["lead pebble", 4]
 out = ["lead ingot", 1]
 heat = 327
-seconds = 4
+seconds = 2
 crucible = true
 
 [[melt]]
@@ -1973,7 +1967,7 @@ name = "lead from galena"
 in = ["galena rubble", 1]
 out = ["lead ingot", 1]
 heat = 327
-seconds = 4
+seconds = 2
 crucible = true
 
 [[melt]]
@@ -1989,7 +1983,7 @@ name = "lead from crushed galena"
 in = ["crushed galena", 1]
 out = ["lead ingot", 1]
 heat = 327
-seconds = 4
+seconds = 2
 crucible = true
 
 [[melt]]
@@ -1998,7 +1992,7 @@ in = ["lead ingot", 1]
 with = ["tin ingot", 1]
 out = ["solder", 2]
 heat = 327
-seconds = 6
+seconds = 3
 crucible = true
 
 # The dynamo and the vacuum pump (ADR 0402): an iron core wound with copper wire on a shaft; a bronze pump with a gauge, its motor wound the same.
@@ -2644,7 +2638,7 @@ name = "copper from concentrate"
 in = ["copper concentrate", 1]
 out = ["copper ingot", 1]
 heat = 1085
-seconds = 8
+seconds = 4
 crucible = true
 
 [[melt]]
@@ -2652,7 +2646,7 @@ name = "tin from concentrate"
 in = ["tin concentrate", 1]
 out = ["tin ingot", 1]
 heat = 232
-seconds = 4
+seconds = 2
 crucible = true
 
 [[melt]]
@@ -2660,17 +2654,17 @@ name = "iron from concentrate"
 in = ["iron concentrate", 1]
 out = ["iron ingot", 1]
 heat = 1400
-seconds = 10
+seconds = 5
 
 [[melt]]
 name = "lead from concentrate"
 in = ["lead concentrate", 1]
 out = ["lead ingot", 1]
 heat = 327
-seconds = 4
+seconds = 2
 crucible = true
 
-# Aluminium: bauxite crushed (three to four, as every ore), its alumina leached in the washer (about half of bauxite is
+# Aluminium: bauxite crushed (three to four, as every ore), its alumina leached in the washer or the chemical reactor (about half of bauxite is
 # alumina), then in the aluminium smelter (ADR 0506) at 960 C on coke anodes (2 Al2O3 + 3 C -> 4 Al + 3 CO2): 10 kg of alumina holds
 # 5.3 kg of aluminium, 4 come out. 13 to 15 kWh a kg today (IAI): 2.0e8 J booked.
 [[melt]]
@@ -2688,6 +2682,16 @@ out = ["alumina", 3]
 heat = 1
 seconds = 15
 machine = "ore washer"
+
+# The same in the chemical reactor, which every player has by now (the developer, 2026-12-24: the washer is optional). Real alumina
+# is leached hot and under pressure as well (Bayer, 150 to 250 C).
+[[melt]]
+name = "leach alumina in a reactor"
+in = ["crushed bauxite", 2]
+out = ["alumina", 3]
+heat = 160
+seconds = 15
+machine = "chemical reactor"
 
 # The bath ([draft], the developer 2026-12-18): alumina dissolves in molten cryolite (Na3AlF6), which is not split but
 # lost slowly (vapour, the lining): a pot is charged with it, then topped up. One cryolite for every 8 alumina, a round
@@ -5530,6 +5534,24 @@ name = "nacre diving craft"
 grid = ["NNN", "NDN", "NNN"]
 key = { N = "nacre plate", D = "titanium diving craft" }
 out = ["nacre diving craft", 1]
+
+[[recipe]]
+name = "iridium diving craft"
+grid = ["III", "IDI", "III"]
+key = { I = "iridium", D = "nacre diving craft" }
+out = ["iridium diving craft", 1]
+
+[[recipe]]
+name = "magnet diving craft"
+grid = ["MSM", "MDM", "MSM"]
+key = { M = "samarium-cobalt magnet", S = "superconducting tape", D = "iridium diving craft" }
+out = ["magnet diving craft", 1]
+
+[[recipe]]
+name = "diamond diving craft"
+grid = ["XXX", "XDX", "XXX"]
+key = { X = "diamond", D = "magnet diving craft" }
+out = ["diamond diving craft", 1]
 
 [[recipe]]
 name = "nacre hull"

@@ -36,14 +36,15 @@ pub struct Kind {
     pub rolls: bool,
     /// It is put down on the liquid looked at too.
     pub floats: bool,
-    /// It is shut and has air for who sits in it; the depth its hull holds, m under the top of a sea under ice (`depths`).
+    /// It is shut and has air for who sits in it; the depth its hull holds, m under the top of a sea under ice (`depths`; a gas planet's pressure
+    /// is told in the same metres).
     pub hold: Option<f64>,
     /// Why there is no room for one.
     pub no_room: &'static str,
 }
 
 /// Every kind; a craft's kind is its place here on the wire, and its item's name in a save.
-pub static KINDS: [Kind; 5] = [
+pub static KINDS: [Kind; 8] = [
     Kind {
         item: ITEM,
         name: "Rover",
@@ -83,6 +84,9 @@ pub static KINDS: [Kind; 5] = [
         hold: None,
         no_room: "Put a boat down on a sea or a lake, where five blocks by two are free",
     },
+    diver("iridium diving craft", "Iridium diving craft", depths::IRIDIUM_M),
+    diver("magnet diving craft", "Magnet diving craft", depths::MAGNET_M),
+    diver("diamond diving craft", "Diamond diving craft", depths::DIAMOND_M),
 ];
 
 /// A diving craft (`depths`), alike but for its hull.
@@ -193,6 +197,10 @@ pub enum Order {
     /// Out of it, or (the driver's word) where it is now, its lamps, and whether it is steered up.
     Leave,
     Drive { id: u32, at: Drive, lamp: bool, up: bool },
+    /// In a gas planet the server moves it (`depths::fly`): what its driver's keys ask, ahead, to the left and up, percent, and its lamps.
+    Steer { id: u32, go: i8, left: i8, rise: i8, lamp: bool },
+    /// The one in hand let go into the gas ahead of who looks along `fwd`.
+    Launch { fwd: DVec3 },
 }
 
 /// A rover as a client sees it.
