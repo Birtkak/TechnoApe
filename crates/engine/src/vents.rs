@@ -66,11 +66,17 @@ pub fn of(map: &Map) -> Vec<Vent> {
         }
         return apart(v, r);
     }
+    // (Titan's ice volcanoes: the slush runs down from the summit)
+    if crate::bake::titan::is(map.version) {
+        let (m, r) = (map.m as usize, radius(map));
+        let kind = crate::bake::crusts::first(map.version) + crate::bake::titan::COLD;
+        return apart(patches(&map.biome, m, r, kind).into_iter().take(4).map(|(dir, size)| Vent { dir, reach: (size * 0.6).clamp(REACH.0, REACH.1), sinks: false }).collect(), r);
+    }
     Vec::new()
 }
 
 /// A map's planet's radius, m: its columns are a square metre each in the mean, as every bake's.
-fn radius(map: &Map) -> f64 {
+pub(crate) fn radius(map: &Map) -> f64 {
     map.n as f64 / (2.0 * std::f64::consts::PI / 3.0).sqrt()
 }
 
@@ -254,6 +260,10 @@ impl crate::world::World {
     pub fn vents(&self, b: usize) -> &[Vent] {
         self.bodies.get(b).filter(|_| b > 0).map_or(&[], |b| b.vents())
     }
+    /// Whether body `b`'s vents are ice volcanoes, which spit slush and burn nothing (`Body::cold_melt`).
+    pub fn ice_vents(&self, b: usize) -> bool {
+        self.bodies.get(b).is_some_and(|b| b.cold_melt())
+    }
     /// Whether vent `v` of body `b` never erupts (`World::quiet`): its area is neither marked nor harmed.
     pub fn vent_quiet(&self, b: usize, v: &Vent) -> bool {
         self.quiet.get(&(b as u16)).is_some_and(|q| q.iter().any(|d| v.far(DVec3::from_array(*d), self.bodies[b].radius) < v.reach))
@@ -279,6 +289,10 @@ impl crate::world::World {
     /// area by the body's gravity: on a small world they rise slowly in a high arc, on Venus they fall within seconds.
     pub fn vent_bombs(&self, b: usize, k: usize, seed: u64) -> Vec<crate::impact::Thrown> {
         let (Some(v), body) = (self.vents(b).get(k).filter(|v| !v.sinks), &self.bodies[b]) else { return Vec::new() };
+        // (slush falls as rain does: the client draws it)
+        if body.cold_melt() {
+            return Vec::new();
+        }
         let from = body.centre + v.dir * (body.height(v.dir) + 2.0);
         let g = self.gravity(from).length().max(0.05);
         let (a, c) = v.dir.any_orthonormal_pair();

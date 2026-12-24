@@ -34,6 +34,8 @@ struct Giant {
     at: vec4f, look: vec4f, wind: vec4f, storm: vec4f, eye: vec4f, arms: vec4f, collar: vec4f,
     bands: array<vec4f, 16>, rings: array<vec4f, 12>, ring_col: array<vec4f, 12>,
 };
+// twice the engine's floods.rs `VALLEYS` (a test in gpu.rs holds the two together)
+const FLOODS: u32 = 64u;
 struct Globals {
     view_proj: mat4x4f,
     sun: vec4f,
@@ -83,6 +85,11 @@ struct Globals {
     // the wind seas (ADR 0255, gpu.rs `Globals::waves`), by slot: x its gravity, y its cells a face edge, z its first
     // layer in `waves_t` (ADR 0359), w 1 once a cell came and it holds layers
     waves: array<vec4f, MAX_BODIES>,
+    // the slow waves of the nearest world of lakes (gpu.rs `Globals::swell`): x how high they run now, m, y its radius, z its slot
+    // (-1: none), w the clock, s; and its valleys that flood (engine floods.rs): two each,
+    // xyz where it meets the sea in the body's frame, w of the first the rise now, of the second how far from there it stays level, m
+    swell: vec4f,
+    floods: array<vec4f, FLOODS>,
     // the comet and the shooting star in the sky (gpu.rs `Globals::comet`): x the comet's head, w its light; its two tails'
     // ends; the star's head, w its light; its trail's end
     comet: array<vec4f, 5>,

@@ -12244,6 +12244,31 @@ rgb = "#f0d5cb"
 ramp = "pink frost"
 
 [[colour]]
+name = "ice slush dark"
+rgb = "#2f5570"
+ramp = "ice slush"
+
+[[colour]]
+name = "ice slush shade"
+rgb = "#46708d"
+ramp = "ice slush"
+
+[[colour]]
+name = "ice slush"
+rgb = "#6b95ae"
+ramp = "ice slush"
+
+[[colour]]
+name = "ice slush light"
+rgb = "#9dbfd0"
+ramp = "ice slush"
+
+[[colour]]
+name = "ice slush white"
+rgb = "#d6e8ee"
+ramp = "ice slush"
+
+[[colour]]
 name = "soot sand dark"
 rgb = "#2c1c11"
 ramp = "soot sand"

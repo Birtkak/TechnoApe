@@ -275,6 +275,7 @@ impl Server {
                 glow: 0.0,
                 crust: None,
                 vent: None,
+                valley: None,
                 sent_rad: None,
                 belt: 0.0,
                 in_belt: false,
@@ -794,6 +795,7 @@ impl Server {
         // the tick after its crater is open.
         self.run_melts();
         self.run_vents();
+        self.run_floods(&mut changed);
         self.thin_crust(&mut changed);
         self.pour_scars();
         lap.mark("b_pour");

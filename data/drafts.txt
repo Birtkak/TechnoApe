@@ -1941,6 +1941,8 @@ data/textures/ammonia ice.png
 data/textures/soot sand.png
 data/textures/soot crust.png
 data/textures/stained ice.png
+data/textures/ice slush.png
+data/textures/slush crust.png
 data/textures/lake crust.png
 data/models/methane pump.toml
 data/models/methane pump.png

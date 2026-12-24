@@ -817,6 +817,16 @@ fn refl_share_sets_the_shader_and_falls_back_without_subgroups() {
     assert!(plain.contains("const REFL_SHARE: u32 = 0u;") && !plain.contains("quadSwap"));
 }
 
+/// The shader's slow waves and floods are the engine's (`engine::swell`, `engine::floods`): what floats lies on what is drawn.
+#[test]
+fn the_slow_waves_and_floods_are_the_engines() {
+    let w = include_str!("shader_water.wgsl");
+    let rows = engine::swell::TRAINS.map(|t| format!("vec4f({:.2}, {:.1}, {:.2}, {:.1})", t[0], t[1], t[2], t[3])).join(", ");
+    assert!(w.contains(&format!("array<vec4f, 4>({rows})")), "{rows}");
+    assert!(w.contains(&format!("smoothstep(b.w, b.w + {:.1}, far)", engine::floods::SLOPE_M)));
+    assert!(include_str!("shader_vertex.wgsl").contains(&format!("const FLOODS: u32 = {}u;", 2 * engine::floods::VALLEYS)));
+}
+
 /// A wind sea's bands move at its own body's gravity (ADR 0255): the band loop's counter is not the body, so the
 /// deep-water speed is read once before it (it was `g.waves[bi].x` inside, the band's number standing for the body:
 /// Terra's bands 1-3 ran at other bodies' gravity, 0 for one without a sea).
@@ -1223,6 +1233,11 @@ pub(crate) struct Globals {
     /// The wind seas (ADR 0255, water.rs `Sea`), by slot: x its surface gravity, m/s^2, y its cells a face edge, z its
     /// first layer in `waves_tex` (ADR 0359: `Sea::place`'s block), w 1 once a cell came and it holds a block (0: a flat sea).
     pub(crate) waves: [[f32; 4]; MAX_BODIES],
+    /// The slow waves of the nearest world of lakes (engine `swell`): x the height they run to now, m, y its radius, m, z its slot (-1:
+    /// none), w the world's clock of the hour, s (a shot's too, so that what floats lies on them); and what stands in its valleys (engine
+    /// `floods`), two rows each: xyz its mouths in the body's frame, w how far it has risen and how far from a mouth it stays level, m.
+    pub(crate) swell: [f32; 4],
+    pub(crate) floods: [[f32; 4]; 2 * engine::floods::VALLEYS],
     /// The comet (ADR 0633, engine `comets`), directions in the camera's frame: xyz its head, w its brightness (0: none); the
     /// ends of its thin and its broad tail; a shooting star's head, w its brightness, and its trail's end.
     pub(crate) comet: [[f32; 4]; 5],

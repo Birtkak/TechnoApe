@@ -81,6 +81,7 @@ mod fsr;
 mod dlss;
 mod upscale;
 mod vents;
+mod floods;
 mod view;
 mod water;
 #[cfg(test)]

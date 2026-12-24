@@ -133,7 +133,7 @@ impl Body {
                 v[((1.0 - f.share as f64) * 4095.0).round() as usize]
             })
             .collect();
-        self.baked = Some(Box::new(Baked { seed: map.seed as u32 as u64, map: map.clone(), detail, jitter, fold, flow_cut, craters: Vec::new(), vents: crate::vents::of(&map), spots: Default::default(), levels: Default::default() }));
+        self.baked = Some(Box::new(Baked { seed: map.seed as u32 as u64, map: map.clone(), detail, jitter, fold, flow_cut, craters: Vec::new(), vents: crate::vents::of(&map), floods: Default::default(), swell: Default::default(), spots: Default::default(), levels: Default::default() }));
         // WORLD_LAPS=1: the parts of a body's build, as the bake's BAKE_LAPS does for a map
         let laps = std::env::var_os("WORLD_LAPS").is_some();
         let mut t = std::time::Instant::now();
@@ -197,6 +197,8 @@ impl Body {
         jets.iter_mut().for_each(|j| j.foot = self.height(j.mouth));
         self.jets = jets.into();
         self.lakes = crate::bake::crusts::lakes(map.version).map(|(f, h)| (self.layer_of(self.radius + h), crate::fluids::FLUIDS.kind(f).expect("a lake's fluid (data/fluids.toml)")));
+        // (read off the map here, where a body is built off the frame's thread, not where the drawing first asks)
+        (self.floods(), self.swell());
         // plants were looked at for the spawn before the caves were in
         self.baked.as_ref().unwrap().spots.lock().unwrap().clear();
         self.tiles.plants.lock().unwrap().clear();
@@ -521,6 +523,17 @@ impl Body {
     pub(crate) fn vents(&self) -> &[crate::vents::Vent] {
         self.baked.as_ref().map_or(&[], |b| &b.vents)
     }
+    /// Its valleys that flood (`floods`); None on a body without lakes.
+    pub(crate) fn floods(&self) -> Option<&crate::floods::Floods> {
+        let b = self.baked.as_ref().filter(|_| self.lakes.is_some())?;
+        Some(b.floods.get_or_init(|| crate::floods::of(&b.map)))
+    }
+    /// How high the waves of its lakes may run (`swell`); None on a body without lakes.
+    pub fn swell(&self) -> Option<&crate::swell::Swell> {
+        let b = self.baked.as_ref().filter(|_| self.lakes.is_some())?;
+        let level = crate::bake::crusts::lakes(b.map.version)?.1;
+        b.swell.get_or_init(|| crate::swell::Swell::of(self, level)).as_ref()
+    }
     /// The scars on it (ADR 0351).
     pub fn scars(&self) -> Vec<Scar> {
         self.scars.read().unwrap_or_else(|e| e.into_inner()).iter().map(|s| s.0).collect()
@@ -633,9 +646,17 @@ impl Body {
         // (the band is 4 m deep under the ground it goes by)
         m.turns_between(was, self.over_lava(self.layer_r((lo - 1) as f64)), self.over_lava(self.layer_r(hi as f64)) + 5.0)
     }
+    /// Whether its melted ground is ice's: slush at most, which burns nothing (Titan, whose rock is ice and whose volcanoes are cold).
+    pub fn cold_melt(&self) -> bool {
+        self.map().is_some_and(|m| crate::bake::titan::is(m.version))
+    }
+    /// What its melted ground is made of: running, crusted, cold.
+    pub fn molten(&self) -> [u16; 3] {
+        if self.cold_melt() { *SLUSH } else { *MOLTEN }
+    }
     /// The block a crust of `stage` over the lava sea shows at unit direction `d`: glowing cracks between plates.
     pub(crate) fn crust(&self, stage: u8, d: DVec3) -> u16 {
-        let [magma, crust, _] = *MOLTEN;
+        let [magma, crust, _] = self.molten();
         let top = self.melt_ground(stage, d, false)[0];
         if top == magma { crust } else { top }
     }
@@ -643,7 +664,7 @@ impl Body {
     /// adrift, a basalt crust with glowing rivers and cracks over magma, cold basalt. The plates and rivers some hundreds
     /// of metres apart show from orbit; the small ones only near (`far`: a cell of many of them).
     fn melt_ground(&self, stage: u8, d: DVec3, far: bool) -> [u16; 2] {
-        let [magma, crust, basalt] = *MOLTEN;
+        let [magma, crust, basalt] = self.molten();
         let wave = |w: f64| self.baked.as_ref().map_or(0.3, |b| {
             let p = d * (self.radius * 24.0 / w);
             b.jitter.get_noise_3d(p.x as f32, p.y as f32, p.z as f32).abs()
@@ -860,7 +881,7 @@ impl Body {
     /// The biome at face point (i, j) in columns (its direction d), None on a planet with no map.
     pub fn biome_at(&self, face: usize, i: f64, j: f64, d: DVec3) -> Option<u8> {
         let b = self.baked.as_ref()?;
-        if self.melt(d).is_some() {
+        if self.melt(d).is_some() && !self.cold_melt() {
             return Some(life::MOLTEN);
         }
         let (x, y) = self.jittered(b, i, j, d);
@@ -1092,7 +1113,7 @@ impl Body {
         let biome = b.map.biome(face, mx, my);
         if let Some(m) = self.melt(d) {
             let [top, band] = self.melt_ground(self.stage_of(&m, d, h), d, area);
-            return ([top, band, ROWS.biomes[biome as usize].ground[2]], life::MOLTEN);
+            return ([top, band, ROWS.biomes[biome as usize].ground[2]], if self.cold_melt() { biome } else { life::MOLTEN });
         }
         // a live volcano's upper cone is bare basalt (`volcano::BARE`)
         if !b.craters.is_empty() && self.bare_cone(face as u8, i.floor() as i32, j.floor() as i32) {

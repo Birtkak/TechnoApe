@@ -67,7 +67,7 @@ impl App {
                 let at = fx::At::cell(&self.world, self.world.air_over_ground(b, v.dir), 0);
                 let size = (v.reach / 60.0).clamp(0.6, 2.5) as f32;
                 // (no ash cloud hangs where there is no air to hold it)
-                let rows: &[&str] = if air { &["eruption"] } else { &["lava fountain", "eruption glow"] };
+                let rows: &[&str] = if self.world.ice_vents(b) { &["slush eruption"] } else if air { &["eruption"] } else { &["lava fountain", "eruption glow"] };
                 for row in rows {
                     self.fx.start_scaled(row, &at, 1.2, size);
                 }
@@ -84,6 +84,13 @@ impl App {
                 Phase::Stirs => "sinking crust: about to drop",
                 Phase::Erupts(_) => "sinking crust: dropping",
                 _ => "sinking crust",
+            });
+        }
+        if self.world.ice_vents(b) {
+            return Some(match now {
+                Phase::Stirs => "ice volcano: about to erupt",
+                Phase::Erupts(_) => "ice volcano: spitting slush",
+                _ => "ice volcano",
             });
         }
         Some(match now {
@@ -111,7 +118,7 @@ impl App {
             }
             p.rect(x - 3.0, y - 3.0, 6.0, 6.0, [0.0, 0.0, 0.0, 0.8], 0);
             p.rect(x - 2.0, y - 2.0, 4.0, 4.0, [RED[0], RED[1], RED[2], 1.0], 0);
-            let (what, does, doing) = if v.sinks { ("sinking crust", "drops", "dropping") } else { ("vent", "erupts", "erupting") };
+            let (what, does, doing) = if v.sinks { ("sinking crust", "drops", "dropping") } else if self.world.ice_vents(b) { ("ice volcano", "erupts", "spitting slush") } else { ("vent", "erupts", "erupting") };
             let name = match now {
                 Phase::Stirs => format!("{what}, {does} in {:.0} s", e.start - self.world.time),
                 Phase::Erupts(_) => format!("{what}, {doing}"),

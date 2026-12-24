@@ -539,6 +539,9 @@ struct Baked {
     craters: Vec<Crater>,
     /// The marked places where its crust erupts (`vents`).
     vents: Vec<crate::vents::Vent>,
+    /// The valleys that flood and how high its lakes' waves run, each read off the map when first asked for (`floods`, `swell`).
+    floods: std::sync::OnceLock<crate::floods::Floods>,
+    swell: std::sync::OnceLock<Option<crate::swell::Swell>>,
     seed: u64,
 }
 
@@ -928,6 +931,8 @@ static BED: std::sync::LazyLock<[u16; 5]> =
     std::sync::LazyLock::new(|| ["sand", "clay", "mud", "gravel", "dirt"].map(|n| BLOCKS.id(n)));
 /// Melted ground's blocks (`Body::melt_ground`): the magma, the crust with glowing cracks, the cold rock.
 static MOLTEN: std::sync::LazyLock<[u16; 3]> = std::sync::LazyLock::new(|| ["magma", "glowing crust", "basalt"].map(|n| BLOCKS.id(n)));
+/// The same where it is ice that melts (`Body::cold_melt`): slush, a crust of it over what still runs, the bedrock.
+static SLUSH: std::sync::LazyLock<[u16; 3]> = std::sync::LazyLock::new(|| ["ice slush", "slush crust", "stained ice"].map(|n| BLOCKS.id(n)));
 static GEN: std::sync::LazyLock<[u16; 3]> =
     std::sync::LazyLock::new(|| [BLOCKS.id("grass"), BLOCKS.id("dirt"), BLOCKS.id("stone")]);
 

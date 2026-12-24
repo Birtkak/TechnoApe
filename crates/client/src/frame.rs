@@ -500,6 +500,23 @@ impl App {
         };
         let sun_light = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * tint * dust_sun;
         let to_stars = glam::DMat3::from_quat(self.world.pose(cf, wt).rot).as_mat3();
+        // the slow waves of the nearest world of lakes, and its floods
+        let lakes = (0..self.world.bodies.len()).filter(|&b| self.world.bodies[b].lakes.is_some() && of_slot.contains(&(b as u16))).min_by(|a, b| body_dist[*a].total_cmp(&body_dist[*b]));
+        let (mut swell, mut floods) = ([0.0, 0.0, -1.0, 0.0], [[0.0f32; 4]; 2 * engine::floods::VALLEYS]);
+        // (so far off neither shows, and the map need not be read)
+        if let Some(b) = lakes.filter(|&b| body_dist[b] < 20_000.0) {
+            let (body, t) = (&self.world.bodies[b], self.world.time);
+            if let (Some(s), Some(m)) = (body.swell(), body.map()) {
+                self.sea.swell(b, s);
+                let slot = of_slot.iter().position(|&s| s as usize == b).unwrap();
+                swell = [(engine::swell::MOST * engine::swell::strength(m.seed as u64, t)) as f32, body.radius as f32, slot as f32, t.rem_euclid(3600.0) as f32];
+            }
+            for (k, v) in self.world.valleys(b).iter().enumerate() {
+                let rise = self.world.flood_now(b, k).map_or(0.0, |f| f.rise(t));
+                let row = |d: DVec3, w: f64| [d.x as f32, d.y as f32, d.z as f32, w as f32];
+                (floods[2 * k], floods[2 * k + 1]) = (row(v.mouths[0], rise), row(v.mouths[1], v.flat));
+            }
+        }
         // the wind seas' layer blocks (ADR 0359), before `Globals::waves` reads them
         self.sea.place(&body_dist, self.gpu.as_ref().unwrap().sea_blocks as usize);
         if self.gpu.as_mut().unwrap().waves_room(self.sea.blocks()) {
@@ -533,6 +550,8 @@ impl App {
                 let g = self.world.bodies.get(bi).map_or(0.0, |b| b.interior.surface_g);
                 [g as f32, m as f32, layer.map_or(-1.0, |l| l as f32), (m > 0 && layer.is_some()) as u32 as f32]
             }),
+            swell,
+            floods,
             comet: self.comet_sky(cf, p.pos, day, air),
             eclipse: [[0; 4]; 4],
             view_proj: vp.to_cols_array_2d(),
@@ -1406,7 +1425,7 @@ pub(crate) fn eye_fog(world: &World, eye: DVec3) -> f32 {
         -LAVA_FOG
     } else if world.water_surface(eye).is_some() {
         WATER_FOG
-    } else if world.fluid_at(eye).is_some_and(|k| engine::fluids::FLUIDS.kind("methane") == Some(k)) {
+    } else if world.fluid_surface(eye).is_some_and(|(_, k)| engine::fluids::FLUIDS.kind("methane") == Some(k)) {
         METHANE_FOG
     } else {
         0.0
