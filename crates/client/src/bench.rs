@@ -173,7 +173,7 @@ pub(crate) fn trip(w: &World, a: &Args) -> Option<Trip> {
     let v: Vec<&str> = spec.split(',').collect();
     let [from, to] = [0, 1].map(|k| v.get(k).and_then(|n| w.rows.iter().position(|r| r.name.eq_ignore_ascii_case(n))));
     let (from, to, s) = (from?, to?, v.get(2)?.parse::<f64>().ok()?);
-    let all = engine::ship::crossing(v.get(3).unwrap_or(&"fusion"), &w.rows[from].name, &w.rows[to].name, &w.rows[0].name)?;
+    let all = engine::ship::crossing(v.get(3).unwrap_or(&"fusion"), &w.rows[from].name, &w.rows[to].name, &w.rows[0].name, false)?;
     let up = (w.sky.sun(w.time) - w.pose(from, w.time).centre).normalize();
     let c = engine::ship::Crossing { from: from as u16, to: to as u16, off: up * (w.bodies[from].radius + engine::ship::CLEAR), gone: 0.0, all };
     let at = |s: f64| c.way(w, s, engine::ship::CLEAR);
