@@ -3,7 +3,7 @@
 //! - `volcanism`: three **coronae**, wide ovals where ice welled up and the ground cracked round it in bands, dark and
 //!   bright, ridge and groove, one of them with corners and a bright chevron; and the **great cliff** (Verona Rupes, the
 //!   highest known anywhere): the crust broke in two, one side rose, and the edge stands some 300 m sheer over a rift, on
-//!   a moon of half a kilometre in radius. A stone dropped from it takes the better part of a minute to land;
+//!   a moon of half a kilometre in radius. A stone dropped from it falls for half a minute;
 //! - `ice`: frost with ammonia in it, in the rift's floor.
 //!
 //! Its resource is **ammonia ice**, in the ice that welled up: lenses under the coronae (`data/minerals.toml`).
@@ -141,7 +141,7 @@ mod tests {
                 .collect();
             drops.sort_by(f32::total_cmp);
             eprintln!("drops {:.0?}", drops);
-            assert!(drops[10] > 200.0, "seed {seed}: the cliff's drops {drops:?}");
+            assert!(drops[10] > 200.0 && drops[40] > 300.0, "seed {seed}: the cliff's drops {drops:?}");
         }
     }
 }

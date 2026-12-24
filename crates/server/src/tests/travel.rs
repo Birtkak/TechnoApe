@@ -676,6 +676,11 @@ fn visit(mut s: Server, tx: std::sync::mpsc::Sender<Link<ToClient, ToServer>>, t
             s.tick();
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
+        // (a planet of real gas has nothing to stand on: there it is enough to have come)
+        if engine::bodies::BODIES[i].deep.is_some() {
+            drain(&c);
+            continue;
+        }
         for _ in 0..200 {
             c.send(ToServer::Input(Input::default()));
             s.tick();

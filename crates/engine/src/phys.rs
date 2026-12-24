@@ -1063,8 +1063,9 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
                 v_up += (pull + ((want - v_up) * 6.0).clamp(-pull, JET_PUSH)) * dt;
             }
             // a geyser's gas ([draft]) drags an ape up towards its own speed, and holds nobody down
-            let near = &world.bodies[world.nearest(p.pos)];
-            if !near.jets.is_empty() && !ladder {
+            // (which body is asked only in a world that has geysers at all)
+            if !ladder && world.bodies.iter().any(|b| !b.jets.is_empty()) {
+                let near = &world.bodies[world.nearest(p.pos)];
                 let gas = near.jets.iter().map(|j| j.gas(p.pos - near.centre, world.time)).fold(0.0, f64::max);
                 v_up += (gas - v_up).max(0.0) * (crate::geysers::DRAG * dt).min(1.0) * (gas > 0.0) as i32 as f64;
             }
@@ -1245,6 +1246,21 @@ mod tests {
             assert!(p.on_ground && (p.pos - c).length() < start + 5.0, "down again");
         }
         assert!((60.0..160.0).contains(&top[0]) && top[1] < 1.0, "{top:?}");
+        // every one of Triton's carries an ape from anywhere on its mouth's floor, against the wind too (in full blow, high over this
+        // world's slopes)
+        let floor = spot + up * 60.0;
+        for j in crate::bake::triton::jets(1) {
+            for (off, least) in [(0.0, 90.0), (3.0, 70.0), (-3.0, 70.0), (-5.0, 25.0)] {
+                w.body_mut(0).jets = [crate::geysers::Jet { mouth, foot: jet.foot + 60.0, wind: side, phase: 3.0, ..j }].into();
+                let (mut p, mut top) = (Player::at(floor + side * off, side), 0.0f64);
+                for k in 0..(30.0 / DT) as usize {
+                    w.time = k as f64 * DT;
+                    step(&w, &mut p, &Input::default(), DT);
+                    top = top.max((p.pos - floor).dot(up));
+                }
+                assert!(top > least, "{off} m off the middle: {top:.0} m of {least}");
+            }
+        }
     }
 
     /// ADR 0402: a grapple gun's hook pulls up a wall and onto its top, hangs its player under a ceiling without falling, lets

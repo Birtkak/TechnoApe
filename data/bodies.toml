@@ -585,6 +585,41 @@ iron = 0.8
 heat = 0.9
 density = [500.0, 900.0, 1650.0]
 
+# its air: 1 bar at -197 C at the cloud tops, hydrogen with helium and methane, which takes the red out of the light. The slowest winds of
+# the four: backward at the equator, forward towards the poles (Voyager 2, 1986; Keck)
+[body.deep]
+pa = 100000.0
+t = -197.0
+molar = 0.0026
+cp = 10200.0
+winds = [[-90.0, 0.0], [-75.0, 80.0], [-60.0, 200.0], [-40.0, 120.0], [-20.0, 0.0], [0.0, -60.0], [20.0, 0.0], [40.0, 130.0], [60.0, 240.0], [75.0, 90.0], [90.0, 0.0]]
+gust = 8.0
+
+[[body.deep.deck]]
+name = "methane ice"
+from = -80.0
+to = 60.0
+colour = [0.78, 0.93, 0.95]
+thick = 22.0
+cover = 0.35
+
+[[body.deep.deck]]
+name = "hydrogen sulphide"
+from = 380.0
+to = 700.0
+colour = [0.55, 0.78, 0.80]
+thick = 34.0
+cover = 0.75
+
+[[body.deep.deck]]
+name = "water"
+from = 1100.0
+to = 1650.0
+colour = [0.36, 0.52, 0.60]
+thick = 30.0
+cover = 0.55
+lightning = true
+
 # its cloud tops: a haze of methane, next to even, paler over the pole that has the sun
 [body.clouds]
 bands = [[0.60, 0.84, 0.89], [0.64, 0.87, 0.91], [0.67, 0.89, 0.93], [0.69, 0.90, 0.94], [0.73, 0.92, 0.94], [0.82, 0.95, 0.96]]
@@ -762,16 +797,53 @@ iron = 0.8
 heat = 0.9
 density = [500.0, 1100.0, 2150.0]
 
-# its cloud tops: deep blue in belts, with the great dark spot 20 degrees south, bright cloud at its edge
+# its air: 1 bar at -201 C at the cloud tops, as Uranus's. The fastest winds there are: 400 m/s backward round the equator, and a dark
+# storm in the south (Voyager 2, 1989)
+[body.deep]
+pa = 100000.0
+t = -201.0
+molar = 0.0026
+cp = 10200.0
+winds = [[-90.0, 0.0], [-80.0, 120.0], [-70.0, 250.0], [-55.0, 40.0], [-40.0, -140.0], [-20.0, -330.0], [0.0, -400.0], [20.0, -330.0], [40.0, -140.0], [55.0, 40.0], [70.0, 250.0], [80.0, 120.0], [90.0, 0.0]]
+gust = 18.0
+# the great dark spot (the shader's oval is at the same place)
+storm = { at = [40.0, -20.0], half = [11.0, 4.6], wind = 300.0 }
+
+[[body.deep.deck]]
+name = "methane ice"
+from = -140.0
+to = 40.0
+colour = [0.86, 0.92, 1.0]
+thick = 26.0
+cover = 0.30
+
+[[body.deep.deck]]
+name = "hydrogen sulphide"
+from = 360.0
+to = 680.0
+colour = [0.24, 0.42, 0.86]
+thick = 34.0
+cover = 0.72
+
+[[body.deep.deck]]
+name = "water"
+from = 1050.0
+to = 1650.0
+colour = [0.16, 0.26, 0.56]
+thick = 30.0
+cover = 0.60
+lightning = true
+
+# its cloud tops: deep blue in belts, with the great dark spot 20 degrees south, a paler rim round it
 [body.clouds]
 bands = [
-  [0.14, 0.24, 0.58], [0.17, 0.31, 0.72], [0.22, 0.40, 0.84], [0.17, 0.32, 0.76], [0.24, 0.44, 0.90],
-  [0.27, 0.49, 0.93], [0.20, 0.37, 0.82], [0.25, 0.45, 0.90], [0.18, 0.33, 0.75], [0.14, 0.25, 0.60],
+  [0.15, 0.26, 0.62], [0.18, 0.32, 0.73], [0.21, 0.38, 0.81], [0.20, 0.36, 0.79], [0.23, 0.42, 0.86],
+  [0.25, 0.45, 0.89], [0.22, 0.40, 0.84], [0.23, 0.42, 0.86], [0.19, 0.34, 0.76], [0.15, 0.27, 0.64],
 ]
 torn = 0.55
 eddies = 0.35
 ovals = -42.0
-storm = { at = [40.0, -20.0], size = [12.0, 5.5], eye = [0.07, 0.13, 0.40], arms = [0.10, 0.19, 0.52], collar = [0.62, 0.74, 0.96] }
+storm = { at = [40.0, -20.0], size = [11.0, 4.6], eye = [0.08, 0.15, 0.44], arms = [0.11, 0.21, 0.56], collar = [0.32, 0.52, 0.92] }
 
 # its rings: three, thinner still than those of Uranus
 [[body.rings]]

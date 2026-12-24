@@ -2214,7 +2214,7 @@ name = "miranda-landing"
 age = "Miranda"
 title = "Land on Miranda"
 question = "A moon so small, and cliffs higher than any mountain at home. What broke it?"
-text = "Miranda circles Uranus, the planet that lies on its side: 25 minutes with a fusion engine. Three ringed fields of ridges lie among old craters, and beside one the ground drops more than 300 m. Everything falls slowly here, but not softly: a jump off the great cliff kills. Bring a jetpack or a grapple gun."
+text = "Miranda circles Uranus, the planet that lies on its side: 25 minutes with a fusion engine. Three ringed fields of ridges lie among old craters, and beside one the ground drops more than 300 m. Everything falls slowly here, but not softly: a fall from the great cliff breaks nearly every bone. Bring a steam jetpack or a grapple gun."
 known_by = ["at:Miranda"]
 icon = "grey ice"
 bring = [["space suit", 1], ["oxygen tank", 4]]
@@ -2238,7 +2238,7 @@ name = "ammonia-radiator"
 age = "Miranda"
 title = "Ammonia radiator"
 question = "Hot machines want water pipes. What if there is no water?"
-text = "Seal ammonia ice in copper pipe between six aluminium plates: two ammonia radiators. Set one against a machine's side and it carries the heat off, with no water, no pipe and no pump, in vacuum too. A big machine wants several."
+text = "Seal ammonia ice in copper pipe between six aluminium plates: two ammonia radiators. Set one against a machine's side and it carries the heat off, with no water, no pipe and no pump, in vacuum too. It can only cool to the heat around it, so roof it where the sun burns. A big machine wants several."
 known_by = ["have:ammonia radiator"]
 group = "machines"
 at = [2, 0]
@@ -2374,6 +2374,7 @@ question = "Pluto's moon is half as wide as Pluto. Which of the two goes round t
 text = "Both do, and each always shows the other the same face. A sea under Charon's ice froze once, swelled and burst it open: walk the canyons, 100 m deep. Look for ammonia ice under their floors, and for the mountain that stands in a moat."
 known_by = ["at:Charon"]
 icon = "grey ice"
+group = "space"
 
 # The rover (ADR 0627, `engine::rover`).
 [[entry]]

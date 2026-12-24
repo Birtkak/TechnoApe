@@ -15,9 +15,7 @@ impl Server {
             body.jets.iter().position(|j| j.under(r))
         };
         let Some(jet) = on(b) else { return 0.0 };
-        // (a mouth's cells are all within a few of one another; a mouth on a face's edge would count each face's turbines alone)
-        let near = |c: &Block| c.body == b.body && c.face == b.face && (c.pos - b.pos).abs().max_element() < 16;
-        let n = self.elec.machines.iter().filter(|x| is_turbine(*x.1)).map(|x| unkey(*x.0)).filter(near).filter(|c| on(*c) == Some(jet)).count();
+        let n = self.elec.machines.iter().filter(|x| is_turbine(*x.1)).map(|x| unkey(*x.0)).filter(|c| c.body == b.body && on(*c) == Some(jet)).count();
         1.0 / n.max(1) as f64
     }
 }
