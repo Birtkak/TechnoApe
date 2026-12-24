@@ -118,11 +118,22 @@ pub(crate) fn pose(run: &str, t: f64, w: &World, speed: f64, alt: f64, warm: f64
             };
             // depth=m (or floor=k): stand that far under the ground (place= digs the room, ADR 0152)
             let pos = b.centre + up * (ground + eye);
+            // path=a,r,u;a,r,u;..: the eye goes through these places, m ahead (by yaw=), right and up of where it began
+            let pos = crate::ocean::way(&a.s("path", ""), s).map_or(pos, |p| {
+                let (_, head, up) = stand_from(a, w);
+                pos + head * p.x + head.cross(up) * p.y + up * p.z
+            });
             let fwd = match a.s("look", "").as_str() {
                 // the other body's centre, now, in this body's frame
                 l if engine::bodies::find(l).is_some_and(|j| j < w.bodies.len()) => {
                     let (me, it) = (w.pose(i, w.time), w.pose(engine::bodies::find(l).unwrap(), w.time));
                     (b.centre + me.rot.inverse() * (it.centre - me.centre) - pos).normalize()
+                }
+                // a film's craft (`craft=`), and a little where it goes next
+                "craft" => {
+                    let (from, head, up) = stand_from(a, w);
+                    let to = crate::ocean::way(&a.s("craft", ""), s + 0.03).unwrap_or(DVec3::X);
+                    (from + head * to.x + head.cross(up) * to.y + up * to.z - pos).normalize()
                 }
                 // the sun, the middle of the rainbow (across from it), the brightest comet or the shooting star, at the hour
                 // the run holds
@@ -149,6 +160,16 @@ pub(crate) fn pose(run: &str, t: f64, w: &World, speed: f64, alt: f64, warm: f64
             Pose { pos, fwd, up }
         }
     }
+}
+
+/// Where the eye of a `run=stand` begins, and the way `yaw=` and up are there.
+pub(crate) fn stand_from(a: &Args, w: &World) -> (DVec3, DVec3, DVec3) {
+    let up = crate::stand_at(a).unwrap_or(DVec3::Y);
+    let b = &w.bodies[a.get("body", 0usize).min(w.bodies.len() - 1)];
+    let r = if up.y.abs() > 0.9 { DVec3::Z } else { DVec3::Y };
+    let ahead = (r - up * r.dot(up)).normalize();
+    let yaw = a.get("yaw", 0f64).to_radians();
+    (b.centre + up * (b.top(up) - crate::stand_depth(a, b, up) + a.get("eye", 1.7)), ahead * yaw.cos() + up.cross(ahead) * yaw.sin(), up)
 }
 
 /// film=file: every frame whole, `film_fps=` a second (30). The frame thread copies a tick's frame (frame.rs, ADR 0228)

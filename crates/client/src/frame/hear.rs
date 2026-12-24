@@ -186,6 +186,7 @@ impl App {
         self.audio.hold("water.calm", calm * air);
         self.audio.hold("lava", lava * air);
         self.audio.hold("underwater", underwater * air);
+        self.audio.hold("sea.drone", if under { self.deep_hum(p.pos) } else { 0.0 });
         // ship engines near (ADR 0635)
         self.audio.hold("ship.engine", if title { 0.0 } else { self.liftoff.roar * air.max(hull) });
         self.audio.hold("rover.drive", if title { 0.0 } else { self.rover_hum(p.pos, air) });

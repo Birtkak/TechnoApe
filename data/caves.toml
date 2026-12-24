@@ -679,17 +679,17 @@ hall = [7.0, 13.0]
 hall_height = [4.5, 8.0]
 shaft = [4.0, 6.0]
 
-# The trenches of that sea (worlds of generation 40 on; crates/engine/src/caves.rs `abyss`): a drop in a hall's floor, then a canyon in the rock that
-# winds down. `depth`: the ice over its hall at least, and its floor under the sea's level at most, m; `width` and `height`: the canyon's; `length`: how far.
+# The trenches of that sea (worlds of generation 40 on; crates/engine/src/caves.rs `abyss`): a drop in a hall's floor, then two ledges and a
+# chasm in the rock whose floor falls away in cliffs. `depth`: the ice over its hall at least, and its floor under the sea's level at most, m; `width` and `height`: the chasm's; `length`: how far.
 [[kind]]
 name = "ice sea trench"
 shape = "abyss"
 hosts = ["hard ice", "serpentinite", "gabbro"]
 provinces = ["thin ice"]
-depth = [8.0, 118.0]
+depth = [8.0, 170.0]
 spacing = 128
 chance = 0.7
-width = [30.0, 50.0]
-height = [28.0, 44.0]
-length = [160.0, 340.0]
+width = [84.0, 116.0]
+height = [80.0, 130.0]
+length = [220.0, 420.0]
 generations = [40, 255]

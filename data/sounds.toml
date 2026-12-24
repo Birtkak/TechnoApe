@@ -2160,6 +2160,31 @@ layer = [
 ]
 chain = [{ tremolo = 40, depth = 0.7 }, { lowpass = 2200 }, { reverb = 0.45, damping = 0.5, mix = 0.18 }]
 
+# The deep of Europa's sea, louder the deeper: a drone felt more than heard. And a hull that takes its weight.
+[[sound]]
+name = "sea.drone"
+bus = "world"
+loop = 24.0
+gain = 0.9
+reach = 1
+from = [{ base = "base.rumble", gain = 0.9 }, { base = "base.hum", gain = 0.35, delay = 0.4 }]
+chain = [{ lowpass = 150 }, { tremolo = 0.125, depth = 0.45 }]
+
+[[sound]]
+name = "hull.groan"
+bus = "world"
+reach = 40
+gain = 0.6
+variants = 6
+pitch = 0.2
+layer = [
+  { wave = "triangle", freq = [92, 61], attack = 0.35, decay = 2.6 },
+  { wave = "triangle", freq = [138, 118], attack = 0.2, decay = 1.6, delay = 0.5, gain = 0.6 },
+  { wave = "noise", freq = [420, 210], q = 4.0, attack = 0.3, decay = 2.2, gain = 0.5 },
+]
+chain = [{ tremolo = 11, depth = 0.7 }, { drive = 2.2 }, { lowpass = 700 }, { reverb = 0.85, damping = 0.4, mix = 0.4 }]
+spread = { tremolo = 5, lowpass = 150 }
+
 # Under Europa's ice (crates/client/src/ocean.rs): small calls near by, and one that is neither small nor near.
 [[sound]]
 name = "sea.call"

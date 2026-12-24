@@ -626,7 +626,7 @@ impl App {
             [at(foot).extend(strength).to_array(), at(top).extend(engine::world::MONOLITH_WIDE as f32 * 0.55).to_array(), side(0), side(1)]
         });
         // the jets of the nearest world with geysers (plume.wgsl), from its ground and from space; `jets=0`: none, to compare
-        let jets = (0..self.world.bodies.len())
+        let mut jets = (0..self.world.bodies.len())
             .filter(|&i| !self.world.bodies[i].jets.is_empty() && fog == 0.0 && !title && self.args.get("jets", 1) != 0 && body_dist[i] < 60_000.0)
             .min_by(|&a, &b| body_dist[a].total_cmp(&body_dist[b]))
             .map_or([[0.0; 4]; 65], |i| plumes(&self.world.bodies[i], self.world.rows[i].gases.is_some(), cams[i].0, cams[i].1, wt));
@@ -693,6 +693,10 @@ impl App {
             .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u16, eye.pos, eye.fwd, eye.up))).flatten().or_else(|| self.drone_lamp(cf, &eye));
         let others_held = crate::gpu::others_lamps(&self.world, &self.globe.others, self.globe.id);
         let others: Vec<_> = others_held.iter().map(|o| o.1).chain(self.rover_lamps()).chain(self.ocean.lamps()).collect();
+        // (in the sea under the ice the lamps are beams, and what glows has light round it)
+        if fog == crate::ocean::FOG && !title && cf < self.world.bodies.len() {
+            jets = self.sea_lights(held.as_ref(), p.pos, p.fwd, cams[cf].1);
+        }
         // a held lamp's rays pass through its holder's body (ADR 0119): its place in the proxies plus one
         let holders: Vec<(DVec3, f32)> = held.iter().map(|h| (h.1, crate::proxy::holder(&proxies, self.globe.id))).chain(others_held.iter().map(|o| (o.1 .1, crate::proxy::holder(&proxies, o.0)))).collect();
         // (`lamps=0`: none, to measure what they cost)

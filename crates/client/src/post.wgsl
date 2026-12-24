@@ -62,7 +62,7 @@ struct Post {
     // and the colours of its clear gas: what it takes of the light a metre of depth, and what it gives back high over the clouds, among
     // the top ones, and far down
     deep: array<vec4f, 15>,
-    // the jets of the nearest world's geysers (plume.wgsl)
+    // the jets of the nearest world's geysers (plume.wgsl); in Europa's sea its lamps (`sea_lit`)
     jets: array<vec4f, 65>,
     // the air's veil (ADR 0633, frame.rs `veil`): the planet's centre from the camera and the radius the
     // fog lies on; the fog's colour and how much it takes a metre there (0: none); its scale height, how near it begins, m, the
@@ -427,6 +427,7 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
         c = c * j.a + j.rgb;
     }
     if (u.aura[0].w > 0.0) { c += aura(normalize(point_at(px, 1.0)), gb.w); }
+    if (u.jets[0].z > 0.0 && gb.w > 0.0) { c += textureLoad(albedo_t, px, 0).rgb * sea_lit(point_at(px, gb.w), gb.xyz); }
     if (u.amb.y != 0.0) {
         // under water (ADR 0071): the light dims and turns blue with distance; past what is drawn, the fog
         let d = select(1e4, gb.w, gb.w > 0.0);
@@ -439,10 +440,68 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
             c = mix(c * select(vec3f(0.55, 0.8, 0.9), vec3f(0.95, 0.7, 0.42), oil), select(WATER_FOG, vec3f(0.10, 0.055, 0.02), oil) * u.amb.z, 1.0 - exp(-d * u.amb.y));
         }
     }
+    if (u.jets[0].z + u.jets[0].w > 0.0 && u.amb.y > 0.0) {
+        c += sea_glow(normalize(point_at(px, 1.0)), select(200.0, gb.w, gb.w > 0.0), fract(52.9829189 * fract(dot(vec2f(px), vec2f(0.06711056, 0.00583715)))));
+    }
     c = shoulder(c);
     // the settings' brightness: a curve over the finished picture, 1 leaves it as it is
     if (u.tune.w != 1.0) { c = pow(c, vec3f(1.0 / u.tune.w)); }
     return vec4f(c, 1.0);
+}
+
+// The lamps in the sea under Europa's ice (client ocean.rs `sea_lights`), in `u.jets`: x stays 0 there, z how many beams, w how many glows; for each
+// beam where it starts from the camera, whither, its light; then for each glow its place and strength, its colour.
+const SEA_BEAMS: u32 = 4u;
+// how much of a beam goes `l` (a unit's) off its axis `a`: a bright heart and a soft edge, about 17 degrees to its side
+fn sea_cone(l: vec3f, a: vec3f) -> f32 {
+    let x = dot(l, a);
+    return 0.75 * smoothstep(0.952, 0.975, x) + 0.6 * smoothstep(0.965, 0.998, x);
+}
+// The beams' light on what stands at `p` with normal `n`. (shortcut: without shadows; the eye is near the lamp, so what it hides is hidden)
+fn sea_lit(p: vec3f, n: vec3f) -> vec3f {
+    var sum = vec3f(0.0);
+    for (var k = 0u; k < u32(u.jets[0].z); k++) {
+        let v = p - u.jets[1u + 3u * k].xyz;
+        let d = max(length(v), 0.3);
+        let l = v / d;
+        sum += u.jets[3u + 3u * k].rgb * sea_cone(l, u.jets[2u + 3u * k].xyz) * max(-dot(n, l), 0.0) * exp(-d * u.amb.y) / (1.0 + 0.003 * d * d);
+    }
+    return sum;
+}
+// What the water itself sends back of them along the view ray `d` to what is seen at `dist`; `j` shifts the samples.
+fn sea_glow(d: vec3f, dist: f32, j: f32) -> vec3f {
+    var sum = vec3f(0.0);
+    for (var k = 0u; k < u32(u.jets[0].z); k++) {
+        let at = u.jets[1u + 3u * k].xyz;
+        // (where the ray is within 55 m of the lamp)
+        let m = dot(at, d);
+        let h2 = 55.0 * 55.0 - max(dot(at, at) - m * m, 0.0);
+        if (h2 <= 0.0) { continue; }
+        let t0 = max(m - sqrt(h2), 0.0);
+        let t1 = min(m + sqrt(h2), dist);
+        if (t1 <= t0) { continue; }
+        var s = 0.0;
+        // (steps of one angle seen from the lamp, so that they lie closest where it is brightest: its fall, 1 / (1 + 0.02 r2), is in their width)
+        let w = sqrt(max(dot(at, at) - m * m, 0.0) + 50.0);
+        let a0 = atan((t0 - m) / w);
+        let step = (atan((t1 - m) / w) - a0) / 24.0;
+        for (var i = 0; i < 24; i++) {
+            let t = m + w * tan(a0 + (f32(i) + j) * step);
+            let v = d * t - at;
+            let r = max(length(v), 0.2);
+            s += sea_cone(v / r, u.jets[2u + 3u * k].xyz) * exp(-(r + t) * u.amb.y) * smoothstep(55.0, 35.0, r);
+        }
+        sum += u.jets[3u + 3u * k].rgb * vec3f(0.55, 0.9, 1.0) * s * step * 50.0 / w * 0.016;
+    }
+    for (var k = 0u; k < u32(u.jets[0].w); k++) {
+        let g = u.jets[1u + 3u * SEA_BEAMS + 2u * k];
+        let m = dot(g.xyz, d);
+        let h = sqrt(max(dot(g.xyz, g.xyz) - m * m, 0.0) + 0.12);
+        // a lamp's light over its distance squared, added up along the ray; most of it kept near, so that it stays dark between them
+        let s = (atan((dist - m) / h) + atan(m / h)) / h;
+        sum += u.jets[2u + 3u * SEA_BEAMS + 2u * k].rgb * g.w * max(s, 0.0) * (0.6 * exp(-h / 3.5) + 0.4 * exp(-h / 24.0)) * exp(-max(m, 0.0) * u.amb.y);
+    }
+    return sum;
 }
 
 // Where the view ray `d` passes the monolith's middle line nearest: how far along the ray (x) and how far off it (y), m, and how far up

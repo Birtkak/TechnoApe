@@ -12,6 +12,8 @@ const TELL_S: f64 = 0.05;
 const LEAP: f64 = 6.0;
 /// Its lamps' light.
 const LAMP: [f32; 3] = [2.2, 2.0, 1.65];
+/// The searchlight's of one that dives.
+const BEAM: [f32; 3] = [12.5, 14.0, 13.5];
 /// How far its motors are heard, m.
 const HEARD: f64 = 40.0;
 
@@ -340,7 +342,23 @@ impl App {
             });
         }
         self.rovers.near = near;
+        out.extend(self.film_craft());
         out
+    }
+
+    /// A film's diving craft (`craft=ahead,right,up;..`, as `path=` from where the eye stands at the start), its lamps lit.
+    fn film_craft(&self) -> Option<Shown> {
+        let spec = self.args.s("craft", "");
+        let s = (self.world.time - self.time0) / (self.args.get("length", 1.0) * 30.0);
+        crate::ocean::way(&spec, s)?;
+        let (from, ahead, up) = crate::bench::stand_from(&self.args, &self.world);
+        let side = ahead.cross(up);
+        let at = |s: f64| crate::ocean::way(&spec, s).map_or(from, |p| from + ahead * p.x + side * p.y + up * p.z);
+        let fwd = (at(s + 0.01) - at(s - 0.01)).normalize_or(ahead);
+        // (it noses down no steeper than one that is driven)
+        let fwd = (fwd - up * (fwd.dot(up) * 0.6)).normalize_or(ahead);
+        let right = fwd.cross(up).normalize();
+        Some(Shown { kind: self.args.get("craft_kind", 3), body: self.args.get("body", 0), at: at(s), axes: [-right, right.cross(fwd), fwd], wheels: [0.0; 4], rolled: 0.0, steer: 0.0, lamp: true })
     }
 
     /// The light of the rovers' lamps, ahead of each and short of a wall.
@@ -351,6 +369,17 @@ impl App {
             let open = |d: &f64| !BLOCKS.solid(self.world.block(self.world.block_at(at(*d))));
             (s.body as u16, at([2.5, 1.5, 0.7].into_iter().find(open).unwrap_or(0.1)), LAMP)
         }).collect()
+    }
+
+    /// The searchlights of the lit ones that dive: from where, whither and their light.
+    pub(crate) fn rover_beams(&self) -> Vec<(DVec3, DVec3, [f32; 3])> {
+        let lit = self.models.rovers.iter().filter(|s| s.lamp && s.body < self.world.bodies.len() && r::KINDS[s.kind as usize].floats);
+        lit.map(|s| (s.at + s.axes[1] * 0.9 + s.axes[2] * (r::LONG * 0.5 + 0.3), (s.axes[2] - s.axes[1] * 0.16).normalize(), BEAM)).collect()
+    }
+
+    /// How deep the hull of rover `id` holds, m of Europa's sea; none of one that does not dive.
+    pub(crate) fn rover_holds(&self, id: u32) -> Option<f64> {
+        self.rovers.near.get(&id).and_then(|n| row(n).hold)
     }
 
     /// How loud the rovers' motors are at `ear`, `air` the share of sound the air carries: one's own is felt through its seat.

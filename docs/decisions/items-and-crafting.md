@@ -3237,8 +3237,13 @@ The developer asked for more to do on Europa and approved the list: a diving cra
 thing hidden in the shadows you never see"), and holes that close. She stays optional; her reward is the strongest hulls. `engine::depths`, `server::europa`, `client::ocean`.
 - **A craft that dives is a rover of another kind** (`rover::KINDS`): the same item, seats, crate, battery, driver's client and save, with its own step. Saves name kinds by item (`CRAFTS_BIT`), so a
   row may move. Three hulls: steel 40 m, titanium 80, nacre any depth. Past its depth it creaks, then is crushed with who is in it, in 2 to 10 s.
-- **A metre of that sea presses 0.8 bar**, as eighty of the real one do: the sea is 120 m deep here. A space suit's 20 bar are 25 m, so every hall that was open before stays open on foot.
-- **Trenches** (`caves::Shape::Abyss`): a drop in the floor of a hall of their own, then a canyon down to 118 m. Generation 40, new worlds only.
+- **A metre of that sea presses 0.8 bar**, as eighty of the real one do: the sea is 170 m deep here. A space suit's 20 bar are 25 m, so every hall that was open before stays open on foot.
+- **Trenches** (`caves::Shape::Abyss`): a drop in the floor of a hall of their own, two ledges at some 50 and 70 m (the second has the shells a titanium hull reaches), and past
+  their edge a chasm: domes 85 to 115 m wide and 80 to 130 high whose floors fall away in cliffs to 170 m. Generation 40, new worlds only. The first trenches (30 to 50 m wide, 118 deep) read as
+  tunnels: the developer missed "a impressive dark world".
+- **It is dark there, and what shines is seen from afar**: next to no light of the water's own (`ocean::LIGHT`), clear water (`FOG`), and light drawn in the water itself (post.wgsl `sea_glow`): a
+  diving craft's searchlight and a lamp held in the hand are beams that light what they fall on (`sea_lit`, no shadows), jellies and vents have a glow round them. Great jellies hang up to 120 m off,
+  so one sees how far it goes. A drone grows with depth; the hull one sits in groans near its limit, any hull below 70 m.
 - **What grows on the vents is clutter** (`grotto`, `wet`, `under`, `rooted`), so nothing is stored or stepped. Pearl shells need 45 m of depth and give nacre again each year.
 - **A `vent turbine`** makes 300 kW within 2 blocks of a vent, shared. **A room** an air unit keeps is pumped dry, 4 blocks of water a second.
 - **Holes close** where an icequake shakes over 0.15: dug cells above the sea fill from their walls, 12 in 100 a second. A solid block within 2 cells holds them open, and none closes within 3 m of a
