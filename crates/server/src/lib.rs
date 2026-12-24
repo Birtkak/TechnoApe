@@ -509,7 +509,7 @@ struct Client {
     /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
     aired: bool,
     /// Sinking in a gas planet's air: the last deck of cloud it was told of, and whether its suit creaks (`tick::deeper`).
-    deep: Option<(Option<usize>, bool)>,
+    deep: Option<(usize, Option<usize>, bool)>,
     /// The tick it last used a cockpit on the ground or a fuel tank ([draft], `ships`): walking a hull is work, so twice a second at most.
     helm_used: u64,
     /// The tick this player was last told why a fire did not catch (`kindle`): the button repeats while it is held.

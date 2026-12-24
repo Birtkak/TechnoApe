@@ -19,7 +19,9 @@ fn dp_ember(z: f32) -> vec3f {
 
 // the clear gas between the decks `z` m down: how much of the light it takes a metre (deep.rs `haze`), and the colour of what it gives back
 fn dp_haze(z: f32) -> f32 {
-    return select(min(exp(z / 900.0) / 2600.0, 0.008), exp(z / 380.0) / 2600.0, z < 0.0);
+    // (it clears again towards the glow of the first layer under it, low.wgsl)
+    let clear = 1.0 - 0.8 * f32(u.deep[15].w > 0.5) * smoothstep(-900.0, 0.0, z - (u.deep[18].x - u.deep[18].y));
+    return select(min(exp(z / 900.0) / 2600.0, 0.008) * clear, exp(z / 380.0) / 2600.0, z < 0.0);
 }
 fn dp_air(z: f32) -> vec3f {
     let top = mix(u.deep[12].rgb, u.deep[13].rgb, smoothstep(-700.0, 250.0, z));
@@ -59,6 +61,15 @@ fn dp_next(b: f32, h2: f32, t: f32) -> f32 {
 
 // the picture `c` behind the gas (its far disc's colour, the sky, or what stands at `dist` m; 0: nothing) seen through it along `d`
 fn deep_look(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
+    // under the clouds and the dark it is another world (low.wgsl)
+    let low = low_share(-u.deep[3].z);
+    if (low <= 0.0) { return deep_high(d, dist, c, px); }
+    let under = low_look(d, dist, c, fract(52.9829189 * fract(dot(floor(px), vec2f(0.06711056, 0.00583715)))));
+    if (low >= 1.0) { return under; }
+    return mix(deep_high(d, dist, c, px), under, low);
+}
+
+fn deep_high(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
     let ctr = u.deep[0].xyz;
     let rr = u.deep[0].w;
     let b = dot(ctr, d);
@@ -101,7 +112,7 @@ fn deep_look(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
         let day = 0.015 + 0.985 * smoothstep(-0.12, 0.25, mu);
         let light = dp_light(z) * day;
         let hz = dp_haze(z);
-        var glow = dp_ember(z);
+        var glow = dp_ember(z) + low_dawn(z);
         // (deep down hot gas wells up through cooler: all there is to see there)
         if (z > 2400.0 && t < 1200.0) {
             let q = u.deep[2].xyz + murk_turn(u.deep[1], d * (t + 0.5 * dt));
@@ -141,7 +152,7 @@ fn deep_look(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
     var behind = c;
     if (dist <= 0.0 && murk_ball(b, h2, rr - 170.0).y > 0.0) {
         let z = max(rr - length(d * t - ctr), 0.0);
-        behind = mix(dp_air(z) * dp_light(z) * (0.015 + 0.985 * smoothstep(-0.12, 0.25, dot(normalize(d * t - ctr), sun))) * 0.62 + dp_ember(z), c, disc);
+        behind = mix(dp_air(z) * dp_light(z) * (0.015 + 0.985 * smoothstep(-0.12, 0.25, dot(normalize(d * t - ctr), sun))) * 0.62 + dp_ember(z) + low_dawn(z), c, disc);
     } else if (dist <= 0.0 && t < end - 1.0 && tr >= 0.01) {
         // (level through a deck's gaps the steps run out before the air does: the rest is its haze; not over the disc)
         let z = rr - length(d * t - ctr);

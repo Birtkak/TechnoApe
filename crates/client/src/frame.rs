@@ -467,8 +467,8 @@ impl App {
         // under an air so thick that its cloud never opens (Venus's): an orange sky, no sun in it, the land gone in it soon
         let (sky_c, dust_sun, dust_sky, grey) = thick.unwrap_or(&VENUS).sky(sky_c, (dust_sun, dust_sky, grey), day, murk);
         // in a gas planet's clouds: ever darker with depth, in its own colours, until the gas glows itself
-        let gas_air = self.world.deep_at(p.pos).filter(|_| !title).and_then(|a| Some((self.world.rows[a.body].deep.as_ref()?.hue, a)));
-        let (sky_c, dust_sun, dust_sky, grey) = gas_air.map_or((sky_c, dust_sun, dust_sky, grey), |(hue, a)| crate::deep::sky(sky_c, (dust_sun, dust_sky, grey), day, &hue, &a));
+        let gas_air = self.world.deep_at(p.pos).filter(|_| !title).and_then(|a| Some((self.world.rows[a.body].deep.as_ref()?, a)));
+        let (sky_c, dust_sun, dust_sky, grey) = gas_air.map_or((sky_c, dust_sun, dust_sky, grey), |(deep, a)| crate::deep::sky(sky_c, (dust_sun, dust_sky, grey), day, deep, &a));
         let sky_c = sky_c + Vec3::new(0.30, 0.065, 0.014) * ember * air;
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
         let fill = sky_c * 0.35 + Vec3::splat(0.01);
@@ -609,7 +609,7 @@ impl App {
             .filter(|&i| !title && i == cf && self.world.bodies[i].gas && self.args.get("deep", 1) != 0)
             .map(|i| self.deep.gpu(&self.world, i, cams[i].0, cams[i].1, Vec3::new(ctrs[i][0], ctrs[i][1], ctrs[i][2])))
             .next()
-            .unwrap_or([[0.0; 4]; 15]);
+            .unwrap_or([[0.0; 4]; std::mem::size_of::<crate::deep::Gpu>() / 16]);
         let veil = self.veil([ctrs[0][0], ctrs[0][1], ctrs[0][2]], fogged, if fog == 0.0 { bow } else { 0.0 }, haze, sun_light, sun_h);
         // the monolith's light in the air round it (post.wgsl `aura`), stronger as the sky darkens; `aura=0`: none, to compare
         let aura = self.world.monolith_line().filter(|_| fog == 0.0 && self.args.get("aura", 1) != 0).map_or([[0.0; 4]; 4], |(foot, top)| {
@@ -1291,7 +1291,7 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
         let dist = (c - eye).length();
         // (inside a giant its clouds are still drawn, round the camera; no disc: `giant`)
         if let (true, true, Some(s)) = (dist <= r, world.bodies[i].gas, slot) {
-            giants.push((dist, giant_gpu(&world.rows[i], [s as f32, giant_turn(world, i), 1.0, 0.0], 0.0), None));
+            giants.push((dist, giant_gpu(&world.rows[i], r, t, [s as f32, giant_turn(world, i), 1.0, 0.0], 0.0), None));
         }
         if dist <= r {
             continue;
@@ -1326,7 +1326,7 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
             if share > 0.0 && seen {
                 let a = engine::sky::aurora(world.field(i) * field);
                 let own = (points.last().is_some_and(|p| p.pos == ctrs[i])).then(|| points.len() - 1);
-                giants.push((dist, giant_gpu(&world.rows[i], [s as f32, giant_turn(world, i), share as f32, a.colat as f32], a.bright as f32), own));
+                giants.push((dist, giant_gpu(&world.rows[i], r, t, [s as f32, giant_turn(world, i), share as f32, a.colat as f32], a.bright as f32), own));
             }
         }
     }
@@ -1348,20 +1348,36 @@ fn giant_turn(world: &World, i: usize) -> f32 {
     (std::f64::consts::TAU * world.time.rem_euclid(world.sky.repeat) / day).rem_euclid(std::f64::consts::TAU) as f32
 }
 
-/// A gas giant's row as the sky's shader draws it (`GiantGpu`), at `at` with an aurora of brightness `glow`.
-fn giant_gpu(row: &engine::bodies::Row, at: [f32; 4], glow: f32) -> crate::gpu::GiantGpu {
-    let v = |c: [f32; 3]| [c[0], c[1], c[2], 0.0];
+/// Seconds the clouds' eddies ride the winds before fresh ones take over (shader_sky_fx.wgsl `GI_CARRY`).
+const GIANT_CARRY: f64 = 240.0;
+/// The storm's arms turn at this share of its rim's wind.
+const ARMS_TURN: f64 = 0.75;
+
+/// A gas giant's row as the sky's shader draws it (`GiantGpu`), `r` m in radius, at time `t`, at `at` with an aurora of brightness `glow`.
+/// Its clouds go with its air's own winds (`[body.deep]`); one without that air keeps them still.
+fn giant_gpu(row: &engine::bodies::Row, r: f64, t: f64, at: [f32; 4], glow: f32) -> crate::gpu::GiantGpu {
+    use std::f64::consts::TAU;
+    let vw = |c: [f32; 3], w: f64| [c[0], c[1], c[2], w as f32];
+    let v = |c: [f32; 3]| vw(c, 0.0);
+    let blows = |z: f64| row.deep.as_ref().map_or(0.0, |d| d.band(z));
     let mut g = crate::gpu::GiantGpu { at, look: [glow, 2.0, row.rings.len() as f32, 9.0], ..bytemuck::Zeroable::zeroed() };
     g.bands = [v(row.colour); engine::bodies::BANDS];
     if let Some(c) = &row.clouds {
-        for (b, &c) in g.bands.iter_mut().zip(&c.bands) {
-            *b = v(c);
+        let n = c.bands.len() as f64;
+        for (k, (b, &col)) in g.bands.iter_mut().zip(&c.bands).enumerate() {
+            *b = vw(col, blows((k as f64 + 0.5) / n * 2.0 - 1.0));
         }
         (g.look[1], g.look[3]) = (c.bands.len() as f32, c.ovals.map_or(9.0, f32::to_radians));
-        g.wind = [c.torn, c.eddies, c.polygon as f32, 0.0];
+        // (the ovals ride the wind of their own latitude)
+        let lat = c.ovals.map_or(0.0, |o| (o as f64).to_radians());
+        let carried = blows(lat.sin()) / (r * lat.cos()) * t;
+        g.wind = [c.torn, c.eddies, c.polygon as f32, carried.rem_euclid(TAU) as f32];
         if let Some(s) = &c.storm {
             g.storm = [s.at[0], s.at[1], s.size[0], s.size[1]].map(f32::to_radians);
-            (g.eye, g.arms, g.collar) = (v(s.eye), v(s.arms), v(s.collar));
+            let wind = row.deep.as_ref().and_then(|d| d.storm.as_ref()).map_or(0.0, |s| s.wind);
+            let rim = r * (s.size[0] as f64 * s.size[1] as f64).sqrt().to_radians();
+            let turned = (wind / (rim + 1.0) * ARMS_TURN * t).rem_euclid(TAU);
+            (g.eye, g.arms, g.collar) = (vw(s.eye, (t / GIANT_CARRY).rem_euclid(256.0)), vw(s.arms, turned), vw(s.collar, wind));
         }
     }
     for (k, r) in row.rings.iter().enumerate() {
@@ -1899,6 +1915,32 @@ mod tests {
         }
         eprintln!("aurora_seen: {:.2} us a call", t.elapsed().as_secs_f64() * 1e3);
         eprintln!("seen {seen}, skipped {skipped}, drawn though not seen {wrongly_drawn} of 240");
+    }
+
+    /// A giant's clouds go with the winds of its own air, its storm turns, and what holds no such air stands still.
+    #[test]
+    fn a_giants_clouds_go_with_its_winds() {
+        let rows = engine::bodies::of(u8::MAX);
+        let row = rows.iter().find(|r| r.name == "Jupiter").unwrap();
+        let (deep, clouds) = (row.deep.as_ref().unwrap(), row.clouds.as_ref().unwrap());
+        let at = |row, t| giant_gpu(row, 1e4, t, [0.0; 4], 0.0);
+        let (a, b) = (at(row, 1000.0), at(row, 1010.0));
+        for k in 0..clouds.bands.len() {
+            assert_eq!(a.bands[k][3], deep.band((k as f64 + 0.5) / clouds.bands.len() as f64 * 2.0 - 1.0) as f32, "band {k}");
+        }
+        assert!(a.bands.iter().any(|b| b[3] > 50.0) && a.bands.iter().any(|b| b[3] < -20.0), "jets both ways");
+        let wind = deep.storm.as_ref().unwrap().wind;
+        assert_eq!(a.collar[3], wind as f32);
+        let turned = (b.arms[3] - a.arms[3]).rem_euclid(std::f32::consts::TAU);
+        assert!(turned > 0.1 && turned < 1.0, "the arms turn with the storm's wind: {turned}");
+        assert!((b.eye[3] - a.eye[3] - 10.0 / GIANT_CARRY as f32).abs() < 1e-4);
+        assert_ne!(a.wind[3], b.wind[3], "the ovals drift");
+        // (a world a year old is as smooth as a new one)
+        let old = at(row, 3e8);
+        assert!(old.eye[3] < 256.0 && old.arms[3] < 6.3 && (0.0..6.3).contains(&old.wind[3]));
+        let still = engine::bodies::Row { deep: None, ..row.clone() };
+        assert_eq!((at(&still, 1000.0).arms, at(&still, 1000.0).bands), (at(&still, 1010.0).arms, at(&still, 1010.0).bands));
+        assert!(include_str!("shader_sky_fx.wgsl").contains(&format!("const GI_CARRY: f32 = {GIANT_CARRY:.1};")), "one clock on both sides");
     }
 
     /// `field=` is a finite scale from 0 to 10: anything else would print a JSON line no reader takes and draw NaN.

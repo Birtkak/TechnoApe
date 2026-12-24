@@ -144,7 +144,7 @@ mix = { co2 = 0.953, n2 = 0.026, ar = 0.019, o2 = 0.002 }
 # worlds of generation 6 on. Its size is a real giant's (the developer, 2026-11-18): 11 Terra radii (about 47 km)
 # and about 300 Terra masses, so 2.5 times her pull at the cloud tops. Gas has no blocks: no ground, generator,
 # stages or grid; the sky's shader draws it (shader_sky_fx.wgsl `giant`), and near and in its clouds deep.wgsl. Its air is
-# real all the way down (`[body.deep]`, crates/engine/src/deep.rs): nothing holds a player but the metal at its bottom.
+# real all the way down (`[body.deep]`, crates/engine/src/deep.rs): nothing holds a player but the bed at its bottom.
 [[body]]
 name = "Jupiter"
 parent = "sun"
@@ -208,16 +208,71 @@ thick = 30.0
 cover = 0.55
 lightning = true
 
+# under the clouds (heights squeezed as its air's; pressures and heat as models of its inside have them, Juno's years; the looks are the
+# game's own, as nobody has seen any of it): gas thickens to liquid with no surface, helium drops out of it, then the pressure
+# takes the electrons off the hydrogen and it is a metal, whose currents are the planet's magnetic field
+[[body.deep.layer]]
+name = "liquid hydrogen"
+tells = "The gas is as thick as a sea now, and there was never a surface."
+looks = "liquid"
+from = 5600.0
+ease = 1500.0
+pa = 5.0e8
+t = 1900.0
+rho = 90.0
+see = 420.0
+dark = [0.075, 0.018, 0.010]
+glow = [1.00, 0.36, 0.09]
+fine = [1.0, 0.72, 0.32]
+
+[[body.deep.layer]]
+name = "helium rain"
+tells = "Helium no longer mixes with the hydrogen: it falls out as rain."
+looks = "drops"
+from = 7800.0
+ease = 900.0
+pa = 1.0e11
+t = 4800.0
+rho = 650.0
+see = 300.0
+dark = [0.14, 0.035, 0.030]
+glow = [1.00, 0.44, 0.20]
+fine = [1.0, 0.86, 0.55]
+
+[[body.deep.layer]]
+name = "metallic hydrogen"
+tells = "Pressed this hard, hydrogen is a liquid metal. Its currents make the planet's magnetic field."
+looks = "metal"
+from = 9900.0
+ease = 900.0
+pa = 2.0e11
+t = 6500.0
+rho = 1100.0
+see = 260.0
+dark = [0.055, 0.050, 0.075]
+glow = [0.86, 0.80, 0.92]
+fine = [0.55, 0.62, 1.0]
+
+[body.deep.bed]
+name = "the core"
+tells = "Rock and ice, slowly dissolving in liquid metal. Nothing sinks deeper."
+at = 12400.0
+pa = 4.0e12
+t = 19700.0
+rho = 6000.0
+colour = [0.10, 0.055, 0.050]
+seam = [1.0, 0.70, 0.36]
+
 # its cloud tops: belts and zones of ochre, cream and rust, the great storm 22 degrees south and white ovals at 33
 [body.clouds]
 bands = [
-  [0.40, 0.38, 0.37], [0.52, 0.47, 0.42], [0.66, 0.51, 0.35], [0.88, 0.82, 0.69],
-  [0.63, 0.40, 0.25], [0.92, 0.86, 0.73], [0.55, 0.33, 0.21], [0.95, 0.90, 0.78],
-  [0.90, 0.79, 0.60], [0.50, 0.30, 0.20], [0.93, 0.87, 0.74], [0.66, 0.46, 0.30],
-  [0.86, 0.78, 0.64], [0.60, 0.48, 0.36], [0.51, 0.47, 0.42], [0.40, 0.38, 0.37],
+  [0.22, 0.21, 0.22], [0.33, 0.28, 0.25], [0.50, 0.35, 0.22], [0.78, 0.68, 0.52],
+  [0.46, 0.23, 0.11], [0.84, 0.74, 0.58], [0.38, 0.17, 0.08], [0.88, 0.80, 0.64],
+  [0.80, 0.63, 0.42], [0.34, 0.15, 0.07], [0.86, 0.76, 0.58], [0.52, 0.30, 0.16],
+  [0.74, 0.62, 0.45], [0.44, 0.31, 0.20], [0.33, 0.28, 0.25], [0.22, 0.21, 0.22],
 ]
 ovals = -33.0
-storm = { at = [57.3, -22.0], size = [9.17, 5.16], eye = [0.80, 0.38, 0.22], arms = [0.55, 0.22, 0.14], collar = [0.95, 0.90, 0.82] }
+storm = { at = [57.3, -22.0], size = [9.17, 5.16], eye = [0.46, 0.17, 0.10], arms = [0.72, 0.40, 0.26], collar = [0.82, 0.74, 0.60] }
 
 # The giant's icy moon (planet-model.md step 6c; the working name is the developer's to change), in the worlds of
 # generation 7 on: an old, dark, heavily cratered world of ice and rock, airless, its face to the giant, which hangs
@@ -436,6 +491,60 @@ colour = [0.60, 0.64, 0.70]
 thick = 30.0
 cover = 0.55
 lightning = true
+
+# under the clouds, as Jupiter's but with a weaker pull: the metal lies deeper, and far more helium rains out over it, whose fall is much of
+# the heat the planet still gives off
+[[body.deep.layer]]
+name = "liquid hydrogen"
+tells = "The gas is as thick as a sea now, and there was never a surface."
+looks = "liquid"
+from = 5200.0
+ease = 1700.0
+pa = 5.0e8
+t = 1700.0
+rho = 85.0
+see = 520.0
+dark = [0.085, 0.036, 0.006]
+glow = [1.00, 0.56, 0.12]
+fine = [1.0, 0.88, 0.50]
+
+[[body.deep.layer]]
+name = "helium rain"
+tells = "A downpour of helium. Its fall keeps Saturn warm."
+looks = "drops"
+from = 7500.0
+ease = 900.0
+pa = 1.0e11
+t = 4700.0
+rho = 700.0
+see = 380.0
+dark = [0.130, 0.062, 0.018]
+glow = [1.00, 0.66, 0.26]
+fine = [1.0, 0.95, 0.78]
+
+[[body.deep.layer]]
+name = "metallic hydrogen"
+tells = "Pressed this hard, hydrogen is a liquid metal. Its currents make the planet's magnetic field."
+looks = "metal"
+from = 10400.0
+ease = 900.0
+pa = 2.5e11
+t = 6000.0
+rho = 1150.0
+see = 240.0
+dark = [0.080, 0.050, 0.030]
+glow = [1.00, 0.80, 0.52]
+fine = [1.0, 0.60, 0.72]
+
+[body.deep.bed]
+name = "the core"
+tells = "Rock and ice, slowly dissolving in liquid metal. Nothing sinks deeper."
+at = 12600.0
+pa = 1.0e12
+t = 11700.0
+rho = 5000.0
+colour = [0.12, 0.085, 0.050]
+seam = [1.0, 0.84, 0.52]
 
 # its cloud tops: soft butterscotch bands under a haze, hardly torn, and the hexagon round the north pole
 [body.clouds]
@@ -735,6 +844,47 @@ thick = 30.0
 cover = 0.55
 lightning = true
 
+# under the clouds (pressures and heat as models of its inside have them; the looks are the game's own): the gas thickens to a hot sea of water,
+# ammonia and methane that carries current; the pressure takes the methane apart, and its carbon falls as diamonds onto ice
+# that is black and hot, its oxygen a crystal its hydrogen runs through (made in a laboratory in 2019)
+[[body.deep.layer]]
+name = "hot water and ammonia"
+tells = "The gas has thickened to a hot sea, and there was never a surface."
+looks = "liquid"
+from = 3500.0
+ease = 1200.0
+pa = 1.0e10
+t = 2000.0
+rho = 900.0
+see = 560.0
+dark = [0.004, 0.036, 0.040]
+glow = [0.16, 0.86, 0.72]
+fine = [0.62, 1.0, 0.86]
+
+[[body.deep.layer]]
+name = "diamond rain"
+tells = "The pressure takes methane apart. Its carbon falls as diamonds."
+looks = "gems"
+from = 4600.0
+ease = 600.0
+pa = 1.5e11
+t = 3500.0
+rho = 2000.0
+see = 430.0
+dark = [0.006, 0.026, 0.040]
+glow = [0.14, 0.52, 0.62]
+fine = [0.80, 1.0, 0.98]
+
+[body.deep.bed]
+name = "hot black ice"
+tells = "Water, pressed until it is black, hot and solid. Nothing sinks deeper."
+at = 5800.0
+pa = 3.0e11
+t = 4700.0
+rho = 3000.0
+colour = [0.010, 0.013, 0.016]
+seam = [1.0, 0.46, 0.12]
+
 # its cloud tops: a haze of methane, next to even, paler over the pole that has the sun
 [body.clouds]
 bands = [[0.60, 0.84, 0.89], [0.64, 0.87, 0.91], [0.67, 0.89, 0.93], [0.69, 0.90, 0.94], [0.73, 0.92, 0.94], [0.82, 0.95, 0.96]]
@@ -950,6 +1100,45 @@ colour = [0.16, 0.26, 0.56]
 thick = 30.0
 cover = 0.60
 lightning = true
+
+# under the clouds, as on Uranus, but hotter and with more diamonds: a deep blue sea, and black ice whose cracks glow violet
+[[body.deep.layer]]
+name = "hot water and ammonia"
+tells = "The gas has thickened to a hot sea, and there was never a surface."
+looks = "liquid"
+from = 3300.0
+ease = 1000.0
+pa = 1.0e10
+t = 2200.0
+rho = 950.0
+see = 480.0
+dark = [0.004, 0.010, 0.060]
+glow = [0.10, 0.34, 1.00]
+fine = [0.46, 0.74, 1.0]
+
+[[body.deep.layer]]
+name = "diamond rain"
+tells = "The pressure takes methane apart. Its carbon falls as diamonds."
+looks = "gems"
+from = 4300.0
+ease = 600.0
+pa = 1.5e11
+t = 3900.0
+rho = 2100.0
+see = 400.0
+dark = [0.012, 0.010, 0.060]
+glow = [0.26, 0.24, 0.90]
+fine = [0.86, 0.92, 1.0]
+
+[body.deep.bed]
+name = "hot black ice"
+tells = "Water, pressed until it is black, hot and solid. Nothing sinks deeper."
+at = 5400.0
+pa = 3.5e11
+t = 5200.0
+rho = 3200.0
+colour = [0.010, 0.010, 0.020]
+seam = [0.62, 0.30, 1.0]
 
 # its cloud tops: deep blue in belts, with the great dark spot 20 degrees south, a paler rim round it
 [body.clouds]

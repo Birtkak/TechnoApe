@@ -1,5 +1,6 @@
 //! A gas planet's own air (its row's `[body.deep]`, data/bodies.toml): what it presses, how hot and heavy it is and how it
-//! blows at any place in it, from space down to where it turns to liquid metal. No state and no grid: every number follows from
+//! blows at any place in it, from space through its clouds and what
+//! it is pressed to under them down to its bed. No state and no grid: every number follows from
 //! the row, the place and the clock, so the server and every client reckon the same and a planet nobody is on costs nothing.
 //!
 //! The real laws with one liberty: heights are squeezed `SQUEEZE` times, as Terra's air ends 1.5 km up and not 100, so the air
@@ -13,6 +14,8 @@ use std::f64::consts::TAU;
 
 /// How many real metres of height one of a gas planet's stands for.
 pub const SQUEEZE: f64 = 32.0;
+/// The most air a thing sinking in it feels, kg/m3 (squeezed): so the seas under the clouds let an ape down at some 4 m/s, not hold it for hours.
+const THICKEST: f64 = 400.0;
 const R_GAS: f64 = 8.314_462_618;
 const T0K: f64 = 273.15;
 /// A falling ape's drag area (its drag coefficient times its width across the fall), m2, and its weight, kg.
@@ -28,6 +31,8 @@ pub const HULL_PA: f64 = 1.0e6;
 /// How much faster the bands blow deep down than at the cloud tops (the Galileo probe met a wind that doubled in its first 60 km),
 /// and at what depth, m.
 const DEEPER: (f64, f64) = (0.6, 1500.0);
+/// The share of the winds left where the gas is pressed to a liquid.
+const STILL: f64 = 0.04;
 
 /// A row's `[body.deep]`.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -49,6 +54,67 @@ pub struct Deep {
     pub hue: Hue,
     /// Its decks of cloud, the highest first.
     pub deck: Vec<Deck>,
+    /// What its gas is pressed to under them, from the top down (up to `LAYERS`).
+    #[serde(default)]
+    pub layer: Vec<Layer>,
+    /// What nothing sinks through, at the bottom of it all.
+    pub bed: Option<Bed>,
+}
+
+/// The most layers under the clouds.
+pub const LAYERS: usize = 3;
+
+/// One state its gas is pressed to under the clouds. It comes on over `ease` metres: past its critical point a gas thickens to a liquid with no
+/// surface anywhere.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Layer {
+    /// What it is, for the player: "liquid hydrogen", and a sentence on what happens there.
+    pub name: String,
+    pub tells: String,
+    pub looks: Looks,
+    /// Metres under the cloud tops where it is all there, and over how many metres above that it comes on.
+    pub from: f64,
+    pub ease: f64,
+    /// There: Pa, C and kg/m3.
+    pub pa: f64,
+    pub t: f64,
+    pub rho: f64,
+    /// How far one sees in it, m, and its colours, linear: what lies in shade, what gives light, and its drops', gems' or sparks'.
+    pub see: f32,
+    pub dark: [f32; 3],
+    pub glow: [f32; 3],
+    pub fine: [f32; 3],
+}
+
+/// How a layer is drawn (client low.wgsl).
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Looks {
+    /// Shining currents through a clear liquid.
+    Liquid = 1,
+    /// Drops falling through it.
+    Drops = 2,
+    /// Gems falling through it.
+    Gems = 3,
+    /// Liquid metal, with the currents that make the planet's magnetic field sparking in it.
+    Metal = 4,
+}
+
+/// The bottom of a gas planet.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Bed {
+    pub name: String,
+    pub tells: String,
+    /// Metres under the cloud tops, and there Pa, C and kg/m3.
+    pub at: f64,
+    pub pa: f64,
+    pub t: f64,
+    pub rho: f64,
+    /// Its colour and what glows in its cracks, linear.
+    pub colour: [f32; 3],
+    pub seam: [f32; 3],
 }
 
 /// The colours of a gas planet's clear gas, linear red, green and blue (client deep.wgsl).
@@ -125,7 +191,20 @@ impl Deep {
         ok("winds go from south to north, two at least, within 90 degrees", self.winds.len() >= 2 && self.winds.windows(2).all(|w| w[0][0] < w[1][0]) && self.winds.iter().all(|w| w[0].abs() <= 90.0 && w[1].abs() < 1000.0))?;
         ok("gust is 0 to 100 m/s", (0.0..=100.0).contains(&self.gust))?;
         ok("a storm has a size, within 80 degrees, its wind under 1000 m/s", self.storm.is_none_or(|s| s.wind.abs() < 1000.0 && s.half[0] > 0.0 && s.half[1] > 0.0 && s.at[1].abs() < 80.0))?;
-        ok("one to three decks, each under the one before, thick over 0 and cover over 0, to 1", (1..=3).contains(&self.deck.len()) && self.deck.iter().all(|d| d.from < d.to && d.thick > 0.0 && d.cover > 0.0 && d.cover <= 1.0) && self.deck.windows(2).all(|d| d[0].to <= d[1].from))
+        ok("one to three decks, each under the one before, thick over 0 and cover over 0, to 1", (1..=3).contains(&self.deck.len()) && self.deck.iter().all(|d| d.from < d.to && d.thick > 0.0 && d.cover > 0.0 && d.cover <= 1.0) && self.deck.windows(2).all(|d| d[0].to <= d[1].from))?;
+        let last = self.deck.last().map_or(0.0, |d| d.to);
+        ok("up to three layers, and a bed under them", self.layer.len() <= LAYERS && (self.layer.is_empty() || self.bed.is_some()))?;
+        ok("a layer comes on under the one before and the clouds", self.layer.iter().all(|l| l.ease > 0.0 && l.see > 0.0) && self.layer.first().is_none_or(|l| l.from - l.ease >= last) && self.layer.windows(2).all(|l| l[1].from - l[1].ease >= l[0].from))?;
+        ok("the bed is under every layer", self.bed.as_ref().is_none_or(|b| b.at > self.layer.last().map_or(last, |l| l.from)))?;
+        ok("layers and bed have names, and colours of 0 to 1", self.layer.iter().map(|l| (&l.name, [l.dark, l.glow, l.fine])).chain(self.bed.iter().map(|b| (&b.name, [b.colour, b.seam, b.seam]))).all(|(n, c)| !n.is_empty() && c.iter().flatten().all(|c| (0.0..=1.0).contains(c))))?;
+        let down: Vec<_> = self.layer.iter().map(|l| (l.from, l.pa, l.t, l.rho)).chain(self.bed.iter().map(|b| (b.at, b.pa, b.t, b.rho))).collect();
+        ok("with depth it presses harder and is hotter and heavier", down.iter().all(|a| a.0.is_finite() && a.1 > self.pa && a.2 > self.t && a.3 > 0.0) && down.windows(2).all(|a| a[0].1 < a[1].1 && a[0].2 < a[1].2 && a[0].3 < a[1].3))
+    }
+
+    /// How deep in its layers `depth` m is: which one, and what share of it is there (0 to 1); None over the first.
+    pub fn layer_at(&self, depth: f64) -> Option<(usize, f64)> {
+        let k = self.layer.iter().rposition(|l| depth > l.from - l.ease)?;
+        Some((k, ((depth - self.layer[k].from) / self.layer[k].ease + 1.0).min(1.0)))
     }
 
     /// Kelvin a metre it grows hotter with depth under a pull of `g`: dry air's own rate, squeezed.
@@ -135,7 +214,27 @@ impl Deep {
 
     /// Pressure, Pa, temperature, C, and density, kg/m3, `over` m over the cloud tops under a pull of `g`: under them the pressure that
     /// goes with air that sinks and warms by its own weight; over them even in heat and thinning, to none at `AIR_TOP_M`.
+    /// From where its first layer comes on it goes by the row's own numbers, even in its logarithm from each to the next.
     pub fn at(&self, over: f64, g: f64) -> (f64, f64, f64) {
+        let top = self.layer.first().map_or(f64::INFINITY, |l| l.from - l.ease);
+        if -over <= top {
+            return self.gas(over, g);
+        }
+        let (pa, t, rho) = self.gas(-top, g);
+        let mut a = (top, pa, t, rho);
+        for b in self.layer.iter().map(|l| (l.from, l.pa, l.t, l.rho)).chain(self.bed.iter().map(|b| (b.at, b.pa, b.t, b.rho))) {
+            if -over < b.0 {
+                let x = (-over - a.0) / (b.0 - a.0);
+                let to = |a: f64, b: f64| a * (b / a).powf_same(x);
+                return (to(a.1, b.1), to(a.2 + T0K, b.2 + T0K) - T0K, to(a.3, b.3));
+            }
+            a = b;
+        }
+        (a.1, a.2, a.3)
+    }
+
+    /// `at` as a gas alone would have it.
+    fn gas(&self, over: f64, g: f64) -> (f64, f64, f64) {
         let k0 = self.t + T0K;
         let (pa, k) = if over < 0.0 {
             let k = k0 - over * self.lapse(g);
@@ -171,6 +270,9 @@ impl Deep {
     pub fn wind(&self, d: DVec3, r: f64, depth: f64, t: f64) -> DVec3 {
         let east = DVec3::Z.cross(d).try_normalize().unwrap_or(DVec3::X);
         let north = d.cross(east);
+        // (the jets end where the gas grows thick: under them all goes round as one, Juno's gravity readings)
+        let thick = self.layer.first().map_or(0.0, |l| ((depth - l.from) / l.ease + 1.0).clamp(0.0, 1.0));
+        let calm = 1.0 - (1.0 - STILL) * thick * thick * (3.0 - 2.0 * thick);
         let mut v = east * self.band(d.z) * (1.0 + DEEPER.0 * (depth / DEEPER.1).clamp(0.0, 1.0));
         if let Some(s) = self.storm {
             let (at, half) = (DVec2::from(s.at) * TAU / 360.0, DVec2::from(s.half) * TAU / 360.0);
@@ -188,7 +290,8 @@ impl Deep {
         // gusts: three waves of air a few hundred metres long, moving on
         let p = d * r;
         let storms = self.deck.iter().find(|k| k.lightning).map_or(0.0, |k| 1.0 - ((depth - 0.5 * (k.from + k.to)) / (k.to - k.from)).abs().min(1.0));
-        let gust = self.gust * (0.4 + 0.6 * storms) * (depth / 150.0 + 0.6).clamp(0.0, 1.0);
+        let v = v * calm;
+        let gust = calm * self.gust * (0.4 + 0.6 * storms) * (depth / 150.0 + 0.6).clamp(0.0, 1.0);
         let wave = |a: DVec3, metres: f64, secs: f64, from: f64| (TAU * (p.dot(a) / metres + t / secs + from)).sin_same();
         let (a, b, c) = (wave(DVec3::new(0.6, 0.8, 0.0), 710.0, 37.0, 0.0), wave(DVec3::new(-0.48, 0.36, 0.8), 430.0, 23.0, 0.3), wave(DVec3::new(0.64, -0.48, 0.6), 270.0, 13.0, 0.7));
         v + (d * (0.6 * a + 0.4 * c) + east * (0.5 * b + 0.3 * c) + north * (0.5 * b - 0.3 * a)) * gust
@@ -197,7 +300,7 @@ impl Deep {
     /// The speed `v` of a thing in this air after `dt` s of its drag, if the air of `rho` kg/m3 moves at `air`: `cda` m2 of it against `kg`.
     fn braked(v: DVec3, air: DVec3, rho: f64, cda: f64, kg: f64, dt: f64) -> DVec3 {
         let rel = v - air;
-        air + rel / (1.0 + 0.5 * rho * SQUEEZE * cda / kg * rel.length() * dt)
+        air + rel / (1.0 + 0.5 * (rho * SQUEEZE).min(THICKEST) * cda / kg * rel.length() * dt)
     }
 
     /// Its deck of cloud at `depth` m under the cloud tops, by its place in the list.
@@ -233,9 +336,11 @@ impl World {
         (TAU / day, (TAU * self.time.rem_euclid(self.sky.repeat) / day).rem_euclid(TAU))
     }
 
-    /// How far from the middle of gas body `b` nothing sinks any deeper, m: where its gas is pressed to liquid metal (its row's `iron`).
+    /// How far from the middle of gas body `b` nothing sinks any deeper, m: its row's bed, or where its gas is pressed to liquid metal
+    /// (`iron`). (A tiny world's planet still keeps a third of its radius under it.)
     pub fn gas_floor(&self, b: usize) -> f64 {
-        self.bodies[b].radius * self.rows.get(b).map_or(1.0, |r| if r.deep.is_some() { r.makeup.iron } else { 1.0 })
+        let r = self.bodies[b].radius;
+        self.rows.get(b).and_then(|w| Some((w, w.deep.as_ref()?))).map_or(r, |(w, d)| d.bed.as_ref().map_or(r * w.makeup.iron, |b| (r - b.at).max(r / 3.0)))
     }
 
     /// Whether `p` is in or right on a body of blocks, a ship's: it is carried by that, and out of the wind.
@@ -252,6 +357,13 @@ impl World {
     pub fn open_gas(&self, p: DVec3, far: f64) -> bool {
         let Some(air) = self.deep_at(p) else { return false };
         air.over + self.bodies[air.body].radius - self.gas_floor(air.body) > far && self.rigid.list.iter().all(|b| b.loose.is_some() || b.pos.distance(p) > far + b.dims.as_dvec3().length())
+    }
+
+    /// How far the bed under `p` turns in `dt` s, if `p` is on a gas planet's bed: its body, and radians about its pole (its frame stands still).
+    pub fn bed_turn(&self, p: DVec3, dt: f64) -> Option<(usize, f64)> {
+        let i = (0..self.bodies.len()).find(|&i| self.bodies[i].gas && (p - self.bodies[i].centre).length_squared() < (self.gas_floor(i) + 0.1).powi(2))?;
+        self.rows.get(i)?.deep.as_ref()?;
+        Some((i, self.gas_turn(i).0 * dt))
     }
 
     /// How low a ship may go in gas body `b`'s air, m over its cloud tops (under 0): where it presses all a hull holds.
@@ -307,6 +419,31 @@ mod tests {
         println!("bar, C, kg/m3 by depth: {:?}", [0.0, 500.0, 1000.0, 1500.0, 2000.0, 3000.0, 5000.0, 9300.0].map(|m| { let a = d.at(-m, g); (m, a.0 / 1e5, a.1, a.2) }));
     }
 
+    /// Under the clouds of each gas planet lie its own layers, one running into the next with no step, down to its bed.
+    #[test]
+    fn every_gas_planet_has_layers_to_its_bed() {
+        let w = world();
+        for (name, layers, bed) in [("Jupiter", 3, "the core"), ("Saturn", 3, "the core"), ("Uranus", 2, "hot black ice"), ("Neptune", 2, "hot black ice")] {
+            let i = w.rows.iter().position(|r| r.name == name).unwrap();
+            let (d, g) = (w.rows[i].deep.as_ref().unwrap(), w.surface_g(i));
+            let b = d.bed.as_ref().unwrap();
+            assert_eq!((d.layer.len(), b.name.as_str()), (layers, bed), "{name}");
+            assert!((w.bodies[i].radius - w.gas_floor(i) - b.at).abs() < 1.0, "{name}: its bed is where its row says");
+            let all: Vec<_> = (0..=(b.at as usize / 10)).map(|k| d.at(-10.0 * k as f64, g)).collect();
+            assert!(all.windows(2).all(|a| a[0].0 < a[1].0 && a[0].1 < a[1].1 && a[0].2 < a[1].2), "{name} only presses harder and grows hotter");
+            assert!(all.windows(2).all(|a| a[1].0 / a[0].0 < 1.3 && a[1].2 / a[0].2 < 1.2), "{name}: no surface anywhere");
+            for l in &d.layer {
+                let (pa, t, rho) = d.at(-l.from, g);
+                assert!((pa / l.pa - 1.0).abs() < 1e-6 && (t - l.t).abs() < 0.1 && (rho / l.rho - 1.0).abs() < 1e-6, "{name} {}", l.name);
+                assert_eq!(d.layer_at(l.from).unwrap().1, 1.0);
+            }
+            assert_eq!((d.layer_at(d.layer[0].from - d.layer[0].ease), d.layer_at(1e9).unwrap().0), (None, layers - 1));
+            // the jets do not reach so far down
+            let u = DVec3::new(0.99, 0.0, 0.14).normalize();
+            assert!(d.wind(u, w.gas_floor(i), b.at, 0.0).length() < 40.0 && d.wind(u, w.bodies[i].radius, 0.0, 0.0).length() > 30.0, "{name}");
+        }
+    }
+
     #[test]
     fn the_bands_blow_both_ways_and_the_storm_goes_round() {
         let d = jove();
@@ -352,12 +489,12 @@ mod tests {
         assert!(speeds.iter().all(|s| s.is_finite()));
     }
 
-    /// At the metal it ends: a player there stands, and one found deeper is put back on it.
+    /// At its bed it ends: a player there stands, and one found deeper is put back on it.
     #[test]
-    fn the_metal_is_the_floor() {
+    fn its_bed_is_the_floor() {
         let w = world();
         let floor = w.gas_floor(J) - w.bodies[J].radius;
-        assert!((-0.21..-0.19).contains(&(floor / w.bodies[J].radius)));
+        assert!((-12401.0..-12399.0).contains(&floor), "{floor}");
         for from in [floor + 5.0, floor - 0.5, floor - 1000.0] {
             let mut p = Player::at(place(&w, 30.0, from), DVec3::Z);
             for _ in 0..240 {
@@ -366,6 +503,36 @@ mod tests {
             let over = (p.pos - w.bodies[J].centre).length() - w.gas_floor(J);
             assert!(p.on_ground && (0.0..0.1).contains(&over), "from {from}: {over}");
         }
+    }
+
+    /// The bed turns with its planet, and who stands on it with it.
+    #[test]
+    fn who_stands_on_the_bed_turns_with_it() {
+        let mut w = world();
+        let mut p = Player::at(place(&w, 10.0, w.gas_floor(J) - w.bodies[J].radius + 0.01), DVec3::Z);
+        let own = |w: &World, p: DVec3| glam::DQuat::from_rotation_z(-w.gas_turn(J).1) * (p - w.bodies[J].centre);
+        let mut step = |w: &mut World| {
+            for _ in 0..120 {
+                phys::step(w, &mut p, &Input::default(), phys::DT);
+                w.time += phys::DT;
+            }
+            assert!(p.on_ground);
+            (own(w, p.pos), p.pos)
+        };
+        let (a, b) = (step(&mut w), step(&mut w));
+        assert!(a.0.distance(b.0) < 0.05 && a.1.distance(b.1) > 400.0, "{} {}", a.0.distance(b.0), a.1.distance(b.1));
+    }
+
+    /// A spectator goes along with the air it watches, to the bed and no deeper.
+    #[test]
+    fn a_ghost_goes_along_with_it() {
+        let w = world();
+        let mut p = Player::at(place(&w, 10.0, -9000.0), DVec3::Z);
+        phys::ghost(&w, &mut p, &Input::default(), phys::DT);
+        assert!(p.vel.distance(w.deep_at(p.pos).unwrap().vel) < 1.0, "{}", p.vel);
+        let mut p = Player::at(place(&w, 10.0, -3e4), DVec3::Z);
+        phys::ghost(&w, &mut p, &Input::default(), phys::DT);
+        assert!((p.pos.distance(w.bodies[J].centre) - w.gas_floor(J) - phys::GHOST_FLOOR).abs() < 1e-6);
     }
 
     /// Flying in it is flying against the air, not against the stars: with no key held the clouds stand still round a flyer. Over the

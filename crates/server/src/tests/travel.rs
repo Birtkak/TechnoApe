@@ -150,6 +150,36 @@ fn goto_jupiter_sinks_into_its_clouds_and_saves() {
     }
 }
 
+/// A creative player goes as deep as they like, to the bed, and is told what they come to; a survival player may not jump there.
+#[test]
+fn a_creative_player_sees_every_layer() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(6144, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    s.tick();
+    let mut said = |s: &mut Server, m: &str| {
+        l.send(ToServer::Chat(m.into()));
+        l.send(ToServer::Input(Input { fly: 1.0, ..Input::default() }));
+        wait(s, 1.0);
+        drain(&l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("\n")
+    };
+    said(&mut s, "/playmode survival");
+    assert!(said(&mut s, "/goto jupiter -7900").contains("creative's"));
+    for mode in ["creative", "spectator"] {
+        said(&mut s, &format!("/playmode {mode}"));
+        for (to, sees) in [("jupiter -7900", "Helium rain: "), ("jupiter -10000", "Metallic hydrogen: "), ("jupiter -99999", "The core: "), ("neptune -4400", "Diamond rain: "), ("uranus -99999", "Hot black ice: ")] {
+            let got = said(&mut s, &format!("/goto {to}"));
+            assert!(got.contains(sees) && got.contains("million bar"), "{mode}, {to}: {got}");
+        }
+        let (w, p) = (&s.world, s.clients[0].phys.pos);
+        let uranus = w.find("uranus").unwrap();
+        assert!((p.distance(w.bodies[uranus].centre) - w.gas_floor(uranus)).abs() < 5.0, "{mode}: on the ice");
+        said(&mut s, "/goto jupiter");
+    }
+}
+
 /// How long the giant's air leaves an ape: bare some seconds, in a space suit until it is crushed at what the suit holds, in a hard suit
 /// far deeper.
 #[test]
@@ -177,7 +207,7 @@ fn a_suit_says_how_deep_an_ape_gets() {
     }
     assert!(deep[0].0 < 30.0 && deep[0].1 < 3.0, "{deep:?}");
     assert!((40.0..200.0).contains(&deep[1].0) && deep[1].1 < 40.0, "{deep:?}");
-    assert!(deep[2].0 > 1.5 * deep[1].0 && (40.0..140.0).contains(&deep[2].1), "{deep:?}");
+    assert!(deep[2].0 > 1.5 * deep[1].0 && (40.0..200.0).contains(&deep[2].1), "{deep:?}");
 }
 
 /// Step 6b: on a new server Mars is a stub (its hash in the welcome, no map). `/goto mars` says its ground is loading;

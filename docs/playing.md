@@ -266,6 +266,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   2.5 times Terra's pull, and you fall in. Gas has no blocks: nothing digs or places there. The air carries you round with it; it has no
   oxygen, and it gets denser and hotter until it kills you, bare in some 20 s, a hard suit after five minutes and some 4 km. A ship
   flies down to 10 bar, some 1.2 km, and out again (Down key, Jump). What you drop is lost.
+  Under the clouds of all four gas planets lie layers, for creative players and spectators so far: `/goto jupiter -10400` goes that
+  many metres under the cloud tops (`-99999` is the bed; over 0 is over them), and flying down works too; the chat names each layer.
+  Jupiter: a glowing sea of hydrogen from 5.6 km, helium rain 7.8, liquid metal 9.9, the core 12.4. Saturn: 5.2, 7.5, 10.4, 12.6.
+  Uranus: a hot green sea 3.5, diamond rain 4.6, hot black ice you can stand on 5.8. Neptune: 3.3, 4.3, 5.4.
   `run=stand body=3 eye=50000 look=jupiter` films it from 50 km over its cloud tops (`eye=` is the height over
   them; under 0 is in the clouds; `deep=0` leaves its air undrawn). F3 lists it as "gas" under Size, and "Feet in" gives the pressure, heat and wind. `report=1` gives every body's
   `gas`, `masses` (of Terra's) and `soi_m` under `interior`.

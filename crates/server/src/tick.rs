@@ -1305,6 +1305,11 @@ impl Server {
         if self.tick.is_multiple_of(WAVE_TICKS) && !self.still_water {
             self.step_waves();
         }
+        if self.tick.is_multiple_of(TICK_HZ as u64 / 4) {
+            for c in self.clients.iter_mut().filter(|c| c.creative || c.spectator) {
+                sightsee(c, &self.world);
+            }
+        }
         if self.tick % FAR_TICKS == FAR_TICKS / 2 && !self.still_water {
             self.send_waves();
         }
@@ -1830,16 +1835,51 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
     true
 }
 
-/// What a player sinking in a gas planet's air is told, once each (`was`: what it was told last): the cloud it comes into, and that its
-/// suit is near the pressure it `holds`.
-fn deeper(was: &mut Option<(Option<usize>, bool)>, world: &World, air: &engine::deep::Here, holds: Option<f64>) -> Vec<String> {
+/// What a player sinking in a gas planet's air is told, once each (`was`: the planet, and what it was told there last): the cloud, the layer under the clouds or
+/// the bed it comes to, and that its suit is near the pressure it `holds`.
+fn deeper(was: &mut Option<(usize, Option<usize>, bool)>, world: &World, air: &engine::deep::Here, holds: Option<f64>) -> Vec<String> {
     let Some(deep) = world.rows.get(air.body).and_then(|r| r.deep.as_ref()) else { return Vec::new() };
-    let (last, creaked) = was.unwrap_or_default();
-    let deck = deep.deck_at(-air.over);
+    let (_, last, creaked) = was.filter(|w| w.0 == air.body).unwrap_or_default();
+    let decks = deep.deck.len();
+    // (its places from the top down: the decks, the layers once they are half there, the bed)
+    let bed = deep.bed.as_ref().filter(|_| air.over + world.bodies[air.body].radius < world.gas_floor(air.body) + 30.0);
+    let place = if bed.is_some() { Some(decks + deep.layer.len()) } else { deep.layer_at(-air.over).filter(|l| l.1 > 0.5).map(|l| decks + l.0).or(deep.deck_at(-air.over)) };
     let strained = holds.is_some_and(|h| air.pa > 0.7 * h);
-    *was = Some((deck.or(last), strained));
-    let cloud = deck.filter(|_| deck != last).map(|k| format!("Clouds of {}: {:.0} bar, {:.0} C", deep.deck[k].name, (air.pa / 1e5).max(1.0), air.t));
-    cloud.into_iter().chain((strained && !creaked).then(|| "Your suit creaks: it does not hold much more".into())).collect()
+    *was = Some((air.body, place.or(last), strained));
+    let there = place.filter(|_| place != last).map(|k| {
+        let here = format!("{}, {:.0} C", bars(air.pa), air.t);
+        let told = |name: &str, tells: &str| {
+            let mut rest = name.chars();
+            let first: String = rest.next().map(char::to_uppercase).into_iter().flatten().collect();
+            format!("{first}{}: {here}. {tells}", rest.as_str())
+        };
+        match (deep.deck.get(k), deep.layer.get(k.wrapping_sub(decks)), &deep.bed) {
+            (Some(d), ..) => format!("Clouds of {}: {here}", d.name),
+            (_, Some(l), _) => told(&l.name, &l.tells),
+            (.., Some(b)) => told(&b.name, &b.tells),
+            _ => here,
+        }
+    });
+    there.into_iter().chain((strained && !creaked).then(|| "Your suit creaks: it does not hold much more".into())).collect()
+}
+
+/// A pressure in Pa for the player: "3 bar", "40 thousand bar", "2.0 million bar".
+fn bars(pa: f64) -> String {
+    match (pa / 1e5).max(1.0) {
+        b if b >= 1e6 => format!("{:.1} million bar", b / 1e6),
+        b if b >= 1e4 => format!("{:.0} thousand bar", b / 1e3),
+        b => format!("{b:.0} bar"),
+    }
+}
+
+/// The same for one nothing hurts, in creative or a spectator, a few times a second.
+fn sightsee(c: &mut Client, world: &World) {
+    match world.deep_at(c.phys.pos) {
+        Some(air) => deeper(&mut c.deep, world, &air, None).into_iter().for_each(|line| {
+            c.link.send(ToClient::Chat(line));
+        }),
+        None => c.deep = None,
+    }
 }
 
 /// The step's input with the flight `c` may make: any in creative, else what a suit's drive gives, its helium-3 burnt
