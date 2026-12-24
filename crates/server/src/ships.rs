@@ -2357,6 +2357,12 @@ impl Server {
         })));
     }
 
+    /// How fast the ground's turning carries a thing at `p` against the stars, m/s.
+    pub(super) fn ship_frame(&self, p: DVec3) -> DVec3 {
+        let f = self.world.frame_at(p);
+        turning(&self.world, f).cross(p - self.world.nominal(f))
+    }
+
     #[cfg(test)]
     pub(super) fn path_speed(&self, k: usize) -> DVec3 {
         self.world.rigid.get(self.ships[k].body).map_or(DVec3::ZERO, |b| self.way_of(b.pos, self.ships[k].flight.v))
@@ -2395,7 +2401,8 @@ impl Server {
     pub(super) fn load_aims(&mut self, f: &[(u32, u16, DVec3)]) {
         for (id, b, dir) in f {
             // (a damaged save's: no such place)
-            let dir = dir.try_normalize().filter(|_| (*b as usize) < self.world.bodies.len());
+            // (one that has its length is kept to the bit: made one again its last digit may turn, and the loaded world would be another)
+            let dir = if dir.is_normalized() { Some(*dir) } else { dir.try_normalize() }.filter(|_| (*b as usize) < self.world.bodies.len());
             if let Some(s) = self.ships.iter_mut().find(|s| s.body == *id) {
                 s.aim = dir.map(|d| (*b, d));
             }

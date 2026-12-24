@@ -1331,8 +1331,9 @@ fn a_ship_lands_on_the_place_its_pilot_picked() {
     }
     // a save half way keeps the place
     let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
-    // (the load makes the direction one long again, which may move its last bit)
-    assert!(back.ships[0].aim.is_some_and(|(b, p)| b == 0 && p.distance(place) < 1e-12), "{:?}", back.ships[0].aim);
+    // (on the way up the search for even ground may have moved it a hair)
+    let kept = s.ships[0].aim;
+    assert!(back.ships[0].aim == kept && kept.is_some_and(|(b, p)| b == 0 && p.distance(place) < 1e-9), "{:?} of {kept:?}", back.ships[0].aim);
     let ends = |s: &mut Server, b: usize, dir: DVec3| {
         let mut t = 0.0;
         while !s.ships.is_empty() && t < 900.0 {
@@ -1955,4 +1956,47 @@ fn a_ship_draws_its_legs_up_and_lands_on_them() {
     assert_eq!(blocks(&s), n);
     let legs = |name: &str| s.snapshot().edits.iter().filter(|e| e.1 == id(name)).count();
     assert_eq!((legs("landing leg"), legs("landing foot"), legs("ladder")), (2, 2, 2));
+}
+
+/// `/stage` puts its player straight into a flight: one that goes round, one that comes down, one turned by hand; and lets a ship crash ahead of who looks on.
+#[test]
+fn a_flight_and_a_crash_are_staged() {
+    for what in ["orbit", "fall", "hand", "crash"] {
+        let (tx, rx) = channel();
+        let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+        let (l, sv) = local();
+        tx.send(sv).unwrap();
+        s.tick();
+        s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+        let (_, air) = on_land(&s);
+        s.clients[0].phys.pos = s.world.block_centre(air);
+        // (in survival its tanks would be empty: nothing is built)
+        s.clients[0].creative = false;
+        assert!(s.stage(0, what, None, &mut Vec::new()).contains("creative") && s.ships.is_empty());
+        l.send(ToServer::Chat("/playmode creative".into()));
+        run(&mut s, 0.2);
+        drain(&l);
+        l.send(ToServer::Chat(format!("/stage {what}")));
+        run(&mut s, 0.3);
+        let told = drain(&l);
+        let lines: Vec<&str> = told.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t.as_str()) } else { None }).collect();
+        assert_eq!(s.ships.len(), 1, "{what}: {lines:?}");
+        if what == "crash" {
+            run(&mut s, 5.0);
+            let struck = drain(&l).iter().find_map(|m| match m {
+                ToClient::Events(e) => e.iter().find_map(|e| if let engine::events::Event::Crash { at, speed, .. } = e { Some((*at, *speed)) } else { None }),
+                _ => None,
+            });
+            // (where the player looks, clear of the pad it was built on)
+            let (at, speed) = struck.unwrap_or_else(|| panic!("no crash: {lines:?}"));
+            assert!((speed - 45.0).abs() < 4.0, "{speed} m/s");
+            let (c, at) = (&s.clients[0].phys, s.world.block_centre(at));
+            assert!(s.ships.is_empty() && (at - c.pos).normalize().dot(c.fwd) > 0.8 && (25.0..70.0).contains(&at.distance(c.pos)), "{at} from {} looking {}", c.pos, c.fwd);
+            assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].seat.is_none());
+            continue;
+        }
+        run(&mut s, 2.0);
+        let h = drain(&l).into_iter().rev().find_map(|m| if let ToClient::Helm(Some(h)) = m { Some(h) } else { None }).expect("at the helm");
+        assert_eq!((h.path.unwrap().stays(), h.steer.is_some()), (what == "orbit", what == "hand"), "{what}: {h:?}");
+    }
 }

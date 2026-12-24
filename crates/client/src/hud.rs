@@ -1927,20 +1927,25 @@ pub fn item_help(p: &mut Paint, name: &str, lines: &[String], slot: [f32; 4]) {
     }
 }
 
-/// Crosshair and hotbar for a `w` x `h` pixel screen. `tool_height` shows beside the hotbar for cylinders
-/// and cones; `held` is the name of the block in hand and how strongly it shows (it fades after a change).
-/// `look(p, k, x, y, size)` draws slot k's stack in that square, as the inventory draws it.
-#[allow(clippy::too_many_arguments)]
-pub fn layer(w: f32, h: f32, slots: &[Option<Slot>], selected: usize, creative: bool, tool_height: Option<i32>, held: Option<(&str, f32)>, look: &mut dyn FnMut(&mut Paint, usize, f32, f32, f32)) -> Vec<Rect> {
-    let mut p = Paint::new(w, h);
-    let (cx, cy) = (w / 2.0, h / 2.0);
-    // The crosshair: four short arms round a gap and a dot, each on a dark edge so it shows on snow and in caves.
+/// The crosshair: four short arms round a gap and a dot, each on a dark edge so it shows on snow and in caves.
+pub fn crosshair(p: &mut Paint) {
+    let (cx, cy) = (p.w / 2.0, p.h / 2.0);
     for pass in 0..2 {
         let (grow, colour) = if pass == 0 { (1.0, [0.0, 0.0, 0.0, 0.45]) } else { (0.0, [1.0, 1.0, 1.0, 0.92]) };
         for (dx, dy, aw, ah) in [(-11.0, -1.0, 7.0, 2.0), (4.0, -1.0, 7.0, 2.0), (-1.0, -11.0, 2.0, 7.0), (-1.0, 4.0, 2.0, 7.0), (-1.0, -1.0, 2.0, 2.0)] {
             p.rect(cx + dx - grow, cy + dy - grow, aw + 2.0 * grow, ah + 2.0 * grow, colour, 0);
         }
     }
+}
+
+/// Crosshair and hotbar for a `w` x `h` pixel screen. `tool_height` shows beside the hotbar for cylinders
+/// and cones; `held` is the name of the block in hand and how strongly it shows (it fades after a change).
+/// `look(p, k, x, y, size)` draws slot k's stack in that square, as the inventory draws it.
+#[allow(clippy::too_many_arguments)]
+pub fn layer(w: f32, h: f32, slots: &[Option<Slot>], selected: usize, creative: bool, tool_height: Option<i32>, held: Option<(&str, f32)>, look: &mut dyn FnMut(&mut Paint, usize, f32, f32, f32)) -> Vec<Rect> {
+    let mut p = Paint::new(w, h);
+    let cx = w / 2.0;
+    crosshair(&mut p);
 
     // the hotbar: nine slots on one pane of glass, the one in hand lifted, lit and framed in the accent
     let (size, gap, pad, lift) = (52.0, 6.0, 10.0, 6.0);

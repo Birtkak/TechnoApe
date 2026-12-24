@@ -471,6 +471,9 @@ impl Server {
         s.load_holes(&save.holes);
         s.load_airships(&save.airships);
         s.load_yards(&save.yards);
+        // (their frames before anyone steps: a client has them as it joins)
+        let hung = s.hung();
+        s.world.set_frames(&hung);
         s.load_cranes(&save.cranes);
         s.load_rovers(&save.rovers);
         s.load_carried(&save.carried);

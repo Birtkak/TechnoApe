@@ -811,7 +811,7 @@ the water the planet's sea holds.
 - **What is built:** before it comes over a built-on column, that column is stored dry; the water then runs in through its openings, so a shut
   room stays dry and an open one floods. Everybody is told in the chat before it moves by half a layer or more.
 - **New worlds only**, generation 39 (`RISING_SEA`), its ground as at 38: nothing built on a shore in an older world ever floods by this.
-- Saved without a new tail: its step among the reaches' water, as `POURED`. The wire: `ToClient::Tide` (protocol 0x7A_0037).
+- Saved without a new tail: its step among the reaches' water, as `POURED`. The wire: `ToClient::Tide` (protocol 0x7A_0039).
 Alternatives rejected: storing the ocean's cells (ten times the water budget, [0255]); a level per sea (the map's seas are one water in
 the air's account).
 - **Cost:** nothing while it stands. A step beside a base of 90,000 built-on columns on the shore: under 5 ms on any tick until the whole

@@ -137,9 +137,9 @@ impl Server {
         }
         match (self.space.kept.station.as_ref(), self.outpost(b.body)) {
             (Some(s), None) if self.world.rigid.get(s.id).is_some() => Some("The station is over another planet".into()),
-            (_, Some((s, _))) if s.modules >= MODULES => Some(format!("Nothing: the station has all its {MODULES} modules")),
-            (_, Some((_, r))) if corner(r).is_none() => Some("The station's docking hatch: it was taken away".into()),
-            (_, None) if Orbit::still(&self.world, b.body as usize, self.world.block_centre(b), self.world.time).is_none() => Some("A planet that turns faster: no station can stand over this one".into()),
+            (_, Some((s, _))) if s.modules >= MODULES => Some("Nothing: the station is complete".into()),
+            (_, Some((_, r))) if corner(r).is_none() => Some("The station's docking hatch".into()),
+            (_, None) if Orbit::still(&self.world, b.body as usize, self.world.block_centre(b), self.world.time).is_none() => Some("A world that turns faster".into()),
             _ => None,
         }
     }

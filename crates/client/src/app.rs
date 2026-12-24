@@ -223,6 +223,8 @@ pub(crate) struct App {
     pub(crate) leak_at: Instant,
     pub(crate) danger_beep: u32,
     pub(crate) ways: crate::ways::Ways,
+    /// The launch gantries and what flies, for the map (`launches`).
+    pub(crate) launches: crate::launches::Launches,
     /// The airships near as the server last told them (`ToClient::Airship`), and how far round their propellers are.
     pub(crate) airships: std::collections::BTreeMap<u32, crate::rigid::Runs>,
     /// How loud the airships' burners are where this player is, 0 to 1.

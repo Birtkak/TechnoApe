@@ -25,18 +25,19 @@ pub enum View {
     Ore,
     Weather,
     Factory,
+    Launches,
 }
 
 impl View {
-    pub const ALL: [View; 5] = [View::Land, View::Travel, View::Ore, View::Weather, View::Factory];
+    pub const ALL: [View; 6] = [View::Land, View::Travel, View::Ore, View::Weather, View::Factory, View::Launches];
     pub fn name(self) -> &'static str {
-        ["Land", "Travel", "Ore", "Weather", "Factory"][self as usize]
+        ["Land", "Travel", "Ore", "Weather", "Factory", "Launches"][self as usize]
     }
     /// The pictures of the globe it has (ADR 0241), the first the one it opens on.
     pub fn modes(self) -> &'static [Mode] {
         match self {
             View::Land => &[Mode::Terrain, Mode::Height],
-            View::Travel => &[Mode::Terrain],
+            View::Travel | View::Launches => &[Mode::Terrain],
             View::Ore => &[Mode::Terrain, Mode::Rock],
             View::Weather => &[Mode::Heat, Mode::Wind, Mode::Rain],
             View::Factory => &[Mode::Factory],
@@ -60,6 +61,11 @@ pub enum Pick {
     /// A ship or the station (`ship::Place::id`).
     Place(u64),
     Sats(Does),
+    /// A launch gantry, and a trip under way by the gantry it left and the bits of its landing's time (`launches`).
+    Gantry(Block),
+    /// A landing pad.
+    Pad(Block),
+    Flight(Block, u64),
     /// The place picked for a ship to land (`site`).
     Site,
 }
@@ -78,6 +84,16 @@ pub enum Act {
     Mined,
     /// A waypoint made there.
     Mark,
+    /// At a launch gantry: another world picked for it, or not after all, a knob of its orbit turned (`orbit::KNOBS`), its rocket sent now, its launches stopped or
+    /// not, the next landing pad for its pods.
+    Choose,
+    Back,
+    Knob(u8),
+    Now,
+    /// Through a camera drone's eye.
+    Look,
+    Pause,
+    Pad,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -392,7 +408,7 @@ pub(crate) fn draw(p: &mut Paint, s: &Shown, sh: &Sheet, pointer: (f32, f32), on
         }
         let tint = match k.what {
             Button::Here => Some((GOLD, 3)),
-            Button::Act(Act::Fly(_) | Act::Land) => Some((GREEN, 0)),
+            Button::Act(Act::Fly(_) | Act::Land | Act::Now | Act::Look) => Some((GREEN, 0)),
             Button::Act(Act::Edit | Act::Mark) => Some((GREEN, 1)),
             Button::Act(Act::Delete | Act::Stop) => Some((RED, usize::MAX)),
             _ => None,

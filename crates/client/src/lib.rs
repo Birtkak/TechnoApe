@@ -68,6 +68,7 @@ mod telescope;
 mod drone;
 mod rovers;
 mod tethers;
+mod launches;
 mod landing;
 mod liftoff;
 mod shipcheck;
@@ -1146,6 +1147,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         leak_at: Instant::now(),
         danger_beep: 0,
         ways: Default::default(),
+        launches: Default::default(),
         airships: Default::default(),
         blaze: 0.0,
         blades_at: std::time::Instant::now(),

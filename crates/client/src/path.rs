@@ -75,7 +75,9 @@ pub(crate) fn draw(app: &App, p: &mut Paint, vp: &Mat4, eye: DVec3) {
                 }
             }
         } else {
-            p.rect(x - 1.5, y - 1.5, 3.0, 3.0, colour, 0);
+            // (on a dark edge, and larger than any star, or it is lost among them)
+            p.rect(x - 3.5, y - 3.5, 7.0, 7.0, [0.0, 0.0, 0.0, 0.6], 0);
+            p.rect(x - 2.5, y - 2.5, 5.0, 5.0, colour, 0);
         }
     }
 }

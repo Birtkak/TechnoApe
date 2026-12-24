@@ -175,3 +175,45 @@ fn a_console_says_why_it_shows_nothing() {
     s.use_console(0, console);
     assert!(said(&l, "150 W") && s.clients[0].drone.is_none());
 }
+
+/// The map tells each drone, and one is looked through from there: at a lit console, or from anywhere once a relay satellite is over its world, until that is gone.
+#[test]
+fn a_drone_is_looked_through_from_the_map() {
+    use engine::ship::What;
+    let (mut s, l, console, docks) = base(2);
+    let on = |s: &Server| s.places().into_iter().filter(|p| matches!(p.what, What::Drone { .. })).collect::<Vec<_>>();
+    let v = on(&s);
+    assert_eq!(v.iter().map(|p| (p.body, p.what, p.pilot.as_str())).collect::<Vec<_>>(), [(1, What::Drone { battery: 100, home: true }, ""); 2]);
+    assert!(v[0].id != v[1].id && s.world.bodies[1].centre.distance(s.craft_at(key(docks[0])).0) > 1.0);
+    let mut look = |s: &mut Server, id: u64| {
+        for _ in 0..3 {
+            s.tick();
+        }
+        drain(&l);
+        l.send(ToServer::Drone(Order::Look(id)));
+        s.tick();
+        drain(&l)
+    };
+    let second = s.drones.docks.keys().position(|k| *k == key(docks[1])).unwrap();
+    assert!(look(&mut s, v[second].id).iter().any(|m| matches!(m, ToClient::Drone(Told::Link(f)) if f.dock == docks[1] && f.console == Some(console))));
+    assert_eq!(on(&s)[second].pilot, s.clients[0].player.name);
+    l.send(ToServer::Drone(Order::Leave));
+    // away from the console: no, and not a drone that is not there
+    let up = phys::up(&s.world, s.clients[0].phys.pos);
+    s.clients[0].phys.pos += up * 9.0;
+    let said = look(&mut s, v[second].id);
+    assert!(s.clients[0].drone.is_none() && said.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("relay satellite"))), "{said:?}");
+    assert!(look(&mut s, 7).is_empty() || s.clients[0].drone.is_none());
+    // a relay over Luna
+    let orbit = engine::orbit::Orbit::polar(&s.world, 1, s.world.block_centre(docks[0]), 900.0, s.world.time);
+    s.space.kept.sats.push(engine::orbit::Sat { id: 1, kind: engine::orbit::Does::Relay, orbit, up: 0.0, until: 1e12 });
+    look(&mut s, v[second].id);
+    assert!(s.clients[0].drone.is_some_and(|f| f.console.is_none() && f.dock == docks[1]));
+    // (the next one of the wheel stays among those it reaches)
+    l.send(ToServer::Drone(Order::Next(true)));
+    s.tick();
+    assert_eq!(s.clients[0].drone.unwrap().dock, docks[0]);
+    s.space.kept.sats.clear();
+    s.tick();
+    assert!(s.clients[0].drone.is_none());
+}

@@ -76,7 +76,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   relay satellite over that planet), stops at blocks, and flies 15 minutes on a
   charge; left, it hangs where it was, and a dock with 200 W charges it, wherever it hangs, in under four. Your body stays at the console: harm, a step
   away or the power gone brings you back. It looks and flies only, it touches nothing. Others see it. Off-screen: `/give drone dock`,
-  `/give drone console`, `/goto luna`.
+  `/give drone console`, `/goto luna`. The map's Land view lists every drone: **Look through it** on its card works at a drone
+  console with power, and from anywhere once a relay satellite is over the drone's world.
 - The rover (ADR 0627, Space Age): put it down with the place button where three by two blocks are free, right click to get in; a friend takes the other
   seat. The walk keys drive, jump brakes, left click is its lamps, right click or crouch gets out, F5 shows it from outside. Right click on the crate on its back
   opens it (27 slots); left click takes the rover up when the crate is empty. It drives up one block, not two. 12 km on a full battery; its roof fills that in
@@ -648,9 +649,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   the way you look; let go and it hovers. Over 1,500 m the air has ended and it flies free: a push goes on until you brake (back), and with enough
   speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. A dotted line in the sky shows where you go with the engines off: green stays up, amber and red comes down, a cross where. **Y turns the ship by hand**: W and S tip its top
   forward and back, A and D sideways, Q and E roll it, Space burns along the way its engines point and the crouch key burns gently; let go it stays so. A ball at the
-  bottom shows sky, ground and the directions of the flight, and 1 to 7 have the computer hold one: still, prograde, retrograde, radial out and in, normal and
+  bottom shows sky, ground and the directions of the flight, and 1 to 7, in the hotbar's place, have the computer hold one: still, prograde, retrograde, radial out and in, normal and
   antinormal. Under 60 m, or falling too fast to stop in time, the computer flies it again; Y, X or a trip hands it back too. A ship that strikes the ground at 15 m/s or more breaks where it is weakest, more pieces the faster, with a bang,
-  dust and a crater (a few metres, 16 m at the most); the pieces lie there as blocks, its cargo round them, its propellant is gone. **X matches speed**: look at another ship or
+  dust and a crater (a few metres, 16 m at the most); the pieces lie there as blocks, its cargo round them, its propellant is gone. `/stage` puts you straight into one of these to look at or to film, in creative and from the ground (the ready-made ship is built beside you): `/stage orbit` and `/stage fall` at the helm 2,200 m up, on a green path and on a red one, `/stage hand` turning it by hand, `/stage crash [m/s]` (45, 1 to 300) a ship that falls 45 m ahead of you (off-screen `run=play flat=1 planet=768 save=0 seconds=15 acts="1:say:/playmode creative,2:m:0:-470,4:say:/stage crash 40,4.4:photo"`). **X matches speed**: look at another ship or
   the station (within 3 km) and the ship goes as that goes, look anywhere else and it stands still over the ground; X again, or a new push on the stick, lets go. Under 300 m
   the landing view at the right shows the ground under the ship from straight above, its footprint green where it stands even and red where it does not.
   Engines count where they stand: a ship whose weight is far off its engines handles slower (never less than half, and it never tips over), and without `side thruster`s it brakes and
@@ -717,8 +718,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 
 ## Satellites and flights to Luna
 
-- Build a **launch gantry** under open sky, and **mission control** (200 W by wire) within 96 m of it. Use mission control to see what a launch still
-  lacks, what is in orbit and what is on its way.
+- Build a **launch gantry** under open sky, and **mission control** (200 W by wire) within 96 m of it. Use mission control: the map opens in its **Launches** view,
+  with every gantry and landing pad, what a gantry still lacks, what flies and what is in orbit. **Stop its launches** holds a gantry's rockets back, **Land on any
+  pad** picks the landing pad when there are more. Zoomed out, lines show the cargo routes and dots what flies along them. The map key shows the same from anywhere.
+- A gantry is set on its card there: at its lit mission control, or from anywhere once a **relay satellite** is over that world.
 - Put a carrier rocket, propellant canisters and one payload in the gantry (by hand, chute or belt) and close it: it launches after ten
   seconds. Open it again to stop the count.
 - Payloads: survey, mapping, weather, relay and power satellite (the last needs a **rectenna** on the ground), luna probe, and after a probe has landed, supply pod
@@ -733,10 +736,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   is enough. Docked, `Step inside` on the station's card takes you inside, and the yellow hatch leads back to the ship. Mission control shows the station's fuel. `/give fuel_tanker`. In
   creative a docked ship fills up for nothing. Check: `cargo test -p server station`, `cargo test -p server tanker`.
 - **Orbits:** each satellite has its own path (survey and mapping low over the poles, the others over one place on the equator), and mission control can
-  set another for its gantry. **Satellite path** goes through the ready-made ones: over the poles, tilted, round the equator, stretched with its lowest or
-  its longest part over here, and back to the satellite's own. **Low point**, **High point** and **Tilt** change one thing a step at a time, **Turn it
-  round** swaps the low and the high end. The window says how much of the ground it can see, its speed, how long a round takes and the
-  canisters it burns (higher takes more). The map (M) shows the ground it will pass over in orange, and where every satellite goes next in blue. Low sees small ore bodies
+  set another for its gantry. With the satellite in the gantry, **Another path** on its card goes through the ready-made ones: over the poles, tilted, round the equator, stretched with its lowest or
+  its longest part over here, and back to the satellite's own. **Low point**, **High point** and **Tilt** change one thing a step at a time, **Slowest over here** swaps the low and the high end. The card says how much of the ground it can see, how long a round takes and the
+  smallest ore body it finds; mission control says when the canisters are too few (higher takes more). The map (M) shows the ground it will pass over in orange, and where every satellite goes next in blue. Low sees small ore bodies
   in a narrow strip; high sees a wide strip but only the large ones. Check: `cargo test -p server tests::space`, `cargo test -p engine orbit::`.
 - A **lab capsule** is back after 10 minutes with 8 crystals for each module of the station; they make crystal solar panels (45 %, a plain one is 20 %).
 - **Cargo routes:** a **landing pad** (a chest) on the other body takes the supply pod with its rocket whole, so both can fly again: the way back costs
@@ -744,8 +746,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   rocket fed by belts leaves when it is full, or after five minutes with what it has; closed by hand it goes at once. A full pad holds the
   next rocket on the ground until there is room. A route with no launch for 15 minutes says in
   the chat what it is missing.
-- **Other planets:** the **Next destination** button in mission control's window sets where its gantry's pods and probes fly: the moon to begin with, then each
-  planet a carrier rocket reaches (Mars: 20 min and 48 canisters). The window shows the trip, the propellant and every route's last launch. Send a probe
+- **Other planets:** **Fly somewhere else** on a gantry's card lists the worlds a carrier rocket reaches from there, the nearest first, with the time; click one. To begin with
+  it is the moon (Mars: 20 min and 48 canisters). Send a probe
   first, or build a landing pad there. Give each destination a gantry of its own.
 - To try it at once in creative: place the three blocks, then `/give carrier_rocket`, `/give propellant_canister 8` and `/give survey_satellite`.
 - Trains by wire ([draft]): an `electric rail` (200 W) pulls a cart to 14 m/s and passes its current to the rail beside it; one every 20 blocks keeps a
@@ -854,6 +856,8 @@ ordinary and `play` builds have no hooks at all.
   is a `pod pad` that is part of the yard: put one of each block you build with in it, and the climbers keep it filled from the anchor's hold. Blocks you
   place in the yard come out of the store first, then out of your pack, and what you dig there goes into your pack. Ships are at most 32 m high. Step off
   the edge and your line draws you back.
+  The arms, gangways, tower, hub and wings round it are solid: your boots hold to them and your suit gets air there. Walk into a part to climb it (it takes you round an edge over
+  your head; Ctrl or your sneak key goes down). The cranes and their hooks are not solid.
 - Use a cockpit in the yard and all that holds on to it is a ship, docked where it was built. Jump casts off. What has no cockpit stays: a
   station. A ship too big for the ground (over 4,096 blocks, or over 63 m) never lands: from the "Where to?" screen (`M`) it flies into orbit round another body, or back to its yard.
 - Docked at its yard a ship fills its tanks from the store (canisters or fusion cells). "Shipyard" on that screen then sets it down as blocks, to repair it or build it bigger.

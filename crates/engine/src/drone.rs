@@ -39,6 +39,8 @@ pub enum Order {
     Home,
     /// The console left; the drone hangs where it is.
     Leave,
+    /// From the map: the view of the drone that is this `ship::Place` there, by a console close by or a relay satellite. Last variant.
+    Look(u64),
 }
 
 /// What the server tells a pilot.
@@ -54,10 +56,28 @@ pub enum Told {
     Off(Option<String>),
 }
 
+/// The drone consoles with a player at `at` in reach.
+pub fn consoles(w: &World, at: DVec3) -> Vec<Block> {
+    let (mid, r) = (w.block_at(at), crate::items::BENCH_REACH.ceil() as i32);
+    let mut near = Vec::new();
+    for x in -r..=r {
+        for y in -r..=r {
+            for z in -r..=r {
+                let b = Block { pos: mid.pos + glam::IVec3::new(x, y, z), ..mid };
+                if b.pos.z >= 0 && BLOCKS.get(w.block(b)).is_some_and(|d| d.name == CONSOLE) && w.block_centre(b).distance(at) <= crate::items::BENCH_REACH {
+                    near.push(b);
+                }
+            }
+        }
+    }
+    near
+}
+
 /// A drone taken over: its console and dock, its name, which it is of how many, where it is, its battery (a share of full).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Feed {
-    pub console: Block,
+    /// None: looked through from the map, over a relay satellite.
+    pub console: Option<Block>,
     pub dock: Block,
     pub name: String,
     pub nth: (u16, u16),
