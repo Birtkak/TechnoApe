@@ -102,7 +102,7 @@ impl Server {
     pub(super) fn blast(&mut self, b: Block, mid: DVec3, reach: f64, hurt: f64, cause: &str) {
         let hurts = |p: DVec3| (hurt * (1.0 - p.distance(mid) / reach)).clamp(0.0, 255.0) as u8;
         let mut deaths = Vec::new();
-        for c in self.clients.iter_mut().filter(|c| !c.creative && !c.spectator && c.vitals.dead.is_none()) {
+        for c in self.clients.iter_mut().filter(|c| !c.creative && !c.spectator && c.avatar.is_none() && c.vitals.dead.is_none()) {
             let eye = c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE;
             let n = hurts(c.phys.pos);
             if n == 0 || !super::piles::clear_line(&self.world, eye, mid, b) {

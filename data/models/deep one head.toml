@@ -1,0 +1,51 @@
+# deep one head (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a black head with two small eyes
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 6.0, -4.0]
+size = [28, 20, 24]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 8.0, 19.0]
+size = [22, 14, 14]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [7.0, 4.0, 14.0]
+size = [18, 5, 22]
+turn = [6.0, 0.0, 0.0]
+uv = [176, 0]
+
+[[part.boxes]]
+at = [3.0, 19.0, -10.0]
+size = [3, 9, 18]
+turn = [-68.0, 0.0, 0.0]
+uv = [0, 44]
+
+[[part.boxes]]
+at = [26.0, 19.0, -10.0]
+size = [3, 9, 18]
+turn = [-68.0, 0.0, 0.0]
+uv = [42, 44]
+
+[[part]]
+name = "glow"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.2, 18.0, 24.0]
+size = [1, 1, 1]
+uv = [84, 44]
+
+[[part.boxes]]
+at = [26.8, 18.0, 24.0]
+size = [1, 1, 1]
+uv = [88, 44]

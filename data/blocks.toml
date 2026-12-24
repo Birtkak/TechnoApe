@@ -7781,6 +7781,22 @@ colour2 = [0.08, 0.09, 0.14]
 pattern = "frame"
 metal = 0.3
 
+# The player drone ([draft]; crates/engine/src/avatar.rs, crates/server/src/avatars.rs): its pad, a drone hanging over it that a player
+# far away works through as if they stood there. It gets as far as the robots of the stations that reach its pad.
+[[block]]
+id = 3205
+name = "player drone"
+model = "player drone"
+tip = ["Your hands on another world: mine, build and work machines there", "yellow: Place it within 32 m of a robot station: it flies where robots do", "Take it over at a powered drone console, or on the map with a relay satellite", "Right click it to step in from beside it"]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.78, 0.76, 0.70]
+colour2 = [0.85, 0.55, 0.14]
+pattern = "frame"
+metal = 0.3
+
 # Venus's ground ([draft], ids 2800 to 2899; crates/engine/src/bake/venus.rs). The slab: thin plates of basalt baked and
 # cracked under the hot air, lying flat, their orange from the light alone (the rock is grey-brown).
 [[block]]
@@ -8188,6 +8204,39 @@ size = 2
 amount = 0.4
 metal = 0.2
 
+# Europa's sea (ids 3641 on): the turbine that sits by a hot vent (`server::vents_deep`), and a hull with mother-of-pearl over it, which no meteoroid
+# goes through (`server::dangers`).
+[[block]]
+id = 3641
+name = "vent turbine"
+model = "vent turbine"
+tip = ["Set it beside a hot vent under Europa's ice: 300 kW, day and night", "Turbines at one vent share its heat"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.78, 0.79, 0.80]
+colour2 = [0.73, 0.44, 0.27]
+pattern = "frame"
+metal = 0.5
+
+[[block]]
+id = 3642
+name = "nacre hull"
+tip = ["The strongest hull there is", "No meteoroid makes a hole in it", "As light as a ship hull"]
+hardness = 12.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.88, 0.86, 0.90]
+colour2 = [0.70, 0.74, 0.82]
+pattern = "tiles"
+metal = 0.0
+joins = true
+rim = 4
+grain = true
+
 # Ganymede's old crust: ice full of dust and clay.
 [[block]]
 id = 3620
@@ -8207,6 +8256,7 @@ amount = 0.4
 [[block]]
 id = 3622
 name = "heavy ice"
+tip = ["Melts where it is above freezing", "A fridge with power keeps it, or make deuterium on the spot"]
 density = 1105
 hardness = 3.0
 tool = "pick"
@@ -8907,7 +8957,7 @@ id = 3040
 name = "automatic switch"
 model = "automatic switch"
 shows = [[0.5, 0.36, 0.74, 0.3]]
-tip = ["On a chest, a silo or a machine: cuts the power when that is full", "On a battery: joins your backup generator when it runs low", "Use a thing on it to count that alone, a stack for each you put in"]
+tip = ["Hang it on a chest: machines and belts you link to it stop when that is full", "On a launch gantry: the rocket leaves when its cargo is complete", "Right click it to choose what it counts and what it stops"]
 turns = [3041, 3042, 3043]
 hardness = 1.0
 tool = "pick"
@@ -9374,7 +9424,7 @@ hardness = 4.0
 tool = "pick"
 loose = true
 sound = "metal"
-tip = ["The middle of the bottom of a 3 x 3 x 3 engine", "12 MN: it burns fusion cells", "gold: Opens Mercury and Jupiter"]
+tip = ["The middle of the bottom of a 3 x 3 x 3 engine", "12 MN: it burns fusion cells", "gold: Opens Saturn and all beyond"]
 colour = [0.35, 0.33, 0.32]
 colour2 = [0.70, 0.44, 0.26]
 pattern = "frame"
@@ -9746,7 +9796,7 @@ id = 3630
 name = "isotope column"
 window = "crucible"
 model = "isotope column"
-tip = ["Takes deuterium out of heavy ice", "yellow: 32 deuterium fill a fusion cell"]
+tip = ["Takes deuterium out of heavy ice", "yellow: Deuterium is half of a fusion cell"]
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -9954,6 +10004,71 @@ colour3 = [0.94, 0.88, 0.74]
 size = 2
 amount = 0.3
 contrast = 0.5
+
+# What Titan's ice volcanoes spit (engine vents.rs): water and ammonia from under her ice, a slush that sets within minutes: running,
+# then under a crust, then stained ice. Dark blue and white, the one cold colour in an orange world. Shovelled up it is ice again.
+[[block]]
+id = 3704
+name = "ice slush"
+tip = ["Spat by Titan's ice volcanoes", "Sets into ice within minutes"]
+density = 980
+hardness = 0.5
+tool = "shovel"
+drops = "ice"
+loose = true
+sound = "dust"
+colour = [0.46, 0.62, 0.74]
+pattern = "speckle"
+colour2 = [0.28, 0.44, 0.58]
+colour3 = [0.84, 0.92, 0.96]
+size = 3
+amount = 0.45
+
+[[block]]
+id = 3705
+name = "slush crust"
+density = 940
+hardness = 1.5
+tool = "pick"
+drops = "ice"
+loose = true
+sound = "glass"
+colour = [0.70, 0.76, 0.78]
+pattern = "speckle"
+colour2 = [0.42, 0.56, 0.66]
+colour3 = [0.90, 0.92, 0.90]
+size = 2
+amount = 0.4
+
+# Titan's factory, each one block: the fuel works, whose hose drinks a methane lake while it splits ice for the oxygen, and the plastic works,
+# a cracker for soot sand (data/recipes.toml, data/power.toml).
+[[block]]
+id = 3706
+name = "fuel works"
+model = "fuel works"
+tip = ["Fills 16 rocket fuel canisters at a time", "Needs ice and empty canisters", "yellow: One side must touch a methane lake"]
+window = "crucible"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.78, 0.52, 0.22]
+colour2 = [0.40, 0.42, 0.45]
+pattern = "bricks"
+
+[[block]]
+id = 3707
+name = "plastic works"
+model = "plastic works"
+tip = ["Turns soot sand into plastic by the load", "Eight times as fast as a chemical reactor"]
+window = "crucible"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.41, 0.19]
+colour2 = [0.40, 0.42, 0.45]
+pattern = "bricks"
 
 # The methane pump: a steel box with its hose over the side. Where a face of it touches a methane lake it fills empty tanks, by wire
 # (data/recipes.toml `stands`, data/power.toml).
@@ -10812,4 +10927,156 @@ hardness = 0.4
 loose = true
 sound = "glass"
 colour = [0.53, 0.68, 0.21]
+pattern = "plain"
+
+# The same from the caves of the other worlds (data/clutter.toml).
+[[block]]
+id = 4055
+name = "glowing ice"
+tip = ["Ice that took in a planet's radiation for ages and gives it back as light", "It needs no power"]
+decor = true
+model = "glowing ice"
+see = "cutout"
+solid = false
+hangs = true
+light = [0.08, 0.2, 0.32]
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.25, 0.61, 0.88]
+pattern = "plain"
+
+[[block]]
+id = 4056
+name = "gypsum crystals"
+tip = ["From a cave under one of Mars's dry lakes"]
+decor = true
+model = "gypsum crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.92, 0.9, 0.86]
+pattern = "plain"
+
+[[block]]
+id = 4057
+name = "sulfur crystals"
+tip = ["From a cave in the sulfur beds of Io"]
+decor = true
+model = "sulfur crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.93, 0.82, 0.2]
+pattern = "plain"
+
+[[block]]
+id = 4058
+name = "frost crystals"
+tip = ["From a hollow in the ice of a cold moon"]
+decor = true
+model = "frost crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.86, 0.93, 0.98]
+pattern = "plain"
+
+[[block]]
+id = 4059
+name = "spinel crystals"
+tip = ["From a cave in Luna's pale highlands"]
+decor = true
+model = "spinel crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.78, 0.33, 0.54]
+pattern = "plain"
+
+[[block]]
+id = 4060
+name = "soda crystals"
+tip = ["From a cave on Ceres that salt water left"]
+decor = true
+model = "soda crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.94, 0.93, 0.9]
+pattern = "plain"
+
+[[block]]
+id = 4061
+name = "tholin crystals"
+tip = ["From the mazes under Titan"]
+decor = true
+model = "tholin crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.62, 0.3, 0.18]
+pattern = "plain"
+
+[[block]]
+id = 4062
+name = "galena crystals"
+tip = ["From a lava tube on Venus: metal that froze out of the air"]
+decor = true
+model = "galena crystals"
+see = "cutout"
+solid = false
+hangs = true
+hardness = 0.4
+loose = true
+sound = "glass"
+colour = [0.55, 0.57, 0.62]
+pattern = "plain"
+
+# What two worlds' factories give every other one ([draft]; the developer, 2026-12-24). Mercury's: a motor on samarium-cobalt magnets, set against
+# a wired machine, drives it half as fast again for half as much more power (crates/server/src/furnaces.rs `geared`).
+[[block]]
+id = 3350
+name = "magnet motor"
+model = "magnet motor"
+tip = ["Set it against a wired machine: it works half as fast again", "yellow: The machine draws half as much more power"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.42, 0.45, 0.52]
+colour2 = [0.75, 0.15, 0.15]
+pattern = "plain"
+
+# Callisto's: a mining drill with an iridium head, which digs twice as fast (crates/server/src/drills.rs).
+[[block]]
+id = 3351
+name = "iridium mining drill"
+model = "iridium mining drill"
+tip = ["Digs twice as fast as a mining drill", "8000 W by wire"]
+turns = [3352, 3353, 3354]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.66, 0.64, 0.72]
+colour2 = [0.55, 0.42, 0.70]
 pattern = "plain"

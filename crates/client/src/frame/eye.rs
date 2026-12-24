@@ -39,7 +39,7 @@ impl App {
             self.turn -= mx * sens;
             // flight is creative's, a spectator's always (ADR 0202) and a suit's drive's while its helium-3 lasts, which the ground under the
             // feet ends; the server holds to that too
-            self.flying = self.spectator || self.flying && (self.creative || !self.me.on_ground && engine::items::drives(&self.inv).is_some());
+            self.flying = self.spectator || self.avatar.is_some() || self.flying && (self.creative || !self.me.on_ground && engine::items::drives(&self.inv).is_some());
             if !self.spectator && self.seat.is_none() && phys::free(&self.world, &self.me, self.flying) {
                 // out here the mouse pitches the body itself, the head's tilt folded into it, and Q/E roll it
                 self.tilt += std::mem::take(&mut self.pitch) - my * sens;
@@ -68,6 +68,10 @@ impl App {
                 sprint: crate::play::sprinting(self.settings.at(S::SprintMode) == 1, self.settings.held(&self.keys, Act::Sprint), &mut self.sprint_latch, !self.flying && (auto || k(Act::Forward) > k(Act::Back))) && !self.flying,
                 ..Default::default()
             };
+            // (a player drone hovers, at one of its two speeds)
+            if self.avatar.is_some() {
+                inp.fly = if self.settings.held(&self.keys, Act::Sprint) { engine::avatar::FAST } else { engine::avatar::SPEED } as f32;
+            }
             // (looking through a star telescope the feet stay put)
             if self.mount.is_some() {
                 (inp.mv, inp.jump) = ([0.0; 2], false);
@@ -93,7 +97,7 @@ impl App {
                 }
                 // a suit's flight held and its helium-3 burnt as the server does (`tick::drive`).
                 // shortcut: the steps not answered yet are not taken off the server's word again, a tenth of a second at the very last
-                if !self.creative && !self.spectator && inp.fly > 0.0 {
+                if !self.creative && !self.spectator && self.avatar.is_none() && inp.fly > 0.0 {
                     let held = engine::items::flown(&self.world, &self.me, &self.inv, inp);
                     if held.fly > 0.0 && self.seat.is_none() {
                         engine::items::burn(&mut self.inv, phys::DT);
@@ -104,6 +108,9 @@ impl App {
                 inp.jet = engine::items::jets(&self.inv);
                 inp.wings = engine::items::wings(&self.inv);
                 inp.hook = self.hook_held(&inp);
+                if self.avatar.is_some() {
+                    inp = engine::avatar::steer(inp);
+                }
                 let jets = !self.spectator && self.seat.is_none() && phys::jetting(&self.world, &self.me, &inp).is_some();
                 let burns = (jets || phys::reeled(&self.world, &self.me, &inp)) && !self.creative;
                 if burns {
@@ -111,9 +118,12 @@ impl App {
                 }
                 let f0 = self.world.frame_at(self.me.pos);
                 let in_air = !self.me.on_ground;
-                let drains = !self.creative && !self.spectator && self.dead.is_none();
+                let drains = !self.creative && !self.spectator && self.avatar.is_none() && self.dead.is_none();
                 let rode = self.rides().is_some();
                 self.sprinted = crate::play::predict(&mut self.world, &mut self.me, &mut self.hunger, (self.creative, self.spectator), drains, &inp, &mut self.seat);
+                if let Some(a) = &self.avatar {
+                    engine::avatar::hold(&self.world, &a.posts, self.prev, &mut self.me);
+                }
                 if rode && self.seat.is_none() {
                     self.got_out = Some(self.next_step);
                 }

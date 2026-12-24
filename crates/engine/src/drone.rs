@@ -39,7 +39,8 @@ pub enum Order {
     Home,
     /// The console left; the drone hangs where it is.
     Leave,
-    /// From the map: the view of the drone that is this `ship::Place` there, by a console close by or a relay satellite. Last variant.
+    /// From the map: the view of the drone that is this `ship::Place` there, by a console close by or a relay satellite; a player drone is worked
+    /// through (`avatar`). Last variant.
     Look(u64),
 }
 
@@ -91,6 +92,8 @@ pub struct Feed {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Seen {
     pub dock: Block,
+    /// A player drone (`avatar`), its dock its pad: another model.
+    pub player: bool,
     pub pos: [f64; 3],
     pub fwd: [f32; 3],
 }

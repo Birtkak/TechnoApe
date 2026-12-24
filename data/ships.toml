@@ -10,9 +10,13 @@
 # space station over it, either way. The developer's: Luna, Mars, Jupiter and Neptune. A guess of ours, between those: the others and `station`.
 [[trip]]
 engine = "chemical"
-minutes = { Luna = 5, Venus = 15, Mars = 20 }
+minutes = { Luna = 5, Venus = 15, Mars = 20, Mercury = 20 }
 moons = 5
 station = 2
+# Where only a ship too big to land goes on these engines (the developer, 2026-12-24: huge ships reach Jupiter without fusion, small ones do not), and
+# what it burns on the way out of its chests: one `item` for each `kg` it weighs empty, each way, leaving `leaves`. Kerosene would freeze out there;
+# methane, made on Mars, does not. (A guess of ours: Ceres, on the way.)
+far = { minutes = { Ceres = 30, Jupiter = 40 }, item = "methane tank", kg = 25000, leaves = "empty tank" }
 
 [[trip]]
 engine = "fusion"

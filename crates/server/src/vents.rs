@@ -1,7 +1,8 @@
 //! Server: the vents (`engine::vents`): their eruptions' lava laid, what stands in it burnt, the ground fallen in, those near warned.
 //! Nothing outside a vent's marked area is touched.
+use engine::notice::{Notice, Tone};
 use super::*;
-use engine::vents::{Phase, Vent, DROPS, WARN_S};
+use engine::vents::{Kind, Phase, Vent, WARN_S};
 
 /// How far from a vent a player on its world is told that it stirs, m.
 const TOLD_M: f64 = 1500.0;
@@ -17,7 +18,7 @@ impl Server {
             return;
         }
         for b in 1..self.world.bodies.len() {
-            if self.world.loaded(b) && !self.world.vents(b).is_empty() && !self.world.quiet.contains_key(&(b as u16)) {
+            if self.world.loaded(b) && !(self.world.vents(b).is_empty() && self.world.valleys(b).is_empty()) && !self.world.quiet.contains_key(&(b as u16)) {
                 self.judge_vents(b);
             }
             for k in 0..if self.world.loaded(b) { self.world.vents(b).len() } else { 0 } {
@@ -29,16 +30,17 @@ impl Server {
                 match now {
                     Phase::Stirs if was != now => {
                         let r = self.world.bodies[b].radius;
+                        let ice = self.world.ice_vents(b);
                         let secs = (e.start - self.world.time).min(WARN_S).max(0.0);
                         for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == b) {
                             let far = v.far((c.phys.pos - self.world.bodies[b].centre).normalize_or_zero(), r);
                             if far < TOLD_M {
-                                c.link.send(ToClient::Chat(warning(&v, far, secs)));
+                                c.tell(warning(&v, ice, far, secs));
                             }
                         }
                     }
                     Phase::Erupts(n) => {
-                        if v.sinks && n <= DROPS && had.is_some_and(|w| w.1 < now) {
+                        if n <= v.kind.drops() && had.is_some_and(|w| w.1 < now) {
                             self.fall_in(b, k);
                         }
                         if let Some(m) = e.sheet(&v, n).filter(|_| was != now) {
@@ -65,8 +67,14 @@ impl Server {
         for c in &mut self.clients {
             let at = self.world.vent_at(c.phys.pos).map(|(b, k, _)| (b, k));
             if let Some((b, k)) = at.filter(|_| at != c.vent && !c.spectator) {
-                let what = if self.world.vents(b)[k].sinks { "Sinking crust: about every two hours the ground drops here and lava floods it" } else { "Vent area: lava comes up here about once an hour and burns what is built" };
-                c.link.send(ToClient::Chat(format!("{what}. Outside its ring on the map every building is safe")));
+                let what = match self.world.vents(b)[k].kind {
+                    Kind::Lava if self.world.ice_vents(b) => "An ice volcano: slush comes up here at times",
+                    Kind::Lava => "Lava comes up here at times",
+                    Kind::Sinks => "The crust sinks here at times",
+                    Kind::Slips(_) => "The ground slips here at times",
+                    Kind::Cracks(_) => "The ice cracks open here at times",
+                };
+                c.tell(Notice::new(Tone::Care, "vent", what, "Build outside the ring on the map"));
             }
             c.vent = at;
         }
@@ -85,7 +93,8 @@ impl Server {
         for d in cells.chain(parked).map(|p| (p - body.centre).normalize_or_zero()) {
             vents.iter().zip(&mut quiet).for_each(|(v, q)| *q |= v.far(d, body.radius) < v.reach + 8.0);
         }
-        let quiet: Vec<[f64; 3]> = vents.iter().zip(quiet).filter(|q| q.1).map(|q| q.0.dir.to_array()).collect();
+        let mut quiet: Vec<[f64; 3]> = vents.iter().zip(quiet).filter(|q| q.1).map(|q| q.0.dir.to_array()).collect();
+        quiet.extend(self.judge_floods(b));
         let told = !quiet.is_empty();
         self.world.quiet.insert(b as u16, quiet);
         if told {
@@ -109,19 +118,22 @@ impl Server {
         self.world.rigid.wake_round(self.world.block_centre(mid), s.radius + 32.0);
         for c in &mut self.clients {
             c.link.send(ToClient::Scars(vec![(b as u16, s)]));
-            if !v.sinks && self.world.frame_at(c.phys.pos) == b && v.far((c.phys.pos - body.centre).normalize_or_zero(), body.radius) < TOLD_M {
-                c.link.send(ToClient::Chat("The emptied vent falls in".into()));
+            if v.kind == Kind::Lava && self.world.frame_at(c.phys.pos) == b && v.far((c.phys.pos - body.centre).normalize_or_zero(), body.radius) < TOLD_M {
+                c.tell(Notice::new(Tone::Bad, "vent", "The emptied vent falls in", ""));
             }
         }
     }
 }
 
 /// What a player `far` m from vent `v` is told as it stirs, `secs` s ahead.
-fn warning(v: &Vent, far: f64, secs: f64) -> String {
-    match (v.sinks, far < v.reach) {
-        (false, true) => format!("The ground shakes: this vent erupts in {secs:.0} s. Leave its marked area"),
-        (false, false) => format!("The ground shakes: a vent {far:.0} m from here erupts in {secs:.0} s. You are safe outside its marked area"),
-        (true, true) => format!("The ground groans: the crust here sinks away in {secs:.0} s. Leave the marked area"),
-        (true, false) => format!("The ground groans: {far:.0} m from here the crust sinks away in {secs:.0} s. You are safe outside its marked area"),
-    }
+fn warning(v: &Vent, ice: bool, far: f64, secs: f64) -> Notice {
+    let what = match v.kind {
+        Kind::Lava if ice => "An ice volcano erupts",
+        Kind::Lava => "A vent erupts",
+        Kind::Sinks => "The crust sinks",
+        Kind::Slips(_) => "The ground slips",
+        Kind::Cracks(_) => "The ice cracks open",
+    };
+    let (tone, todo) = if far < v.reach { (Tone::Bad, "Leave its ring on the map now".to_string()) } else { (Tone::Info, format!("{far:.0} m from here. You are safe")) };
+    Notice::new(tone, "vent", if secs < 100.0 { format!("{what} in {secs:.0} s") } else { format!("{what} in {:.0} minutes", (secs / 60.0).ceil()) }, todo)
 }

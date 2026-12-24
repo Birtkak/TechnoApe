@@ -138,7 +138,7 @@ impl Server {
 
     /// What the machine at `b` gives its heat to, C: the air as the pipes' cooling reads it; with no air ([draft], Luna) the ground and sky it
     /// faces, over 100 C at noon and far under freezing by night, or under a roof the steady `cooling::SHADE_C` at the most.
-    fn air_c(&self, b: Block) -> f64 {
+    pub(super) fn air_c(&self, b: Block) -> f64 {
         let t = self.world.block_temp(b, super::tick::felt_live(&self.world, self.skies(), self.world.block_centre(b)));
         if t > co::SHADE_C && self.air_pa(b) < co::FAB_PA && self.roofed(b) { co::SHADE_C } else { t }
     }

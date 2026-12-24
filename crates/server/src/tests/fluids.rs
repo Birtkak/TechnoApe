@@ -334,7 +334,7 @@ fn a_copper_bucket_carries_a_block_of_water_and_refuses_lava() {
     s.tick();
     let got = drain(l);
     assert!(got.contains(&ToClient::Done { seq: 8, ok: false }), "{got:?}");
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("melted"))), "{got:?}");
+    assert!(got.iter().any(|m| m.told().is_some_and(|t| t.contains("melted"))), "{got:?}");
     // ([draft] any liquid: the lava there is hotter than copper melts, so the copper bucket is gone and the lava stays)
     assert_eq!(hand(&s), None, "the copper bucket melted in the lava");
     let g = engine::world::Solid::at(&s.world.bodies, &s.world.edits, s.world.time);

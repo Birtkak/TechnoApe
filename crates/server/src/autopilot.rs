@@ -4,6 +4,7 @@
 //! the trip's minutes. From and to a world too small to go round it goes straight up and straight down, as before.
 use crate::ships::{turning, Ship};
 use crate::Server;
+use engine::notice::Tone;
 use engine::orbit::mu;
 use engine::rigid::Rigid;
 use engine::same::Same;
@@ -188,7 +189,7 @@ impl Server {
 
     /// Ship `s` has not enough to get there: it lands where it is, as far as what is left goes.
     fn gives_up(&self, s: &mut Ship) -> Stick {
-        self.tell_aboard(s, "Too little fuel to go on: the trip is off.");
+        self.tell_aboard(s, Tone::Care, "ship", "Too little fuel to go on: the trip is off.");
         (s.to, s.landing, s.aim, s.auto) = (None, true, None, None);
         DRIFTS
     }

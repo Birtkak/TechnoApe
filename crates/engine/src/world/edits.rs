@@ -260,8 +260,37 @@ impl World {
     pub fn fluid_surface(&self, p: DVec3) -> Option<(f64, u8)> {
         let at = self.grid_at(p);
         let (bi, _, g) = at;
-        let (l, kind) = self.water.fluid_surface_at(&self.ground(), World::col(self.block_of(at)), g.z)?;
-        Some((self.bodies[bi].layer_r(l), kind))
+        let still = self.water.fluid_surface_at(&self.ground(), World::col(self.block_of(at)), g.z).map(|(l, kind)| (self.bodies[bi].layer_r(l), kind));
+        match self.bodies[bi].lakes {
+            Some(lake) => self.heaved(p, bi, lake, still),
+            None => still,
+        }
+    }
+    /// `fluid_surface` on a body of lakes: `still`, the fluid as it would stand at rest, with their waves and floods on it (`World::heave`),
+    /// which no store holds. A flood fills everything under its line but a hollow with no way up out of the ground.
+    fn heaved(&self, p: DVec3, bi: usize, (level, kind): (f64, u8), still: Option<(f64, u8)>) -> Option<(f64, u8)> {
+        let body = &self.bodies[bi];
+        let (rel, rest) = (p - body.centre, body.layer_r(level));
+        let r = rel.length();
+        // (what was poured, higher or lower than the lakes, lies as it lies)
+        if r > rest + crate::floods::MOST.max(crate::swell::MOST) || still.is_some_and(|(top, k)| k != kind || (top - rest).abs() > 1.0) {
+            return still;
+        }
+        let d = rel / r;
+        let flood = self.flood_at(bi, d);
+        let ground = body.height(d);
+        let wave = if ground < rest { self.swell_at(bi, d) } else { 0.0 };
+        if let Some((top, k)) = still {
+            return Some((top + wave + flood, k)).filter(|s| r < s.0);
+        }
+        let firm = |p: DVec3| BLOCKS.solid(self.block(self.block_at(p)));
+        let top = rest + wave + flood;
+        if r >= top || flood <= 0.0 && r < rest || firm(p) {
+            return None;
+        }
+        // (dug into the ground: open upwards, or dry)
+        let open = (0..).map(|n| r + n as f64).take_while(|h| *h < ground.min(top)).all(|h| !firm(body.centre + d * h));
+        open.then_some((top, kind))
     }
     /// `dt` seconds of stored fluids' heat (`Liquids::cool`; the server's, once a second): every cell that froze
     /// through becomes its fluid's `freeze` block and its column finds its gaps again (a second one for a cell lies on
@@ -446,6 +475,17 @@ impl World {
     pub fn closed_floor(&self, b: Block) -> bool {
         let body = &self.bodies[b.body as usize];
         b.pos.z == 0 && body.core.is_none() || body.monolith.is_some() && (body.monolith_at(b.face, b.pos).is_some() || b.pos.z >= body.built_to(b.face, b.pos.x, b.pos.y))
+    }
+    /// The cells from `lo` to `hi` with an edit that left a block in them, in no order: by the edits' chunks, not by the cells.
+    pub fn built_between(&self, lo: Block, hi: Block) -> Vec<(Block, u16)> {
+        let (a, z) = (lo.chunk(), hi.chunk());
+        let mut v = Vec::new();
+        for (x, y, z) in (a.pos.z..=z.pos.z).flat_map(|k| (a.pos.y..=z.pos.y).flat_map(move |j| (a.pos.x..=z.pos.x).map(move |i| (i, j, k)))) {
+            let Some(c) = self.edits.get(&Key { pos: IVec3::new(x, y, z), ..a }) else { continue };
+            let inside = |p: &IVec3| p.cmpge(lo.pos).all() && p.cmple(hi.pos).all();
+            v.extend(c.iter().filter(|(p, m)| **m != AIR && inside(p)).map(|(p, m)| (Block { pos: *p, ..lo }, *m)));
+        }
+        v
     }
     pub fn set_block(&mut self, b: Block, m: u16) {
         // gas has no blocks (step 6a): nothing is placed or dug there; nor on a closed floor (a save's edit from before

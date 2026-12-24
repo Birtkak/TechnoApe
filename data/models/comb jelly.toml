@@ -1,0 +1,82 @@
+# comb jelly (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# an oval with eight rows of coloured light
+colours = []
+
+[[part]]
+name = "glow"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [19.9, 15.5, 9.5]
+size = [1, 1, 13]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [11.1, 15.5, 9.5]
+size = [1, 1, 13]
+uv = [28, 0]
+
+[[part.boxes]]
+at = [18.611, 18.611, 9.5]
+size = [1, 1, 13]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [12.389, 12.389, 9.5]
+size = [1, 1, 13]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [15.5, 19.9, 9.5]
+size = [1, 1, 13]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [15.5, 11.1, 9.5]
+size = [1, 1, 13]
+uv = [140, 0]
+
+[[part.boxes]]
+at = [12.389, 18.611, 9.5]
+size = [1, 1, 13]
+uv = [168, 0]
+
+[[part.boxes]]
+at = [18.611, 12.389, 9.5]
+size = [1, 1, 13]
+uv = [168, 0]
+
+[[part.boxes]]
+at = [13.0, 14.5, 9.0]
+size = [6, 3, 2]
+uv = [196, 0]
+
+[[part.boxes]]
+at = [13.0, 14.5, 9.015]
+size = [6, 3, 2]
+turn = [0.0, 0.0, 60.0]
+uv = [212, 0]
+
+[[part.boxes]]
+at = [13.0, 14.5, 9.03]
+size = [6, 3, 2]
+turn = [0.0, 0.0, 120.0]
+uv = [228, 0]
+
+[[part.boxes]]
+at = [13.0, 14.5, 23.0]
+size = [6, 3, 2]
+uv = [0, 14]
+
+[[part.boxes]]
+at = [13.0, 14.5, 23.015]
+size = [6, 3, 2]
+turn = [0.0, 0.0, 60.0]
+uv = [16, 14]
+
+[[part.boxes]]
+at = [13.0, 14.5, 23.03]
+size = [6, 3, 2]
+turn = [0.0, 0.0, 120.0]
+uv = [32, 14]

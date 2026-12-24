@@ -24,7 +24,7 @@ impl App {
         }
         if !engine::items::steam_worn(&self.inv).is_some_and(|s| s.1 > 0.0) {
             self.audio.play("grapple.dry", None, 1.0, 1.0, false);
-            return self.note("The grapple gun needs steam: wear a full steam tank or jetpack".into());
+            return self.notice(engine::notice::Notice::new(engine::notice::Tone::Care, "grapple", "The grapple gun needs steam", "Wear a full steam tank or jetpack"));
         }
         let (me, pitch) = (&self.me, self.pitch);
         let (eye, dir) = (me.pos + me.up * self.eye_h(), me.fwd * pitch.cos() + me.up * pitch.sin());

@@ -1,4 +1,5 @@
 //! Server: the ground impacts melt (`world::Melt`): laid by a strike, cooled a stage at a time, told to everyone.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::world::{Melt, COLD, CRUSTED, SAFE_M};
 use glam::IVec3;
@@ -37,7 +38,12 @@ impl Server {
         let body = hit.body as usize;
         self.lay_melt_sheet(body, Melt::whole(up, self.world.bodies[body].radius, reach, self.world.time));
         self.pouring.retain(|p| p.0.body != hit.body);
-        self.say(format!("{}'s surface is melting: the fire is round it in {:.0} s. Only what lies {SAFE_M} blocks deep or more will last", self.world.rows[body].name, engine::world::FRONT_S));
+        // (what to do about it only to those on it)
+        for c in &self.clients {
+            let on = self.world.frame_at(c.phys.pos) == body;
+            let todo = if on { format!("Get {SAFE_M} blocks under the ground within {:.0} s", engine::world::FRONT_S) } else { String::new() };
+            c.tell(Notice::new(if on { Tone::Bad } else { Tone::Info }, "melt", format!("{}'s surface is melting", self.world.rows[body].name), todo));
+        }
     }
 
     /// Ground from `from` to `to` m round unit direction `up` melts: animals and builds on it burn (`burn_builds`),
@@ -58,7 +64,7 @@ impl Server {
     /// builds; save `forming` if met.
     pub(super) fn burn_builds(&mut self, hit: Block, up: DVec3, from: f64, to: f64) {
         let b = self.world.bodies[hit.body as usize].clone();
-        let rock = BLOCKS.id("basalt");
+        let rock = b.molten()[2];
         let mut edits = Vec::new();
         for (k, cells) in self.world.edits.iter().filter(|(k, _)| k.body == hit.body) {
             // a chunk off the ring is passed over whole (a chunk's diagonal and the grid's stretch: 2 chunks either side)
@@ -228,7 +234,7 @@ impl Server {
             let c = &mut self.clients[i];
             c.crust = (held < BREAKS).then_some((under, held));
             if held == CREAKS {
-                c.link.send(ToClient::Chat("The crust cracks under you".into()));
+                c.tell(Notice::new(Tone::Bad, "crust", "The crust cracks under you", "Get off it"));
             }
             for at in broken {
                 let was = self.world.block(at);

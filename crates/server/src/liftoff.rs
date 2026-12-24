@@ -2,6 +2,7 @@
 //! its pilot reads a pre-flight checklist, and jump or a world picked for the autopilot starts the count, if no line of it says no. The
 //! down key, the pick taken back or a line gone wrong stops it. At the end the ship leaves by itself, the pilot flies on from
 //! `CLEAR_M` up, and everyone on the server is told of a first flight or a trip to another body.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::blocks::BLOCKS;
 use engine::liftoff::{Check, Go, Told, AGAIN_S, FIRST_S, LIT_S};
@@ -255,7 +256,7 @@ impl Server {
                 Some(no) if begin => {
                     (s.to, s.aim) = (None, None);
                     if let Some(c) = pilot {
-                        c.link.send(ToClient::Chat(format!("No go for lift-off. {no}")));
+                        c.link.send(ToClient::LiftOff(Told::Stopped { body: s.body, why: no }));
                     }
                 }
                 None if begin => {
@@ -264,7 +265,7 @@ impl Server {
                     self.tell_near(body, Told::Count { body: s.body, left });
                     if self.news(s, body) && !std::mem::replace(&mut s.launch.said, true) {
                         s.launch.loud = true;
-                        self.say(format!("Mission control: {} s to lift-off from {}, with {} aboard", left, self.world.rows[self.world.near(body.pos)].name, self.crew_names(s)));
+                        self.tell_far(body, Notice::new(Tone::Info, "liftoff", format!("Lift-off from {} soon", self.world.rows[self.world.near(body.pos)].name), format!("In {left} s, with {} aboard", self.crew_names(s))));
                     }
                 }
                 _ => {}
@@ -284,7 +285,7 @@ impl Server {
         if let Some(why) = stop {
             (s.launch.phase, s.to, s.aim) = (Phase::Held, None, None);
             if std::mem::take(&mut s.launch.loud) {
-                self.say(format!("Mission control: the countdown is stopped, {why}"));
+                self.tell_far(body, Notice::new(Tone::Info, "liftoff", "The countdown is stopped", why.as_str()));
             }
             self.tell_near(body, Told::Stopped { body: s.body, why });
             return true;
@@ -310,7 +311,6 @@ impl Server {
         let off = Told::Off { body: s.body, line: line.clone() };
         if self.news(s, body) {
             self.clients.iter().for_each(|c| c.link.send(ToClient::LiftOff(off.clone())));
-            self.say(format!("Lift-off! {line}"));
         } else {
             self.tell_near(body, off);
         }
@@ -340,6 +340,11 @@ impl Server {
 
     fn crew_names(&self, s: &Ship) -> String {
         names(&self.crew(s).iter().map(|c| if c.player.name.is_empty() { "a player" } else { &c.player.name }).collect::<Vec<_>>())
+    }
+
+    /// A card to those too far from the ship to see its count.
+    fn tell_far(&self, body: &Rigid, n: Notice) {
+        self.clients.iter().filter(|c| c.phys.pos.distance(body.pos) >= NEAR_M).for_each(|c| c.tell(n.clone()));
     }
 
     fn tell_near(&self, body: &Rigid, t: Told) {

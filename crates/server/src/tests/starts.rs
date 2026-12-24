@@ -19,7 +19,7 @@ fn started(name: &str) -> (Server, Vec<Link<ToServer, ToClient>>, String) {
 fn say(s: &mut Server, l: &Link<ToServer, ToClient>, text: &str) -> String {
     l.send(ToServer::Chat(text.into()));
     s.tick();
-    drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("\n")
+    drain(l).into_iter().filter_map(|m| m.told()).collect::<Vec<_>>().join("\n")
 }
 
 fn cells(s: &Server, name: &str) -> Vec<Block> {

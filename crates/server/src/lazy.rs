@@ -3,6 +3,7 @@
 //! a factory there works on with nobody near, [draft]): then its ground is built on a thread of its
 //! own (never the tick, never the global pool) and put in at the start of the tick it is done, a tick the
 //! recording keeps (`Ev::Body`) so a replay puts it in at the same one. The server never lets one go again.
+use engine::notice::{Notice, Tone};
 use super::*;
 
 /// How long a /goto waits for a world being made, ticks: past it the player is told to try again, while the making goes on.
@@ -30,11 +31,11 @@ pub(crate) struct Loads {
 }
 
 /// Whether block `m` does something by itself as time goes: a machine of the wires or the shafts, a furnace, a crop, a sapling, a picked fruit tree.
-/// A launch gantry too, the pad its rockets land on, and a fuel loader. A wire alone does not, nor a chest or a wall. The one rule for it: a new machine that is
+/// A launch gantry too, the pad its rockets land on, a fuel loader and a player drone. A wire alone does not, nor a chest or a wall. The one rule for it: a new machine that is
 /// none of these gets its line here.
 fn runs(m: u16) -> bool {
     use engine::power::{Kind, MACHINES};
-    MACHINES.of(m).is_some_and(|p| !matches!(p.kind, Kind::Wire { .. })) || engine::shaft::SHAFTS.of(m).is_some() || engine::recipes::RECIPES.furnace(m).is_some() || engine::farm::crop_of(m).is_some() || crate::leaves::sapling_of(m).is_some() || engine::biomes::ROWS.fruit_of(m).is_some_and(|f| f.unripe == m) || crate::space::flies(m) || engine::ship::is_loader(m)
+    MACHINES.of(m).is_some_and(|p| !matches!(p.kind, Kind::Wire { .. })) || engine::shaft::SHAFTS.of(m).is_some() || engine::recipes::RECIPES.furnace(m).is_some() || engine::farm::crop_of(m).is_some() || crate::leaves::sapling_of(m).is_some() || engine::biomes::ROWS.fruit_of(m).is_some_and(|f| f.unripe == m) || crate::space::flies(m) || engine::ship::is_loader(m) || crate::avatars::is_pad(m)
 }
 
 /// What a /goto to a world still being made after `GOTO_WAIT` is told.
@@ -101,8 +102,7 @@ impl Server {
                 if (p - w.bodies[b].centre).length() < w.bodies[b].radius + engine::world::AMP + phys::HOLD_M.max(2.0 * self.clients[ci].phys.vel.length() * phys::DT) {
                     let to = self.spawn();
                     self.put(ci, to, DVec3::X);
-                    let line = format!("{}'s ground cannot be loaded: back to the spawn", self.world.bodies[b].name);
-                    self.clients[ci].link.send(ToClient::Chat(line));
+                    self.clients[ci].tell(Notice::new(Tone::Bad, "world", "You are back at the spawn", format!("{}'s ground cannot be loaded", self.world.bodies[b].name)));
                 }
             }
         }
@@ -189,6 +189,7 @@ impl Server {
         self.loads.gotos.retain(|(id, to)| {
             let Some(b) = late(to) else { return true };
             if let Some(c) = clients.iter_mut().find(|c| c.player.id == *id) {
+                // (an answer to what was typed: in the chat)
                 c.link.send(ToClient::Chat(not_made(&world.bodies[b].name)));
             }
             false
@@ -260,7 +261,7 @@ impl Server {
         let seq = match m {
             ToServer::Edit { seq, .. } | ToServer::Bucket { seq, .. } | ToServer::Take { seq, .. } => Some(*seq),
             ToServer::Items { seq, from, to, .. } if world_side(from) || world_side(to) => Some(*seq),
-            ToServer::Dig(Some(_)) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Use(_) | ToServer::UseSpan(..) | ToServer::Wrench(_) | ToServer::Survey(_) | ToServer::Choose { .. } => None,
+            ToServer::Dig(Some(_)) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Use(_) | ToServer::UseSpan(..) | ToServer::Wrench(_) | ToServer::Survey(_) | ToServer::Choose { .. } | ToServer::Signal(..) => None,
             _ => return false,
         };
         let b = self.world.frame_at(self.clients[i].phys.pos);
@@ -273,7 +274,7 @@ impl Server {
             c.inv_dirty = true;
         }
         if !std::mem::replace(told, true) {
-            c.link.send(ToClient::Chat(format!("{}'s ground is not in yet: nothing there can be changed", self.world.bodies[b].name)));
+            c.tell(Notice::new(Tone::Care, "world", format!("{} is still being made", self.world.bodies[b].name), "You cannot build there yet"));
         }
         true
     }

@@ -9,6 +9,7 @@ use engine::blocks::BLOCKS;
 use engine::factory::{Overview, Rate, Stuck, Why};
 use engine::items::{Stack, ITEMS};
 use engine::net::ToServer;
+use engine::world::Block;
 
 /// The panel's width, its place from the right and the top, and a row's height in its two lists.
 pub(crate) const W: f32 = 470.0;
@@ -81,6 +82,7 @@ pub(crate) fn why(s: &Stuck) -> String {
         (Why::NoInput, None) => "nothing to work on".into(),
         (Why::Full, Some(i)) => format!("full of {i}"),
         (Why::Full, None) => "full".into(),
+        (Why::Held, _) => "told to wait by a switch".into(),
         (Why::NoRecipe, _) => "no recipe chosen".into(),
         (Why::Hot, _) => "too hot: cool it".into(),
         (Why::NoVacuum, _) => "waits for its vacuum".into(),
@@ -88,6 +90,7 @@ pub(crate) fn why(s: &Stuck) -> String {
         (Why::NoSun, _) => "too little sun".into(),
         (Why::NoMethane, _) => "must touch liquid methane".into(),
         (Why::NoGeyser, _) => "must stand on a geyser".into(),
+        (Why::NoVent, _) => "must stand by a hot vent".into(),
         (Why::Done, _) => "nothing left to dig".into(),
     }
 }
@@ -222,6 +225,10 @@ impl App {
             Some(Menu::Globe) if self.globe.page == View::Factory => self.set_menu(None),
             Some(Menu::Globe) => self.globe_view(View::Factory),
             None => {
+                // (just after an alarm the key goes to it)
+                if self.alarm_called() {
+                    return;
+                }
                 self.act("map");
                 if self.menu == Some(Menu::Globe) {
                     self.globe_view(View::Factory);
@@ -250,16 +257,28 @@ impl App {
     /// Stuck row `k` clicked: its nearest machine in the middle of the map, and marked in the world.
     pub(crate) fn factory_click(&mut self, k: usize) {
         let Some(s) = self.factory_told().and_then(|o| o.stuck.get(k)).cloned() else { return };
-        let b = s.at.body as usize;
-        if b >= self.world.bodies.len() {
-            return;
+        let name = if s.machine == 0 { "machine".to_string() } else { who(&Stuck { n: 1, ..s.clone() }) };
+        self.factory_show(s.at, format!("{name}: {}", why(&s)));
+    }
+
+    /// The machine at `at` in the middle of the map, close, and marked in the world as `name`.
+    pub(crate) fn factory_show(&mut self, at: Block, name: String) {
+        let Some(rel) = self.factory_mark(at, name) else { return };
+        let b = at.body as usize;
+        if b != self.globe.body || globe::system(self.globe.zoom) {
+            (self.globe.body, self.globe.zoom) = (b, 1.0);
         }
-        let rel = self.world.block_centre(s.at) - self.world.bodies[b].centre;
         let (lat, lon) = nav::geo(rel, self.globe.zeros[b]);
         (self.globe.view.lat, self.globe.view.lon) = (lat.clamp(-89.0, 89.0), lon);
         self.globe.zoom = self.globe.zoom.max(self.factory_zoom());
-        let name = if s.machine == 0 { "machine".to_string() } else { who(&Stuck { n: 1, ..s.clone() }) };
-        self.factory.mark = Some(Waypoint { name: format!("{name}: {}", why(&s)), view: nav::View::Always, icon: 0, ..Waypoint::new(String::new(), b, rel, ORANGE) });
+    }
+
+    /// The machine at `at` marked in the world as `name`; where it is from its body's middle.
+    pub(crate) fn factory_mark(&mut self, at: Block, name: String) -> Option<glam::DVec3> {
+        let b = at.body as usize;
+        let rel = self.world.block_centre(at) - self.world.bodies.get(b)?.centre;
+        self.factory.mark = Some(Waypoint { name, view: nav::View::Always, icon: 0, ..Waypoint::new(String::new(), b, rel, ORANGE) });
+        Some(rel)
     }
 
     /// factory:<k> (acts=): the pointer put on stuck row `k`, from 0, and pressed, as by hand.
@@ -286,8 +305,12 @@ impl App {
         }
         if let Some((m, (x, y))) = self.factory.mark.as_ref().filter(|m| m.body == b).and_then(|m| Some((m, at(m.rel)?))) {
             hud::brackets(p, [x - 12.0, y - 12.0, 24.0, 24.0], 7.0, true, [1.0; 4]);
-            p.rect(x + 16.0, y - 9.0, hud::text_width(&m.name) + 8.0, 20.0, [0.0, 0.0, 0.0, 0.7], 0);
-            p.text(x + 20.0, y - 7.0, &m.name, INK);
+            // (what over why, in the middle under it: beside it the panel would lie over the words)
+            for (k, s) in m.name.splitn(2, ": ").enumerate() {
+                let (w, y) = (hud::text_width(s), y + 16.0 + 20.0 * k as f32);
+                p.rect(x - w / 2.0 - 4.0, y, w + 8.0, 20.0, [0.0, 0.0, 0.0, 0.7], 0);
+                p.text((x - w / 2.0).round(), y + 2.0, s, INK);
+            }
         }
     }
 
@@ -307,7 +330,6 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::world::Block;
 
     fn stuck(machine: &str, why: Why, item: &str, n: u32) -> Stuck {
         let id = |s: &str| if s.is_empty() { 0 } else { ITEMS.named(s).unwrap() };

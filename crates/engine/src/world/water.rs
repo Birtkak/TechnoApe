@@ -54,11 +54,38 @@ pub fn lava_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]
     level_quads(body, key, wet, gen, Some(top), open, |solid, z| (14, if solid { z * FINE } else { ((top - key.base().z as f64) / s * FINE as f64) as u32 }))
 }
 
-/// The lakes of chunk `key` (`Body::lakes`, Titan's methane), as `lava_quads` lays a melt's: kind 4 with bit 31 set.
+/// A lake quad's second word: its level over the chunk's base in 1/`FINE` cell (24 bits, signed), over it the valley it lies in, from 1
+/// (`floods`; 0 none), and bit 30: ground that is dry between two floods, drawn while one stands.
+fn lake_word(fine: i32, valley: usize, dry: bool) -> u32 {
+    fine as u32 & 0xff_ffff | (valley as u32) << 24 | (dry as u32) << 30
+}
+
+/// The lakes of chunk `key` (`Body::lakes`, Titan's methane), as `lava_quads` lays a melt's: kind 4 with bit 31 set. A valley that floods
+/// has its own, over its low banks too, at the lakes' level: the shader lifts them (`floods`), so no chunk is meshed again for a flood.
 pub fn lake_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]> {
-    let Some((top, _)) = body.lakes else { return Vec::new() };
+    let Some((top, _)) = body.lakes.filter(|l| level_cell(l.0, key).is_some()) else { return Vec::new() };
     let s = (1i32 << key.level) as f64;
-    level_quads(body, key, wet, gen, Some(top), |_, _| true, |solid, z| (12, if solid { z * FINE } else { ((top - key.base().z as f64) / s * FINE as f64) as u32 }))
+    let half = (1i32 << key.level) / 2;
+    let at = |solid: bool, z: u32| if solid { (z * FINE) as i32 } else { ((top - key.base().z as f64) / s * FINE as f64) as i32 };
+    let dir = |ci: i32, cj: i32| body.dir(key.face as usize, (ci + half) as f64 + 0.5, (cj + half) as f64 + 0.5);
+    let (mid, wide) = (dir(key.base().x + key.span() / 2, key.base().y + key.span() / 2), key.span() as f64);
+    let near: Vec<usize> = body.floods().map_or(Vec::new(), |f| (0..f.valleys.len()).filter(|&k| f.valleys[k].mid.distance(mid) * body.radius < f.valleys[k].reach + wide).collect());
+    if near.is_empty() {
+        return level_quads(body, key, wet, gen, Some(top), |_, _| true, |solid, z| (12, lake_word(at(solid, z), 0, false)));
+    }
+    let floods = body.floods().unwrap();
+    let n = CS as i64;
+    let of: Vec<u8> = (0..n * n).map(|c| floods.valley(dir(key.base().x + ((c % n) as i32) * (1 << key.level), key.base().y + ((c / n) as i32) * (1 << key.level))).map_or(0, |k| k as u8 + 1)).collect();
+    let valley = |ci: i32, cj: i32| of[(((cj - key.base().y) >> key.level) as i64 * n + ((ci - key.base().x) >> key.level) as i64) as usize] as usize;
+    let mut out = level_quads(body, key, wet, gen, Some(top), |ci, cj| valley(ci, cj) == 0, |solid, z| (12, lake_word(at(solid, z), 0, false)));
+    for k in near.into_iter().map(|k| k + 1).filter(|k| of.contains(&(*k as u8))) {
+        out.extend(level_quads(body, key, wet, gen, Some(top), |ci, cj| valley(ci, cj) == k, |solid, z| (12, lake_word(at(solid, z), k, false))));
+        // (and where the client draws the lake with what was poured in it: the flood over both)
+        out.extend(quads_on(body, key, (top, level_cell(top, key).unwrap()), body.layer_r(top) + crate::floods::MOST, |ci, cj, low| {
+            (valley(ci, cj) == k && (!low || wet.binary_search(&Col::new(key.body, key.face, ci, cj).tile()).is_ok())).then_some(false)
+        }, |_, z| (12, lake_word(at(false, z), k, true))));
+    }
+    out
 }
 
 /// The surface at layer `level` over the columns of chunk `key` that `holds` says (asked of a cell's first column) and
@@ -66,13 +93,33 @@ pub fn lake_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]
 /// solid and the top of that cell in the chunk.
 fn level_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen, level: Option<f64>, holds: impl Fn(i32, i32) -> bool, code: impl Fn(bool, u32) -> (u32, u32)) -> Vec<[u32; 2]> {
     let Some((level, cz)) = level.and_then(|l| Some((l, level_cell(l, key)?))) else { return Vec::new() };
-    let s = 1i32 << key.level;
     // (a column's lowest cell is air where its ground stands under that cell's middle, `first_air`: there the level lies over it, however
     // low in the cell it is. The sea at rest lies over the middle)
     let r = body.layer_r(if key.level == 0 { level.max(cz as f64 + 0.5) } else { level });
+    let (base, zl) = (key.base(), (cz - key.pos.z * CS) as usize);
+    quads_on(body, key, (level, cz), r, |ci, cj, _| {
+        if wet.binary_search(&Col::new(key.body, key.face, ci, cj).tile()).is_ok() || !holds(ci, cj) {
+            return None;
+        }
+        let (x, y) = (((ci - base.x) >> key.level) as usize, ((cj - base.y) >> key.level) as usize);
+        let solid = match gen {
+            Gen::Cells(c) => c[pidx(x + 1, y + 1, zl + 1)] != 0,
+            Gen::Solid => true,
+            Gen::Empty => false,
+        };
+        // a block that holds the sea level stands out of it; only a coarse cell stands for shallows
+        (!(solid && key.level == 0)).then_some(solid)
+    }, code)
+}
+
+/// Merged quads in cell layer `cz` of chunk `key` over the columns whose ground lies under radius `r` and that `on` gives (asked of a cell's
+/// first column and whether its ground lies under `level`): whether the cell there is solid, which `code` is told.
+fn quads_on(body: &Body, key: Key, (level, cz): (f64, i32), r: f64, on: impl Fn(i32, i32, bool) -> Option<bool>, code: impl Fn(bool, u32) -> (u32, u32)) -> Vec<[u32; 2]> {
+    let s = 1i32 << key.level;
     let base = key.base();
     let n = CS as usize;
     let zl = (cz - key.pos.z * CS) as usize;
+    let rest = body.layer_r(if key.level == 0 { level.max(cz as f64 + 0.5) } else { level });
     // 0 no sea, 1 sea over air, 2 sea in a solid cell
     let mut sea = vec![0u8; n * n];
     let heights = body.tile(key.face, key.level, key.pos.x, key.pos.y);
@@ -80,14 +127,9 @@ fn level_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen, level: Option<f64>
         for x in 0..n {
             let (ci, cj) = (base.x + x as i32 * s, base.y + y as i32 * s);
             // the same sample as `generate`: the middle of the (coarse) column
-            if wet.binary_search(&Col::new(key.body, key.face, ci, cj).tile()).is_err() && heights.h[x + 1 + (y + 1) * P] < r && holds(ci, cj) {
-                let solid = match gen {
-                    Gen::Cells(c) => c[pidx(x + 1, y + 1, zl + 1)] != 0,
-                    Gen::Solid => true,
-                    Gen::Empty => false,
-                };
-                // a block that holds the sea level stands out of it; only a coarse cell stands for shallows
-                if !(solid && key.level == 0) {
+            let h = heights.h[x + 1 + (y + 1) * P];
+            if h < r {
+                if let Some(solid) = on(ci, cj, h < rest) {
                     sea[y * n + x] = 1 + solid as u8;
                 }
             }

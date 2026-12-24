@@ -592,8 +592,10 @@ impl Body {
     pub(super) fn build_tile_as(&self, face: usize, level: u8, x: i32, y: i32, avg: bool) -> HeightTile {
         // the leaves a covered cell names by their place (`cover` below)
         let leaves: Vec<u16> = if avg && level > 0 { BLOCKS.cutouts().collect() } else { Vec::new() };
-        // the wood of the trees a far cell counts (`counted` below)
-        let trunks: Vec<u16> = if avg && level > 0 && level < FLAT_CANOPY { ROWS.plants.iter().map(|p| p.trunk).filter(|&m| m != 0).collect() } else { Vec::new() };
+        // the wood of the trees a far cell counts (`counted` below); a standing shape's stone only on the airless bodies that
+        // have them: elsewhere the ice on a lake would count as a stem
+        let stone = self.sea.is_none();
+        let trunks: Vec<u16> = if avg && level > 0 && level < FLAT_CANOPY { ROWS.plants.iter().flat_map(|p| if stone { [p.trunk, p.stone, p.cap] } else { [p.trunk, 0, 0] }).filter(|&m| m != 0).collect() } else { Vec::new() };
         let mixes = if avg && level >= FLAT_CANOPY { ROWS.far_patches() } else { Vec::new() };
         let s = (1i32 << level) as f64;
         let nl = self.n >> level;
@@ -835,7 +837,7 @@ impl Body {
         // the trunks among the spots looked at (this face's only: a seam's columns ask their own face)
         if level == 0 {
             let mine = grid.iter().flatten().chain(other.iter().filter(|(k, _)| k.0 == face).map(|(_, f)| f));
-            t.trees = mine.flatten().filter(|f| ROWS.plants[f.plant].trunk != 0).map(|f| (f.i, f.j)).collect();
+            t.trees = mine.flatten().filter(|f| ROWS.plants[f.plant].stem() != 0).map(|f| (f.i, f.j)).collect();
         }
         t.trees.sort_unstable();
         t

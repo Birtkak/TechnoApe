@@ -61,9 +61,11 @@ impl Server {
                 },
             };
             let to = self.bound_for(at);
-            let trip = self.leg(self.sends(load), at.body, to).map(|t| (t.0 as f32, t.1));
+            // (a methane rocket holds its own fuel)
+            let own = load.is_some_and(|p| p.kind == Does::Supply) && self.chests.get(k).is_some_and(|v| crate::space::on_methane(v));
+            let trip = self.leg(self.sends(load), at.body, to).map(|t| (t.0 as f32, if own { 0 } else { t.1 }));
             let route = self.space.routes.get(k).map(|r| Route { since: r.0, stopped: r.1 });
-            let burns = load.map(|p| self.course(at, p).2);
+            let burns = load.map(|p| if own { 0 } else { self.course(at, p).2 });
             all.push((Gantry { at, n: *n, state, load: load.map(|p| p.kind), lacks: if state == State::Empty { Vec::new() } else { lacks }, to, trip, burns, shape: self.space.kept.shapes.get(k).copied(), route, pad: self.space.kept.to_pad.get(k).copied(), can: Can::Far }, self.controls_by(at)));
         }
         all
@@ -121,7 +123,7 @@ impl Server {
             let p = orbit::of(f.kind);
             let home = f.to == f.gantry.body && matches!(f.kind, Does::Probe | Does::Lab);
             let all = self.leg(p, f.gantry.body, if home { self.bound_for(f.gantry) } else { f.to }).map_or(p.trip, |l| l.0);
-            Flight { kind: f.kind, from: f.gantry, to: f.to, lands: f.lands, all: all as f32, stacks: f.cargo.len().min(255) as u8 }
+            Flight { kind: f.kind, from: f.gantry, to: f.to, lands: f.lands, all: all as f32, stacks: f.cargo.iter().filter(|s| !crate::space::is_flown(s)).count().min(255) as u8 }
         }).collect();
         if let Some(g) = at.filter(|g| self.space.gantries.contains(&key(*g))) {
             let load = self.gantry_load(g);

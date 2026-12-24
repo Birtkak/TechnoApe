@@ -1,0 +1,38 @@
+# glass fish (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a hand of glass with a line of light on each flank
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.0, 14.5, 11.0]
+size = [2, 3, 10]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [15.5, 13.5, 6.5]
+size = [1, 5, 4]
+uv = [24, 0]
+
+[[part]]
+name = "glow"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.6, 15.5, 12.0]
+size = [1, 1, 7]
+uv = [34, 0]
+
+[[part.boxes]]
+at = [16.4, 15.5, 12.0]
+size = [1, 1, 7]
+uv = [50, 0]
+
+[[part.boxes]]
+at = [15.5, 17.2, 19.0]
+size = [1, 1, 2]
+uv = [66, 0]

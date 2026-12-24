@@ -99,7 +99,7 @@ impl Harm {
     pub fn death(self, name: &str) -> String {
         match self {
             Harm::Vacuum => format!("{name} boiled in the vacuum"),
-            Harm::Crush => format!("{name} was crushed by the air"),
+            Harm::Crush => format!("{name} was crushed by the pressure"),
             Harm::LowO2 => format!("{name} suffocated in thin air"),
             Harm::HighO2 => format!("{name} was poisoned by oxygen"),
             Harm::Co2 => format!("{name} choked on carbon dioxide"),

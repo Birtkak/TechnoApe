@@ -336,8 +336,8 @@ fn rockets_fly_a_route_between_landing_pads() {
     for _ in 0..900 {
         s.gantry(key(b));
     }
-    let said: Vec<String> = drain(&l[0]).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
-    assert!(said.iter().filter(|t| t.contains("to Luna has stopped. It needs: A payload")).count() == 1, "{said:?}");
+    let said: Vec<String> = drain(&l[0]).into_iter().filter_map(|m| m.told()).collect();
+    assert!(said.iter().filter(|t| t.contains("to Luna. It lacks: a payload")).count() == 1, "{said:?}");
     // seven stacks free is no room for the next
     fill(&mut s, far, &[("steel plate", 1); 11]);
     fill(&mut s, b, &load);
@@ -564,4 +564,76 @@ fn a_tanker_fills_the_stations_tanks() {
     let mut k = s.space.kept.clone();
     k.check(&s.world);
     assert_eq!(k.fuel, [("chemical".to_string(), 80_000.0)].into());
+}
+
+/// The developer, 2026-12-24: Mars's reward. A methane rocket takes sixteen stacks and no canister; it lands empty on a pad that has room for all of it.
+#[test]
+fn a_methane_rocket_carries_sixteen_stacks_and_lands_empty() {
+    let (mut s, l, b) = pad(&[]);
+    let i = s.moon(0) as u16;
+    s.want_body(i as usize);
+    for _ in 0..200 {
+        s.tick();
+        if s.world.loaded(i as usize) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let site = s.landing_site(i as usize);
+    let there = s.free_ground(i as usize, site).expect("ground on Luna");
+    let far = Block { pos: there.pos + glam::IVec3::Z * 4, ..there };
+    put(&mut s, far, "landing pad");
+    let mut load = vec![("supply pod", 1), ("methane rocket", 1)];
+    load.extend([("steel plate", 7); 16]);
+    let count = |s: &Server, b: Block, n: &str| s.chests.get(&key(b)).map_or(0, |v| v.iter().flatten().filter(|x| x.item == ITEMS.named(n).unwrap()).map(|x| x.n).sum::<u16>());
+    let ledger = |s: &Server| s.item_made.get(&ITEMS.named("steel plate").unwrap()).copied().unwrap_or(0);
+    // a pad with one thing on it is no room for so much
+    fill(&mut s, b, &load);
+    fill(&mut s, far, &[("coal", 1)]);
+    s.space.hand.insert(key(b));
+    secs(&mut s, 13);
+    assert!(s.space.kept.flights.is_empty(), "it waits for a clear pad");
+    s.chests.remove(&key(far));
+    let had = ledger(&s);
+    secs(&mut s, 13);
+    assert_eq!(s.space.kept.flights.len(), 1, "{:?}", rows(&s, b));
+    assert!(s.chests.get(&key(b)).is_none_or(|v| v.iter().all(Option::is_none)), "all of it left");
+    let t = s.world.time;
+    s.space.kept.flights[0].lands = t;
+    secs(&mut s, 2);
+    assert_eq!((count(&s, far, "steel plate"), count(&s, far, "supply pod"), count(&s, far, "empty methane rocket"), count(&s, far, "methane rocket")), (112, 1, 1, 0));
+    assert_eq!(ledger(&s), had, "none made or lost on the way");
+    // empties are cargo like any other: a carrier rocket that brings some comes back itself, and takes the pad that is no use to a methane rocket
+    let part = Block { pos: far.pos + glam::IVec3::X * 4, ..far };
+    put(&mut s, part, "landing pad");
+    fill(&mut s, far, &[]);
+    fill(&mut s, part, &[("coal", 1)]);
+    let fly = |s: &mut Server| {
+        s.space.hand.insert(key(b));
+        secs(s, 13);
+        let t = s.world.time;
+        s.space.kept.flights.iter_mut().for_each(|f| f.lands = t);
+        let n = s.space.kept.flights.len();
+        secs(s, 2);
+        n
+    };
+    let empties = [("supply pod", 1), ("carrier rocket", 1), ("propellant canister", 16), ("propellant canister", 8), ("empty methane rocket", 1), ("empty methane rocket", 1)];
+    fill(&mut s, b, &empties);
+    assert_eq!(fly(&mut s), 1, "{:?}", rows(&s, b));
+    assert_eq!((count(&s, part, "empty methane rocket"), count(&s, part, "carrier rocket"), count(&s, far, "carrier rocket")), (2, 1, 0));
+    // down with no pad left the hull that flew is lost, and nothing else
+    fill(&mut s, b, &[("supply pod", 1), ("methane rocket", 1), ("empty methane rocket", 1), ("steel plate", 5)]);
+    s.space.hand.insert(key(b));
+    secs(&mut s, 13);
+    assert_eq!(s.space.kept.flights.len(), 1, "{:?}", rows(&s, b));
+    for p in [far, part] {
+        put(&mut s, p, "air");
+        s.chests.remove(&key(p));
+    }
+    let t = s.world.time;
+    s.space.kept.flights[0].lands = t;
+    secs(&mut s, 2);
+    let pod = s.chests.iter().filter(|c| c.0 != &key(b)).flat_map(|c| c.1.iter().flatten()).filter(|x| x.item == ITEMS.named("empty methane rocket").unwrap()).map(|x| (x.n, x.payload)).collect::<Vec<_>>();
+    assert_eq!(pod, [(1, 0)], "{:?}", s.space.kept.flights.len());
+    drop(l);
 }

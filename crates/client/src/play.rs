@@ -98,8 +98,6 @@ pub(crate) fn start_rows() -> impl Iterator<Item = String> {
 
 /// Stands for the first gas body in `PLAYTEST` (the rows are made before the world is): `playtest` looks it up.
 pub(crate) const GIANT: usize = usize::MAX;
-/// Seconds a prospecting answer's way stays on the compass (ADR 0242).
-pub(crate) const PROSPECT_WAY_S: f64 = 30.0;
 
 /// What the look-at panel shows (draft 2026-11-24, "Felt temperature"): its target, the name and the note under it.
 #[derive(Clone, Debug, PartialEq)]
@@ -237,7 +235,11 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             let wants = still_wants(w, b);
             // one word a value, live readings only (the developer, 2026-12-18): what a block is made of, its tool and its
             // tip are the item's, not the aim's; its heat only when it is hot to the touch
-            let mut note = format!("{wants}{power}{wire}{steam}{risk}{water}");
+            // (what it needs first, before any number: why it stands still, as the server told it; an unfinished one wants its blocks first)
+            let needs = w.told_needs.filter(|n| n.0 == look_cell(look) && wants.is_empty()).map_or(String::new(), |(_, why, item)| {
+                why.needs((item != 0).then(|| engine::items::ITEMS.name(item))) + ", "
+            });
+            let mut note = format!("{wants}{needs}{power}{wire}{steam}{risk}{water}");
             // (a machine's reading, [draft]: its casing's heat and how it slows it, its vacuum, a chip fab's air)
             let gauge = w.told_gauge.filter(|g| g.0 == look_cell(look)).map(|g| g.1);
             let heat = gauge.map_or_else(|| w.block_temp(b, live), |g| g.heat as f64);
@@ -569,7 +571,7 @@ impl App {
         self.world.meter = self.inv.get(self.slot).copied().flatten().is_some_and(|s| engine::items::ITEMS.named("multimeter") == Some(s.item));
         let meter = self.world.meter;
         // (and a machine's own reading, [draft]: its casing's heat, its vacuum, a chip fab's air; a fab's body reads as the fab)
-        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body");
+        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body") || engine::recipes::RECIPES.furnace(m).is_some() || engine::boiler::formed(m) || engine::multiblocks::formed(m).is_some();
         let cable = self.aim.map(|(b, _)| b).filter(|b| read(self.world.block(*b)) || engine::power::MACHINES.of(self.world.block(*b)).is_some_and(|m| meter || matches!(m.kind, engine::power::Kind::Wire { .. })));
         // (a pole line, [draft]: read as its own span, the reading told at its first pole)
         let cable = self.aim_line.map(|l| l.0).or(cable);
@@ -586,6 +588,9 @@ impl App {
             }
             if self.world.told_gauge.is_some_and(|c| Some(c.0) != cable) {
                 self.world.told_gauge = None;
+            }
+            if self.world.told_needs.is_some_and(|c| Some(c.0) != cable) {
+                self.world.told_needs = None;
             }
         }
         let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)), pile.map(|(b, s)| (b, s.item, s.n)));
@@ -604,7 +609,13 @@ impl App {
                     item: Some(st.item),
                     model: None,
                 }),
-                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none() && !rides).map(|l| looked(&self.world, l, live)),
+                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none() && !rides).map(|l| {
+                    let mut on = looked(&self.world, l, live);
+                    if matches!(l, edit::Look::Block(b) if self.signals.holds(&self.world, b)) {
+                        on.note = format!("Waits: a switch stops it{}{}", if on.note.is_empty() { "" } else { ", " }, on.note);
+                    }
+                    on
+                }),
             };
             s.at = Some((Instant::now(), key));
         }
@@ -666,11 +677,18 @@ pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64
 }
 
 /// Where unanswered steps take a player from the server's last word (ADR 0019), and the hunger they leave (`(hunger,
-/// creative, drains)` as `predict` takes them); `seat`: the server's word on whether it sits.
-pub(crate) fn replay(world: &mut World, server: phys::Player, (mut hunger, creative, drains): (f64, (bool, bool), bool), steps: &VecDeque<(u32, Input)>, mut seat: Option<(DVec3, DVec3)>) -> (phys::Player, f64) {
+/// creative, drains)` as `predict` takes them); `seat`: the server's word on whether it sits; `drone`: the robot stations that hold the
+/// player drone worked through.
+pub(crate) fn replay(world: &mut World, server: phys::Player, (mut hunger, creative, drains): (f64, (bool, bool), bool), steps: &VecDeque<(u32, Input)>, mut seat: Option<(DVec3, DVec3)>, drone: Option<&[DVec3]>) -> (phys::Player, f64) {
     let mut me = server;
     for (_, inp) in steps {
-        predict(world, &mut me, &mut hunger, creative, drains, inp, &mut seat);
+        let was = me.pos;
+        // (a step from before the drone was taken over is taken as the drone's, as the server does)
+        let inp = if drone.is_some() { engine::avatar::steer(*inp) } else { *inp };
+        predict(world, &mut me, &mut hunger, creative, drains, &inp, &mut seat);
+        if let Some(posts) = drone {
+            engine::avatar::hold(world, posts, was, &mut me);
+        }
     }
     (me, hunger)
 }
@@ -1211,7 +1229,7 @@ pub(crate) fn third_person(solid: impl Fn(DVec3) -> bool, eye: &Pose, person: u8
 impl App {
     /// Whether the view is from outside the player (F5, ADR 0208; photo mode): in play, not as a spectator (no body, ADR 0202).
     pub(crate) fn third(&self) -> bool {
-        self.run == "play" && (self.person != 0 || self.photo.is_some()) && !self.spectator && self.drone.is_none()
+        self.run == "play" && (self.person != 0 || self.photo.is_some()) && !self.spectator && self.drone.is_none() && self.avatar.is_none()
     }
 
     /// The camera for the eye `eye`: the eye itself, or in third person behind or ahead of the head. Aiming,
@@ -1302,7 +1320,7 @@ impl App {
     /// slot; m:dx:dy turns the look.
     pub(crate) fn act(&mut self, a: &str) {
         // a camera drone flown ([draft]) takes the buttons and the wheel
-        if self.drone_act(a) || self.photo_act(a) || self.gesture_act(a) {
+        if self.drone_act(a) || self.photo_act(a) || self.gesture_act(a) || self.print_act(a) || self.signal_act(a) {
             return;
         }
         // (a rover sat in or looked at, ADR 0627: `rovers`)
@@ -1395,7 +1413,7 @@ impl App {
                 self.audio.play("ui.pick", None, 1.0, 1.0, false);
             }
             // (and a hole a meteoroid made in its hull, `dangers`)
-            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.holed(id, hit) || self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::airship::is_fed(d.id) || engine::ship::is_yards(d.id) || !self.shift && (self.rigid.get(&id).is_some_and(|s| s.yard) && engine::recipes::RECIPES.furnace(d.id).is_some() || self.world.rigid.decks.contains(&id) && matches!(d.window.as_deref(), Some("chest" | "workbench"))) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()))) => {
+            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.holed(id, hit) || self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::airship::is_fed(d.id) || engine::ship::is_yards(d.id) || !self.shift && (self.rigid.get(&id).is_some_and(|s| s.yard) && engine::recipes::RECIPES.furnace(d.id).is_some() || self.world.rigid.decks.contains(&id) && (matches!(d.window.as_deref(), Some("chest" | "workbench")) || engine::recipes::RECIPES.furnace(d.id).is_some() || engine::multiblocks::formed(d.id).is_some())) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()))) => {
                 let (id, _, hit, _) = self.aim_body.unwrap();
                 self.link.send(ToServer::Touch { id, at: hit.to_array() });
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
@@ -1577,6 +1595,7 @@ impl App {
             // pitch:deg looks up or down, a scripted shot's aim (the mouse's look)
             a if a.starts_with("pitch:") => self.pitch = a[6..].parse::<f64>().map_or(self.pitch, |d| d.to_radians().clamp(-1.55, 1.55)),
             // the body turned by that many degrees (to the left), as the mouse turns it: a filmed walk aimed (ADR 0266)
+            "deep one" => self.ocean.film = true,
             a if a.starts_with("yaw:") => self.turn += a[4..].parse::<f64>().map_or(0.0, f64::to_radians),
             a if a.starts_with("scroll:") => self.scroll_by(a[7..].parse().unwrap_or(0)),
             a if a.starts_with("bind:") => self.bind_to(Bind::parse(&a[5..])),
@@ -1605,7 +1624,7 @@ impl App {
             "up" | "down" if self.hammer && self.tool.kind != Kind::Box => {
                 self.tool.height = (self.tool.height + if a == "up" { 1 } else { -1 }).clamp(1, edit::MAX_SIDE);
             }
-            "up" | "down" if self.flying => {
+            "up" | "down" if self.flying && self.avatar.is_none() => {
                 let f = if a == "up" { 1.25 } else { 1.0 / 1.25 };
                 self.fly_speed = (self.fly_speed * f).clamp(1.0, phys::FLY_MAX);
             }
@@ -1615,6 +1634,7 @@ impl App {
             a if a == "map" || a.starts_with("globe:") => self.globe_act(a),
             // P: the map on its Factory view (ADR 0592)
             "factory" => self.toggle_factory(),
+            a if a.starts_with("alarm:") => self.alarm_shown(&a[6..]),
             a if a.starts_with("factory:") => self.factory_row(a[8..].parse().unwrap_or(0)),
             // F7: the 3D gas overlay (ADR 0337)
             "gas" => {
@@ -1638,7 +1658,7 @@ impl App {
                         "Mirror off"
                     }
                 };
-                self.note(say.into());
+                self.notice(engine::notice::Notice::told(engine::notice::Tone::Info, "mirror", say));
                 self.link.send(ToServer::Mirror(self.mirror));
             }
             // at a ship's helm: stand still beside what is looked at (the server finds what)
@@ -1646,12 +1666,13 @@ impl App {
                 let on = self.steers();
                 self.link.send(ToServer::Steer((!on).then(Default::default)));
             }
+            "match" if self.avatar.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Drone(engine::drone::Order::Leave)),
             "match" if self.helm.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
             "waypoints" => {
                 let on = !self.settings.on(S::Marks);
                 self.settings.set(S::Marks, on as u8 as f64);
                 self.save_settings();
-                self.note(if on { "waypoints shown".into() } else { "waypoints hidden".into() });
+                self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "waypoints", if on { "Waypoints shown" } else { "Waypoints hidden" }, ""));
             }
             // F10: the playtest menu, opened or closed (bugs/2026-11-11_13-12-42)
             "f10" if !self.texting() => self.set_menu(match self.menu {
@@ -1677,9 +1698,10 @@ impl App {
                     self.space_at = Some(now);
                 }
             }
+            "fly" if self.avatar.is_some() => {}
             "fly" if self.creative => self.flying = !self.flying,
             "fly" if engine::items::drives(&self.inv).is_some() => self.flying = !self.flying && !self.me.on_ground,
-            "fly" if engine::items::suit_worn(&self.inv).is_some_and(|(_, s)| s.drive.is_some()) => self.note("The lunar armour is out of helium-3: use some from your hand".into()),
+            "fly" if engine::items::suit_worn(&self.inv).is_some_and(|(_, s)| s.drive.is_some()) => self.notice(engine::notice::Notice::new(engine::notice::Tone::Care, "armour", "Out of helium-3", "Use some from your hand to fill the lunar armour")),
             // (without either, two quick jumps are just that: a line about flying in the chat was noise)
             "fly" => {}
             // Q drops one of the stack in hand on the ground, Ctrl+Q all of it (bugs/2026-11-29_15-07-59), as the
@@ -1727,7 +1749,7 @@ impl App {
             "f8" => {
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
                 if self.clips.as_ref().is_some_and(|c| !c.save(format!("clips/{}.gif", sys::utc_stamp(now)))) {
-                    self.note("A clip is still being saved".into());
+                    self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "clip", "A clip is still being saved", "Wait a moment"));
                 }
             }
             // the screen as it is to screenshots/, and the camera to walk round with first (ADR 0625, `photo`)
@@ -1829,7 +1851,7 @@ impl App {
             }
             "esc" => self.set_menu(match self.menu {
                 None => Some(Menu::Pause),
-                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Screen) => None,
+                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Screen) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
                 Some(Menu::Page(_) | Menu::Credits) => Some(self.home()),
@@ -2025,6 +2047,9 @@ impl App {
         } else if self.search_on && self.menu == Some(Menu::Book) {
             self.book.found_from = 0;
             (10, &mut self.book.find, 24, any)
+        } else if self.search_on && self.menu == Some(Menu::Prints) {
+            let Some(t) = self.blue.field() else { return };
+            (12, t, engine::blueprint::NAME, any)
         } else if self.search_on && self.menu == Some(Menu::Guide) {
             self.guide.scroll = 0.0;
             (11, &mut self.guide.find, 24, any)
@@ -2359,7 +2384,20 @@ impl App {
         if line.starts_with("sleeping ") || line.starts_with("no sleep to vote on") {
             self.vote = None;
         }
-        self.chat.push((Instant::now(), line));
+        self.push_line(line, false);
+    }
+
+    /// A line only the opened chat, F1's console and the log show: a card said it (`notices`).
+    pub(crate) fn kept_line(&mut self, line: String) {
+        if !crate::console::captured() {
+            eprintln!("[notice] {line}");
+        }
+        crate::console::push_line(line.clone());
+        self.push_line(line, true);
+    }
+
+    fn push_line(&mut self, line: String, kept: bool) {
+        self.chat.push((Instant::now(), line, kept));
         if self.chat.len() > 200 {
             self.chat.remove(0);
         }
@@ -2721,7 +2759,7 @@ impl App {
         let mut args: Vec<String> = self.args.0.iter().map(|(k, v)| format!("{k}={v}")).collect();
         args.sort();
         let chat: Vec<String> =
-            self.chat.iter().rev().take(50).rev().map(|(at, l)| format!("- {:.0} s ago: {l}", at.elapsed().as_secs_f64())).collect();
+            self.chat.iter().rev().take(50).rev().map(|(at, l, _)| format!("- {:.0} s ago: {l}", at.elapsed().as_secs_f64())).collect();
         let inv: Vec<String> = self.inv.iter().enumerate().filter_map(|(k, s)| s.map(|s| format!("{k}: {} {}", engine::items::ITEMS.name(s.item), s.n))).collect();
         let report = format!(
             "# {} report {}\n\n{}\n\n## To look at it again\n\n- The view, without the session's edits: `{stand}`\n- The world: {}\n- The session: {}\n\n## State (F3)\n\n{}\n\n{}\n\nInventory: {}; bucket {} units\n\n## Chat and messages\n\n{}\n\n## Arguments\n\n`{}`\n",
@@ -2803,10 +2841,10 @@ impl App {
     pub(crate) fn fits(&self, th: &engine::clutter::Thing) -> bool {
         let row = &engine::clutter::CLUTTER[th.row];
         // (what a cut plant gives falls to the ground: bugs/2026-12-12_09-01-06)
-        row.kind == engine::clutter::Kind::Plant && row.item().is_some() || row.item().map_or(row.gives.is_none(), |(item, n)| {
+        !row.cave.as_ref().is_some_and(|c| c.rooted) && (row.kind == engine::clutter::Kind::Plant && row.item().is_some() || row.item().map_or(row.gives.is_none(), |(item, n)| {
             let mut slots = self.inv.clone();
             !engine::items::stacks(item, n as u32).any(|st| engine::items::give(&mut slots, st) > 0)
-        })
+        }))
     }
 
     /// A bucket in the hotbar slot in hand (ADR 0217): Some(true) an empty one, Some(false) a full one.
@@ -3185,6 +3223,7 @@ impl App {
         (self.repeat, self.scoop, self.eating) = (None, None, false);
         (self.dig_on, self.held, self.looking, self.picking) = (None, None, false, None);
         self.let_go();
+        self.blue.let_go();
         self.dev.firing = false;
         (self.body_held, self.body_dig) = (false, None);
     }
@@ -3531,6 +3570,7 @@ impl App {
         }
         self.globe_frame();
         self.factory_frame();
+        self.alarms_frame();
         self.launches_frame();
         // lines=stdin: each line as if typed and sent; a line being typed, the place in lines sent before, and those
         // lines are kept. A field being edited (a waypoint's name) makes lines wait; four a frame at most.
@@ -3556,7 +3596,7 @@ impl App {
         if now - self.crash_noted >= 1.0 {
             self.crash_noted = now;
             let (left, right) = self.debug_lines();
-            let chat: Vec<String> = self.chat.iter().rev().take(20).rev().map(|(at, l)| format!("- {:.0} s ago: {l}", at.elapsed().as_secs_f64())).collect();
+            let chat: Vec<String> = self.chat.iter().rev().take(20).rev().map(|(at, l, _)| format!("- {:.0} s ago: {l}", at.elapsed().as_secs_f64())).collect();
             let menu = format!("Menu: {:?}; typing: {:?}; bug form: {:?}; edit: {:?}", self.menu, self.typing, self.bug, self.edit);
             engine::crash::note(format!("{menu}
 
@@ -3572,7 +3612,8 @@ impl App {
         // (nor does a camera drone's pilot, whose hands are on the console)
         // (nor a ship's pilot, whose hands are on the sticks, [draft])
         // (nor the dead: the outline stood behind the death screen; nor in photo mode)
-        let idle = self.photo.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() || self.rover_in().is_some();
+        self.print_frame(p.pos, p.fwd);
+        let idle = self.blue.busy() || self.photo.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() || self.rover_in().is_some();
         self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
@@ -3591,7 +3632,7 @@ impl App {
         self.aim_cart = if idle { None } else { self.cart_aimed(p.pos, p.fwd) };
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
-        let thing = if self.rover_in().is_some() || self.photo.is_some() || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
+        let thing = if self.blue.busy() || self.rover_in().is_some() && !self.dives() || self.photo.is_some() || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
         self.aim_thing = thing.filter(|(b, th)| self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
         let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());
@@ -3647,6 +3688,8 @@ impl App {
             let other = m.shape(&Shape::one(before)).map(|s| Block { pos: s.min, ..before }).filter(|b| self.world.block(*b) == AIR);
             plan.extend(other.map(|b| (b, m.block(self.plan_at(before, item).unwrap_or_else(|| edit::facing(&self.world, before, item, self.me.fwd, side))), engine::multiblocks::Holds::Nothing)));
         }
+        let prints = self.print_lines();
+        let lined = std::mem::replace(&mut self.blue.lined, !prints.is_empty()) || !prints.is_empty();
         let gpu = self.gpu.as_ref().unwrap();
         // a rigid body's aimed block (bugs/2026-11-26_14-51-04): drawn each frame, the body may move
         let body = self.aim_body.and_then(|(id, _, hit, _)| self.world.rigid.get(id).map(|b| (b, hit)));
@@ -3658,7 +3701,7 @@ impl App {
             _ => None,
         });
         let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
-        if body.is_some() || line.is_some() || self.ghost_body || self.hammer || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan || self.mirror != self.ghost_mirror {
+        if lined || body.is_some() || line.is_some() || self.ghost_body || self.hammer || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan || self.mirror != self.ghost_mirror {
             self.ghost_mirror = self.mirror;
             (self.ghost_pile, self.ghost_slots) = (pile, slots);
             let colour = crate::settings::outline_colour(&self.settings);
@@ -3689,6 +3732,7 @@ impl App {
             };
             verts.extend(plan.iter().flat_map(|(b, _, holds)| hud::ghost(&self.world, &Shape::one(*b), plan_colour(*holds))));
             verts.extend(self.mirror.iter().flat_map(|m| hud::mirror_ghost(&self.world, m)));
+            verts.extend(prints);
             verts.truncate(hud::GHOST_MAX);
             gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));
             (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body, self.ghost_plan) = (verts.len() as u32, ghost, thing, body.is_some() || line.is_some(), plan);
@@ -3757,7 +3801,7 @@ impl App {
             hud::danger(&mut p, d, at.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32(), self.helm.is_some());
             rects.extend(p.out);
         }
-        if !title && !self.creative && !self.spectator {
+        if !title && !self.creative && !self.spectator && self.avatar.is_none() {
             // health and hunger over the hotbar (ADR 0040): survival's, and how it is told from creative
             let mut p = hud::Paint::new(lw, lh);
             // the body told at the screen's edge, under the bars: hurt, a dark red that beats with the heart; the core
@@ -3806,11 +3850,13 @@ impl App {
             let s = format!("{:.0} fps", 1000.0 / avg.max(0.01));
             paint.text(lw - hud::text_width(&s) - 10.0, 10.0, &s, [1.0, 1.0, 1.0, 0.9]);
         }
-        let lines: Vec<(f32, &str)> = self.chat.iter().map(|(at, l)| (at.elapsed().as_secs_f32(), l.as_str())).collect();
+        let lines: Vec<(f32, &str)> = self.chat.iter().map(|(at, l, kept)| (if *kept { f32::INFINITY } else { at.elapsed().as_secs_f32() }, l.as_str())).collect();
         let caret = self.start.elapsed().as_millis() / 400 % 2 == 0;
         let (at, hints) = complete(self.typing.as_deref().unwrap_or(""));
         if !title {
-            (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll);
+            // (the opened chat has what the cards said)
+            let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd) };
+            (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll, lift);
         }
         // a vote, for a minute or till answered (bugs/2026-11-30_20-11-03)
         if self.vote.as_ref().is_some_and(|v| v.1.elapsed().as_secs() >= 60) {
@@ -3827,6 +3873,7 @@ impl App {
         if !title && self.menu.is_none() && !self.f3 {
             // the journal's goal, always in sight (ADR 0410)
             self.goal_draw(&mut paint, season);
+            self.print_draw(&mut paint, season);
             // each waypoint where it is now in the camera's frame (it may be on another body, or this one in
             // space), and its up there; those its view lets show from here, unless the marks are switched off
             let wd = &self.world;
@@ -3850,8 +3897,8 @@ impl App {
                 let rel = eye - b.centre;
                 let up = rel.normalize();
                 let mut marks: Vec<(f64, [f32; 3], usize)> = here.iter().map(|(p, at, _)| (nav::bearing(up, *at - eye), colour(p), p.icon)).collect();
-                // the last prospecting answer's way, a while (ADR 0242): a plus in the ore's colour
-                if let Some((deg, _, colour)) = self.prospect_way.filter(|w| self.start.elapsed().as_secs_f64() < w.1) {
+                // the way to the ore the last strike found (ADR 0242): a plus in the ore's colour
+                if let Some((deg, colour)) = self.notices.way(on, rel, Instant::now()) {
                     marks.push((deg, colour, 2));
                 }
                 let heading = nav::bearing(up, fwd);
@@ -3877,7 +3924,7 @@ impl App {
                     }
                     (self.ground_label.0, self.ground_label.1) = (col, name);
                 }
-                if let Some(n) = self.vent_ground() {
+                if let Some(n) = self.vent_ground().or_else(|| self.flood_ground()) {
                     hud::ground_tag(&mut paint, n, 1.0);
                 } else if let Some(n) = self.ground_label.1 {
                     hud::ground_tag(&mut paint, n, self.ground_label.2.elapsed().as_secs_f32() / 0.4);
@@ -3919,7 +3966,9 @@ impl App {
             crate::telescope::draw(self, &mut paint, &vp, eye, fwd, lw, lh);
             // a camera drone's: its name, battery and signal ([draft])
             crate::drone::draw(self, &mut paint, lw, lh);
+            crate::avatar::draw(self, &mut paint, lw, lh);
             crate::rovers::draw(self, &mut paint);
+            crate::signals::draw(self, &mut paint, &vp, eye);
             self.signs(&mut paint, &vp, eye);
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
             let mut here = here;
@@ -3971,16 +4020,19 @@ impl App {
                     edit::Look::Fluid(_, _) => None,
                 }
             });
+            // (a machine that stands still: where to read how it works)
+            let stuck = matches!(l.what, edit::Look::Block(hit) if self.world.told_needs.is_some_and(|n| n.0 == hit));
+            let note = self.guide_key_name().filter(|_| stuck).map_or(l.note.clone(), |k| format!("{}, Hold {k}: how it works", l.note));
             match l.what {
                 edit::Look::Block(hit) => {
                     let m = l.item.and_then(|i| engine::items::ITEMS.get(i)).map_or_else(|| edit::turned_of(self.world.block(hit)), |d| d.look);
                     if let Some(d) = BLOCKS.get(m) {
                         let (colour, side, pattern) = crate::gpu::shown(d, season);
                         let pt = crate::gpu::painting(d);
-                        hud::looking_at(&mut paint, &l.name, colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], picture, &l.note, label_y);
+                        hud::looking_at(&mut paint, &l.name, colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], picture, &note, label_y);
                     } else if let Some(s) = picture {
                         // a thing whose item shows as no block after all: its own picture in the panel
-                        hud::looking_at(&mut paint, &l.name, [0.5; 3], [0.35; 3], 0, [None; 2], Some(s), &l.note, label_y);
+                        hud::looking_at(&mut paint, &l.name, [0.5; 3], [0.35; 3], 0, [None; 2], Some(s), &note, label_y);
                     }
                 }
                 edit::Look::Fluid(_, k) => {
@@ -4050,7 +4102,7 @@ impl App {
             let s = format!("Telescope {:.0}x, {:.0} m off{live}", s.zoom, s.reach / s.zoom);
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
-        if self.flying && self.drone.is_none() && !title {
+        if self.flying && self.drone.is_none() && self.avatar.is_none() && !title {
             let most = engine::items::drives(&self.inv).filter(|_| !self.creative && !self.spectator).map_or(f64::MAX, |d| d.speed);
             let s = format!("{} {:.0} m/s", if self.spectator { "Spectator, flying" } else { "Flying" }, self.fly_speed.min(most));
             // over the hotbar's right end (hud::layer: its pane ends 268 px right of the middle)
@@ -4075,6 +4127,9 @@ impl App {
             self.menu_boxes.clear();
         } else if self.menu == Some(Menu::Book) {
             self.book_draw(&mut paint, season);
+            self.menu_boxes.clear();
+        } else if self.menu == Some(Menu::Prints) {
+            self.prints_draw(&mut paint, season);
             self.menu_boxes.clear();
         } else if self.menu == Some(Menu::Guide) {
             self.guide_draw(&mut paint, season);
@@ -4106,6 +4161,7 @@ impl App {
             }
             let whereabouts = if let Menu::Waypoint(j) = m { self.waypoint_hint(j) } else { String::new() };
             let drilled = self.drill.as_ref().map_or(String::new(), |d| d.1.clone());
+            let switched = self.signals.told.as_ref().map_or(String::new(), crate::signals::hint);
             let screened = match self.screen.as_ref().map(|s| &s.1) {
                 Some(Err(why)) => why.clone(),
                 Some(Ok(r)) if r.own => "Read once a second.".to_string(),
@@ -4120,7 +4176,7 @@ impl App {
                 _ => "Compute Box".to_string(),
             };
             let (title, hint) = match m {
-                Menu::Inventory | Menu::Book | Menu::Guide | Menu::Console => unreachable!(),
+                Menu::Inventory | Menu::Book | Menu::Prints | Menu::Guide | Menu::Console => unreachable!(),
                 Menu::Dead => ("You died", cause.as_str()),
                 Menu::Title => ("TechnoApe", noted.as_str()),
                 Menu::Worlds => ("Singleplayer", "A world carries on from its save. Right click or Delete removes one."),
@@ -4136,6 +4192,7 @@ impl App {
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
                 Menu::Lost => ("Connection lost", lost.as_str()),
                 Menu::Credits => ("Credits", "The wheel or the arrow keys scroll. Esc goes back."),
+                Menu::Signal => ("Automatic switch", switched.as_str()),
                 Menu::Drill => ("Prospecting drill", drilled.as_str()),
                 Menu::Screen => (screen_title.as_str(), screened.as_str()),
                 Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; a jump gets up."),
@@ -4319,7 +4376,7 @@ impl App {
         }
         self.steps.retain(|s| s.0 > step);
         // each step again at the time it was first taken (the server takes it at that time too)
-        let (me, h) = replay(&mut self.world, server, (hunger, (self.creative, self.spectator), !self.creative && !self.spectator && self.dead.is_none()), &self.steps, self.seat_told);
+        let (me, h) = replay(&mut self.world, server, (hunger, (self.creative, self.spectator), !self.creative && !self.spectator && self.avatar.is_none() && self.dead.is_none()), &self.steps, self.seat_told, self.avatar.as_ref().map(|a| &a.posts[..]));
         self.hunger = h;
         let off = self.me.pos - me.pos;
         // a word from before the server took this player's last edit moves it only when it must (`takes_answer`)

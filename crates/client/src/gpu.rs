@@ -166,7 +166,9 @@ pub(crate) fn sea_runs(q: &[[u32; 2]]) -> Vec<SeaRun> {
         let [lo, hi] = match w[0] >> 28 {
             13 => [z - 2, z + 2],
             5 if w[1] >> 30 == 1 => told((w[1] & 0x3fff_ffff) as i32),
-            5 | 6 | 12 | 14 => told(w[1] as i32),
+            // (a lake's in 24 bits, the valley it lies in over them, engine `lake_word`)
+            12 => told((w[1] << 8) as i32 >> 8),
+            5 | 6 | 14 => told(w[1] as i32),
             _ => [z - 1, z],
         }
         .map(|c| c.clamp(-100, 100) as i8);
@@ -844,6 +846,18 @@ fn refl_share_sets_the_shader_and_falls_back_without_subgroups() {
     assert!(plain.contains("const REFL_SHARE: u32 = 0u;") && !plain.contains("quadSwap"));
 }
 
+/// The shader's slow waves and floods are the engine's (`engine::swell`, `engine::floods`): what floats lies on what is drawn.
+#[test]
+fn the_slow_waves_and_floods_are_the_engines() {
+    let w = include_str!("shader_water.wgsl");
+    let rows = engine::swell::TRAINS.map(|t| format!("vec4f({:.2}, {:.1}, {:.2}, {:.1})", t[0], t[1], t[2], t[3])).join(", ");
+    assert!(w.contains(&format!("array<vec4f, 4>({rows})")), "{rows}");
+    assert!(w.contains(&format!("smoothstep(b.w, b.w + {:.1}, far)", engine::floods::SLOPE_M)));
+    assert!(include_str!("shader_vertex.wgsl").contains(&format!("const FLOODS: u32 = {}u;", 2 * engine::floods::VALLEYS)));
+    // (what the cull lets them reach)
+    assert!(include_str!("shader_cull.wgsl").contains(&format!("const CULL_SWELL: f32 = {:.1};", engine::swell::MOST + engine::floods::MOST)));
+}
+
 /// A wind sea's bands move at its own body's gravity (ADR 0255): the band loop's counter is not the body, so the
 /// deep-water speed is read once before it (it was `g.waves[bi].x` inside, the band's number standing for the body:
 /// Terra's bands 1-3 ran at other bodies' gravity, 0 for one without a sea).
@@ -1252,6 +1266,11 @@ pub(crate) struct Globals {
     /// The wind seas (ADR 0255, water.rs `Sea`), by slot: x its surface gravity, m/s^2, y its cells a face edge, z its
     /// first layer in `waves_tex` (ADR 0359: `Sea::place`'s block), w 1 once a cell came and it holds a block (0: a flat sea).
     pub(crate) waves: [[f32; 4]; MAX_BODIES],
+    /// The slow waves of the nearest world of lakes (engine `swell`): x the height they run to now, m, y its radius, m, z its slot (-1:
+    /// none), w the world's clock of the hour, s (a shot's too, so that what floats lies on them); and what stands in its valleys (engine
+    /// `floods`), two rows each: xyz its mouths in the body's frame, w how far it has risen and how far from a mouth it stays level, m.
+    pub(crate) swell: [f32; 4],
+    pub(crate) floods: [[f32; 4]; 2 * engine::floods::VALLEYS],
     /// The comet (ADR 0633, engine `comets`), directions in the camera's frame: xyz its head, w its brightness (0: none); the
     /// ends of its thin and its broad tail; a shooting star's head, w its brightness, and its trail's end.
     pub(crate) comet: [[f32; 4]; 5],
@@ -1273,17 +1292,22 @@ pub(crate) struct GiantGpu {
     pub(crate) at: [f32; 4],
     /// Its aurora's brightness, how many bands and how many rings it has, and its ovals' latitude (radians; 9: none).
     pub(crate) look: [f32; 4],
-    /// How torn its bands are, how strong its eddies, the sides of its north pole's jet, 0.
+    /// How torn its bands are, how strong its eddies, the sides of its north pole's jet, how far its ovals have drifted (radians).
     pub(crate) wind: [f32; 4],
-    /// Its great storm: longitude, latitude, half its length and height, radians (0: none), and its colours.
+    /// Its great storm: longitude, latitude, half its length and height, radians (0: none), and its colours. In their
+    /// w: the clouds' clock (fresh eddies a whole number), how far the arms have turned (radians), its wind in m/s.
     pub(crate) storm: [f32; 4],
     pub(crate) eye: [f32; 4],
     pub(crate) arms: [f32; 4],
     pub(crate) collar: [f32; 4],
+    /// Its bands' colours, w the wind to the east in their middles, m/s.
     pub(crate) bands: [[f32; 4]; engine::bodies::BANDS],
     /// Its rings: inner and outer radius over its own, optical depth, grain; and their colours.
     pub(crate) rings: [[f32; 4]; engine::bodies::RINGS],
     pub(crate) ring_col: [[f32; 4]; engine::bodies::RINGS],
+    /// Its northern magnetic pole in its axes, which its aurora lies round, and that light's colour.
+    pub(crate) pole: [f32; 4],
+    pub(crate) glow: [f32; 4],
 }
 /// The balls whose shade is traced anew each frame (`Globals::sk_balls`).
 pub(crate) const SK_BALLS: usize = 8;
@@ -3058,6 +3082,8 @@ mod sea_grid_tests {
             (of(5, 0, 1 << 30 | 9 * 4096), [9, 9]),
             (of(5, 0, -4097i32 as u32), [-2, -1]),
             (of(12, 0, 3 * 4096 + 5), [3, 4]),
+            (of(12, 0, 1 << 30 | 2 << 24 | 3 * 4096 + 5), [3, 4]),
+            (of(12, 0, 2 << 24 | (-4097i32 as u32 & 0xff_ffff)), [-2, -1]),
             (of(13, 5, 0), [3, 7]),
         ] {
             assert_eq!(sea_span(&sea_runs(&q), 0), span, "{q:x?}");

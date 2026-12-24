@@ -4,6 +4,7 @@
 //! takes whoever stands at the gantry up to it, its docking hatch takes them home, or into the ship docked there (`ships`); inside there is air. Lab capsules grow crystals there, more
 //! at once with every module (`LAB`).
 //! shortcut: the station holds no machines that work: a rigid body's cells are only blocks.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::orbit::Orbit;
 use engine::rigid::Rigid;
@@ -258,7 +259,7 @@ impl Server {
         let any = self.space.kept.station.is_some() || !self.lifters.yards.is_empty() || !self.space.riding.is_empty() || !self.ships.is_empty();
         for i in 0..self.clients.len() {
             let c = &self.clients[i];
-            let aired = any && (self.space.riding.iter().any(|r| r.0 == c.player.id) || self.in_station(c.phys.pos).is_some_and(|s| s.0) || self.ship_air(c.phys.pos) || self.yard_air(c.phys.pos));
+            let aired = any && (self.space.riding.iter().any(|r| r.0 == c.player.id) || self.in_station(c.phys.pos).is_some_and(|s| s.0) || self.ship_air(c.phys.pos) || self.yard_air(c.phys.pos)) || self.dives(c);
             self.clients[i].aired = aired;
         }
     }
@@ -288,15 +289,15 @@ impl Server {
             let n = self.space.hatch.entry(id).or_insert(0);
             *n += 1;
             let line = match *n {
-                1 if ship.is_some() => format!("Back aboard the ship in {HATCH_S} s: step off the hatch to stay"),
-                1 => format!("Capsule home in {HATCH_S} s: step off the hatch to stay"),
+                1 if ship.is_some() => format!("To the ship in {HATCH_S} s: step off the hatch to stay"),
+                1 => format!("Home in {HATCH_S} s: step off the hatch to stay"),
                 n if n > HATCH_S => {
                     self.space.hatch.remove(&id);
                     let name = self.clients[i].player.name.clone();
                     self.space.visiting.remove(&name);
                     if let Some(k) = ship {
                         self.step_back(i, k);
-                        self.clients[i].link.send(ToClient::Chat("Aboard the ship".into()));
+                        self.clients[i].tell(Notice::new(Tone::Good, "station", "You are aboard the ship", ""));
                         continue;
                     }
                     let g = self.world.block_centre(s.gantry);
@@ -311,7 +312,7 @@ impl Server {
                 }
                 _ => continue,
             };
-            self.clients[i].link.send(ToClient::Chat(line));
+            self.clients[i].tell(Notice::told(Tone::Info, "station", &line));
         }
     }
 
@@ -319,7 +320,7 @@ impl Server {
     pub(super) fn boarder(&self, b: Block) -> Option<usize> {
         let at = self.world.block_centre(b);
         let far = |c: &Client| c.phys.pos.distance(at);
-        (0..self.clients.len()).filter(|&i| { let c = &self.clients[i]; !c.spectator && c.vitals.dead.is_none() && c.seat.is_none() && far(c) < 5.0 }).min_by(|a, b| far(&self.clients[*a]).total_cmp(&far(&self.clients[*b])))
+        (0..self.clients.len()).filter(|&i| { let c = &self.clients[i]; !c.spectator && c.avatar.is_none() && c.vitals.dead.is_none() && c.seat.is_none() && far(c) < 5.0 }).min_by(|a, b| far(&self.clients[*a]).total_cmp(&far(&self.clients[*b])))
     }
 
     /// The crew capsules' riders sat in their cabins a tick on (`climb` moved the rockets); one whose rocket is out of sight comes aboard.
@@ -335,11 +336,11 @@ impl Server {
             }
             let Some((to, look)) = self.aboard() else {
                 self.put(i, pad, DVec3::X);
-                self.clients[i].link.send(ToClient::Chat("No station to dock at: the capsule came back down".into()));
+                self.clients[i].tell(Notice::new(Tone::Care, "station", "No station to dock at", "The capsule came back down"));
                 continue;
             };
             self.put(i, to, look);
-            self.clients[i].link.send(ToClient::Chat("Docked. There is air inside, none outside. Stand on the yellow hatch to go home".into()));
+            self.clients[i].tell(Notice::new(Tone::Good, "station", "Docked at the station", "Stand on the yellow hatch to go home"));
         }
     }
 }

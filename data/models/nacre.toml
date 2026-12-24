@@ -1,0 +1,27 @@
+# nacre (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# three shards of mother-of-pearl
+colours = []
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 0.4, 9.0]
+size = [13, 2, 10]
+turn = [-3.0, 0.0, 5.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.4, 2.5, 13.2]
+size = [11, 2, 9]
+turn = [1.0, 31.0, 0.0]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [7.4, 4.6, 17.0]
+size = [9, 2, 7]
+turn = [5.0, 62.0, -5.0]
+uv = [86, 0]

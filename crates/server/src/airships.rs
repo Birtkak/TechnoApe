@@ -4,6 +4,7 @@
 //! hydrogen that meets a fire. It needs no launch pad, counts no countdown and has no autopilot: while someone is aboard and nobody at the wheel it hangs in
 //! the wind, and left by all it comes down.
 //! shortcut: what is built onto an airship from a floor it stands on goes along with it, but for the floor it came down on (`Moor::shore`).
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::airship::{self, Ask, Float, Reading, Rig, AIRSHIPS};
 use engine::blocks::{AIR, BLOCKS};
@@ -339,7 +340,8 @@ impl Server {
             return Err(no.say.clone());
         }
         let care = list.iter().filter(|c| c.go == Go::Care).map(|c| format!(" {}: {}.", c.name, c.say)).chain(fire.map(|f| format!(" Careful: {f}."))).collect::<String>();
-        Ok((format!("Aboard: {:.1} t under a bag of {:.0} m3. The {} it now. Jump climbs, down sinks and lands, let go and it hangs there{}. Use the wheel to get up.{care}", a.rig.kg / 1000.0, a.rig.bag.volume, if a.fires.is_empty() { "valve fills" } else { "burner heats" }, if a.rig.props > 0 { "; forward and back push it, left and right turn it" } else { "" }), a.kept))
+        // (the keys that push and turn it stand on the strip of the ways)
+        Ok((format!("Aboard: Jump climbs, down sinks and lands.{care} Use the wheel to get up."), a.kept))
     }
 
     /// Airship k, a tick after it moved: once a second a fire aboard may set its hydrogen alight, and its pilot hears when its fuel runs low.
@@ -376,7 +378,7 @@ impl Server {
             let s = &mut self.ships[k];
             s.shell = shell;
             s.craft = Craft { area, ..all };
-            self.tell_aboard(&self.ships[k], &format!("The hydrogen caught fire! It is gone, and {} burnt. The airship sinks.", count(cloth.len(), "block of cloth").replace("block of cloths", "blocks of cloth")));
+            self.tell_aboard(&self.ships[k], Tone::Bad, "fire", &format!("The hydrogen caught fire! It is gone, and {} burnt. The airship sinks.", count(cloth.len(), "block of cloth").replace("block of cloths", "blocks of cloth")));
             return;
         }
         let creative = self.free_fire(s);
@@ -385,7 +387,7 @@ impl Server {
         let low = left.is_some_and(|l| (l as f64) < LOW_S);
         let was = a.low;
         if low && !was && s.flew {
-            self.tell_aboard(s, "The balloon burner is almost out of fuel: use the place button on it with wood or coal in hand, or land.");
+            self.tell_aboard(s, Tone::Care, "fuel", "The burner is almost out of fuel: put wood or coal in it, or land");
         }
         self.bags.get_mut(&id).expect("found above").low = low;
     }
@@ -421,7 +423,7 @@ impl Server {
                 format!("The {name} holds {has} {}. Use it with {} in hand to put more in", if fills { "full hydrogen tanks" } else { "pieces of fuel" }, if fills { "a hydrogen tank" } else { "wood, charcoal or coal" })
             }
         };
-        c.link.send(ToClient::Chat(line));
+        c.tell(Notice::told(Tone::Info, "fuel", &line));
     }
 
     /// The airship of body `id` stands as the blocks `to` round its wheel at `helm`: what its bag holds stays with it, and what it touches is

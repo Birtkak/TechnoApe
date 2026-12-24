@@ -145,8 +145,6 @@ pub(crate) struct App {
     pub(crate) struck: f64,
     /// Where the last prospecting strike fell: its answer's knock plays there (ADR 0138).
     pub(crate) struck_at: glam::DVec3,
-    /// The last prospecting answer's way (degrees east of north), until when the compass shows it (ADR 0242), and its ore's colour.
-    pub(crate) prospect_way: Option<(f64, f64, [f32; 3])>,
     /// Effects (ADR 0031): particle pool and those drawn; held block's dip (from `start`; HUD fallback cube).
     pub(crate) fx: fx::Fx,
     /// The voxel models and this frame's draws of them (ADR 0047).
@@ -234,6 +232,9 @@ pub(crate) struct App {
     pub(crate) landing: crate::landing::Landing,
     /// The plane this player builds on both sides of (ADR 0614), and the one whose lines are drawn.
     pub(crate) mirror: Option<engine::mirror::Mirror>,
+    /// Blueprints: the one in hand, those kept, their window ([draft], `blueprint`); the eye and look they are held out by.
+    pub(crate) blue: crate::blueprint::Prints,
+    pub(crate) print_eye: (glam::DVec3, glam::DVec3),
     pub(crate) ghost_mirror: Option<engine::mirror::Mirror>,
     pub(crate) aboard: Option<(u32, Instant)>,
     /// The ship floated beside (`phys::beside`), and when last.
@@ -245,6 +246,8 @@ pub(crate) struct App {
     /// How hard a vent shakes the ground underfoot (0 to 1), and the world's second its vents were last played (`vents_play`).
     pub(crate) tremor: f32,
     pub(crate) vents_at: f64,
+    /// The world's second a quake last rumbled, and the start of the one the player was last told of (`quakes_play`).
+    pub(crate) quake_at: (f64, f64),
     /// How many ships burnt their engines in view the last frame.
     pub(crate) smoking: usize,
     /// The one moment all of a frame draws the rigid bodies at, the eye aboard one with them: at a crossing's speed a millisecond is metres.
@@ -352,6 +355,8 @@ pub(crate) struct App {
     pub(crate) voyage: Option<(u16, f32, Instant)>,
     /// The prospecting drill last used (ADR 0475): its cell, how it stands, what its hole found, and whether that is on the map.
     pub(crate) drill: Option<(Block, String, Option<engine::survey::Finding>, bool)>,
+    /// The automatic switch set last and what the switches hold ([draft], `signals`).
+    pub(crate) signals: crate::signals::Signals,
     /// The screen whose panel is open and its last reading ([draft], `ToClient::Screen`).
     pub(crate) screen: Option<(Block, Result<engine::power::Reading, String>)>,
     /// The BlockCutter used (ADR 0420), while its window is open: the shape being cut and its view.
@@ -473,7 +478,9 @@ pub(crate) struct App {
     /// Title line under the name: why a join was refused or failed (bugs/2026-11-30_18-48-24-crash).
     pub(crate) title_note: Option<String>,
     /// The chat (ADR 0023): its lines with when they came, and the line being typed (T, or / for a command).
-    pub(crate) chat: Vec<(Instant, String)>,
+    pub(crate) chat: Vec<(Instant, String, bool)>,
+    /// The cards of what just happened (`notices`).
+    pub(crate) notices: crate::notices::Notices,
     pub(crate) typing: Option<String>,
     /// While the chat is open (bugs/2026-11-25_19-51-24): rows the wheel scrolled back, and the rows drawn last
     /// frame (box, line in `chat`) for a click on a place; whether the cursor is free now (None: not set yet).
@@ -519,6 +526,8 @@ pub(crate) struct App {
     pub(crate) globe: crate::globe::State,
     /// The map's Factory view (ADR 0592, factory.rs).
     pub(crate) factory: crate::factory::State,
+    /// The alarms from the factories ([draft], alarms.rs).
+    pub(crate) alarms: crate::alarms::State,
     /// What the keys page's search holds (bugs/2026-11-11_13-13-42); a new page starts it empty.
     pub(crate) key_query: String,
     /// When the open menu page came up, and the row lit and since when: the menu's short motion.
@@ -591,8 +600,12 @@ pub(crate) struct App {
     pub(crate) mount: Option<crate::telescope::Mount>,
     /// The camera drone this player flies ([draft], `drone`), and the others near the view by their docks.
     pub(crate) drone: Option<crate::drone::View>,
+    /// The player drone this player works through ([draft], `avatar`).
+    pub(crate) avatar: Option<crate::avatar::Worn>,
     /// The rovers near, the one driven and the one looked at (ADR 0627, `rovers`).
     pub(crate) rovers: crate::rovers::Rovers,
+    /// What lives under Europa's ice.
+    pub(crate) ocean: crate::ocean::Ocean,
     pub(crate) drones: std::collections::BTreeMap<(u16, u8, i32, i32, i32), crate::drone::Near>,
     pub(crate) watch_sent: Option<DVec3>,
     /// The dev laser's and heat gun's powers and beam (`devtools`).

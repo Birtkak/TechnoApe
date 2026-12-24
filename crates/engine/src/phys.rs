@@ -379,7 +379,7 @@ pub fn along(p: &mut Player, was: (DVec3, DQuat), b: &crate::rigid::Rigid) {
     }
 }
 
-/// `blocked` by the ground (and a gas body's metal, deep under its clouds) alone, not by rigid bodies.
+/// `blocked` by the ground (and a gas body's bed, deep under its clouds) alone, not by rigid bodies.
 pub fn in_ground(world: &World, pos: DVec3) -> bool {
     in_ground_seen(world, pos, None)
 }
@@ -858,12 +858,18 @@ pub fn ghost(world: &World, p: &mut Player, inp: &Input, dt: f64) {
     let vert = inp.jump as i32 as f64 - inp.down as i32 as f64;
     let speed = if inp.fly > 0.0 { (inp.fly as f64).min(FLY_MAX) } else { GHOST_FLY };
     p.vel = ((right * mv.x + ahead * mv.z).clamp_length_max(1.0) + up * vert) * speed;
+    // (a gas planet turns with some 400 m/s and its air with it: one who watches it from inside goes along)
+    if let Some(air) = world.deep_at(p.pos) {
+        p.vel += air.vel * air.share;
+    }
     p.pos += p.vel * dt;
-    // held over the grid's bottom layer: no cells lie under it (the review; the soak's diving spectators)
-    if let Some(b) = world.bodies.get(world.frame_at(p.pos)) {
+    // held over the grid's bottom layer: no cells lie under it (the review; the soak's diving spectators); over a gas planet's bed
+    let i = world.frame_at(p.pos);
+    if let Some(b) = world.bodies.get(i) {
         let r = p.pos - b.centre;
-        if r.length() < b.r0 + GHOST_FLOOR {
-            p.pos = b.centre + r.normalize_or(up) * (b.r0 + GHOST_FLOOR);
+        let floor = if b.gas { world.gas_floor(i) } else { b.r0 } + GHOST_FLOOR;
+        if r.length() < floor {
+            p.pos = b.centre + r.normalize_or(up) * floor;
         }
     }
     (p.up, p.fwd, p.on_ground, p.push) = (up, fwd, false, DVec3::ZERO);
@@ -926,9 +932,9 @@ pub fn seat_eye(world: &World, seat: DVec3) -> f64 {
 
 /// Whether the place button uses block m though it has no window, seat or door ([draft]): the gravimeter reads, the packed balloon
 /// is filled and boarded (crates/server/src/balloons.rs), a windmill bearing sets its sails turning or stops them (crates/server/src/wind.rs),
-/// a conveyor gives what lies on it.
+/// a conveyor gives what lies on it, a player drone is stepped into from beside its pad.
 pub fn used_bare(m: u16) -> bool {
-    BLOCKS.get(m).is_some_and(|d| d.name == crate::gravimeter::NAME || d.name == "balloon" || d.name.starts_with("windmill bearing") || crate::ship::is_helm(m) || crate::ship::SHIPS.of(m).is_some_and(|p| p.fuel > 0.0) || d.shows.is_empty() && crate::belt::runs(m).is_some() || fruits(m))
+    BLOCKS.get(m).is_some_and(|d| d.name == crate::gravimeter::NAME || d.name == crate::avatar::PAD || d.name == "balloon" || d.name.starts_with("windmill bearing") || crate::ship::is_helm(m) || crate::ship::SHIPS.of(m).is_some_and(|p| p.fuel > 0.0) || d.shows.is_empty() && crate::belt::runs(m).is_some() || fruits(m))
 }
 
 /// Whether block m is a fruit tree's ripe leaves: the place button picks their fruit (crates/server/src/leaves.rs).
@@ -1227,6 +1233,14 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
                 p.vel += crate::belt::under(world, p.pos, up);
             }
         }
+    }
+
+    // on a gas planet's bed one turns with it
+    if let Some((i, a)) = world.bed_turn(p.pos, dt).filter(|_| p.on_ground) {
+        let (s, c) = a.sin_cos_same();
+        let turn = |v: DVec3| DVec3::new(v.x * c - v.y * s, v.x * s + v.y * c, v.z);
+        let mid = world.bodies[i].centre;
+        (p.pos, p.fwd, p.vel, p.up) = (mid + turn(p.pos - mid), turn(p.fwd), turn(p.vel), turn(p.up));
     }
 
     // in a gas planet's air (deep.rs) everything is carried along with it, and a fall is braked by it

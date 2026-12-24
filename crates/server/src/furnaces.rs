@@ -1,4 +1,5 @@
 //! Server: furnaces in the world (ADR 0141): their slots, fires and work, stepped every tick.
+use engine::notice::{Notice, Tone};
 use super::*;
 use engine::furnace::Furnace;
 use engine::recipes::{mass, RECIPES};
@@ -6,11 +7,21 @@ use engine::recipes::{mass, RECIPES};
 /// A furnace's fire breathes once in this many ticks, up to this heat, W.
 const BREATH: u64 = 5;
 const BREATH_W: f64 = 200_000.0;
+/// How much faster a wired machine works, and how much more it draws, with a magnet motor against it (the developer, 2026-12-24).
+pub(super) const GEARED: f32 = 1.5;
+
+pub(super) fn magnet_motor() -> u16 {
+    static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("magnet motor"));
+    *ID
+}
 
 impl Server {
     /// Whether a living client with its feet at `feet` reaches the furnace at `at`: a block that exists, a furnace
     /// (`RECIPES.furnace`), its middle within `items::BENCH_REACH`.
     pub(super) fn reaches_furnace(&self, at: Block, feet: DVec3) -> bool {
+        if let Some((k, c)) = self.aboard_at(at, feet) {
+            return self.machine_aboard(k, c).is_some();
+        }
         self.exists(at) && RECIPES.furnace(self.world.block(at)).is_some() && self.world.block_centre(at).distance(feet) <= items::BENCH_REACH
     }
 
@@ -21,15 +32,16 @@ impl Server {
         if c.vitals.dead.is_some() || !self.reaches_furnace(at, c.phys.pos) {
             return;
         }
-        let Some(def) = RECIPES.furnace(self.world.block(at)).filter(|d| d.assembles) else { return };
+        let Some(def) = self.furnace_at(i, at).filter(|d| d.assembles) else { return };
         if recipe.as_ref().is_some_and(|n| !RECIPES.assembly.contains_key(n)) {
             return;
         }
-        let f = self.furnaces.entry(key(at)).or_default();
+        let mut f = self.furnace_held(i, at);
         if f.choice == recipe {
             return;
         }
         (f.choice, f.work, f.doing) = (recipe, 0.0, None);
+        self.alarms.touched(key(at));
         for k in 0..f.slots.len() {
             let Some(s) = f.slots[k] else { continue };
             if engine::furnace::INS.contains(&k) && f.takes(def, &RECIPES, s) {
@@ -38,6 +50,36 @@ impl Server {
             let left = items::give(&mut self.clients[i].slots, s);
             f.slots[k] = (left > 0).then_some(Stack { n: left, ..s });
             self.clients[i].inv_dirty |= left < s.n;
+        }
+        self.set_furnace(i, at, f);
+    }
+
+    /// The furnace client i names by `b`, one in the world or one aboard: what it can do, and what it holds now.
+    pub(super) fn furnace_at(&self, i: usize, b: Block) -> Option<&'static engine::recipes::FurnaceDef> {
+        match self.aboard_at(b, self.clients[i].phys.pos) {
+            Some((k, c)) => self.machine_aboard(k, c),
+            None => RECIPES.furnace(self.world.block(b)),
+        }
+    }
+
+    pub(super) fn furnace_held(&self, i: usize, b: Block) -> Furnace {
+        match self.aboard_at(b, self.clients[i].phys.pos) {
+            Some((k, c)) => self.ships[k].furnaces.iter().find(|x| x.0 == c).map(|x| &x.1),
+            None => self.furnaces.get(&key(b)),
+        }
+        .cloned()
+        .unwrap_or_default()
+    }
+
+    pub(super) fn set_furnace(&mut self, i: usize, b: Block, f: Furnace) {
+        if let Some((k, c)) = self.aboard_at(b, self.clients[i].phys.pos) {
+            let all = &mut self.ships[k].furnaces;
+            all.retain(|x| x.0 != c);
+            if !f.idle() {
+                all.push((c, f));
+            }
+        } else {
+            self.furnaces.insert(key(b), f);
         }
     }
 
@@ -123,8 +165,20 @@ impl Server {
         let c = &mut self.clients[i];
         if c.fire_said == 0 || self.tick >= c.fire_said + 3 * TICK_HZ as u64 {
             c.fire_said = self.tick.max(1);
-            c.link.send(ToClient::Chat(why.into()));
+            c.tell(Notice::told(Tone::Care, "fire", why));
         }
+    }
+
+    /// How fast the wired machine at `b` works for a magnet motor on one of its faces (a big one's on its interface): `GEARED`, or 1; looked at
+    /// again every second. More than one do no more.
+    pub(super) fn geared(&mut self, b: Block) -> f32 {
+        let k = key(b);
+        if let Some((_, by)) = self.gears.get(&k).filter(|g| self.tick < g.0 + TICK_HZ as u64) {
+            return *by;
+        }
+        let by = if engine::pipes::FACES.iter().any(|d| self.world.block(Block { pos: b.pos + *d, ..b }) == magnet_motor()) { GEARED } else { 1.0 };
+        self.gears.insert(k, (self.tick, by));
+        by
     }
 
     /// What the sun reaches in the solar furnace at `b` (`FurnaceDef::sun_share`; 0 in shadow), looked at again every second.
@@ -203,6 +257,8 @@ impl Server {
             };
             // (the catchers on one jet share what it throws)
             let share = if def.stands == Some(engine::recipes::Stands::Geyser) { self.catch_share(b, def.block) } else { 1.0 };
+            // (a shaft, the sun and a fire do no more for a motor beside them)
+            let geared = if (def.driven || def.powered) && burns.is_none() && self.elec.share(k) > 0.0 { self.geared(b) } else { 1.0 };
             // (a steel boiler's heat is its pressure: ADR 0402)
             let pressed = self.pressed(b, def);
             let def = pressed.as_ref().unwrap_or(def);
@@ -215,11 +271,14 @@ impl Server {
             let water = |f: &engine::furnace::Furnace| f.slots.iter().flatten().filter(|s| ITEMS.get(s.item).and_then(|d| d.full.as_ref()).is_some_and(|w| w.0 == "water")).map(|s| s.payload as i64).sum::<i64>();
             let before = water(f);
             let fuel = f.slots[engine::furnace::FUEL];
-            let moved = f.step(def, &RECIPES, dt * share, drive);
+            let moved = f.step(def, &RECIPES, dt * share * geared, drive);
             let burnt = burnt(fuel, f.slots[engine::furnace::FUEL]);
             let (lit, smoke) = (fuel_burnt(&burnt), smoke_of(&burnt));
             self.removed += before - water(f);
             self.factory.note(self.tick, k, &moved);
+            if !def.generates && !def.open && !engine::boiler::formed(def.block) {
+                self.alarms.made(self.tick, k, &moved);
+            }
             for (item, d) in moved {
                 *self.item_made.entry(item).or_default() += d;
                 if let Some(w) = self.worked.as_mut().filter(|_| d > 0) {
@@ -253,7 +312,7 @@ impl Server {
                 (self.clients[i].furnace, self.clients[i].sent_furnace) = (None, None);
                 continue;
             }
-            let f = self.furnaces.get(&key(b)).cloned().unwrap_or_default();
+            let f = self.furnace_held(i, b);
             let c = &mut self.clients[i];
             if c.sent_furnace.as_ref() != Some(&f) {
                 c.link.send(ToClient::Furnace { at: b, f: f.clone() });

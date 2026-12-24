@@ -1,4 +1,5 @@
 //! Server: the item ledger, the water and sky sent to players, the bucket and shape checks.
+use engine::notice::{Notice, Tone};
 use super::*;
 
 /// The units of water a stack holds: a bucket's of water (`Items::held_fluid`), else none.
@@ -66,7 +67,7 @@ impl Server {
         let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values()).chain(self.ships.iter().flat_map(|s| s.cargo())).chain(self.yard_cargo());
         let loose = self.world.rigid.list.iter().filter_map(|b| b.loose.map(|l| l.stack)).chain(self.world.belts.stacks()).chain(self.bots.stacks());
         let kind = engine::fluids::FLUIDS.now().kind(fluid);
-        slots.flatten().flatten().copied().chain(loose).filter_map(|st| ITEMS.held_fluid(st)).filter(|h| Some(h.0) == kind).map(|h| h.1).sum()
+        slots.flatten().flatten().copied().chain(loose).filter(|st| !engine::signs::is_text(st)).filter_map(|st| ITEMS.held_fluid(st)).filter(|h| Some(h.0) == kind).map(|h| h.1).sum()
     }
 
     /// The items' conservation law (ADR 0074, fundamentals 4.8): each item whose count over every player and
@@ -415,6 +416,7 @@ impl Server {
         let body = self.world.bodies.get(at.body as usize);
         // a gas body holds no water (step 6a): it would sink through its air cells for ever
         let inside = body.is_some_and(|b| !b.gas && at.face < 6 && (0..b.n).contains(&at.pos.x) && (0..b.n).contains(&at.pos.y) && (0..b.layers).contains(&at.pos.z));
+        let inside = inside && self.avatar_reaches(i, at);
         let feet = DVec3::from_array(self.clients[i].player.pos);
         // (a steel boiler's own water store, bugs/2026-12-12: pouring a full water bucket at its casing fills its
         // formed intake tank at once and gives the empty bucket straight back; no pipe or falling pour needed)
@@ -499,7 +501,7 @@ impl Server {
                     *self.item_made.entry(st.item).or_default() -= 1;
                     *self.matter_out.entry("melted").or_default() += engine::recipes::mass(st.item);
                     self.removed += water_in(&st);
-                    c.link.send(ToClient::Chat(format!("the {} melted in the {}", ITEMS.name(empty), f.name)));
+                    c.tell(Notice::new(Tone::Bad, "bucket", format!("The {} melted", ITEMS.name(empty)), format!("The {} is too hot for it", f.name)));
                     return false;
                 }
                 // a part full bucket of another fluid takes none of this one

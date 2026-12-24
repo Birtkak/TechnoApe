@@ -81,6 +81,9 @@ impl LiftOff {
                 Some(("count.tick", if left <= LIT_S { 1.5 } else { 1.0 }))
             }
             Told::Stopped { body, why } => {
+                // (a lift-off refused before any count: what is in the way, not that a count stopped)
+                let ran = matches!(&self.shown, Some((b, Shown::Count(_), t)) if *b == body && now.saturating_duration_since(*t).as_secs_f32() < COUNT_S);
+                let why = if ran { format!("Countdown stopped: {why}") } else { format!("Not ready. {why}") };
                 self.shown = Some((body, Shown::Stopped(why), now));
                 Some(("count.stop", 1.0))
             }
@@ -117,7 +120,7 @@ impl LiftOff {
             Shown::Stopped(why) if t < STOP_S => {
                 let c = |c: [f32; 4]| [c[0], c[1], c[2], (STOP_S - t).min(1.0)];
                 centred(p, p.h * 0.3 - 20.0, "HOLD", c(RED), 5.0);
-                centred(p, p.h * 0.3 + 40.0, &format!("Countdown stopped: {why}"), c(WHITE), 2.0);
+                centred(p, p.h * 0.3 + 40.0, why, c(WHITE), 2.0);
             }
             Shown::Off(line) if t < OFF_S => {
                 let c = |c: [f32; 4]| [c[0], c[1], c[2], (OFF_S - t).min(1.0)];
@@ -236,6 +239,7 @@ mod tests {
         assert_eq!(l.lit(4, t + Duration::from_secs(9)), 0.0, "out of hearing of how it ended");
         l.told(Told::Stopped { body: 4, why: "x".into() }, t);
         assert_eq!(l.lit(4, t), 0.0);
+        assert_eq!(l.shown.as_ref().unwrap().1, Shown::Stopped("Not ready. x".into()), "its count was long over");
     }
 
     /// Whatever the list and the news say, it is drawn on the screen, at the smallest one too.

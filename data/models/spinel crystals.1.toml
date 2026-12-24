@@ -1,0 +1,80 @@
+# spinel crystals.1 (a draft of Claude's, listed in data/drafts.txt; drawn by tools/cave-models.py), painted boxes at 32 px a metre:
+# another cluster of spinel
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.838, 0.586, 13.674]
+size = [5, 10, 5]
+turn = [4.355, 62.786, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [15.25, 10.168, 14.885]
+size = [3, 3, 3]
+turn = [4.355, 62.786, 0.0]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [18.378, -0.224, 9.975]
+size = [4, 8, 4]
+turn = [37.448, 132.596, 0.0]
+uv = [20, 0]
+
+[[part.boxes]]
+at = [21.661, 6.325, 8.876]
+size = [2, 3, 2]
+turn = [37.448, 132.596, 0.0]
+uv = [108, 0]
+
+[[part.boxes]]
+at = [13.478, 0.363, 9.459]
+size = [3, 7, 3]
+turn = [21.21, 191.457, 0.0]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [14.148, 6.651, 8.828]
+size = [1, 3, 1]
+turn = [21.21, 191.457, 0.0]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [8.293, -0.938, 13.679]
+size = [4, 5, 4]
+turn = [67.38, 266.783, 0.0]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [5.975, 1.446, 14.493]
+size = [2, 3, 2]
+turn = [67.38, 266.783, 0.0]
+uv = [108, 0]
+
+[[part.boxes]]
+at = [12.706, -0.313, 18.07]
+size = [4, 4, 4]
+turn = [57.079, 342.367, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [12.918, 1.872, 21.55]
+size = [2, 3, 2]
+turn = [57.079, 342.367, 0.0]
+uv = [108, 0]
+
+[[part.boxes]]
+at = [17.862, 0.23, 15.625]
+size = [4, 7, 4]
+turn = [26.588, 427.188, 0.0]
+uv = [36, 0]
+
+[[part.boxes]]
+at = [20.76, 6.343, 17.423]
+size = [2, 3, 2]
+turn = [26.588, 427.188, 0.0]
+uv = [108, 0]

@@ -36,7 +36,9 @@ pub const ENCELADUS: Crust = Crust {
 };
 pub const TETHYS: Crust = Crust { name: "tethys", body: "Tethys", version: 731, kinds: &[("tethys plain", [214, 212, 206]), ("odysseus floor", [226, 226, 222]), ("ithaca chasma", [188, 190, 194])], provinces: &[], province: plain, bake: tethys };
 pub const DIONE: Crust = Crust { name: "dione", body: "Dione", version: 741, kinds: &[("dione plain", [178, 176, 174]), ("dione dark plain", [140, 136, 132]), ("bright cliffs", [236, 242, 248])], provinces: &[], province: plain, bake: dione };
-pub const RHEA: Crust = Crust { name: "rhea", body: "Rhea", version: 751, kinds: &[("rhea plain", [168, 164, 160]), ("rhea old basin", [184, 180, 174]), ("rhea bright rays", [232, 236, 240])], provinces: &[], province: plain, bake: rhea };
+pub const RHEA: Crust = Crust { name: "rhea", body: "Rhea", version: 752, kinds: &[("rhea plain", [168, 164, 160]), ("rhea old basin", [184, 180, 174]), ("rhea bright rays", [232, 236, 240])], provinces: &[], province: plain, bake: rhea };
+/// Rhea's maps before `world::LANDMARKS`: without her cliffs and the blue splashes.
+pub const RHEA_BEFORE: u32 = 751;
 pub const IAPETUS: Crust = Crust { name: "iapetus", body: "Iapetus", version: 761, kinds: &[("iapetus bright ice", [222, 216, 206]), ("iapetus dark ground", [62, 48, 38]), ("equator wall", [96, 78, 64])], provinces: &[], province: plain, bake: iapetus };
 
 /// A crater wide for its moon: `half` rad to its rim, its floor `deep` m down and pushed out again by `bulge` m, its `rim` and the
@@ -98,6 +100,24 @@ fn tethys(o: &Order) -> Map {
     w.finish(TETHYS.version)
 }
 
+/// A cliff along `line`, a drop of `drop` m to its one side, where the ground comes back up slowly over `back_m` m; its face is of `kind`.
+fn scarp(w: &mut Work, line: &Line, drop: f64, back_m: f64, kind: u8) {
+    let bend = luna::noise(w.seed, 0x322, 1.0 / 140.0, 3);
+    let r = w.r;
+    w.each(|d, h, k| {
+        let Some((side, along)) = line.at(d, 1.2 * back_m / r) else { return };
+        let ends = smooth(0.0, 0.25, along) * smooth(1.0, 0.75, along);
+        // metres to the low side of the cliff's foot; behind its edge the ground comes back up slowly
+        let u = side * r + 30.0 * at(&bend, d * r);
+        let fall = smooth(-11.0, 5.0, u) * (1.0 - smooth(0.15 * back_m, back_m, u));
+        // (where cliffs cross, the lower ground gives less: never as deep as the clamp)
+        *h -= (drop * ends * fall * smooth(-50.0, 0.0, *h as f64)) as f32;
+        if ends > 0.2 && (-12.0..9.0).contains(&u) {
+            *k = kind;
+        }
+    });
+}
+
 fn dione(o: &Order) -> Map {
     let mut w = Work::new(o, DIONE.version, 42.0, 12.0);
     w.craters(0.9 * o.age, (8.0, 0.2), 0.0, 0.0, None);
@@ -110,32 +130,20 @@ fn dione(o: &Order) -> Map {
             *k = 1;
         }
     });
-    let bend = luna::noise(o.seed, 0x322, 1.0 / 140.0, 3);
     for k in 0..15 {
         let from = (back + w.rng.dir() * 0.75).normalize();
         // (most run about north and south, some across them)
         let way = if k % 4 == 3 { from.cross(DVec3::Z) } else { DVec3::Z + w.rng.dir() * 0.5 };
         let line = Line::new(from, way, w.rng.range(0.6, 1.5));
         let (drop, back_m) = (w.rng.range(24.0, 52.0), w.rng.range(90.0, 170.0));
-        w.each(|d, h, k| {
-            let Some((side, along)) = line.at(d, 1.2 * back_m / r) else { return };
-            let ends = smooth(0.0, 0.25, along) * smooth(1.0, 0.75, along);
-            // metres to the low side of the cliff's foot; behind its edge the ground comes back up slowly
-            let u = side * r + 30.0 * at(&bend, d * r);
-            let fall = smooth(-11.0, 5.0, u) * (1.0 - smooth(0.15 * back_m, back_m, u));
-            // (where cliffs cross, the lower ground gives less: never as deep as the clamp)
-            *h -= (drop * ends * fall * smooth(-50.0, 0.0, *h as f64)) as f32;
-            if ends > 0.2 && (-12.0..9.0).contains(&u) {
-                *k = 2;
-            }
-        });
+        scarp(&mut w, &line, drop, back_m, 2);
     }
     w.craters(0.07 * o.age, (8.0, 0.06), 0.0, 0.0, None);
     w.finish(DIONE.version)
 }
 
 fn rhea(o: &Order) -> Map {
-    let mut w = Work::new(o, RHEA.version, 44.0, 14.0);
+    let mut w = Work::new(o, RHEA_BEFORE, 44.0, 14.0);
     let r = w.r;
     for (c, d) in [(DVec3::new(0.3, -0.75, 0.58), 0.5), (DVec3::new(-0.6, -0.7, 0.4), 0.62)] {
         let c = c.normalize();
@@ -149,7 +157,25 @@ fn rhea(o: &Order) -> Map {
     w.land.stamp(&mut Crater::new(c, d, 1.0, false, false), &[], false);
     w.rays(c, 0.5 * d, 2);
     w.rays(c, 0.62 * d, 2);
-    w.finish(RHEA.version)
+    if o.version > RHEA_BEFORE {
+        // the side that looks back: bright cliffs in a few long bands, as on Dione
+        let back = DVec3::new(0.25, -0.95, -0.1).normalize();
+        for _ in 0..7 {
+            let from = (back + w.rng.dir() * 0.6).normalize();
+            let line = Line::new(from, DVec3::Z + w.rng.dir() * 0.45, w.rng.range(0.6, 1.3));
+            let (drop, behind) = (w.rng.range(22.0, 44.0), w.rng.range(110.0, 190.0));
+            scarp(&mut w, &line, drop, behind, 2);
+        }
+        // the splashes: where bits of an old ring came down, a line of patches of bared blue ice along the equator
+        for k in 0..46 {
+            let a = TAU * (k as f64 + w.rng.range(-0.4, 0.4)) / 46.0;
+            let c = DVec3::new(a.cos_same(), a.sin_same(), w.rng.range(-0.02, 0.02)).normalize();
+            let wide = w.rng.range(9.0, 26.0);
+            w.land.stamp(&mut Crater::new(c, wide, 0.9, false, false), &[], false);
+            w.rays(c, 0.32 * wide, 2);
+        }
+    }
+    w.finish(o.version)
 }
 
 fn iapetus(o: &Order) -> Map {
@@ -293,7 +319,7 @@ mod tests {
     fn each_moon_has_its_landmark() {
         for seed in [1, 2] {
             for (c, n) in [(&MIMAS, 768), (&ENCELADUS, 960), (&TETHYS, 1536), (&DIONE, 1600), (&RHEA, 2176), (&IAPETUS, 2112)] {
-                let m = (c.bake)(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Ice], seed, n, age: 1.0, high: 0.0 });
+                let m = (c.bake)(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Ice], seed, n, age: 1.0, high: 0.0, version: c.version });
                 let share: Vec<f64> = (0..c.kinds.len()).map(|k| m.biome.iter().filter(|&&b| b == first(c.version) + k as u8).count() as f64 / m.biome.len() as f64).collect();
                 let of = |k: u8| m.h.iter().zip(&m.biome).filter(|h| *h.1 == first(c.version) + k).map(|h| *h.0 as f64).collect::<Vec<_>>();
                 let mean = |k: u8| of(k).iter().sum::<f64>() / of(k).len() as f64;

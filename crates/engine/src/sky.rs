@@ -182,6 +182,13 @@ impl Sky {
         let rot = if tilt == 0.0 { rot } else { turn_x(-tilt) * rot };
         Pose { centre: -DVec3::new(a.cos_same(), a.sin_same(), 0.0) * dist, rot }
     }
+    /// How a moon with a `day` of its own (seconds; under 0: the other way) is turned at `t`: about the ecliptic's north, or tumbling: about
+    /// an axis that leans `tumble[0]` radians and goes round in `tumble[1]` seconds.
+    pub fn free(&self, day: f64, tumble: Option<[f64; 2]>, t: f64) -> DQuat {
+        let t = t.rem_euclid(self.repeat);
+        let spin = turn_z(TAU * t / day);
+        tumble.map_or(spin, |[lean, round]| turn_z(TAU * t / round) * turn_x(lean) * spin)
+    }
     /// The share of the sun's disc the moon hides, seen from inertial point p: 0 none, 1 total.
     pub fn eclipse(&self, t: f64, p: DVec3) -> f64 {
         self.covered(t, p, self.moon(t).centre, self.moon_radius)
