@@ -2614,8 +2614,8 @@ fn a_far_tile_keeps_the_water_river_quads_asks() {
             assert!(kept.is_none() || level <= 6, "{key:?}: none asks past level 6");
             for k in 0..P * P {
                 let (i, j) = (x * CS + (k % P) as i32 - 1, y * CS + (k / P) as i32 - 1);
-                let want = if (0..nl).contains(&i) && (0..nl).contains(&j) { b.water_at(face as u8, i * s + s / 2, j * s + s / 2) } else { None };
-                let want = want.filter(|w| w.1 != crate::liquid::SEA && level <= 6).map(|w| w.0);
+                let want = if (0..nl).contains(&i) && (0..nl).contains(&j) { b.land_water(face as u8, i * s + s / 2, j * s + s / 2) } else { None };
+                let want = want.filter(|_| level <= 6).map(|w| w.0);
                 assert_eq!(kept.as_ref().and_then(|l| l[k]), want, "{key:?}: the water over {i},{j}");
                 wet += want.is_some() as u32;
             }
