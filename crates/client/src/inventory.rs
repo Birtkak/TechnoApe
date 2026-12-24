@@ -1758,7 +1758,11 @@ impl App {
     /// The workbench or furnace open is gone or out of reach: its screen closes (the server puts the cells away too).
     pub(crate) fn bench_left(&self) -> bool {
         if let Some(p) = self.store {
-            return store_left(p, self.me.pos);
+            // (one aboard goes with its ship, and with the ship landed it is shut)
+            return match self.store_aboard {
+                Some((id, _)) => self.world.rigid.get(id).is_none_or(|b| store_left(b.to_world(p), self.me.pos)),
+                None => store_left(p, self.me.pos),
+            };
         }
         self.open_block().is_some_and(|b| BLOCKS.get(self.world.block(b)).is_none_or(|d| d.window.is_none()) && !self.ore_cart_at(b) || self.world.block_centre(b).distance(self.me.pos) > items::BENCH_REACH)
     }
@@ -1794,7 +1798,7 @@ impl App {
             return;
         }
         let Some((b, held)) = self.chest.clone().filter(|_| self.lifted.is_none() && self.inv_drag.is_none()) else { return };
-        for (a, k, n) in items::sort_moves_in(&held, (engine::robots::asks(self.world.block(b))..held.len()).collect()) {
+        for (a, k, n) in items::sort_moves_in(&held, (engine::robots::asks(self.store_block(b))..held.len()).collect()) {
             self.send_items((Holder::Chest(b), a as u16), (Holder::Chest(b), k as u16), n);
         }
     }
@@ -1804,7 +1808,7 @@ impl App {
     pub(crate) fn quick_stack(&mut self) {
         let Some((b, held)) = self.chest.clone().filter(|_| self.lifted.is_none() && self.inv_drag.is_none()) else { return };
         // (never into what a request chest asks for)
-        let asks = engine::robots::asks(self.world.block(b));
+        let asks = engine::robots::asks(self.store_block(b));
         let moves = items::stack_moves(&self.inv, &held[asks..]);
         if !moves.is_empty() {
             self.audio.play("ui.put", None, 1.0, 1.0, false);
@@ -2307,7 +2311,7 @@ impl App {
                 } else {
                     let n = if h == Holder::Grid && right { 1 } else if right { st.n.div_ceil(2) } else { st.n };
                     // (what a request chest asks for is no stack of its own to take)
-                    let asks = if let Holder::Chest(b) = h { engine::robots::asks(self.world.block(b)) } else { 0 };
+                    let asks = if let Holder::Chest(b) = h { engine::robots::asks(self.store_block(b)) } else { 0 };
                     let to = rests(h, i, &self.inv).filter(|_| i as usize >= asks);
                     if let Some(k) = to {
                         self.send_items((h, i), (Holder::Ape, k as u16), n);
@@ -2449,7 +2453,7 @@ impl App {
         // a chest open: from the ape's own slots into it, the first of the same item with room, else the first empty
         if let (Holder::Ape, Some((b, c))) = (h, self.chest.as_ref()) {
             let room = |k: &usize| c[*k].is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n < ITEMS.stack(t.item));
-            let asks = engine::robots::asks(self.world.block(*b));
+            let asks = engine::robots::asks(self.store_block(*b));
             return (asks..c.len()).find(room).or_else(|| (asks..c.len()).find(|k| c[*k].is_none())).map(|k| (Holder::Chest(*b), k as u16));
         }
         // clothes go onto their part, a pack or steam gear on the back, when it is bare (ADR 0298), on the screens that show it
@@ -2571,6 +2575,7 @@ impl App {
         let title = match self.screen() {
             Screen::Creative => "CREATIVE".to_string(),
             Screen::Inventory => "INVENTORY".to_string(),
+            _ if self.store_aboard.is_some() => self.store_aboard.and_then(|a| BLOCKS.get(a.1)).map_or("CHEST".into(), |d| d.name.to_uppercase()),
             _ if self.store.is_some() => "YARD STORE".to_string(),
             _ => self.open_block().and_then(|b| BLOCKS.get(self.world.block(b))).map_or("BLOCK".into(), |d| d.name.to_uppercase()),
         };

@@ -617,16 +617,21 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   drawing of the ship from behind and from the side, with an arrow for every engine and a yellow mark at the middle of its weight.
   In flight jump climbs, the down key sinks and lands, forward, back and the sides fly it
   the way you look; let go and it hovers. Over 1,500 m the air has ended and it flies free: a push goes on until you brake (back), and with enough
-  speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. **X matches speed**: look at another ship or
+  speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. A dotted line in the sky shows where you go with the engines off: green stays up, amber and red comes down, a cross where. **V turns the ship by hand**: W and S tip its top
+  forward and back, A and D sideways, Q and E roll it, Space burns along the way its engines point and the crouch key burns gently; let go it stays so. A ball at the
+  bottom shows sky, ground and the directions of the flight, and 1 to 7 have the computer hold one: still, prograde, retrograde, radial out and in, normal and
+  antinormal. Under 60 m, or falling too fast to stop in time, the computer flies it again; V, X or a trip hands it back too. A ship that strikes the ground at 15 m/s or more breaks where it is weakest, more pieces the faster, with a bang,
+  dust and a crater (a few metres, 16 m at the most); the pieces lie there as blocks, its cargo round them, its propellant is gone. **X matches speed**: look at another ship or
   the station (within 3 km) and the ship goes as that goes, look anywhere else and it stands still over the ground; X again, or a new push on the stick, lets go. Under 300 m
   the landing view at the right shows the ground under the ship from straight above, its footprint green where it stands even and red where it does not.
   Engines count where they stand: a ship whose weight is far off its engines handles slower (never less than half, and it never tips over), and without `side thruster`s it brakes and
   slides by leaning only. A side thruster (2 from the rocket works) pushes away from its nozzle, which faces you as you place it; put one on every side. **The map key (M) opens the map in its Travel view**: beside the station and every world
   stands how long it takes or what is missing; a click on one gives its card with `Fly here`, and the ship flies there and lands by itself (Luna 5 minutes, Venus 15,
-  Mars 20). It says how many canisters to take along for the way back. `Call it off` on the same world gives you the helm back, `Fly here` on the world you are over lands it. A click on the ground there picks a landing spot, on this world or another: zoom in, click, `Land here`; it comes
+  Mars 20). It says how many canisters to take along for the way back. `Call it off` on the same world gives you the helm back, `Fly here` on the world you are over lands it. A click on the ground there picks a landing spot, on this world or another: zoom in, click, `Land here`, which says first how long it takes or what is missing; it comes
   down on the nearest even ground, shown green (home, waypoints and other ships have `Land here` on their cards too). The strip at the top
-  says what the ship is doing, the time left and the fuel, and warns when something is wrong. (1 to 9 pick a world without the screen, Terra first.) Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). The place button on the cockpit gets you up: walk about in
-  flight; with nobody at the helm it lands itself. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks
+  says what the ship is doing, the time left and the fuel, and warns when something is wrong. (1 to 9 pick a world without the screen, Terra first.) Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). The place button on the cockpit gets you up, and between two
+  worlds the crouch key too: walk about in flight, open the chests and use the workbench aboard, and see at the top how long yet. With nobody at the helm it lands itself, but in an
+  orbit that stays it goes on round while anyone is aboard. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks
   ahead of you, filled when you sit down. Off-screen: `acts="1:say:/playmode creative,2:say:/structure ship"`. Check: `cargo test -p server tests::ships`,
   `cargo test -p engine ship::`.
   A `fuel loader` against the edge of the launch pad (level with it, or on the ground beside a pad laid flush) fills every tank over that pad by itself, four

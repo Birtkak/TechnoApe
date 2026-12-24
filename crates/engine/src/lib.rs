@@ -17,11 +17,13 @@ macro_rules! println {
 
 pub mod airship;
 pub mod atmos;
+pub mod attitude;
 pub mod bake;
 pub mod balloon;
 pub mod prof;
 pub mod biomes;
 pub mod blocks;
+pub mod breakup;
 pub mod bodies;
 pub mod belt;
 pub mod boiler;

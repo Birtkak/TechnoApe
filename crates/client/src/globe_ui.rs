@@ -411,9 +411,7 @@ impl App {
         if self.globe.picked.is_none() && self.globe.page == View::Travel && !double {
             let b = self.globe.body;
             if let Some(d) = self.globe.pick(b, &self.globe.view, at.0 as f64, at.1 as f64).filter(|d| self.globe_charted(b, *d)) {
-                if self.site_pick(b, d) {
-                    self.globe.picked = Some(Pick::Site);
-                }
+                self.site_pick(b, d);
             }
         }
         // (a double click on anything but a waypoint makes none over it)
@@ -615,19 +613,14 @@ impl App {
         let far = |body: usize, rel: DVec3| self.far_from(body, rel).map_or(String::new(), |m| format!("{} away", nav::far_text(m)));
         let act = |a: Act, s: &str| (a, s.to_string());
         // (at a ship's helm a place has a key that lands there)
-        let land = |b: usize| if g.page == View::Travel { self.site_way(b).1 } else { Vec::new() };
+        let land = |b: usize| if g.page == View::Travel && self.site_key(b) { vec![act(Act::Land, "Land here")] } else { Vec::new() };
         match g.picked {
             None if self.goes_places() && g.page == View::Travel => Some(Card { title: "Where to?".into(), lines: self.globe_busy().unwrap_or(vec![line(Sign::Bare, "Pick a world", WHITE)]), ..Default::default() }),
             None | Some(Pick::You) => None,
             Some(Pick::Site) => {
                 let (b, rel) = self.site_spot()?;
-                let (mut lines, mut acts) = self.site_way(b);
-                if self.site_bound() {
-                    lines = vec![line(Sign::Do, "On the way", hud::CYAN)];
-                    acts = vec![(Act::Stop, "Call it off".into())];
-                } else if lines.is_empty() {
-                    lines.push(line(Sign::Do, far(b, rel), GREY));
-                }
+                let (mut lines, acts) = self.site_way();
+                lines.push(line(Sign::Do, far(b, rel), GREY));
                 lines.extend(self.site_line());
                 Some(Card { title: format!("{} on {}", crate::site::NAME, w.bodies[b].name), lines, acts, pic: None })
             }
@@ -795,7 +788,6 @@ impl App {
         let picked = self.globe.picked;
         match (a, picked) {
             (Act::Fly(_) | Act::Stop, _) => {
-                self.globe.site = None;
                 self.link.send(ToServer::Bound(if let Act::Fly(to) = a { Some(to) } else { None }));
                 self.set_menu(None);
             }

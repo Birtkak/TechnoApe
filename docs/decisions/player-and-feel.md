@@ -1157,11 +1157,14 @@ world the ship is at or another; home, a waypoint and a standing ship have the s
 - **The ship comes down on the nearest even ground**, looked for within 48 m of the click (`engine::site`): nobody can click a level square metre from
   orbit. The map looks as the server does and shows the place found as a disc as wide as the hull turned any way, green, amber on water, red with how
   uneven it is. Where nothing is even it lands where it was told to. On a world whose ground is not in yet the look is done on arrival.
-- **The trip is the autopilot's own**; then a hop goes round to the place and straight down (`server::sites`). A hop costs what throwing the ship
-  there takes, and braking it again where there is no air. Without the fuel for it the ship lands where it is and says so.
+- **The flight is `ships::bound_at`** (bodies-and-orbits.md, "A ship lands on the place its pilot picked"); `server::sites` moves its place to the even
+  ground once that land is in, before the hop turns there. The search counts its work, not its time, so it is the same on every server.
+- **The map says what it takes before the ship goes**: minutes, or "Too little fuel" with what is missing and no key, asked of the server with the same message
+  (`ToServer::Land`, `go` false). The map closes once the server has the ship on its way.
+- The place the ship flies to is the server's word (`ToClient::Site`) and stays on the map, cyan, also for a pilot who comes back.
 - Only land on the player's own map can be picked in survival, as with waypoints.
-- Another place can be picked on the way. A hand on the stick, another trip or calling it off drops it. A save does not keep it (a limit, not a choice).
-- `ToServer::Land`, PROTOCOL 0x7A_0036. Claude's picks, not judged yet: 48 m, the hop's 20 to 100 s.
+- On the way between two worlds or on the hop nothing can be changed, as with any trip. A hand on the stick, another trip or calling it off drops the place.
+- PROTOCOL 0x7A_0038. Claude's pick, not judged yet: 48 m.
 
 ## Interface scale Auto, clearer words and UI sounds [0274, 2026-11-28]
 The developer: "text can be a small bit bigger", "add GUI scale setting like in minecraft", "make gui scale auto by

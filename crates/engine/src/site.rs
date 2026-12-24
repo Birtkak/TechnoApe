@@ -4,13 +4,14 @@ use crate::landing::{spot, top, Spot, Top};
 use crate::world::World;
 use glam::{DVec3, IVec2};
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
 
 /// How far from the place picked even ground is looked for, m, and how far apart the places looked at are.
 pub const ROUND: i32 = 48;
 const STEP: i32 = 2;
 /// The room left round a hull, m: it comes down turned any way.
 const ROOM: f64 = 1.0;
+/// What a look at a new column counts for of `Search::step`'s work, one seen before being 1; a new one takes some 5 us.
+pub const NEW: usize = 16;
 /// The widest hull a place is looked for, as the distance from its middle, m.
 pub const WIDEST: f64 = 64.0;
 
@@ -26,6 +27,15 @@ fn disc(reach: f64) -> Vec<IVec2> {
 /// How far from its middle a hull of `dims` cells stands out sideways, however it is turned, m.
 pub fn reach(dims: glam::IVec3) -> f64 {
     dims.truncate().as_dvec2().length() / 2.0
+}
+
+/// What a ship's pilot is told of landing places (`net::ToClient::Site`).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum Told {
+    /// Where the ship flown comes down: the body, and the way there from its middle; none: under where its way ends.
+    Aim(Option<(u16, [f64; 3])>),
+    /// What the way to the place asked about takes, or why the ship cannot go there.
+    Way([f64; 3], crate::ship::Way),
 }
 
 /// A look round a place on body `body` for ground even enough for a hull.
@@ -74,9 +84,10 @@ impl Search {
         self.found
     }
 
-    /// Looks on for `budget`, on a body whose ground is in; the answer once it has one.
-    pub fn step(&mut self, world: &World, budget: Duration) -> Option<(DVec3, Spot)> {
-        let t0 = Instant::now();
+    /// Looks on for `work` (`NEW`; by count, not by the clock, so a recorded server finds the same place on the same tick), on a body whose ground is in;
+    /// the answer once it has one.
+    pub fn step(&mut self, world: &World, work: usize) -> Option<(DVec3, Spot)> {
+        let mut done = 0;
         while self.found.is_none() {
             let Some(&c) = self.left.last() else {
                 // (nothing even round here)
@@ -86,8 +97,12 @@ impl Search {
             while self.at < self.foot.len() {
                 let k = c + self.foot[self.at];
                 let t = match self.tops.get(&k) {
-                    Some(t) => *t,
+                    Some(t) => {
+                        done += 1;
+                        *t
+                    }
                     None => {
+                        done += NEW;
                         let d = self.way(world, k);
                         let b = &world.bodies[self.body];
                         // (from over the clouds: nothing built stands higher)
@@ -102,7 +117,7 @@ impl Search {
                 if self.first.is_some() && self.at % 8 == 0 && spot(self.seen.iter().copied()) != Spot::Even {
                     break;
                 }
-                if t0.elapsed() > budget {
+                if done > work {
                     return None;
                 }
             }
@@ -124,6 +139,7 @@ mod tests {
     use crate::blocks::BLOCKS;
     use crate::world::Block;
     use glam::IVec3;
+    use std::time::Instant;
 
     /// A level floor of 41 m a side far over the ground, its middle a direction from the body's: and `at` its cells.
     fn floor(w: &mut World) -> (DVec3, impl Fn(i32, i32, i32) -> Block) {
@@ -139,7 +155,7 @@ mod tests {
     }
 
     fn look(w: &World, dir: DVec3, reach: f64) -> (DVec3, Spot) {
-        Search::new(0, dir, reach).step(w, Duration::from_secs(60)).expect("it looks until it knows")
+        Search::new(0, dir, reach).step(w, usize::MAX).expect("it looks until it knows")
     }
 
     /// On a level floor the place is the one picked; with a tower on it the ship stands beside the tower, as near as its hull has room; and what a
@@ -159,7 +175,7 @@ mod tests {
         assert!(s == Spot::Even && (4.0..8.0).contains(&m), "{s:?} {m}");
         let mut slow = Search::new(0, dir, 4.0);
         let mut n = 0;
-        while slow.step(&w, Duration::ZERO).is_none() {
+        while slow.step(&w, 0).is_none() {
             n += 1;
             assert!(n < 1_000_000);
         }
@@ -193,7 +209,7 @@ mod tests {
             let dir = DVec3::new(a.cos(), a.sin(), (a * 0.7).sin()).normalize();
             let t = Instant::now();
             let mut s = Search::new(0, dir, 12.0);
-            let f = s.step(&w, Duration::from_secs(99)).unwrap();
+            let f = s.step(&w, usize::MAX).unwrap();
             println!("{:?}, {:.0} m off, {} columns, {:.1} ms", f.1, f.0.distance(dir) * w.bodies[0].radius, s.tops.len(), t.elapsed().as_secs_f64() * 1000.0);
         }
     }

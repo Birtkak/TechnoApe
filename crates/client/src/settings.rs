@@ -257,6 +257,7 @@ acts! {
     Map "map" "Globe map" k(KeyCode::KeyM), "map" "";
     Factory "factory" "Map: the factory" k(KeyCode::KeyP), "factory" "";
     Match "match_speed" "Match speed (flying a ship)" k(KeyCode::KeyX), "match" "";
+    Manual "manual_flight" "Manual flight (flying a ship)" k(KeyCode::KeyV), "manual" "";
     Journal "journal" "Journal" k(KeyCode::KeyJ), "journal" "";
     Guide "guide" "Ponder guide (on a thing)" k(KeyCode::KeyG), "" "";
     Recipes "recipes" "Item's recipes (inventory)" k(KeyCode::KeyR), "" "";
@@ -307,7 +308,7 @@ pub enum Row {
 
 /// The keys page's groups, in order (bugs/2026-11-11_13-13-42); every action is in one.
 const KEY_GROUPS: &[(&str, &[Act])] = &[
-    ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight, Act::Match]),
+    ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight, Act::Match, Act::Manual]),
     ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Inventory, Act::Pick, Act::Drop, Act::Offhand]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Marks, Act::Map, Act::Factory, Act::Journal, Act::Guide, Act::Overlay, Act::GasView, Act::Person]),
@@ -1056,7 +1057,7 @@ mod tests {
     fn there_is_no_bucket_tool_key() {
         assert!(ACTS.iter().all(|a| a.key != "bucket" && a.press != "v"));
         let s = Settings::default();
-        assert_eq!(s.acts_of(Bind::Key(KeyCode::KeyV)).count(), 0, "V is free");
+        assert_eq!(s.acts_of(Bind::Key(KeyCode::KeyV)).collect::<Vec<_>>(), [Act::Manual], "V turns a ship by hand, nothing else");
     }
 
     /// Sprint (ADR 0118): held on Left Ctrl, in the moving group, rebound and kept in the file like any action.

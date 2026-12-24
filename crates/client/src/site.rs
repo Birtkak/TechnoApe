@@ -1,13 +1,14 @@
 //! The place a ship is to land, picked on the map ([draft], the developer, 2026-12-23): a click on the ground in the Travel view at a ship's helm. The
-//! nearest even ground is looked for there (`engine::site`, as the server does), shown as wide as the ship, and the card has the key that
-//! flies there.
+//! nearest even ground is looked for there (`engine::site`, as the server does), shown as wide as the ship, and the card says what the way takes
+//! (the server's word) and has the key that flies there. The place it then flies to is the server's, and stays on the map.
 use crate::app::App;
 use crate::hud::{self, Paint};
-use crate::places::{line, Act, Line, Pick, Sign, View, AMBER, GREEN, GREY, RED};
+use crate::menu::Menu;
+use crate::places::{self, line, Act, Line, Pick, Sign, View, AMBER, GREEN, GREY, RED};
 use engine::landing::Spot;
 use engine::net::ToServer;
-use engine::ship::{Dock, Goal};
-use engine::site::{self, Search};
+use engine::ship::{Can, Way};
+use engine::site::{self, Search, Told};
 use glam::DVec3;
 use std::time::{Duration, Instant};
 
@@ -15,7 +16,7 @@ use std::time::{Duration, Instant};
 const BUDGET: Duration = Duration::from_millis(2);
 pub(crate) const NAME: &str = "Landing spot";
 
-/// A place picked.
+/// A place picked, the ship not sent there yet.
 pub(crate) struct Site {
     pub(crate) body: usize,
     /// The direction pointed at, from the body's middle.
@@ -23,8 +24,11 @@ pub(crate) struct Site {
     /// How far the ship's hull stands out from its middle, m.
     reach: f64,
     search: Search,
-    /// When the ship was sent there.
-    sent: Option<Instant>,
+    /// What the way there takes, by the server, and when it was last asked.
+    way: Option<Way>,
+    asked: Option<Instant>,
+    /// Whether the ship was told to fly there, and the server's word on it is awaited.
+    sent: bool,
 }
 
 impl Site {
@@ -54,39 +58,75 @@ impl App {
     /// The place at `dir` from body `b`'s middle picked for the ship flown to land; false where it cannot.
     pub(crate) fn site_pick(&mut self, b: usize, dir: DVec3) -> bool {
         let Some(ship) = self.helm.filter(|_| self.site_can(b)).and_then(|h| self.world.rigid.get(h.body)) else { return false };
-        let reach = site::reach(ship.dims);
-        self.globe.site = Some(Site { body: b, dir: dir.normalize_or(DVec3::Z), reach, search: Search::new(b, dir, reach), sent: None });
+        let (reach, dir) = (site::reach(ship.dims), dir.normalize_or(DVec3::Z));
+        self.globe.site = Some(Site { body: b, dir, reach, search: Search::new(b, dir, reach), way: None, asked: None, sent: false });
+        self.globe.picked = Some(Pick::Site);
         true
     }
 
-    /// Where the picked place is: its body, and from that body's middle.
+    /// Where the place picked is, or else the one the ship flies to: its body, and from that body's middle.
     pub(crate) fn site_spot(&self) -> Option<(usize, DVec3)> {
-        let s = self.globe.site.as_ref()?;
-        let body = self.world.bodies.get(s.body)?;
-        Some((s.body, body.stand_point(s.dir()) - body.centre))
+        let (b, dir) = self.globe.site.as_ref().map(|s| (s.body, s.dir())).or(self.globe.aim)?;
+        let body = self.world.bodies.get(b)?;
+        Some((b, body.stand_point(dir) - body.centre))
     }
 
-    /// A frame of it: the look for even ground goes on, and a place whose ship is down, left or sent elsewhere is let go.
-    pub(crate) fn site_frame(&mut self) {
-        let Some(s) = self.globe.site.as_mut() else { return };
-        let on = self.helm.filter(|h| h.bag.is_none()).is_some_and(|h| match s.sent {
-            // (the server's word that it is under way takes a moment)
-            Some(t) => t.elapsed().as_secs() < 3 || h.landing || h.eta > 0.0 || h.to.map(Goal::of).and_then(Goal::body) == Some(s.body as u16),
-            None => true,
-        });
-        if !on {
-            self.globe.site = None;
-            if self.globe.picked == Some(Pick::Site) {
-                self.globe.picked = None;
+    /// The server's word on landing places.
+    pub(crate) fn site_told(&mut self, t: Told) {
+        match t {
+            Told::Aim(a) => {
+                self.globe.aim = a.map(|(b, d)| (b as usize, DVec3::from_array(d)));
+                if self.globe.aim.is_some() {
+                    self.site_away();
+                }
             }
-        } else if self.world.loaded(s.body) {
-            s.search.step(&self.world, BUDGET);
+            Told::Way(dir, way) => {
+                if let Some(s) = self.globe.site.as_mut().filter(|s| s.dir.to_array() == dir && s.body == way.to as usize) {
+                    s.way = Some(way);
+                }
+            }
         }
     }
 
-    /// Whether the ship is on its way to the picked place.
+    /// The ship is on its way to the place it was sent to: the map has done its work.
+    fn site_away(&mut self) {
+        if self.globe.site.as_ref().is_some_and(|s| s.sent) {
+            self.globe.site = None;
+            if matches!(self.menu, Some(Menu::Globe)) {
+                self.set_menu(None);
+            }
+        }
+    }
+
+    /// A frame of it: the look for even ground goes on, the way there is asked about once a second, and a place not picked any more is let go.
+    pub(crate) fn site_frame(&mut self) {
+        let helm = self.helm.filter(|h| h.bag.is_none());
+        if self.globe.site.is_none() && self.globe.aim.is_none() && self.globe.picked == Some(Pick::Site) {
+            self.globe.picked = None;
+        }
+        // (over the place already it only lands)
+        if helm.is_some_and(|h| h.landing) {
+            self.site_away();
+        }
+        let shown = matches!(self.menu, Some(Menu::Globe)) && self.globe.picked == Some(Pick::Site);
+        let Some(s) = self.globe.site.as_mut() else { return };
+        if helm.is_none() || !shown {
+            self.globe.site = None;
+            return;
+        }
+        if s.asked.is_none_or(|t| t.elapsed().as_secs_f64() > 1.0) {
+            s.asked = Some(Instant::now());
+            self.link.send(ToServer::Land { body: s.body as u16, dir: s.dir.to_array(), go: false });
+        }
+        if self.world.loaded(s.body) {
+            let t = Instant::now();
+            while s.search.step(&self.world, 32 * site::NEW).is_none() && t.elapsed() < BUDGET {}
+        }
+    }
+
+    /// Whether the place on the map is where the ship flies to, not one just picked.
     pub(crate) fn site_bound(&self) -> bool {
-        self.globe.site.as_ref().is_some_and(|s| s.sent.is_some())
+        self.globe.site.is_none() && self.globe.aim.is_some()
     }
 
     /// What the ground at the picked place is, for its card.
@@ -95,26 +135,27 @@ impl App {
         Some(says(s.search.found().map(|f| f.1), self.world.loaded(s.body)))
     }
 
-    /// The key that lands the ship flown at a place on body `b`, beside what is said of the way there; no key where it cannot go.
-    pub(crate) fn site_way(&self, b: usize) -> (Vec<Line>, Vec<(Act, String)>) {
-        if !self.site_can(b) {
-            return Default::default();
-        }
-        let key = vec![(Act::Land, "Land here".to_string())];
-        let h = self.helm.expect("a ship is flown");
-        if h.eta > 0.0 {
-            // (between two worlds only the place on the one it goes to can change)
-            let there = h.to.map(Goal::of).and_then(Goal::body) == Some(b as u16);
-            return (self.globe_busy().unwrap_or_default(), if there { key } else { Vec::new() });
-        }
-        if h.dock == Dock::Away && self.world.nearest(self.me.pos) == b {
-            return (Vec::new(), key);
-        }
-        let (lines, acts) = self.globe_trip(b as u16, "Needs a ship");
-        (lines, if acts.is_empty() { Vec::new() } else { key })
+    /// Whether the ship flown can be sent to a place on body `b` now: not between two worlds.
+    pub(crate) fn site_key(&self, b: usize) -> bool {
+        self.site_can(b) && self.helm.is_some_and(|h| h.eta <= 0.0)
     }
 
-    /// The ship flown sent to the thing picked: the place itself, or a waypoint, a ship or home, which then is the place.
+    /// The card's words and key about the way to the place picked, or the one the ship flies to.
+    pub(crate) fn site_way(&self) -> (Vec<Line>, Vec<(Act, String)>) {
+        let busy = self.globe_busy();
+        if self.site_bound() {
+            // (between two worlds, or on its hop, there is no turning back)
+            let stop = if busy.is_none() { vec![(Act::Stop, "Call it off".into())] } else { Vec::new() };
+            return (busy.unwrap_or_else(|| vec![line(Sign::Do, "On the way", hud::CYAN)]), stop);
+        }
+        match (busy, self.globe.site.as_ref().and_then(|s| s.way.as_ref())) {
+            (Some(lines), _) => (lines, Vec::new()),
+            (None, None) => (vec![line(Sign::Time, "...", GREY)], Vec::new()),
+            (None, Some(w)) => (places::trip(w), if w.can == Can::Go { vec![(Act::Land, "Land here".into())] } else { Vec::new() }),
+        }
+    }
+
+    /// The ship flown sent to the thing picked: the place itself, or a waypoint, a ship or home, which then is the place. The map closes once it is under way.
     pub(crate) fn site_go(&mut self, pick: Pick) {
         if pick != Pick::Site {
             let Some((b, rel)) = self.globe_spot(pick) else { return };
@@ -123,26 +164,31 @@ impl App {
             }
         }
         if let Some(s) = &mut self.globe.site {
-            s.sent = Some(Instant::now());
-            self.link.send(ToServer::Land { body: s.body as u16, dir: s.dir.to_array() });
-            self.set_menu(None);
+            s.sent = true;
+            self.link.send(ToServer::Land { body: s.body as u16, dir: s.dir.to_array(), go: true });
         }
     }
 
-    /// The ground the ship will stand on, a disc as wide as it is turned any way, once that is wide enough to see; `scale` pixels a metre.
+    /// The places on the map, the one the ship flies to and the one picked, each with the ground the ship will stand on: a disc as wide as it is turned any
+    /// way, once that is wide enough to see; `scale` pixels a metre.
     pub(crate) fn site_draw(&self, p: &mut Paint, scale: f64, disc: u32, at: impl Fn(DVec3) -> Option<(f32, f32)>) {
-        let (g, Some(s)) = (&self.globe, self.globe.site.as_ref()) else { return };
-        if s.body != g.body || g.page != View::Travel {
+        let g = &self.globe;
+        if g.page != View::Travel {
             return;
         }
-        let Some((x, y)) = self.site_spot().and_then(|s| at(s.1)) else { return };
-        let c = self.site_line().map_or(GREY, |l| l.ink);
-        let r = (s.reach * scale) as f32;
-        if r > 6.0 {
-            p.rect(x - r, y - r, 2.0 * r, 2.0 * r, [c[0], c[1], c[2], 0.4], disc);
+        let ship = self.helm.and_then(|h| self.world.rigid.get(h.body)).map_or(0.0, |b| site::reach(b.dims));
+        let aim = g.aim.map(|(b, d)| (b, d, ship, hud::CYAN));
+        let new = g.site.as_ref().map(|s| (s.body, s.dir(), s.reach, self.site_line().map_or(GREY, |l| l.ink)));
+        for (_, dir, reach, c) in [aim, new].into_iter().flatten().filter(|s| s.0 == g.body) {
+            let body = &self.world.bodies[g.body];
+            let Some((x, y)) = at(body.stand_point(dir) - body.centre) else { continue };
+            let r = (reach * scale) as f32;
+            if r > 6.0 {
+                p.rect(x - r, y - r, 2.0 * r, 2.0 * r, [c[0], c[1], c[2], 0.4], disc);
+            }
+            hud::icon(p, x + 1.5, y + 1.5, 8.0, 1, [0.0, 0.0, 0.0, 0.8]);
+            hud::icon(p, x, y, 8.0, 1, c);
         }
-        hud::icon(p, x + 1.5, y + 1.5, 8.0, 1, [0.0, 0.0, 0.0, 0.8]);
-        hud::icon(p, x, y, 8.0, 1, c);
     }
 }
 

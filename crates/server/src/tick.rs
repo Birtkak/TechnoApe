@@ -269,6 +269,8 @@ impl Server {
                 helm_used: 0,
                 fire_said: 0,
                 mirror: None,
+                site_told: None,
+                site_asked: 0,
                 busy_to: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
@@ -584,14 +586,12 @@ impl Server {
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
                     Recv::Msg(ToServer::Touch { id, at }) => self.touch(i, id, glam::IVec3::from_array(at)),
-                    Recv::Msg(ToServer::Bound(to)) => {
-                        self.forget_site(i);
-                        self.bound(i, to);
-                    }
-                    Recv::Msg(ToServer::Land { body, dir }) => self.land_at(i, body, dir),
+                    Recv::Msg(ToServer::Bound(to)) => self.bound(i, to),
+                    Recv::Msg(ToServer::Land { body, dir, go }) => self.land_at(i, body, dir, go),
                     Recv::Msg(ToServer::Ways) => self.ways(i),
                     Recv::Msg(ToServer::Mirror(m)) => self.clients[i].mirror = m.filter(|m| self.exists(m.at)),
                     Recv::Msg(ToServer::Match) => self.match_speed(i),
+                    Recv::Msg(ToServer::Steer(h)) => self.steer(i, h),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
@@ -1607,7 +1607,7 @@ impl Server {
             let sees = |e: &Event| match e {
                 Event::Edit { .. } | Event::Fall { .. } => true,
                 // a meteorite's fireball and its impact are seen as far (bugs/2026-11-29_15-27-54)
-                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Meteoroid { at, .. } | Event::Impact { at, .. } | Event::Strike { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
+                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Meteoroid { at, .. } | Event::Impact { at, .. } | Event::Strike { at, .. } | Event::Crash { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
                 _ if e.by() == Some(c.player.id) => true,
                 _ => match e.cell() {
                     Some(b) => near(self.world.block_centre(b)),

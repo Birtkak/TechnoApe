@@ -296,7 +296,7 @@ impl Server {
                 self.clients[i].chest = Some(to);
                 self.clients[i].sent_chest = None;
                 let mid = r.to_world(at.as_dvec3() + 0.5).to_array();
-                self.clients[i].link.send(ToClient::Opened(to, mid));
+                self.clients[i].link.send(ToClient::Opened { at: to, by: mid, aboard: None });
                 None
             }
             DESK => Some(self.yard_says(k)),
