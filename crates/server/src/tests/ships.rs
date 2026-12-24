@@ -2000,3 +2000,79 @@ fn a_flight_and_a_crash_are_staged() {
         assert_eq!((h.path.unwrap().stays(), h.steer.is_some()), (what == "orbit", what == "hand"), "{what}: {h:?}");
     }
 }
+
+/// Who gets up from a cockpit open to space finds the ship beside them (playtest film, 2026-12-24): it drifts with its engines off as they do, on an orbit or
+/// on a path that comes down, and lands when it reaches the air. Nobody near, it lands after a minute; matching speed it holds its place.
+#[test]
+fn a_ship_waits_for_who_gets_out_in_space() {
+    for what in ["orbit", "fall"] {
+        let (mut s, l) = server_with(1);
+        let (_, air) = on_land(&s);
+        s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+        (s.clients[0].phys.pos, s.clients[0].creative) = (s.world.block_centre(air), true);
+        s.clients[0].player.name = "ann".into();
+        let told = s.stage(0, what, None, &mut Vec::new());
+        assert!(told.starts_with("in flight"), "{told}");
+        // (high enough to look on for a while)
+        let c = s.world.bodies[0].centre;
+        let b = s.world.rigid.get_mut(s.ships[0].body).unwrap();
+        b.pos = c + (b.pos - c).normalize() * (s.world.bodies[0].radius + 8000.0);
+        run(&mut s, 0.2);
+        let (id, helm, fuel) = (s.ships[0].body, s.ships[0].helm, s.ships[0].flight.fuel);
+        // in the closed cabin: up from the seat, carried along
+        l[0].send(ToServer::Touch { id, at: helm.to_array() });
+        run(&mut s, 0.2);
+        let at = |s: &Server| s.world.rigid.get(id).unwrap().to_local(s.clients[0].phys.pos);
+        let from = at(&s);
+        run(&mut s, 15.0);
+        assert!(s.ships[0].pilot.is_none() && !s.ships[0].landing && s.ships[0].flight.fuel == fuel, "{what}: {:?}", chat(&l[0]));
+        assert!(s.ships[0].riders.contains_key("ann") && at(&s).distance(from) < 0.3, "{what}: {} from {from}", at(&s));
+        // outside, off its side
+        let b = s.world.rigid.get(id).unwrap();
+        let p = b.to_world(DVec3::new(-3.0, b.dims.y as f64 / 2.0, b.dims.z as f64 / 2.0));
+        (s.clients[0].phys.pos, s.clients[0].phys.vel, s.clients[0].player.pos) = (p, DVec3::ZERO, p.to_array());
+        run(&mut s, 0.2);
+        assert!(!s.ships[0].riders.contains_key("ann"));
+        let from = at(&s);
+        run(&mut s, 20.0);
+        assert!(!s.ships[0].landing && at(&s).distance(from) < 0.5, "{what}: {} from {from}", at(&s));
+        // up beside it with jump, and to its top again by the walk
+        l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
+        run(&mut s, 1.0);
+        l[0].send(ToServer::Input(Input::default()));
+        run(&mut s, 0.2);
+        let rose = (at(&s) - from).z;
+        assert!((2.5..7.0).contains(&rose), "{what}: {rose} m");
+        // far off it is on its own, and the ship goes on for a minute, then lands
+        s.clients[0].spectator = true;
+        run(&mut s, 50.0);
+        assert!(!s.ships[0].landing, "{what}");
+        run(&mut s, 15.0);
+        assert!(s.ships[0].landing || s.ships[0].cross.is_some(), "{what}");
+    }
+}
+
+/// With match speed on, a ship whose pilot got up holds its place over the ground while the tanks allow it, then lands by itself.
+#[test]
+fn a_ship_matching_speed_holds_its_place_with_its_seat_empty() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+    (s.clients[0].phys.pos, s.clients[0].creative) = (s.world.block_centre(air), true);
+    s.stage(0, "fall", None, &mut Vec::new());
+    l[0].send(ToServer::Match);
+    run(&mut s, 12.0);
+    assert!(s.ships[0].beside().is_some() && s.ships[0].flight.v.length() < 1.0, "{} {:?}", s.ships[0].flight.v, chat(&l[0]));
+    s.clients[0].creative = false;
+    let (id, helm, high) = (s.ships[0].body, s.ships[0].helm, s.world.altitude(s.clients[0].phys.pos));
+    l[0].send(ToServer::Touch { id, at: helm.to_array() });
+    run(&mut s, 10.0);
+    assert!(s.ships[0].pilot.is_none() && (s.world.altitude(s.clients[0].phys.pos) - high).abs() < 5.0, "{:?}", chat(&l[0]));
+    s.ships[0].flight.fuel = s.ships[0].craft.tank * 0.29;
+    let mut t = 0;
+    while s.ships.first().is_some_and(|s| s.still == 0.0) && t < 200 {
+        run(&mut s, 1.0);
+        t += 1;
+    }
+    assert!(s.ships.first().is_none_or(|s| s.landing) && s.world.altitude(s.clients[0].phys.pos) < 300.0 && s.clients[0].vitals.dead.is_none(), "{:.0} m after {t} s: {:?}", s.world.altitude(s.clients[0].phys.pos), chat(&l[0]));
+}

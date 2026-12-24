@@ -342,6 +342,21 @@ pub fn carried(world: &World, b: &crate::rigid::Rigid, pos: DVec3, feet: DVec3, 
     (!in_ground(world, to) && !world.lines.hits(world, to, WIDTH * 0.5, HEIGHT)).then(|| (to, tangent(b.rot * look, up(world, to), fwd)))
 }
 
+/// Who floats this near a ship's hull over the air goes with it, m.
+pub const BESIDE: f64 = 150.0;
+
+/// The ship one with its feet at `p` floats beside: over the air, outside it, its hull within `BESIDE`, the nearest. Who got out goes where it goes
+/// (server and prediction move them by its move) and moves as beside it (`step`): by the walk alone they would lose its speed and be left behind.
+/// (shortcut: they go along when its engines push too)
+pub fn beside(world: &World, p: DVec3) -> Option<u32> {
+    if world.rigid.decks.is_empty() || world.altitude(p) < crate::world::AIR_TOP_M || world.rigid.deck(p).is_some() || world.frames.holds(p).is_some() {
+        return None;
+    }
+    let far = |b: &crate::rigid::Rigid| b.pos.distance(p) - b.dims.as_dvec3().length() * 0.5;
+    let near = world.rigid.decks.iter().filter_map(|id| world.rigid.get(*id)).filter(|b| far(b) < BESIDE && world.frame_at(b.pos) == world.frame_at(p) && !world.is_yard(b));
+    near.min_by(|a, b| far(a).total_cmp(&far(b)).then(a.id.cmp(&b.id))).map(|b| b.id)
+}
+
 /// `blocked` by the ground (and a gas body's metal, deep under its clouds) alone, not by rigid bodies.
 pub fn in_ground(world: &World, pos: DVec3) -> bool {
     in_ground_seen(world, pos, None)
@@ -1172,6 +1187,10 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             if let Some(h) = jet {
                 let want = JET_RISE * ((JET_TOP - h) / JET_FADE).clamp(0.0, 1.0);
                 v_up += (pull + ((want - v_up) * 6.0).clamp(-pull, JET_PUSH)) * dt;
+            }
+            // floating beside a ship, both falling alike: at rest beside it, jump and the down key go up and down
+            if !ladder && !p.on_ground && beside(world, p.pos).is_some() {
+                v_up = (inp.jump as i32 - inp.down as i32) as f64 * WALK;
             }
             // a geyser's gas (ADR 0649) drags an ape up towards its own speed, and holds nobody down
             // (which body is asked only in a world that has geysers at all)

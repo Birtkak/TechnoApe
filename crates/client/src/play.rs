@@ -3286,7 +3286,16 @@ impl App {
             near.into_iter().map(|b| (b.id, b.to_local(p), b.rot.inverse() * self.me.fwd)).collect()
         };
         let was = self.helm.and_then(|h| self.world.rigid.get(h.body)).map(|b| b.rot);
+        // (floating beside a ship over the air one goes along with it, as on the server)
+        let by = if self.spectator || !self.spawned || self.seat.is_some() { None } else { phys::beside(&self.world, p) }.filter(|id| poses.iter().any(|x| x.0 == *id));
+        let by = by.and_then(|id| Some((id, p - self.world.rigid.get(id)?.pos)));
         self.world.rigid.news(full, poses, gone);
+        if let Some((to, id)) = by.and_then(|(id, off)| Some((self.world.rigid.get(id)?.pos + off, id))) {
+            self.beside = Some((id, Instant::now()));
+            self.prev += to - p;
+            self.me.pos = to;
+            return;
+        }
         // the pilot is where its ship's seat is now ([draft]); the look is its own
         if let Some(seat) = self.helm.filter(|_| self.seat.is_some()).and_then(|h| Some((h.body, self.world.rigid.get(h.body)?.to_world(DVec3::from_array(h.seat))))) {
             let (id, to) = seat;
