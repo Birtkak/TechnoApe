@@ -1670,7 +1670,7 @@ question = "The same flame, with one end open?"
 known_by = ["have:fusion engine core"]
 noticed_by = ["have:plasma injector"]
 points_at = ["mars-landing", "hard-suit", "ceres-landing", "callisto-landing", "titan-landing", "enceladus-landing", "triton-landing", "miranda-landing", "pluto-landing"]
-text = "In the rocket works join two fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core, and build your ship's fusion engine on it. It burns fusion cells: Luna in 2 minutes instead of 5, Mars in 8 instead of 20, and it is the only engine that reaches Mercury."
+text = "In the rocket works join two fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core, and build your ship's fusion engine on it. It burns fusion cells: Luna in 2 minutes instead of 5, Mars in 8 instead of 20, and it reaches the far worlds."
 
 [[entry]]
 name = "mars-landing"

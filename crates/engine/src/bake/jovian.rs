@@ -292,7 +292,7 @@ mod tests {
     fn jupiters_moons_hold_what_they_are_flown_to_for() {
         let (w, at) = moons();
         for (moon, engine) in ["Io", "Europa", "Ganymede", "Callisto"].into_iter().flat_map(|m| [(m, "fusion"), (m, "antimatter")]) {
-            assert!(crate::ship::crossing(engine, "Terra", moon, "Terra").is_some(), "no ship on {engine} engines reaches {moon} (data/ships.toml)");
+            assert!(crate::ship::crossing(engine, "Terra", moon, "Terra", false).is_some(), "no ship on {engine} engines reaches {moon} (data/ships.toml)");
         }
         let kind = |o: &crate::ore::OreBody| crate::ore::MINERALS.kinds[o.kind as usize].gives.as_str();
         let (mut belts, mut flux) = (Vec::new(), Vec::new());

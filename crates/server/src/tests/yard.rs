@@ -886,3 +886,66 @@ fn the_yards_frame_is_walked_and_climbed() {
     let n = (0..10_000).filter(|_| s.world.frames.hits(q) || s.world.frames.holds(q).is_some()).count();
     println!("{:.2} us a look over the berth ({n})", t0.elapsed().as_secs_f64() * 100.0);
 }
+
+/// On kerosene a huge ship reaches Jupiter's moons and no small one does (the developer, 2026-12-24): it takes methane tanks for the way there and
+/// back in its chests, is told how many it lacks, and burns half of them as it sets out.
+#[test]
+fn a_huge_ship_reaches_jupiter_on_methane() {
+    let (mut s, l, _, id) = in_orbit();
+    s.clients[0].aired = true;
+    let helm = build(&mut s, id, 64, 20, 12);
+    // its fusion engines changed for kerosene ones, its walls for tanks, and chests behind the cockpit
+    let (swap, chest) = ([("fusion ship engine", "large ship engine"), ("fusion ship engine frame", "large ship engine frame")].map(|(a, b)| (BLOCKS.id(a), BLOCKS.id(b))), BLOCKS.id("chest"));
+    let r = s.world.rigid.get_mut(id).unwrap();
+    for m in &mut r.cells {
+        *m = swap.iter().find(|w| w.0 == *m).map_or(*m, |w| w.1);
+    }
+    let o = IVec3::new(7, 2, 4);
+    for (x, y, z) in (1..7).flat_map(|w| (1..19).flat_map(move |y| (1..11).map(move |z| (w * 8, y, z)))) {
+        r.set_cell(o + IVec3::new(x, y, z), BLOCKS.id("fuel tank"));
+    }
+    let chests: Vec<IVec3> = (0..8).map(|k| helm + IVec3::new(0, 2 + k, 0)).collect();
+    for c in &chests {
+        r.set_cell(*c, chest);
+    }
+    let com = r.shape().com;
+    r.shape = None;
+    let now = r.shape().com;
+    r.pos += r.rot * (now - com);
+    s.world.rigid.changed(id);
+    let p = s.world.rigid.get(id).unwrap().to_world(helm.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02));
+    s.put(0, p, DVec3::X);
+    s.touch(0, id, helm);
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
+    run(&mut s, 3.0);
+    let far = ship::far("chemical", "Terra", "Ganymede").unwrap();
+    let each = far.takes(s.ships[0].craft.dry) as usize;
+    println!("{:.0} t dry, {:.0} t of fuel, {each} methane tanks a way", s.ships[0].craft.dry / 1000.0, s.ships[0].craft.tank / 1000.0);
+    s.clients[0].creative = false;
+    let at = |s: &Server, n: &str| s.world.rows.iter().position(|r| r.name == n).unwrap();
+    let (moon, mars) = (at(&s, "Ganymede"), at(&s, "Mars"));
+    let plan = |s: &Server, t: usize| s.to_body(&s.ships[0], s.world.rigid.get(s.ships[0].body).unwrap(), t, None, false);
+    let why = |p: Result<crate::ships::Plan, crate::ships::Not>| p.map(|p| p.short).map_err(|n| (n.short, n.say));
+    assert!(plan(&s, mars).is_ok());
+    assert_eq!(why(plan(&s, moon)), Err(("No methane".into(), format!("Bring {} more methane tanks.", each * 2))));
+    let tank = ITEMS.named("methane tank").unwrap();
+    let slots = |s: &Server, n: &str| s.ships[0].cargo().flatten().flatten().filter(|x| ITEMS.name(x.item) == n).count();
+    // (nobody opened its chests, so they hold nothing yet)
+    let b = s.world.rigid.get(s.ships[0].body).unwrap();
+    let d = b.dims;
+    let at = (0..b.cells.len() as i32).filter(|k| b.cells[*k as usize] == chest).map(|k| IVec3::new(k % d.x, k / d.x % d.y, k / d.x / d.y));
+    let mut load: Vec<_> = at.map(|c| (c, vec![None; items::CHEST_SLOTS])).collect();
+    load.iter_mut().flat_map(|c| &mut c.1).take(each * 2).for_each(|x| *x = Some(Stack::new(tank, 1)));
+    s.ships[0].chests = load;
+    *s.item_made.entry(tank).or_default() += each as i64 * 2;
+    assert_eq!(slots(&s, "methane tank"), each * 2);
+    assert_eq!(why(plan(&s, moon)), Ok("40 min".into()));
+    // a small one on the same engines does not
+    s.ships[0].craft.orbit = false;
+    assert_eq!(why(plan(&s, moon)), Err(("Too far".into(), "Needs better engines.".into())));
+    s.ships[0].craft.orbit = true;
+    l.send(ToServer::Bound(Some(moon as u16)));
+    run(&mut s, 60.0);
+    assert!(s.ships[0].cross.is_some_and(|c| c.to as usize == moon), "{:?}", chat(&l));
+    assert_eq!((slots(&s, "methane tank"), slots(&s, "empty tank")), (each, each));
+}
