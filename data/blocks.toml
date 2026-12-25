@@ -6193,7 +6193,7 @@ pattern = "speckle"
 [[block]]
 id = 1102
 name = "taenite"
-tip = ["Nickel-rich iron from a meteorite: rare", "The blast furnace gives its nickel"]
+tip = ["Nickel-rich iron from a meteorite", "Lies under iron craters on Luna", "The blast furnace gives its nickel"]
 hardness = 12.0
 tool = "pick"
 grade = 3

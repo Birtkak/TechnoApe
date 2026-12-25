@@ -330,6 +330,11 @@ fn still_wants(w: &World, b: Block) -> String {
     let wrong = plan.iter().filter(|c| c.2 == Holds::Wrong).count();
     let list = wants.iter().map(|&(m, n)| format!("{n} {}", placed_as(m))).collect::<Vec<_>>().join(" and ");
     let way = if wrong > 0 { format!("Blocked {wrong}, ") } else { String::new() };
+    // (an elevator's anchor where no tether can hang: said by its interface alone, before 146 footings stand round it for nothing)
+    let anchor = engine::multiblocks::heart(w.block(b)).is_some_and(|h| h.0.name == "space elevator");
+    if let Some(why) = Some(b).filter(|_| anchor && !wants.is_empty()).and_then(|b| engine::tether::stands(w, b).err()) {
+        return format!("Can't stand here: {why}, ");
+    }
     if wants.is_empty() { String::new() } else { format!("Needs {list}, {way}") }
 }
 
@@ -4865,6 +4870,21 @@ mod looked_tests {
         assert_eq!(still_wants(&w, b), "Needs 26 boiler casing, Blocked 1, ");
         w.set_block(up, BLOCKS.id("generator"));
         assert_eq!((still_wants(&w, b), still_wants(&w, up)), ("Needs 25 boiler casing, ".to_string(), String::new()));
+    }
+
+    /// The space elevator's interface says how far off the equator it stands before the anchor is built, and what it wants on it.
+    #[test]
+    fn an_elevators_interface_says_where_it_cannot_stand() {
+        let mut w = World::new(768, 256, 7);
+        let mut says = |lat: f64| {
+            let d = DVec3::new(lat.to_radians().cos(), 0.02, lat.to_radians().sin()).normalize();
+            let b = w.block_at(w.bodies[0].centre + d * (w.bodies[0].radius + 60.0));
+            w.set_block(b, BLOCKS.id("space elevator interface"));
+            still_wants(&w, b)
+        };
+        let far = says(40.0);
+        assert!(far.starts_with("Can't stand here: a tether hangs over the equator: build at least ") && far.ends_with(" m further south, "), "{far}");
+        assert_eq!(says(2.0), "Needs 146 anchor footing, ");
     }
 
     /// A turned twin is the item it was placed from (2026-12-06): a laid log's row is "oak log side 1".

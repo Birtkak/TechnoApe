@@ -952,17 +952,33 @@ fn the_ready_made_ship_flies_a_survival_player_to_luna_and_back() {
 /// The small ship the guide `first-ship` builds, block for block, does the same: what the guide shows a player flies.
 #[test]
 fn the_guide_s_first_ship_flies_to_luna_and_back() {
-    to_luna_and_back(|s, _, air| {
-        let (all, _) = engine::guides::Guides::load(&std::path::Path::new(&s.data).join("guides"), &BLOCKS);
-        let g = all.named("first-ship").unwrap();
-        for (c, (m, _)) in g.scene(g.steps.len() - 1, f32::INFINITY).cells {
-            s.world.set_block(Block { pos: air.pos + IVec3::new(c[2], c[0], c[1] + 6), ..air }, m);
-        }
-    });
+    to_luna_and_back(guide_ship);
+}
+
+/// And to the two planets the journal sends a player to after Luna, on the same engine.
+#[test]
+fn the_guide_s_first_ship_flies_to_mars_and_back() {
+    there_and_back("Mars", guide_ship);
+}
+#[test]
+fn the_guide_s_first_ship_flies_to_mercury_and_back() {
+    there_and_back("Mercury", guide_ship);
+}
+
+fn guide_ship(s: &mut Server, _: &Link<ToServer, ToClient>, air: Block) {
+    let (all, _) = engine::guides::Guides::load(&std::path::Path::new(&s.data).join("guides"), &BLOCKS);
+    let g = all.named("first-ship").unwrap();
+    for (c, (m, _)) in g.scene(g.steps.len() - 1, f32::INFINITY).cells {
+        s.world.set_block(Block { pos: air.pos + IVec3::new(c[2], c[0], c[1] + 6), ..air }, m);
+    }
+}
+
+fn to_luna_and_back(build: impl Fn(&mut Server, &Link<ToServer, ToClient>, Block)) {
+    there_and_back("Luna", build);
 }
 
 /// A ship `build` stands near the cell of air it is given: filled by hand and flown as above.
-fn to_luna_and_back(build: impl Fn(&mut Server, &Link<ToServer, ToClient>, Block)) {
+fn there_and_back(world: &str, build: impl Fn(&mut Server, &Link<ToServer, ToClient>, Block)) {
     let (tx, rx) = channel();
     let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
     let (l, sv) = local();
@@ -986,19 +1002,21 @@ fn to_luna_and_back(build: impl Fn(&mut Server, &Link<ToServer, ToClient>, Block
     s.clients[0].phys.pos = s.world.block_centre(Block { pos: helm.pos - IVec3::X, ..helm }) - up * 0.49;
     s.clients[0].creative = false;
     run(&mut s, 2.0);
-    let luna = s.world.rows.iter().position(|r| r.name == "Luna").unwrap();
+    let luna = s.world.rows.iter().position(|r| r.name == world).unwrap();
     // (no map of Luna, no autopilot there, until a probe stands on her)
-    l.send(ToServer::Use(helm));
-    s.tick();
-    chat(&l);
-    l.send(ToServer::Bound(Some(luna as u16)));
-    s.tick();
-    let lines = chat(&l);
-    assert!(lines.iter().any(|t| t.contains("Luna: No map yet")) && s.ships[0].to.is_none(), "{lines:?}");
-    s.space.kept.probe = Some(s.world.block_at(s.world.bodies[luna].centre + DVec3::Z * s.world.bodies[luna].radius));
-    l.send(ToServer::Use(helm));
-    s.tick();
-    run(&mut s, 1.0);
+    if world == "Luna" {
+        l.send(ToServer::Use(helm));
+        s.tick();
+        chat(&l);
+        l.send(ToServer::Bound(Some(luna as u16)));
+        s.tick();
+        let lines = chat(&l);
+        assert!(lines.iter().any(|t| t.contains("Luna: No map yet")) && s.ships[0].to.is_none(), "{lines:?}");
+        s.space.kept.probe = Some(s.world.block_at(s.world.bodies[luna].centre + DVec3::Z * s.world.bodies[luna].radius));
+        l.send(ToServer::Use(helm));
+        s.tick();
+        run(&mut s, 1.0);
+    }
     let (mut helm, mut more) = (helm, 0.0);
     for to in [luna, 0] {
         l.send(ToServer::Use(helm));
@@ -1012,7 +1030,7 @@ fn to_luna_and_back(build: impl Fn(&mut Server, &Link<ToServer, ToClient>, Block
         more = lines.iter().find_map(|t| t.split("bring ").nth(1)?.split(' ').next()?.parse::<f64>().ok()).unwrap_or(0.0);
         assert!(more > 0.0 || !lines.iter().any(|t| t.contains("One way")), "{lines:?}");
         let mut t = 0.0;
-        while !s.ships.is_empty() && t < 900.0 {
+        while !s.ships.is_empty() && t < 1800.0 {
             run(&mut s, 1.0);
             t += 1.0;
             // (a meteoroid in the cabin is no matter of the ship's: `tests::dangers`)

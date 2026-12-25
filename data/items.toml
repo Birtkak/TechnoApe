@@ -825,10 +825,10 @@ density = 7874
 mass = 1.0
 look = "hematite"
 
-# Nickel ([draft] the meteorite falls): Terra's ground gives none; it comes from the sky, out of a meteorite's taenite.
+# Nickel ([draft] the meteorite falls): Terra's ground gives none; it comes from the sky, out of a meteorite's taenite, here or on Luna.
 [[item]]
 name = "nickel ingot"
-tip = ["Nickel from a meteorite's taenite", "Its plates make the nickel-iron battery"]
+tip = ["From taenite: under Luna's iron craters, rare on Terra", "Its plates make the nickel-iron battery"]
 density = 8908
 mass = 1.0
 look = "taenite"

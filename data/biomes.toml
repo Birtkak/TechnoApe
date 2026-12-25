@@ -485,7 +485,7 @@ rock = "mare basalt"
 [[biome]]
 name = "metal crater"
 top = "fresh regolith"
-band = "iron-nickel"
+band = "meteoric iron"
 rock = "anorthosite"
 
 [[biome]]

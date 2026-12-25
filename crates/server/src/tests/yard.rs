@@ -1082,7 +1082,9 @@ fn a_huge_ship_reaches_jupiter_on_methane() {
     assert_eq!(why(plan(&s, moon)), Ok("40 min".into()));
     // a small one on the same engines does not
     s.ships[0].craft.orbit = false;
-    assert_eq!(why(plan(&s, moon)), Err(("Too far".into(), "Needs better engines.".into())));
+    assert_eq!(why(plan(&s, moon)), Err(("Too far".into(), "Only a huge ship from the yard gets there.".into())));
+    let saturn = s.world.rows.iter().position(|r| r.name == "Saturn").unwrap();
+    assert_eq!(why(plan(&s, saturn)), Err(("Too far".into(), "Needs better engines.".into())));
     s.ships[0].craft.orbit = true;
     l.send(ToServer::Bound(Some(moon as u16)));
     // (round to where it burns first; the methane goes with that burn)
@@ -1276,4 +1278,35 @@ fn a_stander_builds_beside_themselves() {
     let edge = IVec3::new(13, 0, 0);
     s.clients[0].phys.pos = r.to_world(edge.as_dvec3() + DVec3::new(0.5, 0.1, 0.997));
     assert!(s.body_edit(0, id, edge - IVec3::Y, hull), "{:?}", chat(&l));
+}
+
+/// A small ship that crosses to Jupiter on methane, as the journal says one too heavy to land does: one small engine under more tanks than it could lift off the ground with.
+#[test]
+fn a_small_heavy_ship_of_the_yard_reaches_jupiter() {
+    let (mut s, l, _, id) = in_orbit();
+    s.clients[0].aired = true;
+    let o = IVec3::new(27, 10, 4);
+    let r = s.world.rigid.get_mut(id).unwrap();
+    let mut put = |c: IVec3, m: &str| drop(r.set_cell(o + c, BLOCKS.id(m)));
+    (0..100).for_each(|k| put(IVec3::new(k % 5, k / 5 % 5, 1 + k / 25), "fuel tank"));
+    put(IVec3::new(2, 2, 0), "ship engine");
+    (0..25).for_each(|k| put(IVec3::new(k % 5, k / 5, 5), "ship hull"));
+    let helm = IVec3::new(2, 2, 6);
+    put(helm, "cockpit");
+    put(helm + IVec3::Y, "chest");
+    let com = r.shape().com;
+    r.shape = None;
+    let now = r.shape().com;
+    r.pos += r.rot * (now - com);
+    s.world.rigid.changed(id);
+    let p = s.world.rigid.get(id).unwrap().to_world((o + helm).as_dvec3() + DVec3::new(-1.5, 0.5, 0.02));
+    s.put(0, p, DVec3::X);
+    s.touch(0, id, o + helm);
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
+    run(&mut s, 3.0);
+    assert!(s.ships[0].craft.orbit, "too heavy to land");
+    s.clients[0].creative = false;
+    let moon = s.world.rows.iter().position(|r| r.name == "Callisto").unwrap();
+    let plan = s.to_body(&s.ships[0], s.world.rigid.get(s.ships[0].body).unwrap(), moon, None, false);
+    assert_eq!(plan.map(|p| p.short).map_err(|n| n.say), Err("Bring 2 more methane tanks.".into()));
 }

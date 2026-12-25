@@ -241,11 +241,12 @@ depth = [6.0, 16.0]
 provinces = ["kreep terrane"]
 host = "kreep"
 
-# Meteoritic iron-nickel: the impactor's mass under an iron crater's floor, below its 3 m lens (data/biomes.toml
-# `metal crater`): nickel, which Terra's ground does not give, and iron.
+# Taenite: the nickel-rich heart of the impactor under an iron crater's floor, below its 3 m lens (data/biomes.toml
+# `metal crater`): nickel, which Terra's ground does not give, and iron. (It was the core's iron-nickel, which no tool takes: Mars's
+# sabatier reactor then had its nickel from a rare meteorite alone. Worlds before generation 42 keep that, `Body::struck_iron`.)
 [[kind]]
 name = "meteoritic iron"
-block = "iron-nickel"
+block = "taenite"
 gives = "nickel"
 shape = "lump"
 count = 12

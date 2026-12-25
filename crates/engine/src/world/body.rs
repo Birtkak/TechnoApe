@@ -1141,24 +1141,25 @@ impl Body {
             return ([*super::volcano::BASALT; 3], biome);
         }
         let row = &ROWS.biomes[biome as usize];
+        let ground = row.ground.map(|m| self.struck_iron(m));
         let cell = ((x / PATCH).floor() as i64 as u64) ^ ((y / PATCH).floor() as i64 as u64).wrapping_mul(0x9e3779b97f4a7c15);
         let roll = unit(mix(b.seed ^ cell ^ (face as u64) << 56));
-        if let Some(bed) = self.bed(b, face, i, j, d, h, biome, row.ground) {
-            return ([bed[0], bed[1], row.ground[2]], biome);
+        if let Some(bed) = self.bed(b, face, i, j, d, h, biome, ground) {
+            return ([bed[0], bed[1], ground[2]], biome);
         }
         // a lake's sill and a fall's face are the province's rock, its strata, to the top (at full detail: a far
         // tile's mip height is not the column's)
         if fine && self.lip(face, i, j, d, h) {
             let rock = self.rock_at(face, i, j, d);
-            return ([ROCKS.at(rock, (h - 0.5) as f32, row.ground[2]), ROCKS.at(rock, (h - 2.0) as f32, row.ground[2]), row.ground[2]], biome);
+            return ([ROCKS.at(rock, (h - 0.5) as f32, ground[2]), ROCKS.at(rock, (h - 2.0) as f32, ground[2]), ground[2]], biome);
         }
         // the heights' crags are bare rock (ADR 0327)
         if biome == life::ALPINE && b.map.slope(face, mx, my) as f64 > ALPINE_CRAG {
             let rock = self.rock_at(face, i, j, d);
-            return ([ROCKS.at(rock, (h - 0.5) as f32, row.ground[2]), ROCKS.at(rock, (h - 2.0) as f32, row.ground[2]), row.ground[2]], biome);
+            return ([ROCKS.at(rock, (h - 0.5) as f32, ground[2]), ROCKS.at(rock, (h - 2.0) as f32, ground[2]), ground[2]], biome);
         }
         let over = (h - (self.radius - SEA_DEPTH)) as f32;
-        ([if area { row.top_far(over) } else { row.top(roll, over) }, self.cliff_band(b, face, i, j, d, h, row.ground), row.ground[2]], biome)
+        ([if area { row.top_far(over) } else { row.top(roll, over) }, self.cliff_band(b, face, i, j, d, h, ground), ground[2]], biome)
     }
     /// The soil band of a dry column (ADR 0224): the biome's, but on a natural cliff (raised 2 m or
     /// more) the province's rock at the band's middle, so a cliff's face is rock under its top block, not a stripe of
@@ -1604,7 +1605,15 @@ impl Body {
     }
     /// The ore block of body k.
     pub fn ore_block(&self, k: u32) -> u16 {
-        crate::ore::MINERALS.kinds[self.ores[k as usize].kind as usize].block
+        self.ore_of(&self.ores[k as usize])
+    }
+    /// The ore block of a body `o` of it.
+    pub fn ore_of(&self, o: &crate::ore::OreBody) -> u16 {
+        self.struck_iron(crate::ore::MINERALS.kinds[o.kind as usize].block)
+    }
+    /// Block `m` of an iron crater's ground, as this world has it: before `IRON_CRATERS` it was the core's metal, which no tool takes.
+    fn struck_iron(&self, m: u16) -> u16 {
+        if self.gen < crate::world::IRON_CRATERS && super::FALLEN_IRON.contains(&m) { *super::CORE_METAL } else { m }
     }
 }
 

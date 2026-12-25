@@ -293,6 +293,50 @@ mod tests {
         }
     }
 
+    /// The journal's main path from there to the fusion engine has no dead end either: each step's thing can be made of what the worlds landed on
+    /// by then give. What only falls from the sky, some four times a year, is nobody's to wait for (Mars's reactor asked for nickel, and
+    /// Luna's was in a metal no tool takes).
+    #[test]
+    fn every_step_to_the_fusion_engine_can_be_made_with_what_came_before() {
+        use crate::journal::{Place, Trigger, JOURNAL};
+        let sky = ["meteoric iron", "taenite"].map(id);
+        let mut foreign = foreign();
+        for i in sky {
+            foreign.entry(i).or_insert_with(|| BTreeSet::from([usize::MAX]));
+        }
+        let end = JOURNAL.entries.iter().position(|e| e.name == "fusion-engine").unwrap();
+        // (made of a world's air, not dug: the sabatier reactor's work and its rival's)
+        let (mut have, mut stuck) = (HashSet::new(), Vec::new());
+        for e in JOURNAL.entries[..=end].iter().filter(|e| e.main) {
+            for t in &e.known_by {
+                if let Trigger::At(Place::Body(b)) = t {
+                    foreign.retain(|_, on| !on.contains(b));
+                }
+            }
+            grow(&mut have, &HashSet::new(), &foreign);
+            let asks: Vec<u16> = e.known_by.iter().filter_map(|t| if let Trigger::Have(i) = *t { Some(i) } else { None }).collect();
+            if !asks.is_empty() && !asks.iter().any(|i| have.contains(i)) {
+                stuck.push(format!("{}: {:?}", e.name, asks.iter().map(|&i| lacks(i, &have, &HashSet::new())).collect::<Vec<_>>()));
+            }
+        }
+        assert!(stuck.is_empty(), "{}", stuck.join("\n"));
+        for n in ["fusion engine core", "fusion ship engine interface", "fusion cell", "space elevator interface", "tether deployer", "climber car", "large ship engine interface", "docking clamp", "sabatier reactor interface", "isotope column", "mirror suit"] {
+            assert!(have.contains(&id(n)), "at the fusion engine: {}", lacks(id(n), &have, &HashSet::new()));
+        }
+    }
+
+    /// Every ore a pick can be set to on another world is taken by some tool and good for something, as those at home are.
+    #[test]
+    fn every_ore_of_another_world_can_be_dug_and_used() {
+        let used: HashSet<u16> = RECIPES.rows.iter().flat_map(|r| r.cells.iter().flatten().flatten().copied()).chain(RECIPES.works.iter().flat_map(|w| w.inputs().map(|i| i.0))).collect();
+        let bad: Vec<String> = crate::ore::MINERALS.kinds.iter().filter(|k| k.body != 0 && !k.gives.is_empty()).filter_map(|k| {
+            let d = BLOCKS.get(k.block)?;
+            let got = crate::edit::yields(d.id).map_or(d.rubble.or(d.drops).unwrap_or(d.id), |y| y.0);
+            (d.later || !used.contains(&got)).then(|| format!("{}: {} (no tool: {}, used: {})", k.name, ITEMS.name(got), d.later, used.contains(&got)))
+        }).collect();
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
     /// No recipe asks for a thing that cannot be had on any world.
     #[test]
     fn every_recipe_can_be_made_somewhere() {

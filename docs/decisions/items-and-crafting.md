@@ -3207,7 +3207,8 @@ The developer asked for a resource sink there; that sets one planet-scale build 
 is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` its physics, `server::elevator` its rules.
 - **Real physics at the game's own sizes.** Terra is small and turns fast: her balance height is 30.7 km from the centre and
   lifting a kilogram there takes 66 kJ, so cold-drawn steel at twice the needed strength holds the ribbon. The spools a stage takes come
-  from that sum for the body it stands on (Terra 167, 511, 678, 1356, 2711; 5,423 in all, 8 steel ingots each). Luna's hangs over the middle
+  from that sum for the body it stands on (8 steel ingots each; the 4 km Terra 167, 511, 678, 1356, 2711: 5,423 in all; the 8 km one
+  new worlds have 371, 1179, 1549, 3098, 6196: 12,393, some 99,000 ingots). Luna's hangs over the middle
   of her near side, through the point between her and Terra, and takes a fifth of it or less. Bodies that hardly turn, and gas, hold none.
 - **The anchor** is a 7 x 7 x 3 multiblock within 10 degrees of the equator. Belts feed its hold through any wall; the bill of the
   next stage is built in as it arrives.
