@@ -574,16 +574,18 @@ impl Vitals {
     }
 
     /// One step of the air's harms (`harms`): each on its own clock a point every `HARD_S` or `DEADLY_S` felt, the first
-    /// a whole period in, to its own death; a harm away keeps its count. True when that killed.
+    /// a whole period in, all to the death of the worst (the first of these, as `AirClock::worse` tells it: on Venus the pressure,
+    /// whichever clock struck last); a harm away keeps its count. True when that killed.
     pub fn breathe_air(&mut self, k: &mut AirClock, harms: &[(Harm, Level)], name: &str) -> bool {
         let mut died = false;
+        let worst = harms.iter().min_by_key(|h| (std::cmp::Reverse(h.1), h.0 as usize)).map(|h| h.0);
         for h in 0..HARMS {
             let Some(&(harm, level)) = harms.iter().find(|x| x.0 as usize == h) else { continue };
             let every = (((if level == Level::Deadly { DEADLY_S } else { HARD_S }) / phys::DT).round() as u32).max(1);
             k.clocks[h] += 1;
             if k.clocks[h] >= every {
                 k.clocks[h] = 0;
-                died |= self.hurt(1, || harm.death(name));
+                died |= self.hurt(1, || worst.unwrap_or(harm).death(name));
             }
         }
         died
@@ -724,8 +726,23 @@ mod tests {
         assert!(deep.contains(&(Harm::Crush, Level::Deadly)) && deep.contains(&(Harm::HighO2, Level::Deadly)) && deep.contains(&(Harm::Narcosis, Level::Hard)), "{deep:?}");
     }
 
+    /// The death names what the card named, whatever the health it began with: the pressure on Venus, not the lack of oxygen.
     #[test]
-    fn the_airs_harms_add_up_each_to_its_own_death() {
+    fn a_death_in_bad_air_names_the_worst_of_it() {
+        let air = crate::bodies::BODIES.iter().find(|r| r.name == "Venus").unwrap().gases.unwrap();
+        let venus = [harms(air.pa, air.mix, 0.0, true), vec![(Harm::Scald, Level::Deadly)]].concat();
+        let told = AirClock::default().worse(&venus).unwrap().0;
+        assert_eq!(told, Harm::Crush);
+        for lost in 0..6 {
+            let (mut v, mut k) = (Vitals::default(), AirClock::default());
+            v.hurt(lost, || unreachable!());
+            while !v.breathe_air(&mut k, &venus, "ape") {}
+            assert_eq!(v.dead.as_deref(), Some(told.death("ape").as_str()), "{lost} points down");
+        }
+    }
+
+    #[test]
+    fn the_airs_harms_add_up() {
         let mars = crate::bodies::BODIES.iter().find(|r| r.name == "Mars").unwrap().gases.unwrap();
         let steps = |h: &[(Harm, Level)]| {
             let (mut v, mut k) = (Vitals::default(), AirClock::default());
@@ -739,7 +756,7 @@ mod tests {
         // one deadly harm: a point a second, the first a second in, 20 points
         let (t, why) = steps(&[(Harm::Vacuum, Level::Deadly)]);
         assert!((t - (20.0 - phys::DT)).abs() < 0.01 && why == "ape boiled in the vacuum", "{t} {why}");
-        // Mars's three: twice as fast and a bit, the last to land names the death
+        // Mars's three: twice as fast and a bit
         let (t2, _) = steps(&harms(mars.pa, mars.mix, 0.0, true));
         assert!(t2 < 10.0 && t2 > 8.0, "{t2}");
         // a hard harm alone takes 20 s a point
