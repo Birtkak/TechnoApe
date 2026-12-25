@@ -106,6 +106,11 @@ impl Body {
     /// water read plants through (ADR 0043). Where two plants meet, the first in spot order wins, wood over
     /// leaves. Near a seam the next face's trees reach over it, in their own face's grid (ADR 0100).
     pub fn plants_with(&self, face: usize, i: i32, j: i32, cand: &mut impl FnMut(usize, i32, i32) -> Option<Foot>) -> Vec<(i32, u16)> {
+        if let Some(c) = &self.city {
+            let (mut out, z0) = (Vec::new(), self.first_air(self.col_height(face as u8, i, j)));
+            c.over(face as u8, i, j, 1, z0, |z, m| out.push((z, m)));
+            return out;
+        }
         let mut out: Vec<(i32, u16, bool)> = Vec::new();
         self.feet_over(face, i, j, cand, |f, p, dx, dz| {
             p.column(f.h, f.v, dx, dz, |z, (m, wood)| match out.iter_mut().find(|o| o.0 == f.z + z) {
@@ -684,6 +689,14 @@ impl Body {
                     if self.monolith_height(f, pi, pj, level).is_some() {
                         // (no plant, canopy or ice on it: a far cell's trees stand beside it)
                         t.g[u + v * P] = [super::monolith::hull(); 3];
+                        continue;
+                    }
+                    if let Some(c) = &self.city {
+                        // (a far cell is what stands at its middle)
+                        c.over(f as u8, pi.floor() as i32, pj.floor() as i32, q, self.first_air(hv), |z, m| {
+                            t.max = t.max.max(self.layer_r(((z + 1) * q) as f64) as f32);
+                            t.plants.push(((u + v * P) as u16, z, m));
+                        });
                         continue;
                     }
                     if level == 0 {

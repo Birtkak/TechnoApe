@@ -965,7 +965,7 @@ pub fn get(seed: i32, n: i32) -> Arc<Map> {
 
 /// `get` for a world of generation `gen` (`world::OLDEST` and newer): the map of its version (`version_at`).
 pub fn get_at(seed: i32, n: i32, gen: u8) -> Arc<Map> {
-    if gen == crate::world::FLAT {
+    if gen == crate::world::FLAT || gen == crate::world::CITY {
         return flat(seed, n);
     }
     if gen >= crate::world::PLANETS {

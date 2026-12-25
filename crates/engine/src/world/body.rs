@@ -32,7 +32,7 @@ impl Body {
         // small bodies keep half their radius; the deep ground lies under the old floor, layer for layer
         let r0 = (radius - CRUST.min(radius * 0.5)) * (-lnq * deep_layers(n) as f64).exp_same();
         let layers = (((radius + AMP + BUILD_HEADROOM) / r0).ln_same() / lnq).ceil() as i32;
-        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, tumble: None, lean: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), pools: Default::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), jets: Default::default(), lakes: None, monolith: None, scars: Default::default(), melts: Default::default(), baked: None }
+        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, tumble: None, lean: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), pools: Default::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), jets: Default::default(), lakes: None, monolith: None, city: None, scars: Default::default(), melts: Default::default(), baked: None }
     }
     /// The body as it was before its map (step 6b): a stub of a body whose ground is not in, and what `World::loader`
     /// gives its map to, its noise made again of its seed `seed`. Only for a body not yet on a map (its land is none).
@@ -166,6 +166,10 @@ impl Body {
         let at = (0..=12).flat_map(|r| (-r..=r).flat_map(move |a| (-r..=r).map(move |b| (a, b))).filter(move |(a, b): &(i32, i32)| a.abs().max(b.abs()) == r)).find(|(a, b)| clear(i0 + a, j0 + b));
         let (a, b) = at.unwrap_or((0, 0));
         self.spawn = self.dir(f, (i0 + a) as f64 + 0.5, (j0 + b) as f64 + 0.5);
+        if let Some(c) = self.city {
+            let (i, j) = c.column(super::city::ARRIVE.0, super::city::ARRIVE.1);
+            self.spawn = self.dir(City::FACE as usize, i as f64 + 0.5, j as f64 + 0.5);
+        }
         if laps {
             eprintln!("[world]   {}: its spawn: {:.2} s", self.name, t.elapsed().as_secs_f64());
             t = std::time::Instant::now();
@@ -1126,6 +1130,9 @@ impl Body {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn ground_biome_from(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, h: f64, (x, y, mx, my): (f64, f64, f64, f64), fine: bool, area: bool) -> ([u16; 3], u8) {
         let biome = b.map.biome(face, mx, my);
+        if let Some(c) = &self.city {
+            return (c.ground(face as u8, i.floor() as i32, j.floor() as i32), biome);
+        }
         if let Some(m) = self.melt(d) {
             let [top, band] = self.melt_ground(self.stage_of(&m, d, h), d, area);
             return ([top, band, ROWS.biomes[biome as usize].ground[2]], if self.cold_melt() { biome } else { life::MOLTEN });

@@ -39,6 +39,11 @@ pub const SEASON_K: f64 = 40.0;
 const WARMEST: f64 = 2.0 / 24.0 * TAU;
 /// Where the planet's spin starts: the spawn (near body +y) has the sun 45 degrees up in the morning.
 const SPIN0: f64 = -0.375 * TAU;
+/// Where a held sky's sun and moon stand over the horizon, radians (`Sky::held`).
+pub const HELD_SUN: f64 = 5.0 * TAU / 360.0;
+pub const HELD_MOON: f64 = 38.0 * TAU / 360.0;
+/// Half as wide as it is seen, radians.
+const HELD_DISC: f64 = 2.0 * TAU / 360.0;
 /// Where the moon starts on its orbit, from its ascending node: a first quarter in the evening sky.
 const MOON0: f64 = 0.25 * TAU;
 
@@ -88,6 +93,8 @@ pub struct Sky {
     /// The sun's mass, kg: its row's density in `sun_radius` under real gravity; before it, the mass Kepler's law
     /// needs for the hand-set YEAR (`world::World::of_sources`).
     pub sun_mass: f64,
+    /// The moment it stands still at, s (`held`); None: it runs.
+    pub still: Option<f64>,
 }
 
 /// Where a body is and how it is turned at a moment: its frame to the inertial frame.
@@ -116,16 +123,36 @@ impl Sky {
         assert!(moon_radius < moon_orbit - planet_radius, "the moon touches or holds the planet's ground");
         let moon_seen = (moon_radius / (moon_orbit - planet_radius)).asin_same();
         let sun_radius = (sun_dist - planet_radius) * (SUN_UNDER_MOON * moon_seen).sin_same();
-        Sky { planet_radius, moon_radius, moon_orbit, sun_dist, sun_radius, tilt: TILT, year: YEAR, month: MONTH, against: YEAR, repeat: PERIOD, sun_mass: 0.0 }
+        Sky { planet_radius, moon_radius, moon_orbit, sun_dist, sun_radius, tilt: TILT, year: YEAR, month: MONTH, against: YEAR, repeat: PERIOD, sun_mass: 0.0, still: None }
     }
     /// This sky under real gravity (`world::REAL`): the home's `year` and its moon's sidereal `month` by Kepler's
     /// law (whole fractions of `REPEAT`).
     pub fn real(self, year: f64, month: f64) -> Sky {
         Sky { year, month, against: f64::INFINITY, repeat: REPEAT, ..self }
     }
+    /// This sky, stopped (the Indigenti's world, `world::CITY`: a planet that keeps one side to its star, and the wreck of another over it):
+    /// over the middle of face 0 (`world::AX`) the sun stands `HELD_SUN` over its j axis's horizon, on the side i grows to, and the moon
+    /// `HELD_MOON` over the other.
+    pub fn held(self) -> Sky {
+        // (a red star is small, and near: a disc some 4 degrees wide, not one as wide as the wreck)
+        let flat = Sky { tilt: 0.0, still: None, sun_radius: self.sun_dist * HELD_DISC, ..self };
+        // the hour the sun is there, and of the days that have it the one with the moon nearest its place
+        let hour = (-SPIN0 / TAU - 0.25 + HELD_SUN / TAU).rem_euclid(1.0) * DAY;
+        let off = |d: &i32| {
+            let t = hour + *d as f64 * DAY;
+            let p = flat.planet(t);
+            let m = p.rot.inverse() * (flat.moon(t).centre - p.centre).normalize();
+            (m - DVec3::new(HELD_MOON.sin_same(), -HELD_MOON.cos_same(), 0.0)).length()
+        };
+        let day = (0..400).min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(0);
+        Sky { still: Some(hour + day as f64 * DAY), ..flat }
+    }
+    fn at(&self, t: f64) -> f64 {
+        self.still.unwrap_or(t).rem_euclid(self.repeat)
+    }
     /// A sky that only turns the home (the bake's air, `bake::air`): a sun of no size `year` long.
     pub fn bare(tilt: f64, year: f64) -> Sky {
-        Sky { planet_radius: 1.0, moon_radius: 0.0, moon_orbit: 0.0, sun_dist: 1.0, sun_radius: 0.0, tilt, year, month: MONTH, against: YEAR, repeat: if year == YEAR { PERIOD } else { REPEAT }, sun_mass: 0.0 }
+        Sky { planet_radius: 1.0, moon_radius: 0.0, moon_orbit: 0.0, sun_dist: 1.0, sun_radius: 0.0, tilt, year, month: MONTH, against: YEAR, repeat: if year == YEAR { PERIOD } else { REPEAT }, sun_mass: 0.0, still: None }
     }
     /// The sun's centre: the inertial origin.
     pub fn sun(&self, _t: f64) -> DVec3 {
@@ -133,7 +160,7 @@ impl Sky {
     }
     /// The planet: on its circle around the sun once a year, spinning once a sidereal day.
     pub fn planet(&self, t: f64) -> Pose {
-        let t = t.rem_euclid(self.repeat);
+        let t = self.at(t);
         let a = TAU * t / self.year;
         let spin = SPIN0 + TAU * t * (1.0 / DAY + 1.0 / self.year);
         // the axis leans toward +y, where the sun stands from the planet a quarter year on: the northern summer
@@ -164,7 +191,7 @@ impl Sky {
     /// circle once a sidereal `month` (a whole fraction of PERIOD, `period`), its body -x to the parent, on a plane that
     /// leans `lean` radians from the ecliptic (over a quarter turn: it goes round the other way).
     pub fn circle(&self, around: DVec3, radius: f64, month: f64, lean: f64, t: f64) -> Pose {
-        let t = t.rem_euclid(self.repeat);
+        let t = self.at(t);
         let u = MOON0 + TAU * t * (1.0 / month + 1.0 / self.against);
         let (s, c, si, ci) = (u.sin_same(), u.cos_same(), lean.sin_same(), lean.cos_same());
         let e1 = DVec3::new(c, s * ci, s * si);
@@ -176,7 +203,7 @@ impl Sky {
     /// starting where the home starts, turning once a sidereal `day` (seconds; under 0: the other way; 0: never turning)
     /// about an axis that leans `tilt` radians toward +y, as the home's does.
     pub fn round_sun(&self, dist: f64, year: f64, day: f64, tilt: f64, t: f64) -> Pose {
-        let t = t.rem_euclid(self.repeat);
+        let t = self.at(t);
         let a = TAU * t / year;
         let rot = if day != 0.0 { turn_z(TAU * t / day) } else { DQuat::IDENTITY };
         let rot = if tilt == 0.0 { rot } else { turn_x(-tilt) * rot };
@@ -185,7 +212,7 @@ impl Sky {
     /// How a moon with a `day` of its own (seconds; under 0: the other way) is turned at `t`: about the ecliptic's north, or tumbling: about
     /// an axis that leans `tumble[0]` radians and goes round in `tumble[1]` seconds.
     pub fn free(&self, day: f64, tumble: Option<[f64; 2]>, t: f64) -> DQuat {
-        let t = t.rem_euclid(self.repeat);
+        let t = self.at(t);
         let spin = turn_z(TAU * t / day);
         tumble.map_or(spin, |[lean, round]| turn_z(TAU * t / round) * turn_x(lean) * spin)
     }

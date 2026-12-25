@@ -18,7 +18,9 @@ pub struct Ceiling {
 impl Ceiling {
     pub fn new(b: &Body) -> Ceiling {
         let e0 = (b.n / CS) as usize;
-        let top = |r: f64| b.layer_of(r).ceil() as i32 + 1;
+        // (a city stands on the ground the map tells)
+        let city = if b.city.is_some() { super::city::TALL as f64 } else { 0.0 };
+        let top = |r: f64| b.layer_of(r + city).ceil() as i32 + 1;
         let unbounded = i32::MAX;
         let l0: Vec<i32> = match &b.baked {
             Some(bk) => {

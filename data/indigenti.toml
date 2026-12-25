@@ -1,0 +1,78 @@
+# The people of the Indigenti's one lit street (docs/design/indigenti-world.md, "The first piece"; read by crates/engine/src/people.rs):
+# their names, their trades and what they say. They speak in the mind, so each line is a card: 60 letters at most when filled in
+# (a test holds them to it), and never a number nobody can act on.
+# `{player}` the one they speak to, `{friend}` who they sit with, `{mate}` who they share a home with, `{next}` what is mended next.
+
+# one a person, in the order of `trades`
+names = [
+    "Ansa", "Berrin", "Caldo", "Desh", "Eshe", "Fenn", "Garo", "Hanne", "Ivo", "Jessamy", "Kesh", "Lior", "Maren", "Nuru", "Oda", "Perrin",
+    "Quill", "Rosk", "Senna", "Taro", "Ume", "Varda", "Wen", "Xanthe", "Yarrow", "Zell", "Aubin", "Bryn", "Corin", "Dagny",
+]
+
+# what they say, by what is going on; the first time they meet you, and later
+[say]
+hello = ["You came, {player}. I am sorry. We are all sorry.", "So you are {player}. We called you, and it was not kind.", "{player}? Then the voice reached you. Forgive us that.", "You are real. {player}. I must sit down."]
+again = ["{player}. It is good to see you walk here.", "Back again, {player}? Stay as long as you like.", "I told {friend} I had met you, {player}.", "Good light to you, {player}."]
+dark = ["One street has light. It is all we can keep burning.", "The wreck up there was our works. We made too much, too fast.", "We voted to call you. Nobody was proud of it.", "There is no metal left in our ground. It is all in the ruins."]
+lighting = ["Look! Down the street, look!", "I had forgotten the far end had lamps at all.", "{player}, that is your light. That is you.", "Listen. The whole street has gone quiet."]
+mending = ["They are working on {next} now. Go and watch.", "My mother was born in a house like that one.", "{friend} is counting the storeys out loud.", "Rubble first, then the walls. We know how. We had no power."]
+done = ["Three houses. The list for them has nine hundred names.", "I walked to the hall in the light today, just to do it.", "The next street has already asked when you are back.", "{friend} wants to paint the doors. We have no paint yet."]
+home = ["I share a floor with {mate}. We take turns to dream.", "{mate} keeps the door. Knock, we like that now.", "Follow me when my shift ends, and see where I live."]
+friend = ["After work I sit on the avenue with {friend}.", "{friend} says you are shorter than the voice said.", "{friend} and I have watched this sunset all our lives."]
+
+# their trades: how many, where they stand (`people::Post`), and what they say of it
+[[trade]]
+name = "smelter"
+count = 4
+post = "furnace"
+dark = ["Two furnaces burn. The other four have been cold for years.", "I keep this one alive. If it dies, so does the street."]
+lit = ["All six are hot. I had to be shown how, by the old ones.", "Mind the mouths, {player}. They are all burning now."]
+
+[[trade]]
+name = "fitter"
+count = 7
+post = "bench"
+dark = ["I cut old hinges into new hinges.", "We mend what we have, and then we mend the mend.", "The line has not moved since I was small."]
+lit = ["The line moves! I drop things, it is so quick.", "These are window frames. For {next}, I think."]
+
+[[trade]]
+name = "foreman"
+count = 1
+post = "door"
+dark = ["Welcome to the works. Two fires, one line, and it stands.", "What we lack is power. Bring that and I can start all of it."]
+lit = ["Walk through, {player}. Go up the stair, you see it all there.", "Six fires and a moving line. Ask me what I need: nothing!"]
+
+[[trade]]
+name = "watcher"
+count = 1
+post = "gallery"
+dark = ["From up here I used to count the people at the line."]
+lit = ["The best place in the city to stand, up here."]
+
+[[trade]]
+name = "keeper of the hall"
+count = 5
+post = "hall"
+dark = ["Everybody votes here. That is why it has no doors.", "The seat in the middle is empty. Nobody rules us.", "We vote with a light in the hand. There were billions, once."]
+lit = ["There will be a vote about you, {player}. A kind one.", "The first count in my life that goes up."]
+
+[[trade]]
+name = "lamplighter"
+count = 4
+post = "lamps"
+dark = ["I have forty lamps to look after. My mother had nine thousand.", "Past the last lamp, take care. The floors there are rotten."]
+lit = ["So many lamps! I will need a longer ladder, and a helper.", "I walked to the end and back, and it was light all the way."]
+
+[[trade]]
+name = "sweeper"
+count = 5
+post = "street"
+dark = ["We keep this street clean, in case somebody came. You came.", "Stone on that pile, metal on this one. Nothing is thrown away."]
+lit = ["The dust from {next} is the best dust I ever swept."]
+
+[[trade]]
+name = "gardener"
+count = 3
+post = "garden"
+dark = ["These trees are dead, but I water one. You never know.", "I have seeds. What I lack is warmth to wake them."]
+lit = ["With lamps like these I can start the seeds.", "Come back in a year, {player}. This will be green."]

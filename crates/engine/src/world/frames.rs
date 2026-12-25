@@ -141,6 +141,7 @@ impl World {
         } else {
             sky
         };
+        let sky = if gen == CITY { sky.held() } else { sky };
         debug_assert_eq!(sky.moon_orbit.to_bits(), bodies[moon].orbit.to_bits());
         World::bare(Arc::new(bodies), rows.to_vec(), sky, moon, lazy)
     }
@@ -767,6 +768,7 @@ fn make_body_now(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies:
     // Every body is of the world's generation (from 4 Luna's rock field asks it); the home's grid goes down through the
     // mantle from 1, every body's with blocks from DEEP_BODIES (one too small for the deep crust gets none).
     b.gen = gen;
+    b.city = (row.home && gen == CITY).then_some(City { n });
     if row.home && gen >= 1 || gen >= DEEP_BODIES && !row.gas() {
         b = b.with_mantle();
     }

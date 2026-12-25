@@ -13,6 +13,10 @@ impl Body {
         }
         let r = self.layer_r(pos.z as f64 + 0.5);
         let depth = height - r;
+        if let Some(c) = self.city.filter(|_| depth < 0.0) {
+            // (as `plants_with` has it, the cell alone)
+            return c.cell(face, pos.x, pos.y, pos.z - self.first_air(height), false).block();
+        }
         if depth < 0.0 || self.gas {
             // over the ground: a plant's block, or air (a crown can hang over lower ground: `PLANT_TOP`)
             if self.baked.is_none() {

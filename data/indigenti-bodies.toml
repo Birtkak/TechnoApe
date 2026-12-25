@@ -1,0 +1,46 @@
+# The two bodies of the Indigenti's world (docs/design/indigenti-world.md, "The first piece"; the world of `city=1`, `world::CITY`), in the
+# form of bodies.toml, whose head explains each key. Their sky stands still (`sky::Sky::held`): the sun on the horizon at the end of the
+# avenue, the wreck over the hall.
+
+# all city once, on flat ground (`world/city.rs`): its stages are only there because a home has a map (`bake::flat` makes it)
+[[body]]
+name = "Indigenti"
+parent = "sun"
+home = true
+stages = ["plates", "erosion", "climate", "ice", "life"]
+words = ["home", "spawn", "city"]
+n = 6144
+generator = "continents"
+ground = ["limestone", "slate", "stone"]
+air = true
+colour = [0.95, 0.7, 0.5]
+saying = "All city once, and one street with light"
+sun = 23500.0
+kind = "rocky"
+iron = 0.7071067811865476
+heat = 0.65
+density = [2700.0, 3300.0, 7920.0]
+sun_density = 1408.0
+[body.gases]
+pa = 101325.0
+mix = { n2 = 0.7808, o2 = 0.2095, ar = 0.0093, co2 = 0.0004 }
+
+# where their industry was, until the accident with their own antimatter: a lump with a great bite out of it, near enough to fill a hand
+[[body]]
+name = "The Wreck"
+parent = "Indigenti"
+stages = ["crust", "impacts"]
+crust = "phobos"
+words = ["wreck"]
+size = 3.7
+orbit = 3.4
+incline = 0.0
+generator = "hills"
+ground = ["moonlet dust", "wet rock", "wet rock"]
+air = false
+colour = [0.5, 0.44, 0.4]
+saying = "Where the works were that made too much antimatter"
+kind = "rocky"
+iron = 0.2
+heat = 0.05
+density = [2550.0, 3310.0, 7000.0]
