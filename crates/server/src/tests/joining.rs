@@ -169,8 +169,48 @@ fn a_map_is_sent_once_however_often_it_is_asked() {
     s.tick();
     c.send(ToServer::Map(h));
     s.tick();
-    let pieces = drain(&c).iter().filter(|m| matches!(m, ToClient::Map { .. })).count();
+    let pieces = maps(&c, 1).len();
     assert_eq!(pieces, engine::net::map_pieces(s.world.bodies[0].map().unwrap()).len());
+}
+
+/// The map pieces (piece, pieces, bytes) that come down link `l` till `n` maps are whole, and any more within a tenth of a second.
+pub(super) fn maps(l: &Link<ToServer, ToClient>, n: usize) -> Vec<(u32, u32, Vec<u8>)> {
+    let (mut got, mut whole) = (Vec::new(), 0);
+    loop {
+        match l.rx.recv_timeout(std::time::Duration::from_millis(if whole < n { 60_000 } else { 100 })) {
+            Ok(ToClient::Map { piece, pieces, bytes }) => {
+                whole += (piece + 1 == pieces) as usize;
+                got.push((piece, pieces, bytes));
+            }
+            Ok(_) => {}
+            Err(_) => return got,
+        }
+    }
+}
+
+/// A map asked for holds nobody up: the tick only hands it to the thread that packs and copies it (`lazy::map_post`; on the tick that took 157 ms at the
+/// first join after a start). Two asked for at once come one after the other, whole.
+#[test]
+fn a_map_is_packed_beside_the_tick() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked_warp(1536, 256, 7, 0.0, engine::world::GENERATION, rx);
+    s.load_all();
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    let two = [0, 1].map(|b| s.world.bodies[b].map().unwrap().clone());
+    // (the thread's place taken, to see what the tick gives it)
+    let (post, given) = channel();
+    s.map_post = Some(post);
+    two.iter().for_each(|m| c.send(ToServer::Map(m.hash)));
+    s.tick();
+    assert!(!drain(&c).iter().any(|m| matches!(m, ToClient::Map { .. })), "the tick itself sends none");
+    let given: Vec<_> = given.try_iter().collect();
+    assert!(given.iter().map(|g| g.0.hash).eq(two.iter().map(|m| m.hash)));
+    let post = lazy::map_post();
+    given.into_iter().for_each(|g| post.send(g).unwrap());
+    let got = maps(&c, 2);
+    assert!(got.iter().flat_map(|p| &p.2).eq(two.iter().flat_map(|m| m.to_bytes()).collect::<Vec<_>>().iter()), "the first map whole, then the second");
 }
 
 /// ADR 0109: the far cells' summary is the client's (its far chunks); the server's World keeps none, and

@@ -1703,6 +1703,12 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
         }
     }
 
+    /// Works out once what the first to join would else wait for with everybody (some 50 ms): the seas' volumes and the journal's file.
+    pub fn warm_up(&mut self) {
+        self.totals();
+        engine::journal::JOURNAL.fresh();
+    }
+
     /// Where a new player's feet go: on the surface at the planet's +y pole, like the client's benchmark. Where
     /// something stands there now (a block placed on the spawn, a tree, a heap), on top of it: the open ground
     /// of that column (`phys::open_ground`). The spawn as made is the same point as ever, to the bit.

@@ -685,8 +685,8 @@ pub struct Server {
     pub slow: VecDeque<(u64, Lap)>,
     /// TICK_LAPS=1: every tick's parts summed (`Laps`), printed when the server is dropped.
     pub laps: Option<Laps>,
-    /// Baked maps as `ToClient::Map` pieces by hash, made on first request (18 MB for the 4 km planet, 21 for Luna).
-    map_pieces: HashMap<u64, Vec<ToClient>>,
+    /// The thread that packs and sends the baked maps players ask for (`lazy::map_post`), started at the first.
+    map_post: Option<std::sync::mpsc::Sender<lazy::MapFor>>,
     /// The live air grid (W3), on a planet whose map keeps a climate.
     pub weather: Option<engine::weather::Weather>,
     /// The live air of the other bodies players are on (`skies`), by body.
