@@ -586,8 +586,8 @@ impl Server {
             self.lifters.pads.insert(key(store(&self.world, y.at)));
             self.lifters.yards.insert(key(y.at), y);
         }
-        // (one the save has the body of but not the rest is built anew: not in the same place twice)
-        let lost: Vec<u32> = self.world.rigid.list.iter().filter(|b| corner(b).is_some() && !self.is_yard(b.id)).map(|b| b.id).collect();
+        // (one the save has the body of but not the rest is built anew: not in the same place twice; a desk lying loose is no yard)
+        let lost: Vec<u32> = self.world.rigid.list.iter().filter(|b| b.loose.is_none() && corner(b).is_some() && !self.is_yard(b.id)).map(|b| b.id).collect();
         for id in lost {
             self.world.rigid.remove(id);
         }

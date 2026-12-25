@@ -242,7 +242,6 @@ impl Server {
     /// (`impact::scar_ejecta`) before it is reshaped; its vaporised rock is lofted as dust; its heat boils the water
     /// there and melts rock, its glowing floor (`world::Melt`); the gas its rock gives off goes into the air, and the
     /// impactor's iron lies in its floor (`impact::scar_heat`). What was built in its bowl goes with its ground.
-    /// shortcut: stored water there stays.
     fn meteor_crater(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>, whole: bool) {
         let t0 = Instant::now();
         let body = hit.body as usize;
@@ -271,6 +270,7 @@ impl Server {
         let scar = engine::impact::scar(up, diameter);
         let heat = engine::impact::scar_heat(&self.world, hit, s, radius, scar.depth, seed ^ 0x5CA7);
         self.world.add_scar(body, scar);
+        self.world.follow_scar(body, &scar);
         // what stood in the bowl goes with its ground
         self.burn_builds(hit, up, 0.0, radius);
         // the melt on its floor: the ground itself, cooling by the clock (`world::Melt`); none where the sea stands in it

@@ -1227,6 +1227,10 @@ impl Liquids {
         v.sort_unstable();
         v
     }
+    /// The stored columns of `body` that `on` says, in no order.
+    pub fn stored_on(&self, body: u16, on: impl Fn(Col) -> bool) -> Vec<Col> {
+        self.cols.keys().copied().filter(|&c| c.body() == body && on(c)).collect()
+    }
     pub fn stored(&self) -> usize {
         self.cols.len()
     }
@@ -2000,6 +2004,17 @@ impl Liquids {
         self.forget(g, level, usize::MAX);
     }
 
+    /// The land under the stored columns `cols` (sorted) moved without an edit (a scar): those whose gaps are others now lie on
+    /// it at once, as a load would lay them.
+    pub fn reshaped(&mut self, g: &impl Ground, cols: &[Col]) {
+        let moved = |c: &&Col| !self.cols[*c].iter().map(|&a| &self.nodes[a as usize]).map(|n| (n.floor, n.ceil)).eq(g.gaps(**c));
+        let old: Vec<ColWater> = cols.iter().filter(moved).map(|&c| self.col_water(c)).collect();
+        for (c, _) in &old {
+            self.regap_stored(g, *c, self.cols[c].clone(), false);
+        }
+        self.level_reshaped(g, &old);
+    }
+
     /// Takes back what a frozen sea's columns spilt onto their ice (saves of 26 and older, `generated_wet`): water on
     /// the generated sheet goes, the difference to each account; unedited columns are stored no more. Returns units
     /// taken off the ice.
@@ -2342,12 +2357,18 @@ impl Liquids {
             }
             return;
         };
+        self.regap_stored(g, c, ids, true);
+    }
+
+    /// `regap` of the stored column `c`, its nodes `ids`: what it holds in rock now is pushed to its sides, or `!push`ed (the
+    /// sides moved with it), rises.
+    fn regap_stored(&mut self, g: &impl Ground, c: Col, ids: Vec<u32>, push: bool) {
         let mut wet = intervals(ids.iter().map(|&i| &self.nodes[i as usize]).map(|n| (n.floor, n.ceil, (n.kind, n.water))));
         let kept = self.take_heat(g, &ids);
         for d in g.neighbours(c).into_iter().flatten() {
             self.materialize(g, d);
         }
-        let aside = self.aside(g, c, &mut wet);
+        let aside = if push { self.aside(g, c, &mut wet) } else { Vec::new() };
         self.take_out(c, true);
         self.build(g, c, &wet, true);
         // (`build` took the nodes' ids again and woke them; the awake list is walked only for one it left over: walked for

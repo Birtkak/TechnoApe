@@ -500,6 +500,48 @@ fn the_sea_over_a_scar_loads_level() {
     assert_eq!(w.counted(), was);
 }
 
+/// Columns stored before a strike reshaped the land under them (a deep sea, and dry ones dug on land) lie on the new ground at
+/// once, as a load would lay them, the count held: until something dug there their floors were the old land's (the soak's
+/// seeds 68043 and 303, a dry column on Luna).
+#[test]
+fn stored_water_follows_the_land_a_strike_reshapes() {
+    use engine::liquid::{Col, Ground, U};
+    let mut s = Server::new(2048, 32, 1, channel().1);
+    let b = s.world.bodies[0].clone();
+    let find = |want: &dyn Fn(i64, i64) -> bool| {
+        let g = s.world.ground();
+        (0..6u8).flat_map(|f| (1..20).flat_map(move |i| (1..20).map(move |j| Col::new(0, f, i * 100, j * 100)))).find(|&c| {
+            let (lo, hi) = g.generated(c);
+            want(lo, hi) && g.gaps(c).len() == 1
+        }).expect("such a column")
+    };
+    for (c, dry) in [(find(&|lo, hi| hi - lo > 12 * U), false), (find(&|lo, hi| lo >= hi), true)] {
+        let cols: Vec<Col> = (-12..=12).flat_map(|x| (-12..=12).map(move |y| Col::new(0, c.face(), c.i() + x, c.j() + y))).collect();
+        for &c in &cols {
+            let World { bodies, edits, water, time, .. } = &mut s.world;
+            water.materialize(&engine::world::Solid::at(bodies, edits, *time), c);
+        }
+        let floors = |s: &Server| cols.iter().filter_map(|&c| Some(s.world.water.column(c)?.map(|n| n.floor).collect::<Vec<_>>())).collect::<Vec<_>>();
+        let (old, was) = (floors(&s), s.world.water.counted());
+        let scar = engine::world::Scar { dir: b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5), radius: 8.0, depth: 5.0, rim: 2.0 };
+        s.world.add_scar(0, scar);
+        s.world.follow_scar(0, &scar);
+        assert_ne!(floors(&s), old, "the land moved under them");
+        assert_eq!(s.world.water.counted(), was, "dry: {dry}");
+        let g = s.world.ground();
+        for &c in &cols {
+            let Some(n) = s.world.water.column(c) else { continue };
+            assert_eq!(n.map(|n| (n.floor, n.ceil)).collect::<Vec<_>>(), g.gaps(c), "dry: {dry}");
+            if !dry {
+                let off = s.world.water.column(c).unwrap().last().unwrap().surface() - g.generated(c).1;
+                assert!(off.abs() <= U / 64, "{off} units off the sea's level");
+            }
+        }
+        let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+        assert_eq!(back.world.water.all(), s.world.water.all(), "dry: {dry}");
+    }
+}
+
 /// A strike that reshapes the land buries what lies loose within its lethal reach (bugs/2026-12-03_14-40-19: 1,605
 /// stacks woke in the new rock, thrown out at up to 486 m/s, holding the tick half a second); stacks beyond stay.
 #[test]

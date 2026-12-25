@@ -458,6 +458,22 @@ fn a_dropped_stack_is_taken_after_a_reload() {
     assert_eq!(waits, [(0, 0)]);
 }
 
+/// Every item and block lying loose is there again after a reload: a built elevator's desk was taken for a yard whose rest the
+/// save lost (the soak's seed 101).
+#[test]
+fn whatever_lies_loose_is_there_after_a_reload() {
+    let (mut s, links) = server_with(1);
+    links[0].send(ToServer::hello("ape".into()));
+    s.tick();
+    let at = s.world.block_at(s.clients[0].phys.pos + phys::up(&s.world, s.clients[0].phys.pos) * 0.5);
+    let all: Vec<u16> = ITEMS.all().collect();
+    s.lay(at, all.iter().map(|&i| Stack::new(i, 1)).collect(), (0, 0));
+    let lying = |s: &Server| s.world.rigid.list.iter().filter_map(|b| Some(b.loose?.stack.item)).collect::<std::collections::BTreeSet<_>>();
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    let gone: Vec<&str> = lying(&s).difference(&lying(&back)).map(|&i| ITEMS.name(i)).collect();
+    assert!(lying(&s).len() >= all.len() && gone.is_empty(), "{} of {} lie there; gone: {gone:?}", lying(&s).len(), all.len());
+}
+
 /// No plant stands on a column holding a pick-up in any season (ADR 0147, `clutter::stands`): the cut's air edit would
 /// hide it for good. `c.plant` is the roll before that rule. No plant gives nothing (ADR 0376).
 #[test]

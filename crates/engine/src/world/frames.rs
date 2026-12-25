@@ -213,6 +213,17 @@ impl World {
         self.bodies[i].add_scar(s);
         self.water.forget_generated(i as u16);
     }
+    /// The stored water of body `i` follows scar `s`, just added: a server's (a client is sent it).
+    pub fn follow_scar(&mut self, i: usize, s: &Scar) {
+        let World { bodies, edits, water, time, .. } = self;
+        let b = &bodies[i];
+        // (its blanket, `Body::add_scar`, and a column more)
+        let near = ((3.0 * s.radius.max(1.0) + 2.0) / b.radius).min(std::f64::consts::PI);
+        let near = near.cos_same();
+        let mut cols = water.stored_on(i as u16, |c| b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5).dot(s.dir) >= near);
+        cols.sort_unstable();
+        water.reshaped(&Solid::at(bodies, edits, *time), &cols);
+    }
     /// Ground of body `i` melted, or cooled a stage (`Body::set_melt`), its generated water asked again.
     pub fn set_melt(&mut self, i: usize, m: Melt) {
         self.bodies[i].set_melt(m);
