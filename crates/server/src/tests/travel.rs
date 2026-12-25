@@ -710,6 +710,34 @@ fn a_factory_on_mars_runs_from_the_servers_start() {
     assert!(!s.world.loaded(2), "nothing runs there");
 }
 
+/// A pond dug on Mars is where it was after a load, though Mars's ground comes in late: poured into the stub's ground first, it
+/// lay at another height than the pit.
+#[test]
+fn a_pond_on_mars_is_in_its_pit_after_a_load() {
+    use engine::liquid::U;
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, channel().1);
+    s.load_all();
+    let b = s.world.bodies[2].clone();
+    let over = s.world.air_over_ground(2, DVec3::new(0.3, 0.2, 0.93).normalize());
+    assert!(!b.gas);
+    let pit = Block { pos: over.pos - glam::IVec3::Z * 3, ..over };
+    for z in 0..3 {
+        s.world.set_block(Block { pos: pit.pos + glam::IVec3::Z * z, ..pit }, AIR);
+    }
+    s.world.regap(pit);
+    {
+        let engine::world::World { bodies, edits, water, time, .. } = &mut s.world;
+        assert!(water.pour(&engine::world::Solid::at(bodies, edits, *time), engine::world::World::col(pit), pit.pos.z, 2 * U));
+    }
+    let was = s.world.water.all();
+    let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    if !back.world.loaded(2) {
+        back.want_body(2);
+        till_in(&mut back, 2);
+    }
+    assert_eq!(back.world.water.all(), was);
+}
+
 /// What one more body in costs a server with nobody on it: Mars at her own size on a small Terra, her map read from the disk (run twice:
 /// the first bakes it). Memory, and the tick before, after, and with a hundred machines running there, then as many on Terra.
 #[test]

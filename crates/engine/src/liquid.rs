@@ -2007,11 +2007,21 @@ impl Liquids {
     /// The land under the stored columns `cols` (sorted) moved without an edit (a scar): those whose gaps are others now lie on
     /// it at once, as a load would lay them.
     pub fn reshaped(&mut self, g: &impl Ground, cols: &[Col]) {
-        let moved = |c: &&Col| !self.cols[*c].iter().map(|&a| &self.nodes[a as usize]).map(|n| (n.floor, n.ceil)).eq(g.gaps(**c));
+        let moved = |c: &&Col| {
+            // (layers of fluid lie in one gap)
+            let mut have: Vec<(i32, i32)> = self.cols[*c].iter().map(|&a| &self.nodes[a as usize]).map(|n| (n.floor, n.ceil)).collect();
+            have.dedup();
+            have != g.gaps(**c)
+        };
         let old: Vec<ColWater> = cols.iter().filter(moved).map(|&c| self.col_water(c)).collect();
+        let mut gone = Vec::new();
         for (c, _) in &old {
-            self.regap_stored(g, *c, self.cols[c].clone(), false);
+            gone.extend(self.regap_stored(g, *c, self.cols[c].clone(), false));
         }
+        // (an id left over by one column may be the next one's by now)
+        let live: FxMap<u32, ()> = old.iter().flat_map(|(c, _)| &self.cols[c]).map(|&a| (a, ())).collect();
+        gone.retain(|a| !live.contains_key(a));
+        self.not_awake(gone);
         self.level_reshaped(g, &old);
     }
 
@@ -2357,12 +2367,23 @@ impl Liquids {
             }
             return;
         };
-        self.regap_stored(g, c, ids, true);
+        let gone = self.regap_stored(g, c, ids, true);
+        // (`regap_stored` took the nodes' ids again and woke them; the awake list is walked only for one it left over: walked for
+        // every column of a crater beside 60,000 awake nodes it was seconds of a tick, 2026-12-07)
+        self.not_awake(gone);
+    }
+
+    /// Takes the nodes `gone`, no longer any column's, off the awake list.
+    fn not_awake(&mut self, gone: Vec<u32>) {
+        if !gone.is_empty() {
+            let gone: FxMap<u32, ()> = gone.into_iter().map(|a| (a, ())).collect();
+            self.awake.retain(|a| !gone.contains_key(a));
+        }
     }
 
     /// `regap` of the stored column `c`, its nodes `ids`: what it holds in rock now is pushed to its sides, or `!push`ed (the
-    /// sides moved with it), rises.
-    fn regap_stored(&mut self, g: &impl Ground, c: Col, ids: Vec<u32>, push: bool) {
+    /// sides moved with it), rises. The nodes it has left over are for `not_awake`.
+    fn regap_stored(&mut self, g: &impl Ground, c: Col, ids: Vec<u32>, push: bool) -> Vec<u32> {
         let mut wet = intervals(ids.iter().map(|&i| &self.nodes[i as usize]).map(|n| (n.floor, n.ceil, (n.kind, n.water))));
         let kept = self.take_heat(g, &ids);
         for d in g.neighbours(c).into_iter().flatten() {
@@ -2371,13 +2392,9 @@ impl Liquids {
         let aside = if push { self.aside(g, c, &mut wet) } else { Vec::new() };
         self.take_out(c, true);
         self.build(g, c, &wet, true);
-        // (`build` took the nodes' ids again and woke them; the awake list is walked only for one it left over: walked for
-        // every column of a crater beside 60,000 awake nodes it was seconds of a tick, 2026-12-07)
-        if ids.iter().any(|a| !self.cols[&c].contains(a)) {
-            self.awake.retain(|a| !ids.contains(a) || self.cols[&c].contains(a));
-        }
         self.give_heat(c, kept);
         self.push_aside(g, aside);
+        ids.into_iter().filter(|a| !self.cols[&c].contains(a)).collect()
     }
 
     /// Takes out of `wet` (column c's intervals, before `build`) the water in what is solid now that has a side to go

@@ -213,14 +213,15 @@ impl World {
         self.bodies[i].add_scar(s);
         self.water.forget_generated(i as u16);
     }
-    /// The stored water of body `i` follows scar `s`, just added: a server's (a client is sent it).
-    pub fn follow_scar(&mut self, i: usize, s: &Scar) {
+    /// The stored water of body `i` follows its land, changed without an edit within `reach` m of unit direction `up` (a scar, a
+    /// sheet of melt): a server's (a client is sent it).
+    pub fn follow_land(&mut self, i: usize, up: DVec3, reach: f64) {
+        // the widest crown past it: a tree at its edge moves with it
+        const CROWN_M: f64 = 16.0;
         let World { bodies, edits, water, time, .. } = self;
         let b = &bodies[i];
-        // (its blanket, `Body::add_scar`, and a column more)
-        let near = ((3.0 * s.radius.max(1.0) + 2.0) / b.radius).min(std::f64::consts::PI);
-        let near = near.cos_same();
-        let mut cols = water.stored_on(i as u16, |c| b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5).dot(s.dir) >= near);
+        let near = ((reach + CROWN_M) / b.radius).min(std::f64::consts::PI).cos_same();
+        let mut cols = water.stored_on(i as u16, |c| b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5).dot(up) >= near);
         cols.sort_unstable();
         water.reshaped(&Solid::at(bodies, edits, *time), &cols);
     }

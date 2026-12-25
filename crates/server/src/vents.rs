@@ -113,7 +113,7 @@ impl Server {
         let has = body.scars();
         let Some(s) = (0..v.pits()).map(|n| v.pit(seed, k, n, body.radius)).find(|s| !has.contains(s)) else { return };
         self.world.add_scar(b, s);
-        self.world.follow_scar(b, &s);
+        self.world.follow_land(b, s.dir, s.reach());
         let mid = self.world.air_over_ground(b, s.dir);
         self.burn_builds(mid, s.dir, 0.0, s.radius);
         // (what is parked there drops with it; its own size and the pit's depth more than the pit)

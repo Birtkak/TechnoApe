@@ -331,6 +331,7 @@ impl Server {
     pub fn from_save(save: Save, accept: Receiver<ServerLink>) -> Server {
         engine::world::known_generation(save.gen).unwrap_or_else(|e| panic!("{e}"));
         let mut s = Server::on_map(&save.bodies, save.seed, save.gen, accept);
+        s.load_wet(&save.water);
         for (b, m) in &save.edits {
             s.world.set_block(*b, *m);
         }

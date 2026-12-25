@@ -641,6 +641,10 @@ pub struct Scar {
 }
 
 impl Scar {
+    /// How far from its middle it moves the ground, m along the surface: its blanket's edge.
+    pub fn reach(&self) -> f64 {
+        3.0 * self.radius.max(1.0)
+    }
     /// What it adds to the ground `s` m along the surface from its middle.
     pub fn offset(&self, s: f64) -> f64 {
         let r = self.radius.max(1.0);

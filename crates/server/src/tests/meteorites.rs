@@ -525,7 +525,7 @@ fn stored_water_follows_the_land_a_strike_reshapes() {
         let (old, was) = (floors(&s), s.world.water.counted());
         let scar = engine::world::Scar { dir: b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5), radius: 8.0, depth: 5.0, rim: 2.0 };
         s.world.add_scar(0, scar);
-        s.world.follow_scar(0, &scar);
+        s.world.follow_land(0, scar.dir, scar.reach());
         assert_ne!(floors(&s), old, "the land moved under them");
         assert_eq!(s.world.water.counted(), was, "dry: {dry}");
         let g = s.world.ground();
@@ -540,6 +540,39 @@ fn stored_water_follows_the_land_a_strike_reshapes() {
         let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
         assert_eq!(back.world.water.all(), s.world.water.all(), "dry: {dry}");
     }
+}
+
+/// Ground that melts takes its trees and stones with it: the columns stored there have the gaps it has then at once.
+#[test]
+fn stored_columns_follow_ground_that_melts() {
+    use engine::liquid::{Col, Ground};
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, channel().1);
+    let b = s.world.bodies[0].clone();
+    let gaps = |s: &Server, c: Col| s.world.water.column(c).map(|n| n.map(|n| (n.floor, n.ceil)).collect::<Vec<_>>());
+    let mut moved = 0;
+    for (f, i, j) in (0..6u8).flat_map(|f| (1..8).flat_map(move |i| (1..8).map(move |j| (f, i * 32, j * 32)))) {
+        let cols: Vec<Col> = (-8..=8).flat_map(|x| (-8..=8).map(move |y| Col::new(0, f, i + x, j + y))).collect();
+        {
+            let World { bodies, edits, water, time, .. } = &mut s.world;
+            let g = engine::world::Solid::at(bodies, edits, *time);
+            // (dry land with something growing on it)
+            if cols.iter().any(|&c| { let (lo, hi) = g.generated(c); lo < hi }) || cols.iter().all(|&c| g.gaps(c).len() == 1) {
+                continue;
+            }
+            cols.iter().for_each(|&c| water.materialize(&g, c));
+        }
+        let old: Vec<_> = cols.iter().map(|&c| gaps(&s, c)).collect();
+        s.lay_melt_sheet(0, engine::world::Melt::sheet(b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5), 8.0, s.world.time));
+        moved += cols.iter().zip(&old).filter(|(c, o)| gaps(&s, **c) != **o).count();
+        let g = s.world.ground();
+        for &c in &cols {
+            assert!(gaps(&s, c).is_none_or(|n| n == g.gaps(c)), "{c:?}: {:?} in place of {:?}", gaps(&s, c), g.gaps(c));
+        }
+        if moved > 0 {
+            return;
+        }
+    }
+    panic!("no melt moved a stored column");
 }
 
 /// A strike that reshapes the land buries what lies loose within its lethal reach (bugs/2026-12-03_14-40-19: 1,605

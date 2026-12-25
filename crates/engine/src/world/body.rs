@@ -568,7 +568,7 @@ impl Body {
         self.scars.write().unwrap_or_else(|e| e.into_inner()).push((s, dry));
         // (only what lies within its blanket: a vent's ground sinks again and again, and the whole planet's heights made anew each time
         // would hold whoever plays on it)
-        self.reshaped(self.ring(s.dir, 0.0, 3.0 * s.radius.max(1.0)));
+        self.reshaped(self.ring(s.dir, 0.0, s.reach()));
     }
     /// The ground impacts melted.
     pub fn melts(&self) -> Vec<Melt> {

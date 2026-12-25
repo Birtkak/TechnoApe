@@ -270,7 +270,7 @@ impl Server {
         let scar = engine::impact::scar(up, diameter);
         let heat = engine::impact::scar_heat(&self.world, hit, s, radius, scar.depth, seed ^ 0x5CA7);
         self.world.add_scar(body, scar);
-        self.world.follow_scar(body, &scar);
+        self.world.follow_land(body, scar.dir, scar.reach());
         // what stood in the bowl goes with its ground
         self.burn_builds(hit, up, 0.0, radius);
         // the melt on its floor: the ground itself, cooling by the clock (`world::Melt`); none where the sea stands in it

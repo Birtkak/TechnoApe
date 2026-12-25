@@ -229,15 +229,28 @@ impl Server {
     /// Every lazy body in now, on this thread: for a replay of a recording made before bodies came in late.
     pub fn load_all(&mut self) {
         for i in 0..self.world.bodies.len() {
-            if let Some(load) = self.world.loader(i) {
-                match load() {
-                    Ok(b) => {
-                        let at = self.world.ore_base(i);
-                        self.ore_open.splice(at..at, b.ore_blocks().iter().copied());
-                        self.world.put(i, b);
-                    }
-                    Err(e) => panic!("{e}"),
-                }
+            self.load_now(i).unwrap_or_else(|e| panic!("{e}"));
+        }
+    }
+
+    /// Lazy body `i` in now, on this thread.
+    fn load_now(&mut self, i: usize) -> Result<(), String> {
+        let Some(load) = self.world.loader(i) else { return Ok(()) };
+        let b = load()?;
+        let at = self.world.ore_base(i);
+        self.ore_open.splice(at..at, b.ore_blocks().iter().copied());
+        self.world.put(i, b);
+        Ok(())
+    }
+
+    /// The bodies a save has water stored on, in before it is put back: laid on a stub's ground it was lost to the pit it lay in, its
+    /// floors tens of metres off. One that cannot be loaded stays a stub (a player there is told, `bodies_in`).
+    /// shortcut: on this thread, some 0.3 s a body from the disk; a map no longer on the disk is baked first.
+    pub(super) fn load_wet(&mut self, water: &[engine::liquid::ColWater]) {
+        let wet: BTreeSet<usize> = water.iter().map(|w| w.0.body() as usize).collect();
+        for i in wet {
+            if let Err(e) = self.load_now(i) {
+                eprintln!("[technoape-server] the water of {} loads without its ground: {e}", self.world.bodies[i].name);
             }
         }
     }

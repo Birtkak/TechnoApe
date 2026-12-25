@@ -21,6 +21,11 @@ impl Server {
 
     pub(super) fn lay_melt_sheet(&mut self, body: usize, m: Melt) {
         self.world.set_melt(body, m);
+        // (shortcut: a whole world's melt leaves them, its water boiled off: every stored column's ground asked again each
+        // step would hold the tick)
+        if !m.is_whole(self.world.bodies[body].radius) {
+            self.world.follow_land(body, m.dir, m.reach);
+        }
         for c in &mut self.clients {
             c.link.send(ToClient::Melts(vec![(body as u16, m)]));
         }
