@@ -30,6 +30,8 @@ impl App {
                 // (not a chest's, a fire's or a workbench's window: the line is about the inventory's own grid)
                 self.menu == Some(Menu::Inventory) && self.screen() == crate::inventory::Screen::Inventory,
             ];
+            // (not in orbit over Terra either)
+            let now_true = crate::tips::at_home(now_true, self.avatar.is_none() && self.world.frame_at(p.pos) == 0 && self.world.altitude(p.pos) < engine::world::AIR_TOP_M);
             let seen = self.settings.get(S::HintsSeen) as u32;
             if let Some(k) = crate::tips::first_new(seen, now_true) {
                 self.tip = Some((k, Instant::now()));

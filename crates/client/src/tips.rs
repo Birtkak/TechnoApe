@@ -46,6 +46,12 @@ pub fn first_new(seen: u32, now: [bool; 6]) -> Option<usize> {
     (0..TRIGGERS.len()).find(|&k| now[k] && seen & (1 << k) == 0)
 }
 
+/// What holds of `now` for one who is not on their own feet on Terra (`home` false: another world, a drone flown): cold, heat and night have
+/// their answers there alone, no fire burns on Luna and a drone needs no bed.
+pub fn at_home(now: [bool; 6], home: bool) -> [bool; 6] {
+    std::array::from_fn(|k| now[k] && (home || !matches!(TRIGGERS[k], "cold" | "heat" | "night")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -73,5 +79,14 @@ mod tests {
         assert_eq!(first_new(0, now), Some(1), "cold before night");
         assert_eq!(first_new(1 << 1, now), Some(3));
         assert_eq!(first_new((1 << 1) | (1 << 3), now), None, "both seen");
+    }
+
+    /// A night on Luna, through a drone or in a suit, says nothing of torches and beds, and the hint is still to come on Terra.
+    #[test]
+    fn the_hints_of_nature_are_terras() {
+        let all = [true; 6];
+        assert_eq!(at_home(all, true), all);
+        let shown: Vec<_> = TRIGGERS.iter().zip(at_home(all, false)).filter(|t| t.1).map(|t| *t.0).collect();
+        assert_eq!(shown, ["flint", "death", "inventory"]);
     }
 }
