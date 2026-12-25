@@ -1366,6 +1366,72 @@ fn find(query: &str, made: bool) -> Vec<u16> {
     v
 }
 
+/// What the crafting grid makes at once from the slots, 3 x 3 or 2 x 2, as Fill would lay it; kept until a slot or the recipes change (asked for
+/// several times a frame).
+fn makes(slots: &[Slot], three: bool) -> std::rc::Rc<std::collections::HashSet<u16>> {
+    type Kept = Option<(usize, bool, Vec<Slot>, std::rc::Rc<std::collections::HashSet<u16>>)>;
+    thread_local!(static KEPT: std::cell::RefCell<Kept> = const { std::cell::RefCell::new(None) });
+    let rows = RECIPES.rows.as_ptr() as usize;
+    KEPT.with_borrow_mut(|kept| {
+        if kept.as_ref().is_none_or(|k| (k.0, k.1) != (rows, three) || k.2 != slots) {
+            *kept = Some((rows, three, slots.to_vec(), std::rc::Rc::new(made_now(slots, three))));
+        }
+        kept.as_ref().unwrap().3.clone()
+    })
+}
+
+/// `makes` worked out.
+fn made_now(slots: &[Slot], three: bool) -> std::collections::HashSet<u16> {
+    let held: std::collections::HashSet<u16> = slots.iter().flatten().map(|s| s.item).collect();
+    // (most recipes want a thing not held at all: told without laying them out)
+    let has = |r: &Recipe| r.cells.iter().flatten().filter(|c| !c.is_empty()).all(|c| c.iter().any(|i| held.contains(i)));
+    // (laid out on a copy and made there: a drawn-from tank, or a thing left in the grid of a full pack, makes nothing)
+    let can = |r: &&Recipe| {
+        !r.assembler && has(r) && fill_plan(slots, r, three).is_some_and(|(moves, lack)| {
+            let mut s = slots.to_vec();
+            lack.is_empty() && moves.iter().all(|m| items::shift(&mut s, m.0, None, m.1, m.2)) && RECIPES.matched(&s, three).is_some_and(|x| x.out.0 == r.out.0 && engine::recipes::make(&mut s, x, 1).0 == 1)
+        })
+    };
+    RECIPES.rows.iter().filter(can).map(|r| r.out.0).collect()
+}
+
+#[test]
+fn what_can_be_made_now_is_told_and_comes_first() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let mut s = items::ape();
+    assert!(makes(&s, true).is_empty(), "bare hands make nothing");
+    items::give(&mut s, Stack::new(id("flint"), 2));
+    items::give(&mut s, Stack::new(id("oak log"), 1));
+    assert!(!makes(&s, false).contains(&id("workbench")), "one log of two");
+    items::give(&mut s, Stack::new(id("oak log"), 1));
+    assert!(makes(&s, false).contains(&id("workbench")));
+    items::give(&mut s, Stack::new(id("twig"), 2));
+    items::give(&mut s, Stack::new(id("plant fibre"), 2));
+    items::give(&mut s, Stack::new(id("flint"), 1));
+    assert!(!makes(&s, false).contains(&id("flint pick")) && makes(&s, true).contains(&id("flint pick")), "at the workbench only");
+    let v = first(vec![id("glass"), id("flint pick"), id("chest"), id("workbench")], &makes(&s, true));
+    assert_eq!(v, [id("flint pick"), id("workbench"), id("glass"), id("chest")], "the rest in its order");
+    // a drawn-from stack makes nothing, and one that is whole in a later slot is taken instead
+    let pump = RECIPES.rows.iter().find(|r| !r.assembler && r.cells.iter().flatten().any(|c| c.contains(&id("bucket")))).unwrap();
+    let mut s = items::ape();
+    for c in pump.cells.iter().flatten().filter(|c| !c.is_empty()) {
+        items::give(&mut s, Stack::new(c[0], 1));
+    }
+    assert!(makes(&s, true).contains(&pump.out.0));
+    let at = s.iter().position(|t| t.is_some_and(|t| t.item == id("bucket"))).unwrap();
+    s[at].as_mut().unwrap().payload = 5;
+    assert!(!makes(&s, true).contains(&pump.out.0), "a bucket with something in it");
+    let free = items::usable(&s).filter(|&k| s[k].is_none()).last().unwrap();
+    s[free] = Some(Stack::new(id("bucket"), 1));
+    assert!(makes(&s, true).contains(&pump.out.0), "the empty one is laid");
+}
+
+/// The list with what can be made `now` in front, each part in the order it had.
+fn first(mut v: Vec<u16>, now: &std::collections::HashSet<u16>) -> Vec<u16> {
+    v.sort_by_key(|i| !now.contains(i));
+    v
+}
+
 /// The kept lists are the ones worked out, whatever was asked before; and asking again costs less.
 #[test]
 fn the_item_list_is_kept_and_right() {
@@ -1784,12 +1850,22 @@ pub(crate) fn store_left(p: glam::DVec3, me: glam::DVec3) -> bool {
 
 impl App {
     /// The items creative's grid shows on the open tab: a tab's own, or every one whose name holds the search. On
-    /// the crafting screen the recipe viewer's: every one whose name holds the search, those with a recipe first.
+    /// the crafting screen the recipe viewer's: every one whose name holds the search, what can be made now first, then those with a recipe.
     pub(crate) fn grid_items(&self) -> Vec<u16> {
         if !self.crafting() && self.inv_tab < TABS.len() {
             return ITEMS.tabs[self.inv_tab].clone();
         }
-        found(&self.inv_query, self.crafting())
+        let all = found(&self.inv_query, self.crafting());
+        if self.crafting() { first(all, &self.makes_now()) } else { all }
+    }
+
+    /// What the open window's grid makes at once from what is held: in the inventory or at a workbench; elsewhere there is no grid.
+    fn makes_now(&self) -> std::rc::Rc<std::collections::HashSet<u16>> {
+        match self.screen() {
+            Screen::Inventory => makes(&self.inv, false),
+            Screen::Bench => makes(&self.inv, true),
+            _ => Default::default(),
+        }
     }
 
     /// The recipe viewer's items: the crafting screen's are the grid's (`grid_items`); creative's grid keeps its
@@ -3121,7 +3197,7 @@ impl App {
     fn dock_item(&self, p: &mut hud::Paint, id: u16, b: [f32; 4], on: bool, pointer: (f32, f32), season: (f64, f64)) {
         let lit = inside(b, pointer) || on;
         p.rect(b[0], b[1], b[2], b[3], if lit { [0.15, 0.23, 0.32, 1.0] } else { [0.035, 0.055, 0.085, 1.0] }, 0);
-        edge(p, b, if on { CYAN } else { [1.0, 1.0, 1.0, if RECIPES.making(id).is_some() || RECIPES.work_making(id).is_some() { 0.2 } else { 0.07 }] });
+        edge(p, b, if on { CYAN } else if self.makes_now().contains(&id) { [0.35, 0.95, 0.6, 0.75] } else { [1.0, 1.0, 1.0, if RECIPES.making(id).is_some() || RECIPES.work_making(id).is_some() { 0.2 } else { 0.07 }] });
         self.icon(p, Stack::new(id, 1), b[0] + 4.0, b[1] + 4.0, VSIZE - 8.0, season, false);
     }
 
@@ -4180,7 +4256,9 @@ pub(crate) fn fill_plan(slots: &[Slot], r: &Recipe, three: bool) -> Option<(Vec<
     }
     for k in 0..CRAFT {
         let Some(any) = want(k).filter(|_| s[CRAFT_AT + k].is_none()) else { continue };
-        match items::usable(&s).find(|&j| s[j].is_some_and(|t| any.contains(&t.item))) {
+        // (a stack partly used, a full bucket or a drawn-from tank, makes nothing: `recipes::make`)
+        let whole = |t: Stack| t.payload == 0 || items::tool(Some(t)).is_some();
+        match items::usable(&s).find(|&j| s[j].is_some_and(|t| any.contains(&t.item) && whole(t))) {
             Some(j) if items::shift(&mut s, j, None, CRAFT_AT + k, 1) => moves.push((j, CRAFT_AT + k, 1)),
             _ => lack.push(k),
         }

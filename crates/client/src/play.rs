@@ -1523,7 +1523,7 @@ impl App {
                 self.creative_hit(dig);
                 self.repeat = Some((dig, self.start.elapsed().as_secs_f64() + CREATIVE_REPEAT_S));
             }
-            // a pick or a hammer on soft ground hears no ore: said, not left a press that does nothing
+            // a hammer on soft ground hears no ore: said, not left a press that does nothing
             "R" if self.seeker().is_some() && self.aim.is_some_and(|(hit, _)| BLOCKS.solid(self.world.block(hit))) => {
                 self.notice(crate::notices::no_rock());
             }
