@@ -74,7 +74,7 @@ pub fn read(w: &World, at: Block) -> Finding {
         let off = |k: i32| if same { o.distance(b, at.pos.x, at.pos.y, at.pos.z - k) } else { o.distance_from(b, w.block_centre(under(k)) - b.centre) };
         let near = (1..=deepest).map(|k| (k, off(k))).min_by(|x, y| x.1.total_cmp(&y.1));
         if let Some((depth, d)) = near.filter(|n| n.1 <= REACH) {
-            ores.push(Ore { gives: kind.gives.clone(), block: kind.block, depth: depth as u16, off: d.round() as u8, blocks: about(left as u32) });
+            ores.push(Ore { gives: kind.gives.clone(), block: b.ore_block(k as u32), depth: depth as u16, off: d.round() as u8, blocks: about(left as u32) });
         }
     }
     ores.sort_by(|x, y| (x.depth, &x.gives).cmp(&(y.depth, &y.gives)));

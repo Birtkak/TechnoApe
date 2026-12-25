@@ -1326,7 +1326,9 @@ impl Server {
             return Err(not);
         }
         let throw = |from: DVec3| dir.map_or(0.0, |d| self.throw_cost(t, from, d) * SPARE);
-        let Some(time) = time else { return Err(Not::new("Too far", "Needs better engines.")) };
+        // (engines that take a huge ship there and not this one: what it lacks is size, not engines)
+        let size = !s.craft.orbit && trip(&self.world, &b.cells, here, t, true).is_some();
+        let Some(time) = time else { return Err(Not::new("Too far", if size { "Only a huge ship from the yard gets there." } else { "Needs better engines." })) };
         if t == here && !docked && dir.is_none() {
             // (it lands all the same: nothing else is left to it, but its pilot knows)
             let (up, (g, r)) = (self.world.altitude(p), self.ball(t));

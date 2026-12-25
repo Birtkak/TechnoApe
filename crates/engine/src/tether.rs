@@ -235,6 +235,26 @@ pub fn off(w: &World, i: usize, up: DVec3) -> (f64, DVec3) {
     (up.dot(to).clamp(-1.0, 1.0).acos_same().to_degrees(), way)
 }
 
+/// The tether an anchor whose interface is at `b` would hold, or why none can hang there: the server's rule, and what a client says
+/// of an interface before anything is built round it.
+pub fn stands(w: &World, b: Block) -> Result<Tether, String> {
+    let i = b.body as usize;
+    let t = Tether::of(w, i)?;
+    let up = (w.block_centre(b) - w.bodies[i].centre).normalize();
+    let (deg, way) = off(w, i, up);
+    if deg <= RULES.latitude {
+        return Ok(t);
+    }
+    // (which way that is by the sky: +z is north, east the way it turns)
+    let north = (DVec3::Z - up * up.z).normalize_or_zero();
+    let east = north.cross(up);
+    let (n, e) = (way.dot(north), way.dot(east));
+    let to = if n.abs() >= e.abs() { if n > 0.0 { "north" } else { "south" } } else if e > 0.0 { "east" } else { "west" };
+    let far = (deg - RULES.latitude).to_radians() * t.radius;
+    let what = if foot(w, i).is_some() { "the middle of the side facing its planet" } else { "the equator" };
+    Err(format!("a tether hangs over {what}: build at least {:.0} m further {to}", far.ceil()))
+}
+
 /// A climber's speed on the ribbon, and the cabin's at its fastest, m/s.
 pub const CLIMBS: f64 = 150.0;
 

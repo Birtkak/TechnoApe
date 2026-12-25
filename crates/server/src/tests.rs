@@ -27,6 +27,7 @@ mod voyage;
 mod radiation;
 mod machines;
 mod elevator;
+mod outposts;
 mod yard;
 mod instruments;
 mod bigpower;

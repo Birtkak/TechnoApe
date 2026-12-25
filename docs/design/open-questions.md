@@ -102,7 +102,7 @@ Recorded in ADR 0301 to 0303 and in the design documents named.
 
 ## Open on 2026-12-23
 The space age was built in one night from the developer's asks; these choices in it were Claude's, for the developer to judge by playing:
-- **The sink before the Dyson swarm:** a space elevator, about 43,000 steel ingots on Terra (ADR 0577). Is it the right one, and the right size?
+- **The sink before the Dyson swarm:** a space elevator, about 99,000 steel ingots on a new world's Terra (ADR 0577; 43,000 was the 4 km planet's). Is it the right one, and the right size?
 - **Trip times** not in the developer's table: Venus 15 minutes on kerosene, 6 on fusion; Mercury on fusion alone, 10 (ADR 0572).
 - **A kerosene ship can land on Venus and not leave.** The autopilot warns and flies. Refuse the trip, or leave the choice?
 - **The Lunar Armour's flight:** 10 minutes on 64 helium-3, 10 m/s, up to 400 m (ADR 0561).

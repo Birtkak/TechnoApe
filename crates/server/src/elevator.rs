@@ -160,26 +160,14 @@ impl Server {
 
     /// The tether of the anchor at `b`, or why none can stand there.
     pub(super) fn stands(&self, b: Block) -> Result<Tether, String> {
-        let t = Tether::of(&self.world, b.body as usize)?;
-        let up = (self.world.block_centre(b) - self.world.bodies[b.body as usize].centre).normalize();
-        let (deg, way) = tether::off(&self.world, b.body as usize, up);
-        if deg <= RULES.latitude {
-            // (the yards of two hang side by side only when their anchors stand apart; one that has its tether keeps it)
-            let mid = self.world.block_centre(b);
-            let risen = |k: &PileKey| self.lifters.list.get(k).is_some_and(|e| e.stage > 0);
-            if !risen(&key(b)) && self.lifters.list.keys().any(|k| *k != key(b) && risen(k) && unkey(*k).body == b.body && self.world.block_centre(unkey(*k)).distance(mid) < APART) {
-                return Err(format!("another elevator's yard hangs there: build at least {APART:.0} m from its anchor"));
-            }
-            return Ok(t);
+        let t = tether::stands(&self.world, b)?;
+        // (the yards of two hang side by side only when their anchors stand apart; one that has its tether keeps it)
+        let mid = self.world.block_centre(b);
+        let risen = |k: &PileKey| self.lifters.list.get(k).is_some_and(|e| e.stage > 0);
+        if !risen(&key(b)) && self.lifters.list.keys().any(|k| *k != key(b) && risen(k) && unkey(*k).body == b.body && self.world.block_centre(unkey(*k)).distance(mid) < APART) {
+            return Err(format!("another elevator's yard hangs there: build at least {APART:.0} m from its anchor"));
         }
-        // (which way that is by the sky: +z is north, east the way it turns)
-        let north = (DVec3::Z - up * up.z).normalize_or_zero();
-        let east = north.cross(up);
-        let (n, e) = (way.dot(north), way.dot(east));
-        let to = if n.abs() >= e.abs() { if n > 0.0 { "north" } else { "south" } } else if e > 0.0 { "east" } else { "west" };
-        let far = (deg - RULES.latitude).to_radians() * t.radius;
-        let what = if tether::foot(&self.world, b.body as usize).is_some() { "the middle of the side facing its planet" } else { "the equator" };
-        Err(format!("a tether hangs over {what}: build at least {:.0} m further {to}", far.ceil()))
+        Ok(t)
     }
 
     /// `/elevator [stage]`, creative's: the one on this body raised to that stage as if fed, or one built where a tether can hang; the asker stands in

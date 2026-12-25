@@ -260,6 +260,15 @@ iron: it was the seventh ore by nearness, 875 m off. So the ring names the neare
 standard planet (12,288 columns) the nearest iron lay 156 to 1,007 m from the start. A shallow body under water counts only
 where that ore has no dry one in reach. No body is moved, no format changed. The journal has a page "Finding iron".
 
+### Luna's iron craters hold nickel a pick can take [draft, 2026-12-25]
+From generation 42 (`world::IRON_CRATERS`) the 3 m lens under a `metal crater`'s dust is meteoric iron and the lumps under it (ore `nickel`)
+are taenite: an iron pick takes both, and the blast furnace has nickel from taenite as from a meteorite's. They were the core's iron-nickel,
+which waits for a grade 4 tool nobody has, so Mars's sabatier reactor (two nickel ingots, on the main path to fusion) hung on a lump that one
+meteorite in three leaves, four falls in a year of some 236 hours. On the standard Luna a lump lies 100 to 1,600 m from the ilmenite and
+merrillite a player digs there anyway. `costs::every_step_to_the_fusion_engine_can_be_made_with_what_came_before` holds the whole path.
+Older worlds keep theirs (`Body::struck_iron`). Rejected: a pick for iron-nickel itself, which would open Terra's core too.
+Replaces: 0166's block of the meteoritic iron.
+
 ### Choose the ore you prospect for; a strike answers in metres (ADR 0600, 2026-12-23)
 The developer's calls: "let's make it so u can select what u are prospecting for", deep veins must not take an hour of searching, and the
 answer's form "Iron 200m EAST, 21m DOWN". A prospecting tool is set to any ore or to one (`data/prospecting.toml`: name, colour, the
@@ -380,7 +389,7 @@ bodies of the oil fluid underground (a cave of liquid oil is not how a reservoir
   |---|---|---|---|---|
   | ilmenite bed (layer) | ilmenite (220) | mare, host mare basalt | 8 to 30 m | 10 bodies, 57,876 blocks |
   | merrillite pocket (lump) | merrillite (221) | kreep terrane, host kreep | 6 to 16 m | 6 bodies, 2,998 blocks |
-  | meteoritic iron (lump) | iron-nickel (204, ADR 0070's) | highland crust, under the `metal crater` kind, below its 3 m lens | 6 to 9 m | 3 bodies of 12 asked, 907 blocks |
+  | meteoritic iron (lump) | taenite (1102; before generation 42 iron-nickel, which no tool takes) | highland crust, under the `metal crater` kind, below its 3 m lens | 6 to 9 m | 3 bodies of 12 asked, 907 blocks |
 
   Ingots on the standard Luna (seed 1): ilmenite 119,970, merrillite 6,320, meteoritic iron 1,932 (the metal craters
   are few, so 3 bodies of 12 asked). [0166]

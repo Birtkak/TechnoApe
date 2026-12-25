@@ -212,6 +212,8 @@ pub const CLOSE_ORES: u8 = 41;
 /// The generation of a first malachite near the start (`ore::Kind::near_since`) and a start that is never on cold hills (`start`; the developer,
 /// 2026-12-25). Whatever else changes the ground of a new world in the same round asks for this number too.
 pub const KIND_START: u8 = 42;
+/// The generation whose iron craters on Luna hold iron and nickel a pick takes (`Body::struck_iron`), one with `KIND_START`.
+pub const IRON_CRATERS: u8 = 42;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -437,6 +439,8 @@ impl CaveCols {
 
 /// The light a layer-0 cell open down to the metal sea gives (draft the metal sea): a warm lamp's, as strong as the lamp block (25 open cells at 3.0 burnt a 5 x 5 shaft white).
 pub const CORE_LIGHT: [f32; 3] = [1.0, 0.66, 0.26];
+/// The irons that fell from the sky: what an iron crater's lens and the lumps under it are of.
+static FALLEN_IRON: std::sync::LazyLock<[u16; 2]> = std::sync::LazyLock::new(|| ["meteoric iron", "taenite"].map(|n| BLOCKS.id(n)));
 /// A solid core's metal: layer 0 of a deep body without a metal sea (`Body::rock`).
 static CORE_METAL: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("iron-nickel"));
 

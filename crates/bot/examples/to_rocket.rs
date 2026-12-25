@@ -1,4 +1,4 @@
-//! From the first circuit to the first rocket, played by a bot by the survival rules on the player protocol: every machine crafted from raw
+//! From the first circuit to the first rocket and on to the fusion engine (one of each thing, at home), played by a bot by the survival rules on the player protocol: every machine crafted from raw
 //! things, stood on one busway, loaded and emptied through its window, and waited for.
 //!   to_rocket [seed=1337] [planet=1536]     as fast as the PC goes, a JSON line a step in game time
 //!   to_rocket keep=1, then from=out/to_rocket-5     saves after each step, and carries on after the fifth
@@ -26,7 +26,7 @@ use std::sync::mpsc::channel;
 /// What is dug, tapped, pumped or was smelted by the hundred before this age.
 const RAW: &[&str] = &[
     "copper ingot", "iron ingot", "steel ingot", "tin ingot", "lead ingot", "gold nugget", "bauxite", "fluorite rubble", "galena rubble", "quartzite rubble", "coal lump", "charcoal", "coke", "bronze ingot", "bronze cog", "latex", "oak log",
-    "stick", "clay", "sand", "loose stone", "plant fibre", "leather", "hide", "water bucket", "crude oil bucket", "stone rubble", "flint", "solder", "bucket", "limestone rubble",
+    "stick", "clay", "sand", "loose stone", "plant fibre", "leather", "hide", "water bucket", "crude oil bucket", "stone rubble", "flint", "solder", "bucket", "limestone rubble", "water tank",
 ];
 /// The workshop the Steam Age leaves, and the first generator with its fuel.
 const HAD: &[(&str, u16)] = &[
@@ -64,7 +64,49 @@ const PLAN: &[(&str, &[(&str, u16)])] = &[
     ("cockpit-parts", &[("guidance unit", 1)]),
     ("propellant-canister", &[("cryocooler", 1), ("propellant canister", 8)]),
     ("first-launch", &[("launch gantry", 1), ("mission control", 1), ("carrier rocket", 1), ("survey satellite", 1)]),
+    // From here on one of each thing: what a step takes a hundred of is worked once, and the rest given (`SPARE`).
+    ("satellites", &[("mapping satellite", 1), ("weather satellite", 1), ("power satellite", 1), ("relay satellite", 1), ("rectenna", 1)]),
+    ("space-station", &[("station module", 1)]),
+    ("space-suit", &[("space suit", 1), ("oxygen tank", 3)]),
+    ("first-flight", &[("carrier rocket", 1), ("crew capsule", 1)]),
+    ("luna-probe", &[("luna probe", 1)]),
+    ("spaceship", &[("launch pad", 2), ("cockpit", 1), ("ship engine", 1), ("fuel tank", 1), ("ship hull", 4), ("ship window", 1), ("airlock hatch", 1), ("ship life support", 1), ("fuel loader", 1)]),
+    ("luna-landing", &[("regolith harvester", 1), ("helium extractor", 1), ("habitat air unit", 1)]),
+    ("solar-panel", &[("solar panel", 1)]),
+    ("rare-earth-magnet", &[("rare earth magnet", 1), ("solar tracker", 1)]),
+    ("titanium", &[("titanium plate", 8), ("titanium plating", 1)]),
+    ("superconductors", &[("superconducting cable", 1)]),
+    ("thorium-reactor", &[("thorium reactor interface", 1), ("shielded casing", 1), ("thorium fuel rod", 1)]),
+    ("lunar-armour", &[("lunar armour", 1)]),
+    ("mass-driver", &[("mass driver interface", 1), ("driver coil", 1), ("cargo catcher", 1)]),
+    ("space-elevator", &[("space elevator interface", 1), ("anchor footing", 4), ("elevator desk", 1), ("elevator cabin", 1), ("tether spool", 2), ("tether deployer", 1), ("climber car", 1)]),
+    ("pod-pads", &[("pod pad", 1), ("docking clamp", 1)]),
+    ("huge-ship", &[("large ship engine interface", 1), ("engine frame", 8)]),
+    ("sabatier-reactor", &[("sabatier reactor interface", 1), ("bus casing", 1), ("air intake", 1)]),
+    ("methalox", &[("methalox propellant", 1), ("solid booster charge", 4), ("empty methane rocket", 1), ("storm suit", 1)]),
+    ("mirror-suit", &[("mirror suit", 1)]),
+    ("solar-furnace", &[("solar furnace", 1), ("solar dish", 1)]),
+    ("samarium-cobalt-magnet", &[("samarium-cobalt magnet", 8), ("magnet motor", 1)]),
+    ("cargo-robots", &[("robot station", 1), ("cargo robot", 1), ("supply chest", 1), ("request chest", 1)]),
+    ("builder-robots", &[("builder robot", 1)]),
+    ("shocked-iron", &[("iridium", 9), ("iridium mining drill", 1)]),
+    ("isotope-column", &[("isotope column", 1), ("deuterium", 32)]),
+    ("fusion-reactor", &[("fusion cell", 1), ("fusion reactor interface", 1), ("fusion casing", 2)]),
+    ("magnetic-nozzle", &[("magnetic nozzle", 1), ("radiator panel", 4)]),
+    ("fusion-drive", &[("fusion drive core", 1)]),
+    ("fusion-engine", &[("plasma injector", 1), ("fusion engine core", 1), ("fusion ship engine interface", 1)]),
 ];
+/// What another world gives, from the step that lands there on: dug there, or worked by its own sun or air (hydrogen: what is left of the
+/// water the suit's oxygen was made of).
+const FAR: &[(&str, &[&str])] = &[
+    ("luna-landing", &["regolith", "mare regolith", "ilmenite rubble", "merrillite rubble", "helium-3", "taenite", "pitchblende rubble", "hydrogen tank"]),
+    ("sabatier-reactor", &["perchlorate salt", "methane tank"]),
+    ("solar-furnace", &["samarium", "cobalt", "hollow dust", "oldhamite rubble", "sulfide ceramic"]),
+    ("shocked-iron", &["shocked iron rubble"]),
+    ("isotope-column", &["heavy ice"]),
+];
+/// Of a step's parts by the dozen, made one after another by the same work: all but these many are given.
+const SPARE: &[(&str, u32)] = &[("fusion casing", 2), ("field coil", 2), ("fusion drive core", 1), ("magnetic nozzle", 1), ("plasma injector", 1), ("superconducting tape", 16), ("samarium-cobalt magnet", 8), ("titanium plate", 8)];
 /// Where the bus bars end, cells from the yard's corner.
 const BUS: i32 = 74;
 /// What the chip fab's room is walled with.
@@ -385,14 +427,21 @@ impl Run {
         Ok(())
     }
 
+    /// What the land gives, and the worlds reached by the step it is at.
+    fn raws(&self) -> Vec<&'static str> {
+        let at = |s: &str| PLAN.iter().position(|p| p.0 == s).unwrap();
+        RAW.iter().chain(FAR.iter().filter(|f| self.step >= at(f.0)).flat_map(|f| f.1)).copied().collect()
+    }
+
     /// The cheapest way to every thing with the machines that stand.
     fn price(&mut self) {
-        self.cost = RAW.iter().map(|n| (id(n), (1.0, None))).collect();
+        let raws = self.raws();
+        self.cost = raws.iter().map(|n| (id(n), (1.0, None))).collect();
         self.cost.insert(id("oak log"), (1.0, None));
         loop {
             let mut moved = false;
             for (&out, ways) in &self.ways {
-                if RAW.contains(&name(out)) {
+                if raws.contains(&name(out)) {
                     continue;
                 }
                 for (k, w) in ways.iter().enumerate() {
@@ -426,7 +475,12 @@ impl Run {
         if deep > 24 {
             return Err(format!("no end to what {} takes", name(i)));
         }
-        if let Some(raw) = RAW.iter().find(|r| id(r) == i) {
+        let first = PLAN.iter().position(|p| p.0 == "titanium").unwrap();
+        if let Some((what, most)) = SPARE.iter().find(|s| self.step >= first && id(s.0) == i && n - have > s.1) {
+            self.give(what, n - have - most)?;
+            return self.need(i, n, deep + 1);
+        }
+        if let Some(raw) = self.raws().iter().find(|r| id(r) == i) {
             return self.give(raw, (n - have).next_multiple_of((ITEMS.stack(i) as u32).min(16)));
         }
         let Some(&(_, Some(k))) = self.cost.get(&i) else { return Err(format!("NO WAY to {} with the machines that stand: {:?}", name(i), self.ways.get(&i).map(|w| w.iter().map(|w| (&w.name, w.at.map(name), w.takes.iter().filter(|t| !self.cost.contains_key(&t.0)).map(|t| name(t.0)).collect::<Vec<_>>())).collect::<Vec<_>>()))) };
@@ -759,6 +813,8 @@ impl Run {
         self.wait(2.0);
         self.say(&format!("pipes {}", self.water()));
         for (k, (step, list)) in PLAN.iter().enumerate().skip(self.step) {
+            self.step = k;
+            self.price();
             let (waits, walked, given) = (self.waits.clone(), self.walked, self.given.clone());
             let mut why = None;
             for (what, n) in *list {

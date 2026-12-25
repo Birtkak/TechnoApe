@@ -1065,7 +1065,7 @@ mod tests {
                     continue;
                 }
                 let got = w.generated_block(Block { body: 1, face: f, pos: glam::IVec3::new(i, j, z) });
-                let band = crate::biomes::ROWS.biomes[kind as usize].ground[1];
+                let band = if kind == METAL { BLOCKS.id("iron-nickel") } else { crate::biomes::ROWS.biomes[kind as usize].ground[1] };
                 if got != band {
                     assert_eq!(got, b.rock(rock, b.layer_r(z as f64 + 0.5) as f32, u16::MAX), "column {c}, {depth} m down");
                 }
@@ -1107,6 +1107,18 @@ mod tests {
         let held = count(b);
         let mine: Vec<usize> = (0..MINERALS.kinds.len()).filter(|&k| MINERALS.kinds[k].body == luna).collect();
         assert!(!mine.is_empty() && mine.len() <= 3, "at most three kinds of Luna's: {mine:?}");
+        // an iron crater's metal: the core's, which no tool takes, until `IRON_CRATERS`; from then on iron and nickel an iron pick does
+        let new = World::with_grid(256, 1664, 1, None, Some(map.clone()), 0.0, crate::world::IRON_CRATERS);
+        for (w, lens, heart) in [(&w, "iron-nickel", "iron-nickel"), (&new, "meteoric iron", "taenite")] {
+            let b = &w.bodies[luna];
+            let nickel = (0..b.ores.len()).filter(|&o| MINERALS.kinds[b.ores[o].kind as usize].gives == "nickel").collect::<Vec<_>>();
+            assert!(!nickel.is_empty() && nickel.iter().all(|&o| b.ore_block(o as u32) == crate::blocks::BLOCKS.id(heart)), "{heart}");
+            let o = &b.ores[nickel[0]];
+            let (i, j) = (o.at.x.floor() as i32, o.at.y.floor() as i32);
+            let at = |down: f64| w.generated_block(Block { body: luna as u16, face: o.face, pos: glam::IVec3::new(i, j, b.layer_of(b.col_height(o.face, i, j) - down).floor() as i32) });
+            assert_eq!([at(2.5), b.ore_of(o)].map(|m| crate::blocks::BLOCKS.get(m).unwrap().name.clone()), [lens, heart], "under the dust, and in the lump");
+            assert!((4..=9).any(|d| at(d as f64) == b.ore_of(o)), "{heart} in the ground under it");
+        }
         for &k in &mine {
             let kind = &MINERALS.kinds[k];
             let of: Vec<usize> = (0..b.ores.len()).filter(|&o| b.ores[o].kind as usize == k).collect();

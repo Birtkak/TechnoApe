@@ -1,4 +1,4 @@
-//! How long the way from bare hands to the first rocket and to Luna takes, worked out and not played: a shopping list a step
+//! How long the way from bare hands to the first rocket, to Luna and to the first fusion engine takes, worked out and not played: a shopping list a step
 //! (`PLAN`), made from the recipes with the machines the steps before it gave.
 //!   cargo run -p engine --example pace                a line a step: hands, machines, the clock so far
 //!   cargo run -p engine --example pace -- machine-works     one step in full: what is dug, made and waited for
@@ -6,7 +6,7 @@
 //! guesses, and the ores' distances are `FAR`'s, from the bot's `survey=1` of a few worlds. It knows every recipe and place at once: it does not
 //! read, search, plan, get lost, build a belt or die, and leaves
 //! out the fuel its fires burn. An ore is walked to anew at every step that wants more of it.
-use engine::{blocks::BLOCKS, costs, costs::COSTS, items::ITEMS, items::Stack, journal::JOURNAL, recipes::RECIPES};
+use engine::{blocks::BLOCKS, bodies::BODIES, costs, costs::COSTS, items::ITEMS, items::Stack, journal::JOURNAL, recipes::RECIPES};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Seconds: a block dug beside its dig (turning, stepping on), a recipe laid out or picked, a block placed, a machine seen to (a
@@ -28,7 +28,7 @@ const FAR: &[(&str, f64, f64)] = &[
 ];
 const HAUL: f64 = 48.0;
 
-/// The journal's main steps to Luna and what a player makes at each to go on: a multiblock by its formed block, whole.
+/// The journal's main steps to the fusion engine and what a player makes at each to go on: a multiblock by its formed block, whole.
 const PLAN: &[(&str, &[(&str, f64)])] = &[
     ("workbench", &[("workbench", 1.0)]),
     ("flint-tools", &[("flint pick", 1.0), ("flint axe", 1.0), ("flint shovel", 1.0), ("flint knife", 1.0)]),
@@ -92,7 +92,32 @@ const PLAN: &[(&str, &[(&str, f64)])] = &[
     ("luna-probe", &[("carrier rocket", 1.0), ("luna probe", 1.0), ("propellant canister", 24.0)]),
     ("spaceship", &[("launch pad", 30.0), ("cockpit", 1.0), ("ship engine", 1.0), ("fuel tank", 23.0), ("ship hull", 38.0), ("ship window", 3.0), ("airlock hatch", 1.0), ("ship life support", 1.0), ("propellant canister", 92.0)]),
     ("luna-landing", &[("propellant canister", 92.0), ("oxygen tank", 2.0), ("regolith harvester", 1.0), ("helium extractor", 1.0)]),
+    // (flights are not counted. The huge ship is the smallest that crosses to Jupiter: one small engine under more tanks than it could lift
+    // off the ground with; one round a large engine, 650 tanks and 500 hull, takes some 30 to 47 hours more with one smelter)
+    ("solar-panel", &[("silicon", 8.0), ("solar panel", 8.0)]),
+    ("titanium", &[("mining drill", 1.0), ("titanium ingot", 64.0)]),
+    ("superconductors", &[("superconducting tape", 32.0), ("superconducting cable", 8.0)]),
+    ("space-elevator", &[("wire drawer", 7.0), ("induction furnace", 3.0), ("space elevator", 1.0), ("tether spool", 371.0), ("tether deployer", 1.0), ("climber car", 1.0)]),
+    ("pod-pads", &[("pod pad", 1.0)]),
+    ("huge-ship", &[("ship engine", 1.0), ("cockpit", 1.0), ("fuel tank", 90.0), ("ship hull", 150.0), ("ship window", 12.0), ("airlock hatch", 1.0), ("ship life support", 1.0), ("docking clamp", 1.0), ("propellant canister", 360.0)]),
+    ("mars-landing", &[("propellant canister", 92.0), ("oxygen tank", 4.0)]),
+    ("sabatier-reactor", &[("sabatier reactor", 1.0)]),
+    ("methalox", &[("methane tank", 16.0)]),
+    ("mirror-suit", &[("mirror suit", 1.0)]),
+    ("mercury-landing", &[("propellant canister", 92.0), ("oxygen tank", 4.0)]),
+    ("solar-furnace", &[("solar furnace", 2.0)]),
+    ("samarium-cobalt-magnet", &[("samarium-cobalt magnet", 512.0), ("sulfide ceramic", 128.0)]),
+    ("cargo-robots", &[("robot station", 1.0), ("cargo robot", 4.0)]),
+    ("builder-robots", &[("builder robot", 2.0)]),
+    ("callisto-landing", &[("propellant canister", 600.0), ("oxygen tank", 4.0)]),
+    ("shocked-iron", &[("iridium", 65.0)]),
+    ("isotope-column", &[("isotope column", 1.0), ("deuterium", 864.0)]),
+    ("magnetic-nozzle", &[("magnetic nozzle", 2.0)]),
+    ("fusion-drive", &[("fusion drive core", 8.0)]),
+    ("fusion-engine", &[("fusion ship engine", 1.0), ("fusion cell", 27.0)]),
 ];
+/// The world a step lands on: what lies there is to be had from it on.
+const LANDS: &[(&str, &str)] = &[("luna-landing", "Luna"), ("mars-landing", "Mars"), ("mercury-landing", "Mercury"), ("callisto-landing", "Callisto"), ("isotope-column", "Ganymede")];
 
 /// A thing's ways: how many of it a make gives and takes, and where: a machine's block, or a fire of so many degrees.
 #[derive(Clone)]
@@ -114,7 +139,7 @@ fn name(i: u16) -> &'static str {
 #[derive(Default)]
 struct Step { hands: BTreeMap<&'static str, f64>, dug: BTreeMap<u16, f64>, made: BTreeMap<u16, f64>, at: BTreeMap<At, f64>, runs: BTreeMap<(u16, usize), f64>, crafts: usize, loads: f64 }
 
-struct Run { ways: HashMap<u16, Vec<Way>>, stock: HashMap<u16, f64>, owned: HashMap<u16, f64>, tools: HashSet<u16>, seen: HashSet<u16>, cost: HashMap<u16, (f64, Option<usize>)>, step: Step, missing: Vec<String> }
+struct Run { lands: HashSet<usize>, ways: HashMap<u16, Vec<Way>>, stock: HashMap<u16, f64>, owned: HashMap<u16, f64>, tools: HashSet<u16>, seen: HashSet<u16>, cost: HashMap<u16, (f64, Option<usize>)>, step: Step, missing: Vec<String> }
 
 impl Run {
     fn new() -> Run {
@@ -136,7 +161,7 @@ impl Run {
                 ways.entry(o.0).or_default().push(Way { takes: takes.clone(), gives: o.1, also, at, secs: w.secs as f64 });
             }
         }
-        Run { ways, stock: HashMap::new(), owned: HashMap::new(), tools: HashSet::new(), seen: HashSet::new(), cost: HashMap::new(), step: Step::default(), missing: vec![] }
+        Run { lands: HashSet::new(), ways, stock: HashMap::new(), owned: HashMap::new(), tools: HashSet::new(), seen: HashSet::new(), cost: HashMap::new(), step: Step::default(), missing: vec![] }
     }
 
     /// The machine a way is worked at and how many of it there are; None while there is none.
@@ -160,7 +185,7 @@ impl Run {
             return self.owned.contains_key(&id("oil derrick")).then_some(1.0);
         }
         let dig = |b: &engine::blocks::Def| self.tools.iter().filter_map(|t| engine::items::tool(Some(Stack::new(*t, 1)))).filter(|t| t.fits(b)).map(|t| engine::edit::block_time(b, Some(t)) as f64).fold(b.hardness as f64, f64::min) + HANDS.dig;
-        if !COSTS.worlds(i).is_none_or(|w| w.is_empty()) {
+        if !COSTS.worlds(i).is_none_or(|w| w.iter().all(|b| self.lands.contains(b))) {
             return None;
         }
         let rubble = |r: u16| BLOCKS.get(r).and_then(|b| Some((b, BLOCKS.get(b.rubble_of?)?)));
@@ -336,6 +361,9 @@ fn main() {
     println!("{:<20} {:>7} {:>8} {:>8} {:>7} {:>7} {:>6}  {:>13}  longest at a machine", "step", "hands m", "longest", "all mach", "dug", "crafts", "loads", "so far, h");
     for (step, list) in PLAN {
         assert!(JOURNAL.index(step).is_some(), "no journal page '{step}'");
+        if let Some((_, b)) = LANDS.iter().find(|l| l.0 == *step) {
+            r.lands.insert(BODIES.iter().position(|x| x.name == *b).unwrap());
+        }
         let s = r.go(list);
         let (h, long, all) = (s.hands.values().sum::<f64>(), s.at.values().copied().fold(0.0, f64::max), s.at.values().sum::<f64>());
         let at = |a: &At| if let At::Machine(m) = a { name(*m) } else { "" };

@@ -709,7 +709,7 @@ const ROUND: i32 = 24;
 /// column on the way to its middle and out the other side, a step or two in from the rim. None: none stands there.
 fn find(w: &crate::world::World, body: u16, feet: DVec3, o: &OreBody, wet: bool) -> Option<Find> {
     let b = &w.bodies[body as usize];
-    let block = MINERALS.kinds[o.kind as usize].block;
+    let block = b.ore_of(o);
     // the lowest and highest cell of its ore standing in a column
     let stands = |i: i32, j: i32| {
         let (lo, hi) = o.span(b, i, j, b.col_height(o.face, i, j))?;

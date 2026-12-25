@@ -998,7 +998,7 @@ hardness = 0.3
     fn rock_and_hard_ore_dig_into_rubble_and_stack_by_16() {
         let rocks = crate::rock::ROCKS.provinces.iter().flat_map(|p| p.layers.iter().map(|l| l.0));
         let ores = crate::ore::MINERALS.kinds.iter().map(|k| k.block);
-        let luna = ["anorthosite", "mare basalt", "iron-nickel", "kreep", "stone", "iron-stained rock", "copper-stained rock", "quartz-veined rock", "greisen", "bleached rock"].map(|n| BLOCKS.id(n));
+        let luna = ["anorthosite", "mare basalt", "kreep", "stone", "iron-stained rock", "copper-stained rock", "quartz-veined rock", "greisen", "bleached rock"].map(|n| BLOCKS.id(n));
         for id in rocks.chain(ores).chain(luna) {
             let d = BLOCKS.get(id).unwrap();
             if d.loose {
@@ -1007,6 +1007,11 @@ hardness = 0.3
                 continue;
             }
             assert_eq!(d.stack, 16, "{}", d.name);
+            // (a lump of metal comes out whole: nothing in it to crush)
+            if d.name == "taenite" {
+                assert!(d.rubble.is_none());
+                continue;
+            }
             let r = BLOCKS.get(d.rubble.unwrap_or_else(|| panic!("{} makes no rubble", d.name))).unwrap();
             assert!(r.solid && r.loose && r.falls && r.hardness < 1.0 && r.stack == 16 && r.name == format!("{} rubble", d.name), "{}", r.name);
             assert_eq!((r.colour, r.sound.as_str()), (d.colour, d.sound.as_str()), "{} looks and sounds like its rock", r.name);
