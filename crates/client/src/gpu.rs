@@ -438,6 +438,20 @@ mod lamp_tests {
 
     /// The rects every placeable block's cube takes in a 32 px slot with its painting (the creative list's
     /// cost, ADR 0233), and the texels they cover (what it took before a side's runs were merged); by hand.
+    /// The pipelines' file: written when it was compiled for and grew, left alone when the pipelines were at hand, dropped when it spared
+    /// nothing (measured 2026-12-25: 60,589,743 bytes before and after 106 s of compiling).
+    #[test]
+    fn a_pipeline_file_that_spares_nothing_is_dropped() {
+        use super::{kept, Kept};
+        let s = std::time::Duration::from_secs;
+        assert_eq!(kept(0, 8_888_879, s(106)), Kept::New);
+        assert_eq!(kept(0, 8_971_000, s(1)), Kept::Asis, "the driver's own: no use to another exe");
+        assert_eq!(kept(60_589_743, 60_589_743, s(106)), Kept::Useless);
+        assert_eq!(kept(60_589_743, 60_589_743, s(1)), Kept::Asis);
+        assert_eq!(kept(60_589_743, 66_500_000, s(106)), Kept::New);
+        assert_eq!(kept(60_589_743, 60_900_000, s(8)), Kept::New);
+    }
+
     #[test]
     #[ignore]
     fn cube_rects_of_every_block() {
@@ -1568,6 +1582,24 @@ struct PipeCache {
 
 const PIPES_MAX: u64 = 512 << 20;
 
+/// What becomes of the pipelines' file (`PipeCache::save`).
+#[derive(Debug, PartialEq)]
+enum Kept {
+    Asis,
+    New,
+    Useless,
+}
+
+/// By the bytes it had and those there are now, and how long all pipelines took: under 2 s with all of them kept, a minute or more compiled.
+fn kept(had: usize, has: usize, took: std::time::Duration) -> Kept {
+    match took.as_secs() {
+        0..5 => Kept::Asis,
+        20.. if had > 0 && has < had + (256 << 10) => Kept::Useless,
+        _ if has == had => Kept::Asis,
+        _ => Kept::New,
+    }
+}
+
 impl PipeCache {
     fn open(device: &wgpu::Device, info: &wgpu::AdapterInfo) -> Option<PipeCache> {
         if !device.features().contains(wgpu::Features::PIPELINE_CACHE) {
@@ -1581,11 +1613,19 @@ impl PipeCache {
         Some(PipeCache { cache, path, had: data.map_or(0, |d| d.len()) })
     }
 
-    /// Written whole when it grew (a new file, renamed over the old: another run reading it sees one or the other).
-    fn save(&self) {
+    /// Written whole when it grew (a new file, renamed over the old: another run reading it sees one or the other); `took`: what
+    /// making the pipelines took. A driver that has them in a cache of its own gives the file entries that no other exe can use, nor
+    /// this one when two start at once, and never adds the true ones to them: so only what was compiled is written, and a file that
+    /// spared no compiling goes.
+    fn save(&self, took: std::time::Duration) {
         let Some(data) = self.cache.get_data() else { return };
-        if data.len() == self.had {
-            return;
+        match kept(self.had, data.len(), took) {
+            Kept::Asis => return,
+            Kept::Useless => {
+                eprintln!("[technoape] pipelines: the kept ones spared nothing, dropped ({:?})", std::fs::remove_file(&self.path));
+                return;
+            }
+            Kept::New => {}
         }
         let tmp = self.path.with_extension(format!("{}.tmp", std::process::id()));
         let done = std::fs::create_dir_all("cache").and_then(|_| std::fs::write(&tmp, &data)).and_then(|_| std::fs::rename(&tmp, &self.path));
@@ -2180,6 +2220,7 @@ impl Gpu {
                 eprintln!("[technoape] GPU device lost ({why:?}): {msg}");
             }
         });
+        let making = std::time::Instant::now();
         let pipes = if a.get("cold", 0) > 0 { None } else { PipeCache::open(&device, &info) };
         let pc = pipes.as_ref().map(|p| &p.cache);
         let caps = surface.get_capabilities(&adapter);
@@ -2746,7 +2787,7 @@ impl Gpu {
         });
         let sea_cull = crate::sea_cull::SeaCull::new(&device, &shader, &bgl, pc, &indirect, &depth);
         if let Some(p) = &pipes {
-            p.save();
+            p.save(making.elapsed());
         }
         let gpu = Gpu {
             fsr,

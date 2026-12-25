@@ -162,7 +162,7 @@ impl App {
         cuts.sort_by_key(|c| c.0);
         cuts.dedup_by_key(|c| c.0);
         self.models.want_cuts(cuts);
-        self.models.take(&gpu.queue, &gpu.mquads);
+        self.models.take(&gpu.device, &gpu.queue, &gpu.mquads);
         // the swing: its action's own curve (data/hand.toml `[place]` and the rest)
         let swing_t = self.start.elapsed().as_secs_f64();
         let (swing, kind) = (engine::hand::HAND.curve_at(self.swing.0, swing_t - self.swing.1), self.swing.0);

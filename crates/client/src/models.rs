@@ -1382,6 +1382,56 @@ fn lay(l: &Loaded, at: u32) -> (Vec<(u32, u32)>, Vec<[u32; 4]>) {
     lay_as(l, &l.quads, at)
 }
 
+/// A set of models with its place in the GPU's quads, and those quads ready to copy there.
+struct Laid {
+    list: Vec<(Loaded, Vec<(u32, u32)>)>,
+    far: Vec<[Vec<(u32, u32)>; FAR]>,
+    /// The quads of the models' own, and with those for far off.
+    own: usize,
+    used: usize,
+    quads: Option<wgpu::Buffer>,
+}
+
+impl Laid {
+    fn of(set: Vec<Loaded>, device: &wgpu::Device) -> Laid {
+        let mut quads: Vec<[u32; 4]> = Vec::new();
+        let (mut list, mut far) = (Vec::with_capacity(set.len()), Vec::with_capacity(set.len()));
+        for l in set {
+            let (parts, words) = lay(&l, quads.len() as u32);
+            if quads.len() + words.len() > MAX_MQUADS {
+                eprintln!("[technoape] models: {} not drawn, more than {MAX_MQUADS} quads in all", l.name);
+                continue;
+            }
+            quads.extend(words);
+            list.push((l, parts));
+        }
+        let own = quads.len();
+        for (l, _) in &mut list {
+            let start = quads.len();
+            let sets = std::mem::take(&mut l.far).map(|q| {
+                let (parts, words) = lay_as(l, &q, quads.len() as u32);
+                // (a tenth of the room kept for dressed looks and what is held; with no room it is drawn by its own)
+                if (quads.len() + words.len()) * 10 > MAX_MQUADS * 9 {
+                    return Vec::new();
+                }
+                quads.extend(words);
+                parts
+            });
+            // (both sets or none)
+            if sets.iter().any(Vec::is_empty) {
+                quads.truncate(start);
+            }
+            far.push(sets);
+        }
+        let used = quads.len();
+        let quads = (used > 0).then(|| {
+            use wgpu::util::DeviceExt;
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("models laid out"), contents: bytemuck::cast_slice(&quads), usage: wgpu::BufferUsages::COPY_SRC })
+        });
+        Laid { list, far, own, used, quads }
+    }
+}
+
 /// `lay` with `quads` in the place of its own (`Loaded::far`).
 fn lay_as(l: &Loaded, quads: &[Vec<[u32; 4]>], at: u32) -> (Vec<(u32, u32)>, Vec<[u32; 4]>) {
     let n = l.model.parts.len();
@@ -2347,6 +2397,9 @@ pub struct Models {
     far: Vec<[Vec<(u32, u32)>; FAR]>,
     blown: f64,
     rx: Receiver<Vec<Loaded>>,
+    /// The watcher's newest set laid out on a worker (`Laid`), each with its number; only the last one asked for (`laying`) is taken.
+    laid: (std::sync::mpsc::Sender<(u64, Laid)>, Receiver<(u64, Laid)>),
+    laying: u64,
     /// Dressed looks made on a worker (`dressed`, ADR 0300), the names asked for, and the model buffer's quads in use,
     /// where the next dressed one goes (each with the set `gen` its look came from; a replaced set's is dropped).
     dress_tx: std::sync::mpsc::Sender<(u64, Loaded)>,
@@ -2522,6 +2575,8 @@ impl Models {
         let (dress_tx, dress_rx) = std::sync::mpsc::channel();
         Models {
             rx,
+            laid: std::sync::mpsc::channel(),
+            laying: 0,
             dress_tx,
             dress_rx,
             dressing: Default::default(),
@@ -2832,11 +2887,24 @@ impl Models {
         look.to_string()
     }
 
-    /// Swaps in the watcher's newest models, if it sent any: one copy of their quads; and puts the dressed looks
-    /// made since after them (a new set drops them, to be made again from its looks).
-    pub fn take(&mut self, queue: &wgpu::Queue, buf: &wgpu::Buffer) {
-        let set = self.rx.try_iter().last();
-        if set.is_none() {
+    /// Swaps in the watcher's newest models once a worker has laid them out (on the frame's thread that took 40 ms): one copy of
+    /// their quads, on the graphics card; and puts the dressed looks made since after them (a new set drops them, to be made again
+    /// from its looks).
+    pub fn take(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, buf: &wgpu::Buffer) {
+        if let Some(set) = self.rx.try_iter().last() {
+            self.laying += 1;
+            let (n, tx, device) = (self.laying, self.laid.0.clone(), device.clone());
+            let few = set.iter().flat_map(|l| &l.quads).map(Vec::len).sum::<usize>() < 1 << 16;
+            let lay = move || drop(tx.send((n, Laid::of(set, &device))));
+            // (few, as the Studio's one model: at once, to be seen in this frame)
+            if few {
+                lay();
+            } else {
+                std::thread::spawn(lay);
+            }
+        }
+        let laying = self.laying;
+        let Some((_, set)) = self.laid.1.try_iter().filter(|l| l.0 == laying).last() else {
             for (gen, l) in self.dress_rx.try_iter().collect::<Vec<_>>() {
                 if gen != self.gen || !self.dressing.contains(&l.name) || drawn(&self.list, &l.name).is_some() {
                     continue;
@@ -2851,49 +2919,23 @@ impl Models {
             }
             self.sync_held(queue, buf);
             return;
-        }
-        let set = set.unwrap();
+        };
         self.dressing.clear();
-        let mut quads: Vec<[u32; 4]> = Vec::new();
-        self.list.clear();
-        for l in set {
-            let (parts, words) = lay(&l, quads.len() as u32);
-            if quads.len() + words.len() > MAX_MQUADS {
-                eprintln!("[technoape] models: {} not drawn, more than {MAX_MQUADS} quads in all", l.name);
-                continue;
-            }
-            quads.extend(words);
-            self.list.push((l, parts));
+        // (the old set's hundreds of thousands of small lists take their time to free as well)
+        let old = (std::mem::replace(&mut self.list, set.list), std::mem::replace(&mut self.far, set.far));
+        std::thread::spawn(move || drop(old));
+        if let Some(from) = &set.quads {
+            let mut to = device.create_command_encoder(&Default::default());
+            to.copy_buffer_to_buffer(from, 0, buf, 0, from.size());
+            queue.submit([to.finish()]);
         }
-        let own = quads.len();
-        self.far.clear();
-        for (l, _) in &mut self.list {
-            let start = quads.len();
-            let far = std::mem::take(&mut l.far).map(|q| {
-                let (parts, words) = lay_as(l, &q, quads.len() as u32);
-                // (a tenth of the room kept for dressed looks and what is held; with no room it is drawn by its own)
-                if (quads.len() + words.len()) * 10 > MAX_MQUADS * 9 {
-                    return Vec::new();
-                }
-                quads.extend(words);
-                parts
-            });
-            // (both sets or none)
-            if far.iter().any(Vec::is_empty) {
-                quads.truncate(start);
-            }
-            self.far.push(far);
-        }
-        if !quads.is_empty() {
-            queue.write_buffer(buf, 0, bytemuck::cast_slice(&quads));
-        }
-        self.used = quads.len();
+        self.used = set.used;
         self.based();
         self.looks = self.list.iter().map(|l| l.0.name.clone()).filter(|n| n.starts_with(crate::looks::LOOKS) && !n.contains(DRESSED)).collect();
         self.looks.sort();
         self.reloaded = true;
         self.gen += 1;
-        eprintln!("[technoape] models: {} loaded, {} quads, {} more for far off", self.list.len(), own, quads.len() - own);
+        eprintln!("[technoape] models: {} loaded, {} quads, {} more for far off", self.list.len(), set.own, set.used - set.own);
         self.sync_held(queue, buf);
     }
 
