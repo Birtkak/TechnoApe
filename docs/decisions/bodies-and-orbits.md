@@ -870,7 +870,7 @@ nothing goes faster than light before the third star system; and these trip time
 
 Open for the developer (Claude's picks): Venus 15 minutes on chemical engines, 6 on fusion, 3 on antimatter; Mercury needs fusion (10; antimatter 4);
 Callisto as Jupiter. (The developer, 2026-12-24: a huge ship reaches Jupiter without fusion, in 40 minutes, a small one not. It burns the
-`methane tank`s in its chests, one for each 25 t of its dry mass a way, and asks for both ways at the start: `far` in data/ships.toml. Kerosene ships reach Mercury too.) The `fusion ship engine` is 3 x 3 x 3, 12 MN, made of a fusion engine core and radiator panels, and holds its fusion cells itself;
+`methane tank`s in its chests, one for each 25 t of its dry mass a way, and asks for both ways at the start; since 2026-12-25 it sets out with 500 blocks at least: `far` in data/ships.toml. Kerosene ships reach Mercury too.) The `fusion ship engine` is 3 x 3 x 3, 12 MN, made of a fusion engine core and radiator panels, and holds its fusion cells itself;
 one ship has one kind of engine and fuel. A gas giant has no ground: a ship circles over its clouds, engines off, and the autopilot
 refuses the trip without the fuel to come back. Venus's air (65 kg/m3) is climbed at a third of the usual speed or less; no kerosene ship of today's parts gets out
 of it again, and the autopilot says so before the trip, but flies.

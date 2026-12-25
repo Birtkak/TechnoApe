@@ -1008,7 +1008,7 @@ name = "water tank"
 stack = 1
 mass = 908.75
 look = "ice"
-tip = ["blue: 900 kg of water, from a block of ice"]
+tip = ["blue: 900 kg of water, from a water bucket or ice"]
 
 # 50 kmol of hydrogen, 100.8 kg
 [[item]]

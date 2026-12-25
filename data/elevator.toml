@@ -2,14 +2,15 @@
 # from the ground past the height where a body turns as fast as a thing circles it, held up by its own far end. The game's own planet
 # sizes, pulls and days say which bodies can hold one, how long it is and how much ribbon it takes.
 #
-# `strength`: the ribbon's, N/m2 (cold-drawn steel wire); `density`: kg/m3; `safety`: how many times over it must hold.
+# `strength`: the ribbon's, N/m2 (piano wire, the strongest steel is drawn to); `density`: kg/m3; `safety`: how many times over it must hold,
+# set so that the whole ribbon of a new world's Terra takes some 43,000 steel ingots (the developer, 2026-12-25).
 # `spool`: the item of ribbon and `spool_kg` the ribbon on one.
 # `latitude`: how far from the equator the foot may stand, degrees (on a moon that keeps one face to its planet: from the middle of it).
 # `efficiency`: the share of the motors' power that lifts. `car_kg`: an empty climber, no cargo in it. `spans`: how far past the
 # balance height the ribbon goes, over that height (`sync`), and out to where a pod let go never comes back (`escape`).
-strength = 2.0e9
+strength = 2.8e9
 density = 7850.0
-safety = 2.0
+safety = 1.72
 spool = "tether spool"
 spool_kg = 8.0
 latitude = 10.0

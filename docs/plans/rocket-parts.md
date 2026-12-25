@@ -60,7 +60,7 @@ Bold parts are what ship blocks and satellites should ask for.
 
 Luna's titanium and rare earths make the next engine: **fusion engine core**, of two fusion drive cores, a magnetic nozzle (16 field
 coils, 64 titanium plates, 32 graphite) and eight plasma injectors, in the rocket works. About 480 raw items and 970 made parts, against
-383 and 413 for the kerosene engine core. (Since ADR 0564, counted by the cheapest way: some 850 raw against 230.) It burns fusion cells. (Since 2026-12-24, the developer's call: eight drive cores, two nozzles and sixteen injectors, some 3,750 raw things of Luna, Mercury and Callisto; items-and-crafting.md, "A factory on every world".) The **radiator panel** is for ships that make heat in space.
+383 and 413 for the kerosene engine core. (Since ADR 0564, counted by the cheapest way: some 850 raw against 230.) It burns fusion cells. (Since 2026-12-24, the developer's call: eight drive cores, two nozzles and sixteen injectors, half of that since 2026-12-25, some 1,900 raw things of Luna, Mercury and Callisto; items-and-crafting.md, "A factory on every world".) The **radiator panel** is for ships that make heat in space.
 
 ## Choices to look at in the morning
 

@@ -373,11 +373,23 @@ fn breathes(body: &Rigid, cells: &HashSet<IVec3>, p: DVec3) -> bool {
 pub(super) const SIDES: [IVec3; 6] = [IVec3::X, IVec3::Y, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Y, IVec3::NEG_Z];
 
 /// How long a ship of the blocks `cells` crosses from body `a` to `b`, s: its slowest engine's. `huge`: it is too big to land
-/// (`Craft::orbit`). None: one of them does not reach it.
+/// (`Craft::orbit`). None: one of them does not reach it, or it is too small to set out there (`too_small`).
 pub(super) fn trip(world: &World, cells: &[u16], a: usize, b: usize, huge: bool) -> Option<f64> {
     let name = |i: usize| world.rows[i].name.as_str();
+    if too_small(world, cells, a, b).is_some() {
+        return None;
+    }
     let kinds: std::collections::BTreeSet<&str> = cells.iter().filter_map(|m| SHIPS.of(*m)).filter(|p| p.thrust > 0.0).map(|p| p.engine.as_str()).collect();
     kinds.into_iter().map(|e| ship::crossing(e, name(a), name(b), name(0), huge)).try_fold(0.0f64, |m, t| Some(m.max(t?)))
+}
+
+/// The blocks a ship takes to set out from body `a` to the far planet or moon `b` on its engines, and those it has in `cells`, where it has fewer
+/// (`ship::Far::blocks`). Out there and on the way home its size is not asked.
+fn too_small(world: &World, cells: &[u16], a: usize, b: usize) -> Option<(usize, usize)> {
+    let name = |i: usize| world.rows[i].name.as_str();
+    let f = ship::far(kind_of(cells), name(a), name(b)).filter(|f| f.reaches(name(b)) && !f.reaches(name(a)))?;
+    let has = cells.iter().filter(|m| **m != AIR).count();
+    (has < f.blocks).then_some((f.blocks, has))
 }
 
 /// Takes what ship `s` burns on a far way out of its chests, each `item` leaving what is left of it in its place; the items used and made. None:
@@ -1322,13 +1334,19 @@ impl Server {
         }
         // (the way down from the station is its hop; anywhere lower it just lands)
         let time = if t == here { Some(ship::hop(kind) - if docked { 35.0 } else { 0.0 }) } else { trip(&self.world, &b.cells, here, t, s.craft.orbit).map(|s| s + if dir.is_some() { ship::hop(kind) } else { 0.0 }) };
+        // (what it lacks to set out for a far planet: size, blocks, then what it burns on the way; else it is its engines)
+        let Some(time) = time else {
+            let far = ship::far(kind, &self.world.rows[here].name, &self.world.rows[t].name).is_some();
+            return Err(match too_small(&self.world, &b.cells, here, t) {
+                _ if far && !s.craft.orbit => Not::new("Too far", "Only a huge ship gets there."),
+                Some((least, has)) => Not::new("Too small", format!("Takes {least} blocks, this ship has {has}.")),
+                None => Not::new("Too far", "Needs better engines."),
+            });
+        };
         if let Some(not) = self.far_lacks(s, kind, here, t).filter(|_| !creative) {
             return Err(not);
         }
         let throw = |from: DVec3| dir.map_or(0.0, |d| self.throw_cost(t, from, d) * SPARE);
-        // (engines that take a huge ship there and not this one: what it lacks is size, not engines)
-        let size = !s.craft.orbit && trip(&self.world, &b.cells, here, t, true).is_some();
-        let Some(time) = time else { return Err(Not::new("Too far", if size { "Only a huge ship from the yard gets there." } else { "Needs better engines." })) };
         if t == here && !docked && dir.is_none() {
             // (it lands all the same: nothing else is left to it, but its pilot knows)
             let (up, (g, r)) = (self.world.altitude(p), self.ball(t));
@@ -1424,8 +1442,7 @@ impl Server {
         let c = &s.craft;
         let mass = c.dry + s.flight.fuel;
         let (mut back, mut there) = (Vec::new(), Vec::new());
-        let engines: Vec<u16> = body.cells.iter().copied().filter(|m| SHIPS.of(*m).is_some_and(|p| p.thrust > 0.0)).collect();
-        for t in (0..self.world.bodies.len()).filter(|t| *t != here && trip(&self.world, &engines, here, *t, c.orbit).is_some()) {
+        for t in (0..self.world.bodies.len()).filter(|t| *t != here && trip(&self.world, &body.cells, here, *t, c.orbit).is_some()) {
             let need = self.cost(c, mass, body.pos, t);
             if ship::reach(c, s.flight.fuel) < need {
                 continue;
