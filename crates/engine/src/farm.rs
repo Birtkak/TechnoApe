@@ -62,7 +62,7 @@ pub fn tillable(m: u16) -> bool {
 /// The season (0..4, `sky::SEASONS`) a crop has at world time `t` where the body-frame up is `up`; none near the equator, where the
 /// compass says there are no seasons (`sky::season_at`).
 pub fn season(up: glam::DVec3, t: f64, year: f64) -> Option<u8> {
-    (crate::sky::season_at(up, t, year).1 > 0.0).then(|| crate::clutter::season(up, t, year))
+    Some(crate::clutter::season(up, t, year)).filter(|&q| q != crate::clutter::NO_SEASON)
 }
 
 /// What crop block `m` becomes at a look `secs` world seconds after the last (`EVERY_S` at real time, more under a

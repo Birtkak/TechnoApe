@@ -747,7 +747,7 @@ fn fallen_leaves_break_and_give_nothing() {
     let year = s.world.sky.year;
     let found = {
         let b = &s.world.bodies[0];
-        let (f, si, sj) = b.locate(b.spawn);
+        let (f, si, sj) = b.locate(old_start(b));
         let (f, si, sj) = (f as u8, si as i32, sj as i32);
         (-200..=200).flat_map(|a| (-200..=200).map(move |c| (si + a, sj + c))).find_map(|(i, j)| {
             let tile = b.tile(f, 0, i.div_euclid(engine::world::CS), j.div_euclid(engine::world::CS));
