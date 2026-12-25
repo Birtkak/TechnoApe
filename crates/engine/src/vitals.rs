@@ -301,7 +301,7 @@ impl Unwell {
         };
         step(&mut self.cold, cold, "cold", says);
         let hot = low(self.hot, -s.core, [-HOT_TOLD, -STROKE], 0.5);
-        let shade = if s.fireless { "Get inside, or into a suit with a charged battery" } else { "Find shade or water, and stay away from fire" };
+        let shade = if s.fireless { "Find shade, get inside or wear a suit that cools" } else { "Find shade or water, and stay away from fire" };
         step(&mut self.hot, hot, "cold", [("You are getting too hot", shade), ("Heat stroke", "Get out of the heat now, or you die")]);
         let air = s.air.map_or(self.air, |v| low(self.air, v, [0.25, 0.08], 0.05));
         step(&mut self.air, air, "suit", [("A quarter of your air is left", "Right-click with an oxygen tank to fill the suit"), ("Your air is almost gone", "Fill it from an oxygen tank or get inside now")]);

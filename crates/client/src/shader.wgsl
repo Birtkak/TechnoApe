@@ -1063,8 +1063,9 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
     var before = vec3f(0.0);
     if (body != u32(g.sun_col.w)) { before = air_before(normalize(i.rel)) + own_point(body, i.rel); }
     out += before;
-    // (that light is not its paint's: with no albedo the post pass leaves it as it is, `direct_smooth`)
-    if (before.r + before.g + before.b > 0.0) { diffuse = 0.0; }
+    // (that light is not its paint's: with no albedo the post pass leaves it as it is, `direct_smooth`; faded, so the ground's own
+    // light from around does not go out at once in the first thin air)
+    diffuse *= 1.0 - smoothstep(0.0, 0.03, max(before.r, max(before.g, before.b)));
     o.direct = vec4f(out, 1.0);
     // the corner occlusion darkens the light from around a little more, in detail the bounce smooths away
     o.albedo = vec4f(col * diffuse * mix(1.0, i.ao, 0.5), gb_alpha(body));

@@ -154,11 +154,31 @@ fn sky_height(d: vec3f) -> f32 {
 fn air_light(el: f32) -> vec3f {
     return g.sky.rgb * mix(1.0, 0.8, el * g.stars[0].w) + vec3f(0.55, 0.60, 0.62) * g.sky.w * pow(1.0 - el, 5.0) * 0.45;
 }
+// the sky `c` with what glows in the air towards d, all but the sun's disc and the glare round it; `scattered`: as in `sky_colour`
+fn air_glows(c0: vec3f, d: vec3f, el: f32, ang: f32, tint: vec3f, scattered: bool) -> vec3f {
+    let air = g.stars[0].w;
+    var c = c0;
+    // a night in the air is never black: airglow and starlight, a faint blue, brighter towards the horizon,
+    // on every night, so one with neither Sol nor Luna up is not black either (the developer's call on bug
+    // 2026-11-11_17-47-11, ADR 0041); frame.rs `haze` takes its horizon value, so far ground fades into it
+    c += NIGHT_GLOW * air * (1.0 - smoothstep(0.0, 0.15, g.sky.w)) * (0.5 + pow(1.0 - el, 3.0));
+    // over a molten world (frame.rs `ember` reddens g.sky, no other sky is as red) the glow stands along the horizon
+    c += vec3f(1.0, 0.24, 0.05) * max(g.sky.r - 2.5 * g.sky.b, 0.0) * pow(1.0 - el, 4.0);
+    let glow = exp(-ang * 12.0) * 0.35 + exp(-ang * 80.0) * 0.6;
+    c += g.sun_col.rgb * tint * vec3f(1.0, 0.9, 0.75) * glow * g.sky.w;
+    // a low sun reddens the sky around it
+    let h = g.stars[1].w;
+    let low = (1.0 - smoothstep(0.0, 0.3, h)) * smoothstep(-0.15, 0.0, h) * air * select(1.0, g.gas2.w, scattered);
+    c = mix(c, vec3f(0.95, 0.45, 0.15) * max(g.sky.w, 0.15), 0.75 * exp(-ang * 1.6) * low);
+    return c;
+}
 // what the air round the camera lays over another world's ground seen through it: a moon by day is pale, never a black hole in
 // the sky. None where the air is scattered (post.wgsl has it there)
 fn air_before(d: vec3f) -> vec3f {
     if (g.stars[0].w <= 0.0 || (g.gas2.z > 0.5 && g.bodies[0].sea >= 0.0)) { return vec3f(0.0); }
-    return air_light(sky_height(d)) * g.stars[0].w;
+    let s = normalize(g.sun_pos.xyz);
+    let el = sky_height(d);
+    return air_glows(air_light(el), d, el, atan2(length(cross(d, s)), dot(d, s)), sun_tint(), false) * g.stars[0].w;
 }
 
 // the sky in direction d
@@ -179,18 +199,7 @@ fn sky_colour(d: vec3f) -> vec3f {
         let a = atmo_look(air_l, air_o, cl_samp, -b0.ctr.xyz, d, 1e9, s, g.sun_col.rgb / max(tint, vec3f(1e-3)) * (g.gas2.z - 1.0), b0.r0 * exp(b0.sea * b0.lnq));
         c = mix(a.light + g.sky.rgb * (1.0 - air), c, g.gas2.w);
     }
-    // a night in the air is never black: airglow and starlight, a faint blue, brighter towards the horizon,
-    // on every night, so one with neither Sol nor Luna up is not black either (the developer's call on bug
-    // 2026-11-11_17-47-11, ADR 0041); frame.rs `haze` takes its horizon value, so far ground fades into it
-    c += NIGHT_GLOW * air * (1.0 - smoothstep(0.0, 0.15, g.sky.w)) * (0.5 + pow(1.0 - el, 3.0));
-    // over a molten world (frame.rs `ember` reddens g.sky, no other sky is as red) the glow stands along the horizon
-    c += vec3f(1.0, 0.24, 0.05) * max(g.sky.r - 2.5 * g.sky.b, 0.0) * pow(1.0 - el, 4.0);
-    let glow = exp(-ang * 12.0) * 0.35 + exp(-ang * 80.0) * 0.6;
-    c += g.sun_col.rgb * tint * vec3f(1.0, 0.9, 0.75) * glow * g.sky.w;
-    // a low sun reddens the sky around it
-    let h = g.stars[1].w;
-    let low = (1.0 - smoothstep(0.0, 0.3, h)) * smoothstep(-0.15, 0.0, h) * air * select(1.0, g.gas2.w, scattered);
-    c = mix(c, vec3f(0.95, 0.45, 0.15) * max(g.sky.w, 0.15), 0.75 * exp(-ang * 1.6) * low);
+    c = air_glows(c, d, el, ang, tint, scattered);
     // the disc is its own size, in the air too (its glare is the aureole round it, not a larger disc): drawn 2.3
     // times as wide in the air, it stood out round the moon in a total eclipse (bug 2026-11-25_19-53-55)
     let r = rs;
