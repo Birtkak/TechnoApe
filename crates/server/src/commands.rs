@@ -1720,7 +1720,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
     /// Works out once what the first to join would else wait for with everybody (some 50 ms): the seas' volumes and the journal's file.
     pub fn warm_up(&mut self) {
         self.totals();
-        self.plan_street(false);
+        self.plan_street();
         engine::journal::JOURNAL.fresh();
     }
 

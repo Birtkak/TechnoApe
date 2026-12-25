@@ -1,7 +1,7 @@
 //! Server: the Indigenti's lit street (`docs/design/indigenti-world.md`, "The first piece"): only in a world of generation `CITY`. Its people
 //! (`engine::people`) go by the clock, so they are not stepped or saved; here is only what a player changes of that: who stands still to talk.
 //! And the first delivery (`/deliver`): what it mends (`City::mending`) is laid step by step as plain edits, so it is saved, lit and drawn as
-//! any other block, and how far it came is read back from the blocks after a load.
+//! any other block; how far it came is kept in the save (`Save::street`).
 use super::*;
 use engine::belt::{Belts, Item};
 use engine::notice::{Notice, Tone};
@@ -26,8 +26,8 @@ const WAIT_S: f64 = 0.6;
 const HURRY: f64 = 0.6;
 /// Ticks from a start to when the plan is taken: 5 s, by when it is long done.
 const PLAN_TICK: u64 = 100;
-/// The steps looked at together to tell how far a mending came.
-const LOOKED: usize = 64;
+/// Talks remembered: past it all are forgotten.
+const WORDS: usize = 4096;
 
 /// What the line makes, and how far along it each is made: rusted scrap in, gears out.
 const MADE: [(&str, f64); 4] = [("crushed hematite", 0.0), ("iron ingot", 0.25), ("iron plate", 0.55), ("cut gear", 0.8)];
@@ -57,7 +57,7 @@ pub(super) struct Street {
     plan: Option<Plan>,
     /// The tick it was asked for, and it being worked out.
     since: Option<u64>,
-    coming: Option<Receiver<(Vec<Mend>, Vec<usize>)>>,
+    coming: Option<Receiver<Plan>>,
     /// How many of the plan's steps are done; the share of one more.
     pub(super) done: usize,
     part: f64,
@@ -66,6 +66,9 @@ pub(super) struct Street {
     /// The steps a player stood in the way of.
     held: Vec<usize>,
     pub(super) who: FxMap<u32, Who>,
+    /// The works' belt from its start, and its goods with how many cells along each is made.
+    line: Vec<Block>,
+    made: Vec<(u16, usize)>,
     /// By player and person: the words they had, kept as long as the server runs.
     words: BTreeMap<(String, u32), usize>,
     /// Who has looked up at which player.
@@ -73,6 +76,17 @@ pub(super) struct Street {
     spoke: FxMap<u32, f64>,
     /// The creature rows they are drawn as (`people::KIND` and those named after it): each keeps their own.
     kinds: Vec<u16>,
+}
+
+impl Street {
+    /// For the save. What a player stands in the way of is tried again after a load.
+    pub(super) fn file(&self) -> (u32, u8) {
+        let done = self.held.iter().copied().min().unwrap_or(self.done).min(self.done);
+        (done as u32, self.goes.map_or(0, |on| if on { 1 } else { 2 }))
+    }
+    pub(super) fn read(&mut self, (done, goes): (u32, u8)) {
+        (self.done, self.goes) = (done as usize, [None, Some(true), Some(false)].get(goes as usize).copied().flatten());
+    }
 }
 
 impl Server {
@@ -89,31 +103,30 @@ impl Server {
         phys::tangent(hall - at, phys::up(&self.world, at), DVec3::X)
     }
 
-    /// Has what is mended worked out on a thread of its own, and takes it with how far that came once it is there: at tick `PLAN_TICK` whatever
-    /// that waits for, so a replay has it at the same one, or with `now` at once.
-    pub(super) fn plan_street(&mut self, now: bool) {
+    /// Has what is mended worked out on a thread of its own, and takes it at tick `PLAN_TICK`, so a replay has it at the same one. A delivery
+    /// asked for before that begins then.
+    pub(super) fn plan_street(&mut self) {
         if !self.in_city() || self.street.plan.is_some() {
             return;
         }
         let c = City { n: self.world.bodies[0].n };
         let coming = self.street.coming.take().unwrap_or_else(|| {
             let (tx, rx) = channel();
-            std::thread::Builder::new().name("the street's plan".into()).spawn(move || tx.send(c.mending())).expect("a thread for the street's plan");
+            let make = move || {
+                let (steps, ends) = c.mending();
+                let last = steps.iter().copied().collect();
+                tx.send(Plan { steps, last, ends })
+            };
+            std::thread::Builder::new().name("the street's plan".into()).spawn(make).expect("a thread for the street's plan");
             rx
         });
         let since = *self.street.since.get_or_insert(self.tick);
-        if !now && self.tick < since + PLAN_TICK {
+        if self.tick < since + PLAN_TICK {
             self.street.coming = Some(coming);
             return;
         }
-        let (steps, ends) = coming.recv().expect("the street's plan");
-        let last: FxMap<glam::IVec3, u16> = steps.iter().copied().collect();
-        let plan = Plan { steps, last, ends };
-        // (windows of steps, for a player may have dug some of what was laid, or laid some of what was not)
-        let laid = |w: &[Mend]| w.iter().filter(|(p, m)| { let now = self.world.block(self.street_cell(*p)); now == *m || Some(&now) == plan.last.get(p) }).count() * 2 > w.len();
-        let done = plan.steps.chunks(LOOKED).position(|w| !laid(w)).map_or(plan.steps.len(), |k| k * LOOKED);
-        self.street.done = done;
-        self.street.goes = (done > 0 && done < plan.steps.len()).then_some(true);
+        let plan = coming.recv().expect("the street's plan");
+        self.street.done = self.street.done.min(plan.steps.len());
         self.street.plan = Some(plan);
     }
 
@@ -143,8 +156,6 @@ impl Server {
         if back.is_some_and(|w| w != "back") {
             return "/deliver, or /deliver back".into();
         }
-        self.plan_street(true);
-        let all = self.street.plan.as_ref().map_or(0, |p| p.steps.len());
         let (done, goes) = (self.street.done, self.street.goes);
         if back.is_some() {
             if done == 0 {
@@ -157,7 +168,8 @@ impl Server {
         match goes {
             Some(false) => "wait until the street is dark".into(),
             Some(true) => "it came: watch the street".into(),
-            None if done == all => "all it mends is mended: /deliver back to see it again".into(),
+            // (it stops only whole or dark)
+            None if done > 0 => "all it mends is mended: /deliver back to see it again".into(),
             None => {
                 (self.street.goes, self.street.part) = (Some(true), 0.0);
                 self.street_card(Tone::Good, "The first delivery", "Watch the light run from the hall down the street");
@@ -175,9 +187,9 @@ impl Server {
         if !self.in_city() {
             return;
         }
-        self.plan_street(false);
+        self.plan_street();
         let Some(goes) = self.street.goes else { return };
-        let plan = self.street.plan.take().expect("made above");
+        let Some(plan) = self.street.plan.take() else { return };
         let city = City { n: self.world.bodies[0].n };
         let dt = self.dt;
         let all = plan.steps.len();
@@ -238,15 +250,20 @@ impl Server {
     }
 
     fn lay_street(&mut self, b: Block, was: u16, now: u16, changed: &mut Vec<(Block, u16)>) {
+        // (what lies on the line goes with it, and the robots do not mourn what the street takes back)
+        for i in self.world.belts.cells.remove(&b).iter().flatten().flatten() {
+            *self.item_made.entry(i.stack.item).or_default() -= i.stack.n as i64;
+        }
+        self.bots.took.push(b);
         self.world.set_block(b, now);
         changed.push((b, now));
         self.events.push(Event::Edit { at: b, was, now, by: None });
     }
 
-    /// Where person k stands now, their feet and which way they look, and what they do.
+    /// By the world's clock, which goes on after a load and which `/time` sets: where person k stands now, their feet and which way they look, and what they do.
     pub(super) fn person_at(&self, k: usize) -> (DVec3, DVec3, Doing) {
         let (p, w) = (&people::all()[k], self.street.who.get(&(k as u32)).copied().unwrap_or_default());
-        let s = p.at(self.clock() - w.late);
+        let s = p.at(self.tick0.wrapping_add(self.tick) as f64 * self.dt - w.late);
         let b = &self.world.bodies[0];
         let foot = b.in_city(s.u, s.v);
         let up = (foot - b.centre).normalize();
@@ -268,6 +285,7 @@ impl Server {
             self.street.kinds = (0..self.herds.kinds.len() as u16).filter(|k| self.herds.kinds[*k as usize].name.starts_with(people::KIND)).collect();
         }
         let (now, dt) = (self.clock(), self.dt);
+        self.street.spoke.retain(|id, _| self.clients.iter().any(|c| c.player.id == *id));
         let who: Vec<(u32, DVec3)> = self.clients.iter().filter(|c| !c.spectator && c.vitals.dead.is_none()).map(|c| (c.player.id, c.phys.pos)).collect();
         for k in 0..people::all().len() {
             let at = self.person_at(k).0;
@@ -314,13 +332,16 @@ impl Server {
         let eye = c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE;
         let at = self.person_at(k as usize).0;
         let body = at + phys::up(&self.world, at) * 1.0;
-        if c.vitals.dead.is_some() || eye.distance(body) > people::NEAR + 1.0 || self.street.spoke.get(&me).is_some_and(|t| now < t + WAIT_S) {
+        if name.is_empty() || c.vitals.dead.is_some() || eye.distance(body) > people::NEAR + 1.0 || self.street.spoke.get(&me).is_some_and(|t| now < t + WAIT_S) {
             return;
         }
         self.street.spoke.insert(me, now);
         let (state, next) = self.street_state();
+        if self.street.words.len() >= WORDS {
+            self.street.words.clear();
+        }
         let turn = self.street.words.entry((name.clone(), k)).or_default();
-        let line = p.says(if name.is_empty() { "ape" } else { &name }, *turn, *turn > 0, state, next);
+        let line = p.says(&name, *turn, *turn > 0, state, next);
         *turn += 1;
         let w = self.street.who.entry(k).or_default();
         (w.till, w.at) = (now + TALK_S, me);
@@ -328,14 +349,19 @@ impl Server {
     }
 
     /// The works' line (`City::line`), its belt running: scrap is laid on at its start, is something else past each of its stations, and what
-    /// it makes is taken away at its end. What was put on, and what was taken off, for the clients.
+    /// comes to its end is taken away, a player's own too. What it makes is free to take: this world is a look ahead, not a game to win. What was put on, and what was taken off, for the clients.
     pub(super) fn works_line(&mut self, belts: &mut Belts, mut put: impl FnMut(&mut Belts, Block, usize, Item) -> bool, mut take: impl FnMut(&mut Belts, Block, usize, usize)) {
         if !self.in_city() || self.world.turning.is_empty() {
             return;
         }
-        let line: Vec<Block> = City { n: self.world.bodies[0].n }.line().map(|p| self.street_cell(p)).collect();
+        if self.street.line.is_empty() {
+            let line: Vec<Block> = City { n: self.world.bodies[0].n }.line().map(|p| self.street_cell(p)).collect();
+            self.street.made = MADE.iter().map(|(n, at)| (ITEMS.named(n).expect("the line's goods"), (at * line.len() as f64) as usize)).collect();
+            self.street.line = line;
+        }
+        // (given back below)
+        let (line, made) = (std::mem::take(&mut self.street.line), std::mem::take(&mut self.street.made));
         let runs = |s: &Server, b: Block| s.world.turning.contains_key(&b);
-        let made: Vec<(u16, usize)> = MADE.iter().map(|(n, at)| (ITEMS.named(n).expect("the line's goods"), (at * line.len() as f64) as usize)).collect();
         let count = |s: &mut Server, m: u16, n: i64| *s.item_made.entry(m).or_default() += n;
         for lane in 0..2 {
             if self.tick % PIECE == lane as u64 * PIECE / 2 && runs(self, line[0]) && put(belts, line[0], lane, Item::new(Stack::new(made[0].0, 1), 0.0, 0)) {
@@ -355,9 +381,10 @@ impl Server {
             let b = *line.last().expect("a line");
             if let Some(i) = belts.cells.get(&b).and_then(|c| c[lane].first()).copied().filter(|i| i.s >= 0.5) {
                 take(belts, b, lane, 0);
-                count(self, i.stack.item, -1);
+                count(self, i.stack.item, -(i.stack.n as i64));
             }
         }
+        (self.street.line, self.street.made) = (line, made);
     }
 }
 

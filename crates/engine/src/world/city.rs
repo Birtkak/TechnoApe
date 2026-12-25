@@ -158,6 +158,7 @@ impl City {
         if home {
             h = 16.0 + 16.0 * q;
         }
+        let h = h.min(TALL as f64 - 4.0);
         let lit = if home { 0.5 } else if hall < 260.0 { 0.06 } else { 0.0 };
         let near = hall < LIVED;
         let lit = if mended && near { 0.55f64.max(lit) } else { lit };
@@ -415,7 +416,8 @@ fn hall(x: f64, y: f64, z: f64) -> Option<Stuff> {
         return Some(Band);
     }
     if d <= 58.0 && z < 4.0 {
-        return Some(if d < 6.0 && z > 3.0 { Lamp } else { Band });
+        // (a lamp a few cells wide: a floor of them drowns the hall in light)
+        return Some(if d < 1.6 && z > 3.0 { Lamp } else { Band });
     }
     // ribs that lean in and rise to the crown
     let round = an / std::f64::consts::TAU * 16.0;
@@ -553,7 +555,7 @@ impl City {
     /// streets, then the works, then `MENDED` house by house, its rubble first and then storey by storey. Each a cell of `FACE`, its layer
     /// from the ground's. And how many steps there are by the end of the light, of the works and of each house.
     pub fn mending(&self) -> (Vec<Mend>, Vec<usize>) {
-        let far = (LIVED + 2.0 * LOT as f64) as i32;
+        let far = ((LIVED + 2.0 * LOT as f64) as i32).min(self.n / 2);
         // (a quarter of the rows a thread, some 5 s of one core together; the sorting after puts them in the one order)
         let parts: Vec<[Vec<Step>; 2 + MENDED.len()]> = std::thread::scope(|s| {
             let jobs: Vec<_> = (0..4).map(|part| s.spawn(move || self.mending_of((-far..far).filter(|v| v.rem_euclid(4) == part), far))).collect();
@@ -567,6 +569,34 @@ impl City {
             ends.push(out.len());
         }
         (out, ends)
+    }
+
+    /// The cells that give light as the city is made, where people live: along the homes, in their rooms, at the hall and in the works. Kept for
+    /// the last size asked, as the server and the client of one game both want them.
+    pub fn lamps(&self) -> &'static [Mend] {
+        static MADE: std::sync::Mutex<Vec<(i32, &'static [Mend])>> = std::sync::Mutex::new(Vec::new());
+        let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(m) = made.iter().find(|m| m.0 == self.n) {
+            return m.1;
+        }
+        let (face, far) = (Self::FACE as i32, ((LIVED + LOT as f64) as i32).min(self.n / 2));
+        let mut out = Vec::new();
+        for (u, v) in (-far..far).flat_map(|v| (-far..far).map(move |u| (u, v))) {
+            let l = self.lot(face, u.div_euclid(LOT), v.div_euclid(LOT), false);
+            // (a dark plot has none; a street's stand on posts, the hall's in its floor and up its ribs)
+            let near = ((u - HALL.0) as f64).hypot_same((v - HALL.1) as f64) <= SQUARE;
+            let high = if near { 40 } else if Self::in_works(u, v) { 24 } else if l.lit > 0.0 { l.h } else if l.open { 5 } else { continue };
+            for k in 0..=high {
+                let m = self.in_lot(l, face, u, v, k, false);
+                if matches!(m, Lit | Lamp | Seam) {
+                    let (i, j) = self.column(u, v);
+                    out.push((IVec3::new(i, j, k), m.block()));
+                }
+            }
+        }
+        // (a handful of sizes a run at most: never freed)
+        made.push((self.n, Vec::leak(out)));
+        made.last().expect("just made").1
     }
 
     /// The steps on these rows, those of the light, the works and each house apart, each with its place in the order.
@@ -679,6 +709,26 @@ mod tests {
         let high = |d: DVec3| 90.0 - d.dot(up).acos().to_degrees();
         assert!((3.0..7.0).contains(&high(sun)) && sun.dot(along) > 0.98, "sun {} high, {}", high(sun), sun.dot(along));
         assert!((25.0..55.0).contains(&high(moon)) && moon.dot(along) < -0.5, "wreck {} high, {}", high(moon), moon.dot(along));
+    }
+
+    /// The street's own lamps are among the world's lights, go dark where they are dug, and burn again when the hole is undone.
+    #[test]
+    fn the_lamps_it_is_made_with_give_light() {
+        let mut w = world();
+        let from = std::time::Instant::now();
+        let all = City { n: w.bodies[0].n + 768 }.lamps().len();
+        println!("{all} lamps in {:.2} s, {} lights", from.elapsed().as_secs_f64(), w.lights.len());
+        assert!(w.lights.len() > 200);
+        let street = w.bodies[0].street();
+        let b = *w.lights.keys().find(|b| b.pos.z == street + 4).expect("a street lamp");
+        w.set_block(b, AIR);
+        assert!(!w.lights.contains_key(&b));
+        w.put_edit(b, None);
+        assert!(w.lights.contains_key(&b));
+        let n = w.lights.len();
+        w.refresh_defs();
+        assert_eq!(w.lights.len(), n);
+        assert_eq!(w.fresh().lights.len(), n);
     }
 
     /// The first delivery's light comes first and from the hall outward, and when all of it is laid the three houses are whole.

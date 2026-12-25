@@ -1452,6 +1452,7 @@ impl App {
             }
             // one of the Indigenti looked at: spoken to, whatever is in hand (`people`)
             "R" if self.aim_animal.is_some_and(|id| engine::people::of(id).is_some()) => self.link.send(ToServer::Talk(self.aim_animal.unwrap())),
+            "L" if self.aim_animal.is_some_and(|id| engine::people::of(id).is_some()) => {}
             // a cart looked at (ADR 0402): taken up, or ridden or opened; one in hand put on the rail looked at
             "L" | "R" if self.aim_cart.is_some() => self.use_cart(self.aim_cart.unwrap(), a == "L"),
             "R" if self.cart_goes().is_some() => self.put_cart(self.cart_goes().unwrap()),
@@ -1470,7 +1471,7 @@ impl App {
             "R" if self.use_target().is_some() => self.use_block(),
             "R" if self.rover_goes().is_some() => self.put_rover(self.rover_goes().unwrap()),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
-            "L" if self.aim_animal.is_some_and(|id| engine::people::of(id).is_none()) => {
+            "L" if self.aim_animal.is_some() => {
                 self.link.send(ToServer::Hit(self.aim_animal.unwrap()));
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Strike);
             }
@@ -2807,7 +2808,7 @@ impl App {
             args.join(" ")
         );
         let (shot, save, said) = (self.bug_shot.take(), self.save_path.clone().filter(|_| about.world), self.bug_said.0.clone());
-        let line = crate::report::line(&stamp, about.name, engine::bodies::BODIES.get(bi).map_or("space", |b| b.name.as_str()), &text);
+        let line = crate::report::line(&stamp, about.name, self.world.bodies.get(bi).map_or("space", |b| b.name.as_str()), &text);
         std::thread::spawn(move || {
             let out = (|| -> Result<(), String> {
                 let d = std::path::Path::new(&dir);

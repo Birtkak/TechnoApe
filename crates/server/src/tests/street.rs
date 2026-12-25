@@ -81,8 +81,8 @@ fn a_delivery_mends_the_street_and_goes_back() {
     // saved and loaded, it goes on
     let (_tx, rx) = channel();
     let mut s = Server::from_save(s.snapshot(), rx);
-    s.plan_street(true);
-    assert!(s.street.done.abs_diff(half) <= 200 && s.street.goes == Some(true), "{} for {half}", s.street.done);
+    s.tick();
+    assert_eq!((s.street.done, s.street.goes), (half, Some(true)));
     for _ in 0..(20.0 * 260.0) as usize {
         s.tick();
     }
@@ -100,12 +100,29 @@ fn a_delivery_mends_the_street_and_goes_back() {
     for n in ["crushed hematite", "iron ingot", "iron plate", "cut gear"] {
         assert!(on.contains(&ITEMS.named(n).unwrap()), "no {n} on the line: {on:?}");
     }
+    // (a hole a player dug is no reason to mend it all again after a load)
+    let dug = steps.iter().map(|(p, _)| s.street_cell(*p)).find(|b| BLOCKS.solid(s.world.block(*b)) && *b != own).unwrap();
+    s.world.set_block(dug, AIR);
+    let (_tx, rx) = channel();
+    let mut s = Server::from_save(s.snapshot(), rx);
+    for _ in 0..110 {
+        s.tick();
+    }
+    assert_eq!((s.street.done, s.street.goes, s.world.block(dug)), (steps.len(), None, AIR));
     s.deliver(Some("back"));
+    for _ in 0..20 * 6 {
+        s.tick();
+    }
+    // saved half way back, it goes on back
+    assert!(s.street.done > 0 && s.street.done < steps.len());
+    let (_tx, rx) = channel();
+    let mut s = Server::from_save(s.snapshot(), rx);
     for _ in 0..20 * 14 {
         s.tick();
     }
+    assert!(s.piles.is_empty() && s.world.belts.cells.is_empty(), "nothing of the line lies about");
     assert_eq!((s.street.done, s.street.goes), (0, None));
-    let left = steps.iter().filter(|(p, _)| s.street_cell(*p) != own && s.world.block(s.street_cell(*p)) != c.cell(City::FACE, p.x, p.y, p.z, false).block()).count();
+    let left = steps.iter().filter(|(p, _)| s.street_cell(*p) != own && s.street_cell(*p) != dug && s.world.block(s.street_cell(*p)) != c.cell(City::FACE, p.x, p.y, p.z, false).block()).count();
     assert_eq!(left, 0, "as it was made");
 }
 

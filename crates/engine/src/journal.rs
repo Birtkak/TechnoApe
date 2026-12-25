@@ -107,6 +107,10 @@ pub const LANDED_M: f64 = 48.0;
 /// The places a position (shared coordinates) is at: above the home's air, or down on another body or home. Asks for the
 /// ground's height, so once a second an ape at most.
 pub fn places(w: &World, p: glam::DVec3) -> Option<Place> {
+    // (the Indigenti's city has bodies of its own, none of the journal's)
+    if w.bodies.first().is_some_and(|b| b.city.is_some()) {
+        return None;
+    }
     let f = w.frame_at(p);
     if let Some(b) = w.bodies.get(f).filter(|b| !b.gas) {
         let up = p - b.centre;

@@ -229,7 +229,7 @@ Open: 0303's "no AI apes in the finished game" still holds for apes; people of t
 The developer said yes to one street with some 30 people, a works and a first delivery that turns the lights on, before a planet of it is made.
 It is its own kind of world (`world::CITY`, 254, kept in a save as its generation; `city=1`), as the flat test world is, so no normal world shows it in the
 sky or on the map. Its cells are a pure function of the place and its people one of the clock: neither is stored. What a delivery mends is
-laid as plain edits, and how far it came is read back from them. Talk is written lines on cards, sent by a new message (`ToServer::Talk`).
+laid as plain edits, and how far it came is a named part of the save. What the works make is free to take: a world to look at, not to win in. Talk is written lines on cards, sent by a new message (`ToServer::Talk`).
 Alternatives rejected: a body in every world (gives the story away); an AI that writes the talk (slow, costly, not the same for all).
 Open: whether it feels alive, for the developer to judge; the sun that never sets, their look, the speed on the PC.
 

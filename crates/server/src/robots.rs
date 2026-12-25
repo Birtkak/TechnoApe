@@ -151,7 +151,7 @@ pub(super) struct Robots {
     gone: Vec<u32>,
     laid: Vec<PileKey>,
     /// The cells robots emptied this tick: no loss to make good.
-    took: Vec<Block>,
+    pub(super) took: Vec<Block>,
 }
 
 #[cfg(test)]
