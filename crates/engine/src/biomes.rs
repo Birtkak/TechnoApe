@@ -569,6 +569,18 @@ impl Plant {
         1 + (hash(v, e[0] as i32, e[1] as i32, 4) % 2) as i32
     }
 
+    /// The columns a formation's lowest layer stands on, from its middle.
+    pub fn foot(&self, h: i32, v: u32) -> Vec<(i32, i32)> {
+        let (crown, r) = (self.shape_of(h, v), self.radius);
+        (-r..=r).flat_map(|x| (-r..=r).map(move |y| (x, y))).filter(|&(x, y)| self.cell(&crown, h, v, x, y, 0).is_some()).collect()
+    }
+
+    /// Eight columns round its crown's edge, from its middle.
+    pub fn rim(&self) -> [(i32, i32); 8] {
+        let (r, s) = (self.radius, (self.radius * 7 + 5) / 10);
+        [(r, 0), (-r, 0), (0, r), (0, -r), (s, s), (s, -s), (-s, s), (-s, -s)]
+    }
+
     /// A formation's few numbers, from its hash: the way it leans or runs, and its faces or crystals.
     fn formation(&self, h: i32, v: u32) -> Stone {
         let turn = (hash(v, 0, 0, 2) % 16) as i32;

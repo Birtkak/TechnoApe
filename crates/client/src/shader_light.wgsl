@@ -8,6 +8,9 @@ const PI: f32 = 3.14159265;
 const DAY_AMB: vec3f = vec3f(0.33, 0.35, 0.40);
 const NIGHT_AMB: vec3f = vec3f(0.018, 0.022, 0.035);
 const SPACE_AMB: vec3f = vec3f(0.07, 0.08, 0.10);
+// the stars' light on open ground without air once the sun is down, for an eye used to the dark: the night is dark, and the ground one walks on is seen
+// (frame/airs.rs `STAR_AMB` is the same, for the flat fill)
+const STAR_AMB: vec3f = vec3f(0.100, 0.112, 0.144);
 // the night sky's own faint light (`sky_colour`)
 const NIGHT_GLOW: vec3f = vec3f(0.02, 0.03, 0.07);
 
@@ -559,7 +562,7 @@ fn sky_light(p: vec3f, body: u32) -> vec3f {
     let out_there = smoothstep(3.0, 10.0, length(p - b.ctr.xyz) / b.ctr.w);
     // (air over no sea, Mars's and Venus's: the sky as drawn over the eye, its day in it already; under Venus's cloud it is all the light there is)
     let dry = select(vec3f(0.0), g.sky.rgb * g.stars[0].w, b.sea < 0.0 && body == u32(g.sun_col.w));
-    return DAY_SKY * day * select(0.0, 1.0, b.sea >= 0.0) + dry + NIGHT_AMB + SPACE_AMB * out_there;
+    return DAY_SKY * day * select(0.0, 1.0, b.sea >= 0.0) + dry + NIGHT_AMB + STAR_AMB * b.glow.w * (1.0 - day) + SPACE_AMB * out_there;
 }
 
 // the share of the sun's direct light the air lets through near the horizon, where the body has air (a sea):

@@ -13,6 +13,7 @@ struct Body {
     rot1: vec4f,
     rot2: vec4f,
     ctr: vec4f,
+    glow: vec4f,
 };
 // shader.wgsl's Globals to `stars`, field for field (as overlay.wgsl)
 struct Globals {

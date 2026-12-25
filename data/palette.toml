@@ -12029,8 +12029,18 @@ rgb = "#7f878d"
 ramp = "hard ice"
 
 [[colour]]
+name = "hard ice dusk"
+rgb = "#98a3ac"
+ramp = "hard ice"
+
+[[colour]]
 name = "hard ice shade"
 rgb = "#a8b2ba"
+ramp = "hard ice"
+
+[[colour]]
+name = "hard ice pale"
+rgb = "#b8c3cc"
 ramp = "hard ice"
 
 [[colour]]

@@ -1308,14 +1308,31 @@ impl Body {
                 let (g, a, c) = fold(face, i + di, j + dj, self.n);
                 self.rest_water_at(g as u8, a, c).is_some_and(|w| w.2.is_some())
             };
-            let (r, s) = (p.radius, (p.radius * 7 + 5) / 10);
-            for (di, dj) in [(r, 0), (-r, 0), (0, r), (0, -r), (s, s), (s, -s), (-s, s), (-s, -s)] {
+            for (di, dj) in p.rim() {
                 if over(di, dj) || over(di / 2, dj / 2) {
                     return None;
                 }
             }
         }
-        Some(Foot { z: if p.shape.stone() { z - crate::biomes::SUNK } else { z }, ..foot })
+        if !p.shape.stone() {
+            return Some(Foot { z, ..foot });
+        }
+        // on a slope a formation's foot goes down to the lowest ground under it, so that none of it hangs; where it is steeper
+        // than that takes, nothing so wide stands
+        let mut z = z - crate::biomes::SUNK;
+        if self.gen >= KIND_START {
+            let ground = |(di, dj): (i32, i32)| {
+                let (g, a, c) = fold(face, i + di, j + dj, self.n);
+                let (a, c) = (a as f64 + 0.5, c as f64 + 0.5);
+                self.first_air(self.height_at(g, a, c, self.dir(g, a, c), 0))
+            };
+            let low = p.foot(foot.h, foot.v).into_iter().map(ground).min().unwrap_or(z).min(z);
+            if z - low > crate::biomes::SUNK {
+                return None;
+            }
+            z = low;
+        }
+        Some(Foot { z, ..foot })
     }
     /// The layers [lo, hi) of column (face, i, j) a cave hollows, at layer 0 and up: under the ground they are
     /// air (`World::generated_under`, `generate` at level 0, `Solid::gaps`), over it they change nothing.

@@ -1234,6 +1234,9 @@ pub(crate) struct BodyGpu {
     pub(crate) rot: [[f32; 4]; 3],
     /// Its centre from the camera in the camera's frame, and its radius (0: no body).
     pub(crate) ctr: [f32; 4],
+    /// The colour its caves' glowing things take (`bodies::Row::glow`; 0: as painted), and how much starlight its open
+    /// ground has round the camera (`frame::airs::eye_opens`).
+    pub(crate) glow: [f32; 4],
 }
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]

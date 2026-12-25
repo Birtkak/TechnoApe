@@ -176,6 +176,8 @@ struct Raw {
     magnet: f64,
     aurora: Option<Aurora>,
     haze: Option<Haze>,
+    gain: Option<f32>,
+    glow: Option<[f32; 3]>,
     sun_density: Option<f64>,
     age: Option<f64>,
     crust: Option<String>,
@@ -421,6 +423,15 @@ pub struct Haze {
     pub much: f32,
 }
 
+/// A glowing thing's colour in its world's own hue `to` (`Row::glow`): as bright and as far from white as `c` is (shader_models.wgsl
+/// `world_hue`, line for line); `c` itself without one.
+pub fn tinted(c: [f32; 3], to: Option<[f32; 3]>) -> [f32; 3] {
+    let v = c.into_iter().fold(0.0, f32::max);
+    let Some(to) = to.filter(|_| v > 0.0) else { return c };
+    let s = 1.0 - c.into_iter().fold(f32::MAX, f32::min) / v;
+    to.map(|t| v * (1.0 - s * (1.0 - t)))
+}
+
 /// Nonsense in a body's aurora or haze.
 fn check_glow(home: bool, aurora: &Option<Aurora>, haze: &Option<Haze>) -> Result<(), String> {
     let colour = |c: &[f32; 3]| c.iter().all(|v| (0.0..=2.0).contains(v));
@@ -524,6 +535,11 @@ pub struct Row {
     pub magnet: f64,
     pub aurora: Option<Aurora>,
     pub haze: Option<Haze>,
+    /// How much wider the eye opens to its ground than to another's (1: no wider): a world of rock as dark as coal is seen by it. The
+    /// client's alone (frame/airs.rs `eye_opens`), as `glow` is but for its lamps' colour.
+    pub gain: f32,
+    /// The hue its caves' glowing things and their light take (`tinted`); None: as painted.
+    pub glow: Option<[f32; 3]>,
     /// The colour its point of light shines in when its disc is under a pixel (`sky::point_light`).
     pub colour: [f32; 3],
     /// What its card on the map says of it, over the trip: a few words, or none.
@@ -673,6 +689,9 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             }
         }
         check_glow(r.home, &r.aurora, &r.haze).map_err(|e| format!("body '{}': {e}", r.name))?;
+        if r.gain.is_some_and(|g| !(1.0..=3.0).contains(&g)) || r.glow.is_some_and(|g| g.iter().any(|c| !(0.0..=1.0).contains(c)) || !g.contains(&1.0)) {
+            return Err(format!("body '{}': gain is 1 to 3, and glow a full hue, 0 to 1 with a 1 in it", r.name));
+        }
         if !(0.0..=90.0).contains(&r.magnet) || r.home && r.magnet > 0.0 {
             return Err(format!("body '{}': magnet {} is its magnetic poles' way off its own, 0 to 90 degrees, and not the home's", r.name, r.magnet));
         }
@@ -789,7 +808,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             }
             d.check().map_err(|e| format!("body '{}': {e}", r.name))?;
         }
-        rows.push(Row { gases, deep: r.deep, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, faces: None, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, hills: r.hills, later: r.later, magnet: r.magnet, aurora: r.aurora, haze: r.haze, colour: r.colour.unwrap_or([0.7; 3]), saying: r.saying, falls: r.falls, clouds: r.clouds, rings: r.rings });
+        rows.push(Row { gases, deep: r.deep, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, faces: None, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, hills: r.hills, later: r.later, magnet: r.magnet, aurora: r.aurora, haze: r.haze, gain: r.gain.unwrap_or(1.0), glow: r.glow, colour: r.colour.unwrap_or([0.7; 3]), saying: r.saying, falls: r.falls, clouds: r.clouds, rings: r.rings });
     }
     for (i, name) in faces {
         let m = rows.iter().position(|r| r.name == name && r.parent == Some(i));
@@ -1463,6 +1482,23 @@ mix = { xe = 1.0 }
             let e = parse(&bad).expect_err(why);
             assert!(e.contains(says), "{why}: {e}");
         }
+    }
+
+    /// Each ice moon's caves glow in a hue of their own (the developer, 2026-12-25), and where the glowing ice grows, one is said.
+    #[test]
+    fn every_ice_moons_caves_glow_in_a_hue_of_their_own() {
+        let grows = |r: &Row| crate::clutter::CLUTTER.iter().any(|c| c.gives.as_ref().is_some_and(|_| c.name == "great glowing ice") && c.cave.as_ref().is_some_and(|c| c.bodies.contains(&r.name)));
+        let hues: Vec<(&str, [f32; 3])> = BODIES.iter().filter(|r| { assert_eq!(grows(r), r.glow.is_some(), "{}", r.name); grows(r) }).map(|r| (r.name.as_str(), r.glow.unwrap())).collect();
+        assert_eq!(hues.len(), 22);
+        for (i, a) in hues.iter().enumerate() {
+            for b in &hues[..i] {
+                assert!((0..3).map(|k| (a.1[k] - b.1[k]).powi(2)).sum::<f32>() > 0.19 * 0.19, "{} and {} look alike", a.0, b.0);
+            }
+        }
+        // white stays white, a pure colour takes the hue whole, and the light's strength stays
+        assert_eq!(tinted([0.5; 3], Some([1.0, 0.0, 0.0])), [0.5; 3]);
+        assert_eq!(tinted([0.0, 0.25, 0.5], Some([1.0, 0.5, 0.0])), [0.5, 0.25, 0.0]);
+        assert_eq!((tinted([0.1, 0.3, 0.5], None), tinted([0.0; 3], Some([1.0; 3]))), ([0.1, 0.3, 0.5], [0.0; 3]));
     }
 
     /// A gas body's clouds and rings come from its row: only a gas body has them, the rings outward and none over

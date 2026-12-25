@@ -17,6 +17,15 @@ const SHRUB: u32 = 2u;
 // and 8 one with texels that give their own light (clutter::GLOW)
 const GLOW: u32 = 8u;
 
+// A glowing thing's painted texel in its world's own colour (engine bodies::tinted, line for line): as bright and as far from white
+// as it is painted, in the hue `to`; as painted when that is 0
+fn world_hue(c: vec3f, to: vec3f) -> vec3f {
+    let v = max(c.r, max(c.g, c.b));
+    if (v <= 0.0 || max(to.r, max(to.g, to.b)) <= 0.0) { return c; }
+    let s = 1.0 - min(c.r, min(c.g, c.b)) / v;
+    return v * (vec3f(1.0) - s * (vec3f(1.0) - to));
+}
+
 // What takes its ground's colour (clutter::ground_colour, from the quad's bits 20 and 21): grass on the savanna's straw (1), a
 // stone in the sand (2). `c` the painted texel, a plant's green one tinted
 fn grounded(c: vec3f, way: u32) -> vec3f {
@@ -293,11 +302,13 @@ fn fs_still(i: VOut) -> GOut {
         lit = col * mix(0.42, 1.0, clamp(up * 1.3, 0.0, 1.0)) * mix(0.82, 1.0, turn) * mix(0.8, 1.08, i.ao);
     }
     // a cave's fungus and glowing ice, and a hot world's embers: the bright green-blue or orange texels give their own light, as a block that gives light does (`terrain_lit`)
+    let own_hue = select(vec3f(0.0), g.bodies[(chunks[i.ci].info >> 8u) & 255u].glow.rgb, (f.flags & GLOW) != 0u);
+    lit = world_hue(lit, own_hue);
     if (!plant && (f.flags & GLOW) != 0u && ((t.g > 0.3 && t.g > 1.3 * t.r) || (t.r > 0.6 && t.r > 2.0 * t.b))) {
         // (an ember deep orange, its faces a shade apart so the lump keeps its shape)
         let n = normalize(i.normal);
         let hot = vec3f(1.15, 0.6, 0.25) * (0.55 + 0.45 * abs(dot(n, vec3f(0.36, 0.48, 0.8))));
-        let own = t.rgb * select(vec3f(1.15), hot, t.r > t.g);
+        let own = world_hue(t.rgb, own_hue) * select(vec3f(1.15), hot, t.r > t.g);
         return GOut(vec4f(own, 1.0), vec4f(0.0, 0.0, 0.0, gb_alpha((chunks[i.ci].info >> 8u) & 255u)), gb_pack(n, length(i.rel)));
     }
     let o = terrain_lit(j, lit, -1.0);

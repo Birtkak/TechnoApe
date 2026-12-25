@@ -115,6 +115,17 @@ impl App {
     }
 }
 
+/// The stars' light on open ground without air (shader_light.wgsl `STAR_AMB`), for the flat fill.
+pub(super) const STAR_AMB: Vec3 = Vec3::new(0.100, 0.112, 0.144);
+
+/// How far the eye opens to the ground of the camera's world, `high` of its radii over it, in `air` (0 to 1): what the sun's light
+/// there is times (`gain`, its row's: a dark rock's by day), and the share of the stars' light it sees by (`STAR_AMB`: a world without
+/// air has no glow in its night sky). From far off both go: a world is as dark and its night as black as it is.
+pub(super) fn eye_opens(gain: f32, airless: bool, air: f32, high: f64) -> (f32, f32) {
+    let near = 1.0 - ((high as f32 - 0.3) / 1.2).clamp(0.0, 1.0);
+    (1.0 + (gain - 1.0) * near, if airless { gain * (1.0 - air) * near } else { 0.0 })
+}
+
 /// The mean height of the country some 250 m about direction `d` over `radius`, m.
 fn ring_mean(radius: f64, d: DVec3, top: impl Fn(DVec3) -> f64) -> f64 {
     let a = d.any_orthonormal_vector();
@@ -128,6 +139,19 @@ fn ring_mean(radius: f64, d: DVec3, top: impl Fn(DVec3) -> f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_eye_opens_to_dark_ground_near_by_and_never_under_air() {
+        assert_eq!(eye_opens(1.0, true, 0.0, 0.0), (1.0, 1.0), "Luna: her days as they were, her nights starlit");
+        assert_eq!(eye_opens(2.0, true, 0.0, 0.1), (2.0, 2.0), "a dark world, day and night");
+        assert_eq!(eye_opens(1.0, false, 0.0, 0.2).1, 0.0, "Terra's night from low orbit");
+        assert_eq!(eye_opens(1.0, true, 1.0, 0.0).1, 0.0, "in air thick enough to see");
+        assert_eq!(eye_opens(2.0, true, 0.0, 2.0), (1.0, 0.0), "from far off as it is");
+        let near: Vec<f32> = (0..20).map(|i| eye_opens(2.0, true, 0.0, i as f64 * 0.1).0).collect();
+        assert!(near.windows(2).all(|w| w[1] <= w[0] && w[0] - w[1] < 0.1), "and fades there without a step");
+        let text = include_str!("../shader_light.wgsl");
+        assert!(text.contains(&format!("const STAR_AMB: vec3f = vec3f({:.3}, {:.3}, {:.3});", STAR_AMB.x, STAR_AMB.y, STAR_AMB.z)), "the shader's own");
+    }
 
     /// A bow needs the sun on the rain and the sun low enough: none under cloud, in the dry, at noon or by night.
     #[test]
