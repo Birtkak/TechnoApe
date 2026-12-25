@@ -14,6 +14,7 @@
 # a station, a tool or power: what must be had first.
 # `known_by` may also send an ape somewhere: `at:space` (above the air) or `at:<body>` (landed on it), done by being there;
 # such a row names its `icon`. `bring = [["<item>", n], ...]`: what to have along, a list on its page and the goal's card.
+# `lies`: where a thing to find lies, a few words for the goal's card (28 letters fit).
 # Nothing a main entry asks for or says to bring may need a world the main path lands on later (a test).
 # The book's map (ADR 0403): `group` is one of the [[group]] rows (the colour of the entry's node and of the
 # lines it sends out), `at` its cell on its age's map (column, row; left out, it stands on a shelf under the placed
@@ -71,7 +72,8 @@ name = "flint"
 age = "steam"
 title = "Flint"
 question = "A grey stone with a glassy skin. It rings when struck."
-text = "Pick flint up from the ground. Your workbench and your first tools are made of it."
+text = "Flint lies on the ground, most of all by water. Your workbench and your first tools are made of it."
+lies = "On the ground by water"
 known_by = ["have:flint"]
 points_at = ["workbench"]
 group = "wood"
@@ -83,7 +85,7 @@ name = "workbench"
 age = "steam"
 title = "Workbench"
 question = "Two flints and two logs: could they make a place to work?"
-text = "Make: 2 flint above 2 logs in the inventory grid. Use it for 3x3 crafting."
+text = "Bare hands can break a tree's trunk for logs. Make: 2 flint above 2 logs in the inventory grid. Use it for 3x3 crafting."
 known_by = ["have:workbench"]
 points_at = ["flint-tools"]
 group = "wood"
@@ -96,6 +98,7 @@ age = "steam"
 title = "Plant fibre"
 question = "The reeds bend and do not break."
 text = "Cut tall grass or reeds for fibre: it ties tools and makes tinder. 6 fibre at a workbench make a bedroll; lie on it and you wake there after a death."
+lies = "Cut grass, ferns or reeds"
 known_by = ["have:plant fibre"]
 points_at = ["flint-tools", "torch", "fibre-clothes"]
 group = "wood"
@@ -107,7 +110,7 @@ name = "flint-tools"
 age = "steam"
 title = "Flint tools"
 question = "A flint bound to a twig would reach further than a hand."
-text = "At a workbench, bind flint to a twig with plant fibre. Make a pick, axe, shovel or knife. The pick also finds ore: hold Shift and turn the mouse wheel to choose one, then right-click bare rock."
+text = "At a workbench, bind flint to a twig with plant fibre. Twigs lie under trees. Make a pick, axe, shovel or knife. The pick also finds ore: hold Shift and turn the mouse wheel to choose one, then right-click bare rock."
 noticed_by = ["have:twig", "have:stick"]
 known_by = ["have:flint pick", "have:flint axe", "have:flint shovel", "have:flint knife"]
 points_at = ["leather"]
@@ -148,6 +151,7 @@ title = "Clay"
 question = "Sticky earth that keeps the print of a hand."
 text = "Dig wet clay near water. Shape it at a workbench, then bake it in a campfire."
 noticed_by = ["look:block:clay"]
+lies = "In the ground by water"
 known_by = ["have:clay"]
 points_at = ["crucible"]
 group = "fire"
@@ -273,6 +277,7 @@ title = "Finding iron"
 question = "Rust, but no one left anything here to rust."
 text = "Hold a pick, then Shift and the mouse wheel until it says Iron. Right-click bare rock: \"Iron 200m EAST, 21m DOWN\" is where to go and how deep to dig. No rock in sight? Dig down a few blocks. Walk there, strike again, and dig when it only says DOWN. Some iron lies in rusty brown patches right at the ground."
 noticed_by = ["look:block:bog iron", "look:block:hematite"]
+lies = "Right-click rock with a pick"
 known_by = ["have:bog iron", "have:hematite rubble", "have:iron pebble"]
 points_at = ["bloomery"]
 group = "metal"

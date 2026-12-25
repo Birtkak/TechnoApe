@@ -383,10 +383,16 @@ impl Furnace {
         self.burning() || self.heat > AIR_C
     }
 
+    /// Whether a spark lights it: unlit, with fuel, and with work unless it is an open fire (`kindle`).
+    pub fn kindles(&self, f: &FurnaceDef, r: &Recipes) -> bool {
+        let fuel = self.slots[FUEL].is_some_and(|s| f.fuel(r, s.item).is_some());
+        fuel && !(f.driven || f.powered || f.generates || self.lit()) && (bare(f) || self.wants(f, r).is_some())
+    }
+
     /// A spark caught (ADR 0283, the bow drill's light): an unlit furnace with fuel, and with work unless it is an open
     /// fire, lights its next fuel item now (the ledger's -1 in `moved`). False, and nothing used, otherwise.
     pub fn kindle(&mut self, f: &FurnaceDef, r: &Recipes, moved: &mut Vec<(u16, i64)>) -> bool {
-        if f.driven || f.powered || f.generates || self.lit() || !(bare(f) || self.wants(f, r).is_some()) {
+        if !self.kindles(f, r) {
             return false;
         }
         self.light(f, r, moved);
@@ -442,6 +448,15 @@ impl Furnace {
         let lights = !f.driven && !f.powered && (want.is_some() || bare(f)) && self.lit() && reaches;
         if lights {
             self.light(f, r, &mut moved);
+        }
+        // a work the burning fuel is too cold for, and one hot enough laid by: that takes the fire over, what is left of the first lost with its
+        // embers (a log lit under iron held the charcoal back its whole eight minutes)
+        if lights && self.burning() && want.is_some_and(|w| self.flame + blown < w.heat && next + blown >= w.heat) {
+            let left = std::mem::replace(&mut self.burn, 0.0);
+            self.light(f, r, &mut moved);
+            if !self.burning() {
+                self.burn = left;
+            }
         }
         if f.powered {
             // (no fire: its power's share of the way from the air's heat to its top)
@@ -714,6 +729,23 @@ mod tests {
             c.step(f, &RECIPES, 0.05, 1.0);
         }
         assert!(!c.burning() && c.slots[FUEL].is_some(), "cold: it waits for a spark");
+    }
+
+    /// Logs lit under iron never get hot enough; charcoal put in takes the fire over at once, not when the log has burnt its eight minutes. The
+    /// same fuel, or one no better, waits its turn.
+    #[test]
+    fn a_hotter_fuel_takes_over_a_fire_too_cold_for_its_work() {
+        let f = RECIPES.furnace(crate::blocks::BLOCKS.id("bloomery")).unwrap();
+        let lit = |fuel| Furnace { heat: 900.0, burn: 400.0, flame: 1150.0, ..holding(&[(IN, "bog iron", 1), (FUEL, fuel, 3)]) };
+        let (mut hot, mut cold) = (lit("charcoal"), lit("coal lump"));
+        let mut led = Ledger::new();
+        for _ in 0..(60.0 / 0.05) as u32 {
+            for (k, d) in hot.step(f, &RECIPES, 0.05, 1.0) {
+                *led.entry(k).or_default() += d;
+            }
+            assert!(cold.step(f, &RECIPES, 0.05, 1.0).is_empty(), "coal does no better: {cold:?}");
+        }
+        assert_eq!(led, [(id("charcoal"), -1), (id("bog iron"), -1), (id("iron ingot"), 1)].into_iter().collect::<Ledger>(), "{hot:?}");
     }
 
     /// ADR 0283: a furnace saved burning (from before fires needed a light) carries on lit: its next fuel catches.
