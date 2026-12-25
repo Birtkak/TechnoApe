@@ -18,8 +18,10 @@ const FILL: i32 = 8;
 const PROBE_S: f64 = 20.0;
 /// How near a build the camp may stand, cells: its cable joins none beside it.
 const APART: i32 = 2;
-/// A camp longer than this either way (the huge factory) is looked for further off, in wider steps, over fewer columns.
+/// A camp longer than this either way (the huge factory) is looked for further off, in wider steps, over fewer columns; and further still, in `WIDER`
+/// times those steps, where there is no place for it.
 const LARGE: i32 = 80;
+const WIDER: i32 = 3;
 /// The changed cells about a camp's places, by column tile of 8 x 8.
 type Built = HashMap<(i32, i32), Vec<IVec3>>;
 
@@ -30,7 +32,8 @@ impl Server {
         let size = camp.size;
         // (its lowest cell or the deepest dip filled: the huge factory's pits go far down)
         let low = camp.cells.iter().map(|c| c.0.z).min().unwrap_or(0).min(1 - FILL.max(camp.rough));
-        let (far, step, grid) = if size[0].max(size[1]) > LARGE { (3 * FAR, 3 * STEP, 8) } else { (FAR, STEP, 4) };
+        let large = size[0].max(size[1]) > LARGE;
+        let (rings, grid): (&[(i32, i32)], i32) = if large { (&[(3 * FAR, 3 * STEP), (3 * WIDER * FAR, 3 * WIDER * STEP)], 8) } else { (&[(FAR, STEP)], 4) };
         let w = &self.world;
         let b = &w.bodies[near.body as usize];
         let mut tops: HashMap<(i32, i32), Option<i32>> = HashMap::new();
@@ -49,8 +52,7 @@ impl Server {
         let samples: Vec<(i32, i32)> = (0..=size[0] / grid).flat_map(|x| (0..=size[1] / grid).map(move |y| (x * grid, y * grid))).collect();
         // (snapped, so the places share their samples)
         let (i0, j0) = (near.pos.x.div_euclid(grid) * grid - size[0] / (2 * grid) * grid, near.pos.y.div_euclid(grid) * grid - size[1] / (2 * grid) * grid);
-        let mut offs: Vec<(i32, i32)> = (-far / step..=far / step).flat_map(|x| (-far / step..=far / step).map(move |y| (x * step, y * step))).collect();
-        offs.sort_by_key(|(x, y)| x * x + y * y);
+        let far = rings[rings.len() - 1].0;
         let reach = IVec3::new(far + size[0] + 16, far + size[1] + 16, 1 << 20);
         let mut built = Built::new();
         for (k, m) in w.edits.iter().filter(|(k, _)| k.body == near.body && k.face == near.face) {
@@ -60,24 +62,32 @@ impl Server {
                 }
             }
         }
-        let mut best: Vec<(i32, Block)> = Vec::new();
-        for (dx, dy) in offs {
-            let (i, j) = (i0 + dx, j0 + dy);
-            if i < 0 || j < 0 || i + size[0] >= b.n || j + size[1] >= b.n {
-                continue;
+        for &(far, step) in rings {
+            let mut offs: Vec<(i32, i32)> = (-far / step..=far / step).flat_map(|x| (-far / step..=far / step).map(move |y| (x * step, y * step))).collect();
+            offs.sort_by_key(|(x, y)| x * x + y * y);
+            let mut best: Vec<(i32, Block)> = Vec::new();
+            for (dx, dy) in offs {
+                let (i, j) = (i0 + dx, j0 + dy);
+                if i < 0 || j < 0 || i + size[0] >= b.n || j + size[1] >= b.n {
+                    continue;
+                }
+                let Some(mut z) = samples.iter().map(|(x, y)| top(i + x, j + y)).collect::<Option<Vec<i32>>>() else { continue };
+                z.sort_unstable();
+                let rough = z[z.len() - 1] - z[0];
+                let at = Block { pos: IVec3::new(i, j, z[z.len() / 2] + 1), ..near };
+                if rough > LEVEL {
+                    best.push((rough, at));
+                } else if self.camp_free(at, size, low, me, &built) {
+                    return Some(at);
+                }
             }
-            let Some(mut z) = samples.iter().map(|(x, y)| top(i + x, j + y)).collect::<Option<Vec<i32>>>() else { continue };
-            z.sort_unstable();
-            let rough = z[z.len() - 1] - z[0];
-            let at = Block { pos: IVec3::new(i, j, z[z.len() / 2] + 1), ..near };
-            if rough > LEVEL {
-                best.push((rough, at));
-            } else if self.camp_free(at, size, low, me, &built) {
-                return Some(at);
+            best.sort_by_key(|b| b.0);
+            let found = best.into_iter().take_while(|b| b.0 <= FILL.max(camp.rough)).map(|b| b.1).find(|b| self.camp_free(*b, size, low, me, &built));
+            if found.is_some() {
+                return found;
             }
         }
-        best.sort_by_key(|b| b.0);
-        best.into_iter().take_while(|b| b.0 <= FILL.max(camp.rough)).map(|b| b.1).find(|b| self.camp_free(*b, size, low, me, &built))
+        None
     }
 
     /// Whether nobody has changed a block that `pitch` would, or one right beside it, with the camp's corner `at` and its lowest cell `low`, and no other player is there.

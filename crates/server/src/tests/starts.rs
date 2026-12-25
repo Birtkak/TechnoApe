@@ -99,6 +99,29 @@ fn a_camp_with_pits_keeps_off_what_lies_deep() {
     assert!(!((0..camp.size[0]).contains(&d.x) && (0..camp.size[1]).contains(&d.y)), "{at:?} {to:?}");
 }
 
+/// Where the land near by has no place for the factory it is looked for further off; a camp of an age stays near.
+#[test]
+fn a_factory_with_no_place_near_by_goes_further() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(6144, 32, 1, None, None, 0.0, engine::world::FLAT), 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    s.tick();
+    let near = s.world.block_at(s.clients[0].phys.pos);
+    let camp = engine::megafactory::build(0.2, &[]);
+    assert!(s.camp_site(near, &camp, 0).is_some());
+    // (somebody's posts all over the land for 600 m)
+    let post = BLOCKS.id("steel");
+    for (x, y) in (-10..=10).flat_map(|x| (-10..=10).map(move |y| (x * 60, y * 60))) {
+        s.world.set_block(Block { pos: near.pos + glam::IVec3::new(x, y, 1), ..near }, post);
+    }
+    let to = s.camp_site(near, &camp, 0).expect("further off");
+    let d = to.pos + glam::IVec3::new(camp.size[0] / 2, camp.size[1] / 2, 0) - near.pos;
+    assert!(d.x.abs().max(d.y.abs()) > 500, "{d}");
+    assert!(s.camp_site(near, &engine::starts::Camp { size: [70, 70], ..Default::default() }, 0).is_none(), "a small camp is not sought so far");
+}
+
 /// The huge factory, a small one here, works from the first minute: every multiblock forms, robots fly, a rocket goes up, and nothing falls beside a
 /// full chest or station.
 #[test]
