@@ -381,8 +381,8 @@ pub fn chat_over(up: f32) -> f32 {
 /// `typing` holds the line being written, the bar runs along the bottom with a caret and older lines show too;
 /// otherwise a line fades after CHAT_SECS. `hints`: the command line's completions from byte `at` of the typed line,
 /// `pick` the one Tab takes (None: hidden). `scroll`: while typing, rows back from the newest the list ends (held to
-/// what there is). `lift`: how high the cards under it stand (`notices`), closed. Returns the rows drawn while typing (box and place in `lines`) and the scroll as held.
-pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, marks: Option<Marks>, at: usize, hints: &[String], pick: Option<usize>, scroll: usize, lift: f32) -> (Vec<([f32; 4], usize)>, usize) {
+/// what there is). `lift`: how high the cards under it stand (`notices`), closed; `top`: closed, it keeps under this, px from the top. Returns the rows drawn while typing (box and place in `lines`) and the scroll as held.
+pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, marks: Option<Marks>, at: usize, hints: &[String], pick: Option<usize>, scroll: usize, (lift, top): (f32, f32)) -> (Vec<([f32; 4], usize)>, usize) {
     let mut rows: Vec<(f32, [f32; 3], String, usize)> = Vec::new();
     for (k, (age, l)) in lines.iter().enumerate() {
         let a = if typing.is_some() { 1.0 } else { ((CHAT_SECS - age) / 2.0).clamp(0.0, 1.0) };
@@ -391,12 +391,12 @@ pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, marks: O
             rows.extend(wrap(l, CHAT_COLS).into_iter().map(|r| (a, c, r, k)));
         }
     }
-    let keep = if typing.is_some() { CHAT_LINES * 2 } else { CHAT_LINES };
+    let bottom = p.h - CHAT_FOOT - if typing.is_some() { 0.0 } else { lift };
+    let keep = if typing.is_some() { CHAT_LINES * 2 } else { CHAT_LINES.min(((bottom - top) / LINE).max(0.0) as usize) };
     let scroll = if typing.is_some() { scroll.min(rows.len().saturating_sub(keep)) } else { 0 };
     let end = rows.len() - scroll;
     let rows = &rows[end.saturating_sub(keep)..end];
     let width = rows.iter().map(|r| text_width(&r.2)).fold(0.0, f32::max) + 22.0;
-    let bottom = p.h - CHAT_FOOT - if typing.is_some() { 0.0 } else { lift };
     let mut boxes = Vec::new();
     for (k, (a, c, r, line)) in rows.iter().rev().enumerate() {
         let y = bottom - (k + 1) as f32 * LINE;
@@ -2610,7 +2610,7 @@ pub(crate) mod tests {
         let (w, h) = (900u32, 620u32);
         let draw = |line: &str| {
             let mut p = Paint::new(w as f32, h as f32);
-            chat(&mut p, &[(0.0, line)], Some(""), None, 0, &[], None, 0, 0.0);
+            chat(&mut p, &[(0.0, line)], Some(""), None, 0, &[], None, 0, (0.0, 0.0));
             crate::boot::paint(&p, w as usize, h as usize)
         };
         // the link's green (0.42, 0.86, 0.45) as 8 bits: bright green, a little red, a middling blue (cyan, which the
@@ -3272,11 +3272,27 @@ pub(crate) mod tests {
     #[test]
     fn the_chat_ends_over_what_it_is_lifted_over() {
         let mut p = Paint::new(1280.0, 720.0);
-        chat(&mut p, &[(1.0, "word ".repeat(40).as_str())], None, None, 0, &[], None, 0, chat_over(185.0));
+        chat(&mut p, &[(1.0, "word ".repeat(40).as_str())], None, None, 0, &[], None, 0, (chat_over(185.0), 0.0));
         // (clip space, y up)
         let foot = p.out.iter().map(|r| (1.0 - r.xy[1]) * 360.0).fold(0.0, f32::max);
         let right = p.out.iter().map(|r| (r.xy[2] + 1.0) * 640.0).fold(0.0, f32::max);
         assert!((500.0..=535.1).contains(&foot) && right <= chat_right() + 0.1, "{foot} {right}");
+    }
+
+    /// The closed chat keeps under a list that stands over it, its newest lines shown as far as there is room; the opened one is whole.
+    #[test]
+    fn the_closed_chat_keeps_under_the_launch_list() {
+        let lines: Vec<(f32, String)> = (0..12).map(|k| (1.0, format!("line {k}"))).collect();
+        let lines: Vec<(f32, &str)> = lines.iter().map(|l| (l.0, l.1.as_str())).collect();
+        let top = |typing: Option<&str>, foot: f32| {
+            let mut p = Paint::new(1280.0, 720.0);
+            chat(&mut p, &lines, typing, None, 0, &[], None, 0, (0.0, foot));
+            p.out.iter().map(|r| (1.0 - r.xy[3]) * 360.0).fold(f32::MAX, f32::min)
+        };
+        assert!(top(None, 0.0) < 500.0);
+        assert!((520.0..592.0).contains(&top(None, 520.0)), "{}", top(None, 520.0));
+        assert_eq!(top(None, 700.0), f32::MAX, "no room: none of it");
+        assert_eq!(top(Some(""), 520.0), top(Some(""), 0.0));
     }
 
     #[test]
@@ -3304,11 +3320,11 @@ pub(crate) mod tests {
         let f = font_wgsl();
         assert_eq!(f.matches('u').count(), 2 * 96 + 1, "two words a character (ASCII and the degree sign), and the u of u32");
         let mut c = Paint::new(1920.0, 1080.0);
-        chat(&mut c, &[(1.0, "hello"), (30.0, "old")], None, None, 0, &[], None, 0, 0.0);
+        chat(&mut c, &[(1.0, "hello"), (30.0, "old")], None, None, 0, &[], None, 0, (0.0, 0.0));
         assert_eq!(c.out.iter().filter(|r| r.glyph >= 32).count(), 10, "the old line has faded");
         // the completions of "/ti" stand over the bar, on screen
         let n = c.out.len();
-        chat(&mut c, &[(30.0, "old")], Some("/ti"), Some(Marks { caret: 3, blink: true, sel: None }), 1, &["time".to_string(), "timewarp".to_string()], Some(1), 0, 0.0);
+        chat(&mut c, &[(30.0, "old")], Some("/ti"), Some(Marks { caret: 3, blink: true, sel: None }), 1, &["time".to_string(), "timewarp".to_string()], Some(1), 0, (0.0, 0.0));
         assert!(c.out.len() - n > 2 * 12, "the bar and both completions");
         assert!(c.out.iter().all(|r| r.xy.iter().all(|v| (-1.0..=1.0).contains(v))));
     }
@@ -3321,15 +3337,15 @@ pub(crate) mod tests {
         let lines: Vec<(f32, &str)> = text.iter().map(|t| (100.0, t.as_str())).collect();
         let mut p = Paint::new(1920.0, 1080.0);
         let shown = |r: &[([f32; 4], usize)]| r.iter().map(|r| r.1).collect::<Vec<_>>();
-        let (rows, s) = chat(&mut p, &lines, Some(""), None, 0, &[], None, 0, 0.0);
+        let (rows, s) = chat(&mut p, &lines, Some(""), None, 0, &[], None, 0, (0.0, 0.0));
         assert_eq!((rows.len(), rows[0].1, s), (CHAT_LINES * 2, 49, 0), "the newest at the bottom, drawn first");
-        let (rows, s) = chat(&mut p, &lines, Some(""), None, 0, &[], None, 7, 0.0);
+        let (rows, s) = chat(&mut p, &lines, Some(""), None, 0, &[], None, 7, (0.0, 0.0));
         assert_eq!((rows[0].1, s), (42, 7));
-        let (rows, s) = chat(&mut p, &lines, Some(""), None, 0, &[], None, 999, 0.0);
+        let (rows, s) = chat(&mut p, &lines, Some(""), None, 0, &[], None, 999, (0.0, 0.0));
         assert_eq!((*shown(&rows).iter().min().unwrap(), s), (0, 50 - CHAT_LINES * 2), "held at the oldest");
         // each row's box is a line high, the newest lowest
         assert!(rows[0].0[1] > rows[1].0[1] && (rows[0].0[3] - LINE).abs() < 1e-6);
-        let (rows, s) = chat(&mut p, &lines, None, None, 0, &[], None, 7, 0.0);
+        let (rows, s) = chat(&mut p, &lines, None, None, 0, &[], None, 7, (0.0, 0.0));
         assert_eq!((rows.len(), s), (0, 0), "closed: no rows to click, no scroll");
     }
 

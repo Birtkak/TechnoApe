@@ -337,7 +337,14 @@ fn a_geyser_throws_a_rover() {
     let r = at.pos - s.world.bodies[0].centre;
     let mouth = r.normalize();
     let jet = engine::geysers::Jet { mouth, foot: r.length(), wind: mouth.any_orthonormal_vector(), lean: 0.06, wide: 6.5, flare: 0.12, high: 160.0, speed: 30.0, period: 75.0, blow: 20.0, phase: -s.world.time };
-    s.world.body_mut(0).jets = [jet].into();
+    // (a worker may still read the ground)
+    let blow = |s: &mut Server, jet| {
+        while std::sync::Arc::strong_count(&s.world.bodies) > 1 || std::sync::Arc::strong_count(&s.world.bodies[0]) > 1 {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        s.world.body_mut(0).jets = [jet].into();
+    };
+    blow(&mut s, jet);
     let high = |s: &Server| jet.place(s.rovers.list[0].at.pos - s.world.bodies[0].centre).1;
     let mut top = 0.0f64;
     for _ in 0..24 {
@@ -347,7 +354,9 @@ fn a_geyser_throws_a_rover() {
     assert!(top > 15.0, "nobody in it: {top:.0} m");
     // off its middle too, in the pull of a small world as well as here
     let aside = r.normalize().any_orthonormal_vector();
-    (s.rovers.list[0].at, s.world.body_mut(0).jets) = (at, [engine::geysers::Jet { mouth: (r + aside * 3.5).normalize(), phase: -s.world.time, ..jet }].into());
+    s.rovers.list[0].at = at;
+    let phase = -s.world.time;
+    blow(&mut s, engine::geysers::Jet { mouth: (r + aside * 3.5).normalize(), phase, ..jet });
     (s.rovers.list[0].still, top) = (0, 0.0);
     for _ in 0..24 {
         run(&mut s, 0.5);
@@ -356,7 +365,8 @@ fn a_geyser_throws_a_rover() {
     assert!(top > 2.0, "off its middle: {top:.0} m");
     // with a driver at the wheel, whose client steps it alike
     s.rovers.list[0].at = at;
-    s.world.body_mut(0).jets = [engine::geysers::Jet { phase: -s.world.time - 1.0, ..jet }].into();
+    let phase = -s.world.time - 1.0;
+    blow(&mut s, engine::geysers::Jet { phase, ..jet });
     let feet = s.world.block_centre(Block { pos: mid.pos + IVec3::new(0, 2, 0), ..mid });
     s.clients[0].phys.pos = feet;
     l[0].send(ToServer::Rover(Order::Ride(id)));

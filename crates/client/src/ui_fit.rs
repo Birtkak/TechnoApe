@@ -122,7 +122,7 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
             }
         }
         let mut p = Paint::new(lw, lh);
-        hud::chat(&mut p, &chat, Some(&"typed ".repeat(80)), Some(hud::Marks { caret: 480, blink: true, sel: None }), 0, &["/goto".into(), "/give".into()], Some(0), 0, 0.0);
+        hud::chat(&mut p, &chat, Some(&"typed ".repeat(80)), Some(hud::Marks { caret: 480, blink: true, sel: None }), 0, &["/goto".into(), "/give".into()], Some(0), 0, (0.0, 0.0));
         check(&p, "the chat");
         let mut p = Paint::new(lw, lh);
         hud::bug_form(&mut p, 0, &"what went wrong ".repeat(60), hud::Marks { caret: 960, blink: true, sel: None });
