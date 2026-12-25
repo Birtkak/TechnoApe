@@ -335,7 +335,7 @@ fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
     let (mut s, links) = server_with(3);
     s.admin_all = false;
     let (pole, under) = on_land(&s);
-    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links.iter().for_each(|l| l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 }));
     s.tick();
     let bed = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
     for (di, dj, dl) in (-1..=1).flat_map(|i| (-1..=1).flat_map(move |j| (1..=3).map(move |l| (i, j, l)))) {
@@ -532,4 +532,85 @@ fn a_sleep_asked_for_outlives_who_asked_first() {
     links[0].send(ToServer::Use(beds[0]));
     ask(&mut s, 0, "/sleep 8");
     assert!(s.sleeping.is_none() && drain(&links[3]).iter().any(|m| m.told().is_some_and(|t| t.contains("wants to sleep"))));
+}
+
+/// Who watches as a spectator, is dead or still loads has no say in a sleep and holds nobody up; nor does one who leaves or dies while it is asked.
+#[test]
+fn only_who_plays_counts_in_a_sleep() {
+    let (mut s, links) = server_with(5);
+    let (pole, under) = on_land(&s);
+    // (the fifth's game still loads: no step of it yet)
+    links[..4].iter().for_each(|l| l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 }));
+    s.tick();
+    let bed = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    for (di, dj, dl) in (-1..=1).flat_map(|i| (-1..=1).flat_map(move |j| (1..=3).map(move |l| (i, j, l)))) {
+        s.world.set_block(Block { pos: bed.pos + glam::IVec3::new(di, dj, dl), ..bed }, AIR);
+    }
+    s.world.set_block(bed, BLOCKS.id("bed"));
+    let told = |l: &Link<ToServer, ToClient>, what: &str| drain(l).iter().any(|m| m.told().is_some_and(|t| t.contains(what)));
+    let ask = |s: &mut Server, i: usize, say: &str| {
+        links.iter().for_each(|l| drop(drain(l)));
+        links[i].send(ToServer::Chat(say.into()));
+        s.tick();
+    };
+    ask(&mut s, 1, "/playmode spectator");
+    links[0].send(ToServer::Use(bed));
+    s.tick();
+    ask(&mut s, 0, "/sleep 8");
+    assert!(told(&links[0], "1 of 3 say yes"), "the spectator and the one loading are not of them");
+    ask(&mut s, 1, "/sleep yes");
+    assert!(told(&links[1], "only who is alive"));
+    s.tick();
+    assert!(s.sleeping.is_none());
+    s.clients[2].vitals.dead = Some("fell".into());
+    s.tick();
+    assert!(s.sleeping.is_none(), "one of two");
+    s.clients[3].vitals.dead = Some("fell".into());
+    s.tick();
+    assert_eq!(s.sleeping.map(|v| v.1), Some(8), "the only one left who plays sleeps");
+}
+
+/// A dose of radiation, a cold body and a short breath are there again after leaving and joining, after a takeover and after a load; a save without them
+/// (this morning's release) gives everybody a fresh body, and one of nonsense too.
+#[test]
+fn joining_again_cures_nothing() {
+    use engine::{radiation::Dose, vitals::{Breath, Core}};
+    let ill = (Breath { left: 7.5, clock: 3 }, Core { c: 33.5, clock: 11 }, Dose { msv: 2400.0, clock: 5 });
+    let at = |s: &Server| s.clients.iter().find(|c| c.player.name == "ann").map(|c| (c.breath, c.core, c.dose)).unwrap();
+    let join = |tx: &std::sync::mpsc::Sender<Link<ToClient, ToServer>>, s: &mut Server| {
+        let (l, sv) = local();
+        tx.send(sv).unwrap();
+        l.send(ToServer::hello("ann".into()));
+        s.tick();
+        l
+    };
+    let (tx, rx) = channel();
+    let mut s = Server::new(256, 32, 1, rx);
+    let l = join(&tx, &mut s);
+    let set = |s: &mut Server| (s.clients[0].breath, s.clients[0].core, s.clients[0].dose) = ill;
+    set(&mut s);
+    // (saved while playing)
+    let playing = s.snapshot().to_bytes();
+    drop(l);
+    s.tick();
+    assert!(s.clients.is_empty());
+    let away = s.snapshot().to_bytes();
+    let _l = join(&tx, &mut s);
+    assert_eq!(at(&s), ill, "left and back");
+    // (a lost connection, taken over)
+    (0..GHOST_TICKS).for_each(|_| s.tick());
+    let _l2 = join(&tx, &mut s);
+    assert_eq!((s.clients.len(), at(&s)), (1, ill), "taken over");
+    for (bytes, what) in [(playing, "saved while playing"), (away, "saved while away")] {
+        let (tx, rx) = channel();
+        let mut b = Server::from_save(Save::from_bytes(&bytes).unwrap(), rx);
+        let _l = join(&tx, &mut b);
+        assert_eq!(at(&b), ill, "{what}");
+        for taken in [Vec::new(), vec![("ann".to_string(), (ill.0, Core { c: f64::NAN, clock: 0 }, ill.2))]] {
+            let (tx, rx) = channel();
+            let mut b = Server::from_save(Save { taken, ..Save::from_bytes(&bytes).unwrap() }, rx);
+            let _l = join(&tx, &mut b);
+            assert_eq!(at(&b), Default::default(), "{what}, without");
+        }
+    }
 }

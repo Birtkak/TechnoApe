@@ -1703,7 +1703,7 @@ the crucible and bloomery pouring molten metal into the world; a glow that follo
 
 ### Radiation from the sky, shelter under rock, and solar storms [0364, 2026-12-02]
 A survival player's radiation dose (`engine::radiation`, `data/radiation.toml`) is a vital as the breath and the core
-(not saved, reset at respawn and in creative): it builds at the dose rate and the body repairs a share of it a game
+(saved since 2026-12-25, reset at respawn and in creative): it builds at the dose rate and the body repairs a share of it a game
 day. The open sky's rate is the Moon's measured surface dose, 1.4 mSv/day (Chang'e 4 LND, Zhang 2020), times a play
 scale. Two sources, each cut by e^-(g/cm2 / its length): cosmic rays (100 g/cm2, hard) and a storm's protons (15
 g/cm2, soft). The g/cm2 come from 10 rays up from the eye over the sky's half, sampled every 0.5 m to 32 m through the

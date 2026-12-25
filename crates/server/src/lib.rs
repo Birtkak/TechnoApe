@@ -310,6 +310,14 @@ fn saved(c: &Client) -> Saved {
     Saved { name: c.player.name.clone(), pos: c.aboard.or(c.seat.map(|s| s.1)).filter(|p| p.is_finite()).unwrap_or(c.phys.pos).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
 }
 
+/// What a player's body has taken in: its breath, its warmth and its dose.
+pub type TakenIn = (vitals::Breath, vitals::Core, engine::radiation::Dose);
+
+/// That of a connected player; of one who works through a player drone, their own body's.
+fn taken_in(c: &Client) -> TakenIn {
+    c.avatar.as_ref().map_or((c.breath, c.core, c.dose), |a| a.taken_in())
+}
+
 /// `saved` in `world`: a spectator (not saved, ADR 0202) is kept where leaving the mode puts it (`landing`).
 fn saved_in(c: &Client, world: &World) -> Saved {
     let mut s = saved(c);
@@ -613,9 +621,9 @@ pub struct Server {
     vent_phase: HashMap<(usize, usize), (u64, engine::vents::Phase)>,
     /// Each valley's flood and its phase, the same way (`run_floods`).
     flood_phase: HashMap<(usize, usize), (u64, engine::floods::Phase)>,
-    /// The players who want to sleep (`/sleep`), by id: with the hours they asked for lying on a bed, or None for a yes to another's. The fewest hours
-    /// asked for count. Who asked is out of it on leaving the bed; with nobody left who asked, it is over.
-    sleep_vote: Vec<(u32, Option<u32>)>,
+    /// The players who want to sleep (`/sleep`), by id: the hours they agree to, and whether they asked for them lying on a bed or said yes to
+    /// another's. The fewest hours asked for count (`Server::count_sleep`).
+    sleep_vote: Vec<(u32, u32, bool)>,
     /// A sleep agreed: the clock's tick it ends at, the hours, and the warp to go back to (`/sleep`, a time warp).
     sleeping: Option<(u64, u32, u64)>,
     /// The time warp (/timewarp): world ticks per tick, 1 is real time. A restart is back at 1.
@@ -629,6 +637,8 @@ pub struct Server {
     rec: Option<BufWriter<std::fs::File>>,
     /// Players who left (or a save remembers), by name, waiting for a `Hello` with that name.
     absent: BTreeMap<String, Saved>,
+    /// What an absent player's body had taken in, by name (`Save::taken`).
+    taken_in: BTreeMap<String, TakenIn>,
     /// The save this server began from, until the recorder has logged it.
     loaded: Option<Save>,
     /// Where and how often (in ticks) to save; the write runs on its own thread.

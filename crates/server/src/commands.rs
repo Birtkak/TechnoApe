@@ -637,6 +637,40 @@ impl Server {
         }
     }
 
+    /// Whether player `id` lies on a bed.
+    fn lies(&self, id: u32) -> bool {
+        self.clients.iter().find(|c| c.player.id == id).and_then(|c| c.seat).is_some_and(|s| BLOCKS.get(self.world.block(self.world.block_at(s.0))).is_some_and(|d| d.lie))
+    }
+
+    /// The sleep asked for (`/sleep`), counted: how many say yes, of how many, and its hours; None with none asked for, or as it begins, once more
+    /// than half say yes. Spectators, the dead and those whose game still loads (`falls_told`) have no say. Counted every tick too, so one who
+    /// leaves or dies holds nobody up.
+    pub(super) fn count_sleep(&mut self) -> Option<(usize, usize, u32)> {
+        if self.sleep_vote.is_empty() {
+            return None;
+        }
+        let mut vote = std::mem::take(&mut self.sleep_vote);
+        let plays = |c: &Client| !c.spectator && c.vitals.dead.is_none();
+        // (who asked and has left the bed is out of it)
+        vote.retain(|v| self.clients.iter().any(|c| c.player.id == v.0 && plays(c)) && (!v.2 || self.lies(v.0)));
+        let h = vote.iter().filter(|v| v.2).map(|v| v.1).min()?;
+        // (a yes to fewer hours is none to more)
+        vote.retain(|v| v.1 >= h);
+        let of = self.clients.iter().filter(|c| plays(c) && (c.falls_told || vote.iter().any(|v| v.0 == c.player.id))).count();
+        if vote.len() * 2 <= of {
+            let n = vote.len();
+            self.sleep_vote = vote;
+            return Some((n, of, h));
+        }
+        // the hours as a time warp over SLEEP_S (the tick lands it on the hour and says so), so the crops,
+        // the snow and the air go on through the night
+        let span = (h as f64 / 24.0 * sky::DAY * TICK_HZ).round() as u64;
+        let back = self.sleeping.map_or(self.warp, |s| s.2);
+        self.sleeping = Some((self.tick0.wrapping_add(self.tick).wrapping_add(span), h, back));
+        self.warp = ((span as f64 / (SLEEP_S * TICK_HZ)).ceil() as u64).clamp(1, MAX_WARP);
+        None
+    }
+
     /// Puts player `i` at `p` looking along `look` (in the tangent plane there), at rest.
     pub(super) fn put(&mut self, i: usize, p: DVec3, look: DVec3) {
         let c = &mut self.clients[i];
@@ -824,59 +858,39 @@ impl Server {
             Some("sign") => self.write_sign(i, cmd.trim_start().get(4..).map_or("", |t| t.strip_prefix(' ').unwrap_or(t))),
             Some("sleep") => {
                 let me = self.clients[i].player.id;
-                let lying = |s: &Server, id: u32| s.clients.iter().find(|c| c.player.id == id).and_then(|c| c.seat).is_some_and(|s0| BLOCKS.get(s.world.block(s.world.block_at(s0.0))).is_some_and(|d| d.lie));
-                let on_bed = lying(self, me);
-                let asked = |v: &[(u32, Option<u32>)]| v.iter().filter_map(|y| y.1).min();
-                let was = asked(&self.sleep_vote);
-                // (who has left the server, or asked and has left the bed, is out of it)
-                let mut vote = self.sleep_vote.clone();
-                vote.retain(|y| self.clients.iter().any(|c| c.player.id == y.0) && (y.1.is_none() || lying(self, y.0)));
-                if asked(&vote).is_none() {
-                    vote.clear();
+                let c = &self.clients[i];
+                if c.spectator || c.vitals.dead.is_some() {
+                    return "only who is alive and playing has a say in it".into();
                 }
-                self.sleep_vote = vote.clone();
-                match w.get(1).map(|v| v.to_lowercase()) {
-                    Some(v) if v == "yes" => match asked(&vote) {
+                let say = w.get(1).map(|v| v.to_lowercase());
+                self.count_sleep();
+                let hours = self.sleep_vote.iter().filter(|v| v.2).map(|v| v.1).min();
+                match say.as_deref() {
+                    Some("yes") => match hours {
                         None => return "no sleep to vote on".into(),
-                        Some(_) if vote.iter().all(|y| y.0 != me) => vote.push((me, None)),
-                        Some(_) => {}
+                        Some(h) => match self.sleep_vote.iter().find(|v| v.0 == me) {
+                            // (its own hours stand)
+                            Some(_) => {}
+                            None => self.sleep_vote.push((me, h, false)),
+                        },
                     },
                     Some(v) => match v.parse::<u32>() {
                         // (while another lies waiting for a yes, this is one)
-                        Ok(h @ 1..=24) if on_bed => {
-                            vote.retain(|y| y.0 != me);
-                            vote.push((me, Some(h)));
+                        Ok(h @ 1..=24) if self.lies(me) => {
+                            self.sleep_vote.retain(|v| v.0 != me);
+                            self.sleep_vote.push((me, h, true));
                         }
                         Ok(1..=24) => return "lie on a bed first (the place button on it)".into(),
                         _ => return format!("not a number of hours: {v} (1 to 24)"),
                     },
-                    None => return "usage:
-  /sleep <hours>   lying on a bed, 1 to 24
-  /sleep yes       agree to another's".into(),
+                    None => return "usage:\n  /sleep <hours>   lying on a bed, 1 to 24\n  /sleep yes       agree to another's".into(),
                 }
-                let h = asked(&vote).expect("someone asked");
-                // (a yes to fewer hours is none to more)
-                if was.is_some_and(|w| w < h) {
-                    vote.retain(|y| y.0 == me || y.1.is_some());
+                let Some((n, of, h)) = self.count_sleep() else { return format!("sleeping {} hours", self.sleeping.map_or(0, |s| s.1)) };
+                if say.is_some_and(|v| v != "yes") {
+                    let name = &self.clients[i].player.name;
+                    self.say(format!("{} wants to sleep {h} hours: /sleep yes to agree", if name.is_empty() { "?" } else { name }));
                 }
-                let n = vote.len();
-                if n * 2 > self.clients.len() {
-                    self.sleep_vote.clear();
-                    // the hours as a time warp over SLEEP_S (the tick lands it on the hour and says so), so the crops,
-                    // the snow and the air go on through the night
-                    let span = (h as f64 / 24.0 * sky::DAY * TICK_HZ).round() as u64;
-                    let back = self.sleeping.map_or(self.warp, |s| s.2);
-                    self.sleeping = Some((self.tick0.wrapping_add(self.tick).wrapping_add(span), h, back));
-                    self.warp = ((span as f64 / (SLEEP_S * TICK_HZ)).ceil() as u64).clamp(1, MAX_WARP);
-                    format!("sleeping {h} hours")
-                } else {
-                    self.sleep_vote = vote;
-                    if w.get(1).is_some_and(|v| v.parse::<u32>().is_ok()) {
-                        let name = &self.clients[i].player.name;
-                        self.say(format!("{} wants to sleep {h} hours: /sleep yes to agree", if name.is_empty() { "?" } else { name }));
-                    }
-                    format!("{n} of {} say yes; more than half must", self.clients.len())
-                }
+                format!("{n} of {of} say yes; more than half must")
             }
             Some("time") => {
                 let now = self.tick0.wrapping_add(self.tick) as f64 / TICK_HZ;

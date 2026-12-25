@@ -330,6 +330,13 @@ doubled a rocket's cargo. A save with the part goes by it; one without (before 2
 are still written, so an older build reads them as before. The version stays. The other files beside the save
 (`.herds`, `.charts`, `.atmos`, `.cuts`) hold no items on the way and stay as they are.
 
+### A player's breath, warmth and radiation dose are saved [draft, 2026-12-25]
+Leaving and joining again gave everybody a fresh breath, 37 C and no dose: a free cure. The server keeps them for who
+is away (`Server::taken_in`) and the save has them by name, the part `taken` (`Save::taken`): a player at the usual
+values is not in it, a save without the part starts everybody fresh, and what no body can be is left out. The clocks
+of the air's harms (`AirClock`) still start anew.
+Replaces: "not saved" of the breath, `vitals::Core` and `radiation::Dose`.
+
 ### Casing heat and vacuum are saved [0522, 2026-12-18]
 The developer's call (2026-12-18): a save keeps each machine's casing heat (C, a parted multiblock heart's kept heat too) and each
 vacuum pump's pressure (Pa) by cell, as `Save::cooling` (postcard `(Vec<(Block, f64)>, Vec<(Block, f64)>)`), a tail after the pole
