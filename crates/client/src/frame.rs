@@ -477,7 +477,14 @@ impl App {
         let (sky_c, dust_sun, dust_sky, grey) = gas_air.map_or((sky_c, dust_sun, dust_sky, grey), |(deep, a)| crate::deep::sky(sky_c, (dust_sun, dust_sky, grey), day, deep, &a));
         let sky_c = sky_c + Vec3::new(0.30, 0.065, 0.014) * ember * air;
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
-        let fill = sky_c * 0.35 + Vec3::splat(0.01);
+        // (near the ground of a world without air the eye opens to its rock and the stars, `airs::eye_opens`; none of the stars' light down a cave)
+        // (between the worlds there is no ground: `cf` is none of them)
+        let (gain, stars, deep) = self.world.bodies.get(cf).filter(|_| !title).map_or((1.0, 0.0, 0.0), |b| {
+            let (gain, stars) = airs::eye_opens(self.world.rows[cf].gain, !b.air && !b.gas, air, body_dist[cf] / b.radius);
+            let x = p.pos - b.centre;
+            (gain, stars, ((b.height(x) - x.length()) / 4.0).clamp(0.0, 1.0) as f32)
+        });
+        let fill = sky_c * 0.35 + Vec3::splat(0.01) + airs::STAR_AMB * stars * (1.0 - day) * (1.0 - deep);
         // (with the bounce on it is only the light of a gas planet's deep layers, which no ray meets: post.wgsl)
         let fill = if crate::settings::bounce_on(&self.settings) { Vec3::ZERO } else { fill };
         let fill = gas_air.map_or(fill, |(deep, a)| fill.max(crate::deep::fill(deep, &a)));
@@ -509,6 +516,7 @@ impl App {
             Vec3::ONE.lerp(Vec3::new((-k.x * mass).exp(), (-k.y * mass).exp(), (-k.z * mass).exp()) / Vec3::new((-k.x).exp(), (-k.y).exp(), (-k.z).exp()), air)
         };
         let sun_light = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * tint * dust_sun;
+        let sun_light = sun_light * gain;
         let to_stars = glam::DMat3::from_quat(self.world.pose(cf, wt).rot).as_mat3();
         // the slow waves of the nearest world of lakes, and its floods
         let lakes = (0..self.world.bodies.len()).filter(|&b| self.world.bodies[b].lakes.is_some() && of_slot.contains(&(b as u16))).min_by(|a, b| body_dist[*a].total_cmp(&body_dist[*b]));
@@ -611,6 +619,7 @@ impl App {
                 // (rot0.w: the block grid's warp, ADR 0131; the shader's `body_grid`)
                 rot: [[m.x_axis.x, m.x_axis.y, m.x_axis.z, b.warp as f32], col(m.y_axis), col(m.z_axis)],
                 ctr: { let v = (m.as_dmat3() * -c).as_vec3(); [v.x, v.y, v.z, b.radius as f32] },
+                glow: { let h = self.world.rows[bi].glow.unwrap_or_default(); [h[0], h[1], h[2], if bi == cf { stars } else { 0.0 }] },
             };
             ctrs[bi] = o.ctr;
             if let Some(s) = crate::gpu::slot(bi as u16) {
@@ -866,7 +875,7 @@ impl App {
         if let Some((bi, eye)) = crate::rigid::far_out(&self.world, self.view_at()) {
             let mut b = g.bodies[crate::gpu::slot(bi as u16).expect("the nearest has one")];
             b.cam_hi = (cams[bi].0 - self.world.bodies[bi].centre - eye).as_vec3().into();
-            (b.cam_lo, b.rot[1][3], b._p[1]) = ([0.0; 3], -1.0, -2.0);
+            (b.cam_lo, b.rot[1][3], b._p[1], b.glow[3]) = ([0.0; 3], -1.0, -2.0, 0.0);
             g.bodies[crate::rigid::EYE_SLOT] = b;
         }
         gpu.queue.write_buffer(&gpu.globals, 0, bytemuck::bytes_of(&g));

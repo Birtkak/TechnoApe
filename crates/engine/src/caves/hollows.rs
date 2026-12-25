@@ -4,7 +4,7 @@
 //! every reader sees it as any other cave.
 use super::{lerp, wrap, Kind, Probe, Rng, Shape, System, BAND, FLANK, TRIES};
 use crate::same::Same;
-use crate::world::{mix, unit, Cave};
+use crate::world::{mix, unit, Cave, KIND_START};
 use glam::DVec3;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::f64::consts::{PI, TAU};
@@ -149,6 +149,8 @@ pub(super) fn make(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: 
     }
 }
 
+const SIDES: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+
 /// The system of a drawing: what its rock allows, in whole layers, as far as it hangs together with its door.
 fn settle(p: &mut Probe, kind: &Kind, k: u8, c: Carve) -> Option<System> {
     let b = p.b;
@@ -180,7 +182,6 @@ fn settle(p: &mut Probe, kind: &Kind, k: u8, c: Carve) -> Option<System> {
             cols.insert((i, j), (lo, hi, sky));
         }
     }
-    const SIDES: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
     // its doors: every column open to the sky that is a step down from the ground by it
     let top = |p: &mut Probe, i: i32, j: i32| b.first_air(p.ground(i, j));
     let doors: Vec<(i32, i32)> = cols.keys().copied().filter(|&(i, j)| {
@@ -236,6 +237,9 @@ fn settle(p: &mut Probe, kind: &Kind, k: u8, c: Carve) -> Option<System> {
     if (most as f64) < FIRST * floor as f64 {
         return None;
     }
+    if b.gen >= KIND_START {
+        fallen(p, kind, &mut cols, &mut air);
+    }
     for q in &air {
         let (lo, hi, _) = cols[q];
         let o = p.dug.entry(*q).or_insert((lo, hi));
@@ -250,6 +254,74 @@ fn settle(p: &mut Probe, kind: &Kind, k: u8, c: Carve) -> Option<System> {
     let balls: Vec<Cave> = air.iter().map(|&q| ball(q)).collect();
     let door = DVec3::new(first.0 as f64 + 0.5, first.1 as f64 + 0.5, b.layer_r(cols[&first].0 as f64));
     Some(System { kind: k, face, axis: c.axis, openings: Vec::new(), balls, halls: Vec::new(), mouths: vec![(door, 0..0)] })
+}
+
+/// What is left of a roof that nothing holds up fell in: a piece of rock over this cave's air, or left of an earlier one's roof or between
+/// the two, that joins side by side to no rock that goes down, is air too. A column that may not open (a soil that is not to be
+/// cut) is left standing whole.
+fn fallen(p: &mut Probe, kind: &Kind, cols: &mut BTreeMap<(i32, i32), (i32, i32, bool)>, air: &mut BTreeSet<(i32, i32)>) {
+    let b = p.b;
+    let beside = |q: (i32, i32)| SIDES.map(|s| (q.0 + s.0, q.1 + s.1));
+    // a column's rock from below, [from, to), the first of it for ever down, and the air under each of the others
+    type Rock = Vec<(i32, i32, i32)>;
+    let own: BTreeMap<(i32, i32), (i32, i32)> = air.iter().map(|q| (*q, (cols[q].0, cols[q].1))).collect();
+    let mut known: BTreeMap<(i32, i32), Rock> = BTreeMap::new();
+    let mut rock = |p: &mut Probe, q: (i32, i32)| -> Rock {
+        known.entry(q).or_insert_with(|| {
+            let top = b.first_air(p.ground(q.0, q.1));
+            let mut spans: Vec<(i32, i32)> = own.get(&q).into_iter().chain(p.dug.get(&q)).copied().collect();
+            spans.sort_unstable();
+            let (mut out, mut from, mut under) = (Vec::new(), i32::MIN, i32::MIN);
+            for (lo, hi) in spans {
+                if lo > from {
+                    out.push((from, lo.min(top), under));
+                    under = lo;
+                }
+                from = from.max(hi);
+            }
+            out.push((from, top, under));
+            out.retain(|r| r.0 < r.1);
+            out
+        }).clone()
+    };
+    let starts: BTreeSet<(i32, i32)> = air.iter().flat_map(|&q| beside(q).into_iter().chain([q])).collect();
+    let (mut seen, mut loose) = (BTreeSet::new(), Vec::new());
+    for start in starts {
+        for r in rock(p, start) {
+            if r.0 == i32::MIN || !seen.insert((start, r)) {
+                continue;
+            }
+            let (mut piece, mut held, mut n) = (vec![(start, r)], false, 0);
+            while n < piece.len() {
+                let (q, r) = piece[n];
+                n += 1;
+                for o in beside(q) {
+                    for s in rock(p, o).into_iter().filter(|s| s.0 < r.1 && r.0 < s.1) {
+                        held |= s.0 == i32::MIN;
+                        if s.0 != i32::MIN && seen.insert((o, s)) {
+                            piece.push((o, s));
+                        }
+                    }
+                }
+            }
+            if !held {
+                loose.extend(piece);
+            }
+        }
+    }
+    for (q, (from, to, lo)) in loose {
+        let ground = p.ground(q.0, q.1);
+        let open = to == b.first_air(ground);
+        if p.dug.contains_key(&q) || !open || p.takes(q.0, q.1, b.layer_r(lo as f64), ground + 2.0, kind) {
+            // (what lies over a piece between two caves is air up to the other's roof)
+            let hi = if open { b.layer_of(ground + 2.0).round() as i32 } else { own.get(&q).into_iter().chain(p.dug.get(&q)).map(|s| s.1).max().unwrap_or(to).max(from) };
+            let was = cols.get(&q).copied().filter(|_| air.contains(&q)).unwrap_or((lo, hi, open));
+            cols.insert(q, (was.0.min(lo), was.1.max(hi), was.2 || open));
+            air.insert(q);
+        } else {
+            air.remove(&q);
+        }
+    }
 }
 
 /// `f` made walkable: raised where it falls or climbs faster than `RAMP` a step of `step` metres.

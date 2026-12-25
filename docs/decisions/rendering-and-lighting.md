@@ -841,6 +841,17 @@ Alternatives rejected: a painted lamp in each model (cubes and multiblocks have 
 their number near the camera).
 Cost on the dev PC in the biggest factory: nothing measurable (docs/perf-debt.md). Open: machines aboard ships show no light yet.
 
+### Nights without air are starlit ([draft], 2026-12-25)
+The developer: "Also improve all outdated of unclear look in the game". On a world without air a night's ground was drawn at 1 to 6 of 255: one
+could not see where one walked. Drawing only, no ground changes.
+- `STAR_AMB` (shader_light.wgsl, and frame/airs.rs for the flat fill when bounced light is off) is the stars' light on open ground, for the
+  body the camera is at, if its row has no air. Bounce rays that leave bring it, so a cave stays as dark as it was.
+- `gain` (a body's row, 1 to 3, 1 if left out) is how much wider the eye opens there, for the sun's light and the stars': Mercury 1.5,
+  Ceres 2, whose rock is the darkest one walks on.
+- Both fade from 0.3 to 1.5 radii over the ground (`eye_opens`), so from afar a world looks as it did and its night side is black.
+- `hard ice`, the most of Europa's ground, had one tile with a large mark in it that read as rows of birds. It has four plain ones now, whose
+  edges are calm enough that any two join.
+
 ## No longer holds
 
 - A broken body's small pieces drawn as one mesh each [0368]: no planet breaks since 0404.

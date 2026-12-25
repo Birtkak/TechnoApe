@@ -1,14 +1,18 @@
 use super::*;
 use crate::caves::{walked, CAVES};
 use glam::IVec3;
-use crate::world::{Block, Body, World, LANDMARKS};
+use crate::world::{Block, Body, World, KIND_START, LANDMARKS};
 
 /// The worlds of a small new system with a cave of this file's, their maps made (`World::later_map`).
 fn bodies(n: i32, seed: i32, gen: u8) -> World {
+    bodies_of(n, seed, gen, &std::env::var("ONLY").unwrap_or_default())
+}
+
+/// `bodies` with the maps of those named in `only` alone, by commas; all when it names none.
+fn bodies_of(n: i32, seed: i32, gen: u8, only: &str) -> World {
     let mut w = World::baked_lazy(n, crate::bodies::moon_columns(n), seed, 1.0, gen, true);
-    let only: Option<String> = std::env::var("ONLY").ok();
     for i in 0..w.bodies.len() {
-        if only.as_ref().is_some_and(|o| !o.split(',').any(|o| o == w.bodies[i].name)) {
+        if !only.is_empty() && !only.split(',').any(|o| o == w.bodies[i].name) {
             continue;
         }
         if let Some(l) = w.loader(i) {
@@ -25,8 +29,71 @@ fn bodies(n: i32, seed: i32, gen: u8) -> World {
 /// every column's roof holds or lies open; and nothing is dug in a rock that is not the kind's, or by a lake or a vent.
 #[test]
 fn every_other_world_has_its_caves() {
-    let w = bodies(3072, 5, LANDMARKS);
+    let mut w = bodies(3072, 5, LANDMARKS);
+    let (old, _) = made_on(&w);
+    // (the ground is the same from there on: the caves alone are asked again)
+    for b in std::sync::Arc::make_mut(&mut w.bodies).iter_mut() {
+        if b.baked_seed().is_some() {
+            std::sync::Arc::get_mut(b).expect("no other holds it").gen = KIND_START;
+        }
+    }
+    let (new, systems) = made_on(&w);
+    assert!(old > 20, "{old} pieces of roof hung in the air");
+    assert_eq!(new, 0, "pieces of roof that nothing holds, in {systems} caves");
+}
+
+/// The pieces of roof with nothing to hold them, of the caves of these systems on one face: rock over a cave that joins, side by side,
+/// neither rock that goes down nor a roof that does.
+fn floating(b: &Body, face: u8, systems: &[System]) -> usize {
+    let mut cols: BTreeMap<(i32, i32), Vec<(i32, i32)>> = BTreeMap::new();
+    for c in systems.iter().filter(|s| s.face == face).flat_map(|s| &s.balls) {
+        let at = (c.at.x as i32, c.at.y as i32);
+        cols.entry(at).or_default().extend(c.span(at.0, at.1));
+    }
+    // each column's rock, from below: the first of it goes down for ever
+    let mut rock: BTreeMap<(i32, i32), Vec<(i32, i32)>> = BTreeMap::new();
+    for (&at, air) in &mut cols {
+        air.sort_unstable();
+        let (top, mut from, mut out) = (b.first_air(b.col_height(face, at.0, at.1)), i32::MIN, Vec::new());
+        for &(lo, hi) in air.iter() {
+            if from == i32::MIN || lo > from {
+                out.push((from, lo.min(top)));
+            }
+            from = from.max(hi);
+        }
+        out.push((from, top));
+        rock.insert(at, out.into_iter().filter(|r| r.0 < r.1).collect());
+    }
+    let (mut seen, mut pieces) = (BTreeSet::new(), 0);
+    for (&at, own) in &rock {
+        for &r in own.iter().filter(|r| r.0 != i32::MIN) {
+            if !seen.insert((at, r)) {
+                continue;
+            }
+            let (mut todo, mut held) = (vec![(at, r)], false);
+            while let Some(((i, j), r)) = todo.pop() {
+                for n in [(i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)] {
+                    match rock.get(&n) {
+                        None => held |= r.0 < b.first_air(b.col_height(face, n.0, n.1)),
+                        Some(v) => for &o in v.iter().filter(|o| o.0 < r.1 && r.0 < o.1) {
+                            held |= o.0 == i32::MIN;
+                            if o.0 != i32::MIN && seen.insert((n, o)) {
+                                todo.push((n, o));
+                            }
+                        },
+                    }
+                }
+            }
+            pieces += !held as usize;
+        }
+    }
+    pieces
+}
+
+/// Every kind's caves on `w`, each looked over (`check`): the loose pieces of roof in them, and how many caves there are.
+fn made_on(w: &World) -> (usize, usize) {
     let mut made: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut loose = 0;
     for b in w.bodies.iter() {
         let Some(seed) = b.baked_seed() else { continue };
         for (k, kind) in CAVES.kinds.iter().enumerate().filter(|(_, k)| k.shape.drawn() && walked(b, k)) {
@@ -37,6 +104,7 @@ fn every_other_world_has_its_caves() {
                 crate::caves::walk_face(b, seed, k, &dense, f, None, false, &mut out);
             }
             *made.entry(&kind.name).or_default() += out.len();
+            loose += (0..6).map(|f| floating(b, f, &out)).sum::<usize>();
             for s in out.iter() {
                 check(b, kind, s);
             }
@@ -47,7 +115,34 @@ fn every_other_world_has_its_caves() {
     // marked and keep caves off their mouths: `hollows_made` sees them full size, 16 tubes on Titan at 12288)
     let there = |k: &Kind| k.name != "cold lava tube" && (!k.whole() || k.bodies.iter().any(|&i| w.bodies[i].baked_seed().is_some() && w.bodies[i].radius > 100.0));
     let none: Vec<&String> = CAVES.kinds.iter().filter(|k| k.shape.drawn() && there(k) && !made.get(k.name.as_str()).is_some_and(|&n| n > 0)).map(|k| &k.name).collect();
-    assert!(none.is_empty(), "no {none:?} on any world: {made:?}");
+    assert!(none.is_empty() || std::env::var("ONLY").is_ok(), "no {none:?} on any world: {made:?}");
+    (loose, made.values().sum())
+}
+
+/// No formation of ice or stone hangs over the slope it stands on: every column of its foot goes into the ground there.
+#[test]
+fn a_formation_stands_in_its_slope() {
+    let hang = |gen: u8| {
+        let w = bodies_of(1536, 5, gen, "Rhea,Luna,Callisto,Europa");
+        let (mut stood, mut hung) = (0, 0);
+        for b in w.bodies.iter().filter(|b| b.baked_seed().is_some() && b.sea.is_none()) {
+            let spots = b.n / crate::biomes::SPACING;
+            for (cx, cy) in (2..spots - 2).flat_map(|x| (2..spots - 2).map(move |y| (x, y))) {
+                let Some(f) = b.candidate(2, cx, cy) else { continue };
+                let p = &crate::biomes::ROWS.plants[f.plant];
+                assert!(p.shape.stone(), "{} on {}", p.name, b.name);
+                let on = |c: i32| (0..b.n).contains(&c);
+                stood += 1;
+                let hollow = p.foot(f.h, f.v).iter().any(|&(x, y)| on(f.i + x) && on(f.j + y) && b.col_caves(2, f.i + x, f.j + y).iter().any(|&(lo, hi)| lo < f.z + 1 && hi > f.z));
+                assert!(gen < KIND_START || !hollow, "{} on {} stands in a cave", p.name, b.name);
+                hung += p.foot(f.h, f.v).iter().any(|&(x, y)| on(f.i + x) && on(f.j + y) && b.first_air(b.col_height(2, f.i + x, f.j + y)) < f.z) as usize;
+            }
+        }
+        (stood, hung)
+    };
+    let (old, new) = (hang(LANDMARKS), hang(KIND_START));
+    println!("{old:?} then {new:?}");
+    assert!(old.1 > 0 && new.0 > old.0 / 2 && new.1 == 0, "(stood, hung): {old:?}, then {new:?}");
 }
 
 fn check(b: &Body, kind: &Kind, s: &System) {

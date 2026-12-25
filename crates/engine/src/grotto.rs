@@ -425,7 +425,7 @@ impl World {
             if let Some(th) = self::at(self, b).filter(|t| lies(b, t)) {
                 let light = CLUTTER[th.row].cave.as_ref().map_or([0.0; 3], |c| c.light);
                 if light != [0.0; 3] {
-                    out.push((b.body, c, light));
+                    out.push((b.body, c, crate::bodies::tinted(light, self.rows[bi].glow)));
                 }
             }
         }

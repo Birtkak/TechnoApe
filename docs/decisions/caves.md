@@ -313,6 +313,17 @@ to judge in the game.
   -> 2.26 s (generation 3), on the server and every client; chunk jobs 403 -> 478 us from the flow noise
   (`docs/perf-debt.md` rows). [0159, 0160, 0161]
 
+### Each ice moon's caves in a hue of their own ([draft], 2026-12-25)
+All 22 ice worlds' caves glowed the same blue. A row's `glow` in `data/bodies.toml` is the hue its glowing ice and its light take
+(`bodies::tinted`, and `world_hue` in shader_models.wgsl, line for line): as bright and as far from white as painted. Drawing only, so it shows in
+every world there is. A test holds the hues apart. The block a player takes home and sets down is blue as before.
+
+### No roof hangs in the air ([draft], 2026-12-25)
+Where a tube's roof had fallen in all round a piece of it, the piece hung in the air (415 of 5,253 caves of one system). From generation 42
+(`world::KIND_START`) `hollows::fallen` opens such a piece to the sky: roof joined side by side to neither standing rock nor a roof that is. A
+column that may not be opened stands whole. In the same generation a formation (ice spire, boulder, arch) puts its foot at the lowest ground
+under it, and none stands where that is more than 3 blocks lower than its middle, or where the foot would come through a cave's roof. The ground of older worlds is as it was.
+
 ## No longer holds
 - The spawn keep-out (64 columns for the kinds, 100 and 40 for the old worms, a walk's end near the spawn) [0159, 0160]:
   dropped 2026-12-18 (rock-minerals-and-ore.md, [draft] Nothing keeps off the spawn); `caves::CACHE_VERSION` 6.

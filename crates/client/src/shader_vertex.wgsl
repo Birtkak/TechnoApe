@@ -23,6 +23,7 @@ struct Body {
     rot1: vec4f,   // w: its lane in the traced scene (rt.rs `lanes`; negative: none, its rays meet nothing)
     rot2: vec4f,
     ctr: vec4f,    // the body's centre from the camera, in the camera's frame; w its radius, 0 for no body
+    glow: vec4f,   // the colour its caves' glowing things take (0: as painted); w the starlight on its open ground (`STAR_AMB`), 0 but round the camera on a world without air
 };
 // sun: the direction to the sun, w the water's clock in s; sun_pos: the sun's centre from the camera, w its
 // radius; sun_col: its light through the air here, w the camera's body (`sun_on`); moon_col: the moon's light (rgb, w its body index); sky: the sky's colour here

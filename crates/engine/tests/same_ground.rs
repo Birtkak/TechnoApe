@@ -73,7 +73,30 @@ fn whole(gen: u8) -> Vec<String> {
 #[test]
 fn a_new_world_is_the_same_on_every_system() {
     let now = whole(engine::world::GENERATION);
+    assert_eq!(now, with(&LOCKED, &FALLEN), "{now:#?}");
+}
+
+/// A world from before the loose roofs fell in (`world::KIND_START`) keeps its ground, block for block, and so its caves (below).
+#[test]
+fn an_older_world_keeps_its_hanging_roofs() {
+    let now = whole(engine::world::CLOSE_ORES);
     assert_eq!(now, LOCKED, "{now:#?}");
+}
+
+/// What generation 42 (`world::KIND_START`) has other than `LOCKED`, line for line.
+const FALLEN: [&str; 6] = [
+    "Tethys 30 be4d9c7ebeee4433",
+    "Dione 30 658a677909dcf60f",
+    "Rhea 30 cccb4bcd5730aeb9",
+    "Ariel 30 46edbd17081f4bcf",
+    "Titania 120 e504d3e211b7145a",
+    "Proteus 30 05516baedd658102",
+];
+
+/// `old` with the lines of `new` in place of those that begin with the same words (all but a line's last one).
+fn with<'a>(old: &[&'a str], new: &[&'a str]) -> Vec<&'a str> {
+    let of = |l: &'a str| l.split(' ').take_while(|w| !w.starts_with(|c: char| c.is_ascii_digit())).collect::<Vec<_>>();
+    old.iter().map(|o| *new.iter().find(|n| of(n) == of(o)).unwrap_or(o)).collect()
 }
 
 /// A world from before the first ores lay near the start (`world::CLOSE_ORES`) keeps its ores where they were; all else is the same in both.
@@ -278,8 +301,15 @@ const OLD_CAVES: [&str; 5] = [
 #[test]
 fn a_new_worlds_caves_are_the_same_on_every_system() {
     let now = caves(engine::world::GENERATION);
-    assert_eq!(now, NEW_CAVES, "{now:#?}");
+    assert_eq!(now, with(&NEW_CAVES, &FALLEN_CAVES), "{now:#?}");
+    let older = caves(engine::world::CLOSE_ORES);
+    assert_eq!(older, NEW_CAVES, "a world of the generation before: {older:#?}");
 }
+/// What generation 42 (`world::KIND_START`) has other than `NEW_CAVES`.
+const FALLEN_CAVES: [&str; 2] = [
+    "Luna 5712 3e71e07b6baf49eb",
+    "Io 2855 66b6d33097ca549a",
+];
 const NEW_CAVES: [&str; 10] = [
     "Terra 12797 8d3e0d27e2a6f44f",
     "Luna 5712 0d9dbdb3aff0b40e",
