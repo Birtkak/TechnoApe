@@ -271,7 +271,7 @@ fn random_factories_lose_and_double_nothing() {
 fn the_huge_factory_looked_over() {
     let env = |k: &str, d: f64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
     let (tx, rx) = channel();
-    let mut s = Server::with_world(World::with_grid(1536, 32, 1, None, None, 0.0, crate::gen_arg(-1, 1)), 1, rx);
+    let mut s = Server::with_world(World::with_grid(1536, 32, 1, None, None, 0.0, crate::gen_arg(-1, 1, 0)), 1, rx);
     let (l, sv) = local();
     tx.send(sv).unwrap();
     l.send(ToServer::hello("ape".into()));
@@ -358,7 +358,7 @@ fn a_loaded_camp_saves_the_same() {
     let names = std::env::var("CAMPS").unwrap_or("steam iron electric compute space factory".into());
     for name in names.split(' ') {
         let (tx, rx) = channel();
-        let mut s = Server::with_world(World::with_grid(1536, 32, 1, None, None, 0.0, crate::gen_arg(-1, 1)), 1, rx);
+        let mut s = Server::with_world(World::with_grid(1536, 32, 1, None, None, 0.0, crate::gen_arg(-1, 1, 0)), 1, rx);
         let (l, sv) = local();
         tx.send(sv).unwrap();
         l.send(ToServer::hello("ape".into()));

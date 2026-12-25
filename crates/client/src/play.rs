@@ -1450,6 +1450,8 @@ impl App {
                     self.swung(self.start.elapsed().as_secs_f64(), if a == "L" { engine::hand::Swing::Dig } else { engine::hand::Swing::Place });
                 }
             }
+            // one of the Indigenti looked at: spoken to, whatever is in hand (`people`)
+            "R" if self.aim_animal.is_some_and(|id| engine::people::of(id).is_some()) => self.link.send(ToServer::Talk(self.aim_animal.unwrap())),
             // a cart looked at (ADR 0402): taken up, or ridden or opened; one in hand put on the rail looked at
             "L" | "R" if self.aim_cart.is_some() => self.use_cart(self.aim_cart.unwrap(), a == "L"),
             "R" if self.cart_goes().is_some() => self.put_cart(self.cart_goes().unwrap()),
@@ -1468,7 +1470,7 @@ impl App {
             "R" if self.use_target().is_some() => self.use_block(),
             "R" if self.rover_goes().is_some() => self.put_rover(self.rover_goes().unwrap()),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
-            "L" if self.aim_animal.is_some() => {
+            "L" if self.aim_animal.is_some_and(|id| engine::people::of(id).is_none()) => {
                 self.link.send(ToServer::Hit(self.aim_animal.unwrap()));
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Strike);
             }
@@ -3081,6 +3083,12 @@ impl App {
         let reach = engine::herds::HIT_REACH.min(block).min(thing);
         self.animals.iter().filter_map(|(id, (a, _, _))| {
             let feet = self.animal_at(*id, now)?;
+            // (one of the Indigenti stands tall, and is spoken to from a little farther)
+            if engine::people::of(*id).is_some() {
+                let up = engine::phys::up(&self.world, feet);
+                let d = [0.5, 1.1, 1.7].into_iter().filter_map(|h| engine::herds::ray_hit(eye, fwd, feet + up * h, 0.42)).min_by(f64::total_cmp)?;
+                return (d <= engine::people::NEAR.min(block).min(thing)).then_some((d, *id));
+            }
             let s = self.kinds.get(a.kind as usize).cloned().flatten().map_or(1.0, |k| k.2 as f64);
             let c = feet + engine::phys::up(&self.world, feet) * 0.45 * s;
             let d = engine::herds::ray_hit(eye, fwd, c, 0.5 * s)?;
@@ -4081,7 +4089,10 @@ impl App {
         // aimed cell or block changes, else every `SENSE_S` (temperature, hardness, fluid name); a creature aimed at
         // (bugs/2026-11-26_14-58-51) stands before any block: its name and health.
         let creature = self.aim_animal.and_then(|id| self.animals.get(&id)).and_then(|(a, _, _)| Some((a.hurt, self.kind_info.get(a.kind as usize)?)));
-        if let (Some((hurt, (name, max))), None, false) = (creature, self.menu, self.f3 || title) {
+        let person = self.aim_animal.and_then(engine::people::of);
+        if let (Some(p), None, false) = (person, self.menu, self.f3 || title) {
+            hud::looking_at_creature(&mut paint, &format!("{}, {}. Right click to talk", p.name, p.trade), 0, 0, label_y);
+        } else if let (Some((hurt, (name, max))), None, false) = (creature, self.menu, self.f3 || title) {
             hud::looking_at_creature(&mut paint, &capital(name), creature_health(hurt, *max), *max, label_y);
         } else if let (Some(name), None, false) = (self.rover_name(), self.menu, self.f3 || title) {
             hud::looking_at_creature(&mut paint, &name, 0, 0, label_y);

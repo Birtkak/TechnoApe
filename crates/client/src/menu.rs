@@ -106,7 +106,7 @@ pub(crate) const NW_NAME: usize = 1;
 pub(crate) const NW_SEED: usize = 2;
 pub(crate) const NW_SIZE: usize = 4;
 pub(crate) const NW_MODE: usize = 6;
-/// Land: as baked, or the flat world (`world::FLAT`) for tests and views.
+/// Land: as baked, the flat world (`world::FLAT`) for tests and views, or the Indigenti's city (`world::CITY`).
 pub(crate) const NW_LAND: usize = 7;
 pub(crate) const NW_CREATE: usize = 8;
 const NW_HEADS: [usize; 3] = [0, 3, 5];
@@ -121,8 +121,18 @@ pub(crate) struct NewWorld {
     pub seed: String,
     pub size: usize,
     pub creative: bool,
-    /// The flat world (`flat=1`): one height in layers, nothing in the way.
-    pub flat: bool,
+    pub land: Land,
+}
+
+/// The new world page's lands, as a click goes through them.
+#[derive(Default, Clone, Copy, PartialEq)]
+pub(crate) enum Land {
+    #[default]
+    Natural,
+    /// `flat=1`: one height in layers, nothing in the way.
+    Flat,
+    /// `city=1`: the Indigenti's city and its lit street.
+    City,
 }
 
 /// The seed a typed text means, None for none typed. (Luna's is the seed + 1, so the ends of i32 are hashed too.)
@@ -151,8 +161,10 @@ pub(crate) fn new_world_args(w: &NewWorld, clock: i32, taken: impl Fn(&str) -> b
     if w.creative {
         a.push("mode=creative".into());
     }
-    if w.flat {
-        a.push("flat=1".into());
+    match w.land {
+        Land::Natural => {}
+        Land::Flat => a.push("flat=1".into()),
+        Land::City => a.push("city=1".into()),
     }
     a
 }
@@ -162,12 +174,12 @@ pub(crate) fn new_world_args(w: &NewWorld, clock: i32, taken: impl Fn(&str) -> b
 pub(crate) fn world_bakes(then: &[String]) -> Option<(u8, Vec<(engine::bodies::Bake, i32, i32)>)> {
     let num = |k: &str| then.iter().find_map(|a| a.strip_prefix(k)?.strip_prefix('=')?.parse::<i32>().ok());
     let (seed, n) = (num("seed")?, num("planet")?);
-    let gen = server::gen_arg(num("gen").unwrap_or(-1), num("flat").unwrap_or(0));
+    let gen = server::gen_arg(num("gen").unwrap_or(-1), num("flat").unwrap_or(0), num("city").unwrap_or(0));
     let rows = engine::bodies::of(gen);
     let sizes = engine::bodies::sizes(rows, n, num("moon").unwrap_or(engine::bodies::moon_columns(n)));
     // (a far world is made when something first wants it)
-    // (the flat world's Terra is made on the spot, `bake::flat`: nothing to bake or wait for)
-    let flat = gen == engine::world::FLAT;
+    // (the flat world's Terra is made on the spot, `bake::flat`, and so is the city's ground: nothing to bake or wait for)
+    let flat = matches!(gen, engine::world::FLAT | engine::world::CITY);
     Some((gen, sizes.into_iter().zip(rows).enumerate().filter(|(i, _)| !(flat && *i == 0 || engine::world::unmade_row(rows, *i))).filter_map(|(_, (k, r))| r.bake.clone().map(|b| (b, seed, k))).collect()))
 }
 
@@ -188,15 +200,21 @@ fn a_new_world_starts_as_its_page_says() {
     assert_eq!((seed_of("5"), seed_of(" -12 ")), (Some(5), Some(-12)));
     let (a, b) = (seed_of("ape planet").unwrap(), seed_of("2147483647").unwrap());
     assert!(a > 0 && b > 0 && b < 0x4000_0000 && seed_of("ape planet") == Some(a) && seed_of("ape planer") != Some(a), "words and the ends of i32 are hashed: {a} {b}");
-    let w = NewWorld { name: " my/world: 1 ".into(), seed: "5".into(), size: 1, creative: true, flat: false };
+    let w = NewWorld { name: " my/world: 1 ".into(), seed: "5".into(), size: 1, creative: true, land: Land::Natural };
     assert_eq!(new_world_args(&w, 99, |p| p == "saves/myworld 1.sav"), ["save=saves/myworld 1-2.sav", "seed=5", "planet=24576", "moon=6656", "mode=creative"]);
     assert_eq!(new_world_args(&NewWorld::default(), 99, |_| false), ["save=saves/world.sav", "seed=99", "planet=12288", "moon=3328"]);
     // the flat world: its generation, and Terra's map made on the spot (`bake::flat`)
-    let flat = new_world_args(&NewWorld { flat: true, ..NewWorld::default() }, 99, |_| false);
+    let flat = new_world_args(&NewWorld { land: Land::Flat, ..NewWorld::default() }, 99, |_| false);
     assert_eq!(flat.last().map(String::as_str), Some("flat=1"));
     let (gen, bakes) = world_bakes(&flat).unwrap();
     assert_eq!(gen, engine::world::FLAT);
     assert!(bakes.iter().all(|b| b.2 != 12288), "no Terra to bake: {:?}", bakes.iter().map(|b| b.2).collect::<Vec<_>>());
+    // and the Indigenti's city as the flat one
+    let city = new_world_args(&NewWorld { land: Land::City, ..NewWorld::default() }, 99, |_| false);
+    assert_eq!(city.last().map(String::as_str), Some("city=1"));
+    let (gen, bakes) = world_bakes(&city).unwrap();
+    assert_eq!(gen, engine::world::CITY);
+    assert!(bakes.iter().all(|b| b.2 != 12288));
     assert!(SIZES.iter().all(|(n, _)| n % 768 == 0 && (n / 768).count_ones() == 1), "3 * 2^k columns");
 }
 
@@ -608,7 +626,11 @@ impl App {
                     NW_SEED => if n.seed.trim().is_empty() && self.edit.as_ref().is_none_or(|e| e.0 != NW_SEED) { 4 } else { 5 },
                     NW_SIZE => 3 + SIZE_WORDS[n.size].1,
                     NW_MODE => if n.creative { 6 } else { 9 },
-                    NW_LAND => if n.flat { 4 } else { 9 },
+                    NW_LAND => match n.land {
+                        Land::Natural => 9,
+                        Land::Flat => 4,
+                        Land::City => 7,
+                    },
                     _ => hud::ACTION,
                 })
                 .collect();
@@ -664,7 +686,11 @@ impl App {
                     format!("Size:  {}, {km} radius, {} km around", SIZE_WORDS[n.size].0, cols * 4 / 1000),
                     "Rules".into(),
                     format!("Mode:  {}", if n.creative { "creative" } else { "survival" }),
-                    format!("Land:  {}", if n.flat { "flat (smooth layers, nothing in the way: for tests)" } else { "natural" }),
+                    format!("Land:  {}", match n.land {
+                        Land::Natural => "natural",
+                        Land::Flat => "flat (smooth layers, nothing in the way: for tests)",
+                        Land::City => "Indigenti city (their one lit street: a first look)",
+                    }),
                     "Create universe".into(),
                     "Back".into(),
                 ]
@@ -1111,7 +1137,10 @@ impl App {
                     NW_SEED => self.edit = Some((NW_SEED, n.seed.clone())),
                     NW_SIZE => n.size = cycle(&[0, 1], n.size, back),
                     NW_MODE => n.creative = !n.creative,
-                    NW_LAND => n.flat = !n.flat,
+                    NW_LAND => {
+                        let all = [Land::Natural, Land::Flat, Land::City];
+                        n.land = all[(all.iter().position(|l| *l == n.land).unwrap_or(0) + if back { 2 } else { 1 }) % 3];
+                    }
                     k if NW_HEADS.contains(&k) => {}
                     NW_CREATE => {
                         // the server makes the file; a seed from the clock when none was typed
@@ -1814,7 +1843,7 @@ pub fn bake_only(args: &[String]) -> i32 {
     // the world built once as a new game's load builds it (`Server::baked_warp`) and let go: its caves' walk, most of
     // a first load, is kept beside the maps (`caves::make_cached`), so the load after Create World reads them
     let num = |k: &str| args.iter().find_map(|a| a.strip_prefix(k)?.strip_prefix('=')?.parse::<i32>().ok());
-    if let (Some(seed), Some(n), false) = (num("seed"), num("planet"), gen == engine::world::FLAT) {
+    if let (Some(seed), Some(n), false) = (num("seed"), num("planet"), matches!(gen, engine::world::FLAT | engine::world::CITY)) {
         let moon = num("moon").unwrap_or(engine::bodies::moon_columns(n));
         engine::bake::reporting(world.clone(), || drop(engine::world::World::baked_lazy(n, moon, seed, 0.0, gen, true)));
     } else {

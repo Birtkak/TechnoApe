@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0047;
+pub const PROTOCOL: u32 = 0x7A_0048;
 
 impl ToServer {
     /// This build's first message.
@@ -211,8 +211,10 @@ pub enum ToServer {
     /// Something done with a blueprint ([draft], `blueprint`).
     Plan(crate::blueprint::Order),
     /// The dig button held at a star telescope aboard a ship in flight (its rigid body and the telescope's cell), or let go (`voyage`): what the
-    /// look is on of the world ahead is searched for ores. Last variant.
+    /// look is on of the world ahead is searched for ores.
     Sight(Option<(u32, [i32; 3])>),
+    /// Speaks to somebody (`people`, by the `Animal::id` they are sent as): answered by a card with what they say. Last variant.
+    Talk(u32),
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -1057,6 +1059,9 @@ pub const HELP: &[&str] = &[
     "                       jupiter (a new world's: its cloud",
     "                       tops), or sun; in creative x,y,z:",
     "                       Terra's ground over that direction",
+    "  /deliver [back]      in the Indigenti's city (New world,",
+    "                       Land): the first antimatter comes",
+    "                       (back: undone, to see it again)",
     "  /timewarp <n>        the clock n times faster (1 to 10000,",
     "                       up, down); . and , step it too",
     "  /weather <what>      clear cloudy rain storm snow, or auto",
@@ -1164,6 +1169,7 @@ pub fn complete(line: &str) -> (usize, Vec<String>) {
                 (Some("meteor"), None, 1) => &["ahead", "destroyer"],
                 (Some("meteor"), Some("ahead"), 2) => &["destroyer"],
                 (Some("goto"), None, 1) => &places,
+                (Some("deliver"), None, 1) => &["back"],
                 _ => &[],
             };
             (line.len() - rest.rsplit(' ').next().unwrap_or("").len(), words.iter().map(|w| w.to_string()).collect())

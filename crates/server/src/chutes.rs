@@ -315,6 +315,8 @@ impl Server {
             if self.tick.is_multiple_of(LOOK) {
                 self.look_at_belts(&mut belts, &mut did);
             }
+            let told = std::cell::RefCell::new(&mut did);
+            self.works_line(&mut belts, |w, b, lane, i| told.borrow_mut().put(w, b, lane, i), |w, b, lane, k| told.borrow_mut().take(w, b, lane, k));
             // (from the last of a lane, so those before it keep their places)
             for s in belts.step(&self.world, (1.0 / TICK_HZ) as f32).into_iter().rev() {
                 let i = belts.cells[&s.at][s.lane][s.k];

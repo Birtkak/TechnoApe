@@ -25,6 +25,9 @@ const CROWN: f64 = 118.0;
 /// The works' corner from the face's middle, and how long and wide they are.
 pub const WORKS: (i32, i32) = (144, 96);
 pub const WORKS_SIZE: (i32, i32) = (96, 38);
+/// The row of the works its belt runs along, and the first of its cells and the one past the last.
+const LINE: i32 = 16;
+const LINE_ENDS: (i32, i32) = (4, WORKS_SIZE.0 - 4);
 /// The old launch rail's arches: their radius, and how far apart they stand along the avenue.
 const ARCH: f64 = 250.0;
 const ARCH_EVERY: f64 = 384.0;
@@ -57,15 +60,18 @@ pub enum Stuff {
     Patch,
     Bed,
     Table,
+    /// The works' line, and what drives it, under its middle.
+    Belt,
+    Drive,
 }
 use Stuff::*;
 
 impl Stuff {
     pub fn block(self) -> u16 {
-        static IDS: std::sync::LazyLock<[u16; 20]> = std::sync::LazyLock::new(|| {
+        static IDS: std::sync::LazyLock<[u16; 22]> = std::sync::LazyLock::new(|| {
             [
-                "air", "limestone", "slate", "marble", "sandstone", "glass", "lamp", "planks", "iron", "gravel", "lamp", "amber glass", "meadow grass", "oak leaves", "oak log", "bronze", "monolith seam", "copper-stained rock", "cut wool",
-                "table",
+                "air", "limestone", "slate", "marble", "sandstone", "glass", "lamp", "planks", "iron", "breccia", "lamp", "amber glass", "meadow grass", "oak leaves", "oak log", "bronze", "monolith seam", "copper-stained rock", "cut wool",
+                "table", "conveyor", "dev generator",
             ]
             .map(|n| if n == "cut wool" { BLOCKS.id("red balloon cloth") } else { BLOCKS.id(n) })
         });
@@ -436,7 +442,7 @@ fn works(i: i32, j: i32, k: i32, on: bool) -> Stuff {
     let (x, y, z) = (i as f64 + 0.5, j as f64 + 0.5, k as f64 + 0.5);
     let (long, wide) = WORKS_SIZE;
     if k < 0 {
-        return if (15..18).contains(&j) { Kerb } else { Pave };
+        return if on && k == -1 && (i, j) == (long / 2, LINE) { Drive } else if (15..18).contains(&j) { Kerb } else { Pave };
     }
     let roof = 27.0 - ((y - 19.0) / 19.0).powi_same(2) * 9.0;
     if z > roof + 1.0 {
@@ -469,9 +475,9 @@ fn works(i: i32, j: i32, k: i32, on: bool) -> Stuff {
             return Iron;
         }
     }
-    // the line
-    if (15..18).contains(&j) && k == 0 && (4..long - 4).contains(&i) {
-        return Iron;
+    // the line: once it is mended, a belt that runs
+    if (15..18).contains(&j) && k == 0 && (LINE_ENDS.0..LINE_ENDS.1).contains(&i) {
+        return if on && j == LINE { Belt } else { Iron };
     }
     // the furnaces behind it, each with a mouth that glows and a flue
     let dead = !on && (i / 16) % 3 != 1;
@@ -543,15 +549,16 @@ pub type Mend = (IVec3, u16);
 impl City {
     /// What a first delivery mends, in the order it is done: the lamps and windows from the hall outward, so the light runs down the
     /// streets, then the works, then `MENDED` house by house, its rubble first and then storey by storey. Each a cell of `FACE`, its layer
-    /// from the ground's. The number of the light's, of them all the first.
-    pub fn mending(&self) -> (Vec<Mend>, usize) {
+    /// from the ground's. And how many steps there are by the end of the light, of the works and of each house.
+    pub fn mending(&self) -> (Vec<Mend>, Vec<usize>) {
         let far = (LIVED + 2.0 * LOT as f64) as i32;
         let (mut light, mut works, mut houses) = (Vec::new(), Vec::new(), vec![Vec::new(); MENDED.len()]);
         for (u, v) in (-far..far).flat_map(|v| (-far..far).map(move |u| (u, v))) {
             let (a, b) = (u.div_euclid(LOT), v.div_euclid(LOT));
             let (was, now) = (self.lot(Self::FACE as i32, a, b, false), self.lot(Self::FACE as i32, a, b, true));
             let house = MENDED.iter().position(|&m| m == (a, b));
-            for k in 0..=self.top(was, Self::FACE as i32, u, v) {
+            // (from the street itself: what drives the line lies in it)
+            for k in -1..=self.top(was, Self::FACE as i32, u, v) {
                 let (x, y) = (self.in_lot(was, Self::FACE as i32, u, v, k, false), self.in_lot(now, Self::FACE as i32, u, v, k, true));
                 if x == y {
                     continue;
@@ -577,13 +584,24 @@ impl City {
         }
         light.sort_unstable_by_key(|m| (m.0, m.1, m.2, m.3));
         works.sort_unstable_by_key(|m| (m.0, m.1, m.2, m.3.0.y));
-        let n = light.len();
+        let mut ends = vec![light.len(), light.len() + works.len()];
         let mut out: Vec<Mend> = light.into_iter().map(|m| m.4).chain(works.into_iter().map(|m| m.3)).collect();
         for mut h in houses {
             h.sort_unstable_by_key(|m| (m.0, m.1, m.2, m.3));
             out.extend(h.into_iter().map(|m| m.4));
+            ends.push(out.len());
         }
-        (out, n)
+        (out, ends)
+    }
+}
+
+impl City {
+    /// The works' belt from its start to its end: cells of `FACE`, layers from the ground's.
+    pub fn line(&self) -> impl Iterator<Item = IVec3> + '_ {
+        (LINE_ENDS.0..LINE_ENDS.1).map(|i| {
+            let (x, y) = self.column(WORKS.0 + i, WORKS.1 + LINE);
+            IVec3::new(x, y, 0)
+        })
     }
 }
 
@@ -658,7 +676,9 @@ mod tests {
     #[test]
     fn a_delivery_lights_the_streets_and_then_mends_the_houses() {
         let c = City { n: 6144 };
-        let (all, light) = c.mending();
+        let (all, ends) = c.mending();
+        let light = ends[0];
+        assert_eq!((ends.len(), ends.last()), (2 + MENDED.len(), Some(&all.len())));
         println!("{} steps, {light} of them light", all.len());
         assert!(light > 300 && all.len() > light + 1000, "{light} of {}", all.len());
         let far = |m: &Mend| ((m.0.x - 3072 - HALL.0) as f64).hypot((m.0.y - 3072 - HALL.1) as f64) as i32;

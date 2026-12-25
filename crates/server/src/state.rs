@@ -263,6 +263,7 @@ impl Server {
             designs: BTreeMap::new(),
             worn: BTreeMap::new(),
             looks_due: false,
+            street: Default::default(),
         }
     }
 
