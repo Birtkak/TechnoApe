@@ -805,7 +805,7 @@ impl Server {
         let w: Vec<&str> = cmd.split_whitespace().collect();
         let mode = |creative: bool| if creative { "creative" } else { "survival" };
         let block_named = |name: &str| BLOCKS.placeable().find(|d| d.name.eq_ignore_ascii_case(name));
-        let blocks = || BLOCKS.placeable().map(|d| d.name.as_str()).collect::<Vec<&str>>().join(", ");
+        let like_block = |name: &str| like_names(name, BLOCKS.placeable().map(|d| d.name.as_str()));
         let verb = w.first().map(|s| s.to_lowercase());
         // (what moves or changes the player themselves is done to them, not to the drone they work through)
         if matches!(verb.as_deref(), Some("goto" | "playmode" | "gamemode" | "start" | "stage" | "sleep" | "windmill" | "hurt" | "heal" | "feed"))
@@ -1270,7 +1270,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let build = w.iter().skip(2).any(|s| s.eq_ignore_ascii_case("build"));
                 let name = w.iter().skip(2).find(|s| !s.eq_ignore_ascii_case("build")).copied().unwrap_or("stone");
                 let Some(d) = block_named(name) else {
-                    return format!("no block '{name}': {}", blocks());
+                    return format!("no block '{name}'{}", like_block(name));
                 };
                 if !BLOCKS.solid(d.id) {
                     return format!("{} is not solid: a body is made of solid blocks", d.name);
@@ -1490,9 +1490,11 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     return format!("gave {n} {name}");
                 }
                 let Some(id) = ITEMS.named(&name) else {
-                    let what = if name.is_empty() { String::new() } else { format!("no block or item '{name}'\n") };
-                    let others: Vec<&str> = ITEMS.defs.iter().map(|d| d.name.as_str()).collect();
-                    return format!("{what}usage: /give <block or item> [count]\nblocks: {}\nitems: {}", blocks(), others.join(", "));
+                    if name.is_empty() {
+                        return "usage: /give <block or item> [count]".into();
+                    }
+                    let all = BLOCKS.placeable().map(|d| d.name.as_str()).chain(ITEMS.defs.iter().map(|d| d.name.as_str()));
+                    return format!("no block or item '{name}'{}", like_names(&name, all));
                 };
                 // a stack if no count is given; into the slots, what does not fit at the feet (ADR 0074)
                 let n = n.unwrap_or(ITEMS.stack(id) as u32).min(GIVE_MAX);
@@ -1525,8 +1527,10 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let (words, at) = if nums.len() == 4 { (&w[1..w.len() - 4], Some(nums)) } else { (&w[1..], None) };
                 let name = words.join(" ");
                 let Some(d) = block_named(&name) else {
-                    let what = if name.is_empty() { String::new() } else { format!("no block '{name}'\n") };
-                    return format!("{what}usage: /place <block> [face i j layer]\nblocks: {}", blocks());
+                    if name.is_empty() {
+                        return "usage: /place <block> [face i j layer]".into();
+                    }
+                    return format!("no block '{name}'{}", like_block(&name));
                 };
                 let world = &self.world;
                 let feet = self.clients[i].phys.pos;
@@ -1687,4 +1691,32 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
     pub(super) fn clock(&self) -> f64 {
         self.tick as f64 * self.dt
     }
+}
+
+/// The end of an answer to a name that is not there: up to six of `all` like it, the nearest first. (All of them, as it
+/// was, are over a thousand names and pushed everything else out of the chat.)
+fn like_names<'a>(name: &str, all: impl Iterator<Item = &'a str>) -> String {
+    let name: String = name.to_lowercase().chars().take(40).collect();
+    // (a name typed short, or a letter or two wrong in one of its words or the whole)
+    let far = |n: &str| if n.contains(&name) { Some(0) } else { Some(letters_apart(&name, n)).filter(|k| *k <= 1 + name.chars().count() / 5) };
+    let mut near: Vec<(usize, usize, &str)> = all.filter_map(|n| Some((far(&n.to_lowercase())?, n.len(), n))).collect();
+    near.sort_unstable();
+    near.dedup();
+    let names: Vec<&str> = near.iter().take(6).map(|n| n.2).collect();
+    if names.is_empty() { ": no name is like it".into() } else { format!(". Like it: {}", names.join(", ")) }
+}
+
+/// How many letters to add, drop or change to make `b` of `a`.
+fn letters_apart(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.chars().enumerate() {
+        let mut before = row[0];
+        row[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let here = (before + usize::from(x != *y)).min(row[j] + 1).min(row[j + 1] + 1);
+            before = std::mem::replace(&mut row[j + 1], here);
+        }
+    }
+    row[b.len()]
 }

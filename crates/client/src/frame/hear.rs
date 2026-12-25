@@ -16,7 +16,7 @@ pub(super) struct Heard {
 impl App {
     /// First-hour hints (tips.rs): the first time each happens, once per player and install.
     pub(super) fn hint(&mut self, p: &Pose, sun_at: DVec3) {
-        if self.run == "play" && self.spawned && self.home() != Menu::Title && self.settings.on(S::Hints) && self.tip.is_none_or(|t| t.1.elapsed().as_secs_f32() > crate::tips::SHOW_S) {
+        if self.run == "play" && self.spawned && self.home() != Menu::Title && self.menu != Some(Menu::Console) && self.settings.on(S::Hints) && self.tip.is_none_or(|t| t.1.elapsed().as_secs_f32() > crate::tips::SHOW_S) {
             let survival = !self.creative && !self.spectator;
             let flint = engine::items::ITEMS.named("flint");
             let level = crate::hud::core_level(self.core.0 as f32 / 10.0);
