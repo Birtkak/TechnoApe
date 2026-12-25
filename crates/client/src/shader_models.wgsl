@@ -18,9 +18,9 @@ const SHRUB: u32 = 2u;
 const GLOW: u32 = 8u;
 
 // What takes its ground's colour (clutter::ground_colour, from the quad's bits 20 and 21): grass on the savanna's straw (1), a
-// stone in the sand (2). `c` the painted texel, tinted
+// stone in the sand (2). `c` the painted texel, a plant's green one tinted
 fn grounded(c: vec3f, way: u32) -> vec3f {
-    if (way == 1u && leafy(c)) { return mix(c, c.g * vec3f(1.45, 1.1, 0.4), 0.9); }
+    if (way == 1u) { return mix(c, c.g * vec3f(1.45, 1.1, 0.4), 0.9); }
     if (way == 2u) { return mix(c, dot(c, vec3f(0.3, 0.5, 0.2)) * vec3f(1.7, 1.45, 1.05), 0.85); }
     return c;
 }

@@ -632,19 +632,33 @@ fn roofed(i: WOut, l: Light, n: vec3f) -> Light {
     if ((i.side & 136u) != 128u || (g.opt.x & 64u) == 0u) { return l; }
     return Light(lamps_open(i.rel, n, i.body), 0.0, 0.0);
 }
-// how much of the sky stands over the water at a pixel: 0 under a roof of rock, where it mirrored a blue sky and lay in the
-// day's light; a crown's leaves are no roof. One ray straight up, and only for a cave's water and for still stored water
-// that the sun does not reach
+// how much of the sky stands over the water at a pixel: 0 closed in under rock, where it mirrored a blue sky and lay in the
+// day's light. A ray straight up, and where that meets a roof four more leaning to the sides, so under a bridge it is nearly
+// whole; a crown's leaves are no roof. Only for a cave's water, and for still stored water and falls the sun does not reach
 // shortcut: with ray tracing off, stored water under a roof still mirrors the sky; mark it as the cave's own is when it shows
 fn sky_over(i: WOut, l: Light) -> f32 {
     let cave = (i.side & 128u) != 0u;
     if ((g.opt.x & 64u) != 0u) { return select(1.0, 0.0, cave); }
-    if (!cave && ((i.side & 80u) != 16u || l.sun > 0.0 || l.day <= 0.0)) { return 1.0; }
-    let up = normalize(i.rel - g.bodies[i.body].ctr.xyz);
+    if (!cave && (((i.side & 80u) != 16u && (i.side & 1u) == 0u) || l.sun > 0.0)) { return 1.0; }
     let b = g.bodies[i.body];
-    let h = trace(to_body(b, i.rel + up * 0.02), up * mat3x3f(b.rot0.xyz, b.rot1.xyz, b.rot2.xyz), i.body, 256.0, 0u);
-    if (h.kind == RAY_QUERY_INTERSECTION_NONE) { return 1.0; }
-    return select(0.0, 1.0, looks[quad_id(hit_quad(h.instance_custom_data, h.geometry_index, h.primitive_index).y)].through > 0.0);
+    let up = normalize(i.rel - b.ctr.xyz);
+    var n = normalize(i.normal);
+    if (dot(n, i.rel) > 0.0) { n = -n; }
+    let from_ = i.rel + up * 0.02 + n * select(0.0, 0.02, (i.side & 1u) == 1u);
+    if (sky_seen(from_, up, i.body)) { return 1.0; }
+    let s = normalize(cross(up, select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(up.x) > 0.7)));
+    let t = cross(up, s);
+    var seen_ = 0.0;
+    for (var k = 0; k < 4; k++) {
+        let side = select(s, t, k > 1) * select(1.0, -1.0, (k & 1) == 1);
+        seen_ += select(0.0, 0.4, sky_seen(from_, normalize(up + side * 1.3), i.body));
+    }
+    return min(seen_, 1.0);
+}
+fn sky_seen(p: vec3f, d: vec3f, body: u32) -> bool {
+    let b = g.bodies[body];
+    let h = trace(to_body(b, p), d * mat3x3f(b.rot0.xyz, b.rot1.xyz, b.rot2.xyz), body, 256.0, 0u);
+    return h.kind == RAY_QUERY_INTERSECTION_NONE || looks[quad_id(hit_quad(h.instance_custom_data, h.geometry_index, h.primitive_index).y)].through > 0.0;
 }
 
 // how near a fast river breaks on something, 0 to 1: a bank to either side of its run or a rock upstream, by three short rays
@@ -718,7 +732,7 @@ fn water_look(i: WOut) -> vec4f {
     if (below) {
         // from under it: the sky through a window overhead, the deep mirrored around it
         let window = smoothstep(0.6, 0.7, cosv);
-        var col = mix(WATER_FOG * g.water.z, sky_colour(-v) * 0.8, window);
+        var col = mix(WATER_FOG * g.water.z, sky_colour(-v) * 0.8 * open, window);
         col = mix(col, WATER_FOG * g.water.z, 1.0 - exp(-dist * max(g.water.y, 0.02)));
         return water_out(col, mix(1.0, 0.4, window));
     }
@@ -730,7 +744,7 @@ fn water_look(i: WOut) -> vec4f {
     var refl = sky;
     // (only where the mirror shows, and not from out of the air: there a sea is a few pixels a wave)
     if (i.body == 0u && fres > 0.1 && g.stars[0].w > 0.5) { refl = clouds_in(r, refl); }
-    // (a traced ray that leaves a cave by its mouth meets the whole sky; without one, a cave's water has none)
+    // (a traced ray that leaves a cave by its mouth meets the whole sky, so it goes farther there; without one, a cave's water has none)
     let out = refl;
     // (what stands round it is not looked at: a faint grey-green, and more where lamps light the water, so it is no black hole)
     refl = refl * open + (vec3f(0.035, 0.05, 0.05) + l.l * 0.4) * (1.0 - open);
@@ -741,7 +755,7 @@ fn water_look(i: WOut) -> vec4f {
         // only where it shows: looking down the water mirrors 2 to 8 %, and there the sky's colour does (the
         // ray was half the pass's cost on a lake); faded in from there and into the sky's over the last fifth
         // of its reach, so no line shows where the tracing starts or ends
-        let traced = seen_lit(ray_origin(i.rel, n0), r, i.body, day, l.sun, select(WATER_REACH, 48.0, low), out);
+        let traced = seen_lit(ray_origin(i.rel, n0), r, i.body, day, l.sun, select(select(WATER_REACH, 48.0, low), 256.0, open < 0.5), out);
         refl = mix(traced, refl, max(smoothstep(0.8 * mirror, mirror, dist), 1.0 - smoothstep(0.08, 0.16, fres)));
     }
     refl += luna_in(i.rel, r, i.body) * open;
