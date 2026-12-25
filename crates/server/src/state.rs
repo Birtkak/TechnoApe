@@ -141,7 +141,7 @@ impl Server {
             slow: VecDeque::new(),
             // TICK_LAPS=1: where a tick's time goes, by its parts (`Laps`), as WORLD_LAPS does for a load
             laps: std::env::var_os("TICK_LAPS").map(|_| Laps::default()),
-            map_pieces: HashMap::new(),
+            map_post: None,
             ore_open,
             herds: engine::herds::compiled(seed),
             defs_seen: None,

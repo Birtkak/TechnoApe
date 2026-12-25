@@ -4,6 +4,7 @@
 //! own (never the tick, never the global pool) and put in at the start of the tick it is done, a tick the
 //! recording keeps (`Ev::Body`) so a replay puts it in at the same one. The server never lets one go again.
 use engine::notice::{Notice, Tone};
+use std::sync::{mpsc::Sender, Arc};
 use super::*;
 
 /// How long a /goto waits for a world being made, ticks: past it the player is told to try again, while the making goes on.
@@ -28,6 +29,29 @@ pub(crate) struct Loads {
     pub(crate) maps: Vec<(u32, u64)>,
     /// Bodies the save has something running on (`note_bases`): loaded from the start.
     bases: BTreeSet<usize>,
+}
+
+/// A baked map and the player's link it goes out on.
+pub(crate) type MapFor = (Arc<engine::bake::Map>, Sender<ToClient>);
+
+/// Starts the thread that sends maps. A map is some 90 MB: packed the first time and copied for each player, on the tick it held everybody up
+/// (157 ms at the first join after a start, 27 at a later one). One thread, one map at a time, so the pieces of two never mix; it ends with the server.
+pub(crate) fn map_post() -> Sender<MapFor> {
+    let (tx, rx) = channel::<MapFor>();
+    let send = move || {
+        // each map's pieces by its hash, made once
+        let mut packed: HashMap<u64, Vec<ToClient>> = HashMap::new();
+        for (map, to) in rx {
+            for p in packed.entry(map.hash).or_insert_with(|| engine::net::map_pieces(&map)) {
+                // (gone: the rest is not copied)
+                if to.send(p.clone()).is_err() {
+                    break;
+                }
+            }
+        }
+    };
+    std::thread::Builder::new().name("maps".into()).spawn(send).expect("a thread to send maps from");
+    tx
 }
 
 /// Whether block `m` does something by itself as time goes: a machine of the wires or the shafts, a furnace, a crop, a sapling, a picked fruit tree.
@@ -255,15 +279,15 @@ impl Server {
         }
     }
 
-    /// Sends client i the baked map of hash h, when a body stands on it.
+    /// Sends client i the baked map of hash h, when a body stands on it: from `map_post`'s thread, over the next ticks.
     pub(super) fn send_map(&mut self, i: usize, h: u64) {
         if let Some(m) = self.world.bodies.iter().filter_map(|b| b.map()).find(|m| m.hash == h) {
             if !self.clients[i].maps.contains(&h) {
                 self.clients[i].maps.push(h);
             }
-            for p in self.map_pieces.entry(h).or_insert_with(|| engine::net::map_pieces(m)) {
-                self.clients[i].link.send(p.clone());
-            }
+            let post = self.map_post.get_or_insert_with(map_post);
+            // (the thread is there as long as the server)
+            let _ = post.send((m.clone(), self.clients[i].link.tx.clone()));
         }
     }
 
