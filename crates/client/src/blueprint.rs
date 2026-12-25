@@ -471,7 +471,8 @@ impl App {
                 (self.blue.hand, self.blue.select) = (None, None);
                 return a == "drop";
             }
-            "offhand" | "zoom" | "unzoom" => {}
+            // (the zoom's key let go is seen: it may have been held before a blueprint came into the hand)
+            "offhand" | "zoom" => {}
             _ => return false,
         }
         true

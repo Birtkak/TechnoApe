@@ -171,6 +171,11 @@ impl Furnace {
         self.runnable(f, r).any(|w| w.inputs().any(|p| feeds(w, s, p.0)))
     }
 
+    /// Whether a work `f` can run makes something of `s` by itself: a log chars, a coal lump cokes.
+    pub fn works_alone(&self, f: &FurnaceDef, r: &Recipes, s: Stack) -> bool {
+        self.runnable(f, r).any(|w| w.inputs().count() == 1 && feeds(w, s, w.input.0))
+    }
+
     /// Whether what lies in its input slots is all inputs of one work `f` can run, no item in two slots ([draft]): what a
     /// chute or a shift-click may leave there without stalling it (copper gravel beside tin gravel works nothing).
     pub fn agrees(&self, f: &FurnaceDef, r: &Recipes) -> bool {
