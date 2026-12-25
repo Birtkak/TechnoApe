@@ -253,10 +253,16 @@ fn the_pump_pumps_down_before_its_tubes_and_the_puller_waits_on_it() {
     let p = s.vacuum(at(0, 0, 0)).unwrap();
     assert!(p > co::TUBE_PA && p < 50_000.0 && s.elec.share(key(at(0, 0, 0))) == 0.0, "pumping, no tube yet: {p}");
     assert_eq!(s.cool.drawn.get(&key(at(0, 2, 0))).copied().unwrap_or(0.0), 0.0, "the puller has no pump: it waits");
-    // (under 1 Pa some 150 s on; its four tubes done, it stops and the air leaks back in)
+    // (under 1 Pa some 150 s on; its four tubes done, it stops and holds its vacuum for the next)
     wait(&mut s, 200.0);
     let f = s.furnaces.get(&key(at(0, 0, 0))).cloned().unwrap_or_default();
-    assert!(f.slots.iter().flatten().any(|x| x.item == ITEMS.named("vacuum tube").unwrap() && x.n == 4) && s.vacuum(at(0, 0, 0)).unwrap() > co::TUBE_PA, "{:?} {f:?}", s.vacuum(at(0, 0, 0)));
+    assert!(f.slots.iter().flatten().any(|x| x.item == ITEMS.named("vacuum tube").unwrap() && x.n == 4) && s.vacuum(at(0, 0, 0)).unwrap() < co::TUBE_PA, "{:?} {f:?}", s.vacuum(at(0, 0, 0)));
+    // (minutes later the next tubes are sealed at once)
+    wait(&mut s, 120.0);
+    s.furnaces.get_mut(&key(at(0, 0, 0))).unwrap().slots[IN] = stack("open tube", 1);
+    wait(&mut s, 15.0);
+    let f = s.furnaces.get(&key(at(0, 0, 0))).cloned().unwrap_or_default();
+    assert!(f.slots.iter().flatten().any(|x| x.item == ITEMS.named("vacuum tube").unwrap() && x.n == 5), "a held vacuum: {f:?}");
     // a pump on the puller's other face: it pumps for the puller, which then works
     put(&mut s, &[(at(1, 2, 0), "vacuum pump")]);
     wait(&mut s, 5.0);

@@ -30,11 +30,12 @@ pub const WATER_BOIL_J: f64 = 1000.0 / crate::liquid::U as f64 * 2.257e6;
 /// The most a cooling tower sheds, W (a small natural-draught tower's; taste default).
 pub const TOWER_W: f64 = 100_000.0;
 
-/// The pump's floor, Pa (a two-stage rotary vane pump's), its pumping speed over the volume it pumps, a second, and the share of the
-/// way back to the air's pressure a stopped one leaks a second.
+/// The pump's floor, Pa (a two-stage rotary vane pump's), its pumping speed over the volume it pumps, a second, and how fast a stopped
+/// one's pressure grows, of itself a second: its valve shuts, so a chamber at the floor stays good for a tube or a chip some ten minutes, and
+/// one batch after another does not wait for the air to go out again; the air is all back in an hour (a default waiting on play).
 pub const PUMP_FLOOR: f64 = 0.1;
 pub const PUMP_S: f64 = 0.08;
-pub const LEAK: f64 = 1.0 / 600.0;
+pub const LEAK: f64 = std::f64::consts::LN_10 / 600.0;
 /// What each machine needs, Pa: a tube sealed at 1 Pa is a good one; a crystal grown under 2 kPa (Czochralski's, in argon at a few
 /// kPa); a chip's films laid down at 1 Pa (sputtering's).
 pub const TUBE_PA: f64 = 1.0;
@@ -81,7 +82,7 @@ pub fn pump(pa: f64, air: f64, share: f64, dt: f64) -> f64 {
         let floor = PUMP_FLOOR.min(air);
         floor + (pa - floor) * (-PUMP_S * share * dt).exp_same()
     } else {
-        air - (air - pa) * (-LEAK * dt).exp_same()
+        (pa.max(PUMP_FLOOR) * (LEAK * dt).exp_same()).min(air)
     }
 }
 
@@ -166,15 +167,18 @@ mod tests {
     }
 
     /// A pump at its full share gets a chamber from the air to under 1 Pa in some two and a half minutes, never under its floor; stopped,
-    /// it leaks back.
+    /// it holds for one batch after another and leaks back in time, and is soon down again.
     #[test]
     fn a_pump_pumps_down_to_its_floor_and_leaks_back_when_stopped() {
         let down = |secs: usize, share: f64| (0..secs).fold(101_325.0, |p, _| pump(p, 101_325.0, share, 1.0));
         assert!(down(120, 1.0) > TUBE_PA && down(180, 1.0) < TUBE_PA, "{} {}", down(120, 1.0), down(180, 1.0));
         assert!(down(3600, 1.0) >= PUMP_FLOOR && down(3600, 1.0) < 0.11);
         assert!(down(180, 0.5) > TUBE_PA, "half the power, half the speed");
-        let back = (0..60).fold(PUMP_FLOOR, |p, _| pump(p, 101_325.0, 0.0, 1.0));
-        assert!(back > 1000.0, "{back}");
+        let back = |secs: usize| (0..secs).fold(PUMP_FLOOR, |p, _| pump(p, 101_325.0, 0.0, 1.0));
+        assert!(back(480) < TUBE_PA && back(720) > TUBE_PA, "{} {}", back(480), back(720));
+        assert!(back(3600) > PULLER_PA && back(4000) == 101_325.0, "a pump with its power cut lets a puller work an hour at most: {}", back(3600));
+        let again = (0..60).fold(back(1200), |p, _| pump(p, 101_325.0, 1.0, 1.0));
+        assert!(again < TUBE_PA, "twenty minutes' leak is gone in one: {again}");
         // (on a body with no air there is nothing to pump)
         assert_eq!(pump(0.0, 0.0, 1.0, 1.0), 0.0);
     }

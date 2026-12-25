@@ -7212,7 +7212,7 @@ grain = true
 [[block]]
 id = 2400
 name = "hydraulic press"
-tip = ["Presses eight plates at a time, as fast as eight trip hammers"]
+tip = ["Presses eight plates at a time, as fast as four trip hammers"]
 window = "crucible"
 model = "hydraulic press"
 hardness = 4.0
