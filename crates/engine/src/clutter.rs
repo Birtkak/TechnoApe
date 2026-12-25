@@ -552,7 +552,8 @@ pub fn thing_at(world: &World, b: Block, t: f64, density: f32, built: bool, lies
 /// whether fresh water (at most `wade` deep) stands over it; None unless `b` is the first air over the generated
 /// ground, untouched, with no edit on the column in the ground cell's chunk (which lays its clutter).
 fn column(world: &World, b: Block, built: bool, wade: f64) -> Option<Column<'_>> {
-    let body = world.bodies.get(b.body as usize)?;
+    // (the flat world lays none, `quads`)
+    let body = world.bodies.get(b.body as usize).filter(|x| !x.flat())?;
     let seed = body.baked_seed()?;
     let (i, j) = (b.pos.x, b.pos.y);
     let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
@@ -1742,6 +1743,21 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         // the grass block (season 0) and the plants at a season's middle (part 2's shift is 0) are one colour
         assert_eq!(tint(0.7, 0.3, 2, 1.0), tint(0.7, 0.3, 5, 0.0));
         assert_eq!(tint(0.5, 0.5, 4, 0.0), tint(0.5, 0.5, 0, 0.0), "no season where the place has none");
+    }
+
+    /// 2026-12-25: on a flat world nothing small is drawn (`quads`), yet the aim met tall grass all over it, and cutting that gave fibre.
+    #[test]
+    fn a_flat_worlds_bare_ground_has_nothing_to_aim_at() {
+        let w = crate::world::World::with_map(256, 32, 1, Some(crate::bake::flat(1, 256)));
+        let body = &w.bodies[0];
+        let mut asked = 0;
+        for (i, j) in (100..140).flat_map(|i| (100..140).map(move |j| (i, j))) {
+            let Some((z, ..)) = ground(body, &body.tile(0, 0, i / CS, j / CS), 0, i, j) else { continue };
+            asked += 1;
+            let b = Block { body: 0, face: 0, pos: IVec3::new(i, j, z) };
+            assert!(thing_at(&w, b, 0.0, 1.0, false, |_, _| true).is_none(), "a thing at {b:?}");
+        }
+        assert!(asked > 1000, "{asked} columns of ground");
     }
 
     /// `may` bounds `pick`: whatever `pick` lays, `may` lets through.
