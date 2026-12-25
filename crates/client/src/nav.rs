@@ -293,6 +293,9 @@ pub fn text(list: &[Waypoint]) -> String {
 /// Ground name of column (face, i, j) for the compass and F3: its biome (one table, `biomes::ROWS`), else its rock
 /// province; None on a body with no map (gas giant, old noise land).
 pub fn ground_name(b: &engine::world::Body, face: u8, i: i32, j: i32) -> Option<&'static str> {
+    if b.city.is_some() {
+        return Some("old city");
+    }
     let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
     match b.biome_at(face as usize, ci, cj, b.dir(face as usize, ci, cj)) {
         Some(k) => engine::biomes::ROWS.biomes.get(k as usize).map(|r| r.name.as_str()),

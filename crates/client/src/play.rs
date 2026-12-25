@@ -3994,7 +3994,8 @@ impl App {
                 }
                 // and on the home the season where you stand (bugs/2026-11-25_20-12-18): the year is the home's
                 if on == 0 {
-                    text.push(nav::season_tag(up, wd.time, wd.sky.year));
+                    // (the city's sun stands where it is all year)
+                    text.push(if wd.bodies[0].city.is_some() { ("Endless evening".into(), [1.0, 0.72, 0.5]) } else { nav::season_tag(up, wd.time, wd.sky.year) });
                 }
                 label_y = hud::compass(&mut paint, heading, &marks, &text) + 10.0;
                 // the ground's name beside it (its biome, else its kind of ground or province), looked up only when

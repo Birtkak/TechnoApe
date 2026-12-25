@@ -1081,6 +1081,7 @@ impl Server {
                             _ => p,
                         };
                         self.goto_off(i);
+                        let look = if self.in_city() && self.world.find(&to) == Some(0) { self.first_look(p) } else { look };
                         self.put(i, p, look);
                         format!("gone to {}", self.world.find(&to).map_or("the sun", |b| self.world.bodies[b].name.as_str()))
                     }
