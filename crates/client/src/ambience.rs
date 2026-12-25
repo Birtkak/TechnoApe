@@ -15,6 +15,21 @@ pub fn birds(day: f32, morning: bool, temp: f32, rain: f32, life: f32, air: f32,
     0.2 * chorus * ramp(temp, 0.0, 8.0) * dry(rain) * life * air * (1.0 - room.clamp(0.0, 1.0))
 }
 
+/// Whether things grow here (`Ambience::feel`): grass or a plant underfoot (`foot`), or enough of it round about (`Near::plants`,
+/// a meadow about a quarter): on a hut's planks in the wood, or a factory's floor in the grass, the birds still sing.
+pub fn grows(foot: bool, plants: f32) -> bool {
+    foot || plants > 0.06
+}
+
+#[test]
+fn birds_sing_round_a_floor_in_the_green_and_not_in_a_desert() {
+    // planks 7 m wide in a meadow of grass blocks, the eye 1.6 m over them; and sand for as far as the look goes
+    let near_on = |cell: &dyn Fn(DVec3) -> Cell| near(DVec3::new(0.0, 0.0, 1.6), DVec3::Z, DVec3::X, cell).plants;
+    let meadow = near_on(&|p| if p.z < 0.0 && p.x.abs().max(p.y.abs()) > 3.5 { Cell::Plant } else { Cell::Air });
+    assert!(grows(false, meadow), "{meadow}");
+    assert!(!grows(false, near_on(&|_| Cell::Air)) && grows(true, 0.0));
+}
+
 /// The crickets' loudness (the held row `crickets`): warm nights over growing ground.
 pub fn crickets(day: f32, temp: f32, rain: f32, life: f32, air: f32, room: f32) -> f32 {
     0.5 * (1.0 - ramp(day, 0.1, 0.5)) * ramp(temp, 10.0, 18.0) * dry(rain) * life * air * (1.0 - room.clamp(0.0, 1.0))
@@ -325,7 +340,7 @@ pub enum Far {
 /// What the ambience keeps between frames.
 #[derive(Default)]
 pub struct Ambience {
-    /// the share of growing ground under the feet, followed slowly (`feel`)
+    /// the share of growing ground here, followed slowly (`feel`)
     pub life: f32,
     /// seconds to the next bird call
     next: f64,
@@ -357,7 +372,7 @@ pub struct Ambience {
 }
 
 impl Ambience {
-    /// Once a second, whether the ground underfoot grows; the share follows over about half a minute.
+    /// Once a second, whether things grow here (`grows`); the share follows over about half a minute.
     pub fn feel(&mut self, growing: bool) {
         let g = if growing { 1.0 } else { 0.0 };
         self.life = if self.known { self.life + (g - self.life) * 0.035 } else { g };
