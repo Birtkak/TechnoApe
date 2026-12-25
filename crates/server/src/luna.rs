@@ -48,17 +48,21 @@ const CELLS: u32 = SIDE * SIDE * DEEP as u32;
 const SHOT_S: f32 = 10.0;
 const MUZZLE: i32 = 8;
 
-/// Whether `m` is a mass driver, any turn, or a cargo catcher.
+/// Whether `m` is a mass driver, any turn, or a cargo catcher. (These ids are kept: asked of every wired block every tick, thousands of belts among them,
+/// and looked up by name each time they were a sixth of a big factory's tick.)
 pub(super) fn is_driver(m: u16) -> bool {
-    BLOCKS.get(m).is_some_and(|d| d.upright() == BLOCKS.id("mass driver"))
+    static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("mass driver"));
+    BLOCKS.get(m).is_some_and(|d| d.upright() == *ID)
 }
 pub(super) fn is_catcher(m: u16) -> bool {
-    m == BLOCKS.id("cargo catcher")
+    static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("cargo catcher"));
+    m == *ID
 }
 
 /// Whether `m` is a regolith harvester, any turn.
 pub(super) fn is_harvester(m: u16) -> bool {
-    BLOCKS.get(m).is_some_and(|d| d.upright() == BLOCKS.id("regolith harvester"))
+    static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("regolith harvester"));
+    BLOCKS.get(m).is_some_and(|d| d.upright() == *ID)
 }
 
 /// The dusts a harvester's buckets lift: loose, no rock among them.
@@ -68,7 +72,8 @@ fn dust(m: u16) -> bool {
 
 /// Whether `m` is a habitat air unit.
 pub(super) fn is_habitat(m: u16) -> bool {
-    m == BLOCKS.id("habitat air unit")
+    static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("habitat air unit"));
+    m == *ID
 }
 
 /// `kg` of oxygen drawn from the tanks in `slots`, a tank drawn dry its empty one; false, and nothing drawn, when they hold less. The items

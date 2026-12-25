@@ -90,13 +90,27 @@ fn due(k: u32) -> u32 {
 #[derive(Default, Debug)]
 pub struct Falls {
     /// Awake cells, with (ticks it has fallen, cells it has fallen) for a block in flight, (0, 0) otherwise.
-    awake: BTreeMap<Key, (u32, u32)>,
+    awake: Awake,
     /// Hanging blocks (a torch, ADR 0117) a falling or sliding block took the cell of: (the cell it came from, the
     /// hanging block), for the server to drop as items there; the caller empties it.
     pub knocked: Vec<(Block, Block, u16)>,
     /// Blocks moved and cells visited since the start (counted work, fundamentals).
     pub moves: u64,
     pub visits: u64,
+}
+
+/// The cells to look at, lowest first, each with the ticks and the cells it has fallen.
+type Awake = BTreeMap<Key, (u32, u32)>;
+
+/// Those that wait and those woken since, the woken's count kept where a cell is in both unless the waiting one has fallen longer.
+fn joined(mut waiting: Awake, woken: Awake) -> Awake {
+    for (k, e) in woken {
+        let v = waiting.entry(k).or_insert(e);
+        if v.0 <= e.0 {
+            *v = e;
+        }
+    }
+    waiting
 }
 
 impl Falls {
@@ -135,12 +149,9 @@ impl Falls {
             if visits == BUDGET {
                 // the rest wait; one in flight keeps its count over a fresh wake of the same cell
                 now.insert(k, (t, fell));
-                for (k, v) in now {
-                    let e = self.awake.entry(k).or_insert(v);
-                    if v.0 > e.0 {
-                        *e = v;
-                    }
-                }
+                // (the few woken this tick go in among those that wait: a big plan or a strike wakes hundreds of thousands, and moving all of them
+                // over took 60 ms of every tick until they were through)
+                self.awake = joined(now, std::mem::take(&mut self.awake));
                 break;
             }
             visits += 1;
@@ -567,6 +578,25 @@ mod tests {
         }
         assert!((0..3).all(|l| w.block(at(top, 0, 0, l)) == AIR), "the column is gone from over the hole");
         assert_eq!(sand_made(&w), 27, "no block made or lost");
+    }
+
+    /// The few woken put in among the many that wait is the many put in among the few, cell for cell.
+    #[test]
+    fn what_waits_and_what_woke_are_joined_as_before() {
+        let slow = |now: Awake, mut awake: Awake| {
+            for (k, v) in now {
+                let e = awake.entry(k).or_insert(v);
+                if v.0 > e.0 {
+                    *e = v;
+                }
+            }
+            awake
+        };
+        let some = |step: i32, n: i32, by: u32| -> Awake { (0..n).map(|i| (key(Block { body: 0, face: 0, pos: IVec3::new(i * step, 0, 5) }), ((i as u32 * by) % 5, (i as u32 * by) % 7))).collect() };
+        for by in 1..12 {
+            let (many, few) = (some(1, 900, by), some(3, 400, 13 - by));
+            assert_eq!(joined(many.clone(), few.clone()), slow(many, few));
+        }
     }
 
     #[test]
