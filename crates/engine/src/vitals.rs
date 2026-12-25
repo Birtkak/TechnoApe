@@ -307,8 +307,8 @@ impl Unwell {
 }
 
 /// The breath (needs.md): 0 to MAX points like the other needs, and the steps since none last cost a point. It
-/// is the server's per player and not saved: a load starts it anew, as ADR 0079's buried count.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// is the server's per player, saved beside its needs (`Save::taken`).
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Breath {
     pub left: f64,
     pub clock: u32,
@@ -340,7 +340,7 @@ pub const HYPO: f64 = 35.0;
 pub const STROKE: f64 = 40.0;
 pub const EXPOSE: u32 = (5.0 / phys::DT) as u32;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Core {
     pub c: f64,
     /// Steps since the cold or the heat last cost a point.

@@ -24,6 +24,13 @@ pub(super) struct Worn {
     body: (vitals::Breath, vitals::Core, vitals::AirClock, engine::radiation::Dose),
 }
 
+impl Worn {
+    pub(super) fn taken_in(&self) -> super::TakenIn {
+        let (breath, core, _, dose) = self.body;
+        (breath, core, dose)
+    }
+}
+
 pub(super) fn is_pad(m: u16) -> bool {
     m == BLOCKS.id(avatar::PAD)
 }

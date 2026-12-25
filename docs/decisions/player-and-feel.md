@@ -458,7 +458,7 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 
 ### Body temperature: a core that follows the felt one, on a gauge [0296, 2026-11-29]
 - The developer's call: a body temperature like Tough As Nails', a gauge over the hotbar and harm at the extremes.
-- `vitals::Core` is the server's per survival player, not saved (a load starts it at 37 C, as the breath). The server
+- `vitals::Core` is the server's per survival player, saved by the player's name as the breath and the dose are (`Save::taken`, [draft, 2026-12-25]). The server
   works out the felt temperature at the eye (`World::felt`, all rays) every `net::AIR_EVERY` ticks, the players
   spread over them; each physics step the core moves by `CHILL` 8e-4 C/s a degree under needs.md's bare band (10 to
   30 C felt) or `HEAT` 1.3e-3 a degree over, plus `BACK` 0.005 of its gap to 37 a second, so it settles where they

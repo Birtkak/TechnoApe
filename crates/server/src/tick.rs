@@ -57,6 +57,7 @@ impl Server {
             self.watch_defs();
         }
         // A sleep's warp lands on its hour, then returns (`warp` ticks a tick; `/time set` or a load wakes it).
+        self.count_sleep();
         if let Some((end, h, back)) = self.sleeping {
             let left = end.saturating_sub(self.tick0.wrapping_add(self.tick));
             // (bugs/2026-11-30_18-47-46) nobody left on a bed: woken, the warp ends early
@@ -412,6 +413,7 @@ impl Server {
                             self.drop_avatar(j, None);
                             let g = &mut self.clients[j];
                             self.absent.insert(g.player.name.clone(), saved_in(g, &self.world));
+                            self.taken_in.insert(g.player.name.clone(), taken_in(g));
                             let line = format!("{} left", std::mem::take(&mut g.player.name));
                             g.slots.iter_mut().for_each(|s| *s = None);
                             g.water = 0;
@@ -445,6 +447,7 @@ impl Server {
                             c.phys = phys::Player::at(p, phys::tangent(DVec3::from_array(sv.fwd.map(f64::from)), phys::up(&self.world, p), DVec3::X));
                             (c.player.pos, c.player.fwd, c.creative, c.inv_dirty, c.water, c.vitals, c.slots, c.marks) = (p.to_array(), sv.fwd, sv.creative, true, sv.water, sv.vitals, sv.slots, sv.marks);
                             c.journal = engine::journal::JOURNAL.load(&sv.journal);
+                            (c.breath, c.core, c.dose) = self.taken_in.remove(&c.player.name).unwrap_or_default();
                             self.board_again(i);
                             self.ride_again(i);
                         } else if self.world.bodies[0].lava_top().is_some() {
@@ -1835,6 +1838,7 @@ impl Server {
             self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), c.slots.into_iter().flatten().collect(), (0, 0));
         } else {
             self.absent.insert(c.player.name.clone(), saved_in(&c, &self.world));
+            self.taken_in.insert(c.player.name.clone(), taken_in(&c));
             self.say(format!("{} left", c.player.name));
         }
     }

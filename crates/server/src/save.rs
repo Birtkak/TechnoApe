@@ -275,6 +275,10 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// save of before 2026-12-25, whose files count.
     #[serde(skip)]
     pub out: Option<(Vec<u8>, Vec<u8>)>,
+    /// The breath, warmth and radiation dose of the players who are not at their usual, by the player's name, by name: in none before 2026-12-25,
+    /// where everybody comes back fresh.
+    #[serde(skip)]
+    pub taken: Vec<(String, crate::TakenIn)>,
 }
 
 /// The heat each cube of rock has lost to wells, J, by its corner's key, and each air liquefier's tanks (nitrogen, oxygen, argon), units.
@@ -357,8 +361,8 @@ pub fn registry() -> Vec<(u16, String)> {
 impl<P, H> Save<P, H> {
     /// This save with `pieces` and `dev_heat` in place of its own (another version's layout).
     fn with<Q, D>(self, pieces: Q, dev_heat: D) -> Save<Q, D> {
-        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, ends, out } = self;
-        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, ends, out }
+        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, ends, out, taken } = self;
+        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, ends, out, taken }
     }
 }
 
@@ -950,6 +954,7 @@ impl<P, H> Save<P, H> {
             part("faults", &self.faults),
             part("ends", &self.ends),
             part("out", &self.out),
+            part("taken", &self.taken),
         ]
         .into_iter()
         .flatten()
@@ -973,6 +978,7 @@ impl Save {
                 "faults" => read(b, &mut self.faults),
                 "ends" => read(b, &mut self.ends),
                 "out" => read(b, &mut self.out),
+                "taken" => read(b, &mut self.taken),
                 _ => Err("no part this build knows".into()),
             };
             if let Err(e) = got {
