@@ -441,10 +441,10 @@ mod tests {
     fn a_leg_that_does_not_swing_slides_a_whole_step() {
         let mut s = session("boar");
         let (c, m) = s.cur.clone().unwrap();
-        // (the ground passes under a still foot for the half cycle it is counted on: one step)
-        let still = gait(&m, &Creature { swing: 0.0, bob: 0.0, ..c.clone() }, c.walk_speed).unwrap();
+        // (the ground passes under a still foot for the half cycle it is counted on: one step; knees fold whatever the swing, so none here)
+        let still = gait(&m, &Creature { swing: 0.0, bob: 0.0, knees: vec![], ..c.clone() }, c.walk_speed).unwrap();
         assert!((still.slide_cm - c.step * 100.0).abs() < 0.05 && still.sweep_m == 0.0, "still legs slide the step of {} m: {still:?}", c.step);
-        let small = gait(&m, &Creature { swing: 1.0, bob: 0.0, ..c.clone() }, c.walk_speed).unwrap();
+        let small = gait(&m, &Creature { swing: 1.0, bob: 0.0, knees: vec![], ..c.clone() }, c.walk_speed).unwrap();
         assert!((small.slide_cm - c.step * 100.0).abs() < c.step * 15.0, "a 1 degree swing slides nearly the step of {} m: {small:?}", c.step);
         let line = s.run("set swing 30").unwrap();
         assert!(field(&line, "slide_cm") < small.slide_cm * 0.8 && field(&line, "sweep_m") > small.sweep_m, "{line}");
