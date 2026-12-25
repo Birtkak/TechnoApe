@@ -86,6 +86,8 @@ class Kit:
         self.part, self.parts = "body", []
         # the point a moving part turns about, in pixels (32 a metre)
         self.hinge = {}
+        # what follows the boxes in the file: its points and states
+        self.tail = ""
 
     def box(self, at, size, ramp, i, rust=0.0, turn=None, **marks):
         """`marks`: a side's painter by name (front -z, back +z, left -x, right +x, top, foot), `side` the four round it, `every` all six."""
@@ -169,7 +171,7 @@ class Kit:
                 out.append(f"turn = [{', '.join(str(round(v, 3)) for v in turn)}]")
             out.append(f"uv = {list(uv[alike(net)])}")
         # (not `with_suffix`: an alternate's name ends in ".1")
-        (ROOT / f"data/models/{self.name}.toml").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+        (ROOT / f"data/models/{self.name}.toml").write_text("\n".join(out) + "\n" + self.tail, encoding="utf-8", newline="\n")
         sheet.save(ROOT / f"data/models/{self.name}.png")
         drafts = ROOT / "data/drafts.txt"
         have = drafts.read_text(encoding="utf-8")
@@ -513,6 +515,85 @@ def tanker(k):
     k.drum((16, 0, 16), (3, 7), "y", DARK, 2, 4)
     k.drum((16, 23, 16), (2, 12), "y", STEEL, 5, 6)
     k.drum((16, 25, 16), (3, 8), "y", IRON, 4, 6, side=lambda f: f.rect(0, 0, f.w, 1, "acid rich", 5))
+
+
+CLAY = "broadleaf bark rich"
+
+
+def courses(*joints, soot=0, open=()):
+    """Clay bricks 8 px high in pale mortar, a row for each entry of `joints` from the top: where its upright joints are. `soot`: how far down the smoke
+    has stained it. `open`: the ends (0 the left, 1 the right) where the brick runs on into the next box, with no mortar."""
+    def paint(f):
+        rnd = f.rnd
+        for row, at in enumerate(joints):
+            y, ends = row * 8, [-1 if 0 in open else 0, *at, f.w if 1 in open else f.w - 1]
+            for a, b in zip(ends, ends[1:]):
+                tone = 4 if open else rnd.choice((3, 4, 4))
+                for q in range(1, 8):
+                    for x in range(a, b + 1):
+                        # (fired unevenly: streaks along the brick, its top edge worn light and its foot in shade)
+                        i = tone + (q == 1) - (q == 7) - (x == b - 1) + (rnd.random() < 0.10) - (rnd.random() < 0.20)
+                        f.set(x, y + q, CLAY, i - (rnd.random() < (soot - y - q) / 8))
+            for x in range(f.w):
+                f.set(x, y, "clay", 2 - (rnd.random() < 0.35) - (y < soot))
+            for x in ends:
+                for q in range(1, 8):
+                    f.set(x, y + q, "clay", 2 - (rnd.random() < 0.35) - (y + q < soot))
+    return paint
+
+
+def embers(f):
+    for y in range(f.h):
+        for x in range(f.w):
+            f.set(x, y, "ember rich", f.rnd.choice((2, 3, 4, 5, 6, 6, 7)))
+    for _ in range(f.w * f.h // 14):  # (coals not yet caught)
+        f.rect(f.rnd.randrange(f.w), f.rnd.randrange(f.h), 2, 1, "coal lump rich", 1)
+
+
+def bloomery(k):
+    """Six courses of clay brick: four as wide as the block, two drawn in over them, a tapping hole at the foot (-z) and the throat open."""
+    rim = lambda f: f.metal(CLAY, 2)
+    burnt = lambda f: f.metal(CLAY, 0)
+    split, half = (8, 24), (16,)
+    # the foot: a pier either side of the hole, the back between them
+    for x, inner in ((0, "right"), (20, "left")):
+        outer = "left" if x == 0 else "right"
+        k.box((x, 0, 0), (12, 8, 32), CLAY, 1, front=courses(()), back=courses(()), **{outer: courses(half), inner: burnt})
+    k.box((12, 0, 14), (8, 8, 18), CLAY, 1, front=burnt, back=courses(()))
+    k.box((12, 0, 3), (8, 1, 11), "coal lump rich", 1)
+    k.box((0, 8, 0), (32, 24, 32), CLAY, 1, side=courses(split, half, split), top=rim, foot=burnt)
+    k.box((2, 32, 2), (28, 8, 28), CLAY, 1, side=courses((14,)), top=rim)
+    # the mouth: four walls round the charcoal
+    sooty = lambda *joints, **ends: courses(joints, soot=4, **ends)
+    k.box((4, 40, 4), (24, 8, 5), CLAY, 1, front=sooty(), back=burnt, left=sooty(open=(1,)), right=sooty(open=(0,)), top=rim)
+    k.box((4, 40, 23), (24, 8, 5), CLAY, 1, back=sooty(), front=burnt, left=sooty(open=(0,)), right=sooty(open=(1,)), top=rim)
+    k.box((4, 40, 9), (5, 8, 14), CLAY, 1, left=sooty(7, open=(0, 1)), right=burnt, top=rim)
+    k.box((23, 40, 9), (5, 8, 14), CLAY, 1, right=sooty(7, open=(0, 1)), left=burnt, top=rim)
+    k.box((9, 40, 9), (14, 5, 14), "coal lump rich", 1)
+    # its fire, seen while it burns
+    k.part = "glow fire"
+    k.box((12.2, 0.4, 3.2), (7, 1, 10), "ember rich", 5, every=embers)
+    k.box((12.2, 1, 13.6), (7, 6, 1), "ember rich", 5, every=embers)
+    k.box((9.5, 44.4, 9.5), (13, 1, 13), "ember rich", 5, every=embers)
+    k.tail = """
+# the throat's charcoal, and over it (ADR 0050)
+[[point]]
+name = "flame"
+part = "body"
+at = [4, 11.6, 4]
+
+[[point]]
+name = "chimney"
+part = "body"
+at = [4, 12.5, 4]
+
+# working: a fire in the throat and smoke over it, it roars and glows warm
+[[state]]
+name = "working"
+effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
+sound = "furnace.burn"
+light = { point = "flame", colour = "lamp", strength = 1.0 }
+"""
 
 
 def auto(on):
@@ -1550,6 +1631,7 @@ def hover_arm(k):
 
 
 MODELS = {
+    "bloomery": ("a square stack of clay brick, its two top courses drawn in, a tapping hole at its foot (-z), charcoal in its open throat", bloomery),
     "player drone": ("a low striped pad, a lit ring and an orange cross on it, clamps and a small mast", hover_pad),
     "player drone body": ("a cream hull on four jets, two blue eyes behind dark glass, orange shoulders, a cutter and a gripper", hover_body),
     "drone arm": ("an orange cuff, a steel boom, a toothed ring with a bright tip", hover_arm),
