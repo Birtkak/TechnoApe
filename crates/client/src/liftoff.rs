@@ -151,9 +151,15 @@ fn centred(p: &mut Paint, y: f32, s: &str, c: [f32; 4], px: f32) {
 /// How far either side of the middle the count and its words reach, px.
 const COUNT_WIDE: f32 = 140.0;
 
+/// What the checklist `v` is called: an airship's is no rocket's.
+fn title(v: &[Check]) -> &'static str {
+    if v.iter().any(|c| c.name == engine::airship::BAG) { "AIRSHIP CHECKLIST" } else { "MISSION CONTROL" }
+}
+
 /// The checklist; while it counts down only what is not all right, clear of the count in the middle (it ran under the number and hid the ship).
 /// Where it ends, px from the top.
 fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) -> f32 {
+    let title = title(v);
     let v: Vec<&Check> = v.iter().filter(|c| !counting || c.go != Go::Go).collect();
     let name = v.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
     let mark = hud::text_width("CHECK ");
@@ -168,7 +174,7 @@ fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) -> 
         (format!("READY. {start}"), GREEN)
     };
     let say = rows.iter().flat_map(|r| &r.1).map(|l| hud::text_width(l)).fold(0.0, f32::max);
-    let w = (mark + name + say).max(hud::text_width(&foot.0)) + 24.0;
+    let w = (mark + name + say).max(hud::text_width(&foot.0)).max(hud::text_width(title)) + 24.0;
     let lines: usize = rows.iter().map(|r| r.1.len()).sum();
     let h = (lines + 2) as f32 * LINE + rows.len() as f32 * 4.0 + 32.0;
     // (under the pilot's instruments, over the chat)
@@ -177,7 +183,7 @@ fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) -> 
     p.rect(x, y, 3.0, h, foot.1, 0);
     let end = y + h;
     y += 8.0;
-    p.text(x + 12.0, y, "MISSION CONTROL", AMBER);
+    p.text(x + 12.0, y, title, AMBER);
     y += LINE + 8.0;
     for (c, says) in &rows {
         let (word, col) = match c.go {
@@ -285,6 +291,13 @@ mod tests {
                 assert!(!p.out.is_empty() && p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c))), "{w} x {h}");
             }
         }
+    }
+
+    #[test]
+    fn an_airships_list_has_its_own_name() {
+        let named = |n: &[&str]| title(&n.iter().map(|n| Check::new(*n, Go::Go, "all right")).collect::<Vec<_>>());
+        assert_eq!(named(&[engine::airship::BAG, "Weight", "Fuel"]), "AIRSHIP CHECKLIST");
+        assert_eq!(named(&["Hull", "Fuel"]), "MISSION CONTROL");
     }
 
     /// While it counts down the list gives way: only what is not all right, and clear of the number and its words.

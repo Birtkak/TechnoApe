@@ -289,13 +289,13 @@ impl Server {
         let (vol, kg, lifts) = (a.rig.bag.volume, a.rig.kg, a.rig.lifts(rho, gas));
         let t = |kg: f64| format!("{:.1} t", kg / 1000.0);
         let bag = if a.fires.is_empty() && a.valves.is_empty() {
-            Check::new("Bag", Go::No, "no balloon burner aboard: put one on the deck, under the opening of the bag")
+            Check::new(airship::BAG, Go::No, "no balloon burner aboard: put one on the deck, under the opening of the bag")
         } else if vol <= 0.0 {
-            Check::new("Bag", Go::No, "nothing holds the hot air: build a bag of balloon cloth, closed at its top and sides and open below, right over the burner")
+            Check::new(airship::BAG, Go::No, "nothing holds the hot air: build a bag of balloon cloth, closed at its top and sides and open below, right over the burner")
         } else if a.rig.bag.leaks > 0.0 {
-            Check::new("Bag", Go::Care, format!("{vol:.0} m3, with holes in it: close them or it burns more fuel"))
+            Check::new(airship::BAG, Go::Care, format!("{vol:.0} m3, with holes in it: close them or it burns more fuel"))
         } else {
-            Check::new("Bag", Go::Go, format!("{vol:.0} m3, lifts {} here", t(lifts)))
+            Check::new(airship::BAG, Go::Go, format!("{vol:.0} m3, lifts {} here", t(lifts)))
         };
         let weight = if vol > 0.0 && lifts < 1.0 {
             Check::new("Weight", Go::No, "there is too little air here to float in")
