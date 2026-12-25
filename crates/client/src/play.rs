@@ -3922,7 +3922,12 @@ impl App {
         let (at, hints) = complete(self.typing.as_deref().unwrap_or(""));
         if !title {
             // (the opened chat has what the cards said)
-            let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd) };
+            // (and all of it stands over what is told in the middle, where the screen is too narrow for both)
+            let told = if self.menu.is_none() && !self.f3 { crate::signals::words(self, &mut paint).or_else(|| self.print_draw(&mut paint, season)) } else { None };
+            let over = crate::notices::clear_of(told, crate::notices::card_right());
+            let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd, over) };
+            let lift = if lift > 0.0 { lift + hud::chat_over(over).max(0.0) } else { lift };
+            let lift = lift.max(hud::chat_over(crate::notices::clear_of(told, hud::chat_right())));
             // (nor does it run under what the tool in hand looks for, on a narrow screen)
             let under = self.seeking().filter(|_| !self.looking && self.scope.is_none()).is_some_and(|(_, set)| sought(lw, set).2 - 8.0 < hud::chat_right());
             let lift = if under { lift.max(hud::chat_over(SOUGHT_UP + 8.0)) } else { lift };
@@ -3944,7 +3949,6 @@ impl App {
         if !title && self.menu.is_none() && !self.f3 {
             // the journal's goal, always in sight (ADR 0410)
             self.goal_draw(&mut paint, season);
-            self.print_draw(&mut paint, season);
             // each waypoint where it is now in the camera's frame (it may be on another body, or this one in
             // space), and its up there; those its view lets show from here, unless the marks are switched off
             let wd = &self.world;
@@ -4237,13 +4241,13 @@ impl App {
                 Some(Ok(r)) if r.own => "Read once a second.".to_string(),
                 _ => "This network's power, once a second.".to_string(),
             };
-            // (an instrument's own panel is named by its block, [draft]; a screen's is the Compute Box's)
+            // (an instrument's own panel is named by its block, [draft])
             let screen_title = match self.screen.as_ref().and_then(|s| engine::blocks::BLOCKS.get(self.world.block(s.0))).map(|d| d.name.as_str()) {
                 Some(n) if !n.starts_with("screen") => {
                     let mut c = n.chars();
                     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
                 }
-                _ => "Compute Box".to_string(),
+                _ => "Screen".to_string(),
             };
             let (title, hint) = match m {
                 Menu::Inventory | Menu::Book | Menu::Prints | Menu::Guide | Menu::Console => unreachable!(),
@@ -4273,6 +4277,8 @@ impl App {
             let end = (self.scroll + self.menu_fit()).min(items.len());
             let (items, sliders) = (&items[self.scroll..end], &sliders[self.scroll..end]);
             // (the tones end before the page's last row, Back, which has none)
+            // (headings have no number: the first row shown has that of the rows before it)
+            let heads = tones.iter().take(self.scroll).filter(|t| hud::is_head(**t)).count();
             let tones = tones.get(self.scroll.min(tones.len())..end.min(tones.len())).unwrap_or(&[]);
             let pics = pics.get(self.scroll.min(pics.len())..end.min(pics.len())).unwrap_or(&[]);
             let picker = matches!(m, Menu::Pick(..));
@@ -4307,7 +4313,7 @@ impl App {
             if self.splash.is_some() {
                 hud::splash(&mut paint, crate::upscale::DLSS_BUILT);
             } else {
-                hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll, ease);
+                hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll - heads, ease);
                 hud::more_rows(&mut paint, &boxes, self.scroll, self.menu_items().len());
             }
             if let (Menu::Screen, Some((_, Ok(r)))) = (m, &self.screen) {

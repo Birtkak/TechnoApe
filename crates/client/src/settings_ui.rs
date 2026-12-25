@@ -404,12 +404,11 @@ impl App {
                 _ => p.text(hx + PAD, ly, line, WHITE),
             }
         }
-        // the foot: how to change a value, and the page's hint
+        // the foot: how to change a value (what the page is for stands beside the rows)
         let fx = x + PAD;
         let how = if page == 3 { "Left click: first key  Right click: second  Wheel: scroll  Q/E: page  Esc: back" } else { "Click: next  Right click: previous  Wheel: scroll  Q/E: page  Esc: back" };
         let fc = cols(w - 2.0 * PAD);
-        p.text(fx, l.foot, &clip(PAGES[page].1, fc), DIM);
-        p.text(fx, l.foot + hud::LINE, &clip(how, fc), [hud::CYAN[0], hud::CYAN[1], hud::CYAN[2], 0.85]);
+        p.text(fx, l.foot + hud::LINE / 2.0, &clip(how, fc), [hud::CYAN[0], hud::CYAN[1], hud::CYAN[2], 0.85]);
         (boxes, hover)
     }
 

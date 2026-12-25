@@ -405,9 +405,8 @@ impl Server {
     /// What the yard's desk tells.
     fn yard_says(&self, k: PileKey) -> String {
         let y = &self.lifters.yards[&k];
-        let slots = self.chests.get(&key(store(&self.world, y.at)));
-        let kinds = slots.map_or(0, |s| s.iter().flatten().map(|s| s.item).collect::<BTreeSet<_>>().len());
-        format!("The yard: ships up to {} m long, {YARD_WIDE} wide and {YARD_HIGH} high, of any weight. Its store keeps {kinds} things: put one of a thing in it, fill the elevator's hold below, and more comes up. Building takes from the store first. A cockpit takes its ship out of the yard. {}", y.long, self.cranes_say(k))
+        // (cranes at work are what one comes to the desk for; else how to begin. No more: a card has four lines)
+        self.cranes_say(k).unwrap_or_else(|| format!("The yard: ships up to {} m. One of a block in its store: the hold below sends more. A drawn plan used on the floor starts the cranes", y.long))
     }
 
     /// The ship round the cockpit in cell `at` of yard `k` taken out of it: a body of its own, docked in its place, client i in its seat.

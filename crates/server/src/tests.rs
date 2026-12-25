@@ -114,6 +114,16 @@ fn invs(got: &[ToClient]) -> Vec<Vec<(u16, u32)>> {
     got.iter().filter_map(|m| if let ToClient::Inventory { slots, .. } = m { Some(held(slots)) } else { None }).collect()
 }
 
+/// The lines `s` takes on a card, whose lines have 33 letters and which shows four.
+fn card_lines(s: &str) -> usize {
+    let mut at = 0;
+    1 + s.split(' ').filter(|w| {
+        let next = at > 0 && at + 1 + w.len() > 33;
+        at = if next || at == 0 { w.len() } else { at + 1 + w.len() };
+        next
+    }).count()
+}
+
 fn drain(l: &Link<ToServer, ToClient>) -> Vec<ToClient> {
     let mut v = Vec::new();
     while let Recv::Msg(m) = l.try_recv() {

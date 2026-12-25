@@ -75,6 +75,30 @@ fn build(s: &mut Server, id: u32, long: i32, wide: i32, high: i32) -> IVec3 {
     helm
 }
 
+/// The card the desk of the yard `id` gives client 0.
+fn desk_card(s: &mut Server, l: &Link<ToServer, ToClient>, id: u32) -> engine::notice::Notice {
+    drain(l);
+    s.clients[0].busy_to = 0;
+    let r = s.world.rigid.get(id).unwrap();
+    let desk = (0..r.dims.z).flat_map(|z| (0..r.dims.y).flat_map(move |y| (0..r.dims.x).map(move |x| IVec3::new(x, y, z)))).find(|c| r.cell(*c) == BLOCKS.id("elevator control desk")).unwrap();
+    s.clients[0].phys.pos = r.to_world(desk.as_dvec3() + DVec3::new(0.5, 0.5, 2.0));
+    // (with an empty hand: a plan in it would start or stop the cranes)
+    let held = s.clients[0].slots[0].take();
+    s.touch(0, id, desk);
+    s.clients[0].slots[0] = held;
+    let n = drain(l).into_iter().find_map(|m| if let ToClient::Notice(n) = m { Some(n) } else { None }).unwrap();
+    assert!(n.title.len() <= engine::notice::TITLE && card_lines(&n.todo) <= 4, "{} / {}", n.title, n.todo);
+    n
+}
+
+/// What the desk says is read whole: a card has four lines of 33 letters, and it was cut off before it came to the cranes.
+#[test]
+fn the_desk_says_what_to_do_in_a_card() {
+    let (mut s, l, _, id) = in_orbit();
+    let n = desk_card(&mut s, &l, id);
+    assert!(n.todo.contains("starts the cranes"), "{}", n.todo);
+}
+
 /// A ship saved off its cockpit with a building plan is built again by the cranes beside it: out of the store, what that lacks brought up by the
 /// elevator, no more of it than the plan takes; told whole and then cell by cell; kept in a save; and the copy flies.
 #[test]
@@ -124,6 +148,17 @@ fn the_cranes_build_a_ship_from_a_plan() {
     // nothing in the store: nothing is built, and they say so once
     run(&mut s, 12.0);
     assert_eq!(chat(&l).iter().filter(|t| t.starts_with("The cranes wait")).count(), 1);
+    // the desk says what they lack, on a card that shows all of it, however many kinds; with the store full of other things too
+    let n = desk_card(&mut s, &l, id);
+    assert!(n.title == "The cranes wait" && n.todo.contains("hold has to bring") && n.todo.contains("other kind"), "{n:?}");
+    let shelf = key(crate::yard::store(&s.world, at));
+    let was = s.chests.insert(shelf, vec![Some(stack("cargo pod", 1)); 18]);
+    let n = desk_card(&mut s, &l, id);
+    assert!(n.todo.contains("take some out") && n.todo.contains("They need"), "{n:?}");
+    match was {
+        Some(c) => s.chests.insert(shelf, c),
+        None => s.chests.remove(&shelf),
+    };
     // what it takes put in the hold comes up unasked, and no more of it
     let mut need: BTreeMap<u16, u16> = BTreeMap::new();
     for m in &ship {

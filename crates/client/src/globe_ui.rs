@@ -245,7 +245,7 @@ impl App {
     fn globe_views(&self) -> Vec<View> {
         let g = &self.globe;
         let travels = self.creative || self.goes_places() || g.places.iter().any(|p| !drone(p)) || (1..self.world.bodies.len()).contains(&self.world.frame_at(self.me.pos));
-        View::ALL.into_iter().filter(|v| (travels || *v != View::Travel) && (*v != View::Launches || self.has_launches())).collect()
+        View::ALL.into_iter().filter(|v| (travels || *v != View::Travel) && (*v != View::Launches || g.page == *v || self.has_launches())).collect()
     }
 
     /// The map in view `v`: its first picture, no ore alone, no card.

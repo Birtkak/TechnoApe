@@ -874,9 +874,9 @@ impl App {
     }
 
     /// The panel over the hotbar while a blueprint or corners are in hand: what it is, what it takes, the keys.
-    pub(crate) fn print_draw(&self, p: &mut Paint, season: (f64, f64)) {
+    pub(crate) fn print_draw(&self, p: &mut Paint, season: (f64, f64)) -> Option<(f32, f32)> {
         if self.menu.is_some() {
-            return;
+            return None;
         }
         let (title, note, takes, keys): (String, (String, [f32; 4]), &[(u16, u32)], [&str; 2]) = if let Some(s) = self.blue.select.as_ref() {
             let size = s.from.and(s.grown.as_ref()).and_then(|g| g.2).map(|(a, b)| b.pos - a.pos + 1 + IVec3::Z * (s.more.0 + s.more.1));
@@ -898,7 +898,7 @@ impl App {
             let note = if self.creative || have > 0 { ("Place: build it   Dig: let it go".to_string(), DIM) } else { ("You have none   Dig: let it go".to_string(), AMBER) };
             (format!("Ghost: {}", ITEMS.name(robots::made_of(m))), note, &[], ["", ""])
         } else {
-            return;
+            return None;
         };
         let keys: Vec<&str> = keys.into_iter().filter(|k| !k.is_empty()).collect();
         let adv = hud::ADV * PX;
@@ -921,7 +921,12 @@ impl App {
         for (k, s) in keys.iter().enumerate() {
             p.text_px(x + 12.0, at + k as f32 * hud::LINE, s, DIM, PX);
         }
+        Some((x, p.h - y))
     }
+}
+
+fn blocks(n: usize) -> String {
+    format!("{n} block{}", if n == 1 { "" } else { "s" })
 }
 
 /// The window's boxes and what each does.
@@ -1219,6 +1224,9 @@ fn draw(b: &Prints, p: &mut Paint, pointer: (f32, f32), has: &dyn Fn(u16) -> boo
     }
     let foot = y + h - 16.0;
     if b.ui.blocks {
+        if all_blocks(&b.ui.find).is_empty() {
+            p.text_px(l.list[0] + 8.0, l.list[1] + 8.0, &fit(&format!("Nothing named '{}'", b.ui.find.trim()), l.list[2] - 16.0), DIM, PX);
+        }
         let s = over.map_or("Click one: its ghost is in your hand.".to_string(), |m| ITEMS.name(m).to_string());
         p.text_px(x + 16.0, y + h - 30.0, &s, if over.is_some() { WHITE } else { DIM }, PX);
         return;
@@ -1232,7 +1240,7 @@ fn draw(b: &Prints, p: &mut Paint, pointer: (f32, f32), has: &dyn Fn(u16) -> boo
     if let Some(one) = b.ui.sel.and_then(|s| b.print(s)) {
         let f = b.fact(one);
         let (d, takes) = (f.size, &f.takes);
-        p.text_px(cx + 8.0, cy + 32.0, &format!("{} x {} x {}, {} blocks", d.x, d.y, d.z, one.cells.len()), DIM, PX);
+        p.text_px(cx + 8.0, cy + 32.0, &format!("{} x {} x {}, {}", d.x, d.y, d.z, blocks(one.cells.len())), DIM, PX);
         let per = ((cw / 62.0) as usize).max(1);
         let lines = takes.len().min(2 * per).div_ceil(per);
         let top = cy + ch - lines as f32 * 48.0;
