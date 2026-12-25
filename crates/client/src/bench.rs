@@ -330,7 +330,8 @@ pub(crate) fn orbit_start(w: &World) -> f64 {
     t
 }
 
-/// The first time the sun stands `deg` degrees over a stand's place (`sun=`), or where it is highest if it never does.
+/// The first time the sun stands `deg` degrees over a stand's place (`sun=`), or where it is highest if it never does; for `deg`
+/// under 0 the first time it is that far down, or where it is lowest.
 pub(crate) fn sun_time(w: &World, a: &Args, deg: f64) -> f64 {
     let (up, b) = (crate::stand_at(a).unwrap_or(DVec3::Y), a.get("body", 0usize).min(w.bodies.len() - 1));
     let high = |t: f64| engine::power::sun_at(w, b, t).0.dot(up);
@@ -343,9 +344,11 @@ pub(crate) fn sun_time(w: &World, a: &Args, deg: f64) -> f64 {
         };
         return (0..200_000).map(|k| k as f64 * 10.0).find(|&t| (112.0..128.0).contains(&apart(t))).unwrap_or(0.0);
     }
+    // (by night the same search upside down: a stop that began by day took the day for `sun=-25`)
+    let way = if deg < 0.0 { -1.0 } else { 1.0 };
     while t < 200_000.0 {
-        let h = high(t);
-        if h >= deg.to_radians().sin() {
+        let h = way * high(t);
+        if h >= way * deg.to_radians().sin() {
             return t;
         }
         if h > best.0 {
