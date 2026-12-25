@@ -1323,6 +1323,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         field: Default::default(),
         bench: None,
         furnace: None,
+        fire_seen: None,
         chest: None,
         store: None,
         drill: None,

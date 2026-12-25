@@ -1148,6 +1148,20 @@ fn a_rail_where_nothing_holds_it_is_not_shown() {
     assert!(place_holds(&w, &Shape::one(over), BLOCKS.id("wooden shaft")), "a shaft needs no hold");
 }
 
+/// Whether the place button with a fire tool in hand strikes at an unlit furnace, or opens its window: by whether it was `ready` for a spark when its
+/// window was last open (None: not known), and whether the tool has what makes its spark (`tinder`). Ready without tinder it strikes too: the server's
+/// card says what is missing, where the window would only say to light it.
+fn strikes(ready: Option<bool>, tinder: bool) -> bool {
+    ready.unwrap_or(tinder)
+}
+
+#[test]
+fn a_bow_drill_strikes_where_it_can_or_the_card_helps_and_else_opens_the_window() {
+    assert!(strikes(Some(true), true) && strikes(Some(true), false), "laid ready: lit, or told of the tinder");
+    assert!(!strikes(Some(false), true), "no fuel or no work in it: its window, to put some in");
+    assert!(strikes(None, true) && !strikes(None, false), "not looked into yet");
+}
+
 /// Whether the place button claims the aimed bed (draft death's cost): only when no window (checked before) and
 /// no pick-up takes the press, so a thing lying on a bed before leaves keeps its button.
 pub(crate) fn claims(thing_aimed: bool, bed: bool) -> bool {
@@ -1508,6 +1522,10 @@ impl App {
                 let dig = a == "L";
                 self.creative_hit(dig);
                 self.repeat = Some((dig, self.start.elapsed().as_secs_f64() + CREATIVE_REPEAT_S));
+            }
+            // a pick or a hammer on soft ground hears no ore: said, not left a press that does nothing
+            "R" if self.seeker().is_some() && self.aim.is_some_and(|(hit, _)| BLOCKS.solid(self.world.block(hit))) => {
+                self.notice(crate::notices::no_rock());
             }
             "L" | "R" => {
                 let dig = a == "L";
@@ -3165,22 +3183,26 @@ impl App {
         (fits && near && open).then_some(hit)
     }
 
-    /// The furnace aimed at within `BENCH_REACH` that the fire tool in hand (bow drill) would light (ADR 0283): not
-    /// burning (`World::fires`), with tinder in the pack or fuel slot as last seen. Else place opens its window.
+    /// The furnace aimed at within `BENCH_REACH` that the fire tool in hand (bow drill) would light (ADR 0283): not burning (`World::fires`), and
+    /// ready for a spark or not known not to be (`strikes`). Else place opens its window.
     pub(crate) fn kindle_target(&self) -> Option<Block> {
         let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
         let hit = engine::multiblocks::of(&self.world, hit).unwrap_or(hit);
         let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH;
-        let tool = engine::items::tool(self.inv.get(self.slot).copied().flatten());
-        let drill = tool.is_some_and(|t| t.kindles());
-        let tinder = engine::items::ITEMS.named(engine::items::TINDER)?;
-        let in_fire = tool.is_some_and(|t| t.sparks()) || self.furnace.as_ref().is_some_and(|(b, f)| *b == hit && f.slots[engine::furnace::FUEL].is_some_and(|s| s.item == tinder));
-        let ready = !self.world.fires.contains(&hit) && (in_fire || self.held_count(tinder) > 0);
+        let drill = engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.kindles());
+        let seen = self.fire_seen.as_ref().filter(|f| f.0 == hit).and_then(|f| Some(f.1.kindles(engine::recipes::RECIPES.furnace(self.world.block(hit))?, &engine::recipes::RECIPES)));
+        let ready = !self.world.fires.contains(&hit) && strikes(seen, self.sparks_ready());
         // (a furnace, or anything that burns: fire that spreads, ADR 0286)
         let m = self.world.block(hit);
         // (not a chest, a door or a bed the place button uses: the review)
         let burns = engine::fire::catches(m) > 0.0 && self.use_target().is_none();
         (near && drill && ready && (engine::recipes::RECIPES.furnace(m).is_some() || burns)).then_some(hit)
+    }
+
+    /// Whether the fire tool in hand can make fire: it sparks by itself, or there is tinder for it.
+    fn sparks_ready(&self) -> bool {
+        let sparks = engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.sparks());
+        sparks || engine::items::ITEMS.named(engine::items::TINDER).is_some_and(|t| self.held_count(t) > 0)
     }
 
     /// A strike of the tool in hand on the aimed block (a prospect, a light, a till, a tap): told to the server; heard
@@ -3195,6 +3217,11 @@ impl App {
         let (kindle, farm) = (self.kindle_target(), self.farm_target());
         let Some(hit) = prospect.or(kindle).or(farm).or(tap).filter(|_| now - self.struck >= wait + 1.0 / engine::net::TICK_HZ) else { return };
         self.struck = now;
+        // (what was seen of a fire is spent by one strike. One that should have caught and did not lacks something, and one without tinder has been
+        // told so: the next press opens its window, `strikes`)
+        if kindle == Some(hit) {
+            self.fire_seen = self.sparks_ready().then(|| (hit, Default::default()));
+        }
         // the slot in hand first: a press in the same frame as a change of slot strikes with the new one
         if self.hand_sent != Some(self.slot) {
             self.link.send(ToServer::Hand(self.slot as u8));

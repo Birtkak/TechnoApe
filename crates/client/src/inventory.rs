@@ -1242,6 +1242,52 @@ fn a_fire_that_mixes_two_shows_both_inputs() {
     }
 }
 
+/// How many of `n` things moved to a slot go: a fire holds one crucible, so one of a stack (the server refuses more: the click did nothing).
+fn goes(to: (Holder, u16), n: u16) -> u16 {
+    if matches!(to.0, Holder::Furnace(_)) && to.1 as usize == engine::furnace::CRUCIBLE { n.min(1) } else { n }
+}
+
+#[test]
+fn one_crucible_of_a_stack_goes_in_a_fire() {
+    let at = Holder::Furnace(Block { body: 0, face: 0, pos: glam::IVec3::ZERO });
+    assert_eq!(goes((at, engine::furnace::CRUCIBLE as u16), 3), 1);
+    assert_eq!(goes((at, engine::furnace::FUEL as u16), 3), 3);
+    assert_eq!(goes((Holder::Ape, engine::furnace::CRUCIBLE as u16), 3), 3);
+}
+
+/// The words for a fuel too cold for a work of `heat` C in `def`: the coolest hot enough by name (a blast's share counted), if there is one.
+fn hotter_fuel(def: &engine::recipes::FurnaceDef, heat: f32) -> String {
+    let by = def.blast.map_or(0.0, |b| b.1);
+    let hot = RECIPES.fuels.iter().filter(|x| def.fuel(&RECIPES, x.item).is_some() && x.heat + by >= heat);
+    hot.min_by(|a, b| a.heat.total_cmp(&b.heat)).map_or("Needs hotter fuel".into(), |x| format!("Needs hotter fuel: {}", ITEMS.name(x.item)))
+}
+
+#[test]
+fn a_fuel_too_cold_names_one_that_does() {
+    let bloomery = RECIPES.furnace(BLOCKS.id("bloomery")).unwrap();
+    assert_eq!(hotter_fuel(bloomery, 1400.0), "Needs hotter fuel: charcoal");
+    assert_eq!(hotter_fuel(bloomery, 5000.0), "Needs hotter fuel");
+}
+
+/// A cold fire's words for how it is lit, by what the player `has`: a bow drill needs tinder too, which the window alone would not say.
+fn light_with(has: &dyn Fn(&str) -> bool) -> &'static str {
+    match (has("flint and steel"), has("bow drill"), has(items::TINDER)) {
+        (true, ..) => "Light it with flint and steel",
+        (_, true, true) => "Light it with the bow drill",
+        (_, true, false) => "Needs tinder: 2 plant fibre",
+        (_, false, true) => "Needs a bow drill to light it",
+        _ => "Needs a bow drill and tinder",
+    }
+}
+
+#[test]
+fn a_cold_fire_says_what_lighting_it_still_takes() {
+    let with = |h: &[&str]| light_with(&|n| h.contains(&n));
+    assert!(with(&["bow drill"]).contains("tinder") && !with(&["bow drill", "tinder"]).contains("tinder"));
+    assert!(with(&[]).contains("bow drill") && with(&[]).contains("tinder") && with(&["flint and steel"]).contains("flint and steel"));
+    assert!([&[][..], &["bow drill"], &["tinder"], &["bow drill", "tinder"], &["flint and steel"]].iter().all(|h| with(h).len() <= 32));
+}
+
 /// A machine window's words for what keeps it from working (`Furnace::stuck`); none when nothing is in it. Short: a line is some 32
 /// letters.
 fn stuck_text(s: &engine::furnace::Stuck) -> Option<String> {
@@ -2505,7 +2551,7 @@ impl App {
             let k = if self.furnace_def().is_some_and(|d| d.fuel(&RECIPES, st.item).is_some() && !chars(d, f, st, input)) && !matches!(self.screen(), Screen::Furnace(_, Pot::Driven | Pot::DrivenTwo, _)) {
                 FUEL
             } else if RECIPES.crucible(st.item) && self.furnace_def().is_some_and(|d| d.crucible.is_some()) {
-                return (f.slots[CRUCIBLE].is_none() && st.n == 1).then_some((Holder::Furnace(*b), CRUCIBLE as u16));
+                return f.slots[CRUCIBLE].is_none().then_some((Holder::Furnace(*b), CRUCIBLE as u16));
             } else if RECIPES.mould(st.item) && full {
                 MOULD
             } else {
@@ -2549,6 +2595,7 @@ impl App {
     }
 
     pub(crate) fn send_items(&mut self, from: (Holder, u16), to: (Holder, u16), n: u16) {
+        let n = goes(to, n);
         // its own seq: one `Done` clears one move (a shared one cleared two, and the second snapped back a tick)
         let seq = self.pred.fresh();
         self.items_pending.push(seq);
@@ -3495,11 +3542,11 @@ impl App {
             None if boiler && f.slots[engine::furnace::OUT].is_some() => "Take the empty bucket out".into(),
             None if boiler => "Put in a water bucket".into(),
             Some(w) if f.heat >= w.heat => format!("Working {:.0} %", done * 100.0),
-            Some(w) if flame.is_some_and(|h| w.heat > h + def.blast.map_or(0.0, |b| b.1)) => "Needs hotter fuel".into(),
+            Some(w) if flame.is_some_and(|h| w.heat > h + def.blast.map_or(0.0, |b| b.1)) => hotter_fuel(def, w.heat),
             // hotter than its fuel burns by itself: a blast furnace with no bellows turning beside it (ADR 0399)
             Some(w) if flame.is_some_and(|h| w.heat > h) && !blown => "Needs turning bellows".into(),
             _ if burns && !f.burning() && f.slots[FUEL].is_none() => "Put in fuel".into(),
-            _ if unlit => "Light it with a bow drill".into(),
+            _ if unlit => light_with(&|n| ITEMS.named(n).is_some_and(|i| self.held_count(i) > 0) || f.slots[FUEL].is_some_and(|s| ITEMS.name(s.item) == n)).into(),
             Some(w) => format!("Heating to {:.0} °C", w.heat),
             // a metal with no crucible in a fire that takes one (ADR 0324)
             None if def.crucible.is_some() && !f.crucible(def) && f.slots[IN].is_some_and(|s| RECIPES.works.iter().any(|w| w.crucible && w.input.0 == s.item)) => "Put in a crucible".into(),

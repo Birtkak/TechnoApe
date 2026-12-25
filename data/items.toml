@@ -136,7 +136,7 @@ name = "flint"
 mass = 1.0
 stack = 16
 look = "slate"
-tip = ["A hard stone that breaks to a sharp edge", "yellow: Bound on a twig at the workbench it makes the flint tools"]
+tip = ["A sharp stone: lies on the ground by water", "yellow: Bound on a twig at the workbench it makes the flint tools"]
 
 # Tools (ADR 0110, items.md "Tools"): `tool` is the kind (axe, pick, shovel, hammer, knife, saw, fire or hoe;
 # a tool digs faster only the blocks that name its kind) and `head` its material, a [[material]] row whose numbers it digs by: `speed` (dig time is

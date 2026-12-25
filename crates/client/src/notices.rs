@@ -259,6 +259,11 @@ fn none_near(name: &str, reach: u32) -> Notice {
     Notice::new(Tone::Care, PROSPECT, format!("No {name} within {reach}m"), format!("Walk {reach}m on, then strike again"))
 }
 
+/// A prospecting tool struck on ground that is no rock (its own card: the last strike's finds stay).
+pub(crate) fn no_rock() -> Notice {
+    Notice::new(Tone::Info, "no rock", "Only bare rock tells of ore", "Strike a rock, or dig down until you reach one")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
