@@ -555,6 +555,25 @@ impl Run {
         Ok(())
     }
 
+    /// The pipes of the yard with water in them: where, how full (percent) and how hot (C).
+    fn water(&self) -> String {
+        let mut v: Vec<_> = self.b.pipes.iter().map(|(b, p)| ((b.pos - self.yard.pos).to_array(), p.0, p.1)).collect();
+        v.sort();
+        format!("{v:?}")
+    }
+
+    /// What each generator holds, and how much of the line is left: a melted cable or an empty tank stops every machine.
+    fn power(&mut self) -> Result<String, String> {
+        let mut tanks = Vec::new();
+        for b in self.stands.get(&id("diesel generator")).cloned().unwrap_or_default() {
+            self.near(b);
+            let f = self.window(b)?;
+            tanks.push(format!("{} (lit: {})", f.slots[FUEL].map_or(0, |s| s.n), f.burning()));
+        }
+        let line = (0..BUS as i32).filter(|&x| self.stands_in(self.cell(x, 0, 0)) == "busway").count();
+        Ok(format!("generators' cans {tanks:?}, {line} of {BUS} m of the line stand, notes {:?}", &self.b.notes[self.b.notes.len().saturating_sub(6)..]))
+    }
+
     /// Diesel in every generator that runs low.
     fn refuel(&mut self) -> Res {
         for b in self.stands.get(&id("diesel generator")).cloned().unwrap_or_default() {
@@ -619,6 +638,13 @@ impl Run {
         let limit = 60.0 + 4.0 * w.secs as f64 + w.heat as f64 / 10.0 + if name(m) == "crystal puller" || name(m) == "vacuum pump" { 200.0 } else { 0.0 };
         while self.pack(i) < goal {
             self.wait(1.0);
+            // (a long wait makes hungry)
+            if self.b.vitals.1 < 7 {
+                self.act(Cmd::Close);
+                self.eat()?;
+                self.near(b);
+                self.window(b)?;
+            }
             // (every few seconds the window is opened again, as it closes when the bot walks)
             self.empty(b, &OUTS)?;
             let f = self.b.furnace.as_ref().filter(|f| f.0 == b).map(|f| f.1.clone()).ok_or("the window closed")?;
@@ -629,7 +655,13 @@ impl Run {
             // (a vacuum takes its time to pump, and a chip in a dusty room thirty times its own)
             let patience = if ["crystal puller", "chip fab", "vacuum pump"].contains(&name(m)) { 240.0 } else { 30.0 };
             if self.secs() - last > patience || self.secs() - from > limit * n as f64 + 300.0 {
-                return Err(format!("the {} stands still at '{}' {}/{n}: {:.0} of {:.0} C, {:.1} of {:.0} s, stuck {:?}, holds {:?}", name(m), w.name, self.pack(i), f.heat, w.heat, f.work, w.secs, f.stuck(def, &RECIPES), self.held(b)));
+                let still = format!("the {} stands still at '{}' {}/{n}: {:.0} of {:.0} C, {:.1} of {:.0} s, stuck {:?}, holds {:?}", name(m), w.name, self.pack(i), f.heat, w.heat, f.work, w.secs, f.stuck(def, &RECIPES), self.held(b));
+                self.near(b);
+                self.act(Cmd::Look(self.at(b)));
+                self.wait(2.0);
+                let still = format!("{still}, reads {:?}, {}", self.b.gauge, self.b.needs.map_or(String::new(), |(why, i)| why.needs((i != 0).then(|| name(i)))));
+                let power = self.power()?;
+                return Err(format!("{still}, pipes {}, {power}", self.water()));
             }
         }
         // (what is left in it: a kept tank, the second product)
@@ -716,6 +748,8 @@ impl Run {
         }
         self.price();
         self.last = self.secs();
+        self.wait(2.0);
+        self.say(&format!("pipes {}", self.water()));
         for (k, (step, list)) in PLAN.iter().enumerate().skip(self.step) {
             let (waits, walked, given) = (self.waits.clone(), self.walked, self.given.clone());
             let mut why = None;
@@ -732,6 +766,8 @@ impl Run {
             let took: BTreeMap<_, _> = self.given.iter().map(|(k, v)| (*k, v - given.get(k).unwrap_or(&0))).filter(|x| x.1 > 0).collect();
             println!("{{\"step\":{step:?},\"done\":{},\"min\":{:.1},\"took\":{:.1},\"walked\":{:.0},\"waited_s\":{at:?},\"given\":{took:?}}}", why.is_none(), self.secs() / 60.0, (self.secs() - self.last) / 60.0, self.walked - walked);
             self.last = self.secs();
+            self.wait(1.5);
+            self.say(&format!("pipes {}", self.water()));
             // (each card and line of the chat once)
             let told: std::collections::BTreeSet<String> = self.b.notes.drain(..).filter(|n| !n.contains("/give") && !n.contains("gave up")).collect();
             told.iter().for_each(|n| println!("{n}"));

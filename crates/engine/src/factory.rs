@@ -87,7 +87,7 @@ impl Why {
             (Why::Full, Some(i)) => format!("Needs emptying: it is full of {i}"),
             (Why::Full, None) => "Needs emptying: it is full".into(),
             (Why::NoRecipe, _) => "Needs a recipe: open it and pick one".into(),
-            (Why::Hot, _) => "Needs cooling: a pipe with water on its side".into(),
+            (Why::Hot, _) => "Needs cooling: pipe water from its side to a radiator".into(),
             (Why::NoVacuum, _) => "Needs a vacuum: a vacuum pump with power on its side".into(),
             (Why::WrongAir, _) => "Needs other air than this world has".into(),
             (Why::NoSun, _) => "Needs more sun".into(),

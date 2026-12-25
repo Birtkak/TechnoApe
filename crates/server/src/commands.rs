@@ -1478,10 +1478,14 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 // a stack if no count is given; into the slots, what does not fit at the feet (ADR 0074)
                 let n = n.unwrap_or(ITEMS.stack(id) as u32).min(GIVE_MAX);
                 let c = &mut self.clients[i];
-                let over: Vec<Stack> = items::stacks(id, n).filter_map(|st| Some(Stack { n: items::give(&mut c.slots, st), ..st }).filter(|o| o.n > 0)).collect();
+                let over: Vec<Stack> = items::stacks(id, n).map(engine::starts::filled).filter_map(|st| Some(Stack { n: items::give(&mut c.slots, st), ..st }).filter(|o| o.n > 0)).collect();
                 c.inv_dirty = true;
                 let held = items::count(&c.slots, id);
                 *self.item_made.entry(id).or_default() += n as i64;
+                // (a full bucket holds its water, booked as made; an empty one would pour nothing into a pipe)
+                if let Some((engine::fluids::WATER, units, _)) = ITEMS.held_fluid(engine::starts::filled(Stack::new(id, 1))) {
+                    self.made += units * n as i64;
+                }
                 let more = if over.is_empty() { String::new() } else { format!(", {} at your feet", over.iter().map(|s| s.n as u32).sum::<u32>()) };
                 let feet = self.clients[i].phys.pos;
                 self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), over, (0, 0));

@@ -281,6 +281,11 @@ pub struct Bot {
     /// Its own look as the server last said (`ToClient::Looks`, ADR 0212), and how many others its last `Near` held.
     pub look: Option<String>,
     pub near: usize,
+    /// What the machine it looks at reads (`ToClient::Gauge`) and why it stands still (`ToClient::Needs`).
+    pub gauge: Option<engine::cooling::Gauge>,
+    pub needs: Option<(engine::factory::Why, u16)>,
+    /// How full each pipe is, percent, and its heat, C, as last sent (`ToClient::Pipes`).
+    pub pipes: std::collections::HashMap<engine::world::Block, (u8, i16)>,
     /// The last reading of the cable it looks at (`ToClient::Cable`, ADR 0443): flow, limit, loss, W, and heat percent.
     cable: Option<(f32, f32, f32, u8)>,
     /// Head turn speed, radians a second (None: at once, a script's); `look` waits until it looks there.
@@ -336,7 +341,7 @@ impl Bot {
     /// A bot sharing its world's bodies with the others of `shared` (one driver's bots)
     pub fn sharing(name: &str, link: Link<ToServer, ToClient>, shared: &Shared) -> Bot {
         link.send(ToServer::hello(name.to_string()));
-        Bot { name: name.into(), cuts: Default::default(), designs: Vec::new(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, piles: Default::default(), refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, crouch: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20), core: 370, died: None, marks: (None, None), journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0, cable: None, turn: None, face: (DVec3::ZERO, 0.0), aim: None }
+        Bot { name: name.into(), cuts: Default::default(), designs: Vec::new(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, piles: Default::default(), refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, crouch: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20), core: 370, died: None, marks: (None, None), journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0, gauge: None, needs: None, pipes: Default::default(), cable: None, turn: None, face: (DVec3::ZERO, 0.0), aim: None }
     }
 
     /// The tick `s` seconds of the server's time from now.
@@ -526,6 +531,9 @@ impl Bot {
                 }
                 Recv::Msg(ToClient::Sky { .. } | ToClient::Events(_) | ToClient::Layers(_)) => {}
                 Recv::Msg(ToClient::Near(v)) => self.near = v.len(),
+                Recv::Msg(ToClient::Pipes(v)) => self.pipes.extend(v.into_iter().map(|p| (p.0, (p.1, p.4)))),
+                Recv::Msg(ToClient::Gauge { gauge, .. }) => self.gauge = Some(gauge),
+                Recv::Msg(ToClient::Needs { why, .. }) => self.needs = why,
                 Recv::Msg(ToClient::Looks(v)) => self.look = v.into_iter().find(|l| l.0 == self.id).map(|l| l.1),
                 Recv::Msg(ToClient::Furnace { at, f }) => self.furnace = Some((at, f)),
                 // `say /playmode spectator` (ADR 0202): the server's word on it, in the report
@@ -543,7 +551,7 @@ impl Bot {
                 // radiation's dose and the storms (Luna features 5, 6): nothing a bot reports yet
                 Recv::Msg(ToClient::Radiation { .. } | ToClient::DevHot(_)) => {}
                 // shafts turning (the first machines): nothing a bot sees
-                Recv::Msg(ToClient::Turning(_) | ToClient::Drone(_) | ToClient::Drones(_) | ToClient::Avatar(_) | ToClient::Rovers { .. } | ToClient::Belts { .. } | ToClient::Robots { .. } | ToClient::Plan(_) | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_) | ToClient::Drill { .. } | ToClient::Findings(_) | ToClient::Screen { .. } | ToClient::Gauge { .. } | ToClient::Needs { .. } | ToClient::Dials { .. } | ToClient::Alarm(_)) => {}
+                Recv::Msg(ToClient::Turning(_) | ToClient::Drone(_) | ToClient::Drones(_) | ToClient::Avatar(_) | ToClient::Rovers { .. } | ToClient::Belts { .. } | ToClient::Robots { .. } | ToClient::Plan(_) | ToClient::Carts { .. } | ToClient::Boilers(_) | ToClient::Drill { .. } | ToClient::Findings(_) | ToClient::Screen { .. } | ToClient::Dials { .. } | ToClient::Alarm(_)) => {}
                 // the looked-at cable's reading (ADR 0443), for the next report
                 Recv::Msg(ToClient::Cable { flow, limit, loss, heat, .. }) => self.cable = Some((flow, limit, loss, heat)),
                 Recv::Msg(ToClient::Prospect { reach, finds, .. }) => {
