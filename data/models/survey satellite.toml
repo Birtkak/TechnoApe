@@ -1,6 +1,6 @@
-# survey satellite (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
-# the bus with a gravity boom under it
-colours = ["hematite"]
+# survey satellite (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a gold foil box with a long boom, a red weight at its end
+colours = []
 item = 0.4
 
 [[part]]
@@ -9,31 +9,121 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [11.0, 6.0, 11.0]
-size = [10, 10, 10]
+at = [11.0, 4.0, 11.0]
+size = [10, 12, 10]
+uv = [16, 0]
+
+[[part.boxes]]
+at = [14.0, 0.0, 13.0]
+size = [4, 2, 6]
+uv = [176, 0]
+
+[[part.boxes]]
+at = [13.0, 0.0, 14.0]
+size = [1, 2, 4]
+uv = [212, 0]
+
+[[part.boxes]]
+at = [18.0, 0.0, 14.0]
+size = [1, 2, 4]
+uv = [222, 0]
+
+[[part.boxes]]
+at = [15.0, 2.0, 14.0]
+size = [2, 2, 4]
+uv = [232, 0]
+
+[[part.boxes]]
+at = [14.0, 2.0, 15.0]
+size = [1, 2, 2]
+uv = [42, 23]
+
+[[part.boxes]]
+at = [17.0, 2.0, 15.0]
+size = [1, 2, 2]
+uv = [48, 23]
+
+[[part.boxes]]
+at = [-2.0, 9.0, 12.0]
+size = [11, 1, 8]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [9.0, 9.0, 15.0]
+size = [2, 1, 2]
+uv = [78, 23]
+
+[[part.boxes]]
+at = [23.0, 9.0, 12.0]
+size = [11, 1, 8]
+uv = [114, 0]
+
+[[part.boxes]]
+at = [21.0, 9.0, 15.0]
+size = [2, 1, 2]
+uv = [86, 23]
+
+[[part.boxes]]
+at = [14.0, 36.0, 12.0]
+size = [3, 4, 7]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [14.0, 35.0, 13.0]
+size = [3, 1, 5]
+uv = [0, 23]
+
+[[part.boxes]]
+at = [13.0, 36.0, 13.0]
+size = [1, 4, 5]
+uv = [152, 0]
+
+[[part.boxes]]
+at = [17.0, 36.0, 13.0]
+size = [1, 4, 5]
+uv = [164, 0]
+
+[[part.boxes]]
+at = [14.0, 40.0, 13.0]
+size = [3, 1, 5]
+uv = [16, 23]
+
+[[part.boxes]]
+at = [14.0, 16.0, 14.0]
+size = [4, 19, 4]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [10.0, 15.1, 10.0]
-size = [12, 1, 12]
-uv = [40, 0]
+at = [13.0, 35.0, 14.0]
+size = [1, 1, 3]
+uv = [54, 23]
 
 [[part.boxes]]
-at = [2.0, 10.5, 12.0]
-size = [9, 1, 8]
-uv = [88, 0]
+at = [17.0, 35.0, 14.0]
+size = [1, 1, 4]
+uv = [32, 23]
 
 [[part.boxes]]
-at = [21.0, 10.5, 12.0]
-size = [9, 1, 8]
-uv = [88, 0]
+at = [12.0, 36.0, 14.0]
+size = [1, 4, 3]
+uv = [196, 0]
 
 [[part.boxes]]
-at = [15.0, 0.0, 15.0]
-size = [2, 6, 2]
-uv = [122, 0]
+at = [18.0, 36.0, 14.0]
+size = [1, 4, 3]
+uv = [204, 0]
 
 [[part.boxes]]
-at = [13.0, 0.1, 13.0]
-size = [6, 2, 6]
-uv = [130, 0]
+at = [13.0, 40.0, 14.0]
+size = [1, 1, 3]
+uv = [62, 23]
+
+[[part.boxes]]
+at = [17.0, 40.0, 14.0]
+size = [1, 1, 3]
+uv = [70, 23]
+
+[[part.boxes]]
+at = [15.0, 41.0, 15.0]
+size = [1, 1, 1]
+uv = [94, 23]

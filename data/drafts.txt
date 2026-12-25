@@ -2234,3 +2234,10 @@ data/models/sleeping pod.toml
 data/models/sleeping pod.png
 data/models/garden bed.toml
 data/models/garden bed.png
+data/models/date palm sapling.png
+data/models/apple tree sapling.png
+data/models/cherry tree sapling.png
+data/models/orange tree sapling.png
+data/models/mango tree sapling.png
+data/models/banana plant sapling.png
+data/models/storm suit.png

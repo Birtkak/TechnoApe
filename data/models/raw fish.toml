@@ -1,7 +1,7 @@
-# A draft raw fish (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a fish lying on its side, silver flank, tail fin).
-colours = ["clay"]
-item = 0.4
+# raw fish (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a green-backed fish on its side
+colours = []
+item = 0.465
 
 [[part]]
 name = "body"
@@ -9,26 +9,91 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [5.0, 0.0, 12.0]
-size = [15, 4, 8]
+at = [4.0, 0.0, 16.0]
+size = [17, 4, 1]
+uv = [14, 0]
+
+[[part.boxes]]
+at = [5.0, 0.0, 15.0]
+size = [16, 4, 1]
+uv = [50, 0]
+
+[[part.boxes]]
+at = [5.0, 0.0, 17.0]
+size = [16, 4, 1]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [6.0, 0.0, 14.0]
+size = [13, 3, 1]
+uv = [118, 0]
+
+[[part.boxes]]
+at = [6.0, 0.0, 18.0]
+size = [13, 3, 1]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [8.0, 0.0, 13.0]
+size = [10, 3, 1]
+uv = [174, 0]
+
+[[part.boxes]]
+at = [8.0, 0.0, 19.0]
+size = [10, 3, 1]
+uv = [196, 0]
+
+[[part.boxes]]
+at = [11.0, 0.0, 12.0]
+size = [5, 1, 1]
+uv = [218, 0]
+
+[[part.boxes]]
+at = [12.0, 0.0, 20.0]
+size = [4, 1, 1]
+uv = [230, 0]
+
+[[part.boxes]]
+at = [21.0, 0.0, 14.0]
+size = [2, 1, 5]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [3.0, 0.5, 13.0]
-size = [2, 3, 6]
-uv = [46, 0]
+at = [22.0, 0.0, 13.0]
+size = [4, 1, 1]
+uv = [240, 0]
 
 [[part.boxes]]
-at = [20.0, 0.5, 14.0]
-size = [4, 3, 4]
-uv = [0, 12]
+at = [22.0, 0.0, 19.0]
+size = [4, 1, 1]
+uv = [0, 6]
 
 [[part.boxes]]
-at = [24.0, 1.5, 12.0]
-size = [6, 0, 8]
-uv = [16, 12]
+at = [23.0, 0.0, 12.0]
+size = [3, 1, 1]
+uv = [10, 6]
 
 [[part.boxes]]
-at = [9.0, 2.0, 8.0]
-size = [8, 0, 4]
-uv = [0, 20]
+at = [23.0, 0.0, 14.0]
+size = [2, 1, 1]
+uv = [18, 6]
+
+[[part.boxes]]
+at = [23.0, 0.0, 18.0]
+size = [2, 1, 1]
+uv = [24, 6]
+
+[[part.boxes]]
+at = [23.0, 0.0, 20.0]
+size = [3, 1, 1]
+uv = [30, 6]
+
+[[part.boxes]]
+at = [24.0, 0.0, 11.0]
+size = [2, 1, 1]
+uv = [38, 6]
+
+[[part.boxes]]
+at = [24.0, 0.0, 21.0]
+size = [2, 1, 1]
+uv = [44, 6]

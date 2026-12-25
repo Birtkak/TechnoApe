@@ -1,7 +1,7 @@
-# A draft bismuth ingot (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a pinkish cast bar, narrower on top).
-colours = ["cassiterite"]
-item = 0.4
+# bismuth ingot (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# square stairs of bismuth crystal that shimmer from gold to blue
+colours = []
+item = 0.339
 
 [[part]]
 name = "body"
@@ -9,11 +9,169 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 0.0, 13.0]
-size = [12, 4, 6]
+at = [8.0, 0.0, 10.0]
+size = [13, 1, 13]
+turn = [0, 8, 0]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [11.0, 4.0, 14.0]
-size = [10, 1, 4]
-uv = [36, 0]
+at = [9.0, 1.0, 11.0]
+size = [11, 2, 11]
+turn = [0, 8, 0]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [10.0, 3.0, 12.0]
+size = [9, 2, 9]
+turn = [0, 8, 0]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [10.582, 5.0, 13.029]
+size = [7, 3, 1]
+turn = [0, 8, 0]
+uv = [124, 14]
+
+[[part.boxes]]
+at = [10.722, 5.0, 14.019]
+size = [7, 2, 1]
+turn = [0, 8, 0]
+uv = [170, 14]
+
+[[part.boxes]]
+at = [11.099, 7.0, 14.413]
+size = [1, 1, 6]
+turn = [0, 8, 0]
+uv = [162, 0]
+
+[[part.boxes]]
+at = [17.04, 7.0, 13.578]
+size = [1, 1, 6]
+turn = [0, 8, 0]
+uv = [176, 0]
+
+[[part.boxes]]
+at = [10.861, 5.0, 15.01]
+size = [7, 1, 1]
+turn = [0, 8, 0]
+uv = [196, 14]
+
+[[part.boxes]]
+at = [11.164, 6.0, 15.338]
+size = [2, 1, 5]
+turn = [0, 8, 0]
+uv = [236, 0]
+
+[[part.boxes]]
+at = [16.115, 6.0, 14.642]
+size = [2, 1, 5]
+turn = [0, 8, 0]
+uv = [0, 14]
+
+[[part.boxes]]
+at = [11.228, 5.0, 16.264]
+size = [3, 1, 4]
+turn = [0, 8, 0]
+uv = [76, 14]
+
+[[part.boxes]]
+at = [15.189, 5.0, 15.707]
+size = [3, 1, 4]
+turn = [0, 8, 0]
+uv = [90, 14]
+
+[[part.boxes]]
+at = [14.278, 5.0, 16.981]
+size = [1, 1, 3]
+turn = [0, 8, 0]
+uv = [140, 14]
+
+[[part.boxes]]
+at = [13.348, 6.0, 17.976]
+size = [3, 1, 2]
+turn = [0, 8, 0]
+uv = [186, 14]
+
+[[part.boxes]]
+at = [12.418, 7.0, 18.971]
+size = [5, 1, 1]
+turn = [0, 8, 0]
+uv = [212, 14]
+
+[[part.boxes]]
+at = [18.0, 0.0, 10.0]
+size = [7, 1, 8]
+turn = [0, 30, 0]
+uv = [132, 0]
+
+[[part.boxes]]
+at = [18.0, 1.0, 11.0]
+size = [7, 1, 6]
+turn = [0, 30, 0]
+uv = [190, 0]
+
+[[part.boxes]]
+at = [17.75, 2.0, 11.335]
+size = [5, 3, 1]
+turn = [0, 30, 0]
+uv = [148, 14]
+
+[[part.boxes]]
+at = [19.25, 2.0, 11.933]
+size = [5, 2, 5]
+turn = [0, 30, 0]
+uv = [216, 0]
+
+[[part.boxes]]
+at = [19.518, 4.0, 12.933]
+size = [1, 1, 5]
+turn = [0, 30, 0]
+uv = [14, 14]
+
+[[part.boxes]]
+at = [22.982, 4.0, 10.933]
+size = [1, 1, 5]
+turn = [0, 30, 0]
+uv = [26, 14]
+
+[[part.boxes]]
+at = [21.25, 4.0, 15.665]
+size = [3, 1, 1]
+turn = [0, 30, 0]
+uv = [224, 14]
+
+[[part.boxes]]
+at = [9.0, 0.0, 9.0]
+size = [6, 1, 5]
+turn = [0, -12, 0]
+uv = [38, 14]
+
+[[part.boxes]]
+at = [10.416, 1.0, 9.044]
+size = [4, 3, 1]
+turn = [0, -12, 0]
+uv = [160, 14]
+
+[[part.boxes]]
+at = [9.896, 1.0, 9.989]
+size = [4, 2, 4]
+turn = [0, -12, 0]
+uv = [60, 14]
+
+[[part.boxes]]
+at = [9.929, 3.0, 9.677]
+size = [1, 1, 4]
+turn = [0, -12, 0]
+uv = [104, 14]
+
+[[part.boxes]]
+at = [12.863, 3.0, 10.301]
+size = [1, 1, 4]
+turn = [0, -12, 0]
+uv = [114, 14]
+
+[[part.boxes]]
+at = [10.584, 3.0, 12.956]
+size = [2, 1, 1]
+turn = [0, -12, 0]
+uv = [232, 14]

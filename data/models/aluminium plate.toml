@@ -1,7 +1,7 @@
-# A draft aluminium plate (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a beaten plate, its corners off).
-colours = ["tin"]
-item = 0.4
+# aluminium plate (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a white ribbed sheet
+colours = []
+item = 0.307
 
 [[part]]
 name = "body"
@@ -9,11 +9,36 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [7.0, 0.0, 10.0]
-size = [18, 1, 12]
+at = [4.0, 0.0, 7.0]
+size = [24, 1, 18]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [8.0, 0.1, 9.0]
-size = [16, 1, 14]
-uv = [0, 13]
+at = [5.0, 1.0, 7.0]
+size = [2, 1, 18]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [9.0, 1.0, 7.0]
+size = [2, 1, 18]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [13.0, 1.0, 7.0]
+size = [2, 1, 18]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [17.0, 1.0, 7.0]
+size = [2, 1, 18]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [21.0, 1.0, 7.0]
+size = [2, 1, 18]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [25.0, 1.0, 7.0]
+size = [2, 1, 18]
+uv = [84, 0]

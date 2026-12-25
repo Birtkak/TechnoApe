@@ -1,6 +1,6 @@
-# A draft iron pebble (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a rounded stone in red and grey beds).
-colours = ["hematite"]
+# iron pebble (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a lump of kidney ore, rust red, its broken end metal grey
+colours = []
 item = 0.4
 
 [[part]]
@@ -9,13 +9,109 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [8.5, 0.0, 10.0]
-size = [15, 4, 12]
-turn = [0.0, 15.0, 0.0]
+at = [9.0, 0.0, 13.0]
+size = [10, 2, 6]
+turn = [0, 60, 0]
+uv = [0, 14]
+
+[[part.boxes]]
+at = [11.0, 0.017, 11.0]
+size = [6, 2, 10]
+turn = [0, 60, 0]
+uv = [58, 0]
+
+[[part.boxes]]
+at = [9.0, 0.034, 13.0]
+size = [10, 4, 6]
+turn = [0, 60, 0]
+uv = [138, 0]
+
+[[part.boxes]]
+at = [11.0, 0.051, 11.0]
+size = [6, 4, 10]
+turn = [0, 60, 0]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [10.0, 4.5, 11.5]
-size = [12, 3, 9]
-turn = [0.0, 15.0, 0.0]
-uv = [0, 16]
+at = [10.433, 0.068, 13.75]
+size = [8, 6, 5]
+turn = [0, 60, 0]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [11.75, 0.085, 11.567]
+size = [5, 6, 8]
+turn = [0, 60, 0]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [15.321, 0.102, 15.883]
+size = [8, 2, 5]
+turn = [0, 40, 0]
+uv = [68, 14]
+
+[[part.boxes]]
+at = [16.117, 0.119, 14.321]
+size = [5, 2, 8]
+turn = [0, 40, 0]
+uv = [170, 0]
+
+[[part.boxes]]
+at = [15.883, 0.136, 15.679]
+size = [7, 5, 4]
+turn = [0, 40, 0]
+uv = [216, 0]
+
+[[part.boxes]]
+at = [16.679, 0.153, 14.117]
+size = [4, 5, 7]
+turn = [0, 40, 0]
+uv = [90, 0]
+
+[[part.boxes]]
+at = [15.234, 0.17, 10.842]
+size = [7, 2, 4]
+turn = [0, 40, 0]
+uv = [128, 14]
+
+[[part.boxes]]
+at = [16.351, 0.0, 10.164]
+size = [4, 2, 6]
+turn = [0, 40, 0]
+uv = [32, 14]
+
+[[part.boxes]]
+at = [15.029, 0.017, 11.281]
+size = [6, 4, 3]
+turn = [0, 40, 0]
+uv = [94, 14]
+
+[[part.boxes]]
+at = [16.351, 0.034, 10.164]
+size = [4, 4, 6]
+turn = [0, 40, 0]
+uv = [196, 0]
+
+[[part.boxes]]
+at = [9.562, 0.051, 9.796]
+size = [5, 2, 3]
+turn = [0, 40, 0]
+uv = [166, 14]
+
+[[part.boxes]]
+at = [10.438, 0.068, 10.204]
+size = [3, 2, 5]
+turn = [0, 40, 0]
+uv = [112, 14]
+
+[[part.boxes]]
+at = [9.562, 0.085, 9.796]
+size = [5, 3, 3]
+turn = [0, 40, 0]
+uv = [150, 14]
+
+[[part.boxes]]
+at = [10.438, 0.102, 10.204]
+size = [3, 3, 5]
+turn = [0, 40, 0]
+uv = [52, 14]

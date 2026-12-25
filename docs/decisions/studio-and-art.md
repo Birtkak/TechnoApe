@@ -588,6 +588,23 @@ area shows it, laid four a row in one sheet. The shown creature's painting now g
 (a painted model drew nothing in the Fauna view before). A shot waits 180 s for the game's renderer (the water
 shader took about 100 s to build on 2026-11-27, lane D's to fix). The boar and the deer get a shin under each leg,
 folding at the knee as the ape's do (`knees` in their rows); the hare's 4 px legs stay whole.
+## Items, saplings and the first animals are told apart by their shape
+
+[draft, 2026-12-25] The developer: "improve all outdated or unclear look in the game. We've got enough of a baseline now to compare what's good and
+what not". Of 899 models the blocks, machines, tools, armour and ships held up; the finds, ingots, plates, powders, parts, food, saplings, suits and
+satellites were one shape in many colours, or a box with a picture on it. Claude's picks, for the developer to judge:
+
+- **One shape a thing.** Two items that lie side by side in a pack differ in outline first, colour second: lead is a pig with two humps, bismuth a
+  stepped crystal, titanium a hip roof; powders lie in what they are kept in (pan, sack, jar, drum); fuels in cans of a colour each; every satellite
+  carries the tool it is named for; every suit has its own head and shoulders.
+- **Read at 40 px.** An item's picture is 40 px, seen from above at an angle when it is wider than tall and straight from the front when not, so an
+  item is made to face +z and, where it can, wider than tall.
+- `tools/item-models.py` carves them from cubes of a pixel (32 a metre; the item's `item` sets its size in the world) and lays the cubes together to
+  as few boxes as it can; `tools/paint_animals.py` now draws the boar, deer, hare, wolf, snake and fish too. A model belongs to one tool: what these
+  draw is gone from `box-models.py` and `paint_plants.py`.
+- **The snake** has eight lengths (four before); its wave runs down however many there are.
+- What an item is, weighs, costs or does is as it was; so are the animals' rows in `data/creatures.toml` and the saves.
+
 ## No longer holds
 
 - 0052's Structures page and 0153's Maps page (graph, previews, Use, Export, starters, variations): removed (0536).

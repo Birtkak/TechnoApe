@@ -1,7 +1,7 @@
-# A draft cobalt (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a blue-grey bar).
-colours = ["iron"]
-item = 0.5
+# cobalt (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# broken plates of a blue grey metal
+colours = []
+item = 0.6
 
 [[part]]
 name = "body"
@@ -9,11 +9,49 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [8.0, 0.0, 12.0]
-size = [16, 3, 8]
+at = [9.0, -0.4, 9.0]
+size = [9, 6, 7]
+turn = [-19.943, 57.402, -16.784]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [9.0, -1.4, 9.0]
+size = [7, 8, 8]
+turn = [-0.416, 94.518, -23.512]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [9.0, 3.0, 13.0]
-size = [14, 2, 6]
-uv = [48, 0]
+at = [16.0, 0.0, 13.0]
+size = [9, 6, 7]
+turn = [8.251, 28.575, 21.625]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [16.0, -1.0, 13.0]
+size = [7, 8, 8]
+turn = [-3.157, 70.694, 34.291]
+uv = [30, 0]
+
+[[part.boxes]]
+at = [9.0, 0.0, 17.0]
+size = [8, 6, 6]
+turn = [-21.834, 80.898, 16.675]
+uv = [180, 0]
+
+[[part.boxes]]
+at = [10.0, -1.0, 16.0]
+size = [6, 7, 8]
+turn = [-36.637, 121.731, 34.314]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [13.0, 3.4, 13.0]
+size = [8, 6, 6]
+turn = [-1.017, 21.395, -4.296]
+uv = [208, 0]
+
+[[part.boxes]]
+at = [14.0, 2.4, 12.0]
+size = [6, 7, 8]
+turn = [12.057, 58.105, -0.399]
+uv = [88, 0]

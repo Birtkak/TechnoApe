@@ -1,6 +1,6 @@
-# A draft oak sapling (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a oak sapling: a thin stem, crossed sprigs of its leaves).
-colours = ["grass"]
+# oak sapling (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a sturdy stem under a round dark crown
+colours = []
 
 [[part]]
 name = "body"
@@ -8,23 +8,491 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [15.5, 0.0, 15.5]
-size = [1, 9, 1]
+at = [9.0, 9.0, 17.0]
+size = [8, 1, 2]
+uv = [68, 10]
+
+[[part.boxes]]
+at = [9.0, 11.0, 17.0]
+size = [14, 3, 1]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [9.0, 10.0, 18.0]
+size = [13, 2, 1]
+uv = [88, 10]
+
+[[part.boxes]]
+at = [9.0, 10.0, 19.0]
+size = [13, 1, 1]
+uv = [92, 14]
+
+[[part.boxes]]
+at = [10.0, 12.0, 15.0]
+size = [12, 2, 2]
+uv = [146, 0]
+
+[[part.boxes]]
+at = [10.0, 8.0, 16.0]
+size = [2, 4, 1]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [10.0, 14.0, 16.0]
+size = [12, 2, 3]
+uv = [18, 0]
+
+[[part.boxes]]
+at = [10.0, 8.0, 17.0]
+size = [6, 1, 1]
+uv = [120, 14]
+
+[[part.boxes]]
+at = [10.0, 10.0, 17.0]
+size = [12, 1, 1]
+uv = [134, 14]
+
+[[part.boxes]]
+at = [10.0, 12.0, 18.0]
+size = [13, 2, 1]
+uv = [116, 10]
+
+[[part.boxes]]
+at = [10.0, 9.0, 19.0]
+size = [7, 1, 1]
+uv = [160, 14]
+
+[[part.boxes]]
+at = [10.0, 11.0, 19.0]
+size = [13, 1, 1]
+uv = [176, 14]
+
+[[part.boxes]]
+at = [10.0, 10.0, 20.0]
+size = [9, 1, 1]
+uv = [204, 14]
+
+[[part.boxes]]
+at = [11.0, 11.0, 14.0]
+size = [11, 4, 1]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [11.0, 9.0, 15.0]
+size = [3, 3, 1]
+uv = [174, 0]
+
+[[part.boxes]]
+at = [11.0, 14.0, 15.0]
+size = [11, 1, 1]
+uv = [224, 14]
+
+[[part.boxes]]
+at = [11.0, 7.0, 17.0]
+size = [3, 1, 2]
+uv = [144, 10]
+
+[[part.boxes]]
+at = [11.0, 16.0, 17.0]
+size = [7, 1, 1]
+uv = [0, 17]
+
+[[part.boxes]]
+at = [11.0, 8.0, 18.0]
+size = [5, 1, 2]
+uv = [154, 10]
+
+[[part.boxes]]
+at = [11.0, 12.0, 19.0]
+size = [12, 3, 1]
+uv = [182, 0]
+
+[[part.boxes]]
+at = [11.0, 9.0, 20.0]
+size = [6, 1, 1]
+uv = [16, 17]
+
+[[part.boxes]]
+at = [11.0, 11.0, 20.0]
+size = [9, 1, 1]
+uv = [30, 17]
+
+[[part.boxes]]
+at = [12.0, 12.0, 11.0]
+size = [7, 2, 3]
+uv = [72, 0]
+
+[[part.boxes]]
+at = [12.0, 11.0, 13.0]
+size = [12, 1, 1]
+uv = [50, 17]
+
+[[part.boxes]]
+at = [12.0, 10.0, 14.0]
+size = [1, 1, 1]
+uv = [76, 17]
+
+[[part.boxes]]
+at = [12.0, 15.0, 15.0]
+size = [9, 1, 1]
+uv = [80, 17]
+
+[[part.boxes]]
+at = [12.0, 9.0, 16.0]
+size = [5, 3, 1]
+uv = [208, 0]
+
+[[part.boxes]]
+at = [12.0, 16.0, 16.0]
+size = [4, 1, 1]
+uv = [100, 17]
+
+[[part.boxes]]
+at = [12.0, 16.0, 18.0]
+size = [5, 1, 1]
+uv = [110, 17]
+
+[[part.boxes]]
+at = [12.0, 15.0, 19.0]
+size = [6, 1, 2]
+uv = [168, 10]
+
+[[part.boxes]]
+at = [12.0, 8.0, 20.0]
+size = [3, 1, 1]
+uv = [122, 17]
+
+[[part.boxes]]
+at = [12.0, 12.0, 20.0]
+size = [3, 3, 1]
+uv = [220, 0]
+
+[[part.boxes]]
+at = [12.0, 10.0, 21.0]
+size = [2, 3, 1]
+uv = [228, 0]
+
+[[part.boxes]]
+at = [13.0, 13.0, 10.0]
+size = [4, 1, 1]
+uv = [130, 17]
+
+[[part.boxes]]
+at = [13.0, 11.0, 11.0]
+size = [11, 1, 1]
+uv = [140, 17]
+
+[[part.boxes]]
+at = [13.0, 14.0, 11.0]
+size = [5, 2, 3]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [13.0, 10.0, 12.0]
+size = [11, 1, 2]
+uv = [184, 10]
+
+[[part.boxes]]
+at = [13.0, 15.0, 14.0]
+size = [8, 1, 1]
+uv = [164, 17]
+
+[[part.boxes]]
+at = [13.0, 16.0, 19.0]
+size = [5, 1, 1]
+uv = [182, 17]
+
+[[part.boxes]]
+at = [13.0, 13.0, 21.0]
+size = [6, 2, 1]
+uv = [210, 10]
+
+[[part.boxes]]
+at = [13.0, 12.0, 22.0]
+size = [1, 1, 1]
+uv = [194, 17]
+
+[[part.boxes]]
+at = [14.0, 11.0, 10.0]
+size = [3, 1, 1]
+uv = [198, 17]
+
+[[part.boxes]]
+at = [14.0, 14.0, 10.0]
+size = [3, 1, 1]
+uv = [206, 17]
+
+[[part.boxes]]
+at = [14.0, 10.0, 11.0]
+size = [5, 1, 1]
+uv = [214, 17]
+
+[[part.boxes]]
+at = [14.0, 11.0, 12.0]
+size = [10, 1, 1]
+uv = [226, 17]
+
+[[part.boxes]]
+at = [14.0, 10.0, 14.0]
+size = [9, 1, 2]
+uv = [224, 10]
+
+[[part.boxes]]
+at = [14.0, 11.0, 15.0]
+size = [9, 1, 1]
+uv = [0, 19]
+
+[[part.boxes]]
+at = [14.0, 8.0, 16.0]
+size = [3, 1, 1]
+uv = [20, 19]
+
+[[part.boxes]]
+at = [14.0, 17.0, 17.0]
+size = [2, 1, 3]
+uv = [234, 0]
+
+[[part.boxes]]
+at = [14.0, 16.0, 20.0]
+size = [2, 1, 1]
+uv = [28, 19]
+
+[[part.boxes]]
+at = [14.0, 12.0, 21.0]
+size = [1, 1, 1]
+uv = [34, 19]
+
+[[part.boxes]]
+at = [14.0, 15.0, 21.0]
+size = [3, 1, 1]
+uv = [38, 19]
+
+[[part.boxes]]
+at = [15.0, 10.0, 10.0]
+size = [1, 1, 1]
+uv = [76, 17]
+
+[[part.boxes]]
+at = [15.0, 12.0, 10.0]
+size = [2, 1, 1]
+uv = [46, 19]
+
+[[part.boxes]]
+at = [15.0, 15.0, 10.0]
+size = [1, 1, 1]
+uv = [52, 19]
+
+[[part.boxes]]
+at = [15.0, 16.0, 11.0]
+size = [1, 1, 1]
+uv = [56, 19]
+
+[[part.boxes]]
+at = [15.0, 9.0, 13.0]
+size = [6, 1, 3]
+uv = [0, 10]
+
+[[part.boxes]]
+at = [15.0, 16.0, 13.0]
+size = [5, 1, 3]
+uv = [18, 10]
+
+[[part.boxes]]
+at = [15.0, 0.0, 15.0]
+size = [2, 9, 1]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [9.0, 3.0, 16.0]
-size = [14, 16, 0]
-uv = [4, 0]
+at = [15.0, 0.0, 16.0]
+size = [2, 8, 1]
+uv = [6, 0]
 
 [[part.boxes]]
-at = [9.0, 3.0, 16.0]
-size = [14, 16, 0]
-turn = [0.0, 60.0, 0.0]
-uv = [32, 0]
+at = [15.0, 13.0, 20.0]
+size = [5, 2, 1]
+uv = [0, 14]
 
 [[part.boxes]]
-at = [9.0, 3.0, 16.0]
-size = [14, 16, 0]
-turn = [0.0, 120.0, 0.0]
-uv = [0, 16]
+at = [15.0, 17.0, 20.0]
+size = [1, 1, 1]
+uv = [60, 19]
+
+[[part.boxes]]
+at = [15.0, 16.0, 21.0]
+size = [1, 1, 1]
+uv = [64, 19]
+
+[[part.boxes]]
+at = [16.0, 9.0, 12.0]
+size = [7, 1, 1]
+uv = [68, 19]
+
+[[part.boxes]]
+at = [16.0, 12.0, 20.0]
+size = [2, 1, 2]
+uv = [12, 14]
+
+[[part.boxes]]
+at = [16.0, 10.0, 21.0]
+size = [2, 2, 1]
+uv = [20, 14]
+
+[[part.boxes]]
+at = [17.0, 16.0, 12.0]
+size = [2, 1, 1]
+uv = [84, 19]
+
+[[part.boxes]]
+at = [17.0, 8.0, 13.0]
+size = [4, 1, 3]
+uv = [34, 10]
+
+[[part.boxes]]
+at = [17.0, 17.0, 13.0]
+size = [1, 1, 3]
+uv = [48, 10]
+
+[[part.boxes]]
+at = [17.0, 10.0, 16.0]
+size = [6, 2, 1]
+uv = [26, 14]
+
+[[part.boxes]]
+at = [17.0, 16.0, 16.0]
+size = [3, 1, 1]
+uv = [90, 19]
+
+[[part.boxes]]
+at = [17.0, 9.0, 18.0]
+size = [1, 1, 1]
+uv = [98, 19]
+
+[[part.boxes]]
+at = [17.0, 11.0, 22.0]
+size = [1, 3, 1]
+uv = [56, 10]
+
+[[part.boxes]]
+at = [18.0, 14.0, 11.0]
+size = [1, 1, 3]
+uv = [60, 10]
+
+[[part.boxes]]
+at = [18.0, 15.0, 12.0]
+size = [3, 1, 2]
+uv = [40, 14]
+
+[[part.boxes]]
+at = [18.0, 17.0, 13.0]
+size = [1, 1, 2]
+uv = [50, 14]
+
+[[part.boxes]]
+at = [18.0, 9.0, 16.0]
+size = [4, 1, 1]
+uv = [102, 19]
+
+[[part.boxes]]
+at = [18.0, 15.0, 19.0]
+size = [2, 1, 1]
+uv = [112, 19]
+
+[[part.boxes]]
+at = [18.0, 12.0, 20.0]
+size = [4, 1, 1]
+uv = [118, 19]
+
+[[part.boxes]]
+at = [18.0, 11.0, 21.0]
+size = [1, 1, 1]
+uv = [128, 19]
+
+[[part.boxes]]
+at = [18.0, 12.0, 22.0]
+size = [1, 2, 1]
+uv = [56, 14]
+
+[[part.boxes]]
+at = [19.0, 8.0, 12.0]
+size = [2, 1, 1]
+uv = [132, 19]
+
+[[part.boxes]]
+at = [19.0, 12.0, 12.0]
+size = [2, 3, 2]
+uv = [108, 0]
+
+[[part.boxes]]
+at = [20.0, 9.0, 11.0]
+size = [3, 1, 1]
+uv = [138, 19]
+
+[[part.boxes]]
+at = [20.0, 12.0, 11.0]
+size = [3, 1, 1]
+uv = [146, 19]
+
+[[part.boxes]]
+at = [20.0, 16.0, 14.0]
+size = [1, 1, 2]
+uv = [60, 14]
+
+[[part.boxes]]
+at = [21.0, 10.0, 10.0]
+size = [1, 2, 1]
+uv = [66, 14]
+
+[[part.boxes]]
+at = [21.0, 10.0, 11.0]
+size = [3, 1, 1]
+uv = [154, 19]
+
+[[part.boxes]]
+at = [21.0, 12.0, 12.0]
+size = [2, 1, 2]
+uv = [70, 14]
+
+[[part.boxes]]
+at = [21.0, 9.0, 13.0]
+size = [2, 1, 1]
+uv = [162, 19]
+
+[[part.boxes]]
+at = [21.0, 13.0, 13.0]
+size = [1, 1, 1]
+uv = [168, 19]
+
+[[part.boxes]]
+at = [21.0, 9.0, 15.0]
+size = [1, 1, 1]
+uv = [172, 19]
+
+[[part.boxes]]
+at = [21.0, 11.0, 20.0]
+size = [1, 1, 1]
+uv = [176, 19]
+
+[[part.boxes]]
+at = [21.0, 13.0, 20.0]
+size = [1, 1, 1]
+uv = [180, 19]
+
+[[part.boxes]]
+at = [22.0, 9.0, 14.0]
+size = [1, 1, 1]
+uv = [176, 19]
+
+[[part.boxes]]
+at = [22.0, 11.0, 14.0]
+size = [1, 2, 1]
+uv = [78, 14]
+
+[[part.boxes]]
+at = [22.0, 12.0, 16.0]
+size = [1, 2, 1]
+uv = [82, 14]
+
+[[part.boxes]]
+at = [22.0, 14.0, 17.0]
+size = [1, 1, 2]
+uv = [86, 14]

@@ -1,4 +1,4 @@
-"""Draws the animals of data/models that came after the first five (goat to reef fish): painted boxes at 32 px a metre before
+"""Draws the animals of data/models (boar to reef fish): painted boxes at 32 px a metre before
 their row's `scale`, palette colours only, in the same way as the apes (paint_figures.py).
 
     python tools/paint_animals.py [name ...]      # no name: all
@@ -515,7 +515,188 @@ def reef_fish():
     return a
 
 
-KINDS = {"goat": goat, "bison": bison, "reindeer": reindeer, "fox": fox, "gazelle": gazelle, "zebra": zebra, "camel": camel, "tortoise": tortoise, "penguin": penguin, "frog": frog, "crab": crab, "gull": gull, "duck": duck, "robin": robin, "parrot": parrot, "heron": heron, "reef fish": reef_fish}
+def boar():
+    C, M, P = between((44, 32, 26), (146, 116, 88)), between((22, 17, 16), (92, 72, 58)), between((96, 58, 54), (206, 150, 134))
+    F, B = coat(C, 3.6, rough=1.4, clump=(1.8, 4.2), belly=M, under=7.6), coat(M, 2.6, rough=1.6, clump=(3.4, 1.6))
+    a = Beast()
+    a.part("body", "", (0, 9, 0))
+    a.box("body", 0, 6.4, -5, 11, 11, 16, F)
+    a.box("body", 0, 6, 5.4, 13, 14, 12, F)
+    a.box("body", 0, 18.6, 4.4, 5, 4, 12, B, turn=(8, 0, 0))
+    a.box("body", 0, 16.4, -5.4, 3, 3, 13, B, turn=(-7, 0, 0))
+    a.part("head", "body", (0, 13, 11))
+    a.box("head", 0, 8, 14, 10, 11, 8, F, turn=(8, 0, 0))
+    a.box("head", 0, 7, 19.4, 7, 8, 6, coat(C, 3.2, rough=1.2), turn=(10, 0, 0))
+    a.box("head", 0, 6.4, 23.6, 5, 5, 5, coat(C, 2.6), turn=(6, 0, 0))
+    a.box("head", 0, 6.4, 26.2, 6, 5, 2, flat(P, 3.6), marks={"+z": art(["      ", " n  n ", " n  n ", "      ", "      "], {"n": P[0]})})
+    eyes(a, "head", 4.8, 13.6, 17.4)
+    for s, m in SIDES:
+        a.box("head", m * 3.4, 5.6, 22.6, 2, 2, 2, flat(HORN, 5))
+        a.box("head", m * 4.2, 6.6, 23, 1, 4, 1, flat(WHITE, 4), turn=(12, 0, m * -14))
+    ears(a, "head", 4, 17.4, 11.6, 4, 5, 2, coat(M, 3.4), out=20, back=14)
+    a.legs(3.6, 6.4, -9, 9, 4.5, 4, 4, coat(M, 3.4), coat(M, 2.2), HOOF, thigh=(1, 2))
+    a.part("tail", "body", (0, 15, -13))
+    a.box("tail", 0, 9.6, -13.8, 1, 6, 1, F, turn=(10, 0, 0))
+    a.box("tail", 0, 7.6, -14.4, 2, 3, 2, B)
+    return a
+
+
+def deer():
+    C, N = between((74, 38, 20), (204, 128, 72)), between((140, 116, 92), (240, 226, 202))
+    F, W = coat(C, 4), coat(N, 4.4)
+    a = Beast()
+    a.part("body", "", (0, 20, 0))
+    a.box("body", 0, 18.6, 7, 10, 13, 12, coat(C, 4, belly=N, under=20.4))
+    a.box("body", 0, 19.6, -5, 9, 11, 16, coat(C, 4, belly=N, under=21))
+    a.box("body", 0, 21, -13, 7, 9, 2, lambda face, u, v, w, h, at, seed: BLACK[2] if face == "-z" and u in (0, w - 1) else W(face, u, v, w, h, at, seed))
+    a.part("neck", "body", (0, 28, 11))
+    a.box("neck", 0, 24.6, 14, 6, 15, 8, F, turn=(26, 0, 0))
+    a.box("neck", 0, 23.6, 16.2, 4, 9, 5, coat(C, 2.6, rough=1.5), turn=(16, 0, 0))
+    a.part("head", "neck", (0, 38, 17))
+    a.box("head", 0, 36, 19.6, 6, 7, 8, F)
+    a.box("head", 0, 35.6, 25, 4, 5, 6, coat(C, 4.6, belly=N, under=37.4), marks={"+z": art([" nn ", " nn ", "wwww", "wwww", "    "], {"n": EYE, "w": N[5]})})
+    eyes(a, "head", 2.9, 39.4, 21.4)
+    ears(a, "head", 4.8, 40.4, 17, 5, 3, 2, W, out=-24)
+    H = lambda k: flat(between((92, 66, 44), (214, 188, 150)), k)
+    for s, m in SIDES:
+        a.box("head", m * 2.2, 42, 18.4, 2, 7, 2, H(3), turn=(-20, 0, m * -24))
+        a.box("head", m * 5.4, 47, 15.6, 2, 9, 2, H(3.6), turn=(-8, 0, m * -30))
+        a.box("head", m * 7.8, 54.4, 15.4, 1, 6, 1, H(5.4), turn=(8, 0, m * 12))
+        a.box("head", m * 2.7, 43, 21.4, 1, 1, 6, H(5), turn=(-32, 0, 0))
+        a.box("head", m * 4.9, 48.8, 18.6, 1, 1, 6, H(5), turn=(-40, 0, 0))
+        a.box("head", m * 8.6, 53.4, 12.8, 1, 5, 1, H(5.4), turn=(-28, 0, m * -20))
+    a.legs(3.2, 9, -9, 20, 10, 3, 4, F, coat(C, 3), HOOF, thigh=(1, 3))
+    a.part("tail", "body", (0, 29, -13))
+    a.box("tail", 0, 24.4, -14.2, 3, 5, 1, W, turn=(10, 0, 0))
+    return a
+
+
+def hare():
+    C, N = between((74, 56, 42), (196, 162, 124)), between((150, 138, 124), (244, 238, 228))
+    F, W = coat(C, 3.8, rough=1.3, clump=(1.6, 2)), coat(N, 4.6)
+    a = Beast()
+    a.part("body", "", (0, 5, 0))
+    a.box("body", 0, 3, 2.4, 6, 7, 8, coat(C, 3.8, rough=1.3, clump=(1.6, 2), belly=N, under=4.6))
+    a.box("body", 0, 2.4, -4, 8, 9, 9, coat(C, 3.8, rough=1.3, clump=(1.6, 2), belly=N, under=4))
+    a.part("head", "body", (0, 9, 5.4))
+    a.box("head", 0, 8.4, 7.6, 5, 6, 6, F)
+    a.box("head", 0, 8, 10.8, 4, 4, 3, coat(C, 4.6, belly=N, under=10), marks={"+z": put(near((196, 120, 116)), (1, 1), (2, 1))})
+    eyes(a, "head", 2.4, 11, 8.8)
+    a.part("ears", "head", (0, 14, 5.8))
+    for s, m in SIDES:
+        a.box("ears", m * 1.5, 13.4, 5.8, 2, 10, 1, F, turn=(-14, 0, m * -7), marks={"+z": lambda u, v, w, h, m=m: C[0] if v < 2 else near((206, 146, 132)) if u == (0 if m > 0 else 1) else None, "-z": lambda u, v, w, h: C[0] if v < 2 else None})
+    for e, x, z, l in (("f", 1.7, 4, 3), ("b", 3, -4, 7)):
+        for s, m in SIDES:
+            leg = f"leg_{e}{s}"
+            a.part(leg, "body", (m * x, 5, z))
+            if e == "f":
+                a.box(leg, m * x, 0, z, 2, 6, 2, F)
+                a.box(leg, m * x, 0, z + .6, 2, 1, l, W)
+            else:
+                a.box(leg, m * x, 1.4, z - .4, 3, 6, 6, F)
+                a.box(leg, m * x, 0, z + .8, 2, 2, l, coat(C, 4.8))
+    a.part("tail", "body", (0, 8, -8))
+    a.box("tail", 0, 7, -9.4, 4, 4, 3, W, marks={"+y": lambda u, v, w, h: C[0] if 0 < u < 3 else None})
+    return a
+
+
+def wolf():
+    C, D, N = between((60, 58, 60), (182, 174, 162)), between((28, 27, 30), (104, 98, 94)), between((136, 128, 118), (236, 230, 220))
+    F, S, W = coat(C, 3.8, rough=1.4), coat(D, 3, rough=1.6), coat(N, 4)
+    back = lambda top, k=3.8: lambda face, u, v, w, h, at, seed: (S if at[1] + 2.4 * noise(at[2] / 3 + 5, seed) > top else F if at[1] > top - 8 else W)(face, u, v, w, h, at, seed)
+    a = Beast()
+    a.part("body", "", (0, 19, 0))
+    a.box("body", 0, 17, 7.4, 11, 14, 13, back(28))
+    a.box("body", 0, 18.4, -5.4, 9, 11, 16, back(27.4))
+    a.box("body", 0, 30, 6.4, 7, 2, 10, S, turn=(4, 0, 0))
+    a.part("neck", "body", (0, 26, 12))
+    a.box("neck", 0, 21, 14.6, 10, 13, 8, back(31), turn=(20, 0, 0))
+    a.box("neck", 0, 20, 16.4, 7, 9, 5, W, turn=(12, 0, 0))
+    a.part("head", "neck", (0, 32, 16))
+    a.box("head", 0, 28.4, 20.4, 9, 8, 8, back(34.4), marks={"+z": lambda u, v, w, h: N[5] if v > 3 and (u < 2 or u > 6) else D[2] if u == 4 and v < 3 else None})
+    for m in (1, -1):
+        a.box("head", m * 5, 28, 18.4, 2, 6, 4, W, turn=(0, m * 12, m * 8))
+        a.box("head", m * 2.6, 32.4, 24.2, 2, 1, 1, lambda f, u, v, w, h, at, seed, m=m: EYE if (at[0] < 2.6 if m > 0 else at[0] > -2.6) else near((232, 176, 58)))
+        a.box("head", m * 2.7, 33.4, 24.1, 3, 1, 1, flat(D, 1))
+    a.box("head", 0, 29.6, 26.6, 4, 3, 7, F, marks={"+x": lambda u, v, w, h: N[4] if v > 0 else None, "-x": lambda u, v, w, h: N[4] if v > 0 else None, "+z": lambda u, v, w, h: EYE if v < 2 and 0 < u < 3 else N[4]})
+    a.box("head", 0, 28, 26, 3, 2, 6, flat(N, 4))
+    a.box("head", 0, 31.8, 29.4, 2, 1, 2, flat(BLACK, .6))
+    for s, m in SIDES:
+        a.box("head", m * 3.1, 35.6, 18.8, 3, 5, 2, S, turn=(0, 0, m * -7), marks={"+z": lambda u, v, w, h: N[3] if u == 1 and v > 1 else None})
+    a.legs(3.2, 8.4, -9.4, 19, 9.5, 4, 5, F, W, thigh=(1, 3))
+    for e, z in (("f", 8.4), ("b", -9.4)):
+        for s, m in SIDES:
+            a.box(f"shin_{e}{s}", m * 3.33, 0, z + 1, 4, 2, 5, W, marks={"+z": lambda u, v, w, h: D[0] if v == 1 and u % 2 else None})
+    a.part("tail", "body", (0, 27, -13))
+    a.box("tail", 0, 18, -15.4, 4, 10, 4, S, turn=(24, 0, 0))
+    a.box("tail", 0, 11.4, -18.2, 5, 9, 5, F, turn=(12, 0, 0))
+    a.box("tail", 0, 8.8, -18.8, 3, 4, 3, S, turn=(12, 0, 0))
+    return a
+
+
+def snake():
+    """Eight lengths, thick in the middle, each turning on the one ahead of it: a wave runs down them as it goes."""
+    G, D, Y = between((54, 74, 26), (176, 190, 84)), between((26, 30, 16), (88, 84, 40)), between((140, 132, 70), (232, 226, 164))
+
+    def skin(face, u, v, w, h, at, seed):
+        x, y, z = at
+        r = chance(seed, face, math.floor(u), math.floor(v))
+        if y < 1.2 or face == "-y":
+            return pick(Y, 4 + r)
+        if z > 14.5:
+            return pick(G, 3.4 + r + (face == "+y") * .8)
+        t = (z + 40) % 8 - 4  # a dark diamond every quarter metre, pale at its edge
+        d = abs(t) / 3.4 + abs(x) / 3.4
+        return pick(D, 2 + r * 1.4) if d < .86 else pick(Y, 3.4) if d < 1.15 and face == "+y" else pick(G, 3 + r * 1.2 + (face == "+y") * .6)
+
+    a = Beast()
+    a.part("head", "", (0, 2.4, 14))
+    a.box("head", 0, 1, 17, 7, 4, 6, skin, marks={"+y": lambda u, v, w, h: D[2] if abs(u - 3) == 3 - v // 2 else None})
+    a.box("head", 0, 1, 21.4, 5, 3, 4, skin, marks={"+z": lambda u, v, w, h: D[0] if v == 1 else None})
+    eyes(a, "head", 3, 3.2, 18.6)
+    for m in (1, -1):
+        a.box("head", m * .8, 1.8, 26.4, 1, 0, 2, flat(between((120, 24, 28), (210, 60, 56)), 4), turn=(0, m * 16, 0))
+    a.box("head", 0, 1.8, 24.4, 1, 0, 3, flat(between((120, 24, 28), (210, 60, 56)), 3))
+    ahead, z = "head", 14
+    for name, w, h, d in (("neck", 5, 4, 6), ("shoulder", 6, 5, 6), ("middle", 7, 5, 6), ("belly", 7, 5, 6), ("loin", 6, 5, 6), ("rump", 5, 4, 6), ("tail", 4, 3, 6), ("tip", 2, 2, 6)):
+        a.part(name, ahead, (0, 2.4, z))
+        a.box(name, 0, .1, z - d / 2 + .4, w, h, d + 2, skin)
+        ahead, z = name, z - d
+    return a
+
+
+def fish():
+    """A trout: a green back with spots, a pink band down its side, a silver belly."""
+    G, R, W = between((34, 52, 34), (132, 150, 92)), between((150, 78, 76), (236, 158, 142)), between((136, 142, 142), (246, 248, 244))
+    N = flat(between((118, 58, 26), (226, 142, 74)), 3.6)
+
+    def side(face, u, v, w, h, at, seed):
+        x, y, z = at
+        r = chance(seed, face, math.floor(u), math.floor(v))
+        if y > 8.6 or face == "+y":
+            return G[0] if r > .84 else pick(G, 2.6 + r)
+        return pick(R, 3.6 + r) if y > 7.2 else G[1] if r > .9 and y > 5.6 else pick(W, 3 + r + (y - 5) * .4)
+    a = Beast()
+    a.part("head", "", (0, 7, 4))
+    a.box("head", 0, 4, 6.4, 4, 7, 5, side, marks={"+x": lambda u, v, w, h: G[1] if u == 4 and 1 < v < 6 else None, "-x": lambda u, v, w, h: G[1] if u == 0 and 1 < v < 6 else None})
+    a.box("head", 0, 4.6, 9.8, 3, 5, 3, side, marks={"+z": lambda u, v, w, h: G[0] if v == 3 else None})
+    eyes(a, "head", 1.9, 7.6, 7.6)
+    a.part("body", "head", (0, 7, 4))
+    a.box("body", 0, 3, 0, 5, 9, 9, side)
+    a.box("body", 0, 11.6, .4, 1, 3, 5, N, turn=(-14, 0, 0))
+    a.box("body", 0, 1.4, -2.6, 1, 2, 3, N, turn=(14, 0, 0))
+    for m in (1, -1):
+        a.box("body", m * 3, 3.8, 2.6, 1, 2, 4, N, turn=(0, m * -28, 0))
+    a.part("tail", "body", (0, 7, -4))
+    a.box("tail", 0, 4, -6, 3, 6, 5, side)
+    a.box("tail", 0, 5, -9, 2, 4, 3, side)
+    a.box("tail", 0, 6.8, -12, 1, 6, 4, N, turn=(24, 0, 0))
+    a.box("tail", 0, 1.4, -12, 1, 6, 4, N, turn=(-24, 0, 0))
+    a.box("tail", 0, 9.6, -5.4, 1, 2, 2, N)
+    return a
+
+
+KINDS = {"boar": boar, "deer": deer, "hare": hare, "wolf": wolf, "snake": snake, "fish": fish, "goat": goat, "bison": bison, "reindeer": reindeer, "fox": fox, "gazelle": gazelle, "zebra": zebra, "camel": camel, "tortoise": tortoise, "penguin": penguin, "frog": frog, "crab": crab, "gull": gull, "duck": duck, "robin": robin, "parrot": parrot, "heron": heron, "reef fish": reef_fish}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or KINDS:

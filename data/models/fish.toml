@@ -1,81 +1,152 @@
-# A draft fish (Claude's, listed in data/drafts.txt): a chain of head, body and tail for the fish plan of
-# data/creatures.toml, facing +z; the walk's wave runs from the head down. Format: docs/design/studio-tools.md "Models".
+# An animal (Claude's, listed in data/drafts.txt), drawn by tools/paint_animals.py: its parts for its row
+# of data/creatures.toml, facing +z. Format: docs/design/studio-tools.md "Models".
 # Painted boxes at 32 px a metre (ADR 0116); the voxels stay empty.
-colours = ["stone light", "stone dark"]
+colours = ["dirt dark"]
 
 [[part]]
 name = "head"
 parent = ""
-at = [3, 0, 4]
-pivot = [1, 1, 0]
-box = [2, 2, 2]
+at = [3, 1, 4]
+pivot = [1.0, 0.75, 1.0]
+box = [2, 2, 3]
 voxels = """
 ..
 ..
+..
 
+..
 ..
 ..
 """
 
 [[part.boxes]]
-at = [1.5, 1.0, 0.0]
-size = [5, 6, 6]
-uv = [38, 0]
+at = [2.0, 0.0, 3.9]
+size = [4, 7, 5]
+uv = [28, 0]
 
 [[part.boxes]]
-at = [2.5, 1.5, 6.0]
-size = [3, 4, 2]
-uv = [88, 0]
+at = [2.5, 0.6, 8.3]
+size = [3, 5, 3]
+uv = [82, 0]
+
+[[part.boxes]]
+at = [5.4, 3.54, 6.6]
+size = [1, 2, 2]
+uv = [144, 0]
+
+[[part.boxes]]
+at = [1.6, 3.66, 6.54]
+size = [1, 2, 2]
+uv = [150, 0]
 
 [[part]]
 name = "body"
 parent = "head"
-at = [0, 0, -2]
-pivot = [1, 1, 2]
-box = [2, 2, 2]
+at = [0, -1, -2]
+pivot = [1.0, 1.75, 3.0]
+box = [2, 4, 4]
 voxels = """
 ..
 ..
+..
+..
 
+..
+..
+..
+..
+
+..
+..
+..
+..
+
+..
+..
 ..
 ..
 """
 
 [[part.boxes]]
-at = [1.0, 0.0, 0.0]
-size = [6, 8, 8]
+at = [1.5, 3.0, 3.5]
+size = [5, 9, 9]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [4.0, 8.0, 1.0]
-size = [0, 3, 6]
-uv = [60, 0]
+at = [3.5, 11.6, 5.9]
+size = [1, 3, 5]
+turn = [-14.0, 0.0, 0.0]
+uv = [94, 0]
 
 [[part.boxes]]
-at = [4.0, -1.0, 4.0]
-size = [0, 1, 3]
-uv = [98, 0]
+at = [3.44, 1.4, 3.9]
+size = [1, 2, 3]
+turn = [14.0, 0.0, 0.0]
+uv = [136, 0]
+
+[[part.boxes]]
+at = [6.5, 3.8, 8.6]
+size = [1, 2, 4]
+turn = [0.0, -28.0, 0.0]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [0.5, 3.74, 8.6]
+size = [1, 2, 4]
+turn = [0.0, 28.0, 0.0]
+uv = [126, 0]
 
 [[part]]
 name = "tail"
 parent = "body"
 at = [0, 0, -2]
-pivot = [1, 1, 2]
-box = [2, 2, 2]
+pivot = [1.0, 1.75, 3.0]
+box = [2, 4, 4]
 voxels = """
 ..
 ..
+..
+..
 
+..
+..
+..
+..
+
+..
+..
+..
+..
+
+..
+..
 ..
 ..
 """
 
 [[part.boxes]]
-at = [4.0, -1.0, -1.0]
-size = [0, 10, 5]
-uv = [28, 0]
+at = [2.5, 4.0, 7.5]
+size = [3, 6, 5]
+uv = [46, 0]
 
 [[part.boxes]]
-at = [2.0, 1.5, 4.0]
-size = [4, 5, 4]
+at = [3.0, 5.0, 5.5]
+size = [2, 4, 3]
+uv = [106, 0]
+
+[[part.boxes]]
+at = [3.5, 6.8, 2.0]
+size = [1, 6, 4]
+turn = [24.0, 0.0, 0.0]
+uv = [62, 0]
+
+[[part.boxes]]
+at = [3.44, 1.4, 2.0]
+size = [1, 6, 4]
+turn = [-24.0, 0.0, 0.0]
 uv = [72, 0]
+
+[[part.boxes]]
+at = [3.56, 9.6, 9.6]
+size = [1, 2, 2]
+uv = [156, 0]

@@ -1,7 +1,7 @@
-# A draft titanium plate (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a pale flat plate); made by tools/paint_luna.py.
-colours = ["iron"]
-item = 0.5
+# titanium plate (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a warm grey plate, corners cut, a violet groove and four holes in it
+colours = []
+item = 0.347
 
 [[part]]
 name = "body"
@@ -9,6 +9,36 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [6.0, 0.0, 6.0]
-size = [20, 1, 20]
+at = [7.0, 0.0, 7.0]
+size = [18, 1, 18]
 uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 0.0, 8.0]
+size = [1, 1, 16]
+uv = [72, 0]
+
+[[part.boxes]]
+at = [25.0, 0.0, 8.0]
+size = [1, 1, 16]
+uv = [106, 0]
+
+[[part.boxes]]
+at = [5.0, 0.0, 9.0]
+size = [1, 1, 14]
+uv = [140, 0]
+
+[[part.boxes]]
+at = [26.0, 0.0, 9.0]
+size = [1, 1, 14]
+uv = [170, 0]
+
+[[part.boxes]]
+at = [4.0, 0.0, 10.0]
+size = [1, 1, 12]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [27.0, 0.0, 10.0]
+size = [1, 1, 12]
+uv = [226, 0]
