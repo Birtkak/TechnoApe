@@ -17,6 +17,14 @@ const SHRUB: u32 = 2u;
 // and 8 one with texels that give their own light (clutter::GLOW)
 const GLOW: u32 = 8u;
 
+// What takes its ground's colour (clutter::ground_colour, from the quad's bits 20 and 21): grass on the savanna's straw (1), a
+// stone in the sand (2). `c` the painted texel, a plant's green one tinted
+fn grounded(c: vec3f, way: u32) -> vec3f {
+    if (way == 1u) { return mix(c, c.g * vec3f(1.45, 1.1, 0.4), 0.9); }
+    if (way == 2u) { return mix(c, dot(c, vec3f(0.3, 0.5, 0.2)) * vec3f(1.7, 1.45, 1.05), 0.85); }
+    return c;
+}
+
 // The climate's tint of a green pixel (ADR 0091; engine clutter::tint, line for line): heat and wetness 0 to 1,
 // the part of the year (0..8, `year_part`) and how much of a season the place has (0 for the grass block, whose
 // paintings have theirs). Yellow-green where it is dry and warm, deep green where it is wet; a plant also fresh
@@ -213,8 +221,9 @@ fn vs_still(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     // the painting's pixel, in `local.xy`; the face in `dir`; no block's look (0, air: no light of its own, no metal)
     // and in `local.z` its cell's x | y << 6, for a plant's climate
     o.local = vec3f(vec2f(f32(f.xy & 65535u), f32(f.xy >> 16u)) + uv * vec2f(f32(f.wh & 65535u), f32(f.wh >> 16u)), f32(lo & 4095u));
-    o.dir = fi;
     o.mat = 0u;
+    // (its ground's colour, in `dir`'s high bits: a face's number has sixteen)
+    o.dir = fi | (((q.y >> 20u) & 3u) << 16u);
     o.ci = ii;
     o.normal = brot(b, normal);
     return o;
@@ -223,7 +232,7 @@ fn vs_still(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
 // a still quad's painted texel; clear where it is not drawn: a model's plane is two faces back to back, the one
 // turned away goes (the pipeline culls nothing); a plant's is one face seen from both sides
 fn still_paint(i: VOut) -> vec4f {
-    let f = sfaces[i.dir];
+    let f = sfaces[i.dir & 65535u];
     if ((f.flags & PLANT) == 0u && dot(i.normal, i.rel) > 0.0) { return vec4f(0.0); }
     let x0 = vec2u(f.xy & 65535u, f.xy >> 16u);
     let px = clamp(vec2u(max(floor(i.local.xy), vec2f(0.0))), x0, x0 + vec2u(f.wh & 65535u, f.wh >> 16u) - 1u);
@@ -246,7 +255,7 @@ var<private> still_tag: u32 = 0u;
 @fragment
 @early_depth_test(force)
 fn fs_still(i: VOut) -> GOut {
-    let f = sfaces[i.dir];
+    let f = sfaces[i.dir & 65535u];
     let plant = (f.flags & PLANT) != 0u;
     // (the back-to-back faces of a model meet the depth pass's alike: the turned-away one still goes)
     let t = still_paint(i);
@@ -256,7 +265,8 @@ fn fs_still(i: VOut) -> GOut {
     // (one call of `terrain_lit` for plants and stones alike, at the end: each one is seventeen ray walks to compile, and two took
     // a cold start 95 s where one takes 30)
     var j = i;
-    var lit = t.rgb;
+    j.dir &= 65535u;
+    var lit = grounded(t.rgb, select((i.dir >> 16u) & 2u, 0u, plant));
     if (plant) {
         // its ground's tint and season, and darker to the root, as grass is in its own shade
         var col = t.rgb;
@@ -266,7 +276,7 @@ fn fs_still(i: VOut) -> GOut {
         if (leafy(col)) {
             let cl = chunk_climate(c, (cxy + 0.5) / 32.0);
             let sn = season(g.bodies[(c.info >> 8u) & 255u], i.rel);
-            col *= climate_tint(cl.x, cl.y, year_part(sn), sn.y);
+            col = grounded(col * climate_tint(cl.x, cl.y, year_part(sn), sn.y), (i.dir >> 16u) & 1u);
             // each plant a little off its neighbours: warmer or cooler, lighter or darker (its column's hash)
             let h = hash4(vec3i(c.base.xy + vec2i(cxy), i32(c.info & 7u)));
             col *= mix(vec3f(0.94, 1.0, 1.06), vec3f(1.06, 1.0, 0.92), h.w) * (0.9 + 0.2 * h.z);
@@ -278,7 +288,7 @@ fn fs_still(i: VOut) -> GOut {
         // the planes facing the sun lighter, those edge-on to it darker, so a tuft has a sun side
         j.ao = 1.0;
         // (`tl_hash`'s lowest bit is always set)
-        still_tag = ((tl_hash(vec4u(bitcast<vec3u>(c.base), cell | ((c.info & 7u) << 12u) | (i.dir << 15u))) >> 1u) << 24u) | 1u;
+        still_tag = ((tl_hash(vec4u(bitcast<vec3u>(c.base), cell | ((c.info & 7u) << 12u) | (j.dir << 15u))) >> 1u) << 24u) | 1u;
         sk_late = true;
         lit = col * mix(0.42, 1.0, clamp(up * 1.3, 0.0, 1.0)) * mix(0.82, 1.0, turn) * mix(0.8, 1.08, i.ao);
     }
