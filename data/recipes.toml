@@ -2916,6 +2916,7 @@ out = ["aluminium case", 1]
 name = "compute box"
 grid = ["MMM", "BCB", "WAW"]
 key = { C = "chip", M = "memory", W = "copper wire", B = "circuit board", A = "aluminium case" }
+seconds = 60
 out = ["compute box", 1]
 
 # Optional Electric-age comforts ([draft]). At a workbench.
@@ -2998,7 +2999,7 @@ grid = ["SMS", "GIG", "SSS"]
 key = { S = "steel plate", M = "electric motor", I = "steel ingot", G = "bronze cog" }
 out = ["milling machine", 1]
 
-# The assembler ([draft]): a workbench under a motor. By wire it makes any grid recipe that keeps no tool, half a second for each cell filled.
+# The assembler ([draft]): a workbench under a motor. By wire it makes any grid recipe that keeps no tool, two seconds for each cell filled unless the recipe gives its `seconds`.
 [[recipe]]
 name = "assembler"
 grid = ["SMS", "GWG", "SSS"]
@@ -4029,6 +4030,7 @@ out = ["wiring harness", 2]
 name = "guidance unit"
 grid = ["GHG", "MCM", "GHG"]
 key = { G = "gyroscope", H = "wiring harness", M = "memory", C = "compute box" }
+seconds = 60
 out = ["guidance unit", 1]
 
 [[recipe]]
@@ -4172,14 +4174,16 @@ out = ["rectenna", 1]
 
 [[recipe]]
 name = "carrier rocket"
-grid = [" G ", "HTH", "HEH"]
+grid = ["HGH", "HTH", "TET"]
 key = { G = "guidance unit", H = "hull panel", T = "tank section", E = "engine core" }
+seconds = 240
 out = ["carrier rocket", 1]
 
 [[recipe]]
 name = "satellite bus"
 grid = ["SBS", "WYW", " A "]
 key = { S = "solar panel", B = "circuit board", W = "wiring harness", Y = "gyroscope", A = "aluminium case" }
+seconds = 60
 out = ["satellite bus", 1]
 
 [[recipe]]
@@ -4216,6 +4220,7 @@ out = ["relay satellite", 1]
 name = "luna probe"
 grid = ["LBL", " D ", "L L"]
 key = { L = "landing strut", B = "satellite bus", D = "prospecting drill" }
+seconds = 60
 out = ["luna probe", 1]
 
 # The space station ([draft]): its modules, a crew's way up, its lab's capsules, and what their crystals are for.
@@ -4223,24 +4228,28 @@ out = ["luna probe", 1]
 name = "station module"
 grid = ["HWH", "SLS", "HWH"]
 key = { H = "hull panel", W = "wiring harness", S = "solar panel", L = "life support unit" }
+seconds = 60
 out = ["station module", 1]
 
 [[recipe]]
 name = "crew capsule"
 grid = ["HGH", "HLH", "TTT"]
 key = { H = "hull panel", G = "glass", L = "life support unit", T = "heat shield panel" }
+seconds = 60
 out = ["crew capsule", 1]
 
 [[recipe]]
 name = "fuel tanker"
 grid = ["HCH", "HTH", "HTH"]
 key = { H = "hull panel", C = "circuit board", T = "tank section" }
+seconds = 60
 out = ["fuel tanker", 1]
 
 [[recipe]]
 name = "lab capsule"
 grid = ["HCH", "SSS", "TTT"]
 key = { H = "hull panel", C = "circuit board", S = "silicon", T = "heat shield panel" }
+seconds = 60
 out = ["lab capsule", 1]
 
 [[recipe]]
@@ -4259,6 +4268,7 @@ out = ["landing pad", 1]
 name = "supply pod"
 grid = ["HCH", "H H", "L L"]
 key = { H = "hull panel", C = "circuit board", L = "landing strut" }
+seconds = 60
 out = ["supply pod", 1]
 
 # Beyond Luna: the parts of a fusion engine, of Luna's titanium and rare earths (its fusion drive core is with the fusion reactor).
@@ -4613,7 +4623,7 @@ out = ["launch pad", 8]
 name = "ship hull"
 grid = ["PP", "PP"]
 key = { P = "hull panel" }
-out = ["ship hull", 8]
+out = ["ship hull", 4]
 
 [[recipe]]
 name = "ship hull slope"
@@ -5121,8 +5131,8 @@ seconds = 60
 [[melt]]
 name = "build ship engine"
 machine = "rocket works"
-in = ["engine core", 1]
-with = [["propellant valve", 2], ["wiring harness", 2]]
+in = ["engine core", 2]
+with = [["propellant valve", 4], ["wiring harness", 4]]
 out = ["ship engine", 1]
 heat = 20
 seconds = 60
@@ -5140,7 +5150,7 @@ seconds = 30
 name = "build cockpit"
 machine = "rocket works"
 in = ["guidance unit", 1]
-with = [["life support unit", 1], ["hull panel", 4]]
+with = [["life support unit", 1], ["hull panel", 8]]
 out = ["cockpit", 1]
 heat = 20
 seconds = 60
@@ -5150,7 +5160,7 @@ name = "build fuel tanks"
 machine = "rocket works"
 in = ["tank section", 4]
 with = [["propellant valve", 4], ["wiring harness", 4]]
-out = ["fuel tank", 8]
+out = ["fuel tank", 4]
 heat = 20
 seconds = 40
 
@@ -5164,7 +5174,7 @@ out = ["fuel loader", 1]
 name = "build large ship engine"
 machine = "rocket works"
 in = ["engine core", 4]
-with = [["propellant valve", 4], ["guidance unit", 1]]
+with = [["propellant valve", 8], ["guidance unit", 2]]
 out = ["large ship engine interface", 1]
 heat = 20
 seconds = 120

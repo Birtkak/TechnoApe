@@ -2635,7 +2635,8 @@ fn one_belt_of_mixed_parts_never_jams_an_assembler() {
     }
     s.chests.insert(key(b[1]), chest);
     s.tick();
-    for _ in 0..40 * TICK_HZ as usize {
+    let secs = engine::recipes::RECIPES.assembly["conveyor"][0].secs as usize;
+    for _ in 0..(6 * secs + 20) * TICK_HZ as usize {
         s.tick();
     }
     let got = s.chests.get(&key(b[7])).cloned().unwrap_or_default();
@@ -3481,7 +3482,7 @@ fn an_assembler_fed_by_chutes_makes_the_chosen_recipe() {
         chest[k] = Some(Stack::new(id(n), c));
     }
     s.chests.insert(key(b[5]), chest);
-    wait(&mut s, 30.0);
+    wait(&mut s, 2.0 * engine::recipes::RECIPES.assembly["conveyor"][0].secs + 20.0);
     let got = s.chests.get(&key(b[1])).cloned().unwrap_or_default();
     assert_eq!(count(&got, "conveyor"), 8, "{got:?}; the assembler {:?}", s.furnaces.get(&key(at)));
     assert_eq!(count(&s.chests[&key(b[5])], "dirt"), 3, "the dirt stays");

@@ -1389,7 +1389,7 @@ icon = "carrier rocket"
 known_by = ["have:carrier rocket"]
 noticed_by = ["have:launch gantry", "have:mission control"]
 title = "The first rocket"
-text = "Four hull panels round a tank section, an engine core under it and a guidance unit on top make a carrier rocket. Build a launch gantry under open sky and mission control near it. Load the rocket, propellant canisters and a satellite and close it: it counts down and flies by itself. Mission control says what is still missing."
+text = "Four hull panels, three tank sections, an engine core and a guidance unit make a carrier rocket. Build a launch gantry under open sky and mission control near it. Load the rocket, propellant canisters and a satellite and close it: it counts down and flies by itself. Mission control says what is still missing."
 
 [[entry]]
 name = "satellites"

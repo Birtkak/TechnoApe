@@ -636,7 +636,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   puller now takes a true shaft, 2 ball bearings and a cut gear. `/give arc_welder`, `/give lathe`, `/give milling_machine`.
   Check: `cargo test -p engine welded`, `cargo test -p engine machine_shop`, `cargo test -p engine steel_shaft`.
 - The `assembler` ([draft]; `["SMS", "GWG", "SSS"]`: 5 steel plates, an electric motor, 2 bronze cogs, a workbench) makes any grid recipe
-  by itself, by wire (2 kW, half a second for each cell the recipe fills): place it, open it, click an item in the list and press + on its
+  by itself, by wire (2 kW, two seconds for each cell the recipe fills; a carrier rocket four minutes, a compute box, a guidance unit, a satellite bus, a pod or a station module one): place it, open it, click an item in the list and press + on its
   recipe. Its empty slots show faintly what it waits for. Chutes and belts put parts in and take what it made; it takes only its recipe's
   items. Choosing another recipe hands you what no longer belongs. A recipe that keeps a tool (planks with a saw, plates with a hammer) stays
   handwork. `/give assembler`. Check: `cargo test -p engine assembler`, `cargo test -p server assembler`.
@@ -911,7 +911,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 
 ### The huge factory (ADR 0607)
 
-- F10, "Start: A huge factory", or `/start factory`: a working factory from ore to launch on 146 by 124 blocks, 163 machines, made from the recipes
+- F10, "Start: A huge factory", or `/start factory`: a working factory from ore to launch on 156 by 124 blocks, 165 machines, made from the recipes
   (`engine::megafactory`), so a new price or speed in the data makes another one. `/start factory 2` is twice as much work, 0.1 to 3 go.
 - You stand on a lookout over the pits; a stair goes down to the avenue through the middle. Every hall has a sign with what it makes.
 - It needs a big, fairly even piece of land within 480 m and levels it: hills up to 32 blocks high are cut and filled.
