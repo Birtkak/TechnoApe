@@ -633,27 +633,42 @@ fn roofed(i: WOut, l: Light, n: vec3f) -> Light {
     return Light(lamps_open(i.rel, n, i.body), 0.0, 0.0);
 }
 // how much of the sky stands over the water at a pixel: 0 closed in under rock, where it mirrored a blue sky and lay in the
-// day's light. A ray straight up, and where that meets a roof four more leaning to the sides, so under a bridge it is nearly
-// whole; a crown's leaves are no roof. Only for a cave's water, and for still stored water and falls the sun does not reach
-// shortcut: with ray tracing off, stored water under a roof still mirrors the sky; mark it as the cave's own is when it shows
-fn sky_over(i: WOut, l: Light) -> f32 {
+// day's light. A ray straight up, and where that meets a roof four more, one to each side, each leaning by its texel's own
+// chance, so the dark comes on texel by texel from the rim inwards and no line shows. Half the sky, as at a wide roof's rim, is
+// still the whole of it. All water alike, near by (a river, a lake and stored water lie side by side); a cave's at any
+// distance, the rest far off as under the open sky, which saves its rays. A crown's leaves are no roof
+// shortcut: with ray tracing off, water under a roof still mirrors the sky; mark it as the cave's own is when it shows
+const ROOF_REACH: f32 = 120.0; // m
+fn sky_over(i: WOut, l: Light, foot: f32) -> f32 {
     let cave = (i.side & 128u) != 0u;
     if ((g.opt.x & 64u) != 0u) { return select(1.0, 0.0, cave); }
-    if (!cave && (((i.side & 80u) != 16u && (i.side & 1u) == 0u) || l.sun > 0.0)) { return 1.0; }
+    let far = smoothstep(0.7 * ROOF_REACH, ROOF_REACH, length(i.rel));
+    // (where the sun slants in under a roof, all of it, through the soft edge of its shadow)
+    let least = select(max(far, smoothstep(0.0, 0.3, l.sun)), 0.0, cave);
+    if (least >= 1.0) { return 1.0; }
     let b = g.bodies[i.body];
     let up = normalize(i.rel - b.ctr.xyz);
     var n = normalize(i.normal);
     if (dot(n, i.rel) > 0.0) { n = -n; }
     let from_ = i.rel + up * 0.02 + n * select(0.0, 0.02, (i.side & 1u) == 1u);
-    if (sky_seen(from_, up, i.body)) { return 1.0; }
     let s = normalize(cross(up, select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(up.x) > 0.7)));
     let t = cross(up, s);
+    // (on half the ripples' texels, coarser far off, where one would be finer than a pixel)
+    let px = exp2(floor(log2(clamp(1.0 / foot, 1.0, 2.0 * RIPPLE_PX))));
+    let cell = bitcast<vec2u>(vec2i(floor(select(i.grid.xy, vec2f(i.grid.x + i.grid.y, i.grid.z), (i.side & 1u) == 1u) * px)));
+    let turn = hash2(cell);
+    let lean = hash2(cell + vec2u(17u, 31u));
+    // (the first straight up; one call for all five: each is a ray walk to compile)
     var seen_ = 0.0;
-    for (var k = 0; k < 4; k++) {
-        let side = select(s, t, k > 1) * select(1.0, -1.0, (k & 1) == 1);
-        seen_ += select(0.0, 0.4, sky_seen(from_, normalize(up + side * 1.3), i.body));
+    for (var k = 0u; k < 5u; k++) {
+        // (by the share of the sky's light that comes from each height: the sine's square, even; one ray in each quarter of it,
+        // those next to each other in height on opposite sides)
+        let u = select((f32(k - 1u) + lean) * 0.25, 0.0, k == 0u);
+        let a = 1.5708 * (turn + f32(((k - 1u) * 5u / 2u) & 3u));
+        if (sky_seen(from_, up * sqrt(1.0 - u) + (s * cos(a) + t * sin(a)) * sqrt(u), i.body)) { seen_ += select(0.5, 1.0, k == 0u); }
+        if (seen_ >= 1.0) { return 1.0; }
     }
-    return min(seen_, 1.0);
+    return mix(seen_, 1.0, least);
 }
 fn sky_seen(p: vec3f, d: vec3f, body: u32) -> bool {
     let b = g.bodies[body];
@@ -661,10 +676,10 @@ fn sky_seen(p: vec3f, d: vec3f, body: u32) -> bool {
     return h.kind == RAY_QUERY_INTERSECTION_NONE || looks[quad_id(hit_quad(h.instance_custom_data, h.geometry_index, h.primitive_index).y)].through > 0.0;
 }
 
-// how near a fast river breaks on something, 0 to 1: a bank to either side of its run or a rock upstream, by three short rays
-// just under the surface
+// whether a fast river breaks on something within `reach` m: a bank to either side of its run or a rock upstream, by up to three
+// short rays just under the surface
 const BREAK_REACH: f32 = 1.3; // m
-fn breaks(i: WOut, n0: vec3f) -> f32 {
+fn breaks(i: WOut, n0: vec3f, reach: f32) -> bool {
     var fsv = array<vec3f, 6>(vec3f(0., 1., 0.), vec3f(0., 0., 1.), vec3f(0., 0., 1.), vec3f(1., 0., 0.), vec3f(1., 0., 0.), vec3f(0., 1., 0.));
     var ftv = array<vec3f, 6>(vec3f(0., 0., 1.), vec3f(0., 1., 0.), vec3f(1., 0., 0.), vec3f(0., 0., 1.), vec3f(0., 1., 0.), vec3f(1., 0., 0.));
     let b = g.bodies[i.body];
@@ -673,13 +688,11 @@ fn breaks(i: WOut, n0: vec3f) -> f32 {
     let along = normalize(run - n0 * dot(run, n0));
     let side = cross(n0, along);
     let from_ = to_body(b, i.rel - n0 * 0.06);
-    var near = BREAK_REACH;
     for (var k = 0; k < 3; k++) {
         let d = select(select(-along, -side, k == 1), side, k == 0);
-        let h = trace(from_, d * m, i.body, near, 0u);
-        if (h.kind != RAY_QUERY_INTERSECTION_NONE) { near = min(near, h.t); }
+        if (trace(from_, d * m, i.body, reach, 0u).kind != RAY_QUERY_INTERSECTION_NONE) { return true; }
     }
-    return 1.0 - near / BREAK_REACH;
+    return false;
 }
 
 fn water_look(i: WOut) -> vec4f {
@@ -707,7 +720,7 @@ fn water_look(i: WOut) -> vec4f {
     lamp_one = false;
     if (molten) { return lava(i, foot, l); }
     if (oily) { return tinted(i, foot, s.n, l); }
-    let open = sky_over(i, l);
+    let open = sky_over(i, l, foot);
     if (plain) { return water_old(i, s.n, Light(l.l, l.sun, l.day * open), open); }
     let day = l.day * open;
     let b = g.bodies[i.body];
@@ -798,9 +811,13 @@ fn water_look(i: WOut) -> vec4f {
     // run down a slope only flecks. (White from bank to bank read as snow, not as water)
     let fast = smoothstep(1.5, 3.0, speed);
     if (fast > 0.0) {
-        var churn = 0.2 * smoothstep(0.6, 0.85, wnoise(p * 0.7 + 0.25 * t));
-        if (mode == 0u && !fall && stored && (i.side & 64u) != 0u && dist < 120.0) { churn = max(churn, 0.75 * breaks(i, n0) * (1.0 - smoothstep(80.0, 120.0, dist))); }
+        let churn = 0.2 * smoothstep(0.6, 0.85, wnoise(p * 0.7 + 0.25 * t));
         foam = max(foam, select(0.0, 1.0, grain < churn * fast));
+        // the nearer the bank the more texels: each asks only as far as it would still be white, and those white already not at all
+        let most = 0.75 * fast * (1.0 - smoothstep(80.0, 120.0, dist));
+        if (mode == 0u && !fall && stored && (i.side & 64u) != 0u && foam < 1.0 && grain < most) {
+            foam = select(foam, 1.0, breaks(i, n0, BREAK_REACH * (1.0 - grain / most)));
+        }
     }
     // at least 2.5 m's tint: a shallow sheet over sand reads as water, not a wet floor (the developer, 2026-11-26)
     let tr = exp(-WATER_ABSORB * max(len, 2.5));
