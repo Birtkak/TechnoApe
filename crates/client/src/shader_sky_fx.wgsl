@@ -1489,7 +1489,7 @@ fn puff_seen(i: PuffOut, near: f32, till: f32) -> PuffG {
 // ---- the gas's shadows (ADR 0400) ----
 // Each billow's shadow is a box from it down the sun's light to the ground (its far side drawn, so the eye may stand in
 // it), and leaves in a target of its own the share of the sun's light that the gas lets through to what a pixel shows.
-// Then that is taken off the G-buffer's direct light once a pixel, as far as the sun reaches it (`fs_puff_dim`): under a
+// Then the sun's light that it stops is taken off the G-buffer's direct light once a pixel, where the sun reaches it (`fs_puff_dim`): under a
 // roof or in a cave the light is a lamp's.
 // shortcut: the water's own surface, not in the G-buffer, takes none: shade it in `fs_water` when that shows
 struct PuffShade {
@@ -1499,9 +1499,6 @@ struct PuffShade {
     @location(2) @interpolate(flat) side: vec3f,
     @location(3) @interpolate(flat) r: f32,
     @location(4) @interpolate(flat) age: f32,
-    @location(5) @interpolate(flat) a: u32,
-    @location(6) @interpolate(flat) w: vec3f,
-    @location(7) @interpolate(flat) at: vec3f,
 };
 @vertex
 fn vs_puff_shade(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> PuffShade {
@@ -1526,10 +1523,6 @@ fn vs_puff_shade(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u3
     o.side = at.side;
     o.r = at.r;
     o.age = q.angle;
-    o.a = q.a;
-    let cubes = puff_grid(q, at.r);
-    o.w = cubes.w;
-    o.at = cubes.at;
     return o;
 }
 @fragment
@@ -1546,20 +1539,14 @@ fn fs_puff_shade(i: PuffShade) -> @location(0) f32 {
     let d = sd * m;
     let b = dot(o, d);
     let q = o - b * d;
-    let hull = puff_hull(i.w);
-    let disc = hull * hull - dot(q, q);
+    let disc = 1.0 - dot(q, q);
     if (disc <= 0.0) { discard; }
     let t0 = max(-b - sqrt(disc), 0.0);
     let t1 = -b + sqrt(disc);
     if (t1 <= t0) { discard; }
-    // its cubes at five places on the way
-    let gone = 0.45 * smoothstep(0.4, 1.0, i.age);
-    let seed = puff_seed(fx_hash(i.a));
-    var full = 0.0;
-    for (var k = 0; k < 5; k++) {
-        let p = o + d * mix(t0, t1, (f32(k) + 0.5) / 5.0);
-        full += 0.2 * select(0.0, 1.0, puff_cube(floor(p / i.w + i.at), i.at, i.w, seed, gone) > 0.0);
-    }
+    // a soft ball's: its cubes, looked for at a few places on the way, threw crossing streaks on the ground
+    // (bugs/2026-12-25_06-46-52)
+    let full = 0.6 * (1.0 - 0.45 * smoothstep(0.4, 1.0, i.age)) * smoothstep(0.0, 0.7, disc);
     // (much of what gas scatters goes on down: a thick one's shade is not black)
     let a = (1.0 - exp(-0.6 * puff_stops(i.r, 0.0, full * (t1 - t0)))) * puff_left(i.age) * 0.85;
     return 1.0 - a * smoothstep(0.02, 0.1, dot(i.up, sd));
@@ -1584,16 +1571,19 @@ fn fs_puff_dim(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let body = gb_body(al.a);
     if (dist <= 0.0 || body >= MAX_BODIES) { discard; }
     let uv = pos.xy / vec2f(textureDimensions(gb_t));
-    let w = g.inv_vp * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0, 1.0);
     let n = gb_normal(ge.x);
-    let p = normalize(w.xyz / w.w) * dist + n * (0.02 + dist * 2e-5);
+    // (at the texel's middle, as the light it takes from: by the pixel, a shadow's edge got a bright rim)
+    let p = texel_mid(uv, vec2f(textureDimensions(gb_t)), n, dist, body, (ge.y & 1u) == 1u);
     let sd = normalize(g.sun_pos.xyz - p);
-    one_ray = true;
-    var seen = ray(p, n, sd, body, 1e5) * dot(ray_tint, vec3f(1.0 / 3.0));
+    let ndl = dot(n, sd);
+    if (ndl <= 0.0) { discard; }
+    var seen = sun_rays(p, n, sd, g.sun_pos.w / length(g.sun_pos.xyz - p), body) * sunset(normalize(p - g.bodies[body].ctr.xyz), sd, body);
     if (body == 0u && seen > 0.0 && g.cloud.y > 0.0) {
         let b0 = g.bodies[0];
         let m = mat3x3f(b0.rot0.xyz, b0.rot1.xyz, b0.rot2.xyz);
         seen *= cl_shadow((p - b0.ctr.xyz) * m, sd * m, g.cloud.z, g.cloud);
     }
-    return vec4f(vec3f(1.0 - (1.0 - left) * clamp(seen, 0.0, 1.0)), 1.0);
+    // the sun's own light alone (`light_by`), as much of it as the gas holds: a torch's stays, and was dimmed with it
+    // (bugs/2026-12-25_06-46-52)
+    return vec4f(al.rgb * sun_on(body) * ray_tint * (ndl * seen * (1.0 - left)), 1.0);
 }

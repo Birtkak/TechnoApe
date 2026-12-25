@@ -1,7 +1,7 @@
 //! The ground answers the feet (ADR 0266): prints pressed into soft ground and snow, a kick of the ground's own grains
 //! on a sprint's steps and a landing on dry loose ground, a ring of ripples round the feet each step wading. The
-//! player's own steps (`frame/eye.rs`, where its footsteps sound). A print is a contact shadow (`piles::shade`) at the
-//! foot, left and right of the way walked in turn, two a footstep sound (one a stride); it stays `PRINT_SECS` and the oldest go past `PRINTS`.
+//! player's own steps (`frame/eye.rs`, where its footsteps sound). A print is a bare foot's shape, drawn as a contact
+//! shadow is (`vs_shade`, `in_print`) at the foot, turned the way walked, left and right of the way walked in turn, two a footstep sound (one a stride); it stays `PRINT_SECS` and the oldest go past `PRINTS`.
 
 use crate::fx::{At, FxGpu};
 use engine::world::{Block, World};
@@ -11,10 +11,10 @@ use std::collections::VecDeque;
 /// How many prints lie at once, and for how long (s).
 pub(crate) const PRINTS: usize = 48;
 pub(crate) const PRINT_SECS: f64 = 90.0;
-/// A print's half width (m) and how far it lies to the side of the way walked.
-const PRINT_HALF: f32 = 0.055;
+/// How far a print lies to the side of the way walked (m).
 const PRINT_SIDE: f64 = 0.11;
-/// How far in from its cell's edge a print's middle lies at least (m): its shade's half width in whole texels.
+/// Half a print's length and a little (m): the half width of the square it is drawn in, and how far in from its cell's edge its
+/// middle lies at least.
 const PRINT_ROOM: f32 = 0.16;
 
 /// What the ground under a step does, by its block's sound family and the snow in the feet's cell.
@@ -37,8 +37,8 @@ pub(crate) fn answer(sound: &str, snow: bool, wading: bool, hard: bool) -> Answe
 
 #[derive(Default)]
 pub(crate) struct Prints {
-    /// Each print's floor, its offset along the floor's axes (m) and when it was pressed.
-    list: VecDeque<(At, (f32, f32), f64)>,
+    /// Each print's floor, its offset along the floor's axes (m), when it was pressed, the way walked and whether the left foot's.
+    list: VecDeque<(At, (f32, f32), f64, glam::Vec3, bool)>,
     left: bool,
 }
 
@@ -50,20 +50,25 @@ impl Prints {
         let side = floor.axes[0].cross(way).normalize_or_zero() * if self.left { PRINT_SIDE as f32 } else { -PRINT_SIDE as f32 };
         let d = feet + side - floor.p;
         let off = (d.dot(floor.axes[1]), d.dot(floor.axes[2]));
-        self.list.push_back((floor, off, now));
+        self.list.push_back((floor, off, now, way, self.left));
         while self.list.len() > PRINTS {
             self.list.pop_front();
         }
     }
 
-    /// The prints still lying at `now`, as contact shadows.
+    /// The prints still lying at `now`, among the contact shadows (`info` 1 a right foot, 2 a left).
     pub(crate) fn shades(&mut self, now: f64) -> Vec<FxGpu> {
         while self.list.front().is_some_and(|p| now - p.2 > PRINT_SECS) {
             self.list.pop_front();
         }
         // a shade is cut to its cell (never over a step): a print near the edge is moved in so it stays whole
         let room = |half: f32, v: f32| v.clamp(-(half - PRINT_ROOM).max(0.0), (half - PRINT_ROOM).max(0.0));
-        self.list.iter().filter_map(|(at, off, _)| crate::piles::shade(at, (room(at.half.y, off.0), room(at.half.z, off.1)), PRINT_HALF, true)).collect()
+        let print = |(at, off, _, way, left): &(At, (f32, f32), f64, glam::Vec3, bool)| {
+            let p = at.p + at.axes[1] * room(at.half.y, off.0) + at.axes[2] * room(at.half.z, off.1);
+            let flat = *way - at.axes[0] * way.dot(at.axes[0]);
+            FxGpu { p: p.to_array(), size: PRINT_ROOM, info: 1 + *left as u32, angle: 0.0, a: crate::fx::pack_dir(flat), b: 0, body: crate::fx::slot_word(at.body) }
+        };
+        self.list.iter().map(print).collect()
     }
 }
 
@@ -153,10 +158,12 @@ fn prints_lie_left_and_right_of_the_way_and_the_oldest_go() {
     assert!(side(0) * side(1) < 0.0 && (side(0).abs() - PRINT_SIDE as f32).abs() < 1e-3, "{} {}", side(0), side(1));
     assert!(p.list.iter().all(|q| q.1 .0.abs() < 1e-3), "beside the way, not along it");
     assert_eq!(p.shades(PRINTS as f64 + 4.0).len(), PRINTS);
+    let feet: Vec<u32> = p.shades(PRINTS as f64 + 4.0).iter().map(|s| s.info).collect();
+    assert!(feet[0] != feet[1] && feet[0] == feet[2] && feet.iter().all(|f| [1, 2].contains(f)), "left and right in turn: {feet:?}");
     assert!(p.shades(1e6).is_empty(), "gone after {PRINT_SECS} s");
     // one pressed right at its cell's edge is moved in and still drawn
     let mut q = Prints::default();
     q.press(floor, floor.p + floor.axes[1] * (floor.half.y - 0.01), floor.axes[2], 0.0);
     let s = q.shades(1.0);
-    assert!(s.len() == 1 && s[0].size >= 0.125, "a print at the cell's edge is drawn whole: {:?}", s.first().map(|s| s.size));
+    assert!(s.len() == 1 && s[0].size == PRINT_ROOM, "a print at the cell's edge is drawn whole: {:?}", s.first().map(|s| s.size));
 }
