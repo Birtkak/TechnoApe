@@ -2363,7 +2363,7 @@ fn a_dynamo_lights_a_lamp_and_runs_a_vacuum_pump() {
     assert_eq!(s.world.block(at(4)), BLOCKS.id("electric lamp"), "its dynamo stands");
 }
 
-/// The world's first circuit is told to everyone (docs/design/progression.md), the second is not.
+/// The world's first circuit is told to everyone (docs/design/progression.md), the second is not, nor one made when all before it are used up.
 #[test]
 fn the_first_circuit_ends_the_steam_age() {
     let (mut s, l) = server_with(2);
@@ -2380,6 +2380,17 @@ fn the_first_circuit_ends_the_steam_age() {
     assert_eq!((count(&s.clients[0].slots, "circuit"), told(&l[0]), told(&l[1])), (1, 1, 1));
     s.craft(0, "circuit", 1);
     assert_eq!((count(&s.clients[0].slots, "circuit"), told(&l[0]), told(&l[1])), (2, 0, 0));
+    // all of them built into something, or the server started again: the next is not the first
+    wait(&mut s, 2.0);
+    s.clients[0].slots.iter_mut().filter(|x| x.is_some_and(|x| x.item == id("circuit"))).for_each(|x| *x = None);
+    s.item_made.clear();
+    for (k, n) in ["vacuum tube", "copper wire", "vacuum tube", "copper wire", "solder", "copper wire", "planks", "planks", "planks"].into_iter().enumerate() {
+        s.clients[0].slots[items::CRAFT_AT + k] = Some(Stack::new(id(n), 1));
+    }
+    s.clients[0].bench = Some(bench);
+    told(&l[0]);
+    s.craft(0, "circuit", 1);
+    assert_eq!((count(&s.clients[0].slots, "circuit"), told(&l[0]), told(&l[1])), (1, 0, 0));
 }
 
 /// The review: in a warped step (a sleep) the world's clock runs ahead of the boiler's fire and the pump's work, so a dynamo charges no store and a
