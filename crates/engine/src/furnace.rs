@@ -1329,7 +1329,7 @@ mod tests {
     }
 
     /// [draft] An assembler makes the grid recipe chosen in it, by wire: nothing before one is chosen, then only that recipe's
-    /// items go in, a make takes what the grid's cells would and half a second a cell at full power, and the ledger holds.
+    /// items go in, a make takes what the grid's cells would and the recipe's seconds at full power, and the ledger holds.
     #[test]
     fn an_assembler_makes_the_recipe_chosen_in_it() {
         let def = RECIPES.furnace(crate::blocks::BLOCKS.id("assembler")).expect("the assembler is a furnace");
@@ -1348,7 +1348,7 @@ mod tests {
             f.slots[k] = Some(Stack::new(i, 2 * n));
         }
         assert!(f.lacks(def, &RECIPES).is_empty());
-        let secs = 0.5 * r.cells.iter().flatten().count() as f32;
+        let secs = r.secs;
         let mut led = std::collections::BTreeMap::<u16, i64>::new();
         let mut run = |f: &mut Furnace, secs: f32, drive: f32| (0..(secs * 20.0).round() as u32).for_each(|_| f.step(def, &RECIPES, 0.05, drive).into_iter().for_each(|(i, d)| *led.entry(i).or_default() += d));
         run(&mut f, 60.0, 0.0);
@@ -1377,6 +1377,9 @@ mod tests {
             }
         }
         assert!(RECIPES.assembly["workbench"].len() > 1, "a workbench of any wood");
+        // (a rocket takes its own time, all else by its cells)
+        let secs = |n: &str| RECIPES.assembly[n][0].secs;
+        assert_eq!((secs("carrier rocket"), secs("guidance unit"), secs("conveyor")), (240.0, 60.0, 12.0));
         let def = RECIPES.furnace(crate::blocks::BLOCKS.id("assembler")).unwrap();
         let f = Furnace { choice: Some("rocket propellant".into()), ..Default::default() };
         let tank = Stack::new(id("oxygen tank"), 1);
@@ -1391,7 +1394,7 @@ mod tests {
             let mut f = Furnace { choice: Some("turbine wheel".into()), ..Default::default() }.whole();
             f.slots[INS[0]] = Some(Stack::new(ITEMS.named("turbine blade").unwrap(), 64));
             f.slots[INS[1]] = Some(Stack::new(ITEMS.named("true shaft").unwrap(), 64));
-            for _ in 0..(18.0 * 20.0) as u32 + 2 {
+            for _ in 0..(RECIPES.assembly["turbine wheel"][0].secs * 4.0 * 20.0) as u32 + 2 {
                 f.step(def, &RECIPES, 0.05, drive);
             }
             f.slots[OUTS[0]].map_or(0, |s| s.n)

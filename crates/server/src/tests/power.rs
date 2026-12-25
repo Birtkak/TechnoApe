@@ -1740,7 +1740,7 @@ fn the_rocket_parts_machines_make_their_batches() {
     assert_eq!(run("machine works", Some("bus casing"), &[("reduction gear", 4), ("electric motor", 8), ("steel plate", 64)], 80.0), got("drive unit", 1));
     assert_eq!(run("machine works", Some("bus casing"), &[("control board", 4), ("copper cable", 16), ("steel plate", 32)], 80.0), got("control unit", 1));
     assert_eq!(run("rocket works", Some("works casing"), &[("combustion chamber", 1), ("engine nozzle", 1), ("turbopump", 4)], 100.0), got("engine core", 1));
-    assert_eq!(run("rocket works", Some("works casing"), &[("engine core", 1), ("propellant valve", 2), ("wiring harness", 2)], 80.0), got("ship engine", 1));
+    assert_eq!(run("rocket works", Some("works casing"), &[("engine core", 2), ("propellant valve", 4), ("wiring harness", 4)], 80.0), got("ship engine", 1));
     // (a third more than its seconds: in the open air with no water beside it a machine runs a little warm)
     assert_eq!(run("hydraulic press", None, &[("duralumin billet", 32)], 22.0), got("duralumin plate", 32));
     assert_eq!(run("autoclave", None, &[("alumina", 2), ("carbon fibre", 8)], 90.0), got("heat tile", 16));
