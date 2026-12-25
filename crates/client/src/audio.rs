@@ -639,8 +639,8 @@ fn takes_files(dir: Option<&Path>, name: &str) -> Vec<std::path::PathBuf> {
 
 /// The recordings in `files` as row `r`'s takes, at its gain and through its `polish`; those that do not read are named in `errors`.
 fn recorded(files: &[std::path::PathBuf], r: &Row, errors: &mut Vec<String>) -> Vec<Clip> {
-    let clips = files.iter().filter_map(|p| wav(p).map_err(|e| errors.push(format!("sound {}: {e}", p.display()))).ok());
-    clips
+    let read = files.iter().filter_map(|p| wav(p).map_err(|e| errors.push(format!("sound {}: {e}", p.display()))).ok());
+    let mut clips: Vec<Clip> = read
         .map(|c| {
             if r.polish.is_empty() {
                 return Clip { data: c.data.iter().map(|s| s * r.gain).collect(), rate: c.rate, right: None };
@@ -654,7 +654,46 @@ fn recorded(files: &[std::path::PathBuf], r: &Row, errors: &mut Vec<String>) -> 
             x.iter_mut().for_each(|s| *s *= k);
             Clip { data: x.into(), rate: RATE, right: None }
         })
-        .collect()
+        .collect();
+    if r.loops == 0.0 {
+        even(&mut clips);
+    }
+    clips
+}
+
+/// How far a one-shot's recorded takes may stand from the middle of their row, dB: some life, no limp.
+const EVEN_DB: f32 = 1.5;
+
+/// How loud an ear finds a take: the most power in 0.4 s of it, what is low counting less.
+fn loud(c: &Clip) -> f32 {
+    let (k, n) = ((-std::f32::consts::TAU * 150.0 / c.rate).exp(), ((0.4 * c.rate) as usize).max(1));
+    let (mut low, mut sum, mut best) = (0.0f32, 0.0f64, 0.0f64);
+    let mut p = Vec::with_capacity(c.data.len());
+    for (i, x) in c.data.iter().enumerate() {
+        low = x + (low - x) * k;
+        p.push(((x - low) as f64).powi(2));
+        sum += p[i] - if i >= n { p[i - n] } else { 0.0 };
+        best = best.max(sum);
+    }
+    ((best / n as f64) as f32).max(1e-12)
+}
+
+/// The takes of a row brought within `EVEN_DB` of their middle: recordings come as loud as they were made.
+fn even(clips: &mut [Clip]) {
+    let db: Vec<f32> = clips.iter().map(|c| 10.0 * loud(c).log10()).collect();
+    let mid = db.iter().sum::<f32>() / db.len().max(1) as f32;
+    for (c, d) in clips.iter_mut().zip(db) {
+        let off = (mid - d) - (mid - d).clamp(-EVEN_DB, EVEN_DB);
+        if off != 0.0 {
+            let k = 10f32.powf(off / 20.0);
+            c.data = c.data.iter().map(|s| s * k).collect();
+        }
+    }
+}
+
+/// How many takes row `r` has to choose from: its recordings (`files`), else as many as are made of it.
+fn heard_takes(r: &Row, files: usize) -> u32 {
+    if files > 0 { files as u32 } else { r.variants }
 }
 
 /// A loop through `steps`: three laps go through, so a lap's end rings into the next; the middle lap is kept, its tail
@@ -1459,6 +1498,8 @@ pub fn reload(old: &Bank, toml: &Path, dir: &Path) -> Result<Bank, String> {
 pub struct Audio {
     tx: mpsc::Sender<Msg>,
     rows: Vec<Row>,
+    /// How many takes each row has (`heard_takes`).
+    takes: Vec<u32>,
     pub stats: Arc<Stats>,
     /// How often each row was played, for the run's JSON: a check without ears.
     pub played: BTreeMap<String, u32>,
@@ -1507,8 +1548,9 @@ impl Audio {
         if let Some(e) = refused {
             eprintln!("[technoape] {e}");
         }
+        let takes = rows.iter().map(|r| heard_takes(r, takes_files(Some(&dir), &r.name).len())).collect();
         // the far end is dropped: until a card is opened the messages go nowhere
-        Audio { tx: mpsc::channel().0, rows, stats: Arc::default(), played: BTreeMap::new(), held: BTreeMap::new(), seed: 0x2F6E2B1, levels: (-1.0, [0.0; 4]), last: Vec::new(), ear: [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z], carry: 1.0, dull: 0.0, open: false, device: 0, fresh: Fresh::default(), retry: std::time::Instant::now(), missing: Default::default(), seen, room: (0.0, 0.0), room_at: None, room_us: 0, music_next: music::Schedule::new(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos())), music_t0: std::time::Instant::now(), music_made: None, music_on: false, music_kept: Vec::new() }
+        Audio { tx: mpsc::channel().0, rows, takes, stats: Arc::default(), played: BTreeMap::new(), held: BTreeMap::new(), seed: 0x2F6E2B1, levels: (-1.0, [0.0; 4]), last: Vec::new(), ear: [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z], carry: 1.0, dull: 0.0, open: false, device: 0, fresh: Fresh::default(), retry: std::time::Instant::now(), missing: Default::default(), seen, room: (0.0, 0.0), room_at: None, room_us: 0, music_next: music::Schedule::new(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos())), music_t0: std::time::Instant::now(), music_made: None, music_on: false, music_kept: Vec::new() }
     }
 
     /// Cave reverb: four times a second, `room`'s rays from `ear` through `solid`; the mixer is told on a change. None
@@ -1530,6 +1572,7 @@ impl Audio {
     fn take_fresh(&mut self) {
         if let Some(b) = self.fresh.try_lock().ok().and_then(|mut f| f.take()) {
             (self.rows, self.last) = (b.rows.clone(), Vec::new());
+            self.takes = b.clips.iter().map(|c| c.len() as u32).collect();
             let _ = self.tx.send(Msg::Bank(b));
         }
     }
@@ -1602,7 +1645,7 @@ impl Audio {
         }
         // never the same twice running: another take, and each play a little louder or softer, higher or lower
         self.last.resize(self.rows.len(), u8::MAX);
-        let take = next_take(&mut self.seed, r.variants, self.last[k]);
+        let take = next_take(&mut self.seed, self.takes[k], self.last[k]);
         self.last[k] = take;
         let pitch = pitch * (1.0 + r.pitch * (rand(&mut self.seed) * 2.0 - 1.0));
         if r.bus != Bus::Ui {
@@ -2477,6 +2520,46 @@ mod tests {
         for name in ["shrub", "oak leaves", "spruce leaves"] {
             let id = BLOCKS.id(name);
             assert_eq!(BLOCKS.get(id).unwrap().sound, "plant", "{name}");
+        }
+    }
+
+    /// The takes the game ships with, each as loud as an ear finds it, dB (`loud`): the recordings beside `data/sounds.toml`.
+    fn shipped() -> Vec<(Row, usize, Vec<f32>)> {
+        let dir = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/sounds"));
+        let dir = if dir.is_dir() { dir.to_path_buf() } else { Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../data/sounds")).to_path_buf() };
+        let mut errors = Vec::new();
+        let all: Vec<_> = rows().into_iter().map(|r| (takes_files(Some(&dir), &r.name), r)).filter(|(f, _)| !f.is_empty()).map(|(f, r)| {
+            let clips = recorded(&f, &r, &mut errors);
+            (r, f.len(), clips.iter().map(|c| 10.0 * loud(c).log10()).collect())
+        }).collect();
+        assert!(errors.is_empty() && all.len() > 50, "{errors:?}, {} recorded rows", all.len());
+        all
+    }
+
+    /// 2026-12-25: half of the eight splashes and hammer blows were never heard (their rows say four takes), and a walk on
+    /// planks, four takes in a row of eight, played one twice running.
+    #[test]
+    fn every_recorded_take_is_heard_and_none_twice_running() {
+        for (r, files, _) in shipped() {
+            let (n, mut seed, mut last) = (heard_takes(&r, files), 77u32, u8::MAX);
+            let mut met = std::collections::BTreeSet::new();
+            for _ in 0..400 {
+                let t = next_take(&mut seed, n, last);
+                assert!((t as usize) < files, "{}: take {t} of {files}", r.name);
+                assert!(files == 1 || t != last, "{}: take {t} twice running", r.name);
+                met.insert(t);
+                last = t;
+            }
+            assert_eq!(met.len(), files, "{}: takes never heard", r.name);
+        }
+    }
+
+    /// 2026-12-25: a walk through plants had one footstep in eight 8 dB over another, and splashes were 10 apart.
+    #[test]
+    fn a_rows_takes_are_about_as_loud() {
+        for (r, _, l) in shipped().iter().filter(|(r, ..)| r.loops == 0.0) {
+            let apart = l.iter().fold(f32::MIN, |m, x| m.max(*x)) - l.iter().fold(f32::MAX, |m, x| m.min(*x));
+            assert!(apart <= 2.0 * EVEN_DB + 0.1, "{}: its takes are {apart:.1} dB apart", r.name);
         }
     }
 
