@@ -235,9 +235,23 @@ impl App {
             }
             self.jobs_at_load = (self.streamer.job_us_total, self.streamer.jobs_done);
             if self.run == "play" {
-                self.chat_line("Welcome to Terra. T chats, / runs a command, Esc opens the menu.".to_string());
+                self.chat_line(welcome(&self.world, p.pos));
             }
             self.last_pos = p.pos;
         }
     }
+}
+
+/// The first line of the chat: the world stood on by name, for who left the game on Mars is back on Mars.
+fn welcome(world: &World, at: DVec3) -> String {
+    let here = world.bodies.get(world.frame_at(at)).map_or("space", |b| b.name.as_str());
+    format!("Welcome to {here}. T chats, / runs a command, Esc opens the menu.")
+}
+
+#[test]
+fn the_welcome_names_the_world_stood_on() {
+    let w = World::new(64, 32, 1);
+    let on = |b: usize| welcome(&w, w.bodies[b].centre + DVec3::Z * (w.bodies[b].radius + 2.0));
+    assert!(on(0).starts_with("Welcome to Terra. T chats"), "{}", on(0));
+    assert!(on(1).starts_with("Welcome to Luna. T chats"), "{}", on(1));
 }
