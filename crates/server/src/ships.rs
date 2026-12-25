@@ -2901,6 +2901,10 @@ impl Server {
             let shell = ship::shell(b);
             let bow = bow(&shell, s.nose);
             self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell, bow, asked: 0, helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none() && s.riders.is_empty() && low, cross: s.cross, ends: None, auto: None, mark: None, dock: Dock::Away, spot: None, aim: None, flew: true, still: 0.0, told: false, drawn: b.cells.iter().any(|m| ship::let_down(*m) != *m), held: false, beside: None, steer: None, spin: DVec3::ZERO, left: 0.0, caught: false, sunk: false, doomed: false, cramped: false, cabin: HashSet::new(), airs: Some(Airs::Good), launch: Default::default(), hurts: Default::default(), yard: None, aboard: None, clamps: carried::clamps(b), works: Default::default(), trip: Default::default() });
+            // (a deck from the start: who comes back in the first tick stands in it, not beside it)
+            if !self.world.rigid.decks.contains(&s.body) {
+                self.world.rigid.decks.push(s.body);
+            }
         }
     }
 }

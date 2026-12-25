@@ -405,3 +405,79 @@ fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
     s.tick();
     assert!(said(&links[1], "no sleep to vote on") && s.world.time - t1 < 1.0, "the asker left the bed");
 }
+
+/// Two who want the same chair or bed: the first keeps it, the second is told; both halves of a bed are one bed. Up
+/// again, it is free.
+#[test]
+fn a_chair_or_a_bed_holds_one_player() {
+    for name in ["chair", "bed"] {
+        let (mut s, links) = server_with(2);
+        let (pole, under) = on_land(&s);
+        links.iter().for_each(|l| l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 }));
+        s.tick();
+        let at = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+        for (di, dj, dl) in (-1..=1).flat_map(|i| (-1..=1).flat_map(move |j| (1..=3).map(move |l| (i, j, l)))) {
+            s.world.set_block(Block { pos: at.pos + glam::IVec3::new(di, dj, dl), ..at }, AIR);
+        }
+        s.world.set_block(at, BLOCKS.id(name));
+        links[0].send(ToServer::Use(at));
+        s.tick();
+        assert!(s.clients[0].seat.is_some(), "{name}: the first sits");
+        drain(&links[1]);
+        links[1].send(ToServer::Use(at));
+        s.tick();
+        assert!(s.clients[1].seat.is_none(), "{name}: two in one: {:?}", s.clients.iter().map(|c| c.seat).collect::<Vec<_>>());
+        assert!(drain(&links[1]).iter().any(|m| m.told().is_some_and(|t| t.contains("Somebody is in it"))), "{name}: told why");
+        // (used again by who sits there: still seated)
+        links[0].send(ToServer::Use(at));
+        s.tick();
+        assert!(s.clients[0].seat.is_some(), "{name}");
+        s.clients[0].seat = None;
+        links[1].send(ToServer::Use(at));
+        s.tick();
+        assert!(s.clients[1].seat.is_some(), "{name}: free again");
+    }
+}
+
+/// Two friends who both lie down and both pick their hours (nobody types a yes): they agree, and sleep the fewer of the two. The first up
+/// again, its yes is gone.
+#[test]
+fn two_who_both_ask_to_sleep_do() {
+    let (mut s, links) = server_with(3);
+    s.admin_all = false;
+    let (pole, under) = on_land(&s);
+    links.iter().for_each(|l| l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 }));
+    s.tick();
+    let beds = [2, -2].map(|i| Block { pos: under.pos + glam::IVec3::new(i, 0, 1), ..under });
+    for bed in beds {
+        for (di, dj, dl) in (-1..=1).flat_map(|i| (-1..=1).flat_map(move |j| (1..=3).map(move |l| (i, j, l)))) {
+            s.world.set_block(Block { pos: bed.pos + glam::IVec3::new(di, dj, dl), ..bed }, AIR);
+        }
+        s.world.set_block(bed, BLOCKS.id("bed"));
+    }
+    let ask = |s: &mut Server, i: usize, say: &str| {
+        links[i].send(ToServer::Chat(say.into()));
+        s.tick();
+    };
+    let lie = |s: &mut Server| {
+        (0..2).for_each(|i| links[i].send(ToServer::Use(beds[i])));
+        s.tick();
+        assert!(s.clients[..2].iter().all(|c| c.seat.is_some()), "both lie down");
+    };
+    lie(&mut s);
+    ask(&mut s, 0, "/sleep 8");
+    // (thought better of it: its own new number)
+    ask(&mut s, 0, "/sleep 9");
+    assert!(s.sleeping.is_none(), "one of three");
+    ask(&mut s, 1, "/sleep 6");
+    assert_eq!(s.sleeping.map(|v| v.1), Some(6), "two of three want to sleep");
+    s.clients[..2].iter_mut().for_each(|c| c.seat = None);
+    s.tick();
+    lie(&mut s);
+    ask(&mut s, 0, "/sleep 8");
+    s.clients[0].seat = None;
+    ask(&mut s, 1, "/sleep 6");
+    assert!(s.sleeping.is_none(), "the first no longer wants to");
+    ask(&mut s, 2, "/sleep yes");
+    assert_eq!(s.sleeping.map(|v| v.1), Some(6));
+}

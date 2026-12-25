@@ -340,3 +340,23 @@ fn voyage_cost() {
     s.breaks(0, &Strain { at: 0.0, roll: 0.0, seed: 9 }, Some(Broken::Short));
     time(&mut s, "in pods, a fault");
 }
+
+/// One taken out of a seat aboard (a teleport) stays out of it, also when another sits down in that same tick.
+#[test]
+fn who_is_moved_out_of_a_seat_as_another_sits_down_is_out() {
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 1200.0);
+    let (chair, bed) = (cell(&s, -1, 1, 0), cell(&s, -2, 0, 0));
+    set(&mut s, chair, "chair");
+    let bed = pod(&mut s, bed);
+    stand_up(&mut s, &l[0]);
+    touch(&s, &l[0], chair);
+    run(&mut s, 0.2);
+    assert!(s.clients[0].berth.is_some(), "{:?}", chat(&l[0]));
+    let away = s.clients[0].phys.pos + DVec3::splat(40.0);
+    l[0].send(ToServer::Move { pos: away.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    touch(&s, &l[1], bed);
+    s.tick();
+    let c = &s.clients[0];
+    assert!(c.berth.is_none() && c.seat.is_none(), "{:?} {:?}", c.berth, c.seat);
+    assert!(s.clients[1].berth.is_some());
+}

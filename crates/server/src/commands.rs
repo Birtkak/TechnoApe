@@ -644,6 +644,10 @@ impl Server {
         (c.input, c.credit, c.was) = (None, 0, DVec3::ZERO);
         c.queue.clear();
         (c.seat, c.rides) = (None, false);
+        // (at once: another who sits down aboard this tick has all in a berth held there, `hold_berths`)
+        if c.berth.take().is_some() {
+            c.link.send(ToClient::Berth(None));
+        }
         (c.player.pos, c.player.fwd) = (p.to_array(), c.phys.fwd.as_vec3().to_array());
     }
 
@@ -834,8 +838,18 @@ impl Server {
                     },
                     Some(v) => match v.parse::<u32>() {
                         Ok(h @ 1..=24) if on_bed => {
-                            self.sleep_vote = Some((h, me, vec![me]));
-                            if self.clients.len() > 1 {
+                            // (another lies waiting for a yes: this is one, for the fewer hours of the two)
+                            match &mut self.sleep_vote {
+                                Some((hours, asker, yes)) if *asker != me => {
+                                    *hours = h.min(*hours);
+                                    if !yes.contains(&me) {
+                                        yes.push(me);
+                                    }
+                                }
+                                _ => self.sleep_vote = Some((h, me, vec![me])),
+                            }
+                            // (nobody is asked once it is agreed)
+                            if self.sleep_vote.as_ref().is_some_and(|v| v.2.len() * 2 <= self.clients.len()) {
                                 let name = &self.clients[i].player.name;
                                 self.say(format!("{} wants to sleep {h} hours: /sleep yes to agree", if name.is_empty() { "?" } else { name }));
                             }

@@ -54,7 +54,7 @@ fn blocks(s: &Server) -> usize {
     s.snapshot().edits.iter().filter(|e| BLOCKS.get(e.1).is_some_and(|d| matches!(d.name.as_str(), "ship hull" | "chest" | "ship engine" | "fuel tank") || engine::ship::is_helm(d.id))).count()
 }
 
-fn run(s: &mut Server, seconds: f64) {
+pub(super) fn run(s: &mut Server, seconds: f64) {
     for _ in 0..(seconds * TICK_HZ) as usize {
         s.tick();
     }
@@ -2699,4 +2699,30 @@ fn a_pilot_is_told_while_there_is_fuel_to_land() {
     assert!(share.is_some_and(|n| (3..40).contains(&n)));
     s.ships[0].dock = Dock::Filling;
     assert!(!last(&s));
+}
+
+/// Who stood in the full cabin of a fast ship as the game was saved is back in the first tick after a load, before the ship moved once: on a free place
+/// in the cabin, not through its hull, where it flew off without them.
+#[test]
+fn who_is_back_in_the_first_tick_after_a_load_is_aboard() {
+    let (mut s, _l, _tx) = super::dangers::crossing(&["ann", "bob"], 900.0);
+    (s.ships[0].cross, s.ships[0].to) = (None, None);
+    let (helm, side) = (s.ships[0].helm, if s.ships[0].flip { -1 } else { 1 });
+    let id = s.ships[0].body;
+    let full = [((-1, 1), "chair"), ((-2, 0), "sleeping pod foot 1"), ((-2, 1), "sleeping pod head 1")];
+    s.world.rigid.set_cells(id, &full.map(|((x, y), n)| (helm + IVec3::new(x, y * side, 0), BLOCKS.id(n))));
+    run(&mut s, 0.5);
+    let bytes = s.snapshot().to_bytes();
+    let (tx, rx) = channel();
+    let mut s = Server::from_save(Save::from_bytes(&bytes).unwrap(), rx);
+    let (bob, sv) = local();
+    tx.send(sv).unwrap();
+    bob.send(ToServer::hello("bob".into()));
+    bob.send(ToServer::Input(Input::default()));
+    for t in 0..40 {
+        s.tick();
+        let b = s.world.rigid.get(s.ships[0].body).unwrap();
+        let at = b.to_local(s.clients[0].phys.pos);
+        assert!(b.aboard(at) && s.ships[0].riders.contains_key("bob"), "tick {t}: at {at} of a ship of {}", b.dims);
+    }
 }
