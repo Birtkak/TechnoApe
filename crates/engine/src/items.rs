@@ -464,9 +464,14 @@ pub const TAP_WAIT_S: f64 = 2.0;
 
 impl Tool {
     /// A prospecting strike's range with it, metres: a hammer's (the prospector's tool) `HAMMER_REACH` times its head's
-    /// within `PROSPECT_MAX` (ADR 0242); None for any other, a pick too (bugs/2026-12-25_06-49-26).
+    /// within `PROSPECT_MAX` (ADR 0242), and the first grade's pick, for the copper the first hammer is made of; None for any
+    /// other, a better pick too (bugs/2026-12-25_06-49-26).
     pub fn prospects(&self) -> Option<f64> {
-        let r = if self.kind.as_deref() == Some("hammer") { (self.prospect * HAMMER_REACH).min(PROSPECT_MAX) } else { 0.0 };
+        let r = match self.kind.as_deref() {
+            Some("hammer") => (self.prospect * HAMMER_REACH).min(PROSPECT_MAX),
+            Some("pick") if self.grade == 1 => self.prospect,
+            _ => 0.0,
+        };
         (r > 0.0).then_some(r as f64)
     }
 
@@ -1459,12 +1464,13 @@ mod tests {
         assert!(e.contains("sample 'gold nugget'"), "{e}");
     }
 
-    /// Range by head (ADR 0242): a hammer prospects, further the better its metal, up to `PROSPECT_MAX`; a pick or an axe does not
-    /// (bugs/2026-12-25_06-49-26).
+    /// Range by head (ADR 0242): a hammer prospects, further the better its metal, up to `PROSPECT_MAX`; no pick does
+    /// (bugs/2026-12-25_06-49-26) but the flint one, which is all there is to find the first copper with.
     #[test]
-    fn only_a_hammer_prospects_and_a_better_head_reaches_further() {
+    fn a_hammer_prospects_further_with_a_better_head_and_of_the_picks_only_the_flint_one() {
         let reach = |n: &str| ITEMS.get(ITEMS.named(n).unwrap()).unwrap().tool.as_ref().unwrap().prospects();
-        assert_eq!(["flint pick", "copper pick", "bronze pick", "copper axe"].map(reach), [None; 4]);
+        assert_eq!(["copper pick", "bronze pick", "flint axe", "flint shovel"].map(reach), [None; 4]);
+        assert_eq!(reach("flint pick"), Some(16.0));
         assert_eq!(["copper hammer", "bronze hammer"].map(reach), [Some(36.0), Some(48.0)]);
         let far = Tool { kind: Some("hammer".into()), speed: 2.0, grade: 1, uses: 1, prospect: PROSPECT_MAX, leaves: None, draws: 0.0, watts: 0.0, metal: false };
         assert_eq!(far.prospects(), Some(PROSPECT_MAX as f64));
@@ -1709,7 +1715,7 @@ mod tests {
     }
 
     /// Copper (draft ADR recipe-list-and-copper-tools): hafted copper tools are their kind at speed 4, grade 2, 160
-    /// uses, leave a stick at last use; the hammer fits no block yet; the pick prospects 24 m.
+    /// uses, leave a stick at last use; the hammer fits no block yet; the pick only digs.
     #[test]
     fn copper_tools_take_grade_two_of_their_kind_and_leave_a_stick() {
         let stick = ITEMS.named("stick").unwrap();

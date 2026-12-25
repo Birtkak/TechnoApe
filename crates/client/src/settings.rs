@@ -490,7 +490,7 @@ pub fn help(row: Row) -> &'static str {
         S::SleepHours => "How many hours you sleep in a bed. Chosen on the bed's own panel; the last one is kept.",
         S::Hints => "Short tips under the compass the first time something happens, such as your first night.",
         S::HintsSeen => "Which first-hour hints have been shown already. Kept by the game itself.",
-        S::SeekOre => "The ore your hammer looks for. Changed with Shift and the wheel while you hold one.",
+        S::SeekOre => "The ore your hammer or flint pick looks for. Changed with Shift and the wheel while you hold one.",
         S::Outline => "The outline round the block you aim at: a moving rainbow, a still one, or plain black.",
         S::Volume => "How loud the whole game is. The rows under it are shares of this one.",
         S::SoundDevice => "Which speakers or headphones the sound plays on. System default follows what Windows uses.",
