@@ -1259,8 +1259,8 @@ impl Server {
         }
     }
 
-    /// Client `i` puts `n` of hotbar slot `k` down in air cell `at` within `PILE_REACH` (place button on a non-block,
-    /// bugs/2026-11-26_14-45-48): laid as a pile, not retaken while it stands there (`Client::laid`, `pick_up`).
+    /// Client `i` puts `n` of hotbar slot `k` down in air cell `at` within `PILE_REACH` (no key of the client's
+    /// asks for it since 2026-12-25): laid as a pile, not retaken while it stands there (`Client::laid`, `pick_up`).
     fn put_down(&mut self, i: usize, k: usize, at: Block, n: u16) -> bool {
         let c = &self.clients[i];
         let Some(st) = c.slots.get(k).copied().flatten().filter(|st| !items::fixed(Some(*st)) && k < items::HOTBAR && n > 0 && n <= st.n) else { return false };

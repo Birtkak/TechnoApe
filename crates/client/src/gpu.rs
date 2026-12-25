@@ -2557,8 +2557,8 @@ impl Gpu {
         };
         let gbuffer_pipeline = |vs, fs, cull| gbuffer_pass(vs, fs, cull, true, wgpu::CompareFunction::Greater);
         let fx_pipeline = || gbuffer_pipeline("vs_fx", "fs_fx", Some(wgpu::Face::Back));
-        // the contact shadows under lying things (ADR 0114): multiplied into the albedo's colour only, where the
-        // floor is the nearest thing (depth tested, not written); the light, the normal and the depth untouched
+        // the contact shadows under lying things (ADR 0114): multiplied into the albedo's colour (a footprint's into the direct light too), where the
+        // floor is the nearest thing (depth tested, not written); the normal and the depth untouched
         let multiply = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Dst, dst_factor: wgpu::BlendFactor::Zero, operation: wgpu::BlendOperation::Add };
         let shade_pipeline = || device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("fs_shade"),
@@ -2568,7 +2568,7 @@ impl Gpu {
                 module: &shader,
                 entry_point: Some("fs_shade"),
                 targets: &[
-                    Some(wgpu::ColorTargetState { format: gi::TARGETS[0], blend: None, write_mask: wgpu::ColorWrites::empty() }),
+                    Some(wgpu::ColorTargetState { format: gi::TARGETS[0], blend: Some(wgpu::BlendState { color: multiply, alpha: wgpu::BlendComponent::REPLACE }), write_mask: wgpu::ColorWrites::COLOR }),
                     Some(wgpu::ColorTargetState { format: gi::TARGETS[1], blend: Some(wgpu::BlendState { color: multiply, alpha: wgpu::BlendComponent::REPLACE }), write_mask: wgpu::ColorWrites::COLOR }),
                     Some(wgpu::ColorTargetState { format: gi::TARGETS[2], blend: None, write_mask: wgpu::ColorWrites::empty() }),
                 ],

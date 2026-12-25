@@ -253,3 +253,30 @@ fn only_an_operator_runs_the_creative_commands_and_the_ops_are_kept() {
     assert!(std::fs::read_to_string(dir.join("world.ops")).unwrap().trim().is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A name one letter off answered with every block and item there is, over a thousand names across the whole chat.
+#[test]
+fn a_name_that_is_not_there_is_answered_with_the_few_that_are_like_it() {
+    let (mut s, links) = server_of(1, 0);
+    links[0].send(ToServer::hello("ape".into()));
+    s.tick();
+    let mut ask = |line: &str| -> String {
+        drain(&links[0]);
+        links[0].send(ToServer::Chat(line.into()));
+        s.tick();
+        drain(&links[0]).into_iter().filter_map(|m| m.told()).collect::<Vec<_>>().join("\n")
+    };
+    for (line, like) in [("/give star telescop", "star telescope"), ("/give coper ingot", "copper ingot"), ("/place workbnch", "workbench"), ("/place", "/place <block>"), ("/give", "/give <block or item>"), ("/give qqqqqq", "no block or item 'qqqqqq'")] {
+        let said = ask(line);
+        assert!(said.contains(like), "{line}: {said}");
+        assert!(said.len() < 300, "{line}: {} letters", said.len());
+    }
+}
+
+/// The list is for players: no decision's number, no file of the game's.
+#[test]
+fn the_commands_list_speaks_to_a_player() {
+    for l in engine::net::HELP {
+        assert!(!["ADR", ".toml", "data/", "draft"].iter().any(|w| l.contains(w)), "{l}");
+    }
+}

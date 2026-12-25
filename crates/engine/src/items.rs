@@ -455,7 +455,7 @@ pub const TINDER: &str = "tinder";
 
 /// The longest a material's `prospect` may reach, metres.
 pub const PROSPECT_MAX: f32 = 64.0;
-/// How much further a hammer hears than a pick of its head (ADR 0242).
+/// How many times its head's `prospect` a hammer hears (ADR 0242).
 pub const HAMMER_REACH: f32 = 1.5;
 /// Seconds between two prospecting strikes that are answered.
 pub const PROSPECT_WAIT_S: f64 = 1.0;
@@ -463,14 +463,10 @@ pub const PROSPECT_WAIT_S: f64 = 1.0;
 pub const TAP_WAIT_S: f64 = 2.0;
 
 impl Tool {
-    /// A prospecting strike's range with it, metres: a pick's or an every-kind tool's whose head reaches, a
-    /// hammer's (the prospector's tool) `HAMMER_REACH` times that within `PROSPECT_MAX` (ADR 0242); None for any other.
+    /// A prospecting strike's range with it, metres: a hammer's (the prospector's tool) `HAMMER_REACH` times its head's
+    /// within `PROSPECT_MAX` (ADR 0242); None for any other, a pick too (bugs/2026-12-25_06-49-26).
     pub fn prospects(&self) -> Option<f64> {
-        let r = match self.kind.as_deref() {
-            None | Some("pick") => self.prospect,
-            Some("hammer") => (self.prospect * HAMMER_REACH).min(PROSPECT_MAX),
-            _ => 0.0,
-        };
+        let r = if self.kind.as_deref() == Some("hammer") { (self.prospect * HAMMER_REACH).min(PROSPECT_MAX) } else { 0.0 };
         (r > 0.0).then_some(r as f64)
     }
 
@@ -1463,21 +1459,12 @@ mod tests {
         assert!(e.contains("sample 'gold nugget'"), "{e}");
     }
 
-    /// Prospecting (ADR 0138): the flint pick hears ore 16 m off; axes and reachless heads do not prospect.
+    /// Range by head (ADR 0242): a hammer prospects, further the better its metal, up to `PROSPECT_MAX`; a pick or an axe does not
+    /// (bugs/2026-12-25_06-49-26).
     #[test]
-    fn a_flint_tool_prospects_sixteen_metres() {
-        let axe = ITEMS.get(ITEMS.named("flint pick").unwrap()).unwrap().tool.clone().unwrap();
-        assert_eq!(axe.prospects(), Some(16.0));
-        assert_eq!(Tool { kind: Some("axe".into()), ..axe.clone() }.prospects(), None);
-        assert_eq!(Tool { kind: Some("pick".into()), ..axe.clone() }.prospects(), Some(16.0));
-        assert_eq!(Tool { prospect: 0.0, ..axe }.prospects(), None);
-    }
-
-    /// Range by head (ADR 0242): a hammer reaches half again a pick of its metal, up to `PROSPECT_MAX`.
-    #[test]
-    fn better_heads_and_the_hammer_reach_further() {
+    fn only_a_hammer_prospects_and_a_better_head_reaches_further() {
         let reach = |n: &str| ITEMS.get(ITEMS.named(n).unwrap()).unwrap().tool.as_ref().unwrap().prospects();
-        assert_eq!(["flint pick", "copper pick", "bronze pick"].map(reach), [Some(16.0), Some(24.0), Some(32.0)]);
+        assert_eq!(["flint pick", "copper pick", "bronze pick", "copper axe"].map(reach), [None; 4]);
         assert_eq!(["copper hammer", "bronze hammer"].map(reach), [Some(36.0), Some(48.0)]);
         let far = Tool { kind: Some("hammer".into()), speed: 2.0, grade: 1, uses: 1, prospect: PROSPECT_MAX, leaves: None, draws: 0.0, watts: 0.0, metal: false };
         assert_eq!(far.prospects(), Some(PROSPECT_MAX as f64));
@@ -1740,7 +1727,7 @@ mod tests {
             assert!(wear(&mut slot) && slot == Some(Stack::new(stick, 1)), "{name}: {slot:?}");
         }
         let pick = tool(Some(Stack::new(ITEMS.named("copper pick").unwrap(), 1))).unwrap();
-        assert!(pick.takes(BLOCKS.get(BLOCKS.id("copper")).unwrap()) && pick.prospects() == Some(24.0));
+        assert!(pick.takes(BLOCKS.get(BLOCKS.id("copper")).unwrap()) && pick.prospects().is_none());
     }
 
     /// ADR 0479, 0481: armour goes in its own four slots, over the cap, shirt, trousers and boots, never in theirs.
