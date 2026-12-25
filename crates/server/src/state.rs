@@ -108,7 +108,7 @@ impl Server {
             dust_phase: Default::default(),
             vent_phase: Default::default(),
             flood_phase: Default::default(),
-            sleep_vote: None,
+            sleep_vote: Vec::new(),
             sleeping: None,
             warp: 1,
             dt: 1.0 / TICK_HZ,
@@ -285,23 +285,39 @@ impl Server {
             Ok(())
         });
         // the prospecting drills and what they found (`<save>.survey`, ADR 0475)
-        read_beside(save, "survey", |b| {
-            let (drills, findings) = postcard::from_bytes::<crate::drills::SurveyFile>(b).map_err(|e| e.to_string())?;
-            (self.drills, self.findings) = (drills.into_iter().collect(), findings);
-            Ok(())
-        });
+        read_beside(save, "survey", |b| self.read_survey(b));
         // the satellites and flights (`<save>.space`, [draft])
-        read_beside(save, "space", |b| {
-            let mut kept = crate::space::Kept::from_bytes(b)?;
-            kept.check(&self.world);
-            self.space.kept = kept;
-            Ok(())
-        });
+        read_beside(save, "space", |b| self.read_space(b));
+        // (a save that holds the two itself counts: the files may be a save older or younger, `Save::out`)
+        self.read_out();
         read_beside(save, "herds", |b| {
             self.herds.load(b).map_err(|e| e.to_string())?;
             self.herds_loaded = Some(b.to_vec());
             Ok(())
         });
+    }
+
+    fn read_survey(&mut self, b: &[u8]) -> Result<(), String> {
+        let (drills, findings) = postcard::from_bytes::<crate::drills::SurveyFile>(b).map_err(|e| e.to_string())?;
+        (self.drills, self.findings) = (drills.into_iter().collect(), findings);
+        Ok(())
+    }
+
+    fn read_space(&mut self, b: &[u8]) -> Result<(), String> {
+        let mut kept = crate::space::Kept::from_bytes(b)?;
+        kept.check(&self.world);
+        self.space.kept = kept;
+        Ok(())
+    }
+
+    /// What the save loaded holds of the satellites, the rockets, the drills and the finds (`Save::out`), if it does.
+    fn read_out(&mut self) {
+        let Some((space, survey)) = self.loaded.as_ref().and_then(|s| s.out.clone()) else { return };
+        for (what, got) in [("satellites and rockets", self.read_space(&space)), ("drills and finds", self.read_survey(&survey))] {
+            if let Err(e) = got {
+                eprintln!("[technoape-server] the save's {what} unread: {e}");
+            }
+        }
     }
 
     /// Writes the pieces' table and the designs (`<save>.cuts`, ADR 0420) beside the save at `path`, before the save.
@@ -322,9 +338,15 @@ impl Server {
 
     /// What `write_herds` writes: the herds' bytes, the charts' and the bodies' air's.
     pub(super) fn beside(&self) -> Beside {
-        let survey: crate::drills::SurveyFile = (self.drills.iter().map(|(k, d)| (*k, d.clone())).collect(), self.findings.clone());
+        let (space, survey) = self.out();
         let cuts: CutsFile = (self.world.cuts.all().filter(|c| c.1.shape.count() > 0).collect(), self.designs.clone());
-        (self.herds.to_bytes(), postcard::to_allocvec(&self.charts).expect("the charts serialise"), postcard::to_allocvec(&self.atmos).expect("the air serialises"), postcard::to_allocvec(&cuts).expect("the pieces serialise"), postcard::to_allocvec(&survey).expect("the survey serialises"), self.space.kept.to_bytes())
+        (self.herds.to_bytes(), postcard::to_allocvec(&self.charts).expect("the charts serialise"), postcard::to_allocvec(&self.atmos).expect("the air serialises"), postcard::to_allocvec(&cuts).expect("the pieces serialise"), survey, space)
+    }
+
+    /// The satellites, rockets, drills and finds as bytes (`Save::out`).
+    fn out(&self) -> (Vec<u8>, Vec<u8>) {
+        let survey: crate::drills::SurveyFile = (self.drills.iter().map(|(k, d)| (*k, d.clone())).collect(), self.findings.clone());
+        (self.space.kept.to_bytes(), postcard::to_allocvec(&survey).expect("the survey serialises"))
     }
 
     /// A server that carries on from `save` (its seed and planet win over any given elsewhere).
@@ -593,6 +615,7 @@ impl Server {
         s.dev_owed = save.dev_heat.1.iter().copied().collect();
         s.restore_alarms(&save.alarms);
         s.loaded = Some(save);
+        s.read_out();
         s
     }
 
@@ -633,7 +656,7 @@ impl Server {
             }
         }
         fresh.retain(|_, v| !v.is_empty());
-        let out = save::Regions { head: self.head(), n, fresh: fresh.into_iter().collect(), index: index.iter().map(|(r, n)| (*r, *n)).collect() };
+        let out = save::Regions { head: Save { out: Some(self.out()), ..self.head() }, n, fresh: fresh.into_iter().collect(), index: index.iter().map(|(r, n)| (*r, *n)).collect() };
         self.regions = Some((path.to_path_buf(), n, index));
         out
     }
@@ -714,6 +737,7 @@ impl Server {
             alarms: self.alarms_file(),
             crafts: self.crafts_file(),
             ends: self.ends_file(),
+            out: None,
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {

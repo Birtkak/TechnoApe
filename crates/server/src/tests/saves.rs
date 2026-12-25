@@ -656,3 +656,38 @@ fn a_save_of_the_first_ships_still_loads() {
     s.tick();
     assert_eq!(s.ships.len(), 1);
 }
+
+/// A server killed between the save and the files beside it: what a rocket carries is in the save itself, so it is not lost (loaded since) nor
+/// doubled (landed since). A save of before that, without it, reads the file.
+#[test]
+fn a_kill_between_the_save_and_its_files_keeps_a_rockets_cargo() {
+    let dir = temp_dir("killed");
+    let path = dir.join("w.sav");
+    let (mut s, _links) = server_with(1);
+    s.autosave = Some((path.clone(), u64::MAX));
+    let ingot = ITEMS.named("iron ingot").unwrap();
+    let gantry = Block { body: 0, face: 2, pos: glam::IVec3::new(9, 9, 90) };
+    let flies = |s: &mut Server| {
+        s.space.kept.flights.push(crate::space::Flight { kind: engine::orbit::Does::Probe, gantry, to: 1, lands: 1e9, cargo: vec![Stack::new(ingot, 40)] });
+    };
+    let load = || {
+        let mut back = Server::from_save(Save::read(&path).unwrap(), channel().1);
+        back.read_herds(&path);
+        back.space.kept.flights.iter().flat_map(|f| &f.cargo).filter(|c| c.item == ingot).map(|c| c.n).sum::<u16>()
+    };
+    s.save_now();
+    flies(&mut s);
+    // (the first half of `save_now`)
+    s.snapshot_regions(&path).write(&path).unwrap();
+    assert_eq!(load(), 40, "sent up since the last whole save: not lost");
+    s.save_now();
+    assert_eq!(load(), 40);
+    let old = Save { out: None, ..s.snapshot() };
+    old.write(&path).unwrap();
+    assert_eq!(load(), 40, "an older build's save: the file");
+    s.save_now();
+    s.space.kept.flights.clear();
+    s.snapshot_regions(&path).write(&path).unwrap();
+    assert_eq!(load(), 0, "used up since: not back");
+    let _ = std::fs::remove_dir_all(&dir);
+}

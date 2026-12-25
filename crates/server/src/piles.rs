@@ -670,6 +670,14 @@ impl Server {
         // a chair (ADR 0216): sat on, from where it stood, within reach and alive
         if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.seat) {
             let seat = phys::seat_at(&self.world, at);
+            // (a ship, a berth in it and a rover hold who sits in them till they get up; from a cart one steps over)
+            if self.clients[i].seat.is_some_and(|s| !s.1.is_finite()) {
+                return;
+            }
+            if self.clients.iter().enumerate().any(|(k, c)| k != i && c.seat.is_some_and(|s| s.0.distance(seat) < 0.2)) {
+                self.clients[i].tell(Notice::new(Tone::Care, "seat", "Somebody is in it", "Take another one"));
+                return;
+            }
             let c = &mut self.clients[i];
             if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
                 // (sat again while seated: it still stands up where it stood before the first)
