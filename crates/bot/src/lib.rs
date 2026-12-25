@@ -1320,8 +1320,8 @@ mod tests {
         assert!(f.contains("[3,\"bronze ingot\",4]") && !f.contains("tin") && !f.contains("copper"), "{out:?}");
     }
 
-    /// Prospecting (ADR 0138): a flint pick strikes granite by the feet, one JSON line answers (noise land: no ore,
-    /// rock rings empty); a strike within a second is ignored, and each answer costs the axe a use.
+    /// Prospecting (ADR 0138): a copper hammer strikes granite by the feet, one JSON line answers (noise land: no ore,
+    /// rock rings empty); a strike within a second is ignored, and each answer costs the hammer a use.
     #[test]
     fn a_survival_bot_prospects_and_prints_the_answer() {
         let (tx, rx) = channel();
@@ -1333,13 +1333,13 @@ mod tests {
         let h = w.bodies[0].height(DVec3::Y);
         let (d, at) = ("1.0 -0.5 0.25", w.block_at(DVec3::new(1.25, h - 0.5, 0.5)));
         let mut out = Vec::new();
-        let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place granite {} {} {} {}; say /give flint_pick 1; hold 0; wait 0.5; prospect {d}; strike {d}; wait 1.1; prospect {d}; wait 0.5; slots", at.face, at.pos.x, at.pos.y, at.pos.z);
+        let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place granite {} {} {} {}; say /give copper_hammer 1; hold 0; wait 0.5; prospect {d}; strike {d}; wait 1.1; prospect {d}; wait 0.5; slots", at.face, at.pos.x, at.pos.y, at.pos.z);
         bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
         let heard: Vec<&String> = out.iter().filter(|l| l.contains("\"prospect\"")).collect();
         assert_eq!(heard.len(), 2, "{out:?}");
         assert!(heard.iter().all(|l| l.contains("\"prospect\":[]")), "{out:?}");
-        let uses = ITEMS.get(ITEMS.named("flint pick").unwrap()).unwrap().tool.as_ref().unwrap().uses;
-        assert!(out.last().unwrap().contains(&format!("[0,\"flint pick\",1,{}]", uses - 2)), "{out:?}");
+        let uses = ITEMS.get(ITEMS.named("copper hammer").unwrap()).unwrap().tool.as_ref().unwrap().uses;
+        assert!(out.last().unwrap().contains(&format!("[0,\"copper hammer\",1,{}]", uses - 2)), "{out:?}");
     }
 
     /// Bearing (ADR 0242): lead lies 20 m east of spawn, 5 m down; a copper hammer (36 m) bot strikes granite, walks 7

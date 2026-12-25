@@ -590,7 +590,7 @@ fn a_player_digs_an_ore_body_out_and_its_ledger_reaches_zero() {
     assert_eq!((s.world.ore_left.clone(), s.ore_ledger()), (Some(vec![0]), vec![]), "dug out");
 }
 
-/// Prospecting (ADR 0138): the flint pick on rock over a lead lump 3.5 m down answers "lead: strong" and costs a use; a
+/// Prospecting (ADR 0138): a copper hammer on rock over a lead lump 3.5 m down answers "lead: strong" and costs a use; a
 /// strike within a second of the last is unanswered and free; soil and creative answer nothing.
 #[test]
 fn a_prospecting_strike_hears_the_ore_below_and_costs_a_use() {
@@ -611,12 +611,12 @@ fn a_prospecting_strike_hears_the_ore_below_and_costs_a_use() {
     l.send(ToServer::Move { pos: (ground + (ground - s.world.bodies[0].centre).normalize()).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     let cell = Block { pos: top.pos - glam::IVec3::Z, ..top };
     s.world.set_block(cell, BLOCKS.id("granite"));
-    l.send(ToServer::Chat("/give flint_pick 1".into()));
+    l.send(ToServer::Chat("/give copper_hammer 1".into()));
     l.send(ToServer::Hand(0));
     s.tick();
     drain(&l);
-    let axe = ITEMS.named("flint pick").unwrap();
-    let uses = ITEMS.get(axe).unwrap().tool.as_ref().unwrap().uses;
+    let hammer = ITEMS.named("copper hammer").unwrap();
+    let uses = ITEMS.get(hammer).unwrap().tool.as_ref().unwrap().uses;
     let strike = |s: &mut Server| {
         l.send(ToServer::Strike(cell));
         s.tick();
@@ -628,7 +628,7 @@ fn a_prospecting_strike_hears_the_ore_below_and_costs_a_use() {
     assert!(strike(&mut s).is_empty(), "a second strike within the second is not answered");
     wait(&mut s, 0.6);
     assert_eq!(strike(&mut s), vec![lead]);
-    let left = |s: &Server| items::left(s.clients[0].slots.iter().flatten().copied().find(|x| x.item == axe));
+    let left = |s: &Server| items::left(s.clients[0].slots.iter().flatten().copied().find(|x| x.item == hammer));
     assert_eq!(left(&s), Some(uses - 2), "a use a strike answered");
     s.world.set_block(cell, BLOCKS.id("dirt"));
     wait(&mut s, 1.1);
@@ -645,8 +645,8 @@ fn a_prospecting_strike_hears_the_ore_below_and_costs_a_use() {
         drain(&l).into_iter().filter_map(|m| if let ToClient::Prospect { ore, reach, finds } = m { Some((ore, reach, finds.iter().map(|f| f.text()).collect::<Vec<_>>())) } else { None }).collect::<Vec<_>>()
     };
     let found = seek(&mut s, "lead");
-    assert!(found.len() == 1 && found[0].0 == "lead" && found[0].1 == 1280 && found[0].2.len() == 1 && found[0].2[0].ends_with("m DOWN"), "{found:?}");
-    assert_eq!(seek(&mut s, "iron"), vec![("iron".to_string(), 1280, vec![])]);
+    assert!(found.len() == 1 && found[0].0 == "lead" && found[0].1 == 2880 && found[0].2.len() == 1 && found[0].2[0].ends_with("m DOWN"), "{found:?}");
+    assert_eq!(seek(&mut s, "iron"), vec![("iron".to_string(), 2880, vec![])]);
     assert!(seek(&mut s, "cheese").is_empty());
     s.world.ore_left = Some(vec![0]);
     wait(&mut s, 1.1);
@@ -655,8 +655,8 @@ fn a_prospecting_strike_hears_the_ore_below_and_costs_a_use() {
     wait(&mut s, 1.1);
     // (bugs/2026-12-23_14-36-46)
     assert_eq!(strike(&mut s), vec![Vec::<String>::new()], "creative prospects too");
-    assert_eq!(seek(&mut s, "lead"), vec![("lead".to_string(), 1280, vec![])], "for one ore as well");
-    assert_eq!(left(&s), Some(uses - 6), "at no use of the pick's");
+    assert_eq!(seek(&mut s, "lead"), vec![("lead".to_string(), 2880, vec![])], "for one ore as well");
+    assert_eq!(left(&s), Some(uses - 6), "at no use of the hammer's");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 

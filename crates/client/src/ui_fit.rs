@@ -89,6 +89,7 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
                 let (labels, sliders): (Vec<String>, Vec<hud::Slider>) = items[first..first + n].iter().cloned().unzip();
                 let mut p = Paint::new(lw, lh);
                 hud::menu(&mut p, title, &labels, &sliders, &[], &[], "A world carries on from its save. Right click or Delete removes one.", None, None, first, (1.0, 1.0));
+                hud::more_rows(&mut p, &hud::menu_boxes(lw, lh, &labels, &sliders), first, items.len());
                 check(&p, title);
                 for b in hud::menu_boxes(lw, lh, &labels, &sliders) {
                     if !on(b, lw, lh) { bad.borrow_mut().push(format!("{at}: a row of {title} at {b:?}")) }

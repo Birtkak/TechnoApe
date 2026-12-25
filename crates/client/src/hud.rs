@@ -938,6 +938,20 @@ pub fn menu_boxes(w: f32, h: f32, items: &[String], sliders: &[Slider]) -> Vec<[
     items.iter().enumerate().map(|(k, l)| [x, top + k as f32 * (bh + gap), width(k, l), bh]).collect()
 }
 
+/// The lines over and under a menu's rows when it holds more than fit: without them a new world's Create button was
+/// below the last row on a 1280 x 720 or 2560 x 1440 window, with nothing to say so. `first` is the first row
+/// shown of `all`.
+pub fn more_rows(p: &mut Paint, boxes: &[[f32; 4]], first: usize, all: usize) {
+    let (Some(top), Some(foot)) = (boxes.first(), boxes.last()) else { return };
+    let ink = [CYAN[0], CYAN[1], CYAN[2], 0.9];
+    if first > 0 {
+        p.text_px(top[0] + 4.0, top[1] - 24.0, "More above", ink, SMALL);
+    }
+    if first + boxes.len() < all {
+        p.text_px(foot[0] + 4.0, foot[1] + foot[3] + 10.0, "More below: the wheel or the arrow keys", ink, SMALL);
+    }
+}
+
 /// A slider row's track and number, each x, y, width and height, from its box and label.
 pub fn slider_parts(b: [f32; 4], label: &str) -> ([f32; 4], [f32; 4]) {
     let glyph = ADV * MENU_PX;
@@ -1791,15 +1805,30 @@ pub fn ground_tag(p: &mut Paint, name: &str, a: f32) {
     }
 }
 
-/// A first-hour hint (tips.rs): one line on the HUD's glass under the compass, centred, `a` its opacity.
-pub fn tip(p: &mut Paint, line: &str, a: f32, low: bool) {
+/// Where a first-hour hint stands: in the world under the compass's two rows, the largest look-at panel, a
+/// ship's strips and the sleep vote, on the death
+/// screen over its title, at the foot of the screen while a window is open, whose title it would cover.
+#[derive(Clone, Copy, PartialEq)]
+pub enum TipAt {
+    World,
+    Dead,
+    Window,
+}
+
+/// A first-hour hint (tips.rs): one line on the HUD's glass, centred, `a` its opacity.
+pub fn tip(p: &mut Paint, line: &str, a: f32, at: TipAt) {
+    let low = at == TipAt::Window;
     let px = SMALL;
-    // (`low`: a window is open, whose title it would cover: at the foot of the screen, no wider than the window)
+    // (at the foot of the screen no wider than the window over it)
     let cols = (p.w - 48.0).min(if low { 600.0 } else { f32::MAX }) / (ADV * px);
     let lines = wrap(line, cols as usize);
     let tw = lines.iter().map(|l| text_width(l)).fold(0.0, f32::max);
     let h = lines.len() as f32 * 18.0 + if low { 12.0 } else { 22.0 };
-    let (x, y) = (((p.w - tw) / 2.0 - 14.0).max(0.0), if low { p.h - h - 4.0 } else { 60.0 });
+    let (x, y) = (((p.w - tw) / 2.0 - 14.0).max(0.0), match at {
+        TipAt::Window => p.h - h - 4.0,
+        TipAt::Dead => 60.0,
+        TipAt::World => (0.2 * p.h + 82.0).max(250.0),
+    });
     let start = p.out.len();
     glass(p, x, y, tw + 28.0, h);
     for (k, l) in lines.iter().enumerate() {
@@ -3374,4 +3403,42 @@ fn the_bug_forms_caret_stands_before_its_char_on_the_wrapped_line() {
     let mut q = Paint::new(1920.0, 1080.0);
     bug_form(&mut q, 0, s, Marks { caret, blink: false, sel: None });
     assert_eq!(q.out.len(), p.out.len() - 1);
+}
+
+/// The first hint of a world stood over the temperature and the look-at panel, all three unreadable.
+#[test]
+fn a_hint_in_the_world_stands_under_the_compass_and_the_look_at_panel() {
+    for w in [1280.0, 1920.0] {
+        let mut p = Paint::new(w, 720.0);
+        let y = compass(&mut p, 0.0, &[], &[("Terra".into(), [1.0; 3]), ("14.1".into(), [1.0; 3])]) + 10.0;
+        // a machine's four lines, the most it says
+        looking_at(&mut p, "crusher", [0.5; 3], [0.4; 3], 0, [None; 2], None, "Needs something to work on, Shaft -150 W, Wire -180 W, Hold G: how it works, Hold J: journal", y);
+        let foot = p.out.iter().map(|r| r.xy[1].min(r.xy[3])).fold(f32::MAX, f32::min);
+        let mut t = Paint::new(w, 720.0);
+        tip(&mut t, "Got flint? Break a tree for logs. 2 flint above 2 logs make a workbench.", 1.0, TipAt::World);
+        let head = t.out.iter().map(|r| r.xy[1].max(r.xy[3])).fold(f32::MIN, f32::max);
+        assert!(head < foot, "{w}: the hint's top at {head} over the panel's foot at {foot}");
+    }
+    // (the review) nor over the sleep vote, which the first night's hint may meet
+    for h in [600.0, 720.0, 960.0, 1080.0, 1440.0] {
+        let mut t = Paint::new(1920.0, h);
+        tip(&mut t, "Night: light a torch or fire.", 1.0, TipAt::World);
+        let head = (1.0 - t.out.iter().map(|r| r.xy[1].max(r.xy[3])).fold(f32::MIN, f32::max)) / 2.0 * h;
+        assert!(head > 0.2 * h + 74.0, "{h}: at {head}, over the vote");
+    }
+}
+
+#[test]
+fn a_menu_with_more_rows_than_fit_says_so() {
+    let rows: Vec<String> = (0..4).map(|k| format!("row {k}")).collect();
+    let boxes = menu_boxes(1280.0, 720.0, &rows, &[]);
+    let said = |first: usize, all: usize| {
+        let mut p = Paint::new(1280.0, 720.0);
+        more_rows(&mut p, &boxes, first, all);
+        p.out.iter().filter(|r| r.glyph != 0).map(|r| r.xy[1] < 0.0).collect::<Vec<_>>()
+    };
+    assert!(said(0, 4).is_empty(), "all shown: nothing");
+    assert!(said(0, 9).iter().any(|low| *low) && said(0, 9).iter().all(|low| *low), "more below: said under the rows");
+    assert!(said(5, 9).iter().any(|low| !*low) && said(5, 9).iter().all(|low| !*low), "more above: over them");
+    assert!(said(2, 9).iter().any(|low| *low) && said(2, 9).iter().any(|low| !*low), "both");
 }
