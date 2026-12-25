@@ -110,7 +110,7 @@ back in 1 to 4 h (10 h); a full sea's waves in about 8 min on the day clock (8 h
 
 **Plants are faster than the calendar** (the developer: make crops and wild plants faster). Proposed numbers,
 to be tuned by playing: a crop ripens in one game day (25 min; was 45) in its season and at half speed out of
-it, stopping only under frost or snow, so no crop waits out a season; a wild plant taken grows back after 3
+it (near the equator, without seasons, at full speed all year), stopping only under frost or snow, so no crop waits out a season; a wild plant taken grows back after 3
 game days (75 min; was at the next year).
 
 Also decided:

@@ -67,7 +67,7 @@ impl Server {
     }
 
     /// Every `farm::EVERY_S`: each crop in the world looked at once, in the order of their cells (`farm::grow`):
-    /// a stage on by its cell's roll, slower out of its best seasons, none in air it does not grow in. A cell that holds no crop any
+    /// a stage on by its cell's roll, slower out of its best seasons (no slower where there are none, `farm::season`), none in air it does not grow in. A cell that holds no crop any
     /// more (dug) drops out of the list; `note_crops` puts every crop an edit makes on it.
     pub(super) fn grow(&mut self, changed: &mut Vec<(Block, u16)>) {
         let now = self.tick0.wrapping_add(self.tick);
@@ -100,7 +100,7 @@ impl Server {
             // (its bed's own water and light; air it still needs)
             let bed = farm::is_bed(self.world.block(Block { pos: b.pos - glam::IVec3::Z, ..b }));
             let body = &self.world.bodies[b.body as usize];
-            let season = engine::clutter::season(body.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5), t, year);
+            let season = farm::season(body.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5), t, year);
             let roll = farm::roll(seed, b, now);
             let grown = if bed { farm::grow_in_bed(m, roll, secs).filter(|_| !self.world.flame_out(b)) } else { farm::grow(m, season, self.world.block_temp(b, None), roll, secs) };
             if let Some(m2) = grown {

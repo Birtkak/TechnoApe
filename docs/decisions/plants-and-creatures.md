@@ -398,9 +398,12 @@ The developer's call of 2026-11-30 (`reactive-world.md`, "Three clocks"), built 
 stage) and in two in the rest (`farm::OFF_SEASON` 0.5), as a season is tens of hours of play. Air outside its row's span
 (`air`, was `lives`) stops it, cold or hot, and kills nothing: a cold night costs time, not the field. `dead crop` (309)
 stays for old saves; nothing makes it. The look-at panel says `Grows 0..32 °C, Best spring/autumn`.
+Since 2026-12-25 a crop within 10 degrees of the equator grows at full speed all year (`farm::season`), as the compass says
+"Tropics, no seasons" there; its panel names no best seasons.
 Replaces: 0285's growth, waiting out seasons and death by air. Alternatives rejected: killing only in hard frost (one
 night still takes a field nobody watched).
-Open: lying snow does not stop a carrot between -4 and 0 C (only the air is asked).
+Open: lying snow does not stop a carrot between -4 and 0 C (only the air is asked). Wild plants, berries and mushrooms near the
+equator still come and go with the seasons (`clutter::season`), though the compass names none there.
 
 ### Simple farming [ADR 0285, 2026-11-28]
 - The developer's ask: "simple farming for now so i can do playthroughs": wild potatoes and carrots, rare, breaking
