@@ -24,6 +24,8 @@ const FORGET_M: f64 = 40.0;
 const WAIT_S: f64 = 0.6;
 /// How fast one who stood talking makes up for it, s a second.
 const HURRY: f64 = 0.6;
+/// Ticks from a start to when the plan is taken: 5 s, by when it is long done.
+const PLAN_TICK: u64 = 100;
 /// The steps looked at together to tell how far a mending came.
 const LOOKED: usize = 64;
 
@@ -32,7 +34,7 @@ const MADE: [(&str, f64); 4] = [("crushed hematite", 0.0), ("iron ingot", 0.25),
 /// Ticks between two pieces laid on the line.
 const PIECE: u64 = 30;
 
-/// What the first delivery mends, worked out once: some tenths of a second.
+/// What the first delivery mends, worked out once, beside the ticks (`City::mending`: seconds of one core).
 struct Plan {
     steps: Vec<Mend>,
     /// What stands in a step's cell once all are done.
@@ -53,6 +55,9 @@ pub(super) struct Who {
 #[derive(Default)]
 pub(super) struct Street {
     plan: Option<Plan>,
+    /// The tick it was asked for, and it being worked out.
+    since: Option<u64>,
+    coming: Option<Receiver<(Vec<Mend>, Vec<usize>)>>,
     /// How many of the plan's steps are done; the share of one more.
     pub(super) done: usize,
     part: f64,
@@ -66,8 +71,6 @@ pub(super) struct Street {
     /// Who has looked up at which player.
     seen: BTreeSet<(u32, u32)>,
     spoke: FxMap<u32, f64>,
-    /// The players who have been set facing the hall.
-    met: BTreeSet<String>,
     /// The creature rows they are drawn as (`people::KIND` and those named after it): each keeps their own.
     kinds: Vec<u16>,
 }
@@ -77,15 +80,34 @@ impl Server {
         self.world.bodies[0].gen == CITY
     }
 
-    /// Works out what is mended and how far that came, which a load would else make everybody wait for.
-    pub(super) fn plan_street(&mut self) {
+    /// The way a new player first looks: in the city along the avenue at the hall.
+    pub(super) fn first_look(&self, at: DVec3) -> DVec3 {
+        if !self.in_city() {
+            return DVec3::X;
+        }
+        let hall = self.world.bodies[0].in_city(engine::world::HALL.0 as f64, engine::world::HALL.1 as f64);
+        phys::tangent(hall - at, phys::up(&self.world, at), DVec3::X)
+    }
+
+    /// Has what is mended worked out on a thread of its own, and takes it with how far that came once it is there: at tick `PLAN_TICK` whatever
+    /// that waits for, so a replay has it at the same one, or with `now` at once.
+    pub(super) fn plan_street(&mut self, now: bool) {
         if !self.in_city() || self.street.plan.is_some() {
             return;
         }
         let c = City { n: self.world.bodies[0].n };
-        let (steps, ends) = c.mending();
+        let coming = self.street.coming.take().unwrap_or_else(|| {
+            let (tx, rx) = channel();
+            std::thread::Builder::new().name("the street's plan".into()).spawn(move || tx.send(c.mending())).expect("a thread for the street's plan");
+            rx
+        });
+        let since = *self.street.since.get_or_insert(self.tick);
+        if !now && self.tick < since + PLAN_TICK {
+            self.street.coming = Some(coming);
+            return;
+        }
+        let (steps, ends) = coming.recv().expect("the street's plan");
         let last: FxMap<glam::IVec3, u16> = steps.iter().copied().collect();
-        self.street.kinds = (0..self.herds.kinds.len() as u16).filter(|k| self.herds.kinds[*k as usize].name.starts_with(people::KIND)).collect();
         let plan = Plan { steps, last, ends };
         // (windows of steps, for a player may have dug some of what was laid, or laid some of what was not)
         let laid = |w: &[Mend]| w.iter().filter(|(p, m)| { let now = self.world.block(self.street_cell(*p)); now == *m || Some(&now) == plan.last.get(p) }).count() * 2 > w.len();
@@ -121,7 +143,7 @@ impl Server {
         if back.is_some_and(|w| w != "back") {
             return "/deliver, or /deliver back".into();
         }
-        self.plan_street();
+        self.plan_street(true);
         let all = self.street.plan.as_ref().map_or(0, |p| p.steps.len());
         let (done, goes) = (self.street.done, self.street.goes);
         if back.is_some() {
@@ -153,7 +175,7 @@ impl Server {
         if !self.in_city() {
             return;
         }
-        self.plan_street();
+        self.plan_street(false);
         let Some(goes) = self.street.goes else { return };
         let plan = self.street.plan.take().expect("made above");
         let city = City { n: self.world.bodies[0].n };
@@ -242,16 +264,10 @@ impl Server {
         if !self.in_city() {
             return;
         }
-        let (now, dt) = (self.clock(), self.dt);
-        // (a new player looks at the hall)
-        for i in 0..self.clients.len() {
-            let (name, at) = (self.clients[i].player.name.clone(), self.clients[i].phys.pos);
-            if self.clients[i].falls_told && self.street.met.insert(name) && at.distance(self.spawn()) < 3.0 {
-                let b = &self.world.bodies[0];
-                let hall = b.in_city(engine::world::HALL.0 as f64, engine::world::HALL.1 as f64);
-                self.put(i, at, phys::tangent(hall - at, phys::up(&self.world, at), DVec3::X));
-            }
+        if self.street.kinds.is_empty() {
+            self.street.kinds = (0..self.herds.kinds.len() as u16).filter(|k| self.herds.kinds[*k as usize].name.starts_with(people::KIND)).collect();
         }
+        let (now, dt) = (self.clock(), self.dt);
         let who: Vec<(u32, DVec3)> = self.clients.iter().filter(|c| !c.spectator && c.vitals.dead.is_none()).map(|c| (c.player.id, c.phys.pos)).collect();
         for k in 0..people::all().len() {
             let at = self.person_at(k).0;

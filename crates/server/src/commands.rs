@@ -1030,6 +1030,10 @@ impl Server {
                     self.put(i, at, d.any_orthonormal_vector());
                     return format!("gone to {:.3},{:.3},{:.3} on {}", d.x, d.y, d.z, self.world.bodies[0].name);
                 }
+                // (their world is one of its own until there is a way to other stars)
+                if to == "indigenti" && !self.in_city() {
+                    return "the Indigenti's city is a world of its own for now\n  Main menu, New world, Land: Indigenti city".into();
+                }
                 if to == "sun" && !self.clients[i].creative {
                     return "the sun is creative's: there is nothing to stand on\n  /playmode creative, then /goto sun".into();
                 }
@@ -1716,7 +1720,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
     /// Works out once what the first to join would else wait for with everybody (some 50 ms): the seas' volumes and the journal's file.
     pub fn warm_up(&mut self) {
         self.totals();
-        self.plan_street();
+        self.plan_street(false);
         engine::journal::JOURNAL.fresh();
     }
 

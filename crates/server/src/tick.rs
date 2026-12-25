@@ -243,7 +243,7 @@ impl Server {
             self.clients.push(Client {
                 link,
                 player: Player { id, name: String::new(), pos: spawn.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0, hand: 0, wear: [0; 5], off: 0 },
-                phys: phys::Player::at(spawn, DVec3::X),
+                phys: phys::Player::at(spawn, self.first_look(spawn)),
                 input: None,
                 queue: VecDeque::new(),
                 acked: 0,

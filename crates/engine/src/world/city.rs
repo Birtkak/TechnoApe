@@ -70,7 +70,7 @@ impl Stuff {
     pub fn block(self) -> u16 {
         static IDS: std::sync::LazyLock<[u16; 22]> = std::sync::LazyLock::new(|| {
             [
-                "air", "limestone", "slate", "marble", "sandstone", "glass", "lamp", "planks", "iron", "breccia", "lamp", "amber glass", "meadow grass", "oak leaves", "oak log", "bronze", "monolith seam", "copper-stained rock", "cut wool",
+                "air", "tessera rock", "slate", "dolomite", "iron-stained rock", "glass", "lamp", "planks", "iron", "breccia", "lamp", "amber glass", "meadow grass", "oak leaves", "oak log", "bronze", "monolith seam", "copper-stained rock", "cut wool",
                 "table", "conveyor", "dev generator",
             ]
             .map(|n| if n == "cut wool" { BLOCKS.id("red balloon cloth") } else { BLOCKS.id(n) })
@@ -545,6 +545,8 @@ fn arch(u: f64, y: f64, z: f64) -> Option<Stuff> {
 
 /// A step of the mending: which cell becomes what.
 pub type Mend = (IVec3, u16);
+/// One with its place in the order.
+type Step = ([i32; 4], Mend);
 
 impl City {
     /// What a first delivery mends, in the order it is done: the lamps and windows from the hall outward, so the light runs down the
@@ -552,8 +554,25 @@ impl City {
     /// from the ground's. And how many steps there are by the end of the light, of the works and of each house.
     pub fn mending(&self) -> (Vec<Mend>, Vec<usize>) {
         let far = (LIVED + 2.0 * LOT as f64) as i32;
-        let (mut light, mut works, mut houses) = (Vec::new(), Vec::new(), vec![Vec::new(); MENDED.len()]);
-        for (u, v) in (-far..far).flat_map(|v| (-far..far).map(move |u| (u, v))) {
+        // (a quarter of the rows a thread, some 5 s of one core together; the sorting after puts them in the one order)
+        let parts: Vec<[Vec<Step>; 2 + MENDED.len()]> = std::thread::scope(|s| {
+            let jobs: Vec<_> = (0..4).map(|part| s.spawn(move || self.mending_of((-far..far).filter(|v| v.rem_euclid(4) == part), far))).collect();
+            jobs.into_iter().map(|j| j.join().expect("the mending's rows")).collect()
+        });
+        let (mut out, mut ends) = (Vec::new(), Vec::new());
+        for k in 0..2 + MENDED.len() {
+            let mut all: Vec<&Step> = parts.iter().flat_map(|p| &p[k]).collect();
+            all.sort_unstable_by_key(|m| m.0);
+            out.extend(all.into_iter().map(|m| m.1));
+            ends.push(out.len());
+        }
+        (out, ends)
+    }
+
+    /// The steps on these rows, those of the light, the works and each house apart, each with its place in the order.
+    fn mending_of(&self, rows: impl Iterator<Item = i32>, far: i32) -> [Vec<Step>; 2 + MENDED.len()] {
+        let mut out: [Vec<Step>; 2 + MENDED.len()] = Default::default();
+        for (u, v) in rows.flat_map(|v| (-far..far).map(move |u| (u, v))) {
             let (a, b) = (u.div_euclid(LOT), v.div_euclid(LOT));
             let (was, now) = (self.lot(Self::FACE as i32, a, b, false), self.lot(Self::FACE as i32, a, b, true));
             let house = MENDED.iter().position(|&m| m == (a, b));
@@ -565,33 +584,23 @@ impl City {
                 }
                 let (i, j) = self.column(u, v);
                 let m = (IVec3::new(i, j, k), y.block());
+                let inside = |c: i32| (HALF..LOT - HALF).contains(&c.rem_euclid(LOT));
                 if Self::in_works(u, v) {
-                    works.push(((y != Air) as i32, u, k, m));
-                } else if let (Some(n), true) = (house, (HALF..LOT - HALF).contains(&u.rem_euclid(LOT)) && (HALF..LOT - HALF).contains(&v.rem_euclid(LOT))) {
+                    out[1].push(([(y != Air) as i32, u, k, v], m));
+                } else if let Some(n) = house.filter(|_| inside(u) && inside(v)) {
                     // (its rubble goes first, from the top)
-                    let clear = y == Air || x == Rubble;
-                    houses[n].push((!clear as i32, if clear { -k } else { k }, v, u, m));
-                    if clear && y != Air {
-                        houses[n].push((1, k, v, u, m));
-                        houses[n].last_mut().unwrap().4 = m;
-                        let last = houses[n].len() - 2;
-                        houses[n][last].4.1 = AIR;
+                    if y == Air || x == Rubble {
+                        out[2 + n].push(([0, -k, v, u], (m.0, AIR)));
+                    }
+                    if y != Air {
+                        out[2 + n].push(([1, k, v, u], m));
                     }
                 } else {
-                    light.push(((u as f64 - HALL.0 as f64).hypot_same(v as f64 - HALL.1 as f64) as i32, k, v, u, m));
+                    out[0].push(([(u as f64 - HALL.0 as f64).hypot_same(v as f64 - HALL.1 as f64) as i32, k, v, u], m));
                 }
             }
         }
-        light.sort_unstable_by_key(|m| (m.0, m.1, m.2, m.3));
-        works.sort_unstable_by_key(|m| (m.0, m.1, m.2, m.3.0.y));
-        let mut ends = vec![light.len(), light.len() + works.len()];
-        let mut out: Vec<Mend> = light.into_iter().map(|m| m.4).chain(works.into_iter().map(|m| m.3)).collect();
-        for mut h in houses {
-            h.sort_unstable_by_key(|m| (m.0, m.1, m.2, m.3));
-            out.extend(h.into_iter().map(|m| m.4));
-            ends.push(out.len());
-        }
-        (out, ends)
+        out
     }
 }
 
@@ -676,7 +685,9 @@ mod tests {
     #[test]
     fn a_delivery_lights_the_streets_and_then_mends_the_houses() {
         let c = City { n: 6144 };
+        let from = std::time::Instant::now();
         let (all, ends) = c.mending();
+        println!("worked out in {:.2} s", from.elapsed().as_secs_f64());
         let light = ends[0];
         assert_eq!((ends.len(), ends.last()), (2 + MENDED.len(), Some(&all.len())));
         println!("{} steps, {light} of them light", all.len());
@@ -693,6 +704,25 @@ mod tests {
                 let now = done.get(&(i, j, k)).copied().unwrap_or(c.cell(0, i, j, k, false).block());
                 assert_eq!(now, c.cell(0, i, j, k, true).block(), "plot {a} {b} at {x} {y} {k}");
             }
+        }
+    }
+
+    /// Where to stand for pictures of it, as `run=stand` takes them: `N=6144 cargo test -p engine --lib city_views -- --ignored --nocapture`,
+    /// with `VIEWS="u,v,u2,v2;..."` for places of one's own, from the first looking at the second.
+    #[test]
+    #[ignore]
+    fn city_views() {
+        let n: i32 = std::env::var("N").ok().and_then(|v| v.parse().ok()).unwrap_or(1536);
+        let w = World::with_grid(n, crate::bodies::moon_columns(n), 1, Some(crate::bake::get_at(1, n, CITY)), None, 0.0, CITY);
+        let b = &w.bodies[0];
+        let all = std::env::var("VIEWS").unwrap_or("258,24,24,24;258,24,400,24;147,113,240,113;200,60,150,100;24,24,258,24".into());
+        for v in all.split(';') {
+            let p: Vec<f64> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            let up = (b.in_city(p[0], p[1]) - b.centre).normalize();
+            let to = ((b.in_city(p[2], p[3]) - b.centre).normalize() - up).normalize();
+            let r = if up.y.abs() > 0.9 { DVec3::Z } else { DVec3::Y };
+            let ahead = (r - up * r.dot(up)).normalize();
+            println!("at={:.7},{:.7},{:.7} yaw={:.1}", up.x, up.y, up.z, to.dot(up.cross(ahead)).atan2(to.dot(ahead)).to_degrees());
         }
     }
 }

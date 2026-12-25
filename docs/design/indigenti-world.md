@@ -64,10 +64,13 @@ How others do it: Assassin's Creed Unity put 10,000 people on screen with only 4
 ([GDC talk](https://www.gdcvault.com/play/1022141/Massive-Crowd-on-Assassin-s)).
 
 ## The first piece: one street
-A command (`/goto indigenti`) to one district of about 400 m on a small test world, before any other star or antimatter exists:
+Built 2026-12-25, not judged by the developer yet. It is a world of its own (`city=1`, or New world, Land: Indigenti city), not a body in normal worlds:
+there it would stand in the sky and on the map and give the story away. One district of about 400 m has people; ruins fill the rest of the planet:
 - the hall, the arches, the sunset and the broken world in the sky;
 - one lit street with some 30 people who live their day, know your name and can be talked to;
 - one works to walk through;
+- the city is a pure function of the place (`crates/engine/src/world/city.rs`), its people one of the clock (`people.rs`); what is mended is plain edits
+  (`crates/server/src/street.rs`);
 - `/deliver`: the lights come on street by street, and the first houses are mended before your eyes.
 
 It answers the question that matters: does it feel alive? If it does not, the plan changes before a planet is made.

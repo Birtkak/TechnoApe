@@ -25,6 +25,8 @@ fn the_people_of_the_street_are_seen_and_speak() {
     let (mut s, l) = city();
     let at = s.clients[0].phys.pos;
     assert!(at.distance(s.world.bodies[0].in_city(258.0, 24.0)) < 2.0, "on the avenue");
+    let hall = s.world.bodies[0].in_city(24.0, 24.0);
+    assert!(s.clients[0].phys.fwd.dot((hall - at).normalize()) > 0.95, "looking at the hall");
     let kinds: Vec<String> = s.herds.kinds.iter().map(|k| k.name.clone()).collect();
     let mut seen: BTreeMap<u32, engine::net::Animal> = BTreeMap::new();
     for m in drain(&l) {
@@ -79,7 +81,7 @@ fn a_delivery_mends_the_street_and_goes_back() {
     // saved and loaded, it goes on
     let (_tx, rx) = channel();
     let mut s = Server::from_save(s.snapshot(), rx);
-    s.tick();
+    s.plan_street(true);
     assert!(s.street.done.abs_diff(half) <= 200 && s.street.goes == Some(true), "{} for {half}", s.street.done);
     for _ in 0..(20.0 * 260.0) as usize {
         s.tick();
