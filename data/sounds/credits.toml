@@ -2132,11 +2132,11 @@ author = "BigSoundBank"
 title = "Jumping on grass 1"
 id = "1839"
 
-# Close lightning, cut by tools/cut-thunder.py, 2026-12-24.
+# Close lightning, cut by tools/cut-thunder.py, 2026-12-24. The first is CC BY 3.0: https://creativecommons.org/licenses/by/3.0/
 [[credit]]
 name = "thunder.near.wav"
 source = "http://soundbible.com/318-Lightning-Strike-Summer-Storm.html"
-licence = "CC-BY 3.0, https://creativecommons.org/licenses/by/3.0/"
+licence = "CC BY"
 author = "Mike Koenig, changed by Marianne Gagnon (SuperTuxKart)"
 title = "Lightning Strike Summer Storm"
 id = "318"

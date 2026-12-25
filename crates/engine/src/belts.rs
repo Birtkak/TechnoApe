@@ -481,7 +481,8 @@ mod tests {
 
     #[test]
     fn a_bad_row_is_told() {
-        let good = include_str!("../../../data/belts.toml");
+        // (a Windows checkout ends its lines with \r\n)
+        let good = &include_str!("../../../data/belts.toml").replace("\r\n", "\n");
         assert!(parse(good).is_ok());
         for (was, bad) in [("around = \"Ceres\"", "around = \"Luna\""), ("share = 0.60", "share = 0.70"), ("inner = 2.05\nouter", "inner = 9.0\nouter"), ("lean = 22.0", "lean = 0.0")] {
             assert!(good.contains(was) && parse(&good.replacen(was, bad, 1)).is_err(), "{bad}");
