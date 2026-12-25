@@ -1,6 +1,6 @@
-# A draft coal lump (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a blocky black lump with a hard shine).
-colours = ["coal"]
+# coal lump (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# sharp black pieces of coal with bright faces
+colours = []
 item = 0.4
 
 [[part]]
@@ -9,13 +9,49 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [8.25, 0.0, 8.5]
-size = [14, 8, 12]
-turn = [0.0, 30.0, 4.0]
+at = [9.0, 0.2, 11.4]
+size = [10, 7, 8]
+turn = [1.896, 60.519, 11.646]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [10.0, 0.2, 11.4]
+size = [7, 9, 9]
+turn = [-10.402, 101.829, 28.134]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [14.25, 6.0, 11.25]
-size = [8, 4, 8]
-turn = [6.0, 55.0, 0.0]
-uv = [0, 20]
+at = [16.0, 1.2, 15.6]
+size = [7, 5, 6]
+turn = [-9.655, 84.729, -23.539]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [18.0, 0.2, 14.6]
+size = [5, 6, 7]
+turn = [-13.07, 113.927, -38.102]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [16.4, 0.8, 9.6]
+size = [6, 4, 5]
+turn = [1.858, 76.529, 10.193]
+uv = [138, 0]
+
+[[part.boxes]]
+at = [17.4, 0.8, 8.6]
+size = [4, 5, 6]
+turn = [-15.588, 110.881, 13.566]
+uv = [118, 0]
+
+[[part.boxes]]
+at = [8.4, 0.4, 18.4]
+size = [5, 4, 4]
+turn = [-2.307, 29.312, 23.732]
+uv = [178, 0]
+
+[[part.boxes]]
+at = [8.4, 0.4, 18.4]
+size = [4, 4, 5]
+turn = [-3.048, 83.283, 43.664]
+uv = [160, 0]

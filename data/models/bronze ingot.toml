@@ -1,7 +1,7 @@
-# A draft bronze ingot (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a cast bar, narrower on top).
-colours = ["copper"]
-item = 0.4
+# bronze ingot (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a sloped golden bar, a well along its top
+colours = []
+item = 0.262
 
 [[part]]
 name = "body"
@@ -9,11 +9,31 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 0.0, 13.0]
-size = [12, 4, 6]
+at = [5.0, 0.0, 10.0]
+size = [22, 3, 12]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [11.0, 4.0, 14.0]
-size = [10, 1, 4]
-uv = [36, 0]
+at = [6.0, 3.0, 11.0]
+size = [20, 3, 10]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [7.0, 6.0, 12.0]
+size = [18, 1, 2]
+uv = [168, 0]
+
+[[part.boxes]]
+at = [7.0, 6.0, 14.0]
+size = [4, 1, 6]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [21.0, 6.0, 14.0]
+size = [4, 1, 6]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [11.0, 6.0, 18.0]
+size = [10, 1, 2]
+uv = [208, 0]

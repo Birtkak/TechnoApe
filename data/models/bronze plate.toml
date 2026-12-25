@@ -1,7 +1,7 @@
-# A draft bronze plate (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a beaten plate, its corners off).
-colours = ["copper"]
-item = 0.4
+# bronze plate (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a golden plate with a raised rim
+colours = []
+item = 0.307
 
 [[part]]
 name = "body"
@@ -9,11 +9,26 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [7.0, 0.0, 10.0]
-size = [18, 1, 12]
+at = [4.0, 0.0, 7.0]
+size = [24, 1, 18]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [8.0, 0.1, 9.0]
-size = [16, 1, 14]
-uv = [0, 13]
+at = [6.0, 1.0, 9.0]
+size = [20, 1, 2]
+uv = [140, 0]
+
+[[part.boxes]]
+at = [6.0, 1.0, 11.0]
+size = [2, 1, 12]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [24.0, 1.0, 11.0]
+size = [2, 1, 12]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [8.0, 1.0, 21.0]
+size = [16, 1, 2]
+uv = [184, 0]

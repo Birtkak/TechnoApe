@@ -1,6 +1,6 @@
-# A draft multimeter (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (an iron case, a round dial over a scale, two leads).
-colours = ["hematite"]
+# multimeter (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a yellow meter with a green window, a round knob, a red and a black lead
+colours = []
 item = 0.4
 
 [[part]]
@@ -9,26 +9,71 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 0.0, 13.0]
-size = [12, 16, 5]
+at = [9.0, 0.0, 13.0]
+size = [14, 22, 5]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [11.0, 16.0, 14.0]
-size = [2, 2, 2]
-uv = [34, 0]
+at = [8.0, 1.0, 14.0]
+size = [1, 20, 3]
+uv = [38, 0]
 
 [[part.boxes]]
-at = [19.0, 16.0, 14.0]
-size = [2, 2, 2]
-uv = [42, 0]
+at = [23.0, 1.0, 14.0]
+size = [1, 20, 3]
+uv = [46, 0]
 
 [[part.boxes]]
-at = [11.5, 18.0, 14.5]
-size = [1, 6, 1]
-uv = [50, 0]
+at = [11.0, 0.0, 18.0]
+size = [1, 3, 3]
+uv = [92, 0]
 
 [[part.boxes]]
-at = [19.5, 18.0, 14.5]
-size = [1, 6, 1]
+at = [20.0, 0.0, 18.0]
+size = [1, 3, 3]
+uv = [100, 0]
+
+[[part.boxes]]
+at = [13.0, 5.0, 18.0]
+size = [6, 7, 2]
 uv = [54, 0]
+
+[[part.boxes]]
+at = [12.0, 7.0, 18.0]
+size = [1, 3, 2]
+uv = [108, 0]
+
+[[part.boxes]]
+at = [19.0, 7.0, 18.0]
+size = [1, 3, 2]
+uv = [114, 0]
+
+[[part.boxes]]
+at = [11.0, 14.0, 18.0]
+size = [10, 6, 1]
+uv = [70, 0]
+
+[[part.boxes]]
+at = [15.0, 9.0, 20.0]
+size = [2, 4, 1]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [11.0, 0.0, 21.0]
+size = [1, 1, 3]
+uv = [126, 0]
+
+[[part.boxes]]
+at = [20.0, 0.0, 21.0]
+size = [1, 1, 3]
+uv = [134, 0]
+
+[[part.boxes]]
+at = [12.0, 0.0, 23.0]
+size = [3, 1, 1]
+uv = [142, 0]
+
+[[part.boxes]]
+at = [17.0, 0.0, 23.0]
+size = [3, 1, 1]
+uv = [150, 0]

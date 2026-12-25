@@ -1,6 +1,6 @@
-# A draft gold nugget (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a small bright nugget).
-colours = ["gold quartz"]
+# gold nugget (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a gold nugget in rounded knobs
+colours = []
 item = 0.4
 
 [[part]]
@@ -9,13 +9,97 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [11.5, 0.0, 11.25]
-size = [9, 4, 8]
-turn = [0.0, 30.0, 6.0]
+at = [9.883, 0.0, 13.679]
+size = [10, 2, 5]
+turn = [0, 40.0, 0]
+uv = [156, 0]
+
+[[part.boxes]]
+at = [11.562, 0.017, 11.796]
+size = [6, 2, 8]
+turn = [0, 40.0, 0]
+uv = [44, 0]
+
+[[part.boxes]]
+at = [9.679, 0.034, 14.117]
+size = [9, 5, 4]
+turn = [0, 40.0, 0]
+uv = [114, 0]
+
+[[part.boxes]]
+at = [12.0, 0.051, 13.0]
+size = [5, 5, 7]
+turn = [0, 40.0, 0]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [14.75, 3.0, 13.25]
-size = [4, 3, 4]
-turn = [0.0, 70.0, 0.0]
-uv = [34, 0]
+at = [15.697, 0.068, 13.315]
+size = [7, 3, 4]
+turn = [0, 64.0, 0]
+uv = [186, 0]
+
+[[part.boxes]]
+at = [17.865, 0.085, 11.584]
+size = [4, 3, 7]
+turn = [0, 64.0, 0]
+uv = [72, 0]
+
+[[part.boxes]]
+at = [16.416, 0.102, 12.865]
+size = [6, 6, 4]
+turn = [0, 64.0, 0]
+uv = [94, 0]
+
+[[part.boxes]]
+at = [17.416, 0.119, 11.865]
+size = [4, 6, 6]
+turn = [0, 64.0, 0]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [12.983, 3.136, 12.002]
+size = [6, 2, 3]
+turn = [0, 10, 0]
+uv = [14, 12]
+
+[[part.boxes]]
+at = [13.983, 3.153, 11.002]
+size = [4, 2, 5]
+turn = [0, 10, 0]
+uv = [208, 0]
+
+[[part.boxes]]
+at = [13.975, 3.17, 11.915]
+size = [5, 4, 3]
+turn = [0, 10, 0]
+uv = [226, 0]
+
+[[part.boxes]]
+at = [13.99, 3.0, 11.088]
+size = [3, 4, 5]
+turn = [0, 10, 0]
+uv = [140, 0]
+
+[[part.boxes]]
+at = [17.193, 0.017, 17.838]
+size = [5, 2, 2]
+turn = [0, 80, 0]
+uv = [44, 12]
+
+[[part.boxes]]
+at = [18.019, 0.034, 17.823]
+size = [3, 2, 4]
+turn = [0, 80, 0]
+uv = [0, 12]
+
+[[part.boxes]]
+at = [17.606, 0.051, 18.331]
+size = [4, 3, 2]
+turn = [0, 80, 0]
+uv = [32, 12]
+
+[[part.boxes]]
+at = [18.019, 0.068, 17.823]
+size = [3, 3, 4]
+turn = [0, 80, 0]
+uv = [242, 0]

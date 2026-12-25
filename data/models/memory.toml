@@ -1,7 +1,7 @@
-# A draft memory (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a green stick with three chips on it).
-colours = ["board r4"]
-item = 0.5
+# memory (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a long green stick of four chips, gold contacts along one side
+colours = []
+item = 0.418
 
 [[part]]
 name = "body"
@@ -9,21 +9,36 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [4.0, 0.0, 13.0]
-size = [24, 1, 6]
+at = [3.0, 0.0, 11.0]
+size = [26, 1, 7]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [6.0, 1.0, 14.0]
+at = [4.0, 1.0, 12.0]
 size = [5, 1, 4]
-uv = [0, 7]
+uv = [66, 0]
 
 [[part.boxes]]
-at = [13.0, 1.0, 14.0]
+at = [10.0, 1.0, 12.0]
 size = [5, 1, 4]
-uv = [0, 7]
+uv = [66, 0]
 
 [[part.boxes]]
-at = [20.0, 1.0, 14.0]
+at = [17.0, 1.0, 12.0]
 size = [5, 1, 4]
-uv = [0, 7]
+uv = [66, 0]
+
+[[part.boxes]]
+at = [23.0, 1.0, 12.0]
+size = [5, 1, 4]
+uv = [66, 0]
+
+[[part.boxes]]
+at = [3.0, 0.0, 18.0]
+size = [11, 1, 2]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [15.0, 0.0, 18.0]
+size = [14, 1, 2]
+uv = [110, 0]

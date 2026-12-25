@@ -1,6 +1,6 @@
-# A draft tin pebble (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a squat dark crystal stepping to a point).
-colours = ["cassiterite"]
+# tin pebble (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# near black cassiterite crystals in a piece of pale rock
+colours = []
 item = 0.4
 
 [[part]]
@@ -9,25 +9,73 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 0.0, 10.0]
-size = [12, 4, 12]
-turn = [0.0, 20.0, 0.0]
+at = [7.907, 0.0, 12.115]
+size = [15, 2, 7]
+turn = [0, 12, 0]
+uv = [134, 0]
+
+[[part.boxes]]
+at = [11.989, 0.017, 9.896]
+size = [9, 2, 12]
+turn = [0, 12, 0]
+uv = [38, 0]
+
+[[part.boxes]]
+at = [9.989, 0.034, 12.896]
+size = [13, 4, 6]
+turn = [0, 12, 0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [11.896, 0.051, 10.011]
+size = [8, 4, 11]
+turn = [0, 12, 0]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [11.5, 4.5, 11.5]
-size = [9, 3, 9]
-turn = [0.0, 20.0, 0.0]
-uv = [0, 16]
+at = [12.125, 1.935, 14.201]
+size = [4, 6, 4]
+turn = [8, 25, 6]
+uv = [118, 0]
 
 [[part.boxes]]
-at = [13.0, 7.5, 13.0]
-size = [6, 3, 6]
-turn = [0.0, 20.0, 0.0]
-uv = [36, 16]
+at = [13.103, 1.93, 15.264]
+size = [2, 7, 2]
+turn = [8, 25, 6]
+uv = [178, 0]
 
 [[part.boxes]]
-at = [14.5, 10.5, 14.5]
-size = [3, 2, 3]
-turn = [0.0, 20.0, 0.0]
-uv = [0, 28]
+at = [16.433, 2.054, 15.282]
+size = [4, 5, 4]
+turn = [-6, 50, -14]
+uv = [186, 0]
+
+[[part.boxes]]
+at = [17.514, 2.046, 16.249]
+size = [2, 6, 2]
+turn = [-6, 50, -14]
+uv = [202, 0]
+
+[[part.boxes]]
+at = [15.908, 2.033, 11.739]
+size = [3, 4, 3]
+turn = [-10, 10, 4]
+uv = [210, 0]
+
+[[part.boxes]]
+at = [16.859, 2.023, 12.654]
+size = [1, 5, 1]
+turn = [-10, 10, 4]
+uv = [222, 0]
+
+[[part.boxes]]
+at = [9.851, 2.009, 16.008]
+size = [3, 3, 3]
+turn = [12, 70, 10]
+uv = [226, 0]
+
+[[part.boxes]]
+at = [10.862, 2.008, 17.044]
+size = [1, 4, 1]
+turn = [12, 70, 10]
+uv = [238, 0]

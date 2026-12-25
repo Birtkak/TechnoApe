@@ -1,7 +1,7 @@
-# A draft silicon boule (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a long grey crystal, its cone at one end).
-colours = ["anorthosite"]
-item = 0.6
+# silicon boule (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# one long dark crystal, a neck at one end and a cone at the other
+colours = []
+item = 0.517
 
 [[part]]
 name = "body"
@@ -9,11 +9,141 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [4.0, 0.0, 12.0]
-size = [20, 8, 8]
+at = [8.0, 3.0, 10.0]
+size = [17, 5, 11]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [24.0, 1.0, 13.0]
-size = [4, 6, 6]
+at = [8.0, 1.0, 11.0]
+size = [17, 2, 9]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [25.0, 3.0, 11.0]
+size = [1, 5, 9]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [7.0, 4.0, 11.0]
+size = [1, 3, 9]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [8.0, 8.0, 11.0]
+size = [17, 2, 9]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [7.0, 2.0, 12.0]
+size = [1, 2, 7]
+uv = [228, 0]
+
+[[part.boxes]]
+at = [25.0, 2.0, 12.0]
+size = [1, 1, 7]
+uv = [16, 16]
+
+[[part.boxes]]
+at = [26.0, 4.0, 12.0]
+size = [1, 3, 7]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [7.0, 7.0, 12.0]
+size = [1, 2, 7]
 uv = [0, 16]
+
+[[part.boxes]]
+at = [25.0, 8.0, 12.0]
+size = [1, 1, 7]
+uv = [32, 16]
+
+[[part.boxes]]
+at = [8.0, 0.0, 13.0]
+size = [17, 1, 5]
+uv = [48, 16]
+
+[[part.boxes]]
+at = [25.0, 1.0, 13.0]
+size = [1, 1, 5]
+uv = [92, 16]
+
+[[part.boxes]]
+at = [6.0, 3.0, 13.0]
+size = [1, 5, 5]
+uv = [216, 0]
+
+[[part.boxes]]
+at = [26.0, 3.0, 13.0]
+size = [1, 1, 5]
+uv = [104, 16]
+
+[[part.boxes]]
+at = [27.0, 5.0, 13.0]
+size = [1, 1, 5]
+uv = [116, 16]
+
+[[part.boxes]]
+at = [26.0, 7.0, 13.0]
+size = [1, 1, 5]
+uv = [128, 16]
+
+[[part.boxes]]
+at = [25.0, 9.0, 13.0]
+size = [1, 1, 5]
+uv = [140, 16]
+
+[[part.boxes]]
+at = [8.0, 10.0, 13.0]
+size = [17, 1, 5]
+uv = [152, 16]
+
+[[part.boxes]]
+at = [7.0, 1.0, 14.0]
+size = [1, 1, 3]
+uv = [208, 16]
+
+[[part.boxes]]
+at = [26.0, 2.0, 14.0]
+size = [1, 1, 3]
+uv = [216, 16]
+
+[[part.boxes]]
+at = [3.0, 4.0, 14.0]
+size = [3, 3, 3]
+uv = [196, 16]
+
+[[part.boxes]]
+at = [27.0, 4.0, 14.0]
+size = [1, 1, 3]
+uv = [224, 16]
+
+[[part.boxes]]
+at = [27.0, 6.0, 14.0]
+size = [1, 1, 3]
+uv = [232, 16]
+
+[[part.boxes]]
+at = [26.0, 8.0, 14.0]
+size = [1, 1, 3]
+uv = [240, 16]
+
+[[part.boxes]]
+at = [7.0, 9.0, 14.0]
+size = [1, 1, 3]
+uv = [248, 16]
+
+[[part.boxes]]
+at = [27.0, 3.0, 15.0]
+size = [1, 1, 1]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [28.0, 5.0, 15.0]
+size = [1, 1, 1]
+uv = [4, 25]
+
+[[part.boxes]]
+at = [27.0, 7.0, 15.0]
+size = [1, 1, 1]
+uv = [8, 25]

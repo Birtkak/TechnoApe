@@ -1,6 +1,6 @@
-# A draft pebbles (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a few stones).
-colours = ["stone"]
+# pebbles (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# three rounded pebbles
+colours = []
 
 [[part]]
 name = "body"
@@ -8,35 +8,73 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [6.0, 0.0, 8.0]
-size = [10, 3, 8]
+at = [7.0, 0.0, 11.0]
+size = [8, 2, 4]
+turn = [0, 20, 0]
+uv = [220, 0]
+
+[[part.boxes]]
+at = [8.201, 0.017, 10.141]
+size = [5, 2, 7]
+turn = [0, 20, 0]
+uv = [110, 0]
+
+[[part.boxes]]
+at = [8.141, 0.034, 11.799]
+size = [7, 4, 3]
+turn = [0, 20, 0]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [9.0, 0.051, 10.0]
+size = [4, 4, 6]
+turn = [0, 20, 0]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [14.867, 0.068, 16.009]
+size = [11, 2, 5]
+turn = [0, -15, 0]
+uv = [170, 0]
+
+[[part.boxes]]
+at = [16.867, 0.085, 14.009]
+size = [7, 2, 9]
+turn = [0, -15, 0]
+uv = [28, 0]
+
+[[part.boxes]]
+at = [14.884, 0.102, 15.879]
+size = [10, 5, 5]
+turn = [0, -15, 0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [17.014, 0.119, 13.896]
+size = [6, 5, 8]
+turn = [0, -15, 0]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [7.0, 3.0, 9.0]
-size = [8, 2, 6]
-uv = [36, 0]
+at = [17.842, 0.136, 7.766]
+size = [6, 2, 3]
+turn = [0, 40, 0]
+uv = [16, 13]
 
 [[part.boxes]]
-at = [19.0, 0.0, 16.0]
-size = [7, 2, 7]
-turn = [0.0, 25.0, 0.0]
-uv = [0, 11]
+at = [18.842, 0.153, 6.766]
+size = [4, 2, 5]
+turn = [0, 40, 0]
+uv = [202, 0]
 
 [[part.boxes]]
-at = [20.0, 2.0, 17.0]
-size = [5, 2, 5]
-turn = [0.0, 25.0, 0.0]
-uv = [28, 11]
+at = [17.959, 0.17, 8.088]
+size = [5, 3, 3]
+turn = [0, 40, 0]
+uv = [0, 13]
 
 [[part.boxes]]
-at = [12.0, 0.0, 22.0]
-size = [5, 2, 4]
-turn = [0.0, 50.0, 0.0]
-uv = [0, 20]
-
-[[part.boxes]]
-at = [13.0, 2.0, 23.0]
-size = [3, 1, 2]
-turn = [0.0, 50.0, 0.0]
-uv = [18, 20]
+at = [18.959, 0.0, 7.088]
+size = [3, 3, 5]
+turn = [0, 40, 0]
+uv = [134, 0]

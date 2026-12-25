@@ -300,7 +300,7 @@ able to put a pattern on a voxel"; "colours for textures feel limited". Two call
 (not a free colour picker). Step 8 is built (ADR 0080); steps 7 and 8 continue the usability round's numbering.
 
 ### 6. The part box and the edge lines sit on the model (bug)
-On `snake` (a chain of four parts, tail selected) and on `leaf` (one part with `at` and a pivot, a Spin clip)
+On `snake` (a chain of parts, tail selected) and on `leaf` (one part with `at` and a pivot, a Spin clip)
 the selected part's blue box and the Edges lines stand a voxel or two beside the drawn voxels. The overlay and
 the mesh must take one transform (parent chain, `at`, pivot, the clip's pose), and a click must land on the
 voxel under the pointer. Sent to the models session as a red-then-green fix; ADR 0065 gets the finding.
