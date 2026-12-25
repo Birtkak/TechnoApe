@@ -2147,7 +2147,7 @@ impl Gpu {
         (instance, surface)
     }
 
-    /// The GPU, and the traced terrain bound to it, for `surface`'s two; on any thread. Vulkan only: wgpu's ray queries are there
+    /// The GPU, and the traced terrain bound to it, for `surface`'s two; on any thread. Its surface is still to be configured (`App::graphics_made`). Vulkan only: wgpu's ray queries are there
     /// (ADR 0022).
     pub(crate) fn new(window: Arc<Window>, (instance, surface): (wgpu::Instance, wgpu::Surface<'static>), a: &Args, cap: u32) -> (Gpu, rt::Rt, gi::Gi) {
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
@@ -2778,8 +2778,6 @@ impl Gpu {
         if let Some(p) = &pipes {
             p.save();
         }
-        // (last: until then the window shows what `boot::Making` paints on it)
-        surface.configure(&device, &config);
         let gpu = Gpu {
             fsr,
             dlss,

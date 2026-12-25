@@ -122,8 +122,10 @@ impl Making {
         Making { window, job, since: std::time::Instant::now(), drawn: None, pointer: (0.0, 0.0), quit: [0.0; 4] }
     }
 
+    /// (not while the window is minimised: a surface of no size may be refused, and a first refusal ends the game)
     pub(crate) fn done(&self) -> bool {
-        self.job.is_finished()
+        let size = self.window.inner_size();
+        self.job.is_finished() && size.width > 0 && size.height > 0
     }
 
     /// The graphics and the seconds they took; a panic there goes on here.

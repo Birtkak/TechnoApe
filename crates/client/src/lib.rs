@@ -152,10 +152,8 @@ impl App {
     fn graphics_made(&mut self, (gpu, rt, gi): (Gpu, rt::Rt, gi::Gi), secs: f64) {
         eprintln!("[technoape] graphics ready in {secs:.1} s");
         let play = self.onscreen && self.run == "play";
-        if play {
-            let _ = gpu.window.set_cursor_grab(CursorGrabMode::Confined).or_else(|_| gpu.window.set_cursor_grab(CursorGrabMode::Locked));
-            gpu.window.set_cursor_visible(false);
-        }
+        // (not before: until now the window shows what `boot::Making` paints on it)
+        gpu.surface.configure(&gpu.device, &gpu.config);
         self.gpu = Some(gpu);
         self.rt = Some(rt);
         self.gi = Some(gi);
