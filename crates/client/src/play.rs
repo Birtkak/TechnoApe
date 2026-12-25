@@ -1676,22 +1676,25 @@ impl App {
             }
             // mirror building: through the aimed block, then between it and the next, then off
             "mirror" if self.menu.is_none() && !self.texting() && self.helm.is_none() => {
+                // (while it is on, its panel says what it does and what the key does next: `blueprint::mirror_words`)
                 let say = match (self.mirror, self.aim) {
-                    (None, None) => "Mirror: look at the block in the middle of what you build",
+                    (None, None) => Some("Mirror: look at the block in the middle of what you build"),
                     (None, Some((hit, _))) => {
                         self.mirror = Some(engine::mirror::Mirror::along(hit, edit::look_turn(&self.world, hit, self.me.fwd)));
-                        "Mirror on: its middle is that block. Again: between two blocks"
+                        None
                     }
                     (Some(m), _) if !m.between => {
                         self.mirror = Some(engine::mirror::Mirror { between: true, ..m });
-                        "Mirror on: its middle is between two blocks. Again: off"
+                        None
                     }
                     _ => {
                         self.mirror = None;
-                        "Mirror off"
+                        Some("Mirror off")
                     }
                 };
-                self.notice(engine::notice::Notice::told(engine::notice::Tone::Info, "mirror", say));
+                if let Some(say) = say {
+                    self.notice(engine::notice::Notice::told(engine::notice::Tone::Info, "mirror", say));
+                }
                 self.link.send(ToServer::Mirror(self.mirror));
             }
             // at a ship's helm: stand still beside what is looked at (the server finds what)
@@ -3760,6 +3763,12 @@ impl App {
         let thing = self.aim_thing.filter(|_| self.held.is_none() || still);
         let ghost = ghost.filter(|_| thing.is_none());
         let mut plan = self.build_plan();
+        // a mirror left where nothing in reach can lie in it any more is off, not standing there unseen
+        if self.mirror.is_some_and(|m| m.left(&self.world, self.me.pos)) {
+            self.mirror = None;
+            self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "mirror", "Mirror off", "You left it behind"));
+            self.link.send(ToServer::Mirror(None));
+        }
         // the mirror's other half of what a place would put down
         if let (Some(m), Some((hit, before)), Some(item)) = (self.mirror, self.aim, self.slot_block(self.slot).filter(|_| !self.hammer)) {
             let side = (hit != before && hit.face == before.face).then(|| before.pos - hit.pos);

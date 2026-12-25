@@ -2070,7 +2070,7 @@ at = [6, 8]
 age = "steam"
 title = "Blueprints"
 question = "It works. Do you want ten of them?"
-text = "Press Ctrl+C and click two corners of what you built: the copy is in your hand, its settings with it. R turns it, F mirrors it, a click lays it out as ghosts. Walk up to a ghost and press place to build it, or leave them to builder robots. Ctrl+Z takes it back. L keeps your blueprints in books and has every block as a ghost. Ctrl+U over old machines lays out the better kind."
+text = "Press Ctrl+C and click two corners of what you built: the copy is in your hand, its settings with it. R turns it, F mirrors it, a click lays it out as ghosts. Walk up to a ghost and press place to build it, or leave them to builder robots. Ctrl+Z takes it back. L keeps your blueprints in books and has every block as a ghost. Ctrl+U over old machines lays out the better kind. N puts a mirror through the block you look at: what you place on one side goes on the other too, until N turns it off."
 icon = "assembler"
 group = "machines"
 

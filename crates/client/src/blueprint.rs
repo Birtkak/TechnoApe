@@ -405,6 +405,11 @@ fn all_blocks(find: &str) -> Vec<u16> {
     ALL.iter().copied().filter(|m| ITEMS.name(*m).to_lowercase().contains(&f)).collect()
 }
 
+/// What the mirror's key does next, by where its middle is now.
+fn mirror_words(between: bool) -> &'static str {
+    if between { "{mirror}: turn it off" } else { "{mirror}: middle between two blocks   {mirror} twice: turn it off" }
+}
+
 fn inside(b: [f32; 4], (x, y): (f32, f32)) -> bool {
     x >= b[0] && y >= b[1] && x < b[0] + b[2] && y < b[1] + b[3]
 }
@@ -878,6 +883,7 @@ impl App {
         if self.menu.is_some() {
             return None;
         }
+        let mirrored;
         let (title, note, takes, keys): (String, (String, [f32; 4]), &[(u16, u32)], [&str; 2]) = if let Some(s) = self.blue.select.as_ref() {
             let size = s.from.and(s.grown.as_ref()).and_then(|g| g.2).map(|(a, b)| b.pos - a.pos + 1 + IVec3::Z * (s.more.0 + s.more.1));
             let note = match (s.from, size) {
@@ -897,6 +903,9 @@ impl App {
             let have = items::count(&self.inv, robots::made_of(m));
             let note = if self.creative || have > 0 { ("Place: build it   Dig: let it go".to_string(), DIM) } else { ("You have none   Dig: let it go".to_string(), AMBER) };
             (format!("Ghost: {}", ITEMS.name(robots::made_of(m))), note, &[], ["", ""])
+        } else if let Some(m) = self.mirror {
+            mirrored = crate::guide::keyed(mirror_words(m.between), &self.settings);
+            ("Mirror building".to_string(), ("On".to_string(), DIM), &[], ["What you place also goes on the grid's other side", mirrored.as_str()])
         } else {
             return None;
         };
@@ -1271,6 +1280,14 @@ mod tests {
     }
     fn some(n: &str) -> Blueprint {
         Blueprint { name: n.into(), ..Blueprint::one(id("chest")) }
+    }
+
+    /// While the mirror is on its panel names the way out, by the key it is bound to.
+    #[test]
+    fn the_mirror_says_how_to_turn_it_off() {
+        let s = crate::settings::Settings::default();
+        assert_eq!(crate::guide::keyed(mirror_words(true), &s), "N: turn it off");
+        assert_eq!(crate::guide::keyed(mirror_words(false), &s), "N: middle between two blocks   N twice: turn it off");
     }
 
     /// A row of belts runs along the way it is drawn, round its corner, and any other block stays as it stands.

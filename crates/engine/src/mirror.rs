@@ -3,7 +3,7 @@
 use crate::blocks::BLOCKS;
 use crate::edit::{Shape, TURNS};
 use crate::robots::{has_turns, twin};
-use crate::world::Block;
+use crate::world::{Block, World};
 use serde::{Deserialize, Serialize};
 
 /// How far from where the plane was set it mirrors, blocks along each axis: the longest ship there and back.
@@ -34,6 +34,11 @@ impl Mirror {
         let mut m = *s;
         (m.min[a], m.max[a]) = (over(s.max[a]), over(s.min[a]));
         (m != *s).then_some(m)
+    }
+
+    /// Whether one at `pos` has left it behind: so far off that nothing within a hand's reach lies in it (the corner of its reach is 111 m away).
+    pub fn left(&self, w: &World, pos: glam::DVec3) -> bool {
+        self.at.body as usize >= w.bodies.len() || w.block_centre(self.at).distance(pos) > 2.0 * REACH as f64
     }
 
     /// Block `m` as the mirror shows it: the twin that faces the other way across the plane.
@@ -77,6 +82,18 @@ mod tests {
         assert_eq!(m.shape(&Shape::one(b(10, 20 + REACH + 1, 5))), None);
         assert_eq!(m.shape(&Shape::one(Block { face: 3, ..b(13, 18, 9) })), None);
         assert_eq!(m.shape(&Shape::one(b(i32::MIN, 18, 9))), None);
+    }
+
+    /// It is left behind only where nothing a hand reaches can lie in it.
+    #[test]
+    fn it_stays_as_far_as_it_works() {
+        let w = World::new(256, 32, 1);
+        let at = Block { body: 0, face: 2, pos: IVec3::new(128, 128, 20) };
+        let (m, eye) = (Mirror::along(at, 0), w.block_centre(at));
+        let up = (eye - w.bodies[0].centre).normalize();
+        assert!(!m.left(&w, eye));
+        assert!(!m.left(&w, eye + up * (REACH as f64 * 3f64.sqrt() + 8.0)));
+        assert!(m.left(&w, eye + up * 130.0));
     }
 
     /// Every block with turned twins comes back as it was from the mirror twice; a slope and a side thruster look the other way across it and the same
