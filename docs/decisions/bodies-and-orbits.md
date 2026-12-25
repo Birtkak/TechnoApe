@@ -1076,7 +1076,8 @@ The developer, 2026-12-24, to a list with both ("ships glow entering air", "true
 - **Heat is for the eye and the ear, it harms nothing.** `engine::entry::heat`, 0 to 1, from the speed and the air's density where the body is: nothing under some 85 m/s over Terra,
   whole at 240, a little sooner in thick air (Venus) and later in thin (Mars), nothing without air or while it climbs. The client reckons it for every body it sees, so wrecks burn too, and nothing is on the wire.
   *Dropped: heat that damages, or a heat shield to build: a chore on every landing.*
-- Drawn (`client::entry`): white hot air before the hull, fire along it outside its outline, a tail, the hull's foremost blocks red hot, smoke from the nearest body alone. From
+- Drawn (`client::entry`): white hot air before the hull, fire along it outside its outline, a tail (since 2026-12-25 one glowing gas marched as the engines' is, no cubes;
+  none of the tail near the eye of who flies the ship from behind), the hull's foremost blocks red hot, smoke from the nearest body alone. From
   far the fire is drawn larger, as a falling star is seen. The loop `ship.entry` and the shaking go by the heat and the distance.
 - **Engines flame by the truth**: the server tells each ship's throttle (`ToClient::Burns`, at most 4 times a second for what changed, all that burn every 2 s). Before, the client guessed from the speed and
   a drifting or empty ship flamed.
@@ -1094,6 +1095,11 @@ The developer, 2026-12-24, on the film of a trip to Luna: "Make ships look nicer
   *Dropped: smaller or more cubes: they stay solid, and cost the processor.*
 - **Hull skins** are painted by `tools/ship-paint.py`: plates with seams and soot, heat shield tiles, a nose with an orange stripe and a tiled tip. No new blocks.
 - **The first and the large ready-made ship stand on three fins** of plain hull blocks, none on the ladder's side; they weigh a little and do nothing else.
+
+### A ship hovers when its autopilot is switched off low down [[draft], 2026-12-25]
+
+The developer, 2026-12-25, asked whether a ship should hover instead of fall then: yes. Taken in hand (Y) under `ship::LOW` the computer still holds it up until its pilot first turns it, burns or picks a hold.
+A ship that hovers with the keys let go lands once its fuel only covers coming down and 3 s more (`ship::sink`), and says so. Not in creative, whose tanks stay full.
 
 ### The pilot sees in the sky where the ship goes with its engines off (ADR 0642, 2026-12-23)
 
