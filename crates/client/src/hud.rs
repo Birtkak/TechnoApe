@@ -459,7 +459,7 @@ pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, marks: O
             let wide = list.iter().map(|h| text_width(h)).fold(0.0, f32::max) + 8.0;
             for (r, h) in list.iter().enumerate() {
                 let hy = y - (list.len() - r) as f32 * LINE;
-                p.rect(x - 4.0, hy, wide, LINE, [PANEL[0], PANEL[1], PANEL[2], 0.92], 0);
+                p.rect(x - 4.0, hy, wide, LINE, [PANEL[0], PANEL[1], PANEL[2], 1.0], 0);
                 p.text(x, hy + 2.0, h, if first + r == k { [1.0, 0.9, 0.3, 1.0] } else { [0.75, 0.75, 0.75, 1.0] });
             }
         }
@@ -1134,7 +1134,18 @@ pub fn splash(p: &mut Paint, dlss: bool) {
     }
 }
 
-/// `pics` are the rows' pictures.
+/// Whether a row of this tone is a heading: no button, and no number.
+pub fn is_head(tone: u8) -> bool {
+    tone == 2 || (HEAD..ACTION).contains(&tone)
+}
+
+/// The numbers of `n` rows of these tones after `first` numbered ones: none on a heading.
+fn numbers(tones: &[u8], n: usize, first: usize) -> Vec<Option<usize>> {
+    let mut at = first;
+    (0..n).map(|k| (!is_head(tones.get(k).copied().unwrap_or(0))).then(|| { at += 1; at })).collect()
+}
+
+/// `pics` are the rows' pictures; `first`: how many numbered rows are scrolled past.
 pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], tones: &[u8], pics: &[Pic], hint: &str, hover: Option<usize>, marks: Option<Marks>, first: usize, ease: (f32, f32)) {
     // the world a little darker under any menu but the title's, whose backdrop is the picture
     if title != GAME_NAME {
@@ -1148,10 +1159,10 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
     let dark = if contrast { 0.94 } else { 0.45 };
     let boxes = menu_boxes(p.w, p.h, items, sliders);
     let (x, top) = boxes.first().map_or((96.0, p.h * 0.36), |b| (b[0], b[1]));
-    // the hint in as many lines as the UI's width needs, two at the most (a long one ran off a 1280 window)
+    // the hint in as many lines as the UI's width needs, three at the most: the elevator's desk lists what it still takes
     let hint_lines = wrap(hint, ((p.w - x - 38.0) / (ADV * PX * 1.25)).max(10.0) as usize);
     let hint_at = |p: &mut Paint, y: f32| {
-        for (k, l) in hint_lines.iter().take(2).enumerate() {
+        for (k, l) in hint_lines.iter().take(3).enumerate() {
             p.text_px(x + 4.0 + if title == GAME_NAME { 0.0 } else { 18.0 }, y + k as f32 * 25.0, l, [0.7, 0.8, 0.9, 1.0], PX * 1.25);
         }
     };
@@ -1170,6 +1181,7 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
         hint_at(p, top - 92.0);
     }
     let lp = MENU_PX;
+    let numbers = numbers(tones, boxes.len(), first);
     for (k, (b, label)) in boxes.iter().zip(items).enumerate() {
         let lit = hover == Some(k);
         // the rows come in from the left one after another; the lit one stands out a little to the right
@@ -1177,7 +1189,7 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
         let b = &[b[0] + dx, b[1], b[2], b[3]];
         let ty = b[1] + (b[3] - 7.0 * lp) / 2.0;
         let tone = tones.get(k).copied().unwrap_or(0);
-        if tone == 2 || (HEAD..ACTION).contains(&tone) {
+        if is_head(tone) {
             // a group's heading in its colour, a line of it under the words (bugs/2026-11-29_08-09-26)
             let c = TINTS.get((tone as usize).wrapping_sub(HEAD as usize)).map_or(CYAN, |c| [c[0], c[1], c[2], 1.0]);
             p.text_px(b[0] + 4.0, ty + 6.0, &label.to_uppercase(), c, PX * 1.25);
@@ -1208,7 +1220,7 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
             cut(p, b[0], b[1], tw, b[3], CYAN);
             brackets(p, [b[0] - 6.0, b[1] - 6.0, tw + 12.0, b[3] + 12.0], 12.0, false, CYAN);
         }
-        let (n, lx) = (format!("{:02}", first + k + 1), b[0] + 20.0 + 4.0 * ADV * lp);
+        let (n, lx) = (numbers[k].map_or(String::new(), |n| format!("{n:02}")), b[0] + 20.0 + 4.0 * ADV * lp);
         if lit {
             let ink = [0.01, 0.06, 0.12, 1.0];
             p.text_flat(b[0] + 20.0, ty, &n, ink, lp);
@@ -3265,6 +3277,13 @@ pub(crate) mod tests {
         let foot = p.out.iter().map(|r| (1.0 - r.xy[1]) * 360.0).fold(0.0, f32::max);
         let right = p.out.iter().map(|r| (r.xy[2] + 1.0) * 640.0).fold(0.0, f32::max);
         assert!((500.0..=535.1).contains(&foot) && right <= chat_right() + 0.1, "{foot} {right}");
+    }
+
+    #[test]
+    fn headings_take_no_number() {
+        // no gap where a heading stands, and it goes on where the rows scrolled past left off
+        assert_eq!(numbers(&[2, 0, HEAD, 3], 5, 0), [None, Some(1), None, Some(2), Some(3)], "the last row has no tone");
+        assert_eq!(numbers(&[0, 2, ACTION], 3, 4), [Some(5), None, Some(6)]);
     }
 
     #[test]

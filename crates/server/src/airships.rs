@@ -312,6 +312,8 @@ impl Server {
             Check::new("Fuel", Go::Go, "the burner has fuel")
         } else if gas && (tanks > 0 || a.kept.float.gas + a.kept.float.store > 0.0) {
             Check::new("Fuel", Go::Go, "floats on hydrogen")
+        } else if a.fires.is_empty() && a.valves.is_empty() {
+            Check::new("Fuel", Go::No, "nothing to fuel yet: the burner comes first")
         } else if a.fires.is_empty() {
             Check::new("Fuel", Go::No, "the hydrogen valve has no gas: put a hydrogen tank in it")
         } else {
@@ -322,7 +324,7 @@ impl Server {
             (n, 0) => Check::new("Propellers", Go::Care, format!("{}, with no airship engine or electric motor to turn {}", count(n as usize, "propeller"), if n == 1 { "it" } else { "them" })),
             (n, _) => Check::new("Propellers", Go::Go, count(n as usize, "propeller")),
         };
-        let fire = gas.then(|| slots(&a.engines)).filter(|_| !a.engines.is_empty()).map(|_| "the steam engine's fire can set the hydrogen alight: turn the propellers with electric motors".to_string());
+        let fire = gas.then(|| slots(&a.engines)).filter(|_| !a.engines.is_empty()).map(|_| "the engine's fire can light the hydrogen: use electric motors".to_string());
         (a, vec![bag, weight, fuel, drive], fire)
     }
 

@@ -512,7 +512,7 @@ impl Server {
 
     /// Client i gets into the cabin of the anchor the block at `at` is of, and up it goes.
     fn board_cabin(&mut self, i: usize, at: Block) -> Result<(), String> {
-        let b = engine::multiblocks::of(&self.world, at).ok_or("The anchor is not whole.")?;
+        let b = engine::multiblocks::of(&self.world, at).ok_or("The anchor is not whole. Look at its interface: it says what is missing")?;
         let t = self.stands(b).map_err(|e| format!("No tether: {e}."))?;
         let k = key(b);
         let e = self.lifters.list.get_mut(&k).filter(|e| e.stage > 0).ok_or("There is no tether yet: the desk says what its first stage takes.")?;
@@ -635,7 +635,7 @@ impl Server {
         if !formed_console(self.world.block(at)) {
             return None;
         }
-        let Some(b) = engine::multiblocks::of(&self.world, at) else { return Some("The anchor is not whole.".into()) };
+        let Some(b) = engine::multiblocks::of(&self.world, at) else { return Some("The anchor is not whole: look at its interface, it says what is missing.".into()) };
         let t = match self.stands(b) {
             Ok(t) => t,
             Err(e) => return Some(format!("No elevator here: {e}.")),

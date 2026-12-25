@@ -75,6 +75,23 @@ fn build(s: &mut Server, id: u32, long: i32, wide: i32, high: i32) -> IVec3 {
     helm
 }
 
+/// What the desk says is read whole: a card has four lines of 33 letters, and it was cut off before it came to the cranes.
+#[test]
+fn the_desk_says_what_to_do_in_a_card() {
+    let (mut s, l, _, id) = in_orbit();
+    let n = {
+        drain(&l);
+        s.clients[0].busy_to = 0;
+        let r = s.world.rigid.get(id).unwrap();
+        let desk = (0..r.dims.z).flat_map(|z| (0..r.dims.y).flat_map(move |y| (0..r.dims.x).map(move |x| IVec3::new(x, y, z)))).find(|c| r.cell(*c) == BLOCKS.id("elevator control desk")).unwrap();
+        s.clients[0].phys.pos = r.to_world(desk.as_dvec3() + DVec3::new(0.5, 0.5, 2.0));
+        s.touch(0, id, desk);
+        drain(&l).into_iter().find_map(|m| if let ToClient::Notice(n) = m { Some(n) } else { None }).unwrap()
+    };
+    assert!(n.title.len() <= engine::notice::TITLE && n.todo.len() <= 120, "{} / {}", n.title, n.todo);
+    assert!(n.todo.contains("starts the cranes"), "{}", n.todo);
+}
+
 /// A ship saved off its cockpit with a building plan is built again by the cranes beside it: out of the store, what that lacks brought up by the
 /// elevator, no more of it than the plan takes; told whole and then cell by cell; kept in a save; and the copy flies.
 #[test]

@@ -113,9 +113,10 @@ impl Notices {
     }
 
     /// The cards, the newest lowest, from the screen's foot up; how high they stand in all. `here`: the body one is on, one's feet from
-    /// its centre and the way one looks, degrees east of north. `seek`: the keys that pick an ore.
-    pub(crate) fn draw(&self, p: &mut Paint, now: Instant, here: Option<(usize, DVec3, f64)>, seek: &str) -> f32 {
-        let foot = p.h - FOOT;
+    /// its centre and the way one looks, degrees east of north. `seek`: the keys that pick an ore. `over`: they end at least this far
+    /// over the screen's foot.
+    pub(crate) fn draw(&self, p: &mut Paint, now: Instant, here: Option<(usize, DVec3, f64)>, seek: &str, over: f32) -> f32 {
+        let foot = p.h - FOOT.max(over);
         let mut y = foot;
         if let (Some(s), Some((body, from, looks))) = (&self.strike, here) {
             let age = now.saturating_duration_since(s.since).as_secs_f32();
@@ -136,6 +137,17 @@ impl Notices {
         }
         foot - y
     }
+}
+
+/// How far over the foot of the view the cards and the chat end, to stay clear of a box in the middle: `at` is where it begins across
+/// the view and how far over the foot its top is, `right` how far they reach. 0: it is not in their way.
+pub(crate) fn clear_of(at: Option<(f32, f32)>, right: f32) -> f32 {
+    at.filter(|b| b.0 < right + GAP).map_or(0.0, |b| b.1 + 8.0)
+}
+
+/// Where the widest card ends.
+pub(crate) fn card_right() -> f32 {
+    LEFT + 28.0 + COLS as f32 * ADV * PX
 }
 
 /// `s` in at most `rows` lines of `cols` characters; what is cut ends in "..".
@@ -242,13 +254,13 @@ impl App {
         finds.iter().for_each(|f| self.kept_line(f.text()));
     }
 
-    pub(crate) fn notices_draw(&self, p: &mut Paint, fwd: DVec3) -> f32 {
+    pub(crate) fn notices_draw(&self, p: &mut Paint, fwd: DVec3, over: f32) -> f32 {
         let body = self.world.frame_at(self.me.pos);
         let here = self.world.bodies.get(body).map(|b| {
             let from = self.me.pos - b.centre;
             (body, from, nav::bearing(from.normalize(), fwd))
         });
-        self.notices.draw(p, Instant::now(), here, "Shift+wheel")
+        self.notices.draw(p, Instant::now(), here, "Shift+wheel", over)
     }
 }
 
@@ -266,6 +278,23 @@ mod tests {
 
     fn find(ore: &str, way: Option<(u16, u32)>, down: i32) -> Find {
         Find { ore: ore.into(), way, down, wet: false }
+    }
+
+    /// Cards and chat stand over what is told in the middle where the screen is too narrow for both.
+    #[test]
+    fn cards_keep_clear_of_a_box_in_the_middle() {
+        let (now, mut n) = (Instant::now(), Notices::default());
+        n.put(Notice::new(Tone::Info, "photo", "A card as wide as a card can be, x", "and what is to be done about it, x"), now);
+        for w in [800.0, 1280.0, 1920.0f32] {
+            // the box as linking and a blueprint in hand have it
+            let (left, up) = ((w - 560.0) / 2.0, 220.0);
+            let mut p = Paint::new(w, 720.0);
+            n.draw(&mut p, now + Duration::from_secs(1), None, "", clear_of(Some((left, up)), card_right()));
+            let (right, foot) = p.out.iter().fold((0.0f32, 0.0f32), |m, r| (m.0.max((r.xy[2] + 1.0) / 2.0 * w), m.1.max((1.0 - r.xy[1]) * 360.0)));
+            assert!(right <= card_right() + 0.1, "{w}: {right}");
+            assert!(right <= left || foot <= 720.1 - up, "{w}: {right} {foot}");
+        }
+        assert_eq!(clear_of(None, card_right()), 0.0);
     }
 
     /// The way told leads there: walked along it, the metres run down to none and the depth stays.
@@ -289,7 +318,7 @@ mod tests {
     #[test]
     fn cards_replace_and_go() {
         let (mut n, t) = (Notices::default(), Instant::now());
-        let height = |n: &Notices, t: Instant| n.draw(&mut Paint::new(1280.0, 720.0), t, None, "");
+        let height = |n: &Notices, t: Instant| n.draw(&mut Paint::new(1280.0, 720.0), t, None, "", 0.0);
         n.put(Notice::new(Tone::Care, "ship", "Too low", "x"), t);
         let one = height(&n, t);
         n.put(Notice::new(Tone::Care, "ship", "Too fast", "x"), t);
@@ -309,7 +338,7 @@ mod tests {
         n.struck(0, from, &[find("titanium", Some((45, 1280)), 121), find("iron", None, 9), find("coal", Some((225, 900)), -14)], false, t);
         for (.., w, h) in crate::ui_fit::ui_sizes() {
             let mut p = Paint::new(w, h);
-            n.draw(&mut p, t + Duration::from_secs(1), Some((0, from, 10.0)), "Shift+wheel");
+            n.draw(&mut p, t + Duration::from_secs(1), Some((0, from, 10.0)), "Shift+wheel", 0.0);
             let off = p.out.iter().filter(|r| r.glyph != 0 && r.xy.iter().any(|v| !(-1.001..=1.001).contains(v))).count();
             assert!(!p.out.is_empty() && off == 0, "{w} x {h}: {off} letters off the screen");
         }

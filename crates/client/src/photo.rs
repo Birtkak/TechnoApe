@@ -267,8 +267,17 @@ impl App {
             if let Some(p) = self.photo.as_mut() {
                 p.said = Some((line.clone(), Instant::now()));
             }
-            self.note(line);
+            self.notice(told(&line));
         }
+    }
+}
+
+/// The card of what became of a picture.
+fn told(line: &str) -> engine::notice::Notice {
+    use engine::notice::{Notice, Tone};
+    match line.strip_prefix("Saved ") {
+        Some(at) => Notice::new(Tone::Info, "photo", "Picture saved", at.replacen('/', ": ", 1)),
+        None => Notice::told(Tone::Care, "photo", line),
     }
 }
 
@@ -400,6 +409,15 @@ mod tests {
         p.carry(&to);
         let got = p.pose(&to);
         assert!(got.pos.distance(-DVec3::Z * 2.5) < 1e-9 && got.fwd.distance(DVec3::Z) < 1e-9, "{:?} {:?}", got.pos, got.fwd);
+    }
+
+    /// A picture is news, so a card and no line of the chat; one that failed says so.
+    #[test]
+    fn a_saved_picture_is_a_card() {
+        let n = told("Saved screenshots/2026-12-25_08-13-46.png");
+        assert_eq!((n.title.as_str(), n.todo.as_str(), n.tone), ("Picture saved", "screenshots: 2026-12-25_08-13-46.png", engine::notice::Tone::Info));
+        let n = told("The picture could not be saved: disk full");
+        assert_eq!((n.title.as_str(), n.todo.as_str(), n.tone), ("The picture could not be saved", "Disk full", engine::notice::Tone::Care));
     }
 
     #[test]

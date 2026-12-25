@@ -104,6 +104,8 @@ fn dock_w(cols: usize) -> f32 {
 pub(crate) fn viewer_cols(right: f32, x: f32) -> f64 {
     ((right - x - 2.0 * VPAD + VGAP) / (VSIZE + VGAP)).round() as f64
 }
+/// The favourites' columns the list leaves room for, where the window does.
+const FAVS_LEAST: usize = 2;
 /// The favourites' dock: its margin when it is one item wide (else the list's).
 const FPAD: f32 = 4.0;
 fn fav_w(cols: usize) -> f32 {
@@ -195,6 +197,38 @@ fn a_machine_with_a_shaft_and_a_wire_names_both() {
     assert_eq!(runs_on(false, true, false, true), "Runs by wire");
     assert_eq!(runs_on(false, false, true, true), "The shaft turns");
     assert_eq!(runs_on(true, false, false, false), "Runs on sunlight");
+}
+
+/// The heading over what a chest or the like holds: what goes in one that is for something, in the room left of its buttons.
+fn holds(m: u16) -> &'static str {
+    match BLOCKS.get(m).and_then(|d| BLOCKS.get(d.upright())).map_or("", |d| d.name.as_str()) {
+        "launch gantry" => "Rocket parts, fuel, cargo",
+        "landing pad" => "What the pods bring",
+        "robot station" => "Robots go in here",
+        "charging bench" => "Tools and suits to charge",
+        "fuel loader" => "Fuel for the ship",
+        "pod pad" => "One of each thing you want",
+        "balloon burner" => "Wood, charcoal or coal",
+        "hydrogen valve" => "Full hydrogen tanks",
+        "supply chest" => "Robots take from here",
+        "request chest" => "Top row: one of what you want",
+        "storage chest" => "Robots take and bring",
+        "cargo catcher" => "What the mass driver throws",
+        "mass driver" => "Cargo to throw",
+        _ => "Holds",
+    }
+}
+
+#[test]
+fn a_window_says_what_goes_in() {
+    for n in ["launch gantry", "landing pad", "robot station", "charging bench", "fuel loader", "pod pad", "balloon burner", "hydrogen valve", "supply chest", "request chest", "storage chest", "cargo catcher", "mass driver"] {
+        let m = BLOCKS.id(n);
+        assert_ne!(holds(m), "Holds", "{n}");
+        // (turned too, and left of the buttons)
+        let l = layout(1280.0, 720.0, Screen::Chest(Block { body: 0, face: 0, pos: glam::IVec3::ONE }), (&[], 0), (&[], 0, 8), &[], items::SLOTS, None);
+        assert!(l.craft[0] + hud::text_width(holds(m)) < l.chest_sort[0] - 6.0, "{n}: {}", holds(m));
+    }
+    assert_eq!(holds(BLOCKS.id("chest")), "Holds");
 }
 
 /// The slots the window of the furnace `f` (its row `d`) shows.
@@ -457,7 +491,7 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     let (pw, ph) = (iw + 2.0 * PAD, TITLE_H + ih + 18.0 + 20.0 + 10.0);
     // Item list width and height its parts need: as many items a row as asked, as many as fit beside the window, at
     // least 4 (the setting's least); the window is never drawn smaller for the list.
-    let cols = cols.min(((lw - pw - 16.0 - fav_w(1) - 2.0 * VPAD + VGAP) / vstep).floor().max(4.0) as usize);
+    let cols = cols.min(((lw - pw - 16.0 - fav_w(FAVS_LEAST) - 2.0 * VPAD + VGAP) / vstep).floor().max(4.0) as usize);
     let (dw, dh) = (dock_w(cols), TITLE_H + VROWS as f32 * vstep - VGAP + 8.0 + 30.0 + VPAD);
     // a UI too small for the window (a small window at a large interface scale) draws all of it smaller, so every
     // slot stays on the screen and takes its click
@@ -2921,7 +2955,8 @@ impl App {
         if self.chest.is_some() {
             button(p, l.stack, STACK, false, [1.0; 4], pointer);
             button(p, l.chest_sort, SORT, false, [1.0; 4], pointer);
-            return head(p, l.craft[0], l.craft[1], "Holds");
+            let m = self.chest.as_ref().map_or(engine::blocks::AIR, |c| self.store_block(c.0));
+            return head(p, l.craft[0], l.craft[1], holds(m));
         }
         // (the grid's own size says whether it is the bench's 3 x 3)
         let three = self.bench.is_some();

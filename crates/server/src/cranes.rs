@@ -469,8 +469,8 @@ impl Server {
     /// What the desk says of the cranes of yard `k`.
     pub(super) fn cranes_say(&self, k: PileKey) -> String {
         match self.lifters.cranes.get(&k) {
-            Some(c) if c.waited > 0 => format!("The cranes wait, {} of the ship's {} blocks to go. {}", c.n, c.of, self.cranes_lack(k, c)),
-            Some(c) => format!("The cranes build a ship: {} of its {} blocks to go, {}.", c.n, c.of, listed(c.need())),
+            Some(c) if c.waited > 0 => format!("The cranes wait: {} of {} blocks to go. {}", c.n, c.of, self.cranes_lack(k, c)),
+            Some(c) => format!("The cranes build a ship: {} of {} blocks to go, {}.", c.n, c.of, listed(c.need())),
             None => "The cranes stand still: a drawn plan used on the berth has them build its ship.".into(),
         }
     }

@@ -294,7 +294,7 @@ fn hydrogen_lifts_it_and_a_fire_ends_it() {
     l[0].send(ToServer::Use(wheel));
     s.tick();
     let lines = chat(&l[0]);
-    assert!(s.ships.len() == 1 && lines.iter().any(|t| t.contains("set the hydrogen alight")), "{lines:?}");
+    assert!(s.ships.len() == 1 && lines.iter().any(|t| t.contains("can light the hydrogen")), "{lines:?}");
     key_down(&l[0], up());
     run(&mut s, 40.0);
     key_down(&l[0], Input::default());

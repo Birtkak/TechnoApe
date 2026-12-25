@@ -1191,6 +1191,9 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     if ex.0 > f[2] && !finding {
         p.rect(f[0] + f[2] * pan.0 / ex.0, f[1] + f[3] - 3.0, f[2] * f[2] / ex.0, 3.0, faint(cyan, 0.5), 0);
     }
+    // the strip on a band of its own, so that a line cut off at the map's foot does not run into its words
+    p.rect(l.strip[0], l.strip[1], l.strip[2], l.strip[3], [0.07, 0.1, 0.15, 1.0], 0);
+    p.rect(l.strip[0], l.strip[1], l.strip[2], 1.0, faint(cyan, 0.28), 0);
     // the strip: what to do next on this map, as many titles as fit (a group's name stands on its entries' pages)
     let next = b.next();
     let cols = ((l.strip[2] - 16.0) / (hud::ADV * TEXT)).floor() as usize;
