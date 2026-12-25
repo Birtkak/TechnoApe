@@ -69,12 +69,10 @@ impl ApplicationHandler for Boot<'_> {
     }
 
     fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, ev: WindowEvent) {
-        let [x, y, w, h] = self.quit;
-        let on_quit = |p: (f64, f64)| (p.0 as f32) >= x && (p.0 as f32) < x + w && (p.1 as f32) >= y && (p.1 as f32) < y + h;
         match ev {
             WindowEvent::CloseRequested => std::process::exit(0),
             WindowEvent::CursorMoved { position, .. } => self.pointer = (position.x, position.y),
-            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } if on_quit(self.pointer) => std::process::exit(0),
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } if within(self.quit, self.pointer) => std::process::exit(0),
             _ => {}
         }
     }
@@ -92,6 +90,72 @@ impl Boot<'_> {
         self.quit = hud::loading(&mut p, self.what, if stage.is_empty() { "reading the universe" } else { stage }, f);
         let px = paint(&p, size.width as usize, size.height as usize);
         blit(win, &px, size.width as i32, size.height as i32);
+    }
+}
+
+/// Whether the pointer is in a button's box.
+fn within([x, y, w, h]: [f32; 4], p: (f64, f64)) -> bool {
+    (p.0 as f32) >= x && (p.0 as f32) < x + w && (p.1 as f32) >= y && (p.1 as f32) < y + h
+}
+
+type Graphics = (crate::gpu::Gpu, crate::rt::Rt, crate::gi::Gi);
+
+/// `Gpu::new` on a thread of its own, for play: after an update the driver takes minutes for it, and the window goes on answering
+/// Windows, shows how far it is and can be closed. The window is painted as `Boot`'s is, until the GPU has its surface.
+pub(crate) struct Making {
+    window: Arc<Window>,
+    job: std::thread::JoinHandle<Graphics>,
+    since: std::time::Instant,
+    drawn: Option<std::time::Instant>,
+    pointer: (f64, f64),
+    quit: [f32; 4],
+}
+
+impl Making {
+    pub(crate) fn start(window: Arc<Window>, args: crate::Args, cap: u32) -> Making {
+        for n in &crate::gpu::PARTS {
+            n.store(0, std::sync::atomic::Ordering::Relaxed);
+        }
+        let (win, surface) = (window.clone(), crate::gpu::Gpu::surface(&window));
+        // (as much stack as the main thread may take: it ran there)
+        let job = std::thread::Builder::new().name("graphics".into()).stack_size(16 << 20).spawn(move || crate::gpu::Gpu::new(win, surface, &args, cap)).expect("the graphics' thread");
+        Making { window, job, since: std::time::Instant::now(), drawn: None, pointer: (0.0, 0.0), quit: [0.0; 4] }
+    }
+
+    /// (not while the window is minimised: a surface of no size may be refused, and a first refusal ends the game)
+    pub(crate) fn done(&self) -> bool {
+        let size = self.window.inner_size();
+        self.job.is_finished() && size.width > 0 && size.height > 0
+    }
+
+    /// The graphics and the seconds they took; a panic there goes on here.
+    pub(crate) fn take(self) -> (Graphics, f64) {
+        (self.job.join().unwrap_or_else(|e| std::panic::resume_unwind(e)), self.since.elapsed().as_secs_f64())
+    }
+
+    /// Whether the player closes the game.
+    pub(crate) fn event(&mut self, ev: &WindowEvent) -> bool {
+        match ev {
+            WindowEvent::CursorMoved { position, .. } => self.pointer = (position.x, position.y),
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } => return within(self.quit, self.pointer),
+            WindowEvent::CloseRequested => return true,
+            _ => {}
+        }
+        false
+    }
+
+    /// The loading screen, ten times a second (the CPU goes to the driver), and a short sleep between.
+    pub(crate) fn draw(&mut self) {
+        std::thread::sleep(Duration::from_millis(10));
+        let size = self.window.inner_size();
+        if size.width == 0 || size.height == 0 || self.drawn.is_some_and(|t| t.elapsed() < Duration::from_millis(100)) {
+            return;
+        }
+        self.drawn = Some(std::time::Instant::now());
+        let [done, parts] = [0, 1].map(|k| crate::gpu::PARTS[k].load(std::sync::atomic::Ordering::Relaxed));
+        let mut p = hud::Paint::new(size.width as f32, size.height as f32);
+        self.quit = hud::preparing(&mut p, done, parts, self.since.elapsed().as_secs_f32());
+        blit(&self.window, &paint(&p, size.width as usize, size.height as usize), size.width as i32, size.height as i32);
     }
 }
 
@@ -169,4 +233,26 @@ fn the_painted_loading_screen_has_its_bar_and_its_text() {
     assert!(!green(px[y * w + (x + bw * 0.75) as usize]), "the half to go is not");
     let light = (q[1] as usize..(q[1] + q[3]) as usize).flat_map(|y| (q[0] as usize..(q[0] + q[2]) as usize).map(move |x| (x, y))).any(|(x, y)| px[y * w + x] & 0xff > 200);
     assert!(light, "Quit is written");
+}
+
+/// The long first start says what it does, how far and how long, and that it is only the first; a short one does not explain itself.
+#[test]
+fn the_graphics_loading_screen_says_why_it_takes_long() {
+    let lit = |secs: f32| {
+        let mut p = hud::Paint::new(1280.0, 720.0);
+        let q = hud::preparing(&mut p, 10, 30, secs);
+        let px = paint(&p, 1280, 720);
+        px[(q[1] + q[3] + 10.0) as usize * 1280..].iter().filter(|v| **v & 0xff > 200).count()
+    };
+    assert_eq!(lit(3.0), 0, "a start of 3 s");
+    assert!(lit(30.0) > 200, "one of 30 s says why");
+}
+
+/// Its Quit button and the window's cross close the game while the graphics are made; a click elsewhere does not.
+#[test]
+fn the_quit_button_is_where_it_is_drawn() {
+    let mut p = hud::Paint::new(1280.0, 720.0);
+    let q = hud::preparing(&mut p, 0, 0, 0.0);
+    assert!(within(q, ((q[0] + q[2] / 2.0) as f64, (q[1] + q[3] / 2.0) as f64)));
+    assert!(!within(q, (10.0, 10.0)) && !within([0.0; 4], (0.0, 0.0)));
 }

@@ -152,6 +152,9 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         assert!(on(hud::loading(&mut p, "Baking the planet", "rivers", 0.5), lw, lh), "{at}: the loading screen's Quit");
         check(&p, "the loading screen");
         let mut p = Paint::new(lw, lh);
+        assert!(on(hud::preparing(&mut p, 27, 30, 151.0), lw, lh), "{at}: the graphics' loading screen's Quit");
+        check(&p, "the graphics' loading screen");
+        let mut p = Paint::new(lw, lh);
         hud::splash(&mut p, true);
         check(&p, "the splash");
         // the journal and a guide: their windows inside, as large as fits
