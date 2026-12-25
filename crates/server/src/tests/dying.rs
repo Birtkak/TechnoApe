@@ -436,6 +436,13 @@ fn a_chair_or_a_bed_holds_one_player() {
         links[1].send(ToServer::Use(at));
         s.tick();
         assert!(s.clients[1].seat.is_some(), "{name}: free again");
+        // (and once who sat there flies about as a spectator)
+        s.admin_all = true;
+        links[1].send(ToServer::Chat("/playmode spectator".into()));
+        s.tick();
+        links[0].send(ToServer::Use(at));
+        s.tick();
+        assert!(s.clients[0].seat.is_some(), "{name}: a spectator holds none");
     }
 }
 
@@ -480,4 +487,49 @@ fn two_who_both_ask_to_sleep_do() {
     assert!(s.sleeping.is_none(), "the first no longer wants to");
     ask(&mut s, 2, "/sleep yes");
     assert_eq!(s.sleeping.map(|v| v.1), Some(6));
+}
+
+/// Of six, two lie down and ask. The first gets up: the second's question still stands, with its own hours, and a yes to the first's fewer hours is
+/// none to those. The yes of one who left counts for nothing, and the next to ask is heard.
+#[test]
+fn a_sleep_asked_for_outlives_who_asked_first() {
+    let (mut s, links) = server_with(6);
+    let (pole, under) = on_land(&s);
+    links.iter().for_each(|l| l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 }));
+    s.tick();
+    let beds = [2, -2].map(|i| Block { pos: under.pos + glam::IVec3::new(i, 0, 1), ..under });
+    for bed in beds {
+        for (di, dj, dl) in (-1..=1).flat_map(|i| (-1..=1).flat_map(move |j| (1..=3).map(move |l| (i, j, l)))) {
+            s.world.set_block(Block { pos: bed.pos + glam::IVec3::new(di, dj, dl), ..bed }, AIR);
+        }
+        s.world.set_block(bed, BLOCKS.id("bed"));
+    }
+    (0..2).for_each(|i| links[i].send(ToServer::Use(beds[i])));
+    s.tick();
+    let ask = |s: &mut Server, i: usize, say: &str| {
+        links.iter().for_each(|l| drop(drain(l)));
+        links[i].send(ToServer::Chat(say.into()));
+        s.tick();
+    };
+    ask(&mut s, 0, "/sleep 4");
+    ask(&mut s, 2, "/sleep yes");
+    ask(&mut s, 1, "/sleep 7");
+    // (a slip of the finger ends no vote)
+    ask(&mut s, 1, "/sleep 99");
+    ask(&mut s, 1, "/sleep");
+    s.clients[0].seat = None;
+    ask(&mut s, 3, "/sleep yes");
+    assert!(drain(&links[3]).iter().any(|m| m.told().is_some_and(|t| t.contains("2 of 6 say yes"))), "the second's stands, without the yes to 4");
+    ask(&mut s, 2, "/sleep yes");
+    ask(&mut s, 4, "/sleep yes");
+    assert_eq!(s.sleeping.map(|v| v.1), Some(7));
+    s.sleeping = None;
+    // three of six, two of whom leave: two of four are not enough, and it is asked aloud
+    ask(&mut s, 1, "/sleep 7");
+    ask(&mut s, 4, "/sleep yes");
+    ask(&mut s, 5, "/sleep yes");
+    s.clients.truncate(4);
+    links[0].send(ToServer::Use(beds[0]));
+    ask(&mut s, 0, "/sleep 8");
+    assert!(s.sleeping.is_none() && drain(&links[3]).iter().any(|m| m.told().is_some_and(|t| t.contains("wants to sleep"))));
 }

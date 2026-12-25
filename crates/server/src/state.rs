@@ -108,7 +108,7 @@ impl Server {
             dust_phase: Default::default(),
             vent_phase: Default::default(),
             flood_phase: Default::default(),
-            sleep_vote: None,
+            sleep_vote: Vec::new(),
             sleeping: None,
             warp: 1,
             dt: 1.0 / TICK_HZ,
