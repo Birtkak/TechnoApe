@@ -980,7 +980,9 @@ impl App {
                 return;
             }
         }
-        self.menu_press(k, back);
+        if self.page_row(k).is_some_and(arrows_turn) {
+            self.menu_press(k, back);
+        }
     }
 
     /// Button `k` of the open page pressed (`back`: with the right button, a value goes the other way).
@@ -1487,6 +1489,7 @@ impl App {
 
     /// Opens a menu page or closes the menu: the pointer is free while it is open.
     pub(crate) fn set_menu(&mut self, m: Option<Menu>) {
+        let m = kept_page(self.dead.is_some(), self.reconnect.is_some(), m);
         if m == Some(Menu::Worlds) {
             self.worlds = list_worlds();
             self.world_notes = self.worlds.iter().map(|p| world_note(p)).collect();
@@ -1543,7 +1546,10 @@ impl App {
         }
         self.menu = m;
         (self.held, self.dig_on, self.mouse, self.globe.drag) = (None, None, (0.0, 0.0), None);
-        crate::play::let_go(m, &mut self.picking);
+        // (a page takes the button's release: a ship's block dug by hand went on being dug after it closed)
+        if m.is_some() {
+            self.hands_off();
+        }
         self.keys.clear();
         self.zoomed &= self.settings.at(S::ZoomMode) == 1;
         // (set again on every page change, as before: a window may have lost its hold)
@@ -1903,4 +1909,60 @@ fn the_title_stands_on_the_small_planet() {
     // in minutes (2026-11-28); a world started from the title does not take it along (`again_args`)
     assert!(TITLE_ARGS.contains(&"planet=768"));
     assert!(!TITLE_ARGS[..2].iter().any(|a| a.starts_with("planet=")));
+}
+
+/// The page a change of menu to `to` really opens. The death screen stays while the player is dead, and "Connection
+/// lost" while a server is tried again, whatever asks for another page: a display change nobody kept goes back after
+/// 10 s, a drone's or the console's page closes by itself, and any of them left a dead player with no way to respawn.
+pub(crate) fn kept_page(dead: bool, lost: bool, to: Option<Menu>) -> Option<Menu> {
+    if lost {
+        Some(Menu::Lost)
+    } else if dead {
+        Some(Menu::Dead)
+    } else {
+        to
+    }
+}
+
+/// Whether the left and right arrows act on a page's row: only on one with a value to step through. A row that does
+/// something (all keys back to the defaults, a key waiting for its new one) takes Enter or a click.
+fn arrows_turn(r: Row) -> bool {
+    matches!(r, Row::Set(_) | Row::Resolution | Row::Preset)
+}
+
+/// A key that acts once each time it is pressed, however long it is held: it opens and closes pages, and its repeats
+/// would shut the page it opened, open it again and so on.
+pub(crate) fn once(code: KeyCode) -> bool {
+    matches!(code, KeyCode::Escape | KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::F3 | KeyCode::F9 | KeyCode::F10)
+}
+
+#[test]
+fn nothing_takes_the_death_screen_or_a_lost_connection_away() {
+    for to in [None, Some(Menu::Page(0)), Some(Menu::Pause), Some(Menu::Console), Some(Menu::Inventory)] {
+        assert_eq!(kept_page(true, false, to), Some(Menu::Dead), "dead, asked for {to:?}");
+        assert_eq!(kept_page(false, true, to), Some(Menu::Lost), "no server, asked for {to:?}");
+        assert_eq!(kept_page(false, false, to), to);
+    }
+    assert_eq!(kept_page(true, true, Some(Menu::Lost)), Some(Menu::Lost), "a dead player's server is lost: that is said");
+}
+
+#[test]
+fn the_arrows_only_turn_a_rows_value() {
+    use crate::settings::Act;
+    for r in [Row::Set(S::Vsync), Row::Resolution, Row::Preset] {
+        assert!(arrows_turn(r), "{r:?}");
+    }
+    for r in [Row::KeyDefaults, Row::Key(Act::Jump), Row::AutoPreset, Row::Search, Row::Group("Moving")] {
+        assert!(!arrows_turn(r), "{r:?}: an arrow must not press it");
+    }
+}
+
+#[test]
+fn a_key_that_opens_and_closes_a_page_acts_once_however_long_it_is_held() {
+    for c in [KeyCode::Escape, KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::F3, KeyCode::F9, KeyCode::F10] {
+        assert!(once(c), "{c:?}");
+    }
+    for c in [KeyCode::ArrowDown, KeyCode::Backspace, KeyCode::KeyW, KeyCode::Delete] {
+        assert!(!once(c), "{c:?} repeats");
+    }
 }

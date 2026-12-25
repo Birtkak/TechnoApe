@@ -262,6 +262,10 @@ impl ApplicationHandler for App {
                 el.exit();
             }
             WindowEvent::KeyboardInput { event: KeyEvent { physical_key: PhysicalKey::Code(code), logical_key, state, text, repeat, .. }, .. } => {
+                // (held, one of these opened and shut its page for as long as it was down)
+                if repeat && state == ElementState::Pressed && menu::once(code) {
+                    return;
+                }
                 // a text field's keys (bugs/2026-11-29_15-21-22): the arrows, Home, End, Delete, Backspace and Ctrl's
                 // A, Z, Y, C, X, V by the layout's letter
                 let letter = match &logical_key {
@@ -354,14 +358,15 @@ impl ApplicationHandler for App {
                             _ => {}
                         }
                     } else if state == ElementState::Pressed {
-                        // the menus take Esc, the arrows and Enter; F3 and F9 (a bug report) work in them too
+                        // the menus take Esc, the arrows and Enter; the numbers, a report and the playtest menu by their own keys too
+                        let bound = |a: settings::Act| !repeat && self.settings.acts_of(Bind::Key(code)).any(|b| b == a);
                         match code {
                             KeyCode::Escape => self.act("esc"),
                             // F1's console opens over any page and closes with its key (ADR 0281)
                             c if !repeat && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Console) => self.act("console"),
-                            KeyCode::F3 => self.act("f3"),
-                            KeyCode::F9 => self.act("f9"),
-                            KeyCode::F10 => self.act("f10"),
+                            _ if bound(settings::Act::Overlay) => self.act("f3"),
+                            _ if bound(settings::Act::Bug) => self.act("f9"),
+                            _ if bound(settings::Act::Playtest) => self.act("f10"),
                             KeyCode::ArrowDown => self.act("next"),
                             KeyCode::ArrowUp => self.act("prev"),
                             KeyCode::ArrowRight => self.act("nudge+"),
@@ -400,7 +405,9 @@ impl ApplicationHandler for App {
                     if self.print_repeat(code, down, repeat) || down && !repeat && self.print_key(code, letter) {
                         return;
                     }
-                    self.bind_event(Bind::Key(code), down, !slash);
+                    // (a repeat only holds the key again, after a page let go of all: held, the inventory's own key
+                    // closed its screen and opened it again)
+                    self.bind_event(Bind::Key(code), down, !slash && !repeat);
                     if slash {
                         self.act("/");
                     }
