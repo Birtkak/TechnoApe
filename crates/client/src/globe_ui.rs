@@ -23,6 +23,8 @@ const PX: f64 = 3.0;
 const GLYPH_DISC: u32 = 201;
 /// Under this radius, pixels, the focused body is a ball, not the globe's picture; its marks show from `MARKS_PX`.
 const GLOBE_PX: f64 = 24.0;
+/// Your ship and you are one mark on the map when they are nearer each other than this, px.
+const ONE_PX: f32 = 14.0;
 const MARKS_PX: f64 = 40.0;
 /// The most satellites whose next round is drawn on the map, the newest.
 const TRACKS: usize = 24;
@@ -1233,8 +1235,16 @@ impl App {
             Pick::Place(id) => g.places.iter().any(|p| p.id == id && p.body as usize == b),
             _ => false,
         };
+        let me = (w.frame_at(self.me.pos) == b).then(|| at(self.me.pos - body.centre)).flatten();
+        // (one who flies a ship is where it is: the two marks have one name between them, `you` below)
+        let mut flies = false;
         for r in shown.rows.iter().filter(here).filter(|_| marks) {
             if let (Some((x, y)), Some((c, kind))) = (r.at.and_then(at), r.icon) {
+                let mine = matches!(r.pick, Pick::Place(id) if g.places.iter().any(|p| p.id == id && !drone(p) && self.globe_mine(p)));
+                if mine && me.is_some_and(|m| (m.0 - x).hypot(m.1 - y) < ONE_PX) {
+                    flies = true;
+                    continue;
+                }
                 hud::icon(p, x + 1.5, y + 1.5, 8.0, kind, [0.0, 0.0, 0.0, 0.8]);
                 hud::icon(p, x, y, 8.0, kind, [c[0], c[1], c[2], 1.0]);
                 p.rect(x + 10.0, y - 8.0, hud::text_width(&r.name) + 4.0, 16.0, [0.0, 0.0, 0.0, 0.55], 0);
@@ -1292,7 +1302,9 @@ impl App {
                 }
                 p.rect(x - 9.0, y - 9.0, 18.0, 18.0, [0.0, 0.0, 0.0, 0.7], 0);
                 hud::icon(p, x, y, 8.0, 3, [1.0, 0.85, 0.2, 1.0]);
-                p.text_px(x + 12.0, y + 11.0, "you", [1.0, 0.85, 0.2, 0.95], hud::SMALL);
+                let (name, down) = if flies { ("You, in your ship", 0.0) } else { ("You", 17.0) };
+                p.rect(x + 13.0, y - 8.0 + down, hud::text_width(name) * hud::SMALL / hud::PX + 4.0, 16.0, [0.0, 0.0, 0.0, 0.55], 0);
+                p.text_px(x + 15.0, y - 6.0 + down, name, [1.0, 0.85, 0.2, 1.0], hud::SMALL);
             }
         }
         if sys {

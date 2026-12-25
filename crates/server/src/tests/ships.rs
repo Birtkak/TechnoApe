@@ -2730,6 +2730,67 @@ fn a_landing_with_too_little_fuel_is_told() {
     }
 }
 
+/// The autopilot switched off low over the ground: the ship hovers where it is, until its pilot first turns it or burns. With only what coming down
+/// takes left in its tanks it says so and lands, whole. (Its engines went out at once and it fell.)
+#[test]
+fn it_hovers_when_the_autopilot_is_switched_off_low() {
+    use engine::attitude::Hold;
+    let up_at = |share: f64| {
+        let (mut s, l, helm, _) = by_station("ship");
+        l.send(ToServer::Use(helm));
+        s.tick();
+        l.send(ToServer::Input(Input { jump: true, ..Default::default() }));
+        run(&mut s, 20.0);
+        l.send(ToServer::Input(Default::default()));
+        run(&mut s, 0.2);
+        let (id, c, r) = (s.ships[0].body, s.world.bodies[0].centre, s.world.bodies[0].radius);
+        let up = phys::up(&s.world, s.world.rigid.get(id).unwrap().pos);
+        s.world.rigid.get_mut(id).unwrap().pos = c + up * (r + 600.0);
+        (s.ships[0].flight.v, s.ships[0].flight.fuel) = (up * 60.0, s.ships[0].craft.tank * share);
+        (s.clients[0].creative, s.clients[0].aired) = (false, true);
+        let luna = s.world.find("Luna").unwrap() as u16;
+        (s.ships[0].to, s.ships[0].landing) = (Some(luna), false);
+        chat(&l);
+        (s, l)
+    };
+    let high = |s: &Server| s.world.altitude(s.world.rigid.get(s.ships[0].body).unwrap().pos);
+    let (mut s, l) = up_at(1.0);
+    l.send(ToServer::Steer(Some(Hold::Still)));
+    run(&mut s, 8.0);
+    let at = high(&s);
+    assert!(at > 550.0 && s.ships[0].to.is_none() && chat(&l).iter().any(|t| t.contains("hovers")), "{at}");
+    run(&mut s, 10.0);
+    assert!((high(&s) - at).abs() < 3.0 && s.ships[0].steer == Some(Hold::Still), "{at:.0} m, then {:.0}", high(&s));
+    // a touch of the keys and it is the pilot's: with no burn it falls
+    l.send(ToServer::Input(Input { mv: [0.0, 1.0], ..Default::default() }));
+    run(&mut s, 0.2);
+    l.send(ToServer::Input(Default::default()));
+    run(&mut s, 3.0);
+    assert!(high(&s) < at - 20.0, "{at:.0} m, then {:.0}", high(&s));
+    // (hovering by hand or with the keys let go alike)
+    for steer in [Some(Hold::Still), None] {
+        let (mut s, l) = up_at(0.3);
+        s.ships[0].to = None;
+        l.send(ToServer::Steer(steer));
+        let mut said = Vec::new();
+        for k in 0..400 {
+            run(&mut s, 1.0);
+            said.extend(chat(&l));
+            // (a touch of the keys on the way down: it lands on, and is not told again)
+            if k % 5 == 0 && said.iter().any(|t| t.contains("to hover")) && s.ships.first().is_some_and(|x| x.flight.v.length() > 5.0) {
+                l.send(ToServer::Input(Input { mv: [1.0, 0.0], ..Default::default() }));
+                run(&mut s, 0.1);
+                l.send(ToServer::Input(Default::default()));
+            }
+            if s.ships.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(said.iter().filter(|t| t.contains("Too little fuel to hover")).count(), 1, "{said:?}");
+        assert!(s.ships.is_empty() && !said.iter().any(|t| t.contains("broke")), "it stands on the ground whole: {said:?}");
+    }
+}
+
 /// Getting up from a cockpit with nothing beside it, on top of a bare column: the pilot stands on it and rides along, low over the ground and
 /// between two worlds; with a roof on it there is no room, and the pilot stays in the seat. (It let them fall off, and flew home without them.)
 #[test]

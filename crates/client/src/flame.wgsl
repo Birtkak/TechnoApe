@@ -38,6 +38,35 @@ struct Jet {
     mid: vec4f,
     edge: vec4f,
 };
+// flame.rs `Sheath`: the fire round what comes into the air fast, all lengths in its radii but where it says m
+struct Sheath {
+    // its middle from its body's centre, in the body's frame, and the body's slot
+    at: vec3f,
+    body: u32,
+    // the way it goes, and its radius, m
+    dir: vec3f,
+    r: f32,
+    // two ways across that, and how hot it is, 0 to 1, and how many times as thick it is drawn for an eye far off
+    x: vec3f,
+    heat: f32,
+    y: vec3f,
+    thick: f32,
+    // how far the hull reaches ahead of its middle and behind it, how long the fire is from the hull's front, and how much gas has streamed by
+    front: f32,
+    back: f32,
+    long: f32,
+    gone: f32,
+    // no gas nearer the eye than the first, all of it past the second, m; its own number
+    near: f32,
+    whole: f32,
+    seed: f32,
+    _p: f32,
+    hot: vec4f,
+    mid: vec4f,
+    edge: vec4f,
+    // how far out the hull reaches, at twelve places round it from `x` towards `y`
+    round: array<vec4f, 3>,
+};
 struct View {
     // x: the clock, s; y: the haze a metre
     v: vec4f,
@@ -48,6 +77,7 @@ struct View {
 // numbers by chance, one a texel, over and over (flame.rs `grain`)
 @group(1) @binding(2) var grain: texture_3d<f32>;
 @group(1) @binding(3) var smooth_s: sampler;
+@group(1) @binding(4) var<storage, read> sheaths: array<Sheath>;
 @group(2) @binding(0) var gbuf: texture_2d<u32>;
 
 // the cells' edge, in radii of the bell; the most steps through the jet, and through the blast, which is wide and even
@@ -261,4 +291,136 @@ fn flame_fs(o: Out) -> @location(0) vec4f {
     // (bright gas goes towards white, never past it)
     let c = 1.0 - exp(-light);
     return vec4f(c * far, (1.0 - left) * far);
+}
+
+// ---- the fire of what comes into the air fast ----
+
+// the most steps through it, and the shortest, in radii
+const BURN_STEPS: f32 = 44.0;
+const BURN_STEP: f32 = 0.07;
+// how far ahead of the hull the air is already on fire
+const CAP: f32 = 0.5;
+
+// how thick the fire lies on the hull `u` behind its front, `deep` the hull's length
+fn lies(h: Sheath, u: f32, deep: f32) -> f32 { return (0.16 + 0.34 * clamp(u / deep, 0.0, 1.0)) * h.thick; }
+fn cap(h: Sheath) -> f32 { return CAP * h.thick; }
+// the widest the hull is
+fn widest(h: Sheath) -> f32 {
+    let m = max(max(h.round[0], h.round[1]), h.round[2]);
+    return max(max(m.x, m.y), max(m.z, m.w));
+}
+fn burn_wide(h: Sheath) -> f32 { return widest(h) + lies(h, 1.0, 1.0) * 1.7; }
+
+struct Burnt {
+    @builtin(position) clip: vec4f,
+    @location(0) rel: vec3f,
+    @location(1) @interpolate(flat) i: u32,
+    @location(2) @interpolate(flat) at: vec3f,
+    @location(3) @interpolate(flat) x: vec3f,
+    @location(4) @interpolate(flat) y: vec3f,
+    @location(5) @interpolate(flat) z: vec3f,
+};
+
+@vertex
+fn sheath_vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Burnt {
+    let h = sheaths[i];
+    var o: Burnt;
+    o.i = i;
+    o.at = turn(h.body, (h.at - g.bodies[h.body].cam_hi) - g.bodies[h.body].cam_lo);
+    o.x = turn(h.body, h.x);
+    o.y = turn(h.body, h.y);
+    o.z = turn(h.body, h.dir);
+    let side = v / 6u;
+    let c = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0))[v % 6u];
+    let s = select(-1.0, 1.0, side % 2u == 0u);
+    var p = vec3f(c.x * s, c.y, s);
+    if (side / 2u == 1u) { p = p.zxy; }
+    if (side / 2u == 2u) { p = p.yzx; }
+    let w = burn_wide(h);
+    let q = vec3f(p.xy * w, mix(h.front - h.long, h.front + cap(h), p.z * 0.5 + 0.5)) * h.r;
+    o.rel = o.at + o.x * q.x + o.y * q.y + o.z * q.z;
+    o.clip = g.view_proj * vec4f(o.rel, 1.0);
+    return o;
+}
+
+// how far out the hull reaches on the side of `p`
+fn hull_at(h: Sheath, p: vec2f) -> f32 {
+    let a = fract(atan2(p.y, p.x) / 6.2831853 + 1.0) * 12.0;
+    let k = u32(a) % 12u;
+    let n = (k + 1u) % 12u;
+    return mix(h.round[k / 4u][k % 4u], h.round[n / 4u][n % 4u], fract(a));
+}
+
+// the gas at `p`, in radii from the middle, z the way it goes: its light a radius, and how much it hides
+fn burnt(h: Sheath, p: vec3f) -> vec4f {
+    let u = h.front - p.z;
+    let deep = h.front - h.back;
+    let rho = length(p.xy);
+    let hull = hull_at(h, p.xy);
+    let past = clamp((u - deep) / max(h.long - deep, 0.1), 0.0, 1.0);
+    // from the hull's skin (0) to where the fire ends (1): before it a dome of pressed air, along it a layer, behind it all there is
+    var x = 0.0;
+    var warm = 1.0;
+    var full = 1.0;
+    if (u < 0.0) {
+        let dome = (hull + 0.16 * h.thick) * sqrt(max(1.0 + u / cap(h), 0.0));
+        x = rho / max(dome, 0.01);
+        x = x * x * x;
+        warm = 1.15 - 0.5 * x;
+    } else if (u < deep) {
+        if (rho < hull) { return vec4f(0.0); }
+        x = (rho - hull) / lies(h, u, deep);
+        warm = 1.05 - 0.5 * u / deep - 0.45 * x;
+        full = 0.75;
+    } else {
+        // (it closes behind the hull, whose lee is empty for a little)
+        let shut = smoothstep(0.0, 0.3, past);
+        let lee = hull * (1.0 - shut);
+        let end = (hull + lies(h, u, deep)) * pow(1.0 - past, 0.6);
+        x = max(rho - lee, 0.0) / max(end - lee, 0.01);
+        warm = 0.55 - 0.45 * past - 0.45 * x;
+        full = smoothstep(0.4 * lee, lee + 0.01, rho) * pow(1.0 - past, 1.3) * 0.75;
+    }
+    if (x > 1.45) { return vec4f(0.0); }
+    // streaks, drawn out along the way it goes and torn more the farther back
+    let s = p.z + h.gone;
+    let big = noise(vec3f(p.xy * 2.0 + h.seed, s * 0.35));
+    let small = noise(vec3f(p.xy * 5.0 - h.seed, s * 1.1));
+    let n = big * 0.6 + small * 0.4 - 0.5;
+    let torn = mix(0.35, 1.9, clamp(u / deep, 0.0, 1.0)) + 1.2 * past;
+    var d = 1.0 - smoothstep(0.15, 1.0, x + torn * n);
+    d *= full;
+    d *= smoothstep(0.0, 1.0, h.heat) * 0.85 + 0.15;
+    warm = clamp(warm - 0.9 * n - 0.35 * (1.0 - h.heat), 0.0, 1.0);
+    var own = mix(h.edge.rgb, h.mid.rgb, smoothstep(0.05, 0.5, warm));
+    own = mix(own, h.hot.rgb, smoothstep(0.55, 1.0, warm));
+    return vec4f(own * d * (1.6 + 3.0 * warm * warm) * h.mid.w, d * (0.9 + 1.6 * (1.0 - warm)));
+}
+
+@fragment
+fn sheath_fs(o: Burnt) -> @location(0) vec4f {
+    let h = sheaths[o.i];
+    let v = normalize(o.rel);
+    let m = mat3x3f(o.x, o.y, o.z);
+    let e = (-o.at * m) / h.r;
+    let d = v * m;
+    let inv = 1.0 / select(d, vec3f(1e-6), abs(d) < vec3f(1e-6));
+    let walk = within(e, d, inv.z, burn_wide(h), h.front - h.long, h.front + cap(h));
+    var near = max(max(walk.x, 0.05 / h.r), h.near / h.r);
+    var till = walk.y;
+    let wall = bitcast<f32>(textureLoad(gbuf, vec2i(o.clip.xy), 0).y);
+    if (wall > 0.0) { till = min(till, wall / h.r); }
+    if (near >= till) { discard; }
+    let ign = fract(52.9829189 * fract(dot(floor(o.clip.xy), vec2f(0.06711056, 0.00583715))));
+    let step = max((till - near) / BURN_STEPS, BURN_STEP);
+    var light = vec3f(0.0);
+    var left = 1.0;
+    for (var s = near + step * ign; s < till && left > 0.02; s += step) {
+        // (not in cells as the jet is: seen along its length, as its pilot sees it, a row of them shows as a line)
+        let f = burnt(h, e + d * s) * smoothstep(h.near, h.whole + 0.01, s * h.r);
+        light += f.rgb * left * step;
+        left *= exp(-f.a * step);
+    }
+    let far = exp(-min(length(o.at), 5000.0) * view.v.y);
+    return vec4f((1.0 - exp(-light)) * far, (1.0 - left) * far);
 }
