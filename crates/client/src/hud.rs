@@ -1805,7 +1805,8 @@ pub fn ground_tag(p: &mut Paint, name: &str, a: f32) {
     }
 }
 
-/// Where a first-hour hint stands: in the world under the compass's two rows and the largest look-at panel, on the death
+/// Where a first-hour hint stands: in the world under the compass's two rows, the largest look-at panel, a
+/// ship's strips and the sleep vote, on the death
 /// screen over its title, at the foot of the screen while a window is open, whose title it would cover.
 #[derive(Clone, Copy, PartialEq)]
 pub enum TipAt {
@@ -1826,7 +1827,7 @@ pub fn tip(p: &mut Paint, line: &str, a: f32, at: TipAt) {
     let (x, y) = (((p.w - tw) / 2.0 - 14.0).max(0.0), match at {
         TipAt::Window => p.h - h - 4.0,
         TipAt::Dead => 60.0,
-        TipAt::World => 204.0,
+        TipAt::World => (0.2 * p.h + 82.0).max(250.0),
     });
     let start = p.out.len();
     glass(p, x, y, tw + 28.0, h);
@@ -3417,6 +3418,13 @@ fn a_hint_in_the_world_stands_under_the_compass_and_the_look_at_panel() {
         tip(&mut t, "Got flint? Break a tree for logs. 2 flint above 2 logs make a workbench.", 1.0, TipAt::World);
         let head = t.out.iter().map(|r| r.xy[1].max(r.xy[3])).fold(f32::MIN, f32::max);
         assert!(head < foot, "{w}: the hint's top at {head} over the panel's foot at {foot}");
+    }
+    // (the review) nor over the sleep vote, which the first night's hint may meet
+    for h in [600.0, 720.0, 960.0, 1080.0, 1440.0] {
+        let mut t = Paint::new(1920.0, h);
+        tip(&mut t, "Night: light a torch or fire.", 1.0, TipAt::World);
+        let head = (1.0 - t.out.iter().map(|r| r.xy[1].max(r.xy[3])).fold(f32::MIN, f32::max)) / 2.0 * h;
+        assert!(head > 0.2 * h + 74.0, "{h}: at {head}, over the vote");
     }
 }
 

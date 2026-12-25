@@ -1916,7 +1916,8 @@ fn the_title_stands_on_the_small_planet() {
 /// 10 s, a drone's or the console's page closes by itself, and any of them left a dead player with no way to respawn.
 pub(crate) fn kept_page(dead: bool, lost: bool, to: Option<Menu>) -> Option<Menu> {
     if lost {
-        Some(Menu::Lost)
+        // (the console may be read over it, and closes back onto it)
+        Some(if to == Some(Menu::Console) { Menu::Console } else { Menu::Lost })
     } else if dead {
         Some(Menu::Dead)
     } else {
@@ -1938,7 +1939,8 @@ pub(crate) fn once(code: KeyCode) -> bool {
 
 #[test]
 fn nothing_takes_the_death_screen_or_a_lost_connection_away() {
-    for to in [None, Some(Menu::Page(0)), Some(Menu::Pause), Some(Menu::Console), Some(Menu::Inventory)] {
+    assert_eq!(kept_page(false, true, Some(Menu::Console)), Some(Menu::Console), "why the server went is read there");
+    for to in [None, Some(Menu::Page(0)), Some(Menu::Pause), Some(Menu::Inventory)] {
         assert_eq!(kept_page(true, false, to), Some(Menu::Dead), "dead, asked for {to:?}");
         assert_eq!(kept_page(false, true, to), Some(Menu::Lost), "no server, asked for {to:?}");
         assert_eq!(kept_page(false, false, to), to);

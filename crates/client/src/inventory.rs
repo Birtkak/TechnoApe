@@ -3689,12 +3689,13 @@ pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, f
         K::Escape => act("esc"),
         K::Backspace if focused => act("back"),
         K::Backspace if window => act("viewback"),
-        K::F3 => act("f3"),
-        K::F9 => act("f9"),
         // (held, a key only types on: its own key would shut the screen it just opened)
         _ if repeat && !(focused && typed.is_some()) => Vec::new(),
         // its key closes it, unless it types a letter into the focused search
         _ if acts.contains(&Act::Inventory) && !(focused && typed.is_some()) => act("inventory"),
+        // the numbers and a report by the player's own keys, over the typed letters of a search
+        _ if acts.contains(&Act::Overlay) && !(focused && typed.is_some()) => act("f3"),
+        _ if acts.contains(&Act::Bug) && !(focused && typed.is_some()) => act("f9"),
         _ if focused => typed.map(|t| format!("type:{t}")).into_iter().collect(),
         _ => acts.iter().filter_map(|a| match a {
             Act::Recipes => Some("recipes".to_string()),
@@ -3723,6 +3724,11 @@ fn the_search_takes_the_keys_only_while_focused_and_r_u_a_act_otherwise() {
     assert_eq!(inv_key_acts(K::Digit3, Some("3"), true, false, false, &[Act::Slot3]), ["type:3"], "the search types it");
     assert!(inv_key_acts(K::KeyR, Some("r"), false, false, true, &[Act::Recipes]).is_empty(), "held: no repeat");
     // focused: they type
+    // the numbers and a report by the keys they are bound to
+    assert_eq!(inv_key_acts(K::F6, None, false, false, false, &[Act::Overlay]), ["f3"]);
+    assert_eq!(inv_key_acts(K::KeyB, Some("b"), false, false, false, &[Act::Bug]), ["f9"]);
+    assert_eq!(inv_key_acts(K::KeyB, Some("b"), true, false, false, &[Act::Bug]), ["type:b"], "the search types it");
+    assert_eq!(inv_key_acts(K::F3, None, false, false, false, &[Act::Inventory]), ["inventory"], "F3 given to the inventory closes it");
     // its own key held closes nothing: the screen it just opened would flicker shut and open
     assert!(inv_key_acts(K::Tab, None, false, false, true, &[Act::Inventory]).is_empty(), "held: the screen stays");
     assert_eq!(inv_key_acts(K::KeyX, Some("x"), true, false, true, &[]), ["type:x"], "a letter held types on");
