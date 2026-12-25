@@ -133,6 +133,8 @@ fn a_formation_stands_in_its_slope() {
                 assert!(p.shape.stone(), "{} on {}", p.name, b.name);
                 let on = |c: i32| (0..b.n).contains(&c);
                 stood += 1;
+                let hollow = p.foot(f.h, f.v).iter().any(|&(x, y)| on(f.i + x) && on(f.j + y) && b.col_caves(2, f.i + x, f.j + y).iter().any(|&(lo, hi)| lo < f.z + 1 && hi > f.z));
+                assert!(gen < KIND_START || !hollow, "{} on {} stands in a cave", p.name, b.name);
                 hung += p.foot(f.h, f.v).iter().any(|&(x, y)| on(f.i + x) && on(f.j + y) && b.first_air(b.col_height(2, f.i + x, f.j + y)) < f.z) as usize;
             }
         }

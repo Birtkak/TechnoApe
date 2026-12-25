@@ -1326,8 +1326,14 @@ impl Body {
                 let (a, c) = (a as f64 + 0.5, c as f64 + 0.5);
                 self.first_air(self.height_at(g, a, c, self.dir(g, a, c), 0))
             };
-            let low = p.foot(foot.h, foot.v).into_iter().map(ground).min().unwrap_or(z).min(z);
-            if z - low > crate::biomes::SUNK {
+            let under = p.foot(foot.h, foot.v);
+            let low = under.iter().copied().map(ground).min().unwrap_or(z).min(z);
+            // (nor one whose foot would come through a cave's roof)
+            let cave = |&(di, dj): &(i32, i32)| {
+                let (g, a, c) = fold(face, i + di, j + dj, self.n);
+                self.col_caves(g as u8, a, c).iter().any(|&(lo, hi)| lo < z + crate::biomes::SUNK && hi > low)
+            };
+            if z - low > crate::biomes::SUNK || under.iter().any(cave) {
                 return None;
             }
             z = low;

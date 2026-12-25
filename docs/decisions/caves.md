@@ -322,7 +322,7 @@ every world there is. A test holds the hues apart. The block a player takes home
 Where a tube's roof had fallen in all round a piece of it, the piece hung in the air (415 of 5,253 caves of one system). From generation 42
 (`world::KIND_START`) `hollows::fallen` opens such a piece to the sky: roof joined side by side to neither standing rock nor a roof that is. A
 column that may not be opened stands whole. In the same generation a formation (ice spire, boulder, arch) puts its foot at the lowest ground
-under it, and none stands where that is more than 3 blocks lower than its middle. The ground of older worlds is as it was.
+under it, and none stands where that is more than 3 blocks lower than its middle, or where the foot would come through a cave's roof. The ground of older worlds is as it was.
 
 ## No longer holds
 - The spawn keep-out (64 columns for the kinds, 100 and 40 for the old worms, a walk's end near the spawn) [0159, 0160]:

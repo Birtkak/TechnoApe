@@ -478,10 +478,12 @@ impl App {
         let sky_c = sky_c + Vec3::new(0.30, 0.065, 0.014) * ember * air;
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
         // (near the ground of a world without air the eye opens to its rock and the stars, `airs::eye_opens`; none of the stars' light down a cave)
-        let (gain, stars) = if title { (1.0, 0.0) } else {
-            airs::eye_opens(self.world.rows[cf].gain, !self.world.bodies[cf].air, air, body_dist[cf] / self.world.bodies[cf].radius)
-        };
-        let deep = { let (b, x) = (&self.world.bodies[cf], p.pos - self.world.bodies[cf].centre); ((b.height(x) - x.length()) / 4.0).clamp(0.0, 1.0) as f32 };
+        // (between the worlds there is no ground: `cf` is none of them)
+        let (gain, stars, deep) = self.world.bodies.get(cf).filter(|_| !title).map_or((1.0, 0.0, 0.0), |b| {
+            let (gain, stars) = airs::eye_opens(self.world.rows[cf].gain, !b.air && !b.gas, air, body_dist[cf] / b.radius);
+            let x = p.pos - b.centre;
+            (gain, stars, ((b.height(x) - x.length()) / 4.0).clamp(0.0, 1.0) as f32)
+        });
         let fill = sky_c * 0.35 + Vec3::splat(0.01) + airs::STAR_AMB * stars * (1.0 - day) * (1.0 - deep);
         // (with the bounce on it is only the light of a gas planet's deep layers, which no ray meets: post.wgsl)
         let fill = if crate::settings::bounce_on(&self.settings) { Vec3::ZERO } else { fill };

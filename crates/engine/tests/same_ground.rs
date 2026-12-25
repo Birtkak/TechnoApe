@@ -84,7 +84,14 @@ fn an_older_world_keeps_its_hanging_roofs() {
 }
 
 /// What generation 42 (`world::KIND_START`) has other than `LOCKED`, line for line.
-const FALLEN: [&str; 0] = [];
+const FALLEN: [&str; 6] = [
+    "Tethys 30 be4d9c7ebeee4433",
+    "Dione 30 658a677909dcf60f",
+    "Rhea 30 cccb4bcd5730aeb9",
+    "Ariel 30 46edbd17081f4bcf",
+    "Titania 120 e504d3e211b7145a",
+    "Proteus 30 05516baedd658102",
+];
 
 /// `old` with the lines of `new` in place of those that begin with the same words (all but a line's last one).
 fn with<'a>(old: &[&'a str], new: &[&'a str]) -> Vec<&'a str> {
@@ -299,7 +306,10 @@ fn a_new_worlds_caves_are_the_same_on_every_system() {
     assert_eq!(older, NEW_CAVES, "a world of the generation before: {older:#?}");
 }
 /// What generation 42 (`world::KIND_START`) has other than `NEW_CAVES`.
-const FALLEN_CAVES: [&str; 0] = [];
+const FALLEN_CAVES: [&str; 2] = [
+    "Luna 5712 3e71e07b6baf49eb",
+    "Io 2855 66b6d33097ca549a",
+];
 const NEW_CAVES: [&str; 10] = [
     "Terra 12797 8d3e0d27e2a6f44f",
     "Luna 5712 0d9dbdb3aff0b40e",
