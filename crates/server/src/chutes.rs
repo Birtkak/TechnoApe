@@ -195,12 +195,12 @@ impl Server {
         self.draw_of(from, most, to, None)
     }
 
-    /// The filled slots of the holder at `from` that a funnel, a chute or a bucket elevator may draw from: a furnace's out slots; none of a steam
-    /// engine's fuel nor of a space elevator's hold (what is in it goes up); not what a request chest asks for, a fuel loader's fuel, or the last of
+    /// The filled slots of the holder at `from` that a funnel, a chute or a bucket elevator may draw from: a furnace's out slots; none
+    /// of a space elevator's hold (what is in it goes up); not what a request chest asks for, a fuel loader's fuel, or the last of
     /// a thing on a pod pad.
     fn may_leave(&self, from: Block) -> Vec<usize> {
         let m = self.world.block(from);
-        if engine::shaft::SHAFTS.of(m).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. })) || engine::tether::is_elevator(m) {
+        if engine::tether::is_elevator(m) {
             return Vec::new();
         }
         let (pad, kept) = (engine::tether::is_pad(m), self.keeps_fuel(from));
@@ -213,6 +213,10 @@ impl Server {
 
     /// As `draw`, and of what `may` names alone, where it is given.
     fn draw_of(&mut self, from: Block, most: u16, to: Option<Block>, may: Option<&[(u16, u16)]>) -> Option<Stack> {
+        // (nor a belt or a funnel a steam engine's: a chute under one still takes its empty buckets, as it did)
+        if engine::shaft::SHAFTS.of(self.world.block(from)).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. })) {
+            return None;
+        }
         let ks = self.may_leave(from);
         let slots: &[Slot] = match self.holds(from)? {
             Holds::Chest => self.chests.get(&key(from))?,

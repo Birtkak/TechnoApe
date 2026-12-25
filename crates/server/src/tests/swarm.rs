@@ -259,7 +259,9 @@ fn random_factories_lose_and_double_nothing() {
     let env = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
     let (from, n, ticks) = (env("SWARM_FROM", 0), env("SWARM_N", 6), env("SWARM_TICKS", 1000));
     use rayon::prelude::*;
-    let bad: Vec<String> = (from..from + n).into_par_iter().filter_map(|k| std::panic::catch_unwind(|| play(k, ticks as u32)).unwrap_or_else(|_| Err(format!("seed {k}: panic"))).err()).collect();
+    // (threads of its own: other tests wait for work on the shared ones)
+    let pool = rayon::ThreadPoolBuilder::new().build().unwrap();
+    let bad: Vec<String> = pool.install(|| (from..from + n).into_par_iter().filter_map(|k| std::panic::catch_unwind(|| play(k, ticks as u32)).unwrap_or_else(|_| Err(format!("seed {k}: panic"))).err()).collect());
     assert!(bad.is_empty(), "{} of {n}:\n{}", bad.len(), bad.join("\n"));
 }
 
