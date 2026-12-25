@@ -2670,7 +2670,7 @@ mod tests {
         assert_eq!(bank.clips[k + 1].len(), rows[k + 1].variants as usize, "the others are still made in code");
     }
 
-    /// `Audio::play` picks among a row's `variants`: with fewer of them than recordings, the rest are never heard.
+    /// Without its recordings a row falls back on `variants` takes made in code: as many as it has recordings.
     #[test]
     fn every_call_of_the_deer_and_the_hare_is_heard() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sounds");

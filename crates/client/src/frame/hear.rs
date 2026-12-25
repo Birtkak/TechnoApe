@@ -243,9 +243,9 @@ impl App {
         if live && t - self.ambience.felt_at >= 1.0 {
             self.ambience.felt_at = t;
             let feet = self.me.pos - phys::up(&self.world, self.me.pos) * 0.25;
-            let under = BLOCKS.get(self.world.block(self.world.block_at(feet)));
-            let foot = under.is_some_and(|d| d.sound == "grass" || d.sound == "plant");
-            self.ambience.feel(crate::ambience::grows(foot, self.ambience.near.plants));
+            let grows = |q: DVec3| Some(self.world.block(self.world.block_at(q))).filter(|&b| b != AIR).and_then(|b| BLOCKS.get(b)).map(|d| d.sound == "grass" || d.sound == "plant");
+            let growing = grows(feet) == Some(true) || crate::ambience::green(p.pos, p.up, p.fwd, &grows);
+            self.ambience.feel(growing);
         }
         let life = if live { self.ambience.life } else { 0.0 };
         let birds = crate::ambience::birds(day, self.ambience.morning(day), here.temp, here.rain, life, air, room);
