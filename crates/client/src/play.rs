@@ -1054,28 +1054,6 @@ fn the_hand_goes_to_the_mouth_while_eating_and_comes_back() {
     assert_eq!(mouth(50.0, f64::NEG_INFINITY), 0.0);
 }
 
-/// What a menu opening (`m`, the book's J, the inventory's Tab) does to the place hold: a held pick-up lets go, as its
-/// release isn't seen while a menu is open (draft journal-book review).
-pub(crate) fn let_go(m: Option<Menu>, picking: &mut Option<(Block, f64)>) {
-    if m.is_some() {
-        *picking = None;
-    }
-}
-
-#[test]
-fn a_menu_opening_lets_go_of_a_held_pick_up() {
-    let b = Block { body: 0, face: 2, pos: glam::IVec3::new(1, 2, 3) };
-    for m in [Menu::Book, Menu::Inventory] {
-        let mut picking = Some((b, 1.0));
-        let_go(Some(m), &mut picking);
-        assert_eq!(picking, None, "{m:?}: let go");
-        // a held pick-up after its menu closed (none opening) is kept
-        let mut picking = Some((b, 1.0));
-        let_go(None, &mut picking);
-        assert_eq!(picking, Some((b, 1.0)));
-    }
-}
-
 /// What the place button does with a bucket in hand (ADR 0432): `Some(true)` scoops, `Some(false)`
 /// pours, None nothing. Right click scoops (held, again and again) into an empty or part full bucket; only shift and
 /// right click pours, so a full bucket is never emptied by a click meant to scoop. `units` what it holds (`liquid::U` full).
@@ -1760,10 +1738,10 @@ impl App {
                 (self.recall, self.pick, self.chat_scroll) = (None, None, 0);
                 // (the last hundred are kept to recall)
                 self.sent.drain(..self.sent.len().saturating_sub(100));
-                (self.held, self.dig_on, self.mouse) = (None, None, (0.0, 0.0));
+                self.mouse = (0.0, 0.0);
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
-                self.picking = None;
+                self.hands_off();
             }
             // the few numbers; with Shift (act `f3all`) all of them (bugs/2026-12-08_21-04-32)
             // (Shift over the few opens them all, it does not close them)
@@ -1787,10 +1765,10 @@ impl App {
             "warp+" | "warp-" => self.link.send(ToServer::Chat(format!("/timewarp {}", if a == "warp+" { "up" } else { "down" }))),
             "f9" if !self.texting() => {
                 self.bug_grab = true;
-                (self.held, self.dig_on, self.mouse) = (None, None, (0.0, 0.0));
+                self.mouse = (0.0, 0.0);
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
-                self.picking = None;
+                self.hands_off();
             }
             "enter" => {
                 self.submit();
@@ -3250,6 +3228,10 @@ impl App {
         self.blue.let_go();
         self.dev.firing = false;
         (self.body_held, self.body_dig) = (false, None);
+        // (a ship's star telescope searches for ores while the button is held)
+        if self.mount.as_mut().is_some_and(|m| m.held.take().is_some() && m.aboard.is_some()) {
+            self.link.send(ToServer::Sight(None));
+        }
     }
 
     /// One swing of the hand (ADR 0115): a dig, a place, a strike, a pick-up, a drop, each hit of a held dig; the
@@ -4299,6 +4281,7 @@ impl App {
                 hud::splash(&mut paint, crate::upscale::DLSS_BUILT);
             } else {
                 hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll, ease);
+                hud::more_rows(&mut paint, &boxes, self.scroll, self.menu_items().len());
             }
             if let (Menu::Screen, Some((_, Ok(r)))) = (m, &self.screen) {
                 let left = boxes.iter().map(|b| b[0] + b[2]).fold(0.0, f32::max) + 24.0;
@@ -4308,10 +4291,15 @@ impl App {
             self.menu_boxes = boxes;
         }
         // a first-hour hint (tips.rs): under the compass, over the inventory and the death screen too, fading out
-        if let Some((k, at)) = self.tip.filter(|_| self.home() != Menu::Title) {
+        // (not over the console, whose command line is where it stands)
+        if let Some((k, at)) = self.tip.filter(|_| self.home() != Menu::Title && self.menu != Some(Menu::Console)) {
             let e = at.elapsed().as_secs_f32();
             if e < crate::tips::SHOW_S {
-                hud::tip(&mut paint, &crate::tips::lines()[k], ((crate::tips::SHOW_S - e) / 0.5).min(e / 0.2).min(1.0), self.menu.is_some() && self.dead.is_none());
+                hud::tip(&mut paint, &crate::tips::lines()[k], ((crate::tips::SHOW_S - e) / 0.5).min(e / 0.2).min(1.0), match self.menu {
+                    _ if self.dead.is_some() => hud::TipAt::Dead,
+                    Some(_) => hud::TipAt::Window,
+                    None => hud::TipAt::World,
+                });
             }
         }
         // the guide's key held over a thing with a guide (ADR 0239): its bar fills, then the guide opens

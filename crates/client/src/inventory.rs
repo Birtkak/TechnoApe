@@ -155,6 +155,48 @@ fn by_wire(d: &engine::recipes::FurnaceDef) -> bool {
     engine::power::MACHINES.of(d.block).is_some()
 }
 
+/// What the mouse does in the cutter's view.
+const CUT_HINT: &str = "Drag: look  Click: cut  Shift: layer";
+
+/// Letters a line beside the cutter's slot has before the view begins.
+fn cutter_words(l: &Layout) -> usize {
+    ((l.cut_view[0] - 4.0 - (l.craft[0] + SIZE + 8.0)) / (hud::ADV * hud::SMALL)) as usize
+}
+
+/// "Put a block in" ran under the cutter's view, and the view's own hints over the shape.
+#[test]
+fn the_cutters_words_stand_clear_of_its_view() {
+    let l = layout(1280.0, 720.0, Screen::Cutter(Block { body: 0, face: 0, pos: glam::IVec3::ZERO }), (&[], 0), (&[], 0, 8), &[], items::APE_SLOTS, None);
+    let (from, right) = (l.craft[0] + SIZE + 8.0, l.cut_btns[0][0] + l.cut_btns[0][2]);
+    for say in ["Put a block in", "Not a block to cut", "Granite cobble"] {
+        let lines = wrap(say, cutter_words(&l));
+        assert!(lines.len() <= 3 && lines.iter().all(|t| from + hud::text_width(t) < l.cut_view[0]), "{lines:?}");
+    }
+    let head = l.craft[0] + hud::text_width("BLOCK");
+    assert!(right - hud::text_width(CUT_HINT) > head, "the hint beside the heading");
+}
+
+/// What drives a machine with no fire, for its window: `sun` a solar furnace, `wire` it takes a power line, `shaft` it
+/// has a shaft, `turns` which turns (or its power is on).
+fn runs_on(sun: bool, wire: bool, shaft: bool, turns: bool) -> &'static str {
+    match (wire, shaft, turns) {
+        _ if sun => "Runs on sunlight",
+        (true, true, _) => "Runs on a shaft or by wire",
+        (true, false, _) => "Runs by wire",
+        (_, _, true) => "The shaft turns",
+        _ => "The shaft stands",
+    }
+}
+
+/// A crusher and a saw mill are built long before the first power line, and their window said only "Runs by wire".
+#[test]
+fn a_machine_with_a_shaft_and_a_wire_names_both() {
+    assert_eq!(runs_on(false, true, true, false), "Runs on a shaft or by wire");
+    assert_eq!(runs_on(false, true, false, true), "Runs by wire");
+    assert_eq!(runs_on(false, false, true, true), "The shaft turns");
+    assert_eq!(runs_on(true, false, false, false), "Runs on sunlight");
+}
+
 /// The slots the window of the furnace `f` (its row `d`) shows.
 fn pot(d: &engine::recipes::FurnaceDef, f: &engine::furnace::Furnace) -> Pot {
     use engine::furnace::{IN, IN2, MOULD, OUT};
@@ -2940,25 +2982,19 @@ impl App {
         // the search field at the foot (lit while it takes the keys)
         let s = l.search;
         let on = self.search_on;
-        p.rect(s[0], s[1], s[2], s[3], [0.01, 0.03, 0.06, 1.0], 0);
-        edge(p, s, if on { CYAN } else { [1.0, 1.0, 1.0, 0.16] });
         let q = &self.inv_query;
         let caret = (self.start.elapsed().as_millis() / 500).is_multiple_of(2);
-        if q.is_empty() && !on {
-            p.text_px(s[0] + 8.0, s[1] + 8.0, "Search...", dim, hud::PX);
-        } else {
-            // the focused search's caret and selection, unless a form over it has the keys
-            if on && !self.texting() {
-                hud::field_marks(p, s[0] + 8.0, s[1] + 8.0, hud::PX, &(0..q.chars().count()).collect::<Vec<_>>(), 0, usize::MAX, self.field.marks(q, caret));
-            }
-            p.text_px(s[0] + 8.0, s[1] + 8.0, q, [1.0; 4], hud::PX);
-        }
+        // (its caret and selection unless a form over it has the keys; the end of what is typed where it is too long)
+        search_field(p, s, q, on.then(|| self.field.marks(q, caret && !self.texting())));
         let shown = self.recipe_view.item.filter(|_| self.recipe_view.open);
         for &(id, b) in &l.list {
             self.dock_item(p, id, b, shown == Some(id), pointer, season);
         }
         if l.list.is_empty() {
-            p.text_px(l.view[0], l.view[1] + 8.0, &format!("Nothing named '{q}'"), dim, small);
+            let cols = (l.view[2] / (hud::ADV * small)) as usize;
+            for (k, t) in wrap(&format!("Nothing named '{q}'"), cols.max(3)).iter().enumerate() {
+                p.text_px(l.view[0], l.view[1] + 8.0 + k as f32 * TEXT_LH, t, dim, small);
+            }
         }
         // a thin scrollbar in the margin right of the items
         if rows > l.vrows {
@@ -2984,8 +3020,9 @@ impl App {
         if l.favs.is_empty() {
             let cols = ((f[2] - 2.0 * FPAD) / (hud::ADV * small)) as usize;
             // (a dock one item wide has no room for a word)
-            let how = if cols >= 9 { "Point at an item and press A to keep it here" } else { "" };
-            for (k, s) in wrap(how, cols.max(3)).iter().enumerate() {
+            let key = self.settings.binds[crate::settings::Act::Favourite as usize].iter().flatten().next().map(|b| b.label());
+            let how = if cols >= 9 { keep_hint(key) } else { String::new() };
+            for (k, s) in wrap(&how, cols.max(3)).iter().enumerate() {
                 p.text_px(x, TITLE_H + 4.0 + k as f32 * TEXT_LH, s, [0.55, 0.62, 0.7, 0.6], small);
             }
         }
@@ -3228,8 +3265,8 @@ impl App {
             (Some(_), None) => "Not a block to cut".to_string(),
             (Some(_), Some((d, ..))) => cap(&d.name),
         };
-        for (k, s) in wrap(&say, 11).iter().take(2).enumerate() {
-            p.text_px(l.craft[0] + SIZE + 8.0, l.craft[1] + 8.0 + k as f32 * 16.0, s, dim, small);
+        for (k, s) in wrap(&say, cutter_words(l)).iter().take(3).enumerate() {
+            p.text_px(l.craft[0] + SIZE + 8.0, l.craft[1] + 2.0 + k as f32 * 16.0, s, dim, small);
         }
         // the presets and designs, the one shown lit
         let rows = self.cutter_rows();
@@ -3256,9 +3293,9 @@ impl App {
         edge(p, v, [CYAN[0], CYAN[1], CYAN[2], if inside(v, pointer) { 0.5 } else { 0.18 }]);
         let s = c.picture(&c.ed.shape, (v[2] / 2.0) as u16, (c.yaw, c.pitch), paint, rgb, self.cutter_hover(l));
         s.draw(&mut |x, y, w, h, col| p.rect(x, y, w, h, col, 0), v[0], v[1], v[2]);
-        p.text_px(v[0] + 6.0, v[1] + 6.0, "DRAG: LOOK", dim, small);
-        p.text_px(v[0] + 6.0, v[1] + 8.0 + 8.0 * small, "CLICK: CUT", dim, small);
-        p.text_px(v[0] + 6.0, v[1] + 10.0 + 16.0 * small, "SHIFT: LAYER", dim, small);
+        // (over the view and its buttons: on the shape itself they could not be read)
+        let right = l.cut_btns.first().map_or(v[0] + v[2], |b| b[0] + b[2]);
+        p.text_px(right - CUT_HINT.len() as f32 * hud::ADV * small, v[1] - 18.0, CUT_HINT, dim, small);
         let g = crate::cutter::GRAIN.pow(3) as u32;
         let n = format!("{} / {}", c.ed.shape.count().div_ceil(g), 4096 / g);
         p.text_px(v[0] + v[2] - 6.0 - n.len() as f32 * hud::ADV * small, v[1] + v[3] - 6.0 - 8.0 * small, &n, dim, small);
@@ -3402,7 +3439,7 @@ impl App {
                 (None, _) if def.assembles && !f.lacks(def, &RECIPES).is_empty() => ("Waits for its parts".to_string(), [1.0, 0.7, 0.35, 1.0]),
                 (None, _) => match stuck_text(&f.stuck(def, &RECIPES)) {
                     Some(t) => (t, [1.0, 0.55, 0.45, 1.0]),
-                    None => ("Nothing to work".to_string(), dim),
+                    None => ("Nothing to work on".to_string(), dim),
                 },
             };
             if def.assembles {
@@ -3417,12 +3454,7 @@ impl App {
                 return;
             }
             p.text_px(i[0], i[1] + SIZE + 8.0, &doing, c, small);
-            let shaft = match (by_wire(def), turns) {
-                _ if sun => "Runs on sunlight",
-                (true, _) => "Runs by wire",
-                (_, true) => "The shaft turns",
-                _ => "The shaft stands",
-            };
+            let shaft = runs_on(sun, by_wire(def), engine::shaft::SHAFTS.of(def.block).is_some(), turns);
             p.text_px(i[0], i[1] + SIZE + 30.0, shaft, if turns { dim } else { faint }, small);
             return;
         }
@@ -3475,7 +3507,7 @@ impl App {
             None if def.generates && f.burning() => format!("Hot enough for {:.0} % of its power", f.gives(def) * 100.0),
             None if def.generates && f.slots[FUEL].is_some() => "Starts when power is needed".into(),
             None if def.generates => "Put in fuel".into(),
-            None => stuck.clone().unwrap_or("Nothing to work".into()),
+            None => stuck.clone().unwrap_or("Nothing to work on".into()),
         };
         // under the in and mould slots: beside the arrow it ran over the out slot and the window's edge
         // working: green; too cold for the work: red
@@ -3682,12 +3714,14 @@ pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, f
         K::Escape => act("esc"),
         K::Backspace if focused => act("back"),
         K::Backspace if window => act("viewback"),
-        K::F3 => act("f3"),
-        K::F9 => act("f9"),
+        // (held, a key only types on: its own key would shut the screen it just opened)
+        _ if repeat && !(focused && typed.is_some()) => Vec::new(),
         // its key closes it, unless it types a letter into the focused search
         _ if acts.contains(&Act::Inventory) && !(focused && typed.is_some()) => act("inventory"),
+        // the numbers and a report by the player's own keys, over the typed letters of a search
+        _ if acts.contains(&Act::Overlay) && !(focused && typed.is_some()) => act("f3"),
+        _ if acts.contains(&Act::Bug) && !(focused && typed.is_some()) => act("f9"),
         _ if focused => typed.map(|t| format!("type:{t}")).into_iter().collect(),
-        _ if repeat => Vec::new(),
         _ => acts.iter().filter_map(|a| match a {
             Act::Recipes => Some("recipes".to_string()),
             Act::Uses => Some("uses".to_string()),
@@ -3715,6 +3749,14 @@ fn the_search_takes_the_keys_only_while_focused_and_r_u_a_act_otherwise() {
     assert_eq!(inv_key_acts(K::Digit3, Some("3"), true, false, false, &[Act::Slot3]), ["type:3"], "the search types it");
     assert!(inv_key_acts(K::KeyR, Some("r"), false, false, true, &[Act::Recipes]).is_empty(), "held: no repeat");
     // focused: they type
+    // the numbers and a report by the keys they are bound to
+    assert_eq!(inv_key_acts(K::F6, None, false, false, false, &[Act::Overlay]), ["f3"]);
+    assert_eq!(inv_key_acts(K::KeyB, Some("b"), false, false, false, &[Act::Bug]), ["f9"]);
+    assert_eq!(inv_key_acts(K::KeyB, Some("b"), true, false, false, &[Act::Bug]), ["type:b"], "the search types it");
+    assert_eq!(inv_key_acts(K::F3, None, false, false, false, &[Act::Inventory]), ["inventory"], "F3 given to the inventory closes it");
+    // its own key held closes nothing: the screen it just opened would flicker shut and open
+    assert!(inv_key_acts(K::Tab, None, false, false, true, &[Act::Inventory]).is_empty(), "held: the screen stays");
+    assert_eq!(inv_key_acts(K::KeyX, Some("x"), true, false, true, &[]), ["type:x"], "a letter held types on");
     assert_eq!(inv_key_acts(K::KeyR, Some("r"), true, false, false, &[Act::Recipes]), ["type:r"]);
     assert_eq!(inv_key_acts(K::Backspace, None, true, true, false, &[]), ["back"]);
     // Enter and Esc let the search go; Esc then closes the window, then the screen
@@ -3772,6 +3814,17 @@ fn the_tooltips_hints_say_in_plain_words_what_each_key_does() {
     let c = key_hints(HintOf::Creative, k("R", "U", "A"), false);
     assert_eq!(c[..2], ["Left click: take a stack".to_string(), "Right click: take one".to_string()]);
     assert!(c.contains(&"R: how to make it".to_string()) && c.contains(&"U: what it is used in".to_string()));
+}
+
+/// The empty favourites' line, with the key the player gave it.
+fn keep_hint(key: Option<String>) -> String {
+    key.map_or("Give the favourite key a key in the settings".into(), |k| format!("Point at an item and press {k} to keep it here"))
+}
+
+#[test]
+fn the_empty_favourites_name_the_players_own_key() {
+    assert_eq!(keep_hint(Some("F".into())), "Point at an item and press F to keep it here");
+    assert_eq!(keep_hint(None), "Give the favourite key a key in the settings", "unbound");
 }
 
 /// What a click on an item of the recipe window does: its recipes (a right click its uses), or a station's whole
