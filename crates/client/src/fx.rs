@@ -818,8 +818,7 @@ pub fn glow(world: &mut World, b: Block, on: bool) {
     }
     let light = |m: u16| engine::blocks::BLOCKS.get(m).map_or([0.0; 3], |d| d.light);
     let lamp = if on { light(engine::fire::id()).map(|c| c * BURNING_LIGHT) } else { light(m) };
-    let changed = if lamp != [0.0; 3] { world.lights.insert(b, lamp) != Some(lamp) } else { world.lights.remove(&b).is_some() };
-    world.lights_rev += changed as u64;
+    world.lights.set(b, lamp);
 }
 
 impl Burning {

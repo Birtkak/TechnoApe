@@ -158,8 +158,7 @@ impl World {
             edit_count: 0,
             edit_log: Default::default(),
             touched: Default::default(),
-            lights: FxMap::default(),
-            lights_rev: 0,
+            lights: Default::default(),
             models: FxMap::default(),
             cuts: Default::default(),
             lines: Default::default(),
@@ -826,7 +825,7 @@ pub fn unmade_row(rows: &[Row], i: usize) -> bool {
 }
 
 /// A number no other world of this process has had (`World::id`).
-fn next_id() -> u64 {
+pub(super) fn next_id() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }

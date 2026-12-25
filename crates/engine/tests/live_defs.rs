@@ -36,10 +36,10 @@ fn a_changed_row_is_in_force_at_once_and_a_bad_file_changes_nothing() {
     assert_eq!((engine::mesh::table_counts()[0], live::rev()), (see, 3));
     assert_eq!(live::reloaded().map(|t| t.0), Some(blocks.clone()), "kept for a client that joins later");
     assert_eq!(w.lights.get(&cell), Some(&[1.0, 0.72, 0.42]), "the world's own tables wait for its refresh");
-    let rev = w.lights_rev;
+    let was = w.lights.mark();
     w.refresh_defs();
     assert_eq!(w.lights.get(&cell), Some(&[0.1, 0.2, 0.9]));
-    assert!(w.lights_rev > rev, "the lights' users are told");
+    assert!(w.lights.mark() != was, "the lights' users are told");
     assert_eq!(live::apply(&blocks, ITEMS_TOML), Ok(false), "the same again is no change");
     // a block keeps its name: the code asks for blocks by name, and a world holds them by id
     let e = live::apply(&blocks.replace("name = \"copper\"", "name = \"red metal\""), ITEMS_TOML).unwrap_err();

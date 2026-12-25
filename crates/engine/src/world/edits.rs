@@ -526,9 +526,7 @@ impl World {
             self.edit_count += 1;
         }
         self.far_edit(b, old, Some(m));
-        let light = self.light_of(b, m);
-        let changed = if light != [0.0; 3] { self.lights.insert(b, light) != Some(light) } else { self.lights.remove(&b).is_some() };
-        self.lights_rev += changed as u64;
+        self.lights.set(b, self.light_of(b, m));
         if BLOCKS.get(m).is_some_and(|d| d.model.is_some()) {
             self.models.insert(b, m);
         } else {
@@ -550,7 +548,8 @@ impl World {
     }
     /// This world, its city's own lamps lit.
     pub(super) fn with_city_lights(mut self) -> World {
-        self.lights = self.city_lights().collect();
+        let all = self.city_lights().collect();
+        self.lights.put(all);
         self
     }
     /// The block rows changed under a running world (`live::apply`, ADR 0134): what `set_block` derived from
@@ -573,10 +572,7 @@ impl World {
             }
         }
         self.city_lights().filter(|(b, _)| self.edit(*b).is_none()).for_each(|(b, l)| _ = lights.insert(b, l));
-        if lights != self.lights {
-            self.lights = lights;
-            self.lights_rev += 1;
-        }
+        self.lights.put(lights);
         self.models = models;
         self.edit_log.0 += 1;
         self.edit_log.1.clear();
@@ -604,14 +600,9 @@ impl World {
                         }
                         self.touched.insert(k);
                         self.edit_count -= 1;
-                        self.lights_rev += self.lights.remove(&b).is_some() as u64;
-                        if self.bodies[b.body as usize].city.is_some() {
-                            let light = self.light_of(b, self.generated_block(b));
-                            if light != [0.0; 3] {
-                                self.lights.insert(b, light);
-                                self.lights_rev += 1;
-                            }
-                        }
+                        // (a city is made with lamps of its own)
+                        let own = self.bodies[b.body as usize].city.is_some();
+                        self.lights.set(b, if own { self.light_of(b, self.generated_block(b)) } else { [0.0; 3] });
                         self.models.remove(&b);
                         self.far_edit(b, old, None);
                         if old.is_some_and(crate::lines::pole) {

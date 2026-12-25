@@ -1134,7 +1134,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sea_big: Default::default(),
         gi: None,
         lamps: Vec::new(),
-        lamps_at: (0, u64::MAX),
+        lamps_at: (0, (0, u64::MAX)),
         tick_log,
         world,
         link,

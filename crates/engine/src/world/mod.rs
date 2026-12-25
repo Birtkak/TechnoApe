@@ -31,6 +31,8 @@ pub use frames::{lazy_row, unmade_row, UNMADE};
 mod reach;
 pub(crate) use reach::Reach;
 mod edits;
+mod lights;
+pub use lights::Lights;
 mod far;
 mod water;
 mod falls;
@@ -1058,10 +1060,8 @@ pub struct World {
     /// The chunks whose edits changed since the server's last save took them (incremental saves, ADR 0466): only
     /// those regions are written again.
     pub touched: std::collections::HashSet<Key, BuildHasherDefault<Fx>>,
-    /// The edits that give light, and a number that changes with them: the client's lamps come from here, so
-    /// nothing scans the edits (ADR 0025, H).
-    pub lights: FxMap<Block, [f32; 3]>,
-    pub lights_rev: u64,
+    /// The edits that give light: the client's lamps come from here, so nothing scans the edits (ADR 0025, H).
+    pub lights: Lights,
     /// The cells whose block names a model (ADR 0047), with the block: drawn as models, not cubes.
     pub models: FxMap<Block, u16>,
     /// The BlockCutter's pieces (ADR 0420): what each piece's id in a cell is. The server's makes them; a client's is

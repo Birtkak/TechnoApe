@@ -372,21 +372,16 @@ pub(crate) const LAMP_GRID_LEN: usize = LAMP_G * LAMP_G * LAMP_G + 1 + MAX_LAMPS
 pub(crate) fn gather_lamps(w: &World, cams: &[DVec3], lies: impl Fn(engine::world::Block, &engine::clutter::Thing) -> bool) -> Vec<(u16, DVec3, [f32; 3])> {
     let mut grown = Vec::new();
     w.grotto_lamps(cams, LAMP_REACH, lies, &mut grown);
+    let other = w.fluid_lamps(cams, LAMP_REACH).into_iter().chain(grown).filter_map(|(bi, x, l)| {
+        let d = (x - cams[bi as usize]).length();
+        (d < LAMP_REACH).then_some((d, bi, x, l))
+    });
     let mut out: Vec<(f64, u16, DVec3, [f32; 3])> = w
-        .lights
-        .iter()
-        // (a torch, candle or fireplace without oxygen stands there unlit: only those in reach asked)
-        .filter(|(b, _)| {
-            let far = || (w.block_centre(**b) - cams[b.body as usize]).length() >= LAMP_REACH;
-            !w.models.get(*b).and_then(|m| engine::blocks::BLOCKS.get(*m)).is_some_and(|d| d.flame) || !far() && !w.flame_out(**b)
-        })
-        .map(|(b, l)| (b.body, w.block_centre(*b), *l))
-        .chain(w.fluid_lamps(cams, LAMP_REACH))
-        .chain(grown)
-        .filter_map(|(bi, x, l)| {
-            let d = (x - cams[bi as usize]).length();
-            (d < LAMP_REACH).then_some((d, bi, x, l))
-        })
+        .lights_near(cams, LAMP_REACH)
+        // (a torch, candle or fireplace without oxygen stands there unlit)
+        .filter(|l| !w.models.get(&l.0).and_then(|m| engine::blocks::BLOCKS.get(*m)).is_some_and(|d| d.flame) || !w.flame_out(l.0))
+        .map(|(b, l, x, d)| (d, b.body, x, l))
+        .chain(other)
         .collect();
     out.sort_by(|a, b| a.0.total_cmp(&b.0));
     out.into_iter().take(MAX_LAMPS).map(|l| (l.1, l.2, l.3)).collect()

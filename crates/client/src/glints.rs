@@ -97,7 +97,8 @@ enum Say {
     Sign(Block, Option<Sign>),
     /// A machine that glows at work, a lit furnace.
     Fire(Block, Option<Vec3>),
-    Lamps(Vec<(Block, Vec3)>),
+    /// The lamps that changed, those that are gone with none; `true`: these are all there are.
+    Lamps(bool, Vec<(Block, Option<Vec3>)>),
     /// What was found round a light; `true`: round a machine's signal light, which is another place than its fire.
     Look(Block, bool, Look),
     /// Sort them for a camera, from each body's centre.
@@ -108,7 +109,7 @@ enum Say {
 struct Sorter {
     signs: HashMap<Block, Sign>,
     fires: HashMap<Block, Vec3>,
-    lamps: Vec<(Block, Vec3)>,
+    lamps: HashMap<Block, Vec3>,
     looks: HashMap<(Block, bool), Look>,
     lights: Vec<Light>,
     stale: bool,
@@ -141,7 +142,8 @@ pub(crate) struct Glints {
     /// Where each model's signal light sits, by its name, and of how many models that was.
     perches: HashMap<String, Vec3>,
     models: usize,
-    lights_rev: Option<u64>,
+    /// Up to which change of the world's lamps they were read (`Lights::mark`).
+    lights_rev: Option<(u64, u64)>,
     /// Something was told since the last sort.
     fresh: bool,
     read_at: Option<Instant>,
@@ -376,17 +378,38 @@ impl Sorter {
                 self.looks.remove(&(b, true));
             }
             Say::Fire(b, Some(l)) => _ = self.fires.insert(b, l),
-            Say::Fire(b, None) => _ = self.fires.remove(&b),
-            Say::Lamps(v) => {
-                self.lamps = v;
-                let on: std::collections::HashSet<Block> = self.lamps.iter().map(|l| l.0).collect();
-                let fires = &self.fires;
-                self.looks.retain(|(b, sign), _| *sign || on.contains(b) || fires.contains_key(b));
+            Say::Fire(b, None) => {
+                self.fires.remove(&b);
+                self.gone(b);
+            }
+            Say::Lamps(all, v) => {
+                if all {
+                    let old = std::mem::take(&mut self.lamps);
+                    self.lamps = v.into_iter().filter_map(|(b, l)| Some((b, l?))).collect();
+                    old.into_keys().for_each(|b| self.gone(b));
+                    return None;
+                }
+                for (b, l) in v {
+                    match l {
+                        Some(l) => _ = self.lamps.insert(b, l),
+                        None => {
+                            self.lamps.remove(&b);
+                            self.gone(b);
+                        }
+                    }
+                }
             }
             Say::Look(b, sign, l) => _ = self.looks.insert((b, sign), l),
             Say::Sort(cams) => return Some(cams),
         }
         None
+    }
+
+    /// What was seen round a lamp forgotten, unless it is there still or a fire is.
+    fn gone(&mut self, b: Block) {
+        if !self.lamps.contains_key(&b) && !self.fires.contains_key(&b) {
+            self.looks.remove(&(b, false));
+        }
     }
 
     fn sort(&mut self, cams: &[Vec3]) -> Sorted {
@@ -399,7 +422,7 @@ impl Sorter {
     /// Every light as it was last looked at.
     fn gathered(&self) -> Vec<Light> {
         let mut out = Vec::with_capacity(self.lamps.len() + self.fires.len() + self.signs.len());
-        let lamps = self.lamps.iter().filter(|l| !self.fires.contains_key(&l.0)).map(|l| (l.0, l.1, Shines::Still));
+        let lamps = self.lamps.iter().filter(|l| !self.fires.contains_key(l.0)).map(|l| (*l.0, *l.1, Shines::Still));
         for (b, col, shines) in lamps.chain(self.fires.iter().map(|(b, l)| (*b, *l, Shines::Flickers))) {
             let Some(k) = self.looks.get(&(b, false)).filter(|k| !k.out) else { continue };
             let l = Light { b, at: k.at, col, is: Is::Lamp, shines, x: k.x, z: k.z, room: k.room, open: k.open, size: 1.0 };
@@ -539,17 +562,38 @@ impl Glints {
             self.models = models.len();
             self.perches = models.iter().filter_map(|(l, _)| Some((l.name.clone(), l.perch?))).collect();
         }
-        if self.lights_rev != Some(world.lights_rev) {
-            self.lights_rev = Some(world.lights_rev);
+        let was = self.lights_rev.replace(world.lights.mark());
+        if was != self.lights_rev {
             // (the monolith has a light of its own in the air)
             let own = |b: &Block| BLOCKS.get(world.edit(*b).unwrap_or(AIR)).is_some_and(|d| d.name.starts_with("monolith"));
-            let lamps: HashMap<Block, Vec3> = world.lights.iter().filter(|(b, _)| (b.body as usize) < world.bodies.len() && !own(b)).map(|(b, l)| (*b, Vec3::from(*l))).collect();
-            for b in self.lamps.keys().filter(|b| !lamps.contains_key(b) && !self.fires.contains_key(b)) {
-                self.looks.remove(&(*b, false));
+            let light = |b: Block| world.lights.get(&b).filter(|_| (b.body as usize) < world.bodies.len() && !own(&b)).map(|l| Vec3::from(*l));
+            // (only those that changed: a city has thirty thousand)
+            let some: Option<Vec<Block>> = was.and_then(|w| Some(world.lights.since(w)?.collect()));
+            let all = some.is_none();
+            let mut told: Vec<(Block, Option<Vec3>)> = match some {
+                Some(v) => v.into_iter().map(|b| (b, light(b))).collect(),
+                None => {
+                    let gone: Vec<_> = self.lamps.keys().filter(|b| light(**b).is_none()).map(|b| (*b, None)).collect();
+                    world.lights.keys().filter_map(|b| Some((*b, Some(light(*b)?)))).chain(gone).collect()
+                }
+            };
+            for (b, l) in &told {
+                match l {
+                    Some(l) => {
+                        if self.lamps.insert(*b, *l).is_none() && !self.looks.contains_key(&(*b, false)) {
+                            self.ask.push((*b, false));
+                        }
+                    }
+                    None => {
+                        self.lamps.remove(b);
+                        if !self.fires.contains_key(b) {
+                            self.looks.remove(&(*b, false));
+                        }
+                    }
+                }
             }
-            self.ask.extend(lamps.keys().filter(|b| !self.looks.contains_key(&(**b, false))).map(|b| (*b, false)));
-            self.say(Say::Lamps(lamps.iter().map(|(b, l)| (*b, *l)).collect()));
-            self.lamps = lamps;
+            told.retain(|l| !all || l.1.is_some());
+            self.say(Say::Lamps(all, told));
         }
         let here: Vec<bool> = (0..world.bodies.len()).map(|b| world.loaded(b)).collect();
         if here != self.here {
@@ -851,8 +895,69 @@ mod tests {
         v.sort();
         assert_eq!(v, [(Is::Lamp as u32, false), (Is::Sign as u32, true)]);
         s.hear(Say::Fire(b, None));
-        s.hear(Say::Lamps(vec![]));
+        s.hear(Say::Lamps(true, vec![]));
         assert_eq!(s.gathered().len(), 1, "the fire went out");
+    }
+
+    /// Lamps placed, changed and dug while others stand: those told by what changed are the world's, here and on the sorting thread.
+    #[test]
+    fn the_lamps_told_by_their_changes_are_the_worlds() {
+        let (mut w, mut g, mut there) = (World::new(768, 256, 1), Glints::default(), Sorter::default());
+        let (tx, told) = std::sync::mpsc::channel();
+        (g.tx, g.rx) = (Some(tx), Some(std::sync::mpsc::channel().1));
+        let (lamp, blue) = (BLOCKS.id("lamp"), BLOCKS.id("blue lamp"));
+        let same = |w: &World, g: &Glints, there: &Sorter| {
+            let all: HashMap<Block, Vec3> = w.lights.iter().map(|(b, l)| (*b, Vec3::from(*l))).collect();
+            assert!(g.lamps == all && there.lamps == all, "{} here, {} there of {}", g.lamps.len(), there.lamps.len(), all.len());
+        };
+        for round in 0..30 {
+            for k in 0..(if round == 20 { 6000 } else { 50 }) {
+                let j = round * 37 + k * 3;
+                w.set_block(cell(0, j % 90, j / 90 % 80), [lamp, blue, AIR][(j % 3) as usize]);
+            }
+            g.read(&w, &[]);
+            told.try_iter().for_each(|t| _ = there.hear(t));
+            same(&w, &g, &there);
+            if round == 10 {
+                // (another world in its place)
+                w = World::new(768, 256, 1);
+                w.set_block(cell(0, 1, 1), lamp);
+            }
+        }
+        assert!(g.lamps.len() > 50);
+    }
+
+    /// One lamp lit in a city of thirty thousand: what the frame thread takes to follow it and to find those near.
+    #[test]
+    #[ignore = "a time"]
+    fn a_lamp_lit_among_thirty_thousand() {
+        let (mut w, mut g) = (World::new(3072, 1024, 1), Glints::default());
+        (g.tx, g.rx) = (Some(std::sync::mpsc::channel().0), Some(std::sync::mpsc::channel().1));
+        let at = |k: i32| Block { body: 0, face: 0, pos: IVec3::new(1200 + k % 60 * 11, 1200 + k / 60 % 60 * 11, 1100 + k / 3600 * 4) };
+        let light = [1.0, 0.9, 0.7];
+        (0..30_000).for_each(|k| w.lights.set(at(k), light));
+        g.read(&w, &[]);
+        let cams = vec![w.block_centre(at(1830)); w.bodies.len()];
+        let mut ms = [0.0f64; 4];
+        for k in 0..20 {
+            (0..200).for_each(|j| w.lights.set(at(30_000 + k * 200 + j), light));
+            let mut lap = |i: usize, f: &mut dyn FnMut()| {
+                let t = Instant::now();
+                f();
+                ms[i] += t.elapsed().as_secs_f64() * 1000.0 / 20.0;
+            };
+            lap(0, &mut || g.read(&w, &[]));
+            // (as it was: all of them again)
+            lap(1, &mut || {
+                let all: HashMap<Block, Vec3> = w.lights.iter().map(|(b, l)| (*b, Vec3::from(*l))).collect();
+                let ask: Vec<_> = all.keys().filter(|b| !g.looks.contains_key(&(**b, false))).map(|b| (*b, false)).collect();
+                let say: Vec<_> = all.iter().map(|(b, l)| (*b, *l)).collect();
+                std::hint::black_box((ask, say));
+            });
+            lap(2, &mut || _ = std::hint::black_box(w.lights_near(&cams, 48.0).count()));
+            lap(3, &mut || _ = std::hint::black_box(w.lights.keys().filter(|b| (w.block_centre(**b) - cams[0]).length() < 48.0).count()));
+        }
+        println!("follow: {:.3} ms, all again {:.3}; near: {:.3} ms, a walk over all {:.3}", ms[0], ms[1], ms[2], ms[3]);
     }
 
     /// The frame's own part does not grow with the factory: it is a budget, whatever number of machines stand there.

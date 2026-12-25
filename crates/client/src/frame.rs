@@ -709,15 +709,16 @@ impl App {
         let proxy_tris = crate::proxy::triangles(&self.models.list.iter().find(|l| l.0.name == crate::models::FIGURE).map_or_else(crate::proxy::plain, |l| crate::proxy::boxes(&l.0.model)));
         let movers = self.draw_models(tick, &eye, &p, up, cf, &cams, &proxies);
         let (gpu, sky_m, b0) = (self.gpu.as_ref().unwrap(), &self.world.sky, &self.world.bodies[0]);
-        // the lamps: gathered again when they change or every 10 frames, placed and gridded every frame
-        let ec = self.world.lights_rev;
-        if self.lamps_at.1 != ec || self.streamer.frame >= self.lamps_at.0 + 10 {
-            let c: Vec<DVec3> = cams.iter().map(|c| c.0).collect();
+        // the lamps: gathered again when one in reach changes or every 10 frames, placed and gridded every frame
+        let c: Vec<DVec3> = cams.iter().map(|c| c.0).collect();
+        let was = std::mem::replace(&mut self.lamps_at.1, self.world.lights.mark());
+        let near = |b: Block| (self.world.block_centre(b) - c[b.body as usize]).length() < crate::gpu::LAMP_REACH;
+        if self.streamer.frame >= self.lamps_at.0 + 10 || self.world.lights.since(was).is_none_or(|mut v| v.any(near)) {
             let year = engine::clutter::year(self.world.time, self.world.sky.year);
             let lies = |b: Block, th: &engine::clutter::Thing| engine::clutter::lies(&engine::clutter::CLUTTER[th.row], self.streamer.taken.get(&b).copied(), year);
             self.lamps = gather_lamps(&self.world, &c[..self.world.bodies.len()], lies);
             self.lamps.truncate([16, 64, MAX_LAMPS][self.settings.at(S::Lamps)]);
-            self.lamps_at = (self.streamer.frame, ec);
+            self.lamps_at.0 = self.streamer.frame;
         }
         // the lights past those, and the machines' signal lights (`glints=0`: none, to compare)
         if self.args.get("glints", 1) != 0 {
