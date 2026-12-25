@@ -272,9 +272,38 @@ fn takes(pieces: &[Piece], t: usize, m: u16, outer: impl Fn() -> bool) -> Option
     pieces.iter().find_map(|q| if q.placed(t) == m { Some(q.formed(t)) } else { q.formed.contains(&m).then_some(m) }).filter(|f| *f != m || outer())
 }
 
-/// The formed heart the block in `b` is a piece of, itself too: its cell; of a wall two share, the first's.
+/// The formed heart the block in `b` is a piece of, itself too: its cell; of a wall two share, the first's. Of a chip fab's body, its fab.
 pub fn of(w: &World, b: Block) -> Option<Block> {
-    owners(w, b).next()
+    owners(w, b).next().or_else(|| fab_of(w, b))
+}
+
+/// The cells of a chip fab `m` at `b`: its own first, then its body, 4 deep along its turn (its front the way the player looked), 4 across
+/// (one to its left, two to its right) and 4 high.
+pub fn fab_cells(b: Block, m: u16) -> Vec<Block> {
+    let [c, s] = crate::edit::TURNS[BLOCKS.get(m).map_or(0, |d| d.turn as usize) % 4];
+    let (f, side) = (IVec3::new(c, s, 0), IVec3::new(-s, c, 0));
+    let mut v = vec![b];
+    for z in 0..4 {
+        for i in 0..4 {
+            for j in -1..3 {
+                let d = f * i + side * j + IVec3::Z * z;
+                if d != IVec3::ZERO {
+                    v.push(Block { pos: b.pos + d, ..b });
+                }
+            }
+        }
+    }
+    v
+}
+
+/// The chip fab whose body the block in `b` is.
+fn fab_of(w: &World, b: Block) -> Option<Block> {
+    let named = |c: Block, n: &str| w.edit(c).and_then(|m| BLOCKS.get(m)).is_some_and(|d| d.upright() == BLOCKS.id(n));
+    if !named(b, "chip fab body") {
+        return None;
+    }
+    let near = (-3..=0).flat_map(|z| (-3..=3).flat_map(move |y| (-3..=3).map(move |x| Block { pos: b.pos + IVec3::new(x, y, z), ..b })));
+    near.filter(|c| named(*c, "chip fab")).find(|c| fab_cells(*c, w.block(*c)).contains(&b))
 }
 
 /// Every formed heart the block in `b` is a piece of.

@@ -329,10 +329,16 @@ fn live_recipe(item: u16) -> Option<(Vec<u16>, String)> {
     } else if w.crucible {
         "campfire crucible"
     } else {
-        RECIPES.furnaces.iter().filter(|f| f.top >= w.heat && !f.generates).min_by(|a, b| a.top.total_cmp(&b.top)).map_or("furnace", |f| ITEMS.name(f.block))
+        // (a machine is no fire: the fuel works of Titan is cooler than a campfire and cures no rubber; one that burns before an electric
+        // one, which a player may not have yet)
+        let fires: Vec<_> = crate::inventory::fires().iter().map(|&f| &RECIPES.furnaces[f]).collect();
+        let hot = |wire: bool| fires.iter().find(|f| f.powered == wire && f.top >= w.heat);
+        hot(false).or_else(|| hot(true)).map_or("furnace", |f| ITEMS.name(f.block))
     };
-    let mut text = format!("{station}: {} C, {}", w.heat as u32, words.join(" + "));
-    if w.out.1 > 1 { text.push_str(&format!(" -> {} x {}", w.out.1, ITEMS.name(item))); }
+    let heat = if w.heats() { format!("{} C, ", w.heat as u32) } else { String::new() };
+    let mut text = format!("{station}: {heat}{}", words.join(" + "));
+    let gives = w.outputs().find(|o| o.0 == item).map_or(1, |o| o.1);
+    if gives > 1 { text.push_str(&format!(" -> {gives} x {}", ITEMS.name(item))); }
     Some((inputs, text))
 }
 
@@ -345,7 +351,7 @@ fn made(item: u16) -> bool {
 fn station(item: u16) -> Option<String> {
     use crate::inventory::{cat_of, catalysts, Card, Cat};
     let grid = RECIPES.making(item).and_then(|r| RECIPES.rows.iter().position(|x| std::ptr::eq(x, r))).map(Card::Craft);
-    let cat = cat_of(grid.or_else(|| RECIPES.works.iter().position(|w| w.out.0 == item).map(Card::Work))?);
+    let cat = cat_of(grid.or_else(|| RECIPES.work_making(item).and_then(|w| RECIPES.works.iter().position(|x| std::ptr::eq(x, w))).map(Card::Work))?);
     let at = |i: &u16| {
         // (a large machine by its name, not its interface block's)
         let n = ITEMS.name(*i).trim_end_matches(" interface");
@@ -576,7 +582,8 @@ impl Book {
             return Some((g, track, es[g].title.clone(), line));
         }
         let get = things(&es[g]).0;
-        let names: Vec<&str> = get.iter().map(|i| ITEMS.name(*i)).collect();
+        // (a large machine by its name, not its interface block's)
+        let names: Vec<&str> = get.iter().map(|i| ITEMS.name(*i).trim_end_matches(" interface")).collect();
         let verb = if get.first().is_some_and(|i| made(*i)) { "Make" } else { "Find" };
         Some((g, track, es[g].title.clone(), format!("{verb}: {}", names.join(" or "))))
     }
@@ -1325,7 +1332,10 @@ pub(crate) fn age_over(b: &Book, p: &mut hud::Paint) {
     let width = |t: &str, px: f32| t.chars().count() as f32 * hud::ADV * px;
     // (a line is ten font pixels high, as `hud::LINE`)
     let (w, h) = (width(&top, big).max(width(&under, small)) + 64.0, 18.0 + 10.0 * big + 12.0 + 10.0 * small + 18.0);
-    let (x, y) = (((p.w - w) / 2.0).floor(), (p.h * 0.28).floor());
+    let x = ((p.w - w) / 2.0).floor();
+    // (on a narrow window under the goal card, which would lie over its words)
+    let card = if x + w > p.w - CARD.0 - 12.0 { 124.0 + CARD.1 + 30.0 + LINE_H + 12.0 } else { 0.0 };
+    let y = (p.h * 0.28).max(card).floor();
     hud::glass(p, x, y, w, h);
     let gold = [0.98, 0.80, 0.33, a];
     p.rect(x, y, w, 3.0, gold, 0);
@@ -1779,6 +1789,22 @@ mod tests {
         for (w, h) in [(1280.0, 720.0), (640.0, 360.0)] {
             let l = layout(w, h);
             assert!(b.tabs(&l).iter().all(|t| within(t.0, l.tabs)), "{w} x {h}");
+        }
+    }
+
+    /// A page's recipe names the fire that does it, never a machine that has works of its own, and a machine's degrees only where it heats.
+    #[test]
+    fn a_recipe_line_names_a_fire_or_the_works_own_machine() {
+        let line = |n: &str| live_recipe(ITEMS.named(n).unwrap()).unwrap().1;
+        assert_eq!(line("rubber"), "campfire: 120 C, 2 x latex");
+        assert_eq!(line("iron plate"), "trip hammer: iron ingot", "a hammer heats nothing");
+        assert_eq!(line("diesel"), "refinery column: 350 C, crude oil bucket", "what comes out beside another thing");
+        assert_eq!(station(ITEMS.named("diesel").unwrap()).as_deref(), Some("In a refinery column"));
+        assert!(line("sulfuric acid").starts_with("chemical reactor: ") && line("sulfuric acid").contains(" C, "));
+        for w in RECIPES.works.iter().filter(|w| w.machine.is_none() && !w.crucible && RECIPES.making(w.out.0).is_none()) {
+            let l = live_recipe(w.out.0).unwrap().1;
+            let at = ITEMS.named(l.split(':').next().unwrap());
+            assert!(RECIPES.work_making(w.out.0).unwrap().machine.is_some() || at.is_some_and(|m| !RECIPES.machine(m)), "{l}");
         }
     }
 

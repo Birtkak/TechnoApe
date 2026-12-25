@@ -309,6 +309,11 @@ impl Work {
         std::iter::once(self.input).chain(self.with).chain(self.more.iter().copied())
     }
 
+    /// Whether it takes any heat: a hammer's or a mixer's rows are written at 1 or 20 C, which is no temperature to reach.
+    pub fn heats(&self) -> bool {
+        self.heat > 20.0
+    }
+
     /// What it gives: `out`, then `also`, each to its out slot (`furnace::OUTS`).
     pub fn outputs(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
         std::iter::once(self.out).chain(self.also.iter().copied())
@@ -658,9 +663,10 @@ impl Recipes {
         Ok(Recipes { rows, works, fuels, furnaces, by_block, by_machine, assembly, masses, chem })
     }
 
-    /// The furnace work that makes `item`, if one does (the viewer's).
+    /// The furnace work that makes `item`, if one does (the viewer's): first one made for it, else one that gives it beside another thing
+    /// (diesel beside naphtha).
     pub fn work_making(&self, item: u16) -> Option<&Work> {
-        self.works.iter().find(|w| w.out.0 == item)
+        self.works.iter().find(|w| w.out.0 == item).or_else(|| self.works.iter().find(|w| w.outputs().any(|o| o.0 == item)))
     }
 
     /// Whether the furnace block `block` is a machine: a work names it, and it runs only those (the electrolyser); or an assembler.

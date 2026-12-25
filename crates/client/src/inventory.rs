@@ -3083,7 +3083,8 @@ impl App {
                 Card::Craft(_) => {}
                 Card::Work(i) => {
                     let w = &RECIPES.works[i];
-                    lines.push((format!("{:.0} °C, {:.0} s", w.heat, w.secs), glow_colour(w.heat)));
+                    let line = if w.heats() { format!("{:.0} °C, {:.0} s", w.heat, w.secs) } else { format!("{:.0} s", w.secs) };
+                    lines.push((line, if w.heats() { glow_colour(w.heat) } else { faint }));
                     if w.mould.is_some() {
                         lines.push(("the mould kept".into(), faint));
                     }

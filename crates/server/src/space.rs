@@ -188,6 +188,8 @@ pub(super) struct Space {
     /// The gantries a player had open since their last launch (closing one is the go, full or not), the seconds a route's rocket has
     /// waited for a full load, and the seconds since each route's last launch with whether it was said to have stopped.
     pub(super) hand: BTreeSet<PileKey>,
+    /// The gantries with a window open on them at their last second.
+    opened: BTreeSet<PileKey>,
     pub(super) waited: BTreeMap<PileKey, u32>,
     pub(super) routes: BTreeMap<PileKey, (u32, bool)>,
     /// The rocket standing on each gantry, by its rigid body, and the seconds left to its lift-off.
@@ -536,6 +538,11 @@ impl Server {
         } else if self.space.kept.paused.contains(&k) && self.space.hand.remove(&k) && has_rocket {
             self.near(b, "This gantry's launches are stopped: let them go on the map");
         }
+        if open {
+            self.space.opened.insert(k);
+        } else if self.space.opened.remove(&k) {
+            self.closed_short(b);
+        }
         self.route_stopped(b, there);
         let ready = ready.filter(|_| !open && stands && !self.space.kept.paused.contains(&k)).filter(|r| !self.waits_for_load(b, r));
         let Some(Ready::Go(p)) = ready else {
@@ -562,6 +569,20 @@ impl Server {
             self.space.routes.insert(k, (0, false));
         }
         self.launch(b, p);
+    }
+
+    /// The gantry at `b` was just closed: who loaded it is told what still keeps its rocket down.
+    fn closed_short(&self, b: Block) {
+        if !self.chests.get(&key(b)).is_some_and(|v| v.iter().any(Option::is_some)) {
+            return;
+        }
+        if let Ready::Lacks(_, mut why) = self.ready(b) {
+            why[0][..1].make_ascii_lowercase();
+            let at = self.world.block_centre(b);
+            for c in self.clients.iter().filter(|c| c.phys.pos.distance(at) < 200.0) {
+                c.tell(Notice::new(Tone::Care, "gantry", "The rocket waits", format!("Still needs {}", why[0])));
+            }
+        }
     }
 
     /// Whether the rocket at `b`, ready to go to a landing pad, still waits for a full load: belts bring it a few at a time. Not one a player

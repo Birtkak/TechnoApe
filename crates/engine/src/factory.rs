@@ -47,6 +47,8 @@ pub enum Why {
     Part,
     /// Too little oxygen for a fire.
     NoAir,
+    /// Dust in the air spoils more than half of what it makes (a chip fab out of its clean room).
+    Dusty,
 }
 
 impl Why {
@@ -63,7 +65,7 @@ impl Why {
     /// What its signal light shows for this.
     pub fn sign(self) -> Sign {
         match self {
-            Why::NoInput | Why::Full | Why::Held | Why::NoRecipe | Why::NoSun | Why::Slow => Sign::Waits,
+            Why::NoInput | Why::Full | Why::Held | Why::NoRecipe | Why::NoSun | Why::Slow | Why::Dusty => Sign::Waits,
             _ => Sign::Stuck,
         }
     }
@@ -86,7 +88,7 @@ impl Why {
             (Why::Full, None) => "Needs emptying: it is full".into(),
             (Why::NoRecipe, _) => "Needs a recipe: open it and pick one".into(),
             (Why::Hot, _) => "Needs cooling: a pipe with water on its side".into(),
-            (Why::NoVacuum, _) => "Needs a vacuum pump".into(),
+            (Why::NoVacuum, _) => "Needs a vacuum: a vacuum pump with power on its side".into(),
             (Why::WrongAir, _) => "Needs other air than this world has".into(),
             (Why::NoSun, _) => "Needs more sun".into(),
             (Why::NoMethane, _) => "Needs to touch liquid methane".into(),
@@ -99,6 +101,7 @@ impl Why {
             (Why::Wrong, i) => format!("Needs clearing: {} is no use in it", i.unwrap_or("what lies in it")),
             (Why::Part, i) => format!("Needs a full {}", i.unwrap_or("one")),
             (Why::NoAir, _) => "Needs air with more oxygen: nothing burns here".into(),
+            (Why::Dusty, _) => "Needs clean air: seal it in a room with an air filter".into(),
             (Why::Held, _) => "Waits: a switch tells it to stand still".into(),
         }
     }

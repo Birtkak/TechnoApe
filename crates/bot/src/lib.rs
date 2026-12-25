@@ -236,7 +236,8 @@ pub struct Bot {
     /// The walk: where to, and the tick to give up at.
     target: Option<(DVec3, u64)>,
     last_dist: f64,
-    notes: Vec<String>,
+    /// What it was told and what befell it, a JSON line each (`run` hands them out; another driver takes them itself).
+    pub notes: Vec<String>,
     /// The live air where it stands, as the server last sent it (W3).
     air: Option<engine::weather::Here>,
     idle_until: Option<u64>,

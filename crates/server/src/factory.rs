@@ -325,6 +325,9 @@ impl Server {
         if self.drawn_share(b, m) <= 0.0 {
             return Some(Waits(Why::NoVacuum, 0));
         }
+        if self.dusty(b, m) {
+            return Some(Waits(Why::Dusty, 0));
+        }
         if self.shafts.drive(k) > 0.0 {
             return Some(Works);
         }
