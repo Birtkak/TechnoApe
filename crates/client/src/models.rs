@@ -1197,12 +1197,28 @@ pub fn pack(q: &Quad, rgb: [u8; 3]) -> [u32; 4] {
 }
 
 /// Takes the pixels off a placed machine's boxes that lie wholly inside another box of the same part, which moves with it: no eye
-/// sees them. A box whose rest would take more quads (calm ones, cut up) keeps all.
-fn bury(l: &mut Loaded) {
-    // (a tool's and a liquid's boxes move apart, as `lay_as` has it)
-    let apart = moves_apart(&l.name);
+/// sees them. A box whose rest would take more quads (calm ones, cut up) keeps all. `sift`: each quad's pixels are held only against the
+/// boxes it comes near (without, against all of them: the slow way, for the test). Box by box on `threads` threads.
+fn bury(models: &mut [&mut Loaded], sift: bool, threads: usize) {
+    let hides: Vec<Hides> = models.iter().map(|l| hides(l)).collect();
+    let mut open: Vec<Vec<Option<Vec<[u32; 4]>>>> = models.iter().map(|l| vec![None; l.boxes.len()]).collect();
+    let boxes = models.iter().zip(&hides).zip(&mut open).flat_map(|((l, h), o)| o.iter_mut().enumerate().map(move |(k, o)| (&**l, h, k, o)));
+    across(boxes, threads, |(l, h, k, o)| *o = open_pixels(l, h, k, sift));
+    for (l, open) in models.iter_mut().zip(open) {
+        let n = l.model.parts.len();
+        for (q, o) in l.quads[n..].iter_mut().zip(open) {
+            if let Some(o) = o {
+                *q = o;
+            }
+        }
+    }
+}
+
+/// Of each box of a model: its size when it is whole, and the way into its own frame (none for a flat one).
+type Hides = (Vec<Option<Vec3>>, Vec<Option<Mat4>>);
+
+fn hides(l: &Loaded) -> Hides {
     let n = l.model.parts.len();
-    let lone = |p: usize| apart || [WATER, "steam"].contains(&l.model.parts[p].name.as_str());
     // each box's size when it is whole, a full painted face on all six sides: only such a one hides what is in it
     let whole: Vec<Option<Vec3>> = l.quads[n..]
         .iter()
@@ -1218,39 +1234,100 @@ fn bury(l: &mut Loaded) {
             (area > 0 && area == 2 * (hi[0] * hi[1] + hi[1] * hi[2] + hi[2] * hi[0])).then(|| Vec3::from(hi.map(|v| v as f32)))
         })
         .collect();
-    for k in 0..l.boxes.len() {
-        let (part, f) = l.boxes[k];
-        if lone(part) {
-            continue;
-        }
-        let over: Vec<(Mat4, Vec3)> = (0..l.boxes.len()).filter(|&j| j != k && l.boxes[j].0 == part && l.boxes[j].1.determinant().abs() > 1e-9).filter_map(|j| Some((l.boxes[j].1.inverse() * f, whole[j]?))).collect();
-        let mut open = Vec::new();
-        for q in &l.quads[n + k] {
-            let (dir, rgba) = ((q[0] >> 18 & 7) as usize, q[2].to_le_bytes());
-            let a = dir / 2;
-            for (i, j) in (0..q[1] >> 6 & 63).flat_map(|j| (0..q[1] & 63).map(move |i| (i, j))) {
-                let mut at = [q[0] & 63, q[0] >> 6 & 63, q[0] >> 12 & 63];
-                at[(a + 1) % 3] += i;
-                at[(a + 2) % 3] += j;
-                // (its four corners, a hair before its face: a box is convex, so with them in it the pixel is)
-                let corner = |c: usize| {
-                    let mut p = Vec3::from(at.map(|v| v as f32));
-                    p[a] += if dir % 2 == 0 { 1.01 } else { -0.01 };
-                    p[(a + 1) % 3] += [0.01, 0.99][c & 1];
-                    p[(a + 2) % 3] += [0.01, 0.99][c >> 1];
-                    p
-                };
-                let hidden = over.iter().any(|(m, hi)| (0..4).all(|c| { let p = m.transform_point3(corner(c)); p.cmpge(Vec3::ZERO).all() && p.cmple(*hi).all() }));
-                if !hidden {
-                    open.push((Quad { at: at.map(|v| v as u8), dir: dir as u8, w: 1, h: 1, colour: 0 }, [rgba[0], rgba[1], rgba[2]]));
-                }
+    let back: Vec<Option<Mat4>> = l.boxes.iter().map(|(_, f)| (f.determinant().abs() > 1e-9).then(|| f.inverse())).collect();
+    (whole, back)
+}
+
+/// The quads left of box `k` of a model without its buried pixels (`bury`); none where it keeps all.
+fn open_pixels(l: &Loaded, (whole, back): &Hides, k: usize, sift: bool) -> Option<Vec<[u32; 4]>> {
+    // (a tool's and a liquid's boxes move apart, as `lay_as` has it)
+    let apart = moves_apart(&l.name);
+    let n = l.model.parts.len();
+    let lone = |p: usize| apart || [WATER, "steam"].contains(&l.model.parts[p].name.as_str());
+    let (part, f) = l.boxes[k];
+    if lone(part) {
+        return None;
+    }
+    let (lo, up) = l.quads[n + k].iter().map(span).fold((Vec3::MAX, Vec3::MIN), |(lo, up), s| (lo.min(s.0), up.max(s.1)));
+    let over: Vec<(Mat4, Vec3)> = (0..l.boxes.len()).filter(|&j| j != k && l.boxes[j].0 == part).filter_map(|j| Some((back[j]? * f, whole[j]?))).filter(|(m, hi)| !sift || touches(m, *hi, lo, up)).collect();
+    let mut open = Vec::new();
+    for q in &l.quads[n + k] {
+        let (dir, rgba) = ((q[0] >> 18 & 7) as usize, q[2].to_le_bytes());
+        let a = dir / 2;
+        let (lo, up) = span(q);
+        let near: Vec<&(Mat4, Vec3)> = over.iter().filter(|(m, hi)| !sift || touches(m, *hi, lo, up)).collect();
+        for (i, j) in (0..q[1] >> 6 & 63).flat_map(|j| (0..q[1] & 63).map(move |i| (i, j))) {
+            let mut at = [q[0] & 63, q[0] >> 6 & 63, q[0] >> 12 & 63];
+            at[(a + 1) % 3] += i;
+            at[(a + 2) % 3] += j;
+            // (its four corners, a hair before its face: a box is convex, so with them in it the pixel is)
+            let corner = |c: usize| {
+                let mut p = Vec3::from(at.map(|v| v as f32));
+                p[a] += if dir % 2 == 0 { 1.01 } else { -0.01 };
+                p[(a + 1) % 3] += [0.01, 0.99][c & 1];
+                p[(a + 2) % 3] += [0.01, 0.99][c >> 1];
+                p
+            };
+            let hidden = near.iter().any(|(m, hi)| (0..4).all(|c| { let p = m.transform_point3(corner(c)); p.cmpge(Vec3::ZERO).all() && p.cmple(*hi).all() }));
+            if !hidden {
+                open.push((Quad { at: at.map(|v| v as u8), dir: dir as u8, w: 1, h: 1, colour: 0 }, [rgba[0], rgba[1], rgba[2]]));
             }
         }
-        let open = engine::models::Bx::merged(open);
-        if open.len() < l.quads[n + k].len() {
-            l.quads[n + k] = open.iter().map(|(q, c)| pack(q, *c)).collect();
-        }
     }
+    let open = engine::models::Bx::merged(open);
+    (open.len() < l.quads[n + k].len()).then(|| open.iter().map(|(q, c)| pack(q, *c)).collect())
+}
+
+/// Where the pixels of a painted box's quad are looked for in other boxes (`bury`): from and to, a hair before its face.
+fn span(q: &[u32; 4]) -> (Vec3, Vec3) {
+    let dir = (q[0] >> 18 & 7) as usize;
+    let a = dir / 2;
+    let mut lo = Vec3::new((q[0] & 63) as f32, (q[0] >> 6 & 63) as f32, (q[0] >> 12 & 63) as f32);
+    lo[a] += if dir % 2 == 0 { 1.01 } else { -0.01 };
+    let mut up = lo;
+    up[(a + 1) % 3] += (q[1] & 63) as f32;
+    up[(a + 2) % 3] += (q[1] >> 6 & 63) as f32;
+    (lo, up)
+}
+
+/// Whether what lies from `lo` to `up` may reach into the box from zero to `hi` that `m` leads to: no when it is all to one side of it.
+fn touches(m: &Mat4, hi: Vec3, lo: Vec3, up: Vec3) -> bool {
+    let (mid, half) = (m.transform_point3((lo + up) * 0.5), (up - lo) * 0.5);
+    let reach = m.x_axis.truncate().abs() * half.x + m.y_axis.truncate().abs() * half.y + m.z_axis.truncate().abs() * half.z + 1e-3;
+    (mid + reach).cmpge(Vec3::ZERO).all() && (mid - reach).cmple(hi).all()
+}
+
+/// Placed machines' models made light to draw: no buried pixels, and their quads for far off. On `threads` threads, as at the start the
+/// game shows no machine before it is done, box by box, as one ship's nose has a quarter of the work.
+fn lighten(mut models: Vec<&mut Loaded>, threads: usize) {
+    bury(&mut models, true, threads);
+    let quads = models.into_iter().flat_map(|l| {
+        let n = l.model.parts.len();
+        l.far = [(); 2].map(|_| vec![Vec::new(); l.quads.len()]);
+        let [half, quarter] = &mut l.far;
+        l.quads.iter().zip(half.iter_mut().zip(quarter)).enumerate().map(move |(k, (q, far))| (k < n, q, far))
+    });
+    // (a part's voxels, four times a painting's pixels, stay as they are)
+    across(quads, threads, |(part, q, (half, quarter))| (*half, *quarter) = if part { (q.clone(), q.clone()) } else { (coarse(q, 2), coarse(q, 4)) });
+}
+
+/// `f` of each of `items`, on `threads` threads that each take the next one left.
+fn across<T>(items: impl Iterator<Item = T> + Send, threads: usize, f: impl Fn(T) + Sync) {
+    let left = std::sync::Mutex::new(items);
+    let next = || left.lock().ok()?.next();
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| {
+                // (a reload in play leaves the frame's thread first)
+                if crate::bench::LOW_WORKERS.load(std::sync::atomic::Ordering::Relaxed) {
+                    crate::sys::below_normal();
+                }
+                while let Some(x) = next() {
+                    f(x);
+                }
+            });
+        }
+    });
 }
 
 /// Whether the boxes of model `name` move one by one: a tool's, worn back at its head.
@@ -1262,23 +1339,26 @@ fn moves_apart(name: &str) -> bool {
 /// `by` x `by` pixels one quad in their mean colour, so a hall of machines is a fraction of the faces and their noise does not
 /// shimmer. A block with a hole or a stepped edge keeps its own pixels, in the mean colour: no outline moves.
 fn coarse(quads: &[[u32; 4]], by: u32) -> Vec<[u32; 4]> {
-    let mut blocks: std::collections::BTreeMap<[u32; 4], Vec<([u32; 2], [u8; 4])>> = Default::default();
+    // (each pixel with its block's key)
+    let mut all: Vec<([u32; 4], [u32; 2], [u8; 4])> = Vec::new();
     for q in quads {
         let at = [q[0] & 63, q[0] >> 6 & 63, q[0] >> 12 & 63];
         let dir = q[0] >> 18 & 7;
         let a = dir as usize / 2;
         for (i, j) in (0..q[1] >> 6 & 63).flat_map(|j| (0..q[1] & 63).map(move |i| (i, j))) {
             let (u, v) = (at[(a + 1) % 3] + i, at[(a + 2) % 3] + j);
-            blocks.entry([dir, at[a], v / by, u / by]).or_default().push(([u, v], q[2].to_le_bytes()));
+            all.push(([dir, at[a], v / by, u / by], [u, v], q[2].to_le_bytes()));
         }
     }
-    let mut out = Vec::with_capacity(blocks.len());
-    for ([dir, d, _, _], px) in blocks {
+    all.sort_by_key(|p| p.0);
+    let mut out = Vec::new();
+    for px in all.chunk_by(|a, b| a.0 == b.0) {
+        let [dir, d, _, _] = px[0].0;
         let n = px.len() as u32;
         // (in steps of 4 of 255, which no eye tells apart, so calm blocks still merge)
-        let mean = [0, 1, 2].map(|c| ((px.iter().map(|p| p.1[c] as u32).sum::<u32>() / n + 2) / 4 * 4).min(255) as u8);
-        let lo = [0, 1].map(|k| px.iter().map(|p| p.0[k]).min().unwrap());
-        let hi = [0, 1].map(|k| px.iter().map(|p| p.0[k]).max().unwrap() + 1);
+        let mean = [0, 1, 2].map(|c| ((px.iter().map(|p| p.2[c] as u32).sum::<u32>() / n + 2) / 4 * 4).min(255) as u8);
+        let lo = [0, 1].map(|k| px.iter().map(|p| p.1[k]).min().unwrap());
+        let hi = [0, 1].map(|k| px.iter().map(|p| p.1[k]).max().unwrap() + 1);
         let quad = |[u, v]: [u32; 2], w: u32, h: u32| {
             let a = dir as usize / 2;
             let mut at = [0; 3];
@@ -1288,7 +1368,7 @@ fn coarse(quads: &[[u32; 4]], by: u32) -> Vec<[u32; 4]> {
         if (hi[0] - lo[0]) * (hi[1] - lo[1]) == n {
             out.push(quad(lo, hi[0] - lo[0], hi[1] - lo[1]));
         } else {
-            out.extend(px.iter().map(|p| quad(p.0, 1, 1)));
+            out.extend(px.iter().map(|p| quad(p.1, 1, 1)));
         }
     }
     engine::models::Bx::merged(out).iter().map(|(q, c)| pack(q, *c)).collect()
@@ -2419,12 +2499,7 @@ impl Models {
             }
             animal_clips(&mut l, &rows);
             let placed: std::collections::HashSet<String> = (1..=u16::MAX).filter_map(|id| BLOCKS.get(id)?.model.clone()).collect();
-            for l in l.iter_mut().filter(|l| !l.boxes.is_empty() && placed.contains(&l.name)) {
-                bury(l);
-                let n = l.model.parts.len();
-                // (a part's voxels, four times a painting's pixels, stay as they are)
-                l.far = [2, 4].map(|by| l.quads.iter().enumerate().map(|(k, q)| if k < n { q.clone() } else { coarse(q, by) }).collect());
-            }
+            lighten(l.iter_mut().filter(|l| !l.boxes.is_empty() && placed.contains(&l.name)).collect(), 4);
             let any = !l.is_empty();
             (l, any)
         });
@@ -5313,6 +5388,7 @@ want {want:?}");
                 n[0] += q.len();
                 for (at, by) in [(1, 2), (2, 4)] {
                     let far = coarse(q, by);
+                    assert!(far == coarse_plainly(q, by));
                     n[at] += far.len();
                     assert!(texels(q).keys().eq(texels(&far).keys()), "{name}, box {k} by {by}");
                 }
@@ -5320,6 +5396,79 @@ want {want:?}");
         }
         println!("quads: {n:?}");
         assert!(n[2] * 3 < n[0] * 2, "{n:?}");
+    }
+
+    /// `coarse` with a map of the blocks: slower, plainly right.
+    fn coarse_plainly(quads: &[[u32; 4]], by: u32) -> Vec<[u32; 4]> {
+        let mut blocks: std::collections::BTreeMap<[u32; 4], Vec<([u32; 2], [u8; 4])>> = Default::default();
+        for q in quads {
+            let at = [q[0] & 63, q[0] >> 6 & 63, q[0] >> 12 & 63];
+            let dir = q[0] >> 18 & 7;
+            let a = dir as usize / 2;
+            for (i, j) in (0..q[1] >> 6 & 63).flat_map(|j| (0..q[1] & 63).map(move |i| (i, j))) {
+                let (u, v) = (at[(a + 1) % 3] + i, at[(a + 2) % 3] + j);
+                blocks.entry([dir, at[a], v / by, u / by]).or_default().push(([u, v], q[2].to_le_bytes()));
+            }
+        }
+        let mut out = Vec::with_capacity(blocks.len());
+        for ([dir, d, _, _], px) in blocks {
+            let n = px.len() as u32;
+            // (in steps of 4 of 255, which no eye tells apart, so calm blocks still merge)
+            let mean = [0, 1, 2].map(|c| ((px.iter().map(|p| p.1[c] as u32).sum::<u32>() / n + 2) / 4 * 4).min(255) as u8);
+            let lo = [0, 1].map(|k| px.iter().map(|p| p.0[k]).min().unwrap());
+            let hi = [0, 1].map(|k| px.iter().map(|p| p.0[k]).max().unwrap() + 1);
+            let quad = |[u, v]: [u32; 2], w: u32, h: u32| {
+                let a = dir as usize / 2;
+                let mut at = [0; 3];
+                (at[a], at[(a + 1) % 3], at[(a + 2) % 3]) = (d as u8, u as u8, v as u8);
+                (Quad { at, dir: dir as u8, w: w as u8, h: h as u8, colour: 0 }, mean)
+            };
+            if (hi[0] - lo[0]) * (hi[1] - lo[1]) == n {
+                out.push(quad(lo, hi[0] - lo[0], hi[1] - lo[1]));
+            } else {
+                out.extend(px.iter().map(|p| quad(p.0, 1, 1)));
+            }
+        }
+        engine::models::Bx::merged(out).iter().map(|(q, c)| pack(q, *c)).collect()
+    }
+
+    /// What making every placed machine light costs at the start, by threads, and that they change nothing.
+    /// (against the slow way too, in every model)
+    #[test]
+    #[ignore]
+    fn cost_of_making_the_machines_light() {
+        let placed: std::collections::BTreeSet<String> = (1..=u16::MAX).filter_map(|id| BLOCKS.get(id)?.model.clone()).collect();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
+        let all: Vec<Loaded> = placed.iter().filter(|n| dir.join(format!("{n}.toml")).exists()).map(|n| shipped(n)).filter(|l| !l.boxes.is_empty()).collect();
+        let slow = std::time::Instant::now();
+        let mut plain = all.clone();
+        plain.iter_mut().for_each(|l| bury(&mut [l], false, 1));
+        println!("{} models, hidden faces the slow way: {:?}", all.len(), slow.elapsed());
+        // (which step and which models it goes to)
+        let mut by: Vec<(std::time::Duration, std::time::Duration, &str, usize, usize)> = all
+            .iter()
+            .map(|l| {
+                let (mut l2, n, at) = (l.clone(), l.model.parts.len(), std::time::Instant::now());
+                bury(&mut [&mut l2], true, 1);
+                let (hid, at) = (at.elapsed(), std::time::Instant::now());
+                let far = [2, 4].map(|by| l2.quads[n..].iter().map(|q| coarse(q, by).len()).sum::<usize>());
+                (hid, at.elapsed(), l.name.as_str(), l.boxes.len(), far[0])
+            })
+            .collect();
+        println!("hidden {:?}, far {:?}", by.iter().map(|b| b.0).sum::<std::time::Duration>(), by.iter().map(|b| b.1).sum::<std::time::Duration>());
+        by.sort_by_key(|b| std::cmp::Reverse(b.0 + b.1));
+        by.iter().take(8).for_each(|b| println!("{b:?}"));
+        for l in &mut plain {
+            let n = l.model.parts.len();
+            l.far = [2, 4].map(|by| l.quads.iter().enumerate().map(|(k, q)| if k < n { q.clone() } else { coarse_plainly(q, by) }).collect());
+        }
+        for threads in [1, 2, 4, 6] {
+            let mut l = all.clone();
+            let at = std::time::Instant::now();
+            lighten(l.iter_mut().collect(), threads);
+            println!("{threads} threads: {:?}", at.elapsed());
+            plain.iter().zip(&l).for_each(|(a, b)| assert!(a.quads == b.quads && a.far == b.far, "{}", a.name));
+        }
     }
 
     /// A machine's buried pixels go and no other: each one gone is inside a whole box of its part, checked on finer points of it,
@@ -5343,7 +5492,10 @@ want {want:?}");
         for name in ["steel boiler", "assembler", "rocket works", "ball mill", "conveyor", "clear pipe"] {
             let old = shipped(name);
             let mut new = old.clone();
-            bury(&mut new);
+            bury(&mut [&mut new], true, 2);
+            let mut slow = old.clone();
+            bury(&mut [&mut slow], false, 1);
+            assert!(new.quads == slow.quads, "{name}: the sifted boxes hide what all of them do");
             let (o, w) = (pixels(&old), pixels(&new));
             assert!(w.is_subset(&o), "{name}: no pixel is made");
             let size: Vec<Vec3> = (0..old.boxes.len()).map(|k| o.iter().filter(|p| p.0 == k).fold(Vec3::ZERO, |m, p| m.max(Vec3::from(p.2.map(|v| v as f32 + 1.0))))).collect();
