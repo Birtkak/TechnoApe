@@ -355,6 +355,8 @@ pub(crate) struct App {
     pub(crate) bench: Option<Block>,
     /// The furnace used (ADR 0141), while its window is open, as the server last sent it.
     pub(crate) furnace: Option<(Block, engine::furnace::Furnace)>,
+    /// The furnace whose window was open last, as it was when it closed: whether a fire tool strikes at it (`play::strikes`).
+    pub(crate) fire_seen: Option<(Block, engine::furnace::Furnace)>,
     /// The chest used (lane C), while its window is open: its slots as the server last sent them.
     pub(crate) chest: Option<(Block, Vec<engine::items::Slot>)>,
     /// `chest` is a yard's store, opened by the block standing here (`ToClient::Opened`): none stands in its own cell.

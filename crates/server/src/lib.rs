@@ -613,9 +613,9 @@ pub struct Server {
     vent_phase: HashMap<(usize, usize), (u64, engine::vents::Phase)>,
     /// Each valley's flood and its phase, the same way (`run_floods`).
     flood_phase: HashMap<(usize, usize), (u64, engine::floods::Phase)>,
-    /// A sleep asked for on a bed (`/sleep`): its hours, the asker's id and the ids of the players who said yes.
-    /// It ends when the asker leaves the bed; a new /sleep replaces it.
-    sleep_vote: Option<(u32, u32, Vec<u32>)>,
+    /// The players who want to sleep (`/sleep`), by id: with the hours they asked for lying on a bed, or None for a yes to another's. The fewest hours
+    /// asked for count. Who asked is out of it on leaving the bed; with nobody left who asked, it is over.
+    sleep_vote: Vec<(u32, Option<u32>)>,
     /// A sleep agreed: the clock's tick it ends at, the hours, and the warp to go back to (`/sleep`, a time warp).
     sleeping: Option<(u64, u32, u64)>,
     /// The time warp (/timewarp): world ticks per tick, 1 is real time. A restart is back at 1.

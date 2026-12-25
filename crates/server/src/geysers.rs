@@ -3,7 +3,8 @@
 use super::*;
 
 pub(super) fn is_turbine(m: u16) -> bool {
-    m == BLOCKS.id("geyser turbine")
+    static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("geyser turbine"));
+    m == *ID
 }
 
 impl Server {

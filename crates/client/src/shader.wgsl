@@ -16,6 +16,33 @@ fn bounce_ray(o: vec3f, n: vec3f, t: vec3f, bt: vec3f, body: u32, px: vec2u) -> 
     return seen(o, d, body, px, true, 400.0);
 }
 
+// the middle of the light's texel (ADR 0108) that a pixel shows: at `uv` on a screen of `size`, its normal n, its distance d on
+// `body`, `held` in hand. The G-buffer has no texel, so it is found from the point on the body's grid and the face from the
+// normal (the sides are planes of one column through the centre, the tops spheres of one layer)
+fn texel_mid(uv: vec2f, size: vec2f, n: vec3f, d: f32, body: u32, held: bool) -> vec3f {
+    let w = g.inv_vp * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0, 1.0);
+    let vd = normalize(w.xyz / w.w);
+    let bb = g.bodies[body];
+    let gr = body_grid(bb);
+    let p0 = vd * d;
+    let tg = tx_grid_of(to_body(bb, p0), gr);
+    let nb = n * mat3x3f(bb.rot0.xyz, bb.rot1.xyz, bb.rot2.xyz);
+    let tf = tx_frame(tg.face, tg.g.xy, gr);
+    let wi = abs(dot(nb, tf.si));
+    let wj = abs(dot(nb, tf.sj));
+    let wl = abs(dot(nb, tx_point(tg.face, tg.g, gr) / length(tx_point(tg.face, tg.g, gr))));
+    var axis = 2u;
+    if (wi > wj && wi > wl) { axis = 0u; } else if (wj > wl) { axis = 1u; }
+    // a pixel's footprint there, longer on a face seen edge on (a column is about a metre: grid units)
+    let w1 = g.inv_vp * vec4f(uv.x * 2.0 - 1.0 + 2.0 / size.x, 1.0 - uv.y * 2.0, 1.0, 1.0);
+    // only a block face snaps: a slope, a plant, a model or an effect (a normal off the grid's axes) keeps its pixel's,
+    // and so does what is in hand: the world's texels would slide over it
+    var k = 0.0;
+    if (!held && max(wi, max(wj, wl)) > 0.99) { k = tx_k(TEXELS, d * length(normalize(w1.xyz / w1.w) - vd) / max(abs(dot(n, vd)), 0.25)); }
+    let gs = tx_snap(tg.g, axis, k);
+    return p0 + brot(bb, tx_point(tg.face, gs, gr) - tx_point(tg.face, tg.g, gr));
+}
+
 @compute @workgroup_size(8, 8)
 fn gi_trace(@builtin(global_invocation_id) id: vec3u) {
     let half = textureDimensions(noisy);
@@ -31,31 +58,8 @@ fn gi_trace(@builtin(global_invocation_id) id: vec3u) {
     }
     let body = gb_body(textureLoad(albedo_t, q, 0).a);
     let n = gb.xyz;
-    let uv = (vec2f(q) + 0.5) / vec2f(size);
-    let w = g.inv_vp * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0, 1.0);
-    let vd = normalize(w.xyz / w.w);
-    // the ray leaves from the middle of the texel this pixel shows, with the texel's random numbers (ADR 0108):
-    // the G-buffer has no texel, so it is found from the point on the body's grid and the face from the normal
-    // (the sides are planes of one column through the centre, the tops spheres of one layer)
-    let bb = g.bodies[body];
-    let gr = body_grid(bb);
-    let p0 = vd * gb.w;
-    let tg = tx_grid_of(to_body(bb, p0), gr);
-    let nb = n * mat3x3f(bb.rot0.xyz, bb.rot1.xyz, bb.rot2.xyz);
-    let tf = tx_frame(tg.face, tg.g.xy, gr);
-    let wi = abs(dot(nb, tf.si));
-    let wj = abs(dot(nb, tf.sj));
-    let wl = abs(dot(nb, tx_point(tg.face, tg.g, gr) / length(tx_point(tg.face, tg.g, gr))));
-    var axis = 2u;
-    if (wi > wj && wi > wl) { axis = 0u; } else if (wj > wl) { axis = 1u; }
-    // a pixel's footprint there, longer on a face seen edge on (a column is about a metre: grid units)
-    let w1 = g.inv_vp * vec4f(uv.x * 2.0 - 1.0 + 2.0 / f32(size.x), 1.0 - uv.y * 2.0, 1.0, 1.0);
-    // only a block face snaps: a slope, a plant, a model or an effect (a normal off the grid's axes) keeps its pixel's,
-    // and so does what is in hand: the world's texels would slide over it
-    var k = 0.0;
-    if ((ge.y & 1u) == 0u && max(wi, max(wj, wl)) > 0.99) { k = tx_k(TEXELS, gb.w * length(normalize(w1.xyz / w1.w) - vd) / max(abs(dot(n, vd)), 0.25)); }
-    let gs = tx_snap(tg.g, axis, k);
-    let p = p0 + brot(bb, tx_point(tg.face, gs, gr) - tx_point(tg.face, tg.g, gr));
+    // the ray leaves from the middle of the texel this pixel shows, with the texel's random numbers (ADR 0108)
+    let p = texel_mid((vec2f(q) + 0.5) / vec2f(size), vec2f(size), n, gb.w, body, (ge.y & 1u) == 1u);
     let f = g.n_lamps.y;
     // the direction from the pixel's own seed, not the texel's: a texel's pixels sharing one ray a frame left its
     // error whole over the texel, which the smoothing (it averages neighbours, all the same texel) could not take

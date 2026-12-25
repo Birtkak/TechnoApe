@@ -438,7 +438,10 @@ impl Server {
                             let p = DVec3::from_array(sv.pos);
                             // someone built there since it left: onto the open ground of that column, as the spawn
                             // (`Server::spawn`); a free place is the same point to the bit
-                            let p = if phys::blocked(&self.world, p) { phys::open_ground(&self.world, p).unwrap_or(p) } else { p };
+                            // (a world whose ground is not in yet says nothing of that: it is held there till then, `put_body`)
+                            let b = self.world.frame_at(p);
+                            let known = b >= self.world.bodies.len() || self.world.loaded(b);
+                            let p = if known && phys::blocked(&self.world, p) { phys::open_ground(&self.world, p).unwrap_or(p) } else { p };
                             c.phys = phys::Player::at(p, phys::tangent(DVec3::from_array(sv.fwd.map(f64::from)), phys::up(&self.world, p), DVec3::X));
                             (c.player.pos, c.player.fwd, c.creative, c.inv_dirty, c.water, c.vitals, c.slots, c.marks) = (p.to_array(), sv.fwd, sv.creative, true, sv.water, sv.vitals, sv.slots, sv.marks);
                             c.journal = engine::journal::JOURNAL.load(&sv.journal);

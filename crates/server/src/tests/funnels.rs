@@ -186,6 +186,23 @@ fn a_funnel_leaves_a_pod_pad_its_last() {
     assert_eq!((has(&s, at(0, 0, 0), "log"), has(&s, at(2, 0, 0), "log")), (1, 4));
 }
 
+/// A chute and a bucket elevator keep what a funnel keeps: a pod pad's last of a thing, what a request chest asks for (and that hides nothing
+/// it can give).
+#[test]
+fn a_chute_and_a_bucket_elevator_leave_what_a_funnel_leaves() {
+    let (mut s, _l) = server_with(0);
+    let put = [(0, 0, 2, "pod pad"), (0, 0, 1, "chute"), (0, 0, 0, "chest"), (4, 0, 0, "request chest"), (4, 0, 1, "bucket elevator"), (4, 0, 2, "chest")];
+    let at = stand(&mut s, (2, 3, 0), &put);
+    fill(&mut s, at(0, 0, 2), &[("log", 5)]);
+    fill(&mut s, at(4, 0, 0), &[("log", 1)]);
+    wait(&mut s, 6.0);
+    assert_eq!((has(&s, at(0, 0, 2), "log"), has(&s, at(0, 0, 0), "log")), (1, 4), "the pad's last is its standing order");
+    assert!(!s.passes(at(4, 0, 0), at(4, 0, 2)), "a request is no goods");
+    s.chests.get_mut(&key(at(4, 0, 0))).unwrap()[engine::robots::asks(BLOCKS.id("request chest"))] = Some(Stack::new(ITEMS.named("planks").unwrap(), 2));
+    assert!(s.passes(at(4, 0, 0), at(4, 0, 2)) && s.pass(at(4, 0, 0), at(4, 0, 2)));
+    assert_eq!((has(&s, at(4, 0, 2), "planks"), has(&s, at(4, 0, 2), "log")), (1, 0));
+}
+
 /// An old belt that was filled from a chest over the belt behind it is too.
 #[test]
 fn an_old_chest_over_the_belt_behind_goes_on() {

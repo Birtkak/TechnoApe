@@ -387,17 +387,35 @@ fn vs_shade(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     return o;
 }
 
-// the shadow's darkness, multiplied into the albedo only (gpu.rs `shade_pipeline`: the other targets are masked
-// off), in rings of whole ground texels (32 a metre, as ADR 0108's shadows): half the light at its middle, none
+// whether metres `at` (x the way walked, y to its left) from a footprint's middle is pressed in, foot 1 the right and 2 the left
+// (ground.rs): texels of 1/64 m, a number a row from the toes to the heel, the foot's inside in the highest of its 9 bits
+const PRINT = array<u32, 19>(0x180u, 0x1a8u, 0x1aau, 0x2u, 0xf8u, 0x1fcu, 0x1feu, 0x1feu, 0xfeu, 0x7eu, 0x3eu, 0x3eu, 0x3eu, 0x7cu, 0xfcu, 0xfcu, 0xfcu, 0xfcu, 0x78u);
+fn in_print(at: vec2f, foot: u32) -> bool {
+    let row = i32(floor(9.5 - at.x * 64.0));
+    let col = i32(floor(4.5 + select(-at.y, at.y, foot == 2u) * 64.0));
+    if (row < 0 || row > 18 || col < 0 || col > 8) { return false; }
+    var rows = PRINT;
+    return ((rows[row] >> u32(8 - col)) & 1u) == 1u;
+}
+
+// the shadow's darkness, multiplied into the albedo only (gpu.rs `shade_pipeline`; a print's into the direct light too), in rings of whole ground texels (32 a metre, as ADR 0108's shadows): half the light at its middle, none
 // at its edge
 @fragment
 fn fs_shade(i: FxOut) -> GOut {
+    var o: GOut;
+    if (i.info != 0u) {
+        if (!in_print(i.uvw.xy, i.info)) { discard; }
+        // (the direct light holds its albedo already: both, or a print in the sun is an outline)
+        o.albedo = vec4f(0.58, 0.58, 0.58, 1.0);
+        o.direct = o.albedo;
+        return o;
+    }
     let l = (floor(i.uvw.xy * 32.0) + 0.5) / 32.0;
     let r = length(l) / i.k;
     if (r >= 1.0) { discard; }
     let d = 1.0 - 0.5 * (1.0 - smoothstep(0.25, 1.0, r));
-    var o: GOut;
     o.albedo = vec4f(d, d, d, 1.0);
+    o.direct = vec4f(1.0);
     return o;
 }
 

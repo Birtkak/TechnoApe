@@ -54,7 +54,7 @@ fn blocks(s: &Server) -> usize {
     s.snapshot().edits.iter().filter(|e| BLOCKS.get(e.1).is_some_and(|d| matches!(d.name.as_str(), "ship hull" | "chest" | "ship engine" | "fuel tank") || engine::ship::is_helm(d.id))).count()
 }
 
-fn run(s: &mut Server, seconds: f64) {
+pub(super) fn run(s: &mut Server, seconds: f64) {
     for _ in 0..(seconds * TICK_HZ) as usize {
         s.tick();
     }
@@ -2699,4 +2699,140 @@ fn a_pilot_is_told_while_there_is_fuel_to_land() {
     assert!(share.is_some_and(|n| (3..40).contains(&n)));
     s.ships[0].dock = Dock::Filling;
     assert!(!last(&s));
+}
+
+/// Told to land with less in its tanks than that takes, a ship says so (it used to say only "Landing on Terra" and break up); with enough
+/// it does not, and is down whole.
+#[test]
+fn a_landing_with_too_little_fuel_is_told() {
+    for (share, short) in [(0.3, false), (0.1, true)] {
+        let (mut s, l, helm, _) = by_station("ship");
+        l.send(ToServer::Use(helm));
+        s.tick();
+        l.send(ToServer::Input(Input { jump: true, ..Default::default() }));
+        run(&mut s, 25.0);
+        l.send(ToServer::Input(Default::default()));
+        run(&mut s, 0.2);
+        let id = s.ships[0].body;
+        let b = s.world.rigid.get(id).unwrap();
+        let up = phys::up(&s.world, b.pos);
+        s.world.rigid.get_mut(id).unwrap().pos = s.world.bodies[0].centre + up * (s.world.bodies[0].radius + 2500.0);
+        s.ships[0].flight.v = DVec3::ZERO;
+        s.ships[0].flight.fuel = s.ships[0].craft.tank * share;
+        s.clients[0].creative = false;
+        s.clients[0].aired = true;
+        chat(&l);
+        l.send(ToServer::Bound(Some(0)));
+        run(&mut s, 60.0);
+        let said = chat(&l);
+        assert_eq!(said.iter().any(|t| t.contains("Too little fuel to come down softly")), short, "{share}: {said:?}");
+        assert!(said.iter().any(|t| t.contains("broke")) == short && s.ships.is_empty(), "{share}: {said:?}");
+    }
+}
+
+/// Getting up from a cockpit with nothing beside it, on top of a bare column: the pilot stands on it and rides along, low over the ground and
+/// between two worlds; with a roof on it there is no room, and the pilot stays in the seat. (It let them fall off, and flew home without them.)
+#[test]
+fn an_open_cockpit_keeps_its_pilot_aboard() {
+    let at = |z: i32| IVec3::new(0, 0, z);
+    // (low, between two worlds, and on the way up to its crossing, over where a ship can wait)
+    for roof in [false, true] {
+        for (crosses, high) in [(false, 300.0), (true, 6000.0), (false, 2000.0)] {
+            let (mut s, l) = server_with(1);
+            s.clients[0].player.name = "ann".into();
+            s.clients[0].creative = true;
+            let (_, air) = on_land(&s);
+            let b = |o: IVec3| Block { pos: air.pos + IVec3::new(0, 0, 12) + o, ..air };
+            for k in 0..81 {
+                s.world.set_block(b(IVec3::new(k % 9 - 4, k / 9 - 4, -1)), BLOCKS.id("launch pad"));
+            }
+            let parts = ["ship engine", "fuel tank", "fuel tank", "cockpit", "ship hull"];
+            for (z, n) in parts.iter().take(if roof { 5 } else { 4 }).enumerate() {
+                s.world.set_block(b(at(z as i32)), BLOCKS.id(n));
+            }
+            let helm = b(at(3));
+            s.clients[0].phys.pos = s.world.block_centre(helm);
+            s.tick();
+            l[0].send(ToServer::Use(helm));
+            s.tick();
+            assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
+            s.ships[0].launch = Default::default();
+            (s.ships[0].flew, s.ships[0].still) = (true, 0.0);
+            let (id, up) = (s.ships[0].body, phys::up(&s.world, s.clients[0].phys.pos));
+            let (c, r) = (s.world.bodies[0].centre, s.world.bodies[0].radius);
+            s.world.rigid.get_mut(id).unwrap().pos = c + up * (r + high);
+            if high == 2000.0 {
+                (s.ships[0].to, s.ships[0].flight.fuel) = (Some(1), s.ships[0].craft.tank);
+            }
+            if crosses {
+                let off = s.world.to_inertial(c + up * (r + 6000.0)) - s.world.pose(0, s.world.time).centre;
+                s.ships[0].cross = Some(ship::Crossing { from: 0, to: 0, off, gone: 5.0, all: 60.0 });
+            }
+            run(&mut s, 0.5);
+            chat(&l[0]);
+            let seat = s.ships[0].helm;
+            l[0].send(ToServer::Touch { id, at: seat.to_array() });
+            run(&mut s, 5.0);
+            let (said, c) = (chat(&l[0]), &s.clients[0]);
+            assert_eq!(c.seat.is_some(), roof, "{said:?}");
+            assert_eq!(said.iter().any(|t| t.contains("No room to get up")), roof, "{said:?}");
+            let q = s.world.rigid.get(id).unwrap().to_local(c.phys.pos) - seat.as_dvec3();
+            assert!(q.length() < 2.0, "crosses {crosses}, {high} m up: {q} from the seat");
+        }
+    }
+}
+
+/// Getting up while the ship lands, over where it would else wait, the landing goes on; and one too fast to come round again is not told to
+/// stay in orbit.
+#[test]
+fn getting_up_leaves_the_landing_on() {
+    for (landing, speed) in [(true, 0.0), (false, 5000.0)] {
+        let (mut s, l) = server_with(1);
+        let helm = built(&mut s);
+        s.tick();
+        l[0].send(ToServer::Use(helm));
+        s.tick();
+        assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
+        s.ships[0].launch = Default::default();
+        (s.ships[0].flew, s.ships[0].still) = (true, 0.0);
+        let (id, up) = (s.ships[0].body, phys::up(&s.world, s.clients[0].phys.pos));
+        s.world.rigid.get_mut(id).unwrap().pos = s.world.bodies[0].centre + up * (s.world.bodies[0].radius + 2500.0);
+        s.ships[0].flight.v = up * speed;
+        s.ships[0].landing = landing;
+        run(&mut s, 0.3);
+        chat(&l[0]);
+        let seat = s.ships[0].helm;
+        l[0].send(ToServer::Touch { id, at: seat.to_array() });
+        run(&mut s, 0.3);
+        let said = chat(&l[0]);
+        assert!(s.clients[0].seat.is_none() && s.ships[0].landing == landing, "{said:?}");
+        let line = if landing { "The ship goes on landing by itself" } else { "The ship flies on, away into space" };
+        assert!(said.iter().any(|t| t.contains(line)), "{said:?}");
+    }
+}
+
+/// Who stood in the full cabin of a fast ship as the game was saved is back in the first tick after a load, before the ship moved once: on a free place
+/// in the cabin, not through its hull, where it flew off without them.
+#[test]
+fn who_is_back_in_the_first_tick_after_a_load_is_aboard() {
+    let (mut s, _l, _tx) = super::dangers::crossing(&["ann", "bob"], 900.0);
+    (s.ships[0].cross, s.ships[0].to) = (None, None);
+    let (helm, side) = (s.ships[0].helm, if s.ships[0].flip { -1 } else { 1 });
+    let id = s.ships[0].body;
+    let full = [((-1, 1), "chair"), ((-2, 0), "sleeping pod foot 1"), ((-2, 1), "sleeping pod head 1")];
+    s.world.rigid.set_cells(id, &full.map(|((x, y), n)| (helm + IVec3::new(x, y * side, 0), BLOCKS.id(n))));
+    run(&mut s, 0.5);
+    let bytes = s.snapshot().to_bytes();
+    let (tx, rx) = channel();
+    let mut s = Server::from_save(Save::from_bytes(&bytes).unwrap(), rx);
+    let (bob, sv) = local();
+    tx.send(sv).unwrap();
+    bob.send(ToServer::hello("bob".into()));
+    bob.send(ToServer::Input(Input::default()));
+    for t in 0..40 {
+        s.tick();
+        let b = s.world.rigid.get(s.ships[0].body).unwrap();
+        let at = b.to_local(s.clients[0].phys.pos);
+        assert!(b.aboard(at) && s.ships[0].riders.contains_key("bob"), "tick {t}: at {at} of a ship of {}", b.dims);
+    }
 }

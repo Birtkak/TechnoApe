@@ -297,7 +297,7 @@ impl Unwell {
         let says = if s.fireless {
             [("You are getting cold", "Get inside, or into a suit with a charged battery"), ("You are freezing", "Get inside or into a charged suit now, or you die")]
         } else {
-            [("You are getting cold", "Stand by a fire, get indoors or wear warmer clothes"), ("You are freezing", "Get to a fire or indoors now, or you die")]
+            [("You are getting cold", "Stand right by a fire, go indoors or wear warmer clothes"), ("You are freezing", "Get to a fire or indoors now, or you die")]
         };
         step(&mut self.cold, cold, "cold", says);
         let hot = low(self.hot, -s.core, [-HOT_TOLD, -STROKE], 0.5);

@@ -467,7 +467,8 @@ two casts of one mould and input are refused. The window shows under the heat wh
 pick head: 2 copper ingot"), "Put in a mould" when ingots wait without one; the cast row of buttons, the act
 `cast:<name>` and the bot's `cast` are gone. `Furnace.choice` and `ToServer::Choose` stay unread, so saves and the
 wire keep their layout. `clay mould` is in `items::DELETED`: an old save's moulds load as empty slots (2 clay each).
-The bloomery gets its model (`data/models/bloomery.toml`, `tools/paint_clutter.py`): a clay shaft in three courses, the charcoal glowing in its throat, a tapping arch glowing on the front, a tuyere in its side; its
+The bloomery gets its model (`data/models/bloomery.toml`, `tools/box-models.py`): since 2026-12-25 in the shape of the developer's picture, a square
+stack of clay brick in six courses, the upper two drawn in, a tapping hole at its foot and an open throat of charcoal, both glowing while it burns (before: a round shaft); its
 `working` state plays fire, smoke, the furnace's sound and a light while it burns. The crucible's model redrawn: a
 round pot in six courses (foot, belly, shoulder, neck, flared rim), molten copper in its mouth, two lugs, a pouring
 lip and a blowpipe slanting into its foot. Each mould,
@@ -732,6 +733,14 @@ too (bugs/2026-11-29_15-13-57); creative's invisible V bucket tool and its key a
 tool"), so the copper bucket is the one bucket. The server's creative pour from an empty hand stays for the `pour=`
 stand runs and `run=sim`, its fluid chosen by `/fluid`; what an old save's V bucket held stays booked to its player.
 Replaces: 0217's "Survival's invisible V bucket ... creative's is unchanged"; 0020's bucket key.
+
+### The place button puts nothing down; the build hammer's key is creative's; shift-click feeds a fire logs [draft, 2026-12-25]
+The developer's reports of 2026-12-25. The place button no longer lays the thing in hand on the ground ("remove when i right click with
+items it drops them"): Q alone drops. The build hammer (H) is a creative tool: in survival its key hid the hand
+and blocked uses, which looked like a bug that came and went (the journal's key is next to it). A shift-click
+sends a thing that is both fuel and what the fire works alone (logs to charcoal, a coal lump to coke) to the work once the fire burns
+or has fuel, and to the fuel before that; charcoal goes to the fuel as before.
+Replaces: 0308's "the place button puts down as a pile only a thing that is no block, no tool, no food and no crop's seed".
 
 ### Tooltip lines in the data, the item viewer's width a setting [0234, 2026-11-26]
 A row of `data/items.toml` or `data/blocks.toml` may carry `tip = ["line", "colour: line"]`: drawn under the
@@ -2937,6 +2946,8 @@ second late at the wheel); wheels with a rigid body's contacts (they catch on ev
 Open: rovers, players and animals pass through one another; no harm from a crash; its boxes cast no traced shadow.
 
 ## No longer holds
+- The place button puts a thing that is no block, tool, food or seed down as a pile [0308]: dropped by [draft, 2026-12-25] The place button
+  puts nothing down.
 - 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0559).
 - 0556's belt that fills or empties a chest it touches by itself: a funnel does (draft, 2026-12-23).
 - 0402's conveyor load of 8 every 2 seconds, its stacks loose bodies, and 0485's and 0488's sorter looking at the bodies that

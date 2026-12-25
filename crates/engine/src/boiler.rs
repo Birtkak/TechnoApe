@@ -58,7 +58,8 @@ pub fn inlet(m: u16) -> bool {
 /// Whether `m` is a boiler pipe port before or after multiblock formation. Placed intakes are tank cells too, so a
 /// pipe can feed a boiler while it is still being built; formation replaces them with their formed inlet blocks.
 pub fn pipe_port(m: u16) -> bool {
-    inlet(m) || m == BLOCKS.id("boiler intake")
+    static INTAKE: LazyLock<u16> = LazyLock::new(|| BLOCKS.id("boiler intake"));
+    inlet(m) || m == *INTAKE
 }
 static INLETS: LazyLock<[u16; 2]> = LazyLock::new(|| [BLOCKS.id("boiler inlet"), BLOCKS.id("boiler inlet 1")]);
 

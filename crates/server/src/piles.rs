@@ -670,6 +670,14 @@ impl Server {
         // a chair (ADR 0216): sat on, from where it stood, within reach and alive
         if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.seat) {
             let seat = phys::seat_at(&self.world, at);
+            // (a ship, a berth in it and a rover hold who sits in them till they get up; from a cart one steps over)
+            if self.clients[i].seat.is_some_and(|s| !s.1.is_finite()) {
+                return;
+            }
+            if self.clients.iter().enumerate().any(|(k, c)| k != i && c.seat.is_some_and(|s| s.0.distance(seat) < 0.2)) {
+                self.clients[i].tell(Notice::new(Tone::Care, "seat", "Somebody is in it", "Take another one"));
+                return;
+            }
             let c = &mut self.clients[i];
             if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
                 // (sat again while seated: it still stands up where it stood before the first)
@@ -1259,8 +1267,8 @@ impl Server {
         }
     }
 
-    /// Client `i` puts `n` of hotbar slot `k` down in air cell `at` within `PILE_REACH` (place button on a non-block,
-    /// bugs/2026-11-26_14-45-48): laid as a pile, not retaken while it stands there (`Client::laid`, `pick_up`).
+    /// Client `i` puts `n` of hotbar slot `k` down in air cell `at` within `PILE_REACH` (no key of the client's
+    /// asks for it since 2026-12-25): laid as a pile, not retaken while it stands there (`Client::laid`, `pick_up`).
     fn put_down(&mut self, i: usize, k: usize, at: Block, n: u16) -> bool {
         let c = &self.clients[i];
         let Some(st) = c.slots.get(k).copied().flatten().filter(|st| !items::fixed(Some(*st)) && k < items::HOTBAR && n > 0 && n <= st.n) else { return false };
