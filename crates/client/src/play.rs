@@ -263,7 +263,12 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 note += if ripe { "" } else if air < c.air[0] { "Needs warmer weather to grow, " } else if air > c.air[1] { "Needs cooler weather to grow, " } else { "" };
                 note += &if ripe { "Ripe, ".to_string() } else { format!("Stage {}/{}, ", stage + 1, c.stages.len()) };
                 let seasons: Vec<&str> = engine::sky::SEASONS.iter().enumerate().filter(|(k, _)| c.seasons >> k & 1 == 1).map(|(_, s)| *s).collect();
-                note += &format!("Grows {}..{} °C, Best {}, ", c.air[0], c.air[1], seasons.join("/"));
+                note += &format!("Grows {}..{} °C, ", c.air[0], c.air[1]);
+                // (near the equator it has no seasons, so no best ones)
+                let up = w.bodies[b.body as usize].dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5);
+                if engine::farm::season(up, w.time, w.sky.year).is_some() {
+                    note += &format!("Best {}, ", seasons.join("/"));
+                }
             }
             let note = note.trim_end_matches(", ").to_string();
             // (a turned twin, a laid log, by the name of the item it was placed from)
@@ -4887,6 +4892,11 @@ mod looked_tests {
         w.set_block(at, BLOCKS.id("ripe carrot"));
         let l = looked(&w, edit::Look::Block(at), Some(21.5));
         assert_eq!(l.note, "Ripe, Grows -4..28 °C, Best spring/summer");
+        // near the equator, where the compass says "no seasons", none is named
+        let top = w.block_at(b.centre + DVec3::X * (b.height(DVec3::X) - 0.5));
+        let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
+        w.set_block(at, BLOCKS.id("young potato"));
+        assert_eq!(looked(&w, edit::Look::Block(at), Some(21.5)).note, "Stage 2/4, Grows 0..32 °C");
     }
 
     /// Snow in eighths (ADR 0189) on the block aimed at is named first, with its depth and what it lies on.

@@ -159,6 +159,40 @@ fn a_crop_grows_by_the_worlds_time_under_a_warp_that_is_no_multiple_of_a_look() 
     assert_eq!(s.world.block(at), *stages.last().unwrap(), "ripe after 10,000 s of spring");
 }
 
+/// A potato by the equator, where there are no seasons, makes two stages in two stages' time all year; one further north only one out of its
+/// seasons.
+#[test]
+fn a_crop_in_the_tropics_grows_at_full_speed_all_year() {
+    let (mut s, _links) = server_with(1);
+    let stages = ITEMS.get(ITEMS.named("potato").unwrap()).unwrap().crop.as_ref().unwrap().stages.clone();
+    let year = s.world.sky.year;
+    let body = s.world.bodies[0].clone();
+    let step = (2.0 * farm::STAGE_S * TICK_HZ) as u64;
+    let grown = |s: &mut Server, up_at: glam::DVec3, t: f64| {
+        let ground = s.world.block_at(body.centre + up_at * (body.height(up_at) - 0.5));
+        let soil = Block { pos: ground.pos + glam::IVec3::Z * 3, ..ground };
+        let at = up(soil);
+        s.world.set_block(soil, BLOCKS.id(farm::FARMLAND));
+        s.world.set_block(at, stages[0]);
+        s.world.warm_air.insert(at, 15.0);
+        s.crops.clear();
+        s.note_crops(&[(at, stages[0])]);
+        // one look, as long as two stages take
+        s.warp = step;
+        s.tick0 = (((t * TICK_HZ) as u64 / step + 1) * step).wrapping_sub(s.tick);
+        s.world.time = t;
+        s.grow(&mut Vec::new());
+        stages.iter().position(|&m| m == s.world.block(at)).unwrap()
+    };
+    let north = glam::DVec3::new(0.6, 0.0, 0.8);
+    // the middles of spring, summer, autumn and winter: two stages in the best (spring, autumn), one in the rest
+    for (q, best) in [(0, true), (1, false), (2, true), (3, false)] {
+        let t = q as f64 * year / 4.0 + 1.0;
+        assert_eq!(grown(&mut s, glam::DVec3::X, t), 2, "the equator in the north's season {q}");
+        assert_eq!(grown(&mut s, north, t), if best { 2 } else { 1 }, "the north in season {q}");
+    }
+}
+
 /// A potato planted grows a stage at a time to ripe, in its season (spring) and out of it (summer), and waits out a
 /// frost; broken ripe it gives 2 to 4 potatoes, unripe the one planted, dead nothing.
 #[test]

@@ -880,7 +880,7 @@ leaves = "stick"
 
 # Simple farming (ADR 0285; crates/engine/src/farm.rs). A crop is its own seed, as in Minecraft: food eaten, or
 # planted with the place button on farmland. `crop`: the blocks of its growth, the last ripe (`stages`), the seasons
-# it grows best in (`seasons`; half as fast in the rest) and the air it grows in, C (`air`; outside it waits).
+# it grows best in (`seasons`; half as fast in the rest, but not near the equator) and the air it grows in, C (`air`; outside it waits).
 # Wild ones lie on the ground, rarely (data/clutter.toml "wild potato" and the rest).
 [[item]]
 name = "potato"
