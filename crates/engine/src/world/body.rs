@@ -120,7 +120,13 @@ impl Body {
         fold.set_fractal_type(Some(FractalType::FBm));
         fold.set_fractal_octaves(Some(2));
         fold.set_frequency(Some(1.0));
-        let spawn = DVec3::from_array(map.spawn);
+        // (Terra's, whose maps are versions 1 to `VERSION`: a kinder start than the bake's from `KIND_START` on)
+        let t = std::time::Instant::now();
+        let kind = if self.gen >= KIND_START && map.version <= crate::bake::VERSION && !map.flat { crate::bake::start::kind(&map, self.radius) } else { None };
+        let spawn = kind.unwrap_or(DVec3::from_array(map.spawn));
+        if kind.is_some() && std::env::var_os("WORLD_LAPS").is_some() {
+            eprintln!("[world]   {}: a kind start: {:.2} s", self.name, t.elapsed().as_secs_f64());
+        }
         // each flow's cut: the noise's value over which its share of 4096 directions spread over the sphere lie
         let flow_cut = ROCKS
             .provinces

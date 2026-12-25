@@ -137,10 +137,17 @@ fn events(got: &[ToClient]) -> Vec<Event> {
     got.iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect()
 }
 
+/// Where the bake put the start, its own on a world without a map: the ground the tests that need seasons, or a place with nothing in the way, were
+/// written on. A new world's start (`bake::start`) is another.
+fn old_start(b: &engine::world::Body) -> DVec3 {
+    b.map().map_or(b.spawn, |m| DVec3::from_array(m.spawn))
+}
+
 fn on_land(s: &Server) -> (DVec3, Block) {
     let b = &s.world.bodies[0];
+    let start = old_start(b);
     let sea = b.layer_r(b.sea.unwrap());
-    let d = (10..400).map(|t| (b.spawn + DVec3::X * 0.02 * t as f64).normalize()).find(|d| b.height(*d) > sea + 1.0).unwrap();
+    let d = (10..400).map(|t| (start + DVec3::X * 0.02 * t as f64).normalize()).find(|d| b.height(*d) > sea + 1.0).unwrap();
     let k = s.world.block_at(b.centre + d * b.radius);
     let d = b.dir(k.face as usize, k.pos.x as f64 + 0.5, k.pos.y as f64 + 0.5);
     let h = b.height(d);
@@ -230,7 +237,7 @@ fn columns_near_spawn(s: &Server, r: i32) -> Vec<Col0> {
     let w = &s.world;
     let b = &w.bodies[0];
     let seed = b.baked_seed().unwrap();
-    let (f, si, sj) = b.locate(b.spawn);
+    let (f, si, sj) = b.locate(old_start(b));
     let (f, si, sj) = (f as u8, si as i32, sj as i32);
     let mut cells: Vec<(i32, i32)> = (-r..=r).flat_map(|a| (-r..=r).map(move |c| (si + a, sj + c))).collect();
     cells.sort_by_key(|&(i, j)| (i - si).pow(2) + (j - sj).pow(2));
@@ -247,7 +254,7 @@ fn columns_near_spawn(s: &Server, r: i32) -> Vec<Col0> {
             let wet = b.water_at(f, i, j).is_some_and(|w| z as f64 <= w.0);
             let any = !wet && (0..4).any(|k| pick(b, seed, f, i, j, biome, top, k, &tile.trees).is_some_and(|t| CLUTTER[t.row].gives.is_some()));
             let up = b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5);
-            let plant = plant(seed, f, i, j, biome, top, engine::clutter::part(up, 0.0, b.year) / 2, VEGETATION[2], &tile.trees).filter(|g| !wet || CLUTTER[g.row].wades);
+            let plant = plant(seed, f, i, j, biome, top, engine::clutter::season(up, 0.0, b.year), VEGETATION[2], &tile.trees).filter(|g| !wet || CLUTTER[g.row].wades);
             Some(Col0 { at, now: pickup_at(w, at, 0.0), any, plant })
         })
         .collect()

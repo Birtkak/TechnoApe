@@ -209,7 +209,7 @@ pub const LIVELY: u8 = 40;
 /// The generation of a first tin vein, bog iron and lead pocket near the start (`ore::Kind::near_since`; the developer, 2026-12-24).
 /// The ground itself is as at `LIVELY`.
 pub const CLOSE_ORES: u8 = 41;
-/// The generation of a first malachite near the start (`ore::Kind::near_since`) and a start that is never on cold hills (`start`; the developer,
+/// The generation of a first malachite near the start (`ore::Kind::near_since`) and a start chosen away from cold hills (`bake::start`; the developer,
 /// 2026-12-25). Whatever else changes the ground of a new world in the same round asks for this number too.
 pub const KIND_START: u8 = 42;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the

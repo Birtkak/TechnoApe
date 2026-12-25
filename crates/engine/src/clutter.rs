@@ -54,6 +54,8 @@ struct RawRow {
     near: Option<Near>,
     #[serde(default)]
     season: Vec<String>,
+    #[serde(default = "yes")]
+    tropics: bool,
     #[serde(default)]
     regrow: Option<String>,
     #[serde(default)]
@@ -90,6 +92,8 @@ pub struct Row {
     pub near: Option<Near>,
     /// A bit per season it is there (`SEASONS`), all four when the row names none.
     pub seasons: u8,
+    /// Whether it is there near the equator, where there are no seasons (`NO_SEASON`): all but what a season leaves behind (fallen leaves).
+    pub tropics: bool,
     /// A pick-up taken comes back the next year (absent: never, a stone).
     pub regrow: bool,
     /// And sooner, some days after it was taken, while its season lasts: the server says when (`BACK`).
@@ -116,6 +120,10 @@ pub struct Row {
     pub grounded: bool,
     /// It grows in caves, not on the ground (`grotto`).
     pub cave: Option<crate::grotto::Cave>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Reads and checks the rows: names unique, ground blocks and items that exist, at least one of what a row gives,
@@ -184,12 +192,17 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             }
             looks.push((n.clone(), m));
         }
-        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, regrow, soon, planes, looks, wades: r.wades, water: r.water, over, least, wild: r.wild, glow: r.glow, grounded: r.grounded, cave: r.cave });
+        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, tropics: r.tropics, regrow, soon, planes, looks, wades: r.wades, water: r.water, over, least, wild: r.wild, glow: r.glow, grounded: r.grounded, cave: r.cave });
     }
     Ok(out)
 }
 
 impl Row {
+    /// Whether it is there in `season` (`season`'s: 0..4, or `NO_SEASON`).
+    pub fn grows(&self, season: u8) -> bool {
+        if season == NO_SEASON { self.tropics } else { self.seasons >> season & 1 == 1 }
+    }
+
     /// A pick-up's item id and how many (None when it gives nothing, or an item name no row has).
     pub fn item(&self) -> Option<(u16, u16)> {
         self.gives.as_ref().and_then(|(n, k)| Some((crate::items::ITEMS.named(n)?, *k)))
@@ -220,13 +233,13 @@ impl Thing {
     }
 }
 
-/// Model on column (face, i, j) of a body with `seed`, `biome` and top block `ground`, in `season` (0..4): one roll
+/// Model on column (face, i, j) of a body with `seed`, `biome` and top block `ground`, in `season` (0..4, or `NO_SEASON`): one roll
 /// over the biome's pick-ups for that ground at their weights, nothing if out of season. A cell holds one row in every
 /// season, so the taken mark is the cell's and autumn leaves never hide a summer flint (review 2026-12-01). `trees`:
 /// trunks near the column. Plants roll apart (`plant`).
 #[allow(clippy::too_many_arguments)]
 pub fn pick(body: &Body, seed: u64, face: u8, i: i32, j: i32, biome: u8, ground: u16, season: u8, trees: &[(i32, i32)]) -> Option<Thing> {
-    any_season(body, seed, face, i, j, biome, ground, trees).filter(|t| CLUTTER[t.row].seasons >> season & 1 == 1)
+    any_season(body, seed, face, i, j, biome, ground, trees).filter(|t| CLUTTER[t.row].grows(season))
 }
 
 /// `pick` whatever the season: the one row the column holds over the year.
@@ -319,7 +332,7 @@ const PLANT_ROLL: u64 = 0x91a4_7000_0091;
 fn choose(h: u64, kinds: &[(Kind, f32)], i: i32, j: i32, list: &[(usize, f32)], ground: u16, season: u8, trees: &[(i32, i32)]) -> Option<Thing> {
     let rows = &*CLUTTER;
     // (a wild row is `wild`'s, never counted here)
-    let fits = |r: &Row| !r.wild && r.on.contains(&ground) && (r.kind == Kind::Pickup || r.seasons >> season & 1 == 1);
+    let fits = |r: &Row| !r.wild && r.on.contains(&ground) && (r.kind == Kind::Pickup || r.grows(season));
     let mut u = unit(h);
     let mut found = None;
     for &(k, d) in kinds {
@@ -437,10 +450,12 @@ pub fn tint(heat: f32, wet: f32, part: u8, season: f32) -> [f32; 3] {
 }
 
 /// The season (0..4, `SEASONS`) at time `t` over a point of direction `up` from its body's centre: the nearest
-/// season's middle (`sky::season_at`).
+/// season's middle (`sky::season_at`); `NO_SEASON` near the equator, where the compass says there are none.
 pub fn season(up: glam::DVec3, t: f64, year: f64) -> u8 {
-    part(up, t, year) / 2
+    if crate::sky::season_at(up, t, year).1 <= 0.0 { NO_SEASON } else { part(up, t, year) / 2 }
 }
+/// `season` where there are none: all that has a season is there all year (`Row::grows`), but what a season leaves behind.
+pub const NO_SEASON: u8 = 4;
 
 /// Where clutter would lie on level-0 column (i, j) of `tile`'s footprint (tile of face, x, y): the first layer
 /// of generated air over it, and its generated top block and biome; None under the sea
@@ -489,9 +504,11 @@ pub fn part_bits(name: &str) -> Option<u8> {
 }
 
 /// The part of the year (0..8: early spring, late spring, early summer, ..) at time `t` over direction `up`: the
-/// season's first or second half around its middle (`sky::season_at`); `season` is this halved.
+/// season's first or second half around its middle (`sky::season_at`); `season` is this halved. Early summer all year where there
+/// are no seasons, as the blocks look there.
 pub fn part(up: glam::DVec3, t: f64, year: f64) -> u8 {
-    ((crate::sky::season_at(up, t, year).0 + 0.5) * 2.0).floor().rem_euclid(8.0) as u8
+    let (phase, strength) = crate::sky::season_at(up, t, year);
+    if strength <= 0.0 { 2 } else { ((phase + 0.5) * 2.0).floor().rem_euclid(8.0) as u8 }
 }
 
 /// The year (whole years of `year`, `sky::Sky::year`) at time `t`: a regrowing pick-up taken in an earlier one is back.
@@ -523,7 +540,7 @@ pub fn pickup_at(world: &World, b: Block, t: f64) -> Option<Thing> {
 fn pickup(world: &World, b: Block, t: f64, built: bool) -> Option<Thing> {
     let c = column(world, b, built, 0.0)?;
     let s = season(c.0.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5), t, world.sky.year);
-    pick_in(&c, b).filter(|p| CLUTTER[p.row].seasons >> s & 1 == 1)
+    pick_in(&c, b).filter(|p| CLUTTER[p.row].grows(s))
 }
 
 /// A column as `column` gives it.
@@ -545,7 +562,7 @@ pub fn thing_at(world: &World, b: Block, t: f64, density: f32, built: bool, lies
     let c = column(world, b, built, WADE)?;
     let season = season(c.0.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5), t, world.sky.year);
     let any = pick_in(&c, b);
-    if let Some(p) = any.filter(|p| CLUTTER[p.row].seasons >> season & 1 == 1 && lies(b, p)) {
+    if let Some(p) = any.filter(|p| CLUTTER[p.row].grows(season) && lies(b, p)) {
         return Some(p);
     }
     let (_, seed, tile, top, biome, wet) = &c;
@@ -1001,10 +1018,11 @@ pub fn quads(body: &Body, key: Key, cells: &[u16; P * P * P], edits: &[(u32, u16
             if !(2..=CS + 1).contains(&zl) || cells[pidx(u, v, zl as usize)] != 0 || cells[pidx(u, v, zl as usize - 1)] != top {
                 continue;
             }
-            let p8 = part(body.dir(key.face as usize, i as f64 + 0.5, j as f64 + 0.5), t, body.year);
+            let up = body.dir(key.face as usize, i as f64 + 0.5, j as f64 + 0.5);
+            let (p8, season) = (part(up, t, body.year), season(up, t, body.year));
             let any = any_season(body, seed, key.face, i, j, biome, top, &tile.trees).filter(|_| !wet);
-            let model = any.filter(|p| CLUTTER[p.row].seasons >> (p8 / 2) & 1 == 1);
-            let grows = stands(plant(seed, key.face, i, j, biome, top, p8 / 2, vegetation, &tile.trees), any, wet);
+            let model = any.filter(|p| CLUTTER[p.row].grows(season));
+            let grows = stands(plant(seed, key.face, i, j, biome, top, season, vegetation, &tile.trees), any, wet);
             for t in [model, grows].into_iter().flatten() {
                 let row = &CLUTTER[t.row];
                 // (only a pick-up is ever taken: the list is not looked through for the rest)
@@ -1029,7 +1047,7 @@ pub fn quads(body: &Body, key: Key, cells: &[u16; P * P * P], edits: &[(u32, u16
                     }
                     h.get() == 1
                 };
-                let inside = || [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|&(di, dj)| has_ground(i + di, j + dj) && plant(seed, key.face, i + di, j + dj, biome, top, p8 / 2, vegetation, &tile.trees).is_some_and(|o| o.row == t.row));
+                let inside = || [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|&(di, dj)| has_ground(i + di, j + dj) && plant(seed, key.face, i + di, j + dj, biome, top, season, vegetation, &tile.trees).is_some_and(|o| o.row == t.row));
                 let alt = match still.back[t.row] {
                     Some(b) if row.kind == Kind::Plant && inside() => b,
                     _ => alts[a],
@@ -1677,6 +1695,33 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         // no fake clutter: every plant is cut for what it gives (`parse` refuses one that gives nothing)
         assert!(CLUTTER.iter().filter(|r| r.kind == Kind::Plant).all(|r| r.gives.is_some()), "a plant gives");
         assert!(CLUTTER.iter().any(|r| r.name == "wild berries"), "the berries are a pick-up");
+    }
+
+    /// Near the equator, where the compass says there are no seasons, wild plants and forage are there all year, but no leaves have
+    /// fallen; a little further out the year turns.
+    #[test]
+    fn the_tropics_have_no_seasons() {
+        let y = crate::sky::YEAR;
+        let at = |lat: f64| glam::DVec3::new(lat.to_radians().cos(), 0.0, lat.to_radians().sin());
+        let row = |n: &str| CLUTTER.iter().find(|r| r.name == n).unwrap();
+        for k in 0..32 {
+            let t = y * (k as f64 + 0.5) / 32.0;
+            for lat in [-9.0, 0.0, 9.0] {
+                assert_eq!((season(at(lat), t, y), part(at(lat), t, y)), (NO_SEASON, 2), "{lat} at {t}");
+            }
+            for lat in [-12.0, 12.0] {
+                assert_eq!(season(at(lat), t, y), part(at(lat), t, y) / 2, "{lat} at {t}");
+            }
+        }
+        for n in ["mushroom", "wild berries", "morel", "wild potato", "desert marigold", "tall grass"] {
+            assert!(row(n).grows(NO_SEASON), "{n}");
+        }
+        assert!(!row("fallen leaves").grows(NO_SEASON) && row("fallen leaves").grows(2));
+        assert_eq!(CLUTTER.iter().filter(|r| !r.tropics).count(), 1);
+        let grass = crate::blocks::BLOCKS.id("grass");
+        let b = crate::biomes::ROWS.biomes.iter().position(|b| b.name == "temperate forest").unwrap() as u8;
+        let stands = |s: u8| (0..200).flat_map(|i| (0..200).map(move |j| (i, j))).filter(|&(i, j)| plant(7, 2, i, j, b, grass, s, 1.0, &[]).is_some()).count();
+        assert!(stands(NO_SEASON) >= stands(1), "as many plants as in summer at least");
     }
 
     /// The parts of the year: eighths, early and late halves of `season`'s seasons (ADR 0091).

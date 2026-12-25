@@ -45,10 +45,12 @@ fn looks_warped(s: &mut Server, b: Block, q: u8, looks: u32, warp: f64) {
     let every = (farm::EVERY_S * TICK_HZ) as u64;
     let body = &s.world.bodies[b.body as usize];
     let d = body.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5);
-    let start = (0..8).map(|k| k as f64 * year / 8.0 + year / 16.0).find(|&t| engine::clutter::season(d, t, year) == q).unwrap();
+    // (near the equator every time is as good)
+    let is = |t: f64| [q, engine::clutter::NO_SEASON].contains(&engine::clutter::season(d, t, year));
+    let start = (0..8).map(|k| k as f64 * year / 8.0 + year / 16.0).find(|&t| is(t)).unwrap();
     // (the server's clock is tick0 + tick: tick0 moved so that sum lands on a look)
     let now = s.tick0.wrapping_add(s.tick);
-    if engine::clutter::season(d, now as f64 / TICK_HZ, year) != q {
+    if !is(now as f64 / TICK_HZ) {
         s.tick0 = (((start * TICK_HZ) as u64 / every) * every).wrapping_sub(s.tick);
     } else {
         s.tick0 = s.tick0.wrapping_add(every - now % every);
@@ -186,9 +188,10 @@ fn a_crop_in_the_tropics_grows_at_full_speed_all_year() {
     };
     let north = glam::DVec3::new(0.6, 0.0, 0.8);
     // the middles of spring, summer, autumn and winter: two stages in the best (spring, autumn), one in the rest
-    for (q, best) in [(0, true), (1, false), (2, true), (3, false)] {
+    for (q, best) in [(0u8, true), (1, false), (2, true), (3, false)] {
         let t = q as f64 * year / 4.0 + 1.0;
         assert_eq!(grown(&mut s, glam::DVec3::X, t), 2, "the equator in the north's season {q}");
+        assert_eq!(farm::season(north, t, year), Some(q), "the north has seasons");
         assert_eq!(grown(&mut s, north, t), if best { 2 } else { 1 }, "the north in season {q}");
     }
 }

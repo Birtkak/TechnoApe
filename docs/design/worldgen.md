@@ -45,7 +45,7 @@ the map lines up with chunks and seams fold as they already do.
 | 8 | Life | biome, plant cover and its starting state | temperature and rain (a Whittaker table), soil, height, distance to water |
 | 9 | Rock | rock provinces and layers down to the bottom of the crust | from plate history: see "Geology" |
 | 10 | Ore | ore bodies as counted objects, each with a place, a shape, a host rock and a tonnage | genesis rules per mineral: see "Ore" |
-| 11 | The start | the spawn | scored: gentle ground, temperate, fresh water, wood, clay and copper gravel near, tin a real walk away |
+| 11 | The start | the spawn | scored: gentle ground, temperate, fresh water, wood, clay and copper gravel near, cold and high ground not (`bake::start`), the first malachite, tin, iron and lead a short walk away |
 
 **What the bake stores** (per 8 m map cell, about 16 bytes; coarser levels as mips): height, rock province,
 soil depth and kind, mean temperature and its swing, rain and its season, water table, biome, plant cover.
