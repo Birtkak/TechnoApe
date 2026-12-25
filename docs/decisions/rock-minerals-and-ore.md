@@ -279,10 +279,10 @@ Replaces: 0138's bands (traces to rich, and their fading as a body is mined), 02
 `ore::Bearing` stays for the gravimeter.
 Open: which ores each tool is offered, and how far it hears, are first guesses for the developer to judge.
 
-### Only a hammer prospects [draft, 2026-12-25]
+### A hammer prospects, and the flint pick before there is one [draft, 2026-12-25]
 The developer, 2026-12-25: "prospecting text on the pick instead of the hammer?" A strike and its line over the hotbar are the hammer's
-alone, at 1.5 times its head's range as before (0242); a pick only digs. The first is the copper hammer, so nothing prospects in the
-Stone Age; the copper is near the spawn.
+alone, at 1.5 times its head's range as before (0242); a copper or better pick only digs. The flint pick keeps its 16 m (heard at 1,280 m):
+the first hammer is copper, and the first malachite lay 500 to 1,400 m from the start in four worlds.
 Replaces: 0138's and 0242's prospecting pick.
 
 ### The gravimeter: prospecting by mass [0511, 2026-12-17]
@@ -476,7 +476,7 @@ Locked hashes (`technoape-server report=1 seed=1 planet=6144` `made_hash`):
 - Fluorite only in limestone, inserted before diamond (the first [draft] of 2026-12-18): appended, any rock (Fluorite veins).
 - A strike answers in bands (traces, some, strong, rich, a mined body's fading) [0138], with a way as coarse as its band [0242], and past
   its range as a faint ring without a depth [0528]: replaced by 0600 Choose the ore you prospect for.
-- A pick prospects at its head's range [0138, 0242]: replaced by [draft, 2026-12-25] Only a hammer prospects.
+- A pick prospects at its head's range [0138, 0242]: replaced by [draft, 2026-12-25] A hammer prospects, and the flint pick before there is one.
 - A strike hears only the struck face's bodies; a body across the seam is not heard [0138]: replaced by 0242.
 - 0063's `made_hash` 8ecb5dadddbbf9b5 as a lock: replaced by the table above.
 - 0063's "Luna has no minerals until her own budget" and "the ledger counts the planet only": replaced by 0166.

@@ -152,7 +152,7 @@ speed = 3.0
 grade = 1
 uses = 100
 # `prospect`: how far a prospecting strike with a tool of it hears ore, metres (ADR 0138;
-# 0 or left out: it does not prospect; at most 64). The place button with a hammer on rock.
+# 0 or left out: it does not prospect; at most 64). The place button with a hammer or a flint pick on rock.
 prospect = 16
 
 [[item]]

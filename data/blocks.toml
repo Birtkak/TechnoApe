@@ -720,7 +720,7 @@ colour3 = [0.70, 0.68, 0.64]
 [[block]]
 id = 44
 name = "malachite"
-tip = ["Copper ore: one makes an ingot in a crucible", "yellow: Set any pick to Copper to find it, near the ground"]
+tip = ["Copper ore: one makes an ingot in a crucible", "yellow: Set a flint pick or any hammer to Copper to find it, near the ground"]
 density = 3800
 hardness = 6.0
 tool = "pick"
@@ -738,7 +738,7 @@ amount = 0.5
 [[block]]
 id = 45
 name = "chalcopyrite"
-tip = ["Copper ore: one makes an ingot in a crucible", "yellow: Lies deep: set any pick to Copper to find it"]
+tip = ["Copper ore: one makes an ingot in a crucible", "yellow: Lies deep: set a flint pick or any hammer to Copper to find it"]
 density = 4200
 hardness = 8.0
 tool = "pick"
@@ -756,7 +756,7 @@ amount = 0.45
 [[block]]
 id = 46
 name = "cassiterite"
-tip = ["Tin ore: one makes an ingot in a crucible", "yellow: Set any pick to Tin to find it"]
+tip = ["Tin ore: one makes an ingot in a crucible", "yellow: Set a flint pick or any hammer to Tin to find it"]
 density = 6950
 hardness = 9.0
 tool = "pick"
@@ -801,7 +801,7 @@ colour3 = [0.66, 0.34, 0.16]
 [[block]]
 id = 49
 name = "hematite"
-tip = ["Iron ore: one makes an ingot in a bloomery", "yellow: Lies deep: set any pick to Iron to find it"]
+tip = ["Iron ore: one makes an ingot in a bloomery", "yellow: Lies deep: set a flint pick or any hammer to Iron to find it"]
 density = 5260
 hardness = 9.0
 tool = "pick"
@@ -819,7 +819,7 @@ amount = 0.3
 [[block]]
 id = 50
 name = "coal"
-tip = ["Gives lumps of coal when dug", "yellow: Set any pick to Coal to find it"]
+tip = ["Gives lumps of coal when dug", "yellow: Set a flint pick or any hammer to Coal to find it"]
 density = 1350
 hardness = 4.0
 tool = "pick"
@@ -838,7 +838,7 @@ amount = 0.3
 [[block]]
 id = 51
 name = "bauxite"
-tip = ["Aluminium ore, just under the ground in mild and warm lands", "yellow: Set a bronze pick to Aluminium to find it"]
+tip = ["Aluminium ore, just under the ground in mild and warm lands", "yellow: Set a copper hammer to Aluminium to find it"]
 density = 2400
 hardness = 1.2
 tool = "shovel"
@@ -852,7 +852,7 @@ colour3 = [0.80, 0.55, 0.40]
 [[block]]
 id = 52
 name = "galena"
-tip = ["Lead ore: one makes an ingot in a crucible", "yellow: Set a copper pick to Lead to find it"]
+tip = ["Lead ore: one makes an ingot in a crucible", "yellow: Set a copper hammer to Lead to find it"]
 density = 7500
 hardness = 7.0
 tool = "pick"
@@ -870,7 +870,7 @@ amount = 0.45
 [[block]]
 id = 53
 name = "gold quartz"
-tip = ["Gold ore: a crusher makes gold nuggets and quartz of it", "yellow: Lies deep: set a copper pick to Gold to find it"]
+tip = ["Gold ore: a crusher makes gold nuggets and quartz of it", "yellow: Lies deep: set a copper hammer to Gold to find it"]
 density = 2900
 hardness = 9.0
 tool = "pick"
@@ -901,7 +901,7 @@ colour3 = [0.70, 0.68, 0.64]
 [[block]]
 id = 55
 name = "pitchblende"
-tip = ["Uranium ore, deep in old granite", "yellow: Set an iron pick to Uranium to find it"]
+tip = ["Uranium ore, deep in old granite", "yellow: Set a bronze hammer to Uranium to find it"]
 density = 7500
 hardness = 9.0
 tool = "pick"
@@ -921,7 +921,7 @@ amount = 0.35
 [[block]]
 id = 64
 name = "fluorite"
-tip = ["A purple crystal: crushed, it goes into cryolite for the aluminium smelter", "yellow: Lies deep: set a bronze pick to Fluorite to find it"]
+tip = ["A purple crystal: crushed, it goes into cryolite for the aluminium smelter", "yellow: Lies deep: set a copper hammer to Fluorite to find it"]
 density = 3180
 hardness = 6.0
 tool = "pick"
@@ -955,7 +955,7 @@ contrast = 1.3
 [[block]]
 id = 61
 name = "diamond"
-tip = ["Lies 600 to 900 m down", "yellow: Set an iron pick to Diamond to find it"]
+tip = ["Lies 600 to 900 m down", "yellow: Set a bronze hammer to Diamond to find it"]
 density = 3510
 hardness = 13.0
 tool = "pick"
