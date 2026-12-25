@@ -173,7 +173,7 @@ fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) -> 
     let h = (lines + 2) as f32 * LINE + rows.len() as f32 * 4.0 + 32.0;
     // (under the pilot's instruments, over the chat)
     let (x, mut y) = (16.0, ((p.h - h) * 0.45).max(16.0).round());
-    p.rect(x, y, w, h, [0.03, 0.04, 0.06, 0.95], 0);
+    p.rect(x, y, w, h, [0.03, 0.04, 0.06, 0.72], 0);
     p.rect(x, y, 3.0, h, foot.1, 0);
     let end = y + h;
     y += 8.0;
