@@ -153,7 +153,7 @@ const COUNT_WIDE: f32 = 140.0;
 
 /// What the checklist `v` is called: an airship's is no rocket's.
 fn title(v: &[Check]) -> &'static str {
-    if v.iter().any(|c| c.name == engine::airship::BAG) { "AIRSHIP CHECKLIST" } else { "MISSION CONTROL" }
+    if v.iter().any(|c| c.name == engine::airship::BAG || c.name == engine::airship::WHOLE) { "AIRSHIP CHECKLIST" } else { "MISSION CONTROL" }
 }
 
 /// The checklist; while it counts down only what is not all right, clear of the count in the middle (it ran under the number and hid the ship).
@@ -297,6 +297,7 @@ mod tests {
     fn an_airships_list_has_its_own_name() {
         let named = |n: &[&str]| title(&n.iter().map(|n| Check::new(*n, Go::Go, "all right")).collect::<Vec<_>>());
         assert_eq!(named(&[engine::airship::BAG, "Weight", "Fuel"]), "AIRSHIP CHECKLIST");
+        assert_eq!(named(&[engine::airship::WHOLE]), "AIRSHIP CHECKLIST", "too big to look at any further");
         assert_eq!(named(&["Hull", "Fuel"]), "MISSION CONTROL");
     }
 

@@ -138,8 +138,9 @@ impl Server {
     /// The list of the ship client `i` could not get off the ground from the cockpit at `at`, for `why`: all that is wrong with it, not only
     /// the first thing.
     pub(super) fn tell_faults(&self, i: usize, at: Block, why: &str) {
-        let mut list = vec![Check::new("Ship", Go::No, why)];
-        if engine::airship::is_wheel(self.world.block(at)) {
+        let wheel = engine::airship::is_wheel(self.world.block(at));
+        let mut list = vec![Check::new(if wheel { engine::airship::WHOLE } else { "Ship" }, Go::No, why)];
+        if wheel {
             let found = self.hull(at).map(|steps| self.airship_faults(at, &steps)).unwrap_or_default();
             // (what is wrong may be none of these: two seats, a pipe that would spill)
             list = if found.iter().any(|c| c.go == Go::No) { found } else { list.into_iter().chain(found).collect() };
