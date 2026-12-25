@@ -17,7 +17,9 @@ use std::f64::consts::{FRAC_PI_2, PI};
 use std::sync::Arc;
 mod body;
 mod heights;
+mod city;
 mod monolith;
+pub use city::{City, Mend, Stuff, BEDS, HALL, HOMES, LOT, MENDED, WORKS, WORKS_SIZE};
 pub use monolith::{Monolith, WIDE as MONOLITH_WIDE};
 pub use heights::{CEILING_RAISED, FAR_COVER, FLAT_CANOPY};
 mod ceiling;
@@ -233,6 +235,10 @@ pub fn year_of(planet_n: i32, gen: u8) -> f64 {
 /// a flat world stays flat.
 pub const FLAT: u8 = u8::MAX;
 
+/// The Indigenti's world (`city`, docs/design/indigenti-world.md "The first piece"): the flat world's ground under a ruined city, with its own
+/// two bodies (`bodies::of`) and a sky that stands still, the sun on the horizon (`sky::Sky::held`). As `FLAT` no step in the line.
+pub const CITY: u8 = u8::MAX - 1;
+
 /// The oldest generation still played (ADR 0470, the developer 2026-12-15: "yes drop older versions"): Terra's maps of
 /// versions 1 to 17 and the worlds before this generation are no longer made or read. What came in before it holds in
 /// every world. Only the grid (`CONFORMAL`, `DEEP_BODIES`) and gravity (`REAL`) still ask for less: the tests' bare
@@ -242,7 +248,7 @@ pub const OLDEST: u8 = WIDE_RIVERS;
 /// Refuses a world of a generation newer than this build's (it would generate other ground under the edits), and one
 /// older than `OLDEST` (its maps are no longer baked).
 pub fn known_generation(gen: u8) -> Result<u8, String> {
-    if gen == FLAT || (OLDEST..=GENERATION).contains(&gen) {
+    if gen == FLAT || gen == CITY || (OLDEST..=GENERATION).contains(&gen) {
         Ok(gen)
     } else if gen < OLDEST {
         Err(format!("made by an older build: generation {gen} is no longer played"))
@@ -532,6 +538,8 @@ pub struct Body {
     pub lakes: Option<(f64, u8)>,
     /// The home's tower (`monolith`), from `MONOLITH` on.
     pub monolith: Option<Monolith>,
+    /// The Indigenti's city, on the home of a `CITY` world.
+    pub city: Option<City>,
     /// Impacts too wide for blocks (ADR 0351): the ground lowered in a bowl and raised in a rim round each
     /// (`Body::add_scar`), in every height made after; and whether each is dry (`Body::scar_dry`).
     scars: std::sync::RwLock<Vec<(Scar, bool)>>,

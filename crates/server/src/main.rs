@@ -39,7 +39,7 @@ fn main() {
     if args.contains_key("report") {
         let planet = num("planet", 6144);
         let t = Instant::now();
-        let w = engine::world::World::baked_warp(planet, engine::bodies::moon_columns(planet), num("seed", 1337), 0.0, server::gen_arg(num("gen", -1), num("flat", 0)));
+        let w = engine::world::World::baked_warp(planet, engine::bodies::moon_columns(planet), num("seed", 1337), 0.0, server::gen_arg(num("gen", -1), num("flat", 0), num("city", 0)));
         eprintln!("[report] world in {:.1} s", t.elapsed().as_secs_f64());
         println!("{}", server::report::report(&w));
         return;
@@ -59,7 +59,7 @@ fn main() {
             players: get("players", 1.0) as usize,
             planet: num("planet", 1536),
             seed: num("seed", 1),
-            gen: server::gen_arg(num("gen", -1), num("flat", 1)),
+            gen: server::gen_arg(num("gen", -1), num("flat", 1), num("city", 0)),
             look: args.get("look").cloned(),
         }));
         return;
@@ -98,7 +98,7 @@ fn main() {
         None => {
             let planet = num("planet", engine::bodies::NEW_TERRA);
             // a new world of the newest generation, or `gen=`
-            Server::baked_warp(planet, num("moon", engine::bodies::moon_columns(planet)), num("seed", 1337), 0.0, server::gen_arg(num("gen", -1), num("flat", 0)), rx)
+            Server::baked_warp(planet, num("moon", engine::bodies::moon_columns(planet)), num("seed", 1337), 0.0, server::gen_arg(num("gen", -1), num("flat", 0), num("city", 0)), rx)
         }
     };
     server.autosave = (save != "0").then(|| (save.clone().into(), 30 * TICK_HZ as u64));

@@ -108,6 +108,7 @@ mod floods;
 mod voyage;
 mod tide;
 mod weight;
+mod street;
 pub use replay::*;
 
 /// Hash checkpoints in a recording: one a second.
@@ -156,8 +157,11 @@ pub enum Ev {
     AirOf { tick: u64, body: u16 },
 }
 
-/// Generation from args: `flat=1` (`world::FLAT`), else `gen=` (-1: not), else the newest. Before `world::OLDEST` (ADR 0470) or newer than this build: stops with words.
-pub fn gen_arg(gen: i32, flat: i32) -> u8 {
+/// Generation from args: `city=1` (`world::CITY`) or `flat=1` (`world::FLAT`), else `gen=` (-1: not), else the newest. Before `world::OLDEST` (ADR 0470) or newer than this build: stops with words.
+pub fn gen_arg(gen: i32, flat: i32, city: i32) -> u8 {
+    if city != 0 {
+        return engine::world::CITY;
+    }
     if flat != 0 {
         return engine::world::FLAT;
     }
@@ -959,6 +963,8 @@ pub struct Server {
     worn: BTreeMap<String, String>,
     /// A look was given or changed this tick: `ToClient::Looks` goes to everyone after it.
     looks_due: bool,
+    /// The Indigenti's city: who talks to whom, and what the first delivery has mended (`street`).
+    street: street::Street,
 }
 
 #[cfg(test)]

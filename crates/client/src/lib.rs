@@ -744,7 +744,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                         s
                     }
                     // a new world of the newest generation, or `gen=`
-                    None => Server::baked_warp(planet, moon, seed, 0.0, server::gen_arg(args.get("gen", -1), args.get("flat", 0)), accept_rx),
+                    None => Server::baked_warp(planet, moon, seed, 0.0, server::gen_arg(args.get("gen", -1), args.get("flat", 0), args.get("city", 0)), accept_rx),
                 };
                 // sea=: its sea so many metres over where it first stood, or under with a minus, from the start
                 if let Some(m) = args.0.get("sea").and_then(|m| m.parse().ok()) {

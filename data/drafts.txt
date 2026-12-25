@@ -2241,3 +2241,11 @@ data/models/orange tree sapling.png
 data/models/mango tree sapling.png
 data/models/banana plant sapling.png
 data/models/storm suit.png
+data/models/indigenti.toml
+data/models/indigenti.png
+data/models/indigenti ochre.toml
+data/models/indigenti ochre.png
+data/models/indigenti blue.toml
+data/models/indigenti blue.png
+data/models/indigenti grey.toml
+data/models/indigenti grey.png

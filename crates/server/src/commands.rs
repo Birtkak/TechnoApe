@@ -610,6 +610,7 @@ impl Server {
         let world = &self.world;
         // (the awake ones listed once: every client walked every site ever met)
         let awake: Vec<_> = herds.awake_animals(age).collect();
+        let people = self.people_seen();
         for c in &mut self.clients {
             // (the herds are Terra's: the player there, or its watch point there)
             let me = c.phys.pos;
@@ -624,6 +625,14 @@ impl Server {
                 if old.is_none_or(|o| o.act != v.act || o.call != v.call || o.hurt != v.hurt || (DVec3::from_array(o.pos) - a.p.pos).length() > 0.02) {
                     c.animals.insert(a.id, v);
                     seen.push(v);
+                }
+            }
+            for v in people.iter().filter(|v| { let p = DVec3::from_array(v.pos); on && (p - me).length() < engine::net::SEE || watch.is_some_and(|w| (p - w).length() < engine::net::SEE) }) {
+                here.insert(v.id, ());
+                let old = c.animals.get(&v.id);
+                if old.is_none_or(|o| o.act != v.act || o.fwd != v.fwd || (DVec3::from_array(o.pos) - DVec3::from_array(v.pos)).length() > 0.02) {
+                    c.animals.insert(v.id, *v);
+                    seen.push(*v);
                 }
             }
             let mut gone: Vec<u32> = c.animals.keys().copied().filter(|id| !here.contains_key(id)).collect();
@@ -957,6 +966,7 @@ impl Server {
             }
             // the flying robots: how many, where, what they wait for; `cancel` drops every block still to set or clear ([draft])
             Some("robots") => self.robots_line(w.get(1).copied().unwrap_or_default()),
+            Some("deliver") => self.deliver(w.get(1).copied()),
             Some("journal") => engine::journal::JOURNAL.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", "),
             // shortcut: until there is food and harm of more kinds, these let the overlay and the death screen be
             // tried (ADR 0040); they go to the operator role with the others
@@ -1020,6 +1030,10 @@ impl Server {
                     self.put(i, at, d.any_orthonormal_vector());
                     return format!("gone to {:.3},{:.3},{:.3} on {}", d.x, d.y, d.z, self.world.bodies[0].name);
                 }
+                // (their world is one of its own until there is a way to other stars)
+                if to == "indigenti" && !self.in_city() {
+                    return "the Indigenti's city is a world of its own for now\n  Main menu, New world, Land: Indigenti city".into();
+                }
                 if to == "sun" && !self.clients[i].creative {
                     return "the sun is creative's: there is nothing to stand on\n  /playmode creative, then /goto sun".into();
                 }
@@ -1067,6 +1081,7 @@ impl Server {
                             _ => p,
                         };
                         self.goto_off(i);
+                        let look = if self.in_city() && self.world.find(&to) == Some(0) { self.first_look(p) } else { look };
                         self.put(i, p, look);
                         format!("gone to {}", self.world.find(&to).map_or("the sun", |b| self.world.bodies[b].name.as_str()))
                     }
@@ -1706,6 +1721,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
     /// Works out once what the first to join would else wait for with everybody (some 50 ms): the seas' volumes and the journal's file.
     pub fn warm_up(&mut self) {
         self.totals();
+        self.plan_street();
         engine::journal::JOURNAL.fresh();
     }
 

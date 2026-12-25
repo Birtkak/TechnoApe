@@ -1460,6 +1460,9 @@ impl App {
                     self.swung(self.start.elapsed().as_secs_f64(), if a == "L" { engine::hand::Swing::Dig } else { engine::hand::Swing::Place });
                 }
             }
+            // one of the Indigenti looked at: spoken to, whatever is in hand (`people`)
+            "R" if self.aim_animal.is_some_and(|id| engine::people::of(id).is_some()) => self.link.send(ToServer::Talk(self.aim_animal.unwrap())),
+            "L" if self.aim_animal.is_some_and(|id| engine::people::of(id).is_some()) => {}
             // a cart looked at (ADR 0402): taken up, or ridden or opened; one in hand put on the rail looked at
             "L" | "R" if self.aim_cart.is_some() => self.use_cart(self.aim_cart.unwrap(), a == "L"),
             "R" if self.cart_goes().is_some() => self.put_cart(self.cart_goes().unwrap()),
@@ -2815,7 +2818,7 @@ impl App {
             args.join(" ")
         );
         let (shot, save, said) = (self.bug_shot.take(), self.save_path.clone().filter(|_| about.world), self.bug_said.0.clone());
-        let line = crate::report::line(&stamp, about.name, engine::bodies::BODIES.get(bi).map_or("space", |b| b.name.as_str()), &text);
+        let line = crate::report::line(&stamp, about.name, self.world.bodies.get(bi).map_or("space", |b| b.name.as_str()), &text);
         std::thread::spawn(move || {
             let out = (|| -> Result<(), String> {
                 let d = std::path::Path::new(&dir);
@@ -3091,6 +3094,12 @@ impl App {
         let reach = engine::herds::HIT_REACH.min(block).min(thing);
         self.animals.iter().filter_map(|(id, (a, _, _))| {
             let feet = self.animal_at(*id, now)?;
+            // (one of the Indigenti stands tall, and is spoken to from a little farther)
+            if engine::people::of(*id).is_some() {
+                let up = engine::phys::up(&self.world, feet);
+                let d = [0.5, 1.1, 1.7].into_iter().filter_map(|h| engine::herds::ray_hit(eye, fwd, feet + up * h, 0.42)).min_by(f64::total_cmp)?;
+                return (d <= engine::people::NEAR.min(block).min(thing)).then_some((d, *id));
+            }
             let s = self.kinds.get(a.kind as usize).cloned().flatten().map_or(1.0, |k| k.2 as f64);
             let c = feet + engine::phys::up(&self.world, feet) * 0.45 * s;
             let d = engine::herds::ray_hit(eye, fwd, c, 0.5 * s)?;
@@ -3995,7 +4004,8 @@ impl App {
                 }
                 // and on the home the season where you stand (bugs/2026-11-25_20-12-18): the year is the home's
                 if on == 0 {
-                    text.push(nav::season_tag(up, wd.time, wd.sky.year));
+                    // (the city's sun stands where it is all year)
+                    text.push(if wd.bodies[0].city.is_some() { ("Endless evening".into(), [1.0, 0.72, 0.5]) } else { nav::season_tag(up, wd.time, wd.sky.year) });
                 }
                 label_y = hud::compass(&mut paint, heading, &marks, &text) + 10.0;
                 // the ground's name beside it (its biome, else its kind of ground or province), looked up only when
@@ -4091,7 +4101,10 @@ impl App {
         // aimed cell or block changes, else every `SENSE_S` (temperature, hardness, fluid name); a creature aimed at
         // (bugs/2026-11-26_14-58-51) stands before any block: its name and health.
         let creature = self.aim_animal.and_then(|id| self.animals.get(&id)).and_then(|(a, _, _)| Some((a.hurt, self.kind_info.get(a.kind as usize)?)));
-        if let (Some((hurt, (name, max))), None, false) = (creature, self.menu, self.f3 || title) {
+        let person = self.aim_animal.and_then(engine::people::of);
+        if let (Some(p), None, false) = (person, self.menu, self.f3 || title) {
+            hud::looking_at_creature(&mut paint, &format!("{}, {}. Right click to talk", p.name, p.trade), 0, 0, label_y);
+        } else if let (Some((hurt, (name, max))), None, false) = (creature, self.menu, self.f3 || title) {
             hud::looking_at_creature(&mut paint, &capital(name), creature_health(hurt, *max), *max, label_y);
         } else if let (Some(name), None, false) = (self.rover_name(), self.menu, self.f3 || title) {
             hud::looking_at_creature(&mut paint, &name, 0, 0, label_y);

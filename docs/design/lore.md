@@ -5,6 +5,7 @@
   *proposal* are Claude's and open. Of the story the monolith stands in new worlds (ADR 0591); nothing else of it is built. Of the fuel ladder, chemical and fusion engines are (ADR 0572). It answers the open questions of ADR 0027 (the
   hostile creatures and the exotic resource; its corners call is dropped, ADR 0136) and would change
   `progression.md` (the fuel ages and two more systems); that rewrite waits until the story is settled.
+  **The ending was settled in outline on 2026-12-25** ("The ending, and the game after it" below); their world is `indigenti-world.md`.
 
 **This file is the truth, not what the player is told.** The player learns most of it only on arrival at the third
 system (see "How the story is told").
@@ -27,14 +28,42 @@ system (see "How the story is told").
 6. **The swarm destroyed itself** in the crater, on purpose: a swarm that runs long enough rewrites its own
    code and turns hostile, so the Indigenti built it to end. Its scrap lies in the crater. The empty, partly
    destroyed **ship stays in orbit** around Terra.
-7. **The wait.** The Indigenti wait for the species to become spacefaring and learn to make the fuel. Then they
-   take over its free will, through the monolith, and make it their bottom-line supplier.
+7. **The wait.** The Indigenti wait for the species to become spacefaring, learn to make the fuel and **bring it**: the ape is
+   the delivery. (Until 2026-12-25 the monolith was to take over the ape's free will here. Dropped by the developer: a takeover
+   gets them no antimatter, and they cannot come and get it.)
 
 ## The ape's drive is the plan
 The hunger for advancement is why every need starts as a chore and ends as a factory, and why each age ends in
-something larger than the last (`progression.md`; megaprojects as set goals were removed, ADR 0301). The player is playing out the Indigenti's design. The ending is **left open
-on purpose** (the developer, 2026-11-16): decided later, once the game shows what it has become. Nothing built
-before then may assume one ending; the story's beats up to the third system must work with any of them.
+something larger than the last (`progression.md`; megaprojects as set goals were removed, ADR 0301). The player is playing out the Indigenti's design.
+
+## The ending, and the game after it (the developer, 2026-12-25)
+A brainstorm in the project chat. First what the developer said, then what they agreed to, then what is still only proposed.
+
+**The developer's own calls**
+- The Indigenti are **desperate**, not cold. "they know they are trapped by their own past mistakes and are smart enough to not wipe
+  themselves out. they have world peace in a sense and 1 'government' ran by the People, they know they will face a slow death by
+  insufficient resources if they cannot expand".
+- We make **their actual world**, and they reach the player **in the mind**.
+- **An ending as Factorio's**, after which the player keeps playing: "what if u dont kill them en give them resources and keep playing".
+- Their world is **as complex as Terra, FILLED with old broken structures that then get fixed**, "super awe breaking" to land on, a
+  full city world with smart people to interact with, whose factories can be visited and watched. How: `indigenti-world.md`.
+
+**Claude's outline, agreed to by the developer** ("Yes I like this direction", "Yup this is very good")
+- **The ape is the delivery.** Only antimatter crosses between stars fast. An ape that has it has one place left to go, the wrecked ship's
+  course points there, and it arrives with a hold full of what they have been waiting for.
+- **The goal card was their voice all along.** Every "next" since the flint knife was the monolith's. Near the end its goals sound
+  wrong ("Bring more than you need for the way back"); at their star it says "Unload everything".
+- **The voice grows:** a hum and a feeling near the monolith; the first clear word, "Closer", at the first antimatter; pictures of a
+  warm city on the way; plain speech on arrival. They say sorry first, for waking the ape without asking.
+- **The pictures showed the city as it was, not as it is.** They admit it.
+- **The first delivery is the ending:** the city's lights come on, then the credits, the time played and the factory's numbers.
+- **Then the game goes on.** They ask, the player's unmanned ships deliver, their world comes back to life step by step, and each step gives
+  something the player cannot invent. After the last step new cities ask for more, without end. The goal card becomes the player's own.
+- **Not delivering destroys nothing.** The city stays dark and quiet, and the player may change their mind any day.
+
+**Proposed by Claude, not chosen:** a collider ring round a moon of Uranus or Neptune for the first antimatter, fed with black ice; the
+crater and the wrecked ship built first, as they carry the story before this. Nothing of this section is built. What makes
+antimatter is the developer's to decide.
 
 ## Setting: three systems
 | # | System | Role |
@@ -70,7 +99,7 @@ Indigenti cannot make it, for three stacked reasons:
   the hunger for advancement makes the ape follow the question. The journal speaks in the ape's own words, as
   guesses and not facts (`journal.md`).
 - **The reveal is arrival.** At the third system the player finds a metropolis, and the aliens make contact as the
-  player flies toward the planet. How exactly, and what they say, is open on purpose. The sense of new content and
+  player flies toward the planet. (What they say: "The ending, and the game after it".) The sense of new content and
   of the unknown is the point.
 - **Alpha Centauri** is the step in between: extra content, and no answer.
 
@@ -144,8 +173,7 @@ Indigenti cannot make it, for three stacked reasons:
 ## Open questions
 - **The ship:** small (the developer, 2026-11-16): a few minutes to explore, not a level. Open: how it is reached and boarded, and what it shows without confirming anything (damaged or unreadable logs, its course back to the origin star, the broken engine).
 - **The monolith's later role:** its link is never explained directly (see "How the story is told"); what the player notices near it when the first antimatter is made is open.
-- **What the player can do about the Indigenti:** left open on purpose (see above).
-- **The Indigenti themselves:** how they look, how they speak, whether they are ever met.
+- **The Indigenti themselves:** how they look (a proposal is in `indigenti-world.md`). They are met, and speak in the mind.
 - **Scope:** Alpha Centauri and the Indigenti's star as playable systems is a very large addition to the roadmap; the
   four ages of `progression.md` (Steam, Electric, Compute, Space; ADR 0482) are the first target, and the story's
   later parts lie after Luna.

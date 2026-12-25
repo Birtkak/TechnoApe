@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0048;
+pub const PROTOCOL: u32 = 0x7A_0049;
 
 impl ToServer {
     /// This build's first message.
@@ -211,8 +211,10 @@ pub enum ToServer {
     /// Something done with a blueprint ([draft], `blueprint`).
     Plan(crate::blueprint::Order),
     /// The dig button held at a star telescope aboard a ship in flight (its rigid body and the telescope's cell), or let go (`voyage`): what the
-    /// look is on of the world ahead is searched for ores. Last variant.
+    /// look is on of the world ahead is searched for ores.
     Sight(Option<(u32, [i32; 3])>),
+    /// Speaks to somebody (`people`, by the `Animal::id` they are sent as): answered by a card with what they say. Last variant.
+    Talk(u32),
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -1057,6 +1059,9 @@ pub const HELP: &[&str] = &[
     "                       jupiter (a new world's: its cloud",
     "                       tops), or sun; in creative x,y,z:",
     "                       Terra's ground over that direction",
+    "  /deliver [back]      in the Indigenti's city (New world,",
+    "                       Land): the first antimatter comes",
+    "                       (back: undone, to see it again)",
     "  /timewarp <n>        the clock n times faster (1 to 10000,",
     "                       up, down); . and , step it too",
     "  /weather <what>      clear cloudy rain storm snow, or auto",
@@ -1164,6 +1169,7 @@ pub fn complete(line: &str) -> (usize, Vec<String>) {
                 (Some("meteor"), None, 1) => &["ahead", "destroyer"],
                 (Some("meteor"), Some("ahead"), 2) => &["destroyer"],
                 (Some("goto"), None, 1) => &places,
+                (Some("deliver"), None, 1) => &["back"],
                 _ => &[],
             };
             (line.len() - rest.rsplit(' ').next().unwrap_or("").len(), words.iter().map(|w| w.to_string()).collect())
@@ -1575,7 +1581,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "start", "spawn", "goto", "timewarp", "weather", "heat", "sea", "fluid", "body", "fall", "shiphit", "shipfault", "meteor", "dust", "erupt", "quake", "ignite", "elevator", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
+        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "start", "spawn", "goto", "deliver", "timewarp", "weather", "heat", "sea", "fluid", "body", "fall", "shiphit", "shipfault", "meteor", "dust", "erupt", "quake", "ignite", "elevator", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string(), "elevator".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));

@@ -13,6 +13,10 @@ impl Body {
         }
         let r = self.layer_r(pos.z as f64 + 0.5);
         let depth = height - r;
+        if let Some(c) = self.city.filter(|_| depth < 0.0) {
+            // (as `plants_with` has it, the cell alone)
+            return c.cell(face, pos.x, pos.y, pos.z - self.first_air(height), false).block();
+        }
         if depth < 0.0 || self.gas {
             // over the ground: a plant's block, or air (a crown can hang over lower ground: `PLANT_TOP`)
             if self.baked.is_none() {
@@ -535,6 +539,20 @@ impl World {
             self.note_pole(b, was, is);
         }
     }
+    /// The lamps a city is made with (`City::lamps`) and their light: nobody placed them, so no edit lists them.
+    fn city_lights(&self) -> impl Iterator<Item = (Block, [f32; 3])> + '_ {
+        let b = &self.bodies[0];
+        let street = if b.city.is_some() { b.street() } else { 0 };
+        b.city.map(|c| c.lamps()).into_iter().flat_map(|l| l.iter()).filter_map(move |(p, m)| {
+            let b = Block { body: 0, face: City::FACE, pos: *p + IVec3::Z * street };
+            Some((b, self.light_of(b, *m))).filter(|l| l.1 != [0.0; 3])
+        })
+    }
+    /// This world, its city's own lamps lit.
+    pub(super) fn with_city_lights(mut self) -> World {
+        self.lights = self.city_lights().collect();
+        self
+    }
     /// The block rows changed under a running world (`live::apply`, ADR 0134): what `set_block` derived from
     /// them per placed block, its light and whether it is drawn as a model, is derived again.
     /// shortcut: every edit is walked on the caller's thread (about a millisecond per 50,000 edits); on a
@@ -554,6 +572,7 @@ impl World {
                 }
             }
         }
+        self.city_lights().filter(|(b, _)| self.edit(*b).is_none()).for_each(|(b, l)| _ = lights.insert(b, l));
         if lights != self.lights {
             self.lights = lights;
             self.lights_rev += 1;
@@ -586,6 +605,13 @@ impl World {
                         self.touched.insert(k);
                         self.edit_count -= 1;
                         self.lights_rev += self.lights.remove(&b).is_some() as u64;
+                        if self.bodies[b.body as usize].city.is_some() {
+                            let light = self.light_of(b, self.generated_block(b));
+                            if light != [0.0; 3] {
+                                self.lights.insert(b, light);
+                                self.lights_rev += 1;
+                            }
+                        }
                         self.models.remove(&b);
                         self.far_edit(b, old, None);
                         if old.is_some_and(crate::lines::pole) {

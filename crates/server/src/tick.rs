@@ -243,7 +243,7 @@ impl Server {
             self.clients.push(Client {
                 link,
                 player: Player { id, name: String::new(), pos: spawn.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0, hand: 0, wear: [0; 5], off: 0 },
-                phys: phys::Player::at(spawn, DVec3::X),
+                phys: phys::Player::at(spawn, self.first_look(spawn)),
                 input: None,
                 queue: VecDeque::new(),
                 acked: 0,
@@ -524,7 +524,7 @@ impl Server {
                     }
                     // (creative too: it would change the mode it leaves to. Kept: Move, for F10 and a teleport; Hand, the
                     // hotbar slot only)
-                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
+                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
                     Recv::Msg(ToServer::Edit { seq, shape, material, put }) => {
                         // Steps taken before this edit go first, so the edit falls between the same steps as predicted
                         // (ADR 0015, 0019). Ahead of the credit (below 0, to EDIT_FLOOR) steps are held back; a client
@@ -632,6 +632,7 @@ impl Server {
                     Recv::Msg(ToServer::Cart { id, take }) => self.use_cart(i, id, take),
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
+                    Recv::Msg(ToServer::Talk(id)) => self.talk(i, id),
                     Recv::Msg(ToServer::Body { seq, id, at, material }) => {
                         let ok = self.body_edit(i, id, glam::IVec3::from_array(at), material);
                         self.clients[i].done.push((seq, ok));
@@ -900,6 +901,8 @@ impl Server {
         self.world.rigid = rigid;
         self.pieces_land(&mut changed);
         self.lifts(&mut changed);
+        // (the Indigenti's street)
+        self.mend_street(&mut changed);
         // the crops grow (simple farming, ADR 0285)
         lap.mark("rigid");
         self.grow(&mut changed);
@@ -1039,6 +1042,7 @@ impl Server {
                 self.say(line);
             }
         }
+        self.people();
         self.send_animals(t);
         // the gas near the ground, and the air over lava it warms (ADR 0257)
         lap.mark("herds");
@@ -1716,6 +1720,10 @@ impl Server {
 
     /// The players the herds wake and flee from (ADR 0083): feet and motion of those on Terra, a spectator not one.
     pub(super) fn herd_players(&self) -> Vec<(DVec3, DVec3)> {
+        // (no wild herds in the Indigenti's city)
+        if self.in_city() {
+            return Vec::new();
+        }
         self.clients.iter().filter(|c| !c.spectator && self.world.frame_at(c.phys.pos) == 0).map(|c| (c.phys.pos, c.phys.vel)).collect()
     }
 

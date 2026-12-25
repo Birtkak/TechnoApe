@@ -839,6 +839,11 @@ pub fn known_bodies(n: usize, gen: u8) -> Result<(), String> {
 pub fn of(gen: u8) -> &'static [Row] {
     // the rows as they were while some moons were still hills (`Row::hills`)
     static HILLS: LazyLock<Vec<Row>> = LazyLock::new(|| BODIES.iter().map(|r| Row { bake: r.bake.clone().filter(|_| r.hills == 0), ..r.clone() }).collect());
+    // the Indigenti's planet and the wreck of the world beside it
+    static CITY: LazyLock<Vec<Row>> = LazyLock::new(|| parse(include_str!("../../../data/indigenti-bodies.toml")).unwrap_or_else(|e| panic!("data/indigenti-bodies.toml: {e}")));
+    if gen == crate::world::CITY {
+        return &CITY;
+    }
     let rows: &'static [Row] = if gen < crate::world::LANDMARKS { &HILLS } else { &BODIES };
     &rows[..rows.iter().take_while(|r| r.since <= gen).count()]
 }

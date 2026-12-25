@@ -94,6 +94,7 @@ pub mod multiblocks;
 pub mod net;
 pub mod notice;
 pub mod palette;
+pub mod people;
 pub mod phys;
 pub mod pipes;
 pub mod pods;

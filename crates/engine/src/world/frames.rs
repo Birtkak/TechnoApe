@@ -141,8 +141,9 @@ impl World {
         } else {
             sky
         };
+        let sky = if gen == CITY { sky.held() } else { sky };
         debug_assert_eq!(sky.moon_orbit.to_bits(), bodies[moon].orbit.to_bits());
-        World::bare(Arc::new(bodies), rows.to_vec(), sky, moon, lazy)
+        World::bare(Arc::new(bodies), rows.to_vec(), sky, moon, lazy).with_city_lights()
     }
     /// A world of these bodies with nothing done in it, at time 0.
     fn bare(bodies: Arc<Vec<Arc<Body>>>, rows: Vec<Row>, sky: Sky, moon: usize, lazy: Vec<Option<Lazy>>) -> World {
@@ -192,7 +193,7 @@ impl World {
     /// A new world on this one's bodies, shared, as `of_sources` made it: no edits, lights, models, water or ledger, at
     /// time 0. What another player in this process starts from (run=sim's bots).
     pub fn fresh(&self) -> World {
-        World::bare(self.bodies.clone(), self.rows.clone(), self.sky, self.moon, self.lazy.clone())
+        World::bare(self.bodies.clone(), self.rows.clone(), self.sky, self.moon, self.lazy.clone()).with_city_lights()
     }
     /// A world to read the ground round `at` from on another thread (a big crater's dig, ADR 0338): this one's
     /// bodies, shared, its clock, and its edits in the chunks within `reach` m of `at`; nothing else.
@@ -767,6 +768,7 @@ fn make_body_now(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies:
     // Every body is of the world's generation (from 4 Luna's rock field asks it); the home's grid goes down through the
     // mantle from 1, every body's with blocks from DEEP_BODIES (one too small for the deep crust gets none).
     b.gen = gen;
+    b.city = (row.home && gen == CITY).then_some(City { n });
     if row.home && gen >= 1 || gen >= DEEP_BODIES && !row.gas() {
         b = b.with_mantle();
     }

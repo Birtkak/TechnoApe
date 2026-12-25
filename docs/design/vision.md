@@ -96,6 +96,7 @@ dig into it, build factories on it, and fly up to orbit and on to its moon and t
   creatures are is open (`open-questions.md`).
 - **The story** (`lore.md`, 2026-11-16): the Indigenti's swarm binds the first ape to touch its monument;
   three systems (Sol, Alpha Centauri, the Indigenti's star) and a fuel ladder of chemical, fusion and
-  antimatter (the first two are in the game). The ending is left open on purpose; the story itself is not built or planned yet.
+  antimatter (the first two are in the game). The ending was settled in outline on 2026-12-25: the first antimatter brought to the
+  Indigenti lights their city, and after it their broken world is mended by deliveries without end (`indigenti-world.md`). Not built.
 - How fast needs drain, and what death costs (proposed in `needs.md`); how the ape carries (`items.md`).
 - Magic or wands: dropped for now, may return later.

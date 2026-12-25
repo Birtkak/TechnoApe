@@ -1,7 +1,7 @@
 """Draws the players' apes (data/models/ape <kind> <colour>.toml and .png): four kinds in five coats, true to life, painted
 boxes at 32 px a metre, palette colours only.
 
-    python tools/paint_figures.py [kind ...]      # no kind: all four
+    python tools/paint_figures.py [kind ...]      # no kind: all four, and the Indigenti (`indigenti`)
 
 An ape is a list of boxes round the middle between its feet, in pixels: x to its left, y up, z ahead. Every box belongs to one of
 the ten parts that the ape's row in data/creatures.toml moves. Same names, same pictures: the noise is seeded by the box.
@@ -363,10 +363,82 @@ def mandrill(coat):
     return a
 
 
+CLOTH = {
+    "": ((74, 26, 30), (206, 96, 80)),
+    " ochre": ((92, 60, 22), (222, 176, 92)),
+    " blue": ((28, 40, 66), (124, 158, 196)),
+    " grey": ((58, 52, 50), (186, 176, 162)),
+}
+
+
+def cloth(ramp, mend, base=4.0):
+    """Woven cloth in long folds, mended: here and there a square of another cloth, its stitches light round it."""
+    def f(face, u, v, w, h, at, seed):
+        x, y, z = at
+        a = z if face[1] == "x" else x
+        k = base + 1.5 * (noise(a / 2.1 + seed * 3.7, y / 19) - .5) * 2 + (chance(seed, face, u, v) - .5) * .6 + {"+y": 1, "-y": -2}.get(face, 0)
+        i, j = math.floor(a / 5 + .3 * seed), math.floor(y / 6)
+        if face[1] != "y" and chance("mend", i, j, seed) < .16:
+            p, q = a + 1.5 * seed - 5 * i, y - 6 * j
+            if q % 6 < 1 and math.floor(a) % 2 == 0:
+                return ramp[7]
+            return pick(mend, k)
+        if face[1] != "y" and v == h - 1:
+            k -= 1.2
+        return pick(ramp, k)
+    return f
+
+
+def indigenti(kind):
+    """One of the Indigenti (docs/design/lore.md): over two metres, thin, long in the arm and the neck, in cloth mended many times."""
+    C, S, B = between(*CLOTH[kind]), between((44, 46, 60), (206, 206, 214)), shades("copper nugget")
+    others = [k for k in CLOTH if k != kind]
+    M = between(*CLOTH[others[len(kind) % len(others)]])
+    F, D, K = cloth(C, M), cloth(between(*(tuple(int(v * .72) for v in c) for c in CLOTH[kind])), M, 3.6), {"e": P["eye r1"], "o": B[6], "s": S[4], "S": S[5], "d": S[2], "m": S[1], "h": S[6]}
+    T = skin(S, 4.4)
+    a = Ape(30, 2.9, 53, .6, 49, 5.6, 38, 16)
+    a.top = TOP.replace("A player's look", "One of the Indigenti").replace("the ape's parts for the `ape` row's walk", "the parts for the `indigenti` rows' walk")
+    # a narrow trunk, a mantle over the shoulders, a sash and a long apron before and behind
+    a.box("body", 0, 30, 0, 9, 19, 6, F)
+    a.box("body", 0, 44, 0, 13, 6, 8, D)
+    a.box("body", 0, 49, .2, 9, 3, 7, D)
+    a.box("body", 0, 33, 0, 10, 3, 7, cloth(M, C, 3.4))
+    a.box("body", 0, 20, 3.8, 6, 14, 1, F)
+    a.box("body", 0, 20, -3.8, 6, 14, 1, F)
+    a.box("body", 2.6, 28, 4.1, 2, 6, 1, cloth(M, C, 4.6))
+    a.box("body", 0, 45, 4.1, 3, 3, 1, skin(B, 4.5), marks={"+z": art([".h.", "hoh", ".h."], {"h": B[3], "o": B[7]})})
+    a.box("body", 0, 51, .4, 3, 3, 3, T)
+    # a long head under a cowl
+    a.box("head", 0, 53, .8, 6, 11, 6, T, marks={"+z": art(["SShhSS", "SShhSS", "dSSSSd", "eeSSee", "eoSSoe", "sSSSSs", "sSssSs", "sSSSSs", "ssmmss", "dSSSSd", "ddssdd"], K)})
+    a.box("head", 0, 57.6, 4, 1, 2, 1, skin(S, 5))
+    a.box("head", 0, 61.6, 0, 8, 4, 7, D)
+    a.box("head", 0, 53.6, -2.6, 8, 9, 3, D)
+    for m in (1, -1):
+        a.box("head", m * 3.7, 55, -.4, 1, 8, 5, D)
+    for s, m in SIDES:
+        x = m * 6.2
+        a.box("arm_" + s, x, 37, 0, 4, 13, 5, F)
+        a.box("fore_" + s, x, 29, 0, 4, 9, 5, D)
+        a.box("fore_" + s, x, 25, 0, 2, 5, 3, T)
+        a.box("fore_" + s, x, 26, 0, 3, 1, 4, skin(B, 4.4))
+        a.box("fore_" + s, x, 20.6, 0, 2, 5, 4, skin(S, 3.8))
+        for i in range(3):
+            a.box("fore_" + s, x, 17.4 + .3 * (i % 2), -1.3 + 1.3 * i, 1, 4, 1, skin(S, 3.8 if i % 2 else 3))
+        a.box("leg_" + s, m * 2.9, 15, 0, 5, 16, 6, F)
+        a.box("shin_" + s, m * 2.9, 8, 0, 5, 9, 6, D)
+        a.box("shin_" + s, m * 2.9, 1.4, 0, 3, 8, 3, cloth(M, C, 3))
+        a.box("shin_" + s, m * 2.9, 0, 1.2, 4, 2, 8, skin(B, 1.6))
+    return a
+
+
 KINDS = {"chimp": chimp, "gorilla": gorilla, "orangutan": orangutan, "mandrill": mandrill}
 
 if __name__ == "__main__":
-    for kind in sys.argv[1:] or KINDS:
+    for kind in sys.argv[1:] or [*KINDS, "indigenti"]:
+        if kind == "indigenti":
+            for c in CLOTH:
+                indigenti(c).save(f"indigenti{c}")
+            continue
         for coat in COATS:
             a = KINDS[kind](coat)
             a.save(f"ape {kind} {coat}")
