@@ -489,7 +489,7 @@ The developer's call ("yeah do 1": the first good copper closer in new worlds, a
 (`world::KIND_START`) the first malachite cap lies 150 to 500 m from the start (`near`, `near_since = 42`), and the start is chosen anew when a world is built
 (`bake::start::kind`, 0.05 s on the 8 km planet): the bake's own score, less the share of ground within 1 km that is colder than 10 C in the year's mean or
 120 m higher, less what lacks of rock for malachite and for lead in their rings (malachite forms in shields, belts and arcs, lead in basins: a start by the edge
-of both is best). The rings of such a world are in metres, not columns. In 12 worlds of 8 km the first malachite lay 317 to 2,084 m out, now 224 to 471 m; lead 157 to 623 m, now 127 to 605 m. The map is the
+of both is best). The rings of such a world are in metres, not columns. In 12 worlds of 8 km the first malachite lay 317 to 2,084 m out, now 213 to 467 m; lead 157 to 623 m, now 127 to 559 m. The map is the
 same one, so a world of generation 41 keeps its start, ground and ores to the bit (`same_ground::an_older_world_keeps_its_start`).
 Rejected: a new map version for the start (a second map per seed kept for older worlds); malachite in basins too (it would move every copper body); the ring alone
 (in a basin it widened to 4 km).
