@@ -1,7 +1,7 @@
 # mirror suit (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
 # a silver suit under a round sunshade, gold beneath
 colours = []
-item = 0.75
+item = 0.6
 
 [[part]]
 name = "body"

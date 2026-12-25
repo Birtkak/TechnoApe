@@ -1,7 +1,7 @@
 # space suit (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
 # a white suit, a round helmet with a gold visor, a red band on each arm, tanks on its back
 colours = []
-item = 0.8
+item = 0.6
 
 [[part]]
 name = "body"

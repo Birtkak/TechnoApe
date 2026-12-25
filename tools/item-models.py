@@ -1,4 +1,5 @@
-"""Carves the small things one carries (data/models/*.toml and .png): ore finds, ingots, plates, crushed ores, powders, cans, chips and food.
+"""Carves the things one carries (data/models/*.toml and .png): ore finds, ingots, plates, crushed ores, powders, cans, chips, food, suits and
+satellites; and the saplings, which stand in the world as blocks.
 
     python tools/item-models.py [name ...]      # draws them, adds them to data/drafts.txt; no name: every one below
 
@@ -270,7 +271,7 @@ def coal(k):
 
 
 def charcoal(k):
-    """Two burnt sticks, their rings still to be seen, grey ash on them, cracked across."""
+    """Three burnt sticks, their rings still to be seen, grey ash on them, cracked across."""
     for (x, z), long, r, turn, y in (((16, 14.4), 17, 3.1, (0, 24, 0), 0), ((17, 18.4), 13, 2.7, (0, -8, 0), 0), ((15.4, 16.2), 11, 2.3, (0, 62, 0), 5)):
         def f(px, py, pz):
             d = math.hypot(py - y - r, pz - z)
@@ -666,7 +667,7 @@ def control_board(k):
 
 
 def memory(k):
-    """A long stick of eight black chips, a row of gold contacts along its foot with one gap."""
+    """A long stick of four black chips, a row of gold contacts along its foot with one gap."""
     c = Carve(k).block((3, 0, 11), (26, 1, 9), ("board rich", 4))
     for j in range(4):
         c.block((4 + 6 * j + (j > 1), 1, 12), (5, 1, 4), ("chip rich", 3)).block((5 + 6 * j + (j > 1), 1, 13), (1, 1, 1), ("glint rich", 6))
@@ -803,12 +804,12 @@ def bread(k):
     """A round-backed loaf, brown on top and pale at the foot, three slashes in the crust, flour on it."""
     def f(x, y, z):
         if (abs(x - 16) / 12) ** 2.6 + (abs(z - 16) / 7.2) ** 2.6 + (y / 9.2) ** 2.4 < 1:
-            return ("bread", y)
+            return ("autumn", 3)
 
     c = Carve(k).fill((3, 0, 8), (29, 10, 24), f)
     c.soft = True
     for (x, y, z) in list(c.cell):
-        i = 3 + (y > 2) * -0 + (y < 2) * 2 + (c.n(x / 2.5, y / 2.5, z / 2.5) > 0.35) - (c.n(x / 3, 7, z / 3) > 0.5)
+        i = 3 + (y < 2) * 2 + (c.n(x / 2.5, y / 2.5, z / 2.5) > 0.35) - (c.n(x / 3, 7, z / 3) > 0.5)
         c.cell[x, y, z] = ("autumn", max(1, min(5, i)))
         if (x, y + 1, z) not in c.cell and y > 4:
             v = (x + (z - 16) * 0.5 - 9) % 7
@@ -1206,7 +1207,7 @@ def cobalt_chips(k):
 
 
 def penetrator(k):
-    """Two dark heavy rods with pointed ends, a yellow band round each."""
+    """Three dark heavy rods with pointed ends, a yellow band round each."""
     for z, y in ((12, 0), (20, 0), (16, 6)):
         c = Carve(k)
         c.fill((2, y, z - 4), (30, y + 8, z + 4), lambda a, b, d, z=z, y=y: (("yellow petal rich", 5) if 7 < a < 10 else ("lead pebble rich", 2)) if math.hypot(b - y - 3.5, d - z) < min(3.6, 1 + (29 - a) * 0.6) and a > 4 else None)
@@ -1232,7 +1233,7 @@ def under_oil(metal, light):
 
 
 def beads(k):
-    """A dozen heavy bright beads as they come from the arc, in a small dark dish."""
+    """Six heavy bright beads as they come from the arc, in a small dark dish."""
     c = Carve(k)
     c.drum((16, 0, 16), 10, 1, ("coal lump rich", 3)).drum((16, 1, 16), 10.8, 2, ("coal lump rich", 4)).drum((16, 1, 16), 9.6, 2, "cut")
     c.put()
@@ -1621,11 +1622,11 @@ MODELS = {
     "survey satellite": ("a gold foil box with a long boom, a red weight at its end", satellite("survey"), 0.4),
     "weather satellite": ("a drum clad in sun cells, an eye in its side and a white dish on top", satellite("weather"), 0.4),
     "power satellite": ("a gold foil box between two long wings, a copper net in front", satellite("power"), 0.35),
-    "space suit": ("a white suit, a round helmet with a gold visor, a red band on each arm, tanks on its back", space_suit, 0.8),
-    "storm suit": ("a rust red suit, a hood over a mask with two round filters", storm_suit, 0.8),
-    "hard suit": ("a titanium shell of rings with ball shoulders, one round bolted port and claws", hard_suit, 0.75),
-    "belt suit": ("a lead suit, a mantle over its shoulders and an apron, both edged yellow", belt_suit, 0.8),
-    "mirror suit": ("a silver suit under a round sunshade, gold beneath", mirror_suit, 0.75),
+    "space suit": ("a white suit, a round helmet with a gold visor, a red band on each arm, tanks on its back", space_suit, 0.6),
+    "storm suit": ("a rust red suit, a hood over a mask with two round filters", storm_suit, 0.6),
+    "hard suit": ("a titanium shell of rings with ball shoulders, one round bolted port and claws", hard_suit, 0.6),
+    "belt suit": ("a lead suit, a mantle over its shoulders and an apron, both edged yellow", belt_suit, 0.6),
+    "mirror suit": ("a silver suit under a round sunshade, gold beneath", mirror_suit, 0.6),
     **{f"{n} sapling": (what, draw, 1) for n, what, draw in (
         ("oak", "a sturdy stem under a round dark crown", tree((((16.5, 13, 16.5), (6.4, 4.6, 6)), ((13, 10.4, 18), (3.6, 2.8, 3.4)), ((20.5, 11, 14), (3.6, 2.8, 3.4))), "oak leaves rich", 3, "oak bark rich", 2, 11, 2)),
         ("broadleaf", "a stem with a high round light green crown", tree((((16.5, 15, 16.5), (5.4, 5.4, 5.4)), ((18.5, 10, 18), (2.8, 2, 2.8))), "broadleaf leaves rich", 4, "broadleaf bark rich", 3, 12)),

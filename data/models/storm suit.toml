@@ -1,7 +1,7 @@
 # storm suit (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
 # a rust red suit, a hood over a mask with two round filters
 colours = []
-item = 0.8
+item = 0.6
 
 [[part]]
 name = "body"
