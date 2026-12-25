@@ -1845,7 +1845,7 @@ impl Loading {
     pub(crate) fn join(addr: String, name: String, then: Vec<String>) -> Loading {
         Loading::start(then, "Joining the server", move || {
             engine::bake::report("connecting", 0.0);
-            let mut link: Link<ToServer, ToClient> = net::tcp(std::net::TcpStream::connect(&addr).map_err(|e| format!("{addr}: {e}"))?).map_err(|e| format!("{addr}: {e}"))?;
+            let mut link: Link<ToServer, ToClient> = net::join(std::net::TcpStream::connect(&addr).map_err(|e| format!("{addr}: {e}"))?).map_err(|e| format!("{addr}: {e}"))?;
             link.send(ToServer::hello(name));
             // (a server whose rows were reloaded sends them first, ADR 0134: the joining run takes them)
             let mut first = link.rx.recv_timeout(Duration::from_secs(10));

@@ -7,7 +7,7 @@
 extern crate engine;
 
 use bot::{parse, parse_script, Bot, Cmd};
-use engine::net::{tcp, DEFAULT_PORT};
+use engine::net::{join, DEFAULT_PORT};
 use std::collections::HashMap;
 use std::io::BufRead;
 use std::net::TcpStream;
@@ -48,7 +48,7 @@ fn main() {
                 eprintln!("[technoape-bot] connect {addr}: {e}");
                 std::process::exit(1);
             });
-            let link = tcp(stream).expect("link");
+            let link = join(stream).expect("link");
             let bot_name = if n == 1 { name.clone() } else { format!("{name}-{i}") };
             let script = script.clone();
             let rx = live.then(|| {

@@ -686,7 +686,7 @@ pub fn fetch_map(link: &mut Link<ToServer, ToClient>, body: usize, seed: i32, n:
                 }
             }
             // held no further than the link's inbound bound (`Limits::in_max`), as the link itself
-            Ok(_) if held.len() >= Limits::TCP.in_max => return Err(format!("over {} messages came while the map did", Limits::TCP.in_max)),
+            Ok(_) if held.len() >= Limits::JOIN.in_max => return Err(format!("over {} messages came while the map did", Limits::JOIN.in_max)),
             Ok(m) => held.push(m),
             Err(e) => return Err(format!("the server's map did not come: {e}")),
         }
@@ -697,7 +697,7 @@ pub fn fetch_map(link: &mut Link<ToServer, ToClient>, body: usize, seed: i32, n:
     }
     // Link bound kept: the new channel is bounded too, and its filler waits while full, so a TCP link closes as before.
     // Only that thread waits, on `link.rx`'s reader; its send fails once dropped.
-    let (tx, rx) = std::sync::mpsc::sync_channel(Limits::TCP.in_max);
+    let (tx, rx) = std::sync::mpsc::sync_channel(Limits::JOIN.in_max);
     let old = std::mem::replace(&mut link.rx, rx);
     std::thread::spawn(move || {
         for m in held {
@@ -892,6 +892,11 @@ where
     tcp_with(stream, Limits::TCP)
 }
 
+/// A player's end of a connection to a server: `tcp` that holds what comes while the game loads (`Limits::JOIN`).
+pub fn join(stream: TcpStream) -> std::io::Result<Link<ToServer, ToClient>> {
+    tcp_with(stream, Limits::JOIN)
+}
+
 /// A TCP link's times and queue bounds (tests use small ones).
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
@@ -907,11 +912,14 @@ pub struct Limits {
 }
 
 impl Limits {
-    /// The game's: a ping every 5 s and 30 s of silence; 4096 messages in (a walking client sends a few a tick
-    /// and the server takes 64 a tick; the server sends a client 20-40 a second, so a client that stops
-    /// reading for about two minutes); 128 MiB out (a join sends both maps, about 23 + 21 MB, and every edit,
+    /// The server's: a ping every 5 s and 30 s of silence; 4096 messages in (a walking client sends a few a tick
+    /// and the server takes 64 a tick); 128 MiB out (a join sends both maps, about 23 + 21 MB, and every edit,
     /// about 12 bytes each: at 1 Mbit/s the backlog stays near 60 MB).
     pub const TCP: Limits = Limits { ping: std::time::Duration::from_secs(5), silent: std::time::Duration::from_secs(30), in_max: 4096, out_max: 128 << 20 };
+    /// A player's end: 65,536 messages in. The server sends 40 a second to one player alone and some 70 to two (measured
+    /// 2026-12-25), and a game takes none from its welcome to its first frame: a first start after an update makes the graphics
+    /// pipelines anew, over a minute, and 4096 closed the link after one. This is 15 minutes; the queue itself takes under 32 MB, and what is in the messages comes on top.
+    pub const JOIN: Limits = Limits { in_max: 1 << 16, ..Limits::TCP };
 }
 
 /// `tcp` with other `Limits`.
@@ -1316,6 +1324,25 @@ mod tests {
         assert_eq!((got, end), (100, std::sync::mpsc::RecvTimeoutError::Disconnected), "the link closed at the 101st, after the 100 before it");
     }
 
+    /// A game that loads reads nothing from its welcome to its first frame, and its first start after an update makes the
+    /// graphics pipelines anew, a minute and more: ten minutes of 40 messages a second wait for it, the link still open.
+    #[test]
+    fn a_game_that_loads_long_keeps_its_link() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let client = join(TcpStream::connect(l.local_addr().unwrap()).unwrap()).unwrap();
+        let server: Link<ToClient, ToServer> = tcp(l.accept().unwrap().0).unwrap();
+        let sent = 10 * 60 * 40;
+        for k in 0..sent {
+            server.send(ToClient::Chat(k.to_string()));
+        }
+        // (all of them come while none is taken)
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        for k in 0..sent {
+            let m = client.rx.recv_timeout(std::time::Duration::from_secs(5));
+            assert!(matches!(&m, Ok(ToClient::Chat(s)) if *s == k.to_string()), "message {k} of {sent}: {m:?}");
+        }
+    }
+
     /// A peer that never reads: bytes waiting pass `out_max` and the link closes, bounding the sender's memory.
     #[test]
     fn a_peer_that_never_reads_is_dropped() {
@@ -1448,13 +1475,20 @@ mod tests {
         let _ = std::fs::remove_file(crate::bake::file(-12347, 3072));
         let (mut client, server) = local::<ToServer, ToClient>();
         let hash = map.hash;
-        for _ in 0..Limits::TCP.in_max + 1 {
+        for _ in 0..Limits::JOIN.in_max + 1 {
             server.send(ToClient::Chat("meanwhile".into()));
         }
         for p in map_pieces(&map) {
             server.send(p);
         }
         assert!(fetch_map(&mut client, 0, -12347, 3072, hash).is_err());
+    }
+
+    /// The room for `Limits::JOIN` is made at once: it stays small.
+    #[test]
+    fn the_room_for_a_loading_game_is_small() {
+        let mb = Limits::JOIN.in_max * (size_of::<ToClient>() + 8) / 1_000_000;
+        assert!(mb < 32, "{mb} MB");
     }
 
     /// A download trusts neither the piece's number nor the bytes it says there are: a piece past the count, a
