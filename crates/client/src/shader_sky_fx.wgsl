@@ -1489,7 +1489,7 @@ fn puff_seen(i: PuffOut, near: f32, till: f32) -> PuffG {
 // ---- the gas's shadows (ADR 0400) ----
 // Each billow's shadow is a box from it down the sun's light to the ground (its far side drawn, so the eye may stand in
 // it), and leaves in a target of its own the share of the sun's light that the gas lets through to what a pixel shows.
-// Then the sun's light that it stops is taken off the G-buffer's direct light once a pixel, where the sun reaches it (`fs_puff_dim`): under a
+// Then the sun's share of the G-buffer's direct light is dimmed by that once a pixel, where the sun reaches it (`fs_puff_dim`): under a
 // roof or in a cave the light is a lamp's.
 // shortcut: the water's own surface, not in the G-buffer, takes none: shade it in `fs_water` when that shows
 struct PuffShade {
@@ -1558,6 +1558,20 @@ fn fs_puff_shade(i: PuffShade) -> @location(0) f32 {
 fn vs_puff_dim(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
     return vec4f(f32(vi & 1u) * 4.0 - 1.0, f32(vi >> 1u) * 4.0 - 1.0, 0.0, 1.0);
 }
+// the lamps' light at p with no shadows, as `light_by` adds it up
+fn lamps_open(p: vec3f, n: vec3f, body: u32) -> vec3f {
+    let gc = vec3i(floor(p / LAMP_CELL)) + LAMP_G / 2;
+    if (g.n_lamps.x == 0u || any(gc < vec3i(0)) || any(gc >= vec3i(LAMP_G))) { return vec3f(0.0); }
+    let ci = u32((gc.z * LAMP_G + gc.y) * LAMP_G + gc.x);
+    var sum = vec3f(0.0);
+    for (var e = lamp_cells[ci]; e < lamp_cells[ci + 1u]; e++) {
+        let lp = lamps[lamp_cells[e]];
+        let v = lp.pos.xyz - p;
+        let d2 = dot(v, v);
+        if (u32(lp.pos.w) == body && d2 <= LAMP_R * LAMP_R) { sum += lamp_light(lp, d2) * max(dot(n, v) * inverseSqrt(d2), 0.0); }
+    }
+    return lamp_knee(sum);
+}
 @fragment
 fn fs_puff_dim(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let px = vec2i(pos.xy);
@@ -1583,7 +1597,9 @@ fn fs_puff_dim(@builtin(position) pos: vec4f) -> @location(0) vec4f {
         let m = mat3x3f(b0.rot0.xyz, b0.rot1.xyz, b0.rot2.xyz);
         seen *= cl_shadow((p - b0.ctr.xyz) * m, sd * m, g.cloud.z, g.cloud);
     }
-    // the sun's own light alone (`light_by`), as much of it as the gas holds: a torch's stays, and was dimmed with it
-    // (bugs/2026-12-25_06-46-52)
-    return vec4f(al.rgb * sun_on(body) * ray_tint * (ndl * seen * (1.0 - left)), 1.0);
+    // the sun's share of the light alone: a torch's stays, and was dimmed with it (bugs/2026-12-25_06-46-52). A share and not
+    // the sun's light taken off: what lies there has its own shade, tilt or eclipse in it, and would go under nothing
+    let sun = sun_on(body) * ray_tint * (ndl * seen);
+    let share = sun / max(sun + lamps_open(p, n, body), vec3f(1e-4));
+    return vec4f(1.0 - (1.0 - left) * share, 1.0);
 }

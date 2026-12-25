@@ -686,9 +686,7 @@ impl Gi {
             })
         });
         let dlayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(main), Some(&dbgl)], immediate_size: 0 });
-        let less = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::ReverseSubtract };
-        let less = Some(wgpu::BlendState { color: less, alpha: less });
-        let gas_dim = gas_pipe("vs_puff_dim", "fs_puff_dim", &dlayout, wgpu::ColorTargetState { format: TARGETS[0], blend: less, write_mask: wgpu::ColorWrites::COLOR }, Default::default(), None);
+        let gas_dim = gas_pipe("vs_puff_dim", "fs_puff_dim", &dlayout, wgpu::ColorTargetState { format: TARGETS[0], blend, write_mask: wgpu::ColorWrites::COLOR }, Default::default(), None);
         let fubgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("fog-up"), entries: &[texture(2, fs)] });
         let fog_up1 = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &fubgl, entries: &[wgpu::BindGroupEntry { binding: 2, resource: view(&fog_tex) }] });
         let fulayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cbgl), Some(&fubgl)], immediate_size: 0 });

@@ -886,7 +886,8 @@ pub(crate) fn on_thing(a: &str, aimed: bool, plant: bool, hand_empty: bool) -> b
 fn swings_on(last: (engine::hand::Swing, f64), kind: engine::hand::Swing, now: f64) -> bool {
     use engine::hand::Swing::{Dig, Drill, Take};
     let digs = |k| matches!(k, Dig | Drill | Take);
-    digs(last.0) && digs(kind) && (0.0..HIT_S).contains(&(now - last.1))
+    // (a little under a swing: creative's repeat is as long as one, give or take a frame)
+    digs(last.0) && digs(kind) && (0.0..0.8 * HIT_S).contains(&(now - last.1))
 }
 
 #[test]
@@ -900,7 +901,8 @@ fn a_dig_swept_over_blocks_and_plants_swings_the_arm_at_its_own_pace() {
             (last, n) = ((kind, now), n + 1);
         }
     }
-    assert!((3..=4).contains(&n), "{n} swings in a second");
+    assert!((4..=5).contains(&n), "{n} swings in a second");
+    assert!(!swings_on((Dig, 1.0), Dig, 1.0 + CREATIVE_REPEAT_S - 0.016), "creative's next block, a frame early, swings");
     assert!(!swings_on((Dig, 1.0), Place, 1.05) && !swings_on((Dig, 1.0), Strike, 1.05), "another action shows at once");
 }
 
@@ -1512,7 +1514,7 @@ impl App {
             }
             // a bucket in hand (ADR 0217): right click scoops the fluid aimed at, again every SCOOP_S while held;
             // shift and right click pours it out before the face aimed at (`bucket_press`); the server judges each.
-            // In creative too: else it fell through to being put down as a pile (bugs/2026-11-29_15-13-57)
+            // In creative too (bugs/2026-11-29_15-13-57)
             "R" if self.bucket_in_hand().is_some() => {
                 if self.bucket_once() == Some(true) {
                     self.scoop = Some(self.start.elapsed().as_secs_f64() + SCOOP_S);

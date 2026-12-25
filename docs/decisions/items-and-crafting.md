@@ -736,8 +736,8 @@ Replaces: 0217's "Survival's invisible V bucket ... creative's is unchanged"; 00
 
 ### The place button puts nothing down; the build hammer's key is creative's; shift-click feeds a fire logs [draft, 2026-12-25]
 The developer's reports of 2026-12-25. The place button no longer lays the thing in hand on the ground ("remove when i right click with
-items it drops them"): Q alone drops. The build hammer (H) is a creative tool: in survival the server refused its shapes, but the key
-still hid the hand and blocked uses, which looked like a bug that came and went (the journal's key is next to it). A shift-click
+items it drops them"): Q alone drops. The build hammer (H) is a creative tool: in survival its key hid the hand
+and blocked uses, which looked like a bug that came and went (the journal's key is next to it). A shift-click
 sends a thing that is both fuel and what the fire works alone (logs to charcoal, a coal lump to coke) to the work once the fire burns
 or has fuel, and to the fuel before that; charcoal goes to the fuel as before.
 Replaces: 0308's "the place button puts down as a pile only a thing that is no block, no tool, no food and no crop's seed".
