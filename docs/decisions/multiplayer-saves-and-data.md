@@ -323,6 +323,20 @@ older build cannot read a region save (it calls it an older world): no going bac
 also fills where nothing saves (a client, `save=0`, a soak), bounded by the chunks ever edited.
 Open: the water by region, when a world's water makes the header slow.
 
+### Rockets, satellites and drill finds are in the save itself [draft, 2026-12-25]
+The save has a part by name, `out` (`Save::out`): the bytes of `<save>.space` and of `<save>.survey`, written with
+the rest in one go. Those two files were written a moment after the save, so a server killed in between lost or
+doubled a rocket's cargo. A save with the part goes by it; one without (before 2026-12-25) goes by the files, which
+are still written, so an older build reads them as before. The version stays. The other files beside the save
+(`.herds`, `.charts`, `.atmos`, `.cuts`) hold no items on the way and stay as they are.
+
+### A player's breath, warmth and radiation dose are saved [draft, 2026-12-25]
+Leaving and joining again gave everybody a fresh breath, 37 C and no dose: a free cure. The server keeps them for who
+is away (`Server::taken_in`) and the save has them by name, the part `taken` (`Save::taken`): a player at the usual
+values is not in it, a save without the part starts everybody fresh, and what no body can be is left out. The clocks
+of the air's harms (`AirClock`) still start anew.
+Replaces: "not saved" of the breath, `vitals::Core` and `radiation::Dose`.
+
 ### Casing heat and vacuum are saved [0522, 2026-12-18]
 The developer's call (2026-12-18): a save keeps each machine's casing heat (C, a parted multiblock heart's kept heat too) and each
 vacuum pump's pressure (Pa) by cell, as `Save::cooling` (postcard `(Vec<(Block, f64)>, Vec<(Block, f64)>)`), a tail after the pole

@@ -1,6 +1,6 @@
-# A draft pitchblende pebble (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (black rounded lumps with a yellow crust).
-colours = ["pitchblende"]
+# pitchblende pebble (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# black knobs of pitchblende on yellow and green rust
+colours = []
 item = 0.4
 
 [[part]]
@@ -9,18 +9,133 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [8.5, 0.0, 10.25]
-size = [12, 6, 10]
-turn = [0.0, 25.0, 0.0]
+at = [8.008, 0.0, 12.087]
+size = [15, 2, 8]
+turn = [0, 10, 0]
+uv = [142, 0]
+
+[[part.boxes]]
+at = [12.079, 0.017, 9.906]
+size = [9, 2, 13]
+turn = [0, 10, 0]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [11.25, 4.5, 11.5]
-size = [8, 4, 6]
-turn = [0.0, 40.0, 0.0]
-uv = [0, 16]
+at = [9.778, 1.034, 14.71]
+size = [7, 2, 4]
+turn = [0, 75, 0]
+uv = [148, 15]
 
 [[part.boxes]]
-at = [17.75, 3.0, 14.75]
-size = [4, 4, 4]
-uv = [28, 16]
+at = [11.631, 1.051, 13.823]
+size = [4, 2, 7]
+turn = [0, 75, 0]
+uv = [226, 0]
+
+[[part.boxes]]
+at = [9.778, 1.068, 14.71]
+size = [7, 4, 4]
+turn = [0, 75, 0]
+uv = [78, 15]
+
+[[part.boxes]]
+at = [11.631, 1.085, 13.823]
+size = [4, 4, 7]
+turn = [0, 75, 0]
+uv = [100, 0]
+
+[[part.boxes]]
+at = [10.631, 1.102, 15.823]
+size = [6, 6, 3]
+turn = [0, 75, 0]
+uv = [0, 15]
+
+[[part.boxes]]
+at = [11.148, 1.119, 14.193]
+size = [4, 6, 6]
+turn = [0, 75, 0]
+uv = [44, 0]
+
+[[part.boxes]]
+at = [14.729, 1.136, 15.219]
+size = [7, 3, 4]
+turn = [0, 50, 0]
+uv = [100, 15]
+
+[[part.boxes]]
+at = [16.934, 1.153, 13.658]
+size = [4, 3, 7]
+turn = [0, 50, 0]
+uv = [188, 0]
+
+[[part.boxes]]
+at = [15.934, 1.17, 15.658]
+size = [6, 6, 3]
+turn = [0, 50, 0]
+uv = [18, 15]
+
+[[part.boxes]]
+at = [16.551, 1.0, 13.836]
+size = [4, 6, 6]
+turn = [0, 50, 0]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [12.371, 1.017, 11.483]
+size = [7, 2, 4]
+turn = [0, 75, 0]
+uv = [170, 15]
+
+[[part.boxes]]
+at = [14.483, 1.034, 9.629]
+size = [4, 2, 7]
+turn = [0, 75, 0]
+uv = [36, 15]
+
+[[part.boxes]]
+at = [13.0, 1.051, 11.0]
+size = [6, 5, 4]
+turn = [0, 75, 0]
+uv = [58, 15]
+
+[[part.boxes]]
+at = [14.0, 1.068, 10.0]
+size = [4, 5, 6]
+turn = [0, 75, 0]
+uv = [122, 0]
+
+[[part.boxes]]
+at = [14.112, 1.085, 11.146]
+size = [5, 7, 3]
+turn = [0, 75, 0]
+uv = [210, 0]
+
+[[part.boxes]]
+at = [13.888, 1.102, 10.854]
+size = [3, 7, 5]
+turn = [0, 75, 0]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [18.958, 1.119, 12.009]
+size = [4, 3, 3]
+turn = [0, 25, 0]
+uv = [192, 15]
+
+[[part.boxes]]
+at = [20.122, 1.136, 11.751]
+size = [3, 3, 4]
+turn = [0, 25, 0]
+uv = [122, 15]
+
+[[part.boxes]]
+at = [8.831, 1.153, 11.037]
+size = [4, 3, 2]
+turn = [0, 25, 0]
+uv = [206, 15]
+
+[[part.boxes]]
+at = [9.831, 1.17, 10.037]
+size = [2, 3, 4]
+turn = [0, 25, 0]
+uv = [136, 15]

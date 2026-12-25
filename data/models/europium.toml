@@ -1,7 +1,7 @@
-# europium (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
-# a pale soft metal bar, a rosy light on it
+# europium (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a soft pale metal under oil in a stoppered jar
 colours = []
-item = 0.4
+item = 0.44
 
 [[part]]
 name = "body"
@@ -9,11 +9,106 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [7.0, 0.0, 11.0]
-size = [18, 5, 10]
+at = [12.0, 0.0, 8.0]
+size = [8, 10, 16]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [8.2, 4.9, 12.1]
-size = [16, 2, 8]
-uv = [56, 0]
+at = [13.0, 10.0, 8.0]
+size = [6, 2, 16]
+uv = [204, 0]
+
+[[part.boxes]]
+at = [11.0, 0.0, 9.0]
+size = [1, 12, 14]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [20.0, 0.0, 9.0]
+size = [1, 12, 14]
+uv = [78, 0]
+
+[[part.boxes]]
+at = [12.0, 10.0, 9.0]
+size = [1, 2, 14]
+uv = [36, 26]
+
+[[part.boxes]]
+at = [19.0, 10.0, 9.0]
+size = [1, 2, 14]
+uv = [36, 26]
+
+[[part.boxes]]
+at = [10.0, 0.0, 10.0]
+size = [1, 12, 12]
+uv = [108, 0]
+
+[[part.boxes]]
+at = [21.0, 0.0, 10.0]
+size = [1, 12, 12]
+uv = [134, 0]
+
+[[part.boxes]]
+at = [14.0, 12.0, 10.0]
+size = [4, 3, 12]
+uv = [66, 26]
+
+[[part.boxes]]
+at = [9.0, 0.0, 11.0]
+size = [1, 12, 10]
+uv = [160, 0]
+
+[[part.boxes]]
+at = [22.0, 0.0, 11.0]
+size = [1, 12, 10]
+uv = [182, 0]
+
+[[part.boxes]]
+at = [12.0, 12.0, 11.0]
+size = [2, 3, 10]
+uv = [98, 26]
+
+[[part.boxes]]
+at = [18.0, 12.0, 11.0]
+size = [2, 3, 10]
+uv = [122, 26]
+
+[[part.boxes]]
+at = [8.0, 0.0, 12.0]
+size = [1, 10, 8]
+uv = [0, 26]
+
+[[part.boxes]]
+at = [23.0, 0.0, 12.0]
+size = [1, 10, 8]
+uv = [18, 26]
+
+[[part.boxes]]
+at = [11.0, 12.0, 12.0]
+size = [1, 3, 8]
+uv = [146, 26]
+
+[[part.boxes]]
+at = [20.0, 12.0, 12.0]
+size = [1, 3, 8]
+uv = [164, 26]
+
+[[part.boxes]]
+at = [8.0, 10.0, 13.0]
+size = [1, 2, 6]
+uv = [182, 26]
+
+[[part.boxes]]
+at = [23.0, 10.0, 13.0]
+size = [1, 2, 6]
+uv = [196, 26]
+
+[[part.boxes]]
+at = [10.0, 12.0, 14.0]
+size = [1, 3, 4]
+uv = [210, 26]
+
+[[part.boxes]]
+at = [21.0, 12.0, 14.0]
+size = [1, 3, 4]
+uv = [220, 26]

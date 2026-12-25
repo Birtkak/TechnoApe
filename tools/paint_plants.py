@@ -672,21 +672,7 @@ def tree(name):
             rnd = random.Random(zlib.crc32(f"{name}{fine}".encode()))
             hung = hang(im, tones, max(0.5, rx / shrink), max(0.5, ry / shrink), n if fine else 2, rnd, bunch if fine else 1, look == "@winter")
             hung.save(d / f"ripe {name} leaves{look}.png")
-    # its sapling, from its base's
-    b = "palm" if base == "palm" else "rubber tree" if base == "rubber" else base
-    im = Image.open(ROOT / f"data/models/{b} sapling.png").convert("RGBA")
-    out = Image.new("RGBA", im.size)
-    leaf = tinted(im, colour)
-    for y in range(im.height):
-        for x in range(im.width):
-            p = im.getpixel((x, y))
-            out.putpixel((x, y), leaf.getpixel((x, y)) if p[3] and p[1] > p[0] else p)
-    full = f"{name} {'plant' if name == 'banana' else 'palm' if name == 'date' else 'tree'} sapling"
-    out.save(ROOT / f"data/models/{full}.png")
-    text = (ROOT / f"data/models/{b} sapling.toml").read_text(encoding="utf-8")
-    body = text[text.index("colours"):]
-    (ROOT / f"data/models/{full}.toml").write_text(f"# A draft {full} (listed in data/drafts.txt), painted by tools/paint_plants.py after the {b}'s.\n{body}", encoding="utf-8", newline="\n")
-    draft(f"data/models/{full}.toml")
+    # (its sapling is drawn by tools/item-models.py)
     draft(f"data/textures/hd/{name} leaves.png")
 
 

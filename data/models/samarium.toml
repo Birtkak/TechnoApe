@@ -1,7 +1,7 @@
-# A draft samarium (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a pale silver bar).
-colours = ["iron"]
-item = 0.5
+# samarium (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a crust of long silver crystals, yellow at their tips
+colours = []
+item = 0.416
 
 [[part]]
 name = "body"
@@ -9,11 +9,122 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [8.0, 0.0, 12.0]
-size = [16, 3, 8]
+at = [13.0, 0.0, 6.0]
+size = [6, 2, 20]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [9.0, 3.0, 13.0]
-size = [14, 2, 6]
-uv = [48, 0]
+at = [11.0, 0.0, 7.0]
+size = [2, 2, 18]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [19.0, 0.0, 7.0]
+size = [2, 2, 18]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [9.0, 0.0, 8.0]
+size = [2, 2, 16]
+uv = [132, 0]
+
+[[part.boxes]]
+at = [21.0, 0.0, 8.0]
+size = [2, 2, 16]
+uv = [168, 0]
+
+[[part.boxes]]
+at = [8.0, 0.0, 9.0]
+size = [1, 2, 14]
+uv = [204, 0]
+
+[[part.boxes]]
+at = [23.0, 0.0, 9.0]
+size = [1, 2, 14]
+uv = [0, 22]
+
+[[part.boxes]]
+at = [7.0, 0.0, 11.0]
+size = [1, 2, 10]
+uv = [54, 22]
+
+[[part.boxes]]
+at = [24.0, 0.0, 11.0]
+size = [1, 2, 10]
+uv = [76, 22]
+
+[[part.boxes]]
+at = [6.0, 0.0, 13.0]
+size = [1, 2, 6]
+uv = [146, 22]
+
+[[part.boxes]]
+at = [25.0, 0.0, 13.0]
+size = [1, 2, 6]
+uv = [160, 22]
+
+[[part.boxes]]
+at = [17.86, -0.068, 15.0]
+size = [3, 11, 3]
+turn = [0.0, 0, -9.0]
+uv = [30, 22]
+
+[[part.boxes]]
+at = [11.451, -0.128, 17.84]
+size = [3, 8, 3]
+turn = [14.185, 31, 15.485]
+uv = [110, 22]
+
+[[part.boxes]]
+at = [13.909, -0.343, 9.363]
+size = [3, 5, 3]
+turn = [-32.873, 62, -2.887]
+uv = [174, 22]
+
+[[part.boxes]]
+at = [22.228, -1.368, 20.924]
+size = [3, 5, 3]
+turn = [35.715, 93, -27.376]
+uv = [174, 22]
+
+[[part.boxes]]
+at = [13.118, -0.079, 15.077]
+size = [3, 10, 3]
+turn = [-1.569, 124, 8.862]
+uv = [42, 22]
+
+[[part.boxes]]
+at = [18.769, -0.142, 13.62]
+size = [3, 7, 3]
+turn = [-11.268, 155, -17.721]
+uv = [122, 22]
+
+[[part.boxes]]
+at = [13.366, -0.59, 18.162]
+size = [3, 7, 3]
+turn = [31.867, 186, 8.574]
+uv = [122, 22]
+
+[[part.boxes]]
+at = [12.18, -0.292, 9.025]
+size = [3, 4, 3]
+turn = [-39.941, 217, 20.731]
+uv = [186, 22]
+
+[[part.boxes]]
+at = [16.438, -0.022, 15.909]
+size = [3, 9, 3]
+turn = [3.09, 248, -8.453]
+uv = [98, 22]
+
+[[part.boxes]]
+at = [9.935, -0.503, 16.098]
+size = [3, 9, 3]
+turn = [8.006, 279, 19.414]
+uv = [98, 22]
+
+[[part.boxes]]
+at = [18.74, -0.753, 9.039]
+size = [3, 6, 3]
+turn = [-29.884, 310, -13.998]
+uv = [134, 22]

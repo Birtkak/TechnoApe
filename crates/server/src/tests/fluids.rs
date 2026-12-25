@@ -221,11 +221,12 @@ fn a_bucket_takes_thin_water_and_tops_up_to_a_block() {
     assert_eq!(payload(&s), Some((full, made as u64)));
     assert_eq!(s.water_ledger(), 0);
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
-    // a full bucket /give made holds none: it scoops as an empty one would, and no bucket appears or vanishes
+    // a full bucket of creative's grid holds none: it scoops as an empty one would, and no bucket appears or vanishes
     // (the review: it was booked as an empty one used up)
     empty_hands(&mut s, 0);
-    l.send(ToServer::Chat("/give water bucket 1".into()));
-    s.tick();
+    let k = s.clients[0].hand as usize;
+    s.clients[0].slots[k] = Some(Stack::new(full, 1));
+    *s.item_made.entry(full).or_default() += 1;
     {
         let World { bodies, edits, water, time, .. } = &mut s.world;
         let g = engine::world::Solid::at(bodies, edits, *time);
@@ -370,7 +371,7 @@ fn a_copper_bucket_carries_a_block_of_water_and_refuses_lava() {
     assert!(drain(l).contains(&ToClient::Done { seq: 10, ok: true }));
     assert_eq!(hand(&s), None);
     assert_eq!(s.water_ledger(), 0, "the thrown bucket's water is booked");
-    // a full bucket holding nothing (/give, creative's grid) pours nothing and is an empty bucket again
+    // a full bucket holding nothing (creative's grid) pours nothing and is an empty bucket again
     l.send(ToServer::Creative(false));
     let k = s.clients[0].hand as usize;
     s.clients[0].slots[k] = Some(Stack::new(full, 1));
@@ -381,6 +382,14 @@ fn a_copper_bucket_carries_a_block_of_water_and_refuses_lava() {
     assert_eq!(hand(&s), Some(bucket));
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     assert_eq!(s.water_ledger(), 0);
+    // one of /give's is full, and its water is booked
+    s.clients[0].slots[k] = None;
+    *s.item_made.entry(bucket).or_default() -= 1;
+    l.send(ToServer::Chat("/give water bucket 1".into()));
+    s.tick();
+    let held = s.clients[0].slots.iter().flatten().find(|x| x.item == full).copied().unwrap();
+    assert_eq!((held.payload as i64, s.water_ledger()), (engine::liquid::U, 0));
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
 /// Creative's bucket pours lava (`/fluid lava`) on land: a client told over the wire (postcard) holds the very units

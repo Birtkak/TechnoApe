@@ -582,7 +582,7 @@ fn a_map_asked_for_a_loading_body_is_queued_and_sent_once() {
     s.tick();
     c.send(ToServer::Map(h));
     s.tick();
-    let firsts = drain(&c).into_iter().filter(|m| matches!(m, ToClient::Map { piece: 0, .. })).count();
+    let firsts = super::joining::maps(&c, 1).iter().filter(|m| m.0 == 0).count();
     assert_eq!((firsts, s.loads.maps.len()), (1, 0), "the map sent once");
     // a body this build cannot load (another map's hash): its asks are dropped
     let (tx, rx) = channel();

@@ -434,9 +434,12 @@ impl Run {
 
     /// Stands some 3 m from fire `b`: within reach of it, and out of the heat that kills in a minute or two at arm's length.
     fn beside(&mut self, b: Block) -> Res {
+        self.by(b, 2.8..4.0)
+    }
+    fn by(&mut self, b: Block, off: std::ops::Range<f64>) -> Res {
         let w = self.w();
         let far = |c: Block| w.block_centre(c).distance(w.block_centre(b));
-        let c = columns(w, w.block_centre(b), 5).into_iter().filter(|&c| open(w, c) && (2.8..4.0).contains(&far(c))).min_by(|&x, &y| {
+        let c = columns(w, w.block_centre(b), 5).into_iter().filter(|&c| open(w, c) && off.contains(&far(c))).min_by(|&x, &y| {
             let d = |c| w.block_centre(c).distance(self.b.pos);
             d(x).total_cmp(&d(y))
         });
@@ -1045,6 +1048,9 @@ impl Run {
         r
     }
     fn cared(&mut self) -> Res {
+        if self.b.vitals.0 == 0 {
+            return Err("the bot is dead".into());
+        }
         if self.b.vitals.1 <= 8 {
             self.need("berries", 5)?;
             while let Some(k) = self.slot(|i| is("berries", i)).filter(|_| self.b.vitals.1 < 19) {
@@ -1065,8 +1071,10 @@ impl Run {
         self.wait(0.3);
         self.light(b, "log")?;
         self.act(Cmd::Close);
+        // (in frost 3 m off warms nobody; a metre off holds, and the heat hurts only at half that)
+        self.by(b, 1.0..1.8)?;
         let from = self.secs();
-        while self.b.core < 368 && self.secs() - from < 600.0 {
+        while self.b.core < 368 && self.b.vitals.0 > 0 && self.secs() - from < 600.0 {
             self.long(20.0, "warming at the campfire");
         }
         self.warmed += self.secs() - from;

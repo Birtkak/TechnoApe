@@ -637,6 +637,42 @@ impl Server {
         }
     }
 
+    /// Whether player `id` lies on a bed.
+    fn lies(&self, id: u32) -> bool {
+        self.clients.iter().find(|c| c.player.id == id).and_then(|c| c.seat).is_some_and(|s| BLOCKS.get(self.world.block(self.world.block_at(s.0))).is_some_and(|d| d.lie))
+    }
+
+    /// The sleep asked for (`/sleep`), counted: how many say yes, of how many, and its hours; None with none asked for, or as it begins, once more
+    /// than half say yes. Spectators, the dead and those whose game still loads (`falls_told`) have no say. Counted every tick too, so one who
+    /// leaves or dies holds nobody up.
+    pub(super) fn count_sleep(&mut self) -> Option<(usize, usize, u32)> {
+        if self.sleep_vote.is_empty() {
+            return None;
+        }
+        let mut vote = std::mem::take(&mut self.sleep_vote);
+        let plays = |c: &Client| !c.spectator && c.vitals.dead.is_none();
+        // (who asked and has left the bed is out of it)
+        vote.retain(|v| self.clients.iter().any(|c| c.player.id == v.0 && plays(c)) && (!v.2 || self.lies(v.0)));
+        let h = vote.iter().filter(|v| v.2).map(|v| v.1).min()?;
+        // (a yes to fewer hours is none to more)
+        vote.retain(|v| v.1 >= h);
+        let of = self.clients.iter().filter(|c| plays(c) && (c.falls_told || vote.iter().any(|v| v.0 == c.player.id))).count();
+        if vote.len() * 2 <= of {
+            let n = vote.len();
+            self.sleep_vote = vote;
+            return Some((n, of, h));
+        }
+        // the hours as a time warp over SLEEP_S (the tick lands it on the hour and says so), so the crops,
+        // the snow and the air go on through the night
+        let span = (h as f64 / 24.0 * sky::DAY * TICK_HZ).round() as u64;
+        let back = self.sleeping.map_or(self.warp, |s| s.2);
+        self.sleeping = Some((self.tick0.wrapping_add(self.tick).wrapping_add(span), h, back));
+        self.warp = ((span as f64 / (SLEEP_S * TICK_HZ)).ceil() as u64).clamp(1, MAX_WARP);
+        // (to everybody: it takes the question off their screens)
+        self.say(format!("sleeping {h} hours"));
+        None
+    }
+
     /// Puts player `i` at `p` looking along `look` (in the tangent plane there), at rest.
     pub(super) fn put(&mut self, i: usize, p: DVec3, look: DVec3) {
         let c = &mut self.clients[i];
@@ -644,6 +680,10 @@ impl Server {
         (c.input, c.credit, c.was) = (None, 0, DVec3::ZERO);
         c.queue.clear();
         (c.seat, c.rides) = (None, false);
+        // (at once: another who sits down aboard this tick has all in a berth held there, `hold_berths`)
+        if c.berth.take().is_some() {
+            c.link.send(ToClient::Berth(None));
+        }
         (c.player.pos, c.player.fwd) = (p.to_array(), c.phys.fwd.as_vec3().to_array());
     }
 
@@ -801,7 +841,7 @@ impl Server {
         let w: Vec<&str> = cmd.split_whitespace().collect();
         let mode = |creative: bool| if creative { "creative" } else { "survival" };
         let block_named = |name: &str| BLOCKS.placeable().find(|d| d.name.eq_ignore_ascii_case(name));
-        let blocks = || BLOCKS.placeable().map(|d| d.name.as_str()).collect::<Vec<&str>>().join(", ");
+        let like_block = |name: &str| like_names(name, BLOCKS.placeable().map(|d| d.name.as_str()));
         let verb = w.first().map(|s| s.to_lowercase());
         // (what moves or changes the player themselves is done to them, not to the drone they work through)
         if matches!(verb.as_deref(), Some("goto" | "playmode" | "gamemode" | "start" | "stage" | "sleep" | "windmill" | "hurt" | "heal" | "feed"))
@@ -820,48 +860,44 @@ impl Server {
             Some("sign") => self.write_sign(i, cmd.trim_start().get(4..).map_or("", |t| t.strip_prefix(' ').unwrap_or(t))),
             Some("sleep") => {
                 let me = self.clients[i].player.id;
-                let lying = |s: &Server, id: u32| s.clients.iter().find(|c| c.player.id == id).and_then(|c| c.seat).is_some_and(|s0| BLOCKS.get(s.world.block(s.world.block_at(s0.0))).is_some_and(|d| d.lie));
-                let on_bed = lying(self, me);
-                // (a sleep whose asker has left the bed, or the server, is over)
-                if self.sleep_vote.as_ref().is_some_and(|v| !lying(self, v.1)) {
-                    self.sleep_vote = None;
+                let c = &self.clients[i];
+                if c.spectator || c.vitals.dead.is_some() {
+                    return "only who is alive and playing has a say in it".into();
                 }
-                match w.get(1).map(|v| v.to_lowercase()) {
-                    Some(v) if v == "yes" => match &mut self.sleep_vote {
+                let say = w.get(1).map(|v| v.to_lowercase());
+                // (another who left or died this tick may just have made it enough: told by the count)
+                let before = self.sleeping;
+                self.count_sleep();
+                if self.sleeping != before {
+                    return String::new();
+                }
+                let hours = self.sleep_vote.iter().filter(|v| v.2).map(|v| v.1).min();
+                match say.as_deref() {
+                    Some("yes") => match hours {
                         None => return "no sleep to vote on".into(),
-                        Some((_, _, yes)) if !yes.contains(&me) => yes.push(me),
-                        Some(_) => {}
+                        Some(h) => match self.sleep_vote.iter().find(|v| v.0 == me) {
+                            // (its own hours stand)
+                            Some(_) => {}
+                            None => self.sleep_vote.push((me, h, false)),
+                        },
                     },
                     Some(v) => match v.parse::<u32>() {
-                        Ok(h @ 1..=24) if on_bed => {
-                            self.sleep_vote = Some((h, me, vec![me]));
-                            if self.clients.len() > 1 {
-                                let name = &self.clients[i].player.name;
-                                self.say(format!("{} wants to sleep {h} hours: /sleep yes to agree", if name.is_empty() { "?" } else { name }));
-                            }
+                        // (while another lies waiting for a yes, this is one)
+                        Ok(h @ 1..=24) if self.lies(me) => {
+                            self.sleep_vote.retain(|v| v.0 != me);
+                            self.sleep_vote.push((me, h, true));
                         }
                         Ok(1..=24) => return "lie on a bed first (the place button on it)".into(),
                         _ => return format!("not a number of hours: {v} (1 to 24)"),
                     },
-                    None => return "usage:
-  /sleep <hours>   lying on a bed, 1 to 24
-  /sleep yes       agree to another's".into(),
+                    None => return "usage:\n  /sleep <hours>   lying on a bed, 1 to 24\n  /sleep yes       agree to another's".into(),
                 }
-                let (h, _, yes) = self.sleep_vote.clone().unwrap();
-                // (yes votes of players still here only)
-                let n = yes.iter().filter(|id| self.clients.iter().any(|c| c.player.id == **id)).count();
-                if n * 2 > self.clients.len() {
-                    self.sleep_vote = None;
-                    // the hours as a time warp over SLEEP_S (the tick lands it on the hour and says so), so the crops,
-                    // the snow and the air go on through the night
-                    let span = (h as f64 / 24.0 * sky::DAY * TICK_HZ).round() as u64;
-                    let back = self.sleeping.map_or(self.warp, |s| s.2);
-                    self.sleeping = Some((self.tick0.wrapping_add(self.tick).wrapping_add(span), h, back));
-                    self.warp = ((span as f64 / (SLEEP_S * TICK_HZ)).ceil() as u64).clamp(1, MAX_WARP);
-                    format!("sleeping {h} hours")
-                } else {
-                    format!("{n} of {} say yes; more than half must", self.clients.len())
+                let Some((n, of, h)) = self.count_sleep() else { return String::new() };
+                if say.is_some_and(|v| v != "yes") {
+                    let name = &self.clients[i].player.name;
+                    self.say(format!("{} wants to sleep {h} hours: /sleep yes to agree", if name.is_empty() { "?" } else { name }));
                 }
+                format!("{n} of {of} say yes; more than half must")
             }
             Some("time") => {
                 let now = self.tick0.wrapping_add(self.tick) as f64 / TICK_HZ;
@@ -1255,7 +1291,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let build = w.iter().skip(2).any(|s| s.eq_ignore_ascii_case("build"));
                 let name = w.iter().skip(2).find(|s| !s.eq_ignore_ascii_case("build")).copied().unwrap_or("stone");
                 let Some(d) = block_named(name) else {
-                    return format!("no block '{name}': {}", blocks());
+                    return format!("no block '{name}'{}", like_block(name));
                 };
                 if !BLOCKS.solid(d.id) {
                     return format!("{} is not solid: a body is made of solid blocks", d.name);
@@ -1428,6 +1464,10 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     let c = &mut self.clients[i];
                     c.hold.done();
                     c.entered = c.phys.pos;
+                    // (up from a chair or bed, free for another; a helm, berth and rover end their own)
+                    if c.seat.is_some_and(|s| s.1.is_finite()) {
+                        (c.seat, c.rides) = (None, false);
+                    }
                 }
                 if was && !spectator {
                     // out of it standing on the open ground (`landing`); the input is cleared here only, as a
@@ -1471,17 +1511,23 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     return format!("gave {n} {name}");
                 }
                 let Some(id) = ITEMS.named(&name) else {
-                    let what = if name.is_empty() { String::new() } else { format!("no block or item '{name}'\n") };
-                    let others: Vec<&str> = ITEMS.defs.iter().map(|d| d.name.as_str()).collect();
-                    return format!("{what}usage: /give <block or item> [count]\nblocks: {}\nitems: {}", blocks(), others.join(", "));
+                    if name.is_empty() {
+                        return "usage: /give <block or item> [count]".into();
+                    }
+                    let all = BLOCKS.placeable().map(|d| d.name.as_str()).chain(ITEMS.defs.iter().map(|d| d.name.as_str()));
+                    return format!("no block or item '{name}'{}", like_names(&name, all));
                 };
                 // a stack if no count is given; into the slots, what does not fit at the feet (ADR 0074)
                 let n = n.unwrap_or(ITEMS.stack(id) as u32).min(GIVE_MAX);
                 let c = &mut self.clients[i];
-                let over: Vec<Stack> = items::stacks(id, n).filter_map(|st| Some(Stack { n: items::give(&mut c.slots, st), ..st }).filter(|o| o.n > 0)).collect();
+                let over: Vec<Stack> = items::stacks(id, n).map(engine::starts::filled).filter_map(|st| Some(Stack { n: items::give(&mut c.slots, st), ..st }).filter(|o| o.n > 0)).collect();
                 c.inv_dirty = true;
                 let held = items::count(&c.slots, id);
                 *self.item_made.entry(id).or_default() += n as i64;
+                // (a full bucket holds its water, booked as made; an empty one would pour nothing into a pipe)
+                if let Some((engine::fluids::WATER, units, _)) = ITEMS.held_fluid(engine::starts::filled(Stack::new(id, 1))) {
+                    self.made += units * n as i64;
+                }
                 let more = if over.is_empty() { String::new() } else { format!(", {} at your feet", over.iter().map(|s| s.n as u32).sum::<u32>()) };
                 let feet = self.clients[i].phys.pos;
                 self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), over, (0, 0));
@@ -1506,8 +1552,10 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let (words, at) = if nums.len() == 4 { (&w[1..w.len() - 4], Some(nums)) } else { (&w[1..], None) };
                 let name = words.join(" ");
                 let Some(d) = block_named(&name) else {
-                    let what = if name.is_empty() { String::new() } else { format!("no block '{name}'\n") };
-                    return format!("{what}usage: /place <block> [face i j layer]\nblocks: {}", blocks());
+                    if name.is_empty() {
+                        return "usage: /place <block> [face i j layer]".into();
+                    }
+                    return format!("no block '{name}'{}", like_block(&name));
                 };
                 let world = &self.world;
                 let feet = self.clients[i].phys.pos;
@@ -1655,6 +1703,12 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
         }
     }
 
+    /// Works out once what the first to join would else wait for with everybody (some 50 ms): the seas' volumes and the journal's file.
+    pub fn warm_up(&mut self) {
+        self.totals();
+        engine::journal::JOURNAL.fresh();
+    }
+
     /// Where a new player's feet go: on the surface at the planet's +y pole, like the client's benchmark. Where
     /// something stands there now (a block placed on the spawn, a tree, a heap), on top of it: the open ground
     /// of that column (`phys::open_ground`). The spawn as made is the same point as ever, to the bit.
@@ -1668,4 +1722,32 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
     pub(super) fn clock(&self) -> f64 {
         self.tick as f64 * self.dt
     }
+}
+
+/// The end of an answer to a name that is not there: up to six of `all` like it, the nearest first. (All of them, as it
+/// was, are over a thousand names and pushed everything else out of the chat.)
+fn like_names<'a>(name: &str, all: impl Iterator<Item = &'a str>) -> String {
+    let name: String = name.to_lowercase().chars().take(40).collect();
+    // (a name typed short, or a letter or two wrong in one of its words or the whole)
+    let far = |n: &str| if n.contains(&name) { Some(0) } else { Some(letters_apart(&name, n)).filter(|k| *k <= 1 + name.chars().count() / 5) };
+    let mut near: Vec<(usize, usize, &str)> = all.filter_map(|n| Some((far(&n.to_lowercase())?, n.len(), n))).collect();
+    near.sort_unstable();
+    near.dedup();
+    let names: Vec<&str> = near.iter().take(6).map(|n| n.2).collect();
+    if names.is_empty() { ": no name is like it".into() } else { format!(". Like it: {}", names.join(", ")) }
+}
+
+/// How many letters to add, drop or change to make `b` of `a`.
+fn letters_apart(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.chars().enumerate() {
+        let mut before = row[0];
+        row[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let here = (before + usize::from(x != *y)).min(row[j] + 1).min(row[j + 1] + 1);
+            before = std::mem::replace(&mut row[j + 1], here);
+        }
+    }
+    row[b.len()]
 }

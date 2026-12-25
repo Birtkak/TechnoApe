@@ -2056,9 +2056,23 @@ conveyor's load of 8 every 2 seconds (0402) and the sorter's look at bodies that
 Alternatives rejected: one list a run (`networks.md`: cheaper for a full line, but every edit splits or joins lists); a shaft of bigger
 stacks (more items a body, still bodies). Open: belts up a slope, underground belts (faster belts: the fast conveyor, draft, 2026-12-24).
 
+### Assemblers are slow and big parts dear [draft, 2026-12-25]
+The developer, asked whether assemblers should be much slower and big parts cost more: yes to both. One industrial assembler made 69 carrier
+rockets a minute, so a factory was nearly all smelters and one assembler was enough for everything.
+- An assembler takes 2 s a filled cell (0.5 before): a full grid 18 s. The industrial one stays four times as fast. By hand stays instant.
+- A `[[recipe]]` may give its own `seconds`: carrier rocket 240; guidance unit, compute box, satellite bus, luna probe, supply pod and the station's
+  capsules and modules 60.
+- Dearer: a carrier rocket 3 tank sections (1); a ship engine 2 engine cores, 4 valves and 4 harnesses (1, 2, 2); a cockpit 8 hull panels (4); a batch of
+  fuel tanks gives 4 (8); 4 hull panels give 4 ship hull (8); a large ship engine 8 valves and 2 guidance units (4, 1).
+- Amounts only, never another kind of thing: a line that stands goes on, slower, with the belts it has.
+- The numbers are Claude's. `cargo run -p engine --example pace`: first launch 8.9 to 12.2 h as before, an own ship 13.6 to 19.8 (13.0 to 18.5), Luna 14.2 to
+  20.8 (13.6 to 19.4), about the developer's hour 20.
+Alternatives rejected: a slower assembler alone (4x is nothing against a rocket a second); dearer engine cores (the first rocket would come hours later).
+
 ### The assembler makes grid recipes by itself [0555, 2026-12-22]
 The developer's call: the middle of the game scales as Factorio does, assemblers first. One block, 2 kW by wire (taste default), makes
-the one grid recipe chosen in its window, half a second a filled cell at full power (taste default: a conveyor's six cells 3 s).
+the one grid recipe chosen in its window, two seconds a filled cell at full power (half a second until 2026-12-25: "Assemblers are slow and big
+parts dear", above).
 - It is a row of `[[furnace]]` with `assembles = true`: slots, chutes, belts, power, saves and window are the driven machines'. Its works
   (`Recipes::assembly`) are made from the grid recipes at load, one for each way of a cell's alternatives (a make takes one wood throughout).
 - Every recipe but the 16 that keep a tool: those stay handwork, or the trip hammer's and the sawmill's. A partly used item is refused.

@@ -312,6 +312,8 @@ impl Server {
             Check::new("Fuel", Go::Go, "the burner has fuel")
         } else if gas && (tanks > 0 || a.kept.float.gas + a.kept.float.store > 0.0) {
             Check::new("Fuel", Go::Go, "floats on hydrogen")
+        } else if a.fires.is_empty() && a.valves.is_empty() {
+            Check::new("Fuel", Go::No, "nothing to fuel yet: the burner comes first")
         } else if a.fires.is_empty() {
             Check::new("Fuel", Go::No, "the hydrogen valve has no gas: put a hydrogen tank in it")
         } else {
@@ -319,10 +321,10 @@ impl Server {
         };
         let drive = match (a.rig.props, a.steam + a.wired) {
             (0, _) => Check::new("Propellers", Go::Care, "none that look along the nose: it goes with the wind"),
-            (n, 0) => Check::new("Propellers", Go::Care, format!("{}, with no airship engine or electric motor to turn {}", count(n as usize, "propeller"), if n == 1 { "it" } else { "them" })),
+            (n, 0) => Check::new("Propellers", Go::Care, format!("{}, and no engine or motor to turn {}", count(n as usize, "propeller"), if n == 1 { "it" } else { "them" })),
             (n, _) => Check::new("Propellers", Go::Go, count(n as usize, "propeller")),
         };
-        let fire = gas.then(|| slots(&a.engines)).filter(|_| !a.engines.is_empty()).map(|_| "the steam engine's fire can set the hydrogen alight: turn the propellers with electric motors".to_string());
+        let fire = gas.then(|| slots(&a.engines)).filter(|_| !a.engines.is_empty()).map(|_| " Fire can light the hydrogen: use electric motors.".to_string());
         (a, vec![bag, weight, fuel, drive], fire)
     }
 
@@ -339,9 +341,10 @@ impl Server {
         if let Some(no) = list.iter().find(|c| c.go == Go::No && !(self.clients[i].creative && c.name == "Fuel")) {
             return Err(no.say.clone());
         }
-        let care = list.iter().filter(|c| c.go == Go::Care).map(|c| format!(" {}: {}.", c.name, c.say)).chain(fire.map(|f| format!(" Careful: {f}."))).collect::<String>();
+        // (the worst alone: it is a card, of four lines; the list at the wheel has them all)
+        let care = fire.or_else(|| list.iter().find(|c| c.go == Go::Care).map(|c| format!(" {}: {}.", c.name, c.say))).unwrap_or_default();
         // (the keys that push and turn it stand on the strip of the ways)
-        Ok((format!("Aboard: Jump climbs, down sinks and lands.{care} Use the wheel to get up."), a.kept))
+        Ok((format!("Aboard: Jump climbs, down lands.{care} Use the wheel to get up."), a.kept))
     }
 
     /// Airship k, a tick after it moved: once a second a fire aboard may set its hydrogen alight, and its pilot hears when its fuel runs low.

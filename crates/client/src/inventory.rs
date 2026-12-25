@@ -104,6 +104,8 @@ fn dock_w(cols: usize) -> f32 {
 pub(crate) fn viewer_cols(right: f32, x: f32) -> f64 {
     ((right - x - 2.0 * VPAD + VGAP) / (VSIZE + VGAP)).round() as f64
 }
+/// The favourites' columns the list leaves room for, where the window does.
+const FAVS_LEAST: usize = 2;
 /// The favourites' dock: its margin when it is one item wide (else the list's).
 const FPAD: f32 = 4.0;
 fn fav_w(cols: usize) -> f32 {
@@ -153,6 +155,83 @@ pub(crate) enum Pot {
 /// Whether the driven machine `d` runs by wire, not off a shaft (the vacuum pump).
 fn by_wire(d: &engine::recipes::FurnaceDef) -> bool {
     engine::power::MACHINES.of(d.block).is_some()
+}
+
+/// What the mouse does in the cutter's view.
+const CUT_HINT: &str = "Drag: look  Click: cut  Shift: layer";
+
+/// Letters a line beside the cutter's slot has before the view begins.
+fn cutter_words(l: &Layout) -> usize {
+    ((l.cut_view[0] - 4.0 - (l.craft[0] + SIZE + 8.0)) / (hud::ADV * hud::SMALL)) as usize
+}
+
+/// "Put a block in" ran under the cutter's view, and the view's own hints over the shape.
+#[test]
+fn the_cutters_words_stand_clear_of_its_view() {
+    let l = layout(1280.0, 720.0, Screen::Cutter(Block { body: 0, face: 0, pos: glam::IVec3::ZERO }), (&[], 0), (&[], 0, 8), &[], items::APE_SLOTS, None);
+    let (from, right) = (l.craft[0] + SIZE + 8.0, l.cut_btns[0][0] + l.cut_btns[0][2]);
+    for say in ["Put a block in", "Not a block to cut", "Granite cobble"] {
+        let lines = wrap(say, cutter_words(&l));
+        assert!(lines.len() <= 3 && lines.iter().all(|t| from + hud::text_width(t) < l.cut_view[0]), "{lines:?}");
+    }
+    let head = l.craft[0] + hud::text_width("BLOCK");
+    assert!(right - hud::text_width(CUT_HINT) > head, "the hint beside the heading");
+}
+
+/// What drives a machine with no fire, for its window: `sun` a solar furnace, `wire` it takes a power line, `shaft` it
+/// has a shaft, `turns` which turns (or its power is on).
+fn runs_on(sun: bool, wire: bool, shaft: bool, turns: bool) -> &'static str {
+    match (wire, shaft, turns) {
+        _ if sun => "Runs on sunlight",
+        (true, true, _) => "Runs on a shaft or by wire",
+        (true, false, _) => "Runs by wire",
+        (_, _, true) => "The shaft turns",
+        _ => "The shaft stands",
+    }
+}
+
+/// A crusher and a saw mill are built long before the first power line, and their window said only "Runs by wire".
+#[test]
+fn a_machine_with_a_shaft_and_a_wire_names_both() {
+    assert_eq!(runs_on(false, true, true, false), "Runs on a shaft or by wire");
+    assert_eq!(runs_on(false, true, false, true), "Runs by wire");
+    assert_eq!(runs_on(false, false, true, true), "The shaft turns");
+    assert_eq!(runs_on(true, false, false, false), "Runs on sunlight");
+}
+
+/// The heading over what a chest or the like holds: what goes in one that is for something, in the room left of its buttons.
+fn holds(m: u16) -> &'static str {
+    match BLOCKS.get(m).and_then(|d| BLOCKS.get(d.upright())).map_or("", |d| d.name.as_str()) {
+        "launch gantry" => "Rocket parts, fuel, cargo",
+        "landing pad" => "What the pods bring",
+        "robot station" => "Robots go in here",
+        "charging bench" => "Tools and suits to charge",
+        "fuel loader" => "Fuel for the ship",
+        "pod pad" => "One of each thing you want",
+        "balloon burner" => "Wood, charcoal or coal",
+        "hydrogen valve" => "Full hydrogen tanks",
+        "supply chest" => "Robots take from here",
+        "request chest" => "Top row: one of what you want",
+        "storage chest" => "Robots take and bring",
+        "cargo catcher" => "What the mass driver throws",
+        "mass driver" => "Cargo to throw",
+        "airship engine" => "Wood, charcoal or coal",
+        "ship life support" | "habitat air unit" => "Oxygen tanks",
+        "space elevator" => "What it needs, and cargo",
+        _ => "Holds",
+    }
+}
+
+#[test]
+fn a_window_says_what_goes_in() {
+    for n in ["launch gantry", "landing pad", "robot station", "charging bench", "fuel loader", "pod pad", "balloon burner", "hydrogen valve", "supply chest", "request chest", "storage chest", "cargo catcher", "mass driver", "airship engine", "ship life support", "habitat air unit", "space elevator"] {
+        let m = BLOCKS.id(n);
+        assert_ne!(holds(m), "Holds", "{n}");
+        // (turned too, and left of the buttons)
+        let l = layout(1280.0, 720.0, Screen::Chest(Block { body: 0, face: 0, pos: glam::IVec3::ONE }), (&[], 0), (&[], 0, 8), &[], items::SLOTS, None);
+        assert!(l.craft[0] + hud::text_width(holds(m)) < l.chest_sort[0] - 6.0, "{n}: {}", holds(m));
+    }
+    assert_eq!(holds(BLOCKS.id("chest")), "Holds");
 }
 
 /// The slots the window of the furnace `f` (its row `d`) shows.
@@ -415,7 +494,7 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     let (pw, ph) = (iw + 2.0 * PAD, TITLE_H + ih + 18.0 + 20.0 + 10.0);
     // Item list width and height its parts need: as many items a row as asked, as many as fit beside the window, at
     // least 4 (the setting's least); the window is never drawn smaller for the list.
-    let cols = cols.min(((lw - pw - 16.0 - fav_w(1) - 2.0 * VPAD + VGAP) / vstep).floor().max(4.0) as usize);
+    let cols = cols.min(((lw - pw - 16.0 - fav_w(FAVS_LEAST) - 2.0 * VPAD + VGAP) / vstep).floor().max(4.0) as usize);
     let (dw, dh) = (dock_w(cols), TITLE_H + VROWS as f32 * vstep - VGAP + 8.0 + 30.0 + VPAD);
     // a UI too small for the window (a small window at a large interface scale) draws all of it smaller, so every
     // slot stays on the screen and takes its click
@@ -1200,6 +1279,52 @@ fn a_fire_that_mixes_two_shows_both_inputs() {
     }
 }
 
+/// How many of `n` things moved to a slot go: a fire holds one crucible, so one of a stack (the server refuses more: the click did nothing).
+fn goes(to: (Holder, u16), n: u16) -> u16 {
+    if matches!(to.0, Holder::Furnace(_)) && to.1 as usize == engine::furnace::CRUCIBLE { n.min(1) } else { n }
+}
+
+#[test]
+fn one_crucible_of_a_stack_goes_in_a_fire() {
+    let at = Holder::Furnace(Block { body: 0, face: 0, pos: glam::IVec3::ZERO });
+    assert_eq!(goes((at, engine::furnace::CRUCIBLE as u16), 3), 1);
+    assert_eq!(goes((at, engine::furnace::FUEL as u16), 3), 3);
+    assert_eq!(goes((Holder::Ape, engine::furnace::CRUCIBLE as u16), 3), 3);
+}
+
+/// The words for a fuel too cold for a work of `heat` C in `def`: the coolest hot enough by name (a blast's share counted), if there is one.
+fn hotter_fuel(def: &engine::recipes::FurnaceDef, heat: f32) -> String {
+    let by = def.blast.map_or(0.0, |b| b.1);
+    let hot = RECIPES.fuels.iter().filter(|x| def.fuel(&RECIPES, x.item).is_some() && x.heat + by >= heat);
+    hot.min_by(|a, b| a.heat.total_cmp(&b.heat)).map_or("Needs hotter fuel".into(), |x| format!("Needs hotter fuel: {}", ITEMS.name(x.item)))
+}
+
+#[test]
+fn a_fuel_too_cold_names_one_that_does() {
+    let bloomery = RECIPES.furnace(BLOCKS.id("bloomery")).unwrap();
+    assert_eq!(hotter_fuel(bloomery, 1400.0), "Needs hotter fuel: charcoal");
+    assert_eq!(hotter_fuel(bloomery, 5000.0), "Needs hotter fuel");
+}
+
+/// A cold fire's words for how it is lit, by what the player `has`: a bow drill needs tinder too, which the window alone would not say.
+fn light_with(has: &dyn Fn(&str) -> bool) -> &'static str {
+    match (has("flint and steel"), has("bow drill"), has(items::TINDER)) {
+        (true, ..) => "Light it with flint and steel",
+        (_, true, true) => "Light it with the bow drill",
+        (_, true, false) => "Needs tinder: 2 plant fibre",
+        (_, false, true) => "Needs a bow drill to light it",
+        _ => "Needs a bow drill and tinder",
+    }
+}
+
+#[test]
+fn a_cold_fire_says_what_lighting_it_still_takes() {
+    let with = |h: &[&str]| light_with(&|n| h.contains(&n));
+    assert!(with(&["bow drill"]).contains("tinder") && !with(&["bow drill", "tinder"]).contains("tinder"));
+    assert!(with(&[]).contains("bow drill") && with(&[]).contains("tinder") && with(&["flint and steel"]).contains("flint and steel"));
+    assert!([&[][..], &["bow drill"], &["tinder"], &["bow drill", "tinder"], &["flint and steel"]].iter().all(|h| with(h).len() <= 32));
+}
+
 /// A machine window's words for what keeps it from working (`Furnace::stuck`); none when nothing is in it. Short: a line is some 32
 /// letters.
 fn stuck_text(s: &engine::furnace::Stuck) -> Option<String> {
@@ -1238,6 +1363,72 @@ fn find(query: &str, made: bool) -> Vec<u16> {
     if made {
         v.sort_by_cached_key(|&i| RECIPES.making(i).is_none() && RECIPES.work_making(i).is_none());
     }
+    v
+}
+
+/// What the crafting grid makes at once from the slots, 3 x 3 or 2 x 2, as Fill would lay it; kept until a slot or the recipes change (asked for
+/// several times a frame).
+fn makes(slots: &[Slot], three: bool) -> std::rc::Rc<std::collections::HashSet<u16>> {
+    type Kept = Option<(usize, bool, Vec<Slot>, std::rc::Rc<std::collections::HashSet<u16>>)>;
+    thread_local!(static KEPT: std::cell::RefCell<Kept> = const { std::cell::RefCell::new(None) });
+    let rows = RECIPES.rows.as_ptr() as usize;
+    KEPT.with_borrow_mut(|kept| {
+        if kept.as_ref().is_none_or(|k| (k.0, k.1) != (rows, three) || k.2 != slots) {
+            *kept = Some((rows, three, slots.to_vec(), std::rc::Rc::new(made_now(slots, three))));
+        }
+        kept.as_ref().unwrap().3.clone()
+    })
+}
+
+/// `makes` worked out.
+fn made_now(slots: &[Slot], three: bool) -> std::collections::HashSet<u16> {
+    let held: std::collections::HashSet<u16> = slots.iter().flatten().map(|s| s.item).collect();
+    // (most recipes want a thing not held at all: told without laying them out)
+    let has = |r: &Recipe| r.cells.iter().flatten().filter(|c| !c.is_empty()).all(|c| c.iter().any(|i| held.contains(i)));
+    // (laid out on a copy and made there: a drawn-from tank, or a thing left in the grid of a full pack, makes nothing)
+    let can = |r: &&Recipe| {
+        !r.assembler && has(r) && fill_plan(slots, r, three).is_some_and(|(moves, lack)| {
+            let mut s = slots.to_vec();
+            lack.is_empty() && moves.iter().all(|m| items::shift(&mut s, m.0, None, m.1, m.2)) && RECIPES.matched(&s, three).is_some_and(|x| x.out.0 == r.out.0 && engine::recipes::make(&mut s, x, 1).0 == 1)
+        })
+    };
+    RECIPES.rows.iter().filter(can).map(|r| r.out.0).collect()
+}
+
+#[test]
+fn what_can_be_made_now_is_told_and_comes_first() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let mut s = items::ape();
+    assert!(makes(&s, true).is_empty(), "bare hands make nothing");
+    items::give(&mut s, Stack::new(id("flint"), 2));
+    items::give(&mut s, Stack::new(id("oak log"), 1));
+    assert!(!makes(&s, false).contains(&id("workbench")), "one log of two");
+    items::give(&mut s, Stack::new(id("oak log"), 1));
+    assert!(makes(&s, false).contains(&id("workbench")));
+    items::give(&mut s, Stack::new(id("twig"), 2));
+    items::give(&mut s, Stack::new(id("plant fibre"), 2));
+    items::give(&mut s, Stack::new(id("flint"), 1));
+    assert!(!makes(&s, false).contains(&id("flint pick")) && makes(&s, true).contains(&id("flint pick")), "at the workbench only");
+    let v = first(vec![id("glass"), id("flint pick"), id("chest"), id("workbench")], &makes(&s, true));
+    assert_eq!(v, [id("flint pick"), id("workbench"), id("glass"), id("chest")], "the rest in its order");
+    // a drawn-from stack makes nothing, and one that is whole in a later slot is taken instead
+    let pump = RECIPES.rows.iter().find(|r| !r.assembler && r.cells.iter().flatten().any(|c| c.contains(&id("bucket")))).unwrap();
+    let mut s = items::ape();
+    for c in pump.cells.iter().flatten().filter(|c| !c.is_empty()) {
+        items::give(&mut s, Stack::new(c[0], 1));
+    }
+    assert!(makes(&s, true).contains(&pump.out.0));
+    let at = s.iter().position(|t| t.is_some_and(|t| t.item == id("bucket"))).unwrap();
+    s[at].as_mut().unwrap().payload = 5;
+    assert!(!makes(&s, true).contains(&pump.out.0), "a bucket with something in it");
+    let free = items::usable(&s).filter(|&k| s[k].is_none()).last().unwrap();
+    s[free] = Some(Stack::new(id("bucket"), 1));
+    assert!(makes(&s, true).contains(&pump.out.0), "the empty one is laid");
+}
+
+/// The list with what can be made `now` in front, each part in the order it had.
+fn first(mut v: Vec<u16>, now: &std::collections::HashSet<u16>) -> Vec<u16> {
+    v.sort_by_key(|i| !now.contains(i));
     v
 }
 
@@ -1659,12 +1850,22 @@ pub(crate) fn store_left(p: glam::DVec3, me: glam::DVec3) -> bool {
 
 impl App {
     /// The items creative's grid shows on the open tab: a tab's own, or every one whose name holds the search. On
-    /// the crafting screen the recipe viewer's: every one whose name holds the search, those with a recipe first.
+    /// the crafting screen the recipe viewer's: every one whose name holds the search, what can be made now first, then those with a recipe.
     pub(crate) fn grid_items(&self) -> Vec<u16> {
         if !self.crafting() && self.inv_tab < TABS.len() {
             return ITEMS.tabs[self.inv_tab].clone();
         }
-        found(&self.inv_query, self.crafting())
+        let all = found(&self.inv_query, self.crafting());
+        if self.crafting() { first(all, &self.makes_now()) } else { all }
+    }
+
+    /// What the open window's grid makes at once from what is held: in the inventory or at a workbench; elsewhere there is no grid.
+    fn makes_now(&self) -> std::rc::Rc<std::collections::HashSet<u16>> {
+        match self.screen() {
+            Screen::Inventory => makes(&self.inv, false),
+            Screen::Bench => makes(&self.inv, true),
+            _ => Default::default(),
+        }
     }
 
     /// The recipe viewer's items: the crafting screen's are the grid's (`grid_items`); creative's grid keeps its
@@ -2463,7 +2664,7 @@ impl App {
             let k = if self.furnace_def().is_some_and(|d| d.fuel(&RECIPES, st.item).is_some() && !chars(d, f, st, input)) && !matches!(self.screen(), Screen::Furnace(_, Pot::Driven | Pot::DrivenTwo, _)) {
                 FUEL
             } else if RECIPES.crucible(st.item) && self.furnace_def().is_some_and(|d| d.crucible.is_some()) {
-                return (f.slots[CRUCIBLE].is_none() && st.n == 1).then_some((Holder::Furnace(*b), CRUCIBLE as u16));
+                return f.slots[CRUCIBLE].is_none().then_some((Holder::Furnace(*b), CRUCIBLE as u16));
             } else if RECIPES.mould(st.item) && full {
                 MOULD
             } else {
@@ -2507,6 +2708,7 @@ impl App {
     }
 
     pub(crate) fn send_items(&mut self, from: (Holder, u16), to: (Holder, u16), n: u16) {
+        let n = goes(to, n);
         // its own seq: one `Done` clears one move (a shared one cleared two, and the second snapped back a tick)
         let seq = self.pred.fresh();
         self.items_pending.push(seq);
@@ -2879,7 +3081,11 @@ impl App {
         if self.chest.is_some() {
             button(p, l.stack, STACK, false, [1.0; 4], pointer);
             button(p, l.chest_sort, SORT, false, [1.0; 4], pointer);
-            return head(p, l.craft[0], l.craft[1], "Holds");
+            let c = self.chest.as_ref().map(|c| c.0);
+            // (a yard's store has no block of its own where it is kept; it works as a pod pad does)
+            let yard = self.store_aboard.is_none() && self.store.is_some() && c.is_some_and(|c| engine::rover::of_rack(c).is_none());
+            let m = if yard { BLOCKS.id("pod pad") } else { c.map_or(engine::blocks::AIR, |c| self.store_block(c)) };
+            return head(p, l.craft[0], l.craft[1], holds(m));
         }
         // (the grid's own size says whether it is the bench's 3 x 3)
         let three = self.bench.is_some();
@@ -2940,25 +3146,19 @@ impl App {
         // the search field at the foot (lit while it takes the keys)
         let s = l.search;
         let on = self.search_on;
-        p.rect(s[0], s[1], s[2], s[3], [0.01, 0.03, 0.06, 1.0], 0);
-        edge(p, s, if on { CYAN } else { [1.0, 1.0, 1.0, 0.16] });
         let q = &self.inv_query;
         let caret = (self.start.elapsed().as_millis() / 500).is_multiple_of(2);
-        if q.is_empty() && !on {
-            p.text_px(s[0] + 8.0, s[1] + 8.0, "Search...", dim, hud::PX);
-        } else {
-            // the focused search's caret and selection, unless a form over it has the keys
-            if on && !self.texting() {
-                hud::field_marks(p, s[0] + 8.0, s[1] + 8.0, hud::PX, &(0..q.chars().count()).collect::<Vec<_>>(), 0, usize::MAX, self.field.marks(q, caret));
-            }
-            p.text_px(s[0] + 8.0, s[1] + 8.0, q, [1.0; 4], hud::PX);
-        }
+        // (its caret and selection unless a form over it has the keys; the end of what is typed where it is too long)
+        search_field(p, s, q, on.then(|| self.field.marks(q, caret && !self.texting())));
         let shown = self.recipe_view.item.filter(|_| self.recipe_view.open);
         for &(id, b) in &l.list {
             self.dock_item(p, id, b, shown == Some(id), pointer, season);
         }
         if l.list.is_empty() {
-            p.text_px(l.view[0], l.view[1] + 8.0, &format!("Nothing named '{q}'"), dim, small);
+            let cols = (l.view[2] / (hud::ADV * small)) as usize;
+            for (k, t) in wrap(&format!("Nothing named '{q}'"), cols.max(3)).iter().enumerate() {
+                p.text_px(l.view[0], l.view[1] + 8.0 + k as f32 * TEXT_LH, t, dim, small);
+            }
         }
         // a thin scrollbar in the margin right of the items
         if rows > l.vrows {
@@ -2984,8 +3184,9 @@ impl App {
         if l.favs.is_empty() {
             let cols = ((f[2] - 2.0 * FPAD) / (hud::ADV * small)) as usize;
             // (a dock one item wide has no room for a word)
-            let how = if cols >= 9 { "Point at an item and press A to keep it here" } else { "" };
-            for (k, s) in wrap(how, cols.max(3)).iter().enumerate() {
+            let key = self.settings.binds[crate::settings::Act::Favourite as usize].iter().flatten().next().map(|b| b.label());
+            let how = if cols >= 9 { keep_hint(key) } else { String::new() };
+            for (k, s) in wrap(&how, cols.max(3)).iter().enumerate() {
                 p.text_px(x, TITLE_H + 4.0 + k as f32 * TEXT_LH, s, [0.55, 0.62, 0.7, 0.6], small);
             }
         }
@@ -2996,7 +3197,7 @@ impl App {
     fn dock_item(&self, p: &mut hud::Paint, id: u16, b: [f32; 4], on: bool, pointer: (f32, f32), season: (f64, f64)) {
         let lit = inside(b, pointer) || on;
         p.rect(b[0], b[1], b[2], b[3], if lit { [0.15, 0.23, 0.32, 1.0] } else { [0.035, 0.055, 0.085, 1.0] }, 0);
-        edge(p, b, if on { CYAN } else { [1.0, 1.0, 1.0, if RECIPES.making(id).is_some() || RECIPES.work_making(id).is_some() { 0.2 } else { 0.07 }] });
+        edge(p, b, if on { CYAN } else if self.makes_now().contains(&id) { [0.35, 0.95, 0.6, 0.75] } else { [1.0, 1.0, 1.0, if RECIPES.making(id).is_some() || RECIPES.work_making(id).is_some() { 0.2 } else { 0.07 }] });
         self.icon(p, Stack::new(id, 1), b[0] + 4.0, b[1] + 4.0, VSIZE - 8.0, season, false);
     }
 
@@ -3108,7 +3309,8 @@ impl App {
                 Card::Craft(_) => {}
                 Card::Work(i) => {
                     let w = &RECIPES.works[i];
-                    lines.push((format!("{:.0} °C, {:.0} s", w.heat, w.secs), glow_colour(w.heat)));
+                    let line = if w.heats() { format!("{:.0} °C, {:.0} s", w.heat, w.secs) } else { format!("{:.0} s", w.secs) };
+                    lines.push((line, if w.heats() { glow_colour(w.heat) } else { faint }));
                     if w.mould.is_some() {
                         lines.push(("the mould kept".into(), faint));
                     }
@@ -3228,8 +3430,8 @@ impl App {
             (Some(_), None) => "Not a block to cut".to_string(),
             (Some(_), Some((d, ..))) => cap(&d.name),
         };
-        for (k, s) in wrap(&say, 11).iter().take(2).enumerate() {
-            p.text_px(l.craft[0] + SIZE + 8.0, l.craft[1] + 8.0 + k as f32 * 16.0, s, dim, small);
+        for (k, s) in wrap(&say, cutter_words(l)).iter().take(3).enumerate() {
+            p.text_px(l.craft[0] + SIZE + 8.0, l.craft[1] + 2.0 + k as f32 * 16.0, s, dim, small);
         }
         // the presets and designs, the one shown lit
         let rows = self.cutter_rows();
@@ -3256,9 +3458,9 @@ impl App {
         edge(p, v, [CYAN[0], CYAN[1], CYAN[2], if inside(v, pointer) { 0.5 } else { 0.18 }]);
         let s = c.picture(&c.ed.shape, (v[2] / 2.0) as u16, (c.yaw, c.pitch), paint, rgb, self.cutter_hover(l));
         s.draw(&mut |x, y, w, h, col| p.rect(x, y, w, h, col, 0), v[0], v[1], v[2]);
-        p.text_px(v[0] + 6.0, v[1] + 6.0, "DRAG: LOOK", dim, small);
-        p.text_px(v[0] + 6.0, v[1] + 8.0 + 8.0 * small, "CLICK: CUT", dim, small);
-        p.text_px(v[0] + 6.0, v[1] + 10.0 + 16.0 * small, "SHIFT: LAYER", dim, small);
+        // (over the view and its buttons: on the shape itself they could not be read)
+        let right = l.cut_btns.first().map_or(v[0] + v[2], |b| b[0] + b[2]);
+        p.text_px(right - CUT_HINT.len() as f32 * hud::ADV * small, v[1] - 18.0, CUT_HINT, dim, small);
         let g = crate::cutter::GRAIN.pow(3) as u32;
         let n = format!("{} / {}", c.ed.shape.count().div_ceil(g), 4096 / g);
         p.text_px(v[0] + v[2] - 6.0 - n.len() as f32 * hud::ADV * small, v[1] + v[3] - 6.0 - 8.0 * small, &n, dim, small);
@@ -3402,7 +3604,7 @@ impl App {
                 (None, _) if def.assembles && !f.lacks(def, &RECIPES).is_empty() => ("Waits for its parts".to_string(), [1.0, 0.7, 0.35, 1.0]),
                 (None, _) => match stuck_text(&f.stuck(def, &RECIPES)) {
                     Some(t) => (t, [1.0, 0.55, 0.45, 1.0]),
-                    None => ("Nothing to work".to_string(), dim),
+                    None => ("Nothing to work on".to_string(), dim),
                 },
             };
             if def.assembles {
@@ -3417,12 +3619,7 @@ impl App {
                 return;
             }
             p.text_px(i[0], i[1] + SIZE + 8.0, &doing, c, small);
-            let shaft = match (by_wire(def), turns) {
-                _ if sun => "Runs on sunlight",
-                (true, _) => "Runs by wire",
-                (_, true) => "The shaft turns",
-                _ => "The shaft stands",
-            };
+            let shaft = runs_on(sun, by_wire(def), engine::shaft::SHAFTS.of(def.block).is_some(), turns);
             p.text_px(i[0], i[1] + SIZE + 30.0, shaft, if turns { dim } else { faint }, small);
             return;
         }
@@ -3463,11 +3660,11 @@ impl App {
             None if boiler && f.slots[engine::furnace::OUT].is_some() => "Take the empty bucket out".into(),
             None if boiler => "Put in a water bucket".into(),
             Some(w) if f.heat >= w.heat => format!("Working {:.0} %", done * 100.0),
-            Some(w) if flame.is_some_and(|h| w.heat > h + def.blast.map_or(0.0, |b| b.1)) => "Needs hotter fuel".into(),
+            Some(w) if flame.is_some_and(|h| w.heat > h + def.blast.map_or(0.0, |b| b.1)) => hotter_fuel(def, w.heat),
             // hotter than its fuel burns by itself: a blast furnace with no bellows turning beside it (ADR 0399)
             Some(w) if flame.is_some_and(|h| w.heat > h) && !blown => "Needs turning bellows".into(),
             _ if burns && !f.burning() && f.slots[FUEL].is_none() => "Put in fuel".into(),
-            _ if unlit => "Light it with a bow drill".into(),
+            _ if unlit => light_with(&|n| ITEMS.named(n).is_some_and(|i| self.held_count(i) > 0) || f.slots[FUEL].is_some_and(|s| ITEMS.name(s.item) == n)).into(),
             Some(w) => format!("Heating to {:.0} °C", w.heat),
             // a metal with no crucible in a fire that takes one (ADR 0324)
             None if def.crucible.is_some() && !f.crucible(def) && f.slots[IN].is_some_and(|s| RECIPES.works.iter().any(|w| w.crucible && w.input.0 == s.item)) => "Put in a crucible".into(),
@@ -3475,7 +3672,7 @@ impl App {
             None if def.generates && f.burning() => format!("Hot enough for {:.0} % of its power", f.gives(def) * 100.0),
             None if def.generates && f.slots[FUEL].is_some() => "Starts when power is needed".into(),
             None if def.generates => "Put in fuel".into(),
-            None => stuck.clone().unwrap_or("Nothing to work".into()),
+            None => stuck.clone().unwrap_or("Nothing to work on".into()),
         };
         // under the in and mould slots: beside the arrow it ran over the out slot and the window's edge
         // working: green; too cold for the work: red
@@ -3682,12 +3879,14 @@ pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, f
         K::Escape => act("esc"),
         K::Backspace if focused => act("back"),
         K::Backspace if window => act("viewback"),
-        K::F3 => act("f3"),
-        K::F9 => act("f9"),
+        // (held, a key only types on: its own key would shut the screen it just opened)
+        _ if repeat && !(focused && typed.is_some()) => Vec::new(),
         // its key closes it, unless it types a letter into the focused search
         _ if acts.contains(&Act::Inventory) && !(focused && typed.is_some()) => act("inventory"),
+        // the numbers and a report by the player's own keys, over the typed letters of a search
+        _ if acts.contains(&Act::Overlay) && !(focused && typed.is_some()) => act("f3"),
+        _ if acts.contains(&Act::Bug) && !(focused && typed.is_some()) => act("f9"),
         _ if focused => typed.map(|t| format!("type:{t}")).into_iter().collect(),
-        _ if repeat => Vec::new(),
         _ => acts.iter().filter_map(|a| match a {
             Act::Recipes => Some("recipes".to_string()),
             Act::Uses => Some("uses".to_string()),
@@ -3715,6 +3914,14 @@ fn the_search_takes_the_keys_only_while_focused_and_r_u_a_act_otherwise() {
     assert_eq!(inv_key_acts(K::Digit3, Some("3"), true, false, false, &[Act::Slot3]), ["type:3"], "the search types it");
     assert!(inv_key_acts(K::KeyR, Some("r"), false, false, true, &[Act::Recipes]).is_empty(), "held: no repeat");
     // focused: they type
+    // the numbers and a report by the keys they are bound to
+    assert_eq!(inv_key_acts(K::F6, None, false, false, false, &[Act::Overlay]), ["f3"]);
+    assert_eq!(inv_key_acts(K::KeyB, Some("b"), false, false, false, &[Act::Bug]), ["f9"]);
+    assert_eq!(inv_key_acts(K::KeyB, Some("b"), true, false, false, &[Act::Bug]), ["type:b"], "the search types it");
+    assert_eq!(inv_key_acts(K::F3, None, false, false, false, &[Act::Inventory]), ["inventory"], "F3 given to the inventory closes it");
+    // its own key held closes nothing: the screen it just opened would flicker shut and open
+    assert!(inv_key_acts(K::Tab, None, false, false, true, &[Act::Inventory]).is_empty(), "held: the screen stays");
+    assert_eq!(inv_key_acts(K::KeyX, Some("x"), true, false, true, &[]), ["type:x"], "a letter held types on");
     assert_eq!(inv_key_acts(K::KeyR, Some("r"), true, false, false, &[Act::Recipes]), ["type:r"]);
     assert_eq!(inv_key_acts(K::Backspace, None, true, true, false, &[]), ["back"]);
     // Enter and Esc let the search go; Esc then closes the window, then the screen
@@ -3772,6 +3979,17 @@ fn the_tooltips_hints_say_in_plain_words_what_each_key_does() {
     let c = key_hints(HintOf::Creative, k("R", "U", "A"), false);
     assert_eq!(c[..2], ["Left click: take a stack".to_string(), "Right click: take one".to_string()]);
     assert!(c.contains(&"R: how to make it".to_string()) && c.contains(&"U: what it is used in".to_string()));
+}
+
+/// The empty favourites' line, with the key the player gave it.
+fn keep_hint(key: Option<String>) -> String {
+    key.map_or("Give the favourite key a key in the settings".into(), |k| format!("Point at an item and press {k} to keep it here"))
+}
+
+#[test]
+fn the_empty_favourites_name_the_players_own_key() {
+    assert_eq!(keep_hint(Some("F".into())), "Point at an item and press F to keep it here");
+    assert_eq!(keep_hint(None), "Give the favourite key a key in the settings", "unbound");
 }
 
 /// What a click on an item of the recipe window does: its recipes (a right click its uses), or a station's whole
@@ -4038,7 +4256,9 @@ pub(crate) fn fill_plan(slots: &[Slot], r: &Recipe, three: bool) -> Option<(Vec<
     }
     for k in 0..CRAFT {
         let Some(any) = want(k).filter(|_| s[CRAFT_AT + k].is_none()) else { continue };
-        match items::usable(&s).find(|&j| s[j].is_some_and(|t| any.contains(&t.item))) {
+        // (a stack partly used, a full bucket or a drawn-from tank, makes nothing: `recipes::make`)
+        let whole = |t: Stack| t.payload == 0 || items::tool(Some(t)).is_some();
+        match items::usable(&s).find(|&j| s[j].is_some_and(|t| any.contains(&t.item) && whole(t))) {
             Some(j) if items::shift(&mut s, j, None, CRAFT_AT + k, 1) => moves.push((j, CRAFT_AT + k, 1)),
             _ => lack.push(k),
         }

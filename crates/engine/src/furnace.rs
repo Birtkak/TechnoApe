@@ -388,10 +388,16 @@ impl Furnace {
         self.burning() || self.heat > AIR_C
     }
 
+    /// Whether a spark lights it: unlit, with fuel, and with work unless it is an open fire (`kindle`).
+    pub fn kindles(&self, f: &FurnaceDef, r: &Recipes) -> bool {
+        let fuel = self.slots[FUEL].is_some_and(|s| f.fuel(r, s.item).is_some());
+        fuel && !(f.driven || f.powered || f.generates || self.lit()) && (bare(f) || self.wants(f, r).is_some())
+    }
+
     /// A spark caught (ADR 0283, the bow drill's light): an unlit furnace with fuel, and with work unless it is an open
     /// fire, lights its next fuel item now (the ledger's -1 in `moved`). False, and nothing used, otherwise.
     pub fn kindle(&mut self, f: &FurnaceDef, r: &Recipes, moved: &mut Vec<(u16, i64)>) -> bool {
-        if f.driven || f.powered || f.generates || self.lit() || !(bare(f) || self.wants(f, r).is_some()) {
+        if !self.kindles(f, r) {
             return false;
         }
         self.light(f, r, moved);
@@ -447,6 +453,15 @@ impl Furnace {
         let lights = !f.driven && !f.powered && (want.is_some() || bare(f)) && self.lit() && reaches;
         if lights {
             self.light(f, r, &mut moved);
+        }
+        // a work the burning fuel is too cold for, and one hot enough laid by: that takes the fire over, what is left of the first lost with its
+        // embers (a log lit under iron held the charcoal back its whole eight minutes)
+        if lights && self.burning() && want.is_some_and(|w| self.flame + blown < w.heat && next + blown >= w.heat) {
+            let left = std::mem::replace(&mut self.burn, 0.0);
+            self.light(f, r, &mut moved);
+            if !self.burning() {
+                self.burn = left;
+            }
         }
         if f.powered {
             // (no fire: its power's share of the way from the air's heat to its top)
@@ -719,6 +734,23 @@ mod tests {
             c.step(f, &RECIPES, 0.05, 1.0);
         }
         assert!(!c.burning() && c.slots[FUEL].is_some(), "cold: it waits for a spark");
+    }
+
+    /// Logs lit under iron never get hot enough; charcoal put in takes the fire over at once, not when the log has burnt its eight minutes. The
+    /// same fuel, or one no better, waits its turn.
+    #[test]
+    fn a_hotter_fuel_takes_over_a_fire_too_cold_for_its_work() {
+        let f = RECIPES.furnace(crate::blocks::BLOCKS.id("bloomery")).unwrap();
+        let lit = |fuel| Furnace { heat: 900.0, burn: 400.0, flame: 1150.0, ..holding(&[(IN, "bog iron", 1), (FUEL, fuel, 3)]) };
+        let (mut hot, mut cold) = (lit("charcoal"), lit("coal lump"));
+        let mut led = Ledger::new();
+        for _ in 0..(60.0 / 0.05) as u32 {
+            for (k, d) in hot.step(f, &RECIPES, 0.05, 1.0) {
+                *led.entry(k).or_default() += d;
+            }
+            assert!(cold.step(f, &RECIPES, 0.05, 1.0).is_empty(), "coal does no better: {cold:?}");
+        }
+        assert_eq!(led, [(id("charcoal"), -1), (id("bog iron"), -1), (id("iron ingot"), 1)].into_iter().collect::<Ledger>(), "{hot:?}");
     }
 
     /// ADR 0283: a furnace saved burning (from before fires needed a light) carries on lit: its next fuel catches.
@@ -1297,7 +1329,7 @@ mod tests {
     }
 
     /// [draft] An assembler makes the grid recipe chosen in it, by wire: nothing before one is chosen, then only that recipe's
-    /// items go in, a make takes what the grid's cells would and half a second a cell at full power, and the ledger holds.
+    /// items go in, a make takes what the grid's cells would and the recipe's seconds at full power, and the ledger holds.
     #[test]
     fn an_assembler_makes_the_recipe_chosen_in_it() {
         let def = RECIPES.furnace(crate::blocks::BLOCKS.id("assembler")).expect("the assembler is a furnace");
@@ -1316,7 +1348,7 @@ mod tests {
             f.slots[k] = Some(Stack::new(i, 2 * n));
         }
         assert!(f.lacks(def, &RECIPES).is_empty());
-        let secs = 0.5 * r.cells.iter().flatten().count() as f32;
+        let secs = r.secs;
         let mut led = std::collections::BTreeMap::<u16, i64>::new();
         let mut run = |f: &mut Furnace, secs: f32, drive: f32| (0..(secs * 20.0).round() as u32).for_each(|_| f.step(def, &RECIPES, 0.05, drive).into_iter().for_each(|(i, d)| *led.entry(i).or_default() += d));
         run(&mut f, 60.0, 0.0);
@@ -1345,6 +1377,9 @@ mod tests {
             }
         }
         assert!(RECIPES.assembly["workbench"].len() > 1, "a workbench of any wood");
+        // (a rocket takes its own time, all else by its cells)
+        let secs = |n: &str| RECIPES.assembly[n][0].secs;
+        assert_eq!((secs("carrier rocket"), secs("guidance unit"), secs("conveyor")), (240.0, 60.0, 12.0));
         let def = RECIPES.furnace(crate::blocks::BLOCKS.id("assembler")).unwrap();
         let f = Furnace { choice: Some("rocket propellant".into()), ..Default::default() };
         let tank = Stack::new(id("oxygen tank"), 1);
@@ -1359,7 +1394,7 @@ mod tests {
             let mut f = Furnace { choice: Some("turbine wheel".into()), ..Default::default() }.whole();
             f.slots[INS[0]] = Some(Stack::new(ITEMS.named("turbine blade").unwrap(), 64));
             f.slots[INS[1]] = Some(Stack::new(ITEMS.named("true shaft").unwrap(), 64));
-            for _ in 0..(18.0 * 20.0) as u32 + 2 {
+            for _ in 0..(RECIPES.assembly["turbine wheel"][0].secs * 4.0 * 20.0) as u32 + 2 {
                 f.step(def, &RECIPES, 0.05, drive);
             }
             f.slots[OUTS[0]].map_or(0, |s| s.n)

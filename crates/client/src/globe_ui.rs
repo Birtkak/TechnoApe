@@ -23,6 +23,8 @@ const PX: f64 = 3.0;
 const GLYPH_DISC: u32 = 201;
 /// Under this radius, pixels, the focused body is a ball, not the globe's picture; its marks show from `MARKS_PX`.
 const GLOBE_PX: f64 = 24.0;
+/// Your ship and you are one mark on the map when they are nearer each other than this, px.
+const ONE_PX: f32 = 14.0;
 const MARKS_PX: f64 = 40.0;
 /// The most satellites whose next round is drawn on the map, the newest.
 const TRACKS: usize = 24;
@@ -245,7 +247,7 @@ impl App {
     fn globe_views(&self) -> Vec<View> {
         let g = &self.globe;
         let travels = self.creative || self.goes_places() || g.places.iter().any(|p| !drone(p)) || (1..self.world.bodies.len()).contains(&self.world.frame_at(self.me.pos));
-        View::ALL.into_iter().filter(|v| (travels || *v != View::Travel) && (*v != View::Launches || self.has_launches())).collect()
+        View::ALL.into_iter().filter(|v| (travels || *v != View::Travel) && (*v != View::Launches || g.page == *v || self.has_launches())).collect()
     }
 
     /// The map in view `v`: its first picture, no ore alone, no card.
@@ -1007,15 +1009,17 @@ impl App {
         };
         // a live mode with neither the server's air nor the map's year of it
         let none = g.mode.live() && !live && !(g.mode == Mode::Heat && !w.bodies[b].air) && (b != 0 || g.mode == Mode::Wind || w.bodies[b].map().is_none_or(|m| m.climate.is_none()));
-        let rows = if none { 1 } else { usize::from(!bar.is_empty()) + swatches.len().div_ceil(2) };
-        let (pw, ph) = (300.0, 40.0 + 34.0 * rows as f32);
+        let line = if none { globe::no_air(&w.rows[b]) } else { String::new() };
+        let (pw, cols, col) = legend_size(title, &line, swatches.iter().map(|s| s.0.as_str()), lw - 48.0);
+        let rows = if none { 1 } else { usize::from(!bar.is_empty()) + swatches.len().div_ceil(cols) };
+        let ph = 40.0 + 34.0 * rows as f32;
         let (x0, y0) = (lw - pw - 24.0, lh - ph - 60.0);
         p.rect(x0, y0, pw, ph, [0.08, 0.08, 0.11, 0.88], 0);
         p.text_px(x0 + 12.0, y0 + 10.0, title, [1.0, 1.0, 1.0, 0.95], hud::PX * 0.8);
         let ink = [0.85, 0.85, 0.9, 0.95];
         let mut y = y0 + 32.0;
         if none {
-            p.text_px(x0 + 12.0, y, &globe::no_air(&w.rows[b]), ink, hud::SMALL);
+            p.text_px(x0 + 12.0, y, &line, ink, hud::SMALL);
             return;
         }
         if let (Some(a), Some(z)) = (bar.first(), bar.last()) {
@@ -1032,7 +1036,7 @@ impl App {
             y += 34.0;
         }
         for (k, (name, c)) in swatches.iter().enumerate() {
-            let (sx, sy) = (x0 + 12.0 + (k % 2) as f32 * (pw / 2.0 - 6.0), y + (k / 2) as f32 * 34.0);
+            let (sx, sy) = (x0 + 12.0 + (k % cols) as f32 * col, y + (k / cols) as f32 * 34.0);
             let c = c.map(|v| v / 255.0);
             p.rect(sx, sy, 14.0, 14.0, [c[0], c[1], c[2], 1.0], 0);
             p.text_px(sx + 20.0, sy + 1.0, name, ink, hud::PX * 0.8);
@@ -1043,8 +1047,8 @@ impl App {
         }
         let (px, py) = self.pointer;
         let on_swatch = (0..ids.len()).find(|&k| {
-            let (sx, sy) = (x0 + 12.0 + (k % 2) as f32 * (pw / 2.0 - 6.0), y + (k / 2) as f32 * 34.0);
-            px >= sx && px < sx + pw / 2.0 - 6.0 && py >= sy - 4.0 && py < sy + 22.0
+            let (sx, sy) = (x0 + 12.0 + (k % cols) as f32 * col, y + (k / cols) as f32 * 34.0);
+            px >= sx && px < sx + col && py >= sy - 4.0 && py < sy + 22.0
         });
         let under = on_swatch.map(|k| ids.start + k).or_else(|| {
             let map = w.bodies[b].map().or(g.maps[b].as_ref())?;
@@ -1231,8 +1235,16 @@ impl App {
             Pick::Place(id) => g.places.iter().any(|p| p.id == id && p.body as usize == b),
             _ => false,
         };
+        let me = (w.frame_at(self.me.pos) == b).then(|| at(self.me.pos - body.centre)).flatten();
+        // (one who flies a ship is where it is: the two marks have one name between them, `you` below)
+        let mut flies = false;
         for r in shown.rows.iter().filter(here).filter(|_| marks) {
             if let (Some((x, y)), Some((c, kind))) = (r.at.and_then(at), r.icon) {
+                let mine = matches!(r.pick, Pick::Place(id) if g.places.iter().any(|p| p.id == id && !drone(p) && self.globe_mine(p)));
+                if mine && me.is_some_and(|m| (m.0 - x).hypot(m.1 - y) < ONE_PX) {
+                    flies = true;
+                    continue;
+                }
                 hud::icon(p, x + 1.5, y + 1.5, 8.0, kind, [0.0, 0.0, 0.0, 0.8]);
                 hud::icon(p, x, y, 8.0, kind, [c[0], c[1], c[2], 1.0]);
                 p.rect(x + 10.0, y - 8.0, hud::text_width(&r.name) + 4.0, 16.0, [0.0, 0.0, 0.0, 0.55], 0);
@@ -1290,7 +1302,9 @@ impl App {
                 }
                 p.rect(x - 9.0, y - 9.0, 18.0, 18.0, [0.0, 0.0, 0.0, 0.7], 0);
                 hud::icon(p, x, y, 8.0, 3, [1.0, 0.85, 0.2, 1.0]);
-                p.text_px(x + 12.0, y + 11.0, "you", [1.0, 0.85, 0.2, 0.95], hud::SMALL);
+                let (name, down) = if flies { ("You, in your ship", 0.0) } else { ("You", 17.0) };
+                p.rect(x + 13.0, y - 8.0 + down, hud::text_width(name) * hud::SMALL / hud::PX + 4.0, 16.0, [0.0, 0.0, 0.0, 0.55], 0);
+                p.text_px(x + 15.0, y - 6.0 + down, name, [1.0, 0.85, 0.2, 1.0], hud::SMALL);
             }
         }
         if sys {
@@ -1427,4 +1441,30 @@ impl App {
         }
         sheet.keys.iter().map(|k| k.at).collect()
     }
+}
+
+/// The legend's width, and its swatches' columns and how far apart they stand: 300 wide with two columns, wider for a
+/// title, a line or names that need it, one column where two are wider than `room`.
+fn legend_size<'a>(title: &str, line: &str, names: impl Iterator<Item = &'a str>, room: f32) -> (f32, usize, f32) {
+    let wide = |s: &str, px: f32| s.chars().count() as f32 * hud::ADV * px;
+    let col = names.map(|n| wide(n, hud::PX * 0.8) + 32.0).fold(144.0, f32::max);
+    let cols = if 12.0 + 2.0 * col <= room.max(300.0) { 2 } else { 1 };
+    let pw = [300.0, wide(title, hud::PX * 0.8) + 24.0, wide(line, hud::SMALL) + 24.0, 12.0 + cols as f32 * col].into_iter().fold(0.0, f32::max);
+    (pw, cols, col)
+}
+
+/// The moons' rock names ("titania bright crater") ran into each other, "the year's mean" off the window.
+#[test]
+fn the_legend_has_room_for_its_words() {
+    assert_eq!(legend_size("Rock provinces", "", ["shield", "folded belt"].into_iter(), 1200.0), (300.0, 2, 144.0), "short names: as it was");
+    let title = "Air at the ground, the year's mean";
+    assert!(legend_size(title, "", std::iter::empty(), 1200.0).0 >= 24.0 + title.len() as f32 * hud::ADV * hud::PX * 0.8);
+    for room in [592.0, 1200.0] {
+        let (pw, cols, col) = legend_size("Rock provinces", "", engine::bake::rock::NAMES.into_iter(), room);
+        for n in engine::bake::rock::NAMES {
+            assert!(20.0 + n.chars().count() as f32 * hud::ADV * hud::PX * 0.8 < col, "'{n}' runs into the next");
+        }
+        assert!(pw <= room && 12.0 + cols as f32 * col <= pw, "{room}: {pw}");
+    }
+    assert_eq!(legend_size("Rock provinces", "", ["titania bright crater"].into_iter(), 400.0).1, 1, "a narrow window: one under the other");
 }

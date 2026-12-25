@@ -19,7 +19,7 @@
 # (one spot of crystals in some stretches of cave), "patch" (one spot of growth) or "heart" (the middle of a patch, with its
 # `light`). `share`: the chance at a place of its way, 0..1. `tall`: 2 when it reaches into the next cell. `deep`: metres under
 # the ground at least. `bodies`: where (every body when left out). `model`: drawn with that one, which stands on a floor,
-# turned to the roof or the wall. `glow`: its bright green-blue texels give their own light.
+# turned to the roof or the wall. `grounded`: it takes its ground's colour, grass on savanna grass and a stone on sand. `glow`: its bright green-blue texels give their own light.
 
 [[clutter]]
 name = "fallen leaves"
@@ -39,6 +39,7 @@ on = ["grass", "dirt", "cold grass", "jungle grass", "scrub grass", "savanna gra
 
 [[clutter]]
 name = "pebbles"
+grounded = true
 kind = "pickup"
 gives = ["loose stone", 1]
 on = ["grass", "dirt", "sand", "gravel", "tundra grass", "scrub grass", "cold grass", "stone"]
@@ -53,6 +54,7 @@ regrow = "year"
 
 [[clutter]]
 name = "loose stone"
+grounded = true
 kind = "pickup"
 gives = ["loose stone", 1]
 on = ["grass", "dirt", "sand", "gravel", "tundra grass", "scrub grass", "cold grass", "meadow grass", "stone", "savanna grass", "jungle grass", "marsh grass", "mud"]
@@ -131,6 +133,7 @@ on = []
 # Small plants (ADR 0091): paintings (data/plants), or a model (reeds, flowers).
 [[clutter]]
 name = "short grass"
+grounded = true
 kind = "plant"
 gives = ["plant fibre", 1]
 on = ["grass", "meadow grass", "cold grass", "scrub grass", "savanna grass", "marsh grass", "jungle grass", "tundra grass"]
@@ -138,6 +141,7 @@ season = ["spring", "summer", "autumn"]
 
 [[clutter]]
 name = "tall grass"
+grounded = true
 kind = "plant"
 gives = ["plant fibre", 2]
 planes = 3

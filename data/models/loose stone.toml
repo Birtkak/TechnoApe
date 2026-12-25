@@ -1,6 +1,6 @@
-# A draft loose stone (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a stone of two fists, tilted).
-colours = ["stone"]
+# loose stone (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a rounded stone with a little moss on it
+colours = []
 
 [[part]]
 name = "body"
@@ -8,19 +8,37 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 0.0, 10.0]
-size = [12, 4, 10]
-turn = [0.0, 20.0, 0.0]
+at = [7.888, 0.0, 12.146]
+size = [15, 3, 7]
+turn = [0, 15, 0]
+uv = [198, 0]
+
+[[part.boxes]]
+at = [12.112, 0.017, 9.854]
+size = [9, 3, 13]
+turn = [0, 15, 0]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [8.871, 0.034, 12.017]
+size = [14, 5, 7]
+turn = [0, 15, 0]
+uv = [156, 0]
+
+[[part.boxes]]
+at = [11.983, 0.051, 9.871]
+size = [9, 5, 12]
+turn = [0, 15, 0]
+uv = [34, 0]
+
+[[part.boxes]]
+at = [10.0, 0.068, 13.0]
+size = [12, 8, 6]
+turn = [0, 15, 0]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [12.017, 0.085, 11.129]
+size = [7, 8, 10]
+turn = [0, 15, 0]
 uv = [0, 0]
-
-[[part.boxes]]
-at = [11.0, 4.0, 11.0]
-size = [10, 2, 8]
-turn = [0.0, 20.0, 0.0]
-uv = [0, 14]
-
-[[part.boxes]]
-at = [13.0, 6.0, 12.0]
-size = [6, 1, 5]
-turn = [0.0, 20.0, 0.0]
-uv = [36, 14]

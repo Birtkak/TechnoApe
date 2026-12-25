@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0046;
+pub const PROTOCOL: u32 = 0x7A_0047;
 
 impl ToServer {
     /// This build's first message.
@@ -1044,13 +1044,13 @@ pub const HELP: &[&str] = &[
     "    [face i j layer]   that block of the body you are on (F3)",
     "  /grow [tree]         that tree grown five blocks ahead;",
     "                       alone: the saplings within 32 m",
-    "  /structure <name>    a file of data/structures stood five",
+    "  /structure <name>    the building of that name, five",
     "    [seed]             blocks ahead (a grown one: that seed)",
     "  /start <age>         a playtest from there: its gear and",
     "                       machines in a camp near you (steam,",
     "                       iron, electric, compute, space,",
     "                       ship, liftoff)",
-    "  /spawn <creature>    a row of data/creatures.toml ahead",
+    "  /spawn <creature>    an animal of that name ahead",
     "    [:speed] [live]    (live: a real animal)",
     "  /goto <where>        terra (home: the spawn), luna, mars,",
     "                       venus (a hard suit on first),",
@@ -1065,9 +1065,9 @@ pub const HELP: &[&str] = &[
     "  /sea <m>             the sea so far over (or with a minus",
     "                       under) where it first stood",
     "  /fluid <name>        what creative's bucket pours (water,",
-    "                       lava, oil: data/fluids.toml)",
+    "                       lava, oil)",
     "  /body <n> [block]    an n-cube body (1 to 8) dropped ahead",
-    "    [build]            (ADR 0226): debris snaps into the grid",
+    "    [build]            debris snaps into the grid",
     "                       at rest, a build stays a body",
     "  /fall                the clock to a second before the next",
     "                       meteorite that falls by itself",
@@ -1075,7 +1075,7 @@ pub const HELP: &[&str] = &[
     "                       told ahead as any is",
     "  /shipfault [coolant  something broken aboard it, for you",
     "    short]             to mend",
-    "  /meteor [ahead] [size a meteorite (ADR 0226) at the",
+    "  /meteor [ahead] [size a meteorite at the",
     "    speed angle]       crosshair, or 60 m ahead: 1.9 m of",
     "                       iron at 1000 m/s, 30 degrees up",
     "                       (a unit or none: 1.5km 20km/s;",
@@ -1089,8 +1089,10 @@ pub const HELP: &[&str] = &[
     "  /quake [go]          when and where this world quakes next",
     "  /ignite [r]          sets alight what burns within r m",
     "                       of you (1 to 16; 3 if left out)",
-    "  /elevator [1-5]     creative: a space elevator of that stage, and you in its yard",
-    "  /robots [cancel]    the flying robots and their work (or drop all planned work)",
+    "  /elevator [1-5]      creative: a space elevator of that",
+    "                       stage, and you in its yard",
+    "  /robots [cancel]     the flying robots and their work (or",
+    "                       drop all planned work)",
     "  /heal, /feed [n]     full health, full hunger (or n)",
     "  /hurt <points>       takes health: 2 points a segment",
     "  /journal             the journal's entries, by name",

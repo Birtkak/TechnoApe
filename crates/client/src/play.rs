@@ -1054,28 +1054,6 @@ fn the_hand_goes_to_the_mouth_while_eating_and_comes_back() {
     assert_eq!(mouth(50.0, f64::NEG_INFINITY), 0.0);
 }
 
-/// What a menu opening (`m`, the book's J, the inventory's Tab) does to the place hold: a held pick-up lets go, as its
-/// release isn't seen while a menu is open (draft journal-book review).
-pub(crate) fn let_go(m: Option<Menu>, picking: &mut Option<(Block, f64)>) {
-    if m.is_some() {
-        *picking = None;
-    }
-}
-
-#[test]
-fn a_menu_opening_lets_go_of_a_held_pick_up() {
-    let b = Block { body: 0, face: 2, pos: glam::IVec3::new(1, 2, 3) };
-    for m in [Menu::Book, Menu::Inventory] {
-        let mut picking = Some((b, 1.0));
-        let_go(Some(m), &mut picking);
-        assert_eq!(picking, None, "{m:?}: let go");
-        // a held pick-up after its menu closed (none opening) is kept
-        let mut picking = Some((b, 1.0));
-        let_go(None, &mut picking);
-        assert_eq!(picking, Some((b, 1.0)));
-    }
-}
-
 /// What the place button does with a bucket in hand (ADR 0432): `Some(true)` scoops, `Some(false)`
 /// pours, None nothing. Right click scoops (held, again and again) into an empty or part full bucket; only shift and
 /// right click pours, so a full bucket is never emptied by a click meant to scoop. `units` what it holds (`liquid::U` full).
@@ -1168,6 +1146,20 @@ fn a_rail_where_nothing_holds_it_is_not_shown() {
     let over = Block { pos: b.pos + glam::IVec3::Z, ..b };
     assert!(!place_holds(&w, &Shape::one(over), rail), "over a rail, held by nothing");
     assert!(place_holds(&w, &Shape::one(over), BLOCKS.id("wooden shaft")), "a shaft needs no hold");
+}
+
+/// Whether the place button with a fire tool in hand strikes at an unlit furnace, or opens its window: by whether it was `ready` for a spark when its
+/// window was last open (None: not known), and whether the tool has what makes its spark (`tinder`). Ready without tinder it strikes too: the server's
+/// card says what is missing, where the window would only say to light it.
+fn strikes(ready: Option<bool>, tinder: bool) -> bool {
+    ready.unwrap_or(tinder)
+}
+
+#[test]
+fn a_bow_drill_strikes_where_it_can_or_the_card_helps_and_else_opens_the_window() {
+    assert!(strikes(Some(true), true) && strikes(Some(true), false), "laid ready: lit, or told of the tinder");
+    assert!(!strikes(Some(false), true), "no fuel or no work in it: its window, to put some in");
+    assert!(strikes(None, true) && !strikes(None, false), "not looked into yet");
 }
 
 /// Whether the place button claims the aimed bed (draft death's cost): only when no window (checked before) and
@@ -1531,6 +1523,10 @@ impl App {
                 self.creative_hit(dig);
                 self.repeat = Some((dig, self.start.elapsed().as_secs_f64() + CREATIVE_REPEAT_S));
             }
+            // a hammer on soft ground hears no ore: said, not left a press that does nothing
+            "R" if self.seeker().is_some() && self.aim.is_some_and(|(hit, _)| BLOCKS.solid(self.world.block(hit))) => {
+                self.notice(crate::notices::no_rock());
+            }
             "L" | "R" => {
                 let dig = a == "L";
                 if dig && !self.creative {
@@ -1760,10 +1756,10 @@ impl App {
                 (self.recall, self.pick, self.chat_scroll) = (None, None, 0);
                 // (the last hundred are kept to recall)
                 self.sent.drain(..self.sent.len().saturating_sub(100));
-                (self.held, self.dig_on, self.mouse) = (None, None, (0.0, 0.0));
+                self.mouse = (0.0, 0.0);
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
-                self.picking = None;
+                self.hands_off();
             }
             // the few numbers; with Shift (act `f3all`) all of them (bugs/2026-12-08_21-04-32)
             // (Shift over the few opens them all, it does not close them)
@@ -1787,10 +1783,10 @@ impl App {
             "warp+" | "warp-" => self.link.send(ToServer::Chat(format!("/timewarp {}", if a == "warp+" { "up" } else { "down" }))),
             "f9" if !self.texting() => {
                 self.bug_grab = true;
-                (self.held, self.dig_on, self.mouse) = (None, None, (0.0, 0.0));
+                self.mouse = (0.0, 0.0);
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
-                self.picking = None;
+                self.hands_off();
             }
             "enter" => {
                 self.submit();
@@ -3187,22 +3183,26 @@ impl App {
         (fits && near && open).then_some(hit)
     }
 
-    /// The furnace aimed at within `BENCH_REACH` that the fire tool in hand (bow drill) would light (ADR 0283): not
-    /// burning (`World::fires`), with tinder in the pack or fuel slot as last seen. Else place opens its window.
+    /// The furnace aimed at within `BENCH_REACH` that the fire tool in hand (bow drill) would light (ADR 0283): not burning (`World::fires`), and
+    /// ready for a spark or not known not to be (`strikes`). Else place opens its window.
     pub(crate) fn kindle_target(&self) -> Option<Block> {
         let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
         let hit = engine::multiblocks::of(&self.world, hit).unwrap_or(hit);
         let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH;
-        let tool = engine::items::tool(self.inv.get(self.slot).copied().flatten());
-        let drill = tool.is_some_and(|t| t.kindles());
-        let tinder = engine::items::ITEMS.named(engine::items::TINDER)?;
-        let in_fire = tool.is_some_and(|t| t.sparks()) || self.furnace.as_ref().is_some_and(|(b, f)| *b == hit && f.slots[engine::furnace::FUEL].is_some_and(|s| s.item == tinder));
-        let ready = !self.world.fires.contains(&hit) && (in_fire || self.held_count(tinder) > 0);
+        let drill = engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.kindles());
+        let seen = self.fire_seen.as_ref().filter(|f| f.0 == hit).and_then(|f| Some(f.1.kindles(engine::recipes::RECIPES.furnace(self.world.block(hit))?, &engine::recipes::RECIPES)));
+        let ready = !self.world.fires.contains(&hit) && strikes(seen, self.sparks_ready());
         // (a furnace, or anything that burns: fire that spreads, ADR 0286)
         let m = self.world.block(hit);
         // (not a chest, a door or a bed the place button uses: the review)
         let burns = engine::fire::catches(m) > 0.0 && self.use_target().is_none();
         (near && drill && ready && (engine::recipes::RECIPES.furnace(m).is_some() || burns)).then_some(hit)
+    }
+
+    /// Whether the fire tool in hand can make fire: it sparks by itself, or there is tinder for it.
+    fn sparks_ready(&self) -> bool {
+        let sparks = engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.sparks());
+        sparks || engine::items::ITEMS.named(engine::items::TINDER).is_some_and(|t| self.held_count(t) > 0)
     }
 
     /// A strike of the tool in hand on the aimed block (a prospect, a light, a till, a tap): told to the server; heard
@@ -3217,6 +3217,11 @@ impl App {
         let (kindle, farm) = (self.kindle_target(), self.farm_target());
         let Some(hit) = prospect.or(kindle).or(farm).or(tap).filter(|_| now - self.struck >= wait + 1.0 / engine::net::TICK_HZ) else { return };
         self.struck = now;
+        // (what was seen of a fire is spent by one strike. One that should have caught and did not lacks something, and one without tinder has been
+        // told so: the next press opens its window, `strikes`)
+        if kindle == Some(hit) {
+            self.fire_seen = self.sparks_ready().then(|| (hit, Default::default()));
+        }
         // the slot in hand first: a press in the same frame as a change of slot strikes with the new one
         if self.hand_sent != Some(self.slot) {
             self.link.send(ToServer::Hand(self.slot as u8));
@@ -3250,6 +3255,10 @@ impl App {
         self.blue.let_go();
         self.dev.firing = false;
         (self.body_held, self.body_dig) = (false, None);
+        // (a ship's star telescope searches for ores while the button is held)
+        if self.mount.as_mut().is_some_and(|m| m.held.take().is_some() && m.aboard.is_some()) {
+            self.link.send(ToServer::Sight(None));
+        }
     }
 
     /// One swing of the hand (ADR 0115): a dig, a place, a strike, a pick-up, a drop, each hit of a held dig; the
@@ -3817,7 +3826,7 @@ impl App {
         let shown = (2.5 - self.held_name.1.elapsed().as_secs_f32()).clamp(0.0, 0.5) * 2.0;
         let held = self.inv.get(self.slot).copied().flatten().map(|s| (engine::items::ITEMS.name(s.item).to_string(), shown));
         // (a ship turned by hand has its holds there, `ball`: the number keys are theirs)
-        let mut rects = if title || self.drone.is_some() || self.steers() { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
+        let mut rects = if title || self.drone.is_some() || self.steers() { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative && !self.spectator, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
                 let k = if k == engine::items::HOTBAR { engine::items::OFFHAND } else { k };
                 if let Some(s) = self.inv.get(k).copied().flatten() {
                     self.look_of(p, s, x, y, size, season);
@@ -3913,12 +3922,17 @@ impl App {
         let (at, hints) = complete(self.typing.as_deref().unwrap_or(""));
         if !title {
             // (the opened chat has what the cards said)
-            let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd) };
+            // (and all of it stands over what is told in the middle, where the screen is too narrow for both)
+            let told = if self.menu.is_none() && !self.f3 { crate::signals::words(self, &mut paint).or_else(|| self.print_draw(&mut paint, season)) } else { None };
+            let over = crate::notices::clear_of(told, crate::notices::card_right());
+            let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd, over) };
+            let lift = if lift > 0.0 { lift + hud::chat_over(over).max(0.0) } else { lift };
+            let lift = lift.max(hud::chat_over(crate::notices::clear_of(told, hud::chat_right())));
             // (nor does it run under what the tool in hand looks for, on a narrow screen)
             let under = self.seeking().filter(|_| !self.looking && self.scope.is_none()).is_some_and(|(_, set)| sought(lw, set).2 - 8.0 < hud::chat_right());
             let lift = if under { lift.max(hud::chat_over(SOUGHT_UP + 8.0)) } else { lift };
             let lift = self.ball_lift(lw).map_or(lift, |l| lift.max(l));
-            (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll, lift);
+            (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll, (lift, self.liftoff.foot.get()));
         }
         // a vote, for a minute or till answered (bugs/2026-11-30_20-11-03)
         if self.vote.as_ref().is_some_and(|v| v.1.elapsed().as_secs() >= 60) {
@@ -3935,7 +3949,6 @@ impl App {
         if !title && self.menu.is_none() && !self.f3 {
             // the journal's goal, always in sight (ADR 0410)
             self.goal_draw(&mut paint, season);
-            self.print_draw(&mut paint, season);
             // each waypoint where it is now in the camera's frame (it may be on another body, or this one in
             // space), and its up there; those its view lets show from here, unless the marks are switched off
             let wd = &self.world;
@@ -4228,13 +4241,13 @@ impl App {
                 Some(Ok(r)) if r.own => "Read once a second.".to_string(),
                 _ => "This network's power, once a second.".to_string(),
             };
-            // (an instrument's own panel is named by its block, [draft]; a screen's is the Compute Box's)
+            // (an instrument's own panel is named by its block, [draft])
             let screen_title = match self.screen.as_ref().and_then(|s| engine::blocks::BLOCKS.get(self.world.block(s.0))).map(|d| d.name.as_str()) {
                 Some(n) if !n.starts_with("screen") => {
                     let mut c = n.chars();
                     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
                 }
-                _ => "Compute Box".to_string(),
+                _ => "Screen".to_string(),
             };
             let (title, hint) = match m {
                 Menu::Inventory | Menu::Book | Menu::Prints | Menu::Guide | Menu::Console => unreachable!(),
@@ -4264,6 +4277,8 @@ impl App {
             let end = (self.scroll + self.menu_fit()).min(items.len());
             let (items, sliders) = (&items[self.scroll..end], &sliders[self.scroll..end]);
             // (the tones end before the page's last row, Back, which has none)
+            // (headings have no number: the first row shown has that of the rows before it)
+            let heads = tones.iter().take(self.scroll).filter(|t| hud::is_head(**t)).count();
             let tones = tones.get(self.scroll.min(tones.len())..end.min(tones.len())).unwrap_or(&[]);
             let pics = pics.get(self.scroll.min(pics.len())..end.min(pics.len())).unwrap_or(&[]);
             let picker = matches!(m, Menu::Pick(..));
@@ -4298,7 +4313,8 @@ impl App {
             if self.splash.is_some() {
                 hud::splash(&mut paint, crate::upscale::DLSS_BUILT);
             } else {
-                hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll, ease);
+                hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll - heads, ease);
+                hud::more_rows(&mut paint, &boxes, self.scroll, self.menu_items().len());
             }
             if let (Menu::Screen, Some((_, Ok(r)))) = (m, &self.screen) {
                 let left = boxes.iter().map(|b| b[0] + b[2]).fold(0.0, f32::max) + 24.0;
@@ -4308,10 +4324,15 @@ impl App {
             self.menu_boxes = boxes;
         }
         // a first-hour hint (tips.rs): under the compass, over the inventory and the death screen too, fading out
-        if let Some((k, at)) = self.tip.filter(|_| self.home() != Menu::Title) {
+        // (not over the console, whose command line is where it stands)
+        if let Some((k, at)) = self.tip.filter(|_| self.home() != Menu::Title && self.menu != Some(Menu::Console)) {
             let e = at.elapsed().as_secs_f32();
             if e < crate::tips::SHOW_S {
-                hud::tip(&mut paint, &crate::tips::lines()[k], ((crate::tips::SHOW_S - e) / 0.5).min(e / 0.2).min(1.0), self.menu.is_some() && self.dead.is_none());
+                hud::tip(&mut paint, &crate::tips::lines()[k], ((crate::tips::SHOW_S - e) / 0.5).min(e / 0.2).min(1.0), match self.menu {
+                    _ if self.dead.is_some() => hud::TipAt::Dead,
+                    Some(_) => hud::TipAt::Window,
+                    None => hud::TipAt::World,
+                });
             }
         }
         // the guide's key held over a thing with a guide (ADR 0239): its bar fills, then the guide opens

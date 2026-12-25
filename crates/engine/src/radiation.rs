@@ -217,8 +217,8 @@ pub fn blows(seed: i32, t: f64) -> f64 {
     ((len - left).min(left) / edge).clamp(0.0, 1.0)
 }
 
-/// A player's dose, mSv (the server's; not saved, as the breath), and its harm's clock.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// A player's dose, mSv (the server's; saved as the breath), and its harm's clock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Dose {
     pub msv: f64,
     pub clock: u32,

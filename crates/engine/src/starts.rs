@@ -124,7 +124,7 @@ fn stack((n, k): &Count) -> Result<Stack, String> {
 }
 
 /// A full bucket holds its block of fluid; one of a bare number pours nothing.
-fn filled(s: Stack) -> Stack {
+pub fn filled(s: Stack) -> Stack {
     let full = ITEMS.get(s.item).is_some_and(|d| d.full.is_some());
     Stack { payload: if full { crate::liquid::U as u64 } else { s.payload }, ..s }
 }

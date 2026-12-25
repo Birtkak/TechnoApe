@@ -16,7 +16,7 @@ pub(super) struct Heard {
 impl App {
     /// First-hour hints (tips.rs): the first time each happens, once per player and install.
     pub(super) fn hint(&mut self, p: &Pose, sun_at: DVec3) {
-        if self.run == "play" && self.spawned && self.home() != Menu::Title && self.settings.on(S::Hints) && self.tip.is_none_or(|t| t.1.elapsed().as_secs_f32() > crate::tips::SHOW_S) {
+        if self.run == "play" && self.spawned && self.home() != Menu::Title && self.menu != Some(Menu::Console) && self.settings.on(S::Hints) && self.tip.is_none_or(|t| t.1.elapsed().as_secs_f32() > crate::tips::SHOW_S) {
             let survival = !self.creative && !self.spectator;
             let flint = engine::items::ITEMS.named("flint");
             let level = crate::hud::core_level(self.core.0 as f32 / 10.0);
@@ -243,8 +243,9 @@ impl App {
         if live && t - self.ambience.felt_at >= 1.0 {
             self.ambience.felt_at = t;
             let feet = self.me.pos - phys::up(&self.world, self.me.pos) * 0.25;
-            let under = BLOCKS.get(self.world.block(self.world.block_at(feet)));
-            self.ambience.feel(under.is_some_and(|d| d.sound == "grass" || d.sound == "plant"));
+            let grows = |q: DVec3| Some(self.world.block(self.world.block_at(q))).filter(|&b| b != AIR).and_then(|b| BLOCKS.get(b)).map(|d| d.sound == "grass" || d.sound == "plant");
+            let growing = grows(feet) == Some(true) || crate::ambience::green(p.pos, p.up, p.fwd, &grows);
+            self.ambience.feel(growing);
         }
         let life = if live { self.ambience.life } else { 0.0 };
         let birds = crate::ambience::birds(day, self.ambience.morning(day), here.temp, here.rain, life, air, room);

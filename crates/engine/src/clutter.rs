@@ -73,6 +73,8 @@ struct RawRow {
     #[serde(default)]
     glow: bool,
     #[serde(default)]
+    grounded: bool,
+    #[serde(default)]
     cave: Option<crate::grotto::Cave>,
 }
 
@@ -110,6 +112,8 @@ pub struct Row {
     pub wild: bool,
     /// Its bright texels give their own light (`GLOW`).
     pub glow: bool,
+    /// It takes the colour of some grounds (`ground_colour`).
+    pub grounded: bool,
     /// It grows in caves, not on the ground (`grotto`).
     pub cave: Option<crate::grotto::Cave>,
 }
@@ -180,7 +184,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             }
             looks.push((n.clone(), m));
         }
-        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, regrow, soon, planes, looks, wades: r.wades, water: r.water, over, least, wild: r.wild, glow: r.glow, cave: r.cave });
+        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, regrow, soon, planes, looks, wades: r.wades, water: r.water, over, least, wild: r.wild, glow: r.glow, grounded: r.grounded, cave: r.cave });
     }
     Ok(out)
 }
@@ -552,7 +556,8 @@ pub fn thing_at(world: &World, b: Block, t: f64, density: f32, built: bool, lies
 /// whether fresh water (at most `wade` deep) stands over it; None unless `b` is the first air over the generated
 /// ground, untouched, with no edit on the column in the ground cell's chunk (which lays its clutter).
 fn column(world: &World, b: Block, built: bool, wade: f64) -> Option<Column<'_>> {
-    let body = world.bodies.get(b.body as usize)?;
+    // (the flat world lays none, `quads`)
+    let body = world.bodies.get(b.body as usize).filter(|x| !x.flat())?;
     let seed = body.baked_seed()?;
     let (i, j) = (b.pos.x, b.pos.y);
     let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
@@ -934,6 +939,13 @@ pub fn quad(x: u32, y: u32, z: u32, du: u32, dv: u32, face: u32, turn: u32) -> [
     [x | y << 6 | z << 12 | du << 18 | dv << 22 | 7 << 28, face | turn << 16]
 }
 
+/// The ground's colour that a `grounded` row on block `top` takes, bits 20 and 21 of a quad's second word (the shader's
+/// `grounded`): 1 straw on savanna grass, 2 sand; 0 its own.
+pub fn ground_colour(row: &Row, top: u16) -> u32 {
+    static OF: std::sync::LazyLock<[u16; 2]> = std::sync::LazyLock::new(|| ["savanna grass", "sand"].map(|n| crate::blocks::BLOCKS.id(n)));
+    if !row.grounded { 0 } else { OF.iter().position(|&b| b == top).map_or(0, |k| k as u32 + 1) }
+}
+
 /// Still quads of the clutter on level-0 chunk `key` (its padded `cells`, the `edits` it was made with): each column
 /// with a top in it, untouched by an edit, gets what `pick` puts there unless `taken` (cell, year) and not back by the
 /// sky's year at `t` (its hemisphere's season, as `pickup_at`). Low plants (`Still::low`) come last.
@@ -1024,7 +1036,8 @@ pub fn quads(body: &Body, key: Key, cells: &[u16; P * P * P], edits: &[(u32, u16
                 };
                 let (first, n) = still.looks[t.row].iter().find(|l| l.0 >> p8 & 1 == 1).map_or(alt, |l| l.1);
                 for f in first..first + n {
-                    let q = quad(u as u32 - 1, v as u32 - 1, zl as u32 - 1, du, dv, f, turn);
+                    let mut q = quad(u as u32 - 1, v as u32 - 1, zl as u32 - 1, du, dv, f, turn);
+                    q[1] |= ground_colour(row, top) << 20;
                     if still.low(&q) { low.push(q) } else { out.push(q) }
                 }
             }
@@ -1054,6 +1067,18 @@ mod tests {
         let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         Still::load(&data.join("models"), &data.join("plants"), &pal).0
+    }
+
+    /// Grass on savanna grass is straw and a stone on sand is sandy; on other ground, and what has a colour to be known by (a
+    /// nugget, a flower), keeps its own.
+    #[test]
+    fn grass_and_stones_take_the_colour_of_dry_ground() {
+        let of = |row: &str, top: &str| ground_colour(CLUTTER.iter().find(|r| r.name == row).unwrap(), crate::blocks::BLOCKS.id(top));
+        assert_eq!([of("tall grass", "savanna grass"), of("short grass", "savanna grass"), of("loose stone", "sand"), of("pebbles", "sand")], [1, 1, 2, 2]);
+        assert_eq!([of("tall grass", "grass"), of("loose stone", "grass"), of("copper nugget", "sand"), of("flowers", "savanna grass")], [0; 4]);
+        // (beside the face's number and its turn, in bits of its own)
+        let q = quad(1, 2, 3, 15, 15, 0xffff, 15)[1];
+        assert_eq!(q & 3 << 20, 0);
     }
 
     /// A shrub (four planes or more) is several bulging clumps, not one card cross (ADR 0091): three crosses of
@@ -1742,6 +1767,21 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         // the grass block (season 0) and the plants at a season's middle (part 2's shift is 0) are one colour
         assert_eq!(tint(0.7, 0.3, 2, 1.0), tint(0.7, 0.3, 5, 0.0));
         assert_eq!(tint(0.5, 0.5, 4, 0.0), tint(0.5, 0.5, 0, 0.0), "no season where the place has none");
+    }
+
+    /// 2026-12-25: on a flat world nothing small is drawn (`quads`), yet the aim met tall grass all over it, and cutting that gave fibre.
+    #[test]
+    fn a_flat_worlds_bare_ground_has_nothing_to_aim_at() {
+        let w = crate::world::World::with_map(256, 32, 1, Some(crate::bake::flat(1, 256)));
+        let body = &w.bodies[0];
+        let mut asked = 0;
+        for (i, j) in (100..140).flat_map(|i| (100..140).map(move |j| (i, j))) {
+            let Some((z, ..)) = ground(body, &body.tile(0, 0, i / CS, j / CS), 0, i, j) else { continue };
+            asked += 1;
+            let b = Block { body: 0, face: 0, pos: IVec3::new(i, j, z) };
+            assert!(thing_at(&w, b, 0.0, 1.0, false, |_, _| true).is_none(), "a thing at {b:?}");
+        }
+        assert!(asked > 1000, "{asked} columns of ground");
     }
 
     /// `may` bounds `pick`: whatever `pick` lays, `may` lets through.

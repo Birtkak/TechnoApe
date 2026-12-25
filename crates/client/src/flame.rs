@@ -3,8 +3,9 @@
 use crate::fx;
 use glam::{DQuat, DVec3, Vec3};
 
-/// The most jets drawn at once, the nearest of them.
+/// The most jets drawn at once, the nearest of them, and the most fires of what falls.
 pub(crate) const MOST: usize = 96;
+const FALLING: usize = 16;
 /// How long an engine's fire is, by its bell's radius.
 pub(crate) const LONG: f32 = 20.0;
 
@@ -40,6 +41,32 @@ pub(crate) struct Jet {
     hot: [f32; 4],
     mid: [f32; 4],
     edge: [f32; 4],
+}
+
+/// The fire round what comes into the air fast (`entry`): flame.wgsl's `Sheath`, field for field; its lengths in its radii `r` but `near` and `whole`, m.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
+pub(crate) struct Sheath {
+    pub(crate) at: [f32; 3],
+    pub(crate) body: u32,
+    pub(crate) dir: [f32; 3],
+    pub(crate) r: f32,
+    pub(crate) x: [f32; 3],
+    pub(crate) heat: f32,
+    pub(crate) y: [f32; 3],
+    pub(crate) thick: f32,
+    pub(crate) front: f32,
+    pub(crate) back: f32,
+    pub(crate) long: f32,
+    pub(crate) gone: f32,
+    pub(crate) near: f32,
+    pub(crate) whole: f32,
+    pub(crate) seed: f32,
+    pub(crate) pad: f32,
+    pub(crate) hot: [f32; 4],
+    pub(crate) mid: [f32; 4],
+    pub(crate) edge: [f32; 4],
+    pub(crate) round: [f32; 12],
 }
 
 /// What a jet burns as: its colours in air and, where it is another fire there, in a vacuum.
@@ -118,24 +145,48 @@ pub(crate) struct Flames {
     jets: Vec<(DVec3, Jet)>,
     /// How many of them, the first, are over the planet's clouds (`arrange`).
     over: usize,
+    sheaths: Vec<(DVec3, Sheath)>,
+    over_sheaths: usize,
     gpu: Option<Gpu>,
+}
+
+/// What is laid over the picture far to near: where it is told from its body's middle, and that body's slot.
+trait Placed {
+    fn place(&self) -> (Vec3, u32);
+}
+
+impl Placed for Jet {
+    fn place(&self) -> (Vec3, u32) {
+        (self.at.into(), self.body)
+    }
+}
+
+impl Placed for Sheath {
+    fn place(&self) -> (Vec3, u32) {
+        (self.at.into(), self.body)
+    }
 }
 
 struct Gpu {
     pipe: wgpu::RenderPipeline,
+    sheath: wgpu::RenderPipeline,
     jets: wgpu::Buffer,
+    sheaths: wgpu::Buffer,
     view: wgpu::Buffer,
     group: wgpu::BindGroup,
     seen: wgpu::BindGroupLayout,
 }
 
-/// The nearest `MOST`, far to near: each is laid over those behind it. Before them those over the clouds, whose radius is `deck` on slot `planet`: how many
+/// The nearest `most`, far to near: each is laid over those behind it. Before them those over the clouds, whose radius is `deck` on slot `planet`: how many
 /// those are.
-fn arrange(jets: &mut Vec<(DVec3, Jet)>, eye: DVec3, planet: u32, deck: f32) -> usize {
-    let off = |j: &(DVec3, Jet)| j.0.distance_squared(eye);
-    let over = |j: &(DVec3, Jet)| j.1.body != planet || Vec3::from(j.1.at).length() > deck;
+fn arrange<T: Placed>(jets: &mut Vec<(DVec3, T)>, most: usize, eye: DVec3, planet: u32, deck: f32) -> usize {
+    let off = |j: &(DVec3, T)| j.0.distance_squared(eye);
+    let over = |j: &(DVec3, T)| {
+        let (at, body) = j.1.place();
+        body != planet || at.length() > deck
+    };
     jets.sort_by(|a, b| off(b).total_cmp(&off(a)));
-    jets.drain(..jets.len().saturating_sub(MOST));
+    jets.drain(..jets.len().saturating_sub(most));
     jets.sort_by_key(|j| !over(j));
     jets.partition_point(over)
 }
@@ -144,6 +195,22 @@ impl Flames {
     /// A new frame: nothing burns until it is told.
     pub(crate) fn clear(&mut self) {
         self.jets.clear();
+        self.sheaths.clear();
+        // (with nothing burning `upload` does not come round to these, and `draw` would lay the last fires over the picture for good)
+        (self.over, self.over_sheaths) = (0, 0);
+    }
+
+    /// The fire `s` round what falls at `p` (the nearest body's frame), in the colours of `row`; `to` turns its own axes, z the way it goes, to that frame.
+    pub(crate) fn sheathe(&mut self, s: Sheath, row: &fx::Row, id: u32, p: DVec3, to: DQuat, origin: DVec3, body: u32) {
+        if body == fx::NO_BODY {
+            return;
+        }
+        let c = |x: f32, w: f32| {
+            let [r, g, b] = fx::gradient_at(&row.grad, x);
+            [r, g, b, w]
+        };
+        let way = |v: DVec3| (to * v).as_vec3().to_array();
+        self.sheaths.push((p, Sheath { at: (p - origin).as_vec3().to_array(), body, dir: way(DVec3::Z), x: way(DVec3::X), y: way(DVec3::Y), seed: (id.wrapping_mul(0x9e37_79b9) >> 22) as f32 * 0.37, hot: c(0.0, 0.0), mid: c(0.3, row.glow), edge: c(0.8, 0.0), ..s }));
     }
 
     /// The fire of an engine at `p` (the nearest body's frame), turned `rot`, blowing down its own axis.
@@ -156,10 +223,13 @@ impl Flames {
     pub(crate) fn upload(&mut self, g: &crate::gpu::Gpu, eye: DVec3, deck: f32, clock: f32, haze: f32) {
         // (made in the first frames, not at the first lift-off: a pipeline takes many a frame to make)
         let gpu = self.gpu.get_or_insert_with(|| Gpu::new(g));
-        if self.jets.is_empty() {
+        if self.jets.is_empty() && self.sheaths.is_empty() {
             return;
         }
-        self.over = arrange(&mut self.jets, eye, fx::slot_word(0), deck);
+        self.over = arrange(&mut self.jets, MOST, eye, fx::slot_word(0), deck);
+        self.over_sheaths = arrange(&mut self.sheaths, FALLING, eye, fx::slot_word(0), deck);
+        let falling: Vec<Sheath> = self.sheaths.iter().map(|s| s.1).collect();
+        g.queue.write_buffer(&gpu.sheaths, 0, bytemuck::cast_slice(&falling));
         let all: Vec<Jet> = self.jets.iter().map(|j| j.1).collect();
         g.queue.write_buffer(&gpu.jets, 0, bytemuck::cast_slice(&all));
         g.queue.write_buffer(&gpu.view, 0, bytemuck::cast_slice(&[clock, haze, 0.0, 0.0]));
@@ -167,18 +237,23 @@ impl Flames {
 
     /// Lays them over the picture: those over the clouds (`Some(true)`), the others, or all; `gbuf`: how far what each pixel shows is (`Gi::targets`).
     pub(crate) fn draw(&self, device: &wgpu::Device, rp: &mut wgpu::RenderPass, gbuf: &wgpu::TextureView, over: Option<bool>) {
-        let (n, over_n) = (self.jets.len() as u32, self.over as u32);
-        let which = match over {
-            Some(true) => 0..over_n,
-            Some(false) => over_n..n,
-            None => 0..n,
+        let which = |n: usize, over_n: usize| match over {
+            Some(true) => 0..over_n as u32,
+            Some(false) => over_n as u32..n as u32,
+            None => 0..n as u32,
         };
-        let Some(gpu) = self.gpu.as_ref().filter(|_| !which.is_empty()) else { return };
+        let (jets, sheaths) = (which(self.jets.len(), self.over), which(self.sheaths.len(), self.over_sheaths));
+        let Some(gpu) = self.gpu.as_ref().filter(|_| !jets.is_empty() || !sheaths.is_empty()) else { return };
         let seen = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("flame seen"), layout: &gpu.seen, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(gbuf) }] });
-        rp.set_pipeline(&gpu.pipe);
         rp.set_bind_group(1, &gpu.group, &[]);
         rp.set_bind_group(2, &seen, &[]);
-        rp.draw(0..36, which);
+        // (a falling ship's engines burn inside its fire: over it, or it hides them)
+        for (pipe, which) in [(&gpu.sheath, sheaths), (&gpu.pipe, jets)] {
+            if !which.is_empty() {
+                rp.set_pipeline(pipe);
+                rp.draw(0..36, which);
+            }
+        }
     }
 }
 
@@ -188,7 +263,7 @@ impl Gpu {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("flame"), source: wgpu::ShaderSource::Wgsl(include_str!("flame.wgsl").into()) });
         let both = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let buffer = |binding, ty| wgpu::BindGroupLayoutEntry { binding, visibility: both, ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None }, count: None };
-        let own = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("flame"), entries: &[buffer(0, wgpu::BufferBindingType::Storage { read_only: true }), buffer(1, wgpu::BufferBindingType::Uniform), wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None }, wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None }] });
+        let own = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("flame"), entries: &[buffer(0, wgpu::BufferBindingType::Storage { read_only: true }), buffer(1, wgpu::BufferBindingType::Uniform), wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None }, wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None }, buffer(4, wgpu::BufferBindingType::Storage { read_only: true })] });
         let seen = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("flame seen"),
             entries: &[wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Uint, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None }],
@@ -196,11 +271,11 @@ impl Gpu {
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("flame"), bind_group_layouts: &[Some(&g.bgl), Some(&own), Some(&seen)], immediate_size: 0 });
         // (its light added, less of what is behind it the thicker it is)
         let over = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add };
-        let pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let pipe = |vs, fs| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("flame"),
             layout: Some(&layout),
-            vertex: wgpu::VertexState { module: &shader, entry_point: Some("flame_vs"), buffers: &[], compilation_options: Default::default() },
-            fragment: Some(wgpu::FragmentState { module: &shader, entry_point: Some("flame_fs"), targets: &[Some(wgpu::ColorTargetState { format: g.config.format, blend: Some(wgpu::BlendState { color: over, alpha: over }), write_mask: wgpu::ColorWrites::COLOR })], compilation_options: Default::default() }),
+            vertex: wgpu::VertexState { module: &shader, entry_point: Some(vs), buffers: &[], compilation_options: Default::default() },
+            fragment: Some(wgpu::FragmentState { module: &shader, entry_point: Some(fs), targets: &[Some(wgpu::ColorTargetState { format: g.config.format, blend: Some(wgpu::BlendState { color: over, alpha: over }), write_mask: wgpu::ColorWrites::COLOR })], compilation_options: Default::default() }),
             // (the box's far sides, whatever stands before them: the march itself ends at what the pixel shows)
             primitive: wgpu::PrimitiveState { cull_mode: Some(wgpu::Face::Front), ..Default::default() },
             depth_stencil: Some(wgpu::DepthStencilState { format: wgpu::TextureFormat::Depth32Float, depth_write_enabled: Some(false), depth_compare: Some(wgpu::CompareFunction::Always), stencil: Default::default(), bias: Default::default() }),
@@ -209,6 +284,8 @@ impl Gpu {
             cache: g.pipes.as_ref(),
         });
         let buf = |label, size, usage| device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage: usage | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let (pipe, sheath) = (pipe("flame_vs", "flame_fs"), pipe("sheath_vs", "sheath_fs"));
+        let sheaths = buf("falling fire", (FALLING * std::mem::size_of::<Sheath>()) as u64, wgpu::BufferUsages::STORAGE);
         let jets = buf("flame", (MOST * std::mem::size_of::<Jet>()) as u64, wgpu::BufferUsages::STORAGE);
         let view = buf("flame view", 16, wgpu::BufferUsages::UNIFORM);
         let size = wgpu::Extent3d { width: GRAIN, height: GRAIN, depth_or_array_layers: GRAIN };
@@ -217,8 +294,8 @@ impl Gpu {
         let grain = tex.create_view(&Default::default());
         let (again, linear) = (wgpu::AddressMode::Repeat, wgpu::FilterMode::Linear);
         let smooth = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("flame grain"), address_mode_u: again, address_mode_v: again, address_mode_w: again, mag_filter: linear, min_filter: linear, ..Default::default() });
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("flame"), layout: &own, entries: &[wgpu::BindGroupEntry { binding: 0, resource: jets.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: view.as_entire_binding() }, wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&grain) }, wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&smooth) }] });
-        Gpu { pipe, jets, view, group, seen }
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("flame"), layout: &own, entries: &[wgpu::BindGroupEntry { binding: 0, resource: jets.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: view.as_entire_binding() }, wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&grain) }, wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&smooth) }, wgpu::BindGroupEntry { binding: 4, resource: sheaths.as_entire_binding() }] });
+        Gpu { pipe, sheath, jets, sheaths, view, group, seen }
     }
 }
 
@@ -266,20 +343,24 @@ mod tests {
         for k in 0..MOST + 20 {
             f.burn(&fire(1.0, 9.0, 1.0), &Burner::of(set, "exhaust flame").unwrap(), DVec3::X * ((k * 37 % (MOST + 20)) as f64 + 1.0), DQuat::IDENTITY, DVec3::ZERO, 0);
         }
-        assert_eq!(arrange(&mut f.jets, DVec3::ZERO, 0, 1e9), 0);
+        assert_eq!(arrange(&mut f.jets, MOST, DVec3::ZERO, 0, 1e9), 0);
         let far: Vec<f64> = f.jets.iter().map(|j| j.0.x).collect();
         assert_eq!((far.len(), far[0], far[MOST - 1]), (MOST, MOST as f64, 1.0));
         assert!(far.is_sorted_by(|a, b| a > b));
         // (those past the clouds, 50 m out, first, still far to near)
-        let over = arrange(&mut f.jets, DVec3::X * 200.0, 0, 50.0);
+        let over = arrange(&mut f.jets, MOST, DVec3::X * 200.0, 0, 50.0);
         let at: Vec<f64> = f.jets.iter().map(|j| j.0.x).collect();
+        f.over = over;
         assert!(over == MOST - 50 && at[..over].iter().all(|x| *x > 50.0) && at[..over].is_sorted() && at[over..].is_sorted());
+        f.clear();
+        assert_eq!((f.jets.len(), f.over), (0, 0), "gone out, none of them is laid over the clouds still");
     }
 
     /// The shader reads what is written here.
     #[test]
     fn a_jet_is_as_the_shader_has_it() {
         assert_eq!((std::mem::size_of::<Jet>(), std::mem::offset_of!(Jet, dir), std::mem::offset_of!(Jet, hot)), (96, 16, 48));
+        assert_eq!((std::mem::size_of::<Sheath>(), std::mem::offset_of!(Sheath, front), std::mem::offset_of!(Sheath, hot), std::mem::offset_of!(Sheath, round)), (192, 64, 96, 144));
         assert!(include_str!("flame.wgsl").contains(&format!("array<Body, {}>", crate::gpu::MAX_BODIES)));
         assert!(include_str!("flame.wgsl").contains(&format!("const GRAIN: f32 = {GRAIN}.0;")));
     }

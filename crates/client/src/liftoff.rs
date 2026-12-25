@@ -1,4 +1,4 @@
-//! A ship's lift-off on this screen ([0586], `engine::liftoff`): the pilot's checklist down the left, the count large in the middle for everyone near,
+//! A ship's lift-off on this screen ([0586], `engine::liftoff`): the pilot's checklist down the left, the count large beside the ship for everyone near,
 //! "LIFT-OFF" with who left for where, the ticks of the count, and how hard the engines nearby roar and shake the view.
 use crate::app::App;
 use crate::hud::{self, Paint, LINE};
@@ -24,7 +24,7 @@ const AMBER: [f32; 4] = [1.0, 0.78, 0.35, 1.0];
 const RED: [f32; 4] = [1.0, 0.42, 0.32, 1.0];
 const WHITE: [f32; 4] = [0.95, 0.96, 0.98, 1.0];
 
-/// What stands in the middle of the screen.
+/// What stands large on the screen: a count and the lift-off right of the middle, where the ship is what one looks at; why one stopped in the middle.
 #[derive(Clone, Debug, PartialEq)]
 enum Shown {
     Count(u8),
@@ -43,6 +43,8 @@ pub(crate) struct LiftOff {
     pub(crate) entry: f32,
     /// A crash near by: how hard it shook, and when.
     struck: Option<(f32, Instant)>,
+    /// Where the list ends as last drawn, px from the top; 0: there is none. The closed chat keeps under it.
+    pub(crate) foot: std::cell::Cell<f32>,
 }
 
 impl LiftOff {
@@ -106,52 +108,63 @@ impl LiftOff {
         matches!(&self.shown, Some((body, Shown::Count(_), t)) if Some(*body) == own && now.saturating_duration_since(*t).as_secs_f32() < COUNT_S)
     }
 
+    /// Whether the large words by the ship are about ship `own`, its count or that it left: the panels on that side give way.
+    pub(crate) fn leaving(&self, own: u32, now: Instant) -> bool {
+        self.counting(Some(own), now) || matches!(&self.shown, Some((body, Shown::Off(_), t)) if *body == own && now.saturating_duration_since(*t).as_secs_f32() < OFF_S)
+    }
+
     /// `own`: the ship one sits at the helm of, `start`: how the count is started, `down`: the key that stops it, for the line under the list.
     fn draw(&self, p: &mut Paint, now: Instant, own: Option<u32>, start: &str, down: &str) {
         let since = |t: &Instant| now.saturating_duration_since(*t).as_secs_f32();
-        if let Some((v, _)) = self.list.as_ref().filter(|l| since(&l.1) < LIST_S) {
-            list(p, v, self.counting(own, now), start, down);
-        }
-        let Some((_, s, t)) = &self.shown else { return };
+        let foot = self.list.as_ref().filter(|l| since(&l.1) < LIST_S).map_or(0.0, |(v, _)| list(p, v, self.counting(own, now), start, down));
+        self.foot.set(foot);
+        let Some((body, s, t)) = &self.shown else { return };
+        // (at another ship's helm that side has this ship's own panels)
+        let side = if own.is_none_or(|o| o == *body) { SIDE } else { MIDDLE };
         let t = since(t);
         match s {
             // (each number large as it comes, then down to its size; some seconds without news and it is gone)
             Shown::Count(n) if t < COUNT_S => {
                 let lit = *n <= LIT_S;
                 let px = (12.0 + 6.0 * (1.0 - t * 5.0).max(0.0)).round() * if lit { 1.25 } else { 1.0 };
-                let mid = p.h * 0.32;
-                centred(p, mid - 5.0 * px, &n.to_string(), if lit { AMBER } else { WHITE }, px.floor());
-                centred(p, mid + 84.0, if lit { "Engines lit" } else { "seconds to lift-off" }, if lit { AMBER } else { WHITE }, 2.0);
+                let mid = p.h * 0.45;
+                centred(p, side, mid - 5.0 * px, &n.to_string(), if lit { AMBER } else { WHITE }, px.floor());
+                centred(p, side, mid + 84.0, if lit { "Engines lit" } else { "seconds to lift-off" }, if lit { AMBER } else { WHITE }, 2.0);
             }
             Shown::Stopped(why) if t < STOP_S => {
                 let c = |c: [f32; 4]| [c[0], c[1], c[2], (STOP_S - t).min(1.0)];
-                centred(p, p.h * 0.3 - 20.0, "HOLD", c(RED), 5.0);
-                centred(p, p.h * 0.3 + 40.0, why, c(WHITE), 2.0);
+                centred(p, MIDDLE, p.h * 0.3 - 20.0, "HOLD", c(RED), 5.0);
+                centred(p, MIDDLE, p.h * 0.3 + 40.0, why, c(WHITE), 2.0);
             }
             Shown::Off(line) if t < OFF_S => {
                 let c = |c: [f32; 4]| [c[0], c[1], c[2], (OFF_S - t).min(1.0)];
-                centred(p, p.h * 0.28, "LIFT-OFF", c(AMBER), 7.0);
-                centred(p, p.h * 0.28 + 84.0, line, c(WHITE), 2.0);
+                centred(p, side, p.h * 0.4, "LIFT-OFF", c(AMBER), 7.0);
+                centred(p, side, p.h * 0.4 + 84.0, line, c(WHITE), 2.0);
             }
             _ => {}
         }
     }
 }
 
-/// `s` in the middle of the screen's width, its top at `y`, broken where it is wider than that.
-fn centred(p: &mut Paint, y: f32, s: &str, c: [f32; 4], px: f32) {
-    let cols = (p.w * 0.9 / (hud::ADV * px)).max(8.0) as usize;
+/// Columns of the screen: where their middles are and how wide they are, shares of its width.
+const MIDDLE: (f32, f32) = (0.5, 0.9);
+const SIDE: (f32, f32) = (0.79, 0.36);
+
+/// `s` in the middle of a column, its top at `y`, broken where it is wider than that.
+fn centred(p: &mut Paint, (mid, wide): (f32, f32), y: f32, s: &str, c: [f32; 4], px: f32) {
+    let cols = (p.w * wide / (hud::ADV * px)).max(8.0) as usize;
     for (k, l) in hud::wrap(s, cols).iter().enumerate() {
         let w = l.chars().count() as f32 * hud::ADV * px;
-        p.text_px(((p.w - w) / 2.0).round(), (y + k as f32 * 10.0 * px).round(), l, c, px);
+        p.text_px((p.w * mid - w / 2.0).round(), (y + k as f32 * 10.0 * px).round(), l, c, px);
     }
 }
 
-/// How far either side of the middle the count and its words reach, px.
+/// How far either side of the middle the list keeps clear of the ship while it counts down, px.
 const COUNT_WIDE: f32 = 140.0;
 
-/// The checklist; while it counts down only what is not all right, clear of the count in the middle (it ran under the number and hid the ship).
-fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) {
+/// The checklist; while it counts down only what is not all right, clear of the ship in the middle.
+/// Where it ends, px from the top.
+fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) -> f32 {
     let v: Vec<&Check> = v.iter().filter(|c| !counting || c.go != Go::Go).collect();
     let name = v.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
     let mark = hud::text_width("CHECK ");
@@ -166,13 +179,14 @@ fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) {
         (format!("READY. {start}"), GREEN)
     };
     let say = rows.iter().flat_map(|r| &r.1).map(|l| hud::text_width(l)).fold(0.0, f32::max);
-    let w = (mark + name + say).max(hud::text_width(&foot.0)) + 24.0;
+    let w = (mark + name + say).max(hud::text_width(&foot.0)).max(hud::text_width("MISSION CONTROL")) + 24.0;
     let lines: usize = rows.iter().map(|r| r.1.len()).sum();
     let h = (lines + 2) as f32 * LINE + rows.len() as f32 * 4.0 + 32.0;
     // (under the pilot's instruments, over the chat)
     let (x, mut y) = (16.0, ((p.h - h) * 0.45).max(16.0).round());
     p.rect(x, y, w, h, [0.03, 0.04, 0.06, 0.72], 0);
     p.rect(x, y, 3.0, h, foot.1, 0);
+    let end = y + h;
     y += 8.0;
     p.text(x + 12.0, y, "MISSION CONTROL", AMBER);
     y += LINE + 8.0;
@@ -191,6 +205,7 @@ fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) {
         y += 4.0;
     }
     p.text(x + 12.0, y + 4.0, &foot.0, foot.1);
+    end
 }
 
 /// How loud engines burning at `burn` (0 to 1) are `d` m off.
@@ -283,7 +298,23 @@ mod tests {
         }
     }
 
-    /// While it counts down the list gives way: only what is not all right, and clear of the number and its words.
+    /// The count and the lift-off leave the middle of the screen, where the ship stands, free.
+    #[test]
+    fn the_count_stands_beside_the_ship() {
+        for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0)] {
+            for m in [Told::Count { body: 1, left: 10 }, Told::Count { body: 1, left: LIT_S }, Told::Off { body: 1, line: "A pilot with a long name leaves for Enceladus".into() }] {
+                let (mut l, t) = (LiftOff::default(), Instant::now());
+                l.told(m, t);
+                let mut p = Paint::new(w, h);
+                l.draw(&mut p, t, Some(1), "Space", "Left shift");
+                let left = p.out.iter().map(|r| (r.xy[0] + 1.0) / 2.0 * w).fold(f32::MAX, f32::min);
+                assert!(left > w / 2.0 + 100.0, "{left} of {w}");
+                assert!(l.leaving(1, t) && !l.leaving(2, t) && !l.leaving(1, t + Duration::from_secs(9)));
+            }
+        }
+    }
+
+    /// While it counts down the list gives way: only what is not all right, and clear of the ship.
     #[test]
     fn the_list_gives_way_to_the_count() {
         let v: Vec<Check> = [Go::Go, Go::Care, Go::Go].iter().map(|g| Check::new("Life support", *g, "the cabin leaks: shut its hatches or mend its walls, or go in a suit with air for the trip")).collect();

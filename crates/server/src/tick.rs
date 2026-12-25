@@ -57,6 +57,7 @@ impl Server {
             self.watch_defs();
         }
         // A sleep's warp lands on its hour, then returns (`warp` ticks a tick; `/time set` or a load wakes it).
+        self.count_sleep();
         if let Some((end, h, back)) = self.sleeping {
             let left = end.saturating_sub(self.tick0.wrapping_add(self.tick));
             // (bugs/2026-11-30_18-47-46) nobody left on a bed: woken, the warp ends early
@@ -412,6 +413,7 @@ impl Server {
                             self.drop_avatar(j, None);
                             let g = &mut self.clients[j];
                             self.absent.insert(g.player.name.clone(), saved_in(g, &self.world));
+                            self.taken_in.insert(g.player.name.clone(), taken_in(g));
                             let line = format!("{} left", std::mem::take(&mut g.player.name));
                             g.slots.iter_mut().for_each(|s| *s = None);
                             g.water = 0;
@@ -438,10 +440,14 @@ impl Server {
                             let p = DVec3::from_array(sv.pos);
                             // someone built there since it left: onto the open ground of that column, as the spawn
                             // (`Server::spawn`); a free place is the same point to the bit
-                            let p = if phys::blocked(&self.world, p) { phys::open_ground(&self.world, p).unwrap_or(p) } else { p };
+                            // (a world whose ground is not in yet says nothing of that: it is held there till then, `put_body`)
+                            let b = self.world.frame_at(p);
+                            let known = b >= self.world.bodies.len() || self.world.loaded(b);
+                            let p = if known && phys::blocked(&self.world, p) { phys::open_ground(&self.world, p).unwrap_or(p) } else { p };
                             c.phys = phys::Player::at(p, phys::tangent(DVec3::from_array(sv.fwd.map(f64::from)), phys::up(&self.world, p), DVec3::X));
                             (c.player.pos, c.player.fwd, c.creative, c.inv_dirty, c.water, c.vitals, c.slots, c.marks) = (p.to_array(), sv.fwd, sv.creative, true, sv.water, sv.vitals, sv.slots, sv.marks);
                             c.journal = engine::journal::JOURNAL.load(&sv.journal);
+                            (c.breath, c.core, c.dose) = self.taken_in.remove(&c.player.name).unwrap_or_default();
                             self.board_again(i);
                             self.ride_again(i);
                         } else if self.world.bodies[0].lava_top().is_some() {
@@ -1832,6 +1838,7 @@ impl Server {
             self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), c.slots.into_iter().flatten().collect(), (0, 0));
         } else {
             self.absent.insert(c.player.name.clone(), saved_in(&c, &self.world));
+            self.taken_in.insert(c.player.name.clone(), taken_in(&c));
             self.say(format!("{} left", c.player.name));
         }
     }
@@ -2091,6 +2098,8 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     if aired {
         (under, harms, felt) = (None, Vec::new(), Some(20.0));
     }
+    // (asked before the suit takes the harm away: no fire burns out there, whoever is in one)
+    let fireless = harms.iter().any(|h| matches!(h.0, vitals::Harm::Vacuum | vitals::Harm::NoO2));
     // (what is left of its air and its battery, each while it lives from it)
     let mut left = (None, None);
     if let Some((k, s)) = items::suit_worn(&c.slots).filter(|_| c.vitals.dead.is_none() && !aired) {
@@ -2172,7 +2181,7 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     }
     // (once a second: what its bars and signs show, in words, before it dies of it)
     if c.air.age % TICK_HZ as u32 == 1 && c.vitals.dead.is_none() {
-        let now = vitals::State { hunger: c.vitals.hunger, core: c.core.c, air: left.0, battery: left.1, msv: c.dose.msv };
+        let now = vitals::State { hunger: c.vitals.hunger, core: c.core.c, air: left.0, battery: left.1, msv: c.dose.msv, fireless };
         c.unwell.told(&now).into_iter().for_each(|n| c.tell(n));
     }
 }

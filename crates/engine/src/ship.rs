@@ -315,6 +315,15 @@ pub fn well(c: &Craft, mass: f64, g: f64, rho: f64, down: bool) -> f64 {
     v + (g + 0.4 * rho * CD * c.area * v * v / mass) * (CLEAR / v + if down { 24.0 } else { 8.0 })
 }
 
+/// What landing from `up` m over the ground of a body of pull `g`, no higher than `CLEAR`, takes a ship of `c` weighing `mass`, m/s: `well` for
+/// one that is part of the way down (less high it falls less fast, and has less of the last 600 m before it). In air of density `rho` too thick
+/// to climb fast in, that air holds it up until it brakes.
+pub fn sink(c: &Craft, mass: f64, g: f64, rho: f64, up: f64) -> f64 {
+    let most = climbs(c, mass, g, rho);
+    let v = most.min((2.0 * g * up).sqrt()).max(1.0);
+    v + g * (if most < FASTEST { 0.0 } else { up / v } + 24.0 * (up / 600.0).min(1.0))
+}
+
 /// The fastest the computer climbs a ship of `c` weighing `mass` in air of density `rho`, m/s: in thick air (Venus's) only as fast as costs
 /// about the least propellant, its drag one and a half times its weight.
 pub fn climbs(c: &Craft, mass: f64, g: f64, rho: f64) -> f64 {
@@ -747,8 +756,13 @@ impl Path {
                 Path { low: low as f32, high: high as f32, round: o.period as f32, lacks: if low >= LOW { 0.0 } else { lacks.max(1.0) as f32 } }
             }
             None if v.length_squared() * d < 2.0 * mu => Path { low: -r as f32, high: d as f32 - r as f32, round: 0.0, lacks: lacks.max(1.0) as f32 },
-            // (away for good: only on the way in can it still strike)
-            None => Path { low: if x.dot(v) < 0.0 { -r as f32 } else { (d - r) as f32 }, high: f32::INFINITY, round: 0.0, lacks: 0.0 },
+            None if climb >= 0.0 => Path { low: (d - r) as f32, high: f32::INFINITY, round: 0.0, lacks: 0.0 },
+            // (too fast to be held, on the way in: it goes by or strikes, by how near it comes, `e` times its speed's energy and `h` its turning)
+            None => {
+                let (e, h) = ((v.length_squared() - 2.0 * mu / d).max(1e-9), across * d);
+                let low = h * h / (mu + (mu * mu + e * h * h).sqrt()) - r;
+                Path { low: low as f32, high: f32::INFINITY, round: 0.0, lacks: if low >= LOW { 0.0 } else { (need.sqrt() - across).max(1.0) as f32 } }
+            }
         }
     }
 
@@ -997,6 +1011,11 @@ mod tests {
             assert!(!p.stays() && p.lacks > 5.0, "{p:?}");
             assert!(at(100.5 + p.lacks as f64).stays() && !at(99.0 + p.lacks as f64).stays(), "{high} {climb}: {p:?}");
         }
+        // faster than what holds it, on the way in: it strikes, or goes by over the air, and what it lacks for that is told
+        let dives = |side: f64| Path::of(&w, 0, DVec3::X * (r + 5000.0), DVec3::X * -5000.0 + DVec3::Y * side);
+        let p = dives(100.0);
+        assert!(!p.stays() && p.low < 0.0 && p.lacks > 5.0, "{p:?}");
+        assert!(dives(100.5 + p.lacks as f64).stays() && !dives(99.0 + p.lacks as f64).stays(), "{p:?}");
         let gone = Path::of(&w, 0, DVec3::X * (r + 5000.0), DVec3::X * 5000.0);
         assert!(gone.high.is_infinite() && gone.stays());
     }

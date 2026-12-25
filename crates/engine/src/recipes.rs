@@ -28,6 +28,8 @@ struct Row {
     /// No hand makes it, an assembler alone (`Recipe::assembler`).
     #[serde(default)]
     assembler: bool,
+    /// How long an assembler at full power takes over one; not given: `CELL_S` for each cell filled.
+    seconds: Option<f32>,
     out: (String, u16),
 }
 
@@ -309,6 +311,11 @@ impl Work {
         std::iter::once(self.input).chain(self.with).chain(self.more.iter().copied())
     }
 
+    /// Whether it takes any heat: a hammer's or a mixer's rows are written at 1 or 20 C, which is no temperature to reach.
+    pub fn heats(&self) -> bool {
+        self.heat > 20.0
+    }
+
     /// What it gives: `out`, then `also`, each to its out slot (`furnace::OUTS`).
     pub fn outputs(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
         std::iter::once(self.out).chain(self.also.iter().copied())
@@ -332,6 +339,8 @@ pub struct Recipe {
     pub kept: Vec<bool>,
     /// An assembler alone makes it ([draft]; the developer, 2026-12-23: connected machines are needed early): no grid of a hand's matches it.
     pub assembler: bool,
+    /// Seconds an assembler at full power takes over one (a hand none).
+    pub secs: f32,
     pub out: (u16, u16),
 }
 
@@ -638,7 +647,11 @@ impl Recipes {
             if r.assembler && !r.keep.is_empty() {
                 return bad("an assembler holds no tool (keep)");
             }
-            let me = Recipe { name: r.name.clone(), w, h, cells, kept, assembler: r.assembler, out };
+            let secs = r.seconds.unwrap_or(CELL_S * cells.iter().flatten().count() as f32);
+            if !(secs.is_finite() && secs > 0.0) {
+                return bad("seconds over 0");
+            }
+            let me = Recipe { name: r.name.clone(), w, h, cells, kept, assembler: r.assembler, secs, out };
             if let Some(o) = rows.iter().find(|o| o.overlaps(&me)) {
                 return bad(&format!("one grid could match it and '{}'", o.name));
             }
@@ -658,9 +671,10 @@ impl Recipes {
         Ok(Recipes { rows, works, fuels, furnaces, by_block, by_machine, assembly, masses, chem })
     }
 
-    /// The furnace work that makes `item`, if one does (the viewer's).
+    /// The furnace work that makes `item`, if one does (the viewer's): first one made for it, else one that gives it beside another thing
+    /// (diesel beside naphtha).
     pub fn work_making(&self, item: u16) -> Option<&Work> {
-        self.works.iter().find(|w| w.out.0 == item)
+        self.works.iter().find(|w| w.out.0 == item).or_else(|| self.works.iter().find(|w| w.outputs().any(|o| o.0 == item)))
     }
 
     /// Whether the furnace block `block` is a machine: a work names it, and it runs only those (the electrolyser); or an assembler.
@@ -854,8 +868,9 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
     Ok((works, fuels, furnaces))
 }
 
-/// Seconds an assembler at full power takes for each cell its recipe fills.
-const CELL_S: f32 = 0.5;
+/// Seconds an assembler at full power takes for each cell its recipe fills, where the recipe gives none (the developer, 2026-12-25: much slower than
+/// the 0.5 of before).
+const CELL_S: f32 = 2.0;
 
 /// The works of an assembler ([draft]) by grid recipe: every recipe but one that keeps a tool (a machine has no hand to swing it), a
 /// cell's alternatives each a work of its own (a make takes one wood throughout, not two). One whose items would not fit its slots
@@ -879,7 +894,7 @@ fn assembly(items: &Items, rows: &[Recipe]) -> std::collections::HashMap<String,
             })).collect();
         }
         ways.retain(|w| w.len() <= crate::furnace::INS.len() && w.iter().all(|(&i, &n)| n <= items.stack(i)) && r.out.1 <= items.stack(r.out.0));
-        let secs = CELL_S * r.cells.iter().flatten().count() as f32;
+        let secs = r.secs;
         let works: Vec<Work> = ways.into_iter().filter_map(|w| {
             let mut ins = w.into_iter();
             Some(Work { name: r.name.clone(), input: ins.next()?, with: ins.next(), more: ins.collect(), mould: None, out: r.out, also: Vec::new(), heat: 0.0, secs, leaves: None, crucible: false, machine: None, energy: 0.0, air: Vec::new(), assembled: true })

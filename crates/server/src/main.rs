@@ -120,6 +120,7 @@ fn main() {
             Err(e) => eprintln!("[technoape-server] not recording: {e}"),
         }
     }
+    server.warm_up();
     let listener = TcpListener::bind(&listen).expect("listen address");
     eprintln!("[technoape-server] listening on {listen}");
     std::thread::spawn(move || {

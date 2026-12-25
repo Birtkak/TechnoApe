@@ -32,6 +32,11 @@ impl Factory {
         }
     }
 
+    #[cfg(test)]
+    pub fn since_done(&self, now: u64, at: PileKey) -> Option<u64> {
+        self.since(now, at)
+    }
+
     fn since(&self, now: u64, at: PileKey) -> Option<u64> {
         self.done.get(&at).map(|t| now.saturating_sub(*t) / TICK_HZ as u64)
     }
@@ -234,11 +239,19 @@ impl Server {
             _ => Works,
         };
         let Some(def) = RECIPES.furnace(m) else {
+            // (its network's share: what its own heat takes off is no lack of power, and more of that would not help it)
+            let worked = |s: Option<f32>| {
+                let own = self.cool.drawn.contains_key(&k).then(|| self.net_share(b, m)).flatten();
+                match powered(own.or(s)) {
+                    Works if own.is_some() && engine::cooling::speed(self.cool.heat.get(&k).copied().unwrap_or(0.0)) < 0.5 => Waits(Why::Hot, 0),
+                    does => does,
+                }
+            };
             // what digs: its holder behind it full, nothing left, or its power
             let dug = |next: Option<(u16, u16)>| match next {
                 None => Waits(Why::Done, 0),
                 Some(gives) if !self.room_for(self.down_chutes(self.behind(b)), gives) => lull(Waits(Why::Full, gives.0)),
-                Some(_) => powered(share),
+                Some(_) => worked(share),
             };
             // (one still looking its cells over has nothing to dig, unless it just did)
             let looks = |next: Option<Option<(u16, u16)>>| match next {
@@ -255,13 +268,13 @@ impl Server {
                 Some(match () {
                     _ if self.crude(k) > oil::TANK - 1.0 => Waits(Why::Full, 0),
                     _ if !self.derrick_works(b) => Waits(Why::Done, 0),
-                    _ => powered(share),
+                    _ => worked(share),
                 })
             } else if crate::europa::is_turbine(m) {
                 Some(if engine::grotto::vent_by(&self.world, b, crate::europa::REACH).is_some() { Works } else { Waits(Why::NoVent, 0) })
             } else {
                 // any other by wire, while something is asked of it
-                share.filter(|_| counted(m)).map(|s| powered(Some(s)))
+                share.filter(|_| counted(m)).map(|s| worked(Some(s)))
             };
         };
         if def.open {
@@ -339,6 +352,10 @@ impl Server {
             if f.settles(def, s) < w.heat {
                 return Some(Waits(if net.is_some_and(|n| n > 0.98) { Why::Hot } else { Why::Slow }, 0));
             }
+        }
+        // (last: with no power its filters stand still too, and the dust is not what to mend)
+        if does == Works && self.dusty(b, m) {
+            return Some(Waits(Why::Dusty, 0));
         }
         Some(does)
     }

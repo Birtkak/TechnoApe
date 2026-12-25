@@ -90,6 +90,7 @@ pub(crate) fn why(s: &Stuck) -> String {
         (Why::NoVacuum, _) => "waits for its vacuum".into(),
         (Why::WrongAir, _) => "cannot work this air".into(),
         (Why::NoSun, _) => "too little sun".into(),
+        (Why::Dusty, _) => "slow: dust in its air".into(),
         (Why::NoMethane, _) => "must touch liquid methane".into(),
         (Why::NoGeyser, _) => "must stand on a geyser".into(),
         (Why::NoVent, _) => "must stand by a hot vent".into(),

@@ -1,8 +1,9 @@
-//! What comes into the air fast ([draft], `engine::entry`; the developer, 2026-12-24): the fire round a ship and behind it, its hull red hot where the wind meets
+//! What comes into the air fast ([draft], `engine::entry`; the developer, 2026-12-24): the fire round a ship and behind it (flame.wgsl marches through it), its hull red hot where the wind meets
 //! it, the smoke it leaves, the roar and the shaking of who is in it or near. The pieces of one that broke up burn the same way.
 use crate::app::App;
-use crate::fx::{self, At, FxGpu};
-use crate::rigid::{far_out, on_body, Flame, Seen, EYE_SLOT, LIT};
+use crate::flame::Sheath;
+use crate::fx::{self, At};
+use crate::rigid::{far_out, on_body, Seen, EYE_SLOT, LIT};
 use engine::rigid::Rigid;
 use engine::world::World;
 use glam::{DMat3, DQuat, DVec3, IVec3, Vec3};
@@ -18,14 +19,13 @@ const STILL_S: f32 = 0.2;
 /// The sides its outline is known by, and how many of its cells say it.
 const SIDES: usize = 12;
 const ASKED: usize = 400;
-/// The fire's cubes: so many rings, so many cubes in one at most.
-const RINGS: f32 = 32.0;
-const RING: u32 = 16;
-/// The fire's cubes are drawn as large as told from so many times its hull's half width away: from farther up to `LARGER` times (a falling star is seen from far), from nearer finer and more of
-/// them.
+/// Its fire is drawn thicker than it is from farther off than so many times its hull's half width, up to `LARGER` times: a falling star is seen from far.
 const FAR: f32 = 60.0;
 const LARGER: f32 = 3.5;
-const FINEST: f32 = 0.45;
+/// One who flies it sees it from behind, through its tail: none of that nearer than the first of these times the way to the hull, all of it past the second.
+const CLEAR: (f32, f32) = (0.5, 1.1);
+/// The noise its fire is torn by comes round again after so many of its radii (flame.wgsl `burnt`: 64 numbers, each a twentieth of a radius or a multiple).
+const ROUND: f32 = 1280.0;
 /// Its smoke at one puff is so many billows at most, spread over the way since the last: from near, where each is dear, and from far, where it must draw a line.
 const BILLOWS: (usize, usize) = (4, 8);
 /// How deep behind its foremost block a hull glows, a share of its length and m at least, and how brightly at the
@@ -46,7 +46,7 @@ pub(crate) struct Hot {
     pub way: DVec3,
     pub front: f32,
     pub deep: f32,
-    /// How many of its fire's rings have gone by: counted on frame by frame, so the fire streams on evenly while its heat and length change.
+    /// How far its fire has streamed by, in its radii: counted on frame by frame, so it streams on evenly while its heat and length change.
     pub gone: f32,
 }
 
@@ -88,13 +88,6 @@ impl Hull {
         h
     }
 
-    /// How far out it reaches `turn` round.
-    fn wide(&self, turn: f32) -> f32 {
-        let at = turn.rem_euclid(TAU) / TAU * SIDES as f32;
-        let k = at as usize % SIDES;
-        self.round[k] + (self.round[(k + 1) % SIDES] - self.round[k]) * at.fract()
-    }
-
     fn middling(&self) -> f32 {
         self.round.iter().sum::<f32>() / SIDES as f32
     }
@@ -104,57 +97,22 @@ impl Hull {
         self.front - self.back + self.middling() * (3.0 + 13.0 * heat) * large.max(1.0)
     }
 
-    /// How far apart its fire's rings are, m, and how many go by in a second.
-    fn rings(&self, heat: f32, large: f32) -> (f32, f32) {
-        let r = self.middling();
-        let step = ((0.35 * r + 0.5 + self.long(heat, large)) / RINGS * large.min(1.0)).max(0.3);
-        (step, (30.0 + 60.0 * heat).max(2.0 * r) / step)
+    /// How many of its radii of gas go by in a second.
+    fn streams(&self, heat: f32) -> f32 {
+        (30.0 + 60.0 * heat) / self.middling().max(0.5) + 2.0
     }
 
-    /// Its fire once `gone` rings of it have gone by: a cap of white hot air before it, streaks along its sides that leave the hull to be seen, and a tail behind that narrows and burns
-    /// out, all `large` times as thick for an eye far off. (z is its way; every cube is outside its outline, so none comes into a cabin.)
-    fn fire(&self, heat: f32, gone: f32, seed: u32, large: f32) -> impl Iterator<Item = Flame> + '_ {
-        let r = self.middling();
-        let cap = 0.35 * r + 0.5;
-        let (hull, len) = (cap + self.front - self.back, cap + self.long(heat, large));
-        let fine = large.min(1.0);
-        let step = self.rings(heat, large).0;
-        let ring = (RING as f32 / fine) as u32;
-        let first = gone.floor();
-        let rnd = move |i: u32, k: u32| {
-            let h = (i ^ seed.wrapping_mul(0x9e37_79b9)).wrapping_mul(0x85eb_ca6b).wrapping_add(k.wrapping_mul(0xc2b2_ae35));
-            ((h ^ h >> 15).wrapping_mul(0x2c1b_3c6d) >> 12 & 1023) as f32 / 1023.0
-        };
-        (0..(len / step) as i32).flat_map(move |n| {
-            // (each cube keeps its numbers as it streams back)
-            let i = (first as i64 - n as i64) as u32;
-            let z = (n as f32 + gone - first) * step;
-            (0..ring).filter_map(move |k| {
-                let past = ((z - hull) / (len - hull)).clamp(0.0, 1.0);
-                let thick = if z < cap { 1.0 } else if z < hull { 0.4 + 0.25 * heat } else { 1.0 - 0.45 * past };
-                if z >= len || rnd(i, k) > thick * (0.3 + 0.7 * heat) {
-                    return None;
-                }
-                let turn = (k as f32 + rnd(i, k + 100)) / ring as f32 * TAU;
-                let size = large * r.max(1.0) * (0.13 + 0.12 * rnd(i, k + 200)) * (1.0 - 0.6 * past) * if z < cap { 1.4 } else { 1.0 };
-                let wide = self.wide(turn);
-                let off = if z < cap {
-                    wide * (z / cap).sqrt()
-                } else if z < hull {
-                    // (it lies on the hull by its front and lifts off it farther back)
-                    wide + size * (0.5 + 2.0 * rnd(i, k + 500) * (z - cap) / (hull - cap))
-                } else {
-                    (wide + size) * (1.0 - past).powf(0.6) * (0.25 + 0.75 * rnd(i, k + 300))
-                };
-                let burnt = if z < cap { 0.2 * z / cap } else if z < hull { 0.2 + 0.3 * (z - cap) / (hull - cap) } else { (0.45 + 0.75 * past).min(1.0) };
-                let age = (burnt + 0.3 * (1.0 - heat) + 0.2 * (rnd(i, k + 400) - 0.5)).clamp(0.0, 1.0);
-                // (off its ring, or they show as a lattice; away from the hull before and behind it)
-                let stray = step * rnd(i, k + 600) * if z < cap { 1.0 } else { -1.0 };
-                let (s, c) = turn.sin_cos();
-                Some(Flame { at: Vec3::new(c * off, s * off, self.front + cap + size * 0.5 - z + stray), size, turn: turn * 1.7, age })
-            })
-        })
+    /// Its fire: a dome of white hot air before it, a layer along its sides and a tail behind that burns out, drawn `thick` times as thick for an eye far off;
+    /// `clear`: where that gas begins and is whole, m from the eye. Where it stands and its colours are the caller's.
+    fn fire(&self, heat: f32, gone: f32, thick: f32, clear: (f32, f32)) -> Sheath {
+        let r = self.middling().max(0.5);
+        Sheath { r, heat, thick, front: self.front / r, back: self.back / r, long: self.long(heat, thick) / r, gone, near: clear.0, whole: clear.1, round: self.round.map(|x| x / r), ..Default::default() }
     }
+}
+
+/// Where the fire begins and is whole, m from the eye of one who flies the ship and sees it `gap` m off its hull; for one in its cabin all of it.
+fn clear(gap: f32) -> (f32, f32) {
+    (gap.max(0.0) * CLEAR.0, gap.max(0.0) * CLEAR.1)
 }
 
 /// How hot body `s` is in the air of `world` now, not eased, and the way it goes; none for one that stands or is between two bodies.
@@ -174,9 +132,12 @@ impl App {
     pub(crate) fn entries(&mut self, now: Instant, dt: f32, puff: bool) {
         self.liftoff.entry = 0.0;
         let eye = self.view_at();
+        // (from its helm it is seen from well behind: `camera`)
+        let behind = (self.third() && self.photo.is_none()).then(|| self.camera_reach(crate::play::CAM_REACH));
+        let mine = self.aboard.map(|a| a.0);
         let far_from = far_out(&self.world, eye);
         let row = self.fx.set.rows.iter().find(|r| r.name == "entry fire");
-        let (mut cubes, mut lamps, mut smoke): (Vec<FxGpu>, _, Option<(f64, Vec<At>, f32)>) = (Vec::new(), Vec::new(), None);
+        let (mut lamps, mut smoke): (_, Option<(f64, Vec<At>, f32)>) = (Vec::new(), None);
         for s in self.rigid.values_mut().filter(|s| s.body.loose.is_none() && !s.yard && !s.floats()) {
             let is = burns(&self.world, s, now);
             if is.is_none() && s.hot.heat == 0.0 {
@@ -203,21 +164,22 @@ impl App {
             let plate = s.plates().step_by(every).map(|c| (c.as_dvec3() + 0.5 - shape.com).dot(s.hot.way) as f32 + 0.5).fold(f32::MIN, f32::max);
             (s.hot.front, s.hot.deep) = (plate, ((hull.front - hull.back) * DEEP.0).max(DEEP.1));
             let Some(row) = row.filter(|_| off < crate::rigid::drawn(s)) else { continue };
+            let gap = behind.filter(|_| mine == Some(s.body.id)).map_or(0.0, |far| (pos.distance(eye - self.cam.1 * far) - shape.radius) as f32);
             let (bi, pos, turned) = on_body(&self.world, pos, rot);
             let from = far_from.filter(|f| f.0 == bi);
             let origin = self.world.bodies[bi].centre + from.map_or(DVec3::ZERO, |f| f.1);
             let slot = from.map_or(fx::slot_word(bi as u16), |_| EYE_SLOT as u32);
             let to = turned * DQuat::from_mat3(&axes);
             let (heat, r) = (s.hot.heat, hull.middling());
-            let large = (off as f32 / (FAR * r.max(1.0))).clamp(FINEST, LARGER);
-            // (begun again after an hour's worth: a float counts no finer)
-            s.hot.gone = (s.hot.gone + hull.rings(heat, large).1 * dt) % 65536.0;
-            cubes.extend(hull.fire(heat, s.hot.gone, s.body.id, large).map(|f| f.cube(row, pos, to, origin, slot)));
+            let large = (off as f32 / (FAR * r.max(1.0))).clamp(1.0, LARGER);
+            s.hot.gone = (s.hot.gone + hull.streams(heat) * dt) % ROUND;
+            let fire = hull.fire(heat, s.hot.gone, large, clear(gap));
+            self.flames.sheathe(fire, row, s.body.id, pos, to, origin, slot);
             let glow = fx::gradient_at(&row.grad, 0.3).map(|x| x * LIT * r.min(LAMP_M) * 0.5 * heat);
             lamps.push((bi as u16, pos + to * DVec3::Z * (hull.front + 0.3 * r) as f64, glow));
             // (the smoke of the nearest alone: billows are the dearest thing to draw)
             if puff && smoke.as_ref().is_none_or(|s| off < s.0) {
-                let k = (0.45 * r).clamp(0.6, BILLOW) * (0.5 + 0.5 * heat) * large.max(1.0);
+                let k = (0.45 * r).clamp(0.6, BILLOW) * (0.5 + 0.5 * heat) * large;
                 // (one every few billows' width of the way since the last puff, so the trail has no holes)
                 let gone = s.speed(now, STILL_S).length() * crate::rigid::PUFFS as f64;
                 let n = ((gone / (3.0 * k as f64)).ceil() as usize).clamp(1, if large > 1.2 { BILLOWS.1 } else { BILLOWS.0 });
@@ -227,7 +189,6 @@ impl App {
             }
         }
         lamps.into_iter().for_each(|l| self.fx.lamp(l));
-        self.fx.lay(cubes);
         if let Some((_, ats, k)) = smoke {
             self.fx.play_scaled_all("entry smoke", &ats, k);
         }
@@ -244,36 +205,30 @@ mod tests {
         Hull::of(cells, DMat3::from_cols(DVec3::X, DVec3::NEG_Y, DVec3::NEG_Z))
     }
 
-    /// The fire stays outside the hull, so none of it burns in a cabin; hotter it is longer and more; it is never more cubes than `RINGS` x `RING`.
+    /// Its fire is told by the hull's own shape, longer the hotter; one who flies it sees none of the tail near the eye, one in its cabin all of it.
     #[test]
-    fn the_fire_goes_round_the_hull_and_not_through_it() {
+    fn the_fire_goes_round_the_hull() {
         let h = tower();
         assert!((h.front - 10.0).abs() < 0.01 && (h.back + 10.0).abs() < 0.01 && (3.0..4.6).contains(&h.middling()), "{} {}", h.front, h.middling());
-        for t in [0.0, 1.3, 7.77, 523.4] {
-            for heat in [0.05, 0.5, 1.0] {
-                let all: Vec<Flame> = h.fire(heat, t, 5, 1.0).collect();
-                assert!(all.len() <= (RINGS * RING as f32) as usize + RING as usize && all.len() > 20, "{}", all.len());
-                for f in &all {
-                    let half = f.size * 0.5;
-                    let inside = f.at.x.abs() < 3.0 && f.at.y.abs() < 3.0 && f.at.z.abs() < 10.0 - half;
-                    assert!(!inside, "{} {} at {t}", f.at, f.size);
-                }
-            }
-            let long = |heat| h.fire(heat, t, 5, 1.0).map(|f| -f.at.z).fold(0.0, f32::max);
-            assert!(long(1.0) > long(0.2) + 8.0 && h.fire(1.0, t, 5, 1.0).count() > 2 * h.fire(0.05, t, 5, 1.0).count());
-        }
+        let f = h.fire(1.0, 0.0, 1.0, clear(20.0));
+        assert!((f.front * f.r - 10.0).abs() < 0.01 && (f.back * f.r + 10.0).abs() < 0.01);
+        // (its flat sides are 3 m out, its corners farther)
+        assert!((f.round[0] * f.r - 3.0).abs() < 0.6 && f.round[1] > f.round[0], "{:?}", f.round);
+        let long = |heat| h.fire(heat, 0.0, 1.0, (0.0, 0.0)).long;
+        assert!(long(1.0) > long(0.2) + 2.0 && long(0.01) > f.front - f.back, "the tail is behind the hull");
+        assert!(f.near > 5.0 && f.near < 20.0 && f.whole > f.near && clear(-3.0) == (0.0, 0.0));
     }
 
-    /// The fire streams: a frame on, with its heat changed a little, however long it has burnt, its cubes are where they were but for a frame's way.
+    /// The noise of the fire is where it was when its count begins again: every place in it is a whole round of the 64 numbers farther.
     #[test]
-    fn the_fire_streams_on_while_its_heat_changes() {
-        let (h, dt) = (tower(), 0.01);
-        for gone in [3.2, 41_234.2] {
-            let (a, b) = (h.fire(0.5, gone, 5, 1.0), h.fire(0.501, gone + h.rings(0.501, 1.0).1 * dt, 5, 1.0));
-            let (a, b): (Vec<Flame>, Vec<Flame>) = (a.collect(), b.collect());
-            let near = a.iter().filter(|f| b.iter().any(|g| g.at.distance(f.at) < 1.0 && (g.size - f.size).abs() < 0.02)).count();
-            assert!(near * 100 > a.len() * 90, "{near} of {} at {gone}", a.len());
+    fn the_fire_streams_on_as_its_count_begins_again() {
+        let src = include_str!("flame.wgsl");
+        for k in [0.35f32, 1.1] {
+            assert!(src.contains(&format!("s * {k:?}")), "{k}");
+            let rounds = ROUND * k / 64.0;
+            assert!((rounds - rounds.round()).abs() < 1e-4, "{k}: {rounds}");
         }
+        assert_eq!(src.matches("s * 0.35").count() + src.matches("s * 1.1").count(), 2);
     }
 
     /// Only the blocks the wind meets glow, near the front of the hull, and none of a cold one.

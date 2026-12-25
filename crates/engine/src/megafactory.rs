@@ -494,7 +494,7 @@ pub fn build(size: f64, kept: &[Stack]) -> Camp {
         let most = ((WIDE - AVENUE) / 2 - 3) / (machine(s.machine).2.y + 1);
         pieces.extend((0..s.count).step_by(most as usize).map(|k| cells(s, (s.count - k).min(most as usize), &plan)));
     }
-    // (the propellant goes on into silos, as ships would take it; a silo of hulls would swallow all the metal, an assembler makes 960 a minute)
+    // (the propellant goes on into silos, as ships would take it; a silo of hulls would swallow all the metal, an industrial assembler makes 120 a minute)
     pieces.extend((0..sets).map(|_| sink("Ship propellant", i.silo, &[(crate::orbit::FUEL, 4)])));
     let mut parts = Piece { name: "Ship parts".into(), ..Piece::default() };
     for (k, (n, stacks)) in [("ship hull", 4), ("fuel tank", 3), ("ship engine", 2), ("landing strut", 1), ("cockpit", 1)].into_iter().enumerate() {

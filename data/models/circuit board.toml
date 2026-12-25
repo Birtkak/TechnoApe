@@ -1,7 +1,7 @@
-# A draft circuit board (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a green board with copper traces).
-colours = ["board r4"]
-item = 0.5
+# circuit board (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a bare green board with gold traces, a hole in each corner
+colours = []
+item = 0.436
 
 [[part]]
 name = "body"
@@ -10,20 +10,40 @@ voxels = "."
 
 [[part.boxes]]
 at = [5.0, 0.0, 8.0]
-size = [22, 1, 16]
+size = [22, 1, 1]
+uv = [182, 0]
+
+[[part.boxes]]
+at = [5.0, 0.0, 9.0]
+size = [1, 1, 15]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [7.0, 1.0, 11.0]
-size = [18, 1, 1]
-uv = [76, 0]
+at = [7.0, 0.0, 9.0]
+size = [18, 1, 15]
+uv = [32, 0]
 
 [[part.boxes]]
-at = [7.0, 1.0, 15.0]
-size = [18, 1, 1]
-uv = [76, 0]
+at = [26.0, 0.0, 9.0]
+size = [1, 1, 15]
+uv = [98, 0]
 
 [[part.boxes]]
-at = [7.0, 1.0, 19.0]
-size = [18, 1, 1]
-uv = [76, 0]
+at = [6.0, 0.0, 10.0]
+size = [1, 1, 12]
+uv = [130, 0]
+
+[[part.boxes]]
+at = [25.0, 0.0, 10.0]
+size = [1, 1, 12]
+uv = [156, 0]
+
+[[part.boxes]]
+at = [6.0, 0.0, 23.0]
+size = [1, 1, 1]
+uv = [228, 0]
+
+[[part.boxes]]
+at = [25.0, 0.0, 23.0]
+size = [1, 1, 1]
+uv = [228, 0]

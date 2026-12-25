@@ -120,11 +120,13 @@ pub(crate) fn hint(t: &Told) -> String {
         (_, true) => "What it is linked to runs.",
         (_, false) => "What it is linked to waits.",
     };
+    // (a press either way changes a count: nothing else says so)
+    let less = if t.set.goods.is_empty() { "" } else { " Left click a count: one more. Right click: one less." };
     match on(t) {
         On::Nothing => "Hang it on a chest, a machine, a battery, a dial or a launch gantry.".into(),
         On::Dial => format!("On the {name}: its rule {}. {does}", if t.full > 0.0 { "holds" } else { "does not hold" }),
         On::Battery => format!("On the {name}, {:.0} % charged. {does}", t.full * 100.0),
-        _ => format!("On the {name}, {:.0} % full. {does}", t.full * 100.0),
+        _ => format!("On the {name}, {:.0} % full. {does}{less}", t.full * 100.0),
     }
 }
 
@@ -222,6 +224,11 @@ pub(crate) fn draw(app: &App, p: &mut Paint, vp: &Mat4, eye: DVec3) {
         let colour = if k == 0 { [0.45, 0.85, 1.0, 1.0] } else if t.runs { [0.45, 0.95, 0.55, 1.0] } else { [1.0, 0.62, 0.32, 1.0] };
         hud::brackets(p, [x, y, x1 - x, y1 - y], (x1 - x).min(y1 - y) * 0.2, true, colour);
     }
+}
+
+/// What to do while linking, in the middle: where it begins and how far over the foot of the view its top is.
+pub(crate) fn words(app: &App, p: &mut Paint) -> Option<(f32, f32)> {
+    let t = app.signals.told.as_ref().filter(|_| app.signals.linking && app.menu.is_none())?;
     let lines = [format!("Linking: {} of {} linked", t.set.links.len(), signal::LINKS), "Right click a machine or belt. Esc when done.".to_string()];
     for (k, line) in lines.iter().enumerate() {
         let w = hud::text_width(line);
@@ -229,6 +236,8 @@ pub(crate) fn draw(app: &App, p: &mut Paint, vp: &Mat4, eye: DVec3) {
         p.rect(x - 8.0, y - 4.0, w + 16.0, 24.0, [0.0, 0.0, 0.0, 0.55], 0);
         p.text(x, y, line, [0.95, 0.95, 0.95, 1.0]);
     }
+    let wide = lines.iter().map(|l| hud::text_width(l)).fold(0.0, f32::max);
+    Some(((p.w - wide) / 2.0 - 8.0, p.h * 0.3 + 4.0))
 }
 
 #[cfg(test)]
@@ -251,7 +260,8 @@ mod tests {
         let mut set = Signal { starts: true, ..Signal::default() };
         set.count(iron, 2);
         set.link(glam::IVec3::X);
-        let l = list(&told("launch gantry", set));
+        let l = list(&told("launch gantry", set.clone()));
+        assert!(hint(&told("chest", set.clone())).ends_with("Left click a count: one more. Right click: one less."), "{}", hint(&told("chest", set.clone())));
         assert_eq!(l, ["The rocket leaves when all its cargo is here", "Waits for: 2 stacks of iron ingot", "Machines and belts", "They run once it is full, until empty", "Link more (1 linked)", "Unlink all", "Back"]);
         // a battery and a dial count no things, a switch on nothing says where it goes
         for on in ["lead-acid battery", "air"] {

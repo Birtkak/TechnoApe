@@ -1,7 +1,7 @@
-# A draft sulfide ceramic (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a speckled ochre tile with copper feet).
-colours = ["iron"]
-item = 0.45
+# sulfide ceramic (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# an ochre tile pierced as a honeycomb, copper along two sides
+colours = []
+item = 0.378
 
 [[part]]
 name = "body"
@@ -9,26 +9,121 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [8.0, 2.0, 8.0]
-size = [16, 3, 16]
+at = [5.0, 0.0, 5.0]
+size = [22, 5, 2]
+uv = [0, 24]
+
+[[part.boxes]]
+at = [5.0, 0.0, 7.0]
+size = [22, 1, 20]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [5.0, 1.0, 7.0]
+size = [3, 4, 20]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [9.0, 0.0, 9.0]
-size = [3, 2, 3]
-uv = [64, 0]
+at = [10.0, 1.0, 7.0]
+size = [6, 4, 2]
+uv = [48, 24]
 
 [[part.boxes]]
-at = [9.0, 0.0, 20.0]
-size = [3, 2, 3]
-uv = [64, 0]
+at = [18.0, 1.0, 7.0]
+size = [9, 4, 2]
+uv = [64, 24]
 
 [[part.boxes]]
-at = [20.0, 0.0, 9.0]
-size = [3, 2, 3]
-uv = [64, 0]
+at = [8.0, 1.0, 9.0]
+size = [4, 4, 2]
+uv = [86, 24]
 
 [[part.boxes]]
-at = [20.0, 0.0, 20.0]
-size = [3, 2, 3]
-uv = [64, 0]
+at = [14.0, 1.0, 9.0]
+size = [6, 4, 2]
+uv = [98, 24]
+
+[[part.boxes]]
+at = [22.0, 1.0, 9.0]
+size = [5, 4, 18]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [10.0, 1.0, 11.0]
+size = [6, 4, 2]
+uv = [114, 24]
+
+[[part.boxes]]
+at = [18.0, 1.0, 11.0]
+size = [4, 4, 2]
+uv = [130, 24]
+
+[[part.boxes]]
+at = [8.0, 1.0, 13.0]
+size = [4, 4, 2]
+uv = [142, 24]
+
+[[part.boxes]]
+at = [14.0, 1.0, 13.0]
+size = [6, 4, 2]
+uv = [154, 24]
+
+[[part.boxes]]
+at = [10.0, 1.0, 15.0]
+size = [6, 4, 2]
+uv = [170, 24]
+
+[[part.boxes]]
+at = [18.0, 1.0, 15.0]
+size = [4, 4, 2]
+uv = [130, 24]
+
+[[part.boxes]]
+at = [8.0, 1.0, 17.0]
+size = [4, 4, 2]
+uv = [186, 24]
+
+[[part.boxes]]
+at = [14.0, 1.0, 17.0]
+size = [6, 4, 2]
+uv = [198, 24]
+
+[[part.boxes]]
+at = [10.0, 1.0, 19.0]
+size = [6, 4, 2]
+uv = [214, 24]
+
+[[part.boxes]]
+at = [18.0, 1.0, 19.0]
+size = [4, 4, 2]
+uv = [230, 24]
+
+[[part.boxes]]
+at = [8.0, 1.0, 21.0]
+size = [4, 4, 2]
+uv = [242, 24]
+
+[[part.boxes]]
+at = [14.0, 1.0, 21.0]
+size = [6, 4, 2]
+uv = [0, 31]
+
+[[part.boxes]]
+at = [10.0, 1.0, 23.0]
+size = [6, 4, 4]
+uv = [176, 0]
+
+[[part.boxes]]
+at = [18.0, 1.0, 23.0]
+size = [4, 4, 4]
+uv = [196, 0]
+
+[[part.boxes]]
+at = [8.0, 1.0, 25.0]
+size = [2, 4, 2]
+uv = [16, 31]
+
+[[part.boxes]]
+at = [16.0, 1.0, 25.0]
+size = [2, 4, 2]
+uv = [24, 31]

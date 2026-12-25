@@ -330,7 +330,8 @@ pub(crate) fn orbit_start(w: &World) -> f64 {
     t
 }
 
-/// The first time the sun stands `deg` degrees over a stand's place (`sun=`), or where it is highest if it never does.
+/// The first time the sun stands `deg` degrees over a stand's place (`sun=`), or where it is highest if it never does; for `deg`
+/// under 0 the first time it passes that angle, going down or coming up, or where it is nearest to it.
 pub(crate) fn sun_time(w: &World, a: &Args, deg: f64) -> f64 {
     let (up, b) = (crate::stand_at(a).unwrap_or(DVec3::Y), a.get("body", 0usize).min(w.bodies.len() - 1));
     let high = |t: f64| engine::power::sun_at(w, b, t).0.dot(up);
@@ -343,13 +344,17 @@ pub(crate) fn sun_time(w: &World, a: &Args, deg: f64) -> f64 {
         };
         return (0..200_000).map(|k| k as f64 * 10.0).find(|&t| (112.0..128.0).contains(&apart(t))).unwrap_or(0.0);
     }
+    let want = deg.to_radians().sin();
+    // (under the horizon the first moment it is over the angle may be noon, and the first it is under it midnight)
+    let above = high(0.0) >= want;
     while t < 200_000.0 {
         let h = high(t);
-        if h >= deg.to_radians().sin() {
+        if if deg < 0.0 { (h >= want) != above } else { h >= want } {
             return t;
         }
-        if h > best.0 {
-            best = (h, t);
+        let good = if deg < 0.0 { -(h - want).abs() } else { h };
+        if good > best.0 {
+            best = (good, t);
         }
         t += 10.0;
     }
@@ -866,6 +871,21 @@ mod tests {
             n += film_copies(k, n);
         }
         assert_eq!(n, 30);
+    }
+
+    /// `sun=-20` and `sun=-2` are that far under the horizon wherever the world's clock starts, by day or by night.
+    #[test]
+    fn a_sun_under_the_horizon_is_found_by_day_and_by_night() {
+        let w = World::new(64, 32, 1);
+        let args = |at: &str| Args([("at".to_string(), at.to_string())].into_iter().collect());
+        for at in ["1,0.2,0", "-1,0.2,0", "0,0.2,1", "0,0.2,-1"] {
+            for deg in [-20.0, -2.0] {
+                let a = args(at);
+                let up = crate::stand_at(&a).unwrap();
+                let got = engine::power::sun_at(&w, 0, sun_time(&w, &a, deg)).0.dot(up).asin().to_degrees();
+                assert!((got - deg).abs() < 3.0, "{at} sun={deg}: {got}");
+            }
+        }
     }
 
     /// A stand run's move starts after the warm-up and ends with the run.

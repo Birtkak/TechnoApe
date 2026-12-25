@@ -560,11 +560,11 @@ pale spine blocks, and a top that read as a pinwheel of dots. The pass:
 
 ## Painted figures
 
-- `tools/paint_figures.py`, beside `tools/paint_clutter.py` (its `Model`, ramps, palette), paints the ape (23 boxes), boar
-  (13), deer (11), hare (9), snake (5), furnace (7), leaf (1 plane) and, with ADR 0117, the torch (2). A recipe per figure
+- `tools/paint_figures.py`, beside `tools/paint_clutter.py` (its `Model`, ramps, palette), paints the ape (23 boxes),
+  furnace (7), leaf (1 plane) and, with ADR 0117, the torch (2). A recipe per figure
   names boxes on the parts and a paint function per face pixel. The output is a draft (`data/drafts.txt`), made again by one
   command [0116].
-- **Rig kept**: every part keeps its name, parent, pivot and `at`; its voxels are emptied to a `.` grid of its own size and
+- **Rig kept** when the boxes came: every part kept its name, parent, pivot and `at`; its voxels are emptied to a `.` grid of its own size and
   its boxes follow, so `creatures.rs`'s walk (by part name), clips, points and states are unchanged [0116].
 - **A painted box** is a box in a part's voxels whose faces are pixels of the model's `.png`, 4 px a voxel, drawn a quad a
   pixel on the instance path (ADR 0081, 0114). A box side over 63 px is not drawn (the quad's 6-bit size): the script
@@ -588,8 +588,27 @@ area shows it, laid four a row in one sheet. The shown creature's painting now g
 (a painted model drew nothing in the Fauna view before). A shot waits 180 s for the game's renderer (the water
 shader took about 100 s to build on 2026-11-27, lane D's to fix). The boar and the deer get a shin under each leg,
 folding at the knee as the ape's do (`knees` in their rows); the hare's 4 px legs stay whole.
+## Items, saplings and the first animals are told apart by their shape
+
+[draft, 2026-12-25] The developer: "improve all outdated or unclear look in the game. We've got enough of a baseline now to compare what's good and
+what not". Of 899 models the blocks, machines, tools, armour and ships held up; the finds, ingots, plates, powders, parts, food, saplings, suits and
+satellites were one shape in many colours, or a box with a picture on it. Claude's picks, for the developer to judge:
+
+- **One shape a thing.** Two items that lie side by side in a pack differ in outline first, colour second: lead is a pig with two humps, bismuth a
+  stepped crystal, titanium two blocks, the small on the large; powders lie in what they are kept in (pan, sack, jar, drum); fuels in cans of a colour each; every satellite
+  carries the tool it is named for; every suit has its own head and shoulders.
+- **Read at 40 px.** An item's picture is 40 px, seen from above at an angle when it is wider than tall and straight from the front when not, so an
+  item is made to face +z and, where it can, wider than tall.
+- `tools/item-models.py` carves them from cubes of a pixel (32 a metre; the item's `item` sets its size in the world) and lays the cubes together to
+  as few boxes as it can; `tools/paint_animals.py` now draws the boar, deer, hare, wolf, snake and fish too. A model belongs to one tool: what these
+  draw is gone from `box-models.py` and `paint_plants.py`.
+- **The snake** has a head and eight lengths (a head and three before); its wave runs down however many there are.
+- What an item is, weighs, costs or does is as it was; so are the animals' rows in `data/creatures.toml` and the saves.
+
 ## No longer holds
 
+- 0116's boar, deer, hare and snake by `paint_figures.py`, in parts as the voxel models had them: drawn anew by `tools/paint_animals.py` with
+  pivots of their own, the snake in more parts (2026-12-25, "Items, saplings and the first animals are told apart by their shape").
 - 0052's Structures page and 0153's Maps page (graph, previews, Use, Export, starters, variations): removed (0536).
 - 0169's background, the meadow at seed 1's spawn on the baked small planet: replaced by the flat stage (0497, "The
   Studio's view is a stage, not a world").

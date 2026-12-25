@@ -99,6 +99,8 @@ pub struct Multiblocks {
     hearts: HashMap<u16, (usize, usize, bool)>,
     /// Every formed block: its pattern and the block it turns back into.
     formed: HashMap<u16, (usize, u16)>,
+    /// Every formed block but a heart: the turns of its pattern and the steps from the heart at which it stands (asked of every cell beside a belt).
+    homes: HashMap<u16, Vec<(usize, IVec3)>>,
     /// Every step from a heart to one of its cells, of every pattern in every turn.
     reach: Vec<IVec3>,
 }
@@ -109,7 +111,7 @@ impl Multiblocks {
         let file: File = toml::from_str(text).map_err(|e| e.to_string())?;
         let id = |n: &str| blocks.placeable().find(|d| d.name == n).map(|d| d.id);
         let twins = |n: &str| id(n).map(|first| std::iter::once(first).chain((1..4).map_while(|t| id(&format!("{n} {t}")))).collect::<Vec<u16>>()).ok_or_else(|| format!("no block '{n}' in data/blocks.toml"));
-        let mut out = Multiblocks { rows: Vec::new(), hearts: HashMap::new(), formed: HashMap::new(), reach: Vec::new() };
+        let mut out = Multiblocks { rows: Vec::new(), hearts: HashMap::new(), formed: HashMap::new(), homes: HashMap::new(), reach: Vec::new() };
         // (every placed piece, and those of cells that are not a heart)
         let (mut placed, mut others) = (Vec::new(), Vec::new());
         for r in file.multiblock {
@@ -208,6 +210,11 @@ impl Multiblocks {
         if let Some(m) = placed.iter().find(|m| out.formed.contains_key(m)) {
             return Err(format!("'{}' is both placed and formed", blocks.get(*m).unwrap().name));
         }
+        for (&m, &(k, _)) in out.formed.iter().filter(|f| !out.hearts.contains_key(f.0)) {
+            let p = &out.rows[k];
+            let at = (0..p.turns()).flat_map(|t| p.cells(t).filter(|(_, ps)| ps.iter().any(|q| q.formed.contains(&m))).map(move |(d, _)| (t, d))).collect();
+            out.homes.insert(m, at);
+        }
         out.reach.sort_by_key(|d| d.to_array());
         out.reach.dedup();
         Ok(out)
@@ -272,9 +279,38 @@ fn takes(pieces: &[Piece], t: usize, m: u16, outer: impl Fn() -> bool) -> Option
     pieces.iter().find_map(|q| if q.placed(t) == m { Some(q.formed(t)) } else { q.formed.contains(&m).then_some(m) }).filter(|f| *f != m || outer())
 }
 
-/// The formed heart the block in `b` is a piece of, itself too: its cell; of a wall two share, the first's.
+/// The formed heart the block in `b` is a piece of, itself too: its cell; of a wall two share, the first's. Of a chip fab's body, its fab.
 pub fn of(w: &World, b: Block) -> Option<Block> {
-    owners(w, b).next()
+    owners(w, b).next().or_else(|| fab_of(w, b))
+}
+
+/// The cells of a chip fab `m` at `b`: its own first, then its body, 4 deep along its turn (its front the way the player looked), 4 across
+/// (one to its left, two to its right) and 4 high.
+pub fn fab_cells(b: Block, m: u16) -> Vec<Block> {
+    let [c, s] = crate::edit::TURNS[BLOCKS.get(m).map_or(0, |d| d.turn as usize) % 4];
+    let (f, side) = (IVec3::new(c, s, 0), IVec3::new(-s, c, 0));
+    let mut v = vec![b];
+    for z in 0..4 {
+        for i in 0..4 {
+            for j in -1..3 {
+                let d = f * i + side * j + IVec3::Z * z;
+                if d != IVec3::ZERO {
+                    v.push(Block { pos: b.pos + d, ..b });
+                }
+            }
+        }
+    }
+    v
+}
+
+/// The chip fab whose body the block in `b` is.
+fn fab_of(w: &World, b: Block) -> Option<Block> {
+    let named = |c: Block, n: &str| w.edit(c).and_then(|m| BLOCKS.get(m)).is_some_and(|d| d.upright() == BLOCKS.id(n));
+    if !named(b, "chip fab body") {
+        return None;
+    }
+    let near = (-3..=0).flat_map(|z| (-3..=3).flat_map(move |y| (-3..=3).map(move |x| Block { pos: b.pos + IVec3::new(x, y, z), ..b })));
+    near.filter(|c| named(*c, "chip fab")).find(|c| fab_cells(*c, w.block(*c)).contains(&b))
 }
 
 /// Every formed heart the block in `b` is a piece of.
@@ -289,12 +325,8 @@ pub fn owners_in<'a>(cells: &'a dyn Fn(IVec3) -> u16, b: IVec3) -> impl Iterator
     let own = m.filter(|m| MULTIBLOCKS.hearts.contains_key(m)).map(|_| b);
     // (the cells that take `m` in each turn, their heart that far back formed and turned so)
     let near = m.filter(|_| own.is_none()).into_iter().flat_map(move |m| {
-        MULTIBLOCKS.rows.iter().enumerate().flat_map(move |(k, p)| {
-            (0..p.turns())
-                .flat_map(move |t| p.cells(t).filter(move |(_, ps)| ps.iter().any(|q| q.formed.contains(&m))).map(move |(d, _)| (t, b - d)))
-                .filter(move |&(t, c)| MULTIBLOCKS.hearts.get(&cells(c)) == Some(&(k, t, true)))
-                .map(|(_, c)| c)
-        })
+        let k = MULTIBLOCKS.formed[&m].0;
+        MULTIBLOCKS.homes[&m].iter().map(move |&(t, d)| (t, b - d)).filter(move |&(t, c)| MULTIBLOCKS.hearts.get(&cells(c)) == Some(&(k, t, true))).map(|(_, c)| c)
     });
     own.into_iter().chain(near)
 }
@@ -352,6 +384,39 @@ pub fn cells_of(w: &World, b: Block) -> Vec<Block> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The owners of a formed piece by its kept steps are those the patterns give looked through one by one, in the same order: every machine in every
+    /// turn, a second one beside it that may share its wall.
+    #[test]
+    fn a_pieces_owners_are_the_patterns() {
+        let slow = |cells: &dyn Fn(IVec3) -> u16, b: IVec3| -> Vec<IVec3> {
+            let m = cells(b);
+            let mut out = Vec::new();
+            for (k, p) in MULTIBLOCKS.rows.iter().enumerate() {
+                for t in 0..p.turns() {
+                    for (d, _) in p.cells(t).filter(|(_, ps)| ps.iter().any(|q| q.formed.contains(&m))) {
+                        if MULTIBLOCKS.hearts.get(&cells(b - d)) == Some(&(k, t, true)) {
+                            out.push(b - d);
+                        }
+                    }
+                }
+            }
+            out
+        };
+        for p in &MULTIBLOCKS.rows {
+            for t in 0..p.turns() {
+                let mut at: HashMap<IVec3, u16> = HashMap::new();
+                let side = 1 + p.cells(t).map(|(d, _)| d.x).max().unwrap() - p.cells(t).map(|(d, _)| d.x).min().unwrap();
+                for x in [0, side - 1] {
+                    p.cells(t).for_each(|(d, ps)| _ = at.insert(d + IVec3::X * x, ps[ps.len() - 1].formed(t)));
+                }
+                let cells = |c: IVec3| at.get(&c).copied().unwrap_or(AIR);
+                for &b in at.keys().filter(|b| !MULTIBLOCKS.hearts.contains_key(&at[*b])) {
+                    assert_eq!(owners_in(&cells, b).collect::<Vec<_>>(), slow(&cells, b), "{} turned {t} at {b}", p.name);
+                }
+            }
+        }
+    }
 
     fn small() -> (World, Block) {
         let w = World::new(768, 256, 7);

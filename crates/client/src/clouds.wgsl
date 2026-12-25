@@ -344,7 +344,11 @@ fn cl_march(o: vec3f, d: vec3f, far_: f32, near: f32, jit: f32, most: i32, e: Cl
         }
         if (v.y > 0.0) {
             let dens = smoothstep(0.0, 0.05, v.y) * v.z;
-            let a = 1.0 - exp(-CL_K * max(min(tn, t1) - t, 0.0) * dens);
+            // (a cube is met whole: at least its own width. By the way through it alone, a skin one cube thick that ran across the
+            // grid was clear along every edge where two cubes meet, a net of bright lines on a cloud's thin side.
+            // Not the nearest: in a cloud the view would clear in steps)
+            let way = max(min(tn, t1) - t, select(0.0, cell * smoothstep(1.0, 4.0, t / cell), e.level < 2.5 && tn < t1));
+            let a = 1.0 - exp(-CL_K * way * dens);
             if (a > 0.002) {
                 if (out.first < 0.0) { out.first = max(t, 0.01); }
                 // a cube's own tone, so it reads apart from its neighbours

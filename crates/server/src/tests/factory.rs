@@ -116,7 +116,8 @@ fn a_machine_tells_why_it_stands_still() {
     put(8, holding(&[(IN, "bog iron", 5)]));
     put(9, holding(&[(IN, "bog iron", 5)]));
     put(10, holding(&[(IN, "bog iron", 5), (FUEL, "charcoal", 5)]));
-    put(18, Furnace { burn: 100.0, flame: 600.0, heat: 600.0, ..holding(&[(IN, "bog iron", 5), (FUEL, "charcoal", 5)]) });
+    // (coal is too cold for iron too: charcoal laid by would take the fire over)
+    put(18, Furnace { burn: 100.0, flame: 600.0, heat: 600.0, ..holding(&[(IN, "bog iron", 5), (FUEL, "coal lump", 5)]) });
     put(19, holding(&[(IN, "chalcopyrite rubble", 6)]));
     put(20, holding(&[(IN, "bog iron", 60)]));
     s.cool.heat.insert(key(b[20]), (engine::cooling::HOT * 3.0 + engine::cooling::CUT) / 4.0);

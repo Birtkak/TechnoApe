@@ -143,6 +143,8 @@ pub struct Entry {
     pub age_over: Option<(String, String)>,
     /// What to have along or built before it, and how many: the page's and the goal card's list ("BRING"). Gates nothing.
     pub bring: Vec<(u16, u16)>,
+    /// Where the thing to find lies, in a few words for the goal's card (`lies`); empty: not said.
+    pub lies: String,
     /// Further blocks and items its text is about, which tick nothing: the guide key on one opens this page ([draft]).
     pub explains: Vec<u16>,
 }
@@ -210,6 +212,8 @@ struct Row {
     begins: Option<String>,
     #[serde(default)]
     bring: Vec<(String, u16)>,
+    #[serde(default)]
+    lies: String,
     #[serde(default)]
     explains: Vec<String>,
 }
@@ -319,7 +323,7 @@ impl Journal {
                     return Err(at(format!("at {p:?}: '{}' stands there", o.name)));
                 }
             }
-            entries.push(Entry { name: r.name.clone(), was: r.was.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]), main: r.main, age_over, bring, explains });
+            entries.push(Entry { name: r.name.clone(), was: r.was.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]), main: r.main, age_over, bring, lies: r.lies.clone(), explains });
         }
         shelve(&mut entries);
         Ok(Journal { have: ticked_by(&entries), at: ticked_at(&entries), entries, groups: f.group })
@@ -329,7 +333,7 @@ impl Journal {
     /// age "recipes", named "recipe:<item>", text every way it is made. None for `decor` blocks (2026-12-09, ADR 0419).
     pub fn with_recipes(mut self, r: &crate::recipes::Recipes, items: &Items) -> Journal {
         let mut made: Vec<u16> = Vec::new();
-        for out in r.rows.iter().map(|x| x.out.0).chain(r.works.iter().map(|w| w.out.0)) {
+        for out in r.rows.iter().map(|x| x.out.0).chain(r.works.iter().flat_map(|w| w.outputs().map(|o| o.0))) {
             if !made.contains(&out) && !BLOCKS.get(out).is_some_and(|d| d.decor) {
                 made.push(out);
             }
@@ -357,7 +361,7 @@ impl Journal {
                 }
                 ways.push(t);
             }
-            for w in r.works.iter().filter(|w| w.out.0 == out) {
+            for (w, gives) in r.works.iter().filter_map(|w| Some((w, w.outputs().find(|o| o.0 == out)?.1))) {
                 // the furnace that can run it: a crucible's work only where one fits (held to its own top), a
                 // machine's only there; the first that is too cold (or takes no crucible) is no furnace for it
                 let furnace = r
@@ -367,14 +371,15 @@ impl Journal {
                         // a crucible work only where a crucible fits, held to the crucible's own top; anything
                         // else at the furnace's top (a machine's only in that machine)
                         let hot = if w.crucible { f.crucible.is_some_and(|c| w.heat <= c.1) } else { w.heat <= f.top };
-                        hot && w.machine.is_none_or(|m| m == f.block)
+                        hot && w.machine.map_or(!r.machine(f.block), |m| m == f.block)
                     })
                     .map(|f| n(f.block))
                     .unwrap_or("a furnace not yet built".into());
-                let ins: Vec<(u16, u16)> = std::iter::once(w.input).chain(w.with).collect();
+                let ins: Vec<(u16, u16)> = w.inputs().collect();
                 let mould = w.mould.map_or(String::new(), |m| format!(" in a {} (kept)", n(m)));
                 let in_it = if w.crucible { " with a crucible in it" } else { "" };
-                ways.push(format!("In a {furnace}{in_it} at {:.0} °C for {:.0} s: {}{mould}, making {} {}.", w.heat, w.secs, count(&ins), w.out.1, n(out)));
+                let heat = if w.heats() { format!(" at {:.0} °C", w.heat) } else { String::new() };
+                ways.push(format!("In a {furnace}{in_it}{heat} for {:.0} s: {}{mould}, making {} {}.", w.secs, count(&ins), gives, n(out)));
             }
             let name = n(out);
             self.entries.push(Entry {
@@ -392,7 +397,7 @@ impl Journal {
                 at: [-1, -1],
                 main: false,
                 age_over: None,
-                bring: Vec::new(), explains: Vec::new(),
+                bring: Vec::new(), lies: String::new(), explains: Vec::new(),
             });
         }
         shelve(&mut self.entries);
@@ -502,6 +507,13 @@ mod tests {
         // the fire a crucible work runs in: one that holds the crucible to its heat, not the first hot one
         assert!(ingot.contains("campfire") && !ingot.contains("bloomery"), "a crucible work's furnace: {ingot}");
         assert!(ingot.contains("crucible"), "{ingot}");
+        // every thing that goes in is named, a machine's own work at that machine, and what comes out beside the first has its page too
+        let (_, chip) = made("chip");
+        assert!(chip.contains("gold nugget") && chip.contains("plastic") && chip.contains("In a chip fab"), "{chip}");
+        let (_, plate) = made("steel plate");
+        assert!(plate.contains("In a trip hammer for 4 s"), "a hammer heats nothing: {plate}");
+        let (_, diesel) = made("diesel");
+        assert!(diesel.contains("refinery column") && diesel.contains("making 1 diesel"), "{diesel}");
         for r in crate::recipes::RECIPES.rows.iter().filter(|r| !BLOCKS.get(r.out.0).is_some_and(|d| d.decor)) {
             assert!(j.index(&format!("recipe:{}", ITEMS.name(r.out.0))).is_some());
         }

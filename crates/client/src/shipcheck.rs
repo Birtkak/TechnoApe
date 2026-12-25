@@ -19,7 +19,7 @@ const HULL: [f32; 4] = [0.34, 0.39, 0.46, 0.9];
 const TANK: [f32; 4] = [0.30, 0.55, 0.85, 1.0];
 const ENGINE: [f32; 4] = [0.95, 0.52, 0.20, 1.0];
 const SEAT: [f32; 4] = [0.35, 0.90, 0.95, 1.0];
-/// The panel's width, the least it is any use at, and what the count in the middle of the screen keeps to either side of it.
+/// The panel's width, the least it is any use at, and what is kept free either side of the middle, where the ship stands.
 const WIDE: f32 = 300.0;
 const LEAST: f32 = 190.0;
 const COUNT: f32 = 150.0;
@@ -137,7 +137,7 @@ fn arrow(p: &mut Paint, tip: (f32, f32), way: [f32; 2], long: f32) {
     }
 }
 
-/// The panel at the right of the screen: nothing where there is no room beside the count.
+/// The panel at the right of the screen: nothing where there is no room beside the ship.
 fn panel(p: &mut Paint, b: &Rigid, t: &Shown) {
     let w = WIDE.min(p.w / 2.0 - COUNT - 16.0).floor();
     let foot = 3.0 * LINE + 12.0;
@@ -168,7 +168,7 @@ fn panel(p: &mut Paint, b: &Rigid, t: &Shown) {
 
 impl App {
     pub(crate) fn shipcheck_draw(&self, p: &mut Paint) {
-        let Some((h, t)) = self.helm.as_ref().filter(|h| h.pad != Pad::Off && !self.liftoff.counting(Some(h.body), std::time::Instant::now())).and_then(|h| Some((h, h.trim?))) else { return };
+        let Some((h, t)) = self.helm.as_ref().filter(|h| h.pad != Pad::Off && !self.liftoff.leaving(h.body, std::time::Instant::now())).and_then(|h| Some((h, h.trim?))) else { return };
         let Some(b) = self.world.rigid.get(h.body) else { return };
         let (of, mut kept) = ((h.body, t, p.w, p.h), self.shipcheck.0.borrow_mut());
         if kept.as_ref().is_none_or(|k| k.0 != of) {
@@ -187,7 +187,7 @@ mod tests {
     use engine::trim::Trim;
     use glam::{DQuat, IVec3};
 
-    /// A ship with its tanks all on one side, drawn at every size of the screen: all on it, clear of the count, and the middle of its weight left
+    /// A ship with its tanks all on one side, drawn at every size of the screen: all on it, clear of the ship, and the middle of its weight left
     /// of its engine from behind when that is the side its tanks are on.
     #[test]
     fn the_drawing_shows_where_the_weight_is() {

@@ -11,7 +11,7 @@ text = "Got flint? Break a tree for logs. 2 flint above 2 logs make a workbench.
 
 [[hint]]
 trigger = "cold"
-text = "Cold? Wear clothes, get out of the wind or warm up beside a fire."
+text = "Cold? Wear clothes, get out of the wind or warm up right by a fire."
 
 [[hint]]
 trigger = "heat"

@@ -15,6 +15,34 @@ pub fn birds(day: f32, morning: bool, temp: f32, rain: f32, life: f32, air: f32,
     0.2 * chorus * ramp(temp, 0.0, 8.0) * dry(rain) * life * air * (1.0 - room.clamp(0.0, 1.0))
 }
 
+/// Whether things grow round about (`Ambience::feel`): at a quarter or more of 24 places 8, 16 and 24 m off, the first
+/// thing met from a head's height down to 5 m under the feet is grass or a plant. So on a hut's planks in the wood, or
+/// on a factory's floor in the grass, the birds still sing. `at`: what a point holds, none for air, else whether it grows.
+pub fn green(eye: DVec3, up: DVec3, fwd: DVec3, at: &dyn Fn(DVec3) -> Option<bool>) -> bool {
+    let (fwd, side) = level(fwd, up);
+    let grows = (0..24).filter(|&k| {
+        let (t, r) = ((k % 8) as f64 / 8.0 * std::f64::consts::TAU, (k / 8 + 1) as f64 * 8.0);
+        let p = eye + (fwd * t.cos() + side * t.sin()) * r;
+        (0..7).find_map(|d| at(p - up * d as f64)) == Some(true)
+    });
+    grows.count() >= 6
+}
+
+#[test]
+fn birds_sing_round_a_floor_in_the_green_and_not_in_a_desert() {
+    // a floor `wide` m across in a meadow of grass blocks on dirt, its top `high` m over the grass
+    let sing = |wide: f64, high: f64, grass: bool| {
+        green(DVec3::new(0.3, 0.2, high + 1.6), DVec3::Z, DVec3::X, &|p| match p.z {
+            z if p.x.abs().max(p.y.abs()) < wide / 2.0 && z < high => Some(false),
+            z if z >= 0.0 => None,
+            z => Some(grass && z >= -1.0),
+        })
+    };
+    // in the grass, laid on it, a floor up, and a factory's
+    assert!(sing(7.0, 0.0, true) && sing(7.0, 1.0, true) && sing(7.0, 4.0, true) && sing(20.0, 0.0, true) && sing(20.0, 1.0, true));
+    assert!(!sing(7.0, 1.0, false) && !sing(80.0, 1.0, true));
+}
+
 /// The crickets' loudness (the held row `crickets`): warm nights over growing ground.
 pub fn crickets(day: f32, temp: f32, rain: f32, life: f32, air: f32, room: f32) -> f32 {
     0.5 * (1.0 - ramp(day, 0.1, 0.5)) * ramp(temp, 10.0, 18.0) * dry(rain) * life * air * (1.0 - room.clamp(0.0, 1.0))
@@ -325,7 +353,7 @@ pub enum Far {
 /// What the ambience keeps between frames.
 #[derive(Default)]
 pub struct Ambience {
-    /// the share of growing ground under the feet, followed slowly (`feel`)
+    /// the share of growing ground here, followed slowly (`feel`)
     pub life: f32,
     /// seconds to the next bird call
     next: f64,
@@ -357,7 +385,7 @@ pub struct Ambience {
 }
 
 impl Ambience {
-    /// Once a second, whether the ground underfoot grows; the share follows over about half a minute.
+    /// Once a second, whether things grow here (underfoot or `green`); the share follows over about half a minute.
     pub fn feel(&mut self, growing: bool) {
         let g = if growing { 1.0 } else { 0.0 };
         self.life = if self.known { self.life + (g - self.life) * 0.035 } else { g };

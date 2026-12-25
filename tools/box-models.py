@@ -128,7 +128,7 @@ class Kit:
         still = [k for k, b in enumerate(self.boxes) if not b[2]]
         for n, k in enumerate(still):
             at, size = list(map(float, self.boxes[k][0])), self.boxes[k][1]
-            for _ in range(8):
+            for _ in range(40):
                 hit = None
                 for j in still[:n]:
                     if self.parts[j] != self.parts[k]:
@@ -710,26 +710,6 @@ def stones(k):
         k.box((x, y, z), (w, w - 1, w), "indigo rich", 6, turn=[0.0, 13.0 * x % 80, 0.0], every=lambda f: (f.rect(0, 0, f.w, 1, "indigo rich", 7), f.set(1, 1, "glint rich", 7)))
 
 
-def heap(ramp, i, fleck=None):
-    """A heap of powder."""
-    def draw(k):
-        k.item = 0.4
-        mark = lambda f: [f.set(k.rnd.randrange(f.w), k.rnd.randrange(f.h), *fleck) for _ in range(f.w * f.h // 14)] if fleck else None
-        k.box((7, 0, 8), (18, 3, 16), ramp, i - 1, every=mark)
-        k.box((9.1, 2.9, 9.8), (14, 3, 12), ramp, i, every=mark)
-        k.box((11.4, 5.8, 12.1), (9, 3, 8), ramp, i, every=mark)
-        k.box((13.2, 8.7, 13.9), (5, 1, 4), ramp, i + 1, every=mark)
-        k.box((22.7, 0.05, 6.4), (5, 2, 5), ramp, i, every=mark)
-        k.box((5.3, 0.05, 20.6), (4, 1, 4), ramp, i, every=mark)
-    return draw
-
-
-def billet(k):
-    k.item = 0.4
-    k.box((7, 0, 11), (18, 5, 10), LEAD, 1)
-    k.box((8.2, 4.9, 12.1), (16, 2, 8), LEAD, 2, top=lambda f: f.rect(4, 3, 8, 2, "yellow petal rich", 2))
-
-
 def button(k):
     k.item = 0.4
     k.drum((16, 0, 16), (6, 14), "y", "pitchblende pebble rich", 3)
@@ -1048,14 +1028,6 @@ def lump(ramp, i):
         k.item = 0.4
         for x, y, z, w, h in ((7, 0, 9, 10, 8), (16.5, 0, 12, 9, 6), (11, 0, 19, 7, 5), (12.5, 6.5, 12.5, 7, 6)):
             k.box((x, y, z), (w, h, w), ramp, i, turn=[0.0, (23.0 * x) % 80, 0.0], every=lambda f: (f.rect(0, 0, f.w, 1, ramp, i + 1), f.set(f.w // 2, f.h // 2, ramp, i + 2)))
-    return draw
-
-
-def ingot(ramp, i, fleck):
-    def draw(k):
-        k.item = 0.4
-        k.box((7, 0, 11), (18, 5, 10), ramp, i - 1)
-        k.box((8.2, 4.9, 12.1), (16, 2, 8), ramp, i, top=lambda f: f.rect(3, 2, 10, 1, *fleck))
     return draw
 
 
@@ -1635,9 +1607,6 @@ MODELS = {
     "player drone": ("a low striped pad, a lit ring and an orange cross on it, clamps and a small mast", hover_pad),
     "player drone body": ("a cream hull on four jets, two blue eyes behind dark glass, orange shoulders, a cutter and a gripper", hover_body),
     "drone arm": ("an orange cuff, a steel boom, a toothed ring with a bright tip", hover_arm),
-    "sulfur": ("a heap of yellow powder, crystals in it", heap("sulfur", 3, ("sulfur frost", 3))),
-    "europium": ("a pale soft metal bar, a rosy light on it", ingot("alumina rich", 4, ("red petal rich", 5))),
-    "iridium": ("a small bright heavy bar", ingot("glint rich", 4, ("glint rich", 7))),
     "deuterium": ("a hooped flask of heavy hydrogen, violet", flask("heavy ice", 3)),
     "flux mast": ("a tall coil on a braced foot, a bright ball at its tip", mast),
     "ice borer": ("a leaning yellow derrick with a glowing crown on its string", iceborer),
@@ -1689,10 +1658,7 @@ MODELS = {
     "side thruster": ("a small bell lying on its side on a steel plate, four copper feed pipes", thruster),
     "fuel tank": ("a white drum in steel rims with a level glass and a valve; tanks side by side draw as one, rounded at its corners", tank),
     "fuel loader": ("a steel cabinet on a hazard plinth, a hose on its reel, two canisters in their cradle", loader),
-    "crushed pitchblende": ("a heap of black sand, green flecks in it", heap("pitchblende pebble rich", 2, ("glaze green rich", 5))),
-    "yellowcake": ("a heap of yellow powder", heap("yellow petal rich", 4)),
     "enriched uranium": ("a dark button, green on top", button),
-    "depleted uranium": ("a heavy dark billet, a yellow mark", billet),
     "fuel pellet": ("four black pellets", pellets),
     "uranium rod": ("three steel tubes in brass spacers", rod(False)),
     "spent uranium rod": ("the same burnt dark in rusted spacers", rod(True)),
@@ -1724,7 +1690,6 @@ MODELS = {
 
 # Models that are another's shape in other colours: the model they are drawn from, what they are, and which ramp becomes which.
 TINTS = {
-    "belt suit": ("hard suit", "the hard suit's shape in lead, trimmed yellow", {"steel rich": "lead"}),
     "composite helmet": ("steel helmet", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich", "red petal rich": "acid rich"}),
     "composite chestplate": ("steel chestplate", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich"}),
     "composite leggings": ("steel leggings", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich"}),

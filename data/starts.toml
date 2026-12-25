@@ -93,7 +93,7 @@ things = [["water bucket", 8]]
 [[start]]
 name = "compute"
 title = "Compute Age: the rocket's parts"
-about = "The camp makes its own power: diesel generators start when a machine works. Next: the hydraulic press and the extruder."
+about = "The camp makes its own power: diesel generators start when a machine works. Next: the induction furnace, for steel by the batch."
 done_to = "compute-box"
 floor = "asphalt"
 cable = "busway"
@@ -145,7 +145,7 @@ pack = [["battery pack", 2], ["multimeter", 1], ["steel pick", 1], ["bow drill",
 
 [[start.chest]]
 label = "Launch"
-things = [["fuel loader", 1], ["carrier rocket", 3], ["propellant canister", 64], ["survey satellite", 1], ["mapping satellite", 1], ["satellite bus", 4], ["guidance unit", 2], ["engine core", 1]]
+things = [["fuel loader", 1], ["carrier rocket", 3], ["propellant canister", 64], ["survey satellite", 1], ["mapping satellite", 1], ["satellite bus", 4], ["guidance unit", 2], ["engine core", 2]]
 
 [[start.chest]]
 label = "Metals"

@@ -5,7 +5,7 @@
 //! shortcut: one plan at a time in a yard; the robots are drawn going to and fro by the client, and are no bodies here.
 use engine::notice::{Notice, Tone};
 use super::*;
-use crate::robots::{listed, Plan, Want};
+use crate::robots::{few, listed, Plan, Want};
 use crate::yard::{berths, corner, own, store, take};
 use engine::blocks::AIR;
 use engine::rigid::Rigid;
@@ -461,18 +461,17 @@ impl Server {
         match c.why {
             Wait::Docked => "A ship lies docked in the way: fly it out.".into(),
             Wait::Someone => "Somebody stands where the next block goes.".into(),
-            Wait::Store if full => format!("The yard's store is full of other things: take some out. They need: {}.", listed(c.need())),
-            Wait::Store => format!("The elevator's hold has to bring: {}.", listed(c.need())),
+            Wait::Store if full => format!("The store is full of other things: take some out. They need {}.", few(c.need(), 1)),
+            Wait::Store => format!("The elevator's hold has to bring {}.", few(c.need(), 2)),
         }
     }
 
     /// What the desk says of the cranes of yard `k`.
-    pub(super) fn cranes_say(&self, k: PileKey) -> String {
-        match self.lifters.cranes.get(&k) {
-            Some(c) if c.waited > 0 => format!("The cranes wait, {} of the ship's {} blocks to go. {}", c.n, c.of, self.cranes_lack(k, c)),
-            Some(c) => format!("The cranes build a ship: {} of its {} blocks to go, {}.", c.n, c.of, listed(c.need())),
-            None => "The cranes stand still: a drawn plan used on the berth has them build its ship.".into(),
-        }
+    pub(super) fn cranes_say(&self, k: PileKey) -> Option<String> {
+        self.lifters.cranes.get(&k).map(|c| match c.waited {
+            0 => format!("The cranes build a ship: {} of {} blocks to go, {}.", c.n, c.of, few(c.need(), 2)),
+            _ => format!("The cranes wait: {} of {} blocks to go. {}", c.n, c.of, self.cranes_lack(k, c)),
+        })
     }
 
     pub(super) fn cranes_file(&self) -> CranesFile {

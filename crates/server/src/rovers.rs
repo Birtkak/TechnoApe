@@ -357,6 +357,8 @@ impl Server {
         r.seats.iter_mut().filter(|s| **s == Some(me)).for_each(|s| *s = None);
         r.still = 0;
         let mid = r.at.pos + r.at.up * 0.55;
+        // (out of its seat whether there is room or not: no ship's seat to stay in, `stand_by`)
+        (self.clients[i].seat, self.clients[i].rides) = (None, false);
         self.stand_by(i, mid);
     }
 

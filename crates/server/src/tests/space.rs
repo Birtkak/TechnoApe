@@ -123,6 +123,25 @@ fn a_gantry_says_what_it_lacks_and_waits() {
     assert!(rows(&s, c).contains("A probe or a landing pad on Luna"), "{}", rows(&s, c));
 }
 
+/// A gantry closed with something still missing says at once what, once; one closed empty says nothing.
+#[test]
+fn a_gantry_closed_too_soon_says_what_it_needs() {
+    let (mut s, l, b) = pad(&[("survey satellite", 1), ("propellant canister", 3), ("carrier rocket", 1)]);
+    s.clients[0].phys.pos = s.world.block_centre(b) + phys::up(&s.world, s.world.block_centre(b)) * 1.5;
+    let mut close = |s: &mut Server| {
+        s.clients[0].chest = Some(b);
+        s.gantry(key(b));
+        drain(&l[0]);
+        s.clients[0].chest = None;
+        s.gantry(key(b));
+        s.gantry(key(b));
+        drain(&l[0]).into_iter().filter_map(|m| if let ToClient::Notice(n) = m { Some(n.line()) } else { None }).collect::<Vec<_>>()
+    };
+    assert_eq!(close(&mut s), ["The rocket waits. Still needs propellant canister: 3 of 8"]);
+    fill(&mut s, b, &[]);
+    assert!(close(&mut s).is_empty(), "nothing in it, nothing to say");
+}
+
 /// A power satellite over a rectenna's side gives it its share, two rectennas
 /// half each; out of fuel it is gone.
 #[test]

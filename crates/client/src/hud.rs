@@ -381,8 +381,8 @@ pub fn chat_over(up: f32) -> f32 {
 /// `typing` holds the line being written, the bar runs along the bottom with a caret and older lines show too;
 /// otherwise a line fades after CHAT_SECS. `hints`: the command line's completions from byte `at` of the typed line,
 /// `pick` the one Tab takes (None: hidden). `scroll`: while typing, rows back from the newest the list ends (held to
-/// what there is). `lift`: how high the cards under it stand (`notices`), closed. Returns the rows drawn while typing (box and place in `lines`) and the scroll as held.
-pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, marks: Option<Marks>, at: usize, hints: &[String], pick: Option<usize>, scroll: usize, lift: f32) -> (Vec<([f32; 4], usize)>, usize) {
+/// what there is). `lift`: how high the cards under it stand (`notices`), closed; `top`: closed, it keeps under this, px from the top. Returns the rows drawn while typing (box and place in `lines`) and the scroll as held.
+pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, marks: Option<Marks>, at: usize, hints: &[String], pick: Option<usize>, scroll: usize, (lift, top): (f32, f32)) -> (Vec<([f32; 4], usize)>, usize) {
     let mut rows: Vec<(f32, [f32; 3], String, usize)> = Vec::new();
     for (k, (age, l)) in lines.iter().enumerate() {
         let a = if typing.is_some() { 1.0 } else { ((CHAT_SECS - age) / 2.0).clamp(0.0, 1.0) };
@@ -391,12 +391,12 @@ pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, marks: O
             rows.extend(wrap(l, CHAT_COLS).into_iter().map(|r| (a, c, r, k)));
         }
     }
-    let keep = if typing.is_some() { CHAT_LINES * 2 } else { CHAT_LINES };
+    let bottom = p.h - CHAT_FOOT - if typing.is_some() { 0.0 } else { lift };
+    let keep = if typing.is_some() { CHAT_LINES * 2 } else { CHAT_LINES.min(((bottom - top) / LINE).max(0.0) as usize) };
     let scroll = if typing.is_some() { scroll.min(rows.len().saturating_sub(keep)) } else { 0 };
     let end = rows.len() - scroll;
     let rows = &rows[end.saturating_sub(keep)..end];
     let width = rows.iter().map(|r| text_width(&r.2)).fold(0.0, f32::max) + 22.0;
-    let bottom = p.h - CHAT_FOOT - if typing.is_some() { 0.0 } else { lift };
     let mut boxes = Vec::new();
     for (k, (a, c, r, line)) in rows.iter().rev().enumerate() {
         let y = bottom - (k + 1) as f32 * LINE;
@@ -459,7 +459,7 @@ pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, marks: O
             let wide = list.iter().map(|h| text_width(h)).fold(0.0, f32::max) + 8.0;
             for (r, h) in list.iter().enumerate() {
                 let hy = y - (list.len() - r) as f32 * LINE;
-                p.rect(x - 4.0, hy, wide, LINE, [PANEL[0], PANEL[1], PANEL[2], 0.92], 0);
+                p.rect(x - 4.0, hy, wide, LINE, [PANEL[0], PANEL[1], PANEL[2], 1.0], 0);
                 p.text(x, hy + 2.0, h, if first + r == k { [1.0, 0.9, 0.3, 1.0] } else { [0.75, 0.75, 0.75, 1.0] });
             }
         }
@@ -938,6 +938,20 @@ pub fn menu_boxes(w: f32, h: f32, items: &[String], sliders: &[Slider]) -> Vec<[
     items.iter().enumerate().map(|(k, l)| [x, top + k as f32 * (bh + gap), width(k, l), bh]).collect()
 }
 
+/// The lines over and under a menu's rows when it holds more than fit: without them a new world's Create button was
+/// below the last row on a 1280 x 720 or 2560 x 1440 window, with nothing to say so. `first` is the first row
+/// shown of `all`.
+pub fn more_rows(p: &mut Paint, boxes: &[[f32; 4]], first: usize, all: usize) {
+    let (Some(top), Some(foot)) = (boxes.first(), boxes.last()) else { return };
+    let ink = [CYAN[0], CYAN[1], CYAN[2], 0.9];
+    if first > 0 {
+        p.text_px(top[0] + 4.0, top[1] - 24.0, "More above", ink, SMALL);
+    }
+    if first + boxes.len() < all {
+        p.text_px(foot[0] + 4.0, foot[1] + foot[3] + 10.0, "More below: the wheel or the arrow keys", ink, SMALL);
+    }
+}
+
 /// A slider row's track and number, each x, y, width and height, from its box and label.
 pub fn slider_parts(b: [f32; 4], label: &str) -> ([f32; 4], [f32; 4]) {
     let glyph = ADV * MENU_PX;
@@ -1120,7 +1134,18 @@ pub fn splash(p: &mut Paint, dlss: bool) {
     }
 }
 
-/// `pics` are the rows' pictures.
+/// Whether a row of this tone is a heading: no button, and no number.
+pub fn is_head(tone: u8) -> bool {
+    tone == 2 || (HEAD..ACTION).contains(&tone)
+}
+
+/// The numbers of `n` rows of these tones after `first` numbered ones: none on a heading.
+fn numbers(tones: &[u8], n: usize, first: usize) -> Vec<Option<usize>> {
+    let mut at = first;
+    (0..n).map(|k| (!is_head(tones.get(k).copied().unwrap_or(0))).then(|| { at += 1; at })).collect()
+}
+
+/// `pics` are the rows' pictures; `first`: how many numbered rows are scrolled past.
 pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], tones: &[u8], pics: &[Pic], hint: &str, hover: Option<usize>, marks: Option<Marks>, first: usize, ease: (f32, f32)) {
     // the world a little darker under any menu but the title's, whose backdrop is the picture
     if title != GAME_NAME {
@@ -1134,10 +1159,10 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
     let dark = if contrast { 0.94 } else { 0.45 };
     let boxes = menu_boxes(p.w, p.h, items, sliders);
     let (x, top) = boxes.first().map_or((96.0, p.h * 0.36), |b| (b[0], b[1]));
-    // the hint in as many lines as the UI's width needs, two at the most (a long one ran off a 1280 window)
+    // the hint in as many lines as the UI's width needs, three at the most: the elevator's desk lists what it still takes
     let hint_lines = wrap(hint, ((p.w - x - 38.0) / (ADV * PX * 1.25)).max(10.0) as usize);
     let hint_at = |p: &mut Paint, y: f32| {
-        for (k, l) in hint_lines.iter().take(2).enumerate() {
+        for (k, l) in hint_lines.iter().take(3).enumerate() {
             p.text_px(x + 4.0 + if title == GAME_NAME { 0.0 } else { 18.0 }, y + k as f32 * 25.0, l, [0.7, 0.8, 0.9, 1.0], PX * 1.25);
         }
     };
@@ -1156,6 +1181,7 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
         hint_at(p, top - 92.0);
     }
     let lp = MENU_PX;
+    let numbers = numbers(tones, boxes.len(), first);
     for (k, (b, label)) in boxes.iter().zip(items).enumerate() {
         let lit = hover == Some(k);
         // the rows come in from the left one after another; the lit one stands out a little to the right
@@ -1163,7 +1189,7 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
         let b = &[b[0] + dx, b[1], b[2], b[3]];
         let ty = b[1] + (b[3] - 7.0 * lp) / 2.0;
         let tone = tones.get(k).copied().unwrap_or(0);
-        if tone == 2 || (HEAD..ACTION).contains(&tone) {
+        if is_head(tone) {
             // a group's heading in its colour, a line of it under the words (bugs/2026-11-29_08-09-26)
             let c = TINTS.get((tone as usize).wrapping_sub(HEAD as usize)).map_or(CYAN, |c| [c[0], c[1], c[2], 1.0]);
             p.text_px(b[0] + 4.0, ty + 6.0, &label.to_uppercase(), c, PX * 1.25);
@@ -1194,7 +1220,7 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
             cut(p, b[0], b[1], tw, b[3], CYAN);
             brackets(p, [b[0] - 6.0, b[1] - 6.0, tw + 12.0, b[3] + 12.0], 12.0, false, CYAN);
         }
-        let (n, lx) = (format!("{:02}", first + k + 1), b[0] + 20.0 + 4.0 * ADV * lp);
+        let (n, lx) = (numbers[k].map_or(String::new(), |n| format!("{n:02}")), b[0] + 20.0 + 4.0 * ADV * lp);
         if lit {
             let ink = [0.01, 0.06, 0.12, 1.0];
             p.text_flat(b[0] + 20.0, ty, &n, ink, lp);
@@ -1791,15 +1817,30 @@ pub fn ground_tag(p: &mut Paint, name: &str, a: f32) {
     }
 }
 
-/// A first-hour hint (tips.rs): one line on the HUD's glass under the compass, centred, `a` its opacity.
-pub fn tip(p: &mut Paint, line: &str, a: f32, low: bool) {
+/// Where a first-hour hint stands: in the world under the compass's two rows, the largest look-at panel, a
+/// ship's strips and the sleep vote, on the death
+/// screen over its title, at the foot of the screen while a window is open, whose title it would cover.
+#[derive(Clone, Copy, PartialEq)]
+pub enum TipAt {
+    World,
+    Dead,
+    Window,
+}
+
+/// A first-hour hint (tips.rs): one line on the HUD's glass, centred, `a` its opacity.
+pub fn tip(p: &mut Paint, line: &str, a: f32, at: TipAt) {
+    let low = at == TipAt::Window;
     let px = SMALL;
-    // (`low`: a window is open, whose title it would cover: at the foot of the screen, no wider than the window)
+    // (at the foot of the screen no wider than the window over it)
     let cols = (p.w - 48.0).min(if low { 600.0 } else { f32::MAX }) / (ADV * px);
     let lines = wrap(line, cols as usize);
     let tw = lines.iter().map(|l| text_width(l)).fold(0.0, f32::max);
     let h = lines.len() as f32 * 18.0 + if low { 12.0 } else { 22.0 };
-    let (x, y) = (((p.w - tw) / 2.0 - 14.0).max(0.0), if low { p.h - h - 4.0 } else { 60.0 });
+    let (x, y) = (((p.w - tw) / 2.0 - 14.0).max(0.0), match at {
+        TipAt::Window => p.h - h - 4.0,
+        TipAt::Dead => 60.0,
+        TipAt::World => (0.2 * p.h + 82.0).max(250.0),
+    });
     let start = p.out.len();
     glass(p, x, y, tw + 28.0, h);
     for (k, l) in lines.iter().enumerate() {
@@ -2569,7 +2610,7 @@ pub(crate) mod tests {
         let (w, h) = (900u32, 620u32);
         let draw = |line: &str| {
             let mut p = Paint::new(w as f32, h as f32);
-            chat(&mut p, &[(0.0, line)], Some(""), None, 0, &[], None, 0, 0.0);
+            chat(&mut p, &[(0.0, line)], Some(""), None, 0, &[], None, 0, (0.0, 0.0));
             crate::boot::paint(&p, w as usize, h as usize)
         };
         // the link's green (0.42, 0.86, 0.45) as 8 bits: bright green, a little red, a middling blue (cyan, which the
@@ -3231,11 +3272,34 @@ pub(crate) mod tests {
     #[test]
     fn the_chat_ends_over_what_it_is_lifted_over() {
         let mut p = Paint::new(1280.0, 720.0);
-        chat(&mut p, &[(1.0, "word ".repeat(40).as_str())], None, None, 0, &[], None, 0, chat_over(185.0));
+        chat(&mut p, &[(1.0, "word ".repeat(40).as_str())], None, None, 0, &[], None, 0, (chat_over(185.0), 0.0));
         // (clip space, y up)
         let foot = p.out.iter().map(|r| (1.0 - r.xy[1]) * 360.0).fold(0.0, f32::max);
         let right = p.out.iter().map(|r| (r.xy[2] + 1.0) * 640.0).fold(0.0, f32::max);
         assert!((500.0..=535.1).contains(&foot) && right <= chat_right() + 0.1, "{foot} {right}");
+    }
+
+    /// The closed chat keeps under a list that stands over it, its newest lines shown as far as there is room; the opened one is whole.
+    #[test]
+    fn the_closed_chat_keeps_under_the_launch_list() {
+        let lines: Vec<(f32, String)> = (0..12).map(|k| (1.0, format!("line {k}"))).collect();
+        let lines: Vec<(f32, &str)> = lines.iter().map(|l| (l.0, l.1.as_str())).collect();
+        let top = |typing: Option<&str>, foot: f32| {
+            let mut p = Paint::new(1280.0, 720.0);
+            chat(&mut p, &lines, typing, None, 0, &[], None, 0, (0.0, foot));
+            p.out.iter().map(|r| (1.0 - r.xy[3]) * 360.0).fold(f32::MAX, f32::min)
+        };
+        assert!(top(None, 0.0) < 500.0);
+        assert!((520.0..592.0).contains(&top(None, 520.0)), "{}", top(None, 520.0));
+        assert_eq!(top(None, 700.0), f32::MAX, "no room: none of it");
+        assert_eq!(top(Some(""), 520.0), top(Some(""), 0.0));
+    }
+
+    #[test]
+    fn headings_take_no_number() {
+        // no gap where a heading stands, and it goes on where the rows scrolled past left off
+        assert_eq!(numbers(&[2, 0, HEAD, 3], 5, 0), [None, Some(1), None, Some(2), Some(3)], "the last row has no tone");
+        assert_eq!(numbers(&[0, 2, ACTION], 3, 4), [Some(5), None, Some(6)]);
     }
 
     #[test]
@@ -3256,11 +3320,11 @@ pub(crate) mod tests {
         let f = font_wgsl();
         assert_eq!(f.matches('u').count(), 2 * 96 + 1, "two words a character (ASCII and the degree sign), and the u of u32");
         let mut c = Paint::new(1920.0, 1080.0);
-        chat(&mut c, &[(1.0, "hello"), (30.0, "old")], None, None, 0, &[], None, 0, 0.0);
+        chat(&mut c, &[(1.0, "hello"), (30.0, "old")], None, None, 0, &[], None, 0, (0.0, 0.0));
         assert_eq!(c.out.iter().filter(|r| r.glyph >= 32).count(), 10, "the old line has faded");
         // the completions of "/ti" stand over the bar, on screen
         let n = c.out.len();
-        chat(&mut c, &[(30.0, "old")], Some("/ti"), Some(Marks { caret: 3, blink: true, sel: None }), 1, &["time".to_string(), "timewarp".to_string()], Some(1), 0, 0.0);
+        chat(&mut c, &[(30.0, "old")], Some("/ti"), Some(Marks { caret: 3, blink: true, sel: None }), 1, &["time".to_string(), "timewarp".to_string()], Some(1), 0, (0.0, 0.0));
         assert!(c.out.len() - n > 2 * 12, "the bar and both completions");
         assert!(c.out.iter().all(|r| r.xy.iter().all(|v| (-1.0..=1.0).contains(v))));
     }
@@ -3273,15 +3337,15 @@ pub(crate) mod tests {
         let lines: Vec<(f32, &str)> = text.iter().map(|t| (100.0, t.as_str())).collect();
         let mut p = Paint::new(1920.0, 1080.0);
         let shown = |r: &[([f32; 4], usize)]| r.iter().map(|r| r.1).collect::<Vec<_>>();
-        let (rows, s) = chat(&mut p, &lines, Some(""), None, 0, &[], None, 0, 0.0);
+        let (rows, s) = chat(&mut p, &lines, Some(""), None, 0, &[], None, 0, (0.0, 0.0));
         assert_eq!((rows.len(), rows[0].1, s), (CHAT_LINES * 2, 49, 0), "the newest at the bottom, drawn first");
-        let (rows, s) = chat(&mut p, &lines, Some(""), None, 0, &[], None, 7, 0.0);
+        let (rows, s) = chat(&mut p, &lines, Some(""), None, 0, &[], None, 7, (0.0, 0.0));
         assert_eq!((rows[0].1, s), (42, 7));
-        let (rows, s) = chat(&mut p, &lines, Some(""), None, 0, &[], None, 999, 0.0);
+        let (rows, s) = chat(&mut p, &lines, Some(""), None, 0, &[], None, 999, (0.0, 0.0));
         assert_eq!((*shown(&rows).iter().min().unwrap(), s), (0, 50 - CHAT_LINES * 2), "held at the oldest");
         // each row's box is a line high, the newest lowest
         assert!(rows[0].0[1] > rows[1].0[1] && (rows[0].0[3] - LINE).abs() < 1e-6);
-        let (rows, s) = chat(&mut p, &lines, None, None, 0, &[], None, 7, 0.0);
+        let (rows, s) = chat(&mut p, &lines, None, None, 0, &[], None, 7, (0.0, 0.0));
         assert_eq!((rows.len(), s), (0, 0), "closed: no rows to click, no scroll");
     }
 
@@ -3374,4 +3438,42 @@ fn the_bug_forms_caret_stands_before_its_char_on_the_wrapped_line() {
     let mut q = Paint::new(1920.0, 1080.0);
     bug_form(&mut q, 0, s, Marks { caret, blink: false, sel: None });
     assert_eq!(q.out.len(), p.out.len() - 1);
+}
+
+/// The first hint of a world stood over the temperature and the look-at panel, all three unreadable.
+#[test]
+fn a_hint_in_the_world_stands_under_the_compass_and_the_look_at_panel() {
+    for w in [1280.0, 1920.0] {
+        let mut p = Paint::new(w, 720.0);
+        let y = compass(&mut p, 0.0, &[], &[("Terra".into(), [1.0; 3]), ("14.1".into(), [1.0; 3])]) + 10.0;
+        // a machine's four lines, the most it says
+        looking_at(&mut p, "crusher", [0.5; 3], [0.4; 3], 0, [None; 2], None, "Needs something to work on, Shaft -150 W, Wire -180 W, Hold G: how it works, Hold J: journal", y);
+        let foot = p.out.iter().map(|r| r.xy[1].min(r.xy[3])).fold(f32::MAX, f32::min);
+        let mut t = Paint::new(w, 720.0);
+        tip(&mut t, "Got flint? Break a tree for logs. 2 flint above 2 logs make a workbench.", 1.0, TipAt::World);
+        let head = t.out.iter().map(|r| r.xy[1].max(r.xy[3])).fold(f32::MIN, f32::max);
+        assert!(head < foot, "{w}: the hint's top at {head} over the panel's foot at {foot}");
+    }
+    // (the review) nor over the sleep vote, which the first night's hint may meet
+    for h in [600.0, 720.0, 960.0, 1080.0, 1440.0] {
+        let mut t = Paint::new(1920.0, h);
+        tip(&mut t, "Night: light a torch or fire.", 1.0, TipAt::World);
+        let head = (1.0 - t.out.iter().map(|r| r.xy[1].max(r.xy[3])).fold(f32::MIN, f32::max)) / 2.0 * h;
+        assert!(head > 0.2 * h + 74.0, "{h}: at {head}, over the vote");
+    }
+}
+
+#[test]
+fn a_menu_with_more_rows_than_fit_says_so() {
+    let rows: Vec<String> = (0..4).map(|k| format!("row {k}")).collect();
+    let boxes = menu_boxes(1280.0, 720.0, &rows, &[]);
+    let said = |first: usize, all: usize| {
+        let mut p = Paint::new(1280.0, 720.0);
+        more_rows(&mut p, &boxes, first, all);
+        p.out.iter().filter(|r| r.glyph != 0).map(|r| r.xy[1] < 0.0).collect::<Vec<_>>()
+    };
+    assert!(said(0, 4).is_empty(), "all shown: nothing");
+    assert!(said(0, 9).iter().any(|low| *low) && said(0, 9).iter().all(|low| *low), "more below: said under the rows");
+    assert!(said(5, 9).iter().any(|low| !*low) && said(5, 9).iter().all(|low| !*low), "more above: over them");
+    assert!(said(2, 9).iter().any(|low| *low) && said(2, 9).iter().any(|low| !*low), "both");
 }

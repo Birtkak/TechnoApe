@@ -190,7 +190,7 @@ impl Server {
             return Some(format!("the line holds {}: drain it before {} goes in", fluids.get(k).name, fluids.get(kind).name));
         }
         let (m, limit) = self.pipes.net.net(b).into_iter().map(|c| self.world.block(c)).map(|m| (m, pipes::hot(m))).min_by_key(|c| c.1)?;
-        (temp > limit as f32).then(|| format!("{} at {temp:.0} °C is too hot for the {} (it takes {limit} °C)", fluids.get(kind).name, BLOCKS.get(m).map_or("pipe", |d| d.name.as_str())))
+        (temp > limit as f32).then(|| format!("{} is too hot here: it is {temp:.0} °C, the {1} takes {limit} °C", fluids.get(kind).name, BLOCKS.get(m).map_or("pipe", |d| d.name.as_str())))
     }
 
     /// Whether a cell of the pipes `m` set at `b` would join two lines holding two liquids, or a line holding a liquid hotter than `m`

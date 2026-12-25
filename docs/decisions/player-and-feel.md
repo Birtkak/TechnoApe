@@ -458,7 +458,7 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 
 ### Body temperature: a core that follows the felt one, on a gauge [0296, 2026-11-29]
 - The developer's call: a body temperature like Tough As Nails', a gauge over the hotbar and harm at the extremes.
-- `vitals::Core` is the server's per survival player, not saved (a load starts it at 37 C, as the breath). The server
+- `vitals::Core` is the server's per survival player, saved by the player's name as the breath and the dose are (`Save::taken`, [draft, 2026-12-25]). The server
   works out the felt temperature at the eye (`World::felt`, all rays) every `net::AIR_EVERY` ticks, the players
   spread over them; each physics step the core moves by `CHILL` 8e-4 C/s a degree under needs.md's bare band (10 to
   30 C felt) or `HEAT` 1.3e-3 a degree over, plus `BACK` 0.005 of its gap to 37 a second, so it settles where they
@@ -1239,7 +1239,7 @@ default", "find more text to colour code or have make more sense thing like the 
 (file version 3). Small text (hints, tooltips' lines, the viewer's) is drawn at whole font pixels, as large as body
 text (`hud::SMALL`); the compass's in-between winds stay smaller. A window's hint wraps to the panel's width. Colour
 carries meaning: the felt temperature dark blue when cold, grey from 10 to 30 °C, a bright deep red when hot (`nav::temp_colour`), the season early, mid or late in its
-own colour, the tropics said as such (`nav::season_tag`), a furnace's heat as glowing metal, a tool's wear green, gold,
+own colour (since 2026-12-25 its middle is where looks, plants and crops have theirs, `sky::season_told`: a new world starts in mid spring or mid autumn), the tropics said as such (`nav::season_tag`), a furnace's heat as glowing metal, a tool's wear green, gold,
 red, a furnace's work green when working and red when too cold, its fire red in its last 5 s; Terra's name a deeper green. Words say what they
 mean: "Uses left: 34 / 40", "Worn: +27 slots", "Needs a workbench", degrees with their sign. The inventory sounds:
 a soft tick on hovering a slot or button, a knock up on a lift, down on a set-down, a swish open and closed, a tick on

@@ -9,6 +9,7 @@
 //! of a unit, the fabs' air and what was drawn are not: a load looks again.
 use super::*;
 use engine::cooling as co;
+pub(super) use engine::multiblocks::fab_cells;
 use engine::pipes;
 use engine::power::{self, MACHINES};
 use engine::recipes::RECIPES;
@@ -109,25 +110,6 @@ fn needs(m: u16) -> Option<f64> {
     }
 }
 
-/// The cells of a chip fab at `b`: its own first, then its body, 4 deep along its turn (its front the way the player looked), 4 across
-/// (one to its left, two to its right) and 4 high.
-pub(super) fn fab_cells(b: Block, m: u16) -> Vec<Block> {
-    let [c, s] = engine::edit::TURNS[BLOCKS.get(m).map_or(0, |d| d.turn as usize) % 4];
-    let (f, side) = (IVec3::new(c, s, 0), IVec3::new(-s, c, 0));
-    let mut v = vec![b];
-    for z in 0..4 {
-        for i in 0..4 {
-            for j in -1..3 {
-                let d = f * i + side * j + IVec3::Z * z;
-                if d != IVec3::ZERO {
-                    v.push(Block { pos: b.pos + d, ..b });
-                }
-            }
-        }
-    }
-    v
-}
-
 impl Server {
     /// The air's pressure at `b`, Pa: its body's whole air's (none on a body without air).
     pub(super) fn air_pa(&self, b: Block) -> f64 {
@@ -224,6 +206,11 @@ impl Server {
             s *= co::good(self.cool.air.get(&key(b)).copied().unwrap_or(co::OPEN_AIR));
         }
         s
+    }
+
+    /// Whether the machine `m` at `b` is a chip fab whose air, once looked at, spoils more than half its chips.
+    pub(super) fn dusty(&self, b: Block, m: u16) -> bool {
+        is_fab(m) && self.cool.air.get(&key(b)).is_some_and(|n| co::good(*n) < 0.5)
     }
 
     /// The reading of the machine at `at` (a chip fab's body reads as its fab), for the look-at panel; None for any other block.
