@@ -260,7 +260,7 @@ pub struct Unwell {
 }
 
 /// How a body stands (`Unwell::told`): hunger points, core C, the share left of the air and of the battery of the suit worn (each None while the body
-/// does not live from it: what was told stands), and the dose, mSv.
+/// does not live from it: what was told stands), the dose, mSv, and whether the air about it has none or no oxygen, so that no fire helps.
 #[derive(Clone, Copy, Debug)]
 pub struct State {
     pub hunger: f64,
@@ -268,6 +268,7 @@ pub struct State {
     pub air: Option<f64>,
     pub battery: Option<f64>,
     pub msv: f64,
+    pub fireless: bool,
 }
 
 /// The core under which a body is told it grows cold, and over which hot, C: a degree or so before harm.
@@ -292,9 +293,16 @@ impl Unwell {
         let hunger = low(self.hunger, s.hunger, [SPRINT_FLOOR, 0.0], 1.0);
         step(&mut self.hunger, hunger, "hunger", [("You are hungry", "Eat something: until then you cannot sprint"), ("You are starving", "Eat now, or you die")]);
         let cold = low(self.cold, s.core, [COLD_TOLD, HYPO], 0.5);
-        step(&mut self.cold, cold, "cold", [("You are getting cold", "Stand right by a fire, go indoors or wear warmer clothes"), ("You are freezing", "Get to a fire or indoors now, or you die")]);
+        // (on another world: a fire goes out there, and clothes don't do)
+        let says = if s.fireless {
+            [("You are getting cold", "Get inside, or into a suit with a charged battery"), ("You are freezing", "Get inside or into a charged suit now, or you die")]
+        } else {
+            [("You are getting cold", "Stand right by a fire, go indoors or wear warmer clothes"), ("You are freezing", "Get to a fire or indoors now, or you die")]
+        };
+        step(&mut self.cold, cold, "cold", says);
         let hot = low(self.hot, -s.core, [-HOT_TOLD, -STROKE], 0.5);
-        step(&mut self.hot, hot, "cold", [("You are getting too hot", "Find shade or water, and stay away from fire"), ("Heat stroke", "Get out of the heat now, or you die")]);
+        let shade = if s.fireless { "Find shade, get inside or wear a suit that cools" } else { "Find shade or water, and stay away from fire" };
+        step(&mut self.hot, hot, "cold", [("You are getting too hot", shade), ("Heat stroke", "Get out of the heat now, or you die")]);
         let air = s.air.map_or(self.air, |v| low(self.air, v, [0.25, 0.08], 0.05));
         step(&mut self.air, air, "suit", [("A quarter of your air is left", "Right-click with an oxygen tank to fill the suit"), ("Your air is almost gone", "Fill it from an oxygen tank or get inside now")]);
         let battery = s.battery.map_or(self.battery, |v| low(self.battery, v, [0.25, 0.001], 0.05));
@@ -761,7 +769,7 @@ mod tests {
 
     #[test]
     fn a_body_is_told_what_it_lacks_before_it_dies_of_it() {
-        let well = State { hunger: 20.0, core: CORE, air: Some(1.0), battery: Some(1.0), msv: 0.0 };
+        let well = State { hunger: 20.0, core: CORE, air: Some(1.0), battery: Some(1.0), msv: 0.0, fireless: false };
         let mut u = Unwell::default();
         assert!(u.told(&well).is_empty());
         let mut titles = |s: State| u.told(&s).into_iter().map(|n| n.title).collect::<Vec<_>>();
@@ -783,6 +791,16 @@ mod tests {
         assert_eq!(titles(State { msv: crate::radiation::RAD.sick_msv, ..well }), ["You have radiation sickness"]);
     }
 
+    /// Where nothing burns (Luna, Titan) nobody is sent to a fire, to their clothes or to water.
+    #[test]
+    fn on_a_world_without_oxygen_the_cold_and_the_heat_name_no_fire() {
+        for core in [35.0, HYPO - 0.1, HOT_TOLD + 0.1] {
+            let todo = |fireless| Unwell::default().told(&State { hunger: 20.0, core, air: None, battery: None, msv: 0.0, fireless })[0].todo.clone();
+            assert!(todo(false).contains("fire"), "{}", todo(false));
+            assert!(["fire", "clothes", "water"].iter().all(|w| !todo(true).contains(w)) && todo(true).contains("suit"), "{}", todo(true));
+        }
+    }
+
     /// A card's words fit it (`notice::TITLE`, `notice::TODO`).
     #[test]
     fn what_a_body_is_told_fits_a_card() {
@@ -791,10 +809,10 @@ mod tests {
         for h in [Harm::Vacuum, Harm::Crush, Harm::LowO2, Harm::HighO2, Harm::Co2, Harm::Narcosis, Harm::Smoke, Harm::Scald, Harm::NoO2] {
             [(Level::Hard, 1e4), (Level::Deadly, 1e4), (Level::Hard, 1e5)].map(|(l, pa)| h.says(l, pa)).iter().for_each(|w| fits(w.0, w.1));
         }
-        for k in [0.0, 1.0] {
+        for (k, fireless) in [(0.0, false), (1.0, false), (0.0, true), (1.0, true)] {
             let bad = |a: f64, b: f64| a + (b - a) * k;
             for core in [bad(COLD_TOLD, HYPO), bad(HOT_TOLD, STROKE)] {
-                let s = State { hunger: bad(SPRINT_FLOOR, 0.0), core, air: Some(bad(0.25, 0.0)), battery: Some(bad(0.25, 0.0)), msv: crate::radiation::RAD.sick_msv * bad(0.7, 1.0) };
+                let s = State { hunger: bad(SPRINT_FLOOR, 0.0), core, air: Some(bad(0.25, 0.0)), battery: Some(bad(0.25, 0.0)), msv: crate::radiation::RAD.sick_msv * bad(0.7, 1.0), fireless };
                 let v = Unwell::default().told(&s);
                 assert_eq!(v.len(), 5, "{v:?}");
                 v.iter().for_each(|n| fits(&n.title, &n.todo));

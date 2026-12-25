@@ -93,6 +93,18 @@ fn far_point(f: vec3f, s: vec3f, d: vec3f, px: f32, in_sun: bool, sd: f32, behin
     return f * (k / m) * exp(-r * r * 1.2) * step(0.0, dot(d, s)) * (1.0 - behind);
 }
 
+// the point of light of body `b` (`Globals::far`), laid over its own ground at `rel` too: a moon two to four pixels wide has
+// both, and with the light only in the sky it was a bright ring round a dark middle
+fn own_point(b: u32, rel: vec3f) -> vec3f {
+    let f = g.far[b].rgb;
+    if (f.r + f.g + f.b <= 0.0) { return vec3f(0.0); }
+    // (a pixel's width in the middle of the view, as `fs_sky` measures it; no derivatives, for this is in a branch)
+    let a = g.inv_vp * vec4f(0.0, 0.0, 1.0, 1.0);
+    let n = g.inv_vp * vec4f(2.0 / f32(g.opt.z), 0.0, 1.0, 1.0);
+    let px = 1.414 * length(normalize(n.xyz / n.w) - normalize(a.xyz / a.w));
+    return far_point(f, g.bodies[b].ctr.xyz, normalize(rel), px, false, 0.0, 0.0);
+}
+
 // the moon's aureole at night in the air: its light scattered forward round its disc, as the sun's, by its lit
 // share (to the 0.5th power, as the eye sees it: a crescent's glow is not a tenth of a full moon's) and the sunlight
 // left at its centre (none in a lunar eclipse), so a crescent a few pixels wide is still found (bug
@@ -127,33 +139,25 @@ fn sun_tint() -> vec3f {
 @group(0) @binding(25) var air_l: texture_3d<f32>;
 @group(0) @binding(26) var air_o: texture_3d<f32>;
 
-// the sky in direction d
-fn sky_colour(d: vec3f) -> vec3f {
-    let s = normalize(g.sun_pos.xyz);
-    let rs = g.sun_pos.w / length(g.sun_pos.xyz);
-    let ang = atan2(length(cross(d, s)), dot(d, s));
-    let air = g.stars[0].w;
-    let tint = sun_tint();
-    var c = g.sky.rgb;
-    // in the air the sky is lighter and a little warmer towards the horizon and deeper overhead: up is away
-    // from the nearest body (their centres are from the camera; an unused slot has radius 0)
+// how high d looks over the horizon seen: 0 on it, 1 straight up
+fn sky_height(d: vec3f) -> f32 {
+    // up is away from the nearest body (their centres are from the camera; an unused slot has radius 0)
     var ctr = g.bodies[0].ctr;
     for (var i = 1u; i < u32(g.gas2.y); i++) {
         if (g.bodies[i].ctr.w > 0.0 && dot(g.bodies[i].ctr.xyz, g.bodies[i].ctr.xyz) < dot(ctr.xyz, ctr.xyz)) { ctr = g.bodies[i].ctr; }
     }
     // from the horizon seen, which lies lower the higher the eye is: from the level the sky was one flat band under it
     let dip = sqrt(max(1.0 - ctr.w * ctr.w / dot(ctr.xyz, ctr.xyz), 0.0));
-    let el = clamp((dot(d, normalize(-ctr.xyz)) + dip) / (1.0 + dip), 0.0, 1.0);
-    c = c * mix(1.0, 0.8, el * air) + vec3f(0.55, 0.60, 0.62) * g.sky.w * pow(1.0 - el, 5.0) * 0.45;
-    // the scattered air (ADR 0342, gas2.z): the planet's air marched to its top, the hand-made sky above only under
-    // cloud (gas2.w the overcast's share, whose grey the scattering does not know)
-    // (gas2.z is 1 plus the share of the sun's disc an eclipse leaves, minus that share for the flat sky)
-    let scattered = g.gas2.z > 0.5 && g.bodies[0].sea >= 0.0;
-    if (scattered) {
-        let b0 = g.bodies[0];
-        let a = atmo_look(air_l, air_o, cl_samp, -b0.ctr.xyz, d, 1e9, s, g.sun_col.rgb / max(tint, vec3f(1e-3)) * (g.gas2.z - 1.0), b0.r0 * exp(b0.sea * b0.lnq));
-        c = mix(a.light + g.sky.rgb * (1.0 - air), c, g.gas2.w);
-    }
+    return clamp((dot(d, normalize(-ctr.xyz)) + dip) / (1.0 + dip), 0.0, 1.0);
+}
+// the light of the air itself, `el` as `sky_height` has it: lighter and a little warmer towards the horizon and deeper overhead
+fn air_light(el: f32) -> vec3f {
+    return g.sky.rgb * mix(1.0, 0.8, el * g.stars[0].w) + vec3f(0.55, 0.60, 0.62) * g.sky.w * pow(1.0 - el, 5.0) * 0.45;
+}
+// the sky `c` with what glows in the air towards d, all but the sun's disc and the glare round it; `scattered`: as in `sky_colour`
+fn air_glows(c0: vec3f, d: vec3f, el: f32, ang: f32, tint: vec3f, scattered: bool) -> vec3f {
+    let air = g.stars[0].w;
+    var c = c0;
     // a night in the air is never black: airglow and starlight, a faint blue, brighter towards the horizon,
     // on every night, so one with neither Sol nor Luna up is not black either (the developer's call on bug
     // 2026-11-11_17-47-11, ADR 0041); frame.rs `haze` takes its horizon value, so far ground fades into it
@@ -166,6 +170,36 @@ fn sky_colour(d: vec3f) -> vec3f {
     let h = g.stars[1].w;
     let low = (1.0 - smoothstep(0.0, 0.3, h)) * smoothstep(-0.15, 0.0, h) * air * select(1.0, g.gas2.w, scattered);
     c = mix(c, vec3f(0.95, 0.45, 0.15) * max(g.sky.w, 0.15), 0.75 * exp(-ang * 1.6) * low);
+    return c;
+}
+// what the air round the camera lays over another world's ground seen through it: a moon by day is pale, never a black hole in
+// the sky. None where the air is scattered (post.wgsl has it there)
+fn air_before(d: vec3f) -> vec3f {
+    if (g.stars[0].w <= 0.0 || (g.gas2.z > 0.5 && g.bodies[0].sea >= 0.0)) { return vec3f(0.0); }
+    let s = normalize(g.sun_pos.xyz);
+    let el = sky_height(d);
+    return air_glows(air_light(el), d, el, atan2(length(cross(d, s)), dot(d, s)), sun_tint(), false) * g.stars[0].w;
+}
+
+// the sky in direction d
+fn sky_colour(d: vec3f) -> vec3f {
+    let s = normalize(g.sun_pos.xyz);
+    let rs = g.sun_pos.w / length(g.sun_pos.xyz);
+    let ang = atan2(length(cross(d, s)), dot(d, s));
+    let air = g.stars[0].w;
+    let tint = sun_tint();
+    let el = sky_height(d);
+    var c = air_light(el);
+    // the scattered air (ADR 0342, gas2.z): the planet's air marched to its top, the hand-made sky above only under
+    // cloud (gas2.w the overcast's share, whose grey the scattering does not know)
+    // (gas2.z is 1 plus the share of the sun's disc an eclipse leaves, minus that share for the flat sky)
+    let scattered = g.gas2.z > 0.5 && g.bodies[0].sea >= 0.0;
+    if (scattered) {
+        let b0 = g.bodies[0];
+        let a = atmo_look(air_l, air_o, cl_samp, -b0.ctr.xyz, d, 1e9, s, g.sun_col.rgb / max(tint, vec3f(1e-3)) * (g.gas2.z - 1.0), b0.r0 * exp(b0.sea * b0.lnq));
+        c = mix(a.light + g.sky.rgb * (1.0 - air), c, g.gas2.w);
+    }
+    c = air_glows(c, d, el, ang, tint, scattered);
     // the disc is its own size, in the air too (its glare is the aureole round it, not a larger disc): drawn 2.3
     // times as wide in the air, it stood out round the moon in a total eclipse (bug 2026-11-25_19-53-55)
     let r = rs;
@@ -808,10 +842,17 @@ fn giant(i: u32, d: vec3f, px: f32) -> GiantSeen {
     // the rings' shadow on it
     if (ringed && lit > 0.0) {
         let lb = ls * m;
-        let up = -qb.z / select(lb.z, 1e-4, abs(lb.z) < 1e-4);
-        if (up > 0.0) {
+        let tall = select(lb.z, 1e-4, abs(lb.z) < 1e-4);
+        let up = -qb.z / tall;
+        // how much of the rings' width one pixel takes in: with the sun almost in their plane all of it falls in a line thinner
+        // than a pixel, and read at one place it was a row of black dots along the equator
+        let over = max(foot / rr * max(length(lb.xy) / abs(tall), 1.0), 0.002);
+        if (up > -0.5 * over) {
             let h = qb.xy + lb.xy * up;
-            lit *= 0.10 + 0.90 * exp(-ring_at(i, length(h), atan2(h.y, h.x) / 6.2831853, max(foot / rr, 0.002)).tau / max(abs(lb.z), 0.1));
+            // (past half a radius it is a line, as dark as its share of the pixel)
+            let thin = max(over * 2.0, 1.0);
+            let tau = ring_at(i, length(h), atan2(h.y, h.x) / 6.2831853, over).tau;
+            lit *= 1.0 - 0.90 * (1.0 - exp(-tau * thin / max(abs(lb.z), 0.1))) / thin;
         }
     }
     // the sunlit face of its rings lights its night from over the equator, on the sun's side of them
