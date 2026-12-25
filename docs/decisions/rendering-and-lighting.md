@@ -355,7 +355,14 @@ shader change still pays it).
 5.6, nine others 16). Each now has a thread of its own (`gpu.rs` `side_by_side`): 63 and 69 s to the models, 1.9 GB at
 the peak. `cold=<n>` on a run (a new n each time) is such a start on purpose, for timing. `tools/playtest.sh` runs the build
 once off-screen, so the developer's first start has them compiled.
-Open: the water's alone are 51 s of that; its ray walks could share one call site.
+**One call for the light (2026-12-25).** By then a first start took 110 s: the water's 104, `fs_still`'s 96, the next 35. The time goes
+with the ray queries inlined, which every call of `light` brings anew: 34 each in the water's (a call each for lava, oil, the plain water
+and the traced) and in `fs_still` (two calls). Each has one call now, and `sun_seen` one of `sun_rays`: 7 and 11 queries, 37 s to the
+graphics, the same pictures, the forest's frame the same and a lake's 0.25 ms cheaper. **A new kind of surface sets what is to be lit and falls through
+to that call; it does not call `light` itself.** The slowest left are the bounced light (31 s) and the land (25).
+**A file that spares nothing (2026-12-25).** When the driver hands the pipelines over from its own disk cache (one per exe name), the
+data wgpu gives us looks whole (8.97 MB) but spares another exe nothing, and is never replaced: 106 s of compiling with it, not a byte
+grown. So the file is written only after a start that compiled (5 s or more), and dropped when a start took 20 s without growing it.
 
 ## Render scale and upscaling [0272, 2026-11-28]
 At 2560 x 1440 the GPU bounds the frame (G-buffer and screen passes, both per pixel), so the scene can be drawn at fewer

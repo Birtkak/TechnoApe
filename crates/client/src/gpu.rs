@@ -438,20 +438,6 @@ mod lamp_tests {
 
     /// The rects every placeable block's cube takes in a 32 px slot with its painting (the creative list's
     /// cost, ADR 0233), and the texels they cover (what it took before a side's runs were merged); by hand.
-    /// The pipelines' file: written when it was compiled for and grew, left alone when the pipelines were at hand, dropped when it spared
-    /// nothing (measured 2026-12-25: 60,589,743 bytes before and after 106 s of compiling).
-    #[test]
-    fn a_pipeline_file_that_spares_nothing_is_dropped() {
-        use super::{kept, Kept};
-        let s = std::time::Duration::from_secs;
-        assert_eq!(kept(0, 8_888_879, s(106)), Kept::New);
-        assert_eq!(kept(0, 8_971_000, s(1)), Kept::Asis, "the driver's own: no use to another exe");
-        assert_eq!(kept(60_589_743, 60_589_743, s(106)), Kept::Useless);
-        assert_eq!(kept(60_589_743, 60_589_743, s(1)), Kept::Asis);
-        assert_eq!(kept(60_589_743, 66_500_000, s(106)), Kept::New);
-        assert_eq!(kept(60_589_743, 60_900_000, s(8)), Kept::New);
-    }
-
     #[test]
     #[ignore]
     fn cube_rects_of_every_block() {
@@ -472,6 +458,21 @@ mod lamp_tests {
             cubes += 1;
         }
         println!("{cubes} cubes, {rects} rects for {texels} texels, {:.0} a cube", rects as f64 / cubes as f64);
+    }
+
+    /// The pipelines' file: written when it was compiled for and grew, left alone when the pipelines were at hand, dropped when it spared
+    /// nothing (measured 2026-12-25: 60,589,743 bytes before and after 106 s of compiling).
+    #[test]
+    fn a_pipeline_file_that_spares_nothing_is_dropped() {
+        use super::{kept, Kept};
+        let s = std::time::Duration::from_secs;
+        assert_eq!(kept(0, 8_888_879, s(106)), Kept::New);
+        assert_eq!(kept(0, 8_971_000, s(1)), Kept::Asis, "the driver's own: no use to another exe");
+        assert_eq!(kept(60_589_743, 60_589_743, s(106)), Kept::Useless);
+        assert_eq!(kept(60_589_743, 60_589_743, s(1)), Kept::Asis);
+        assert_eq!(kept(60_589_743, 66_500_000, s(106)), Kept::New);
+        assert_eq!(kept(60_589_743, 60_600_000, s(30)), Kept::New, "one pipeline changed");
+        assert_eq!(kept(60_589_743, 60_589_743, s(15)), Kept::Asis, "a slow PC with all of them kept");
     }
 
     #[test]
@@ -1593,10 +1594,10 @@ enum Kept {
 /// By the bytes it had and those there are now, and how long all pipelines took: under 2 s with all of them kept, a minute or more compiled.
 fn kept(had: usize, has: usize, took: std::time::Duration) -> Kept {
     match took.as_secs() {
-        0..5 => Kept::Asis,
-        20.. if had > 0 && has < had + (256 << 10) => Kept::Useless,
-        _ if has == had => Kept::Asis,
-        _ => Kept::New,
+        5.. if has != had => Kept::New,
+        // (a useless one never grew by a byte, and costs a whole first start: 37 s here)
+        20.. if had > 0 => Kept::Useless,
+        _ => Kept::Asis,
     }
 }
 

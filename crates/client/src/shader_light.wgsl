@@ -215,22 +215,27 @@ fn hit_texel(ci: u32, q: vec2u, prim: u32, bc: vec2f, sn: vec3f) -> vec4f {
 // that got out. The pairs lie on the disc's diagonals, in a frame of the sun's path over this place (across it and
 // along it, from the local up), so no edge's way is favoured and nothing flips as the sun goes over.
 fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
-    if (sk_tag == 0u) { return sun_rays(p, n, sd, ar, body); }
-    let kept = sk_find(p, sd);
-    sk_tag = 0u;
-    if (kept != 0u) {
-        sk_p = p;
-        sk_n = n;
-        sk_body = body;
-        sk_word = (kept & 0xfffffffu) | (g.sk.z << 28u);
-        ray_tint = unpack4x8unorm(kept).rgb;
-        return f32((kept >> 24u) & 15u) * 0.125;
+    let asks = sk_tag != 0u;
+    if (asks) {
+        let kept = sk_find(p, sd);
+        sk_tag = 0u;
+        if (kept != 0u) {
+            sk_p = p;
+            sk_n = n;
+            sk_body = body;
+            sk_word = (kept & 0xfffffffu) | (g.sk.z << 28u);
+            ray_tint = unpack4x8unorm(kept).rgb;
+            return f32((kept >> 24u) & 15u) * 0.125;
+        }
     }
-    // (in eighths: Fine shadows' eight rays, kept as traced; soft's quarters and sharp's whole are eighths too)
+    // (one call for both: each is three ray walks to compile, in every pipeline that lights)
     let v = sun_rays(p, n, sd, ar, body);
-    sk_word = sk_pack(v);
-    // (traced here: nothing left to ask)
-    sk_want = false;
+    if (asks) {
+        // (in eighths: Fine shadows' eight rays, kept as traced; soft's quarters and sharp's whole are eighths too)
+        sk_word = sk_pack(v);
+        // (traced here: nothing left to ask)
+        sk_want = false;
+    }
     return v;
 }
 fn sk_pack(v: f32) -> u32 {

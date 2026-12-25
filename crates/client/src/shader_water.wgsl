@@ -581,23 +581,13 @@ fn under_murk(rel: vec3f, c: vec4f) -> vec4f {
     return vec4f(c.rgb + water_out(glow, 1.0).rgb * (1.0 - tr), c.a * tr);
 }
 
-fn water_look(i: WOut) -> vec4f {
-    // a pixel's footprint on the water in metres, before any branch (derivatives need uniform control flow)
-    let foot = max(length(fwidth(i.grid.xy)) * g.jit.z, 1e-4);
-    if ((i.side & 4u) != 0u) {
-        // (the sea past the horizon, as below)
-        if ((i.side & 1u) == 0u && dot(i.normal, i.rel) > 0.0 && dot(i.rel, i.rel) > 1e4) { discard; }
-        return lava(i, foot);
-    }
-    if ((i.side & 2u) != 0u) { return metal_sea(i); }
-    if ((i.side & 8u) != 0u) { return tinted(i, foot); }
-    let mode = (g.opt.x >> 4u) & 3u;
-    if (mode >= 2u) { return water_old(i); }
+// the water's surface at a pixel: its normal with the ripples and without, whether it is seen from below, how far its ripples show, and
+// their place
+struct Surface { n: vec3f, n0: vec3f, below: bool, calm: f32, p: vec2f };
+fn surface(i: WOut, foot: f32) -> Surface {
     let b = g.bodies[i.body];
     let t = floor(g.water.x * WATER_STEPS) / WATER_STEPS;
-    let px = vec2u(i.clip.xy);
     let v = normalize(-i.rel);
-    let dist = length(i.rel);
     var n0 = normalize(i.normal);
     let fall = (i.side & 1u) == 1u;
     // seen from behind: from under the water, or (the camera out of it) the sea past the horizon seen through
@@ -620,7 +610,6 @@ fn water_look(i: WOut) -> vec4f {
     }
     // the ripples: on the blocks' grid, calm where a pixel spans more than a few of its texels
     let calm = 1.0 - smoothstep(0.04, 0.4, foot);
-    let q = 1.0 / RIPPLE_PX;
     // a river's pattern runs with the clock for good; stored water's, whose flow turns and dies, runs 2 s and starts
     // again, two of them half a turn apart, each unseen as it starts (one clock would shear it to shreds)
     let turn = vec2f(fract(t * 0.5), fract(t * 0.5 + 0.5));
@@ -635,9 +624,48 @@ fn water_look(i: WOut) -> vec4f {
             n = rippled(i, n0, v, p, vec2f(0.0), t, k);
         }
     }
-    lamp_one = (g.opt.x & 1048576u) != 0u;
-    let l = light(i.rel, n, i.body);
+    return Surface(n, n0, below, calm, p);
+}
+
+fn water_look(i: WOut) -> vec4f {
+    // a pixel's footprint on the water in metres, before any branch (derivatives need uniform control flow)
+    let foot = max(length(fwidth(i.grid.xy)) * g.jit.z, 1e-4);
+    let molten = (i.side & 4u) != 0u;
+    if (molten) {
+        // (the sea past the horizon, as below)
+        if ((i.side & 1u) == 0u && dot(i.normal, i.rel) > 0.0 && dot(i.rel, i.rel) > 1e4) { discard; }
+        if ((i.side & 1u) == 1u) { return lava_fall(i); }
+    }
+    if (!molten && (i.side & 2u) != 0u) { return metal_sea(i); }
+    let mode = (g.opt.x >> 4u) & 3u;
+    // each kind's own surface, then one light for them all: a call of `light` is eight ray walks to compile, and with four of them
+    // the sea took a cold start 104 s
+    let oily = !molten && (i.side & 8u) != 0u;
+    let plain = !molten && !oily && mode >= 2u;
+    var s: Surface;
+    if (molten) { s.n = normalize(i.normal); }
+    else if (oily) { s.n = tinted_n(i, foot); }
+    else if (plain) { s.n = water_old_n(i); }
+    else { s = surface(i, foot); }
+    lamp_one = !molten && !oily && !plain && (g.opt.x & 1048576u) != 0u;
+    let l = light(i.rel, s.n, i.body);
     lamp_one = false;
+    if (molten) { return lava(i, foot, l); }
+    if (oily) { return tinted(i, foot, s.n, l); }
+    if (plain) { return water_old(i, s.n, l); }
+    let b = g.bodies[i.body];
+    let t = floor(g.water.x * WATER_STEPS) / WATER_STEPS;
+    let q = 1.0 / RIPPLE_PX;
+    let v = normalize(-i.rel);
+    let dist = length(i.rel);
+    let fall = (i.side & 1u) == 1u;
+    let speed = length(i.gflow);
+    let stored = (i.side & 16u) != 0u;
+    let n = s.n;
+    let n0 = s.n0;
+    let below = s.below;
+    let calm = s.calm;
+    let p = s.p;
     let cosv = max(dot(n, v), 0.0);
     let fres = 0.04 + 0.96 * pow(1.0 - cosv, 5.0); // a sheen even looking straight down: the surface shows
     // the water's own light, scattered back from inside it
@@ -764,18 +792,21 @@ fn plates(p: vec2f) -> vec2f {
     return d;
 }
 
-fn lava(i: WOut, foot: f32) -> vec4f {
+fn lava_fall(i: WOut) -> vec4f {
+    // running down a step: molten, streaked, the streaks falling a texel a step (lava is slow), on texels as
+    // water's falls are
+    let t = floor(g.water.x * WATER_STEPS) / WATER_STEPS;
+    let q = 1.0 / RIPPLE_PX;
+    let fc = floor(vec2f(i.grid.x + i.grid.y, i.grid.z + t * WATER_STEPS * q) * RIPPLE_PX) * q;
+    let s = wnoise(fc * vec2f(3.0, 1.5));
+    return water_out(i.flow.xyz * mix(0.7, 1.4, s), 1.0);
+}
+
+fn lava(i: WOut, foot: f32, l: Light) -> vec4f {
     let hot = i.flow.xyz;
     let t = floor(g.water.x * WATER_STEPS) / WATER_STEPS;
     let q = 1.0 / RIPPLE_PX;
     let p = (floor(i.grid.xy * RIPPLE_PX) + 0.5) * q;
-    if ((i.side & 1u) == 1u) {
-        // running down a step: molten, streaked, the streaks falling a texel a step (lava is slow), on texels as
-        // water's falls are
-        let fc = floor(vec2f(i.grid.x + i.grid.y, i.grid.z + t * WATER_STEPS * q) * RIPPLE_PX) * q;
-        let s = wnoise(fc * vec2f(3.0, 1.5));
-        return water_out(hot * mix(0.7, 1.4, s), 1.0);
-    }
     // the swell of heat: slow, larger than a plate
     // (far off a pixel spans many swells: slower ones, a hundred and more metres across, show instead)
     let far = smoothstep(0.04, 0.4, foot);
@@ -793,8 +824,6 @@ fn lava(i: WOut, foot: f32) -> vec4f {
     // far off the cracks are finer than a pixel: their mean share at that heat (fitted to the pattern sampled on
     // texels, within 0.03), as one glow over the crust; from the same footprint as the water's ripples calm
     crack = mix(crack, 0.13 + 0.3 * heat * heat + 0.1 * smoothstep(0.3, 0.7, heat), far);
-    let n = normalize(i.normal);
-    let l = light(i.rel, n, i.body);
     // the crust: rough rock in the sun, the sky and the lake's own light, glowing dull red from under, most near
     // its cracks
     let grain = mix(0.6 + 0.8 * hash2(bitcast<vec2u>(vec2i(floor((p - LAVA_DRIFT * t) * RIPPLE_PX)))), 1.0, far);
@@ -828,7 +857,7 @@ fn water_out(col: vec3f, a: f32) -> vec4f {
 // no rays of its own.
 // shortcut: the swell, gloss and film are oil's own numbers here, not columns of its fluids.toml row (that schema
 // is the engine's); move them there when a second tinted fluid (sludge) wants other numbers.
-fn tinted(i: WOut, foot: f32) -> vec4f {
+fn tinted_n(i: WOut, foot: f32) -> vec3f {
     let v = normalize(-i.rel);
     var n0 = normalize(i.normal);
     if (dot(n0, v) < 0.0) { n0 = -n0; }
@@ -838,10 +867,17 @@ fn tinted(i: WOut, foot: f32) -> vec4f {
     if ((i.side & 1u) == 0u && calm > 0.0) {
         n = rippled(i, n0, v, i.grid.xy * 0.5, vec2f(0.0), t * 0.35, 0.05 * calm);
     }
+    return n;
+}
+fn tinted(i: WOut, foot: f32, n: vec3f, l: Light) -> vec4f {
+    let v = normalize(-i.rel);
+    var n0 = normalize(i.normal);
+    if (dot(n0, v) < 0.0) { n0 = -n0; }
+    let t = floor(g.water.x * WATER_STEPS) / WATER_STEPS;
+    let calm = 1.0 - smoothstep(0.04, 0.4, foot);
     let cosv = max(dot(n, v), 0.0);
     // (a refractive index of about 1.47 gives 3.6 % straight on; 6 % for a glossier slick)
     let fres = 0.06 + 0.94 * pow(1.0 - cosv, 5.0);
-    let l = light(i.rel, n, i.body);
     var r = reflect(-v, n);
     let rn = dot(r, n0);
     if (rn < 0.01) { r = normalize(r + n0 * (0.01 - rn)); }
@@ -864,7 +900,7 @@ fn tinted(i: WOut, foot: f32) -> vec4f {
 }
 
 // the water before ADR 0071: the settings' Water off
-fn water_old(i: WOut) -> vec4f {
+fn water_old_n(i: WOut) -> vec3f {
     let v = normalize(-i.rel);
     var n = normalize(i.normal);
     if (dot(n, v) < 0.0) { n = -n; } // seen from under the surface
@@ -875,9 +911,13 @@ fn water_old(i: WOut) -> vec4f {
         let a = sin(ph * 3.1) + 0.6 * sin(ph * 7.7 + 1.3) + 0.3 * sin(ph * 17.0 + 4.0);
         n = normalize(n + i.flow.xyz / speed * a * 0.07);
     }
+    return n;
+}
+fn water_old(i: WOut, n: vec3f, l: Light) -> vec4f {
+    let v = normalize(-i.rel);
+    let speed = length(i.flow.xyz);
     let facing = max(dot(n, v), 0.0);
     let fres = 0.08 + 0.92 * pow(1.0 - facing, 5.0);
-    let l = light(i.rel, n, i.body);
     var col = vec3f(0.06, 0.24, 0.36) * (l.l + ambient(l.day) + 0.1 * l.day);
     // the sky in it, and the sun's glint where the sun reaches
     col = mix(col, g.sky.rgb + vec3f(0.17, 0.13, 0.01) * l.day, fres * 0.7);

@@ -253,6 +253,10 @@ fn fs_still(i: VOut) -> GOut {
     if (t.a < 0.5) {
         discard;
     }
+    // (one call of `terrain_lit` for plants and stones alike, at the end: each one is seventeen ray walks to compile, and two took
+    // a cold start 95 s where one takes 30)
+    var j = i;
+    var lit = t.rgb;
     if (plant) {
         // its ground's tint and season, and darker to the root, as grass is in its own shade
         var col = t.rgb;
@@ -272,24 +276,23 @@ fn fs_still(i: VOut) -> GOut {
         let turn = abs(f.eu.x) / max(length(f.eu), 1e-4);
         still_skip = 0.35;
         // the planes facing the sun lighter, those edge-on to it darker, so a tuft has a sun side
-        var j = i;
         j.ao = 1.0;
         // (`tl_hash`'s lowest bit is always set)
         still_tag = ((tl_hash(vec4u(bitcast<vec3u>(c.base), cell | ((c.info & 7u) << 12u) | (i.dir << 15u))) >> 1u) << 24u) | 1u;
         sk_late = true;
-        let o = terrain_lit(j, col * mix(0.42, 1.0, clamp(up * 1.3, 0.0, 1.0)) * mix(0.82, 1.0, turn) * mix(0.8, 1.08, i.ao), -1.0);
-        sk_keep(i.clip, still_tag);
-        return o;
+        lit = col * mix(0.42, 1.0, clamp(up * 1.3, 0.0, 1.0)) * mix(0.82, 1.0, turn) * mix(0.8, 1.08, i.ao);
     }
     // a cave's fungus and glowing ice, and a hot world's embers: the bright green-blue or orange texels give their own light, as a block that gives light does (`terrain_lit`)
-    if ((f.flags & GLOW) != 0u && ((t.g > 0.3 && t.g > 1.3 * t.r) || (t.r > 0.6 && t.r > 2.0 * t.b))) {
+    if (!plant && (f.flags & GLOW) != 0u && ((t.g > 0.3 && t.g > 1.3 * t.r) || (t.r > 0.6 && t.r > 2.0 * t.b))) {
         // (an ember deep orange, its faces a shade apart so the lump keeps its shape)
         let n = normalize(i.normal);
         let hot = vec3f(1.15, 0.6, 0.25) * (0.55 + 0.45 * abs(dot(n, vec3f(0.36, 0.48, 0.8))));
-        let lit = t.rgb * select(vec3f(1.15), hot, t.r > t.g);
-        return GOut(vec4f(lit, 1.0), vec4f(0.0, 0.0, 0.0, gb_alpha((chunks[i.ci].info >> 8u) & 255u)), gb_pack(n, length(i.rel)));
+        let own = t.rgb * select(vec3f(1.15), hot, t.r > t.g);
+        return GOut(vec4f(own, 1.0), vec4f(0.0, 0.0, 0.0, gb_alpha((chunks[i.ci].info >> 8u) & 255u)), gb_pack(n, length(i.rel)));
     }
-    return terrain_lit(i, t.rgb, -1.0);
+    let o = terrain_lit(j, lit, -1.0);
+    if (plant) { sk_keep(i.clip, still_tag); }
+    return o;
 }
 
 struct MPiece { x0: vec4f, x1: vec4f, x2: vec4f, q0: u32, body: u32, _a: u32, _b: u32 };

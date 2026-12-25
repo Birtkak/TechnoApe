@@ -1068,12 +1068,12 @@ pub fn preparing(p: &mut Paint, done: u32, parts: u32, secs: f32) -> [f32; 4] {
     q
 }
 
-/// How far the graphics are after `secs`, by a first start on the developer's PC (106 s, 2026-12-25): the parts are made side by side, and
-/// all but two are done by 40 s, so counting them would stand still for the last minute. A slower PC goes on ever slower over the last tenth.
+/// How far the graphics are after `secs`, by a first start on the developer's PC (37 s, 2026-12-25): the parts are made side by side, and
+/// most are done in the last half of it, so counting them would stand still first. A slower PC goes on ever slower over the last tenth.
 fn prepared(secs: f32) -> f32 {
-    const WHOLE_S: f32 = 106.0;
+    const WHOLE_S: f32 = 37.0;
     let over = (secs / WHOLE_S - 1.0).max(0.0);
-    0.9 * (secs / WHOLE_S).min(1.0) + 0.09 * (1.0 - (-over * 1.5).exp())
+    0.9 * (secs / WHOLE_S).min(1.0) + 0.09 * (1.0 - (-over * 0.5).exp())
 }
 
 /// The bar of a long first start always goes on, and never says it is done.
