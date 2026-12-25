@@ -1603,6 +1603,31 @@ fn shift_places_blocks_and_buckets_against_what_opens() {
     assert!(!places(None) && !places(st("bucket")) && !places(st("stick")) && !places(st("copper pick")));
 }
 
+/// Whether a shift-click sends the fuel `st` to the input slot `input` of the fire `f`, not to its fuel: one the fire makes something
+/// of (a log chars, a coal lump cokes) once it has fuel or burns, while there is room (the developer, 2026-12-25).
+fn chars(d: &engine::recipes::FurnaceDef, f: &engine::furnace::Furnace, st: Stack, input: Option<usize>) -> bool {
+    let room = input.is_some_and(|k| f.slots[k].is_none_or(|t| t.item == st.item && t.n < ITEMS.stack(t.item)));
+    room && (f.burning() || f.slots[engine::furnace::FUEL].is_some()) && f.works_alone(d, &RECIPES, st)
+}
+
+#[test]
+fn a_shift_click_sends_logs_to_char_once_the_fire_has_fuel() {
+    use engine::furnace::{Furnace, FUEL, IN};
+    let st = |n: &str, k: u16| Stack::new(ITEMS.named(n).unwrap(), k);
+    let def = |n: &str| RECIPES.furnace(BLOCKS.id(n)).unwrap();
+    let (camp, bloom) = (def("campfire"), def("bloomery"));
+    let mut f = Furnace::default().whole();
+    assert!(!chars(camp, &f, st("oak log", 8), Some(IN)), "an empty fire is fuelled first");
+    f.slots[FUEL] = Some(st("twig", 2));
+    assert!(chars(camp, &f, st("oak log", 8), Some(IN)));
+    assert!(!chars(camp, &f, st("coal lump", 8), Some(IN)), "a campfire is too cool to coke coal");
+    assert!(chars(bloom, &f, st("coal lump", 8), Some(IN)));
+    assert!(!chars(bloom, &f, st("charcoal", 8), Some(IN)), "charcoal is a fuel, and works only beside another thing");
+    f.slots[IN] = Some(st("oak log", ITEMS.stack(st("oak log", 1).item)));
+    assert!(!chars(camp, &f, st("oak log", 8), Some(IN)), "a full input leaves the fuel");
+    assert!(!chars(camp, &f, st("pine log", 8), None), "no input takes it");
+}
+
 /// The ape's slot a stack lifted out of slot `i` of `h` goes to at once (bugs/2026-12-23_13-55-08: a furnace smelted on with
 /// what the pointer held): from a furnace, a chest or a crafting cell, its last open empty slot. None: it stays
 /// where it lies until it is put down (the ape's own slots, a pile, no room).
@@ -2435,7 +2460,7 @@ impl App {
             };
             let input = ins.clone().find(|&k| f.slots[k].is_some_and(|t| t.item == st.item)).or_else(|| ins.clone().find(|&k| f.slots[k].is_none() && agrees(k)));
             // (a shaft's machine has no fuel slot: its fuel is only an input it may take)
-            let k = if self.furnace_def().is_some_and(|d| d.fuel(&RECIPES, st.item).is_some()) && !matches!(self.screen(), Screen::Furnace(_, Pot::Driven | Pot::DrivenTwo, _)) {
+            let k = if self.furnace_def().is_some_and(|d| d.fuel(&RECIPES, st.item).is_some() && !chars(d, f, st, input)) && !matches!(self.screen(), Screen::Furnace(_, Pot::Driven | Pot::DrivenTwo, _)) {
                 FUEL
             } else if RECIPES.crucible(st.item) && self.furnace_def().is_some_and(|d| d.crucible.is_some()) {
                 return (f.slots[CRUCIBLE].is_none() && st.n == 1).then_some((Holder::Furnace(*b), CRUCIBLE as u16));

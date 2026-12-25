@@ -881,6 +881,29 @@ pub(crate) fn on_thing(a: &str, aimed: bool, plant: bool, hand_empty: bool) -> b
     aimed && (a == "L" || a == "R" && hand_empty && !plant)
 }
 
+/// Whether a dig or a pick-up at `now` leaves the arm in the swing it is in: held on and swept over plants and blocks, each new one
+/// started it over (bugs/2026-12-25_06-36-20).
+fn swings_on(last: (engine::hand::Swing, f64), kind: engine::hand::Swing, now: f64) -> bool {
+    use engine::hand::Swing::{Dig, Drill, Take};
+    let digs = |k| matches!(k, Dig | Drill | Take);
+    digs(last.0) && digs(kind) && (0.0..HIT_S).contains(&(now - last.1))
+}
+
+#[test]
+fn a_dig_swept_over_blocks_and_plants_swings_the_arm_at_its_own_pace() {
+    use engine::hand::Swing::{Dig, Place, Strike, Take};
+    // a second of a new block or plant every 40 ms
+    let (mut last, mut n) = ((Dig, -10.0), 0);
+    for k in 0..25 {
+        let (kind, now) = (if k % 2 == 0 { Dig } else { Take }, k as f64 * 0.04);
+        if !swings_on(last, kind, now) {
+            (last, n) = ((kind, now), n + 1);
+        }
+    }
+    assert!((3..=4).contains(&n), "{n} swings in a second");
+    assert!(!swings_on((Dig, 1.0), Place, 1.05) && !swings_on((Dig, 1.0), Strike, 1.05), "another action shows at once");
+}
+
 /// What the dig button held on does next in survival, `since` seconds after it last took a plant or broke a block at once
 /// (bugs/2026-12-23_13-59-11, 14-25-13): the plant looked at (true), even off a block being dug (`digging`); else, digging
 /// nothing, the block aimed at (false), a little later, so a click on a plant is not also one on the ground behind it.
@@ -969,27 +992,6 @@ fn f3_shows_a_few_rows_of_its_many() {
     let s = |title, rows: &[&'static str]| hud::Section { title, rows: rows.iter().map(|r| (*r, String::new(), 0)).collect(), graph: None };
     let b = brief(vec![s("Performance", &["Frame", "GPU"]), s("World", &["Size"]), s("Sky", &["Time", "Here"])]);
     assert_eq!(b.rows.iter().map(|r| r.0).collect::<Vec<_>>(), ["Frame", "Here"]);
-}
-
-/// What the place button puts down as a pile before the aim (bugs/2026-11-26_14-45-48: a loose stone, a stick): a
-/// thing that is no block, no tool, no food and no crop's seed (bugs/2026-11-29_15-24-53: those are eaten or planted).
-pub(crate) fn puts_down(st: engine::items::Stack) -> bool {
-    let food = engine::items::ITEMS.get(st.item).is_some_and(|d| d.feeds > 0 || d.crop.is_some());
-    // (nor what a line is strung with: used on a transformer it lay on the ground beside it, bugs/2026-12-23_20-30-47)
-    let wire = [engine::power::COIL, "copper wire"].iter().any(|n| engine::items::ITEMS.named(n) == Some(st.item));
-    BLOCKS.get(st.item).is_none() && engine::items::tool(Some(st)).is_none() && !food && !wire
-}
-
-#[test]
-fn food_and_seeds_are_not_put_down() {
-    let st = |n: &str| engine::items::Stack::new(engine::items::ITEMS.named(n).unwrap(), 1);
-    assert!(puts_down(st("loose stone")) && puts_down(st("stick")) && puts_down(st("flint")));
-    assert!(!puts_down(st("granite")) && !puts_down(st("flint axe")));
-    // bugs/2026-11-29_15-24-53: "u shouldnt lay down things like potatoes on the ground"
-    for n in ["potato", "carrot", "wheat grain", "bread", "berries", "raw meat", "cooked meat"] {
-        assert!(!puts_down(st(n)), "{n}");
-    }
-    assert!(!puts_down(st("line coil")) && !puts_down(st("copper wire")));
 }
 
 #[test]
@@ -1520,13 +1522,6 @@ impl App {
             "R" if self.prospect_target().is_some() => self.strike(),
             // a knife on a rubber tree's log taps its latex (the developer, 2026-12-09)
             "R" if self.tap_target().is_some() => self.strike(),
-            // a held thing that is no block and no tool (a loose stone, a stick) is put down before the aim, a pile
-            // there (bugs/2026-11-26_14-45-48)
-            "R" if self.put_down_target().is_some() => {
-                let at = self.put_down_target().unwrap();
-                self.send_items((engine::items::Holder::Ape, self.slot as u16), (engine::items::Holder::Pile(at), 0), 1);
-                self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Drop);
-            }
             // creative's bare hands (bugs/2026-11-25_20-01-46): a block goes or comes at the press, and again every
             // CREATIVE_REPEAT_S while held, with no held ghost; the hammer keeps its drag
             "L" | "R" if self.creative && !self.hammer && !(a == "R" && self.lays_belts()) => {
@@ -1752,7 +1747,9 @@ impl App {
                     self.send_items((ape, from as u16), (ape, to as u16), n);
                 }
             }
-            "h" => self.hammer = !self.hammer,
+            // (creative's alone: the server takes no shape from survival, and up it hid the hand and shut off half the uses,
+            // bugs/2026-12-25_06-57-24)
+            "h" => self.hammer = self.creative && !self.hammer,
             // the chat and the bug report (ADR 0023): t opens the chat, / opens it on a command, type:x writes,
             // back takes a character, enter sends or saves, cancel closes; say:x sends a line at once
             "t" | "/" if !self.texting() => {
@@ -3121,15 +3118,6 @@ impl App {
         !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 && self.vitals.1 < engine::vitals::MAX || d.breathes.is_some() && tank() || d.name == "helium-3" && fuel())
     }
 
-    /// The air cell before the aim, within `items::PILE_REACH`, where the thing in hand is put down: one that is no
-    /// block and no tool, the creative hammer and bucket off (the server's `put_down`).
-    pub(crate) fn put_down_target(&self) -> Option<Block> {
-        let st = self.inv.get(self.slot).copied().flatten()?;
-        let (_, before) = self.aim?;
-        let thing = puts_down(st) && !self.hammer;
-        (thing && self.world.block_centre(before).distance(self.me.pos) <= engine::items::PILE_REACH).then_some(before)
-    }
-
     /// The hard rock aimed at while a prospecting tool is in hand (ADR 0138), in creative too (bugs/2026-12-23_14-36-46).
     pub(crate) fn prospect_target(&self) -> Option<Block> {
         let (hit, _) = self.aim?;
@@ -3270,6 +3258,9 @@ impl App {
         let drills = kind == engine::hand::Swing::Dig && engine::items::tool_at(&self.inv, self.slot).is_some_and(|t| t.powered());
         let kind = if drills { engine::hand::Swing::Drill } else { kind };
         self.gestures.hands();
+        if swings_on(self.swing, kind, now) {
+            return;
+        }
         self.swing = (kind, now);
         self.dip = fx::Track { tween: fx::Tween::new(now, engine::hand::HAND.motion(kind).seconds, fx::Curve::Pulse), from: [0.0; 2], to: [-46.0, 60.0] };
     }
@@ -3474,7 +3465,6 @@ impl App {
                 }
             }
             self.link.send(ToServer::Dig(want));
-            self.dig_hit = now - HIT_S;
             if let Some(s) = want {
                 let cells: Vec<u16> = s.cells().map(|c| self.world.block(c)).collect();
                 self.warn_tool(&cells, now);
