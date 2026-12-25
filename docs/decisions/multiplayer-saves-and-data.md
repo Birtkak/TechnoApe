@@ -123,7 +123,7 @@ for a server that sends no `Looks`).
 - **Tests that hold it:** `drones::a_drone_on_luna_is_flown_from_terra`, `drones::the_picture_ends_when_it_must`,
   `drones::a_console_says_why_it_shows_nothing`, `drone::tests`.
 
-### A player drone is worked through as if its pilot stood there [number at merge, 2026-12-24]
+### A player drone is worked through as if its pilot stood there [number at merge, 2026-12-24] (ADR 0668)
 - The developer asked: going to Venus lets you build the "Player Drone", an item put on each planet you conquered and controlled "like a normal
   player with limited flight and tools", to fix and expand factories from a distance, "limited to robot coverage". Its pad is one block
   (`player drone`); four bismuth ingots, which only Venus gives, are in its recipe, and nothing else needs one, so she stays optional.
@@ -323,14 +323,14 @@ older build cannot read a region save (it calls it an older world): no going bac
 also fills where nothing saves (a client, `save=0`, a soak), bounded by the chunks ever edited.
 Open: the water by region, when a world's water makes the header slow.
 
-### Rockets, satellites and drill finds are in the save itself [draft, 2026-12-25]
+### Rockets, satellites and drill finds are in the save itself (ADR 0689, 2026-12-25)
 The save has a part by name, `out` (`Save::out`): the bytes of `<save>.space` and of `<save>.survey`, written with
 the rest in one go. Those two files were written a moment after the save, so a server killed in between lost or
 doubled a rocket's cargo. A save with the part goes by it; one without (before 2026-12-25) goes by the files, which
 are still written, so an older build reads them as before. The version stays. The other files beside the save
 (`.herds`, `.charts`, `.atmos`, `.cuts`) hold no items on the way and stay as they are.
 
-### A player's breath, warmth and radiation dose are saved [draft, 2026-12-25]
+### A player's breath, warmth and radiation dose are saved (ADR 0690, 2026-12-25)
 Leaving and joining again gave everybody a fresh breath, 37 C and no dose: a free cure. The server keeps them for who
 is away (`Server::taken_in`) and the save has them by name, the part `taken` (`Save::taken`): a player at the usual
 values is not in it, a save without the part starts everybody fresh, and what no body can be is left out. The clocks

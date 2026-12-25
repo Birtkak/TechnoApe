@@ -1139,7 +1139,7 @@ Amended by 0533: the list is back as the waypoint menu, opened from the map and 
 one and edits them, and the list adds New waypoint here (at your feet). And by One map (below): Edit and Delete stand on the
 waypoint's card, and the map's own list has the waypoints in place of the key to the menu.
 
-### One way to tell the player something ([draft], 2026-12-24)
+### One way to tell the player something (ADR 0664, 2026-12-24)
 
 The developer: "every system to become more clear and concise that helps the player on what to do", since players of this game cannot search for a guide;
 "all the text for launch and prospecting gets dropped in the chat cluttered". Every text has one place, listed in
@@ -1527,7 +1527,7 @@ no sun, nothing left to dig), the most machines first, five at most; and what is
 - Belts are not listed: one without power shows at the machines it feeds.
 Open: ships' own machines in flight; a body nobody went to since the server started says only that it stands still.
 
-### Alarms from far factories [draft, 2026-12-24]
+### Alarms from far factories (ADR 0663, 2026-12-24)
 The developer's call, 2026-12-24: "Mars has no power" or "Luna's titanium stopped" reaches the player wherever they are, with one press to go there.
 Calm by rule: one line a trouble, said once, and only its root. It is no screen of its own: the lines stand under their worlds in the map's Factory view.
 - **Power:** a machine counts from the first time it had power, so half-built things say nothing. Out for 60 s: half or more of those asking dark is

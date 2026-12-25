@@ -260,7 +260,7 @@ iron: it was the seventh ore by nearness, 875 m off. So the ring names the neare
 standard planet (12,288 columns) the nearest iron lay 156 to 1,007 m from the start. A shallow body under water counts only
 where that ore has no dry one in reach. No body is moved, no format changed. The journal has a page "Finding iron".
 
-### Luna's iron craters hold nickel a pick can take [draft, 2026-12-25]
+### Luna's iron craters hold nickel a pick can take (ADR 0696, 2026-12-25)
 From generation 42 (`world::IRON_CRATERS`) the 3 m lens under a `metal crater`'s dust is meteoric iron and the lumps under it (ore `nickel`)
 are taenite: an iron pick takes both, and the blast furnace has nickel from taenite as from a meteorite's. They were the core's iron-nickel,
 which waits for a grade 4 tool nobody has, so Mars's sabatier reactor (two nickel ingots, on the main path to fusion) hung on a lump that one
@@ -288,7 +288,7 @@ Replaces: 0138's bands (traces to rich, and their fading as a body is mined), 02
 `ore::Bearing` stays for the gravimeter.
 Open: which ores each tool is offered, and how far it hears, are first guesses for the developer to judge.
 
-### A hammer prospects, and the flint pick before there is one [draft, 2026-12-25]
+### A hammer prospects, and the flint pick before there is one (ADR 0701, 2026-12-25)
 The developer, 2026-12-25: "prospecting text on the pick instead of the hammer?" A strike and its line over the hotbar are the hammer's
 alone, at 1.5 times its head's range as before (0242); a copper or better pick only digs. The flint pick keeps its 16 m (heard at 1,280 m):
 the first hammer is copper, and the first malachite lay 500 to 1,400 m from the start in four worlds.
@@ -485,7 +485,7 @@ Locked hashes (`technoape-server report=1 seed=1 planet=6144` `made_hash`):
 - Fluorite only in limestone, inserted before diamond (the first [draft] of 2026-12-18): appended, any rock (Fluorite veins).
 - A strike answers in bands (traces, some, strong, rich, a mined body's fading) [0138], with a way as coarse as its band [0242], and past
   its range as a faint ring without a depth [0528]: replaced by 0600 Choose the ore you prospect for.
-- A pick prospects at its head's range [0138, 0242]: replaced by [draft, 2026-12-25] A hammer prospects, and the flint pick before there is one.
+- A pick prospects at its head's range [0138, 0242]: replaced by 0701, A hammer prospects, and the flint pick before there is one.
 - A strike hears only the struck face's bodies; a body across the seam is not heard [0138]: replaced by 0242.
 - 0063's `made_hash` 8ecb5dadddbbf9b5 as a lock: replaced by the table above.
 - 0063's "Luna has no minerals until her own budget" and "the ledger counts the planet only": replaced by 0166.
@@ -493,7 +493,7 @@ Locked hashes (`technoape-server report=1 seed=1 planet=6144` `made_hash`):
 - 0063's one exact 192 m crust floor for rock: replaced by 0158 on mantle worlds.
 - 0158's "f283474fb9f15012" as the generation-1 hash: replaced by 37b2d1b1006b66f7 once the cave kinds came (0159).
 
-### The first malachite lies near a mild start ([draft], 2026-12-25)
+### The first malachite lies near a mild start (ADR 0686, 2026-12-25)
 The developer's call ("yeah do 1": the first good copper closer in new worlds, and never a start on cold hills; it amends 0524): from generation 42
 (`world::KIND_START`) the first malachite cap lies 150 to 500 m from the start (`near`, `near_since = 42`), and the start is chosen anew when a world is built
 (`bake::start::kind`, 0.05 s on the 8 km planet): the bake's own score, less the share of ground within 1 km that is colder than 10 C in the year's mean or
@@ -503,7 +503,7 @@ same one, so a world of generation 41 keeps its start, ground and ores to the bi
 Rejected: a new map version for the start (a second map per seed kept for older worlds); malachite in basins too (it would move every copper body); the ring alone
 (in a basin it widened to 4 km).
 
-### The first tin, iron and lead lie near the start ([draft], 2026-12-24)
+### The first tin, iron and lead lie near the start (ADR 0685, 2026-12-24)
 The developer's call ("iron, tin and lead closer to the start in new worlds"; it amends 0524 for these three): from generation 41 (`world::CLOSE_ORES`) the first
 tin vein and bog iron lie 150 to 500 m from the spawn and the first lead pocket 200 to 700 m (`near`, `near_since = 41` in `data/minerals.toml`). Where a
 kind's rock or biome is not found in its ring the ring doubles, up to eight times its reach: lead's limestone lies in basins alone. Every other
