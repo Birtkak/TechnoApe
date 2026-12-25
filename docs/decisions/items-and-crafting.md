@@ -467,7 +467,8 @@ two casts of one mould and input are refused. The window shows under the heat wh
 pick head: 2 copper ingot"), "Put in a mould" when ingots wait without one; the cast row of buttons, the act
 `cast:<name>` and the bot's `cast` are gone. `Furnace.choice` and `ToServer::Choose` stay unread, so saves and the
 wire keep their layout. `clay mould` is in `items::DELETED`: an old save's moulds load as empty slots (2 clay each).
-The bloomery gets its model (`data/models/bloomery.toml`, `tools/paint_clutter.py`): a clay shaft in three courses, the charcoal glowing in its throat, a tapping arch glowing on the front, a tuyere in its side; its
+The bloomery gets its model (`data/models/bloomery.toml`, `tools/box-models.py`): since 2026-12-25 in the shape of the developer's picture, a square
+stack of clay brick in six courses, the upper two drawn in, a tapping hole at its foot and an open throat of charcoal, both glowing while it burns (before: a round shaft); its
 `working` state plays fire, smoke, the furnace's sound and a light while it burns. The crucible's model redrawn: a
 round pot in six courses (foot, belly, shoulder, neck, flared rim), molten copper in its mouth, two lugs, a pouring
 lip and a blowpipe slanting into its foot. Each mould,
