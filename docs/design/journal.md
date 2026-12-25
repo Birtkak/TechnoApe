@@ -47,6 +47,7 @@ points_at = ["crucible"]
   older rows load, but they gate nothing; neither is needed. `do:`, `see:` and `need:` stay refused.
 - `at:space` and `at:<body>` in `known_by` ([draft], 2026-12-22) are goals of a place: done once a survival ape is above the home's
   air, or within 48 m of that body's ground (`journal::places`, the server asks once a second). Such a row names its `icon`.
+- `lies = "On the ground by water"`: where a thing to find lies, for the goal card (28 letters at most).
 - `bring = [["space suit", 1]]` ([draft]): what to have along; the page's "BRING" row and the goal card's list. Gates nothing.
 - The main path can be played in its order: a test (`journal`) refuses a main entry, or a thing it says to bring, that needs a
   world no entry before it has landed on. `engine::costs` works out the worlds and the raw cost of every item;

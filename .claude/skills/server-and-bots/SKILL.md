@@ -19,3 +19,7 @@ description: Run a dedicated technoape-server or script windowless technoape-bot
 | Hands | `pick dx dy dz` (take a pick-up or cut a plant; ADR 0082), `hold k` (hotbar slot in hand), `strike dx dy dz` (strike it on a block, knapping; ADR 0110) |
 
 Soak, record, replay and the ground report: see the gate-and-perf skill. Deploying: the deploy skill.
+
+**Hunts for lost or doubled items** (ignored tests in `crates/server/src/tests/friends.rs`, the command stands above each): `friends_hunt`
+(players at random in a camp, with drops, rejoins and loads), `crew_hunt` (one ship together) and `friends_over_tcp` (a real server process,
+killed and stopped; `OLD=` starts the world with an older build). Run them after touching items, containers, seats, ships or the save.

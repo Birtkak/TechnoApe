@@ -34,6 +34,25 @@ fn a_quarry_digs_its_square_a_layer_at_a_time() {
     assert!(got(&s) >= 9, "into the chest behind: {}", got(&s));
 }
 
+/// A quarry its own heat slows says that it runs hot, not that it needs more power: a power plant more would not help it.
+#[test]
+fn a_hot_quarry_says_it_is_hot() {
+    use crate::factory::Does::{Waits, Works};
+    use engine::factory::Why;
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "quarry 2"), (1, 0, 0, "chest")];
+    put.extend(WHEELS);
+    put.extend((-4..=4).flat_map(|y| (-9..=-1).map(move |x| (x, y, 0, "stone"))));
+    let b = machines_at(&mut s, &l[0], &put);
+    charge(&mut s, &b);
+    wait(&mut s, 3.0);
+    assert_eq!(s.does(b[0]), Some(Works));
+    // (three parts of the way to where it stops)
+    s.cool.heat.insert(key(b[0]), (engine::cooling::HOT + engine::cooling::CUT * 3.0) / 4.0);
+    wait(&mut s, 2.0);
+    assert_eq!(s.does(b[0]), Some(Waits(Why::Hot, 0)));
+}
+
 /// The borer takes its three by three; with its chest full it stops and draws nothing.
 #[test]
 fn a_tunnel_borer_cuts_three_by_three_and_waits_for_room() {

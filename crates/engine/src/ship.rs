@@ -315,6 +315,15 @@ pub fn well(c: &Craft, mass: f64, g: f64, rho: f64, down: bool) -> f64 {
     v + (g + 0.4 * rho * CD * c.area * v * v / mass) * (CLEAR / v + if down { 24.0 } else { 8.0 })
 }
 
+/// What landing from `up` m over the ground of a body of pull `g`, no higher than `CLEAR`, takes a ship of `c` weighing `mass`, m/s: `well` for
+/// one that is part of the way down (less high it falls less fast, and has less of the last 600 m before it). In air of density `rho` too thick
+/// to climb fast in, that air holds it up until it brakes.
+pub fn sink(c: &Craft, mass: f64, g: f64, rho: f64, up: f64) -> f64 {
+    let most = climbs(c, mass, g, rho);
+    let v = most.min((2.0 * g * up).sqrt()).max(1.0);
+    v + g * (if most < FASTEST { 0.0 } else { up / v } + 24.0 * (up / 600.0).min(1.0))
+}
+
 /// The fastest the computer climbs a ship of `c` weighing `mass` in air of density `rho`, m/s: in thick air (Venus's) only as fast as costs
 /// about the least propellant, its drag one and a half times its weight.
 pub fn climbs(c: &Craft, mass: f64, g: f64, rho: f64) -> f64 {

@@ -292,7 +292,7 @@ impl Unwell {
         let hunger = low(self.hunger, s.hunger, [SPRINT_FLOOR, 0.0], 1.0);
         step(&mut self.hunger, hunger, "hunger", [("You are hungry", "Eat something: until then you cannot sprint"), ("You are starving", "Eat now, or you die")]);
         let cold = low(self.cold, s.core, [COLD_TOLD, HYPO], 0.5);
-        step(&mut self.cold, cold, "cold", [("You are getting cold", "Stand by a fire, get indoors or wear warmer clothes"), ("You are freezing", "Get to a fire or indoors now, or you die")]);
+        step(&mut self.cold, cold, "cold", [("You are getting cold", "Stand right by a fire, go indoors or wear warmer clothes"), ("You are freezing", "Get to a fire or indoors now, or you die")]);
         let hot = low(self.hot, -s.core, [-HOT_TOLD, -STROKE], 0.5);
         step(&mut self.hot, hot, "cold", [("You are getting too hot", "Find shade or water, and stay away from fire"), ("Heat stroke", "Get out of the heat now, or you die")]);
         let air = s.air.map_or(self.air, |v| low(self.air, v, [0.25, 0.08], 0.05));

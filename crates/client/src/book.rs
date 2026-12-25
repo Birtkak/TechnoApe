@@ -270,6 +270,20 @@ fn things(e: &Entry) -> (Vec<u16>, Vec<u16>) {
     (made, found)
 }
 
+/// How `item` is made, for the goal's card and its page: the grid's recipe, else the furnace work. A recipe that only packs what the item splits
+/// into (nine nuggets, an ingot) is not how one is come by: then the first work that melts something else.
+fn way(item: u16) -> (Option<&'static engine::recipes::Recipe>, Option<&'static engine::recipes::Work>) {
+    let of = |r: &engine::recipes::Recipe, i: u16| r.cells.iter().flatten().any(|c| c.contains(&i));
+    let grid = RECIPES.making(item);
+    let bit = |i: u16| RECIPES.making(i).is_some_and(|r| of(r, item));
+    if grid.is_some_and(|r| r.cells.iter().flatten().flatten().all(|&i| bit(i))) {
+        if let Some(w) = RECIPES.works.iter().find(|w| w.out.0 == item && !w.inputs().any(|i| bit(i.0))) {
+            return (None, Some(w));
+        }
+    }
+    (grid, if grid.is_some() { None } else { RECIPES.work_making(item) })
+}
+
 /// Making `item` takes: each thing, count and `held`: grid recipe's, else furnace input, partner, mould. Any-of cells
 /// show the one held, counting all (review: oak and birch are two logs); staying tools count once; found-only: none.
 pub(crate) fn needs(item: u16, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)> {
@@ -280,13 +294,14 @@ pub(crate) fn needs(item: u16, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)
         Some(_) => {}
         None => v.push((any.to_vec(), n)),
     };
-    if let Some(r) = RECIPES.making(item) {
+    let (grid, work) = way(item);
+    if let Some(r) = grid {
         for (c, kept) in r.cells.iter().zip(&r.kept) {
             if let Some(c) = c.as_ref().filter(|c| !c.is_empty()) {
                 add(c, 1, *kept);
             }
         }
-    } else if let Some(w) = RECIPES.work_making(item) {
+    } else if let Some(w) = work {
         for (i, n) in w.inputs() {
             add(&[i], n as u32, false);
         }
@@ -300,7 +315,8 @@ pub(crate) fn needs(item: u16, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)
 /// Short recipe from the crafting and furnace rows (stays current); its item icons open recipe/uses pages.
 fn live_recipe(item: u16) -> Option<(Vec<u16>, String)> {
     let amount = |n: u16, name: &str| if n == 1 { name.to_string() } else { format!("{n} x {name}") };
-    if let Some(r) = RECIPES.making(item) {
+    let (grid, work) = way(item);
+    if let Some(r) = grid {
         let mut groups: Vec<(Vec<u16>, bool, u16)> = Vec::new();
         for (cell, kept) in r.cells.iter().zip(&r.kept) {
             let Some(ids) = cell.as_ref().filter(|ids| !ids.is_empty()) else { continue };
@@ -317,7 +333,7 @@ fn live_recipe(item: u16) -> Option<(Vec<u16>, String)> {
         }).collect::<Vec<_>>().join(" + ");
         return Some((ids, format!("{}: {ingredients}{}", if r.assembler { "Assembler only" } else if r.bench() { "Workbench" } else { "Inventory" }, if r.out.1 > 1 { format!(" -> {} x {}", r.out.1, ITEMS.name(item)) } else { String::new() })));
     }
-    let w = RECIPES.work_making(item)?;
+    let w = work?;
     let mut inputs: Vec<u16> = w.inputs().map(|i| i.0).collect();
     let mut words: Vec<String> = w.inputs().map(|(id, n)| amount(n, ITEMS.name(id))).collect();
     if let Some(id) = w.mould {
@@ -350,8 +366,9 @@ fn made(item: u16) -> bool {
 /// Where `item` is made, for the goal card: "By hand", "At a workbench", or in the coolest fire or the machine that does it.
 fn station(item: u16) -> Option<String> {
     use crate::inventory::{cat_of, catalysts, Card, Cat};
-    let grid = RECIPES.making(item).and_then(|r| RECIPES.rows.iter().position(|x| std::ptr::eq(x, r))).map(Card::Craft);
-    let cat = cat_of(grid.or_else(|| RECIPES.work_making(item).and_then(|w| RECIPES.works.iter().position(|x| std::ptr::eq(x, w))).map(Card::Work))?);
+    let (grid, work) = way(item);
+    let grid = grid.and_then(|r| RECIPES.rows.iter().position(|x| std::ptr::eq(x, r))).map(Card::Craft);
+    let cat = cat_of(grid.or_else(|| RECIPES.works.iter().position(|w| work.is_some_and(|x| std::ptr::eq(x, w))).map(Card::Work))?);
     let at = |i: &u16| {
         // (a large machine by its name, not its interface block's)
         let n = ITEMS.name(*i).trim_end_matches(" interface");
@@ -1360,6 +1377,8 @@ pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -
     };
     // (where its first thing is made, the one whose things the row counts)
     let at = if need.is_empty() || !e.bring.is_empty() { None } else { things(e).0.first().and_then(|i| station(*i)) };
+    // (or where a thing to find lies)
+    let at = at.or_else(|| Some(e.lies.clone()).filter(|l| !done && !l.is_empty()));
     let ready = !need.is_empty() && need.iter().all(|n| n.2 >= n.1);
     if ready {
         line = line.replacen("Make", "Ready", 1);
@@ -1922,6 +1941,23 @@ mod tests {
         assert!(b.card().is_none() && card(&b, &mut hud::Paint::new(1024.0, 600.0), "J", &|_| 0, &mut |_, _, _, _, _| {}).is_none());
     }
 
+    /// A main thing to find says on the card where to look, in words that fit its line.
+    #[test]
+    fn the_card_says_where_a_thing_to_find_lies() {
+        let cols = ((CARD.0 - 24.0) / (hud::ADV * TEXT)).floor() as usize;
+        for (n, e) in JOURNAL.entries.iter().enumerate() {
+            assert!(e.lies.chars().count() <= cols, "{}: {} is cut", e.name, e.lies);
+            let found = things(e).0.first().is_some_and(|i| !made(*i) && RECIPES.works.iter().all(|w| w.out.0 != *i));
+            assert!(!(e.main && e.age == "steam" && found) || !e.lies.is_empty(), "{} (entry {n}): where?", e.name);
+        }
+        let h = |b: &Book| card(b, &mut hud::Paint::new(1707.0, 960.0), "J", &|_| 0, &mut |_, _, _, _, _| {}).unwrap()[3];
+        let mut b = Book::default();
+        assert_eq!((b.card().unwrap().0, h(&b)), (k("flint"), CARD.1 + LINE_H), "flint's place on a line of its own");
+        b.done.insert(k("flint"));
+        b.fresh = Some((k("flint"), std::time::Instant::now()));
+        assert_eq!(h(&b), CARD.1, "found, it is not said any more");
+    }
+
     /// What making a thing takes: its recipe's things with counts and held; found-only takes nothing. A made goal's
     /// card is taller by that row, says "Make", and "Ready" once all are held.
     #[test]
@@ -1951,12 +1987,15 @@ mod tests {
             assert_ne!(title, line, "{e}: said twice");
         }
         b.track(k("workbench"));
+        // (nine nuggets make an ingot, but no one comes by one so)
+        assert_eq!(station(item("copper ingot")).as_deref(), Some("In a crucible"));
+        assert_eq!(needs(item("copper ingot"), &|_| 0), [(item("malachite rubble"), 1, 0)]);
         assert_eq!(station(item("glass")).as_deref(), Some("In a bloomery"));
         assert_eq!(station(item("crucible")).as_deref(), Some("In a campfire"));
         assert_eq!(station(item("iron pick")).as_deref(), Some("At a workbench"));
         assert_eq!(station(item("flint")), None);
         assert_eq!(draw(&b, 0), (CARD.1 + 30.0 + LINE_H, none.len()), "where it is made, and a row of what it takes");
         b.pin = None;
-        assert_eq!(draw(&b, 0), (CARD.1, 0), "flint is found: no row");
+        assert_eq!(draw(&b, 0), (CARD.1 + LINE_H, 0), "flint is found: where it lies, and no row");
     }
 }

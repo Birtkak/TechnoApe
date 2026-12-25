@@ -143,6 +143,8 @@ pub struct Entry {
     pub age_over: Option<(String, String)>,
     /// What to have along or built before it, and how many: the page's and the goal card's list ("BRING"). Gates nothing.
     pub bring: Vec<(u16, u16)>,
+    /// Where the thing to find lies, in a few words for the goal's card (`lies`); empty: not said.
+    pub lies: String,
     /// Further blocks and items its text is about, which tick nothing: the guide key on one opens this page ([draft]).
     pub explains: Vec<u16>,
 }
@@ -210,6 +212,8 @@ struct Row {
     begins: Option<String>,
     #[serde(default)]
     bring: Vec<(String, u16)>,
+    #[serde(default)]
+    lies: String,
     #[serde(default)]
     explains: Vec<String>,
 }
@@ -319,7 +323,7 @@ impl Journal {
                     return Err(at(format!("at {p:?}: '{}' stands there", o.name)));
                 }
             }
-            entries.push(Entry { name: r.name.clone(), was: r.was.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]), main: r.main, age_over, bring, explains });
+            entries.push(Entry { name: r.name.clone(), was: r.was.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]), main: r.main, age_over, bring, lies: r.lies.clone(), explains });
         }
         shelve(&mut entries);
         Ok(Journal { have: ticked_by(&entries), at: ticked_at(&entries), entries, groups: f.group })
@@ -393,7 +397,7 @@ impl Journal {
                 at: [-1, -1],
                 main: false,
                 age_over: None,
-                bring: Vec::new(), explains: Vec::new(),
+                bring: Vec::new(), lies: String::new(), explains: Vec::new(),
             });
         }
         shelve(&mut self.entries);

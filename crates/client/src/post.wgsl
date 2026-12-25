@@ -758,6 +758,11 @@ fn cl_half(hp: vec2i, s: vec2f) -> CloudsHalf {
     var an: f32;
     // jittered by the half-resolution pixel: the upsample blends four of them, which smooths the grain
     let cl = clouds(hp, cl_dir(hp), select(s.y, 0.0, s.y >= CL_SKY), s.x, &an);
+    // a colour that is no number (or past what the target holds) would be blended into its neighbours by every join after it,
+    // and black out the clouds as the view turns (bugs/2026-12-25_06-34-31): no cloud there till its next turn. By its bits: a
+    // compiler may take it that no number is a NaN
+    let bits = bitcast<vec4u>(cl) & vec4u(0x7fffffffu);
+    if (any(bits > vec4u(bitcast<u32>(6e4)))) { return CloudsHalf(vec4f(0.0), vec4f(s, 0.0, 0.0), -1.0); }
     return CloudsHalf(cl, vec4f(s, an, cl.a), cl_first);
 }
 

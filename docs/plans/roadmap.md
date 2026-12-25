@@ -212,7 +212,7 @@ The new graphics settings, DLSS, the credits page and the splash are merged (ADR
    takes the files beside the save too: `<save>.space` holds the satellites, the station and the routes.
 
 **Still open from the plan of 2026-11-30**, agreed then and not built:
-- **Finding ore:** the pan, the prospecting pickaxe, the core drill and its 3D survey (`prospecting.md`, `core-drill.md`). A pick or hammer set to one ore (ADR 0600), the prospecting drill, the
+- **Finding ore:** the pan, the prospecting pickaxe, the core drill and its 3D survey (`prospecting.md`, `core-drill.md`). A hammer set to one ore (ADR 0600), the prospecting drill, the
   gravimeter and the survey satellite are built and do part of it.
 - **The reactive world** (`reactive-world.md`): terraforming.
   Smog from what burns, waterfalls on steep rivers, a sea that rises with its water and a body's mass that counts what is dug are built (2026-12-24). Burning already uses up the air's oxygen and its CO2 warms the planet (ADR 0333).
