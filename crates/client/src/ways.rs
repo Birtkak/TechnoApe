@@ -170,7 +170,8 @@ fn advice(h: &Helm, [map, jump, still, down, turn]: [&str; 5]) -> (String, [f32;
         return match o.stays() {
             true if o.high.is_infinite() => ("Fast enough to leave for good".into(), CYAN),
             true => (format!("In orbit: it stays, engines off   {still}: {}", if h.beside.is_some() { "let go" } else { "match speed" }), GREEN),
-            false => (format!("{:.0} m/s more sideways to stay up", o.lacks), GREY),
+            // (never "0 m/s more")
+            false => (format!("{:.0} m/s more sideways to stay up", o.lacks.ceil()), GREY),
         };
     }
     if by_hand(h) {
@@ -382,6 +383,7 @@ mod tests {
         assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: fly on, or step inside");
         let path = |lacks: f32, high: f32| Some(engine::ship::Path { low: 2000.0, high, round: 300.0, lacks });
         assert_eq!(say(Helm { path: path(40.0, 9000.0), ..helm() }), "40 m/s more sideways to stay up");
+        assert_eq!(say(Helm { path: path(0.3, 9000.0), ..helm() }), "1 m/s more sideways to stay up");
         assert_eq!(say(Helm { path: path(0.0, 9000.0), ..helm() }), "In orbit: it stays, engines off   X: match speed");
         assert_eq!(say(Helm { dock: Dock::Full, yard: true, ..helm() }), "M: fly on, or set it down");
         // by hand to another world: into orbit first, then where and when to burn, and what it lacks

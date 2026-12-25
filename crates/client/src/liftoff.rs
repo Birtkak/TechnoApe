@@ -43,6 +43,8 @@ pub(crate) struct LiftOff {
     pub(crate) entry: f32,
     /// A crash near by: how hard it shook, and when.
     struck: Option<(f32, Instant)>,
+    /// Where the list ends as last drawn, px from the top; 0: there is none. The closed chat keeps under it.
+    pub(crate) foot: std::cell::Cell<f32>,
 }
 
 impl LiftOff {
@@ -109,9 +111,8 @@ impl LiftOff {
     /// `own`: the ship one sits at the helm of, `start`: how the count is started, `down`: the key that stops it, for the line under the list.
     fn draw(&self, p: &mut Paint, now: Instant, own: Option<u32>, start: &str, down: &str) {
         let since = |t: &Instant| now.saturating_duration_since(*t).as_secs_f32();
-        if let Some((v, _)) = self.list.as_ref().filter(|l| since(&l.1) < LIST_S) {
-            list(p, v, self.counting(own, now), start, down);
-        }
+        let foot = self.list.as_ref().filter(|l| since(&l.1) < LIST_S).map_or(0.0, |(v, _)| list(p, v, self.counting(own, now), start, down));
+        self.foot.set(foot);
         let Some((_, s, t)) = &self.shown else { return };
         let t = since(t);
         match s {
@@ -151,7 +152,8 @@ fn centred(p: &mut Paint, y: f32, s: &str, c: [f32; 4], px: f32) {
 const COUNT_WIDE: f32 = 140.0;
 
 /// The checklist; while it counts down only what is not all right, clear of the count in the middle (it ran under the number and hid the ship).
-fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) {
+/// Where it ends, px from the top.
+fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) -> f32 {
     let v: Vec<&Check> = v.iter().filter(|c| !counting || c.go != Go::Go).collect();
     let name = v.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
     let mark = hud::text_width("CHECK ");
@@ -173,6 +175,7 @@ fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) {
     let (x, mut y) = (16.0, ((p.h - h) * 0.45).max(16.0).round());
     p.rect(x, y, w, h, [0.03, 0.04, 0.06, 0.72], 0);
     p.rect(x, y, 3.0, h, foot.1, 0);
+    let end = y + h;
     y += 8.0;
     p.text(x + 12.0, y, "MISSION CONTROL", AMBER);
     y += LINE + 8.0;
@@ -191,6 +194,7 @@ fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) {
         y += 4.0;
     }
     p.text(x + 12.0, y + 4.0, &foot.0, foot.1);
+    end
 }
 
 /// How loud engines burning at `burn` (0 to 1) are `d` m off.
