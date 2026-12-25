@@ -3799,7 +3799,7 @@ impl App {
         let shown = (2.5 - self.held_name.1.elapsed().as_secs_f32()).clamp(0.0, 0.5) * 2.0;
         let held = self.inv.get(self.slot).copied().flatten().map(|s| (engine::items::ITEMS.name(s.item).to_string(), shown));
         // (a ship turned by hand has its holds there, `ball`: the number keys are theirs)
-        let mut rects = if title || self.drone.is_some() || self.steers() { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
+        let mut rects = if title || self.drone.is_some() || self.steers() { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative && !self.spectator, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
                 let k = if k == engine::items::HOTBAR { engine::items::OFFHAND } else { k };
                 if let Some(s) = self.inv.get(k).copied().flatten() {
                     self.look_of(p, s, x, y, size, season);

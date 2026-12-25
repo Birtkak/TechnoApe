@@ -73,6 +73,8 @@ struct RawRow {
     #[serde(default)]
     glow: bool,
     #[serde(default)]
+    grounded: bool,
+    #[serde(default)]
     cave: Option<crate::grotto::Cave>,
 }
 
@@ -110,6 +112,8 @@ pub struct Row {
     pub wild: bool,
     /// Its bright texels give their own light (`GLOW`).
     pub glow: bool,
+    /// It takes the colour of some grounds (`ground_colour`).
+    pub grounded: bool,
     /// It grows in caves, not on the ground (`grotto`).
     pub cave: Option<crate::grotto::Cave>,
 }
@@ -180,7 +184,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             }
             looks.push((n.clone(), m));
         }
-        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, regrow, soon, planes, looks, wades: r.wades, water: r.water, over, least, wild: r.wild, glow: r.glow, cave: r.cave });
+        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, regrow, soon, planes, looks, wades: r.wades, water: r.water, over, least, wild: r.wild, glow: r.glow, grounded: r.grounded, cave: r.cave });
     }
     Ok(out)
 }
@@ -935,6 +939,13 @@ pub fn quad(x: u32, y: u32, z: u32, du: u32, dv: u32, face: u32, turn: u32) -> [
     [x | y << 6 | z << 12 | du << 18 | dv << 22 | 7 << 28, face | turn << 16]
 }
 
+/// The ground's colour that a `grounded` row on block `top` takes, bits 20 and 21 of a quad's second word (the shader's
+/// `grounded`): 1 straw on savanna grass, 2 sand; 0 its own.
+pub fn ground_colour(row: &Row, top: u16) -> u32 {
+    static OF: std::sync::LazyLock<[u16; 2]> = std::sync::LazyLock::new(|| ["savanna grass", "sand"].map(|n| crate::blocks::BLOCKS.id(n)));
+    if !row.grounded { 0 } else { OF.iter().position(|&b| b == top).map_or(0, |k| k as u32 + 1) }
+}
+
 /// Still quads of the clutter on level-0 chunk `key` (its padded `cells`, the `edits` it was made with): each column
 /// with a top in it, untouched by an edit, gets what `pick` puts there unless `taken` (cell, year) and not back by the
 /// sky's year at `t` (its hemisphere's season, as `pickup_at`). Low plants (`Still::low`) come last.
@@ -1025,7 +1036,8 @@ pub fn quads(body: &Body, key: Key, cells: &[u16; P * P * P], edits: &[(u32, u16
                 };
                 let (first, n) = still.looks[t.row].iter().find(|l| l.0 >> p8 & 1 == 1).map_or(alt, |l| l.1);
                 for f in first..first + n {
-                    let q = quad(u as u32 - 1, v as u32 - 1, zl as u32 - 1, du, dv, f, turn);
+                    let mut q = quad(u as u32 - 1, v as u32 - 1, zl as u32 - 1, du, dv, f, turn);
+                    q[1] |= ground_colour(row, top) << 20;
                     if still.low(&q) { low.push(q) } else { out.push(q) }
                 }
             }
@@ -1055,6 +1067,18 @@ mod tests {
         let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         Still::load(&data.join("models"), &data.join("plants"), &pal).0
+    }
+
+    /// Grass on savanna grass is straw and a stone on sand is sandy; on other ground, and what has a colour to be known by (a
+    /// nugget, a flower), keeps its own.
+    #[test]
+    fn grass_and_stones_take_the_colour_of_dry_ground() {
+        let of = |row: &str, top: &str| ground_colour(CLUTTER.iter().find(|r| r.name == row).unwrap(), crate::blocks::BLOCKS.id(top));
+        assert_eq!([of("tall grass", "savanna grass"), of("short grass", "savanna grass"), of("loose stone", "sand"), of("pebbles", "sand")], [1, 1, 2, 2]);
+        assert_eq!([of("tall grass", "grass"), of("loose stone", "grass"), of("copper nugget", "sand"), of("flowers", "savanna grass")], [0; 4]);
+        // (beside the face's number and its turn, in bits of its own)
+        let q = quad(1, 2, 3, 15, 15, 0xffff, 15)[1];
+        assert_eq!(q & 3 << 20, 0);
     }
 
     /// A shrub (four planes or more) is several bulging clumps, not one card cross (ADR 0091): three crosses of

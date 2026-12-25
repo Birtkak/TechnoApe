@@ -627,6 +627,47 @@ fn surface(i: WOut, foot: f32) -> Surface {
     return Surface(n, n0, below, calm, p);
 }
 
+// the light on a cave's water (side bit 128) with ray tracing off, where nothing keeps the sun out of a cave: its lamps' alone
+fn roofed(i: WOut, l: Light, n: vec3f) -> Light {
+    if ((i.side & 136u) != 128u || (g.opt.x & 64u) == 0u) { return l; }
+    return Light(lamps_open(i.rel, n, i.body), 0.0, 0.0);
+}
+// how much of the sky stands over the water at a pixel: 0 under a roof of rock, where it mirrored a blue sky and lay in the
+// day's light; a crown's leaves are no roof. One ray straight up, and only for a cave's water and for still stored water
+// that the sun does not reach
+// shortcut: with ray tracing off, stored water under a roof still mirrors the sky; mark it as the cave's own is when it shows
+fn sky_over(i: WOut, l: Light) -> f32 {
+    let cave = (i.side & 128u) != 0u;
+    if ((g.opt.x & 64u) != 0u) { return select(1.0, 0.0, cave); }
+    if (!cave && ((i.side & 80u) != 16u || l.sun > 0.0 || l.day <= 0.0)) { return 1.0; }
+    let up = normalize(i.rel - g.bodies[i.body].ctr.xyz);
+    let b = g.bodies[i.body];
+    let h = trace(to_body(b, i.rel + up * 0.02), up * mat3x3f(b.rot0.xyz, b.rot1.xyz, b.rot2.xyz), i.body, 256.0, 0u);
+    if (h.kind == RAY_QUERY_INTERSECTION_NONE) { return 1.0; }
+    return select(0.0, 1.0, looks[quad_id(hit_quad(h.instance_custom_data, h.geometry_index, h.primitive_index).y)].through > 0.0);
+}
+
+// how near a fast river breaks on something, 0 to 1: a bank to either side of its run or a rock upstream, by three short rays
+// just under the surface
+const BREAK_REACH: f32 = 1.3; // m
+fn breaks(i: WOut, n0: vec3f) -> f32 {
+    var fsv = array<vec3f, 6>(vec3f(0., 1., 0.), vec3f(0., 0., 1.), vec3f(0., 0., 1.), vec3f(1., 0., 0.), vec3f(1., 0., 0.), vec3f(0., 1., 0.));
+    var ftv = array<vec3f, 6>(vec3f(0., 0., 1.), vec3f(0., 1., 0.), vec3f(1., 0., 0.), vec3f(0., 0., 1.), vec3f(0., 1., 0.), vec3f(1., 0., 0.));
+    let b = g.bodies[i.body];
+    let m = mat3x3f(b.rot0.xyz, b.rot1.xyz, b.rot2.xyz);
+    let run = brot(b, fsv[i.face]) * i.gflow.x + brot(b, ftv[i.face]) * i.gflow.y;
+    let along = normalize(run - n0 * dot(run, n0));
+    let side = cross(n0, along);
+    let from_ = to_body(b, i.rel - n0 * 0.06);
+    var near = BREAK_REACH;
+    for (var k = 0; k < 3; k++) {
+        let d = select(select(-along, -side, k == 1), side, k == 0);
+        let h = trace(from_, d * m, i.body, near, 0u);
+        if (h.kind != RAY_QUERY_INTERSECTION_NONE) { near = min(near, h.t); }
+    }
+    return 1.0 - near / BREAK_REACH;
+}
+
 fn water_look(i: WOut) -> vec4f {
     // a pixel's footprint on the water in metres, before any branch (derivatives need uniform control flow)
     let foot = max(length(fwidth(i.grid.xy)) * g.jit.z, 1e-4);
@@ -648,11 +689,13 @@ fn water_look(i: WOut) -> vec4f {
     else if (plain) { s.n = water_old_n(i); }
     else { s = surface(i, foot); }
     lamp_one = !molten && !oily && !plain && (g.opt.x & 1048576u) != 0u;
-    let l = light(i.rel, s.n, i.body);
+    let l = roofed(i, light(i.rel, s.n, i.body), s.n);
     lamp_one = false;
     if (molten) { return lava(i, foot, l); }
     if (oily) { return tinted(i, foot, s.n, l); }
-    if (plain) { return water_old(i, s.n, l); }
+    let open = sky_over(i, l);
+    if (plain) { return water_old(i, s.n, Light(l.l, l.sun, l.day * open), open); }
+    let day = l.day * open;
     let b = g.bodies[i.body];
     let t = floor(g.water.x * WATER_STEPS) / WATER_STEPS;
     let q = 1.0 / RIPPLE_PX;
@@ -668,8 +711,8 @@ fn water_look(i: WOut) -> vec4f {
     let p = s.p;
     let cosv = max(dot(n, v), 0.0);
     let fres = 0.04 + 0.96 * pow(1.0 - cosv, 5.0); // a sheen even looking straight down: the surface shows
-    // the water's own light, scattered back from inside it
-    let inside = WATER_FOG * (l.l * 0.8 + ambient(l.day) * 2.0);
+    // the water's own light, scattered back from inside it (a little of it under a roof too: black, it read as a hole)
+    let inside = WATER_FOG * (l.l * 0.8 + ambient(day) * 2.0) + vec3f(0.012, 0.03, 0.035) * (1.0 - open);
     // texel noise for the foam, steady for a moment, then the next
     let grain = hash2(bitcast<vec2u>(vec2i(floor(p * RIPPLE_PX))) + vec2u(u32(t * 3.0) * 7u, 0u));
     if (below) {
@@ -683,9 +726,14 @@ fn water_look(i: WOut) -> vec4f {
     var r = reflect(-v, n);
     let rn = dot(r, n0);
     if (rn < 0.01) { r = normalize(r + n0 * (0.01 - rn)); }
-    var refl = sky_colour(r);
+    let sky = sky_colour(r);
+    var refl = sky;
     // (only where the mirror shows, and not from out of the air: there a sea is a few pixels a wave)
     if (i.body == 0u && fres > 0.1 && g.stars[0].w > 0.5) { refl = clouds_in(r, refl); }
+    // (a traced ray that leaves a cave by its mouth meets the whole sky; without one, a cave's water has none)
+    let out = refl;
+    // (what stands round it is not looked at: a faint grey-green, and more where lamps light the water, so it is no black hole)
+    refl = refl * open + (vec3f(0.035, 0.05, 0.05) + l.l * 0.4) * (1.0 - open);
     // (low: a third as far, and what is within 48 m)
     let low = (g.opt.x & 32768u) != 0u;
     let mirror = select(WATER_MIRROR, WATER_MIRROR / 3.0, low);
@@ -693,10 +741,10 @@ fn water_look(i: WOut) -> vec4f {
         // only where it shows: looking down the water mirrors 2 to 8 %, and there the sky's colour does (the
         // ray was half the pass's cost on a lake); faded in from there and into the sky's over the last fifth
         // of its reach, so no line shows where the tracing starts or ends
-        let traced = seen_lit(ray_origin(i.rel, n0), r, i.body, l.day, l.sun, select(WATER_REACH, 48.0, low), refl);
+        let traced = seen_lit(ray_origin(i.rel, n0), r, i.body, day, l.sun, select(WATER_REACH, 48.0, low), out);
         refl = mix(traced, refl, max(smoothstep(0.8 * mirror, mirror, dist), 1.0 - smoothstep(0.08, 0.16, fres)));
     }
-    refl += luna_in(i.rel, r, i.body);
+    refl += luna_in(i.rel, r, i.body) * open;
     // the way through the water to what is under it: traced, or guessed as 3 m deep
     let cos0 = max(dot(n0, v), 0.05);
     var len = 3.0 / cos0;
@@ -732,8 +780,14 @@ fn water_look(i: WOut) -> vec4f {
         let bank = h.kind != RAY_QUERY_INTERSECTION_NONE && ((hit_quad(h.instance_custom_data, h.geometry_index, h.primitive_index).x >> 28u) & 7u) / 2u < 2u;
         foam = select(0.0, 1.0, bank && abs(thin - lap) < 0.03 + 0.06 * grain && grain > 0.25) * (1.0 - smoothstep(0.1, 0.3, foot));
     }
-    // rapids churn white, in texels; a poured bucket's run down a slope only flecks
-    foam = max(foam, select(0.0, 1.0, grain < select(0.6, 0.15, stored && (i.side & 64u) == 0u) * smoothstep(1.5, 3.0, speed)));
+    // rapids churn white in texels where they break, along the banks and behind a rock, with patches of flecks between; a poured bucket's
+    // run down a slope only flecks. (White from bank to bank read as snow, not as water)
+    let fast = smoothstep(1.5, 3.0, speed);
+    if (fast > 0.0) {
+        var churn = 0.2 * smoothstep(0.6, 0.85, wnoise(p * 0.7 + 0.25 * t));
+        if (mode == 0u && !fall && stored && (i.side & 64u) != 0u && dist < 120.0) { churn = max(churn, 0.75 * breaks(i, n0) * (1.0 - smoothstep(80.0, 120.0, dist))); }
+        foam = max(foam, select(0.0, 1.0, grain < churn * fast));
+    }
     // at least 2.5 m's tint: a shallow sheet over sand reads as water, not a wet floor (the developer, 2026-11-26)
     let tr = exp(-WATER_ABSORB * max(len, 2.5));
     let tm = dot(tr, vec3f(0.25, 0.45, 0.3));
@@ -748,7 +802,7 @@ fn water_look(i: WOut) -> vec4f {
     let e = 4.0 * mix(60.0, 900.0, calm);
     col += g.sun_col.rgb * l.sun * pow(max(dot(n, normalize(v + sd)), 0.0), e) * mix(0.6, 2.0, calm);
     col /= max(a, 1e-3);
-    let white = vec3f(0.85, 0.92, 1.0) * (l.l + ambient(l.day) * 1.3);
+    let white = vec3f(0.85, 0.92, 1.0) * (l.l + ambient(day) * 1.3);
     col = mix(col, white, foam);
     a = mix(a, 1.0, foam * 0.9);
     return water_out(col, a);
@@ -913,14 +967,14 @@ fn water_old_n(i: WOut) -> vec3f {
     }
     return n;
 }
-fn water_old(i: WOut, n: vec3f, l: Light) -> vec4f {
+fn water_old(i: WOut, n: vec3f, l: Light, open: f32) -> vec4f {
     let v = normalize(-i.rel);
     let speed = length(i.flow.xyz);
     let facing = max(dot(n, v), 0.0);
     let fres = 0.08 + 0.92 * pow(1.0 - facing, 5.0);
     var col = vec3f(0.06, 0.24, 0.36) * (l.l + ambient(l.day) + 0.1 * l.day);
     // the sky in it, and the sun's glint where the sun reaches
-    col = mix(col, g.sky.rgb + vec3f(0.17, 0.13, 0.01) * l.day, fres * 0.7);
+    col = mix(col, g.sky.rgb * open + vec3f(0.17, 0.13, 0.01) * l.day, fres * 0.7);
     col += g.sun_col.rgb * 1.5 * l.sun * pow(max(dot(reflect(-g.sun.xyz, n), v), 0.0), 120.0);
     var a = clamp(0.62 + 0.35 * fres, 0.0, 0.96);
     // rapids churn white
