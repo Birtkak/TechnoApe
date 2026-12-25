@@ -511,7 +511,7 @@ mod tests {
         let (_, chip) = made("chip");
         assert!(chip.contains("gold nugget") && chip.contains("plastic") && chip.contains("In a chip fab"), "{chip}");
         let (_, plate) = made("steel plate");
-        assert!(plate.contains("In a trip hammer for 4 s"), "a hammer heats nothing: {plate}");
+        assert!(plate.contains("In a trip hammer for 2 s"), "a hammer heats nothing: {plate}");
         let (_, diesel) = made("diesel");
         assert!(diesel.contains("refinery column") && diesel.contains("making 1 diesel"), "{diesel}");
         for r in crate::recipes::RECIPES.rows.iter().filter(|r| !BLOCKS.get(r.out.0).is_some_and(|d| d.decor)) {

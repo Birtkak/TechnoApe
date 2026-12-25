@@ -1648,7 +1648,7 @@ name = "beat copper plate"
 in = ["copper ingot", 1]
 out = ["copper plate", 1]
 heat = 1
-seconds = 4
+seconds = 2
 machine = "trip hammer"
 
 [[melt]]
@@ -1656,7 +1656,7 @@ name = "beat bronze plate"
 in = ["bronze ingot", 1]
 out = ["bronze plate", 1]
 heat = 1
-seconds = 4
+seconds = 2
 machine = "trip hammer"
 
 [[melt]]
@@ -1664,7 +1664,7 @@ name = "beat iron plate"
 in = ["iron ingot", 1]
 out = ["iron plate", 1]
 heat = 1
-seconds = 4
+seconds = 2
 machine = "trip hammer"
 
 [[melt]]
@@ -1672,7 +1672,7 @@ name = "beat rivets"
 in = ["iron plate", 1]
 out = ["iron rivet", 8]
 heat = 1
-seconds = 4
+seconds = 2
 machine = "trip hammer"
 
 # The wire drawer (ADR 0399): driven as the crusher. A plate gives two coils of half its weight.
@@ -1696,7 +1696,7 @@ name = "beat steel plate"
 in = ["steel ingot", 1]
 out = ["steel plate", 1]
 heat = 1
-seconds = 4
+seconds = 2
 machine = "trip hammer"
 
 [[melt]]
@@ -2499,7 +2499,7 @@ name = "beat lead plate"
 in = ["lead ingot", 1]
 out = ["lead plate", 1]
 heat = 1
-seconds = 4
+seconds = 2
 machine = "trip hammer"
 
 [[melt]]
@@ -2734,7 +2734,7 @@ name = "beat aluminium plate"
 in = ["aluminium ingot", 1]
 out = ["aluminium plate", 1]
 heat = 1
-seconds = 4
+seconds = 2
 machine = "trip hammer"
 
 # Aluminium wire: a plate drawn as copper's, two coils of half its weight.
@@ -3340,7 +3340,7 @@ name = "beat titanium plate"
 in = ["titanium ingot", 1]
 out = ["titanium plate", 1]
 heat = 1
-seconds = 4
+seconds = 2
 machine = "trip hammer"
 
 [[recipe]]
