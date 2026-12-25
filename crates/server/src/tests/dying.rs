@@ -565,9 +565,14 @@ fn only_who_plays_counts_in_a_sleep() {
     s.clients[2].vitals.dead = Some("fell".into());
     s.tick();
     assert!(s.sleeping.is_none(), "one of two");
+    links.iter().for_each(|l| drop(drain(l)));
     s.clients[3].vitals.dead = Some("fell".into());
-    s.tick();
+    // (what is asked in that same tick finds it begun, and opens no second vote)
+    assert_eq!(s.order(0, "sleep 6", &mut Vec::new()), "");
     assert_eq!(s.sleeping.map(|v| v.1), Some(8), "the only one left who plays sleeps");
+    assert!(s.sleep_vote.is_empty(), "nothing is asked any more");
+    s.tick();
+    assert!(told(&links[1], "sleeping 8 hours"), "everybody is told");
 }
 
 /// A dose of radiation, a cold body and a short breath are there again after leaving and joining, after a takeover and after a load; a save without them

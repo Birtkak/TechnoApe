@@ -668,6 +668,8 @@ impl Server {
         let back = self.sleeping.map_or(self.warp, |s| s.2);
         self.sleeping = Some((self.tick0.wrapping_add(self.tick).wrapping_add(span), h, back));
         self.warp = ((span as f64 / (SLEEP_S * TICK_HZ)).ceil() as u64).clamp(1, MAX_WARP);
+        // (to everybody: it takes the question off their screens)
+        self.say(format!("sleeping {h} hours"));
         None
     }
 
@@ -863,7 +865,12 @@ impl Server {
                     return "only who is alive and playing has a say in it".into();
                 }
                 let say = w.get(1).map(|v| v.to_lowercase());
+                // (another who left or died this tick may just have made it enough: told by the count)
+                let before = self.sleeping;
                 self.count_sleep();
+                if self.sleeping != before {
+                    return String::new();
+                }
                 let hours = self.sleep_vote.iter().filter(|v| v.2).map(|v| v.1).min();
                 match say.as_deref() {
                     Some("yes") => match hours {
@@ -885,7 +892,7 @@ impl Server {
                     },
                     None => return "usage:\n  /sleep <hours>   lying on a bed, 1 to 24\n  /sleep yes       agree to another's".into(),
                 }
-                let Some((n, of, h)) = self.count_sleep() else { return format!("sleeping {} hours", self.sleeping.map_or(0, |s| s.1)) };
+                let Some((n, of, h)) = self.count_sleep() else { return String::new() };
                 if say.is_some_and(|v| v != "yes") {
                     let name = &self.clients[i].player.name;
                     self.say(format!("{} wants to sleep {h} hours: /sleep yes to agree", if name.is_empty() { "?" } else { name }));
