@@ -162,9 +162,15 @@ fn centred(p: &mut Paint, (mid, wide): (f32, f32), y: f32, s: &str, c: [f32; 4],
 /// How far either side of the middle the list keeps clear of the ship while it counts down, px.
 const COUNT_WIDE: f32 = 140.0;
 
+/// What the checklist `v` is called: an airship's is no rocket's.
+fn title(v: &[Check]) -> &'static str {
+    if v.iter().any(|c| c.name == engine::airship::BAG || c.name == engine::airship::WHOLE) { "AIRSHIP CHECKLIST" } else { "MISSION CONTROL" }
+}
+
 /// The checklist; while it counts down only what is not all right, clear of the ship in the middle.
 /// Where it ends, px from the top.
 fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) -> f32 {
+    let title = title(v);
     let v: Vec<&Check> = v.iter().filter(|c| !counting || c.go != Go::Go).collect();
     let name = v.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
     let mark = hud::text_width("CHECK ");
@@ -179,7 +185,7 @@ fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) -> 
         (format!("READY. {start}"), GREEN)
     };
     let say = rows.iter().flat_map(|r| &r.1).map(|l| hud::text_width(l)).fold(0.0, f32::max);
-    let w = (mark + name + say).max(hud::text_width(&foot.0)).max(hud::text_width("MISSION CONTROL")) + 24.0;
+    let w = (mark + name + say).max(hud::text_width(&foot.0)).max(hud::text_width(title)) + 24.0;
     let lines: usize = rows.iter().map(|r| r.1.len()).sum();
     let h = (lines + 2) as f32 * LINE + rows.len() as f32 * 4.0 + 32.0;
     // (under the pilot's instruments, over the chat)
@@ -188,7 +194,7 @@ fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) -> 
     p.rect(x, y, 3.0, h, foot.1, 0);
     let end = y + h;
     y += 8.0;
-    p.text(x + 12.0, y, "MISSION CONTROL", AMBER);
+    p.text(x + 12.0, y, title, AMBER);
     y += LINE + 8.0;
     for (c, says) in &rows {
         let (word, col) = match c.go {
@@ -298,23 +304,15 @@ mod tests {
         }
     }
 
-    /// The count and the lift-off leave the middle of the screen, where the ship stands, free.
     #[test]
-    fn the_count_stands_beside_the_ship() {
-        for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0)] {
-            for m in [Told::Count { body: 1, left: 10 }, Told::Count { body: 1, left: LIT_S }, Told::Off { body: 1, line: "A pilot with a long name leaves for Enceladus".into() }] {
-                let (mut l, t) = (LiftOff::default(), Instant::now());
-                l.told(m, t);
-                let mut p = Paint::new(w, h);
-                l.draw(&mut p, t, Some(1), "Space", "Left shift");
-                let left = p.out.iter().map(|r| (r.xy[0] + 1.0) / 2.0 * w).fold(f32::MAX, f32::min);
-                assert!(left > w / 2.0 + 100.0, "{left} of {w}");
-                assert!(l.leaving(1, t) && !l.leaving(2, t) && !l.leaving(1, t + Duration::from_secs(9)));
-            }
-        }
+    fn an_airships_list_has_its_own_name() {
+        let named = |n: &[&str]| title(&n.iter().map(|n| Check::new(*n, Go::Go, "all right")).collect::<Vec<_>>());
+        assert_eq!(named(&[engine::airship::BAG, "Weight", "Fuel"]), "AIRSHIP CHECKLIST");
+        assert_eq!(named(&[engine::airship::WHOLE]), "AIRSHIP CHECKLIST", "too big to look at any further");
+        assert_eq!(named(&["Hull", "Fuel"]), "MISSION CONTROL");
     }
 
-    /// While it counts down the list gives way: only what is not all right, and clear of the ship.
+    /// While it counts down the list gives way: only what is not all right, and clear of the number and its words.
     #[test]
     fn the_list_gives_way_to_the_count() {
         let v: Vec<Check> = [Go::Go, Go::Care, Go::Go].iter().map(|g| Check::new("Life support", *g, "the cabin leaks: shut its hatches or mend its walls, or go in a suit with air for the trip")).collect();

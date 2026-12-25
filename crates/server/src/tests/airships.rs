@@ -458,8 +458,8 @@ fn what_cannot_be_an_airship_is_told_so() {
     run(&mut s, 1.0);
     l[0].send(ToServer::Use(wheel));
     s.tick();
-    let line = faults(&l[0]);
-    assert!(s.ships.is_empty() && line.contains("too big to fly"), "{line}");
+    let list = drain(&l[0]).into_iter().find_map(|m| if let ToClient::LiftOff(engine::liftoff::Told::List(v)) = m { Some(v) } else { None }).unwrap();
+    assert!(s.ships.is_empty() && list[0].say.contains("too big to fly") && list[0].name == engine::airship::WHOLE, "{list:?}");
 }
 
 /// The parts of data/airships.toml weigh in data/ships.toml what they are given there, and its wheel is a helm.
