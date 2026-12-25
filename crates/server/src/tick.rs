@@ -2091,6 +2091,8 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     if aired {
         (under, harms, felt) = (None, Vec::new(), Some(20.0));
     }
+    // (asked before the suit takes the harm away: no fire burns out there, whoever is in one)
+    let fireless = harms.iter().any(|h| matches!(h.0, vitals::Harm::Vacuum | vitals::Harm::NoO2));
     // (what is left of its air and its battery, each while it lives from it)
     let mut left = (None, None);
     if let Some((k, s)) = items::suit_worn(&c.slots).filter(|_| c.vitals.dead.is_none() && !aired) {
@@ -2172,7 +2174,7 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     }
     // (once a second: what its bars and signs show, in words, before it dies of it)
     if c.air.age % TICK_HZ as u32 == 1 && c.vitals.dead.is_none() {
-        let now = vitals::State { hunger: c.vitals.hunger, core: c.core.c, air: left.0, battery: left.1, msv: c.dose.msv };
+        let now = vitals::State { hunger: c.vitals.hunger, core: c.core.c, air: left.0, battery: left.1, msv: c.dose.msv, fireless };
         c.unwell.told(&now).into_iter().for_each(|n| c.tell(n));
     }
 }
