@@ -1059,6 +1059,12 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
         // and the sun's glint, where the sun reaches
         out += col * g.sun_col.rgb * 3.0 * l.sun * metal * pow(max(dot(reflect(-v, n), normalize(g.sun_pos.xyz - i.rel)), 0.0), 48.0);
     }
+    // another world's ground, seen through this one's air or as small as its point of light
+    var before = vec3f(0.0);
+    if (body != u32(g.sun_col.w)) { before = air_before(normalize(i.rel)) + own_point(body, i.rel); }
+    out += before;
+    // (that light is not its paint's: with no albedo the post pass leaves it as it is, `direct_smooth`)
+    if (before.r + before.g + before.b > 0.0) { diffuse = 0.0; }
     o.direct = vec4f(out, 1.0);
     // the corner occlusion darkens the light from around a little more, in detail the bounce smooths away
     o.albedo = vec4f(col * diffuse * mix(1.0, i.ao, 0.5), gb_alpha(body));
