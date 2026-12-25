@@ -159,9 +159,10 @@ impl City {
             h = 16.0 + 16.0 * q;
         }
         let h = h.min(TALL as f64 - 4.0);
-        let lit = if home { 0.5 } else if hall < 260.0 { 0.06 } else { 0.0 };
+        // (they save what they have: a room here and there)
+        let lit = if home { 0.2 } else if hall < 260.0 { 0.06 } else { 0.0 };
         let near = hall < LIVED;
-        let lit = if mended && near { 0.55f64.max(lit) } else { lit };
+        let lit = if mended && near { 1.4 } else { lit };
         let dmg = if fixed { 0.0 } else { (0.32 + 0.55 * roll(a, b, face + 40)) * if near { 0.55 } else { 1.0 } };
         // (a round house with a court has no room for beds)
         let kind = match hash(a, b, face + 50) % 5 {
@@ -242,7 +243,9 @@ impl City {
             if l.open {
                 let e = if b.rem_euclid(BLOCK) == 0 { y } else { x };
                 if e == 13 || e == 34 {
-                    return Kerb;
+                    // (what the first delivery sends out runs under the kerbs, seen through them)
+                    let (d, s) = (u.hypot_same(v), x + y - e);
+                    return if mended && face == Self::FACE as i32 && d < LIVED && s % 4 == 0 { Seam } else { Kerb };
                 }
             }
             return Pave;
@@ -261,9 +264,9 @@ impl City {
             if !swept && z < heap {
                 return Rubble;
             }
-            // posts along the kerb: they burn on the one street, and the first delivery lights the rest
+            // posts along the kerb: one at each home burns, and the first delivery lights the rest
             if swept && k < 5 && (x + 1) % 12 == 0 && (y + 1) % 12 == 0 && e == -2 {
-                return if k < 4 { Iron } else if mended || l.home { Lamp } else { Dead };
+                return if k < 4 { Iron } else if mended || l.home && (x == 23 || y == 23) { Lamp } else { Dead };
             }
             return Air;
         }
@@ -377,8 +380,8 @@ impl City {
             }
         }
         if swept && s.rem_euclid(12) == 0 && (t == 13 || t == 34) && k < 5 {
-            // (the lived in street's burn: along the homes)
-            let on = along && i > 2 * LOT && i < 7 * LOT;
+            // (along the homes one in four burns)
+            let on = along && i > 2 * LOT && i < 7 * LOT && s.rem_euclid(48) == 24;
             return if k < 4 { Iron } else if mended || on { Lamp } else { Dead };
         }
         if !swept && (k as f64) < l.dmg * 7.0 * noise([i as f64 / 6.0, j as f64 / 6.0, 9.0]) - 2.3 {

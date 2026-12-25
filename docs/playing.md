@@ -231,7 +231,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - `city=1` (the game, the server; the title's new world page: Land, Indigenti city): the Indigenti's city as a first look, a world of its own ([draft]).
   You arrive on the avenue, the hall before you and the sun that never sets behind. The people work, rest and go home by the clock (a day of 20 minutes); right click
   one to talk, again for more. The works are on the right as you walk to the hall: in by the end nearest the hall, where the stair to the gallery is on your right.
-  `/deliver` brings the first antimatter: a minute of light down the streets, then the works, then three houses, five minutes in all; `/deliver back`
+  `/deliver` brings the first antimatter: a minute of light down the kerbs, the lamps and the windows, then the works, then three houses, five minutes in all; `/deliver back`
   undoes it in 12 s, to see it again. What you build stays. In any other world `/goto indigenti` says where to find it. Off-screen:
   `run=play save=0 city=1 planet=1536 mode=creative acts="20:say:/deliver"`; places to stand for `run=stand`: `N=6144 cargo test -p engine --lib city_views -- --ignored --nocapture`.
 - `flat=1` (the game, the server; the title's new world page: Land, natural or flat): the flat world for tests and
