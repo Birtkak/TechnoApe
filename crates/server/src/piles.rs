@@ -472,10 +472,18 @@ impl Server {
         }
     }
 
+    /// Whether any player of this world, here or away, had a circuit once, by their journal.
+    fn circuit_known(&self) -> bool {
+        use engine::journal::{State, JOURNAL};
+        let k = JOURNAL.index("circuit");
+        self.clients.iter().any(|c| k.is_some_and(|k| c.journal.get(k) == Some(&State::Known))) || self.absent.values().any(|p| p.journal.iter().any(|(n, s)| n == "circuit" && *s == State::Known))
+    }
+
     /// Client i takes its grid's output up to `n` times (`ToServer::Craft`, ADR 0140): alive, the cells holding recipe
     /// `recipe` (the 3 x 3 only at a workbench); as many as cells hold and slots fit (`recipes::make`).
     pub(super) fn craft(&mut self, i: usize, recipe: &str, n: u16) {
         let three = self.at_bench(i);
+        let had = recipe == "circuit" && self.circuit_known();
         let c = &mut self.clients[i];
         let Some(r) = engine::recipes::RECIPES.matched(&c.slots, three).filter(|r| r.name == recipe && c.vitals.dead.is_none()) else { return };
         let (made, used, left) = engine::recipes::make(&mut c.slots, r, n as u32);
@@ -492,8 +500,8 @@ impl Server {
             self.events.push(Event::Worn { item: worn, by: c.player.id });
         }
         // the world's first circuit ends the Steam Age (docs/design/progression.md)
-        // shortcut: the first while nobody holds one, so one given hides it and one lost tells it again; a saved mark once circuits are used up
-        let first = made > 0 && ITEMS.name(r.out.0) == "circuit" && self.item_made.get(&r.out.0).is_none_or(|n| *n <= 0);
+        // (none made yet, and none in anyone's journal: they are all built into things before long, and a save counts only those that lie or are held)
+        let first = made > 0 && !had && ITEMS.name(r.out.0) == "circuit" && self.item_made.get(&r.out.0).is_none_or(|n| *n <= 0);
         *self.item_made.entry(r.out.0).or_default() += made as i64 * r.out.1 as i64;
         // a grid keeps matter (`recipes::mass`): what it lost is the kept tool's wear
         let lost = used.iter().map(|&m| mass(m)).sum::<f64>() - left.iter().map(|&m| mass(m)).sum::<f64>() - made as f64 * r.out.1 as f64 * mass(r.out.0);

@@ -267,6 +267,25 @@ fn the_pump_pumps_down_before_its_tubes_and_the_puller_waits_on_it() {
     assert!(g.pa.is_some_and(|p| p < 10.0), "{g:?}");
 }
 
+/// A chip fab takes its power at any side of its body, as a multiblock does at its walls, and so does the pump set against it.
+#[test]
+fn a_chip_fab_takes_power_at_any_side() {
+    let mut s = baked();
+    let at = over_land(&s);
+    let (fab, pump) = (at(0, 0, 0), at(-1, 1, 2));
+    put(&mut s, &[(fab, "chip fab"), (pump, "vacuum pump"), (at(3, 3, 0), "electric flywheel")]);
+    let mut f = Furnace::default();
+    (f.slots[IN], f.slots[IN2], f.slots[engine::furnace::IN3]) = (stack("silicon wafer", 4), stack("gold nugget", 4), stack("plastic", 4));
+    s.furnaces.insert(key(fab), f);
+    assert_eq!(engine::multiblocks::of(&s.world, at(3, 2, 3)), Some(fab), "a click, a belt or a look on any of its cells is the fab's");
+    assert_eq!(engine::multiblocks::of(&s.world, pump), None);
+    wait(&mut s, 5.0);
+    assert!(s.vacuum(fab).is_some_and(|p| p < 9.0e4), "its pump pumps: {:?}", s.vacuum(fab));
+    s.cool.pa.insert(key(pump), 0.5);
+    wait(&mut s, 5.0);
+    assert!(s.furnaces[&key(fab)].work > 0.0 && s.elec.share(key(fab)) > 0.0, "it works, slowly: its air is dusty");
+}
+
 /// A chip fab stands in a 4 x 4 x 4 body; one put where that is not free comes back out; dug at any cell it goes whole. In the open air
 /// few chips are good; shut in a room, more; with the air filters it wants at work, nearly all.
 #[test]
@@ -298,16 +317,35 @@ fn a_chip_fab_in_a_filtered_sealed_room_makes_good_chips() {
     let air = |s: &Server| s.cool.air[&key(at(0, 0, 0))];
     ticks(&mut s);
     let open = air(&s);
+    // (with its work in it and a pump that has its vacuum, it wants power first, as its filters would; then all it wants is clean air)
+    put(&mut s, &[(at(-1, 0, 0), "vacuum pump")]);
+    let mut f = Furnace::default();
+    (f.slots[IN], f.slots[IN2], f.slots[engine::furnace::IN3]) = (stack("silicon wafer", 4), stack("gold nugget", 4), stack("plastic", 4));
+    s.furnaces.insert(key(at(0, 0, 0)), f);
+    let says = |s: &mut Server| {
+        s.cool.pa.insert(key(at(-1, 0, 0)), 0.5);
+        match s.does(at(0, 0, 0)) {
+            Some(crate::factory::Does::Waits(why, _)) => why.needs(None),
+            _ => String::new(),
+        }
+    };
+    wait(&mut s, 1.0);
+    let dark = says(&mut s);
+    assert!(dark.contains("power"), "a dark clean room is no dust: {dark}");
+    put(&mut s, &[(at(-1, 0, 1), "electric flywheel")]);
+    wait(&mut s, 1.0);
+    assert_eq!(says(&mut s), "Needs clean air: seal it in a room with an air filter");
     put(&mut s, &walls);
     ticks(&mut s);
     let shut = air(&s);
-    put(&mut s, &[(at(-1, -2, 0), "electric flywheel"), (at(-1, -1, 0), "air filter"), (at(-1, 0, 0), "air filter")]);
+    put(&mut s, &[(at(-1, -2, 0), "electric flywheel"), (at(-1, -1, 0), "air filter"), (at(-1, 1, 0), "air filter")]);
     ticks(&mut s);
     let clean = air(&s);
+    assert!(!says(&mut s).contains("clean air"), "{}", says(&mut s));
     println!("open {open:.3e} ({:.2}), shut {shut:.3e} ({:.2}), filtered {clean:.3e} ({:.3})", co::good(open), co::good(shut), co::good(clean));
     assert!(co::good(open) < 0.05 && co::good(shut) > co::good(open) && co::good(shut) < 0.2 && co::good(clean) > 0.99);
     let g = s.gauge(at(2, 1, 3)).unwrap();
-    assert!(g.air.is_some_and(|a| a.0 <= 5.5 && a.1 > 0.99) && g.pa.is_none(), "a body cell reads as its fab, no pump: {g:?}");
+    assert!(g.air.is_some_and(|a| a.0 <= 5.5 && a.1 > 0.99) && g.pa.is_some(), "a body cell reads as its fab and its pump: {g:?}");
     // a wall opened: the open air again
     put(&mut s, &[(at(hi.x, 0, 1), "air")]);
     ticks(&mut s);

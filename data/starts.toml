@@ -93,7 +93,7 @@ things = [["water bucket", 8]]
 [[start]]
 name = "compute"
 title = "Compute Age: the rocket's parts"
-about = "The camp makes its own power: diesel generators start when a machine works. Next: the hydraulic press and the extruder."
+about = "The camp makes its own power: diesel generators start when a machine works. Next: the induction furnace, for steel by the batch."
 done_to = "compute-box"
 floor = "asphalt"
 cable = "busway"

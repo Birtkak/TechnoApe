@@ -353,6 +353,10 @@ impl Server {
                 return Some(Waits(if net.is_some_and(|n| n > 0.98) { Why::Hot } else { Why::Slow }, 0));
             }
         }
+        // (last: with no power its filters stand still too, and the dust is not what to mend)
+        if does == Works && self.dusty(b, m) {
+            return Some(Waits(Why::Dusty, 0));
+        }
         Some(does)
     }
 
