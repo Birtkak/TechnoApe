@@ -123,7 +123,7 @@ for a server that sends no `Looks`).
 - **Tests that hold it:** `drones::a_drone_on_luna_is_flown_from_terra`, `drones::the_picture_ends_when_it_must`,
   `drones::a_console_says_why_it_shows_nothing`, `drone::tests`.
 
-### A player drone is worked through as if its pilot stood there [number at merge, 2026-12-24] (ADR 0668)
+### A player drone is worked through as if its pilot stood there (ADR 0668, 2026-12-24)
 - The developer asked: going to Venus lets you build the "Player Drone", an item put on each planet you conquered and controlled "like a normal
   player with limited flight and tools", to fix and expand factories from a distance, "limited to robot coverage". Its pad is one block
   (`player drone`); four bismuth ingots, which only Venus gives, are in its recipe, and nothing else needs one, so she stays optional.
