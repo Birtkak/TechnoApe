@@ -1215,20 +1215,18 @@ mod tests {
     /// works' walls alone close more than are solved.
     #[test]
     fn a_doubled_cable_shares_its_load_beside_a_machines_walls() {
-        // (the walls before the cables in the cells' order, as they stand in the world)
+        // (the walls first in the cells' order, as their rings would be solved; two lines of cable from them to three lamps in a row)
         let mut at: Vec<(i32, i32, &str)> = (0..100).map(|k| (k % 10, k / 10, "chip fab body")).collect();
-        at.extend([(10, 5, "steam plant"), (11, 6, "copper cable"), (11, 7, "electric lamp"), (11, 5, "copper cable"), (10, 6, "copper cable"), (10, 7, "electric lamp")]);
-        at.sort_by_key(|a| (a.0, a.1));
-        let cells: Vec<Block> = at.iter().map(|&(x, y, _)| Block { body: 1, face: 0, pos: IVec3::new(x, y, 0) }).collect();
-        let kinds: Vec<Kind> = at.iter().map(|a| MACHINES.of(id(a.2)).unwrap().kind).collect();
-        let g = Graph::new(&cells, &kinds);
-        assert!(g.rings.len() < 5, "{} rings", g.rings.len());
-        let node = |x: i32, y: i32| match g.at[at.iter().position(|a| (a.0, a.1) == (x, y)).unwrap()] { At::Node(n) => n, o => panic!("{o:?}") };
-        let mut power = vec![0.0; g.nodes];
-        (power[node(10, 5)], power[node(10, 7)]) = (6000.0, -6000.0);
+        at.push((0, 10, "steam plant"));
+        at.extend((10..14).flat_map(|x| [(x, 4, "copper cable"), (x, 6, "copper cable")]));
+        at.extend((4..7).map(|y| (14, y, "electric lamp")));
+        let (_, g) = graph_of(&at);
+        assert_eq!((g.nodes, g.edges.len(), g.rings.len()), (2, 2, 1), "the walls and what touches them, the lamps, and the two lines");
+        let (from, to) = (g.edges[0].a, g.edges[0].b);
+        let mut power = vec![0.0; 2];
+        (power[from], power[to]) = (6000.0, -6000.0);
         let flow = g.solve(&power);
-        let runs: Vec<f64> = (0..g.edges.len()).filter(|&e| !g.edges[e].cells.is_empty()).map(|e| flow[e].abs()).collect();
-        assert!(!runs.is_empty() && runs.iter().all(|f| *f > 500.0), "a cable that carries nothing: {runs:?}");
+        assert!(flow.iter().all(|f| (f.abs() - 3000.0).abs() < 1e-6), "each half: {flow:?}");
     }
 
     /// 100 m of thin cable carrying 3 kW loses about 224 W (7.5 %; research E3's 6 % in refined copper); far past its limit no more than at it.

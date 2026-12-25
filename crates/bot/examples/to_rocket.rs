@@ -521,6 +521,14 @@ impl Run {
         self.b.furnace.as_ref().filter(|f| f.0 == b).map(|f| f.1.clone()).ok_or(format!("the window of the {} does not open", self.stands_in(b)))
     }
     fn put(&mut self, b: Block, slot: usize, i: u16, n: u32) -> Res {
+        // (a bucket a line of pipes left part full is no machine's: thrown away for a full one)
+        while let Some(s) = (0..CRAFT_AT).find(|&s| self.b.slots[s].is_some_and(|s| s.item == i && ITEMS.held_fluid(s).is_some_and(|h| h.1 > 0 && h.1 < engine::liquid::U))) {
+            self.act(Cmd::Drop(s as u16, 1));
+            self.wait(0.3);
+            self.give(name(i), 1)?;
+            self.near(b);
+            self.window(b)?;
+        }
         let mut left = n;
         while left > 0 {
             let from = (0..CRAFT_AT).find(|&s| self.b.slots[s].is_some_and(|s| s.item == i)).ok_or(format!("{} short for the {}", name(i), self.stands_in(b)))?;

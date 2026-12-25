@@ -221,11 +221,12 @@ fn a_bucket_takes_thin_water_and_tops_up_to_a_block() {
     assert_eq!(payload(&s), Some((full, made as u64)));
     assert_eq!(s.water_ledger(), 0);
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
-    // a full bucket /give made holds none: it scoops as an empty one would, and no bucket appears or vanishes
+    // a full bucket of creative's grid holds none: it scoops as an empty one would, and no bucket appears or vanishes
     // (the review: it was booked as an empty one used up)
     empty_hands(&mut s, 0);
-    l.send(ToServer::Chat("/give water bucket 1".into()));
-    s.tick();
+    let k = s.clients[0].hand as usize;
+    s.clients[0].slots[k] = Some(Stack::new(full, 1));
+    *s.item_made.entry(full).or_default() += 1;
     {
         let World { bodies, edits, water, time, .. } = &mut s.world;
         let g = engine::world::Solid::at(bodies, edits, *time);
