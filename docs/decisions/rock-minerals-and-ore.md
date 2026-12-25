@@ -484,6 +484,16 @@ Locked hashes (`technoape-server report=1 seed=1 planet=6144` `made_hash`):
 - 0063's one exact 192 m crust floor for rock: replaced by 0158 on mantle worlds.
 - 0158's "f283474fb9f15012" as the generation-1 hash: replaced by 37b2d1b1006b66f7 once the cave kinds came (0159).
 
+### The first malachite lies near a mild start ([draft], 2026-12-25)
+The developer's call ("yeah do 1": the first good copper closer in new worlds, and never a start on cold hills; it amends 0524): from generation 42
+(`world::KIND_START`) the first malachite cap lies 150 to 500 m from the start (`near`, `near_since = 42`), and the start is chosen anew when a world is built
+(`bake::start::kind`, 0.05 s on the 8 km planet): the bake's own score, less the share of ground within 1 km that is colder than 10 C in the year's mean or
+120 m higher, less what lacks of rock for malachite and for lead in their rings (malachite forms in shields, belts and arcs, lead in basins: a start by the edge
+of both is best). The rings of such a world are in metres, not columns. In 12 worlds of 8 km the first malachite lay 317 to 2,084 m out, now 224 to 471 m; lead 157 to 623 m, now 127 to 605 m. The map is the
+same one, so a world of generation 41 keeps its start, ground and ores to the bit (`same_ground::an_older_world_keeps_its_start`).
+Rejected: a new map version for the start (a second map per seed kept for older worlds); malachite in basins too (it would move every copper body); the ring alone
+(in a basin it widened to 4 km).
+
 ### The first tin, iron and lead lie near the start ([draft], 2026-12-24)
 The developer's call ("iron, tin and lead closer to the start in new worlds"; it amends 0524 for these three): from generation 41 (`world::CLOSE_ORES`) the first
 tin vein and bog iron lie 150 to 500 m from the spawn and the first lead pocket 200 to 700 m (`near`, `near_since = 41` in `data/minerals.toml`). Where a

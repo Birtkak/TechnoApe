@@ -72,8 +72,34 @@ fn whole(gen: u8) -> Vec<String> {
 /// moved, so raise the generation, then write the new numbers here (from any system).
 #[test]
 fn a_new_world_is_the_same_on_every_system() {
+    let mut new = LOCKED;
+    new[0] = "Terra 1920 04a5c0aa51f7773b";
     let now = whole(engine::world::GENERATION);
+    assert_eq!(now, new, "{now:#?}");
+}
+
+/// A world from before the kinder start (`world::KIND_START`), the home server's among them, keeps its ground, its ores and its start.
+#[test]
+fn an_older_world_keeps_its_start() {
+    let now = whole(engine::world::CLOSE_ORES);
     assert_eq!(now, LOCKED, "{now:#?}");
+    let w = World::baked_warp(1536, 384, 7, 0.0, engine::world::CLOSE_ORES);
+    let b = &w.bodies[0];
+    assert_eq!(start(b), r#"["bfd3e8686cfbd72b", "3fed6c937c9d4acb", "bfcec2d6a80de1aa"] d3dac4753cbaa872"#);
+}
+
+/// A new world's start is the same on every system, and so are the ores laid round it.
+#[test]
+fn a_new_worlds_start_is_the_same_on_every_system() {
+    let w = World::baked_warp(1536, 384, 7, 0.0, engine::world::GENERATION);
+    assert_eq!(start(&w.bodies[0]), r#"["3fd9d224fd8c54fd", "3feb2ab73c210217", "bfd5d7e2299f8788"] 88476d05646c1903"#);
+}
+
+/// The start of `b` and a hash of its ores, to the last bit.
+fn start(b: &engine::world::Body) -> String {
+    let mut h = std::hash::DefaultHasher::new();
+    format!("{:?}", b.ores).hash(&mut h);
+    format!("{:?} {:016x}", b.spawn.to_array().map(|v| format!("{:016x}", v.to_bits())), h.finish())
 }
 
 /// A world from before the first ores lay near the start (`world::CLOSE_ORES`) keeps its ores where they were; all else is the same in both.

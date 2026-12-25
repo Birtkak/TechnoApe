@@ -441,8 +441,11 @@ fn place_with(b: &Body, seed: u64, minerals: &Minerals) -> Vec<OreBody> {
             tries += 1;
             // the first of a kind with a ring from the spawn in the ring, while it has tries
             // (a ring of `CLOSE_ORES` widens where its rock is not found: lead's limestone lies in basins alone)
+            // (metres; a ring's reach was counted in columns before `KIND_START`, which are longer or shorter by the place on the face)
+            let col = if b.gen >= crate::world::KIND_START { b.col_m(sf, si, sj) } else { 1.0 };
+            let columns = |[lo, hi]: [f64; 2]| [lo / col, hi / col];
             let wider = |[lo, hi]: [f64; 2]| if kind.near_since > 0 { [lo, hi * (1u32 << (tries / 100)) as f64] } else { [lo, hi] };
-            let ring = near.filter(|_| placed == 0 && tries < 400).map(wider);
+            let ring = near.filter(|_| placed == 0 && tries < 400).map(wider).map(columns);
             // a gravel kind keeps to the streams, but its first lies in its ring even where no stream runs there: an old,
             // dry stream bed (3 of 6 worlds of 8 km had no stream within 150 m of the spawn, 2026-12-15)
             let from = |r: &(usize, f64, f64, f64)| (r.1 - si).hypot_same(r.2 - sj);
@@ -1233,7 +1236,7 @@ mod tests {
     }
 
     /// [draft] Developer, 2026-12-18: every ore is random; only copper keeps a ring (and since 2026-12-24 the first tin, bog iron and
-    /// lead of a new world). With the spawn moved onto a coal seam, ringless kinds place the same bodies and caves are the same: no keep-out.
+    /// lead of a new world, and since 2026-12-25 malachite). With the spawn moved onto a coal seam, ringless kinds place the same bodies and caves are the same: no keep-out.
     #[test]
     fn only_the_rings_kinds_follow_the_spawn() {
         let mut w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
@@ -1250,7 +1253,7 @@ mod tests {
         w.body_mut(0).spawn = -to;
         assert_eq!(crate::caves::make(&w.bodies[0], seed), caves, "the caves with the spawn moved");
         let names: Vec<&str> = MINERALS.kinds.iter().filter(|k| k.near.is_some()).map(|k| k.name.as_str()).collect();
-        assert_eq!(names, ["copper gravel", "deep copper", "tin vein", "bog iron", "lead pocket"], "the kinds with a ring");
+        assert_eq!(names, ["copper gravel", "copper cap", "deep copper", "tin vein", "bog iron", "lead pocket"], "the kinds with a ring");
     }
 
     /// The developer, 2026-12-24 ("iron, tin and lead closer to the start in new worlds"): a new world has its first of each within a
@@ -1263,6 +1266,7 @@ mod tests {
             let k = MINERALS.kinds.iter().position(|k| k.name == name).unwrap();
             ores.iter().filter(|o| o.kind as usize == k).map(|o| b.radius * b.dir(o.face as usize, o.at.x, o.at.y).angle_between(b.spawn)).fold(f64::MAX, f64::min)
         };
+        w.body_mut(0).gen = crate::world::CLOSE_ORES;
         let new = place(&w.bodies[0], seed);
         w.body_mut(0).gen = crate::world::CLOSE_ORES - 1;
         let old = place(&w.bodies[0], seed);
@@ -1276,5 +1280,23 @@ mod tests {
             eprintln!("{name}: {o:.0} m, now {n:.0} m");
             assert!(n <= most, "{name} at {n:.0} m, before {o:.0}");
         }
+    }
+
+    /// The developer, 2026-12-25 ("the first good copper closer" in new worlds): the first malachite of a new world lies in its ring, and a world of
+    /// the generation before keeps every ore where it was.
+    #[test]
+    fn a_new_worlds_first_malachite_lies_close() {
+        let mut w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
+        let seed = w.bodies[0].baked_seed().unwrap();
+        let k = MINERALS.kinds.iter().position(|k| k.name == "copper cap").unwrap();
+        let nearest = |b: &Body, ores: &[OreBody]| ores.iter().filter(|o| o.kind as usize == k).map(|o| b.radius * b.dir(o.face as usize, o.at.x, o.at.y).angle_between(b.spawn)).fold(f64::MAX, f64::min);
+        let new = nearest(&w.bodies[0], &place(&w.bodies[0], seed));
+        assert!(new <= 510.0, "malachite at {new:.0} m");
+        w.body_mut(0).gen = crate::world::KIND_START - 1;
+        let old = place(&w.bodies[0], seed);
+        let text = include_str!("../../../data/minerals.toml").replace("\r\n", "\n");
+        let ringless = Minerals::parse(&text.replace("near = [150.0, 500.0]\nnear_since = 42\n", "")).unwrap();
+        assert!(ringless.kinds[k].near.is_none());
+        assert_eq!(old, place_with(&w.bodies[0], seed, &ringless), "an older world's ores are as without the ring");
     }
 }
