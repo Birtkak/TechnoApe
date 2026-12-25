@@ -14,7 +14,7 @@
 #   sharing the span between; a block kept until the share is 0.02 past a border (ADR 0442).
 # wire: carries power between the machines it joins; `copper` (mm2, its ohm a metre copper's resistivity over it: the crucible's
 #   2.15e-8 ohm m, `refined` 1.72e-8, [draft]) and `carries` (W, the most it takes before it would heat); `bare`: no coat, it
-#   leaks to ground where it is wet ([draft]).
+#   leaks to ground where it is wet ([draft]); `body`: a wall of a large machine, one piece with the machines it touches.
 
 # A flat panel of silicon cells under glass: 20 % (taste default; good silicon today, 15 to 23 %).
 [[machine]]
@@ -369,12 +369,14 @@ watts = 100000.0
 [[machine]]
 block = "smelter wall"
 kind = "wire"
+body = true
 copper = 600.0
 carries = 300000.0
 
 [[machine]]
 block = "arc furnace wall"
 kind = "wire"
+body = true
 copper = 600.0
 carries = 300000.0
 
@@ -382,6 +384,7 @@ carries = 300000.0
 [[machine]]
 block = "chip fab body"
 kind = "wire"
+body = true
 copper = 600.0
 carries = 300000.0
 
@@ -408,6 +411,7 @@ watts = 30000.0
 [[machine]]
 block = "column tray"
 kind = "wire"
+body = true
 copper = 600.0
 carries = 300000.0
 
@@ -569,12 +573,14 @@ watts = 60000.0
 [[machine]]
 block = "induction wall"
 kind = "wire"
+body = true
 copper = 600.0
 carries = 300000.0
 
 [[machine]]
 block = "rocket works wall"
 kind = "wire"
+body = true
 copper = 600.0
 carries = 300000.0
 
@@ -601,12 +607,14 @@ watts = 30000.0
 [[machine]]
 block = "sabatier reactor wall"
 kind = "wire"
+body = true
 copper = 600.0
 carries = 300000.0
 
 [[machine]]
 block = "sabatier reactor roof"
 kind = "wire"
+body = true
 copper = 600.0
 carries = 300000.0
 
@@ -801,6 +809,7 @@ watts = 20000.0
 [[machine]]
 block = "machine works wall"
 kind = "wire"
+body = true
 copper = 600.0
 carries = 300000.0
 

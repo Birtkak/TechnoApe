@@ -29,8 +29,9 @@ pub enum Kind {
     /// from dimmest to full (ADR 0442; none for a furnace row).
     Use { watts: f64, lit: &'static [u16] },
     /// A cable: `ohm` a metre (copper's resistivity over its area, a high line's referred to 240 V) and the most it `carries`, W
-    /// (ADR 0438); its `tier` ([draft]).
-    Wire { ohm: f64, carries: f64, tier: Tier },
+    /// (ADR 0438); its `tier` ([draft]). `body`: a wall of a large machine, one piece with all it touches like any machine: a body of
+    /// sixty cells would else close more rings than are solved (`RINGS`), and cables side by side near it no longer share their load.
+    Wire { ohm: f64, carries: f64, tier: Tier, body: bool },
 }
 
 /// A wire's voltage ([draft], the transformer and the power poles): the cables' 240 V, a pole line's `HIGH_VOLTS`, or a transformer's
@@ -231,6 +232,8 @@ struct Row {
     high: bool,
     #[serde(default)]
     steps: bool,
+    #[serde(default)]
+    body: bool,
     reach: Option<f64>,
     #[serde(default)]
     heatproof: bool,
@@ -286,7 +289,7 @@ impl Machines {
                         (false, true) => (Tier::Steps, 1.0),
                         (true, true) => return Err(format!("{who}: high or steps, not both")),
                     };
-                    Kind::Wire { ohm: if r.refined { REFINED } else { CRUDE } / (pos(r.copper, "copper")? * 1e-6) * by, carries: pos(r.carries, "carries")?, tier }
+                    Kind::Wire { ohm: if r.refined { REFINED } else { CRUDE } / (pos(r.copper, "copper")? * 1e-6) * by, carries: pos(r.carries, "carries")?, tier, body: r.body }
                 }
                 "panel" | "dynamo" | "store" | "use" | "wire" => return Err(format!("{who}: a number another kind of machine has")),
                 k => return Err(format!("{who}: no kind '{k}' (panel, dynamo, store, use, wire)")),
@@ -307,6 +310,9 @@ impl Machines {
             };
             if (r.bare || r.refined) && !matches!(kind, Kind::Wire { .. }) {
                 return Err(format!("{who}: bare and refined go on a wire"));
+            }
+            if r.body && !matches!(kind, Kind::Wire { tier: Tier::Low, .. }) {
+                return Err(format!("{who}: a body is a wire of 240 V"));
             }
             if (r.high || r.steps) && !matches!(kind, Kind::Wire { .. }) || r.high != r.reach.is_some() {
                 return Err(format!("{who}: high and steps go on a wire, and a reach with high"));
@@ -580,7 +586,7 @@ impl Graph {
         let n = cells.len();
         let near = touching(cells, kinds);
         let wire = |i: usize| match kinds[i] {
-            Kind::Wire { ohm, carries, .. } => Some((ohm, carries)),
+            Kind::Wire { ohm, carries, body: false, .. } => Some((ohm, carries)),
             _ => None,
         };
         let by = spans_by(n, spans);
@@ -844,7 +850,7 @@ mod tests {
         // a list of one block reads; the old single name does not, nor an empty list
         assert!(Machines::parse("[[machine]]\nblock = \"stone\"\nkind = \"use\"\nwatts = 1.0\nlit = [\"granite\"]\n", &BLOCKS).is_ok_and(|m| matches!(m.rows[0].kind, Kind::Use { lit, .. } if lit == [id("granite")])));
         // the thin cable: 1.5 mm2 of copper, 3.6 kW
-        assert_eq!(m.of(id("copper cable")).map(|m| m.kind), Some(Kind::Wire { ohm: CRUDE / (1.5 * 1e-6), carries: 3600.0, tier: Tier::Low }));
+        assert_eq!(m.of(id("copper cable")).map(|m| m.kind), Some(Kind::Wire { ohm: CRUDE / (1.5 * 1e-6), carries: 3600.0, tier: Tier::Low, body: false }));
         assert!(m.of(id("stone")).is_none() && m.of(AIR).is_none());
         // ([draft]) the breaker trips past 20 kW into its tripped block, which is no machine; the switch open is none either;
         // the heater heats, the vent fan vents
@@ -1205,6 +1211,26 @@ mod tests {
         assert!(idle > 0 && (0..g.edges.len()).filter(|e| !solved.contains(e) && !g.up.contains(&Some(*e))).all(|e| flow[e] == 0.0));
     }
 
+    /// Two cables side by side share their load however many rings a machine's walls close beside them: a chip fab's body and a machine
+    /// works' walls alone close more than are solved.
+    #[test]
+    fn a_doubled_cable_shares_its_load_beside_a_machines_walls() {
+        // (the walls before the cables in the cells' order, as they stand in the world)
+        let mut at: Vec<(i32, i32, &str)> = (0..100).map(|k| (k % 10, k / 10, "chip fab body")).collect();
+        at.extend([(10, 5, "steam plant"), (11, 6, "copper cable"), (11, 7, "electric lamp"), (11, 5, "copper cable"), (10, 6, "copper cable"), (10, 7, "electric lamp")]);
+        at.sort_by_key(|a| (a.0, a.1));
+        let cells: Vec<Block> = at.iter().map(|&(x, y, _)| Block { body: 1, face: 0, pos: IVec3::new(x, y, 0) }).collect();
+        let kinds: Vec<Kind> = at.iter().map(|a| MACHINES.of(id(a.2)).unwrap().kind).collect();
+        let g = Graph::new(&cells, &kinds);
+        assert!(g.rings.len() < 5, "{} rings", g.rings.len());
+        let node = |x: i32, y: i32| match g.at[at.iter().position(|a| (a.0, a.1) == (x, y)).unwrap()] { At::Node(n) => n, o => panic!("{o:?}") };
+        let mut power = vec![0.0; g.nodes];
+        (power[node(10, 5)], power[node(10, 7)]) = (6000.0, -6000.0);
+        let flow = g.solve(&power);
+        let runs: Vec<f64> = (0..g.edges.len()).filter(|&e| !g.edges[e].cells.is_empty()).map(|e| flow[e].abs()).collect();
+        assert!(!runs.is_empty() && runs.iter().all(|f| *f > 500.0), "a cable that carries nothing: {runs:?}");
+    }
+
     /// 100 m of thin cable carrying 3 kW loses about 224 W (7.5 %; research E3's 6 % in refined copper); far past its limit no more than at it.
     #[test]
     fn a_hundred_metres_of_thin_cable_lose_seven_and_a_half_percent() {
@@ -1223,7 +1249,7 @@ mod tests {
     #[test]
     fn thick_cable_and_the_bus_bar_are_wires() {
         for (n, mm2, w) in [("thick cable", 16.0, 18000.0), ("bus bar", 150.0, 72000.0)] {
-            assert_eq!(MACHINES.of(id(n)).map(|m| m.kind), Some(Kind::Wire { ohm: CRUDE / (mm2 * 1e-6), carries: w, tier: Tier::Low }), "{n}");
+            assert_eq!(MACHINES.of(id(n)).map(|m| m.kind), Some(Kind::Wire { ohm: CRUDE / (mm2 * 1e-6), carries: w, tier: Tier::Low, body: false }), "{n}");
         }
     }
 

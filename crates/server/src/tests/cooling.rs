@@ -317,7 +317,7 @@ fn a_chip_fab_in_a_filtered_sealed_room_makes_good_chips() {
     let air = |s: &Server| s.cool.air[&key(at(0, 0, 0))];
     ticks(&mut s);
     let open = air(&s);
-    // (with its work in it and a pump that has its vacuum, all it wants is clean air, and it says so)
+    // (with its work in it and a pump that has its vacuum, it wants power first, as its filters would; then all it wants is clean air)
     put(&mut s, &[(at(-1, 0, 0), "vacuum pump")]);
     let mut f = Furnace::default();
     (f.slots[IN], f.slots[IN2], f.slots[engine::furnace::IN3]) = (stack("silicon wafer", 4), stack("gold nugget", 4), stack("plastic", 4));
@@ -329,6 +329,11 @@ fn a_chip_fab_in_a_filtered_sealed_room_makes_good_chips() {
             _ => String::new(),
         }
     };
+    wait(&mut s, 1.0);
+    let dark = says(&mut s);
+    assert!(dark.contains("power"), "a dark clean room is no dust: {dark}");
+    put(&mut s, &[(at(-1, 0, 1), "electric flywheel")]);
+    wait(&mut s, 1.0);
     assert_eq!(says(&mut s), "Needs clean air: seal it in a room with an air filter");
     put(&mut s, &walls);
     ticks(&mut s);
