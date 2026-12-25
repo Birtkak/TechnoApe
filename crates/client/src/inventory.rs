@@ -215,13 +215,16 @@ fn holds(m: u16) -> &'static str {
         "storage chest" => "Robots take and bring",
         "cargo catcher" => "What the mass driver throws",
         "mass driver" => "Cargo to throw",
+        "airship engine" => "Wood, charcoal or coal",
+        "ship life support" | "habitat air unit" => "Oxygen tanks",
+        "space elevator" => "What it needs, and cargo",
         _ => "Holds",
     }
 }
 
 #[test]
 fn a_window_says_what_goes_in() {
-    for n in ["launch gantry", "landing pad", "robot station", "charging bench", "fuel loader", "pod pad", "balloon burner", "hydrogen valve", "supply chest", "request chest", "storage chest", "cargo catcher", "mass driver"] {
+    for n in ["launch gantry", "landing pad", "robot station", "charging bench", "fuel loader", "pod pad", "balloon burner", "hydrogen valve", "supply chest", "request chest", "storage chest", "cargo catcher", "mass driver", "airship engine", "ship life support", "habitat air unit", "space elevator"] {
         let m = BLOCKS.id(n);
         assert_ne!(holds(m), "Holds", "{n}");
         // (turned too, and left of the buttons)
@@ -2955,7 +2958,10 @@ impl App {
         if self.chest.is_some() {
             button(p, l.stack, STACK, false, [1.0; 4], pointer);
             button(p, l.chest_sort, SORT, false, [1.0; 4], pointer);
-            let m = self.chest.as_ref().map_or(engine::blocks::AIR, |c| self.store_block(c.0));
+            let c = self.chest.as_ref().map(|c| c.0);
+            // (a yard's store has no block of its own where it is kept; it works as a pod pad does)
+            let yard = self.store_aboard.is_none() && self.store.is_some() && c.is_some_and(|c| engine::rover::of_rack(c).is_none());
+            let m = if yard { BLOCKS.id("pod pad") } else { c.map_or(engine::blocks::AIR, |c| self.store_block(c)) };
             return head(p, l.craft[0], l.craft[1], holds(m));
         }
         // (the grid's own size says whether it is the bench's 3 x 3)

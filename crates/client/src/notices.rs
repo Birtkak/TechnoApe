@@ -13,6 +13,8 @@ use std::time::Instant;
 const MOST: usize = 3;
 /// A card's text breaks at this many characters, and what to do has this many lines.
 const COLS: usize = 33;
+/// As the card of a strike does.
+const FIND_COLS: usize = 40;
 const ROWS: usize = 2;
 const TODO_ROWS: usize = 4;
 const GAP: f32 = 6.0;
@@ -145,9 +147,9 @@ pub(crate) fn clear_of(at: Option<(f32, f32)>, right: f32) -> f32 {
     at.filter(|b| b.0 < right + GAP).map_or(0.0, |b| b.1 + 8.0)
 }
 
-/// Where the widest card ends.
+/// Where the widest card ends: a strike's.
 pub(crate) fn card_right() -> f32 {
-    LEFT + 28.0 + COLS as f32 * ADV * PX
+    LEFT + 62.0 + FIND_COLS as f32 * ADV * PX
 }
 
 /// `s` in at most `rows` lines of `cols` characters; what is cut ends in "..".
@@ -195,9 +197,9 @@ fn find_card(p: &mut Paint, foot: f32, s: &Strike, from: DVec3, looks: f64, age:
         Some(_) if s.one || age >= OTHERS_S => "Follow the arrow".to_string(),
         Some(_) => format!("Follow the arrow. {seek}: one ore"),
     };
-    let head = lines(&near.text(), room.min(40), ROWS);
-    let todo = lines(&todo, room.min(40), ROWS);
-    let rest: Vec<(String, [f32; 3])> = rest.iter().flat_map(|f| lines(&f.text(), room.min(40), ROWS).into_iter().map(|l| (l, colour(&f.ore)))).collect();
+    let head = lines(&near.text(), room.min(FIND_COLS), ROWS);
+    let todo = lines(&todo, room.min(FIND_COLS), ROWS);
+    let rest: Vec<(String, [f32; 3])> = rest.iter().flat_map(|f| lines(&f.text(), room.min(FIND_COLS), ROWS).into_iter().map(|l| (l, colour(&f.ore)))).collect();
     let w = head.iter().chain(&todo).chain(rest.iter().map(|r| &r.0)).map(|l| hud::text_width(l)).fold(0.0, f32::max) + 62.0;
     let main = ((head.len() + todo.len()) as f32 * LINE).max(40.0);
     let h = main + rest.len() as f32 * LINE + if rest.is_empty() { 14.0 } else { 22.0 };
@@ -285,11 +287,13 @@ mod tests {
     fn cards_keep_clear_of_a_box_in_the_middle() {
         let (now, mut n) = (Instant::now(), Notices::default());
         n.put(Notice::new(Tone::Info, "photo", "A card as wide as a card can be, x", "and what is to be done about it, x"), now);
-        for w in [800.0, 1280.0, 1920.0f32] {
+        let from = DVec3::new(0.0, 4000.0, 100.0);
+        n.struck(0, from, &[find("titanium", Some((45, 1280)), 121), find("iron", None, 9), find("coal", Some((225, 900)), -14)], false, now);
+        for w in (800..2000).step_by(40).map(|w| w as f32) {
             // the box as linking and a blueprint in hand have it
             let (left, up) = ((w - 560.0) / 2.0, 220.0);
             let mut p = Paint::new(w, 720.0);
-            n.draw(&mut p, now + Duration::from_secs(1), None, "", clear_of(Some((left, up)), card_right()));
+            n.draw(&mut p, now + Duration::from_secs(1), Some((0, from, 10.0)), "Shift+wheel", clear_of(Some((left, up)), card_right()));
             let (right, foot) = p.out.iter().fold((0.0f32, 0.0f32), |m, r| (m.0.max((r.xy[2] + 1.0) / 2.0 * w), m.1.max((1.0 - r.xy[1]) * 360.0)));
             assert!(right <= card_right() + 0.1, "{w}: {right}");
             assert!(right <= left || foot <= 720.1 - up, "{w}: {right} {foot}");

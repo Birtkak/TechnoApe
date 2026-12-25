@@ -406,10 +406,7 @@ impl Server {
     fn yard_says(&self, k: PileKey) -> String {
         let y = &self.lifters.yards[&k];
         // (cranes at work are what one comes to the desk for; else how to begin. No more: a card has four lines)
-        if self.lifters.cranes.contains_key(&k) {
-            return self.cranes_say(k);
-        }
-        format!("The yard: ships up to {} m long. Put one of each block in its store: more comes up. A drawn plan used on the floor starts the cranes", y.long)
+        self.cranes_say(k).unwrap_or_else(|| format!("The yard: ships up to {} m. One of a block in its store: the hold below sends more. A drawn plan used on the floor starts the cranes", y.long))
     }
 
     /// The ship round the cockpit in cell `at` of yard `k` taken out of it: a body of its own, docked in its place, client i in its seat.

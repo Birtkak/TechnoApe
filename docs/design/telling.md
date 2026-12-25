@@ -25,6 +25,8 @@ Players of a small game cannot look up a guide, so each system says itself what 
 - `about` is a word for its subject. A new card about the same replaces the old one, so a held key or a retry never piles cards up.
 - `Tone`: `Info`, `Good`, `Care` (refused, or something needs you), `Bad` (danger). Danger stays longest.
 - At most three show at once. All of them can be read back in the opened chat (T).
+- A card shows four lines of 33 letters below its title, and cuts the rest: name two things of a long list, and how many more.
+- Cards and chat stand over what is told in the middle (linking a switch, a blueprint in hand) where the screen is too narrow for both.
 
 ## A new system ships with
 

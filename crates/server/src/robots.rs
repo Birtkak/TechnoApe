@@ -262,12 +262,16 @@ impl Free {
 
 /// So many of each item, the most first: "35 ship hull, 23 fuel tank and 2 other kinds".
 pub(super) fn listed(need: BTreeMap<u16, u32>) -> String {
-    const KINDS: usize = 8;
+    few(need, 8)
+}
+
+/// The same, the `kinds` it takes most of by name: for a card, which has room for two.
+pub(super) fn few(need: BTreeMap<u16, u32>, kinds: usize) -> String {
     let mut v: Vec<(u16, u32)> = need.into_iter().collect();
     v.sort_by_key(|n| std::cmp::Reverse(n.1));
-    let more = v.len().saturating_sub(KINDS);
-    let said: Vec<String> = v.iter().take(KINDS).map(|(item, n)| format!("{n} {}", ITEMS.name(*item))).collect();
-    said.join(", ") + &if more > 0 { format!(" and {more} other kinds") } else { String::new() }
+    let more = v.len().saturating_sub(kinds);
+    let said: Vec<String> = v.iter().take(kinds).map(|(item, n)| format!("{n} {}", ITEMS.name(*item))).collect();
+    said.join(", ") + &if more > 0 { format!(" and {more} other kind{}", if more == 1 { "" } else { "s" }) } else { String::new() }
 }
 
 impl Server {

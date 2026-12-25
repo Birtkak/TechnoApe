@@ -3896,7 +3896,7 @@ impl App {
         if !title {
             // (the opened chat has what the cards said)
             // (and all of it stands over what is told in the middle, where the screen is too narrow for both)
-            let told = if self.menu.is_none() && !self.f3 { self.print_draw(&mut paint, season).or_else(|| crate::signals::words(self, &mut paint)) } else { None };
+            let told = if self.menu.is_none() && !self.f3 { crate::signals::words(self, &mut paint).or_else(|| self.print_draw(&mut paint, season)) } else { None };
             let over = crate::notices::clear_of(told, crate::notices::card_right());
             let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd, over) };
             let lift = if lift > 0.0 { lift + hud::chat_over(over).max(0.0) } else { lift };

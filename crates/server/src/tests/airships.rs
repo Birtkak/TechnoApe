@@ -295,6 +295,8 @@ fn hydrogen_lifts_it_and_a_fire_ends_it() {
     s.tick();
     let lines = chat(&l[0]);
     assert!(s.ships.len() == 1 && lines.iter().any(|t| t.contains("can light the hydrogen")), "{lines:?}");
+    // (and all of it is on its card)
+    assert!(lines.iter().filter_map(|t| t.strip_prefix("Aboard. ")).all(|t| t.ends_with("to get up") && card_lines(t) <= 4), "{lines:?}");
     key_down(&l[0], up());
     run(&mut s, 40.0);
     key_down(&l[0], Input::default());
