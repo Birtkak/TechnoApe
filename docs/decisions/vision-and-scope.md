@@ -32,7 +32,6 @@ every number. Ground truth: `docs/design/vision.md`, `fundamentals.md`, `progres
   (the dynamo needs its magnets); three furnaces [0137].
 - **The 8 cube corners are ordinary ground**: nothing is placed there and no sites are kept clear [0136, which
   supersedes the corners call of 0027 and the corner-landmark line of 0003].
-- **The story's ending is left open on purpose** (decide when the game shows what it has become) [0136].
 - **Features first, speed in batches** (also process-gate-and-performance.md) [0096].
 - **As close to real astrophysics as possible; what is not real is listed and judged** [0177, 2026-11-23; the
   liquids' part is in sky-weather-and-water.md]. **A stronger constant of gravity** [0180, 2026-11-23]: this universe's G is the one at which Terra's own mass
@@ -218,6 +217,14 @@ Alternatives rejected: ships from ready-made modules alone (no shape of one's ow
 Replaces: 0482's "none to orbit" (its other ages still have no hours).
 Open: how a build becomes a ship, how it is flown, which parts it must have.
 
+### The story ends with a delivery, and the game goes on [draft, 2026-12-25]
+The developer's call. The Indigenti are desperate, not hostile, and live on a real world the player lands on. The first antimatter
+brought to them is the ending; after it the player keeps playing and mends their world by deliveries. Refusing destroys nothing.
+Text: `docs/design/lore.md`, "The ending, and the game after it"; the world: `docs/design/indigenti-world.md` (a plan, waiting for the developer's yes).
+Alternatives rejected: the monolith taking over the player's factories (it gets the Indigenti no antimatter).
+Replaces: the story's ending left open on purpose (0136), and that the Indigenti take the ape's free will.
+Open: 0303's "no AI apes in the finished game" still holds for apes; people of the Indigenti are to live in their city.
+
 ## The planet's air
 
 - **One coarse air grid** around the whole planet carries heat, water, pollution and wind; weather is what the cells
@@ -248,6 +255,7 @@ Open: how a build becomes a ship, how it is flown, which parts it must have.
 
 ## No longer holds
 
+- 0136's story ending left open on purpose: settled in outline by the draft of 2026-12-25, "The story ends with a delivery".
 - 0482's Space age with no hours to orbit: about 20 hours to between the first rocket and Luna (0553).
 - 0001's 0.5 m world block, 16 px per 0.5 m, and its 0.3-1 km planets as the target: replaced by 0033 (1 m blocks)
   and 0021 (planet sizes).
