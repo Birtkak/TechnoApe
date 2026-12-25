@@ -26,6 +26,8 @@ const RING: u32 = 16;
 const FAR: f32 = 60.0;
 const LARGER: f32 = 3.5;
 const FINEST: f32 = 0.45;
+/// Nearer an eye outside the hull than the first of these times its way to the hull no cube is drawn, farther than the second it is whole.
+const CLEAR: (f32, f32) = (0.4, 0.8);
 /// Its smoke at one puff is so many billows at most, spread over the way since the last: from near, where each is dear, and from far, where it must draw a line.
 const BILLOWS: (usize, usize) = (4, 8);
 /// How deep behind its foremost block a hull glows, a share of its length and m at least, and how brightly at the
@@ -157,6 +159,12 @@ impl Hull {
     }
 }
 
+/// How much of its size a cube of fire `far` m from the eye keeps, for an eye `gap` m off the hull: none of it near the eye, or the tail that streams back past
+/// one who flies it covers the view with a few big squares. (All of it for who is aboard and looks out at it.)
+fn clear(far: f32, gap: f32) -> f32 {
+    if gap <= 0.0 { 1.0 } else { ((far / gap - CLEAR.0) / (CLEAR.1 - CLEAR.0)).clamp(0.0, 1.0) }
+}
+
 /// How hot body `s` is in the air of `world` now, not eased, and the way it goes; none for one that stands or is between two bodies.
 fn burns(world: &World, s: &Seen, now: Instant) -> Option<(f32, DVec3)> {
     let v = s.speed(now, STILL_S);
@@ -174,6 +182,8 @@ impl App {
     pub(crate) fn entries(&mut self, now: Instant, dt: f32, puff: bool) {
         self.liftoff.entry = 0.0;
         let eye = self.view_at();
+        // (from its helm it is seen from well behind: `camera`)
+        let lens = if self.photo.is_some() { self.cam.0 } else if self.third() { eye - self.cam.1 * self.camera_reach(crate::play::CAM_REACH) } else { eye };
         let far_from = far_out(&self.world, eye);
         let row = self.fx.set.rows.iter().find(|r| r.name == "entry fire");
         let (mut cubes, mut lamps, mut smoke): (Vec<FxGpu>, _, Option<(f64, Vec<At>, f32)>) = (Vec::new(), Vec::new(), None);
@@ -203,6 +213,7 @@ impl App {
             let plate = s.plates().step_by(every).map(|c| (c.as_dvec3() + 0.5 - shape.com).dot(s.hot.way) as f32 + 0.5).fold(f32::MIN, f32::max);
             (s.hot.front, s.hot.deep) = (plate, ((hull.front - hull.back) * DEEP.0).max(DEEP.1));
             let Some(row) = row.filter(|_| off < crate::rigid::drawn(s)) else { continue };
+            let (from_it, gap) = ((axes.transpose() * (rot.inverse() * (lens - pos))).as_vec3(), (lens.distance(pos) - shape.radius) as f32);
             let (bi, pos, turned) = on_body(&self.world, pos, rot);
             let from = far_from.filter(|f| f.0 == bi);
             let origin = self.world.bodies[bi].centre + from.map_or(DVec3::ZERO, |f| f.1);
@@ -212,7 +223,10 @@ impl App {
             let large = (off as f32 / (FAR * r.max(1.0))).clamp(FINEST, LARGER);
             // (begun again after an hour's worth: a float counts no finer)
             s.hot.gone = (s.hot.gone + hull.rings(heat, large).1 * dt) % 65536.0;
-            cubes.extend(hull.fire(heat, s.hot.gone, s.body.id, large).map(|f| f.cube(row, pos, to, origin, slot)));
+            cubes.extend(hull.fire(heat, s.hot.gone, s.body.id, large).filter_map(|f| {
+                let size = f.size * clear(f.at.distance(from_it), gap);
+                (size > 0.0).then_some(Flame { size, ..f })
+            }).map(|f| f.cube(row, pos, to, origin, slot)));
             let glow = fx::gradient_at(&row.grad, 0.3).map(|x| x * LIT * r.min(LAMP_M) * 0.5 * heat);
             lamps.push((bi as u16, pos + to * DVec3::Z * (hull.front + 0.3 * r) as f64, glow));
             // (the smoke of the nearest alone: billows are the dearest thing to draw)
@@ -242,6 +256,17 @@ mod tests {
         // 6 x 6 x 20, coming down on its foot
         let cells = (0..720).map(|k| IVec3::new(k % 6, k / 6 % 6, k / 36).as_dvec3() + 0.5 - DVec3::new(3.0, 3.0, 10.0));
         Hull::of(cells, DMat3::from_cols(DVec3::X, DVec3::NEG_Y, DVec3::NEG_Z))
+    }
+
+    /// One who flies it from behind sees it through its tail: no cube near the eye, those by the ship whole.
+    #[test]
+    fn the_tail_leaves_the_pilots_eye_clear() {
+        let (h, eye) = (tower(), Vec3::new(4.0, 0.0, -30.0));
+        let gap = 19.0;
+        let near = |f: &Flame| f.at.distance(eye) < 0.4 * gap;
+        assert!(h.fire(1.0, 0.0, 7, 1.0).any(|f| near(&f)), "the tail goes by the eye");
+        assert!(h.fire(1.0, 0.0, 7, 1.0).all(|f| near(&f) == (clear(f.at.distance(eye), gap) == 0.0)));
+        assert_eq!((clear(eye.length(), gap), clear(1.0, -5.0)), (1.0, 1.0));
     }
 
     /// The fire stays outside the hull, so none of it burns in a cabin; hotter it is longer and more; it is never more cubes than `RINGS` x `RING`.

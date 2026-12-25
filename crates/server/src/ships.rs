@@ -85,6 +85,8 @@ const LEFT_S: f64 = 60.0;
 const COMPANY: f64 = 1000.0;
 /// With less of its tanks than this it no longer holds its place with nobody at the helm: the rest is for the landing.
 const HOLDS: f64 = 0.3;
+/// The least of what a landing is reckoned to take (`ship::sink`) that it was ever done with (flown from 150, 600 and 20,000 m up).
+const LEAST: f64 = 0.72;
 /// So many seconds before braking for the ground cannot wait any more, a ship left to drift lands.
 const SOON_S: f64 = 5.0;
 /// How far over the air's end the computer of a ship too big to land brings it before it only goes round, m.
@@ -240,7 +242,7 @@ impl Ship {
             (p.short, p.say)
         });
         if self.landing && self.to.is_none() && ok {
-            return format!("Landing on {name}.");
+            return format!("Landing on {name}. {say}").trim_end().to_string();
         }
         format!("{name}: {short}. {say}").trim_end().to_string()
     }
@@ -665,6 +667,12 @@ impl Server {
         !self.bags.contains_key(&s.body) && self.world.rigid.get(s.body).and_then(|b| self.path(b.pos, s.flight.v)).is_some_and(|p| p.stays())
     }
 
+    /// Whether ship k goes too fast to ever come round again with its engines off.
+    fn leaves_for_good(&self, k: usize) -> bool {
+        let s = &self.ships[k];
+        self.world.rigid.get(s.body).and_then(|b| self.path(b.pos, s.flight.v)).is_some_and(|p| p.stays() && p.high.is_infinite())
+    }
+
     /// Whether ship k, its helm left, waits where it goes with its engines off or holds its place, and does not land: over the air, where who got out
     /// of it goes the same way beside it.
     fn waits(&self, k: usize) -> bool {
@@ -786,9 +794,8 @@ impl Server {
         // (an open cockpit: beside the seat on the ship, not over its edge)
         let within = |p: &&DVec3| self.world.rigid.deck(mid).is_none_or(|b| b.aboard(b.to_local(**p)));
         let inside = open.iter().find(|p| floor(p) && near(p) && within(p)).or_else(|| open.iter().find(|p| near(p) && within(p)));
-        let inside = inside.or_else(|| open.iter().find(|p| floor(p) && near(p))).or_else(|| open.iter().find(near)).copied();
         // (nothing beside it, a pod between others: the nearest place to stand on the way out over them, air or not)
-        let inside = inside.or_else(|| {
+        let out = || {
             let b = self.world.rigid.deck(mid)?;
             let from = b.to_local(mid).floor().as_ivec3();
             let (mut seen, mut todo) = (HashSet::from([from]), VecDeque::from([from]));
@@ -801,9 +808,23 @@ impl Server {
                 todo.extend(engine::pipes::FACES.map(|d| c + d).into_iter().filter(|n| inside(n) && (!b.solid(*n) || engine::voyage::is_pod(b.cell(*n))) && seen.insert(*n)));
             }
             None
-        });
-        let under_way = || self.world.rigid.deck(mid).is_some_and(|b| self.ships.iter().any(|s| s.body == b.id && s.flew && s.still == 0.0 && s.dock == Dock::Away));
-        if inside.is_none() && self.clients[i].rides && self.clients[i].vitals.dead.is_none() && under_way() {
+        };
+        // (else on top of the seat; who only steps in from beside it, on the roof over that)
+        let rides = self.clients[i].rides;
+        let over = || {
+            let b = self.world.rigid.deck(mid)?;
+            let c = b.to_local(mid).floor().as_ivec3();
+            let roof = (c.z + 1..=if rides { c.z + 1 } else { b.dims.z }).map(|z| b.to_world(c.with_z(z).as_dvec3() + DVec3::new(0.5, 0.5, 0.01)));
+            roof.into_iter().find(|p| !phys::blocked(&self.world, *p) && within(&p))
+        };
+        // (else off the ship, only where one floats along with it: from one under its engines, between two worlds or low over the ground one would
+        // be left behind or fall)
+        let sails = self.world.rigid.deck(mid).and_then(|b| self.ships.iter().position(|s| s.body == b.id && s.flew && s.still == 0.0 && s.dock == Dock::Away));
+        let drifts = |s: &Ship| s.cross.is_none() && s.auto.is_none() && s.to.is_none() && !s.landing;
+        let leaves = sails.is_none_or(|k| drifts(&self.ships[k]) && (self.waits(k) || self.coasts(k)));
+        let beside = || open.iter().find(|p| leaves && floor(p) && near(p)).or_else(|| open.iter().find(|p| leaves && near(p))).copied();
+        let inside = inside.copied().or_else(out).or_else(over).or_else(beside);
+        if inside.is_none() && rides && self.clients[i].vitals.dead.is_none() && sails.is_some() {
             self.clients[i].tell(Notice::new(Tone::Care, "ship", "No room to get up", "Clear a block beside the seat"));
             return false;
         }
@@ -877,8 +898,10 @@ impl Server {
                     } else if self.ships[k].to.is_none() && !self.ships[k].launch.stands() {
                         let coasts = self.coasts(k);
                         let waits = self.waits(k);
-                        self.ships[k].landing = !coasts && !waits;
-                        let line = if self.ships[k].beside.is_some() && waits && self.ships[k].flight.fuel > self.ships[k].craft.tank * HOLDS { "The ship holds its place." } else if coasts { "The ship stays in orbit." } else if waits { "The ship drifts on, engines off." } else if self.world.bodies[self.world.near(mid)].gas { "The ship keeps circling." } else if self.catches(&self.ships[k], mid) { "The computer brings the ship into an orbit that stays." } else if self.ships[k].craft.orbit { "Nothing brings this ship back up: it falls as low as the air." } else { "The ship lands by itself." };
+                        // (one told to land goes on with it)
+                        let lands = self.ships[k].landing || self.ships[k].cross.is_some();
+                        self.ships[k].landing = lands || !coasts && !waits;
+                        let line = if lands { "The ship goes on landing by itself." } else if self.ships[k].beside.is_some() && waits && self.ships[k].flight.fuel > self.ships[k].craft.tank * HOLDS { "The ship holds its place." } else if self.leaves_for_good(k) { "The ship flies on, away into space." } else if coasts { "The ship stays in orbit." } else if waits { "The ship drifts on, engines off." } else if self.world.bodies[self.world.near(mid)].gas { "The ship keeps circling." } else if self.catches(&self.ships[k], mid) { "The computer brings the ship into an orbit that stays." } else if self.ships[k].craft.orbit { "Nothing brings this ship back up: it falls as low as the air." } else { "The ship lands by itself." };
                         self.clients[i].tell(Notice::told(Tone::Info, "ship", line));
                     }
                 }
@@ -1285,7 +1308,14 @@ impl Server {
         let throw = |from: DVec3| dir.map_or(0.0, |d| self.throw_cost(t, from, d) * SPARE);
         let Some(time) = time else { return Err(Not::new("Too far", "Needs better engines.")) };
         if t == here && !docked && dir.is_none() {
-            return Ok(Plan { to: None, landing: true, short: "Land here".into(), say: String::new() });
+            // (it lands all the same: nothing else is left to it, but its pilot knows)
+            let (up, (g, r)) = (self.world.altitude(p), self.ball(t));
+            let rho = self.air_at(self.world.bodies[t].centre + DVec3::Z * r).map_or(0.0, |a| a.rho);
+            // (its own speed is braked by the air where there is enough of it, as in `last`)
+            let speed = if self.thick(t) { 0.0 } else { self.way_of(p, s.flight.v).length() };
+            let need = speed + self.fall_cost(t, self.from_middle(t, p).length().max(r + ship::CLEAR)) + LEAST * ship::sink(&s.craft, s.craft.dry + s.flight.fuel, g, rho, up.clamp(0.0, ship::CLEAR));
+            let say = if !creative && ship::reach(&s.craft, s.flight.fuel) < need { "Too little fuel to come down softly." } else { "" };
+            return Ok(Plan { to: None, landing: true, short: "Land here".into(), say: say.into() });
         }
         let mass = s.craft.dry + s.flight.fuel;
         let need = self.cost(&s.craft, mass, p, t) + throw(p);
