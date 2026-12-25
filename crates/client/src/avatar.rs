@@ -6,6 +6,13 @@ use engine::avatar::{self as a, Told};
 
 /// How near the end of the reach the pilot is told of it, metres.
 const NEAR_END: f64 = 3.0;
+/// Its lamp's light, and how far ahead of the eye it hangs, metres, short of what stands there.
+const LAMP: [f32; 3] = [2.2, 2.0, 1.65];
+const LAMP_AHEAD: f64 = 1.5;
+/// How high over it a roof makes it dark, blocks.
+const ROOF: i32 = 24;
+/// How long it is dark, or light again, before the lamp follows, seconds.
+const LAMP_S: f32 = 0.6;
 /// How long the keys are shown after it is taken over, seconds.
 const KEYS_S: f32 = 10.0;
 
@@ -18,6 +25,8 @@ pub(crate) struct Worn {
     /// Worked from a drone console: the map there offers the other drones too.
     pub(crate) console: bool,
     since: Instant,
+    /// Its lamp: whether it is on, and since when it should be otherwise.
+    lamp: (bool, Option<Instant>),
 }
 
 impl App {
@@ -34,7 +43,26 @@ impl App {
             self.flying = false;
         }
         let since = self.avatar.as_ref().filter(|_| same).map_or_else(Instant::now, |w| w.since);
-        self.avatar = t.map(|t| Worn { pad: t.pad, name: t.name, posts: t.posts.into_iter().map(DVec3::from_array).collect(), console: t.console, since });
+        let lamp = self.avatar.as_ref().filter(|_| same).map_or((false, None), |w| w.lamp);
+        self.avatar = t.map(|t| Worn { pad: t.pad, name: t.name, posts: t.posts.into_iter().map(DVec3::from_array).collect(), console: t.console, since, lamp });
+    }
+
+    /// The lamp of the player drone worked through, on in the dark by itself: ahead of its eye, on the body `cf` the view is on.
+    // shortcut: a friend sees the drone and not its light, as with a camera drone's
+    pub(crate) fn avatar_lamp(&mut self, cf: usize, eye: &Pose, sun: f64) -> Option<(u16, DVec3, [f32; 3])> {
+        let w = self.avatar.as_mut().filter(|_| cf < self.world.bodies.len())?;
+        let world = &self.world;
+        let (at, up) = (|p: DVec3| world.block(world.block_at(p)), world.up_at(eye.pos));
+        // (glass is no roof)
+        let roof = (1..=ROOF).map(|k| at(eye.pos + up * k as f64)).any(|m| BLOCKS.solid(m) && BLOCKS.opaque(m));
+        let want = dark(w.lamp.0, sun, roof);
+        if want == w.lamp.0 {
+            w.lamp.1 = None;
+        } else if w.lamp.1.get_or_insert_with(Instant::now).elapsed().as_secs_f32() > LAMP_S {
+            w.lamp = (want, None);
+        }
+        let ahead = lamp_ahead(|d| BLOCKS.solid(at(eye.pos + eye.fwd * d)));
+        w.lamp.0.then(|| (cf as u16, eye.pos + eye.fwd * ahead, LAMP))
     }
 
     /// Takes over the free player drone nearest to `at` on its world; false when none stands there. The server may still say no, in a card.
@@ -47,6 +75,17 @@ impl App {
         self.link.send(ToServer::Drone(engine::drone::Order::Look(id)));
         true
     }
+}
+
+/// Whether it is so dark that the lamp goes on, the sun's height over the horizon `sun` (a sine), under a roof or
+/// not. `on`: it burns already, and goes out a little later than it came on.
+fn dark(on: bool, sun: f64, roof: bool) -> bool {
+    roof || sun < if on { 0.08 } else { 0.02 }
+}
+
+/// How far ahead of the eye the lamp hangs: before the first block there, never behind a thin wall.
+fn lamp_ahead(solid: impl Fn(f64) -> bool) -> f64 {
+    (1..).map(|k| k as f64 * 0.1).take_while(|d| *d <= LAMP_AHEAD && !solid(*d)).last().unwrap_or(0.0)
 }
 
 /// Whether a drone at `p` is at the end of its robots' reach.
@@ -77,6 +116,16 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, lw: f32, lh: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The lamp burns at night and under a roof, not by day, and the sun on the horizon doesn't flicker it.
+    #[test]
+    fn the_lamp_goes_on_in_the_dark() {
+        assert!(dark(false, -0.5, false) && dark(false, 0.9, true) && !dark(false, 0.9, false) && !dark(true, 0.9, false));
+        assert!(!dark(false, 0.05, false) && dark(true, 0.05, false), "as it was");
+        assert!((lamp_ahead(|_| false) - LAMP_AHEAD).abs() < 0.11, "nothing there");
+        assert!((0.2..0.4).contains(&lamp_ahead(|d| (0.4..1.4).contains(&d))), "before a wall a block thick, not behind it");
+        assert_eq!(lamp_ahead(|_| true), 0.0);
+    }
 
     /// The pilot is told of the end of the reach just before it, not by another station that reaches on.
     #[test]

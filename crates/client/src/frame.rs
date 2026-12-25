@@ -427,6 +427,7 @@ impl App {
             (x * x * (3.0 - 2.0 * x) * (1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)))) as f32
         };
         self.hint(&p, sun_at);
+        let avatar_lamp = self.avatar_lamp(cf, &eye, self.world.up_at(eye.pos).dot(sun_at.normalize()));
         // the bodies with air (data/bodies.toml): the nearest one's sky
         let x = self.world.to_inertial(p.pos);
         let (over_air, sky_of) = (0..self.world.bodies.len())
@@ -725,7 +726,7 @@ impl App {
         // And the held block's light while the hand shows (not on title or death screen, nor with a tool up), and
         // others' (roster hands, ADR 0117); none between bodies, in the inertial frame: lamps belong to a body.
         let held = (self.drone.is_none() && self.avatar.is_none() && hand_shown(self.run == "play", self.hammer, false, self.home(), self.menu) && cf < self.world.bodies.len())
-            .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u16, eye.pos, eye.fwd, eye.up))).flatten().or_else(|| self.drone_lamp(cf, &eye));
+            .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u16, eye.pos, eye.fwd, eye.up))).flatten().or_else(|| self.drone_lamp(cf, &eye)).or(avatar_lamp);
         let others_held = crate::gpu::others_lamps(&self.world, &self.globe.others, self.globe.id);
         let others: Vec<_> = others_held.iter().map(|o| o.1).chain(self.rover_lamps()).chain(self.ocean.lamps()).collect();
         // (in the sea under the ice the lamps are beams, and what glows has light round it)
