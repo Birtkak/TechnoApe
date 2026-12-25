@@ -673,3 +673,26 @@ fn a_meteorite_falls_by_itself_clear_of_homes_and_is_told_to_those_who_saw_it() 
     // (the two stand on opposite sides: one of them has it over the horizon)
     assert!((0..2).any(|k| said(k).iter().any(|t| t.starts_with("A meteorite fell"))), "nobody saw it: {:?} {:?}", said(0), said(1));
 }
+
+/// A cell a forming crater fills and that something later in the same tick empties again is told as it ends up: a block the
+/// server no longer has stayed on every player's screen (the soak's seed 68043, a meadow grass that had fallen).
+#[test]
+fn a_cell_a_crater_lays_and_the_same_tick_empties_is_told_empty() {
+    let (mut s, links) = server_with(1);
+    let (pole, over) = on_land(&s);
+    let l = &links[0];
+    l.send(ToServer::hello("a".into()));
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Chat("/playmode creative".into()));
+    s.tick();
+    let ground = Block { pos: over.pos - glam::IVec3::Z, ..over };
+    drain(l);
+    // the crater lays a torch over the ground, which the player digs in that tick: nothing holds it, so it drops
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(ground), material: AIR, put: None });
+    let c = engine::impact::Crater { edits: vec![(over, BLOCKS.id("torch"))], ..Default::default() };
+    s.forming.push(crate::commands::Forming { hit: ground, s: engine::impact::DEFAULT, c, next: 0, thrown: true, t0: std::time::Instant::now(), block: None, scar: true });
+    s.tick();
+    assert_eq!((s.world.block(ground), s.world.block(over)), (AIR, AIR));
+    let told = drain(l).into_iter().filter_map(|m| if let ToClient::Edits(v) = m { Some(v) } else { None }).flatten().filter(|e| e.0 == over).last();
+    assert_eq!(told, Some((over, AIR)), "the last the player is told of it");
+}

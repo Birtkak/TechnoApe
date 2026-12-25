@@ -944,7 +944,8 @@ impl Server {
             self.knock_off(b, m);
         }
         let formed = changed.len()..changed.len() + forming.len();
-        changed.extend(forming);
+        // (as they are now: a block laid over nothing may have fallen since, and the last told of a cell stands)
+        changed.extend(forming.into_iter().map(|(b, _)| (b, self.world.block(b))));
         lap.mark("falls");
         self.boilers(&mut changed);
         self.fabs(&mut changed);
