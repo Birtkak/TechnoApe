@@ -166,3 +166,11 @@ pub fn meshbench(args: &HashMap<String, String>) {
         { let c = clutter_us.lock().unwrap(); c.0 / c.2.max(1) as f64 }, { let c = clutter_us.lock().unwrap(); c.1 as f64 / c.2.max(1) as f64 }
     );
 }
+
+/// Ends the process at once, everything saved: a plain exit ends the other threads first and then asks the graphics driver to tidy up,
+/// which can wait for ever on what its own ended threads held.
+pub(crate) fn leave() -> ! {
+    use windows::Win32::System::Threading::TerminateProcess;
+    let _ = unsafe { TerminateProcess(GetCurrentProcess(), 0) };
+    std::process::exit(0)
+}

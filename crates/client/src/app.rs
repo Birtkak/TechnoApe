@@ -656,6 +656,8 @@ pub(crate) struct App {
     pub(crate) next: Option<Vec<String>>,
     /// The window of the session before, taken over at the start (ADR 0073).
     pub(crate) carried: Option<std::sync::Arc<winit::window::Window>>,
+    /// The graphics being made beside the window (`boot::Making`); `gpu` comes of it.
+    pub(crate) making: Option<crate::boot::Making>,
     /// The most chunks the loading screen saw missing, its bar's whole, and the fill it has shown (ADR 0073).
     pub(crate) load_peak: (u32, f32),
     /// New world's bake or server map on a worker, before the game restarts with `next` (title draws its bar).

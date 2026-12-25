@@ -136,6 +136,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 use winit::window::{CursorGrabMode, Window, WindowId};
 
+#[derive(Clone)]
 pub struct Args(pub HashMap<String, String>);
 impl Args {
     pub fn get<T: std::str::FromStr>(&self, k: &str, d: T) -> T {
@@ -146,9 +147,40 @@ impl Args {
     }
 }
 
+impl App {
+    /// The graphics are there: the session begins.
+    fn graphics_made(&mut self, (gpu, rt, gi): (Gpu, rt::Rt, gi::Gi), secs: f64) {
+        eprintln!("[technoape] graphics ready in {secs:.1} s");
+        let play = self.onscreen && self.run == "play";
+        if play {
+            let _ = gpu.window.set_cursor_grab(CursorGrabMode::Confined).or_else(|_| gpu.window.set_cursor_grab(CursorGrabMode::Locked));
+            gpu.window.set_cursor_visible(false);
+        }
+        self.gpu = Some(gpu);
+        self.rt = Some(rt);
+        self.gi = Some(gi);
+        self.start = Instant::now();
+        self.last_frame = Instant::now();
+        // (the mouse moved over the loading screen turns no head)
+        self.mouse = Default::default();
+        hud::set_contrast(self.settings.on(S::Contrast));
+        if play && (self.settings.on(S::Vsync) || self.settings.on(S::LowLatency)) {
+            self.apply_present();
+        }
+        if self.home() == Menu::Title {
+            self.set_menu(Some(Menu::Title));
+        }
+        // (dragged to another size meanwhile)
+        if play {
+            let size = self.gpu.as_ref().unwrap().window.inner_size();
+            self.resize(size.width, size.height);
+        }
+    }
+}
+
 impl ApplicationHandler for App {
     fn resumed(&mut self, el: &ActiveEventLoop) {
-        if self.gpu.is_some() {
+        if self.gpu.is_some() || self.making.is_some() {
             return;
         }
         let onscreen = self.args.get("onscreen", 0) == 1;
@@ -187,32 +219,34 @@ impl ApplicationHandler for App {
             }
             None => Arc::new(el.create_window(attrs).unwrap()),
         };
-        if self.run == "play" && onscreen {
-            let _ = window.set_cursor_grab(CursorGrabMode::Confined).or_else(|_| window.set_cursor_grab(CursorGrabMode::Locked));
-            window.set_cursor_visible(false);
-        }
         let cap: u32 = self.args.get("quad_cap_m", QUAD_CAP_M) * 1_000_000;
+        // played on screen, beside the window: a first start after an update makes every pipeline anew, for minutes
+        // (boot=1 does this off-screen too, to check it; measured runs wait for it here)
+        if play || self.run == "play" && self.args.get("boot", 0) == 1 {
+            // (the window of a world left has the pointer held; Quit needs it)
+            let _ = window.set_cursor_grab(CursorGrabMode::None);
+            window.set_cursor_visible(true);
+            self.making = Some(boot::Making::start(window, self.args.clone(), cap));
+            return;
+        }
         let t = Instant::now();
-        let (gpu, rt, gi) = Gpu::new(window, &self.args, cap);
-        // (a first start after an update makes every pipeline anew)
-        eprintln!("[technoape] graphics ready in {:.1} s", t.elapsed().as_secs_f64());
-        self.gpu = Some(gpu);
-        self.rt = Some(rt);
-        self.gi = Some(gi);
-        self.start = Instant::now();
-        self.last_frame = Instant::now();
-        hud::set_contrast(self.settings.on(S::Contrast));
-        if play && (self.settings.on(S::Vsync) || self.settings.on(S::LowLatency)) {
-            self.apply_present();
-        }
-        if self.home() == Menu::Title {
-            self.set_menu(Some(Menu::Title));
-        }
+        let surface = Gpu::surface(&window);
+        let made = Gpu::new(window, surface, &self.args, cap);
+        self.graphics_made(made, t.elapsed().as_secs_f64());
     }
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, ev: WindowEvent) {
         // Windows' modal move and size loop sends events but no about_to_wait: a held title bar is no freeze
         if let Some(b) = &self.beat {
             b.beat();
+        }
+        if let Some(m) = &mut self.making {
+            if let WindowEvent::Focused(f) = ev {
+                self.focused = f;
+            }
+            if m.event(&ev) {
+                el.exit();
+            }
+            return;
         }
         // any key or click ends the splash, and does nothing else; one made while the game still started (Windows hands
         // it over at the first frames) ends nothing. An update's loading screen stands before the splash, its Quit live
@@ -485,6 +519,17 @@ impl ApplicationHandler for App {
         if self.gpu.is_none() {
             // a later session on the same event loop may not be resumed again: it starts here
             self.resumed(el);
+            if let Some(m) = &mut self.making {
+                if let Some(b) = &self.beat {
+                    b.beat();
+                }
+                if !m.done() {
+                    m.draw();
+                    return;
+                }
+                let (made, secs) = self.making.take().unwrap().take();
+                self.graphics_made(made, secs);
+            }
             if self.gpu.is_none() {
                 return;
             }
@@ -1470,6 +1515,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         prebake_tried: None,
         view: None,
         carried: window,
+        making: None,
         load_peak: (0, 0.0),
         body_loads: Default::default(),
     };
@@ -1484,6 +1530,11 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     if let Some((stop, thread)) = local_server {
         stop.store(true, std::sync::atomic::Ordering::Relaxed);
         let _ = thread.join();
+    }
+    // closed while the graphics were being made: no waiting out the driver's minutes
+    if app.making.is_some() {
+        drop(app);
+        sys::leave();
     }
     // A world picked or back to title: the next session starts once the old save is written; the old GPU goes first.
     let next = app.next.take()?;

@@ -1051,6 +1051,41 @@ pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32) -> [f32; 4] {
     q
 }
 
+/// The loading screen while the graphics card's programs are made (`boot::Making`), `done` of `parts` after `secs`; the Quit button's box. After
+/// an update that takes minutes, the sea's part nearly all of them: the bar goes by the clock (`prepared`), a light runs along it, and
+/// after 5 s it says why.
+pub fn preparing(p: &mut Paint, done: u32, parts: u32, secs: f32) -> [f32; 4] {
+    let s = secs as u32;
+    let q = loading(p, "Preparing the graphics", &format!("{}:{:02}  {done} of {parts} parts", s / 60, s % 60), prepared(secs));
+    let (bw, y) = ((p.w * 0.5).min(720.0), p.h * 0.55);
+    let (x, w) = ((p.w - bw) / 2.0, bw * 0.12);
+    p.rect(x + (bw - w) * (0.5 - 0.5 * (secs * 1.6).cos()), y, w, 14.0, [1.0, 1.0, 1.0, 0.28], 0);
+    if secs >= 5.0 {
+        for (k, l) in PREPARING.iter().enumerate() {
+            p.text_px((p.w - l.len() as f32 * ADV * PX) / 2.0, q[1] + q[3] + 28.0 + k as f32 * (LINE + 6.0), l, [0.85, 0.9, 0.95, 1.0], PX);
+        }
+    }
+    q
+}
+
+/// How far the graphics are after `secs`, by a first start on the developer's PC (106 s, 2026-12-25): the parts are made side by side, and
+/// all but two are done by 40 s, so counting them would stand still for the last minute. A slower PC goes on ever slower over the last tenth.
+fn prepared(secs: f32) -> f32 {
+    const WHOLE_S: f32 = 106.0;
+    let over = (secs / WHOLE_S - 1.0).max(0.0);
+    0.9 * (secs / WHOLE_S).min(1.0) + 0.09 * (1.0 - (-over * 1.5).exp())
+}
+
+/// The bar of a long first start always goes on, and never says it is done.
+#[test]
+fn the_bar_of_the_graphics_never_stands_still() {
+    let f: Vec<f32> = (0..=40).map(|k| prepared(k as f32 * 10.0)).collect();
+    assert!(f[0] == 0.0 && f.windows(2).all(|w| w[1] > w[0]) && f[40] < 1.0, "{f:?}");
+}
+
+/// Why `preparing` takes long, said once it does.
+const PREPARING: [&str; 2] = ["The first start after an update can take a few minutes.", "After that, the game starts in seconds."];
+
 /// The start-up splash's lines under the logo: the technology the game is built with. NVIDIA's licence wants DLSS named on
 /// a game's splash screen; its logo needs NVIDIA's written approval first, so words only, and only in a build with DLSS.
 pub fn splash_lines(dlss: bool) -> Vec<&'static str> {

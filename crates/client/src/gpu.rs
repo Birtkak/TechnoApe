@@ -1602,9 +1602,31 @@ impl PipeCache {
 /// The wind sea's texture a side: the largest planet's cells a face edge (12288 / `waves::CELL`).
 pub(crate) const WAVES_TEX: u32 = 12288 / engine::waves::CELL as u32;
 
-/// What each of `jobs` makes, each on a thread of its own.
+/// What each of `jobs` makes, each on a thread of its own and a `part` of the start.
 pub(crate) fn side_by_side<T: Send, const N: usize>(jobs: [&(dyn Fn() -> T + Sync); N]) -> [T; N] {
-    std::thread::scope(|s| jobs.map(|f| s.spawn(f)).map(|h| h.join().expect("a job's thread")))
+    let mut k = 0;
+    let named = jobs.map(|f| {
+        k += 1;
+        (k, f)
+    });
+    std::thread::scope(|s| named.map(|(k, f)| s.spawn(move || part(&format!("pipeline {k}"), f))).map(|h| h.join().expect("a job's thread")))
+}
+
+/// The parts `Gpu::new` makes that may take long, done and in all (0 until they begin), for the loading screen (`boot::Making`).
+pub(crate) static PARTS: [std::sync::atomic::AtomicU32; 2] = [const { std::sync::atomic::AtomicU32::new(0) }; 2];
+/// The pipelines made side by side, and those made after them in a row (`Gpu::new`).
+const SIDE_BY_SIDE: u32 = 23;
+const IN_A_ROW: u32 = 5;
+
+/// What `f` makes, one of `PARTS`; a line in the log where it takes over 2 s (a first start after an update).
+fn part<T>(name: &str, f: impl FnOnce() -> T) -> T {
+    let t = std::time::Instant::now();
+    let made = f();
+    PARTS[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if t.elapsed().as_secs() >= 2 {
+        eprintln!("[technoape] graphics: {name} took {:.1} s", t.elapsed().as_secs_f64());
+    }
+    made
 }
 
 /// The painted faces' 16 x 16 layers (`textures::LAYERS`, 16 MB); a block past them keeps its pattern.
@@ -2115,13 +2137,19 @@ fn refl_share(src: &str, mode: u32, subgroups: bool) -> String {
 }
 
 impl Gpu {
-    /// The GPU, and the traced terrain bound to it. Vulkan only: wgpu's ray queries are there (ADR 0022).
-    pub(crate) fn new(window: Arc<Window>, a: &Args, cap: u32) -> (Gpu, rt::Rt, gi::Gi) {
+    /// Where the GPU draws. Made on the window's own thread: Windows' handle is given only there.
+    pub(crate) fn surface(window: &Arc<Window>) -> (wgpu::Instance, wgpu::Surface<'static>) {
         let mut idesc = wgpu::InstanceDescriptor::new_without_display_handle();
         idesc.backends = wgpu::Backends::VULKAN;
         idesc.flags = wgpu::InstanceFlags::empty();
         let instance = crate::dlss::instance(idesc);
         let surface = instance.create_surface(window.clone()).unwrap();
+        (instance, surface)
+    }
+
+    /// The GPU, and the traced terrain bound to it, for `surface`'s two; on any thread. Vulkan only: wgpu's ray queries are there
+    /// (ADR 0022).
+    pub(crate) fn new(window: Arc<Window>, (instance, surface): (wgpu::Instance, wgpu::Surface<'static>), a: &Args, cap: u32) -> (Gpu, rt::Rt, gi::Gi) {
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             compatible_surface: Some(&surface),
@@ -2201,7 +2229,6 @@ impl Gpu {
             view_formats: vec![],
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
-        surface.configure(&device, &config);
         let mailbox = caps.present_modes.contains(&wgpu::PresentMode::Mailbox);
         let buf = |label, size: u64, usage| {
             device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage, mapped_at_creation: false })
@@ -2692,9 +2719,12 @@ impl Gpu {
         let maker = crate::maker::Maker::new(&device);
         // the pipelines all at once: one by one a first start (no cache, or a shader changed) compiled for 142 s, 51 of
         // them the water's
+        for (n, to) in PARTS.iter().zip([0, SIDE_BY_SIDE + 2 + IN_A_ROW]) {
+            n.store(to, std::sync::atomic::Ordering::Relaxed);
+        }
         let ([pipeline, shade_pipeline, sky_pipeline, fx_pipeline, land_depth_pipeline, land_lit_pipeline, cut_depth_pipeline, cut_lit_pipeline, fluff_depth_pipeline, fluff_lit_pipeline, still_depth_pipeline, still_pipeline, model_depth_pipeline, model_pipeline, land_request_pipeline, model_pipeline_one, sea_pipeline, opaque_pipeline, glass_pipeline, ghost_cubes_depth, ghost_cubes_lit, ghost_models_depth, ghost_models_lit], mut gi, tl_pipeline) = std::thread::scope(|s| {
             let gi = s.spawn(|| {
-                gi::Gi::new(
+                part("the bounced light", || gi::Gi::new(
                     &maker,
                     &shader,
                     [
@@ -2724,30 +2754,32 @@ impl Gpu {
                     sh(),
                     pc,
                     &bgl,
-                )
+                ))
             });
-            let tl = s.spawn(tl_pipeline);
-            (side_by_side([&pipeline, &shade_pipeline, &sky_pipeline, &fx_pipeline, &land_depth_pipeline, &land_lit_pipeline, &cut_depth_pipeline, &cut_lit_pipeline, &fluff_depth_pipeline, &fluff_lit_pipeline, &still_depth_pipeline, &still_pipeline, &model_depth_pipeline, &model_pipeline, &land_request_pipeline, &model_pipeline_one, &sea_pipeline, &opaque_pipeline, &glass_pipeline, &ghost_cubes_depth, &ghost_cubes_lit, &ghost_models_depth, &ghost_models_lit]), gi.join().expect("the bounce's pipelines"), tl.join().expect("the light texels' pipeline"))
+            let tl = s.spawn(|| part("the light texels", tl_pipeline));
+            (side_by_side::<_, { SIDE_BY_SIDE as usize }>([&pipeline, &shade_pipeline, &sky_pipeline, &fx_pipeline, &land_depth_pipeline, &land_lit_pipeline, &cut_depth_pipeline, &cut_lit_pipeline, &fluff_depth_pipeline, &fluff_lit_pipeline, &still_depth_pipeline, &still_pipeline, &model_depth_pipeline, &model_pipeline, &land_request_pipeline, &model_pipeline_one, &sea_pipeline, &opaque_pipeline, &glass_pipeline, &ghost_cubes_depth, &ghost_cubes_lit, &ghost_models_depth, &ghost_models_lit]), gi.join().expect("the bounce's pipelines"), tl.join().expect("the light texels' pipeline"))
         });
         // (after the sea's: the same fragment shader, from the cache)
-        let water_pipeline = liquid("vs_water", "fs_water", None, false, GreaterEqual);
-        let rocks = crate::rocks::RocksGpu::new(&device, &queue, pc);
-        let up = crate::upscale::Upscale::new(&maker, format, pc);
+        let water_pipeline = part("the water", || liquid("vs_water", "fs_water", None, false, GreaterEqual));
+        let rocks = part("the rocks", || crate::rocks::RocksGpu::new(&device, &queue, pc));
+        let up = part("the upscale", || crate::upscale::Upscale::new(&maker, format, pc));
         let fsr = Default::default();
         let dlss = crate::dlss::Kept::new(&adapter);
         gi.set_rebuild(&maker, &queue, &depth, up.as_ref(), &fsr, &dlss, pc);
-        let sk_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        let sk_pipeline = part("the shadows", || device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("sk_trace"),
             layout: Some(&layout),
             module: &shader,
             entry_point: Some("sk_trace"),
             compilation_options: Default::default(),
             cache: pc,
-        });
-        let sea_cull = crate::sea_cull::SeaCull::new(&device, &shader, &bgl, pc, &indirect, &depth);
+        }));
+        let sea_cull = part("the hidden sea", || crate::sea_cull::SeaCull::new(&device, &shader, &bgl, pc, &indirect, &depth));
         if let Some(p) = &pipes {
             p.save();
         }
+        // (last: until then the window shows what `boot::Making` paints on it)
+        surface.configure(&device, &config);
         let gpu = Gpu {
             fsr,
             dlss,
