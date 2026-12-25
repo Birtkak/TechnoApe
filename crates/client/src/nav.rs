@@ -338,15 +338,15 @@ pub fn space_line(w: &engine::world::World, p: DVec3) -> Option<String> {
     }
 }
 
-/// The compass's season (2026-11-28): early, mid or late in its third of the quarter, in the season's colour (spring
+/// The compass's season (2026-11-28; the one plants, looks and cold go by, `sky::season_told`): early, mid or late in its third of the quarter, in the season's colour (spring
 /// green, summer gold, autumn orange, winter ice); near the equator, where `season_at` gives none, "Tropics".
 pub fn season_tag(up: DVec3, t: f64, year: f64) -> (String, [f32; 3]) {
     let (q, s) = engine::sky::season_at(up, t, year);
     if s <= 0.0 {
         return ("Tropics, no seasons".into(), [0.55, 0.88, 0.78]);
     }
-    let k = q as usize % 4;
-    let part = ["Early", "Mid", "Late"][((q.fract() * 3.0) as usize).min(2)];
+    let (k, through) = engine::sky::season_told(q);
+    let part = ["Early", "Mid", "Late"][((through * 3.0) as usize).min(2)];
     let colour = [[0.55, 0.92, 0.45], [1.0, 0.84, 0.35], [0.96, 0.58, 0.26], [0.68, 0.86, 1.0]][k];
     (format!("{part} {}", engine::sky::SEASONS[k]), colour)
 }
@@ -461,9 +461,9 @@ mod tests {
         assert_eq!(engine::sky::season_name(DVec3::Z, 1.0, s.year), "spring");
         assert_eq!(engine::sky::season_name(DVec3::X, 1.0, s.year), "no season", "the equator has none");
         // the compass's words: the season's third, and the tropics said as such
-        assert_eq!(season_tag(DVec3::Z, 1.0, s.year).0, "Early spring");
-        assert_eq!(season_tag(DVec3::Z, s.year * 0.12, s.year).0, "Mid spring");
-        assert_eq!(season_tag(-DVec3::Z, s.year * 0.2, s.year).0, "Late autumn", "the south half a year on");
+        assert_eq!(season_tag(DVec3::Z, 1.0, s.year).0, "Mid spring", "spring's looks and plants are fullest");
+        assert_eq!(season_tag(DVec3::Z, s.year * 0.12, s.year).0, "Late spring");
+        assert_eq!(season_tag(-DVec3::Z, s.year * 0.2, s.year).0, "Early winter", "the south half a year on: its bushes are bare");
         assert_eq!(season_tag(DVec3::X, 1.0, s.year).0, "Tropics, no seasons");
         // cold is blue, warm gold, hot red, and between them it runs smoothly
         let (cold, hot) = (temp_colour(-30.0), temp_colour(50.0));

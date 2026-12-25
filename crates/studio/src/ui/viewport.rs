@@ -624,7 +624,7 @@ impl Viewport {
                 ui.label(RichText::new("Year").small());
                 ui.spacing_mut().slider_width = slider;
                 let r = ui.add(egui::Slider::new(&mut self.day, 0.0..=53.0).step_by(1.0).custom_formatter(|d, _| season_name(d)));
-                look::tip(r, "The day of the year: a season is 13.5 days, spring from day 0 (the northern spring equinox); living blocks take the season's look", "");
+                look::tip(r, "The day of the year: a season is 13.5 days, day 0 the middle of spring (the northern spring equinox); living blocks take the season's look", "");
             });
             for (k, (_, name, help)) in LATS.iter().enumerate() {
                 if look::tip(look::chip(ui, self.lat == k, name), help, "").clicked() {
@@ -691,14 +691,14 @@ pub const LATS: [(&str, &str, &str); 3] = [
     ("south", "South", "The seasons as in the southern mid latitudes: half a year from the north's"),
 ];
 
-/// Day of the year nearest a season's start (ADR 0061): spring 0, summer 14, autumn 27, winter 41.
+/// Day of the year nearest a season's middle (ADR 0061): spring 0, summer 14, autumn 27, winter 41.
 pub fn season_day(k: usize) -> f32 {
     (k as f64 * engine::sky::YEAR / 4.0 / engine::sky::DAY).round() as f32
 }
 
-/// "day 20, summer": the year slider's label, the north's season.
+/// "day 20, summer": the year slider's label, the north's season as the game tells it.
 fn season_name(day: f64) -> String {
-    let k = ((day * engine::sky::DAY / (engine::sky::YEAR / 4.0)).floor() as usize).min(3);
+    let k = engine::sky::season_told(day * engine::sky::DAY / (engine::sky::YEAR / 4.0)).0;
     format!("day {}, {}", day as u32, engine::blocks::SEASONS[k])
 }
 
@@ -717,14 +717,14 @@ fn game_time(hour: f64, up: glam::DVec3) -> f64 {
 mod season_tests {
     use super::*;
     // a season's day shows that season's look in the north at any hour, within a tenth of the way to the next
-    // (sky.rs `season_at`: a year's phase in quarter turns, the season's start at a whole one)
+    // (sky.rs `season_at`: a year's phase in quarter turns, the season's middle at a whole one)
     #[test]
     fn a_seasons_day_shows_its_look() {
         for k in 0..4 {
             for hour in [0.0, 12.0, 23.99] {
                 let t = game_time(hour, STAND) + season_day(k) as f64 * engine::sky::DAY;
                 let off = (engine::sky::season_at(glam::DVec3::Z, t, engine::sky::YEAR).0 - k as f64 + 2.0).rem_euclid(4.0) - 2.0;
-                assert!(off.abs() < 0.12, "season {k} at {hour}: {off} off its start");
+                assert!(off.abs() < 0.12, "season {k} at {hour}: {off} off its middle");
             }
             assert!(season_name(season_day(k) as f64).ends_with(engine::blocks::SEASONS[k]));
         }

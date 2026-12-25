@@ -227,22 +227,30 @@ pub fn season(name: &str) -> Option<u32> {
 }
 pub const SEASONS: [&str; 4] = ["spring", "summer", "autumn", "winter"];
 
-/// The season's name where the home's body-frame up is `up` at world time t (`season_at`'s quarter); "no season"
+/// The season (`SEASONS`) a player is told of at `season_at`'s phase, and how far through it, 0..1: its middle is the phase that looks, plants
+/// and crops are its own at (`clutter::season`), and near which the land is warmest or coldest (`season_lag`: 4 % of a season on inland ground,
+/// up to two thirds of one by the sea).
+pub fn season_told(phase: f64) -> (usize, f64) {
+    let q = (phase + 0.5).rem_euclid(4.0);
+    (q as usize % 4, q.fract())
+}
+
+/// The season's name where the home's body-frame up is `up` at world time t (`season_told`); "no season"
 /// within 10 degrees of the equator, where `season_at` gives none.
 pub fn season_name(up: DVec3, t: f64, year: f64) -> &'static str {
     match season_at(up, t, year) {
         (_, s) if s <= 0.0 => "no season",
-        (q, _) => SEASONS[q as usize % 4],
+        (q, _) => SEASONS[season_told(q).0],
     }
 }
 
-/// The first world time from `t` on, whole days later so the clock shows the same hour, nearest the start of
+/// The first world time from `t` on, whole days later so the clock shows the same hour, nearest the middle of
 /// season `q` (`season`) of a `year` (`Sky::year`): within half a day of it, as a year is not a whole number of
 /// quarter days.
 pub fn next_season(t: f64, q: u32, year: f64) -> f64 {
     let ahead = (q as f64 / 4.0 * year - t).rem_euclid(year);
     let days = (ahead / DAY).round();
-    // a round up to a whole year: the season's start is under half a day behind, so stay
+    // a round up to a whole year: the season's middle is under half a day behind, so stay
     t + if days * DAY >= year { 0.0 } else { days * DAY }
 }
 
@@ -722,11 +730,16 @@ mod tests {
         }
         let mid = season_at(at(22.0), 0.0, YEAR).1;
         assert!(mid > 0.2 && mid < 0.8, "between, a part: {mid}");
-        // `/time set <season>` lands on that season's pure look: within half a day of its start
+        // `/time set <season>` lands on that season's pure look: within half a day of its middle
         for q in 0..4 {
             let p = season_at(at(50.0), next_season(100.0, q, YEAR), YEAR).0;
             let off = (p - q as f64 + 2.0).rem_euclid(4.0) - 2.0;
             assert!(off.abs() <= 0.5 * DAY / (YEAR / 4.0) + 1e-9, "season {q}: phase {p}");
+        }
+        // the name told is the season the wild plants and the crops go by, all year round, north and south
+        for (lat, k) in [50.0, -50.0].into_iter().flat_map(|l| (0..160).map(move |k| (l, k))) {
+            let t = (k as f64 + 0.5) * YEAR / 160.0;
+            assert_eq!(season_name(at(lat), t, YEAR), SEASONS[crate::clutter::season(at(lat), t, YEAR) as usize], "{lat} at {t}");
         }
     }
 
