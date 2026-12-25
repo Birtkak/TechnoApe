@@ -287,7 +287,7 @@ Claude's choice, for the developer to judge in the game.
   The wind's waves are kept off their surface (`water::CAVE`), but not yet off one woken by a dig near a coast.
 - Not done: a lake across a face's seam, drips that fall and sound, life in the lakes, underground rivers.
 
-## The other worlds' caves ([draft], 2026-12-24)
+## The other worlds' caves (ADR 0667, 2026-12-24)
 The developer: "make all moons and planets also get their relevant atmospheres, tectonics ... and caves, lava tubes etc..", and "half the
 fun of this game will be exploring new worlds and enjoying the alien looks". Which world gets what is Claude's choice, for the developer
 to judge in the game.
@@ -313,12 +313,12 @@ to judge in the game.
   -> 2.26 s (generation 3), on the server and every client; chunk jobs 403 -> 478 us from the flow noise
   (`docs/perf-debt.md` rows). [0159, 0160, 0161]
 
-### Each ice moon's caves in a hue of their own ([draft], 2026-12-25)
+### Each ice moon's caves in a hue of their own (ADR 0694, 2026-12-25)
 All 22 ice worlds' caves glowed the same blue. A row's `glow` in `data/bodies.toml` is the hue its glowing ice and its light take
 (`bodies::tinted`, and `world_hue` in shader_models.wgsl, line for line): as bright and as far from white as painted. Drawing only, so it shows in
 every world there is. A test holds the hues apart. The block a player takes home and sets down is blue as before.
 
-### No roof hangs in the air ([draft], 2026-12-25)
+### No roof hangs in the air (ADR 0695, 2026-12-25)
 Where a tube's roof had fallen in all round a piece of it, the piece hung in the air (415 of 5,253 caves of one system). From generation 42
 (`world::KIND_START`) `hollows::fallen` opens such a piece to the sky: roof joined side by side to neither standing rock nor a roof that is. A
 column that may not be opened stands whole. In the same generation a formation (ice spire, boulder, arch) puts its foot at the lowest ground

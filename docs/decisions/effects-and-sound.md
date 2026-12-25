@@ -143,7 +143,7 @@ Sounds and Effects pages and sound import. What holds today. Numbers in brackets
 - shortcuts in the code: a sound's place is fixed against the head when it starts (moving sources need an update
   message); WAV only; a card that does not take floats stays silent [0032].
 
-## The mix: what turns what down (`crates/client/src/audio.rs`, `tools/soundcheck`)
+## The mix: what turns what down (`crates/client/src/audio.rs`, `tools/soundcheck`) (ADR 0677)
 2026-12-24 [draft]. Asked by the developer (sounds that fit together, big moments that stand out); the numbers are
 Claude's, measured, and not yet judged by ear.
 - **Measured first.** `tools/soundcheck` plays scenes through the game's own mixer and says how loud each row is (LUFS)

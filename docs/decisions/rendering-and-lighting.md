@@ -826,7 +826,7 @@ land's pixel shader (switching rays off saves 7.3 ms, skipping them 2).
 ### Metal mirrors less than half as strongly (ADR 0637, 2026-12-23)
 The developer's call (report 2026-12-23_19-46-12): `METAL_MIRRORS` 0.45 scales every block's `metal` where the shader mirrors.
 
-### Machines carry one signal light, and lamps are seen from afar [draft, 2026-12-24]
+### Machines carry one signal light, and lamps are seen from afar (ADR 0673, 2026-12-24)
 Every machine that makes, digs or generates has one signal light on its highest level top (a machine of many blocks: a larger one on the middle of its roof):
 **green and still = works, amber and breathing = waits** (nothing to do, output full, held by a switch, no sun), **red with two short blinks = stuck**
 (`engine::factory::Why::sign`). Colour is never the only sign: each has its own beat. Open fires, lamps and heaters carry none. The server asks a twentieth of the
@@ -841,7 +841,7 @@ Alternatives rejected: a painted lamp in each model (cubes and multiblocks have 
 their number near the camera).
 Cost on the dev PC in the biggest factory: nothing measurable (docs/perf-debt.md). Open: machines aboard ships show no light yet.
 
-### Nights without air are starlit ([draft], 2026-12-25)
+### Nights without air are starlit (ADR 0693, 2026-12-25)
 The developer: "Also improve all outdated of unclear look in the game". On a world without air a night's ground was drawn at 1 to 6 of 255: one
 could not see where one walked. Drawing only, no ground changes.
 - `STAR_AMB` (shader_light.wgsl, and frame/airs.rs for the flat fill when bounced light is off) is the stars' light on open ground, for the

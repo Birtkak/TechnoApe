@@ -163,7 +163,7 @@ The developer's call: "also make jupiter a real atmosphere now too". Every numbe
   deep blue on Neptune, 2026-12-24); from some 350 C the gas glows itself. The top deck wears the band's colour it is in.
 - **Not built:** anything to harvest or to stand on in the clouds. (Its floor and what is under the clouds: the next entry.)
 
-### Under the clouds of a gas planet lie seas without a surface, rain, metal and black ice ([draft], 2026-12-24)
+### Under the clouds of a gas planet lie seas without a surface, rain, metal and black ice (ADR 0672, 2026-12-24)
 The developer's call: "make atmospheric layers and liquid/solid states deeper down trough pressure like irl be there and look mighty pretty. half the
 fun of this game will be exploring new worlds and enjoying the alien looks". Every layer, number and look is Claude's, to be judged in play.
 - **`[[body.deep.layer]]` and `[body.deep.bed]`** (engine `deep.rs`): up to three layers under the decks and what nothing sinks through under
@@ -212,7 +212,7 @@ choice, to be judged in play. No save or protocol change; the moons' maps are ne
 - **Not built:** ruins or crashed probes (the developer: "not yet since its all kinda lore depedent"), life, the sea under
   Enceladus's ice, the small moons.
 
-### Titan's waves, floods, ice volcanoes and works [draft, 2026-12-24]
+### Titan's waves, floods, ice volcanoes and works (ADR 0697, 2026-12-24)
 The developer's call: a boat, slow giant waves and islands, storms that flood the river valleys "so you choose carefully where you build", ice
 volcanoes that spit slush, a plastics and fuel factory for a whole fleet; Titan stays optional. The numbers are taste defaults, to be judged in
 play. Nothing new is saved or sent but the block ids (3704 to 3707) and the boat's item: all of it is worked out from the map and the clock,
@@ -842,7 +842,7 @@ satellite on a stable orbit may be worked out by a formula instead of simulated.
   player-and-feel.md, "Mission control is a view of the map".) The planned orbit is a satellite of id 0.
 - The station stays on its orbit over one place: it is a build in the world's own frame.
 
-### Trips go by way of orbits, by themselves and by hand [draft, 2026-12-24]
+### Trips go by way of orbits, by themselves and by hand (ADR 0680, 2026-12-24)
 
 The developer's calls (2026-12-24): the autopilot takes sideways speed as it lifts off, orbits until the right place, burns towards its goal, is caught in the
 goal's orbit and lands; and by hand that same way is the cheapest: "realistic astrophysics combined with easy/fun gameplay". The rest is Claude's, to be judged:
@@ -946,7 +946,7 @@ the hundreds of nameless rocks stay out. The rest here is Claude's too, for the 
 - **A new row's `size` halves often** (2026-12-24): its chunks a face edge have an odd part of at most 19 under the 8 km Terra (`every_body_tiles_into_few_roots`).
   Io at 110 chunks (twice 55) was half a million slots, walked in 100 ms every frame; at 112 she takes 0.2 ms. Thirteen sizes moved by up to 7 % for it.
 
-### The plain moons have ground and landmarks of their own ([draft], 2026-12-24)
+### The plain moons have ground and landmarks of their own (ADR 0666, 2026-12-24)
 
 The developer: "half the fun of this game will be exploring new worlds and enjoying the alien looks". World generation 40 (`world::LANDMARKS`); worlds of
 generation 39 and before keep every block. What each world shows is Claude's choice, after what is known of the real one, for the developer to judge.
@@ -1030,7 +1030,7 @@ cockpit" and "cant really fly since i cant controll yaw and pitch. Add some opti
 - The computer takes the ship back under 60 m and when two seconds later it could not stop it before the ground any more. So this amends ADR 0614's "the computer
   always keeps it upright": by hand it does not. *Dropped: letting a pilot crash by hand.* Out of propellant it still does.
 
-### Things to do on a long flight [draft, 2026-12-24]
+### Things to do on a long flight (ADR 0674, 2026-12-24)
 
 The developer, 2026-12-24: "For now we don't really got anything to do while in flight wich is boring"; of five ideas they chose trouble aboard to repair, life aboard (a garden, a
 large window, a telescope that maps the ores ahead) and pods that skip the wait. Not chosen: stops along the way, mining from the ship.
@@ -1069,7 +1069,7 @@ weakpoitns". The rest is a taste default, chosen in the developer's absence:
 - Doors and beds at a break come out whole, as items. Pieces slide at 20 m/s at the most, and a large one's contact points are thinned to about 240 for the server's sake.
 - Those aboard are hurt by the knock as before and thrown clear of the wreck. An airship does not break: its bag gives way.
 
-### A ship burns as it comes in, its engines flame only when they burn, and a huge ship breaks up [[draft], 2026-12-24]
+### A ship burns as it comes in, its engines flame only when they burn, and a huge ship breaks up (ADR 0681, 2026-12-24)
 
 The developer, 2026-12-24, to a list with both ("ships glow entering air", "true engine flames and huge ships that break"): "ALL OF THEM. great suggestions". The numbers are taste defaults, not judged yet:
 
@@ -1086,7 +1086,7 @@ The developer, 2026-12-24, to a list with both ("ships glow entering air", "true
   With propellant, or while someone aboard is out of the game, the air's end bears it as before.
   This amends the huge ships' orbits: "the air's end is a floor, a huge ship never crashes" holds only with fuel.
 
-### Engine fire is a jet of gas, and the ready-made ships have fins, plates and tiles [[draft], 2026-12-24]
+### Engine fire is a jet of gas, and the ready-made ships have fins, plates and tiles (ADR 0682, 2026-12-24)
 
 The developer, 2026-12-24, on the film of a trip to Luna: "Make ships look nicer and the fire from the engine too". The looks are taste defaults, not judged yet:
 
@@ -1096,7 +1096,7 @@ The developer, 2026-12-24, on the film of a trip to Luna: "Make ships look nicer
 - **Hull skins** are painted by `tools/ship-paint.py`: plates with seams and soot, heat shield tiles, a nose with an orange stripe and a tiled tip. No new blocks.
 - **The first and the large ready-made ship stand on three fins** of plain hull blocks, none on the ladder's side; they weigh a little and do nothing else.
 
-### A ship hovers when its autopilot is switched off low down [[draft], 2026-12-25]
+### A ship hovers when its autopilot is switched off low down (ADR 0683, 2026-12-25)
 
 The developer, 2026-12-25, asked whether a ship should hover instead of fall then: yes. Taken in hand (Y) under `ship::LOW` the computer still holds it up until its pilot first turns it, burns or picks a hold.
 A ship that hovers with the keys let go lands once its fuel only covers coming down and 3 s more (`ship::sink`), and says so. Not in creative, whose tanks stay full.
@@ -1165,7 +1165,7 @@ at 130 to 190 m) and never holds one down. All numbers are taste defaults.
 Open: the jets push apes and animals, not ships, dropped items or things in flight, and a lid built over a mouth does not stop one. The gas is
 drawn, as Saturn's ice jets are, from the same list (`plume.wgsl`).
 
-### A geyser throws all that stands in it, and what falls from the sky is seen ([draft], 2026-12-24)
+### A geyser throws all that stands in it, and what falls from the sky is seen (ADR 0698, 2026-12-24)
 The developer said yes to both: geysers that throw you and your things away, and pods from the elevator you can watch. The numbers are taste
 defaults, none judged in play.
 - **One rule for every geyser** (`Jet::flow`, on every world with a line in `geysers::of_map`: Triton and Enceladus today): the gas goes up its
@@ -1188,7 +1188,7 @@ truth so it can be seen. Neptune: deep blue, a dark spot at 20 degrees south, th
 (`[body.deep]`): 1 bar at -197 and -201 C at the cloud tops, Neptune's equator blowing at 400 m/s, the fastest wind there is. Trips: Neptune 30 minutes by fusion and
 12 by antimatter (the developer's); Uranus 25 and 10 (a guess); a moon takes as long as its planet.
 
-### Every world turns, quakes and glows as the real one does ([draft], 2026-12-24)
+### Every world turns, quakes and glows as the real one does (ADR 0669, 2026-12-24)
 
 The developer, 2026-12-24: "make all moons and planets also get their relevant atmospheres, tectonics actions, magnetic field, rotation etc".
 Damage stays where the map marks it from the start (their rule for Venus). The numbers are defaults to be judged.
@@ -1215,7 +1215,7 @@ Damage stays where the map marks it from the start (their rule for Venus). The n
 - **Rejected:** quakes that damage what is built (the marks could not cover a whole world), and tides (the developer: none, 0540).
 - **Open taste calls:** how often and how hard each world shakes, the auroras' colours and brightness, how thick Pluto's haze looks.
 
-### Rocks fill the space between the worlds, with places of their own ([draft], 2026-12-24)
+### Rocks fill the space between the worlds, with places of their own (ADR 0675, 2026-12-24)
 The developer's call: real belts of asteroids to fill out space, no names, no exact places, not on the map; mining "maybe, we will see".
 `data/belts.toml` (`engine::belts`) has the asteroid belt, Jupiter's two swarms, the Hildas, the Kuiper belt, and a few strays and centaurs, where
 the real ones are, in worlds that have the body each goes round with (generation 38 has them all). A rock's place, size, shape and turn follow from the world's
@@ -1229,7 +1229,7 @@ Rejected: only real sizes (flashes, seen in the numbers); rocks that travel alon
 Open: a ship that keeps pace with a belt far from any world may see its rocks smear a little while the picture is built up over frames; they cast no
 shadow; the drone and the telescope see them as the eye does.
 
-### Rings are ice and dust, down to the single rock ([draft], 2026-12-24)
+### Rings are ice and dust, down to the single rock (ADR 0676, 2026-12-24)
 The developer: "make rings and dust rings look better". Looks alone, in every world that has the planet: nothing is saved, sent or met.
 - **From afar** (`ring_at`, `gi_rings` in the sky's shader): ringlets in ringlets, each size left out before it is finer than a pixel, so none springs up; the
   real gaps (Colombo, Maxwell, Huygens, Cassini, Encke, Keeler); clean ice warm, thin ice grey; a bright spot straight away from the sun; the planet's

@@ -588,7 +588,7 @@ area shows it, laid four a row in one sheet. The shown creature's painting now g
 (a painted model drew nothing in the Fauna view before). A shot waits 180 s for the game's renderer (the water
 shader took about 100 s to build on 2026-11-27, lane D's to fix). The boar and the deer get a shin under each leg,
 folding at the knee as the ape's do (`knees` in their rows); the hare's 4 px legs stay whole.
-## Items, saplings and the first animals are told apart by their shape
+## Items, saplings and the first animals are told apart by their shape (ADR 0691)
 
 [draft, 2026-12-25] The developer: "improve all outdated or unclear look in the game. We've got enough of a baseline now to compare what's good and
 what not". Of 899 models the blocks, machines, tools, armour and ships held up; the finds, ingots, plates, powders, parts, food, saplings, suits and

@@ -734,7 +734,7 @@ tool"), so the copper bucket is the one bucket. The server's creative pour from 
 stand runs and `run=sim`, its fluid chosen by `/fluid`; what an old save's V bucket held stays booked to its player.
 Replaces: 0217's "Survival's invisible V bucket ... creative's is unchanged"; 0020's bucket key.
 
-### The place button puts nothing down; the build hammer's key is creative's; shift-click feeds a fire logs [draft, 2026-12-25]
+### The place button puts nothing down; the build hammer's key is creative's; shift-click feeds a fire logs (ADR 0699, 2026-12-25)
 The developer's reports of 2026-12-25. The place button no longer lays the thing in hand on the ground ("remove when i right click with
 items it drops them"): Q alone drops. The build hammer (H) is a creative tool: in survival its key hid the hand
 and blocked uses, which looked like a bug that came and went (the journal's key is next to it). A shift-click
@@ -1217,7 +1217,7 @@ beside it (packed among others, in a wall) draws the air at rest of its place, i
 name check): it is electric in reality, its fuel only a stand-in for the electrical energy booked, so it runs on Luna
 until it is wired.
 
-### A factory on every world, brought together for fusion (draft, 2026-12-24)
+### A factory on every world, brought together for fusion (ADR 0700, 2026-12-24)
 The developer's calls: factories on some of the worlds, their end products brought together on the huge ship (or a world of choice) for fusion; one fusion engine about five
 times the 840 raw things it was; the fusion power plant waits for Jupiter's moons too, Lunar Armour stays early; Venus is a shortcut nobody needs; a puzzle and a reward
 for each of the six main worlds (Terra, Luna, Mars, Mercury, Callisto, Ganymede), the rest to see; no shattered planet. What follows is Claude's, all numbers to be played.
@@ -2056,7 +2056,7 @@ conveyor's load of 8 every 2 seconds (0402) and the sorter's look at bodies that
 Alternatives rejected: one list a run (`networks.md`: cheaper for a full line, but every edit splits or joins lists); a shaft of bigger
 stacks (more items a body, still bodies). Open: belts up a slope, underground belts (faster belts: the fast conveyor, draft, 2026-12-24).
 
-### Assemblers are slow and big parts dear [draft, 2026-12-25]
+### Assemblers are slow and big parts dear (ADR 0692, 2026-12-25)
 The developer, asked whether assemblers should be much slower and big parts cost more: yes to both. One industrial assembler made 69 carrier
 rockets a minute, so a factory was nearly all smelters and one assembler was enough for everything.
 - An assembler takes 2 s a filled cell (0.5 before): a full grid 18 s. The industrial one stays four times as fast. By hand stays instant.
@@ -2960,7 +2960,7 @@ second late at the wheel); wheels with a rigid body's contacts (they catch on ev
 Open: rovers, players and animals pass through one another; no harm from a crash; its boxes cast no traced shadow.
 
 ## No longer holds
-- The place button puts a thing that is no block, tool, food or seed down as a pile [0308]: dropped by [draft, 2026-12-25] The place button
+- The place button puts a thing that is no block, tool, food or seed down as a pile [0308]: dropped by 0699, The place button
   puts nothing down.
 - 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0559).
 - 0556's belt that fills or empties a chest it touches by itself: a funnel does (draft, 2026-12-23).
@@ -3135,7 +3135,7 @@ Step 2 of `docs/plans/electric-to-space.md` (blocks 3028-3047). What holds:
 - A silo's things lie in the first of its chest slots, up to 8192 in one stack; the wire and the save hold it as a chest's.
 - The automatic switch is two blocks, closed (a `wire`) and open (no machine), as the knife switch is; it is set with things, one for each stack.
 
-### A switch stops what it is linked to [draft, 2026-12-24]
+### A switch stops what it is linked to (ADR 0665, 2026-12-24)
 The developer: "Simple signals. A machine or belt stops when a chest is full, or a rocket leaves when its cargo is complete." Nothing to program, for one who never met Factorio's
 circuits. What holds:
 - No new block: the automatic switch has a page (`client::signals`) and links, made by right clicking the machines. While it is open, what it is linked to stands still
@@ -3172,7 +3172,7 @@ saved: a load starts its 5 s again. No save, protocol or map version changes.
 - Seen on the PC, 2026-12-23: robots of stations side by side flew as one long box, so each flies in one of six lanes by its number,
   1.5 m apart (`robots::lane`), and is back over the cell at its ends. At night a ghost lights itself, with a blue sheen (`ghost_lit`).
 
-### A faster belt: the fast conveyor [draft, 2026-12-24]
+### A faster belt: the fast conveyor (ADR 0679, 2026-12-24)
 Not the developer's call but Claude's, to be judged: the sweep that upgrades had no better belt to put down.
 - One better belt, not a ladder of three: 4 m/s, 32 items a second on two lanes, twice the conveyor's (taste default). It costs 30 W, a
   conveyor and rubber, steel and a share of a motor each, so it comes with the Electric Age's rubber and pays where a line is full.
@@ -3184,7 +3184,7 @@ Not the developer's call but Claude's, to be judged: the sweep that upgrades had
 Alternatives rejected: a faster conveyor for all (nothing to work towards); a fast sorter and funnel of their own (12 ids, one more thing to
 swap). Open: belts up a slope, underground belts.
 
-### Blueprints: copy, books, ghosts of any block, upgrades [draft, 2026-12-24]
+### Blueprints: copy, books, ghosts of any block, upgrades (ADR 0678, 2026-12-24)
 - The developer, 2026-12-24: "a super nice robust blueprint system like factorio so it's actually useable"; "add the blueprint book"; a
   ghost of a belt also when "there are no belts nearby"; upgrading old belts and machines in one sweep. The rest are taste defaults.
 - **A blueprint is no item.** It is cells with what they are set to (`engine::blueprint`), kept by the client in `blueprints.txt`, for every
@@ -3325,7 +3325,7 @@ A ship too big to land kept 10 km up over a world with air and no air braked it 
 - Over a small moon close to its planet (Phobos) the ring stays lower, as that moon holds nothing further out.
 Rejected: a decaying orbit in thin air (nobody could leave a ship in orbit, which is what the developer chose for them).
 
-### Diving into the gas planets in a craft made stronger ([draft], 2026-12-24)
+### Diving into the gas planets in a craft made stronger (ADR 0671, 2026-12-24)
 The developer chose how a survival player reaches the layers under the gas planets' clouds: "A diving craft you make stronger", Europa's craft with a tougher hull per layer, each from another world's metal,
 Uranus's black ice as the last dive. `engine::depths` (`fly`, `press`), `server::rovers`, `deep::Gift`.
 - **Three more kinds**, each built round the one before: iridium (Callisto) 0.95 million bar, samarium-cobalt magnets with superconducting tape (Mercury, Luna) 2.4 million, diamond every bottom. Nacre
@@ -3340,7 +3340,7 @@ Uranus's black ice as the last dive. `engine::depths` (`fly`, `press`), `server:
 - **Who left the server deep down** sits in the nearest free craft in that planet again when back, or in the one beside it in a sea.
 Rejected: a door for craft in the ship's hull (every ship would need one); the craft lost for good when its rider dies of the ship drifting off (it hangs instead).
 
-### Europa's living sea: craft that dive, vents, and one thing nobody sees ([draft], 2026-12-24)
+### Europa's living sea: craft that dive, vents, and one thing nobody sees (ADR 0670, 2026-12-24)
 The developer asked for more to do on Europa and approved the list: a diving craft and pressure, an underwater base at a hot vent, life on Europa ("the small life you can see quite a lot, and then a huge
 thing hidden in the shadows you never see"), and holes that close. She stays optional; her reward is the strongest hulls. `engine::depths`, `server::europa`, `client::ocean`.
 - **A craft that dives is a rover of another kind** (`rover::KINDS`): the same item, seats, crate, battery, driver's client and save, with its own step. Saves name kinds by item (`CRAFTS_BIT`), so a
@@ -3361,7 +3361,7 @@ thing hidden in the shadows you never see"), and holes that close. She stays opt
 - **Nacre hull** (id 3642, vent turbine 3641): a ship's wall no meteoroid goes through.
 Rejected: a creature the server steps (it would be met, fought and seen, which is what the developer did not want); pressure that wears a hull down for good (repairs far from home, no choice in it).
 
-### Shorter waits, one flying bag, no needed washer ([draft], 2026-12-24)
+### Shorter waits, one flying bag, no needed washer (ADR 0684, 2026-12-24)
 The developer's calls, from a list of what felt slow or double in the game ("Do all 4"):
 - Firing, smelting and casting in a fire (58 rows of `data/recipes.toml`: moulds, charcoal, copper, tin, iron, lead, gold gravel, glass, coke, steel, bronze,
   solder, every cast, crushed ores and concentrates) take half the seconds they did, so half the fuel; an electric furnace, which runs the same rows, gains as much. Food, porcelain and what machines make are as they were.
