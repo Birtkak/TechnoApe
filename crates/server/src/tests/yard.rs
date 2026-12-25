@@ -1256,3 +1256,24 @@ fn cost_of_works_aboard() {
     }
     println!("{} presses: {:.3} ms a step of four ticks, {:.3} at the most", presses.len(), t.elapsed().as_secs_f64() * 5.0, worst * 1000.0);
 }
+
+/// Who stands on the yard's floor builds beside themselves, their feet a hair in the floor too, as they rest there; never into themselves.
+#[test]
+fn a_stander_builds_beside_themselves() {
+    let (mut s, l, _, id) = in_orbit();
+    let hull = BLOCKS.id("ship hull");
+    let r = s.world.rigid.get(id).unwrap().clone();
+    let f = r.to_local(s.clients[0].phys.pos).floor();
+    drain(&l);
+    for (k, sunk) in [0.02, 0.0, -0.001, -0.002, -0.004].into_iter().enumerate() {
+        s.clients[0].phys.pos = r.to_world(f + DVec3::new(0.5, 0.5, sunk));
+        let own = f.as_ivec3();
+        assert!(!s.body_edit(0, id, own, hull), "{sunk}: into the feet");
+        assert!(!s.body_edit(0, id, own + IVec3::Z, hull), "{sunk}: into the head");
+        assert!(s.body_edit(0, id, own + IVec3::new(2, k as i32 - 2, 0), hull), "{sunk}: {:?}", chat(&l));
+    }
+    // over an edge, toes 20 cm out: the floor goes on under them (13 m along the yard's side, past its rail)
+    let edge = IVec3::new(13, 0, 0);
+    s.clients[0].phys.pos = r.to_world(edge.as_dvec3() + DVec3::new(0.5, 0.1, 0.997));
+    assert!(s.body_edit(0, id, edge - IVec3::Y, hull), "{:?}", chat(&l));
+}

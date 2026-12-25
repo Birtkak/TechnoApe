@@ -1158,8 +1158,11 @@ impl Server {
             return false;
         }
         // nor into the ground: the solver would throw the body out of it
+        // (nor into a player: the new cells alone, and from 5 mm over the feet, as who stands on the body rests a hair in its floor)
+        let lo = at.min(glam::IVec3::ZERO);
+        let new = |c: glam::IVec3| c + lo == at || other.is_some_and(|o| c + lo == o.0);
         let world = &self.world;
-        if m != AIR && (BLOCKS.solid(world.block(world.block_at(after.to_world((at - at.min(glam::IVec3::ZERO)).as_dvec3() + 0.5)))) || self.clients.iter().any(|c| !c.spectator && phys::box_in(&after, c.phys.pos, phys::up(world, c.phys.pos)))) {
+        if m != AIR && (BLOCKS.solid(world.block(world.block_at(after.to_world((at - at.min(glam::IVec3::ZERO)).as_dvec3() + 0.5)))) || self.clients.iter().any(|c| !c.spectator && { let up = phys::up(world, c.phys.pos); phys::box_meets(&after, c.phys.pos + up * 0.005, up, new) })) {
             return false;
         }
         let (tool, now) = (self.clients[i].tool(), self.clock());
