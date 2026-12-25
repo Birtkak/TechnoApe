@@ -38,7 +38,8 @@ pub struct Finding {
 
 /// Whether block `m` is an ore: what a drill leaves as it is.
 pub fn is_ore(m: u16) -> bool {
-    MINERALS.kinds.iter().any(|k| k.block == m && !k.gives.is_empty())
+    // (and the nickel of Luna's iron craters as worlds before `world::IRON_CRATERS` have it)
+    MINERALS.kinds.iter().any(|k| k.block == m && !k.gives.is_empty()) || m == *crate::world::CORE_METAL
 }
 
 /// Whether a drill cracks block `m`: rock (what digs into rubble), no ore.

@@ -1145,15 +1145,15 @@ impl Server {
         let i = at.body as usize;
         let b = &self.world.bodies[i];
         let d = (self.world.block_centre(at) - b.centre).normalize();
-        let mut near: Vec<(f64, u32, u16)> = b.ores.iter().enumerate().map(|(k, o)| (o.middle(b).normalize().angle_between(d) * b.radius, k as u32, o.kind)).filter(|o| o.0 < PROBE_M).collect();
+        let mut near: Vec<(f64, u32, u16)> = b.ores.iter().enumerate().map(|(k, o)| (o.middle(b).normalize().angle_between(d) * b.radius, k as u32, b.ore_of(o))).filter(|o| o.0 < PROBE_M).collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         let ground = crate::drills::mined(self.world.block(over(at, -1))).0;
         let mut cargo = vec![Stack::new(ground, 16)];
         let mut n = 0;
-        for (_, k, kind) in near.into_iter().take(PROBE_ORES) {
+        for (_, k, ore) in near.into_iter().take(PROBE_ORES) {
             if self.tell_ore(at.body, k, "luna probe") {
                 n += 1;
-                let item = crate::drills::mined(engine::ore::MINERALS.kinds[kind as usize].block).0;
+                let item = crate::drills::mined(ore).0;
                 if cargo.len() < 5 && cargo.iter().all(|s| s.item != item) {
                     cargo.push(Stack::new(item, 8));
                 }

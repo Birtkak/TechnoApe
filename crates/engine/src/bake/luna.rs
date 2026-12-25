@@ -1117,6 +1117,7 @@ mod tests {
             let (i, j) = (o.at.x.floor() as i32, o.at.y.floor() as i32);
             let at = |down: f64| w.generated_block(Block { body: luna as u16, face: o.face, pos: glam::IVec3::new(i, j, b.layer_of(b.col_height(o.face, i, j) - down).floor() as i32) });
             assert_eq!([at(2.5), b.ore_of(o)].map(|m| crate::blocks::BLOCKS.get(m).unwrap().name.clone()), [lens, heart], "under the dust, and in the lump");
+            assert!(crate::survey::is_ore(b.ore_of(o)), "a drill leaves {heart}");
             assert!((4..=9).any(|d| at(d as f64) == b.ore_of(o)), "{heart} in the ground under it");
         }
         for &k in &mine {

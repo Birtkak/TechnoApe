@@ -442,7 +442,7 @@ pub const CORE_LIGHT: [f32; 3] = [1.0, 0.66, 0.26];
 /// The irons that fell from the sky: what an iron crater's lens and the lumps under it are of.
 static FALLEN_IRON: std::sync::LazyLock<[u16; 2]> = std::sync::LazyLock::new(|| ["meteoric iron", "taenite"].map(|n| BLOCKS.id(n)));
 /// A solid core's metal: layer 0 of a deep body without a metal sea (`Body::rock`).
-static CORE_METAL: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("iron-nickel"));
+pub(crate) static CORE_METAL: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("iron-nickel"));
 
 pub struct Body {
     /// Its row's name in `data/bodies.toml`: Terra, Luna.
