@@ -320,16 +320,16 @@ impl Server {
                 }
                 let thrown = tick < r.thrown && went.length() < THROWN_M * (since + 2) as f64;
                 let far = if thrown { 0.0 } else if boat { side } else if swims { went.length() } else if row.rolls { side.hypot(went.dot(up).max(0.0)) } else { side * (depths::FAST / depths::DRAGS) + went.dot(up).max(0.0) * 50.0 };
-                let held = || thrown || boat && went.dot(up) < WAVE_M || swims || !row.rolls && went.dot(up) < 0.0 || went.dot(up) < 0.05;
+                let held = || thrown || boat && went.dot(up) < WAVE_M || swims || !row.rolls && (went.dot(up) < 0.05 || [0.3, 1.3, 2.3].iter().any(|d| BLOCKS.solid(self.world.block(self.world.block_at(at.pos - up * *d)))));
                 // (a hop goes on over a gap, and on a small moon a fast one far: up as fast as it left the ground, and less by its weight)
                 let said = at.vel.dot(up).max(0.0);
                 let hop = if !row.rolls || !at.sound() {
                     None
                 } else if rover::over_ground(&self.world, &at) {
-                    Some(said.min(rover::leaves_at(phys::pull(&self.world, at.pos).1, at.vel.reject_from(up).length())))
+                    Some(said.min(rover::leaves_at(phys::pull(&self.world, at.pos).1, at.vel.reject_from(up).length().min(row.fast * 1.2))))
                 } else {
-                    let rise = rover::may_rise(&self.world, r.at.pos, r.rise, at.vel.reject_from(up).length().min(row.fast * 1.2), 1.0 / TICK_HZ).max(0.0);
-                    (went.dot(up) < 0.05 + 2.0 * r.rise.max(rise) / TICK_HZ).then_some(said.min(rise))
+                    let rise = rover::may_rise(&self.world, r.at.pos, r.rise, 1.0 / TICK_HZ);
+                    (went.dot(up) < 0.01 + 2.0 * r.rise / TICK_HZ).then_some(said.min(rise))
                 };
                 if at.sound() && far <= r.allow && (held() || hop.is_some()) && self.world.frame_at(at.pos) == self.world.frame_at(r.at.pos) && (row.clear)(&self.world, r.at.pos, at.pos) {
                     r.allow -= far;

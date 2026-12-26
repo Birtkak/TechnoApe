@@ -382,20 +382,19 @@ pub fn clear(w: &World, from: DVec3, to: DVec3) -> bool {
 }
 
 /// Whether a rover at `d` has ground under it or under one of its wheels, near enough to hold it as it climbs: over a gap its wheels stand on
-/// the edges alone.
+/// the edges alone. A wall beside it is none.
 pub fn over_ground(w: &World, d: &Drive) -> bool {
     let up = phys::up(w, d.pos);
-    let right = d.fwd.cross(up);
-    let far = BASE + NEAR;
-    let under = |f: f64, r: f64| [-0.6, 0.3, 1.3, 2.3].iter().any(|h| solid(w, w.block_at(d.pos + d.fwd * f + right * r - up * *h)));
+    let fwd = phys::tangent(d.fwd, up, d.fwd);
+    let (right, far) = (fwd.cross(up), BASE + NEAR);
+    let under = |f: f64, r: f64| ground(w, d.pos + fwd * f + right * r, up).is_some_and(|h| h > -2.4);
     under(0.0, 0.0) || [-far, -BASE, BASE, far].iter().any(|f| under(*f, -TRACK) || under(*f, TRACK))
 }
 
-/// The fastest a rover may still rise a tick on, off the ground, that rose at `rise` and goes `side` m/s along it: slower by its weight, faster
-/// where the ground curves away under it, as it does under a moon's fast driver.
-pub fn may_rise(w: &World, pos: DVec3, rise: f64, side: f64, dt: f64) -> f64 {
-    let r = (pos - w.bodies[w.nearest(pos)].centre).length().max(1.0);
-    rise + (side * side / r * 1.2 - 0.5 * phys::pull(w, pos).1) * dt
+/// The fastest a rover may still rise a tick on, off the ground at `pos`, that rose at `rise`: always slower, if by a fifth of its weight alone where
+/// the ground curves away under it (it drives at `HUGS` at most).
+pub fn may_rise(w: &World, pos: DVec3, rise: f64, dt: f64) -> f64 {
+    (rise - 0.2 * phys::pull(w, pos).1 * dt).max(0.0)
 }
 
 /// The fastest it leaves the ground, m/s, driving at `side` m/s where the pull is `g`.
@@ -423,11 +422,11 @@ pub fn step(w: &World, r: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
     let deep = w.fluid_surface(r.pos + up * 0.3).map_or(0.0, |f| f.0 - feet);
     let most = if s.empty { CRAWL } else if go < 0.0 { BACK } else { FAST } * (1.0 - 0.5 * (lie.0 * v.signum()).clamp(0.0, 1.0)) * if deep > 0.6 { 0.25 } else { 1.0 };
     // (a small moon falls away under a fast one: Deimos would lose it for good at its best speed)
-    let most = most.min(HUGS * (g * feet).sqrt());
+    let hugs = HUGS * (g * feet).sqrt();
     let mut drove = 0.0;
     let towards = |v: f64, to: f64, by: f64| v + (to - v).clamp(-by, by);
     if r.on {
-        let to = go * most;
+        let to = (go * most).clamp(-hugs, hugs);
         v = if s.brake || go * v < -0.2 {
             towards(v, 0.0, BRAKE * grip * dt)
         } else if go == 0.0 {
@@ -461,12 +460,14 @@ pub fn step(w: &World, r: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
     let level = level + thrown.reject_from(up);
     rise += thrown.dot(up);
     let lifted = thrown.dot(up) > g * dt;
+    // (one with a block put over its middle gets out as it can)
+    let inside = solid(w, w.block_at(r.pos + up * 1.5));
     let go_to = |d: DVec3| {
         let p = r.pos + d;
         let on = stands(w, p, r.fwd, up, lie);
         let over = p + up * on.0.clamp(0.0, 0.3);
         // (nor its middle into a wall because a corner comes out of another: the server takes no word of that)
-        (caught(w, over, r.fwd, up, (on.1, on.2)) <= held && clear(w, r.pos, p) && clear(w, r.pos, over)).then_some((p, on))
+        (caught(w, over, r.fwd, up, (on.1, on.2)) <= held && (inside || clear(w, r.pos, p) && clear(w, r.pos, over))).then_some((p, on))
     };
     let d = level * dt;
     let (pos, on, went) = match go_to(d) {
@@ -491,8 +492,8 @@ pub fn step(w: &World, r: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
         rise = (h / dt).clamp(0.0, (2.0 * g * HOP).sqrt());
     }
     // (no higher than there is room over its middle)
-    if h > 0.0 && !clear(w, pos, pos + up * h) {
-        h = 0.0;
+    if h > 0.0 && !inside && !clear(w, pos, pos + up * h) {
+        (h, rise) = (0.0, 0.0);
     }
     r.pos = pos + up * h;
     r.vel = went + up * rise;
@@ -579,6 +580,31 @@ mod tests {
         // an empty battery crawls, and so gets home
         drive(&w, &mut r, Stick { go: -1.0, empty: true, ..Default::default() }, 4.0);
         assert!((-CRAWL - 0.1..-CRAWL + 0.3).contains(&r.speed()), "{}", r.speed());
+    }
+
+    /// A block put over its middle does not hold it for good, and a roof stops its hop at once.
+    #[test]
+    fn a_block_over_it_lets_it_out_and_a_roof_ends_its_hop() {
+        let (mut w, at) = floor(0, 16);
+        let stone = BLOCKS.id("stone");
+        let mut r = placed(&w, at, IVec3::X);
+        let up = phys::up(&w, r.pos);
+        let over = w.block_at(r.pos + up * 1.5);
+        w.set_block(over, stone);
+        let from = r.pos;
+        drive(&w, &mut r, GO, 2.0);
+        assert!(r.pos.distance(from) > 0.7, "{:.1} m, its rear stops under it", r.pos.distance(from));
+        w.set_block(over, AIR);
+        for (x, y) in (-6..=6).flat_map(|x| (-6..=6).map(move |y| (x, y))) {
+            w.set_block(Block { pos: at.pos + IVec3::new(x, y, 3), ..at }, stone);
+        }
+        let mut r = placed(&w, at, IVec3::X);
+        (r.vel, r.on, r.pos) = (up * 8.0, false, r.pos + up);
+        let falls = (0..60).position(|_| {
+            step(&w, &mut r, Stick::default(), DT);
+            r.vel.dot(up) <= 0.0
+        });
+        assert!(falls.is_some_and(|n| n < 15), "{falls:?}");
     }
 
     #[test]
