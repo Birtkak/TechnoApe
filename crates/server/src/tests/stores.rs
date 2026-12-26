@@ -215,3 +215,26 @@ fn a_chest_looked_at_says_what_it_holds() {
     assert_eq!(told(&links[0]), [(next, "Empty".to_string())]);
     assert!(told(&links[1]).is_empty(), "the other looked at nothing");
 }
+
+/// A press turns the rows by what the server holds, whole; a dead player's turns nothing.
+#[test]
+fn the_rows_turn_on_the_server() {
+    let (mut s, links) = server_with(1);
+    s.tick();
+    let [flint, log] = ["flint", "log"].map(|n| ITEMS.named(n).unwrap());
+    s.clients[0].slots.fill(None);
+    (s.clients[0].slots[0], s.clients[0].slots[items::ROWS_AT]) = (Some(Stack::new(flint, 7)), Some(Stack::new(log, 3)));
+    let was = s.clients[0].slots.clone();
+    drain(&links[0]);
+    links[0].send(ToServer::Rows { back: false });
+    s.tick();
+    assert_eq!(s.clients[0].slots[0], Some(Stack::new(log, 3)));
+    assert!(drain(&links[0]).into_iter().any(|m| matches!(m, ToClient::Inventory { slots, .. } if slots == s.clients[0].slots)), "told");
+    links[0].send(ToServer::Rows { back: true });
+    s.tick();
+    assert_eq!(s.clients[0].slots, was);
+    s.clients[0].vitals.dead = Some(Default::default());
+    links[0].send(ToServer::Rows { back: false });
+    s.tick();
+    assert_eq!(s.clients[0].slots, was, "dead");
+}

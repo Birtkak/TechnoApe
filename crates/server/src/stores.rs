@@ -124,6 +124,14 @@ impl Server {
         }
     }
 
+    /// Client i's rows turn through its hotbar, all at once, by the slots the server has: a block dug or put down meanwhile splits nothing.
+    pub(super) fn turn_rows(&mut self, i: usize, back: bool) {
+        let c = &mut self.clients[i];
+        if c.vitals.dead.is_none() && !c.spectator && items::turn_rows(&mut c.slots, back) {
+            c.inv_dirty = true;
+        }
+    }
+
     /// Client i puts its pack away: what its rows hold goes into the plain chests within `STASH_M` that hold the same already, the nearest
     /// first; its hotbar stays. Not into a request chest, nor a machine's window, whose slots ask for something.
     pub(super) fn stash(&mut self, i: usize) {

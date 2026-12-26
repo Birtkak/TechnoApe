@@ -282,6 +282,7 @@ acts! {
     PasteSets "paste_settings" "Paste them (hold: sweep)" k(KeyCode::KeyO), "setput" "setput-";
     Drop "drop" "Drop one (Sprint: the stack)" k(KeyCode::KeyQ), "drop" "";
     Offhand "offhand" "Swap hand and offhand" k(KeyCode::KeyF), "offhand" "";
+    HotbarRow "hotbar_row" "Next hotbar row (Shift: back)" k(KeyCode::KeyU), "row" "";
     Chat "chat" "Chat" k(KeyCode::KeyT), "t" "";
     Command "command" "Command" k(KeyCode::Slash), "/" "";
     Overlay "overlay" "Numbers overlay" k(KeyCode::F3), "f3" "";
@@ -353,7 +354,7 @@ pub enum Row {
 /// The keys page's groups, in order (bugs/2026-11-11_13-13-42); every action is in one.
 const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight, Act::Match, Act::Manual, Act::Emotes]),
-    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::CopySets, Act::PasteSets, Act::Drop, Act::Offhand]),
+    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::CopySets, Act::PasteSets, Act::Drop, Act::Offhand, Act::HotbarRow]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Ping, Act::Marks, Act::Map, Act::Factory, Act::Journal, Act::Guide, Act::Overlay, Act::Overlays, Act::Person, Act::Shot, Act::Photo]),
     ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Pin, Act::Find, Act::Sort]),
@@ -751,6 +752,7 @@ impl Settings {
     pub fn parse(text: &str) -> Settings {
         let mut s = Settings::default();
         let mut version = 0.0;
+        let mut told = vec![false; ACTS.len()];
         for line in text.lines() {
             let Some((key, v)) = line.split_once('=').map(|(a, b)| (a.trim(), b.trim())) else {
                 if !line.trim().is_empty() && !line.starts_with('#') {
@@ -786,6 +788,7 @@ impl Settings {
             } else if let Some(i) = key.strip_prefix("key.").and_then(|a| ACTS.iter().position(|d| d.key == a)) {
                 let mut it = v.split(',').map(|x| Bind::parse(x.trim()));
                 s.binds[i] = [it.next().flatten(), it.next().flatten()];
+                told[i] = true;
             } else if key == "version" {
                 version = v.parse().unwrap_or(0.0);
             } else {
@@ -806,6 +809,15 @@ impl Settings {
             for (a, old) in [(Act::Inventory, KeyCode::KeyE), (Act::RollRight, KeyCode::KeyR)] {
                 if s.binds[a as usize] == k(old) {
                     s.binds[a as usize] = ACTS[a as usize].binds;
+                }
+            }
+        }
+        // an action newer than the file (which names them all) takes no key the player gave to another
+        for a in ALL_ACTS.iter().filter(|a| !told[**a as usize]) {
+            for x in 0..2 {
+                let taken = |b: Bind| ALL_ACTS.iter().any(|o| told[*o as usize] && !apart(*a, *o) && s.binds[*o as usize] != ACTS[*o as usize].binds && s.binds[*o as usize].contains(&Some(b)));
+                if s.binds[*a as usize][x].is_some_and(taken) {
+                    s.binds[*a as usize][x] = None;
                 }
             }
         }
@@ -1148,6 +1160,17 @@ mod tests {
         s.binds[Act::Back as usize][0] = Some(Bind::Key(KeyCode::KeyQ));
         assert!(s.clashes(Act::Back) && s.clashes(Act::RollLeft) && !s.clashes(Act::Forward));
         assert_eq!(keys(s.key_rows("q")), [Act::Back, Act::RollLeft, Act::Drop], "a key's search shows who shares it");
+    }
+
+    /// A key the player gave to an action is not also a newer action's: that one waits for a key of its own.
+    #[test]
+    fn a_new_action_takes_no_key_already_given() {
+        let s = Settings::parse("version=4\nkey.map=KeyU\n");
+        assert_eq!((s.binds[Act::Map as usize][0], s.binds[Act::HotbarRow as usize][0]), (Some(Bind::Key(KeyCode::KeyU)), None));
+        assert_eq!(s.binds[Act::Uses as usize][0], Some(Bind::Key(KeyCode::KeyU)), "the inventory's own keys share");
+        assert_eq!(Settings::parse("version=4\nkey.map=KeyM\n").binds, Settings::default().binds);
+        let chosen = Settings::parse("version=4\nkey.map=KeyU\nkey.hotbar_row=KeyU\n");
+        assert_eq!(chosen.binds[Act::HotbarRow as usize][0], Some(Bind::Key(KeyCode::KeyU)), "both chosen: both stay, in red");
     }
 
     /// The search is on every page and finds on all of them: by a row's name, an option, a key; by the help's words only where those find none.

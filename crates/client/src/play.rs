@@ -1888,6 +1888,11 @@ impl App {
                     self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Drop);
                 }
             }
+            // the pack's next row into the hotbar, with Shift the last one
+            "row" | "row-" if self.menu.is_none() && self.dead.is_none() && !self.spectator => {
+                self.link.send(ToServer::Rows { back: a == "row-" || self.shift });
+                self.audio.play("ui.tick", None, 1.0, 1.0, false);
+            }
             // F swaps the hand's stack and the offhand's (ADR 0321)
             "offhand" if self.dead.is_none() && !self.spectator => {
                 if let Some((from, to, n)) = offhand_swap(self.slot, &self.inv) {
