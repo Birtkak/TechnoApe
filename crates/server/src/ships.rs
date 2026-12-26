@@ -2344,10 +2344,26 @@ impl Server {
         c.link.send(ToClient::Helm(None));
     }
 
-    /// Client i, back on the server, stood where it was in the ship it left by.
+    /// Client i, back on the server, where it was in the ship it left by: in its seat again, at the helm or in a berth, when it sat and nobody
+    /// has taken it since; else on its feet.
     pub(super) fn board_again(&mut self, i: usize) {
-        let name = &self.clients[i].player.name;
-        let Some((s, l)) = self.ships.iter().find_map(|s| Some((s, *s.riders.get(name)?))) else { return };
+        let me = &self.clients[i];
+        let name = &me.player.name;
+        let Some((k, l)) = self.ships.iter().enumerate().find_map(|(k, s)| Some((k, *s.riders.get(name)?))) else { return };
+        let s = &self.ships[k];
+        // (who sits is listed at the very middle of the seat's cell, `fly_ships`)
+        let cell = l.floor().as_ivec3();
+        if l == cell.as_dvec3() + 0.5 && me.vitals.dead.is_none() && !me.spectator {
+            if cell == s.helm {
+                if s.pilot.is_none() {
+                    self.sit_helm(i, k);
+                    return self.show_helm(k);
+                }
+            } else if self.sit_aboard(i, k, cell) && self.clients[i].berth.is_some() {
+                return;
+            }
+        }
+        let s = &self.ships[k];
         let Some((p, mid)) = self.world.rigid.get(s.body).map(|b| (b.to_world(l), b.to_world(s.helm.as_dvec3() + 0.5))) else { return };
         if phys::blocked(&self.world, p) {
             self.stand_by(i, mid);
