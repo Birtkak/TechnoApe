@@ -20,6 +20,7 @@ PANES = {
     "machining centre": ("glow fire", (11, 16), FRONT),
     "industrial assembler": ("glow fire", (11, 25), FRONT),
     "mass driver": ("glow fire", range(6, 10), FRONT),
+    "drone console": ("glow fire", (3,), FRONT),
     "helium extractor": ("glow fire", (27,), FRONT),
 }
 

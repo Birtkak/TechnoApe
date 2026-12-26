@@ -2036,6 +2036,7 @@ impl App {
             "release" => self.inv_release(),
             "stack" if self.menu == Some(Menu::Inventory) => self.quick_stack(),
             "stash" if self.menu == Some(Menu::Inventory) => self.stash(),
+            "restock" if self.menu == Some(Menu::Inventory) => self.restock(),
             // the cutter by script (ADR 0420): cutter:<button> (Turn Y, Flip X, Craft, ...), cutter:cube:x y z,
             // cutter:row:k, each the pointer put there and clicked; cutter:name:<text>, cutter:look:yaw,pitch
             a if a.starts_with("cutter:") && self.menu == Some(Menu::Inventory) => self.cutter_act(&a[7..]),
