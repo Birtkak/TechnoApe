@@ -236,6 +236,10 @@ impl World {
         if self.water_surface(self.block_centre(b)).is_some() {
             return true;
         }
+        self.airless(b)
+    }
+    /// Whether the air at cell b is too short of oxygen for a fire (`fire::MIN_O2`), a kept room's being enough: `flame_out` but for water.
+    pub fn airless(&self, b: Block) -> bool {
         let body = &self.bodies[b.body as usize];
         // (full air first: nearly every torch there is)
         let o2 = self.gases.get(b.body as usize).copied().flatten().map_or(0.0, |g| g.mix[crate::gas::O2]);

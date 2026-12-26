@@ -296,13 +296,18 @@ fn hydrogen_lifts_it_and_a_fire_ends_it() {
     let lines = chat(&l[0]);
     assert!(s.ships.len() == 1 && lines.iter().any(|t| t.contains("can light the hydrogen")), "{lines:?}");
     // (and all of it is on its card)
-    assert!(lines.iter().filter_map(|t| t.strip_prefix("Aboard. ")).all(|t| t.ends_with("to get up") && card_lines(t) <= 4), "{lines:?}");
+    assert!(lines.iter().filter_map(|t| t.strip_prefix("Aboard. ")).all(|t| card_lines(t) <= 4), "{lines:?}");
+    // (its keys stand on the screen as long as it flies: no card says them)
+    assert!(!lines.iter().any(|t| t.contains("climbs") || t.contains("get up")), "{lines:?}");
     key_down(&l[0], up());
     run(&mut s, 40.0);
     key_down(&l[0], Input::default());
     run(&mut s, 60.0);
     let (h, coal) = (high(&s), held(&s, "coal lump"));
     assert_eq!((coal, held(&s, "hydrogen tank"), held(&s, "empty tank")), (60, 0, 1), "nothing burns while nothing turns");
+    // (its pilot reads that the engine turns the propeller, but not where its coal cannot burn)
+    let turned = |burns| s.bags[&s.ships[0].body].reading(&s.ships[0], 1.0, burns, false).turned;
+    assert_eq!((turned(true), turned(false)), (1, 0));
     run(&mut s, 60.0);
     assert!((high(&s) - h).abs() < 5.0);
     key_down(&l[0], Input { mv: [0.0, 1.0], ..Default::default() });
