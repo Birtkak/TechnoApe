@@ -1142,7 +1142,7 @@ The developer: the screen with the sides of your balloon or spacecraft "is super
 - **Airships have it too**, on the ground at the wheel. They get no balance: their weight hangs under the bag wherever it is.
 - No arrows under main engines or side thrusters: the picture shows them.
 
-### [draft] A landing is got ready on the way there (2026-12-26)
+### A landing is got ready on the way there (ADR 0738, 2026-12-26)
 The developer: "We still dont really have anything to do during spaceflights untill i guess u got a whole arkship"; of six ideas they chose this one (with two others, elsewhere) for any ship.
 - **No screen of its own**: the map's Travel view, which opens on the world ahead while a ship is between two worlds. Its ground can be clicked there though it is not charted.
 - **The scan** (`server::ahead`, `[scan]` in `data/voyage.toml`): the place shown on the map for 6 s; ores of 50 blocks and more within 400 m (at most half the world's radius) are found
