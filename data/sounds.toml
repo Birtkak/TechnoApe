@@ -1314,7 +1314,7 @@ reach = 32
 gain = 0.4
 variants = 3
 pitch = 0.04
-mix = -2
+mix = -6
 from = [{ base = "base.pop" }, { base = "base.whoosh", gain = 0.8 }, { base = "base.ring", gain = 0.4, delay = 0.18 }]
 chain = [{ pitch = -2 }, { lowpass = 4200 }]
 
@@ -1379,6 +1379,7 @@ reach = 160
 gain = 1.0
 variants = 2
 pitch = 0.05
+mix = -6
 from = [{ base = "base.thud" }, { base = "base.crack", gain = 0.9 }, { base = "base.whoosh", gain = 0.9, delay = 0.05 }, { base = "base.ring", gain = 0.5, delay = 0.12 }]
 chain = [{ pitch = -9 }, { lowpass = 3000 }]
 
@@ -2238,7 +2239,7 @@ bus = "world"
 loop = 6.0
 gain = 1.0
 reach = 1
-mix = -5
+mix = -2
 duck = 8
 layer = [
   { wave = "noise", freq = [70, 70], q = 0.6 },
@@ -2256,7 +2257,6 @@ gain = 1.0
 variants = 2
 pitch = 0.04
 near = 60
-mix = -2
 duck = 8
 layer = [
   { wave = "sine", freq = [80, 34], attack = 0.02, decay = 1.2, gain = 0.8 },
@@ -2272,7 +2272,7 @@ bus = "world"
 loop = 7.0
 gain = 1.0
 reach = 1
-mix = -2
+mix = -1
 layer = [
   { wave = "noise", freq = [48, 48], q = 0.7 },
   { wave = "noise", freq = [130, 130], q = 0.6, gain = 0.8 },
@@ -2332,7 +2332,7 @@ bus = "world"
 loop = 5.0
 gain = 0.5
 reach = 1
-mix = -4
+mix = -2
 layer = [
   { wave = "noise", freq = [240, 240], q = 0.6, gain = 0.8 },
   { wave = "noise", freq = [650, 650], q = 0.7, gain = 0.6 },
@@ -2648,7 +2648,7 @@ bus = "world"
 loop = 4.0
 gain = 0.35
 reach = 1
-mix = -5
+mix = -3
 layer = [
   { wave = "sine", freq = [190, 190], gain = 0.35 },
   { wave = "sine", freq = [382, 382], gain = 0.16 },
@@ -2664,7 +2664,7 @@ reach = 32
 gain = 0.6
 variants = 3
 pitch = 0.08
-mix = -2
+mix = -7
 layer = [
   { wave = "sine", freq = [120, 62], attack = 0.004, decay = 0.2 },
   { wave = "noise", freq = [700, 350], q = 0.8, attack = 0.002, decay = 0.13, gain = 0.7 },
@@ -2672,7 +2672,7 @@ layer = [
 ]
 chain = [{ lowpass = 4000 }]
 
-# --- the animals of 2026-12-23 (data/creatures.toml, goat to heron): code-made, a recording of the same name may take a row's place.
+# --- the animals of 2026-12-23 (data/creatures.toml, goat to heron): recordings (tools/machine-sounds.py `CALLS`), the layers stand in where a file is missing.
 # A robin's call is the row `bird`, a reindeer's `deer.call`. ---
 [[sound]]
 name = "goat.bleat"
@@ -2681,6 +2681,7 @@ reach = 36
 gain = 0.45
 variants = 4
 pitch = 0.1
+mix = -1
 layer = [
   { wave = "square", freq = [430, 380], attack = 0.05, decay = 0.9, gain = 0.6 },
   { wave = "triangle", freq = [860, 760], attack = 0.05, decay = 0.8, gain = 0.4 },
@@ -2695,7 +2696,7 @@ reach = 48
 gain = 0.6
 variants = 3
 pitch = 0.1
-mix = -2
+mix = -4
 near = 8
 layer = [
   { wave = "square", freq = [82, 62], attack = 0.12, decay = 1.3, gain = 0.6 },
@@ -2757,7 +2758,7 @@ reach = 40
 gain = 0.4
 variants = 4
 pitch = 0.1
-mix = 3
+mix = 1
 layer = [
   { wave = "square", freq = [300, 340], attack = 0.03, decay = 0.8, gain = 0.6 },
   { wave = "square", freq = [316, 352], attack = 0.03, decay = 0.8, gain = 0.5 },
@@ -2772,7 +2773,7 @@ reach = 28
 gain = 0.35
 variants = 4
 pitch = 0.14
-mix = 5
+mix = -1
 layer = [
   { wave = "square", freq = [170, 210], attack = 0.02, decay = 0.4, gain = 0.6 },
   { wave = "noise", freq = [900, 1100], q = 3.0, attack = 0.02, decay = 0.35, gain = 0.5 },
@@ -2787,7 +2788,7 @@ reach = 70
 gain = 0.35
 variants = 4
 pitch = 0.08
-mix = -2
+mix = 1
 layer = [
   { wave = "triangle", freq = [1250, 1750], attack = 0.03, decay = 0.3, delay = 0 },
   { wave = "triangle", freq = [1750, 1150], attack = 0.03, decay = 0.55, delay = 0.2 },
@@ -2818,6 +2819,7 @@ reach = 55
 gain = 0.35
 variants = 4
 pitch = 0.12
+mix = -7
 layer = [
   { wave = "square", freq = [900, 1300], attack = 0.01, decay = 0.28, gain = 0.5 },
   { wave = "noise", freq = [2200, 2700], q = 2.5, attack = 0.01, decay = 0.26, gain = 0.7 },
@@ -2833,7 +2835,7 @@ reach = 55
 gain = 0.38
 variants = 3
 pitch = 0.1
-mix = 3
+mix = -5
 layer = [
   { wave = "square", freq = [260, 190], attack = 0.02, decay = 0.4, gain = 0.6 },
   { wave = "noise", freq = [1100, 700], q = 1.5, attack = 0.02, decay = 0.4, gain = 0.7 },

@@ -16,23 +16,27 @@ place = [{ at = [1, 0, 0], block = "portable boiler" }, { at = [1, 0, 1], block 
 callout = [{ at = [1, 0, 1], text = "twice as fast" }]
 
 [[step]]
-text = "Connect cable to power machines. Lamps use 60 W and dim when power is low."
-place = [{ at = [2, 0, 2], block = "copper cable" }, { at = [2, 1, 2], block = "electric lamp lit" }]
+text = "What touches the dynamo gets its power. Set the vacuum pump right against it: no cable needed."
+place = [{ at = [2, 0, 2], block = "vacuum pump" }]
 state = [
     { at = [1, 0, 0], state = "working" },
     { at = [1, 0, 1], state = "working" },
     { at = [1, 0, 2], state = "working" },
 ]
-callout = [{ at = [2, 1, 2], text = "60 W" }]
+callout = [{ at = [2, 0, 2], text = "vacuum pump" }]
+
+[[step]]
+text = "Put open tubes in the pump. The air takes about 2 minutes to go out, then they come out as vacuum tubes."
+state = [{ at = [2, 0, 2], state = "working" }]
+highlight = [[2, 0, 2]]
+callout = [{ at = [2, 0, 2], from = ["open tube"], to = ["vacuum tube"], text = "takes 100 W" }]
+
+[[step]]
+text = "Later, with rubber, cable carries the power farther. Lamps use 60 W and dim when power is low."
+place = [{ at = [0, 0, 2], block = "copper cable" }, { at = [0, 1, 2], block = "electric lamp lit" }]
+callout = [{ at = [0, 1, 2], text = "60 W" }]
 
 [[step]]
 text = "Limits: copper 3600 W, thick cable 18,000 W, bus bar 72,000 W. Overload melts cable."
-highlight = [[2, 0, 2]]
-callout = [{ at = [2, 0, 2], text = "up to 3600 W" }]
-
-[[step]]
-text = "Power the vacuum pump. Feed it an open tube to make a vacuum tube."
-place = [{ at = [3, 0, 2], block = "vacuum pump" }]
-state = [{ at = [3, 0, 2], state = "working" }]
-highlight = [[3, 0, 2]]
-callout = [{ at = [3, 0, 2], from = ["open tube"], to = ["vacuum tube"], text = "takes 100 W" }]
+highlight = [[0, 0, 2]]
+callout = [{ at = [0, 0, 2], text = "up to 3600 W" }]

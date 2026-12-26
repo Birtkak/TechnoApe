@@ -1606,7 +1606,7 @@ not judged by the developer yet.
 - What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
 - On the wire: `Overview::parts`, for the round that joins it.
 
-### Robots say what they lack ([draft], 2026-12-26)
+### Robots say what they lack (ADR 0726, 2026-12-26)
 A blueprint of hundreds of blocks stopped half way with no word: the robots lay at home, and only counting chests told that conveyors had run out. Claude's
 choice in the swarm round, not judged by the developer yet.
 - It is a reason like any machine's (`Why::NoInput` with the block), so the Factory view, the panel and the light of the station all have it, and the item's
