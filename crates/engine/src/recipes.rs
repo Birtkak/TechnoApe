@@ -503,7 +503,9 @@ fn masses(items: &Items, rows: &[Recipe], works: &[Work]) -> Result<std::collect
     let kg = |(i, n): (u16, u16)| m.get(&i).map(|x| x * n as f64);
     // (what a machine draws out of the air weighs too: the test of the elements holds those works)
     for w in works.iter().filter(|w| w.air.is_empty()) {
-        let (takes, gives) = (w.inputs().map(kg).sum::<Option<f64>>(), w.outputs().map(kg).sum::<Option<f64>>());
+        // (a full bucket weighs its empty one's: the cubic metre of water in it, which is no item, goes into the work)
+        let water = w.inputs().filter(|(i, _)| items.get(*i).is_some_and(|d| d.full.as_ref().is_some_and(|f| f.0 == "water"))).map(|(_, n)| n as f64 * 1000.0).sum::<f64>();
+        let (takes, gives) = (w.inputs().map(kg).sum::<Option<f64>>().map(|t| t + water), w.outputs().map(kg).sum::<Option<f64>>());
         if let Some((takes, gives)) = takes.zip(gives).filter(|(t, g)| *g > t * (1.0 + 1e-9)) {
             return Err(format!("work '{}': makes {gives} kg of {takes} kg", w.name));
         }
@@ -1569,6 +1571,15 @@ seconds=8
         // the oxygen a tank gives a suit is all it holds
         let (empty, o2) = ITEMS.get(id("oxygen tank")).unwrap().breathes.unwrap();
         assert!(empty == id("empty tank") && (o2 - RECIPES.chem[&id("oxygen tank")]["O"] * atomic("O")).abs() < 0.01);
+    }
+
+    /// Water for oxygen is a full bucket's as well as ice's (the nearest ice may be 5 km off; the developer, 2026-12-25): the bucket comes back empty.
+    #[test]
+    fn a_bucket_of_water_fills_a_tank() {
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let w = RECIPES.works.iter().find(|w| w.out.0 == id("water tank") && w.input.0 == id("water bucket")).expect("a way");
+        assert_eq!((w.input.1, w.with.as_ref().map(|x| (x.0, x.1)), w.leaves), (1, Some((id("empty tank"), 1)), Some(id("bucket"))));
+        assert!(w.machine.is_none() && w.heat <= 100.0, "any fire does it");
     }
 
     /// Energies are real: water split takes at least its Gibbs energy (237.13 kJ/mol, NIST) and at most twice its

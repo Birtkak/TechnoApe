@@ -49,6 +49,9 @@ struct Hold {
     at: Vec<[f32; 2]>,
     #[serde(default)]
     dull: f32,
+    /// How far to the right it is, -1 to 1.
+    #[serde(default)]
+    side: f32,
 }
 
 #[derive(Deserialize, Clone)]
@@ -164,7 +167,7 @@ fn render(s: &Scene, bank: &Arc<Bank>, tracks: &[music::Track], solo: Option<&st
     for (k, b) in out.chunks_mut(2 * step).enumerate() {
         let t = k as f32 / 100.0;
         for h in &s.hold {
-            tx.send(Msg::Hold { row: row(&h.row), gain: line(&h.at, t), dull: h.dull }).unwrap();
+            tx.send(Msg::Hold { row: row(&h.row), gain: line(&h.at, t), dull: h.dull, side: h.side }).unwrap();
         }
         while let Some((_, take, p)) = due.next_if(|d| d.0 <= t) {
             tx.send(Msg::Play { row: row(&p.row), take, gain: p.gain, pitch: p.pitch, rel: p.at, dull: p.dull }).unwrap();

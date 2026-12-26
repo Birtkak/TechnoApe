@@ -1008,7 +1008,7 @@ name = "water tank"
 stack = 1
 mass = 908.75
 look = "ice"
-tip = ["blue: 900 kg of water, from a block of ice"]
+tip = ["blue: 900 kg of water, from a water bucket or ice"]
 
 # 50 kmol of hydrogen, 100.8 kg
 [[item]]
@@ -1356,7 +1356,7 @@ tip = ["Hold the place button: pulls you to a block", "Reaches 24 blocks, let go
 name = "minecart"
 stack = 1
 look = "iron"
-tip = ["Goes on a rail: ride it", "Forward pushes off, jump gets out"]
+tip = ["Goes on a rail: ride it", "Forward pushes off, crouch gets out"]
 
 [[item]]
 name = "ore cart"
@@ -2192,7 +2192,7 @@ name = "fusion engine core"
 mass = 1000
 stack = 1
 look = "iron"
-tip = ["Eight fusion drive cores with nozzles and injectors", "gold: The next engine after kerosene: made in the rocket works"]
+tip = ["Four fusion drive cores with a nozzle and injectors", "gold: The next engine after kerosene: made in the rocket works"]
 
 [[item]]
 name = "radiator panel"

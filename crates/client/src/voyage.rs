@@ -102,15 +102,19 @@ impl App {
             (_, Some(_)) => crate::ways::STRIP_Y + crate::ways::TRIP_LINE,
             _ => crate::ways::STRIP_Y,
         };
-        let line = trip.and_then(|v| pods_line(v.3, v.4, self.in_pod(), &crate::guide::keyed("{jump}", &self.settings)));
+        let line = trip.and_then(|v| pods_line(v.3, v.4, self.in_pod(), &crate::guide::keyed("{down}", &self.settings)));
         let foot = y + if line.is_some() { crate::ways::TRIP_LINE } else { 0.0 };
         (line.map(|l| (l, y)), foot)
     }
 
-    pub(crate) fn pods_draw(&self, p: &mut hud::Paint) {
+    /// The dark over the world while the crew sleeps, under the HUD's words (`hud::Under`).
+    pub(crate) fn doze_draw(&self, p: &mut hud::Paint) {
         if self.dozed > 0.0 {
             p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.01, 0.03, self.dozed], 0);
         }
+    }
+
+    pub(crate) fn pods_draw(&self, p: &mut hud::Paint) {
         if let Some((line, y)) = self.trip_foot().0 {
             crate::ways::under(p, &line, y);
         }

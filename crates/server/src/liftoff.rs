@@ -114,14 +114,15 @@ fn balance(t: &engine::trim::Trim, nose: DVec3) -> Check {
     }
 }
 
-/// The worlds its fuel takes it to: there and back, and there alone.
-fn reach((back, there): (Vec<&str>, Vec<&str>)) -> Check {
-    let way = |v: &[&str]| names(v);
-    match (back.is_empty(), there.is_empty()) {
-        (true, true) => Check::new("Reach", Go::Care, "no other world on this much fuel"),
-        (false, true) => Check::new("Reach", Go::Go, format!("{} and back", way(&back))),
-        (true, false) => Check::new("Reach", Go::Care, format!("{}, but not back", way(&there))),
-        (false, false) => Check::new("Reach", Go::Go, format!("{} and back; {}, but not back", way(&back), way(&there))),
+/// How many worlds its fuel takes it to, there and back and there alone: which ones they are, the map shows (the developer, 2026-12-25: "remove
+/// all the planet name clutter in mission control").
+pub(super) fn reach((back, there): (usize, usize)) -> Check {
+    let worlds = |n: usize| if n == 1 { "1 world".to_string() } else { format!("{n} worlds") };
+    match (back, there) {
+        (0, 0) => Check::new("Reach", Go::Care, "no other world on this much fuel"),
+        (n, 0) => Check::new("Reach", Go::Go, format!("{} and back", worlds(n))),
+        (0, n) => Check::new("Reach", Go::Care, format!("{}, but not back", worlds(n))),
+        (n, m) => Check::new("Reach", Go::Go, format!("{} and back, {m} more one way", worlds(n))),
     }
 }
 
@@ -195,7 +196,7 @@ impl Server {
             _ if !s.craft.air && !bare && !crew.is_empty() => Check::new("Life support", Go::Care, "none on the ship, but everyone aboard has air for now"),
             _ if !s.craft.air => Check::new("Life support", bad, "none on the ship: wear a space suit with air in it"),
             Some(Airs::Good) => Check::new("Life support", Go::Go, "you can breathe in the cabin"),
-            Some(Airs::Leaks) => Check::new("Life support", bad, "the cabin leaks air: close the hatches and any holes in the walls"),
+            Some(Airs::Leaks) => Check::new("Life support", bad, engine::leak::find(body).map_or("the cabin leaks air: close its hatches and walls".into(), |l| l.says(s.helm, s.nose()))),
             Some(Airs::Broken) => Check::new("Life support", bad, "its wiring burnt out: mend it"),
             Some(Airs::Dry) => Check::new("Life support", bad, "no oxygen: put an oxygen tank in the ship life support"),
             None => Check::new("Life support", Go::Care, "filling the cabin with air: wait a moment"),

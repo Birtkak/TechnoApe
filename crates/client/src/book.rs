@@ -8,7 +8,7 @@
 //! same placed parts (`Book::targets`).
 use crate::app::App;
 use crate::hud;
-use crate::inventory::{cap, edge};
+use crate::inventory::{cap, edge, Card};
 use crate::menu::Menu;
 use engine::bodies::BODIES;
 use engine::guides::Guides;
@@ -25,9 +25,9 @@ const TABS_H: f32 = 36.0;
 const HINT_H: f32 = 28.0;
 const GAP: f32 = 20.0;
 /// HUD text at a whole number of screen pixels a font pixel; titles a step larger (3 px a font px).
-const TEXT: f32 = hud::PX;
+pub(crate) const TEXT: f32 = hud::PX;
 const BIG: f32 = hud::PX * 1.5;
-const LINE_H: f32 = hud::LINE;
+pub(crate) const LINE_H: f32 = hud::LINE;
 /// Map cell, node frame, page slot, page head frame; an icon is whole 16 px units its frame holds.
 const PITCH: f32 = 64.0;
 const NODE: f32 = 44.0;
@@ -53,12 +53,12 @@ const HINT_TRACK: &str = "Click: keep this goal on the HUD";
 /// How long the goal's card on the HUD shows an entry just done before it names the next goal.
 pub(crate) const FRESH_S: f32 = 5.0;
 /// The goal's card on the HUD: three lines of text beside a node, the main path's progress along its foot.
-const CARD: (f32, f32) = (360.0, 76.0);
+pub(crate) const CARD: (f32, f32) = (360.0, 76.0);
 /// The most `zoom` gives.
 const ZOOM: f32 = 1.5;
 const GOLD: [f32; 4] = [1.0, 0.82, 0.35, 1.0];
 /// The colour of an entry done: its tick and the word on its page.
-const DONE: [f32; 4] = [0.45, 0.93, 0.52, 1.0];
+pub(crate) const DONE: [f32; 4] = [0.45, 0.93, 0.52, 1.0];
 /// The frame of a page's slot (a thing, no entry) and of an optional entry (`rim`).
 const SLOT_INK: [f32; 4] = [0.52, 0.58, 0.66, 1.0];
 
@@ -149,7 +149,7 @@ fn clip(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
 }
 
 /// `s` cut to `cols` characters, ".." at its end when it was longer.
-fn fit(s: &str, cols: usize) -> String {
+pub(crate) fn fit(s: &str, cols: usize) -> String {
     if s.chars().count() <= cols {
         return s.to_string();
     }
@@ -297,30 +297,51 @@ fn partners(w: &engine::recipes::Work) -> Option<(Vec<u16>, u16)> {
 /// Making `item` takes: each thing, count and `held`: grid recipe's, else furnace input, partner, mould. Any-of cells
 /// show the one held, counting all (review: oak and birch are two logs); staying tools count once; found-only: none.
 pub(crate) fn needs(item: u16, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)> {
+    let mut all = way_card(item).map_or(Vec::new(), |c| needs_of(c, 1, held));
+    // (a pinned recipe asks for its own partner, `needs_of`; a goal for any that does)
+    if let (None, Some(w)) = way(item) {
+        if let Some((any, n)) = partners(w) {
+            if let Some(x) = all.iter_mut().find(|x| w.with == Some((x.0, n)) && x.1 == n as u32) {
+                *x = (any.iter().copied().find(|i| held(*i) > 0).unwrap_or(any[0]), n as u32, any.iter().map(|i| held(*i)).sum());
+            }
+        }
+    }
+    all
+}
+
+/// The recipe `way` gives, as a card of the recipe window.
+pub(crate) fn way_card(item: u16) -> Option<Card> {
+    let (grid, work) = way(item);
+    let grid = grid.and_then(|r| RECIPES.rows.iter().position(|x| std::ptr::eq(x, r))).map(Card::Craft);
+    grid.or_else(|| RECIPES.works.iter().position(|w| work.is_some_and(|x| std::ptr::eq(x, w))).map(Card::Work))
+}
+
+/// `needs` of `makes` makes of one recipe.
+pub(crate) fn needs_of(card: Card, makes: u32, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)> {
     // what a cell takes (any one of them), and how many such cells
     let mut v: Vec<(Vec<u16>, u32)> = Vec::new();
     let mut add = |any: &[u16], n: u32, once: bool| match v.iter_mut().find(|x| x.0 == any) {
-        Some(x) if !once => x.1 += n,
+        Some(x) if !once => x.1 += n * makes,
         Some(_) => {}
-        None => v.push((any.to_vec(), n)),
+        None => v.push((any.to_vec(), if once { n } else { n * makes })),
     };
-    let (grid, work) = way(item);
-    if let Some(r) = grid {
-        for (c, kept) in r.cells.iter().zip(&r.kept) {
-            if let Some(c) = c.as_ref().filter(|c| !c.is_empty()) {
-                add(c, 1, *kept);
+    match card {
+        Card::Craft(k) => {
+            let r = &RECIPES.rows[k];
+            for (c, kept) in r.cells.iter().zip(&r.kept) {
+                if let Some(c) = c.as_ref().filter(|c| !c.is_empty()) {
+                    add(c, 1, *kept);
+                }
             }
         }
-    } else if let Some(w) = work {
-        let beside = partners(w);
-        for (i, n) in w.inputs() {
-            match &beside {
-                Some((any, k)) if w.with == Some((i, n)) => add(any, *k as u32, false),
-                _ => add(&[i], n as u32, false),
+        Card::Work(k) => {
+            let w = &RECIPES.works[k];
+            for (i, n) in w.inputs() {
+                add(&[i], n as u32, false);
             }
-        }
-        if let Some(m) = w.mould {
-            add(&[m], 1, true);
+            if let Some(m) = w.mould {
+                add(&[m], 1, true);
+            }
         }
     }
     v.into_iter().map(|(any, n)| (any.iter().copied().find(|i| held(*i) > 0).unwrap_or(any[0]), n, any.iter().map(|i| held(*i)).sum())).collect()
@@ -381,10 +402,13 @@ fn made(item: u16) -> bool {
 
 /// Where `item` is made, for the goal card: "By hand", "At a workbench", or in the coolest fire or the machine that does it.
 fn station(item: u16) -> Option<String> {
-    use crate::inventory::{cat_of, catalysts, Card, Cat};
-    let (grid, work) = way(item);
-    let grid = grid.and_then(|r| RECIPES.rows.iter().position(|x| std::ptr::eq(x, r))).map(Card::Craft);
-    let cat = cat_of(grid.or_else(|| RECIPES.works.iter().position(|w| work.is_some_and(|x| std::ptr::eq(x, w))).map(Card::Work))?);
+    station_of(way_card(item)?)
+}
+
+/// Where a recipe is made, in words.
+pub(crate) fn station_of(card: Card) -> Option<String> {
+    use crate::inventory::{cat_of, catalysts, Cat};
+    let cat = cat_of(card);
     let at = |i: &u16| {
         // (a large machine by its name, not its interface block's)
         let n = ITEMS.name(*i).trim_end_matches(" interface");
@@ -1036,13 +1060,15 @@ impl App {
         p.out.append(&mut q.out);
     }
 
-    /// Goal card (ADR 0410): survival only, unless off; age-over pop-up mid-screen in any mode ([draft]).
+    /// Goal card (ADR 0410) and the pinned recipes under it: survival only, unless off; age-over pop-up mid-screen in any mode ([draft]).
     pub(crate) fn goal_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
         age_over(&self.book, p);
+        let mut foot = 124.0;
         if self.spawned && self.dead.is_none() && !self.creative && !self.spectator && self.settings.on(crate::settings::S::Goal) {
             let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
-            card(&self.book, p, &self.journal_key().unwrap_or_default(), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+            foot = card(&self.book, p, &self.journal_key().unwrap_or_default(), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season)).map_or(foot, |r| r[1] + r[3] + 8.0);
         }
+        self.pins_draw(p, foot, season);
     }
 
     /// The journal's key as its label.

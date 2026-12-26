@@ -173,10 +173,13 @@ fn the_autopilot_flies_to_luna_and_lands() {
             }
         }
         if t == 150.0 {
-            // on the way its pilot gets up with the crouch key, walks to the chest, takes a plate out of it and puts it back in another slot
+            // on the way the key that sinks the ship does nothing; its pilot gets up, walks to the chest, takes a plate out of it and puts it back
+            // in another slot
             l[0].send(ToServer::Input(Input { down: true, ..Default::default() }));
             run(&mut s, 0.2);
+            assert!(s.ships[0].pilot.is_some() && s.clients[0].seat.is_some(), "still in its seat");
             l[0].send(ToServer::Input(Input::default()));
+            l[0].send(ToServer::Touch { id: s.ships[0].body, at: s.ships[0].helm.to_array() });
             run(&mut s, 2.0);
             let id = s.ships[0].body;
             assert!(s.ships[0].cross.is_some() && s.ships[0].pilot.is_none() && s.clients[0].seat.is_none() && s.clients[0].phys.on_ground, "up on its feet");
@@ -684,8 +687,9 @@ fn large_parts_form_fill_and_fly() {
     assert_eq!(formed(&s), [1, 26, 1, 26]);
     let helm = b(IVec3::new(1, 0, 7));
     s.world.set_block(helm, id("cockpit"));
-    // the pad under a corner of the engine gone, it would be cut in two: no lift-off
-    s.world.set_block(b(IVec3::new(1, 1, -1)), AIR);
+    // the pad under a side of the engine gone, it would be cut in two: no lift-off (a gap of one block alone is taken for pad)
+    let gap = [IVec3::new(0, 1, -1), IVec3::new(1, 1, -1)].map(b);
+    gap.iter().for_each(|c| s.world.set_block(*c, AIR));
     s.clients[0].creative = true;
     s.clients[0].phys.pos = s.world.block_centre(b(IVec3::new(0, 0, 7)));
     run(&mut s, 0.6);
@@ -694,7 +698,7 @@ fn large_parts_form_fill_and_fly() {
     s.tick();
     let lines = faults(&l[0]);
     assert!(s.ships.is_empty() && lines.iter().any(|t| t.contains("not all aboard")), "{lines:?}");
-    s.world.set_block(b(IVec3::new(1, 1, -1)), id("launch pad"));
+    gap.iter().for_each(|c| s.world.set_block(*c, id("launch pad")));
     run(&mut s, 0.6);
     // a stack poured on one side of the tank
     s.clients[0].phys.pos = s.world.block_centre(b(IVec3::new(2, 0, 4)));
@@ -773,7 +777,7 @@ fn life_support_keeps_the_cabin_in_flight() {
     assert_eq!(wall, BLOCKS.id("ship hull"));
     body.set_cell(hole, AIR);
     run(&mut s, 1.5);
-    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.to_lowercase().contains("the cabin is open")));
+    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.to_lowercase().contains("the cabin has a hole")));
     s.world.rigid.get_mut(id).unwrap().set_cell(hole, wall);
     run(&mut s, 1.5);
     assert!(s.clients[0].aired);
@@ -1350,7 +1354,9 @@ fn a_ship_lands_on_the_place_its_pilot_picked() {
     run(&mut s, 0.2);
     assert_eq!(s.way_at(0, 0, place).map(|w| (w.to, w.can)), Some((0, engine::ship::Can::Go)));
     s.bound_at(0, 0, place);
-    assert_eq!((s.ships[0].to, s.ships[0].aim), (Some(0), Some((0, place))), "{:?}", chat(&l));
+    // (made a unit again on its way in: the last bit may differ)
+    let aimed = |s: &Server| s.ships[0].to == Some(0) && s.ships[0].aim.is_some_and(|(b, d)| b == 0 && d.distance(place) < 1e-12);
+    assert!(aimed(&s), "{:?}", chat(&l));
     // another trip forgets it
     run(&mut s, 0.2);
     s.clients[0].creative = true;
@@ -1953,6 +1959,8 @@ fn a_pilot_is_told_of_a_world_in_a_few_words() {
         for w in &list {
             println!("{:?} {} | {}", w.can, w.short, w.say);
             assert!(w.short.len() <= 18 && w.say.len() <= 40, "{w:?}");
+            // (the list's colour says what the words do; a ship that fills has other words)
+            assert!(w.can != ship::Can::Go || w.say.starts_with("Leaves") || w.back != w.say.contains("One way"), "{w:?}");
         }
         list
     };
@@ -1969,13 +1977,22 @@ fn a_pilot_is_told_of_a_world_in_a_few_words() {
     assert_eq!(ways(&mut s, &l)[0].say, "No fuel for this ship there.");
     s.space.kept.fuel.insert(ship::CHEMICAL.into(), 80_000.0);
     l.send(ToServer::Bound(Some(ship::STATION)));
-    let mut t = 0;
+    let (mut t, mut said, mut fills) = (0, Vec::new(), None);
     while s.ships[0].dock != Dock::Full && t < 300 {
         run(&mut s, 1.0);
         t += 1;
+        if s.ships[0].dock == Dock::Filling && fills.is_none() {
+            said.extend(chat(&l));
+            fills = Some(ways(&mut s, &l));
+        }
     }
     assert!(s.ships[0].dock == Dock::Full, "docked");
-    assert!(chat(&l).iter().filter(|c| !c.contains("Mission control") && !c.contains("Lift-off")).all(|c| c.len() <= 80));
+    // (while it fills, a world is as it will be on full tanks)
+    let backs = |v: Vec<ship::Way>| v.into_iter().filter(|w| w.can == ship::Can::Go).map(|w| (w.to, w.back)).collect::<Vec<_>>();
+    said.extend(chat(&l));
+    let (fills, full) = (backs(fills.expect("seen filling")), backs(ways(&mut s, &l)));
+    assert!(fills == full && full.iter().any(|w| w.1) && full.iter().any(|w| !w.1), "{fills:?} {full:?}");
+    assert!(said.iter().filter(|c| !c.contains("Mission control") && !c.contains("Lift-off")).all(|c| c.len() <= 80));
     ways(&mut s, &l);
     l.send(ToServer::Bound(Some(0)));
     s.tick();
@@ -2196,10 +2213,8 @@ fn a_flight_and_a_crash_are_staged() {
         if what == "trip" {
             // up from the helm, into a pod: the only one aboard, so the trip goes by
             assert_eq!(s.world.rows[s.ships[0].cross.unwrap().to as usize].name, "Mars");
-            for down in [true, false] {
-                l.send(ToServer::Input(Input { down, ..Default::default() }));
-                run(&mut s, 0.3);
-            }
+            l.send(ToServer::Touch { id: s.ships[0].body, at: s.ships[0].helm.to_array() });
+            run(&mut s, 0.3);
             let b = s.world.rigid.get(s.ships[0].body).unwrap();
             let d = b.dims;
             let pod = (0..b.cells.len() as i32).map(|n| glam::IVec3::new(n % d.x, n / d.x % d.y, n / (d.x * d.y))).find(|c| engine::voyage::is_pod(b.cell(*c))).expect("a pod aboard");

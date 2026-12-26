@@ -344,7 +344,7 @@ impl Server {
         // (the worst alone: it is a card, of four lines; the list at the wheel has them all)
         let care = fire.or_else(|| list.iter().find(|c| c.go == Go::Care).map(|c| format!(" {}: {}.", c.name, c.say))).unwrap_or_default();
         // (the keys that push and turn it stand on the strip of the ways)
-        Ok((format!("Aboard: Jump climbs, down lands.{care} Use the wheel to get up."), a.kept))
+        Ok((format!("Aboard: Jump climbs, Sprint sinks.{care} Crouch to get up."), a.kept))
     }
 
     /// Airship k, a tick after it moved: once a second a fire aboard may set its hydrogen alight, and its pilot hears when its fuel runs low.

@@ -579,3 +579,4 @@ key = [
 [[state]]
 name = "working"
 clip = "turn"
+sound = "drill.bore"
