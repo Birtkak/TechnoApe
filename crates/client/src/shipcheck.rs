@@ -1,19 +1,20 @@
 //! The ship check (ADR 0614; the developer, 2026-12-23; drawn anew 2026-12-26: "super ugly and unclear", then "still a lot of text and clutter"):
 //! while a craft stands on the ground with its pilot at the helm, a picture of it at the right, cut open and seen from its side, made from its own
-//! blocks and models. What flies it shows through its walls, framed in a colour, its name beside it in the same colour. Only when a ship's weight
+//! blocks and models; of one that cannot fly too, what keeps it down framed red. What flies it shows through its walls, framed in a colour, its name beside it in the same colour. Only when a ship's weight
 //! is not over its engines it shows the middle of that too, and one line says which way to move it.
 use crate::app::App;
 use crate::guide::{Cam, Canvas, Looks, Pic};
 use crate::hud::{self, Paint, LINE};
 use engine::airship::AIRSHIPS;
-use engine::blocks::BLOCKS;
+use engine::blocks::{AIR, BLOCKS};
+use engine::liftoff::Unfit;
 use engine::guides::Scene;
 use engine::rigid::Rigid;
 use engine::ship::{Helm, Pad, SHIPS};
 use engine::trim::{cells, Shown};
-use glam::{DVec3, IVec3, Vec2, Vec3};
+use glam::{DQuat, DVec3, IVec3, Vec2, Vec3};
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 const AMBER: [f32; 4] = [1.0, 0.78, 0.35, 1.0];
@@ -47,11 +48,12 @@ enum Kind {
     Propeller,
     Motor,
     Burner,
-    Leak,
+    /// Where the fault is; its name goes with that.
+    Wrong,
 }
 
 impl Kind {
-    const ALL: [Kind; 7] = [Kind::Seat, Kind::Fuel, Kind::Engine, Kind::Propeller, Kind::Motor, Kind::Burner, Kind::Leak];
+    const ALL: [Kind; 7] = [Kind::Seat, Kind::Fuel, Kind::Engine, Kind::Propeller, Kind::Motor, Kind::Burner, Kind::Wrong];
 
     fn colour(self) -> [f32; 4] {
         match self {
@@ -60,7 +62,7 @@ impl Kind {
             Kind::Engine | Kind::Propeller => [1.0, 0.60, 0.26, 1.0],
             Kind::Motor => [0.80, 0.66, 1.0, 1.0],
             Kind::Burner => YELLOW,
-            Kind::Leak => [1.0, 0.22, 0.16, 1.0],
+            Kind::Wrong => [1.0, 0.22, 0.16, 1.0],
         }
     }
 
@@ -73,7 +75,7 @@ impl Kind {
             Kind::Propeller => "Propellers",
             Kind::Motor => "Motor",
             Kind::Burner => "Burner",
-            Kind::Leak => "Air leak",
+            Kind::Wrong => "",
         }
     }
 }
@@ -277,27 +279,30 @@ fn balance(t: &Shown) -> Option<&'static str> {
 }
 
 /// The panel at the right of the screen, ended over `under`, and where in it the picture goes: after how many of its rects, and its side.
-/// None where there is no room beside the craft. `t`: a ship's balance (an airship hangs under its bag and needs none).
-fn panel(p: &mut Paint, b: &Rigid, nose: DVec3, t: Option<&Shown>, tops: Tops, leak: &[IVec3], under: f32) -> Option<(usize, Side)> {
-    let floats = t.is_none();
+/// None where there is no room beside the craft. `t`: a ship's balance (an airship hangs under its bag and needs none). `wrong`: a fault's name and
+/// the cells at fault, red and no more what they are else.
+#[allow(clippy::too_many_arguments)]
+fn panel(p: &mut Paint, b: &Rigid, nose: DVec3, floats: bool, t: Option<&Shown>, tops: Tops, wrong: (&str, &[IVec3]), under: f32) -> Option<(usize, Side)> {
     let w = WIDE.min(p.w / 2.0 - COUNT - 16.0).floor();
     if w < LEAST {
         return None;
     }
-    // (a seat's name is its own: no two are the same)
     let mut found: Vec<(Kind, Vec<IVec3>)> = Kind::ALL.iter().map(|k| (*k, Vec::new())).collect();
     for (c, m) in cells(b) {
         if let Some(k) = does(m, floats) {
             found[k as usize].1.push(c);
         }
     }
-    found[Kind::Leak as usize].1 = leak.to_vec();
+    let bad: HashSet<IVec3> = wrong.1.iter().copied().collect();
+    found.iter_mut().for_each(|f| f.1.retain(|c| !bad.contains(c)));
+    found[Kind::Wrong as usize].1 = wrong.1.to_vec();
+    let named = |k: Kind| if k == Kind::Wrong { wrong.0 } else { k.name(floats) };
     found.retain(|f| !f.1.is_empty());
     let says = hud::wrap(t.and_then(balance).unwrap_or(""), ((w - 24.0) / hud::text_width("n")) as usize);
     let says: Vec<&String> = says.iter().filter(|l| !l.is_empty()).collect();
     let foot = if says.is_empty() { 0.0 } else { says.len() as f32 * LINE + 4.0 };
     let most = ((p.h - BAR).min(under - 16.0) - TOP - 24.0 - foot).min(p.h * HIGH);
-    let col = found.iter().map(|f| hud::text_width(f.0.name(floats))).fold(0.0, f32::max);
+    let col = found.iter().map(|f| hud::text_width(named(f.0))).fold(0.0, f32::max);
     let s = lay_out(b, nose, tops, [p.w - 16.0 - w + 12.0, TOP + 12.0, w - 24.0, most], (col, found.len()), t.is_some_and(aside))?;
     let [left, top, wide, tall] = s.stage;
     let own = says.iter().map(|l| hud::text_width(l)).fold(col + 8.0 + wide, f32::max) + 24.0;
@@ -317,7 +322,7 @@ fn panel(p: &mut Paint, b: &Rigid, nose: DVec3, t: Option<&Shown>, tops: Tops, l
     let mut last = top - LINE;
     for (k, (kind, y, _)) in names.into_iter().enumerate() {
         last = (y - 8.0).min(top + tall - (n - k) as f32 * LINE).max(last + LINE).round();
-        let name = kind.name(floats);
+        let name = named(kind);
         p.text_plain(left - 8.0 - hud::text_width(name), last, name, kind.colour());
     }
     for (k, l) in says.iter().enumerate() {
@@ -367,8 +372,35 @@ fn picture(b: &Rigid, s: &Side, ui: f32, looks: &Looks, floats: bool) -> Canvas 
     out
 }
 
+/// What is shown: a craft and which one it is, its nose, whether it floats, its balance, and what keeps it down.
+struct Look<'a> {
+    id: (u32, u32),
+    craft: &'a Rigid,
+    nose: DVec3,
+    floats: bool,
+    t: Option<Shown>,
+    wrong: Option<&'a Unfit>,
+}
+
+fn cell(c: [u8; 3]) -> IVec3 {
+    IVec3::new(c[0] as i32, c[1] as i32, c[2] as i32)
+}
+
+/// The craft `u` as a body, to look at only.
+pub(crate) fn built(u: &Unfit) -> Rigid {
+    let d = cell(u.dims);
+    let mut cells = vec![AIR; (d.x * d.y * d.z) as usize];
+    for (c, m) in &u.cells {
+        // (never outside its box, unless a server says so)
+        if let Some(to) = cells.get_mut(((c[2] as i32 * d.y + c[1] as i32) * d.x + c[0] as i32) as usize) {
+            *to = *m;
+        }
+    }
+    Rigid { id: 0, dims: d, cells, pos: DVec3::ZERO, rot: DQuat::IDENTITY, v: DVec3::ZERO, w: DVec3::ZERO, debris: false, asleep: true, idle: 0.0, shape: None, rest: (DVec3::ZERO, DQuat::IDENTITY), loose: None, wet: false }
+}
+
 /// What the panel is made from: made again when one of these changes, for walking a big ship's cells takes milliseconds.
-type Of = (u32, Option<Shown>, [f64; 3], [f32; 4], u64, u64, u64);
+type Of = ((u32, u32), Option<Shown>, [f64; 3], [f32; 4], u64, u64, u64);
 
 struct Kept {
     of: Of,
@@ -399,25 +431,43 @@ impl App {
     pub(crate) fn shipcheck_draw(&self, p: &mut Paint, season: (f64, f64)) {
         let (mut pic, mut kept) = (self.shipcheck.pic.borrow_mut(), self.shipcheck.kept.borrow_mut());
         pic.place = None;
-        let shown = self.helm.as_ref().filter(|h| stands(h) && !self.liftoff.leaving(h.body, std::time::Instant::now()) && (h.trim.is_some() || h.bag.is_some()));
-        let Some((h, b)) = shown.and_then(|h| Some((h, self.world.rigid.get(h.body)?))) else {
+        let now = std::time::Instant::now();
+        let up = self.helm.as_ref().filter(|h| stands(h) && !self.liftoff.leaving(h.body, now) && (h.trim.is_some() || h.bag.is_some()));
+        // (one that cannot fly is no body yet: its blocks came with its list, `Unfit`)
+        let unfit = self.liftoff.unfit(now).filter(|_| self.helm.is_none());
+        let shown = match (up, unfit) {
+            (Some(h), _) => self.world.rigid.get(h.body).map(|b| Look {
+                id: (h.body, 0),
+                craft: b,
+                nose: h.trim.filter(|_| h.bag.is_none()).map_or(DVec3::from_array(h.nose), |t| DVec3::new(t.nose[0] as f64, t.nose[1] as f64, 0.0)),
+                floats: h.bag.is_some(),
+                t: h.trim.filter(|_| h.bag.is_none()),
+                wrong: None,
+            }),
+            (_, Some((u, b, n))) => Some(Look { id: (0, n), craft: b, nose: DVec3::new(u.nose[0] as f64, u.nose[1] as f64, 0.0), floats: u.floats, t: None, wrong: Some(u) }),
+            _ => None,
+        };
+        let Some(Look { id, craft: b, nose, floats, t, wrong }) = shown else {
             // (its models with it)
             if kept.take().is_some() {
                 pic.clear();
             }
             return;
         };
-        let (t, ui) = (h.trim.filter(|_| h.bag.is_none()), self.ui());
+        let ui = self.ui();
         let under = self.foot_right(p.w, p.h, WIDE);
         // (its cells are walked for a leak again only when the checklist says something else of its air)
         let paint = crate::gpu::PAINT_GEN.load(std::sync::atomic::Ordering::Relaxed);
-        let nose = t.map_or(DVec3::from_array(h.nose), |t| DVec3::new(t.nose[0] as f64, t.nose[1] as f64, 0.0));
-        let of: Of = (h.body, t, nose.to_array(), [p.w, p.h, under, ui], self.liftoff.air(), paint, self.models.gen);
+        let of: Of = (id, t, nose.to_array(), [p.w, p.h, under, ui], self.liftoff.air(), paint, self.models.gen);
         // (a door swung, cloth burnt)
         let same = kept.as_ref().filter(|k| k.of.0 == of.0 && (k.of.5, k.of.6) == (of.5, of.6) && k.craft.dims == b.dims && k.craft.cells == b.cells).map(|k| k.craft.clone());
         if same.is_none() || kept.as_ref().is_none_or(|k| k.of != of) {
             let mut own = Paint::new(p.w, p.h);
-            let leak = if t.is_some() { engine::leak::find(b).map_or(Vec::new(), |l| l.spots) } else { Vec::new() };
+            let (name, spots) = match wrong {
+                Some(u) => (u.wrong.as_str(), u.at.iter().map(|c| cell(*c)).collect()),
+                None if floats => ("", Vec::new()),
+                None => ("Air leak", engine::leak::find(b).map_or(Vec::new(), |l| l.spots)),
+            };
             if same.is_none() {
                 let used: std::collections::HashSet<&str> = b.cells.iter().filter_map(|m| BLOCKS.get(*m)?.model.as_deref()).collect();
                 pic.models = Arc::new(self.models.list.iter().map(|m| &m.0).filter(|m| used.contains(m.name.as_str()) && self.models.has(&m.name)).cloned().collect());
@@ -426,7 +476,7 @@ impl App {
                 let looks = Looks { models: pic.models.iter().collect(), season };
                 b.cells.iter().copied().collect::<BTreeSet<u16>>().into_iter().map(|m| (m, looks.top(m))).collect()
             };
-            let drawn = panel(&mut own, b, nose, t.as_ref(), &|m| tops.get(&m).copied().unwrap_or(1.0), &leak, under);
+            let drawn = panel(&mut own, b, nose, floats, t.as_ref(), &|m| tops.get(&m).copied().unwrap_or(1.0), (name, &spots), under);
             let had = kept.as_ref().map_or([0; 2], |k| k.n);
             let n = [had[0].wrapping_add(same.is_none() as u32), had[1].wrapping_add(1)];
             *kept = Some(Kept { of, n, craft: same.unwrap_or_else(|| Arc::new(b.clone())), rects: own.out, drawn });
@@ -434,7 +484,7 @@ impl App {
         let Some(k) = kept.as_ref() else { return };
         if let Some((at, s)) = k.drawn {
             let ([x, y, w, high], cam) = (s.stage, s.cam(ui));
-            let (b, floats) = (k.craft.clone(), t.is_none());
+            let b = k.craft.clone();
             pic.ask([k.n[0], k.n[1], 0, 0, 0, 0, 0, cam.w as u32, cam.h as u32, 0], move |models| picture(&b, &s, ui, &Looks { models: models.iter().collect(), season }, floats));
             pic.place = Some((p.out.len() + at, [x / p.w, y / p.h, w / p.w, high / p.h]));
         }
@@ -445,9 +495,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::blocks::AIR;
     use engine::trim::Trim;
-    use glam::DQuat;
 
     /// A craft of `dims`, each cell by `f` (its nose along x: y is its left).
     fn craft(dims: IVec3, f: impl Fn(IVec3) -> &'static str) -> Rigid {
@@ -503,7 +551,7 @@ mod tests {
             let at = format!("{w} x {h}");
             for (b, behind, say) in [(&left, true, "Moveweightright"), (&front, false, "Moveweightback")] {
                 let (t, mut p) = (shown(b), Paint::new(w, h));
-                let Some((_, s)) = panel(&mut p, b, DVec3::X, Some(&t), &|_| 1.0, &[], h) else {
+                let Some((_, s)) = panel(&mut p, b, DVec3::X, false, Some(&t), &|_| 1.0, ("", &[]), h) else {
                     assert!(p.out.is_empty(), "{at}: half a panel");
                     continue;
                 };
@@ -518,7 +566,7 @@ mod tests {
         }
         assert!(drawn > 40, "{drawn}");
         let (t, mut p) = (Shown { even: 1.0, ..shown(&flat) }, Paint::new(1280.0, 720.0));
-        panel(&mut p, &flat, DVec3::X, Some(&t), &|_| 1.0, &[], 720.0).expect("room for it");
+        panel(&mut p, &flat, DVec3::X, false, Some(&t), &|_| 1.0, ("", &[]), 720.0).expect("room for it");
         let said = words(&p);
         assert!(["Fuel", "Cockpit", "Engines"].iter().filter(|w| said.contains(*w)).count() == 2 && said.trim().lines().count() == 2, "its two names and no more: {said}");
         assert!(p.out.iter().all(|r| r.colour != YELLOW && r.colour != AMBER), "no weight to move");
@@ -534,13 +582,13 @@ mod tests {
             for storm in [false, true] {
                 let mut p = Paint::new(w, h);
                 let rad = crate::hud::radiation_y(h, storm, 0);
-                let s = panel(&mut p, &b, DVec3::X, Some(&t), &|_| 1.0, &leak, rad - 10.0);
+                let s = panel(&mut p, &b, DVec3::X, false, Some(&t), &|_| 1.0, ("Air leak", &leak), rad - 10.0);
                 assert!(s.is_some() || h < 700.0, "{w} x {h}: no drawing");
                 fits(&p, rad - 10.0, &format!("{w} x {h}"));
                 let Some((_, s)) = s else { continue };
                 assert!(words(&p).contains("Airleak"), "{w} x {h}");
                 let (x, y) = s.on(s.along(DVec3::new(3.5, 8.5, 7.5)));
-                let red = |r: &&hud::Rect| r.glyph == 0 && r.colour == Kind::Leak.colour() && ((r.xy[0] + 1.0) / 2.0 * w - x).abs() < s.px + 3.0 && ((1.0 - r.xy[3]) / 2.0 * h - y).abs() < 2.0 * s.px + 3.0;
+                let red = |r: &&hud::Rect| r.glyph == 0 && r.colour == Kind::Wrong.colour() && ((r.xy[0] + 1.0) / 2.0 * w - x).abs() < s.px + 3.0 && ((1.0 - r.xy[3]) / 2.0 * h - y).abs() < 2.0 * s.px + 3.0;
                 assert!(p.out.iter().filter(red).count() >= 4, "{w} x {h}: a frame round the hole");
             }
         }
@@ -558,9 +606,27 @@ mod tests {
             _ => "",
         });
         let mut p = Paint::new(1280.0, 720.0);
-        panel(&mut p, &b, DVec3::X, None, &|_| 1.0, &[], 720.0).expect("room for it");
+        panel(&mut p, &b, DVec3::X, true, None, &|_| 1.0, ("", &[]), 720.0).expect("room for it");
         let said = words(&p);
         assert_eq!(said, "Wheel\nBurner\nPropellers\n", "from left to right, as they stand");
+    }
+
+    /// A ship that cannot fly, from its blocks as they are sent: its empty tanks are red under what is wrong with them, and no "Fuel" beside that.
+    #[test]
+    fn what_keeps_it_down_is_red() {
+        let b = ship(|c| c.x < 3 && c.z > 6);
+        let small = |c: IVec3| c.to_array().map(|v| v as u8);
+        let tanks: Vec<[u8; 3]> = cells(&b).filter(|c| does(c.1, false) == Some(Kind::Fuel)).map(|c| small(c.0)).collect();
+        let u = Unfit { dims: small(b.dims), cells: cells(&b).map(|(c, m)| (small(c), m)).collect(), nose: [1, 0], floats: false, wrong: "No fuel".into(), at: tanks };
+        let own = built(&u);
+        assert!(own.dims == b.dims && own.cells == b.cells);
+        let mut p = Paint::new(1280.0, 720.0);
+        let at: Vec<IVec3> = u.at.iter().map(|c| cell(*c)).collect();
+        panel(&mut p, &own, DVec3::X, false, None, &|_| 1.0, (&u.wrong, &at), 720.0).expect("room for it");
+        let said = words(&p);
+        assert!(["Nofuel", "Cockpit", "Engines"].iter().all(|w| said.contains(w)) && !said.contains("Fuel"), "{said}");
+        let of = |k: Kind| p.out.iter().filter(|r| r.glyph == 0 && r.colour == k.colour()).count();
+        assert!(of(Kind::Wrong) > 8 && of(Kind::Fuel) == 0);
     }
 
     /// The front is at the right of the picture from the side, the right at the right of the one from behind.
