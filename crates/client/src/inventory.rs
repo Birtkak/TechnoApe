@@ -1618,6 +1618,11 @@ fn a_cold_fire_says_what_lighting_it_still_takes() {
     assert!([&[][..], &["bow drill"], &["tinder"], &["bow drill", "tinder"], &["flint and steel"]].iter().all(|h| with(h).len() <= 32));
 }
 
+/// What the server last told of the machine at `b`, the one looked at when its window was opened.
+fn told_why(w: &World, b: Block) -> Option<engine::factory::Why> {
+    w.told_needs.filter(|n| n.0 == b).map(|n| n.1)
+}
+
 /// A machine window's words for what keeps it from working (`Furnace::stuck`); none when nothing is in it. Short: a line is some 32
 /// letters.
 fn stuck_text(s: &engine::furnace::Stuck) -> Option<String> {
@@ -1626,6 +1631,9 @@ fn stuck_text(s: &engine::furnace::Stuck) -> Option<String> {
         Stuck::Empty => return None,
         Stuck::Twice => "Put it all in one slot".into(),
         Stuck::Apart => "These do not go together".into(),
+        Stuck::Fuel(i) => format!("Fuel slot: {}", ITEMS.name(*i)),
+        Stuck::Crucible => "Use a crucible in a campfire".into(),
+        Stuck::Hotter(i) => format!("Needs a {}", ITEMS.name(*i)),
         Stuck::Alien(i) => format!("Take out the {}", ITEMS.name(*i)),
         Stuck::Part(i) => format!("The {} is not full", ITEMS.name(*i)),
         Stuck::Mould => "Put in a mould".into(),
@@ -4279,6 +4287,9 @@ impl App {
                 (Some(_), true) if place.is_some() => ("Working".to_string(), [0.55, 0.9, 0.5, 1.0]),
                 (Some(w), true) => (format!("Up to {} a minute", crate::factory::count(w.a_minute(def.speed) * w.out.1 as f32)), [0.55, 0.9, 0.5, 1.0]),
                 (Some(_), false) => (match (by_wire(def), engine::shaft::SHAFTS.of(def.block).is_some()) {
+                    // (as its panel has it: a shaft is there, and this is what keeps it still)
+                    (_, true) if told_why(&self.world, self.furnace.as_ref().unwrap().0) == Some(engine::factory::Why::NoSteam) => "Its boiler has no steam",
+                    (_, true) if told_why(&self.world, self.furnace.as_ref().unwrap().0) == Some(engine::factory::Why::Heavy) => "Too much on its shaft",
                     (true, true) => "Needs a shaft or wired power",
                     (true, false) => "Needs power by wire",
                     _ => "Needs a turning shaft",
@@ -4352,7 +4363,7 @@ impl App {
             _ if unlit => light_with(&|n| ITEMS.named(n).is_some_and(|i| self.held_count(i) > 0) || f.slots[FUEL].is_some_and(|s| ITEMS.name(s.item) == n)).into(),
             Some(w) => format!("Heating to {:.0} °C", w.heat),
             // a metal with no crucible in a fire that takes one (ADR 0324)
-            None if def.crucible.is_some() && !f.crucible(def) && f.slots[IN].is_some_and(|s| RECIPES.works.iter().any(|w| w.crucible && w.input.0 == s.item)) => "Put in a crucible".into(),
+            None if def.crucible.is_some() && f.stuck(def, &RECIPES) == engine::furnace::Stuck::Crucible => "Put in a crucible".into(),
             None if def.generates && !f.burning() && f.slots[engine::furnace::OUT].is_some_and(|s| s.n >= ITEMS.stack(s.item)) => "Out is full: empty it".into(),
             None if def.generates && f.burning() => format!("Hot enough for {:.0} % of its power", f.gives(def) * 100.0),
             None if def.generates && f.slots[FUEL].is_some() => "Starts when power is needed".into(),
