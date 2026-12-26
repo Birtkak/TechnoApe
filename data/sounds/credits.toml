@@ -2402,3 +2402,24 @@ source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
 licence = "CC0"
 author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
 title = "cloth1 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "boat.run.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "pour-2, airplane-1, generator-2, splash-2, 4 and 5 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "cart.roll.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "engineCircular_002, airplane-1, impactMetal_light (tools/machine-sounds.py)"
+
+[[credit]]
+name = "lift.run.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "generator-2, fridge-2, chain-2 (tools/machine-sounds.py)"

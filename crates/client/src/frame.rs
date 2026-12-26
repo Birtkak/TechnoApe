@@ -5,7 +5,7 @@ mod airs;
 mod edits;
 mod eye;
 mod figures;
-mod hear;
+pub(crate) mod hear;
 mod lists;
 mod messages;
 mod passes;

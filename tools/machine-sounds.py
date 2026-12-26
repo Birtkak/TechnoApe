@@ -131,6 +131,12 @@ VOICES = {
     'windmill.turn': (6, lambda v: v.bed('airplane-2', 1.0, 1, 11, 0.7, low=70, high=1400).bed('airplane-1', 0.4, 1, 11, 0.9, low=300, high=3000).bed('fridge-3', 0.2, 1, 12, 0.8, low=50, high=500)),
     # four broad wooden blades beating the air
     'propeller.turn': (6, lambda v: v.bed('helicopter-1', 1.0, 1, 12, 1.0, low=45, high=3500).bed('helicopter-2', 0.6, 0.2, 2.0, 1.2, low=60, high=1800).bed('airplane-2', 0.3, 1, 11, 1.0, low=300, high=2500, beat=(42, 0.5))),
+    # a boat under way: water parting at the bow and running along the hull, a small motor under it
+    'boat.run': (6, lambda v: v.bed('pour-2', 1.0, 0.45, 1.6, 0.55, low=90, high=2600, beat=(3, 0.35)).bed('airplane-1', 0.45, 1, 11, 0.8, low=120, high=1200, beat=(2, 0.3)).bed('generator-2', 0.3, 1, 12, 0.9, low=80, high=900).hits(['splash-4', 'splash-2', 'splash-5'], 1.3, [0.4, 2.3, 3.5, 5.1], (0.55, 0.7), low=120, high=2500)),
+    # iron wheels rolling on iron rails: a low rumble with a grind in it, and now and then a rattle of the tub
+    'cart.roll': (5, lambda v: v.bed('engineCircular_002', 0.8, 0.2, 4.6, 0.6, low=50, high=900).bed('airplane-1', 0.7, 1, 11, 0.7, low=70, high=1600, beat=(5, 0.3)).hits(LIGHT, 1.0, 9, (0.4, 0.55), high=2500)),
+    # a lift: the winch's motor and its rope over the wheel
+    'lift.run': (5, lambda v: v.bed('generator-2', 1.0, 1, 12, 0.8, low=80, high=2500).bed('fridge-2', 0.6, 6, 8, 1.2).hits(['chain-2'], 0.7, beats(5, 5), (0.8, 0.9), low=300, high=4000)),
 }
 
 

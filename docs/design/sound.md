@@ -134,6 +134,9 @@ voice of its own, so a factory is known by ear:
   swarm as one sound up to twice as loud as the nearest; drones by their jets (`drone.fly`), silent while they wait over
   their dock. A windmill's rotor (`windmill.turn`) swells as each blade goes past its tower, more the faster its tips go; an airship's
   propellers (`propeller.turn`) are as loud as they turn (`rigid::rotors_heard`). The pilot hears the own drone softly, louder with its speed, where there is no air too.
+- **What rides:** a boat by the water along its hull and its motor (`boat.run`, in place of the rover's), a cart by its wheels on
+  the rails (`cart.roll`, under the clack of each joint), both louder the faster they go; a lift by its winch while it moves with
+  someone in it (`lift.run`; an empty car called to a floor is silent). What you ride yourself is felt through the seat where there is no air.
 - **A new machine** takes the row of the nearest kind of work, on its model's state `working` (the one a powered block is
   in). A test names the few that stay silent (`every_machine_at_work_is_heard`).
 
