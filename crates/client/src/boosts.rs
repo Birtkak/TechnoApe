@@ -133,11 +133,7 @@ fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, held: &[Slot], (free, may): (b
 
 /// The strip under the goal's card, its top at `y`: an upgrade that can be made now; None: there is none, and the screen stays clear. Its foot.
 fn strip(b: &Book, p: &mut hud::Paint, y: f32, held: &[Slot], key: &str) -> Option<f32> {
-    let own = b.boosts?;
-    let k = own.goal(|e| b.done.contains(&e), held)?;
-    if !engine::boosts::affords(held, &own.next(k)?.cost) {
-        return None;
-    }
+    let (k, _) = b.ready(held)?;
     let (w, h) = (CARD.0, 32.0);
     let x = p.w - w - 12.0;
     hud::glass(p, x, y, w, h);
@@ -151,9 +147,45 @@ fn strip(b: &Book, p: &mut hud::Paint, y: f32, held: &[Slot], key: &str) -> Opti
     Some(y + h + 8.0)
 }
 
+/// Where the journal's key opens the book.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Opens {
+    Upgrades,
+    Entry(usize),
+    /// As it was left.
+    Left,
+}
+
+impl Book {
+    /// The upgrade that can be made now from what is `held`, and how many of its steps are.
+    fn ready(&self, held: &[Slot]) -> Option<(Kind, u8)> {
+        let own = self.boosts?;
+        let k = own.goal(|e| self.done.contains(&e), held)?;
+        engine::boosts::affords(held, &own.next(k)?.cost).then(|| (k, own.has(k)))
+    }
+
+    /// Where the journal's key opens the book: on the upgrades the first time for each step the strip names (`held`; None while no strip can
+    /// show), else on the goal (ADR 0410), unless a page still to do was left open.
+    pub(crate) fn opens(&mut self, held: Option<&[Slot]>) -> Opens {
+        if let Some(step) = held.and_then(|h| self.ready(h)).filter(|s| !self.told.contains(s)) {
+            self.told.push(step);
+            self.jumped = true;
+            return Opens::Upgrades;
+        }
+        let left = self.sel.filter(|k| !self.done.contains(k));
+        // (the key put it on the upgrades, not the player: back to the page that was left)
+        let back = std::mem::take(&mut self.jumped) && self.on_upgrades();
+        match (left, self.goal()) {
+            (Some(k), _) if back => Opens::Entry(k),
+            (None, Some(g)) => Opens::Entry(g),
+            _ => Opens::Left,
+        }
+    }
+}
+
 impl App {
     /// Whether it can make an upgrade now, as the server has it: alive, itself and no drone (whose pack the client's slots are then).
-    fn may_boost(&self) -> bool {
+    pub(crate) fn may_boost(&self) -> bool {
         !self.spectator && self.avatar.is_none() && self.dead.is_none()
     }
 
@@ -243,6 +275,38 @@ mod tests {
                 assert!(wide <= LEAST_W - 2.0 * PAD, "{} {}: {wide}", b.name, n + 1);
             }
         }
+    }
+
+    /// The strip names an upgrade with the journal's key: the first press for a step opens the book on the upgrades, the next on the page left
+    /// open or the goal as ever, until another step can be made.
+    #[test]
+    fn a_ready_upgrade_opens_the_book_on_its_tab_once() {
+        let full = |b: &Book| -> Vec<Slot> { KINDS.iter().filter_map(|&k| b.boosts.unwrap().next(k)).flat_map(|s| s.cost.iter().map(|&(i, n)| Some(Stack::new(i, n)))).collect() };
+        // (an entry still to do, its page left open)
+        let page = JOURNAL.index("portable-boiler").unwrap();
+        let mut b = book();
+        b.done.remove(&page);
+        b.select(page);
+        assert_eq!(b.opens(Some(&[])), Opens::Left, "nothing in the pack");
+        let held = full(&b);
+        assert_eq!(b.opens(None), Opens::Left, "no strip, no jump");
+        assert_eq!(b.opens(Some(&held)), Opens::Upgrades);
+        b.turn(Book::upgrades());
+        assert_eq!(b.opens(Some(&held)), Opens::Entry(page), "seen: back to the page");
+        b.select(page);
+        // two that can be made by turns: each opens it once
+        let (k, _) = b.ready(&held).unwrap();
+        let less: Vec<Slot> = held.iter().flatten().filter(|s| !b.boosts.unwrap().next(k).unwrap().cost.iter().any(|c| c.0 == s.item)).map(|s| Some(*s)).collect();
+        assert!(b.ready(&less).is_some_and(|o| o.0 != k));
+        assert_eq!([b.opens(Some(&less)), b.opens(Some(&held))], [Opens::Upgrades, Opens::Left]);
+        // the next step of one made
+        b.boosts = Some(Boosts::read(&[(BOOSTS[k as usize].name.clone(), 1)]));
+        let next: Vec<Slot> = b.boosts.unwrap().next(k).unwrap().cost.iter().map(|&(i, n)| Some(Stack::new(i, n))).collect();
+        assert_eq!(b.opens(Some(&next)), Opens::Upgrades, "the next step");
+        // put on the tab by hand it stays there
+        b.opens(None);
+        b.turn(Book::upgrades());
+        assert_eq!(b.opens(Some(&next)), Opens::Left);
     }
 
     /// The strip stands only while an open upgrade can be made from what is held.
