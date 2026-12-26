@@ -10,8 +10,8 @@ pub const SPOTS: usize = 48;
 /// How far off chests are that a pack is put away into at once (`ToServer::Stash`), m.
 pub const STASH_M: f64 = 16.0;
 
-/// How many kinds the panel of a chest looked at names.
-pub const KINDS: usize = 4;
+/// How many kinds the panel of a chest looked at shows, each its picture and how many.
+pub const KINDS: usize = 10;
 
 /// Whether block `m` is a chest one keeps things in, a request chest too; not a machine that only opens a chest's window.
 pub fn is_chest(m: u16) -> bool {
@@ -49,21 +49,14 @@ impl Inside {
         self.items.len() <= KINDS && self.items.iter().all(|i| ITEMS.known(i.0))
     }
 
-    /// The look-at panel's line, its parts split by ", ".
-    pub fn words(&self) -> String {
-        if self.items.is_empty() {
-            return "Empty".into();
-        }
-        let mut parts: Vec<String> = self.items.iter().map(|i| format!("{} {}", i.1, ITEMS.name(i.0))).collect();
-        if self.more > 0 {
-            parts.push(format!("{} more kind{}", self.more, if self.more == 1 { "" } else { "s" }));
-        }
-        parts.push(match self.free {
+    /// The look-at panel's line under the pictures: the room left.
+    pub fn room(&self) -> String {
+        match self.free {
+            _ if self.items.is_empty() => "Empty".into(),
             0 => "Full".into(),
             1 => "1 slot free".into(),
             n => format!("{n} slots free"),
-        });
-        parts.join(", ")
+        }
     }
 }
 
@@ -73,23 +66,24 @@ fn a_chest_says_what_it_holds_at_a_glance() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let chest = BLOCKS.id("chest");
     assert!(is_chest(chest) && is_chest(BLOCKS.id("iron chest")) && is_chest(BLOCKS.id("request chest")) && !is_chest(BLOCKS.id("fridge")) && !is_chest(BLOCKS.id("workbench")));
-    assert_eq!((Inside::of(chest, &[]).words(), Inside::of(chest, &[]).free as usize), ("Empty".into(), CHEST_SLOTS));
+    assert_eq!((Inside::of(chest, &[]).room(), Inside::of(chest, &[]).free as usize), ("Empty".into(), CHEST_SLOTS));
     let mut slots = vec![None; CHEST_SLOTS];
     for (k, (n, c)) in [("flint", 3), ("log", 40), ("flint", 9), ("stick", 2)].into_iter().enumerate() {
         slots[k] = Some(Stack::new(id(n), c));
     }
-    assert_eq!(Inside::of(chest, &slots).words(), format!("40 log, 12 flint, 2 stick, {} slots free", CHEST_SLOTS - 4));
-    for (k, n) in ["birch log", "oak log", "pine log"].map(id).into_iter().enumerate() {
-        slots[4 + k] = Some(Stack::new(n, 1));
+    let i = Inside::of(chest, &slots);
+    assert_eq!((i.items.clone(), i.room()), (vec![(id("log"), 40), (id("flint"), 12), (id("stick"), 2)], format!("{} slots free", CHEST_SLOTS - 4)));
+    for (k, n) in ITEMS.table().into_iter().filter(|t| !["flint", "log", "stick"].contains(&t.1.as_str())).take(KINDS - 1).enumerate() {
+        slots[4 + k] = Some(Stack::new(n.0, 1));
     }
     let i = Inside::of(chest, &slots);
     assert!(i.fits() && i.items.len() == KINDS && i.more == 2, "{i:?}");
     slots.fill(Some(Stack::new(id("log"), 64)));
-    assert!(Inside::of(chest, &slots).words().ends_with("log, Full"));
+    assert!(Inside::of(chest, &slots).room() == "Full");
     // what a request chest asks for is not in it
     let mut asked = vec![None; CHEST_SLOTS];
     asked[0] = Some(Stack::new(id("log"), 5));
-    assert_eq!(Inside::of(BLOCKS.id("request chest"), &asked).words(), "Empty");
+    assert_eq!(Inside::of(BLOCKS.id("request chest"), &asked).room(), "Empty");
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

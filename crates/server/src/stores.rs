@@ -70,105 +70,12 @@ impl Server {
         near.into_iter().map(|c| c.1).collect()
     }
 
-    /// Client i's pack gets what it lacks for one make of the grid recipe called `recipe` out of `near_chests`: all of it, or nothing and
-    /// a card with what is missing.
-    pub(super) fn fetch(&mut self, i: usize, recipe: &str) {
-        self.clients[i].inv_dirty = true;
-        if self.tick < self.clients[i].fetch_to || self.clients[i].vitals.dead.is_some() {
-            return;
-        }
-        self.clients[i].fetch_to = self.tick + 4;
-        let Some(r) = engine::recipes::RECIPES.named(recipe).filter(|r| !r.assembler) else { return };
-        // (the client lays it out by the same plan, so what this one lacks is what that one marks)
-        let mut pack = self.clients[i].slots.clone();
-        let lack = |slots: &[Slot]| engine::recipes::fill_plan(slots, r, true).map_or(Vec::new(), |p| p.1);
-        let cells = lack(&pack);
-        let mut full = cells.iter().any(|k| pack[items::CRAFT_AT + k].is_some());
-        let near = self.near_chests(i);
-        let mut moves: Vec<(Block, usize, usize)> = Vec::new();
-        let mut missing: Vec<(u16, u32)> = Vec::new();
-        for any in cells.iter().filter(|_| !full).filter_map(|k| r.cells[k / 3 * r.w + k % 3].as_ref()) {
-            // (a stack partly used makes nothing: `recipes::make`)
-            let fits = |s: &Stack| any.contains(&s.item) && (s.payload == 0 || items::tool(Some(*s)).is_some());
-            let left = |b: Block, k: usize, s: &Stack| s.n as usize > moves.iter().filter(|m| (m.0, m.1) == (b, k)).count();
-            let found = near.iter().find_map(|&b| self.chests.get(&key(b))?.iter().enumerate().find_map(|(k, s)| s.filter(|s| fits(s) && left(b, k, s)).map(|s| (b, k, s))));
-            let Some((b, k, s)) = found else {
-                match missing.iter_mut().find(|m| m.0 == any[0]) {
-                    Some(m) => m.1 += 1,
-                    None => missing.push((any[0], 1)),
-                }
-                continue;
-            };
-            let room = |t: &Slot| t.is_some_and(|t| t.item == s.item && t.payload == s.payload && t.n < ITEMS.stack(t.item));
-            if let Some(j) = items::usable(&pack).find(|&j| room(&pack[j])).or_else(|| items::usable(&pack).find(|&j| pack[j].is_none())) {
-                pack[j] = Some(pack[j].map_or(Stack { n: 1, ..s }, |t| Stack { n: t.n + 1, ..t }));
-                moves.push((b, k, j));
-            }
-        }
-        if !missing.is_empty() {
-            return self.clients[i].tell(Notice::new(Tone::Care, "stash", "Not in the chests near you", put_line(&missing)));
-        }
-        // (all of it here, and what lies in the grid still has a place to go back to)
-        full |= !lack(&pack).is_empty();
-        if full {
-            return self.clients[i].tell(Notice::new(Tone::Care, "stash", "Your pack is full", "Make room for what the recipe takes"));
-        }
-        let mut got: Vec<(u16, u32)> = Vec::new();
-        for (b, k, j) in moves {
-            let Some(item) = self.chests.get(&key(b)).and_then(|v| v[k]).map(|s| s.item) else { continue };
-            if self.items_to(i, (Holder::Chest(b), k as u16), (Holder::Ape, j as u16), 1, true) {
-                match got.iter_mut().find(|g| g.0 == item) {
-                    Some(g) => g.1 += 1,
-                    None => got.push((item, 1)),
-                }
-            }
-        }
-        if !got.is_empty() {
-            self.clients[i].tell(Notice::new(Tone::Info, "stash", "Out of the chests near you", put_line(&got)));
-        }
-    }
-
     /// Client i's rows turn through its hotbar, all at once, by the slots the server has: a block dug or put down meanwhile splits nothing.
     pub(super) fn turn_rows(&mut self, i: usize, back: bool) {
         let c = &mut self.clients[i];
         if c.vitals.dead.is_none() && !c.spectator && items::turn_rows(&mut c.slots, back) {
             c.inv_dirty = true;
         }
-    }
-
-    /// Client i's hotbar filled up: each stack in it that has room for more gets it out of `near_chests`, the nearest first.
-    pub(super) fn restock(&mut self, i: usize) {
-        self.clients[i].inv_dirty = true;
-        if self.tick < self.clients[i].restock_to || self.clients[i].vitals.dead.is_some() {
-            return;
-        }
-        self.clients[i].restock_to = self.tick + 4;
-        let near = self.near_chests(i);
-        let short = |s: &Slot| s.is_some_and(|s| s.n < ITEMS.stack(s.item));
-        let wanted = self.clients[i].slots[..items::HOTBAR].iter().any(short);
-        let mut got: Vec<(u16, u32)> = Vec::new();
-        for b in near {
-            for to in 0..items::HOTBAR {
-                for from in 0..self.chests.get(&key(b)).map_or(0, |v| v.len()) {
-                    let Some(s) = self.clients[i].slots[to].filter(|s| short(&Some(*s))) else { break };
-                    let Some(have) = self.chests.get(&key(b)).and_then(|v| v[from]).filter(|h| (h.item, h.payload) == (s.item, s.payload)) else { continue };
-                    let n = have.n.min(ITEMS.stack(s.item) - s.n);
-                    if self.items_to(i, (Holder::Chest(b), from as u16), (Holder::Ape, to as u16), n, true) {
-                        match got.iter_mut().find(|g| g.0 == s.item) {
-                            Some(g) => g.1 += n as u32,
-                            None => got.push((s.item, n as u32)),
-                        }
-                    }
-                }
-            }
-        }
-        self.clients[i].tell(if !got.is_empty() {
-            Notice::new(Tone::Good, "stash", "Out of the chests near you", put_line(&got))
-        } else if wanted {
-            Notice::new(Tone::Info, "stash", "Nothing to fill up with", format!("No chest within {STASH_M:.0} m holds what your hotbar does"))
-        } else {
-            Notice::new(Tone::Info, "stash", "Nothing to fill up", "No stack in your hotbar has room for more")
-        });
     }
 
     /// Client i puts its pack away: what its rows hold goes into the plain chests within `STASH_M` that hold the same already, the nearest

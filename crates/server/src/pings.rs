@@ -2,16 +2,24 @@
 //! `SharePlan`), [draft]: passed on to everyone playing, kept nowhere.
 use super::*;
 use engine::blueprint::Item;
-use engine::net::{Spot, PING_M, PING_S};
+use engine::net::{PingAt, Spot, PING_M, PING_S};
 use engine::notice::{Notice, Tone};
 
 impl Server {
-    /// Client `i` pings the block at `at`: everyone is told, itself too. Nothing while it is dead, for a place it cannot see from where it is
+    /// Client `i` pings the block, or the cell of a ship, at `at`: everyone is told, itself too. Nothing while it is dead, for a place it cannot see from where it is
     /// (`PING_M`, or a camera drone it flies), and sooner than `PING_S` after its last.
-    pub(super) fn ping(&mut self, i: usize, at: Block) {
+    pub(super) fn ping(&mut self, i: usize, at: PingAt) {
+        let place = match at {
+            PingAt::Block(b) => self.exists(b).then(|| self.world.block_centre(b)),
+            PingAt::Ship(id, cell) => {
+                let cell = glam::IVec3::from_array(cell);
+                self.world.rigid.get(id).filter(|r| r.loose.is_none() && r.cell(cell) != AIR).map(|r| r.to_world(cell.as_dvec3() + 0.5))
+            }
+        };
+        let Some(place) = place else { return };
         let c = &self.clients[i];
         let soon = c.pinged.is_some_and(|t| self.tick < t + (PING_S * TICK_HZ) as u64);
-        if soon || c.vitals.dead.is_some() || !self.exists(at) || !c.near(self.world.block_centre(at), PING_M + 2.0) {
+        if soon || c.vitals.dead.is_some() || !c.near(place, PING_M + 2.0) {
             return;
         }
         self.clients[i].pinged = Some(self.tick);

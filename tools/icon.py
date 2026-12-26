@@ -1,4 +1,4 @@
-"""The game's icon: the planet with a moon's orbit from the logo on the title screen (`hud::planet`), painted as pixels.
+"""The game's icon: the ringed planet from the logo on the title screen (`hud::planet`), painted as pixels.
 
 `python3 tools/icon.py` writes data/icon/icon.ico (the exe's, crates/client/build.rs) and data/icon/icon-32.png and
 icon-256.png (the window's and the taskbar's, crates/client/src/icon.rs); `python3 tools/icon.py <file.png>` also a sheet of every
@@ -19,7 +19,7 @@ SIZES = {16: (16, 1), 20: (20, 1), 24: (24, 1), 32: (32, 1), 40: (40, 1), 48: (4
 OVER = 8  # samples a dot, each way; a dot takes the colour most of them have
 
 # the colours of `hud::planet`
-DARK, LIT, ORBIT, MOON = (18, 51, 92), (51, 140, 199), (112, 212, 255), (245, 250, 255)
+DARK, LIT, ORBIT = (18, 51, 92), (51, 140, 199), (112, 212, 255)
 EDGE = (10, 20, 38)
 
 
@@ -37,11 +37,9 @@ def paint(n):
     # (as thick all round: the distance from the ellipse by its gradient)
     far = np.abs((u / a) ** 2 + (w / b) ** 2 - 1) / (2 * np.sqrt((u / a**2) ** 2 + (w / b**2) ** 2) + 1e-9)
     orbit = far < max(thick, dot * 0.62)
-    mx, my, side = -0.83 * a, 0.49 * a, max(0.19, dot)
-    moon = np.maximum(np.abs(x - np.round(mx / dot) * dot), np.abs(y - np.round(my / dot) * dot)) <= side
 
     img = np.zeros((m, m, 4), np.uint8)
-    for where, colour in ((orbit & (w <= 0), ORBIT), (disc, DARK), (lit, LIT), (orbit & (w > 0), ORBIT), (moon, MOON)):
+    for where, colour in ((orbit & (w <= 0), ORBIT), (disc, DARK), (lit, LIT), (orbit & (w > 0), ORBIT)):
         img[where] = (*colour, 255)
 
     # each dot the colour most of its samples have
@@ -53,7 +51,7 @@ def paint(n):
         p = int(vals[count.argmax()])
         out[k] = (p >> 16 & 255, p >> 8 & 255, p & 255, p >> 24)
     out = out.reshape(n, n, 4)
-    # a dark edge a dot wide, so the moon and the orbit show on a light ground too
+    # a dark edge a dot wide, so the orbit shows on a light ground too
     if n > 24:
         full = np.pad(out[..., 3] > 0, 1)
         near = full[:-2, 1:-1] | full[2:, 1:-1] | full[1:-1, :-2] | full[1:-1, 2:]
