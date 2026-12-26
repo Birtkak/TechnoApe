@@ -84,6 +84,12 @@ fn a_flood_washes_its_valley_and_no_more() {
     let said = chat(&l);
     assert!(said.iter().any(|l| l.contains("floods in 5 minutes")), "{said:?}");
     assert_eq!((s.world.flood_now(t, 0).unwrap().phase(s.world.time), s.world.block(wash)), (Phase::Gathers, chest));
+    // (who walks in later hears it as they come in, once)
+    at(&mut s, t, -v.mid, None, 2);
+    chat(&l);
+    at(&mut s, t, low, None, 2);
+    let said = chat(&l);
+    assert_eq!(said.iter().filter(|l| l.contains("floods in")).count(), 1, "{said:?}");
     at(&mut s, t, low, Some(f.start + 2.0), 2);
     let said = chat(&l);
     at(&mut s, t, low, Some(f.start + RISE_S + 1.0), 6);

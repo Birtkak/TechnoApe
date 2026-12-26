@@ -296,6 +296,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   covers part of the area for 100 s and burns what is built there; sometimes the ground falls in after. Outside the ring every building is safe,
   and a vent under something built before there were rings never erupts and has none.
   "Sinking crust" rings lie at the edges of the highlands: about every two hours the ground there drops a few metres and lava floods it.
+  You are warned five minutes ahead only within 150 m of a ring, or as you walk into one that is about to go.
   The tag beside the compass says when you stand in one. `/erupt` on Venus says where the next one is due and when, `/erupt go` (creative) takes you to its ring.
 - Quakes ([draft], 2026-12-24): 16 worlds shake (Terra, Luna, Mars, Venus, Mercury, Io, Europa, Ganymede, Enceladus, Dione, Titan, Miranda, Ariel, Triton,
   Pluto, Phobos), every 12 to 75 minutes somewhere on each. On the ground the view shakes, it rumbles and a line says what it was; the map marks where for ten

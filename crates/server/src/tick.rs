@@ -1212,7 +1212,8 @@ impl Server {
                         engine::world::Stage::Erupts => (Tone::Bad, "A volcano erupts"),
                         engine::world::Stage::Ends => (Tone::Info, "The volcano is quiet again"),
                     };
-                    for c in self.clients.iter().filter(|c| self.world.frame_at(c.phys.pos) == 0) {
+                    // (who can see its plume: one round the planet is safe, and need not know)
+                    for c in self.clients.iter().filter(|c| self.world.frame_at(c.phys.pos) == 0 && c.near(b.centre + d * b.radius, engine::events::ERUPT_SEEN)) {
                         c.tell(Notice::new(tone, "volcano", what, format!("{} of you", engine::meteorites::way(b.centre, c.phys.pos, b.centre + d * b.radius))));
                     }
                 }
