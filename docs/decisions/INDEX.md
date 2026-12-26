@@ -723,4 +723,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0713 | A ping shows the others a place: a block, for 12 s, up to 512 m off (`ToServer::Ping`, `ToClient::Ping`) | [player-and-feel.md](player-and-feel.md) - A ping shows the others a place | in force |
 | 0714 | A belt tunnel under up to 7 blocks: one item, its second one is the way out; what is under the ground lies in the way in's lanes | [items-and-crafting.md](items-and-crafting.md) - A belt tunnel, so that lines cross | in force |
 | 0715 | Glass takes any lime: limestone, marble or shells | [items-and-crafting.md](items-and-crafting.md) - Glass takes any lime: limestone, marble or shells | in force |
-| draft | Overlays: chosen on a page (F7), on until switched off: power, turning shafts, pipes, belts, machines, gases, heat | [player-and-feel.md](player-and-feel.md) - Overlays: chosen on a page, on until switched off | in force |
+| 0716 | Overlays: chosen on a page (F7), on until switched off: power, turning shafts, pipes, belts, machines, gases, heat | [player-and-feel.md](player-and-feel.md) - Overlays: chosen on a page, on until switched off | in force |

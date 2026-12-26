@@ -1587,7 +1587,7 @@ Calm by rule: one line a trouble, said once, and only its root. It is no screen 
   factory that stood still at the end of a session says so in the next.
 Open: a network switched off on purpose is told once, as any without power; machines aboard ships; an alarm across bodies names what is missing, not that the rocket with it did not come (the cargo route says that itself).
 
-### Overlays: chosen on a page, on until switched off [[draft], 2026-12-26]
+### Overlays: chosen on a page, on until switched off (ADR 0716, 2026-12-26)
 F7 opens a page with a row an overlay (Power, Turning shafts, Pipes, Belts, Machines, Gases, Heat); what is switched on stays drawn over the world after
 the page is closed, several at once, until switched off there (the developer's call: a screen to choose what to show, which stays visible when you leave
 it). While one is on a pane at the left names it, says what its colours mean and which key turns it off: a player once met the mirror's grid by
