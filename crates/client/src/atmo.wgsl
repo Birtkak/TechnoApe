@@ -135,7 +135,9 @@ fn atmo_tone(x: vec3f, o: vec3f, d: vec3f, s: vec3f, rg: f32) -> vec3f {
     if (k <= 0.0) { return c; }
     let y = dot(1.0 - exp(-l * (1.0 + 1.8 * (1.0 - smoothstep(-0.12, 0.12, mu)))), vec3f(0.35, 0.4, 0.25));
     let el = clamp(dot(d, up), 0.0, 1.0);
-    let near = 0.5 + 0.5 * dot(d, s);
+    // (straight across from the sun rounding takes the cosine a hair past -1, and a power of a number under 0 is no number: that
+    // one ray of cloud blacked out those round it, bug 2026-12-25_06-34-31)
+    let near = max(0.5 + 0.5 * dot(d, s), 0.0);
     var hue = mix(vec3f(1.17, 0.93, 0.93), vec3f(1.02, 0.95, 1.12), smoothstep(0.05, 0.35, el));
     hue = mix(hue, vec3f(0.87, 0.98, 1.22), smoothstep(0.3, 0.8, el));
     hue = mix(hue, vec3f(1.18, 1.0, 0.80), pow(near, 12.0));
