@@ -1100,7 +1100,8 @@ impl Server {
         }
     }
 
-    /// Where a first probe comes down on body `i`: the levellest of some places on the side that faces what it circles.
+    /// Where a first probe comes down on body `i`: of some places on the side that faces what it circles, the levellest of those with the most kinds of
+    /// the body's ores within its look (`PROBE_M`): what it maps is what its players came for.
     pub(super) fn landing_site(&self, i: usize) -> DVec3 {
         let b = &self.world.bodies[i];
         let rough = |d: DVec3| {
@@ -1108,13 +1109,22 @@ impl Server {
             let h: Vec<f64> = [(0.0, 0.0), (8.0, 0.0), (-8.0, 0.0), (0.0, 8.0), (0.0, -8.0), (24.0, 0.0), (-24.0, 0.0), (0.0, 24.0), (0.0, -24.0)].iter().map(|(x, y)| b.height((d * b.radius + e * *x + f * *y).normalize())).collect();
             h.iter().copied().fold(f64::MIN, f64::max) - h.iter().copied().fold(f64::MAX, f64::min)
         };
-        // (a moon's -x looks at its parent: a tenth of the ball round there)
+        // (a moon's -x looks at its parent: a fifth of the ball round there)
         let k0 = self.space.kept.launched as f64;
-        let best = (0..64).map(|k| {
-            let (r, a) = (0.45 * ((k as f64 + 0.5) / 64.0).sqrt(), (k as f64 + k0) * 2.399_963);
+        let places = (0..256).map(|k| {
+            let (r, a) = (0.8 * ((k as f64 + 0.5) / 256.0).sqrt(), (k as f64 + k0) * 2.399_963);
             DVec3::new(-1.0, r * a.cos(), r * a.sin()).normalize()
         });
-        let d = best.min_by(|a, b| rough(*a).total_cmp(&rough(*b))).unwrap_or(DVec3::NEG_X);
+        let ores: Vec<(u16, DVec3)> = b.ores.iter().map(|o| (o.kind, o.middle(b).normalize())).collect();
+        let kinds = |d: DVec3| {
+            // (well within its look)
+            let near = (PROBE_M * 0.75 / b.radius).cos();
+            ores.iter().filter(|o| o.1.dot(d) > near).map(|o| o.0).collect::<BTreeSet<u16>>().len()
+        };
+        let mut best: Vec<(usize, DVec3)> = places.map(|d| (kinds(d), d)).collect();
+        let most = best.iter().map(|x| x.0).max().unwrap_or(0);
+        best.retain(|x| x.0 == most);
+        let d = best.into_iter().map(|x| (rough(x.1), x.1)).min_by(|a, b| a.0.total_cmp(&b.0)).map_or(DVec3::NEG_X, |x| x.1);
         b.stand_point(d)
     }
 
@@ -1147,6 +1157,10 @@ impl Server {
         let d = (self.world.block_centre(at) - b.centre).normalize();
         let mut near: Vec<(f64, u32, u16)> = b.ores.iter().enumerate().map(|(k, o)| (o.middle(b).normalize().angle_between(d) * b.radius, k as u32, b.ore_of(o))).filter(|o| o.0 < PROBE_M).collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // (the nearest of each ore before a second of any)
+        let mut seen = BTreeSet::new();
+        let (mut near, more): (Vec<_>, Vec<_>) = near.into_iter().partition(|o| seen.insert(o.2));
+        near.extend(more);
         let ground = crate::drills::mined(self.world.block(over(at, -1))).0;
         let mut cargo = vec![Stack::new(ground, 16)];
         let mut n = 0;

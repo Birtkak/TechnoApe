@@ -1076,6 +1076,10 @@ impl Server {
         }
         // (already over the place: it only lands)
         let dir = dir.filter(|d| self.ships[k].launch.stands() || self.ships[k].dock != Dock::Away || to != Some(here as u16) || self.aside(here, p, *d) > BESIDE);
+        if self.ships[k].launch.stands() {
+            self.sets_off(i, p);
+        }
+        let known = to.filter(|t| dir.is_none() && *t as usize != here && Goal::of(*t) == Goal::Body(*t)).and_then(|t| self.known_place(i, t));
         let mut s = self.ships[k].clone();
         let line = match to.map(Goal::of) {
             // (docked it stays so: jump casts off)
@@ -1099,7 +1103,17 @@ impl Server {
                 s.bind(port(s.yard), plan)
             }
             Some(Goal::Body(t)) if (t as usize) < self.world.bodies.len() => {
-                let plan = self.world.rigid.get(s.body).map(|b| self.to_body(&s, b, t as usize, dir, self.clients[i].creative));
+                let mut dir = dir;
+                let mut plan = self.world.rigid.get(s.body).map(|b| self.to_body(&s, b, t as usize, dir, self.clients[i].creative));
+                // (the place it knows there, unless what that may cost leaves too little to come home on; what is said is of the trip alone, for an orbit
+                // passes over any place)
+                if let (Some(Ok(p)), Some((d, say)), false) = (&mut plan, known, s.craft.orbit) {
+                    let there = self.world.rigid.get(s.body).map(|b| self.to_body(&s, b, t as usize, Some(d), self.clients[i].creative));
+                    if there.is_some_and(|q| q.is_ok_and(|q| q.to == p.to && (q.say.is_empty() || !p.say.is_empty()))) {
+                        dir = Some(d);
+                        p.say = format!("{} {say}", p.say).trim_start().into();
+                    }
+                }
                 // (a trip refused leaves the one it is on)
                 if plan.as_ref().is_some_and(|p| p.is_ok()) {
                     s.aim = dir.filter(|_| !self.world.bodies[t as usize].gas && !s.craft.orbit).map(|d| (t, d));
@@ -1408,7 +1422,7 @@ impl Server {
 
     /// The propellant ship `c` needs to come back from body `t` to `here`, kg. (Home is as far for a ship that left from the station: down to the
     /// ground.)
-    fn way_back(&self, c: &Craft, here: usize, t: usize) -> f64 {
+    pub(super) fn way_back(&self, c: &Craft, here: usize, t: usize) -> f64 {
         let end = |b: usize, rho: f64, down: bool| {
             let (g, r) = self.ball(b);
             ship::away(g, r) + if self.world.bodies[b].gas || c.orbit && down { 0.0 } else { ship::well(c, c.dry, g, rho, down) }
@@ -2246,6 +2260,9 @@ impl Server {
                 let from_it = self.berth(s, body).is_some_and(|b| b.at.distance(p) < 2000.0);
                 self.lands_at(s.aim, near, p, r, from_it)
             });
+            // (where nobody picked a place: the one it comes down on, which `sites` moves to the nearest even ground. Half of all places on the moons
+            // are too steep to stand on, and some are lava)
+            s.aim = s.aim.or(s.spot.map(|d| (near as u16, (d - world.bodies[near].centre).normalize())));
             s.cross = Some(Crossing { from: near as u16, to: near as u16, off, gone: 0.0, all: ship::hop(kind_of(&body.cells)) });
             (s.auto, s.ends) = (None, None);
             return 0.0;
@@ -2518,7 +2535,7 @@ impl Server {
         // (level is not down, whatever the last digit says: else what goes level along the air's end is stopped dead)
         let down = |d: DVec3| d.dot(up) < -1e-9;
         let clouds = |p: DVec3, d: DVec3| gas && down(d) && world.altitude(p + d) + keel < floor;
-        let sea = |p: DVec3, d: DVec3| clouds(p, d) || down(d) && world.water_surface(p + d + up * (keel + 0.5)).is_some() && world.water_surface(p + up * (keel + 0.5) - d).is_none();
+        let sea = |p: DVec3, d: DVec3| clouds(p, d) || down(d) && world.fluid_surface(p + d + up * (keel + 0.5)).is_some() && world.fluid_surface(p + up * (keel + 0.5) - d).is_none();
         let n = if land { (s.flight.v.length() * dt / 0.8).ceil().max(1.0) as usize } else { 1 };
         for _ in 0..n {
             let d = s.flight.v * (dt / n as f64);
