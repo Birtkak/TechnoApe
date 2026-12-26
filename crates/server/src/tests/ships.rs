@@ -2500,12 +2500,24 @@ fn who_steps_out_near_another_ship_stays_with_their_own() {
 
 /// A ship on Terra with full tanks and good air, client 0 at its helm; and which world Luna is.
 fn ship_for_luna() -> (Server, Link<ToServer, ToClient>, usize) {
+    let (s, mut l, luna) = ship_for_luna_of(1);
+    (s, l.remove(0), luna)
+}
+
+/// The same with `n` players, the first of them at its helm and the others where they came in.
+fn ship_for_luna_of(players: usize) -> (Server, Vec<Link<ToServer, ToClient>>, usize) {
     let n = engine::bodies::NEW_TERRA;
     let (tx, rx) = channel();
     let mut s = Server::with_world(World::with_grid(n, engine::bodies::moon_columns(n), 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
     s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
-    let (l, sv) = local();
-    tx.send(sv).unwrap();
+    let links: Vec<_> = (0..players)
+        .map(|_| {
+            let (l, sv) = local();
+            tx.send(sv).unwrap();
+            l
+        })
+        .collect();
+    let l = &links[0];
     s.tick();
     let (_, air) = on_land(&s);
     (s.clients[0].phys.pos, s.clients[0].creative) = (s.world.block_centre(air), true);
@@ -2527,7 +2539,79 @@ fn ship_for_luna() -> (Server, Link<ToServer, ToClient>, usize) {
     run(&mut s, 2.0);
     l.send(ToServer::Use(helm));
     s.tick();
-    (s, l, luna)
+    (s, links, luna)
+}
+
+/// The end of a trip is told large to who is aboard, with what waits outside in what they wear, and in a card to who stayed; the first there hears so, also over a save,
+/// and nobody after them.
+#[test]
+fn reaching_another_world_is_told_as_the_moment_it_is() {
+    use engine::liftoff::{Go, Told};
+    let (mut s, l, luna) = ship_for_luna_of(2);
+    let far = on_land(&s).1;
+    s.clients[1].phys.pos = s.world.block_centre(far) + phys::up(&s.world, s.world.block_centre(far)) * 60.0;
+    let there = |s: &mut Server, to: usize| {
+        l[0].send(ToServer::Bound(Some(to as u16)));
+        let mut t = 0.0;
+        while s.ships.first().is_some_and(|k| k.cross.is_none()) && t < 300.0 {
+            run(s, 0.5);
+            t += 0.5;
+        }
+        // (the crossing itself is another test's)
+        let c = s.ships[0].cross.as_mut().expect("it crosses");
+        c.gone = c.all - 3.0;
+        l.iter().for_each(|l| drop(drain(l)));
+        while !s.ships.is_empty() && t < 900.0 {
+            run(s, 0.5);
+            t += 0.5;
+        }
+        assert!(s.ships.is_empty(), "down");
+    };
+    let news = |l: &Link<ToServer, ToClient>| {
+        let got = drain(l);
+        let big: Vec<_> = got.iter().filter_map(|m| if let ToClient::LiftOff(Told::Arrived { world, line, outside, .. }) = m { Some((world.clone(), line.clone(), outside.clone())) } else { None }).collect();
+        let cards: Vec<_> = got.iter().filter_map(|m| if let ToClient::Notice(n) = m { Some(format!("{}: {}", n.title, n.todo)) } else { None }).collect();
+        (big, cards)
+    };
+    there(&mut s, luna);
+    let ((big, cards), (none, told)) = (news(&l[0]), news(&l[1]));
+    println!("{big:?} {cards:?} {told:?}");
+    assert_eq!(big.len(), 1);
+    assert_eq!((big[0].0.as_str(), big[0].1.as_str()), ("Luna", "Nobody has ever landed here before you"));
+    let air = &big[0].2[0];
+    assert!(air.name == "Air" && air.go == Go::No && air.say.starts_with("next to none: put on a space suit"), "{air:?}");
+    assert!(big[0].2.iter().any(|c| c.name == "Weight"), "{:?}", big[0].2);
+    assert!(!cards.iter().any(|c| c.starts_with("Landed on")), "said once: {cards:?}");
+    assert!(none.is_empty() && told.iter().any(|c| c.starts_with("Landed on Luna: ") && c.ends_with("the first ever")), "{told:?}");
+    // kept in the save, and the second to come is not the first, whoever's journal says what
+    let back = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    assert!(back.reached.contains(&("Luna".to_string(), true)));
+    // home, and there again: welcome home, and nobody is the first any more
+    let again = |s: &mut Server, to: usize| {
+        let on = s.world.frame_at(s.clients[0].phys.pos);
+        let cells: Vec<_> = s.snapshot().edits.iter().filter(|e| e.0.body as usize == on).cloned().collect();
+        for e in cells.iter().filter(|e| e.1 == BLOCKS.id("fuel tank")) {
+            s.tanks.insert(key(e.0), 1000.0);
+        }
+        let helm = cells.iter().find(|e| engine::ship::is_helm(e.1)).unwrap().0;
+        l[0].send(ToServer::Use(helm));
+        s.tick();
+        assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
+        there(s, to);
+        (news(&l[0]).0, news(&l[1]).1)
+    };
+    let (big, told) = again(&mut s, 0);
+    assert_eq!((big[0].0.as_str(), big[0].1.as_str()), ("Terra", "Welcome home"), "{told:?}");
+    let (big, told) = again(&mut s, luna);
+    assert_eq!((big[0].0.as_str(), big[0].1.as_str()), ("Luna", "Touchdown"));
+    assert!(told.iter().any(|c| c.starts_with("Landed on Luna")) && !told.iter().any(|c| c.contains("first")), "{told:?}");
+    s.clients.iter_mut().for_each(|c| c.journal = engine::journal::JOURNAL.fresh());
+    assert!(!s.untrodden(luna, true) && s.untrodden(s.world.rows.iter().position(|r| r.name == "Mars").unwrap(), true));
+    // a world of before that note: the journals know it
+    s.reached.clear();
+    assert!(s.untrodden(luna, true));
+    engine::journal::JOURNAL.been(&mut s.clients[1].journal, engine::journal::Place::Body(luna));
+    assert!(!s.untrodden(luna, true));
 }
 
 /// The autopilot flies to another world as real ships go: into an orbit, round to the far side, a burn along its way, and there a burn against it, some way

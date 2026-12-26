@@ -24,17 +24,19 @@ const OUT_S: f64 = 60.0;
 /// and how fast, m/s.
 const ENTRY: (f64, f64) = (1700.0, 260.0);
 const STREAK: (f64, f64, f64) = (260.0, 760.0, 240.0);
+/// `/stage arrive` begins this long before the trip's end, s.
+const ALMOST_S: f64 = 5.0;
 /// A huge ship on its way to breaking up: how far ahead, how high over the ground's datum, m, and how fast, m/s.
 const HUGE: (f64, f64, f64) = (330.0, 1280.0, 130.0);
 
 impl Server {
     /// `/stage pad` puts client i (in creative) in the ready-made ship's seat on its pad, `orbit`, `fall` or `hand` in it up there, `entry` as it comes in through the air, `burn`
     /// going round just before the place to burn for the next world, by hand, `auto` the same with the autopilot; `trip` [a world] in one with pods, a garden and a
-    /// telescope aboard, on its way there; `crash` [m/s] lets one fall ahead of it, `streak` [m/s] burn across its sky, `huge` one too big to land break up there.
+    /// telescope aboard, on its way there, `arrive` [a world] the same at the end of its trip; `crash` [m/s] lets one fall ahead of it, `streak` [m/s] burn across its sky, `huge` one too big to land break up there.
     pub(super) fn stage(&mut self, i: usize, what: &str, speed: Option<&str>, changed: &mut Vec<(Block, u16)>) -> String {
-        const USAGE: &str = "usage: /stage pad   in a ship ready to lift off; /stage orbit, fall, hand, burn, auto or entry   in a ship high up; /stage trip [Mars]   on its way there; /stage crash or streak [m/s], or huge   one that comes down ahead of you";
+        const USAGE: &str = "usage: /stage pad   in a ship ready to lift off; /stage orbit, fall, hand, burn, auto or entry   in a ship high up; /stage trip or arrive [Mars]   on its way there, or almost there; /stage crash or streak [m/s], or huge   one that comes down ahead of you";
         // (the world it goes to: Mars, a trip long enough for all there is to do on it)
-        let to = (what == "trip").then(|| self.world.rows.iter().position(|r| r.name.eq_ignore_ascii_case(speed.unwrap_or("Mars"))));
+        let to = ["trip", "arrive"].contains(&what).then(|| self.world.rows.iter().position(|r| r.name.eq_ignore_ascii_case(speed.unwrap_or("Mars"))));
         if to == Some(None) {
             return USAGE.into();
         }
@@ -44,7 +46,7 @@ impl Server {
             Some(Ok(v)) if (1.0..=300.0).contains(&v) => v,
             _ => return USAGE.into(),
         };
-        if !["pad", "orbit", "fall", "hand", "burn", "auto", "trip", "entry", "crash", "streak", "huge"].contains(&what) {
+        if !["pad", "orbit", "fall", "hand", "burn", "auto", "trip", "arrive", "entry", "crash", "streak", "huge"].contains(&what) {
             return USAGE.into();
         }
         let c = &self.clients[i];
@@ -146,7 +148,7 @@ impl Server {
             // (a minute out, with a tank of air)
             let off = self.world.to_inertial(at) - self.world.pose(near, self.world.time).centre;
             let s = &mut self.ships[k];
-            (s.to, s.cross) = (Some(to as u16), Some(ship::Crossing { from: near as u16, to: to as u16, off, gone: OUT_S.min(all / 4.0), all }));
+            (s.to, s.cross) = (Some(to as u16), Some(ship::Crossing { from: near as u16, to: to as u16, off, gone: if what == "arrive" { all - ALMOST_S } else { OUT_S.min(all / 4.0) }, all }));
             s.flight.fuel = s.craft.tank;
             if let Some(n) = unit {
                 let tank = ITEMS.named("oxygen tank").expect("an item");
