@@ -1350,15 +1350,16 @@ mod tests {
     }
 
     /// Decoration by age (the developer, 2026-12-26): each age has walls, a seat and a light of its own, every one of them made at
-    /// the workbench, and an age's things take something that the age before does not have.
+    /// the workbench, and an age's
+    /// things take something of that age (red bricks and the checkered floor go by their look alone: coal-fired clay and laid marble).
     #[test]
     fn every_age_has_a_look_of_its_own() {
         let make = |id: u16| crate::recipes::RECIPES.rows.iter().find(|r| r.out.0 == id);
         for (from, news) in [
             (1800, &["plant fibre", "clay", "hide", "loose stone", "stone rubble"][..]),
-            (1900, &["bronze ingot", "bronze plate", "bronze cog", "iron ingot", "iron plate", "copper pipe", "clay", "marble rubble"]),
-            (2000, &["copper wire", "steel plate", "steel ingot", "plastic", "porcelain insulator", "gravel", "copper cable"]),
-            (2100, &["aluminium plate", "aluminium ingot", "plastic"]),
+            (1900, &["bronze ingot", "bronze plate", "bronze cog", "iron ingot", "iron plate", "copper pipe", "charcoal", "marble rubble"]),
+            (2000, &["copper wire", "steel plate", "steel ingot", "plastic", "porcelain insulator", "copper cable"]),
+            (2100, &["aluminium plate", "aluminium ingot"]),
             (2200, &["titanium plate", "duralumin plate", "duralumin tube", "composite panel", "gold nugget", "sintered regolith", "chip"]),
         ] {
             let of: Vec<_> = BLOCKS.placeable().filter(|d| (from..from + 100).contains(&d.id) && d.turn == 0).collect();

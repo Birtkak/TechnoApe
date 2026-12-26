@@ -139,7 +139,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   (`SSS / FFF / FFF` sticks over plant fibre, 2; on the wall you face), `flag` (`SFF / SFF / S__`; a pole nearly
   two blocks tall), `curtain` (`SSS / F F / F F`, 2; right click draws it open or shut, shut it stops you),
   `awning` (`FFF / S S`, 2; out from the wall you face), `bunting` (`F F / _F_ / F F`, 4; a cord of pennants).
-  By age ([draft], 2026-12-26), 65 blocks in the tabs Building and Decoration, each of what its age makes at a workbench (the recipes are in
+  By age ([draft], 2026-12-26), 65 blocks in the tabs Building, Decoration and Lights, each of what its age gives at a workbench (the recipes are in
   the item list, R over an item). None is a machine, takes power or wears out; the lamps burn by themselves.
   Camp: `thatch`, `daub wall`, `cobblestone`, `log seat`, `stone table`, `standing torch`, `clay lamp`, `clay jar`, `hide rug`, `drying rack`,
   `hide screen`, `cairn`. Steam: `red bricks`, `checkered floor`, `bronze wall`, `bronze railing`, `iron window`, `gas lamp`, `turning gears`,

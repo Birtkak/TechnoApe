@@ -11324,6 +11324,7 @@ decor = true
 model = "log seat"
 low = 0.4
 seat = true
+seat_h = 0.41
 turns = [1804]
 see = "cutout"
 burns = 50.0
@@ -11355,7 +11356,6 @@ name = "standing torch"
 decor = true
 model = "standing torch"
 solid = false
-hangs = true
 flame = true
 see = "cutout"
 light = [0.55, 0.36, 0.16]
@@ -11374,7 +11374,6 @@ name = "clay lamp"
 decor = true
 model = "clay lamp"
 solid = false
-hangs = true
 flame = true
 turns = [1809, 1810, 1811]
 see = "cutout"
@@ -11508,7 +11507,7 @@ hardness = 1.5
 tool = "pick"
 loose = true
 sound = "metal"
-metal = 0.5
+metal = 0.4
 colour = [0.72, 0.46, 0.16]
 pattern = "plain"
 
@@ -11734,7 +11733,6 @@ name = "warning light"
 decor = true
 model = "warning light"
 solid = false
-hangs = true
 see = "cutout"
 light = [0.5, 0.2, 0.03]
 hardness = 0.6
@@ -11871,6 +11869,7 @@ hardness = 0.8
 tool = "pick"
 loose = true
 sound = "glass"
+density = 150.0
 colour = [0.92, 0.95, 1.0]
 pattern = "plain"
 
@@ -11882,6 +11881,7 @@ hardness = 3.0
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.1, 0.28, 0.18]
 pattern = "plain"
 
@@ -11893,6 +11893,7 @@ hardness = 3.0
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.15, 0.16, 0.18]
 pattern = "plain"
 
@@ -11907,6 +11908,7 @@ hardness = 1.0
 tool = "pick"
 loose = true
 sound = "glass"
+density = 150.0
 colour = [0.8, 0.92, 0.95]
 pattern = "plain"
 
@@ -11922,6 +11924,7 @@ hardness = 2.0
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.15, 0.16, 0.18]
 pattern = "plain"
 
@@ -11936,6 +11939,7 @@ hardness = 2.0
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.15, 0.16, 0.18]
 pattern = "plain"
 
@@ -11952,6 +11956,7 @@ hardness = 1.0
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.15, 0.16, 0.18]
 pattern = "plain"
 
@@ -11967,6 +11972,7 @@ hardness = 2.0
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.85, 0.85, 0.83]
 pattern = "plain"
 
@@ -11982,6 +11988,7 @@ hardness = 1.5
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.15, 0.16, 0.18]
 pattern = "plain"
 
@@ -11998,6 +12005,7 @@ hardness = 0.6
 tool = "pick"
 loose = true
 sound = "glass"
+density = 150.0
 colour = [0.8, 0.92, 0.95]
 pattern = "plain"
 
@@ -12014,6 +12022,7 @@ hardness = 0.6
 tool = "pick"
 loose = true
 sound = "glass"
+density = 150.0
 colour = [0.8, 0.92, 0.95]
 pattern = "plain"
 
@@ -12029,6 +12038,7 @@ hardness = 2.0
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.42, 0.42, 0.44]
 pattern = "plain"
 
@@ -12042,6 +12052,7 @@ hardness = 0.6
 tool = "pick"
 loose = true
 sound = "grass"
+density = 150.0
 colour = [0.85, 0.85, 0.83]
 pattern = "plain"
 
@@ -12055,6 +12066,7 @@ hardness = 2.0
 tool = "pick"
 loose = true
 sound = "grass"
+density = 150.0
 colour = [0.85, 0.85, 0.83]
 pattern = "plain"
 
@@ -12066,7 +12078,8 @@ hardness = 2.0
 tool = "pick"
 loose = true
 sound = "metal"
-metal = 0.6
+metal = 0.4
+density = 150.0
 colour = [0.81, 0.65, 0.13]
 pattern = "plain"
 
@@ -12078,6 +12091,7 @@ hardness = 3.0
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.4, 0.42, 0.46]
 pattern = "plain"
 
@@ -12103,6 +12117,7 @@ hardness = 2.0
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.85, 0.85, 0.83]
 pattern = "plain"
 
@@ -12117,6 +12132,7 @@ hardness = 1.0
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.81, 0.65, 0.13]
 pattern = "plain"
 
@@ -12132,6 +12148,7 @@ hardness = 1.5
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.85, 0.85, 0.83]
 pattern = "plain"
 
@@ -12145,6 +12162,7 @@ hardness = 2.0
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.85, 0.85, 0.83]
 pattern = "plain"
 
@@ -12159,6 +12177,7 @@ hardness = 1.0
 tool = "pick"
 loose = true
 sound = "glass"
+density = 150.0
 colour = [0.8, 0.92, 0.95]
 pattern = "plain"
 
@@ -12168,13 +12187,13 @@ name = "landing light"
 decor = true
 model = "landing light"
 solid = false
-hangs = true
 see = "cutout"
 light = [0.2, 0.42, 0.6]
 hardness = 0.8
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.85, 0.85, 0.83]
 pattern = "plain"
 
@@ -12189,6 +12208,7 @@ hardness = 0.5
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.85, 0.4, 0.05]
 pattern = "plain"
 
@@ -12203,6 +12223,7 @@ hardness = 2.0
 tool = "pick"
 loose = true
 sound = "metal"
+density = 150.0
 colour = [0.85, 0.85, 0.83]
 pattern = "plain"
 # --- End of decoration by age.

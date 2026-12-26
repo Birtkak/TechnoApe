@@ -2479,8 +2479,8 @@ out = ["small beam engine", 1]
 
 [[recipe]]
 name = "concrete"
-grid = ["GSG", "SLS"]
-key = { G = "gravel", S = "sand", L = "limestone rubble" }
+grid = ["GSG", "SLS", " I "]
+key = { G = "gravel", S = "sand", L = "limestone rubble", I = "steel ingot" }
 out = ["concrete", 6]
 
 [[recipe]]
@@ -2632,13 +2632,13 @@ out = ["operator chair", 1]
 [[recipe]]
 name = "blue light strip"
 grid = ["PPP", "WLW"]
-key = { P = "plastic", W = "copper wire", L = "electric lamp" }
+key = { P = "plastic", W = "aluminium ingot", L = "electric lamp" }
 out = ["blue light strip", 6]
 
 [[recipe]]
 name = "violet light strip"
 grid = ["PPP", "WLW", " F "]
-key = { P = "plastic", W = "copper wire", L = "electric lamp", F = "crushed fluorite" }
+key = { P = "plastic", W = "aluminium ingot", L = "electric lamp", F = "crushed fluorite" }
 out = ["violet light strip", 6]
 
 [[recipe]]
@@ -2650,7 +2650,7 @@ out = ["cable tray", 4]
 [[recipe]]
 name = "office plant"
 grid = ["L", "D", "P"]
-key = { L = ["broadleaf leaves", "jungle leaves", "palm leaves", "oak leaves", "birch leaves", "bamboo leaves", "rubber leaves", "willow leaves", "acacia leaves", "spruce leaves", "pine leaves"], D = "dirt", P = "plastic" }
+key = { L = ["broadleaf leaves", "jungle leaves", "palm leaves", "oak leaves", "birch leaves", "bamboo leaves", "rubber leaves", "willow leaves", "acacia leaves", "spruce leaves", "pine leaves"], D = "dirt", P = "aluminium plate" }
 out = ["office plant", 1]
 
 # The space base.
