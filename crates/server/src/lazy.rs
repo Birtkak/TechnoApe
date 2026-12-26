@@ -22,7 +22,7 @@ pub(crate) struct Loads {
     /// Bodies whose map this build cannot make: never asked again.
     pub(crate) failed: Vec<usize>,
     /// /goto's bound for a body not in yet: (player id, where to, as typed).
-    pub(crate) gotos: Vec<(u32, String)>,
+    pub(crate) gotos: Vec<(u32, String, bool)>,
     /// The tick a /goto first asked for each body not in yet (ticks, not the clock: a replay answers alike).
     pub(crate) asked: BTreeMap<usize, u64>,
     /// Map downloads asked for a body not in yet: (player id, hash).
@@ -109,9 +109,9 @@ impl Server {
                     // recorded as a load: the replay's (same build, same hash) fails at the same tick
                     self.log(Ev::Body { tick: self.tick, body: i as u16 });
                     // the /goto's that waited for it are answered so
-                    let (gone, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.loads.gotos).into_iter().partition(|(_, to)| engine::bodies::find(to) == Some(i));
+                    let (gone, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.loads.gotos).into_iter().partition(|(_, to, _)| engine::bodies::find(to) == Some(i));
                     self.loads.gotos = wait;
-                    for (id, _) in gone {
+                    for (id, ..) in gone {
                         if let Some(c) = self.clients.iter().find(|c| c.player.id == id) {
                             c.link.send(ToClient::Chat(line.clone()));
                         }
@@ -139,7 +139,7 @@ impl Server {
                     || self.loads.bases.contains(&i)
                     // (from its start: the trip takes longer than a map nobody has made yet)
                     || self.ships.iter().any(|s| s.cross.as_ref().is_some_and(|c| c.to as usize == i))
-                    || self.loads.gotos.iter().any(|(_, to)| engine::bodies::find(to) == Some(i))
+                    || self.loads.gotos.iter().any(|(_, to, _)| engine::bodies::find(to) == Some(i))
                     || self.loads.maps.iter().any(|&(_, h)| world.map_hash(i) == Some(h))
             })
             .collect();
@@ -185,13 +185,13 @@ impl Server {
 
     /// The answer to a /goto by player `id` to body `b`, not in yet: it waits and the player is moved when the ground is in (`lazy.rs`'s
     /// head), or, asked for over `GOTO_WAIT` ago, is refused (the developer, 2026-12-24: "just return an error world not created yet").
-    pub(super) fn goto_later(&mut self, id: u32, b: usize, to: String) -> String {
+    pub(super) fn goto_later(&mut self, id: u32, b: usize, to: String, sea: bool) -> String {
         self.loads.gotos.retain(|g| g.0 != id);
         let name = &self.world.bodies[b].name;
         if self.tick >= *self.loads.asked.entry(b).or_insert(self.tick) + GOTO_WAIT {
             return not_made(name);
         }
-        self.loads.gotos.push((id, to));
+        self.loads.gotos.push((id, to, sea));
         if self.world.map_hash(b) == Some(engine::world::UNMADE) {
             format!("making {name} for the first time: you go there in a few seconds")
         } else {
@@ -210,7 +210,7 @@ impl Server {
         let (world, asked, tick) = (&self.world, &self.loads.asked, self.tick);
         let late = |to: &str| engine::bodies::find(to).filter(|b| !world.loaded(*b) && asked.get(b).is_some_and(|t| tick >= t + GOTO_WAIT));
         let clients = &mut self.clients;
-        self.loads.gotos.retain(|(id, to)| {
+        self.loads.gotos.retain(|(id, to, _)| {
             let Some(b) = late(to) else { return true };
             if let Some(c) = clients.iter_mut().find(|c| c.player.id == *id) {
                 // (an answer to what was typed: in the chat)
@@ -224,14 +224,19 @@ impl Server {
     fn waiting_go_on(&mut self) {
         let world = &self.world;
         let ready = |to: &str| engine::bodies::find(to).is_none_or(|i| world.loaded(i));
-        let (go, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.loads.gotos).into_iter().partition(|(_, to)| ready(to));
+        let (go, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.loads.gotos).into_iter().partition(|(_, to, _)| ready(to));
         self.loads.gotos = wait;
-        for (id, to) in go {
+        for (id, to, sea) in go {
             let Some(i) = self.clients.iter().position(|c| c.player.id == id) else { continue };
             if let Some((p, look)) = self.goto(&to) {
-                self.put(i, p, look);
-                let name = engine::bodies::find(&to).map_or("the sun", |b| self.world.bodies[b].name.as_str()).to_string();
-                self.clients[i].link.send(ToClient::Chat(format!("gone to {name}")));
+                let said = match engine::bodies::find(&to) {
+                    Some(b) if sea => self.goto_sea(i, b, p, look),
+                    b => {
+                        self.put(i, p, look);
+                        format!("gone to {}", b.map_or("the sun", |b| self.world.bodies[b].name.as_str()))
+                    }
+                };
+                self.clients[i].link.send(ToClient::Chat(said));
             }
         }
         let maps = std::mem::take(&mut self.loads.maps);

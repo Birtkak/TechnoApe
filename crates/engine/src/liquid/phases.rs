@@ -261,7 +261,7 @@ impl Liquids {
                 continue;
             }
             // (the sea under a shell of ice is at rest under it; only a hole open to space freezes over)
-            if n.ceil != OPEN && g.shell_sea(n.col).is_some() {
+            if n.ceil != OPEN && g.shell_level(n.col).is_some_and(|l| (n.floor as i64) * U < l) {
                 continue;
             }
             // (before the air: it keeps the column's height, which the air asks, 26 us made in a crater)
@@ -408,9 +408,9 @@ impl Liquids {
     pub(super) fn water_heat(&mut self, g: &impl Ground, a: u32, mut h: Therm, dt: f64, ph: &Phases, out: &mut Vec<(Col, i32, u8)>) -> Option<Therm> {
         let water = crate::fluids::WATER;
         let n = &self.nodes[a as usize];
-        let (c, ceil, w, top, layered) = (n.col, n.ceil, n.water, n.surface(), n.stack > 1);
+        let (c, floor, ceil, w, top, layered) = (n.col, n.floor, n.ceil, n.water, n.surface(), n.stack > 1);
         let on_top = n.layer + 1 == n.stack;
-        if g.shell_sea(c).is_some_and(|s| ceil != OPEN || w >= 2 * U && top > s.0) {
+        if (ceil != OPEN || w >= 2 * U) && g.shell_level(c).is_some_and(|l| (floor as i64) * U < l) {
             // the sea under a shell of ice: at rest under it. In a hole open to space the rush of the water and its vapour keep the skin
             // broken for `SKIN_S`; then the top block freezes and is a lid like the rest
             if ceil != OPEN {

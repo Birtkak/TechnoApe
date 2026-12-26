@@ -413,7 +413,7 @@ impl World {
         let under = eye < body.height(cam - body.centre);
         let near = |v: f64| ((v - reach).floor() as i32).div_euclid(CS)..=((v + reach).floor() as i32).div_euclid(CS);
         for (x, y) in near(g.x).flat_map(|x| near(g.y).map(move |y| (x, y))) {
-            if !body.hollow(face as u8, x, y) {
+            if !body.hollow_made(face as u8, x, y) {
                 continue;
             }
             let Some(at) = body.grotto_spots(seed, face as u8, x, y)[1] else { continue };

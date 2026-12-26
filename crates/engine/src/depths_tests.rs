@@ -317,14 +317,36 @@ fn the_broken_ice_shows_the_way_in() {
     let places = b.broken_ice();
     eprintln!("{} places on broken ice in {:.2} s", places.len(), t.elapsed().as_secs_f64());
     assert!(places.len() >= 12);
-    for d in &places {
+    for d in places {
         let floor = b.sea_floor(*d).unwrap();
         assert!((15.0..STEEL_M).contains(&floor), "{floor} m at {d}");
     }
     // from anywhere on it one is within a walk or a short hop
     let far = (0..500).map(|k| crate::world::fibonacci(k, 500)).map(|d| places.iter().map(|p| p.dot(d).clamp(-1.0, 1.0).acos() * b.radius).fold(f64::MAX, f64::min)).fold(0.0, f64::max);
+    assert!(far < 1500.0, "{far} m to the nearest");
     eprintln!("the farthest from one: {far:.0} m of a moon {:.0} m round", b.radius * std::f64::consts::TAU);
     assert!(w.bodies.iter().enumerate().all(|(k, b)| k == *i || b.broken_ice().is_empty()));
+}
+
+/// What the sea costs to work out: a footprint, and the places on thin ice of a full-size moon.
+#[test]
+#[ignore = "a measurement: --profile play"]
+fn the_cost_of_the_sea() {
+    let rows = crate::bodies::of(GENERATION);
+    let at = rows.iter().position(|r| r.name == "Europa").unwrap();
+    let list = rows.iter().enumerate().map(|(i, r)| { let n = crate::bodies::columns(i, 12288); (n, r.bake.as_ref().filter(|_| i == at).map(|b| b.get(1, n))) }).collect();
+    let w = World::of(rows, list, 1, 0.0, GENERATION);
+    let b = &w.bodies[at];
+    let t = std::time::Instant::now();
+    let places = b.broken_ice().len();
+    eprintln!("{places} places on thin ice of {} columns a face in {:.0} ms", b.n, t.elapsed().as_secs_f64() * 1e3);
+    let side = b.n / crate::world::CS;
+    let feet: Vec<_> = (0..400).map(|k| (k % 6, k * 37 % side, k * 91 % side)).collect();
+    let (mut spans, t) = (0, std::time::Instant::now());
+    for &(f, x, y) in &feet {
+        spans += b.col_caves(f as u8, x * crate::world::CS, y * crate::world::CS).len();
+    }
+    eprintln!("a footprint {:.0} us, {spans} spans in {} of them", t.elapsed().as_secs_f64() * 1e6 / feet.len() as f64, feet.len());
 }
 
 /// Where the sea is nearest in a world of `SEED`, `PLANET` and `GEN`, as the game tells a place (F3's "Where"), with a stand's `at=`.
@@ -340,6 +362,6 @@ fn sea_places() {
     let b = &w.bodies[at];
     for d in b.broken_ice() {
         let (lat, lon) = (d.z.asin().to_degrees(), (d.y.atan2(d.x).to_degrees() + 360.0).rem_euclid(360.0) - 180.0);
-        println!("{:.1} {} {:.1} {}  body={at} at={:.6},{:.6},{:.6}  floor {:.0} m", lat.abs(), if lat < 0.0 { "S" } else { "N" }, lon.abs(), if lon < 0.0 { "W" } else { "E" }, d.x, d.y, d.z, b.sea_floor(d).unwrap_or(0.0));
+        println!("{:.1} {} {:.1} {}  body={at} at={:.6},{:.6},{:.6}  floor {:.0} m", lat.abs(), if lat < 0.0 { "S" } else { "N" }, lon.abs(), if lon < 0.0 { "W" } else { "E" }, d.x, d.y, d.z, b.sea_floor(*d).unwrap_or(0.0));
     }
 }

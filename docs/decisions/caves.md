@@ -322,7 +322,8 @@ hollow. From `world::SHELL_SEA` (generation 43) one sea lies under all of it.
 - **It does not freeze solid**: the rule for water under no air froze or boiled a whole column of sea at once under any hole. Now water under the ice is at rest,
   and a hole open to space gets one block of ice at its top after 25 s (`phases::SKIN_S`, taste default).
 - The europium lumps lie in its floor wherever that is (`ore::place`). `/goto europa` lands on broken ice, `/goto europa sea` (creative) in the water.
-- A diving craft melts a hole as wide as it is: near a cube's corner, where a column is 0.65 m, three were too narrow.
+- Only water that touches the sea is held so; oil in it, or anything spilled over the ice, runs on as anywhere.
+- A diving craft melts a hole as wide as it is, the lid that froze over its shaft too: near a cube's corner, where a column is 0.65 m, three were too narrow.
 Alternatives rejected: more and larger halls (still walls all round, and memory for each ball). Older worlds keep their halls.
 Open: coarse chunks show no sea (as every cave), so a spectator sees it only near; what the drawing costs on the PC (`docs/perf-debt.md`).
 

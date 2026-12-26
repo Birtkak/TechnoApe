@@ -261,9 +261,42 @@ fn a_shaft_into_the_sea_fills_to_its_level() {
             }
             said.push(high(&s));
         }
+        assert!(worst < 1.0, "a tick of {worst} s");
         println!("{} m of ice, water {said:?} m up the shaft of {want} to the level; the longest tick {:.0} ms", top - roof, worst * 1e3);
         assert!(*said.last().unwrap() >= want - 1, "{said:?} of {want}");
+        // the hole freezes over after half a minute, and what is under the lid stays water
+        let lids = |s: &Server| (0..9).filter(|n| (roof..top).any(|z| s.world.block(on(n % 3 - 1, n / 3 - 1, z)) != AIR)).count();
+        assert_eq!(lids(&s), 0, "open a while");
+        for _ in 0..TICK_HZ as usize * 40 {
+            s.clients[0].phys.pos = by;
+            s.tick();
+        }
+        let (froze, wet) = (lids(&s), high(&s));
+        println!("{froze} of 9 columns have a lid, {wet} m of water under it");
+        assert!(froze == 9 && wet >= want - 3, "{froze} lids, {wet} of {want}");
     }
+}
+
+/// Oil spilled on Europa's ice runs off as anywhere, though there is a sea under every column of it.
+#[test]
+fn a_spill_on_the_ice_runs_off() {
+    let (mut s, _l, at) = on_europa();
+    let b = s.world.bodies[at].clone();
+    let shelf = shelves(&s, at)[0];
+    let ground = |x: i32, y: i32| { let (i, j) = (shelf.pos.x + x, shelf.pos.y + y); Block { pos: IVec3::new(i, j, b.first_air(b.col_height(shelf.face, i, j))), ..shelf } };
+    let by = s.world.block_centre(ground(8, 0));
+    stay(&mut s, by, 1.0);
+    let oil = engine::fluids::FLUIDS.now().kind("oil").unwrap();
+    let on = ground(0, 0);
+    {
+        let engine::world::World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
+        assert!(water.pour_kind(&g, engine::world::World::col(on), on.pos.z, 24 * engine::liquid::U, oil));
+    }
+    stay(&mut s, by, 5.0);
+    let wide = (-8..=8).flat_map(|x| (-8..=8).map(move |y| (x, y))).filter(|&(x, y)| (-6..=6).any(|z| { let g = ground(x, y); s.world.fluid_surface(s.world.block_centre(Block { pos: g.pos + IVec3::Z * z, ..g })).is_some() })).count();
+    println!("{wide} columns wet");
+    assert!(wide > 8, "{wide} columns wet: it stands there as a wall");
 }
 
 /// `/goto europa` lands on broken ice, where the sea is nearest; `/goto europa sea` puts a creative player in the water under it.

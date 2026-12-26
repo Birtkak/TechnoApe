@@ -287,10 +287,14 @@ pub trait Ground {
     fn generated_other(&self, _c: Col) -> Vec<(i64, i64, i64, u8)> {
         Vec::new()
     }
-    /// The one sea under a moon's shell of ice (`world::shell_sea`) in column c as generated: its floor, its roof and the level its water would
-    /// stand at in a shaft, units. Too large to run dry: stored water beside it is held at that level (`open_ends`). None anywhere else.
-    fn shell_sea(&self, _c: Col) -> Option<(i64, i64, i64)> {
+    /// The level the one sea under a moon's shell of ice (`world::shell_sea`) would stand at in a shaft at column c, units: None without such a sea.
+    /// Too large to run dry: stored water beside it is held at that level (`hold_shell`).
+    fn shell_level(&self, _c: Col) -> Option<i64> {
         None
+    }
+    /// Whether that sea as generated in column c meets the gap [lo, hi) units.
+    fn shell_meets(&self, _c: Col, _lo: i64, _hi: i64) -> bool {
+        false
     }
     /// The four neighbouring columns as [-i, +i, -j, +j] in this column's frame: slot `k ^ 1` is straight on from `k`.
     fn neighbours(&self, c: Col) -> [Option<Col>; 4];
@@ -4267,7 +4271,7 @@ impl Liquids {
         for c in cols {
             let e = self.edge(g, c);
             let own = e.own;
-            let shell = if e.n > 0 { self.hold_shell(g, c, &e, start) } else { [false; 4] };
+            let shell = if e.n > 0 { g.shell_level(c).map_or([false; 4], |level| self.hold_shell(g, c, &e, level, start)) } else { [false; 4] };
             let ids = &self.cols[&c];
             let open = ids.iter().copied().find(|&a| self.nodes[a as usize].ceil == OPEN);
             let mut sea = None;
@@ -4387,21 +4391,21 @@ impl Liquids {
     }
 
     /// Column c's stored water beside unstored columns of the one sea under a shell of ice: the sea runs in (or takes the water) by `SHELL_RISE` a step
-    /// at most until it stands at the sea's level, `poured` keeping the count. Which of the neighbours in `e` need not be stored for it: the water beside
-    /// them is held already.
-    fn hold_shell(&mut self, g: &impl Ground, c: Col, e: &Edge, start: bool) -> [bool; 4] {
+    /// at most until it stands at the sea's level, `poured` keeping the count. Which of the neighbours in `e` need not be stored for it: those where all
+    /// that is wet here is water held so. (Oil in the sea, or anything spilled over the ice, stores them and runs on.)
+    fn hold_shell(&mut self, g: &impl Ground, c: Col, e: &Edge, level: i64, start: bool) -> [bool; 4] {
         let mut out = [false; 4];
         for (k, &(d, _)) in e.nb[..e.n as usize].iter().enumerate() {
-            let Some((lo, roof, level)) = g.shell_sea(d) else { continue };
             out[k] = true;
-            if start {
-                continue;
-            }
             for a in self.cols[&c].clone() {
                 let n = &self.nodes[a as usize];
                 let (floor, ceil) = (n.floor as i64 * U, if n.ceil == OPEN { i64::MAX } else { n.ceil as i64 * U });
                 // (only where the two hollows meet)
-                if floor.max(lo) >= ceil.min(roof) || n.stack != 1 || n.kind != crate::fluids::WATER && n.water > 0 {
+                if n.stack != 1 || n.kind != crate::fluids::WATER && n.water > 0 || !g.shell_meets(d, floor, ceil) {
+                    out[k] &= n.water == 0;
+                    continue;
+                }
+                if start {
                     continue;
                 }
                 let want = if ceil >= level { level - floor } else { ceil - floor + (level - ceil) / K };

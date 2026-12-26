@@ -17,10 +17,26 @@ const KEELS: f64 = 9.0;
 /// The columns between two places the shelf is asked at, and how far round each looks for broken ground: [metres, how many].
 const NET: i32 = 8;
 const ROUND: [(f64, usize); 3] = [(14.0, 6), (28.0, 8), (44.0, 10)];
-/// Footprints kept (some 16 KB each).
-const KEPT: usize = 1 << 12;
+/// Footprints a half of `Feet` keeps (some 16 KB each: 64 MB at most in all).
+const KEPT: usize = 1 << 11;
 
 type Foot = (u8, i32, i32);
+
+/// The footprints made last: once `new` is full it becomes `old`, and what is asked for of the old goes over to the new; the rest is let go.
+#[derive(Default)]
+struct Feet {
+    new: FxMap<Foot, Arc<CaveCols>>,
+    old: FxMap<Foot, Arc<CaveCols>>,
+}
+
+impl Feet {
+    /// Keeps `t`; what it lets go of, to be dropped after the lock.
+    fn keep(&mut self, at: Foot, t: Arc<CaveCols>) -> FxMap<Foot, Arc<CaveCols>> {
+        let gone = if self.new.len() >= KEPT { std::mem::replace(&mut self.old, std::mem::take(&mut self.new)) } else { Default::default() };
+        self.new.insert(at, t);
+        gone
+    }
+}
 
 pub(crate) struct ShellSea {
     /// The sea's level, m from the middle, and the floor's hills, its roughness and the roof's keels.
@@ -28,7 +44,7 @@ pub(crate) struct ShellSea {
     hills: FastNoiseLite,
     rough: FastNoiseLite,
     keels: FastNoiseLite,
-    feet: std::sync::RwLock<FxMap<Foot, Arc<CaveCols>>>,
+    feet: std::sync::RwLock<Feet>,
 }
 
 /// A column's hollow layers, [lo, hi) each, sorted and apart (`Body::col_caves`).
@@ -116,8 +132,17 @@ impl Body {
 
     /// Footprint `at`'s hollows, its caves and the sea they run into, made and kept.
     fn sea_foot(&self, sea: &ShellSea, at: Foot) -> Arc<CaveCols> {
-        if let Some(t) = sea.feet.read().unwrap_or_else(|e| e.into_inner()).get(&at) {
-            return t.clone();
+        let kept = {
+            let m = sea.feet.read().unwrap_or_else(|e| e.into_inner());
+            if let Some(t) = m.new.get(&at) {
+                return t.clone();
+            }
+            m.old.get(&at).cloned()
+        };
+        if let Some(t) = kept {
+            let gone = sea.feet.write().unwrap_or_else(|e| e.into_inner()).keep(at, t.clone());
+            drop(gone);
+            return t;
         }
         // (made outside the lock: two threads may both, to the same end)
         let (face, x, y) = (at.0 as usize, at.1 * CS, at.2 * CS);
@@ -136,11 +161,8 @@ impl Body {
             sea.span(self, self.dir(face, (x + i) as f64 + 0.5, (y + j) as f64 + 0.5), shelf)
         });
         let t = Arc::new(CaveCols::with(self.cave_cols.get(&at), spans));
-        let mut m = sea.feet.write().unwrap_or_else(|e| e.into_inner());
-        if m.len() >= KEPT {
-            m.clear();
-        }
-        m.insert(at, t.clone());
+        let gone = sea.feet.write().unwrap_or_else(|e| e.into_inner()).keep(at, t.clone());
+        drop(gone);
         t
     }
 
@@ -151,12 +173,15 @@ impl Body {
         Spans::Made(self.sea_foot(sea, (f as u8, x, y)), ((i - x * CS) + (j - y * CS) * CS) as u16)
     }
 
-    /// The one sea in column (face, i, j) as `liquid::Ground::shell_sea` has it: its floor, its roof and its level, units.
-    pub(super) fn shell_run(&self, face: u8, i: i32, j: i32) -> Option<(i64, i64, i64)> {
-        let level = self.layer_of(self.shell_sea.as_ref()?.level);
-        // (the highest hollow with its roof under the level: over it are only the dry cracks)
-        let (lo, hi) = self.col_caves(face, i, j).iter().rev().copied().find(|s| s.1 as f64 <= level)?;
-        Some((lo as i64 * U, hi as i64 * U, (level * U as f64) as i64))
+    /// The one sea's level as `liquid::Ground::shell_level` has it, units.
+    pub(super) fn shell_level(&self) -> Option<i64> {
+        Some((self.layer_of(self.shell_sea.as_ref()?.level) * U as f64) as i64)
+    }
+
+    /// Whether the one sea in column (face, i, j) meets the gap [lo, hi) units: any of its hollows, for under a chasm's overhang there are two.
+    pub(super) fn shell_meets(&self, face: u8, i: i32, j: i32, lo: i64, hi: i64) -> bool {
+        // (a hollow over the level is a dry crack)
+        self.shell_level().is_some_and(|level| self.col_caves(face, i, j).iter().any(|s| s.1 as i64 * U <= level && s.0 as i64 * U < hi && lo < s.1 as i64 * U))
     }
 
     /// Whether a cave or the sea under the ice hollows any column of level-0 footprint (x, y) of `face`.
@@ -164,9 +189,21 @@ impl Body {
         self.shell_sea.is_some() || self.cave_cols.contains_key(&(face, x, y))
     }
 
+    /// `hollow` for the frame thread: of the sea's footprints only those a worker has made already (the mesh of the ground there asks them).
+    pub fn hollow_made(&self, face: u8, x: i32, y: i32) -> bool {
+        let Some(sea) = &self.shell_sea else { return self.hollow(face, x, y) };
+        let m = sea.feet.read().unwrap_or_else(|e| e.into_inner());
+        m.new.contains_key(&(face, x, y)) || m.old.contains_key(&(face, x, y))
+    }
+
     /// Places on the broken ground of a moon with a sea under its ice, a direction each and `APART` m from one another at least, water under every
-    /// one: where the sea is nearest, a shaft of three by three as wide as a diving craft. In the map's order; empty on any other body.
-    pub fn broken_ice(&self) -> Vec<DVec3> {
+    /// one: where the sea is nearest, a shaft of three by three as wide as a diving craft. In the map's order; empty on any other body. Worked out once,
+    /// a few tenths of a second: `World::loader` asks it off the tick.
+    pub fn broken_ice(&self) -> &[DVec3] {
+        self.thin.get_or_init(|| self.find_broken_ice())
+    }
+
+    fn find_broken_ice(&self) -> Vec<DVec3> {
         const APART: f64 = 120.0;
         let (Some(b), Some(_)) = (self.baked.as_ref(), self.sea_under()) else { return Vec::new() };
         let m = b.map.m as usize;

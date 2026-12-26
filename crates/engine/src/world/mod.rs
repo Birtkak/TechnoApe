@@ -441,7 +441,7 @@ impl CaveCols {
     }
     /// A whole footprint's `spans`, a column each in order, merged with the caves' of `on`.
     fn with(on: Option<&CaveCols>, spans: impl Iterator<Item = (i32, i32)>) -> CaveCols {
-        let mut t = CaveCols::default();
+        let mut t = CaveCols { cols: Vec::with_capacity((CS * CS) as usize + 1), spans: Vec::with_capacity((CS * CS) as usize) };
         let mut here: Vec<(i32, i32)> = Vec::new();
         for (k, s) in spans.enumerate() {
             here.clear();
@@ -556,6 +556,8 @@ pub struct Body {
     cave_cols: FxMap<(u8, i32, i32), CaveCols>,
     /// The one sea under its ice, where a world has it so (`shell_sea`).
     shell_sea: Option<shell_sea::ShellSea>,
+    /// The places over it where the ice is thinnest (`Body::broken_ice`), once asked.
+    thin: std::sync::OnceLock<Vec<DVec3>>,
     /// The lakes on the caves' floors, their pits dug in `cave_cols` (`with_pools`).
     pools: pools::Pools,
     /// Ore bodies (ADR 0063), in the order they were made: their index is their id in the ledger. Every reader
