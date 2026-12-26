@@ -101,6 +101,35 @@ fn a_tap_of_jump_counts_down_and_everyone_hears_of_the_first_flight() {
     assert!(far.is_empty() && !chat.iter().any(|c| c.contains("ift-off")), "{far:?} {chat:?}");
 }
 
+/// Who holds jump on through the lift-off keeps the autopilot: it took that for a hand on the stick 30 m up, and the trip was gone. Let go and pressed
+/// again, it takes over.
+#[test]
+fn jump_held_through_the_lift_off_keeps_the_trip() {
+    let (mut s, l, luna) = super::ships::ship_for_luna();
+    let up = |s: &Server| s.world.altitude(s.clients[0].phys.pos);
+    let h0 = up(&s);
+    l.send(ToServer::Bound(Some(luna as u16)));
+    l.send(keys(true, false));
+    let mut t = 0.0;
+    while up(&s) < h0 + 100.0 && t < 60.0 {
+        run(&mut s, 0.5);
+        t += 0.5;
+    }
+    let (_, said) = told(&l);
+    assert!(t < 60.0 && s.ships[0].to == Some(luna as u16), "{t} s, {said:?}");
+    // (nor does it break off a landing)
+    (s.ships[0].to, s.ships[0].landing) = (None, true);
+    run(&mut s, 0.5);
+    assert!(s.ships[0].landing, "{:?}", told(&l).1);
+    (s.ships[0].to, s.ships[0].landing) = (Some(luna as u16), false);
+    l.send(keys(false, false));
+    run(&mut s, 0.5);
+    assert!(s.ships[0].to.is_some());
+    l.send(keys(true, false));
+    run(&mut s, 0.5);
+    assert!(s.ships[0].to.is_none() && told(&l).1.iter().any(|c| c.starts_with("You fly now")));
+}
+
 /// The down key, getting up, and a block put over the ship each stop the count; the ship stays, and its next flight is still its first.
 #[test]
 fn a_count_is_stopped() {
