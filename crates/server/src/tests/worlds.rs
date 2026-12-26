@@ -209,14 +209,17 @@ fn every_world_can_be_left_again() {
         assert_eq!(s.ships.len(), 1, "{:?}", chats(&drain(&l)));
         s.ships[0].flight.fuel = s.ships[0].craft.tank;
         let (ship, body) = (&s.ships[0], s.world.rigid.get(s.ships[0].body).unwrap());
-        let (back, there) = s.reaches(ship, body, 0);
+        let c = &ship.craft;
         let kg = engine::ship::SHIPS.fuel.iter().find(|f| f.item == item).unwrap().kg;
-        for name in back.iter().chain(&there) {
-            let t = s.world.find(name).unwrap();
-            let home = s.way_back(&ship.craft, 0, t);
-            println!("{kind} to {name}: home on {:.0} {item}s, its tanks hold {:.0}{}", home / kg, ship.craft.tank / kg, if there.contains(name) { ", more than it has left" } else { "" });
-            if home <= ship.craft.tank {
-                reached.entry(name.to_string()).or_default().push(kind.into());
+        let engines: Vec<u16> = body.cells.iter().copied().filter(|m| engine::ship::SHIPS.of(*m).is_some_and(|p| p.thrust > 0.0)).collect();
+        for t in (1..s.world.bodies.len()).filter(|t| crate::ships::crossing(&s.world, &engines, 0, *t, c.orbit).is_some()) {
+            if engine::ship::reach(c, c.tank) < s.cost(c, c.dry + c.tank, body.pos, t) {
+                continue;
+            }
+            let (name, home) = (&s.world.rows[t].name, s.way_back(c, 0, t));
+            println!("{kind} to {name}: home on {:.0} {item}s, its tanks hold {:.0}", home / kg, c.tank / kg);
+            if home <= c.tank {
+                reached.entry(name.clone()).or_default().push(kind.into());
             }
         }
     }
