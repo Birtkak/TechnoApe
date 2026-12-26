@@ -101,6 +101,12 @@ impl Notices {
         }
     }
 
+    /// What the card about `about` says while it stands, and its tone: for a window that covers the cards.
+    pub(crate) fn said(&self, about: &str, now: Instant) -> Option<(String, Tone)> {
+        let c = self.cards.iter().find(|c| c.0.about == about && now.saturating_duration_since(c.1).as_secs_f32() < c.0.stays())?;
+        Some((c.0.line(), c.0.tone))
+    }
+
     /// A strike's finds, told from feet `from` on `body`; none: the way to the one before is no longer shown.
     fn struck(&mut self, body: usize, from: DVec3, finds: &[Find], one: bool, now: Instant) {
         let ores: Vec<Ore> = finds.iter().map(|f| Ore { find: f.clone(), at: place(f, from) }).collect();

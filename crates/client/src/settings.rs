@@ -370,6 +370,13 @@ pub const PAGES: &[(&str, &str)] = &[
     ("Accessibility", "Some rows are also on other pages; they are the same setting."),
 ];
 
+/// Every word of `query` starts a word of `text`; with no word in it, no.
+fn starts(text: &str, query: &str) -> bool {
+    let words = |t: &str| t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect::<Vec<_>>();
+    let (text, typed) = (words(text), words(query));
+    !typed.is_empty() && typed.iter().all(|t| text.iter().any(|w| w.starts_with(t)))
+}
+
 pub fn page_rows(page: usize) -> Vec<Row> {
     use Row::Set;
     match page {
@@ -440,7 +447,7 @@ pub fn help(row: Row) -> &'static str {
         Row::AutoPreset => return "Click to set the preset this PC's graphics memory and processor threads call for. The weaker of the two decides.",
         Row::Key(_) => return "Left click, then press a key or a mouse button: the first key. Right click sets the second. Backspace clears it, Esc leaves it as it was.",
         Row::KeyDefaults => return "Puts every key back to how the game came. Your other settings stay as they are.",
-        Row::Search => return "Click and type a word of an action, or a key's name, to show only the rows that match.",
+        Row::Search => return "Click and type a word: every setting and key that matches is shown, from all pages. A key's name finds what it does.",
         Row::Group(_) => return "",
     };
     match s {
@@ -681,13 +688,12 @@ impl Settings {
     pub fn clashes(&self, a: Act) -> bool {
         self.binds[a as usize].iter().flatten().any(|x| self.acts_of(*x).any(|o| o != a && !apart(a, o)))
     }
-    /// The keys page: the search, each group's heading and the actions under it that match `query` (a word of
-    /// the action that starts with it, or a key named by it; all when it is empty), the defaults.
+    /// The keys page: the search, each group's heading and the actions under it that match `query` (`starts` of the action, or of a key's
+    /// name from three letters on, or a key named by just it; all when it is empty), the defaults.
     pub fn key_rows(&self, query: &str) -> Vec<Row> {
         let q = query.trim().to_lowercase();
         let hit = |a: Act| {
-            let words = ACTS[a as usize].label.to_lowercase();
-            q.is_empty() || words.split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with(&q)) || self.binds[a as usize].iter().flatten().any(|b| b.label().to_lowercase() == q || matches!((q.as_str(), b), (",", Bind::Key(KeyCode::Comma)) | (".", Bind::Key(KeyCode::Period))))
+            q.is_empty() || starts(ACTS[a as usize].label, &q) || self.binds[a as usize].iter().flatten().any(|b| b.label().to_lowercase() == q || q.len() > 2 && starts(&b.label(), &q) || matches!((q.as_str(), b), (",", Bind::Key(KeyCode::Comma)) | (".", Bind::Key(KeyCode::Period))))
         };
         let mut rows = vec![Row::Search];
         for (name, acts) in KEY_GROUPS {
@@ -699,6 +705,35 @@ impl Settings {
         }
         rows.push(Row::KeyDefaults);
         rows
+    }
+    /// The settings screen's rows on page `page`: the search first, then the page's own; with `query` typed, what matches it on every
+    /// page, this one first, each page under its name and no row twice. A row matches by the words of its name or of its options that
+    /// start with the typed ones, a key by `key_rows`; only where nothing does, by the words of its help.
+    pub fn rows(&self, page: usize, query: &str) -> Vec<Row> {
+        let q = query.trim().to_lowercase();
+        if q.is_empty() {
+            return if page == 3 { self.key_rows("") } else { [vec![Row::Search], page_rows(page)].concat() };
+        }
+        // (a setting's name in the file too: `fov`, and `volume_music` for a row that says only Music)
+        let name = |r: Row| starts(crate::settings_ui::row_label(r), &q) || matches!(r, Row::Set(s) if starts(DEFS[s as usize].key, &q) || options(s).iter().any(|o| starts(o, &q))) || r == Row::Preset && PRESETS.iter().any(|p| starts(p, &q));
+        for by_help in [false, true] {
+            let mut rows = vec![Row::Search];
+            for p in std::iter::once(page).chain((0..PAGES.len()).filter(|p| *p != page)) {
+                let all = if p == 3 { self.key_rows(if by_help { "" } else { query }) } else { page_rows(p) };
+                let found: Vec<Row> = all.into_iter().filter(|r| !matches!(r, Row::Group(_) | Row::Search) && !rows.contains(r)).filter(|r| match r {
+                    Row::Key(_) => !by_help,
+                    r => if by_help { starts(help(*r), &q) } else { name(*r) },
+                }).collect();
+                if !found.is_empty() {
+                    rows.push(Row::Group(PAGES[p].0));
+                    rows.extend(found);
+                }
+            }
+            if rows.len() > 1 {
+                return rows;
+            }
+        }
+        vec![Row::Search, Row::Group("No setting like that")]
     }
     /// A key or button of `a` is down.
     pub fn held(&self, keys: &std::collections::HashSet<Bind>, a: Act) -> bool {
@@ -1113,6 +1148,33 @@ mod tests {
         s.binds[Act::Back as usize][0] = Some(Bind::Key(KeyCode::KeyQ));
         assert!(s.clashes(Act::Back) && s.clashes(Act::RollLeft) && !s.clashes(Act::Forward));
         assert_eq!(keys(s.key_rows("q")), [Act::Back, Act::RollLeft, Act::Drop], "a key's search shows who shares it");
+    }
+
+    /// The search is on every page and finds on all of them: by a row's name, an option, a key; by the help's words only where those find none.
+    #[test]
+    fn the_search_finds_a_setting_on_any_page() {
+        let s = Settings::default();
+        for p in 0..PAGES.len() {
+            assert_eq!(s.rows(p, " ")[0], Row::Search);
+            assert_eq!(s.rows(p, "").len(), page_rows(p).len() + (p != 3) as usize);
+        }
+        assert_eq!(s.rows(4, "field"), [Row::Search, Row::Group("Display"), Row::Set(S::Fov)], "from another page, under its name");
+        let fps = s.rows(0, "FPS");
+        assert!(fps.contains(&Row::Set(S::FrameCap)) && fps.contains(&Row::Set(S::ShowFps)), "{fps:?}");
+        assert!(s.rows(0, "fullscreen").contains(&Row::Set(S::Display)), "by an option");
+        // a row that is on two pages comes once, under the page that is open
+        assert_eq!(s.rows(5, "auto jump"), [Row::Search, Row::Group("Accessibility"), Row::Set(S::AutoJump)]);
+        assert_eq!(s.rows(0, "auto jump"), [Row::Search, Row::Group("Controls"), Row::Set(S::AutoJump)]);
+        // a key by its name and its action, under one heading
+        assert_eq!(s.rows(0, "f10"), [Row::Search, Row::Group("Keys"), Row::Key(Act::Playtest)]);
+        assert!(s.rows(1, "zoom").contains(&Row::Key(Act::Zoom)) && s.rows(1, "zoom").contains(&Row::Set(S::ZoomMode)));
+        assert!(s.rows(0, "tearing").contains(&Row::Set(S::Vsync)), "by the help's words");
+        // more words, a hyphen, the name players use, and every volume
+        assert_eq!(s.rows(0, "roll l"), [Row::Search, Row::Group("Keys"), Row::Key(Act::RollLeft)]);
+        assert!(s.rows(0, "anti-aliasing").contains(&Row::Set(S::Aa)) && s.rows(1, "fov").contains(&Row::Set(S::Fov)));
+        assert!([S::Volume, S::VolWorld, S::VolSteps, S::VolUi, S::VolMusic].iter().all(|v| s.rows(0, "volume").contains(&Row::Set(*v))));
+        assert_eq!(s.rows(0, "-*/")[1], Row::Group("No setting like that"));
+        assert_eq!(s.rows(0, "qqq"), [Row::Search, Row::Group("No setting like that")]);
     }
 
     /// The developer, 2026-11-30: creative's bucket tool is gone (the copper bucket in hand is the one bucket); an

@@ -293,7 +293,12 @@ Open: a ping on a ship in flight stays where the ship was.
 "Share with friends" on a waypoint sends it (`ToServer::Share`: name, body, place in the body's frame, colour, icon) and the server passes it to
 everyone else playing (`ToClient::Shared`), keeping nothing. It becomes each one's own, so one player's delete or rename never touches
 another's list, and there is no question to answer: a waypoint is one click to delete. Within 1.5 m of one they have no
-second is made; theirs is shown again. Who joins later does not get it. Nothing stops a changed client from filling the others' lists. Copies, not one shared list, is Claude's pick, not judged by the developer yet.
+second is made; theirs is shown again. Who joins later does not get it. Nothing stops a changed client from filling the others'
+lists. Copies, not one shared list, is Claude's pick, not judged by the developer yet.
+
+### A blueprint is shared the same way (ADR 0722, 2026-12-26)
+"Share" in the window gives the chosen blueprint or book to everyone playing (`ToServer::SharePlan`, `ToClient::SharedPlan`): a copy on top of
+each one's own, not twice, 32,768 blocks at most in one go. The map and the window cover the cards, so both say themselves what the card says.
 
 ## Sprint
 
@@ -1089,6 +1094,8 @@ out in space there is none.
 - The Keys page: `Settings::key_rows(query)`: a search row, then each group's heading and actions, then the defaults; a
   query keeps an action with a word that starts with it or a key named by it. A fixed-width table; `hud::menu` takes a
   tone per row: red for a shared key, plain text for a heading [0036].
+- The search is the first row of every settings page and finds on all of them (`Settings::rows`, 2026-12-26): settings by name or option, keys by
+  action or key, by the help's words only where those find none.
 - Waypoint marks hidden by the action `waypoint_overlay`, default K (setting `waypoints_shown`, Accessibility, on; an older
   file that had it off gets it on once, 2026-12-23) [0036].
 - Wheel: a cylinder's or cone's height while the hammer holds one, else the flight speed while flying, else the hotbar,

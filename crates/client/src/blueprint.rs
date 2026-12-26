@@ -127,6 +127,8 @@ enum Do {
     Keep,
     Name,
     Share,
+    /// Given to everyone playing.
+    Friends,
     Delete,
     Move,
     NewBook,
@@ -295,6 +297,32 @@ impl Prints {
         }
         self.lib.items.insert(0, i);
         (self.ui.sel, self.ui.book) = (Some(Sel::Item(0)), None);
+        self.touch();
+        true
+    }
+    /// One a friend gives, put at the top of the list with what is open and chosen left as it was; false: there is no room. `shown`: the window
+    /// is open, whose rows stay where they are, so a click still meets the one it was meant for.
+    /// (One that is there already is not kept twice.)
+    fn take_shared(&mut self, i: Item, shown: bool) -> bool {
+        if self.lib.items.contains(&i) {
+            return true;
+        }
+        if self.lib.items.len() >= SHELF {
+            return false;
+        }
+        self.lib.items.insert(0, i);
+        self.ui.sel = self.ui.sel.map(|s| match s {
+            Sel::Last => s,
+            Sel::Item(k) => Sel::Item(k + 1),
+            Sel::Page(k, j) => Sel::Page(k + 1, j),
+        });
+        if shown && self.ui.book.is_none() && !self.ui.blocks {
+            self.ui.scroll += 1;
+        }
+        self.ui.book = self.ui.book.map(|k| k + 1);
+        if let Some(p) = self.hand.as_mut().and_then(|h| h.page.as_mut()) {
+            p.0 += 1;
+        }
         self.touch();
         true
     }
@@ -591,6 +619,24 @@ impl App {
         self.blue.select = None;
         self.blue.hand = Some(Hand::new(p, told));
         self.audio.play("ui.pick", None, 1.0, 1.1, false);
+    }
+
+    /// A blueprint or a book from a friend: kept, and the player told where it is.
+    pub(crate) fn print_shared(&mut self, by: String, item: Item) {
+        let name = fit(item.name(), 28.0 * hud::ADV * PX);
+        let shown = self.menu == Some(Menu::Prints);
+        let key = self.settings.binds[Act::Prints as usize].iter().flatten().next().map(|b| b.label());
+        let (tone, todo) = if self.blue.take_shared(item, shown) {
+            (Tone::Info, match key.filter(|_| !shown) {
+                Some(k) => format!("{name}: {k} opens your blueprints"),
+                None => format!("{name}: it is at the top of your list"),
+            })
+        } else {
+            (Tone::Care, format!("No room for {name}: delete one of your {SHELF}"))
+        };
+        self.blue.save();
+        self.audio.play("ui.ping", None, 1.0, 0.8, false);
+        self.notice(Notice::new(tone, "shared", format!("Blueprint from {by}"), todo));
     }
 
     /// What this player copied, from the server.
@@ -1071,7 +1117,8 @@ fn layout(p: &Prints, lw: f32, lh: f32) -> Layout {
             }
             bx = button(bx, foot, Do::Delete, if p.ui.sure { "Sure?" } else { "Delete" }, p.ui.sure);
         }
-        button(bx, foot, Do::Share, "Copy text", false);
+        bx = button(bx, foot, Do::Share, "Copy text", false);
+        button(bx, foot, Do::Friends, "Share", false);
         buttons.push(([card[0], card[1], card[2], 26.0], Do::Name, String::new(), p.ui.name.is_some()));
     }
     for (k, (d, ..)) in rows(p).into_iter().skip(p.ui.scroll).take((list[3] / ROW) as usize).enumerate() {
@@ -1161,6 +1208,14 @@ impl App {
                 }
             }
             Do::Name => self.prints_name(),
+            Do::Friends => {
+                let it = pr.ui.sel.and_then(|s| pr.print(s).map(|b| Item::One(b.clone())).or(pr.get(s).cloned()));
+                match it.map(Item::passed) {
+                    Some(Ok(i)) => self.link.send(ToServer::SharePlan(i)),
+                    Some(Err(why)) => pr.ui.note = why.into(),
+                    None => {}
+                }
+            }
             Do::Share => {
                 let it = pr.ui.sel.and_then(|s| pr.print(s).map(|b| Item::One(b.clone())).or(pr.get(s).cloned()));
                 if let Some(i) = it {
@@ -1224,11 +1279,12 @@ impl App {
 
     pub(crate) fn prints_draw(&self, p: &mut Paint, season: (f64, f64)) {
         let marks = |q: &str| self.search_marks(q);
-        draw(&self.blue, p, self.pointer, &|i| self.creative || items::count(&self.inv, i) > 0, &marks, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+        let said = self.notices.said("shared", std::time::Instant::now()).map(|s| s.0);
+        draw(&self.blue, p, self.pointer, said, &|i| self.creative || items::count(&self.inv, i) > 0, &marks, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
     }
 }
 
-fn draw(b: &Prints, p: &mut Paint, pointer: (f32, f32), has: &dyn Fn(u16) -> bool, marks: &dyn Fn(&str) -> Option<hud::Marks>, look: &mut dyn FnMut(&mut Paint, u16, f32, f32, f32)) {
+fn draw(b: &Prints, p: &mut Paint, pointer: (f32, f32), said: Option<String>, has: &dyn Fn(u16) -> bool, marks: &dyn Fn(&str) -> Option<hud::Marks>, look: &mut dyn FnMut(&mut Paint, u16, f32, f32, f32)) {
     let l = layout(b, p.w, p.h);
     let [x, y, w, h] = l.panel;
     p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.01, 0.03, 0.35], 0);
@@ -1327,8 +1383,11 @@ fn draw(b: &Prints, p: &mut Paint, pointer: (f32, f32), has: &dyn Fn(u16) -> boo
             p.text_px(cx + 38.0, cy + 62.0 + j as f32 * ROW, &fit(&one.name, cw - 46.0), DIM, PX);
         }
     }
-    if !b.ui.note.is_empty() {
-        p.text_px(x + w - 16.0 - b.ui.note.chars().count() as f32 * adv, foot - 54.0, &b.ui.note, AMBER, PX);
+    // (what a card says of sharing: the window stands over the cards)
+    let note = if b.ui.note.is_empty() { said.unwrap_or_default() } else { b.ui.note.clone() };
+    if !note.is_empty() {
+        let note = fit(&note, w - 32.0);
+        p.text_px(x + w - 16.0 - note.chars().count() as f32 * adv, foot - 54.0, &note, AMBER, PX);
     }
 }
 
@@ -1397,6 +1456,31 @@ mod tests {
         assert_eq!((p.print(Sel::Page(0, 4)), p.lib.items.len()), (None, 1));
     }
 
+    /// A friend's blueprint comes in on top while the window is open: what is chosen, open and in hand stays the same one.
+    #[test]
+    fn a_friends_blueprint_moves_nothing_under_the_pointer() {
+        let mut p = Prints::default();
+        let book = Item::Book(Book { name: "B".into(), pages: vec![some("P")] });
+        assert!(p.keep(Item::One(some("A"))) && p.keep(book));
+        (p.ui.sel, p.ui.book, p.hand) = (Some(Sel::Page(0, 0)), Some(0), Some(Hand { page: Some((0, 0)), ..Hand::new(some("P"), false) }));
+        assert!(p.take_shared(Item::One(some("F")), true));
+        assert_eq!(p.lib.items.iter().map(Item::name).collect::<Vec<_>>(), ["F", "B", "A"]);
+        assert_eq!((p.name(p.ui.sel.unwrap()), p.ui.book, p.hand.as_ref().unwrap().page), ("P".to_string(), Some(1), Some((1, 0))));
+        // the list open: each row stays where it was
+        (p.ui.sel, p.ui.book, p.ui.scroll) = (None, None, 0);
+        let row = |p: &Prints| rows(p).into_iter().skip(p.ui.scroll).map(|r| r.1).collect::<Vec<_>>();
+        let was = row(&p);
+        assert!(p.take_shared(Item::One(some("G")), true) && row(&p) == was);
+        p.remove(Sel::Item(0));
+        // the same again is not kept twice, and a full shelf takes none
+        assert!(p.take_shared(Item::One(some("F")), false) && p.lib.items.len() == 3);
+        while p.lib.items.len() < SHELF {
+            let n = format!("{}", p.lib.items.len());
+            assert!(p.take_shared(Item::One(some(&n)), false));
+        }
+        assert!(!p.take_shared(Item::One(some("one more")), false) && p.lib.items.len() == SHELF);
+    }
+
     #[test]
     fn every_kind_of_block_is_in_the_list_once() {
         let all = all_blocks("");
@@ -1428,7 +1512,7 @@ mod tests {
                     }
                 }
                 let mut out = Paint::new(lw, lh);
-                draw(&p, &mut out, (0.0, 0.0), &|_| false, &|_| None, &mut |_, _, _, _, _| {});
+                draw(&p, &mut out, (0.0, 0.0), Some("W".repeat(90)), &|_| false, &|_| None, &mut |_, _, _, _, _| {});
                 assert!(!out.out.is_empty());
             }
         }

@@ -194,13 +194,13 @@ impl Server {
 
     /// Whether the vacuum pump at `b` has a machine on a face that wants its vacuum and has work.
     pub(super) fn pump_serves(&self, b: Block) -> bool {
-        if !is_pump(self.world.block(b)) {
-            return false;
-        }
-        pipes::FACES.iter().filter_map(|d| self.fab_of(Block { pos: b.pos + *d, ..b }).or(Some(Block { pos: b.pos + *d, ..b }))).any(|c| {
-            let m = self.world.block(c);
-            needs(m).is_some() && !is_pump(m) && RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(c)).is_some_and(|f| f.wants(d, &RECIPES).is_some()))
-        })
+        self.beside_pump(b).any(|(c, m)| RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(c)).is_some_and(|f| f.wants(d, &RECIPES).is_some())))
+    }
+
+    /// The machines that touch the pump at `b` and work in a vacuum, at work or not; none for a block that is no pump.
+    pub(super) fn beside_pump(&self, b: Block) -> impl Iterator<Item = (Block, u16)> + '_ {
+        let faces = if is_pump(self.world.block(b)) { &pipes::FACES[..] } else { &[] };
+        faces.iter().map(move |d| Block { pos: b.pos + *d, ..b }).map(|c| self.fab_of(c).unwrap_or(c)).map(|c| (c, self.world.block(c))).filter(|(_, m)| needs(*m).is_some() && !is_pump(*m))
     }
 
     /// The share of its full power the machine `m` at `b` draws when its network gives it all: its casing's speed, and nothing while it

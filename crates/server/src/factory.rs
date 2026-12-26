@@ -189,11 +189,18 @@ impl Server {
     }
 
     /// What a thing the overview leaves out needs when it is looked at: a fire (a campfire, a bloomery), in the order a hand puts it right; bellows, a
-    /// pump or a dynamo with no engine on its line; a panel in the shade. None: it goes, or it is none of these.
+    /// pump or a dynamo with no engine on its line; a panel in the shade; a vacuum pump at rest. None: it goes, or it is none of these.
     fn by_hand(&self, b: Block) -> Option<(Why, u16)> {
         let (k, m) = (key(b), self.world.block(b));
         let Some(def) = hand_fed(m) else {
             return match (MACHINES.of(m).map(|r| r.kind), engine::shaft::SHAFTS.of(m).map(|p| p.kind)) {
+                // (a vacuum pump at rest: a machine beside it switches it on, else it wants a tube; between two tubes it only waits)
+                _ if cooling::is_pump(m) && !self.wired(b) => Some((Why::NoPower, 0)),
+                _ if cooling::is_pump(m) && self.beside_pump(b).next().is_none() && self.factory.since(self.tick, k).is_none_or(|s| s > LULL_S) => {
+                    let none = Furnace::default();
+                    let f = self.furnaces.get(&k).unwrap_or(&none);
+                    Some((Why::NoInput, RECIPES.furnace(m).and_then(|d| f.short_of(d, &RECIPES)).unwrap_or(0)))
+                }
                 _ if RECIPES.furnace(m).is_some() => None,
                 _ if engine::belt::tunnel(m).is_some() => engine::belt::other_end(&self.world, b).is_none().then_some((Why::NoEnd, 0)),
                 // (a boiler's own generator is the boiler's to tell)
