@@ -85,7 +85,8 @@ impl App {
                 survival && level < 2,
                 survival && level > 2,
                 // (the sun under this horizon, not `day`, which an eclipse dims too)
-                self.world.up_at(p.pos).dot(sun_at.normalize()) < -0.1,
+                // (and not on a bed: who sleeps through it needs no telling)
+                self.world.up_at(p.pos).dot(sun_at.normalize()) < -0.1 && self.lies().is_none(),
                 self.dead.is_some(),
                 // (not a chest's, a fire's or a workbench's window: the line is about the inventory's own grid)
                 self.menu == Some(Menu::Inventory) && self.screen() == crate::inventory::Screen::Inventory,

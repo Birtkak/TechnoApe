@@ -1688,6 +1688,23 @@ The developer's report 39: the journal split by planet and moon, with the Space 
 - Two dozen worlds do not fit a row of tabs: they share one tab, WORLDS, with a list beside the map, planets from the sun outwards
   and moons under them. The tab opens the goal's world, else the first. A world without entries is not listed.
 
+### Rare finds: something worth a walk, for a while (ADR 0729, 2026-12-26)
+The developer chose, from six ideas for a more fun loop, finds that show up on the map for a limited time. What they are and every number is Claude's pick
+(`data/finds.toml`, `engine::finds`, `server::finds`):
+- One at a time in the whole world: the first after 10 minutes of play, the next 22 to 38 minutes after the last is over, counted only while somebody who
+  has made copper tools stands on some ground. 450 to 1200 m from that player (less on a tiny moon), told in one card and marked on the map, the minimap
+  and in the world, for 25 minutes; a card three minutes before the end. It never goes while a player is within 48 m. Left behind on another
+  world its time runs out too, and its ground is put back when that world is next in.
+- Never the same kind twice running. A **fresh meteorite** falls and leaves five `star iron`, hammered cold into a pick or an axe a third faster than steel
+  (three each). A **crystal hollow** opens: steps down into a chamber of amethyst, some of it glowing, with six diamonds in its walls. A **rich vein** is laid bare: some
+  130 ore blocks in a trench, one of the three newest ores the players know at home, elsewhere an ore of that world.
+- Nothing comes within 100 m of anything built, dug, parked, dropped or of a player. A meteorite breaks up if somebody is
+  within 50 m of where it would strike. Emptied of what one comes for, a find stays as it is; run out, a hollow's or trench's ground is put back as it was, unless
+  something was built, parked or dropped there. A meteorite's crater stays, and what star iron is left in it turns to meteoric iron.
+- Natural things only: places of the story (ruins, probes, camps) wait for the lore (the developer, 2026-12-23).
+Rejected: a find for each player (two marks and two cards for friends who play together), and a loot chest (nothing in the wild makes one).
+Open: how often, how far and how much, once played; what keeps a trip worth it once drills and robots dig.
+
 ## No longer holds
 - 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round
   the ape, little warmth (0479).

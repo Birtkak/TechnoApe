@@ -1407,6 +1407,21 @@ key = { I = "steel ingot", S = ["twig", "stick"], H = ["copper hammer", "bronze 
 keep = "H"
 out = ["steel pick", 1]
 
+# (three pieces: a meteorite's five make one tool and most of the second)
+[[recipe]]
+name = "star iron pick"
+grid = ["III", "HS ", " S "]
+key = { I = "star iron", S = ["twig", "stick"], H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+keep = "H"
+out = ["star iron pick", 1]
+
+[[recipe]]
+name = "star iron axe"
+grid = ["II ", "ISH", " S "]
+key = { I = "star iron", S = ["twig", "stick"], H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+keep = "H"
+out = ["star iron axe", 1]
+
 [[recipe]]
 name = "steel axe"
 grid = ["II ", "ISH", " S "]
