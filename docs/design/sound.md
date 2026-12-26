@@ -130,6 +130,9 @@ voice of its own, so a factory is known by ear:
 - **Each comes from its place** (`audio::hold_from`): left or right of the head, duller behind it. Machines of one kind share
   one loop, heard from where most of them stand and up to twice as loud as the nearest alone (`models::Hall`), so a hall
   sounds bigger than a workshop. At most eight kinds at once, the loudest.
+- **What flies by itself** is heard the same way (`robots::heard`, `drone::drones_heard`): robots by their rotors (`robot.fly`), a
+  swarm as one sound up to twice as loud as the nearest; drones by their jets (`drone.fly`), silent while they wait over
+  their dock. The pilot hears the own drone softly, louder with its speed, where there is no air too.
 - **A new machine** takes the row of the nearest kind of work, on its model's state `working` (the one a powered block is
   in). A test names the few that stay silent (`every_machine_at_work_is_heard`).
 

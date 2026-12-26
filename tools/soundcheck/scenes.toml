@@ -526,3 +526,14 @@ hold = [
   { row = "dynamo.hum", at = [[0, 0.4]] },
 ]
 play = [{ row = "step.metal", t = 1, every = 0.42, n = 34, at = [0, -1.6, 0] }]
+
+[[scene]]
+name = "fliers"
+say = "A robot flies past from left to right (6 s), then a swarm of them (6 s); then one's own drone, still and at full speed"
+seconds = 20
+hold = [
+  { row = "robot.fly", at = [[0, 0.1], [3, 0.7], [6, 0.1], [6.5, 1.4], [12, 1.4], [12.2, 0]], side = -0.3 },
+  { row = "drone.fly", at = [[0, 0], [12.4, 0], [12.6, 0.12], [15, 0.12], [16, 0.4]] },
+  { row = "breeze", at = [[0, 0.3]] },
+]
+play = [{ row = "step.grass", t = 1, every = 0.5, n = 20, at = [0, -1.6, 0] }]
