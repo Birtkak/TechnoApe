@@ -23,8 +23,7 @@ pub(crate) struct View {
     /// Its battery, a share of full; its lamp on.
     battery: f32,
     lamp: bool,
-    /// When it was taken over, and the server last told of it.
-    since: Instant,
+    /// When the server was last told of it.
     told: Instant,
 }
 
@@ -76,7 +75,7 @@ impl App {
                 self.link.send(ToServer::Dig(None));
                 let flight = d::Flight { pos: DVec3::from_array(feed.pos), vel: DVec3::ZERO, fwd: DVec3::from_array(feed.fwd.map(f64::from)), pitch: feed.pitch as f64 };
                 let lamp = self.drone.as_ref().is_some_and(|v| v.lamp);
-                self.drone = Some(View { battery: feed.battery, feed, flight, lamp, since: Instant::now(), told: Instant::now() });
+                self.drone = Some(View { battery: feed.battery, feed, flight, lamp, told: Instant::now() });
             }
             Told::At { dock, pos, fwd } => {
                 if let Some(v) = self.drone.as_mut().filter(|v| v.feed.dock == dock) {
@@ -184,7 +183,7 @@ impl App {
     }
 }
 
-/// What is written over a drone's picture: which it is, how high and far it hangs, its battery and signal, and the keys.
+/// What is written over a drone's picture: which it is, how high and far it hangs, its battery and signal (its keys stand at the left: `modes`).
 pub(crate) fn draw(app: &App, paint: &mut hud::Paint, lw: f32, lh: f32) {
     let Some(v) = &app.drone else { return };
     let ink = [0.9, 0.95, 1.0, 0.9];
@@ -219,12 +218,5 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, lw: f32, lh: f32) {
     let mid = |paint: &mut hud::Paint, y: f32, s: &str, c: [f32; 4]| paint.text_px(lw / 2.0 - hud::text_width(s) / 2.0, y, s, c, hud::SMALL);
     if !app.world.loaded(v.feed.dock.body as usize) {
         mid(paint, lh / 2.0 + 30.0, &format!("Waiting for the picture from {}", place.name), ink);
-    }
-    // the keys, for the first seconds of each picture
-    let age = v.since.elapsed().as_secs_f32();
-    if age < 12.0 {
-        let c = [1.0, 1.0, 1.0, 0.8 * (12.0 - age).min(1.0)];
-        mid(paint, lh - m - 30.0, "Walk keys fly, jump and crouch climb and sink, sprint is fast", c);
-        mid(paint, lh - m - 10.0, "Left click: lamp   Wheel: next drone   H: home   Right click: leave", c);
     }
 }

@@ -223,6 +223,16 @@ predicts with the same `phys::sit`; the seat ends too when the chair is dug, the
 Not saved: a player who joins again stands. Open: the seated eye height and whether the ape is drawn sitting (it is
 drawn standing at the seat; the figure's look is the renderer's).
 
+### Shift gets out of every seat [draft, 2026-12-25]
+The developer's call: "make it so shift also lets u get out of chairs and cockpit not right click". The crouch key (Shift, rebindable) gets out of
+chairs, beds, pods, carts, cockpits, airship wheels, rovers and diving crafts; the place button gets out of none of them.
+- A press gets out of a craft, not the key held (`getout`, `App::get_out`): a crouch begun before sitting down does nothing, and a press while a
+  page, a drone or the photo camera has the keys is not the seat's.
+- What Shift did at the controls is sprint's (Ctrl) there (`Settings::sinks`): sinking and landing, the gentle burn by hand, stopping a
+  countdown, casting off downwards, diving. On the wire nothing changed: `Input::down` still sinks, `ToServer::Touch` on the cockpit still gets up.
+- Between two worlds only that press gets the pilot up; the server no longer takes `Input::down` for it there.
+- Alternative rejected: Shift gets out only where it had no other use. Then it would sink a ship over the ground and get you up in space.
+
 ### A bed, and sleeping the hours chosen by vote [0287, 2026-11-28]
 The developer's call: "a bed so you can sleep through the night", the hours chosen, more than half the players
 voting yes on a server. The bed (block 251, `seat = true`): three plant fibre over three planks at a workbench.
@@ -1247,6 +1257,12 @@ a soft tick on hovering a slot or button, a knock up on a lift, down on a set-do
 the viewer's buttons (`data/sounds.toml` `ui.*`). The research behind it: `docs/research/ui-attention.md`.
 Alternatives rejected: Auto in whole steps only (1440p would get 100 % or 200 %); a scale by width (an ultrawide
 screen would draw a giant HUD).
+
+### Words over marks, marks over the world [draft, 2026-12-26]
+The developer's call: "make text go over everything also waypoints" (a waypoint's tag covered the cockpit's text). The 2D layer is
+laid from the back, whenever each is drawn (`hud::Under`): what is part of the world (signs' writing, satellites, a ship's
+way), the screen's glows and the dark of sleep, the blocks in the hands, the marks on places (waypoints, names, leaks,
+telescope and signal frames), then every word and panel of the HUD. A waypoint's tag also stops under a ship's strip.
 
 ## The body and the world tell what the HUD told [0276, 2026-11-28]
 The developer picked five diegetic ideas of the round's list (2, 4, 5, 6, 8). The HUD's numbers stay; the world says

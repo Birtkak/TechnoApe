@@ -13,8 +13,6 @@ const LAMP_AHEAD: f64 = 1.5;
 const ROOF: i32 = 24;
 /// How long it is dark, or light again, before the lamp follows, seconds.
 const LAMP_S: f32 = 0.6;
-/// How long the keys are shown after it is taken over, seconds.
-const KEYS_S: f32 = 10.0;
 
 /// The player drone this player works through.
 pub(crate) struct Worn {
@@ -24,7 +22,6 @@ pub(crate) struct Worn {
     pub(crate) posts: Vec<DVec3>,
     /// Worked from a drone console: the map there offers the other drones too.
     pub(crate) console: bool,
-    since: Instant,
     /// Its lamp: whether it is on, and since when it should be otherwise.
     lamp: (bool, Option<Instant>),
 }
@@ -36,15 +33,18 @@ impl App {
         if !same {
             // (another body: other ways of seeing, a menu, a shape or a dig held, let go)
             (self.scope, self.mount, self.looking, self.zoomed, self.held) = (None, None, false, false, None);
+            // (the server lets go of the mirror too)
+            self.mirror = None;
             if self.menu.is_some() {
                 self.set_menu(None);
             }
             self.link.send(ToServer::Dig(None));
             self.flying = false;
+            // (its slots are its own: nothing in them was picked up or used up)
+            (self.inv_told, self.pins.told) = (false, None);
         }
-        let since = self.avatar.as_ref().filter(|_| same).map_or_else(Instant::now, |w| w.since);
         let lamp = self.avatar.as_ref().filter(|_| same).map_or((false, None), |w| w.lamp);
-        self.avatar = t.map(|t| Worn { pad: t.pad, name: t.name, posts: t.posts.into_iter().map(DVec3::from_array).collect(), console: t.console, since, lamp });
+        self.avatar = t.map(|t| Worn { pad: t.pad, name: t.name, posts: t.posts.into_iter().map(DVec3::from_array).collect(), console: t.console, lamp });
     }
 
     /// The lamp of the player drone worked through, on in the dark by itself: ahead of its eye, on the body `cf` the view is on.
@@ -93,7 +93,7 @@ fn at_end(posts: &[DVec3], p: DVec3) -> bool {
     posts.iter().map(|s| s.distance(p)).fold(f64::MAX, f64::min) > engine::robots::REACH_M - NEAR_END
 }
 
-/// What is written over a drone's picture: which it is, that it is at the end of its reach, and at first how it is left.
+/// What is written over a drone's picture: which it is, and that it is at the end of its reach (its keys stand at the left: `modes`).
 pub(crate) fn draw(app: &App, paint: &mut hud::Paint, lw: f32, lh: f32) {
     let Some(w) = &app.avatar else { return };
     let ink = [0.9, 0.95, 1.0, 0.9];
@@ -105,11 +105,6 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, lw: f32, lh: f32) {
         mid(paint, lh / 2.0 + 30.0, "Waiting for the picture", ink);
     } else if at_end(&w.posts, app.me.pos) {
         mid(paint, lh / 2.0 + 44.0, "End of robot coverage: a station here takes you farther", [1.0, 0.78, 0.35, 1.0]);
-    }
-    let age = w.since.elapsed().as_secs_f32();
-    if age < KEYS_S {
-        let s = crate::guide::keyed("{jump} up   {down} down   {sprint} fast   {match_speed} leave the drone", &app.settings);
-        mid(paint, lh - 210.0, &s, [1.0, 1.0, 1.0, 0.9 * (KEYS_S - age).min(1.0)]);
     }
 }
 

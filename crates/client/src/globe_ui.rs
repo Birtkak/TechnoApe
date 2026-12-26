@@ -7,7 +7,7 @@
 //! pictures as they are made and the seen-masks when they changed.
 use crate::app::App;
 use crate::menu::Menu;
-use crate::places::{self, line, Act, Button, Card, Pick, Row, Shown, Sign, View, AMBER, GREEN, GREY, RED, WHITE};
+use crate::places::{self, line, Act, Button, Card, Pick, Row, Shown, Sign, View, AMBER, DIM, GREEN, GREY, RED, WHITE, YELLOW};
 use crate::{globe, hud, nav, ways};
 use engine::blocks::BLOCKS;
 use engine::net::ToServer;
@@ -509,7 +509,7 @@ impl App {
     fn globe_things(&self, b: usize) -> Vec<Row> {
         let (g, w) = (&self.globe, &self.world);
         let travel = g.page == View::Travel;
-        let row = |pick: Pick, name: String, note: String, icon: ([f32; 3], usize), at: DVec3| Row { pick, name, note: (note, GREY), icon: Some(icon), depth: 1, at: Some(at) };
+        let row = |pick: Pick, name: String, note: String, icon: ([f32; 3], usize), at: DVec3| Row { pick, name, tint: None, note: (note, GREY), icon: Some(icon), depth: 1, at: Some(at) };
         let far = |rel: DVec3| self.far_from(b, rel).map_or(String::new(), nav::far_text);
         let mut out = Vec::new();
         if w.frame_at(self.me.pos) == b {
@@ -586,7 +586,7 @@ impl App {
             What::Avatar { covered: false, .. } => "no robots".into(),
             _ => self.far_from(p.body as usize, rel).map_or(String::new(), nav::far_text),
         };
-        Row { pick: Pick::Place(p.id), name, note: (note, GREY), icon: Some((SHIP, icon)), depth: 1, at: Some(rel) }
+        Row { pick: Pick::Place(p.id), name, tint: None, note: (note, GREY), icon: Some((SHIP, icon)), depth: 1, at: Some(rel) }
     }
 
     /// The name of drone `p`, numbered on its world as its console does.
@@ -663,7 +663,13 @@ impl App {
     /// The word beside a world or the station at a ship's helm: how long it takes, or what is missing.
     fn globe_note(&self, to: u16) -> Option<(String, [f32; 4])> {
         let (v, bound) = self.globe_way(to)?;
-        Some(if bound { ("On the way".into(), hud::CYAN) } else { (v.short.clone(), match v.can { Can::Go => GREEN, Can::Here => GREY, Can::No => AMBER }) })
+        Some(if bound { ("On the way".into(), hud::CYAN) } else { (v.short.clone(), places::tints(v).1) })
+    }
+
+    /// The colour of its name there; none: no ship is flown.
+    fn globe_tint(&self, to: u16) -> Option<[f32; 4]> {
+        // (white where the ship is going, and until the server has answered)
+        self.goes_places().then(|| self.globe_way(to).filter(|(_, bound)| !bound).map_or(WHITE, |(v, _)| places::tints(v).0))
     }
 
     /// All the map's page shows now.
@@ -692,7 +698,8 @@ impl App {
                 1 => ("1 moon".into(), GREY),
                 n => (format!("{n} moons"), GREY),
             };
-            rows.push(Row { pick: Pick::World(b), name, note, icon: None, depth, at: None });
+            let tint = if g.page == View::Travel { self.globe_tint(b as u16) } else { None };
+            rows.push(Row { pick: Pick::World(b), name, tint, note, icon: None, depth, at: None });
             if g.page == View::Factory {
                 rows.extend(self.alarm_rows(b, depth + 1));
             }
@@ -706,14 +713,15 @@ impl App {
                     Pick::Place(id) => big_ship(id),
                     _ => None,
                 };
-                let note = to.filter(|_| g.page == View::Travel).and_then(|t| self.globe_note(t)).unwrap_or(r.note);
-                Row { depth: depth + 1, note, ..r }
+                let to = to.filter(|_| g.page == View::Travel);
+                let note = to.and_then(|t| self.globe_note(t)).unwrap_or(r.note);
+                Row { depth: depth + 1, tint: to.and_then(|t| self.globe_tint(t)), note, ..r }
             }));
         }
         rows.extend(goals.into_iter().flatten());
         // (a pilot is told what a station takes while there is none)
         if let Some(note) = self.globe_note(STATION).filter(|_| g.page == View::Travel && (self.yarded() || !g.places.iter().any(|p| p.id == STATION_ID))) {
-            rows.push(Row { pick: Pick::Place(STATION_ID), name: self.port_name().into(), note, icon: Some((SHIP, 1)), depth: 0, at: None });
+            rows.push(Row { pick: Pick::Place(STATION_ID), name: self.port_name().into(), tint: self.globe_tint(STATION), note, icon: Some((SHIP, 1)), depth: 0, at: None });
         }
         let ores = if g.page == View::Ore { g.ores(g.body).into_iter().map(|o| o.0).collect() } else { Vec::new() };
         // (the legend is at most this high: three rows of provinces)
@@ -736,7 +744,7 @@ impl App {
             Some(Pick::World(_)) if launches => self.launches_card(),
             Some(Pick::Gantry(_) | Pick::Pad(_) | Pick::Flight(..) | Pick::Alarm(..)) => None,
             Some(Pick::Place(STATION_ID)) if launches => Some(Card { title: self.port_name().into(), lines: self.launches_station(), acts: Vec::new(), pic: Some(0) }),
-            None if self.goes_places() && g.page == View::Travel => Some(Card { title: "Where to?".into(), lines: self.globe_busy().unwrap_or(vec![line(Sign::Bare, "Pick a world", WHITE)]), ..Default::default() }),
+            None if self.goes_places() && g.page == View::Travel => Some(Card { title: "Where to?".into(), lines: self.globe_busy().unwrap_or(vec![line(Sign::Bare, "Pick a world", WHITE), line(Sign::Bare, "Yellow: one way", YELLOW), line(Sign::Bare, "Grey: out of reach", DIM)]), ..Default::default() }),
             None | Some(Pick::You) => None,
             Some(Pick::Site) => {
                 let (b, rel) = self.site_spot()?;

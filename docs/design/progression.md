@@ -187,7 +187,7 @@ Every other world is there to see and for shortcuts. Decision: `docs/decisions/i
 ### The space elevator (built 2026-12-22, a draft; ADR 0577, 0616)
 It is what you need to start making huge spaceships and stations (the developer, 2026-12-23): they are built in the yard at its top and never land.
 The developer asked for a resource sink between spaceships and a Dyson swarm, and has since given the elevator this purpose. Five stages,
-some 99,000 steel ingots of ribbon on a new world's Terra (43,000 on the 4 km one) besides the parts, each of use alone: pods to anywhere on the same world, then to other worlds with no fuel.
+some 43,000 steel ingots of ribbon on a new world's Terra besides the parts, each of use alone: pods to anywhere on the same world, then to other worlds with no fuel.
 
 ### After the space elevator (direction set, nothing built)
 The developer's direction (2026-12-22):

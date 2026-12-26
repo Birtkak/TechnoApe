@@ -66,3 +66,7 @@ uv = [190, 38]
 at = [26.0, 30.0, 22.0]
 size = [1, 2, 1]
 uv = [244, 38]
+
+[[state]]
+name = "working"
+sound = "compute.work"

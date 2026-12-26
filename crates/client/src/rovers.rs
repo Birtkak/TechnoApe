@@ -1,7 +1,7 @@
 //! The rovers (ADR 0627, `engine::rover`) as this client sees them. The one this player drives is stepped here each frame and told to the
 //! server; the others are drawn between the last two places the server told, those lashed down in a ship with it. Who sits in one sees from
-//! its seat, the look turning along. The walk keys drive and steer, jump brakes, the dig button is the lamps, the place button or
-//! crouch gets out.
+//! its seat, the look turning along. The walk keys drive and steer, jump brakes, the dig button is the lamps, the crouch key
+//! gets out, and sprint takes a craft that swims down.
 // shortcut: no light or shadow of a rover's own boxes in the traced scene, as the carts; add it to `proxy` when that is missed
 use super::*;
 use engine::depths;
@@ -47,9 +47,8 @@ struct Mine {
 pub(crate) struct Rovers {
     near: std::collections::BTreeMap<u32, Near>,
     mine: Option<Mine>,
-    /// Which way the one this player sits in faced last frame; since when it sits there; when it last asked out.
+    /// Which way the one this player sits in faced last frame; when it last asked out.
     way: Option<DVec3>,
-    since: Option<Instant>,
     out: Option<Instant>,
     /// In a gas planet, where the server moves it: when it was last told the keys, and the lamps as this player set them.
     told: Option<Instant>,
@@ -172,18 +171,14 @@ impl App {
     /// turned as far as the rover turned.
     pub(crate) fn rover_ride(&mut self, dt: f64) {
         let Some((id, _)) = self.rover_in() else {
-            (self.rovers.mine, self.rovers.way, self.rovers.since, self.rovers.out, self.rovers.lamp) = (None, None, None, None, None);
+            (self.rovers.mine, self.rovers.way, self.rovers.out, self.rovers.lamp) = (None, None, None, None);
             return;
         };
-        self.rovers.since.get_or_insert_with(Instant::now);
         let k = |a: Act| self.settings.held(&self.keys, a) as i32 as f64;
         let still = self.menu.is_some() || self.typing.is_some();
         let empty = self.rovers.near.get(&id).is_some_and(|n| n.seen.empty);
         let row = self.rovers.near.get(&id).map_or(&r::KINDS[0], row);
-        let stick = if still { Stick::default() } else { Stick { go: k(Act::Forward) - k(Act::Back) + self.act_walk as i32 as f64, left: k(Act::Left) - k(Act::Right) + self.rovers.film, rise: k(Act::Jump) + self.act_jump as i32 as f64 - k(Act::Down), brake: self.settings.held(&self.keys, Act::Jump) || self.act_jump, empty } };
-        if !still && row.rolls && self.settings.held(&self.keys, Act::Down) {
-            self.rover_out();
-        }
+        let stick = if still { Stick::default() } else { Stick { go: k(Act::Forward) - k(Act::Back) + self.act_walk as i32 as f64, left: k(Act::Left) - k(Act::Right) + self.rovers.film, rise: k(Act::Jump) + self.act_jump as i32 as f64 - self.settings.sinks(&self.keys, true) as i32 as f64, brake: self.settings.held(&self.keys, Act::Jump) || self.act_jump, empty } };
         if let Some(n) = self.rovers.near.get(&id).filter(|n| flown(&self.world, &n.seen) && n.seen.seats[0] == Some(self.globe.id)) {
             self.rovers.mine = None;
             let lamp = self.rovers.lamp.unwrap_or(n.seen.lamp);
@@ -241,7 +236,7 @@ impl App {
     }
 
     /// Asks the server to let this player out, not more often than twice a second.
-    fn rover_out(&mut self) {
+    pub(crate) fn rover_out(&mut self) {
         if self.rovers.out.is_none_or(|t| t.elapsed().as_secs_f64() > 0.5) {
             self.rovers.out = Some(Instant::now());
             self.link.send(ToServer::Rover(Order::Leave));
@@ -264,7 +259,6 @@ impl App {
         }
         if self.rover_in().is_some() {
             match a {
-                "R" => self.rover_out(),
                 // (a diving craft's claws take what grows down there)
                 "L" if self.aim_thing.is_some() => {
                     if let Some((b, _)) = self.aim_thing {
@@ -278,7 +272,7 @@ impl App {
                         self.rovers.lamp = Some(!self.rovers.lamp.unwrap_or(n.seen.lamp));
                     }
                 }
-                "l" | "r" | "b" | "q" | "fly" => {}
+                "R" | "l" | "r" | "b" | "q" | "fly" => {}
                 _ => return false,
             }
             return true;
@@ -462,9 +456,9 @@ impl App {
     }
 }
 
-/// Its battery over the hotbar while this player sits in one, and the keys for the first seconds.
+/// Its battery over the hotbar while this player sits in one (its keys stand at the left: `modes`).
 pub(crate) fn draw(app: &App, paint: &mut hud::Paint) {
-    let Some((id, seat)) = app.rover_in() else { return };
+    let Some((id, _)) = app.rover_in() else { return };
     let Some(n) = app.rovers.near.get(&id) else { return };
     let (w, cx) = (190.0, paint.w / 2.0);
     let (x, y) = (cx - w / 2.0, paint.h - 194.0);
@@ -486,12 +480,6 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint) {
     }
     if let Some(hold) = row(n).hold {
         depth_gauge(app, paint, hold, n.seen.strain as f32 / 100.0);
-    }
-    let age = app.rovers.since.map_or(f32::MAX, |t| t.elapsed().as_secs_f32());
-    if age < 10.0 {
-        let c = [1.0, 1.0, 1.0, 0.85 * (10.0 - age).min(1.0)];
-        let s = if seat == 0 && row(n).floats { "Walk keys swim   Jump: up   Crouch: down   Left click: lamps, or take   Right click: get out" } else if seat == 0 { "Walk keys drive   Jump: brake   Left click: lamps   Right click: get out" } else { "Right click: get out" };
-        mid(paint, y - 40.0, s, c);
     }
 }
 
