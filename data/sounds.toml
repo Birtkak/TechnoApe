@@ -2955,3 +2955,126 @@ pitch = 0.08
 mix = -8
 layer = [{ wave = "noise", freq = [500, 200], q = 1.0, decay = 0.2 }]
 chain = [{ lowpass = 1500 }]
+
+# An animal struck (client `cries`): the blow, on fur or on a shell, and under it its cry: its voice, or a row `<kind>.cry` where the voice would
+# not do. What an ape puts on or takes off: cloth, plates, or a suit with its lock and its air. Recordings (tools/machine-sounds.py); the layer plays without them.
+[[sound]]
+name = "hit.body"
+bus = "world"
+reach = 24
+gain = 0.6
+variants = 3
+pitch = 0.08
+mix = 0
+layer = [{ wave = "noise", freq = [500, 150], q = 1.0, decay = 0.16 }]
+chain = [{ lowpass = 2600 }]
+
+[[sound]]
+name = "hit.shell"
+bus = "world"
+reach = 24
+gain = 0.6
+variants = 3
+pitch = 0.06
+mix = 3
+layer = [{ wave = "noise", freq = [1200, 600], q = 1.0, decay = 0.1 }]
+chain = [{ lowpass = 5000 }]
+
+[[sound]]
+name = "wear.cloth"
+bus = "world"
+reach = 12
+gain = 0.5
+variants = 3
+pitch = 0.06
+mix = -8
+layer = [{ wave = "noise", freq = [1200, 600], q = 1.0, decay = 0.4 }]
+chain = [{ lowpass = 4000 }]
+
+[[sound]]
+name = "wear.metal"
+bus = "world"
+reach = 16
+gain = 0.5
+variants = 3
+pitch = 0.05
+mix = -9
+layer = [{ wave = "noise", freq = [2600, 1400], q = 1.0, decay = 0.4 }]
+chain = [{ lowpass = 8000 }]
+
+[[sound]]
+name = "wear.suit"
+bus = "world"
+reach = 14
+gain = 0.5
+variants = 2
+pitch = 0.04
+mix = -8
+layer = [{ wave = "noise", freq = [1000, 2600], q = 1.0, decay = 1.0 }]
+chain = [{ lowpass = 6000 }]
+
+[[sound]]
+name = "gazelle.snort"
+bus = "world"
+reach = 30
+gain = 0.4
+variants = 3
+pitch = 0.08
+mix = -4
+layer = [{ wave = "noise", freq = [1500, 700], q = 1.0, decay = 0.25 }]
+chain = [{ lowpass = 5000 }]
+
+[[sound]]
+name = "tortoise.hiss"
+bus = "world"
+reach = 14
+gain = 0.3
+variants = 3
+pitch = 0.06
+mix = -10
+layer = [{ wave = "noise", freq = [1600, 900], q = 1.0, decay = 0.8 }]
+chain = [{ lowpass = 4000 }]
+
+[[sound]]
+name = "crab.click"
+bus = "world"
+reach = 14
+gain = 0.3
+variants = 4
+pitch = 0.12
+mix = 5
+layer = [{ wave = "noise", freq = [4000, 3000], q = 1.0, decay = 0.06 }]
+chain = [{ lowpass = 12000 }]
+
+[[sound]]
+name = "wolf.cry"
+bus = "world"
+reach = 50
+gain = 0.5
+variants = 3
+pitch = 0.06
+mix = 1
+layer = [{ wave = "triangle", freq = [1100, 700], decay = 0.25 }]
+chain = [{ lowpass = 7000 }]
+
+[[sound]]
+name = "boar.cry"
+bus = "world"
+reach = 45
+gain = 0.5
+variants = 3
+pitch = 0.06
+mix = 1
+layer = [{ wave = "square", freq = [700, 500], decay = 0.5 }]
+chain = [{ lowpass = 6000 }]
+
+[[sound]]
+name = "robin.cry"
+bus = "world"
+reach = 30
+gain = 0.4
+variants = 3
+pitch = 0.08
+mix = -4
+layer = [{ wave = "triangle", freq = [3200, 2400], decay = 0.1 }]
+chain = [{ lowpass = 12000 }]

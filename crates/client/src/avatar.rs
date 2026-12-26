@@ -41,7 +41,8 @@ impl App {
             self.link.send(ToServer::Dig(None));
             self.flying = false;
             // (its slots are its own: nothing in them was picked up or used up)
-            (self.inv_told, self.pins.told) = (false, None);
+            // (and what the other body wears is not put on or off)
+            (self.inv_told, self.pins.told, self.dressed) = (false, None, None);
         }
         let lamp = self.avatar.as_ref().filter(|_| same).map_or((false, None), |w| w.lamp);
         self.avatar = t.map(|t| Worn { pad: t.pad, name: t.name, posts: t.posts.into_iter().map(DVec3::from_array).collect(), console: t.console, lamp });

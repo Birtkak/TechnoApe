@@ -731,6 +731,34 @@ impl Server {
         line
     }
 
+    /// `/goto <friend>` (creative's): client i beside the player of that name, aboard the ship they are in; the answer. None: nobody of that name plays.
+    fn goto_friend(&mut self, i: usize, name: &str) -> Option<String> {
+        let k = self.clients.iter().position(|c| c.player.name.eq_ignore_ascii_case(name))?;
+        let (me, to) = (&self.clients[i], &self.clients[k]);
+        let name = to.player.name.clone();
+        if k == i {
+            return Some("that is you".into());
+        }
+        if !me.creative && !me.spectator {
+            return Some("going to a friend is creative's: /playmode creative first".into());
+        }
+        if to.vitals.dead.is_some() {
+            return Some(format!("{name} is dead: wait until they are back"));
+        }
+        let (at, look) = (to.phys.pos, to.phys.fwd);
+        let sits = to.seat.is_some();
+        // (one who looks on may be in the rock: over it then)
+        let at = if !sits && phys::blocked(&self.world, at) { phys::open_ground(&self.world, at).unwrap_or(at) } else { at };
+        self.goto_off(i);
+        self.put(i, at, look);
+        // (one in a seat has the place taken: beside it, as one who gets up)
+        if sits {
+            self.stand_by(i, at);
+            self.clients[i].phys.fwd = phys::tangent(look, phys::up(&self.world, self.clients[i].phys.pos), DVec3::X);
+        }
+        Some(format!("gone to {name}"))
+    }
+
     /// Where /goto takes a player (ADR 0023): Terra's spawn, another body (Luna) where the sun is 45 degrees up,
     /// or a spot in space SUN_VIEW sun radii from the sun's centre with the sun on its horizon; and the way to look.
     /// A body is named by its row in `data/bodies.toml` (Terra or planet, Luna or moon).
@@ -1104,6 +1132,17 @@ impl Server {
                     self.put(i, at, phys::tangent(mid - d, d, mid));
                     return "gone to the monolith".into();
                 }
+                // (what the map's card of a friend sends: one named as a world is meant too)
+                if to == "friend" {
+                    let name = w[1..].get(1..).unwrap_or_default().join(" ");
+                    return self.goto_friend(i, &name).unwrap_or_else(|| "usage: /goto friend <name of who plays now>".into());
+                }
+                // (a friend by name, which may have spaces in it; a world of that name goes first)
+                if self.world.find(&to).is_none() && to != "sun" {
+                    if let Some(said) = self.goto_friend(i, &w[1..].join(" ")) {
+                        return said;
+                    }
+                }
                 match self.goto(&to) {
                     Some((p, look)) => {
                         // (`/goto jupiter -5000`: that many metres over a gas planet's cloud tops, under them less than 0, to its bed)
@@ -1138,7 +1177,7 @@ impl Server {
                     }
                     None => {
                         let names: Vec<String> = self.world.bodies.iter().map(|b| b.name.to_lowercase()).collect();
-                        format!("usage: /goto {}|sun\n  {} (or home) is the spawn", names.join("|"), names[0])
+                        format!("usage: /goto {}|sun\n  {} (or home) is the spawn\n  in creative also a friend's name", names.join("|"), names[0])
                     }
                 }
             }

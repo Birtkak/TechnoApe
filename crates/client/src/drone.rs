@@ -75,6 +75,15 @@ fn key(b: Block) -> (u16, u8, i32, i32, i32) {
 }
 
 impl App {
+    /// Whether a drone at some base waits for this player, of either kind.
+    pub(crate) fn drone_waits(&self) -> bool {
+        self.globe.places.iter().any(|p| p.pilot.is_empty() && match p.what {
+            engine::ship::What::Avatar { covered, .. } => covered,
+            engine::ship::What::Drone { battery, .. } => battery > 0,
+            _ => false,
+        })
+    }
+
     /// Where what lies about is drawn round: the drone flown, else the feet; aboard a ship under way ([draft]) where they are drawn, a
     /// tick behind with the ship: at 15 km/s between planets that is 750 m, out of sight of it.
     pub(crate) fn view_at(&self) -> DVec3 {
@@ -110,6 +119,10 @@ impl App {
             }
             Told::Off(why) => {
                 self.drone = None;
+                // (the blueprints opened over there)
+                if self.menu == Some(Menu::Prints) {
+                    self.set_menu(None);
+                }
                 if let Some(why) = why {
                     self.notice(engine::notice::Notice::told(engine::notice::Tone::Care, "drone", &why));
                 }
@@ -171,6 +184,10 @@ impl App {
     pub(crate) fn drone_act(&mut self, a: &str) -> bool {
         if self.drone.is_none() || self.menu.is_some() || self.typing.is_some() {
             return false;
+        }
+        // (a blueprint in hand, or its corners being picked, has the buttons and the wheel first)
+        if self.blue.busy() && matches!(a, "L" | "R" | "l" | "r" | "up" | "down" | "esc") {
+            return self.print_act(a);
         }
         match a {
             "R" | "esc" => {

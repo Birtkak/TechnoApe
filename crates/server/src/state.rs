@@ -197,6 +197,8 @@ impl Server {
             funnels: BTreeSet::new(),
             takers: Vec::new(),
             full_ends: HashMap::new(),
+            stood: HashMap::new(),
+            drains: HashMap::new(),
             old_ends: Default::default(),
             split: BTreeSet::new(),
             belts_told: false,

@@ -45,6 +45,7 @@ mod robots;
 mod blueprint;
 mod rocks;
 mod cranes;
+mod cries;
 mod crumbs;
 mod cutter;
 mod grapple;
@@ -63,6 +64,7 @@ pub mod models;
 mod photo;
 mod gather;
 mod locks;
+mod pickups;
 mod pins;
 mod planner;
 mod stores;
@@ -95,6 +97,7 @@ mod report;
 mod telescope;
 mod drone;
 mod rovers;
+mod living;
 mod ocean;
 mod pods;
 mod tethers;
@@ -121,6 +124,7 @@ mod water;
 mod ui_fit;
 mod places;
 mod voyage;
+mod lay;
 mod ways;
 mod weather;
 
@@ -383,6 +387,8 @@ impl ApplicationHandler for App {
                             c if Bind::Key(c).name() != "?" => self.bind_to(Some(Bind::Key(c))),
                             _ => {}
                         }
+                    } else if state == ElementState::Pressed && !repeat && self.lay_key(code, letter) {
+                        // (a blueprint in hand over the map: turned, taken back, put away)
                     } else if state == ElementState::Pressed {
                         // the menus take Esc, the arrows and Enter; the numbers, a report and the playtest menu by their own keys too
                         let bound = |a: settings::Act| !repeat && self.settings.acts_of(Bind::Key(code)).any(|b| b == a);
@@ -1221,6 +1227,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         edits_applied: 0,
         players: 0,
         kinds: Vec::new(),
+        swimmers: Vec::new(),
         kind_info: Vec::new(),
         animals: Default::default(),
         animal_hits: Default::default(),
@@ -1353,6 +1360,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         bucket_asked: Vec::new(),
         eating: false,
         inv_told: false,
+        dressed: None,
         window_moved: false,
         digs: Vec::new(),
         fx_edits,
@@ -1456,6 +1464,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         breath_in: 0.0,
         prints: Default::default(),
         ambience: Default::default(),
+        living: Default::default(),
         glints: Default::default(),
         flames: Default::default(),
         watch: Default::default(),
@@ -1504,6 +1513,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         tally: None,
         tally_asked: None,
         alarms: Default::default(),
+        pickups: Default::default(),
         notes: notes_file.map_or(Default::default(), |f| notes::Notes { list: std::fs::read_to_string(&f).map_or(Vec::new(), |t| notes::Notes::parse(&t)), file: Some(f) }),
         waypoint_file,
         waypoints_back: Menu::Pause,
