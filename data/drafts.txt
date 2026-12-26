@@ -2249,3 +2249,9 @@ data/models/indigenti blue.toml
 data/models/indigenti blue.png
 data/models/indigenti grey.toml
 data/models/indigenti grey.png
+data/models/electrolyser.toml
+data/models/electrolyser.png
+data/models/air filter.toml
+data/models/air filter.png
+data/models/electric flywheel.toml
+data/models/electric flywheel.png

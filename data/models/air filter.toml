@@ -1,0 +1,176 @@
+# air filter (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a white frame with a pleated filter in front (-z), a fan in its back
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 6.0]
+size = [32, 3, 20]
+uv = [56, 45]
+
+[[part.boxes]]
+at = [0.2, 2.6, 7.0]
+size = [4, 27, 18]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [27.8, 2.6, 7.0]
+size = [4, 27, 18]
+uv = [44, 0]
+
+[[part.boxes]]
+at = [3.6, 2.8, 7.2]
+size = [25, 4, 17]
+uv = [0, 69]
+
+[[part.boxes]]
+at = [3.6, 26.2, 7.2]
+size = [25, 4, 17]
+uv = [84, 69]
+
+[[part.boxes]]
+at = [4.3, 6.4, 9.4]
+size = [2, 20, 6]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [7.3, 6.4, 10.1]
+size = [2, 20, 6]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [10.3, 6.4, 9.4]
+size = [2, 20, 6]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [13.3, 6.4, 10.1]
+size = [2, 20, 6]
+uv = [136, 0]
+
+[[part.boxes]]
+at = [16.3, 6.4, 9.4]
+size = [2, 20, 6]
+uv = [152, 0]
+
+[[part.boxes]]
+at = [19.3, 6.4, 10.1]
+size = [2, 20, 6]
+uv = [168, 0]
+
+[[part.boxes]]
+at = [22.3, 6.4, 9.4]
+size = [2, 20, 6]
+uv = [184, 0]
+
+[[part.boxes]]
+at = [25.3, 6.4, 10.1]
+size = [2, 20, 6]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [4.0, 6.2, 11.0]
+size = [24, 20, 4]
+uv = [0, 45]
+
+[[part.boxes]]
+at = [3.8, 12.0, 8.4]
+size = [24, 1, 1]
+uv = [0, 98]
+
+[[part.boxes]]
+at = [3.8, 19.0, 8.4]
+size = [24, 1, 1]
+uv = [50, 98]
+
+[[part.boxes]]
+at = [4.0, 6.0, 19.0]
+size = [24, 3, 5]
+uv = [174, 69]
+
+[[part.boxes]]
+at = [4.0, 23.6, 19.0]
+size = [24, 3, 5]
+uv = [0, 90]
+
+[[part.boxes]]
+at = [3.9, 8.0, 19.013]
+size = [3, 17, 5]
+uv = [160, 45]
+
+[[part.boxes]]
+at = [25.1, 8.0, 19.013]
+size = [3, 17, 5]
+uv = [176, 45]
+
+[[part.boxes]]
+at = [29.0, 23.0, 6.4]
+size = [2, 2, 1]
+uv = [238, 90]
+
+[[part.boxes]]
+at = [28.7, 7.0, 6.2]
+size = [2, 8, 1]
+uv = [168, 69]
+
+[[part]]
+name = "fan"
+pivot = [4.0, 4.1, 5.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.5, 14.4, 19.6]
+size = [19, 4, 1]
+turn = [0.0, 18.0, 0.0]
+uv = [118, 90]
+
+[[part.boxes]]
+at = [6.5, 14.4, 19.8]
+size = [19, 4, 1]
+turn = [0.0, 18.0, 60.0]
+uv = [158, 90]
+
+[[part.boxes]]
+at = [6.5, 14.4, 20.0]
+size = [19, 4, 1]
+turn = [0.0, 18.0, 120.0]
+uv = [198, 90]
+
+[[part.boxes]]
+at = [13.0, 14.9, 18.8]
+size = [6, 3, 4]
+uv = [58, 90]
+
+[[part.boxes]]
+at = [13.0, 14.9, 18.815]
+size = [6, 3, 4]
+turn = [0.0, 0.0, 60.0]
+uv = [78, 90]
+
+[[part.boxes]]
+at = [13.0, 14.9, 18.83]
+size = [6, 3, 4]
+turn = [0.0, 0.0, 120.0]
+uv = [98, 90]
+
+[[clip]]
+name = "spin"
+length = 0.6
+loop = true
+key = [
+  { part = "fan", t = 0.0, turn = [0, 0, 0] },
+  { part = "fan", t = 0.15, turn = [0, 0, 90] },
+  { part = "fan", t = 0.3, turn = [0, 0, 180] },
+  { part = "fan", t = 0.45, turn = [0, 0, 270] },
+  { part = "fan", t = 0.6, turn = [0, 0, 360] },
+]
+
+[[state]]
+name = "working"
+clip = "spin"
+sound = "fan.blow"
