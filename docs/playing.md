@@ -948,6 +948,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - `Ctrl+X` copies and marks what stands there to go; `Delete` only marks it, and drops ghosts.
 - **Upgrade in one sweep**: `Ctrl+U` and two corners lays out the better kind of every machine there (`Ctrl+Shift+U` the plainer); a robot
   swaps each in place, contents and settings kept. What is better than what: `data/upgrades.toml`.
+- **What the ghosts take** (2026-12-26): with ghosts within 32 m, a card at the right counts them and shows each thing they are built of as "you hold/needed", what you are short of first. It goes with the last ghost. Not in creative.
 - `Ctrl+Z` takes back what you laid out, `Ctrl+Y` lays it out again.
 - **From a ship on its way**: `Lay out a base` on the map, see the ships above.
 - **The window** (`L`): keep, name, delete; books hold 64 each (`Shift`+wheel in hand turns the page); Share gives the chosen blueprint or

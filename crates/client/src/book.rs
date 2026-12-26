@@ -1257,7 +1257,7 @@ impl App {
         p.out.append(&mut q.out);
     }
 
-    /// Goal card (ADR 0410) and the pinned recipes under it: survival only, unless off; under them the player's own notes; age-over pop-up mid-screen in any mode ([draft]).
+    /// Goal card (ADR 0410) and the pinned recipes under it: survival only, unless off; under them what the ghosts near take and the player's own notes; age-over pop-up mid-screen in any mode ([draft]).
     pub(crate) fn goal_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
         let over = age_over(&self.book, p);
         let mut foot = 124.0;
@@ -1269,6 +1269,7 @@ impl App {
         let foot = self.pins_draw(p, foot, season);
         // (the pop-up reaches under them on a narrow window)
         if !over {
+            let foot = self.unbuilt_draw(p, foot, season);
             self.notes_draw(p, foot);
         }
     }
