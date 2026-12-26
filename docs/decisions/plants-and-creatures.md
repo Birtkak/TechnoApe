@@ -397,7 +397,7 @@ The developer's call of 2026-11-30 (`reactive-world.md`, "Three clocks"), built 
 (2026-12-22): a crop is ripe in one game day on average in its best seasons (`farm::STAGE_S`, a third of `sky::DAY` a
 stage) and in two in the rest (`farm::OFF_SEASON` 0.5), as a season is tens of hours of play. Air outside its row's span
 (`air`, was `lives`) stops it, cold or hot, and kills nothing: a cold night costs time, not the field. `dead crop` (309)
-stays for old saves; nothing makes it. The look-at panel says `Best spring/autumn`, and what air it waits for only while that holds it back.
+stays for old saves; nothing makes it. The look-at panel says `Grows best in spring or autumn` out of those, and what air it waits for only while that holds it back.
 Since 2026-12-25 a crop within 10 degrees of the equator grows at full speed all year (`farm::season`), as the compass says
 "Tropics, no seasons" there; its panel names no best seasons. Wild plants, berries and mushrooms are there all year too (`clutter::NO_SEASON`), fallen leaves never.
 Replaces: 0285's growth, waiting out seasons and death by air. Alternatives rejected: killing only in hard frost (one

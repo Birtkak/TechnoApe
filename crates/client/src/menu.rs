@@ -517,6 +517,8 @@ pub(crate) enum Menu {
     News,
     /// The player's own to-do list of this world (`notes`).
     Notes,
+    /// The world's own rules (`rules`).
+    Rules,
     /// Waypoint k's own page: its name, colour, icon and where it shows (bugs/2026-11-11_13-15-26).
     Waypoint(usize),
     /// The choices for row `.1` (`nav::COLOUR_ROW` and the two after it) of waypoint `.0`'s page, all drawn; a click takes
@@ -555,7 +557,7 @@ pub(crate) enum Menu {
     Sign,
     /// A screen's panel ([draft]): its network's power, drawn by `hud::screen`; Back.
     Screen,
-    /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
+    /// A remote server's connection lost (reconnect.rs): tried again on its own; the button goes to the title, and one more tries again once it gave up.
     Lost,
     /// Who made the game and what it is built with (`credits`), from the foot of What's new; Back.
     Credits,
@@ -668,7 +670,7 @@ pub(crate) fn menu_fit(h: f32) -> usize {
 }
 
 /// The main menu's rows.
-const PAUSE: [&str; 8] = ["Back to game", "Settings", "Waypoints", "Overlays", "Your ape", "To-do list", "Main menu", "Quit game"];
+const PAUSE: [&str; 9] = ["Back to game", "Settings", "Waypoints", "Overlays", "Your ape", "To-do list", "World rules", "Main menu", "Quit game"];
 
 /// How many of the main menu's `n` rows show on a UI `h` pixels high: all where they stand on the screen (no hotbar shows under it), so
 /// "Quit game" needs no scrolling at 1280 x 720; else as on any page.
@@ -809,6 +811,9 @@ impl App {
         if self.menu == Some(Menu::Overlays) {
             return self.overlay_rows().into_iter().map(|r| r.1).collect();
         }
+        if self.menu == Some(Menu::Rules) {
+            return crate::rules::rows(self.rules).into_iter().map(|r| r.1).collect();
+        }
         if self.menu == Some(Menu::News) {
             return self.news_rows().into_iter().map(|r| r.1).collect();
         }
@@ -844,6 +849,7 @@ impl App {
                 });
                 rows.collect()
             }
+            Some(Menu::Rules) => crate::rules::rows(self.rules).into_iter().map(|r| r.0).collect(),
             Some(Menu::News) => self.news_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Credits) => credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.0.to_string()).chain(["Back".into()]).collect(),
             Some(Menu::Worlds) => {
@@ -887,7 +893,8 @@ impl App {
             Some(Menu::Dead) => vec!["Respawn".into(), "Main menu".into()],
             Some(Menu::Sleep) => std::iter::once(s.row_text(S::SleepHours)).chain(self.sleep_buttons().into_iter().map(|b| b.0)).collect(),
             Some(Menu::Ape) => crate::ape::rows(&self.own_look()),
-            Some(Menu::Lost) => vec!["Main menu".into()],
+            // (once it has given up, tried again only when asked; under the other, which so never moves from under a click)
+            Some(Menu::Lost) => std::iter::once("Main menu".into()).chain(self.gave_up().then(|| "Try again".into())).collect(),
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Signal) => self.signal_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Overlays) => self.overlay_rows().into_iter().map(|r| r.0).collect(),
@@ -1261,7 +1268,7 @@ impl App {
                 2 => self.set_menu(Some(Menu::Credits)),
                 _ => {}
             },
-            (Some(Menu::Pause), 7) => self.finish(),
+            (Some(Menu::Pause), 8) => self.finish(),
             (Some(Menu::Pause), 2) => {
                 self.waypoints_back = Menu::Pause;
                 self.set_menu(Some(Menu::Waypoints));
@@ -1402,6 +1409,12 @@ impl App {
                 }
                 self.set_menu(None);
             }
+            (Some(Menu::Lost), 1) => {
+                if self.gave_up() {
+                    let again = self.reconnect.take().map(|(r, _)| crate::reconnect::Reconnect::new(r.addr, 0));
+                    (self.reconnect, self.rejoin_used) = (again.map(|r| (r, std::time::Instant::now())), 0);
+                }
+            }
             (Some(Menu::Lost), _) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Dead), 1) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Pause), 3) => self.set_menu(Some(Menu::Overlays)),
@@ -1409,7 +1422,9 @@ impl App {
             (Some(Menu::Ape), k) => self.ape_press(k, back),
             (Some(Menu::Pause), 5) => self.set_menu(Some(Menu::Notes)),
             (Some(Menu::Notes), k) => self.notes_press(k, back),
-            (Some(Menu::Pause), 6) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
+            (Some(Menu::Pause), 6) => self.set_menu(Some(Menu::Rules)),
+            (Some(Menu::Rules), k) => self.rules_press(k),
+            (Some(Menu::Pause), 7) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Confirm), 0) => {
                 self.revert = None;
                 self.save_settings();
@@ -2183,6 +2198,13 @@ fn the_title_stands_on_the_small_planet() {
     // in minutes (2026-11-28); a world started from the title does not take it along (`again_args`)
     assert!(TITLE_ARGS.contains(&"planet=768"));
     assert!(!TITLE_ARGS[..2].iter().any(|a| a.starts_with("planet=")));
+}
+
+impl App {
+    /// Whether the lost server is no longer tried by itself.
+    fn gave_up(&self) -> bool {
+        self.reconnect.as_ref().is_some_and(|r| r.0.gave_up)
+    }
 }
 
 /// The page a change of menu to `to` really opens. The death screen stays while the player is dead, and "Connection

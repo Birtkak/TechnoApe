@@ -524,6 +524,7 @@ impl App {
                         self.audio.play("ui.done", None, 1.0, 1.0, false);
                     }
                 }
+                Recv::Msg(ToClient::Rules(r)) => self.rules = r,
                 Recv::Msg(ToClient::Tally(t)) => self.tally = Some(t),
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
                 Recv::Msg(ToClient::Signs(v)) => {
@@ -851,8 +852,8 @@ impl App {
                     // (a rejoined run the server closed again before it was let in keeps the tries already used,
                     // `rejoin=`, so a port that answers and hangs up is not tried forever)
                     if let Some(addr) = self.args.0.get("connect").filter(|_| self.run == "play") {
-                        let used = if self.spawned { 0 } else { self.args.get("rejoin", 0usize).min(crate::reconnect::WAITS.len()) };
-                        self.reconnect = Some((crate::reconnect::Reconnect::new(crate::menu::server_addr(addr), &crate::reconnect::WAITS[used..]), now));
+                        let used = if self.spawned { 0 } else { self.args.get("rejoin", 0usize) };
+                        self.reconnect = Some((crate::reconnect::Reconnect::new(crate::menu::server_addr(addr), used), now));
                         self.rejoin_used = used;
                         self.set_menu(Some(Menu::Lost));
                         break;
@@ -872,8 +873,8 @@ impl App {
             if r.tick((now - *at).as_secs_f64()) == crate::reconnect::Step::Rejoin {
                 let addr = r.addr.clone();
                 eprintln!("[technoape] {addr} answers again: joining");
-                // the same name the first join gave (`Hello`), and the tries used so far
-                let (name, used) = (self.args.s("name", "player"), self.rejoin_used + r.tries);
+                // the same name the first join gave (`Hello`), and what the joins so far count for: the tries that only waited for it cost none
+                let (name, used) = (self.args.s("name", "player"), self.rejoin_used + crate::reconnect::REJOIN);
                 // (and as before without files of its own, if it had none)
                 let bare = (self.args.s("save", "") == "0").then(|| "save=0".to_string());
                 self.start_again([format!("connect={addr}"), format!("name={name}"), format!("rejoin={used}")].into_iter().chain(bare).collect());

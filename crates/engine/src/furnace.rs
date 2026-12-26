@@ -182,6 +182,21 @@ impl Furnace {
         self.runnable(f, r).any(|w| w.inputs().any(|p| feeds(w, s, p.0)))
     }
 
+    /// Why `f` as it is now lets no `s` into an input slot, as `stuck` would say it of `s` alone in there; None where it does.
+    pub fn refuses(&self, f: &FurnaceDef, r: &Recipes, s: Stack) -> Option<Stuck> {
+        if self.takes(f, r, s) {
+            return None;
+        }
+        let mut g = self.clone();
+        for k in INS {
+            if let Some(slot) = g.slots.get_mut(k) {
+                *slot = None;
+            }
+        }
+        g.slots[IN] = Some(s);
+        Some(g.stuck(f, r))
+    }
+
     /// Whether a work `f` can run makes something of `s` by itself: a log chars, a coal lump cokes.
     pub fn works_alone(&self, f: &FurnaceDef, r: &Recipes, s: Stack) -> bool {
         self.runnable(f, r).any(|w| w.inputs().count() == 1 && feeds(w, s, w.input.0))
@@ -696,6 +711,39 @@ mod tests {
         // (a machine on a shaft the same way)
         let drawer = def("wire drawer");
         assert_eq!(is(&with(&[(IN, "copper plate", 1), (OUT, "stick", 1)]), drawer), Stuck::Full);
+    }
+
+    /// A thing a fire lets in no slot is told why, or the click just does nothing (malachite with no crucible in the fire).
+    #[test]
+    fn a_furnace_says_why_it_refuses_a_thing() {
+        let def = |n: &str| RECIPES.furnace(crate::blocks::BLOCKS.id(n)).unwrap_or_else(|| panic!("no furnace {n}"));
+        let of = |f: &Furnace, d: &str, i: &str| f.refuses(def(d), &RECIPES, Stack::new(id(i), 1));
+        let empty = Furnace::default();
+        assert_eq!(of(&empty, "campfire", "malachite rubble"), Some(Stuck::Crucible));
+        assert_eq!(of(&empty, "campfire", "bog iron"), Some(Stuck::Hotter(crate::blocks::BLOCKS.id("bloomery"))));
+        assert_eq!(of(&empty, "blast furnace", "coke"), Some(Stuck::Fuel(id("coke"))));
+        // (what lies in it already is not what is asked about, and what goes in is refused by nothing)
+        let mut meat = Furnace::default();
+        meat.slots[IN] = Some(Stack::new(id("raw meat"), 1));
+        assert_eq!(of(&meat, "campfire", "malachite rubble"), Some(Stuck::Crucible));
+        assert_eq!(of(&meat, "campfire", "raw meat"), None);
+        let mut pot = Furnace::default();
+        pot.slots[CRUCIBLE] = Some(Stack::new(id("crucible"), 1));
+        assert_eq!(of(&pot, "campfire", "malachite rubble"), None);
+        assert_eq!(of(&empty, "trip hammer", "stick"), Some(Stuck::Alien(id("stick"))));
+        // the server's own rule (`fits`), for every fire and machine and every thing: refused with a reason, or let in
+        for d in RECIPES.furnaces.iter().filter(|d| !d.assembles) {
+            for f in [&empty, &pot] {
+                for i in ITEMS.all() {
+                    let s = Stack::new(i, 1);
+                    let mut new = f.slots.clone();
+                    new[IN] = Some(s);
+                    if f.slots[CRUCIBLE].is_none() || d.crucible.is_some() {
+                        assert_eq!(f.refuses(d, &RECIPES, s).is_none(), fits(&new, &f.slots, &RECIPES, d, &None), "{} in {}", ITEMS.name(i), d.block);
+                    }
+                }
+            }
+        }
     }
 
     /// ADR 0414: a fuel is an energy, and a fire burns it at its own power: a twig lasts its joules over the fire's watts, so

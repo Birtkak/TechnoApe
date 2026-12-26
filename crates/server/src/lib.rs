@@ -125,6 +125,7 @@ mod weight;
 mod arrival;
 mod stores;
 mod labels;
+mod rules;
 mod tally;
 mod street;
 mod stowed;
@@ -1052,6 +1053,8 @@ pub struct Server {
     tallies: BTreeMap<String, engine::tally::Tally>,
     /// What the chests are named (`labels`).
     labels: labels::Labels,
+    /// The world's own rules (`engine::rules`).
+    rules: engine::rules::Rules,
     /// The rare find that lies somewhere, or the wait for the next (`finds`).
     finds: finds::Finds,
     /// The upgrades each made for itself, by its name (`boosts`): a client's own are a copy (`Client::boosts`).
