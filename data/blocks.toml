@@ -2405,7 +2405,7 @@ colour = [0.78, 0.47, 0.30]
 colour2 = [0.60, 0.34, 0.20]
 pattern = "frame"
 metal = 0.8
-tip = ["Carries water from a pump to a boiler"]
+tip = ["Carries water from a pump to a boiler", "Bursts over 16 bar"]
 
 # A clear pipe (the developer, 2026-12-13): a copper pipe a wrench turns to a cage, so the water moving in its bore
 # is seen; the same pipe cell as far as the water is concerned.
@@ -2440,7 +2440,7 @@ colour = [0.55, 0.57, 0.60]
 colour2 = [0.62, 0.45, 0.25]
 pattern = "frame"
 metal = 0.8
-tip = ["Holds a block of water on the pipe line"]
+tip = ["Holds a block of water on the pipe line", "Bursts over 25 bar"]
 
 # Lagged pipe (ADR 0445): a copper pipe wrapped in plant fibre, a pipe in every other way, that loses a quarter of
 # a bare pipe's heat.

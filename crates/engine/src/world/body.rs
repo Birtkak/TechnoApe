@@ -1172,7 +1172,7 @@ impl Body {
         let over = (h - (self.radius - SEA_DEPTH)) as f32;
         // (a warm reef's bed too has its clay, under the biome's own sand and coral)
         let reef = biome == life::REEF && self.gen >= CLAY_BEDS;
-        let band = if reef { BED[1] } else { self.cliff_band(b, face, i, j, d, h, ground) };
+        let band = self.cliff_band(b, face, i, j, d, h, if reef { [ground[0], BED[1], ground[2]] } else { ground });
         ([if area { row.top_far(over) } else { row.top(roll, over) }, band, ground[2]], biome)
     }
     /// The soil band of a dry column (ADR 0224): the biome's, but on a natural cliff (raised 2 m or

@@ -32,7 +32,7 @@ pub struct Told {
 /// The step's input as the drone takes it: always in flight, at one of its two speeds, with nothing that is worn helping.
 pub fn steer(inp: Input) -> Input {
     let fly = if inp.fly as f64 > SPEED { FAST } else { SPEED } as f32;
-    Input { fly, sprint: false, jet: false, wings: 0.0, hook: None, ..inp }
+    Input { fly, sprint: false, jet: false, wings: 0.0, hook: None, haste: 0.0, ..inp }
 }
 
 /// Whether a robot station of `posts` reaches `p`.

@@ -220,9 +220,11 @@ fn clay_lies_under_the_sand_of_every_bed() {
             let (now, before) = (b.col_ground(f, i, j, Some(h)), was.col_ground(f, i, j, Some(h)));
             assert_eq!(now[0], before[0], "the bed's top stays");
             let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
-            let reef = b.ground_biome_at(f as usize, ci, cj, b.dir(f as usize, ci, cj), h).1 == life::REEF && before[1] == sand;
-            if reef || [sand, dirt].contains(&now[0]) {
-                assert_eq!((now[1], before[1]), (clay, if reef { sand } else { before[0] }), "under {} at {f} {i} {j}", BLOCKS.get(now[0]).unwrap().name);
+            let reef = b.ground_biome_at(f as usize, ci, cj, b.dir(f as usize, ci, cj), h).1 == life::REEF;
+            if reef && ![sand, dirt].contains(&before[1]) {
+                assert_eq!(now, before, "a drowned cliff or a rapid stays as it was");
+            } else if reef || [sand, dirt].contains(&now[0]) {
+                assert_eq!((now[1], before[1]), (clay, if reef { before[1] } else { before[0] }), "under {} at {f} {i} {j}", BLOCKS.get(now[0]).unwrap().name);
                 beds[if reef { 3 } else if river.is_some() { 2 } else if reach == crate::liquid::SEA { 0 } else { 1 }] += 1;
             } else {
                 assert_eq!(now, before);
