@@ -97,12 +97,15 @@ impl Server {
                     Found::Asked(rx) => rx,
                     Found::No => return,
                     Found::Not => {
-                        *made = climate_of(world, b).map_or(Found::No, |make| ask(move || make().map(Arc::new), year, day, time));
+                        match climate_of(world, b) {
+                            Some(make) => ask(made, move || make().map(Arc::new), year, day, time),
+                            None => *made = Found::No,
+                        }
                         return;
                     }
                     Found::Has(c) => {
                         let c = c.clone();
-                        *made = ask(move || Some(c), year, day, time);
+                        ask(made, move || Some(c), year, day, time);
                         return;
                     }
                 };
@@ -151,8 +154,9 @@ enum Found {
     No,
 }
 
-/// A worker set to make a planet's air from the climate `make` gives.
-fn ask(make: impl FnOnce() -> Option<Arc<Climate>> + Send + 'static, year: f64, day: f64, time: f64) -> Found {
+/// A worker set to make a planet's air from the climate `make` gives; `made` stays as it is when the system gives no thread, so
+/// the next tick asks again.
+fn ask(made: &mut Found, make: impl FnOnce() -> Option<Arc<Climate>> + Send + 'static, year: f64, day: f64, time: f64) {
     let (tx, rx) = channel();
     let work = move || {
         let _ = tx.send(make().map(|c| {
@@ -160,8 +164,9 @@ fn ask(make: impl FnOnce() -> Option<Arc<Climate>> + Send + 'static, year: f64, 
             (c, Box::new(w))
         }));
     };
-    let _ = std::thread::Builder::new().name("a planet's air".into()).spawn(work);
-    Found::Asked(rx)
+    if std::thread::Builder::new().name("a planet's air".into()).spawn(work).is_ok() {
+        *made = Found::Asked(rx);
+    }
 }
 
 /// What works out the climate of body `b` off the tick, None for one without air or ground: its map's own, or a thin air's over its ground.

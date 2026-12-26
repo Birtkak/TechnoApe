@@ -93,6 +93,11 @@ fn a_map_is_told_the_air_of_another_planet() {
     s.tick();
     s.tick();
     assert!(s.shown_airs.airs.is_empty(), "a worker has it");
+    // the map shut before it is made, and opened again
+    l.send(ToServer::FarSky(None));
+    s.tick();
+    s.tick();
+    drain(&l);
     told(&mut s, "mars", 2);
     for ask in [Some(1), Some(999), Some(0), None] {
         l.send(ToServer::FarSky(ask));

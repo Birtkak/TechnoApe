@@ -315,12 +315,16 @@ impl Server {
         for s in &mut self.seas {
             let Some(air) = Self::air_of(s.body, self.weather.as_ref()) else { continue };
             // (out still on a busy PC: the next step takes the time it missed)
-            let Some(mut waves) = s.waves.take() else { continue };
+            let Some(waves) = s.waves.take() else { continue };
             let (wind, theta) = (air.view().wind.clone(), air.view().theta.clone());
             let (cols, gases, cells) = (s.cols.clone(), s.gases, waves.cells.len() as u64);
             let rest = s.t.is_nan();
             let dt = time - s.t;
-            let work = std::thread::spawn(move || {
+            // (kept here too, for when the system gives no thread: the sea steps later then)
+            let held = std::sync::Arc::new(std::sync::Mutex::new(Some(waves)));
+            let its = held.clone();
+            let work = std::thread::Builder::new().name("a wind sea".into()).spawn(move || {
+                let mut waves = its.lock().unwrap().take().expect("the sea handed over");
                 // east and north as the air grid has them (`Air::surface_wind`); the density from the body's gases at
                 // the pressure over the surface's height and the air's temperature there
                 let air: Vec<(DVec3, f64)> = (waves.up.iter().zip(cols.iter()).zip(&waves.over))
@@ -338,6 +342,10 @@ impl Server {
                 waves
             });
             let lag = if rest { WAVE_SPIN_LAG + cells / WAVE_SPIN_CELLS } else { WAVE_LAG };
+            let Ok(work) = work else {
+                s.waves = held.lock().unwrap().take();
+                continue;
+            };
             s.job = Some(SeaJob { work, due: tick + lag, to: if rest { f64::NAN } else { time } });
         }
     }

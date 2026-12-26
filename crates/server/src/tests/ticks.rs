@@ -159,7 +159,7 @@ fn a_hanging_disk_never_holds_the_tick() {
         wait.recv().ok()?;
         let [blocks, items, creatures] = [include_str!("../../../../data/blocks.toml"), include_str!("../../../../data/items.toml"), include_str!("../../../../data/creatures.toml")];
         // (no herds any more: a change of this server's own)
-        Some(Ok([blocks.into(), items.into(), creatures.into(), String::new()]))
+        Some((Ok([blocks.into(), items.into()]), Ok([creatures.into(), String::new()])))
     }));
     let kinds = || drain(&links[0]).iter().filter(|m| matches!(m, ToClient::Kinds(_))).count();
     kinds();
@@ -181,4 +181,30 @@ fn a_hanging_disk_never_holds_the_tick() {
         assert!(t0.elapsed().as_secs() < 20, "the looking ends with the server");
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
+}
+
+/// The look at the data files: all four's text the first time, nothing while they stay, a changed one's at the next look; a file that
+/// cannot be read leaves the other pair's change standing, is told of once and read once it can be.
+#[test]
+fn the_data_files_are_read_when_they_change() {
+    let dir = std::env::temp_dir().join(format!("technoape-defs-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let put = |f: &str, t: &[u8]| std::fs::write(dir.join(f), t).unwrap();
+    let mut look = state::changed_defs(dir.clone());
+    assert!(look().is_none(), "no files");
+    for f in ["blocks.toml", "items.toml", "creatures.toml", "herds.toml"] {
+        put(f, f.as_bytes());
+    }
+    assert_eq!(look().unwrap(), (Ok(["blocks.toml".into(), "items.toml".into()]), Ok(["creatures.toml".into(), "herds.toml".into()])));
+    assert!(look().is_none(), "as they were");
+    put("blocks.toml", b"other blocks");
+    // (not text: as good as a file held by another)
+    put("herds.toml", &[0xff; 3]);
+    let (ground, animals) = look().unwrap();
+    assert_eq!(ground.unwrap()[0], "other blocks");
+    assert!(animals.unwrap_err().contains("herds.toml"));
+    assert!(look().is_none(), "told once");
+    put("herds.toml", b"herds again");
+    assert_eq!(look().unwrap().1.unwrap()[1], "herds again");
+    std::fs::remove_dir_all(&dir).unwrap();
 }

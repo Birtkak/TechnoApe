@@ -1061,14 +1061,19 @@ impl Server {
     /// shortcut: parsed on the tick thread (about a millisecond for 25 kB); a recording keeps no
     /// reload, so a session that reloaded replays with the build's rows.
     pub(super) fn watch_defs(&mut self) {
-        let watch = self.defs.get_or_insert_with(|| Watch::new(changed_defs(std::path::Path::new("data"))));
-        let Ok(read) = watch.read.try_recv() else { return };
-        let refused = |e: String| eprintln!("[server] data: refused, the rows before stay: {e}");
-        let [blocks, items, creatures, herds] = match read {
-            Ok(texts) => texts,
-            Err(e) => return refused(e),
+        let read = match &self.defs {
+            Some(watch) => watch.read.try_recv().ok(),
+            None => {
+                // (the first look here, before a player is let in or anything moves: a world may hold a row only the files have)
+                let mut look = changed_defs("data".into());
+                let first = look();
+                self.defs = Some(Watch::new(look));
+                first
+            }
         };
-        match engine::live::apply(&blocks, &items) {
+        let Some((ground, animals)) = read else { return };
+        let refused = |e: String| eprintln!("[server] data: refused, the rows before stay: {e}");
+        match ground.and_then(|[blocks, items]| engine::live::apply(&blocks, &items)) {
             Ok(false) => {}
             Ok(true) => {
                 self.world.refresh_defs();
@@ -1080,7 +1085,7 @@ impl Server {
             }
             Err(e) => refused(e),
         }
-        match self.herds.reload(&creatures, &herds) {
+        match animals.and_then(|[creatures, herds]| self.herds.reload(&creatures, &herds)) {
             Ok(false) => {}
             Ok(true) => {
                 for c in &self.clients {
@@ -1093,8 +1098,9 @@ impl Server {
     }
 }
 
-/// The text of the four data files a server reads live (`DEFS`), or why they could not be read.
-type Defs = Result<[String; 4], String>;
+/// The text of the data files a server reads live (`DEFS`), the blocks' and items' and the creatures' and herds', or why a pair
+/// could not be read.
+pub(crate) type Defs = (Result<[String; 2], String>, Result<[String; 2], String>);
 const DEFS: [&str; 4] = ["blocks.toml", "items.toml", "creatures.toml", "herds.toml"];
 
 /// The data files looked at once a second on a thread of its own, until this is dropped. Never on the tick: the home
@@ -1113,10 +1119,10 @@ impl Watch {
         let on = std::sync::Arc::downgrade(&kept);
         let run = move || {
             while on.strong_count() > 0 {
+                std::thread::sleep(Duration::from_secs(1));
                 if let Some(d) = look() {
                     let _ = tx.send(d);
                 }
-                std::thread::sleep(Duration::from_secs(1));
             }
         };
         if let Err(e) = std::thread::Builder::new().name("data files".into()).spawn(run) {
@@ -1126,9 +1132,10 @@ impl Watch {
     }
 }
 
-/// `Watch`'s look at `dir`: four stats, and the files read when one's time or size is another. None without all four.
-fn changed_defs(dir: &'static std::path::Path) -> impl FnMut() -> Option<Defs> + Send {
-    let mut seen = None;
+/// `Watch`'s look at `dir`: four stats, and the files read when one's time or size is another. None without all four. A file that
+/// could not be read is tried again at the next look, and told of once.
+pub(crate) fn changed_defs(dir: std::path::PathBuf) -> impl FnMut() -> Option<Defs> + Send {
+    let (mut seen, mut told) = (None, None);
     move || {
         let mut now = Vec::new();
         for f in DEFS {
@@ -1138,9 +1145,15 @@ fn changed_defs(dir: &'static std::path::Path) -> impl FnMut() -> Option<Defs> +
         if seen.as_ref() == Some(&now) {
             return None;
         }
-        seen = Some(now);
         let read = |f: &str| std::fs::read_to_string(dir.join(f)).map_err(|e| format!("data/{f}: {e}"));
-        Some((|| Ok([read(DEFS[0])?, read(DEFS[1])?, read(DEFS[2])?, read(DEFS[3])?]))())
+        let pair = |a, b| Ok([read(a)?, read(b)?]);
+        let defs: Defs = (pair(DEFS[0], DEFS[1]), pair(DEFS[2], DEFS[3]));
+        if defs.0.is_ok() && defs.1.is_ok() {
+            (seen, told) = (Some(now), None);
+        } else if told.replace(now.clone()) == Some(now) {
+            return None;
+        }
+        Some(defs)
     }
 }
 
