@@ -82,10 +82,11 @@ impl App {
                 self.fx.wind = crate::weather::wind_at((p.pos - self.world.bodies[0].centre).normalize(), a.wind).as_vec3();
                 self.fall.drops(&mut self.fx, &self.world, p.pos, &a, self.settings.at(S::Rain), dt as f32);
             } else {
-                self.fx.wind = Vec3::ZERO;
+                let gale = engine::hurricane::wind(&self.world, p.pos);
+                self.fx.wind = gale.as_vec3();
                 let hard = engine::methane::rain(&self.world, p.pos);
                 if hard > 0.0 {
-                    self.fall.methane(&mut self.fx, &self.world, p.pos, hard, self.settings.at(S::Rain), dt as f32);
+                    self.fall.methane(&mut self.fx, &self.world, p.pos, hard, gale, self.settings.at(S::Rain), dt as f32);
                 }
                 let acid = engine::acidrain::hard(&self.world, self.world.frame_at(p.pos), self.world.time);
                 if acid > 0.0 {
