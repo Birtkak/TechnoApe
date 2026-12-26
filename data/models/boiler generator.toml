@@ -733,3 +733,4 @@ key = [
 [[state]]
 name = "working"
 clip = "turn"
+sound = "turbine.spin"

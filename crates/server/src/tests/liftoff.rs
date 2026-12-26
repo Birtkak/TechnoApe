@@ -38,6 +38,16 @@ fn line<'a>(v: &'a [Check], name: &str) -> &'a Check {
     v.iter().find(|c| c.name == name).unwrap_or_else(|| panic!("no {name} in {v:?}"))
 }
 
+/// The developer, 2026-12-25: "remove all the planet name clutter in mission control".
+#[test]
+fn the_worlds_in_reach_are_counted_not_named() {
+    let said = |back, there| { let c = crate::liftoff::reach((back, there)); (c.go, c.say) };
+    assert_eq!(said(0, 0), (Go::Care, "no other world on this much fuel".into()));
+    assert_eq!(said(1, 0), (Go::Go, "1 world and back".into()));
+    assert_eq!(said(0, 2), (Go::Care, "2 worlds, but not back".into()));
+    assert_eq!(said(32, 1), (Go::Go, "32 worlds and back, 1 more one way".into()));
+}
+
 /// Client 1 put `m` m over the ground away from client 0, out of the count's hearing.
 fn far_off(s: &mut Server) {
     let up = phys::up(&s.world, s.clients[1].phys.pos);

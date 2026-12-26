@@ -1643,7 +1643,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 // shortcut: the file is read on the tick thread from the server's own data/ (small, and a
                 // developer's command), and a replay of a session that used it needs the same file; it goes
                 // to the operator role with the others.
-                const USAGE: &str = "usage: /structure <name> [seed]   a file of data/structures, five blocks ahead of you";
+                const USAGE: &str = "usage: /structure <name> [seed]   a file of data/structures, five blocks ahead of you or as far as it needs";
                 let name = w.get(1).copied().unwrap_or("");
                 let seed = w.get(2).map(|s| s.parse::<u64>());
                 // (letters, digits, _ and - only: no path out of the folder; and none of Windows' device names,
@@ -1665,23 +1665,6 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 if world.frame_at(feet) == engine::world::INERTIAL {
                     return "there is no body under you out here: /structure works on Terra and Luna".into();
                 }
-                let mut foot = world.block_at(feet + self.clients[i].phys.fwd * 5.0);
-                let solid = |b: Block| Shape::one(b).fits(world) && BLOCKS.solid(world.block(b));
-                let mut found = false;
-                for _ in 0..24 {
-                    let below = Block { pos: foot.pos - glam::IVec3::Z, ..foot };
-                    if solid(foot) {
-                        foot.pos.z += 1;
-                    } else if !solid(below) && Shape::one(below).fits(world) {
-                        foot.pos.z -= 1;
-                    } else {
-                        found = true;
-                        break;
-                    }
-                }
-                if !found {
-                    return "no ground within 24 blocks of the point five ahead of you: stand nearer the ground".into();
-                }
                 // every edit is an effect and a remesh on each player's frame thread: a structure of more than
                 // this many blocks is the world generator's to place, not a command's
                 const MOST: usize = 4096;
@@ -1689,14 +1672,36 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 if cells.len() > MOST {
                     return format!("{name} is {} blocks: /structure places {MOST} at most", cells.len());
                 }
+                let solid = |b: Block| Shape::one(b).fits(world) && BLOCKS.solid(world.block(b));
+                // the first air over the ground `far` metres ahead
+                let ground = |far: f64| {
+                    let mut foot = world.block_at(feet + self.clients[i].phys.fwd * far);
+                    for _ in 0..24 {
+                        let below = Block { pos: foot.pos - glam::IVec3::Z, ..foot };
+                        if solid(foot) {
+                            foot.pos.z += 1;
+                        } else if !solid(below) && Shape::one(below).fits(world) {
+                            foot.pos.z -= 1;
+                        } else {
+                            return Some(foot);
+                        }
+                    }
+                    None
+                };
                 // where the players are, gathered once (not once a block)
                 let held: std::collections::HashSet<Block> = self.clients.iter().filter(|c| !c.spectator).flat_map(|c| phys::cells(world, c.phys.pos)).collect();
                 // x along j, z along i, y up the layers: as `structure=` stands one and the Studio shows it
-                let put: Vec<(Block, u16)> = cells
-                    .into_iter()
-                    .map(|(d, id)| (Block { pos: foot.pos + glam::IVec3::new(d[2], d[0], d[1]), ..foot }, id))
-                    .filter(|(b, id)| Shape::one(*b).fits(world) && !(BLOCKS.solid(*id) && held.contains(b)))
-                    .collect();
+                let on = |foot: Block, d: [i32; 3]| Block { pos: foot.pos + glam::IVec3::new(d[2], d[0], d[1]), ..foot };
+                // (it lies along the grid, whichever way they look: where a wall or a floor of it would be in somebody, further ahead)
+                let clear = |foot: &Block| !cells.iter().any(|(d, id)| BLOCKS.solid(*id) && held.contains(&on(*foot, *d)));
+                let Some(near) = ground(5.0) else {
+                    return "no ground within 24 blocks of the point five ahead of you: stand nearer the ground".into();
+                };
+                let foot = std::iter::once(near).chain((6..=5 + engine::ship::LONGEST).filter_map(|m| ground(m as f64))).find(clear);
+                let Some(foot) = foot else {
+                    return format!("no room for {name} ahead of you: look another way, or step back from the others");
+                };
+                let put: Vec<(Block, u16)> = cells.into_iter().map(|(d, id)| (on(foot, d), id)).filter(|(b, _)| Shape::one(*b).fits(world)).collect();
                 let by = Some(self.clients[i].player.id);
                 for &(b, id) in &put {
                     let was = self.world.block(b);
@@ -1704,7 +1709,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     changed.push((b, id));
                     self.events.push(Event::Edit { at: b, was, now: id, by });
                 }
-                format!("placed {name}: {} blocks, five ahead of you at face {} {} {}, layer {}", put.len(), foot.face, foot.pos.x, foot.pos.y, foot.pos.z)
+                format!("placed {name}: {} blocks, ahead of you at face {} {} {}, layer {}", put.len(), foot.face, foot.pos.x, foot.pos.y, foot.pos.z)
             }
             // a look (ADR 0212): any mode, alive or dead
             Some("look") => {

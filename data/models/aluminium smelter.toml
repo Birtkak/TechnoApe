@@ -982,4 +982,4 @@ at = [4.00, 29.25, 29.50]
 name = "working"
 effects = [{ effect = "smoke", point = "roof" }]
 light = { point = "melt", colour = "lamp", strength = 0.8 }
-sound = "dynamo.hum"
+sound = "arc.crackle"

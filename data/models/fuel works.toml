@@ -338,6 +338,7 @@ key = [
 name = "working"
 clip = "turn"
 effects = [{ effect = "steam wisp", point = "work 1" }]
+sound = "vat.bubble"
 
 [[point]]
 name = "work 1"

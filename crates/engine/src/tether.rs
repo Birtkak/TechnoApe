@@ -362,7 +362,20 @@ mod tests {
         let sum: f64 = (0..n).map(|k| t.radius + (k as f64 + 0.5) * h).map(|r| (t.gm / (r * r) - t.out * r) * h).sum();
         assert!((sum - t.climb).abs() < 1.0, "{sum} {}", t.climb);
         let all: u32 = bills.iter().map(|b| b[0].1).sum();
-        assert!((3000..12_000).contains(&all), "{all} spools in all");
+        assert!((2000..12_000).contains(&all), "{all} spools in all");
+    }
+
+    /// On a new world's Terra, twice as wide as the one it was planned on, all five stages take the 43,000 steel ingots of the plan (it had
+    /// become 99,000; the developer, 2026-12-25).
+    #[test]
+    fn the_whole_ribbon_takes_the_steel_of_the_plan() {
+        let w = World::new(12_288, 3328, 1);
+        let t = Tether::of(&w, 0).unwrap();
+        let spools: Vec<u32> = (0..RULES.stages.len()).map(|k| RULES.bill(&t, k)[0].1).collect();
+        let steel = crate::recipes::RECIPES.works.iter().find(|k| k.out.0 == RULES.spool).unwrap().input.1 as u32;
+        let all = spools.iter().sum::<u32>() * steel;
+        println!("a new world's Terra: {spools:?} spools, {all} steel ingots");
+        assert!((42_000..44_000).contains(&all), "{all} ingots: {spools:?}");
     }
 
     /// Luna can hold one over the middle of her near side, on far less ribbon a kg carried; no body that hardly turns can.

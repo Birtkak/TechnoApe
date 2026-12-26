@@ -170,7 +170,7 @@ impl Server {
             return Err(Not::new("Too little fuel", Self::short(&s.craft, need)));
         }
         let say = if creative || self.host_fuel(h.body, kind) >= 1.0 { "It carries you wherever it goes." } else { "No fuel for this ship there." };
-        Ok(Plan { to: Some(Goal::host(h.body).code()), landing: false, short: minutes(far + ship::hop(kind) + 25.0), say: say.into() })
+        Ok(Plan { to: Some(Goal::host(h.body).code()), landing: false, back: true, short: minutes(far + ship::hop(kind) + 25.0), say: say.into() })
     }
 
     /// The pilot, client i, of ship k picks the huge ship of goal number `n`; what the pilot is told.
@@ -190,11 +190,11 @@ impl Server {
         all.map(|h| {
             let to = Goal::host(h.body).code();
             if s.aboard.is_some_and(|a| a.host == h.body) {
-                return ship::Way { to, can: ship::Can::Here, short: "You are docked here".into(), say: "Jump casts off.".into() };
+                return ship::Way { to, can: ship::Can::Here, back: true, short: "You are docked here".into(), say: "Jump casts off.".into() };
             }
             match self.to_host(s, h, creative, b) {
-                Ok(p) => ship::Way { to, can: ship::Can::Go, short: p.short, say: p.say },
-                Err(n) => ship::Way { to, can: ship::Can::No, short: n.short, say: n.say },
+                Ok(p) => ship::Way { to, can: ship::Can::Go, back: p.back, short: p.short, say: p.say },
+                Err(n) => ship::Way { to, can: ship::Can::No, back: true, short: n.short, say: n.say },
             }
         }).collect()
     }
