@@ -81,11 +81,12 @@ const DIRS: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3:
 /// a second (its heave is about 13 rad/s on Terra) and iron sinks at about 2 m/s.
 const LIQUID_DRAG: f64 = 8.0;
 /// More loose stacks than this in the 3 m cube round one and it is of a crowd (`Bodies::crowd`, ADR 0474): it is poured
-/// (`Bodies::pour`), not solved. Over a death's 36, so what a player lets go tumbles as ever.
+/// (`Bodies::pour`), not solved, however little they touch each other (`PACK`).
 pub const CROWD: usize = 48;
 /// Nor does the solver take an island whose stacks touch each other at more points than this: they lie in each other
-/// (some 18 at one point do), and it is poured that step. A tick of them solved is some 50 ms in the test build.
-const PACK: usize = 1_700;
+/// (some 18 at one point do), and it is poured that step. A tick of them solved is some 9 ms in the test build: a dozen
+/// mixed stacks tumble, a full pack let go at a death is poured (at 1,700 it took the whole tick, for a second).
+const PACK: usize = 400;
 /// A poured stack rests in a third of a cell a side (about 33 cm); this many fit in one.
 const THIRD_HOLDS: u32 = 4;
 /// How far over a build's reach its heap of stacks may go, m.
