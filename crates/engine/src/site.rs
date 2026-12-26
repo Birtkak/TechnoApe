@@ -36,6 +36,8 @@ pub enum Told {
     Aim(Option<(u16, [f64; 3])>),
     /// What the way to the place asked about takes, or why the ship cannot go there.
     Way([f64; 3], crate::ship::Way),
+    /// The ground round the place asked about, on the world the ship is on its way to, is scanned: its ores are among the findings.
+    Scanned([f64; 3]),
 }
 
 /// A look round a place on body `body` for ground even enough for a hull.

@@ -1143,6 +1143,16 @@ The developer: the screen with the sides of your balloon or spacecraft "is super
 - No arrows under main engines or side thrusters: the picture shows them.
 Open: a craft that cannot fly yet stays blocks in the grid, so its list has no picture.
 
+### [draft] A landing is got ready on the way there (2026-12-26)
+The developer: "We still dont really have anything to do during spaceflights untill i guess u got a whole arkship"; of six ideas they chose this one (with two others, elsewhere) for any ship.
+- **No screen of its own**: the map's Travel view, which opens on the world ahead while a ship is between two worlds. Its ground can be clicked there though it is not charted.
+- **The scan** (`server::ahead`, `[scan]` in `data/voyage.toml`): the place shown on the map for 6 s; ores of 50 blocks and more within 400 m (at most half the world's radius) are found
+  as a telescope finds them, and that ground is charted. The numbers are Claude's.
+- **The landing spot** can be picked and changed until the ship arrives. Early on its way in is bent to come in over it; later the ship goes round to it once it is there, so it never jumps.
+- **The base** (`client::lay`) is an ordinary blueprint, laid out as ordinary ghosts, only where the ship has scanned (`Server::may_lay`) and not under the ship. The map paints ghosts blue, those of robots too.
+- Left out: a whole base out of nothing for who keeps no blueprints (the window then shows single blocks).
+- Formats: `site::Told::Scanned` on the wire, nothing saved: what was scanned is forgotten with the trip, its finds and ghosts stay.
+
 ### Before lift-off only what is wrong is written (ADR 0730, 2026-12-26)
 The developer, of the screen at the helm with the picture above: "Better but still a lot of text and clutter". So:
 - **The list** (`client::liftoff`) is one word, READY or NOT READY, the key that lifts off, and under it only what is not all right, what keeps the ship down first. The server

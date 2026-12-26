@@ -765,6 +765,13 @@ pub struct State {
     /// The place picked for the ship flown to land, and the one it flies to: the body, and the way there from its middle (`site`).
     pub site: Option<crate::site::Site>,
     pub aim: Option<(usize, DVec3)>,
+    /// The place the ship scans on the world ahead and since when, and those it has scanned on this trip (`site`).
+    pub scan: Option<([f64; 3], std::time::Instant)>,
+    pub scan_asked: Option<std::time::Instant>,
+    pub scanned: Vec<(usize, DVec3)>,
+    /// One being laid out from the map, and what is laid out (`lay`).
+    pub(crate) lay: Option<crate::lay::Lay>,
+    pub tints: crate::lay::Tints,
     pub clicked: Option<((f32, f32), std::time::Instant)>,
     /// What the server's prospecting drills found (ADR 0475), and the only ore shown (`ore`; None: all).
     pub findings: Vec<Finding>,
@@ -861,6 +868,11 @@ impl State {
             picked: None,
             site: None,
             aim: None,
+            scan: None,
+            scan_asked: None,
+            scanned: Vec::new(),
+            lay: None,
+            tints: Default::default(),
             clicked: None,
             places: Vec::new(),
             findings: Vec::new(),
@@ -1054,7 +1066,7 @@ impl State {
             let season = if b == 0 { engine::sky::season_at(up, w.time, w.sky.year) } else { (0.0, 0.0) };
             self.sharp.look(b, body, v, self.zeros[b], window, season);
             let from = self.sharp_at;
-            self.sharp.send(crate::sharp::A_FRAME, &self.cuts, |at, d| write(from + at, d));
+            self.sharp.send(crate::sharp::A_FRAME, &self.cuts, &self.tints, |at, d| write(from + at, d));
             // (from the coarse map's pixels to single ones as the blocks come in)
             let px = f32::from_bits(head[PIXEL]);
             head[PIXEL] = (px + (1.0 - px) * self.flat as f32).to_bits();
@@ -1114,6 +1126,17 @@ impl State {
         }
         self.dirty.1 = false;
         Ok(())
+    }
+    /// Cell `b` is laid out to become `m`, or no longer.
+    pub fn laid(&mut self, b: Block, m: Option<u16>) {
+        let k = self.tints.set(b, m);
+        self.sharp.recolour(k);
+    }
+    /// The one in hand covers these columns.
+    pub fn tint(&mut self, new: std::collections::BTreeMap<Column, [f32; 3]>) {
+        for k in self.tints.hold(new) {
+            self.sharp.recolour(k);
+        }
     }
     /// Cell `b` was edited (or its edit undone): its column is worked out again (`refresh`).
     pub fn touch(&mut self, b: Block) {

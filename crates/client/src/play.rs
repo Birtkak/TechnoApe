@@ -2049,6 +2049,7 @@ impl App {
                     self.inv_tap(false, true);
                 }
             }
+            "esc" if self.menu == Some(Menu::Prints) && self.lay_choosing() => self.lay_back(None),
             "esc" => self.set_menu(match self.menu {
                 None => Some(Menu::Pause),
                 Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Overlays) | Some(Menu::Screen) | Some(Menu::Sign) => None,

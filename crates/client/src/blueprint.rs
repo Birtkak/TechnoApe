@@ -235,6 +235,11 @@ impl Prints {
         }
     }
 
+    /// None kept yet: the window shows every block there is.
+    pub(crate) fn or_blocks(&mut self) {
+        self.ui.blocks |= self.lib.items.is_empty() && self.last.is_none();
+    }
+
     pub(crate) fn load(file: String) -> Prints {
         let (lib, odd) = Library::read(&std::fs::read_to_string(&file).unwrap_or_default());
         Prints { file, lib, odd, ..Default::default() }
@@ -465,6 +470,7 @@ impl App {
     pub(crate) fn print_act(&mut self, a: &str) -> bool {
         if a == "prints" {
             match self.menu {
+                Some(Menu::Prints) if self.lay_choosing() => self.lay_back(None),
                 Some(Menu::Prints) => self.set_menu(None),
                 None if self.home() != Menu::Title && self.dead.is_none() => self.prints_open(),
                 _ => {}
@@ -1140,7 +1146,7 @@ fn picture(p: &mut Paint, f: &Facts, at: [f32; 4]) {
 }
 
 impl App {
-    fn prints_open(&mut self) {
+    pub(crate) fn prints_open(&mut self) {
         (self.blue.hand, self.blue.select) = (None, None);
         self.search_on = false;
         let u = &mut self.blue.ui;
@@ -1157,9 +1163,17 @@ impl App {
     /// Enter in the window's search or a name.
     pub(crate) fn prints_enter(&mut self) {
         if let Some(m) = Some(all_blocks(&self.blue.ui.find)).filter(|_| self.blue.ui.blocks).and_then(|v| v.first().copied()) {
-            self.set_menu(None);
-            self.take_print(Blueprint::one(m), false);
+            self.prints_out(Blueprint::one(m));
         }
+    }
+
+    /// `p` taken out of the window: into the hand, or over the map it was opened from.
+    fn prints_out(&mut self, p: Blueprint) {
+        if self.lay_choosing() {
+            return self.lay_back(Some(p));
+        }
+        self.set_menu(None);
+        self.take_print(p, false);
     }
 
     pub(crate) fn prints_click(&mut self) {
@@ -1170,6 +1184,7 @@ impl App {
         self.blue.ui.name = None;
         let Some(d) = hit else { return };
         self.audio.play("ui.pick", None, 1.0, 1.0, false);
+        let laying = self.lay_choosing();
         let pr = &mut self.blue;
         let sure = std::mem::take(&mut pr.ui.sure);
         let moving = std::mem::take(&mut pr.ui.moving);
@@ -1177,13 +1192,14 @@ impl App {
         match d {
             Do::Tab(b) => (pr.ui.blocks, pr.ui.scroll, self.search_on) = (b, 0, b),
             Do::Find => self.search_on = true,
+            // (there is nothing to pick corners on)
+            Do::Tool(_) if laying => self.blue.ui.note = "Not on the map".into(),
             Do::Tool(t) => {
                 self.set_menu(None);
                 self.act(&format!("bp:{t}"));
             }
             Do::Ghost(m) => {
-                self.set_menu(None);
-                self.take_print(Blueprint::one(m), false);
+                self.prints_out(Blueprint::one(m));
             }
             Do::Row(s) => match (s, pr.ui.sel) {
                 (Sel::Item(k), Some(from)) if moving && matches!(pr.lib.items.get(k), Some(Item::Book(_))) => pr.move_to(from, Some(k)),
@@ -1259,8 +1275,7 @@ impl App {
 
     fn prints_take(&mut self, s: Sel) {
         let Some(p) = self.blue.print(s).cloned() else { return };
-        self.set_menu(None);
-        self.take_print(p, false);
+        self.prints_out(p);
         if let (Sel::Page(k, j), Some(h)) = (s, self.blue.hand.as_mut()) {
             h.page = Some((k, j));
         }

@@ -119,6 +119,7 @@ mod water;
 mod ui_fit;
 mod places;
 mod voyage;
+mod lay;
 mod ways;
 mod weather;
 
@@ -381,6 +382,8 @@ impl ApplicationHandler for App {
                             c if Bind::Key(c).name() != "?" => self.bind_to(Some(Bind::Key(c))),
                             _ => {}
                         }
+                    } else if state == ElementState::Pressed && !repeat && self.lay_key(code, letter) {
+                        // (a blueprint in hand over the map: turned, taken back, put away)
                     } else if state == ElementState::Pressed {
                         // the menus take Esc, the arrows and Enter; the numbers, a report and the playtest menu by their own keys too
                         let bound = |a: settings::Act| !repeat && self.settings.acts_of(Bind::Key(code)).any(|b| b == a);

@@ -9,6 +9,7 @@ use engine::landing::Spot;
 use engine::net::ToServer;
 use engine::ship::{Can, Way};
 use engine::site::{self, Search, Told};
+use engine::voyage::VOYAGE;
 use glam::DVec3;
 use std::time::{Duration, Instant};
 
@@ -53,7 +54,69 @@ fn says(found: Option<Spot>, known: bool) -> Line {
 impl App {
     /// Whether the ship flown can land on body `b` at a place picked for it.
     fn site_can(&self, b: usize) -> bool {
-        self.helm.is_some_and(|h| h.bag.is_none() && !h.orbit) && self.world.bodies.get(b).is_some_and(|b| !b.gas)
+        // (one too big to land may scan the world ahead all the same)
+        self.helm.is_some_and(|h| h.bag.is_none() && (!h.orbit || self.world_ahead() == Some(b))) && self.world.bodies.get(b).is_some_and(|b| !b.gas)
+    }
+
+    /// The world ahead of the ship flown, while it is between two.
+    pub(crate) fn world_ahead(&self) -> Option<usize> {
+        self.helm.filter(|h| h.bag.is_none())?;
+        let v = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3)?;
+        engine::ship::Goal::of(v.0).body().map(|b| b as usize).filter(|b| *b < self.world.bodies.len())
+    }
+
+    /// Whether the ground at `dir` of body `b` was scanned on this trip.
+    fn site_scanned(&self, b: usize, dir: DVec3) -> bool {
+        let r = self.world.bodies[b].radius;
+        let near = VOYAGE.scan.reach(r) * 0.8 / r;
+        self.globe.scanned.iter().any(|s| s.0 == b && s.1.angle_between(dir) < near)
+    }
+
+    /// Where the ship comes down on body `b`, and how far it stands out from there: the place picked, else the one it flies to.
+    pub(crate) fn site_land(&self, b: usize) -> Option<(DVec3, f64)> {
+        let g = &self.globe;
+        let ship = || self.helm.and_then(|h| self.world.rigid.get(h.body)).map_or(0.0, |b| site::reach(b.dims));
+        g.aim.filter(|a| a.0 == b).map(|a| (a.1, ship())).or_else(|| g.site.as_ref().filter(|s| s.body == b).map(|s| (s.dir(), s.reach)))
+    }
+
+    /// The scan of the place shown on the world ahead: asked for each second till it is done.
+    fn site_scan(&mut self) {
+        let Some(b) = self.world_ahead() else {
+            if self.globe.scan.take().is_some() || self.voyage.is_none() {
+                self.globe.scanned.clear();
+            }
+            return;
+        };
+        let g = &self.globe;
+        let dir = match &g.site {
+            Some(s) if s.body == b => s.dir,
+            _ => match g.aim.filter(|a| a.0 == b) {
+                Some(a) => a.1,
+                None => return,
+            },
+        };
+        if self.site_scanned(b, dir) {
+            return;
+        }
+        let new = self.globe.scan.is_none_or(|s| s.0 != dir.to_array());
+        if new {
+            self.globe.scan = Some((dir.to_array(), Instant::now()));
+        }
+        if new || self.globe.scan_asked.is_none_or(|t| t.elapsed().as_secs_f64() > 1.0) {
+            self.globe.scan_asked = Some(Instant::now());
+            self.link.send(ToServer::Land { body: b as u16, dir: dir.to_array(), go: false });
+        }
+    }
+
+    /// The ores found round `dir` on body `b`, in a line.
+    fn site_ores(&self, b: usize, dir: DVec3) -> Line {
+        let body = &self.world.bodies[b];
+        let near = |f: &&engine::survey::Finding| f.at.body as usize == b && (self.world.block_centre(f.at) - body.centre).angle_between(dir) * body.radius < VOYAGE.scan.reach(body.radius);
+        let all: std::collections::BTreeSet<&str> = self.globe.findings.iter().filter(near).flat_map(|f| f.ores.iter().map(|o| o.gives.as_str())).filter(|s| !s.is_empty()).collect();
+        if all.is_empty() {
+            return line(Sign::Spot, "No big ores here", GREY);
+        }
+        line(Sign::Spot, all.into_iter().collect::<Vec<_>>().join(", "), hud::CYAN)
     }
 
     /// The place at `dir` from body `b`'s middle picked for the ship flown to land; false where it cannot.
@@ -81,6 +144,17 @@ impl App {
                     self.site_away();
                 }
             }
+            Told::Scanned(dir) => {
+                let (Some(b), Some(d)) = (self.world_ahead(), DVec3::from_array(dir).try_normalize()) else { return };
+                self.globe.scanned.push((b, d));
+                self.globe.scan = None;
+                // (seen from here, it is on the player's map)
+                let (zero, rho) = (self.globe.zeros[b], VOYAGE.scan.reach(self.world.bodies[b].radius) / self.world.bodies[b].radius);
+                if self.globe.seen[b].as_mut().is_some_and(|s| s.mark(d, zero, rho)) {
+                    self.globe.dirty = (true, true);
+                }
+                self.audio.play("ui.ping", None, 0.7, 1.2, false);
+            }
             Told::Way(dir, way) => {
                 if let Some(s) = self.globe.site.as_mut().filter(|s| s.dir.to_array() == dir && s.body == way.to as usize) {
                     s.way = Some(way);
@@ -93,7 +167,8 @@ impl App {
     fn site_away(&mut self) {
         if self.globe.site.as_ref().is_some_and(|s| s.sent) {
             self.globe.site = None;
-            if matches!(self.menu, Some(Menu::Globe)) {
+            // (on the way there the base is next)
+            if matches!(self.menu, Some(Menu::Globe)) && self.world_ahead().is_none() {
                 self.set_menu(None);
             }
         }
@@ -109,13 +184,18 @@ impl App {
         if helm.is_some_and(|h| h.landing) {
             self.site_away();
         }
-        let shown = matches!(self.menu, Some(Menu::Globe)) && self.globe.picked == Some(Pick::Site);
+        // (or its blueprint is being chosen)
+        let shown = matches!(self.menu, Some(Menu::Globe)) && self.globe.picked == Some(Pick::Site) || self.lay_choosing();
+        if shown {
+            self.site_scan();
+        }
+        let ahead = self.world_ahead();
         let Some(s) = self.globe.site.as_mut() else { return };
         if helm.is_none() || !shown {
             self.globe.site = None;
             return;
         }
-        if s.asked.is_none_or(|t| t.elapsed().as_secs_f64() > 1.0) {
+        if ahead != Some(s.body) && s.asked.is_none_or(|t| t.elapsed().as_secs_f64() > 1.0) {
             s.asked = Some(Instant::now());
             self.link.send(ToServer::Land { body: s.body as u16, dir: s.dir.to_array(), go: false });
         }
@@ -136,14 +216,17 @@ impl App {
         Some(says(s.search.found().map(|f| f.1), self.world.loaded(s.body)))
     }
 
-    /// Whether the ship flown can be sent to a place on body `b` now: not between two worlds.
+    /// Whether the ship flown can be sent to a place on body `b` now: between two worlds only on the one ahead.
     pub(crate) fn site_key(&self, b: usize) -> bool {
-        self.site_can(b) && self.helm.is_some_and(|h| h.eta <= 0.0)
+        self.site_can(b) && self.helm.is_some_and(|h| !h.orbit && (h.eta <= 0.0 || self.world_ahead() == Some(b)))
     }
 
     /// The card's words and key about the way to the place picked, or the one the ship flies to.
     pub(crate) fn site_way(&self) -> (Vec<Line>, Vec<(Act, String)>) {
         let busy = self.globe_busy();
+        if let Some((b, rel)) = self.site_spot().filter(|s| self.world_ahead() == Some(s.0)) {
+            return self.site_ahead(b, rel.normalize());
+        }
         if self.site_bound() {
             // (between two worlds, or on its hop, there is no turning back)
             let stop = if busy.is_none() { vec![(Act::Stop, "Call it off".into())] } else { Vec::new() };
@@ -154,6 +237,21 @@ impl App {
             (None, None) => (vec![line(Sign::Time, "...", GREY)], Vec::new()),
             (None, Some(w)) => (places::trip(w), if w.can == Can::Go { vec![(Act::Land, "Land here".into())] } else { Vec::new() }),
         }
+    }
+
+    /// The same for a place on the world ahead: its scan, its ores, and what can be got ready there.
+    fn site_ahead(&self, b: usize, dir: DVec3) -> (Vec<Line>, Vec<(Act, String)>) {
+        let bound = self.site_bound();
+        let mut lines = if bound { vec![line(Sign::Do, "Your ship lands here", hud::CYAN)] } else { Vec::new() };
+        let mut acts = if !bound && self.site_key(b) { vec![(Act::Land, "Land here".into())] } else { Vec::new() };
+        if self.site_scanned(b, dir) {
+            lines.push(self.site_ores(b, dir));
+            acts.push((Act::Lay, "Lay out a base".into()));
+        } else {
+            let k = self.globe.scan.map_or(0.0, |s| s.1.elapsed().as_secs_f64() / VOYAGE.scan.scan_s);
+            lines.push(line(Sign::Time, format!("Scanning {:.0} %", (k * 100.0).clamp(0.0, 99.0)), GREY));
+        }
+        (lines, acts)
     }
 
     /// The ship flown sent to the thing picked: the place itself, or a waypoint, a ship or home, which then is the place. The map closes once it is under way.
@@ -180,6 +278,18 @@ impl App {
         let ship = self.helm.and_then(|h| self.world.rigid.get(h.body)).map_or(0.0, |b| site::reach(b.dims));
         let aim = g.aim.map(|(b, d)| (b, d, ship, hud::CYAN));
         let new = g.site.as_ref().map(|s| (s.body, s.dir(), s.reach, self.site_line().map_or(GREY, |l| l.ink)));
+        // (the scan: a ring that closes in on its place)
+        if let Some((d, t)) = g.scan.filter(|_| self.world_ahead() == Some(g.body)) {
+            let body = &self.world.bodies[g.body];
+            let k = 1.0 - (t.elapsed().as_secs_f64() / VOYAGE.scan.scan_s).fract();
+            let (d, r) = (DVec3::from_array(d), VOYAGE.scan.reach(body.radius) * k / body.radius);
+            let (e, f) = d.any_orthonormal_pair();
+            for a in (0..48).map(|a| a as f64 * std::f64::consts::TAU / 48.0) {
+                if let Some((x, y)) = at((d + (e * a.cos() + f * a.sin()) * r).normalize() * body.radius) {
+                    p.rect(x - 1.0, y - 1.0, 3.0, 3.0, [hud::CYAN[0], hud::CYAN[1], hud::CYAN[2], 0.9], 0);
+                }
+            }
+        }
         for (_, dir, reach, c) in [aim, new].into_iter().flatten().filter(|s| s.0 == g.body) {
             let body = &self.world.bodies[g.body];
             let Some((x, y)) = at(body.stand_point(dir) - body.centre) else { continue };

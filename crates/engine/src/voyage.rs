@@ -32,17 +32,33 @@ pub struct Sight {
 
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
+pub struct Scan {
+    pub scan_s: f64,
+    pub reach_m: f64,
+    pub blocks: f64,
+}
+
+impl Scan {
+    /// How far round its place a scan sees on a world of `radius`, m: of a small one no more than a piece.
+    pub fn reach(&self, radius: f64) -> f64 {
+        self.reach_m.min(0.5 * radius)
+    }
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct Voyage {
     pub pods: Pods,
     pub garden: Garden,
     pub telescope: Sight,
+    pub scan: Scan,
 }
 
 impl Voyage {
     pub fn parse(text: &str) -> Result<Voyage, String> {
         let v: Voyage = toml::from_str(text).map_err(|e| format!("data/voyage.toml: {e}"))?;
         let (p, t) = (&v.pods, &v.telescope);
-        if [p.trip_s, p.ramp_s, p.wake_s, v.garden.faster, t.find_s, t.near_blocks].iter().any(|x| !x.is_finite() || *x <= 0.0) {
+        if [p.trip_s, p.ramp_s, p.wake_s, v.garden.faster, t.find_s, t.near_blocks, v.scan.scan_s, v.scan.reach_m, v.scan.blocks].iter().any(|x| !x.is_finite() || *x <= 0.0) {
             return Err("data/voyage.toml: every number is above 0".into());
         }
         if !(1.0..=1000.0).contains(&p.most) || !(t.far_blocks.is_finite() && t.far_blocks >= t.near_blocks) {

@@ -625,7 +625,8 @@ impl Server {
     }
 
     fn stamp(&mut self, i: usize, to: Block, turn: u8, flip: bool, lift: i32, force: bool) {
-        if !self.may_plan(i, to, blueprint::REACH + 8.0) || lift.unsigned_abs() > blueprint::LIFT as u32 {
+        // (or on the world ahead of the ship it flies, where it was scanned: `ahead`)
+        if !self.may_plan(i, to, blueprint::REACH + 8.0) && !self.may_lay(i, to) || lift.unsigned_abs() > blueprint::LIFT as u32 {
             return;
         }
         let id = self.clients[i].player.id;
@@ -695,6 +696,13 @@ impl Server {
             chests.extend(self.chests_for(*b).into_iter().map(key));
         }
         for s in chests.iter().filter_map(|k| self.chests.get(k)).flatten().flatten() {
+            if let Some(n) = need.get_mut(&s.item) {
+                *n = n.saturating_sub(s.n as u32);
+            }
+        }
+        // (and what lies in the ship it flies comes along)
+        let hold = self.ships.iter().filter(|s| s.pilot == Some(self.clients[i].player.id)).flat_map(|s| &s.chests);
+        for s in hold.flat_map(|c| &c.1).flatten() {
             if let Some(n) = need.get_mut(&s.item) {
                 *n = n.saturating_sub(s.n as u32);
             }
