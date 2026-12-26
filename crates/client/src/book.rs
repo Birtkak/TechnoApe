@@ -435,16 +435,11 @@ fn made(item: u16) -> bool {
 /// Where `item` is made, for the goal card of an age: "By hand", "At a workbench", or in the coolest fire or the machine that does it. In
 /// Terra's first two ages a fire that burns, as the electric ones come later; past them the coolest, as nothing burns on a world without air.
 fn station(item: u16, age: &str) -> Option<String> {
-    station_in(way_card(item)?, ["steam", "electric"].contains(&age))
+    station_of(way_card(item)?, ["steam", "electric"].contains(&age))
 }
 
-/// Where a recipe is made, in words.
-pub(crate) fn station_of(card: Card) -> Option<String> {
-    station_in(card, false)
-}
-
-/// `station_of`, with `fire` one that burns before an electric one.
-fn station_in(card: Card, fire: bool) -> Option<String> {
+/// Where a recipe is made, in words: the coolest station that does it, with `fire` one that burns before an electric one.
+pub(crate) fn station_of(card: Card, fire: bool) -> Option<String> {
     use crate::inventory::{cat_of, catalysts, Cat};
     let cat = cat_of(card);
     let at = |i: &u16| {

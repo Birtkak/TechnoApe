@@ -9,6 +9,8 @@ use crate::inventory::{cap, Card};
 use engine::items::{Slot, Stack, ITEMS};
 use engine::notice::{Notice, Tone};
 use engine::recipes::RECIPES;
+use engine::world::World;
+use glam::DVec3;
 
 /// The most recipes pinned at once: one more takes the oldest down.
 pub(crate) const MOST: usize = 4;
@@ -131,9 +133,9 @@ fn height(all: &[(Pin, Vec<(u16, u32, u32)>)], names: bool) -> f32 {
 }
 
 /// The pinned recipes at the right edge from `y` down, ending over `foot`: each with its picture, how many, where it is made
-/// and what it takes, held of needed. By name where they all fit, else as pictures; what then still does not fit is left out.
+/// (`fire`: in one that burns before an electric one) and what it takes, held of needed. By name where they all fit, else as pictures; what then still does not fit is left out.
 /// Returns its rect, none with nothing pinned.
-pub(crate) fn draw(pins: &Pins, p: &mut hud::Paint, y: f32, foot: f32, held: &dyn Fn(u16) -> u32, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) -> Option<[f32; 4]> {
+pub(crate) fn draw(pins: &Pins, p: &mut hud::Paint, y: f32, foot: f32, fire: bool, held: &dyn Fn(u16) -> u32, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) -> Option<[f32; 4]> {
     let mut all: Vec<_> = pins.list.iter().map(|q| (*q, needs_of(q.card, q.left(), held))).collect();
     let names = height(&all, true) <= foot - y;
     while !names && !all.is_empty() && height(&all, false) > foot - y {
@@ -158,7 +160,7 @@ pub(crate) fn draw(pins: &Pins, p: &mut hud::Paint, y: f32, foot: f32, held: &dy
         let many = q.left() * n as u32;
         let title = if many > 1 { format!("{many} x {}", ITEMS.name(item)) } else { cap(ITEMS.name(item)) };
         p.text_px(x + 54.0, at, &fit(&title, cols(w - 62.0)), [1.0; 4], TEXT);
-        let place = station_of(q.card).unwrap_or_default();
+        let place = station_of(q.card, fire).unwrap_or_default();
         let (line, ink) = if ready { (format!("Ready. {place}"), DONE) } else { (place, DIM) };
         p.text_px(x + 54.0, at + LINE_H, &fit(&line, cols(w - 62.0)), ink, TEXT);
         at += 2.0 * LINE_H;
@@ -180,6 +182,12 @@ pub(crate) fn draw(pins: &Pins, p: &mut hud::Paint, y: f32, foot: f32, held: &dy
         at += if names { PAD } else { ROW_H + PAD };
     }
     Some([x, y, w, h])
+}
+
+/// Whether the air of the world at p feeds a fire (its share of oxygen; a room's or a cave's own air is not asked).
+fn fires_burn(w: &World, p: DVec3) -> bool {
+    let b = w.block_at(p).body as usize;
+    w.gases.get(b).copied().flatten().or_else(|| w.rows.get(b)?.gases).is_some_and(|g| g.mix[engine::gas::O2] >= engine::fire::MIN_O2)
 }
 
 /// Where the room for the pins ends: over the screen's foot, or over the hotbar and its bars on a screen too narrow for both.
@@ -234,7 +242,7 @@ impl App {
             return;
         }
         let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
-        draw(&self.pins, p, under, foot(p.w, p.h), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+        draw(&self.pins, p, under, foot(p.w, p.h), fires_burn(&self.world, self.me.pos), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
     }
 }
 
@@ -298,6 +306,19 @@ mod tests {
         assert_eq!(p.text(), "2 workbench\n4 no such thing\nworkbench\n");
     }
 
+    /// A work the campfire and the electric oven both do is made in the one that goes where you stand.
+    #[test]
+    fn a_pin_names_a_fire_where_there_is_air_and_the_oven_where_there_is_none() {
+        let mut w = World::new(256, 64, 1);
+        let p = w.bodies[0].stand_point(DVec3::Y);
+        let place = |w: &World| station_of(way_card(item("rubber")).unwrap(), fires_burn(w, p)).unwrap();
+        assert_eq!(place(&w), "In a campfire", "on Terra");
+        let mut g = w.rows[0].gases.unwrap();
+        g.mix[engine::gas::O2] = 0.002;
+        w.gases = vec![Some(g)];
+        assert_eq!(place(&w), "In an electric oven", "nothing burns there");
+    }
+
     /// The card at every window: on the screen, its text inside it, over its foot; by name with room, else in pictures.
     #[test]
     fn the_pins_stand_on_the_screen_at_every_size() {
@@ -311,7 +332,7 @@ mod tests {
             let mut q = hud::Paint::new(lw, lh);
             let (top, foot) = (260.0, foot(lw, lh));
             let mut pictures = 0;
-            let Some([x, y, w, h]) = draw(&p, &mut q, top, foot, &|_| 1234, &mut |_, _, _, _, _| pictures += 1) else {
+            let Some([x, y, w, h]) = draw(&p, &mut q, top, foot, true, &|_| 1234, &mut |_, _, _, _, _| pictures += 1) else {
                 assert!(foot - top < 100.0, "{lw}x{lh}: nothing shown with room");
                 continue;
             };
@@ -331,11 +352,11 @@ mod tests {
         p.press(way_card(item("workbench")).unwrap(), false);
         let tall = |held: u32| {
             let mut q = hud::Paint::new(1280.0, 720.0);
-            let r = draw(&p, &mut q, 260.0, 696.0, &|_| held, &mut |_, _, _, _, _| {}).unwrap();
+            let r = draw(&p, &mut q, 260.0, 696.0, true, &|_| held, &mut |_, _, _, _, _| {}).unwrap();
             (r[3], q.out.iter().filter(|g| g.glyph != 0 && g.colour == DONE).count())
         };
         assert_eq!(tall(0).1, 0);
         assert!(tall(99).1 > 0, "Ready is green");
-        assert!(draw(&Pins::default(), &mut hud::Paint::new(1280.0, 720.0), 260.0, 696.0, &|_| 0, &mut |_, _, _, _, _| {}).is_none());
+        assert!(draw(&Pins::default(), &mut hud::Paint::new(1280.0, 720.0), 260.0, 696.0, true, &|_| 0, &mut |_, _, _, _, _| {}).is_none());
     }
 }
