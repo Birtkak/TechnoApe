@@ -3177,6 +3177,7 @@ impl App {
 
     /// One of the food in hand eaten: told to the server, the food to the mouth and a few chews (bugs/2026-11-29_08-19-37).
     fn eat_once(&mut self) {
+        self.crumbs_start();
         self.link.send(ToServer::Eat);
         self.ate_at = self.start.elapsed().as_secs_f64();
         self.audio.play("eat", None, 1.0, 1.0, false);
@@ -3974,6 +3975,7 @@ impl App {
         self.creative_repeat(self.start.elapsed().as_secs_f64());
         self.scoop_repeat(self.start.elapsed().as_secs_f64());
         self.eat_repeat(self.start.elapsed().as_secs_f64());
+        self.crumbs(p, self.start.elapsed().as_secs_f64());
         // the guide's time and the hold of its key (ADR 0239)
         self.guide_update();
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {

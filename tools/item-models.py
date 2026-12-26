@@ -1917,6 +1917,79 @@ def boots(stuff):
     return draw
 
 
+# --- Mushrooms and what grows wild: drawn in number on the ground, so each is some twenty blocks and not carved a cube at a time.
+
+
+def tiers_of(k, x, z, layers, spin=0.0):
+    """Round flat pieces on one another: (height of its foot, its own height, half-width, painter from the middle)."""
+    for y, h, r, m in layers:
+        for a, b in ((2 * r, round(1.24 * r)), (round(1.24 * r), 2 * r)) if r >= 2 else ((2 * r, 2 * r),):
+            a, b = round(a), round(b)
+            # (its own middle: half a pixel off the grid when it is an odd number wide)
+            mx, mz = 16 - a // 2 + a / 2, 16 - b // 2 + b / 2
+            c = Carve(k).block((16 - a // 2, y, 16 - b // 2), (a, h, b), lambda p, q, t, m=m, mx=mx, mz=mz: m(p - mx, q, t - mz) if callable(m) else m)
+            c.soft = True
+            # (each a hair higher than the last: two tops in one plane flicker)
+            c.put((0, spin, 0), (mx, 0, mz), (x - mx, 0.017 * (len(k.boxes) % 11), z - mz))
+
+
+def toadstool(k):
+    """The red one with white warts: a ring on its stem, pale gills, a young one still a ball beside it."""
+    warts = noise(k.rnd.randrange(1 << 30))
+    red = lambda i: lambda x, y, z: ("white petal rich", 7) if warts(x / 1.1, y, z / 1.1) > 0.3 else ("mushroom cap rich", i)
+    pale = ("mushroom stem rich", 6)
+    tiers_of(k, 14, 15, ((0, 2, 2.5, ("mushroom stem rich", 5)), (2, 6, 1.5, pale), (5, 1, 3, ("mushroom stem rich", 7)), (7, 1, 5, ("mushroom stem rich", 4)), (8, 2, 6.5, red(3)), (10, 1, 5, red(4)), (11, 1, 3, red(5))), 12)
+    tiers_of(k, 23, 21, ((0, 3, 1, pale), (3, 2, 2.5, red(3)), (5, 1, 1.5, red(4))), 40)
+
+
+def chanterelle(k):
+    """Golden funnels, hollow, wavy at the rim, ribs running down the stem."""
+    gold = lambda i: lambda x, y, z: ("gold nugget rich", i - (int(math.degrees(math.atan2(z, x)) // 30) % 2))
+    for x, z, h, r, spin in ((12, 14, 3, 4.5, 10), (21, 18, 2, 4, 50), (14, 22, 1, 3, 30)):
+        tiers_of(k, x, z, ((0, h, 1, ("gold nugget rich", 3)), (h, 2, 2, gold(4)), (h + 2, 1, r - 1, gold(4)), (h + 3, 1, r, lambda a, y, b, r=r: ("ember rich", 4) if math.hypot(a, b) < r - 2 else ("gold nugget rich", 6 if math.hypot(a, b) > r - 1 else 5))), spin)
+
+
+def porcini(k):
+    """Fat pale stems under round brown caps, lighter at the rim."""
+    cap = lambda i, r: lambda x, y, z: ("bakelite rich", i + (math.hypot(x, z) > r - 1))
+    for x, z, h, r, spin in ((13.5, 15, 5, 6, 15), (23, 21, 3, 3.5, 60)):
+        w = 3 if r > 4 else 2
+        tiers_of(k, x, z, ((0, 2, w, ("fat rich", 5)), (2, h - 2, w - 0.5, ("fat rich", 6)), (h, 1, r - 1, ("straw rich", 6)), (h + 1, 2, r, cap(3, r)), (h + 3, 1, r - 1, cap(4, 99)), *(((h + 4, 1, r - 2.5, cap(5, 99)),) if r > 4 else ())), spin)
+
+
+def morel(k):
+    """Tall pointed caps pitted like a honeycomb on pale stems."""
+    comb = lambda x, y, z: ("bakelite rich", 1) if (int(y) + int(math.floor(x)) * 2 + int(math.floor(z)) * 3) % 4 == 0 else ("bakelite rich", 6 if (int(y) + int(math.floor(x + z))) % 2 else 5)
+    for x, z, h, spin in ((13, 15, 4, 20), (20.5, 19, 2, 55)):
+        tiers_of(k, x, z, ((0, 4, 1, ("fat rich", 6)), (3, 2, 2.5, comb), (5, h, 3, comb), (5 + h, 2, 2, comb), (7 + h, 2, 1, comb)), spin)
+
+
+def puffball(k):
+    """A big white ball, cracked on top, and a small one beside it."""
+    skin = noise(k.rnd.randrange(1 << 30))
+    white = lambda i: lambda x, y, z: ("deer pale rich", 4) if skin(x / 1.2, y, z / 1.2) > 0.42 else ("alumina rich", i)
+    tiers_of(k, 15, 15, ((0, 1, 4, ("deer pale rich", 4)), (1, 2, 6, white(4)), (3, 4, 7, white(5)), (7, 2, 6, white(6)), (9, 1, 4, white(7))), 20)
+    tiers_of(k, 26, 23, ((0, 1, 1.5, ("deer pale rich", 4)), (1, 3, 3, white(5)), (4, 1, 2, white(7))), 50)
+
+
+def wild_turnip(k):
+    """A turnip's purple shoulders out of the ground under a rosette of leaves."""
+    tiers_of(k, 16, 16, ((0, 1, 3, ("fat rich", 6)), (1, 1, 3.5, ("amethyst", 1)), (2, 2, 3.5, ("amethyst", 2)), (4, 1, 2.5, ("amethyst", 3))), 10)
+    for j in range(7):
+        frond(k, (16, 4.6, 16), 360 * j / 7 + k.rnd.uniform(-10, 10), 14 * k.rnd.uniform(0.85, 1.1), 62 if j % 2 else 44, 32, ("fern rich", 2 + j % 2), 5, ("fern rich", 5))
+
+
+def wild_pumpkin(k):
+    """A small ribbed pumpkin among its leaves, which stand on their own stalks."""
+    rib = lambda i: lambda x, y, z: ("carrot root rich", i - (int(math.degrees(math.atan2(z, x)) + 180) % 40 < 13))
+    tiers_of(k, 16, 16, ((0, 1, 4, rib(2)), (1, 2, 5, rib(4)), (3, 2, 5.5, rib(4)), (5, 1, 4, rib(5)), (6, 3, 1, ("shrub rich", 3))), 15)
+    for x, z, h, a in ((24.5, 13, 4, 15), (13, 7, 7, 40), (7, 18.5, 4, 70), (18.5, 25, 7, 100)):
+        Carve(k).block((x - 0.5, 0, z - 0.5), (1, h, 1), ("reed spring rich", 5)).put()
+        for w, d in ((9, 5), (5, 9)):
+            c = Carve(k).block((round(x - w / 2), h, round(z - d / 2)), (w, 1, d), lambda p, q, t, x=x, z=z: ("fern rich", 6 if abs(p - x) < 0.8 or abs(t - z) < 0.8 else 4))
+            c.put((8, a, -8), (x, h, z), (0, 0.02 * (w > 5), 0))
+
+
 # name: (what it is, how it is drawn, its width in the hand in metres; a find that lies on the ground at 32 px a metre: its cell's, as `item`)
 ORE = {
     "chalcopyrite": ([("yellow petal rich", 3), ("gold nugget rich", 5), ("yellow petal rich", 2)], ("stone", 1), ("gold nugget rich", 4), ("gold nugget rich", 7)),
@@ -2015,6 +2088,13 @@ MODELS = {
     "leather chestpiece": ("a leather jerkin laced in front, pads on its shoulders", top("leather"), "0.42"),
     "leather pants": ("leather trousers with patched knees and a buckle", trousers("leather"), "0.3"),
     "leather boots": ("a pair of laced leather boots with fur at the top", boots("leather"), "0.34"),
+    "mushroom": ("a red cap with white warts on a ringed stem, a young one beside it", toadstool, 0.5),
+    "chanterelle": ("three golden funnels", chanterelle, 0.75),
+    "porcini": ("two fat stems under round brown caps", porcini, 0.7),
+    "morel": ("two pointed caps pitted like honeycomb", morel, 0.75),
+    "puffball": ("a big white ball and a small one", puffball, 0.6),
+    "wild turnip": ("purple shoulders out of the ground under a rosette of leaves", wild_turnip, 1),
+    "wild pumpkin": ("a small ribbed pumpkin among leaves on stalks", wild_pumpkin, 1),
     "raw fish": ("a green-backed fish on its side", catch(False), "0.32"),
     "cooked fish": ("a fish on its side, browned, with grill marks", catch(True), "0.32"),
     "hide": ("a hide laid out, four legs and a neck, a pale stripe down its back", pelt, "0.42"),

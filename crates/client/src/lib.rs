@@ -43,6 +43,7 @@ mod robots;
 mod blueprint;
 mod rocks;
 mod cranes;
+mod crumbs;
 mod cutter;
 mod grapple;
 mod globe_ui;
@@ -1398,6 +1399,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         core: ((engine::vitals::CORE * 10.0) as i16, None),
         rad: (0.0, 0.0, None, Instant::now()),
         ate_at: f64::NEG_INFINITY,
+        bitten: None,
         dead: None,
         water: water::WaterMesh::default(),
         falls: Default::default(),

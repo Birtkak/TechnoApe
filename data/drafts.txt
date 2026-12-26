@@ -2401,3 +2401,13 @@ data/models/blueberries.png
 data/models/cranberries.png
 data/models/strawberries.png
 data/models/prickly pears.png
+data/models/chanterelle.png
+data/models/porcini.png
+data/models/morel.png
+data/models/puffball.png
+data/effects.toml#crumbs red
+data/effects.toml#crumbs orange
+data/effects.toml#crumbs yellow
+data/effects.toml#crumbs brown
+data/effects.toml#crumbs pale
+data/effects.toml#crumbs blue
