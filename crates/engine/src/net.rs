@@ -674,10 +674,11 @@ impl Spot {
         (!self.name.is_empty()).then_some(self)
     }
 
-    /// Whether it is somewhere on or round a body there is.
+    /// Whether it is somewhere on or round a body there is, as far out as that body holds a place (`World::frame_at`).
     pub fn fits(&self, world: &crate::world::World) -> bool {
         let r = glam::DVec3::from_array(self.rel).length();
-        world.bodies.get(self.body as usize).is_some_and(|b| r.is_finite() && r > 0.0 && r < 4.0 * b.radius.max(1000.0)) && self.name.chars().count() <= Spot::NAME && !self.name.chars().any(|c| c.is_control())
+        let i = self.body as usize;
+        world.bodies.get(i).is_some_and(|b| r.is_finite() && r > 0.0 && r < (1.5 * world.soi(i)).max(4.0 * b.radius)) && self.name.chars().count() <= Spot::NAME && !self.name.chars().any(|c| c.is_control())
     }
 }
 

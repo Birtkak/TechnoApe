@@ -22,7 +22,10 @@ impl Server {
 
     /// Client `i` shares a waypoint: every other player gets it, and `i` is told with whom, or that nobody else is there.
     pub(super) fn share(&mut self, i: usize, spot: Spot) {
-        let Some(spot) = spot.named().filter(|s| s.fits(&self.world)) else { return };
+        let Some(spot) = spot.named().filter(|s| s.fits(&self.world)) else {
+            self.clients[i].tell(Notice::new(Tone::Care, "waypoint", "This waypoint can't be shared", "Give it a name, on or near a planet or moon"));
+            return;
+        };
         if self.clients[i].shared.is_some_and(|t| self.tick < t + (PING_S * TICK_HZ) as u64) {
             return;
         }
@@ -34,8 +37,8 @@ impl Server {
         }
         let (tone, title, with) = match others[..] {
             [] => (Tone::Care, "Nobody to share it with", "You are the only one playing".to_string()),
-            [c] => (Tone::Good, "Waypoint shared", format!("{} has it on the map now", c.player.name)),
-            _ => (Tone::Good, "Waypoint shared", format!("{} players have it on the map now", others.len())),
+            [c] => (Tone::Good, "Waypoint shared", format!("It went to {}", c.player.name)),
+            _ => (Tone::Good, "Waypoint shared", format!("It went to {} players", others.len())),
         };
         self.clients[i].tell(Notice::new(tone, "waypoint", title, with));
     }

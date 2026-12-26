@@ -61,11 +61,13 @@ impl App {
     /// A friend's waypoint came in: it is this player's own now.
     pub(crate) fn shared(&mut self, by: String, spot: engine::net::Spot) {
         let name = spot.name.clone();
-        if nav::take_shared(&mut self.waypoints, spot) {
-            self.save_waypoints();
-            self.audio.play("ui.ping", None, 1.0, 0.8, false);
-            self.notice(Notice::new(Tone::Info, "shared", format!("Waypoint from {by}"), format!("{name}: it is on your map now")));
-        }
+        let todo = match nav::take_shared(&mut self.waypoints, spot) {
+            None => format!("{name}: it is on your map now"),
+            Some(had) => format!("You have it already: {had}"),
+        };
+        self.save_waypoints();
+        self.audio.play("ui.ping", None, 1.0, 0.8, false);
+        self.notice(Notice::new(Tone::Info, "shared", format!("Waypoint from {by}"), todo));
     }
 
     /// A ping came in: it stands, and is heard; another's first one tells how to answer it. One of another world's is not seen from here.

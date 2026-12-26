@@ -446,9 +446,16 @@ fn a_waypoint_is_shared_with_everyone_playing() {
     let clean = Some(Spot { name: "Ironhill".into(), ..spot.clone() });
     let (got, said) = share(&mut s, 1, &spot);
     assert_eq!(got, [clean.clone(), None, clean]);
-    assert_eq!(said, "Waypoint shared. 2 players have it on the map now");
+    assert_eq!(said, "Waypoint shared. It went to 2 players");
     for bad in [Spot { body: 999, ..spot.clone() }, Spot { rel: [f64::NAN; 3], ..spot.clone() }, Spot { rel: [1e12; 3], ..spot.clone() }, Spot { name: "\n ".into(), ..spot.clone() }] {
-        assert_eq!(share(&mut s, 1, &bad), (vec![None; 3], String::new()), "{bad:?}");
+        let (got, said) = share(&mut s, 1, &bad);
+        assert_eq!(got, vec![None; 3], "{bad:?}");
+        assert!(said.starts_with("This waypoint can't be shared"), "{said}");
+    }
+    // as far out as a body holds a place (`World::frame_at`), over the home and over its moon
+    for body in 0..2 {
+        let far = Spot { body, name: "High".into(), rel: [0.0, 0.0, 1.45 * s.world.soi(body as usize)], ..spot.clone() };
+        assert_eq!(share(&mut s, 1, &far).0[0], Some(far));
     }
     let (mut one, alone) = server_with(1);
     alone[0].send(ToServer::Share(spot));
