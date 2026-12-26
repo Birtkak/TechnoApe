@@ -625,9 +625,7 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
   `net::hurt_share(taken, of)`, the share of health taken out of 255, rounded up. An animal's is its
   `Herds::wounds` of its kind's health, and a change of it sends the animal again; a player's is
   `vitals::MAX - health`, in every `Near`.
-- The client draws `models::wounds(hurt)` clots, 1 at any hurt up to 6 at death, of `data/models/wound.toml`
-  (2 voxels of two blood reds, set 1 voxel a side and half sunk), on the root part or (a third) the `head`, on a
-  face of its box but the underside. `wound_spots` places them by id, so one wound stays put as more come.
+- The client draws the wounds the hurt has room for, 1 at any hurt up to 6 at death; where and how is "Wounds lie where the blow landed"'s.
   This player's own figure in third person shows its own.
 - When the hurt rises: the "hurt" sound at the animal (pitch 1/sqrt(scale)) or the other player, and a 0.35 s
   flinch (`creatures::act` "hurt", as clips `a.hurt` and `p.hurt`) over whatever it was doing. This player's
@@ -640,17 +638,21 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
 ### Wounds as gashes [0348, 2026-12-01]
 - The developer asked for wounds on animals and apes that look better. 0229's clots were 2 x 2 x 2 checker cubes
   of two reds standing half out of the body: they read as red blocks stuck on, not wounds.
-- `data/models/wound.toml` is now a gash 5 x 6 voxels and 1 deep: a diagonal slash, its darkest red in the middle
-  of a lighter wet rim, a two-voxel drip of blood running down from its lower end. A wound voxel is half a voxel of
-  its host part, as before.
-- `models::wound_frame` lays it flat on the face `wound_spots` chose: its depth along the face's outward normal,
-  a fifth of a host voxel proud, the rest sunk, its drip down on a side face (on a top face, towards the
-  part's back), slid along the face so the whole gash lies on it (centred where the face is smaller). Never turned
-  or scaled off the body's grid, so it reads as the body's own pixels; a tilt and a size by id were tried and
-  dropped for their jagged mixels.
-- Where the wounds sit and how many (1-6 by hurt) are unchanged; the dead keep their six on the ragdoll.
-- Open: every wound the same gash (a second or third model chosen by id would vary them); wounds near each other
-  merge into one blotch; no wound where the hit landed.
+- `data/models/wound.toml` is a gash one voxel deep: a diagonal slash, its darkest red in the middle of a lighter wet rim, blood running down from
+  its lower end, laid flat on a face and slid to lie wholly on it. Never turned or scaled off the body's grid, so it reads as the body's own pixels; a
+  tilt and a size by id were tried and dropped for their jagged mixels. Where and how big: the next entry.
+
+### Wounds lie where the blow landed [draft, 2026-12-26]
+- The developer: "the wounds on animals still dont look and place right". 0229 set them at random on a part's voxel box, and since the animals were
+  repainted as many boxes that box is not their skin: the gashes hung in the air or sank in, and were wider than a leg or a neck.
+- One blow leaves one wound, found once by a ray through the body as it stands at that moment (`crates/client/src/wounds.rs`), kept in the space of the
+  part it hit and so carried by it, walking or falling. It lies on the pixels of the painted skin, a voxel of the wound to a pixel, whole on one face;
+  a face too narrow (an ear, a horn) lets the blow through. A blow that goes by is bent towards the trunk: the hit is still judged by a ball (0211).
+- Three sizes, by how hard the blow was and what fits: `wound`, `wound cut`, `wound nick`. Up to six (as 0229), then the newest takes the oldest's
+  place; healing takes the oldest first; the dead keep theirs and the one that killed them. Another look (a coat on or off) takes them onto its skin.
+- Nothing new on the wire. The way of a blow is this client's own click, else the nearest other player's stand, for a hurt player the nearest animal's;
+  a fall, or what nobody saw, leaves smaller wounds from sides picked by the id. The wounds of a player out of sight are kept five minutes. So two players may see a third one's wound in slightly other places,
+  and an animal that comes into sight already hurt shows wounds on places of its own.
 
 ### The hurt flash red [0349, 2026-12-01]
 - The developer asked: when something gets hurt, its model flashes red for 0.4 s. An animal or a player's figure
@@ -814,6 +816,8 @@ says so in `Taken`, so neither the save nor the wire changes form. A default to 
 - 0285's crops that grew only in their seasons, in a day and a half, and died outside their air: replaced by "Crops
   grow in every season and wait out frost".
 - 0229's wound as 2 voxels of two blood reds, set 1 voxel a side and half sunk: replaced by 0348's flat gash.
+- 0229's places picked by id on the root part's or the head's voxel box (`wound_spots`), and 0348's one gash of 5 x 6 half voxels a fifth of a voxel
+  proud (`wound_frame`): replaced by "Wounds lie where the blow landed" ([draft], 2026-12-26).
 - 0052's "small plants as models" (`voxel::plant`, the Models page's "Plant..."): removed with the voxel plant
   generator; plants are crossed painted planes (0091, removal in 0133).
 - 0052's face margin and seam band of 6 columns for plants: replaced by 0100 (feet anywhere in a face, neighbours'

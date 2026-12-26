@@ -90,10 +90,14 @@ pub(crate) struct App {
     pub(crate) animals: std::collections::BTreeMap<u32, (engine::net::Animal, DVec3, Instant)>,
     /// When each animal's hurt last rose (ADR 0229): its flinch starts there.
     pub(crate) animal_hits: std::collections::BTreeMap<u32, Instant>,
+    /// This player's last blow at each animal: their eye from its feet, their look, and when (`blow_on`).
+    pub(crate) blows: std::collections::BTreeMap<u32, (DVec3, DVec3, Instant)>,
     /// The bodies of the dead, each with when it died (ADR 0231): drawn falling for `models::CORPSE_S`, then a puff.
     pub(crate) corpses: Vec<(crate::models::Corpse, Instant)>,
     /// The animal the dig button would hit (ADR 0211): nearer than the aimed block, within `herds::HIT_REACH`.
     pub(crate) aim_animal: Option<u32>,
+    /// The eye and the look it was found with.
+    pub(crate) aim_from: (DVec3, DVec3),
     pub(crate) streamer: Streamer,
     /// Bodies loading on approach (step 6b, `App::bodies_in`), one thread each; unmakeable ones stay points.
     pub(crate) body_loads: (Vec<(usize, std::sync::mpsc::Receiver<Result<engine::world::Body, String>>)>, Vec<usize>),

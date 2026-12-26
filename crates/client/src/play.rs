@@ -1663,7 +1663,14 @@ impl App {
             "R" if self.rover_goes().is_some() => self.put_rover(self.rover_goes().unwrap()),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
             "L" if self.aim_animal.is_some() => {
-                self.link.send(ToServer::Hit(self.aim_animal.unwrap()));
+                let id = self.aim_animal.unwrap();
+                self.link.send(ToServer::Hit(id));
+                // (its wound goes where this look meets it)
+                let now = std::time::Instant::now();
+                if let Some(feet) = self.animal_at(id, now) {
+                    self.blows.retain(|_, b| now.duration_since(b.2).as_secs_f32() < crate::frame::BLOW_S);
+                    self.blows.insert(id, (self.aim_from.0 - feet, self.aim_from.1, now));
+                }
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Strike);
             }
             // a pick-up aimed at by its own faces (ADR 0144): the dig button takes it at once (it has
@@ -4038,6 +4045,7 @@ impl App {
         if self.aim_line.is_some() {
             self.aim = None;
         }
+        self.aim_from = (p.pos, p.fwd);
         self.aim_animal = if idle || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
         self.rover_aimed(p.pos, p.fwd, idle);
         self.aim_cart = if idle { None } else { self.cart_aimed(p.pos, p.fwd) };

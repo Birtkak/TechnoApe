@@ -133,6 +133,7 @@ mod voyage;
 mod lay;
 mod rules;
 mod worlds;
+mod wounds;
 mod ways;
 mod weather;
 
@@ -1243,8 +1244,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         kind_info: Vec::new(),
         animals: Default::default(),
         animal_hits: Default::default(),
+        blows: Default::default(),
         corpses: Vec::new(),
         aim_animal: None,
+        aim_from: Default::default(),
         streamer,
         run,
         start: Instant::now(),
