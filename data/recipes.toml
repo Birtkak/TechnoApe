@@ -1283,29 +1283,7 @@ seconds = 120
 machine = "electrolyser"
 energy = 2.89e10
 
-# The same of Luna's other dust and of Mercury's ([draft]): there is no water on Mercury to split.
-[[melt]]
-name = "molten mare regolith electrolysis"
-in = ["empty tank", 1]
-leaves = "oxygen tank"
-with = ["mare regolith", 2]
-out = ["silicon", 2]
-heat = 1400
-seconds = 120
-machine = "electrolyser"
-energy = 2.89e10
-
-[[melt]]
-name = "molten fresh regolith electrolysis"
-in = ["empty tank", 1]
-leaves = "oxygen tank"
-with = ["fresh regolith", 2]
-out = ["silicon", 2]
-heat = 1400
-seconds = 120
-machine = "electrolyser"
-energy = 2.89e10
-
+# The same of Mercury's dust ([draft]): there is no water there to split.
 [[melt]]
 name = "molten mercury regolith electrolysis"
 in = ["empty tank", 1]
@@ -1812,8 +1790,6 @@ seconds = 5
 "ilmenite rubble" = "6.25 FeTiO3"
 "reduced ilmenite" = "6.25 Fe + 6.25 TiO2"
 "regolith" = "12.5 SiO2"
-"mare regolith" = "12.5 SiO2"
-"fresh regolith" = "12.5 SiO2"
 "mercury regolith" = "12.5 SiO2"
 "silicon" = "12.5 Si"
 "rocket propellant" = "50 H2 + 25 O2 + 2 tank"
