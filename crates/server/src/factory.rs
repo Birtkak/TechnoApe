@@ -387,7 +387,13 @@ impl Server {
                     Some((Why::NoInput, RECIPES.furnace(m).and_then(|d| f.short_of(d, &RECIPES)).unwrap_or(0)))
                 }
                 _ if RECIPES.furnace(m).is_some() => None,
-                _ if engine::belt::tunnel(m).is_some() => engine::belt::other_end(&self.world, b).is_none().then_some((Why::NoEnd, 0)),
+                _ if engine::belt::tunnel(m).is_some() && engine::belt::other_end(&self.world, b).is_none() => Some((Why::NoEnd, 0)),
+                // (a belt runs always, or it lacks power)
+                _ if engine::belt::runs(m).is_some() => match self.elec.shares_at(k)? {
+                    s if s <= 0.0 => Some((Why::NoPower, 0)),
+                    s if s < SLOW => Some((Why::Slow, 0)),
+                    _ => None,
+                },
                 // (a boiler's own generator is the boiler's to tell)
                 (Some(Kind::Dynamo { .. }), Some(engine::shaft::Kind::Load { .. })) if engine::multiblocks::of(&self.world, b).is_some() => None,
                 // (in the wrong place first: no engine helps there)

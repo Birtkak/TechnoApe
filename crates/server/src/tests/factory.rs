@@ -28,6 +28,25 @@ fn turn_with(s: &mut Server, b: &[Block]) {
     s.note_shafts(&parts);
 }
 
+/// A belt, which the overview leaves out, says what it needs where it lies still: a cable, more power, a tunnel's other end. One that runs says nothing.
+#[test]
+fn a_still_belt_says_that_it_needs_power() {
+    let (mut s, l) = server_with(1);
+    let on = [
+        (0, 0, 0, "conveyor"),
+        (1, 0, 0, "conveyor"),
+        (4, 0, 0, "conveyor"),
+        (4, 1, 0, "electric flywheel"),
+        (8, 0, 0, "sorter"),
+        (12, 0, 0, "belt tunnel"),
+    ];
+    let b = machines_at(&mut s, &l[0], &on);
+    wait(&mut s, 2.0);
+    let why = |s: &Server| [0, 1, 2, 4, 5].map(|k| s.stands_still(b[k]).map(|w| w.0));
+    assert_eq!(why(&s), [Some(Why::NoPower), Some(Why::NoPower), None, Some(Why::NoPower), Some(Why::NoEnd)]);
+    assert!(engine::belt::speed(&s.world, b[2]).is_some_and(|v| v > 0.0), "the one by the flywheel runs");
+}
+
 /// A machine on a shaft no engine is on asks for one; joined to a boiler without steam it sends to the boiler. Once the shaft turns neither is said.
 #[test]
 fn a_joined_machine_asks_for_steam_and_not_for_a_shaft() {
