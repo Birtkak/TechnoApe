@@ -533,11 +533,12 @@ impl Glints {
                 (o + x * p.x as f64 + y * p.y as f64 + z * p.z as f64, Block { pos: b.pos + IVec3::Z, ..b }, 1.0)
             }
         };
-        // (something stands on it: on its front instead, near the top)
+        // (something stands on it: on its front instead, near the top, a low model's a hand under its own top)
         let at = if clear(cell(over.pos)) && BLOCKS.get(cell(over.pos)).is_none_or(|d| d.model.is_none()) {
             at
         } else {
-            let p = lean(world, b).transform_point3(Vec3::new(0.86, 0.86, -0.04));
+            let top = BLOCKS.get(m).and_then(|d| d.model.as_deref()).and_then(|n| perches.get(n)).map_or(1.0, |p| p.y);
+            let p = lean(world, b).transform_point3(Vec3::new(0.86, (top - 0.1).clamp(0.1, 0.86), -0.04));
             o + x * p.x as f64 + y * p.y as f64 + z * p.z as f64
         };
         Look { at: from(at), x: ox, z: oz, room: 0xffffff, open: true, size, out: !BLOCKS.solid(m) && m == AIR, panes: [None; PANES] }
@@ -840,6 +841,12 @@ mod tests {
             let m = engine::models::Model::parse(n, &std::fs::read_to_string(data.join(format!("models/{n}.toml"))).unwrap(), &pal).unwrap();
             let p = perch(&m).unwrap_or_else(|| panic!("{n} has no top"));
             assert!(p.y > 0.4 && p.y < 4.0 && (-0.1..1.1).contains(&p.x) && (-0.1..1.1).contains(&p.z), "{n}: {p}");
+        }
+        // a battery's on the post drawn for it, over its terminals and bars and not in between them
+        for (n, y) in [("lead-acid battery", 25.0), ("nickel-iron battery", 27.0), ("electric flywheel", 32.4)] {
+            let m = engine::models::Model::parse(n, &std::fs::read_to_string(data.join(format!("models/{n}.toml"))).unwrap(), &pal).unwrap();
+            let p = perch(&m).unwrap();
+            assert!((p.y - y / 32.0).abs() < 1e-3, "{n}: {p}");
         }
     }
 

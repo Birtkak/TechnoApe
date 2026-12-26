@@ -2028,6 +2028,37 @@ mix = -10
 layer = [{ wave = "noise", freq = [250, 250], q = 0.7, gain = 0.8 }, { wave = "square", freq = [62, 62], gain = 0.2 }]
 chain = [{ tremolo = 7.0, depth = 0.6 }, { lowpass = 2500 }]
 
+# what rides: a boat's bow and motor (`boats_heard`), a cart's wheels on the rails (`carts_heard`), each louder the faster it goes, and a lift's winch
+[[sound]]
+name = "boat.run"
+bus = "world"
+reach = 60
+gain = 0.3
+loop = 6.0
+mix = -3
+layer = [{ wave = "noise", freq = [500, 500], q = 0.6, gain = 0.8 }, { wave = "sine", freq = [120, 120], gain = 0.15 }]
+chain = [{ tremolo = 0.5, depth = 0.3 }, { lowpass = 2500 }]
+
+[[sound]]
+name = "cart.roll"
+bus = "world"
+reach = 45
+gain = 0.3
+loop = 5.0
+mix = -4
+layer = [{ wave = "noise", freq = [160, 160], q = 0.7, gain = 0.9 }, { wave = "noise", freq = [900, 900], q = 0.8, gain = 0.12 }]
+chain = [{ lowpass = 1800 }]
+
+[[sound]]
+name = "lift.run"
+bus = "world"
+reach = 20
+gain = 0.3
+loop = 5.0
+mix = -9
+layer = [{ wave = "sine", freq = [110, 110], gain = 0.4 }, { wave = "noise", freq = [400, 400], q = 0.8, gain = 0.4 }]
+chain = [{ lowpass = 2200 }]
+
 # a water wheel: the race's rush, drops off its paddles and the axle's creak
 [[sound]]
 name = "wheel.churn"

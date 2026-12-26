@@ -29,6 +29,12 @@ impl Seen {
         (now.saturating_duration_since(self.at).as_secs_f64() * engine::net::TICK_HZ).min(1.0)
     }
 
+    /// How loud it rolls, 0 to 1. The server tells of a cart every tick it moves: one not told of for `QUIET` stands.
+    pub(crate) fn rolls(&self, now: Instant) -> f32 {
+        let told = now.saturating_duration_since(self.at).as_secs_f64() < QUIET;
+        if told { (self.cart.v.abs() / LOUD).min(1.0) as f32 } else { 0.0 }
+    }
+
     /// Where it is drawn, which way it faces, and how often its wheels went round.
     pub fn shown(&self, now: Instant) -> (DVec3, DVec3, f64) {
         let k = self.share(now);
@@ -37,7 +43,20 @@ impl Seen {
     }
 }
 
+/// The sound of a cart's wheels on the rails, how far off it is gone, m, and the pace it is loudest at, m/s.
+pub(crate) const ROLL: &str = "cart.roll";
+pub(crate) const HEARD: f32 = 45.0;
+const LOUD: f64 = 8.0;
+const QUIET: f64 = 0.4;
+
 impl App {
+    /// The carts rolling round `ear`, each as loud as it is quick.
+    pub(crate) fn carts_heard(&self, ear: DVec3, now: Instant, hall: &mut crate::models::Hall) {
+        for s in self.carts.values() {
+            hall.add_at(ROLL, s.shown(now).0 - ear, HEARD, s.rolls(now));
+        }
+    }
+
     /// What the server told of the carts (`ToClient::Carts`); a wheel over a joint between two rails clacks.
     pub(crate) fn told_carts(&mut self, seen: Vec<Cart>, gone: Vec<u32>) {
         self.tell_carts(seen, gone, true);
@@ -168,5 +187,24 @@ impl App {
     pub(crate) fn carts_shown(&self) -> Vec<(usize, bool, DVec3, DVec3, f64)> {
         let now = Instant::now();
         self.carts.values().map(|s| (s, s.shown(now))).map(|(s, (p, way, turns))| (s.cart.at.body as usize, s.cart.ore, p, way, turns)).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A cart is as loud as it is quick, and falls silent when the server tells no more of it: it stands.
+    #[test]
+    fn a_cart_rolls_as_loud_as_it_is_quick() {
+        let now = Instant::now();
+        let at = engine::world::Block { body: 0, face: 0, pos: glam::IVec3::ZERO };
+        let seen = |v: f64| Seen { cart: Cart { id: 1, ore: false, at, s: 0.0, v, rider: None }, from: (DVec3::ZERO, DVec3::X), to: (DVec3::X, DVec3::X), at: now, went: 0.0 };
+        let after = |s: f64| now + std::time::Duration::from_secs_f64(s);
+        assert_eq!(seen(0.0).rolls(now), 0.0);
+        assert_eq!(seen(-4.0).rolls(after(0.05)), 0.5, "backwards too");
+        assert_eq!(seen(20.0).rolls(after(0.05)), 1.0);
+        assert_eq!(seen(4.0).rolls(after(0.2)), 0.5, "a late word does not cut it off");
+        assert_eq!(seen(4.0).rolls(after(1.0)), 0.0);
     }
 }
