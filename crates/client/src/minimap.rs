@@ -71,8 +71,9 @@ impl App {
         for o in g.others.iter().filter(|o| o.id != g.id) {
             let pos = DVec3::from_array(o.pos);
             if let Some((x, y)) = spot(&v, pos - body.centre, zero, 3.0).filter(|_| self.world.frame_at(pos) == b) {
-                p.rect(x - 3.0, y - 3.0, 6.0, 6.0, [0.0, 0.0, 0.0, 0.8], 0);
-                p.rect(x - 2.0, y - 2.0, 4.0, 4.0, [1.0; 4], 0);
+                let c = crate::friends::colour(o.id);
+                hud::icon(p, x + 1.0, y + 1.0, 5.0, hud::PERSON, [0.0, 0.0, 0.0, 0.8]);
+                hud::icon(p, x, y, 5.0, hud::PERSON, [c[0], c[1], c[2], 1.0]);
             }
         }
         let (x, y) = (v.cx as f32, v.cy as f32);
