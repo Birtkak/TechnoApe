@@ -25,15 +25,10 @@ pub(super) struct Signals {
     pub held: HashSet<PileKey>,
     /// What stands still because a dust storm jams it (`jammed_now`).
     jammed: HashSet<PileKey>,
+    /// What the clients were last told stands still (`Server::still`).
+    told: HashSet<PileKey>,
     /// What the switches on a launch gantry count, by the gantry: one that counts nothing leaves its rockets alone.
     cargo: HashMap<PileKey, Vec<Signal>>,
-}
-
-impl Signals {
-    /// All that stands still, by a switch or by dust.
-    fn still(&self) -> HashSet<PileKey> {
-        self.held.union(&self.jammed).copied().collect()
-    }
 }
 
 /// What a switch hangs on.
@@ -59,9 +54,14 @@ pub(super) fn back_step(m: u16) -> glam::IVec3 {
 }
 
 impl Server {
-    /// Whether a signal tells the machine, belt, funnel or gantry at `k` to stand still, or a dust storm jams it.
+    /// Whether a signal tells the machine, belt, funnel or gantry at `k` to stand still, or a dust storm jams it, or acid stopped it.
     pub(super) fn told_to_wait(&self, k: PileKey) -> bool {
-        !self.signals.held.is_empty() && self.signals.held.contains(&k) || self.jammed(k)
+        !self.signals.held.is_empty() && self.signals.held.contains(&k) || self.jammed(k) || !self.acid.eaten.is_empty() && self.acid.eaten.contains(&k)
+    }
+
+    /// All that stands still for a switch, dust or acid, for the clients' lamps.
+    fn still(&self) -> HashSet<PileKey> {
+        self.signals.held.iter().chain(&self.signals.jammed).chain(&self.acid.eaten).copied().collect()
     }
 
     /// Whether a dust storm jams the machine at `k`.
@@ -154,10 +154,11 @@ impl Server {
             return;
         }
         let jammed = self.jammed_now();
-        if self.autos.is_empty() && self.signals.held.is_empty() && self.signals.cargo.is_empty() && self.signals.jammed.is_empty() && jammed.is_empty() {
+        if self.autos.is_empty() && self.signals.held.is_empty() && self.signals.cargo.is_empty() && self.signals.jammed.is_empty() && jammed.is_empty() && self.acid.eaten.is_empty() && self.signals.told.is_empty() {
             return;
         }
         let was = std::mem::take(&mut self.signals);
+        let before = was.told;
         let mut now = Signals { jammed, ..Signals::default() };
         let (on_id, off_id) = (BLOCKS.id("automatic switch"), BLOCKS.id("automatic switch off"));
         for k in self.autos.iter().copied().collect::<Vec<_>>() {
@@ -186,9 +187,10 @@ impl Server {
             }
         }
         // (a machine's look says why it stands: told as it changes)
-        let (still, before) = (now.still(), was.still());
-        let mut news: Vec<(Block, bool)> = still.difference(&before).map(|k| (unkey(*k), true)).chain(before.difference(&still).map(|k| (unkey(*k), false))).collect();
         self.signals = now;
+        let still = self.still();
+        let mut news: Vec<(Block, bool)> = still.difference(&before).map(|k| (unkey(*k), true)).chain(before.difference(&still).map(|k| (unkey(*k), false))).collect();
+        self.signals.told = still;
         if !news.is_empty() {
             news.sort_unstable_by_key(|n| key(n.0));
             self.clients.iter().for_each(|c| drop(c.link.send(ToClient::Held(news.clone()))));
@@ -200,7 +202,7 @@ impl Server {
 
     /// What stands still by a signal now, for one who joins.
     pub(super) fn held_told(&self) -> Option<ToClient> {
-        let mut all: Vec<(Block, bool)> = self.signals.still().iter().map(|k| (unkey(*k), true)).collect();
+        let mut all: Vec<(Block, bool)> = self.signals.told.iter().map(|k| (unkey(*k), true)).collect();
         all.sort_unstable_by_key(|n| key(n.0));
         (!all.is_empty()).then_some(ToClient::Held(all))
     }

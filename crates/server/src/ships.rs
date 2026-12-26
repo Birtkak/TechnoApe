@@ -8,6 +8,7 @@
 //! trip its own tanks do not reach (`Goal::Via`).
 //! shortcut: a ship's machines stand still in flight, and another ship or body in its way is passed through; the station has one berth.
 use engine::notice::{Notice, Tone};
+use engine::liftoff::{Check, Go};
 use super::*;
 use crate::autopilot;
 use engine::blocks::{AIR, BLOCKS};
@@ -1521,6 +1522,43 @@ impl Server {
         c.dry * (((end(t, thick, false) + end(here, 0.0, true)) * SPARE / (c.thrust / c.flow)).exp() - 1.0)
     }
 
+    /// Whether ship `s`, its `body` standing on another world than home, gets back there on the propellant it has, and what it is short of. Asks what the
+    /// autopilot is asked (`to_body`), so the two cannot disagree. None: it is home, or flies no trips.
+    pub(super) fn way_home(&self, s: &Ship, body: &Rigid) -> Option<Check> {
+        let here = self.world.near(body.pos);
+        if here == 0 || s.craft.flow <= 0.0 || self.bags.contains_key(&s.body) {
+            return None;
+        }
+        let home = &self.world.rows[0].name;
+        let c = &s.craft;
+        let kind = kind_of(&body.cells);
+        // (no way for these engines, or nothing in the chests for a far one: propellant mends neither)
+        let lacks = if trip(&self.world, &body.cells, here, 0, c.orbit).is_none() { Some(self.no_way(s, body, here, 0)) } else { self.far_lacks(s, kind, here, 0) };
+        if let Some(not) = lacks {
+            return Some(Check::new("Way home", Go::Care, format!("this ship does not get to {home}. {}", not.say)));
+        }
+        let not = match self.to_body(s, body, 0, None, false) {
+            // (from another world every place there is as far, `throw_cost`: any of them stands for one's base)
+            Ok(p) if p.to == Some(0) => {
+                let but = if self.to_body(s, body, 0, Some(DVec3::Z), false).is_ok() { "" } else { ", but not to a place you pick there" };
+                return Some(Check::new("Way home", Go::Go, format!("enough fuel to fly to {home}{but}")));
+            }
+            Ok(_) => return Some(Check::new("Way home", Go::Go, format!("enough fuel to fly to {home}, with a stop at the station"))),
+            Err(not) => not,
+        };
+        // (more propellant is more weight to lift: asked again with what it came to, until that carries itself too)
+        let full = (0..30).fold(s.flight.fuel, |kg, _| c.dry * ((self.cost(c, c.dry + kg, body.pos, 0) / (c.thrust / c.flow)).exp() - 1.0).min(1e3));
+        let say = match SHIPS.fuel.iter().rev().find(|f| f.engine == kind) {
+            Some(f) if full <= c.tank => {
+                let n = ((full - s.flight.fuel) / f.kg).ceil().max(1.0);
+                format!("needs {n:.0} more {}{} to fly to {home}", f.item, if n == 1.0 { "" } else { "s" })
+            }
+            _ if not.short == "No fuel at station" => format!("the station has no fuel for the stop on the way to {home}. {}", not.say),
+            _ => format!("the tanks are too small to fly to {home}: build on more, and fill them"),
+        };
+        Some(Check::new("Way home", Go::Care, say))
+    }
+
     /// The bodies ship `s`, its `body` standing on `here`, reaches on the propellant it has, how many: there and back, and there alone (a giant
     /// without a way back is out of reach, as in `to_body`). What the autopilot asks besides (a map, the station's fuel) is told where a world is picked.
     pub(super) fn reaches(&self, s: &Ship, body: &Rigid, here: usize) -> (usize, usize) {
@@ -2875,7 +2913,7 @@ impl Server {
             return false;
         };
         // (what waits outside a ship from another world, before its own blocks stand there)
-        let outside = s.came.filter(|c| c.to == at.body).map(|_| self.outside(self.world.block_centre(at)));
+        let outside = s.came.filter(|c| c.to == at.body).map(|_| (self.outside(self.world.block_centre(at)), self.way_home(&s, &body)));
         // who stands in it stands where they stood in the grid's
         let riders: Vec<(usize, DVec3)> = self.clients.iter().enumerate().filter(|(_, c)| !c.spectator && c.seat.is_none()).map(|(i, c)| (i, body.to_local(c.phys.pos))).filter(|(_, l)| l.cmpge(DVec3::splat(-0.5)).all() && l.cmple(body.dims.as_dvec3() + 2.0).all()).collect();
         let pilot = s.pilot.and_then(|p| self.clients.iter().position(|c| c.player.id == p));
@@ -2971,8 +3009,8 @@ impl Server {
                 self.clients[i].tell(Notice::new(Tone::Good, "ship", format!("Landed on {}", self.world.rows[helm.body as usize].name), ""));
             }
         }
-        if let Some(o) = outside {
-            self.arrived(&mut s, helm.body as usize, Some(&o), "");
+        if let Some((o, back)) = outside {
+            self.arrived(&mut s, helm.body as usize, Some((&o, back)), "");
         }
         true
     }

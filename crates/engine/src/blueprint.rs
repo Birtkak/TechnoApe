@@ -201,6 +201,17 @@ pub fn sets_fit(m: u16, s: &Sets) -> bool {
         && s.items.iter().all(|(k, st)| (*k as usize) < slots && ITEMS.known(st.item) && st.n > 0 && st.n <= ITEMS.stack(st.item))
 }
 
+/// Whether block `m` is one that can be set at all.
+pub fn settable(m: u16) -> bool {
+    written(m) || set_slots(m) > 0 || signal::of(m).is_some() || crate::recipes::RECIPES.furnace(m).is_some_and(|f| f.assembles)
+}
+
+/// Whether what block `a` is set to, `s`, says the same on block `b`: another of its kind, any assembler for a recipe.
+pub fn alike(a: u16, b: u16, s: &Sets) -> bool {
+    let recipe = s.make.is_some() && s.text.is_empty() && s.items.is_empty() && s.signal.is_none();
+    (recipe || robots::made_of(a) == robots::made_of(b)) && sets_fit(b, s)
+}
+
 /// A name as it is kept: printable, no longer than `NAME`.
 pub fn named(s: &str) -> String {
     s.chars().filter(|c| (' '..='~').contains(c)).take(NAME).collect::<String>().trim().to_string()
@@ -225,6 +236,8 @@ pub enum Order {
     /// The last of these taken back, or done again.
     Undo,
     Redo,
+    /// What the machine or ghost in this cell is set to kept by the server for whoever asks; or (`put`) that given to this one.
+    Sets { at: Block, put: bool },
 }
 
 /// The box between corners `a` and `b` grown up and down over what is built there: down as far as it is built layer on layer, up over rooms too.
