@@ -310,7 +310,7 @@ to judge in the game.
 
 ## One sea under all of Europa's ice ([draft], 2026-12-26)
 The developer looked for "underground oceans on europa" and found "a couple super small ones": the halls of 0647 lay under 5 % of the moon, half of that
-hollow. From `world::SHELL_SEA` (generation 43) one sea lies under all of it.
+hollow. From `world::SHELL_SEA` (generation 44) one sea lies under all of it.
 - **Not caves**: its hollow is a function of the direction (`world/shell_sea.rs`), made a footprint at a time and kept; as cave spans its 48 million
   columns (at a 12 km Terra) would fill some 400 MB. `Body::col_caves` gives it merged with the caves it meets, so meshing, digging, water, growth and
   ore read it as they read a cave. Past a face's edge it gives the next face's column: no wall along a seam.

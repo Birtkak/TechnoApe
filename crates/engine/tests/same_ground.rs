@@ -101,7 +101,7 @@ fn start(b: &engine::world::Body) -> String {
     format!("{:?} {:016x}", b.spawn.to_array().map(|v| format!("{:016x}", v.to_bits())), h.finish())
 }
 
-/// What generation 42 (`world::KIND_START`) has other than `LOCKED`, line for line; and Europa of 43, one sea under its ice (`world::SHELL_SEA`).
+/// What generation 42 (`world::KIND_START`) has other than `LOCKED`, line for line; and Europa of 44, one sea under its ice (`world::SHELL_SEA`).
 const FALLEN: [&str; 8] = [
     "Europa 120 fe36907eeb4b9174",
     "Terra 1920 04a5c0aa51f7773b",
@@ -325,7 +325,7 @@ fn a_new_worlds_caves_are_the_same_on_every_system() {
     let older = caves(engine::world::CLOSE_ORES);
     assert_eq!(older, NEW_CAVES, "a world of the generation before: {older:#?}");
 }
-/// What generation 42 (`world::KIND_START`) has other than `NEW_CAVES`; and Europa of 43, chasms for halls.
+/// What generation 42 (`world::KIND_START`) has other than `NEW_CAVES`; and Europa of 44, chasms for halls.
 const FALLEN_CAVES: [&str; 3] = [
     "Europa 1238 68c095b4d5175a59",
     "Luna 5712 3e71e07b6baf49eb",

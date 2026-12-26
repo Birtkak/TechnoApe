@@ -918,7 +918,7 @@ Three entries of `bake/crusts.rs` (maps 601, 621, 641; worlds of generation 38 o
   out of them, red and white rings of what the plumes throw. No crater anywhere, as on the real one: `crust` may stand without `impacts` in a row that names
   a crust of the table.
 - **Europa** (`bake/europa.rs`): ridged ice cut by double red ridges and grey bands, one young rayed crater, a ringed scar, and fields of **chaos**:
-  slabs of the old ice tipped and frozen into low rubble. (From generation 43 the sea lies under all of the ice: caves.md, "One sea under all of Europa's ice".)
+  slabs of the old ice tipped and frozen into low rubble. (From generation 44 the sea lies under all of the ice: caves.md, "One sea under all of Europa's ice".)
   Before that, under the chaos alone the ice is thin (some 10 m) over halls of a sea (cave shape `under`,
   `crusts::sea_under`): full of water at 1 C, its head 6 m under the rubble and 13 under the plains, so a shaft fills and freezes over by the rules of vacuum and
   cold there already were.

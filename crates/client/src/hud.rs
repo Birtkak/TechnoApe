@@ -393,7 +393,7 @@ fn chat_colour(line: &str) -> [f32; 3] {
 }
 
 /// How high over the foot of the view the closed chat ends, px.
-const CHAT_FOOT: f32 = 128.0;
+pub const CHAT_FOOT: f32 = 128.0;
 
 /// Where the widest line of the closed chat ends, px from the left.
 pub fn chat_right() -> f32 {

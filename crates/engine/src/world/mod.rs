@@ -224,9 +224,9 @@ pub const KIND_START: u8 = 42;
 pub const SHELL_SEA: u8 = SWARM_1;
 /// The generation whose iron craters on Luna hold iron and nickel a pick takes (`Body::struck_iron`), one with `KIND_START`.
 pub const IRON_CRATERS: u8 = 42;
-/// The generation of the round begun 2026-12-26: the ground itself is as at `KIND_START` until something asks for it. Who changes new worlds' ground
+/// The generation of the round begun 2026-12-26 (43 was handed over with the ground of `KIND_START`). Who changes new worlds' ground
 /// in that round names a constant of its own, equal to this one, and asks for that, so one that comes too late moves to the next number by itself.
-pub const SWARM_1: u8 = 43;
+pub const SWARM_1: u8 = 44;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {

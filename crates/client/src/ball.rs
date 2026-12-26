@@ -139,6 +139,12 @@ fn reaches(w: f32, right: f32) -> bool {
     w / 2.0 - WIDE - 8.0 < right
 }
 
+/// Whether what ends at `right` from the left and `foot` from the top is clear of the ball on a screen of `w` x `h`.
+#[cfg(test)]
+pub(crate) fn clear(w: f32, h: f32, right: f32, foot: f32) -> bool {
+    !reaches(w, right) || foot <= h - TOP
+}
+
 impl App {
     /// Whether this player turns a ship by hand.
     pub(crate) fn steers(&self) -> bool {
