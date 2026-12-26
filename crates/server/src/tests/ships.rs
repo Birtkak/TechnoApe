@@ -2304,6 +2304,9 @@ fn a_docking_is_staged() {
     l.send(ToServer::Chat("/stage dock".into()));
     run(&mut s, 0.3);
     assert!(s.ships.len() == 1 && s.port().is_some(), "{:?}", chat(l));
+    // (in survival it is filled from the station's)
+    s.clients[0].creative = false;
+    let had = s.space.kept.fuel["chemical"];
     let mut t = 0.0;
     while s.ships[0].dock == Dock::Away && t < 90.0 {
         run(&mut s, 1.0);
@@ -2312,7 +2315,13 @@ fn a_docking_is_staged() {
     let fuel = s.ships[0].flight.fuel;
     run(&mut s, 5.0);
     println!("docked after {t} s: {:?}", chat(l));
-    assert!((5.0..60.0).contains(&t) && s.ships[0].flight.fuel > fuel, "{t} s, {fuel} kg");
+    assert!((5.0..60.0).contains(&t) && s.ships[0].flight.fuel > fuel && s.space.kept.fuel["chemical"] < had, "{t} s, {fuel} kg");
+    // a second one finds the door taken
+    s.clients[0].creative = true;
+    l.send(ToServer::Touch { id: s.ships[0].body, at: s.ships[0].helm.to_array() });
+    run(&mut s, 0.5);
+    s.clients[0].phys.pos = s.world.block_centre(air);
+    assert!(s.stage(0, "dock", None, &mut Vec::new()).starts_with("a ship has the station") && s.ships.len() == 1);
 }
 
 /// Who gets up from a cockpit open to space finds the ship beside them (playtest film, 2026-12-24): it drifts with its engines off as they do, on an orbit or

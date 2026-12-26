@@ -17,7 +17,7 @@ const DROP: f64 = 60.0;
 /// How far behind them it is built, m.
 const BEHIND: f64 = 40.0;
 const HARD: f64 = 45.0;
-/// The way to the station it still has to go, m (from further off a trip of a minute begins first, `ships::NEAR`), how full its tanks are, and what the station's hold for it when there was none yet, kg.
+/// How far off its place before the station's door it begins, m (from further off a trip of a minute begins first, `ships::NEAR`), how full its tanks are, and what the station's hold for it when there was none yet, kg.
 const TO_PORT: f64 = 40.0;
 const LOW: f64 = 0.3;
 const DEPOT: f64 = 60_000.0;
@@ -72,6 +72,19 @@ impl Server {
         if what == "huge" {
             return self.stage_huge(feet, look);
         }
+        // (before the ship is built: over a world that turns slowly no station stands)
+        if what == "dock" {
+            if self.berth_taken(u32::MAX) {
+                return "a ship has the station's door already: fly it off first".into();
+            }
+            if self.port().is_none() {
+                let said = self.dock(self.world.block_at(feet));
+                if self.port().is_none() {
+                    return said;
+                }
+                self.space.kept.fuel.insert("chemical".into(), DEPOT);
+            }
+        }
         let seen = ["crash", "streak"].contains(&what);
         // built as `/structure` builds it, its pilot beside the cockpit; one that is to crash well behind who looks on, or its pad is in the way
         let old = changed.len();
@@ -121,13 +134,6 @@ impl Server {
             return format!("{WAITS:.0} s before the burn for {}", self.world.rows[to].name);
         }
         if what == "dock" {
-            if self.port().is_none() {
-                let said = self.dock(self.world.block_at(feet));
-                if self.port().is_none() {
-                    return said;
-                }
-                self.space.kept.fuel.insert("chemical".into(), DEPOT);
-            }
             let port = self.world.rigid.get(body).and_then(|b| self.berth(&self.ships[k], b));
             let Some((b, m)) = self.world.rigid.get_mut(body).zip(port) else { return "the ship did not fly".into() };
             (b.pos, b.rot) = (m.off + (m.off - m.at).normalize() * TO_PORT, m.rot);
