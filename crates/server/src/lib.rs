@@ -854,6 +854,8 @@ pub struct Server {
     /// before funnels that still wait for theirs (saved).
     funnels: BTreeSet<PileKey>,
     takers: Vec<chutes::Taker>,
+    /// The belt ends whose item found no room, by lane: what it was, and the tick it is asked for again.
+    full_ends: HashMap<(Block, usize), (Stack, u64)>,
     old_ends: chutes::OldEnds,
     split: BTreeSet<PileKey>,
     belts_told: bool,
