@@ -227,9 +227,10 @@ impl App {
                         // what came in off the ground is heard, in three sizes (bugs/2026-12-12_09-25-39); not what a
                         // window's moves and crafts bring, nor the first slots told
                         let told = std::mem::replace(&mut self.inv_told, true);
-                        let came = if self.menu.is_some() || self.creative || !told { 0 } else { crate::inventory::gained(&self.inv, &slots) };
-                        if came > 0 {
-                            self.audio.play(crate::inventory::pickup_sound(came), None, 1.0, 1.0, true);
+                        let came = if self.menu.is_some() || self.creative || !told { Default::default() } else { crate::inventory::gains(&self.inv, &slots) };
+                        if !came.is_empty() {
+                            self.pickups.told(&came, &slots, Instant::now());
+                            self.audio.play(crate::inventory::pickup_sound(came.values().sum()), None, 1.0, 1.0, true);
                         }
                         // (a slot used up in the world is filled from the pack; what a window moves stays as put)
                         let window = std::mem::take(&mut self.window_moved);

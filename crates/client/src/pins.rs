@@ -21,7 +21,7 @@ const PAD: f32 = 8.0;
 /// The most rows of what is still to be gathered.
 const RAW_ROWS: f32 = 3.0;
 /// Half the hotbar's pane.
-const HOTBAR_HALF: f32 = 268.0;
+pub(crate) const HOTBAR_HALF: f32 = 268.0;
 const DIM: [f32; 4] = [0.76, 0.81, 0.88, 1.0];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -236,9 +236,9 @@ pub(crate) fn draw(pins: &Pins, gather: &Gather, p: &mut hud::Paint, y: f32, foo
     Some([x, y, w, h])
 }
 
-/// Where the room for the pins ends: over the screen's foot, or over the hotbar and its bars on a screen too narrow for both.
-pub(crate) fn foot(w: f32, h: f32) -> f32 {
-    if w >= 2.0 * (HOTBAR_HALF + CARD.0 + 12.0) { h - 24.0 } else { h - 160.0 }
+/// Where the room for the pins ends: over the hotbar and its bars, and over what is picked up (`pickups`).
+pub(crate) fn foot(h: f32) -> f32 {
+    h - crate::pickups::HIGH.max(160.0)
 }
 
 impl App {
@@ -290,7 +290,7 @@ impl App {
         }
         let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
         let gather = self.pins.gather(self.inv.iter().flatten().map(|s| (s.item, s.n as u32)).collect());
-        draw(&self.pins, &gather, p, under, foot(p.w, p.h), !self.world.airless(self.world.block_at(self.me.pos)), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season))
+        draw(&self.pins, &gather, p, under, foot(p.h), !self.world.airless(self.world.block_at(self.me.pos)), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season))
             .map_or(under, |r| r[1] + r[3] + 8.0)
     }
 }
@@ -387,7 +387,7 @@ mod tests {
         assert!(gather.parts && gather.find.len() > 5);
         for (_, _, _, lw, lh) in crate::ui_fit::ui_sizes() {
             let mut q = hud::Paint::new(lw, lh);
-            let (top, foot) = (260.0, foot(lw, lh));
+            let (top, foot) = (260.0, foot(lh));
             let mut pictures = 0;
             let Some([x, y, w, h]) = draw(&p, &gather, &mut q, top, foot, true, &|_| 1234, &mut |_, _, _, _, _| pictures += 1) else {
                 assert!(foot - top < 100.0, "{lw}x{lh}: nothing shown with room");
