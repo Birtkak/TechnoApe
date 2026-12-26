@@ -3,9 +3,12 @@
 use crate::app::App;
 use crate::bench::Pose;
 use crate::fx::At;
+use crate::looks;
 use crate::play::EAT_S;
 use crate::sprite::Sprite;
 use engine::items::ITEMS;
+use engine::net::Mover;
+use engine::phys;
 use glam::DVec3;
 
 /// The effects there are, and the colour each stands for: a food takes the one nearest to its picture.
@@ -24,6 +27,22 @@ const BITES: u8 = 3;
 fn bites(since: f64) -> u8 {
     let (first, chew) = (EAT_S * 0.2, EAT_S * 0.27);
     if since < first { 0 } else { (((since - first) / chew) as u8 + 1).min(BITES) }
+}
+
+/// How high the eye of one on its feet is, as its figure stands, crouches or sits on the ground, m.
+fn eye_of(state: u8, gesture: u8) -> f64 {
+    if state & Mover::CROUCH != 0 {
+        phys::EYE - phys::CROUCH_EYE
+    } else if gesture & engine::net::gesture::SIT != 0 {
+        phys::SEAT_EYE
+    } else {
+        phys::EYE
+    }
+}
+
+/// The mouth under an eye `eye` m over `feet`, before a face that looks along `fwd`.
+fn mouth(feet: DVec3, fwd: DVec3, up: DVec3, eye: f64) -> DVec3 {
+    feet + up * (eye - 0.12) + fwd * 0.3
 }
 
 /// The effect for a food by its picture: the colour that most of its pixels are nearest to. Leaves and stalks are green, which none is
@@ -89,11 +108,18 @@ impl App {
         self.munching.extend(row.map(|r| (by, r, 0, now)));
     }
 
-    /// Where another player's mouth is drawn, and how fast it moves; none for one not seen.
+    /// Where another player's mouth is drawn, and how fast it moves; none for one not seen or dead.
     fn mouth_of(&self, id: u32) -> Option<(DVec3, DVec3)> {
-        let (s, now) = (self.seen.get(&id)?, std::time::Instant::now());
-        let (feet, up) = self.seen_aboard(s, now).map_or_else(|| (s.at(now).0, self.world.up_at(s.at(now).0)), |a| (a.0, a.2));
-        Some((feet + up * (engine::phys::EYE - 0.12) + s.at(now).1 * 0.3, s.vel()))
+        let (s, now) = (self.seen.get(&id).filter(|s| s.hurt < 255)?, std::time::Instant::now());
+        let (feet, fwd, _) = s.at(now);
+        if let Some((seat, way, up, _)) = self.rover_sits(id) {
+            return Some((mouth(seat, way, up, phys::SEAT_EYE), s.vel()));
+        }
+        let (feet, up) = self.seen_aboard(s, now).map_or_else(|| (feet, self.world.up_at(feet)), |a| (a.0, a.2));
+        let berth = self.rests_aboard(feet);
+        let lies = berth.is_some_and(|b| b.is_some()) || looks::lain(&self.world, feet).is_some();
+        let eye = if lies { phys::LIE_EYE } else if berth.is_some() || looks::sat(&self.world, feet) { phys::SEAT_EYE } else { eye_of(s.state, s.gesture) };
+        Some((mouth(feet, if lies { DVec3::ZERO } else { fwd }, up, eye), s.vel()))
     }
 
     /// Each frame: the crumbs of the bites the others took since the last.
@@ -141,6 +167,14 @@ mod tests {
     #[test]
     fn a_mouthful_is_three_bites_while_the_food_is_at_the_mouth() {
         assert_eq!([0.0, 0.1, EAT_S * 0.21, EAT_S * 0.5, EAT_S * 0.8, 9.0].map(bites), [0, 0, 1, 2, 3, 3]);
+    }
+
+    #[test]
+    fn a_friends_mouth_is_where_the_figure_has_it() {
+        let sit = engine::net::gesture::SIT;
+        assert_eq!([eye_of(Mover::GROUND, 0), eye_of(Mover::CROUCH, 0), eye_of(Mover::GROUND, sit)], [phys::EYE, phys::EYE - phys::CROUCH_EYE, phys::SEAT_EYE]);
+        let m = mouth(DVec3::ZERO, DVec3::X, DVec3::Z, phys::SEAT_EYE);
+        assert!(m.z < phys::SEAT_EYE && m.z > phys::SEAT_EYE - 0.2 && m.x > 0.0);
     }
 
     #[test]
