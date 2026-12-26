@@ -61,6 +61,8 @@ mod minimap;
 mod modes;
 pub mod models;
 mod photo;
+mod gather;
+mod locks;
 mod pins;
 mod planner;
 mod stores;
@@ -1061,6 +1063,16 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         }
         _ => pins::Pins { file: pins_file, ..Default::default() },
     };
+    // and the pack's locked places
+    let locks_file = favs_file.as_ref().map(|f| std::path::Path::new(f).with_file_name("locked.txt").to_string_lossy().into_owned());
+    let locks = match locks_file.as_ref().map(std::fs::read_to_string) {
+        Some(Ok(s)) => locks::Locks { file: locks_file, ..locks::Locks::parse(&s) },
+        Some(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => {
+            eprintln!("[technoape] locked places {}: {e}; not kept this session", locks_file.unwrap_or_default());
+            Default::default()
+        }
+        _ => locks::Locks { file: locks_file, ..Default::default() },
+    };
     if let Some(d) = args.0.get("sound_dir") {
         let _ = audio::DIR.set(d.into());
     }
@@ -1382,6 +1394,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         blowing: Default::default(),
         recipe_view: Default::default(),
         favs,
+        locks,
         favs_unknown,
         favs_file,
         pins,

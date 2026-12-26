@@ -87,7 +87,7 @@ fn the_pack_is_put_away_into_the_chests_that_hold_the_same() {
     c[items::ROWS_AT + 3] = Some(Stack::new(twig, 6));
     let n = |s: &Server, d: i32| s.chests[&key(at(d))].iter().flatten().filter(|s| s.item == stick).map(|s| s.n).sum::<u16>();
     drain(l);
-    l.send(ToServer::Stash);
+    l.send(ToServer::Stash(0));
     s.tick();
     assert_eq!((n(&s, 2), n(&s, 5), n(&s, 3)), (most, 4 + 9, 1));
     let c = &s.clients[0].slots;
@@ -97,7 +97,7 @@ fn the_pack_is_put_away_into_the_chests_that_hold_the_same() {
     // nothing more to put away; the item list, asked for in the same tick, does not swallow the press
     (0..5).for_each(|_| s.tick());
     l.send(ToServer::Stores(None));
-    l.send(ToServer::Stash);
+    l.send(ToServer::Stash(0));
     s.tick();
     assert!(drain(l).into_iter().any(|m| matches!(m, ToClient::Notice(n) if n.title == "Nothing put away" && n.todo.chars().count() <= engine::notice::TODO)));
     // chests that hold the same, but full
@@ -106,9 +106,15 @@ fn the_pack_is_put_away_into_the_chests_that_hold_the_same() {
     }
     s.clients[0].slots[items::ROWS_AT] = Some(Stack::new(stick, 3));
     (0..5).for_each(|_| s.tick());
-    l.send(ToServer::Stash);
+    l.send(ToServer::Stash(0));
     s.tick();
     assert!(drain(l).into_iter().any(|m| matches!(m, ToClient::Notice(n) if n.todo.contains("are full"))));
+    // room again, but the place is locked: it stays, and the card says why
+    s.chests.insert(key(at(2)), chest(&[Stack::new(stick, 1)], items::CHEST_SLOTS));
+    (0..5).for_each(|_| s.tick());
+    l.send(ToServer::Stash(1 << items::ROWS_AT));
+    s.tick();
+    assert!(drain(l).into_iter().any(|m| matches!(m, ToClient::Notice(n) if n.todo.contains("locked places") && n.todo.chars().count() <= engine::notice::TODO)));
     assert_eq!(s.clients[0].slots[items::ROWS_AT].map(|s| s.n), Some(3));
 }
 

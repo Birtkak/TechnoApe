@@ -1052,6 +1052,9 @@ ordinary and `play` builds have no hooks at all.
 - Pinned recipes (2026-12-26): in the inventory, P over an item (or the pin on a row of the recipe window) puts what the recipe takes on the screen, under the goal: how many
   you hold of how many, green when you have enough. Shift with it asks for one make more, P again takes it down, and it goes by itself once all of it came in. Four at most; kept in
   `pinned.txt` beside the settings (a line a pin, `2 workbench`). Survival only.
+  Where a part is itself made of something, the foot of the list says what is still to gather for all the pins together, down to ore, logs and what else no recipe makes, less what
+  you hold already; another ore of the same metal you hold counts as well. The fires' fuel, the crucible and the machines are not
+  counted. "You hold all it takes": nothing more to fetch, only to make.
 - Refill the hotbar (2026-12-26, Settings > Controls, on by default): put down the last block of a stack, eat the last bite or break a tool, and the next stack of the same comes out
   of the pack's rows into that slot. A stack you drop or move yourself is not replaced.
 - What your chests hold (2026-12-26): in the inventory, a click on RECIPES above the item list turns it to STORED: everything in the chests on this world, the most first, with
@@ -1070,6 +1073,8 @@ ordinary and `play` builds have no hooks at all.
 - The `+` of a recipe (2026-12-26) lays it out from your pack; with Shift it lays the recipe out for as many as your pack makes, so Shift and a click on the result makes them all.
 - Stack nearby (2026-12-26): the button beside Sort in the inventory puts what the pack's rows hold into the chests within 16 m that hold the same already, the nearest first;
   a card says what went. The hotbar stays; request chests, machines and chests aboard a flying ship get nothing. Off-screen `stash`.
+- Lock a place (2026-12-26): `L` over a place in your pack's rows locks it (a small padlock), L again frees it. Sort, a chest's Stack and Stack nearby leave what lies in it alone, and Sort
+  leaves an empty one empty; by hand you still take and put as you like. The lock is the place's, not the item's: U moves the rows past it. Kept in `locked.txt` beside the settings, for every world and for your drone's pack too (act `lock`).
 - Pick block in survival (2026-12-26): the middle mouse button on a block takes the same block in hand: from the hotbar, else out of the pack into an empty hotbar slot (none empty:
   in exchange for what is in hand). A block you have none of itself, but what it drops, gives that. With none at all, or with Shift, it is a ghost of it as before.
 - Plan (2026-12-26): in the recipe window, beside Recipes and Uses: how many machines making so many of the item a minute takes, step by step down to what comes out of the
