@@ -232,6 +232,7 @@ impl Server {
             balloons: Vec::new(),
             ships: Vec::new(),
             sites: BTreeMap::new(),
+            left: BTreeMap::new(),
             bags: BTreeMap::new(),
             burns: BTreeMap::new(),
             shards: Vec::new(),
@@ -521,6 +522,7 @@ impl Server {
         s.load_rovers(&save.rovers, &save.crafts);
         s.load_carried(&save.carried);
         s.load_aims(&save.aims);
+        s.load_left(&save.left);
         s.load_ends(&save.ends);
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
         // ground), and those the water slowed sink on (ADR 0396); a lava bomb keeps to the solver
@@ -751,6 +753,7 @@ impl Server {
             alarms: self.alarms_file(),
             output: self.factory.output_file(),
             crafts: self.crafts_file(),
+            left: self.left_file(),
             ends: self.ends_file(),
             out: None,
             taken: {
@@ -943,6 +946,9 @@ impl Server {
         let aims = self.aims_file();
         if !aims.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&aims).unwrap());
+        }
+        if !self.left.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&self.left_file()).unwrap());
         }
         let ends = self.ends_file();
         if !ends.is_empty() {

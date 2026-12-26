@@ -905,6 +905,7 @@ pub struct Server {
     ships: Vec<ships::Ship>,
     /// The looks for even ground where ships are to come down, by their bodies (`sites`).
     sites: BTreeMap<u32, sites::Site>,
+    left: sites::Left,
     tanks: BTreeMap<PileKey, f64>,
     flown: BTreeSet<PileKey>,
     /// The ships and the station as every client was last told them (`places`).

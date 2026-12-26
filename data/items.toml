@@ -1074,15 +1074,16 @@ tip = ["Perchlorate and aluminium bound in rubber", "yellow: In a launch gantry 
 
 # The pressure suit: a tank of air for out of air (20 minutes; taste default) and a battery for its heater (one
 # Luna hour of her night, 1200 s at -180 C felt; taste default). `heater`: W a kelvin under `warm`; its insulation
-# is its `warmth`.
+# is its `warmth`. `cooler`: W a kelvin over 28 C: Luna's noon (112 C) empties the battery in the same 20 minutes, Mercury's
+# (346 C) in five. The lunar armour's is dear, since its battery is its flight: 100 minutes at Luna's noon, 26 at Mercury's.
 [[item]]
 name = "space suit"
 stack = 1
 look = "snow"
 wear = "chest"
 warmth = 10.0
-suit = { air_s = 1200.0, air_kg = 0.5, battery_j = 240000.0, heater = 1.0, warm = 20.0, holds = 2.0e6 }
-tip = ["blue: Air for 20 minutes, a heater for a Luna night hour", "yellow: Fill it from an oxygen tank in hand", "The charging bench fills its battery"]
+suit = { air_s = 1200.0, air_kg = 0.5, battery_j = 240000.0, heater = 1.0, warm = 20.0, holds = 2.0e6, cooler = 2.4 }
+tip = ["blue: Air for 20 minutes, and warm or cool as long in Luna's night or noon", "yellow: Fill it from an oxygen tank in hand", "The charging bench fills its battery"]
 
 # The storm suit (Mars): the pressure suit with a screened fan over its filters, a second tank and a second battery.
 [[item]]
@@ -1091,8 +1092,8 @@ stack = 1
 look = "amber glass"
 wear = "chest"
 warmth = 14.0
-suit = { air_s = 2400.0, air_kg = 1.0, battery_j = 480000.0, heater = 1.0, warm = 20.0, sealed = true }
-tip = ["blue: Air for 40 minutes, a heater for two Luna night hours", "yellow: Dust storms do not clog it", "Fill it from an oxygen tank in hand", "The charging bench fills its battery"]
+suit = { air_s = 2400.0, air_kg = 1.0, battery_j = 480000.0, heater = 1.0, warm = 20.0, sealed = true, cooler = 2.4 }
+tip = ["blue: Air for 40 minutes, and warm or cool as long in Luna's night or noon", "yellow: Dust storms do not clog it", "Fill it from an oxygen tank in hand", "The charging bench fills its battery"]
 
 # Crushed ore (the first machines, ADR 0374, 0415): a crusher breaks three rubble blocks into
 # four sacks of it, each giving the ingot a whole rubble gave by hand.
@@ -2243,7 +2244,7 @@ look = "titanium plating"
 wear = "chest"
 warmth = 12.0
 armour = 0.25
-suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 30000000.0, heater = 1.0, warm = 20.0, sealed = true, drive = { helium = 64, speed = 10.0, watts = 50000.0, ceiling = 400.0 } }
+suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 30000000.0, heater = 1.0, warm = 20.0, sealed = true, cooler = 60.0, drive = { helium = 64, speed = 10.0, watts = 50000.0, ceiling = 400.0 } }
 tip = ["blue: A space suit with air for 30 minutes", "gold: Jump twice to fly: 10 minutes on 64 helium-3, up to 400 m high", "yellow: Fill it from helium-3 or an oxygen tank in hand"]
 
 # Venus ([draft]). The hard suit: a titanium shell on sealed joints, as the divers' one-atmosphere suits, with a heat pump:
@@ -2576,7 +2577,7 @@ stack = 1
 look = "lead"
 wear = "chest"
 warmth = 10.0
-suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 480000.0, heater = 1.0, warm = 20.0, holds = 2.0e6, shield = 40.0 }
+suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 480000.0, heater = 1.0, warm = 20.0, holds = 2.0e6, shield = 40.0, cooler = 2.4 }
 tip = ["blue: Lead and europium: keeps Jupiter's radiation out", "yellow: Wear it to walk on Europa and Io", "yellow: Air for 30 minutes, filled from an oxygen tank in hand", "The charging bench fills its battery"]
 
 # The rover (ADR 0627, `engine::rover`): put down with the place button, taken up with its battery as it was.

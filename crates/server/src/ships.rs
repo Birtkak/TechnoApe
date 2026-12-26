@@ -50,6 +50,9 @@ const ENOUGH: f64 = 1.1;
 const FAR_UP: f64 = ship::CLEAR + 1000.0;
 /// A ship this near over the place it picked is over it, m.
 const BESIDE: f64 = 100.0;
+/// From how high up a ship that lands is given a place, m, and how fast it goes over to it, m/s.
+const GIVEN: f64 = 150.0;
+const SLIDE: f64 = 6.0;
 /// What a trip is reckoned to burn over what it should.
 const SPARE: f64 = 1.3;
 /// Air this dense at the ground brakes a ship that comes down from the station, kg/m3 (Mars's 0.02 does not).
@@ -1113,6 +1116,7 @@ impl Server {
         }
         // (already over the place: it only lands)
         let dir = dir.filter(|d| self.ships[k].launch.stands() || self.ships[k].dock != Dock::Away || to != Some(here as u16) || self.aside(here, p, *d) > BESIDE);
+        let known = to.filter(|t| dir.is_none() && *t as usize != here && Goal::of(*t) == Goal::Body(*t)).and_then(|t| self.known_place(i, t));
         let mut s = self.ships[k].clone();
         let line = match to.map(Goal::of) {
             // (docked it stays so: jump casts off)
@@ -1136,7 +1140,17 @@ impl Server {
                 s.bind(port(s.yard), plan)
             }
             Some(Goal::Body(t)) if (t as usize) < self.world.bodies.len() => {
-                let plan = self.world.rigid.get(s.body).map(|b| self.to_body(&s, b, t as usize, dir, self.clients[i].creative));
+                let mut dir = dir;
+                let mut plan = self.world.rigid.get(s.body).map(|b| self.to_body(&s, b, t as usize, dir, self.clients[i].creative));
+                // (the place it knows there, unless what that may cost leaves too little to come home on)
+                if let (Some(Ok(p)), Some((d, say)), false) = (&mut plan, known, s.craft.orbit) {
+                    let there = self.world.rigid.get(s.body).map(|b| self.to_body(&s, b, t as usize, Some(d), self.clients[i].creative));
+                    if let Some(Ok(q)) = there.filter(|q| q.as_ref().is_ok_and(|q| q.to == p.to && (q.say.is_empty() || !p.say.is_empty()))) {
+                        dir = Some(d);
+                        // (what the way there takes, so nobody brings too little for the way back)
+                        p.say = format!("{} {say}", q.say).trim_start().into();
+                    }
+                }
                 // (a trip refused leaves the one it is on)
                 if plan.as_ref().is_some_and(|p| p.is_ok()) {
                     s.aim = dir.filter(|_| !self.world.bodies[t as usize].gas && !s.craft.orbit).map(|d| (t, d));
@@ -1463,7 +1477,7 @@ impl Server {
 
     /// The propellant ship `c` needs to come back from body `t` to `here`, kg. (Home is as far for a ship that left from the station: down to the
     /// ground.)
-    fn way_back(&self, c: &Craft, here: usize, t: usize) -> f64 {
+    pub(super) fn way_back(&self, c: &Craft, here: usize, t: usize) -> f64 {
         let end = |b: usize, rho: f64, down: bool| {
             let (g, r) = self.ball(b);
             ship::away(g, r) + if self.world.bodies[b].gas || c.orbit && down { 0.0 } else { ship::well(c, c.dry, g, rho, down) }
@@ -2215,9 +2229,14 @@ impl Server {
             }
             return 0.0;
         }
+        let stood = s.launch.stands();
         if self.count_down(s, body) {
             return 0.0;
         }
+        if let Some(name) = pilot.filter(|_| stood).map(|c| c.player.name.clone()) {
+            self.sets_off(name, body.pos);
+        }
+        let (world, pilot) = (&self.world, s.pilot.and_then(|r| self.clients.iter().find(|c| c.player.id == r)));
         // (an airship comes down when it is left by all)
         let floats = self.bags.contains_key(&s.body);
         if floats {
@@ -2296,9 +2315,21 @@ impl Server {
                 let from_it = self.berth(s, body).is_some_and(|b| b.at.distance(p) < 2000.0);
                 self.lands_at(s.aim, near, p, r, from_it)
             });
+            // (where nobody picked a place: the one it comes down on, which `sites` moves to the nearest even ground. Half of all places on the moons
+            // are too steep to stand on, and some are lava)
+            s.aim = s.aim.filter(|a| a.0 as usize == near).or(s.spot.map(|d| (near as u16, (d - world.bodies[near].centre).normalize())));
             s.cross = Some(Crossing { from: near as u16, to: near as u16, off, gone: 0.0, all: ship::hop(kind_of(&body.cells)) });
             (s.auto, s.ends) = (None, None);
             return 0.0;
+        }
+        // coming down with no place given it, as after a trip to a world by its name alone: the one under it, which `sites` moves to the nearest even ground
+        // (once it has shed the way it came in with; flown on by its pilot instead, it has none any more)
+        let own = world.frame_at(p) == near;
+        let level = (s.flight.v - up * s.flight.v.dot(up)).length();
+        if !s.landing && s.to.is_none() && !caught {
+            s.aim = None;
+        } else if s.landing && own && !caught && !floats && !s.craft.orbit && !world.bodies[near].gas && high > GIVEN && level < SLIDE && s.aim.is_none_or(|a| a.0 as usize != near) {
+            s.aim = Some((near as u16, self.from_middle(near, p).normalize_or(up)));
         }
         // standing, with nothing asked of it, it stays down
         let rest = s.still > 0.0 && s.to.is_none() && stick.is_none_or(|k| k.rise <= 0.0);
@@ -2532,6 +2563,14 @@ impl Server {
         } else {
             // (in a giant's air its computer flies it against the air that carries it, not against the stars)
             let drift = world.deep_at(p).filter(|_| !s.craft.orbit).map_or(DVec3::ZERO, |h| h.vel * h.share);
+            // (landing it goes over sideways to its place, slower the nearer, and straight down the last of the way)
+            let place = s.aim.filter(|a| own && s.landing && flown.is_none() && !floats && a.0 as usize == near && ground > r);
+            let drift = drift + place.map_or(DVec3::ZERO, |(_, d)| {
+                let from = self.from_middle(near, p);
+                let to = d * from.length() - from;
+                let to = to - up * to.dot(up);
+                if to.length() < BESIDE { (to * 0.25).clamp_length_max(SLIDE) } else { DVec3::ZERO }
+            });
             s.flight.v -= drift;
             s.flight.step(&s.craft, &Around { wind: a.wind - drift, ..a }, flown.map(|k| Stick { hold: k.hold.map(|v| v - drift), ..k }), dt);
             s.flight.v += drift;
@@ -2568,7 +2607,7 @@ impl Server {
         // (level is not down, whatever the last digit says: else what goes level along the air's end is stopped dead)
         let down = |d: DVec3| d.dot(up) < -1e-9;
         let clouds = |p: DVec3, d: DVec3| gas && down(d) && world.altitude(p + d) + keel < floor;
-        let sea = |p: DVec3, d: DVec3| clouds(p, d) || down(d) && world.water_surface(p + d + up * (keel + 0.5)).is_some() && world.water_surface(p + up * (keel + 0.5) - d).is_none();
+        let sea = |p: DVec3, d: DVec3| clouds(p, d) || down(d) && world.fluid_surface(p + d + up * (keel + 0.5)).is_some() && world.fluid_surface(p + up * (keel + 0.5) - d).is_none();
         let n = if land { (s.flight.v.length() * dt / 0.8).ceil().max(1.0) as usize } else { 1 };
         for _ in 0..n {
             let d = s.flight.v * (dt / n as f64);

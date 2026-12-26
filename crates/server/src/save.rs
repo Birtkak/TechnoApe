@@ -273,6 +273,9 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// How the crossings of ships under way begin and end (`server::autopilot`), by name.
     #[serde(skip)]
     pub ends: Vec<(u32, engine::transfer::Ends)>,
+    /// Where each pilot last set off from on each body (`sites::Left`), by name.
+    #[serde(skip)]
+    pub left: Vec<(String, u16, glam::DVec3)>,
     /// The satellites and rockets under way with their cargo, and the prospecting drills and finds, as `<save>.space` and `<save>.survey` hold them
     /// (`Server::beside`), by name: written with the rest at once, so a server killed before those files are written loses and doubles nothing. None in a
     /// save of before 2026-12-25, whose files count.
@@ -370,8 +373,8 @@ pub fn registry() -> Vec<(u16, String)> {
 impl<P, H> Save<P, H> {
     /// This save with `pieces` and `dev_heat` in place of its own (another version's layout).
     fn with<Q, D>(self, pieces: Q, dev_heat: D) -> Save<Q, D> {
-        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, ends, out, taken, street, output, reached } = self;
-        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, ends, out, taken, street, output, reached }
+        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, ends, left, out, taken, street, output, reached } = self;
+        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, ends, left, out, taken, street, output, reached }
     }
 }
 
@@ -963,6 +966,7 @@ impl<P, H> Save<P, H> {
             part("crafts", &self.crafts),
             part("faults", &self.faults),
             part("ends", &self.ends),
+            part("left", &self.left),
             part("out", &self.out),
             part("taken", &self.taken),
             part("street", &self.street),
@@ -990,6 +994,7 @@ impl Save {
                 "crafts" => read(b, &mut self.crafts),
                 "faults" => read(b, &mut self.faults),
                 "ends" => read(b, &mut self.ends),
+                "left" => read(b, &mut self.left),
                 "out" => read(b, &mut self.out),
                 "taken" => read(b, &mut self.taken),
                 "street" => read(b, &mut self.street),

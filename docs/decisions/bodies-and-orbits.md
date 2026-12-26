@@ -243,7 +243,7 @@ of `data/bodies.toml`; worlds made before load without her, unchanged. No save o
   model of its own. `Server.airs` holds one `Weather` for each body with live air besides the home; it runs only while her ground
   is loaded. Shortcut: it is not saved, she starts from her baked climate.
 - **She kills:** air over 45 C scalds by its heat flux, dense air far harder (`vitals::scald`, `Harm::Scald`). A suit states what
-  pressure it `holds` and its `cooler` in W/K: the space suit (20 bar, no cooler) gives way in seconds, the hard suit (120 bar) lasts
+  pressure it `holds` and its `cooler` in W/K: the space suit (20 bar, a small cooler) gives way in seconds, the hard suit (120 bar) lasts
   its battery, about 20 minutes. Claude's choice, the developer may change it.
 - **Her sky** (`murk.wgsl`, `frame.rs` `murky`, `murk_colour`; amended 2026-12-23): the developer, on the first picture: "shouldn't
   it be super foggy". The haze took 450 m to a third where the horizon is 115 m off, so it was not seen. Now, under an air over
@@ -1119,6 +1119,20 @@ For the map's landing spots. `Server::bound_at`: a body and a direction from its
 - On the body it is on, also from the ground: up to 3 km, over to the place, down. After a trip between worlds the second hop begins by itself; from the station it comes down there directly.
 - Such a hop is paid for as a throw to that place (`ship::throw`), twice where no air brakes it; for a trip to another world half way round is reckoned, since where it arrives is not known
   before. Over the place by 100 m or less it only lands. The place is forgotten on landing, by a hand on the stick, and by another trip.
+
+### A ship nobody gave a place finds one itself ([draft, 2026-12-26])
+
+The developer: "do some more testing that each planet is visitable". Measured on three new worlds, 400 places a body (`cargo run --example stocks`): a small ship that
+came straight down stood level on 48 % of Callisto, 37 % of Rhea, 33 % of Phoebe and 1 % of Hyperion; 1 % of Io was lava and 2 % of Titan methane, where it
+sank to the bed. Even ground lay within 48 m of nearly every one of those places (Hyperion 90 %).
+
+- A way down without a place picked takes the one under it as its `aim`, so `sites` moves it to the nearest even ground, as a picked one. It goes over to it on its way down (6 m/s at most), with no hop of its own. Its pilot sees the place on the map.
+- Naming a world alone (`Fly here`) means the place its pilot last set off from there, told as "Lands where you left from."; the first time on a body with a probe, 24 m beside the
+  probe, where the supply pods come down (`Server::known_place`). Before, a trip home ended anywhere on Terra. Only while the trip can also be paid for as if that place had been picked;
+  else, and on bodies with neither, where the way in ends. A place picked on the map counts over it. Saved by name (`left`), no format change.
+- `landing::Top` knows every liquid: lava is never even ground, a sea of methane is a sea; a ship floats on whatever liquid it comes down on.
+- The first probe looks for a place with the most kinds of the body's ores within 600 m of it among 256 dry and level ones (4 m) on the side facing its planet, then for the levellest,
+  and tells of the nearest body of each ore before a second of any. On Luna it was the levellest place alone, with whatever lay there.
 
 ### Engines count where they stand, mildly, and the pilot sees it on the pad (ADR 0614, 2026-12-23)
 The developer's call (2026-12-23), of the proposals for flight: the ship check, match speed, the landing view, and engines that push the way they point, in the mild form.
