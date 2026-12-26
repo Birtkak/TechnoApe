@@ -218,6 +218,7 @@ text = "Now and then something rare turns up within a kilometre or so. A card te
 known_by = ["have:star iron", "have:amethyst", "have:glowing amethyst"]
 explains = ["star iron pick", "star iron axe"]
 group = "metal"
+at = [3, 7]
 
 [[entry]]
 name = "planks"
