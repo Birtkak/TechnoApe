@@ -7,6 +7,7 @@
 use super::*;
 use engine::bake::{climate::Climate, grid::Grid};
 use engine::weather::{Land, Weather};
+use std::sync::Arc;
 
 /// The live airs of a server, by body.
 #[derive(Clone, Copy)]
@@ -83,30 +84,44 @@ impl Server {
         }
     }
 
-    /// The air of body `b` for a map alone: its climate asked of a worker the first time, its grid made when that is in, and stepped.
+    /// The air of body `b` for a map alone, stepped: made by a worker (its climate the first time, and its grid each time, 40 to
+    /// 95 ms on a full-size world), it starts when that is in.
     fn show_air(&mut self, b: usize) {
         let (world, shown) = (&self.world, &mut self.shown_airs);
-        let climate = shown.climates.entry(b).or_insert_with(|| match climate_of(world, b) {
-            Some(make) => {
-                let (tx, rx) = channel();
-                let _ = std::thread::Builder::new().name("a planet's air".into()).spawn(move || tx.send(make()));
-                Found::Asked(rx)
+        let k = match shown.airs.iter().position(|a| a.0 == b) {
+            Some(k) => k,
+            None => {
+                let (year, day, time) = (world.bodies[b].period, world.bodies[b].day, world.time);
+                let made = shown.made.entry(b).or_insert(Found::Not);
+                let rx = match made {
+                    Found::Asked(rx) => rx,
+                    Found::No => return,
+                    Found::Not => {
+                        *made = climate_of(world, b).map_or(Found::No, |make| ask(move || make().map(Arc::new), year, day, time));
+                        return;
+                    }
+                    Found::Has(c) => {
+                        let c = c.clone();
+                        *made = ask(move || Some(c), year, day, time);
+                        return;
+                    }
+                };
+                match rx.try_recv() {
+                    Ok(Some((c, mut w))) => {
+                        *made = Found::Has(c);
+                        // (asked for some time ago, when the map was shut meanwhile)
+                        w.start_at(time);
+                        shown.airs.push((b, *w));
+                        shown.airs.len() - 1
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                    Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        *made = Found::No;
+                        return;
+                    }
+                }
             }
-            None => Found::No,
-        });
-        if let Found::Asked(rx) = climate {
-            match rx.try_recv() {
-                Ok(c) => *climate = c.map_or(Found::No, Found::Has),
-                Err(std::sync::mpsc::TryRecvError::Empty) => return,
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => *climate = Found::No,
-            }
-        }
-        let Found::Has(c) = climate else { return };
-        let k = shown.airs.iter().position(|a| a.0 == b).unwrap_or_else(|| {
-            let body = &world.bodies[b];
-            shown.airs.push((b, Weather::elsewhere(c, body.period, body.day, world.time).expect("a climate just made, or its map's")));
-            shown.airs.len() - 1
-        });
+        };
         let w = &mut shown.airs[k].1;
         if self.air_ready {
             w.landing = Land::Ready;
@@ -124,14 +139,29 @@ impl Server {
 #[derive(Default)]
 pub(crate) struct Shown {
     pub airs: Vec<(usize, Weather)>,
-    climates: BTreeMap<usize, Found>,
+    made: BTreeMap<usize, Found>,
 }
 
 enum Found {
-    Asked(Receiver<Option<Climate>>),
-    Has(Climate),
+    /// Not looked for yet.
+    Not,
+    Asked(Receiver<Option<(Arc<Climate>, Box<Weather>)>>),
+    Has(Arc<Climate>),
     /// Airless, or its map cannot be made here.
     No,
+}
+
+/// A worker set to make a planet's air from the climate `make` gives.
+fn ask(make: impl FnOnce() -> Option<Arc<Climate>> + Send + 'static, year: f64, day: f64, time: f64) -> Found {
+    let (tx, rx) = channel();
+    let work = move || {
+        let _ = tx.send(make().map(|c| {
+            let w = Weather::elsewhere(&c, year, day, time).expect("a climate just made, or its map's");
+            (c, Box::new(w))
+        }));
+    };
+    let _ = std::thread::Builder::new().name("a planet's air".into()).spawn(work);
+    Found::Asked(rx)
 }
 
 /// What works out the climate of body `b` off the tick, None for one without air or ground: its map's own, or a thin air's over its ground.

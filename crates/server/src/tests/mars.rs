@@ -87,6 +87,13 @@ fn a_map_is_told_the_air_of_another_planet() {
     let (mean, top, lo, hi) = told(&mut s, "venus", 3);
     assert!(mean > 0.005 && top < 6.0 && lo > 420.0 && hi < 480.0, "Venus: {mean} {top} {lo} {hi}");
     assert_eq!(s.shown_airs.airs.len(), 1, "only the one looked at runs");
+    // looked at again: its grid is made anew, never on the tick that asks (40 to 95 ms on a full-size world)
+    l.send(ToServer::FarSky(Some(engine::bodies::find("mars").unwrap() as u16)));
+    // (a tick's messages are read after its airs)
+    s.tick();
+    s.tick();
+    assert!(s.shown_airs.airs.is_empty(), "a worker has it");
+    told(&mut s, "mars", 2);
     for ask in [Some(1), Some(999), Some(0), None] {
         l.send(ToServer::FarSky(ask));
         for _ in 0..500 {

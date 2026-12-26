@@ -377,9 +377,15 @@ impl Weather {
         // (as `Sky::round_sun` turns it: the way to the sun goes round by the year, the ground under it by the day)
         let turn = |s: f64| if s == 0.0 { 0.0 } else { std::f64::consts::TAU / s };
         sim.air.turn_round = Some(turn(year) - turn(day));
-        sim.air.t = time;
-        w.view.t = time;
+        w.start_at(time);
         Ok(w)
+    }
+    /// An air made ahead (`elsewhere`) and not stepped yet starts at world time `time`.
+    pub fn start_at(&mut self, time: f64) {
+        if let Some(Job::Idle(sim)) = self.job.get_mut().unwrap().as_mut() {
+            sim.air.t = time;
+            self.view.t = time;
+        }
     }
 
     /// The water cycle on `map` (ADR 0236 stage 3): the coarse land under the air, at the bake's rest

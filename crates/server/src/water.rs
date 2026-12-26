@@ -295,8 +295,8 @@ impl Server {
                 let air = Self::air_of(body, weather)?;
                 let gases = world.rows.get(body)?.gases?;
                 let waves = engine::waves::Waves::new(b, liquid)?;
-                let cols = waves.up.iter().map(|&d| air.column(d)).collect();
-                Some(Sea { body, waves: Some(waves), cols, gases, t: f64::NAN, spin: None })
+                let cols = std::sync::Arc::new(waves.up.iter().map(|&d| air.column(d)).collect());
+                Some(Sea { body, waves: Some(waves), cols, gases, t: f64::NAN, job: None })
             })
             .collect()
     }
@@ -307,47 +307,58 @@ impl Server {
         weather.filter(|_| body == 0)
     }
 
-    /// The wind seas on to the world's time, each with its air's surface wind and density over each cell; a sea's
-    /// first step lays its rest state (WAVE_SPIN steps of WAVE_SPIN_S of the wind there is) on a worker.
+    /// Every WAVE_TICKS: the wind seas on to the world's time, each with its air's surface wind and density over each
+    /// cell, on a worker (`land_waves` takes it back: a step is 14 to 36 ms on the 12,288-column planet, once a second).
+    /// A sea's first job lays its rest state (WAVE_SPIN steps of WAVE_SPIN_S of the wind there is).
     pub(super) fn step_waves(&mut self) {
         let (time, tick) = (self.world.time, self.tick);
         for s in &mut self.seas {
-            if let Some((job, at, cells)) = &s.spin {
-                // never waited for: on a busy PC the 8 km planet's took 32 s and froze the tick 7 s (2026-12-15)
-                if tick >= at + WAVE_SPIN_LAG + cells / WAVE_SPIN_CELLS && job.is_finished() {
-                    let (job, ..) = s.spin.take().unwrap();
-                    s.waves = Some(job.join().expect("the wind sea's rest state"));
-                    s.t = time;
+            let Some(air) = Self::air_of(s.body, self.weather.as_ref()) else { continue };
+            // (out still on a busy PC: the next step takes the time it missed)
+            let Some(mut waves) = s.waves.take() else { continue };
+            let (wind, theta) = (air.view().wind.clone(), air.view().theta.clone());
+            let (cols, gases, cells) = (s.cols.clone(), s.gases, waves.cells.len() as u64);
+            let rest = s.t.is_nan();
+            let dt = time - s.t;
+            let work = std::thread::spawn(move || {
+                // east and north as the air grid has them (`Air::surface_wind`); the density from the body's gases at
+                // the pressure over the surface's height and the air's temperature there
+                let air: Vec<(DVec3, f64)> = (waves.up.iter().zip(cols.iter()).zip(&waves.over))
+                    .map(|((&d, &c), &over)| {
+                        let e = DVec3::Z.cross(d).try_normalize().unwrap_or(DVec3::X);
+                        let [u, n] = wind[c].map(f64::from);
+                        let t = theta[c] as f64;
+                        let pa = engine::liquid::phases::pressure(&gases, over, t, waves.g);
+                        (e * u + d.cross(e) * n, engine::waves::Waves::air_density(&gases, pa, t))
+                    })
+                    .collect();
+                for _ in 0..if rest { WAVE_SPIN } else { 1 } {
+                    waves.step(if rest { WAVE_SPIN_S } else { dt }, |k| air[k]);
                 }
-                continue;
+                waves
+            });
+            let lag = if rest { WAVE_SPIN_LAG + cells / WAVE_SPIN_CELLS } else { WAVE_LAG };
+            s.job = Some(SeaJob { work, due: tick + lag, to: if rest { f64::NAN } else { time } });
+        }
+    }
+
+    /// Every tick: the wind seas whose job is due and done, back. Never waited for: on a busy PC the 8 km planet's rest
+    /// state took 32 s and froze the tick 7 s (2026-12-15).
+    pub(super) fn land_waves(&mut self) {
+        for s in &mut self.seas {
+            if let Some(j) = s.job.take_if(|j| self.tick >= j.due && j.work.is_finished()) {
+                s.waves = Some(j.work.join().expect("the wind sea's job"));
+                s.t = if j.to.is_nan() { self.world.time } else { j.to };
             }
-            let (Some(waves), Some(air)) = (&mut s.waves, Self::air_of(s.body, self.weather.as_ref())) else { continue };
-            let v = air.view();
-            // east and north as the air grid has them (`Air::surface_wind`); the density from the body's gases at
-            // the pressure over the surface's height and the air's temperature there
-            let air: Vec<(DVec3, f64)> = (waves.up.iter().zip(&s.cols).zip(&waves.over))
-                .map(|((&d, &c), &over)| {
-                    let e = DVec3::Z.cross(d).try_normalize().unwrap_or(DVec3::X);
-                    let [u, n] = v.wind[c].map(f64::from);
-                    let t = v.theta[c] as f64;
-                    let pa = engine::liquid::phases::pressure(&s.gases, over, t, waves.g);
-                    (e * u + d.cross(e) * n, engine::waves::Waves::air_density(&s.gases, pa, t))
-                })
-                .collect();
-            if s.t.is_nan() {
-                let mut w = s.waves.take().unwrap();
-                let cells = w.e.len() as u64;
-                let job = std::thread::spawn(move || {
-                    for _ in 0..WAVE_SPIN {
-                        w.step(WAVE_SPIN_S, |k| air[k]);
-                    }
-                    w
-                });
-                s.spin = Some((job, tick, cells));
-                continue;
-            }
-            waves.step(time - s.t, |k| air[k]);
-            s.t = time;
+        }
+    }
+
+    /// Every FAR_TICKS, half a round after the far water's: `send_waves`, put off while a step of a sea already sent is out.
+    pub(super) fn waves_round(&mut self) {
+        self.waves_owed |= self.tick % FAR_TICKS == FAR_TICKS / 2;
+        if self.waves_owed && self.seas.iter().all(|s| s.waves.is_some() || s.t.is_nan()) {
+            self.waves_owed = false;
+            self.send_waves();
         }
     }
 

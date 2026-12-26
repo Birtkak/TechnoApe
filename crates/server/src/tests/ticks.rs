@@ -144,3 +144,41 @@ fn the_tick_laps_name_each_part_once_and_add_up() {
     let line = l.line();
     assert!(line.starts_with("{\"tick_laps\":{\"ticks\":10,") && line.matches("\"name\"").count() == l.parts.len(), "{line}");
 }
+
+/// A disk that hangs (the home server's share under a big copy, 2026-12-25) never holds the tick: the data files are looked at beside
+/// it, a change is put in force once it is read, and the looking ends with the server.
+#[test]
+fn a_hanging_disk_never_holds_the_tick() {
+    let (mut s, links) = server_with(1);
+    let (go, wait) = channel::<()>();
+    let ended = std::sync::Arc::new(());
+    let mine = ended.clone();
+    s.live_data = true;
+    s.defs = Some(state::Watch::new(move || {
+        let _mine = &mine;
+        wait.recv().ok()?;
+        let [blocks, items, creatures] = [include_str!("../../../../data/blocks.toml"), include_str!("../../../../data/items.toml"), include_str!("../../../../data/creatures.toml")];
+        // (no herds any more: a change of this server's own)
+        Some(Ok([blocks.into(), items.into(), creatures.into(), String::new()]))
+    }));
+    let kinds = || drain(&links[0]).iter().filter(|m| matches!(m, ToClient::Kinds(_))).count();
+    kinds();
+    // (would hang here)
+    for _ in 0..3 * TICK_HZ as usize {
+        s.tick();
+    }
+    assert_eq!(kinds(), 0, "nothing read yet");
+    go.send(()).unwrap();
+    let t0 = std::time::Instant::now();
+    while kinds() == 0 {
+        assert!(t0.elapsed().as_secs() < 20, "the change is put in force");
+        s.tick();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    drop((s, go));
+    let t0 = std::time::Instant::now();
+    while std::sync::Arc::strong_count(&ended) > 1 {
+        assert!(t0.elapsed().as_secs() < 20, "the looking ends with the server");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
