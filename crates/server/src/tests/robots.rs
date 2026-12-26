@@ -243,6 +243,63 @@ fn a_station_says_what_its_builders_lack() {
     }
 }
 
+/// With just enough in the chests nothing is ever called short while the robots build a plan that takes several counts; conveyors that are only turned
+/// give back what they take; and a station taken away takes its word with it.
+#[test]
+fn just_enough_is_never_short() {
+    let (mut s, l) = server_with(1);
+    let b = yard(&mut s, &l[0], &[(8, 0, 0, "supply chest"), (8, 2, 0, "supply chest"), (8, 4, 0, "supply chest"), (8, 6, 0, "supply chest"), (8, 8, 0, "storage chest")]);
+    let (station, stack) = (b[0], ITEMS.stack(item_named("planks")));
+    put(&mut s, station, 0, "builder robot", 20);
+    let slots = engine::items::CHEST_SLOTS;
+    for k in 0..4 * slots {
+        put(&mut s, b[2 + k / slots], k % slots, "planks", stack);
+    }
+    let want = |n: &str| Want { block: BLOCKS.id(n), choice: None };
+    let cell = |k: i32| Block { pos: station.pos + glam::IVec3::new(k % 20 - 5, k / 20 % 20 - 5, 4 + k / 400), ..station };
+    let n = (4 * slots as i32 * stack as i32).min(4500);
+    assert!(n > 2 * 2048, "{n}: more than two counts");
+    for k in 0..n {
+        assert_eq!(s.world.block(cell(k)), AIR);
+        s.bots.plan(key(cell(k)), want("planks"));
+    }
+    // (what is over goes: just enough is left)
+    let mut over = 4 * slots as i32 * stack as i32 - n;
+    for c in &b[2..6] {
+        for slot in s.chests.get_mut(&key(*c)).unwrap() {
+            let have = slot.map_or(0, |s| s.n as i32);
+            let less = have.min(over);
+            over -= less;
+            *slot = slot.filter(|_| have > less).map(|s| Stack { n: (have - less) as u16, ..s });
+        }
+    }
+    let was = s.bots.plans.len();
+    for t in 0..600 {
+        s.bots.fill_store(key(station));
+        s.tick();
+        assert!(s.bots.lack(key(station)).is_none(), "tick {t}: {:?}", s.bots.lack(key(station)));
+    }
+    assert!(s.bots.plans.len() < was - 100, "they build meanwhile: {} of {was}", s.bots.plans.len());
+    let all: Vec<PileKey> = s.bots.plans.keys().copied().collect();
+    all.into_iter().for_each(|k| s.bots.unplan(k));
+    let turned = |k: i32| Block { pos: station.pos + glam::IVec3::new(k - 5, -8, 1), ..station };
+    let (id, other) = (BLOCKS.id("conveyor"), engine::robots::turned(BLOCKS.id("conveyor"), 1));
+    assert_ne!(id, other);
+    for k in 0..20 {
+        s.world.set_block(turned(k), id);
+        s.bots.plan(key(turned(k)), Want { block: engine::robots::planned(other), choice: None });
+        s.bots.marks.over.insert(key(turned(k)));
+    }
+    wait(&mut s, 1.0);
+    assert_eq!(s.bots.lack(key(station)), None);
+    s.bots.plan(key(cell(4499)), want("glass"));
+    wait(&mut s, 1.0);
+    assert!(s.bots.lack(key(station)).is_some());
+    s.world.set_block(station, AIR);
+    s.note_robots(&[(station, AIR)]);
+    assert!(s.bots.lack(key(station)).is_none());
+}
+
 fn item_named(n: &str) -> u16 {
     ITEMS.named(n).unwrap_or_else(|| BLOCKS.id(n))
 }

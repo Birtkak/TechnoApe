@@ -109,7 +109,7 @@ impl Server {
     /// The robots at home in the station at `b`, its store, and the robot chests they serve.
     fn station_line(&mut self, b: Block) -> String {
         if let Some(l) = self.bots.lack(key(b)) {
-            return if l.item == robots::item_of(robots::Kind::Builder) { "Needs builder robots: blocks are laid out to build".into() } else { format!("Needs {} more {} in its chests", l.n, ITEMS.name(l.item)) };
+            return if l.item == robots::item_of(robots::Kind::Builder) { "Needs builder robots: work is laid out for them".into() } else { format!("Needs {} more {} in its chests", l.n, ITEMS.name(l.item)) };
         }
         self.robot_nets();
         let home = self.chests.get(&key(b)).map_or(0, |s| robots_in(s));
