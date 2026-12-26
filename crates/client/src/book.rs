@@ -347,8 +347,13 @@ fn any_of(ids: &[u16]) -> Option<String> {
     let word = |id: &u16| ITEMS.name(*id).rsplit(' ').next().unwrap_or_default();
     let kind = word(ids.first()?);
     let alike = ids.iter().filter(|id| word(id) == kind).count();
-    // (an ore's rubble is no rock's; stone itself goes with the rocks' rubble)
-    let kind = if kind == "rubble" { "rock rubble" } else { kind };
+    let kind = match kind {
+        // (an ore's rubble and a stained rock's do not go; stone itself does)
+        "rubble" => "plain rock rubble",
+        // (the trip hammer is a machine)
+        "hammer" => "hand hammer",
+        k => k,
+    };
     (ids.len() > 3 && alike + 1 >= ids.len()).then(|| format!("any {kind}"))
 }
 
@@ -1873,12 +1878,15 @@ mod tests {
         assert_eq!(station(ITEMS.named("diesel").unwrap()).as_deref(), Some("In a refinery column"));
         // one of many alike is one word and one picture (the portable boiler took 29 kinds of rubble, each named)
         let boiler = live_recipe(ITEMS.named("portable boiler").unwrap()).unwrap();
-        assert_eq!(boiler.1, "Workbench: 3 x bronze ingot + bucket + 3 x any rock rubble");
+        assert_eq!(boiler.1, "Workbench: 3 x bronze ingot + bucket + 3 x any plain rock rubble");
         assert_eq!(boiler.0.len(), 3, "{:?}", boiler.0);
-        for r in &RECIPES.rows {
-            let l = live_recipe(r.out.0).unwrap().1;
-            assert!(l.matches(" or ").count() < 8, "{l}");
+        for (cell, name) in [("oak log", "any log"), ("iron hammer", "any hand hammer"), ("iron knife", "any knife"), ("slate rubble", "any plain rock rubble")] {
+            let id = ITEMS.named(cell).unwrap();
+            let many: Vec<_> = RECIPES.rows.iter().flat_map(|r| r.cells.iter().flatten()).filter(|c| c.len() > 3 && c.contains(&id)).collect();
+            assert!(!many.is_empty() && many.iter().all(|c| any_of(c).as_deref() == Some(name)), "{cell}: {many:?}");
         }
+        // (and few enough are named one by one)
+        assert_eq!(any_of(&[ITEMS.named("oak log").unwrap(), ITEMS.named("log").unwrap()]), None);
         assert!(line("sulfuric acid").starts_with("chemical reactor: ") && line("sulfuric acid").contains(" C, "));
         for w in RECIPES.works.iter().filter(|w| w.machine.is_none() && !w.crucible && RECIPES.making(w.out.0).is_none()) {
             let l = live_recipe(w.out.0).unwrap().1;

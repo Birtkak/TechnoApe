@@ -87,6 +87,16 @@ fn an_idle_vacuum_pump_says_what_it_needs() {
     s.furnaces.insert(key(b[2]), holding(&[(IN, "open tube", 1)]));
     wait(&mut s, 1.0);
     assert_eq!(why(&s, 2), None, "at work");
+    let mut secs = 0;
+    while s.furnaces[&key(b[2])].slots[OUT].is_none() {
+        wait(&mut s, 1.0);
+        secs += 1;
+        assert!(secs < 300, "no tube yet");
+    }
+    s.furnaces.remove(&key(b[2]));
+    assert_eq!(why(&s, 2), None, "a tube just done, the next may be on its way");
+    wait(&mut s, 12.0);
+    assert_eq!(why(&s, 2), Some((Why::NoInput, item("open tube"))));
 }
 
 /// Each machine says why it stands still, with the thing it waits for; the same reasons go to the player in rows.

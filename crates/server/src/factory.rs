@@ -184,9 +184,9 @@ impl Server {
         let (k, m) = (key(b), self.world.block(b));
         let Some(def) = hand_fed(m) else {
             return match (MACHINES.of(m).map(|r| r.kind), engine::shaft::SHAFTS.of(m).map(|p| p.kind)) {
-                // (a vacuum pump at rest: a machine beside it switches it on, else it wants a tube)
+                // (a vacuum pump at rest: a machine beside it switches it on, else it wants a tube; between two tubes it only waits)
                 _ if cooling::is_pump(m) && !self.wired(b) => Some((Why::NoPower, 0)),
-                _ if cooling::is_pump(m) && self.beside_pump(b).next().is_none() => {
+                _ if cooling::is_pump(m) && self.beside_pump(b).next().is_none() && self.factory.since(self.tick, k).is_none_or(|s| s > LULL_S) => {
                     let none = Furnace::default();
                     let f = self.furnaces.get(&k).unwrap_or(&none);
                     Some((Why::NoInput, RECIPES.furnace(m).and_then(|d| f.short_of(d, &RECIPES)).unwrap_or(0)))
