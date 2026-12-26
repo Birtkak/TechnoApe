@@ -126,7 +126,7 @@ fn reach((back, there): (Vec<&str>, Vec<&str>)) -> Check {
 }
 
 /// "Anna", "Anna and Ben", "Anna, Ben and Cas".
-fn names(v: &[&str]) -> String {
+pub(super) fn names(v: &[&str]) -> String {
     match v {
         [] => "An empty ship".into(),
         [a] => a.to_string(),
@@ -156,7 +156,7 @@ impl Server {
     }
 
     /// Those in ship `s`, its pilot too.
-    fn crew(&self, s: &Ship) -> Vec<&Client> {
+    pub(super) fn crew(&self, s: &Ship) -> Vec<&Client> {
         self.clients.iter().filter(|c| !c.spectator && c.vitals.dead.is_none() && (s.pilot == Some(c.player.id) || s.riders.contains_key(&c.player.name))).collect()
     }
 

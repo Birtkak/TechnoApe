@@ -208,9 +208,14 @@ impl Server {
         s.aboard = Some(Aboard { host: h.body, at, mid, to, off: hb.to_local(body.pos) - mid, turn: (hb.rot.inverse() * body.rot).normalize(), leaves: false, fuel: Dock::Away });
     }
 
-    /// Ship `s`, `body` its body, let go of: it flies on beside the ship that held it.
-    fn let_off(&self, s: &mut Ship, line: &str) {
+    /// Ship `s`, at `at`, let go of: it flies on beside the ship that held it.
+    fn let_off(&self, s: &mut Ship, at: DVec3, line: &str) {
         s.aboard = None;
+        // (its people came to this world on the big one: the way down is where they arrive)
+        let near = self.world.near(at);
+        if near != 0 {
+            self.came(s, near);
+        }
         s.dock = Dock::Away;
         if matches!(s.to.map(Goal::of), Some(Goal::Host(_))) {
             // (nobody at the helm: it lands by itself)
@@ -225,7 +230,7 @@ impl Server {
         let Some(mut a) = s.aboard else { return false };
         let held = self.ships.iter().find(|h| h.body == a.host).zip(self.world.rigid.get(a.host)).filter(|(_, hb)| hb.cell(a.at) == *ship::CLAMP_ID);
         let Some((h, hb)) = held else {
-            self.let_off(s, "The docking clamp is gone: the ship flies by itself.");
+            self.let_off(s, body.pos, "The docking clamp is gone: the ship flies by itself.");
             return false;
         };
         let goal = s.to.map(Goal::of);
@@ -260,7 +265,7 @@ impl Server {
         s.aboard = Some(a);
         if a.leaves {
             if a.off.z > LEAVE - 0.1 {
-                self.let_off(s, "Clear of the big ship.");
+                self.let_off(s, body.pos, "Clear of the big ship.");
             }
             return true;
         }

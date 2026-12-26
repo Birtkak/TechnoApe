@@ -264,6 +264,7 @@ impl Server {
             worn: BTreeMap::new(),
             looks_due: false,
             street: Default::default(),
+            reached: Default::default(),
         }
     }
 
@@ -620,6 +621,7 @@ impl Server {
         let sound = |t: &TakenIn| (0.0..=vitals::MAX as f64).contains(&t.0.left) && (0.0..=60.0).contains(&t.1.c) && t.2.msv >= 0.0 && t.2.msv.is_finite();
         s.taken_in = save.taken.iter().filter(|t| sound(&t.1) && s.absent.contains_key(&t.0)).cloned().collect();
         s.street.read(save.street);
+        s.reached = save.reached.clone();
         s.loaded = Some(save);
         s.read_out();
         s
@@ -751,6 +753,7 @@ impl Server {
                 t.into_iter().collect()
             },
             street: self.street.file(),
+            reached: self.reached.clone(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {

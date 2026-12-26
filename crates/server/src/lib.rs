@@ -108,6 +108,7 @@ mod floods;
 mod voyage;
 mod tide;
 mod weight;
+mod arrival;
 mod street;
 pub use replay::*;
 
@@ -965,6 +966,8 @@ pub struct Server {
     looks_due: bool,
     /// The Indigenti's city: who talks to whom, and what the first delivery has mended (`street`).
     street: street::Street,
+    /// The worlds a ship's crew has reached, by name, and whether on its ground (`arrival`).
+    reached: BTreeSet<(String, bool)>,
 }
 
 #[cfg(test)]
