@@ -8,7 +8,7 @@ news = [
   { day = "2026-12-26", text = "Come back to a flying ship in your own seat" },
   { day = "2026-12-26", text = "Look out of the windows of ships and stations" },
   { day = "2026-12-26", text = "Rename or copy a world: right click it" },
-  { day = "2026-12-26", text = "Fires say which furnace or slot a thing needs" },
+  { day = "2026-12-26", text = "Fires say what a thing they refuse needs" },
   { day = "2026-12-26", text = "Methane pumps drink from a lake's shore" },
   { day = "2026-12-26", text = "Factory view: lay out a step of a plan" },
   { day = "2026-12-26", text = "Belts take back empty tanks and buckets" },
