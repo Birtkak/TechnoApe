@@ -38,6 +38,11 @@ fn ease(off: f64, pitch: f64, at: f64, dt: f64) -> (f64, f64) {
 }
 
 impl App {
+    /// Whether the ship this player is at the helm of goes its last way to the space station.
+    pub(crate) fn docks(&self) -> bool {
+        self.docking.station.is_some()
+    }
+
     /// The look `dt` on while the ship docks; `moved`: the mouse turned it.
     pub(crate) fn dock_look(&mut self, moved: bool, dt: f64) {
         let ship = self.helm.filter(|h| h.dock == Dock::Away && !h.yard && !self.crosses() && h.to.is_some_and(|t| matches!(Goal::of(t), Goal::Station | Goal::Via(_))));

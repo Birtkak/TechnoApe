@@ -1393,6 +1393,41 @@ impl ChunkSlots {
         });
     }
 }
+/// The way a lamp shines that has a ship's hull behind it, as `LampGpu::col`'s last number (over 0 there: who holds it): under 0, the unit `d` folded
+/// onto an octahedron, 9 bits an axis, and 6 bits for how far the hull reaches from the line through the lamp, m: a float holds them whole. The shader's `lamp_side` reads it.
+pub(crate) fn lamp_way(d: Vec3, wide: f32) -> f32 {
+    let d = d / (d.x.abs() + d.y.abs() + d.z.abs());
+    let sign = |v: f32| if v < 0.0 { -1.0 } else { 1.0 };
+    let (x, y) = if d.z < 0.0 { ((1.0 - d.y.abs()) * sign(d.x), (1.0 - d.x.abs()) * sign(d.y)) } else { (d.x, d.y) };
+    let q = |v: f32| ((v * 0.5 + 0.5) * 511.0).round() as u32;
+    -((q(x) | q(y) << 9 | (wide.ceil().clamp(0.0, 63.0) as u32) << 18) as f32) - 1.0
+}
+
+#[cfg(test)]
+#[test]
+fn a_lamps_way_is_read_as_it_was_written() {
+    // (as `lamp_side` unfolds it)
+    let read = |w: f32| {
+        let q = (-w) as u32 - 1;
+        let f = |v: u32| (v & 511) as f32 / 511.0 * 2.0 - 1.0;
+        let (x, y) = (f(q), f(q >> 9));
+        let z = 1.0 - x.abs() - y.abs();
+        let t = (-z).max(0.0);
+        (Vec3::new(x + if x >= 0.0 { -t } else { t }, y + if y >= 0.0 { -t } else { t }, z).normalize(), (q >> 18) as f32)
+    };
+    for k in 0..500 {
+        let (a, z) = (k as f32 * 2.399_963, 1.0 - (k as f32 + 0.5) / 250.0);
+        let r = (1.0 - z * z).sqrt();
+        let d = Vec3::new(a.cos() * r, a.sin() * r, z);
+        let wide = (k % 64) as f32;
+        let w = lamp_way(d, wide - 0.3);
+        assert!(w <= -1.0 && read(w).0.dot(d) > 0.9999 && read(w).1 == wide, "{d} came back as {:?}", read(w));
+    }
+    for d in [Vec3::X, Vec3::Y, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Y, Vec3::NEG_Z] {
+        assert!(read(lamp_way(d, 200.0)).0.dot(d) > 0.9999);
+    }
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct LampGpu {

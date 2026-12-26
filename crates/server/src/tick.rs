@@ -369,6 +369,7 @@ impl Server {
                 sent_furnace: None,
                 chest: None,
                 sent_chest: None,
+                sent_lids: Vec::new(),
                 sent_doing: Default::default(),
                 cutter: None,
                 heard: self.tick,

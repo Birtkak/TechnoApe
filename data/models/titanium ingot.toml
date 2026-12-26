@@ -1,7 +1,7 @@
 # titanium ingot (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
-# a stepped block of warm grey, two violet bands across it
+# a low wide bar of warm grey, a slanting shine on it
 colours = []
-item = 0.291
+item = 0.229
 
 [[part]]
 name = "body"
@@ -9,11 +9,11 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [5.0, 0.0, 10.0]
-size = [22, 3, 12]
+at = [2.0, 0.0, 9.0]
+size = [28, 6, 14]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [7.0, 3.0, 12.0]
-size = [18, 3, 8]
-uv = [68, 0]
+at = [4.0, 6.0, 11.0]
+size = [24, 3, 10]
+uv = [84, 0]

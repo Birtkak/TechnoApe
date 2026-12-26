@@ -2431,3 +2431,4 @@ data/models/cargo loader.toml
 data/models/cargo loader.png
 data/models/cargo unloader.toml
 data/models/cargo unloader.png
+data/models/banana.png

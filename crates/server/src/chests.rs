@@ -109,6 +109,20 @@ impl Server {
             }
         }
         self.tell_doing(&opened);
+        self.tell_lids();
+    }
+
+    /// Tells each player which chests the others have open, as that changes. (One in a rover, a yard or a ship in flight has no block to show it.)
+    fn tell_lids(&mut self) {
+        let open: Vec<Option<PileKey>> = self.clients.iter().map(|c| c.chest.filter(|b| self.exists(*b)).map(key)).collect();
+        for (i, c) in self.clients.iter_mut().enumerate() {
+            let others = open.iter().enumerate().filter(|(j, _)| *j != i).filter_map(|(_, b)| *b);
+            let lids: Vec<Block> = others.collect::<std::collections::BTreeSet<_>>().into_iter().map(unkey).collect();
+            if c.sent_lids != lids {
+                c.link.send(ToClient::Lids(lids.clone()));
+                c.sent_lids = lids;
+            }
+        }
     }
 }
 

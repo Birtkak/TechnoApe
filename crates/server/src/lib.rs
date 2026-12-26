@@ -482,6 +482,8 @@ struct Client {
     /// Chest whose window it opened, within `BENCH_REACH`, and its slots as last sent (`ToClient::Chest`).
     chest: Option<Block>,
     sent_chest: Option<Vec<Slot>>,
+    /// The chests others have open, as last told (`ToClient::Lids`).
+    sent_lids: Vec<Block>,
     /// What it was last told of how that holder does (`ToClient::Doing`).
     sent_doing: (String, String),
     /// The BlockCutter whose window it opened (ADR 0420), while within `BENCH_REACH` (`Server::at_cutter`).

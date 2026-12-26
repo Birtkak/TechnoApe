@@ -5,7 +5,7 @@ satellites; and the saplings, which stand in the world as blocks.
 
 A thing is carved out of cubes of one pixel (`Carve`): a shape is a function of a place, and the light on its edges and in its creases is painted
 from the shape itself. The cubes are then joined into as few boxes as will hold them. Where materials are alike in form, each gets a mark of its
-own beside its colour: an ingot its own mould, a powder its own vessel. Same names, same pictures: the noise is seeded by the name.
+own beside its colour: an ingot its own mould, a powder its own vessel. (Tinder is not here: the developer likes its older look better.) Same names, same pictures: the noise is seeded by the name.
 """
 import importlib.util, itertools, math, pathlib, sys, zlib
 from PIL import Image
@@ -334,68 +334,36 @@ def flint(k):
 
 # --- Metals.
 
-def ingot(ramp, i, mould, mark=None):
-    """A cast bar. `mould`: "bar" (a sloped bar with a shallow well on top), "pig" (two humps: lead), "tee" (a lug at each end: aluminium),
-    "billet" (square and sharp, sawn ends: steel), "bloom" (a hammered lump of a bar: iron), "twin" (two thin bars joined: nickel), "cut" (a bar with two notches to break it at: copper), "hip" (a grey stepped block: titanium). `mark`: what is stamped on it, (ramp, shade)."""
+def ingot(ramp, i, flat=False):
+    """A cast bar, narrower on top: the shape from before 26 December, which the developer likes best, "a bit more defined and metal looking". So
+    twice the pixels, a lit edge round every step, a shadow under the upper one and a slanting shine. `flat`: titanium's, wider and lower."""
+
+    def shine(f):
+        for y in range(f.h):
+            for x in range(f.w):
+                edge, slant = min(x, y, f.w - 1 - x, f.h - 1 - y), x - y
+                k = i + 2 if edge == 0 else i + 3 if slant in (4, 5, 6, 8) else i + (slant < 13) - (f.rnd.random() < 0.06)
+                f.set(x, y, ramp, k)
+
+    def ledge(f):
+        # what shows of it is the two pixels round the upper step: a lit edge, then its shadow
+        for y in range(f.h):
+            for x in range(f.w):
+                f.set(x, y, ramp, i + 2 - 3 * (min(x, y, f.w - 1 - x, f.h - 1 - y) > 0))
+
+    def side(f):
+        for y in range(f.h):
+            for x in range(f.w):
+                k = i + 1 if y == 0 else i - (y * 3) // f.h - (y == f.h - 1)
+                k += (x in (0, f.w - 1) and 0 < y < f.h - 1) - (0 < y < f.h - 1 and f.rnd.random() < 0.08)
+                f.set(x, y, ramp, k)
 
     def draw(k):
-        c = Carve(k)
-        X, Z, L, W, H = 16, 16, 22, 11, 7
-        m = (ramp, i)
-        if mould in ("bar", "cut", "pig", "tee"):
-            for y in range(H):
-                s = (y > 2) + (y > 5)
-                c.block((X - L / 2 + s, y, Z - W / 2 + s), (L - 2 * s, 1, W - 2 * s), m)
-            if mould == "bar":
-                c.block((X - L / 2 + 6, H - 1, Z - 1.5), (L - 12, 1, 3), "cut")
-            if mould == "cut":
-                c.block((X - 5, 4, Z - 6), (2, 3, 12), "cut").block((X + 3, 4, Z - 6), (2, 3, 12), "cut")
-            if mould == "pig":
-                c.block((X - 2, 4, Z - 6), (4, 3, 12), "cut").block((X - L / 2 - 2, 1, Z - 2), (3, 3, 4), m).block((X + L / 2 - 1, 1, Z - 2), (3, 3, 4), m)
-            if mould == "tee":
-                c.block((X - L / 2 + 1, 0, Z - 7), (L - 2, 2, 14), "cut").block((X - L / 2 - 1, 3, Z - 4), (4, 4, 8), m).block((X + L / 2 - 3, 3, Z - 4), (4, 4, 8), m)
-        elif mould == "billet":
-            c.block((X - 12, 0, Z - 4), (24, 7, 8), m)
-            for x in (X - 12, X + 11):
-                c.block((x, 0, Z - 4), (1, 7, 8), lambda a, b, d: (ramp, i - 1 - (abs(b - 3.5) < 2 and abs(d - Z) < 2.5)))
-        elif mould == "bloom":
-            c.fill((X - 12, 0, Z - 7), (X + 12, 9, Z + 7), lambda x, y, z: m if abs(x - X) < 10.5 + 1.2 * c.n(1, y / 3, z / 3) and abs(z - Z) < 5.2 + 1.1 * c.n(x / 3, y / 3, 5) and y < 6.6 + 1.6 * c.n(x / 3.5, 3, z / 3.5) else None)
-        elif mould == "twin":
-            for z in (Z - 5, Z + 1):
-                c.block((X - 11, 0, z), (22, 4, 4), m).block((X - 10, 4, z), (20, 1, 4), m)
-            c.block((X - 8, 0, Z - 2), (3, 3, 4), m).block((X + 5, 0, Z - 2), (3, 3, 4), m)
-        elif mould == "hip":
-            c.block((X - 11, 0, Z - 6), (22, 3, 12), m).block((X - 9, 3, Z - 4), (18, 3, 8), m)
-        c.grain(1.1 if mould == "bloom" else 0.8, 3)
-        if mould == "bloom":
-            for p in c.cell:
-                if c.n(p[0] / 1.7, p[1] / 1.7 + 30, p[2] / 1.7) > 0.5:
-                    c.cell[p] = ("iron pebble rich", 2)
-        if mark:
-            top = {(x, z): max(y for a, y, b in c.cell if (a, b) == (x, z)) for (x, _, z) in c.cell}
-            for x, z in {"bar": [(12 + a, 16) for a in (0, 2, 5, 7)], "billet": [(8 + a, b) for a in range(0, 4) for b in (13, 14, 17, 18)], "tee": [(14 + a, 14 + b) for a, b in ((0, 2), (1, 1), (1, 2), (2, 0), (2, 2), (3, 1), (3, 2), (4, 2))],
-                         "twin": [(x, z) for x in (10, 21) for z in (12, 13, 18, 19)], "hip": [(x, 12 + d) for d in range(8) for x in (12, 19)]}[mould]:
-                if (x, z) in top:
-                    c.cell[x, top[x, z], z] = mark
-        c.put()
+        l, w, h, up = (28, 14, 6, 3) if flat else (24, 12, 8, 2)
+        k.box((16 - l / 2, 0, 16 - w / 2), (l, h, w), ramp, i, top=ledge, side=side)
+        k.box((18 - l / 2, h, 18 - w / 2), (l - 4, up, w - 4), ramp, i, top=shine, side=side)
 
     return draw
-
-
-def bismuth(k):
-    """Hopper crystals: square stairs that shimmer from gold through rose to blue."""
-    glow = [("honey calcite", 3), ("spinel", 3), ("amethyst", 3), ("cold light", 3), ("foxfire", 3), ("honey calcite", 4)]
-    for x, z, s, y0, turn in ((14.5, 16.5, 12, 0, 8), (21.5, 14, 7, 0, 30), (12, 11.5, 5, 0, -12)):
-        c = Carve(k)
-        for y in range(s // 2 + 2):
-            a = min(y, s // 2 - 1)
-            c.block((x - s / 2 + a / 2, y0 + y, z - s / 2 + a / 2), (s - a, 1, s - a), glow[(y + int(x)) % 6])
-        top = s // 2 + 1
-        for j in range(1, s // 4 + 1):
-            w = s - (s // 2 - 1) - 2 * j
-            if w > 0:
-                c.block((x - w / 2, y0 + top - j + 1, z - w / 2), (w, 1, w), "cut")
-        c.put((0, turn, 0), (x, 0, z))
 
 
 def plate(ramp, i, kind, mark=None):
@@ -891,19 +859,20 @@ def berries(k):
 
 
 def catch(cooked):
-    """A fish on its side: a round eye, a gill, scales in rows, a forked tail; browned on one side when cooked."""
+    """A fish on its side: a dark back that fades to a silver belly, a round eye, a gill, scales in rows, a forked tail; browned when cooked."""
     rows = [
-        "....................##..",
-        ".......#####.......###..",
-        "....##########....####..",
-        "..#############..####...",
-        ".##################.....",
-        "###################.....",
-        ".##################.....",
-        "..#############..####...",
-        "....##########....####..",
-        "........####.......###..",
-        "....................##..",
+        "...........####..............",
+        ".........########........##..",
+        ".....##############....####..",
+        "...##################.####...",
+        "..#######################....",
+        ".#######################.....",
+        ".#######################.....",
+        "..#######################....",
+        "...##################.####...",
+        ".....##############....####..",
+        ".........#####...........##..",
+        "..........###................",
     ]
 
     def draw(k):
@@ -912,22 +881,23 @@ def catch(cooked):
             for x, ch in enumerate(row):
                 if ch != "#":
                     continue
-                mid = 1 - abs(z - 5) / 5.5
-                h = 1 if x > 16 or z in (0, 1, 9, 10) else 2 + round(2 * mid)
-                back = z < 5
-                m = (("autumn", 2) if back else ("autumn", 3)) if cooked else (("fish scale rich", 3) if back else ("fish belly rich", 6))
-                if x > 16 or z in (0, 1, 9, 10):
-                    m = ("autumn", 1) if cooked else ("fish fin rich", 4)
-                elif 6 < x < 16 and (x + z % 2 * 2) % 4 == 0:
-                    m = (m[0], m[1] + (1 if cooked else 2 if back else -1))
-                elif x == 5 and 2 < z < 8:
+                fin, tail = z in (0, 1, 10, 11), x > 20
+                h = 1 if fin else 2 if tail else 2 + round(2.4 * (1 - abs(z - 5.5) / 5.5))
+                # (the back's green in three steps to the belly's white)
+                m = ("autumn", 2 + (z > 4) + (z > 7)) if cooked else (("fish scale rich", 2 + z) if z < 5 else ("fish scale rich", 7) if z == 5 else ("fish belly rich", min(7, z - 1)))
+                if fin or tail:
+                    m = ("autumn", 1) if cooked else ("fish fin rich", 5 - (x + z) % 2)
+                elif x > 8 and (x + z % 2 * 2) % 4 == 0:
+                    m = (m[0], m[1] - 1)
+                elif x == 8 - (z in (3, 8)) and 2 < z < 9:
                     m = ("autumn", 0) if cooked else ("fish scale rich", 1)
-                if cooked and 7 < x < 17 and x % 4 == 1:
+                if cooked and 9 < x < 20 and (x + z // 3) % 4 == 1 and not fin:
                     m = ("coal lump rich", 1)
-                c.block((4 + x, 0, 11 + z), (1, h, 1), m)
-        for x, z, m in ((6, 14, ("glint rich", 7)), (7, 14, ("coal", 0)), (6, 15, ("coal", 0)), (7, 15, ("coal", 0))):
+                c.block((2 + x, 0, 10 + z), (1, h, 1), m)
+        for x, z in itertools.product((5, 6), (13, 14)):
             y = max(q[1] for q in c.cell if q[0] == x and q[2] == z)
-            c.cell[x, y, z] = ("fat rich", 7) if cooked else m
+            c.cell[x, y, z] = ("fat rich", 7) if cooked else ("glint rich", 7) if (x, z) == (5, 13) else ("coal", 0)
+        c.soft = True
         c.put()
 
     return draw
@@ -967,19 +937,6 @@ def leather(k):
         c.put((0, turn, 0) if turn else None, (16, 0, 16))
     c = Carve(k).block((14.6, 0, 7), (3, 10, 18), ("cord rich", 5)).block((14, 10, 14), (5, 2, 4), ("cord rich", 6)).block((12, 10, 16), (9, 1, 2), ("cord rich", 5))
     c.put()
-
-
-def tinder(k):
-    """A nest of dry grass and bark shavings, hollow in the middle."""
-    rnd = k.rnd
-    c = Carve(k).ball((16, 1.4, 16), (8.4, 3.4, 8), ("straw rich", 3), 0.2, 2).grain(2, 1.2)
-    c.ball((16, 5, 16), (4.6, 3.4, 4.4), "cut")
-    c.put()
-    for j in range(12):
-        a, long = j * 0.55, rnd.randrange(9, 15)
-        c = Carve(k).block((16 - long / 2, 0, 15.5), (long, 1, 1), (("straw rich", 5) if j % 3 else ("bench wood rich", 5)))
-        x, z = 16 + math.cos(a * 2.1) * 5.4, 16 + math.sin(a * 2.1) * 5.2
-        c.put((0, math.degrees(-a * 2.1) + 90 + rnd.uniform(-25, 25), rnd.uniform(-14, 14)), (16, 0, 16), (x - 16, 1.4 + rnd.random() * 2.4, z - 16))
 
 
 def coil(k):
@@ -1649,14 +1606,21 @@ HEAP = ((11, 3.5, 19, (0, 10, 0)), (20, 3.5, 20, (0, 40, 0)), (16, 3.5, 11.5, (0
 
 
 def dates(k):
-    """Long brown dates, wrinkled and shining, piled up."""
+    """Ripe dates on their golden strand, dark and shining, a pale cap on each."""
+    for x, z, turn, y in ((8, 11.6, -52, 0), (9.6, 21, 50, 0), (16, 10.6, -50, 0.2), (17.4, 21.6, 52, 0.2), (24, 11.8, -46, 0.1), (25, 20.8, 44, 0.1)):
+        c = Carve(k)
 
-    def one(c, x, y, z, j):
-        c.fill((x - 7, y - 3, z - 3), (x + 7, y + 3, z + 3), lambda a, b, d: ("bakelite rich", 5 if (int(b) + int(a) // 4) % 3 == 0 and c.n(a, b, d) > 0 else 4) if (abs(a - x) / 6.4) ** 2.6 + ((b - y) / 2.9) ** 2 + ((d - z) / 2.9) ** 2 < 1 else None)
-        c.block((x + 6, y - 0.5, z - 0.5), (1, 1, 1), ("straw rich", 6))
-        shine(c, "bakelite rich", 7, (x - 2, y + 3, z - 1))
+        def f(a, b, d):
+            u = (a - 16) / 5.6
+            if abs(u) ** 2.4 + ((b - 2.8) / 2.9) ** 2 + ((d - 16) / 2.9) ** 2 < 1:
+                if a > 20:
+                    return ("straw rich", 6)
+                return ("bakelite rich", 6 if b > 4.4 and 15 < d < 16.6 and a < 18 else 2 if (int(d) + int(a) // 5) % 3 == 0 else 3)
 
-    handful(k, ((15, 3, 10, (0, 12, 0)), (16, 3, 16.5, (0, -8, 0)), (17, 3, 23, (0, 16, 0)), (15.6, 7.4, 13, (0, -24, 0)), (17, 7.4, 19.4, (0, 22, 0))), one)
+        c.fill((10, 0, 12), (22, 7, 20), f)
+        c.soft = True
+        c.put((0, turn, 0), (16, 0, 16), (x - 16, y, z - 16))
+    Carve(k).block((3, 1, 15), (28, 2, 2), lambda x, y, z: ("straw rich", 6 if int(x) % 4 else 4)).put(None, None, (0, 0.6, 0))
 
 
 def raspberries(k):
@@ -1737,6 +1701,65 @@ def prickly_pears(k):
                     c.cell[p] = ("coal", 1) if e < 0.55 and (p[0] * 2 + p[1] * 3) % 7 == 0 else ("spinel", 4 if e < 0.55 else 5)
 
     handful(k, ((11, 7, 18, (0, 20, 6)), (21.6, 7, 15, (28, 24, 0))), one)
+
+
+def bananas(k):
+    """A hand of three bananas that bend out from one stem: each a bow of short lengths, every one an upright and a flat block."""
+    stem = (4.5, 17)
+    for j, start in enumerate((62, 34, 6)):
+        x, z, way = *stem, start
+        for n, (long, r) in enumerate(((3, 1), (4, 2), (4, 3), (4, 3), (4, 3), (4, 2), (2, 1))):
+            a = math.radians(way)
+            mx, mz = x + math.cos(a) * long / 2, z - math.sin(a) * long / 2
+            for wide, tall in ((2 * r, max(1, 2 * r - 2)), (max(1, 2 * r - 2), 2 * r)):
+                size = (long + 1, tall, wide)
+                at = [16 - long // 2, 0, 16 - wide // 2]
+                half = [at[q] + size[q] / 2 for q in range(3)]
+
+                def m(p, y, q, n=n, wide=wide, tall=tall):
+                    if n in (0, 6):
+                        return ("meadow green rich", 4) if n == 0 else ("bakelite rich", 1)
+                    return ("yellow petal rich", 5 if wide < tall else 4 if q < 16 else 3)
+
+                c = Carve(k).block(at, size, m)
+                c.soft = True
+                c.put((0, way, 0), half, (mx - half[0], 3 - tall / 2 + 0.8 * j + 0.013 * (len(k.boxes) % 11), mz - half[2]))
+            x, z, way = x + math.cos(a) * long, z - math.sin(a) * long, way - 17
+    Carve(k).block((2, 1, 14), (4, 5, 5), ("meadow green rich", 3)).block((0, 2, 15), (2, 3, 3), ("bakelite rich", 2)).put()
+
+
+def mother_of_pearl(k):
+    """A broken piece of a big shell: its pale bands bend round one corner, the rough dark outside shows along its rim."""
+    bands = (("nacre cream", 0), ("pink frost", 1), ("glint rich", 7), ("amethyst", 5), ("nacre rose", 0), ("nacre green", 1), ("glint rich", 7), ("pink frost", 2))
+
+    def f(x, y, z):
+        r, a = math.hypot(x - 4, z - 27), math.degrees(math.atan2(27 - z, x - 4))
+        edge = 25 - 1.5 * (int(a / 11) % 2) - 4 * (56 < a < 67)
+        if 4 < a < 88 and 3 < r < edge:
+            up = 0 if r < 11 else 1 if r < 18 else 2 if r < 22 else 3
+            if up <= y < up + 2:
+                return ("bakelite rich", 1) if r > edge - 1.7 or y < up + 1 else bands[int(r / 2.7) % 8]
+
+    c = Carve(k).fill((3, 0, 1), (32, 6, 28), f)
+    c.soft = True
+    c.put()
+
+
+def life_support(k):
+    """A white rack, its front open to +z: an oxygen bottle with a green band, a fan behind its guard, a loop of blue water, a lamp."""
+    c = Carve(k).block((7, 0, 10), (18, 25, 11), ("alumina rich", 6))
+    c.block((7, 0, 10), (18, 2, 11), ("steel rich", 2)).block((7, 23, 10), (18, 2, 11), ("steel rich", 3))
+    c.fill((9, 3, 17), (23, 22, 21), lambda x, y, z: "cut").fill((9, 3, 16), (23, 22, 17), lambda x, y, z: ("steel rich", 1))
+    c.fill((9, 3, 16), (15, 21, 21), lambda x, y, z: (("meadow green rich", 5) if 14 < y < 17 else ("alumina rich", 5) if y < 19 else ("bronze rich", 5)) if math.hypot(x - 12, z - 18.5) < (2.7 if y < 18 else 2.1 if y < 19 else 1.1) else None)
+
+    def fan(x, y, z):
+        r, a = math.hypot(x - 19, y - 17.5), math.atan2(y - 17.5, x - 19)
+        return None if r > 4.1 else ("alumina rich", 5) if r > 3.1 else ("bronze rich", 5) if r < 0.9 else ("steel rich", 6 if math.sin(a * 4 + r) > 0 else 2)
+
+    c.fill((15, 13, 18), (24, 22, 20), fan)
+    c.fill((15, 3, 17), (23, 12, 19), lambda x, y, z: ("blue petal rich", 6 if z > 18 else 4) if int(y) in (4, 7, 10) or (int(y) in (5, 6) and x > 22) or (int(y) in (8, 9) and x < 16) else None)
+    c.block((22, 23, 21), (1, 1, 1), ("meadow green rich", 7)).block((20, 23, 21), (1, 1, 1), ("ember rich", 5))
+    c.put()
 
 
 def potato(k):
@@ -1932,6 +1955,81 @@ def boots(stuff):
     return draw
 
 
+PLATES = {"copper": ("iron pebble rich", 5, ("iron pebble rich", 7)), "iron": ("wrought iron rich", 5, ("wrought iron rich", 7)),
+          "steel": ("steel rich", 5, ("bronze rich", 5)), "composite": ("coal lump rich", 4, ("acid rich", 5))}
+
+
+def sabatons(metal):
+    """A pair of plate boots: lames over the toes, a greave round an open shaft, a strap with a buckle, a leather sole and lining."""
+    ramp, i, edge = PLATES[metal]
+
+    def draw(k):
+        for x, turn in ((9.4, -9), (22.6, 9)):
+            c = Carve(k)
+
+            def f(a, y, z):
+                # (carved with the toes to -z; each lame steps up over the one before it)
+                lame = int(z - 5) // 3
+                foot = (abs(a - x) / 4.2) ** 3 + (abs(z - 13.5) / 8.2) ** 3.2
+                shaft, hole = ((abs(a - x) / r) ** 3 + (abs(z - 17.6) / r) ** 3 for r in (4.4, 3.3))
+                if y < 1:
+                    return ("leather rich", 1) if foot < 1.2 else None
+                if y >= 7 and shaft < 1:
+                    if hole < 1:
+                        return ("leather rich", 0) if y < 11 else None
+                    if y > 14:
+                        return edge
+                    return ("leather rich", 3) if 8 <= y < 10 else (ramp, i + (abs(a - x) < 1) - (int(y) == 12))
+                if y < 7 and foot < 1 and y < 3.2 + lame:
+                    return (ramp, i + 1 - (int(z - 5) % 3 == 2) * 3) if z < 14 else (ramp, i)
+
+            c.fill((x - 5, 0, 4), (x + 5, 16, 23), f)
+            c.soft = True
+            out = 1 if turn > 0 else -1
+            c.block((math.floor(x + out * 4) - (out < 0), 8, 16), (1, 2, 3), ("gold nugget rich", 6))
+            c.mirror().put((0, turn, 0), (x, 0, 16))
+
+    return draw
+
+
+def solder(k):
+    """A narrow wooden reel of thick bright wire, its end bent out to be used."""
+
+    def f(x, y, z):
+        d = math.hypot(y - 10, z - 16)
+        if x < 12 or x >= 20:
+            return ("bench wood rich", 5 if 8.6 < d else 3 + int(x) % 2) if 2.2 < d < 10 else None
+        if d < 8:
+            return ("tin rich", 7 if int(x) % 2 else 4) if d > 2.2 else None
+
+    c = Carve(k).fill((10, 0, 6), (22, 20, 26), f)
+    c.soft = True
+    c.put()
+    c = Carve(k).block((15, 0, 23), (2, 2, 7), ("tin rich", 6)).block((17, 0, 28), (6, 2, 2), ("tin rich", 6)).block((21, 0, 24), (2, 2, 4), ("tin rich", 7))
+    c.put()
+
+
+def twist_drill(k):
+    """A drill bit laid down: a round shank, two flutes wound along it, a point."""
+
+    def f(x, y, z):
+        r, u, v = math.hypot(y - 4, z - 16), y - 4, z - 16
+        if x < 10:
+            return ("wrought iron rich", 4 + (int(x) == 9)) if r < 2.9 else None
+        long = 4.2 * min(1.0, (31.5 - x) / 4)
+        if r >= long:
+            return None
+        # (how far round from the flute's middle, of a half turn)
+        round_ = abs(((math.atan2(v, u) - x * 0.42) / math.pi) % 1 - 0.5)
+        if round_ > 0.27:
+            return ("steel rich", 2) if r < 2.6 else None
+        return ("steel rich", 7 if round_ > 0.17 else 5)
+
+    c = Carve(k).fill((1, 0, 11), (32, 9, 21), f)
+    c.soft = True
+    c.put()
+
+
 # --- Mushrooms and what grows wild: drawn in number on the ground, so each is some twenty blocks and not carved a cube at a time.
 
 
@@ -2028,16 +2126,16 @@ MODELS = {
     "coke": ("dull grey lumps full of holes", coke, 0.4),
     "flint": ("a white-rinded nodule broken open, black inside, a flake beside it", flint, 0.7),
     "shells": ("a ribbed scallop and half a blue mussel", shells, 0.6),
-    "copper ingot": ("a sloped copper bar, two notches to break it at", ingot("copper", 2, "cut"), "0.18"),
-    "bronze ingot": ("a sloped golden bar, a well along its top", ingot("bronze rich", 5, "bar", ("bronze rich", 3)), "0.18"),
-    "tin ingot": ("a bright sloped bar, a well along its top", ingot("tin rich", 6, "bar", ("tin rich", 4)), "0.18"),
-    "iron ingot": ("a hammered dark bar with rust in its hollows", ingot("wrought iron rich", 5, "bloom"), "0.18"),
-    "steel ingot": ("a square sharp billet of blue steel, its ends sawn", ingot("steel", 2, "billet", ("steel", 0)), "0.18"),
-    "lead ingot": ("a dull blue pig of two humps with a lug at each end", ingot("lead", 1, "pig"), "0.18"),
-    "nickel ingot": ("two thin pale bars joined by a web", ingot("glint rich", 3, "twin", ("glint rich", 1)), "0.18"),
-    "aluminium ingot": ("a white bar with lugs to stack it by, a stamp on top", ingot("alumina rich", 5, "tee", ("blue petal rich", 1)), "0.18"),
-    "titanium ingot": ("a stepped block of warm grey, two violet bands across it", ingot("iron-nickel", 1, "hip", ("amethyst", 4)), "0.2"),
-    "bismuth ingot": ("square stairs of bismuth crystal that shimmer from gold to blue", bismuth, "0.18"),
+    "copper ingot": ("a cast bar of copper, a slanting shine on it", ingot("copper nugget rich", 4), "0.18"),
+    "bronze ingot": ("a cast golden bar, a slanting shine on it", ingot("bronze rich", 5), "0.18"),
+    "tin ingot": ("a cast bright bar, a slanting shine on it", ingot("tin rich", 5), "0.18"),
+    "iron ingot": ("a cast dark bar, a slanting shine on it", ingot("wrought iron rich", 4), "0.18"),
+    "steel ingot": ("a cast blue grey bar, a slanting shine on it", ingot("steel rich", 4), "0.18"),
+    "lead ingot": ("a cast dull blue bar", ingot("lead pebble rich", 3), "0.18"),
+    "nickel ingot": ("a cast pale warm bar, a slanting shine on it", ingot("glint rich", 2), "0.18"),
+    "aluminium ingot": ("a cast white bar, a slanting shine on it", ingot("alumina rich", 4), "0.18"),
+    "titanium ingot": ("a low wide bar of warm grey, a slanting shine on it", ingot("iron-nickel", 1, True), "0.2"),
+    "bismuth ingot": ("a cast bar of pinkish silver, a slanting shine on it", ingot("granite rubble fine", 6), "0.18"),
     "copper plate": ("a copper sheet beaten by hand", plate("copper", 2, "beaten"), "0.23"),
     "bronze plate": ("a golden plate with a raised rim", plate("bronze rich", 5, "bossed"), "0.23"),
     "iron plate": ("a dark plate, its edges ragged and rusty", plate("wrought iron rich", 5, "rough"), "0.23"),
@@ -2103,6 +2201,12 @@ MODELS = {
     "leather chestpiece": ("a leather jerkin laced in front, pads on its shoulders", top("leather"), "0.42"),
     "leather pants": ("leather trousers with patched knees and a buckle", trousers("leather"), "0.3"),
     "leather boots": ("a pair of laced leather boots with fur at the top", boots("leather"), "0.34"),
+    **{f"{m} boots": (f"a pair of plate boots in {m}: lames over the toes, open at the top, a strap and buckle", sabatons(m), "0.36") for m in PLATES},
+    "solder": ("a narrow wooden reel of thick bright wire", solder, "0.2"),
+    "banana": ("a hand of three bananas that bend out from one stem", bananas, "0.3"),
+    "nacre": ("a broken piece of a big shell, bright bands bent round one corner", mother_of_pearl, "0.24"),
+    "life support unit": ("a white rack with an oxygen bottle, a fan and a loop of water in its open front", life_support, 0.6),
+    "steel drill bit": ("a twisted steel drill bit with a point", twist_drill, "0.3"),
     "mushroom": ("a red cap with white warts on a ringed stem, a young one beside it", toadstool, 0.5),
     "chanterelle": ("three golden funnels", chanterelle, 0.75),
     "porcini": ("two fat stems under round brown caps", porcini, 0.7),
@@ -2114,7 +2218,6 @@ MODELS = {
     "cooked fish": ("a fish on its side, browned, with grill marks", catch(True), "0.32"),
     "hide": ("a hide laid out, four legs and a neck, a pale stripe down its back", pelt, "0.42"),
     "leather": ("three tanned skins folded and tied with a cord", leather, "0.25"),
-    "tinder": ("a nest of dry grass and shavings", tinder, "0.18"),
     "line coil": ("a wooden reel of copper wire", coil, "0.2"),
     "cut gear": ("a toothed steel wheel with a hub and a keyed bore", gear, "0.21"),
     "ball bearing": ("two bright rings with steel balls between them", bearing, "0.18"),
