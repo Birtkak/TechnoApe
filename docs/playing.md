@@ -1064,6 +1064,8 @@ ordinary and `play` builds have no hooks at all.
 - Copy settings (2026-12-26): `I` on a machine or a ghost copies what it is set to, `O` on another gives it that; `O` held does every machine you sweep over. An assembler's recipe goes on any
   assembler; a sorter's filter, a request chest's asks, a sign's or dial's writing and what an automatic switch goes by go on another of the same kind. What it was set to with goes to your pack, what it
   needs comes out of your pack or the robots' chests. Off-screen `sets`, `setput`, `setput-`.
+- A tool in your hotbar that comes down to a tenth of its uses (20 at the most) says so once on a card.
+- Restock (2026-12-26): the button over the hotbar in the inventory fills up the stacks in your hotbar out of the chests within 16 m, the nearest first, and a card says what came (act `restock`).
 - Look at a chest within reach (2026-12-26) and the panel at the top says what is in it: the four things it has most of, how many kinds more, and its free slots.
 - U (2026-12-26) brings the next row of your pack into the hotbar, and Shift+U the one before: the rows go round, so a few presses bring your first hotbar back (acts `row`, `row-`). In a settings file where U is already another key's, it has no key until you give it one.
 - The `+` of a recipe (2026-12-26) brings what your pack lacks for it out of the chests within 16 m, the nearest first, and lays it out: all of it, or nothing and a card with what is missing. With Shift it lays the recipe out for as many as your pack makes, so Shift and a click on the result makes them all.

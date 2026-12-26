@@ -132,6 +132,41 @@ impl Server {
         }
     }
 
+    /// Client i's hotbar filled up: each stack in it that has room for more gets it out of `near_chests`, the nearest first.
+    pub(super) fn restock(&mut self, i: usize) {
+        self.clients[i].inv_dirty = true;
+        if self.tick < self.clients[i].restock_to || self.clients[i].vitals.dead.is_some() {
+            return;
+        }
+        self.clients[i].restock_to = self.tick + 4;
+        let near = self.near_chests(i);
+        let short = |s: &Slot| s.is_some_and(|s| s.n < ITEMS.stack(s.item));
+        let wanted = self.clients[i].slots[..items::HOTBAR].iter().any(short);
+        let mut got: Vec<(u16, u32)> = Vec::new();
+        for b in near {
+            for to in 0..items::HOTBAR {
+                for from in 0..self.chests.get(&key(b)).map_or(0, |v| v.len()) {
+                    let Some(s) = self.clients[i].slots[to].filter(|s| short(&Some(*s))) else { break };
+                    let Some(have) = self.chests.get(&key(b)).and_then(|v| v[from]).filter(|h| (h.item, h.payload) == (s.item, s.payload)) else { continue };
+                    let n = have.n.min(ITEMS.stack(s.item) - s.n);
+                    if self.items_to(i, (Holder::Chest(b), from as u16), (Holder::Ape, to as u16), n, true) {
+                        match got.iter_mut().find(|g| g.0 == s.item) {
+                            Some(g) => g.1 += n as u32,
+                            None => got.push((s.item, n as u32)),
+                        }
+                    }
+                }
+            }
+        }
+        self.clients[i].tell(if !got.is_empty() {
+            Notice::new(Tone::Good, "stash", "Out of the chests near you", put_line(&got))
+        } else if wanted {
+            Notice::new(Tone::Info, "stash", "Nothing to fill up with", format!("No chest within {STASH_M:.0} m holds what your hotbar does"))
+        } else {
+            Notice::new(Tone::Info, "stash", "Nothing to fill up", "No stack in your hotbar has room for more")
+        });
+    }
+
     /// Client i puts its pack away: what its rows hold goes into the plain chests within `STASH_M` that hold the same already, the nearest
     /// first; its hotbar stays. Not into a request chest, nor a machine's window, whose slots ask for something.
     pub(super) fn stash(&mut self, i: usize) {
