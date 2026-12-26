@@ -1313,8 +1313,8 @@ Save: whose the machines are and which stand stopped, a part by name (`acid`). W
 ### Hurricanes go round Titan's poles [draft, 2026-12-26]
 The third of the three bigger dangers, picked for the developer by the coordinator, so theirs to change. About once an hour a methane hurricane goes round each
 pole, where her seas lie, for five minutes (`data/hurricanes.toml`), told two minutes ahead to who is in its way. Its wind, up to 14 m/s round a still eye, takes
-along who walks (some 1.6 m/s), who jumps or falls (5), who flies on wings (all of it) and a boat (about 2 m/s across its keel), and the sea runs at its most. It
-breaks nothing, and moves nobody who stands still, crouches, climbs or has a roof, nor a boat with its brake held or nobody in it: so nobody away or idle comes
+along who walks (some 1.6 m/s), who jumps or falls (3.5, less than a walk), who flies on wings (all of it) and a boat (about 2 m/s across its keel), and the sea runs at its most. It
+breaks nothing, and moves nobody who stands still, crouches, climbs, dives or has a roof, nor a boat with its brake held, its driver in a menu or nobody in it: so nobody away or idle comes
 to harm. A formula of the seed and the clock (`engine::hurricane`): nothing is sent or saved. The waves keep their old limit, 4 m, which the drawing relies on.
 
 ## No longer holds

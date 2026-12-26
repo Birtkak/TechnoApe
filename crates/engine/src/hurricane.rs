@@ -8,10 +8,10 @@ use glam::DVec3;
 use serde::Deserialize;
 use std::sync::LazyLock;
 
-/// How much of the wind takes along one who walks, one in a liquid, and one in the air.
+/// How much of the wind takes along one who walks, one in a liquid, and one in the air: less than a walk goes, so one can always go against it.
 pub const WALKS: f64 = 0.13;
 pub const WADES: f64 = 0.1;
-pub const JUMPS: f64 = 0.4;
+pub const JUMPS: f64 = 0.28;
 /// How fast it takes a boat along, a share of the wind's speed over it a second: across its keel, and along it.
 pub const ACROSS: f64 = 0.35;
 pub const ALONG: f64 = 0.12;
@@ -87,7 +87,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         if [r.every_days, r.hours, r.rise_s, r.warn_s, r.reach_m, r.wind].iter().any(|x| !(x.is_finite() && *x > 0.0)) || !(0.0..=20.0).contains(&r.moves) || r.wind > 40.0 {
             return bad("its numbers are over 0, its eye goes 20 m/s at most and its wind 40");
         }
-        if r.length() + r.warn_s >= r.window() || 2.0 * r.rise_s > r.length() {
+        if r.warn_s > r.length() || r.length() + r.warn_s >= r.window() || 2.0 * r.rise_s > r.length() {
             return bad("a hurricane and its warning fit in its window, its coming and its going in it");
         }
     }
@@ -112,6 +112,27 @@ pub fn all(w: &World, b: usize, t: f64) -> [Option<Now>; 2] {
 /// How hard any blows on body `b` at time `t`, 0 to 1.
 pub fn hard(w: &World, b: usize, t: f64) -> f64 {
     all(w, b, t).iter().flatten().fold(0.0, |most: f64, n| if let Storm::On { thick, .. } = n.storm { most.max(thick) } else { most })
+}
+
+/// How long until a hurricane reaches `p` (shared coordinates), s: 0 while one blows there, and none that takes longer than its warning. `over` m past its reach
+/// still count.
+pub fn comes(w: &World, p: DVec3, t: f64, over: f64) -> Option<f64> {
+    let b = w.frame_at(p);
+    let (r, body) = (row(w, b)?, &w.bodies[b]);
+    let rel = p - body.centre;
+    if rel.length() > body.radius + HIGH {
+        return None;
+    }
+    let d = rel.normalize_or_zero();
+    let there = |t: f64| all(w, b, t).iter().flatten().any(|n| matches!(n.storm, Storm::On { .. }) && (n.eye - d).length() * body.radius < r.reach_m + over);
+    if there(t) {
+        return Some(0.0);
+    }
+    // (none now and none by the warning's end: a hurricane is longer than that)
+    if [t, t + r.warn_s].iter().all(|t| all(w, b, *t).iter().flatten().all(|n| !matches!(n.storm, Storm::On { .. }))) {
+        return None;
+    }
+    (1..=r.warn_s as usize).map(|s| s as f64).find(|s| there(t + s))
 }
 
 fn ease(x: f64) -> f64 {

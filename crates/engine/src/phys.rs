@@ -1237,11 +1237,14 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             if p.on_ground {
                 p.vel += crate::belt::under(world, p.pos, up);
             }
-            // a hurricane's wind takes along who walks, wades or is in the air; who stands still, crouches or climbs holds on
-            let held = ladder || crouch || p.on_ground && wish == DVec3::ZERO;
+            // a hurricane's wind takes along who walks, wades or is in the air; who stands still, crouches, climbs or has their head under holds on
+            let held = ladder || crouch || climb || deep > HEIGHT || p.on_ground && wish == DVec3::ZERO;
             if !held {
-                let share = if sub > 0.3 { crate::hurricane::WADES } else if p.on_ground { crate::hurricane::WALKS } else { crate::hurricane::JUMPS };
-                p.vel += crate::hurricane::felt(world, p.pos) * share;
+                let wind = crate::hurricane::felt(world, p.pos);
+                // (nor does it blow anybody back off the ledge they jump at)
+                if wind != DVec3::ZERO && !ledge(world, p, wish) {
+                    p.vel += wind * if sub > 0.0 { crate::hurricane::WADES } else if p.on_ground { crate::hurricane::WALKS } else { crate::hurricane::JUMPS };
+                }
             }
         }
     }

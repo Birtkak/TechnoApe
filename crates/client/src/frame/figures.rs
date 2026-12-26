@@ -79,11 +79,12 @@ impl App {
             self.water.spray(&self.world, &of_slot, dt as f32, &mut self.fx);
             // the weather (ADR 0076): the wind on light particles, rain or snow round the camera on the planet
             if let Some(a) = self.air.filter(|_| self.world.frame_at(p.pos) == 0) {
+                self.fx.wind_on = 0;
                 self.fx.wind = crate::weather::wind_at((p.pos - self.world.bodies[0].centre).normalize(), a.wind).as_vec3();
                 self.fall.drops(&mut self.fx, &self.world, p.pos, &a, self.settings.at(S::Rain), dt as f32);
             } else {
                 let gale = engine::hurricane::wind(&self.world, p.pos);
-                self.fx.wind = gale.as_vec3();
+                (self.fx.wind, self.fx.wind_on) = (gale.as_vec3(), self.world.frame_at(p.pos) as u16);
                 let hard = engine::methane::rain(&self.world, p.pos);
                 if hard > 0.0 {
                     self.fall.methane(&mut self.fx, &self.world, p.pos, hard, gale, self.settings.at(S::Rain), dt as f32);

@@ -967,10 +967,10 @@ impl Server {
                     // (just before the next dust storm or acid rain here is told of: to try one)
                     (Some("set"), Some("storm")) => {
                         use engine::{acidrain, duststorm, duststorm::Storm, hurricane};
-                        let calm = |t: f64| here.is_none_or(|(b, _)| acidrain::at(&self.world, b, t) == Storm::Calm && duststorm::at(&self.world, b, t) == Storm::Calm && hurricane::all(&self.world, b, t) == [None; 2]);
+                        let calm = |t: f64| here.is_none_or(|(b, _)| acidrain::at(&self.world, b, t) == Storm::Calm && duststorm::at(&self.world, b, t) == Storm::Calm && hurricane::comes(&self.world, me, t, 0.0).is_none());
                         match (0..20_000).map(|k| now + 20.0 * k as f64).skip_while(|&t| !calm(t)).find(|&t| !calm(t)) {
                             Some(t) => Some((t - 25.0).max(0.0)),
-                            None => return "no storms to wait for here: try it on Mars, Venus or Titan".into(),
+                            None => return "no storm comes here: try it on Mars, on Venus or by a pole of Titan".into(),
                         }
                     }
                     (Some("set"), Some(v)) => match (named(v), secs(v)) {

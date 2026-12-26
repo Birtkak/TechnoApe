@@ -15,7 +15,10 @@ fn on_titan() -> (Server, L, usize) {
     let map = titan::bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Climate], seed: 1, n: 4864, age: 0.05, high: 0.03, version: titan::CRUST.version });
     let mut w = World::new(256, 64, 7);
     let mut b = engine::world::Body::new(w.bodies[1].centre, 4864, 1).with_map(std::sync::Arc::new(map));
-    (b.interior.surface_g, b.air) = (1.35, true);
+    // (matter and an orbit, or the pull there is no number: some fall and walk on her)
+    b.interior = w.bodies[0].interior.clone();
+    (b.interior.surface_g, b.interior.radius, b.air) = (1.35, b.radius, true);
+    (b.orbit, b.period) = (1.0e6, 1.0e5);
     let spawn = DVec3::from_array(b.map().unwrap().spawn);
     *w.body_mut(1) = b;
     let (tx, rx) = channel();
@@ -186,11 +189,6 @@ fn a_hurricane_pushes_who_is_out_in_it() {
     use engine::phys::{self, Input, Player};
     let (mut s, l, t) = on_titan();
     s.world.rows[t].name = "Titan".into();
-    // (`on_titan`'s body has no matter and is on no orbit, so the pull there is no number: one falls and walks here)
-    let mut inside = s.world.bodies[0].interior.clone();
-    (inside.surface_g, inside.radius) = (1.35, s.world.bodies[t].radius);
-    let b = s.world.body_mut(t);
-    (b.interior, b.orbit, b.period) = (inside, 1.0e6, 1.0e5);
     let row = &HURRICANES[0];
     let body = s.world.bodies[t].clone();
     let rest = body.layer_r(body.lakes.unwrap().0);
@@ -226,8 +224,18 @@ fn a_hurricane_pushes_who_is_out_in_it() {
     let ahead = hurricane::all(&s.world, t, begins)[p].unwrap().eye;
     at(&mut s, t, ahead, Some(begins - 30.0), 3);
     assert!(chat(&l).iter().any(|c| c.contains("Hurricane in")), "told ahead");
+    // (and so is who is out of its reach where it begins, but in its way)
+    let way = (1..=300).map(|k| hurricane::all(&s.world, t, begins + k as f64)[p]).filter_map(|n| n.filter(|n| matches!(n.storm, Storm::On { .. }))).last().unwrap().eye;
+    let far = (ahead + (way - ahead) * ((row.reach_m + 200.0) / ((way - ahead).length() * body.radius))).normalize();
+    assert_eq!((hurricane::comes(&s.world, body.centre + far * body.radius, begins - 100.0, 0.0), hurricane::comes(&s.world, body.centre - eye * body.radius, begins, 0.0)), (None, None));
+    let soon = (0..300).map(|k| begins - 100.0 + k as f64).find(|c| hurricane::comes(&s.world, body.centre + far * body.radius, *c, 0.0).is_some()).expect("it comes this way");
+    assert!((60.0..=row.warn_s).contains(&hurricane::comes(&s.world, body.centre + far * body.radius, soon, 0.0).unwrap()), "told in time");
     at(&mut s, t, eye, Some(clock), 3);
     assert!(chat(&l).iter().any(|c| c.contains("Stand still or crouch")));
+    // one who goes out of it is not told it is over
+    at(&mut s, t, -eye, None, 3);
+    assert!(chat(&l).iter().all(|c| !c.contains("is past")));
+    at(&mut s, t, eye, Some(clock), 3);
     let over = (0..400).map(|k| clock + k as f64).find(|&c| hurricane::all(&s.world, t, c)[p].is_none()).unwrap();
     at(&mut s, t, eye, Some(over + 1.0), 3);
     assert!(chat(&l).iter().any(|c| c.contains("is past")));
@@ -252,10 +260,13 @@ fn a_hurricane_pushes_who_is_out_in_it() {
     let still = blown(w, side(0.0), 0.0);
     let (with, against) = (blown(w, side(1.0), 0.0), blown(w, side(-1.0), 0.0));
     let falls = blown(w, side(0.0), 9.0);
+    let crouched = blown(w, Input { down: true, ..side(1.0) }, 0.0);
+    let calm = { w.time = over + 1.0; let far = blown(w, Input { down: true, ..side(1.0) }, 0.0); w.time = clock; far };
+    assert!((crouched - calm).abs() < 0.05, "a crouch holds: {crouched:.2} for {calm:.2} m");
     println!("still {still:.2}, with it {with:.2}, against it {against:.2}, falling {falls:.2} m");
     assert!(still.abs() < 0.1, "who stands holds on");
     assert!(with + against > 0.5 && against < -0.3, "a walk is pushed, and can be made against it");
-    assert!(falls > 0.8);
+    assert!(falls > 0.5);
     let feet = w.air_over_ground(t, dry);
     w.set_block(Block { pos: feet.pos + IVec3::Z * 12, ..feet }, BLOCKS.id("glass"));
     assert_eq!(hurricane::felt(w, w.block_centre(feet)), DVec3::ZERO, "under a roof");
