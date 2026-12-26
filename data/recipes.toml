@@ -877,6 +877,25 @@ out = ["glass", 3]
 heat = 1400
 seconds = 6
 
+# The same lime from marble (limestone the heat and squeeze of a mountain belt baked) and from shells (what limestone was
+# before it was rock; Rome's glass took its lime from shelly beach sand): limestone seldom shows at the ground. A handful of shells is little lime, so
+# less of the sand melts with it.
+[[melt]]
+name = "glass with marble"
+in = ["sand", 4]
+with = ["marble rubble", 1]
+out = ["glass", 3]
+heat = 1400
+seconds = 6
+
+[[melt]]
+name = "glass with shells"
+in = ["sand", 4]
+with = ["shells", 1]
+out = ["glass", 2]
+heat = 1400
+seconds = 6
+
 # Glass with Ceres's soda in place of the limestone (ADR 0654): soda melts sand at some 1000 C (the glass before Rome's; it weathers, not followed).
 [[melt]]
 name = "glass with soda"

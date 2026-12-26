@@ -2962,6 +2962,15 @@ Rejected: a rover built of blocks like a ship (no multiblocks for now, and a shi
 second late at the wheel); wheels with a rigid body's contacts (they catch on every block's edge).
 Open: rovers, players and animals pass through one another; no harm from a crash; its boxes cast no traced shadow.
 
+### [draft] Glass takes any lime: limestone, marble or shells (2026-12-26)
+A bot played three new worlds and stopped at glass in all three: no limestone showed at the ground within 400 m, and the first circuit needs
+glass. Limestone lies 14 to 470 m from ten starts, but under soil, and nothing tells a player where.
+- **Marble rubble** does what limestone does: 4 sand and 1 of it give 3 glass.
+- **Shells** lie on banks and beaches within 2 blocks of water (24 to 38 within 150 m of three starts) and wash up again in about two days: 4 sand and
+  1 of them give 2 glass, as they are little lime. Rolled apart from the older things (`wild`), so none of those changes its place.
+- With them the same three worlds reached the first circuit.
+Rejected: limestone drawn to the start (it would move the ground, and lead with it); a prospecting tool set to limestone (a rock, not an ore).
+
 ## No longer holds
 - The place button puts a thing that is no block, tool, food or seed down as a pile [0308]: dropped by 0699, The place button
   puts nothing down.

@@ -148,7 +148,7 @@ colour = [0.86, 0.86, 0.84]
 [[block]]
 id = 8
 name = "sand"
-tip = ["Lies on beaches, in deserts and in shallow water", "yellow: Four with one limestone rubble make glass"]
+tip = ["Lies on beaches, in deserts and in shallow water", "yellow: Four with shells or limestone rubble make glass"]
 hardness = 0.6
 tool = "shovel"
 loose = true

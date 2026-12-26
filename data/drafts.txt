@@ -2369,3 +2369,5 @@ data/textures/padded wall.png
 data/textures/gold foil wall.png
 data/textures/deck plate.png
 data/textures/regolith bricks.png
+data/models/shells.toml
+data/models/shells.png
