@@ -180,6 +180,56 @@ fn a_respawn_wakes_at_the_claimed_sleeping_place_while_it_stands_else_at_the_spa
     assert!(!said(&drain(l), "You could not wake"), "told once: it has no home now");
 }
 
+/// The review: a bed on a world whose ground is not in yet (after a restart) is not forgotten: that world loads while the ape lies dead, and one
+/// that wakes before it is in wakes at the start, told so, its home kept.
+#[test]
+fn a_bed_on_a_world_not_loaded_yet_stays_home_and_its_world_loads_at_the_death() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    l.send(ToServer::Input(Input::default()));
+    s.tick();
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    let mars = s.world.bodies.iter().position(|b| b.name == "Mars").unwrap();
+    assert!(!s.world.loaded(mars), "a stub");
+    let bed = Block { body: mars as u16, ..s.world.block_at(s.world.bodies[mars].stand_point(DVec3::Y)) };
+    s.clients[0].marks.home = Some(bed);
+    // nothing loads (as if the map took long)
+    s.loads.replaying = true;
+    l.send(ToServer::Chat("/hurt 40".into()));
+    s.tick();
+    drain(&l);
+    l.send(ToServer::Respawn);
+    s.tick();
+    let told: Vec<String> = drain(&l).iter().filter_map(|m| m.told()).collect();
+    assert!(told.iter().any(|t| t.contains("Your bed on Mars was still loading")), "{told:?}");
+    assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].marks.home == Some(bed), "awake, its home kept");
+    // the next death loads it, and it wakes there
+    s.loads.replaying = false;
+    l.send(ToServer::Chat("/hurt 40".into()));
+    for _ in 0..6000 {
+        s.tick();
+        if s.world.loaded(mars) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(s.world.loaded(mars), "the dead one's bed loads its world");
+    let bed = s.world.block_at(s.world.bodies[mars].stand_point(DVec3::Y));
+    s.world.set_block(bed, BLOCKS.id("bed"));
+    for z in 1..4 {
+        s.world.set_block(Block { pos: bed.pos + glam::IVec3::Z * z, ..bed }, AIR);
+    }
+    assert!(vitals::sleeping_place(&s.world, bed), "a bed one can lie on");
+    s.clients[0].marks.home = Some(bed);
+    l.send(ToServer::Respawn);
+    s.tick();
+    assert!(s.clients[0].vitals.dead.is_none() && s.world.frame_at(s.clients[0].phys.pos) == mars, "it wakes on Mars");
+}
+
 /// The review: the death mark follows its pile. Dug under, the pile falls and the mark is on its new cell; once
 /// it is taken, another's item dropped in the old cell does not bring the mark back.
 #[test]
