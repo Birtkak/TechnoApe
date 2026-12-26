@@ -1135,7 +1135,9 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     } else if let Some(rho) = soaring(world, p, inp).filter(|_| !ladder && hook.is_none()) {
         // (a crosswise key banks the look's own turn a little)
         let look = (look + right * (0.35 * mv.x)).normalize();
-        p.vel = soar(p.vel, look, up, pull, rho, inp.wings as f64, mv.z, dt) + p.push * dt;
+        // (on wings one flies in the air as it moves)
+        let wind = crate::hurricane::felt(world, p.pos);
+        p.vel = soar(p.vel - wind, look, up, pull, rho, inp.wings as f64, mv.z, dt) + wind + p.push * dt;
     } else if let Some(v) = hook {
         p.vel += (v - p.vel) * (12.0 * dt).min(1.0);
     } else {
@@ -1234,6 +1236,15 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             }
             if p.on_ground {
                 p.vel += crate::belt::under(world, p.pos, up);
+            }
+            // a hurricane's wind takes along who walks, wades or is in the air; who stands still, crouches, climbs or has their head under holds on
+            let held = ladder || crouch || climb || deep > HEIGHT || p.on_ground && wish == DVec3::ZERO;
+            if !held {
+                let wind = crate::hurricane::felt(world, p.pos);
+                // (nor does it blow anybody back off the ledge they jump at)
+                if wind != DVec3::ZERO && !ledge(world, p, wish) {
+                    p.vel += wind * if sub > 0.0 { crate::hurricane::WADES } else if p.on_ground { crate::hurricane::WALKS } else { crate::hurricane::JUMPS };
+                }
             }
         }
     }

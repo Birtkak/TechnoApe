@@ -38,6 +38,8 @@ struct Act {
 #[derive(Default)]
 pub(super) struct Hand {
     print: Option<Blueprint>,
+    /// The settings copied last, and the block they came from (`Order::Sets`).
+    pub(super) sets: Option<(u16, Box<Sets>)>,
     undo: Vec<Act>,
     redo: Vec<Act>,
     /// The tick its orders so far are worked off by, at `PACE`.
@@ -71,7 +73,7 @@ pub(super) struct Marks {
     owed: BTreeMap<PileKey, Owed>,
     /// Pole lines to be strung once both poles stand.
     lines: Vec<Line>,
-    hands: BTreeMap<u32, Hand>,
+    pub(super) hands: BTreeMap<u32, Hand>,
     quick: VecDeque<(PileKey, u8)>,
     /// Cells no longer laid out: built, or let go.
     done: Vec<PileKey>,
@@ -147,6 +149,17 @@ struct Done {
     far: usize,
     need: BTreeMap<u16, u32>,
     before: Act,
+}
+
+/// What settings `s` come to, for a card's line.
+fn said(s: &Sets) -> String {
+    let line = match s {
+        Sets { make: Some(c), .. } => format!("Makes: {c}"),
+        Sets { signal: Some(_), .. } => "When the switch turns, not what it is linked to".into(),
+        Sets { items, .. } if !items.is_empty() => format!("For: {}", short(&items.iter().fold(BTreeMap::new(), |mut m, t| { *m.entry(t.1.item).or_default() += t.1.n as u32; m }))),
+        _ => "What is written on it".into(),
+    };
+    line.chars().take(engine::notice::TODO).collect()
 }
 
 /// "12 conveyor, 3 chest and more", short enough for one line.
@@ -241,7 +254,111 @@ impl Server {
                     self.keep_act(id, d.before);
                 }
             }
+            Order::Sets { at, put } => {
+                // (on the ground of a world: a machine aboard is another's cell)
+                if self.may_plan(i, at, REACH) {
+                    if put { self.put_sets(i, at) } else { self.copy_sets(i, at) }
+                }
+            }
             Order::Undo | Order::Redo => self.take_back(i, o == Order::Undo),
+        }
+    }
+
+    /// What the machine or ghost at `at` is set to, kept for client i to give to others.
+    fn copy_sets(&mut self, i: usize, at: Block) {
+        let g = self.goal_of(at);
+        let mut s = g.sets.map_or(Sets::default(), |s| *s);
+        // (what it still waits for is what it is set to as well)
+        for t in self.bots.marks.owed.get(&key(at)).filter(|o| o.0 == g.block && !self.bots.plans.contains_key(&key(at))).iter().flat_map(|o| &o.1) {
+            if s.items.iter().all(|o| o.0 != t.0) {
+                s.items.push(*t);
+            }
+        }
+        if s.none() {
+            let line = if blueprint::settable(g.block) { "Set it first, then copy it" } else { "Look at a machine, a sorter, a chest or a sign" };
+            return self.plan_says(i, "No settings to copy", line);
+        }
+        self.plan_done(i, "Settings copied", &said(&s));
+        self.bots.marks.hands.entry(self.clients[i].player.id).or_default().sets = Some((g.block, Box::new(s)));
+    }
+
+    /// The settings client i copied given to the machine or ghost at `at`. The things that set it before go to the player, as far as there
+    /// is room; those it needs now come out of the pack or the robots' chests, as a blueprint's do.
+    fn put_sets(&mut self, i: usize, at: Block) {
+        let Some((from, s)) = self.bots.marks.hands.get(&self.clients[i].player.id).and_then(|h| h.sets.clone()) else {
+            return self.plan_says(i, "No settings copied yet", "Copy them from a machine first");
+        };
+        let (g, k, mut s) = (self.goal_of(at), key(at), *s);
+        if !blueprint::alike(from, g.block, &s) {
+            return self.plan_says(i, "These settings don't fit here", &format!("They are of: {}", ITEMS.name(robots::made_of(from))));
+        }
+        self.worked(i, 1);
+        // (what a switch is linked to stands beside that one alone: this one keeps its own)
+        if let Some(new) = s.signal.as_mut() {
+            new.links = g.sets.as_ref().and_then(|s| s.signal.as_ref()).map_or(Vec::new(), |s| s.links.clone());
+        }
+        // (a recipe out of a text of another version)
+        if let Some(c) = s.make.take() {
+            let c = RECIPES.choice_now(c);
+            if !RECIPES.assembly.contains_key(&c) {
+                return self.plan_says(i, "That recipe is not known", "");
+            }
+            s.make = Some(c);
+        }
+        let line = said(&s);
+        if self.bots.plans.contains_key(&k) {
+            // (over another block that is to go for it, too)
+            let over = self.bots.marks.over.contains(&k);
+            let d = self.lay_cells(i, vec![(at, Goal { block: g.block, sets: Some(Box::new(s)) })], &[], over);
+            if !d.laid.is_empty() {
+                self.plan_done(i, "Settings pasted", &line);
+            }
+            return;
+        }
+        // what it was set to with real things goes to the pack first, all of it or none
+        let held = |j: usize| self.chests.get(&k).and_then(|v| v.get(j).copied()).flatten();
+        let old: Vec<(usize, Stack)> = if s.signal.is_some() {
+            (0..items::CHEST_SLOTS).filter_map(|j| Some((j, held(j)?))).filter(|t| !engine::signal::is_mark(&t.1)).collect()
+        } else if !s.items.is_empty() {
+            (0..blueprint::set_slots(g.block)).filter_map(|j| Some((j, held(j)?))).filter(|t| !s.items.contains(&(t.0 as u8, t.1))).collect()
+        } else {
+            Vec::new()
+        };
+        if !old.is_empty() {
+            let mut pack = self.clients[i].slots.clone();
+            if old.iter().any(|t| items::give(&mut pack, t.1) > 0) {
+                return self.plan_says(i, "No room in your pack", "What it is set to now has to go there first");
+            }
+            self.clients[i].slots = pack;
+            self.clients[i].inv_dirty = true;
+            let v = self.chests.get_mut(&k).expect("just read");
+            old.iter().for_each(|t| v[t.0] = None);
+        }
+        if let Some(c) = s.make.take() {
+            // (by its own way: what lies in it for the old recipe goes to the player)
+            self.choose_at(i, at, Some(c));
+        }
+        if !s.text.is_empty() {
+            for t in self.chests.get_mut(&k).into_iter().flatten() {
+                *t = t.filter(|t| !engine::signs::is_text(t));
+            }
+        }
+        let mut need: BTreeMap<u16, u32> = BTreeMap::new();
+        if !s.items.is_empty() {
+            self.bots.marks.owed.remove(&k);
+            for t in s.items.iter().filter(|t| self.chests.get(&k).and_then(|v| v.get(t.0 as usize).copied()).flatten().is_none()) {
+                *need.entry(t.1.item).or_default() += t.1.n as u32;
+            }
+        }
+        self.piles_changed.push(at);
+        let free = self.clients[i].creative;
+        let by = if free { FREE } else { piles::mark_of(&self.clients[i].player.name).max(1) };
+        self.set_as(at, g.block, s, by);
+        let missing = if free || need.is_empty() { BTreeMap::new() } else { self.missing(i, need, &[at]) };
+        if missing.is_empty() {
+            self.plan_done(i, "Settings pasted", &line);
+        } else {
+            self.plan_says(i, "Pasted, but it waits", &format!("Missing: {}", short(&missing)));
         }
     }
 
@@ -613,6 +730,7 @@ impl Server {
             return;
         }
         let Some(got) = self.build_at(b, w.block, free, changed) else { return };
+        self.tallied(i, |t| t.placed += 1);
         let c = &mut self.clients[i];
         if !free {
             items::take(&mut c.slots, item, 1);

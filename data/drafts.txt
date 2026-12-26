@@ -2373,3 +2373,11 @@ data/textures/padded wall.png
 data/textures/gold foil wall.png
 data/textures/deck plate.png
 data/textures/regolith bricks.png
+data/models/shells.toml
+data/models/shells.png
+data/models/belt tunnel.toml
+data/models/belt tunnel.png
+data/models/belt tunnel out.toml
+data/models/belt tunnel out.png
+data/models/solar tracker.toml
+data/models/solar tracker.png

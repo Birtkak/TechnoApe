@@ -29,9 +29,13 @@ impl Server {
     /// What lies in it that the new recipe does not take, and what it made, goes to the player as far as there is room.
     pub(super) fn choose(&mut self, i: usize, at: Block, recipe: Option<String>) {
         let c = &self.clients[i];
-        if c.vitals.dead.is_some() || !self.reaches_furnace(at, c.phys.pos) {
-            return;
+        if c.vitals.dead.is_none() && self.reaches_furnace(at, c.phys.pos) {
+            self.choose_at(i, at, recipe);
         }
+    }
+
+    /// `choose`, from however far: who asks may (`blueprint`, settings pasted).
+    pub(super) fn choose_at(&mut self, i: usize, at: Block, recipe: Option<String>) {
         let Some(def) = self.furnace_at(i, at).filter(|d| d.assembles) else { return };
         if recipe.as_ref().is_some_and(|n| !RECIPES.assembly.contains_key(n)) {
             return;

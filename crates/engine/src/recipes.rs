@@ -1500,6 +1500,12 @@ seconds=8
         let id = |n: &str| ITEMS.named(n).unwrap();
         let w = RECIPES.works.iter().find(|w| w.out.0 == id("glass")).expect("a work makes glass");
         assert_eq!((w.input, w.with, w.out), ((id("sand"), 4), Some((id("limestone rubble"), 1)), (id("glass"), 3)));
+        // (its lime is lime whatever it lay in: marble is baked limestone, and shells are what limestone was)
+        for lime in ["marble rubble", "shells"] {
+            let v = RECIPES.works.iter().find(|v| v.with.is_some_and(|x| x.0 == id(lime))).unwrap_or_else(|| panic!("{lime} makes glass"));
+            // (a handful of shells is little lime: less glass)
+            assert_eq!((v.input, v.out, v.heat, v.secs), (w.input, (w.out.0, if lime == "shells" { 2 } else { 3 }), w.heat, w.secs), "{lime}");
+        }
         let top = |n: &str| RECIPES.furnaces.iter().find(|f| f.block == id(n)).unwrap().top;
         assert!(w.heat <= top("bloomery") && w.heat > top("campfire") && w.machine.is_none());
         let takes = |out: &str, what: &str| RECIPES.rows.iter().find(|r| r.out.0 == id(out)).unwrap().cells.iter().flatten().any(|c| c.contains(&id(what)));

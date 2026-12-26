@@ -384,6 +384,85 @@ fn gestures_are_sent_to_the_others_while_they_can_be_so() {
     assert_eq!(seen(&mut s, [0.0; 2]), Some(0), "the dead point at nothing");
 }
 
+/// A ping goes to everyone with who pinged and where, the one who did too; not one too far off, too soon after the last, of no place there
+/// is, or of the dead.
+#[test]
+fn a_ping_is_shown_to_everyone_from_where_one_can_see() {
+    let (mut s, links) = server_with(3);
+    let (pole, _) = on_land(&s);
+    links[1].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let id = s.clients[1].player.id;
+    let mut ping = |s: &mut Server, at: Block, wait: usize| -> Vec<Option<(u32, Block)>> {
+        (0..wait).for_each(|_| s.tick());
+        links.iter().for_each(|l| drop(drain(l)));
+        links[1].send(ToServer::Ping(at));
+        s.tick();
+        links.iter().map(|l| drain(l).into_iter().find_map(|m| if let ToClient::Ping { id, at, .. } = m { Some((id, at)) } else { None })).collect()
+    };
+    let feet = s.world.block_at(s.clients[1].phys.pos);
+    let near = Block { pos: feet.pos + glam::IVec3::new(20, 0, 0), ..feet };
+    assert_eq!(ping(&mut s, near, 0), vec![Some((id, near)); 3]);
+    assert_eq!(ping(&mut s, near, 0), vec![None; 3], "too soon");
+    assert_eq!(ping(&mut s, near, 20), vec![Some((id, near)); 3]);
+    let far = Block { body: 1, face: 0, pos: glam::IVec3::new(4, 4, 4) };
+    assert!(s.exists(far));
+    assert_eq!(ping(&mut s, far, 20), vec![None; 3], "on Luna");
+    assert_eq!(ping(&mut s, Block { face: 9, ..near }, 20), vec![None; 3], "nowhere");
+    s.clients[1].vitals.dead = Some("a test".into());
+    assert_eq!(ping(&mut s, near, 20), vec![None; 3], "the dead");
+}
+
+/// A shared waypoint goes to every other player, by a name of one line, and its sharer is told with whom; alone it is told so; one that is
+/// nowhere, or has no name, goes to nobody.
+#[test]
+fn a_waypoint_is_shared_with_everyone_playing() {
+    use engine::net::Spot;
+    let (mut s, links) = server_with(3);
+    s.clients.iter_mut().zip(["ann", "bob", "cas"]).for_each(|(c, n)| c.player.name = n.into());
+    let spot = Spot { name: " Iron\nhill ".into(), body: 0, rel: [0.0, 0.0, 170.0], colour: 3, icon: 1 };
+    let mut share = |s: &mut Server, k: usize, spot: &Spot| -> (Vec<Option<Spot>>, String) {
+        (0..20).for_each(|_| s.tick());
+        links.iter().for_each(|l| drop(drain(l)));
+        links[k].send(ToServer::Share(spot.clone()));
+        s.tick();
+        let mut said = String::new();
+        let got = (0..links.len()).map(|i| {
+            let mut got = None;
+            for m in drain(&links[i]) {
+                match m {
+                    ToClient::Shared { by, spot } => {
+                        assert_eq!(by, s.clients[k].player.name);
+                        got = Some(spot);
+                    }
+                    ToClient::Notice(n) if i == k && n.about == "waypoint" => said = n.line(),
+                    _ => {}
+                }
+            }
+            got
+        });
+        (got.collect(), said)
+    };
+    let clean = Some(Spot { name: "Ironhill".into(), ..spot.clone() });
+    let (got, said) = share(&mut s, 1, &spot);
+    assert_eq!(got, [clean.clone(), None, clean]);
+    assert_eq!(said, "Waypoint shared. It went to 2 players");
+    for bad in [Spot { body: 999, ..spot.clone() }, Spot { rel: [f64::NAN; 3], ..spot.clone() }, Spot { rel: [1e12; 3], ..spot.clone() }, Spot { name: "\n ".into(), ..spot.clone() }] {
+        let (got, said) = share(&mut s, 1, &bad);
+        assert_eq!(got, vec![None; 3], "{bad:?}");
+        assert!(said.starts_with("This waypoint can't be shared"), "{said}");
+    }
+    // as far out as a body holds a place (`World::frame_at`), over the home and over its moon
+    for body in 0..2 {
+        let far = Spot { body, name: "High".into(), rel: [0.0, 0.0, 1.45 * s.world.soi(body as usize)], ..spot.clone() };
+        assert_eq!(share(&mut s, 1, &far).0[0], Some(far));
+    }
+    let (mut one, alone) = server_with(1);
+    alone[0].send(ToServer::Share(spot));
+    one.tick();
+    assert!(drain(&alone[0]).iter().any(|m| matches!(m, ToClient::Notice(n) if n.title == "Nobody to share it with")));
+}
+
 /// A move whose pitch is no number is dropped whole, as one whose place is: the pitch goes to every other client.
 #[test]
 fn a_move_with_a_pitch_that_is_no_number_is_dropped() {

@@ -81,6 +81,8 @@ struct Net {
     flow: Vec<f64>,
     lost: f64,
     solved: bool,
+    /// The share of what its machines asked for that it gave at its last step; None: nothing was asked.
+    share: Option<f64>,
     /// What a screen on it shows, from its last step ([draft]; no history: each screen keeps its own).
     reading: power::Reading,
     /// What its machines and cables asked for at that step, W; its machines at work by block: how many, W.
@@ -349,7 +351,7 @@ impl Server {
                 let bare: Vec<usize> = (0..cells.len()).filter(|&i| MACHINES.of(self.world.block(cells[i])).is_some_and(|r| r.bare)).collect();
                 let breakers: Vec<usize> = (0..cells.len()).filter(|&i| MACHINES.of(self.world.block(cells[i])).is_some_and(|r| r.trips.is_some())).collect();
                 let graph = power::Graph::tapped(&cells, &kinds, &self.tapped(&cells, &bare), &spans);
-                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, cells, graph, reading: power::Reading::default(), wants: 0.0, users: BTreeMap::new(), bare, breakers, taps: Vec::new(), spans }
+                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, share: None, cells, graph, reading: power::Reading::default(), wants: 0.0, users: BTreeMap::new(), bare, breakers, taps: Vec::new(), spans }
             })
             .collect();
         self.elec.nets = Some(nets);
@@ -783,6 +785,7 @@ impl Server {
                 }
             }
             net.solved = true;
+            net.share = (want > 0.0).then_some(share);
             // what a screen on it shows ([draft])
             let name = |m: u16| BLOCKS.get(m).map_or_else(String::new, |d| d.name.clone());
             let named = |v: Vec<(u16, f64)>, by: f64| v.into_iter().map(|(m, w)| (name(m), w * by)).collect::<Vec<_>>();
@@ -1060,6 +1063,83 @@ impl Server {
             Kind::Wire { .. } => return None,
         };
         Some((self.elec.metered.get(&key(b)).copied().unwrap_or(0.0), rated))
+    }
+
+    /// What the power overlay shows ([draft], `engine::overlay`) of every cell `far` says is near: a cable by its load, a machine by the share it
+    /// gets, a source by what it gives, a store by its charge. While the networks are built anew (an edit, a cable melted) what was told, `was`, stands.
+    pub(super) fn power_marks(&self, far: &dyn Fn(Block) -> Option<f64>, was: &engine::world::FxMap<(engine::overlay::Layer, Block), engine::overlay::Mark>, put: &mut dyn FnMut(f64, Block, engine::overlay::Mark)) {
+        use engine::overlay::{self, Mark, Tone};
+        let before = |b: Block| was.get(&(overlay::Layer::Power, b)).copied();
+        let Some(nets) = &self.elec.nets else {
+            for b in was.keys().filter(|k| k.0 == overlay::Layer::Power).map(|k| k.1).filter(|b| MACHINES.of(self.world.block(*b)).is_some()) {
+                if let (Some(d), Some(m)) = (far(b), before(b)) {
+                    put(d, b, m);
+                }
+            }
+            return;
+        };
+        for net in nets {
+            if !net.solved {
+                for &b in &net.cells {
+                    if let (Some(d), Some(m)) = (far(b), before(b)) {
+                        put(d, b, m);
+                    }
+                }
+                continue;
+            }
+            if !net.cells.iter().any(|b| far(*b).is_some()) {
+                continue;
+            }
+            let g = &net.graph;
+            // each node's cable is as loaded as the worst run that ends in it
+            let load: Vec<f64> = g.edges.iter().zip(&net.flow).map(|(e, f)| if e.carries > 0.0 { f.abs() / e.carries } else { 0.0 }).collect();
+            let mut node = vec![0.0f64; g.nodes];
+            for (e, l) in g.edges.iter().zip(&load) {
+                node[e.a] = node[e.a].max(*l);
+                node[e.b] = node[e.b].max(*l);
+            }
+            // (a cable with nothing on it to give power is dead)
+            let live = net.reading.made > 0.0 || net.reading.stored > 0.0;
+            for (&b, at) in net.cells.iter().zip(&g.at) {
+                let Some(d) = far(b) else { continue };
+                let k = key(b);
+                let Some(row) = MACHINES.of(self.world.block(b)) else { continue };
+                // (what it drew or gave of its rating; none: it wanted none)
+                let of = |rated: f64| self.elec.metered.get(&k).map(|w| if rated > 0.0 { w / rated } else { 1.0 });
+                let mark = match row.kind {
+                    Kind::Wire { .. } if !live => Mark::new(Tone::Idle, 0.0),
+                    Kind::Wire { .. } => overlay::wire(match *at {
+                        At::Node(n) => node[n],
+                        At::Run(e) => load[e],
+                        At::Idle => 0.0,
+                    }),
+                    // (by what the network gives: `shares_at` is what it works at, less for its heat or a missing vacuum)
+                    Kind::Use { watts, .. } => self.elec.shares_at(k).and(net.share).or_else(|| of(watts)).map_or(Mark::new(Tone::Idle, 0.0), overlay::user),
+                    Kind::Store { capacity, .. } => Mark::new(Tone::Stores, self.elec.stored.get(&k).copied().unwrap_or(0.0) / capacity),
+                    Kind::Dynamo { .. } | Kind::Panel { .. } => match self.machine_flow(b) {
+                        Some((w, rated)) if w > 0.0 => Mark::new(Tone::Gives, w / rated),
+                        _ => Mark::new(Tone::Idle, 0.0),
+                    },
+                };
+                put(d, b, mark);
+            }
+        }
+    }
+
+    /// Whether every network has been worked out since the last change to one.
+    pub(super) fn nets_solved(&self) -> bool {
+        self.elec.nets.as_ref().is_some_and(|n| n.iter().all(|n| n.solved))
+    }
+
+    /// The network the cable or machine at `at` is on, as the power overlay's words give it; None where there is none.
+    pub(super) fn power_line(&self, at: Block) -> Option<engine::overlay::Line> {
+        let b = engine::multiblocks::of(&self.world, at).unwrap_or(at);
+        let net = self.elec.nets.as_ref()?.iter().find(|n| n.solved && n.cells.contains(&b))?;
+        let r = &net.reading;
+        let short = net.share.is_some_and(|s| s < engine::factory::SLOW as f64);
+        // (two figures: the words change when the power does, not with every flicker)
+        let round = |w: f32| if w > 0.0 { let p = 10f32.powi(w.log10().floor() as i32 - 1); (w / p).round() * p } else { 0.0 };
+        Some(engine::overlay::Line { made: round(r.made), used: round(r.drawn), stored: (r.capacity > 0.0).then(|| (r.stored / r.capacity * 100.0).round() / 100.0), short })
     }
 
     /// Client i looks at cable cell `at`, or at none (`ToServer::Look`, ADR 0443): kept from any distance, one of a cell the

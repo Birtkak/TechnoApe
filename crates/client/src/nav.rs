@@ -183,25 +183,54 @@ pub fn game_marks(w: &engine::world::World, death: Option<engine::world::Block>)
         .collect()
 }
 
+/// The marks to draw with the player's switch for waypoints at `on`: it hides the player's `own`; the game's (`marks`: the death's, whose
+/// pile nothing else finds) and the machine just picked in the factory view stay.
+pub fn drawn<'a>(own: &'a [Waypoint], marks: impl IntoIterator<Item = &'a Waypoint>, on: bool) -> impl Iterator<Item = &'a Waypoint> {
+    own.iter().filter(move |_| on).chain(marks)
+}
+
 /// Home (the bed slept in last) as a waypoint of the player's own, to rename, hide or delete as any (bugs/2026-12-23_14-04-52).
 /// `seen` is the home told before, `now` the one told: a new one makes the waypoint or moves the one still at the old
 /// place, none takes that one away, and the same again (every join tells it) changes nothing, so a hidden or deleted one stays so.
-/// (Within 1.5 m is the same: a bed is claimed by either of its two cells.) True: something changed.
+/// (Within 1.5 m is the same bed: it is claimed by either of its two cells.) Only a waypoint exactly there is the one made for it; any other
+/// near, a friend's (`take_shared`) or one made by hand, stays, and is mark enough. True: something changed.
 pub fn home_moved(list: &mut Vec<Waypoint>, seen: &mut Option<(usize, DVec3)>, now: Option<(usize, DVec3)>) -> bool {
     let same = |a: (usize, DVec3), b: (usize, DVec3)| a.0 == b.0 && a.1.distance(b.1) < 1.5;
     if seen.is_none() && now.is_none() || seen.zip(now).is_some_and(|(a, b)| same(a, b)) {
         return false;
     }
-    let old = seen.and_then(|s| list.iter().position(|w| same((w.body, w.rel), s)));
+    let old = seen.and_then(|s| list.iter().position(|w| (w.body, w.rel) == s));
     match (old, now) {
         (Some(k), Some((body, rel))) => (list[k].body, list[k].rel) = (body, rel),
         (Some(k), None) => _ = list.remove(k),
+        (None, Some(n)) if list.iter().any(|w| same((w.body, w.rel), n)) => {}
         // (a square, in ICONS)
         (None, Some((body, rel))) => list.push(Waypoint { icon: 1, view: View::Always, ..Waypoint::new("Home".into(), body, rel, 2) }),
         (None, None) => {}
     }
     *seen = now;
     true
+}
+
+/// A waypoint a friend shares, put in the list as one of the player's own. One that stands there already (within 1.5 m) is shown again
+/// if it was hidden, and its name told: no second is made.
+pub fn take_shared(list: &mut Vec<Waypoint>, s: engine::net::Spot) -> Option<String> {
+    let (body, rel) = (s.body as usize, DVec3::from_array(s.rel));
+    if let Some(w) = list.iter_mut().find(|w| w.body == body && w.rel.distance(rel) < 1.5) {
+        w.hidden = false;
+        return Some(w.name.clone());
+    }
+    // (a centimetre up, so a friend's Home at one's own bed is never taken for one's own: `home_moved`)
+    let rel = rel + rel.normalize_or_zero() * 0.01;
+    list.push(Waypoint { icon: s.icon as usize % ICONS.len(), ..Waypoint::new(s.name, body, rel, s.colour as usize) });
+    None
+}
+
+impl Waypoint {
+    /// It as the others are given it.
+    pub fn spot(&self) -> engine::net::Spot {
+        engine::net::Spot { name: self.name.clone(), body: self.body as u16, rel: self.rel.to_array(), colour: (self.colour % COLOURS.len()) as u8, icon: (self.icon % ICONS.len()) as u8 }
+    }
 }
 
 /// The home told last as the waypoints' file keeps it, after their lines: one `parse` passes over.
@@ -535,6 +564,10 @@ mod tests {
         let pile = w.air_over_ground(0, DVec3::Y);
         let m = game_marks(&w, Some(pile));
         assert_eq!(m.iter().map(|p| (p.name.as_str(), p.body)).collect::<Vec<_>>(), [("Death", 0)]);
+        // (with the waypoints switched off too, which hides the player's own)
+        let own = [Waypoint { colour: 1, name: "Mine".into(), ..m[0].clone() }];
+        let names = |on: bool| drawn(&own, &m, on).map(|p| p.name.clone()).collect::<Vec<_>>();
+        assert_eq!((names(true), names(false)), (vec!["Mine".to_string(), "Death".into()], vec!["Death".into()]));
         assert!((m[0].rel + w.bodies[0].centre).distance(w.block_centre(pile)) < 1e-9);
         assert_eq!((colour(m[0].colour), m[0].view), (DEATH, View::Always));
         assert!(COLOURS.iter().all(|c| *c != DEATH), "death has its own colour");
@@ -566,6 +599,35 @@ mod tests {
         // the bed is gone: so is its waypoint, and no other
         assert!(home_moved(&mut list, &mut seen, None));
         assert_eq!(list.iter().map(|w| w.name.as_str()).collect::<Vec<_>>(), ["Mine"]);
+    }
+
+    #[test]
+    fn a_shared_waypoint_is_one_of_ones_own_and_comes_once() {
+        let hers = Waypoint { icon: 2, view: View::Always, hidden: true, ..Waypoint::new("Iron | hill".into(), 1, DVec3::new(1.0, 2.0, 3000.0), 7) };
+        let mut mine = Vec::new();
+        assert_eq!(take_shared(&mut mine, hers.spot().named().unwrap()), None);
+        assert_eq!(mine, [Waypoint { view: View::Body, hidden: false, rel: mine[0].rel, ..hers.clone() }], "where it shows is each player's own");
+        assert!(mine[0].rel.distance(hers.rel) < 0.02);
+        assert_eq!(parse(&text(&mine)), mine, "and its file keeps it");
+        // shared again: still the one, by the name it has here, and seen again
+        (mine[0].hidden, mine[0].name) = (true, "Mine".into());
+        assert_eq!(take_shared(&mut mine, hers.spot()).as_deref(), Some("Mine"));
+        assert!(mine.len() == 1 && !mine[0].hidden);
+    }
+
+    /// Only the waypoint `home_moved` made is Home: a friend's at the same bed stays where it is, and is not doubled by a Home of one's own.
+    #[test]
+    fn a_friends_waypoint_at_the_bed_is_not_ones_home() {
+        let (bed, other) = ((0, DVec3::new(1.5, 4000.0, 0.1)), (0, DVec3::new(90.0, 4000.0, 0.0)));
+        let hers = Waypoint::new("Base".into(), bed.0, bed.1, 3).spot();
+        let (mut list, mut seen) = (Vec::new(), Some(bed));
+        take_shared(&mut list, hers.clone());
+        assert!(home_moved(&mut list, &mut seen, Some(other)));
+        assert_eq!(list.iter().map(|w| (w.name.as_str(), w.rel.distance(bed.1) < 1.5)).collect::<Vec<_>>(), [("Base", true), ("Home", false)]);
+        let (mut list, mut seen) = (Vec::new(), None);
+        take_shared(&mut list, hers);
+        assert!(home_moved(&mut list, &mut seen, Some(bed)) && list.len() == 1, "one mark at the bed is enough");
+        assert!(home_moved(&mut list, &mut seen, None) && list.len() == 1, "and the bed gone, hers stays");
     }
 
     #[test]

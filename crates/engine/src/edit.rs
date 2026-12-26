@@ -486,13 +486,24 @@ pub fn swings(was: u16, now: u16) -> bool {
 }
 
 /// The sound row a swing into `now` plays (ADR 0419): its `swing`'s `open` when it gives way and `close` when it bars
-/// the way again (the solid twin); a row that names none, its place sound both ways (the first door, ADR 0213).
+/// the way again (the solid twin); a row that names none, its place sound both ways (the first door, ADR 0213), or
+/// `lever.throw` when neither twin is in the way: a switch, a breaker, a clutch or a funnel turned over, not a block put down.
 pub fn swing_sound(now: u16) -> Option<String> {
     let d = BLOCKS.get(now)?;
     Some(match &d.swing {
         Some(s) => format!("{}.{s}", if d.solid { "close" } else { "open" }),
+        None if d.opens.and_then(|t| BLOCKS.get(t)).is_some_and(|t| t.solid == d.solid) => "lever.throw".into(),
         None => format!("place.{}", d.sound),
     })
+}
+
+#[test]
+fn a_switch_sounds_like_a_lever_and_a_door_like_a_door() {
+    let sound = |name: &str| swing_sound(BLOCKS.id(name)).unwrap();
+    for name in ["switch", "switch off", "circuit breaker", "circuit breaker tripped", "clutch", "open clutch", "funnel"] {
+        assert_eq!(sound(name), "lever.throw", "{name}");
+    }
+    assert_eq!(sound("iron door"), "close.iron");
 }
 
 impl Predictor {

@@ -129,8 +129,8 @@ impl Server {
     }
 
     /// The crew of ship `s`, and of the small ships that stand on it, has reached body `b`: told large to each of them, and in a card to everyone else. `outside`: what
-    /// waits there, on the ground; without it the ship circles there, and `why` says why.
-    pub(super) fn arrived(&mut self, s: &mut Ship, b: usize, outside: Option<&Outside>, why: &str) {
+    /// waits there, on the ground, and whether its fuel takes it home (`way_home`); without it the ship circles there, and `why` says why.
+    pub(super) fn arrived(&mut self, s: &mut Ship, b: usize, outside: Option<(&Outside, Option<Check>)>, why: &str) {
         let came = s.came.take().filter(|c| c.to as usize == b);
         let on = |o: &Ship| o.aboard.is_some_and(|a| a.host == s.body);
         let crew: BTreeMap<u32, String> = std::iter::once(&*s).chain(self.ships.iter().filter(|o| on(o))).flat_map(|s| self.crew(s)).map(|c| (c.player.id, c.player.name.clone())).collect();
@@ -146,7 +146,7 @@ impl Server {
                 self.reached.insert((name.clone(), true));
             }
         }
-        let line = match (first, outside) {
+        let line = match (first, &outside) {
             _ if b == 0 && outside.is_some() => "Welcome home".into(),
             (true, Some(_)) => "Nobody has ever landed here before you".into(),
             (true, None) => format!("Nobody has ever been here before you. {why}"),
@@ -156,10 +156,11 @@ impl Server {
         for c in &self.clients {
             if crew.contains_key(&c.player.id) {
                 let suit = items::suit_worn(&c.slots).map(|(k, s)| (s, c.slots[k].map_or(0, |s| s.payload)));
-                let list = outside.map_or(Vec::new(), |o| {
+                let list = outside.as_ref().map_or(Vec::new(), |(o, back)| {
                     let air = air(o, suit);
                     let heat = heat(o, suit, items::warmth(&c.slots), air.go == Go::No);
-                    [Some(air), heat, pull(o, &home)].into_iter().flatten().collect()
+                    // (in creative the tanks need no filling)
+                    [Some(air), heat, pull(o, &home), back.clone().filter(|_| !c.creative)].into_iter().flatten().collect()
                 });
                 // (at home only what is amiss)
                 let list: Vec<Check> = list.into_iter().filter(|c| b != 0 || c.go != Go::Go).collect();

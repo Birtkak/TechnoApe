@@ -14,6 +14,9 @@ pub struct GhostVert {
     pub colour: [u8; 4],
 }
 
+/// A vertex of nothing: three of them draw no triangle.
+pub(crate) const NO_VERT: GhostVert = GhostVert { colour: [0; 4], pos: [0.0; 3], body: 0 };
+
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Rect {
@@ -558,9 +561,14 @@ const SCREEN_FOOT: f32 = 76.0;
 /// says how many of its rows are left out. Where not all of them fit it says so under them; gives the furthest `first` worth
 /// scrolling to, the one that still shows the last section.
 pub fn screen(p: &mut Paint, list: &[Section], left: f32, first: usize) -> usize {
+    let top = (p.h * 0.1).floor();
+    screen_from(p, list, left, top, first)
+}
+
+/// `screen`, its first section at `top`.
+pub fn screen_from(p: &mut Paint, list: &[Section], left: f32, top: f32, first: usize) -> usize {
     let glyph = ADV * PX;
     let line = 10.0 * PX + 2.0;
-    let top = (p.h * 0.1).floor();
     let room = p.h - SCREEN_FOOT - top;
     let list: Vec<Section> = list
         .iter()
@@ -734,6 +742,12 @@ fn section_size(s: &Section, px: f32) -> (f32, f32, f32) {
     let rows_w = s.rows.iter().map(|r| label_w + chars(&r.1)).fold(chars(s.title), f32::max);
     let graph = s.graph.as_ref().map_or((0.0, 0.0), |g| (g.0.len() as f32 * BAR, GRAPH_H + 10.0));
     (rows_w.max(graph.0) + 20.0, (s.rows.len() + 1) as f32 * line + graph.1 + 10.0, label_w)
+}
+
+/// How many rows a section can have in a screen from `top` on in a window `h` high, with `under` below it.
+pub fn rows_left(h: f32, top: f32, under: &Section) -> usize {
+    let room = h - SCREEN_FOOT - top - (section_size(under, PX).1 + 8.0) - 10.0;
+    ((room / (10.0 * PX + 2.0)) as usize).saturating_sub(1)
 }
 
 /// A column of sections: its width and its height with the gaps between them.
@@ -1558,7 +1572,7 @@ pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, c: IVec3, colour: [u8
 /// Edges of every face of the shape with no shape cell beside it: its outline on the curved grid. Grid point p of body
 /// `bi`'s face sits where the mesh draws it, between the exact lattice points as shader.wgsl `place` does (was up to 2
 /// mm off, bug 2026-11-11_17-38-47).
-fn grid_point(world: &World, bi: u16, face: u8) -> impl Fn(IVec3) -> [f32; 3] + '_ {
+pub(crate) fn grid_point(world: &World, bi: u16, face: u8) -> impl Fn(IVec3) -> [f32; 3] + '_ {
     let body = &world.bodies[bi as usize];
     let n = body.lattice(0) as i32;
     move |p: IVec3| {
@@ -1652,32 +1666,17 @@ pub const GAS_LEGEND: [(usize, &str); 7] = [
     (engine::gas::VACUUM, "Vacuum"),
 ];
 
-/// How wide the gas overlay's legend is, px.
-pub const GAS_LEGEND_W: f32 = 376.0;
-
-/// Where it begins, px from the top of a `h` high screen.
-pub fn gas_legend_top(h: f32) -> f32 {
-    h * 0.5 - (GAS_LEGEND.len() as f32 + 2.0) * 11.0
-}
-
-/// The gas overlay's legend at the left edge, halfway down a `h` high screen: a swatch of each kind's colour, its
-/// name and how much of it is in one cell (`read`, from `gas_here`) under that cell's `title`, then its pressure.
-pub fn gas_legend(p: &mut Paint, h: f32, title: &str, read: &[String; 8]) {
-    let (row, w, rows) = (22.0, GAS_LEGEND_W, GAS_LEGEND.len() as f32 + 2.0);
-    let (x, y) = (12.0, gas_legend_top(h));
-    glass(p, x, y, w, rows * row + 12.0);
-    p.text(x + 10.0, y + 8.0, "Gas overlay (F7)", [0.85, 0.9, 0.95, 1.0]);
-    p.text(x + 270.0, y + 8.0, title, [0.6, 0.65, 0.7, 1.0]);
-    for (k, value) in read.iter().enumerate() {
-        let ry = y + 8.0 + (k as f32 + 1.0) * row;
-        let name = GAS_LEGEND.get(k).map_or("Pressure", |&(kind, name)| {
+/// The gas overlay's lines in the overlays' pane: each kind's colour, name and how much of it is in one cell (`read`, from `gas_here`), then its pressure,
+/// with no colour.
+pub fn gas_rows(read: &[String; 8]) -> Vec<([f32; 4], &'static str, String)> {
+    let row = |(k, value): (usize, &String)| match GAS_LEGEND.get(k) {
+        Some(&(kind, name)) => {
             let c = gas_rgb(kind).map(|v| v as f32 / 255.0);
-            p.rect(x + 10.0, ry - 1.0, 16.0, 16.0, [c[0], c[1], c[2], 1.0], 0);
-            name
-        });
-        p.text(x + 34.0, ry, name, [0.85, 0.9, 0.95, 1.0]);
-        p.text(x + 270.0, ry, value, [1.0, 1.0, 1.0, 1.0]);
-    }
+            ([c[0], c[1], c[2], 1.0], name, value.clone())
+        }
+        None => ([0.0; 4], "Pressure", value.clone()),
+    };
+    read.iter().enumerate().map(row).collect()
 }
 
 /// What the gas overlay's legend reads out for cell `at`, a line for each `GAS_LEGEND` row: each gas's share by mole
@@ -1754,10 +1753,17 @@ pub fn gas(world: &World, cells: &[engine::gas::Sent], open: &[engine::world::Bl
         if fade <= 0.0 || shown.contains_key(b) {
             continue;
         }
-        let kind = air_dot(world, *b);
+        // (a room a habitat keeps holds air to breathe, whatever its world has)
+        let kind = if world.rooms.contains(b) { engine::gas::O2 } else { air_dot(world, *b) };
         let [r, g, bl] = gas_rgb(kind);
         shown.insert(*b, (kind, [r, g, bl, (a as f32 * fade).round() as u8], true));
     }
+    clouds(world, &shown, at)
+}
+
+/// The boxes of the cells in `shown` (its kind, its colour, and whether it is thin air, which draws its three lower faces), far to near from the cell `at`.
+pub(crate) fn clouds(world: &World, shown: &FxMap<engine::world::Block, (usize, [u8; 4], bool)>, at: engine::world::Block) -> Vec<GhostVert> {
+    let d2 = |b: &engine::world::Block| (b.pos - at.pos).as_vec3().length_squared();
     let mut order: Vec<_> = shown.iter().collect();
     order.sort_by(|p, q| d2(q.0).total_cmp(&d2(p.0)));
     let mut out = Vec::new();
@@ -3386,10 +3392,7 @@ pub(crate) mod tests {
         assert_eq!(gas(&w, &[], &[next], AIR_ALPHA, b).len(), 18, "an air box: its three lower faces");
         assert_eq!(gas(&w, &[(next, with(CO2, 0.01), 1.2, 1.5e5)], &[next], AIR_ALPHA, b).len(), 36, "the server's box, not the air's too");
         // the legend names every kind the overlay draws, one swatch each
-        let mut q = Paint::new(1920.0, 1080.0);
-        gas_legend(&mut q, 1080.0, "here", &Default::default());
-        let swatches = q.out.iter().filter(|r| r.glyph == 0 && (r.xy[2] - r.xy[0]) * 960.0 - 16.0 < 0.01 && (r.xy[2] - r.xy[0]) * 960.0 > 15.99).count();
-        assert_eq!(swatches, GAS_LEGEND.len());
+        assert_eq!(gas_rows(&Default::default()).iter().filter(|r| r.0[3] > 0.0).count(), GAS_LEGEND.len());
     }
 
     /// The gas overlay reads as boxes, not a wash: each box's top lit and its bottom shaded, the air's boxes fading
@@ -3450,8 +3453,7 @@ pub(crate) mod tests {
         assert_eq!(gas_here(&airless, &[], at)[6].as_str(), "all");
         let let_out = gas_here(&airless, &[(at, m, 0.0, 115.0)], at);
         assert_eq!((let_out[3].as_str(), let_out[6].as_str(), let_out[7].as_str()), ("100.0 %", "-", "0.12 kPa"));
-        let mut q = Paint::new(1920.0, 1080.0);
-        gas_legend(&mut q, 1080.0, "here", &rest);
+        assert_eq!(gas_rows(&rest).last().map(|r| (r.1, r.2.clone())), Some(("Pressure", rest[7].clone())));
     }
 
     /// What the gas overlay costs at its most (docs/perf-debt.md): the server's 4,096 cells and the air's round the

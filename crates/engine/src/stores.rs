@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 /// The most chests named for one item, the nearest first.
 pub const SPOTS: usize = 16;
 
+/// How far off chests are that a pack is put away into at once (`ToServer::Stash`), m.
+pub const STASH_M: f64 = 16.0;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Told {
     /// Every item in the chests of the world the player is on and how many, the most first.

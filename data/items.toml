@@ -2786,3 +2786,11 @@ name = "empty methane rocket"
 stack = 1
 look = "steel"
 tip = ["Fill it in a chemical reactor: a methane tank and an oxygen tank"]
+
+# Shells: lime for glass where no limestone lies near (data/recipes.toml `glass with shells`; data/clutter.toml).
+[[item]]
+name = "shells"
+mass = 2.0
+stack = 16
+look = "clay"
+tip = ["Lie on beaches and river banks", "yellow: One with four sand makes two glass in a bloomery"]

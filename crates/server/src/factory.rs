@@ -84,6 +84,12 @@ pub(super) fn counted(m: u16) -> bool {
     RECIPES.furnace(m).is_some_and(|d| !d.open) || matches!(MACHINES.of(m).map(|r| r.kind), Some(Kind::Use { .. })) && engine::belt::runs(m).is_none()
 }
 
+/// Whether block `m` is a machine a dust storm can jam: one that makes things by wire or shaft, or digs. Not what serves a player or keeps them alive, nor
+/// a reactor, nor what carries: consoles, docks, air units, pumps, rails, belts, lifts.
+pub(super) fn outdoors(m: u16) -> bool {
+    RECIPES.furnace(m).is_some_and(|d| (d.powered || d.driven) && !d.generates && !luna::is_reactor(m)) || drills::mine_way(m).is_some() || diggers::is_digger(m) || luna::is_harvester(m) || oil::is_derrick(m)
+}
+
 /// The fire a hand feeds and lights that block `m` is, but a steel boiler's; None: anything else.
 fn hand_fed(m: u16) -> Option<&'static engine::recipes::FurnaceDef> {
     RECIPES.furnace(m).filter(|d| !d.driven && !d.powered && !d.generates && d.suns <= 0.0 && !luna::is_reactor(m) && !engine::boiler::formed(d.block))
@@ -245,7 +251,7 @@ impl Server {
     pub(super) fn stands_still(&self, at: Block) -> Option<(Why, u16)> {
         let b = engine::multiblocks::of(&self.world, at).unwrap_or(at);
         match self.does(b) {
-            Some(Does::Waits(Why::Held, _)) => Some((Why::Held, 0)),
+            Some(Does::Waits(why @ (Why::Held | Why::Jammed | Why::Eaten), _)) => Some((why, 0)),
             _ if hand_fed(self.world.block(b)).is_some() => self.by_hand(b),
             Some(Does::Waits(why, item)) => Some((why, item)),
             Some(Does::Works) => None,
@@ -317,7 +323,8 @@ impl Server {
         use Does::{Waits, Works};
         let (k, m) = (key(b), self.world.block(b));
         if self.told_to_wait(k) {
-            return Some(Waits(Why::Held, 0));
+            // (a switch first: a roof would not start it)
+            return Some(Waits(if self.signals.held.contains(&k) { Why::Held } else if self.acid.eaten.contains(&k) { Why::Eaten } else { Why::Jammed }, 0));
         }
         let since = self.factory.since(self.tick, k);
         let lull = |w: Does| if since.is_some_and(|s| s <= LULL_S) { Works } else { w };

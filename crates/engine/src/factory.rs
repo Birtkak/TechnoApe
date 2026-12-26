@@ -52,6 +52,10 @@ pub enum Why {
     Dusty,
     /// An end of a belt tunnel with no other end in reach.
     NoEnd,
+    /// A dust storm jams it: it has no roof (`duststorm::jammed`).
+    Jammed,
+    /// Acid rain stopped it (`acidrain`): it waits for a steel plate.
+    Eaten,
 }
 
 impl Why {
@@ -68,7 +72,7 @@ impl Why {
     /// What its signal light shows for this.
     pub fn sign(self) -> Sign {
         match self {
-            Why::NoInput | Why::Full | Why::Held | Why::NoRecipe | Why::NoSun | Why::Slow | Why::Dusty => Sign::Waits,
+            Why::NoInput | Why::Full | Why::Held | Why::NoRecipe | Why::NoSun | Why::Slow | Why::Dusty | Why::Jammed => Sign::Waits,
             _ => Sign::Stuck,
         }
     }
@@ -106,6 +110,8 @@ impl Why {
             (Why::NoAir, _) => "Needs air with more oxygen: nothing burns here".into(),
             (Why::Dusty, _) => "Needs clean air: seal it in a room with an air filter".into(),
             (Why::NoEnd, _) => "Needs its other end: set a second belt tunnel in line with up to 7 blocks between".into(),
+            (Why::Jammed, _) => "Jammed by the dust storm: put a roof over it".into(),
+            (Why::Eaten, _) => "Stopped by acid: right click it with a steel plate in hand".into(),
             (Why::Held, _) => "Waits: a switch tells it to stand still".into(),
         }
     }

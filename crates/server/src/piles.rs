@@ -33,6 +33,9 @@ pub(super) fn mark_of(name: &str) -> u64 {
     name.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3)).max(1)
 }
 
+/// The answer where a chest's things still lie in a sign's cell.
+const BUSY: &str = "the sign is not ready: write it again";
+
 impl Server {
     /// Client i holds its dig on `at` now, or on nothing (ADR 0034; `edit::Hold` keeps a left shape's
     /// seconds), and the others are told.
@@ -268,6 +271,9 @@ impl Server {
                 self.events.push(Event::Edit { at: b, was, now: m, by: Some(id) });
             }
         }
+        // (its rubble was dug already when it broke)
+        let whole = cells.iter().filter(|c| BLOCKS.get(c.1).is_none_or(|d| d.rubble_of.is_none())).count() as u64;
+        self.tallied(i, |t| if m == AIR { t.dug += whole } else { t.placed += cells.len() as u64 });
         if !drops.is_empty() {
             self.drop_dug(i, &cells, drops);
         }
@@ -551,9 +557,34 @@ impl Server {
         let Some(at) = hit.map(|h| h.0).filter(|b| self.sign(*b).is_some()) else {
             return "look at a sign within reach: /sign line one|line two (four lines of sixteen)".into();
         };
+        self.letter(at, text)
+    }
+
+    /// The page of the sign at `at` written by client i: the cell it was opened for, wherever the look is by now. The sign shows it; a refusal is told.
+    pub(super) fn sign_page(&mut self, i: usize, at: Block, text: &str) {
+        let c = &self.clients[i];
+        if !self.exists(at) || c.vitals.dead.is_some() || c.spectator {
+            return;
+        }
+        // (a step more than the page opens from: the player may drift while it is typed)
+        let far = self.world.block_centre(at).distance(c.phys.pos) > items::BENCH_REACH + 1.0;
+        let why = if self.sign(at).is_none() {
+            ("The sign is gone", "Put down another one")
+        } else if far || !self.avatar_reaches(i, at) {
+            ("The sign is too far away", "Stand closer and write it again")
+        } else if self.letter(at, text) == BUSY {
+            ("The sign is not ready", "Write it again")
+        } else {
+            return;
+        };
+        self.clients[i].tell(Notice::new(Tone::Care, "sign", why.0, why.1));
+    }
+
+    /// The sign at `at` takes `text`; what is answered to who wrote it.
+    fn letter(&mut self, at: Block, text: &str) -> String {
         // a chest's things still in the cell (dug and the sign put there this tick) are laid down by the tick's sweep, never written over
         if self.chests.get(&key(at)).is_some_and(|v| v.iter().flatten().any(|s| !engine::signs::is_text(s))) {
-            return "the sign is not ready: write it again".into();
+            return BUSY.into();
         }
         let slots = engine::signs::slots(self.world.block(at), &engine::signs::lines(text));
         if slots.iter().all(Option::is_none) {
@@ -620,6 +651,8 @@ impl Server {
         }
         // (any cell of a steel boiler opens the boiler's window)
         let at = engine::multiblocks::of(&self.world, at).unwrap_or(at);
+        // (a machine acid rain stopped, with a steel plate in hand)
+        self.mend_eaten(i, at);
         if let Some(car) = phys::lift_car(&self.world, at) {
             self.use_lift(i, car, at);
             return;
@@ -738,6 +771,7 @@ impl Server {
             c.bench = Some(at);
         } else if furnace && c.vitals.dead.is_none() {
             (c.furnace, c.sent_furnace) = (Some(at), None);
+            self.note_owner(i, at);
         } else if near && c.vitals.dead.is_none() && window == Some("cutter") {
             c.cutter = Some(at);
         } else if window == Some("drill") {
@@ -1297,6 +1331,11 @@ impl Server {
     /// Client `i` moves `n` of the stack in `from` to `to` (`ToServer::Items`, ADR 0074): all of it or nothing.
     /// A pile must lie within `PILE_REACH`; creative's grid is creative's; every holder keeps its rules after it.
     pub(super) fn items(&mut self, i: usize, from: (Holder, u16), to: (Holder, u16), n: u16) -> bool {
+        self.items_to(i, from, to, n, false)
+    }
+
+    /// `items`, into a chest however `far` where the server itself chose it (`stash`).
+    pub(super) fn items_to(&mut self, i: usize, from: (Holder, u16), to: (Holder, u16), n: u16, far: bool) -> bool {
         // a held thing put down where no pile lies yet (bugs/2026-11-26_14-45-48)
         if let (Holder::Ape, Holder::Pile(at)) = (from.0, to.0) {
             if !self.piles.contains_key(&key(at)) {
@@ -1309,7 +1348,7 @@ impl Server {
         let reach = |h: Holder| match h {
             Holder::Pile(b) => self.piles.contains_key(&key(b)) && self.world.block_centre(b).distance(feet) <= PILE_REACH,
             Holder::Furnace(b) => self.reaches_furnace(b, feet),
-            Holder::Chest(b) => self.reaches_chest(b, feet),
+            Holder::Chest(b) => far || self.reaches_chest(b, feet),
             _ => true,
         };
         if c.vitals.dead.is_some() || (grid && !creative) || from.0 == Holder::Ground || !reach(from.0) || !reach(to.0) {

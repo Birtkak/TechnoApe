@@ -261,6 +261,7 @@ impl Server {
                 told_cable: None,
                 told_gauge: None,
                 told_needs: None,
+                shown: Default::default(),
                 screen: None,
                 factory: None,
                 factory_told: 0,
@@ -292,6 +293,8 @@ impl Server {
                 glow: 0.0,
                 crust: None,
                 vent: None,
+                acid: (0, 0),
+                gale: 0,
                 valley: None,
                 sent_rad: None,
                 belt: 0.0,
@@ -330,6 +333,8 @@ impl Server {
                 site_told: None,
                 site_asked: 0,
                 busy_to: 0,
+                trod: None,
+                stash_to: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
                 dev_hot_sent: false,
@@ -348,6 +353,8 @@ impl Server {
                 fluid: engine::fluids::WATER,
                 swing: 0,
                 gesture: 0,
+                pinged: None,
+                shared: None,
                 last: Input::default(),
             });
         }
@@ -524,7 +531,7 @@ impl Server {
                     }
                     // (creative too: it would change the mode it leaves to. Kept: Move, for F10 and a teleport; Hand, the
                     // hotbar slot only)
-                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
+                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Stash | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
                     Recv::Msg(ToServer::Edit { seq, shape, material, put }) => {
                         // Steps taken before this edit go first, so the edit falls between the same steps as predicted
                         // (ADR 0015, 0019). Ahead of the credit (below 0, to EDIT_FLOOR) steps are held back; a client
@@ -633,9 +640,14 @@ impl Server {
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
                     Recv::Msg(ToServer::Talk(id)) => self.talk(i, id),
+                    Recv::Msg(ToServer::Tally) => self.tell_tally(i),
                     Recv::Msg(ToServer::Stores(item)) => self.tell_stores(i, item),
+                    Recv::Msg(ToServer::Stash) => self.stash(i),
                     Recv::Msg(ToServer::Body { seq, id, at, material }) => {
                         let ok = self.body_edit(i, id, glam::IVec3::from_array(at), material);
+                        if ok {
+                            self.tallied(i, |t| if material == AIR { t.dug += 1 } else { t.placed += 1 });
+                        }
                         self.clients[i].done.push((seq, ok));
                         self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
                         self.clients[i].inv_dirty = true;
@@ -667,11 +679,14 @@ impl Server {
                     Recv::Msg(ToServer::Land { body, dir, go }) => self.land_at(i, body, dir, go),
                     Recv::Msg(ToServer::Ways) => self.ways(i),
                     Recv::Msg(ToServer::Gesture(g)) => self.clients[i].gesture = g & engine::net::gesture::ALL,
+                    Recv::Msg(ToServer::Ping(at)) => self.ping(i, at),
+                    Recv::Msg(ToServer::Share(spot)) => self.share(i, spot),
                     Recv::Msg(ToServer::Mirror(m)) => self.clients[i].mirror = m.filter(|m| self.exists(m.at)),
                     Recv::Msg(ToServer::Match) => self.match_speed(i),
                     Recv::Msg(ToServer::Steer(h)) => self.steer(i, h),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
+                    Recv::Msg(ToServer::Sign(at, text)) => self.sign_page(i, at, &text),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
                     Recv::Msg(ToServer::Launches { open, at }) => self.see_launches(i, open, at.filter(|b| self.exists(*b))),
@@ -683,6 +698,7 @@ impl Server {
                     Recv::Msg(ToServer::FarSky(b)) => (self.clients[i].far_sky, self.clients[i].far_told) = (b.map(usize::from).filter(|b| (1..self.world.bodies.len()).contains(b)), None),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
+                    Recv::Msg(ToServer::Overlays(bits)) => self.choose_overlays(i, bits),
                     Recv::Msg(ToServer::Look(at)) => self.look_at_cable(i, at),
                     Recv::Msg(ToServer::LookSpan(a, b)) => self.look_at_span(i, a, b),
                     Recv::Msg(ToServer::UseSpan(a, b)) => self.use_span(i, a, b),
@@ -811,6 +827,8 @@ impl Server {
         // now; later ones fly off.
         self.sky_falls();
         self.showers();
+        self.acid_rain();
+        self.hurricanes();
         let dt = 1.0 / TICK_HZ;
         let mut struck = Vec::new();
         let world = &self.world;
@@ -972,6 +990,8 @@ impl Server {
         // the machines put down, then the networks a second on: a lamp lit or put out is an edit of this tick
         self.note_power(&changed);
         self.alarms.changed(&changed);
+        self.note_acid(&changed);
+        self.note_placed();
         self.power(&mut changed);
         self.cooling();
         self.habitats();
@@ -1002,6 +1022,7 @@ impl Server {
         self.note_robots(&changed);
         self.avatars();
         self.note_elevators(&changed);
+        self.overlays();
         lap.mark("note_machines");
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();
@@ -1330,6 +1351,7 @@ impl Server {
         lap.mark("water");
         self.plan_losses();
         self.tell_robots();
+        self.count_tallies();
         let events = std::mem::take(&mut self.events);
         self.send_events(&events);
         lap.mark("send_events");
@@ -1430,8 +1452,8 @@ impl Server {
                 let name = &self.world.bodies[b].name;
                 (was != now.min(2)).then(|| match now {
                     0 => Notice::new(Tone::Good, "dust", format!("{name}'s dust storm is over"), ""),
-                    1 => Notice::new(Tone::Care, "dust", "The dust storm is here", "Stay under a roof. Solar panels stand still"),
-                    s => Notice::new(Tone::Care, "dust", format!("Dust storm in {} s", s - 1), "Get under a roof"),
+                    1 => Notice::new(Tone::Care, "dust", "The dust storm is here", "Machines without a roof stand still, and so do solar panels"),
+                    s => Notice::new(Tone::Care, "dust", format!("Dust storm in {} s", s - 1), "Get under a roof. Machines need one too, or they jam"),
                 })
             })
             .collect();
@@ -1842,6 +1864,10 @@ impl Server {
                 continue;
             }
             let Some((to, fwd)) = phys::carried(&self.world, b, c.phys.pos, feet, look, c.phys.fwd) else { continue };
+            // (carried is not walked: `tally`)
+            if let Some(t) = &mut c.trod {
+                t.1 += to - c.phys.pos;
+            }
             (c.phys.pos, c.phys.fwd) = (to, fwd);
             c.player.pos = to.to_array();
             moved.push(i);

@@ -1618,7 +1618,8 @@ key; a cell's shape less than a block comes with the block cutter's shaped cells
 
 Family 4, signs and cloth (2026-12-09, ids 713 to 746). Signs: a sixth row key, `sign = [x, y, z, width, thick]`,
 the middle of the board's face toward the one who placed it, the text's width in metres and the board's thickness
-when its back is written too. `/sign a|b` (anyone's, no spectator's) writes the sign the look falls on within a bench's reach: four lines
+when its back is written too. Since 2026-12-26 a sign put down by hand or used opens a page to type on (client `signs`), sent for its
+cell (`ToServer::Sign`), wherever the look is by then. `/sign a|b` (anyone's, no spectator's) writes the sign the look falls on within a bench's reach: four lines
 of sixteen characters, printable ASCII only, cut and cleaned by the server (`engine::signs`). No new format: the
 text is kept and told as a holder's things are, eight bytes a slot in the payload of a stack of the sign's own
 block; such a stack is no thing (`signs::is_text`: not counted, not laid down when the sign is dug). The client
@@ -2090,7 +2091,7 @@ windmill. What holds for a new machine's model:
 - A front has a dial, lamps and a plate; the back a cable's gland. Fire and lit lamps are in `glow fire`, dark while it stands.
 - What moves is what would, and nothing that turns cuts what stands still. A shaft lies on its cell's middle line along its axle.
 - A model may stand out of its block, and a formed multiblock's heart may dress the whole (the cooling tower's stack and fan).
-Left as they were: the chute, the water wheel and the driven rail (an earlier age's), and the windmill's blades. No recipe, power or shape changed.
+Left as they were: the chute, the water wheel and the driven rail (an earlier age's), and the windmill's blades (redrawn 2026-12-26, see 0518). No recipe, power or shape changed.
 The developer liked them all but the gearbox and the step gear, open cages of cogs both, so these were drawn anew the same day: the
 gearbox a closed casing of six bevel gears, cut away along the six edges where the teeth truly mesh; the step gear a wide drum
 at its slow end, its gears in sight, and a narrow one at its fast end, with an arrow and x2 on it.
@@ -2794,6 +2795,9 @@ Decision:
   next to the hub or frame (round, flaring to its widest chord), middles, a tip at the free end; a blade alone is drawn whole. The
   player still builds any pattern; `/windmill` builds what a player could: a white steel tower with an iron ladder up its side, the
   nacelle 18 m up, a hub and two straight blades of 9, so nothing staircases; it refuses where anything stands in its place.
+- 2026-12-26, Claude's choice, to judge: the blade has a real one's shape (a round neck, a wide shoulder, a thick nose and a thin
+  trailing edge, a drawn-in tip; `tools/box-models.py`) and narrows evenly from hub to tip, each cell 8 % slimmer than the one before
+  it by its place in the row (`links::blade`). An arm straight across a bearing with no hub narrows both ways from its middle.
 - Used, the bearing gathers its rotor from the end of its axle with more blades: only cells 1 to 3 layers out along the axle and within
   12 m of it, the blades and the frame (hub, steel, iron, planks, logs) on the path to them that crosses the fewest frame cells (so a
   tower, a wall or a tree beside the blades stays), at most 256 cells, folded over face seams. Used again, the body turns on to its
@@ -2958,6 +2962,15 @@ The developer said yes to "a small buggy, so you don't have to walk across Mars 
 Rejected: a rover built of blocks like a ship (no multiblocks for now, and a ship's body has no wheels); the server driving it by the keys (a tenth of a
 second late at the wheel); wheels with a rigid body's contacts (they catch on every block's edge).
 Open: rovers, players and animals pass through one another; no harm from a crash; its boxes cast no traced shadow.
+
+### Glass takes any lime: limestone, marble or shells (ADR 0715, 2026-12-26)
+A bot played three new worlds and stopped at glass in all three: no limestone showed at the ground within 400 m, and the first circuit needs
+glass. Limestone lies 14 to 470 m from ten starts, but under soil, and nothing tells a player where.
+- **Marble rubble** does what limestone does: 4 sand and 1 of it give 3 glass.
+- **Shells** lie on banks and beaches within 2 blocks of water (24 to 38 within 150 m of three starts) and wash up again in about two days: 4 sand and
+  1 of them give 2 glass, as they are little lime. Rolled apart from the older things (`wild`), so none of those changes its place.
+- With them the same three worlds reached the first circuit.
+Rejected: limestone drawn to the start (it would move the ground, and lead with it); a prospecting tool set to limestone (a rock, not an ore).
 
 ## No longer holds
 - The place button puts a thing that is no block, tool, food or seed down as a pile [0308]: dropped by 0699, The place button
@@ -3184,7 +3197,7 @@ Not the developer's call but Claude's, to be judged: the sweep that upgrades had
 Alternatives rejected: a faster conveyor for all (nothing to work towards); a fast sorter and funnel of their own (12 ids, one more thing to
 swap). Open: belts up a slope (underground belts: the belt tunnel, draft, 2026-12-26).
 
-### A belt tunnel, so that lines cross ([draft], 2026-12-26)
+### A belt tunnel, so that lines cross (ADR 0714, 2026-12-26)
 Not the developer's call but Claude's, to be judged. Two lines could not cross, nor one go under a wall, a pipe or a machine: a big factory's belts went a long way round.
 - **One thing, two ends.** `belt tunnel` goes down as a way in along the look; the next one set within reach of a way in that still lacks its way out is that way out, whichever
   way one looks. Two block ids of four turns (439 to 446); both give the one item back.
