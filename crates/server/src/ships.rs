@@ -782,6 +782,7 @@ impl Server {
             charge.extend(self.elec.stored.remove(&key(b)).map(|j| (c, j)));
             self.tanks.remove(&key(b));
         }
+        let mates = self.seated_mates(&steps.iter().map(|o| cell(*o)).collect());
         for &o in steps {
             let b = cell(o);
             self.world.set_block(b, AIR);
@@ -796,7 +797,11 @@ impl Server {
         body.pos = centre - (body.to_world(helm.as_dvec3() + 0.5) - body.pos);
         let made = Ship::new(body, craft, fuel, helm, nose, flip);
         self.ships.push(Ship { chests, furnaces, charge, cabin, launch: liftoff::Launch::held(first), ..made });
-        self.ships.len() - 1
+        let k = self.ships.len() - 1;
+        for (i, b) in mates {
+            self.stay_seated(i, k, local(b.pos - at.pos));
+        }
+        k
     }
 
     /// Client i in ship k's seat.
@@ -1643,10 +1648,11 @@ impl Server {
         (back, there)
     }
 
-    /// Where the ship client i flies can go, told to its pilot (`ToServer::Ways`): the space station, then every body.
+    /// Where the ship client i flies can go, told to its pilot and copilots (`ToServer::Ways`): the space station, then every body.
     pub(super) fn ways(&mut self, i: usize) {
-        let id = self.clients[i].player.id;
-        let Some(k) = self.ships.iter().position(|s| s.pilot == Some(id)) else { return };
+        let Some(k) = self.at_controls(self.clients[i].player.id) else { return };
+        // (one answer for all of them, by what the pilot may do: each asking alone, one would take the other's turn)
+        let pilot = self.ships[k].pilot.and_then(|p| self.clients.iter().position(|c| c.player.id == p));
         // (its screen asks once a second; not `Client::busy`, which would swallow the click that comes with it)
         if self.tick < self.ships[k].asked || self.bags.contains_key(&self.ships[k].body) {
             return;
@@ -1654,7 +1660,7 @@ impl Server {
         self.ships[k].asked = self.tick + 10;
         let s = &self.ships[k];
         let Some(b) = self.world.rigid.get(s.body) else { return };
-        let (p, creative) = (b.pos, self.clients[i].creative);
+        let (p, creative) = (b.pos, self.clients[pilot.unwrap_or(i)].creative);
         let mut ways = Vec::new();
         if s.cross.is_none() {
             let docked = |short: &str, say: &str| Way { to: ship::STATION, can: Can::Go, back: true, short: short.into(), say: say.into() };
@@ -1671,7 +1677,10 @@ impl Server {
                 });
             }
         }
-        self.clients[i].link.send(ToClient::Ways(ways));
+        let mates = self.world.rigid.get(self.ships[k].body).map_or(Vec::new(), |b| self.mates(&self.ships[k], b));
+        for c in mates.into_iter().map(|m| m.0).chain(pilot) {
+            self.clients[c].link.send(ToClient::Ways(ways.clone()));
+        }
     }
 
     /// Whether the ship client i flies can land on body `to` at the place `dir` from its middle (as `bound_at`), as `ways` says it of a body; None: it flies none, or an
@@ -2139,7 +2148,7 @@ impl Server {
                 continue;
             }
             self.hold_pilot(k, Some(was));
-            self.hold_berths(k);
+            self.hold_berths(k, Some(was));
             for i in out {
                 if let Some(mid) = self.world.rigid.get(self.ships[k].body).map(|b| b.to_world(self.ships[k].helm.as_dvec3() + 0.5)) {
                     let was = self.clients[i].phys.beside.take().is_some();
@@ -3063,6 +3072,12 @@ impl Server {
         for (i, l) in lie {
             if let Some(b) = step(&self.world, helm, across(l - s.helm)) {
                 self.stand_by(i, self.world.block_centre(b));
+                // (a copilot keeps the seat, and stands up from it there)
+                if ship::is_mate(self.world.block(b)) {
+                    let (seat, c) = (phys::seat_at(&self.world, b), &mut self.clients[i]);
+                    c.seat = Some((seat, c.phys.pos));
+                    (c.phys.pos, c.player.pos) = (seat, seat.to_array());
+                }
             }
         }
         // what lay loose in it lies in the same cell (by the grid: its columns are not a metre wide everywhere)
@@ -3095,7 +3110,7 @@ impl Server {
         true
     }
 
-    /// Ship k's instruments to its pilot, four times a second; to who walks about in it on a trip where it goes and how long yet, once a second.
+    /// Ship k's instruments to its pilot and copilots, four times a second; to who walks about in it on a trip where it goes and how long yet, once a second.
     fn tell_helm(&self, k: usize) {
         let s = &self.ships[k];
         if let (Some(c), Some(to), true) = (s.cross, s.cross.map(|c| s.to.unwrap_or(c.to)), self.tick.is_multiple_of(TICK_HZ as u64)) {
@@ -3106,8 +3121,12 @@ impl Server {
             // (those in a small ship that stands on it are on the same way)
             self.hands(k).into_iter().for_each(|i| self.clients[i].link.send(word.clone()));
         }
-        let (Some(c), Some(b)) = (s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)), self.world.rigid.get(s.body)) else { return };
         if !self.tick.is_multiple_of(TICK_HZ as u64 / 4) {
+            return;
+        }
+        let Some(b) = self.world.rigid.get(s.body) else { return };
+        let (pilot, mates) = (s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)), self.mates(s, b));
+        if pilot.is_none() && mates.is_empty() {
             return;
         }
         // (aboard, up is the way its floor points: what its height changes by is another)
@@ -3118,8 +3137,9 @@ impl Server {
             let rho = self.air_at(b.pos).map_or(0.0, |a| a.rho);
             (a.reading(s, rho, self.air_burns(self.world.nearest(b.pos)), self.free_fire(s)), a.rig.lifts(rho, a.rig.heats <= 0.0) / a.rig.kg.max(1.0))
         });
-        c.link.send(ToClient::Helm(Some(Helm {
+        let helm = Helm {
             body: s.body,
+            mate: false,
             seat: (s.helm.as_dvec3() + DVec3::new(0.5, 0.5, 0.3)).to_array(),
             fuel: s.flight.fuel as f32,
             tank: s.craft.tank as f32,
@@ -3147,7 +3167,13 @@ impl Server {
             steer: s.steer,
             way: self.way_of(b.pos, s.flight.v).as_vec3().to_array(),
             nose: s.nose.to_array(),
-        })));
+        };
+        if let Some(c) = pilot {
+            c.link.send(ToClient::Helm(Some(helm)));
+        }
+        for (i, seat) in mates {
+            self.clients[i].link.send(ToClient::Helm(Some(Helm { mate: true, seat, ..helm })));
+        }
     }
 
     /// Whether what ship `s` at `p`, over the air, has left only just lands it on the body it is over: a pilot is told while that can still be done.

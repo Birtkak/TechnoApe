@@ -5687,6 +5687,15 @@ heat = 20
 seconds = 60
 
 [[melt]]
+name = "build copilot seat"
+machine = "rocket works"
+in = ["hull panel", 8]
+with = [["wiring harness", 1]]
+out = ["copilot seat", 1]
+heat = 20
+seconds = 30
+
+[[melt]]
 name = "build fuel tanks"
 machine = "rocket works"
 in = ["tank section", 4]

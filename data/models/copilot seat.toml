@@ -1,0 +1,126 @@
+# copilot seat (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre: the cockpit's seat in blue
+# leather, no stick on its arms, before a console of one screen
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+turn = [0.0, -90.0, 0.0]
+
+[[part.boxes]]
+at = [3.0, 0.0, 3.0]
+size = [26, 2, 26]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 2.0, 4.0]
+size = [24, 1, 24]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [6.0, 3.0, 11.0]
+size = [9, 5, 10]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [4.0, 8.0, 9.0]
+size = [13, 3, 14]
+uv = [0, 43]
+
+[[part.boxes]]
+at = [4.4, 11.0, 9.4]
+size = [12, 1, 13]
+uv = [38, 28]
+
+[[part.boxes]]
+at = [2.0, 9.0, 9.6]
+size = [3, 15, 13]
+turn = [0.0, 0.0, 9.0]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [0.6, 9.0, 9.0]
+size = [2, 15, 14]
+turn = [0.0, 0.0, 9.0]
+uv = [0, 60]
+
+[[part.boxes]]
+at = [-0.4, 23.0, 12.0]
+size = [4, 5, 8]
+turn = [0.0, 0.0, 9.0]
+uv = [88, 28]
+
+[[part.boxes]]
+at = [5.0, 13.6, 6.6]
+size = [11, 2, 2]
+uv = [0, 89]
+
+[[part.boxes]]
+at = [7.0, 10.0, 6.63]
+size = [2, 4, 2]
+uv = [0, 93]
+
+[[part.boxes]]
+at = [5.0, 13.6, 23.4]
+size = [11, 2, 2]
+uv = [0, 89]
+
+[[part.boxes]]
+at = [7.0, 10.0, 23.43]
+size = [2, 4, 2]
+uv = [0, 93]
+
+[[part.boxes]]
+at = [23.0, 3.0, 5.0]
+size = [5, 9, 22]
+uv = [0, 106]
+
+[[part.boxes]]
+at = [20.4, 12.6, 3.4]
+size = [10, 3, 25]
+turn = [0.0, 0.0, 24.0]
+uv = [32, 60]
+
+[[part.boxes]]
+at = [21.6, 15.2, 12.6]
+size = [6, 1, 7]
+turn = [0.0, 0.0, 24.0]
+uv = [26, 137]
+
+[[part.boxes]]
+at = [19.6, 13.9, 5.0]
+size = [2, 1, 22]
+turn = [0.0, 0.0, 24.0]
+uv = [102, 60]
+
+[[part.boxes]]
+at = [28.4, 17.2, 3.4]
+size = [2, 3, 25]
+uv = [150, 60]
+
+[[part.boxes]]
+at = [26.0, 3.03, 4.0]
+size = [3, 12, 2]
+uv = [112, 28]
+
+[[part.boxes]]
+at = [26.0, 3.03, 26.0]
+size = [3, 12, 2]
+uv = [112, 28]
+
+[[part]]
+name = "glow"
+parent = "body"
+at = [0, 0, 0]
+pivot = [0, 0, 0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [21.55, 15.31, 12.6]
+size = [6, 1, 7]
+turn = [0.0, 0.0, 24.0]
+uv = [26, 137]
+

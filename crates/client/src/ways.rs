@@ -131,11 +131,11 @@ fn advice(h: &Helm, [map, jump, still, out, turn]: [&str; 5]) -> (String, [f32; 
     let share = if h.tank > 0.0 { h.fuel / h.tank } else { 0.0 };
     if by_hand(h) && h.climb < -FAST && h.high < NEAR_M {
         // (by hand the engines may well point down: the computer rights and brakes it)
-        return (if h.steer.is_some() { format!("Falling fast: press {turn}") } else { format!("Falling fast: hold {jump}") }, RED);
+        return (if h.mate { "Falling fast".into() } else if h.steer.is_some() { format!("Falling fast: press {turn}") } else { format!("Falling fast: hold {jump}") }, RED);
     }
     if h.eta > 0.0 && h.leg.is_none() {
         // (between two bodies nothing can be asked of it: time to look round)
-        return (format!("{out}: get up"), GREY);
+        return (if h.mate { String::new() } else { format!("{out}: get up") }, GREY);
     }
     match h.leg {
         // (only a wait needs its why; the state above says the rest)
@@ -172,13 +172,15 @@ fn advice(h: &Helm, [map, jump, still, out, turn]: [&str; 5]) -> (String, [f32; 
     if let Some(o) = h.path.filter(|_| by_hand(h)) {
         return match o.stays() {
             true if o.high.is_infinite() => ("Fast enough to leave for good".into(), CYAN),
+            true if h.mate => ("In orbit: it stays, engines off".into(), GREEN),
             true => (format!("In orbit: it stays, engines off   {still}: {}", if h.beside.is_some() { "let go" } else { "match speed" }), GREEN),
             // (never "0 m/s more")
             false => (format!("{:.0} m/s more sideways to stay up", o.lacks.ceil()), GREY),
         };
     }
     // (the keys that fly it stand at the left: `modes`)
-    if by_hand(h) {
+    // (nor has a copilot any: their own are there as well)
+    if by_hand(h) || h.mate {
         return (String::new(), GREY);
     }
     (format!("{map}: {}   {out}: get out", match h.dock { Dock::Away => "pick a world", _ if matches!(h.to.map(Goal::of), Some(Goal::Host(_))) => "fly on, or jump to cast off", _ if h.yard => "fly on, or set it down", _ => "fly on, enter station" }), GREY)
@@ -322,9 +324,19 @@ impl App {
         self.store_aboard.map_or_else(|| self.world.block(b), |a| a.1)
     }
 
-    /// Whether this player is at the helm of a ship that flies to other worlds: an airship does not.
+    /// Whether this player is at the helm of a ship that flies to other worlds, or its copilot: an airship does not.
     pub(crate) fn goes_places(&self) -> bool {
         self.helm.is_some_and(|h| h.bag.is_none())
+    }
+
+    /// Whether this player flies the craft whose instruments it reads: a copilot only reads them (`Helm::mate`).
+    pub(crate) fn flies(&self) -> bool {
+        self.helm.is_some_and(|h| !h.mate)
+    }
+
+    /// Whether this player sits in a copilot's seat.
+    pub(crate) fn is_mate(&self) -> bool {
+        self.helm.is_some_and(|h| h.mate)
     }
 
     /// The worlds' pictures read, once.
@@ -365,7 +377,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn helm() -> Helm {
-        Helm { body: 1, seat: [0.0; 3], fuel: 500.0, tank: 1000.0, high: 1200.0, climb: 0.0, speed: 0.0, lift: 2.0, burn: 0, path: None, to: None, landing: false, pad: Pad::Off, eta: 0.0, leg: None, mark: None, last: false, dock: Dock::Away, station: Some(0.0), bag: None, trim: None, beside: None, yard: false, orbit: false, steer: None, way: [0.0; 3], nose: [1.0, 0.0, 0.0] }
+        Helm { body: 1, mate: false, seat: [0.0; 3], fuel: 500.0, tank: 1000.0, high: 1200.0, climb: 0.0, speed: 0.0, lift: 2.0, burn: 0, path: None, to: None, landing: false, pad: Pad::Off, eta: 0.0, leg: None, mark: None, last: false, dock: Dock::Away, station: Some(0.0), bag: None, trim: None, beside: None, yard: false, orbit: false, steer: None, way: [0.0; 3], nose: [1.0, 0.0, 0.0] }
     }
     fn name(b: u16) -> String {
         ["Terra", "Luna", "Mars"][b as usize].into()
@@ -402,6 +414,11 @@ pub(crate) mod tests {
         let say = |h: Helm| advice(&h, ["M", "Space", "X", "Shift", "V"]).0;
         // (nothing the matter: the keys that fly it stand at the left, `modes`)
         assert_eq!(say(helm()), "");
+        // (a copilot is told how it stands, and no key: none of the pilot's is theirs)
+        let path = Some(engine::ship::Path { low: 2000.0, high: 9000.0, round: 300.0, lacks: 0.0 });
+        for (h, line) in [(helm(), ""), (Helm { climb: -30.0, high: 200.0, ..helm() }, "Falling fast"), (Helm { to: Some(1), eta: 90.0, ..helm() }, ""), (Helm { path, ..helm() }, "In orbit: it stays, engines off"), (Helm { dock: Dock::Full, ..helm() }, ""), (Helm { fuel: 10.0, ..helm() }, "Low fuel: land")] {
+            assert_eq!(say(Helm { mate: true, ..h }), line);
+        }
         assert_eq!(say(Helm { steer: Some(Default::default()), ..helm() }), "");
         assert_eq!(say(Helm { beside: Some(Beside::Ground), ..helm() }), "");
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, fuel: 10.0, ..helm() }), "Falling fast: hold Space");

@@ -53,7 +53,7 @@ fn says(found: Option<Spot>, known: bool) -> Line {
 impl App {
     /// Whether the ship flown can land on body `b` at a place picked for it.
     fn site_can(&self, b: usize) -> bool {
-        self.helm.is_some_and(|h| h.bag.is_none() && !h.orbit) && self.world.bodies.get(b).is_some_and(|b| !b.gas)
+        self.helm.is_some_and(|h| h.bag.is_none() && !h.orbit && !h.mate) && self.world.bodies.get(b).is_some_and(|b| !b.gas)
     }
 
     /// The place at `dir` from body `b`'s middle picked for the ship flown to land; false where it cannot.
@@ -146,7 +146,7 @@ impl App {
         let busy = self.globe_busy();
         if self.site_bound() {
             // (between two worlds, or on its hop, there is no turning back)
-            let stop = if busy.is_none() { vec![(Act::Stop, "Call it off".into())] } else { Vec::new() };
+            let stop = if busy.is_none() && self.flies() { vec![(Act::Stop, "Call it off".into())] } else { Vec::new() };
             return (busy.unwrap_or_else(|| vec![line(Sign::Do, "On the way", hud::CYAN)]), stop);
         }
         match (busy, self.globe.site.as_ref().and_then(|s| s.way.as_ref())) {

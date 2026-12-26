@@ -101,8 +101,10 @@ impl Server {
                 }
             }
         }
-        for c in &mut self.clients {
-            let aim = self.ships.iter().find(|s| s.pilot == Some(c.player.id)).and_then(|s| s.aim);
+        for i in 0..self.clients.len() {
+            // (a copilot sees where it goes too)
+            let aim = self.at_controls(self.clients[i].player.id).and_then(|k| self.ships[k].aim);
+            let c = &mut self.clients[i];
             if c.site_told != aim {
                 c.site_told = aim;
                 c.link.send(ToClient::Site(Told::Aim(aim.map(|(b, d)| (b, d.to_array())))));

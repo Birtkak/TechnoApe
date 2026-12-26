@@ -8380,6 +8380,24 @@ pattern = "frame"
 metal = 0.3
 
 [[block]]
+id = 2612
+name = "copilot seat"
+density = 28
+turns = [2613, 2614, 2615]
+model = "copilot seat"
+seat = true
+seat_h = 0.375
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+tip = ["See all the pilot sees, from inside or outside", "It cannot fly the ship"]
+colour = [0.80, 0.82, 0.84]
+colour2 = [0.20, 0.24, 0.30]
+pattern = "frame"
+metal = 0.3
+
+[[block]]
 id = 2305
 name = "ship engine"
 density = 250

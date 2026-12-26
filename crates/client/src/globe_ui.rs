@@ -762,7 +762,7 @@ impl App {
             Some(Pick::World(_)) if launches => self.launches_card(),
             Some(Pick::Gantry(_) | Pick::Pad(_) | Pick::Flight(..) | Pick::Alarm(..)) => None,
             Some(Pick::Place(STATION_ID)) if launches => Some(Card { title: self.port_name().into(), lines: self.launches_station(), acts: Vec::new(), pic: Some(0) }),
-            None if self.goes_places() && g.page == View::Travel => Some(Card { title: "Where to?".into(), lines: self.globe_busy().unwrap_or(vec![line(Sign::Bare, "Pick a world", WHITE), line(Sign::Bare, "Yellow: one way", YELLOW), line(Sign::Bare, "Grey: out of reach", DIM)]), ..Default::default() }),
+            None if self.goes_places() && g.page == View::Travel => Some(Card { title: "Where to?".into(), lines: self.globe_busy().unwrap_or(vec![line(Sign::Bare, if self.flies() { "Pick a world" } else { "The pilot picks" }, WHITE), line(Sign::Bare, "Yellow: one way", YELLOW), line(Sign::Bare, "Grey: out of reach", DIM)]), ..Default::default() }),
             None | Some(Pick::You) => None,
             Some(Pick::Friend(id)) => {
                 let (b, rel) = self.globe_spot(Pick::Friend(id))?;
@@ -875,8 +875,10 @@ impl App {
         }
         match self.globe_way(to) {
             None => (vec![line(Sign::Time, "...", GREY)], Vec::new()),
+            // (a copilot reads the way there, and sends the ship nowhere)
+            Some((_, true)) if !self.flies() => (vec![line(Sign::Do, "On the way", hud::CYAN)], Vec::new()),
             Some((_, true)) => (vec![line(Sign::Do, "On the way", hud::CYAN)], vec![(Act::Stop, "Call it off".into())]),
-            Some((v, _)) if v.can == Can::Go => (places::trip(v), vec![(Act::Fly(to), places::go(v).into())]),
+            Some((v, _)) if v.can == Can::Go && self.flies() => (places::trip(v), vec![(Act::Fly(to), places::go(v).into())]),
             Some((v, _)) => (places::trip(v), Vec::new()),
         }
     }

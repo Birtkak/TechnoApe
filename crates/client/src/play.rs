@@ -1325,7 +1325,8 @@ impl App {
         }
         if self.rover_in().is_some() {
             self.rover_out();
-        } else if let Some(h) = self.helm {
+        } else if let Some(h) = self.helm.filter(|h| !h.mate) {
+            // (a copilot gets up by the key held, as from any seat aboard: `Input::down`)
             // (the server takes the same word for sitting down: a second press before its answer would sit down again)
             if self.got_up.is_none_or(|t| t.elapsed().as_secs_f64() > 0.5) {
                 self.got_up = Some(Instant::now());
@@ -1533,7 +1534,10 @@ impl App {
             "getout" => self.get_out(),
             // at a ship's helm (ADR 0608): the map key shows where it can fly (`globe_ui`), and a number picks a body without it; the number
             // again flies by hand
+            // (a copilot has the picture of the ship there: `shipcheck`)
+            "R" if self.is_mate() => self.shipcheck.on = !self.shipcheck.on,
             "L" | "R" if self.helm.is_some() => {}
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.is_mate() => {}
             // (flown by hand they pick what the computer holds, `attitude`)
             "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.steers() => {
                 if let Some(h) = engine::attitude::HOLDS.get(a.parse::<usize>().unwrap() - 1) {
@@ -1834,12 +1838,12 @@ impl App {
                 self.link.send(ToServer::Mirror(self.mirror));
             }
             // at a ship's helm: stand still beside what is looked at (the server finds what)
-            "manual" if self.goes_places() && self.menu.is_none() && !self.texting() => {
+            "manual" if self.goes_places() && self.flies() && self.menu.is_none() && !self.texting() => {
                 let on = self.steers();
                 self.link.send(ToServer::Steer((!on).then(Default::default)));
             }
             "match" if self.avatar.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Drone(engine::drone::Order::Leave)),
-            "match" if self.helm.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
+            "match" if self.flies() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
             "ping" => self.ping_due = self.menu.is_none() && !self.texting(),
             "waypoints" => {
                 let on = !self.settings.on(S::Marks);
