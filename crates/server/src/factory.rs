@@ -271,7 +271,7 @@ impl Server {
             let worked = |s: Option<f32>| {
                 let own = self.cool.drawn.contains_key(&k).then(|| self.net_share(b, m)).flatten();
                 match powered(own.or(s)) {
-                    Works if own.is_some() && engine::cooling::speed(self.cool.heat.get(&k).copied().unwrap_or(0.0)) < 0.5 => Waits(Why::Hot, 0),
+                    Works if own.is_some() && self.casing_speed(b) < 0.5 => Waits(Why::Hot, 0),
                     does => does,
                 }
             };
@@ -310,7 +310,7 @@ impl Server {
         }
         let none = Furnace::default();
         let f = self.furnaces.get(&k).unwrap_or(&none);
-        let speed = engine::cooling::speed(self.cool.heat.get(&k).copied().unwrap_or(0.0)) as f32;
+        let speed = self.casing_speed(b) as f32;
         if def.generates || luna::is_reactor(m) {
             if let Some(i) = f.choked_by(def, &RECIPES).filter(|_| def.generates) {
                 return Some(Waits(Why::Full, i));

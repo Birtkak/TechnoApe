@@ -125,6 +125,17 @@ impl Server {
         if t > co::SHADE_C && self.air_pa(b) < co::FAB_PA && self.roofed(b) { co::SHADE_C } else { t }
     }
 
+    /// How fast the machine at `b` works with its casing at `t` C: by `cooling::speed`, in dense hot air over what that air itself gives it.
+    fn speed_at(&self, b: Block, t: f64) -> f64 {
+        let dense = self.air_pa(b) >= co::DENSE_PA;
+        co::speed(if dense { t - (self.air_c(b) - co::HOME_C).max(0.0) } else { t })
+    }
+
+    /// `speed_at` the heat its casing has now: whole for one that has not warmed.
+    pub(super) fn casing_speed(&self, b: Block) -> f64 {
+        self.cool.heat.get(&key(b)).map_or(1.0, |t| self.speed_at(b, *t))
+    }
+
     /// Whether something solid that is no machine (nor a multiblock's wall) stands over `b` within `cooling::ROOF_M`.
     fn roofed(&self, b: Block) -> bool {
         (1..=co::ROOF_M).any(|k| {
@@ -190,7 +201,7 @@ impl Server {
     /// The share of its full power the machine `m` at `b` draws when its network gives it all: its casing's speed, and nothing while it
     /// waits on its vacuum (a pump draws to make it).
     pub(super) fn drawn_share(&self, b: Block, m: u16) -> f64 {
-        let speed = co::speed(self.cool.heat.get(&key(b)).copied().unwrap_or(0.0));
+        let speed = self.casing_speed(b);
         let waits = !is_pump(m) && needs(m).is_some_and(|need| self.vacuum(b).is_none_or(|p| p > need));
         if waits { 0.0 } else { speed }
     }
@@ -228,7 +239,7 @@ impl Server {
             let n = self.cool.air.get(&key(b)).copied().unwrap_or(co::OPEN_AIR);
             ((co::iso(n) * 10.0).round() as f32 / 10.0, (co::good(n) * 100.0).round() as f32 / 100.0)
         });
-        Some(co::Gauge { heat: heat.round() as f32, speed: ((co::speed(heat) * 100.0).round() / 100.0) as f32, pa, air })
+        Some(co::Gauge { heat: heat.round() as f32, speed: ((self.speed_at(b, heat) * 100.0).round() / 100.0) as f32, pa, air })
     }
 
     /// The fabs placed and gone of this tick's edits: one placed gets its body where all 63 cells are air, else it comes back out as an
@@ -418,7 +429,8 @@ impl Server {
                 self.pipes.net.set_heat(*c, h + n);
                 seeds.push(*c);
             }
-            if waste == 0.0 && (t - air).abs() < 0.5 {
+            // (one at rest at its air's heat is forgotten, and counts as cold: not where that is too hot to work, or it would start again each second)
+            if waste == 0.0 && (t - air).abs() < 0.5 && air <= co::HOT {
                 self.cool.heat.remove(&k);
             } else {
                 self.cool.heat.insert(k, t);

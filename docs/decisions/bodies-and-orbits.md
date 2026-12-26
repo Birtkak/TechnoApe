@@ -1304,6 +1304,14 @@ with no whole block or glass in the 32 blocks over it. It
 is not harmed and runs on by itself, so nobody loses anything while away. What carries, serves a player or keeps them alive runs on, and no
 alarm is raised for it. The card before the storm says so, the machine's panel says "put a roof over it". Nothing is saved: it follows from the clock.
 
+### Machines on Venus are built for her heat [draft, 2026-12-26]
+Her air, 460 C, was over the 120 C at which a casing cuts its machine out (0515), and nothing there can cool below it: water boils, a radiator gives
+to the same air. So every machine worked in fits, half the time, a thorium reactor left its lamps dark while it burnt its rods, and the card said
+to pipe water. In air of 10 bar or more (`cooling::DENSE_PA`) a casing's heat now counts over the air's: what warms by its own work slows there as at
+home, no sooner. Airless worlds keep their noon: Luna's and Mercury's stops what has no roof, and now for as long as it lasts: a stopped machine
+forgot its heat as soon as it was the ground's, and ran every other second. Found by leaving bases alone for hours
+(`the_power_lasts_for_hours_on_every_world`). Claude's choice; the other was machines that need a cooled house there.
+
 ### Acid rain on Venus burns and stops machines without a roof (ADR 0720, 2026-12-26)
 The second of the three bigger dangers, picked for the developer by the coordinator, so theirs to change. Once a day it rains acid all over Venus
 (`data/acidrain.toml`), told 90 s ahead by a card. It takes a point of health in 6 s from who stands out in it, and one after another stops up to three machines

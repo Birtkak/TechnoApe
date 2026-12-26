@@ -492,3 +492,33 @@ fn acid_rain_on_venus_stops_what_a_player_set_down_in_the_open() {
     let said = rain(&mut s, starts[1]);
     assert!(s.acid.eaten.is_empty() && !said.iter().any(|l| l.contains("Acid stopped")), "{said:?}");
 }
+
+/// Machines set down on Venus are made for her 460 C: a furnace's casing counts its heat over her air's, so it draws its power all the time and not in fits, and says no
+/// "too hot". One that gets hot by its own work slows there as at home.
+#[test]
+fn machines_work_in_the_heat_of_venus() {
+    use engine::furnace::{Furnace, IN};
+    let (mut s, _c) = on_venus(None);
+    s.clients[0].creative = true;
+    let feet = s.world.block_at(s.clients[0].phys.pos);
+    let at = Block { pos: feet.pos + glam::IVec3::new(6, 0, 6), ..feet };
+    let on = super::worlds::set_up(&mut s, at, &[(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric furnace"), (0, 1, 2, "glass")]);
+    let mut f = Furnace::default();
+    f.slots[IN] = Some(Stack::new(ITEMS.named("hematite rubble").unwrap(), 64));
+    s.furnaces.insert(key(on[1]), f);
+    wait(&mut s, 60.0);
+    let m = s.world.block(on[1]);
+    let (mut full, mut said) = (0, BTreeSet::new());
+    for _ in 0..60 {
+        wait(&mut s, 1.0);
+        full += (s.drawn_share(on[1], m) > 0.95) as u32;
+        said.insert(format!("{:?}", s.does(on[1])));
+    }
+    let heat = s.cool.heat.get(&key(on[1])).copied();
+    println!("{full} of 60 s at its full power, casing {heat:?} C, air {:.0} C, says {said:?}", s.air_c(on[1]));
+    assert!(full == 60 && !said.iter().any(|d| d.contains("Hot")), "{full}, {said:?}");
+    // (its casing as hot over her air as one at home that has stopped)
+    let air = s.air_c(on[1]);
+    s.cool.heat.insert(key(on[1]), air + engine::cooling::CUT);
+    assert!(s.drawn_share(on[1], m) < 0.05, "it still gets too hot");
+}
