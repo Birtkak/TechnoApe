@@ -1220,6 +1220,9 @@ Damage stays where the map marks it from the start (their rule for Venus). The n
 - **Faults and cracking ice** (`vents::Kind::Slips`, `Cracks`; generation 40 on): marked areas of 60 and 46 m as the vents' are, on the
   steepest and the evenest ground. A fault drops 2 to 3 m about every two hours, five times in all; ice tears open in a line of six pits, two at
   a time, about hourly. Then the place is still. Nothing outside a mark moves. Terra has none.
+- **Only who is close is told** [draft, 2026-12-26]: a vent, a fault, cracking ice or a flood is told ahead to who stands within 150 m of its marks
+  (`vents::TOLD_M`; 1,500 and 500 m before: on Enceladus six cards an hour said "You are safe"). Who walks into the marks while it is about to go, or
+  goes, is told then to leave. Terra's volcanoes are told to who can see the plume (`events::ERUPT_SEEN`), not to the whole planet. Claude's numbers.
 - **Auroras** (`[body.aurora]`, client aurora.rs): drawn for the world the camera is at, round its magnetic poles (`magnet`: Jupiter's stand 10 degrees off
   its own, Uranus's 59, Neptune's 47), Jupiter and Saturn pink to violet, Uranus and Neptune blue, Ganymede red; Io glows over its whole night, and
   Mars, with no field, in a solar storm alone. From farther than 1.6 radii a giant shows the ring its disc had. A solar storm (0185's
@@ -1300,6 +1303,14 @@ dust is at least half its thickest (`jams` in `data/duststorms.toml`), a machine
 with no whole block or glass in the 32 blocks over it. It
 is not harmed and runs on by itself, so nobody loses anything while away. What carries, serves a player or keeps them alive runs on, and no
 alarm is raised for it. The card before the storm says so, the machine's panel says "put a roof over it". Nothing is saved: it follows from the clock.
+
+### Machines on Venus are built for her heat (ADR 0723, 2026-12-26)
+Her air, 460 C, was over the 120 C at which a casing cuts its machine out (0515), and nothing there can cool below it: water boils, a radiator gives
+to the same air. So every machine worked in fits, half the time, a thorium reactor left its lamps dark while it burnt its rods, and the card said
+to pipe water. In air of 10 bar or more (`cooling::DENSE_PA`) a casing's heat now counts over the air's: what warms by its own work slows there as at
+home, no sooner. Airless worlds keep their noon: Luna's and Mercury's stops what has no roof, and now for as long as it lasts: a stopped machine
+forgot its heat as soon as it was the ground's, and ran every other second. Found by leaving bases alone for hours
+(`the_power_lasts_for_hours_on_every_world`). Claude's choice; the other was machines that need a cooled house there.
 
 ### Acid rain on Venus burns and stops machines without a roof (ADR 0720, 2026-12-26)
 The second of the three bigger dangers, picked for the developer by the coordinator, so theirs to change. Once a day it rains acid all over Venus

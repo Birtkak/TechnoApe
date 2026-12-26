@@ -230,7 +230,7 @@ impl Server {
     pub(super) fn reactor(&self, b: Block, m: u16) -> Option<f64> {
         let def = RECIPES.furnace(m).filter(|_| is_reactor(m))?;
         let fuelled = self.furnaces.get(&key(b)).is_some_and(|f| f.wants(def, &RECIPES).is_some());
-        Some(if fuelled { engine::cooling::speed(self.cool.heat.get(&key(b)).copied().unwrap_or(0.0)) } else { 0.0 })
+        Some(if fuelled { self.casing_speed(b) } else { 0.0 })
     }
 
     /// The share of its full rate the reactor at `b` burns its fuel at: what it can give at the share its network asks. None for any other.
@@ -333,6 +333,38 @@ impl Server {
             !(0..n).contains(&c.pos.x) || !(0..n).contains(&c.pos.y) || !BLOCKS.solid(self.world.block(c))
         };
         along != IVec3::ZERO && self.vacuum(b).is_some_and(|p| p < engine::cooling::FAB_PA) && (1..=MUZZLE).all(open)
+    }
+
+    /// Whether the air unit at `b` stands at a room another one keeps.
+    pub(super) fn beside_kept(&self, b: Block) -> bool {
+        engine::pipes::FACES.iter().any(|d| self.world.rooms.contains(&Block { pos: b.pos + *d, ..b }))
+    }
+
+    /// Whether a closed room lies at the air unit at `b`.
+    pub(super) fn finds_room(&self, b: Block) -> bool {
+        !self.rooms_of(b).is_empty()
+    }
+
+    /// What keeps the mass driver at `b` from throwing at all, with power or without (`doing`).
+    pub(super) fn cannot_throw(&self, b: Block) -> Option<&'static str> {
+        if self.vacuum(b).is_none_or(|p| p >= engine::cooling::FAB_PA) {
+            return Some("Needs a world with no air: here the air would stop what it throws");
+        }
+        if !self.clear(b) {
+            return Some("Needs a clear way: take away what stands before the end of its rail");
+        }
+        self.chests.get(&key(b)).is_none_or(|c| c.iter().all(Option::is_none)).then_some("Needs cargo: put in it what is to be thrown")
+    }
+
+    /// How the mass driver at `b` with power, cargo and a clear way does.
+    pub(super) fn throws(&self, b: Block) -> String {
+        let shot = self.shots.get(&key(b)).copied().unwrap_or(0.0) / SHOT_S;
+        let catches = self.elec.machines.iter().any(|m| is_catcher(*m.1) && m.0.0 != b.body && self.elec.share(*m.0) > 0.5) || self.catches_over(b.body as usize);
+        match () {
+            _ if !catches => "Needs a cargo catcher with power, on another world or a ship over this one".into(),
+            _ if shot < 1.0 => "Charges its next throw".into(),
+            _ => "Waits for room in a cargo catcher".into(),
+        }
     }
 
     /// Whether the mass driver at `b` draws: cargo in it, a clear way and its shot not charged yet.

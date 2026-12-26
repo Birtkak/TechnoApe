@@ -165,3 +165,4 @@ at = [4.0, 6.75, 5.5]
 [[state]]
 name = "placed"
 effects = [{ effect = "torch flame", point = "flame 0" }]
+sound = "torch.burn"

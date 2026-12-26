@@ -729,5 +729,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0719 | Power has its own page in the Factory view, behind the watts: made, used, stored, over time, and what takes the most; kept as item 0 of `output` | [player-and-feel.md](player-and-feel.md) - Power has its page in the Factory view | in force |
 | 0720 | Acid rain on Venus burns and stops machines without a roof | [bodies-and-orbits.md](bodies-and-orbits.md) - Acid rain on Venus burns and stops machines without a roof | in force |
 | 0721 | Hurricanes go round Titan's poles | [bodies-and-orbits.md](bodies-and-orbits.md) - Hurricanes go round Titan's poles | in force |
+| 0722 | A blueprint or a book is shared by giving a copy to everyone playing (`ToServer::SharePlan`); the map and the blueprint window say themselves what a card says of sharing | [player-and-feel.md](player-and-feel.md) - A blueprint is shared the same way | in force |
+| 0723 | In Venus's dense air a machine's casing counts its heat over the air's, so machines work there | [bodies-and-orbits.md](bodies-and-orbits.md) - Machines on Venus are built for her heat | in force |
 | draft | An item's page says which machines make and use it and when more would help; a recipe says what one machine makes a minute | [player-and-feel.md](player-and-feel.md) - Who makes and who uses an item | in force |
 | draft | One card for everyone when all machines have made 1 000 things, and at each ten times that | [player-and-feel.md](player-and-feel.md) - A card when the machines have made a thousand things | in force |

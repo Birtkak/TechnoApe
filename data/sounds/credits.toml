@@ -2423,3 +2423,45 @@ source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
 licence = "CC0"
 author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
 title = "generator-2, fridge-2, chain-2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "fan.desk.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "airplane-2, generator-2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "rack.hum.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "fridge-1, airplane-2, lever-1 and 2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "gears.turn.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "lever-1 and 2, chain-2, airplane-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "engine.toy.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "hiss-1 and 3, lever-1 and 2, fridge-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "pipe.hiss.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "hiss-1 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "coil.zap.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "electric-1 (tools/machine-sounds.py)"

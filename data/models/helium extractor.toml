@@ -266,6 +266,20 @@ uv = [0, 51]
 
 
 # working: while its signal light is green (tools/model-motion.py)
+
+[[part]]
+name = "glow fire"
+parent = "body"
+at = [0, 0, 0]
+pivot = [0, 0, 0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.0, 10.0, 2.68]
+size = [6, 5, 1]
+uv = [160, 35]
+
 [[state]]
 name = "working"
 effects = [{ effect = "steam wisp", point = "work 1" }]

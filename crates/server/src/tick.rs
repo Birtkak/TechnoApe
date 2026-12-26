@@ -293,6 +293,7 @@ impl Server {
                 glow: 0.0,
                 crust: None,
                 vent: None,
+                volcanoes: Vec::new(),
                 acid: (0, 0),
                 gale: 0,
                 valley: None,
@@ -335,6 +336,7 @@ impl Server {
                 busy_to: 0,
                 trod: None,
                 stash_to: 0,
+                fetch_to: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
                 dev_hot_sent: false,
@@ -347,6 +349,7 @@ impl Server {
                 sent_furnace: None,
                 chest: None,
                 sent_chest: None,
+                sent_doing: String::new(),
                 cutter: None,
                 heard: self.tick,
                 maps: Vec::new(),
@@ -531,7 +534,7 @@ impl Server {
                     }
                     // (creative too: it would change the mode it leaves to. Kept: Move, for F10 and a teleport; Hand, the
                     // hotbar slot only)
-                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Stash | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
+                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Stash | ToServer::Fetch(_) | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
                     Recv::Msg(ToServer::Edit { seq, shape, material, put }) => {
                         // Steps taken before this edit go first, so the edit falls between the same steps as predicted
                         // (ADR 0015, 0019). Ahead of the credit (below 0, to EDIT_FLOOR) steps are held back; a client
@@ -643,6 +646,7 @@ impl Server {
                     Recv::Msg(ToServer::Tally) => self.tell_tally(i),
                     Recv::Msg(ToServer::Stores(item)) => self.tell_stores(i, item),
                     Recv::Msg(ToServer::Stash) => self.stash(i),
+                    Recv::Msg(ToServer::Fetch(recipe)) => self.fetch(i, &recipe),
                     Recv::Msg(ToServer::Body { seq, id, at, material }) => {
                         let ok = self.body_edit(i, id, glam::IVec3::from_array(at), material);
                         if ok {
@@ -681,11 +685,13 @@ impl Server {
                     Recv::Msg(ToServer::Gesture(g)) => self.clients[i].gesture = g & engine::net::gesture::ALL,
                     Recv::Msg(ToServer::Ping(at)) => self.ping(i, at),
                     Recv::Msg(ToServer::Share(spot)) => self.share(i, spot),
+                    Recv::Msg(ToServer::SharePlan(item)) => self.share_plan(i, item),
                     Recv::Msg(ToServer::Mirror(m)) => self.clients[i].mirror = m.filter(|m| self.exists(m.at)),
                     Recv::Msg(ToServer::Match) => self.match_speed(i),
                     Recv::Msg(ToServer::Steer(h)) => self.steer(i, h),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
+                    Recv::Msg(ToServer::Appear(l)) => self.take_look(i, l),
                     Recv::Msg(ToServer::Sign(at, text)) => self.sign_page(i, at, &text),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
@@ -1208,19 +1214,8 @@ impl Server {
                 // the volcanoes' chambers fill and erupt by the same clock (draft eruptions): their lava is poured in
                 // the water's columns, which the step below runs and sends; the warning and the eruption are chat lines
                 // and each second a conduit is open its `Event::Erupt` at the crater's lake: the clients' ash, glow and rumble
-                for (k, stage) in self.world.erupt(self.warp as f64) {
-                    let b = &self.world.bodies[0];
-                    let c = &b.craters()[k];
-                    let d = b.dir(c.face as usize, c.at.0, c.at.1);
-                    let (tone, what) = match stage {
-                        engine::world::Stage::Stirs => (Tone::Care, "A volcano is about to erupt"),
-                        engine::world::Stage::Erupts => (Tone::Bad, "A volcano erupts"),
-                        engine::world::Stage::Ends => (Tone::Info, "The volcano is quiet again"),
-                    };
-                    for c in self.clients.iter().filter(|c| self.world.frame_at(c.phys.pos) == 0) {
-                        c.tell(Notice::new(tone, "volcano", what, format!("{} of you", engine::meteorites::way(b.centre, c.phys.pos, b.centre + d * b.radius))));
-                    }
-                }
+                let stages = self.world.erupt(self.warp as f64);
+                self.tell_volcanoes(&stages);
                 let b = &self.world.bodies[0];
                 for (k, c) in b.craters().iter().enumerate() {
                     if let (Some(l), Some((_, true))) = (c.lake, self.world.water.chambers.get(k)) {

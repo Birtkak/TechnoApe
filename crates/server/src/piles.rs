@@ -788,10 +788,6 @@ impl Server {
             self.clients[i].link.send(ToClient::Screen { at, open: true, reading });
         } else if near && c.vitals.dead.is_none() && window == Some("chest") {
             (c.chest, c.sent_chest) = (Some(at), None);
-            if engine::ship::is_loader(self.world.block(at)) {
-                let line = self.loader_line(at);
-                self.clients[i].tell(Notice::told(Tone::Info, "fuel loader", &line));
-            }
         } else if near && leaves && c.avatar.is_none() && c.vitals.dead.is_none() && c.marks.home != Some(at) {
             // a sleeping place claimed (needs.md): a respawn wakes it here while it stands
             let answer = if bed {

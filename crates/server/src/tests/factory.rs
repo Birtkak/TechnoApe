@@ -73,6 +73,32 @@ fn a_first_fire_tells_the_next_step() {
     assert_eq!(says(&s, 0), None, "at work");
 }
 
+/// Looked at, an idle vacuum pump says what it needs: a cable, then a tube to empty; beside a machine it makes a vacuum for, it only rests.
+#[test]
+fn an_idle_vacuum_pump_says_what_it_needs() {
+    let (mut s, l) = server_with(1);
+    let on = [(0, 0, 0, "vacuum pump"), (3, 0, 0, "electric flywheel"), (4, 0, 0, "vacuum pump"), (7, 0, 0, "electric flywheel"), (8, 0, 0, "vacuum pump"), (9, 0, 0, "crystal puller")];
+    let b = machines_at(&mut s, &l[0], &on);
+    wait(&mut s, 1.0);
+    let why = |s: &Server, k: usize| s.stands_still(b[k]);
+    assert_eq!(why(&s, 0), Some((Why::NoPower, 0)), "no cable at it");
+    assert_eq!(why(&s, 2), Some((Why::NoInput, item("open tube"))), "powered, with nothing in it");
+    assert_eq!(why(&s, 4), None, "a crystal puller's own pump");
+    s.furnaces.insert(key(b[2]), holding(&[(IN, "open tube", 1)]));
+    wait(&mut s, 1.0);
+    assert_eq!(why(&s, 2), None, "at work");
+    let mut secs = 0;
+    while s.furnaces[&key(b[2])].slots[OUT].is_none() {
+        wait(&mut s, 1.0);
+        secs += 1;
+        assert!(secs < 300, "no tube yet");
+    }
+    s.furnaces.remove(&key(b[2]));
+    assert_eq!(why(&s, 2), None, "a tube just done, the next may be on its way");
+    wait(&mut s, 12.0);
+    assert_eq!(why(&s, 2), Some((Why::NoInput, item("open tube"))));
+}
+
 /// A body's power as one: two networks apart are added up, what takes the most stands first, and the energy goes into the line over time, which
 /// is sent only to who asks for it.
 #[test]

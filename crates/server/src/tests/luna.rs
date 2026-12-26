@@ -178,6 +178,7 @@ fn a_habitat_air_unit_keeps_a_sealed_room_on_luna_breathable() {
     let (hurt, room) = (s.clients[0].vitals.health, s.world.rooms.len());
     let left = |s: &Server| s.chests[&key(unit)][0].unwrap().payload;
     let one = left(&s);
+    assert_eq!(s.doing(unit), "Keeps 27 blocks of room in air");
     assert_eq!(room, 27, "3 x 3 x 3 cells");
     assert!((7_560..7_580).contains(&one), "27 m3 at 0.28 kg: {one} g");
     wait(&mut s, 40.0);
@@ -189,10 +190,20 @@ fn a_habitat_air_unit_keeps_a_sealed_room_on_luna_breathable() {
     s.world.set_block(hole, AIR);
     wait(&mut s, 12.0);
     assert!(s.world.rooms.is_empty() && s.clients[0].vitals.health < well, "open: the vacuum hurts");
+    assert_eq!(s.doing(unit), "Needs a closed room: shut the doors and close every gap");
     s.world.set_block(hole, stone);
     wait(&mut s, 2.0);
     assert_eq!(s.world.rooms.len(), 27);
     assert!(left(&s) >= one * 2 - 20, "filled anew");
+    // (a second unit set in its wall is a spare, one in the open is none; and the room is found, full or not)
+    assert!(s.beside_kept(at(0, 2, 1)) && !s.beside_kept(at(0, 5, 1)) && s.finds_room(at(0, 2, 1)) && !s.finds_room(at(0, 5, 1)));
+    // (what is missing is told in its window: [draft], `doing`)
+    s.world.set_block(wheel, AIR);
+    s.note_power(&[(wheel, AIR)]);
+    wait(&mut s, 2.0);
+    assert!(s.doing(unit).starts_with("Needs power"), "{}", s.doing(unit));
+    s.chests.remove(&key(unit));
+    assert_eq!(s.doing(unit), "Needs an oxygen tank with oxygen in it");
 }
 
 /// The lunar armour flies its player at its own speed whatever is asked, burning helium-3; dry it drops, helium-3 in hand fills it, and a
@@ -267,10 +278,16 @@ fn a_mass_driver_throws_lunas_cargo_home() {
     s.chests.insert(key(at(0, 0, 0)), hold);
     let stone = BLOCKS.id("stone");
     s.world.set_block(at(11, 0, 0), stone);
+    let driver = at(0, 0, 0);
+    assert!(s.doing(driver).starts_with("Needs a clear way"), "{}", s.doing(driver));
     charge(&mut s);
     wait(&mut s, 25.0);
     assert_eq!(held(&s, home[0], "helium-3"), 0, "its muzzle shut");
     s.world.set_block(at(11, 0, 0), AIR);
+    charge(&mut s);
+    wait(&mut s, 0.5);
+    assert_eq!(s.doing(driver), "Charges its next throw");
+    assert!(s.doing(home[0]).starts_with("Ready to catch"), "{}", s.doing(home[0]));
     for _ in 0..140 {
         charge(&mut s);
         wait(&mut s, 1.0);
@@ -291,7 +308,9 @@ fn a_mass_driver_throws_lunas_cargo_home() {
         wait(&mut s, 1.0);
     }
     assert_eq!(held(&s, at(0, 0, 0), "titanium ingot"), 30, "no room");
+    assert_eq!(s.doing(driver), "Waits for room in a cargo catcher");
     s.chests.insert(key(home[0]), vec![None; items::CHEST_SLOTS]);
     wait(&mut s, 2.0);
     assert_eq!(held(&s, home[0], "titanium ingot"), 30);
+    assert!(s.doing(driver).starts_with("Needs cargo"), "{}", s.doing(driver));
 }

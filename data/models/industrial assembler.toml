@@ -166,6 +166,24 @@ turn = [0.0, 0.0, 135.0]
 uv = [128, 148]
 
 [[part]]
+name = "glow fire"
+parent = "body"
+at = [0, 0, 0]
+pivot = [0, 0, 0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 36.6, 13.88]
+size = [20, 2, 4]
+uv = [72, 148]
+
+[[part.boxes]]
+at = [24.5, 46.0, 11.28]
+size = [5, 5, 1]
+uv = [44, 148]
+
+[[part]]
 name = "left"
 parent = "body"
 at = [0, 0, 0]

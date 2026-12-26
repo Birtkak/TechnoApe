@@ -1772,12 +1772,22 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                         None => return format!("no look '{a}': {all}"),
                     },
                 };
-                self.worn.insert(name, to.clone());
-                self.looks_due = true;
-                format!("your look is {}", short(&to))
+                let told = format!("your look is {}", short(&to));
+                self.take_look(i, to);
+                told
             }
             Some(other) => format!("unknown command /{other}\n  /help lists the commands"),
         }
+    }
+
+    /// Client `i` takes the look `to`, if this server has it (ADR 0212). All are told their looks either way: whoever asked wears it on its
+    /// own screen already.
+    pub(super) fn take_look(&mut self, i: usize, to: String) {
+        let name = &self.clients[i].player.name;
+        if !name.is_empty() && self.looks.contains(&to) {
+            self.worn.insert(name.clone(), to);
+        }
+        self.looks_due = true;
     }
 
     /// Works out once what the first to join would else wait for with everybody (some 50 ms): the seas' volumes and the journal's file.

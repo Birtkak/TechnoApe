@@ -61,6 +61,7 @@ mod pipes;
 mod carts;
 mod dials;
 mod diggers;
+mod doing;
 mod drills;
 mod avatars;
 mod drones;
@@ -463,6 +464,8 @@ struct Client {
     /// Chest whose window it opened, within `BENCH_REACH`, and its slots as last sent (`ToClient::Chest`).
     chest: Option<Block>,
     sent_chest: Option<Vec<Slot>>,
+    /// What it was last told of how that holder does (`ToClient::Doing`).
+    sent_doing: String,
     /// The BlockCutter whose window it opened (ADR 0420), while within `BENCH_REACH` (`Server::at_cutter`).
     cutter: Option<Block>,
     /// The tick a message was last taken from it (`GHOST_TICKS`); a tick count, so a replay judges the same.
@@ -514,6 +517,8 @@ struct Client {
     crust: Option<(Block, u32)>,
     /// The vent whose area it is in, by body and vent (`run_vents`): told as it comes in.
     vent: Option<(usize, usize)>,
+    /// The home's craters it was told erupt (`tell_volcanoes`): told of each again as it is quiet.
+    volcanoes: Vec<usize>,
     /// The world and what it was told of the acid rain there (`acid_rain`): 0 nothing or over, 1 it rains, 2 it comes.
     acid: (usize, u32),
     /// What it was told of a hurricane where it is (`hurricanes`): 0 nothing or past, 1 it comes, 2 it blows.
@@ -560,7 +565,7 @@ struct Client {
     last: Input,
     /// What its body does for others to see (`ToServer::Gesture`). Not saved.
     gesture: u8,
-    /// The ticks of its last ping and of the last waypoint it shared (`pings`).
+    /// The ticks of its last ping and of the last thing it shared (`pings`).
     pinged: Option<u64>,
     shared: Option<u64>,
     /// Seated on a chair (ADR 0216): its feet on the seat and where it stands up (`phys::sit`);
@@ -601,6 +606,8 @@ struct Client {
     busy_to: u64,
     /// The tick before which it does not put its pack away again (`stash`): its own, or a list asked for would swallow the press.
     stash_to: u64,
+    /// The same for `fetch`.
+    fetch_to: u64,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.

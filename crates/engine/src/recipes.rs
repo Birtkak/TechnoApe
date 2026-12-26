@@ -536,6 +536,45 @@ pub fn grid(slots: &[Slot]) -> [Option<u16>; CRAFT] {
     std::array::from_fn(|k| slots.get(CRAFT_AT + k).copied().flatten().map(|s| s.item))
 }
 
+/// Fill (ADR 0140): the moves, (from, to, n) within the ape's slots in order, that lay one make of
+/// `r` in the grid from its top left: first what lies in a cell the pattern does not want there goes back into the
+/// usable slots, then one of a wanted item from them (or off a grid cell with more than one) into each pattern cell not holding one already. Also the cells
+/// whose items the slots lack; with any lacking nothing moves at all (the developer, 2026-11-30). None when `r` needs the bench and only the 2 x 2 is open.
+pub fn fill_plan(slots: &[Slot], r: &Recipe, three: bool) -> Option<(Vec<(usize, usize, u16)>, Vec<usize>)> {
+    if r.bench() && !three {
+        return None;
+    }
+    let want = |k: usize| (k / 3 < r.h && k % 3 < r.w).then(|| r.cells[k / 3 * r.w + k % 3].as_ref()).flatten();
+    let (mut s, mut moves, mut lack) = (slots.to_vec(), Vec::new(), Vec::new());
+    // (a stack partly used, a full bucket or a drawn-from tank, makes nothing: `make`)
+    let whole = |t: Stack| t.payload == 0 || crate::items::tool(Some(t)).is_some();
+    for k in 0..CRAFT {
+        let at = CRAFT_AT + k;
+        let Some(st) = s[at].filter(|st| !want(k).is_some_and(|any| any.contains(&st.item) && whole(*st))) else { continue };
+        let room = |t: Slot| t.is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n + st.n <= ITEMS.stack(t.item));
+        let to = crate::items::usable(&s).find(|&j| room(s[j])).or_else(|| crate::items::usable(&s).find(|&j| s[j].is_none()));
+        if let Some(j) = to.filter(|&j| crate::items::shift(&mut s, at, None, j, st.n)) {
+            moves.push((at, j, st.n));
+        } else {
+            // (no room to clear it: nothing can be laid out)
+            lack.push(k);
+        }
+    }
+    for k in 0..CRAFT {
+        let Some(any) = want(k).filter(|_| s[CRAFT_AT + k].is_none()) else { continue };
+        let has = |j: &usize, n: u16| s[*j].is_some_and(|t| t.n >= n && any.contains(&t.item) && whole(t));
+        match crate::items::usable(&s).find(|j| has(j, 1)).or_else(|| (CRAFT_AT..CRAFT_AT + CRAFT).find(|j| has(j, 2))) {
+            Some(j) if crate::items::shift(&mut s, j, None, CRAFT_AT + k, 1) => moves.push((j, CRAFT_AT + k, 1)),
+            _ => lack.push(k),
+        }
+    }
+    // a piece missing: nothing moved at all, only the lacking cells marked (the developer, 2026-11-30)
+    if !lack.is_empty() {
+        moves.clear();
+    }
+    Some((moves, lack))
+}
+
 impl Recipe {
     /// Wider or taller than the inventory's 2 x 2: it needs a workbench.
     pub fn bench(&self) -> bool {

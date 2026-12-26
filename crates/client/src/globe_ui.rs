@@ -1431,7 +1431,11 @@ impl App {
         } else {
             "Drag to turn, wheel to come nearer."
         };
-        p.text(24.0, lh - 34.0, hint, [0.8, 0.8, 0.85, 0.85]);
+        // (the map covers the card that says a waypoint was shared)
+        match self.notices.said("shared", std::time::Instant::now()) {
+            Some((s, _)) => p.text(24.0, lh - 34.0, &s, [1.0, 0.85, 0.4, 1.0]),
+            None => p.text(24.0, lh - 34.0, hint, [0.8, 0.8, 0.85, 0.85]),
+        }
         if let Some(s) = under {
             p.text(lw - 24.0 - hud::text_width(&s), lh - 34.0, &s, [1.0, 1.0, 1.0, 0.95]);
         }

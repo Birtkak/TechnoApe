@@ -82,6 +82,17 @@ pub(crate) fn tower_row(t: Option<&Tower>, build: &str) -> (String, u8) {
 }
 
 #[test]
+fn quit_game_shows_without_scrolling_at_1280_by_720() {
+    assert_eq!(pause_fit(720.0, PAUSE.len()), PAUSE.len());
+    assert_eq!(pause_fit(1080.0, PAUSE.len()), PAUSE.len());
+    for h in (480..1200).step_by(20).map(|h| h as f32) {
+        let n = pause_fit(h, PAUSE.len());
+        let boxes = hud::menu_boxes(1280.0, h, &vec![String::new(); n], &[]);
+        assert!(boxes[n - 1][1] + boxes[n - 1][3] <= h, "{h}: {n} rows");
+    }
+}
+
+#[test]
 fn the_multiplayer_row_says_what_the_tower_is() {
     assert_eq!(players_of(r#"{"tick":200482,"players":3,"edits":0,"water":{"stored":0}}"#), Some(3));
     assert_eq!(players_of("Traceback (most recent call last):"), None);
@@ -519,6 +530,8 @@ pub(crate) enum Menu {
     Console,
     /// The sleep panel (a bed lain on, the developer's queue 2026-11-30): the hours' slider, Sleep, Back.
     Sleep,
+    /// The player's own ape (`ape`): its species, its fur, a picture of it.
+    Ape,
     /// A prospecting drill's page (ADR 0475): what its hole found, and the button that saves it to the map.
     Drill,
     /// An automatic switch's settings ([draft], `signals`).
@@ -641,6 +654,16 @@ pub(crate) fn menu_fit(h: f32) -> usize {
     (((h - (h * 0.36).max(200.0) - 76.0) / 60.0) as usize).max(3) // clear of the hotbar
 }
 
+/// The main menu's rows.
+const PAUSE: [&str; 7] = ["Back to game", "Settings", "Waypoints", "Overlays", "Your ape", "Main menu", "Quit game"];
+
+/// How many of the main menu's `n` rows show on a UI `h` pixels high: all where they stand on the screen (no hotbar shows under it), so
+/// "Quit game" needs no scrolling at 1280 x 720; else as on any page.
+fn pause_fit(h: f32, n: usize) -> usize {
+    let all = hud::menu_boxes(1280.0, h, &vec![String::new(); n], &[]);
+    if all.last().is_some_and(|b| b[1] + b[3] + 12.0 <= h) { n } else { menu_fit(h) }
+}
+
 /// The title's field of view, degrees: narrow, so the small planet stands large beside the menu.
 pub(crate) const TITLE_FOV: f64 = 40.0;
 
@@ -730,9 +753,9 @@ impl App {
             _ => None,
         }
     }
-    /// A settings page's rows: the keys page's as its search leaves them.
+    /// A settings page's rows, as the search leaves them.
     pub(crate) fn page_rows(&self, p: usize) -> Vec<Row> {
-        if p == 3 { self.settings.key_rows(&self.key_query) } else { settings::page_rows(p) }
+        if self.key_query.is_empty() { self.settings.rows(p, "") } else { self.found_rows.clone() }
     }
     /// The open page's rows' tones for `hud::menu`: a key another action shares red, a heading plain.
     pub(crate) fn menu_tones(&self) -> Vec<u8> {
@@ -842,6 +865,7 @@ impl App {
             Some(Menu::Remove(k, v)) => remove_rows(self.worlds.get(k).map_or("", |p| world_name(p)), v),
             Some(Menu::Dead) => vec!["Respawn".into(), "Main menu".into()],
             Some(Menu::Sleep) => std::iter::once(s.row_text(S::SleepHours)).chain(self.sleep_buttons().into_iter().map(|b| b.0)).collect(),
+            Some(Menu::Ape) => crate::ape::rows(&self.own_look()),
             Some(Menu::Lost) => vec!["Main menu".into()],
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Signal) => self.signal_rows().into_iter().map(|r| r.0).collect(),
@@ -849,7 +873,7 @@ impl App {
             Some(Menu::Screen) => vec!["Back".into()],
             Some(Menu::Sign) => self.signs.page.as_ref().map_or(vec!["Back".into()], |(_, l)| crate::signs::rows(l, self.edit.as_ref().map(|e| (e.0, self.field.label(&e.1))))),
             Some(Menu::Globe) => self.globe_items(),
-            Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Overlays".into(), "Main menu".into(), "Quit game".into()],
+            Some(Menu::Pause) => PAUSE.map(String::from).to_vec(),
             Some(Menu::Waypoints) => {
                 let rows: Vec<_> = self.waypoints.iter().map(|p| (p.name.clone(), self.waypoint_far(p).map_or("?".into(), nav::far_text), self.world.bodies.get(p.body).map_or("?".into(), |b| b.name.clone()))).collect();
                 ["New waypoint here".to_string()].into_iter().chain(nav::list_rows(&rows, way_cols(self.ui_size().0))).chain(["Back".into()]).collect()
@@ -939,6 +963,7 @@ impl App {
             Some(Menu::Pick(..) | Menu::Title) => usize::MAX,
             Some(Menu::Worlds) => cards_fit(self.ui_size().1),
             Some(Menu::Page(_)) => crate::settings_ui::layout(self.ui_size().0, self.ui_size().1).fit,
+            Some(Menu::Pause) => pause_fit(self.ui_size().1, self.menu_items().len()),
             _ => menu_fit(self.ui_size().1),
         }
     }
@@ -1137,6 +1162,7 @@ impl App {
                 return;
             }
             (Some(Menu::Waypoints), Some(k)) if k > 0 => return self.hide_waypoint(k - 1),
+            (Some(Menu::Ape), Some(k)) if k <= crate::ape::FUR => return self.ape_press(k, back),
             _ => {}
         }
         let Some(k) = self.sel.filter(|_| matches!(self.menu, Some(Menu::Page(_) | Menu::Sleep))) else { return };
@@ -1196,7 +1222,7 @@ impl App {
             (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Page(0))),
             (Some(Menu::Credits), k) if k == credits(crate::upscale::DLSS_BUILT).len() => self.set_menu(Some(self.home())),
             (Some(Menu::Credits), _) => {}
-            (Some(Menu::Pause), 5) => self.finish(),
+            (Some(Menu::Pause), 6) => self.finish(),
             (Some(Menu::Pause), 2) => {
                 self.waypoints_back = Menu::Pause;
                 self.set_menu(Some(Menu::Waypoints));
@@ -1335,7 +1361,9 @@ impl App {
             (Some(Menu::Lost), _) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Dead), 1) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Pause), 3) => self.set_menu(Some(Menu::Overlays)),
-            (Some(Menu::Pause), 4) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
+            (Some(Menu::Pause), 4) => self.set_menu(Some(Menu::Ape)),
+            (Some(Menu::Ape), k) => self.ape_press(k, back),
+            (Some(Menu::Pause), 5) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Confirm), 0) => {
                 self.revert = None;
                 self.save_settings();
@@ -1680,6 +1708,7 @@ impl App {
     /// Opens a menu page or closes the menu: the pointer is free while it is open.
     pub(crate) fn set_menu(&mut self, m: Option<Menu>) {
         let m = kept_page(self.dead.is_some(), self.reconnect.is_some(), m);
+        self.fetching = None;
         if m == Some(Menu::Waypoints) && m != self.menu {
             // sorted as the page opens, not while it is open: a row does not move from under the pointer
             let far: Vec<f64> = self.waypoints.iter().map(|p| self.waypoint_far(p).unwrap_or(f64::INFINITY)).collect();

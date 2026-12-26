@@ -6452,6 +6452,7 @@ pattern = "plain"
 [[block]]
 id = 1500
 name = "radiator"
+model = "radiator"
 tip = ["A pipe in copper fins: cools the water in a loop", "Put it in the line from a hot machine"]
 hardness = 0.8
 tool = "pick"
@@ -9151,6 +9152,7 @@ pattern = "plain"
 [[block]]
 id = 3310
 name = "elevator desk"
+model = "elevator desk"
 tip = ["In place of an anchor footing: shows what the elevator still needs"]
 hardness = 4.0
 tool = "pick"
@@ -9163,6 +9165,7 @@ pattern = "frame"
 [[block]]
 id = 3311
 name = "elevator control desk"
+model = "elevator control desk"
 window = "screen"
 drops = "elevator desk"
 hardness = 4.0
@@ -9202,6 +9205,7 @@ pattern = "frame"
 [[block]]
 id = 3314
 name = "pod pad"
+model = "pod pad"
 window = "chest"
 tip = ["Put in one of what you want: the space elevator sends more", "yellow: The last of each thing stays, so it keeps asking"]
 hardness = 4.0

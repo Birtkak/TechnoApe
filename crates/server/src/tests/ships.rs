@@ -1667,7 +1667,7 @@ fn a_loader_says_what_it_lacks() {
     // away from the pad, then on the ground beside one laid flush with it
     let (far, near) = (o(7, 0, 0), o(5, 2, 0));
     stand(&mut s, &[(tank, "fuel tank"), (far, "fuel loader"), (near, "fuel loader")]);
-    assert!(s.loader_line(far).contains("no launch pad beside it"));
+    assert!(s.loader_line(far).contains("Needs a launch pad beside it"));
     assert!(s.loader_line(near).contains("0 of 1000 kg aboard. Bring propellant canisters"), "{}", s.loader_line(near));
     assert!(!s.takes_one(near, Stack::new(ITEMS.named("iron plate").unwrap(), 1)) && s.takes_one(near, Stack::new(ITEMS.named("fusion cell").unwrap(), 1)));
     put_in(&mut s, near, 0, "fusion cell", 4);
@@ -2656,13 +2656,19 @@ fn a_ship_on_another_world_says_whether_it_gets_home() {
         if let Some(c) = s.ships[0].cross.as_mut().filter(|c| c.gone < c.all - 3.0) {
             c.gone = c.all - 3.0;
         }
-        run(&mut s, 0.5);
+        s.tick();
         got.extend(drain(l));
-        t += 0.5;
+        t += s.dt;
     }
     let home = |v: &[Check]| v.iter().find(|c| c.name == "Way home").cloned();
     let told = got.iter().find_map(|m| if let ToClient::LiftOff(Told::Arrived { outside, .. }) = m { Some(home(outside)) } else { None });
     println!("{told:?}");
+    // (its cabin's air comes down with it, in the same tick: nobody in it is told there is none)
+    let p = s.clients[0].phys.pos;
+    assert!(s.world.rooms.contains(&s.world.block_at(p + phys::up(&s.world, p) * phys::EYE)));
+    run(&mut s, 2.0);
+    got.extend(drain(l));
+    assert!(!got.iter().any(|m| matches!(m, ToClient::Notice(n) if n.title == "There is no air here")));
     // (the ready-made ship flies there one way, as its pilot was told before)
     assert_eq!(told.expect("it landed").expect("and says so").go, Go::Care);
     let on = s.world.frame_at(s.clients[0].phys.pos);

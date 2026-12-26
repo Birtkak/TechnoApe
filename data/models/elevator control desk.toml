@@ -1,0 +1,47 @@
+# elevator control desk (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a console to walk round: keys on its rim, the tether on a lit screen on each side
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 0.0, 3.0]
+size = [26, 3, 26]
+uv = [76, 36]
+
+[[part.boxes]]
+at = [5.0, 2.6, 5.0]
+size = [22, 14, 22]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.0, 16.0, 0.0]
+size = [32, 3, 32]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [5.5, 30.0, 5.5]
+size = [21, 2, 21]
+uv = [0, 67]
+
+[[part]]
+name = "glow"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.5, 18.6, 6.5]
+size = [19, 12, 19]
+uv = [0, 36]
+
+[[point]]
+name = "screen"
+part = "body"
+at = [4.0, 6.5, 1.0]
+
+[[state]]
+name = "placed"
+light = { point = "screen", colour = "blue lamp", strength = 0.3 }

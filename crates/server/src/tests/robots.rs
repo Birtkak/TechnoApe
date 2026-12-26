@@ -59,6 +59,42 @@ fn cargo_robots_bring_what_a_request_chest_asks_for() {
     }
 }
 
+/// The windows of the station and the robot chests say what they lack; the client is told as it opens one, and again only when that changes.
+#[test]
+fn a_station_and_its_chests_say_what_they_lack() {
+    let (mut s, l) = server_with(1);
+    let b = yard(&mut s, &l[0], &[(12, 0, 0, "supply chest"), (12, 12, 0, "request chest"), (2, 0, 0, "chest")]);
+    let (station, supply, request, plain) = (b[0], b[2], b[3], b[4]);
+    wait(&mut s, 2.0);
+    assert!(s.doing(station).starts_with("Needs robots"), "{}", s.doing(station));
+    put(&mut s, station, 0, "cargo robot", 3);
+    assert!(s.doing(station).starts_with("3 robots at home, charged ") && s.doing(station).ends_with("%, 2 robot chests in reach"), "{}", s.doing(station));
+    assert_eq!(s.doing(supply), "Served by 3 robots");
+    assert!(s.doing(request).contains("top row"), "{}", s.doing(request));
+    put(&mut s, request, 0, "iron ingot", 1);
+    assert_eq!((s.doing(request).as_str(), s.doing(plain).as_str()), ("Served by 3 robots", ""));
+    s.world.set_block(station, AIR);
+    s.note_robots(&[(station, AIR)]);
+    assert_eq!(s.doing(supply), "Needs a robot station within 32 blocks");
+    // over the wire
+    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Doing { at, line } = m { Some((at, line)) } else { None }).collect::<Vec<_>>();
+    s.clients[0].phys.pos = s.world.block_centre(supply);
+    l[0].send(ToServer::Use(supply));
+    s.tick();
+    assert_eq!(told(&l[0]), [(supply, "Needs a robot station within 32 blocks".to_string())]);
+    s.clients[0].phys.pos = s.world.block_centre(supply);
+    (0..2 * TICK_HZ as u32).for_each(|_| s.tick());
+    assert_eq!(told(&l[0]), [], "not again while nothing changes");
+    s.world.set_block(station, BLOCKS.id("robot station"));
+    s.note_robots(&[(station, BLOCKS.id("robot station"))]);
+    (0..2 * TICK_HZ as u32).for_each(|_| s.tick());
+    // (its robots were laid down with the station)
+    assert!(matches!(&told(&l[0])[..], [(at, t)] if *at == supply && t.starts_with("Needs robots")));
+    put(&mut s, station, 0, "cargo robot", 3);
+    (0..2 * TICK_HZ as u32).for_each(|_| s.tick());
+    assert_eq!(told(&l[0]), [(supply, "Served by 3 robots".to_string())]);
+}
+
 /// A robot whose nearest station is full goes home to the next one with room, also when that filled up while it flew: none ends on the ground.
 #[test]
 fn a_robot_goes_home_to_a_station_with_room() {

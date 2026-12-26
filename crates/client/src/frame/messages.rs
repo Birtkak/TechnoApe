@@ -238,6 +238,7 @@ impl App {
                         for (from, to, n) in refill {
                             self.send_items((engine::items::Holder::Ape, from as u16), (engine::items::Holder::Ape, to as u16), n);
                         }
+                        self.fetched();
                     }
                 }
                 // what happened this tick (ADR 0149): the cells of the edits that follow, and this
@@ -433,6 +434,7 @@ impl App {
                     self.models.lines = pole_lines(&self.world, &all);
                     self.world.set_spans(all);
                 }
+                Recv::Msg(ToClient::Doing { at, line }) => self.doing = Some((at, line)),
                 Recv::Msg(ToClient::Chest { at, slots }) => {
                     if self.chest.as_ref().is_some_and(|o| o.0 == at) {
                         self.chest = Some((at, slots));
@@ -487,6 +489,7 @@ impl App {
                         } else if aboard.is_some_and(|a| engine::recipes::RECIPES.furnace(a.1).is_some()) {
                             self.furnace = Some((at, Default::default()));
                         } else {
+                            self.doing = None;
                             self.chest = Some((at, vec![None; engine::items::CHEST_SLOTS]));
                         }
                         (self.store, self.store_aboard) = (Some(by.into()), aboard);
@@ -504,6 +507,7 @@ impl App {
                 Recv::Msg(ToClient::Alarms(v)) => self.alarms.list = v,
                 Recv::Msg(ToClient::Ping { id, name, at }) => self.pinged(id, name, at),
                 Recv::Msg(ToClient::Shared { by, spot }) => self.shared(by, spot),
+                Recv::Msg(ToClient::SharedPlan { by, item }) => self.print_shared(by, item),
                 Recv::Msg(ToClient::Tethers(v)) => {
                     self.world.set_frames(&v);
                     self.models.tethers.told(v, std::time::Instant::now());

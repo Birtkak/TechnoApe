@@ -301,6 +301,30 @@ pub struct Book {
 }
 
 impl Item {
+    /// Whether one player may give it to the others; Err: why not.
+    pub fn may_pass(&self) -> Result<(), &'static str> {
+        let n = self.pages().len();
+        if n == 0 {
+            return Err("That book is empty.");
+        }
+        if n > PAGES || self.pages().iter().map(|p| p.cells.len()).sum::<usize>() > CELLS {
+            return Err("Too big to share at once. Share its pages.");
+        }
+        if self.pages().iter().all(Blueprint::sound) && self.name().chars().count() <= NAME { Ok(()) } else { Err("This blueprint is damaged.") }
+    }
+
+    /// It as it is given (`may_pass`), its names as they are kept.
+    pub fn passed(mut self) -> Result<Item, &'static str> {
+        match &mut self {
+            Item::One(b) => b.name = named(&b.name),
+            Item::Book(k) => {
+                k.name = named(&k.name);
+                k.pages.iter_mut().for_each(|b| b.name = named(&b.name));
+            }
+        }
+        self.may_pass().map(|_| self)
+    }
+
     pub fn name(&self) -> &str {
         match self {
             Item::One(b) => &b.name,
@@ -498,6 +522,20 @@ mod tests {
     }
     fn cell(at: [i16; 3], n: &str) -> Cell {
         Cell { at, block: id(n), sets: None }
+    }
+
+    /// What one player may give another: whole, of blocks there are, its names cleaned, and not an endless book.
+    #[test]
+    fn only_a_sound_blueprint_is_passed_on() {
+        let one = |n: &str| Blueprint { name: n.into(), ..Blueprint::one(id("chest")) };
+        assert_eq!(Item::One(one("a\nb")).passed(), Ok(Item::One(one("ab"))));
+        let book = |pages| Item::Book(Book { name: "k\t".into(), pages });
+        assert_eq!(book(vec![one("a")]).passed().unwrap().name(), "k");
+        assert!(book(Vec::new()).passed().is_err());
+        assert!(book(vec![one("a"); PAGES + 1]).passed().is_err());
+        let big = Blueprint::of("big", (0..CELLS as i32 / 2 + 1).map(|k| Cell { at: [(k % 128) as i16, (k / 128 % 128) as i16, (k / 16384) as i16], block: id("chest"), sets: None }).collect(), Vec::new());
+        assert!(Item::One(big.clone()).passed().is_ok() && book(vec![big; 2]).passed().is_err());
+        assert!(Item::One(Blueprint { cells: vec![Cell { at: [0; 3], block: u16::MAX, sets: None }], ..one("x") }).passed().is_err());
     }
 
     /// A line of belts with a filtered sorter into a chest, an assembler set to a recipe, a sign and two poles with a line.
