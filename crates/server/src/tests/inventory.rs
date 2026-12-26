@@ -804,3 +804,27 @@ fn a_refused_creative_move_books_no_water() {
     assert!(drain(l).contains(&ToClient::Done { seq: 1, ok: false }));
     assert_eq!(s.removed, removed);
 }
+
+/// Who else has a chest open is told to the others, never to oneself, until the last one lets go of it.
+#[test]
+fn a_friends_open_chest_is_told() {
+    let (mut s, links) = server_with(3);
+    let (pole, _) = on_land(&s);
+    let at = s.world.block_at(pole + pole.normalize() * 0.5);
+    for l in &links {
+        l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    }
+    s.tick();
+    s.world.set_block(at, BLOCKS.id("chest"));
+    let mut told = |s: &mut Server, who: &[(usize, ToServer)]| -> Vec<Option<Vec<Block>>> {
+        who.iter().for_each(|(k, m)| links[*k].send(m.clone()));
+        s.tick();
+        links.iter().map(|l| drain(l).into_iter().filter_map(|m| if let ToClient::Lids(v) = m { Some(v) } else { None }).last()).collect()
+    };
+    assert_eq!(told(&mut s, &[]), [None, None, None]);
+    assert_eq!(told(&mut s, &[(0, ToServer::Use(at))]), [None, Some(vec![at]), Some(vec![at])]);
+    assert_eq!(told(&mut s, &[]), [None, None, None], "once");
+    assert_eq!(told(&mut s, &[(1, ToServer::Use(at))]), [Some(vec![at]), None, None]);
+    assert_eq!(told(&mut s, &[(0, ToServer::Close)]), [None, Some(vec![]), None], "the third sees the second's still");
+    assert_eq!(told(&mut s, &[(1, ToServer::Close)]), [Some(vec![]), None, Some(vec![])]);
+}
