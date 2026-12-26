@@ -4,6 +4,7 @@
 news = [
   { day = "2026-12-26", text = "Your world is backed up before each update" },
   { day = "2026-12-26", text = "World rules: keep your things when you die" },
+  { day = "2026-12-26", text = "Watch your ship dock at the space station" },
   { day = "2026-12-26", text = "Come back to a flying ship in your own seat" },
   { day = "2026-12-26", text = "Look out of the windows of ships and stations" },
   { day = "2026-12-26", text = "Rename or copy a world: right click it" },
