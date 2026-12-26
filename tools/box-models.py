@@ -1466,6 +1466,12 @@ def comb_jelly(k):
         k.drum((16, 16, z + 1), (2, 6), "z", "heavy ice", 5, 3)
 
 
+def black_ice(k):
+    """Three black shards, each with an edge that still glows."""
+    for x, z, h, a in ((9, 14, 17, -14), (17, 17, 23, 8), (22, 11, 13, 21)):
+        k.box((x - 3, 0, z - 3), (7, h, 6), "coal lump rich", 2, 0.3, turn=[0.0, float(a * 2), float(a)], side=lambda f: (f.frame("coal lump rich", 4, 1), f.rect(1, 1, 1, f.h - 2, "ember rich", 6)), front=lambda f: (f.frame("coal lump rich", 4, 1), f.rect(f.w - 2, 1, 1, f.h - 2, "ember rich", 6)))
+
+
 def nacre_plate(k):
     """A plate of titanium under a sheet of nacre."""
     k.item = 0.4
