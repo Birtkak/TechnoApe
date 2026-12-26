@@ -126,7 +126,8 @@ fn a_copilot_sits_down_and_gets_up_in_flight() {
     assert!(s.ships[0].pilot.is_none() && s.ships[0].cross.is_some());
     helms(&l[1]);
     run(&mut s, 0.5);
-    assert!(helms(&l[1]).iter().all(|h| h.is_some_and(|h| h.mate)));
+    let alone = helms(&l[1]);
+    assert!(!alone.is_empty() && alone.iter().all(|h| h.is_some_and(|h| h.mate)), "still told with no pilot");
     assert!(helms(&l[0]).last().is_none_or(|h| h.is_none()));
     key(&mut s, &l[1]);
     let c = &s.clients[1];

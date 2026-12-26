@@ -136,7 +136,7 @@ impl Server {
         let lit = near.iter().find(|b| self.elec.share(key(**b)) >= WORKS).copied();
         let why = if pilot.is_some_and(|p| p != me) {
             "Somebody else looks through it"
-        } else if self.ships.iter().any(|s| s.pilot == Some(me)) {
+        } else if self.at_controls(me).is_some() {
             "Leave the helm first"
         } else if self.rovers.list.iter().any(|r| r.seats[0] == Some(me)) {
             "Get out of the rover first"

@@ -1485,6 +1485,12 @@ impl App {
                     }
                 }
             }
+            // a copilot has the picture of the ship on it, whatever is in hand (`shipcheck`; on the ground it stands there anyway)
+            "R" if self.is_mate() && self.menu.is_none() => {
+                if self.helm.as_ref().is_some_and(|h| !crate::shipcheck::stands(h)) {
+                    self.shipcheck.on = !self.shipcheck.on;
+                }
+            }
             // the star telescope under the feet, or up to 3 m under a flyer's, looked through (off-screen films:
             // `say:/place star telescope` first)
             // the look turned to the nearest block of that name in the ship one is in, for films: `aboard:sleeping pod`, then `R`
@@ -1534,17 +1540,14 @@ impl App {
             "getout" => self.get_out(),
             // at a ship's helm (ADR 0608): the map key shows where it can fly (`globe_ui`), and a number picks a body without it; the number
             // again flies by hand
-            // (a copilot has the picture of the ship there: `shipcheck`)
-            "R" if self.is_mate() => self.shipcheck.on = !self.shipcheck.on,
             "L" | "R" if self.helm.is_some() => {}
-            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.is_mate() => {}
             // (flown by hand they pick what the computer holds, `attitude`)
-            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.steers() => {
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.steers() && self.flies() => {
                 if let Some(h) = engine::attitude::HOLDS.get(a.parse::<usize>().unwrap() - 1) {
                     self.link.send(ToServer::Steer(Some(*h)));
                 }
             }
-            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.goes_places() => {
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.goes_places() && self.flies() => {
                 let to = a.parse::<u16>().unwrap() - 1;
                 if (to as usize) < self.world.bodies.len() {
                     let again = self.helm.unwrap().to.is_some_and(|t| engine::ship::Goal::of(t).body() == Some(to));

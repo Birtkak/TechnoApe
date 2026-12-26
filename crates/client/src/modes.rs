@@ -19,8 +19,8 @@ enum Craft {
     Ship { beside: bool, high: bool },
     /// The same, turned by the pilot.
     ShipByHand,
-    /// In the copilot's seat of either.
-    Copilot,
+    /// In the copilot's seat of either (`up`: off the ground, where the ship's picture comes when asked for).
+    Copilot { up: bool },
     /// An airship at its wheel (`turns`: something turns its propellers, so the walk keys push it).
     Airship { turns: bool },
     /// A rover, and one that dives.
@@ -40,7 +40,7 @@ enum Craft {
 /// Who flies the ship at whose helm `h` is; None where its keys are not these: on the pad, docked, on its way or landing by itself.
 fn flown(h: &engine::ship::Helm) -> Option<Craft> {
     if h.mate {
-        return Some(Craft::Copilot);
+        return Some(Craft::Copilot { up: !crate::shipcheck::stands(h) });
     }
     if let Some(b) = &h.bag {
         return Some(Craft::Airship { turns: b.turned > 0 });
@@ -91,7 +91,8 @@ fn told(on: &On) -> Vec<Row> {
             if turns { "{forward} {back}: push  {left} {right}: turn" } else { "The wind takes it along" },
             "{down}: get out",
         ]),
-        Some(Craft::Copilot) => row("You are the copilot".into(), hud::CYAN, &["{person}: inside or outside", "{place}: engines and damage", "{map}: map", "{down}: get out"]),
+        Some(Craft::Copilot { up: true }) => row("You are the copilot".into(), hud::CYAN, &["{person}: inside or outside", "{place}: engines and damage", "{map}: map", "{down}: get out"]),
+        Some(Craft::Copilot { up: false }) => row("You are the copilot".into(), hud::CYAN, &["{person}: inside or outside", "{map}: map", "{down}: get out"]),
         Some(Craft::Rover) => row("You drive".into(), hud::CYAN, &["{forward} {left} {back} {right}: drive", "{jump}: brake", "{dig}: lamps", "{down}: get out"]),
         Some(Craft::Diver) => row("You steer".into(), hud::CYAN, &["{forward} {left} {back} {right}: swim", "{jump}: up  {sprint}: down", "{dig}: lamps, or take", "{down}: get out"]),
         Some(Craft::Beside) => row("You ride along".into(), hud::CYAN, &["{down}: get out"]),
