@@ -199,7 +199,7 @@ fn arrived(p: &mut Paint, world: &str, line: &str, outside: &[Check], t: f32) {
     let x = ((p.w - w) / 2.0).max(CARDS.min(p.w - w - 8.0)).round();
     p.rect(x, y, w, h, [0.03, 0.04, 0.06, 0.72 * a], 0);
     y += 8.0;
-    p.text(x + 12.0, y, "OUTSIDE", c(AMBER));
+    p.text(x + 12.0, y, &format!("ON {}", world.to_uppercase()), c(AMBER));
     y += LINE + 4.0;
     for (r, says) in &rows {
         p.text(x + 12.0, y, &r.name, c(WHITE));
