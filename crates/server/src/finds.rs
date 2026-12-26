@@ -104,8 +104,9 @@ impl Server {
 
     /// Whether a find may come to client `c`: on foot or in a rover on some ground, with the page of the journal that says it can use one.
     fn may_find(&self, c: &Client) -> bool {
+        let knows = |page: &str| knows(c, page);
         let up = |b: usize| (c.phys.pos - self.world.bodies[b].centre).length() - self.world.bodies[b].radius;
-        !c.spectator && c.vitals.dead.is_none() && c.aboard.is_none() && !c.aired && self.page_done(&FINDS.after) && self.ground_of(c).is_some_and(|b| up(b) < 1500.0)
+        !c.spectator && c.vitals.dead.is_none() && c.aboard.is_none() && !c.aired && knows(&FINDS.after) && self.ground_of(c).is_some_and(|b| up(b) < 1500.0)
     }
 
     /// Waits for the next, and looks for its place once it is due.
@@ -244,7 +245,7 @@ impl Server {
     /// The ore of a vein on body `b`: at home one of the newest the players there know, elsewhere one that world has.
     fn vein_ore(&self, b: usize, u: f64) -> Option<u16> {
         let list: Vec<u16> = if b == 0 {
-            let known = |page: &str| self.page_done(page);
+            let known = |page: &str| self.clients.iter().any(|c| knows(c, page));
             let all: Vec<u16> = FINDS.vein.iter().filter(|v| known(&v.after)).map(|v| BLOCKS.id(&v.ore)).collect();
             // (`/find` before any: the first)
             if all.is_empty() { vec![BLOCKS.id(&FINDS.vein[0].ore)] } else { all[all.len().saturating_sub(FINDS.newest)..].to_vec() }
@@ -405,6 +406,11 @@ impl Server {
         self.finds.file.wait = Some(secs);
         self.finds.tries = 0;
     }
+}
+
+fn knows(c: &Client, page: &str) -> bool {
+    use engine::journal::{State, JOURNAL};
+    JOURNAL.index(page).is_some_and(|k| c.journal.get(k) == Some(&State::Known))
 }
 
 /// What a vein of `ore` is called in a card: its metal, as the prospecting tools name it.
