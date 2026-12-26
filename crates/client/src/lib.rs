@@ -1376,6 +1376,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         search_on: false,
         inv_lit: None,
         heart_from: None,
+        fetching: None,
         lack: Vec::new(),
         bucket_water: 0,
         // `wind=<m/s>`: an east wind to film by on a world with no air (flat=1); a world with air sends its own
