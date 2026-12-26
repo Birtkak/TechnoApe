@@ -739,7 +739,7 @@ fn water_look(i: WOut) -> vec4f {
     let below = s.below;
     let calm = s.calm;
     let p = s.p;
-    let cosv = max(dot(n, v), 0.0);
+    let cosv = clamp(dot(n, v), 0.0, 1.0);
     let fres = 0.04 + 0.96 * pow(1.0 - cosv, 5.0); // a sheen even looking straight down: the surface shows
     // the water's own light, scattered back from inside it (a little of it under a roof too: black, it read as a hole)
     let inside = WATER_FOG * (l.l * 0.8 + ambient(day) * 2.0) + vec3f(0.012, 0.03, 0.035) * (1.0 - open);
@@ -963,7 +963,7 @@ fn tinted(i: WOut, foot: f32, n: vec3f, l: Light) -> vec4f {
     if (dot(n0, v) < 0.0) { n0 = -n0; }
     let t = floor(g.water.x * WATER_STEPS) / WATER_STEPS;
     let calm = 1.0 - smoothstep(0.04, 0.4, foot);
-    let cosv = max(dot(n, v), 0.0);
+    let cosv = clamp(dot(n, v), 0.0, 1.0);
     // (a refractive index of about 1.47 gives 3.6 % straight on; 6 % for a glossier slick)
     let fres = 0.06 + 0.94 * pow(1.0 - cosv, 5.0);
     var r = reflect(-v, n);
@@ -1004,7 +1004,7 @@ fn water_old_n(i: WOut) -> vec3f {
 fn water_old(i: WOut, n: vec3f, l: Light, open: f32) -> vec4f {
     let v = normalize(-i.rel);
     let speed = length(i.flow.xyz);
-    let facing = max(dot(n, v), 0.0);
+    let facing = clamp(dot(n, v), 0.0, 1.0); // (past 1 by rounding, a power of what is left is no number)
     let fres = 0.08 + 0.92 * pow(1.0 - facing, 5.0);
     var col = vec3f(0.06, 0.24, 0.36) * (l.l + ambient(l.day) + 0.1 * l.day);
     // the sky in it, and the sun's glint where the sun reaches
