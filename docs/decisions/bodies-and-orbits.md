@@ -1150,7 +1150,7 @@ The developer's call (2026-12-23), of the proposals for flight: the ship check, 
 - Forward a ship pushes with all its engines have left. Braking and sliding by hand it only leans, 8 m/s2, and turns at 0.45 rad/s. The `side thruster` (ids 3450 to 3453, 100 kN, 120 kg, on
   the ship's own propellant and at no cost of its own) adds its push to the way it points, and turns the ship faster. With more than 40 m/s to shed, and whenever it lands
   itself, a ship swings its engines round and brakes with all of them, as before.
-- On the pad the checklist says "Balance" and "Reach", never no go, and a drawing shows the weight and an arrow for every engine (`client::shipcheck`).
+- On the pad the checklist says "Balance" and "Reach", never no go, and a picture shows the weight (`client::shipcheck`; amended by [draft] above).
 - Match speed (`ToServer::Match`, `ship::Beside`): the server finds what the pilot looks at, within 3 km and 0.15 rad of the middle of the view or anywhere on a big one near by, and the computer
   holds that thing's velocity; nothing there: it stands still over the ground, which takes propellant. A new push on the stick, a trip or an empty seat ends it. Not saved.
 - The landing view (`engine::landing`, `client::landing`): under 300 m, the columns under the ship from above, even when they differ by 2 layers at most. The client looks at them itself,

@@ -67,6 +67,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The minimap (ADR 0598): the blocks round you at the top left, north up, you in the middle, with your waypoints and the other players. Settings, Accessibility, "Minimap" turns it off.
 - The map's Factory view (ADR 0592): P opens the map on it (P, M or Esc closes; its key along the top and Tab reach it too). At the right: how many machines
   of the planet work, which stand still and why, and what is made and used a minute; on the globe a red square on each that stands still.
+  On top stands what to mend first: a red row that "holds up 34" is a drill, a machine or a generator that 34 others wait for, straight or further down the
+  line. An orange row only waits for a red one: mend that and it goes on by itself.
   Click a row to see its nearest machine on the map and have it marked in the world until you are there. Another planet's factory:
   its row in the list. The wheel goes through a list; click an item for its graph over 10 minutes, 1 hour or 10 hours, how much was ever made of it, and
   which machines wait for it; and which machines make it and use it, how much each kind: click one to find the nearest. "Too few make it: build more"
@@ -92,7 +94,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   console with power, and from anywhere once a relay satellite is over the drone's world.
 - The player drone ([draft], Venus): place a `player drone` at a base on any world, within 32 m of a robot station. Open the map's Land view
   at a drone console with power, or anywhere once a relay satellite is over that world, pick the drone and click **Take control**; beside
-  its pad, right click. You mine, build, craft and work machines there as on foot, with slots of its own; its first slot holds its arm, a
+  its pad, right click. You mine, build, craft and work machines there as on foot, with slots of its own (it wears a pack, no clothes or armour); its first slot holds its arm, a
   steel pick, axe and shovel in one that never wears out. The walk keys fly, jump and crouch climb and sink, sprint is fast (6 and 12 m/s).
   It stays within 32 m of the robot stations linked to its pad. Its lamp goes on by itself at night and under a
   roof. X leaves it: it hangs there and keeps what it carries. Your body waits,
