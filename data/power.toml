@@ -467,6 +467,19 @@ kind = "use"
 watts = 30.0
 does = "carry"
 
+# The belt tunnel's two ends, each a conveyor's motor: they touch under the ground, so the line's power goes through.
+[[machine]]
+block = "belt tunnel"
+kind = "use"
+watts = 10.0
+does = "carry"
+
+[[machine]]
+block = "belt tunnel out"
+kind = "use"
+watts = 10.0
+does = "carry"
+
 # Luna's industry ([draft], taste defaults). The regolith harvester: 8 kW while it has dust to strip and room for it. The helium
 # extractor: 15 kW, its heat the share of the way to its 1200 C it gets.
 [[machine]]

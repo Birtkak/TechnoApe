@@ -154,7 +154,7 @@ const LOGS: &[&str] = &["log", "oak log", "birch log", "pine log", "willow log"]
 
 fn raw(item: &str) -> Option<Raw> {
     Some(match item {
-        "flint" | "twig" | "loose stone" | "plant fibre" | "berries" => Raw::Thing,
+        "shells" | "flint" | "twig" | "loose stone" | "plant fibre" | "berries" => Raw::Thing,
         "log" => Raw::Dug(LOGS),
         "clay" => Raw::Dug(&["clay"]),
         "sand" => Raw::Dug(&["sand"]),
@@ -1120,7 +1120,7 @@ impl Run {
         let mined = |w: &&Work| ["malachite", "cassiterite", "galena"].iter().any(|o| w.name.ends_with(&format!("from {o}")));
         let works = || RECIPES.works.iter().filter(|w| w.out.0 == id && w.machine.is_none_or(|m| MACHINES.contains(&name(m))));
         // (more than two copper ingots are worth the walk to the malachite: one a rubble, not nine gravel each)
-        let work = works().find(|w| mined(w) && (item != "copper ingot" || short > 2)).or_else(|| works().next());
+        let work = works().find(|w| mined(w) && (item != "copper ingot" || short > 2) || w.name == "glass with shells").or_else(|| works().next());
         let grid = RECIPES.making(id);
         let mut parts: Vec<(String, u32)> = Vec::new();
         let mut add = |i: u16, n: u32| {

@@ -257,3 +257,62 @@ fn cost_of_two_thousand_funnels() {
         }
     }
 }
+
+/// A belt tunnel under a wall takes a line and its power through: a wire at the start alone, and all the logs come out of the far end, some of them
+/// saved and loaded under the ground; dug up at the far end, they wait, and go on once it has another. The way in dug up spills what it holds.
+#[test]
+fn a_belt_tunnel_goes_under_a_wall() {
+    let (mut s, _l) = server_with(0);
+    let mut put = vec![(0, 0, 0, "chest"), (1, 0, 1, "funnel 2"), (1, 0, 0, "conveyor"), (2, 0, 0, "belt tunnel"), (8, 0, 0, "belt tunnel out"), (9, 0, 0, "conveyor"), (9, 0, 1, "funnel in"), (10, 0, 0, "chest")];
+    put.extend((3..8).map(|i| (i, 0, 0, "stone")));
+    let at = stand(&mut s, (1, 1, 0), &put);
+    let on = |s: &Server| [1, 2, 8, 9].map(|i| s.world.turning.contains_key(&at(i, 0, 0)));
+    fill(&mut s, at(0, 0, 0), &[("log", 60)]);
+    wait(&mut s, 3.0);
+    assert_eq!(on(&s), [true; 4], "the power goes through");
+    let under = |s: &Server| s.world.belts.cells.get(&at(2, 0, 0)).map_or(0, |c| c.iter().map(Vec::len).sum::<usize>());
+    assert!(under(&s) >= 6, "{}", under(&s));
+    let n = under(&s);
+    let mut s = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(under(&s), n);
+    let set = |s: &mut Server, i: i32, m: u16| {
+        s.world.set_block(at(i, 0, 0), m);
+        s.note_chutes(&[(at(i, 0, 0), m)]);
+        s.note_power(&[(at(i, 0, 0), m)]);
+    };
+    let why = |s: &Server| s.stands_still(at(2, 0, 0)).map(|w| w.0);
+    assert_eq!(why(&s), None);
+    set(&mut s, 8, AIR);
+    wait(&mut s, 5.0);
+    assert_eq!(why(&s), Some(engine::factory::Why::NoEnd));
+    let (held, there) = (under(&s), has(&s, at(10, 0, 0), "log"));
+    assert!(held > 0 && there < 60);
+    wait(&mut s, 3.0);
+    assert_eq!((under(&s), has(&s, at(10, 0, 0), "log")), (held, there), "nothing goes nowhere");
+    set(&mut s, 8, BLOCKS.id("belt tunnel out"));
+    wait(&mut s, 25.0);
+    assert_eq!((has(&s, at(0, 0, 0), "log"), has(&s, at(10, 0, 0), "log")), (0, 60));
+    // a funnel and a chest before the way in get nothing of it; turned away and back, the ends part and join
+    for (i, m) in [(3, "funnel in"), (4, "chest")] {
+        set(&mut s, i, BLOCKS.id(m));
+    }
+    fill(&mut s, at(0, 0, 0), &[("log", 40)]);
+    wait(&mut s, 15.0);
+    assert_eq!((has(&s, at(4, 0, 0), "log"), has(&s, at(10, 0, 0), "log")), (0, 100));
+    set(&mut s, 8, BLOCKS.id("belt tunnel out 1"));
+    wait(&mut s, 2.0);
+    assert_eq!(on(&s)[2..], [false; 2]);
+    set(&mut s, 8, BLOCKS.id("belt tunnel out"));
+    wait(&mut s, 2.0);
+    assert_eq!(on(&s), [true; 4]);
+    // the way in is taken up with things under the ground
+    fill(&mut s, at(0, 0, 0), &[("log", 64)]);
+    wait(&mut s, 2.5);
+    let held = under(&s) as u32;
+    let loose = |s: &Server| s.world.rigid.list.iter().filter_map(|r| r.loose.as_ref()).map(|l| l.stack.n as u32).sum::<u32>();
+    let was = loose(&s);
+    assert!(held >= 6, "{held}");
+    set(&mut s, 2, AIR);
+    s.tick();
+    assert_eq!(loose(&s) - was, held);
+}
