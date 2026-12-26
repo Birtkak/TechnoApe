@@ -640,8 +640,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   steel plates, glass, copper wire, a steel ingot): placed, the place button on it says on a card the pull there, the planet's mean and the difference in mm/s2 (dense ore
   under it reads more, soil and caves less) and which way the ground pulls most; move it and read again. The `balloon` (no recipe since 2026-12-24: an airship does the same; `/give balloon`):
   placed, the place button on it with a `hydrogen tank` in hand fills it (the tank comes back empty) and you stand in its basket; it climbs to where the air holds it (about
-  1 km up, under the 1,500 m where breath ends) and drifts with the wind; back vents hydrogen to come down, forward lets its 10 kg of ballast go to climb; its box says height, pressure and temperature every
-  5 s; jump gets out (aloft, you fall); down and empty of you it packs into its block. Check: `cargo test -p engine --lib -- gravimeter a_cart_falls balloon`,
+  1 km up, under the 1,500 m where breath ends) and drifts with the wind; back vents hydrogen to come down, forward lets its 10 kg of ballast go to climb; you are told when half the ballast and
+  all of it is gone; jump gets out (aloft, you fall); down and empty of you it packs into its block. Check: `cargo test -p engine --lib -- gravimeter a_cart_falls balloon`,
   `cargo test -p server --lib -- a_gravimeter_tells a_balloon_climbs`; off-screen (`planet=6144 seed=7`) the balloon
   `acts="2:say:/give balloon,3:say:/give hydrogen tank,3.5:yaw:180,4:1,5:pitch:-65,6:R,6.2:r,8:2,9:R,9.2:r"`, the gravimeter `acts="1:say:/playmode creative,2:say:/give gravimeter,3:1,4:pitch:-35,5:R,5.2:r,7:R,7.2:r"`.
 - To the first circuit (ADR 0402): `lead ingot` from 4 lead pebbles, galena rubble or crushed galena in a crucible; a lead and a tin ingot there make 2 `solder`. The `dynamo`

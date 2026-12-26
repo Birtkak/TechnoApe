@@ -579,7 +579,7 @@ impl ToClient {
     pub fn told(&self) -> Option<String> {
         match self {
             ToClient::Chat(t) => Some(t.clone()),
-            ToClient::Notice(n) => Some(n.line()),
+            ToClient::Notice(n) => (!n.is_over()).then(|| n.line()),
             _ => None,
         }
     }
