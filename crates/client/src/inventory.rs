@@ -37,6 +37,44 @@ pub(crate) fn gained(was: &[Option<Stack>], now: &[Option<Stack>]) -> u32 {
     n.values().filter(|v| **v > 0).sum::<i64>() as u32
 }
 
+/// The items one may have of block `m`, the likest first: what it was built of, itself, what it drops.
+fn had_as(m: u16) -> [u16; 3] {
+    [engine::robots::made_of(engine::robots::planned(m)), m, BLOCKS.get(m).and_then(|d| d.drops).unwrap_or(m)]
+}
+
+/// Pick block in survival: the hotbar slot to hold for the first of `like` the slots have, and the pack's slot and count to bring there first;
+/// into the slot in hand when it is empty, else the first empty one, else in exchange for what is in hand.
+pub(crate) fn picked(inv: &[Slot], hand: usize, like: &[u16]) -> Option<(usize, Option<(usize, u16)>)> {
+    let of = |k: &usize, i: u16| inv.get(*k).copied().flatten().is_some_and(|s| s.item == i);
+    like.iter().find_map(|&i| {
+        if let Some(k) = std::iter::once(hand).chain(0..items::HOTBAR).find(|k| of(k, i)) {
+            return Some((k, None));
+        }
+        let from = (items::ROWS_AT..items::open(inv)).find(|k| of(k, i))?;
+        let to = std::iter::once(hand).chain(0..items::HOTBAR).find(|&k| inv[k].is_none()).unwrap_or(hand);
+        Some((to, Some((from, inv[from]?.n))))
+    })
+}
+
+#[test]
+fn pick_block_takes_from_the_hotbar_then_the_pack() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let mut s: Vec<Slot> = vec![None; items::SLOTS];
+    s[4] = Some(Stack::new(id("planks"), 3));
+    s[items::ROWS_AT + 2] = Some(Stack::new(id("stone"), 9));
+    assert_eq!(picked(&s, 0, &[id("planks")]), Some((4, None)));
+    assert_eq!(picked(&s, 0, &[id("stone")]), Some((0, Some((items::ROWS_AT + 2, 9)))), "into the empty hand");
+    assert_eq!(picked(&s, 4, &[id("stone")]), Some((0, Some((items::ROWS_AT + 2, 9)))), "into an empty slot, what is in hand kept");
+    (0..items::HOTBAR).for_each(|k| s[k] = Some(Stack::new(id("planks"), 1)));
+    assert_eq!(picked(&s, 4, &[id("stone")]), Some((4, Some((items::ROWS_AT + 2, 9)))), "in exchange");
+    assert_eq!(picked(&s, 4, &[id("flint"), id("stone")]).unwrap().0, 4, "the next of what it is like");
+    assert_eq!(picked(&s, 4, &[id("flint")]), None);
+    // a block turned another way is had as the one it was built of
+    let turned = (0..4096).filter_map(|m| BLOCKS.get(m)).find(|d| d.turn != 0 && engine::robots::made_of(d.id) != d.id && ITEMS.known(engine::robots::made_of(d.id))).expect("a turned block");
+    s[items::ROWS_AT] = Some(Stack::new(engine::robots::made_of(turned.id), 1));
+    assert_eq!(picked(&s, 4, &had_as(turned.id)), Some((4, Some((items::ROWS_AT, 1)))));
+}
+
 /// The moves (from, to, how many) that fill the hotbar's slots used up between `was` and `now` with the next stack of the same out of
 /// the pack's rows: the last block put down, the last bite eaten, a tool broken (what its last use leaves goes back in its place).
 /// A stack only moved about, all of it still held, fills nothing.
@@ -176,6 +214,8 @@ const WIN_H: f32 = 640.0;
 const CARD_PX: f32 = hud::SMALL;
 /// The Sort button's name.
 const SORT: &str = "Sort";
+/// The button that puts the pack's rows away into the chests round about.
+const STASH: &str = "Stack nearby";
 /// Two clicks on a slot this close (s) are a double-click.
 pub(crate) const DOUBLE_S: f32 = 0.35;
 /// The hotbar's keys, slot 1 to 9: over a slot of the inventory's screen one swaps it with that hotbar slot.
@@ -405,6 +445,8 @@ pub(crate) struct Layout {
     pub heat: [f32; 4],
     /// The Sort button at the right end of the pack's heading (the developer, 2026-11-30); none in creative.
     pub sort: [f32; 4],
+    /// "Stack nearby", left of Sort, in the inventory alone (`App::stash`).
+    pub stash: [f32; 4],
     /// A chest's Sort, left of its Stack (bugs/2026-11-30_20-24-43).
     pub chest_sort: [f32; 4],
     /// A chest's Stack button at the right end of its heading: the pack's items it holds moved in (2026-11-30).
@@ -639,6 +681,10 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
         if open > items::ROWS_AT {
             let w = SORT.len() as f32 * hud::ADV * CARD_PX + 16.0;
             l.sort = [l.rows[0] + l.rows[2] - w, l.rows[1] - HEAD, w, 20.0];
+            if screen == Screen::Inventory {
+                let w = STASH.len() as f32 * hud::ADV * CARD_PX + 16.0;
+                l.stash = [l.sort[0] - 8.0 - w, l.sort[1], w, 20.0];
+            }
         }
     }
     // the item list (JEI's ingredient list): the title with the pages' arrows at its right, the items, the search
@@ -977,7 +1023,8 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             let mut own: Vec<[f32; 4]> = if creative || chest { vec![] } else if cutter { [l.cut_view, l.cut_name].into_iter().chain(l.cut_rows.iter().copied()).chain(l.cut_btns.iter().copied()).collect() } else { vec![if furnace { l.heat } else { l.out }] };
             // the Sort button on the pack's heading, a chest's Stack on its own (2026-11-30)
             assert_eq!((l.sort[2] > 0.0, l.stack[2] > 0.0), (!creative && open > items::ROWS_AT, chest), "{at}: Sort and Stack");
-            own.extend([l.sort, l.stack].into_iter().filter(|b| b[2] > 0.0));
+            assert_eq!(l.stash[2] > 0.0, matches!(screen, Screen::Inventory) && open > items::ROWS_AT, "{at}: Stack nearby");
+            own.extend([l.sort, l.stack, l.stash].into_iter().filter(|b| b[2] > 0.0));
             for (k, b) in own.iter().enumerate() {
                 assert!(within(l.panel, *b), "{at}: box {k} {b:?} out of the panel");
                 assert!(own[..k].iter().all(|o| !over(*o, *b)) && l.spots.iter().all(|s| !over(s.2, *b)), "{at}: box {k} over another");
@@ -2152,6 +2199,15 @@ impl App {
         }
     }
 
+    /// The pack's rows put away into the chests round about that hold the same: the server's to do, with a card of what went.
+    pub(crate) fn stash(&mut self) {
+        if self.lifted.is_none() && self.inv_drag.is_none() {
+            self.audio.play("ui.put", None, 1.0, 1.0, false);
+            self.window_moved = true;
+            self.link.send(ToServer::Stash);
+        }
+    }
+
     /// A hotbar key over a slot (the developer, 2026-11-30): the slot under the pointer and hotbar slot `k` swap
     /// (one empty: the other's stack moves over; the same item: as much as fits goes onto the hotbar's). Not
     /// with a stack lifted, nor over creative's grid or under the recipe window.
@@ -2423,7 +2479,7 @@ impl App {
             let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(l.plan_by.into_iter().take(2).filter(|_| v.plan.is_some())).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills).chain(pins);
             return parts.chain(docks).filter(|b| b[2] > 0.0).find(|b| inside(*b, p));
         }
-        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stack, l.chest_sort]).chain(l.tabs.iter().copied());
+        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stash, l.stack, l.chest_sort]).chain(l.tabs.iter().copied());
         parts.filter(|b| b[2] > 0.0).find(|b| inside(*b, p))
     }
 
@@ -2642,6 +2698,9 @@ impl App {
             if inside(l.sort, p) && self.lifted.is_none() {
                 self.audio.play("ui.tick", None, 1.0, 1.0, false);
                 return self.sort_pack();
+            }
+            if inside(l.stash, p) && self.lifted.is_none() {
+                return self.stash();
             }
             if inside(l.stack, p) && self.lifted.is_none() {
                 return self.quick_stack();
@@ -2883,6 +2942,16 @@ impl App {
         }
     }
 
+    /// Survival's pick of block `m`: what one has of it is taken in hand, off the hotbar or out of the pack. False: one has none.
+    pub(crate) fn pick_own(&mut self, m: u16) -> bool {
+        let Some((k, from)) = picked(&self.inv, self.slot, &had_as(m)) else { return false };
+        if let Some((from, n)) = from {
+            self.send_items((Holder::Ape, from as u16), (Holder::Ape, k as u16), n);
+        }
+        self.slot = k;
+        true
+    }
+
     /// Creative's middle click on a block in the world (ADR 0075): the hotbar slot that holds it is taken,
     /// else a stack of it goes into the slot in hand.
     pub(crate) fn pick_block(&mut self) {
@@ -3018,6 +3087,9 @@ impl App {
             rule_icon(p, l.hot[0], l.hot[1], HOTBAR, "", l.hot[0] + l.hot[2]);
             if l.sort[2] > 0.0 {
                 button(p, l.sort, SORT, false, [1.0; 4], pointer);
+            }
+            if l.stash[2] > 0.0 {
+                button(p, l.stash, STASH, false, [1.0; 4], pointer);
             }
             if l.own[2] > 0.0 {
                 p.rect(l.own[0], l.own[1], l.own[2], l.own[3], INSET, 0);

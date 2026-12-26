@@ -703,6 +703,11 @@ impl App {
                 return busy;
             }
         };
+        // (one's own first, out of the pack too; Shift is always the ghost)
+        if !self.creative && !self.shift && self.pick_own(m) {
+            (self.blue.hand, self.blue.select) = (None, None);
+            return true;
+        }
         if !robots::holds(robots::planned(m)) {
             return true;
         }
