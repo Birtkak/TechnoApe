@@ -1532,6 +1532,8 @@ impl App {
             "getout" => self.get_out(),
             // at a ship's helm (ADR 0608): the map key shows where it can fly (`globe_ui`), and a number picks a body without it; the number
             // again flies by hand
+            // (on its way between two worlds the ship flies itself: the place button goes to a drone at a base, `drone`)
+            "R" if self.helm.is_some() && self.crosses() && self.drone_waits() => self.link.send(ToServer::Drone(engine::drone::Order::Call)),
             "L" | "R" if self.helm.is_some() => {}
             // (flown by hand they pick what the computer holds, `attitude`)
             "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.steers() => {
@@ -4295,6 +4297,10 @@ impl App {
                 let mut text = self.told.line(self.start.elapsed().as_secs_f64(), &b.name, at, season, felt);
                 text.extend(friend);
                 label_y = hud::compass(&mut paint, heading, &marks, &text) + 10.0;
+                // (at a drone on the ground while the ship flies, the way across stands under the compass, and what ails the ship under that)
+                if self.crosses() && (self.drone.is_some() || self.avatar.is_some()) {
+                    label_y = label_y.max(self.trip_foot().1).max(ails.map_or(0.0, |a: [f32; 4]| a[3] + 10.0));
+                }
                 // the ground's name beside it (its biome, else its kind of ground or province), looked up only when
                 // the column under the feet changes, faded in over 0.4 s when the name does, and out again after `nav::NEW_S`
                 let blk = wd.block_at(self.view_at());

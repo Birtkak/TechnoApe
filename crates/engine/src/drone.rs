@@ -40,8 +40,10 @@ pub enum Order {
     /// The console left; the drone hangs where it is.
     Leave,
     /// From the map: the view of the drone that is this `ship::Place` there, by a console close by or a relay satellite; a player drone is worked
-    /// through (`avatar`). Last variant.
+    /// through (`avatar`).
     Look(u64),
+    /// Any drone, for one aboard a ship on its way between two worlds (`server::remote`): the one had last, else the nearest thing to it. Last variant.
+    Call,
 }
 
 /// What the server tells a pilot.

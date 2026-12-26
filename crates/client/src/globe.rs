@@ -768,7 +768,7 @@ pub struct State {
     pub clicked: Option<((f32, f32), std::time::Instant)>,
     /// What the server's prospecting drills found (ADR 0475), and the only ore shown (`ore`; None: all).
     pub findings: Vec<Finding>,
-    /// A drone console was in reach as the map opened.
+    /// A drone console was in reach as the map opened, or the radio of a ship on its way.
     pub(crate) console: bool,
     /// The ships, the station and the camera drones as the server last told them (ADR 0608, `ToClient::Places`).
     pub places: Vec<engine::ship::Place>,

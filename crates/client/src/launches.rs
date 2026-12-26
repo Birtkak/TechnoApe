@@ -202,7 +202,7 @@ impl App {
         let at = self.launches.choosing.or(if let Some(Pick::Gantry(b)) = self.globe.picked { Some(b) } else { None });
         let want = open.then_some(at);
         if map && !self.launches.looked {
-            self.globe.console = self.avatar.as_ref().is_some_and(|a| a.console) || !engine::drone::consoles(&self.world, self.me.pos).is_empty();
+            self.globe.console = self.crosses() || self.avatar.as_ref().is_some_and(|a| a.console) || !engine::drone::consoles(&self.world, self.me.pos).is_empty();
         }
         let l = &mut self.launches;
         if map && !open && !l.looked {

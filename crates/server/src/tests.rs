@@ -81,6 +81,7 @@ mod crucible;
 mod meteorites;
 mod space;
 mod avatars;
+mod remote;
 mod drones;
 mod rovers;
 mod robots;

@@ -542,7 +542,7 @@ impl App {
 
     /// A key in the world, before the bindings: Ctrl's letters, and those that turn what is in hand. True when it was one.
     pub(crate) fn print_key(&mut self, code: KeyCode, letter: Option<char>) -> bool {
-        if self.run != "play" || self.menu.is_some() || self.texting() || !self.spawned || self.drone.is_some() || self.helm.is_some() || self.rover_in().is_some() || self.photo.is_some() {
+        if self.run != "play" || self.menu.is_some() || self.texting() || !self.spawned || self.helm.is_some() || self.rover_in().is_some() || self.photo.is_some() {
             return false;
         }
         use crate::settings::Act;
@@ -764,9 +764,9 @@ impl App {
         // (a belt tunnel's end finds the other one planned, too)
         if engine::belt::tunnel(m).is_some() {
             let at = |c: Block| self.robots.laid_at(c).unwrap_or_else(|| self.world.block(c));
-            return robots::turned(engine::belt::lay_tunnel(&at, b, edit::look_turn(&self.world, b, self.me.fwd)), turn);
+            return robots::turned(engine::belt::lay_tunnel(&at, b, edit::look_turn(&self.world, b, self.print_fwd())), turn);
         }
-        robots::turned(robots::planned(edit::facing(&self.world, b, robots::made_of(m), self.me.fwd, None)), turn)
+        robots::turned(robots::planned(edit::facing(&self.world, b, robots::made_of(m), self.print_fwd(), None)), turn)
     }
 
     /// The block or ghost looked at, as a ghost in hand; false: the pick is another's (creative's own takes the block itself).
@@ -811,7 +811,17 @@ impl App {
 
     /// Nothing can be placed or dug now: dead, a spectator, at a console, a helm or a wheel, or in photo mode.
     pub(crate) fn hands_away(&self) -> bool {
-        self.dead.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.photo.is_some() || self.rover_in().is_some()
+        self.drone.is_some() || self.no_prints()
+    }
+
+    /// Nothing can be laid out now: as `hands_away`, but looking through a camera drone one still can.
+    fn no_prints(&self) -> bool {
+        self.dead.is_some() || self.spectator || self.helm.is_some() || self.photo.is_some() || self.rover_in().is_some()
+    }
+
+    /// The way the one who lays out looks, level: the player, or the camera drone they look through.
+    fn print_fwd(&self) -> DVec3 {
+        self.drone.as_ref().map_or(self.me.fwd, |v| v.flight.fwd)
     }
 
     /// The mirror's plane while it can be built with: neither it nor its panel stands before a pilot (the review).
@@ -822,7 +832,7 @@ impl App {
     /// Each frame: where the corners or the one in hand are, the ghost looked at, and the button held on ghosts.
     pub(crate) fn print_frame(&mut self, eye: DVec3, fwd: DVec3) {
         self.print_eye = (eye, fwd);
-        if self.hands_away() {
+        if self.no_prints() {
             (self.blue.hand, self.blue.select, self.blue.aimed, self.blue.fill, self.blue.sweep) = (None, None, None, None, None);
             return;
         }
@@ -847,7 +857,7 @@ impl App {
         } else if self.blue.hand.is_some() {
             self.print_look(now);
         }
-        self.blue.aimed = if self.blue.busy() || self.menu.is_some() { None } else { self.ghost_aimed(eye, fwd) };
+        self.blue.aimed = if self.blue.busy() || self.menu.is_some() || self.drone.is_some() { None } else { self.ghost_aimed(eye, fwd) };
         if self.menu.is_some() || self.texting() {
             (self.blue.fill, self.blue.sweep) = (None, None);
         }

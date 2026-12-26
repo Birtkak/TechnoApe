@@ -2229,7 +2229,7 @@ impl Server {
     }
 
     /// Player `id` told it has no helm any more, and out of its seat if it still sits there.
-    fn let_go_helm(&mut self, id: Option<u32>) {
+    pub(super) fn let_go_helm(&mut self, id: Option<u32>) {
         let Some(c) = id.and_then(|p| self.clients.iter_mut().find(|c| c.player.id == p)) else { return };
         if c.rides {
             (c.seat, c.rides) = (None, false);
@@ -3038,7 +3038,7 @@ impl Server {
             // (those in a small ship that stands on it are on the same way)
             self.hands(k).into_iter().for_each(|i| self.clients[i].link.send(word.clone()));
         }
-        let (Some(c), Some(b)) = (s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)), self.world.rigid.get(s.body)) else { return };
+        let (Some(c), Some(b)) = (s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p && c.drone.is_none())), self.world.rigid.get(s.body)) else { return };
         if !self.tick.is_multiple_of(TICK_HZ as u64 / 4) {
             return;
         }
