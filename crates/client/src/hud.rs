@@ -1067,7 +1067,7 @@ pub fn slider_parts(b: [f32; 4], label: &str) -> ([f32; 4], [f32; 4]) {
 /// The game's name: the title page draws it as the logo instead of plain text.
 pub const GAME_NAME: &str = "TechnoApe";
 
-/// The logo (`logo` below): the font's capitals `px` pixels a dot, the O a planet with a moon's orbit.
+/// The logo (`logo` below): the font's capitals `px` pixels a dot, the O a planet with a ring.
 pub fn logo(p: &mut Paint, x: f32, y: f32, px: f32) {
     let cells = font_cells(include_str!("../../../data/font.txt")).unwrap_or_else(|e| panic!("data/font.txt: {e}"));
     for (k, ch) in "TECHNOAPE".chars().enumerate() {
@@ -1096,8 +1096,8 @@ pub fn logo(p: &mut Paint, x: f32, y: f32, px: f32) {
     planet(p, x + 5.0 * 7.0 * px + 2.5 * px, y + 3.5 * px, 3.5 * px);
 }
 
-/// A planet of radius `r` at (x, y): a dark disc lit from the upper right, a tilted orbit through it whose
-/// back half it hides, and a moon on the near half.
+/// A planet of radius `r` at (x, y): a dark disc lit from the upper right, a tilted ring round it whose
+/// back half it hides.
 fn planet(p: &mut Paint, x: f32, y: f32, r: f32) {
     let s = (r / 8.0).max(1.0);
     let ring = |p: &mut Paint, front: bool| {
@@ -1128,8 +1128,6 @@ fn planet(p: &mut Paint, x: f32, y: f32, r: f32) {
         }
     }
     ring(p, true);
-    let (mx, my) = (x - r * 1.45, y + r * 0.85);
-    p.rect(mx - s * 1.5, my - s * 1.5, s * 3.0, s * 3.0, [0.96, 0.98, 1.0, 1.0], 0);
 }
 
 /// The menu (title and Esc): a shade fading from the left, the page title large with a readout, a numbered list; the
@@ -1603,10 +1601,11 @@ pub fn thing_ghost(world: &World, still: &engine::clutter::Still, b: engine::wor
 
 /// The twelve edges of cell `c` of rigid body `b` at its pose as the server last told it: the outline on a body's
 /// aimed block (bugs/2026-11-26_14-51-04).
-pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, c: IVec3, colour: [u8; 4]) -> Vec<GhostVert> {
+pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, at: (glam::DVec3, glam::DQuat), c: IVec3, colour: [u8; 4]) -> Vec<GhostVert> {
     let bi = world.nearest(b.pos);
     let centre = world.bodies[bi].centre;
-    let v = |k: IVec3| GhostVert { pos: (b.to_world((c + k).as_dvec3()) - centre).as_vec3().to_array(), body: crate::gpu::gpu_body(bi as u16) as u32, colour };
+    let com = b.shape.as_ref().map_or(glam::DVec3::ZERO, |s| s.com);
+    let v = |k: IVec3| GhostVert { pos: (at.0 + at.1 * ((c + k).as_dvec3() - com) - centre).as_vec3().to_array(), body: crate::gpu::gpu_body(bi as u16) as u32, colour };
     let mut out = Vec::new();
     for a in 0..3 {
         for k in 0..4 {
@@ -3580,7 +3579,7 @@ pub(crate) mod tests {
         let centre = w.bodies[0].centre + glam::DVec3::Y * (w.bodies[0].radius + 30.0);
         let id = rigid.spawn(IVec3::splat(2), vec![engine::blocks::BLOCKS.id("stone"); 8], centre, glam::DQuat::from_rotation_x(0.7), false);
         let b = rigid.get(id).unwrap();
-        let v = body_ghost(&w, b, IVec3::new(1, 0, 1), [255; 4]);
+        let v = body_ghost(&w, b, (b.pos, b.rot), IVec3::new(1, 0, 1), [255; 4]);
         assert_eq!(v.len(), 24);
         for e in v.chunks(2) {
             let d = glam::Vec3::from_array(e[0].pos).distance(glam::Vec3::from_array(e[1].pos));

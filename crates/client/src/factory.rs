@@ -208,6 +208,12 @@ pub(crate) fn who(s: &Stuck) -> String {
     if s.n == 1 { name.to_string() } else if s.machine == 0 { format!("{} {name}", s.n) } else { format!("{} x {name}", s.n) }
 }
 
+/// How many others a row holds up, in the words that fit in `room`; with none too: the reason itself says more.
+fn holds(s: &Stuck, room: f32) -> String {
+    let said = [format!("holds up {}", s.holds), format!("{} wait", s.holds)];
+    said.into_iter().filter(|_| s.holds > 0).find(|t| hud::text_width(t) <= room).unwrap_or_default()
+}
+
 /// A count a minute in few digits: 0.4, 12, 1.2k, 3.4M.
 pub(crate) fn count(v: f32) -> String {
     match v {
@@ -317,7 +323,9 @@ fn stuck_rows(p: &mut Paint, l: &Layout, o: &Overview, far: &dyn Fn(&Stuck) -> O
     for (k, r) in &l.stuck {
         let s = &o.stuck[*k];
         p.rect(r[0], r[1], r[2], r[3], if lit == Some(Key::Stuck(*k)) { [0.30, 0.17, 0.14, 1.0] } else { [0.17, 0.10, 0.10, 0.9] }, 0);
-        p.rect(r[0], r[1], 2.0, r[3], BAD, 0);
+        // (one that only waits on another row starts again by itself)
+        let ink = if s.held { USED } else { BAD };
+        p.rect(r[0], r[1], 2.0, r[3], ink, 0);
         slot(p, r);
         if s.machine != 0 {
             look(p, s.machine, r[0] + 3.0, r[1] + 3.0, 32.0);
@@ -327,7 +335,11 @@ fn stuck_rows(p: &mut Paint, l: &Layout, o: &Overview, far: &dyn Fn(&Stuck) -> O
         let away = far(s).map_or(String::new(), nav::far_text);
         let room = r[2] - 44.0 - hud::text_width(&away) - 16.0;
         p.text_px(r[0] + 44.0, r[1] + 2.0, &fit(&who(s), room, px), INK, px);
-        p.text_px(r[0] + 44.0, r[1] + 20.0, &fit(&why(s), r[2] - 48.0, px), BAD, px);
+        let (why, room) = (why(s), r[2] - 52.0);
+        let holds = holds(s, room - hud::text_width(&why) - 16.0);
+        let kept = if holds.is_empty() { room } else { room - hud::text_width(&holds) - 16.0 };
+        p.text_px(r[0] + 44.0, r[1] + 20.0, &fit(&why, kept, px), ink, px);
+        p.text_px(r[0] + r[2] - 8.0 - hud::text_width(&holds), r[1] + 20.0, &holds, INK, px);
         p.text_px(r[0] + r[2] - 8.0 - hud::text_width(&away), r[1] + 2.0, &away, DIM, px);
     }
 }
@@ -711,7 +723,7 @@ pub(crate) mod tests {
 
     fn stuck(machine: &str, why: Why, item: &str, n: u32) -> Stuck {
         let id = |s: &str| if s.is_empty() { 0 } else { ITEMS.named(s).unwrap() };
-        Stuck { machine: if machine.is_empty() { 0 } else { BLOCKS.id(machine) }, why, item: id(item), n, at: Block { body: 0, face: 0, pos: glam::IVec3::ZERO } }
+        Stuck { machine: if machine.is_empty() { 0 } else { BLOCKS.id(machine) }, why, item: id(item), n, at: Block { body: 0, face: 0, pos: glam::IVec3::ZERO }, holds: 0, held: false }
     }
 
     fn full() -> Overview {
@@ -724,7 +736,7 @@ pub(crate) mod tests {
             stuck: vec![
                 stuck("", Why::NoPower, "", 9),
                 stuck("industrial assembler", Why::NoInput, "silicon wafer", 4),
-                stuck("electric furnace", Why::Full, "iron ingot", 3),
+                Stuck { holds: 12_345, ..stuck("electric furnace", Why::Full, "iron ingot", 3) },
                 stuck("crusher", Why::NoShaft, "", 1),
                 stuck("mining drill", Why::Done, "", 1),
                 stuck("bloomery", Why::NoFuel, "", 1),
@@ -901,6 +913,9 @@ pub(crate) mod tests {
         assert_eq!(said[0], ("9 machines".into(), "no power".into()));
         assert_eq!(said[2], ("3 x electric furnace".into(), "full of iron ingot".into()));
         assert_eq!(said[3], ("crusher".into(), "no shaft or power".into()));
+        // (how many wait on it, as long as the reason stands whole beside it)
+        let on = |n: u32, room: f32| holds(&Stuck { holds: n, ..o.stuck[0].clone() }, room);
+        assert_eq!([on(34, 500.0), on(34, 100.0), on(34, 20.0), on(0, 500.0)], ["holds up 34", "34 wait", "", ""]);
         assert_eq!([0.0, 0.01, 0.42, 3.0, 12.4, 1234.0, 250_000.0, 3_400_000.0].map(count), ["-", "<0.1", "0.4", "3", "12", "1.2k", "250k", "3.4M"]);
         assert!(short(&Rate { item: 1, made: 10.0, used: 20.0 }) && !short(&Rate { item: 1, made: 0.0, used: 20.0 }), "ore dug by hand is not short");
     }

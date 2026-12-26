@@ -22,11 +22,35 @@ const LATE_S: u64 = 300;
 const MOMENTS: [(u64, &str); 7] = [(1_000, "1 000"), (10_000, "10 000"), (100_000, "100 000"), (1_000_000, "1 million"), (10_000_000, "10 million"), (100_000_000, "100 million"), (1_000_000_000, "1 billion")];
 
 /// The kind of machine that block `m` is, as the count has it.
-fn kind(m: u16) -> u16 {
+pub(super) fn kind(m: u16) -> u16 {
     RECIPES.furnace(m).map(|d| d.block).unwrap_or_else(|| BLOCKS.get(m).map_or(m, |d| d.upright()))
 }
 
-/// What the server keeps for the overview; of it only what was made over time is saved.
+/// What a machine made last, by kind of machine (another one may stand there now), and what it took for it ([draft], `causes`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Last {
+    machine: u16,
+    pub made: Vec<u16>,
+    pub used: Vec<u16>,
+    /// The fuel it burnt last; 0: none.
+    pub fuel: u16,
+}
+
+impl Last {
+    /// Its items as they are named now; false: nothing is left of it.
+    pub fn check(&mut self, now: impl Fn(u16) -> Option<u16>) -> bool {
+        for v in [&mut self.made, &mut self.used] {
+            *v = v.iter().filter_map(|i| now(*i)).collect();
+        }
+        self.fuel = now(self.fuel).unwrap_or(0);
+        !self.made.is_empty() || self.fuel != 0
+    }
+}
+
+/// `Last` of each machine, as it is saved.
+pub type LastFile = Vec<(PileKey, Last)>;
+
+/// What the server keeps for the overview; of it what was made over time and what each machine made last is saved.
 #[derive(Default)]
 pub(super) struct Factory {
     count: Count,
@@ -34,6 +58,8 @@ pub(super) struct Factory {
     done: HashMap<PileKey, u64>,
     /// By machine and item, the tick it last made and used it; 0: never.
     late: HashMap<(PileKey, u16), (u64, u64)>,
+    /// (a machine taken away stays in it until the world is loaded again: a few words each)
+    lasts: HashMap<PileKey, Last>,
     /// All ever made when the last bucket was full and somebody was there; None before the first, so a load tells nothing twice.
     all: Option<u64>,
 }
@@ -49,7 +75,51 @@ impl Factory {
         }
         if moved.iter().any(|m| m.1 > 0) {
             self.done.insert(at, now);
+            self.keep_last(at, kind, moved);
         }
+    }
+
+    /// Keeps what was made and used in a step that made something; fuel burnt in it too (`burnt`, told before) is none of that.
+    fn keep_last(&mut self, at: PileKey, machine: u16, moved: &[(u16, i64)]) {
+        let fuel = self.lasts.get(&at).filter(|l| l.machine == machine).map_or(0, |l| l.fuel);
+        let lit = fuel != 0 && moved.iter().any(|m| *m == (fuel, -1));
+        let ash = RECIPES.fuels.iter().find(|x| lit && x.item == fuel).and_then(|x| x.leaves);
+        let made = || moved.iter().filter(|m| m.1 > 0 && Some(m.0) != ash).map(|m| m.0);
+        let used = || moved.iter().filter(|m| m.1 < 0 && m.0 != fuel).map(|m| m.0);
+        if made().next().is_none() {
+            return;
+        }
+        // (mostly the same again)
+        if self.lasts.get(&at).is_none_or(|l| l.machine != machine || !l.made.iter().copied().eq(made()) || !l.used.iter().copied().eq(used())) {
+            let l = Last { machine, made: made().collect(), used: used().collect(), fuel };
+            self.lasts.insert(at, l);
+        }
+    }
+
+    /// The machine `m` at `at` burnt `fuel`.
+    pub fn burnt(&mut self, at: PileKey, m: u16, fuel: u16) {
+        let machine = kind(m);
+        let l = self.lasts.entry(at).or_default();
+        if l.machine != machine {
+            *l = Last { machine, ..Default::default() };
+        }
+        l.fuel = fuel;
+    }
+
+    /// What the machine `m` at `k` made last, if that one did.
+    pub fn last(&self, k: PileKey, m: u16) -> Option<&Last> {
+        self.lasts.get(&k).filter(|l| l.machine == kind(m))
+    }
+
+    /// What each machine made last, as it is saved: of those that `stands` says are there.
+    pub fn last_file(&self, stands: impl Fn(PileKey, u16) -> bool) -> LastFile {
+        let mut v: LastFile = self.lasts.iter().filter(|(k, l)| stands(**k, l.machine)).map(|(k, l)| (*k, l.clone())).collect();
+        v.sort_unstable_by_key(|l| l.0);
+        v
+    }
+
+    pub fn restore_last(&mut self, file: LastFile) {
+        self.lasts = file.into_iter().collect();
     }
 
     pub fn output(&mut self) -> &mut engine::output::Output {
@@ -162,28 +232,32 @@ impl Server {
         o.grid = power.is_some_and(|p| p.made.max(p.wants).max(p.capacity) >= 1.0);
         o.power = (item == Some(POWER)).then(|| power.cloned().unwrap_or_default());
         let mut spots: Vec<(f64, (Block, Why))> = Vec::new();
-        let mut stuck: HashMap<(Why, u16, u16), (Stuck, f64)> = HashMap::new();
+        let (mut stuck, mut rows): (HashMap<(Why, u16, u16), (usize, f64)>, _) = (HashMap::new(), causes::Rows::default());
         for &(at, does) in all.iter() {
             let Does::Waits(why, item) = does else {
                 o.working += 1;
+                rows.works(at, self.world.block(at));
                 continue;
             };
             let m = self.world.block(at);
             let machine = BLOCKS.get(m).map_or(m, |d| d.upright());
             let far = self.world.block_centre(at).distance(near);
             spots.push((far, (at, why)));
-            let s = stuck.entry((why, item, if why.shared() { 0 } else { machine })).or_insert((Stuck { machine, why, item, n: 0, at }, far));
-            s.0.n += 1;
-            if s.0.machine != machine {
-                s.0.machine = 0;
+            let s = stuck.entry((why, item, if why.shared() { 0 } else { machine })).or_insert_with(|| {
+                rows.rows.push(Stuck { machine, why, item, n: 0, at, holds: 0, held: false });
+                (rows.rows.len() - 1, far)
+            });
+            let row = &mut rows.rows[s.0];
+            row.n += 1;
+            if row.machine != machine {
+                row.machine = 0;
             }
             if far < s.1 {
-                (s.0.at, s.1) = (at, far);
+                (row.at, s.1) = (at, far);
             }
+            rows.stands(s.0, at, m);
         }
-        o.stuck = stuck.into_values().map(|s| s.0).collect();
-        // (one a signal holds is no trouble: last)
-        o.stuck.sort_by_key(|s| (s.why == Why::Held, std::cmp::Reverse(s.n), s.why, s.machine, s.item));
+        o.stuck = self.causes(rows);
         o.stuck.truncate(ROWS);
         if spots.len() > SPOTS {
             spots.select_nth_unstable_by(SPOTS, |a, b| a.0.total_cmp(&b.0));
@@ -428,7 +502,9 @@ impl Server {
             if cooling::is_pump(m) || fired && since.is_none() {
                 return self.pump_serves(b).then(|| powered(self.net_share(b, m)));
             }
-            return Some(lull(Waits(Why::NoInput, f.short_of(def, &RECIPES).unwrap_or(0))));
+            // (an empty one that can work many things waits for what it worked last)
+            let last = || self.factory.last(k, m).and_then(|l| l.used.iter().copied().find(|i| engine::furnace::INS.iter().all(|&s| f.slots[s].is_none_or(|s| s.item != *i))));
+            return Some(lull(Waits(Why::NoInput, f.short_of(def, &RECIPES).or_else(last).unwrap_or(0))));
         };
         if fired {
             if f.slots[FUEL].is_some() && f.reaches(def, &RECIPES, self.shafts.blast(&self.world, def, b)) < w.heat {

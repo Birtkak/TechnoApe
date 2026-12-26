@@ -213,7 +213,7 @@ impl App {
 
     pub(crate) fn landing_draw(&self, p: &mut Paint) {
         self.landing.1.set(None);
-        let Some(h) = self.helm.as_ref().filter(|h| h.pad == Pad::Off && h.dock == Dock::Away && h.eta <= 0.0 && !self.liftoff.leaving(h.body, std::time::Instant::now())) else { return };
+        let Some(h) = self.helm.as_ref().filter(|h| h.pad == Pad::Off && !crate::shipcheck::stands(h) && h.dock == Dock::Away && h.eta <= 0.0 && !self.liftoff.leaving(h.body, std::time::Instant::now())) else { return };
         let Some(b) = self.world.rigid.get(h.body) else { return };
         let here = self.world.nearest(b.pos);
         if self.world.bodies[here].gas || !self.world.loaded(here) || h.high > 3000.0 + engine::world::AMP as f32 {

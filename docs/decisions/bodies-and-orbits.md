@@ -1134,6 +1134,15 @@ sank to the bed. Even ground lay within 48 m of nearly every one of those places
 - The first probe looks for a place with the most kinds of the body's ores within 600 m of it among 256 dry and level ones (4 m) on the side facing its planet, then for the levellest,
   and tells of the nearest body of each ore before a second of any. On Luna it was the levellest place alone, with whatever lay there.
 
+### The craft's picture is its own blocks, cut open (ADR 0728, 2026-12-26)
+The developer: the screen with the sides of your balloon or spacecraft "is super ugly and unclear". So the coloured squares of 0614's ship check are gone (`shipcheck.rs`):
+- **A picture made from its blocks and models**, on the CPU off the frame thread, by the drawing of the guides' dioramas (`guide::shot`), once a craft. It is cut open through the middle of its
+  blocks; what stands before the cut with nothing behind it stays (legs, a ladder); what flies it shows through everything, framed and named with a line to it.
+- **One large picture**, from the side, and a small one from behind; the other way round when the weight is off to a side, which only that one shows. Words say which way to move weight.
+- **Airships have it too**, on the ground at the wheel. They get no balance: their weight hangs under the bag wherever it is.
+- The arrows under main engines are gone: the picture shows the engines, and the line up from them says where they push. Side thrusters keep theirs.
+Open: a craft that cannot fly yet stays blocks in the grid, so its list has no picture.
+
 ### Engines count where they stand, mildly, and the pilot sees it on the pad (ADR 0614, 2026-12-23)
 The developer's call (2026-12-23), of the proposals for flight: the ship check, match speed, the landing view, and engines that push the way they point, in the mild form.
 - `engine::trim`: the middle of a ship's weight against the middle of its engines' push. Up to 0.15 of its half width off costs nothing (the ready-made ships all do); farther off it handles slower, down to
@@ -1141,7 +1150,7 @@ The developer's call (2026-12-23), of the proposals for flight: the ship check, 
 - Forward a ship pushes with all its engines have left. Braking and sliding by hand it only leans, 8 m/s2, and turns at 0.45 rad/s. The `side thruster` (ids 3450 to 3453, 100 kN, 120 kg, on
   the ship's own propellant and at no cost of its own) adds its push to the way it points, and turns the ship faster. With more than 40 m/s to shed, and whenever it lands
   itself, a ship swings its engines round and brakes with all of them, as before.
-- On the pad the checklist says "Balance" and "Reach", never no go, and a drawing shows the weight and an arrow for every engine (`client::shipcheck`).
+- On the pad the checklist says "Balance" and "Reach", never no go, and a picture shows the weight (`client::shipcheck`; amended by [draft] above).
 - Match speed (`ToServer::Match`, `ship::Beside`): the server finds what the pilot looks at, within 3 km and 0.15 rad of the middle of the view or anywhere on a big one near by, and the computer
   holds that thing's velocity; nothing there: it stands still over the ground, which takes propellant. A new push on the stick, a trip or an empty seat ends it. Not saved.
 - The landing view (`engine::landing`, `client::landing`): under 300 m, the columns under the ship from above, even when they differ by 2 layers at most. The client looks at them itself,
