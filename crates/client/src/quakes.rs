@@ -21,8 +21,8 @@ fn told(row: &Row, felt: f64) -> (String, &'static str) {
     let a = if name.starts_with(['a', 'e', 'i', 'o', 'u']) { "An" } else { "A" };
     match felt {
         f if f < 0.12 => (format!("A weak {name}"), "The ground trembles a little"),
-        f if f < 0.3 => (format!("{a} {name}"), "The ground shakes. The map shows where it began"),
-        _ => (format!("A strong {name}"), "Hold on. The map shows where it began"),
+        f if f < 0.3 => (format!("{a} {name}"), "The ground shakes. It is marked on the map"),
+        _ => (format!("A strong {name}"), "Hold on. It is marked on the map"),
     }
 }
 
@@ -121,6 +121,10 @@ mod tests {
     fn it_is_named_by_how_hard_it_shakes_and_how_long_ago() {
         let row = engine::quakes::row("Luna").unwrap();
         assert_eq!([0.05, 0.2, 0.5].map(|f| told(row, f).0), ["A weak moonquake", "A moonquake", "A strong moonquake"]);
+        for felt in [0.05, 0.2, 0.5] {
+            let (title, line) = told(row, felt);
+            assert!(title.len() <= engine::notice::TITLE && line.len() <= engine::notice::TODO, "{title}: {line}");
+        }
         assert!(told(engine::quakes::row("Terra").unwrap(), 0.2).0.starts_with("An earthquake"));
         assert_eq!([-1.0, 5.0, 200.0, 601.0].map(|a| mark(row, a)), [None, Some("moonquake, now".into()), Some("moonquake, 3 min ago".into()), None]);
     }

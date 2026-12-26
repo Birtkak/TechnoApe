@@ -623,7 +623,7 @@ impl App {
 
     fn print_select(&mut self) {
         let (Some((a, b)), Some(s)) = (self.print_box(), self.blue.select.as_ref()) else {
-            return self.notice(Notice::new(Tone::Care, "blueprint", "Too big to copy", format!("At most {} blocks a side", blueprint::SIDE)));
+            return self.notice(Notice::new(Tone::Care, "blueprint", "Cannot take this box", format!("At most {} blocks a side, on one side of the world", blueprint::SIDE)));
         };
         let o = match s.tool {
             Tool::Copy | Tool::Cut => Order::Copy { a, b, cut: s.tool == Tool::Cut },

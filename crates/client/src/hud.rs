@@ -2314,17 +2314,21 @@ pub fn core_name(level: usize) -> &'static str {
     ["Freezing", "Cold", "", "Warm", "Overheated"][level]
 }
 
-/// `core_name` left of the sign, in the sign's colour; not while the breath's pane lies there (`breath`: it is shown).
+/// Where `core_word` stands on a view `w` wide: its left edge and how far over the foot its top is. None: it is not there, one being well or the
+/// breath's pane lying in its place (`breath`: that is shown).
+pub fn core_word_at(w: f32, tenths: i16, breath: bool) -> Option<(f32, f32)> {
+    let name = core_name(core_level(tenths as f32 / 10.0));
+    (!breath && !name.is_empty()).then(|| (w / 2.0 - 16.0 - 12.0 - 12.0 - text_width(name), -core_y(0.0) - 5.0))
+}
+
+/// `core_name` left of the sign, in the sign's colour. The cards and the chat stand over it (`core_word_at`).
 pub fn core_word(p: &mut Paint, tenths: i16, breath: bool) {
+    let Some((x, up)) = core_word_at(p.w, tenths, breath) else { return };
     let level = core_level(tenths as f32 / 10.0);
-    let name = core_name(level);
-    if breath || name.is_empty() {
-        return;
-    }
     let c = [[0.45, 0.85, 1.0], [0.72, 0.9, 0.96], [1.0; 3], [1.0, 0.75, 0.42], [1.0, 0.5, 0.3]][level];
-    let (w, x, y) = (text_width(name), p.w / 2.0 - 16.0 - 12.0, core_y(p.h) + 5.0);
-    p.rect(x - w - 12.0, y, w + 12.0, LINE, PANEL, 0);
-    p.text((x - w - 6.0).round(), y + 3.0, name, [c[0], c[1], c[2], 1.0]);
+    let (name, y) = (core_name(level), p.h - up);
+    p.rect(x, y, text_width(name) + 12.0, LINE, PANEL, 0);
+    p.text((x + 6.0).round(), y + 3.0, name, [c[0], c[1], c[2], 1.0]);
 }
 
 /// What ails the ship one is aboard (ADR 0610, `dangers::Told`), top middle, under the pilot's strip when one sits there: a meteoroid on its
@@ -2832,12 +2836,13 @@ pub(crate) mod tests {
     #[test]
     fn the_radiation_lies_over_the_suit_and_the_steam_worn() {
         for (w, h) in [(800.0, 600.0), (1280.0, 720.0), (1920.0, 1080.0)] {
-            for panes in 0..3 {
+            // (panes, the suit worn, the steam pack worn)
+            for (panes, worn, steamed) in [(0, false, false), (1, true, false), (1, false, true), (2, true, true)] {
                 for storm in [None, Some((true, 754)), Some((false, 754))] {
                     let dose = edges(w, h, |p| radiation(p, 1234.5, 123.4, storm, 0.0, 0.3, panes));
                     let suit_top = edges(w, h, |p| {
-                        if panes > 0 { suit(p, 0.5, 0.5, false) }
-                        if panes > 1 { steam(p, 0.5, true) }
+                        if worn { suit(p, 0.5, 0.5, false) }
+                        if steamed { steam(p, 0.5, worn) }
                     })[1];
                     let name = core_y(h) - 6.0 - LINE - 6.0;
                     assert!(dose[3] <= name.min(suit_top), "{w}x{h}, {panes} panes, {storm:?}: {dose:?} {suit_top} {name}");
@@ -2868,6 +2873,9 @@ pub(crate) mod tests {
             let e = sign(c, false);
             assert!(e[2] <= 640.0 - 16.0 && e[1] >= core_y(720.0) - 6.0 && e[3] <= core_y(720.0) + 38.0, "{c}: {e:?}");
             assert_eq!(sign(c, true)[2], 0.0, "the breath's pane is there");
+            // where the cards and the chat are told it is
+            let (left, up) = core_word_at(1280.0, c, false).unwrap();
+            assert!((e[0] - left).abs() < 0.1 && (720.0 - e[1] - up).abs() < 0.1, "{e:?} {left} {up}");
         }
     }
 
