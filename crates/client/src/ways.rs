@@ -362,7 +362,7 @@ impl App {
         if let Some(b) = &h.bag {
             return float_strip(p, h, b, &key("{jump}"));
         }
-        strip(p, h, &name(self.world.near(self.me.pos)), |b| name(b as usize), [&key("{map}"), &key("{jump}"), &key("{match_speed}"), &key("{down}"), &key("{manual_flight}")]);
+        strip(p, &self.landing.over_ground(h), &name(self.world.near(self.me.pos)), |b| name(b as usize), [&key("{map}"), &key("{jump}"), &key("{match_speed}"), &key("{down}"), &key("{manual_flight}")]);
     }
 }
 

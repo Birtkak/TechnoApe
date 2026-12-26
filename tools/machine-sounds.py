@@ -1,4 +1,4 @@
-"""Makes the voices of the machines, loops of recordings, and the sounds of a few things hands do (`TAKES`): `python3 tools/machine-sounds.py <recordings> [out folder] [row]`.
+"""Makes the voices of the machines, loops of recordings, and the sounds of a few things hands do (`TAKES`) and of the animals (`CALLS`): `python3 tools/machine-sounds.py <recordings> [out folder] [row]`.
 
 The recordings are CC0, from the npm package game-sound-effects 0.2.6 (public/sounds, one flat folder here; what each voice
 is made of stands in data/sounds/credits.toml) and kept out of git. A voice is a list of layers over one round of the loop: `bed`
@@ -151,6 +151,14 @@ VOICES = {
     'pipe.hiss': (6, lambda v: v.bed('hiss-1', 0.12, 0.1, 0.6, 1.3, low=1200, high=8000).hits(['hiss-3', 'hiss-1'], 1.0, [0.8, 4.1], (0.8, 1.0), low=250, high=6000), 0.06),
     # sparks off a coil: short snaps, some in a run, over a thin hum
     'coil.zap': (5, lambda v: v.hits(['electric-1'], 1.0, [0.2, 0.42, 1.5, 2.3, 2.45, 2.62, 3.9, 4.5], (0.9, 1.5), low=250, high=8000, long=0.16).bed('electric-1', 0.07, 0.1, 2.9, 0.7, low=90, high=1500), 0.06),
+    # a rocket's fire: a jet's roar brought low, its rush, and the tearing over it
+    'ship.engine': (6, lambda v: v.bed('airplane-2', 1.0, 1, 11, 0.7, low=30).bed('airplane-1', 0.8, 1, 11, 1.3, low=350).bed('thrusterFire_002', 0.6, 0.2, 4.6, 0.7, low=60, high=5000).bed('airplane-2', 0.45, 1, 11, 2.0, low=800, high=6000), 0.36),
+    # air torn apart by a ship that comes in: deeper than its engines, and it flutters
+    'ship.entry': (7, lambda v: v.bed('airplane-1', 1.0, 1, 11, 0.5, low=30, beat=(46, 0.35)).bed('airplane-2', 0.9, 1, 11, 0.9, low=200, high=2500, beat=(17, 0.4)).bed('airplane-1', 0.6, 1, 11, 1.6, low=600, high=4500), 0.36),
+    # a gas flame as tall as an ape
+    'airship.burner': (5, lambda v: v.bed('thrusterFire_002', 0.7, 0.2, 4.6, 1.2, low=130, high=4000).bed('airplane-2', 0.9, 1, 11, 2.0, low=200).bed('airplane-1', 0.45, 1, 11, 2.0, low=900, high=6000).bed('campfire-1', 0.3, 1, 13, 1.3, low=250, high=5000)),
+    # electric motors' whine, and tyres on grit
+    'rover.drive': (4, lambda v: v.bed('generator-2', 0.7, 1, 12, 1.4, low=120, high=3000).bed('engineCircular_000', 0.4, 0.2, 4.5, 0.6, high=1500).bed('airplane-1', 0.7, 1, 11, 1.6, low=250, high=2500, beat=(9, 0.3))),
 }
 
 
@@ -167,6 +175,51 @@ TAKES = {
     'wrench.turn': [[('wrench-2', f, 0.38, 0.85, 1.0, 0.0, 200, 8000), ('impactMetal_light_002', 0.0, 0.25, 0.9, 0.3, 0.02, 200, 6000)] for f in (0.0, 0.42, 0.98)],
     # a thing let go of: a sleeve and a little air
     'drop.toss': [[(c, 0.0, 0.32, p, 1.0, 0.0, 90, 4000)] for c, p in (('cloth1', 1.3), ('cloth3', 1.2), ('cloth1', 1.5))],
+    # a thump, then fire that swells
+    'ship.ignite': [[('lowFrequency_explosion_000', 0.05, 1.9, 0.7, 1.0, 0.0, 25, 2000), ('whoosh-3', f, 0.8, p, 0.6, 0.1, 60, 4000), ('thunder-1', 0.45, 2.6, 0.8, 0.7, 0.15, 30, 3000)] for f, p in ((0.0, 0.42), (1.2, 0.38))],
+    # the blow, then plates that tear and settle
+    'ship.crash': [[(c, 0.0, 1.5, p, 1.0, 0.0, 30, 6000), ('ground_slam-2', 0.0, 0.4, 0.45, 0.8, 0.0, 30, 4000), ('explosionCrunch_002', 0.0, 1.2, p, 0.6, 0.06, 40, 4000), ('tire_skid-1', 0.0, 0.6, 0.3, 0.3, 0.3, 120, 3000), (g, f, 1.2, 0.5, 0.35, 0.7, 80, 3000)]
+                   for c, p, g, f in (('car_crash-1', 0.6, 'gate-2', 0.0), ('car_crash-2', 0.55, 'gate-2', 1.0), ('car_crash-1', 0.5, 'gate-3', 0.4))],
+    # a drum of iron splits, and all its steam is out at once
+    'boiler.burst': [[('explosionCrunch_002', 0.0, 1.2, p, 1.0, 0.0, 40, 5000), ('lowFrequency_explosion_000', 0.05, 1.8, 0.9, 0.9, 0.0, 30, 2000), (h, 0.0, 0.85, 0.4, 0.45, 0.05, 300, 6000), (c, 0.45, 1.0, 0.7, 0.5, 0.5, 150, 5000)]
+                     for p, h, c in ((0.8, 'hiss-1', 'car_crash-1'), (0.7, 'hiss-2', 'car_crash-2'))],
+    # a load shot off along a rail: a blow and the air closing behind it
+    'driver.shot': [[('lowFrequency_explosion_001', 0.05, 0.9, p, 1.0, 0.0, 30, 2000), ('ground_slam-2', 0.0, 0.4, 0.6, 0.7, 0.0, 60, 4000), ('whoosh-1', 0.0, 1.2, p, 0.25, 0.04, 200, 4000)] for p in (0.85, 0.75)],
+    'rover.knock': [[(g, 0.0, 0.4, 0.85, 1.0, 0.0, 50, 4500), (i, 0.0, 0.4, 0.9, 0.5, 0.01, 60, 3500)] for g, i in (('ground_slam-1', 'impactPlate_heavy_000'), ('ground_slam-3', 'impactPlate_heavy_002'), ('ground_slam-4', 'impactPlate_heavy_000'))],
+    # a puff of steam, the line whips out, the hook bites
+    'grapple': [[('hiss-3', 0.0, 0.4, p, 0.6, 0.0, 150, 6000), ('whip-1', 0.0, 0.5, p, 1.0, 0.01, 100, 6000), (m, 0.0, 0.25, 0.8, 0.5, 0.2, 200, 7000)] for p, m in ((0.8, 'impactMetal_light_000'), (0.9, 'impactMetal_light_002'), (0.72, 'impactMetal_light_003'))],
+    # a hull that gives a little: hinges and gates, ten times as slow
+    'hull.groan': [[(c, f, n, p, 1.0, 0.0, 45, 1200), ('gate-2', g, 0.6, 0.2, 0.5, 0.1, 60, 900)] for c, f, n, p, g in (
+        ('creak2', 0.02, 0.2, 0.09, 0.0), ('gate-3', 0.1, 0.7, 0.2, 0.3), ('creak1', 0.12, 0.14, 0.06, 0.1), ('gate-3', 1.6, 0.8, 0.25, 0.0), ('creak2', 0.52, 0.2, 0.08, 0.35), ('gate-3', 0.9, 0.6, 0.17, 0.2))],
+}
+
+# blows so loud that they bend
+BLASTS = {'ship.ignite', 'ship.crash', 'boiler.burst', 'driver.shot'}
+
+# the animals' calls, takes too, all of a row equally loud; one that has no recording of its own is a near relation, higher or lower
+CALLS = {
+    'goat.bleat': [[(s, 0.05, 0.9, p, 1.0, 0.0, 250, 6000)] for s, p in (('sheep-1', 1.25), ('sheep-2', 1.3), ('sheep-1', 1.45), ('sheep-2', 1.15))],
+    # a cow far down in its chest
+    'bison.low': [[('cow-1', 0.1, 1.2, p, 1.0, 0.0, 40, 1800)] for p in (0.55, 0.62, 0.5)],
+    # small dogs' barks, two or three quickly
+    'fox.bark': [[(s, 0.0, 0.3, p * q, g, at, 350, 7000) for at, q, g in calls] for s, p, calls in (
+        ('dog-2', 1.35, ((0.0, 1.0, 0.9), (0.34, 1.03, 1.0))),
+        ('dog-5', 1.3, ((0.0, 1.0, 1.0), (0.3, 1.04, 0.9), (0.62, 0.97, 0.7))),
+        ('dog-2', 1.5, ((0.0, 1.0, 1.0), (0.4, 0.95, 0.8))))],
+    # a horse's neigh broken off short, over and over
+    'zebra.bray': [[('horse-1', 0.36 + f, 0.26, p * q, g, at, 300, 6000) for at, q, g in ((0.0, 1.0, 0.8), (0.27, 1.08, 1.0), (0.54, 1.12, 1.0), (0.81, 1.04, 0.7))]
+                   for f, p in ((0.0, 1.35), (0.15, 1.45), (0.05, 1.25))],
+    # a long complaint with a gargle under it
+    'camel.groan': [[('cow-1', 0.1, 1.2, p, 1.0, 0.0, 70, 2200), ('pig-3', 0.0, 0.9, p * 0.62, 0.5, 0.15, 60, 1500)] for p in (0.78, 0.7, 0.85)],
+    # a colony's donkey-like quacks, low and in a row
+    'penguin.bray': [[('duck-2', f, n, p, 1.0, 0.0, 200, 5000)] for f, n, p in ((0.95, 1.05, 0.7), (0.18, 0.72, 0.65), (3.06, 0.98, 0.7), (4.24, 0.48, 0.6))],
+    'frog.croak': [[(s, 0.0, n, p, 1.0, 0.0, 120, 6000)] for s, n, p in (('frog-1', 0.45, 0.9), ('frog-2', 0.75, 0.9), ('frog-3', 0.4, 0.85), ('frog-4', 0.19, 0.8))],
+    'gull.cry': [[(s, f, n, 1.0, 1.0, 0.0, 600, 9000)] for s, f, n in (('seagull-2', 0.08, 1.0), ('seagull-3', 0.3, 1.1), ('seagull-4', 0.03, 0.75), ('seagull-5', 0.06, 0.75))],
+    'duck.quack': [[(s, f, n, 1.0, 1.0, 0.0, 250, 8000)] for s, f, n in (('duck-2', 0.18, 0.72), ('duck-2', 0.95, 0.45), ('duck-3', 0.08, 0.42), ('duck-2', 4.24, 0.48))],
+    # a crow's voice, small and shrill, twice
+    'parrot.squawk': [[('crow-1', 0.0, 0.5, p, 1.0, 0.0, 500, 9000), ('crow-1', f, 0.4, p * 1.15, 0.8, at, 500, 9000)] for p, f, at in ((1.6, 0.0, 0.4), (1.75, 0.1, 0.36), (1.5, 0.05, 0.5), (1.9, 0.0, 0.33))],
+    # and the same bird as large as a heron
+    'heron.croak': [[('crow-1', 0.0, 0.55, p, 1.0, 0.0, 120, 3500)] for p in (0.62, 0.55, 0.68)],
 }
 
 
@@ -180,6 +233,12 @@ def take(src, pieces):
         x[:96] *= np.linspace(0, 1, 96)
         y[at:at + len(x)] += gain * x / np.abs(x).max()
     return y / np.abs(y).max() * 0.9
+
+
+def loudest(x):
+    """Its loudest fifth of a second."""
+    w = RATE // 5
+    return max(loud(x[i:i + w]) for i in range(0, max(1, len(x) - w), w // 20))
 
 
 def save(path, x):
@@ -199,11 +258,17 @@ def main():
         x = np.tanh(x / loud(x) * (level[0] if level else 0.22)) / 0.98
         save(f'{out}/{name}.wav', x)
         print(name, f'{secs} s, {20 * np.log10(loud(x)):.1f} dB, highest {np.abs(x).max():.2f}')
-    for name, takes in TAKES.items():
+    for name, takes in (TAKES | CALLS).items():
         if len(sys.argv) > 3 and name not in sys.argv[3:]:
             continue
-        for k, pieces in enumerate(takes):
-            save(f'{out}/{name}.wav' if k == 0 else f'{out}/{name}.{k}.wav', take(src, pieces))
+        made = [take(src, pieces) for pieces in takes]
+        if name in BLASTS:
+            made = [np.tanh(2.5 * x) * 0.9 for x in made]
+        if name in CALLS:
+            level = min(map(loudest, made))
+            made = [x * level / loudest(x) for x in made]
+        for k, x in enumerate(made):
+            save(f'{out}/{name}.wav' if k == 0 else f'{out}/{name}.{k}.wav', x)
         print(name, f'{len(takes)} takes')
 
 

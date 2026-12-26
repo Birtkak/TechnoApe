@@ -187,6 +187,66 @@ fn builder_robots_build_clear_and_repair() {
     assert_eq!(built(&s), 0, "what the robots took is no loss");
 }
 
+/// A station whose robots can't build all that is laid out says why, in its window, looked at and in the factory overview: no builder robot, then so many
+/// of the block the chests are shortest of, before they run out; nothing once it is there. Another network with neither says it of itself.
+#[test]
+fn a_station_says_what_its_builders_lack() {
+    use crate::factory::Does::{self, Waits, Works};
+    use engine::factory::Why;
+    let (mut s, l) = server_with(1);
+    let on = [(8, 0, 0, "supply chest"), (8, 4, 0, "storage chest"), (5, 0, 0, "robot station"), (5, 1, 0, "electric flywheel"), (150, 0, 0, "robot station"), (150, 1, 0, "electric flywheel")];
+    let b = yard(&mut s, &l[0], &on);
+    let (far, supply, station, other) = (b[0], b[2], b[4], b[6]);
+    let at = Block { pos: supply.pos + glam::IVec3::new(4, 0, -1), ..supply };
+    let block = |n: &str| Want { block: BLOCKS.id(n), choice: None };
+    let cells: Vec<_> = (0..12).map(|k| ([0, k % 4, k / 4], block(if k < 5 { "glass" } else { "planks" }))).collect();
+    s.bots.drawn_as(7, Plan { cells, look: 0 });
+    put(&mut s, far, 0, "cargo robot", 1);
+    put(&mut s, supply, 0, "glass", 3);
+    assert!(s.lay_out(at, 7, 0).starts_with("Laid out: 12"));
+    s.bots.plan(key(Block { pos: other.pos + glam::IVec3::new(2, 0, 0), ..other }), block("glass"));
+    wait(&mut s, 2.0);
+    let waits = |s: &Server, at: Block, what: &str| s.does(at) == Some(Waits(Why::NoInput, item_named(what)));
+    assert!(waits(&s, station, "builder robot") && waits(&s, other, "builder robot"), "{:?} {:?}", s.does(station), s.does(other));
+    assert!(s.doing(station).starts_with("Needs builder robots"), "{}", s.doing(station));
+    let fine = |d: Option<Does>| matches!(d, None | Some(Works));
+    assert!(fine(s.does(far)), "the nearest alone: {:?}", s.does(far));
+    put(&mut s, far, 1, "builder robot", 2);
+    wait(&mut s, 1.0);
+    // (told at once, the panes there are not yet used; steady while the robots are at it)
+    assert_eq!(s.doing(station), "Needs 7 more planks in its chests");
+    for _ in 0..200 {
+        s.tick();
+        assert!(waits(&s, station, "planks") && waits(&s, other, "builder robot"), "{:?} {:?}", s.does(station), s.does(other));
+    }
+    put(&mut s, supply, 1, "planks", 7);
+    wait(&mut s, 1.0);
+    assert_eq!(s.doing(station), "Needs 2 more glass in its chests");
+    put(&mut s, supply, 2, "glass", 2);
+    wait(&mut s, 1.0);
+    assert!(fine(s.does(station)) && !s.doing(station).starts_with("Needs"), "{}", s.doing(station));
+    assert!(until(&mut s, 120, |s| s.bots.plans.len() == 1), "all but the other's built");
+    // (more than one count takes, and what is missing named the same all along)
+    for k in 0..3000 {
+        s.bots.plan(key(Block { pos: at.pos + glam::IVec3::new(k % 15, k / 15 % 14, 5 + k / 210), ..at }), block(if k % 3 == 0 { "glass" } else { "planks" }));
+    }
+    wait(&mut s, 3.0);
+    // (what stands in the way of some, or is out of reach, is not counted)
+    let p = |b: Block| s.world.block_centre(b);
+    let open = |k: &PileKey| s.world.block(unkey(*k)) == AIR && [far, station].iter().any(|st| p(*st).distance(p(unkey(*k))) <= engine::robots::REACH_M);
+    let n = s.bots.plans.iter().filter(|(k, w)| w.block == BLOCKS.id("planks") && open(k)).count() as u32;
+    assert!(n > 1500 && n_of(&s, supply, "planks") + n_of(&s, b[3], "planks") == 0, "{n}");
+    assert_eq!(s.doing(station), format!("Needs {n} more planks in its chests"));
+    for _ in 0..100 {
+        s.tick();
+        assert!(waits(&s, station, "planks"), "{:?}", s.does(station));
+    }
+}
+
+fn item_named(n: &str) -> u16 {
+    ITEMS.named(n).unwrap_or_else(|| BLOCKS.id(n))
+}
+
 /// What a few hundred robots in the air cost the server a tick (`cargo test -p server --lib robots_cost -- --ignored --nocapture`).
 #[test]
 #[ignore]
@@ -303,4 +363,28 @@ fn a_thousand_robots_cost() {
     let secs = spent.len() as f64 / TICK_HZ;
     spent.sort_by(f64::total_cmp);
     println!("{air} in the air: {:.3} ms a tick, p95 {:.3}, the longest {worst:.3}; a client is told of {:.0} flights and {:.1} KB a second", spent.iter().sum::<f64>() / spent.len() as f64, spent[spent.len() * 95 / 100], flights as f64 / secs, sent as f64 / secs / 1e3);
+}
+
+/// What a big blueprint with nothing to build it from costs at the ticks that count it (`cargo test -p server --lib laid_out_cost -- --ignored --nocapture`).
+#[test]
+#[ignore]
+fn laid_out_cost() {
+    let (mut s, l) = server_with(1);
+    let on: Vec<_> = (0..20).map(|k| (3 + k % 5 * 2, k / 5 * 2, 0, "robot station")).collect();
+    let b = yard(&mut s, &l[0], &on);
+    put(&mut s, b[0], 0, "builder robot", 20);
+    for k in 0..100_000 {
+        s.bots.plan(key(Block { pos: b[0].pos + glam::IVec3::new(k % 50 - 25, k / 50 % 50 - 25, 3 + k / 2500), ..b[0] }), Want { block: BLOCKS.id("planks"), choice: None });
+    }
+    s.tick();
+    let mut ms: Vec<f64> = (0..400)
+        .map(|_| {
+            s.tick += 1;
+            let t = std::time::Instant::now();
+            s.robots(&mut Vec::new());
+            t.elapsed().as_secs_f64() * 1e3
+        })
+        .collect();
+    ms.sort_by(f64::total_cmp);
+    println!("100,000 blocks laid out, 21 stations: {:.3} ms a tick, the longest {:.3}", ms.iter().sum::<f64>() / 400.0, ms[399]);
 }

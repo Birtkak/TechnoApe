@@ -12,6 +12,8 @@ const EVERY: u64 = TICK_HZ as u64 / 2;
 /// The most jobs a network hands out at once, and the most laid-out cells looked at, so a big plan takes no long tick.
 const JOBS: usize = 64;
 const LOOKS: usize = 1024;
+/// The laid-out cells counted at once for what is missing (`Survey`).
+const COUNTS: usize = 2048;
 /// How far apart the cells of one builder's trip lie at most, m.
 const TRIP_M: f64 = 12.0;
 /// The most cells laid out or marked at once on the server, and the most drawn on all plans together: every client that joins is told the
@@ -129,9 +131,28 @@ impl Net {
     }
 }
 
+/// What a network can't finish its building without: so many of a block more than its chests have, or a builder robot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Lack {
+    pub item: u16,
+    pub n: u32,
+}
+
+/// The count of what the laid-out cells take, some of them at a time; what is lacking is told when all have been.
+#[derive(Default)]
+struct Survey {
+    /// The last cell counted; None: a new count begins.
+    cursor: Option<PileKey>,
+    /// By the station nearest to them and what they take (`AIR`: they are to go), the cells so far.
+    cells: BTreeMap<(PileKey, u16), u32>,
+}
+
 /// The robots the server keeps.
 #[derive(Default)]
 pub(super) struct Robots {
+    survey: Survey,
+    /// By station, one a network: the one nearest to most of what waits.
+    lacks: BTreeMap<PileKey, Lack>,
     /// Every station and its store, J; every robot chest.
     stations: BTreeMap<PileKey, f64>,
     chests: BTreeSet<PileKey>,
@@ -279,6 +300,11 @@ pub(super) fn few(need: BTreeMap<u16, u32>, kinds: usize) -> String {
 }
 
 impl Robots {
+    /// What the network of the station at `k` lacks to build what is laid out, if this station tells it.
+    pub(super) fn lack(&self, k: PileKey) -> Option<Lack> {
+        self.lacks.get(&k).copied()
+    }
+
     /// The network the robot chest at `b` is in, of those `robot_nets` found.
     pub(super) fn net_of(&self, b: Block) -> Option<&Net> {
         self.nets.iter().flatten().find(|n| n.chests.iter().any(|c| c.0 == b))
@@ -398,6 +424,7 @@ impl Server {
         if now.is_multiple_of(EVERY) {
             let nets = self.bots.nets.take().unwrap_or_default();
             self.hand_out(&nets);
+            self.count_laid(&nets);
             self.bots.nets = Some(nets);
         }
     }
@@ -887,6 +914,62 @@ impl Server {
                 }
             }
         }
+    }
+
+    /// The next `COUNTS` laid-out cells counted by what they take; after the last, what each network lacks.
+    fn count_laid(&mut self, nets: &[Net]) {
+        use std::ops::Bound::{Excluded, Unbounded};
+        let mut s = std::mem::take(&mut self.bots.survey);
+        let from = s.cursor.map_or(Unbounded, Excluded);
+        let mut looked = 0;
+        for (&k, w) in self.bots.plans.range((from, Unbounded)).take(COUNTS) {
+            (s.cursor, looked) = (Some(k), looked + 1);
+            let b = unkey(k);
+            if !self.world.loaded(b.body as usize) {
+                continue;
+            }
+            let now = self.world.block(b);
+            // (done already, or something stands in its way: no block is what it lacks)
+            if robots::planned(now) == w.block || w.block != AIR && now != AIR && !self.bots.marks.over.contains(&k) {
+                continue;
+            }
+            let p = self.world.block_centre(b);
+            let near = nets.iter().flat_map(|n| &n.stations).filter(|s| s.0.body == b.body).map(|s| (s.1.distance(p), s.0)).filter(|s| s.0 <= REACH_M).min_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some((_, st)) = near {
+                *s.cells.entry((key(st), if w.block == AIR { AIR } else { robots::made_of(w.block) })).or_default() += 1;
+            }
+        }
+        if looked == COUNTS {
+            self.bots.survey = s;
+            return;
+        }
+        self.bots.lacks = nets.iter().filter_map(|n| self.lack_of(n, &s.cells)).collect();
+    }
+
+    /// What network `n` lacks for `cells` (`Survey::cells`), and the station that tells it.
+    fn lack_of(&self, n: &Net, cells: &BTreeMap<(PileKey, u16), u32>) -> Option<(PileKey, Lack)> {
+        let here = |k: PileKey| n.stations.iter().any(|s| key(s.0) == k);
+        let mine: Vec<(PileKey, u16, u32)> = cells.iter().filter(|c| here(c.0 .0)).map(|(&(k, item), &n)| (k, item, n)).collect();
+        if mine.is_empty() {
+            return None;
+        }
+        // (the station with the most of the cells that `of` picks)
+        let teller = |of: &dyn Fn(u16) -> bool| mine.iter().filter(|c| of(c.1)).max_by_key(|c| c.2).map(|c| c.0);
+        let out = || self.bots.air.values().filter(|r| r.kind == Kind::Builder && n.reaches(r.to.body, self.world.block_centre(r.to)));
+        let docked = n.stations.iter().filter_map(|s| self.chests.get(&key(s.0))).flatten().flatten().any(|s| robots::kind_of(s.item) == Some(Kind::Builder));
+        if !docked && out().next().is_none() {
+            return Some((teller(&|_| true)?, Lack { item: robots::item_of(Kind::Builder), n: 1 }));
+        }
+        let mut need: BTreeMap<u16, u32> = BTreeMap::new();
+        mine.iter().filter(|c| c.1 != AIR).for_each(|c| *need.entry(c.1).or_default() += c.2);
+        let chests = n.chests.iter().filter(|c| c.2 != Chest::Request).filter_map(|c| self.chests.get(&key(c.0))).flatten().flatten();
+        for s in chests.chain(out().flat_map(|r| &r.cargo)) {
+            if let Some(n) = need.get_mut(&s.item) {
+                *n = n.saturating_sub(s.n as u32);
+            }
+        }
+        let (&item, &n) = need.iter().filter(|n| *n.1 > 0).max_by_key(|n| n.1)?;
+        Some((teller(&|i| i == item)?, Lack { item, n }))
     }
 
     /// What a fire, an impact or a melt took this tick from among what was built in reach of a station is laid out to be built again.
