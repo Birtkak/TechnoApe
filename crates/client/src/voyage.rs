@@ -108,14 +108,17 @@ impl App {
         (line.map(|l| (l, y)), foot)
     }
 
+    /// Whether the ship this player is in is on its way between two worlds (up to a station over the world it is at is no crossing).
+    pub(crate) fn crosses(&self) -> bool {
+        self.voyage.is_some_and(|v| v.2.elapsed().as_secs() < 3) && self.crossed.0[0] != self.crossed.0[1]
+    }
+
     /// The way the ship this player is in is on between two worlds: their names, how much of it is behind (`ways::across`), and where the one ahead lies.
     fn way_across(&self) -> Option<(&str, &str, f32, String)> {
-        self.voyage.filter(|v| v.2.elapsed().as_secs() < 3)?;
-        let ([from, to], gone) = self.crossed;
-        // (up to a station over the world it is at: no crossing)
-        if from == to {
+        if !self.crosses() {
             return None;
         }
+        let ([from, to], gone) = self.crossed;
         let name = |b: u16| self.world.rows.get(b as usize).map(|r| r.name.as_str());
         let up = phys::up(&self.world, self.me.pos);
         let way = (self.world.place(to as usize, self.world.frame_at(self.me.pos)).1 - self.me.pos).normalize_or(up);

@@ -205,7 +205,7 @@ impl App {
     /// `off` from the head, as far as the camera may go.
     fn photo_held(&self, eye: &Pose, off: DVec3) -> DVec3 {
         let (w, ground) = (&self.world, self.solid_to_camera());
-        let reach = self.camera_reach(REACH);
+        let reach = self.camera_reach(REACH) + self.risen_by();
         // (a ship's walls too, where it is drawn; at its helm the whole of it is in view, as in third person)
         let near = |b: &&engine::rigid::Rigid| b.loose.is_none() && Some(b.id) != self.helm.map(|h| h.body);
         let close = |(b, at): &(&engine::rigid::Rigid, (DVec3, DQuat))| b.shape.as_ref().is_some_and(|s| at.0.distance(eye.pos) < s.radius + reach + 1.0);
