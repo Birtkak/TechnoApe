@@ -766,6 +766,14 @@ fn who_comes_back_sits_where_they_sat() {
     let (a, b) = (who(&s, "ann"), who(&s, "bob"));
     assert!(s.clients[b].berth.is_some_and(|x| x.at == bed) && s.ships[0].pilot == Some(s.clients[a].player.id));
     assert!(drain(&l[1]).iter().any(|m| matches!(m, ToClient::Helm(Some(_)))), "and is told so");
+    // their connections lost without a word, and new ones made: the same
+    for _ in 0..GHOST_TICKS {
+        s.tick();
+    }
+    let fresh = ["bob", "ann"].map(|n| join(&mut s, &tx, n));
+    let (a, b) = (who(&s, "ann"), who(&s, "bob"));
+    assert!(s.clients.len() == 2 && s.clients[b].berth.is_some_and(|x| x.at == bed) && s.ships[0].pilot == Some(s.clients[a].player.id));
+    l = fresh.into();
     // the pilot off, the other at the helm: they stand by it, inside
     l.pop();
     run(&mut s, 1.0);
@@ -779,6 +787,12 @@ fn who_comes_back_sits_where_they_sat() {
     assert!(s.ships[0].pilot == Some(s.clients[b].player.id) && s.clients[a].seat.is_none());
     let body = s.world.rigid.get(id).unwrap();
     assert!(body.aboard(body.to_local(s.clients[a].phys.pos)) && !phys::blocked(&s.world, s.clients[a].phys.pos), "{helm}: {}", body.to_local(s.clients[a].phys.pos));
+    // one who floated beside it is found aboard, and no pilot
+    l.clear();
+    s.ships[0].riders.insert("ann".into(), helm.as_dvec3() + crate::ships::BY_HELM);
+    run(&mut s, 1.0);
+    l.push(join(&mut s, &tx, "ann"));
+    assert!(s.ships[0].pilot.is_none() && s.clients[0].seat.is_none());
 }
 
 /// Getting up on the ground: beside a seat that stands a block high, not on it; out of a pod among pods, over them, and never through a wall.

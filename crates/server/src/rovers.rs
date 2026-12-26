@@ -651,6 +651,16 @@ impl Server {
         true
     }
 
+    /// Player `id` out of its craft's seat, listed as one who left the server from it.
+    pub(super) fn free_rover(&mut self, id: Option<u32>) {
+        for r in &mut self.rovers.list {
+            if let Some(k) = r.seats.iter().position(|s| s.is_some() && *s == id) {
+                r.seats[k] = None;
+                r.left.push(std::mem::take(&mut r.names[k]));
+            }
+        }
+    }
+
     /// Client i, back on the server in the sea or the gas it dived in, sits in its craft again: the one it left by, wherever a friend took it, or the one
     /// where it was.
     pub(super) fn ride_again(&mut self, i: usize) {

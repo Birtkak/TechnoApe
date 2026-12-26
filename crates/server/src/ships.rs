@@ -346,6 +346,9 @@ pub struct ShipFile {
     pub cross: Option<Crossing>,
 }
 
+/// Where in the helm's cell who floated beside the ship is listed: not at its very middle, as its pilot is.
+pub(super) const BY_HELM: DVec3 = DVec3::new(0.5, 0.5, 0.4);
+
 /// The ships as saved: those in flight, the propellant in each tank that stands, kg, and the cockpits that have flown.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ShipsFile {
@@ -2131,8 +2134,8 @@ impl Server {
                     // (one in a seat or a bed aboard is held there, `voyage`)
                     _ if c.berth.is_some_and(|b| b.body == s.body) => s.riders.insert(c.player.name.clone(), c.berth.map_or(DVec3::ZERO, |b| b.at.as_dvec3() + 0.5)),
                     Some(a) => s.riders.insert(c.player.name.clone(), a.2),
-                    // (who leaves the server while floating beside it is found aboard: it goes on without them)
-                    None if c.phys.beside == Some(s.body) => s.riders.insert(c.player.name.clone(), s.helm.as_dvec3() + 0.5),
+                    // (who leaves the server while floating beside it is found aboard, on their feet: it goes on without them)
+                    None if c.phys.beside == Some(s.body) => s.riders.insert(c.player.name.clone(), s.helm.as_dvec3() + BY_HELM),
                     None => s.riders.remove(&c.player.name),
                 };
             }
@@ -2342,6 +2345,15 @@ impl Server {
             (c.seat, c.rides) = (None, false);
         }
         c.link.send(ToClient::Helm(None));
+    }
+
+    /// Client i's seat in a ship or a craft let go, for the one who comes back under its name this very tick (`board_again`, `ride_again`).
+    pub(super) fn free_seat(&mut self, i: usize) {
+        let c = &mut self.clients[i];
+        let id = Some(c.player.id);
+        (c.berth, c.seat, c.rides) = (None, None, false);
+        self.ships.iter_mut().filter(|s| s.pilot == id).for_each(|s| s.pilot = None);
+        self.free_rover(id);
     }
 
     /// Client i, back on the server, where it was in the ship it left by: in its seat again, at the helm or in a berth, when it sat and nobody
