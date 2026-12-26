@@ -2982,7 +2982,7 @@ glass. Limestone lies 14 to 470 m from ten starts, but under soil, and nothing t
 Rejected: limestone drawn to the start (it would move the ground, and lead with it); a prospecting tool set to limestone (a rock, not an ore).
 
 ## No longer holds
-- 1 bog iron melts to 1 iron ingot, iron tools last 800 uses [0284], steel tools 1600 [0402]: replaced by [draft], Bog iron gives nuggets, iron tools last 1600 uses.
+- 1 bog iron melts to 1 iron ingot, iron tools last 800 uses [0284], steel tools 1600 [0402]: replaced by 0749, Bog iron gives nuggets, iron tools last 1600 uses.
 - The place button puts a thing that is no block, tool, food or seed down as a pile [0308]: dropped by 0699, The place button
   puts nothing down.
 - 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0559).
