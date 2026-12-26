@@ -263,6 +263,53 @@ fn the_overview_counts_a_minute_and_stops_when_closed() {
     assert!(told(&l[0]).is_none(), "closed");
 }
 
+/// An item's page says which kinds of machines make and use it, how much each and where the nearest stands; that only more machines help while all that
+/// make it work and another waits for it; and nothing of machines taken away.
+#[test]
+fn an_items_page_says_who_makes_and_uses_it() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (1, 0, 0, "assembler"), (6, 0, 0, "electric furnace"), (20, 0, 0, "electric furnace"), (6, 4, 0, "arc furnace"), (6, 8, 0, "crusher")]);
+    s.furnaces.insert(key(b[1]), Furnace { choice: Some("chute".into()), ..Default::default() });
+    wait(&mut s, 1.0);
+    let Some(Waits(Why::NoInput, what)) = s.does(b[1]) else { panic!("{:?}", s.does(b[1])) };
+    let work = |s: &mut Server, of: &[usize]| {
+        for k in of {
+            let m = s.world.block(b[*k]);
+            s.factory.note(s.tick, key(b[*k]), m, &[(what, [0, -56, 30, 10, 20, 7][*k])]);
+        }
+    };
+    l[0].send(ToServer::Factory { open: true, body: Some(b[0].body), item: Some(what) });
+    // (the assembler used it, and waits again)
+    work(&mut s, &[1]);
+    wait(&mut s, 11.0);
+    work(&mut s, &[2, 3, 4]);
+    wait(&mut s, 6.0);
+    let o = told(&l[0]).unwrap();
+    let rate = o.rates.iter().find(|r| r.item == what).unwrap();
+    let named: Vec<_> = o.parts.made.iter().map(|p| (p.machine, p.n)).collect();
+    assert_eq!(named, [(BLOCKS.id("electric furnace"), 2), (BLOCKS.id("arc furnace"), 1)]);
+    assert!((o.parts.made[0].rate - rate.made * 2.0 / 3.0).abs() < 0.01 && o.fits(), "{:?} of {rate:?}", o.parts);
+    let far = |k: usize| s.world.block_centre(b[k]).distance(s.clients[0].phys.pos);
+    assert_eq!(o.parts.made[0].at, if far(2) < far(3) { b[2] } else { b[3] });
+    assert_eq!(o.parts.used.iter().map(|p| (p.machine, p.n, p.at)).collect::<Vec<_>>(), [(BLOCKS.id("assembler"), 1, b[1])]);
+    assert!((o.parts.used[0].rate - rate.used).abs() < 0.01 && o.parts.short, "{:?}", o.parts);
+    // (more than is used: the assembler is only not reached)
+    work(&mut s, &[2, 3, 4, 4]);
+    wait(&mut s, 6.0);
+    assert!(!told(&l[0]).unwrap().parts.short);
+    // the furnaces stand: more of them would stand too
+    work(&mut s, &[1, 1]);
+    wait(&mut s, 10.0);
+    assert!(!told(&l[0]).unwrap().parts.short);
+    s.world.set_block(b[4], engine::blocks::AIR);
+    wait(&mut s, 1.5);
+    assert_eq!(told(&l[0]).unwrap().parts.made.len(), 1);
+    // later, nobody
+    s.tick += 700 * TICK_HZ as u64;
+    wait(&mut s, 6.0);
+    assert!(told(&l[0]).unwrap().parts.made.is_empty());
+}
+
 /// An item's graph is told while it is asked for, and what was ever made goes on after a save, in the list though nothing makes it now.
 #[test]
 fn what_was_made_is_kept_with_the_world() {
@@ -270,10 +317,10 @@ fn what_was_made_is_kept_with_the_world() {
     let iron = item("iron ingot");
     let at = key(machines_at(&mut s, &l[0], &[(0, 0, 0, "electric furnace")])[0]);
     for _ in 0..4 {
-        s.factory.note(s.tick, at, &[(iron, 500)]);
+        s.factory.note(s.tick, at, BLOCKS.id("electric furnace"), &[(iron, 500)]);
         wait(&mut s, 5.0);
     }
-    s.factory.note(s.tick, at, &[(iron, 7)]);
+    s.factory.note(s.tick, at, BLOCKS.id("electric furnace"), &[(iron, 7)]);
     let save = crate::save::Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
     drop((s, l));
     let (tx, rx) = channel();
@@ -288,6 +335,44 @@ fn what_was_made_is_kept_with_the_world() {
     assert!(o.rates.iter().any(|r| r.item == iron), "{:?}", o.rates);
     let g = o.graph.expect("its graph");
     assert_eq!((g.item, g.ever), (iron, (2007, 0)), "what was made just before the save too");
+}
+
+/// Everyone hears it when the machines have made 1,000 things, and ten times that, once each: not again after a load, and what they use is no part of it.
+#[test]
+fn a_thousand_things_made_are_told_once() {
+    let (mut s, l) = server_with(2);
+    let at = key(machines_at(&mut s, &l[0], &[(0, 0, 0, "electric furnace")])[0]);
+    let furnace = BLOCKS.id("electric furnace");
+    let heard = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Notice(n) = m { (n.about == "made").then_some(n.title) } else { None }).collect::<Vec<_>>();
+    let made = |s: &mut Server, n: i64| {
+        s.factory.note(s.tick, at, furnace, &[(item("iron ingot"), n), (item("bog iron"), -5000)]);
+        wait(s, 5.0);
+    };
+    made(&mut s, 999);
+    assert!(heard(&l[0]).is_empty());
+    made(&mut s, 1);
+    assert_eq!([heard(&l[0]), heard(&l[1])], [["1 000 things made and dug"], ["1 000 things made and dug"]]);
+    made(&mut s, 8_999);
+    assert!(heard(&l[0]).is_empty());
+    let save = crate::save::Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    drop((s, l));
+    let (tx, rx) = channel();
+    let mut s = Server::from_save(save, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    wait(&mut s, 6.0);
+    assert!(heard(&l).is_empty(), "not again after a load");
+    // (passed while nobody is there: who comes next hears it)
+    drop(l);
+    wait(&mut s, 1.0);
+    assert!(s.clients.is_empty());
+    made(&mut s, 1);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    wait(&mut s, 5.0);
+    assert_eq!(heard(&l), ["10 000 things made and dug"]);
 }
 
 /// What the overview costs with 10,000 machines: a second's look at them all, against one tick of the machines' own work, and the count.
@@ -319,8 +404,17 @@ fn ten_thousand_machines_cost() {
     s.tick();
     s.tick = s.tick.next_multiple_of(20) + 20;
     let all = us(20, Box::new(|| s.factory()));
+    let page = item("iron ingot");
+    for k in (0..10_000).step_by(2) {
+        s.factory.note(s.tick, key(b[k]), s.world.block(b[k]), &[(page, 1), (page + 1, -1)]);
+    }
+    l[0].send(ToServer::Factory { open: true, body: None, item: Some(page) });
+    s.tick();
+    s.tick = s.tick.next_multiple_of(20) + 20;
+    let of_item = us(20, Box::new(|| s.factory()));
     let mut f = crate::factory::Factory::default();
     let iron = item("iron ingot");
-    let note = us(1_000_000, Box::new(|| f.note(1, key(b[3]), &[(iron, 1), (iron + 1, -1)])));
-    println!("10,000 machines: a tick of their work {work:.0} us; the look {look:.0} us, with the message {all:.0} us, once a second while open; a make counted {note:.3} us");
+    let m = s.world.block(b[3]);
+    let note = us(1_000_000, Box::new(|| f.note(1, key(b[3]), m, &[(iron, 1), (iron + 1, -1)])));
+    println!("10,000 machines: a tick of their work {work:.0} us; the look {look:.0} us, with the message {all:.0} us, on an item's page {of_item:.0} us, once a second while open; a make counted {note:.3} us");
 }

@@ -12,6 +12,7 @@
 //! - `factory=1 size=1 minutes=5` stands the huge factory of `/start factory` on flat ground, runs it `warm=5` minutes and measures the next
 //!   `minutes`: the tick and its parts, memory, bytes sent to a player, robots in the air, and what each step made against its plan. `look=1`
 //!   says how it stands before that, `look=wiring harness` all about one step.
+//!   `build=1` measures after it the ticks in which one block is set down in the factory and taken away again.
 //! - `replay=file until=tick` runs a recording again and reports the first checkpoint that disagrees.
 //! - `bakemap=data/bodies.toml body=Mars seed=1` bakes a planet's map and writes its pictures.
 // (prints that outlive their reader)
@@ -61,6 +62,7 @@ fn main() {
             seed: num("seed", 1),
             gen: server::gen_arg(num("gen", -1), num("flat", 1), num("city", 0)),
             look: args.get("look").cloned(),
+            build: num("build", 0) != 0,
         }));
         return;
     }

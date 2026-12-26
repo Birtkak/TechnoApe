@@ -1,7 +1,8 @@
 //! Server: the factory overview (ADR 0592, `engine::factory`): what the machines make and use is counted as they work, a hash a thing made; the
 //! machines are looked over, once a second a body, only while a player has the overview open there.
 use super::*;
-use engine::factory::{Count, Overview, Stuck, Why, BUCKET_S, ROWS, SLOW, SPOTS};
+use engine::factory::{Count, Overview, Part, Parts, Stuck, Why, BUCKET_S, PARTS, ROWS, SLOW, SPOTS};
+use engine::notice::{Notice, Tone};
 use engine::output::POWER;
 use engine::furnace::{Furnace, Stuck as Lacks, FUEL};
 use engine::power::{Kind, MACHINES};
@@ -14,19 +15,37 @@ const FED_S: u64 = 300;
 /// Ticks at least between two answers to one player.
 const ANSWER: u64 = 10;
 
+/// How long after it last made or used an item a machine counts as one that does: as long as the count goes back.
+const LATE_S: u64 = 300;
+
+/// So many things made by all machines together is a moment told to everyone, and how it is said: few, and each ten times as far as the last.
+const MOMENTS: [(u64, &str); 7] = [(1_000, "1 000"), (10_000, "10 000"), (100_000, "100 000"), (1_000_000, "1 million"), (10_000_000, "10 million"), (100_000_000, "100 million"), (1_000_000_000, "1 billion")];
+
+/// The kind of machine that block `m` is, as the count has it.
+fn kind(m: u16) -> u16 {
+    RECIPES.furnace(m).map(|d| d.block).unwrap_or_else(|| BLOCKS.get(m).map_or(m, |d| d.upright()))
+}
+
 /// What the server keeps for the overview; of it only what was made over time is saved.
 #[derive(Default)]
 pub(super) struct Factory {
     count: Count,
     /// Each machine that made something in the last `FED_S`, and its last tick.
     done: HashMap<PileKey, u64>,
+    /// By machine and item, the tick it last made and used it; 0: never.
+    late: HashMap<(PileKey, u16), (u64, u64)>,
+    /// All ever made when the last bucket was full and somebody was there; None before the first, so a load tells nothing twice.
+    all: Option<u64>,
 }
 
 impl Factory {
-    /// The machine at `at` made or used `moved` at tick `now`.
-    pub fn note(&mut self, now: u64, at: PileKey, moved: &[(u16, i64)]) {
+    /// The machine `m` at `at` made or used `moved` at tick `now`.
+    pub fn note(&mut self, now: u64, at: PileKey, m: u16, moved: &[(u16, i64)]) {
+        let kind = if moved.is_empty() { 0 } else { kind(m) };
         for &(item, n) in moved {
-            self.count.add(at.0, item, n);
+            self.count.add(at.0, kind, item, n);
+            let t = self.late.entry((at, item)).or_default();
+            *(if n > 0 { &mut t.0 } else { &mut t.1 }) = now;
         }
         if moved.iter().any(|m| m.1 > 0) {
             self.done.insert(at, now);
@@ -103,9 +122,18 @@ impl Server {
             }
         }
         if self.tick.is_multiple_of(hz * BUCKET_S as u64) {
+            // (what a save held is in it before the first turn. shortcut: a moment passed in the 5 s before a save is not told after its load)
+            let was = self.factory.all.unwrap_or_else(|| self.factory.count.long.all());
             self.factory.count.turn();
+            let all = self.factory.count.long.all();
+            // (with nobody there it waits for the first who comes)
+            self.factory.all = Some(if self.clients.is_empty() { was } else { all });
+            if let Some((_, n)) = MOMENTS.iter().rev().find(|m| was < m.0 && m.0 <= all) {
+                self.announce(Notice::new(Tone::Good, "made", format!("{n} things made and dug"), "See by which machines on the map: Factory"));
+            }
             let now = self.tick;
             self.factory.done.retain(|_, t| now.saturating_sub(*t) <= FED_S * hz);
+            self.factory.late.retain(|_, t| now.saturating_sub(t.0.max(t.1)) <= LATE_S * hz);
         }
         if self.tick.is_multiple_of(hz) {
             let mut seen = HashMap::new();
@@ -157,8 +185,51 @@ impl Server {
             spots.truncate(SPOTS);
         }
         o.spots = spots.into_iter().map(|s| s.1).collect();
+        if let Some(item) = item.filter(|i| *i != POWER && !o.asleep) {
+            o.parts = self.parts_of(body, item, near, all);
+        }
         self.clients[i].factory_told = self.tick;
         self.clients[i].link.send(ToClient::Factory(o));
+    }
+
+    /// The machines of `body` that make and use `item`, by kind; `all`: how each machine there does, in order.
+    fn parts_of(&self, body: u16, item: u16, near: DVec3, all: &[(Block, Does)]) -> Parts {
+        // by kind: how many make and use it, and the nearest of each
+        let mut of: HashMap<(u16, bool), (u32, f64, Block)> = HashMap::new();
+        let mut at_work = true;
+        for (&(k, _), t) in self.factory.late.iter().filter(|(k, _)| k.0 .0 == body && k.1 == item) {
+            let (at, m) = (unkey(k), self.world.block(unkey(k)));
+            // (one taken away since)
+            if !self.furnaces.contains_key(&k) && !alarms::makes(m) {
+                continue;
+            }
+            let far = self.world.block_centre(at).distance(near);
+            for (used, t) in [(false, t.0), (true, t.1)] {
+                if t == 0 || self.tick.saturating_sub(t) > LATE_S * TICK_HZ as u64 {
+                    continue;
+                }
+                at_work &= used || all.binary_search_by_key(&k, |a| key(a.0)).is_ok_and(|n| all[n].1 == Does::Works);
+                let e = of.entry((kind(m), used)).or_insert((0, f64::MAX, at));
+                e.0 += 1;
+                if far < e.1 {
+                    (e.1, e.2) = (far, at);
+                }
+            }
+        }
+        let kinds = self.factory.count.kinds(body, item);
+        let rows = |used: bool| {
+            let mut v: Vec<Part> = kinds.iter().filter_map(|k| of.get(&(k.0, used)).map(|e| Part { machine: k.0, n: e.0, rate: if used { k.2 } else { k.1 }, at: e.2 })).filter(|p| p.rate > 0.0).collect();
+            v.sort_by(|a, b| b.rate.total_cmp(&a.rate).then(a.machine.cmp(&b.machine)));
+            let more = v.len().saturating_sub(PARTS) as u16;
+            v.truncate(PARTS);
+            (v, more)
+        };
+        let (made, used) = (rows(false), rows(true));
+        let sum = kinds.iter().fold((0.0, 0.0), |s, k| (s.0 + k.1, s.1 + k.2));
+        // (more is made than used: what waits is not reached by it; and one of the same kind that stands could be the one that is missed)
+        let short = at_work && !made.0.is_empty() && sum.0 <= sum.1 * 1.1 && all.iter().any(|a| a.1 == Does::Waits(Why::NoInput, item));
+        let short = short && !all.iter().any(|a| a.1 != Does::Works && of.contains_key(&(kind(self.world.block(a.0)), false)));
+        Parts { made: made.0, used: used.0, more: (made.1, used.1), short }
     }
 
     /// Every machine of `body` and how it does.
