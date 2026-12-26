@@ -13,6 +13,7 @@ Players of a small game cannot look up a guide, so each system says itself what 
 | What a holder of things (a robot chest, a fuel loader, a mass driver) needs, or that it works | A line over its open window, kept up to date | `server::doing`, `ToClient::Doing` |
 | The player's own body: hunger, cold, heat, bad air, a suit running empty, radiation | A card before it hurts, and one as it turns deadly | `engine::vitals::Unwell`, `Harm::says` |
 | A tool that will not do | A card as the dig begins | `engine::edit::wrong_tool` |
+| What the factories made while a player was away from a server | One card, 20 s after they are in again | `server::away` |
 | A tool of the hotbar almost worn out | One card as it comes to its last tenth of uses, twenty at the most | `client::inventory::wearing` |
 | What to do next | The goal card at the right: the journal's next entry, where the thing is made and what it takes | `client::book::card` |
 | What a key has switched on and left on (the build hammer, faster time) | A line at the left under the minimap for as long as it is on, with the key that ends it | `client::modes` |

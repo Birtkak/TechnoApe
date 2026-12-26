@@ -1,4 +1,4 @@
-//! Beside the menu's rows ([draft], Birre 2026-12-26: "More menu's"): who is playing and where, and what one did in this world.
+//! Beside the menu's rows ([draft], the developer 2026-12-26: "More menu's"): who is playing and where, and what one did in this world.
 use crate::hud::Section;
 use crate::menu::Menu;
 use crate::app::App;

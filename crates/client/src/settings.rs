@@ -112,6 +112,8 @@ settings! {
     InvertY "invert_look" "Invert Y axis" Kind::Choice(OFF_ON), 0.0;
     ZoomMode "zoom_mode" "Zoom" Kind::Choice(&["hold", "press once"]), 0.0;
     SprintMode "sprint_mode" "Sprint" Kind::Choice(&["hold", "press once"]), 0.0; // press once: until the walk ahead stops
+    CrouchMode "crouch_mode" "Crouch" Kind::Choice(&["hold", "press once"]), 0.0; // press once: until the next press or a jump
+    InvertWheel "invert_wheel" "Invert scroll wheel" Kind::Choice(OFF_ON), 0.0;
     AutoJump "auto_jump" "Auto jump" Kind::Choice(OFF_ON), 0.0;
     // a held survival dig takes the hotbar's fastest tool for it in hand (2026-11-30)
     AutoTool "auto_tool" "Pick the tool to dig with" Kind::Choice(OFF_ON), 0.0;
@@ -266,6 +268,7 @@ acts! {
     Jump "jump" "Jump, swim up, fly up" k(KeyCode::Space), "space" "";
     Sprint "sprint" "Sprint, down in a craft" k(KeyCode::ControlLeft), "sprint" "";
     Down "down" "Crouch, down, get out" [Some(Bind::Key(KeyCode::ShiftLeft)), Some(Bind::Key(KeyCode::ShiftRight))], "getout" "";
+    AutoRun "auto_run" "Auto-run" k(KeyCode::KeyR), "autorun" "";
     RollLeft "roll_left" "Roll left (space)" k(KeyCode::KeyQ), "" "";
     RollRight "roll_right" "Roll right (space)" k(KeyCode::KeyE), "" "";
     Zoom "zoom" "Zoom" k(KeyCode::KeyC), "zoom" "unzoom";
@@ -353,7 +356,7 @@ pub enum Row {
 
 /// The keys page's groups, in order (bugs/2026-11-11_13-13-42); every action is in one.
 const KEY_GROUPS: &[(&str, &[Act])] = &[
-    ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight, Act::Match, Act::Manual, Act::Emotes]),
+    ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::AutoRun, Act::Down, Act::RollLeft, Act::RollRight, Act::Match, Act::Manual, Act::Emotes]),
     ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::CopySets, Act::PasteSets, Act::Drop, Act::Offhand, Act::HotbarRow]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Ping, Act::Marks, Act::Map, Act::Factory, Act::Journal, Act::Guide, Act::Overlay, Act::Overlays, Act::Person, Act::Shot, Act::Photo]),
@@ -394,13 +397,13 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Vegetation),
             Row::Group("Sky and effects"), Set(S::Air), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
         ],
-        2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::SprintMode), Set(S::AutoJump), Set(S::AutoTool), Set(S::Refill), Set(S::FlyTap)],
+        2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::InvertWheel), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::AutoTool), Set(S::Refill), Set(S::FlyTap)],
         3 => Settings::default().key_rows(""),
         4 => vec![
             Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
             Row::Group("Output"), Set(S::SoundDevice), Set(S::MuteBack), Set(S::SpaceSound), Set(S::WeatherSound),
         ],
-        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Marks), Set(S::Goal), Set(S::Hints), Set(S::Outline), Set(S::ZoomMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
+        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Marks), Set(S::Goal), Set(S::Hints), Set(S::Outline), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
     }
 }
 
@@ -493,6 +496,8 @@ pub fn help(row: Row) -> &'static str {
         S::InvertY => "Moving the mouse up looks down, as in a flight game.",
         S::ZoomMode => "Hold the zoom key to zoom, or press it once to zoom in and again to zoom out.",
         S::SprintMode => "Hold the sprint key to run, or press it once to run until you stop walking forward.",
+        S::CrouchMode => "Hold the crouch key to crouch, or press it once to stay down until you press it again or jump.",
+        S::InvertWheel => "Turning the wheel up picks the next hotbar slot instead of the one before. Menus scroll as always.",
         S::AutoJump => "Walk into a one block step and you jump up it by yourself.",
         S::AutoTool => "A held dig takes the hotbar's fastest tool for the block into your hand by itself; never one from the pack.",
         S::Refill => "When you use up a stack or break a tool in the hotbar, the next one of the same comes out of your pack.",
