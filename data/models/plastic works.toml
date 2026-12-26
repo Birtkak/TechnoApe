@@ -101,6 +101,7 @@ uv = [90, 72]
 name = "working"
 effects = [{ effect = "exhaust", point = "work 1" }]
 light = { point = "work 2", colour = "ember glow", strength = 0.7 }
+sound = "vat.bubble"
 
 [[point]]
 name = "work 1"

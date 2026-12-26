@@ -19,7 +19,7 @@ walk and build, several at once if you like, until you switch it off there.
 ## Rules
 
 - **An overlay that is on says so.** A pane at the left names each one, says what its colours mean, and ends with the key that changes it or turns it
-  off. A player who switched one on by accident can read what it is and how to be rid of it. The pane hides only behind a menu, and gives up the
+  off. A player who switched one on by accident can read what it is and how to be rid of it. The pane hides only behind a menu, the opened chat and F3, and gives up the
   colours of the later overlays, never their names, where the cards need the room.
 - **A colour means one thing on all of them** (`engine::overlay::Tone`): green is well, amber needs a look, red needs you (and it beats), light blue
   gives, dark blue stores, grey is idle or empty. Gases and liquids have their own colours.

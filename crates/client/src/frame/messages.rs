@@ -214,6 +214,10 @@ impl App {
                 Recv::Msg(ToClient::Inventory { creative, mut slots, water }) => {
                     (self.creative, self.bucket_water) = (creative, water);
                     self.hammer &= creative;
+                    // (the pins count by what the server says: a stack out of a furnace is in `inv` before its answer)
+                    if slots.len() == engine::items::SLOTS {
+                        self.pins_told(&slots);
+                    }
                     // the slots once every move sent is answered: until then the prediction stands
                     if self.items_pending.is_empty() && slots.len() == engine::items::SLOTS {
                         let first = self.steps.front().map_or(u32::MAX, |s| s.0);
@@ -226,7 +230,13 @@ impl App {
                         if came > 0 {
                             self.audio.play(crate::inventory::pickup_sound(came), None, 1.0, 1.0, true);
                         }
+                        // (a slot used up in the world is filled from the pack; what a window moves stays as put)
+                        let window = std::mem::take(&mut self.window_moved);
+                        let refill = if told && !window && self.menu.is_none() && !self.creative && self.avatar.is_none() && self.settings.on(crate::settings::S::Refill) { crate::inventory::refills(&self.inv, &slots) } else { Vec::new() };
                         self.inv = slots;
+                        for (from, to, n) in refill {
+                            self.send_items((engine::items::Holder::Ape, from as u16), (engine::items::Holder::Ape, to as u16), n);
+                        }
                     }
                 }
                 // what happened this tick (ADR 0149): the cells of the edits that follow, and this

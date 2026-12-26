@@ -2164,3 +2164,122 @@ licence = "Pixabay Content License"
 author = "hiqeui"
 title = "single lightning bolt 1"
 id = "640538"
+
+[[credit]]
+name = "engine.diesel.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "generator-1, helicopter-2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "turbine.spin.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "airplane-2, generator-2, fridge-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "motor.run.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "generator-2, fridge-2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "lathe.cut.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "generator-2, drill-1 to 3, lever-1 and 2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "drill.bore.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "drill-2, engineCircular_000, impactMetal_light_000 to 004 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "quarry.dig.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "engineCircular_000, helicopter-2, drill-2, chain-2, clang-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "press.stamp.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "fridge-1, hiss-1 and 3, clang-1 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "mill.tumble.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "helicopter-2, airplane-1, impactMetal_light_000 to 004 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "vat.bubble.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "fridge-1, bubbles-1 and 4 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "arc.crackle.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "electric-1, generator-2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "spin.whine.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "generator-2, fridge-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "cold.compressor.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "fridge-2 and 3, hiss-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "compute.work.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "fridge-1, lever-1 and 2, computerNoise_000 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "fan.blow.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "airplane-2, fridge-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "reactor.hum.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "spaceEngineLow_003, fridge-2, airplane-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "fusion.hum.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "spaceEngineLow_001, forceField_000, generator-2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "robot.work.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "generator-2, drill-2, lever-1 and 2, impactMetal_light_000 to 004, wrench-1 (tools/machine-sounds.py)"

@@ -608,13 +608,15 @@ impl App {
         }
     }
 
-    /// The pane at the left while an overlay is on, on a screen `h` high whose cards stand `cards` up from its foot: which, what its colours mean, and
+    /// The pane at the left while an overlay is on, on a screen `h` high whose cards stand `cards` up from its foot, under what the keys
+    /// switched on and the ship's checklist, which end at `list`: which, what its colours mean, and
     /// how to change it or turn it off.
-    pub(crate) fn overlay_pane(&self, p: &mut Paint, h: f32, cards: f32) {
+    pub(crate) fn overlay_pane(&self, p: &mut Paint, h: f32, list: f32, cards: f32) {
         let o = &self.overlays;
-        if !o.any() || self.menu.is_some() {
+        if !o.any() || self.menu.is_some() || self.f3 || self.typing.is_some() {
             return;
         }
+        let top = TOP.max(list + 8.0);
         let mut said: Vec<Vec<Said>> = Vec::new();
         for l in LAYERS.into_iter().filter(|l| o.shows(*l)) {
             let mut part = vec![Said::Head(named(l).0.to_string())];
@@ -645,14 +647,14 @@ impl App {
         }
         let foot = format!("{}: change or turn off", self.overlay_key());
         // (too many for the room over the cards: the names of all still, the colours of the first)
-        let room = ((h - TOP - FOOT.max(cards + 8.0) - 12.0) / ROW).max(5.0) as usize - 1;
+        let room = ((h - top - FOOT.max(cards + 8.0) - 12.0) / ROW).max(5.0) as usize - 1;
         for k in (1..said.len()).rev() {
             if said.iter().map(Vec::len).sum::<usize>() > room {
                 said[k].truncate(1);
             }
         }
         let rows = said.iter().map(Vec::len).sum::<usize>() + 1;
-        let (x, y) = (12.0, TOP.min((h - rows as f32 * ROW - 12.0).max(0.0)));
+        let (x, y) = (12.0, top.min((h - rows as f32 * ROW - 12.0).max(0.0)));
         hud::glass(p, x, y, WIDE, rows as f32 * ROW + 12.0);
         let ink = [0.85, 0.9, 0.95, 1.0];
         for (k, s) in said.iter().flatten().enumerate() {

@@ -469,7 +469,7 @@ key = [
 name = "working"
 clip = "turn"
 effects = [{ effect = "swarf", point = "work 1" }]
-sound = "dynamo.hum"
+sound = "lathe.cut"
 
 [[point]]
 name = "work 1"

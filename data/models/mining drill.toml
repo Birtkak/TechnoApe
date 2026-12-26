@@ -827,4 +827,4 @@ key = [
 [[state]]
 name = "working"
 clip = "turn"
-sound = "dynamo.hum"
+sound = "drill.bore"

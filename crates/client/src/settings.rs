@@ -115,6 +115,8 @@ settings! {
     AutoJump "auto_jump" "Auto jump" Kind::Choice(OFF_ON), 0.0;
     // a held survival dig takes the hotbar's fastest tool for it in hand (2026-11-30)
     AutoTool "auto_tool" "Pick the tool to dig with" Kind::Choice(OFF_ON), 0.0;
+    // a used up hotbar slot takes the next stack of the same from the pack (`inventory::refills`)
+    Refill "hotbar_refill" "Refill the hotbar" Kind::Choice(OFF_ON), 1.0;
     FlyTap "fly_tap" "Double tap to fly" Kind::Slider { lo: 0.15, hi: 0.6, step: 0.05, max: 0.6, unit: Unit::Secs }, 0.3;
     // 0 is Auto (the developer, 2026-11-28: a GUI scale as Minecraft's, Auto by default): `ui_scale`
     UiScale "interface_scale" "UI scale" Kind::Steps { list: &[0.0, 0.75, 1.0, 1.25, 1.5, 2.0], lo: 0.0, hi: 3.0 }, 0.0;
@@ -214,8 +216,8 @@ impl Bind {
                     "Semicolon" => ";".into(),
                     "Quote" => "'".into(),
                     "Backquote" => "`".into(),
-                    "Comma" => ",".into(),
-                    "Period" => ".".into(),
+                    "Comma" => "Comma".into(),
+                    "Period" => "Full stop".into(),
                     "Slash" => "/".into(),
                     "NumpadAdd" => "Num +".into(),
                     "NumpadSubtract" => "Num -".into(),
@@ -262,8 +264,8 @@ acts! {
     Left "left" "Left" k(KeyCode::KeyA), "" "";
     Right "right" "Right" k(KeyCode::KeyD), "" "";
     Jump "jump" "Jump, swim up, fly up" k(KeyCode::Space), "space" "";
-    Sprint "sprint" "Sprint" k(KeyCode::ControlLeft), "sprint" "";
-    Down "down" "Crouch, fly down, swim down" [Some(Bind::Key(KeyCode::ShiftLeft)), Some(Bind::Key(KeyCode::ShiftRight))], "" "";
+    Sprint "sprint" "Sprint, down in a craft" k(KeyCode::ControlLeft), "sprint" "";
+    Down "down" "Crouch, down, get out" [Some(Bind::Key(KeyCode::ShiftLeft)), Some(Bind::Key(KeyCode::ShiftRight))], "getout" "";
     RollLeft "roll_left" "Roll left (space)" k(KeyCode::KeyQ), "" "";
     RollRight "roll_right" "Roll right (space)" k(KeyCode::KeyE), "" "";
     Zoom "zoom" "Zoom" k(KeyCode::KeyC), "zoom" "unzoom";
@@ -300,6 +302,7 @@ acts! {
     Recipes "recipes" "Item's recipes (inventory)" k(KeyCode::KeyR), "" "";
     Uses "uses" "Item's uses (inventory)" k(KeyCode::KeyU), "" "";
     Favourite "favourite" "Favourite item (inventory)" k(KeyCode::KeyA), "" "";
+    Pin "pin" "Pin a recipe (inventory)" k(KeyCode::KeyP), "" "";
     Sort "sort" "Sort the pack (inventory)" k(KeyCode::KeyS), "" "";
     Playtest "playtest" "Playtest menu" k(KeyCode::F10), "f10" "";
     Console "console" "Console (the game's output)" k(KeyCode::F1), "console" "";
@@ -317,7 +320,7 @@ acts! {
 /// The inventory's keys (recipe window's, JEI's R, U, A) work only while it's open, when world keys do nothing; sharing
 /// a key with a world action is no clash (A is Left and Favourite). The inventory's and guide's keys work there too.
 fn apart(a: Act, o: Act) -> bool {
-    let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite | Act::Sort);
+    let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite | Act::Pin | Act::Sort);
     let both = |a: Act| matches!(a, Act::Inventory | Act::Guide);
     // Q drops on the ground and rolls only out in free flight, where nothing is dropped (`play::drops`)
     let roll_or_drop = |a: Act, o: Act| matches!((a, o), (Act::Drop, Act::RollLeft) | (Act::RollLeft, Act::Drop));
@@ -349,7 +352,7 @@ const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::Drop, Act::Offhand]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Marks, Act::Map, Act::Factory, Act::Journal, Act::Guide, Act::Overlay, Act::Overlays, Act::Person, Act::Shot, Act::Photo]),
-    ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Sort]),
+    ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Pin, Act::Sort]),
     ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Telescope, Act::Console]),
 ];
 
@@ -379,7 +382,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Vegetation),
             Row::Group("Sky and effects"), Set(S::Air), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
         ],
-        2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::SprintMode), Set(S::AutoJump), Set(S::AutoTool), Set(S::FlyTap)],
+        2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::SprintMode), Set(S::AutoJump), Set(S::AutoTool), Set(S::Refill), Set(S::FlyTap)],
         3 => Settings::default().key_rows(""),
         4 => vec![
             Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
@@ -480,6 +483,7 @@ pub fn help(row: Row) -> &'static str {
         S::SprintMode => "Hold the sprint key to run, or press it once to run until you stop walking forward.",
         S::AutoJump => "Walk into a one block step and you jump up it by yourself.",
         S::AutoTool => "A held dig takes the hotbar's fastest tool for the block into your hand by itself; never one from the pack.",
+        S::Refill => "When you use up a stack or break a tool in the hotbar, the next one of the same comes out of your pack.",
         S::FlyTap => "How quickly jump must be pressed twice to start or stop flying in creative. Raise it if your double taps are missed.",
         S::UiScale => "The size of the menus and the HUD. Auto follows the size of the window.",
         S::Contrast => "Makes the menus' backing nearly solid and their numbers full strength, easier to read over a bright world.",
@@ -679,7 +683,7 @@ impl Settings {
         let q = query.trim().to_lowercase();
         let hit = |a: Act| {
             let words = ACTS[a as usize].label.to_lowercase();
-            q.is_empty() || words.split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with(&q)) || self.binds[a as usize].iter().flatten().any(|b| b.label().to_lowercase() == q)
+            q.is_empty() || words.split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with(&q)) || self.binds[a as usize].iter().flatten().any(|b| b.label().to_lowercase() == q || matches!((q.as_str(), b), (",", Bind::Key(KeyCode::Comma)) | (".", Bind::Key(KeyCode::Period))))
         };
         let mut rows = vec![Row::Search];
         for (name, acts) in KEY_GROUPS {
@@ -695,6 +699,10 @@ impl Settings {
     /// A key or button of `a` is down.
     pub fn held(&self, keys: &std::collections::HashSet<Bind>, a: Act) -> bool {
         self.binds[a as usize].iter().flatten().any(|b| keys.contains(b))
+    }
+    /// The key that goes down is held: at the controls of a `craft` it is sprint's, for there the crouch key gets out.
+    pub fn sinks(&self, keys: &std::collections::HashSet<Bind>, craft: bool) -> bool {
+        self.held(keys, if craft { Act::Sprint } else { Act::Down })
     }
     pub fn default_binds(&mut self) {
         self.binds = ACTS.iter().map(|a| a.binds).collect();
@@ -887,6 +895,8 @@ mod tests {
         assert_eq!((named(KeyCode::ShiftLeft), named(KeyCode::ControlLeft), named(KeyCode::ArrowUp)), ("Shift".into(), "Ctrl".into(), "Up arrow".into()));
         assert_eq!((named(KeyCode::KeyM), named(KeyCode::Digit2), named(KeyCode::Space)), ("M".into(), "2".into(), "Space".into()));
         assert_eq!((named(KeyCode::Semicolon), named(KeyCode::Numpad4), named(KeyCode::NumpadAdd)), (";".into(), "Num 4".into(), "Num +".into()));
+        assert_eq!((named(KeyCode::Comma), named(KeyCode::Period)), ("Comma".into(), "Full stop".into()));
+        assert!(Settings::default().key_rows(",").contains(&Row::Key(Act::WarpDown)) && Settings::default().key_rows("full stop").contains(&Row::Key(Act::WarpUp)));
         let mut all: Vec<String> = CODES.iter().map(|c| named(c.0)).collect();
         assert!(all.iter().all(|n| !["Left", "Right", "Quote", "Slash", "Numpad"].iter().any(|w| n.len() > w.len() && n.contains(w) && !n.contains(' '))), "{all:?}");
         all.sort();
@@ -1108,6 +1118,17 @@ mod tests {
         assert!(ACTS.iter().all(|a| a.key != "bucket" && a.press != "v"));
         let s = Settings::default();
         assert_eq!(s.acts_of(Bind::Key(KeyCode::KeyV)).collect::<Vec<_>>(), [Act::Emotes], "V is the emotes' since");
+    }
+
+    /// The crouch key gets out of whatever one sits in, so at the controls of a craft it does not go down as well: sprint does.
+    #[test]
+    fn the_crouch_key_gets_out_and_never_sinks_a_craft() {
+        let s = Settings::default();
+        let keys = |k: KeyCode| std::collections::HashSet::from([Bind::Key(k)]);
+        let (shift, ctrl) = (keys(KeyCode::ShiftLeft), keys(KeyCode::ControlLeft));
+        assert_eq!(ACTS[Act::Down as usize].press, "getout");
+        assert!(!s.sinks(&shift, true) && s.sinks(&ctrl, true), "in a craft");
+        assert!(s.sinks(&shift, false) && !s.sinks(&ctrl, false), "on foot, swimming or flying");
     }
 
     /// Sprint (ADR 0118): held on Left Ctrl, in the moving group, rebound and kept in the file like any action.
