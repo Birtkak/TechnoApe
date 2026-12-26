@@ -61,6 +61,15 @@ impl Notice {
         Notice { tone, about: about.into(), title: title.into(), todo: todo.into() }
     }
 
+    /// The card about `about` taken off: what it said no longer holds, and what holds now one sees.
+    pub fn over(about: impl Into<String>) -> Notice {
+        Notice::new(Tone::Info, about, "", "")
+    }
+
+    pub fn is_over(&self) -> bool {
+        self.title.is_empty() && self.todo.is_empty()
+    }
+
     /// How long its card stays, s: longer to read more.
     pub fn stays(&self) -> f32 {
         self.tone.stays() + self.todo.chars().count().saturating_sub(TODO) as f32 / 12.0

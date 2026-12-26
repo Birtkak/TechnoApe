@@ -1238,12 +1238,11 @@ impl Server {
         if self.ships[k].launch.stands() && dir.is_none() && to.is_none_or(|t| t as usize == here) {
             let was = self.ships[k].to.take();
             self.ships[k].aim = None;
-            let line = match to {
-                Some(_) => format!("You are on {}. Pick another world.", self.world.rows[here].name),
-                None if was.is_some() => "Trip cancelled.".into(),
-                None => return,
-            };
-            self.clients[i].tell(Notice::told(Tone::Info, "ship", &line));
+            match to {
+                Some(_) => self.clients[i].tell(Notice::told(Tone::Info, "ship", &format!("You are on {}. Pick another world.", self.world.rows[here].name))),
+                None if was.is_some() => self.clients[i].tell(Notice::over("ship")),
+                None => {}
+            }
             return;
         }
         if self.ships[k].dock != Dock::Away && to == Some(ship::STATION) && self.ships[k].yard.is_some() {
@@ -1297,11 +1296,12 @@ impl Server {
             }
             _ => {
                 (s.to, s.landing, s.aim, s.mark) = (None, false, None, None);
-                "Autopilot off: you fly.".to_string()
+                String::new()
             }
         };
         self.ships[k] = s;
-        self.clients[i].tell(Notice::told(Tone::Info, "ship", &line));
+        // (switched off as asked, the strip shows it: the card of the trip goes)
+        self.clients[i].tell(if line.is_empty() { Notice::over("ship") } else { Notice::told(Tone::Info, "ship", &line) });
     }
 
     /// Where `p` is from the middle of body `b`, in that body's frame, whatever frame it is in itself.
@@ -1825,12 +1825,10 @@ impl Server {
         let share = s.flight.fuel / s.craft.tank * 100.0;
         if s.dock != dock {
             s.dock = dock;
-            let line = match dock {
-                Dock::Filling => "Docked, tanks filling.".to_string(),
-                Dock::Full => "Docked, tanks full.".into(),
-                _ => format!("Docked. No fuel for this ship here, it has {share:.0} %. {}", bring(s.yard.is_some(), kind)),
-            };
-            self.tell_aboard(s, Tone::Info, "ship", &line);
+            // (that they fill or are full stands in the pilot's strip)
+            if dock == Dock::Dry {
+                self.tell_aboard(s, Tone::Info, "ship", &format!("Docked. No fuel for this ship here, it has {share:.0} %. {}", bring(s.yard.is_some(), kind)));
+            }
         }
         let Some(Goal::Via(t)) = s.to.map(Goal::of).filter(|_| dock != Dock::Filling) else { return };
         // (as asked now: the station may have given less than was reckoned on)
@@ -2455,8 +2453,8 @@ impl Server {
             s.keep_mark();
             (s.to, s.landing, s.aim) = (None, false, None);
             if let Some(c) = pilot {
-                let on = s.mark.filter(|t| *t as usize != near).map_or("The autopilot is off".into(), |t| format!("{} stays marked: burn at the mark", world.rows[t as usize].name));
-                c.tell(Notice::new(Tone::Info, "ship", "You fly now", on));
+                let on = s.mark.filter(|t| *t as usize != near).map_or(String::new(), |t| format!("{} stays marked: burn at the mark", world.rows[t as usize].name));
+                c.tell(Notice::new(Tone::Info, "ship", "Autopilot off", on));
             }
         }
         // (the place it was to land on goes with its trip, whoever ended that)
@@ -3167,9 +3165,6 @@ impl Server {
         }
         if let Some(i) = pilot {
             self.stand_by(i, self.world.block_centre(helm));
-            if outside.is_none() {
-                self.clients[i].tell(Notice::new(Tone::Good, "ship", format!("Landed on {}", self.world.rows[helm.body as usize].name), ""));
-            }
         }
         if let Some((o, back)) = outside {
             self.arrived(&mut s, helm.body as usize, Some((&o, back)), "");

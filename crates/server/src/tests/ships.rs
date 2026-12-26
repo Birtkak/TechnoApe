@@ -1436,8 +1436,8 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
     let burnt = 80_000.0 - kerosene(&s);
     assert!(burnt > 0.15 * ship.craft.tank && burnt < ship.craft.tank, "what it was short of and what the climb burnt: {burnt}");
     let lines = chat(&l);
-    assert!(lines.iter().any(|t| t.contains("tanks full")), "{lines:?}");
-    assert!(lines.iter().all(|t| !t.contains("ift-off")), "{lines:?}");
+    // (that its tanks fill and are full stands in the pilot's strip, no card says it too)
+    assert!(s.ships[0].dock == Dock::Full && lines.iter().all(|t| !t.contains("tanks full") && !t.contains("ift-off")), "{lines:?}");
     // a foot on the stick does not cast it off
     l.send(ToServer::Input(Input { mv: [1.0, 0.0], ..Default::default() }));
     run(&mut s, 1.0);
