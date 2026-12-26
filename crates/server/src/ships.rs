@@ -59,7 +59,7 @@ const SPARE: f64 = 1.3;
 /// Air this dense at the ground brakes a ship that comes down from the station, kg/m3 (Mars's 0.02 does not).
 const THICK: f64 = 0.1;
 /// The most life supports of one ship that are looked at.
-const UNITS: usize = 8;
+pub(super) const UNITS: usize = 8;
 /// A ship lifts off on this many times its weight or more.
 pub(super) const LEAST_LIFT: f64 = 1.1;
 
@@ -386,7 +386,7 @@ pub(super) fn step(world: &World, at: Block, o: IVec3) -> Option<Block> {
 }
 
 /// Whether the head over feet at `p` is in one of `cells` of `body`, or in a block beside one (the pilot's, in the cockpit).
-fn breathes(body: &Rigid, cells: &HashSet<IVec3>, p: DVec3) -> bool {
+pub(super) fn breathes(body: &Rigid, cells: &HashSet<IVec3>, p: DVec3) -> bool {
     let c = (body.to_local(p) + DVec3::Z * phys::EYE).floor().as_ivec3();
     cells.contains(&c) || body.solid(c) && SIDES.iter().any(|d| cells.contains(&(c + *d)))
 }

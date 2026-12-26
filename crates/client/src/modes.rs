@@ -49,6 +49,9 @@ struct On {
     craft: Option<Craft>,
     hammer: Option<(Kind, i32)>,
     warp: u64,
+    /// The walk goes on by itself, and a crouch by one press.
+    ahead: bool,
+    low: bool,
 }
 
 /// A thing on, or a ship's keys: its name with its colour, and the lines of what to press.
@@ -106,6 +109,12 @@ fn told(on: &On) -> Vec<Row> {
             Kind::Cone => ("cone", format!(", {high} high")),
         };
         row(format!("Build hammer: {name}{tall}"), AMBER, &["{shape}: shape  {hammer}: put it away"]);
+    }
+    if on.ahead {
+        row("Auto-run".into(), AMBER, &["{auto_run}: stop"]);
+    }
+    if on.low {
+        row("Crouched".into(), AMBER, &["{down}: stand up"]);
     }
     if on.warp > 1 {
         row(format!("Time runs {}x as fast", on.warp), AMBER, &["{warp_down}: slower"]);
@@ -211,7 +220,7 @@ impl App {
         } else {
             self.helm.as_ref().and_then(flown)
         };
-        let mut rows = named(&On { craft, hammer, warp }, &self.settings);
+        let mut rows = named(&On { craft, hammer, warp, ahead: self.strides.ahead, low: self.strides.low }, &self.settings);
         let screen = (p.w, p.h);
         let at = |rows: &[Row]| place(size(rows), screen, self.liftoff.foot.get(), self.minimap().is_some());
         let mut stands = None;
@@ -245,17 +254,19 @@ mod tests {
     #[test]
     fn what_is_on_is_named_with_the_key_that_ends_it() {
         let s = Settings::default();
-        let say = |hammer, warp| named(&On { craft: None, hammer, warp }, &s).into_iter().map(|r| format!("{} | {}", r.name, r.keys.join(" | "))).collect::<Vec<_>>();
+        let say = |hammer, warp| named(&On { craft: None, hammer, warp, ahead: false, low: false }, &s).into_iter().map(|r| format!("{} | {}", r.name, r.keys.join(" | "))).collect::<Vec<_>>();
         assert!(say(None, 1).is_empty());
         assert_eq!(say(Some((Kind::Box, 5)), 1), ["Build hammer: box | B: shape  H: put it away"]);
         assert_eq!(say(Some((Kind::Cone, 5)), 10), ["Build hammer: cone, 5 high | B: shape  H: put it away", "Time runs 10x as fast | Comma: slower"]);
+        let walks = named(&On { craft: None, hammer: None, warp: 1, ahead: true, low: true }, &s);
+        assert_eq!(walks.iter().map(|r| format!("{} | {}", r.name, r.keys.join(" | "))).collect::<Vec<_>>(), ["Auto-run | R: stop", "Crouched | Shift: stand up"]);
     }
 
     /// At a helm the keys are those of who flies, and there are none where the ship goes by itself.
     #[test]
     fn a_pilot_reads_the_keys_that_fly() {
         let s = Settings::default();
-        let say = |ship| named(&On { craft: Some(ship), hammer: None, warp: 1 }, &s).remove(0).keys;
+        let say = |ship| named(&On { craft: Some(ship), hammer: None, warp: 1, ahead: false, low: false }, &s).remove(0).keys;
         assert_eq!(say(Craft::ShipByHand), ["W A S D: turn", "Q E: roll", "Space: burn  Ctrl: gently", "M: worlds  X: match speed", "Y: back to computer", "Shift: get out"]);
         assert_eq!(say(Craft::Ship { beside: false, high: false }), ["W A S D: move", "Space: up  Ctrl: down", "X: match speed", "M: worlds  Y: manual", "Shift: get out"]);
         assert_eq!(say(Craft::Ship { beside: true, high: false })[2], "X: let go");
@@ -287,7 +298,7 @@ mod tests {
     fn a_pilots_keys_run_over_nothing() {
         for (.., w, h) in crate::ui_fit::ui_sizes() {
             for ship in [Craft::ShipByHand, Craft::Ship { beside: false, high: false }, Craft::Airship { turns: true }, Craft::Rover, Craft::Diver, Craft::Camera, Craft::Drone, Craft::Telescope, Craft::Spectator { creative: true }] {
-                let rows = named(&On { craft: Some(ship), hammer: None, warp: 100 }, &Settings::default());
+                let rows = named(&On { craft: Some(ship), hammer: None, warp: 100, ahead: false, low: false }, &Settings::default());
                 let (wide, tall) = size(&rows);
                 let (x, y) = place((wide, tall), (w, h), 0.0, false);
                 assert!(y >= crate::ways::UNDER_STRIP, "{w} x {h}: on the strip");
@@ -299,7 +310,7 @@ mod tests {
                 let mut off = Off { under: h - hud::CHAT_FOOT, ails: None, rest };
                 assert_eq!(room((wide, tall), (x, y), &off), Some((x, y)), "{w} x {h}: {ship:?}");
                 // a leak told in the middle: under it, or in short
-                let mut few = named(&On { craft: Some(ship), hammer: None, warp: 1 }, &Settings::default());
+                let mut few = named(&On { craft: Some(ship), hammer: None, warp: 1, ahead: false, low: false }, &Settings::default());
                 short(&mut few);
                 assert_eq!(few[0].keys.len(), 1);
                 let ails = [w / 2.0 - 336.0, crate::ways::UNDER_STRIP, w / 2.0 + 336.0, crate::ways::UNDER_STRIP + 60.0];
@@ -320,7 +331,7 @@ mod tests {
     /// Whole on every screen; clear of a ship's checklist, and the compass.
     #[test]
     fn it_fits_and_runs_over_nothing() {
-        let rows = named(&On { craft: None, hammer: Some((Kind::Cylinder, 32)), warp: 10_000 }, &Settings::default());
+        let rows = named(&On { craft: None, hammer: Some((Kind::Cylinder, 32)), warp: 10_000, ahead: false, low: false }, &Settings::default());
         for (.., w, h) in crate::ui_fit::ui_sizes() {
             for rows in [&rows[..], &rows[1..]] {
                 let all = size(rows);

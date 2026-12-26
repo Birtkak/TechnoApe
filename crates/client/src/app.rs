@@ -419,8 +419,6 @@ pub(crate) struct App {
     /// When the heartbeat's loop began (hurt from whole), the red edge's beat timed from it; None while well.
     pub(crate) heart_from: Option<Instant>,
     pub(crate) lack: Vec<usize>,
-    /// The recipe whose missing parts were asked for out of the chests round about, laid out once they are here (`inventory::fetched`).
-    pub(crate) fetching: Option<(usize, Instant, [Option<u16>; engine::items::CRAFT])>,
     /// Units of water in the bucket (ADR 0020).
     pub(crate) bucket_water: u32,
     /// The live air where the player stands, as the server last sent it (W3); None on an older map.
@@ -677,6 +675,8 @@ pub(crate) struct App {
     pub(crate) dev: crate::devtools::Dev,
     /// Sprint pressed once (the Sprint setting's "press once"): on until the walk ahead stops (`play::sprinting`).
     pub(crate) sprint_latch: bool,
+    /// Walking on by itself, and crouched by one press.
+    pub(crate) strides: crate::strides::Strides,
     pub(crate) focused: bool,
     /// Sound (docs/design/sound.md), and the metres walked since the last footstep.
     pub(crate) audio: audio::Audio,

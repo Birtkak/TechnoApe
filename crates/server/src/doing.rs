@@ -4,6 +4,7 @@
 use super::*;
 use engine::factory::Why;
 use crate::robots as robots_net;
+use glam::IVec3;
 use engine::robots::{self, Chest, BATTERY, REACH_M, STORE};
 
 /// Ticks between looks while a window is open.
@@ -11,6 +12,16 @@ const EVERY: u64 = TICK_HZ as u64;
 
 fn plural(n: usize, one: &str) -> String {
     format!("{n} {one}{}", if n == 1 { "" } else { "s" })
+}
+
+/// `s` seconds as a player counts them.
+fn lasting(s: f64) -> String {
+    match s {
+        s if s < 60.0 => "less than a minute".into(),
+        s if s < 7200.0 => plural((s / 60.0) as usize, "minute"),
+        s if s < 360_000.0 => plural((s / 3600.0) as usize, "hour"),
+        _ => "over 100 hours".into(),
+    }
 }
 
 /// How many robots lie in `slots`.
@@ -28,7 +39,11 @@ impl Server {
             if !new && !self.tick.is_multiple_of(EVERY) {
                 continue;
             }
-            let line = if self.aboard_at(at, self.clients[i].phys.pos).is_none() && self.exists(at) { self.doing(at) } else { String::new() };
+            let line = match self.aboard_at(at, self.clients[i].phys.pos) {
+                Some((k, c)) => self.doing_aboard(k, c),
+                None if self.exists(at) => self.doing(at),
+                None => String::new(),
+            };
             let c = &mut self.clients[i];
             if new || c.sent_doing != line {
                 c.link.send(ToClient::Doing { at, line: line.clone() });
@@ -82,6 +97,54 @@ impl Server {
         }
     }
 
+    /// How the holder in cell `at` of the flying ship `k` does: its life support, and a robot station, whose builder robots mend the ship.
+    pub(super) fn doing_aboard(&self, k: usize, at: IVec3) -> String {
+        let s = &self.ships[k];
+        let Some(body) = self.world.rigid.get(s.body) else { return String::new() };
+        let m = body.cell(at);
+        if robots::is_station(m) {
+            let patches = s.chests.iter().any(|c| items::count(&c.1, *engine::dangers::PATCH_ID) > 0);
+            return match (self.has_robot(s), patches) {
+                (false, _) => "Needs a builder robot: aboard it mends the ship",
+                (true, false) => "Needs hull patches in a chest aboard: a builder robot closes holes with them",
+                (true, true) => "A builder robot aboard mends the ship, with the hull patches in a chest",
+            }
+            .into();
+        }
+        if !engine::ship::is_air(m) {
+            return String::new();
+        }
+        // (`Server::air_ship` looks at so many)
+        let units = || s.chests.iter().filter(|c| engine::ship::is_air(body.cell(c.0))).take(ships::UNITS);
+        if s.chests.iter().filter(|c| engine::ship::is_air(body.cell(c.0))).position(|c| c.0 == at).is_some_and(|n| n >= ships::UNITS) {
+            return format!("Does nothing: a ship runs {} of these at the most", ships::UNITS);
+        }
+        if s.hurts.burnt(at) {
+            return "Its wiring burnt out: mend it".into();
+        }
+        if !units().any(|c| c.0 == at && luna::has_oxygen(&c.1)) {
+            return "Needs an oxygen tank with oxygen in it".into();
+        }
+        let open = |c: IVec3| engine::pipes::FACES.iter().any(|d| !body.solid(c + *d));
+        if !open(at) {
+            return "Walled in: leave one side of it open to the cabin".into();
+        }
+        let cabin = engine::ship::cabin(body, at, luna::ROOM_MAX);
+        if cabin.is_empty() {
+            return "Needs a closed cabin: shut the doors and close every gap, or wall it smaller".into();
+        }
+        // (filling it takes more than what one of them has left; before the first look at it nothing is filled)
+        if s.airs.is_some() && !cabin.is_subset(&s.cabin) {
+            return "Needs a fuller oxygen tank: this cabin takes more than is left".into();
+        }
+        // (every life support in this cabin feeds it; an empty cabin is told as one breathing it would find it)
+        let feeds = |c: IVec3| engine::pipes::FACES.iter().any(|d| cabin.contains(&(c + *d)));
+        let kg: f64 = units().filter(|c| !s.hurts.burnt(c.0) && feeds(c.0)).map(|c| luna::oxygen(&c.1).max(0.0)).sum();
+        let inside = self.clients.iter().filter(|c| c.vitals.dead.is_none() && !c.creative && !c.spectator && ships::breathes(body, &cabin, c.phys.pos)).count();
+        let each_s = inside.max(1) as f64 * luna::BREATH_KG + self.leaks(s, &cabin);
+        format!("Keeps the cabin in air for {}", lasting(kg / each_s))
+    }
+
     /// Whether robots come to the robot chest at `b`.
     fn chest_reached(&mut self, b: Block, kind: Chest) -> String {
         self.robot_nets();
@@ -124,6 +187,11 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn time_is_told_in_whole_minutes_or_hours() {
+        assert_eq!([20.0, 60.0, 7100.0, 7200.0, 90_000.0, 4e6].map(super::lasting), ["less than a minute", "1 minute", "118 minutes", "2 hours", "25 hours", "over 100 hours"]);
+    }
+
     #[test]
     fn one_is_no_plural() {
         assert_eq!([0, 1, 2].map(|n| super::plural(n, "robot")), ["0 robots", "1 robot", "2 robots"]);
