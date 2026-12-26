@@ -968,7 +968,7 @@ Cost: about 0.5 ms of the frame thread while a guide is open at 2560 x 1440 (doc
 - Menus' look: a shade down the left that fades, the page title large in capitals by a cyan bar with a readout under it,
   a numbered list ("01 Singleplayer"), the button under the pointer a solid cyan box in corner brackets with dark text;
   the bug form a dark panel with cyan corner brackets; the title page shows the logo (`hud::logo`: TECHNOAPE at 12 px a
-  dot, white over cyan in the lower three rows with a navy shadow, the O a planet with a tilted orbit and a moon) [0023].
+  dot, white over cyan in the lower three rows with a navy shadow, the O a ringed planet) [0023].
 - Chat: `ToServer::Chat(String)` / `ToClient::Chat(String)`. The server passes a line as `<name> text`, says when a
   player joins or leaves, runs a line starting with `/` as a command answering its sender alone; lines cut to 256
   characters, control characters dropped. The client shows the last ten lines for ten seconds, more while typing. T
@@ -1005,8 +1005,8 @@ Cost: about 0.5 ms of the frame thread while a guide is open at 2560 x 1440 (doc
   what is left of its 2.5 s (`boot::shown`). The title's rows and the world list's are cards (`hud::card_boxes`, a label's part
   after `:` the line under it): Continue (the newest save that can still be played; not there without one), Singleplayer, Multiplayer
   with the server's state, Settings, Credits, Quit game; the list has New universe first. The planet stands right of the menu
-  (`menu::title_pose`, field of view 40 whatever the setting). The icon is the logo's planet with its
-  orbit (the developer's call, over an ape), painted by `tools/icon.py` into `data/icon/`: in the exe
+  (`menu::title_pose`, field of view 40 whatever the setting). The icon is the logo's planet with its ring
+  (the developer's call, over an ape; the moon on it went at their word, in the name too), painted by `tools/icon.py` into `data/icon/`: in the exe
   by `build.rs`, on the window and the taskbar by `icon.rs`.
 - Removing a world: right click or Delete on a world of the Singleplayer list asks first; the row that removes is never
   the one under the pointer that asked. The save moves to `saves/removed/` under the first free name

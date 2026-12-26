@@ -1007,7 +1007,7 @@ pub fn slider_parts(b: [f32; 4], label: &str) -> ([f32; 4], [f32; 4]) {
 /// The game's name: the title page draws it as the logo instead of plain text.
 pub const GAME_NAME: &str = "TechnoApe";
 
-/// The logo (`logo` below): the font's capitals `px` pixels a dot, the O a planet with a moon's orbit.
+/// The logo (`logo` below): the font's capitals `px` pixels a dot, the O a planet with a ring.
 pub fn logo(p: &mut Paint, x: f32, y: f32, px: f32) {
     let cells = font_cells(include_str!("../../../data/font.txt")).unwrap_or_else(|e| panic!("data/font.txt: {e}"));
     for (k, ch) in "TECHNOAPE".chars().enumerate() {
@@ -1036,8 +1036,8 @@ pub fn logo(p: &mut Paint, x: f32, y: f32, px: f32) {
     planet(p, x + 5.0 * 7.0 * px + 2.5 * px, y + 3.5 * px, 3.5 * px);
 }
 
-/// A planet of radius `r` at (x, y): a dark disc lit from the upper right, a tilted orbit through it whose
-/// back half it hides, and a moon on the near half.
+/// A planet of radius `r` at (x, y): a dark disc lit from the upper right, a tilted ring round it whose
+/// back half it hides.
 fn planet(p: &mut Paint, x: f32, y: f32, r: f32) {
     let s = (r / 8.0).max(1.0);
     let ring = |p: &mut Paint, front: bool| {
@@ -1068,8 +1068,6 @@ fn planet(p: &mut Paint, x: f32, y: f32, r: f32) {
         }
     }
     ring(p, true);
-    let (mx, my) = (x - r * 1.45, y + r * 0.85);
-    p.rect(mx - s * 1.5, my - s * 1.5, s * 3.0, s * 3.0, [0.96, 0.98, 1.0, 1.0], 0);
 }
 
 /// The menu (title and Esc): a shade fading from the left, the page title large with a readout, a numbered list; the
