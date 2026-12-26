@@ -529,6 +529,9 @@ pub(crate) struct Layout {
     pub stash: [f32; 4],
     /// A chest's Sort, left of its Stack (bugs/2026-11-30_20-24-43).
     pub chest_sort: [f32; 4],
+    /// A chest's Name button at the right end of the title row, and the field its name is typed into, left of it.
+    pub name: [f32; 4],
+    pub name_field: [f32; 4],
     /// A chest's Stack button at the right end of its heading: the pack's items it holds moved in (2026-11-30).
     pub stack: [f32; 4],
     /// A machine's Recipes button at the right end of its title: all it makes (`App::makes`).
@@ -695,6 +698,11 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     if matches!(screen, Screen::Furnace(..)) {
         let w = MAKES.len() as f32 * hud::ADV * CARD_PX + 16.0;
         l.makes = [left + pw - PAD - w, top_y + 15.0, w, 20.0];
+    }
+    if matches!(screen, Screen::Chest(_)) {
+        let w = crate::labels::BUTTON.len() as f32 * hud::ADV * CARD_PX + 16.0;
+        l.name = [left + pw - PAD - w, top_y + 15.0, w, 20.0];
+        l.name_field = [left + PAD + 8.0, top_y + 11.0, l.name[0] - 8.0 - (left + PAD + 8.0), 28.0];
     }
     let (x0, ct) = (left + PAD, top_y + TITLE_H);
     let (hx, hot_y);
@@ -1165,7 +1173,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             // the Sort button on the pack's heading, a chest's Stack on its own (2026-11-30)
             assert_eq!((l.sort[2] > 0.0, l.stack[2] > 0.0), (!creative && open > items::ROWS_AT, chest), "{at}: Sort and Stack");
             assert_eq!(l.stash[2] > 0.0, matches!(screen, Screen::Inventory) && open > items::ROWS_AT, "{at}: Stack nearby");
-            own.extend([l.sort, l.stack, l.stash, l.makes].into_iter().filter(|b| b[2] > 0.0));
+            own.extend([l.sort, l.stack, l.stash, l.makes, l.name].into_iter().filter(|b| b[2] > 0.0));
             for (k, b) in own.iter().enumerate() {
                 assert!(within(l.panel, *b), "{at}: box {k} {b:?} out of the panel");
                 assert!(own[..k].iter().all(|o| !over(*o, *b)) && l.spots.iter().all(|s| !over(s.2, *b)), "{at}: box {k} over another");
@@ -1612,6 +1620,11 @@ fn a_cold_fire_says_what_lighting_it_still_takes() {
     assert!([&[][..], &["bow drill"], &["tinder"], &["bow drill", "tinder"], &["flint and steel"]].iter().all(|h| with(h).len() <= 32));
 }
 
+/// What the server last told of the machine at `b`, the one looked at when its window was opened.
+fn told_why(w: &World, b: Block) -> Option<engine::factory::Why> {
+    w.told_needs.filter(|n| n.0 == b).map(|n| n.1)
+}
+
 /// A machine window's words for what keeps it from working (`Furnace::stuck`); none when nothing is in it. Short: a line is some 32
 /// letters.
 fn stuck_text(s: &engine::furnace::Stuck) -> Option<String> {
@@ -1620,6 +1633,9 @@ fn stuck_text(s: &engine::furnace::Stuck) -> Option<String> {
         Stuck::Empty => return None,
         Stuck::Twice => "Put it all in one slot".into(),
         Stuck::Apart => "These do not go together".into(),
+        Stuck::Fuel(i) => format!("Fuel slot: {}", ITEMS.name(*i)),
+        Stuck::Crucible => "Use a crucible in a campfire".into(),
+        Stuck::Hotter(i) => format!("Needs a {}", ITEMS.name(*i)),
         Stuck::Alien(i) => format!("Take out the {}", ITEMS.name(*i)),
         Stuck::Part(i) => format!("The {} is not full", ITEMS.name(*i)),
         Stuck::Mould => "Put in a mould".into(),
@@ -2729,7 +2745,7 @@ impl App {
             let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(l.plan_by.into_iter().take(2).filter(|_| v.plan.is_some())).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills).chain(pins);
             return parts.chain(docks).filter(|b| b[2] > 0.0).find(|b| inside(*b, p));
         }
-        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stash, l.stack, l.chest_sort]).chain(self.makes().map(|_| l.makes)).chain(l.tabs.iter().copied());
+        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stash, l.stack, l.chest_sort]).chain(self.makes().map(|_| l.makes)).chain(self.nameable().map(|_| l.name)).chain(l.tabs.iter().copied());
         parts.filter(|b| b[2] > 0.0).find(|b| inside(*b, p))
     }
 
@@ -2899,7 +2915,16 @@ impl App {
         }
         // the list's search field takes the keys until a click elsewhere, Enter or Esc (JEI's); creative's grid
         // shows what it finds until a tab is chosen
+        // (a click anywhere ends the naming of the chest: the button's own again)
+        let named = self.chest_named();
         self.search_on = false;
+        if self.nameable().is_some() && self.lifted.is_none() && inside(l.name, p) {
+            self.audio.play("ui.tick", None, 1.0, 1.0, false);
+            if !named {
+                self.name_chest();
+            }
+            return;
+        }
         if inside(l.search, p) {
             self.search_on = true;
             (self.inv_tab, self.inv_scroll, self.dock_scroll) = (SEARCH, 0, 0);
@@ -3277,7 +3302,18 @@ impl App {
             _ if self.store.is_some() => "YARD STORE".to_string(),
             _ => self.open_block().and_then(|b| BLOCKS.get(self.world.block(b))).map_or("BLOCK".into(), |d| d.name.to_uppercase()),
         };
-        p.text_px(px0 + PAD + 14.0, py0 + 13.0, &title, [1.0; 4], hud::PX * 1.5);
+        // (a chest's own name in its place)
+        let title = if self.nameable().is_some_and(|n| !n.is_empty()) { self.nameable().unwrap_or_default().to_string() } else { title };
+        match self.naming.as_ref() {
+            Some((t, _)) => {
+                let blink = (self.start.elapsed().as_millis() / 500).is_multiple_of(2);
+                search_field(p, l.name_field, t, Some(self.field.marks(t, blink && !self.texting())));
+            }
+            None => p.text_px(px0 + PAD + 14.0, py0 + 13.0, &title, [1.0; 4], hud::PX * 1.5),
+        }
+        if self.nameable().is_some() {
+            button(p, l.name, if self.naming.is_some() { crate::labels::DONE } else { crate::labels::BUTTON }, false, [1.0; 4], pointer);
+        }
         if self.makes().is_some() {
             button(p, l.makes, MAKES, false, [1.0; 4], pointer);
         }
@@ -3669,7 +3705,7 @@ impl App {
         }
         // the search field at the foot (lit while it takes the keys)
         let s = l.search;
-        let on = self.search_on;
+        let on = self.search_on && self.naming.is_none();
         let q = &self.inv_query;
         let caret = (self.start.elapsed().as_millis() / 500).is_multiple_of(2);
         // (its caret and selection unless a form over it has the keys; the end of what is typed where it is too long)
@@ -4242,7 +4278,7 @@ impl App {
             p.rect(ax, ay - 2.0, aw * done, 4.0, [0.85, 0.75, 0.5, 0.95], 0);
             let (doing, c) = match (want, turns) {
                 (Some(_), _) if matches!(place, Some((_, None))) => (match def.stands {
-                    Some(engine::recipes::Stands::Methane) => "Must touch liquid methane",
+                    Some(engine::recipes::Stands::Methane) => "Needs a methane lake beside it",
                     _ => "Must stand on a geyser's mouth",
                 }.to_string(), [1.0, 0.55, 0.45, 1.0]),
                 (Some(_), false) if matches!(place, Some((engine::recipes::Stands::Geyser, _))) => ("Waits for the next jet".to_string(), [1.0, 0.7, 0.35, 1.0]),
@@ -4253,6 +4289,9 @@ impl App {
                 (Some(_), true) if place.is_some() => ("Working".to_string(), [0.55, 0.9, 0.5, 1.0]),
                 (Some(w), true) => (format!("Up to {} a minute", crate::factory::count(w.a_minute(def.speed) * w.out.1 as f32)), [0.55, 0.9, 0.5, 1.0]),
                 (Some(_), false) => (match (by_wire(def), engine::shaft::SHAFTS.of(def.block).is_some()) {
+                    // (as its panel has it: a shaft is there, and this is what keeps it still)
+                    (_, true) if told_why(&self.world, self.furnace.as_ref().unwrap().0) == Some(engine::factory::Why::NoSteam) => "Its boiler has no steam",
+                    (_, true) if told_why(&self.world, self.furnace.as_ref().unwrap().0) == Some(engine::factory::Why::Heavy) => "Too much on its shaft",
                     (true, true) => "Needs a shaft or wired power",
                     (true, false) => "Needs power by wire",
                     _ => "Needs a turning shaft",
@@ -4326,7 +4365,7 @@ impl App {
             _ if unlit => light_with(&|n| ITEMS.named(n).is_some_and(|i| self.held_count(i) > 0) || f.slots[FUEL].is_some_and(|s| ITEMS.name(s.item) == n)).into(),
             Some(w) => format!("Heating to {:.0} °C", w.heat),
             // a metal with no crucible in a fire that takes one (ADR 0324)
-            None if def.crucible.is_some() && !f.crucible(def) && f.slots[IN].is_some_and(|s| RECIPES.works.iter().any(|w| w.crucible && w.input.0 == s.item)) => "Put in a crucible".into(),
+            None if def.crucible.is_some() && f.stuck(def, &RECIPES) == engine::furnace::Stuck::Crucible => "Put in a crucible".into(),
             None if def.generates && !f.burning() && f.slots[engine::furnace::OUT].is_some_and(|s| s.n >= ITEMS.stack(s.item)) => "Out is full: empty it".into(),
             None if def.generates && f.burning() => format!("Hot enough for {:.0} % of its power", f.gives(def) * 100.0),
             None if def.generates && f.slots[FUEL].is_some() => "Starts when power is needed".into(),

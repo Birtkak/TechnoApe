@@ -176,13 +176,16 @@ pub(super) struct Mill {
 }
 
 impl Server {
-    /// The place button on a windmill bearing: its blades gathered into a turning body, or a turning one stopped; told to the user.
+    /// The place button on a windmill bearing: its blades gathered into a turning body, told to the user, or a turning one stopped.
     pub(super) fn use_bearing(&mut self, i: usize, at: Block, changed: &mut Vec<(Block, u16)>) {
         let mut tone = Tone::Info;
         let line = match self.mills.iter().position(|m| m.bearing == at) {
             Some(k) => {
                 let moved = self.stop_mill(k, changed);
-                if moved > 0 { format!("the windmill stops; {moved} blocks found their place taken and were set beside it") } else { "the windmill stops".into() }
+                if moved == 0 {
+                    return self.clients[i].tell(Notice::over("windmill"));
+                }
+                format!("the windmill stops; {moved} blocks found their place taken and were set beside it")
             }
             None => match self.start_mill(at, changed) {
                 Ok(m) => format!("the windmill turns: {} blades, {:.0} W in the wind there is now", m.blades, power(m.wind.0, m.wind.1, m.wind.2, m.radius, m.blades)),

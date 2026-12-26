@@ -280,6 +280,7 @@ impl Server {
             reached: Default::default(),
             away: Default::default(),
             tallies: Default::default(),
+            labels: Default::default(),
             finds: Default::default(),
             boosts: Default::default(),
         }
@@ -650,6 +651,7 @@ impl Server {
         s.street.read(save.street);
         s.reached = save.reached.clone();
         s.tallies = save.tallies.clone();
+        s.labels = save.labels.clone().sound(|b| s.exists(b));
         s.finds.file = save.finds.clone().sound(|b| s.exists(b));
         s.boosts = save.boosts.iter().map(|(n, v)| (n.clone(), Boosts::read(v))).collect();
         s.loaded = Some(save);
@@ -791,6 +793,7 @@ impl Server {
             street: self.street.file(),
             reached: self.reached.clone(),
             tallies: self.tallies.clone(),
+            labels: self.labels.clone(),
             finds: self.finds.file.clone(),
             boosts: self.boosts.iter().map(|(n, b)| (n.clone(), b.named())).collect(),
             cooling: self.cooling_file(),

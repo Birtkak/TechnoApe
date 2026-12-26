@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0058;
+pub const PROTOCOL: u32 = 0x7A_005B;
 
 impl ToServer {
     /// This build's first message.
@@ -239,6 +239,8 @@ pub enum ToServer {
     Ping(PingAt),
     /// This player shares a waypoint with everyone playing ([draft]): passed on as `ToClient::Shared`.
     Share(Spot),
+    /// The chest whose window this player has open is named (`stores::name`), empty: no more.
+    Name(Block, String),
     /// This player gives a blueprint or a book of them to everyone playing ([draft]): passed on as `ToClient::SharedPlan`. Last variant.
     SharePlan(crate::blueprint::Item),
 }
@@ -393,7 +395,8 @@ pub enum ToClient {
     Chest { at: Block, slots: Vec<crate::items::Slot> },
     /// How the holder of this player's open window does ([draft], the server's `doing`): what it needs next, or that it works; empty, nothing to
     /// say. As it opens, and as that changes.
-    Doing { at: Block, line: String },
+    /// `name`: what a player named the chest (`stores::name`), empty: nothing.
+    Doing { at: Block, line: String, name: String },
     /// Furnaces' heat, C in `HEAT_STEP`s, to everyone as it passes a step and every warm one on join; 0: cold again
     /// (forgotten). The furnace glows by it: its light dull red to white-hot (ADR 0276).
     Heats(Vec<(Block, u16)>),
@@ -579,7 +582,7 @@ impl ToClient {
     pub fn told(&self) -> Option<String> {
         match self {
             ToClient::Chat(t) => Some(t.clone()),
-            ToClient::Notice(n) => Some(n.line()),
+            ToClient::Notice(n) => (!n.is_over()).then(|| n.line()),
             _ => None,
         }
     }
@@ -852,7 +855,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
-        ToClient::Doing { at, .. } => chest(at),
+        ToClient::Doing { at, name, .. } => chest(at) && name.len() <= crate::stores::NAME,
         ToClient::Chest { at, slots } => chest(at) && slots.len() == crate::items::CHEST_SLOTS,
         ToClient::Heats(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Pipes(v) => v.iter().all(|(b, fill, .., kind)| ok(b) && *fill <= 100 && (*kind as usize) < crate::fluids::FLUIDS.now().rows.len()),

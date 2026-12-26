@@ -351,6 +351,9 @@ pub struct ShipFile {
     pub cross: Option<Crossing>,
 }
 
+/// Where in the helm's cell who floated beside the ship is listed: not at its very middle, as its pilot is.
+pub(super) const BY_HELM: DVec3 = DVec3::new(0.5, 0.5, 0.4);
+
 /// The ships as saved: those in flight, the propellant in each tank that stands, kg, and the cockpits that have flown.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ShipsFile {
@@ -405,6 +408,9 @@ pub(super) fn breathes(body: &Rigid, cells: &HashSet<IVec3>, p: DVec3) -> bool {
     let c = (body.to_local(p) + DVec3::Z * phys::EYE).floor().as_ivec3();
     cells.contains(&c) || body.solid(c) && SIDES.iter().any(|d| cells.contains(&(c + *d)))
 }
+
+/// Who gets up on the ground is stood at most so many blocks off, each way.
+const WALKS: i32 = 3;
 
 pub(super) const SIDES: [IVec3; 6] = [IVec3::X, IVec3::Y, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Y, IVec3::NEG_Z];
 
@@ -775,7 +781,7 @@ impl Server {
         let (rot, flip) = cell_turn(&self.world, at);
         let (dims, local) = boxed(steps, flip);
         let mut cells = vec![AIR; (dims.x * dims.y * dims.z) as usize];
-        let (mut chests, mut furnaces, mut charge) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut chests, mut furnaces, mut charge, mut names) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         // (the air its life support has filled the cabin with goes along)
         let kept: HashSet<Block> = steps.iter().filter_map(|o| self.rooms.get(&key(cell(*o)))).flatten().copied().collect();
         let cabin = kept.iter().map(|b| local(b.pos - at.pos)).collect();
@@ -794,6 +800,7 @@ impl Server {
                 }
             }
             chests.extend(has.map(|s| (c, s)));
+            names.extend(self.labels.cells.remove(&key(b)).map(|n| (c.to_array(), n)));
             furnaces.extend(self.furnaces.remove(&key(b)).map(|f| (c, f)));
             charge.extend(self.elec.stored.remove(&key(b)).map(|j| (c, j)));
             self.tanks.remove(&key(b));
@@ -808,6 +815,7 @@ impl Server {
         let nose = looks(blocks[steps.iter().position(|o| *o == IVec3::ZERO).unwrap()], flip).as_dvec3();
         let helm = local(IVec3::ZERO);
         let id = self.world.rigid.spawn(dims, cells, DVec3::ZERO, rot, false);
+        self.labels.aboard.extend(names.into_iter().map(|(c, n)| ((id, c), n)));
         let centre = self.world.block_centre(at);
         let body = self.world.rigid.get_mut(id).expect("just spawned");
         body.pos = centre - (body.to_world(helm.as_dvec3() + 0.5) - body.pos);
@@ -990,7 +998,32 @@ impl Server {
         let drifts = |s: &Ship| s.cross.is_none() && s.auto.is_none() && s.to.is_none() && !s.landing;
         let leaves = sails.is_none_or(|k| drifts(&self.ships[k]) && (self.waits(k) || self.coasts(k)));
         let beside = || open.iter().find(|p| leaves && floor(p) && near(p)).or_else(|| open.iter().find(|p| leaves && near(p))).copied();
-        let inside = inside.copied().or_else(out).or_else(over).or_else(beside);
+        // (landed, or a chair in a house: the nearest place to stand on the way there, not one through a wall)
+        let walk = || {
+            let from = self.world.block_at(mid);
+            // (one in space, a yard's or the station's, is no block of the ground)
+            if self.world.rigid.deck(mid).is_some() || self.world.block(from) == AIR {
+                return None;
+            }
+            // (on the seat itself only where there is nothing beside it)
+            let mut atop = None;
+            let (mut seen, mut todo) = (HashSet::from([from]), VecDeque::from([from]));
+            while let Some(c) = todo.pop_front() {
+                // (its floor by its own up, and a little higher where the ground curves)
+                let (mid, up) = (self.world.block_centre(c), phys::up(&self.world, self.world.block_centre(c)));
+                let stand = (0..4).map(|h| mid + up * (0.05 * h as f64 - 0.49)).find(|p| !phys::blocked(&self.world, *p));
+                if let Some(p) = stand.filter(|p| c != from && phys::blocked(&self.world, *p - up * 0.6)) {
+                    if (c.pos.x, c.pos.y) != (from.pos.x, from.pos.y) {
+                        return Some(p);
+                    }
+                    atop = atop.or(Some(p));
+                }
+                let near = |n: &Block| (n.pos - from.pos).abs().max_element() <= WALKS && Some(self.world.block(*n)).is_some_and(|m| !BLOCKS.solid(m) || engine::voyage::is_pod(m));
+                todo.extend(engine::pipes::FACES.iter().filter_map(|d| step(&self.world, c, *d)).filter(|n| near(n) && seen.insert(*n)));
+            }
+            atop
+        };
+        let inside = walk().or_else(|| inside.copied()).or_else(out).or_else(over).or_else(beside);
         if inside.is_none() && rides && self.clients[i].vitals.dead.is_none() && sails.is_some() {
             self.clients[i].tell(Notice::new(Tone::Care, "ship", "No room to get up", "Clear a block beside the seat"));
             return false;
@@ -1218,12 +1251,11 @@ impl Server {
         if self.ships[k].launch.stands() && dir.is_none() && to.is_none_or(|t| t as usize == here) {
             let was = self.ships[k].to.take();
             self.ships[k].aim = None;
-            let line = match to {
-                Some(_) => format!("You are on {}. Pick another world.", self.world.rows[here].name),
-                None if was.is_some() => "Trip cancelled.".into(),
-                None => return,
-            };
-            self.clients[i].tell(Notice::told(Tone::Info, "ship", &line));
+            match to {
+                Some(_) => self.clients[i].tell(Notice::told(Tone::Info, "ship", &format!("You are on {}. Pick another world.", self.world.rows[here].name))),
+                None if was.is_some() => self.clients[i].tell(Notice::over("ship")),
+                None => {}
+            }
             return;
         }
         if self.ships[k].dock != Dock::Away && to == Some(ship::STATION) && self.ships[k].yard.is_some() {
@@ -1277,11 +1309,12 @@ impl Server {
             }
             _ => {
                 (s.to, s.landing, s.aim, s.mark) = (None, false, None, None);
-                "Autopilot off: you fly.".to_string()
+                String::new()
             }
         };
         self.ships[k] = s;
-        self.clients[i].tell(Notice::told(Tone::Info, "ship", &line));
+        // (switched off as asked, the strip shows it: the card of the trip goes)
+        self.clients[i].tell(if line.is_empty() { Notice::over("ship") } else { Notice::told(Tone::Info, "ship", &line) });
     }
 
     /// Where `p` is from the middle of body `b`, in that body's frame, whatever frame it is in itself.
@@ -1805,12 +1838,10 @@ impl Server {
         let share = s.flight.fuel / s.craft.tank * 100.0;
         if s.dock != dock {
             s.dock = dock;
-            let line = match dock {
-                Dock::Filling => "Docked, tanks filling.".to_string(),
-                Dock::Full => "Docked, tanks full.".into(),
-                _ => format!("Docked. No fuel for this ship here, it has {share:.0} %. {}", bring(s.yard.is_some(), kind)),
-            };
-            self.tell_aboard(s, Tone::Info, "ship", &line);
+            // (that they fill or are full stands in the pilot's strip)
+            if dock == Dock::Dry {
+                self.tell_aboard(s, Tone::Info, "ship", &format!("Docked. No fuel for this ship here, it has {share:.0} %. {}", bring(s.yard.is_some(), kind)));
+            }
         }
         let Some(Goal::Via(t)) = s.to.map(Goal::of).filter(|_| dock != Dock::Filling) else { return };
         // (as asked now: the station may have given less than was reckoned on)
@@ -2113,8 +2144,8 @@ impl Server {
                     // (one in a seat or a bed aboard is held there, `voyage`)
                     _ if c.berth.is_some_and(|b| b.body == s.body) => s.riders.insert(c.player.name.clone(), c.berth.map_or(DVec3::ZERO, |b| b.at.as_dvec3() + 0.5)),
                     Some(a) => s.riders.insert(c.player.name.clone(), a.2),
-                    // (who leaves the server while floating beside it is found aboard: it goes on without them)
-                    None if c.phys.beside == Some(s.body) => s.riders.insert(c.player.name.clone(), s.helm.as_dvec3() + 0.5),
+                    // (who leaves the server while floating beside it is found aboard, on their feet: it goes on without them)
+                    None if c.phys.beside == Some(s.body) => s.riders.insert(c.player.name.clone(), s.helm.as_dvec3() + BY_HELM),
                     None => s.riders.remove(&c.player.name),
                 };
             }
@@ -2326,10 +2357,35 @@ impl Server {
         c.link.send(ToClient::Helm(None));
     }
 
-    /// Client i, back on the server, stood where it was in the ship it left by.
+    /// Client i's seat in a ship or a craft let go, for the one who comes back under its name this very tick (`board_again`, `ride_again`).
+    pub(super) fn free_seat(&mut self, i: usize) {
+        let c = &mut self.clients[i];
+        let id = Some(c.player.id);
+        (c.berth, c.seat, c.rides) = (None, None, false);
+        self.ships.iter_mut().filter(|s| s.pilot == id).for_each(|s| s.pilot = None);
+        self.free_rover(id);
+    }
+
+    /// Client i, back on the server, where it was in the ship it left by: in its seat again, at the helm or in a berth, when it sat and nobody
+    /// has taken it since; else on its feet.
     pub(super) fn board_again(&mut self, i: usize) {
-        let name = &self.clients[i].player.name;
-        let Some((s, l)) = self.ships.iter().find_map(|s| Some((s, *s.riders.get(name)?))) else { return };
+        let me = &self.clients[i];
+        let name = &me.player.name;
+        let Some((k, l)) = self.ships.iter().enumerate().find_map(|(k, s)| Some((k, *s.riders.get(name)?))) else { return };
+        let s = &self.ships[k];
+        // (who sits is listed at the very middle of the seat's cell, `fly_ships`)
+        let cell = l.floor().as_ivec3();
+        if l == cell.as_dvec3() + 0.5 && me.vitals.dead.is_none() && !me.spectator {
+            if cell == s.helm {
+                if s.pilot.is_none() {
+                    self.sit_helm(i, k);
+                    return self.show_helm(k);
+                }
+            } else if self.sit_aboard(i, k, cell) && self.clients[i].berth.is_some() {
+                return;
+            }
+        }
+        let s = &self.ships[k];
         let Some((p, mid)) = self.world.rigid.get(s.body).map(|b| (b.to_world(l), b.to_world(s.helm.as_dvec3() + 0.5))) else { return };
         if phys::blocked(&self.world, p) {
             self.stand_by(i, mid);
@@ -2439,8 +2495,8 @@ impl Server {
             s.keep_mark();
             (s.to, s.landing, s.aim) = (None, false, None);
             if let Some(c) = pilot {
-                let on = s.mark.filter(|t| *t as usize != near).map_or("The autopilot is off".into(), |t| format!("{} stays marked: burn at the mark", world.rows[t as usize].name));
-                c.tell(Notice::new(Tone::Info, "ship", "You fly now", on));
+                let on = s.mark.filter(|t| *t as usize != near).map_or(String::new(), |t| format!("{} stays marked: burn at the mark", world.rows[t as usize].name));
+                c.tell(Notice::new(Tone::Info, "ship", "Autopilot off", on));
             }
         }
         // (the place it was to land on goes with its trip, whoever ended that)
@@ -3093,6 +3149,9 @@ impl Server {
                 let slots = engine::signal::mapped(&slots, |o| across(aboard(o)));
                 self.chests.insert(key(*b), slots);
             }
+            if let Some(n) = self.labels.aboard.remove(&(s.body, c.to_array())) {
+                self.labels.cells.insert(key(*b), n);
+            }
             if let Some(x) = s.furnaces.iter().find(|x| x.0 == *c) {
                 self.furnaces.insert(key(*b), x.1.clone());
             }
@@ -3165,9 +3224,6 @@ impl Server {
         }
         if let Some(i) = pilot {
             self.stand_by(i, self.world.block_centre(helm));
-            if outside.is_none() {
-                self.clients[i].tell(Notice::new(Tone::Good, "ship", format!("Landed on {}", self.world.rows[helm.body as usize].name), ""));
-            }
         }
         if let Some((o, back)) = outside {
             self.arrived(&mut s, helm.body as usize, Some((&o, back)), "");

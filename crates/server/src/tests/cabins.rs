@@ -143,7 +143,7 @@ fn a_life_support_aboard_says_how_long_its_air_lasts() {
     s.clients[0].chest = Some(at);
     drain(&l);
     s.tell_doing(&[0]);
-    let told: Vec<_> = drain(&l).into_iter().filter_map(|m| if let ToClient::Doing { at, line } = m { Some((at, line)) } else { None }).collect();
+    let told: Vec<_> = drain(&l).into_iter().filter_map(|m| if let ToClient::Doing { at, line, .. } = m { Some((at, line)) } else { None }).collect();
     assert_eq!(told, [(at, says(&s))]);
     // a robot station aboard: a builder robot first, then patches for it
     let station = engine::trim::cells(s.world.rigid.get(id).unwrap()).find(|c| c.1 == BLOCKS.id("chest")).expect("a chest aboard").0;

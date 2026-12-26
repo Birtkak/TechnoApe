@@ -1233,7 +1233,8 @@ impl Server {
         // (a chest: what is in it)
         let m = self.world.block(at);
         if engine::stores::is_chest(m) {
-            let inside = engine::stores::Inside::of(m, self.chests.get(&key(at)).map_or(&[], |s| s));
+            let name = self.labels.cells.get(&key(at)).cloned().unwrap_or_default();
+            let inside = engine::stores::Inside { name, ..engine::stores::Inside::of(m, self.chests.get(&key(at)).map_or(&[], |s| s)) };
             let c = &mut self.clients[i];
             if c.told_inside.as_ref() != Some(&inside) {
                 c.told_inside = Some(inside.clone());
@@ -1449,7 +1450,7 @@ impl Server {
         self.elec.spans.remove(&pair);
         self.give_coils(Some(i), b, 1);
         self.spans_changed();
-        self.clients[i].tell(Notice::new(Tone::Good, "line", "The line is taken down", ""));
+        self.clients[i].tell(Notice::over("line"));
     }
 
     /// Whether `pieces` of a pole line ([draft]) would meet a player's box (not a spectator's) or an animal's.

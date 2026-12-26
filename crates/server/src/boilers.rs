@@ -27,6 +27,12 @@ pub(super) fn electric_pump(m: u16) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.upright() == *ID)
 }
 
+/// Whether `m` is a pump that draws from the water under its intake, by shaft or by wire, a turn of it.
+pub(super) fn is_water_pump(m: u16) -> bool {
+    static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("pump"));
+    electric_pump(m) || BLOCKS.get(m).is_some_and(|d| d.upright() == *ID)
+}
+
 #[derive(Default)]
 pub(super) struct Boilers {
     /// Every multiblock's heart, placed or formed, by its cell, found as the crops are.

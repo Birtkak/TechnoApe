@@ -111,7 +111,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   roof. X leaves it: it hangs there and keeps what it carries. Your body waits,
   unharmed. Off-screen: `/give player drone`, `/give robot station`, `/give drone console`.
 - The rover (ADR 0627, Space Age): put it down with the place button where three by two blocks are free, right click to get in; a friend takes the other
-  seat. The walk keys drive, jump brakes, left click is its lamps, crouch gets out, F5 shows it from outside. The keys of whatever you drive, fly or steer stand at the left while you do. Right click on the crate on its back
+  seat. The walk keys drive, jump brakes, left click is its lamps, crouch gets out, F5 shows it from outside. The keys of whatever you drive, fly or steer stand at the left until they have stood there for 20 s, then only how you get out; a tap of G (act `keys`) shows them all, to stay, and another folds them. Right click on the crate on its back
   opens it (27 slots); left click takes the rover up when the crate is empty. It drives up one block, not two. On the smallest moons (Phobos, Deimos, Nereid) it goes slower, for at full speed it would leave the ground for good. 12 km on a full battery (over the hotbar stand how far it still goes and how fast it drives); its roof fills that in
   the sun, a `rover charger` (2 kW by wire) within 5 m in a minute and a half, and an empty one still crawls. Park it in a ship's cabin to take it along. It is solid: nobody walks
   through it, another rover stops it, and from 4 m/s on it throws who is in its way (a friend is not hurt, an animal is). Players and animals shoulder each other aside softly, so a friend in a doorway never holds you up
@@ -456,7 +456,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The first machines (ADR 0374): a `water wheel` (planks round a hub of sticks, `["PSP", "SPS", "PSP"]`), `wooden
   shaft` (two planks end to end make 2, ADR 0409), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, rubble of any rock) and `chute`
   (`["P P", "P P"]` makes 2), all at a workbench. A wheel or a shaft runs along the way you look as you place it; put
-  the wheel in a running river (water in the lower half of its cell) and shafts in line along its axle to a crusher,
+  the wheel in a running river (water in the lower half of its cell; where it is shallower dig the bed a block deeper, the river fills it) and shafts in line along its axle to a crusher,
   which takes a shaft on any of its four sides, its own shaft lining up with it (ADR 0391; stand run `turning=1`, with `belted=log,iron_ingot` things on its belts, draws
   every placed shaft part at work): the line turns (each part drawn turning), faster in a brisker stream,
   slower with more crushers on it, not at all in still water. The crusher's window has In and Out: chalcopyrite,
@@ -610,6 +610,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The `belt tunnel` ([draft]; `["C C", "PPP"]`: 2 conveyors and 3 iron plates make 2) takes a line under whatever is in its way: set one down at the end of a belt, then a second
   further on in the same line, with up to 7 blocks between them. The first is the way in, the second becomes the way out by itself. Items keep their order and pace, and the
   power goes through too (10 W an end). It takes from behind only. `/give belt tunnel 8`. Check: `cargo test -p engine a_tunnel`, `cargo test -p server a_belt_tunnel`.
+- A chest's name: the Name button in its window (act `name`), up to 20 letters; empty takes it away. It stands over the window and where you look at the
+  chest, for everyone, and stays on a chest aboard a ship.
 - The `funnel` (ADR 0613; `["PCP", " P "]`: 3 planks and a copper ingot make 2) moves things between a chest and a belt, no power of its own. Set it on the belt beside
   the chest (the chest at the belt's level or one up), or in line between the two: it finds the chest and the way by itself, out over a belt's start, in over its end.
   Its wide end takes and its narrow end gives, as the yellow arrows point; the place button on it turns the way round (with a block in hand that is placed). On a belt that
@@ -640,8 +642,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   steel plates, glass, copper wire, a steel ingot): placed, the place button on it says on a card the pull there, the planet's mean and the difference in mm/s2 (dense ore
   under it reads more, soil and caves less) and which way the ground pulls most; move it and read again. The `balloon` (no recipe since 2026-12-24: an airship does the same; `/give balloon`):
   placed, the place button on it with a `hydrogen tank` in hand fills it (the tank comes back empty) and you stand in its basket; it climbs to where the air holds it (about
-  1 km up, under the 1,500 m where breath ends) and drifts with the wind; back vents hydrogen to come down, forward lets its 10 kg of ballast go to climb; its box says height, pressure and temperature every
-  5 s; jump gets out (aloft, you fall); down and empty of you it packs into its block. Check: `cargo test -p engine --lib -- gravimeter a_cart_falls balloon`,
+  1 km up, under the 1,500 m where breath ends) and drifts with the wind; back vents hydrogen to come down, forward lets its 10 kg of ballast go to climb; you are told when half the ballast and
+  all of it is gone; jump gets out (aloft, you fall); down and empty of you it packs into its block. Check: `cargo test -p engine --lib -- gravimeter a_cart_falls balloon`,
   `cargo test -p server --lib -- a_gravimeter_tells a_balloon_climbs`; off-screen (`planet=6144 seed=7`) the balloon
   `acts="2:say:/give balloon,3:say:/give hydrogen tank,3.5:yaw:180,4:1,5:pitch:-65,6:R,6.2:r,8:2,9:R,9.2:r"`, the gravimeter `acts="1:say:/playmode creative,2:say:/give gravimeter,3:1,4:pitch:-35,5:R,5.2:r,7:R,7.2:r"`.
 - To the first circuit (ADR 0402): `lead ingot` from 4 lead pebbles, galena rubble or crushed galena in a crucible; a lead and a tin ingot there make 2 `solder`. The `dynamo`
@@ -761,7 +763,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. A line in the sky shows where you go with the engines off: green stays up, amber and red comes down, a cross where. On it stand its highest and lowest point, and a ring where to burn for the world you picked, which is ringed and named in the sky too. With only what coming down takes left in the tanks it says so and lands. **Y turns the ship by hand** (low down it hovers until you first turn it or burn): W and S tip its top
   forward and back, A and D sideways, Q and E roll it, Space burns along the way its engines point and sprint (Ctrl) burns gently; let go it stays so. A ball at the
   bottom shows sky, ground and the directions of the flight, and 1 to 7, in the hotbar's place, have the computer hold one: still, prograde, retrograde, radial out and in, normal and
-  antinormal, each with a plain word under its sign (Still, Ahead, Back, Up, Down, Left, Right). The keys that fly it stand at the left, those of the computer's way or of yours, whichever holds. Under 60 m, or falling too fast to stop in time, the computer flies it again; Y, X or a trip hands it back too. **To another world** the autopilot climbs, tips over into an orbit, waits for the side away from its goal, burns there, is braked into an orbit at the goal, goes round a little and lands; a world too small to go round it leaves and meets straight.
+  antinormal, each with a plain word under its sign (Still, Ahead, Back, Up, Down, Left, Right). The keys that fly it stand at the left (after 20 s behind a tap of G), those of the computer's way or of yours, whichever holds. Under 60 m, or falling too fast to stop in time, the computer flies it again; Y, X or a trip hands it back too. **To another world** the autopilot climbs, tips over into an orbit, waits for the side away from its goal, burns there, is braked into an orbit at the goal, goes round a little and lands; a world too small to go round it leaves and meets straight.
   Between two worlds a line shows how far of the way is behind you (with the time left, for who walks about); the view from outside rises over your ship, so that you see that world past it. "Whole ship" on the checklist warns of hull, engines or legs that touch the ship but stand off the launch pad: they stay behind.
   Come down on another world and its name stands large on the screen, with whether anybody was ever there before you and what waits outside for you in what you wear: the air, the cold or heat, the pull. Everyone else hears who landed where.
   Take the stick or press Y on the way up or in orbit and the goal stays marked: the strip counts down to the burn, a ring in the sky says "Burn here", and the crossing begins once your own way leads there. The goal catches the ship and you have it back in orbit. It costs no more than the autopilot; a burn elsewhere only makes your orbit wider. `/stage burn` begins 30 s before that burn by hand, `/stage auto` the same with the autopilot (both need the full-size world: at `planet=768` there is no orbit to wait in). Check: `cargo test -p server the_autopilot_goes a_pilot_flies_to_luna a_trip`.
@@ -932,6 +934,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   makes it higher, `Shift`+wheel deeper; at most 128 blocks a side, 32,768 blocks. What machines are set to comes along: recipes, filters,
   signs, request chests, power lines. The copy is in your hand at once.
 - **In your hand**: click lays it out as ghosts, `R` turns it (`Shift+R` back), `F` mirrors it, the wheel lifts it, `Esc` puts it away.
+  Its panel names all these keys for 20 s, then only `Esc` and, with something in the way that can be built over, `Shift`+click; a tap of G shows them all, to stay.
   What is in the way has a red outline and stays; `Shift`+click builds over it (never over natural rock). `Ctrl+V`: the last copy again.
 - **Ghosts**: the place button on one builds it out of your pack (hold and sweep), the dig button lets it go. Builder robots in reach
   build them by themselves and set the machines. In creative they stand at once.
@@ -952,7 +955,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - `/goto titan`, `/goto enceladus` and the rest land there. Titan's air is thick but has no oxygen: wear a suit.
 - **Wings** (`/give wings`), worn on the back: jump, then hold jump in the air to glide where you look; forward flaps and climbs. On Titan
   you fly by your own strength; at home you only glide.
-- A **methane pump** beside a methane lake or sea, with power, fills empty tanks. A **plume catcher** in the mouth of one of
+- A **methane pump** on the shore of a methane lake or sea (up to four blocks over it), with power, fills empty tanks. A **plume catcher** in the mouth of one of
   Enceladus's jets (south pole) fills empty tanks with water and needs no wire.
 - **Soot sand** from Titan's dunes gives plastic in the chemical reactor.
 - **A boat** (`/give boat`): look at a sea and place it, get in as in a rover. A battery and a crate, two seats; it floats on water too.
@@ -1098,6 +1101,8 @@ ordinary and `play` builds have no hooks at all.
 - Emotes (2026-12-23): hold V, move the mouse to Wave, Point or Sit and let go; the others near you see it. A wave lasts 3 s, pointing 6 s along your look, sitting until you walk, jump or crouch (or Sit again); you can wave or point sitting down, and working with your hands ends a wave or a point. A chair, a stool or a bench is sat on. Off-screen: `acts="1:emote:wave"` (`point`, `sit`), the wheel `emotes`, let go `emotes-`; a bot `gesture sit wave`, `gesture off`. Check: `cargo test -p server gestures`.
 - Ping (2026-12-26): look at a place within 512 m and press the key left of 1 (`` ` ``, rebindable: "Ping: show others a place"). Everyone sees your name and how far it is over that place, through what stands between, and on the compass, for 12 s; your arm points at it. One a player, the last. On a ship under way it stays on the part you looked at, in space too, so a crew can show each other a leak or an engine. Off-screen `acts="1:ping"`; a bot `ping dx dy dz`. Check: `cargo test -p server a_ping`.
 - Finding a friend (2026-12-26): everyone on your world is on the compass, a small figure in the colour of their pings; look their way and their name and distance stand under it. K hides them with the waypoints. On the map they are in the list under their world (Land and Travel), with a card and "Make a waypoint". Off-screen `globe:pick:<name>`.
+- Your worlds (2026-12-26): right click a world under Singleplayer (or an arrow key on its row) for its page: click its name to change it, make a copy to try things in (it starts from
+  the last save and is a world of its own), or remove it. Delete still asks to remove it straight away.
 - What's new (2026-12-26), on the title screen: what each update brought, a day at a time, the newest first; the row counts the lines that are new since you last looked, and those are green. The lines are in `data/news.toml`: whoever adds something a player will notice adds one.
 - Eating from the pack (2026-12-26): E eats the food of your pack that fills you best without waste, whatever is in hand; again for more. On a flight without gravity E still rolls. Act `meal`.
 - What you pick up (2026-12-26) shows at the bottom right for 4 s: its picture, how many came in, its name and how many you have now; the same thing again adds up. Not in creative, nor what a window moves. Settings, Accessibility, "Show what you pick up" turns it off.

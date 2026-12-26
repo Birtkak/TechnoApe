@@ -127,7 +127,7 @@ fn jump_held_through_the_lift_off_keeps_the_trip() {
     assert!(s.ships[0].to.is_some());
     l.send(keys(true, false));
     run(&mut s, 0.5);
-    assert!(s.ships[0].to.is_none() && told(&l).1.iter().any(|c| c.starts_with("You fly now")));
+    assert!(s.ships[0].to.is_none() && told(&l).1.iter().any(|c| c.starts_with("Autopilot off")));
 }
 
 /// The down key, getting up, and a block put over the ship each stop the count; the ship stays, and its next flight is still its first.

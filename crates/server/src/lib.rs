@@ -124,6 +124,7 @@ mod tide;
 mod weight;
 mod arrival;
 mod stores;
+mod labels;
 mod tally;
 mod street;
 mod stowed;
@@ -481,7 +482,7 @@ struct Client {
     chest: Option<Block>,
     sent_chest: Option<Vec<Slot>>,
     /// What it was last told of how that holder does (`ToClient::Doing`).
-    sent_doing: String,
+    sent_doing: (String, String),
     /// The BlockCutter whose window it opened (ADR 0420), while within `BENCH_REACH` (`Server::at_cutter`).
     cutter: Option<Block>,
     /// The tick a message was last taken from it (`GHOST_TICKS`); a tick count, so a replay judges the same.
@@ -1049,6 +1050,8 @@ pub struct Server {
     away: away::Away,
     /// What each player did here, by name (`tally`).
     tallies: BTreeMap<String, engine::tally::Tally>,
+    /// What the chests are named (`labels`).
+    labels: labels::Labels,
     /// The rare find that lies somewhere, or the wait for the next (`finds`).
     finds: finds::Finds,
     /// The upgrades each made for itself, by its name (`boosts`): a client's own are a copy (`Client::boosts`).
