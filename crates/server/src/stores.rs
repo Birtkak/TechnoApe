@@ -75,8 +75,8 @@ impl Server {
     }
 
     /// Client i puts its pack away: what its rows hold goes into the plain chests within `STASH_M` that hold the same already, the nearest
-    /// first; its hotbar stays. Not into a request chest, nor a machine's window, whose slots ask for something.
-    pub(super) fn stash(&mut self, i: usize) {
+    /// first; its hotbar and its slots with a bit in `locked` stay. Not into a request chest, nor a machine's window, whose slots ask for something.
+    pub(super) fn stash(&mut self, i: usize, locked: u64) {
         self.clients[i].inv_dirty = true;
         if self.tick < self.clients[i].stash_to || self.clients[i].vitals.dead.is_some() {
             return;
@@ -84,12 +84,16 @@ impl Server {
         self.clients[i].stash_to = self.tick + 4;
         let near = self.near_chests(i);
         let (mut put, mut into): (Vec<(u16, u32)>, u32) = (Vec::new(), 0);
-        let mut full = false;
+        let (mut full, mut kept) = (false, false);
         for b in near {
             let Some(held) = self.chests.get(&key(b)) else { continue };
             let mut some = false;
-            full |= self.clients[i].slots[items::ROWS_AT..].iter().take(items::open(&self.clients[i].slots) - items::ROWS_AT).flatten().any(|s| held.iter().flatten().any(|t| t.item == s.item && t.payload == s.payload));
-            for (from, to, n) in items::stack_moves(&self.clients[i].slots, held) {
+            for (k, s) in self.clients[i].slots.iter().enumerate().take(items::open(&self.clients[i].slots)).skip(items::ROWS_AT) {
+                if s.is_some_and(|s| held.iter().flatten().any(|t| t.item == s.item && t.payload == s.payload)) {
+                    *if locked & 1 << k == 0 { &mut full } else { &mut kept } = true;
+                }
+            }
+            for (from, to, n) in items::stack_moves(&self.clients[i].slots, held, locked) {
                 let Some(item) = self.clients[i].slots[from].map(|s| s.item) else { continue };
                 if self.items_to(i, (Holder::Ape, from as u16), (Holder::Chest(b), to as u16), n, true) {
                     some = true;
@@ -102,7 +106,12 @@ impl Server {
             into += some as u32;
         }
         let card = if put.is_empty() {
-            let why = if full { "The chests near you that hold the same are full".into() } else { format!("No chest within {STASH_M:.0} m holds what your pack does") };
+            let why = if full {
+                "The chests near you that hold the same are full".into()
+            } else if kept {
+                "What the chests near you hold is in locked places".into()
+            } else { format!("No chest within {STASH_M:.0} m holds what your pack does")
+            };
             Notice::new(Tone::Info, "stash", "Nothing put away", why)
         } else {
             Notice::new(Tone::Good, "stash", format!("Put into {into} chest{}", if into == 1 { "" } else { "s" }), put_line(&put))

@@ -292,7 +292,7 @@ fn of_ore(w: &'static engine::recipes::Work) -> &'static engine::recipes::Work {
 }
 
 /// The works that make the same as `w` in the same place, each of one thing alone; none for a `w` that takes two, or a mould.
-fn alike(w: &'static engine::recipes::Work) -> impl Iterator<Item = &'static engine::recipes::Work> {
+pub(crate) fn alike(w: &'static engine::recipes::Work) -> impl Iterator<Item = &'static engine::recipes::Work> {
     let one = |v: &engine::recipes::Work| v.with.is_none() && v.more.is_empty() && v.mould.is_none();
     RECIPES.works.iter().filter(move |v| one(w) && one(v) && v.out.0 == w.out.0 && (v.machine, v.crucible) == (w.machine, w.crucible))
 }
@@ -327,14 +327,20 @@ pub(crate) fn way_card(item: u16) -> Option<Card> {
     grid.or_else(|| RECIPES.works.iter().position(|w| work.is_some_and(|x| std::ptr::eq(x, w))).map(Card::Work))
 }
 
-/// `needs` of `makes` makes of one recipe.
-pub(crate) fn needs_of(card: Card, makes: u32, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)> {
-    // what a cell takes (any one of them), and how many such cells
-    let mut v: Vec<(Vec<u16>, u32)> = Vec::new();
-    let mut add = |any: &[u16], n: u32, once: bool| match v.iter_mut().find(|x| x.0 == any) {
-        Some(x) if !once => x.1 += n * makes,
+/// What a recipe takes in one place: any one of `any`, `n` of it a make; `once`: a tool or mould, needed but not used up.
+pub(crate) struct Take {
+    pub any: Vec<u16>,
+    pub n: u32,
+    pub once: bool,
+}
+
+/// What `makes` makes of one recipe take, alike places together.
+pub(crate) fn takes_of(card: Card, makes: u32) -> Vec<Take> {
+    let mut v: Vec<Take> = Vec::new();
+    let mut add = |any: &[u16], n: u32, once: bool| match v.iter_mut().find(|x| x.any == any) {
+        Some(x) if !once => x.n += n * makes,
         Some(_) => {}
-        None => v.push((any.to_vec(), if once { n } else { n * makes })),
+        None => v.push(Take { any: any.to_vec(), n: if once { n } else { n * makes }, once }),
     };
     match card {
         Card::Craft(k) => {
@@ -359,7 +365,12 @@ pub(crate) fn needs_of(card: Card, makes: u32, held: &dyn Fn(u16) -> u32) -> Vec
             }
         }
     }
-    v.into_iter().map(|(any, n)| (any.iter().copied().find(|i| held(*i) > 0).unwrap_or(any[0]), n, any.iter().map(|i| held(*i)).sum())).collect()
+    v
+}
+
+/// `needs` of `makes` makes of one recipe.
+pub(crate) fn needs_of(card: Card, makes: u32, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)> {
+    takes_of(card, makes).into_iter().map(|t| (t.any.iter().copied().find(|i| held(*i) > 0).unwrap_or(t.any[0]), t.n, t.any.iter().map(|i| held(*i)).sum())).collect()
 }
 
 /// "any log" for a cell that takes one of many alike, by the last word most of them share; None: few enough to name, or not alike.

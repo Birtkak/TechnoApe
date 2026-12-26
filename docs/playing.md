@@ -743,7 +743,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   Come down on another world and its name stands large on the screen, with whether anybody was ever there before you and what waits outside for you in what you wear: the air, the cold or heat, the pull. Everyone else hears who landed where.
   Take the stick or press Y on the way up or in orbit and the goal stays marked: the strip counts down to the burn, a ring in the sky says "Burn here", and the crossing begins once your own way leads there. The goal catches the ship and you have it back in orbit. It costs no more than the autopilot; a burn elsewhere only makes your orbit wider. `/stage burn` begins 30 s before that burn by hand, `/stage auto` the same with the autopilot (both need the full-size world: at `planet=768` there is no orbit to wait in). Check: `cargo test -p server the_autopilot_goes a_pilot_flies_to_luna a_trip`.
   A ship that strikes the ground at 15 m/s or more breaks where it is weakest, more pieces the faster, with a bang,
-  dust and a crater (a few metres, 16 m at the most); the pieces lie there as blocks, its cargo round them, its propellant is gone. A ship that comes fast through air burns: fire round it, a tail behind it, shaking and a roar (it harms nothing, and there is none without air). A huge ship never lands, but with empty tanks and a path that ends in the air it breaks up there, and you stand on the ground unhurt. `/stage` puts you straight into one of these to look at or to film, in creative and from the ground (the ready-made ship is built beside you): `/stage pad` at the helm with the lift-off checklist up, `/stage orbit` and `/stage fall` at the helm 2,200 m up, on a green path and on a red one, `/stage hand` turning it by hand, `/stage trip`, `burn` and `auto` as above and below, `/stage arrive [Mars]` the last seconds of a trip and the landing after it, `/stage entry` at the helm 1,700 m up, coming in at 260 m/s in fire, `/stage streak [m/s]` (240) a burning ship that crosses the sky before you and strikes, `/stage huge` a huge ship with empty tanks that breaks up in the air ahead, `/stage crash [m/s]` (45, 1 to 300) a ship that falls 45 m ahead of you (off-screen `run=play flat=1 planet=768 save=0 seconds=15 acts="1:say:/playmode creative,2:m:0:-470,4:say:/stage crash 40,4.4:photo"`). **X matches speed**: look at another ship or
+  dust and a crater (a few metres, 16 m at the most); the pieces lie there as blocks, its cargo round them, its propellant is gone. A ship that comes fast through air burns: fire round it, a tail behind it, shaking and a roar (it harms nothing, and there is none without air). A huge ship never lands, but with empty tanks and a path that ends in the air it breaks up there, and you stand on the ground unhurt. `/stage` puts you straight into one of these to look at or to film, in creative and from the ground (the ready-made ship is built beside you): `/stage pad` at the helm with the lift-off checklist up, `/stage orbit` and `/stage fall` at the helm 2,200 m up, on a green path and on a red one, `/stage hand` turning it by hand, `/stage trip`, `burn` and `auto` as above and below, `/stage arrive [Mars]` the last seconds of a trip and the landing after it, `/stage entry` at the helm 1,700 m up, coming in at 260 m/s in fire, `/stage dock` in one that flies the last 50 m or so to the space station with its tanks low (a station with fuel is put up if there is none, and stays), `/stage streak [m/s]` (240) a burning ship that crosses the sky before you and strikes, `/stage huge` a huge ship with empty tanks that breaks up in the air ahead, `/stage crash [m/s]` (45, 1 to 300) a ship that falls 45 m ahead of you (off-screen `run=play flat=1 planet=768 save=0 seconds=15 acts="1:say:/playmode creative,2:m:0:-470,4:say:/stage crash 40,4.4:photo"`). **X matches speed**: look at another ship or
   the station (within 3 km) and the ship goes as that goes, look anywhere else and it stands still over the ground; X again, or a new push on the stick, lets go. Under 300 m
   the landing view at the right shows the ground under the ship from straight above, its footprint green where it stands even and red where it does not.
   Engines count where they stand: a ship whose weight is far off its engines handles slower (never less than half, and it never tips over), and without `side thruster`s it brakes and
@@ -942,6 +942,14 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   a field of ice spires.
 - Look for ice arches, boulders, stone tables, crystals and frost blades on the icy moons of Jupiter, Saturn and Uranus.
 
+## Rare finds ([draft])
+
+- Once you have copper tools, now and then something rare turns up 450 to 1200 m away: a card says what and which way, a gold ring marks it on the map, the
+  minimap and in the world with the minutes left. 25 minutes later it is gone, but not while you are near it.
+- **Fresh meteorite:** five star iron in its crater; three and a stick at the workbench, with a hammer, make a pick or an axe a third faster than steel.
+  **Crystal hollow:** steps lead down to glowing amethyst (a lamp without power) and six diamonds. **Rich vein:** some 130 blocks of ore in an open trench.
+- Try them: `/find`, or `/find meteorite`, `/find hollow`, `/find vein` (creative or spectator); `/find go` sets you beside it, and once more into it. Numbers: `data/finds.toml`.
+
 ## Starting a playtest at any age ([draft])
 
 - F10, the first rows, or `/start <name>` in the chat: `steam` (bare hands), `iron`, `electric`, `compute`, `space` (the first launch), `ship`
@@ -1058,6 +1066,9 @@ ordinary and `play` builds have no hooks at all.
 - Pinned recipes (2026-12-26): in the inventory, P over an item (or the pin on a row of the recipe window) puts what the recipe takes on the screen, under the goal: how many
   you hold of how many, green when you have enough. Shift with it asks for one make more, P again takes it down, and it goes by itself once all of it came in. Four at most; kept in
   `pinned.txt` beside the settings (a line a pin, `2 workbench`). Survival only.
+  Where a part is itself made of something, the foot of the list says what is still to gather for all the pins together, down to ore, logs and what else no recipe makes, less what
+  you hold already; another ore of the same metal you hold counts as well. The fires' fuel, the crucible and the machines are not
+  counted. "You hold all it takes": nothing more to fetch, only to make.
 - Refill the hotbar (2026-12-26, Settings > Controls, on by default): put down the last block of a stack, eat the last bite or break a tool, and the next stack of the same comes out
   of the pack's rows into that slot. A stack you drop or move yourself is not replaced.
 - What your chests hold (2026-12-26): in the inventory, a click on RECIPES above the item list turns it to STORED: everything in the chests on this world, the most first, with
@@ -1076,6 +1087,8 @@ ordinary and `play` builds have no hooks at all.
 - The `+` of a recipe (2026-12-26) lays it out from your pack; with Shift it lays the recipe out for as many as your pack makes, so Shift and a click on the result makes them all.
 - Stack nearby (2026-12-26): the button beside Sort in the inventory puts what the pack's rows hold into the chests within 16 m that hold the same already, the nearest first;
   a card says what went. The hotbar stays; request chests, machines and chests aboard a flying ship get nothing. Off-screen `stash`.
+- Lock a place (2026-12-26): `L` over a place in your pack's rows locks it (a small padlock), L again frees it. Sort, a chest's Stack and Stack nearby leave what lies in it alone, and Sort
+  leaves an empty one empty; by hand you still take and put as you like. The lock is the place's, not the item's: U moves the rows past it. Kept in `locked.txt` beside the settings, for every world and for your drone's pack too (act `lock`).
 - Pick block in survival (2026-12-26): the middle mouse button on a block takes the same block in hand: from the hotbar, else out of the pack into an empty hotbar slot (none empty:
   in exchange for what is in hand). A block you have none of itself, but what it drops, gives that. With none at all, or with Shift, it is a ghost of it as before.
 - Plan (2026-12-26): in the recipe window, beside Recipes and Uses: how many machines making so many of the item a minute takes, step by step down to what comes out of the

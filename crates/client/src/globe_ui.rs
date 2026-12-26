@@ -824,7 +824,11 @@ impl App {
             }
             Some(Pick::Mark(k)) => {
                 let m = self.marks.iter().find(|m| m.colour == k)?;
-                let what = if m.colour == nav::DEATH_K { "What you dropped lies here" } else { "You wake up here" };
+                let what = match m.colour {
+                    nav::DEATH_K => "What you dropped lies here",
+                    nav::FIND_K => self.find.map_or("", |f| f.kind.holds()),
+                    _ => "You wake up here",
+                };
                 Some(Card { title: m.name.clone(), lines: vec![line(Sign::Spot, what, WHITE), line(Sign::Do, far(m.body, m.rel), GREY)], acts: land(m.body), pic: None })
             }
             Some(Pick::Waypoint(k)) => {
