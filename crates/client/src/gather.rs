@@ -1,6 +1,6 @@
 //! What the pinned recipes still take out of the world: their parts, the parts' parts and so on down to ore, logs and what else no
 //! recipe makes, less what is held on the way.
-use crate::book::{alike, takes_of, way_card, Take};
+use crate::book::{alike, by_bits, finds_only, takes_of, way_card, Take};
 use crate::inventory::Card;
 use engine::recipes::{Work, RECIPES};
 use std::collections::HashMap;
@@ -48,24 +48,49 @@ impl Walk<'_> {
         left > 0 && self.get(t.any[0], left)
     }
 
+    /// `n` more of `item` to find.
+    fn look_for(&mut self, item: u16, n: u32) {
+        match self.find.iter_mut().find(|f| f.0 == item) {
+            Some(f) => f.1 += n,
+            None if n > 0 => self.find.push((item, n)),
+            None => {}
+        }
+    }
+
+    /// Makes by `v` out of what is spare towards `left` of `item`; how many are left then.
+    fn held_into(&mut self, v: &Work, item: u16, left: u32) -> u32 {
+        let have = self.spare.get(&v.input.0).copied().unwrap_or(0) / (v.input.1 as u32).max(1);
+        let makes = left.div_ceil(each(v, item)).min(have);
+        if makes == 0 {
+            return left;
+        }
+        self.use_up(&[v.input.0], makes * v.input.1 as u32);
+        left - self.made(v, item, makes, left)
+    }
+
     fn get(&mut self, item: u16, n: u32) -> bool {
         let way = *self.ways.entry(item).or_insert_with(|| way_card(item));
         let Some(card) = way.filter(|_| !self.open.contains(&item)) else {
-            match self.find.iter_mut().find(|f| f.0 == item) {
-                Some(f) => f.1 += n,
-                None => self.find.push((item, n)),
-            }
+            self.look_for(item, n);
             return false;
         };
         // (another ore of the same metal in the pack does as well: hematite where the recipe shown takes bog iron)
         let mut left = n;
         if let Card::Work(k) = card {
             for v in alike(&RECIPES.works[k]).filter(|v| v.input.0 != item && each(v, item) > 0) {
-                let have = self.spare.get(&v.input.0).copied().unwrap_or(0) / (v.input.1 as u32).max(1);
-                let makes = left.div_ceil(each(v, item)).min(have);
-                if makes > 0 {
-                    self.use_up(&[v.input.0], makes * v.input.1 as u32);
-                    left -= self.made(v, item, makes, left);
+                left = self.held_into(v, item, left);
+            }
+            // (then by way of nuggets, of the gravel or bog iron that is held, or that the pick in the pack alone finds)
+            for (u, v) in by_bits(&RECIPES.works[k]).filter(|(_, v)| each(v, item) > 0) {
+                let short = (left.div_ceil(each(v, item)) * v.input.1 as u32).saturating_sub(self.spare.get(&v.input.0).copied().unwrap_or(0));
+                let (all, one) = (short.div_ceil(u.out.1 as u32), u.input.1.max(1) as u32);
+                let have = self.spare.get(&u.input.0).copied().unwrap_or(0) / one;
+                let makes = if finds_only(u.input.0, &|i| self.spare.get(&i).copied().unwrap_or(0)) { all } else { all.min(have) };
+                if left > 0 && makes > 0 {
+                    let lacks = self.use_up(&[u.input.0], makes * one);
+                    self.look_for(u.input.0, lacks);
+                    self.made(u, v.input.0, makes, 0);
+                    left = self.held_into(v, item, left);
                 }
             }
             if left == 0 {
@@ -200,6 +225,23 @@ mod tests {
         let (none, _) = of("steel ingot", 1, &[]);
         assert!(!none.is_empty());
         assert_eq!(of("steel ingot", 1, &[("hematite rubble", 4)]), (vec![], true));
+        // (by way of nuggets too: three bog iron an ingot, less what nuggets there are)
+        let ingots = |held: &[(&str, u32)]| {
+            let mut ways = HashMap::new();
+            let mut w = Walk { spare: held.iter().map(|(n, k)| (item(n), *k)).collect(), ways: &mut ways, open: Vec::new(), find: Vec::new() };
+            let made = w.take(&Take { any: vec![item("iron ingot")], n: 3, once: false });
+            (w.find.iter().map(|(i, n)| (ITEMS.name(*i), *n)).collect::<Vec<_>>(), made)
+        };
+        assert_eq!(ingots(&[]), (vec![("hematite rubble", 3)], true));
+        assert_eq!(ingots(&[("bog iron", 9)]), (vec![], true));
+        assert_eq!(ingots(&[("bog iron", 8), ("iron nugget", 3)]), (vec![], true));
+        assert_eq!(ingots(&[("bog iron", 8)]), (vec![("hematite rubble", 1)], true));
+        // (a flint pick and no hammer: the ore that it finds)
+        assert_eq!(ingots(&[("flint pick", 1)]), (vec![("bog iron", 9)], true));
+        assert_eq!(ingots(&[("flint pick", 1), ("bog iron", 2), ("iron nugget", 1), ("hematite rubble", 1)]), (vec![("bog iron", 4)], true));
+        assert_eq!(ingots(&[("flint pick", 1), ("copper hammer", 1)]), ingots(&[]));
+        let (chest, _) = of("chest", 1, &[("flint pick", 1)]);
+        assert!(chest.contains(&("copper gravel", 18)) && !chest.iter().any(|f| f.0 == "malachite rubble"), "{chest:?}");
         // a pack with too little of it: the rest is still to be found
         let (more, _) = of("steel ingot", 6, &[]);
         let (less, _) = of("steel ingot", 6, &[("hematite rubble", 4)]);

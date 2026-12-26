@@ -301,6 +301,25 @@ pub(crate) fn alike(w: &'static engine::recipes::Work) -> impl Iterator<Item = &
     RECIPES.works.iter().filter(move |v| one(w) && one(v) && v.out.0 == w.out.0 && (v.machine, v.crucible) == (w.machine, w.crucible))
 }
 
+/// The two works in the same fire that end in what `w` makes by way of bits, which it splits back into: gravel or bog iron into nuggets, and
+/// nuggets into the ingot.
+pub(crate) fn by_bits(w: &'static engine::recipes::Work) -> impl Iterator<Item = (&'static engine::recipes::Work, &'static engine::recipes::Work)> {
+    let one = |u: &engine::recipes::Work| u.with.is_none() && u.more.is_empty() && u.mould.is_none();
+    let bit = |v: &engine::recipes::Work| RECIPES.making(v.input.0).is_some_and(|r| r.cells.iter().flatten().all(|c| c.contains(&v.out.0)));
+    alike(w).filter(move |v| bit(v)).flat_map(move |v| {
+        RECIPES.works.iter().filter(move |u| one(u) && u.out.0 == v.input.0 && u.input.0 != v.out.0 && (u.machine, u.crucible) == (v.machine, v.crucible)).map(move |u| (u, v))
+    })
+}
+
+/// Whether the ore `raw` is what to look for with what is `held`: a flint pick finds it, and there is no tool that finds every ore.
+pub(crate) fn finds_only(raw: u16, held: &dyn Fn(u16) -> u32) -> bool {
+    static SEEK: std::sync::LazyLock<Vec<(u16, &'static engine::items::Tool)>> =
+        std::sync::LazyLock::new(|| ITEMS.all().filter_map(|i| ITEMS.get(i)?.tool.as_ref().filter(|t| t.prospects().is_some()).map(|t| (i, t))).collect());
+    let kinds = |t: &engine::items::Tool| t.seeks.iter().any(|n| engine::ore::MINERALS.kinds.iter().any(|k| k.name == *n && k.block == raw));
+    let mut have = SEEK.iter().filter(|t| held(t.0) > 0).peekable();
+    have.peek().is_some() && have.all(|t| kinds(t.1))
+}
+
 /// What may stand beside `w`'s input, any one of them: the partners of all works that make the same of the same input (glass's lime is
 /// limestone, marble or shells), one that lies on the ground first, as the easiest to come by; none when it has no partner.
 fn partners(w: &engine::recipes::Work) -> Option<(Vec<u16>, u16)> {
@@ -319,6 +338,14 @@ pub(crate) fn needs(item: u16, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)
     if let Card::Work(k) = card {
         if let Some(w) = alike(&RECIPES.works[k]).find(|w| held(w.input.0) >= w.input.1 as u32) {
             return vec![(w.input.0, w.input.1 as u32, held(w.input.0))];
+        }
+        // (else by way of bits, of the ore that is begun on or that the pick in the pack finds: so much of it as the bits held leave short)
+        if held(RECIPES.works[k].input.0) == 0 {
+            let all = || by_bits(&RECIPES.works[k]);
+            if let Some((u, v)) = all().find(|(u, _)| held(u.input.0) > 0).or_else(|| all().find(|(u, _)| finds_only(u.input.0, held))) {
+                let short = (v.input.1 as u32).saturating_sub(held(v.input.0));
+                return vec![(u.input.0, short.div_ceil(u.out.1 as u32) * u.input.1 as u32, held(u.input.0))];
+            }
         }
     }
     needs_of(card, 1, held)
@@ -2375,6 +2402,22 @@ mod tests {
             assert_eq!(needs(item(metal), &|_| 0), vec![(item(ore), 1, 0)], "{metal}");
             assert_eq!(live_recipe(item(metal)).unwrap().0.last().unwrap().any[0], item(ore), "{metal}");
         }
+        // (with a flint pick and no hammer the ore that it finds; and what was begun on is gone on with)
+        let with = |metal: &str, all: &[(&str, u32)]| {
+            let all: Vec<_> = all.iter().map(|(n, k)| (item(n), *k)).collect();
+            needs(item(metal), &|i| all.iter().find(|x| x.0 == i).map_or(0, |x| x.1))
+        };
+        let pick = ("flint pick", 1);
+        assert_eq!(with("copper ingot", &[pick]), [(item("copper gravel"), 9, 0)]);
+        assert_eq!(with("iron ingot", &[pick]), [(item("bog iron"), 3, 0)]);
+        assert_eq!(with("tin ingot", &[pick]), [(item("cassiterite rubble"), 1, 0)], "it finds none");
+        assert_eq!(with("iron ingot", &[pick, ("copper hammer", 1)]), [(item("hematite rubble"), 1, 0)]);
+        assert_eq!(with("iron ingot", &[("copper hammer", 1), ("bog iron", 2)]), [(item("bog iron"), 3, 2)]);
+        assert_eq!(with("iron ingot", &[("bog iron", 2), ("iron nugget", 4)]), [(item("bog iron"), 2, 2)], "what the nuggets leave short");
+        assert_eq!(with("copper ingot", &[pick, ("copper nugget", 1)]), [(item("copper gravel"), 8, 0)]);
+        assert_eq!(with("copper ingot", &[("copper hammer", 1), ("copper nugget", 1)]), [(item("malachite rubble"), 1, 0)]);
+        assert_eq!(with("steel ingot", &[("hematite rubble", 1)]), with("steel ingot", &[]), "an ingot is no bit of steel");
+        assert_eq!(with("copper ingot", &[pick, ("malachite rubble", 1)]), [(item("malachite rubble"), 1, 1)]);
         // (but what is held already will do)
         for (n, of) in [(4, "tin pebble"), (2, "tin gravel")] {
             assert_eq!(needs(item("tin ingot"), &|i| if i == item(of) { n } else { 0 }), vec![(item(of), n, n)]);
