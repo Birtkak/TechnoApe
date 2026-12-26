@@ -9,8 +9,6 @@ use crate::inventory::{cap, Card};
 use engine::items::{Slot, Stack, ITEMS};
 use engine::notice::{Notice, Tone};
 use engine::recipes::RECIPES;
-use engine::world::World;
-use glam::DVec3;
 
 /// The most recipes pinned at once: one more takes the oldest down.
 pub(crate) const MOST: usize = 4;
@@ -133,7 +131,8 @@ fn height(all: &[(Pin, Vec<(u16, u32, u32)>)], names: bool) -> f32 {
 }
 
 /// The pinned recipes at the right edge from `y` down, ending over `foot`: each with its picture, how many, where it is made
-/// (`fire`: in one that burns before an electric one) and what it takes, held of needed. By name where they all fit, else as pictures; what then still does not fit is left out.
+/// (`fire`: whether one burns here) and what it takes, held of needed. By name where they all fit, else as pictures; what then
+/// still does not fit is left out.
 /// Returns its rect, none with nothing pinned.
 pub(crate) fn draw(pins: &Pins, p: &mut hud::Paint, y: f32, foot: f32, fire: bool, held: &dyn Fn(u16) -> u32, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) -> Option<[f32; 4]> {
     let mut all: Vec<_> = pins.list.iter().map(|q| (*q, needs_of(q.card, q.left(), held))).collect();
@@ -184,12 +183,6 @@ pub(crate) fn draw(pins: &Pins, p: &mut hud::Paint, y: f32, foot: f32, fire: boo
     Some([x, y, w, h])
 }
 
-/// Whether the air of the world at p feeds a fire (its share of oxygen; a room's or a cave's own air is not asked).
-fn fires_burn(w: &World, p: DVec3) -> bool {
-    let b = w.block_at(p).body as usize;
-    w.gases.get(b).copied().flatten().or_else(|| w.rows.get(b)?.gases).is_some_and(|g| g.mix[engine::gas::O2] >= engine::fire::MIN_O2)
-}
-
 /// Where the room for the pins ends: over the screen's foot, or over the hotbar and its bars on a screen too narrow for both.
 fn foot(w: f32, h: f32) -> f32 {
     if w >= 2.0 * (HOTBAR_HALF + CARD.0 + 12.0) { h - 24.0 } else { h - 160.0 }
@@ -238,11 +231,11 @@ impl App {
     /// The pinned recipes under the goal's card, whose foot is `under`; survival's, as creative takes nothing, and not at a helm,
     /// where the ship's own drawings stand there.
     pub(crate) fn pins_draw(&self, p: &mut hud::Paint, under: f32, season: (f64, f64)) {
-        if !self.spawned || self.dead.is_some() || self.creative || self.spectator || self.helm.is_some() {
+        if !self.spawned || self.dead.is_some() || self.creative || self.spectator || self.helm.is_some() || self.pins.list.is_empty() {
             return;
         }
         let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
-        draw(&self.pins, p, under, foot(p.w, p.h), fires_burn(&self.world, self.me.pos), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+        draw(&self.pins, p, under, foot(p.w, p.h), !self.world.airless(self.world.block_at(self.me.pos)), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
     }
 }
 
@@ -309,14 +302,20 @@ mod tests {
     /// A work the campfire and the electric oven both do is made in the one that goes where you stand.
     #[test]
     fn a_pin_names_a_fire_where_there_is_air_and_the_oven_where_there_is_none() {
+        use engine::world::World;
         let mut w = World::new(256, 64, 1);
-        let p = w.bodies[0].stand_point(DVec3::Y);
-        let place = |w: &World| station_of(way_card(item("rubber")).unwrap(), fires_burn(w, p)).unwrap();
-        assert_eq!(place(&w), "In a campfire", "on Terra");
-        let mut g = w.rows[0].gases.unwrap();
-        g.mix[engine::gas::O2] = 0.002;
-        w.gases = vec![Some(g)];
-        assert_eq!(place(&w), "In an electric oven", "nothing burns there");
+        let b = w.block_at(w.bodies[0].stand_point(glam::DVec3::Y));
+        let place = |w: &World, b, n: &str| station_of(way_card(item(n)).unwrap(), !w.airless(b)).unwrap();
+        for (n, fire, none) in [("rubber", "In a campfire", "In an electric oven"), ("glass", "In a bloomery", "In an electric furnace"), ("copper ingot", "In a crucible", "In a crucible")] {
+            w.gases.clear();
+            assert_eq!(place(&w, b, n), fire, "{n} on Terra");
+            let up = engine::world::Block { pos: b.pos + glam::IVec3::Z * 20_000, ..b };
+            assert_eq!(place(&w, up, n), none, "{n} far over its air");
+            let mut g = w.rows[0].gases.unwrap();
+            g.mix[engine::gas::O2] = 0.002;
+            w.gases = vec![Some(g)];
+            assert_eq!(place(&w, b, n), none, "{n} where nothing burns");
+        }
     }
 
     /// The card at every window: on the screen, its text inside it, over its foot; by name with room, else in pictures.
