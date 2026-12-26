@@ -142,7 +142,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = SWARM_3;
+pub const GENERATION: u8 = SWARM_4;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -224,13 +224,15 @@ pub const KIND_START: u8 = 42;
 pub const SHELL_SEA: u8 = SWARM_1;
 /// The generation whose iron craters on Luna hold iron and nickel a pick takes (`Body::struck_iron`), one with `KIND_START`.
 pub const IRON_CRATERS: u8 = 42;
-/// The generation of the second round of 2026-12-26 (43 was handed over with the ground of `KIND_START`). It is handed over: ask for `SWARM_3`.
+/// The generation of the second round of 2026-12-26 (43 was handed over with the ground of `KIND_START`). It is handed over: ask for `SWARM_4`.
 pub const SWARM_1: u8 = 44;
-/// The generation of the third round of 2026-12-26, handed over with the ground of `SWARM_1`: ask for `SWARM_3`.
+/// The generation of the third round of 2026-12-26, handed over with the ground of `SWARM_1`: ask for `SWARM_4`.
 pub const SWARM_2: u8 = 45;
-/// The generation of the round open now: the ground is as at `SWARM_2` until something asks for it. Who changes new worlds' ground
-/// in that round names a constant of its own, equal to this one, and asks for that, so one that comes too late moves to the next number by itself.
+/// Handed over as the round before: ask for `SWARM_4`.
 pub const SWARM_3: u8 = 46;
+/// The generation of the round open now: the ground is as at `SWARM_3` until something asks for it. Who changes new worlds' ground
+/// in that round names a constant of its own, equal to this one, and asks for that, so one that comes too late moves to the next number by itself.
+pub const SWARM_4: u8 = 47;
 /// The generation of more vents on Venus and more moving faults and cracks on the other worlds (`vents::on`, `quakes::Row::more`; the developer, 2026-12-26:
 /// "is environment on alien worlds harsh enough"). They are marked from the start, so an older world keeps what it has.
 pub const HARSH: u8 = SWARM_1;
