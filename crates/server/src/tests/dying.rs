@@ -683,3 +683,65 @@ fn joining_again_cures_nothing() {
         }
     }
 }
+
+/// The world's rules (`engine::rules`): an admin's, told to all and saved; by them one keeps its things at a death, never hungers and falls unhurt.
+#[test]
+fn the_worlds_rules_let_one_keep_its_things_fast_and_fall() {
+    use engine::rules::Rule;
+    let (mut s, links) = server_with(2);
+    links[0].send(ToServer::hello("ape".into()));
+    links[1].send(ToServer::hello("other".into()));
+    s.tick();
+    links[0].send(ToServer::Chat("/playmode survival".into()));
+    links[0].send(ToServer::Chat("/give oak_log 5".into()));
+    s.tick();
+    // an operator's to set
+    s.admin_all = false;
+    links[0].send(ToServer::Rule(Rule::Keep, true));
+    s.tick();
+    assert!(!s.rules.has(Rule::Keep));
+    s.admin_all = true;
+    links.iter().for_each(|l| drop(drain(l)));
+    for r in engine::rules::ALL {
+        links[0].send(ToServer::Rule(r, true));
+    }
+    s.tick();
+    assert!(drain(&links[1]).into_iter().any(|m| matches!(m, ToClient::Rules(r) if r == s.rules)), "the others hear of it");
+    let back = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    assert!(engine::rules::ALL.iter().all(|r| back.rules.has(*r)));
+    // (something still in the crafting grid is kept as well)
+    s.clients[0].slots[items::CRAFT_AT] = Some(Stack::new(ITEMS.named("oak log").unwrap(), 1));
+    // dead and awake again with all of it, no heap left and none marked
+    let had = s.clients[0].slots.clone();
+    let lay = lying(&s).len();
+    links[0].send(ToServer::Chat("/hurt 40".into()));
+    s.tick();
+    assert!(s.clients[0].vitals.dead.is_some());
+    links[0].send(ToServer::Respawn);
+    s.tick();
+    assert!(s.clients[0].vitals.dead.is_none());
+    assert_eq!((counted(s.clients[0].slots.iter()), lying(&s).len()), (counted(had.iter()), lay));
+    assert!(s.clients[0].slots[items::CRAFT_AT].is_none(), "put away where it woke");
+    assert!(s.clients[0].marks.death.is_empty());
+    // a fall from 40 m and an empty stomach
+    let falls = |s: &mut Server| {
+        let p = s.clients[0].phys.pos;
+        let up = phys::up(&s.world, p);
+        (s.clients[0].phys.pos, s.clients[0].phys.vel) = (p + up * 40.0, DVec3::ZERO);
+        s.clients[0].vitals.hunger = 1.0;
+        links[0].send(ToServer::Input(Input::default()));
+        (0..8 * TICK_HZ as u32).for_each(|_| s.tick());
+    };
+    falls(&mut s);
+    assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].vitals.health == vitals::MAX, "{:?}", s.clients[0].vitals);
+    assert_eq!(s.clients[0].vitals.hunger, vitals::MAX as f64);
+    // (without them the same fall kills, and all of it lies there)
+    for r in engine::rules::ALL {
+        links[0].send(ToServer::Rule(r, false));
+    }
+    falls(&mut s);
+    assert!(s.clients[0].vitals.dead.is_some() && s.clients[0].vitals.hunger <= 1.0);
+    links[0].send(ToServer::Respawn);
+    s.tick();
+    assert_ne!(s.clients[0].slots, had);
+}

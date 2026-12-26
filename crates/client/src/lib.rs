@@ -129,6 +129,7 @@ mod ui_fit;
 mod places;
 mod voyage;
 mod lay;
+mod rules;
 mod worlds;
 mod ways;
 mod weather;
@@ -1521,6 +1522,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         factory: Default::default(),
         stores: Default::default(),
         tally: None,
+        rules: Default::default(),
         tally_asked: None,
         alarms: Default::default(),
         pickups: Default::default(),
