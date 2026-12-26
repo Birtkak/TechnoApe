@@ -418,6 +418,8 @@ pub(crate) struct App {
     pub(crate) pins: crate::pins::Pins,
     /// What came into the pack just now (`pickups`).
     pub(crate) pickups: crate::pickups::Pickups,
+    /// What of "What's new" was seen (`news`).
+    pub(crate) news: crate::news::News,
     /// The player's own to-do list (`notes`).
     pub(crate) notes: crate::notes::Notes,
     /// The pack's locked places (`locks`).
