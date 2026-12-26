@@ -826,13 +826,10 @@ impl Model {
         const BEFORE: f32 = 1e-3;
         let hidden = |k: usize| {
             let [o, u, v] = faces[k].0;
-            let out = {
-                let n = u.cross(v).normalize_or_zero();
-                let own = hides.iter().find(|h| h.0 == of[k]).map_or(n, |h| mid(&faces[k]) - h.1);
-                if n.dot(own) < 0.0 { -n } else { n }
-            };
+            // (outward: `BoxFace`)
+            let out = v.cross(u).normalize_or_zero();
             let at = [o, o + u, o + v, o + u + v];
-            out.y < -0.5 && at.iter().all(|q| q.y <= 1.5 * PIXEL)
+            out.y < -0.9 && at.iter().all(|q| q.y <= 1.5 * PIXEL)
                 || hides.iter().any(|(b, c, e)| *b != of[k] && at.iter().all(|q| e.iter().all(|e| (*q + out * BEFORE - *c).dot(*e).abs() <= e.length_squared() + 1e-6)))
         };
         let drop: Vec<bool> = (0..faces.len()).map(hidden).collect();
@@ -1230,6 +1227,8 @@ key = [
         assert_eq!(up.seen_faces(&p).len(), 6, "over the ground its foot is seen");
         p.px.fill([0; 4]);
         assert_eq!(two.seen_faces(&p).len(), 11, "through a hole the upper's foot is seen");
+        let leaf = boxed(vec![bx([4.0, 0.5, 4.0], [8, 0, 8])]).seen_faces(&p);
+        assert!(leaf.len() == 1 && leaf[0].0[2].cross(leaf[0].0[1]).y > 0.0, "a leaf on the ground keeps the side looking up");
     }
 
     /// ADR 0081: a painting holds palette colours, empty or whole pixels, of any size (ADR 0323); a box's faces lie
