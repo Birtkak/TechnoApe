@@ -88,6 +88,8 @@ pub enum Act {
     Edit,
     /// A waypoint given to everyone playing.
     Share,
+    /// Creative: beside the friend, at once.
+    Goto,
     Hide,
     Delete,
     Mined,

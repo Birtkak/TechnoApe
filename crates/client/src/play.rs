@@ -705,7 +705,12 @@ pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64
             }
             false
         }
-        None => phys::step_at(world, me, &g, phys::DT),
+        None => {
+            let sprinted = phys::step_at(world, me, &g, phys::DT);
+            // (out of whom it walked into, as the server does: `tick::bumped`)
+            engine::bump::shove(world, me, engine::bump::Who::Player(world.bumps_me), (engine::bump::APE, phys::HEIGHT), phys::DT);
+            sprinted
+        }
     };
     if drains > 0.0 {
         *hunger = engine::vitals::drained(*hunger, engine::vitals::rate(&g, sprinted) * drains);

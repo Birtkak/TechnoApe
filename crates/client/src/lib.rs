@@ -1224,6 +1224,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         edits_applied: 0,
         players: 0,
         kinds: Vec::new(),
+        swimmers: Vec::new(),
         kind_info: Vec::new(),
         animals: Default::default(),
         animal_hits: Default::default(),

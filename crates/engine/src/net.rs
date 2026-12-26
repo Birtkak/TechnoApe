@@ -1156,6 +1156,7 @@ pub const HELP: &[&str] = &[
     "                       jupiter (a new world's: its cloud",
     "                       tops), or sun; in creative x,y,z:",
     "                       Terra's ground over that direction",
+    "                       or a friend's name: beside them",
     "  /deliver [back]      in the Indigenti's city (New world,",
     "                       Land): the first antimatter comes",
     "                       (back: undone, to see it again)",

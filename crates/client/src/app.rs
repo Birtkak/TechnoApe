@@ -83,6 +83,8 @@ pub(crate) struct App {
     /// Creature kinds by the server's index: model, voice, scale (rows of data/creatures.toml), and the animals this
     /// client sees, each with its previous spot and when that came (lerped over a tick, ADR 0083).
     pub(crate) kinds: Vec<Option<(String, String, f32)>>,
+    /// Which of them swim: nobody bumps into a fish (`note_bumps`).
+    pub(crate) swimmers: Vec<u16>,
     /// Each kind's name and most health (the look-at panel's, bugs/2026-11-26_14-58-51).
     pub(crate) kind_info: Vec<(String, u8)>,
     pub(crate) animals: std::collections::BTreeMap<u32, (engine::net::Animal, DVec3, Instant)>,
