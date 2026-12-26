@@ -228,17 +228,19 @@ fn need(n: &Need, rate: f32) -> String {
     format!("{} {}", count(n.items * rate), ITEMS.name(n.item))
 }
 
-/// What the chests of `steps`, laid out, are to be filled with: two things a chest each, more of them all in each.
-fn brought(steps: &[(Need, u32)]) -> String {
-    let ins: Vec<_> = lineup::brought(steps).into_iter().map(|i| ITEMS.name(i)).collect();
+/// What the chests of `t`, laid out, are to be filled with: each has the name of its one thing, or all of a machine's many go in.
+fn brought(t: &lineup::Tree) -> String {
+    let ins: Vec<_> = t.brought().into_iter().map(|i| ITEMS.name(i)).collect();
     match &ins[..] {
-        _ if steps.len() > 1 && ins.len() > 1 => format!("Its chests, first line first: {}", ins.join(", ")),
         [a] => format!("Fill its chest with {a}"),
-        [a, b] => format!("One chest takes {a}, the other {b}"),
+        [_, _] => NAMED.into(),
+        _ if !t.from.is_empty() => NAMED.into(),
         [a, b, more @ ..] => format!("Each chest takes {a}, {b} and {} more", more.len()),
         [] => String::new(),
     }
 }
+
+const NAMED: &str = "Each chest has the name of what goes in it";
 
 /// Which of a list's `n` rows are seen, as a bar at the right of them; none when all are.
 fn bar(p: &mut Paint, rows: &[(usize, [f32; 4])], n: usize) {
@@ -718,9 +720,9 @@ impl App {
             Some(Key::Span(k)) => self.factory.page.span = k,
             Some(Key::Lay(k)) => {
                 let wish = self.factory_layout(lw, lh).plan.map_or(0, |p| p.wish);
-                let steps = self.factory_told().map_or(Vec::new(), |o| lineup::chain(&o.needs, k, |n| n.count(WISHES[wish]).saturating_sub(n.have)));
-                let laid = lineup::lay_all(&steps).map(|b| (b, brought(&steps)));
-                if let Some((b, todo)) = laid {
+                let laid = self.factory_told().and_then(|o| lineup::tree(&o.needs, k, |n| n.count(WISHES[wish]).saturating_sub(n.have)));
+                if let Some((t, b)) = laid {
+                    let todo = brought(&t);
                     self.set_menu(None);
                     self.notice(Notice::new(Tone::Info, "laid out", b.name.clone(), todo));
                     self.print_made(b);
@@ -980,8 +982,9 @@ pub(crate) mod tests {
         };
         assert_eq!((short(3, 30.0), short(1, 30.0), short(0, 30.0)), (vec![], vec![(0, 2)], vec![(0, 3)]));
         assert!((20..100).contains(&short(0, 16000.0)[0].1), "{:?}", short(0, 16000.0));
-        assert_eq!(brought(&[(of("titanium ingot", "electrolyser"), 1)]), "One chest takes empty tank, the other reduced ilmenite");
-        assert!(brought(&[(of("robot station", "assembler"), 1)]).ends_with(" more"));
+        let one = |item, machine| brought(&lineup::Tree { of: of(item, machine), n: 1, from: Vec::new() });
+        assert_eq!((one("titanium ingot", "electrolyser"), one("iron ingot", "electric furnace")), (NAMED.to_string(), "Fill its chest with bog iron".to_string()));
+        assert!(one("robot station", "assembler").ends_with(" more"));
         // (just clicked, nothing told of it yet)
         let other = layout(frame(1280.0, 720.0), Some(&o), &Page { item: Some(ore), ..page });
         assert!(other.plan.unwrap().rows.is_empty());

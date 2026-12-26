@@ -8,6 +8,7 @@ use engine::blueprint::{self, Blueprint, Cell, Order, Sets, CELLS, SIDE};
 use engine::notice::{Notice, Tone};
 use engine::recipes::RECIPES;
 use engine::robots::{self, Chest};
+use engine::stores::{self, is_chest};
 
 /// How many times a player can take back, and over how many cells together.
 const ACTS: usize = 30;
@@ -271,7 +272,7 @@ impl Server {
     /// What the machine or ghost at `at` is set to, kept for client i to give to others.
     fn copy_sets(&mut self, i: usize, at: Block) {
         let g = self.goal_of(at);
-        let mut s = g.sets.map_or(Sets::default(), |s| *s);
+        let mut s = g.sets.and_then(|s| if is_chest(g.block) { s.unnamed() } else { Some(s) }).map_or(Sets::default(), |s| *s);
         // (what it still waits for is what it is set to as well)
         for t in self.bots.marks.owed.get(&key(at)).filter(|o| o.0 == g.block && !self.bots.plans.contains_key(&key(at))).iter().flat_map(|o| &o.1) {
             if s.items.iter().all(|o| o.0 != t.0) {
@@ -300,6 +301,9 @@ impl Server {
         // (what a switch is linked to stands beside that one alone: this one keeps its own)
         if let Some(new) = s.signal.as_mut() {
             new.links = g.sets.as_ref().and_then(|s| s.signal.as_ref()).map_or(Vec::new(), |s| s.links.clone());
+        }
+        if is_chest(g.block) {
+            s.text = g.sets.as_ref().map_or(Vec::new(), |s| s.text.clone());
         }
         // (a recipe out of a text of another version)
         if let Some(c) = s.make.take() {
@@ -400,7 +404,7 @@ impl Server {
         let make = self.furnaces.get(&k).and_then(|f| f.choice.clone()).filter(|_| RECIPES.furnace(m).is_some_and(|f| f.assembles));
         let slots = self.chests.get(&k).map_or(&[][..], |v| v);
         let stacks = || slots.iter().enumerate().filter_map(|(k, s)| Some((k as u8, (*s)?)));
-        let text = if blueprint::written(m) { stacks().filter(|s| engine::signs::is_text(&s.1)).map(|s| (s.0, s.1.payload)).collect() } else { Vec::new() };
+        let text = if blueprint::written(m) { stacks().filter(|s| engine::signs::is_text(&s.1)).map(|s| (s.0, s.1.payload)).collect() } else { self.labels.cells.get(&k).filter(|_| is_chest(m)).map_or(Vec::new(), |n| stores::letters(n)) };
         let n = blueprint::set_slots(m);
         let items = stacks().take_while(|s| (s.0 as usize) < n).filter(|s| !engine::signs::is_text(&s.1)).collect();
         let signal = engine::signal::of(m).map(|_| engine::signal::Signal::read(slots)).filter(|s| !s.is_default());
@@ -466,7 +470,7 @@ impl Server {
         self.worked(i, cells.len());
         let mut d = Done::default();
         let mut quick = Vec::new();
-        for (b, g) in cells {
+        for (b, mut g) in cells {
             if !self.avatar_reaches(i, b) {
                 d.far += 1;
                 continue;
@@ -476,7 +480,11 @@ impl Server {
                 continue;
             }
             let (k, was) = (key(b), self.world.block(b));
-            let before = self.goal_of(b);
+            let mut before = self.goal_of(b);
+            // (a chest that stands keeps the name it has, by its cell, whatever chest comes there)
+            if is_chest(was) && is_chest(g.block) {
+                (g.sets, before.sets) = (g.sets.and_then(|s| s.unnamed()), before.sets.and_then(|s| s.unnamed()));
+            }
             let built = self.world.edit(b).is_some_and(|m| m != AIR);
             if g.block == AIR {
                 let ghost = self.bots.plans.get(&k).is_some_and(|w| w.block != AIR);
@@ -821,7 +829,12 @@ impl Server {
                 self.furnaces.entry(k).or_default().choice = Some(c);
             }
         }
-        if !s.text.is_empty() {
+        if is_chest(m) {
+            let name = stores::spelt(&s.text);
+            if !name.is_empty() {
+                self.labels.cells.insert(k, name);
+            }
+        } else if !s.text.is_empty() {
             let item = self.world.block(b);
             let v = self.chests.entry(k).or_insert_with(|| vec![None; items::CHEST_SLOTS]);
             for (j, payload) in s.text {

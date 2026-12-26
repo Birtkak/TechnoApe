@@ -9,6 +9,7 @@ use crate::megafactory::{funnels, machine, EAST, NORTH, SOUTH, WEST};
 use crate::needs::Need;
 use crate::power::{Kind, MACHINES};
 use crate::recipes::{FurnaceDef, Work, RECIPES};
+use crate::stores;
 use glam::IVec3;
 
 /// What one lane of a conveyor carries, things a minute: 2 m/s of them `belt::GAP` apart.
@@ -45,42 +46,64 @@ pub fn holds(n: &Need, wants: u32) -> u32 {
     wants.min(most as u32)
 }
 
-/// Step `k` of `plan` and those before it that are missing too, the first to work first, each with its machines: what one line gives, the next takes. `missing`:
-/// how many more machines a step wants. Of two things missing the one more machines make, the first of two alike; the other is brought. What gives a second thing beside its own
-/// ends the chain: that would stop the next line's belt.
-pub fn chain(plan: &[Need], k: usize, missing: impl Fn(&Need) -> u32) -> Vec<(Need, u32)> {
-    let mut steps = Vec::new();
-    let Some(mut at) = plan.get(k).copied() else { return steps };
-    let mut n = holds(&at, missing(&at));
-    let mut deep = 0;
-    while n > 0 {
-        steps.push((at, n));
-        let Some((w, f)) = crate::needs::work(&at).filter(|w| w.0.inputs().count() <= LANES) else { break };
-        deep += depth(f);
+/// Lines of one layout at most.
+const LINES: usize = 24;
+
+/// A step of a plan and its machines, and the missing steps that make what it takes: what their lines give, its line takes.
+#[derive(Clone, Debug)]
+pub struct Tree {
+    pub of: Need,
+    pub n: u32,
+    /// The line before it, and with two made things the one that comes from behind.
+    pub from: Vec<Tree>,
+}
+
+/// Step `k` of `plan` with all that is missing before it, as far back as fits in a blueprint, and that blueprint. `missing`: how many more machines a step wants.
+/// What gives a second thing beside its own is no line's feeder: that would stop the next one's belt.
+pub fn tree(plan: &[Need], k: usize, missing: impl Fn(&Need) -> u32) -> Option<(Tree, Blueprint)> {
+    let of = plan.get(k)?;
+    let n = holds(of, missing(of));
+    let mut deep = if n > 0 { LINES } else { 0 };
+    while deep > 0 {
+        let mut lines = LINES;
+        if let Some(mut t) = grown(plan, of, n, deep, &mut lines, &missing) {
+            // (one that ends before that is the same however deep it may go)
+            deep = deep.min(t.deep());
+            t.settle();
+            t.trim(t.n);
+            if let Some(b) = t.lay().filter(Blueprint::sound) {
+                return Some((t, b));
+            }
+        }
+        deep -= 1;
+    }
+    None
+}
+
+/// `n` machines of step `of` with what feeds them, at most `deep` steps back; None with more than `lines` lines.
+fn grown(plan: &[Need], of: &Need, n: u32, deep: usize, lines: &mut usize, missing: &dyn Fn(&Need) -> u32) -> Option<Tree> {
+    *lines = lines.checked_sub(1)?;
+    let mut t = Tree { of: *of, n, from: Vec::new() };
+    let Some((w, _)) = crate::needs::work(of).filter(|w| deep > 1 && w.0.inputs().count() <= LANES) else { return Some(t) };
+    for (item, _) in w.inputs() {
+        let Some(before) = plan.iter().find(|r| r.item == item) else { continue };
+        let hands = |v: &Work| v.inputs().count() <= LANES && v.also.is_empty() && v.leaves.is_none() && v.out.0 == item;
+        if !crate::needs::work(before).is_some_and(|v| hands(v.0)) {
+            continue;
+        }
         // (as many as keep this line at work, not the whole plan's)
-        let before = w.inputs().filter_map(|(item, each)| {
-            let of = plan.iter().find(|r| r.item == item)?;
-            let (v, by) = crate::needs::work(of).filter(|v| v.0.inputs().count() <= LANES && v.0.also.is_empty() && v.0.leaves.is_none() && v.0.out.0 == item)?;
-            let wants = up(n as f32 * w.a_minute(f.speed) * each as f32 / (v.a_minute(by.speed) * v.out.1 as f32));
-            // (some of them stand, and what they make has no way into this line: a chest for it then)
-            let missing = missing(of);
-            let n = if of.have > 0 && missing < wants { 0 } else { holds(of, wants.min(missing)) };
-            (n > 0 && deep + depth(by) < SIDE).then_some((*of, n))
-        });
-        let Some(next) = before.min_by_key(|b| std::cmp::Reverse(b.1)) else { break };
-        (at, n) = next;
+        let (gives, takes) = handed(before, of);
+        let wants = up(n as f32 * takes / gives);
+        // (some of them stand, and what they make has no way into this line: a chest for it then)
+        let missing_ = missing(before);
+        let n = if before.have > 0 && missing_ < wants { 0 } else { holds(before, wants.min(missing_)) };
+        if n > 0 {
+            t.from.push(grown(plan, before, n, deep - 1, lines, missing)?);
+        }
     }
-    steps.reverse();
-    // (a line has no more machines than the one before it feeds, by one lane, nor that one more than it needs)
-    for k in 1..steps.len() {
-        let (gives, takes) = handed(&steps[k - 1].0, &steps[k].0);
-        steps[k].1 = steps[k].1.min(up((gives * steps[k - 1].1 as f32).min(LANE) / takes));
-    }
-    for k in (1..steps.len()).rev() {
-        let (gives, takes) = handed(&steps[k - 1].0, &steps[k].0);
-        steps[k - 1].1 = steps[k - 1].1.min(up(takes * steps[k].1 as f32 / gives));
-    }
-    steps
+    // (the longer way comes in straight, the shorter one from behind)
+    t.from.sort_by_key(|t| std::cmp::Reverse(t.lines()));
+    Some(t)
 }
 
 /// So many whole machines, at least one (a hair over a whole number is that number).
@@ -95,42 +118,66 @@ fn handed(of: &Need, to: &Need) -> (f32, f32) {
     (v.a_minute(by.speed) * v.out.1 as f32, w.a_minute(f.speed) * each as f32)
 }
 
-/// How far a line of machines `f` reaches from the one before it, cells, at most.
-fn depth(f: &FurnaceDef) -> i32 {
-    machine(placed(f)).2.y.max(2) + 4
-}
+impl Tree {
+    pub fn lines(&self) -> usize {
+        1 + self.from.iter().map(Tree::lines).sum::<usize>()
+    }
 
-/// What the chests of `steps` (`chain`) are to be filled with, from the first line on.
-pub fn brought(steps: &[(Need, u32)]) -> Vec<u16> {
-    let ins = |k: usize| crate::needs::work(&steps[k].0).into_iter().flat_map(|w| w.0.inputs()).map(|i| i.0);
-    (0..steps.len()).flat_map(|k| ins(k).filter(move |i| k == 0 || steps[k - 1].0.item != *i)).collect()
+    /// The steps of its longest way.
+    fn deep(&self) -> usize {
+        1 + self.from.iter().map(Tree::deep).max().unwrap_or(0)
+    }
+
+    /// No line has more machines than those before it feed, by one lane each.
+    fn settle(&mut self) {
+        for t in &mut self.from {
+            t.settle();
+            let (gives, takes) = handed(&t.of, &self.of);
+            self.n = self.n.min(up((gives * t.n as f32).min(LANE) / takes));
+        }
+    }
+
+    /// Down to `n` machines, and none before it that would have nothing to do.
+    fn trim(&mut self, n: u32) {
+        self.n = n;
+        for t in &mut self.from {
+            let (gives, takes) = handed(&t.of, &self.of);
+            t.trim(t.n.min(up(takes * n as f32 / gives)));
+        }
+    }
+
+    /// What its own line takes out of chests, and not from another line.
+    fn own(&self) -> Vec<u16> {
+        let ins = crate::needs::work(&self.of).into_iter().flat_map(|w| w.0.inputs()).map(|i| i.0);
+        ins.filter(|i| self.from.iter().all(|t| t.of.item != *i)).collect()
+    }
+
+    /// What its chests are to be filled with, from the first line on. Each of a line's chests is named for it, unless it takes more than `LANES` things.
+    pub fn brought(&self) -> Vec<u16> {
+        let mut all = self.from.first().map_or(Vec::new(), Tree::brought);
+        all.extend(self.own());
+        all.extend(self.from.get(1).map_or(Vec::new(), Tree::brought));
+        all
+    }
+
+    /// Its lines as a blueprint, no belt over another.
+    fn lay(&self) -> Option<Blueprint> {
+        let mut line = Line { cells: Vec::new(), machine: 0, make: None };
+        line.tree(self, 0, true)?;
+        let low = line.cells.iter().map(|c| c.at[0]).min()?;
+        line.cells.iter_mut().for_each(|c| c.at[0] -= low);
+        let blocks: Vec<(IVec3, u16)> = line.cells.iter().map(|c| (IVec3::from(c.at.map(|v| v as i32)), c.block)).collect();
+        line.cells.extend(funnels(&blocks).into_iter().map(|(at, block)| Cell { at: at.as_i16vec3().to_array(), block, sets: None }));
+        let name = ITEMS.name(self.of.item);
+        let made = format!("{}{} x {}", name[..1].to_uppercase(), &name[1..], self.n);
+        Some(Blueprint::of(&blueprint::named(&made), line.cells, Vec::new()))
+    }
 }
 
 /// `n` machines of step `of` of a plan in a line, and all that feeds and empties them; None where it can't be (`holds`).
 pub fn lay(of: &Need, n: u32) -> Option<Blueprint> {
-    lay_all(&[(*of, holds(of, n))])
-}
-
-/// The lines of `steps` (`chain`) one behind the other, the belt that empties one feeding the next.
-pub fn lay_all(steps: &[(Need, u32)]) -> Option<Blueprint> {
-    let (of, n) = *steps.last()?;
-    let mut line = Line { cells: Vec::new(), machine: 0, make: None };
-    let mut y = 0;
-    for (k, (of, n)) in steps.iter().enumerate() {
-        let (w, f) = crate::needs::work(of).filter(|_| *n > 0)?;
-        let ins = w.inputs().count();
-        (line.machine, line.make) = (placed(f), f.assembles.then(|| named(w)).flatten());
-        if ins > LANES {
-            line.each(*n as i32);
-        } else {
-            y = line.row(*n as i32, ins, y, k > 0, k + 1 < steps.len());
-        }
-    }
-    let blocks: Vec<(IVec3, u16)> = line.cells.iter().map(|c| (IVec3::from(c.at.map(|v| v as i32)), c.block)).collect();
-    line.cells.extend(funnels(&blocks).into_iter().map(|(at, block)| Cell { at: at.as_i16vec3().to_array(), block, sets: None }));
-    let name = ITEMS.name(of.item);
-    let made = format!("{}{} x {n}", name[..1].to_uppercase(), &name[1..]);
-    Some(Blueprint::of(&blueprint::named(&made), line.cells, Vec::new()))
+    let n = holds(of, n);
+    Tree { of: *of, n, from: Vec::new() }.lay().filter(|_| n > 0)
 }
 
 /// The block machine `f` is put down as: of a multiblock its interface.
@@ -148,6 +195,13 @@ fn step(size: IVec3) -> i32 {
     size.x + (size.x == 1) as i32
 }
 
+/// Where what a line makes goes: into a chest at its end, back west for the next line, or on east, round the lines behind it.
+enum End {
+    Chest,
+    Back,
+    Round,
+}
+
 struct Line {
     cells: Vec<Cell>,
     machine: u16,
@@ -157,6 +211,12 @@ struct Line {
 impl Line {
     fn put(&mut self, x: i32, y: i32, block: u16) {
         self.cells.push(Cell { at: [x as i16, y as i16, 0], block, sets: None });
+    }
+
+    /// A chest with the name of what goes in it.
+    fn chest(&mut self, x: i32, y: i32, item: u16) {
+        let text = stores::letters(&stores::name(ITEMS.name(item)));
+        self.cells.push(Cell { at: [x as i16, y as i16, 0], block: BLOCKS.id("chest"), sets: Some(Box::new(Sets { text, ..Sets::default() })) });
     }
 
     fn belt(&mut self, x: i32, y: i32, way: usize) {
@@ -174,45 +234,85 @@ impl Line {
         heart + IVec3::new(x, y, 0)
     }
 
-    /// `n` machines along one belt, a sorter before each, and behind them a belt that takes what they make to a chest. Of two things each has a chest and
-    /// a lane of its own. From `y0` on; `fed`: the line before brings one of its things there instead of a chest; `on`: the belt behind goes back to the
-    /// start, for the next line, which begins at the `y` this gives.
-    fn row(&mut self, n: i32, ins: usize, y0: i32, fed: bool, on: bool) -> i32 {
+    /// The lines of `t` from `y0` on. What the last of them makes ends in a chest (`last`), or runs west along the row this gives, up to x = 2.
+    /// With two lines before it the second stands behind it: what that one makes comes back down the west side, what this one makes goes round by the east.
+    fn tree(&mut self, t: &Tree, y0: i32, last: bool) -> Option<i32> {
+        let (w, f) = crate::needs::work(&t.of)?;
+        let y1 = match t.from.first() {
+            Some(before) => self.tree(before, y0, false)?,
+            None => y0,
+        };
+        let ins = w.inputs().count();
+        (self.machine, self.make) = (placed(f), f.assembles.then(|| named(w)).flatten());
+        if ins > LANES {
+            self.each(t.n as i32, t.of.item);
+            return Some(0);
+        }
+        let Some(behind) = t.from.get(1) else { return Some(self.row(t, y1, if last { End::Chest } else { End::Back })) };
+        let own = self.cells.len();
+        let out = self.row(t, y1, if last { End::Chest } else { End::Round });
+        let (of, y) = (self.cells.len(), y1 + 4);
+        let top = self.tree(behind, out + 2, false)?;
+        let wide = |c: &[Cell]| (c.iter().map(|c| c.at[0]).min().unwrap_or(0) as i32, c.iter().map(|c| c.at[0]).max().unwrap_or(0) as i32);
+        // (a cell clear of the lines it goes round: what their last sorters let past would run onto it)
+        let (west, east) = (wide(&self.cells[of..]).0.min(1) - 1, wide(&self.cells[own..]).1 + 2);
+        (west + 1..2).for_each(|x| self.belt(x, top, WEST));
+        (y + 1..=top).for_each(|y| self.belt(west, y, SOUTH));
+        (west..1).for_each(|x| self.belt(x, y, EAST));
+        self.belt(1, y, SOUTH);
+        if last {
+            return Some(top);
+        }
+        let from = 3 + t.n as i32 * step(machine(placed(f)).2);
+        (from..east).for_each(|x| self.belt(x, out, EAST));
+        (out..=top).for_each(|y| self.belt(east, y, NORTH));
+        (2..=east).for_each(|x| self.belt(x, top + 1, WEST));
+        Some(top + 1)
+    }
+
+    /// The machines of `t` along one belt from `y0` on, a sorter before each, and behind them a belt that takes what they make away (`end`): the row that one
+    /// runs along. Of two things each has a lane of its own, and a chest, unless a line of `t.from` brings it: the first of those to `y0`, the second from behind.
+    fn row(&mut self, t: &Tree, y0: i32, end: End) -> i32 {
         let (_, _, size) = machine(self.machine);
-        let (step, chest) = (step(size), BLOCKS.id("chest"));
+        let (n, step, own, fed) = (t.n as i32, step(size), t.own(), !t.from.is_empty());
+        let ins = own.len() + t.from.len();
         let y = y0 + if ins == 2 || fed { 2 } else { 0 };
         if ins == 2 {
-            self.put(1, y + 2, chest);
+            if t.from.len() < 2 {
+                self.chest(1, y + 2, own[own.len() - 1]);
+            }
             self.belt(1, y + 1, SOUTH);
         }
         if fed || ins == 2 {
             self.belt(1, y - 1, NORTH);
         }
-        if !fed {
-            self.put((ins == 2) as i32, y0, chest);
+        if fed {
+            self.belt(1, y0, NORTH);
+        } else {
+            self.chest((ins == 2) as i32, y0, own[0]);
         }
         (1..3).for_each(|x| self.belt(x, y, EAST));
         // (clear of the second chest: that one would empty into the next line too)
-        let out = y + if on && ins == 2 { size.y.max(2) } else { size.y } + 2;
+        let back = matches!(end, End::Back);
+        let out = y + if back && ins == 2 { size.y.max(2) } else { size.y } + 2;
         for k in 0..n {
             let x = 3 + k * step;
             self.stand(x, y + 1);
             self.put(x, y, BLOCKS.id("sorter"));
             (1..step).for_each(|dx| self.belt(x + dx, y, EAST));
             (y + size.y + 1..out).for_each(|y| self.belt(x, y, NORTH));
-            (0..step).for_each(|dx| self.belt(x + dx, out, if on { WEST } else { EAST }));
+            (0..step).for_each(|dx| self.belt(x + dx, out, if back { WEST } else { EAST }));
         }
-        if on {
-            self.belt(2, out, WEST);
-            self.belt(1, out, NORTH);
-        } else {
-            self.put(3 + n * step, out, chest);
+        match end {
+            End::Chest => self.chest(3 + n * step, out, t.of.item),
+            End::Back => self.belt(2, out, WEST),
+            End::Round => {}
         }
         out
     }
 
-    /// `n` machines side by side, each with a chest of all it takes before it and one for what it makes behind.
-    fn each(&mut self, n: i32) {
+    /// `n` machines side by side, each with a chest of all it takes before it and one for the `item` it makes behind.
+    fn each(&mut self, n: i32, item: u16) {
         let (_, _, size) = machine(self.machine);
         let chest = BLOCKS.id("chest");
         for k in 0..n {
@@ -220,7 +320,7 @@ impl Line {
             self.put(0, y, chest);
             self.belt(1, y, EAST);
             self.belt(2 + size.x, y, EAST);
-            self.put(3 + size.x, y, chest);
+            self.chest(3 + size.x, y, item);
         }
     }
 }
@@ -260,47 +360,71 @@ mod tests {
     /// Every plan's missing steps in one: sound, one line feeding the next, ending in what was asked for; what there is already is not laid out again.
     #[test]
     fn a_chain_joins_the_steps_before() {
-        let mut most = 0;
+        let (mut most, mut both) = (0, 0);
         for n in ["steel plate", "steel ingot", "copper wire", "carrier rocket", "compute box", "titanium ingot", "chip", "electric motor", "aluminium ingot", "circuit board", "duralumin billet", "boiler casing", "aluminium case", "pressure tank"] {
             let plan = plan(n);
             for k in 0..plan.len() {
                 for rate in [1.0, 60.0, 480.0] {
-                    let steps = chain(&plan, k, |r| r.count(rate));
-                    let Some(b) = lay_all(&steps) else { assert!(steps.is_empty()); continue };
-                    let who: Vec<_> = steps.iter().map(|s| (ITEMS.name(s.0.item), s.1)).collect();
-                    assert!(b.sound(), "{who:?}: {:?}", b.size());
-                    assert_eq!(steps.last().unwrap().0.item, plan[k].item);
-                    assert!(steps.windows(2).all(|s| crate::needs::work(&s[1].0).unwrap().0.inputs().any(|i| i.0 == s[0].0.item)), "{who:?}");
-                    let chests = b.cells.iter().filter(|c| c.block == BLOCKS.id("chest")).count();
-                    assert!(steps.len() == 1 || chests == brought(&steps).len() + 1, "{who:?}: {chests}");
+                    let Some((t, b)) = tree(&plan, k, |r| r.count(rate)) else { assert_eq!(holds(&plan[k], 1), 0); continue };
+                    let who = said(&t);
+                    assert!(b.sound(), "{who}: {:?}", b.size());
+                    assert_eq!(t.of.item, plan[k].item);
+                    if crate::needs::work(&t.of).unwrap().0.inputs().count() > LANES {
+                        continue;
+                    }
+                    let blocks = |n: &str| b.cells.iter().filter(|c| BLOCKS.get(c.block).unwrap().name.starts_with(n)).count();
                     // (each chest at one belt: none empties into the line behind it too)
-                    if steps.len() > 1 {
-                        let f = b.cells.iter().filter(|c| BLOCKS.get(c.block).unwrap().name.starts_with("funnel")).count();
-                        assert_eq!(f, chests, "{who:?}");
-                    }
-                    for s in steps.windows(2) {
-                        let (gives, takes) = handed(&s[0].0, &s[1].0);
-                        assert!((gives * s[0].1 as f32).min(LANE) > takes * (s[1].1 - 1) as f32, "{who:?}: machines that never work");
-                    }
-                    if steps.len() > most {
-                        most = steps.len();
-                        println!("{who:?} {:?} {:?}", b.size(), brought(&steps).iter().map(|i| ITEMS.name(*i)).collect::<Vec<_>>());
+                    assert_eq!((blocks("chest"), blocks("funnel")), (t.brought().len() + 1, t.brought().len() + 1), "{who}");
+                    works(&t);
+                    dead_ends(&b, &who);
+                    both += t.from.len() / 2;
+                    if t.lines() > most {
+                        most = t.lines();
+                        println!("{who} {:?} {:?}", b.size(), t.brought().iter().map(|i| ITEMS.name(*i)).collect::<Vec<_>>());
                     }
                 }
             }
         }
-        assert!(most >= 3, "{most}");
+        assert!(most >= 6 && both > 0, "{most} {both}");
         let plan = plan("steel ingot");
         let iron = ITEMS.named("iron ingot").unwrap();
-        let there = chain(&plan, 0, |r| if r.item == iron { 0 } else { r.count(60.0) });
-        assert!(there.iter().all(|s| s.0.item != iron) && brought(&there).contains(&iron));
+        let there = tree(&plan, 0, |r| if r.item == iron { 0 } else { r.count(60.0) }).unwrap().0;
+        assert!(there.from.iter().all(|s| s.of.item != iron) && there.brought().contains(&iron));
         // (some of the saws stand: the planks of all come in a chest, not from the one that is missing alone)
         let mut plan = self::plan("chest");
         let planks = ITEMS.named("planks").unwrap();
         let saws = plan.iter().find(|r| r.item == planks).unwrap().count(60.0);
         plan.iter_mut().filter(|r| r.item == planks).for_each(|r| r.have = saws - 1);
-        let some = chain(&plan, 0, |r| r.count(60.0).saturating_sub(r.have));
-        assert!(saws > 1 && brought(&some) == [planks], "{saws}");
+        let some = tree(&plan, 0, |r| r.count(60.0).saturating_sub(r.have)).unwrap().0;
+        assert!(saws > 1 && some.brought() == [planks], "{saws}");
+    }
+
+    fn said(t: &Tree) -> String {
+        let from: Vec<_> = t.from.iter().map(said).collect();
+        format!("{} {} ({})", t.n, ITEMS.name(t.of.item), from.join(", "))
+    }
+
+    /// What the last sorter of a line lets past waits there: its belt goes straight on to an empty cell, and into no other belt.
+    fn dead_ends(b: &Blueprint, who: &str) {
+        let runs: HashMap<IVec3, IVec3> = b.cells.iter().filter_map(|c| Some((IVec3::from(c.at.map(|v| v as i32)), crate::belt::runs(c.block)?))).collect();
+        for c in b.cells.iter().filter(|c| c.block == BLOCKS.id("sorter")) {
+            let mut at = IVec3::from(c.at.map(|v| v as i32));
+            let way = runs[&at];
+            while let Some(d) = runs.get(&at) {
+                assert_eq!(*d, way, "{who}: the belt past {:?} runs into another at {at}", c.at);
+                at += way;
+            }
+        }
+    }
+
+    /// Each line takes what those before it give, and none has a machine that never works.
+    fn works(t: &Tree) {
+        for b in &t.from {
+            assert!(crate::needs::work(&t.of).unwrap().0.inputs().any(|i| i.0 == b.of.item), "{}", said(t));
+            let (gives, takes) = handed(&b.of, &t.of);
+            assert!((gives * b.n as f32).min(LANE) > takes * (t.n - 1) as f32 && takes * t.n as f32 > gives * (b.n - 1) as f32, "{}", said(t));
+            works(b);
+        }
     }
 
     /// What needs more than a cable is not offered: the sun, a pump, a clean room, water to cool it, air of one kind, a hand.

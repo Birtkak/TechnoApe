@@ -78,8 +78,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   "Materials" on an item's page: set how many you want a minute with - and +, and it lists the materials that takes a minute, step by step down to the ore.
   It goes by the machines you already use; fuel and power are not in it.
   "Lay out" at the item or at one of its rows ([draft]) puts the machines you still miss for it in your hand as a blueprint, in a line with chests, belts and sorters: set it down as
-  ghosts, build them, bring one cable to it and fill the chests it names. The missing steps before it come along, a line each, the belt of one feeding the next:
-  copper wire is five lines from chalcopyrite rubble on. Where two missing things meet, one is made there and the other goes in a chest. Not for fires, sun
+  ghosts, build them, bring one cable to it and fill the chests: each has the name of what goes in it, but for a machine of three or more things, whose chest takes them all. The missing steps before it come along, a line each, the belt of one feeding the next:
+  copper wire is five lines from chalcopyrite rubble on. Where two missing things meet, the second one's lines stand behind and come back round the side ([draft]). Not for fires, sun
   furnaces and what wants water to cool it, a vacuum pump or another world's air. It can be turned, not flipped: a sorter only gives to its left.
   Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:plan:9` the open item's plan at 60 a minute, `factory:lay:1` its second row laid out; `factory:0` clicks the first row,
   `factory:item:iron ingot` opens an item and `factory:item:power` the power, `factory:span:1` shows its hour, `factory:rows:8` turns the list.
@@ -938,7 +938,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 
 - **Copy**: `Ctrl+C`, then two corners (click both, or press on one and let go on the other). The box takes in what stands on it; the wheel
   makes it higher, `Shift`+wheel deeper; at most 128 blocks a side, 32,768 blocks. What machines are set to comes along: recipes, filters,
-  signs, request chests, power lines. The copy is in your hand at once.
+  signs, chests' names, request chests, power lines. The copy is in your hand at once.
 - **In your hand**: click lays it out as ghosts, `R` turns it (`Shift+R` back), `F` mirrors it, the wheel lifts it, `Esc` puts it away.
   Its panel names all these keys for 20 s, then only `Esc` and, with something in the way that can be built over, `Shift`+click; a tap of G shows them all, to stay.
   What is in the way has a red outline and stays; `Shift`+click builds over it (never over natural rock). `Ctrl+V`: the last copy again.
