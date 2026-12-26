@@ -4495,7 +4495,9 @@ impl App {
         // a steel boiler: which of its fire, its water and its demand holds it back, under its heat (ADR 0430)
         if steel.is_some() {
             let holds = crate::play::boiler_holds(&self.world, at, false);
-            p.text_px(h[0], h[1] + h[3] + 6.0, &holds, if holds == "At full power" { [0.55, 0.9, 0.5, 1.0] } else { [1.0, 0.7, 0.35, 1.0] }, small);
+            // (steam that turbines take is no fault)
+            let c = if holds == "At full power" { [0.55, 0.9, 0.5, 1.0] } else if holds.starts_with("Shaft gets") { faint } else { [1.0, 0.7, 0.35, 1.0] };
+            p.text_px(h[0], h[1] + h[3] + 6.0, &holds, c, small);
         }
         p.rect(h[0], h[1], h[2], h[3], [1.0, 1.0, 1.0, 0.08], 0);
         let share = |c: f32| ((c - engine::furnace::AIR_C) / (f.top(def) - engine::furnace::AIR_C)).clamp(0.0, 1.0);
