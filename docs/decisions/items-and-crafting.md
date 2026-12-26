@@ -3421,7 +3421,7 @@ The developer's calls, on a list of what a played and calculated run to the fusi
   of work without the flights, not 40 to 62.
 Kept: Luna's night of eight to nine hours. Replaces: 0700's five times the work, 0577's spool counts, 0521's 240 s.
 
-### Belts take the containers a machine gives back ([draft], 2026-12-26)
+### Belts take the containers a machine gives back (ADR 0742, 2026-12-26)
 A work that hands its tank or bucket back (titanium out of ilmenite, water split, crude distilled) left it in its input slot, where only a hand took it: a belt fed such a
 machine once and never again. A belt, funnel or chute out of the machine now takes it with what was made. Not when that container feeds another work of the same
 machine: then it may just have been brought.

@@ -1655,7 +1655,7 @@ not judged by the developer yet.
 - What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
 - On the wire: `Overview::parts`, for the round that joins it.
 
-### A step of a plan laid out as a blueprint ([draft], 2026-12-26)
+### A step of a plan laid out as a blueprint (ADR 0741, 2026-12-26)
 The plan said "9 x induction furnace, have 3", and then the player set each furnace, belt, sorter and funnel down by hand, the same row every time. Claude's
 choice in the swarm round, not judged by the developer yet.
 - "Lay out" at a row of the plan gives the machines still missing as a blueprint in the hand (`engine::lineup`): turned, set down, kept, shared and undone like a
