@@ -239,6 +239,8 @@ pub(crate) struct App {
     pub(crate) blades_at: std::time::Instant,
     pub(crate) shipcheck: crate::shipcheck::Drawn,
     pub(crate) landing: crate::landing::Landing,
+    /// Whether a panel of the ship flown (its drawing on the pad, the ground under it) stands at the right of the screen, as last drawn: the goal card gives way.
+    pub(crate) side_taken: bool,
     /// The plane this player builds on both sides of (ADR 0614), and the one whose lines are drawn.
     pub(crate) mirror: Option<engine::mirror::Mirror>,
     /// Blueprints: the one in hand, those kept, their window ([draft], `blueprint`); the eye and look they are held out by.

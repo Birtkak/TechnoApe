@@ -3913,8 +3913,10 @@ impl App {
         if !title {
             let mut p = hud::Paint::new(lw, lh);
             self.liftoff_draw(&mut p);
+            let n = p.out.len();
             self.shipcheck_draw(&mut p);
             self.landing_draw(&mut p);
+            self.side_taken = p.out.len() > n;
             rects.extend(p.out);
         }
         if let Some((d, at)) = self.danger.as_ref().filter(|_| !title) {
