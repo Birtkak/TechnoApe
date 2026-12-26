@@ -217,6 +217,11 @@ impl Server {
         for &k in &s.done {
             c.journal[k] = engine::journal::State::Known;
         }
+        // (and the upgrades made on the way there, but the last few: there is always one to go for)
+        let made = Boosts::on_the_way(|k| s.done.contains(&k));
+        c.boosts = Some(made);
+        c.link.send(ToClient::Boosts(made));
+        self.boosts.insert(c.player.name.clone(), made);
         c.inv_dirty = true;
         if at.is_some() || !on || ground.is_some() {
             let stand = at.map_or(ground.unwrap_or(self.spawn()), |at| {
