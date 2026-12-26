@@ -44,9 +44,10 @@ fn solar(on: bool, ship: bool, secs: u32) -> Notice {
 }
 
 impl Server {
-    /// The sleep is over: everybody on a bed gets up beside it, as with the jump key (one walled in stays lying).
+    /// The sleep is over: everybody on a bed gets up beside it, as with the jump key (one walled in stays lying, and one who asked for more hours
+    /// meanwhile).
     fn get_up(&mut self) {
-        for c in self.clients.iter_mut() {
+        for c in self.clients.iter_mut().filter(|c| !self.sleep_vote.iter().any(|v| v.2 && v.0 == c.player.id)) {
             let Some(s) = c.seat.filter(|s| BLOCKS.get(self.world.block(self.world.block_at(s.0))).is_some_and(|d| d.lie)) else { continue };
             if phys::sit(&self.world, &mut c.phys, s, &Input { down: true, ..Default::default() }) {
                 c.seat = None;
