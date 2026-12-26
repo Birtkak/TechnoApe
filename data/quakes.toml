@@ -7,7 +7,7 @@
 # rock rings on and on (the Moon's, 10 minutes and more), wet and warm rock swallows it.
 # `slips` and `cracks`: how many places a map has where the ground drops along a fault, or the ice tears open, and `slip_m` and `crack_m` how
 # deep the ground goes each time. They are marked on the map from the start, only in worlds from generation 40 on
-# (`world::LIVELY`); `more` are the further slips and cracks of worlds from generation 43 on (`world::HARSH`); and nothing outside their marks is ever harmed.
+# (`world::LIVELY`); `more` are the further slips and cracks of worlds from generation 44 on (`world::HARSH`); and nothing outside their marks is ever harmed.
 
 # plates that push and slide: its quakes come mostly near its volcanoes, where one plate dives under another. No marks: nothing built at home is harmed
 [[quake]]
