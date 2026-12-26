@@ -1965,6 +1965,7 @@ impl App {
             "journal" => self.toggle_book(),
             // the sleep panel, as a bed's right click opens it (off-screen: its look; `/sleep` needs a bed lain on)
             "sleep" => self.set_menu(Some(Menu::Sleep)),
+            "ape" => self.set_menu(Some(Menu::Ape)),
             "console" => self.toggle_console(),
             a if a.starts_with("entry:") && self.menu == Some(Menu::Book) => {
                 if let Some(k) = engine::journal::JOURNAL.index(&a[6..]) {
@@ -2033,7 +2034,7 @@ impl App {
                 Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Overlays) | Some(Menu::Screen) | Some(Menu::Sign) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
-                Some(Menu::Page(_) | Menu::Credits) => Some(self.home()),
+                Some(Menu::Page(_) | Menu::Credits | Menu::Ape) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
                 Some(Menu::Remove(..) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
@@ -3848,6 +3849,7 @@ impl App {
         self.globe_frame();
         self.factory_frame();
         self.stores_frame();
+        self.tally_frame();
         self.alarms_frame();
         self.launches_frame();
         // lines=stdin: each line as if typed and sent; a line being typed, the place in lines sent before, and those
@@ -4512,6 +4514,7 @@ impl App {
                 }
                 _ => "Screen".to_string(),
             };
+            let rest = if m == Menu::Sleep { self.sleep_hint() } else { String::new() };
             let (title, hint) = match m {
                 Menu::Inventory | Menu::Book | Menu::Prints | Menu::Guide | Menu::Console => unreachable!(),
                 Menu::Dead => ("You died", cause.as_str()),
@@ -4534,7 +4537,8 @@ impl App {
                 Menu::Drill => ("Prospecting drill", drilled.as_str()),
                 Menu::Screen => (screen_title.as_str(), screened.as_str()),
                 Menu::Sign => ("Sign", crate::signs::HINT),
-                Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; then crouch or jump gets up."),
+                Menu::Sleep => ("Sleep", rest.as_str()),
+                Menu::Ape => ("Your ape", crate::ape::HINT),
             };
             let (items, sliders, tones, pics) = (self.menu_items(), self.menu_sliders(), self.menu_tones(), self.menu_pics());
             // as many rows as fit, from `scroll` on
@@ -4587,6 +4591,18 @@ impl App {
             if let (Menu::Screen, Some((_, Ok(r)))) = (m, &self.screen) {
                 let left = boxes.iter().map(|b| b[0] + b[2]).fold(0.0, f32::max) + 24.0;
                 self.dock_scroll = self.dock_scroll.min(hud::screen(&mut paint, &hud::screen_sections(r), left, self.dock_scroll));
+            }
+            if m == Menu::Pause {
+                let left = boxes.iter().map(|b| b[0] + b[2]).fold(0.0, f32::max) + 24.0;
+                // (beside the rows, clear of the line over them)
+                let top = boxes.first().map_or(0.0, |b| b[1]);
+                let list = self.tally_sections(lh, top);
+                if !list.is_empty() {
+                    hud::screen_from(&mut paint, &list, left, top, 0);
+                }
+            }
+            if m == Menu::Ape {
+                self.ape_picture(&mut paint, lw, lh);
             }
             self.waypoint_buttons(&mut paint, &boxes, hover);
             self.menu_boxes = boxes;

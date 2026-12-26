@@ -1,0 +1,48 @@
+# pod pad (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a steel box on four posts under a ringed landing plate, a hatch on each side
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 2.0, 2.0]
+size = [28, 24, 28]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.4, 0.0, 0.4]
+size = [6, 27, 6]
+uv = [0, 52]
+
+[[part.boxes]]
+at = [0.4, 0.0, 25.6]
+size = [6, 27, 6]
+uv = [24, 52]
+
+[[part.boxes]]
+at = [25.6, 0.0, 0.4]
+size = [6, 27, 6]
+uv = [48, 52]
+
+[[part.boxes]]
+at = [25.6, 0.0, 25.6]
+size = [6, 27, 6]
+uv = [72, 52]
+
+[[part.boxes]]
+at = [0.0, 27.0, 0.0]
+size = [32, 5, 32]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [12.0, 24.013, 0.8]
+size = [8, 2, 30]
+uv = [96, 52]
+
+[[part.boxes]]
+at = [0.8, 24.026, 12.0]
+size = [30, 2, 8]
+uv = [172, 52]

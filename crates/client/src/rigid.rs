@@ -998,7 +998,8 @@ mod tests {
         assert!(heard(small, TICK_S) > 0.0 && heard(trim, TICK_S) == 0.0);
         assert!(heard(mill, TICK_S) > 0.0 && heard(mill, 1.0) == 0.0, "no news of it: it stands");
         let rows = crate::audio::parse(crate::audio::ROWS_TOML).unwrap();
-        for (name, far) in [(MILL, MILL_M), (PROPELLER, PROPELLER_M)] {
+        let rides = [(crate::rovers::BOAT, crate::rovers::BOAT_M), (crate::carts::ROLL, crate::carts::HEARD), (crate::frame::hear::LIFT, crate::frame::hear::LIFT_M)];
+        for (name, far) in [(MILL, MILL_M), (PROPELLER, PROPELLER_M)].into_iter().chain(rides) {
             assert_eq!(rows.iter().find(|r| r.name == name).unwrap().reach, far, "{name}");
         }
     }

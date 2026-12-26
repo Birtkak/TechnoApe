@@ -1721,10 +1721,19 @@ def flywheel(k):
         k.box((16 + 12.6 * math.cos(r) - 1, 23.2, 16 + 12.6 * math.sin(r) - 1), (2, 1, 2), STEEL, 6)
     # the motor that spins it up and draws it down again, and its two terminals
     k.drum((16, 23.4, 16), (6, 14), "y", COPPER, 2, 4, side=lambda f: f.louvres(0, 1, f.w, f.h - 2, COPPER, 2, 2))
-    k.drum((16, 29, 16), (2, 10), "y", DARK, 3, 4)
     for x, ramp in ((7, "red petal rich"), (22, "coal lump rich")):
         k.box((x, 23.3, 2.8), (3, 4, 3), "alumina rich", 4)
         k.box((x + 0.6, 27, 3.3), (2, 2, 2), ramp, 3)
+    # a post at the back that its signal light sits on (`glints::perch`: the highest level top that stands still)
+    k.box((14, 23.4, 26), (4, 9, 4), DARK, 3, every=frame(DARK, 4, 1))
+    # the end of the shaft, that turns while there is charge in it: a hub with four bronze vanes
+    k.part = "shaft"
+    k.hinge["shaft"] = (16, 30, 16)
+    k.drum((16, 29, 16), (2, 6), "y", DARK, 4, 4)
+    for q in range(4):
+        r = math.radians(90 * q)
+        k.box((16 + 4 * math.sin(r) - 1, 29.2 + q * 0.05, 16 + 4 * math.cos(r) - 2.5), (2, 1, 5), "bronze rich", 5, turn=[0.0, 90.0 * q, 0.0])
+    k.tail = spin("shaft", "y", 0.8) + work("dynamo.hum", clip="spin")
 
 
 def lean(name, axis, most=60, secs=4.0):
@@ -1824,7 +1833,88 @@ def bladealone(k):
     bladetip(k, 9, (-4.0, 9.0))
 
 
+def radiator(k):
+    # water runs through a copper box low and one high, and down between them through upright fins; a pipe's collar on every side
+    PIPE = "pipe copper"
+    for y in (2, 26):
+        k.box((3, y, 3), (26, 4, 26), PIPE, 1, side=lambda f: f.rect(0, 1, f.w, 1, PIPE, 3))
+    k.box((7, 5.6, 5), (18, 21, 22), "coal lump rich", 1)
+    for q in range(10):
+        k.box((2 + q * 3, 5.8, 1.4), (1, 21, 29), PIPE, 3, front=lambda f: f.rect(0, 0, f.w, f.h, PIPE, 5), back=lambda f: f.rect(0, 0, f.w, f.h, PIPE, 5), left=lambda f: f.seams(7, PIPE, 1), right=lambda f: f.seams(7, PIPE, 1))
+    ring = lambda f: (f.frame(PIPE, 3, 2, False), f.rect(2, 2, f.w - 4, f.h - 4, "coal lump rich", 0))
+    k.box((10, 0, 10), (12, 32, 12), PIPE, 2, top=ring, foot=ring)
+    k.box((10, 10, 0), (12, 12, 32), PIPE, 2, front=ring, back=ring)
+    k.box((0, 10, 10), (32, 12, 12), PIPE, 2, left=ring, right=ring)
+
+
+def podpad(k):
+    # a strong box on four feet: a ringed plate on top for the pod to land on, a hatch on each side for what is asked
+    k.box((2, 2, 2), (28, 24, 28), DARK, 3, side=lambda f: (f.frame(DARK, 3, 2), f.rect(6, 7, 16, 12, "coal lump rich", 1), f.louvres(7, 8, 14, 10, STEEL, 3)))
+    for x in (0.4, 25.6):
+        for z in (0.4, 25.6):
+            k.box((x, 0, z), (6, 27, 6), STEEL, 3, every=frame(STEEL, 3, 1))
+
+    def plate(f):
+        f.frame(STEEL, 3, 1, False)
+        f.stripes(1, 1, f.w - 2, 3), f.stripes(1, f.h - 4, f.w - 2, 3), f.stripes(1, 4, 3, f.h - 8), f.stripes(f.w - 4, 4, 3, f.h - 8)
+        for y in range(f.h):
+            for x in range(f.w):
+                r = math.hypot(x + 0.5 - f.w / 2, y + 0.5 - f.h / 2)
+                if 8 <= r < 10:
+                    f.set(x, y, "yellow petal rich", 3)
+                elif r < 2.2:
+                    f.set(x, y, "glint rich", 6)
+
+    k.box((0, 27, 0), (32, 5, 32), STEEL, 3, top=plate, side=lambda f: f.rect(0, 2, f.w, 1, STEEL, 1))
+    k.box((12, 24, 0.8), (8, 2, 30), "yellow petal rich", 3)
+    k.box((0.8, 24, 12), (30, 2, 8), "yellow petal rich", 3)
+
+
+def desk(lit):
+    # a console to walk round: whichever way it was put down, a screen looks at who comes
+    def draw(k):
+        k.box((3, 0, 3), (26, 3, 26), DARK, 2)
+        k.box((5, 2.6, 5), (22, 14, 22), STEEL, 3, side=lambda f: (f.frame(STEEL, 3, 1), f.rect(f.w // 2, 1, 1, f.h - 2, STEEL, 1), f.rect(f.w // 2 - 4, 6, 2, 4, IRON, 5), f.rect(f.w // 2 + 3, 6, 2, 4, IRON, 5)))
+
+        # (keys round the edge in two rows, some coloured)
+        def keys(f):
+            f.frame(DARK, 3, 1, False)
+            for y in range(1, f.h - 2, 3):
+                for x in range(1, f.w - 2, 3):
+                    if 6 <= x <= f.w - 9 and 6 <= y <= f.h - 9:
+                        continue
+                    c = f.rnd.random()
+                    f.rect(x, y, 2, 2, *(("red petal rich", 3) if c < 0.08 else ("yellow petal rich", 3) if c < 0.18 else ("verdigris rich", 4) if c < 0.28 and lit else ("alumina rich", 4)))
+
+        k.box((0, 16, 0), (32, 3, 32), DARK, 3, top=keys)
+
+        # the tether on a screen: Terra's edge below, a line up, the cabin on it; beside it lines of numbers
+        def screen(f):
+            f.frame(DARK, 2, 1, False)
+            f.rect(1, 1, f.w - 2, f.h - 2, "indigo rich" if lit else "coal lump rich", 1)
+            if lit:
+                w = f.w - 6
+                for x in range(1, w):
+                    e = f.h - 4 + round((x + 0.5 - w / 2) ** 2 / 16)
+                    f.rect(x, min(e, f.h - 2), 1, max(0, f.h - 1 - e), "verdigris rich", 4)
+                f.rect(w // 2, 2, 1, f.h - 5, "glint rich", 6)
+                f.rect(w // 2 - 1, 4, 3, 2, "yellow petal rich", 4)
+                for y in range(2, f.h - 1, 2):
+                    f.rect(w, y, f.rnd.randrange(2, 5), 1, "verdigris rich", 5)
+
+        k.box((6.5, 18.6, 6.5), (19, 12, 19), DARK, 2, side=screen)
+        k.box((5.5, 30, 5.5), (21, 2, 21), STEEL, 3, top=frame(STEEL, 3, 1))
+        if lit:
+            k.tail = '\n[[point]]\nname = "screen"\npart = "body"\nat = [4.0, 6.5, 1.0]\n\n[[state]]\nname = "placed"\nlight = { point = "screen", colour = "blue lamp", strength = 0.3 }\n'
+
+    return draw
+
+
 MODELS = {
+    "radiator": ("upright copper fins between two water boxes, a pipe's collar on every side", radiator),
+    "pod pad": ("a steel box on four posts under a ringed landing plate, a hatch on each side", podpad),
+    "elevator desk": ("a console to walk round: keys on its rim, a dark screen on each side", desk(False)),
+    "elevator control desk": ("a console to walk round: keys on its rim, the tether on a lit screen on each side", desk(True)),
     "windmill blade root": ("a white blade's root, round at the hub and flaring to its shoulder", bladeroot),
     "windmill blade middle": ("a stretch of a white blade: thick nose, thin trailing edge, a little narrower at its far end", blademiddle),
     "windmill blade tip": ("a white blade's end, drawn in to a rounded tip", bladetip),

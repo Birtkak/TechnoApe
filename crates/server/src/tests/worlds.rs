@@ -113,13 +113,22 @@ fn every_world_can_be_lived_and_worked_on() {
                 wrong(format!("five minutes at {when} in a {} leave {left:.0} of {}, {died:?}", ITEMS.name(suit_for(&name)), vitals::MAX));
             }
         }
+        // (where dust storms blow it works through one, under its roof)
+        let storm = engine::duststorm::row(&s.world, i).map(|_| {
+            let jams = |t: f64| engine::duststorm::jams(&s.world, i, t);
+            (1..).map(|k| s.world.time + k as f64 * 30.0).find(|t| jams(*t) && jams(t + 90.0)).unwrap()
+        });
+        if let Some(t) = storm {
+            s.set_clock(t);
+            s.tick();
+        }
         // (at noon Luna's and Mercury's heat stops a machine in the open: set up by night)
         let at = place(&s, i, false);
         let up = |b: Block, z: i32| Block { pos: b.pos + glam::IVec3::Z * z, ..b };
-        // a furnace and a lamp on a charged flywheel, over the ground
+        // a furnace and a lamp on a charged flywheel, over the ground, under a roof: Mars's dust storms and Venus's rain stop them without
         let base = up(at, 6);
         s.put(0, s.world.block_centre(up(base, 6)), DVec3::X);
-        let on = set_up(&mut s, base, &[(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric furnace"), (0, -1, 0, "electric lamp"), (1, 0, 0, "chest")]);
+        let on = set_up(&mut s, base, &[(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric furnace"), (0, -1, 0, "electric lamp"), (1, 0, 0, "chest"), (0, 0, 2, "glass"), (0, 1, 2, "glass"), (0, -1, 2, "glass")]);
         let mut f = engine::furnace::Furnace::default();
         f.slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("hematite rubble").unwrap(), 4));
         s.furnaces.insert(key(on[1]), f);
@@ -264,4 +273,46 @@ fn a_ship_floats_on_a_sea_of_methane() {
     let keel = s.world.rigid.get(id).map(|r| r.pos.distance(b.centre) - r.dims.z as f64 / 2.0);
     println!("{:.1} m of methane; its keel {:?} m over the surface", deep(&s, sea), keel.map(|k| k - top));
     assert!(keel.is_none_or(|k| k > top - 2.0) && s.clients[0].phys.pos.distance(b.centre) > top, "sunk");
+}
+
+/// A small base on each world, left running with a player beside it: nothing of it is broken or gone after BASE_MIN minutes of play, whatever the world
+/// does meanwhile. (Slow: run by hand; WORLDS_N, WORLDS_SEED and WORLDS_ONLY as above.)
+#[test]
+#[ignore]
+fn a_base_stands_on_every_world() {
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let (mut s, c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    let mut bad = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.rows[i].deep.is_some() || s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        let at = place(&s, i, false);
+        s.put(0, s.world.block_centre(at), DVec3::X);
+        // (a floor, and on it a chest, a workbench, a flywheel with a lamp and a furnace, and a wall of glass and steel)
+        let mut put: Vec<(i32, i32, i32, &str)> = (-3..=3).flat_map(|x| (-3..=3).map(move |y| (x, y, 0, "steel"))).collect();
+        put.extend([(2, 0, 1, "chest"), (2, 1, 1, "workbench"), (0, 2, 1, "electric flywheel"), (0, 3, 1, "electric lamp"), (1, 2, 1, "electric furnace")]);
+        put.extend((-3..=3).flat_map(|y| (1..4).map(move |z| (-3, y, z, if z == 2 { "glass" } else { "steel" }))));
+        let on = set_up(&mut s, at, &put);
+        s.put(0, s.world.block_centre(Block { pos: at.pos + glam::IVec3::Z, ..at }), DVec3::X);
+        let was: Vec<u16> = on.iter().map(|b| s.world.block(*b)).collect();
+        let mut said: BTreeMap<String, u32> = BTreeMap::new();
+        for _ in 0..ask("BASE_MIN", 60) {
+            wait(&mut s, 60.0);
+            // (counted without how far off each is)
+            for t in drain(&c).into_iter().filter_map(|m| m.told()) {
+                *said.entry(t.split(". ").filter(|p| !p.contains(" m from here")).collect::<Vec<_>>().join(". ")).or_default() += 1;
+            }
+        }
+        // (a lamp goes out as its flywheel runs down)
+        let lost: Vec<String> = on.iter().zip(&was).filter(|(b, w)| { let n = s.world.block(**b); n != **w && !BLOCKS.get(**w).unwrap().name.starts_with("electric lamp") }).map(|(b, w)| format!("{} -> {}", BLOCKS.get(*w).unwrap().name, BLOCKS.get(s.world.block(*b)).map_or("air", |d| d.name.as_str()))).collect();
+        println!("{name}: {} of {} blocks lost {lost:?}; told {said:?}", lost.len(), on.len());
+        if !lost.is_empty() {
+            bad.push(name);
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
 }

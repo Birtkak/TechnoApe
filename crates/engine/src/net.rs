@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_004E;
+pub const PROTOCOL: u32 = 0x7A_004F;
 
 impl ToServer {
     /// This build's first message.
@@ -215,6 +215,8 @@ pub enum ToServer {
     Sight(Option<(u32, [i32; 3])>),
     /// What the sign in a cell is to say (`signs`): its lines with `|` between them, empty ones wipe it.
     Sign(Block, String),
+    /// The look this player takes, by its model's name (`LOOKS`), as on the page of its ape; one the server has not is refused.
+    Appear(String),
     /// Speaks to somebody (`people`, by the `Animal::id` they are sent as): answered by a card with what they say.
     Talk(u32),
     /// The overlays this player has on, a bit each (`overlay::Layer::bit`), answered by `ToClient::Overlay`.
@@ -223,6 +225,8 @@ pub enum ToServer {
     Stores(Option<u16>),
     /// Puts what the pack's rows hold away into the chests within `stores::STASH_M` that hold the same ([draft]): answered by a card.
     Stash,
+    /// Asks what it did in this world so far ([draft], `tally`): answered by `ToClient::Tally`.
+    Tally,
     /// This player shows the others the block it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`.
     Ping(Block),
     /// This player shares a waypoint with everyone playing ([draft]): passed on as `ToClient::Shared`. Last variant.
@@ -541,6 +545,8 @@ pub enum ToClient {
     Overlay(crate::overlay::Told),
     /// What the chests hold, as asked ([draft], `stores`).
     Stores(crate::stores::Told),
+    /// What this player did in this world ([draft], `tally`), as asked.
+    Tally(crate::tally::Tally),
     /// Player `id`, called `name`, shows everyone the block at `at` ([draft]), its own ping told back to it too.
     Ping { id: u32, name: String, at: Block },
     /// The player called `by` shares a waypoint ([draft]): it is this player's own from now on. Last variant.
@@ -855,6 +861,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Signal(t) => ok(&t.at) && t.full.is_finite() && t.set.goods.iter().map(|g| g.0).chain(t.has.iter().copied()).all(|i| crate::items::ITEMS.known(i)),
         ToClient::Held(v) => v.iter().all(|h| ok(&h.0)),
         ToClient::Stores(t) => t.fits(world.bodies.len()) && !matches!(t, crate::stores::Told::Found(f) if !f.spots.iter().all(|s| ok(&s.0))),
+        ToClient::Tally(t) => t.secs.is_finite() && t.walked.is_finite(),
         ToClient::Ping { at, .. } => ok(at),
         ToClient::Shared { spot, .. } => spot.fits(world),
         ToClient::Aways(v) => v.iter().all(|a| ok(&a.pad) && a.from.as_ref().is_none_or(ok) && a.fits()),

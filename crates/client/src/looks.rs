@@ -5,6 +5,13 @@ use glam::DVec3;
 use std::time::{Duration, Instant};
 
 pub use engine::net::{look_of, LOOKS};
+
+/// The look a player is drawn in: the server's (`kept`, ADR 0212) if this client has its model among `looks` (sorted); else the one its
+/// name gives.
+pub fn worn_look(looks: &[String], kept: Option<&String>, seed: i32, name: &str) -> String {
+    let kept = kept.filter(|n| looks.binary_search(n).is_ok());
+    kept.or_else(|| looks.get(look_of(seed, name, looks.len()))).cloned().unwrap_or_else(|| crate::models::FIGURE.into())
+}
 /// The clips a player's figure plays (models.rs makes them from the ape's row at the player's own speeds).
 pub const IDLE: &str = "p.idle";
 pub const WALK: &str = "p.walk";

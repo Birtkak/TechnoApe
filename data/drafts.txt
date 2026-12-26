@@ -2249,6 +2249,10 @@ data/models/indigenti blue.toml
 data/models/indigenti blue.png
 data/models/indigenti grey.toml
 data/models/indigenti grey.png
+data/models/belt tunnel.toml
+data/models/belt tunnel.png
+data/models/belt tunnel out.toml
+data/models/belt tunnel out.png
 data/models/electrolyser.toml
 data/models/electrolyser.png
 data/models/air filter.toml
@@ -2377,3 +2381,11 @@ data/models/belt tunnel out.toml
 data/models/belt tunnel out.png
 data/models/solar tracker.toml
 data/models/solar tracker.png
+data/models/radiator.toml
+data/models/radiator.png
+data/models/pod pad.toml
+data/models/pod pad.png
+data/models/elevator desk.toml
+data/models/elevator desk.png
+data/models/elevator control desk.toml
+data/models/elevator control desk.png

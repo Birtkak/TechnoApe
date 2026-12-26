@@ -293,6 +293,7 @@ impl Server {
                 glow: 0.0,
                 crust: None,
                 vent: None,
+                volcanoes: Vec::new(),
                 acid: (0, 0),
                 gale: 0,
                 valley: None,
@@ -333,6 +334,7 @@ impl Server {
                 site_told: None,
                 site_asked: 0,
                 busy_to: 0,
+                trod: None,
                 stash_to: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
@@ -639,10 +641,14 @@ impl Server {
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
                     Recv::Msg(ToServer::Talk(id)) => self.talk(i, id),
+                    Recv::Msg(ToServer::Tally) => self.tell_tally(i),
                     Recv::Msg(ToServer::Stores(item)) => self.tell_stores(i, item),
                     Recv::Msg(ToServer::Stash) => self.stash(i),
                     Recv::Msg(ToServer::Body { seq, id, at, material }) => {
                         let ok = self.body_edit(i, id, glam::IVec3::from_array(at), material);
+                        if ok {
+                            self.tallied(i, |t| if material == AIR { t.dug += 1 } else { t.placed += 1 });
+                        }
                         self.clients[i].done.push((seq, ok));
                         self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
                         self.clients[i].inv_dirty = true;
@@ -681,6 +687,7 @@ impl Server {
                     Recv::Msg(ToServer::Steer(h)) => self.steer(i, h),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
+                    Recv::Msg(ToServer::Appear(l)) => self.take_look(i, l),
                     Recv::Msg(ToServer::Sign(at, text)) => self.sign_page(i, at, &text),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
@@ -1203,19 +1210,8 @@ impl Server {
                 // the volcanoes' chambers fill and erupt by the same clock (draft eruptions): their lava is poured in
                 // the water's columns, which the step below runs and sends; the warning and the eruption are chat lines
                 // and each second a conduit is open its `Event::Erupt` at the crater's lake: the clients' ash, glow and rumble
-                for (k, stage) in self.world.erupt(self.warp as f64) {
-                    let b = &self.world.bodies[0];
-                    let c = &b.craters()[k];
-                    let d = b.dir(c.face as usize, c.at.0, c.at.1);
-                    let (tone, what) = match stage {
-                        engine::world::Stage::Stirs => (Tone::Care, "A volcano is about to erupt"),
-                        engine::world::Stage::Erupts => (Tone::Bad, "A volcano erupts"),
-                        engine::world::Stage::Ends => (Tone::Info, "The volcano is quiet again"),
-                    };
-                    for c in self.clients.iter().filter(|c| self.world.frame_at(c.phys.pos) == 0) {
-                        c.tell(Notice::new(tone, "volcano", what, format!("{} of you", engine::meteorites::way(b.centre, c.phys.pos, b.centre + d * b.radius))));
-                    }
-                }
+                let stages = self.world.erupt(self.warp as f64);
+                self.tell_volcanoes(&stages);
                 let b = &self.world.bodies[0];
                 for (k, c) in b.craters().iter().enumerate() {
                     if let (Some(l), Some((_, true))) = (c.lake, self.world.water.chambers.get(k)) {
@@ -1346,6 +1342,7 @@ impl Server {
         lap.mark("water");
         self.plan_losses();
         self.tell_robots();
+        self.count_tallies();
         let events = std::mem::take(&mut self.events);
         self.send_events(&events);
         lap.mark("send_events");
@@ -1858,6 +1855,10 @@ impl Server {
                 continue;
             }
             let Some((to, fwd)) = phys::carried(&self.world, b, c.phys.pos, feet, look, c.phys.fwd) else { continue };
+            // (carried is not walked: `tally`)
+            if let Some(t) = &mut c.trod {
+                t.1 += to - c.phys.pos;
+            }
             (c.phys.pos, c.phys.fwd) = (to, fwd);
             c.player.pos = to.to_array();
             moved.push(i);
