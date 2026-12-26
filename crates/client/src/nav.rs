@@ -183,9 +183,10 @@ pub fn game_marks(w: &engine::world::World, death: Option<engine::world::Block>)
         .collect()
 }
 
-/// Whether waypoint `p` is drawn with the player's switch for them at `on`: the death's always, as the pile is found by nothing else.
-pub fn marked(p: &Waypoint, on: bool) -> bool {
-    on || p.colour == DEATH_K
+/// The marks to draw with the player's switch for waypoints at `on`: it hides the player's `own`; the game's (`marks`: the death's, whose
+/// pile nothing else finds) and the machine just picked in the factory view stay.
+pub fn drawn<'a>(own: &'a [Waypoint], marks: impl IntoIterator<Item = &'a Waypoint>, on: bool) -> impl Iterator<Item = &'a Waypoint> {
+    own.iter().filter(move |_| on).chain(marks)
 }
 
 /// Home (the bed slept in last) as a waypoint of the player's own, to rename, hide or delete as any (bugs/2026-12-23_14-04-52).
@@ -541,8 +542,9 @@ mod tests {
         let m = game_marks(&w, Some(pile));
         assert_eq!(m.iter().map(|p| (p.name.as_str(), p.body)).collect::<Vec<_>>(), [("Death", 0)]);
         // (with the waypoints switched off too, which hides the player's own)
-        let own = Waypoint { colour: 1, ..m[0].clone() };
-        assert_eq!([(&m[0], true), (&m[0], false), (&own, true), (&own, false)].map(|(p, on)| marked(p, on)), [true, true, true, false]);
+        let own = [Waypoint { colour: 1, name: "Mine".into(), ..m[0].clone() }];
+        let names = |on: bool| drawn(&own, &m, on).map(|p| p.name.clone()).collect::<Vec<_>>();
+        assert_eq!((names(true), names(false)), (vec!["Mine".to_string(), "Death".into()], vec!["Death".into()]));
         assert!((m[0].rel + w.bodies[0].centre).distance(w.block_centre(pile)) < 1e-9);
         assert_eq!((colour(m[0].colour), m[0].view), (DEATH, View::Always));
         assert!(COLOURS.iter().all(|c| *c != DEATH), "death has its own colour");

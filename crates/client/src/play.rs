@@ -4025,12 +4025,8 @@ impl App {
             // space), and its up there; those its view lets show from here, unless the marks are switched off
             // (the death's stays: its card and hint send the player after it)
             let wd = &self.world;
-            let here: Vec<(&nav::Waypoint, DVec3, DVec3)> = self
-                .waypoints
-                .iter()
-                .chain(&self.marks)
-                .chain(&self.factory.mark)
-                .filter(|p| p.body < wd.bodies.len() && nav::marked(p, self.settings.on(S::Marks)))
+            let here: Vec<(&nav::Waypoint, DVec3, DVec3)> = nav::drawn(&self.waypoints, self.marks.iter().chain(&self.factory.mark), self.settings.on(S::Marks))
+                .filter(|p| p.body < wd.bodies.len())
                 .map(|p| {
                     let (rot, off) = wd.place(p.body, on);
                     (p, rot * p.rel + off, rot * p.rel.normalize())
