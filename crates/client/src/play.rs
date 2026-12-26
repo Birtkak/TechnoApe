@@ -1784,7 +1784,7 @@ impl App {
             }
             "nudge+" | "nudge-" if self.menu == Some(Menu::Guide) => self.guide_step(if a == "nudge+" { 1 } else { -1 }),
             "esc" if self.menu == Some(Menu::Guide) => self.guide_close(),
-            // a tap of the guide's key at the controls of a craft
+            // a tap of the guide's key: a craft's keys or a blueprint's shown or folded
             "keys" => self.keys_shown.tap(),
             // a guide by script (ADR 0239): guide:<name> opens one, guide:next|back|pause|again|close|turn:<deg>|zoom:<x>
             a if a.starts_with("guide:") => self.guide_act(&a[6..]),
@@ -4275,6 +4275,7 @@ impl App {
         if !title {
             // (the opened chat has what the cards said)
             // (and all of it stands over what is told in the middle, where the screen is too narrow for both)
+            self.keys_shown.frame();
             let told = if self.menu.is_none() && !self.f3 { crate::signals::words(self, &mut paint).or_else(|| self.print_draw(&mut paint, season)) } else { None };
             // (nor over the word beside the core's sign)
             let word = if self.creative || self.spectator || self.avatar.is_some() { None } else { hud::core_word_at(lw, self.core.0, self.breath < engine::vitals::MAX) };

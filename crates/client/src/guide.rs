@@ -797,7 +797,7 @@ impl App {
         if down && self.menu == Some(Menu::Guide) {
             return self.guide_close();
         }
-        // (a tap at the controls of a craft shows or folds its keys)
+        // (a tap shows or folds the keys of the craft one is at the controls of, or of the blueprint in hand)
         if self.menu.is_none() {
             self.keys_shown.key(down, Instant::now());
         }
