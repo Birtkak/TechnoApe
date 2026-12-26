@@ -769,7 +769,7 @@ impl Server {
         let (rot, flip) = cell_turn(&self.world, at);
         let (dims, local) = boxed(steps, flip);
         let mut cells = vec![AIR; (dims.x * dims.y * dims.z) as usize];
-        let (mut chests, mut furnaces, mut charge) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut chests, mut furnaces, mut charge, mut names) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         // (the air its life support has filled the cabin with goes along)
         let kept: HashSet<Block> = steps.iter().filter_map(|o| self.rooms.get(&key(cell(*o)))).flatten().copied().collect();
         let cabin = kept.iter().map(|b| local(b.pos - at.pos)).collect();
@@ -788,6 +788,7 @@ impl Server {
                 }
             }
             chests.extend(has.map(|s| (c, s)));
+            names.extend(self.labels.cells.remove(&key(b)).map(|n| (c.to_array(), n)));
             furnaces.extend(self.furnaces.remove(&key(b)).map(|f| (c, f)));
             charge.extend(self.elec.stored.remove(&key(b)).map(|j| (c, j)));
             self.tanks.remove(&key(b));
@@ -802,6 +803,7 @@ impl Server {
         let nose = looks(blocks[steps.iter().position(|o| *o == IVec3::ZERO).unwrap()], flip).as_dvec3();
         let helm = local(IVec3::ZERO);
         let id = self.world.rigid.spawn(dims, cells, DVec3::ZERO, rot, false);
+        self.labels.aboard.extend(names.into_iter().map(|(c, n)| ((id, c), n)));
         let centre = self.world.block_centre(at);
         let body = self.world.rigid.get_mut(id).expect("just spawned");
         body.pos = centre - (body.to_world(helm.as_dvec3() + 0.5) - body.pos);
@@ -3062,6 +3064,9 @@ impl Server {
                 let slots = engine::signal::kept(&x.1, |o| cells.iter().any(|(k, _)| *k == *c + aboard(o)));
                 let slots = engine::signal::mapped(&slots, |o| across(aboard(o)));
                 self.chests.insert(key(*b), slots);
+            }
+            if let Some(n) = self.labels.aboard.remove(&(s.body, c.to_array())) {
+                self.labels.cells.insert(key(*b), n);
             }
             if let Some(x) = s.furnaces.iter().find(|x| x.0 == *c) {
                 self.furnaces.insert(key(*b), x.1.clone());

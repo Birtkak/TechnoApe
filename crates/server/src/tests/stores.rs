@@ -195,3 +195,63 @@ fn the_rows_turn_on_the_server() {
     s.tick();
     assert_eq!(s.clients[0].slots, was, "dead");
 }
+
+/// Who has a chest's window open names it; another at it and one who looks at it read the name, it is saved, and it goes with the chest.
+#[test]
+fn a_chest_is_named_by_who_has_it_open() {
+    let (mut s, links) = server_with(2);
+    let (pole, _) = on_land(&s);
+    for l in &links {
+        l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    }
+    s.tick();
+    let feet = s.world.block_at(s.clients[0].phys.pos);
+    let at = |d: i32| Block { pos: feet.pos + glam::IVec3::new(2, d, 1), ..feet };
+    s.world.set_block(at(0), BLOCKS.id("iron chest"));
+    s.world.set_block(at(1), BLOCKS.id("robot station"));
+    let named = |l: &engine::net::Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Doing { name, .. } = m { Some(name) } else { None }).next_back();
+    // not while it is shut
+    links[0].send(ToServer::Name(at(0), "Ores".into()));
+    s.tick();
+    assert!(s.labels.cells.is_empty());
+    links.iter().for_each(|l| l.send(ToServer::Use(at(0))));
+    s.tick();
+    assert_eq!(named(&links[1]).as_deref(), Some(""), "open, with no name yet");
+    links[0].send(ToServer::Name(at(0), "  Ores and other things that are long \n".into()));
+    s.tick();
+    for l in &links {
+        assert_eq!(named(l).as_deref(), Some("Ores and other thing"), "both read it at once");
+    }
+    links[1].send(ToServer::Look(Some(at(0))));
+    s.tick();
+    let seen = drain(&links[1]).into_iter().find_map(|m| if let ToClient::Inside { inside, .. } = m { Some(inside.name) } else { None });
+    assert_eq!(seen.as_deref(), Some("Ores and other thing"));
+    let back = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    assert_eq!((back.labels.cells.len(), &back.labels), (1, &s.labels));
+    // a machine that only opens such a window has none
+    links[0].send(ToServer::Use(at(1)));
+    s.tick();
+    links[0].send(ToServer::Name(at(1), "Robots".into()));
+    s.tick();
+    assert_eq!(s.labels.cells.len(), 1);
+    // another chest in its place keeps it; none there: gone
+    s.world.set_block(at(0), BLOCKS.id("storage chest"));
+    s.tick();
+    assert_eq!(s.labels.cells.len(), 1);
+    s.world.set_block(at(0), engine::blocks::AIR);
+    s.tick();
+    assert!(s.labels.cells.is_empty());
+}
+
+/// What a broken save has for names that no player could give is left out.
+#[test]
+fn only_sound_names_are_read() {
+    let b = Block { body: 0, face: 0, pos: glam::IVec3::ONE };
+    let mut l = crate::labels::Labels::default();
+    l.cells.insert(key(b), "Ores".into());
+    l.cells.insert(key(Block { body: 999, ..b }), "Ores".into());
+    l.cells.insert(key(Block { face: 1, ..b }), "x".repeat(21));
+    l.aboard.insert((3, [0; 3]), "\u{1}".into());
+    let l = l.sound(|b| b.body == 0);
+    assert_eq!((l.cells.len(), l.aboard.len()), (1, 0));
+}
