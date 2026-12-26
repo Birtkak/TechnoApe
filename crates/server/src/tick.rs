@@ -349,6 +349,7 @@ impl Server {
                 sent_furnace: None,
                 chest: None,
                 sent_chest: None,
+                sent_doing: String::new(),
                 cutter: None,
                 heard: self.tick,
                 maps: Vec::new(),

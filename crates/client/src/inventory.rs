@@ -299,6 +299,30 @@ fn a_machine_with_a_shaft_and_a_wire_names_both() {
     assert_eq!(runs_on(true, false, false, false), "Runs on sunlight");
 }
 
+/// The room over a holder's window for the line that says how it does, two rows of it, and a row's height.
+const DOING_H: f32 = 2.0 * DOING_ROW + 14.0;
+const DOING_ROW: f32 = 20.0;
+
+/// `line` in rows as wide as the window `panel`, and the box they stand in, on top of it.
+fn doing_box(panel: [f32; 4], line: &str) -> (Vec<String>, [f32; 4]) {
+    let rows = hud::wrap(line, ((panel[2] - 24.0) / (hud::ADV * hud::SMALL)) as usize);
+    let h = rows.len() as f32 * DOING_ROW + 10.0;
+    (rows, [panel[0], panel[1] - h - 4.0, panel[2], h])
+}
+
+#[test]
+fn how_a_holder_does_stands_over_its_window_on_every_screen() {
+    let at = Block { body: 0, face: 0, pos: glam::IVec3::ONE };
+    for (w, h) in [(800.0, 600.0), (1280.0, 720.0), (1920.0, 1080.0)] {
+        for open in [items::ROWS_AT, items::APE_SLOTS] {
+            let l = layout(w, h, Screen::Chest(at), (&[], 0), (&[], 0, 8), &[], open, None);
+            let (rows, b) = doing_box(l.panel, "Needs a cargo catcher with power, on another world or a ship over this one");
+            assert!(rows.len() == 2 && b[1] >= 0.0 && b[1] + b[3] <= l.panel[1], "{w} x {h}, {open} slots: {rows:?} {b:?} over {:?}", l.panel);
+            assert!((l.panel[1] + l.panel[3]) * l.k <= h, "{w} x {h}, {open} slots: the window off the screen");
+        }
+    }
+}
+
 /// The heading over what a chest or the like holds: what goes in one that is for something, in the room left of its buttons.
 fn holds(m: u16) -> &'static str {
     match BLOCKS.get(m).and_then(|d| BLOCKS.get(d.upright())).map_or("", |d| d.name.as_str()) {
@@ -604,13 +628,15 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     let (dw, dh) = (dock_w(cols), TITLE_H + VROWS as f32 * vstep - VGAP + 8.0 + 30.0 + VPAD);
     // a UI too small for the window (a small window at a large interface scale) draws all of it smaller, so every
     // slot stays on the screen and takes its click
-    l.k = (lw / (pw + 16.0 + dw + fav_w(1))).min(lh / (ph.max(dh) + 16.0)).min(1.0);
+    // (over a holder's window two lines' room for how it does)
+    let band = if matches!(screen, Screen::Chest(_)) { DOING_H } else { 0.0 };
+    l.k = (lw / (pw + 16.0 + dw + fav_w(1))).min(lh / ((ph + band).max(dh) + 16.0)).min(1.0);
     let (lw, lh) = (lw / l.k, lh / l.k);
     // the favourites as wide as the list, or as the room left of the window lets them
     let fcols = (1..=cols).rev().find(|&c| fav_w(c) <= lw - pw - 16.0 - dw).unwrap_or(1);
     let fw = fav_w(fcols);
     // the window in the middle of the room between the favourites and the list
-    let (left, top_y) = ((fw + (lw - dw - fw - pw) / 2.0).floor(), ((lh - ph) / 2.0).max(8.0).floor());
+    let (left, top_y) = ((fw + (lw - dw - fw - pw) / 2.0).floor(), ((lh - ph - band) / 2.0).max(8.0).floor() + band);
     l.panel = [left, top_y, pw, ph];
     if matches!(screen, Screen::Furnace(..)) {
         let w = MAKES.len() as f32 * hud::ADV * CARD_PX + 16.0;
@@ -2185,6 +2211,7 @@ impl App {
         if RECIPES.furnace(self.world.block(b)).is_some() {
             self.furnace = Some((b, Default::default()));
         } else if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("chest")) {
+            self.doing = None;
             self.chest = Some((b, vec![None; items::CHEST_SLOTS]));
         } else if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("cutter")) {
             self.cutter = Some(crate::cutter::Cutter::new(b));
@@ -2859,7 +2886,7 @@ impl App {
                 // held until let go: a release here puts as the click did, a drag over more slots spreads
                 self.inv_drag = Some((right, vec![(h, i)]));
             }
-            (Some((fh, fi, n)), None) if !inside(l.panel, p) && !inside(l.dock, p) => {
+            (Some((fh, fi, n)), None) if !inside(l.panel, p) && !inside(l.dock, p) && !self.doing_shown().is_some_and(|d| inside(doing_box(l.panel, d).1, p)) => {
                 let k = if right { 1 } else { n };
                 self.put_items((fh, fi), (Holder::Ground, 0), k);
                 self.lifted = (right && n > 1).then_some((fh, fi, n - 1));
@@ -3371,6 +3398,12 @@ impl App {
         }
     }
 
+    /// The line over the open window of a holder, when there is one.
+    fn doing_shown(&self) -> Option<&str> {
+        let at = self.chest.as_ref()?.0;
+        self.doing.as_ref().filter(|d| d.0 == at && !d.1.is_empty()).map(|d| d.1.as_str())
+    }
+
     /// A window's crafting part: the grid's heading, its arrow and output (what the cells hold now); a furnace's
     /// window instead (`furnace_draw`). A new block window's kind draws its top part here.
     fn top_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64), pointer: (f32, f32)) {
@@ -3389,7 +3422,16 @@ impl App {
             // (a yard's store has no block of its own where it is kept; it works as a pod pad does)
             let yard = self.store_aboard.is_none() && self.store.is_some() && c.is_some_and(|c| engine::rover::of_rack(c).is_none());
             let m = if yard { BLOCKS.id("pod pad") } else { c.map_or(engine::blocks::AIR, |c| self.store_block(c)) };
-            return head(p, l.craft[0], l.craft[1], holds(m));
+            head(p, l.craft[0], l.craft[1], holds(m));
+            if let Some(line) = self.doing_shown() {
+                let (rows, b) = doing_box(l.panel, line);
+                hud::cut(p, b[0], b[1], b[2], b[3], [0.03, 0.05, 0.08, 0.96]);
+                let ink = if line.starts_with("Needs") { hud::HUNGER } else { [0.8, 0.88, 0.94, 1.0] };
+                for (k, t) in rows.iter().enumerate() {
+                    p.text_px(b[0] + 12.0, b[1] + 6.0 + k as f32 * DOING_ROW, t, ink, small);
+                }
+            }
+            return;
         }
         // (the grid's own size says whether it is the bench's 3 x 3)
         let three = self.bench.is_some();

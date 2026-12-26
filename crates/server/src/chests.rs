@@ -88,12 +88,16 @@ impl Server {
                 self.chests.insert(k, things.into_iter().map(Some).chain(std::iter::repeat(None)).take(items::CHEST_SLOTS).collect());
             }
         }
+        let mut opened = Vec::new();
         for i in 0..self.clients.len() {
             let c = &self.clients[i];
             let Some(b) = c.chest else { continue };
             if c.vitals.dead.is_some() || !self.reaches_chest(b, c.phys.pos) {
                 (self.clients[i].chest, self.clients[i].sent_chest) = (None, None);
                 continue;
+            }
+            if c.sent_chest.is_none() {
+                opened.push(i);
             }
             let slots = self.chest_slots(i, b);
             let c = &mut self.clients[i];
@@ -104,6 +108,7 @@ impl Server {
                 c.sent_chest = Some(slots);
             }
         }
+        self.tell_doing(&opened);
     }
 }
 
