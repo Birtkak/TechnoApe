@@ -27,6 +27,14 @@ def front(k, name, n):
         k.parts.append(k.part)
 
 
+def lit(k, boxes):
+    """The panes of the front that shine while it works: each again, a hair before itself."""
+    for i in boxes:
+        (x, y, z), size, turn, net = k.boxes[i]
+        k.boxes.append(((x, y, z - 0.12), size, turn, net))
+        k.parts.append("glow fire")
+
+
 def same(k, at, size, turns, ramp, i, rust=0.0, **marks):
     """One painting set down several times: at each of `at`, turned as `turns` says."""
     first = len(k.boxes)
@@ -76,6 +84,7 @@ def state(points, effects=(), light=None, sound=None):
 def steam_plant(k):
     # two riveted chimneys at the back, the boiler drum lying before them, a steam pipe to the turbine hall's vent
     box.steam(True)(k)
+    lit(k, range(2, 6))
     top = 96
     for x in (-10, 42):
         drum(k, (x, top, 106), 6, 30, DARK, 3, 4, 0.03)
@@ -97,6 +106,7 @@ def steam_plant(k):
 def uranium(k):
     # a pale dome on a lead ring, eight ribs over it, thick glass round its foot that is blue while it runs
     box.reactor(True)(k)
+    lit(k, (17, 18))
     x, y, z = 16, 128, 80
     drum(k, (x, y, z), 9, 100, LEAD, 2, 6, side=lambda f: f.stripes(0, 1, f.w, 3))
     drum(k, (x, y + 8.6, z), 12, 92, PALE, 3, 6, 0.004)
@@ -114,6 +124,7 @@ def uranium(k):
 
 def thorium(k):
     # its lid of plugs, and the loop its molten salt runs round: out hot by one tank, back by the other
+    lit(k, range(6, 10))
     x, y, z = 16, 96, 48
     drum(k, (x, y, z), 7, 62, DARK, 3, 5, side=lambda f: f.stripes(0, 1, f.w, 4))
     drum(k, (x, y + 6.6, z), 5, 50, STEEL, 3, 5)
@@ -135,6 +146,7 @@ def thorium(k):
 
 def fusion(k):
     # a ring of twelve magnets, each a D of copper in a steel case; between them the ring they hold, lit from within while it burns
+    lit(k, range(6, 10))
     x, y, z = 16, 96, 80
     drum(k, (x, y, z), 5, 90, DARK, 3, 6, side=lambda f: f.stripes(0, 0, f.w, 5))
     ring(k, (x, y + 11, z), 33, 12, (19, 16, 18), STEEL, 4, off=0.5, side=lambda f: (f.rect(0, 5, f.w, 6, DARK, 1), f.rect(0, 0, f.w, 1, STEEL, 6)))
@@ -169,6 +181,7 @@ def sabatier_front(lit):
 def sabatier(k):
     # over its roof of air intakes: two reaction columns wound with copper, their pipes to a white methane tank and a blue oxygen tank
     sabatier_front(True)(k)
+    lit(k, [i for i, b in enumerate(k.boxes) if tuple(b[1][:2]) == (7, 3)])
     y = 96
     for x in (-12, 44):
         k.box((x - 11, y, 63), (22, 4, 22), DARK, 2)
@@ -188,6 +201,7 @@ def sabatier(k):
 
 def works(k):
     # a sawtooth roof: three slopes of plate, each with a row of panes that light up while it works, a vent on the ridge
+    lit(k, (2,))
     y = 64
     for q in range(3):
         z = 2 + q * 31

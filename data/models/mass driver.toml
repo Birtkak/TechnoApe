@@ -98,6 +98,37 @@ at = [18.5, 4.1, -4.5]
 size = [2, 2, 2]
 uv = [92, 64]
 
+[[part]]
+name = "glow fire"
+parent = "body"
+at = [0, 0, 0]
+pivot = [0, 0, 0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 14.0, -2.92]
+size = [14, 6, 1]
+uv = [226, 0]
+
+[[part.boxes]]
+at = [9.0, 14.0, -2.86]
+size = [14, 6, 1]
+turn = [0.0, 0.0, 45.0]
+uv = [226, 0]
+
+[[part.boxes]]
+at = [9.0, 14.0, -2.8]
+size = [14, 6, 1]
+turn = [0.0, 0.0, 90.0]
+uv = [226, 0]
+
+[[part.boxes]]
+at = [9.0, 14.0, -2.74]
+size = [14, 6, 1]
+turn = [0.0, 0.0, 135.0]
+uv = [226, 0]
+
 [[state]]
 name = "working"
 sound = "dynamo.hum"

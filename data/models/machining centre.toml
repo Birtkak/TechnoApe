@@ -174,6 +174,24 @@ size = [11, 5, 1]
 uv = [124, 150]
 
 [[part]]
+name = "glow fire"
+parent = "body"
+at = [0, 0, 0]
+pivot = [0, 0, 0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 32.6, 5.88]
+size = [18, 1, 3]
+uv = [0, 158]
+
+[[part.boxes]]
+at = [23.4, 26.0, -0.32]
+size = [6, 6, 1]
+uv = [82, 150]
+
+[[part]]
 name = "head"
 parent = "body"
 at = [0, 0, 0]
