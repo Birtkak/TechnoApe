@@ -332,6 +332,7 @@ impl App {
                             let m = if BLOCKS.get(m).is_some_and(|d| d.solid && d.radiates == 0.0) { m } else { BLOCKS.id("basalt") };
                             self.fx.throw_blocks(&fx::At { block: m, ..here }, *radius);
                             self.fx.start_scaled("impact fireball", &here, 1.0, kf);
+                            self.fall.burst(*at, kf);
                             self.fx.start_scaled("impact cloud", &here, 8.0, kc);
                             // (told within ERUPT_SEEN since bugs/2026-11-29_15-27-54; heard, as an eruption, within ERUPT_HEARD)
                             if far <= engine::events::ERUPT_HEARD {
@@ -349,6 +350,7 @@ impl App {
                             self.fx.start_scaled("impact dust", &here, 1.0, dust);
                             if fire > 0.0 {
                                 self.fx.start_scaled("impact fireball", &here, 0.6, fire);
+                                self.fall.burst(*at, fire);
                             }
                             let loud = crate::liftoff::crash_loud(*speed, far);
                             self.audio.play("ship.crash", Some(self.world.block_centre(*at)), 0.5 + 0.5 * (*speed / 60.0).min(1.0), 1.0, false);
