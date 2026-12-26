@@ -547,7 +547,9 @@ pub(crate) fn belted(world: &World, me: DVec3, footprint: &dyn Fn(&str, bool, bo
         let top = at + up * 0.5 - centre;
         for (lane, i) in lanes.iter().enumerate().flat_map(|(l, v)| v.iter().map(move |i| (l, i))) {
             let (s, off) = engine::belt::spot(lane, i);
-            let p = top + fwd * (s as f64 - 0.5) + left * off as f64;
+            // (down into a belt tunnel, and out of sight in it)
+            let Some(low) = engine::belt::sunk(world.block(b), s) else { continue };
+            let p = top + fwd * (s as f64 - 0.5) + left * off as f64 - up * low as f64;
             let item = i.stack.item;
             let name = crate::models::stack_name(i.stack);
             let (is_item, tool) = (item >= engine::items::ITEM_BASE, engine::items::tool(Some(i.stack)).is_some());

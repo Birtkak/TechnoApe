@@ -396,11 +396,14 @@ pub fn facing_aboard(m: u16, fwd: glam::DVec3) -> u16 {
 /// grid's way nearest the look, its head to go one cell on (Minecraft's); a ladder its row turned that way, facing the
 /// wall ahead (ADR 0307); a log along the side clicked, upright on a top or an underside (Minecraft's, its `lays`
 /// twins); a wheel or a shaft out of the side clicked, on a top or an underside along the look, or upright on a gearbox or an upright
-/// shaft there; a funnel its back to the holder it stands at (`belt::lay_funnel`); a step gear its fast end away from what it is put on; a conveyor running and a rail lying along the look; anything else itself.
+/// shaft there; a funnel its back to the holder it stands at (`belt::lay_funnel`); a belt tunnel's end the one its line lacks (`belt::lay_tunnel`); a step gear its fast end away from what it is put on; a conveyor running and a rail lying along the look; anything else itself.
 pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3, side: Option<IVec3>) -> u16 {
     let k = look_turn(world, b, fwd);
     if crate::belt::funnel(m).is_some() {
         return crate::belt::lay_funnel(world, b, k, side);
+    }
+    if crate::belt::tunnel(m).is_some() {
+        return crate::belt::lay_tunnel(&|c| world.block(c), b, k);
     }
     // a row with turned twins of its own (ADR 0419): the one facing the look, of four, or of two (a gate lies along i or j)
     if BLOCKS.get(m).is_some_and(|d| d.faces == Some(m)) {
@@ -454,6 +457,8 @@ pub fn look_turn(world: &World, b: Block, fwd: glam::DVec3) -> usize {
 pub fn turned_of(m: u16) -> u16 {
     let twin = |d: &crate::blocks::Def| d.lays || d.climb || d.faces.is_some() || (d.lie && d.above.is_some());
     match BLOCKS.get(m) {
+        // (its way out is the same thing)
+        Some(d) if crate::belt::tunnel(m) == Some(true) => BLOCKS.get(d.upright()).and_then(|d| d.drops).unwrap_or(m),
         Some(d) if twin(d) => d.drops.unwrap_or(m),
         Some(d) if crate::rail::ends(m).is_some() => d.drops.unwrap_or(m),
         Some(d) if upright_shaft(m) => d.drops.unwrap_or(m),
@@ -471,8 +476,8 @@ fn upright_shaft(m: u16) -> bool {
 pub fn turns_into(m: u16, put: u16) -> bool {
     let (base, two_cells) = (turned_of(m), BLOCKS.placeable().any(|d| d.drops == Some(put) && d.lie && d.above.is_some() && d.faces.is_none()));
     // (a turn of the item's own row, ADR 0419: never its open twin, which only a swing makes)
-    // (nor is a funnel's other way an open twin: it goes down either way)
-    BLOCKS.get(put).is_some_and(|d| d.faces.is_none_or(|f| f == base) || crate::belt::funnel(put).is_some()) && turned_of(put) == base && !two_cells
+    // (nor is a funnel's other way an open twin, or a tunnel's way out: each goes down either way)
+    BLOCKS.get(put).is_some_and(|d| d.faces.is_none_or(|f| f == base) || crate::belt::funnel(put).is_some() || crate::belt::tunnel(put).is_some()) && turned_of(put) == base && !two_cells
 }
 
 /// Whether `was` going to `now` is a door swinging (ADR 0213): `now` is the twin `was` opens into.

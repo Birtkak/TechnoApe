@@ -578,6 +578,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   4 metres a second and 32 items a second at full power, 30 W by wire. It is laid, turned and fed as the conveyor is and joins with it; the slower of two in a row sets the
   pace. A sorter it feeds keeps up with it; funnels do too. Ctrl+U over an old line swaps its belts for it and leaves what lies on them. `/give fast conveyor 64`.
   Check: `cargo test -p engine a_fast_belt`, `cargo test -p server an_old_line_becomes_a_fast_one`.
+- The `belt tunnel` ([draft]; `["C C", "PPP"]`: 2 conveyors and 3 iron plates make 2) takes a line under whatever is in its way: set one down at the end of a belt, then a second
+  further on in the same line, with up to 7 blocks between them. The first is the way in, the second becomes the way out by itself. Items keep their order and pace, and the
+  power goes through too (10 W an end). It takes from behind only. `/give belt tunnel 8`. Check: `cargo test -p engine a_tunnel`, `cargo test -p server a_belt_tunnel`.
 - The `funnel` (ADR 0613; `["PCP", " P "]`: 3 planks and a copper ingot make 2) moves things between a chest and a belt, no power of its own. Set it on the belt beside
   the chest (the chest at the belt's level or one up), or in line between the two: it finds the chest and the way by itself, out over a belt's start, in over its end.
   Its wide end takes and its narrow end gives, as the yellow arrows point; the place button on it turns the way round (with a block in hand that is placed). On a belt that
@@ -797,8 +800,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Rocket parts ([draft]; the whole chain and its costs are in `docs/plans/rocket-parts.md`): ten machines run by wire. The `hydraulic press`
   and `extruder` make plates, tubes and wire 8 at a time, the `ball mill` and `flotation cell` do ore in batches, the `machining centre`,
   `autoclave` and `cryocooler` make blades, composites and liquid oxygen, and the `industrial assembler` is an assembler at four times
-  the speed. Two are multiblocks: the `induction furnace interface` with 17 `bus casing` (3 x 3 x 2, batches of 32 ingots and
-  duralumin) and the `rocket works interface` with 74 `works casing` (5 x 5 x 3, engines, heat shields and landing struts). `/give hydraulic_press`,
+  the speed. Two are multiblocks: the `induction furnace interface` with 17 `bus casing` (3 x 3 x 2, batches of 32 ingots,
+  bronze, solder and duralumin) and the `rocket works interface` with 74 `works casing` (5 x 5 x 3, engines, heat shields and landing struts). `/give hydraulic_press`,
   `/give rocket_works_interface`, `/give works_casing 74`, `/give engine_core`, `/give propellant_canister 16`. The journal's Compute
   age walks through it. Check: `cargo test -p server rocket_parts`, `cargo test -p engine recipes::`.
 - Big power ([draft]; `docs/plans/electric-to-space.md`): the `diesel generator` (40 kW), the `steam plant interface` with 35 `plant casing` (4 deep, 3 wide,

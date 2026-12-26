@@ -240,6 +240,10 @@ impl Server {
             let k = key(b);
             match MACHINES.of(m) {
                 Some(row) => {
+                    // (a turn of a belt tunnel's end is the same machine, and joins another)
+                    if engine::belt::tunnel(m).is_some() {
+                        e.nets = None;
+                    }
                     if e.machines.insert(k, row.block) != Some(row.block) {
                         e.nets = None;
                         // (another machine in its cell has neither the old one's work nor its want)
@@ -289,10 +293,12 @@ impl Server {
             cells.push(b);
         }
         let kinds: Vec<Kind> = cells.iter().map(|&b| MACHINES.of(self.world.block(b)).expect("a machine").kind).collect();
+        // (and the two ends of a belt tunnel, which touch)
         // the pole lines strung ([draft]): by index into the cells, of the metres between their poles' centres
         let at: HashMap<Block, usize> = cells.iter().enumerate().map(|(i, &b)| (b, i)).collect();
         let spans: Vec<(usize, usize, f64)> = (self.elec.spans.iter())
             .filter_map(|&(a, b)| Some((*at.get(&unkey(a))?, *at.get(&unkey(b))?, self.world.block_centre(unkey(a)).distance(self.world.block_centre(unkey(b))))))
+            .chain(cells.iter().enumerate().filter(|c| engine::belt::tunnel(self.world.block(*c.1)) == Some(false)).filter_map(|(i, &b)| Some((i, *at.get(&engine::belt::other_end(&self.world, b)?.0)?, 0.0))))
             .collect();
         let nets = power::networks_of(&cells, &kinds, &spans);
         // each cell's network and its place in it, then each network's spans, in one pass over them
