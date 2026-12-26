@@ -49,7 +49,7 @@ fn leak_of(s: &Server) -> Option<leak::Leak> {
 }
 
 /// `/structure` stood a ship over whoever asked for it, without the block of pad they stood on; the hull over that gap stayed behind at lift-off
-/// (Birre, 2026-12-26, a fusion ship on Venus). Whichever way they look, the ship is whole and holds its air.
+/// (the developer, 2026-12-26, a fusion ship on Venus). Whichever way they look, the ship is whole and holds its air.
 #[test]
 fn a_ready_made_ship_holds_air_whichever_way_its_player_looks() {
     for kind in ["ship", "trip-ship", "large-ship", "fusion-ship"] {

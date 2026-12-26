@@ -21,3 +21,10 @@ faster = 2.0
 find_s = 8.0
 far_blocks = 1500.0
 near_blocks = 50.0
+
+# The helm's scan of the world ahead: a place clicked on the map is scanned in `scan_s` seconds, as far as `reach_m` round it (half a radius on a small moon). The land is on the
+# map then, with its ore bodies of at least `blocks` blocks, and a base can be laid out there.
+[scan]
+scan_s = 6.0
+reach_m = 400.0
+blocks = 50.0

@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0055;
+pub const PROTOCOL: u32 = 0x7A_0056;
 
 impl ToServer {
     /// This build's first message.
@@ -902,6 +902,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Site(t) => match t {
             crate::site::Told::Aim(a) => a.is_none_or(|(b, d)| (b as usize) < world.bodies.len() && glam::DVec3::from_array(d).is_normalized()),
             crate::site::Told::Way(..) => true,
+            crate::site::Told::Scanned(d) => d.iter().all(|x| x.is_finite()),
         },
         ToClient::Places(v) => v.iter().all(|p| (p.body as usize) < world.bodies.len()),
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
@@ -1158,6 +1159,7 @@ pub const HELP: &[&str] = &[
     "                       jupiter (a new world's: its cloud",
     "                       tops), or sun; in creative x,y,z:",
     "                       Terra's ground over that direction",
+    "                       or a friend's name: beside them",
     "  /deliver [back]      in the Indigenti's city (New world,",
     "                       Land): the first antimatter comes",
     "                       (back: undone, to see it again)",

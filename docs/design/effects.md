@@ -76,6 +76,12 @@ by its hardness and the tool; cracks spread over it while it is dug and the burs
 creative stays instant. To be built on its own (hardness in the blocks' data, the hold on the client, the
 server checking the time, other players seeing the cracks). Built as ADR 0034: the `crack` look and the `chip` row.
 
+## Living air (2026-12-26, `crates/client/src/living.rs`)
+A quiet place moves by itself, within 14 m of the eye: leaves fall from crowns (green, in autumn brown and three times as many, a
+cherry's petals in spring; no needles or fronds), drops fall from stalactites on Terra (the drip that is heard is one of them),
+spores rise from glowing fungus, crystals twinkle where a lamp shines on them, and fireflies go about over grass on the nights the
+crickets are heard. A few columns a frame are looked at and what is found is kept; at most some 20 particles start a second.
+
 ## Later, on the same system
 Footstep dust and landing puffs by the block underfoot; rain, snow and blown sand from the air (W3);
 smoke and steam from machines (pollution is counted in the air's grid, the smoke is its picture); leaves;

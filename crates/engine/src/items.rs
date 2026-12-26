@@ -907,7 +907,7 @@ impl Items {
                 "tools"
             } else if d.feeds > 0 {
                 "food"
-            } else if d.wear.is_some() || d.pack > 0 || d.suit.is_some() || d.steam.is_some() || d.breathes.is_some() || d.grapple {
+            } else if d.wear.is_some() || d.pack > 0 || d.suit.is_some() || d.steam.is_some() || d.wings > 0.0 || d.breathes.is_some() || d.grapple {
                 "gear"
             } else {
                 "materials"
@@ -1040,11 +1040,23 @@ fn the_packs_rows_turn_through_the_hotbar() {
     assert_eq!((slots[4], slots[row(0, 4)], slots[row(1, 4)], slots[0]), (was[4], was[row(0, 4)], was[row(1, 4)], was[row(0, 0)]));
 }
 
-/// Whether an ape's slots keep the rules: known items, 1 to stack size; worn slot a pack or nothing; clothes slot its
+/// Whatever says it is worn on the back goes on there, and nothing else does (wings were refused until 2026-12-26).
+#[test]
+fn what_is_worn_on_the_back_fits_there() {
+    for name in ["basket", "steam tank", "steam jetpack", "wings", "raw meat"] {
+        let id = ITEMS.now().named(name).unwrap();
+        let mut slots = ape();
+        slots[WORN] = Some(Stack::new(id, 1));
+        assert_eq!(ape_fits(&slots), name != "raw meat", "{name}");
+        assert_eq!(worn_at(id) == Some(WORN), name != "raw meat", "{name}");
+    }
+}
+
+/// Whether an ape's slots keep the rules: known items, 1 to stack size; worn slot a pack, steam gear, wings or nothing; clothes slot its
 /// part's clothes or nothing (ADR 0298); offhand anything; nothing in unopened rows (grid cells take anything).
 pub fn ape_fits(slots: &[Slot]) -> bool {
     let worn = slots.get(WORN).copied().flatten();
-    slots.len() == SLOTS && stacks_fit(slots) && worn.is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.pack > 0 || d.steam.is_some())) && slots[open(slots)..APE_SLOTS].iter().all(Option::is_none)
+    slots.len() == SLOTS && stacks_fit(slots) && worn.is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.pack > 0 || d.steam.is_some() || d.wings > 0.0)) && slots[open(slots)..APE_SLOTS].iter().all(Option::is_none)
         && worn_slots().iter().enumerate().all(|(k, &i)| slots[i].is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.wear == Some(k as u8))))
 }
 

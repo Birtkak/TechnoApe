@@ -28,7 +28,7 @@ enum Craft {
     Beside,
     /// The camera drone looked through, and the player drone.
     Camera,
-    Drone,
+    Drone { trip: bool },
     /// The star telescope looked through: none either.
     Telescope,
     /// No craft at all: a spectator, whom F10's sky events make of a player (`creative`: one who played so before).
@@ -94,9 +94,10 @@ fn told(on: &On) -> Vec<Row> {
             "{jump}: up  {down}: down",
             "{sprint}: fast  {dig}: lamp",
             "Wheel: next drone",
+            "{blueprints}: blueprints",
             "{hammer}: home  {place}: leave",
         ]),
-        Some(Craft::Drone) => row("Player drone".into(), hud::CYAN, &["{forward} {left} {back} {right}: fly", "{jump}: up  {down}: down", "{sprint}: fast", "{match_speed}: leave it"]),
+        Some(Craft::Drone { trip }) => row("Player drone".into(), hud::CYAN, &["{forward} {left} {back} {right}: fly", "{jump}: up  {down}: down", "{sprint}: fast", if trip { "{match_speed}: back to the ship" } else { "{match_speed}: leave it" }]),
         Some(Craft::Telescope) => row("Star telescope".into(), hud::CYAN, &["Wheel: zoom", "{place}: leave"]),
         // (what ends it is the last line, all that a small window may keep: `short`)
         Some(Craft::Spectator { creative }) => row("You only watch".into(), hud::CYAN, &["{jump}: up  {down}: down", "Wheel: faster, slower", if creative { "Play on: {chat}, /playmode creative" } else { "Play on: {chat}, /playmode survival" }]),
@@ -205,9 +206,10 @@ impl App {
         let craft = if self.mount.is_some() {
             Some(Craft::Telescope)
         } else if self.drone.is_some() {
-            Some(Craft::Camera)
+            // (a blueprint in hand has the buttons, and its own panel tells them)
+            (!self.blue.busy()).then_some(Craft::Camera)
         } else if self.avatar.is_some() {
-            Some(Craft::Drone)
+            Some(Craft::Drone { trip: self.crosses() })
         } else if let Some((_, seat)) = self.rover_in() {
             Some(if seat > 0 { Craft::Beside } else if self.dives() { Craft::Diver } else { Craft::Rover })
         } else if self.watched_id().is_some() {
@@ -274,8 +276,8 @@ mod tests {
         assert_eq!(say(Craft::Rover), ["W A S D: drive", "Space: brake", "Left click: lamps", "Shift: get out"]);
         assert_eq!(say(Craft::Diver)[1..3], ["Space: up  Ctrl: down", "Left click: lamps, or take"]);
         assert_eq!(say(Craft::Beside), ["Shift: get out"]);
-        assert_eq!(say(Craft::Camera)[4], "H: home  Right click: leave");
-        assert_eq!(say(Craft::Drone)[3], "X: leave it");
+        assert_eq!(say(Craft::Camera)[5], "H: home  Right click: leave");
+        assert_eq!(say(Craft::Drone { trip: false })[3], "X: leave it");
         assert_eq!(say(Craft::Telescope), ["Wheel: zoom", "Right click: leave"]);
         assert_eq!(say(Craft::Spectator { creative: false }), ["Space: up  Shift: down", "Wheel: faster, slower", "Play on: T, /playmode survival"]);
         use crate::ways::tests::helm;
@@ -295,7 +297,7 @@ mod tests {
     #[test]
     fn a_pilots_keys_run_over_nothing() {
         for (.., w, h) in crate::ui_fit::ui_sizes() {
-            for ship in [Craft::ShipByHand, Craft::Ship { beside: false, high: false }, Craft::Airship { turns: true }, Craft::Rover, Craft::Diver, Craft::Camera, Craft::Drone, Craft::Telescope, Craft::Spectator { creative: true }] {
+            for ship in [Craft::ShipByHand, Craft::Ship { beside: false, high: false }, Craft::Airship { turns: true }, Craft::Rover, Craft::Diver, Craft::Camera, Craft::Drone { trip: true }, Craft::Telescope, Craft::Spectator { creative: true }] {
                 let rows = named(&On { craft: Some(ship), hammer: None, warp: 100, ahead: false, low: false }, &Settings::default());
                 let (wide, tall) = size(&rows);
                 let (x, y) = place((wide, tall), (w, h), (0.0, 0.0), false);

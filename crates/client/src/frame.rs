@@ -661,6 +661,10 @@ impl App {
             let side = |i: usize| (cams[0].1 * sides[i].0).as_vec3().extend(sides[i].1 as f32).to_array();
             [at(foot).extend(strength).to_array(), at(top).extend(engine::world::MONOLITH_WIDE as f32 * 0.55).to_array(), side(0), side(1)]
         });
+        // a strike's fireball, from the camera, and how far round it its light is day's (post.wgsl `blaze`); under a roof or in a cave
+        // less of it, as of the wind
+        let shelter = crate::ambience::shelter(self.audio.room.0) as f64;
+        let blaze = self.fall.blazing(&self.world, &cams).filter(|_| !title).map_or([0.0; 4], |(b, at, r)| (cams[b].1 * (at - cams[b].0)).as_vec3().extend((r * shelter.sqrt()) as f32).to_array());
         // the jets of the nearest world with geysers (plume.wgsl), from its ground and from space; `jets=0`: none, to compare
         let mut jets = (0..self.world.bodies.len())
             .filter(|&i| !self.world.bodies[i].jets.is_empty() && fog == 0.0 && !title && self.args.get("jets", 1) != 0 && body_dist[i] < 60_000.0)
@@ -986,7 +990,7 @@ impl App {
         self.drawn.rt_pending = rt_pending;
         stamps.at(&mut enc, 1);
         lap!("rt");
-        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, aur, murk: murk_gpu, deep: deep_gpu, aura, jets, veil, gas_fog, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
+        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, aur, murk: murk_gpu, deep: deep_gpu, aura, blaze, jets, veil, gas_fog, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
         self.draw_scene(&mut enc, &stamps, &lists, &scene);
         let gpu = self.gpu.as_ref().unwrap();
         stamps.at(&mut enc, 7);
@@ -1244,9 +1248,7 @@ impl crate::app::App {
             Event::Killed { id, kind, pos, fwd, .. } => {
                 let Some(Some((model, _, scale))) = self.kinds.get(*kind as usize).cloned() else { return };
                 let feet = DVec3::from_array(*pos);
-                if self.world.frame_at(self.me.pos) == 0 {
-                    self.audio.play("hurt", Some(feet), 1.0, 1.0 / scale.max(0.25).sqrt(), false);
-                }
+                self.animal_struck(*kind, feet, true);
                 // its last drawn place, so it falls where it was seen
                 let feet = self.animal_at(*id, now).unwrap_or(feet);
                 let fwd = self.watch.get(id).map_or(DVec3::from_array(fwd.map(f64::from)), |w| w.1);

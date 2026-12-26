@@ -67,7 +67,7 @@ impl Server {
     }
 
     /// The way ship `s` is on between two worlds: its own, or that of the ship it stands on.
-    fn crossing(&self, s: &Ship) -> Option<ship::Crossing> {
+    pub(super) fn crossing(&self, s: &Ship) -> Option<ship::Crossing> {
         let on = s.aboard.and_then(|a| self.ships.iter().find(|h| h.body == a.host)).unwrap_or(s);
         on.cross.filter(|c| c.from != c.to)
     }
