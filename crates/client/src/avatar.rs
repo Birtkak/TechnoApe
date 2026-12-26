@@ -36,11 +36,15 @@ impl App {
         if !same {
             // (another body: other ways of seeing, a menu, a shape or a dig held, let go)
             (self.scope, self.mount, self.looking, self.zoomed, self.held) = (None, None, false, false, None);
+            // (the server lets go of the mirror too)
+            self.mirror = None;
             if self.menu.is_some() {
                 self.set_menu(None);
             }
             self.link.send(ToServer::Dig(None));
             self.flying = false;
+            // (its slots are its own: nothing in them was picked up or used up)
+            (self.inv_told, self.pins.told) = (false, None);
         }
         let since = self.avatar.as_ref().filter(|_| same).map_or_else(Instant::now, |w| w.since);
         let lamp = self.avatar.as_ref().filter(|_| same).map_or((false, None), |w| w.lamp);

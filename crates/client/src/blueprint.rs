@@ -405,6 +405,11 @@ fn all_blocks(find: &str) -> Vec<u16> {
     ALL.iter().copied().filter(|m| ITEMS.name(*m).to_lowercase().contains(&f)).collect()
 }
 
+/// What the mirror's key does next, by where its middle is now.
+fn mirror_words(between: bool) -> &'static str {
+    if between { "{mirror}: turn it off" } else { "{mirror}: middle between two blocks   {mirror} twice: turn it off" }
+}
+
 fn inside(b: [f32; 4], (x, y): (f32, f32)) -> bool {
     x >= b[0] && y >= b[1] && x < b[0] + b[2] && y < b[1] + b[3]
 }
@@ -480,7 +485,7 @@ impl App {
 
     /// A key in the world, before the bindings: Ctrl's letters, and those that turn what is in hand. True when it was one.
     pub(crate) fn print_key(&mut self, code: KeyCode, letter: Option<char>) -> bool {
-        if self.run != "play" || self.menu.is_some() || self.texting() || !self.spawned || self.drone.is_some() || self.helm.is_some() || self.photo.is_some() {
+        if self.run != "play" || self.menu.is_some() || self.texting() || !self.spawned || self.drone.is_some() || self.helm.is_some() || self.rover_in().is_some() || self.photo.is_some() {
             return false;
         }
         use crate::settings::Act;
@@ -719,10 +724,20 @@ impl App {
         self.creative || items::count(&self.inv, item) > 0
     }
 
+    /// Nothing can be placed or dug now: dead, a spectator, at a console, a helm or a wheel, or in photo mode.
+    pub(crate) fn hands_away(&self) -> bool {
+        self.dead.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.photo.is_some() || self.rover_in().is_some()
+    }
+
+    /// The mirror's plane while it can be built with: neither it nor its panel stands before a pilot (the review).
+    pub(crate) fn mirror_shown(&self) -> Option<engine::mirror::Mirror> {
+        self.mirror.filter(|_| !self.hands_away())
+    }
+
     /// Each frame: where the corners or the one in hand are, the ghost looked at, and the button held on ghosts.
     pub(crate) fn print_frame(&mut self, eye: DVec3, fwd: DVec3) {
         self.print_eye = (eye, fwd);
-        if self.dead.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.photo.is_some() || self.rover_in().is_some() {
+        if self.hands_away() {
             (self.blue.hand, self.blue.select, self.blue.aimed, self.blue.fill) = (None, None, None, None);
             return;
         }
@@ -878,6 +893,7 @@ impl App {
         if self.menu.is_some() {
             return None;
         }
+        let mirrored;
         let (title, note, takes, keys): (String, (String, [f32; 4]), &[(u16, u32)], [&str; 2]) = if let Some(s) = self.blue.select.as_ref() {
             let size = s.from.and(s.grown.as_ref()).and_then(|g| g.2).map(|(a, b)| b.pos - a.pos + 1 + IVec3::Z * (s.more.0 + s.more.1));
             let note = match (s.from, size) {
@@ -897,6 +913,9 @@ impl App {
             let have = items::count(&self.inv, robots::made_of(m));
             let note = if self.creative || have > 0 { ("Place: build it   Dig: let it go".to_string(), DIM) } else { ("You have none   Dig: let it go".to_string(), AMBER) };
             (format!("Ghost: {}", ITEMS.name(robots::made_of(m))), note, &[], ["", ""])
+        } else if let Some(m) = self.mirror_shown() {
+            mirrored = crate::guide::keyed(mirror_words(m.between), &self.settings);
+            ("Mirror building".to_string(), ("On".to_string(), DIM), &[], ["What you place also goes on the grid's other side", mirrored.as_str()])
         } else {
             return None;
         };
@@ -1271,6 +1290,14 @@ mod tests {
     }
     fn some(n: &str) -> Blueprint {
         Blueprint { name: n.into(), ..Blueprint::one(id("chest")) }
+    }
+
+    /// While the mirror is on its panel names the way out, by the key it is bound to.
+    #[test]
+    fn the_mirror_says_how_to_turn_it_off() {
+        let s = crate::settings::Settings::default();
+        assert_eq!(crate::guide::keyed(mirror_words(true), &s), "N: turn it off");
+        assert_eq!(crate::guide::keyed(mirror_words(false), &s), "N: middle between two blocks   N twice: turn it off");
     }
 
     /// A row of belts runs along the way it is drawn, round its corner, and any other block stays as it stands.

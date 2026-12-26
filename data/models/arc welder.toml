@@ -426,4 +426,4 @@ at = [1.90, 5.85, 2.40]
 name = "working"
 effects = [{ effect = "sparks", point = "rod" }]
 light = { point = "rod", colour = "lamp", strength = 1.2 }
-sound = "dynamo.hum"
+sound = "arc.crackle"
