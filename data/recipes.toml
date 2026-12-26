@@ -1283,6 +1283,18 @@ seconds = 120
 machine = "electrolyser"
 energy = 2.89e10
 
+# The same of Mercury's dust ([draft]): there is no water there to split.
+[[melt]]
+name = "molten mercury regolith electrolysis"
+in = ["empty tank", 1]
+leaves = "oxygen tank"
+with = ["mercury regolith", 2]
+out = ["silicon", 2]
+heat = 1400
+seconds = 120
+machine = "electrolyser"
+energy = 2.89e10
+
 # The first machines (ADR 0374): the water wheel, planks round a hub of sticks; the shaft,
 # two logs end to end squared into four axles; the crusher, a plank frame over a stone bed, its roller toothed with
 # copper; the chute, two plank troughs. All at a workbench.
@@ -1766,6 +1778,11 @@ seconds = 5
 [chem]
 "ice" = "50 H2O"
 "stained ice" = "50 H2O"
+"hard ice" = "50 H2O"
+"brown ice" = "50 H2O"
+"grey ice" = "50 H2O"
+"old dark ice" = "25 H2O"
+"burnt ice" = "25 H2O"
 "empty tank" = "1 tank"
 "water tank" = "50 H2O + 1 tank"
 "hydrogen tank" = "50 H2 + 1 tank"
@@ -1773,6 +1790,7 @@ seconds = 5
 "ilmenite rubble" = "6.25 FeTiO3"
 "reduced ilmenite" = "6.25 Fe + 6.25 TiO2"
 "regolith" = "12.5 SiO2"
+"mercury regolith" = "12.5 SiO2"
 "silicon" = "12.5 Si"
 "rocket propellant" = "50 H2 + 25 O2 + 2 tank"
 "methane tank" = "25 CH4 + 1 tank"
@@ -4789,6 +4807,62 @@ heat = 100
 seconds = 30
 energy = 3.005e8
 
+# Every other water ice melts as the clean one does ([draft]; the moons of the giants are made of them, and their ice melted in no fire): what holds
+# much rock dust or tar takes two blocks a tank, as dusty ice.
+[[melt]]
+name = "water from hard ice"
+in = ["hard ice", 1]
+with = ["empty tank", 1]
+out = ["water tank", 1]
+heat = 100
+seconds = 20
+energy = 3.005e8
+
+[[melt]]
+name = "water from brown ice"
+in = ["brown ice", 1]
+with = ["empty tank", 1]
+out = ["water tank", 1]
+heat = 100
+seconds = 20
+energy = 3.005e8
+
+[[melt]]
+name = "water from grey ice"
+in = ["grey ice", 1]
+with = ["empty tank", 1]
+out = ["water tank", 1]
+heat = 100
+seconds = 20
+energy = 3.005e8
+
+[[melt]]
+name = "water from stained ice"
+in = ["stained ice", 1]
+with = ["empty tank", 1]
+out = ["water tank", 1]
+heat = 100
+seconds = 20
+energy = 3.005e8
+
+[[melt]]
+name = "water from old dark ice"
+in = ["old dark ice", 2]
+with = ["empty tank", 1]
+out = ["water tank", 1]
+heat = 100
+seconds = 30
+energy = 3.005e8
+
+[[melt]]
+name = "water from burnt ice"
+in = ["burnt ice", 2]
+with = ["empty tank", 1]
+out = ["water tank", 1]
+heat = 100
+seconds = 30
+energy = 3.005e8
+
 # Wet rock (ADR 0654, Mars's moons and Ceres): a tenth of its 2000 kg is water held in its clay, let go past 600 C: four of them, 44 kmol,
 # taken as a tank. Heated dry first, so far more energy than ice asks.
 [[melt]]
@@ -5777,6 +5851,18 @@ in = ["sulfur rock rubble", 2]
 out = ["sulfur", 3]
 heat = 120
 seconds = 8
+
+# Io has no water, but its frost is sulfur dioxide ([draft]): split hot, SO2 -> S + O2, 25 kmol x 297 kJ/mol.
+[[melt]]
+name = "oxygen from sulfur frost"
+in = ["empty tank", 1]
+leaves = "oxygen tank"
+with = ["sulfur frost", 1]
+out = ["sulfur", 1]
+heat = 900
+seconds = 60
+machine = "electrolyser"
+energy = 7.4e9
 
 [[melt]]
 name = "sulfuric acid from sulfur"

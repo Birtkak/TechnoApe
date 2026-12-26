@@ -1,4 +1,4 @@
-//! What a player did in a world, in numbers ([draft], Birre 2026-12-26: "More menu's"): counted and saved by the server under their name, shown
+//! What a player did in a world, in numbers ([draft], the developer 2026-12-26: "More menu's"): counted and saved by the server under their name, shown
 //! in the menu.
 use serde::{Deserialize, Serialize};
 
