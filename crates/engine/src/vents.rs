@@ -306,6 +306,11 @@ impl Vent {
             collapse: self.kind == Kind::Lava && h(3) % COLLAPSES == 0,
         }
     }
+    /// Seconds from world time `t` to its next eruption's start, the `k`th vent's.
+    pub fn next_in(&self, seed: u64, k: usize, t: f64) -> f64 {
+        let e = self.eruption(seed, k, t);
+        if e.start > t { e.start - t } else { self.eruption(seed, k, (e.window + 1) as f64 * self.every()).start - t }
+    }
     /// How many times the ground here can go down (`pit`).
     pub fn pits(&self) -> usize {
         match self.kind {

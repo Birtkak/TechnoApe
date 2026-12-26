@@ -150,7 +150,8 @@ impl Server {
                 let left = (k.most * k.most - up.length_squared()).max(0.0).sqrt();
                 let across = if clear { (ahead * k.round - k.level).clamp_length_max(left) } else { DVec3::ZERO };
                 let push = up + across;
-                a.want = push.try_normalize();
+                // (what slows it on its way up pushes down, by its small thrusters: its nose never goes under the horizon for it)
+                a.want = (push - k.up * push.dot(k.up).min(0.0)).try_normalize().or(Some(ahead));
                 Stick { burn: Some((push.normalize_or_zero(), push.length() / k.most.max(1e-9))), ..Default::default() }
             }
             Leg::Round => {

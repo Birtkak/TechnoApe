@@ -410,7 +410,8 @@ impl App {
         // the moon's light: sunlight by its phase seen from the planet, less what the planet hides of the sun
         let (sp, mp, pp) = (sky_m.sun(wt), sky_m.moon(wt).centre, sky_m.planet(wt).centre);
         let phase = 0.5 * (1.0 + (sp - mp).normalize().dot((pp - mp).normalize()));
-        let moon = MOON_LIGHT * (phase * (1.0 - sky_m.covered(wt, mp, pp, sky_m.planet_radius))) as f32;
+        // (a molten one shines by itself too, whatever its phase)
+        let moon = MOON_LIGHT * (phase * (1.0 - sky_m.covered(wt, mp, pp, sky_m.planet_radius))) as f32 + crate::gpu::MOLTEN_LIGHT * self.world.bodies[self.world.moon].blaze() as f32;
         let sun_deg = self.world.up_at(p.pos).dot(sun_at.normalize()).clamp(-1.0, 1.0).asin().to_degrees();
         self.drawn = Drawn {
             chunks: lists.args.len(),
@@ -1375,23 +1376,29 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
         let phase = (sun - c).normalize().dot((eye - c).normalize());
         // `held` body keeps its point till its disc is 6 to 16 px across (`held_px`), so no frame shows neither.
         let b = engine::sky::point_light(r, dist, home_sun / (c - sun).length(), phase, held_px(px, held.get(i) == Some(&true)), dark);
+        // a molten world shines by itself, on its night side too (`gpu::MOLTEN_LIGHT`: three full moons' light in orange)
+        let blaze = world.bodies[i].blaze();
+        let hot = if blaze > 0.0 { engine::sky::point_light(r, dist, (3.0 * blaze).sqrt(), 1.0, held_px(px, held.get(i) == Some(&true)), dark) } else { 0.0 };
         // a dark slotless body needs no occlusion test; the rest test the others in place (no list a body: 1024
         // bodies would copy a million balls a frame)
-        let covered = (slot.is_none() && b <= 0.0) || engine::sky::hidden(eye, c, &balls[..i]) || engine::sky::hidden(eye, c, &balls[i + 1..]);
+        let covered = (slot.is_none() && b.max(hot) <= 0.0) || engine::sky::hidden(eye, c, &balls[..i]) || engine::sky::hidden(eye, c, &balls[i + 1..]);
         // (a planet whose middle a moon covers still shows its rings to either side: the moon is drawn over them)
         if covered && world.rows[i].rings.is_empty() {
             continue;
         }
-        let b = if covered { 0.0 } else { b };
-        let col = world.rows[i].colour;
-        let lit = [col[0] * b as f32, col[1] * b as f32, col[2] * b as f32, 0.0];
+        let (b, hot) = if covered { (0.0, 0.0) } else { (b, hot) };
+        let ember = crate::gpu::MOLTEN_LIGHT / crate::gpu::MOLTEN_LIGHT.x;
+        let col = Vec3::from(world.rows[i].colour) * b as f32 + ember * hot as f32;
+        let b = b.max(hot);
+        // (w: how much of it blazes, for its aureole: shader_sky_fx.wgsl `moon_aureole`)
+        let lit = [col.x, col.y, col.z, blaze as f32];
         // every lit point the sky draws, slotted or not, in one list (fs_sky loops it alone): only those whose glow
         // reaches the view (the shader's pixel up to twice `px`, its glow out to 3 of its widths: 10 `px` a sqrt of
         // its brightness over the cap is past it), w 1 for the giant drawn (its own disc never hides it)
         let ctr = Vec3::new(ctrs[i][0], ctrs[i][1], ctrs[i][2]);
-        let reach = (10.0 * px * (b * col.iter().fold(0.0f32, |m, &c| m.max(c)) as f64).max(1.0).sqrt()).min(1.0) as f32 * ctr.length();
+        let reach = (10.0 * px * (col.max_element() as f64).max(1.0).sqrt()).min(1.0) as f32 * ctr.length();
         if b > 0.0 && points.len() < crate::gpu::MAX_FAR && planes.iter().all(|p| p.truncate().dot(ctr) + p.w >= -reach) {
-            points.push(crate::gpu::FarGpu { pos: ctrs[i], col: lit });
+            points.push(crate::gpu::FarGpu { pos: ctrs[i], col: [lit[0], lit[1], lit[2], 0.0] });
         }
         let Some(s) = slot else {
             continue;
@@ -1768,6 +1775,25 @@ mod tests {
     }
 
     use super::*;
+
+    /// A molten Luna shone grey from Terra (bug 2026-12-25_23-55-32): she shines by herself, orange, and is as she was once cold.
+    #[test]
+    fn a_molten_moon_shines_orange() {
+        let w = World::with_grid(1536, engine::bodies::moon_columns(1536), 1, None, None, 0.0, 7);
+        let (c, r) = (w.pose(w.moon, w.time).centre, w.bodies[w.moon].radius);
+        let eye = c - (w.sky.sun(w.time) - c).normalize() * r * 3000.0;
+        let ctrs: Vec<[f32; 4]> = (0..w.bodies.len()).map(|b| { let c = (w.pose(b, w.time).centre - eye).as_vec3(); [c.x, c.y, c.z, w.bodies[b].radius as f32] }).collect();
+        let light = |stage: Option<u8>| {
+            if let Some(stage) = stage {
+                w.bodies[w.moon].set_melt(engine::world::Melt { stage, ..engine::world::Melt::whole(DVec3::Y, r, r * 4.0, 0.0) });
+            }
+            far_lights(&w, eye, Vec3::ZERO, 1e-3, &ctrs, &[Vec4::new(0.0, 0.0, 0.0, 1.0); 6], 1.0, 0.0, &[]).0[w.moon]
+        };
+        let before = light(None);
+        let molten = light(Some(0));
+        assert!(molten[0] > 0.1 && molten[0] > 2.0 * molten[1] && molten[1] > molten[2] && molten[3] == 1.0, "her night side: {molten:?}");
+        assert_eq!(light(Some(engine::world::STEPS)), before, "cold again");
+    }
 
     /// ADR 0359: a body past the 256 nearest is still a point of light. A world of 400 bodies: the 144 without a GPU
     /// slot each have a point in the far list (its centre from the camera, finite, and its colour lit), and the

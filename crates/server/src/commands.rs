@@ -87,6 +87,10 @@ const SINK_M: f64 = 256.0;
 /// a cluster thrown together lands together, each a dig on the tick).
 const MAX_CONTACTS: usize = 4;
 
+/// Ejecta in the air or tumbling at most, about one great strike's (`THROWN`): on a small moon they fly and roll for minutes, and
+/// those of six strikes took the solver twice a tick's time. What is over is not thrown.
+const MAX_EJECTA: usize = 160;
+
 /// How far over a gas planet's cloud tops /goto lets a player go, m.
 const OVER_CLOUDS: f64 = 300.0;
 
@@ -99,6 +103,17 @@ impl Server {
             (b.v, b.w) = (t.v, t.w);
         }
         id
+    }
+
+    /// A strike's ejecta thrown, at most `MAX_EJECTA` moving in all; the fast ones fly by gravity alone (`fly_ejecta`).
+    pub(super) fn throw_ejecta(&mut self, thrown: &[engine::impact::Thrown]) {
+        let moving = self.world.rigid.list.iter().filter(|b| !b.asleep && b.loose.is_none() && b.cells.len() == 1).count();
+        for t in thrown.iter().take(MAX_EJECTA.saturating_sub(moving)) {
+            let id = self.throw_body(t);
+            if t.v.length() > REST_V {
+                self.flying.push((id, self.tick));
+            }
+        }
     }
 
     /// The lava bombs among `rigid`'s bodies, after their step: one `BOMB_COOL_M` from the nearest crater's launch
@@ -312,12 +327,7 @@ impl Server {
         for c in &mut self.clients {
             c.link.send(ToClient::Scars(vec![(hit.body, scar)]));
         }
-        for t in &thrown {
-            let id = self.throw_body(t);
-            if t.v.length() > REST_V {
-                self.flying.push((id, self.tick));
-            }
-        }
+        self.throw_ejecta(&thrown);
         self.events.push(Event::Impact { at: hit, radius: radius as f32, joules: engine::impact::energy(s) as f32 });
         self.loft(hit.body, up, heat.dust, heat.steam_kg - near_steam, s, radius);
         if block.is_none() {
@@ -490,12 +500,7 @@ impl Server {
                 self.world.set_block(b, m);
                 changed.push((b, m));
             }
-            for t in &thrown {
-                let id = self.throw_body(t);
-                if t.v.length() > REST_V {
-                    self.flying.push((id, self.tick));
-                }
-            }
+            self.throw_ejecta(&thrown);
             // (the count of what was thrown kept for the chat; later ticks' empty lists left out)
             if throw {
                 self.forming[k].c.thrown = thrown;

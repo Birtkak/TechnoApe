@@ -2052,7 +2052,8 @@ impl App {
                 } else if let Some((x, y)) = a.strip_prefix("m:").and_then(|r| r.split_once(':')) {
                     self.mouse.0 += x.parse().unwrap_or(0.0);
                     self.mouse.1 += y.parse().unwrap_or(0.0);
-                } else {
+                } else if !crate::settings::ACTS.iter().any(|k| k.press == a || k.release == a) {
+                    // (a key with nothing to do here, as Manual flight's away from a helm, is only ignored)
                     self.note(format!("unknown act {a:?}"));
                 }
             }
@@ -4019,8 +4020,8 @@ impl App {
                     }
                     (self.ground_label.0, self.ground_label.1) = (col, name);
                 }
-                if let Some(n) = self.vent_ground().or_else(|| self.flood_ground()) {
-                    hud::ground_tag(&mut paint, n, 1.0);
+                if let Some(n) = self.vent_ground().or_else(|| self.flood_ground().map(Into::into)) {
+                    hud::ground_tag(&mut paint, &n, 1.0);
                 } else if let Some(n) = self.ground_label.1 {
                     hud::ground_tag(&mut paint, n, self.ground_label.2.elapsed().as_secs_f32() / 0.4);
                 }

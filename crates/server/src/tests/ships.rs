@@ -2539,6 +2539,12 @@ fn the_autopilot_goes_into_orbit_burns_and_is_caught() {
             println!("{t} s: {leg:?}, {:.0} m up, {:.0} m/s, burnt {:.0} m/s of {told:.0}, path {:?}", s.world.altitude(q), s.path_speed(0).length(), engine::ship::reach(&craft, fuel) - engine::ship::reach(&craft, k.flight.fuel), s.path(q, k.flight.v));
             legs.push(leg);
         }
+        // (bug 2026-12-25_23-39-32: too fast up, it turned its nose at the ground to brake)
+        if let Some(way) = k.auto.filter(|a| a.leg == Leg::Rise).and_then(|a| a.want) {
+            let q = s.world.rigid.get(k.body).unwrap().pos;
+            let dip = way.dot((q - s.world.bodies[s.world.near(q)].centre).normalize());
+            assert!(dip > -0.02, "{t} s: its nose {:.0} degrees under the horizon on its way up", -dip.asin().to_degrees());
+        }
         last = k.flight.fuel;
         assert!(s.clients[0].vitals.dead.is_none());
     }

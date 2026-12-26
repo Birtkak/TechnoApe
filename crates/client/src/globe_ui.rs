@@ -270,7 +270,7 @@ impl App {
             "map" if self.menu == Some(Menu::Globe) => self.set_menu(None),
             "map" if self.menu.is_none() && !self.texting() => self.globe_open(),
             _ if self.menu != Some(Menu::Globe) => {}
-            a if a.starts_with("globe:spin:") => self.globe.view.drag(num(2), num(3)),
+            a if a.starts_with("globe:spin:") => self.globe_turn(num(2), num(3)),
             a if a.starts_with("globe:zoom:") => self.globe.zoom = (self.globe.zoom * num(2)).clamp(self.globe_least(), self.globe_most()),
             a if a.starts_with("globe:zoomto:") => self.globe.zoom = num(2).clamp(self.globe_least(), self.globe_most()),
             a if a.starts_with("globe:focus:") => {
@@ -360,8 +360,17 @@ impl App {
             let moved = moved || (to.0 - x).hypot(to.1 - y) > 4.0;
             self.globe.drag = Some(((x, y), moved));
             if moved {
-                self.globe.view.drag(dx, dy);
+                self.globe_turn(dx, dy);
             }
+        }
+    }
+
+    /// A drag of (dx, dy) pixels: turns the shown globe, and in the system view all that is round it.
+    fn globe_turn(&mut self, dx: f64, dy: f64) {
+        let g = &mut self.globe;
+        g.view.drag(dx, dy);
+        if globe::system(g.zoom) {
+            g.look = globe::turned(g.look, dx, dy);
         }
     }
 
@@ -408,7 +417,7 @@ impl App {
     /// The system view's dots now (`globe::dots`): every body, then the sun.
     fn globe_dots(&self) -> Vec<globe::Dot> {
         let (g, w) = (&self.globe, &self.world);
-        globe::dots(w, g.body, (g.view.cx, g.view.cy), g.view.r / w.bodies[g.body].radius)
+        globe::dots(w, g.body, g.look, (g.view.cx, g.view.cy), g.view.r / w.bodies[g.body].radius)
     }
 
     /// A click at the pointer. System view: focuses a body (as near as it was, same px a metre); on the focused body's
@@ -1144,7 +1153,10 @@ impl App {
             for i in 0..n {
                 let line = globe::orbit(w, i, globe::ORBIT_POINTS);
                 let parent = if w.bodies[i].parent == INERTIAL { w.sky.sun(w.time) } else { w.pose(w.bodies[i].parent, w.time).centre };
-                let xy = |o: DVec3| (v.cx + (parent + o - c).x * s, v.cy - (parent + o - c).y * s);
+                let xy = |o: DVec3| {
+                    let o = globe::seen_from(parent + o - c, g.look);
+                    (v.cx + o.x * s, v.cy - o.y * s)
+                };
                 if line[0].length() * s < 8.0 {
                     continue;
                 }
@@ -1160,19 +1172,22 @@ impl App {
                     left -= steps;
                 }
             }
-            // every body but the focused one (drawn next, as its globe or ball), and the sun
-            for (i, d) in dots.iter().enumerate().filter(|&(i, d)| i != b && on_screen(d.x, d.y, d.r)) {
-                ball(p, d, if i == n { SUN } else { row(i) });
-            }
         }
+        // every body but the focused one, and the sun, the farthest first; those behind the focused one before it, the rest over it
+        let mut order: Vec<usize> = (0..dots.len()).filter(|&i| i != b && on_screen(dots[i].x, dots[i].y, dots[i].r)).collect();
+        order.sort_by(|&i, &j| dots[i].z.total_cmp(&dots[j].z));
+        let (behind, before) = order.split_at(order.partition_point(|&i| dots[i].z <= 0.0));
+        let balls = |p: &mut hud::Paint, of: &[usize]| of.iter().for_each(|&i| ball(p, &dots[i], if i == n { SUN } else { row(i) }));
+        balls(p, behind);
         // the focused body: its picture once made, else a ball in its colour
         let picture = g.slots.get(b).is_some_and(Option::is_some) && g.got[b];
         if picture && v.r >= GLOBE_PX {
             let r = v.r as f32;
             p.rect(v.cx as f32 - r, v.cy as f32 - r, 2.0 * r, 2.0 * r, [1.0; 4], globe::GLYPH);
         } else {
-            ball(p, &globe::Dot { x: v.cx, y: v.cy, r: v.r.max(globe::MIN_PX) }, row(b));
+            ball(p, &globe::Dot { x: v.cx, y: v.cy, r: v.r.max(globe::MIN_PX), z: 0.0 }, row(b));
         }
+        balls(p, before);
         if !sys && g.asked[b] && !g.got[b] {
             p.text(v.cx as f32 - hud::text_width("drawing the map...") / 2.0, v.cy as f32, "drawing the map...", [1.0, 1.0, 1.0, 0.9]);
         }
@@ -1333,7 +1348,7 @@ impl App {
             }
             let c = w.pose(b, w.time).centre;
             let xy = |pos: DVec3| {
-                let x = w.to_inertial(pos) - c;
+                let x = globe::seen_from(w.to_inertial(pos) - c, g.look);
                 ((v.cx + x.x * s) as f32, (v.cy - x.y * s) as f32)
             };
             for o in g.others.iter().filter(|o| o.id != g.id && w.frame_at(DVec3::from_array(o.pos)) == INERTIAL) {
@@ -1396,7 +1411,7 @@ impl App {
         // the coordinates under the pointer are creative's, like the compass's read-out (ADR 0077)
         let under = g.pick(b, &v, self.pointer.0 as f64, self.pointer.1 as f64).filter(|_| self.creative && !sys).map(|d| format!("{} {}", body.name, nav::geo_text(nav::geo(d, zero))));
         let hint = if sys {
-            "Click a world to go to it, wheel to come nearer."
+            "Drag to turn, click a world to go to it, wheel to come nearer."
         } else if g.page == View::Factory && !self.alarms.list.is_empty() {
             "Click a red line to go there, right click to let it go."
         } else if self.factory_on() {
