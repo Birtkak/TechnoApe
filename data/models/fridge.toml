@@ -320,4 +320,4 @@ uv = [102, 0]
 
 [[state]]
 name = "working"
-sound = "dynamo.hum"
+sound = "cold.compressor"

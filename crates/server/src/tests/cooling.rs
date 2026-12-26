@@ -513,10 +513,10 @@ fn the_smelter_needs_its_cryolite_bath_and_uses_it_slowly() {
     let f = s.furnaces.get(&k).cloned().unwrap_or_default();
     assert!(f.slots[OUT].is_none() && f.slots[IN].is_some_and(|x| x.n == 16), "no aluminium without a bath: {f:?}");
     s.furnaces.get_mut(&k).unwrap().slots[IN3] = stack("cryolite", 2);
-    wait(&mut s, 300.0);
+    wait(&mut s, 180.0);
     let f = s.furnaces.get(&k).cloned().unwrap_or_default();
     let n = |k: usize| f.slots[k].map_or(0, |x| x.n);
-    println!("after 300 s with the bath: {} alumina, {} cryolite, {} ingots", n(IN), n(IN3), n(OUT));
+    println!("after 180 s with the bath: {} alumina, {} cryolite, {} ingots", n(IN), n(IN3), n(OUT));
     assert!(f.slots[OUT].is_some_and(|x| x.item == ITEMS.named("aluminium ingot").unwrap() && x.n == 32), "{f:?}");
     assert_eq!((n(IN), n(IN3)), (8, 1), "8 alumina and 1 cryolite a batch");
 }
