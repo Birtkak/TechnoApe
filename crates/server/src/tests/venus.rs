@@ -341,7 +341,7 @@ fn acid_rain_burns_and_stops_what_has_no_roof() {
     put.extend([(0, 3, 0, "electric furnace"), (0, 3, 5, "glass")]);
     let b = machines_at(&mut s, &l[0], &put);
     for k in 0..7 {
-        s.furnaces.entry(key(b[k])).or_default().slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("bog iron").unwrap(), 30));
+        s.furnaces.entry(key(b[k])).or_default().slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("hematite rubble").unwrap(), 30));
     }
     // (whose: all but the last this player's, by using them; a solar furnace and a reactor are nobody's, for the rain spares them)
     for k in 0..7 {
@@ -526,4 +526,42 @@ fn machines_work_in_the_heat_of_venus() {
     let rock = s.air_c(on[1]);
     s.cool.heat.insert(key(on[1]), rock);
     assert!(rock > air + 300.0 && s.drawn_share(on[1], m) == 0.0, "{rock} C round it");
+}
+
+/// What gives power on Venus: her air holds no oxygen, so diesel and coal burn there no more than on Luna and say so; isotopes and a thorium reactor
+/// need none.
+#[test]
+fn fires_give_no_power_on_venus_and_isotopes_do() {
+    use engine::factory::Why;
+    use engine::furnace::{Furnace, FUEL, IN};
+    let (mut s, _c) = on_venus(None);
+    s.clients[0].creative = true;
+    let feet = s.world.block_at(s.clients[0].phys.pos);
+    let at = Block { pos: feet.pos + glam::IVec3::new(6, 0, 6), ..feet };
+    let fuels = [("diesel generator", "diesel"), ("steam plant", "coal lump"), ("steel boiler", "coal lump"), ("thorium reactor", "thorium fuel rod"), ("radioisotope generator", "")];
+    let on: Vec<_> = (0..5).flat_map(|k| [(k * 4, 0, 0, fuels[k as usize].0), (k * 4, 1, 0, "electric heater")]).collect();
+    let on = super::worlds::set_up(&mut s, at, &on);
+    for (k, (_, fuel)) in fuels.iter().enumerate().filter(|f| !f.1 .1.is_empty()) {
+        let mut f = Furnace::default();
+        f.slots[if *fuel == "thorium fuel rod" { IN } else { FUEL }] = Some(Stack::new(ITEMS.named(fuel).unwrap_or_else(|| panic!("{fuel}")), 1));
+        s.furnaces.insert(key(on[k * 2]), f);
+    }
+    let mut gave = [0.0f64; 5];
+    for _ in 0..200 {
+        s.tick();
+        for (k, g) in gave.iter_mut().enumerate() {
+            *g = g.max(s.machine_flow(on[k * 2]).map_or(0.0, |f| f.0));
+        }
+    }
+    let why: Vec<_> = (0..5).map(|k| s.stands_still(on[k * 2]).map(|w| w.0)).collect();
+    println!("{gave:.0?} W, {why:?}");
+    assert_eq!(why, [Some(Why::NoAir), Some(Why::NoAir), Some(Why::NoAir), None, None]);
+    assert!(gave[0] < 1.0 && gave[1] < 1.0 && gave[3] > 1900.0 && gave[4] > 490.0, "{gave:?}");
+    let left = |k: usize| s.furnaces[&key(on[k * 2])].slots[FUEL].map(|s| s.n);
+    assert_eq!([left(0), left(1), left(2)], [Some(1); 3], "none of it burnt for nothing");
+    // (a base that goes dark there is told of the reactor's last rod, not of the fires that never burnt)
+    let v = on[0].body;
+    assert_eq!(s.why_no_power(v).map(|w| w.0), Some(Why::NoAir));
+    s.furnaces.insert(key(on[6]), Furnace::default());
+    assert_eq!(s.why_no_power(v), Some((Why::NoFuel, on[6])));
 }

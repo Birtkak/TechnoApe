@@ -198,7 +198,10 @@ impl App {
             .filter_map(|(id, (a, _, _))| {
                 let (model, _, scale) = self.kinds.get(a.kind as usize)?.as_ref()?;
                 let since = self.animal_hits.get(id).map_or(f32::MAX, |h| now.duration_since(*h).as_secs_f32());
-                Some(crate::models::Beast { id: *id, model: model.clone(), act: a.act, pos: self.animal_at(*id, now)?, fwd: DVec3::from_array(a.fwd.map(f64::from)), scale: *scale, hurt: a.hurt, since, look: 0.0 })
+                let pos = self.animal_at(*id, now)?;
+                // (asked only while it may be hurt anew)
+                let blow = if since < 0.5 { self.blow_on(*id, pos, *scale, now) } else { None };
+                Some(crate::models::Beast { blow, id: *id, model: model.clone(), act: a.act, pos, fwd: DVec3::from_array(a.fwd.map(f64::from)), scale: *scale, hurt: a.hurt, since, look: 0.0 })
             })
             .collect();
         // calm animals near watch this player (ADR 0269): each neck eased after them, not a spectator nor the dead

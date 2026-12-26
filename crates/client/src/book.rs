@@ -768,7 +768,16 @@ impl Book {
         // (a large machine by its name, not its interface block's)
         let names: Vec<&str> = get.iter().map(|i| ITEMS.name(*i).trim_end_matches(" interface")).collect();
         let verb = if get.first().is_some_and(|i| made(*i)) { "Make" } else { "Find" };
-        Some((g, track, es[g].title.clone(), format!("{verb}: {}", names.join(" or "))))
+        // (of things to make the first alone, whose parts the card counts; of things to find, whichever turns up,
+        // as many as the line holds)
+        let mut line = format!("{verb}: {}", names.first().unwrap_or(&""));
+        for n in names.iter().skip(1).filter(|_| verb == "Find") {
+            if line.chars().count() + 4 + n.chars().count() > card_cols() {
+                break;
+            }
+            line = format!("{line} or {n}");
+        }
+        Some((g, track, es[g].title.clone(), line))
     }
 
     /// Strip under the map (ADR 0407; 2026-12-09): the shown tab's entries to do next, in journal order: not done, with
@@ -1650,6 +1659,11 @@ fn said_twice(line: &str, title: &str) -> bool {
     ["Find: ", "Make: ", "Ready: "].iter().find_map(|v| line.strip_prefix(v)).is_some_and(|l| l.eq_ignore_ascii_case(title))
 }
 
+/// The letters a line beside the goal card's picture holds.
+fn card_cols() -> usize {
+    ((CARD.0 - 10.0 - (14.0 + NODE + 12.0)) / (hud::ADV * TEXT)).floor() as usize
+}
+
 /// Goal card (ADR 0410) on the HUD at right edge below the top rows (below fps, compass, ground name, hint, looked-at
 /// panel ending 116 down): node, heading (journal key beside), title, what to make or find; what making it takes, each
 /// with `held` of how many, green once held ("Ready"); main path's progress along its foot; green when just done.
@@ -1673,7 +1687,7 @@ pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -
         line = line.replacen("Make", "Ready", 1);
     }
     let (w, tx) = (CARD.0, 14.0 + NODE + 12.0);
-    let cols = ((w - 10.0 - tx) / (hud::ADV * TEXT)).floor() as usize;
+    let cols = card_cols();
     // (what is named already in the title: where it lies or is made stands in that line's place)
     let there = at.as_ref().filter(|_| said_twice(&line, &title)).map(|at| if ready { format!("Ready: {}{}", at[..1].to_lowercase(), &at[1..]) } else { at.clone() });
     let at = match there.filter(|t| t.chars().count() <= cols) {
@@ -2329,6 +2343,12 @@ mod tests {
             (r[3], pictures)
         };
         assert_eq!(b.card().unwrap().3, "Make: workbench");
+        // one thing to make, the one whose parts are counted; of things to find as many as fit
+        for (e, says) in [("rubber", "Make: rubber"), ("methalox", "Make: methalox propellant"), ("refinery-column", "Make: refinery column"), ("iron-ore", "Find: bog iron")] {
+            b.track(k(e));
+            assert_eq!(b.card().unwrap().3, says);
+        }
+        b.track(k("workbench"));
         // a landing's title says the goal itself: the line under it leads to what to pack
         for e in ["luna-landing", "mars-landing"] {
             b.track(k(e));
@@ -2351,7 +2371,7 @@ mod tests {
         assert_eq!(station(item("glass"), "Luna").as_deref(), Some("In an electric furnace"), "nor there");
         assert_eq!(station(item("glass"), "compute").as_deref(), Some("In a bloomery"));
         // (and the ore a hammer finds, not the few pebbles that lie far apart)
-        for (metal, ore) in [("tin ingot", "cassiterite rubble"), ("lead ingot", "galena rubble"), ("iron ingot", "bog iron")] {
+        for (metal, ore) in [("tin ingot", "cassiterite rubble"), ("lead ingot", "galena rubble"), ("iron ingot", "hematite rubble")] {
             assert_eq!(needs(item(metal), &|_| 0), vec![(item(ore), 1, 0)], "{metal}");
             assert_eq!(live_recipe(item(metal)).unwrap().0.last().unwrap().any[0], item(ore), "{metal}");
         }

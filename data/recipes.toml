@@ -59,6 +59,18 @@ grid = ["I"]
 key = { I = "copper ingot" }
 out = ["copper nugget", 9]
 
+[[recipe]]
+name = "iron ingot from nuggets"
+grid = ["NNN", "NNN", "NNN"]
+key = { N = "iron nugget" }
+out = ["iron ingot", 1]
+
+[[recipe]]
+name = "iron nuggets"
+grid = ["I"]
+key = { I = "iron ingot" }
+out = ["iron nugget", 9]
+
 # Woodwork (ADR 0213): the copper saw over a log cuts four planks and stays in its cell (`keep`: those letters'
 # tool is worn a use a make, not taken); planks make the furniture at the workbench.
 [[recipe]]
@@ -828,10 +840,18 @@ seconds = 2
 crucible = true
 
 # Iron (ADR 0284): the bloomery's, at 1400 C (so on charcoal); ingots straight out, no bloom to hammer. As
-# copper's: one ore block or rubble an ingot, four pebbles an ingot.
+# copper's: one ore rubble an ingot, four pebbles an ingot. Bog iron is the poor one: three nuggets, so three blocks an ingot in about the
+# time one rubble takes (the developer, 2026-12-26: whole ingots were too strong).
 [[melt]]
 name = "iron from bog iron"
 in = ["bog iron", 1]
+out = ["iron nugget", 3]
+heat = 1400
+seconds = 2
+
+[[melt]]
+name = "iron from nuggets"
+in = ["iron nugget", 9]
 out = ["iron ingot", 1]
 heat = 1400
 seconds = 5

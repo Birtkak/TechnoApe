@@ -200,6 +200,7 @@ fn ids() -> Ids {
 
 pub(crate) const EAST: usize = 0;
 pub(crate) const NORTH: usize = 1;
+pub(crate) const WEST: usize = 2;
 pub(crate) const SOUTH: usize = 3;
 
 /// The machine `m` (a multiblock by its interface) from its lowest corner, and where its heart is.

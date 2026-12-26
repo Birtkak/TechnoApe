@@ -742,7 +742,7 @@ fn an_electric_furnace_on_a_network_melts_and_one_off_it_stays_cold() {
     let (on, off) = (b[1], b[2]);
     for at in [on, off] {
         let mut f = Furnace::default();
-        f.slots[IN] = Some(Stack::new(ITEMS.named("bog iron").unwrap(), 1));
+        f.slots[IN] = Some(Stack::new(ITEMS.named("hematite rubble").unwrap(), 1));
         s.furnaces.insert(key(at), f);
     }
     let drawn = s.power_ledger().used;

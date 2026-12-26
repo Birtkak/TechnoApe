@@ -406,6 +406,9 @@ struct Material {
     uses: u16,
     #[serde(default)]
     prospect: f32,
+    /// The only kinds of ore body it finds (`ore::Kind::name`); empty: every one.
+    #[serde(default)]
+    seeks: Vec<String>,
     /// Seconds of the steam worn a block dug takes (a steam drill's); 0: it needs none.
     #[serde(default)]
     draws: f64,
@@ -444,6 +447,8 @@ pub struct Tool {
     pub uses: u16,
     /// How far a prospecting strike hears ore, metres (ADR 0138); 0: it does not prospect.
     pub prospect: f32,
+    /// The only kinds of ore body a strike with it finds (`ore::Kind::name`); empty: every one.
+    pub seeks: Vec<String>,
     /// What its last use leaves in its slot (a metal tool's stick); None: nothing.
     pub leaves: Option<u16>,
     /// Seconds of the steam worn a block dug takes (ADR 0402); out of steam it is no tool (`tool_at`).
@@ -781,7 +786,7 @@ impl Items {
                     if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == FIRE || kind == SPARK || kind == HOE || kind == ALL) || r.stack != 1 {
                         return Err(format!("item '{}': a tool is one of {:?}, \"{FIRE}\", \"{SPARK}\", \"{HOE}\" or \"{ALL}\", and stacks by one", r.name, crate::blocks::TOOLS));
                     }
-                    Some(Tool { kind: Some(kind.clone()).filter(|k| k != ALL), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None, draws: m.draws, watts: m.watts, metal: m.metal })
+                    Some(Tool { kind: Some(kind.clone()).filter(|k| k != ALL), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, seeks: m.seeks.clone(), leaves: None, draws: m.draws, watts: m.watts, metal: m.metal })
                 }
                 _ => return Err(format!("item '{}': a tool names both its kind and its head", r.name)),
             };
@@ -1565,7 +1570,7 @@ mod tests {
         assert_eq!(["copper pick", "bronze pick", "flint axe", "flint shovel"].map(reach), [None; 4]);
         assert_eq!(reach("flint pick"), Some(16.0));
         assert_eq!(["copper hammer", "bronze hammer"].map(reach), [Some(36.0), Some(48.0)]);
-        let far = Tool { kind: Some("hammer".into()), speed: 2.0, grade: 1, uses: 1, prospect: PROSPECT_MAX, leaves: None, draws: 0.0, watts: 0.0, metal: false };
+        let far = Tool { kind: Some("hammer".into()), speed: 2.0, grade: 1, uses: 1, prospect: PROSPECT_MAX, seeks: Vec::new(), leaves: None, draws: 0.0, watts: 0.0, metal: false };
         assert_eq!(far.prospects(), Some(PROSPECT_MAX as f64));
     }
 

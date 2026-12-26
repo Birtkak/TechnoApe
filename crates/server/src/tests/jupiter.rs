@@ -4,7 +4,7 @@ use super::*;
 use engine::items::{self, Stack, ITEMS};
 
 /// A server of a small new world with one player stood on `moon`'s ground, 2 m clear of it.
-fn on_moon(moon: &str) -> (Server, Link<ToServer, ToClient>) {
+pub(super) fn on_moon(moon: &str) -> (Server, Link<ToServer, ToClient>) {
     let (tx, rx) = channel();
     let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
     let (c, sv) = local();
@@ -29,7 +29,7 @@ fn on_moon(moon: &str) -> (Server, Link<ToServer, ToClient>) {
 }
 
 /// The lowest cell of air over the highest ground within 12 m of the player's column, open to the sky: nothing on these small worlds' hills over it.
-fn open_ground(s: &Server) -> Block {
+pub(super) fn open_ground(s: &Server) -> Block {
     let here = s.world.block_at(s.clients[0].phys.pos);
     let b = &s.world.bodies[here.body as usize];
     let near = |x: i32, y: i32| (x, y, b.first_air(b.col_height(here.face, x, y)));
