@@ -466,6 +466,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   stack chutes for a longer drop. A whole line, top to bottom: a chest of rubble, a chute, the crusher (its shaft and
   wheel beside it), a chute, a lit campfire with a crucible and charcoal, a chute, a chest: ingots come out with no
   hand on them. Check: `cargo test -p server machines`, `cargo test -p engine shaft`.
+- A windmill turns on Terra alone (at three of four places, 18 m up): no other world has wind enough at its ground, and one that stands still says why when
+  looked at. Venus's clouds let 2.5 % of the sun through to panels, solar furnaces and rovers, Titan's haze 10 % (`sunlight` in data/bodies.toml).
 - The windmill ([draft], `server::wind`), as Create's, built free-form from general blocks plus three of its own: a `windmill
   bearing` (`["PIP", "ISI", "PIP"]`: planks, iron plates, a wooden shaft; a white nacelle) is a shaft part whose axle runs along the
   way you look as you place it; a `windmill blade` (`["A", "S", "A"]`: two aluminium plates on a steel plate, makes 2) is a slim white
@@ -1097,6 +1099,8 @@ ordinary and `play` builds have no hooks at all.
 - Finding a friend (2026-12-26): everyone on your world is on the compass, a small figure in the colour of their pings; look their way and their name and distance stand under it. K hides them with the waypoints. On the map they are in the list under their world (Land and Travel), with a card and "Make a waypoint". Off-screen `globe:pick:<name>`.
 - Your worlds (2026-12-26): right click a world under Singleplayer (or an arrow key on its row) for its page: click its name to change it, make a copy to try things in (it starts from
   the last save and is a world of its own), or remove it. Delete still asks to remove it straight away.
+- Backups of your worlds (2026-12-26): the first time a new version of the game opens a world, it is set aside as it was (`saves/<world>.backups/`, the last two and one a day for three days). "Bring back" on the world's page makes
+  a world of its own of one; the world as it is now stays. Not for a server's world, which has its own hourly backup.
 - What's new (2026-12-26), on the title screen: what each update brought, a day at a time, the newest first; the row counts the lines that are new since you last looked, and those are green. The lines are in `data/news.toml`: whoever adds something a player will notice adds one.
 - Eating from the pack (2026-12-26): E eats the food of your pack that fills you best without waste, whatever is in hand; again for more. On a flight without gravity E still rolls. Act `meal`.
 - What you pick up (2026-12-26) shows at the bottom right for 4 s: its picture, how many came in, its name and how many you have now; the same thing again adds up. Not in creative, nor what a window moves. Settings, Accessibility, "Show what you pick up" turns it off.

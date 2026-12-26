@@ -15,6 +15,7 @@
 //! A running mill is saved as its body (a debris body, with the world's bodies) and found again after a load by its bearing in the body's
 //! own empty cell; one no bearing claims falls and settles back into blocks as debris does.
 //! shortcut: the body passes through what is in its way; nothing in front of it (a building, another mill) takes any of its wind.
+use engine::factory::Why;
 use engine::notice::{Notice, Tone};
 use super::*;
 use engine::blocks::{AIR, BLOCKS};
@@ -175,6 +176,19 @@ pub(super) struct Mill {
     pub wind: (f64, f64, f64),
 }
 
+impl Mill {
+    /// Why no wind drives it, or None while one does.
+    fn lacks(&self) -> Option<Why> {
+        let (v, cos, _) = self.wind;
+        match () {
+            _ if driving(v, cos) > 0.0 => None,
+            _ if self.bearing.body != 0 => Some(Why::Windless),
+            _ if v > CUT_OUT => Some(Why::Furled),
+            _ => Some(Why::Calm),
+        }
+    }
+}
+
 impl Server {
     /// The place button on a windmill bearing: its blades gathered into a turning body, told to the user, or a turning one stopped.
     pub(super) fn use_bearing(&mut self, i: usize, at: Block, changed: &mut Vec<(Block, u16)>) {
@@ -188,7 +202,13 @@ impl Server {
                 format!("the windmill stops; {moved} blocks found their place taken and were set beside it")
             }
             None => match self.start_mill(at, changed) {
-                Ok(m) => format!("the windmill turns: {} blades, {:.0} W in the wind there is now", m.blades, power(m.wind.0, m.wind.1, m.wind.2, m.radius, m.blades)),
+                Ok(m) => match m.lacks() {
+                    None => format!("the windmill turns: {} blades, {:.0} W in the wind there is now", m.blades, power(m.wind.0, m.wind.1, m.wind.2, m.radius, m.blades)),
+                    Some(why) => {
+                        tone = Tone::Care;
+                        format!("the windmill stands still: {}", why.needs(None).to_lowercase())
+                    }
+                },
                 Err(e) => {
                     tone = Tone::Care;
                     e
@@ -418,6 +438,12 @@ impl Server {
         let (v, cos, rho) = m.wind;
         let (torque, run) = rotor(v, cos, rho, m.radius, m.blades);
         engine::shaft::Now::Wind { torque, run, inertia: m.inertia }
+    }
+
+    /// Why the windmill bearing at `b` does not turn, or None while the wind drives it.
+    pub(super) fn mill_lacks(&self, b: Block) -> Option<Why> {
+        let Some(m) = self.mills.iter().find(|m| m.bearing == b) else { return Some(Why::NoRotor) };
+        m.lacks()
     }
 
     /// The wind at a bearing at `b` with its axle along `axis`: the hub wind (m/s, at its height over the ground by the shear), the

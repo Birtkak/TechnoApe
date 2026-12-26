@@ -68,8 +68,11 @@ fn a_windmill_turns_its_shaft_in_the_wind_and_settles_back_when_stopped() {
     let bearing = windmill(&mut s, true, true);
     let ax = if BLOCKS.get(s.world.block(bearing)).unwrap().turn == 0 { glam::IVec3::X } else { glam::IVec3::Y };
     let front = Block { pos: bearing.pos + ax, ..bearing };
+    let why = |s: &Server| s.stands_still(bearing).map(|w| w.0);
+    assert_eq!(why(&s), Some(engine::factory::Why::NoRotor));
     s.use_bearing(0, bearing, &mut Vec::new());
     assert!(drain(&l[0]).iter().any(|m| m.told().is_some_and(|c| c.starts_with("The windmill turns. 16 blades"))));
+    assert_eq!(why(&s), None);
     assert_eq!(s.world.block(front), AIR, "its hub is in the body");
     let id = s.mills[0].body;
     let rot0 = s.world.rigid.get(id).unwrap().rot;
@@ -79,8 +82,12 @@ fn a_windmill_turns_its_shaft_in_the_wind_and_settles_back_when_stopped() {
     println!("8 m/s along it: shaft {w:.2} rad/s, the body turned {turned:.2} rad");
     assert!(w > 0.1 && turned > 0.1, "{w} {turned}");
     assert!(s.world.turning.get(&bearing).is_some_and(|l| *l > 0), "told turning");
+    blow(&mut s, 2.0);
+    wait(&mut s, 2.0);
+    assert_eq!(why(&s), Some(engine::factory::Why::Calm));
     blow(&mut s, 30.0);
     wait(&mut s, 2.0);
+    assert_eq!(why(&s), Some(engine::factory::Why::Furled));
     let w = s.shaft_speed(bearing);
     wait(&mut s, 10.0);
     // (furled it gives nothing, and its line runs down against its friction, slowly: the rotor is heavy)

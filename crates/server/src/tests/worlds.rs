@@ -1278,3 +1278,23 @@ fn a_pump_finds_water_at_terras_shores() {
     }
     assert!(bad.is_empty() && shores.len() >= 10 + cliffs && land.is_some(), "{} shores, {cliffs} cliffs, {bad:#?}", shores.len());
 }
+
+/// A windmill on a world without wind stands still and says that there is none; on Terra it asks for more of it.
+#[test]
+fn a_windmill_says_which_worlds_have_no_wind() {
+    let (mut s, _c) = sky(1536, 1);
+    for (name, why) in [("Luna", engine::factory::Why::Windless), ("Mars", engine::factory::Why::Windless), ("Terra", engine::factory::Why::Calm)] {
+        let i = s.world.bodies.iter().position(|b| b.name == name).unwrap();
+        bring(&mut s, i);
+        let at = s.world.air_over_ground(i, DVec3::new(0.7, 0.2, 0.4).normalize());
+        let bearing = Block { pos: at.pos + glam::IVec3::Z * 12, ..at };
+        let mut put = vec![(0, 0, 0, "windmill bearing"), (1, 0, 0, "windmill hub")];
+        put.extend((1..5).flat_map(|z| [(1, 0, z, "windmill blade"), (1, 0, -z, "windmill blade")]));
+        set_up(&mut s, bearing, &put);
+        s.note_shafts(&[(bearing, BLOCKS.id("windmill bearing"))]);
+        assert_eq!(s.stands_still(bearing).map(|w| w.0), Some(engine::factory::Why::NoRotor), "{name}");
+        s.force = Some(engine::weather::Force { wind: 1.0, ..engine::weather::Force::named("clear").unwrap().unwrap() });
+        let m = s.start_mill(bearing, &mut Vec::new()).unwrap();
+        assert_eq!((m.blades, s.stands_still(bearing).map(|w| w.0)), (8, Some(why)), "{name}");
+    }
+}
