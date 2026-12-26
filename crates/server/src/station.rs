@@ -297,7 +297,7 @@ impl Server {
                     self.space.visiting.remove(&name);
                     if let Some(k) = ship {
                         self.step_back(i, k);
-                        self.clients[i].tell(Notice::new(Tone::Good, "station", "You are aboard the ship", ""));
+                        self.clients[i].tell(Notice::over("station"));
                         continue;
                     }
                     let g = self.world.block_centre(s.gantry);
@@ -305,7 +305,8 @@ impl Server {
                         Some(at) => {
                             let feet = self.world.block_centre(at) - phys::up(&self.world, g) * 0.5;
                             self.put(i, feet, g - feet);
-                            "The capsule set you down beside the launch gantry".into()
+                            self.clients[i].tell(Notice::over("station"));
+                            continue;
                         }
                         None => "The capsule finds no ground to land on beside the launch gantry".into(),
                     }

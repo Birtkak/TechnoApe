@@ -61,6 +61,9 @@ pub enum Why {
     NoSteam,
     /// Its boiler has steam up and cannot turn all that is on the line.
     Heavy,
+    /// (Only the one looked at too.) A water wheel no river flows through; a pump with no water under its intake.
+    NoStream,
+    NoIntake,
 }
 
 impl Why {
@@ -115,6 +118,8 @@ impl Why {
             (Why::NoAir, _) => "Needs air with more oxygen: nothing burns here".into(),
             (Why::Dusty, _) => "Needs clean air: seal it in a room with an air filter".into(),
             (Why::NoEnd, _) => "Needs its other end: set a second belt tunnel in line with up to 7 blocks between".into(),
+            (Why::NoStream, _) => "Needs a flowing river: dig the bed deeper where it is shallow".into(),
+            (Why::NoIntake, _) => "Needs water under its intake: stand it at the edge of a shore".into(),
             (Why::Jammed, _) => "Jammed by the dust storm: put a roof over it".into(),
             (Why::Eaten, _) => "Stopped by acid: right click it with a steel plate in hand".into(),
             (Why::NoSteam, _) => "Needs steam: see what the boiler on its shaft needs".into(),

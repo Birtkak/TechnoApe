@@ -853,8 +853,8 @@ what it carries and levels off: 609 m on a standard air (88 kPa, 1.08 kg/m3), re
 the ground; in the world's own colder air (its lapse, `bake::air::Params::cool`) higher: 964 m in a filmed run on the 4 km Terra (81 kPa, -11 C), then sinking at 1 m/s (before the air thinned from 800 m up, which lowers it somewhat). The envelope is sized for that: the air is deadly from about 1,100 m (needs.md), so the ceiling, its ballast let
 go too, stays under it (a 500 m3 one levelled at 3.5 km and its rider choked at 1.5). What it let go past the ceiling is lift lost: it then
 sinks slowly (1 m/s) until ballast is let go (forward key, 1 kg/s), as a real one does. Back vents hydrogen at the crown (0.4 kg/s); emptied, it comes down under its cloth at under 8 m/s. It is dragged by
-the air (a sphere's drag) towards the weather's wind there. Its box tells the rider every 5 s: height, pressure, temperature, air
-density, climb, hydrogen and ballast. Down, with nobody aboard, it packs into its block where its basket stands. From 1 km over the 4 km
+the air (a sphere's drag) towards the weather's wind there. Its rider is told once how it flies, and when half the ballast
+and all of it is gone (a line of its numbers every 5 s until 2026-12-26). Down, with nobody aboard, it packs into its block where its basket stands. From 1 km over the 4 km
 Terra (radius 3.9 km) its horizon is 2.9 km off and bends round you. Age: Electric, after the electrolyser (step 4: hydrogen). Not for the Space age: it climbs no
 higher than the air holds it.
 Alternatives rejected: the column in a pull falling as the distance squared (truer over these small planets, but it holds

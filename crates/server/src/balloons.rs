@@ -1,7 +1,7 @@
 //! Server: the hydrogen balloon ([draft]; `engine::balloon` flies it). The place button on a packed `balloon` with a hydrogen tank in hand
 //! fills it: the block becomes a rigid body of its envelope and basket (`shape`), drawn and sent as any body is, which this file moves
 //! (the solver leaves it alone, as it does ejecta in flight). Its rider stands on the basket as on a seat (`rides`, as a cart's), back
-//! vents, forward lets ballast go, and its instrument box tells the rider the height, the air's pressure and temperature every few seconds.
+//! vents, forward lets ballast go; the rider is told how as they board, and when half the ballast and all of it is gone.
 //! Down on the ground with nobody aboard it packs back into its block where the basket stands. Every cell of it, basket and
 //! envelope, meets the land. Saved with the world (`Save::balloons`): loaded with a rider aboard, it hangs where it was until
 //! someone stands at its basket (its rider, back where the save put them), who is put back aboard; loaded empty, it comes down.
@@ -17,22 +17,26 @@ const SHELL: f64 = 4.0;
 /// The basket's floor and top, in the body's cells.
 const FLOOR: DVec3 = DVec3::new(4.5, 4.5, 0.0);
 const DECK: DVec3 = DVec3::new(4.5, 4.5, 1.0);
-/// Seconds between the instrument box's lines.
-const REPORT_S: f64 = 5.0;
+/// What its rider is told, each once: how it flies, then what ballast is left (`news`).
+const NEWS: [(Tone, &str, &str); 3] = [
+    (Tone::Info, "The balloon climbs by itself", "Forward drops ballast, back sinks. Jump gets out: you fall"),
+    (Tone::Info, "Half the ballast is left", "Keep it for when the balloon sinks"),
+    (Tone::Care, "The ballast is gone", "Once the balloon sinks, find a place to land"),
+];
 /// With nobody aboard its rip line is pulled: it vents this many times faster.
 const RIP: f64 = 5.0;
 /// The item it is filled from, and the one that leaves.
 const TANK: &str = "hydrogen tank";
 const EMPTY: &str = "empty tank";
 
-/// A balloon flying: its body, rider, gas and ballast, whether it stands on the ground, and when its box last spoke.
+/// A balloon flying: its body, rider, gas and ballast, whether it stands on the ground, and which of `NEWS` its rider heard last.
 #[derive(Clone, Debug)]
 pub(super) struct Balloon {
     pub(super) body: u32,
     pub(super) rider: Option<u32>,
     pub(super) flight: Flight,
     pub(super) landed: bool,
-    said: f64,
+    said: Option<usize>,
     /// Loaded from a save with a rider aboard: it hangs where it is, neither moving, venting nor packing, until someone stands at
     /// its basket. (shortcut: any player boards it, not only its rider; name the rider in the save if that matters)
     waits: bool,
@@ -41,7 +45,7 @@ pub(super) struct Balloon {
 impl Balloon {
     /// A balloon loaded from a save (its body's id, its flight, and whether it was ridden).
     pub(super) fn saved(body: u32, flight: Flight, ridden: bool) -> Balloon {
-        Balloon { body, rider: None, flight, landed: false, said: f64::MIN, waits: ridden }
+        Balloon { body, rider: None, flight, landed: false, said: None, waits: ridden }
     }
 }
 
@@ -108,7 +112,7 @@ impl Server {
         let kg = mass(tank) - mass(ITEMS.named(EMPTY).expect("the empty tank is an item"));
         changed.push((at, engine::blocks::AIR));
         let rider = self.clients[i].player.id;
-        self.balloons.push(Balloon { body: id, rider: Some(rider), flight: Flight::filled(kg), landed: true, said: f64::MIN, waits: false });
+        self.balloons.push(Balloon { body: id, rider: Some(rider), flight: Flight::filled(kg), landed: true, said: None, waits: false });
         self.board(self.balloons.len() - 1);
     }
 
@@ -194,12 +198,13 @@ impl Server {
             (bk.flight, bk.landed, bk.rider) = (f, landed, rider_id);
             if rider_id.is_some() {
                 self.board(k);
-                if self.world.time - b.said >= REPORT_S {
-                    self.balloons[k].said = self.world.time;
-                    let b0 = &self.world.bodies[self.world.block_at(p).body as usize];
-                    let line = report((p - b0.centre).length() - b0.sea.map_or(b0.radius, |s| b0.layer_r(s)), v.dot(up), &f);
+                // (how it flies first, also to who comes back to one with less left)
+                let now = b.said.map_or(0, |_| news(&f));
+                if b.said != Some(now) {
+                    self.balloons[k].said = Some(now);
+                    let (tone, title, todo) = NEWS[now];
                     if let Some(c) = self.clients.iter().find(|c| Some(c.player.id) == rider_id) {
-                        c.tell(Notice::told(Tone::Info, "balloon", &line));
+                        c.tell(Notice::new(tone, if now == 0 { "balloon" } else { "ballast" }, title, todo));
                     }
                 }
             }
@@ -300,8 +305,7 @@ impl Server {
     }
 }
 
-/// The instrument box's line: height and climb, and what it has left.
-fn report(height: f64, climb: f64, f: &Flight) -> String {
-    let way = if climb >= 0.0 { "climbing" } else { "sinking" };
-    format!("Balloon {height:.0} m up. It is {way} {:.1} m/s, hydrogen {:.0} kg, ballast {:.0} kg", climb.abs(), f.gas, f.ballast)
+/// Which of `NEWS` holds for a flight.
+fn news(f: &Flight) -> usize {
+    if f.ballast <= 0.0 { 2 } else if f.ballast <= 0.5 * engine::balloon::BALLAST { 1 } else { 0 }
 }
