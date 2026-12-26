@@ -4,8 +4,8 @@ use engine::notice::{Notice, Tone};
 use super::*;
 use engine::vents::{Kind, Phase, Vent, WARN_S};
 
-/// How far from a vent a player on its world is told that it stirs, m.
-const TOLD_M: f64 = 1500.0;
+/// How far past a vent's ring a player is told that it stirs, m: close enough to walk in before it goes. Who comes nearer later is told as they walk in.
+pub(super) const TOLD_M: f64 = 150.0;
 
 impl Server {
     /// Once a second (each tick while time runs fast), on every body that is loaded.
@@ -34,8 +34,12 @@ impl Server {
                         let secs = (e.start - self.world.time).min(WARN_S).max(0.0);
                         for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == b) {
                             let far = v.far((c.phys.pos - self.world.bodies[b].centre).normalize_or_zero(), r);
-                            if far < TOLD_M {
-                                c.tell(warning(&v, ice, far, secs));
+                            if far < v.reach + TOLD_M {
+                                c.tell(warning(&v, ice, far, Some(secs)));
+                                if far < v.reach {
+                                    // (told what matters: not what the area is as well)
+                                    c.vent = Some((b, k));
+                                }
                             }
                         }
                     }
@@ -63,11 +67,22 @@ impl Server {
                 }
             }
         }
-        // whoever comes into an area hears what it is
+        // whoever comes into an area hears what it is, or to leave it if it is about to go
         for c in &mut self.clients {
             let at = self.world.vent_at(c.phys.pos).map(|(b, k, _)| (b, k));
             if let Some((b, k)) = at.filter(|_| at != c.vent && !c.spectator) {
-                let what = match self.world.vents(b)[k].kind {
+                let v = self.world.vents(b)[k];
+                let left = match self.world.vent_now(b, k) {
+                    Some((e, Phase::Stirs)) => Some(Some((e.start - self.world.time).clamp(0.0, WARN_S))),
+                    Some((_, Phase::Erupts(_))) => Some(None),
+                    _ => None,
+                };
+                if let Some(secs) = left {
+                    c.tell(warning(&v, self.world.ice_vents(b), 0.0, secs));
+                    c.vent = at;
+                    continue;
+                }
+                let what = match v.kind {
                     Kind::Lava if self.world.ice_vents(b) => "An ice volcano: slush comes up here at times",
                     Kind::Lava => "Lava comes up here at times",
                     Kind::Sinks => "The crust sinks here at times",
@@ -78,6 +93,36 @@ impl Server {
                 c.tell(Notice::new(Tone::Care, "vent:area", what, "Build outside the ring on the map"));
             }
             c.vent = at;
+        }
+    }
+
+    /// What the home's volcanoes do, once a second, to who can see their plume; one round the planet is safe, and need not know. `stages`: what they came
+    /// to this second (`World::erupt`). Who comes within sight while one erupts hears it then, and who heard it hears that it is over, wherever at home.
+    pub(super) fn tell_volcanoes(&mut self, stages: &[(usize, engine::world::Stage)]) {
+        let b = &self.world.bodies[0];
+        for (k, crater) in b.craters().iter().enumerate() {
+            let open = self.world.water.chambers.get(k).is_some_and(|c| c.1);
+            let stirs = stages.contains(&(k, engine::world::Stage::Stirs));
+            let top = b.centre + b.dir(crater.face as usize, crater.at.0, crater.at.1) * b.radius;
+            for c in &mut self.clients {
+                let home = self.world.frame_at(c.phys.pos) == 0;
+                let sees = home && c.near(top, engine::events::ERUPT_SEEN);
+                let knows = c.volcanoes.contains(&k);
+                let (tone, what) = if open && sees && !knows {
+                    c.volcanoes.push(k);
+                    (Tone::Bad, "A volcano erupts")
+                } else if !open && knows {
+                    c.volcanoes.retain(|o| *o != k);
+                    (Tone::Info, "The volcano is quiet again")
+                } else if stirs && sees {
+                    (Tone::Care, "A volcano is about to erupt")
+                } else {
+                    continue;
+                };
+                if home {
+                    c.tell(Notice::new(tone, "volcano", what, format!("{} of you", engine::meteorites::way(b.centre, c.phys.pos, top))));
+                }
+            }
         }
     }
 
@@ -120,15 +165,20 @@ impl Server {
         self.world.rigid.wake_round(self.world.block_centre(mid), s.radius + 32.0);
         for c in &mut self.clients {
             c.link.send(ToClient::Scars(vec![(b as u16, s)]));
-            if v.kind == Kind::Lava && self.world.frame_at(c.phys.pos) == b && v.far((c.phys.pos - body.centre).normalize_or_zero(), body.radius) < TOLD_M {
+            if v.kind == Kind::Lava && self.world.frame_at(c.phys.pos) == b && v.far((c.phys.pos - body.centre).normalize_or_zero(), body.radius) < v.reach + TOLD_M {
                 c.tell(Notice::new(Tone::Bad, "vent", "The emptied vent falls in", ""));
             }
         }
     }
 }
 
-/// What a player `far` m from vent `v` is told as it stirs, `secs` s ahead.
-fn warning(v: &Vent, ice: bool, far: f64, secs: f64) -> Notice {
+/// `secs` s as a warning says them.
+pub(super) fn left(secs: f64) -> String {
+    if secs < 100.0 { format!("{secs:.0} s") } else { format!("{:.0} minutes", (secs / 60.0).ceil()) }
+}
+
+/// What a player `far` m from vent `v` is told as it stirs, `secs` s ahead; none: it erupts already.
+fn warning(v: &Vent, ice: bool, far: f64, secs: Option<f64>) -> Notice {
     let what = match v.kind {
         Kind::Lava if ice => "An ice volcano erupts",
         Kind::Lava => "A vent erupts",
@@ -137,5 +187,9 @@ fn warning(v: &Vent, ice: bool, far: f64, secs: f64) -> Notice {
         Kind::Cracks(_) => "The ice cracks open",
     };
     let (tone, todo) = if far < v.reach { (Tone::Bad, "Leave its ring on the map now".to_string()) } else { (Tone::Info, format!("{far:.0} m from here. You are safe")) };
-    Notice::new(tone, "vent", if secs < 100.0 { format!("{what} in {secs:.0} s") } else { format!("{what} in {:.0} minutes", (secs / 60.0).ceil()) }, todo)
+    let when = match secs {
+        None => "now".to_string(),
+        Some(s) => format!("in {}", left(s)),
+    };
+    Notice::new(tone, "vent", format!("{what} {when}"), todo)
 }
