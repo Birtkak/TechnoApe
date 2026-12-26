@@ -164,9 +164,25 @@ pub const DEATH: [f32; 3] = [0.93, 0.9, 0.82];
 /// The death mark's colour index: none of COLOURS'.
 pub const DEATH_K: usize = usize::MAX;
 
-/// A waypoint's colour: its place in COLOURS (wrapped), or the death's.
+/// A rare find's mark ([draft], `engine::finds`): its own gold, and its index.
+pub const FIND: [f32; 3] = [1.0, 0.86, 0.25];
+pub const FIND_K: usize = usize::MAX - 1;
+
+/// A waypoint's colour: its place in COLOURS (wrapped), the death's or a find's.
 pub fn colour(k: usize) -> [f32; 3] {
-    if k == DEATH_K { DEATH } else { COLOURS[k % COLOURS.len()] }
+    match k {
+        DEATH_K => DEATH,
+        FIND_K => FIND,
+        k => COLOURS[k % COLOURS.len()],
+    }
+}
+
+/// The mark of the rare find `f`: what it is and how long it still lies there. Seen from its own world.
+pub fn find_mark(w: &engine::world::World, f: &engine::finds::Told) -> Waypoint {
+    let body = f.at.body as usize;
+    let left = if f.left == 0 { "going".into() } else { format!("{} min", f.left.div_ceil(60)) };
+    // (a ring, in ICONS)
+    Waypoint { name: format!("{}, {left}", f.kind.name()), body, rel: w.block_centre(f.at) - w.bodies[body].centre, colour: FIND_K, icon: 3, view: View::Body, hidden: false }
 }
 
 /// The game's marks for this player as the server sent them (needs.md "What death costs"): Death at its last
@@ -370,17 +386,67 @@ pub fn space_line(w: &engine::world::World, p: DVec3) -> Option<String> {
     }
 }
 
+/// What is said where the year brings none.
+pub const NO_SEASON: &str = "Tropics, no seasons";
+
 /// The compass's season (2026-11-28; the one plants, looks and cold go by, `sky::season_told`): early, mid or late in its third of the quarter, in the season's colour (spring
 /// green, summer gold, autumn orange, winter ice); near the equator, where `season_at` gives none, "Tropics".
 pub fn season_tag(up: DVec3, t: f64, year: f64) -> (String, [f32; 3]) {
     let (q, s) = engine::sky::season_at(up, t, year);
     if s <= 0.0 {
-        return ("Tropics, no seasons".into(), [0.55, 0.88, 0.78]);
+        return (NO_SEASON.into(), [0.55, 0.88, 0.78]);
     }
     let (k, through) = engine::sky::season_told(q);
     let part = ["Early", "Mid", "Late"][((through * 3.0) as usize).min(2)];
     let colour = [[0.55, 0.92, 0.45], [1.0, 0.84, 0.35], [0.96, 0.58, 0.26], [0.68, 0.86, 1.0]][k];
     (format!("{part} {}", engine::sky::SEASONS[k]), colour)
+}
+
+/// How long the world, the season and the ground's name stand under or beside the compass once they are new, s.
+pub const NEW_S: f64 = 6.0;
+
+/// What the line under the compass says, and since when: the world and the season for `NEW_S` when they are new, the felt temperature for as
+/// long as it gets through to the body (`Felt`). The rest of the time nothing: F3 has it all.
+#[derive(Default)]
+pub struct Told {
+    world: (String, f64),
+    season: (String, f64),
+    /// (a degree wide, so it does not come and go on the edge)
+    harsh: bool,
+}
+
+/// The felt temperature, what of it a worn suit lets through (`engine::vitals::suit_step`), and the warmth of the clothes under that, C.
+#[derive(Clone, Copy)]
+pub struct Felt {
+    pub air: f64,
+    pub body: f64,
+    pub warmth: f64,
+}
+
+impl Told {
+    /// The line's parts at `now` s of the client's clock, on `world` and `at` in numbers (the setting "Coordinates"), in `season` (None: this
+    /// world has none).
+    pub fn line(&mut self, now: f64, world: &str, at: Option<String>, season: Option<(String, [f32; 3])>, felt: Option<Felt>) -> Vec<(String, [f32; 3])> {
+        let new = |old: &mut (String, f64), is: &str| {
+            if old.0 != is {
+                *old = (is.into(), now);
+            }
+            now - old.1 < NEW_S
+        };
+        let mut line = Vec::new();
+        if new(&mut self.world, world) || at.is_some() {
+            line.push((at.map_or(world.into(), |at| format!("{world}  {at}")), [0.85, 0.9, 0.95]));
+        }
+        let (cold, hot) = engine::vitals::COMFORT;
+        let edge = if self.harsh { 1.0 } else { 0.0 };
+        self.harsh = felt.is_some_and(|f| f.body < cold - f.warmth + edge || f.body > hot - edge);
+        if let Some(f) = felt.filter(|_| self.harsh) {
+            // (whole, so never "-0")
+            line.push((format!("{} °C", f.air.round() as i64), temp_colour(f.air as f32)));
+        }
+        line.extend(season.filter(|s| new(&mut self.season, &s.0)));
+        line
+    }
 }
 
 /// A felt temperature's colour (degrees C; the developer, 2026-11-28): a dark blue at -25 and under, brightening to
@@ -572,6 +638,10 @@ mod tests {
         assert_eq!((colour(m[0].colour), m[0].view), (DEATH, View::Always));
         assert!(COLOURS.iter().all(|c| *c != DEATH), "death has its own colour");
         assert!(game_marks(&w, None).is_empty());
+        // a rare find's mark: what it is and its minutes, from its own world alone
+        let find = |left| find_mark(&w, &engine::finds::Told { kind: engine::finds::Kind::Vein, at: pile, left });
+        assert_eq!((find(1500).name, find(61).name, find(0).name), ("Rich vein, 25 min".into(), "Rich vein, 2 min".into(), "Rich vein, going".into()));
+        assert!(find(9).shown(pile.body as usize, 1e5) && !find(9).shown(pile.body as usize + 1, 1e5) && colour(find(9).colour) == FIND);
     }
 
     /// bugs/2026-12-23_14-04-52: Home is the player's own waypoint, and one hidden or deleted stays so when told again.
@@ -714,6 +784,32 @@ mod tests {
         // hidden it shows nowhere, whatever its view
         assert!(!Waypoint { hidden: true, ..w(View::Always) }.shown(1, 1.0));
         assert_eq!((View::Near(25.0).text(), View::Body.text()), ("within 25 km".to_string(), "on its own body".to_string()));
+    }
+
+    /// The line under the compass says what is new for a few seconds, a temperature only while it gets to the body, and nothing else.
+    #[test]
+    fn the_compass_says_only_what_is_new_or_harms() {
+        let mut t = Told::default();
+        let named = |s: &str| Some((s.to_string(), [1.0; 3]));
+        let bare = |air: f64| Felt { air, body: air, warmth: 0.0 };
+        let mut say = |now: f64, world: &str, at: Option<&str>, season, felt| t.line(now, world, at.map(Into::into), season, Some(felt)).into_iter().map(|p| p.0).collect::<Vec<_>>().join(", ");
+        let (cold, hot) = engine::vitals::COMFORT;
+        let mild = bare((cold + hot) / 2.0);
+        assert_eq!(say(0.0, "Terra", None, named("Mid spring"), mild), "Terra, Mid spring");
+        assert_eq!(say(NEW_S + 1.0, "Terra", None, named("Mid spring"), mild), "");
+        assert_eq!(say(18.0, "Terra", None, named("Mid spring"), bare(cold - 3.0)), "7 °C");
+        assert_eq!(say(19.0, "Terra", None, named("Mid spring"), bare(-0.3)), "0 °C");
+        assert_eq!(say(20.0, "Terra", None, named("Mid spring"), bare(cold + 0.8)), "11 °C", "not off and on at the edge");
+        assert_eq!(say(21.0, "Terra", None, named("Mid spring"), bare(cold + 1.5)), "");
+        assert_eq!(say(22.0, "Terra", None, named("Mid spring"), bare(cold + 0.8)), "");
+        assert_eq!(say(23.0, "Terra", None, named("Mid spring"), bare(hot + 5.0)), "35 °C");
+        // dressed for it, and in a suit that keeps it out
+        assert_eq!(say(24.0, "Terra", None, named("Mid spring"), Felt { air: 0.0, body: 0.0, warmth: 12.0 }), "");
+        assert_eq!(say(40.0, "Terra", None, named(NO_SEASON), mild), NO_SEASON, "a farmer's news");
+        assert_eq!(say(60.0, "Mars", None, None, Felt { air: -60.0, body: 15.0, warmth: 0.0 }), "Mars");
+        assert_eq!(say(61.0, "Mars", None, None, bare(-60.0)), "Mars, -60 °C");
+        // the numbers for who wants them stay
+        assert_eq!(say(90.0, "Mars", Some("1 N 2 E"), None, mild), "Mars  1 N 2 E");
     }
 
     /// The bar says "Over" its world from the end of the air on, over a body with air and one without, and nothing of the kind on the ground.

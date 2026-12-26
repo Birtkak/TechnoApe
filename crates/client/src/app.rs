@@ -326,6 +326,8 @@ pub(crate) struct App {
     /// Meteorites on their way (ADR 0230): when told, the cell each strikes, direction, speed (m/s), seconds to go,
     /// glow (a lasting effect casting light), size in m, and the rings on the ground where it will land (`strikes`).
     pub(crate) meteors: Vec<Meteor>,
+    /// What the line under the compass has said, and when (`nav::Told`).
+    pub(crate) told: crate::nav::Told,
     /// Compass ground label: column (body, face, i, j), its name (`nav::ground_name`), shown-since time (fade).
     pub(crate) ground_label: ((usize, u8, i32, i32), Option<&'static str>, Instant),
     /// The looks drawn in slots, kept (`look_of`).
@@ -410,6 +412,8 @@ pub(crate) struct App {
     pub(crate) favs_file: Option<String>,
     /// The recipes pinned to the screen (`pins`).
     pub(crate) pins: crate::pins::Pins,
+    /// The pack's locked places (`locks`).
+    pub(crate) locks: crate::locks::Locks,
     /// The favourites file's lines that name no item (an item renamed, or from a newer game), written back as read.
     pub(crate) favs_unknown: Vec<String>,
     /// The item list's search field has the keys (JEI's: a click on it; a click elsewhere, Enter or Esc let go).
@@ -566,8 +570,10 @@ pub(crate) struct App {
     pub(crate) waypoint_file: Option<String>,
     /// Where the server last said home is: its waypoint, once made, is the player's to hide or delete (`nav::home_moved`).
     pub(crate) home: Option<(usize, glam::DVec3)>,
-    /// The game's own mark for this player (Death), as the server last sent it (`nav::game_marks`).
+    /// The game's own marks for this player (Death, a rare find), as the server last sent it (`nav::game_marks`).
     pub(crate) marks: Vec<nav::Waypoint>,
+    /// The rare find that lies somewhere, as told last; its mark is one of `marks`.
+    pub(crate) find: Option<engine::finds::Told>,
     /// The players' pings (pings.rs), whether the key was pressed since the last frame, and whether another's was explained.
     pub(crate) pings: Vec<crate::pings::Ping>,
     pub(crate) ping_due: bool,

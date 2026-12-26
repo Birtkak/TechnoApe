@@ -1,0 +1,46 @@
+# Rare finds (the developer, 2026-12-26: "trips worth taking"; crates/engine/src/finds.rs, crates/server/src/finds.rs): now and then something worth a
+# walk turns up near a player, is told in a card and marked on the map, and is gone again after a while. One at a time in the whole world. Every number is a
+# taste default, the developer may change it.
+#
+# Minutes of play, counted only while somebody who can use one stands on a world: `first` before the first, `apart` the least and the most between the end
+# of one and the next. `lasts`: how long one stays; it never goes while a player is within `near_m` of it.
+first = 10.0
+apart = [22.0, 38.0]
+lasts = 25.0
+near_m = 48.0
+# How far off it lies, the least and the most, m (on a small moon at most a third of the way to its far side).
+far_m = [450.0, 1200.0]
+# It comes to who knows this page of the journal: the first pick that takes what it holds.
+after = "copper-tools"
+
+# What a slide lays bare at home: the ore of the row, once its page of the journal is known. The newest `newest` rows known are drawn from. On another world
+# it is an ore that world has.
+newest = 3
+
+[[vein]]
+ore = "malachite"
+after = "copper-tools"
+
+[[vein]]
+ore = "cassiterite"
+after = "copper-tools"
+
+[[vein]]
+ore = "hematite"
+after = "tin"
+
+[[vein]]
+ore = "gold quartz"
+after = "iron-tools"
+
+[[vein]]
+ore = "bauxite"
+after = "aluminium"
+
+[[vein]]
+ore = "fluorite"
+after = "aluminium"
+
+[[vein]]
+ore = "pitchblende"
+after = "uranium"

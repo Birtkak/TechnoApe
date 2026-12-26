@@ -1142,7 +1142,7 @@ The developer: the screen with the sides of your balloon or spacecraft "is super
 - **Airships have it too**, on the ground at the wheel. They get no balance: their weight hangs under the bag wherever it is.
 - No arrows under main engines or side thrusters: the picture shows them.
 
-### Before lift-off only what is wrong is written ([draft], 2026-12-26)
+### Before lift-off only what is wrong is written (ADR 0730, 2026-12-26)
 The developer, of the screen at the helm with the picture above: "Better but still a lot of text and clutter". So:
 - **The list** (`client::liftoff`) is one word, READY or NOT READY, the key that lifts off, and under it only what is not all right, what keeps the ship down first. The server
   still sends every line; the client leaves out the fine ones.

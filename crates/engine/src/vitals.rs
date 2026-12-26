@@ -291,7 +291,7 @@ impl Unwell {
             *was = now;
         };
         let hunger = low(self.hunger, s.hunger, [SPRINT_FLOOR, 0.0], 1.0);
-        step(&mut self.hunger, hunger, "hunger", [("You are hungry", "Eat something: until then you cannot sprint"), ("You are starving", "Eat now, or you die")]);
+        step(&mut self.hunger, hunger, "hunger", [("You are hungry", "Right click with food in hand. Until then you cannot sprint"), ("You are starving", "Right click with food in hand now, or you die")]);
         let cold = low(self.cold, s.core, [COLD_TOLD, HYPO], 0.5);
         // (on another world: a fire goes out there, and clothes don't do)
         let says = if s.fireless {

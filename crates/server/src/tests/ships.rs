@@ -504,6 +504,10 @@ fn a_fast_crash_breaks_the_ship_and_loses_nothing() {
         let iron = engine::items::ITEMS.named("iron ingot").unwrap();
         let chest = (0..b.cells.len()).find(|k| b.cells[*k] != AIR).map(|k| IVec3::new(k as i32 % b.dims.x, k as i32 / b.dims.x % b.dims.y, k as i32 / (b.dims.x * b.dims.y))).unwrap();
         s.ships[0].chests.push((chest, vec![Some(engine::items::Stack::new(iron, 40))]));
+        // (and something that lay on its floor)
+        let copper = engine::items::ITEMS.named("copper ingot").unwrap();
+        let floor = s.world.rigid.get(id).unwrap().to_world((s.ships[0].helm - IVec3::X).as_dvec3() + 0.5);
+        s.let_go(floor, DVec3::ZERO, vec![engine::items::Stack::new(copper, 7)], (9, u64::MAX), 0);
         drain(l);
         let mut slow = 0.0f64;
         for _ in 0..1200 {
@@ -527,6 +531,8 @@ fn a_fast_crash_breaks_the_ship_and_loses_nothing() {
         let drawn = |m: &u16| engine::ship::let_down(*m) != *m;
         assert!(!s.world.edits.iter().flat_map(|e| e.1.values()).any(drawn) && !s.world.rigid.list.iter().flat_map(|b| &b.cells).any(drawn), "its legs lie there let down");
         assert!(s.world.rigid.loose().iter().any(|x| x.1.stack.item == iron && x.1.stack.n == 40), "its cargo lies there");
+        let lies = s.world.rigid.list.iter().find(|b| b.loose.is_some_and(|x| x.stack.item == copper)).expect("what lay loose in it is not lost").pos;
+        assert!(lies.distance(under) < 25.0 && !BLOCKS.solid(s.world.block(s.world.block_at(lies))), "{speed} m/s: {} m from the wreck", lies.distance(under));
         assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].seat.is_none());
         assert!(!phys::blocked(&s.world, s.clients[0].phys.pos), "its pilot stands free");
     }
@@ -566,6 +572,38 @@ fn a_big_wreck_costs() {
     all.sort_by(f64::total_cmp);
     println!("{n} blocks: slowest ticks {:.0?} ms, {slow} over 25 ms, {left} pieces still moving", &all[all.len() - 5..]);
     assert!(s.ships.is_empty());
+}
+
+/// What was dropped in a ship before it lifts off lies on its floor in the air, and in its cabin where it stands again.
+#[test]
+fn what_lies_in_a_ship_is_in_it_still_where_it_lands() {
+    let (mut s, l) = server_with(1);
+    let helm = built(&mut s);
+    let iron = engine::items::ITEMS.named("iron ingot").unwrap();
+    let cell = Block { pos: helm.pos - IVec3::X, ..helm };
+    s.lay(cell, vec![engine::items::Stack::new(iron, 9)], (9, u64::MAX));
+    run(&mut s, 1.0);
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
+    s.ships[0].launch = Default::default();
+    let lies = |s: &Server| s.world.rigid.list.iter().find(|b| b.loose.is_some_and(|x| x.stack.item == iron)).map(|b| b.pos);
+    let from = s.world.rigid.get(s.ships[0].body).unwrap().to_local(lies(&s).unwrap());
+    l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 6.0);
+    let up = s.world.rigid.get(s.ships[0].body).unwrap().to_local(lies(&s).unwrap());
+    assert!(up.distance(from) < 0.5 && s.world.altitude(lies(&s).unwrap()) > 10.0, "{from} then {up}, {} m up", s.world.altitude(lies(&s).unwrap()));
+    s.clients[0].vitals.dead = Some("a test".into());
+    let mut t = 0;
+    while !s.ships.is_empty() && t < 180 {
+        run(&mut s, 1.0);
+        t += 1;
+    }
+    run(&mut s, 3.0);
+    let (at, seat) = (lies(&s).unwrap(), s.clients[0].phys.pos);
+    let under = s.world.block(s.world.block_at(at - phys::up(&s.world, at) * 0.5));
+    assert!(s.ships.is_empty() && at.distance(seat) < 5.0, "landed after {t} s: {} m off", at.distance(seat));
+    assert!(BLOCKS.get(under).is_some_and(|d| d.name.contains("hull")), "on the cabin's floor: {:?}", BLOCKS.get(under).map(|d| &d.name));
 }
 
 /// The review of 2026-12-22: a ship too wide is refused, not a crash; one who leaves the server in flight comes back aboard; a battery keeps
@@ -2289,6 +2327,39 @@ fn a_flight_and_a_crash_are_staged() {
         assert_eq!((h.path.unwrap().stays(), h.steer.is_some()), (["orbit", "burn", "auto"].contains(&what), ["hand", "burn"].contains(&what)), "{what}: {h:?}");
         assert!(h.climb.abs() < 60.0 || what == "fall" || what == "hand", "{what}: {h:?}");
     }
+}
+
+/// `/stage dock` leaves the last way to a station: it docks in half a minute and fills its tanks there.
+#[test]
+fn a_docking_is_staged() {
+    let (mut s, l) = server_with(1);
+    let l = &l[0];
+    s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+    let (_, air) = on_land(&s);
+    s.clients[0].phys.pos = s.world.block_centre(air);
+    l.send(ToServer::Chat("/playmode creative".into()));
+    run(&mut s, 0.2);
+    l.send(ToServer::Chat("/stage dock".into()));
+    run(&mut s, 0.3);
+    assert!(s.ships.len() == 1 && s.port().is_some(), "{:?}", chat(l));
+    // (in survival it is filled from the station's)
+    s.clients[0].creative = false;
+    let had = s.space.kept.fuel["chemical"];
+    let mut t = 0.0;
+    while s.ships[0].dock == Dock::Away && t < 90.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+    }
+    let fuel = s.ships[0].flight.fuel;
+    run(&mut s, 5.0);
+    println!("docked after {t} s: {:?}", chat(l));
+    assert!((5.0..60.0).contains(&t) && s.ships[0].flight.fuel > fuel && s.space.kept.fuel["chemical"] < had, "{t} s, {fuel} kg");
+    // a second one finds the door taken
+    s.clients[0].creative = true;
+    l.send(ToServer::Touch { id: s.ships[0].body, at: s.ships[0].helm.to_array() });
+    run(&mut s, 0.5);
+    s.clients[0].phys.pos = s.world.block_centre(air);
+    assert!(s.stage(0, "dock", None, &mut Vec::new()).starts_with("a ship has the station") && s.ships.len() == 1);
 }
 
 /// Who gets up from a cockpit open to space finds the ship beside them (playtest film, 2026-12-24): it drifts with its engines off as they do, on an orbit or
