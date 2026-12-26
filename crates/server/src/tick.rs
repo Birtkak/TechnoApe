@@ -44,6 +44,18 @@ fn solar(on: bool, ship: bool, secs: u32) -> Notice {
 }
 
 impl Server {
+    /// The sleep is over: everybody on a bed gets up beside it, as with the jump key (one walled in stays lying, and one who asked for more hours
+    /// meanwhile).
+    fn get_up(&mut self) {
+        for c in self.clients.iter_mut().filter(|c| !self.sleep_vote.iter().any(|v| v.2 && v.0 == c.player.id)) {
+            let Some(s) = c.seat.filter(|s| BLOCKS.get(self.world.block(self.world.block_at(s.0))).is_some_and(|d| d.lie)) else { continue };
+            if phys::sit(&self.world, &mut c.phys, s, &Input { down: true, ..Default::default() }) {
+                c.seat = None;
+                c.player.pos = c.phys.pos.to_array();
+            }
+        }
+    }
+
     /// Player i's radiation dose rate now, mSv a second (`radiation::rate`; 0 while creative, spectator or dead).
     pub fn dose_rate(&self, i: usize) -> f64 {
         self.clients.get(i).map_or(0.0, |c| c.rad_rate)
@@ -68,6 +80,7 @@ impl Server {
             } else if left == 0 {
                 (self.sleeping, self.warp) = (None, back);
                 self.say(format!("slept {h} hours"));
+                self.get_up();
             } else {
                 self.warp = self.warp.min(left);
             }

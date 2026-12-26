@@ -403,6 +403,7 @@ fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
     links[1].send(ToServer::Chat("/sleep 8".into()));
     s.tick();
     assert!(said(&links[1], "lie on a bed"), "off a bed");
+    let stood = s.clients[0].phys.pos;
     links[0].send(ToServer::Use(bed));
     s.tick();
     assert!(s.clients[0].seat.is_some() && s.clients[0].marks.home == Some(bed), "lying on it, and it wakes there");
@@ -424,6 +425,10 @@ fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
     // (landed on the hour, then the wait's last real second or so at 1x)
     assert!((0.0..2.0).contains(&(slept - hours)) && s.warp == 1, "eight hours on, the warp back: {slept} s, {}x", s.warp);
     assert!(said(&links[2], "slept 8 hours"));
+    assert!(s.clients[0].seat.is_none(), "the hours over, it is up");
+    assert!(s.clients[0].phys.pos.distance(stood) < 0.2, "where it stood before it lay down");
+    links[0].send(ToServer::Use(bed));
+    s.tick();
     links[2].send(ToServer::Chat("/sleep yes".into()));
     s.tick();
     assert!(said(&links[2], "no sleep to vote on"), "the vote is over");
