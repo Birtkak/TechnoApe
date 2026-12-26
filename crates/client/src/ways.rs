@@ -167,6 +167,9 @@ fn advice(h: &Helm, [map, jump, out, turn, use_]: [&str; 5]) -> (String, [f32; 4
     // (the computer lands it: "land now" is no help, and engines that stay off on the way down want their why)
     if h.landing && h.bag.is_none() && h.pad == Pad::Off {
         let falls = h.climb < -FAST && h.burn < OFF;
+        if falls && h.fuel <= 0.0 {
+            return ("Tanks empty: it cannot brake".into(), RED);
+        }
         return (if falls { "It brakes late, to save fuel".into() } else { format!("{map}: pick a world   {out}: get out") }, GREY);
     }
     // (while it can still be done)
@@ -459,6 +462,7 @@ pub(crate) mod tests {
         let lands = Helm { landing: true, last: true, fuel: 10.0, climb: -90.0, burn: 60, ..helm() };
         assert_eq!(say(lands), "M: pick a world   Shift: get out");
         assert_eq!(say(Helm { burn: 1, ..lands }), "It brakes late, to save fuel");
+        assert_eq!(say(Helm { burn: 0, fuel: 0.0, ..lands }), "Tanks empty: it cannot brake");
         assert_eq!(say(Helm { fuel: 10.0, pad: Pad::Stands, ..helm() }), "Low fuel: fill up");
         assert_eq!(say(Helm { to: Some(1), eta: 90.0, fuel: 10.0, ..helm() }), "M: landing   Shift: get up");
         assert_eq!(say(Helm { to: Some(STATION), eta: 90.0, ..helm() }), "Shift: get up");
