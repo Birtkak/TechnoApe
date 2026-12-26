@@ -126,7 +126,7 @@ things = [["sulfuric acid", 32], ["alumina", 128], ["cryolite", 16], ["quartz", 
 
 [[start.chest]]
 label = "Building"
-things = [["mining drill", 2], ["bus casing", 128], ["busway", 64], ["thick cable", 64], ["conveyor", 128], ["chute", 32], ["funnel", 32], ["sorter", 16], ["chest", 16], ["floodlight", 8], ["diesel generator", 3], ["battery rack", 2], ["cooling tower interface", 1], ["tower slat", 26], ["electric pump", 1], ["lagged pipe", 32]]
+things = [["mining drill", 2], ["bus casing", 128], ["busway", 64], ["thick cable", 64], ["conveyor", 128], ["belt tunnel", 8], ["chute", 32], ["funnel", 32], ["sorter", 16], ["chest", 16], ["floodlight", 8], ["diesel generator", 3], ["battery rack", 2], ["cooling tower interface", 1], ["tower slat", 26], ["electric pump", 1], ["lagged pipe", 32]]
 
 [[start]]
 name = "space"
@@ -173,7 +173,7 @@ things = [["sulfuric acid", 32], ["alumina", 64], ["cryolite", 16], ["quartz", 6
 
 [[start.chest]]
 label = "Building"
-things = [["mining drill", 2], ["busway", 64], ["thick cable", 64], ["conveyor", 128], ["chute", 32], ["funnel", 32], ["sorter", 16], ["chest", 16], ["floodlight", 8], ["battery rack", 2], ["cooling tower interface", 1], ["tower slat", 26], ["electric pump", 1], ["lagged pipe", 32]]
+things = [["mining drill", 2], ["busway", 64], ["thick cable", 64], ["conveyor", 128], ["belt tunnel", 8], ["chute", 32], ["funnel", 32], ["sorter", 16], ["chest", 16], ["floodlight", 8], ["battery rack", 2], ["cooling tower interface", 1], ["tower slat", 26], ["electric pump", 1], ["lagged pipe", 32]]
 
 [[start]]
 name = "ship"

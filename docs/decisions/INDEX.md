@@ -711,3 +711,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0700 | A factory on every world, brought together for fusion | [items-and-crafting.md](items-and-crafting.md) - A factory on every world, brought together for fusion | in force |
 | 0701 | A hammer prospects, and the flint pick before there is one | [rock-minerals-and-ore.md](rock-minerals-and-ore.md) - A hammer prospects, and the flint pick before there is one | in force |
 | draft | The Factory view's lists scroll, and a click on an item shows it over 10 minutes, 1 hour and 10 hours and all that was ever made; saved by name (`output`) | [player-and-feel.md](player-and-feel.md) - An item over time, behind a click in the Factory view | in force |
+| draft | A belt tunnel under up to 7 blocks: one item, its second one is the way out; what is under the ground lies in the way in's lanes | [items-and-crafting.md](items-and-crafting.md) - A belt tunnel, so that lines cross | in force |

@@ -11276,3 +11276,32 @@ sound = "metal"
 colour = [0.32, 0.33, 0.35]
 colour2 = [0.72, 0.47, 0.11]
 pattern = "planks"
+# The belt tunnel ([draft]; crates/engine/src/belt.rs `other_end`): a belt's way under up to seven blocks and out again. One thing, two blocks: put down, it is
+# the way in, or the way out of one that still lacks it (`belt::lay_tunnel`).
+[[block]]
+id = 439
+name = "belt tunnel"
+model = "belt tunnel"
+tip = ["Takes a belt under up to 7 blocks", "Set one down, then the next further on: that is the way out"]
+turns = [440, 441, 442]
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "metal"
+colour = [0.32, 0.33, 0.35]
+colour2 = [0.72, 0.47, 0.11]
+pattern = "planks"
+
+[[block]]
+id = 443
+name = "belt tunnel out"
+model = "belt tunnel out"
+turns = [444, 445, 446]
+drops = "belt tunnel"
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "metal"
+colour = [0.32, 0.33, 0.35]
+colour2 = [0.72, 0.47, 0.11]
+pattern = "planks"

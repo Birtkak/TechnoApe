@@ -3865,8 +3865,17 @@ heat = 1085
 seconds = 30
 machine = "induction furnace"
 
-# Duralumin: 6 % copper (AA 2219, the alloy real propellant tanks are welded of).
+# Solder too ([draft], 2026-12-26): every circuit takes it, and a crucible by hand was all that made it.
+[[melt]]
+name = "solder by the batch"
+in = ["lead ingot", 16]
+with = ["tin ingot", 16]
+out = ["solder", 32]
+heat = 327
+seconds = 20
+machine = "induction furnace"
 
+# Duralumin: 6 % copper (AA 2219, the alloy real propellant tanks are welded of).
 [[melt]]
 name = "duralumin"
 in = ["aluminium ingot", 30]
@@ -5634,3 +5643,9 @@ name = "fast conveyor"
 grid = ["CRC", "SMS", "CRC"]
 key = { C = "conveyor", R = "rubber", S = "steel plate", M = "electric motor" }
 out = ["fast conveyor", 4]
+# The belt tunnel ([draft]): a pair, its belts and its iron sides.
+[[recipe]]
+name = "belt tunnel"
+grid = ["C C", "PPP"]
+key = { C = "conveyor", P = "iron plate" }
+out = ["belt tunnel", 2]

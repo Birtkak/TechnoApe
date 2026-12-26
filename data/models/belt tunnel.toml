@@ -1,0 +1,39 @@
+# belt tunnel (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# the way into a belt tunnel: iron sides, a rubber belt that goes down into the dark under a striped lid
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.5, 0.0, 0.3]
+size = [27, 2, 31]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [0.0, 0.013, 0.0]
+size = [3, 32, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [29.0, 0.013, 0.0]
+size = [3, 32, 32]
+uv = [70, 0]
+
+[[part.boxes]]
+at = [3.0, 2.0, 17.0]
+size = [26, 24, 15]
+uv = [140, 0]
+
+[[part.boxes]]
+at = [2.6, 25.8, 14.013]
+size = [27, 6, 18]
+uv = [0, 97]
+
+[[part.boxes]]
+at = [3.2, 18.9, -3.2]
+size = [25, 3, 27]
+turn = [43.5, 0.0, 0.0]
+uv = [116, 64]

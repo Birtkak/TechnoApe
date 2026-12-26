@@ -2019,7 +2019,7 @@ is wired at one place. Replaces 0402's belts turned by a shaft line.
 - The model: a deep riveted casing to the floor, a motor's and a breaker's case at the sides and one cable end to end.
 An existing world's shaft-driven belts stand until a cable or a dynamo reaches them.
 Alternatives rejected: a motor block a line needs (one more thing to place, what the developer asked to be rid of); belts that draw only
-when loaded (a line's draw would jump about). Open: belts up a slope, underground belts.
+when loaded (a line's draw would jump about). Open: belts up a slope (underground belts: the belt tunnel, draft, 2026-12-26).
 
 ### A funnel joins a chest and a belt (ADR 0613, 2026-12-23)
 The developer's call: a chest beside a belt must not empty itself; some hopper or funnel pulls things out or puts them in. All else here is
@@ -2054,7 +2054,7 @@ conveyor's load of 8 every 2 seconds (0402) and the sorter's look at bodies that
 - Clients step the same code and are told only what is put on, taken off or let past, and all within 80 m every two seconds.
   Saves keep the items by cell (a tail of its own; older saves load, their stacks still loose).
 Alternatives rejected: one list a run (`networks.md`: cheaper for a full line, but every edit splits or joins lists); a shaft of bigger
-stacks (more items a body, still bodies). Open: belts up a slope, underground belts (faster belts: the fast conveyor, draft, 2026-12-24).
+stacks (more items a body, still bodies). Open: belts up a slope (underground belts: the belt tunnel, draft, 2026-12-26; faster belts: the fast conveyor, draft, 2026-12-24).
 
 ### Assemblers are slow and big parts dear (ADR 0692, 2026-12-25)
 The developer, asked whether assemblers should be much slower and big parts cost more: yes to both. One industrial assembler made 69 carrier
@@ -3182,7 +3182,20 @@ Not the developer's call but Claude's, to be judged: the sweep that upgrades had
 - An item moves up to 0.2 m a tick there, near the gap between two items, so ends and gates act a tick ahead and a loader sets its item
   close behind the last one; else a fast belt brings 20 a second, not 32.
 Alternatives rejected: a faster conveyor for all (nothing to work towards); a fast sorter and funnel of their own (12 ids, one more thing to
-swap). Open: belts up a slope, underground belts.
+swap). Open: belts up a slope (underground belts: the belt tunnel, draft, 2026-12-26).
+
+### A belt tunnel, so that lines cross ([draft], 2026-12-26)
+Not the developer's call but Claude's, to be judged. Two lines could not cross, nor one go under a wall, a pipe or a machine: a big factory's belts went a long way round.
+- **One thing, two ends.** `belt tunnel` goes down as a way in along the look; the next one set within reach of a way in that still lacks its way out is that way out, whichever
+  way one looks. Two block ids of four turns (439 to 446); both give the one item back.
+- **Seven blocks between the ends at most** (`belt::REACH` 8; taste default), in a line, at one level, whatever stands between. A pair takes only the nearest: two tunnels in a line don't mix.
+- **What is under the ground lies in the way in's own lanes**, which are as long as the tunnel: order, spacing, pace and room are those of as many belts in the open. So nothing is hidden from
+  a save, a dug up end (its things wait for another, or fall out with the way in), or the hand that empties a belt. An item's told place holds whole cells for it; the save's layout is as it was.
+- The ends touch for power (a span of no metres), so a line needs no second cable. 10 W an end, as a conveyor's, and the pace of the belt that feeds it, so no fast tunnel is needed.
+- An end with no other end says so when looked at (`Why::NoEnd`), with what to do.
+- Planned as a ghost it pairs with ghosts too, and a drawn row of it is a pair, as far apart as it was drawn (seven blocks between at most).
+- It takes from behind alone: a belt from the side stops at it, and no funnel works through its lid.
+Alternatives rejected: a bridge over the line (it blocks the way of who walks there, and a machine is higher than it); a ladder of tunnels by reach (ids, one more thing to swap).
 
 ### Blueprints: copy, books, ghosts of any block, upgrades (ADR 0678, 2026-12-24)
 - The developer, 2026-12-24: "a super nice robust blueprint system like factorio so it's actually useable"; "add the blueprint book"; a

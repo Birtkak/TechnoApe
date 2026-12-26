@@ -2249,3 +2249,7 @@ data/models/indigenti blue.toml
 data/models/indigenti blue.png
 data/models/indigenti grey.toml
 data/models/indigenti grey.png
+data/models/belt tunnel.toml
+data/models/belt tunnel.png
+data/models/belt tunnel out.toml
+data/models/belt tunnel out.png

@@ -666,6 +666,40 @@ def funnel(fills):
     return draw
 
 
+def tunnel(out):
+    """An end of a belt tunnel; its belt runs to +z: down from the front edge into the dark under a lid, or up out of it."""
+    z = lambda a, long: 32 - a - long if out else a
+
+    def rubber(f):
+        for y in range(2, f.h, 5):
+            f.rect(1, y, f.w - 2, 1, "acid rich", 3)
+
+    def plate(f):  # (flat, as the conveyor's casing beside it)
+        f.rect(0, 0, f.w, f.h, "boiler casing", 1)
+        f.frame("boiler casing", 2, 2, False)
+        f.rect(0, f.h - 3, f.w, 3, DARK, 1)
+        for x in (4, f.w - 6):
+            for y in (4, f.h - 9):
+                f.rect(x, y, 2, 2, "bronze rich", 4)
+
+    def lid(f):
+        f.rect(0, 0, f.w, f.h, DARK, 3)
+        f.frame("boiler casing", 2, 1, False)
+        mid = f.w // 2
+        for q in range(5):  # (the top's rows run from -z, and the arrow points where the belt goes)
+            f.rect(mid - 1 - q, f.h - 5 - q, 2, 2, "acid rich", 5)
+            f.rect(mid - 1 + q, f.h - 5 - q, 2, 2, "acid rich", 5)
+
+    def draw(k):
+        k.box((2.5, 0, 0.3), (27, 2, 31), IRON, 2, 0.04)
+        for x in (0, 29):
+            k.box((x, 0, z(0, 32)), (3, 32, 32), "boiler casing", 2, left=plate, right=plate)
+        k.box((3, 2, z(17, 15)), (26, 24, 15), "coal lump rich", 0)
+        k.box((2.6, 25.8, z(14, 18)), (27, 6, 18), "boiler casing", 1, top=lid, **{"back" if out else "front": lambda f: f.stripes(0, 0, f.w, f.h)})
+        k.box((3.2, 18.9, z(-3.2, 27)), (25, 3, 27), "chip rich", 1, turn=[-43.5 if out else 43.5, 0.0, 0.0], top=rubber)
+    return draw
+
+
 def track(stop):
     """A rail that runs by wire: a cart goes to +z, where the arrows point."""
     def arrow(f):
@@ -1674,6 +1708,8 @@ MODELS = {
     "automatic switch off": ("the same with its red lit", auto(False)),
     "funnel": ("a copper throat on plank sides, wide at the chest and narrow over the belt, yellow arrows from the chest", funnel(False)),
     "funnel in": ("the same the other way: its wide mouth to the belt, its neck in the chest", funnel(True)),
+    "belt tunnel": ("the way into a belt tunnel: iron sides, a rubber belt that goes down into the dark under a striped lid", tunnel(False)),
+    "belt tunnel out": ("the way out of a belt tunnel: the belt comes up from under its striped lid", tunnel(True)),
     "electric rail": ("steel rails on iron sleepers, three copper coils between them", track(False)),
     "station rail": ("the same with a dark plate of yellow arrows and a lamp post on each side", track(True)),
     "diesel generator": ("a yellow set on skids: an iron engine with four heads, a grille, an exhaust, a red tank", diesel),
