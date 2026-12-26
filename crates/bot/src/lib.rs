@@ -552,7 +552,7 @@ impl Bot {
                 // bots stand clear of bodies for now (ADR 0226)
                 Recv::Msg(ToClient::Rigid { .. }) => {}
                 // a chest's window (lane C): `take`/`put` reach its slots by its cell, as a furnace's
-                Recv::Msg(ToClient::Chest { .. }) => {}
+                Recv::Msg(ToClient::Chest { .. } | ToClient::Doing { .. }) => {}
                 // furnaces' glow (ADR 0276): nothing a bot sees
                 Recv::Msg(ToClient::Heats(_)) => {}
                 // other players' dev tool beams (ADR 0361): nothing a bot sees
