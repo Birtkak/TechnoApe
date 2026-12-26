@@ -2557,6 +2557,7 @@ impl App {
             }
             None if self.dead.is_some() => {
                 self.dead = None;
+                self.pickups = Default::default();
                 if self.menu == Some(Menu::Dead) {
                     self.set_menu(None);
                 }

@@ -37,7 +37,6 @@ pub(crate) fn gains(was: &[Option<Stack>], now: &[Option<Stack>]) -> std::collec
     n.into_iter().filter(|v| v.1 > 0).map(|(i, n)| (i, n as u32)).collect()
 }
 
-
 /// The items one may have of block `m`, the likest first: what it was built of, itself, what it drops.
 fn had_as(m: u16) -> [u16; 3] {
     [engine::robots::made_of(engine::robots::planned(m)), m, BLOCKS.get(m).and_then(|d| d.drops).unwrap_or(m)]
@@ -2937,6 +2936,7 @@ impl App {
             // the output: one made, with shift as many as the cells hold (the server makes them and sends the slots)
             if inside(l.out, p) && self.furnace.is_none() {
                 if let Some(r) = RECIPES.matched(&self.inv, self.bench.is_some()).filter(|_| self.lifted.is_none()) {
+                    self.window_moved = true;
                     self.link.send(ToServer::Craft { recipe: r.name.clone(), n: if shift { u16::MAX } else { 1 } });
                     self.audio.play("ui.tick", None, 1.0, 1.0, false);
                 }
@@ -4146,6 +4146,7 @@ impl App {
             }
             9 if c.ed.shape.count() > 0 => {
                 let shape = c.ed.shape;
+                self.window_moved = true;
                 self.link.send(ToServer::Cut { shape });
             }
             _ => return true,

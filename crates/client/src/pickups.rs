@@ -68,9 +68,9 @@ impl Pickups {
 }
 
 impl App {
-    /// The lines on the screen, but at a helm, whose dials stand there.
+    /// The lines on the screen, but at a helm, whose dials stand there, and through a camera drone.
     pub(crate) fn pickups_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
-        if self.helm.is_none() && self.dead.is_none() && self.settings.on(crate::settings::S::Pickups) {
+        if self.helm.is_none() && self.dead.is_none() && !self.spectator && self.drone.is_none() && self.settings.on(crate::settings::S::Pickups) {
             self.pickups.draw(p, Instant::now(), &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
         }
     }

@@ -211,7 +211,11 @@ impl App {
                 Recv::Msg(ToClient::Burns(v)) => self.burns.extend(v.into_iter().map(|(id, b)| (id, b.min(8) as f32 / 8.0))),
                 Recv::Msg(ToClient::LiftOff(t)) => self.told_liftoff(t),
                 Recv::Msg(ToClient::Danger(d)) => self.endangered(d),
-                Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying, self.hammer) = (on, on || self.flying && self.creative, self.hammer && !on),
+                Recv::Msg(ToClient::Spectator(on)) => {
+                    (self.spectator, self.flying, self.hammer) = (on, on || self.flying && self.creative, self.hammer && !on);
+                    // (a watched player's hands stood in the slots, `pov`: none of the real ones is picked up)
+                    self.inv_told = false;
+                }
                 Recv::Msg(ToClient::Inventory { creative, mut slots, water }) => {
                     (self.creative, self.bucket_water) = (creative, water);
                     self.hammer &= creative;
@@ -227,13 +231,17 @@ impl App {
                         // what came in off the ground is heard, in three sizes (bugs/2026-12-12_09-25-39); not what a
                         // window's moves and crafts bring, nor the first slots told
                         let told = std::mem::replace(&mut self.inv_told, true);
-                        let came = if self.menu.is_some() || self.creative || !told { Default::default() } else { crate::inventory::gains(&self.inv, &slots) };
+                        let window = std::mem::take(&mut self.window_moved);
+                        let came = if window || self.menu.is_some() || self.creative || !told { Default::default() } else { crate::inventory::gains(&self.inv, &slots) };
+                        // (another body's pack, or creative's: what stood there is of the one before)
+                        if !told || self.creative {
+                            self.pickups = Default::default();
+                        }
                         if !came.is_empty() {
                             self.pickups.told(&came, &slots, Instant::now());
                             self.audio.play(crate::inventory::pickup_sound(came.values().sum()), None, 1.0, 1.0, true);
                         }
                         // (a slot used up in the world is filled from the pack; what a window moves stays as put)
-                        let window = std::mem::take(&mut self.window_moved);
                         let refill = if told && !window && self.menu.is_none() && !self.creative && self.avatar.is_none() && self.settings.on(crate::settings::S::Refill) { crate::inventory::refills(&self.inv, &slots) } else { Vec::new() };
                         // (not of a stack a window moves: a worn one put where a new one lay)
                         let worn = if told && !window && !self.creative { crate::inventory::wearing(&self.inv, &slots) } else { None };

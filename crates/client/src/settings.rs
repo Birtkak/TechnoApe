@@ -132,9 +132,10 @@ settings! {
     Minimap "minimap" "Minimap" Kind::Choice(OFF_ON), 1.0;
     // the sleep panel's hours (a bed's right click), on no page: the last chosen kept
     SleepHours "sleep_hours" "Hours to sleep" Kind::Slider { lo: 1.0, hi: 24.0, step: 1.0, max: 24.0, unit: Unit::Hours }, 8.0;
-    // first-hour hints (tips.rs): shown or not, and which were shown, a bit a trigger (on no page)
+    // what goes into the pack, at the bottom right (pickups.rs)
     Pickups "pickups" "Show what you pick up" Kind::Choice(OFF_ON), 1.0;
     Coords "coords" "Coordinates in creative" Kind::Choice(OFF_ON), 0.0;
+    // first-hour hints (tips.rs): shown or not, and which were shown, a bit a trigger (on no page)
     Hints "hints" "First-hour hints" Kind::Choice(OFF_ON), 1.0;
     HintsSeen "hints_seen" "Hints shown" Kind::Slider { lo: 0.0, hi: 127.0, step: 1.0, max: 127.0, unit: Unit::Pct }, 0.0;
     // the ore a prospecting tool looks for: 0 any, else its place in `ore::SOUGHT` and one (Shift and the wheel, on no page)
