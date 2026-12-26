@@ -227,8 +227,7 @@ impl App {
         // Look: the server's per-player look (ADR 0212) if this client has its model; else the name's look.
         let worn = &self.worn;
         let look = |id: u32, name: &str| {
-            let kept = worn.get(&id).filter(|n| looks.binary_search(n).is_ok()).cloned();
-            kept.or_else(|| looks.get(crate::looks::look_of(seed, name, looks.len())).cloned()).unwrap_or_else(|| crate::models::FIGURE.into())
+            crate::looks::worn_look(looks, worn.get(&id), seed, name)
         };
         let me = self.globe.id;
         let my_name = self.globe.others.iter().find(|o| o.id == me).map_or_else(|| self.args.s("name", "player"), |o| o.name.clone());

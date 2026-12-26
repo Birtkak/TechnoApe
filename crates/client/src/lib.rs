@@ -4,6 +4,7 @@
 #[macro_use(eprintln, println)]
 extern crate engine;
 
+mod ape;
 mod app;
 mod avatar;
 pub mod audio;

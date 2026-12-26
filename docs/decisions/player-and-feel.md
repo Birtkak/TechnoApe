@@ -131,7 +131,8 @@ rises forward 1.4 rad at a swing's peak (`engine::hand`'s curve: once when `Move
 while it holds a dig; this player's own by its own swing); the item in hand (the roster's `hand`), when a model
 has its name, stands in the right fist and turns with the arm. The inventory's figure is the player's look (every
 look has its large picture).
-Open: the look is chosen by `/look` only (no screen for it); a figure in space (between the bodies) is not drawn; the walk and run clips change phase once
+The look is chosen on the page "Your ape" of the menu (2026-12-26, `ape.rs`), or by `/look`.
+Open: a figure in space (between the bodies) is not drawn; the walk and run clips change phase once
 at the change between them.
 
 ### A figure carries: the pack on its back, its hands before it (ADR 0599, 2026-12-23)
