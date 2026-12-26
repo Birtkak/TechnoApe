@@ -111,6 +111,64 @@ size = [1.0, 1.0]
 size_curve = [[0.0, 1.0], [0.3, 0.88], [1.0, 0.0]]
 look = "block"
 
+# a boat under way (`App::wake`): the foam it leaves lying on the water off its stern, and the drops off its bow; on Titan's seas in
+# methane's colour, falling as slowly as things do there
+[[effect]]
+name = "wake"
+count = 5
+start = "box"
+box = [0.35, 0.02, 0.35]
+speed = [0.0, 0.12]
+gravity = 0.0
+drag = 0.8
+wind = 0.0
+life = [1.6, 3.2]
+size = [0.09, 0.2]
+size_curve = [[0.0, 0.6], [0.3, 1.0], [1.0, 0.0]]
+look = "square"
+colour = [0.88, 0.94, 0.97]
+
+[[effect]]
+name = "bow spray"
+count = 3
+start = "box"
+box = [0.25, 0.05, 0.25]
+speed = [0.1, 0.6]
+gravity = 1.0
+ground = "die"
+life = [0.8, 1.2]
+size = [0.03, 0.06]
+look = "square"
+colour = [0.75, 0.86, 0.95]
+
+[[effect]]
+name = "methane.wake"
+count = 5
+start = "box"
+box = [0.35, 0.02, 0.35]
+speed = [0.0, 0.12]
+gravity = 0.0
+drag = 0.8
+wind = 0.0
+life = [1.6, 3.2]
+size = [0.09, 0.2]
+size_curve = [[0.0, 0.6], [0.3, 1.0], [1.0, 0.0]]
+look = "square"
+colour = [0.95, 0.84, 0.64]
+
+[[effect]]
+name = "methane.bow spray"
+count = 3
+start = "box"
+box = [0.25, 0.05, 0.25]
+speed = [0.1, 0.6]
+gravity = 0.14
+ground = "die"
+life = [2.4, 3.2]
+size = [0.03, 0.06]
+look = "square"
+colour = [0.90, 0.76, 0.54]
+
 # the water's droplets over a fall or a front (water.rs), and their splash where they land
 [[effect]]
 name = "spray"
@@ -1287,20 +1345,36 @@ gradient = [[0.0, "lamp light"], [0.4, "ember r7"], [1.0, "copper dark"]]
 glow = 3.0
 noise = { strength = 1.5, scale = 0.4, speed = 1.2 }
 
-# a jetpack's push (ADR 0402): ten a second, thrown down out of its nozzles and slowed at once by the air
+# a jetpack's push (ADR 0402), ten a second from each of its two nozzles: a thin bright stream thrown down ("jet"), and the steam it breaks
+# up into under the feet ("jet steam")
 [[effect]]
 name = "jet"
-count = 9
+count = 14
 start = "box"
-box = [0.22, 0.05, 0.12]
-speed = [0.2, 0.8]
+box = [0.05, 0.6, 0.05]
+speed = [0.0, 0.3]
 gravity = 0.0
-rise = 0.3
-spread = 0.3
-drag = 2.5
-life = [0.5, 1.1]
-size = [0.06, 0.12]
-size_curve = [[0.0, 0.6], [1.0, 2.6]]
+drag = 1.2
+life = [0.15, 0.35]
+size = [0.06, 0.1]
+size_curve = [[0.0, 0.8], [1.0, 2.4]]
+shrink = 0.3
+look = "square"
+gradient = [[0.0, "snow light"], [1.0, "snow light"]]
+
+[[effect]]
+name = "jet steam"
+count = 3
+start = "box"
+box = [0.1, 0.15, 0.1]
+speed = [0.3, 1.0]
+gravity = 0.0
+rise = 0.5
+spread = 0.4
+drag = 2.2
+life = [0.7, 1.5]
+size = [0.08, 0.14]
+size_curve = [[0.0, 0.7], [0.4, 2.2], [1.0, 3.6]]
 shrink = 0.5
 look = "square"
 face = "puff"

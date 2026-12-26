@@ -4,7 +4,7 @@
 //! gets out, and sprint takes a craft that swims down.
 // shortcut: no light or shadow of a rover's own boxes in the traced scene, as the carts; add it to `proxy` when that is missed
 use super::*;
-use engine::depths;
+use engine::{boat, depths};
 use engine::rover::{self as r, Drive, Order, Seen, Stick};
 
 /// How often the server is told where this player's is, seconds.
@@ -31,6 +31,8 @@ pub(crate) struct Near {
     last: DVec3,
     speed: f64,
     rolled: f64,
+    /// The metres a boat went since it last shed foam.
+    wake: f64,
 }
 
 /// The rover this player drives.
@@ -127,8 +129,8 @@ impl App {
             // (the air of a gas planet carries it some 20 m a tick, and after a late frame it is seconds on)
             let on = s.at.vel.length() * if flown(&self.world, &s) { 2.0 } else { 3.0 / engine::net::TICK_HZ };
             let from = drawn.filter(|d| s.aboard.is_none() && d.pos.distance(s.at.pos) < LEAP + on).unwrap_or(s.at);
-            let (last, speed, rolled) = was.map_or((from.pos, 0.0, 0.0), |n| (n.last, n.speed, n.rolled));
-            self.rovers.near.insert(s.id, Near { seen: s, from, at: self.posed_at, last, speed, rolled });
+            let (last, speed, rolled, wake) = was.map_or((from.pos, 0.0, 0.0, 0.0), |n| (n.last, n.speed, n.rolled, n.wake));
+            self.rovers.near.insert(s.id, Near { seen: s, from, at: self.posed_at, last, speed, rolled, wake });
             if s.seats[0] == me && s.aboard.is_none() && !flown(&self.world, &s) {
                 if self.rovers.mine.as_ref().is_none_or(|m| m.id != s.id || m.put != s.put) {
                     self.rovers.mine = Some(Mine { id: s.id, now: s.at, prev: s.at, debt: 0.0, lamp: s.lamp, put: s.put, told: Instant::now(), dust: 0.0 });
@@ -383,10 +385,19 @@ impl App {
         self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
     }
 
-    /// A picture's craft (`run=stand craft=<item>,<m ahead>`): lying there as it does after two seconds at rest.
-    pub(crate) fn film_craft(&mut self, eye: &Pose) {
-        let Some((name, far)) = self.args.0.get("craft").and_then(|c| c.split_once(',')).and_then(|(n, m)| Some((n.to_string(), m.parse::<f64>().ok()?))) else { return };
+    /// A picture's craft (`run=stand craft=<item>,<m ahead>`): lying there as it does after two seconds at rest;
+    /// with `,<share of full power>` behind it going round and round there.
+    pub(crate) fn film_craft(&mut self, eye: &Pose, dt: f64) {
+        let Some((name, far)) = self.args.0.get("craft").and_then(|c| c.split_once(',')).map(|(n, m)| (n.to_string(), m.split(',').filter_map(|m| m.parse::<f64>().ok()).collect::<Vec<_>>())) else { return };
+        let (Some(&far), go) = (far.first(), far.get(1).copied().unwrap_or(0.0)) else { return };
         let Some(kind) = r::KINDS.iter().position(|k| k.item == name) else { return };
+        if let Some(n) = self.rovers.near.get_mut(&1).filter(|n| go != 0.0 && n.last.distance(eye.pos) < WAKE_M) {
+            for _ in 0..(dt * 60.0).ceil() as usize {
+                (r::KINDS[kind].step)(&self.world, &mut n.seen.at, Stick { go, left: 1.0, ..Stick::default() }, dt / (dt * 60.0).ceil());
+            }
+            (n.from, n.at) = (n.seen.at, Instant::now());
+            return;
+        }
         let up = phys::up(&self.world, eye.pos);
         let ahead = phys::tangent(eye.fwd, up, eye.fwd);
         let body = &self.world.bodies[self.world.frame_at(eye.pos)];
@@ -401,11 +412,11 @@ impl App {
             (r::KINDS[kind].step)(&self.world, &mut now, Stick::default(), 1.0 / 60.0);
         }
         let seen = Seen { id: 1, kind: kind as u8, at: now, seats: [None; 2], battery: 100, empty: false, filling: false, lamp: true, strain: 0, put: 0, aboard: None };
-        self.rovers.near.insert(1, Near { seen, from: now, at: Instant::now(), last: now.pos, speed: 0.0, rolled: 0.0 });
+        self.rovers.near.insert(1, Near { seen, from: now, at: Instant::now(), last: now.pos, speed: 0.0, rolled: 0.0, wake: 0.0 });
     }
 
-    /// The rovers to draw (`Models::rovers`), their wheels rolled on by the way they went since the last frame.
-    pub(crate) fn rovers_shown(&mut self, dt: f64) -> Vec<Shown> {
+    /// The rovers to draw (`Models::rovers`) for a view from `eye`, their wheels rolled on by the way they went since the last frame.
+    pub(crate) fn rovers_shown(&mut self, eye: DVec3, dt: f64) -> Vec<Shown> {
         let mut near = std::mem::take(&mut self.rovers.near);
         self.rovers.near = Default::default();
         let mut out = Vec::new();
@@ -419,6 +430,9 @@ impl App {
             let went = if went.length() > LEAP || n.seen.aboard.is_some() { 0.0 } else { went.dot(ahead) };
             n.rolled += went;
             n.speed += (went / dt.max(1e-3) - n.speed) * (dt * 8.0).min(1.0);
+            if row(n).floats && row(n).hold.is_none() && n.seen.aboard.is_none() && d.pos.distance(eye) < WAKE_M && sheds(&mut n.wake, went, n.speed) {
+                self.wake(&d, n.speed);
+            }
             let mine = self.rovers.mine.as_ref().filter(|m| m.id == n.seen.id);
             out.push(Shown {
                 kind: n.seen.kind,
@@ -434,6 +448,23 @@ impl App {
         self.rovers.near = near;
         out.extend(self.film_dive());
         out
+    }
+
+    /// The foam a boat at `d` going `speed` m/s leaves on the liquid it lies in, off either side of its stern, and at speed the drops off its bow.
+    fn wake(&mut self, d: &Drive, speed: f64) {
+        let up = d.axes().1;
+        let body = self.world.frame_at(d.pos);
+        let c = self.world.bodies[body].centre;
+        for (name, off, v) in trails(d.axes(), speed) {
+            // (its keel hangs in the liquid, so a point a hand over it is under the surface)
+            // shortcut: foam lies still where the swell was as it was shed; move it with `World::heave` when that shows in Titan's storms
+            let p = d.pos + off + up * 0.1;
+            let Some((r, kind)) = self.world.fluid_surface(p) else { continue };
+            let r = r + 0.03;
+            let p = (p - c).normalize() * r;
+            let of = if engine::fluids::FLUIDS.kind("methane") == Some(kind) { [name, "methane.wake", "methane.bow spray"][1 + usize::from(name != "wake")] } else { name };
+            self.fx.play_named(of, &crate::fx::At::point(body as u16, p, v, r));
+        }
     }
 
     /// A film's diving craft (`craft=ahead,right,up;..`, as `path=` from where the eye stands at the start), its lamps lit.
@@ -499,6 +530,37 @@ impl App {
             hall.add_at(BOAT, n.last - ear, BOAT_M, pace);
         }
     }
+}
+
+/// How far off a boat's wake is drawn, m, and the speeds it leaves one and throws drops from, m/s.
+const WAKE_M: f64 = 96.0;
+const WAKES: f64 = 1.0;
+const SPRAYS: f64 = 5.0;
+
+/// What a boat with these axes (right, up, ahead) sheds at `speed` m/s: the effect, where from its middle, and how it moves. Foam off either side
+/// of the end it leaves behind, drifting apart; drops off the end it goes to.
+fn trails((right, up, ahead): (DVec3, DVec3, DVec3), speed: f64) -> Vec<(&'static str, DVec3, DVec3)> {
+    let (way, fast) = (speed.signum(), speed.abs());
+    let mut out = Vec::new();
+    for side in [-1.0, 1.0] {
+        let from = |along: f64| ahead * (along * boat::LONG * way) + right * (side * boat::WIDE * 0.8);
+        out.push(("wake", from(-0.95), right * (side * (0.3 + fast * 0.06))));
+        if fast > SPRAYS {
+            out.push(("bow spray", from(0.7), right * (side * fast * 0.16) + ahead * (speed * 0.5) + up * (fast * 0.12)));
+        }
+    }
+    out
+}
+
+/// Whether a boat that went `went` m on at `speed` m/s sheds foam now, `run` the metres since it last did: each half metre, and no more than
+/// twenty times a second.
+fn sheds(run: &mut f64, went: f64, speed: f64) -> bool {
+    *run += went.abs();
+    if speed.abs() < WAKES || *run < (speed.abs() * 0.05).max(0.5) {
+        return false;
+    }
+    *run = 0.0;
+    true
 }
 
 /// How wide that dial is.
@@ -643,4 +705,31 @@ fn the_look_finds_a_rover_and_its_crate() {
     let behind = DVec3::new(-3.5, 0.0, 1.4);
     assert_eq!(hit(&r::KINDS[0], &d, behind, DVec3::new(1.0, 0.0, -0.2).normalize()).map(|h| h.1), Some(true), "its crate from behind");
     assert!(hit(&r::KINDS[0], &d, eye, DVec3::Y).is_none() && hit(&r::KINDS[0], &d, eye, DVec3::Z).is_none());
+}
+
+/// A boat at rest or drifting leaves the water alone; one under way leaves foam all along its way, and at full speed no more than twenty times a second.
+#[test]
+fn a_boat_under_way_leaves_foam_along_its_way() {
+    let dt = 1.0 / 60.0;
+    let shed = |speed: f64| {
+        let mut run = 0.0;
+        (0..600).filter(|_| sheds(&mut run, speed * dt, speed)).count()
+    };
+    assert_eq!((shed(0.0), shed(0.5)), (0, 0));
+    // (ten seconds at 3 m/s: 30 m, a trace each half metre or a frame's way more)
+    assert!((50..=60).contains(&shed(3.0)), "{}", shed(3.0));
+    assert!((150..=200).contains(&shed(boat::FAST)), "{}", shed(boat::FAST));
+    let axes = (DVec3::X, DVec3::Y, DVec3::Z);
+    for (speed, names) in [(3.0, vec!["wake"; 2]), (-3.0, vec!["wake"; 2]), (boat::FAST, vec!["wake", "bow spray", "wake", "bow spray"])] {
+        let all = trails(axes, speed);
+        assert_eq!(all.iter().map(|t| t.0).collect::<Vec<_>>(), names);
+        for (name, at, v) in all {
+            let astern = at.z * speed < 0.0;
+            assert_eq!(astern, name == "wake", "{name} at {at}, going {speed}");
+            assert!(at.x * v.x > 0.0, "{name} from {at} moves {v}: off the hull, not across its bow");
+        }
+    }
+    for name in ["wake", "bow spray", "methane.wake", "methane.bow spray"] {
+        crate::fx::id(name);
+    }
 }
