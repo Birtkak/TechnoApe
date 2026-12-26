@@ -37,7 +37,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   sun time and season on Terra, with "polar night" or "polar day" where Sol does not cross the horizon that day, Sol's height, Luna's phase, lit share, elongation and height), World (air, weather, `Felt`:
   the felt temperature at the eye, the air's and the mean radiant temperature; field, seed, sizes), Player; Position's
   `Looking at` the look-at panel's lines; the compass has the ground's name in a tag at its right (the biome, Luna's,
-  Mars's or the icy moon's kind of ground, else the rock province; none on a gas giant), faded in when it changes; the compass line ends with the felt temperature at the eye, `12.4 °C` (the
+  Mars's or the icy moon's kind of ground, else the rock province; none on a gas giant), for 6 s when it changes; the line under the compass says the world and the season for 6 s when they are new, and the felt temperature at the eye only while it gets through your clothes or suit (bare: under 10 or over 30 °C; F3 has them all; the setting `Coordinates in creative` puts those there), `-4 °C` (the
   operative temperature of the air and the heat of lava in sight within 48 m, by 384 rays a few a frame, a set in about half a second;
   a wall blocks it; in lava, the lava's), worked out four times a second; the look-at panel
   under the compass names the block or the fluid (the sea's water, a river, lava, oil) the crosshair meets first, with its

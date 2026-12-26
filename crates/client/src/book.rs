@@ -1444,6 +1444,11 @@ pub(crate) fn age_over(b: &Book, p: &mut hud::Paint) {
     p.text_px(x + (w - width(&under, small)) / 2.0, y + 18.0 + 10.0 * big + 12.0, &under, [0.95, 0.95, 0.95, a], small);
 }
 
+/// Whether the goal card's `line` only names again what its `title` does: "Find: flint" under "Flint".
+fn said_twice(line: &str, title: &str) -> bool {
+    line.strip_prefix("Find: ").is_some_and(|l| l.eq_ignore_ascii_case(title))
+}
+
 /// Goal card (ADR 0410) on the HUD at right edge below the top rows (below fps, compass, ground name, hint, looked-at
 /// panel ending 116 down): node, heading (journal key beside), title, what to make or find; what making it takes, each
 /// with `held` of how many, green once held ("Ready"); main path's progress along its foot; green when just done.
@@ -1466,7 +1471,17 @@ pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -
     if ready {
         line = line.replacen("Make", "Ready", 1);
     }
-    let (w, h) = (CARD.0, CARD.1 + if need.is_empty() { 0.0 } else { 30.0 } + if at.is_some() { LINE_H } else { 0.0 });
+    let (w, tx) = (CARD.0, 14.0 + NODE + 12.0);
+    let cols = ((w - 10.0 - tx) / (hud::ADV * TEXT)).floor() as usize;
+    // (what is found and named already in the title: where it lies stands in that line's place)
+    let at = match at {
+        Some(at) if said_twice(&line, &title) && at.chars().count() <= cols => {
+            line = at;
+            None
+        }
+        at => at,
+    };
+    let h = CARD.1 + if need.is_empty() { 0.0 } else { 30.0 } + if at.is_some() { LINE_H } else { 0.0 };
     let (x, y) = (p.w - w - 12.0, 124.0);
     let accent = if done { DONE } else { rim(e) };
     hud::glass(p, x, y, w, h);
@@ -1480,8 +1495,7 @@ pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -
     if done {
         tick(p, nr);
     }
-    let tx = nr[0] + NODE + 12.0;
-    let cols = ((x + w - 10.0 - tx) / (hud::ADV * TEXT)).floor() as usize;
+    let tx = x + tx;
     p.text_px(tx, y + 7.0, head, accent, TEXT);
     if !key.is_empty() {
         let s = format!("[{key}]");
@@ -2044,9 +2058,17 @@ mod tests {
             let found = things(e).0.first().is_some_and(|i| !made(*i) && RECIPES.works.iter().all(|w| w.out.0 != *i));
             assert!(!(e.main && e.age == "steam" && found) || !e.lies.is_empty(), "{} (entry {n}): where?", e.name);
         }
+        // (where that stands in place of a title said twice, the line is shorter by the picture)
+        let beside = ((CARD.0 - 24.0 - NODE - 12.0) / (hud::ADV * TEXT)).floor() as usize;
+        for e in JOURNAL.entries.iter().filter(|e| things(e).0.first().is_some_and(|i| !made(*i) && ITEMS.name(*i).eq_ignore_ascii_case(&e.title))) {
+            assert!(e.lies.chars().count() <= beside, "{}: {} does not fit beside the picture", e.name, e.lies);
+        }
         let h = |b: &Book| card(b, &mut hud::Paint::new(1707.0, 960.0), "J", &|_| 0, &mut |_, _, _, _, _| {}).unwrap()[3];
         let mut b = Book::default();
-        assert_eq!((b.card().unwrap().0, h(&b)), (k("flint"), CARD.1 + LINE_H), "flint's place on a line of its own");
+        // (its title names it: its place stands where "Find: flint" would, on no line of its own)
+        let (at, _, title, line) = b.card().unwrap();
+        assert!(at == k("flint") && said_twice(&line, &title) && !said_twice("Find: flint", "First tools") && !said_twice("Make: flint", "Flint"));
+        assert_eq!(h(&b), CARD.1);
         b.done.insert(k("flint"));
         b.fresh = Some((k("flint"), std::time::Instant::now()));
         assert_eq!(h(&b), CARD.1, "found, it is not said any more");
@@ -2108,6 +2130,6 @@ mod tests {
         assert_eq!(station(item("flint"), "steam"), None);
         assert_eq!(draw(&b, 0), (CARD.1 + 30.0 + LINE_H, none.len()), "where it is made, and a row of what it takes");
         b.pin = None;
-        assert_eq!(draw(&b, 0), (CARD.1 + LINE_H, 0), "flint is found: where it lies, and no row");
+        assert_eq!(draw(&b, 0), (CARD.1, 0), "flint is found: where it lies, and no row");
     }
 }

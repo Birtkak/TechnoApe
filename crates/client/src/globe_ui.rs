@@ -1434,7 +1434,7 @@ impl App {
                 y += h + 8.0;
             }
         }
-        // the coordinates under the pointer are creative's, like the compass's read-out (ADR 0077)
+        // the coordinates under the pointer are creative's, like those under the compass (ADR 0077)
         let under = g.pick(b, &v, self.pointer.0 as f64, self.pointer.1 as f64).filter(|_| self.creative && !sys).map(|d| format!("{} {}", body.name, nav::geo_text(nav::geo(d, zero))));
         let hint = if sys {
             "Drag to turn, click a world to go to it, wheel to come nearer."
