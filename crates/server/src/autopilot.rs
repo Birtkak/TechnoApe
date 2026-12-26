@@ -150,7 +150,8 @@ impl Server {
                 let left = (k.most * k.most - up.length_squared()).max(0.0).sqrt();
                 let across = if clear { (ahead * k.round - k.level).clamp_length_max(left) } else { DVec3::ZERO };
                 let push = up + across;
-                a.want = push.try_normalize();
+                // (what slows it on its way up pushes down, by its small thrusters: its nose never goes under the horizon for it)
+                a.want = if lift < 0.0 { across } else { push }.try_normalize().or(Some(ahead));
                 Stick { burn: Some((push.normalize_or_zero(), push.length() / k.most.max(1e-9))), ..Default::default() }
             }
             Leg::Round => {
@@ -171,7 +172,8 @@ impl Server {
                 // (out of the plane it goes round in the goal is reached by turning its way, unless that is most of its speed)
                 let go = if across.dot(ahead) > 0.7 { across } else { ahead };
                 let more = go * transfer::speed(mu(w, near), k.r, far, way.dot(k.up)) - k.v;
-                a.want = more.try_normalize();
+                // (as in `Leg::Rise`: the little left at the burn's end may point down, the nose does not)
+                a.want = if more.dot(k.up) < 0.0 { more.reject_from(k.up) } else { more }.try_normalize().or(Some(go));
                 let points = a.want.is_none_or(|n| (body.rot * DVec3::Z).dot(n) > TRUE.cos_same());
                 if ship::reach(&s.craft, s.flight.fuel) < more.length() {
                     return self.gives_up(s);

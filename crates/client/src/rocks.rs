@@ -1,19 +1,23 @@
 //! The rocks between the worlds as they are drawn (engine `belts` says where they are): a few shapes made of cubes, each in three
-//! finenesses, one instance a rock. Scenery: nothing meets them, and one that the eye comes right up to is not drawn.
+//! finenesses, one instance a rock. A ship strikes them as they are drawn (engine `rocks`); of a ring's small ice, which it goes through, one that the
+//! eye comes right up to is not drawn.
 use crate::app::App;
 use engine::belts::{self, Going, Seen, SHAPES};
+use engine::rocks::{hash, noise, Shape, CELLS};
 use engine::world::World;
 use glam::{DVec3, IVec3, Mat4, Vec3, Vec4};
 
 /// The cells a side of a shape, by fineness, and how many pixels wide it is seen at from which on each is used.
-const FINE: [i32; 3] = [44, 20, 9];
+const FINE: [i32; 3] = [CELLS, 20, 9];
 const FROM_PX: [f64; 3] = [110.0, 40.0, 0.0];
 /// Under this many pixels a rock is not drawn.
 const LEAST_PX: f64 = 0.7;
 /// The most drawn at once: the largest in view.
 const MOST: usize = 3072;
-/// One nearer than so many of its radii shrinks away, gone at the second number: a ship goes through it.
+/// One of a ring's small ice nearer than so many of its radii shrinks away, gone at the second number: a ship goes through it.
 const NEAR: (f64, f64) = (3.0, 1.5);
+/// A solid one does so only before an eye that is in no ship, and only as that would go into it.
+const INTO: (f64, f64) = (1.2, 0.95);
 /// A frame's speed so far off the last ones' (m/s, over four times theirs) is no flight but the eye put elsewhere (`/goto`, the drone's
 /// camera), unless it goes on for so many frames.
 const LEAP: f64 = 3000.0;
@@ -90,61 +94,6 @@ pub(crate) struct RocksGpu {
     rocks: wgpu::Buffer,
     /// Each shape's faces in the buffer, first and count, by fineness.
     shapes: Vec<[(u32, u32); 3]>,
-}
-
-fn hash(p: IVec3, seed: u32) -> f32 {
-    let mut h = (p.x as u32).wrapping_mul(0x8da6_b343) ^ (p.y as u32).wrapping_mul(0xd816_3841) ^ (p.z as u32).wrapping_mul(0xcb1a_b31f) ^ seed.wrapping_mul(0x9e37_79b9);
-    h = (h ^ h >> 15).wrapping_mul(0x2c1b_3c6d);
-    h = (h ^ h >> 12).wrapping_mul(0x297a_2d39);
-    (h ^ h >> 15) as f32 / u32::MAX as f32
-}
-/// Smooth noise, -1 to 1.
-fn noise(p: Vec3, seed: u32) -> f32 {
-    let (c, f) = (p.floor().as_ivec3(), p - p.floor());
-    let f = f * f * (Vec3::splat(3.0) - 2.0 * f);
-    let at = |x, y, z| hash(c + IVec3::new(x, y, z), seed);
-    let row = |y, z| at(0, y, z) + (at(1, y, z) - at(0, y, z)) * f.x;
-    let sheet = |z| row(0, z) + (row(1, z) - row(0, z)) * f.y;
-    (sheet(0) + (sheet(1) - sheet(0)) * f.z) * 2.0 - 1.0
-}
-
-/// Shape `k`: whether point `p` (-1 to 1 an axis) lies in it. A long lump with bays and craters; the last two are two lumps that came to rest on each other.
-struct Shape {
-    lumps: Vec<(Vec3, Vec3)>,
-    pits: Vec<(Vec3, f32)>,
-    seed: u32,
-}
-impl Shape {
-    fn new(k: u32) -> Shape {
-        let d = |n: u32| hash(IVec3::new(n as i32, 7, 3), k + 100);
-        let lumps = if k + 2 >= SHAPES as u32 {
-            // (the second begins well inside the first, so a neck holds them together)
-            let r = 0.36 + 0.08 * d(0);
-            let (from, to) = (2.0 * r - 1.10, 0.88);
-            let far = (to - from) / 2.0;
-            vec![(Vec3::new(r - 0.88, 0.0, 0.0), Vec3::new(r, r * 0.9, r * (0.7 + 0.25 * d(1)))), (Vec3::new(from + far, 0.05, 0.04), Vec3::new(far, far * 0.8, far * 0.75))]
-        } else {
-            vec![(Vec3::ZERO, Vec3::new(0.82, 0.52 + 0.24 * d(0), 0.44 + 0.26 * d(1)))]
-        };
-        let mut s = Shape { lumps, pits: Vec::new(), seed: k };
-        for n in 0..9 {
-            // a crater: a ball taken out of its side, many small and a few wide
-            let way = Vec3::new(d(10 + n * 4) - 0.5, d(11 + n * 4) - 0.5, d(12 + n * 4) - 0.5).normalize_or(Vec3::X);
-            let wide = 0.13 + 0.30 * d(13 + n * 4).powi(3);
-            // (out along that way to where the rock ends)
-            let edge = (0..60).rev().map(|i| way * (i as f32 / 60.0)).find(|p| s.deep(*p) > 0.0).unwrap_or(Vec3::ZERO);
-            s.pits.push((edge + way * wide * 0.45, wide));
-        }
-        s
-    }
-    /// How deep under its uneven skin `p` lies, over 0 inside, the craters left out.
-    fn deep(&self, p: Vec3) -> f32 {
-        let bumps = noise(p * 2.3 + 9.0, self.seed) * 0.17 + noise(p * 5.1 + 5.0, self.seed + 31) * 0.07 + noise(p * 11.0, self.seed + 62) * 0.03;
-        self.lumps.iter().map(|(c, r)| 1.0 - ((p - *c) / *r).length()).fold(f32::MIN, f32::max) + bumps
-    }
-    fn solid(&self, p: Vec3) -> bool {
-        p.abs().max_element() < 1.0 && self.deep(p) > 0.0 && self.pits.iter().all(|(c, r)| p.distance(*c) > *r)
-    }
 }
 
 /// A shape's outer faces at `n` cells a side, as rocks.wgsl reads them.
@@ -266,8 +215,10 @@ fn chosen<'a>(seen: &'a [Seen], turn: glam::DQuat, before: &Before, planes: &[Ve
         .iter()
         .filter_map(|s| {
             let far = s.from_eye.length();
-            let near = ((far / s.rock.radius - NEAR.1) / (NEAR.0 - NEAR.1)).clamp(0.0, 1.0);
-            let r = s.radius * near * near * (3.0 - 2.0 * near) * before.clear(s.from_eye, s.rock.radius);
+            let solid = engine::rocks::solid(&s.rock);
+            let from = if solid { INTO } else { NEAR };
+            let near = if solid && before.ship.is_some() { 1.0 } else { ((far / s.rock.radius - from.1) / (from.0 - from.1)).clamp(0.0, 1.0) };
+            let r = s.radius * near * near * (3.0 - 2.0 * near) * if solid { 1.0 } else { before.clear(s.from_eye, s.rock.radius) };
             let wide = 2.0 * r / far / px;
             let at = (turn * s.from_eye).as_vec3();
             // (a shape's corners reach past its radius)

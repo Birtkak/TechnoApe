@@ -973,6 +973,19 @@ pub static ROWS: LazyLock<Rows> = LazyLock::new(|| parse(include_str!("../../../
 mod tests {
     use super::*;
 
+    /// A far forest cell names its leaves by their place among `Registry::cutouts`, which holds 255: one past it and its trees are gone from
+    /// afar. Decoration drawn as models filled the list once (2026-12-26) and the fruit trees fell off.
+    #[test]
+    fn every_trees_leaves_are_seen_from_afar() {
+        let far: Vec<u16> = crate::blocks::BLOCKS.cutouts().collect();
+        for p in ROWS.plants.iter().filter(|p| p.trunk != 0 && p.leaves != 0) {
+            let bears = p.fruit.iter().flat_map(|f| [f.ripe, f.unripe]);
+            for l in std::iter::once(p.leaves).chain(bears) {
+                assert!(far.contains(&l), "{} is not among the far leaves", crate::blocks::BLOCKS.get(l).unwrap().name);
+            }
+        }
+    }
+
     /// The early ways out of a tree's cells leave every block of it as it was, for every plant at every height.
     #[test]
     fn a_trees_early_ways_out_change_no_block() {

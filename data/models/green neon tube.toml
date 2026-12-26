@@ -1,0 +1,43 @@
+# green neon tube (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a green tube of light on a black rail
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 13.0, 27.0]
+size = [2, 6, 5]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [24.0, 13.0, 27.0]
+size = [2, 6, 5]
+uv = [14, 0]
+
+[[part.boxes]]
+at = [0.0, 14.6, 29.6]
+size = [32, 3, 2]
+uv = [44, 0]
+
+[[part.boxes]]
+at = [0.0, 14.4, 25.4]
+size = [1, 3, 3]
+uv = [28, 0]
+
+[[part.boxes]]
+at = [30.5, 14.4, 25.4]
+size = [1, 3, 3]
+uv = [36, 0]
+
+[[part]]
+name = "glow"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.5, 14.9, 25.9]
+size = [31, 2, 2]
+uv = [112, 0]

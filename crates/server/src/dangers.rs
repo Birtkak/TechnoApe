@@ -26,6 +26,9 @@ pub(super) struct Hurts {
     told: BTreeSet<u32>,
     /// Seconds a robot has worked on a hole or a fault.
     mending: f64,
+    /// The rock it struck this tick (`rocks`), how hard, m/s, and the cell; and the tick its pilot was last told of one ahead.
+    pub(super) rock: Option<(f64, IVec3)>,
+    pub(super) rock_told: u64,
     /// Told that the oxygen runs out within a minute.
     short: bool,
 }
@@ -72,7 +75,7 @@ pub(super) fn aboard(ships: &[Ship], world: &World, eye: DVec3) -> Option<([f64;
 
 impl Server {
     /// Whether everyone aboard ship `s` is in the game, and someone is. (One with no name can't come back to it, so isn't waited for.)
-    fn watched(&self, s: &Ship) -> bool {
+    pub(super) fn watched(&self, s: &Ship) -> bool {
         let here = |n: &String| self.clients.iter().any(|c| c.player.name == *n);
         s.riders.keys().any(here) && s.riders.keys().all(|n| n.is_empty() || here(n))
     }
@@ -366,7 +369,7 @@ impl Server {
     }
 
     /// Those aboard ship k told how it stands, while anything ails it, and once after; and who left it, that it is theirs no more.
-    fn tell_dangers(&mut self, k: usize, struck: Option<IVec3>) {
+    pub(super) fn tell_dangers(&mut self, k: usize, struck: Option<IVec3>) {
         let s = &self.ships[k];
         let any = !s.hurts.holes.is_empty() || !s.hurts.faults.is_empty() || s.hurts.coming.is_some() || struck.is_some();
         if !any && s.hurts.told.is_empty() {

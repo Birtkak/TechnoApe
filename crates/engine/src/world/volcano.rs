@@ -239,7 +239,7 @@ impl Body {
         let zs = self.first_air(self.col_height(face, i, j));
         let mut open = if d(c) < c.v.crater as f64 { zs } else { i32::MAX };
         let mut out = Vec::new();
-        for &(lo, hi) in self.col_caves(face, i, j) {
+        for &(lo, hi) in self.col_caves(face, i, j).iter() {
             if hi >= zs {
                 open = open.min(lo);
             } else if molten((lo + hi) as f64 * 0.5) {

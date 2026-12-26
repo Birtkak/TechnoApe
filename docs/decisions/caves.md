@@ -308,6 +308,25 @@ to judge in the game.
   They also show in older worlds, where such rock already had a cave.
 - Not done: no sounds of their own, no liquid methane in Titan's caves, coarse chunks show no mouths (as every cave).
 
+## One sea under all of Europa's ice (ADR 0707, 2026-12-26)
+The developer looked for "underground oceans on europa" and found "a couple super small ones": the halls of 0647 lay under 5 % of the moon, half of that
+hollow. From `world::SHELL_SEA` (generation 44) one sea lies under all of it.
+- **Not caves**: its hollow is a function of the direction (`world/shell_sea.rs`), made a footprint at a time and kept; as cave spans its 48 million
+  columns (at a 12 km Terra) would fill some 400 MB. `Body::col_caves` gives it merged with the caves it meets, so meshing, digging, water, growth and
+  ore read it as they read a cave. Past a face's edge it gives the next face's column: no wall along a seam.
+- **Shape**: the ice is some 18 m thick (5 to 45), with keels under it. Under broken ground the floor is 18 to 28 m deep, for a space suit or a steel hull;
+  everywhere else some 45 to 78 m, with mounts up to 30, for titanium; chasms (`ice sea chasm`, one in some 400 m) go to 170 m, open to the sea. So the broken ground is
+  still the place to go down first, and the sea is under the feet everywhere.
+- **It does not run dry**: stored water beside untouched sea is held at the sea's level (`Liquids::hold_shell`), at most 1/8 block a step, booked as
+  poured. A shaft fills to the level in about a second.
+- **It does not freeze solid**: the rule for water under no air froze or boiled a whole column of sea at once under any hole. Now water under the ice is at rest,
+  and a hole open to space gets one block of ice at its top after 25 s (`phases::SKIN_S`, taste default).
+- The europium lumps lie in its floor wherever that is (`ore::place`). `/goto europa` lands on broken ice, `/goto europa sea` (creative) in the water.
+- Only water that touches the sea is held so; oil in it, or anything spilled over the ice, runs on as anywhere.
+- A diving craft melts a hole as wide as it is, the lid that froze over its shaft too: near a cube's corner, where a column is 0.65 m, three were too narrow.
+Alternatives rejected: more and larger halls (still walls all round, and memory for each ball). Older worlds keep their halls.
+Open: coarse chunks show no sea (as every cave), so a spectator sees it only near; what the drawing costs on the PC (`docs/perf-debt.md`).
+
 ## Cost
 - A planet load's cave walk on the 4 km planet: 0.14 s (generation 1 before review) -> 0.30 -> 0.73 (generation 2)
   -> 2.26 s (generation 3), on the server and every client; chunk jobs 403 -> 478 us from the flow noise

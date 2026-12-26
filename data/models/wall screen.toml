@@ -1,0 +1,33 @@
+# wall screen (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a wide flat screen with a graph on it
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 5.0, 29.0]
+size = [32, 22, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [1.0, 6.0, 28.6]
+size = [30, 20, 1]
+uv = [70, 0]
+
+[[part.boxes]]
+at = [13.0, 3.4, 29.2]
+size = [6, 2, 2]
+uv = [190, 0]
+
+[[part]]
+name = "glow"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 7.0, 28.2]
+size = [28, 18, 1]
+uv = [132, 0]

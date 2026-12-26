@@ -1,0 +1,109 @@
+# chain-link fence (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# wire mesh between steel posts
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 0.0, 12.0]
+size = [8, 1, 8]
+uv = [220, 0]
+
+[[part.boxes]]
+at = [14.5, 1.0, 14.5]
+size = [3, 32, 3]
+uv = [34, 0]
+
+[[part.boxes]]
+at = [14.5, 1.015, 14.5]
+size = [3, 32, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [14.0, 32.013, 14.0]
+size = [4, 1, 4]
+uv = [0, 43]
+
+[[part]]
+name = "link+x"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [17.0, 30.0, 15.5]
+size = [15, 1, 1]
+uv = [16, 43]
+
+[[part.boxes]]
+at = [17.0, 2.0, 15.5]
+size = [15, 1, 1]
+uv = [48, 43]
+
+[[part.boxes]]
+at = [16.5, 3.0, 15.6]
+size = [16, 27, 1]
+uv = [58, 0]
+
+[[part]]
+name = "link-x"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 30.0, 15.5]
+size = [15, 1, 1]
+uv = [80, 43]
+
+[[part.boxes]]
+at = [0.0, 2.0, 15.5]
+size = [15, 1, 1]
+uv = [112, 43]
+
+[[part.boxes]]
+at = [-0.5, 3.0, 15.6]
+size = [16, 27, 1]
+uv = [58, 0]
+
+[[part]]
+name = "link+z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.5, 30.0, 17.0]
+size = [1, 1, 15]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [15.5, 2.0, 17.0]
+size = [1, 1, 15]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [15.6, 3.0, 16.5]
+size = [1, 27, 16]
+uv = [0, 0]
+
+[[part]]
+name = "link-z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.5, 30.0, 0.0]
+size = [1, 1, 15]
+uv = [156, 0]
+
+[[part.boxes]]
+at = [15.5, 2.0, 0.0]
+size = [1, 1, 15]
+uv = [188, 0]
+
+[[part.boxes]]
+at = [15.6, 3.0, -0.5]
+size = [1, 27, 16]
+uv = [0, 0]

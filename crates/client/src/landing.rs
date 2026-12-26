@@ -126,7 +126,7 @@ impl Kept {
 /// The ground's colour, `z` layers over the lowest under the ship: darker down, lighter up.
 fn ground(t: Top, low: i32) -> [f32; 4] {
     let s = 0.40 + ((t.z - low) as f32 * 0.035).clamp(-0.28, 0.42);
-    if t.water { [0.12, 0.28, 0.50, 1.0] } else { [s, s * 0.97, s * 0.86, 1.0] }
+    if t.lava { [0.80, 0.25, 0.05, 1.0] } else if t.water { [0.12, 0.28, 0.50, 1.0] } else { [s, s * 0.97, s * 0.86, 1.0] }
 }
 
 /// The panel at the right of the screen; `slide` how fast the ship goes over the ground, m/s.
@@ -142,7 +142,8 @@ fn panel(p: &mut Paint, v: &View, slide: f32) {
     let (say, colour) = match v.spot {
         Some(Spot::Even) => ("Even: land here".to_string(), GREEN),
         Some(Spot::Uneven(n)) => (format!("Uneven by {n} m"), RED),
-        Some(Spot::Water) => ("Water under it".to_string(), BLUE),
+        Some(Spot::Water) => ("Sea or lake under it".to_string(), BLUE),
+        Some(Spot::Lava) => ("Lava under it!".to_string(), RED),
         None => ("Looking...".to_string(), GREY),
     };
     p.rect(x, y, w, h, [0.03, 0.04, 0.06, 0.72], 0);

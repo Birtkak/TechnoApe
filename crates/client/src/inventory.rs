@@ -131,6 +131,8 @@ const PILE_SHOWN: f64 = 4.0;
 const PAD: f32 = 22.0;
 const TITLE_H: f32 = 50.0;
 const HEAD: f32 = 24.0;
+/// The list's title as a picture, where its word has no room.
+const TITLE_PIC: f32 = 24.0;
 /// Room between the inventory's columns.
 const SEP: f32 = 20.0;
 /// Survival's column of the ape: its picture's inset.
@@ -655,7 +657,9 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     l.grip = [lw - dw - 5.0, 0.0, 10.0, lh];
     l.list_pages = [[vx + vw - 18.0 - 64.0 - 18.0, 14.0, 18.0, 20.0], [vx + vw - 18.0, 14.0, 18.0, 20.0]];
     let title_w = 14.0 + 7.0 * hud::ADV * hud::PX;
-    if vx + title_w + 8.0 <= l.list_pages[0][0] {
+    // (no room for the word: a picture, `viewer_draw`)
+    let title_w = if vx + title_w + 8.0 <= l.list_pages[0][0] { title_w } else { TITLE_PIC };
+    if vx + title_w + 4.0 <= l.list_pages[0][0] {
         l.list_title = [vx, 13.0, title_w, 24.0];
     }
     // the favourites (JEI's bookmarks), the list's mirror at the left edge: as many as fit
@@ -971,7 +975,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             assert_eq!((l.dock[0] + l.dock[2], l.dock[1], l.dock[3]), (sw, 0.0, sh), "{at}: the viewer is not docked right");
             assert!(!over(l.dock, l.panel) && l.panel[0] + l.panel[2] <= l.dock[0], "{at}: the window under the viewer");
             assert!(!over(l.list_title, l.list_pages[0]) && (l.list_title[2] == 0.0 || within(l.dock, l.list_title)), "{at}: the pages' arrows over the title");
-            assert_eq!(l.list_title[2] > 0.0, l.cols > 4, "{at}: the list's title");
+            assert_eq!((l.list_title[2] > 0.0, l.list_title[2] > TITLE_PIC), (l.cols > 2, l.cols > 4), "{at}: the list's title");
             assert!(l.search[1] + l.search[3] > sh - 2.0 * VPAD - 30.0, "{at}: the search not at the foot");
             let boxes: Vec<[f32; 4]> = [l.search, l.list_pages[0], l.list_pages[1]].into_iter().chain(l.list.iter().map(|v| v.1)).collect();
             for (k, b) in boxes.iter().enumerate() {
@@ -1921,6 +1925,9 @@ impl App {
         if !self.crafting() && self.inv_tab < TABS.len() {
             return ITEMS.tabs[self.inv_tab].clone();
         }
+        if self.stores_on() {
+            return self.stores.list(&self.inv_query);
+        }
         let all = found(&self.inv_query, self.crafting());
         if self.crafting() { first(all, &self.makes_now()) } else { all }
     }
@@ -2358,7 +2365,7 @@ impl App {
         let l = self.inv_layout();
         let p = self.inv_pointer(&l);
         let paged = self.dock_items().len().div_ceil(l.cols) > l.vrows;
-        let docks = l.list.iter().chain(&l.favs).map(|v| v.1).chain(l.list_pages.into_iter().filter(move |_| paged));
+        let docks = l.list.iter().chain(&l.favs).map(|v| v.1).chain(l.list_pages.into_iter().filter(move |_| paged)).chain(self.crafting().then_some(l.list_title));
         if self.recipe_view.open {
             let v = &self.recipe_view;
             // (a dim "+" and hidden page arrows do nothing: no tick)
@@ -2398,6 +2405,7 @@ impl App {
             // (creative's bare hands take nothing: no pin)
             "pin" if self.creative => {}
             "pin" => self.pin_item(i, self.shift),
+            "find" => self.find_item(i),
             _ => {
                 fav_toggle(&mut self.favs, i);
                 if let Some(f) = &self.favs_file {
@@ -2542,12 +2550,21 @@ impl App {
             self.audio.play("ui.tick", None, 1.0, 1.0, false);
             return;
         }
+        // the list's title: every recipe, or what the chests hold
+        if self.crafting() && inside(l.list_title, p) {
+            return self.stores_turn();
+        }
         if let Some(k) = l.list_pages.iter().position(|b| inside(*b, p)).filter(|_| self.dock_items().len().div_ceil(l.cols) > l.vrows) {
             self.audio.play("ui.tick", None, 1.0, 1.0, false);
             return self.list_turn(if k == 0 { -1 } else { 1 });
         }
         // an item of the list or the favourites: its recipes, a right click its uses (creative: a stack lifted)
         if let Some(&(id, _)) = l.list.iter().chain(&l.favs).find(|v| inside(v.1, p)) {
+            // (a stored one: the chests it lies in)
+            if self.stores_on() && !right && l.list.iter().any(|v| inside(v.1, p)) {
+                self.audio.play("ui.tick", None, 1.0, 1.0, false);
+                return self.find_item(id);
+            }
             if self.crafting() {
                 self.inv_tab = 0;
                 self.audio.play("ui.tick", None, 1.0, 1.0, false);
@@ -3101,22 +3118,26 @@ impl App {
                 (g, j) => g.or(j),
             };
             let more = tip(h, s);
+            let stored = self.stores_on() && l.list.iter().any(|v| inside(v.1, pointer));
+            let kept = stored.then(|| format!("{} in chests", self.stores.n(s.item)));
+            let said = self.stores.said(s.item);
             // a dock's or the window's item: a short line a key, in plain words, by the keys it is bound to
             let hints = if h == Holder::Ground {
                 let of = match (self.crafting() || on_card, RECIPES.making(s.item).is_some() || RECIPES.work_making(s.item).is_some()) {
                     _ if matches!(on_win, Some((_, _, _, _, On::Station(_)))) => HintOf::Station,
                     (false, _) => HintOf::Creative,
+                    _ if stored => HintOf::Stored,
                     (true, true) => HintOf::Made,
                     (true, false) => HintOf::Unmade,
                 };
                 use crate::settings::Act;
                 let key = |a: Act| self.settings.binds[a as usize].iter().flatten().next().map(|b| b.label());
-                key_hints(of, [key(Act::Recipes), key(Act::Uses), key(Act::Favourite), key(Act::Pin).filter(|_| !self.creative)], self.favs.contains(&s.item), crate::book::way_card(s.item).is_some_and(|c| self.pins.has(c)))
+                key_hints(of, [key(Act::Recipes), key(Act::Uses), key(Act::Favourite), key(Act::Pin).filter(|_| !self.creative), key(Act::Find)], self.favs.contains(&s.item), crate::book::way_card(s.item).is_some_and(|c| self.pins.has(c)))
             } else {
                 Vec::new()
             };
             // the row's own lines (its `tip`, each in its colour), then what the slot says, then the hints after a gap
-            let lines: Vec<([f32; 4], &str)> = ITEMS.tip(s.item).iter().map(|t| items::tip_line(t)).map(|(c, t)| ([c[0], c[1], c[2], 1.0], t)).chain(more.as_deref().map(|m| (wear_colour(s).unwrap_or(dim), m))).chain(guide.as_deref().map(|g| ([1.0, 0.82, 0.35, 1.0], g))).collect();
+            let lines: Vec<([f32; 4], &str)> = ITEMS.tip(s.item).iter().map(|t| items::tip_line(t)).map(|(c, t)| ([c[0], c[1], c[2], 1.0], t)).chain(kept.as_deref().map(|m| (dim, m))).chain(said.map(|m| ([1.0, 0.72, 0.30, 1.0], m))).chain(more.as_deref().map(|m| (wear_colour(s).unwrap_or(dim), m))).chain(guide.as_deref().map(|g| ([1.0, 0.82, 0.35, 1.0], g))).collect();
             const HINT_GAP: f32 = 6.0;
             let gap = if hints.is_empty() { 0.0 } else { HINT_GAP };
             let w = lines.iter().map(|l| l.1).chain(hints.iter().map(String::as_str)).map(|l| l.chars().count() as f32 * hud::ADV * small).fold(hud::text_width(name), f32::max) + 20.0;
@@ -3201,9 +3222,21 @@ impl App {
             p.rect(d[0] - 2.0, gy - 8.0 + 7.0 * k as f32, 4.0, 2.0, if grip { [0.01, 0.06, 0.12, 1.0] } else { [CYAN[0], CYAN[1], CYAN[2], 0.8] }, 0);
         }
         let vx = l.view[0];
-        if l.list_title[2] > 0.0 {
-            p.rect(vx, 13.0, 3.0, 24.0, CYAN, 0);
-            p.text_px(vx + 14.0, 17.0, if self.crafting() { "RECIPES" } else { "ITEMS" }, [1.0; 4], hud::PX);
+        if l.list_title[2] > 0.0 && (self.crafting() || l.list_title[2] > TITLE_PIC) {
+            let t = l.list_title;
+            // (survival's is a button too: recipes, or what the chests hold)
+            if self.crafting() {
+                let lit = inside(t, pointer);
+                p.rect(t[0], t[1], t[2], t[3], if lit { [0.15, 0.23, 0.32, 1.0] } else { [0.07, 0.1, 0.15, 0.9] }, 0);
+                edge(p, t, if lit { CYAN } else { [1.0, 1.0, 1.0, 0.2] });
+            }
+            if t[2] <= TITLE_PIC {
+                let of = ITEMS.named(if self.stores_on() { "chest" } else { "workbench" }).unwrap_or(0);
+                self.icon(p, Stack::new(of, 1), t[0] + 3.0, t[1] + 3.0, TITLE_PIC - 6.0, season, false);
+            } else {
+                p.rect(vx, 13.0, 3.0, 24.0, CYAN, 0);
+                p.text_px(vx + 10.0, 17.0, if self.stores_on() { "STORED" } else if self.crafting() { "RECIPES" } else { "ITEMS" }, [1.0; 4], hud::PX);
+            }
         }
         // the pages: < k/n > at the title's right, when they do not all fit
         let all = self.dock_items().len();
@@ -3225,10 +3258,19 @@ impl App {
         let shown = self.recipe_view.item.filter(|_| self.recipe_view.open);
         for &(id, b) in &l.list {
             self.dock_item(p, id, b, shown == Some(id), pointer, season);
+            if self.stores_on() {
+                let t = crate::stores::short(self.stores.n(id));
+                p.text_px(b[0] + b[2] - 2.0 - t.len() as f32 * hud::ADV * small, b[1] + b[3] - 2.0 - 8.0 * small, &t, [1.0; 4], small);
+            }
         }
         if l.list.is_empty() {
             let cols = (l.view[2] / (hud::ADV * small)) as usize;
-            for (k, t) in wrap(&format!("Nothing named '{q}'"), cols.max(3)).iter().enumerate() {
+            let none = match self.stores.told.as_ref().filter(|_| self.stores_on()) {
+                None if self.stores_on() => String::new(),
+                Some(t) if t.1.is_empty() => "The chests on this world are empty".to_string(),
+                _ => format!("Nothing named '{q}'"),
+            };
+            for (k, t) in wrap(&none, cols.max(3)).iter().enumerate() {
                 p.text_px(l.view[0], l.view[1] + 8.0 + k as f32 * TEXT_LH, t, dim, small);
             }
         }
@@ -3261,6 +3303,15 @@ impl App {
             for (k, s) in wrap(&how, cols.max(3)).iter().enumerate() {
                 p.text_px(x, TITLE_H + 4.0 + k as f32 * TEXT_LH, s, [0.55, 0.62, 0.7, 0.6], small);
             }
+        }
+        // what a click on the list's title shows instead
+        if self.crafting() && self.lifted.is_none() && inside(l.list_title, pointer) {
+            let s = if self.stores_on() { "Click: all recipes" } else { "Click: what the chests on this world hold" };
+            let tw = s.chars().count() as f32 * hud::ADV * small + 20.0;
+            let (x, y) = tip_place(l.list_title, tw, 26.0, [0.0, 0.0, p.w, p.h]);
+            hud::glass(p, x, y, tw, 26.0);
+            p.rect(x, y, 2.0, 26.0, CYAN, 0);
+            p.text_px(x + 10.0, y + 5.0, s, [0.97, 0.97, 0.97, 1.0], small);
         }
     }
 
@@ -3978,6 +4029,7 @@ pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, f
             Act::Uses => Some("uses".to_string()),
             Act::Favourite => Some("favourite".to_string()),
             Act::Pin => Some("pin".to_string()),
+            Act::Find => Some("find".to_string()),
             Act::Sort => Some("sort".to_string()),
             Act::Drop => Some("drop".to_string()),
             // over an item: the journal's entry about it (ADR 0403)
@@ -4029,16 +4081,18 @@ pub(crate) enum HintOf {
     Station,
     /// Creative's list or favourites: a click lifts a stack.
     Creative,
+    /// An item of the list of what the chests hold.
+    Stored,
     /// An item with a recipe, or with none.
     Made,
     Unmade,
 }
 
 /// The tooltip's hints (developer, 2026-11-28: the one green line was "not clear enough"): a short plain line naming
-/// the keys for Recipes, Uses, Favourite and Pin (`keys`; none: the click alone), `fav` whether the item is a favourite,
+/// the keys for Recipes, Uses, Favourite, Pin and Find (`keys`; none: the click alone), `fav` whether the item is a favourite,
 /// `pinned` whether its recipe is on the screen.
-pub(crate) fn key_hints(of: HintOf, keys: [Option<String>; 4], fav: bool, pinned: bool) -> Vec<String> {
-    let [r, u, a, pin] = keys;
+pub(crate) fn key_hints(of: HintOf, keys: [Option<String>; 5], fav: bool, pinned: bool) -> Vec<String> {
+    let [r, u, a, pin, find] = keys;
     let or = |click: &str, k: &Option<String>| k.as_ref().map_or(click.to_string(), |k| format!("{click} / {k}"));
     let mut v = match of {
         HintOf::Station => vec!["Left click: everything it makes".to_string()],
@@ -4048,31 +4102,41 @@ pub(crate) fn key_hints(of: HintOf, keys: [Option<String>; 4], fav: bool, pinned
             c.extend(u.as_ref().map(|k| format!("{k}: what it is used in")));
             c
         }
+        HintOf::Stored => {
+            let mut c = vec!["Left click: show where it is".to_string()];
+            c.extend(r.as_ref().map(|k| format!("{k}: how to make it")));
+            c.push(format!("{}: what it is used in", or("Right click", &u)));
+            c
+        }
         HintOf::Made => vec![format!("{}: how to make it", or("Left click", &r)), format!("{}: what it is used in", or("Right click", &u))],
         HintOf::Unmade => vec![format!("{}: where it comes from", or("Left click", &r)), format!("{}: what it is used in", or("Right click", &u))],
     };
     // (only what has a recipe can be pinned)
     v.extend(pin.filter(|_| of == HintOf::Made).map(|k| if pinned { format!("{k}: unpin it, Shift+{k}: one more") } else { format!("{k}: pin what it takes") }));
+    v.extend(find.filter(|_| !matches!(of, HintOf::Stored | HintOf::Station)).map(|k| format!("{k}: find it in your chests")));
     v.extend(a.map(|k| format!("{k}: {} favourites", if fav { "remove from" } else { "add to" })));
     v
 }
 
 #[test]
 fn the_tooltips_hints_say_in_plain_words_what_each_key_does() {
-    let k = |r: &str, u: &str, a: &str| [Some(r.to_string()), Some(u.to_string()), Some(a.to_string()), None];
+    let k = |r: &str, u: &str, a: &str| [Some(r.to_string()), Some(u.to_string()), Some(a.to_string()), None, None];
     assert_eq!(key_hints(HintOf::Made, k("R", "U", "A"), false, false), ["Left click / R: how to make it", "Right click / U: what it is used in", "A: add to favourites"]);
     assert_eq!(key_hints(HintOf::Made, k("R", "U", "A"), true, false)[2], "A: remove from favourites");
     // a rebound key shows its own name; an unbound one drops out of its line
-    assert_eq!(key_hints(HintOf::Made, [Some("K".into()), None, Some("F".into()), None], false, false), ["Left click / K: how to make it", "Right click: what it is used in", "F: add to favourites"]);
+    assert_eq!(key_hints(HintOf::Made, [Some("K".into()), None, Some("F".into()), None, None], false, false), ["Left click / K: how to make it", "Right click: what it is used in", "F: add to favourites"]);
     assert_eq!(key_hints(HintOf::Unmade, k("R", "U", "A"), false, false)[0], "Left click / R: where it comes from");
     assert_eq!(key_hints(HintOf::Station, k("R", "U", "A"), false, false)[0], "Left click: everything it makes");
     let c = key_hints(HintOf::Creative, k("R", "U", "A"), false, false);
     assert_eq!(c[..2], ["Left click: take a stack".to_string(), "Right click: take one".to_string()]);
     assert!(c.contains(&"R: how to make it".to_string()) && c.contains(&"U: what it is used in".to_string()));
-    let pin = |of, on| key_hints(of, [None, None, None, Some("P".into())], false, on).pop().unwrap();
+    let pin = |of, on| key_hints(of, [None, None, None, Some("P".into()), None], false, on).pop().unwrap();
     assert_eq!(pin(HintOf::Made, false), "P: pin what it takes");
     assert_eq!(pin(HintOf::Made, true), "P: unpin it, Shift+P: one more");
     assert!(!pin(HintOf::Unmade, false).starts_with('P'), "nothing to pin");
+    let find = |of| key_hints(of, [None, None, None, None, Some("F".into())], false, false);
+    assert!(find(HintOf::Unmade).contains(&"F: find it in your chests".to_string()));
+    assert_eq!(find(HintOf::Stored), ["Left click: show where it is", "Right click: what it is used in"], "its click finds it");
 }
 
 /// The empty favourites' line, with the key the player gave it.

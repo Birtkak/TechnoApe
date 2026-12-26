@@ -752,10 +752,11 @@ fn look(k: u8) -> u32 {
     if row.glows() { bits(row.light) } else { bits(row.colour.map(|v| v * 4.0)) & !(1 << 24) | ((row.name != "methane") as u32) << 24 | 1 << 31 }
 }
 
-/// The floor of a stored dry column's gap at layer `level` (a neighbour's water surface): what that water falls down
-/// to; None where the column is solid there.
+/// What a neighbour's water, its surface at layer `level`, falls down to in stored column c: the dry floor of the gap there, or the
+/// water that stands in it (under a higher pocket, the one `surface` shows: taken for dry, Europa's sea stood in walls 100 m high
+/// round every crack with water in it, bug 2026-12-25_23-27-24); None where the column is solid there.
 fn floor(world: &World, c: Col, level: f32) -> Option<f32> {
-    world.water.column(c)?.find(|n| (n.floor as f32) < level && (n.ceil == OPEN || n.ceil as f32 > level)).map(|n| n.floor as f32)
+    world.water.column(c)?.find(|n| (n.floor as f32) < level && (n.ceil == OPEN || n.ceil as f32 > level)).map(|n| if n.water > 0 { n.surface() as f32 / U as f32 } else { n.floor as f32 })
 }
 
 #[cfg(test)]
@@ -785,6 +786,26 @@ mod tests {
         let mut m = WaterMesh::default();
         m.update(&w, &[c.tile()], 1.0);
         assert_eq!(m.all[0].cur, [(floor - 1280) as f32 + 0.5; 4]);
+    }
+
+    /// A sea under a roof meets the sea beside it though that column holds a pocket of water higher up too: no wall between them.
+    #[test]
+    fn water_under_a_higher_pocket_is_no_dry_shaft() {
+        let mut w = World::new(256, 512, 1);
+        let (c, floor) = on_dry_land(&w);
+        let sea = |up: i32| (floor, floor + up, up as i64 * U);
+        for (i, j) in (-4..5).flat_map(|i| (-4..5).map(move |j| (i, j))) {
+            let mut gaps = vec![sea(20)];
+            if (i, j) == (0, 0) {
+                gaps = vec![sea(21), (floor + 30, floor + 34, 4 * U)];
+            }
+            w.water.set_column(&(Col::new(0, 2, c.i() + i, c.j() + j), gaps));
+        }
+        let mut m = WaterMesh::default();
+        m.update(&w, &[c.tile()], 1.0);
+        let near = |q: &&WQuad| ((q.i & 0xff_ffff) - c.i()).abs() <= 2 && ((q.j & 0xff_ffff) - c.j()).abs() <= 2;
+        let walls: Vec<_> = m.all.iter().filter(near).filter(|q| (1..=4).contains(&(q.info >> 7 & 7)) && q.cur[0] - q.cur[2] > 10.0).map(|q| q.cur).collect();
+        assert!(walls.is_empty(), "{walls:?}");
     }
 
     /// A far tile's coarse copy (ADR 0250) replaces the whole tile held: dropped, each cell one flat top FAR_CELL

@@ -10,6 +10,8 @@ const LIST_S: f32 = 15.0;
 /// How long "LIFT-OFF" and a stopped count stay, s.
 const OFF_S: f32 = 6.0;
 const STOP_S: f32 = 4.0;
+/// How long the name of a world reached stays, s: time to read three lines before the hatch.
+const THERE_S: f32 = 14.0;
 /// A number of the count stays this long if the next does not come (a slow frame, a slow link), s.
 const COUNT_S: f32 = 3.0;
 /// The list's text breaks at this many characters.
@@ -30,6 +32,8 @@ enum Shown {
     Count(u8),
     Stopped(String),
     Off(String),
+    /// Another world reached: its name, a line, and what waits outside.
+    Arrived(String, String, Vec<Check>),
 }
 
 #[derive(Default)]
@@ -72,6 +76,11 @@ impl LiftOff {
 
     /// News of a lift-off; the sound it makes: a row of data/sounds.toml, its loudness and its pitch.
     fn told(&mut self, t: Told, now: Instant) -> Option<(&'static str, f32)> {
+        // (where one has just arrived is not wiped by another ship's news)
+        let there = |own: u32| matches!(&self.shown, Some((b, Shown::Arrived(..), at)) if *b != own && now.saturating_duration_since(*at).as_secs_f32() < THERE_S);
+        if matches!(&t, Told::Count { body, .. } | Told::Stopped { body, .. } | Told::Off { body, .. } if there(*body)) {
+            return None;
+        }
         match t {
             Told::List(v) => {
                 let bad = |v: &[Check]| v.iter().any(|c| c.go == Go::No);
@@ -94,6 +103,10 @@ impl LiftOff {
             Told::Off { body, line } => {
                 self.shown = Some((body, Shown::Off(line), now));
                 Some(("count.go", 1.0))
+            }
+            Told::Arrived { body, world, line, outside } => {
+                self.shown = Some((body, Shown::Arrived(world, line, outside), now));
+                Some(("count.go", 0.75))
             }
         }
     }
@@ -149,8 +162,61 @@ impl LiftOff {
                 centred(p, side, p.h * 0.4, "LIFT-OFF", c(AMBER), 7.0);
                 centred(p, side, p.h * 0.4 + 84.0, line, c(WHITE), 2.0);
             }
+            // (under the middle: over it stand the name of what is looked at and the strips)
+            Shown::Arrived(world, line, outside) if t < THERE_S => arrived(p, world, line, outside, t),
             _ => {}
         }
+    }
+}
+
+/// How high the hotbar and the bars over it stand, px.
+const BAR: f32 = 124.0;
+/// How far from the left the cards of what just happened reach, px: 33 letters and their frame.
+const CARDS: f32 = 33.0 * hud::ADV * hud::PX + 40.0;
+
+/// A world reached: its name large under the middle, a line under it, and what waits outside in a panel, `t` s after it came.
+fn arrived(p: &mut Paint, world: &str, line: &str, outside: &[Check], t: f32) {
+    let a = (t / 0.6).min(1.0) * (THERE_S - t).clamp(0.0, 1.0);
+    let c = |c: [f32; 4]| [c[0], c[1], c[2], c[3] * a];
+    let px = (p.w * 0.8 / (hud::ADV * world.chars().count().max(1) as f32)).clamp(3.0, 6.0).floor();
+    let lines = hud::wrap(line, (p.w * MIDDLE.1 / (hud::ADV * 2.0)) as usize).len() as f32;
+    let name = outside.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
+    let cols = (((p.w * 0.9 - 24.0 - name) / hud::text_width("n")) as usize).clamp(8, 46);
+    let rows: Vec<(&Check, Vec<String>)> = outside.iter().map(|c| (c, hud::wrap(&c.say, cols))).collect();
+    let h = rows.iter().map(|r| r.1.len() as f32 * LINE + 4.0).sum::<f32>() + LINE + 20.0;
+    // (higher where there is more to say than fits over the hotbar)
+    let head = 10.0 * px + 6.0 + 20.0 * lines + 12.0;
+    let mut y = (p.h * 0.54).min(p.h - BAR - head - h).max(8.0).round();
+    centred(p, MIDDLE, y, &world.to_uppercase(), c(WHITE), px);
+    centred(p, MIDDLE, y + 10.0 * px + 6.0, line, c(AMBER), 2.0);
+    y += head;
+    if rows.is_empty() {
+        return;
+    }
+    let say = rows.iter().flat_map(|r| &r.1).map(|l| hud::text_width(l)).fold(0.0, f32::max);
+    let w = name + say + 24.0;
+    // (clear of the cards at the lower left, where the screen is wide enough for both)
+    let x = ((p.w - w) / 2.0).max(CARDS.min(p.w - w - 8.0)).round();
+    p.rect(x, y, w, h, [0.03, 0.04, 0.06, 0.72 * a], 0);
+    y += 8.0;
+    p.text(x + 12.0, y, "OUTSIDE", c(AMBER));
+    y += LINE + 4.0;
+    for (r, says) in &rows {
+        p.text(x + 12.0, y, &r.name, c(WHITE));
+        for l in says {
+            p.text(x + 12.0 + name, y, l, c(colour(r.go)));
+            y += LINE;
+        }
+        y += 4.0;
+    }
+}
+
+/// The colour of a line's words by how it stands.
+fn colour(go: Go) -> [f32; 4] {
+    match go {
+        Go::Go => [0.75, 0.8, 0.86, 1.0],
+        Go::Care => AMBER,
+        Go::No => RED,
     }
 }
 
@@ -295,18 +361,31 @@ mod tests {
         assert_eq!(l.shown.as_ref().unwrap().1, Shown::Stopped("Not ready. x".into()), "its count was long over");
     }
 
+    /// Another ship's news does not wipe the world just reached; one's own next count does, and so does time.
+    #[test]
+    fn an_arrival_outlasts_other_ships_news() {
+        let (mut l, t) = (LiftOff::default(), Instant::now());
+        l.told(Told::Arrived { body: 4, world: "Mars".into(), line: "Touchdown".into(), outside: Vec::new() }, t);
+        assert!(l.told(Told::Off { body: 5, line: "x".into() }, t).is_none() && matches!(l.shown, Some((4, Shown::Arrived(..), _))));
+        l.told(Told::Off { body: 5, line: "x".into() }, t + Duration::from_secs(20));
+        assert!(matches!(l.shown, Some((5, Shown::Off(_), _))));
+        l.told(Told::Arrived { body: 4, world: "Mars".into(), line: "Touchdown".into(), outside: Vec::new() }, t);
+        l.told(Told::Count { body: 4, left: 5 }, t);
+        assert!(matches!(l.shown, Some((4, Shown::Count(5), _))));
+    }
+
     /// Whatever the list and the news say, it is drawn on the screen, at the smallest one too.
     #[test]
     fn all_of_it_is_on_the_screen() {
         let long = "something long that has to be broken over more than one line of the list, as a fault of the hull is, ".repeat(2);
         let v: Vec<Check> = [Go::Go, Go::Care, Go::No, Go::Go, Go::Go, Go::Care, Go::Go].iter().map(|g| Check::new("Life support", *g, if *g == Go::No { long.as_str() } else { "the cabin leaks: shut its hatches or mend its walls" })).collect();
         for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0)] {
-            for m in [Told::Count { body: 1, left: 10 }, Told::Stopped { body: 1, why: long.clone() }, Told::Off { body: 1, line: long.clone() }] {
+            for m in [Told::Count { body: 1, left: 10 }, Told::Stopped { body: 1, why: long.clone() }, Told::Off { body: 1, line: long.clone() }, Told::Arrived { body: 1, world: "Enceladus".into(), line: long.clone(), outside: v[..3].to_vec() }] {
                 let (mut l, t) = (LiftOff::default(), Instant::now());
                 l.told(Told::List(v.clone()), t);
                 l.told(m, t);
                 let mut p = Paint::new(w, h);
-                l.draw(&mut p, t, Some(1), "Space", "Left shift");
+                l.draw(&mut p, t + Duration::from_secs(1), Some(1), "Space", "Left shift");
                 assert!(!p.out.is_empty() && p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c))), "{w} x {h}");
             }
         }

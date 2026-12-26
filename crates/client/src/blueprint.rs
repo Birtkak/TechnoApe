@@ -6,6 +6,7 @@ use crate::hud::{Paint, CYAN};
 use engine::blueprint::{self, from_text, to_text, Blueprint, Book, Cell, Item, Library, Order, PAGES, SHELF};
 use engine::items::{self, Stack, ITEMS};
 use engine::multiblocks::Holds;
+use engine::notice::{Notice, Tone};
 use engine::robots;
 use glam::IVec3;
 
@@ -530,7 +531,7 @@ impl App {
         match what {
             "paste" => match self.blue.last.clone() {
                 Some(p) => self.take_print(p, false),
-                None => self.note("Nothing copied yet: Ctrl+C and two corners.".into()),
+                None => self.notice(Notice::new(Tone::Care, "blueprint", "Nothing copied yet", "Ctrl+C, then click two corners")),
             },
             "undo" => self.link.send(ToServer::Plan(Order::Undo)),
             "redo" => self.link.send(ToServer::Plan(Order::Redo)),
@@ -627,7 +628,7 @@ impl App {
 
     fn print_select(&mut self) {
         let (Some((a, b)), Some(s)) = (self.print_box(), self.blue.select.as_ref()) else {
-            return self.note(format!("Too big: at most {} blocks a side.", blueprint::SIDE));
+            return self.notice(Notice::new(Tone::Care, "blueprint", "Cannot take this box", format!("At most {} blocks a side, on one side of the world", blueprint::SIDE)));
         };
         let o = match s.tool {
             Tool::Copy | Tool::Cut => Order::Copy { a, b, cut: s.tool == Tool::Cut },

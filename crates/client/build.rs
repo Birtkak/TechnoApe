@@ -20,25 +20,32 @@ fn main() {
     version_info();
 }
 
-/// Windows exe name, product and version (Properties > Details); built with the SDK's rc.exe if present.
+/// Windows exe icon (tools/icon.py), name, product and version (Properties > Details): compiled by the SDK's rc.exe if
+/// present, by MinGW's windres in a cloud session's build.
 fn version_info() {
-    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
-        return;
-    }
-    let Some(rc) = std::fs::read_dir(r"C:\Program Files (x86)\Windows Kits\10\bin").ok().and_then(|d| {
+    let msvc = match std::env::var("CARGO_CFG_TARGET_ENV").as_deref() {
+        Ok("msvc") => true,
+        Ok("gnu") if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") => false,
+        _ => return,
+    };
+    let kit = || {
+        let d = std::fs::read_dir(r"C:\Program Files (x86)\Windows Kits\10\bin").ok()?;
         let mut kits: Vec<_> = d.flatten().map(|e| e.path().join(r"x64\rc.exe")).filter(|p| p.is_file()).collect();
         kits.sort();
         kits.pop()
-    }) else {
-        println!("cargo:warning=no rc.exe from the Windows SDK: the exe has no version information");
+    };
+    let Some(rc) = (if msvc { kit() } else { Some("x86_64-w64-mingw32-windres".into()) }) else {
+        println!("cargo:warning=no rc.exe from the Windows SDK: the exe has no icon and no version information");
         return;
     };
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    // (beside the script and named alone: a folder's name in a .rc is read by the PC's code page)
+    std::fs::copy("../../data/icon/icon.ico", out.join("icon.ico")).expect("data/icon/icon.ico");
     let v: Vec<u32> = env!("CARGO_PKG_VERSION").split('.').map(|n| n.parse().unwrap_or(0)).collect();
     let (a, b, c) = (v[0], v[1], v[2]);
     let s = |k: &str, val: &str| format!("      VALUE \"{k}\", \"{val}\"\n");
     let rc_text = format!(
-        "1 VERSIONINFO\nFILEVERSION {a},{b},{c},0\nPRODUCTVERSION {a},{b},{c},0\nFILEOS 0x40004\nFILETYPE 0x1\n\
+        "1 ICON \"icon.ico\"\n1 VERSIONINFO\nFILEVERSION {a},{b},{c},0\nPRODUCTVERSION {a},{b},{c},0\nFILEOS 0x40004\nFILETYPE 0x1\n\
          BEGIN\n  BLOCK \"StringFileInfo\"\n  BEGIN\n    BLOCK \"040904B0\"\n    BEGIN\n{}{}{}{}{}{}{}    END\n  END\n\
          BLOCK \"VarFileInfo\"\n  BEGIN\n    VALUE \"Translation\", 0x409, 1200\n  END\nEND\n",
         s("CompanyName", "TechnoApe"),
@@ -50,11 +57,14 @@ fn version_info() {
         s("ProductVersion", &format!("{a}.{b}.{c}")),
     );
     std::fs::write(out.join("version.rc"), rc_text).unwrap();
-    let res = out.join("version.res");
-    let ok = std::process::Command::new(rc).arg("/nologo").arg("/fo").arg(&res).arg(out.join("version.rc")).status();
+    // (windres makes an object file, which is what MinGW's linker takes)
+    let res = out.join(if msvc { "version.res" } else { "version.o" });
+    let mut cmd = std::process::Command::new(rc);
+    if msvc { cmd.args(["/nologo", "/fo"]).arg(&res) } else { cmd.args(["-O", "coff", "-o"]).arg(&res) };
+    let ok = cmd.arg("version.rc").current_dir(&out).status();
     if ok.is_ok_and(|s| s.success()) {
         println!("cargo:rustc-link-arg-bins={}", res.display());
     } else {
-        println!("cargo:warning=rc.exe failed: the exe has no version information");
+        println!("cargo:warning=the resource compiler failed: the exe has no icon and no version information");
     }
 }

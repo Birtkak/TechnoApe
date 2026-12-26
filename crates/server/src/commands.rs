@@ -87,6 +87,10 @@ const SINK_M: f64 = 256.0;
 /// a cluster thrown together lands together, each a dig on the tick).
 const MAX_CONTACTS: usize = 4;
 
+/// Ejecta in the air or tumbling at most, about one great strike's (`THROWN`): on a small moon they fly and roll for minutes, and
+/// those of six strikes took the solver twice a tick's time. What is over is not thrown.
+const MAX_EJECTA: usize = 160;
+
 /// How far over a gas planet's cloud tops /goto lets a player go, m.
 const OVER_CLOUDS: f64 = 300.0;
 
@@ -99,6 +103,24 @@ impl Server {
             (b.v, b.w) = (t.v, t.w);
         }
         id
+    }
+
+    /// A strike's ejecta thrown, at most `MAX_EJECTA` moving in all; the fast ones fly by gravity alone (`fly_ejecta`).
+    /// Those that were thrown. shortcut: the blocks past the limit are gone, until a strike lays them down round itself.
+    pub(super) fn throw_ejecta(&mut self, mut thrown: Vec<engine::impact::Thrown>) -> Vec<engine::impact::Thrown> {
+        let moving = self.world.rigid.list.iter().filter(|b| !b.asleep && b.loose.is_none() && b.cells.len() == 1).count();
+        let room = MAX_EJECTA.saturating_sub(moving);
+        if thrown.len() > room {
+            // (evenly out of all of them: a dig lists its bowl from one side to the other)
+            thrown = (0..room).map(|k| thrown[k * thrown.len() / room].clone()).collect();
+        }
+        for t in &thrown {
+            let id = self.throw_body(t);
+            if t.v.length() > REST_V {
+                self.flying.push((id, self.tick));
+            }
+        }
+        thrown
     }
 
     /// The lava bombs among `rigid`'s bodies, after their step: one `BOMB_COOL_M` from the nearest crater's launch
@@ -312,12 +334,7 @@ impl Server {
         for c in &mut self.clients {
             c.link.send(ToClient::Scars(vec![(hit.body, scar)]));
         }
-        for t in &thrown {
-            let id = self.throw_body(t);
-            if t.v.length() > REST_V {
-                self.flying.push((id, self.tick));
-            }
-        }
+        let thrown = self.throw_ejecta(thrown);
         self.events.push(Event::Impact { at: hit, radius: radius as f32, joules: engine::impact::energy(s) as f32 });
         self.loft(hit.body, up, heat.dust, heat.steam_kg - near_steam, s, radius);
         if block.is_none() {
@@ -420,6 +437,8 @@ impl Server {
                 let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick;
                 match block {
                     Some(k) => engine::impact::dig_with(&self.world, hit, s, dir, seed, k, 0),
+                    // (a shower's, on a world without air: nothing thrown, which would fly far there and come down on somebody's base)
+                    None if hit.body != 0 && self.quiet_at(hit) => engine::impact::dig_with(&self.world, hit, s, dir, seed, BLOCKS.id(engine::impact::IMPACTOR), 0),
                     None => engine::impact::dig(&self.world, hit, s, dir, seed),
                 }
             }
@@ -437,6 +456,10 @@ impl Server {
             if let engine::herds::Struck::Killed { kind, at, fwd } = self.herds.strike(&self.world, id, u8::MAX, mid, self.herds.clock) {
                 self.killed(id, kind, at, fwd);
             }
+        }
+        if block.is_none() && self.world.rows.get(hit.body as usize).is_some_and(|r| engine::strikes::row(&r.name).is_some()) {
+            let told = self.warned.iter().find(|w| w.0 == hit).map(|w| w.2.clone()).or_else(|| self.quiet_at(hit).then(Vec::new));
+            self.struck_near(hit.body as usize, mid, c.radius, told.as_deref());
         }
         self.events.push(Event::Impact { at: hit, radius: c.radius as f32, joules: engine::impact::energy(s) as f32 });
         // its dust goes up as it strikes, not once its crater has formed (ADR 0339)
@@ -490,12 +513,7 @@ impl Server {
                 self.world.set_block(b, m);
                 changed.push((b, m));
             }
-            for t in &thrown {
-                let id = self.throw_body(t);
-                if t.v.length() > REST_V {
-                    self.flying.push((id, self.tick));
-                }
-            }
+            let thrown = self.throw_ejecta(thrown);
             // (the count of what was thrown kept for the chat; later ticks' empty lists left out)
             if throw {
                 self.forming[k].c.thrown = thrown;
@@ -696,6 +714,19 @@ impl Server {
         (c.player.pos, c.player.fwd) = (p.to_array(), c.phys.fwd.as_vec3().to_array());
     }
 
+    /// `/goto europa sea`: player i, whom `/goto` would set down at `p`, into the water under the ice there; the answer.
+    pub(super) fn goto_sea(&mut self, i: usize, b: usize, p: DVec3, look: DVec3) -> String {
+        let at = &self.world.bodies[b];
+        if !self.clients[i].creative && !self.clients[i].spectator {
+            return format!("going into the sea is creative's: /goto {} lands on its thinnest ice, dig or melt a hole there", at.name.to_lowercase());
+        }
+        let d = (p - at.centre).normalize();
+        let Some((level, floor)) = at.sea_under().zip(at.sea_floor(d)) else { return format!("no sea under this place on {}", at.name) };
+        let (down, line) = (at.centre + d * (level - (floor * 0.5).max(4.0)), format!("in the sea under {}'s ice", at.name));
+        self.put(i, down, look);
+        line
+    }
+
     /// Where /goto takes a player (ADR 0023): Terra's spawn, another body (Luna) where the sun is 45 degrees up,
     /// or a spot in space SUN_VIEW sun radii from the sun's centre with the sun on its horizon; and the way to look.
     /// A body is named by its row in `data/bodies.toml` (Terra or planet, Luna or moon).
@@ -722,6 +753,8 @@ impl Server {
                     let up: f64 = if !w.bodies[i].air && engine::power::sun_at(w, i, w.time).1 > HOT_SUN { 3f64.to_radians() } else { std::f64::consts::FRAC_PI_4 };
                     let side = if up < 0.5 { s.cross(DVec3::Z).normalize_or(s.any_orthonormal_vector()) } else { s.any_orthonormal_vector() };
                     let d = (s * up.sin() + side * up.cos()).normalize();
+                    // (over a sea under ice: the broken ground nearest to it, the thinnest ice, the way in)
+                    let d = w.bodies[i].broken_ice().iter().copied().max_by(|a, b| a.dot(d).total_cmp(&b.dot(d))).unwrap_or(d);
                     // (into a gas planet's air from over its clouds: time to look at them)
                     let over = if w.rows[i].deep.is_some() { d * OVER_CLOUDS } else { DVec3::ZERO };
                     let at = w.bodies[i].stand_point(d) + over;
@@ -1042,7 +1075,7 @@ impl Server {
                 }
                 if let Some(b) = self.world.find(&to).filter(|&b| b < self.world.bodies.len() && !self.world.loaded(b)) {
                     // its ground comes in first (step 6b, `lazy.rs`): the player goes when it is in
-                    return self.goto_later(self.clients[i].player.id, b, to);
+                    return self.goto_later(self.clients[i].player.id, b, to, w.get(2) == Some(&"sea"));
                 }
                 // (creative's: at its foot, looking up its side)
                 if to == "monolith" {
@@ -1071,6 +1104,11 @@ impl Server {
                             self.goto_off(i);
                             self.put(i, up, DVec3::Z.cross(d));
                             return format!("in the great storm of {}", self.world.bodies[b].name);
+                        }
+                        // (`/goto europa sea`: in the water under the ice there)
+                        if let Some(b) = self.world.find(&to).filter(|&b| w.get(2) == Some(&"sea") && self.world.bodies.get(b).is_some_and(|b| b.sea_under().is_some())) {
+                            self.goto_off(i);
+                            return self.goto_sea(i, b, p, look);
                         }
                         let p = match (deep, w.get(2).and_then(|h| h.parse::<f64>().ok()).filter(|h| h.abs() <= 1e6)) {
                             (Some(_), Some(_)) if !self.clients[i].creative && !self.clients[i].spectator => return "going that deep is creative's: /playmode creative first".into(),
@@ -1326,6 +1364,15 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 if !c.creative && !c.spectator {
                     return "/fall is a playtest's: /playmode creative or spectator first".into();
                 }
+                // on a world without air: a shower round the asker, now (`showers`)
+                let on = self.world.frame_at(c.phys.pos);
+                if on != 0 {
+                    if self.world.rows.get(on).is_none_or(|r| engine::strikes::row(&r.name).is_none()) {
+                        return "no meteorites fall here (data/strikes.toml)".into();
+                    }
+                    self.shower_asker = Some(self.clients[i].player.id);
+                    return "a shower comes to where you stand".into();
+                }
                 let Some(per) = engine::meteorites::slot_s(self.world.rows[0].falls, self.world.bodies[0].year) else {
                     return "no meteorites fall here (data/bodies.toml falls)".into();
                 };
@@ -1395,7 +1442,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 if !c.creative && !c.spectator {
                     return "/meteor is a playtest's: /playmode creative or spectator first".into();
                 }
-                if self.meteors.len() >= 4 {
+                if self.home_meteors() >= 4 {
                     return "already 4 meteorites on their way".into();
                 }
                 let ahead = w.get(1).is_some_and(|s| s.eq_ignore_ascii_case("ahead"));

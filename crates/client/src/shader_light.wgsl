@@ -914,6 +914,7 @@ fn player_fur(h: RayIntersection) -> vec3f {
 // what a ray from p sees: the terrain it hits, lit, or the sky. A metal's reflection (bounce false) sees the
 // sun's disc and lamps' faces; a bounce ray sees the sky's light only, and lamps' faces as nothing, since a
 // lamp's light is already direct light
+const HOT: f32 = 3.0;
 fn seen(p: vec3f, d: vec3f, body: u32, px: vec2u, bounce: bool, tmax: f32) -> vec3f {
     let bb = g.bodies[body];
     let db = d * mat3x3f(bb.rot0.xyz, bb.rot1.xyz, bb.rot2.xyz);
@@ -941,7 +942,11 @@ fn seen(p: vec3f, d: vec3f, body: u32, px: vec2u, bounce: bool, tmax: f32) -> ve
     if ((dir & 1u) == 1u) { hn = -hn; }
     if ((q.x >> 31u) == 1u && dir == 4u) { hn = slope_normal(c, b, q, h.primitive_index & 1u); }
     let m = quad_id(q.y);
-    if (!met_player && ((looks[m].info >> 24u) & 1u) == 1u) { return select(seen_colour(m, vec3f(0.0)) * f32((looks[m].info >> 30u) + 1u), vec3f(0.0), bounce) * tint; }
+    // (hot ground, bit 16 of `side`: a melted world's magma is generated, thousands of cells and none of them a lamp, so what
+    // is over it takes its light by the bounce, `HOT` times what the screen can show of it; the few that a small meteorite lays are
+    // lamps too and count twice)
+    let hot = ((looks[m].side >> 16u) & 1u) == 1u;
+    if (!met_player && ((looks[m].info >> 24u) & 1u) == 1u) { return seen_colour(m, vec3f(0.0)) * f32((looks[m].info >> 30u) + 1u) * select(1.0, select(0.0, HOT, hot), bounce) * tint; }
     one_ray = true;
     // (lit as the hit chunk's body, whose eclipse row holds what shades it: not the ray's start body's)
     if (met_player) { hn = player_side(h); }
