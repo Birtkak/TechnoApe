@@ -74,10 +74,17 @@ fn a_well_bores_turns_its_shaft_and_cools_its_rock() {
     assert!(depth >= 10, "bored {depth} m in 30 s: turning {}, drive {}, bores {}, under {} built {}", s.shaft_speed(at(1, 0)), s.shafts.drive(key(at(1, 0))), s.bores_now(at(1, 0)), BLOCKS.get(s.world.block(under)).map_or("?", |d| d.name.as_str()), s.built(under));
     let Some(Ok(Panel::Well(w))) = s.panel(at(1, 0)) else { panic!() };
     assert_eq!((w.depth, w.rest, w.heat), (depth, 220.0, 0.0), "a drill head reads its bore and draws nothing");
+    assert_eq!(s.stands_still(at(1, 0)), None, "it bores");
+    s.ins.rock = Some(260.0);
+    assert_eq!(s.stands_still(at(1, 0)).map(|w| w.0), Some(engine::factory::Why::Bored));
+    s.ins.rock = Some(220.0);
     // the well head on the bore, a tank of water by it; nothing else on its shaft: it turns, and draws only its own friction's heat
     put(&mut s, &[(at(0, 0), "air"), (side(at(0, 0)), "air"), (at(1, 0), "well head"), (side(at(1, 0)), "pressure tank")]);
     let tank = side(at(1, 0));
     s.pipe_net();
+    let why = |s: &Server| s.stands_still(at(1, 0)).map(|w| w.0);
+    wait(&mut s, 2.0);
+    assert_eq!(why(&s), Some(engine::factory::Why::NoWater), "its tank is empty");
     let run = |s: &mut Server, secs: usize| {
         let (mut drawn, mut work) = (0.0, 0.0);
         for _ in 0..secs {
@@ -91,6 +98,10 @@ fn a_well_bores_turns_its_shaft_and_cools_its_rock() {
         (drawn, work)
     };
     let (idle, _idle_work) = run(&mut s, 60);
+    assert_eq!(why(&s), None);
+    s.ins.rock = Some(60.0);
+    assert_eq!(why(&s), Some(engine::factory::Why::CoolRock));
+    s.ins.rock = Some(220.0);
     assert!(s.shaft_speed(at(1, 0)) > 0.5, "its steam turns its shaft: {} rad/s", s.shaft_speed(at(1, 0)));
     assert!(idle < 0.05 * ins::FULL_W * 60.0, "idle it drew {} W", idle / 60.0);
     // a dynamo on its shaft lighting lamps: what its shaft gives, at a steel boiler's 300 kW of heat for 3 kW of shaft

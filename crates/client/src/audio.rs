@@ -1517,6 +1517,8 @@ pub struct Audio {
     pub stats: Arc<Stats>,
     /// How often each row was played, for the run's JSON: a check without ears.
     pub played: BTreeMap<String, u32>,
+    /// What was heard, in words (`captions`).
+    pub(crate) captions: crate::captions::Captions,
     /// The loudest each held row was asked to be (`hold`), for the run's JSON: an ambience checked without ears.
     pub held: BTreeMap<String, f32>,
     seed: u32,
@@ -1564,7 +1566,7 @@ impl Audio {
         }
         let takes = rows.iter().map(|r| heard_takes(r, takes_files(Some(&dir), &r.name).len())).collect();
         // the far end is dropped: until a card is opened the messages go nowhere
-        Audio { tx: mpsc::channel().0, rows, takes, stats: Arc::default(), played: BTreeMap::new(), held: BTreeMap::new(), seed: 0x2F6E2B1, levels: (-1.0, [0.0; 4]), last: Vec::new(), ear: [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z], carry: 1.0, dull: 0.0, open: false, device: 0, fresh: Fresh::default(), retry: std::time::Instant::now(), missing: Default::default(), seen, room: (0.0, 0.0), room_at: None, room_us: 0, music_next: music::Schedule::new(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos())), music_t0: std::time::Instant::now(), music_made: None, music_on: false, music_kept: Vec::new() }
+        Audio { tx: mpsc::channel().0, rows, takes, stats: Arc::default(), played: BTreeMap::new(), captions: Default::default(), held: BTreeMap::new(), seed: 0x2F6E2B1, levels: (-1.0, [0.0; 4]), last: Vec::new(), ear: [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z], carry: 1.0, dull: 0.0, open: false, device: 0, fresh: Fresh::default(), retry: std::time::Instant::now(), missing: Default::default(), seen, room: (0.0, 0.0), room_at: None, room_us: 0, music_next: music::Schedule::new(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos())), music_t0: std::time::Instant::now(), music_made: None, music_on: false, music_kept: Vec::new() }
     }
 
     /// Cave reverb: four times a second, `room`'s rays from `ear` through `solid`; the mixer is told on a change. None
@@ -1666,8 +1668,24 @@ impl Audio {
             gain *= 0.85 + 0.3 * rand(&mut self.seed);
         }
         *self.played.entry(name.to_string()).or_default() += 1;
+        // (as the mixer weighs it by distance; one's own landing is no news)
+        let loud = gain * rel.map_or(1.0, |d| {
+            let d = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            (1.0 - d / r.reach).max(0.0) / (1.0 + d / r.near)
+        });
+        if !(touch && r.bus == Bus::Steps) {
+            self.captions.played(name, at.map_or(crate::captions::Source::Round, crate::captions::Source::At), loud, std::time::Instant::now());
+        }
         let _ = self.tx.send(Msg::Play { row: k as u16, take, gain, pitch, rel, dull });
         true
+    }
+
+    /// As `play`, for a sound whose words (`captions`) would be wrong here: another told beside it says what happens.
+    pub(crate) fn play_untold(&mut self, name: &str, at: Option<DVec3>, gain: f32, pitch: f32, touch: bool) -> bool {
+        let on = std::mem::take(&mut self.captions.on);
+        let heard = self.play(name, at, gain, pitch, touch);
+        self.captions.on = on;
+        heard
     }
 
     /// Loudness now of a looping row (wind); called each frame, also retrying a lost card every two seconds.
@@ -1679,6 +1697,7 @@ impl Audio {
     /// there and shorter the more it is all round (the machines of a hall one stands in).
     pub fn hold_from(&mut self, name: &str, gain: f32, way: DVec3) {
         if gain > 0.0 {
+            self.captions.held(name, gain, way, std::time::Instant::now());
             match self.held.get_mut(name) {
                 Some(g) => *g = g.max(gain),
                 None => _ = self.held.insert(name.to_string(), gain),

@@ -254,12 +254,12 @@ impl Server {
     }
 
     /// Why the generators of `body` give nothing, the reason most of them have, and where one of those is; None: none of them says.
-    fn why_no_power(&self, body: u16) -> Option<(Why, Block)> {
+    pub(super) fn why_no_power(&self, body: u16) -> Option<(Why, Block)> {
         let mut by: BTreeMap<Why, (u32, PileKey)> = BTreeMap::new();
         let mut says = |why: Why, k: PileKey| by.entry(why).or_insert((0, k)).0 += 1;
         for &k in self.furnaces.range(all_of(body)).map(|f| f.0) {
             let m = self.world.block(unkey(k));
-            if RECIPES.furnace(m).is_some_and(|d| d.generates || engine::boiler::formed(d.block)) {
+            if RECIPES.furnace(m).is_some_and(|d| d.generates || engine::boiler::formed(d.block)) || crate::luna::is_reactor(m) {
                 if let Some(Does::Waits(why, _)) = self.does(unkey(k)) {
                     says(why, k);
                 }
@@ -270,7 +270,8 @@ impl Server {
                 says(Why::NoSun, k);
             }
         }
-        by.into_iter().max_by_key(|(why, (n, _))| (*n, std::cmp::Reverse(*why))).map(|(why, (_, k))| (why, unkey(k)))
+        // (a fire that could never burn there gave nothing before either: it is to blame only where nothing else is)
+        by.into_iter().max_by_key(|(why, (n, _))| (*why != Why::NoAir, *n, std::cmp::Reverse(*why))).map(|(why, (_, k))| (why, unkey(k)))
     }
 
     /// The items `body` made in a line and makes no more, each by the root of it.

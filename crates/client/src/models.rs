@@ -2688,8 +2688,8 @@ pub struct Models {
     spec_heat: f32,
     /// Furnaces with a crucible in them (`set_pot`, ADR 0325): the crucible's model drawn in the fire.
     pots: std::collections::HashSet<Block>,
-    /// The chest whose lid is up (none: since when it is shutting) (`lid`).
-    lid: Option<(Block, Option<f64>)>,
+    /// The chests whose lids are up (none: since when one is shutting) (`lids`).
+    lids: HashMap<Block, Option<f64>>,
     cells: Vec<Block>,
     /// The model blocks being dug and how far, 0 to 1 (`play::cracks`): cracked on the model itself.
     pub cracks: std::collections::HashMap<Block, f32>,
@@ -2832,7 +2832,7 @@ impl Models {
             needles: Default::default(),
             spec_heat: 0.0,
             pots: Default::default(),
-            lid: None,
+            lids: HashMap::new(),
             cells: Vec::new(),
             cracks: Default::default(),
             pieces: Vec::new(),
@@ -2884,33 +2884,31 @@ impl Models {
         }
     }
 
-    /// The lid of the chest whose window is open (`at`, none: no window): up while it is, then shut, at `now` seconds
-    /// (bugs/2026-12-23_14-01-32). Only a model with a state `open` has one. This player's own window alone: what others
-    /// open is not told.
-    pub fn lid(&mut self, world: &World, at: Option<Block>, now: f64) {
-        let at = at.filter(|b| {
-            let name = world.models.get(b).and_then(|id| BLOCKS.get(*id)).and_then(|d| d.model.as_deref());
-            name.is_some_and(|n| self.list.iter().any(|(l, _)| l.name == n && l.life.states.iter().any(|s| s.name == "open")))
-        });
-        match self.lid {
-            Some((b, None)) if at == Some(b) => return,
-            Some((b, None)) => {
-                self.set_state(b, Some("shut"));
-                self.lid = Some((b, Some(now)));
+    /// The lids of the chests that are open (`open`: this player's own and the others'): up while they are, then shut, at `now` seconds
+    /// (bugs/2026-12-23_14-01-32). Only a model with a state `open` has one.
+    pub fn lids(&mut self, world: &World, open: &[Block], now: f64) {
+        for &b in open {
+            let name = world.models.get(&b).and_then(|id| BLOCKS.get(*id)).and_then(|d| d.model.as_deref());
+            let has = name.is_some_and(|n| self.list.iter().any(|(l, _)| l.name == n && l.life.states.iter().any(|s| s.name == "open")));
+            if has && self.lids.get(&b) != Some(&None) {
+                self.lids.insert(b, None);
+                self.set_state(b, Some("open"));
             }
-            // (shut, and its clip over: at rest)
-            Some((b, Some(since))) if now - since > LID_S || at.is_some() => {
-                self.set_state(b, None);
-                self.lid = None;
-            }
-            _ => {}
         }
-        if let Some(b) = at {
-            // (another one opened at once: the first is at rest)
-            if let Some((old, _)) = self.lid.replace((b, None)).filter(|o| o.0 != b) {
-                self.set_state(old, None);
+        let shut: Vec<(Block, Option<f64>)> = self.lids.iter().filter(|(b, _)| !open.contains(b)).map(|(b, t)| (*b, *t)).collect();
+        for (b, since) in shut {
+            match since {
+                None => {
+                    self.lids.insert(b, Some(now));
+                    self.set_state(b, Some("shut"));
+                }
+                // (its clip over: at rest)
+                Some(t) if now - t > LID_S => {
+                    self.lids.remove(&b);
+                    self.set_state(b, None);
+                }
+                _ => {}
             }
-            self.set_state(b, Some("open"));
         }
     }
 
@@ -4732,20 +4730,27 @@ pub(crate) mod tests {
         let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
         m.list = ["chest", "fridge"].map(|n| (shipped(n), Vec::new())).into();
         let of = |m: &Models, b: Block| m.states.get(&b).cloned();
-        m.lid(&w, Some(cell), 0.0);
-        m.lid(&w, Some(cell), 5.0);
+        m.lids(&w, &[cell], 0.0);
+        m.lids(&w, &[cell], 5.0);
         assert_eq!(of(&m, cell).as_deref(), Some("open"));
-        m.lid(&w, None, 6.0);
+        m.lids(&w, &[], 6.0);
         assert_eq!(of(&m, cell).as_deref(), Some("shut"));
-        m.lid(&w, None, 6.0 + LID_S * 2.0);
+        m.lids(&w, &[], 6.0 + LID_S * 2.0);
         assert_eq!(of(&m, cell), None, "at rest");
         // opened again while it shuts, then another block's window
-        m.lid(&w, Some(cell), 8.0);
-        m.lid(&w, None, 8.1);
-        m.lid(&w, Some(cell), 8.2);
+        m.lids(&w, &[cell], 8.0);
+        m.lids(&w, &[], 8.1);
+        m.lids(&w, &[cell], 8.2);
         assert_eq!(of(&m, cell).as_deref(), Some("open"));
-        m.lid(&w, Some(other), 9.0);
+        m.lids(&w, &[other], 9.0);
         assert_eq!((of(&m, cell).as_deref(), of(&m, other)), (Some("shut"), None), "a fridge has no lid");
+        // a friend opens a second one: each for itself
+        w.set_block(other, BLOCKS.id("chest"));
+        m.lids(&w, &[other, cell], 10.0);
+        m.lids(&w, &[other], 11.0);
+        assert_eq!((of(&m, cell).as_deref(), of(&m, other).as_deref()), (Some("shut"), Some("open")));
+        m.lids(&w, &[other], 12.0);
+        assert_eq!((of(&m, cell), of(&m, other).as_deref()), (None, Some("open")));
         for n in ["chest", "copper chest", "iron chest", "steel chest", "storage chest", "supply chest", "request chest"] {
             let l = shipped(n);
             let tip = |clip: &str, t: f32| l.model.pose(Some(clip), t)[1].transform_point3(Vec3::new(4.0, 5.0, 1.0));

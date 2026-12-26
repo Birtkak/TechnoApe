@@ -1731,10 +1731,15 @@ fn found(query: &str, made: bool) -> Vec<u16> {
     })
 }
 
+/// Whether the item's name holds `q`, which is in small letters.
+fn named(item: u16, q: &str) -> bool {
+    ITEMS.name(item).to_lowercase().contains(q)
+}
+
 /// `found` worked out.
 fn find(query: &str, made: bool) -> Vec<u16> {
     let q = query.to_lowercase();
-    let mut v: Vec<u16> = ITEMS.shown.iter().copied().filter(|&i| ITEMS.name(i).to_lowercase().contains(&q)).collect();
+    let mut v: Vec<u16> = ITEMS.shown.iter().copied().filter(|&i| named(i, &q)).collect();
     if made {
         v.sort_by_cached_key(|&i| RECIPES.making(i).is_none() && RECIPES.work_making(i).is_none());
     }
@@ -3001,6 +3006,10 @@ impl App {
         }
         if inside(l.search, p) {
             self.search_on = true;
+            // (the keys are the search's now, not a design's name's)
+            if let Some(c) = self.cutter.as_mut() {
+                c.naming = false;
+            }
             (self.inv_tab, self.inv_scroll, self.dock_scroll) = (SEARCH, 0, 0);
             self.audio.play("ui.tick", None, 1.0, 1.0, false);
             return;
@@ -3560,6 +3569,8 @@ impl App {
         let mut needs = self.furnace.as_ref().zip(self.furnace_def()).filter(|(_, d)| d.assembles).map_or(Vec::new(), |((_, f), d)| f.lacks(d, &RECIPES)).into_iter().filter(|n| {
             !self.furnace.as_ref().is_some_and(|(_, f)| engine::furnace::INS.iter().any(|&k| f.slots[k].is_some_and(|s| s.item == n.0)))
         });
+        // while something is typed in the search, what it doesn't name is darkened in the slots too
+        let sought = Some(self.inv_query.to_lowercase()).filter(|q| self.searching() && !q.is_empty());
         for &(h, i, b) in &l.spots {
             // (not lit under the recipe window)
             let lit = inside(b, pointer) && !(self.recipe_view.open && inside(l.win, pointer));
@@ -3617,6 +3628,9 @@ impl App {
             if let Some(s) = st.filter(|s| s.n > 0) {
                 let pop = if lit { 3.0 } else { 0.0 };
                 self.icon(p, s, b[0] + 6.0 - pop, b[1] + 6.0 - pop, 40.0 + 2.0 * pop, season, h != Holder::Grid);
+                if !lit && sought.as_ref().is_some_and(|q| !named(s.item, q)) {
+                    p.rect(b[0] + 1.0, b[1] + 1.0, b[2] - 2.0, b[3] - 2.0, [0.035, 0.055, 0.085, 0.8], 0);
+                }
                 if lit {
                     hover = Some((h, s, b));
                 }
@@ -3650,6 +3664,8 @@ impl App {
                 (g, j) => g.or(j),
             };
             let more = tip(h, s);
+            // (beside those that dig now: a drill without steam or charge is a bare hand)
+            let digs = tool_says(s, (0..self.inv.len()).filter(|k| items::tool_at(&self.inv, *k).is_some()).filter_map(|k| self.inv[k].as_ref()));
             let stored = self.stores_on() && l.list.iter().any(|v| inside(v.1, pointer));
             let kept = stored.then(|| format!("{} in chests", self.stores.n(s.item)));
             let said = self.stores.said(s.item);
@@ -3662,7 +3678,7 @@ impl App {
                 (true, false) => HintOf::Unmade,
             }).map(click_hint);
             // the row's own lines (its `tip`, each in its colour), then what the slot says, then the click after a gap
-            let lines: Vec<([f32; 4], &str)> = ITEMS.tip(s.item).iter().map(|t| items::tip_line(t)).map(|(c, t)| ([c[0], c[1], c[2], 1.0], t)).chain(kept.as_deref().map(|m| (dim, m))).chain(said.map(|m| ([1.0, 0.72, 0.30, 1.0], m))).chain(more.as_deref().map(|m| (wear_colour(s).unwrap_or(dim), m))).chain(guide.as_deref().map(|g| ([1.0, 0.82, 0.35, 1.0], g))).collect();
+            let lines: Vec<([f32; 4], &str)> = ITEMS.tip(s.item).iter().map(|t| items::tip_line(t)).map(|(c, t)| ([c[0], c[1], c[2], 1.0], t)).chain(digs.iter().map(|(good, t)| (if *good { BETTER } else { dim }, t.as_str()))).chain(kept.as_deref().map(|m| (dim, m))).chain(said.map(|m| ([1.0, 0.72, 0.30, 1.0], m))).chain(more.as_deref().map(|m| (wear_colour(s).unwrap_or(dim), m))).chain(guide.as_deref().map(|g| ([1.0, 0.82, 0.35, 1.0], g))).collect();
             const HINT_GAP: f32 = 6.0;
             // (a letter is 16 high: closer lines touched)
             const ROW: f32 = 20.0;
@@ -3700,6 +3716,11 @@ impl App {
                 p.text_px(b[0] + 6.0, b[1] + 6.0 + k as f32 * 10.0 * HINT_PX, t, [0.62, 0.72, 0.82, 0.95], HINT_PX);
             }
         }
+    }
+
+    /// Whether the item list's search has the keys, not a chest's or a design's name.
+    fn searching(&self) -> bool {
+        self.search_on && self.naming.is_none() && !self.cutter.as_ref().is_some_and(|c| c.naming)
     }
 
     /// `item_keys` by the keys they are bound to.
@@ -3817,7 +3838,7 @@ impl App {
         }
         // the search field at the foot (lit while it takes the keys)
         let s = l.search;
-        let on = self.search_on && self.naming.is_none();
+        let on = self.searching();
         let q = &self.inv_query;
         let caret = (self.start.elapsed().as_millis() / 500).is_multiple_of(2);
         // (its caret and selection unless a form over it has the keys; the end of what is typed where it is too long)
@@ -4962,6 +4983,62 @@ fn tip(h: Holder, s: Stack) -> Option<String> {
     }
     // (how many there are stands on the slot, what a pack opens in the item's own line)
     None
+}
+
+/// The green of what a tool does better than one's own.
+const BETTER: [f32; 4] = [0.55, 0.9, 0.5, 1.0];
+
+/// How fast a digging tool digs, beside a bare hand and beside the fastest of its kind among `others`; true: better than that.
+fn tool_says<'a>(s: Stack, others: impl Iterator<Item = &'a Stack>) -> Vec<(bool, String)> {
+    let digs = |s: Stack| items::tool(Some(s)).filter(|t| t.kind.as_deref().is_none_or(|k| ["pick", "axe", "shovel"].contains(&k)));
+    let Some(t) = digs(s) else { return Vec::new() };
+    let times = |x: f32| format!("{x:.1}").trim_end_matches(".0").to_string();
+    let what = match t.kind.as_deref() {
+        _ if t.metal => "Cuts metal",
+        Some("axe") => "Cuts wood",
+        Some("shovel") => "Digs earth",
+        Some(_) => "Digs rock",
+        None => "Digs",
+    };
+    let mut out = vec![(false, format!("{what} {}x as fast as a bare hand", times(t.speed)))];
+    let mine = others.filter(|o| o.item != s.item).filter_map(|o| Some((o, digs(*o)?))).filter(|o| (&o.1.kind, o.1.metal) == (&t.kind, t.metal)).max_by(|a, b| a.1.speed.total_cmp(&b.1.speed));
+    if let Some((o, m)) = mine {
+        let name = ITEMS.name(o.item);
+        let (up, down) = (times(t.speed / m.speed), times(m.speed / t.speed));
+        if up != "1" && t.speed > m.speed {
+            out.push((true, format!("{up}x as fast as your {name}")));
+        } else if down != "1" && t.speed < m.speed {
+            out.push((false, format!("Your {name} is {down}x as fast")));
+        }
+        if t.kind.as_deref() == Some("pick") && t.grade > m.grade {
+            out.push((true, format!("Breaks harder rock than your {name}")));
+        }
+    }
+    out
+}
+
+#[test]
+fn a_digging_tool_says_its_speed_beside_ones_own() {
+    let s = |n: &str| Stack::new(ITEMS.named(n).unwrap_or_else(|| panic!("{n}")), 1);
+    let (flint, copper, axe) = (s("flint pick"), s("copper pick"), s("copper axe"));
+    let says = |a: Stack, others: &[Stack]| tool_says(a, others.iter()).into_iter().map(|l| (l.0, l.1)).collect::<Vec<_>>();
+    assert_eq!(says(copper, &[axe]), [(false, "Digs rock 4x as fast as a bare hand".to_string())], "another kind is not beside it");
+    let better = says(copper, &[flint, axe]);
+    assert_eq!(better.len(), 3, "{better:?}");
+    assert!(better[1..].iter().all(|l| l.0 && l.1.ends_with("your flint pick")), "{better:?}");
+    // (the grinder fits metal alone: no pick's better)
+    assert_eq!((says(copper, &[s("angle grinder")]).len(), says(s("angle grinder"), &[copper]).len()), (1, 1));
+    let worse = says(flint, &[copper]);
+    assert!(worse.len() == 2 && !worse[1].0 && worse[1].1.starts_with("Your copper pick is "), "{worse:?}");
+    assert_eq!(says(copper, &[copper]).len(), 1, "one like it says nothing");
+    // what digs nothing faster says nothing; every tool's lines fit the narrowest tooltip's room
+    assert!(says(s("stick"), &[]).is_empty() && says(s("granite"), &[]).is_empty());
+    let all: Vec<Stack> = (0..ITEMS.defs.len() as u16).map(|i| Stack::new(i, 1)).collect();
+    for a in &all {
+        for l in tool_says(*a, all.iter()) {
+            assert!(l.1.chars().count() <= 60, "{}", l.1);
+        }
+    }
 }
 
 /// A tool's wear as its tooltip's line shows it: green while most is left, gold under half, red under a fifth.

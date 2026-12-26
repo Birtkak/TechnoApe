@@ -217,6 +217,8 @@ impl Server {
         for &k in &s.done {
             c.journal[k] = engine::journal::State::Known;
         }
+        // (an earlier age is ahead again, but for what others here have done)
+        self.pages.clear();
         // (and the upgrades made on the way there, but the last few: there is always one to go for)
         let made = Boosts::on_the_way(|k| s.done.contains(&k));
         c.boosts = Some(made);
