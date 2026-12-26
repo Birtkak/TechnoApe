@@ -75,9 +75,10 @@ fn look(body: &Rigid, c: IVec3) -> Option<(u16, Option<Model>)> {
     let model = engine::blocks::BLOCKS.get(m).and_then(|d| Some((d, d.model.as_deref()?))).map(|(d, name)| {
         // (the body's own cells are the grid's where it was built: x along i, z up; a blade in a row its piece of one blade)
         match engine::links::blade(m, |o| body.cell(c + o)) {
-            Some((piece, along)) => {
+            // (its way across as long as it is wide there: `Models::frame` draws its thickness by it too)
+            Some((piece, along, wide)) => {
                 let (l, thin) = (along.as_dvec3(), if d.turn % 2 == 0 { DVec3::X } else { DVec3::Y });
-                (c, piece.model(), [l, l.cross(thin), thin], 0.0, 0)
+                (c, piece.model(), [l, l.cross(thin) * wide, thin * wide], 0.0, 0)
             }
             None => (c, if engine::airship::AIRSHIPS.of(m).is_some_and(|p| p.pushes > 0.0) { MOUNT } else { name }, [DVec3::Z, DVec3::X, DVec3::Y], (engine::links::turn(m, |o| body.cell(c + o)) as f32 + 1.0) * std::f32::consts::FRAC_PI_2, crate::models::joined_sides(m, |o| body.cell(c + o))),
         }
@@ -152,13 +153,16 @@ impl Seen {
     }
 
     /// Cells `set`, as `body` has them set already: only the cells round them are looked at again, unless the box grew. (What a cell is drawn as
-    /// asks its neighbours and no further: `look`.)
+    /// asks its neighbours and no further, `look`, but for a windmill's blade, as wide as its place in its row.)
     fn set(&mut self, body: &Rigid, set: &[IVec3], now: Instant) {
         if body.dims != self.body.dims {
             *self = Seen::new(body.clone(), now);
             return;
         }
-        let near: std::collections::HashSet<IVec3> = set.iter().flat_map(|c| SIDES.iter().map(move |d| *c + *d).chain([*c])).collect();
+        let near: std::collections::HashSet<IVec3> = set.iter().flat_map(|c| SIDES.iter().map(move |d| *c + *d).chain([*c])).chain(set.iter().flat_map(|c| {
+            let row = engine::links::blades_by(|o| body.cell(*c + o));
+            SIDES.iter().flat_map(move |d| (2..=row).map(move |k| *c + *d * k))
+        })).collect();
         self.body = body.clone();
         (self.was, self.span) = ((body.pos, body.rot), 0.0);
         self.shell.retain(|s| !near.contains(&s.0));
@@ -889,6 +893,21 @@ mod tests {
             };
             assert_eq!(sorted(&seen[&id]), sorted(&Seen::new(w.rigid.get(id).unwrap().clone(), now)), "{set_:?}");
         }
+        // a windmill's arm that loses a blade: those far out are as wide as they are now
+        let (hub, blade) = (engine::blocks::BLOCKS.id("windmill hub"), engine::blocks::BLOCKS.id("windmill blade"));
+        let arm = w.rigid.spawn(IVec3::new(1, 1, 9), (0..9).map(|k| if k == 0 { hub } else { blade }).collect(), DVec3::Z * 9.0, DQuat::IDENTITY, false);
+        w.rigid.get_mut(arm).unwrap().shape();
+        seen.insert(arm, Seen::new(w.rigid.get(arm).unwrap().clone(), now));
+        let drawn = |s: &Seen| {
+            let mut v: Vec<_> = s.models.iter().map(|m| (m.0.to_array(), format!("{m:?}"))).collect();
+            v.sort();
+            v
+        };
+        let whole = drawn(&seen[&arm]);
+        set(&mut w, &mut seen, &[(arm, [0, 0, 3], 0)], now);
+        let broken = drawn(&seen[&arm]);
+        assert_eq!(broken, drawn(&Seen::new(w.rigid.get(arm).unwrap().clone(), now)));
+        assert!(whole.last() != broken.last(), "the last blade is narrower on a whole arm");
     }
 
     /// A hull's blocks in flight know the sides they join on, so its walls look as they did on its pad.

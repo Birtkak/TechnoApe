@@ -4147,15 +4147,17 @@ fn blade_look(world: &World, b: Block, id: u16) -> Option<(&'static str, Mat4)> 
 }
 
 /// A windmill blade's piece of one joined blade (`engine::links::blade`, the developer 2026-12-18): its model's name and its turn in the
-/// cell, the model's y (its length) rolled about its thin z onto the way from the hub; None for any other block or a blade alone.
+/// cell, the model's y (its length) rolled about its thin z onto the way from the hub, the farther out the slimmer; None for any other
+/// block or a blade alone.
 pub(crate) fn blade_piece(id: u16, next: impl Fn(glam::IVec3) -> u16) -> Option<(&'static str, Mat4)> {
-    let (piece, d) = engine::links::blade(id, next)?;
+    let (piece, d, wide) = engine::links::blade(id, next)?;
+    let slim = Vec3::new(wide as f32, 1.0, wide as f32);
     let turn = turned(BLOCKS.get(id)?.turn);
     // (the cell's frame: x the grid's j, y up, z its i)
     let want = Vec3::new(d.y as f32, d.z as f32, d.x as f32);
     let mid = FLOOR + Vec3::Y * 0.5;
     (0..4)
-        .map(|k| turn * Mat4::from_translation(mid) * Mat4::from_rotation_z(k as f32 * std::f32::consts::FRAC_PI_2) * Mat4::from_translation(-mid))
+        .map(|k| turn * Mat4::from_translation(mid) * Mat4::from_rotation_z(k as f32 * std::f32::consts::FRAC_PI_2) * Mat4::from_scale(slim) * Mat4::from_translation(-mid))
         .find(|m| m.transform_vector3(Vec3::Y).distance(want) < 1e-3)
         .map(|m| (piece.model(), m))
 }
@@ -4230,6 +4232,13 @@ fn forget_changed(stands: &mut engine::world::FxMap<Block, Stand>, seen: &mut (u
         Some(cells) => cells.for_each(|b| {
             for d in LINKS.iter().map(|l| glam::IVec3::from(l.1)).chain([glam::IVec3::ZERO]) {
                 stands.remove(&Block { pos: b.pos + d, ..b });
+            }
+            // (a windmill's blade is as wide as its place in its row makes it)
+            let row = engine::links::blades_by(|s| world.edit(Block { pos: b.pos + s, ..b }).unwrap_or(engine::blocks::AIR));
+            for k in 2..=row {
+                for d in LINKS.iter().map(|l| glam::IVec3::from(l.1)) {
+                    stands.remove(&Block { pos: b.pos + d * k, ..b });
+                }
             }
         }),
         None => stands.clear(),
@@ -5172,6 +5181,12 @@ voxels = \"a\"
             for _ in 0..if step % 100 == 50 { 1500 } else { 1 + roll(3) } {
                 let b = Block { pos: from.pos + glam::IVec3::new(roll(4) as i32, roll(4) as i32, roll(3) as i32), ..from };
                 if roll(8) == 0 { w.put_edit(b, None) } else { w.set_block(b, kinds[roll(kinds.len())]) }
+            }
+            // (a row of blades and its hub, now and then: what is done at one end is seen at the other)
+            if step % 3 == 0 {
+                let j = roll(9) as i32;
+                let b = Block { pos: from.pos + glam::IVec3::new(6, j, 1), ..from };
+                w.set_block(b, if j == 0 && roll(2) == 0 { id("windmill hub") } else if roll(6) == 0 { engine::blocks::AIR } else { id("windmill blade") });
             }
             if step % 70 == 30 {
                 w.refresh_defs();
