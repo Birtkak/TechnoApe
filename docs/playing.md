@@ -466,6 +466,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   stack chutes for a longer drop. A whole line, top to bottom: a chest of rubble, a chute, the crusher (its shaft and
   wheel beside it), a chute, a lit campfire with a crucible and charcoal, a chute, a chest: ingots come out with no
   hand on them. Check: `cargo test -p server machines`, `cargo test -p engine shaft`.
+- A windmill turns on Terra alone (at three of four places, 18 m up): no other world has wind enough at its ground, and one that stands still says why when
+  looked at. Venus's clouds let 2.5 % of the sun through to panels, solar furnaces and rovers, Titan's haze 10 % (`sunlight` in data/bodies.toml).
 - The windmill ([draft], `server::wind`), as Create's, built free-form from general blocks plus three of its own: a `windmill
   bearing` (`["PIP", "ISI", "PIP"]`: planks, iron plates, a wooden shaft; a white nacelle) is a shaft part whose axle runs along the
   way you look as you place it; a `windmill blade` (`["A", "S", "A"]`: two aluminium plates on a steel plate, makes 2) is a slim white

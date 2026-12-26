@@ -176,6 +176,7 @@ struct Raw {
     magnet: f64,
     aurora: Option<Aurora>,
     haze: Option<Haze>,
+    sunlight: Option<f64>,
     gain: Option<f32>,
     glow: Option<[f32; 3]>,
     sun_density: Option<f64>,
@@ -535,6 +536,9 @@ pub struct Row {
     pub magnet: f64,
     pub aurora: Option<Aurora>,
     pub haze: Option<Haze>,
+    /// The share of the sun's light its clouds let through to the ground (1: all of it), as panels and solar furnaces take it. Its sky and its
+    /// heat are its own.
+    pub sunlight: f64,
     /// How much wider the eye opens to its ground than to another's (1: no wider): a world of rock as dark as coal is seen by it. The
     /// client's alone (frame/airs.rs `eye_opens`), as `glow` is but for its lamps' colour.
     pub gain: f32,
@@ -689,6 +693,9 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             }
         }
         check_glow(r.home, &r.aurora, &r.haze).map_err(|e| format!("body '{}': {e}", r.name))?;
+        if r.sunlight.is_some_and(|s| !(s > 0.0 && s <= 1.0)) {
+            return Err(format!("body '{}': sunlight over 0 to 1", r.name));
+        }
         if r.gain.is_some_and(|g| !(1.0..=3.0).contains(&g)) || r.glow.is_some_and(|g| g.iter().any(|c| !(0.0..=1.0).contains(c)) || !g.contains(&1.0)) {
             return Err(format!("body '{}': gain is 1 to 3, and glow a full hue, 0 to 1 with a 1 in it", r.name));
         }
@@ -808,7 +815,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             }
             d.check().map_err(|e| format!("body '{}': {e}", r.name))?;
         }
-        rows.push(Row { gases, deep: r.deep, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, faces: None, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, hills: r.hills, later: r.later, magnet: r.magnet, aurora: r.aurora, haze: r.haze, gain: r.gain.unwrap_or(1.0), glow: r.glow, colour: r.colour.unwrap_or([0.7; 3]), saying: r.saying, falls: r.falls, clouds: r.clouds, rings: r.rings });
+        rows.push(Row { gases, deep: r.deep, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, faces: None, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, hills: r.hills, later: r.later, magnet: r.magnet, aurora: r.aurora, haze: r.haze, sunlight: r.sunlight.unwrap_or(1.0), gain: r.gain.unwrap_or(1.0), glow: r.glow, colour: r.colour.unwrap_or([0.7; 3]), saying: r.saying, falls: r.falls, clouds: r.clouds, rings: r.rings });
     }
     for (i, name) in faces {
         let m = rows.iter().position(|r| r.name == name && r.parent == Some(i));
