@@ -227,13 +227,13 @@ impl Aloft {
         s.flight.burn = self.burn;
     }
 
-    /// What its pilot reads, `rho` the air's density about it.
-    pub(super) fn reading(&self, s: &Ship, rho: f64, creative: bool) -> Reading {
+    /// What its pilot reads, `rho` the air's density about it, which `burns` when a fire has something to breathe.
+    pub(super) fn reading(&self, s: &Ship, rho: f64, burns: bool, creative: bool) -> Reading {
         let f = self.kept.float;
         let hydrogen = f.gas > 0.01 * self.rig.bag.volume || self.rig.heats <= 0.0;
         let full = if hydrogen { f.gas / self.rig.bag.volume.max(1.0) } else { f.hot };
         let wired = if creative || s.charge.iter().any(|c| c.1 > 0.0) { self.wired } else { 0 };
-        let steam = if creative || self.kept.steam > 0.0 || stocked(&s.chests, &self.engines) > 0.0 { self.steam } else { 0 };
+        let steam = if burns && (creative || self.kept.steam > 0.0 || stocked(&s.chests, &self.engines) > 0.0) { self.steam } else { 0 };
         let left = (!hydrogen && !creative).then(|| ((self.kept.fire + stocked(&s.chests, &self.fires)) / self.rig.holding(rho).max(1.0)) as f32);
         Reading { full: (full * 100.0).round() as u8, hydrogen, left, leaks: self.rig.bag.leaks > 0.0, props: self.rig.props.min(255) as u8, turned: (wired + steam).min(self.rig.props).min(255) as u8, ground: self.ground as f32 }
     }
@@ -333,18 +333,18 @@ impl Server {
         self.fitted(at, steps).1
     }
 
-    /// The airship of `steps` round the wheel at `at` allowed off the ground, client i at its wheel: what its pilot is told, and what its bag
-    /// still holds; or why not.
-    pub(super) fn airship_ready(&self, i: usize, at: Block, steps: &[IVec3]) -> Result<(String, Kept), String> {
+    /// The airship of `steps` round the wheel at `at` allowed off the ground, client i at its wheel: what its pilot is told, if
+    /// anything is not as it should be, and what its bag still holds; or why not.
+    pub(super) fn airship_ready(&self, i: usize, at: Block, steps: &[IVec3]) -> Result<(Option<String>, Kept), String> {
         let (a, list, fire) = self.fitted(at, steps);
         // (in creative every fire has fuel)
         if let Some(no) = list.iter().find(|c| c.go == Go::No && !(self.clients[i].creative && c.name == "Fuel")) {
             return Err(no.say.clone());
         }
         // (the worst alone: it is a card, of four lines; the list at the wheel has them all)
-        let care = fire.or_else(|| list.iter().find(|c| c.go == Go::Care).map(|c| format!(" {}: {}.", c.name, c.say))).unwrap_or_default();
-        // (the keys that push and turn it stand on the strip of the ways)
-        Ok((format!("Aboard: Jump climbs, Sprint sinks.{care} Crouch to get up."), a.kept))
+        let care = fire.or_else(|| list.iter().find(|c| c.go == Go::Care).map(|c| format!(" {}: {}.", c.name, c.say)));
+        // (its keys stand at the left of the screen, `modes` in the client)
+        Ok((care.map(|c| format!("Aboard:{c}")), a.kept))
     }
 
     /// Airship k, a tick after it moved: once a second a fire aboard may set its hydrogen alight, and its pilot hears when its fuel runs low.
@@ -386,7 +386,7 @@ impl Server {
         }
         let creative = self.free_fire(s);
         let rho = self.air_at(body.pos).map_or(0.0, |a| a.rho);
-        let left = a.reading(s, rho, creative).left;
+        let left = a.reading(s, rho, true, creative).left;
         let low = left.is_some_and(|l| (l as f64) < LOW_S);
         let was = a.low;
         if low && !was && s.flew {

@@ -432,19 +432,14 @@ fn made(item: u16) -> bool {
     RECIPES.making(item).is_some() || RECIPES.work_making(item).is_some()
 }
 
-/// Where `item` is made, for the goal card of an age: "By hand", "At a workbench", or in the coolest fire or the machine that does it. In
-/// Terra's first two ages a fire that burns, as the electric ones come later; past them the coolest, as nothing burns on a world without air.
+/// Where `item` is made, for the goal card of an age: "By hand", "At a workbench", or in the coolest fire or the machine that does it. On
+/// Terra a fire that burns, as the electric ones come later; on the other worlds' pages an electric one, as nothing burns there.
 fn station(item: u16, age: &str) -> Option<String> {
-    station_in(way_card(item)?, ["steam", "electric"].contains(&age))
+    station_of(way_card(item)?, ["steam", "electric", "compute", "space", "Terra"].contains(&age))
 }
 
-/// Where a recipe is made, in words.
-pub(crate) fn station_of(card: Card) -> Option<String> {
-    station_in(card, false)
-}
-
-/// `station_of`, with `fire` one that burns before an electric one.
-fn station_in(card: Card, fire: bool) -> Option<String> {
+/// Where a recipe is made, in words: the coolest station that does it, one that burns with `fire`, else an electric one, where there is such a one.
+pub(crate) fn station_of(card: Card, fire: bool) -> Option<String> {
     use crate::inventory::{cat_of, catalysts, Cat};
     let cat = cat_of(card);
     let at = |i: &u16| {
@@ -457,8 +452,9 @@ fn station_in(card: Card, fire: bool) -> Option<String> {
         Cat::Bench => "At a workbench".into(),
         c => {
             let all = catalysts(c);
-            let burns = |i: &&u16| RECIPES.furnace(**i).is_none_or(|f| !f.powered);
-            format!("In {}", at(all.iter().find(|i| fire && burns(i)).or(all.first())?))
+            // (the crucible itself is no furnace: it stands in either)
+            let fits = |i: &&u16| RECIPES.furnace(**i).is_none_or(|f| f.powered != fire);
+            format!("In {}", at(all.iter().find(fits).or(all.first())?))
         }
     })
 }
@@ -2097,6 +2093,8 @@ mod tests {
         // (a fire before an electric oven, which the first rubber is long before)
         assert_eq!(station(item("rubber"), "steam").as_deref(), Some("In a campfire"));
         assert_eq!(station(item("sulfur"), "Io").as_deref(), Some("In an electric oven"), "nothing burns there");
+        assert_eq!(station(item("glass"), "Luna").as_deref(), Some("In an electric furnace"), "nor there");
+        assert_eq!(station(item("glass"), "compute").as_deref(), Some("In a bloomery"));
         // (and the ore a hammer finds, not the few pebbles that lie far apart)
         for (metal, ore) in [("tin ingot", "cassiterite rubble"), ("lead ingot", "galena rubble"), ("iron ingot", "bog iron")] {
             assert_eq!(needs(item(metal), &|_| 0), vec![(item(ore), 1, 0)], "{metal}");

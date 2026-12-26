@@ -159,6 +159,7 @@ impl Server {
                 // (the one block it met, thrown out)
                 let m = self.world.block(hit);
                 if BLOCKS.solid(m) && !self.world.closed_floor(hit) {
+                    self.struck(hit);
                     self.world.set_block(hit, AIR);
                     changed.push((hit, AIR));
                     self.knock_off(hit, m);

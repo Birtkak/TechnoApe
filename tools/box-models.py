@@ -276,10 +276,13 @@ def mould(name, raw):
                 return clay, i - 1 - (y < FLOOR) + (y == TOP - 1)
             if y < FLOOR:
                 # the hollow: dark, soot in a fired one; its far edges lie in the wall's shade
-                return clay, max(0, k0 - 2 + min(0, speck[x, y, z]) - ((x, z - 1) not in hollow))
+                return clay, max(0, k0 - 3 + ((x, z + 1) not in hollow) - ((x, z - 1) not in hollow))
             by = lambda a, b: (x + a, z + b) in hollow
             rim = (x, z + 1) not in slab or (x + 1, z) not in slab
-            return clay, i + (by(0, -1) or by(-1, 0)) - (by(0, 1) or by(1, 0)) - rim
+            # (a pressed lip all round the hollow, brightest where it looks at the light: the shape is read from it in a slot)
+            if any(by(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1)):
+                return clay, k0 + 2 + (by(0, -1) or by(-1, 0))
+            return clay, i - rim
 
         def pieces(cells):
             left = set(cells)
@@ -977,6 +980,84 @@ def thruster(k):
     for z, long, wide in ((14, 4, 8), (10, 4, 12), (6, 4, 16), (2, 4, 19)):
         k.drum((16, 16, z), (long, wide), "z", DARK if wide > 8 else COPPER, 3, 4, front=lambda f: f.rect(1, 1, f.w - 2, f.h - 2, "ember rich", 1))
     dial(k, 12, 24, 20)
+
+
+def ring(ramp, i):
+    """A painted band round a drum: its slabs' sides, lit above and dark below."""
+    def paint(f):
+        for y in range(f.h):
+            f.rect(0, y, f.w, 1, ramp, i + (y == 0) - (y == f.h - 1 and f.h > 2))
+    return paint
+
+
+def sleeve(k, y, long, wide=12, band=None):
+    """A leg's white upper tube, its rivets, an orange ring at `band` of its height."""
+    def paint(f):
+        for x in range(1, f.w, 3):
+            for b in (1, f.h - 2):
+                f.set(x, b, WHITE, 3)
+        if band is not None:
+            f.rect(0, f.h - band - 2, f.w, 2, "native copper rich", 4)
+            f.rect(0, f.h - band, f.w, 1, "native copper rich", 2)
+    k.drum((16, y, 16), (long, wide), "y", WHITE, 6, 5, side=paint)
+
+
+def rams(k, y0, y1, split, eye=True):
+    """The two rams beside a leg: a dark barrel above, the bright rod it lets out below `split`, a pin at the lower end."""
+    for x in (7, 25):
+        if y1 > split:
+            k.drum((x, split, 16), (y1 - split, 5), "y", STEEL, 2, 3, side=lambda f: f.rect(0, f.h - 2, f.w, 2, "yellow petal rich", 4))
+        if split > y0:
+            k.drum((x, y0, 16), (split - y0, 3), "y", "steel", 4, 2)
+        if eye:
+            k.drum((x, y0 + 1, 13), (6, 4), "z", STEEL, 1, 3)
+
+
+def collar(k, y, wide=16):
+    """A ring of dark steel round the leg, and the arms that hold its rams."""
+    k.drum((16, y, 16), (3, wide), "y", STEEL, 2, 5, 0.02)
+    k.box((5, y + 0.4, 14), (22, 2, 4), STEEL, 3, 0.02)
+
+
+def leg(k):
+    """One metre of a leg: legs stand on each other, so what runs through goes from floor to ceiling."""
+    sleeve(k, 0, 32, band=15)
+    for y in (2, 27):
+        collar(k, y)
+    rams(k, 0, 32, 12, eye=False)
+    # its hose, clipped on
+    k.box((15, 0, 8.6), (2, 32, 2), "coal lump rich", 2)
+    for y in (9, 22):
+        k.box((14, y, 8.1), (4, 2, 3), COPPER, 2)
+
+
+def pad_plate(k, y, wide=42):
+    """The foot's dish: a wide plate, its rim striped, a lower one on it."""
+    k.drum((16, y, 16), (3, wide), "y", STEEL, 3, 8, 0.03, side=lambda f: f.stripes(0, 0, f.w, f.h) if f.w < 20 else None)
+    k.drum((16, y + 3, 16), (2, wide - 12), "y", STEEL, 2, 6, 0.03)
+
+
+def foot(k):
+    pad_plate(k, 0)
+    for t in (45.0, 135.0):
+        k.box((-1, 3, 15), (34, 3, 2), STEEL, 4, turn=(0.0, t, 0.0))
+    # the ankle, a spring round the bright rod, and the sleeve it goes up into
+    k.drum((16, 5, 16), (4, 12), "y", STEEL, 1, 5)
+    k.drum((16, 9, 16), (11, 6), "y", "steel", 4, 4)
+    for y in (9.5, 12.5, 15.5):
+        k.drum((16, y, 16), (2, 10), "y", "native copper rich", 4, 5, side=ring("native copper rich", 4))
+    collar(k, 18)
+    sleeve(k, 20, 12)
+    rams(k, 6, 32, 21)
+    k.box((15, 20, 8.6), (2, 12, 2), "coal lump rich", 2)
+
+
+def folded_leg(k):
+    """Drawn up under the hull: the dish close under a short sleeve."""
+    pad_plate(k, 20, 30)
+    k.drum((16, 25, 16), (2, 14), "y", STEEL, 1, 5)
+    sleeve(k, 26, 6)
+    rams(k, 25, 32, 25, eye=False)
 
 
 def disc(sign, red=0, arc="red petal rich"):
@@ -2001,6 +2082,9 @@ MODELS = {
     "air dial": ("a round dial in a green case, three bubbles on its face, its low end red", wall_dial(["bb...", "bb.b.", "..b.b"], 2, "verdigris rich")),
     "horizon ball": ("a ball half blue, half brown in a bronze ring on a stand", horizon),
     "nav table": ("a steel table with a lit chart, a globe over it: one for each world, the game shows the one it goes to", nav_table),
+    "landing leg": ("a white tube with an orange ring, a ram on each side, a hose", leg),
+    "landing foot": ("a wide striped dish on a sprung ankle, under a leg", foot),
+    "folded landing leg": ("a leg drawn up, its dish close under the hull", folded_leg),
     "side thruster": ("a small bell lying on its side on a steel plate, four copper feed pipes", thruster),
     "fuel tank": ("a white drum in steel rims with a level glass and a valve; tanks side by side draw as one, rounded at its corners", tank),
     "fuel loader": ("a steel cabinet on a hazard plinth, a hose on its reel, two canisters in their cradle", loader),
@@ -2152,14 +2236,70 @@ def spinifex(f):
             x, y = x + math.cos(a), y + math.sin(a)
 
 
-def beds(f):
-    """Sulfur laid down layer on layer, ash between."""
-    ground("sulfur", (4, 9), [("dark sulfur", 1, 10, 3)])(f)
-    y = 3
-    while y < 31:
-        for x in range(32):
-            f.set(x, (y + (x // 11) % 2) % 32, "dark sulfur" if f.rnd.random() < 0.55 else "sulfur", 1)
-        y += f.rnd.choice((6, 7, 9))
+def strata(ramp, beds, seam):
+    """Rock laid down bed on bed, three paintings side by side that join each other left and right. `beds`: (first row, shade) from the top;
+    `seam`: the (ramp, shade) of the dark line that breaks off and starts again where a darker bed begins. A bed's foot sways, but not at a painting's edge."""
+    def draw(f):
+        rnd, tops = f.rnd, [y for y, _ in beds]
+        for v in range(f.w // 32):
+            sway = []
+            for _ in beds:
+                a, b, p, q = rnd.uniform(0.6, 1.5), rnd.uniform(0.2, 0.7), rnd.choice((1, 1, 2)), rnd.choice((-1, 1))
+                sway.append([round(q * (a * math.sin(math.pi * p * x / 31) + b * math.sin(math.pi * 3 * x / 31))) for x in range(32)])
+            # (the first bed's top is the painting's own: it goes round to the last one's foot)
+            sway[0] = [0] * 32
+            for x in range(32):
+                for y in range(32):
+                    k = max((n for n in range(len(beds)) if y >= tops[n] + sway[n][x]), default=0)
+                    top = y == tops[k] + sway[k][x]
+                    f.set(v * 32 + x, y, ramp, beds[k][1] + top)
+            # grain: long thin streaks along the bed, few of them
+            for _ in range(18):
+                x, y, n, d = rnd.randrange(32), rnd.randrange(32), rnd.randrange(3, 10), rnd.choice((-1, -1, 1))
+                k = max((n for n in range(len(beds)) if y >= tops[n] + sway[n][x]), default=0)
+                for a in range(x, min(32, x + n)):
+                    f.set(v * 32 + a, y, ramp, beds[k][1] + d)
+            for k in [k for k in range(1, len(beds)) if beds[k][1] < beds[k - 1][1]]:
+                x = rnd.randrange(-6, 8)
+                while x < 32:
+                    n = rnd.randrange(6, 20)
+                    for a in range(max(0, x), min(32, x + n)):
+                        f.set(v * 32 + a, tops[k] + sway[k][a] - 1, *seam)
+                    x += n + rnd.randrange(8, 22)
+    draw.paintings = 3
+    return draw
+
+
+def seeping(rock):
+    """A rock's own three paintings with oil in them: it stands in the pores and has crept out from there, brown at the rim, black and wet within."""
+    def draw(f):
+        im = Image.open(ROOT / f"data/textures/{rock}.png").convert("RGB")
+        rnd = f.rnd
+        # (pools near a painting's edge are in all three, so they join; the ones within are each painting's own)
+        pool = lambda x, y, r: (x, y, r, rnd.uniform(1.0, 1.7), [rnd.uniform(0, 6.28) for _ in range(2)])
+        shared = [pool(rnd.uniform(-3, 3) % 32, rnd.uniform(0, 32), rnd.uniform(1.2, 2.1)) for _ in range(2)] + [pool(rnd.uniform(0, 32), rnd.uniform(-3, 3) % 32, rnd.uniform(1.2, 2.1))]
+        for v in range(3):
+            own = [pool(rnd.uniform(8, 24), rnd.uniform(6, 26), rnd.uniform(2.0, 5.2)) for _ in range(3)]
+            for y in range(32):
+                for x in range(32):
+                    f.px[y][v * 32 + x] = im.getpixel((v * 32 + x, y))
+                    deep = -9.0
+                    for a, b, r, long, (p, q) in shared + own:
+                        dx, dy = (x - a + 16) % 32 - 16, (y - b + 16) % 32 - 16
+                        t = math.atan2(dy, dx)
+                        deep = max(deep, r * (1 + 0.22 * math.sin(2 * t + p) + 0.10 * math.sin(3 * t + q)) - math.hypot(dx / long, dy))
+                    if deep > 1.1:
+                        f.set(v * 32 + x, y, "coal lump rich", 1 if deep < 2.2 else 0)
+                    elif deep > 0.2:
+                        f.set(v * 32 + x, y, "dark sulfur", 0)
+                    elif deep > -0.8:
+                        f.set(v * 32 + x, y, "limestone", 0)
+            # a wet glint on the widest
+            for a, b, r, _, _ in shared + own:
+                for d in range(3 if r > 2.8 else 0):
+                    f.set(v * 32 + (round(a - r * 0.4) + d) % 32, round(b - r * 0.35) % 32, "coal lump rich", 5 - d)
+    draw.paintings = 3
+    return draw
 
 
 # Walls: 32 px, the same on every side.
@@ -2168,7 +2308,10 @@ TEXTURES = {
     "sulfur frost": ground("sulfur frost", (4, 10), [("sulfur", 3, 7, 2)]),
     "red sulfur": ground("red sulfur", (2, 6), [("sulfur", 1, 10, 2), ("dark sulfur", 0, 8, 2)]),
     "dark sulfur": ground("dark sulfur", (2, 6), [("sulfur", 1, 7, 2), ("dark sulfur", 0, 9, 3)]),
-    "sulfur rock": beds,
+    "sulfur rock": strata("sulfur", ((0, 2), (5, 3), (12, 1), (15, 2), (22, 3), (28, 2)), ("sulfur", 0)),
+    "oil-bearing limestone": seeping("limestone"),
+    "oil-bearing limestone_side": seeping("limestone_side"),
+    "sandstone_side": strata("sandstone", ((0, 2), (7, 1), (10, 2), (17, 3), (21, 2), (27, 1)), ("sandstone", 0)),
     "komatiite": spinifex,
     "hard ice": ground("hard ice", (5, 12), [("hard ice", 4, 5, 2)], 3),
     "brown ice": ground("brown ice", (3, 8), [("hard ice", 1, 9, 4), ("red sulfur", 0, 7, 3)], 3),
@@ -2191,9 +2334,10 @@ TEXTURES = {
 
 
 def texture(name):
-    f = Face(32, 32, random.Random(zlib.crc32(name.encode())))
+    wide = 32 * getattr(TEXTURES[name], "paintings", 1)
+    f = Face(wide, 32, random.Random(zlib.crc32(name.encode())))
     TEXTURES[name](f)
-    im = Image.new("RGBA", (32, 32))
+    im = Image.new("RGBA", (wide, 32))
     im.putdata([p + (255,) for row in f.px for p in row])
     im.save(ROOT / f"data/textures/{name}.png")
     drafts = ROOT / "data/drafts.txt"

@@ -1033,6 +1033,11 @@ impl Recipes {
         self.rows.iter().find(|r| r.out.0 == item)
     }
 
+    /// Whether a recipe or a furnace's work gives `item`: glass and sintered regolith come out of a fire alone.
+    pub fn makes(&self, item: u16) -> bool {
+        self.making(item).is_some() || self.works.iter().any(|w| w.out.0 == item || w.also.iter().any(|a| a.0 == item))
+    }
+
     /// The recipe the grid's cells in `slots` hold: of the 3 x 3 at a workbench (`three`), else of the 2 x 2 only
     /// (anything outside it, or a recipe that needs the bench, matches nothing).
     pub fn matched(&self, slots: &[Slot], three: bool) -> Option<&Recipe> {
