@@ -1016,3 +1016,6 @@ ordinary and `play` builds have no hooks at all.
   `pinned.txt` beside the settings (a line a pin, `2 workbench`). Survival only.
 - Refill the hotbar (2026-12-26, Settings > Controls, on by default): put down the last block of a stack, eat the last bite or break a tool, and the next stack of the same comes out
   of the pack's rows into that slot. A stack you drop or move yourself is not replaced.
+- What your chests hold (2026-12-26): in the inventory, a click on RECIPES above the item list turns it to STORED: everything in the chests on this world, the most first, with
+  how many; the search works on it too. Left click an item there, or press F over any item in the inventory, and the window closes and its nearest five chests are marked in the
+  world with how many each holds, for two minutes or until you open them. None here: the item says how much lies on other worlds or in ships in flight. Off-screen `stored`, `find`.

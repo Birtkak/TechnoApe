@@ -108,6 +108,7 @@ mod floods;
 mod voyage;
 mod tide;
 mod weight;
+mod stores;
 mod street;
 pub use replay::*;
 

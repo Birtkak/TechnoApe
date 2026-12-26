@@ -12,6 +12,7 @@ mod launches;
 mod liftoff;
 mod spectator;
 mod starts;
+mod stores;
 mod street;
 mod bodies;
 mod melts;

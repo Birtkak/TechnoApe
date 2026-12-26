@@ -213,8 +213,11 @@ pub enum ToServer {
     /// The dig button held at a star telescope aboard a ship in flight (its rigid body and the telescope's cell), or let go (`voyage`): what the
     /// look is on of the world ahead is searched for ores.
     Sight(Option<(u32, [i32; 3])>),
-    /// Speaks to somebody (`people`, by the `Animal::id` they are sent as): answered by a card with what they say. Last variant.
+    /// Speaks to somebody (`people`, by the `Animal::id` they are sent as): answered by a card with what they say.
     Talk(u32),
+    /// Asks what the chests of the world it is on hold together, or where this item lies ([draft], `stores`): answered by `ToClient::Stores`.
+    /// Last variant.
+    Stores(Option<u16>),
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -522,8 +525,10 @@ pub enum ToClient {
     /// The seat or bed of a ship in flight this player is in (`voyage::Berth`); none: up again.
     Berth(Option<crate::voyage::Berth>),
     /// The pods and rockets that set out for a pad, to be drawn on their way ([draft], `pods`): each once as it leaves, to everyone, and all under
-    /// way on join. Last variant.
+    /// way on join.
     Aways(Vec<crate::pods::Away>),
+    /// What the chests hold, as asked ([draft], `stores`). Last variant.
+    Stores(crate::stores::Told),
 }
 
 impl ToClient {
@@ -799,6 +804,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } | ToClient::Burns(_) => true,
         ToClient::Signal(t) => ok(&t.at) && t.full.is_finite() && t.set.goods.iter().map(|g| g.0).chain(t.has.iter().copied()).all(|i| crate::items::ITEMS.known(i)),
         ToClient::Held(v) => v.iter().all(|h| ok(&h.0)),
+        ToClient::Stores(t) => t.fits(world.bodies.len()) && !matches!(t, crate::stores::Told::Found(f) if !f.spots.iter().all(|s| ok(&s.0))),
         ToClient::Aways(v) => v.iter().all(|a| ok(&a.pad) && a.from.as_ref().is_none_or(ok) && a.fits()),
         ToClient::Launches(o) => o.fits(world.bodies.len()) && o.gantries.iter().flat_map(|g| std::iter::once(&g.at).chain(&g.pad)).chain(o.pads.iter().map(|p| &p.at)).chain(o.flights.iter().map(|f| &f.from)).all(ok),
         ToClient::Site(t) => match t {
@@ -1385,6 +1391,7 @@ mod tests {
                 ToClient::Marks { death: None, home: Some(b) },
                 ToClient::Fires(vec![(b, true)]),
                 ToClient::Rooms(vec![b]),
+                ToClient::Stores(crate::stores::Told::Found(crate::stores::Found { spots: vec![(good, 1), (b, 1)], ..Default::default() })),
                 ToClient::Digging { id: 1, at: Some((Shape::one(b), 0.0, 0.0)) },
                 ToClient::Events(vec![crate::events::Event::Fall { from: b, to: good, block: 1 }]),
             ] {

@@ -1853,7 +1853,9 @@ impl App {
             // the recipe window's tab k (cat:k), its rows scrolled (wheel:n), JEI's keys over the pointer
             a if a.starts_with("cat:") && self.menu == Some(Menu::Inventory) => self.recipe_view.choose(a[4..].parse().unwrap_or(0)),
             a if a.starts_with("wheel:") && self.menu == Some(Menu::Inventory) => self.scroll_by(a[6..].parse().unwrap_or(1)),
-            "recipes" | "uses" | "favourite" | "pin" if self.menu == Some(Menu::Inventory) => self.screen_key(a),
+            "recipes" | "uses" | "favourite" | "pin" | "find" if self.menu == Some(Menu::Inventory) => self.screen_key(a),
+            // the item list: recipes, or what the chests hold
+            "stored" if self.menu == Some(Menu::Inventory) && self.crafting() => self.stores_turn(),
             "viewback" if self.menu == Some(Menu::Inventory) => {
                 self.recipe_view.back();
                 self.lack.clear();
@@ -3648,6 +3650,7 @@ impl App {
         }
         self.globe_frame();
         self.factory_frame();
+        self.stores_frame();
         self.alarms_frame();
         self.launches_frame();
         // lines=stdin: each line as if typed and sent; a line being typed, the place in lines sent before, and those
@@ -3977,6 +3980,8 @@ impl App {
                 .chain(&self.marks)
                 .chain(&self.factory.mark)
                 .filter(|p| p.body < wd.bodies.len() && self.settings.on(S::Marks))
+                // (the chests just asked for show with the marks switched off too)
+                .chain(self.stores.marks.iter().map(|m| &m.1).filter(|p| p.body < wd.bodies.len()))
                 .map(|p| {
                     let (rot, off) = wd.place(p.body, on);
                     (p, rot * p.rel + off, rot * p.rel.normalize())
